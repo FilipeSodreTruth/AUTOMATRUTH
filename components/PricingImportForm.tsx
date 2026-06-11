@@ -130,6 +130,8 @@ export function PricingImportForm() {
 
     setActiveIndex(null);
     setLoading(false);
+    // Atualiza a secao "Ultima rodada" (revisao de concorrentes, busca em lote) sem exigir F5.
+    window.location.reload();
   }
 
   async function pasteFromClipboard() {
