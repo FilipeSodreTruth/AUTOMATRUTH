@@ -14,3 +14,5 @@ export default async function SettingsPage() {
     </AppShell>
   );
 }
+
+export const dynamic = "force-dynamic";

@@ -22,3 +22,5 @@ export default async function RankingPage() {
     </AppShell>
   );
 }
+
+export const dynamic = "force-dynamic";

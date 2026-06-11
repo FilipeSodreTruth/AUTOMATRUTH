@@ -66,3 +66,5 @@ export default async function DashboardPage() {
     </AppShell>
   );
 }
+
+export const dynamic = "force-dynamic";

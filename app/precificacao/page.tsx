@@ -122,3 +122,5 @@ function average(values: number[]) {
 function formatPercent(value?: number | null) {
   return typeof value === "number" ? `${value.toFixed(2).replace(".", ",")}%` : "-";
 }
+
+export const dynamic = "force-dynamic";

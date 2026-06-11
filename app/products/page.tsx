@@ -50,3 +50,5 @@ function buildWhere(filter?: string) {
   if (filter === "variation") return { relationType: "variation" };
   return {};
 }
+
+export const dynamic = "force-dynamic";
