@@ -1,0 +1,163 @@
+import { AiGeneration, MercadoLivreCandidate, ProductReview, ReviewDecision } from "@prisma/client";
+import { normalizeDescriptionHtml } from "@/lib/ai-copy";
+import { fromJsonString } from "@/lib/json";
+
+export const BLING_COLUMNS = [
+  "ID",
+  "Código",
+  "Descrição",
+  "Unidade",
+  "NCM",
+  "Origem",
+  "Preço",
+  "Valor IPI fixo",
+  "Observações",
+  "Situação",
+  "Estoque",
+  "Preço de custo",
+  "Cód. no fornecedor",
+  "Fornecedor",
+  "Localização",
+  "Estoque máximo",
+  "Estoque mínimo",
+  "Peso líquido (Kg)",
+  "Peso bruto (Kg)",
+  "GTIN/EAN",
+  "GTIN/EAN da Embalagem",
+  "Largura do produto",
+  "Altura do Produto",
+  "Profundidade do produto",
+  "Data Validade",
+  "Descrição do Produto no Fornecedor",
+  "Descrição Complementar",
+  "Itens p/ caixa",
+  "Produto Variação",
+  "Tipo Produção",
+  "Classe de enquadramento do IPI",
+  "Código na Lista de Serviços",
+  "Tipo do item",
+  "Grupo de Tags/Tags",
+  "Tributos",
+  "Código Pai",
+  "Código Integração",
+  "Grupo de produtos",
+  "Marca",
+  "CEST",
+  "Volumes",
+  "Descrição Curta",
+  "Cross-Docking",
+  "URL Imagens Externas",
+  "Link Externo",
+  "Meses Garantia no Fornecedor",
+  "Clonar dados do pai",
+  "Condição do Produto",
+  "Frete Grátis",
+  "Número FCI",
+  "Vídeo",
+  "Departamento",
+  "Unidade de Medida",
+  "Preço de Compra",
+  "Valor base ICMS ST para retenção",
+  "Valor ICMS ST para retenção",
+  "Valor ICMS próprio do substituto",
+  "Categoria do produto",
+  "Informações Adicionais"
+];
+
+type ExportProduct = ProductReview & {
+  aiGenerations: AiGeneration[];
+  decisions: ReviewDecision[];
+  candidates: MercadoLivreCandidate[];
+};
+
+export function buildBlingCsv(products: ExportProduct[]) {
+  const lines = [BLING_COLUMNS, ...products.map(buildBlingRow)].map((row) => row.map(csvCell).join(";"));
+  return `\uFEFF${lines.join("\n")}`;
+}
+
+export function buildBlingRow(product: ExportProduct) {
+  const sheet = fromJsonString<Record<string, any>>(product.rawSpreadsheetData, {});
+  const ai = product.aiGenerations[0];
+  const decision = product.decisions[0];
+  const candidate = decision?.candidateId ? product.candidates.find((item) => item.id === decision.candidateId) : product.candidates[0];
+  const title = ai?.titleSeo || product.originalName;
+  const description = ai?.descriptionHtml ? normalizeDescriptionHtml(ai.descriptionHtml) : "";
+  const relationType = product.relationType || sheet.RelationType || "";
+  const isVariation = relationType === "variation";
+
+  const row: Record<string, string> = {
+    ID: "",
+    "Código": product.sku || sheet.Codigo || sheet["Código SKU"] || "",
+    "Descrição": isVariation ? product.originalName : title,
+    Unidade: sheet.Unidade || "Un",
+    NCM: product.ncm || sheet.NCM || "",
+    Origem: "",
+    "Preço": formatBrazilianPrice(product.price ?? sheet.Preço ?? sheet["Preço"]),
+    "Valor IPI fixo": "",
+    "Observações": "",
+    Situação: sheet.Situacao || "Ativo",
+    Estoque: String(product.stock ?? sheet.Estoque ?? ""),
+    "Preço de custo": "",
+    "Cód. no fornecedor": sheet.Fornecedor || "Não definido",
+    Fornecedor: "",
+    Localização: "",
+    "Estoque máximo": "",
+    "Estoque mínimo": "",
+    "Peso líquido (Kg)": sheet.PesoLiquido || sheet["Peso líquido (Kg)"] || "",
+    "Peso bruto (Kg)": sheet.PesoBruto || sheet["Peso bruto (Kg)"] || "",
+    "GTIN/EAN": product.gtin || sheet.GTIN || sheet["GTIN/EAN (Código de Barras)"] || "",
+    "GTIN/EAN da Embalagem": "",
+    "Largura do produto": sheet.Largura || sheet["Largura do Produto Embalado(cm)"] || "",
+    "Altura do Produto": sheet.Altura || sheet["Altura do Produto Embalado(cm)"] || "",
+    "Profundidade do produto": sheet.Profundidade || sheet["Profundidade do produto Embalado(cm)"] || "",
+    "Data Validade": "",
+    "Descrição do Produto no Fornecedor": sheet.DescricaoCliente || sheet["Principais informações do produto"] || "",
+    "Descrição Complementar": isVariation ? "" : description,
+    "Itens p/ caixa": "",
+    "Produto Variação": isVariation ? "Sim" : "Não",
+    "Tipo Produção": sheet.Produção || "Própria",
+    "Classe de enquadramento do IPI": "",
+    "Código na Lista de Serviços": "",
+    "Tipo do item": "",
+    "Grupo de Tags/Tags": "",
+    Tributos: "",
+    "Código Pai": sheet.CodigoPai || "",
+    "Código Integração": "",
+    "Grupo de produtos": sheet.Grupo || sheet["Tipo de Produto"] || "",
+    Marca: product.brand || sheet.Marca || sheet["Marca do produto"] || "",
+    CEST: "",
+    Volumes: "",
+    "Descrição Curta": isVariation ? "" : description,
+    "Cross-Docking": "",
+    "URL Imagens Externas": "",
+    "Link Externo": "",
+    "Meses Garantia no Fornecedor": "",
+    "Clonar dados do pai": isVariation ? "Sim" : "Não",
+    "Condição do Produto": sheet.Condicao || "Novo",
+    "Frete Grátis": "",
+    "Número FCI": "",
+    Vídeo: "",
+    Departamento: "",
+    "Unidade de Medida": sheet.UnidadeMedida || "Centímetro",
+    "Preço de Compra": "",
+    "Valor base ICMS ST para retenção": "",
+    "Valor ICMS ST para retenção": "",
+    "Valor ICMS próprio do substituto": "",
+    "Categoria do produto": candidate?.categoryName || candidate?.categoryId || "",
+    "Informações Adicionais": ""
+  };
+
+  return BLING_COLUMNS.map((column) => row[column] ?? "");
+}
+
+function csvCell(value: unknown) {
+  const text = String(value ?? "");
+  if (/[;"\n\r]/.test(text)) return `"${text.replace(/"/g, '""')}"`;
+  return text;
+}
+
+function formatBrazilianPrice(value: unknown) {
+  if (value === null || value === undefined || value === "") return "";
+  if (typeof value === "number") return value.toFixed(2).replace(".", ",");
+  return String(value).replace(".", ",");
+}

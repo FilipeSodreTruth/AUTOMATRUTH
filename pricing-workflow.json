@@ -1,0 +1,286 @@
+{
+  "name": "ML Pricing Lookup",
+  "nodes": [
+    {
+      "parameters": {
+        "jsCode": "const requestItems = $('Preparar chamadas Precificacao ML').all().map(i => i.json || {});\nconst responseItems = items.map(i => i.json || {});\n\nconst out = {\n  categoryDiscovery: [],\n  productByGtin: { results: [] },\n  productByName: { results: [] },\n  competitorsByGtin: { results: [] },\n  competitorsByName: { results: [] },\n  listingPrices: [],\n  marketplaceFees: [],\n  productByLink: {},\n  itemByLink: {},\n  itemDescriptionByLink: {},\n  raw: [],\n  errors: []\n};\n\nfunction bodyOf(response) {\n  if (!response || typeof response !== 'object') return response;\n  return response.body ?? response;\n}\n\nfunction asArray(value) {\n  if (Array.isArray(value)) return value;\n  if (value === undefined || value === null) return [];\n  return [value];\n}\n\nfunction isApiError(obj) {\n  const body = bodyOf(obj);\n  if (!body || typeof body !== 'object') return false;\n  return !!body.error || !!body.message && Number(body.status || body.statusCode || 0) >= 400 || Number(body.status || 0) >= 400 || Number(body.statusCode || 0) >= 400;\n}\n\nfunction looksLikeDomainDiscovery(obj) {\n  return obj && typeof obj === 'object' && obj.domain_id && obj.category_id && !obj.results && !obj.id;\n}\n\nfunction looksLikeListingPrice(obj) {\n  return obj && typeof obj === 'object' && (\n    obj.listing_type_id ||\n    obj.sale_fee_amount !== undefined ||\n    obj.sale_fee_details ||\n    obj.fixed_fee !== undefined ||\n    obj.gross_amount !== undefined\n  );\n}\n\nfunction looksLikeSearchResult(obj) {\n  return obj && typeof obj === 'object' && Array.isArray(obj.results);\n}\n\nfunction looksLikeMarketplaceItemSearch(obj) {\n  if (!looksLikeSearchResult(obj)) return false;\n  const first = obj.results[0] || {};\n  return first.price !== undefined || first.permalink || first.seller || first.seller_id;\n}\n\nfunction mergeResultBucket(bucket, body) {\n  if (!body || typeof body !== 'object') return;\n  const existing = Array.isArray(bucket.results) ? bucket.results : [];\n  const incoming = Array.isArray(body.results) ? body.results : [];\n  Object.assign(bucket, body, { results: existing.concat(incoming) });\n}\n\nfunction pushUniqueByJson(arr, value) {\n  const key = JSON.stringify(value);\n  if (!arr.some(item => JSON.stringify(item) === key)) arr.push(value);\n}\n\nfor (let index = 0; index < responseItems.length; index++) {\n  const response = responseItems[index] || {};\n  const body = bodyOf(response);\n  const requestItem = requestItems[index] || {};\n  const key = requestItem.lookup_key;\n\n  if (key === 'no_request') {\n    out.errors.push(requestItem.error || 'Request invalida.');\n    continue;\n  }\n\n  if (isApiError(response)) {\n    out.errors.push({\n      lookup_key: key || null,\n      url: requestItem.url || null,\n      error: body.error || body.message || response.error?.message || 'Erro na chamada Mercado Livre',\n      statusCode: body.statusCode || body.status || response.statusCode || response.status || null,\n      response: body\n    });\n    continue;\n  }\n\n  for (const entry of asArray(body)) {\n    if (!entry || typeof entry !== 'object') continue;\n\n    if (looksLikeDomainDiscovery(entry)) {\n      pushUniqueByJson(out.categoryDiscovery, entry);\n      continue;\n    }\n\n    if (looksLikeListingPrice(entry)) {\n      pushUniqueByJson(out.listingPrices, entry);\n      pushUniqueByJson(out.marketplaceFees, entry);\n      continue;\n    }\n\n    if (looksLikeSearchResult(entry)) {\n      if (key === 'productByGtin') mergeResultBucket(out.productByGtin, entry);\n      else if (key === 'competitorsByGtin') mergeResultBucket(out.competitorsByGtin, entry);\n      else if (key === 'competitorsByName' || looksLikeMarketplaceItemSearch(entry)) mergeResultBucket(out.competitorsByName, entry);\n      else mergeResultBucket(out.productByName, entry);\n      continue;\n    }\n\n    if (key === 'productByLink') out.productByLink = entry;\n    else if (key === 'itemByLink') out.itemByLink = entry;\n    else if (key === 'itemDescriptionByLink') out.itemDescriptionByLink = entry;\n    else out.raw.push(entry);\n  }\n}\n\nreturn [{ json: out }];"
+      },
+      "id": "39921df4-d56d-4ab7-a323-232e0ae5e5e4",
+      "name": "Consolidar resposta Precificacao ML",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -80,
+        160
+      ]
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "ml-pricing-lookup",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "cfa9b23b-4cc9-498c-8276-6c95e93bec9a",
+      "name": "Webhook | ML Pricing Lookup",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        -1200,
+        160
+      ],
+      "webhookId": "9a5c6f5a-4c9d-44d6-9ef0-28df4a0a4d44"
+    },
+    {
+      "parameters": {
+        "jsCode": "const body = $json.body || $json || {};\nconst requests = body.requests || {};\nconst input = body.input || {};\n\nfunction encodeQueryValue(value) {\n  return encodeURIComponent(String(value));\n}\n\nfunction buildUrl(req) {\n  if (!req || !req.url) return '';\n\n  const baseUrl = String(req.url);\n  const query = req.query || {};\n  const params = [];\n\n  for (const [key, value] of Object.entries(query)) {\n    if (value !== undefined && value !== null && String(value).trim() !== '') {\n      params.push(encodeURIComponent(key) + '=' + encodeQueryValue(value));\n    }\n  }\n\n  if (!params.length) return baseUrl;\n\n  const separator = baseUrl.includes('?') ? '&' : '?';\n  return baseUrl + separator + params.join('&');\n}\n\nconst calls = [];\n\nfor (const [lookup_key, req] of Object.entries(requests)) {\n  const url = buildUrl(req);\n  if (!url) continue;\n\n  calls.push({\n    json: {\n      lookup_key,\n      url,\n      method: req.method || 'GET',\n      auth_mode: req.auth || req.auth_mode || (String(lookup_key).toLowerCase().includes('competitor') ? 'public' : 'oauth'),\n      row_id: input.RowId || input.row_id || input.sku || '',\n      input,\n      original_request: req\n    }\n  });\n}\n\nif (!calls.length) {\n  return [{\n    json: {\n      lookup_key: 'no_request',\n      url: '',\n      method: 'GET',\n      row_id: input.RowId || input.row_id || input.sku || '',\n      input,\n      skip: true,\n      error: 'Nenhuma request valida recebida da Central.'\n    }\n  }];\n}\n\nreturn calls;"
+      },
+      "id": "fe4317f3-0466-4c55-8e32-d8650bafa448",
+      "name": "Preparar chamadas Precificacao ML",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -912,
+        160
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "id": "33333333-3333-4333-8333-333333333331",
+              "leftValue": "={{ $json.url }}",
+              "rightValue": "",
+              "operator": {
+                "type": "string",
+                "operation": "notEmpty",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "64277766-8a01-4326-9e78-2383864f9e8b",
+      "name": "IF | Tem URL Precificacao ML",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        -640,
+        160
+      ]
+    },
+    {
+      "parameters": {
+        "url": "={{ $json.url }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "oAuth2Api",
+        "options": {
+          "batching": {
+            "batch": {
+              "batchSize": 1,
+              "batchInterval": 800
+            }
+          }
+        }
+      },
+      "id": "723356ce-2623-476d-829d-b9f805b7dc82",
+      "name": "ML | HTTP Precificacao dinamico",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        -280,
+        176
+      ],
+      "onError": "continueRegularOutput",
+      "credentials": {
+        "oAuth2Api": {
+          "id": "wsGMvEnXjguphvXt",
+          "name": "Mercado Livre API"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ $json }}",
+        "options": {}
+      },
+      "id": "5ecbad1a-3759-4329-8ae8-b8ba00f93dee",
+      "name": "Responder Precificacao Central",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.4,
+      "position": [
+        192,
+        160
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "id": "28349fd2-2503-4086-a64a-256781bf2a86",
+              "leftValue": "={{ $json.auth_mode }}",
+              "rightValue": "public",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "5ab18a20-2ae9-4ca7-9237-65ccfa27501c",
+      "name": "IF | Request Publica Precificacao",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        -520,
+        80
+      ]
+    },
+    {
+      "parameters": {
+        "url": "={{ $json.url }}",
+        "options": {
+          "batching": {
+            "batch": {
+              "batchSize": 1,
+              "batchInterval": 800
+            }
+          }
+        }
+      },
+      "id": "fddfcbba-95bc-46c3-93fe-e6b2a9b3b390",
+      "name": "ML | HTTP Publico Precificacao",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        -280,
+        -32
+      ],
+      "onError": "continueRegularOutput"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Consolidar resposta Precificacao ML": {
+      "main": [
+        [
+          {
+            "node": "Responder Precificacao Central",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Webhook | ML Pricing Lookup": {
+      "main": [
+        [
+          {
+            "node": "Preparar chamadas Precificacao ML",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Preparar chamadas Precificacao ML": {
+      "main": [
+        [
+          {
+            "node": "IF | Tem URL Precificacao ML",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "IF | Tem URL Precificacao ML": {
+      "main": [
+        [
+          {
+            "node": "IF | Request Publica Precificacao",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Consolidar resposta Precificacao ML",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "ML | HTTP Precificacao dinamico": {
+      "main": [
+        [
+          {
+            "node": "Consolidar resposta Precificacao ML",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "IF | Request Publica Precificacao": {
+      "main": [
+        [
+          {
+            "node": "ML | HTTP Publico Precificacao",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "ML | HTTP Precificacao dinamico",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "ML | HTTP Publico Precificacao": {
+      "main": [
+        [
+          {
+            "node": "Consolidar resposta Precificacao ML",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  },
+  "meta": {
+    "instanceId": "82cd3cc3f1d55fe718b6960ff7146518e81c39e94c88c11734f486c5cfa6bc0b"
+  },
+  "id": "ML_PRICING_LOOKUP_TEMPLATE",
+  "tags": []
+}

@@ -1,0 +1,230 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+model ProductReview {
+  id                 String                    @id @default(cuid())
+  rowId              String                    @unique
+  sku                String?
+  originalName       String
+  normalizedName     String?
+  gtin               String?
+  brand              String?
+  price              Float?
+  stock              Int?
+  ncm                String?
+  productType        String?
+  relationType       String?
+  parentSku          String?
+  rawSpreadsheetData String?
+  linkParse          String?
+  scoreChosen        Int?
+  confidenceLevel    String?
+  status             String                    @default("pending_review")
+  createdAt          DateTime                  @default(now())
+  updatedAt          DateTime                  @updatedAt
+  candidates         MercadoLivreCandidate[]
+  decisions          ReviewDecision[]
+  aiGenerations      AiGeneration[]
+  exports            ExportStatus[]
+  webhookLogs        WebhookLog[]
+}
+
+model MercadoLivreCandidate {
+  id                String          @id @default(cuid())
+  productReviewId   String
+  sourceType        String
+  mlProductId       String?
+  mlItemId          String?
+  title             String?
+  name              String?
+  permalink         String?
+  imageUrl          String?
+  categoryId        String?
+  categoryName      String?
+  domainId          String?
+  domainName        String?
+  brand             String?
+  gtin              String?
+  price             Float?
+  attributes        String?
+  pictures          String?
+  score             Int?
+  confidenceLevel   String?
+  flags             String?
+  warnings          String?
+  conflicts         String?
+  matches           String?
+  rawData           String?
+  createdAt         DateTime        @default(now())
+  productReview     ProductReview   @relation(fields: [productReviewId], references: [id], onDelete: Cascade)
+  decisions         ReviewDecision[]
+}
+
+model ReviewDecision {
+  id               String                  @id @default(cuid())
+  productReviewId  String
+  candidateId      String?
+  decision         String
+  useTechnicalMl   String
+  useQuestionsMl   Boolean                 @default(false)
+  operatorNote     String?
+  status           String                  @default("saved")
+  createdAt        DateTime                @default(now())
+  updatedAt        DateTime                @updatedAt
+  productReview    ProductReview           @relation(fields: [productReviewId], references: [id], onDelete: Cascade)
+  candidate        MercadoLivreCandidate?  @relation(fields: [candidateId], references: [id], onDelete: SetNull)
+  aiGenerations    AiGeneration[]
+}
+
+model AiGeneration {
+  id                  String          @id @default(cuid())
+  productReviewId      String
+  decisionId           String?
+  titleSeo             String?
+  descriptionHtml      String?
+  promptUsed           String?
+  status               String          @default("ai_pending")
+  operatorInstruction  String?
+  rawResponse          String?
+  createdAt            DateTime        @default(now())
+  updatedAt            DateTime        @updatedAt
+  productReview        ProductReview   @relation(fields: [productReviewId], references: [id], onDelete: Cascade)
+  decision             ReviewDecision? @relation(fields: [decisionId], references: [id], onDelete: SetNull)
+  exports              ExportStatus[]
+}
+
+model ExportStatus {
+  id              String        @id @default(cuid())
+  productReviewId String
+  aiGenerationId  String?
+  target          String        @default("bling")
+  status          String        @default("pending")
+  response        String?
+  createdAt       DateTime      @default(now())
+  updatedAt       DateTime      @updatedAt
+  productReview   ProductReview @relation(fields: [productReviewId], references: [id], onDelete: Cascade)
+  aiGeneration    AiGeneration? @relation(fields: [aiGenerationId], references: [id], onDelete: SetNull)
+}
+
+model WebhookLog {
+  id              String         @id @default(cuid())
+  productReviewId String?
+  type            String
+  url             String?
+  direction       String
+  payload         String?
+  response        String?
+  status          String
+  statusCode      Int?
+  error           String?
+  createdAt       DateTime       @default(now())
+  productReview   ProductReview? @relation(fields: [productReviewId], references: [id], onDelete: SetNull)
+}
+
+model RankingResult {
+  id        String   @id @default(cuid())
+  niche     String
+  results   String
+  createdAt DateTime @default(now())
+}
+
+model PricingAnalysis {
+  id          String   @id @default(cuid())
+  query       String
+  summary     String?
+  competitors String
+  createdAt   DateTime @default(now())
+}
+
+model PricingRun {
+  id        String                 @id @default(cuid())
+  name      String?
+  status    String                 @default("processing")
+  totalRows Int                    @default(0)
+  okRows    Int                    @default(0)
+  errorRows Int                    @default(0)
+  createdAt DateTime               @default(now())
+  updatedAt DateTime               @updatedAt
+  results   PricingProductResult[]
+}
+
+model PricingProductResult {
+  id                    String                @id @default(cuid())
+  pricingRunId          String
+  rowNumber             Int?
+  sku                   String?
+  productName           String
+  categoryId            String?
+  categoryName          String?
+  catalogProductId      String?
+  cost                  Float?
+  currentPrice          Float?
+  suggestedPrice        Float?
+  competitorAverage     Float?
+  competitorMin         Float?
+  competitorMax         Float?
+  competitorCount       Int                   @default(0)
+  marketplaceFeePercent Float?
+  marketplaceFeeAmount  Float?
+  fixedFeeAmount        Float?
+  shippingCostAmount    Float?
+  taxPercent            Float?
+  extraFixedFee         Float?
+  extraPercent          Float?
+  desiredMarginPercent  Float?
+  differenceAmount      Float?
+  differencePercent     Float?
+  competitivenessStatus String?
+  listingTypeId         String?
+  rawInput              String?
+  rawMarketplaceFee     String?
+  error                 String?
+  status                String                @default("ok")
+  createdAt             DateTime              @default(now())
+  pricingRun            PricingRun            @relation(fields: [pricingRunId], references: [id], onDelete: Cascade)
+  competitors           PricingCompetitor[]
+}
+
+model PricingCompetitor {
+  id                     String               @id @default(cuid())
+  pricingProductResultId String
+  mlItemId               String?
+  sellerId               String?
+  title                  String?
+  price                  Float?
+  permalink              String?
+  imageUrl               String?
+  freeShipping           Boolean              @default(false)
+  listingTypeId          String?
+  isValidForPricing      Boolean              @default(true)
+  reviewStatus           String               @default("pending")
+  suspectReason          String?
+  operatorNote           String?
+  reviewedAt             DateTime?
+  rawData                String?
+  createdAt              DateTime             @default(now())
+  pricingProductResult   PricingProductResult @relation(fields: [pricingProductResultId], references: [id], onDelete: Cascade)
+}
+
+model Setting {
+  id                 String   @id @default("default")
+  mlLookupWebhookUrl String?
+  decisionWebhookUrl String?
+  generateAiWebhookUrl String?
+  exportWebhookUrl   String?
+  rankingWebhookUrl  String?
+  pricingWebhookUrl  String?
+  minTitleChars      Int      @default(55)
+  maxTitleChars      Int      @default(60)
+  highScoreMin       Int      @default(85)
+  mediumScoreMin     Int      @default(65)
+  defaultExportTarget String  @default("bling")
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
+}

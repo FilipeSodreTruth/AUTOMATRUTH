@@ -1,0 +1,27 @@
+{
+  "manifest_version": 3,
+  "name": "Truth Pricing Mercado Livre",
+  "version": "1.0.0",
+  "description": "Captura resultados de busca do Mercado Livre para revisao de precificacao.",
+  "permissions": [],
+  "host_permissions": [
+    "https://lista.mercadolivre.com.br/*",
+    "https://www.mercadolivre.com.br/*",
+    "http://127.0.0.1:3001/*",
+    "http://localhost:3001/*",
+    "https://*/*"
+  ],
+  "content_scripts": [
+    {
+      "matches": [
+        "https://lista.mercadolivre.com.br/*",
+        "https://www.mercadolivre.com.br/*"
+      ],
+      "js": ["content.js"],
+      "run_at": "document_idle"
+    }
+  ],
+  "background": {
+    "service_worker": "background.js"
+  }
+}

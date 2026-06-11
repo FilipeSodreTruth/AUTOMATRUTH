@@ -1,0 +1,72 @@
+export const mockImportPayload = {
+  row_id: "row_2_SKU123",
+  dados_planilha: {
+    Codigo: "SKU123",
+    Nome: "Kit Filtro de Agua Compatível Exemplo 3 Pecas",
+    GTIN: "7890000000000",
+    Marca: "Marca exemplo",
+    Preço: "99,90",
+    Estoque: "10",
+    NCM: "00000000",
+    PesoLiquido: "0,500",
+    PesoBruto: "0,600",
+    Largura: "10",
+    Altura: "20",
+    Profundidade: "30",
+    DescricaoCliente: "Texto enviado pelo cliente com informacoes basicas do produto.",
+    RelationType: "simple",
+    Grupo: "Filtros"
+  },
+  link_parse: {
+    detected_link_type: "item",
+    extracted_product_id: "",
+    extracted_item_id: "MLB1234567890"
+  },
+  produto_catalogo: {
+    id: "MLB-CATALOG-123",
+    name: "Filtro de Agua Exemplo 3 Pecas",
+    permalink: "https://www.mercadolivre.com.br/",
+    thumbnail: "",
+    category_id: "MLB1234",
+    category_name: "Filtros de Agua",
+    domain_id: "MLB-WATER_FILTERS",
+    brand: "Marca exemplo",
+    gtin: "7890000000000",
+    price: 109.9,
+    score: 92,
+    nivel_confianca: "alta",
+    attributes: [
+      { id: "BRAND", name: "Marca", value_name: "Marca exemplo" },
+      { id: "MODEL", name: "Modelo", value_name: "Refil 3 pecas" },
+      { id: "GTIN", name: "GTIN", value_name: "7890000000000" }
+    ],
+    matches: ["GTIN igual", "Marca igual", "Nome compativel"],
+    conflicts: [],
+    warnings: []
+  },
+  item_do_link: {
+    item_id: "MLB1234567890",
+    title: "Kit 3 Filtros de Agua Marca Exemplo",
+    permalink: "https://www.mercadolivre.com.br/",
+    thumbnail: "",
+    category_id: "MLB1234",
+    category_name: "Filtros de Agua",
+    domain_id: "MLB-WATER_FILTERS",
+    brand: "Marca exemplo",
+    gtin: "7890000000000",
+    price: 104.9,
+    score: 88,
+    nivel_confianca: "alta",
+    flags: ["link_informado", "gtin_confirmado"]
+  },
+  produto_do_link: {},
+  busca_produto_por_nome: [],
+  busca_produto_por_gtin: [],
+  score_escolhido: 92,
+  nivel_confianca: "alta",
+  usar_tecnico_ml: "sim",
+  usar_perguntas_ml: true,
+  flags_escolhidas: ["gtin_match"],
+  link_validation: {},
+  sugestao_operacional: {}
+};

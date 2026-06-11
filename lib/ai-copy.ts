@@ -1,0 +1,208 @@
+import { AiGeneration, MercadoLivreCandidate, ProductReview, ReviewDecision } from "@prisma/client";
+import { fromJsonString, toJsonString } from "@/lib/json";
+
+type ProductWithRelations = ProductReview & {
+  decisions: ReviewDecision[];
+  candidates: MercadoLivreCandidate[];
+  aiGenerations?: AiGeneration[];
+};
+
+export function buildProductCopyPrompt(product: ProductWithRelations, instruction?: string | null, currentCopy?: { titleSeo?: string | null; descriptionHtml?: string | null }) {
+  const decision = product.decisions[0];
+  const candidate = decision?.candidateId
+    ? product.candidates.find((item) => item.id === decision.candidateId)
+    : product.candidates[0];
+  const sheet = fromJsonString<Record<string, unknown>>(product.rawSpreadsheetData, {});
+  const attrs = candidate ? fromJsonString<any[]>(candidate.attributes, []) : [];
+  const allowedMlAttrs = decision?.useTechnicalMl === "sim" ? attrs : [];
+  const partialMlAttrs = decision?.useTechnicalMl === "parcial" ? attrs.slice(0, 8) : [];
+  const resolvedPayload = latestResolvedPayload(product);
+  const sourceDescription = String(resolvedPayload?.descricao_do_link ?? "").trim();
+  const sourceOrigin = String(resolvedPayload?.descricao_do_link_origem ?? "").trim();
+
+  return `Voce e especialista em cadastro de produtos para marketplaces brasileiros.
+Responda somente JSON valido, sem markdown, no formato:
+{"titulo_seo":"...","descricao_html":"<p>...</p>"}
+
+Objetivo:
+Gerar titulo SEO e descricao HTML comercial para o produto, com seguranca operacional.
+
+Regras obrigatorias:
+- Use portugues do Brasil.
+- Nao invente especificacoes tecnicas.
+- Priorize sempre os dados da planilha.
+- Em conflito entre planilha e Mercado Livre, use a planilha.
+- Dados tecnicos do Mercado Livre so podem ser usados quando "uso_tecnico_ml" for "sim".
+- Se "uso_tecnico_ml" for "parcial", use Mercado Livre apenas como contexto textual, sem tratar atributos tecnicos como verdade.
+- Se "uso_tecnico_ml" for "nao", ignore atributos tecnicos do Mercado Livre.
+- Texto de fonte manual fornecido pelo operador deve ser usado como fonte principal de conteudo do produto quando nao contrariar a planilha.
+- Descricao do Mercado Livre so pode ser usada como contexto comercial; nao copie literalmente e nao use para contrariar a planilha.
+- Perguntas do Mercado Livre so podem influenciar o texto se "usar_perguntas_ml" for true.
+- A descricao_html deve usar apenas uma tag <p> de abertura, uma tag </p> de fechamento e quebras <br>.
+- Nao use markdown, emojis, promessas absolutas ou linguagem apelativa.
+- Nao use listas com marcadores. Nenhuma linha da descricao pode comecar com "-", "*", "•" ou numeracao.
+- Conteudo da Embalagem: se nao houver confirmacao, use "1 unidade do produto".
+- Modo de Uso: use frase generica e segura quando nao houver instrucao confirmada.
+- A descricao deve seguir obrigatoriamente sempre este mesmo modelo, com estes titulos e nesta ordem:
+  1. Descricao geral longa do produto, com pelo menos 3 frases, explicando tipo, funcao, beneficios e contexto de uso, usando apenas as informacoes disponiveis e sem inventar dados tecnicos.
+  2. Linha em branco.
+  3. "Ficha Técnica:".
+  4. Campos tecnicos confirmados, um por linha, no formato "Campo: valor", sem marcador antes do campo.
+     Inclua "Marca: valor" apenas se marca estiver preenchida.
+     Inclua "Modelo: valor" quando conseguir extrair com seguranca do nome do produto ou da planilha.
+     Inclua "Tipo de Produto: valor" com o tipo principal.
+     Inclua "Categoria: valor" apenas se puder inferir com seguranca.
+     Inclua campos extraidos de DescricaoComp ou campos equivalentes da planilha somente quando houver valor confirmado.
+     Omita campos vazios, "0,000", dimensoes genericas sem utilidade como "1 Centimetro" quando forem claramente placeholder, e informacoes nao confirmadas.
+  5. Linha em branco.
+  6. "Conteúdo da Embalagem: ...".
+  7. "Modo de Uso: ...".
+- Modelo exato de descricao_html:
+<p>[Descricao geral longa com pelo menos 3 frases.]<br><br>Ficha Técnica:<br>Marca: [valor, se houver]<br>Modelo: [valor, se houver]<br>Tipo de Produto: [valor]<br>Categoria: [valor, se seguro]<br>[Demais campos confirmados, um por linha]<br><br>Conteúdo da Embalagem: [frase simples]<br>Modo de Uso: [frase adaptada ao tipo de produto]</p>
+- Nao coloque linha em branco entre os campos da Ficha Técnica.
+- Nao escreva "Ficha tecnica:" em frase corrida.
+- Nao use campos sem valor real so para preencher a ficha.
+- Se o operador pedir ajuste de formatacao, reestruture o texto atual nesse formato, mantendo os dados confirmados.
+
+Limites:
+- Titulo ideal entre 55 e 60 caracteres, mas sem inventar termos para bater tamanho.
+- HTML deve ter descricao geral, Ficha Técnica, Conteúdo da Embalagem e Modo de Uso.
+
+Decisao humana:
+decision=${decision?.decision ?? "sem_decisao"}
+uso_tecnico_ml=${decision?.useTechnicalMl ?? "nao"}
+usar_perguntas_ml=${decision?.useQuestionsMl === true}
+observacao_operador=${decision?.operatorNote ?? ""}
+
+Dados da planilha:
+${JSON.stringify(sheet, null, 2)}
+
+Candidato Mercado Livre aprovado ou principal:
+${JSON.stringify({
+    sourceType: candidate?.sourceType,
+    title: candidate?.title ?? candidate?.name,
+    mlProductId: candidate?.mlProductId,
+    mlItemId: candidate?.mlItemId,
+    categoryName: candidate?.categoryName,
+    domainName: candidate?.domainName,
+    brand: candidate?.brand,
+    gtin: candidate?.gtin,
+    score: candidate?.score,
+    confidenceLevel: candidate?.confidenceLevel,
+    matches: candidate ? fromJsonString(candidate.matches, []) : [],
+    conflicts: candidate ? fromJsonString(candidate.conflicts, []) : [],
+    warnings: candidate ? fromJsonString(candidate.warnings, []) : []
+  }, null, 2)}
+
+Atributos tecnicos ML autorizados:
+${JSON.stringify(allowedMlAttrs, null, 2)}
+
+Atributos ML somente contexto parcial:
+${JSON.stringify(partialMlAttrs, null, 2)}
+
+Texto de fonte complementar:
+origem=${sourceOrigin || "nao_informada"}
+${sourceDescription || "Nao recebido."}
+
+Texto atual para ajuste:
+${currentCopy?.titleSeo || currentCopy?.descriptionHtml ? JSON.stringify(currentCopy, null, 2) : "Nao ha texto atual informado."}
+
+Instrucao do operador para esta geracao:
+${instruction || "Sem instrucao adicional."}`;
+}
+
+export async function generateCopyWithAi(prompt: string) {
+  const apiKey = process.env.AI_API_KEY;
+  const baseUrl = (process.env.AI_BASE_URL || "https://openrouter.ai/api/v1").replace(/\/$/, "");
+  const model = process.env.AI_MODEL || "google/gemini-2.5-flash";
+
+  if (!apiKey) {
+    throw new Error("AI_API_KEY nao configurado");
+  }
+
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 25_000);
+  let response: Response;
+
+  try {
+    response = await fetch(`${baseUrl}/chat/completions`, {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        authorization: `Bearer ${apiKey}`,
+        "HTTP-Referer": process.env.APP_BASE_URL || "http://localhost:3000",
+        "X-Title": "Central Visual de Curadoria Mercado Livre"
+      },
+      body: JSON.stringify({
+        model,
+        messages: [
+          { role: "system", content: "Responda somente JSON valido, curto, sem markdown e seguindo exatamente o modelo pedido." },
+          { role: "user", content: prompt }
+        ],
+        temperature: 0.1,
+        max_tokens: 650
+      }),
+      signal: controller.signal
+    });
+  } catch (error) {
+    if (error instanceof Error && error.name === "AbortError") {
+      throw new Error("Tempo limite da IA excedido apos 25 segundos");
+    }
+    throw error;
+  } finally {
+    clearTimeout(timeout);
+  }
+
+  const raw = await response.json();
+  if (!response.ok) {
+    throw new Error(`Erro IA ${response.status}: ${JSON.stringify(raw)}`);
+  }
+
+  const content = raw.choices?.[0]?.message?.content ?? "";
+  const parsed = parseAiJson(content);
+  return {
+    titleSeo: String(parsed.titulo_seo ?? parsed.titleSeo ?? "").trim(),
+    descriptionHtml: normalizeDescriptionHtml(String(parsed.descricao_html ?? parsed.descriptionHtml ?? "").trim()),
+    rawResponse: toJsonString(raw)
+  };
+}
+
+function parseAiJson(content: string) {
+  const cleaned = content.trim().replace(/^```json\s*/i, "").replace(/^```\s*/i, "").replace(/```$/i, "").trim();
+  try {
+    return JSON.parse(cleaned);
+  } catch {
+    const match = cleaned.match(/\{[\s\S]*\}/);
+    if (!match) throw new Error("Resposta da IA nao contem JSON valido");
+    return JSON.parse(match[0]);
+  }
+}
+
+function latestResolvedPayload(product: ProductWithRelations) {
+  const logs = (product as ProductWithRelations & { webhookLogs?: Array<{ type: string; payload?: string | null; createdAt: Date }> }).webhookLogs ?? [];
+  const resolved = logs.find((log) => log.type === "curation_resolved");
+  return fromJsonString<Record<string, unknown>>(resolved?.payload, {});
+}
+
+export function normalizeDescriptionHtml(value: string) {
+  const plain = value
+    .replace(/<br\s*\/?>/gi, "\n")
+    .replace(/<\/p>/gi, "\n")
+    .replace(/<p[^>]*>/gi, "")
+    .replace(/<[^>]*>/g, "")
+    .split(/\n/)
+    .map((line) => line.trim().replace(/^[-*•]\s+/, "").replace(/^\d+[.)]\s+/, ""))
+    .join("\n")
+    .replace(/\n{3,}/g, "\n\n")
+    .replace(/Ficha tecnica:/gi, "Ficha Técnica:")
+    .replace(/Conteudo da embalagem:/gi, "Conteúdo da Embalagem:")
+    .replace(/Modo de uso:/gi, "Modo de Uso:")
+    .trim();
+
+  const escaped = plain
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;");
+
+  return `<p>${escaped.replace(/\n/g, "<br>")}</p>`;
+}
