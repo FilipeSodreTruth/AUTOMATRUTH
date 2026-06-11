@@ -1,278 +1,123 @@
-# Handoff - Precificacao Mercado Livre
+# Handoff - Central de Curadoria e Precificacao Mercado Livre
 
-Data: 2026-06-10
+Data: 2026-06-11 (substitui o handoff de 2026-06-10)
 
 ## Contexto
 
-O projeto e uma aplicacao Next.js/Prisma para curadoria e precificacao de produtos usando dados do Mercado Livre, planilhas e revisao humana.
+Aplicacao Next.js/Prisma para curadoria e precificacao de produtos usando dados do Mercado Livre, planilhas e revisao humana. Nesta sessao o app saiu de "local + n8n como proxy" para "producao com OAuth proprio".
 
-O foco mais recente foi melhorar a precificacao:
+## Estado Atual (producao)
 
-- importar uma planilha simples com produto/custo/preco atual;
-- descobrir categoria/taxa do Mercado Livre automaticamente;
-- buscar concorrentes;
-- permitir revisao manual dos concorrentes corretos;
-- recalcular media concorrente e comparacao;
-- melhorar o calculo de taxas e custo de frete.
+- **URL**: https://automatruth-automatruth.wflubn.easypanel.host
+- **Infra**: EasyPanel no VPS 31.97.29.83 (mesmo do n8n/chatwoot), projeto `automatruth`, build via Dockerfile
+- **GitHub**: https://github.com/FilipeSodreTruth/AUTOMATRUTH (branch `main`)
+- **Banco**: SQLite em volume persistente `/data` (`DATABASE_URL=file:/data/prod.db`); migracoes rodam automaticamente no boot (CMD do Dockerfile: `prisma migrate deploy && npm run start`)
+- **OAuth ML**: conectado com a conta vendedora **MEGAAR** (user 3260845918), escopos `read` + `offline_access`; refresh automatico
+- **App ML (DevCenter)**: ID 6759517410771026, redirect URI `https://automatruth-automatruth.wflubn.easypanel.host/api/ml/oauth/callback`
 
-## Estado Atual
+### Como publicar mudancas
 
-Servidor local:
-
-- URL: `http://localhost:3001`
-- Comando usado: `PORT=3001 npm run dev`
-
-Banco:
-
-- SQLite em `prisma/dev.db`
-- Prisma Client gerado apos a ultima migracao.
-
-Ultima validacao:
-
-- `npx tsc --noEmit` passou.
-
-## Principais Decisoes
-
-### Busca de concorrentes
-
-A API oficial do Mercado Livre tem limitacoes:
-
-- `/products/search` retorna catalogo e pode trazer produtos parecidos por palavras genericas, mas incorretos.
-- `/sites/MLB/search` seria melhor para anuncios reais, mas retornou `403 forbidden` mesmo sem OAuth.
-- Scraping por servidor tambem cai em bloqueio/suspicious traffic.
-
-Solucao atual:
-
-1. Backend tenta buscar por API oficial:
-   - `domain_discovery`;
-   - `products/search` com `domain_id`;
-   - variacoes automaticas de busca;
-   - filtro por similaridade.
-
-2. Fallback gratuito:
-   - extensao local de Chrome em `tools/ml-pricing-extension`;
-   - abre a busca real do Mercado Livre no navegador do usuario;
-   - captura resultados visiveis da pagina;
-   - envia para o app como candidatos de concorrencia;
-   - usuario aprova manualmente os corretos.
-
-### Revisao de concorrentes
-
-Na pagina de precificacao:
-
-- clique em `Revisar concorrentes (N)`;
-- abre um modal em grid;
-- marcar os concorrentes corretos;
-- clicar em `Salvar e recalcular`;
-- o sistema atualiza:
-  - `Conc.`;
-  - `Media concorrente`;
-  - `Comparacao`.
-
-Os concorrentes aprovados entram no calculo da media. Os nao selecionados ficam como `Nao usado`.
-
-### Calculo de preco sugerido
-
-O preco sugerido ainda nao usa automaticamente a media concorrente. Ele representa o preco minimo para cobrir custo/taxas/margem.
-
-Formula atual:
-
-```text
-preco sugerido =
-(custo + taxa extra fixa + taxa fixa ML + custo frete gratis)
-/
-(1 - (taxa ML % + imposto % + taxa extra % + margem %) / 100)
+```bash
+git add -A && git commit -m "..." && git push
+# depois: EasyPanel -> servico automatruth -> Implantar
+# (verificar se Auto Deploy foi ativado; se sim, o push basta)
 ```
 
-Melhoria aplicada:
+Validar TypeScript antes: `npx tsc --noEmit`.
 
-- taxa ML e taxa fixa sao recalculadas iterativamente com `listing_prices`;
-- ate 4 iteracoes;
-- se a taxa fixa oscilar por faixa de preco, escolhe o maior preco sugerido encontrado, para ser conservador;
-- `rawMarketplaceFee` guarda as iteracoes para auditoria.
+## Decisoes Principais (com evidencia)
 
-## Arquivos Importantes
+### Diagnostico real dos endpoints (rota /api/ml/diagnostics)
+
+Testado em 2026-06-11 com token OAuth valido:
+
+- `/sites/MLB/search` -> **403 forbidden mesmo autenticado**. O ML nao libera busca de anuncios para apps novos. NAO construir nada sobre esse endpoint sem a permissao (pedido em andamento, ver Pendencias).
+- `/products/search` (catalogo) -> 200, mas ranking ruim para termos genericos (retorna autopecas para "acabamento ar condicionado"). Exige validacao pos-busca.
+- `/products/{id}/items` -> 200 autenticado; **404 "No winners found" = produto de catalogo sem anuncios ativos** (tratado como vazio, nao erro).
+- `domain_discovery` e `listing_prices` -> funcionam.
+
+### Arquitetura de busca de concorrentes
+
+1. **Catalogo via API** (automatico): `domain_discovery` -> `products/search` (GTIN exato quando ha; nome + variantes genericas) -> ranking com validacao de titulo + **penalidade de conflito de marca** -> `products/{id}/items` (ate 50 vendedores).
+2. **Anuncios reais via extensao Chrome em modo lote** (semiautomatico): para produtos nichados sem catalogo. O navegador do usuario e a unica "credencial" que o ML nao bloqueia.
+3. n8n ficou apenas como **fallback legado** da precificacao (usado so se o token OAuth nao existir) e como caminho atual da **curadoria** (ainda nao migrada).
+
+## Arquivos Importantes (novos/alterados nesta sessao)
+
+### Cliente ML e OAuth
+
+- `lib/meli-client.ts`
+  - `meliFetch`/`meliFetchCached`: fila com max 2 requisicoes simultaneas, retry com backoff em 429/5xx (respeita Retry-After), cache em memoria p/ categoria e taxas, auditoria em `WebhookLog` (type `ml_api`);
+  - tokens em `MlCredential` (tabela), refresh single-flight (refresh token do ML e de uso unico).
+- `app/api/ml/oauth/start|callback/route.ts`: fluxo de autorizacao.
+- `app/api/ml/status/route.ts`: estado da conexao + teste do token.
+- `app/api/ml/diagnostics/route.ts`: bateria de testes dos endpoints (`?q=...&gtin=...`).
 
 ### Precificacao
 
 - `lib/pricing-engine.ts`
-  - normalizacao da linha;
-  - busca de categoria/catalogo/concorrentes;
-  - variacoes automaticas de busca;
-  - filtro de similaridade;
-  - calculo iterativo de taxa;
-  - calculo de preco sugerido.
+  - `executeMlLookup`: executa as requests direto na API ML (fallback webhook n8n);
+  - variantes de busca genericas por tokens (removidos os hacks hardcoded por produto);
+  - `brandMatchAdjustment`: conflito de marca derruba o candidato de catalogo;
+  - 404 "No winners" -> resultado vazio; concorrentes ate 50 por catalogo.
+- `app/api/pricing/process/route.ts`: nao exige mais webhook; grava `TrackedProduct` + `PriceSnapshot` a cada run.
+- `app/api/pricing/competitors/queue/route.ts`: fila p/ busca em lote (`?mode=pending|all`).
+- `components/PricingBatchBrowserSearch.tsx`: botao "Buscar no navegador (pendentes)" na pagina de precificacao.
+- `components/PricingImportForm.tsx`: recarrega a pagina ao concluir a rodada (corrige "Ultima rodada" vazia).
 
-- `components/PricingImportForm.tsx`
-  - formulario de importacao da planilha;
-  - campos manuais:
-    - `Imposto %`;
-    - `Taxa extra fixa`;
-    - `Taxa extra %`;
-    - `Margem desejada %`;
-    - `Custo frete gratis`;
-    - `Tipo de anuncio`.
+### Extensao Chrome (v1.1.0 - modo lote)
 
-- `components/PricingCompetitorReview.tsx`
-  - modal de revisao de concorrentes;
-  - busca via navegador;
-  - abrir Mercado Livre;
-  - selecionar pendentes/todos;
-  - salvar e recalcular.
+- `tools/ml-pricing-extension/` (`manifest.json` com permissao `storage`, `content.js` reescrito)
+- Fluxo: botao no app monta a fila -> abre 1 aba -> a extensao percorre os produtos sozinha (banner de progresso + botao Parar), captura os anuncios da busca real e envia para `/api/pricing/competitors/browser-search` -> concorrentes entram como `pending` no modal de revisao.
+- Estado da fila em `chrome.storage.local` (sobrevive a navegacao lista.mercadolivre <-> www.mercadolivre).
+- Apos editar os arquivos, recarregar em `chrome://extensions`.
 
-- `app/precificacao/page.tsx`
-  - pagina de precificacao;
-  - tabela de resultados;
-  - carrega ate 30 concorrentes por produto;
-  - mostra coluna `Frete`.
+## Prisma (novas tabelas)
 
-- `app/api/pricing/process/route.ts`
-  - processa uma linha da planilha;
-  - grava `PricingProductResult` e concorrentes.
+- `MlCredential`: tokens OAuth (id fixo "default").
+- `TrackedProduct`: vinculo persistente SKU/produto <-> `catalogProductId` (chave `key` = sku ou nome normalizado).
+- `PriceSnapshot`: serie temporal de precos por concorrente (preco, seller, frete, capturedAt; index por produto+data). Gravado a cada run de precificacao. **Ainda nao ha UI para consultar o historico.**
 
-- `app/api/pricing/competitors/review/route.ts`
-  - recebe os IDs aprovados;
-  - marca concorrentes como validos/invalidos;
-  - recalcula media concorrente e comparacao.
+Migracoes novas: `20260611182252_ml_credentials`, `20260611190358_price_history_tracked_products`.
 
-- `app/api/pricing/competitors/browser-search/route.ts`
-  - recebe candidatos capturados pela extensao;
-  - cria/atualiza concorrentes como pendentes.
+## Variaveis de ambiente (EasyPanel, aba Ambiente)
 
-### Extensao Chrome
-
-Pasta:
-
-- `tools/ml-pricing-extension`
-
-Arquivos:
-
-- `manifest.json`
-- `content.js`
-- `background.js`
-- `README.md`
-
-Uso:
-
-1. Abrir `chrome://extensions`.
-2. Ativar `Modo do desenvolvedor`.
-3. Clicar `Carregar sem compactacao`.
-4. Selecionar `tools/ml-pricing-extension`.
-5. No app, clicar `Abrir ML`.
-6. Na pagina do Mercado Livre, clicar `Enviar resultados para precificacao`.
-7. Voltar ao app, revisar e recalcular.
-
-Observacao:
-
-- A extensao usa o navegador do usuario para acessar a pagina real do Mercado Livre.
-- Isso evita o bloqueio `403` do servidor/n8n.
-
-## Prisma
-
-Modelos relevantes:
-
-- `PricingRun`
-- `PricingProductResult`
-- `PricingCompetitor`
-
-Migracoes recentes:
-
-- `20260609195609_pricing_runs`
-- `20260610105255_pricing_competitor_review`
-- `20260610175405_pricing_shipping_cost`
-
-Campo adicionado recentemente:
-
-```prisma
-shippingCostAmount Float?
+```env
+DATABASE_URL=file:/data/prod.db
+APP_BASE_URL=https://automatruth-automatruth.wflubn.easypanel.host
+ML_CLIENT_ID=6759517410771026
+ML_CLIENT_SECRET=(chave secreta do DevCenter)
+N8N_WEBHOOK_ML_LOOKUP_URL=https://n8n-n8n.wflubn.easypanel.host/webhook/ml-lookup
+N8N_WEBHOOK_PRICING_URL=https://n8n-n8n.wflubn.easypanel.host/webhook/ml-pricing-lookup
+AI_API_KEY=... / AI_BASE_URL=https://openrouter.ai/api/v1 / AI_MODEL=google/gemini-2.5-flash
 ```
 
-## n8n
+Volume obrigatorio: `automatruth-data` montado em `/data` (sem ele o banco zera a cada deploy). Porta interna: 3000.
 
-Webhook de precificacao:
+## Fluxo operacional de precificacao
 
-```text
-https://n8n-n8n.wflubn.easypanel.host/webhook/ml-pricing-lookup
-```
+1. Importar planilha na pagina Precificacao -> "Precificar N linhas".
+2. Pipeline automatico preenche categoria, taxa ML, preco sugerido e concorrentes de catalogo (suspeitos ficam fora da media).
+3. Pagina recarrega; clicar **"Buscar no navegador (pendentes)"** -> extensao captura anuncios reais dos produtos sem concorrente valido.
+4. Recarregar e revisar em "Revisar concorrentes (N)" -> selecionar corretos -> "Salvar e recalcular".
 
-Arquivo local:
+## Problemas Conhecidos / Pendencias
 
-- `pricing-workflow.json`
-
-Observacoes:
-
-- O endpoint `/sites/MLB/search` retornou `403`.
-- O fluxo atual usa endpoints oficiais que funcionam:
-  - `domain_discovery`;
-  - `products/search`;
-  - `products/{catalog_product_id}/items`;
-  - `sites/MLB/listing_prices`.
-
-## Problemas Conhecidos
-
-1. Concorrentes por API oficial podem ser insuficientes.
-   - Exemplo: `Acabamento de parede para split 55 mm`.
-   - Resolvido parcialmente com extensao Chrome.
-
-2. Preco sugerido nao usa media concorrente.
-   - Hoje ele calcula preco minimo com margem.
-   - Media concorrente e usada para comparacao, nao para sugestao.
-
-3. Frete gratis ainda e manual.
-   - Campo `Custo frete gratis` foi adicionado.
-   - Ainda nao busca tarifa de envio automaticamente.
-
-4. Simulador de custos do Mercado Livre exige login.
-   - URL testada caiu em login pelo servidor.
-   - Melhor aproximacao atual e `listing_prices` iterativo.
-
-## Proximos Passos Recomendados
-
-1. Adicionar estrategia de preco sugerido:
-   - `Minimo com margem`;
-   - `Acompanhar media concorrente`;
-   - `X% abaixo da media`;
-   - `Usar menor concorrente aprovado`.
-
-2. Melhorar frete:
-   - campo por faixa/peso;
-   - tabela manual de frete por peso;
-   - opcionalmente captura via extensao se o usuario abrir simulador logado.
-
-3. Melhorar extensao:
-   - capturar mais paginas ao rolar;
-   - permitir filtrar resultados antes de enviar;
-   - mostrar contagem visual de itens capturados.
-
-4. Melhorar auditoria:
-   - mostrar no modal/log as iteracoes de taxa;
-   - mostrar taxa fixa ML separada da comissao percentual.
-
-5. Exportacao:
-   - depois que preco sugerido estiver correto, adicionar exportacao da planilha de precificacao.
+1. **Teste do modo lote da extensao ainda nao confirmado pelo usuario** (implementado em 2026-06-11; rodada com 6 produtos pendentes pronta para teste).
+2. **Pedido de permissao ao ML** para `/sites/MLB/search`: texto pronto (na conversa de 2026-06-11), falta enviar pelo DevCenter. Se aprovado, ligar o endpoint no pipeline (o cliente ja suporta).
+3. **Curadoria (`lib/curation-engine.ts`) ainda usa n8n** como proxy; migrar para `meliFetch` (mesmo padrao do pricing-engine).
+4. **Repo GitHub publico e no usuario pessoal** (`FilipeSodreTruth`); recomendado tornar privado e/ou transferir para a organizacao da empresa (Settings -> Transfer; depois `git remote set-url`). HANDOFF antigo expunha URL de webhook n8n sem autenticacao.
+5. **Historico de precos sem UI** (`PriceSnapshot` ja grava; falta tela/graficos).
+6. Fase 4 parcial: estados de vazio mais claros nas telas, falha por request com warnings.
+7. Preco sugerido continua sendo "minimo com margem"; estrategias por media concorrente seguem pendentes (item antigo).
+8. Frete gratis automatico por tarifa real do ML segue pendente (aproximacao atual: `listing_prices` + tabela manual por peso).
 
 ## Comandos Uteis
 
-Rodar app:
-
 ```bash
-PORT=3001 npm run dev
-```
-
-Validar TypeScript:
-
-```bash
-npx tsc --noEmit
-```
-
-Migrar Prisma:
-
-```bash
-npx prisma migrate dev --name nome_da_migracao
-```
-
-Gerar Prisma Client:
-
-```bash
-npx prisma generate
+PORT=3001 npm run dev          # rodar local
+npx tsc --noEmit               # validar TypeScript
+npx prisma migrate dev --name x
+curl https://automatruth-automatruth.wflubn.easypanel.host/api/ml/status        # conexao ML
+curl ".../api/ml/diagnostics?q=produto&gtin=789..."                              # testar endpoints
 ```
