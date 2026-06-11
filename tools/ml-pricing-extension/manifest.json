@@ -1,9 +1,9 @@
 {
   "manifest_version": 3,
   "name": "Truth Pricing Mercado Livre",
-  "version": "1.0.0",
-  "description": "Captura resultados de busca do Mercado Livre para revisao de precificacao.",
-  "permissions": [],
+  "version": "1.1.0",
+  "description": "Captura resultados de busca do Mercado Livre para revisao de precificacao, com modo lote automatico.",
+  "permissions": ["storage"],
   "host_permissions": [
     "https://lista.mercadolivre.com.br/*",
     "https://www.mercadolivre.com.br/*",

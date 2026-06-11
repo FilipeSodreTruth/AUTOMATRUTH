@@ -1,4 +1,5 @@
 import { AppShell } from "@/components/AppShell";
+import { PricingBatchBrowserSearch } from "@/components/PricingBatchBrowserSearch";
 import { PricingImportForm } from "@/components/PricingImportForm";
 import { PricingCompetitorReview } from "@/components/PricingCompetitorReview";
 import { PricingResetButton } from "@/components/PricingResetButton";
@@ -39,6 +40,7 @@ export default async function PricingPage() {
               {latestRun ? `${latestRun.name || "Rodada"} · ${shortDate(latestRun.createdAt)}` : "Nenhuma rodada processada ainda."}
             </p>
           </div>
+          {latestRun && <PricingBatchBrowserSearch />}
           {latestRun && <PricingResetButton />}
         </div>
 
