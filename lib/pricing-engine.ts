@@ -1,4 +1,5 @@
 import { toJsonString } from "@/lib/json";
+import { getMlConnectionStatus, meliFetch, meliFetchCached } from "@/lib/meli-client";
 import { prisma } from "@/lib/prisma";
 import { lookupShippingCost, parseSellerReputation } from "@/lib/shipping-tables";
 import { parseBrazilianNumber } from "@/lib/utils";
@@ -63,7 +64,7 @@ type MlPricingResponse = {
   errors?: any[];
 };
 
-export async function calculatePricingForRow(row: PricingInputRow, webhookUrl: string): Promise<PricingCalculationResult> {
+export async function calculatePricingForRow(row: PricingInputRow, webhookUrl: string | null): Promise<PricingCalculationResult> {
   const normalized = normalizePricingRow(row);
   if (!normalized.productName) {
     return errorResult(row, "Produto sem nome.");
@@ -73,7 +74,7 @@ export async function calculatePricingForRow(row: PricingInputRow, webhookUrl: s
   }
 
   const basePrice = normalized.currentPrice ?? Math.max(normalized.cost * 2, 10);
-  const firstLookup = await callPricingWebhook(webhookUrl, {
+  const firstLookup = await executeMlLookup(webhookUrl, {
     action: "ml_pricing_lookup",
     route: "pricing_catalog_and_fee",
     input: {
@@ -118,7 +119,7 @@ export async function calculatePricingForRow(row: PricingInputRow, webhookUrl: s
     ? await fetchDomainCatalogLookup(webhookUrl, normalized, category.domain_id)
     : null;
   const lookupResponses = domainLookup ? [firstLookup, domainLookup] : [firstLookup];
-  const catalogProducts = rankCatalogProducts(normalized.productName, category?.domain_id, lookupResponses).slice(0, 3);
+  const catalogProducts = rankCatalogProducts(normalized.productName, category?.domain_id, lookupResponses, normalized.brand).slice(0, 3);
   const catalogProductId = catalogProducts[0]?.id || catalogProducts[0]?.catalog_product_id;
   const catalogCompetitors = await fetchCompetitors(webhookUrl, normalized, catalogProducts);
   const competitors = uniqueCompetitors(catalogCompetitors).slice(0, 30);
@@ -127,7 +128,7 @@ export async function calculatePricingForRow(row: PricingInputRow, webhookUrl: s
 
   let initialFeeLookup = firstLookup;
   if (categoryId && !(Array.isArray(firstLookup.listingPrices) && firstLookup.listingPrices.length)) {
-    initialFeeLookup = await callPricingWebhook(webhookUrl, {
+    initialFeeLookup = await executeMlLookup(webhookUrl, {
       action: "ml_pricing_lookup",
       route: "pricing_fee",
       input: { RowId: normalized.sku || normalized.productName, site_id: "MLB", price: basePrice, category_id: categoryId },
@@ -209,6 +210,7 @@ function normalizePricingRow(row: PricingInputRow) {
     productName,
     sku,
     gtin: stringValue(row["GTIN/EAN (Código de Barras)"] ?? row.GTIN ?? row.EAN ?? row.gtin),
+    brand: stringValue(row["Marca do produto"] ?? row.Marca ?? row.marca ?? row.brand),
     categoryId: stringValue(row["Categoria ML"] ?? row.category_id ?? row.categoryId),
     categoryName: stringValue(row["Categoria do produto"] ?? row.Categoria ?? row.categoryName),
     cost: parseBrazilianNumber(row.Custo ?? row.custo ?? row["Custo do produto"] ?? row["Preço de Custo"]),
@@ -225,7 +227,7 @@ function normalizePricingRow(row: PricingInputRow) {
 }
 
 async function resolveSuggestedPriceWithIteratedFee(input: {
-  webhookUrl: string;
+  webhookUrl: string | null;
   rowId?: string;
   categoryId?: string;
   basePrice: number;
@@ -248,7 +250,7 @@ async function resolveSuggestedPriceWithIteratedFee(input: {
 
   for (let index = 0; index < 4; index++) {
     if (index > 0 && input.categoryId) {
-      feeLookup = await callPricingWebhook(input.webhookUrl, {
+      feeLookup = await executeMlLookup(input.webhookUrl, {
         action: "ml_pricing_lookup",
         route: "pricing_fee_iteration",
         input: { RowId: input.rowId, site_id: "MLB", price, category_id: input.categoryId, iteration: index + 1 },
@@ -306,7 +308,7 @@ async function resolveSuggestedPriceWithIteratedFee(input: {
   };
 }
 
-async function fetchCompetitors(webhookUrl: string, normalized: ReturnType<typeof normalizePricingRow>, catalogProducts: any[]) {
+async function fetchCompetitors(webhookUrl: string | null, normalized: ReturnType<typeof normalizePricingRow>, catalogProducts: any[]) {
   const competitors: PricingCompetitorInput[] = [];
   for (const product of catalogProducts.slice(0, 3)) {
     const id = product.id || product.catalog_product_id;
@@ -314,7 +316,7 @@ async function fetchCompetitors(webhookUrl: string, normalized: ReturnType<typeo
     const productTitle = stringValue(product.name);
     const matchSuspectReason = product.__pricingMatchStrict ? undefined : "Baixa similaridade com o produto; revisar manualmente";
 
-    const response = await callPricingWebhook(webhookUrl, {
+    const response = await executeMlLookup(webhookUrl, {
       action: "ml_pricing_lookup",
       route: "pricing_competitors",
       input: { RowId: normalized.sku || normalized.productName, site_id: "MLB", Nome: normalized.productName, catalog_product_id: id },
@@ -322,7 +324,7 @@ async function fetchCompetitors(webhookUrl: string, normalized: ReturnType<typeo
         competitorsByName: {
           method: "GET",
           url: `https://api.mercadolibre.com/products/${id}/items`,
-          query: { limit: 10 }
+          query: { limit: 50 }
         }
       }
     });
@@ -336,12 +338,12 @@ async function fetchCompetitors(webhookUrl: string, normalized: ReturnType<typeo
 }
 
 async function fetchDomainCatalogLookup(
-  webhookUrl: string,
+  webhookUrl: string | null,
   normalized: ReturnType<typeof normalizePricingRow>,
   domainId: string
 ) {
   const queries = buildCatalogSearchQueries(normalized.productName || "");
-  return callPricingWebhook(webhookUrl, {
+  return executeMlLookup(webhookUrl, {
     action: "ml_pricing_lookup",
     route: "pricing_domain_catalog",
     input: {
@@ -376,28 +378,19 @@ function uniqueCompetitors(competitors: PricingCompetitorInput[]) {
 function buildCatalogSearchQueries(productName: string) {
   const normalized = normalizeText(productName);
   const withoutMeasures = removeMeasureTokens(normalized);
+  const tokens = searchableTokens(productName);
+  const anchors = tokens.filter((token) => isAnchorToken(token));
   const queries = [
     productName,
-    withoutMeasures
+    withoutMeasures,
+    anchors.slice(0, 4).join(" "),
+    tokens.slice(0, 4).join(" "),
+    anchors.slice(0, 3).join(" ")
   ];
-
-  if (/\bacabamento\b/.test(normalized) && (/\bsplit\b/.test(normalized) || /\bar condicionado\b/.test(normalized))) {
-    queries.push(
-      "acabamento parede tubulacao split",
-      "acabamento tubulacao split",
-      "acabamento parede ar condicionado",
-      "acabamento tubulacao ar condicionado",
-      "passagem tubulacao split"
-    );
-  }
-
-  if (/\blampada\b/.test(normalized) || /\bled\b/.test(normalized)) {
-    queries.push(withoutMeasures.replace(/\b(bivolt|branco frio|branco quente|branco neutro)\b/g, "").trim());
-  }
 
   return uniqueStrings(queries)
     .map((query) => query.trim())
-    .filter(Boolean)
+    .filter((query) => query && query.split(" ").length >= 2)
     .slice(0, 6);
 }
 
@@ -417,6 +410,54 @@ function uniqueStrings(values: string[]) {
     seen.add(key);
     return true;
   });
+}
+
+type MlRequestSpec = { method?: string; url: string; query?: Record<string, unknown> } | null;
+
+// Executa as requests direto na API do ML (token do app). Se nao houver conexao OAuth,
+// cai no webhook n8n legado para nao quebrar instalacoes antigas.
+async function executeMlLookup(webhookUrl: string | null, payload: { requests: Record<string, MlRequestSpec>; [key: string]: unknown }): Promise<MlPricingResponse> {
+  const connection = await getMlConnectionStatus();
+  if (!connection.connected) {
+    if (webhookUrl) return callPricingWebhook(webhookUrl, payload);
+    throw new Error("Mercado Livre nao conectado. Abra /api/ml/oauth/start para autorizar o app.");
+  }
+
+  const out: MlPricingResponse = { errors: [] };
+  for (const [key, spec] of Object.entries(payload.requests || {})) {
+    if (!spec || !spec.url) continue;
+    const query = Object.fromEntries(
+      Object.entries(spec.query || {}).map(([name, value]) => [name, value as string | number | boolean | null | undefined])
+    );
+    const cacheable = key === "categoryDiscovery" || key === "listingPrices";
+    const response = cacheable
+      ? await meliFetchCached(spec.url, { query })
+      : await meliFetch(spec.url, { query });
+
+    const bucket = key.replace(/Variant\d+$/, "") as keyof MlPricingResponse;
+    if (!response.ok) {
+      // 404 em products/{id}/items significa "sem anuncios ativos" — vazio, nao erro.
+      const isNoWinners = response.status === 404 && /\/products\/.+\/items/.test(spec.url);
+      if (!isNoWinners) {
+        out.errors!.push({ key, status: response.status, error: response.body?.message || response.body?.error });
+      }
+      mergeLookupBucket(out, bucket, { results: [] });
+      continue;
+    }
+    mergeLookupBucket(out, bucket, response.body);
+  }
+  return out;
+}
+
+function mergeLookupBucket(out: MlPricingResponse, bucket: keyof MlPricingResponse, body: any) {
+  if (bucket === "categoryDiscovery" || bucket === "listingPrices" || bucket === "marketplaceFees") {
+    const incoming = Array.isArray(body) ? body : body ? [body] : [];
+    (out as any)[bucket] = [...((out as any)[bucket] || []), ...incoming];
+    return;
+  }
+  const existing = (out as any)[bucket]?.results || [];
+  const incoming = Array.isArray(body?.results) ? body.results : [];
+  (out as any)[bucket] = { ...body, results: [...existing, ...incoming] };
 }
 
 async function callPricingWebhook(webhookUrl: string, payload: unknown): Promise<MlPricingResponse> {
@@ -497,15 +538,17 @@ function uniqueCatalogProducts(response: MlPricingResponse) {
   });
 }
 
-function rankCatalogProducts(referenceTitle: string, preferredDomainId: string | undefined, responses: MlPricingResponse[]) {
+function rankCatalogProducts(referenceTitle: string, preferredDomainId: string | undefined, responses: MlPricingResponse[], referenceBrand?: string) {
   const products = uniqueCatalogProductsFromResponses(responses);
+  const normalizedReferenceBrand = normalizeText(referenceBrand);
   const scored = products
     .map((product) => {
       const title = stringValue(product.name);
       const score = titleMatchScore(referenceTitle, title);
       const domainBonus = preferredDomainId && product.domain_id === preferredDomainId ? 0.25 : 0;
-      const strictMatch = isComparableTitle(referenceTitle, title);
-      return { product, score: score + domainBonus, strictMatch };
+      const brandAdjustment = brandMatchAdjustment(normalizedReferenceBrand, product);
+      const strictMatch = isComparableTitle(referenceTitle, title) && brandAdjustment >= 0;
+      return { product, score: score + domainBonus + brandAdjustment, strictMatch };
     })
     .sort((a, b) => b.score - a.score);
 
@@ -537,6 +580,20 @@ function uniqueCatalogProductsFromResponses(responses: MlPricingResponse[]) {
     }
   }
   return products;
+}
+
+// Compara a marca da planilha com o atributo BRAND do produto de catalogo.
+// Conflito de marca e o sinal mais forte de match errado (ex.: peca de carro vs peca de ar condicionado).
+function brandMatchAdjustment(normalizedReferenceBrand: string, product: any) {
+  if (!normalizedReferenceBrand) return 0;
+  const attributes = Array.isArray(product?.attributes) ? product.attributes : [];
+  const brandAttribute = attributes.find((attr: any) => String(attr?.id ?? "").toUpperCase() === "BRAND");
+  const candidateBrand = normalizeText(brandAttribute?.value_name ?? brandAttribute?.value ?? "");
+  if (!candidateBrand) return 0;
+  if (candidateBrand.includes(normalizedReferenceBrand) || normalizedReferenceBrand.includes(candidateBrand)) {
+    return 0.3;
+  }
+  return -0.5;
 }
 
 function chooseCategory(response: MlPricingResponse, preferredId?: string) {

@@ -1,7 +1,52 @@
 import { NextResponse } from "next/server";
-import { calculatePricingForRow } from "@/lib/pricing-engine";
+import { calculatePricingForRow, type PricingCalculationResult } from "@/lib/pricing-engine";
 import { prisma } from "@/lib/prisma";
 import { getSetting } from "@/lib/webhooks";
+
+// Historico de precos: vincula o SKU ao produto de catalogo encontrado e grava um
+// snapshot por concorrente valido a cada run.
+async function savePriceSnapshots(result: PricingCalculationResult) {
+  try {
+    const key = (result.sku || result.productName).trim().toLowerCase();
+    if (!key) return;
+    const tracked = await prisma.trackedProduct.upsert({
+      where: { key },
+      create: {
+        key,
+        sku: result.sku,
+        productName: result.productName,
+        catalogProductId: result.catalogProductId,
+        categoryId: result.categoryId,
+        matchSource: result.catalogProductId ? "catalog_search" : null,
+        lastVerifiedAt: new Date()
+      },
+      update: {
+        productName: result.productName,
+        catalogProductId: result.catalogProductId ?? undefined,
+        categoryId: result.categoryId ?? undefined,
+        lastVerifiedAt: new Date()
+      }
+    });
+
+    const snapshots = result.competitors
+      .filter((competitor) => competitor.isValidForPricing !== false && typeof competitor.price === "number" && competitor.price > 0)
+      .map((competitor) => ({
+        trackedProductId: tracked.id,
+        mlItemId: competitor.mlItemId,
+        sellerId: competitor.sellerId,
+        price: competitor.price as number,
+        listingTypeId: competitor.listingTypeId,
+        freeShipping: Boolean(competitor.freeShipping),
+        source: "catalog_items"
+      }));
+
+    if (snapshots.length) {
+      await prisma.priceSnapshot.createMany({ data: snapshots });
+    }
+  } catch {
+    // Historico nunca deve quebrar o fluxo de precificacao.
+  }
+}
 
 export async function POST(request: Request) {
   const payload = await request.json();
@@ -14,10 +59,8 @@ export async function POST(request: Request) {
   }
 
   const setting = await getSetting();
-  const webhookUrl = setting.pricingWebhookUrl || process.env.N8N_WEBHOOK_PRICING_URL;
-  if (!webhookUrl) {
-    return NextResponse.json({ ok: false, error: "Webhook de precificacao nao configurado." }, { status: 400 });
-  }
+  // Webhook n8n e apenas fallback legado: o caminho principal e a API ML direta (OAuth do app).
+  const webhookUrl = setting.pricingWebhookUrl || process.env.N8N_WEBHOOK_PRICING_URL || null;
 
   try {
     const result = await calculatePricingForRow(row, webhookUrl);
@@ -80,6 +123,8 @@ export async function POST(request: Request) {
         errorRows: { increment: result.status === "error" ? 1 : 0 }
       }
     });
+
+    await savePriceSnapshots(result);
 
     return NextResponse.json({ ok: result.status === "ok", resultId: created.id, result });
   } catch (error) {

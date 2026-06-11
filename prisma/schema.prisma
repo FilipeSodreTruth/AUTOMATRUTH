@@ -223,6 +223,36 @@ model MlCredential {
   updatedAt    DateTime @updatedAt
 }
 
+model TrackedProduct {
+  id               String          @id @default(cuid())
+  key              String          @unique
+  sku              String?
+  productName      String
+  gtin             String?
+  catalogProductId String?
+  categoryId       String?
+  matchSource      String?
+  lastVerifiedAt   DateTime?
+  createdAt        DateTime        @default(now())
+  updatedAt        DateTime        @updatedAt
+  snapshots        PriceSnapshot[]
+}
+
+model PriceSnapshot {
+  id               String         @id @default(cuid())
+  trackedProductId String
+  mlItemId         String?
+  sellerId         String?
+  price            Float
+  listingTypeId    String?
+  freeShipping     Boolean        @default(false)
+  source           String         @default("catalog_items")
+  capturedAt       DateTime       @default(now())
+  trackedProduct   TrackedProduct @relation(fields: [trackedProductId], references: [id], onDelete: Cascade)
+
+  @@index([trackedProductId, capturedAt])
+}
+
 model Setting {
   id                 String   @id @default("default")
   mlLookupWebhookUrl String?
