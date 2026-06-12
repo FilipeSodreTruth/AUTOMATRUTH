@@ -4,7 +4,8 @@ import Link from "next/link";
 import { useMemo, useState } from "react";
 import { Check, ExternalLink, ImageOff, Loader2, Pencil, Wand2, X } from "lucide-react";
 import { AiGeneration, MercadoLivreCandidate, ProductReview, ReviewDecision } from "@prisma/client";
-import { ConfidenceBadge, ScoreBadge, StatusBadge } from "@/components/Badges";
+import { ConfidenceBadge, StatusBadge, scorePercent } from "@/components/Badges";
+import { fromJsonString } from "@/lib/json";
 import { ProductPhotoGptButton } from "@/components/ProductPhotoGptButton";
 import { Button, LinkButton, Textarea } from "@/components/ui";
 import { candidateImageUrls } from "@/lib/candidate-media";
@@ -124,7 +125,7 @@ export function DashboardProductGrid({ products }: { products: ProductWithDecisi
               <th className="px-4 py-3">Produto</th>
               <th className="px-4 py-3">Identificacao</th>
               <th className="px-4 py-3">Status</th>
-              <th className="px-4 py-3">Score</th>
+              <th className="px-4 py-3">Confianca</th>
               <th className="px-4 py-3">Anuncio sugerido</th>
               <th className="px-4 py-3">Texto</th>
               <th className="px-4 py-3 text-right">Acao</th>
@@ -174,10 +175,7 @@ export function DashboardProductGrid({ products }: { products: ProductWithDecisi
                     </div>
                   </td>
                   <td className="px-4 py-3">
-                    <div className="flex flex-col items-start gap-1.5">
-                      <ScoreBadge score={product.scoreChosen} />
-                      <ConfidenceBadge level={product.confidenceLevel} />
-                    </div>
+                    <ConfidenceBadge level={product.confidenceLevel} title={confidenceReason(product)} />
                   </td>
                   <td className="px-4 py-3">
                     <div className="flex max-w-[340px] items-center gap-3">
@@ -274,6 +272,32 @@ export function DashboardProductGrid({ products }: { products: ProductWithDecisi
       {products.length === 0 && <div className="p-8 text-center text-sm text-slate-500">Nenhum produto encontrado.</div>}
     </div>
   );
+}
+
+// Tooltip do badge de confianca: score do candidato escolhido + conflitos/alertas legiveis.
+function confidenceReason(product: ProductWithDecision) {
+  const candidate = product.decisions?.[0]?.candidate ?? product.candidates?.[0];
+  const conflicts = fromJsonString<string[]>(candidate?.conflicts, []);
+  const warnings = fromJsonString<string[]>(candidate?.warnings, []);
+  const lines: string[] = [];
+  if (product.scoreChosen !== null && product.scoreChosen !== undefined) {
+    lines.push(`Score de similaridade: ${scorePercent(product.scoreChosen)}%`);
+  }
+  for (const conflict of Array.isArray(conflicts) ? conflicts : []) lines.push(`Conflito: ${reasonLabel(conflict)}`);
+  for (const warning of Array.isArray(warnings) ? warnings : []) lines.push(`Alerta: ${reasonLabel(warning)}`);
+  if (lines.length <= 1 && scorePercent(product.scoreChosen) < 65) {
+    lines.push("Nenhum candidato suficientemente parecido com o nome da planilha.");
+  }
+  return lines.join("\n") || "Sem detalhes registrados.";
+}
+
+function reasonLabel(code: string) {
+  const labels: Record<string, string> = {
+    marca_conflitante: "marca da planilha diferente da marca do anuncio",
+    gtin_conflitante: "GTIN da planilha diferente do GTIN do anuncio",
+    nome_com_baixa_similaridade: "titulo do anuncio pouco parecido com o nome da planilha"
+  };
+  return labels[code] ?? code;
 }
 
 function resolveCandidateImage(candidate?: MercadoLivreCandidate | null) {

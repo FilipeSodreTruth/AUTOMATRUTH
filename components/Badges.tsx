@@ -1,10 +1,12 @@
 import { cn, confidenceLabel, productStatusLabel } from "@/lib/utils";
 
-export function ConfidenceBadge({ level }: { level?: string | null }) {
+export function ConfidenceBadge({ level, title }: { level?: string | null; title?: string }) {
   const normalized = level === "alta" ? "alta" : level === "media" ? "media" : level === "baixa" ? "baixa" : "indefinida";
   return (
     <span
+      title={title}
       className={cn(
+        title && "cursor-help",
         "inline-flex rounded-full px-2.5 py-1 text-xs font-semibold",
         normalized === "alta" && "bg-emerald-100 text-emerald-800",
         normalized === "media" && "bg-amber-100 text-amber-800",
