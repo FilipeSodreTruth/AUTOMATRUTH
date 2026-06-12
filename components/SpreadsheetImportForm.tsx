@@ -5,6 +5,7 @@ import { useMemo, useState } from "react";
 import { AlertCircle, CheckCircle2, ClipboardPaste, FileSpreadsheet, Link as LinkIcon, Loader2, Send, Upload } from "lucide-react";
 import { scorePercent } from "@/components/Badges";
 import { REQUIRED_SPREADSHEET_COLUMNS, normalizeHeader } from "@/lib/spreadsheet";
+import { expandVariationGrids } from "@/lib/variation-grid";
 import { Button, Card, Textarea } from "@/components/ui";
 
 type ImportResult = {
@@ -24,6 +25,7 @@ type LiveRow = {
   name: string;
   sku: string;
   status: LiveRowStatus;
+  warning?: string;
   linkDetected?: boolean;
   linkInfo?: string;
   skippedMlLookup?: boolean;
@@ -43,13 +45,16 @@ export function SpreadsheetImportForm() {
   const [importSource, setImportSource] = useState("paste");
 
   const parsed = useMemo(() => parsePastedTable(text), [text]);
+  // Linhas de variacao em formato de grade ("Cor:Preto;Tamanho:P,M,G") sao
+  // expandidas em uma linha por combinacao antes da importacao.
+  const expandedRows = useMemo(() => expandVariationGrids(parsed.rows), [parsed.rows]);
   const missingColumns = parsed.headers.length ? validateHeaders(parsed.headers) : [];
   const visibleLiveRows = liveRows.filter((row) => row.status !== "skipped");
 
   async function submit() {
     setLoading(true);
     setResult(null);
-    const rowsWithRelations = attachParentSkus(parsed.rows);
+    const rowsWithRelations = attachParentSkus(expandedRows);
 
     // Abre o registro de importacao do projeto (log com contagens e detalhe).
     let batchId: string | null = null;
@@ -64,12 +69,21 @@ export function SpreadsheetImportForm() {
     } catch {
       // sem lote: a importacao segue mesmo assim
     }
-    const queue: LiveRow[] = rowsWithRelations.map((row, index) => ({
-      rowNumber: index + 2,
-      name: String(row["Nome do Produto"] ?? row.Nome ?? "").trim(),
-      sku: String(row["Código SKU"] ?? row.Codigo ?? "").trim(),
-      status: "pending"
-    }));
+    const queue: LiveRow[] = rowsWithRelations.map((row, index) => {
+      const sku = String(row["Código SKU"] ?? row.Codigo ?? "").trim();
+      const parentSku = String(row.CodigoPai ?? "").trim();
+      const warning =
+        row.RelationType === "variation" && sku && parentSku && !sku.startsWith(parentSku)
+          ? `SKU nao comeca com o do pai (${parentSku}) - variacao no lugar certo?`
+          : undefined;
+      return {
+        rowNumber: index + 2,
+        name: String(row["Nome do Produto"] ?? row.Nome ?? "").trim(),
+        sku,
+        status: "pending" as LiveRowStatus,
+        warning
+      };
+    });
     setLiveRows(queue);
     setProgress({ done: 0, ok: 0, failed: 0, total: queue.length });
 
@@ -199,7 +213,10 @@ export function SpreadsheetImportForm() {
         <div className="mb-4 flex flex-wrap items-center gap-2">
           <div className="mr-auto">
             <h2 className="text-base font-semibold">Colar planilha</h2>
-            <p className="mt-1 text-sm text-slate-600">Copie do Google Sheets incluindo a linha de cabecalho e cole aqui — ou arraste o arquivo CSV para esta pagina.</p>
+            <p className="mt-1 text-sm text-slate-600">
+              Copie do Google Sheets incluindo a linha de cabecalho e cole aqui — ou arraste o arquivo CSV para esta pagina.
+              Variacoes aceitam grade no nome (ex.: <code className="rounded bg-slate-100 px-1">Cor:Preto;Tamanho:P,M,G,GG</code> expande uma linha por tamanho).
+            </p>
           </div>
           <label className="inline-flex h-10 cursor-pointer items-center justify-center gap-2 rounded-md border border-slate-200 bg-white px-4 text-sm font-medium hover:bg-slate-50">
             <Upload size={16} /> Enviar CSV
@@ -222,10 +239,17 @@ export function SpreadsheetImportForm() {
           placeholder={REQUIRED_SPREADSHEET_COLUMNS.join("\t")}
         />
         <div className="mt-4 flex flex-wrap items-center gap-3">
-          <Button onClick={submit} disabled={!parsed.rows.length || Boolean(missingColumns.length) || loading}>
-            <Send size={16} /> {loading ? "Importando..." : `Importar ${parsed.rows.length || 0} linhas`}
+          <Button onClick={submit} disabled={!expandedRows.length || Boolean(missingColumns.length) || loading}>
+            <Send size={16} /> {loading ? "Importando..." : `Importar ${expandedRows.length || 0} linhas`}
           </Button>
-          <span className="text-sm text-slate-600">{parsed.headers.length ? `${parsed.headers.length} colunas detectadas` : "Nenhuma planilha colada"}</span>
+          <span className="text-sm text-slate-600">
+            {parsed.headers.length ? `${parsed.headers.length} colunas detectadas` : "Nenhuma planilha colada"}
+            {expandedRows.length > parsed.rows.length && (
+              <span className="ml-1 font-medium text-blue-700">
+                · grade expandida: {parsed.rows.length} linhas viram {expandedRows.length}
+              </span>
+            )}
+          </span>
           {result?.ok && <Link className="text-sm font-medium text-blue-700 hover:underline" href="/products">Ver produtos importados</Link>}
         </div>
         {missingColumns.length > 0 && (
@@ -286,7 +310,15 @@ export function SpreadsheetImportForm() {
 	                    <td className="px-3 py-2"><LinkPill detected={Boolean(item.linkDetected)} info={item.linkInfo} /></td>
 	                    <td className="px-3 py-2">{item.candidates ?? "-"}</td>
 	                    <td className="px-3 py-2">{formatScorePercent(item.score)}</td>
-                    <td className="px-3 py-2 text-red-700">{item.error ?? "-"}</td>
+                    <td className="px-3 py-2">
+                      {item.error ? (
+                        <span className="text-red-700">{item.error}</span>
+                      ) : item.warning ? (
+                        <span className="text-amber-700">{item.warning}</span>
+                      ) : (
+                        "-"
+                      )}
+                    </td>
                   </tr>
                 ))}
               </tbody>
