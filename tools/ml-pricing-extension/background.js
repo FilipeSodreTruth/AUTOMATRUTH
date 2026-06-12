@@ -14,7 +14,9 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
       link: message.link || "",
       description: message.description || "",
       attributes: message.attributes || [],
-      thumbnail: message.thumbnail || ""
+      thumbnail: message.thumbnail || "",
+      searchCandidates: message.searchCandidates || [],
+      chosenPermalink: message.chosenPermalink || ""
     };
   }
   if (!body) return false;

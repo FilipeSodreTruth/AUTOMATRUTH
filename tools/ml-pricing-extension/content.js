@@ -111,7 +111,9 @@
             link: window.location.href,
             description: source.description,
             attributes: source.attributes,
-            thumbnail: source.thumbnail
+            thumbnail: source.thumbnail,
+            searchCandidates: state.searchCandidates || [],
+            chosenPermalink: (state.candidates || [])[state.attempt]?.permalink || ""
           });
           if (result && result.ok) {
             state.captured += 1;
@@ -156,6 +158,15 @@
     state.phase = "pdp";
     state.attempt = 0;
     state.candidates = candidates.slice(0, 3).map((item) => ({ title: item.title, permalink: item.permalink }));
+    // top 10 da busca vira candidatos no app, para a revisao manual ter anuncios reais
+    state.searchCandidates = candidates.slice(0, 10).map((item) => ({
+      id: item.id,
+      title: item.title,
+      price: item.price,
+      permalink: item.permalink,
+      thumbnail: item.thumbnail,
+      score: item.score
+    }));
     await chrome.storage.local.set({ [BATCH_KEY]: state });
     banner.update(`Abrindo melhor anuncio para ${current.name}`);
     await sleep(1200 + Math.random() * 1500);
@@ -167,6 +178,7 @@
     state.phase = "search";
     state.attempt = 0;
     state.candidates = [];
+    state.searchCandidates = [];
     await chrome.storage.local.set({ [BATCH_KEY]: state });
 
     if (state.index >= state.items.length) {

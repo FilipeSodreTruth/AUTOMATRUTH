@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Truth Pricing Mercado Livre",
-  "version": "1.2.1",
+  "version": "1.3.0",
   "description": "Captura resultados de busca e descricoes de anuncios do Mercado Livre para precificacao e curadoria, com modo lote automatico.",
   "permissions": ["storage"],
   "host_permissions": [

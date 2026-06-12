@@ -13,6 +13,8 @@ export async function POST(request: Request) {
   const sourceTitle = String(payload.title ?? "").trim();
   const thumbnail = String(payload.thumbnail ?? "").trim();
   const attributes = Array.isArray(payload.attributes) ? payload.attributes : [];
+  const searchCandidates = Array.isArray(payload.searchCandidates) ? payload.searchCandidates.slice(0, 10) : [];
+  const chosenPermalink = String(payload.chosenPermalink ?? "").trim();
 
   if (!productReviewId) {
     return NextResponse.json({ ok: false, error: "productReviewId obrigatorio." }, { status: 400 });
@@ -58,16 +60,21 @@ export async function POST(request: Request) {
 
   // Promove o anuncio capturado a candidato vinculado, para o dashboard exibir
   // o titulo/foto/link da fonte real (e nao o candidato antigo da API).
-  await prisma.mercadoLivreCandidate.deleteMany({ where: { productReviewId, sourceType: "extension" } });
+  await prisma.mercadoLivreCandidate.deleteMany({
+    where: { productReviewId, sourceType: { in: ["extension", "extension_search"] } }
+  });
+  const chosenCard = searchCandidates.find((card: any) => String(card?.permalink ?? "") === chosenPermalink);
   const candidate = await prisma.mercadoLivreCandidate.create({
     data: {
       productReviewId,
       sourceType: "extension",
-      mlItemId: parseItemId(link),
+      mlItemId: parseItemId(link) ?? stringOrNull(chosenCard?.id),
       mlProductId: parseProductId(link),
       title: sourceTitle || null,
       permalink: link || null,
-      imageUrl: thumbnail || null,
+      imageUrl: thumbnail || stringOrNull(chosenCard?.thumbnail),
+      price: numberOrNull(chosenCard?.price),
+      score: similarityToScore(chosenCard?.score),
       attributes: attributes.length
         ? toJsonString(
             attributes
@@ -78,6 +85,25 @@ export async function POST(request: Request) {
       rawData: toJsonString({ origem: "extension", link, title: sourceTitle })
     }
   });
+
+  // Demais resultados da busca viram candidatos alternativos para a revisao manual.
+  for (const card of searchCandidates) {
+    const permalink = stringOrNull(card?.permalink);
+    if (!permalink || permalink === chosenPermalink) continue;
+    await prisma.mercadoLivreCandidate.create({
+      data: {
+        productReviewId,
+        sourceType: "extension_search",
+        mlItemId: stringOrNull(card?.id) ?? parseItemId(permalink),
+        title: stringOrNull(card?.title),
+        permalink,
+        imageUrl: stringOrNull(card?.thumbnail),
+        price: numberOrNull(card?.price),
+        score: similarityToScore(card?.score),
+        rawData: toJsonString({ origem: "extension_search", ...card })
+      }
+    });
+  }
 
   await prisma.reviewDecision.create({
     data: {
@@ -98,6 +124,24 @@ export async function POST(request: Request) {
   });
 
   return NextResponse.json({ ok: true, imported: 1, chars: fullDescription.length, status: "manual_source" });
+}
+
+function stringOrNull(value: unknown) {
+  if (value === null || value === undefined) return null;
+  const text = String(value).trim();
+  return text || null;
+}
+
+function numberOrNull(value: unknown) {
+  const parsed = typeof value === "number" ? value : Number(value);
+  return Number.isFinite(parsed) ? parsed : null;
+}
+
+// Similaridade da extensao (0..~1.3 com bonus de marca) -> escala 0-100 dos candidatos.
+function similarityToScore(value: unknown) {
+  const parsed = Number(value);
+  if (!Number.isFinite(parsed)) return null;
+  return Math.max(0, Math.min(100, Math.round(parsed * 100)));
 }
 
 function parseItemId(link: string) {
