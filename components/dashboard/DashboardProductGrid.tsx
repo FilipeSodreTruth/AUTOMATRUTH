@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useMemo, useState } from "react";
-import { Check, ExternalLink, ImageOff, Loader2, Pencil, Wand2, X } from "lucide-react";
+import { ArrowDownUp, Check, ExternalLink, ImageOff, Loader2, Pencil, Wand2, X } from "lucide-react";
 import { AiGeneration, MercadoLivreCandidate, ProductReview, ReviewDecision } from "@prisma/client";
 import { ConfidenceBadge, StatusBadge, scorePercent } from "@/components/Badges";
 import { fromJsonString } from "@/lib/json";
@@ -25,6 +25,17 @@ export function DashboardProductGrid({ products }: { products: ProductWithDecisi
   const [instructions, setInstructions] = useState<Record<string, string>>({});
   const [messages, setMessages] = useState<Record<string, { type: "success" | "error"; text: string }>>({});
   const [statusOverrides, setStatusOverrides] = useState<Record<string, string>>({});
+  // Ordem padrao: confirmado -> texto gerado -> ML pulado -> pendente (clique no cabecalho inverte).
+  const [statusOrderAsc, setStatusOrderAsc] = useState(true);
+
+  const sortedProducts = useMemo(() => {
+    const ranked = [...products].sort((a, b) => {
+      const rankA = statusOrderRank(statusOverrides[a.id] ?? a.status);
+      const rankB = statusOrderRank(statusOverrides[b.id] ?? b.status);
+      return statusOrderAsc ? rankA - rankB : rankB - rankA;
+    });
+    return ranked;
+  }, [products, statusOverrides, statusOrderAsc]);
 
   const initialDrafts = useMemo(() => {
     const map: Record<string, { titleSeo: string; descriptionHtml: string }> = {};
@@ -124,7 +135,16 @@ export function DashboardProductGrid({ products }: { products: ProductWithDecisi
             <tr>
               <th className="px-4 py-3">Produto</th>
               <th className="px-4 py-3">Identificacao</th>
-              <th className="px-4 py-3">Status</th>
+              <th className="px-4 py-3">
+                <button
+                  type="button"
+                  className="inline-flex items-center gap-1 uppercase hover:text-slate-800"
+                  title={statusOrderAsc ? "Ordem: confirmado -> gerado -> pulado -> pendente (clique para inverter)" : "Ordem: pendente -> pulado -> gerado -> confirmado (clique para inverter)"}
+                  onClick={() => setStatusOrderAsc((value) => !value)}
+                >
+                  Status <ArrowDownUp size={13} />
+                </button>
+              </th>
               <th className="px-4 py-3">Confianca</th>
               <th className="px-4 py-3">Anuncio sugerido</th>
               <th className="px-4 py-3">Texto</th>
@@ -132,7 +152,7 @@ export function DashboardProductGrid({ products }: { products: ProductWithDecisi
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-100">
-            {products.map((product) => {
+            {sortedProducts.map((product) => {
               const latestDecision = product.decisions?.[0];
               const linkedCandidate = latestDecision?.candidate ?? product.candidates?.[0] ?? null;
               const photoCandidate = latestDecision?.candidate ?? null;
@@ -275,6 +295,17 @@ export function DashboardProductGrid({ products }: { products: ProductWithDecisi
       {products.length === 0 && <div className="p-8 text-center text-sm text-slate-500">Nenhum produto encontrado.</div>}
     </div>
   );
+}
+
+// Posicao de cada status na ordem do grid: confirmado/fonte definida primeiro,
+// depois texto gerado/aprovado, ML pulado e por fim pendentes (proibidos no fim).
+function statusOrderRank(status: string) {
+  if (["confirmed", "manual_source", "visual_reference", "partial_reference"].includes(status)) return 1;
+  if (["ai_pending", "ai_generated", "ai_approved", "ready_to_export", "exported", "ai_rejected"].includes(status)) return 2;
+  if (["ignored_ml", "variation_no_ml"].includes(status)) return 3;
+  if (["pending_review", "reviewing"].includes(status)) return 4;
+  if (status === "prohibited") return 5;
+  return 4;
 }
 
 // Tooltip do badge de confianca: score do candidato escolhido + conflitos/alertas legiveis.

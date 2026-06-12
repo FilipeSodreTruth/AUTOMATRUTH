@@ -46,6 +46,11 @@ export default async function ProductReviewPage({ params }: { params: Promise<{ 
   });
   const currentIndex = allProducts.findIndex((item) => item.id === product.id);
   const pendingCount = allProducts.filter((item) => item.status === "pending_review").length;
+  const isPendingProduct = ["pending_review", "reviewing"].includes(product.status);
+  // Proximo pendente depois do atual (com volta ao inicio da fila).
+  const pendingIds = allProducts.filter((item) => item.status === "pending_review" && item.id !== product.id).map((item) => item.id);
+  const nextPendingId =
+    pendingIds.find((id) => allProducts.findIndex((item) => item.id === id) > currentIndex) ?? pendingIds[0] ?? null;
   const latestResolved = fromJsonString<Record<string, unknown>>(product.webhookLogs[0]?.payload, {});
   const manualDescription = String(latestResolved.descricao_do_link_origem === "manual" ? latestResolved.descricao_do_link ?? "" : "");
   const manualLink = String(latestResolved.descricao_do_link_origem === "manual" ? latestResolved.descricao_do_link_url ?? "" : "");
@@ -81,7 +86,16 @@ export default async function ProductReviewPage({ params }: { params: Promise<{ 
         <div className="flex flex-wrap items-center gap-3">
           <p className="text-sm font-semibold text-slate-900">Revisao {currentIndex + 1 > 0 ? currentIndex + 1 : "-"} de {allProducts.length}</p>
           <p className="text-sm text-slate-600">{pendingCount} produto{pendingCount === 1 ? "" : "s"} pendente{pendingCount === 1 ? "" : "s"}</p>
-          <SkipProductButton productId={product.id} />
+          {isPendingProduct ? (
+            <SkipProductButton productId={product.id} />
+          ) : (
+            <a
+              className="inline-flex h-10 items-center gap-2 rounded-md border border-slate-200 bg-white px-4 text-sm font-medium hover:bg-slate-50"
+              href={nextPendingId ? `/products/${nextPendingId}` : "/dashboard"}
+            >
+              Proximo produto {nextPendingId ? "" : "(fila vazia)"}
+            </a>
+          )}
           <ProductPhotoGptButton
             productTitle={latestAi?.titleSeo || product.originalName}
             description={photoDescription}
