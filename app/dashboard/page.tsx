@@ -1,4 +1,5 @@
 import { AppShell } from "@/components/AppShell";
+import { CurationBatchBrowserSearch } from "@/components/CurationBatchBrowserSearch";
 import { WorkflowActions } from "@/components/dashboard/WorkflowActions";
 import { DashboardProductGrid } from "@/components/dashboard/DashboardProductGrid";
 import { prisma } from "@/lib/prisma";
@@ -62,6 +63,9 @@ export default async function DashboardPage() {
         </div>
       </div>
       <WorkflowActions firstPendingId={firstPending?.id} readyForAi={readyForAi} generatedCount={generatedCount} />
+      <div className="mb-6 flex justify-end">
+        <CurationBatchBrowserSearch />
+      </div>
       <DashboardProductGrid products={products} />
     </AppShell>
   );

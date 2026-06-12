@@ -22,6 +22,10 @@
         if (state && Array.isArray(state.items) && state.items.length && state.callbackUrl) {
           state.index = 0;
           state.captured = Number(state.captured) || 0;
+          state.skipped = Number(state.skipped) || 0;
+          state.phase = "search";
+          state.attempt = 0;
+          state.candidates = [];
           await chrome.storage.local.set({ [BATCH_KEY]: state });
           history.replaceState(null, "", window.location.pathname + window.location.search);
         }
@@ -33,7 +37,11 @@
     const stored = await chrome.storage.local.get(BATCH_KEY);
     const state = stored[BATCH_KEY];
     if (state && Array.isArray(state.items) && state.index < state.items.length) {
-      runBatchStep(state);
+      if (state.mode === "description") {
+        runDescriptionStep(state);
+      } else {
+        runBatchStep(state);
+      }
     }
   }
 
@@ -81,6 +89,192 @@
     banner.update(`Enviado (${sent} resultados). Proximo: ${next.name}`);
     await sleep(1500 + Math.random() * 2000);
     window.location.href = searchUrlFor(next.name);
+  }
+
+  // Modo descricao: busca o produto, abre o anuncio mais parecido e captura a
+  // descricao + ficha tecnica da pagina do anuncio para a curadoria.
+  async function runDescriptionStep(state) {
+    const current = state.items[state.index];
+    const banner = injectBatchBanner();
+    const position = `${state.index + 1}/${state.items.length}`;
+
+    if (state.phase === "pdp" && !onSearchPage()) {
+      banner.update(`Lendo anuncio ${position}: ${current.name}`);
+      const source = await collectPdpSource(12000);
+      if (source) {
+        try {
+          const result = await chrome.runtime.sendMessage({
+            type: "truth-curation-submit",
+            callbackUrl: state.callbackUrl,
+            productReviewId: current.id,
+            title: source.title,
+            link: window.location.href,
+            description: source.description,
+            attributes: source.attributes
+          });
+          if (result && result.ok) {
+            state.captured += 1;
+            await advanceDescriptionQueue(state, banner, "Descricao enviada");
+            return;
+          }
+        } catch {
+          // falha de envio: tenta o proximo candidato abaixo
+        }
+      }
+
+      state.attempt = (state.attempt || 0) + 1;
+      const fallback = (state.candidates || [])[state.attempt];
+      if (fallback) {
+        await chrome.storage.local.set({ [BATCH_KEY]: state });
+        banner.update(`Sem descricao utilizavel; tentando outro anuncio para ${current.name}`);
+        await sleep(1200 + Math.random() * 1500);
+        window.location.href = fallback.permalink;
+        return;
+      }
+      state.skipped = (state.skipped || 0) + 1;
+      await advanceDescriptionQueue(state, banner, "Produto sem descricao utilizavel");
+      return;
+    }
+
+    banner.update(`Buscando ${position}: ${current.name}`);
+    if (!onSearchPage()) {
+      // navegacao inesperada: volta para a busca do produto atual
+      await sleep(1000);
+      window.location.href = searchUrlFor(current.name);
+      return;
+    }
+
+    const cards = await waitForResultCards(12000);
+    const candidates = rankDescriptionCandidates(cards, current);
+    if (!candidates.length) {
+      state.skipped = (state.skipped || 0) + 1;
+      await advanceDescriptionQueue(state, banner, "Nenhum anuncio parecido encontrado");
+      return;
+    }
+
+    state.phase = "pdp";
+    state.attempt = 0;
+    state.candidates = candidates.slice(0, 3).map((item) => ({ title: item.title, permalink: item.permalink }));
+    await chrome.storage.local.set({ [BATCH_KEY]: state });
+    banner.update(`Abrindo melhor anuncio para ${current.name}`);
+    await sleep(1200 + Math.random() * 1500);
+    window.location.href = state.candidates[0].permalink;
+  }
+
+  async function advanceDescriptionQueue(state, banner, note) {
+    state.index += 1;
+    state.phase = "search";
+    state.attempt = 0;
+    state.candidates = [];
+    await chrome.storage.local.set({ [BATCH_KEY]: state });
+
+    if (state.index >= state.items.length) {
+      await chrome.storage.local.remove(BATCH_KEY);
+      const skipped = state.skipped ? `, ${state.skipped} sem fonte` : "";
+      banner.update(
+        `Concluido ✔ ${state.items.length} produto(s), ${state.captured} descricao(oes) capturadas${skipped}. Volte ao app e recarregue o dashboard.`,
+        true
+      );
+      return;
+    }
+
+    const next = state.items[state.index];
+    banner.update(`${note}. Proximo: ${next.name}`);
+    await sleep(1500 + Math.random() * 2000);
+    window.location.href = searchUrlFor(next.name);
+  }
+
+  // Considera apenas os 10 primeiros resultados e rankeia por similaridade de
+  // titulo com o nome do produto (bonus quando a marca aparece no titulo).
+  function rankDescriptionCandidates(cards, item) {
+    const brand = String(item.brand || "").toLowerCase().trim();
+    return cards
+      .map(cardToCompetitor)
+      .filter((candidate) => candidate.title && candidate.permalink)
+      .slice(0, 10)
+      .map((candidate) => {
+        let score = titleSimilarity(item.name, candidate.title);
+        if (brand && candidate.title.toLowerCase().includes(brand)) score += 0.3;
+        return { ...candidate, score };
+      })
+      .filter((candidate) => candidate.score >= 0.35)
+      .sort((a, b) => b.score - a.score);
+  }
+
+  function titleSimilarity(a, b) {
+    const left = uniqueTokens(a);
+    const right = new Set(uniqueTokens(b));
+    if (!left.length || !right.size) return 0;
+    return left.filter((token) => right.has(token)).length / left.length;
+  }
+
+  function uniqueTokens(value) {
+    const stop = new Set(["de", "da", "do", "das", "dos", "com", "para", "produto", "novo", "original"]);
+    const tokens = String(value || "")
+      .normalize("NFD")
+      .replace(/[\u0300-\u036f]/g, "")
+      .toLowerCase()
+      .replace(/[^a-z0-9\s.-]/g, " ")
+      .split(/\s+/)
+      .filter((token) => token.length >= 3 && !stop.has(token));
+    return [...new Set(tokens)];
+  }
+
+  function onSearchPage() {
+    if (window.location.hostname === "lista.mercadolivre.com.br") return true;
+    return Boolean(document.querySelector(".ui-search-results, .ui-search-layout"));
+  }
+
+  async function collectPdpSource(timeoutMs) {
+    const startedAt = Date.now();
+    while (Date.now() - startedAt < timeoutMs) {
+      const node = document.querySelector(".ui-pdp-description__content, .item-description, [data-testid='content']");
+      const description = cleanMultiline(node ? node.innerText || node.textContent : "");
+      if (description.length >= 40) {
+        const title = cleanText(
+          document.querySelector("h1.ui-pdp-title")?.textContent || document.title.replace(/\s*\|.*$/, "")
+        );
+        return { title, description, attributes: collectPdpAttributes() };
+      }
+      await sleep(600);
+    }
+    return null;
+  }
+
+  function collectPdpAttributes() {
+    const fromTables = Array.from(document.querySelectorAll(".ui-vpp-striped-specs__table tr, .andes-table tr"))
+      .map((row) => ({
+        label: cleanText(row.querySelector("th")?.textContent || ""),
+        value: cleanText(row.querySelector("td")?.textContent || "")
+      }))
+      .filter((attr) => attr.label && attr.value);
+    const fromHighlights = Array.from(document.querySelectorAll(".ui-vpp-highlighted-specs__key-value"))
+      .map((node) => {
+        const text = cleanText(node.textContent || "");
+        const separator = text.indexOf(":");
+        if (separator <= 0) return null;
+        return { label: text.slice(0, separator).trim(), value: text.slice(separator + 1).trim() };
+      })
+      .filter((attr) => attr && attr.label && attr.value);
+
+    const seen = new Set();
+    return [...fromTables, ...fromHighlights]
+      .filter((attr) => {
+        const key = attr.label.toLowerCase();
+        if (seen.has(key)) return false;
+        seen.add(key);
+        return true;
+      })
+      .slice(0, 30);
+  }
+
+  function cleanMultiline(value) {
+    return String(value || "")
+      .split("\n")
+      .map((line) => line.replace(/\s+/g, " ").trim())
+      .join("\n")
+      .replace(/\n{3,}/g, "\n\n")
+      .trim();
   }
 
   function searchUrlFor(name) {

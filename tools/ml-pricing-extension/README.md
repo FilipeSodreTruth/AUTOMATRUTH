@@ -1,6 +1,6 @@
 # Truth Pricing Mercado Livre
 
-Extensao local para capturar resultados da busca do Mercado Livre e enviar para a tela de precificacao.
+Extensao local para capturar resultados da busca do Mercado Livre e enviar para a tela de precificacao, e para capturar descricoes de anuncios para a curadoria.
 
 ## Instalar
 
@@ -23,3 +23,11 @@ Extensao local para capturar resultados da busca do Mercado Livre e enviar para 
 3. Uma aba abre e percorre a fila de produtos sozinha (barra de progresso no topo).
 4. Deixe a aba aberta ate aparecer `Concluido`; depois recarregue a pagina de precificacao no app.
 5. Os concorrentes capturados entram como pendentes no modal `Revisar concorrentes`.
+
+## Modo descricao para curadoria (v1.2.0)
+
+1. Recarregue a extensao em `chrome://extensions` apos baixar a versao nova.
+2. No app, pagina Dashboard, clique `Buscar descricoes no navegador (pendentes)`.
+3. Para cada produto da fila, a extensao busca no Mercado Livre, considera os 10 primeiros resultados, abre o anuncio com titulo mais parecido (ate 3 tentativas) e captura descricao + ficha tecnica.
+4. Deixe a aba aberta ate aparecer `Concluido`; depois recarregue o Dashboard no app.
+5. O produto fica com status `manual_source` (fonte: extensao) e ja entra na fila de `Gerar descricoes`. Produtos sem anuncio parecido ou sem descricao utilizavel continuam pendentes.

@@ -1,20 +1,34 @@
 chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
-  if (!message || message.type !== "truth-pricing-submit") return false;
+  if (!message) return false;
+
+  let body = null;
+  if (message.type === "truth-pricing-submit") {
+    body = {
+      productResultId: message.productResultId,
+      competitors: message.competitors || []
+    };
+  } else if (message.type === "truth-curation-submit") {
+    body = {
+      productReviewId: message.productReviewId,
+      title: message.title || "",
+      link: message.link || "",
+      description: message.description || "",
+      attributes: message.attributes || []
+    };
+  }
+  if (!body) return false;
 
   fetch(message.callbackUrl, {
     method: "POST",
     headers: { "content-type": "application/json" },
-    body: JSON.stringify({
-      productResultId: message.productResultId,
-      competitors: message.competitors || []
-    })
+    body: JSON.stringify(body)
   })
     .then(async (response) => {
-      const body = await response.json().catch(() => ({}));
+      const responseBody = await response.json().catch(() => ({}));
       if (!response.ok) {
-        throw new Error(body.error || `App retornou HTTP ${response.status}`);
+        throw new Error(responseBody.error || `App retornou HTTP ${response.status}`);
       }
-      sendResponse({ ok: true, body });
+      sendResponse({ ok: true, body: responseBody });
     })
     .catch((error) => {
       sendResponse({ ok: false, error: error instanceof Error ? error.message : "Falha ao enviar resultados." });
