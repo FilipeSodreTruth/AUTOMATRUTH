@@ -110,7 +110,8 @@
             title: source.title,
             link: window.location.href,
             description: source.description,
-            attributes: source.attributes
+            attributes: source.attributes,
+            thumbnail: source.thumbnail
           });
           if (result && result.ok) {
             state.captured += 1;
@@ -234,7 +235,11 @@
         const title = cleanText(
           document.querySelector("h1.ui-pdp-title")?.textContent || document.title.replace(/\s*\|.*$/, "")
         );
-        return { title, description, attributes: collectPdpAttributes() };
+        const gallery = document.querySelector(".ui-pdp-gallery__figure img, figure.ui-pdp-gallery__figure img");
+        const thumbnail =
+          document.querySelector('meta[property="og:image"]')?.getAttribute("content") ||
+          (gallery ? gallery.currentSrc || gallery.src || "" : "");
+        return { title, description, attributes: collectPdpAttributes(), thumbnail };
       }
       await sleep(600);
     }

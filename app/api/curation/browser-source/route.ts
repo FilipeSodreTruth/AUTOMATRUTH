@@ -11,6 +11,7 @@ export async function POST(request: Request) {
   const description = String(payload.description ?? "").trim();
   const link = String(payload.link ?? "").trim();
   const sourceTitle = String(payload.title ?? "").trim();
+  const thumbnail = String(payload.thumbnail ?? "").trim();
   const attributes = Array.isArray(payload.attributes) ? payload.attributes : [];
 
   if (!productReviewId) {
@@ -55,10 +56,33 @@ export async function POST(request: Request) {
     }
   });
 
+  // Promove o anuncio capturado a candidato vinculado, para o dashboard exibir
+  // o titulo/foto/link da fonte real (e nao o candidato antigo da API).
+  await prisma.mercadoLivreCandidate.deleteMany({ where: { productReviewId, sourceType: "extension" } });
+  const candidate = await prisma.mercadoLivreCandidate.create({
+    data: {
+      productReviewId,
+      sourceType: "extension",
+      mlItemId: parseItemId(link),
+      mlProductId: parseProductId(link),
+      title: sourceTitle || null,
+      permalink: link || null,
+      imageUrl: thumbnail || null,
+      attributes: attributes.length
+        ? toJsonString(
+            attributes
+              .map((attr: any) => ({ name: String(attr?.label ?? "").trim(), value_name: String(attr?.value ?? "").trim() }))
+              .filter((attr: { name: string; value_name: string }) => attr.name && attr.value_name)
+          )
+        : null,
+      rawData: toJsonString({ origem: "extension", link, title: sourceTitle })
+    }
+  });
+
   await prisma.reviewDecision.create({
     data: {
       productReviewId,
-      candidateId: null,
+      candidateId: candidate.id,
       decision: "manual_source",
       useTechnicalMl: "nao",
       useQuestionsMl: false,
@@ -74,6 +98,16 @@ export async function POST(request: Request) {
   });
 
   return NextResponse.json({ ok: true, imported: 1, chars: fullDescription.length, status: "manual_source" });
+}
+
+function parseItemId(link: string) {
+  const match = String(link || "").match(/MLB-(\d{6,})/i);
+  return match ? `MLB${match[1]}` : null;
+}
+
+function parseProductId(link: string) {
+  const match = String(link || "").match(/\/p\/(MLB\d+)/i);
+  return match ? match[1].toUpperCase() : null;
 }
 
 function appendAttributes(description: string, attributes: unknown[]) {

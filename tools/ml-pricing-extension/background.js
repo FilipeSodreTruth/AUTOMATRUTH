@@ -13,7 +13,8 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
       title: message.title || "",
       link: message.link || "",
       description: message.description || "",
-      attributes: message.attributes || []
+      attributes: message.attributes || [],
+      thumbnail: message.thumbnail || ""
     };
   }
   if (!body) return false;
