@@ -156,6 +156,7 @@ function candidateSourceLabel(sourceType: string) {
 function descriptionOriginLabel(origin: string) {
   if (origin === "manual") return "colada manualmente";
   if (origin === "extension") return "capturada do anuncio pela extensao";
+  if (origin === "ml_api") return "obtida via API do Mercado Livre";
   return "extraida do link da planilha";
 }
 

@@ -143,7 +143,7 @@ export function resolveMlLookupToImportPayload(input: AnyRecord, ml: AnyRecord) 
     produto_catalogo: chosen?.sourceType === "busca_produto_por_gtin" || chosen?.sourceType === "busca_produto_por_nome" ? chosen : {},
     produto_do_link: productByLink?.id ? scoreCandidate(productByLink, normalized, category, "produto_do_link") : {},
     item_do_link: itemByLink?.id ? scoreCandidate(itemByLink, normalized, category, "item_do_link") : {},
-    descricao_do_link: extractDescriptionText(itemDescriptionByLink),
+    descricao_do_link: extractDescriptionText(itemDescriptionByLink) || extractCatalogShortDescription(productByLink),
     busca_produto_por_gtin: gtinResults.map((item) => scoreCandidate(item, normalized, category, "busca_produto_por_gtin")).slice(0, 5),
     busca_produto_por_nome: nameResults.map((item) => scoreCandidate(item, normalized, category, "busca_produto_por_nome")).slice(0, 5),
     score_escolhido: score,
@@ -296,6 +296,12 @@ function responseBody(value: any) {
 function extractDescriptionText(value: AnyRecord) {
   if (!value || value.error || Number(value.statusCode || value.status || 0) >= 400) return "";
   return String(value.plain_text ?? value.text ?? value.description ?? "").trim();
+}
+
+// Produto de catalogo nao tem descricao de anuncio, mas costuma ter short_description.
+function extractCatalogShortDescription(value: AnyRecord) {
+  if (!value || value.error || Number(value.statusCode || value.status || 0) >= 400) return "";
+  return String(value.short_description?.content ?? "").trim();
 }
 
 function arrayResults(value: any): AnyRecord[] {
