@@ -72,9 +72,11 @@ export function SpreadsheetImportForm() {
     const queue: LiveRow[] = rowsWithRelations.map((row, index) => {
       const sku = String(row["Código SKU"] ?? row.Codigo ?? "").trim();
       const parentSku = String(row.CodigoPai ?? "").trim();
+      // Alerta apenas quando os SKUs nao compartilham prefixo nenhum
+      // (ex.: "OT27076 C2" sob o pai "OT27076 C1" e padrao valido do cliente).
       const warning =
-        row.RelationType === "variation" && sku && parentSku && !sku.startsWith(parentSku)
-          ? `SKU nao comeca com o do pai (${parentSku}) - variacao no lugar certo?`
+        row.RelationType === "variation" && sku && parentSku && commonPrefixLength(sku, parentSku) < Math.min(4, parentSku.length)
+          ? `SKU nao parece da familia do pai (${parentSku}) - variacao no lugar certo?`
           : undefined;
       return {
         rowNumber: index + 2,
@@ -328,6 +330,12 @@ export function SpreadsheetImportForm() {
       )}
     </div>
   );
+}
+
+function commonPrefixLength(a: string, b: string) {
+  let index = 0;
+  while (index < a.length && index < b.length && a[index].toLowerCase() === b[index].toLowerCase()) index++;
+  return index;
 }
 
 function parsePastedTable(value: string) {

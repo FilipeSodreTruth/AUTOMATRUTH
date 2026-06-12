@@ -71,20 +71,23 @@ type ExportProduct = ProductReview & {
 };
 
 export function buildBlingCsv(products: ExportProduct[]) {
-  // Variacao sem preco proprio herda o preco do ultimo pai acima na lista.
+  // Variacao herda do ultimo pai acima na lista: preco (quando vazio) e o
+  // nome, usado para derivar o atributo da variacao por diferenca.
   let parentPrice: unknown = "";
+  let parentName = "";
   const rows = products.map((product) => {
     if (product.relationType !== "variation") {
       const sheet = fromJsonString<Record<string, any>>(product.rawSpreadsheetData, {});
       parentPrice = product.price ?? sheet.Pre\u00E7o ?? sheet["Pre\u00E7o"] ?? "";
+      parentName = product.originalName ?? "";
     }
-    return buildBlingRow(product, parentPrice);
+    return buildBlingRow(product, parentPrice, parentName);
   });
   const lines = [BLING_COLUMNS, ...rows].map((row) => row.map(csvCell).join(";"));
   return `\uFEFF${lines.join("\n")}`;
 }
 
-export function buildBlingRow(product: ExportProduct, parentPrice: unknown = "") {
+export function buildBlingRow(product: ExportProduct, parentPrice: unknown = "", parentName = "") {
   const sheet = fromJsonString<Record<string, any>>(product.rawSpreadsheetData, {});
   const ai = product.aiGenerations[0];
   const decision = product.decisions[0];
@@ -99,12 +102,14 @@ export function buildBlingRow(product: ExportProduct, parentPrice: unknown = "")
     "Código": product.sku || sheet.Codigo || sheet["Código SKU"] || "",
     // Variacao no Bling: a Descrição deve conter apenas atributos no formato
     // "Atributo:Valor;Atributo2:Valor2". Se o nome ja vem nesse formato
-    // (ex. "Cor:Preto;Tamanho:P"), passa direto; se for um nome comum
-    // (produtos distintos sob o mesmo anuncio), vira "Modelo:Nome".
+    // (ex. "Cor:Preto;Tamanho:P"), passa direto. Se for um nome comum,
+    // usa "Modelo:" com a parte do nome que difere do pai (ex. pai
+    // "...Mola - Branca" e variacao "...Mola - Vermelha" -> "Modelo:Vermelha"),
+    // ou o nome inteiro quando nao ha prefixo comum util.
     "Descrição": isVariation
       ? isAttributeFormat(product.originalName)
         ? product.originalName.trim()
-        : `Modelo:${variationAttributeValue(product.originalName)}`
+        : `Modelo:${variationAttributeValue(nameDiffFromParent(product.originalName, parentName))}`
       : title,
     Unidade: sheet.Unidade || "Un",
     NCM: product.ncm || sheet.NCM || "",
@@ -175,6 +180,20 @@ export function buildBlingRow(product: ExportProduct, parentPrice: unknown = "")
 // Chave curta (ate 20 caracteres) seguida de ":" e valor, pares separados por ";".
 function isAttributeFormat(value: unknown) {
   return /^[^:;]{1,20}:[^:;]+(;[^:;]{1,20}:[^:;]+)*$/.test(String(value ?? "").trim());
+}
+
+// Parte do nome da variacao que difere do nome do pai. So usa a diferenca
+// quando o prefixo comum e relevante (>= 60% do nome do pai); caso contrario
+// devolve o nome inteiro.
+function nameDiffFromParent(name: unknown, parentName: string) {
+  const variation = String(name ?? "").trim();
+  const parent = String(parentName ?? "").trim();
+  if (!variation || !parent) return variation;
+  let index = 0;
+  while (index < variation.length && index < parent.length && variation[index].toLowerCase() === parent[index].toLowerCase()) index++;
+  if (index < parent.length * 0.6) return variation;
+  const diff = variation.slice(index).replace(/^[\s\-–—:;,.]+/, "").trim();
+  return diff || variation;
 }
 
 function firstFilled(...values: unknown[]) {
