@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
+import { getSessionUser, isAdmin } from "@/lib/session";
 
 export const dynamic = "force-dynamic";
 
@@ -18,9 +19,16 @@ export async function GET(request: Request) {
   const runId = searchParams.get("runId");
   const mode = searchParams.get("mode") === "all" ? "all" : "pending";
 
+  const user = await getSessionUser();
+  if (!user) return NextResponse.json({ ok: false, error: "Nao autenticado." }, { status: 401 });
+
   const run = runId
     ? await prisma.pricingRun.findUnique({ where: { id: runId }, include: includeResults })
-    : await prisma.pricingRun.findFirst({ orderBy: { createdAt: "desc" }, include: includeResults });
+    : await prisma.pricingRun.findFirst({
+        where: isAdmin(user) ? {} : { userId: user.id },
+        orderBy: { createdAt: "desc" },
+        include: includeResults
+      });
 
   if (!run) {
     return NextResponse.json({ ok: false, error: "Nenhuma rodada de precificacao encontrada." }, { status: 404 });

@@ -1,0 +1,26 @@
+import { NextResponse } from "next/server";
+import { canAccessProject } from "@/lib/project-context";
+import { prisma } from "@/lib/prisma";
+import { getSessionUser } from "@/lib/session";
+
+// Renomear ou arquivar/desarquivar um projeto.
+export async function PATCH(request: Request, context: { params: Promise<{ id: string }> }) {
+  const user = await getSessionUser();
+  if (!user) return NextResponse.json({ ok: false, error: "Nao autenticado." }, { status: 401 });
+
+  const { id } = await context.params;
+  const project = await prisma.project.findUnique({ where: { id } });
+  if (!project || !canAccessProject(user, project)) {
+    return NextResponse.json({ ok: false, error: "Projeto nao encontrado." }, { status: 404 });
+  }
+
+  const payload = await request.json().catch(() => ({}));
+  const data: Record<string, unknown> = {};
+  if (typeof payload.name === "string" && payload.name.trim()) data.name = payload.name.trim();
+  if (typeof payload.description === "string") data.description = payload.description.trim() || null;
+  if (payload.archived === true) data.archivedAt = new Date();
+  if (payload.archived === false) data.archivedAt = null;
+
+  const updated = await prisma.project.update({ where: { id }, data });
+  return NextResponse.json({ ok: true, project: updated });
+}

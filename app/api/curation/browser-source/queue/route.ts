@@ -1,5 +1,7 @@
 import { NextResponse } from "next/server";
+import { getCurrentProject } from "@/lib/project-context";
 import { prisma } from "@/lib/prisma";
+import { getSessionUser } from "@/lib/session";
 
 export const dynamic = "force-dynamic";
 
@@ -9,11 +11,18 @@ export const dynamic = "force-dynamic";
 // mode=all: todos os pendentes de revisao + os ja capturados pela extensao
 // (manual_source), permitindo recapturar (exceto variacoes).
 export async function GET(request: Request) {
+  const user = await getSessionUser();
+  const project = user ? await getCurrentProject(user) : null;
+  if (!project) {
+    return NextResponse.json({ ok: false, error: "Selecione um projeto antes de montar a fila." }, { status: 400 });
+  }
+
   const { searchParams } = new URL(request.url);
   const mode = searchParams.get("mode") === "all" ? "all" : "pending";
 
   const products = await prisma.productReview.findMany({
     where: {
+      projectId: project.id,
       NOT: { relationType: "variation" },
       ...(mode === "pending"
         ? {

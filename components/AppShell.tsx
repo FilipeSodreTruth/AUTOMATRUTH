@@ -2,9 +2,10 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { BarChart3, Boxes, FileSpreadsheet, LogOut, Rocket, Settings, Tags, LayoutDashboard } from "lucide-react";
+import { BarChart3, Boxes, FileSpreadsheet, FolderKanban, LogOut, Rocket, Settings, Tags, LayoutDashboard } from "lucide-react";
 
 const nav = [
+  { href: "/projects", label: "Projetos", icon: FolderKanban },
   { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard },
   { href: "/import", label: "Importar", icon: FileSpreadsheet },
   { href: "/products", label: "Produtos", icon: Boxes },

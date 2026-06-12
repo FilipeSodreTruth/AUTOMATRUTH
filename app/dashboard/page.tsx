@@ -1,14 +1,24 @@
 import { AlertTriangle } from "lucide-react";
+import { redirect } from "next/navigation";
 import { AppShell } from "@/components/AppShell";
 import { CurationBatchBrowserSearch } from "@/components/CurationBatchBrowserSearch";
 import { WorkflowActions } from "@/components/dashboard/WorkflowActions";
 import { DashboardProductGrid } from "@/components/dashboard/DashboardProductGrid";
+import { getCurrentProject } from "@/lib/project-context";
 import { prisma } from "@/lib/prisma";
 import { marketplaceLabel } from "@/lib/prohibited-products";
+import { getSessionUser } from "@/lib/session";
 
 export default async function DashboardPage() {
+  const user = await getSessionUser();
+  if (!user) redirect("/login");
+  const project = await getCurrentProject(user);
+  if (!project) redirect("/projects");
+  const inProject = { projectId: project.id };
+
   const [products, counts, firstPending, readyForAi, generatedCount, prohibitedProducts] = await Promise.all([
     prisma.productReview.findMany({
+      where: inProject,
       orderBy: { createdAt: "desc" },
       include: {
         decisions: {
@@ -20,17 +30,18 @@ export default async function DashboardPage() {
         aiGenerations: { orderBy: { createdAt: "desc" }, take: 1 }
       }
     }),
-    prisma.productReview.groupBy({ by: ["status"], _count: { _all: true } }),
-    prisma.productReview.findFirst({ where: { status: "pending_review" }, orderBy: { createdAt: "asc" }, select: { id: true } }),
+    prisma.productReview.groupBy({ by: ["status"], _count: { _all: true }, where: inProject }),
+    prisma.productReview.findFirst({ where: { ...inProject, status: "pending_review" }, orderBy: { createdAt: "asc" }, select: { id: true } }),
     prisma.productReview.count({
       where: {
+        ...inProject,
         decisions: { some: { decision: { in: ["confirmed", "partial_reference", "visual_reference", "manual_source"] } } },
         NOT: { aiGenerations: { some: { status: { in: ["ai_generated", "ai_approved"] } } } }
       }
     }),
-    prisma.productReview.count({ where: { aiGenerations: { some: { status: { in: ["ai_generated", "ai_approved"] } } } } }),
+    prisma.productReview.count({ where: { ...inProject, aiGenerations: { some: { status: { in: ["ai_generated", "ai_approved"] } } } } }),
     prisma.productReview.findMany({
-      where: { status: "prohibited" },
+      where: { ...inProject, status: "prohibited" },
       orderBy: { createdAt: "desc" },
       select: { id: true, originalName: true, sku: true, prohibitedMarketplaces: true, prohibitedReason: true }
     })
@@ -38,6 +49,7 @@ export default async function DashboardPage() {
   const count = Object.fromEntries(counts.map((item) => [item.status, item._count._all]));
   const lowConfidence = await prisma.productReview.count({
     where: {
+      ...inProject,
       relationType: { not: "variation" },
       status: { not: "prohibited" },
       OR: [{ confidenceLevel: "baixa" }, { scoreChosen: { lt: 65 } }]
@@ -58,7 +70,9 @@ export default async function DashboardPage() {
     <AppShell>
       <div className="mb-6">
         <h1 className="text-2xl font-bold">Dashboard operacional</h1>
-        <p className="mt-1 text-sm text-slate-600">Fila de revisao humana entre planilha, Mercado Livre, IA e exportacao.</p>
+        <p className="mt-1 text-sm text-slate-600">
+          Projeto: <a className="font-semibold text-slate-900 hover:underline" href="/projects">{project.name}</a> · Fila de revisao humana entre planilha, Mercado Livre, IA e exportacao.
+        </p>
       </div>
       {prohibitedProducts.length > 0 && (
         <div className="mb-6 rounded-lg border-2 border-red-500 bg-red-50 p-5">

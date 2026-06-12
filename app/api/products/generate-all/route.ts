@@ -1,10 +1,19 @@
 import { NextResponse } from "next/server";
 import { buildProductCopyPrompt, generateCopyWithAi } from "@/lib/ai-copy";
+import { getCurrentProject } from "@/lib/project-context";
 import { prisma } from "@/lib/prisma";
+import { getSessionUser } from "@/lib/session";
 
 export async function POST() {
+  const user = await getSessionUser();
+  const project = user ? await getCurrentProject(user) : null;
+  if (!project) {
+    return NextResponse.json({ ok: false, error: "Selecione um projeto antes de gerar." }, { status: 400 });
+  }
+
   const products = await prisma.productReview.findMany({
     where: {
+      projectId: project.id,
       decisions: {
         some: {
           decision: { in: ["confirmed", "partial_reference", "visual_reference", "manual_source"] }

@@ -4,11 +4,19 @@ import { PricingImportForm } from "@/components/PricingImportForm";
 import { PricingCompetitorReview } from "@/components/PricingCompetitorReview";
 import { PricingResetButton } from "@/components/PricingResetButton";
 import { Card } from "@/components/ui";
+import { redirect } from "next/navigation";
 import { money, shortDate } from "@/lib/utils";
 import { prisma } from "@/lib/prisma";
+import { getSessionUser, isAdmin } from "@/lib/session";
 
 export default async function PricingPage() {
+  const user = await getSessionUser();
+  if (!user) redirect("/login");
+
+  // Precificacao e global, mas cada usuario ve apenas as proprias rodadas
+  // (admin ve a mais recente de qualquer usuario).
   const latestRun = await prisma.pricingRun.findFirst({
+    where: isAdmin(user) ? {} : { userId: user.id },
     orderBy: { createdAt: "desc" },
     include: {
       results: {

@@ -1,5 +1,7 @@
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { AppShell } from "@/components/AppShell";
+import { canAccessProject } from "@/lib/project-context";
+import { getSessionUser } from "@/lib/session";
 import { MercadoLivreCandidateCard } from "@/components/MercadoLivreCandidateCard";
 import { ManualMlLinkPanel } from "@/components/ManualMlLinkPanel";
 import { ProductAiPanel } from "@/components/ProductAiPanel";
@@ -26,10 +28,19 @@ export default async function ProductReviewPage({ params }: { params: Promise<{ 
     }
   });
   if (!product) notFound();
+
+  const user = await getSessionUser();
+  if (!user) redirect("/login");
+  if (product.projectId) {
+    const productProject = await prisma.project.findUnique({ where: { id: product.projectId } });
+    if (productProject && !canAccessProject(user, productProject)) notFound();
+  }
+
   const latestDecision = product.decisions[0];
   const linkedCandidate = latestDecision?.candidateId ? product.candidates.find((item) => item.id === latestDecision.candidateId) : null;
   const selectedCandidate = linkedCandidate ?? product.candidates[0];
   const allProducts = await prisma.productReview.findMany({
+    where: product.projectId ? { projectId: product.projectId } : {},
     orderBy: { createdAt: "asc" },
     select: { id: true, status: true }
   });

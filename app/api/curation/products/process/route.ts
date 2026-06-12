@@ -3,8 +3,16 @@ import { buildMlLookupRequest, buildPersistenceFromResolvedPayload, normalizeSpr
 import { toJsonString } from "@/lib/json";
 import { prisma } from "@/lib/prisma";
 import { checkProhibitedProduct, prohibitedMarketplacesOf } from "@/lib/prohibited-products";
+import { getCurrentProject } from "@/lib/project-context";
+import { getSessionUser } from "@/lib/session";
 
 export async function POST(request: Request) {
+  const user = await getSessionUser();
+  const project = user ? await getCurrentProject(user) : null;
+  if (!project) {
+    return NextResponse.json({ ok: false, error: "Selecione um projeto antes de importar." }, { status: 400 });
+  }
+
   const payload = await request.json();
   const row = payload.row ?? payload.dados_planilha ?? payload;
   const normalized = normalizeSpreadsheetRow(row);
@@ -23,8 +31,8 @@ export async function POST(request: Request) {
 
     const product = await prisma.productReview.upsert({
       where: { rowId: productData.rowId },
-      create: { ...productData, status: "prohibited", prohibitedMarketplaces: marketplaces, prohibitedReason: reason },
-      update: { ...productData, status: "prohibited", prohibitedMarketplaces: marketplaces, prohibitedReason: reason, candidates: { deleteMany: {} } }
+      create: { ...productData, project: { connect: { id: project.id } }, status: "prohibited", prohibitedMarketplaces: marketplaces, prohibitedReason: reason },
+      update: { ...productData, project: { connect: { id: project.id } }, status: "prohibited", prohibitedMarketplaces: marketplaces, prohibitedReason: reason, candidates: { deleteMany: {} } }
     });
 
     await prisma.webhookLog.create({
@@ -60,8 +68,8 @@ export async function POST(request: Request) {
 
     const product = await prisma.productReview.upsert({
       where: { rowId: productData.rowId },
-      create: { ...productData, candidates: { create: candidates } },
-      update: { ...productData, candidates: { deleteMany: {}, create: candidates } },
+      create: { ...productData, project: { connect: { id: project.id } }, candidates: { create: candidates } },
+      update: { ...productData, project: { connect: { id: project.id } }, candidates: { deleteMany: {}, create: candidates } },
       include: { candidates: true }
     });
 
@@ -127,8 +135,8 @@ export async function POST(request: Request) {
 
   const product = await prisma.productReview.upsert({
     where: { rowId: productData.rowId },
-    create: { ...productData, candidates: { create: candidates } },
-    update: { ...productData, candidates: { deleteMany: {}, create: candidates } },
+    create: { ...productData, project: { connect: { id: project.id } }, candidates: { create: candidates } },
+    update: { ...productData, project: { connect: { id: project.id } }, candidates: { deleteMany: {}, create: candidates } },
     include: { candidates: true }
   });
 

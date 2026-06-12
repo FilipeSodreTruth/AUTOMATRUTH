@@ -27,7 +27,7 @@ export async function POST(request: Request) {
     }
     if (email === adminEmail && password === adminPassword) {
       user = await prisma.user.create({
-        data: { email: adminEmail, name: "Admin", passwordHash: hashPassword(adminPassword) }
+        data: { email: adminEmail, name: "Admin", passwordHash: hashPassword(adminPassword), role: "admin" }
       });
     }
   }

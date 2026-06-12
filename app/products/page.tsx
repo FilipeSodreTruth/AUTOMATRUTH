@@ -1,7 +1,10 @@
 import Link from "next/link";
+import { redirect } from "next/navigation";
 import { AppShell } from "@/components/AppShell";
 import { ProductReviewTable } from "@/components/ProductReviewTable";
+import { getCurrentProject } from "@/lib/project-context";
 import { prisma } from "@/lib/prisma";
+import { getSessionUser } from "@/lib/session";
 
 const filters = [
   ["Todos", ""],
@@ -20,8 +23,13 @@ const filters = [
 ];
 
 export default async function ProductsPage({ searchParams }: { searchParams: Promise<{ filter?: string }> }) {
+  const user = await getSessionUser();
+  if (!user) redirect("/login");
+  const project = await getCurrentProject(user);
+  if (!project) redirect("/projects");
+
   const { filter } = await searchParams;
-  const where = buildWhere(filter);
+  const where = { ...buildWhere(filter), projectId: project.id };
   const products = await prisma.productReview.findMany({ where, orderBy: { createdAt: "desc" } });
 
   return (

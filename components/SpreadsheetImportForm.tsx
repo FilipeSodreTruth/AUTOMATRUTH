@@ -40,6 +40,7 @@ export function SpreadsheetImportForm() {
   const [activeIndex, setActiveIndex] = useState<number | null>(null);
   const [progress, setProgress] = useState({ done: 0, ok: 0, failed: 0, total: 0 });
   const [dragActive, setDragActive] = useState(false);
+  const [importSource, setImportSource] = useState("paste");
 
   const parsed = useMemo(() => parsePastedTable(text), [text]);
   const missingColumns = parsed.headers.length ? validateHeaders(parsed.headers) : [];
@@ -49,6 +50,20 @@ export function SpreadsheetImportForm() {
     setLoading(true);
     setResult(null);
     const rowsWithRelations = attachParentSkus(parsed.rows);
+
+    // Abre o registro de importacao do projeto (log com contagens e detalhe).
+    let batchId: string | null = null;
+    try {
+      const batchResponse = await fetch("/api/import-batches", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ source: importSource, totalRows: rowsWithRelations.length })
+      });
+      const batchData = await batchResponse.json().catch(() => ({}));
+      if (batchResponse.ok && batchData.ok) batchId = batchData.batchId;
+    } catch {
+      // sem lote: a importacao segue mesmo assim
+    }
     const queue: LiveRow[] = rowsWithRelations.map((row, index) => ({
       rowNumber: index + 2,
       name: String(row["Nome do Produto"] ?? row.Nome ?? "").trim(),
@@ -83,6 +98,7 @@ export function SpreadsheetImportForm() {
           rowIndex: index + 2,
           sku: queue[index].sku,
           name: queue[index].name,
+          prohibited: Boolean(data.prohibited),
           linkDetected: Boolean(data.linkDetected),
           linkInfo: formatLinkInfo(data.linkParse),
           skippedMlLookup: Boolean(data.skippedMlLookup),
@@ -115,6 +131,20 @@ export function SpreadsheetImportForm() {
       results
     });
     setLoading(false);
+
+    // Fecha o registro de importacao com o resultado.
+    if (batchId) {
+      fetch(`/api/import-batches/${batchId}`, {
+        method: "PATCH",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          imported: okCount,
+          failed: failedCount,
+          prohibited: results.filter((item) => item.prohibited).length,
+          detail: results
+        })
+      }).catch(() => {});
+    }
   }
 
   async function pasteFromClipboard() {
@@ -140,6 +170,7 @@ export function SpreadsheetImportForm() {
   function onDrop(event: React.DragEvent) {
     event.preventDefault();
     setDragActive(false);
+    setImportSource("drag");
     loadFile(event.dataTransfer.files?.[0]);
   }
 
@@ -172,7 +203,15 @@ export function SpreadsheetImportForm() {
           </div>
           <label className="inline-flex h-10 cursor-pointer items-center justify-center gap-2 rounded-md border border-slate-200 bg-white px-4 text-sm font-medium hover:bg-slate-50">
             <Upload size={16} /> Enviar CSV
-            <input className="hidden" type="file" accept=".csv,.txt,text/csv,text/plain" onChange={(event) => loadFile(event.target.files?.[0])} />
+            <input
+              className="hidden"
+              type="file"
+              accept=".csv,.txt,text/csv,text/plain"
+              onChange={(event) => {
+                setImportSource("csv");
+                loadFile(event.target.files?.[0]);
+              }}
+            />
           </label>
           <Button variant="secondary" onClick={pasteFromClipboard}><ClipboardPaste size={16} /> Colar</Button>
         </div>
