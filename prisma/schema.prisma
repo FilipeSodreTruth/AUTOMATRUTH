@@ -8,11 +8,58 @@ datasource db {
 }
 
 model User {
+  id            String        @id @default(cuid())
+  email         String        @unique
+  name          String?
+  passwordHash  String
+  role          String        @default("operador") // admin | operador
+  createdAt     DateTime      @default(now())
+  projects      Project[]
+  importBatches ImportBatch[]
+  exportRecords ExportRecord[]
+}
+
+model Project {
+  id            String        @id @default(cuid())
+  name          String
+  description   String?
+  ownerId       String
+  archivedAt    DateTime?
+  createdAt     DateTime      @default(now())
+  updatedAt     DateTime      @updatedAt
+  owner         User          @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  products      ProductReview[]
+  importBatches ImportBatch[]
+  exportRecords ExportRecord[]
+}
+
+// Log de cada importacao de planilha dentro de um projeto.
+model ImportBatch {
+  id         String   @id @default(cuid())
+  projectId  String?
+  userId     String?
+  source     String   @default("paste") // paste | csv | drag | bulk
+  totalRows  Int      @default(0)
+  imported   Int      @default(0)
+  failed     Int      @default(0)
+  prohibited Int      @default(0)
+  detail     String?  // JSON com o resultado linha a linha
+  createdAt  DateTime @default(now())
+  project    Project? @relation(fields: [projectId], references: [id], onDelete: SetNull)
+  user       User?    @relation(fields: [userId], references: [id], onDelete: SetNull)
+}
+
+// Cada "Baixar Bling": quem, quando, quantos produtos e onde esta a copia do CSV.
+model ExportRecord {
   id           String   @id @default(cuid())
-  email        String   @unique
-  name         String?
-  passwordHash String
+  projectId    String?
+  userId       String?
+  productCount Int      @default(0)
+  fileName     String
+  filePath     String?
   createdAt    DateTime @default(now())
+  project      Project? @relation(fields: [projectId], references: [id], onDelete: SetNull)
+  user         User?    @relation(fields: [userId], references: [id], onDelete: SetNull)
 }
 
 model ProductReview {
@@ -36,6 +83,8 @@ model ProductReview {
   status             String                    @default("pending_review")
   prohibitedMarketplaces String?
   prohibitedReason   String?
+  projectId          String?
+  project            Project?                  @relation(fields: [projectId], references: [id], onDelete: SetNull)
   createdAt          DateTime                  @default(now())
   updatedAt          DateTime                  @updatedAt
   candidates         MercadoLivreCandidate[]
@@ -133,6 +182,8 @@ model WebhookLog {
   status          String
   statusCode      Int?
   error           String?
+  userId          String?
+  projectId       String?
   createdAt       DateTime       @default(now())
   productReview   ProductReview? @relation(fields: [productReviewId], references: [id], onDelete: SetNull)
 }
@@ -155,6 +206,7 @@ model PricingAnalysis {
 model PricingRun {
   id        String                 @id @default(cuid())
   name      String?
+  userId    String?                // dono da rodada: cada usuario ve so as suas (admin ve todas)
   status    String                 @default("processing")
   totalRows Int                    @default(0)
   okRows    Int                    @default(0)
