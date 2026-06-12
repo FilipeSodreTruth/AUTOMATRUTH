@@ -31,3 +31,10 @@ Extensao local para capturar resultados da busca do Mercado Livre e enviar para 
 3. Para cada produto da fila, a extensao busca no Mercado Livre, considera os 10 primeiros resultados, abre o anuncio com titulo mais parecido (ate 3 tentativas) e captura descricao + ficha tecnica.
 4. Deixe a aba aberta ate aparecer `Concluido`; depois recarregue o Dashboard no app.
 5. O produto fica com status `manual_source` (fonte: extensao) e ja entra na fila de `Gerar descricoes`. Produtos sem anuncio parecido ou sem descricao utilizavel continuam pendentes.
+
+## Modo manual (v1.5.0)
+
+1. No Dashboard, marque `Eu escolho o anuncio de cada produto (modo manual)` antes de clicar no botao de busca.
+2. A extensao abre a busca de cada produto e injeta o botao verde `✓ Usar este anuncio` em cada resultado; quem escolhe e voce.
+3. Pode refinar a busca ou navegar livremente: ao entrar em uma pagina de anuncio, o banner oferece `Capturar este anuncio`.
+4. `Pular produto` avanca a fila sem capturar. A captura (descricao + ficha + foto) e o envio para o app continuam automaticos.

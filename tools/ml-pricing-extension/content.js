@@ -134,12 +134,33 @@
         window.location.href = fallback.permalink;
         return;
       }
+      if (state.pick === "manual") {
+        // anuncio escolhido sem descricao: devolve a escolha ao usuario
+        state.phase = "search";
+        state.candidates = [];
+        await chrome.storage.local.set({ [BATCH_KEY]: state });
+        banner.update(`Este anuncio nao tem descricao utilizavel. Escolha outro para ${current.name}.`);
+        await sleep(1800);
+        window.location.href = searchUrlFor(current.name);
+        return;
+      }
       state.skipped = (state.skipped || 0) + 1;
       await advanceDescriptionQueue(state, banner, "Produto sem descricao utilizavel");
       return;
     }
 
-    banner.update(`Buscando ${position}: ${current.name}`);
+    const manual = state.pick === "manual";
+
+    // Modo manual fora da busca: usuario navegou ate um anuncio por conta
+    // propria; oferece capturar esta pagina para o produto atual.
+    if (manual && !onSearchPage()) {
+      banner.update(`${position} · ${current.name} — capture este anuncio ou volte para a busca`);
+      injectSkipButton(state, banner);
+      injectManualCaptureButton(state, banner);
+      return;
+    }
+
+    banner.update(manual ? `Escolha o anuncio ${position}: ${current.name}` : `Buscando ${position}: ${current.name}`);
     if (!onSearchPage()) {
       // navegacao inesperada: volta para a busca do produto atual
       await sleep(1000);
@@ -148,6 +169,19 @@
     }
 
     const cards = await waitForResultCards(12000);
+
+    // Modo manual: injeta botao "Usar este anuncio" em cada resultado e espera o clique.
+    if (manual) {
+      injectSkipButton(state, banner);
+      if (!cards.length) {
+        banner.update(`Nenhum resultado para ${current.name}. Refine a busca nesta aba ou pule o produto.`);
+        return;
+      }
+      banner.update(`Escolha o anuncio ${position}: ${current.name} — clique em "Usar este anuncio" no resultado certo`);
+      injectPickButtons(state, cards, current);
+      return;
+    }
+
     const candidates = rankDescriptionCandidates(cards, current);
     if (!candidates.length) {
       state.skipped = (state.skipped || 0) + 1;
@@ -176,7 +210,114 @@
     window.location.href = state.candidates[0].permalink;
   }
 
+  // Botoes "Usar este anuncio" sobre cada card de resultado (modo manual).
+  function injectPickButtons(state, cards, current) {
+    cards.forEach((card) => {
+      if (card.dataset.truthPick) return;
+      card.dataset.truthPick = "1";
+      const competitor = cardToCompetitor(card);
+      if (!competitor.permalink) return;
+
+      const button = document.createElement("button");
+      button.type = "button";
+      button.textContent = "✓ Usar este anuncio";
+      button.style.position = "absolute";
+      button.style.top = "8px";
+      button.style.left = "8px";
+      button.style.zIndex = "2147483646";
+      button.style.border = "0";
+      button.style.borderRadius = "6px";
+      button.style.background = "#047857";
+      button.style.color = "#fff";
+      button.style.font = "700 12px Arial, sans-serif";
+      button.style.padding = "8px 10px";
+      button.style.cursor = "pointer";
+      button.style.boxShadow = "0 4px 12px rgba(15, 23, 42, 0.35)";
+      button.addEventListener("click", async (event) => {
+        event.preventDefault();
+        event.stopPropagation();
+        button.textContent = "Abrindo...";
+        state.phase = "pdp";
+        state.attempt = 0;
+        state.candidates = [{ title: competitor.title, permalink: competitor.permalink }];
+        state.searchCandidates = rankDescriptionCandidates(cards, current).slice(0, 10).map((item) => ({
+          id: item.id,
+          title: item.title,
+          price: item.price,
+          permalink: item.permalink,
+          thumbnail: item.thumbnail,
+          score: item.score,
+          rating: item.rating,
+          reviewsCount: item.reviewsCount,
+          bestSeller: item.bestSeller
+        }));
+        await chrome.storage.local.set({ [BATCH_KEY]: state });
+        window.location.href = competitor.permalink;
+      });
+
+      const computed = window.getComputedStyle(card).position;
+      if (computed === "static") card.style.position = "relative";
+      card.appendChild(button);
+    });
+  }
+
+  // Botao "Pular produto" no banner (modo manual).
+  function injectSkipButton(state, banner) {
+    if (document.getElementById("truth-skip-product")) return;
+    const container = document.getElementById("truth-pricing-batch-banner");
+    if (!container) return;
+    const skip = document.createElement("button");
+    skip.id = "truth-skip-product";
+    skip.type = "button";
+    skip.textContent = "Pular produto";
+    skip.style.border = "0";
+    skip.style.borderRadius = "6px";
+    skip.style.background = "#475569";
+    skip.style.color = "#fff";
+    skip.style.font = "600 12px Arial, sans-serif";
+    skip.style.padding = "8px 10px";
+    skip.style.cursor = "pointer";
+    skip.addEventListener("click", async () => {
+      skip.remove();
+      state.skipped = (state.skipped || 0) + 1;
+      await advanceDescriptionQueue(state, banner, "Produto pulado");
+    });
+    const stop = container.querySelector("button");
+    container.insertBefore(skip, stop);
+  }
+
+  // Botao "Capturar este anuncio" no banner quando o usuario navegou ate uma
+  // pagina de anuncio por conta propria (modo manual).
+  function injectManualCaptureButton(state, banner) {
+    if (document.getElementById("truth-capture-pdp")) return;
+    const container = document.getElementById("truth-pricing-batch-banner");
+    if (!container) return;
+    const capture = document.createElement("button");
+    capture.id = "truth-capture-pdp";
+    capture.type = "button";
+    capture.textContent = "Capturar este anuncio";
+    capture.style.border = "0";
+    capture.style.borderRadius = "6px";
+    capture.style.background = "#047857";
+    capture.style.color = "#fff";
+    capture.style.font = "700 12px Arial, sans-serif";
+    capture.style.padding = "8px 10px";
+    capture.style.cursor = "pointer";
+    capture.addEventListener("click", async () => {
+      capture.remove();
+      state.phase = "pdp";
+      state.attempt = 0;
+      state.candidates = [{ title: cleanText(document.title), permalink: window.location.href }];
+      await chrome.storage.local.set({ [BATCH_KEY]: state });
+      runDescriptionStep(state);
+    });
+    const stop = container.querySelector("button");
+    container.insertBefore(capture, stop);
+  }
+
   async function advanceDescriptionQueue(state, banner, note) {
+    document.getElementById("truth-skip-product")?.remove();
+    document.getElementById("truth-capture-pdp")?.remove();
     state.index += 1;
     state.phase = "search";
     state.attempt = 0;

@@ -11,6 +11,7 @@ import { Button } from "@/components/ui";
 export function CurationBatchBrowserSearch() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [manualPick, setManualPick] = useState(false);
 
   async function start(mode: "pending" | "all") {
     setLoading(true);
@@ -29,13 +30,16 @@ export function CurationBatchBrowserSearch() {
       }
 
       const confirmed = window.confirm(
-        `A extensao vai buscar ${items.length} produto(s) no Mercado Livre, abrir o anuncio mais parecido de cada um ` +
-          "e capturar a descricao para a curadoria. Deixe a aba nova aberta ate aparecer 'Concluido'. Continuar?"
+        manualPick
+          ? `A extensao vai abrir a busca de ${items.length} produto(s) no Mercado Livre, um por um, e VOCE escolhe o anuncio certo clicando em "Usar este anuncio". Continuar?`
+          : `A extensao vai buscar ${items.length} produto(s) no Mercado Livre, abrir o anuncio mais parecido de cada um ` +
+              "e capturar a descricao para a curadoria. Deixe a aba nova aberta ate aparecer 'Concluido'. Continuar?"
       );
       if (!confirmed) return;
 
       const state = {
         mode: "description",
+        pick: manualPick ? "manual" : "auto",
         callbackUrl: `${window.location.origin}/api/curation/browser-source`,
         items,
         index: 0,
@@ -61,6 +65,10 @@ export function CurationBatchBrowserSearch() {
           Todos
         </Button>
       </div>
+      <label className="flex cursor-pointer items-center gap-1.5 text-xs text-slate-600">
+        <input type="checkbox" checked={manualPick} onChange={(event) => setManualPick(event.target.checked)} />
+        Eu escolho o anuncio de cada produto (modo manual)
+      </label>
       <p className="text-xs text-slate-500">Requer a extensao Truth Pricing instalada no Chrome.</p>
       {error && <p className="text-xs text-red-600">{error}</p>}
     </div>
