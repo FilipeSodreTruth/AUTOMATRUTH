@@ -4,7 +4,6 @@ import { useState } from "react";
 import { Download, ExternalLink, ImageOff, Images, ListChecks } from "lucide-react";
 import { MercadoLivreCandidate } from "@prisma/client";
 import { ConfidenceBadge, ScoreBadge } from "@/components/Badges";
-import { DecisionModal } from "@/components/DecisionModal";
 import { Button, Card } from "@/components/ui";
 import { fromJsonString } from "@/lib/json";
 import { buildItemUrl, buildProductUrl, resolveCandidateMainLink } from "@/lib/ml-links";
@@ -14,7 +13,8 @@ export function MercadoLivreCandidateCard({ productId, candidate, linked = false
   const [imageBroken, setImageBroken] = useState(false);
   const [attrsOpen, setAttrsOpen] = useState(false);
   const [photosOpen, setPhotosOpen] = useState(false);
-  const [decision, setDecision] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+  const [message, setMessage] = useState<string | null>(null);
   const parsedAttrs = fromJsonString<any[]>(candidate.attributes, []);
   const attrs = Array.isArray(parsedAttrs) ? parsedAttrs.slice(0, attrsOpen ? 20 : 5) : [];
   const photos = candidateImages(candidate.imageUrl, candidate.pictures);
@@ -22,6 +22,33 @@ export function MercadoLivreCandidateCard({ productId, candidate, linked = false
   const productLink = candidate.mlProductId ? buildProductUrl(candidate.mlProductId) : null;
   const mainLink = candidate.permalink || itemLink || productLink;
   const resolvedMainLink = resolveCandidateMainLink(candidate) || mainLink;
+
+  // Confirmar: vincula o anuncio e libera tudo para a IA (titulo, ficha tecnica
+  // e descricao - buscada via API ML pela rota de decisao se ainda nao houver).
+  // Ignorar: descarta o candidato sem vinculo.
+  async function decide(decision: "confirmed" | "ignored") {
+    setSaving(true);
+    setMessage(decision === "confirmed" ? "Confirmando e buscando descricao..." : "Ignorando candidato...");
+    try {
+      const response = await fetch(`/api/n8n/products/${productId}/decision`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          candidateId: decision === "confirmed" ? candidate.id : null,
+          decision,
+          useTechnicalMl: decision === "confirmed" ? "sim" : "nao",
+          useQuestionsMl: false
+        })
+      });
+      const result = await response.json();
+      if (!response.ok || !result.ok) throw new Error(result.error || "Falha ao salvar decisao.");
+      setMessage(result.nextProductId ? "Salvo. Abrindo proximo produto..." : "Salvo. Fila finalizada.");
+      window.location.href = result.nextProductId ? `/products/${result.nextProductId}` : "/dashboard";
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : "Falha ao salvar decisao.");
+      setSaving(false);
+    }
+  }
 
   return (
     <Card className={linked ? "overflow-hidden ring-2 ring-emerald-500" : "overflow-hidden"}>
@@ -57,16 +84,22 @@ export function MercadoLivreCandidateCard({ productId, candidate, linked = false
         </div>
       </div>
       <div className="flex flex-wrap gap-2 border-t border-slate-100 p-4">
-        <Button onClick={() => setDecision("confirmed")}>Confirmar produto</Button>
-        <Button variant="secondary" onClick={() => setDecision("visual_reference")}>Apoio visual</Button>
-        <Button variant="secondary" onClick={() => setDecision("partial_reference")}>Uso parcial</Button>
-        <Button variant="ghost" onClick={() => setDecision("ignored")}>Ignorar</Button>
+        {!linked && (
+          <Button onClick={() => decide("confirmed")} disabled={saving}>
+            {saving ? "Salvando..." : "Confirmar produto"}
+          </Button>
+        )}
+        {!linked && (
+          <Button variant="ghost" onClick={() => decide("ignored")} disabled={saving}>
+            Ignorar
+          </Button>
+        )}
         {resolvedMainLink && <a className="inline-flex h-10 items-center gap-2 rounded-md border border-slate-200 bg-white px-4 text-sm font-medium hover:bg-slate-50" href={resolvedMainLink} target="_blank" rel="noreferrer"><ExternalLink size={16} /> Abrir no ML</a>}
         {itemLink && itemLink !== resolvedMainLink && <a className="inline-flex h-10 items-center gap-2 rounded-md border border-slate-200 bg-white px-4 text-sm font-medium hover:bg-slate-50" href={itemLink} target="_blank" rel="noreferrer"><ExternalLink size={16} /> Abrir anuncio</a>}
-        {productLink && productLink !== resolvedMainLink && <a className="inline-flex h-10 items-center gap-2 rounded-md border border-slate-200 bg-white px-4 text-sm font-medium hover:bg-slate-50" href={productLink} target="_blank" rel="noreferrer"><ExternalLink size={16} /> Abrir catalogo</a>}
         <Button variant="secondary" onClick={() => setPhotosOpen(!photosOpen)}><Images size={16} /> Fotos ({photos.length})</Button>
         {photos.length > 0 && <a className="inline-flex h-10 items-center gap-2 rounded-md border border-slate-200 bg-white px-4 text-sm font-medium hover:bg-slate-50" href={`/api/candidates/${candidate.id}/images/0`}><Download size={16} /> Baixar principal</a>}
         <Button variant="ghost" onClick={() => setAttrsOpen(!attrsOpen)}><ListChecks size={16} /> Ver atributos</Button>
+        {message && <p className="w-full text-sm font-medium text-slate-600">{message}</p>}
       </div>
       {photosOpen && (
         <div className="grid gap-3 border-t border-slate-100 bg-slate-50 p-4 sm:grid-cols-2 lg:grid-cols-4">
@@ -89,7 +122,6 @@ export function MercadoLivreCandidateCard({ productId, candidate, linked = false
           {photos.length === 0 && <p className="text-sm text-slate-500">Nenhuma foto disponivel para este candidato.</p>}
         </div>
       )}
-      <DecisionModal open={Boolean(decision)} productId={productId} candidateId={candidate.id} candidate={candidate} decision={decision ?? "ignored"} onClose={() => setDecision(null)} />
     </Card>
   );
 }
