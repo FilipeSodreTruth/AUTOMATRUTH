@@ -1,9 +1,11 @@
 // Deteccao de produtos proibidos nos marketplaces (Mercado Livre e Shopee).
 //
 // Fontes (politicas oficiais, consolidadas em 2026-06):
-// - Mercado Livre: ajuda "Produtos proibidos" (artigo 1029) - medicamentos,
-//   drogas e utensilios, armas/municoes/explosivos, fauna silvestre/marfim,
-//   produtos roubados/governamentais, telecom clonado, ingressos.
+// - Mercado Livre: central de ajuda, pasta "Produtos proibidos" (/ajuda/1028)
+//   e artigos-filhos extraidos diretamente (1030 tabaco, 1032 armas,
+//   1033 narcoticos, 1035 medicamentos, 1047 fauna/flora, 1048 fogos,
+//   1056 decodificadores, 1066 loteria, 1462 cerol, 1486 GLP,
+//   2515 substancias controladas, 18913 produtos inseguros).
 // - Shopee: "Politica de Produtos Proibidos e Restritos" (artigo 76226) -
 //   replicas, alimentos de risco, sem homologacao, medicamentos/hormonios,
 //   armas (inclui armas brancas), fauna/flora, ingressos, loteria/rifa.
@@ -70,8 +72,15 @@ const RULES: Rule[] = [
       "arma de choque",
       "taser",
       "spray de pimenta",
-      "gas de pimenta"
+      "gas de pimenta",
+      "replica de arma",
+      "sinalizador aereo"
     ]
+  },
+  {
+    category: "Cerol e linha cortante",
+    marketplaces: BOTH,
+    terms: ["cerol", "linha chilena"]
   },
   {
     category: "Armas brancas",
@@ -92,7 +101,13 @@ const RULES: Rule[] = [
       "mdma",
       "semente de maconha",
       "bong",
-      "dichavador"
+      "dichavador",
+      "cbd",
+      "canabidiol",
+      "oleo de cannabis",
+      "canhamo",
+      "popper",
+      "peyote"
     ]
   },
   {
@@ -126,7 +141,13 @@ const RULES: Rule[] = [
       "oxandrolona",
       "hormonio",
       "botox",
-      "toxina botulinica"
+      "toxina botulinica",
+      "sibutramina",
+      "ioimbina",
+      "tribulus terrestris",
+      "dioxido de cloro",
+      "clorito de sodio",
+      "prata coloidal"
     ]
   },
   {
@@ -140,13 +161,29 @@ const RULES: Rule[] = [
       "pod descartavel",
       "juul",
       "tabaco",
-      "fumo de corda"
+      "fumo de corda",
+      "charuto",
+      "nicotina",
+      "essencia de nicotina",
+      "adesivo de nicotina"
     ]
   },
   {
     category: "Fauna e flora",
     marketplaces: BOTH,
-    terms: ["animal silvestre", "animal vivo", "taxidermia", "marfim", "pele de animal silvestre", "passaro vivo", "filhote a venda"]
+    terms: [
+      "animal silvestre",
+      "animal vivo",
+      "taxidermia",
+      "marfim",
+      "pele de animal silvestre",
+      "passaro vivo",
+      "filhote a venda",
+      "coleira de choque",
+      "coleira eletrica",
+      "armadilha de caca",
+      "armadilha para caca"
+    ]
   },
   {
     category: "Plantas e mudas",
@@ -162,6 +199,51 @@ const RULES: Rule[] = [
     category: "Loteria, rifas e caixas surpresa",
     marketplaces: SHOPEE,
     terms: ["rifa", "raspadinha", "caixa misteriosa", "mystery box"]
+  },
+  {
+    category: "Loteria e jogos de azar",
+    marketplaces: BOTH,
+    terms: ["caca niquel", "maquina de cassino", "bilhete de aposta", "maquina de jogos de azar"]
+  },
+  {
+    category: "Decodificadores e pirataria de sinal",
+    marketplaces: BOTH,
+    terms: [
+      "lista iptv",
+      "lista m3u",
+      "receptor fta",
+      "tv box desbloqueado",
+      "desbloqueio de tv box",
+      "canais pagos gratis",
+      "decodificador de sinal"
+    ]
+  },
+  {
+    category: "GLP e transferencia de gas",
+    marketplaces: BOTH,
+    terms: ["botijao de gas", "cilindro de glp", "garrafa de glp", "transferidor de gas"]
+  },
+  {
+    category: "Substancias controladas e pesticidas",
+    marketplaces: BOTH,
+    terms: [
+      "pesticida",
+      "agrotoxico",
+      "raticida",
+      "chumbinho",
+      "amianto",
+      "arsenico",
+      "cloroformio",
+      "mercurio liquido",
+      "nitrito de sodio",
+      "nitrato de sodio",
+      "cafeina anidra"
+    ]
+  },
+  {
+    category: "Produtos inseguros (recall/alertas)",
+    marketplaces: ML,
+    terms: ["bola magnetica", "bolas magneticas", "brinquedo magnetico com pecas pequenas"]
   },
   {
     category: "Produtos oftalmologicos",
@@ -181,7 +263,7 @@ const RULES: Rule[] = [
   {
     category: "Outros itens proibidos",
     marketplaces: SHOPEE,
-    terms: ["botijao de gas", "cogumelo selvagem", "leite cru"]
+    terms: ["cogumelo selvagem", "leite cru"]
   }
 ];
 
@@ -220,7 +302,7 @@ function termToRegex(term: string) {
       if (word.endsWith("ao")) return `${escaped.slice(0, -2)}(?:ao|oes|aes)`;
       return `${escaped}(?:es|s)?`;
     })
-    .join("\\s+");
+    .join("[\\s-]+");
   return new RegExp(`(?:^|[^a-z0-9])${pattern}(?:[^a-z0-9]|$)`, "i");
 }
 
