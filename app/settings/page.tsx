@@ -1,16 +1,44 @@
+import { redirect } from "next/navigation";
 import { AppShell } from "@/components/AppShell";
 import { SettingsForm } from "@/components/SettingsForm";
+import { UsersPanel } from "@/components/UsersPanel";
 import { prisma } from "@/lib/prisma";
+import { getSessionUser, isAdmin } from "@/lib/session";
 
 export default async function SettingsPage() {
+  const user = await getSessionUser();
+  if (!user) redirect("/login");
+
   const setting = await prisma.setting.upsert({ where: { id: "default" }, create: { id: "default" }, update: {} });
+  const users = isAdmin(user)
+    ? await prisma.user.findMany({
+        orderBy: { createdAt: "asc" },
+        select: { id: true, email: true, name: true, role: true, createdAt: true, _count: { select: { projects: true } } }
+      })
+    : [];
+
   return (
     <AppShell>
       <div className="mb-6">
         <h1 className="text-2xl font-bold">Configuracoes</h1>
         <p className="mt-1 text-sm text-slate-600">Configure webhooks do n8n, limites de titulo e regras de score.</p>
       </div>
-      <SettingsForm setting={setting} />
+      <div className="grid gap-6">
+        {isAdmin(user) && (
+          <UsersPanel
+            users={users.map((row) => ({
+              id: row.id,
+              email: row.email,
+              name: row.name,
+              role: row.role,
+              createdAt: row.createdAt.toISOString(),
+              projects: row._count.projects
+            }))}
+            currentUserId={user.id}
+          />
+        )}
+        <SettingsForm setting={setting} />
+      </div>
     </AppShell>
   );
 }
