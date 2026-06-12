@@ -10,7 +10,7 @@ import { fromJsonString } from "@/lib/json";
 import { buildItemUrl, buildProductUrl, resolveCandidateMainLink } from "@/lib/ml-links";
 import { money } from "@/lib/utils";
 
-export function MercadoLivreCandidateCard({ productId, candidate }: { productId: string; candidate: MercadoLivreCandidate }) {
+export function MercadoLivreCandidateCard({ productId, candidate, linked = false }: { productId: string; candidate: MercadoLivreCandidate; linked?: boolean }) {
   const [imageBroken, setImageBroken] = useState(false);
   const [attrsOpen, setAttrsOpen] = useState(false);
   const [photosOpen, setPhotosOpen] = useState(false);
@@ -24,7 +24,7 @@ export function MercadoLivreCandidateCard({ productId, candidate }: { productId:
   const resolvedMainLink = resolveCandidateMainLink(candidate) || mainLink;
 
   return (
-    <Card className="overflow-hidden">
+    <Card className={linked ? "overflow-hidden ring-2 ring-emerald-500" : "overflow-hidden"}>
       <div className="grid gap-4 p-4 sm:grid-cols-[132px_1fr]">
         <div className="flex aspect-square items-center justify-center rounded-md bg-slate-100">
           {candidate.imageUrl && !imageBroken ? (
@@ -36,6 +36,7 @@ export function MercadoLivreCandidateCard({ productId, candidate }: { productId:
         </div>
         <div className="min-w-0">
           <div className="mb-2 flex flex-wrap gap-2">
+            {linked && <span className="rounded-full bg-emerald-600 px-2.5 py-1 text-xs font-bold text-white">Em uso no cadastro</span>}
             <ScoreBadge score={candidate.score} />
             <ConfidenceBadge level={candidate.confidenceLevel} />
             <span className="rounded-full bg-slate-100 px-2.5 py-1 text-xs font-semibold text-slate-700">{candidate.sourceType}</span>

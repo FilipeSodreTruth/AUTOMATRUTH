@@ -165,7 +165,10 @@
       price: item.price,
       permalink: item.permalink,
       thumbnail: item.thumbnail,
-      score: item.score
+      score: item.score,
+      rating: item.rating,
+      reviewsCount: item.reviewsCount,
+      bestSeller: item.bestSeller
     }));
     await chrome.storage.local.set({ [BATCH_KEY]: state });
     banner.update(`Abrindo melhor anuncio para ${current.name}`);
@@ -199,6 +202,8 @@
 
   // Considera apenas os 10 primeiros resultados e rankeia por similaridade de
   // titulo com o nome do produto (bonus quando a marca aparece no titulo).
+  // O corte de relevancia usa so a similaridade; popularidade (avaliacoes e
+  // selo "mais vendido") apenas desempata entre anuncios igualmente parecidos.
   function rankDescriptionCandidates(cards, item) {
     const brand = String(item.brand || "").toLowerCase().trim();
     return cards
@@ -208,10 +213,12 @@
       .map((candidate) => {
         let score = titleSimilarity(item.name, candidate.title);
         if (brand && candidate.title.toLowerCase().includes(brand)) score += 0.3;
-        return { ...candidate, score };
+        const popularity =
+          Math.min(0.2, Math.log10(1 + (candidate.reviewsCount || 0)) * 0.06) + (candidate.bestSeller ? 0.1 : 0);
+        return { ...candidate, score, finalScore: score + popularity };
       })
       .filter((candidate) => candidate.score >= 0.35)
-      .sort((a, b) => b.score - a.score);
+      .sort((a, b) => b.finalScore - a.finalScore);
   }
 
   function titleSimilarity(a, b) {
@@ -441,6 +448,8 @@
     const permalink = link ? link.href : "";
     const title = cleanText(titleNode ? titleNode.textContent || titleNode.getAttribute("title") || "" : "");
     const price = parsePriceFromCard(card);
+    const reviews = parseReviewsFromCard(card);
+    const highlight = cleanText(card.querySelector(".poly-component__highlight, .ui-search-item__highlight-label")?.textContent || "");
 
     return {
       id: parseMlItemId(permalink),
@@ -448,8 +457,19 @@
       price,
       permalink,
       thumbnail: image ? image.currentSrc || image.src || image.getAttribute("data-src") || "" : "",
-      shipping: { free_shipping: /frete\s+gratis|frete\s+grátis/i.test(text) }
+      shipping: { free_shipping: /frete\s+gratis|frete\s+grátis/i.test(text) },
+      rating: reviews.rating,
+      reviewsCount: reviews.count,
+      bestSeller: /mais\s+vendido/i.test(highlight)
     };
+  }
+
+  function parseReviewsFromCard(card) {
+    const totalText = cleanText(card.querySelector(".poly-reviews__total, .ui-search-reviews__amount")?.textContent || "");
+    const count = Number(totalText.replace(/\D/g, "")) || 0;
+    const ratingText = cleanText(card.querySelector(".poly-reviews__rating, .ui-search-reviews__rating-number")?.textContent || "");
+    const rating = Number(ratingText.replace(",", ".")) || null;
+    return { count, rating };
   }
 
   function parsePriceFromCard(card) {

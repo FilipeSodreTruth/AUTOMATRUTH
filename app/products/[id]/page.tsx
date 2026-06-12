@@ -37,6 +37,12 @@ export default async function ProductReviewPage({ params }: { params: Promise<{ 
   const latestResolved = fromJsonString<Record<string, unknown>>(product.webhookLogs[0]?.payload, {});
   const manualDescription = String(latestResolved.descricao_do_link_origem === "manual" ? latestResolved.descricao_do_link ?? "" : "");
   const manualLink = String(latestResolved.descricao_do_link_origem === "manual" ? latestResolved.descricao_do_link_url ?? "" : "");
+  const sourceDescription = String(latestResolved.descricao_do_link ?? "").trim();
+  const sourceOrigin = String(latestResolved.descricao_do_link_origem ?? "").trim();
+  const sourceUrl = String(latestResolved.descricao_do_link_url ?? "").trim();
+  const orderedCandidates = linkedCandidate
+    ? [linkedCandidate, ...product.candidates.filter((item) => item.id !== linkedCandidate.id)]
+    : product.candidates;
   const latestAi = product.aiGenerations[0];
   const photoDescription = htmlToPlainText(latestAi?.descriptionHtml ?? "");
   const photoImageUrls = candidateImageUrls(linkedCandidate);
@@ -79,11 +85,53 @@ export default async function ProductReviewPage({ params }: { params: Promise<{ 
           <StatusTimeline decisions={product.decisions} ai={product.aiGenerations} exports={product.exports} />
         </div>
         <div className="space-y-6">
+          {(linkedCandidate || sourceDescription) && (
+            <section className="rounded-lg border-2 border-emerald-300 bg-emerald-50/60 p-4">
+              <h2 className="text-sm font-bold uppercase tracking-wide text-emerald-800">Anuncio em uso no cadastro</h2>
+              {linkedCandidate ? (
+                <div className="mt-3 flex items-center gap-3">
+                  <div className="flex h-16 w-16 shrink-0 items-center justify-center overflow-hidden rounded-md border border-emerald-200 bg-white">
+                    {linkedCandidate.imageUrl ? (
+                      // eslint-disable-next-line @next/next/no-img-element
+                      <img src={linkedCandidate.imageUrl} alt="" className="h-full w-full object-contain" />
+                    ) : (
+                      <span className="text-xs text-slate-400">sem foto</span>
+                    )}
+                  </div>
+                  <div className="min-w-0">
+                    <p className="truncate font-semibold text-slate-900">{linkedCandidate.title ?? linkedCandidate.name ?? "Sem titulo"}</p>
+                    <p className="mt-0.5 text-xs text-slate-600">{candidateSourceLabel(linkedCandidate.sourceType)}</p>
+                    {resolveCandidateMainLink(linkedCandidate) && (
+                      <a className="mt-1 inline-block text-xs font-medium text-blue-700 hover:underline" href={resolveCandidateMainLink(linkedCandidate)} target="_blank" rel="noreferrer">
+                        Abrir anuncio
+                      </a>
+                    )}
+                  </div>
+                </div>
+              ) : (
+                <div className="mt-3 text-sm text-slate-700">
+                  <p>Sem anuncio vinculado; o cadastro usa apenas a descricao da fonte.</p>
+                  {sourceUrl && (
+                    <a className="mt-1 inline-block text-xs font-medium text-blue-700 hover:underline" href={sourceUrl} target="_blank" rel="noreferrer">
+                      Abrir fonte
+                    </a>
+                  )}
+                </div>
+              )}
+              <p className="mt-3 text-xs text-emerald-900">
+                {sourceDescription
+                  ? `Descricao para a IA: ${descriptionOriginLabel(sourceOrigin)} (${sourceDescription.length} caracteres).`
+                  : "Sem descricao de fonte: a IA usara apenas dados da planilha e atributos liberados."}
+              </p>
+            </section>
+          )}
           <ManualMlLinkPanel productId={product.id} initialDescription={manualDescription} initialLink={manualLink} />
           <section>
             <h2 className="mb-3 text-base font-semibold">Candidatos Mercado Livre</h2>
             <div className="space-y-4">
-              {product.candidates.map((candidate) => <MercadoLivreCandidateCard key={candidate.id} productId={product.id} candidate={candidate} />)}
+              {orderedCandidates.map((candidate) => (
+                <MercadoLivreCandidateCard key={candidate.id} productId={product.id} candidate={candidate} linked={candidate.id === linkedCandidate?.id} />
+              ))}
               {product.candidates.length === 0 && <div className="rounded-lg border border-slate-200 bg-white p-8 text-center text-sm text-slate-500">Nenhum candidato recebido do n8n.</div>}
             </div>
           </section>
@@ -91,6 +139,24 @@ export default async function ProductReviewPage({ params }: { params: Promise<{ 
       </div>
     </AppShell>
   );
+}
+
+function candidateSourceLabel(sourceType: string) {
+  const labels: Record<string, string> = {
+    extension: "Capturado pela extensao Chrome",
+    extension_search: "Resultado da busca pela extensao",
+    produto_do_link: "Link da planilha (produto de catalogo)",
+    item_do_link: "Link da planilha (anuncio)",
+    busca_produto_por_gtin: "Catalogo via GTIN",
+    busca_produto_por_nome: "Catalogo via nome"
+  };
+  return labels[sourceType] ?? sourceType;
+}
+
+function descriptionOriginLabel(origin: string) {
+  if (origin === "manual") return "colada manualmente";
+  if (origin === "extension") return "capturada do anuncio pela extensao";
+  return "extraida do link da planilha";
 }
 
 function htmlToPlainText(value: string) {
