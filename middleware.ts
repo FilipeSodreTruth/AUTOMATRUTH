@@ -1,0 +1,41 @@
+import { NextRequest, NextResponse } from "next/server";
+import { SESSION_COOKIE, verifyToken } from "@/lib/auth-token";
+
+// Rotas publicas (sem cookie de sessao):
+// - /login e /api/auth/login: fluxo de entrada;
+// - /api/ml/oauth/callback: redirect do Mercado Livre;
+// - rotas de callback da extensao Chrome: validadas por token proprio na query.
+const PUBLIC_PATHS = new Set(["/login", "/api/auth/login", "/api/ml/oauth/callback"]);
+const EXTENSION_PATHS = new Set(["/api/pricing/competitors/browser-search", "/api/curation/browser-source"]);
+
+export async function middleware(request: NextRequest) {
+  const { pathname } = request.nextUrl;
+
+  if (PUBLIC_PATHS.has(pathname)) return NextResponse.next();
+
+  if (EXTENSION_PATHS.has(pathname)) {
+    const token = request.nextUrl.searchParams.get("token") || "";
+    const payload = await verifyToken(token);
+    if (payload?.scope === "extension") return NextResponse.next();
+    return NextResponse.json(
+      { ok: false, error: "Token da extensao invalido ou expirado. Volte ao app e monte a fila novamente." },
+      { status: 401 }
+    );
+  }
+
+  const session = request.cookies.get(SESSION_COOKIE)?.value || "";
+  const payload = await verifyToken(session);
+  if (payload?.scope === "session") return NextResponse.next();
+
+  if (pathname.startsWith("/api/")) {
+    return NextResponse.json({ ok: false, error: "Nao autenticado." }, { status: 401 });
+  }
+
+  const loginUrl = new URL("/login", request.url);
+  if (pathname !== "/") loginUrl.searchParams.set("next", pathname);
+  return NextResponse.redirect(loginUrl);
+}
+
+export const config = {
+  matcher: ["/((?!_next/|favicon\\.ico|.*\\.(?:png|jpg|jpeg|svg|ico|css|js|map|woff2?)$).*)"]
+};

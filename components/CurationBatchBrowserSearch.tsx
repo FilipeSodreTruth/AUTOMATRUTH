@@ -37,10 +37,16 @@ export function CurationBatchBrowserSearch() {
       );
       if (!confirmed) return;
 
+      const tokenResponse = await fetch("/api/auth/extension-token");
+      const tokenData = await tokenResponse.json().catch(() => ({}));
+      if (!tokenResponse.ok || !tokenData.token) {
+        throw new Error("Falha ao gerar o token da extensao. Recarregue a pagina.");
+      }
+
       const state = {
         mode: "description",
         pick: manualPick ? "manual" : "auto",
-        callbackUrl: `${window.location.origin}/api/curation/browser-source`,
+        callbackUrl: `${window.location.origin}/api/curation/browser-source?token=${encodeURIComponent(tokenData.token)}`,
         items,
         index: 0,
         captured: 0,

@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { BarChart3, Boxes, FileSpreadsheet, Rocket, Settings, Tags, LayoutDashboard } from "lucide-react";
+import { BarChart3, Boxes, FileSpreadsheet, LogOut, Rocket, Settings, Tags, LayoutDashboard } from "lucide-react";
 
 const nav = [
   { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard },
@@ -87,6 +87,18 @@ function SidebarContent() {
           <span className="truncate text-xs" style={{ color: "var(--sidebar-text-muted)" }}>
             suporte@truthcommerce.com.br
           </span>
+          <button
+            type="button"
+            title="Sair"
+            className="ml-auto flex h-7 w-7 shrink-0 items-center justify-center rounded-md hover:bg-white/10"
+            style={{ color: "var(--sidebar-text-muted)" }}
+            onClick={async () => {
+              await fetch("/api/auth/logout", { method: "POST" });
+              window.location.href = "/login";
+            }}
+          >
+            <LogOut size={15} />
+          </button>
         </div>
       </div>
     </div>

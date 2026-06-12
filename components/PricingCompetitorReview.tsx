@@ -87,9 +87,15 @@ export function PricingCompetitorReview({
     }
   }
 
-  function openMercadoLivreSearch() {
+  async function openMercadoLivreSearch() {
+    const tokenResponse = await fetch("/api/auth/extension-token");
+    const tokenData = await tokenResponse.json().catch(() => ({}));
+    if (!tokenResponse.ok || !tokenData.token) {
+      setBrowserError("Falha ao gerar o token da extensao. Recarregue a pagina.");
+      return;
+    }
     const baseUrl = `https://lista.mercadolivre.com.br/${encodeURIComponent(productName).replaceAll("%20", "-")}`;
-    const callbackUrl = `${window.location.origin}/api/pricing/competitors/browser-search`;
+    const callbackUrl = `${window.location.origin}/api/pricing/competitors/browser-search?token=${encodeURIComponent(tokenData.token)}`;
     const hash = new URLSearchParams({
       tmPricingResultId: productResultId,
       tmPricingCallback: callbackUrl

@@ -1,0 +1,62 @@
+// Tokens HMAC-SHA256 assinados, usando apenas Web Crypto (funciona no
+// middleware edge e no runtime Node). Formato: base64url(json).base64url(hmac).
+
+export type TokenPayload = {
+  scope: "session" | "extension";
+  sub?: string;
+  exp: number; // epoch em segundos
+};
+
+function secret() {
+  const value = process.env.AUTH_SECRET || process.env.ML_CLIENT_SECRET || "";
+  if (!value) throw new Error("Defina AUTH_SECRET (ou ML_CLIENT_SECRET) no ambiente.");
+  return value;
+}
+
+async function hmacKey() {
+  return crypto.subtle.importKey("raw", new TextEncoder().encode(secret()), { name: "HMAC", hash: "SHA-256" }, false, [
+    "sign",
+    "verify"
+  ]);
+}
+
+function toBase64Url(bytes: Uint8Array) {
+  let binary = "";
+  for (const byte of bytes) binary += String.fromCharCode(byte);
+  return btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+}
+
+function fromBase64Url(value: string) {
+  const padded = value.replace(/-/g, "+").replace(/_/g, "/").padEnd(Math.ceil(value.length / 4) * 4, "=");
+  const binary = atob(padded);
+  const bytes = new Uint8Array(binary.length);
+  for (let index = 0; index < binary.length; index++) bytes[index] = binary.charCodeAt(index);
+  return bytes;
+}
+
+export async function signToken(payload: TokenPayload) {
+  const body = toBase64Url(new TextEncoder().encode(JSON.stringify(payload)));
+  const signature = await crypto.subtle.sign("HMAC", await hmacKey(), new TextEncoder().encode(body));
+  return `${body}.${toBase64Url(new Uint8Array(signature))}`;
+}
+
+export async function verifyToken(token: string): Promise<TokenPayload | null> {
+  try {
+    const [body, signature] = String(token || "").split(".");
+    if (!body || !signature) return null;
+    const valid = await crypto.subtle.verify(
+      "HMAC",
+      await hmacKey(),
+      fromBase64Url(signature) as unknown as ArrayBuffer,
+      new TextEncoder().encode(body)
+    );
+    if (!valid) return null;
+    const payload = JSON.parse(new TextDecoder().decode(fromBase64Url(body))) as TokenPayload;
+    if (!payload?.exp || payload.exp * 1000 < Date.now()) return null;
+    return payload;
+  } catch {
+    return null;
+  }
+}
+
+export const SESSION_COOKIE = "automatruth_session";

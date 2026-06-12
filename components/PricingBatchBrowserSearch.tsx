@@ -31,8 +31,14 @@ export function PricingBatchBrowserSearch() {
       );
       if (!confirmed) return;
 
+      const tokenResponse = await fetch("/api/auth/extension-token");
+      const tokenData = await tokenResponse.json().catch(() => ({}));
+      if (!tokenResponse.ok || !tokenData.token) {
+        throw new Error("Falha ao gerar o token da extensao. Recarregue a pagina.");
+      }
+
       const state = {
-        callbackUrl: `${window.location.origin}/api/pricing/competitors/browser-search`,
+        callbackUrl: `${window.location.origin}/api/pricing/competitors/browser-search?token=${encodeURIComponent(tokenData.token)}`,
         items,
         index: 0,
         captured: 0
