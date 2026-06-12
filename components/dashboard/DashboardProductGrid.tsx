@@ -170,6 +170,9 @@ export function DashboardProductGrid({ products }: { products: ProductWithDecisi
                   <td className="px-4 py-3">
                     <div className="flex flex-col items-start gap-1.5">
                       <StatusBadge status={effectiveStatus} />
+                      {product.status === "prohibited" && product.prohibitedMarketplaces && (
+                        <span className="text-xs font-semibold text-red-700">{product.prohibitedMarketplaces.split(",").join(" e ")}</span>
+                      )}
                       {showAiBadge && <span className="inline-flex rounded-full bg-emerald-100 px-2.5 py-1 text-xs font-semibold text-emerald-800">{aiBadgeLabel}</span>}
                       {message && <span className={message.type === "error" ? "text-xs font-medium text-red-700" : "text-xs font-medium text-emerald-700"}>{message.text}</span>}
                     </div>

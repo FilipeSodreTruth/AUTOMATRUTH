@@ -2,11 +2,57 @@ import { NextResponse } from "next/server";
 import { buildMlLookupRequest, buildPersistenceFromResolvedPayload, normalizeSpreadsheetRow, resolveMlLookupToImportPayload } from "@/lib/curation-engine";
 import { toJsonString } from "@/lib/json";
 import { prisma } from "@/lib/prisma";
+import { checkProhibitedProduct, prohibitedMarketplacesOf } from "@/lib/prohibited-products";
 
 export async function POST(request: Request) {
   const payload = await request.json();
   const row = payload.row ?? payload.dados_planilha ?? payload;
   const normalized = normalizeSpreadsheetRow(row);
+
+  // Produto proibido em marketplace: importa para registro, mas com status
+  // "prohibited" e sem lookup no ML - fica fora do fluxo de curadoria.
+  const prohibitedMatches = checkProhibitedProduct(normalized.Nome, normalized.DescricaoCliente, normalized.TipoProduto);
+  if (prohibitedMatches.length) {
+    const marketplaces = prohibitedMarketplacesOf(prohibitedMatches).join(",");
+    const reason = prohibitedMatches
+      .map((match) => `${match.category}: "${match.term}"`)
+      .filter((value, index, list) => list.indexOf(value) === index)
+      .join("; ");
+    const resolvedPayload = resolveMlLookupToImportPayload(row, {});
+    const { productData } = buildPersistenceFromResolvedPayload(resolvedPayload);
+
+    const product = await prisma.productReview.upsert({
+      where: { rowId: productData.rowId },
+      create: { ...productData, status: "prohibited", prohibitedMarketplaces: marketplaces, prohibitedReason: reason },
+      update: { ...productData, status: "prohibited", prohibitedMarketplaces: marketplaces, prohibitedReason: reason, candidates: { deleteMany: {} } }
+    });
+
+    await prisma.webhookLog.create({
+      data: {
+        productReviewId: product.id,
+        type: "ml_lookup_skipped",
+        direction: "internal",
+        payload: toJsonString({ reason: "prohibited", marketplaces, matches: prohibitedMatches, row: normalized }),
+        status: "success"
+      }
+    });
+
+    return NextResponse.json({
+      ok: true,
+      prohibited: true,
+      prohibitedMarketplaces: marketplaces,
+      prohibitedReason: reason,
+      skippedMlLookup: true,
+      skipReason: "prohibited",
+      productReviewId: product.id,
+      rowId: product.rowId,
+      candidates: 0,
+      score: null,
+      confidence: null,
+      linkParse: resolvedPayload.link_parse,
+      linkDetected: false
+    });
+  }
 
   if (normalized.RelationType === "variation") {
     const resolvedPayload = resolveMlLookupToImportPayload(row, {});

@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { buildMlLookupRequest, buildPersistenceFromResolvedPayload, normalizeSpreadsheetRow, resolveMlLookupToImportPayload } from "@/lib/curation-engine";
 import { toJsonString } from "@/lib/json";
 import { prisma } from "@/lib/prisma";
+import { checkProhibitedProduct, prohibitedMarketplacesOf } from "@/lib/prohibited-products";
 import { validateSpreadsheetColumns } from "@/lib/spreadsheet";
 
 export async function POST(request: Request) {
@@ -26,6 +27,50 @@ export async function POST(request: Request) {
     try {
       const rowWithLine = { ...row, LinhaPlanilha: index + 2 };
       const normalized = normalizeSpreadsheetRow(rowWithLine);
+
+      // Produto proibido em marketplace: registra com status "prohibited",
+      // sem lookup no ML, e segue a importacao das demais linhas.
+      const prohibitedMatches = checkProhibitedProduct(normalized.Nome, normalized.DescricaoCliente, normalized.TipoProduto);
+      if (prohibitedMatches.length) {
+        const marketplaces = prohibitedMarketplacesOf(prohibitedMatches).join(",");
+        const reason = prohibitedMatches
+          .map((match) => `${match.category}: "${match.term}"`)
+          .filter((value, valueIndex, list) => list.indexOf(value) === valueIndex)
+          .join("; ");
+        const resolvedPayload = resolveMlLookupToImportPayload(rowWithLine, {});
+        const { productData } = buildPersistenceFromResolvedPayload(resolvedPayload);
+        const product = await prisma.productReview.upsert({
+          where: { rowId: productData.rowId },
+          create: { ...productData, status: "prohibited", prohibitedMarketplaces: marketplaces, prohibitedReason: reason },
+          update: { ...productData, status: "prohibited", prohibitedMarketplaces: marketplaces, prohibitedReason: reason, candidates: { deleteMany: {} } }
+        });
+
+        await prisma.webhookLog.create({
+          data: {
+            productReviewId: product.id,
+            type: "ml_lookup_skipped",
+            direction: "internal",
+            payload: toJsonString({ reason: "prohibited", marketplaces, matches: prohibitedMatches, row: normalized }),
+            status: "success"
+          }
+        });
+
+        results.push({
+          ok: true,
+          prohibited: true,
+          prohibitedMarketplaces: marketplaces,
+          prohibitedReason: reason,
+          skippedMlLookup: true,
+          productReviewId: product.id,
+          rowId: product.rowId,
+          sku: product.sku,
+          name: product.originalName,
+          candidates: 0,
+          score: null,
+          confidence: null
+        });
+        continue;
+      }
 
       if (normalized.RelationType === "variation") {
         const resolvedPayload = resolveMlLookupToImportPayload(rowWithLine, {});

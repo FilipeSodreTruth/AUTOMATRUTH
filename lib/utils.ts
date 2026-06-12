@@ -67,7 +67,8 @@ export function productStatusLabel(status: string) {
     ai_rejected: "Texto reprovado",
     ready_to_export: "Pronto para exportar",
     exported: "Exportado",
-    export_error: "Erro exportacao"
+    export_error: "Erro exportacao",
+    prohibited: "Proibido"
   };
   return labels[status] ?? status;
 }

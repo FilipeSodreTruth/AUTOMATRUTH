@@ -17,7 +17,7 @@ type ImportResult = {
   error?: string;
 };
 
-type LiveRowStatus = "pending" | "processing" | "ok" | "skipped" | "error";
+type LiveRowStatus = "pending" | "processing" | "ok" | "skipped" | "error" | "prohibited";
 
 type LiveRow = {
   rowNumber: number;
@@ -39,6 +39,7 @@ export function SpreadsheetImportForm() {
   const [liveRows, setLiveRows] = useState<LiveRow[]>([]);
   const [activeIndex, setActiveIndex] = useState<number | null>(null);
   const [progress, setProgress] = useState({ done: 0, ok: 0, failed: 0, total: 0 });
+  const [dragActive, setDragActive] = useState(false);
 
   const parsed = useMemo(() => parsePastedTable(text), [text]);
   const missingColumns = parsed.headers.length ? validateHeaders(parsed.headers) : [];
@@ -88,7 +89,7 @@ export function SpreadsheetImportForm() {
           candidates: data.candidates ?? 0,
           score: data.score ?? null
         });
-        setLiveRows((prev) => prev.map((item, rowIndex) => rowIndex === index ? { ...item, status: data.skippedMlLookup ? "skipped" : "ok", linkDetected: Boolean(data.linkDetected), linkInfo: formatLinkInfo(data.linkParse), skippedMlLookup: Boolean(data.skippedMlLookup), candidates: data.candidates ?? 0, score: data.score ?? undefined } : item));
+        setLiveRows((prev) => prev.map((item, rowIndex) => rowIndex === index ? { ...item, status: data.prohibited ? "prohibited" : data.skippedMlLookup ? "skipped" : "ok", error: data.prohibited ? data.prohibitedReason : undefined, linkDetected: Boolean(data.linkDetected), linkInfo: formatLinkInfo(data.linkParse), skippedMlLookup: Boolean(data.skippedMlLookup), candidates: data.candidates ?? 0, score: data.score ?? undefined } : item));
       } catch (error) {
         failedCount++;
         const message = error instanceof Error ? error.message : "Erro desconhecido";
@@ -125,6 +126,10 @@ export function SpreadsheetImportForm() {
 
   async function loadFile(file?: File) {
     if (!file) return;
+    if (/\.(xlsx|xls)$/i.test(file.name)) {
+      setResult({ ok: false, error: "Arquivo Excel nao e suportado: exporte/salve como CSV e tente de novo (ou copie e cole as celulas)." });
+      return;
+    }
     const value = await file.text();
     setText(value);
     setResult(null);
@@ -132,13 +137,38 @@ export function SpreadsheetImportForm() {
     setProgress({ done: 0, ok: 0, failed: 0, total: 0 });
   }
 
+  function onDrop(event: React.DragEvent) {
+    event.preventDefault();
+    setDragActive(false);
+    loadFile(event.dataTransfer.files?.[0]);
+  }
+
   return (
-    <div className="grid gap-6">
+    <div
+      className="grid gap-6"
+      onDragOver={(event) => {
+        event.preventDefault();
+        setDragActive(true);
+      }}
+      onDragLeave={(event) => {
+        if (event.currentTarget === event.target) setDragActive(false);
+      }}
+      onDrop={onDrop}
+    >
+      {dragActive && (
+        <div className="pointer-events-none fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50">
+          <div className="rounded-xl border-2 border-dashed border-white bg-slate-900/80 px-10 py-8 text-center text-white">
+            <Upload className="mx-auto mb-2" size={28} />
+            <p className="text-lg font-semibold">Solte a planilha aqui</p>
+            <p className="mt-1 text-sm text-slate-300">CSV ou texto separado por tabulacao</p>
+          </div>
+        </div>
+      )}
       <Card className="p-5">
         <div className="mb-4 flex flex-wrap items-center gap-2">
           <div className="mr-auto">
             <h2 className="text-base font-semibold">Colar planilha</h2>
-            <p className="mt-1 text-sm text-slate-600">Copie do Google Sheets incluindo a linha de cabecalho e cole aqui.</p>
+            <p className="mt-1 text-sm text-slate-600">Copie do Google Sheets incluindo a linha de cabecalho e cole aqui — ou arraste o arquivo CSV para esta pagina.</p>
           </div>
           <label className="inline-flex h-10 cursor-pointer items-center justify-center gap-2 rounded-md border border-slate-200 bg-white px-4 text-sm font-medium hover:bg-slate-50">
             <Upload size={16} /> Enviar CSV
@@ -197,6 +227,9 @@ export function SpreadsheetImportForm() {
           {result && (
             <p className="mb-3 text-sm text-slate-700">
               Total: {result.total} · Importados: {result.imported} · Falhas: {result.failed} · Variações ocultas: {liveRows.filter((row) => row.status === "skipped").length}
+              {liveRows.some((row) => row.status === "prohibited") && (
+                <span className="ml-1 font-bold text-red-700">· Proibidos em marketplace: {liveRows.filter((row) => row.status === "prohibited").length} (veja o destaque no dashboard)</span>
+              )}
             </p>
           )}
           <div className="max-h-80 overflow-auto rounded-md border border-slate-200">
@@ -330,6 +363,7 @@ function StatusPill({ ok }: { ok: boolean }) {
 
 function LiveStatusPill({ status }: { status: LiveRowStatus }) {
   if (status === "processing") return <span className="inline-flex items-center gap-1 rounded-full bg-blue-50 px-2.5 py-1 text-xs font-semibold text-blue-800"><Loader2 size={13} className="animate-spin" /> Processando</span>;
+  if (status === "prohibited") return <span className="inline-flex items-center gap-1 rounded-full bg-red-600 px-2.5 py-1 text-xs font-bold text-white"><AlertCircle size={13} /> Proibido</span>;
   if (status === "ok") return <StatusPill ok />;
   if (status === "skipped") return <span className="inline-flex rounded-full bg-slate-100 px-2.5 py-1 text-xs font-semibold text-slate-700">Variação</span>;
   if (status === "error") return <StatusPill ok={false} />;

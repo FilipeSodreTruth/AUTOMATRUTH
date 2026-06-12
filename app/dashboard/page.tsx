@@ -1,11 +1,13 @@
+import { AlertTriangle } from "lucide-react";
 import { AppShell } from "@/components/AppShell";
 import { CurationBatchBrowserSearch } from "@/components/CurationBatchBrowserSearch";
 import { WorkflowActions } from "@/components/dashboard/WorkflowActions";
 import { DashboardProductGrid } from "@/components/dashboard/DashboardProductGrid";
 import { prisma } from "@/lib/prisma";
+import { marketplaceLabel } from "@/lib/prohibited-products";
 
 export default async function DashboardPage() {
-  const [products, counts, firstPending, readyForAi, generatedCount] = await Promise.all([
+  const [products, counts, firstPending, readyForAi, generatedCount, prohibitedProducts] = await Promise.all([
     prisma.productReview.findMany({
       orderBy: { createdAt: "desc" },
       include: {
@@ -26,12 +28,18 @@ export default async function DashboardPage() {
         NOT: { aiGenerations: { some: { status: { in: ["ai_generated", "ai_approved"] } } } }
       }
     }),
-    prisma.productReview.count({ where: { aiGenerations: { some: { status: { in: ["ai_generated", "ai_approved"] } } } } })
+    prisma.productReview.count({ where: { aiGenerations: { some: { status: { in: ["ai_generated", "ai_approved"] } } } } }),
+    prisma.productReview.findMany({
+      where: { status: "prohibited" },
+      orderBy: { createdAt: "desc" },
+      select: { id: true, originalName: true, sku: true, prohibitedMarketplaces: true, prohibitedReason: true }
+    })
   ]);
   const count = Object.fromEntries(counts.map((item) => [item.status, item._count._all]));
   const lowConfidence = await prisma.productReview.count({
     where: {
       relationType: { not: "variation" },
+      status: { not: "prohibited" },
       OR: [{ confidenceLevel: "baixa" }, { scoreChosen: { lt: 65 } }]
     }
   });
@@ -52,6 +60,31 @@ export default async function DashboardPage() {
         <h1 className="text-2xl font-bold">Dashboard operacional</h1>
         <p className="mt-1 text-sm text-slate-600">Fila de revisao humana entre planilha, Mercado Livre, IA e exportacao.</p>
       </div>
+      {prohibitedProducts.length > 0 && (
+        <div className="mb-6 rounded-lg border-2 border-red-500 bg-red-50 p-5">
+          <div className="flex items-center gap-2">
+            <AlertTriangle className="text-red-600" size={22} />
+            <h2 className="text-base font-bold uppercase tracking-wide text-red-800">
+              {prohibitedProducts.length} produto{prohibitedProducts.length === 1 ? "" : "s"} proibido{prohibitedProducts.length === 1 ? "" : "s"} em marketplace
+            </h2>
+          </div>
+          <p className="mt-1 text-sm text-red-900">
+            Estes produtos foram ignorados pelo fluxo de curadoria e nao serao precificados, gerados nem exportados.
+          </p>
+          <ul className="mt-3 space-y-2">
+            {prohibitedProducts.map((product) => (
+              <li key={product.id} className="rounded-md border border-red-200 bg-white px-3 py-2 text-sm">
+                <span className="font-semibold text-slate-900">{product.originalName}</span>
+                {product.sku && <span className="ml-2 text-xs text-slate-500">SKU {product.sku}</span>}
+                <span className="ml-2 inline-flex rounded-full bg-red-600 px-2 py-0.5 text-xs font-bold text-white">
+                  Proibido: {String(product.prohibitedMarketplaces ?? "").split(",").filter(Boolean).map(marketplaceLabel).join(" e ")}
+                </span>
+                {product.prohibitedReason && <p className="mt-1 text-xs text-red-800">{product.prohibitedReason}</p>}
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
       <div className="mb-6 rounded-lg border border-slate-200 bg-white px-4 py-3 shadow-soft">
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-6">
           {cards.map(([label, value]) => (
