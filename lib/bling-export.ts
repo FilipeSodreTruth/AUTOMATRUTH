@@ -71,11 +71,20 @@ type ExportProduct = ProductReview & {
 };
 
 export function buildBlingCsv(products: ExportProduct[]) {
-  const lines = [BLING_COLUMNS, ...products.map(buildBlingRow)].map((row) => row.map(csvCell).join(";"));
+  // Variacao sem preco proprio herda o preco do ultimo pai acima na lista.
+  let parentPrice: unknown = "";
+  const rows = products.map((product) => {
+    if (product.relationType !== "variation") {
+      const sheet = fromJsonString<Record<string, any>>(product.rawSpreadsheetData, {});
+      parentPrice = product.price ?? sheet.Pre\u00E7o ?? sheet["Pre\u00E7o"] ?? "";
+    }
+    return buildBlingRow(product, parentPrice);
+  });
+  const lines = [BLING_COLUMNS, ...rows].map((row) => row.map(csvCell).join(";"));
   return `\uFEFF${lines.join("\n")}`;
 }
 
-export function buildBlingRow(product: ExportProduct) {
+export function buildBlingRow(product: ExportProduct, parentPrice: unknown = "") {
   const sheet = fromJsonString<Record<string, any>>(product.rawSpreadsheetData, {});
   const ai = product.aiGenerations[0];
   const decision = product.decisions[0];
@@ -89,13 +98,20 @@ export function buildBlingRow(product: ExportProduct) {
     ID: "",
     "Código": product.sku || sheet.Codigo || sheet["Código SKU"] || "",
     // Variacao no Bling: a Descrição deve conter apenas atributos no formato
-    // "Atributo:Valor". Como as variacoes da operacao sao produtos distintos
-    // sob o mesmo anuncio, usamos um unico atributo "Modelo" com o nome.
-    "Descrição": isVariation ? `Modelo:${variationAttributeValue(product.originalName)}` : title,
+    // "Atributo:Valor;Atributo2:Valor2". Se o nome ja vem nesse formato
+    // (ex. "Cor:Preto;Tamanho:P"), passa direto; se for um nome comum
+    // (produtos distintos sob o mesmo anuncio), vira "Modelo:Nome".
+    "Descrição": isVariation
+      ? isAttributeFormat(product.originalName)
+        ? product.originalName.trim()
+        : `Modelo:${variationAttributeValue(product.originalName)}`
+      : title,
     Unidade: sheet.Unidade || "Un",
     NCM: product.ncm || sheet.NCM || "",
     Origem: "",
-    "Preço": formatBrazilianPrice(product.price ?? sheet.Preço ?? sheet["Preço"]),
+    "Preço": formatBrazilianPrice(
+      firstFilled(product.price, sheet.Preço, sheet["Preço"]) ?? (isVariation ? parentPrice : "")
+    ),
     "Valor IPI fixo": "",
     "Observações": "",
     Situação: sheet.Situacao || "Ativo",
@@ -153,6 +169,19 @@ export function buildBlingRow(product: ExportProduct) {
   };
 
   return BLING_COLUMNS.map((column) => row[column] ?? "");
+}
+
+// Nome ja esta no formato de atributos do Bling? Ex.: "Cor:Preto;Tamanho:P".
+// Chave curta (ate 20 caracteres) seguida de ":" e valor, pares separados por ";".
+function isAttributeFormat(value: unknown) {
+  return /^[^:;]{1,20}:[^:;]+(;[^:;]{1,20}:[^:;]+)*$/.test(String(value ?? "").trim());
+}
+
+function firstFilled(...values: unknown[]) {
+  for (const value of values) {
+    if (value !== null && value !== undefined && String(value).trim() !== "") return value;
+  }
+  return null;
 }
 
 // Valor de atributo de variacao nao pode conter ":" nem ";" (separadores do
