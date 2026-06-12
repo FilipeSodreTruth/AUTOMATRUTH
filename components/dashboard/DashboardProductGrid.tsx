@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useMemo, useState } from "react";
 import { Check, ExternalLink, ImageOff, Loader2, Pencil, Wand2, X } from "lucide-react";
 import { AiGeneration, MercadoLivreCandidate, ProductReview, ReviewDecision } from "@prisma/client";
-import { ScoreBadge, StatusBadge } from "@/components/Badges";
+import { ConfidenceBadge, ScoreBadge, StatusBadge } from "@/components/Badges";
 import { ProductPhotoGptButton } from "@/components/ProductPhotoGptButton";
 import { Button, LinkButton, Textarea } from "@/components/ui";
 import { candidateImageUrls } from "@/lib/candidate-media";
@@ -173,7 +173,12 @@ export function DashboardProductGrid({ products }: { products: ProductWithDecisi
                       {message && <span className={message.type === "error" ? "text-xs font-medium text-red-700" : "text-xs font-medium text-emerald-700"}>{message.text}</span>}
                     </div>
                   </td>
-                  <td className="px-4 py-3"><ScoreBadge score={product.scoreChosen} /></td>
+                  <td className="px-4 py-3">
+                    <div className="flex flex-col items-start gap-1.5">
+                      <ScoreBadge score={product.scoreChosen} />
+                      <ConfidenceBadge level={product.confidenceLevel} />
+                    </div>
+                  </td>
                   <td className="px-4 py-3">
                     <div className="flex max-w-[340px] items-center gap-3">
                       <div className="flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-md border border-slate-200 bg-white">

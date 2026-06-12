@@ -24,7 +24,7 @@ export function CurationBatchBrowserSearch() {
       const items: Array<{ id: string; name: string; brand: string }> = data.items || [];
       if (!items.length) {
         throw new Error(
-          mode === "pending" ? "Nenhum produto pendente de fonte de descricao." : "Nenhum produto pendente de revisao."
+          mode === "pending" ? "Nenhum produto com baixa confianca para buscar." : "Nenhum produto pendente de revisao."
         );
       }
 
@@ -55,7 +55,7 @@ export function CurationBatchBrowserSearch() {
     <div className="flex flex-col items-end gap-1">
       <div className="flex gap-2">
         <Button type="button" variant="secondary" disabled={loading} onClick={() => start("pending")}>
-          <Chrome size={15} /> Buscar descricoes no navegador (pendentes)
+          <Chrome size={15} /> Buscar descricoes (baixa confianca)
         </Button>
         <Button type="button" variant="ghost" disabled={loading} onClick={() => start("all")}>
           Todos
