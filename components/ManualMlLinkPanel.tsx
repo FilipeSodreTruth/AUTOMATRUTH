@@ -55,13 +55,9 @@ export function ManualMlLinkPanel({ productId, initialDescription = "", initialL
       setSavingDescription(false);
       return;
     }
-    setMessage(`Texto manual salvo (${data.chars} caracteres). Indo para o proximo produto...`);
+    setMessage(`Texto manual salvo (${data.chars} caracteres). Agora e so gerar a descricao.`);
     setSavingDescription(false);
-    if (data.nextProductId) {
-      router.push(`/products/${data.nextProductId}`);
-    } else {
-      router.push("/dashboard");
-    }
+    router.refresh();
   }
 
   return (

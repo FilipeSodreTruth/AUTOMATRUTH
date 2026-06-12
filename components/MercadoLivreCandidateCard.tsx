@@ -42,8 +42,8 @@ export function MercadoLivreCandidateCard({ productId, candidate, linked = false
       });
       const result = await response.json();
       if (!response.ok || !result.ok) throw new Error(result.error || "Falha ao salvar decisao.");
-      setMessage(result.nextProductId ? "Salvo. Abrindo proximo produto..." : "Salvo. Fila finalizada.");
-      window.location.href = result.nextProductId ? `/products/${result.nextProductId}` : "/dashboard";
+      setMessage(decision === "confirmed" ? "Confirmado. Atualizando pagina..." : "Ignorado. Atualizando pagina...");
+      window.location.reload();
     } catch (error) {
       setMessage(error instanceof Error ? error.message : "Falha ao salvar decisao.");
       setSaving(false);

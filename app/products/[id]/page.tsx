@@ -2,6 +2,7 @@ import { notFound } from "next/navigation";
 import { AppShell } from "@/components/AppShell";
 import { MercadoLivreCandidateCard } from "@/components/MercadoLivreCandidateCard";
 import { ManualMlLinkPanel } from "@/components/ManualMlLinkPanel";
+import { ProductAiPanel } from "@/components/ProductAiPanel";
 import { ProductPhotoGptButton } from "@/components/ProductPhotoGptButton";
 import { ProductSheetDataPanel } from "@/components/ProductSheetDataPanel";
 import { ScoreSafetyPanel } from "@/components/ScoreSafetyPanel";
@@ -43,6 +44,11 @@ export default async function ProductReviewPage({ params }: { params: Promise<{ 
   const orderedCandidates = linkedCandidate
     ? [linkedCandidate, ...product.candidates.filter((item) => item.id !== linkedCandidate.id)]
     : product.candidates;
+  const decisionAllowsAi = ["confirmed", "partial_reference", "visual_reference", "manual_source"].includes(
+    latestDecision?.decision ?? ""
+  );
+  const canGenerate = decisionAllowsAi || Boolean(sourceDescription);
+  const generateDisabledReason = "Confirme um anuncio ou salve um texto manual antes de gerar a descricao.";
   const latestAi = product.aiGenerations[0];
   const photoDescription = htmlToPlainText(latestAi?.descriptionHtml ?? "");
   const photoImageUrls = candidateImageUrls(linkedCandidate);
@@ -125,6 +131,14 @@ export default async function ProductReviewPage({ params }: { params: Promise<{ 
               </p>
             </section>
           )}
+          <ProductAiPanel
+            productId={product.id}
+            canGenerate={canGenerate}
+            disabledReason={generateDisabledReason}
+            initialTitleSeo={latestAi?.titleSeo ?? ""}
+            initialDescriptionHtml={latestAi?.descriptionHtml ?? ""}
+            initialStatus={product.status}
+          />
           <ManualMlLinkPanel productId={product.id} initialDescription={manualDescription} initialLink={manualLink} />
           <section>
             <h2 className="mb-3 text-base font-semibold">Candidatos Mercado Livre</h2>
