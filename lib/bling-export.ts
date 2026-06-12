@@ -103,13 +103,13 @@ export function buildBlingRow(product: ExportProduct) {
     Localização: "",
     "Estoque máximo": "",
     "Estoque mínimo": "",
-    "Peso líquido (Kg)": sheet.PesoLiquido || sheet["Peso líquido (Kg)"] || "",
-    "Peso bruto (Kg)": sheet.PesoBruto || sheet["Peso bruto (Kg)"] || "",
+    "Peso líquido (Kg)": numericOnly(sheet.PesoLiquido || sheet["Peso líquido (Kg)"] || ""),
+    "Peso bruto (Kg)": numericOnly(sheet.PesoBruto || sheet["Peso bruto (Kg)"] || ""),
     "GTIN/EAN": product.gtin || sheet.GTIN || sheet["GTIN/EAN (Código de Barras)"] || "",
     "GTIN/EAN da Embalagem": "",
-    "Largura do produto": sheet.Largura || sheet["Largura do Produto Embalado(cm)"] || "",
-    "Altura do Produto": sheet.Altura || sheet["Altura do Produto Embalado(cm)"] || "",
-    "Profundidade do produto": sheet.Profundidade || sheet["Profundidade do produto Embalado(cm)"] || "",
+    "Largura do produto": numericOnly(sheet.Largura || sheet["Largura do Produto Embalado(cm)"] || ""),
+    "Altura do Produto": numericOnly(sheet.Altura || sheet["Altura do Produto Embalado(cm)"] || ""),
+    "Profundidade do produto": numericOnly(sheet.Profundidade || sheet["Profundidade do produto Embalado(cm)"] || ""),
     "Data Validade": "",
     "Descrição do Produto no Fornecedor": sheet.DescricaoCliente || sheet["Principais informações do produto"] || "",
     "Descrição Complementar": isVariation ? "" : description,
@@ -148,6 +148,12 @@ export function buildBlingRow(product: ExportProduct) {
   };
 
   return BLING_COLUMNS.map((column) => row[column] ?? "");
+}
+
+// Pesos e medidas no Bling devem ser apenas numero: remove unidades como
+// "kg", "g", "cm" e qualquer outra letra ("0,750 kg" -> "0,750").
+function numericOnly(value: unknown) {
+  return String(value ?? "").replace(/[^\d.,-]/g, "").trim();
 }
 
 function csvCell(value: unknown) {
