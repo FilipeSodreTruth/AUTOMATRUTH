@@ -6,9 +6,12 @@
 //   1033 narcoticos, 1035 medicamentos, 1047 fauna/flora, 1048 fogos,
 //   1056 decodificadores, 1066 loteria, 1462 cerol, 1486 GLP,
 //   2515 substancias controladas, 18913 produtos inseguros).
-// - Shopee: "Politica de Produtos Proibidos e Restritos" (artigo 76226) -
-//   replicas, alimentos de risco, sem homologacao, medicamentos/hormonios,
-//   armas (inclui armas brancas), fauna/flora, ingressos, loteria/rifa.
+// - Shopee: "Politica de Produtos Proibidos e Restritos" (texto oficial integral,
+//   versao 2026-05-18, fornecido pelo operador) - replicas, alimentos de risco,
+//   sem homologacao, medicamentos (incl. venda livre e fitoterapicos), armas
+//   (inclui brancas, arcos, imobilizadores), fauna/flora, jogos de azar,
+//   tabaco e TODOS os acessorios de fumo, extintores, isqueiros/inflamaveis,
+//   livros digitais, espionagem, moeda/metais preciosos, aparelhos auditivos.
 //
 // Observacao: bebidas alcoolicas sao "restritas" (nao proibidas) na Shopee e
 // permitidas no ML com regras, portanto NAO entram aqui - a operacao vende vinhos.
@@ -83,9 +86,20 @@ const RULES: Rule[] = [
     terms: ["cerol", "linha chilena"]
   },
   {
-    category: "Armas brancas",
+    category: "Armas brancas, arcos e laminas",
     marketplaces: SHOPEE,
-    terms: ["soco ingles", "bastao retratil", "cassetete", "punhal", "adaga"]
+    terms: [
+      "soco ingles",
+      "bastao retratil",
+      "cassetete",
+      "punhal",
+      "adaga",
+      "nunchaku",
+      "balestra",
+      "besta de caca",
+      "faca retratil",
+      "canivete automatico"
+    ]
   },
   {
     category: "Drogas e utensilios",
@@ -147,8 +161,15 @@ const RULES: Rule[] = [
       "tribulus terrestris",
       "dioxido de cloro",
       "clorito de sodio",
-      "prata coloidal"
+      "prata coloidal",
+      "minoxidil",
+      "emagrecedor"
     ]
+  },
+  {
+    category: "Saude (regras Shopee)",
+    marketplaces: SHOPEE,
+    terms: ["fitoterapico", "aparelho auditivo", "teste de hiv", "teste de covid", "autoteste covid"]
   },
   {
     category: "Tabaco e cigarros eletronicos",
@@ -167,6 +188,11 @@ const RULES: Rule[] = [
       "essencia de nicotina",
       "adesivo de nicotina"
     ]
+  },
+  {
+    category: "Acessorios de fumo (proibidos na Shopee, permitidos no ML)",
+    marketplaces: SHOPEE,
+    terms: ["cachimbo", "piteira", "seda para enrolar", "seda para cigarro", "narguile"]
   },
   {
     category: "Fauna e flora",
@@ -261,9 +287,44 @@ const RULES: Rule[] = [
     terms: ["replica de marca", "produto falsificado", "primeira linha replica"]
   },
   {
+    category: "Espionagem e vigilancia",
+    marketplaces: BOTH,
+    terms: ["camera espia", "gravador espiao", "keylogger", "bloqueador de sinal", "bloqueador de gps", "clonador de chave", "clonador de portao", "clonagem de chave"]
+  },
+  {
+    category: "Inflamaveis e equipamentos de fogo (Shopee)",
+    marketplaces: SHOPEE,
+    terms: ["isqueiro", "acendedor de churrasco", "macarico a gas", "extintor", "gasolina", "querosene", "gnv"]
+  },
+  {
+    category: "Produtos digitais (Shopee)",
+    marketplaces: SHOPEE,
+    terms: ["ebook", "e-book", "audiobook", "livro digital", "chave de ativacao", "licenca digital"]
+  },
+  {
+    category: "Moeda e metais preciosos (Shopee)",
+    marketplaces: SHOPEE,
+    terms: ["barra de ouro", "barra de prata", "cedula em circulacao"]
+  },
+  {
     category: "Outros itens proibidos",
     marketplaces: SHOPEE,
-    terms: ["cogumelo selvagem", "leite cru"]
+    terms: [
+      "cogumelo selvagem",
+      "leite cru",
+      "pneu usado",
+      "bebida caseira",
+      "licor caseiro",
+      "uniforme policial",
+      "distintivo policial",
+      "placa veicular",
+      "inseticida"
+    ]
+  },
+  {
+    category: "Simbolos de odio",
+    marketplaces: BOTH,
+    terms: ["suastica"]
   }
 ];
 
