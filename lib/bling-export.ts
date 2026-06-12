@@ -88,7 +88,10 @@ export function buildBlingRow(product: ExportProduct) {
   const row: Record<string, string> = {
     ID: "",
     "Código": product.sku || sheet.Codigo || sheet["Código SKU"] || "",
-    "Descrição": isVariation ? product.originalName : title,
+    // Variacao no Bling: a Descrição deve conter apenas atributos no formato
+    // "Atributo:Valor". Como as variacoes da operacao sao produtos distintos
+    // sob o mesmo anuncio, usamos um unico atributo "Modelo" com o nome.
+    "Descrição": isVariation ? `Modelo:${variationAttributeValue(product.originalName)}` : title,
     Unidade: sheet.Unidade || "Un",
     NCM: product.ncm || sheet.NCM || "",
     Origem: "",
@@ -132,7 +135,9 @@ export function buildBlingRow(product: ExportProduct) {
     "URL Imagens Externas": "",
     "Link Externo": "",
     "Meses Garantia no Fornecedor": "",
-    "Clonar dados do pai": isVariation ? "Sim" : "Não",
+    // "Não": cada variacao usa o proprio preco/GTIN/peso da planilha,
+    // em vez de herdar os dados do pai.
+    "Clonar dados do pai": isVariation ? "Não" : "",
     "Condição do Produto": sheet.Condicao || "Novo",
     "Frete Grátis": "",
     "Número FCI": "",
@@ -148,6 +153,15 @@ export function buildBlingRow(product: ExportProduct) {
   };
 
   return BLING_COLUMNS.map((column) => row[column] ?? "");
+}
+
+// Valor de atributo de variacao nao pode conter ":" nem ";" (separadores do
+// formato do Bling) - troca por "-" e normaliza espacos.
+function variationAttributeValue(name: unknown) {
+  return String(name ?? "")
+    .replace(/[:;]/g, "-")
+    .replace(/\s+/g, " ")
+    .trim();
 }
 
 // Pesos e medidas no Bling devem ser apenas numero: remove unidades como
