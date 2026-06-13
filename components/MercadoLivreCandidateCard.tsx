@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { Download, ExternalLink, ImageOff, Images, ListChecks } from "lucide-react";
+import { Download, ExternalLink, ImageOff, Images, Link as LinkIcon, ListChecks } from "lucide-react";
 import { MercadoLivreCandidate } from "@prisma/client";
 import { ConfidenceBadge, ScoreBadge } from "@/components/Badges";
 import { Button, Card } from "@/components/ui";
@@ -22,6 +22,9 @@ export function MercadoLivreCandidateCard({ productId, candidate, linked = false
   const productLink = candidate.mlProductId ? buildProductUrl(candidate.mlProductId) : null;
   const mainLink = candidate.permalink || itemLink || productLink;
   const resolvedMainLink = resolveCandidateMainLink(candidate) || mainLink;
+  // Candidato que veio do LINK informado na planilha: e quase certo o produto
+  // certo, entao destacamos para o operador nao precisar reconferir.
+  const fromLink = candidate.sourceType === "produto_do_link" || candidate.sourceType === "item_do_link";
 
   // Confirmar: vincula o anuncio e libera tudo para a IA (titulo, ficha tecnica
   // e descricao - buscada via API ML pela rota de decisao se ainda nao houver).
@@ -51,7 +54,12 @@ export function MercadoLivreCandidateCard({ productId, candidate, linked = false
   }
 
   return (
-    <Card className={linked ? "overflow-hidden ring-2 ring-emerald-500" : "overflow-hidden"}>
+    <Card className={`overflow-hidden ${linked ? "ring-2 ring-emerald-500" : fromLink ? "ring-2 ring-blue-500" : ""}`}>
+      {fromLink && (
+        <div className="flex items-center gap-2 border-b border-blue-100 bg-blue-50 px-4 py-2 text-xs font-semibold text-blue-800">
+          <LinkIcon size={14} /> Este anuncio veio do link informado na planilha — provavelmente e o seu produto.
+        </div>
+      )}
       <div className="grid gap-4 p-4 sm:grid-cols-[132px_1fr]">
         <div className="flex aspect-square items-center justify-center rounded-md bg-slate-100">
           {candidate.imageUrl && !imageBroken ? (
@@ -64,9 +72,10 @@ export function MercadoLivreCandidateCard({ productId, candidate, linked = false
         <div className="min-w-0">
           <div className="mb-2 flex flex-wrap gap-2">
             {linked && <span className="rounded-full bg-emerald-600 px-2.5 py-1 text-xs font-bold text-white">Em uso no cadastro</span>}
+            {fromLink && <span className="inline-flex items-center gap-1 rounded-full bg-blue-600 px-2.5 py-1 text-xs font-bold text-white"><LinkIcon size={12} /> Do seu link</span>}
             <ScoreBadge score={candidate.score} />
             <ConfidenceBadge level={candidate.confidenceLevel} />
-            <span className="rounded-full bg-slate-100 px-2.5 py-1 text-xs font-semibold text-slate-700">{candidate.sourceType}</span>
+            <span className="rounded-full bg-slate-100 px-2.5 py-1 text-xs font-semibold text-slate-700">{sourceLabel(candidate.sourceType)}</span>
           </div>
           <h3 className="line-clamp-2 font-semibold text-slate-950">{candidate.title ?? candidate.name ?? "Candidato sem titulo"}</h3>
           <p className="mt-1 text-sm text-slate-600">{candidate.mlItemId ?? candidate.mlProductId ?? "Sem ID"} · {money(candidate.price)}</p>
@@ -124,6 +133,19 @@ export function MercadoLivreCandidateCard({ productId, candidate, linked = false
       )}
     </Card>
   );
+}
+
+function sourceLabel(sourceType: string) {
+  const labels: Record<string, string> = {
+    produto_do_link: "Link da planilha (catalogo)",
+    item_do_link: "Link da planilha (anuncio)",
+    produto_catalogo: "Catalogo ML",
+    busca_produto_por_nome: "Busca por nome",
+    busca_produto_por_gtin: "Busca por GTIN",
+    extension: "Capturado pela extensao",
+    extension_search: "Busca pela extensao"
+  };
+  return labels[sourceType] ?? sourceType;
 }
 
 function candidateImages(imageUrl?: string | null, pictures?: string | null) {

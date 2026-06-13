@@ -159,7 +159,12 @@ export function ProductAiPanel({
               </button>
             </div>
             <div className="p-5">
-              <p className="mb-2 text-xs font-semibold uppercase text-slate-500">Titulo SEO</p>
+              <div className="mb-2 flex items-center justify-between gap-2">
+                <p className="text-xs font-semibold uppercase text-slate-500">Titulo SEO</p>
+                <span className={titleCountClass(titleSeo.length)}>
+                  {titleSeo.length}/60 caracteres{titleSeo.length > 60 ? " · acima do limite do Mercado Livre" : titleSeo.length >= 50 && titleSeo.length <= 60 ? " · ideal" : ""}
+                </span>
+              </div>
               <Textarea value={titleSeo} onChange={(event) => setTitleSeo(event.target.value)} className="mb-4 min-h-[90px] w-full text-base" />
               <p className="mb-2 text-xs font-semibold uppercase text-slate-500">Descricao em texto normal</p>
               <Textarea value={descriptionText} onChange={(event) => setDescriptionText(event.target.value)} className="min-h-[360px] w-full text-sm" />
@@ -194,6 +199,15 @@ export function ProductAiPanel({
       )}
     </Card>
   );
+}
+
+// Cor do contador de titulo: verde no ideal (50-60), ambar abaixo, vermelho
+// acima do limite de 60 caracteres do Mercado Livre.
+function titleCountClass(length: number) {
+  const base = "text-xs font-semibold tabular-nums ";
+  if (length > 60) return base + "text-red-600";
+  if (length >= 50) return base + "text-emerald-600";
+  return base + "text-slate-400";
 }
 
 function htmlToPlainText(value: string) {

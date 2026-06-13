@@ -72,9 +72,12 @@ export default async function ProductReviewPage({ params }: { params: Promise<{ 
   const sourceDescription = String(latestResolved.descricao_do_link ?? "").trim();
   const sourceOrigin = String(latestResolved.descricao_do_link_origem ?? "").trim();
   const sourceUrl = String(latestResolved.descricao_do_link_url ?? "").trim();
-  const orderedCandidates = linkedCandidate
-    ? [linkedCandidate, ...product.candidates.filter((item) => item.id !== linkedCandidate.id)]
-    : product.candidates;
+  // Candidatos vindos do link da planilha sobem para o topo (sao quase certos),
+  // mantendo a ordem por score dentro de cada grupo (sort estavel).
+  const fromLinkSource = (sourceType: string | null) => sourceType === "produto_do_link" || sourceType === "item_do_link";
+  const rest = (linkedCandidate ? product.candidates.filter((item) => item.id !== linkedCandidate.id) : [...product.candidates])
+    .sort((a, b) => (fromLinkSource(b.sourceType) ? 1 : 0) - (fromLinkSource(a.sourceType) ? 1 : 0));
+  const orderedCandidates = linkedCandidate ? [linkedCandidate, ...rest] : rest;
   const decisionAllowsAi = ["confirmed", "partial_reference", "visual_reference", "manual_source"].includes(
     latestDecision?.decision ?? ""
   );
