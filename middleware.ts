@@ -3,9 +3,9 @@ import { SESSION_COOKIE, verifyToken } from "@/lib/auth-token";
 
 // Rotas publicas (sem cookie de sessao):
 // - /login e /api/auth/login: fluxo de entrada;
-// - /api/ml/oauth/callback: redirect do Mercado Livre;
+// - /api/ml/oauth/callback e /api/bling/oauth/callback: redirects de OAuth;
 // - rotas de callback da extensao Chrome: validadas por token proprio na query.
-const PUBLIC_PATHS = new Set(["/login", "/api/auth/login", "/api/ml/oauth/callback"]);
+const PUBLIC_PATHS = new Set(["/login", "/api/auth/login", "/api/ml/oauth/callback", "/api/bling/oauth/callback"]);
 const EXTENSION_PATHS = new Set(["/api/pricing/competitors/browser-search", "/api/curation/browser-source"]);
 
 export async function middleware(request: NextRequest) {
