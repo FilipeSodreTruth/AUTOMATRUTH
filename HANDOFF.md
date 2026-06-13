@@ -35,6 +35,7 @@ ML_CLIENT_ID=6759517410771026
 ML_CLIENT_SECRET=(DevCenter)
 N8N_WEBHOOK_ML_LOOKUP_URL=https://n8n-n8n.wflubn.easypanel.host/webhook/ml-lookup
 AI_API_KEY=... / AI_BASE_URL=https://openrouter.ai/api/v1 / AI_MODEL=google/gemini-3-flash-preview
+BLING_CLIENT_ID=... / BLING_CLIENT_SECRET=...   # API v3 do Bling (OAuth)
 # Login (OBRIGATORIOS):
 AUTH_SECRET=21bd3a66f53ca52698241f4506494e8e79dcae487f8fc748475aeef808a333d5
 ADMIN_EMAIL=filipe.truthcommerce@gmail.com
@@ -76,6 +77,22 @@ Decisoes do Filipe: **projeto tem dono unico**; **precificacao e global mas cada
 - **Modelo**: `AI_MODEL=google/gemini-3-flash-preview` via OpenRouter (default no codigo tambem). Escolhido em A/B (jun/2026) contra Claude Haiku 4.5, Gemini 2.5 Flash e DeepSeek V4 Flash: **DeepSeek descartado** (25s, estoura o timeout de 25s, nao gera titulo); **Haiku** escreve muito bem mas **inventava conteudo de embalagem e estatisticas** (risco de anuncio errado); **Gemini 3 Flash** respeitou as travas ("1 unidade do produto", nao inventar), persuasivo e rapido (~3,5s). Trocar e so mudar `AI_MODEL` no EasyPanel.
 - **Prompt focado em venda, generico p/ qualquer nicho**: apresenta o produto, explica como funciona/usa, traduz caracteristica em beneficio, **aproveita os diferenciais do nome e do texto-fonte**, antecipa/remove a objecao mais provavel e convence a comprar - **sem inventar**, priorizando a planilha, sem promessa absoluta/emoji/hype. Formato fixo mantido (descricao geral >=4 frases -> Ficha Tecnica -> Conteudo da Embalagem -> Modo de Uso). `temperature=0.3`, `max_tokens=900`.
 - **Pai cita as variacoes**: `buildProductCopyPrompt` recebe `variations[]`; em produto pai, instrui citar as opcoes (cores) na descricao geral. `generate-ai` (`app/api/n8n/products/[id]/generate-ai`) e `generate-all` carregam as variacoes por `parentSku`. Helpers em `lib/variation-display.ts`.
+
+## Integracao Bling (API v3) - `lib/bling-client.ts`
+
+- OAuth 2.0 (start/callback/status em `app/api/bling/oauth/*` e `app/api/bling/status`), token em `BlingCredential` (Supabase), refresh automatico. Espelha o `meli-client`. `blingFetch` para chamar a API. Redirect: `{APP_BASE_URL}/api/bling/oauth/callback`. Conectar em `/api/bling/oauth/start`.
+- **ACHADO IMPORTANTE sobre imagens (2026-06-13):** a API v3 do Bling **so aceita imagem por URL externa** (`midia.imagens.externas[].link`) - confirmado na lib oficial e em teste ao vivo (externas/internas com link e internas com base64 retornam 200 mas NAO salvam). **Subir arquivo via API nao existe** (so pela tela). E imagem por URL exige a conta em modo "URLs de imagem" (parametro global que desativa upload de arquivo dos outros produtos) - o que o cliente NAO quer.
+- **Decisao de canal de imagem adiada.** Opcoes: (a) Bling em modo URL hospedando tudo no Supabase; (b) **Olist Tiny** - doc indica que aceita imagem como anexo/arquivo via API v3 (a investigar no Swagger/conta); (c) empurrar foto direto no ML (risco de conflito com sync do Bling). Tiny e o mais promissor para arquivo via API.
+- Conta Bling antiga foi inativada; rodando com conta nova (credenciais no EasyPanel/.env).
+
+## IA geradora de imagens (Codex) - EM IMPLEMENTACAO
+
+Objetivo: gerar fotos de marketplace **em lote**, usando a assinatura ChatGPT/Codex do cliente (sem custo por imagem), nao API paga. Arquitetura decidida:
+- **Robo roda na maquina do cliente** (onde o Codex esta logado), NAO no servidor (login headless instavel, IP datacenter toma bloqueio Cloudflare, risco ToS). Comeca validando no notebook; depois pode ir pra um Mac mini (IP residencial, sempre ligado).
+- Codex CLI tem `image_gen` (gpt-image-2) headless via `codex exec --image ref1,ref2 "..."`; salva PNG em `~/.codex/.../generated_images/`. Conta no limite do Codex (~3-5x mais rapido que texto). Rotacionar as 2 contas (CODEX_HOME por conta) dobra a vazao.
+- Robo: pega produtos pendentes do app (rota a criar) -> baixa fotos de referencia -> gera no Codex -> sobe imagem de volta pro app (rota a criar) -> galeria de REVISAO (gpt-image pode alterar o produto; revisao humana antes de publicar).
+- Armazenamento: **Supabase Storage** (bucket a criar) - persistente e com URL. Prompt base ja existe em `components/ProductPhotoGptButton.tsx` (`buildPhotoPrompt`).
+- Entrega final no ERP depende da decisao de canal acima (Bling URL vs Tiny arquivo).
 
 ## Dashboard
 
@@ -131,15 +148,19 @@ Para evoluir o schema: `npx prisma migrate dev --name x` (precisa DATABASE_URL/D
 
 ## Pendencias
 
-1. **Setar DATABASE_URL + DIRECT_URL (Supabase) no EasyPanel, remover a antiga `file:/data/prod.db`, e deployar.** As tabelas ja foram criadas no Supabase a partir do local (migrate deploy OK, conexao validada). Falta so as envs em producao + deploy + validar o 1o login (que recria o admin no Supabase). Confirmar tambem as 3 envs de login (`AUTH_SECRET`, `ADMIN_EMAIL`, `ADMIN_PASSWORD`).
-2. **Trocar a senha do banco Supabase** (passou pelo chat durante a migracao) e atualizar as duas envs.
-3. **Fase 4 dos Projetos**: tela de historico (ImportBatch/ExportRecord com re-download) dentro do projeto.
-3. **Curadoria ainda usa n8n** no lookup da importacao (`N8N_WEBHOOK_ML_LOOKUP_URL`) - unica dependencia obrigatoria do n8n; migrar para `meliFetch` (`buildMlLookupRequest` ja monta as URLs).
-4. Pedido de permissao ao ML para `/sites/MLB/search` (403 para apps novos).
-5. **Tornar o repo GitHub privado**.
-6. Historico de precos sem UI (`PriceSnapshot` grava a cada run).
-7. Ideias conversadas (nao feitas): app detectar planilha com pai-cor-errado e sugerir correcao; preco por marketplace (colunas Mercado Livre/Magalu/Shopee/Amazon ja ficam guardadas no rawSpreadsheetData mas nao usadas).
-8. Antigas: estrategias de preco por media de concorrentes; frete gratis por tarifa real do ML.
+1. **IA geradora de imagens (Codex) - EM ANDAMENTO.** Ver secao dedicada. Primeiro passo: validar `codex exec` + `image_gen` no PC do cliente; depois rotas no app + Supabase Storage + galeria de revisao.
+2. **Decidir canal de imagem no ERP** (Bling so aceita URL via API; investigar Tiny p/ arquivo). Ver secao "Integracao Bling".
+3. **Trocar a senha do banco Supabase E as chaves que passaram pelo chat** (`AI_API_KEY`, `ML_CLIENT_SECRET`, `BLING_CLIENT_SECRET`) - rotacionar e atualizar no EasyPanel.
+4. Apagar o produto "TESTE AUTOMATRUTH - APAGAR" no Bling (criado no teste de API).
+5. **Fase 4 dos Projetos**: tela de historico (ImportBatch/ExportRecord com re-download) dentro do projeto.
+6. **Curadoria ainda usa n8n** no lookup da importacao (`N8N_WEBHOOK_ML_LOOKUP_URL`) - unica dependencia obrigatoria do n8n; migrar para `meliFetch` (`buildMlLookupRequest` ja monta as URLs).
+7. Pedido de permissao ao ML para `/sites/MLB/search` (403 para apps novos).
+8. **Tornar o repo GitHub privado**.
+9. Historico de precos sem UI (`PriceSnapshot` grava a cada run).
+10. Ideias conversadas (nao feitas): app detectar planilha com pai-cor-errado e sugerir correcao; preco por marketplace (colunas Mercado Livre/Magalu/Shopee/Amazon ja ficam guardadas no rawSpreadsheetData mas nao usadas).
+11. Antigas: estrategias de preco por media de concorrentes; frete gratis por tarifa real do ML.
+
+> Producao ja esta no Supabase e o login validado (admin criado). As envs DATABASE_URL/DIRECT_URL e de login estao no EasyPanel.
 
 ## Comandos Uteis
 
