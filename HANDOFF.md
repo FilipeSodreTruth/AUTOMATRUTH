@@ -1,10 +1,10 @@
 # Handoff - Central de Curadoria e Precificacao Mercado Livre (AutomaTruth)
 
-Data: 2026-06-12 (substitui o handoff de 2026-06-11)
+Data: 2026-06-13 (substitui o handoff de 2026-06-12)
 
 ## Contexto
 
-Aplicacao Next.js/Prisma para curadoria, precificacao e cadastro de produtos usando dados do Mercado Livre, planilhas, extensao Chrome e revisao humana. Producao no EasyPanel com OAuth proprio do ML e agora com **sistema de login**.
+Aplicacao Next.js/Prisma para curadoria, precificacao e cadastro de produtos usando dados do Mercado Livre, planilhas, extensao Chrome e revisao humana. Producao no EasyPanel, OAuth proprio do ML, **login** e **projetos por usuario**.
 
 ## Estado Atual (producao)
 
@@ -14,7 +14,7 @@ Aplicacao Next.js/Prisma para curadoria, precificacao e cadastro de produtos usa
 - **Banco**: SQLite em volume persistente `/data` (`DATABASE_URL=file:/data/prod.db`); migracoes rodam no boot
 - **OAuth ML**: conta vendedora MEGAAR (user 3260845918), refresh automatico
 - **App ML (DevCenter)**: ID 6759517410771026
-- **Login**: middleware global; tudo exige sessao exceto `/login`, `/api/auth/login`, `/api/ml/oauth/callback` e os callbacks da extensao (token proprio de 7 dias gerado pelo app logado)
+- **Login**: middleware global; tudo exige sessao exceto `/login`, `/api/auth/login`, `/api/ml/oauth/callback` e os callbacks da extensao (token HMAC proprio na query, gerado pelo app logado em `/api/auth/extension-token`)
 
 ### Como publicar mudancas
 
@@ -32,93 +32,110 @@ APP_BASE_URL=https://automatruth-automatruth.wflubn.easypanel.host
 ML_CLIENT_ID=6759517410771026
 ML_CLIENT_SECRET=(DevCenter)
 N8N_WEBHOOK_ML_LOOKUP_URL=https://n8n-n8n.wflubn.easypanel.host/webhook/ml-lookup
-N8N_WEBHOOK_PRICING_URL=...(legado, fallback)
 AI_API_KEY=... / AI_BASE_URL=https://openrouter.ai/api/v1 / AI_MODEL=google/gemini-2.5-flash
-# Login (novos - OBRIGATORIOS a partir de 2026-06-12):
+# Login (OBRIGATORIOS):
 AUTH_SECRET=21bd3a66f53ca52698241f4506494e8e79dcae487f8fc748475aeef808a333d5
 ADMIN_EMAIL=filipe.truthcommerce@gmail.com
-ADMIN_PASSWORD=(senha definida na conversa de 2026-06-12)
+ADMIN_PASSWORD=(definida na conversa; senha sugerida bDAKJqRzf2K3tHq4c0rn)
 ```
 
-**ATENCAO**: na ultima verificacao as 3 variaveis de login ainda NAO estavam salvas em producao (login retornava "Nenhum usuario cadastrado"). Primeiro login com ADMIN_EMAIL/ADMIN_PASSWORD cria o admin (bootstrap). Mais usuarios: `npx tsx scripts/create-user.ts email "senha" "Nome"`.
+**ATENCAO CRITICA**: na ultima verificacao as 3 envs de login ainda NAO estavam salvas em producao - o login retornava "Nenhum usuario cadastrado". SEM elas ninguem entra apos o deploy. Primeiro login com ADMIN_EMAIL/ADMIN_PASSWORD cria o admin (role=admin) por bootstrap. Falta o usuario confirmar que salvou e validou o primeiro acesso.
 
-## O que foi construido em 2026-06-11/12
+## Sistema de Login e Usuarios
 
-### Extensao Chrome v1.5.0 (`tools/ml-pricing-extension/`)
+- `lib/auth.ts` (scrypt), `lib/auth-token.ts` (token HMAC via Web Crypto, funciona no middleware edge), `lib/session.ts` (`getSessionUser`, `isAdmin`).
+- `middleware.ts`: cookie de sessao 30d; rotas publicas e de extensao tratadas a parte.
+- Tela de login `/login`; botao Sair na sidebar; bootstrap do admin no primeiro login.
+- **Gestao de acessos** em Configuracoes (so admin): criar usuario (email+senha+papel), trocar senha, alternar admin/operador. Tambem ha o script `npx tsx scripts/create-user.ts email "senha" "Nome"`.
+- Papeis: `operador` ve so o que e dele; `admin` ve tudo.
 
-- **Modo precificacao** (lote): captura concorrentes da busca (inalterado).
-- **Modo descricao automatico**: para produtos da curadoria sem fonte confiavel, busca no ML, considera os 10 primeiros resultados, rankeia por similaridade de titulo (+marca; popularidade - avaliacoes e selo MAIS VENDIDO - so desempata), abre o melhor anuncio (ate 3 tentativas) e captura **descricao + ficha tecnica + foto** via `/api/curation/browser-source`.
-- **Modo manual (hibrido)**: checkbox "Eu escolho o anuncio" no dashboard; a extensao injeta botao "Usar este anuncio" em cada resultado, banner com "Pular produto" e "Capturar este anuncio" em PDPs; captura/envio continuam automaticos.
-- O anuncio capturado vira `MercadoLivreCandidate` (sourceType `extension`) vinculado a decisao; o top 10 da busca vira candidatos `extension_search`. Recaptura substitui os anteriores.
-- Callbacks autenticados por token HMAC na query (`/api/auth/extension-token`), pois a extensao nao tem cookie de sessao.
+## Projetos por usuario (implementado, fases 1/2/3/5/6; falta fase 4)
 
-### Curadoria / pagina do produto
+Decisoes do Filipe: **projeto tem dono unico**; **precificacao e global mas cada usuario so ve as proprias rodadas** (admin ve todas).
 
-- **Painel verde "Anuncio em uso no cadastro"**: mostra o anuncio vinculado (foto/titulo/origem/link) e de onde vem a descricao para a IA (extensao / manual / API ML / link da planilha). Candidato vinculado sobe ao topo com selo.
-- **Confirmar produto em 1 clique** (sem modal; `DecisionModal.tsx` foi removido): vincula candidato, `useTechnicalMl: "sim"` e **busca a descricao via API ML** se nao houver fonte (`lib/ml-description.ts`: anuncio -> short_description do catalogo -> anuncio vencedor). Removidos "Apoio visual", "Uso parcial" e "Abrir catalogo". Candidato em uso nao mostra Confirmar/Ignorar.
-- **Confirmar/salvar texto manual permanece na pagina** (nao pula mais para o proximo produto).
-- **Painel "Descricao do produto"** (`components/ProductAiPanel.tsx`): botao "Gerar descricao" (mesmo prompt do lote, so para o produto, marca Texto gerado) + "Ver/editar texto" com o mesmo modal do dashboard (salvar manual, ajuste com IA, aprovar).
-- Import: links de catalogo da planilha ja trazem `short_description` do catalogo como fonte.
+- `lib/project-context.ts`: `getCurrentProject` (cookie `automatruth_project`), `canAccessProject`, `adoptLegacyProducts` (admin abrindo /projects adota produtos sem projeto para um projeto "Geral").
+- Tela **Projetos** (`/projects`, primeiro item da sidebar): criar/abrir/arquivar; cards com contagens; admin ve de todos com dono identificado.
+- **Tudo escopado pelo projeto aberto**: dashboard, lista de Produtos, pagina do produto, fila da extensao, "Gerar descricoes", "Baixar Bling". Sem projeto aberto -> redireciona para /projects; APIs respondem "Selecione um projeto".
+- **Logs**: `ImportBatch` (cada importacao: quem/quando/origem/contagens/detalhe linha a linha), `ExportRecord` (cada Bling: copia do CSV salva em `/data/exports`).
+- Precificacao: `PricingRun.userId`; paginas e filas filtram por usuario (admin ve tudo).
+- **Pendente (fase 4)**: tela de historico DENTRO do projeto (listar ImportBatch/ExportRecord com re-download). Os dados ja sao gravados; falta so a tela.
 
-### Dashboard
+## Curadoria / pagina do produto
+
+- **Confirmar produto em 1 clique** (sem modal; `DecisionModal.tsx` foi removido): vincula candidato, `useTechnicalMl: "sim"`, e busca a descricao via API ML se nao houver fonte (`lib/ml-description.ts`: anuncio -> short_description do catalogo -> anuncio vencedor). Removidos "Apoio visual", "Uso parcial", "Abrir catalogo". Candidato em uso nao mostra Confirmar/Ignorar.
+- **Painel verde "Anuncio em uso no cadastro"**: foto/titulo/origem/link do vinculado + origem da descricao.
+- **Confirmar/salvar fonte permanece na pagina** (nao pula mais para o proximo).
+- **Painel "Descricao do produto"** (`components/ProductAiPanel.tsx`): "Gerar descricao" (mesmo prompt do lote, so para o produto, marca Texto gerado) + "Ver/editar texto" no mesmo modal do dashboard (salvar, ajuste IA, aprovar).
+- **Navegacao**: produto pendente mostra "Pular produto"; produto ja trabalhado mostra "Proximo produto" (so navega, nao altera status).
+
+## Dashboard
 
 - Cores de status por etapa (ambar=pendente, azul=fonte definida, violeta=texto gerado, verde=finalizado, vermelho=problema/proibido).
-- Coluna Score substituida por **Confianca** com motivo no hover (score + conflitos de marca/GTIN legiveis). "Baixa confianca" = score<65 OU conflito.
-- Botao "Buscar descricoes (baixa confianca)" + "Todos" (todos pendentes + recaptura dos manual_source) + checkbox modo manual.
+- Coluna **Confianca** (substituiu Score) com motivo no hover (score + conflitos de marca/GTIN). "Baixa confianca" = score<65 OU conflito.
+- **Ordenacao por status** clicando no cabecalho Status (confirmado -> texto gerado -> ML pulado -> pendente; clique inverte).
+- **Banner vermelho de produtos proibidos** no topo.
 
-### Importacao
+## Extensao Chrome v1.5.0 (`tools/ml-pricing-extension/`)
 
-- **Drag-and-drop** de CSV/TXT na pagina (overlay "Solte a planilha aqui"); .xlsx mostra aviso para exportar CSV.
-- **Detector de produtos proibidos ML/Shopee** (`lib/prohibited-products.ts`): matching por palavra/frase normalizada com plurais e excecoes anti-falso-positivo. Fontes: central de ajuda oficial do ML (pasta /ajuda/1028 + 13 artigos extraidos via curl com user-agent de navegador; WebFetch leva 403) e texto oficial integral da politica da Shopee (2026-05-18). Produto proibido: importa com status `prohibited` (campos `prohibitedMarketplaces`/`prohibitedReason`), sem lookup, fora de todas as filas, **banner vermelho destacado no dashboard**. Bebidas alcoolicas ficaram FORA da lista de proposito (restritas, nao proibidas - a operacao vende vinho).
+- **Modo precificacao** (lote): captura concorrentes da busca.
+- **Modo descricao**: SEMPRE hibrido agora (o automatico foi removido da UI; codigo dormente na extensao). Usuario clica "Usar este anuncio" em cada resultado; banner com "Pular produto" e "Capturar este anuncio" em PDPs; captura de descricao+ficha+foto e envio sao automaticos.
+- Anuncio capturado vira `MercadoLivreCandidate` (sourceType `extension`) vinculado; top 10 da busca vira `extension_search`. Recaptura substitui anteriores.
+- Botao no dashboard: "Buscar descricoes (baixa confianca)" + "Todos".
 
-### Outros
+## Importacao de planilha
 
-- **Login** (2026-06-12): cookie HMAC 30d, scrypt, bootstrap admin, `middleware.ts`, pagina `/login`, botao Sair na sidebar. Smoke test completo passou localmente.
-- **Export Bling**: pesos/medidas saem so com numero (remove kg/g/cm).
-- Decisao em candidato confirma busca de descricao via API tambem para `extension_search` (tem mlItemId).
+- **Colar / CSV / drag-and-drop**; .xlsx avisa para exportar CSV.
+- Colunas obrigatorias em `lib/spreadsheet.ts` (inclui `LinkAnuncio`, pode vir vazia mas a coluna precisa existir). Colunas extras sao ignoradas.
+- **Detector de proibidos ML/Shopee** (`lib/prohibited-products.ts`): matching normalizado com plurais/excecoes. Produto proibido importa com status `prohibited`, sem lookup, fora das filas, banner no dashboard. Bebidas alcoolicas FORA da lista de proposito (restritas, nao proibidas).
+- Importacao exige projeto selecionado; gera `ImportBatch`.
 
-## Prisma - migracoes novas desta sessao
+### Variacoes (estruturado em 2026-06-13)
 
-`20260611182252_ml_credentials`, `20260611190358_price_history_tracked_products`, `20260612023314_prohibited_products`, `20260612164329_users`.
+Tres formatos aceitos, todos via mesma planilha:
+1. **Linha por variacao com SKU do cliente** (ex. oculos OT27076 C1/C2/C3): nome pode ser comum ("...- Vermelha") ou ja em formato atributo ("Cor:Preto;Tamanho:P"). SKU do cliente preservado.
+2. **Grade no nome** (`lib/variation-grid.ts`): "Cor:Preto;Tamanho:P,M,G,GG" expande 1 linha por combinacao na importacao (SKU base + sufixo do valor; GTIN limpo nas expandidas). Aviso "grade expandida: N->M".
+3. **Montador visual** (`components/VariationBuilder.tsx`): card "Montar produto com variacoes" na pagina Importar - formulario do pai + tabela de variacoes (SKU do cliente + atributos + estoque/preco/GTIN) + atalho "Gerar combinacoes"; escreve as linhas TSV na planilha.
 
-Tabelas: `MlCredential`, `TrackedProduct`, `PriceSnapshot` (sem UI ainda), `User`; `ProductReview` ganhou `prohibitedMarketplaces`/`prohibitedReason`.
+- Vinculo pai<->variacao: pela ORDEM (variacao pertence ao ultimo Produto Principal acima). Alerta ambar quando SKU da variacao nao compartilha prefixo com o do pai (sem falso positivo no padrao "BASE C1/C2").
+- Variacao pula lookup do ML (curadoria so no pai).
 
-## PROXIMA FEATURE APROVADA: Projetos por usuario
+### Export Bling (`lib/bling-export.ts`)
 
-Decisoes do Filipe (2026-06-12): **projeto tem dono unico** (sem compartilhamento por ora); **precificacao continua geral/global**, mas as rodadas salvas de um usuario **nao devem aparecer para os outros** (PricingRun ganha `userId`; admin ve tudo).
+- Pesos/medidas saem so com numero (remove kg/g/cm).
+- Variacao: `Descricao` = atributos puros se o nome ja for "Chave:Valor", senao `Modelo:<diferenca vs nome do pai>` (ex. pai "...- Branca", filha "...- Vermelha" -> "Modelo:Vermelha"); `Codigo Pai` preenchido; preco herda do pai quando vazio; "Clonar dados do pai" = Nao.
+- Export grava ExportRecord + copia do CSV em /data/exports.
 
-Plano:
-1. Schema: `User.role` (admin/operador), `Project` (nome, descricao, ownerId, archivedAt), `ProductReview.projectId`, `ImportBatch` (log de importacao: quem/quando/contagens/origem/detalhe), `ExportRecord` (export Bling com copia do CSV em `/data/exports`), `WebhookLog.userId/projectId`, `PricingRun.userId`. Migracao + projeto "Geral" do admin com produtos legados.
-2. Tela "Projetos" na sidebar (cards com contagens; admin ve de todos com filtro por usuario).
-3. Dashboard/produtos/filas da extensao filtrados por projeto; importacao exige projeto.
-4. Historico do projeto: importacoes e exportacoes com re-download.
-5. Tela de usuarios (admin) - substitui o script create-user.
-6. Precificacao: filtrar rodadas por userId (admin ve todas).
+**Modelagem correta de variacoes** (orientado ao usuario): o pai deve ser ABSTRATO (sem cor no nome, estoque vazio) e TODAS as opcoes serem variacoes. Cliente costuma mandar a 1a cor como pai - funciona, mas a 1a cor vira o anuncio e nao opcao selecionavel.
+
+## Prisma - migracoes
+
+`...users` (20260612164329), `...projects_roles_logs` (20260612213018) sao as mais recentes. Tabelas novas: `User` (role), `Project`, `ImportBatch`, `ExportRecord`. `ProductReview` ganhou `prohibitedMarketplaces/prohibitedReason/projectId`; `WebhookLog` ganhou `userId/projectId`; `PricingRun` ganhou `userId`.
 
 ## Pendencias
 
-1. **Salvar as 3 envs de login no EasyPanel e validar o primeiro login em producao** (estava falhando por env ausente).
-2. **Implementar Projetos por usuario** (plano acima).
-3. **Curadoria ainda usa n8n** no lookup da importacao (`N8N_WEBHOOK_ML_LOOKUP_URL`) - unica dependencia obrigatoria do n8n; migrar para `meliFetch` (o `buildMlLookupRequest` ja monta as URLs).
-4. Pedido de permissao ao ML para `/sites/MLB/search` (403 para apps novos; texto pronto na conversa de 2026-06-11).
-5. **Tornar o repo GitHub privado** e/ou transferir para organizacao.
+1. **Salvar as 3 envs de login no EasyPanel e validar o 1o login em producao** (mais urgente; estava falhando por env ausente).
+2. **Fase 4 dos Projetos**: tela de historico (ImportBatch/ExportRecord com re-download) dentro do projeto.
+3. **Curadoria ainda usa n8n** no lookup da importacao (`N8N_WEBHOOK_ML_LOOKUP_URL`) - unica dependencia obrigatoria do n8n; migrar para `meliFetch` (`buildMlLookupRequest` ja monta as URLs).
+4. Pedido de permissao ao ML para `/sites/MLB/search` (403 para apps novos).
+5. **Tornar o repo GitHub privado**.
 6. Historico de precos sem UI (`PriceSnapshot` grava a cada run).
-7. Ideia aprovada em conceito: modo manual da extensao poderia marcar `useTechnicalMl: "parcial"`.
+7. Ideias conversadas (nao feitas): app detectar planilha com pai-cor-errado e sugerir correcao; preco por marketplace (colunas Mercado Livre/Magalu/Shopee/Amazon ja ficam guardadas no rawSpreadsheetData mas nao usadas).
 8. Antigas: estrategias de preco por media de concorrentes; frete gratis por tarifa real do ML.
 
 ## Comandos Uteis
 
 ```bash
-PORT=3001 npm run dev                       # local
+PORT=3001 npm run dev                       # local (precisa AUTH_SECRET, ADMIN_EMAIL, ADMIN_PASSWORD no ambiente)
 npx tsc --noEmit                            # validar TypeScript
 npx prisma migrate dev --name x
 npx tsx scripts/create-user.ts email senha  # criar usuario
-# APIs em producao agora exigem login (401 sem cookie) - exceto /api/ml/oauth/callback
+# APIs em producao exigem login (401 sem cookie) - exceto /api/ml/oauth/callback
 ```
 
 ## Fluxo operacional (curadoria)
 
-1. Importar planilha (colar, CSV ou arrastar) - proibidos sao barrados e destacados no dashboard.
-2. Revisar: confirmar candidato em 1 clique (pega titulo+ficha+descricao via API) OU rodar extensao (auto/manual) OU colar texto manual.
-3. Na pagina do produto: "Gerar descricao" -> revisar no modal -> "Aprovar texto". (Ou em lote: "Gerar descricoes (N)" no dashboard.)
-4. "Baixar Bling" (pesos/medidas sem unidades).
+1. Login -> Projetos -> criar/abrir um projeto.
+2. Importar planilha (colar/CSV/arrastar ou Montador de variacoes) - proibidos barrados e destacados.
+3. Revisar: confirmar candidato em 1 clique (pega titulo+ficha+descricao via API) OU extensao hibrida OU colar texto manual.
+4. Na pagina do produto: "Gerar descricao" -> revisar no modal -> "Aprovar texto". (Ou lote: "Gerar descricoes (N)".)
+5. "Baixar Bling" (pesos/medidas sem unidade; variacoes no formato Bling; copia salva em /data/exports).
