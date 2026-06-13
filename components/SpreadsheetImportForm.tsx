@@ -2,19 +2,18 @@
 
 import Link from "next/link";
 import { useMemo, useState } from "react";
-import { AlertCircle, CheckCircle2, ClipboardPaste, FileSpreadsheet, Link as LinkIcon, Loader2, Send, Upload } from "lucide-react";
+import { AlertCircle, CheckCircle2, FileSpreadsheet, Link as LinkIcon, Loader2, Send, Upload } from "lucide-react";
 import { scorePercent } from "@/components/Badges";
-import { REQUIRED_SPREADSHEET_COLUMNS, normalizeHeader } from "@/lib/spreadsheet";
 import { expandVariationGrids } from "@/lib/variation-grid";
-import { VariationBuilder } from "@/components/VariationBuilder";
-import { Button, Card, Textarea } from "@/components/ui";
+import { isRowEmpty, parseTableToCanonical, type SheetRow } from "@/lib/spreadsheet-grid";
+import { SpreadsheetGrid } from "@/components/SpreadsheetGrid";
+import { Button, Card } from "@/components/ui";
 
 type ImportResult = {
   ok: boolean;
   total?: number;
   imported?: number;
   failed?: number;
-  missingColumns?: string[];
   results?: Array<Record<string, any>>;
   error?: string;
 };
@@ -36,21 +35,27 @@ type LiveRow = {
 };
 
 export function SpreadsheetImportForm() {
-  const [text, setText] = useState("");
+  const [gridRows, setGridRows] = useState<SheetRow[]>([]);
   const [loading, setLoading] = useState(false);
   const [result, setResult] = useState<ImportResult | null>(null);
   const [liveRows, setLiveRows] = useState<LiveRow[]>([]);
   const [activeIndex, setActiveIndex] = useState<number | null>(null);
   const [progress, setProgress] = useState({ done: 0, ok: 0, failed: 0, total: 0 });
   const [dragActive, setDragActive] = useState(false);
-  const [importSource, setImportSource] = useState("paste");
+  const [importSource, setImportSource] = useState("grid");
 
-  const parsed = useMemo(() => parsePastedTable(text), [text]);
+  const meaningfulRows = useMemo(() => gridRows.filter((row) => !isRowEmpty(row)), [gridRows]);
   // Linhas de variacao em formato de grade ("Cor:Preto;Tamanho:P,M,G") sao
   // expandidas em uma linha por combinacao antes da importacao.
-  const expandedRows = useMemo(() => expandVariationGrids(parsed.rows), [parsed.rows]);
-  const missingColumns = parsed.headers.length ? validateHeaders(parsed.headers) : [];
+  const expandedRows = useMemo(() => expandVariationGrids(meaningfulRows), [meaningfulRows]);
   const visibleLiveRows = liveRows.filter((row) => row.status !== "skipped");
+
+  function updateGrid(rows: SheetRow[]) {
+    setGridRows(rows);
+    setResult(null);
+    setLiveRows([]);
+    setProgress({ done: 0, ok: 0, failed: 0, total: 0 });
+  }
 
   async function submit() {
     setLoading(true);
@@ -164,31 +169,22 @@ export function SpreadsheetImportForm() {
     }
   }
 
-  async function pasteFromClipboard() {
-    const value = await navigator.clipboard.readText();
-    setText(value);
-    setLiveRows([]);
-    setProgress({ done: 0, ok: 0, failed: 0, total: 0 });
-  }
-
-  async function loadFile(file?: File) {
+  function onDrop(event: React.DragEvent) {
+    event.preventDefault();
+    setDragActive(false);
+    const file = event.dataTransfer.files?.[0];
     if (!file) return;
     if (/\.(xlsx|xls)$/i.test(file.name)) {
       setResult({ ok: false, error: "Arquivo Excel nao e suportado: exporte/salve como CSV e tente de novo (ou copie e cole as celulas)." });
       return;
     }
-    const value = await file.text();
-    setText(value);
-    setResult(null);
-    setLiveRows([]);
-    setProgress({ done: 0, ok: 0, failed: 0, total: 0 });
-  }
-
-  function onDrop(event: React.DragEvent) {
-    event.preventDefault();
-    setDragActive(false);
-    setImportSource("drag");
-    loadFile(event.dataTransfer.files?.[0]);
+    file.text().then((value) => {
+      const parsed = parseTableToCanonical(value);
+      if (parsed.rows.length) {
+        setImportSource("drag");
+        updateGrid(parsed.rows);
+      }
+    });
   }
 
   return (
@@ -212,63 +208,34 @@ export function SpreadsheetImportForm() {
           </div>
         </div>
       )}
-      <VariationBuilder
-        text={text}
-        onAppend={(lines) => {
-          setText((current) => current + lines);
-          setResult(null);
-          setLiveRows([]);
-          setProgress({ done: 0, ok: 0, failed: 0, total: 0 });
-        }}
-      />
+
       <Card className="p-5">
-        <div className="mb-4 flex flex-wrap items-center gap-2">
-          <div className="mr-auto">
-            <h2 className="text-base font-semibold">Colar planilha</h2>
-            <p className="mt-1 text-sm text-slate-600">
-              Copie do Google Sheets incluindo a linha de cabecalho e cole aqui — ou arraste o arquivo CSV para esta pagina.
-              Variacoes aceitam grade no nome (ex.: <code className="rounded bg-slate-100 px-1">Cor:Preto;Tamanho:P,M,G,GG</code> expande uma linha por tamanho).
-            </p>
-          </div>
-          <label className="inline-flex h-10 cursor-pointer items-center justify-center gap-2 rounded-md border border-slate-200 bg-white px-4 text-sm font-medium hover:bg-slate-50">
-            <Upload size={16} /> Enviar CSV
-            <input
-              className="hidden"
-              type="file"
-              accept=".csv,.txt,text/csv,text/plain"
-              onChange={(event) => {
-                setImportSource("csv");
-                loadFile(event.target.files?.[0]);
-              }}
-            />
-          </label>
-          <Button variant="secondary" onClick={pasteFromClipboard}><ClipboardPaste size={16} /> Colar</Button>
+        <div className="mb-4">
+          <h2 className="text-base font-semibold">Planilha</h2>
+          <p className="mt-1 text-sm text-slate-600">
+            Cole do Google Sheets (com cabecalho), arraste um CSV ou edite direto na grade abaixo — como uma planilha.
+            Variacoes aceitam grade no nome (ex.: <code className="rounded bg-slate-100 px-1">Cor:Preto;Tamanho:P,M,G,GG</code> expande uma linha por tamanho na hora de importar).
+          </p>
         </div>
-        <Textarea
-          className="min-h-[320px] w-full resize-y font-mono text-sm"
-          value={text}
-          onChange={(event) => setText(event.target.value)}
-          placeholder={REQUIRED_SPREADSHEET_COLUMNS.join("\t")}
-        />
-        <div className="mt-4 flex flex-wrap items-center gap-3">
-          <Button onClick={submit} disabled={!expandedRows.length || Boolean(missingColumns.length) || loading}>
+
+        <SpreadsheetGrid rows={gridRows} onChange={updateGrid} onSourceChange={setImportSource} />
+
+        <div className="mt-4 flex flex-wrap items-center gap-3 border-t border-slate-100 pt-4">
+          <Button onClick={submit} disabled={!expandedRows.length || loading}>
             <Send size={16} /> {loading ? "Importando..." : `Importar ${expandedRows.length || 0} linhas`}
           </Button>
           <span className="text-sm text-slate-600">
-            {parsed.headers.length ? `${parsed.headers.length} colunas detectadas` : "Nenhuma planilha colada"}
-            {expandedRows.length > parsed.rows.length && (
+            {meaningfulRows.length ? `${meaningfulRows.length} linha(s) na planilha` : "Planilha vazia"}
+            {expandedRows.length > meaningfulRows.length && (
               <span className="ml-1 font-medium text-blue-700">
-                · grade expandida: {parsed.rows.length} linhas viram {expandedRows.length}
+                · grade expandida: {meaningfulRows.length} viram {expandedRows.length}
               </span>
             )}
           </span>
           {result?.ok && <Link className="text-sm font-medium text-blue-700 hover:underline" href="/products">Ver produtos importados</Link>}
         </div>
-        {missingColumns.length > 0 && (
-          <div className="mt-4 rounded-md border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
-            <p className="font-semibold">Colunas obrigatorias ausentes:</p>
-            <p className="mt-1">{missingColumns.join(", ")}</p>
-          </div>
+        {result?.error && (
+          <div className="mt-4 rounded-md border border-red-200 bg-red-50 p-3 text-sm text-red-800">{result.error}</div>
         )}
       </Card>
 
@@ -308,20 +275,20 @@ export function SpreadsheetImportForm() {
             </p>
           )}
           <div className="max-h-80 overflow-auto rounded-md border border-slate-200">
-		            <table className="w-full min-w-[900px] text-left text-sm">
-	              <thead className="bg-slate-100 text-xs uppercase text-slate-500">
-	                <tr><th className="px-3 py-2">Linha</th><th className="px-3 py-2">Produto</th><th className="px-3 py-2">SKU</th><th className="px-3 py-2">Status</th><th className="px-3 py-2">Link ML</th><th className="px-3 py-2">Candidatos</th><th className="px-3 py-2">Score</th><th className="px-3 py-2">Erro</th></tr>
-	              </thead>
+            <table className="w-full min-w-[900px] text-left text-sm">
+              <thead className="bg-slate-100 text-xs uppercase text-slate-500">
+                <tr><th className="px-3 py-2">Linha</th><th className="px-3 py-2">Produto</th><th className="px-3 py-2">SKU</th><th className="px-3 py-2">Status</th><th className="px-3 py-2">Link ML</th><th className="px-3 py-2">Candidatos</th><th className="px-3 py-2">Score</th><th className="px-3 py-2">Erro</th></tr>
+              </thead>
               <tbody className="divide-y divide-slate-100">
                 {visibleLiveRows.map((item, index) => (
                   <tr key={`${item.rowNumber}-${index}`}>
                     <td className="px-3 py-2">{item.rowNumber}</td>
                     <td className="px-3 py-2">{item.name || "-"}</td>
                     <td className="px-3 py-2">{item.sku || "-"}</td>
-	                    <td className="px-3 py-2"><LiveStatusPill status={item.status} /></td>
-	                    <td className="px-3 py-2"><LinkPill detected={Boolean(item.linkDetected)} info={item.linkInfo} /></td>
-	                    <td className="px-3 py-2">{item.candidates ?? "-"}</td>
-	                    <td className="px-3 py-2">{formatScorePercent(item.score)}</td>
+                    <td className="px-3 py-2"><LiveStatusPill status={item.status} /></td>
+                    <td className="px-3 py-2"><LinkPill detected={Boolean(item.linkDetected)} info={item.linkInfo} /></td>
+                    <td className="px-3 py-2">{item.candidates ?? "-"}</td>
+                    <td className="px-3 py-2">{formatScorePercent(item.score)}</td>
                     <td className="px-3 py-2">
                       {item.error ? (
                         <span className="text-red-700">{item.error}</span>
@@ -348,18 +315,6 @@ function commonPrefixLength(a: string, b: string) {
   return index;
 }
 
-function parsePastedTable(value: string) {
-  const lines = value.split(/\r?\n/).filter((line) => line.trim());
-  if (!lines.length) return { headers: [] as string[], rows: [] as Record<string, string>[] };
-  const delimiter = detectDelimiter(lines[0]);
-  const headers = splitLine(lines[0], delimiter).map((header) => header.trim());
-  const rows = lines.slice(1).map((line) => {
-    const values = splitLine(line, delimiter);
-    return Object.fromEntries(headers.map((header, index) => [header, values[index] ?? ""]));
-  }).filter((row) => Object.values(row).some((cell) => String(cell).trim()));
-  return { headers, rows };
-}
-
 function attachParentSkus(rows: Record<string, string>[]): Record<string, string>[] {
   let currentParentSku = "";
   return rows.map((row) => {
@@ -381,46 +336,11 @@ function attachParentSkus(rows: Record<string, string>[]): Record<string, string
 }
 
 function normalizeRelationType(value: unknown) {
-  const text = String(value ?? "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().trim();
+  const text = String(value ?? "").normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().trim();
   if (text === "produto principal" || text === "parent") return "parent";
   if (text === "variacao" || text === "variation") return "variation";
   if (text === "produto simples" || text === "simple") return "simple";
   return text || "desconhecido";
-}
-
-function splitLine(line: string, delimiter: string) {
-  const cells: string[] = [];
-  let current = "";
-  let quoted = false;
-  for (let index = 0; index < line.length; index++) {
-    const char = line[index];
-    const next = line[index + 1];
-    if (char === '"' && quoted && next === '"') {
-      current += '"';
-      index++;
-    } else if (char === '"') {
-      quoted = !quoted;
-    } else if (char === delimiter && !quoted) {
-      cells.push(current);
-      current = "";
-    } else {
-      current += char;
-    }
-  }
-  cells.push(current);
-  return cells;
-}
-
-function detectDelimiter(header: string) {
-  if (header.includes("\t")) return "\t";
-  const semicolons = (header.match(/;/g) || []).length;
-  const commas = (header.match(/,/g) || []).length;
-  return semicolons >= commas ? ";" : ",";
-}
-
-function validateHeaders(headers: string[]) {
-  const normalizedHeaders = new Set(headers.map(normalizeHeader));
-  return REQUIRED_SPREADSHEET_COLUMNS.filter((column) => !normalizedHeaders.has(normalizeHeader(column)));
 }
 
 function formatLinkInfo(linkParse: any) {
