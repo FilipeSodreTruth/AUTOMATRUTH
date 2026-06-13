@@ -72,11 +72,23 @@ export default async function ProductReviewPage({ params }: { params: Promise<{ 
   const sourceDescription = String(latestResolved.descricao_do_link ?? "").trim();
   const sourceOrigin = String(latestResolved.descricao_do_link_origem ?? "").trim();
   const sourceUrl = String(latestResolved.descricao_do_link_url ?? "").trim();
-  // Candidatos vindos do link da planilha sobem para o topo (sao quase certos),
-  // mantendo a ordem por score dentro de cada grupo (sort estavel).
-  const fromLinkSource = (sourceType: string | null) => sourceType === "produto_do_link" || sourceType === "item_do_link";
+  // Ids extraidos do link da planilha + GTIN do produto, para destacar/ordenar
+  // os candidatos que sao comprovadamente o mesmo item.
+  const linkParse = fromJsonString<Record<string, unknown>>(product.linkParse, {});
+  const linkIds = [linkParse.extracted_product_id, linkParse.extracted_item_id, linkParse.extracted_universal_product_id]
+    .map((value) => String(value ?? "").trim())
+    .filter(Boolean);
+  const onlyDigits = (value: unknown) => String(value ?? "").replace(/\D/g, "");
+  const productGtinDigits = onlyDigits(product.gtin);
+  const isStrongMatch = (item: (typeof product.candidates)[number]) =>
+    item.sourceType === "produto_do_link" ||
+    item.sourceType === "item_do_link" ||
+    linkIds.includes(String(item.mlProductId ?? "")) ||
+    linkIds.includes(String(item.mlItemId ?? "")) ||
+    (productGtinDigits.length >= 8 && onlyDigits(item.gtin) === productGtinDigits);
+  // Matches fortes (link/GTIN) sobem ao topo, mantendo ordem por score (sort estavel).
   const rest = (linkedCandidate ? product.candidates.filter((item) => item.id !== linkedCandidate.id) : [...product.candidates])
-    .sort((a, b) => (fromLinkSource(b.sourceType) ? 1 : 0) - (fromLinkSource(a.sourceType) ? 1 : 0));
+    .sort((a, b) => (isStrongMatch(b) ? 1 : 0) - (isStrongMatch(a) ? 1 : 0));
   const orderedCandidates = linkedCandidate ? [linkedCandidate, ...rest] : rest;
   const decisionAllowsAi = ["confirmed", "partial_reference", "visual_reference", "manual_source"].includes(
     latestDecision?.decision ?? ""
@@ -188,7 +200,7 @@ export default async function ProductReviewPage({ params }: { params: Promise<{ 
             <h2 className="mb-3 text-base font-semibold">Candidatos Mercado Livre</h2>
             <div className="space-y-4">
               {orderedCandidates.map((candidate) => (
-                <MercadoLivreCandidateCard key={candidate.id} productId={product.id} candidate={candidate} linked={candidate.id === linkedCandidate?.id} />
+                <MercadoLivreCandidateCard key={candidate.id} productId={product.id} candidate={candidate} linked={candidate.id === linkedCandidate?.id} productGtin={product.gtin} linkIds={linkIds} />
               ))}
               {product.candidates.length === 0 && <div className="rounded-lg border border-slate-200 bg-white p-8 text-center text-sm text-slate-500">Nenhum candidato recebido do n8n.</div>}
             </div>
