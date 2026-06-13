@@ -38,7 +38,22 @@ export async function POST() {
       continue;
     }
 
-    const prompt = buildProductCopyPrompt(product, "Gerar titulo SEO e descricao HTML para exportacao Bling apos revisao humana em lote.");
+    // Variacoes do pai (se houver) para a descricao citar as opcoes.
+    const variations =
+      product.relationType === "variation" || !product.sku
+        ? []
+        : await prisma.productReview.findMany({
+            where: { parentSku: product.sku, relationType: "variation", projectId: project.id },
+            select: { sku: true, originalName: true },
+            orderBy: { createdAt: "asc" }
+          });
+
+    const prompt = buildProductCopyPrompt(
+      product,
+      "Gerar titulo SEO e descricao HTML para exportacao Bling apos revisao humana em lote.",
+      undefined,
+      variations.map((variation) => ({ sku: variation.sku, name: variation.originalName }))
+    );
     const aiGeneration = await prisma.aiGeneration.create({
       data: {
         productReviewId: product.id,

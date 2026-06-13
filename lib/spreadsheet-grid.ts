@@ -9,6 +9,38 @@ import { REQUIRED_SPREADSHEET_COLUMNS, normalizeHeader } from "./spreadsheet";
 
 export type SheetRow = Record<string, string>;
 
+// Apelidos de cabecalho: nomes alternativos comuns (de planilhas de fornecedor
+// ou do Bling) que apontam para uma coluna canonica. Chave ja normalizada
+// (minuscula, sem acento). Sem isso, "Largura do produto" nao bateria com
+// "Largura do Produto Embalado(cm)" e a medida se perderia na importacao.
+const HEADER_ALIASES: Record<string, string> = {
+  "sku": "Código SKU",
+  "codigo": "Código SKU",
+  "cod": "Código SKU",
+  "nome": "Nome do Produto",
+  "tipo": "Tipo de Produto",
+  "ean": "GTIN/EAN (Código de Barras)",
+  "gtin": "GTIN/EAN (Código de Barras)",
+  "codigo de barras": "GTIN/EAN (Código de Barras)",
+  "largura": "Largura do Produto Embalado(cm)",
+  "largura do produto": "Largura do Produto Embalado(cm)",
+  "altura": "Altura do Produto Embalado(cm)",
+  "altura do produto": "Altura do Produto Embalado(cm)",
+  "profundidade": "Profundidade do produto Embalado(cm)",
+  "profundidade do produto": "Profundidade do produto Embalado(cm)",
+  "comprimento": "Profundidade do produto Embalado(cm)",
+  "peso liquido": "Peso líquido (Kg)",
+  "peso bruto": "Peso bruto (Kg)",
+  "marca": "Marca do produto",
+  "link": "LinkAnuncio",
+  "link do anuncio": "LinkAnuncio",
+  "link anuncio": "LinkAnuncio",
+  "informacoes": "Principais informações do produto",
+  "principais informacoes": "Principais informações do produto",
+  "descricao": "Principais informações do produto",
+  "descricao do produto": "Principais informações do produto"
+};
+
 // Linha vazia com todas as colunas canonicas. Unidade ja vem preenchida porque
 // e quase sempre "Unidade" e raramente muda.
 export function emptyCanonicalRow(): SheetRow {
@@ -39,7 +71,14 @@ export function parseTableToCanonical(text: string): {
   const canonicalNormalized = REQUIRED_SPREADSHEET_COLUMNS.map(normalizeHeader);
 
   // Para cada coluna de origem, descobre o indice da coluna canonica (ou -1).
-  const headerMap = firstCells.map((cell) => canonicalNormalized.indexOf(normalizeHeader(cell)));
+  // Tenta o nome exato e, se falhar, um apelido conhecido (HEADER_ALIASES).
+  const headerMap = firstCells.map((cell) => {
+    const normalized = normalizeHeader(cell);
+    const exact = canonicalNormalized.indexOf(normalized);
+    if (exact >= 0) return exact;
+    const aliasTarget = HEADER_ALIASES[normalized];
+    return aliasTarget ? REQUIRED_SPREADSHEET_COLUMNS.indexOf(aliasTarget) : -1;
+  });
   const recognizedHeader = headerMap.some((index) => index >= 0);
 
   const unmapped: string[] = [];

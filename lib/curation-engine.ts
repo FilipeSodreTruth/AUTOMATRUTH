@@ -44,6 +44,9 @@ export function normalizeSpreadsheetRow(row: AnyRecord, index = 0) {
     Uva: row.Uva ?? "",
     TipoEmbalagem: row.TipoEmbalagem ?? row.Embalagem ?? "",
     CodigoPai: row.CodigoPai ?? "",
+    // ParentSku normalizado igual ao Codigo (sem hifen) para casar nas buscas
+    // de "variacoes deste pai" (ProductReview.parentSku == pai.sku).
+    ParentSku: stripHyphens(row.CodigoPai ?? row.ParentSku ?? ""),
     RelationType: normalizeRelationType(row),
     StatusRelacao: row.StatusRelacao ?? "",
     GrupoPai: row.GrupoPai ?? "",

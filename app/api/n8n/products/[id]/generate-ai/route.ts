@@ -13,10 +13,29 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
       webhookLogs: { where: { type: "curation_resolved" }, orderBy: { createdAt: "desc" }, take: 1 }
     }
   });
-  const prompt = buildProductCopyPrompt(product, payload.operatorInstruction, {
-    titleSeo: payload.currentTitleSeo,
-    descriptionHtml: payload.currentDescriptionHtml
-  });
+  // Se for um produto pai, carrega as variacoes para a descricao cita-las.
+  const variations =
+    product.relationType === "variation" || !product.sku
+      ? []
+      : await prisma.productReview.findMany({
+          where: {
+            parentSku: product.sku,
+            relationType: "variation",
+            ...(product.projectId ? { projectId: product.projectId } : {})
+          },
+          select: { sku: true, originalName: true },
+          orderBy: { createdAt: "asc" }
+        });
+
+  const prompt = buildProductCopyPrompt(
+    product,
+    payload.operatorInstruction,
+    {
+      titleSeo: payload.currentTitleSeo,
+      descriptionHtml: payload.currentDescriptionHtml
+    },
+    variations.map((variation) => ({ sku: variation.sku, name: variation.originalName }))
+  );
 
   const aiGeneration = await prisma.aiGeneration.create({
     data: {

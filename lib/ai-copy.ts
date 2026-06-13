@@ -1,5 +1,6 @@
 import { AiGeneration, MercadoLivreCandidate, ProductReview, ReviewDecision } from "@prisma/client";
 import { fromJsonString, toJsonString } from "@/lib/json";
+import { variationLabel } from "@/lib/variation-display";
 
 type ProductWithRelations = ProductReview & {
   decisions: ReviewDecision[];
@@ -7,7 +8,15 @@ type ProductWithRelations = ProductReview & {
   aiGenerations?: AiGeneration[];
 };
 
-export function buildProductCopyPrompt(product: ProductWithRelations, instruction?: string | null, currentCopy?: { titleSeo?: string | null; descriptionHtml?: string | null }) {
+// Variacoes (filhas) do produto pai, para a descricao citar as opcoes.
+export type PromptVariation = { sku?: string | null; name: string };
+
+export function buildProductCopyPrompt(
+  product: ProductWithRelations,
+  instruction?: string | null,
+  currentCopy?: { titleSeo?: string | null; descriptionHtml?: string | null },
+  variations: PromptVariation[] = []
+) {
   const decision = product.decisions[0];
   const candidate = decision?.candidateId
     ? product.candidates.find((item) => item.id === decision.candidateId)
@@ -19,6 +28,14 @@ export function buildProductCopyPrompt(product: ProductWithRelations, instructio
   const resolvedPayload = latestResolvedPayload(product);
   const sourceDescription = String(resolvedPayload?.descricao_do_link ?? "").trim();
   const sourceOrigin = String(resolvedPayload?.descricao_do_link_origem ?? "").trim();
+
+  // Opcoes (variacoes) deste produto pai, para a descricao cita-las.
+  const variationLabels = variations
+    .map((variation) => variationLabel(variation.name))
+    .map((label) => label.trim())
+    .filter(Boolean)
+    .filter((label, index, list) => list.indexOf(label) === index);
+  const hasVariations = variationLabels.length > 0;
 
   return `Voce e especialista em cadastro de produtos para marketplaces brasileiros.
 Responda somente JSON valido, sem markdown, no formato:
@@ -44,7 +61,11 @@ Regras obrigatorias:
 - Conteudo da Embalagem: se nao houver confirmacao, use "1 unidade do produto".
 - Modo de Uso: use frase generica e segura quando nao houver instrucao confirmada.
 - A descricao deve seguir obrigatoriamente sempre este mesmo modelo, com estes titulos e nesta ordem:
-  1. Descricao geral longa do produto, com pelo menos 3 frases, explicando tipo, funcao, beneficios e contexto de uso, usando apenas as informacoes disponiveis e sem inventar dados tecnicos.
+  1. Descricao geral longa do produto, com pelo menos 3 frases, explicando tipo, funcao, beneficios e contexto de uso, usando apenas as informacoes disponiveis e sem inventar dados tecnicos.${
+    hasVariations
+      ? `\n     IMPORTANTE: este produto e um PAI com variacoes. Na descricao geral, cite as opcoes disponiveis listadas em "Variacoes deste produto" (ex.: "Disponivel nas cores: ..."), usando exatamente esses valores e sem inventar opcoes. Nao monte ficha tecnica separada por variacao.`
+      : ""
+  }
   2. Linha em branco.
   3. "Ficha Técnica:".
   4. Campos tecnicos confirmados, um por linha, no formato "Campo: valor", sem marcador antes do campo.
@@ -76,6 +97,9 @@ observacao_operador=${decision?.operatorNote ?? ""}
 
 Dados da planilha:
 ${JSON.stringify(sheet, null, 2)}
+
+Variacoes deste produto (opcoes disponiveis, cite-as na descricao geral quando houver):
+${hasVariations ? variationLabels.map((label) => `- ${label}`).join("\n") : "Produto sem variacoes."}
 
 Candidato Mercado Livre aprovado ou principal:
 ${JSON.stringify({

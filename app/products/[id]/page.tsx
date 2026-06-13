@@ -7,6 +7,7 @@ import { ManualMlLinkPanel } from "@/components/ManualMlLinkPanel";
 import { ProductAiPanel } from "@/components/ProductAiPanel";
 import { ProductPhotoGptButton } from "@/components/ProductPhotoGptButton";
 import { ProductSheetDataPanel } from "@/components/ProductSheetDataPanel";
+import { ProductVariationsPanel } from "@/components/ProductVariationsPanel";
 import { ScoreSafetyPanel } from "@/components/ScoreSafetyPanel";
 import { SkipProductButton } from "@/components/SkipProductButton";
 import { StatusTimeline } from "@/components/StatusTimeline";
@@ -35,6 +36,20 @@ export default async function ProductReviewPage({ params }: { params: Promise<{ 
     const productProject = await prisma.project.findUnique({ where: { id: product.projectId } });
     if (productProject && !canAccessProject(user, productProject)) notFound();
   }
+
+  // Variacoes deste produto (quando for um pai): listadas no painel da esquerda.
+  const variations =
+    product.relationType === "variation" || !product.sku
+      ? []
+      : await prisma.productReview.findMany({
+          where: {
+            parentSku: product.sku,
+            relationType: "variation",
+            ...(product.projectId ? { projectId: product.projectId } : {})
+          },
+          select: { id: true, sku: true, originalName: true, stock: true },
+          orderBy: { createdAt: "asc" }
+        });
 
   const latestDecision = product.decisions[0];
   const linkedCandidate = latestDecision?.candidateId ? product.candidates.find((item) => item.id === latestDecision.candidateId) : null;
@@ -112,6 +127,7 @@ export default async function ProductReviewPage({ params }: { params: Promise<{ 
       <div className="grid gap-6 xl:grid-cols-[420px_1fr]">
         <div className="space-y-6">
           <ProductSheetDataPanel product={product} />
+          <ProductVariationsPanel variations={variations} />
           <ScoreSafetyPanel product={product} candidate={selectedCandidate} />
           <StatusTimeline decisions={product.decisions} ai={product.aiGenerations} exports={product.exports} />
         </div>
