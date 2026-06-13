@@ -18,7 +18,9 @@ export default async function DashboardPage() {
 
   const [products, counts, firstPending, readyForAi, generatedCount, prohibitedProducts] = await Promise.all([
     prisma.productReview.findMany({
-      where: inProject,
+      // Variacoes nao entram na fila de curadoria: a revisao (anuncio +
+      // descricao) e feita so no pai, que ja engloba as variacoes.
+      where: { ...inProject, relationType: { not: "variation" } },
       orderBy: { createdAt: "desc" },
       include: {
         decisions: {
