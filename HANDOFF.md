@@ -1,6 +1,6 @@
 # Handoff - Central de Curadoria e Precificacao Mercado Livre (AutomaTruth)
 
-Data: 2026-06-13 (substitui o handoff de 2026-06-12)
+Data: 2026-06-13 (substitui o handoff de 2026-06-12) - inclui migracao para Supabase/Postgres e grade editavel de importacao
 
 ## Contexto
 
@@ -11,7 +11,7 @@ Aplicacao Next.js/Prisma para curadoria, precificacao e cadastro de produtos usa
 - **URL**: https://automatruth-automatruth.wflubn.easypanel.host
 - **Infra**: EasyPanel no VPS 31.97.29.83, projeto `automatruth`, build via Dockerfile
 - **GitHub**: https://github.com/FilipeSodreTruth/AUTOMATRUTH (branch `main`) - **ainda publico, tornar privado e pendencia**
-- **Banco**: SQLite em volume persistente `/data` (`DATABASE_URL=file:/data/prod.db`); migracoes rodam no boot
+- **Banco**: **Supabase (Postgres)** - projeto `automatruth` regiao sa-east-1 (ref `dhukxyfbtdnzjyakkexj`). Migrado de SQLite em 2026-06-13 porque o volume `/data` nao persistia e cada deploy "resetava" tudo. Agora o banco e externo: deploy nao encosta nos dados. Conexao via pooler (DATABASE_URL na 6543 com `pgbouncer=true`; DIRECT_URL na 5432 para migracoes). `prisma migrate deploy` roda no boot. O volume `/data` SQLite foi aposentado.
 - **OAuth ML**: conta vendedora MEGAAR (user 3260845918), refresh automatico
 - **App ML (DevCenter)**: ID 6759517410771026
 - **Login**: middleware global; tudo exige sessao exceto `/login`, `/api/auth/login`, `/api/ml/oauth/callback` e os callbacks da extensao (token HMAC proprio na query, gerado pelo app logado em `/api/auth/extension-token`)
@@ -27,7 +27,9 @@ git add -A && git commit -m "..." && git push
 ### Variaveis de ambiente (EasyPanel, aba Ambiente)
 
 ```env
-DATABASE_URL=file:/data/prod.db
+# Banco Supabase (senha precisa estar URL-encoded: # / ! ? viram %23 %2F %21 %3F):
+DATABASE_URL=postgresql://postgres.dhukxyfbtdnzjyakkexj:<senha-encoded>@aws-1-sa-east-1.pooler.supabase.com:6543/postgres?pgbouncer=true
+DIRECT_URL=postgresql://postgres.dhukxyfbtdnzjyakkexj:<senha-encoded>@aws-1-sa-east-1.pooler.supabase.com:5432/postgres
 APP_BASE_URL=https://automatruth-automatruth.wflubn.easypanel.host
 ML_CLIENT_ID=6759517410771026
 ML_CLIENT_SECRET=(DevCenter)
@@ -84,6 +86,7 @@ Decisoes do Filipe: **projeto tem dono unico**; **precificacao e global mas cada
 
 ## Importacao de planilha
 
+- **Grade editavel tipo Sheets** (`components/SpreadsheetGrid.tsx`, desde 2026-06-13): a fonte de verdade deixou de ser um textarea cru e virou uma lista de linhas canonicas editaveis. Colar/CSV/drag-drop caem direto na grade; da pra editar qualquer celula, colar bloco multi-celula (Ctrl/Cmd+V expande a partir da celula), adicionar/duplicar/remover linha, e alternar "ver como texto" (TSV). Coluna Tipo e dropdown; variacoes aparecem agrupadas (faixa violeta + ↳). Helpers em `lib/spreadsheet-grid.ts` (`parseTableToCanonical` mapeia cabecalho ou cai em posicional; `rowsToTsv`).
 - **Colar / CSV / drag-and-drop**; .xlsx avisa para exportar CSV.
 - Colunas obrigatorias em `lib/spreadsheet.ts` (inclui `LinkAnuncio`, pode vir vazia mas a coluna precisa existir). Colunas extras sao ignoradas.
 - **Detector de proibidos ML/Shopee** (`lib/prohibited-products.ts`): matching normalizado com plurais/excecoes. Produto proibido importa com status `prohibited`, sem lookup, fora das filas, banner no dashboard. Bebidas alcoolicas FORA da lista de proposito (restritas, nao proibidas).
@@ -94,7 +97,7 @@ Decisoes do Filipe: **projeto tem dono unico**; **precificacao e global mas cada
 Tres formatos aceitos, todos via mesma planilha:
 1. **Linha por variacao com SKU do cliente** (ex. oculos OT27076 C1/C2/C3): nome pode ser comum ("...- Vermelha") ou ja em formato atributo ("Cor:Preto;Tamanho:P"). SKU do cliente preservado.
 2. **Grade no nome** (`lib/variation-grid.ts`): "Cor:Preto;Tamanho:P,M,G,GG" expande 1 linha por combinacao na importacao (SKU base + sufixo do valor; GTIN limpo nas expandidas). Aviso "grade expandida: N->M".
-3. **Montador visual** (`components/VariationBuilder.tsx`): card "Montar produto com variacoes" na pagina Importar - formulario do pai + tabela de variacoes (SKU do cliente + atributos + estoque/preco/GTIN) + atalho "Gerar combinacoes"; escreve as linhas TSV na planilha.
+3. **Montador visual** (`components/VariationBuilder.tsx`): agora e um **modal** aberto pelo botao "Gerar variacoes" na barra da grade (o card separado foi removido) - formulario do pai + tabela de variacoes (SKU do cliente + atributos + estoque/preco/GTIN) + atalho "Gerar combinacoes"; via `onAppendRows` escreve as linhas (pai + variacoes) direto na grade, onde ainda da pra ajustar.
 
 - Vinculo pai<->variacao: pela ORDEM (variacao pertence ao ultimo Produto Principal acima). Alerta ambar quando SKU da variacao nao compartilha prefixo com o do pai (sem falso positivo no padrao "BASE C1/C2").
 - Variacao pula lookup do ML (curadoria so no pai).
@@ -109,12 +112,15 @@ Tres formatos aceitos, todos via mesma planilha:
 
 ## Prisma - migracoes
 
-`...users` (20260612164329), `...projects_roles_logs` (20260612213018) sao as mais recentes. Tabelas novas: `User` (role), `Project`, `ImportBatch`, `ExportRecord`. `ProductReview` ganhou `prohibitedMarketplaces/prohibitedReason/projectId`; `WebhookLog` ganhou `userId/projectId`; `PricingRun` ganhou `userId`.
+**Provider Postgres (Supabase)** desde 2026-06-13. As migracoes SQLite antigas foram descartadas (dialeto incompativel) e refeitas como um init unico Postgres: `20260613120000_init` (cria todas as 19 tabelas). `migration_lock.toml` -> `postgresql`. Datasource tem `directUrl` (DIRECT_URL) usado pelas migracoes; `url` (DATABASE_URL) usado em runtime via pooler. Schema sem `Json`/`@db.`/enums, portou direto. Tabelas: `User`, `Project`, `ImportBatch`, `ExportRecord`, `ProductReview` (com `prohibitedMarketplaces/prohibitedReason/projectId`), `MercadoLivreCandidate`, `WebhookLog` (com `userId/projectId`), `PricingRun` (com `userId`), etc.
+
+Para evoluir o schema: `npx prisma migrate dev --name x` (precisa DATABASE_URL/DIRECT_URL do Supabase no `.env`).
 
 ## Pendencias
 
-1. **Salvar as 3 envs de login no EasyPanel e validar o 1o login em producao** (mais urgente; estava falhando por env ausente).
-2. **Fase 4 dos Projetos**: tela de historico (ImportBatch/ExportRecord com re-download) dentro do projeto.
+1. **Setar DATABASE_URL + DIRECT_URL (Supabase) no EasyPanel, remover a antiga `file:/data/prod.db`, e deployar.** As tabelas ja foram criadas no Supabase a partir do local (migrate deploy OK, conexao validada). Falta so as envs em producao + deploy + validar o 1o login (que recria o admin no Supabase). Confirmar tambem as 3 envs de login (`AUTH_SECRET`, `ADMIN_EMAIL`, `ADMIN_PASSWORD`).
+2. **Trocar a senha do banco Supabase** (passou pelo chat durante a migracao) e atualizar as duas envs.
+3. **Fase 4 dos Projetos**: tela de historico (ImportBatch/ExportRecord com re-download) dentro do projeto.
 3. **Curadoria ainda usa n8n** no lookup da importacao (`N8N_WEBHOOK_ML_LOOKUP_URL`) - unica dependencia obrigatoria do n8n; migrar para `meliFetch` (`buildMlLookupRequest` ja monta as URLs).
 4. Pedido de permissao ao ML para `/sites/MLB/search` (403 para apps novos).
 5. **Tornar o repo GitHub privado**.
