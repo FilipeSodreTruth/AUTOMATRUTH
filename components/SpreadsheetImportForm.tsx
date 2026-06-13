@@ -6,6 +6,7 @@ import { AlertCircle, CheckCircle2, ClipboardPaste, FileSpreadsheet, Link as Lin
 import { scorePercent } from "@/components/Badges";
 import { REQUIRED_SPREADSHEET_COLUMNS, normalizeHeader } from "@/lib/spreadsheet";
 import { expandVariationGrids } from "@/lib/variation-grid";
+import { VariationBuilder } from "@/components/VariationBuilder";
 import { Button, Card, Textarea } from "@/components/ui";
 
 type ImportResult = {
@@ -211,6 +212,15 @@ export function SpreadsheetImportForm() {
           </div>
         </div>
       )}
+      <VariationBuilder
+        text={text}
+        onAppend={(lines) => {
+          setText((current) => current + lines);
+          setResult(null);
+          setLiveRows([]);
+          setProgress({ done: 0, ok: 0, failed: 0, total: 0 });
+        }}
+      />
       <Card className="p-5">
         <div className="mb-4 flex flex-wrap items-center gap-2">
           <div className="mr-auto">
