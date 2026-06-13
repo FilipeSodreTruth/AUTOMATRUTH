@@ -146,7 +146,7 @@ ${instruction || "Sem instrucao adicional."}`;
 export async function generateCopyWithAi(prompt: string) {
   const apiKey = process.env.AI_API_KEY;
   const baseUrl = (process.env.AI_BASE_URL || "https://openrouter.ai/api/v1").replace(/\/$/, "");
-  const model = process.env.AI_MODEL || "google/gemini-2.5-flash";
+  const model = process.env.AI_MODEL || "google/gemini-3-flash-preview";
 
   if (!apiKey) {
     throw new Error("AI_API_KEY nao configurado");

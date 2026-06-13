@@ -34,7 +34,7 @@ APP_BASE_URL=https://automatruth-automatruth.wflubn.easypanel.host
 ML_CLIENT_ID=6759517410771026
 ML_CLIENT_SECRET=(DevCenter)
 N8N_WEBHOOK_ML_LOOKUP_URL=https://n8n-n8n.wflubn.easypanel.host/webhook/ml-lookup
-AI_API_KEY=... / AI_BASE_URL=https://openrouter.ai/api/v1 / AI_MODEL=google/gemini-2.5-flash
+AI_API_KEY=... / AI_BASE_URL=https://openrouter.ai/api/v1 / AI_MODEL=google/gemini-3-flash-preview
 # Login (OBRIGATORIOS):
 AUTH_SECRET=21bd3a66f53ca52698241f4506494e8e79dcae487f8fc748475aeef808a333d5
 ADMIN_EMAIL=filipe.truthcommerce@gmail.com
@@ -68,7 +68,14 @@ Decisoes do Filipe: **projeto tem dono unico**; **precificacao e global mas cada
 - **Painel verde "Anuncio em uso no cadastro"**: foto/titulo/origem/link do vinculado + origem da descricao.
 - **Confirmar/salvar fonte permanece na pagina** (nao pula mais para o proximo).
 - **Painel "Descricao do produto"** (`components/ProductAiPanel.tsx`): "Gerar descricao" (mesmo prompt do lote, so para o produto, marca Texto gerado) + "Ver/editar texto" no mesmo modal do dashboard (salvar, ajuste IA, aprovar).
+- **Painel "Variacoes deste produto"** (`components/ProductVariationsPanel.tsx`, coluna esquerda): so aparece em produto pai; lista cor/atributo + SKU + estoque de cada variacao (carregadas por `parentSku == pai.sku`). Curadoria e feita so no pai.
 - **Navegacao**: produto pendente mostra "Pular produto"; produto ja trabalhado mostra "Proximo produto" (so navega, nao altera status).
+
+## Geracao de descricao (IA) - `lib/ai-copy.ts`
+
+- **Modelo**: `AI_MODEL=google/gemini-3-flash-preview` via OpenRouter (default no codigo tambem). Escolhido em A/B (jun/2026) contra Claude Haiku 4.5, Gemini 2.5 Flash e DeepSeek V4 Flash: **DeepSeek descartado** (25s, estoura o timeout de 25s, nao gera titulo); **Haiku** escreve muito bem mas **inventava conteudo de embalagem e estatisticas** (risco de anuncio errado); **Gemini 3 Flash** respeitou as travas ("1 unidade do produto", nao inventar), persuasivo e rapido (~3,5s). Trocar e so mudar `AI_MODEL` no EasyPanel.
+- **Prompt focado em venda, generico p/ qualquer nicho**: apresenta o produto, explica como funciona/usa, traduz caracteristica em beneficio, **aproveita os diferenciais do nome e do texto-fonte**, antecipa/remove a objecao mais provavel e convence a comprar - **sem inventar**, priorizando a planilha, sem promessa absoluta/emoji/hype. Formato fixo mantido (descricao geral >=4 frases -> Ficha Tecnica -> Conteudo da Embalagem -> Modo de Uso). `temperature=0.3`, `max_tokens=900`.
+- **Pai cita as variacoes**: `buildProductCopyPrompt` recebe `variations[]`; em produto pai, instrui citar as opcoes (cores) na descricao geral. `generate-ai` (`app/api/n8n/products/[id]/generate-ai`) e `generate-all` carregam as variacoes por `parentSku`. Helpers em `lib/variation-display.ts`.
 
 ## Dashboard
 
@@ -76,6 +83,7 @@ Decisoes do Filipe: **projeto tem dono unico**; **precificacao e global mas cada
 - Coluna **Confianca** (substituiu Score) com motivo no hover (score + conflitos de marca/GTIN). "Baixa confianca" = score<65 OU conflito.
 - **Ordenacao por status** clicando no cabecalho Status (confirmado -> texto gerado -> ML pulado -> pendente; clique inverte).
 - **Banner vermelho de produtos proibidos** no topo.
+- **Variacoes nao aparecem na fila de curadoria** (`where: relationType != "variation"`): a revisao e feita so no pai. A pagina `/products` ainda lista variacoes (tem aba de filtro propria).
 
 ## Extensao Chrome v1.5.0 (`tools/ml-pricing-extension/`)
 
@@ -101,6 +109,11 @@ Tres formatos aceitos, todos via mesma planilha:
 
 - Vinculo pai<->variacao: pela ORDEM (variacao pertence ao ultimo Produto Principal acima). Alerta ambar quando SKU da variacao nao compartilha prefixo com o do pai (sem falso positivo no padrao "BASE C1/C2").
 - Variacao pula lookup do ML (curadoria so no pai).
+- **`parentSku` agora e gravado** no `ProductReview` (de `CodigoPai`, sem hifen, em `curation-engine.normalizeSpreadsheetRow`). Antes ficava nulo; e o que liga "variacoes deste pai" no painel e na descricao.
+
+### Aliases de cabecalho (`lib/spreadsheet-grid.ts` - `HEADER_ALIASES`)
+
+Cabecalhos alternativos comuns mapeiam pras colunas canonicas, evitando perda de dado. Ex.: `Largura/Altura/Profundidade do produto` -> `*Embalado(cm)` (antes a medida se perdia!), `SKU`/`Codigo` -> Codigo SKU, `EAN`/`GTIN`, `Link`, `Marca`, `Peso liquido/bruto`, `Informacoes`/`Descricao`. O parse tenta nome exato e cai no alias.
 
 ### Export Bling (`lib/bling-export.ts`)
 
