@@ -42,7 +42,15 @@ Responda somente JSON valido, sem markdown, no formato:
 {"titulo_seo":"...","descricao_html":"<p>...</p>"}
 
 Objetivo:
-Gerar titulo SEO e descricao HTML comercial para o produto, com seguranca operacional.
+Gerar titulo SEO e descricao HTML que VENDEM o produto, para qualquer nicho/categoria, com seguranca operacional.
+A descricao deve apresentar bem o produto, explicar como ele funciona e para que serve, destacar beneficios e diferenciais, antecipar e remover duvidas e objecoes comuns do comprador, e convencer a comprar - sempre baseada apenas nas informacoes disponiveis (sem inventar).
+
+Postura de venda (vale para qualquer categoria):
+- Escreva como um vendedor experiente daquele tipo de produto: foque no que o cliente ganha (beneficio), nao so no que o produto e (caracteristica). Traduza cada caracteristica em vantagem pratica de uso.
+- Aproveite SEMPRE os diferenciais e recursos que aparecem no nome do produto e no texto-fonte (ex.: materiais, tecnologia, funcionamento, mecanismos, resistencia, conforto, praticidade, compatibilidade) - esses sao argumentos de venda e nao podem ser generalizados nem omitidos.
+- Explique como o produto funciona / como se usa de forma clara, e responda de forma natural as duvidas mais comuns de quem compra esse tipo de item.
+- Tom confiavel e persuasivo, sem exageros: nada de promessas absolutas, superlativos vazios, garantias inventadas, emojis ou linguagem apelativa. Persuada com utilidade e clareza, nao com hype.
+- Adapte a linguagem ao tipo de produto e ao publico, sem mudar o formato exigido abaixo.
 
 Regras obrigatorias:
 - Use portugues do Brasil.
@@ -61,7 +69,7 @@ Regras obrigatorias:
 - Conteudo da Embalagem: se nao houver confirmacao, use "1 unidade do produto".
 - Modo de Uso: use frase generica e segura quando nao houver instrucao confirmada.
 - A descricao deve seguir obrigatoriamente sempre este mesmo modelo, com estes titulos e nesta ordem:
-  1. Descricao geral longa do produto, com pelo menos 3 frases, explicando tipo, funcao, beneficios e contexto de uso, usando apenas as informacoes disponiveis e sem inventar dados tecnicos.${
+  1. Descricao geral longa e PERSUASIVA do produto, com pelo menos 4 frases: comece dizendo o que e e para quem serve; explique como funciona / como se usa; destaque os principais beneficios e os diferenciais/recursos citados no nome e no texto-fonte (traduzindo cada caracteristica em vantagem para o cliente); e feche removendo a duvida ou objecao mais provavel de quem compra esse tipo de produto. Use apenas as informacoes disponiveis, sem inventar dados tecnicos.${
     hasVariations
       ? `\n     IMPORTANTE: este produto e um PAI com variacoes. Na descricao geral, cite as opcoes disponiveis listadas em "Variacoes deste produto" (ex.: "Disponivel nas cores: ..."), usando exatamente esses valores e sem inventar opcoes. Nao monte ficha tecnica separada por variacao.`
       : ""
@@ -163,8 +171,8 @@ export async function generateCopyWithAi(prompt: string) {
           { role: "system", content: "Responda somente JSON valido, curto, sem markdown e seguindo exatamente o modelo pedido." },
           { role: "user", content: prompt }
         ],
-        temperature: 0.1,
-        max_tokens: 650
+        temperature: 0.3,
+        max_tokens: 900
       }),
       signal: controller.signal
     });
