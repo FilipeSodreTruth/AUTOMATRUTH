@@ -5,6 +5,7 @@ import { getSessionUser } from "@/lib/session";
 import { MercadoLivreCandidateCard } from "@/components/MercadoLivreCandidateCard";
 import { ManualMlLinkPanel } from "@/components/ManualMlLinkPanel";
 import { ProductAiPanel } from "@/components/ProductAiPanel";
+import { ProductImagesPanel } from "@/components/ProductImagesPanel";
 import { ProductPhotoGptButton } from "@/components/ProductPhotoGptButton";
 import { ProductSheetDataPanel } from "@/components/ProductSheetDataPanel";
 import { ProductVariationsPanel } from "@/components/ProductVariationsPanel";
@@ -25,7 +26,8 @@ export default async function ProductReviewPage({ params }: { params: Promise<{ 
       decisions: { orderBy: { createdAt: "desc" } },
       aiGenerations: { orderBy: { createdAt: "desc" } },
       exports: { orderBy: { createdAt: "desc" } },
-      webhookLogs: { where: { type: "curation_resolved" }, orderBy: { createdAt: "desc" }, take: 1 }
+      webhookLogs: { where: { type: "curation_resolved" }, orderBy: { createdAt: "desc" }, take: 1 },
+      images: { orderBy: { slot: "asc" } }
     }
   });
   if (!product) notFound();
@@ -195,6 +197,17 @@ export default async function ProductReviewPage({ params }: { params: Promise<{ 
             initialDescriptionHtml={latestAi?.descriptionHtml ?? ""}
             initialStatus={product.status}
           />
+          {(linkedCandidate || product.images.length > 0) && (
+            <ProductImagesPanel
+              productId={product.id}
+              images={product.images.map((image) => ({
+                slot: image.slot,
+                label: image.label,
+                status: image.status,
+                publicUrl: image.publicUrl
+              }))}
+            />
+          )}
           <ManualMlLinkPanel productId={product.id} initialDescription={manualDescription} initialLink={manualLink} />
           <section>
             <h2 className="mb-3 text-base font-semibold">Candidatos Mercado Livre</h2>

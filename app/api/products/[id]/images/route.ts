@@ -1,0 +1,54 @@
+import { NextResponse } from "next/server";
+import { canAccessProject } from "@/lib/project-context";
+import { prisma } from "@/lib/prisma";
+import { getSessionUser } from "@/lib/session";
+
+export const dynamic = "force-dynamic";
+
+const VALID_STATUS = new Set(["approved", "rejected", "pending_review"]);
+
+// Garante sessao valida e acesso ao projeto do produto.
+async function ensureAccess(productId: string) {
+  const user = await getSessionUser();
+  if (!user) return { error: NextResponse.json({ ok: false, error: "Nao autenticado." }, { status: 401 }) };
+  const product = await prisma.productReview.findUnique({ where: { id: productId }, select: { id: true, projectId: true } });
+  if (!product) return { error: NextResponse.json({ ok: false, error: "Produto nao encontrado." }, { status: 404 }) };
+  if (product.projectId) {
+    const project = await prisma.project.findUnique({ where: { id: product.projectId }, select: { ownerId: true } });
+    if (project && !canAccessProject(user, project)) {
+      return { error: NextResponse.json({ ok: false, error: "Sem acesso a este produto." }, { status: 403 }) };
+    }
+  }
+  return { product };
+}
+
+// Lista as imagens geradas do produto (para refresh apos uma acao).
+export async function GET(_request: Request, context: { params: Promise<{ id: string }> }) {
+  const { id } = await context.params;
+  const access = await ensureAccess(id);
+  if (access.error) return access.error;
+  const images = await prisma.productImage.findMany({ where: { productReviewId: id }, orderBy: { slot: "asc" } });
+  return NextResponse.json({ ok: true, images });
+}
+
+// Aprova/rejeita uma imagem (slot). Rejeitar faz o robo refazer na proxima rodada.
+export async function PATCH(request: Request, context: { params: Promise<{ id: string }> }) {
+  const { id } = await context.params;
+  const access = await ensureAccess(id);
+  if (access.error) return access.error;
+
+  const body = await request.json().catch(() => ({}));
+  const slot = String(body?.slot || "");
+  const status = String(body?.status || "");
+  if (!slot || !VALID_STATUS.has(status)) {
+    return NextResponse.json({ ok: false, error: "Informe slot e status (approved | rejected | pending_review)." }, { status: 400 });
+  }
+
+  const existing = await prisma.productImage.findUnique({
+    where: { productReviewId_slot: { productReviewId: id, slot } }
+  });
+  if (!existing) return NextResponse.json({ ok: false, error: "Imagem nao encontrada." }, { status: 404 });
+
+  const updated = await prisma.productImage.update({ where: { id: existing.id }, data: { status } });
+  return NextResponse.json({ ok: true, image: { id: updated.id, slot, status: updated.status } });
+}

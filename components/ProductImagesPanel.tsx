@@ -1,0 +1,139 @@
+"use client";
+
+import { useState } from "react";
+import { useRouter } from "next/navigation";
+import { Check, ImageIcon, Loader2, X } from "lucide-react";
+import { Button, Card } from "@/components/ui";
+
+export type ProductImageItem = {
+  slot: string;
+  label: string | null;
+  status: string;
+  publicUrl: string | null;
+};
+
+// Slots canonicos (mesma ordem do robo / codex-image-lib).
+const SLOTS: { key: string; label: string }[] = [
+  { key: "1-fundo-branco", label: "Fundo branco" },
+  { key: "2-especificacoes", label: "Especificacoes" },
+  { key: "3-avaliacoes", label: "Avaliacoes" },
+  { key: "4-ambientada", label: "Ambientada" }
+];
+
+const STATUS_BADGE: Record<string, { text: string; className: string }> = {
+  pending_review: { text: "Aguardando revisao", className: "bg-amber-100 text-amber-700" },
+  approved: { text: "Aprovada", className: "bg-emerald-100 text-emerald-700" },
+  rejected: { text: "Rejeitada - sera refeita", className: "bg-red-100 text-red-700" }
+};
+
+// Galeria de revisao das imagens geradas pela IA (robo Codex). Mostra os 4 slots,
+// com aprovar/rejeitar por imagem. Rejeitar devolve o slot para a fila do robo.
+export function ProductImagesPanel({ productId, images }: { productId: string; images: ProductImageItem[] }) {
+  const router = useRouter();
+  const [busySlot, setBusySlot] = useState<string | null>(null);
+  const [message, setMessage] = useState<{ type: "success" | "error"; text: string } | null>(null);
+
+  const bySlot = new Map(images.map((image) => [image.slot, image]));
+  const generated = images.length;
+  const approved = images.filter((image) => image.status === "approved").length;
+
+  async function setStatus(slot: string, status: "approved" | "rejected") {
+    setBusySlot(slot);
+    setMessage(null);
+    try {
+      const response = await fetch(`/api/products/${productId}/images`, {
+        method: "PATCH",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ slot, status })
+      });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok || !data.ok) throw new Error(data.error || "Falha ao atualizar a imagem.");
+      router.refresh();
+    } catch (error) {
+      setMessage({ type: "error", text: error instanceof Error ? error.message : "Falha ao atualizar a imagem." });
+    } finally {
+      setBusySlot(null);
+    }
+  }
+
+  return (
+    <Card className="p-5">
+      <div className="mb-4 flex items-center gap-2">
+        <ImageIcon size={18} className="text-sky-600" />
+        <h2 className="mr-auto text-base font-semibold">Imagens geradas (IA)</h2>
+        <span className="rounded-full bg-sky-100 px-2.5 py-1 text-xs font-semibold text-sky-700">
+          {approved}/4 aprovadas
+        </span>
+      </div>
+
+      {message && (
+        <p className={`mb-3 text-sm ${message.type === "error" ? "text-red-600" : "text-emerald-600"}`}>{message.text}</p>
+      )}
+
+      <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
+        {SLOTS.map((slotDef) => {
+          const image = bySlot.get(slotDef.key);
+          const badge = image ? STATUS_BADGE[image.status] ?? STATUS_BADGE.pending_review : null;
+          const busy = busySlot === slotDef.key;
+          return (
+            <div key={slotDef.key} className="flex flex-col gap-2">
+              <div className="relative aspect-square overflow-hidden rounded-[10px] border border-slate-200 bg-slate-50">
+                {image?.publicUrl ? (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <a href={image.publicUrl} target="_blank" rel="noreferrer">
+                    <img src={image.publicUrl} alt={slotDef.label} className="h-full w-full object-cover" />
+                  </a>
+                ) : (
+                  <div className="flex h-full w-full flex-col items-center justify-center gap-1 text-center text-xs text-slate-400">
+                    <ImageIcon size={20} />
+                    <span>Pendente</span>
+                  </div>
+                )}
+              </div>
+
+              <p className="text-xs font-medium text-slate-700">{slotDef.label}</p>
+
+              {image ? (
+                <>
+                  {badge && (
+                    <span className={`inline-flex w-fit rounded-full px-2 py-0.5 text-[11px] font-semibold ${badge.className}`}>
+                      {badge.text}
+                    </span>
+                  )}
+                  <div className="flex gap-1.5">
+                    <Button
+                      variant="primary"
+                      className="h-8 flex-1 px-2 text-xs"
+                      disabled={busy || image.status === "approved"}
+                      onClick={() => setStatus(slotDef.key, "approved")}
+                    >
+                      {busy ? <Loader2 size={14} className="animate-spin" /> : <Check size={14} />}
+                      Aprovar
+                    </Button>
+                    <Button
+                      variant="secondary"
+                      className="h-8 px-2 text-xs"
+                      disabled={busy || image.status === "rejected"}
+                      onClick={() => setStatus(slotDef.key, "rejected")}
+                      title="Rejeitar - o robo gera de novo na proxima rodada"
+                    >
+                      <X size={14} />
+                    </Button>
+                  </div>
+                </>
+              ) : (
+                <span className="text-[11px] text-slate-400">Sera gerada pelo robo</span>
+              )}
+            </div>
+          );
+        })}
+      </div>
+
+      <p className="mt-4 text-xs text-slate-500">
+        As imagens sao geradas pelo robo (Codex) na sua maquina. Slots <strong>pendentes</strong> ou{" "}
+        <strong>rejeitados</strong> entram automaticamente na proxima rodada do robo.
+        {generated === 0 && " Rode o robo de imagens para gerar as 4."}
+      </p>
+    </Card>
+  );
+}
