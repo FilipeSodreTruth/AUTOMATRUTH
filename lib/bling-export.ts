@@ -91,7 +91,6 @@ export function buildBlingRow(product: ExportProduct, parentPrice: unknown = "",
   const sheet = fromJsonString<Record<string, any>>(product.rawSpreadsheetData, {});
   const ai = product.aiGenerations[0];
   const decision = product.decisions[0];
-  const candidate = decision?.candidateId ? product.candidates.find((item) => item.id === decision.candidateId) : product.candidates[0];
   const title = ai?.titleSeo || product.originalName;
   const description = ai?.descriptionHtml ? normalizeDescriptionHtml(ai.descriptionHtml) : "";
   const relationType = product.relationType || sheet.RelationType || "";
@@ -111,7 +110,7 @@ export function buildBlingRow(product: ExportProduct, parentPrice: unknown = "",
         ? product.originalName.trim()
         : `Modelo:${variationAttributeValue(nameDiffFromParent(product.originalName, parentName))}`
       : title,
-    Unidade: sheet.Unidade || "Un",
+    Unidade: normalizeUnit(sheet.Unidade),
     NCM: product.ncm || sheet.NCM || "",
     Origem: "",
     "Preço": formatBrazilianPrice(
@@ -169,7 +168,7 @@ export function buildBlingRow(product: ExportProduct, parentPrice: unknown = "",
     "Valor base ICMS ST para retenção": "",
     "Valor ICMS ST para retenção": "",
     "Valor ICMS próprio do substituto": "",
-    "Categoria do produto": candidate?.categoryName || candidate?.categoryId || "",
+    "Categoria do produto": "", // regra do cliente: nunca preencher categoria no Bling
     "Informações Adicionais": ""
   };
 
@@ -216,6 +215,14 @@ function variationAttributeValue(name: unknown) {
 // "kg", "g", "cm" e qualquer outra letra ("0,750 kg" -> "0,750").
 function numericOnly(value: unknown) {
   return String(value ?? "").replace(/[^\d.,-]/g, "").trim();
+}
+
+// Unidade no Bling deve ser "UN" (codigo), nao a palavra "Unidade". Mantem outras
+// unidades reais (ex.: "Kg", "Cx") quando informadas.
+function normalizeUnit(value: unknown) {
+  const unit = String(value ?? "").trim();
+  if (!unit || /^unidade$/i.test(unit) || /^un$/i.test(unit)) return "UN";
+  return unit;
 }
 
 function csvCell(value: unknown) {

@@ -41,12 +41,12 @@ const HEADER_ALIASES: Record<string, string> = {
   "descricao do produto": "Principais informações do produto"
 };
 
-// Linha vazia com todas as colunas canonicas. Unidade ja vem preenchida porque
-// e quase sempre "Unidade" e raramente muda.
+// Linha vazia com todas as colunas canonicas. Unidade ja vem como "UN" (codigo do
+// Bling), que e quase sempre o caso e raramente muda.
 export function emptyCanonicalRow(): SheetRow {
   const row: SheetRow = {};
   for (const column of REQUIRED_SPREADSHEET_COLUMNS) row[column] = "";
-  row["Unidade"] = "Unidade";
+  row["Unidade"] = "UN";
   return row;
 }
 
