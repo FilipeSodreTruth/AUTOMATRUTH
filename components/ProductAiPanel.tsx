@@ -164,104 +164,104 @@ export function ProductAiPanel({
 
       {modalOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 p-4">
-          <div className="max-h-[92vh] w-full max-w-6xl overflow-auto rounded-lg bg-white shadow-xl">
+          <div className="flex h-[90vh] w-full max-w-[1400px] flex-col overflow-hidden rounded-lg bg-white shadow-xl">
             <div className="flex items-center justify-between border-b border-slate-200 px-5 py-4">
               <h3 className="text-lg font-semibold">Editar texto do produto</h3>
               <button className="inline-flex h-9 w-9 items-center justify-center rounded-md border border-slate-200 hover:bg-slate-50" onClick={() => setModalOpen(false)} aria-label="Fechar modal">
                 <X size={18} />
               </button>
             </div>
-            <div className="p-5">
-              {/* Referencia lado a lado: o que a IA usou para gerar o texto. */}
-              <div className="mb-5 grid gap-4 md:grid-cols-2">
-                <div className="rounded-lg border border-slate-200 bg-slate-50/70 p-4">
-                  <p className="mb-3 text-xs font-semibold uppercase tracking-wide text-slate-500">Dados da planilha</p>
-                  <div className="max-h-64 overflow-auto">
-                    {sheetFields.length ? (
-                      <dl className="space-y-1.5 text-sm">
-                        {sheetFields.map((field) => (
-                          <div key={field.label} className="grid grid-cols-[120px_1fr] gap-2">
-                            <dt className="text-slate-500">{field.label}</dt>
-                            <dd className="font-medium text-slate-900">{field.value}</dd>
-                          </div>
-                        ))}
-                      </dl>
-                    ) : (
-                      <p className="text-sm text-slate-400">Sem dados da planilha.</p>
-                    )}
-                    {sheetDescription && (
-                      <div className="mt-3 border-t border-slate-200 pt-3">
-                        <p className="mb-1 text-xs font-semibold text-slate-500">Descricao enviada (cliente)</p>
-                        <p className="whitespace-pre-line text-sm leading-6 text-slate-700">{sheetDescription}</p>
-                      </div>
-                    )}
-                  </div>
-                </div>
+            {/* 3 colunas: planilha (esq) | descricao criada/editor (meio) | anuncio usado (dir). */}
+            <div className="grid min-h-0 flex-1 gap-4 overflow-auto p-5 lg:grid-cols-[280px_minmax(0,1fr)_320px] lg:overflow-hidden">
 
-                <div className="rounded-lg border border-slate-200 bg-slate-50/70 p-4">
-                  <p className="mb-3 text-xs font-semibold uppercase tracking-wide text-slate-500">Dados do anuncio usados</p>
-                  <div className="max-h-64 overflow-auto">
-                    {announcementTitle && <p className="mb-2 text-sm font-medium text-slate-900">{announcementTitle}</p>}
-                    {announcementAttributes.length > 0 && (
-                      <>
-                        <p className="mb-1 text-xs font-semibold text-slate-500">Ficha tecnica</p>
-                        <dl className="space-y-1.5 text-sm">
-                          {announcementAttributes.map((attr) => (
-                            <div key={attr.name} className="grid grid-cols-[120px_1fr] gap-2">
-                              <dt className="text-slate-500">{attr.name}</dt>
-                              <dd className="font-medium text-slate-900">{attr.value}</dd>
-                            </div>
-                          ))}
-                        </dl>
-                      </>
-                    )}
-                    {announcementDescription && (
-                      <div className="mt-3 border-t border-slate-200 pt-3">
-                        <p className="mb-1 text-xs font-semibold text-slate-500">Descricao do anuncio</p>
-                        <p className="whitespace-pre-line text-sm leading-6 text-slate-700">{announcementDescription}</p>
+              {/* ESQUERDA: dados da planilha */}
+              <div className="rounded-lg border border-slate-200 bg-slate-50/70 p-4 lg:overflow-auto">
+                <p className="mb-3 text-xs font-semibold uppercase tracking-wide text-slate-500">Dados da planilha</p>
+                {sheetFields.length ? (
+                  <dl className="space-y-1.5 text-sm">
+                    {sheetFields.map((field) => (
+                      <div key={field.label} className="grid grid-cols-[110px_1fr] gap-2">
+                        <dt className="text-slate-500">{field.label}</dt>
+                        <dd className="font-medium text-slate-900">{field.value}</dd>
                       </div>
-                    )}
-                    {!announcementTitle && !announcementAttributes.length && !announcementDescription && (
-                      <p className="text-sm text-slate-400">Sem anuncio vinculado / ficha tecnica.</p>
-                    )}
-                  </div>
-                </div>
-              </div>
-
-              <div className="mb-2 flex items-center justify-between gap-2">
-                <p className="text-xs font-semibold uppercase text-slate-500">Titulo SEO</p>
-                <span className={titleCountClass(titleSeo.length)}>
-                  {titleSeo.length}/60 caracteres{titleSeo.length > 60 ? " · acima do limite do Mercado Livre" : titleSeo.length >= 50 && titleSeo.length <= 60 ? " · ideal" : ""}
-                </span>
-              </div>
-              <Textarea value={titleSeo} onChange={(event) => setTitleSeo(event.target.value)} className="mb-4 min-h-[90px] w-full text-base" />
-              <p className="mb-2 text-xs font-semibold uppercase text-slate-500">Descricao em texto normal</p>
-              <Textarea value={descriptionText} onChange={(event) => setDescriptionText(event.target.value)} className="min-h-[360px] w-full text-sm" />
-              <p className="mb-2 mt-4 text-xs font-semibold uppercase text-slate-500">Instrucao para ajuste com IA</p>
-              <Textarea
-                value={instruction}
-                onChange={(event) => setInstruction(event.target.value)}
-                placeholder="Ex.: encurtar titulo, deixar mais comercial, remover informacao sem confirmacao..."
-                className="min-h-[96px] w-full text-sm"
-              />
-              <div className="mt-4 flex flex-wrap gap-2">
-                <Button onClick={saveManual} disabled={saving}>
-                  {saving ? "Salvando..." : "Atualizar e salvar"}
-                </Button>
-                <Button onClick={applyAdjustment} disabled={adjusting}>
-                  {adjusting ? <Loader2 size={16} className="animate-spin" /> : <Wand2 size={16} />}
-                  {adjusting ? "Ajustando..." : "Aplicar ajuste"}
-                </Button>
-                {hasText && (
-                  <Button variant="secondary" onClick={approve}>
-                    <Check size={16} /> Aprovar texto
-                  </Button>
+                    ))}
+                  </dl>
+                ) : (
+                  <p className="text-sm text-slate-400">Sem dados da planilha.</p>
                 )}
-                <Button variant="secondary" onClick={() => setModalOpen(false)}>Fechar</Button>
+                {sheetDescription && (
+                  <div className="mt-3 border-t border-slate-200 pt-3">
+                    <p className="mb-1 text-xs font-semibold text-slate-500">Descricao enviada (cliente)</p>
+                    <p className="whitespace-pre-line text-sm leading-6 text-slate-700">{sheetDescription}</p>
+                  </div>
+                )}
               </div>
-              {message && (
-                <p className={message.type === "error" ? "mt-3 text-sm font-medium text-red-700" : "mt-3 text-sm font-medium text-emerald-700"}>{message.text}</p>
-              )}
+
+              {/* MEIO: descricao criada (editor) */}
+              <div className="flex min-h-0 flex-col lg:overflow-auto">
+                <div className="mb-2 flex items-center justify-between gap-2">
+                  <p className="text-xs font-semibold uppercase text-slate-500">Titulo SEO</p>
+                  <span className={titleCountClass(titleSeo.length)}>
+                    {titleSeo.length}/60 caracteres{titleSeo.length > 60 ? " · acima do limite do Mercado Livre" : titleSeo.length >= 50 && titleSeo.length <= 60 ? " · ideal" : ""}
+                  </span>
+                </div>
+                <Textarea value={titleSeo} onChange={(event) => setTitleSeo(event.target.value)} className="mb-4 min-h-[80px] w-full text-base" />
+                <p className="mb-2 text-xs font-semibold uppercase text-slate-500">Descricao em texto normal</p>
+                <Textarea value={descriptionText} onChange={(event) => setDescriptionText(event.target.value)} className="min-h-[320px] w-full flex-1 text-sm" />
+                <p className="mb-2 mt-4 text-xs font-semibold uppercase text-slate-500">Instrucao para ajuste com IA</p>
+                <Textarea
+                  value={instruction}
+                  onChange={(event) => setInstruction(event.target.value)}
+                  placeholder="Ex.: encurtar titulo, deixar mais comercial, remover informacao sem confirmacao..."
+                  className="min-h-[80px] w-full text-sm"
+                />
+                <div className="mt-4 flex flex-wrap gap-2">
+                  <Button onClick={saveManual} disabled={saving}>
+                    {saving ? "Salvando..." : "Atualizar e salvar"}
+                  </Button>
+                  <Button onClick={applyAdjustment} disabled={adjusting}>
+                    {adjusting ? <Loader2 size={16} className="animate-spin" /> : <Wand2 size={16} />}
+                    {adjusting ? "Ajustando..." : "Aplicar ajuste"}
+                  </Button>
+                  {hasText && (
+                    <Button variant="secondary" onClick={approve}>
+                      <Check size={16} /> Aprovar texto
+                    </Button>
+                  )}
+                  <Button variant="secondary" onClick={() => setModalOpen(false)}>Fechar</Button>
+                </div>
+                {message && (
+                  <p className={message.type === "error" ? "mt-3 text-sm font-medium text-red-700" : "mt-3 text-sm font-medium text-emerald-700"}>{message.text}</p>
+                )}
+              </div>
+
+              {/* DIREITA: dados do anuncio usados */}
+              <div className="rounded-lg border border-slate-200 bg-slate-50/70 p-4 lg:overflow-auto">
+                <p className="mb-3 text-xs font-semibold uppercase tracking-wide text-slate-500">Dados do anuncio usados</p>
+                {announcementTitle && <p className="mb-2 text-sm font-medium text-slate-900">{announcementTitle}</p>}
+                {announcementAttributes.length > 0 && (
+                  <>
+                    <p className="mb-1 text-xs font-semibold text-slate-500">Ficha tecnica</p>
+                    <dl className="space-y-1.5 text-sm">
+                      {announcementAttributes.map((attr) => (
+                        <div key={attr.name} className="grid grid-cols-[110px_1fr] gap-2">
+                          <dt className="text-slate-500">{attr.name}</dt>
+                          <dd className="font-medium text-slate-900">{attr.value}</dd>
+                        </div>
+                      ))}
+                    </dl>
+                  </>
+                )}
+                {announcementDescription && (
+                  <div className="mt-3 border-t border-slate-200 pt-3">
+                    <p className="mb-1 text-xs font-semibold text-slate-500">Descricao do anuncio</p>
+                    <p className="whitespace-pre-line text-sm leading-6 text-slate-700">{announcementDescription}</p>
+                  </div>
+                )}
+                {!announcementTitle && !announcementAttributes.length && !announcementDescription && (
+                  <p className="text-sm text-slate-400">Sem anuncio vinculado / ficha tecnica.</p>
+                )}
+              </div>
             </div>
           </div>
         </div>
