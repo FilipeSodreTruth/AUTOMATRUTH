@@ -140,6 +140,15 @@ export default async function ProductReviewPage({ params }: { params: Promise<{ 
     }))
     .filter((attr) => attr.name && attr.value);
   const announcementTitle = linkedCandidate ? String(linkedCandidate.title ?? linkedCandidate.name ?? "") : "";
+  // A ficha tecnica do ML so vai pra IA conforme a decisao (useTechnicalMl):
+  // "sim" = completa, "parcial" = primeiros 8 (contexto), senao nenhuma. Espelha lib/ai-copy.
+  const technicalMode = latestDecision?.useTechnicalMl ?? "";
+  const usedAnnouncementAttributes =
+    technicalMode === "sim"
+      ? announcementAttributes
+      : technicalMode === "parcial"
+        ? announcementAttributes.slice(0, 8)
+        : [];
 
   return (
     <AppShell>
@@ -232,8 +241,9 @@ export default async function ProductReviewPage({ params }: { params: Promise<{ 
             sheetFields={sheetFields}
             sheetDescription={sheetDescription}
             announcementTitle={announcementTitle}
-            announcementAttributes={announcementAttributes}
+            announcementAttributes={usedAnnouncementAttributes}
             announcementDescription={sourceDescription}
+            technicalMode={technicalMode}
           />
           {(linkedCandidate || product.images.length > 0) && (
             <ProductImagesPanel

@@ -22,7 +22,8 @@ export function ProductAiPanel({
   sheetDescription = "",
   announcementTitle = "",
   announcementAttributes = [],
-  announcementDescription = ""
+  announcementDescription = "",
+  technicalMode = ""
 }: {
   productId: string;
   canGenerate: boolean;
@@ -35,6 +36,7 @@ export function ProductAiPanel({
   announcementTitle?: string;
   announcementAttributes?: AnnouncementAttr[];
   announcementDescription?: string;
+  technicalMode?: string;
 }) {
   const router = useRouter();
   const [generating, setGenerating] = useState(false);
@@ -235,13 +237,18 @@ export function ProductAiPanel({
                 )}
               </div>
 
-              {/* DIREITA: dados do anuncio usados */}
+              {/* DIREITA: dados do anuncio fornecidos como fonte para a IA */}
               <div className="rounded-lg border border-slate-200 bg-slate-50/70 p-4 lg:overflow-auto">
-                <p className="mb-3 text-xs font-semibold uppercase tracking-wide text-slate-500">Dados do anuncio usados</p>
+                <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">Dados do anuncio (fonte da IA)</p>
+                <p className="mb-3 mt-1 text-[11px] leading-snug text-slate-400">
+                  A IA recebe estes dados e usa so o que for relevante - sem inventar nem copiar conflito (ex.: cor diferente da planilha).
+                </p>
                 {announcementTitle && <p className="mb-2 text-sm font-medium text-slate-900">{announcementTitle}</p>}
-                {announcementAttributes.length > 0 && (
+                {announcementAttributes.length > 0 ? (
                   <>
-                    <p className="mb-1 text-xs font-semibold text-slate-500">Ficha tecnica</p>
+                    <p className="mb-1 text-xs font-semibold text-slate-500">
+                      Ficha tecnica{technicalMode === "parcial" ? " (parcial - contexto)" : ""}
+                    </p>
                     <dl className="space-y-1.5 text-sm">
                       {announcementAttributes.map((attr) => (
                         <div key={attr.name} className="grid grid-cols-[110px_1fr] gap-2">
@@ -251,6 +258,8 @@ export function ProductAiPanel({
                       ))}
                     </dl>
                   </>
+                ) : (
+                  <p className="text-xs text-slate-400">Ficha tecnica do anuncio nao foi autorizada para a IA (decisao: nao usar tecnica do ML).</p>
                 )}
                 {announcementDescription && (
                   <div className="mt-3 border-t border-slate-200 pt-3">
@@ -259,7 +268,7 @@ export function ProductAiPanel({
                   </div>
                 )}
                 {!announcementTitle && !announcementAttributes.length && !announcementDescription && (
-                  <p className="text-sm text-slate-400">Sem anuncio vinculado / ficha tecnica.</p>
+                  <p className="text-sm text-slate-400">Sem anuncio vinculado.</p>
                 )}
               </div>
             </div>
