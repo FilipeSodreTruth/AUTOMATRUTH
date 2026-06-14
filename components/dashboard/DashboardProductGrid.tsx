@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useMemo, useState } from "react";
-import { ArrowDownUp, Check, ExternalLink, ImageOff, Loader2, Pencil, Wand2, X } from "lucide-react";
+import { ArrowDownUp, Check, ExternalLink, Filter, ImageOff, Loader2, Pencil, Wand2, X } from "lucide-react";
 import { AiGeneration, MercadoLivreCandidate, ProductReview, ReviewDecision } from "@prisma/client";
 import { ConfidenceBadge, StatusBadge, scorePercent } from "@/components/Badges";
 import { fromJsonString } from "@/lib/json";
@@ -27,15 +27,35 @@ export function DashboardProductGrid({ products }: { products: ProductWithDecisi
   const [statusOverrides, setStatusOverrides] = useState<Record<string, string>>({});
   // Ordem padrao: confirmado -> texto gerado -> ML pulado -> pendente (clique no cabecalho inverte).
   const [statusOrderAsc, setStatusOrderAsc] = useState(true);
+  // Filtro de status (estilo Notion): status nesta lista ficam ESCONDIDOS.
+  const [hiddenStatuses, setHiddenStatuses] = useState<string[]>([]);
+  const [filterOpen, setFilterOpen] = useState(false);
+
+  // Status presentes na lista (com contagem), na ordem do grid.
+  const statusList = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const product of products) {
+      const status = statusOverrides[product.id] ?? product.status;
+      counts.set(status, (counts.get(status) ?? 0) + 1);
+    }
+    return [...counts.entries()].sort((a, b) => statusOrderRank(a[0]) - statusOrderRank(b[0]));
+  }, [products, statusOverrides]);
+
+  function toggleStatus(status: string) {
+    setHiddenStatuses((prev) => (prev.includes(status) ? prev.filter((item) => item !== status) : [...prev, status]));
+  }
 
   const sortedProducts = useMemo(() => {
-    const ranked = [...products].sort((a, b) => {
-      const rankA = statusOrderRank(statusOverrides[a.id] ?? a.status);
-      const rankB = statusOrderRank(statusOverrides[b.id] ?? b.status);
-      return statusOrderAsc ? rankA - rankB : rankB - rankA;
-    });
+    const hidden = new Set(hiddenStatuses);
+    const ranked = [...products]
+      .filter((product) => !hidden.has(statusOverrides[product.id] ?? product.status))
+      .sort((a, b) => {
+        const rankA = statusOrderRank(statusOverrides[a.id] ?? a.status);
+        const rankB = statusOrderRank(statusOverrides[b.id] ?? b.status);
+        return statusOrderAsc ? rankA - rankB : rankB - rankA;
+      });
     return ranked;
-  }, [products, statusOverrides, statusOrderAsc]);
+  }, [products, statusOverrides, statusOrderAsc, hiddenStatuses]);
 
   const initialDrafts = useMemo(() => {
     const map: Record<string, { titleSeo: string; descriptionHtml: string }> = {};
@@ -135,15 +155,55 @@ export function DashboardProductGrid({ products }: { products: ProductWithDecisi
             <tr>
               <th className="px-4 py-3">Produto</th>
               <th className="px-4 py-3">Identificacao</th>
-              <th className="px-4 py-3">
-                <button
-                  type="button"
-                  className="inline-flex items-center gap-1 uppercase hover:text-slate-800"
-                  title={statusOrderAsc ? "Ordem: confirmado -> gerado -> pulado -> pendente (clique para inverter)" : "Ordem: pendente -> pulado -> gerado -> confirmado (clique para inverter)"}
-                  onClick={() => setStatusOrderAsc((value) => !value)}
-                >
-                  Status <ArrowDownUp size={13} />
-                </button>
+              <th className="relative px-4 py-3">
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    className="inline-flex items-center gap-1 uppercase hover:text-slate-800"
+                    title={statusOrderAsc ? "Ordem: confirmado -> gerado -> pulado -> pendente (clique para inverter)" : "Ordem: pendente -> pulado -> gerado -> confirmado (clique para inverter)"}
+                    onClick={() => setStatusOrderAsc((value) => !value)}
+                  >
+                    Status <ArrowDownUp size={13} />
+                  </button>
+                  <button
+                    type="button"
+                    className={`inline-flex items-center gap-1 rounded px-1.5 py-0.5 ${hiddenStatuses.length ? "bg-blue-100 text-blue-700" : "hover:text-slate-800"}`}
+                    title="Filtrar quais status aparecem"
+                    onClick={() => setFilterOpen((value) => !value)}
+                  >
+                    <Filter size={13} />
+                    {hiddenStatuses.length > 0 && <span className="text-[10px] font-bold">{statusList.length - hiddenStatuses.length}</span>}
+                  </button>
+                </div>
+                {filterOpen && (
+                  <>
+                    <button className="fixed inset-0 z-20 cursor-default" aria-hidden onClick={() => setFilterOpen(false)} />
+                    <div className="absolute left-2 top-full z-30 mt-1 w-64 rounded-lg border border-slate-200 bg-white p-2 shadow-xl">
+                      <div className="flex items-center justify-between px-2 pb-1">
+                        <span className="text-[11px] font-semibold uppercase tracking-wide text-slate-400">Mostrar status</span>
+                        {hiddenStatuses.length > 0 && (
+                          <button type="button" className="text-xs font-medium text-blue-700 hover:underline" onClick={() => setHiddenStatuses([])}>
+                            Todos
+                          </button>
+                        )}
+                      </div>
+                      <div className="max-h-72 overflow-auto">
+                        {statusList.map(([status, count]) => (
+                          <label key={status} className="flex cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 normal-case hover:bg-slate-50">
+                            <input
+                              type="checkbox"
+                              className="h-4 w-4 accent-blue-600"
+                              checked={!hiddenStatuses.includes(status)}
+                              onChange={() => toggleStatus(status)}
+                            />
+                            <StatusBadge status={status} />
+                            <span className="ml-auto text-xs text-slate-400">{count}</span>
+                          </label>
+                        ))}
+                      </div>
+                    </div>
+                  </>
+                )}
               </th>
               <th className="px-4 py-3">Confianca</th>
               <th className="px-4 py-3">Anuncio sugerido</th>
@@ -292,7 +352,11 @@ export function DashboardProductGrid({ products }: { products: ProductWithDecisi
           </tbody>
         </table>
       </div>
-      {products.length === 0 && <div className="p-8 text-center text-sm text-slate-500">Nenhum produto encontrado.</div>}
+      {products.length === 0 ? (
+        <div className="p-8 text-center text-sm text-slate-500">Nenhum produto encontrado.</div>
+      ) : sortedProducts.length === 0 ? (
+        <div className="p-8 text-center text-sm text-slate-500">Nenhum produto com os status selecionados no filtro.</div>
+      ) : null}
     </div>
   );
 }
