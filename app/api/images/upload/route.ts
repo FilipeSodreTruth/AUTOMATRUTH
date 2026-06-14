@@ -55,6 +55,7 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ ok: false, error: error?.message || "Falha no upload." }, { status: 502 });
   }
 
+  const tokens = body?.tokens || null;
   const data = {
     label: body?.label ? String(body.label) : null,
     status: "pending_review",
@@ -62,6 +63,9 @@ export async function POST(request: NextRequest) {
     publicUrl,
     refImageUrl: body?.refImageUrl ? String(body.refImageUrl) : null,
     promptUsed: body?.promptUsed ? String(body.promptUsed) : null,
+    tokensTotal: Number.isFinite(tokens?.total) ? Math.round(tokens.total) : null,
+    tokensInput: Number.isFinite(tokens?.input) ? Math.round(tokens.input) : null,
+    tokensOutput: Number.isFinite(tokens?.output) ? Math.round(tokens.output) : null,
     error: null
   };
 
@@ -71,5 +75,21 @@ export async function POST(request: NextRequest) {
     update: data
   });
 
-  return NextResponse.json({ ok: true, image: { id: image.id, slot, publicUrl } });
+  // Snapshot dos limites de taxa da assinatura (singleton), se o robo enviou.
+  const rl = body?.rateLimits;
+  if (rl?.primary || rl?.secondary) {
+    const toDate = (sec: unknown) => (Number.isFinite(sec) ? new Date(Number(sec) * 1000) : null);
+    const snapshot = {
+      planType: rl.plan_type ? String(rl.plan_type) : null,
+      primaryPercent: Number.isFinite(rl.primary?.used_percent) ? rl.primary.used_percent : null,
+      primaryWindowMin: Number.isFinite(rl.primary?.window_minutes) ? Math.round(rl.primary.window_minutes) : null,
+      primaryResetsAt: toDate(rl.primary?.resets_at),
+      secondaryPercent: Number.isFinite(rl.secondary?.used_percent) ? rl.secondary.used_percent : null,
+      secondaryWindowMin: Number.isFinite(rl.secondary?.window_minutes) ? Math.round(rl.secondary.window_minutes) : null,
+      secondaryResetsAt: toDate(rl.secondary?.resets_at)
+    };
+    await prisma.codexUsage.upsert({ where: { id: "default" }, create: { id: "default", ...snapshot }, update: snapshot });
+  }
+
+  return NextResponse.json({ ok: true, image: { id: image.id, slot, publicUrl, tokensTotal: data.tokensTotal } });
 }

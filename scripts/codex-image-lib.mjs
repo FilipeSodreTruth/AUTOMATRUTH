@@ -3,7 +3,7 @@
 // Fonte unica dos prompts das 4 imagens do conjunto.
 
 import { spawnSync } from "node:child_process";
-import { existsSync, readdirSync, statSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 
@@ -90,7 +90,54 @@ export function listPngs(dir, sinceMs, acc = []) {
   return acc;
 }
 
-// Roda o Codex para gerar UMA imagem e devolve o caminho do PNG mais novo.
+// Le a sessao do Codex mais nova (criada pela ultima geracao) e extrai os tokens
+// gastos e o estado dos limites de taxa. Cada `codex exec` cria sua propria
+// sessao, entao o total_token_usage dela e o custo daquela geracao.
+export function latestSessionUsage(sinceMs) {
+  const dir = join(process.env.CODEX_HOME || join(homedir(), ".codex"), "sessions");
+  if (!existsSync(dir)) return null;
+  let newest = null;
+  (function walk(d) {
+    let entries = [];
+    try { entries = readdirSync(d, { withFileTypes: true }); } catch { return; }
+    for (const e of entries) {
+      const p = join(d, e.name);
+      if (e.isDirectory()) walk(p);
+      else if (e.name.endsWith(".jsonl")) {
+        try {
+          const m = statSync(p).mtimeMs;
+          if (m >= sinceMs && (!newest || m > newest.m)) newest = { p, m };
+        } catch { /* ignora */ }
+      }
+    }
+  })(dir);
+  if (!newest) return null;
+
+  let usage = null;
+  let rate = null;
+  try {
+    for (const line of readFileSync(newest.p, "utf8").split("\n")) {
+      if (!line) continue;
+      let ev;
+      try { ev = JSON.parse(line); } catch { continue; }
+      if (ev?.payload?.type === "token_count" && ev.payload.info?.total_token_usage) {
+        usage = ev.payload.info.total_token_usage;
+        if (ev.payload.rate_limits) rate = ev.payload.rate_limits;
+      }
+    }
+  } catch { /* ignora */ }
+  if (!usage) return null;
+  return {
+    tokens: {
+      total: usage.total_tokens || 0,
+      input: usage.input_tokens || 0,
+      output: usage.output_tokens || 0,
+    },
+    rateLimits: rate,
+  };
+}
+
+// Roda o Codex para gerar UMA imagem e devolve o caminho do PNG mais novo + uso.
 // O prompt vai pelo stdin (a flag --image e variadica e engoliria o prompt).
 export function runCodexImage({
   images,
@@ -110,5 +157,5 @@ export function runCodexImage({
   for (const dir of generatedImageDirs()) found = found.concat(listPngs(dir, startMs));
   found.sort((a, b) => b.mtimeMs - a.mtimeMs);
   if (!found.length) return { ok: false, error: "nenhum PNG novo encontrado (image_gen pode nao ter rodado)" };
-  return { ok: true, path: found[0].path };
+  return { ok: true, path: found[0].path, usage: latestSessionUsage(startMs) };
 }

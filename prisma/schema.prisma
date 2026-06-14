@@ -110,6 +110,9 @@ model ProductImage {
   publicUrl       String?
   refImageUrl     String?       // foto de referencia usada (foto principal do anuncio vinculado)
   promptUsed      String?
+  tokensTotal     Int?          // tokens gastos no Codex para gerar esta imagem
+  tokensInput     Int?
+  tokensOutput    Int?
   error           String?
   createdAt       DateTime      @default(now())
   updatedAt       DateTime      @updatedAt
@@ -117,6 +120,20 @@ model ProductImage {
 
   @@unique([productReviewId, slot])
   @@index([productReviewId])
+}
+
+// Snapshot mais recente dos limites de taxa da assinatura Codex (janela de 5h e
+// semanal), empurrado pelo robo a cada geracao. Singleton.
+model CodexUsage {
+  id                 String    @id @default("default")
+  planType           String?
+  primaryPercent     Float?
+  primaryWindowMin   Int?
+  primaryResetsAt    DateTime?
+  secondaryPercent   Float?
+  secondaryWindowMin Int?
+  secondaryResetsAt  DateTime?
+  updatedAt          DateTime  @updatedAt
 }
 
 model MercadoLivreCandidate {

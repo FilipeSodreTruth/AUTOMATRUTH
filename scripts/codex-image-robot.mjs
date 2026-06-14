@@ -112,6 +112,8 @@ async function processProduct(product) {
           refImageUrl: product.refImageUrl,
           imageBase64,
           promptUsed: prompt.slice(0, 2000),
+          tokens: gen.usage?.tokens || null,
+          rateLimits: gen.usage?.rateLimits || null,
         }),
       });
       const upJson = await upRes.json().catch(() => ({}));
