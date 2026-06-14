@@ -211,7 +211,10 @@ export default async function ProductReviewPage({ params }: { params: Promise<{ 
       </div>
       <div className="grid gap-6 xl:grid-cols-[420px_1fr]">
         <div className="space-y-6">
-          <ProductSheetDataPanel product={product} />
+          {/* Fixa os dados da planilha ao rolar, para conferir contra os candidatos sem subir a tela. */}
+          <div className="sticky top-6 z-10 max-h-[calc(100vh-2rem)] overflow-auto">
+            <ProductSheetDataPanel product={product} />
+          </div>
           <ProductVariationsPanel variations={variations} />
           <ScoreSafetyPanel product={product} candidate={selectedCandidate} />
           <StatusTimeline decisions={product.decisions} ai={product.aiGenerations} exports={product.exports} />
