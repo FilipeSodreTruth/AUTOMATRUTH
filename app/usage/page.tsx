@@ -43,7 +43,8 @@ export default async function UsagePage() {
   const user = await getSessionUser();
   if (!user) redirect("/login");
 
-  const usage = await prisma.codexUsage.findUnique({ where: { id: "default" } });
+  // Snapshot de limites do proprio usuario (cada pessoa tem a conta Codex dela).
+  const usage = await prisma.codexUsage.findUnique({ where: { id: user.id } });
 
   const images = await prisma.productImage.findMany({
     where: { tokensTotal: { not: null } },

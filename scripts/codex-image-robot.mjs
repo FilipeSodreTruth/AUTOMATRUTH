@@ -91,6 +91,23 @@ async function processProduct(product) {
   let ok = 0;
   let fail = 0;
   for (const img of wanted) {
+    // Reivindica o slot: se outro robo ja pegou (ou ja foi gerado), pula.
+    try {
+      const claimRes = await fetch(`${baseUrl}/api/images/claim?${q}`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ productId: product.id, slot: img.key }),
+      });
+      const claimJson = await claimRes.json().catch(() => ({}));
+      if (!claimJson.claimed) {
+        console.log(`  - ${img.label} [${img.key}] pulado (${claimJson.reason || "indisponivel"})`);
+        continue;
+      }
+    } catch (e) {
+      console.error(`  - ${img.label} [${img.key}] claim falhou: ${e.message} - pulando.`);
+      continue;
+    }
+
     console.log(`  - ${img.label} [${img.key}] gerando...`);
     const prompt = buildPrompt(img, { title: product.title, desc: product.desc, imageCount: 1 });
     const gen = runCodexImage({ images: [refPath], prompt });

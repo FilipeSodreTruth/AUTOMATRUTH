@@ -8,7 +8,7 @@ import { SESSION_COOKIE, verifyToken } from "@/lib/auth-token";
 const PUBLIC_PATHS = new Set(["/login", "/api/auth/login", "/api/ml/oauth/callback", "/api/bling/oauth/callback"]);
 const EXTENSION_PATHS = new Set(["/api/pricing/competitors/browser-search", "/api/curation/browser-source"]);
 // Rotas do robo de imagens (roda no PC do cliente): token proprio na query, scope "robot".
-const ROBOT_PATHS = new Set(["/api/images/pending", "/api/images/upload"]);
+const ROBOT_PATHS = new Set(["/api/images/pending", "/api/images/upload", "/api/images/claim"]);
 
 export async function middleware(request: NextRequest) {
   const { pathname } = request.nextUrl;

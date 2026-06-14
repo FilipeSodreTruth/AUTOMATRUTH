@@ -106,9 +106,14 @@ Objetivo: gerar fotos de marketplace **em lote**, usando a assinatura ChatGPT/Co
 
 **App (`app/api/images/*`, auth por token scope "robot" - userId+projectId, 30 dias):**
 - `robot-token` (sessao): gera o token amarrado ao **projeto aberto** (o `projectName` volta na resposta pra confirmar).
-- `pending`: produtos do projeto com **anuncio vinculado + foto** e **algum dos 4 slots faltando** (rejeitado conta como faltando -> regera). Devolve `slots` faltantes.
-- `upload`: recebe o PNG base64 -> Supabase Storage (`{projectId}/{productId}/{slot}.png`) -> upsert em `ProductImage` (status `pending_review`).
+- `pending`: produtos do projeto com **anuncio vinculado + foto** e **algum dos 4 slots faltando** (rejeitado conta como faltando -> regera; `generating` recente < 10min segura o slot, abandonado libera). Devolve `slots` faltantes.
+- `claim`: o robo reivindica um slot ANTES de gerar (cria `ProductImage` com status `generating`); a constraint unica garante atomicidade -> **trava anti-duplicacao** para dois robos no mesmo projeto.
+- `upload`: recebe o PNG base64 + tokens + rate_limits -> Supabase Storage (`{projectId}/{productId}/{slot}.png`) -> upsert em `ProductImage` (status `pending_review`, `tokensTotal/Input/Output`) + upsert do snapshot `CodexUsage` (por usuario).
 - `products/[id]/images` (sessao): GET lista + PATCH aprova/rejeita um slot (com checagem de acesso ao projeto).
+
+**Multi-usuario:** funciona com varias pessoas, cada uma rodando o robo no proprio PC com a conta Codex dela. Projetos diferentes nao colidem; mesmo projeto usa a trava `claim`. O snapshot de limites e **por usuario** (`CodexUsage.id = userId`), entao cada um ve os limites da propria conta. **Guia completo de onboarding: `ROBO-IMAGENS.md`.**
+
+**Uso/custo (`/usage`, item "Uso (Codex)" na sidebar):** barras das janelas de limite (5h e semanal) do usuario logado + total de imagens/tokens + consumo por projeto e por produto (top 30; escopado: admin ve tudo). Relatorio no terminal: `scripts/codex-usage-report.mjs` (le `~/.codex/sessions`).
 
 **Storage:** `lib/supabase-storage.ts` (via fetch, sem SDK). Bucket **publico** `product-images` (criado). Envs `SUPABASE_URL` + `SUPABASE_SERVICE_ROLE_KEY`.
 
@@ -166,13 +171,13 @@ Cabecalhos alternativos comuns mapeiam pras colunas canonicas, evitando perda de
 
 ## Prisma - migracoes
 
-**Provider Postgres (Supabase)** desde 2026-06-13. As migracoes SQLite antigas foram descartadas (dialeto incompativel) e refeitas como um init unico Postgres: `20260613120000_init`. Depois vieram `..._bling_credentials` e `..._product_images` (tabela `ProductImage`: imagens geradas, `@@unique([productReviewId, slot])`). `migration_lock.toml` -> `postgresql`. Datasource tem `directUrl` (DIRECT_URL) usado pelas migracoes; `url` (DATABASE_URL) usado em runtime via pooler. Schema sem `Json`/`@db.`/enums, portou direto. Tabelas: `User`, `Project`, `ImportBatch`, `ExportRecord`, `ProductReview` (com `prohibitedMarketplaces/prohibitedReason/projectId`), `MercadoLivreCandidate`, `WebhookLog` (com `userId/projectId`), `PricingRun` (com `userId`), etc.
+**Provider Postgres (Supabase)** desde 2026-06-13. As migracoes SQLite antigas foram descartadas (dialeto incompativel) e refeitas como um init unico Postgres: `20260613120000_init`. Depois vieram `..._bling_credentials`, `..._product_images` (tabela `ProductImage`: imagens geradas, `@@unique([productReviewId, slot])`; status `generating|pending_review|approved|rejected`; campos `tokensTotal/Input/Output`) e `..._codex_usage` (tabela `CodexUsage`: snapshot de limites por usuario - `id = userId`). `migration_lock.toml` -> `postgresql`. Datasource tem `directUrl` (DIRECT_URL) usado pelas migracoes; `url` (DATABASE_URL) usado em runtime via pooler. Schema sem `Json`/`@db.`/enums, portou direto. Tabelas: `User`, `Project`, `ImportBatch`, `ExportRecord`, `ProductReview` (com `prohibitedMarketplaces/prohibitedReason/projectId`), `MercadoLivreCandidate`, `WebhookLog` (com `userId/projectId`), `PricingRun` (com `userId`), etc.
 
 Para evoluir o schema: `npx prisma migrate dev --name x` (precisa DATABASE_URL/DIRECT_URL do Supabase no `.env`).
 
 ## Pendencias
 
-1. **IA geradora de imagens (Codex) - IMPLEMENTADO e validado.** Ver secao dedicada. Resta operacionalizar: rodar o robo em `--watch` no PC/Mac mini de forma estavel e revisar as imagens na galeria. (Ideias futuras: botao "regerar" por slot na UI; rotacionar 2 contas Codex via CODEX_HOME p/ dobrar a vazao.)
+1. **IA geradora de imagens (Codex) - IMPLEMENTADO, validado e multi-usuario.** Ver secao dedicada + `ROBO-IMAGENS.md`. Tem galeria de revisao, uso/custo (`/usage`), trava anti-duplicacao e snapshot de limites por usuario. Resta operacionalizar: rodar o robo em `--watch` de forma estavel (Mac mini). (Ideias futuras: botao "regerar" por slot na UI; rotacionar 2 contas Codex via CODEX_HOME p/ dobrar a vazao.)
 2. **Decidir canal de imagem no ERP** (Bling so aceita URL via API; investigar Tiny p/ arquivo). Ver secao "Integracao Bling". As imagens ja tem URL publica no Supabase.
 3. **Trocar a senha do banco Supabase E as chaves que passaram pelo chat** (`AI_API_KEY`, `ML_CLIENT_SECRET`, `BLING_CLIENT_SECRET`, e agora tambem `SUPABASE_SERVICE_ROLE_KEY`) - rotacionar e atualizar no EasyPanel.
 4. Apagar o produto "TESTE AUTOMATRUTH - APAGAR" no Bling (criado no teste de API).
@@ -206,6 +211,8 @@ npx tsx scripts/create-user.ts email senha  # criar usuario
 6. "Baixar Bling" (pesos/medidas sem unidade; variacoes no formato Bling; copia salva em /data/exports).
 
 ### Robo de imagens - como ligar o vigia (no PC do cliente)
+
+**Guia completo (onboarding de uma pessoa/time): `ROBO-IMAGENS.md`.** Resumo:
 
 ```bash
 git pull

@@ -88,7 +88,9 @@ export async function POST(request: NextRequest) {
       secondaryWindowMin: Number.isFinite(rl.secondary?.window_minutes) ? Math.round(rl.secondary.window_minutes) : null,
       secondaryResetsAt: toDate(rl.secondary?.resets_at)
     };
-    await prisma.codexUsage.upsert({ where: { id: "default" }, create: { id: "default", ...snapshot }, update: snapshot });
+    // Snapshot por usuario (cada pessoa tem a propria conta Codex/limites).
+    const usageId = payload.sub || "default";
+    await prisma.codexUsage.upsert({ where: { id: usageId }, create: { id: usageId, ...snapshot }, update: snapshot });
   }
 
   return NextResponse.json({ ok: true, image: { id: image.id, slot, publicUrl, tokensTotal: data.tokensTotal } });

@@ -7,6 +7,8 @@ export const dynamic = "force-dynamic";
 
 // Os 4 slots do conjunto (mesma ordem do robo / codex-image-lib).
 const ALL_SLOTS = ["1-fundo-branco", "2-especificacoes", "3-avaliacoes", "4-ambientada"];
+// "generating" so segura o slot por este tempo (robo que morreu libera o slot).
+const STALE_MS = 10 * 60 * 1000;
 
 function stripHtml(html: string | null | undefined) {
   return String(html || "")
@@ -32,16 +34,26 @@ export async function GET(request: NextRequest) {
       candidates: true,
       decisions: { orderBy: { createdAt: "desc" }, take: 1 },
       aiGenerations: { orderBy: { createdAt: "desc" }, take: 1 },
-      images: { select: { slot: true, status: true } }
+      images: { select: { slot: true, status: true, updatedAt: true } }
     },
     orderBy: { createdAt: "asc" }
   });
 
+  const now = Date.now();
   const pending = [];
   for (const product of products) {
-    // Slots ja prontos (qualquer status menos "rejected"); rejeitados voltam a faltar.
-    const doneSlots = new Set(product.images.filter((i) => i.status !== "rejected").map((i) => i.slot));
-    const missingSlots = ALL_SLOTS.filter((s) => !doneSlots.has(s));
+    // Um slot esta "ocupado" se: aprovado, aguardando revisao, ou generating recente
+    // (reivindicado por um robo). Rejeitado ou generating abandonado voltam a faltar.
+    const blocked = new Set(
+      product.images
+        .filter((i) => {
+          if (i.status === "rejected") return false;
+          if (i.status === "generating") return now - i.updatedAt.getTime() < STALE_MS;
+          return true;
+        })
+        .map((i) => i.slot)
+    );
+    const missingSlots = ALL_SLOTS.filter((s) => !blocked.has(s));
     if (missingSlots.length === 0) continue; // todas as 4 ja existem -> nada a fazer
 
     const latestDecision = product.decisions[0];

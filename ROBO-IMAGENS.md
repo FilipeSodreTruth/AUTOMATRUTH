@@ -1,0 +1,166 @@
+# Robô de imagens (Codex) — como funciona e como rodar
+
+Guia para gerar as imagens de marketplace dos produtos usando o Codex (assinatura
+ChatGPT), **sem custo por imagem**. Serve para uma pessoa só ou para um time, cada
+um no seu PC.
+
+---
+
+## 1. A ideia em uma frase
+
+O **app** (na nuvem) diz *quais produtos precisam de imagem*; um **robô** que roda
+**no seu PC** (onde o Codex está logado) gera as 4 imagens e devolve pro app, que
+guarda no Supabase e mostra numa **galeria de revisão**.
+
+```
+Você confirma o anúncio na curadoria
+   → o produto entra na fila de imagens (automático)
+   → o robô no seu PC pega, gera as 4 no Codex e sobe pro app
+   → galeria do produto: "aguardando revisão" → você Aprova/Rejeita
+```
+
+A geração **tem que rodar no seu PC** porque o Codex precisa estar logado na sua
+conta. Não roda no servidor (login headless é instável e arriscado por ToS).
+
+---
+
+## 2. As 4 imagens geradas por produto
+
+| Slot | O que é |
+|---|---|
+| `1-fundo-branco` | Foto principal, fundo branco, produto centralizado |
+| `2-especificacoes` | Specs/benefícios (só dados reais da descrição) |
+| `3-avaliacoes` | Prova social, sem rostos humanos |
+| `4-ambientada` | Lifestyle, produto no ambiente de uso |
+
+Os prompts ficam em `scripts/codex-image-lib.mjs` (com travas de fidelidade: não
+mudar cor/rótulo/embalagem, não inventar specs, sem preço/selo, 1:1).
+
+---
+
+## 3. Pré-requisitos (cada pessoa, no PC dela)
+
+1. **Node.js 20+** instalado (`node --version`).
+2. **Codex CLI instalado e logado** na própria assinatura ChatGPT/Codex:
+   ```bash
+   codex login
+   codex --version   # use 0.137+ ; flags abaixo são dessa linha
+   ```
+3. **Os scripts do projeto** no PC (basta clonar o repositório):
+   ```bash
+   git clone https://github.com/FilipeSodreTruth/AUTOMATRUTH.git
+   cd AUTOMATRUTH
+   git pull   # sempre que houver atualização dos scripts
+   ```
+   > Você precisa só do Node + a pasta `scripts/` — não precisa rodar o app inteiro.
+4. **Uma conta no app** (a pessoa loga normalmente) e **um projeto** que ela possa
+   acessar (dono ou admin).
+
+---
+
+## 4. Passo a passo para rodar
+
+### 4.1. Pegar o token do robô
+
+1. Faça login no app.
+2. **Abra o projeto** de onde quer gerar imagens (o seletor de projeto de sempre).
+3. No navegador, acesse:
+   ```
+   https://automatruth-automatruth.wflubn.easypanel.host/api/images/robot-token
+   ```
+4. Vai aparecer um JSON. **Confira o `projectName`** (pra ter certeza do projeto) e
+   **copie o valor do campo `token`**.
+
+> O token vale **30 dias** e é amarrado a **você + aquele projeto**. Para outro
+> projeto, abra ele e gere outro token.
+
+### 4.2. Rodar o robô em modo vigia (recomendado)
+
+Deixa rodando; ele pega sozinho tudo que você confirmar:
+
+```bash
+node scripts/codex-image-robot.mjs \
+  --base-url https://automatruth-automatruth.wflubn.easypanel.host \
+  --token COLE_O_TOKEN_AQUI \
+  --watch
+```
+
+- A cada ~30s ele checa a fila. Quando você confirma um produto na curadoria, ele
+  gera as 4 e sobe. Deixe a janela do terminal aberta.
+- `--interval 60` muda o intervalo para 60s.
+- `Ctrl+C` para parar.
+
+### 4.3. Modos alternativos
+
+```bash
+# Só ver o que está pendente, sem gerar:
+node scripts/codex-image-robot.mjs --base-url <URL> --token <T> --dry
+
+# Uma rodada só (gera o que está pendente e sai), 1 produto:
+node scripts/codex-image-robot.mjs --base-url <URL> --token <T> --limit 1
+```
+
+### 4.4. Revisar as imagens
+
+Abra o produto no app → seção **"Imagens geradas (IA)"** → veja as 4 e use
+**Aprovar** / **Rejeitar**. Rejeitar devolve aquele slot pra fila, e o robô gera de
+novo na próxima passada.
+
+---
+
+## 5. Várias pessoas ao mesmo tempo
+
+Funciona. Cada pessoa roda o robô no PC dela, com a conta Codex dela:
+
+- **Projetos diferentes**: zero conflito. Cada token só enxerga o projeto dele.
+- **Mesmo projeto, dois robôs**: tem uma **trava anti-duplicação**. Antes de gerar,
+  o robô "reivindica" o slot; se outro já pegou (ou já foi gerado), ele pula. Então
+  os dois dividem o trabalho em vez de gerar a mesma imagem duas vezes.
+- **Capacidade**: como cada um usa a própria assinatura, mais gente = mais vazão.
+- **Robô que morre no meio**: o slot reivindicado é liberado automaticamente após
+  ~10 min e volta pra fila.
+
+---
+
+## 6. Acompanhar o uso/custo (Codex)
+
+Na assinatura Codex **não há custo por imagem** — o "gasto" é o **% das janelas de
+limite** (uma de 5h e uma semanal). Duas formas de ver:
+
+- **No app**: item **"Uso (Codex)"** na barra lateral (`/usage`). Mostra as barras
+  dos seus limites (cada pessoa vê os da própria conta), o total de imagens/tokens e
+  o consumo **por projeto** e **por produto**.
+- **No terminal** (lê os dados locais do Codex):
+  ```bash
+  node scripts/codex-usage-report.mjs          # últimos 7 dias
+  node scripts/codex-usage-report.mjs --days 30
+  ```
+
+---
+
+## 7. Problemas comuns
+
+| Sintoma | Causa provável / solução |
+|---|---|
+| `0 produto(s) pendente(s)` | Nenhum produto **confirmado** (com anúncio vinculado + foto) no projeto. Confirme um na curadoria. |
+| `Token do robo invalido` (401) | Token expirou (30 dias) ou projeto errado. Gere outro em `/api/images/robot-token`. |
+| `nenhum PNG novo encontrado` | O `image_gen` não rodou. Confira `codex login` e a versão (`codex --version`). |
+| Imagem não aparece na galeria | Veja o terminal do robô (`✔ enviada`). Se faltar, rode de novo — ele retoma só os slots que faltam. |
+| `/usage` vazio | As imagens precisam ser geradas **depois** do tracking de tokens. Gere novas e atualize a página. |
+
+---
+
+## 8. Resumo dos comandos
+
+```bash
+# 1) (uma vez) Codex logado
+codex login
+
+# 2) pegar token: abrir no navegador, logado e com projeto aberto:
+#    https://automatruth-automatruth.wflubn.easypanel.host/api/images/robot-token
+
+# 3) ligar o vigia
+node scripts/codex-image-robot.mjs --base-url https://automatruth-automatruth.wflubn.easypanel.host --token <TOKEN> --watch
+
+# 4) revisar no app (página do produto) e acompanhar uso em "Uso (Codex)"
+```
