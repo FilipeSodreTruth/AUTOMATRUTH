@@ -108,6 +108,39 @@ export default async function ProductReviewPage({ params }: { params: Promise<{ 
         ? "Gere ou salve a descricao antes de criar foto no GPT."
         : "";
 
+  // Referencia mostrada no modal de edicao de texto: planilha (esquerda) e dados
+  // do anuncio vinculado usados pela IA - ficha tecnica + descricao (direita).
+  const sheetRaw = fromJsonString<Record<string, unknown>>(product.rawSpreadsheetData, {});
+  const sheetFields = ([
+    ["Nome", product.originalName],
+    ["SKU", product.sku],
+    ["GTIN", product.gtin],
+    ["Marca", product.brand],
+    ["Preco", product.price != null ? `R$ ${product.price}` : null],
+    ["Estoque", product.stock],
+    ["NCM", product.ncm],
+    ["Peso liquido", sheetRaw.PesoLiquido],
+    ["Peso bruto", sheetRaw.PesoBruto],
+    ["Largura", sheetRaw.Largura],
+    ["Altura", sheetRaw.Altura],
+    ["Profundidade", sheetRaw.Profundidade],
+    ["Grupo/Familia", sheetRaw.Grupo]
+  ] as Array<[string, unknown]>)
+    .map(([label, value]) => ({ label, value: value != null && String(value).trim() !== "" ? String(value) : "" }))
+    .filter((field) => field.value);
+  const sheetDescription = String(sheetRaw.DescricaoCliente ?? "").trim();
+  const announcementAttributes = (fromJsonString<any[]>(linkedCandidate?.attributes, []) || [])
+    .map((attr) => ({
+      name: String(attr?.name ?? attr?.id ?? "").trim(),
+      value: String(
+        attr?.value_name ??
+          attr?.value ??
+          (Array.isArray(attr?.values) ? attr.values.map((v: any) => v?.name).filter(Boolean).join(", ") : "")
+      ).trim()
+    }))
+    .filter((attr) => attr.name && attr.value);
+  const announcementTitle = linkedCandidate ? String(linkedCandidate.title ?? linkedCandidate.name ?? "") : "";
+
   return (
     <AppShell>
       <div className="mb-6">
@@ -196,6 +229,11 @@ export default async function ProductReviewPage({ params }: { params: Promise<{ 
             initialTitleSeo={latestAi?.titleSeo ?? ""}
             initialDescriptionHtml={latestAi?.descriptionHtml ?? ""}
             initialStatus={product.status}
+            sheetFields={sheetFields}
+            sheetDescription={sheetDescription}
+            announcementTitle={announcementTitle}
+            announcementAttributes={announcementAttributes}
+            announcementDescription={sourceDescription}
           />
           {(linkedCandidate || product.images.length > 0) && (
             <ProductImagesPanel

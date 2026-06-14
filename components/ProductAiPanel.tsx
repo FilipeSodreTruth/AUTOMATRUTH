@@ -8,13 +8,21 @@ import { Button, Card, Textarea } from "@/components/ui";
 // Painel de geracao e edicao de texto dentro da pagina do produto.
 // "Gerar descricao" usa o mesmo prompt do lote, so para este produto, e marca
 // como Texto gerado. "Ver/editar texto" abre o mesmo modal do dashboard.
+export type SheetField = { label: string; value: string };
+export type AnnouncementAttr = { name: string; value: string };
+
 export function ProductAiPanel({
   productId,
   canGenerate,
   disabledReason,
   initialTitleSeo,
   initialDescriptionHtml,
-  initialStatus
+  initialStatus,
+  sheetFields = [],
+  sheetDescription = "",
+  announcementTitle = "",
+  announcementAttributes = [],
+  announcementDescription = ""
 }: {
   productId: string;
   canGenerate: boolean;
@@ -22,6 +30,11 @@ export function ProductAiPanel({
   initialTitleSeo: string;
   initialDescriptionHtml: string;
   initialStatus: string;
+  sheetFields?: SheetField[];
+  sheetDescription?: string;
+  announcementTitle?: string;
+  announcementAttributes?: AnnouncementAttr[];
+  announcementDescription?: string;
 }) {
   const router = useRouter();
   const [generating, setGenerating] = useState(false);
@@ -151,7 +164,7 @@ export function ProductAiPanel({
 
       {modalOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 p-4">
-          <div className="max-h-[92vh] w-full max-w-4xl overflow-auto rounded-lg bg-white shadow-xl">
+          <div className="max-h-[92vh] w-full max-w-6xl overflow-auto rounded-lg bg-white shadow-xl">
             <div className="flex items-center justify-between border-b border-slate-200 px-5 py-4">
               <h3 className="text-lg font-semibold">Editar texto do produto</h3>
               <button className="inline-flex h-9 w-9 items-center justify-center rounded-md border border-slate-200 hover:bg-slate-50" onClick={() => setModalOpen(false)} aria-label="Fechar modal">
@@ -159,6 +172,62 @@ export function ProductAiPanel({
               </button>
             </div>
             <div className="p-5">
+              {/* Referencia lado a lado: o que a IA usou para gerar o texto. */}
+              <div className="mb-5 grid gap-4 md:grid-cols-2">
+                <div className="rounded-lg border border-slate-200 bg-slate-50/70 p-4">
+                  <p className="mb-3 text-xs font-semibold uppercase tracking-wide text-slate-500">Dados da planilha</p>
+                  <div className="max-h-64 overflow-auto">
+                    {sheetFields.length ? (
+                      <dl className="space-y-1.5 text-sm">
+                        {sheetFields.map((field) => (
+                          <div key={field.label} className="grid grid-cols-[120px_1fr] gap-2">
+                            <dt className="text-slate-500">{field.label}</dt>
+                            <dd className="font-medium text-slate-900">{field.value}</dd>
+                          </div>
+                        ))}
+                      </dl>
+                    ) : (
+                      <p className="text-sm text-slate-400">Sem dados da planilha.</p>
+                    )}
+                    {sheetDescription && (
+                      <div className="mt-3 border-t border-slate-200 pt-3">
+                        <p className="mb-1 text-xs font-semibold text-slate-500">Descricao enviada (cliente)</p>
+                        <p className="whitespace-pre-line text-sm leading-6 text-slate-700">{sheetDescription}</p>
+                      </div>
+                    )}
+                  </div>
+                </div>
+
+                <div className="rounded-lg border border-slate-200 bg-slate-50/70 p-4">
+                  <p className="mb-3 text-xs font-semibold uppercase tracking-wide text-slate-500">Dados do anuncio usados</p>
+                  <div className="max-h-64 overflow-auto">
+                    {announcementTitle && <p className="mb-2 text-sm font-medium text-slate-900">{announcementTitle}</p>}
+                    {announcementAttributes.length > 0 && (
+                      <>
+                        <p className="mb-1 text-xs font-semibold text-slate-500">Ficha tecnica</p>
+                        <dl className="space-y-1.5 text-sm">
+                          {announcementAttributes.map((attr) => (
+                            <div key={attr.name} className="grid grid-cols-[120px_1fr] gap-2">
+                              <dt className="text-slate-500">{attr.name}</dt>
+                              <dd className="font-medium text-slate-900">{attr.value}</dd>
+                            </div>
+                          ))}
+                        </dl>
+                      </>
+                    )}
+                    {announcementDescription && (
+                      <div className="mt-3 border-t border-slate-200 pt-3">
+                        <p className="mb-1 text-xs font-semibold text-slate-500">Descricao do anuncio</p>
+                        <p className="whitespace-pre-line text-sm leading-6 text-slate-700">{announcementDescription}</p>
+                      </div>
+                    )}
+                    {!announcementTitle && !announcementAttributes.length && !announcementDescription && (
+                      <p className="text-sm text-slate-400">Sem anuncio vinculado / ficha tecnica.</p>
+                    )}
+                  </div>
+                </div>
+              </div>
+
               <div className="mb-2 flex items-center justify-between gap-2">
                 <p className="text-xs font-semibold uppercase text-slate-500">Titulo SEO</p>
                 <span className={titleCountClass(titleSeo.length)}>
