@@ -160,9 +160,9 @@ export function PricingImportForm() {
         <div className="mb-4 flex flex-wrap items-center gap-2">
           <div className="mr-auto">
             <h2 className="text-base font-semibold">Planilha de precificacao</h2>
-            <p className="mt-1 text-sm text-slate-600 dark:text-slate-300">Cole produtos e custos. A categoria vem do Mercado Livre; imposto, taxas e margem ficam nos campos abaixo.</p>
+            <p className="mt-1 text-sm text-slate-600">Cole produtos e custos. A categoria vem do Mercado Livre; imposto, taxas e margem ficam nos campos abaixo.</p>
           </div>
-          <label className="inline-flex h-10 cursor-pointer items-center justify-center gap-2 rounded-md border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-4 text-sm font-medium hover:bg-slate-50 dark:hover:bg-slate-800">
+          <label className="inline-flex h-10 cursor-pointer items-center justify-center gap-2 rounded-md border border-slate-200 bg-white px-4 text-sm font-medium hover:bg-slate-50">
             <Upload size={16} /> Enviar CSV
             <input className="hidden" type="file" accept=".csv,.txt,text/csv,text/plain" onChange={(event) => loadFile(event.target.files?.[0])} />
           </label>
@@ -209,7 +209,7 @@ export function PricingImportForm() {
             onChange={(value) => setPricingRules((prev) => ({ ...prev, defaultWeightG: value }))}
           />
           <label className="grid gap-1 text-sm">
-            <span className="font-medium text-slate-700 dark:text-slate-300">Reputação do vendedor</span>
+            <span className="font-medium text-slate-700">Reputação do vendedor</span>
             <Select value={pricingRules.sellerReputation} onChange={(event) => setPricingRules((prev) => ({ ...prev, sellerReputation: event.target.value }))}>
               <option>Verde / Sem reputação</option>
               <option>Amarelo</option>
@@ -217,7 +217,7 @@ export function PricingImportForm() {
             </Select>
           </label>
           <label className="grid gap-1 text-sm">
-            <span className="font-medium text-slate-700 dark:text-slate-300">Tipo de anúncio</span>
+            <span className="font-medium text-slate-700">Tipo de anúncio</span>
             <Select value={pricingRules.listingType} onChange={(event) => setPricingRules((prev) => ({ ...prev, listingType: event.target.value }))}>
               <option>Clássico</option>
               <option>Premium</option>
@@ -229,8 +229,8 @@ export function PricingImportForm() {
             {loading ? <Loader2 size={16} className="animate-spin" /> : <Send size={16} />}
             {loading ? "Precificando..." : `Precificar ${parsed.rows.length || 0} linhas`}
           </Button>
-          <span className="text-sm text-slate-600 dark:text-slate-300">{parsed.headers.length ? `${parsed.headers.length} colunas detectadas` : "Nenhuma planilha colada"}</span>
-          {runId && <span className="text-sm text-slate-500 dark:text-slate-400">Rodada: {runId}</span>}
+          <span className="text-sm text-slate-600">{parsed.headers.length ? `${parsed.headers.length} colunas detectadas` : "Nenhuma planilha colada"}</span>
+          {runId && <span className="text-sm text-slate-500">Rodada: {runId}</span>}
         </div>
         {missingColumns.length > 0 && (
           <div className="mt-4 rounded-md border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
@@ -253,7 +253,7 @@ export function PricingImportForm() {
               <span className="font-semibold">Processando agora:</span> linha {liveRows[activeIndex].rowNumber} · {liveRows[activeIndex].name || "-"} · SKU {liveRows[activeIndex].sku || "-"}
             </div>
           )}
-          <div className="mt-3 h-2 overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800">
+          <div className="mt-3 h-2 overflow-hidden rounded-full bg-slate-100">
             <div className="h-full rounded-full bg-slate-900 transition-all" style={{ width: `${progress.total ? (progress.done / progress.total) * 100 : 0}%` }} />
           </div>
         </Card>
@@ -265,9 +265,9 @@ export function PricingImportForm() {
             <FileSpreadsheet size={18} />
             <h2 className="text-base font-semibold">Resultado da rodada</h2>
           </div>
-          <div className="max-h-96 overflow-auto rounded-md border border-slate-200 dark:border-slate-700">
+          <div className="max-h-96 overflow-auto rounded-md border border-slate-200">
             <table className="w-full min-w-[980px] text-left text-sm">
-              <thead className="bg-slate-100 dark:bg-slate-800 text-xs uppercase text-slate-500 dark:text-slate-400">
+              <thead className="bg-slate-100 text-xs uppercase text-slate-500">
                 <tr>
                   <th className="px-3 py-2">Linha</th>
                   <th className="px-3 py-2">Produto</th>
@@ -280,7 +280,7 @@ export function PricingImportForm() {
                   <th className="px-3 py-2">Erro</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+              <tbody className="divide-y divide-slate-100">
                 {liveRows.map((row) => (
                   <tr key={row.rowNumber}>
                     <td className="px-3 py-2">{row.rowNumber}</td>
@@ -353,7 +353,7 @@ function validateHeaders(headers: string[]) {
 function LabeledInput({ label, value, onChange }: { label: string; value: string; onChange: (value: string) => void }) {
   return (
     <label className="grid gap-1 text-sm">
-      <span className="font-medium text-slate-700 dark:text-slate-300">{label}</span>
+      <span className="font-medium text-slate-700">{label}</span>
       <Input value={value} onChange={(event) => onChange(event.target.value)} inputMode="decimal" />
     </label>
   );
@@ -364,13 +364,13 @@ function normalizeHeader(value: string) {
 }
 
 function ProgressPill({ label, value, tone = "neutral" }: { label: string; value: React.ReactNode; tone?: "neutral" | "success" | "danger" }) {
-  const toneClass = tone === "success" ? "bg-emerald-50 text-emerald-800" : tone === "danger" ? "bg-red-50 text-red-800" : "bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300";
-  return <span className={`inline-flex items-center gap-1 rounded-full px-3 py-1 text-xs font-semibold ${toneClass}`}><span className="text-slate-500 dark:text-slate-400">{label}</span>{value}</span>;
+  const toneClass = tone === "success" ? "bg-emerald-50 text-emerald-800" : tone === "danger" ? "bg-red-50 text-red-800" : "bg-slate-100 text-slate-700";
+  return <span className={`inline-flex items-center gap-1 rounded-full px-3 py-1 text-xs font-semibold ${toneClass}`}><span className="text-slate-500">{label}</span>{value}</span>;
 }
 
 function StatusPill({ status }: { status: LiveRowStatus }) {
   if (status === "processing") return <span className="inline-flex items-center gap-1 rounded-full bg-blue-50 px-2.5 py-1 text-xs font-semibold text-blue-800"><Loader2 size={13} className="animate-spin" /> Processando</span>;
   if (status === "ok") return <span className="inline-flex rounded-full bg-emerald-50 px-2.5 py-1 text-xs font-semibold text-emerald-800">OK</span>;
   if (status === "error") return <span className="inline-flex rounded-full bg-red-50 px-2.5 py-1 text-xs font-semibold text-red-800">Erro</span>;
-  return <span className="inline-flex rounded-full bg-slate-100 dark:bg-slate-800 px-2.5 py-1 text-xs font-semibold text-slate-700 dark:text-slate-300">Em fila</span>;
+  return <span className="inline-flex rounded-full bg-slate-100 px-2.5 py-1 text-xs font-semibold text-slate-700">Em fila</span>;
 }

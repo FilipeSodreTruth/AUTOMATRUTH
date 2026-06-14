@@ -116,25 +116,25 @@ export function ProjectsBoard({
           <Card key={card.id} className={card.archived ? "p-5 opacity-60" : "p-5"}>
             <div className="flex items-start justify-between gap-2">
               <div className="min-w-0">
-                <h3 className="truncate text-base font-semibold text-slate-900 dark:text-slate-100">
+                <h3 className="truncate text-base font-semibold text-slate-900">
                   {card.name}
                   {card.id === currentProjectId && (
                     <span className="ml-2 rounded-full bg-emerald-100 px-2 py-0.5 text-xs font-bold text-emerald-800">Em uso</span>
                   )}
                   {card.archived && (
-                    <span className="ml-2 rounded-full bg-slate-200 dark:bg-slate-700 px-2 py-0.5 text-xs font-semibold text-slate-600 dark:text-slate-300">Arquivado</span>
+                    <span className="ml-2 rounded-full bg-slate-200 px-2 py-0.5 text-xs font-semibold text-slate-600">Arquivado</span>
                   )}
                 </h3>
-                {showOwner && <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">Dono: {card.ownerLabel}</p>}
-                {card.description && <p className="mt-1 line-clamp-2 text-sm text-slate-600 dark:text-slate-300">{card.description}</p>}
+                {showOwner && <p className="mt-0.5 text-xs text-slate-500">Dono: {card.ownerLabel}</p>}
+                {card.description && <p className="mt-1 line-clamp-2 text-sm text-slate-600">{card.description}</p>}
               </div>
             </div>
             <div className="mt-3 grid grid-cols-2 gap-2 text-sm">
-              <p><span className="text-slate-500 dark:text-slate-400">Produtos:</span> <span className="font-semibold">{card.total}</span></p>
-              <p><span className="text-slate-500 dark:text-slate-400">Pendentes:</span> <span className="font-semibold">{card.pending}</span></p>
-              <p><span className="text-slate-500 dark:text-slate-400">Com texto:</span> <span className="font-semibold">{card.generated}</span></p>
+              <p><span className="text-slate-500">Produtos:</span> <span className="font-semibold">{card.total}</span></p>
+              <p><span className="text-slate-500">Pendentes:</span> <span className="font-semibold">{card.pending}</span></p>
+              <p><span className="text-slate-500">Com texto:</span> <span className="font-semibold">{card.generated}</span></p>
               <p>
-                <span className="text-slate-500 dark:text-slate-400">Proibidos:</span>{" "}
+                <span className="text-slate-500">Proibidos:</span>{" "}
                 <span className={card.prohibited ? "font-bold text-red-700" : "font-semibold"}>{card.prohibited}</span>
               </p>
             </div>
@@ -152,7 +152,7 @@ export function ProjectsBoard({
           </Card>
         ))}
         {cards.length === 0 && (
-          <Card className="p-8 text-center text-sm text-slate-500 dark:text-slate-400 sm:col-span-2 xl:col-span-3">
+          <Card className="p-8 text-center text-sm text-slate-500 sm:col-span-2 xl:col-span-3">
             Nenhum projeto ainda. Crie o primeiro acima.
           </Card>
         )}

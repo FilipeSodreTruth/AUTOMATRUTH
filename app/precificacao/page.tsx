@@ -35,7 +35,7 @@ export default async function PricingPage() {
     <AppShell>
       <div className="mb-6">
         <h1 className="text-2xl font-bold">Precificacao por planilha</h1>
-        <p className="mt-1 text-sm text-slate-600 dark:text-slate-300">Importe produtos e custos; a categoria e a taxa do Mercado Livre sao buscadas automaticamente, e as regras de imposto, taxa extra e margem sao aplicadas na tela.</p>
+        <p className="mt-1 text-sm text-slate-600">Importe produtos e custos; a categoria e a taxa do Mercado Livre sao buscadas automaticamente, e as regras de imposto, taxa extra e margem sao aplicadas na tela.</p>
       </div>
 
       <PricingImportForm />
@@ -44,7 +44,7 @@ export default async function PricingPage() {
         <div className="mb-3 flex flex-wrap items-end gap-2">
           <div className="mr-auto">
             <h2 className="text-lg font-semibold">Ultima rodada</h2>
-            <p className="mt-1 text-sm text-slate-600 dark:text-slate-300">
+            <p className="mt-1 text-sm text-slate-600">
               {latestRun ? `${latestRun.name || "Rodada"} · ${shortDate(latestRun.createdAt)}` : "Nenhuma rodada processada ainda."}
             </p>
           </div>
@@ -64,9 +64,9 @@ export default async function PricingPage() {
             </div>
 
             <Card className="p-5">
-              <div className="max-h-[520px] overflow-auto rounded-md border border-slate-200 dark:border-slate-700">
+              <div className="max-h-[520px] overflow-auto rounded-md border border-slate-200">
                 <table className="w-full min-w-[1260px] text-left text-sm">
-                  <thead className="bg-slate-100 dark:bg-slate-800 text-xs uppercase text-slate-500 dark:text-slate-400">
+                  <thead className="bg-slate-100 text-xs uppercase text-slate-500">
                     <tr>
                       <th className="px-3 py-2">Linha</th>
                       <th className="px-3 py-2">Produto</th>
@@ -83,13 +83,13 @@ export default async function PricingPage() {
                       <th className="px-3 py-2">Erro</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+                  <tbody className="divide-y divide-slate-100">
                     {results.map((item) => (
                       <tr key={item.id}>
                         <td className="px-3 py-2">{item.rowNumber ?? "-"}</td>
                         <td className="px-3 py-2">
                           <div className="font-medium">{item.productName}</div>
-                          <div className="text-xs text-slate-500 dark:text-slate-400">{item.categoryName || item.categoryId || "-"}</div>
+                          <div className="text-xs text-slate-500">{item.categoryName || item.categoryId || "-"}</div>
                           <PricingCompetitorReview productResultId={item.id} productName={item.productName} competitors={item.competitors} />
                         </td>
                         <td className="px-3 py-2">{item.sku || "-"}</td>
@@ -119,7 +119,7 @@ export default async function PricingPage() {
 function SummaryCard({ label, value }: { label: string; value: React.ReactNode }) {
   return (
     <Card className="p-4">
-      <p className="text-sm text-slate-500 dark:text-slate-400">{label}</p>
+      <p className="text-sm text-slate-500">{label}</p>
       <p className="mt-2 text-xl font-bold">{value}</p>
     </Card>
   );

@@ -92,12 +92,12 @@ export function UsersPanel({ users, currentUserId }: { users: UserRow[]; current
         <h2 className="text-base font-semibold">Usuarios e acessos</h2>
       </div>
 
-      <div className="mb-5 grid gap-3 rounded-md border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 p-4 sm:grid-cols-[2fr_2fr_2fr_1fr_auto]">
+      <div className="mb-5 grid gap-3 rounded-md border border-slate-200 bg-slate-50 p-4 sm:grid-cols-[2fr_2fr_2fr_1fr_auto]">
         <Input value={email} onChange={(event) => setEmail(event.target.value)} placeholder="email@empresa.com" type="email" />
         <Input value={name} onChange={(event) => setName(event.target.value)} placeholder="Nome (opcional)" />
         <Input value={password} onChange={(event) => setPassword(event.target.value)} placeholder="Senha (min. 8)" type="text" />
         <select
-          className="h-10 rounded-md border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-2 text-sm"
+          className="h-10 rounded-md border border-slate-300 bg-white px-2 text-sm"
           value={role}
           onChange={(event) => setRole(event.target.value)}
         >
@@ -110,7 +110,7 @@ export function UsersPanel({ users, currentUserId }: { users: UserRow[]; current
       </div>
 
       <table className="w-full text-left text-sm">
-        <thead className="text-xs uppercase text-slate-500 dark:text-slate-400">
+        <thead className="text-xs uppercase text-slate-500">
           <tr>
             <th className="py-2">E-mail</th>
             <th className="py-2">Nome</th>
@@ -119,20 +119,20 @@ export function UsersPanel({ users, currentUserId }: { users: UserRow[]; current
             <th className="py-2 text-right">Acoes</th>
           </tr>
         </thead>
-        <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+        <tbody className="divide-y divide-slate-100">
           {users.map((row) => (
             <tr key={row.id}>
-              <td className="py-2.5 font-medium text-slate-900 dark:text-slate-100">
+              <td className="py-2.5 font-medium text-slate-900">
                 {row.email}
-                {row.id === currentUserId && <span className="ml-2 text-xs text-slate-500 dark:text-slate-400">(voce)</span>}
+                {row.id === currentUserId && <span className="ml-2 text-xs text-slate-500">(voce)</span>}
               </td>
-              <td className="py-2.5 text-slate-600 dark:text-slate-300">{row.name || "-"}</td>
+              <td className="py-2.5 text-slate-600">{row.name || "-"}</td>
               <td className="py-2.5">
-                <span className={row.role === "admin" ? "rounded-full bg-slate-900 px-2.5 py-1 text-xs font-bold text-white" : "rounded-full bg-slate-100 dark:bg-slate-800 px-2.5 py-1 text-xs font-semibold text-slate-700 dark:text-slate-300"}>
+                <span className={row.role === "admin" ? "rounded-full bg-slate-900 px-2.5 py-1 text-xs font-bold text-white" : "rounded-full bg-slate-100 px-2.5 py-1 text-xs font-semibold text-slate-700"}>
                   {row.role}
                 </span>
               </td>
-              <td className="py-2.5 text-slate-600 dark:text-slate-300">{row.projects}</td>
+              <td className="py-2.5 text-slate-600">{row.projects}</td>
               <td className="py-2.5 text-right">
                 <div className="inline-flex gap-2">
                   <Button variant="secondary" className="h-8 px-3 text-xs" onClick={() => resetPassword(row.id, row.email)} disabled={busyId === row.id}>

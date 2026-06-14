@@ -8,9 +8,9 @@ export function Button({
 }: React.ButtonHTMLAttributes<HTMLButtonElement> & { variant?: "primary" | "secondary" | "danger" | "ghost" }) {
   const variants = {
     primary: "bg-[#31DF48] text-black hover:brightness-95",
-    secondary: "border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 hover:bg-slate-50 dark:hover:bg-slate-800",
+    secondary: "border border-slate-200 bg-white text-slate-900 hover:bg-slate-50",
     danger: "bg-red-600 text-white hover:bg-red-700",
-    ghost: "text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800"
+    ghost: "text-slate-700 hover:bg-slate-100"
   };
   return (
     <button
@@ -36,17 +36,17 @@ export function LinkButton({ className, href, children }: { className?: string; 
 }
 
 export function Card({ className, ...props }: React.HTMLAttributes<HTMLDivElement>) {
-  return <div className={cn("rounded-[14px] border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 shadow-card", className)} {...props} />;
+  return <div className={cn("rounded-[14px] border border-slate-200 bg-white shadow-card", className)} {...props} />;
 }
 
 export function Input({ className, ...props }: React.InputHTMLAttributes<HTMLInputElement>) {
-  return <input className={cn("focus-ring h-10 w-full rounded-[10px] border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 text-sm", className)} {...props} />;
+  return <input className={cn("focus-ring h-10 w-full rounded-[10px] border border-slate-200 bg-white px-3 text-sm", className)} {...props} />;
 }
 
 export function Textarea({ className, ...props }: React.TextareaHTMLAttributes<HTMLTextAreaElement>) {
-  return <textarea className={cn("focus-ring min-h-24 w-full rounded-[10px] border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 py-2 text-sm", className)} {...props} />;
+  return <textarea className={cn("focus-ring min-h-24 w-full rounded-[10px] border border-slate-200 bg-white px-3 py-2 text-sm", className)} {...props} />;
 }
 
 export function Select({ className, ...props }: React.SelectHTMLAttributes<HTMLSelectElement>) {
-  return <select className={cn("focus-ring h-10 w-full rounded-[10px] border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 text-sm", className)} {...props} />;
+  return <select className={cn("focus-ring h-10 w-full rounded-[10px] border border-slate-200 bg-white px-3 text-sm", className)} {...props} />;
 }

@@ -112,17 +112,17 @@ export default async function ProductReviewPage({ params }: { params: Promise<{ 
     <AppShell>
       <div className="mb-6">
         <h1 className="text-2xl font-bold">{product.originalName}</h1>
-        <p className="mt-1 text-sm text-slate-600 dark:text-slate-300">SKU {product.sku ?? "-"} · Row ID {product.rowId}</p>
+        <p className="mt-1 text-sm text-slate-600">SKU {product.sku ?? "-"} · Row ID {product.rowId}</p>
       </div>
-      <div className="mb-6 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 p-4 shadow-soft">
+      <div className="mb-6 rounded-lg border border-slate-200 bg-white p-4 shadow-soft">
         <div className="flex flex-wrap items-center gap-3">
-          <p className="text-sm font-semibold text-slate-900 dark:text-slate-100">Revisao {currentIndex + 1 > 0 ? currentIndex + 1 : "-"} de {allProducts.length}</p>
-          <p className="text-sm text-slate-600 dark:text-slate-300">{pendingCount} produto{pendingCount === 1 ? "" : "s"} pendente{pendingCount === 1 ? "" : "s"}</p>
+          <p className="text-sm font-semibold text-slate-900">Revisao {currentIndex + 1 > 0 ? currentIndex + 1 : "-"} de {allProducts.length}</p>
+          <p className="text-sm text-slate-600">{pendingCount} produto{pendingCount === 1 ? "" : "s"} pendente{pendingCount === 1 ? "" : "s"}</p>
           {isPendingProduct ? (
             <SkipProductButton productId={product.id} />
           ) : (
             <a
-              className="inline-flex h-10 items-center gap-2 rounded-md border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-4 text-sm font-medium hover:bg-slate-50 dark:hover:bg-slate-800"
+              className="inline-flex h-10 items-center gap-2 rounded-md border border-slate-200 bg-white px-4 text-sm font-medium hover:bg-slate-50"
               href={nextPendingId ? `/products/${nextPendingId}` : "/dashboard"}
             >
               Proximo produto {nextPendingId ? "" : "(fila vazia)"}
@@ -136,7 +136,7 @@ export default async function ProductReviewPage({ params }: { params: Promise<{ 
             marketplaceUrl={linkedCandidate ? resolveCandidateMainLink(linkedCandidate) : ""}
             disabledReason={photoDisabledReason}
           />
-          <div className="h-2 min-w-48 flex-1 overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800">
+          <div className="h-2 min-w-48 flex-1 overflow-hidden rounded-full bg-slate-100">
             <div className="h-full rounded-full bg-slate-900" style={{ width: `${allProducts.length ? ((currentIndex + 1) / allProducts.length) * 100 : 0}%` }} />
           </div>
         </div>
@@ -154,17 +154,17 @@ export default async function ProductReviewPage({ params }: { params: Promise<{ 
               <h2 className="text-sm font-bold uppercase tracking-wide text-emerald-800">Anuncio em uso no cadastro</h2>
               {linkedCandidate ? (
                 <div className="mt-3 flex items-center gap-3">
-                  <div className="flex h-16 w-16 shrink-0 items-center justify-center overflow-hidden rounded-md border border-emerald-200 bg-white dark:bg-slate-900">
+                  <div className="flex h-16 w-16 shrink-0 items-center justify-center overflow-hidden rounded-md border border-emerald-200 bg-white">
                     {linkedCandidate.imageUrl ? (
                       // eslint-disable-next-line @next/next/no-img-element
                       <img src={linkedCandidate.imageUrl} alt="" className="h-full w-full object-contain" />
                     ) : (
-                      <span className="text-xs text-slate-400 dark:text-slate-500">sem foto</span>
+                      <span className="text-xs text-slate-400">sem foto</span>
                     )}
                   </div>
                   <div className="min-w-0">
-                    <p className="truncate font-semibold text-slate-900 dark:text-slate-100">{linkedCandidate.title ?? linkedCandidate.name ?? "Sem titulo"}</p>
-                    <p className="mt-0.5 text-xs text-slate-600 dark:text-slate-300">{candidateSourceLabel(linkedCandidate.sourceType)}</p>
+                    <p className="truncate font-semibold text-slate-900">{linkedCandidate.title ?? linkedCandidate.name ?? "Sem titulo"}</p>
+                    <p className="mt-0.5 text-xs text-slate-600">{candidateSourceLabel(linkedCandidate.sourceType)}</p>
                     {resolveCandidateMainLink(linkedCandidate) && (
                       <a className="mt-1 inline-block text-xs font-medium text-blue-700 hover:underline" href={resolveCandidateMainLink(linkedCandidate)} target="_blank" rel="noreferrer">
                         Abrir anuncio
@@ -173,7 +173,7 @@ export default async function ProductReviewPage({ params }: { params: Promise<{ 
                   </div>
                 </div>
               ) : (
-                <div className="mt-3 text-sm text-slate-700 dark:text-slate-300">
+                <div className="mt-3 text-sm text-slate-700">
                   <p>Sem anuncio vinculado; o cadastro usa apenas a descricao da fonte.</p>
                   {sourceUrl && (
                     <a className="mt-1 inline-block text-xs font-medium text-blue-700 hover:underline" href={sourceUrl} target="_blank" rel="noreferrer">
@@ -215,7 +215,7 @@ export default async function ProductReviewPage({ params }: { params: Promise<{ 
               {orderedCandidates.map((candidate) => (
                 <MercadoLivreCandidateCard key={candidate.id} productId={product.id} candidate={candidate} linked={candidate.id === linkedCandidate?.id} productGtin={product.gtin} linkIds={linkIds} />
               ))}
-              {product.candidates.length === 0 && <div className="rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 p-8 text-center text-sm text-slate-500 dark:text-slate-400">Nenhum candidato recebido do n8n.</div>}
+              {product.candidates.length === 0 && <div className="rounded-lg border border-slate-200 bg-white p-8 text-center text-sm text-slate-500">Nenhum candidato recebido do n8n.</div>}
             </div>
           </section>
         </div>

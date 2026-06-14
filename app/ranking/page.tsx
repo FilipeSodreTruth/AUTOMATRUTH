@@ -12,13 +12,13 @@ export default async function RankingPage() {
     <AppShell>
       <div className="mb-6">
         <h1 className="text-2xl font-bold">Ranking visual por nicho</h1>
-        <p className="mt-1 text-sm text-slate-600 dark:text-slate-300">Modulo preparado para receber mais vendidos via n8n.</p>
+        <p className="mt-1 text-sm text-slate-600">Modulo preparado para receber mais vendidos via n8n.</p>
       </div>
       <Card className="mb-6 p-5"><RankingSearch /></Card>
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         {results.map((item: any, index) => <RankingProductCard key={`${item.id ?? item.title ?? index}`} item={item} position={index + 1} />)}
       </div>
-      {results.length === 0 && <Card className="p-8 text-center text-sm text-slate-500 dark:text-slate-400">Nenhum ranking importado ainda.</Card>}
+      {results.length === 0 && <Card className="p-8 text-center text-sm text-slate-500">Nenhum ranking importado ainda.</Card>}
     </AppShell>
   );
 }

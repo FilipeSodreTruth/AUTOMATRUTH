@@ -36,10 +36,10 @@ export default async function ProductsPage({ searchParams }: { searchParams: Pro
     <AppShell>
       <div className="mb-6">
         <h1 className="text-2xl font-bold">Produtos</h1>
-        <p className="mt-1 text-sm text-slate-600 dark:text-slate-300">Revise produto por produto com rastreabilidade de decisoes.</p>
+        <p className="mt-1 text-sm text-slate-600">Revise produto por produto com rastreabilidade de decisoes.</p>
       </div>
       <div className="mb-4 flex flex-wrap gap-2">
-        {filters.map(([label, value]) => <Link key={label} className="rounded-full border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 py-2 text-sm font-medium hover:bg-slate-50 dark:hover:bg-slate-800" href={value ? `/products?filter=${value}` : "/products"}>{label}</Link>)}
+        {filters.map(([label, value]) => <Link key={label} className="rounded-full border border-slate-200 bg-white px-3 py-2 text-sm font-medium hover:bg-slate-50" href={value ? `/products?filter=${value}` : "/products"}>{label}</Link>)}
       </div>
       <ProductReviewTable products={products} />
     </AppShell>

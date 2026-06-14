@@ -14,8 +14,8 @@ export default async function ImportPage() {
     <AppShell>
       <div className="mb-6">
         <h1 className="text-2xl font-bold">Importar planilha</h1>
-        <p className="mt-1 text-sm text-slate-600 dark:text-slate-300">
-          Importando para o projeto <a className="font-semibold text-slate-900 dark:text-slate-100 hover:underline" href="/projects">{project.name}</a>. Cole os dados da planilha para buscar candidatos no Mercado Livre e criar a fila de revisao.
+        <p className="mt-1 text-sm text-slate-600">
+          Importando para o projeto <a className="font-semibold text-slate-900 hover:underline" href="/projects">{project.name}</a>. Cole os dados da planilha para buscar candidatos no Mercado Livre e criar a fila de revisao.
         </p>
       </div>
       <SpreadsheetImportForm />

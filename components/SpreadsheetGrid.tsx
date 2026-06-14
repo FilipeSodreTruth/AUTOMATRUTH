@@ -145,7 +145,7 @@ export function SpreadsheetGrid({ rows, onChange, onSourceChange }: { rows: Shee
     <div className="grid gap-3">
       <div className="flex flex-wrap items-center gap-2">
         <Button variant="secondary" onClick={pasteFromClipboard}><ClipboardPaste size={16} /> Colar planilha</Button>
-        <label className="inline-flex h-10 cursor-pointer items-center justify-center gap-2 rounded-[10px] border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-4 text-sm font-medium hover:bg-slate-50 dark:hover:bg-slate-800">
+        <label className="inline-flex h-10 cursor-pointer items-center justify-center gap-2 rounded-[10px] border border-slate-200 bg-white px-4 text-sm font-medium hover:bg-slate-50">
           <Upload size={16} /> Enviar CSV
           <input
             ref={fileInputRef}
@@ -159,7 +159,7 @@ export function SpreadsheetGrid({ rows, onChange, onSourceChange }: { rows: Shee
           />
         </label>
         <Button variant="secondary" onClick={() => setShowVariation(true)}><Layers size={16} /> Gerar variacoes</Button>
-        <div className="mx-1 h-6 w-px bg-slate-200 dark:bg-slate-700" />
+        <div className="mx-1 h-6 w-px bg-slate-200" />
         <Button variant="ghost" onClick={addRow}><Plus size={16} /> Linha</Button>
         <Button variant="ghost" onClick={() => setShowText((value) => !value)}>
           {showText ? <><Table2 size={16} /> Ver como grade</> : <><Code2 size={16} /> Ver como texto</>}
@@ -167,16 +167,16 @@ export function SpreadsheetGrid({ rows, onChange, onSourceChange }: { rows: Shee
         {rows.length > 0 && (
           <Button variant="ghost" className="text-red-600 hover:bg-red-50" onClick={clearAll}><Eraser size={16} /> Limpar</Button>
         )}
-        <span className="ml-auto text-sm text-slate-500 dark:text-slate-400">
+        <span className="ml-auto text-sm text-slate-500">
           {meaningful.length} linha(s){variationCount ? ` · ${variationCount} variacao(oes)` : ""}
         </span>
       </div>
 
-      {notice && <p className="text-sm text-slate-600 dark:text-slate-300">{notice}</p>}
+      {notice && <p className="text-sm text-slate-600">{notice}</p>}
 
       {showText ? (
         <textarea
-          className="focus-ring min-h-[320px] w-full resize-y rounded-[10px] border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 py-2 font-mono text-sm"
+          className="focus-ring min-h-[320px] w-full resize-y rounded-[10px] border border-slate-200 bg-white px-3 py-2 font-mono text-sm"
           value={rowsToTsv(rows)}
           onChange={(event) => {
             const parsed = parseTableToCanonical(event.target.value);
@@ -185,27 +185,27 @@ export function SpreadsheetGrid({ rows, onChange, onSourceChange }: { rows: Shee
           placeholder={REQUIRED_SPREADSHEET_COLUMNS.join("\t")}
         />
       ) : rows.length === 0 ? (
-        <div className="rounded-[10px] border-2 border-dashed border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-6 py-12 text-center">
-          <Table2 className="mx-auto mb-2 text-slate-400 dark:text-slate-500" size={28} />
-          <p className="text-sm font-medium text-slate-700 dark:text-slate-300">Cole, arraste ou envie um CSV</p>
-          <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">Ou adicione uma linha em branco / gere variacoes para comecar.</p>
+        <div className="rounded-[10px] border-2 border-dashed border-slate-200 bg-slate-50 px-6 py-12 text-center">
+          <Table2 className="mx-auto mb-2 text-slate-400" size={28} />
+          <p className="text-sm font-medium text-slate-700">Cole, arraste ou envie um CSV</p>
+          <p className="mt-1 text-sm text-slate-500">Ou adicione uma linha em branco / gere variacoes para comecar.</p>
           <div className="mt-4 flex flex-wrap justify-center gap-2">
             <Button variant="secondary" onClick={addRow}><Plus size={16} /> Adicionar linha</Button>
             <Button variant="secondary" onClick={() => setShowVariation(true)}><Layers size={16} /> Gerar variacoes</Button>
           </div>
         </div>
       ) : (
-        <div className="max-h-[60vh] overflow-auto rounded-[10px] border border-slate-200 dark:border-slate-700">
+        <div className="max-h-[60vh] overflow-auto rounded-[10px] border border-slate-200">
           <table className="border-collapse text-left text-sm">
-            <thead className="sticky top-0 z-10 bg-slate-100 dark:bg-slate-800 text-xs uppercase text-slate-500 dark:text-slate-400">
+            <thead className="sticky top-0 z-10 bg-slate-100 text-xs uppercase text-slate-500">
               <tr>
-                <th className="sticky left-0 z-20 w-10 border-b border-r border-slate-200 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 px-2 py-2 text-center">#</th>
+                <th className="sticky left-0 z-20 w-10 border-b border-r border-slate-200 bg-slate-100 px-2 py-2 text-center">#</th>
                 {REQUIRED_SPREADSHEET_COLUMNS.map((column) => (
-                  <th key={column} className="border-b border-r border-slate-200 dark:border-slate-700 px-2 py-2 font-semibold" style={{ minWidth: columnWidth(column) }} title={column}>
+                  <th key={column} className="border-b border-r border-slate-200 px-2 py-2 font-semibold" style={{ minWidth: columnWidth(column) }} title={column}>
                     {SHORT_LABELS[column] ?? column}
                   </th>
                 ))}
-                <th className="border-b border-slate-200 dark:border-slate-700 px-2 py-2" />
+                <th className="border-b border-slate-200 px-2 py-2" />
               </tr>
             </thead>
             <tbody>
@@ -214,11 +214,11 @@ export function SpreadsheetGrid({ rows, onChange, onSourceChange }: { rows: Shee
                 const isVariation = kind === "variation";
                 return (
                   <tr key={rowIndex} className={isVariation ? "bg-violet-50/40" : undefined}>
-                    <td className={`sticky left-0 z-10 border-b border-r border-slate-200 dark:border-slate-700 px-2 py-1 text-center text-xs text-slate-400 dark:text-slate-500 ${isVariation ? "bg-violet-50" : "bg-white dark:bg-slate-900"}`}>
+                    <td className={`sticky left-0 z-10 border-b border-r border-slate-200 px-2 py-1 text-center text-xs text-slate-400 ${isVariation ? "bg-violet-50" : "bg-white"}`}>
                       {isVariation ? <span title="Variacao" className="font-semibold text-violet-500">↳</span> : rowIndex + 1}
                     </td>
                     {REQUIRED_SPREADSHEET_COLUMNS.map((column, colIndex) => (
-                      <td key={column} className="border-b border-r border-slate-200 dark:border-slate-700 p-0" style={{ minWidth: columnWidth(column) }}>
+                      <td key={column} className="border-b border-r border-slate-200 p-0" style={{ minWidth: columnWidth(column) }}>
                         {column === TIPO_COLUMN ? (
                           <select
                             className="h-8 w-full border-0 bg-transparent px-2 text-sm outline-none focus:bg-blue-50"
@@ -239,11 +239,11 @@ export function SpreadsheetGrid({ rows, onChange, onSourceChange }: { rows: Shee
                         )}
                       </td>
                     ))}
-                    <td className="border-b border-slate-200 dark:border-slate-700 px-1 py-1 align-middle whitespace-nowrap">
-                      <button type="button" className="rounded p-1 text-slate-400 dark:text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800 hover:text-slate-700 dark:hover:text-slate-300" onClick={() => duplicateRow(rowIndex)} title="Duplicar linha" aria-label="Duplicar linha">
+                    <td className="border-b border-slate-200 px-1 py-1 align-middle whitespace-nowrap">
+                      <button type="button" className="rounded p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-700" onClick={() => duplicateRow(rowIndex)} title="Duplicar linha" aria-label="Duplicar linha">
                         <Copy size={14} />
                       </button>
-                      <button type="button" className="rounded p-1 text-slate-400 dark:text-slate-500 hover:bg-red-50 hover:text-red-600" onClick={() => deleteRow(rowIndex)} title="Remover linha" aria-label="Remover linha">
+                      <button type="button" className="rounded p-1 text-slate-400 hover:bg-red-50 hover:text-red-600" onClick={() => deleteRow(rowIndex)} title="Remover linha" aria-label="Remover linha">
                         <Trash2 size={14} />
                       </button>
                     </td>

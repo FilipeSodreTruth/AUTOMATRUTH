@@ -45,7 +45,7 @@ export function WorkflowActions({ firstPendingId, readyForAi, generatedCount }: 
       <div className="flex flex-col gap-4 xl:flex-row xl:items-center">
         <div className="mr-auto">
           <h2 className="text-base font-semibold">Fluxo de trabalho</h2>
-          <p className="mt-1 text-sm text-slate-600 dark:text-slate-300">Revise todos os produtos primeiro, depois gere textos em lote e baixe a planilha Bling.</p>
+          <p className="mt-1 text-sm text-slate-600">Revise todos os produtos primeiro, depois gere textos em lote e baixe a planilha Bling.</p>
         </div>
         <div className="flex flex-wrap gap-2">
           {firstPendingId ? (
@@ -66,7 +66,7 @@ export function WorkflowActions({ firstPendingId, readyForAi, generatedCount }: 
           </a>
         </div>
       </div>
-      {message && <p className="mt-3 text-sm font-medium text-slate-700 dark:text-slate-300">{message}</p>}
+      {message && <p className="mt-3 text-sm font-medium text-slate-700">{message}</p>}
     </Card>
   );
 }

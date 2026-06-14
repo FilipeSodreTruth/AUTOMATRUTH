@@ -67,7 +67,7 @@ export function CurationBatchBrowserSearch() {
           Todos
         </Button>
       </div>
-      <p className="text-xs text-slate-500 dark:text-slate-400">Voce escolhe o anuncio de cada produto; a captura e automatica. Requer a extensao Truth Pricing no Chrome.</p>
+      <p className="text-xs text-slate-500">Voce escolhe o anuncio de cada produto; a captura e automatica. Requer a extensao Truth Pricing no Chrome.</p>
       {error && <p className="text-xs text-red-600">{error}</p>}
     </div>
   );

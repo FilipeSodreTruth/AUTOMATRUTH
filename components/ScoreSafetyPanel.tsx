@@ -19,13 +19,13 @@ export function ScoreSafetyPanel({ product, candidate }: { product: ProductRevie
         <Info title="Conflitos" value={formatList(fromJsonString(candidate?.conflicts, []))} />
         <Info title="Avisos" value={formatList(fromJsonString(candidate?.warnings, []))} />
       </div>
-      <div className="mt-4 rounded-md border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 p-3 text-sm font-medium text-slate-800 dark:text-slate-200">{recommendation}</div>
+      <div className="mt-4 rounded-md border border-slate-200 bg-slate-50 p-3 text-sm font-medium text-slate-800">{recommendation}</div>
     </Card>
   );
 }
 
 function Info({ title, value }: { title: string; value: string }) {
-  return <div><p className="text-xs font-semibold uppercase text-slate-500 dark:text-slate-400">{title}</p><p className="mt-1 text-slate-800 dark:text-slate-200">{value}</p></div>;
+  return <div><p className="text-xs font-semibold uppercase text-slate-500">{title}</p><p className="mt-1 text-slate-800">{value}</p></div>;
 }
 
 function formatList(value: unknown) {

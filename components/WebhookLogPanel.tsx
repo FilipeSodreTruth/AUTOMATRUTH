@@ -14,21 +14,21 @@ export function WebhookLogPanel({ logs }: { logs: WebhookLog[] }) {
           const response = fromJsonString<Record<string, any>>(log.response, {});
           const summary = summarizeWebhook(log, payload, response);
           return (
-            <details key={log.id} className="rounded-md border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 p-3">
+            <details key={log.id} className="rounded-md border border-slate-200 bg-white p-3">
               <summary className="cursor-pointer list-none">
                 <div className="flex flex-wrap items-center gap-2 text-sm">
                   {summary.ok ? <CheckCircle2 size={16} className="text-emerald-600" /> : <AlertCircle size={16} className="text-red-600" />}
-                  <span className="font-semibold text-slate-900 dark:text-slate-100">{log.type}</span>
-                  <span className="text-slate-500 dark:text-slate-400">{log.direction}</span>
+                  <span className="font-semibold text-slate-900">{log.type}</span>
+                  <span className="text-slate-500">{log.direction}</span>
                   <span className={summary.ok ? "rounded-full bg-emerald-50 px-2 py-0.5 text-xs font-semibold text-emerald-800" : "rounded-full bg-red-50 px-2 py-0.5 text-xs font-semibold text-red-800"}>{summary.status}</span>
-                  <span className="ml-auto text-xs text-slate-500 dark:text-slate-400">{shortDate(log.createdAt)}</span>
+                  <span className="ml-auto text-xs text-slate-500">{shortDate(log.createdAt)}</span>
                 </div>
                 {summary.items.length > 0 && (
                   <div className="mt-3 grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
                     {summary.items.map((item) => (
-                      <div key={item.label} className="rounded-md bg-slate-50 dark:bg-slate-800 px-3 py-2">
-                        <p className="text-xs font-semibold uppercase text-slate-500 dark:text-slate-400">{item.label}</p>
-                        <p className="mt-1 text-sm font-semibold text-slate-900 dark:text-slate-100">{item.value}</p>
+                      <div key={item.label} className="rounded-md bg-slate-50 px-3 py-2">
+                        <p className="text-xs font-semibold uppercase text-slate-500">{item.label}</p>
+                        <p className="mt-1 text-sm font-semibold text-slate-900">{item.value}</p>
                       </div>
                     ))}
                   </div>
@@ -38,7 +38,7 @@ export function WebhookLogPanel({ logs }: { logs: WebhookLog[] }) {
             </details>
           );
         })}
-        {logs.length === 0 && <p className="text-sm text-slate-500 dark:text-slate-400">Nenhum webhook registrado para este produto.</p>}
+        {logs.length === 0 && <p className="text-sm text-slate-500">Nenhum webhook registrado para este produto.</p>}
       </div>
     </Card>
   );

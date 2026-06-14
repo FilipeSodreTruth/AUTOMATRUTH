@@ -134,18 +134,18 @@ export function VariationBuilder({ onAppendRows, onClose }: { onAppendRows: (row
   return (
     <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-slate-900/50 p-4 sm:p-8" onClick={onClose}>
       <div
-        className="w-full max-w-5xl rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 p-5 shadow-xl"
+        className="w-full max-w-5xl rounded-xl border border-slate-200 bg-white p-5 shadow-xl"
         onClick={(event) => event.stopPropagation()}
       >
         <div className="mb-4 flex items-center gap-2">
           <Layers size={18} />
           <h2 className="mr-auto text-base font-semibold">Gerar variacoes</h2>
-          <button type="button" className="rounded-md p-1 text-slate-400 dark:text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800 hover:text-slate-700 dark:hover:text-slate-300" onClick={onClose} aria-label="Fechar">
+          <button type="button" className="rounded-md p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-700" onClick={onClose} aria-label="Fechar">
             <X size={18} />
           </button>
         </div>
 
-        <p className="mb-2 text-xs font-semibold uppercase text-slate-500 dark:text-slate-400">Produto principal (o anuncio)</p>
+        <p className="mb-2 text-xs font-semibold uppercase text-slate-500">Produto principal (o anuncio)</p>
         <div className="mb-2 grid gap-2 sm:grid-cols-4">
           <Input value={parent.sku} onChange={(e) => setParentField("sku", e.target.value)} placeholder="SKU do pai *" />
           <Input className="sm:col-span-3" value={parent.nome} onChange={(e) => setParentField("nome", e.target.value)} placeholder="Nome do produto (sem cor/tamanho) *" />
@@ -169,9 +169,9 @@ export function VariationBuilder({ onAppendRows, onClose }: { onAppendRows: (row
         />
 
         <div className="mb-2 flex flex-wrap items-center gap-2">
-          <p className="text-xs font-semibold uppercase text-slate-500 dark:text-slate-400">Atributos da variacao:</p>
+          <p className="text-xs font-semibold uppercase text-slate-500">Atributos da variacao:</p>
           {attrKeys.map((key) => (
-            <span key={key} className="inline-flex items-center gap-1 rounded-full bg-slate-100 dark:bg-slate-800 px-2.5 py-1 text-xs font-semibold text-slate-700 dark:text-slate-300">
+            <span key={key} className="inline-flex items-center gap-1 rounded-full bg-slate-100 px-2.5 py-1 text-xs font-semibold text-slate-700">
               {key}
               {attrKeys.length > 1 && (
                 <button type="button" onClick={() => removeKey(key)} aria-label={`Remover ${key}`}>
@@ -184,8 +184,8 @@ export function VariationBuilder({ onAppendRows, onClose }: { onAppendRows: (row
           <Button variant="ghost" className="h-8 px-2 text-xs" onClick={addKey}><Plus size={13} /> Atributo</Button>
         </div>
 
-        <div className="mb-3 flex flex-wrap items-end gap-2 rounded-md border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 p-3">
-          <p className="w-full text-xs text-slate-500 dark:text-slate-400">Gerar grade (opcional): liste os valores separados por virgula e gere as combinacoes — depois ajuste os SKUs.</p>
+        <div className="mb-3 flex flex-wrap items-end gap-2 rounded-md border border-slate-200 bg-slate-50 p-3">
+          <p className="w-full text-xs text-slate-500">Gerar grade (opcional): liste os valores separados por virgula e gere as combinacoes — depois ajuste os SKUs.</p>
           {attrKeys.map((key) => (
             <Input
               key={key}
@@ -198,9 +198,9 @@ export function VariationBuilder({ onAppendRows, onClose }: { onAppendRows: (row
           <Button variant="secondary" className="h-9" onClick={generateGrid}><Wand2 size={14} /> Gerar combinacoes</Button>
         </div>
 
-        <div className="overflow-auto rounded-md border border-slate-200 dark:border-slate-700">
+        <div className="overflow-auto rounded-md border border-slate-200">
           <table className="w-full min-w-[680px] text-left text-sm">
-            <thead className="bg-slate-100 dark:bg-slate-800 text-xs uppercase text-slate-500 dark:text-slate-400">
+            <thead className="bg-slate-100 text-xs uppercase text-slate-500">
               <tr>
                 <th className="px-2 py-2">SKU da variacao *</th>
                 {attrKeys.map((key) => <th key={key} className="px-2 py-2">{key}</th>)}
@@ -210,7 +210,7 @@ export function VariationBuilder({ onAppendRows, onClose }: { onAppendRows: (row
                 <th className="px-2 py-2" />
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+            <tbody className="divide-y divide-slate-100">
               {rows.map((row, index) => (
                 <tr key={index}>
                   <td className="px-2 py-1.5"><Input className="h-8 text-xs" value={row.sku} onChange={(e) => setRowValue(index, { sku: e.target.value })} placeholder="SKU do cliente" /></td>
@@ -223,7 +223,7 @@ export function VariationBuilder({ onAppendRows, onClose }: { onAppendRows: (row
                   <td className="px-2 py-1.5"><Input className="h-8 w-24 text-xs" value={row.preco} onChange={(e) => setRowValue(index, { preco: e.target.value })} /></td>
                   <td className="px-2 py-1.5"><Input className="h-8 w-32 text-xs" value={row.gtin} onChange={(e) => setRowValue(index, { gtin: e.target.value })} /></td>
                   <td className="px-2 py-1.5 text-right">
-                    <button type="button" className="text-slate-400 dark:text-slate-500 hover:text-red-600" onClick={() => setRows((prev) => prev.filter((_, i) => i !== index))} aria-label="Remover linha">
+                    <button type="button" className="text-slate-400 hover:text-red-600" onClick={() => setRows((prev) => prev.filter((_, i) => i !== index))} aria-label="Remover linha">
                       <Trash2 size={14} />
                     </button>
                   </td>
