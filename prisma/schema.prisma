@@ -93,6 +93,30 @@ model ProductReview {
   aiGenerations      AiGeneration[]
   exports            ExportStatus[]
   webhookLogs        WebhookLog[]
+  images             ProductImage[]
+}
+
+// Imagem de marketplace gerada pela IA (Codex) para um produto. Uma linha por
+// slot do conjunto (1-fundo-branco, 2-especificacoes, 3-avaliacoes, 4-ambientada).
+// O arquivo vive no Supabase Storage; aqui guardamos o caminho/URL e o status
+// de revisao humana antes de publicar no ERP.
+model ProductImage {
+  id              String        @id @default(cuid())
+  productReviewId String
+  slot            String        // 1-fundo-branco | 2-especificacoes | 3-avaliacoes | 4-ambientada
+  label           String?
+  status          String        @default("pending_review") // generating | pending_review | approved | rejected
+  storagePath     String?       // caminho dentro do bucket
+  publicUrl       String?
+  refImageUrl     String?       // foto de referencia usada (foto principal do anuncio vinculado)
+  promptUsed      String?
+  error           String?
+  createdAt       DateTime      @default(now())
+  updatedAt       DateTime      @updatedAt
+  productReview   ProductReview @relation(fields: [productReviewId], references: [id], onDelete: Cascade)
+
+  @@unique([productReviewId, slot])
+  @@index([productReviewId])
 }
 
 model MercadoLivreCandidate {

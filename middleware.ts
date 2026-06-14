@@ -7,6 +7,8 @@ import { SESSION_COOKIE, verifyToken } from "@/lib/auth-token";
 // - rotas de callback da extensao Chrome: validadas por token proprio na query.
 const PUBLIC_PATHS = new Set(["/login", "/api/auth/login", "/api/ml/oauth/callback", "/api/bling/oauth/callback"]);
 const EXTENSION_PATHS = new Set(["/api/pricing/competitors/browser-search", "/api/curation/browser-source"]);
+// Rotas do robo de imagens (roda no PC do cliente): token proprio na query, scope "robot".
+const ROBOT_PATHS = new Set(["/api/images/pending", "/api/images/upload"]);
 
 export async function middleware(request: NextRequest) {
   const { pathname } = request.nextUrl;
@@ -19,6 +21,16 @@ export async function middleware(request: NextRequest) {
     if (payload?.scope === "extension") return NextResponse.next();
     return NextResponse.json(
       { ok: false, error: "Token da extensao invalido ou expirado. Volte ao app e monte a fila novamente." },
+      { status: 401 }
+    );
+  }
+
+  if (ROBOT_PATHS.has(pathname)) {
+    const token = request.nextUrl.searchParams.get("token") || "";
+    const payload = await verifyToken(token);
+    if (payload?.scope === "robot") return NextResponse.next();
+    return NextResponse.json(
+      { ok: false, error: "Token do robo invalido ou expirado. Gere outro em /api/images/robot-token." },
       { status: 401 }
     );
   }

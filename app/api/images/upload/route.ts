@@ -1,0 +1,75 @@
+import { NextRequest, NextResponse } from "next/server";
+import { verifyToken } from "@/lib/auth-token";
+import { prisma } from "@/lib/prisma";
+import { uploadImage } from "@/lib/supabase-storage";
+
+export const dynamic = "force-dynamic";
+
+const VALID_SLOTS = new Set(["1-fundo-branco", "2-especificacoes", "3-avaliacoes", "4-ambientada"]);
+
+// O robo devolve uma imagem gerada (PNG em base64). Sobe pro Supabase Storage e
+// registra/atualiza a ProductImage com status "pending_review" (revisao humana).
+// Auth: token scope "robot" na query.
+export async function POST(request: NextRequest) {
+  const token = request.nextUrl.searchParams.get("token") || "";
+  const payload = await verifyToken(token);
+  if (payload?.scope !== "robot" || !payload.projectId) {
+    return NextResponse.json({ ok: false, error: "Token do robo invalido." }, { status: 401 });
+  }
+
+  let body: any;
+  try {
+    body = await request.json();
+  } catch {
+    return NextResponse.json({ ok: false, error: "Corpo JSON invalido." }, { status: 400 });
+  }
+
+  const productId = String(body?.productId || "").trim();
+  const slot = String(body?.slot || "").trim();
+  const imageBase64 = String(body?.imageBase64 || "");
+  if (!productId || !VALID_SLOTS.has(slot) || !imageBase64) {
+    return NextResponse.json(
+      { ok: false, error: "Informe productId, slot valido (1-fundo-branco...4-ambientada) e imageBase64." },
+      { status: 400 }
+    );
+  }
+
+  // Garante que o produto existe e pertence ao projeto do token.
+  const product = await prisma.productReview.findUnique({ where: { id: productId }, select: { id: true, projectId: true } });
+  if (!product || product.projectId !== payload.projectId) {
+    return NextResponse.json({ ok: false, error: "Produto nao encontrado neste projeto." }, { status: 404 });
+  }
+
+  // base64 -> bytes (aceita data URL "data:image/png;base64,....").
+  const base64 = imageBase64.includes(",") ? imageBase64.slice(imageBase64.indexOf(",") + 1) : imageBase64;
+  const bytes = new Uint8Array(Buffer.from(base64, "base64"));
+  if (!bytes.length) {
+    return NextResponse.json({ ok: false, error: "imageBase64 vazio ou invalido." }, { status: 400 });
+  }
+
+  const storagePath = `${payload.projectId}/${productId}/${slot}.png`;
+  let publicUrl: string;
+  try {
+    ({ publicUrl } = await uploadImage(storagePath, bytes, "image/png"));
+  } catch (error: any) {
+    return NextResponse.json({ ok: false, error: error?.message || "Falha no upload." }, { status: 502 });
+  }
+
+  const data = {
+    label: body?.label ? String(body.label) : null,
+    status: "pending_review",
+    storagePath,
+    publicUrl,
+    refImageUrl: body?.refImageUrl ? String(body.refImageUrl) : null,
+    promptUsed: body?.promptUsed ? String(body.promptUsed) : null,
+    error: null
+  };
+
+  const image = await prisma.productImage.upsert({
+    where: { productReviewId_slot: { productReviewId: productId, slot } },
+    create: { productReviewId: productId, slot, ...data },
+    update: data
+  });
+
+  return NextResponse.json({ ok: true, image: { id: image.id, slot, publicUrl } });
+}

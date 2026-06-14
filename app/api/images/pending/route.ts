@@ -1,0 +1,56 @@
+import { NextRequest, NextResponse } from "next/server";
+import { verifyToken } from "@/lib/auth-token";
+import { candidateImageUrls } from "@/lib/candidate-media";
+import { prisma } from "@/lib/prisma";
+
+export const dynamic = "force-dynamic";
+
+function stripHtml(html: string | null | undefined) {
+  return String(html || "")
+    .replace(/<[^>]+>/g, " ")
+    .replace(/&nbsp;/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+// Lista produtos do projeto que tem anuncio vinculado COM foto e ainda nao tem
+// imagens geradas. O robo (PC do cliente) consome esta rota para saber o que gerar.
+// Auth: token scope "robot" na query (validado tambem no middleware).
+export async function GET(request: NextRequest) {
+  const token = request.nextUrl.searchParams.get("token") || "";
+  const payload = await verifyToken(token);
+  if (payload?.scope !== "robot" || !payload.projectId) {
+    return NextResponse.json({ ok: false, error: "Token do robo invalido." }, { status: 401 });
+  }
+
+  const products = await prisma.productReview.findMany({
+    where: { projectId: payload.projectId, relationType: { not: "variation" } },
+    include: {
+      candidates: true,
+      decisions: { orderBy: { createdAt: "desc" }, take: 1 },
+      aiGenerations: { orderBy: { createdAt: "desc" }, take: 1 },
+      images: { select: { id: true } }
+    },
+    orderBy: { createdAt: "asc" }
+  });
+
+  const pending = [];
+  for (const product of products) {
+    if (product.images.length > 0) continue; // ja tem imagens geradas
+    const latestDecision = product.decisions[0];
+    const linked = latestDecision?.candidateId
+      ? product.candidates.find((c) => c.id === latestDecision.candidateId)
+      : null;
+    if (!linked) continue; // sem anuncio vinculado -> sem foto -> pula
+    const refImageUrl = candidateImageUrls(linked)[0];
+    if (!refImageUrl) continue; // anuncio vinculado sem foto -> pula
+
+    const ai = product.aiGenerations[0];
+    const title = (ai?.titleSeo || product.originalName || "Produto").trim();
+    const desc = (stripHtml(ai?.descriptionHtml) || [product.brand, product.sku].filter(Boolean).join(" ")).slice(0, 800);
+
+    pending.push({ id: product.id, sku: product.sku, title, desc, refImageUrl });
+  }
+
+  return NextResponse.json({ ok: true, projectId: payload.projectId, count: pending.length, products: pending });
+}

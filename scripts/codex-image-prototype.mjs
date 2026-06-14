@@ -47,7 +47,7 @@ const images = String(args.image || "").split(",").map((s) => s.trim()).filter(B
 const title = String(args.title || "Produto");
 const desc = String(args.desc || "");
 const outDir = resolve(String(args.out || "./codex-output"));
-const codexExtra = String(args["codex-args"] || "--full-auto").split(" ").filter(Boolean);
+const codexExtra = String(args["codex-args"] || "--dangerously-bypass-approvals-and-sandbox").split(" ").filter(Boolean);
 const dry = Boolean(args.dry);
 
 if (!images.length) {
@@ -58,24 +58,63 @@ for (const img of images) {
   if (!existsSync(img)) { console.error(`ERRO: imagem nao encontrada: ${img}`); process.exit(1); }
 }
 
-// Prompt de foto de marketplace (espelha o buildPhotoPrompt do app).
-function buildPrompt() {
+// Blocos compartilhados por todas as imagens (fidelidade + regras gerais).
+const FIDELITY = [
+  "Fidelidade obrigatoria ao produto:",
+  "- Mantenha exatamente o mesmo produto da(s) foto(s) de referencia: mesma cor, formato, proporcao, material, textura, acabamento, embalagem, rotulo, tampa e a mesma quantidade de itens.",
+  "- Nao redesenhar, nao deformar, nao trocar cor, nao alterar rotulo, nao criar nova versao e nao adicionar acessorios inexistentes.",
+  "- Nao inventar informacoes tecnicas, medidas, textos ou funcionalidades que nao estejam na descricao.",
+].join("\n");
+
+const COMMON_RULES = [
+  "Regras gerais:",
+  "- Imagem individual em formato 1:1 (quadrada), fotorrealista, com aparencia de anuncio premium de marketplace (Mercado Livre, Shopee, Amazon).",
+  "- NUNCA juntar varias imagens em uma so: sem montagem, colagem, grade, carrossel ou painel.",
+  "- Sem preco, sem R$, sem desconto, sem % OFF, sem 'De/Por', sem selo promocional.",
+  "- Use a ferramenta built-in image_gen e SALVE o arquivo PNG gerado.",
+].join("\n");
+
+// As 4 imagens do conjunto (espelha o padrao de criativos do cliente).
+const IMAGE_SET = [
+  {
+    key: "1-fundo-branco",
+    label: "Foto principal (fundo branco)",
+    objective: "Foto principal de marketplace com fundo branco puro ou cinza muito claro. Produto centralizado, ocupando entre 60% e 80% do quadro. Sem texto e sem elementos adicionais. Enquadramento frontal ou 3/4 frontal, lente 50mm, foco nitido, iluminacao de estudio suave com sombras leves e realistas.",
+  },
+  {
+    key: "2-especificacoes",
+    label: "Especificacoes e beneficios",
+    objective: "Imagem de especificacoes e beneficios com o produto em destaque e blocos limpos de informacao ao redor. Usar APENAS dados reais da descricao informada. Texto em portugues correto, frases curtas, icones simples, alto contraste, sem cobrir o produto. Nao inventar caracteristicas.",
+  },
+  {
+    key: "3-avaliacoes",
+    label: "Prova social (avaliacoes)",
+    objective: "Imagem de prova social com cards de avaliacoes positivas em portugues. NAO usar rostos, fotos de clientes ou avatares humanos realistas. Usar estrelas, iniciais, circulos abstratos ou icones neutros. Produto em destaque, layout limpo e confiavel.",
+  },
+  {
+    key: "4-ambientada",
+    label: "Foto ambientada (lifestyle)",
+    objective: "Foto ambientada realista mostrando o produto em um ambiente coerente de uso, em escala real e proporcional aos objetos proximos. Sem texto. Luz natural ou estudio suave. Manter embalagem, rotulo, cor, textura, formato e proporcao fieis a foto original.",
+  },
+];
+
+// Monta o prompt completo de uma das imagens do conjunto.
+function buildPrompt(img) {
   return [
-    "Gere UMA foto de marketplace para o produto abaixo usando as imagens de referencia anexadas.",
-    "Use a ferramenta de geracao de imagem (image_gen) e SALVE o arquivo PNG gerado.",
+    "Voce e um diretor de arte especialista em criativos de alta conversao para marketplace.",
     "",
-    "Regras:",
-    "- Use as fotos anexadas como referencia visual fiel do produto.",
-    "- Nao altere marca, modelo, cor, formato ou detalhes que aparecem nas fotos.",
-    "- Nao invente acessorios, embalagem, medidas, textos ou funcionalidades.",
-    "- Imagem limpa e realista, fundo branco/neutro de e-commerce, produto centralizado.",
-    "- Na duvida sobre um detalhe, mantenha fiel ao produto das fotos.",
+    "Objetivo desta imagem:",
+    img.objective,
     "",
-    `Titulo: ${title}`,
-    "Descricao:",
+    FIDELITY,
+    "",
+    COMMON_RULES,
+    "",
+    `Titulo do produto: ${title}`,
+    "Descricao / informacoes:",
     desc || "Nao informada",
     "",
-    `Fotos de referencia anexadas: ${images.length}.`
+    `Fotos de referencia anexadas: ${images.length}. Use-as como referencia visual absoluta do produto.`,
   ].join("\n");
 }
 
@@ -104,40 +143,58 @@ function listPngs(dir, sinceMs, acc = []) {
 }
 
 const codexBin = process.env.CODEX_BIN || "codex";
-const cmdArgs = ["exec", ...codexExtra, "--image", images.join(","), buildPrompt()];
+// IMPORTANTE: nesta versao do Codex (>=0.137) a flag --image e variadica e
+// "engole" qualquer positional que venha depois (inclusive o prompt). Por isso
+// o prompt vai pelo STDIN e o --image fica so com os arquivos.
+const cmdArgs = ["exec", ...codexExtra, "--image", ...images];
 
-console.log("== Comando ==");
-console.log([codexBin, ...cmdArgs.slice(0, -1), `"<prompt ${buildPrompt().length} chars>"`].join(" "));
+console.log(`== Gerando ${IMAGE_SET.length} imagens para: ${title} ==`);
+console.log("== Comando base ==", `echo "<prompt>" | ${[codexBin, ...cmdArgs].join(" ")}`);
 console.log("== Fotos de referencia ==", images.join(", "));
 
-if (dry) { console.log("\n(--dry) nao executado."); process.exit(0); }
-
-const startMs = Date.now() - 2000; // margem
-console.log("\nRodando Codex (pode levar 10-40s)...");
-const res = spawnSync(codexBin, cmdArgs, { stdio: "inherit", encoding: "utf8" });
-
-if (res.error) {
-  console.error("\nERRO ao chamar o Codex:", res.error.message);
-  console.error("Confira se o 'codex' esta no PATH e logado. Ajuste --codex-args se preciso.");
-  process.exit(1);
-}
-
-// Procura PNGs novos criados depois do inicio.
-let found = [];
-for (const dir of generatedImageDirs()) found = found.concat(listPngs(dir, startMs));
-found.sort((a, b) => b.mtimeMs - a.mtimeMs);
-
-if (!found.length) {
-  console.log("\nNenhum PNG novo encontrado em ~/.codex/generated_images.");
-  console.log("Pode ser que sua versao salve em outro lugar, ou o image_gen nao rodou.");
-  console.log("Me manda a saida acima (o que o Codex respondeu) que a gente calibra o caminho.");
-  process.exit(2);
+if (dry) {
+  for (const img of IMAGE_SET) console.log(`\n[${img.key}] ${img.label} (${buildPrompt(img).length} chars)`);
+  console.log("\n(--dry) nao executado.");
+  process.exit(0);
 }
 
 mkdirSync(outDir, { recursive: true });
-const newest = found[0];
-const dest = join(outDir, `gerada-${basename(newest.path)}`);
-copyFileSync(newest.path, dest);
-console.log(`\n✔ Imagem gerada: ${newest.path}`);
-console.log(`✔ Copiada para: ${dest}`);
+const results = [];
+
+// Gera as 4 imagens, uma de cada vez (image_gen faz 1 imagem por chamada).
+for (const img of IMAGE_SET) {
+  console.log(`\n=== ${img.label} [${img.key}] - rodando Codex (10-40s)...`);
+  const startMs = Date.now() - 2000; // margem
+  const res = spawnSync(codexBin, cmdArgs, {
+    input: buildPrompt(img), stdio: ["pipe", "inherit", "inherit"], encoding: "utf8",
+  });
+
+  if (res.error) {
+    console.error(`ERRO ao chamar o Codex (${img.key}):`, res.error.message);
+    results.push({ ...img, ok: false });
+    continue;
+  }
+
+  // Procura o PNG mais novo criado depois do inicio desta imagem.
+  let found = [];
+  for (const dir of generatedImageDirs()) found = found.concat(listPngs(dir, startMs));
+  found.sort((a, b) => b.mtimeMs - a.mtimeMs);
+
+  if (!found.length) {
+    console.log(`(${img.key}) nenhum PNG novo encontrado - image_gen pode nao ter rodado.`);
+    results.push({ ...img, ok: false });
+    continue;
+  }
+
+  const newest = found[0];
+  const dest = join(outDir, `${img.key}.png`);
+  copyFileSync(newest.path, dest);
+  console.log(`✔ ${img.label}: ${dest}`);
+  results.push({ ...img, ok: true, dest });
+}
+
+const okCount = results.filter((r) => r.ok).length;
+console.log(`\n==== Resumo: ${okCount}/${IMAGE_SET.length} imagens em ${outDir} ====`);
+for (const r of results) console.log(`  ${r.ok ? "✔" : "✗"} ${r.key}${r.ok ? "" : " (falhou)"}`);
+process.exit(okCount === IMAGE_SET.length ? 0 : 2);
 console.log(`(${found.length} PNG(s) novo(s) detectado(s))`);

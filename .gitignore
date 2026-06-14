@@ -7,3 +7,10 @@ prisma/dev.db-journal
 tsconfig.tsbuildinfo
 .claude/settings.local.json
 .DS_Store
+
+# Artefatos locais do robo de imagens (Codex)
+codex-output/
+generated_images/
+ref.png
+ref*.png
+ref*.jpg

@@ -2,8 +2,9 @@
 // middleware edge e no runtime Node). Formato: base64url(json).base64url(hmac).
 
 export type TokenPayload = {
-  scope: "session" | "extension";
-  sub?: string;
+  scope: "session" | "extension" | "robot";
+  sub?: string; // userId (dono), usado pelo robo de imagens
+  projectId?: string; // projeto alvo, usado pelo robo de imagens
   exp: number; // epoch em segundos
 };
 
