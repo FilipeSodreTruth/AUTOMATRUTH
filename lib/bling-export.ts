@@ -110,7 +110,7 @@ export function buildBlingRow(product: ExportProduct, parentPrice: unknown = "",
         ? product.originalName.trim()
         : `Modelo:${variationAttributeValue(nameDiffFromParent(product.originalName, parentName))}`
       : title,
-    Unidade: normalizeUnit(sheet.Unidade),
+    Unidade: "UN", // regra do cliente: sempre UN
     NCM: product.ncm || sheet.NCM || "",
     Origem: "",
     "Preço": formatBrazilianPrice(
@@ -215,14 +215,6 @@ function variationAttributeValue(name: unknown) {
 // "kg", "g", "cm" e qualquer outra letra ("0,750 kg" -> "0,750").
 function numericOnly(value: unknown) {
   return String(value ?? "").replace(/[^\d.,-]/g, "").trim();
-}
-
-// Unidade no Bling deve ser "UN" (codigo), nao a palavra "Unidade". Mantem outras
-// unidades reais (ex.: "Kg", "Cx") quando informadas.
-function normalizeUnit(value: unknown) {
-  const unit = String(value ?? "").trim();
-  if (!unit || /^unidade$/i.test(unit) || /^un$/i.test(unit)) return "UN";
-  return unit;
 }
 
 function csvCell(value: unknown) {
