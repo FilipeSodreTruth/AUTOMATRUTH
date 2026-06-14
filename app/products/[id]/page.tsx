@@ -93,8 +93,23 @@ export default async function ProductReviewPage({ params }: { params: Promise<{ 
     linkIds.includes(String(item.mlProductId ?? "")) ||
     linkIds.includes(String(item.mlItemId ?? "")) ||
     (productGtinDigits.length >= 8 && onlyDigits(item.gtin) === productGtinDigits);
+  // Deduplica candidatos que sao o MESMO anuncio (mesmo MLB), achado por caminhos
+  // diferentes (link/catalogo, GTIN, nome): mantem o vinculado, senao o de maior score.
+  const candKey = (item: (typeof product.candidates)[number]) =>
+    String(item.mlItemId || item.mlProductId || "").trim() || `__${item.id}`;
+  const bestByKey = new Map<string, (typeof product.candidates)[number]>();
+  for (const item of product.candidates) {
+    const key = candKey(item);
+    const current = bestByKey.get(key);
+    if (!current) {
+      bestByKey.set(key, item);
+    } else if (current.id !== linkedCandidate?.id && (item.id === linkedCandidate?.id || (item.score ?? -1) > (current.score ?? -1))) {
+      bestByKey.set(key, item);
+    }
+  }
+  const uniqueCandidates = [...bestByKey.values()];
   // Matches fortes (link/GTIN) sobem ao topo, mantendo ordem por score (sort estavel).
-  const rest = (linkedCandidate ? product.candidates.filter((item) => item.id !== linkedCandidate.id) : [...product.candidates])
+  const rest = (linkedCandidate ? uniqueCandidates.filter((item) => item.id !== linkedCandidate.id) : [...uniqueCandidates])
     .sort((a, b) => (isStrongMatch(b) ? 1 : 0) - (isStrongMatch(a) ? 1 : 0));
   const orderedCandidates = linkedCandidate ? [linkedCandidate, ...rest] : rest;
   const decisionAllowsAi = ["confirmed", "partial_reference", "visual_reference", "manual_source"].includes(
@@ -289,7 +304,7 @@ export default async function ProductReviewPage({ params }: { params: Promise<{ 
               {orderedCandidates.map((candidate) => (
                 <MercadoLivreCandidateCard key={candidate.id} productId={product.id} candidate={candidate} linked={candidate.id === linkedCandidate?.id} productGtin={product.gtin} linkIds={linkIds} />
               ))}
-              {product.candidates.length === 0 && <div className="rounded-lg border border-slate-200 bg-white p-8 text-center text-sm text-slate-500">Nenhum candidato recebido do n8n.</div>}
+              {orderedCandidates.length === 0 && <div className="rounded-lg border border-slate-200 bg-white p-8 text-center text-sm text-slate-500">Nenhum candidato recebido do n8n.</div>}
             </div>
           </section>
           <ScoreSafetyPanel product={product} candidate={selectedCandidate} />
