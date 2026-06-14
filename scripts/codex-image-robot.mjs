@@ -92,8 +92,12 @@ for (const product of products) {
     continue;
   }
 
-  // 3. Gera as 4 imagens e devolve cada uma pro app.
-  for (const img of IMAGE_SET) {
+  // 3. Gera so os slots que faltam (retoma rodada interrompida) e devolve cada um.
+  const wanted = Array.isArray(product.slots) && product.slots.length
+    ? IMAGE_SET.filter((i) => product.slots.includes(i.key))
+    : IMAGE_SET;
+  console.log(`  (${wanted.length} de ${IMAGE_SET.length} slots a gerar)`);
+  for (const img of wanted) {
     console.log(`  - ${img.label} [${img.key}] gerando...`);
     const prompt = buildPrompt(img, { title: product.title, desc: product.desc, imageCount: 1 });
     const gen = runCodexImage({ images: [refPath], prompt });

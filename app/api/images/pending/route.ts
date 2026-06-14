@@ -5,6 +5,9 @@ import { prisma } from "@/lib/prisma";
 
 export const dynamic = "force-dynamic";
 
+// Os 4 slots do conjunto (mesma ordem do robo / codex-image-lib).
+const ALL_SLOTS = ["1-fundo-branco", "2-especificacoes", "3-avaliacoes", "4-ambientada"];
+
 function stripHtml(html: string | null | undefined) {
   return String(html || "")
     .replace(/<[^>]+>/g, " ")
@@ -29,14 +32,18 @@ export async function GET(request: NextRequest) {
       candidates: true,
       decisions: { orderBy: { createdAt: "desc" }, take: 1 },
       aiGenerations: { orderBy: { createdAt: "desc" }, take: 1 },
-      images: { select: { id: true } }
+      images: { select: { slot: true, status: true } }
     },
     orderBy: { createdAt: "asc" }
   });
 
   const pending = [];
   for (const product of products) {
-    if (product.images.length > 0) continue; // ja tem imagens geradas
+    // Slots ja prontos (qualquer status menos "rejected"); rejeitados voltam a faltar.
+    const doneSlots = new Set(product.images.filter((i) => i.status !== "rejected").map((i) => i.slot));
+    const missingSlots = ALL_SLOTS.filter((s) => !doneSlots.has(s));
+    if (missingSlots.length === 0) continue; // todas as 4 ja existem -> nada a fazer
+
     const latestDecision = product.decisions[0];
     const linked = latestDecision?.candidateId
       ? product.candidates.find((c) => c.id === latestDecision.candidateId)
@@ -49,7 +56,7 @@ export async function GET(request: NextRequest) {
     const title = (ai?.titleSeo || product.originalName || "Produto").trim();
     const desc = (stripHtml(ai?.descriptionHtml) || [product.brand, product.sku].filter(Boolean).join(" ")).slice(0, 800);
 
-    pending.push({ id: product.id, sku: product.sku, title, desc, refImageUrl });
+    pending.push({ id: product.id, sku: product.sku, title, desc, refImageUrl, slots: missingSlots });
   }
 
   return NextResponse.json({ ok: true, projectId: payload.projectId, count: pending.length, products: pending });
