@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { BarChart3, Boxes, FileSpreadsheet, FolderKanban, Gauge, LogOut, Rocket, Settings, Tags, LayoutDashboard } from "lucide-react";
+import { ThemeToggle } from "@/components/ThemeToggle";
 
 const nav = [
   { href: "/projects", label: "Projetos", icon: FolderKanban },
@@ -89,10 +90,12 @@ function SidebarContent() {
           <span className="truncate text-xs" style={{ color: "var(--sidebar-text-muted)" }}>
             suporte@truthcommerce.com.br
           </span>
+          <div className="ml-auto flex items-center gap-1">
+          <ThemeToggle />
           <button
             type="button"
             title="Sair"
-            className="ml-auto flex h-7 w-7 shrink-0 items-center justify-center rounded-md hover:bg-white/10"
+            className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md hover:bg-white/10"
             style={{ color: "var(--sidebar-text-muted)" }}
             onClick={async () => {
               await fetch("/api/auth/logout", { method: "POST" });
@@ -101,6 +104,7 @@ function SidebarContent() {
           >
             <LogOut size={15} />
           </button>
+          </div>
         </div>
       </div>
     </div>

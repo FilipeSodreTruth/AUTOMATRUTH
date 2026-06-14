@@ -128,17 +128,17 @@ export function DashboardProductGrid({ products }: { products: ProductWithDecisi
   }
 
   return (
-    <div className="overflow-hidden rounded-lg border border-slate-200 bg-white shadow-soft">
+    <div className="overflow-hidden rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 shadow-soft">
       <div className="overflow-auto">
         <table className="w-full min-w-[1120px] text-left text-sm">
-          <thead className="border-b border-slate-200 bg-slate-50 text-xs uppercase text-slate-500">
+          <thead className="border-b border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs uppercase text-slate-500 dark:text-slate-400">
             <tr>
               <th className="px-4 py-3">Produto</th>
               <th className="px-4 py-3">Identificacao</th>
               <th className="px-4 py-3">
                 <button
                   type="button"
-                  className="inline-flex items-center gap-1 uppercase hover:text-slate-800"
+                  className="inline-flex items-center gap-1 uppercase hover:text-slate-800 dark:hover:text-slate-200"
                   title={statusOrderAsc ? "Ordem: confirmado -> gerado -> pulado -> pendente (clique para inverter)" : "Ordem: pendente -> pulado -> gerado -> confirmado (clique para inverter)"}
                   onClick={() => setStatusOrderAsc((value) => !value)}
                 >
@@ -151,7 +151,7 @@ export function DashboardProductGrid({ products }: { products: ProductWithDecisi
               <th className="px-4 py-3 text-right">Acao</th>
             </tr>
           </thead>
-          <tbody className="divide-y divide-slate-100">
+          <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
             {sortedProducts.map((product) => {
               const latestDecision = product.decisions?.[0];
               const linkedCandidate = latestDecision?.candidate ?? product.candidates?.[0] ?? null;
@@ -176,16 +176,16 @@ export function DashboardProductGrid({ products }: { products: ProductWithDecisi
                     : "";
 
               return (
-                <tr key={product.id} className="align-top hover:bg-slate-50/70">
+                <tr key={product.id} className="align-top hover:bg-slate-50 dark:hover:bg-slate-800/70">
                   <td className="px-4 py-3">
-                    <Link className="font-semibold text-slate-900 hover:underline" href={`/products/${product.id}`}>
+                    <Link className="font-semibold text-slate-900 dark:text-slate-100 hover:underline" href={`/products/${product.id}`}>
                       {product.originalName}
                     </Link>
-                    <p className="mt-1 text-xs text-slate-500">{product.relationType ?? product.productType ?? "-"}</p>
+                    <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">{product.relationType ?? product.productType ?? "-"}</p>
                   </td>
-                  <td className="px-4 py-3 text-slate-700">
+                  <td className="px-4 py-3 text-slate-700 dark:text-slate-300">
                     <p>SKU {product.sku ?? "-"}</p>
-                    <p className="mt-1 text-xs text-slate-500">GTIN {product.gtin ?? "-"}</p>
+                    <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">GTIN {product.gtin ?? "-"}</p>
                   </td>
                   <td className="px-4 py-3">
                     <div className="flex flex-col items-start gap-1.5">
@@ -202,28 +202,28 @@ export function DashboardProductGrid({ products }: { products: ProductWithDecisi
                   </td>
                   <td className="px-4 py-3">
                     <div className="flex max-w-[340px] items-center gap-3">
-                      <div className="flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-md border border-slate-200 bg-white">
-                        {imageUrl ? <img className="h-full w-full object-cover" src={imageUrl} alt="" /> : <ImageOff size={16} className="text-slate-400" />}
+                      <div className="flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-md border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900">
+                        {imageUrl ? <img className="h-full w-full object-cover" src={imageUrl} alt="" /> : <ImageOff size={16} className="text-slate-400 dark:text-slate-500" />}
                       </div>
                       <div className="min-w-0">
-                        <p className="truncate font-medium text-slate-800">{linkedTitle}</p>
+                        <p className="truncate font-medium text-slate-800 dark:text-slate-200">{linkedTitle}</p>
                         {linkedUrl ? (
                           <a className="mt-1 inline-flex items-center gap-1 text-xs font-medium text-blue-700 hover:underline" href={linkedUrl} target="_blank" rel="noreferrer">
                             <ExternalLink size={12} /> Abrir
                           </a>
                         ) : (
-                          <p className="mt-1 text-xs text-slate-500">Sem link</p>
+                          <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">Sem link</p>
                         )}
                       </div>
                     </div>
                   </td>
                   <td className="px-4 py-3">
                     {hasAi ? (
-                      <button className="inline-flex items-center gap-1 rounded-md border border-slate-200 px-2.5 py-1.5 text-xs font-medium hover:bg-white" onClick={() => setActiveModalId(product.id)}>
+                      <button className="inline-flex items-center gap-1 rounded-md border border-slate-200 dark:border-slate-700 px-2.5 py-1.5 text-xs font-medium hover:bg-white dark:hover:bg-slate-800" onClick={() => setActiveModalId(product.id)}>
                         <Pencil size={13} /> Editar
                       </button>
                     ) : (
-                      <span className="text-xs text-slate-400">Pendente</span>
+                      <span className="text-xs text-slate-400 dark:text-slate-500">Pendente</span>
                     )}
                   </td>
                   <td className="px-4 py-3 text-right">
@@ -231,27 +231,27 @@ export function DashboardProductGrid({ products }: { products: ProductWithDecisi
                   </td>
                   {activeModalId === product.id && (
               <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 p-4">
-                <div className="max-h-[92vh] w-full max-w-4xl overflow-hidden rounded-lg bg-white shadow-xl">
-                  <div className="flex items-center justify-between border-b border-slate-200 px-5 py-4">
+                <div className="max-h-[92vh] w-full max-w-4xl overflow-hidden rounded-lg bg-white dark:bg-slate-900 shadow-xl">
+                  <div className="flex items-center justify-between border-b border-slate-200 dark:border-slate-700 px-5 py-4">
                     <h3 className="text-lg font-semibold">{product.originalName}</h3>
-                    <button className="inline-flex h-9 w-9 items-center justify-center rounded-md border border-slate-200 hover:bg-slate-50" onClick={() => setActiveModalId(null)} aria-label="Fechar modal">
+                    <button className="inline-flex h-9 w-9 items-center justify-center rounded-md border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800" onClick={() => setActiveModalId(null)} aria-label="Fechar modal">
                       <X size={18} />
                     </button>
                   </div>
                   <div className="p-5">
-                      <p className="mb-2 text-xs font-semibold uppercase text-slate-500">Titulo SEO</p>
+                      <p className="mb-2 text-xs font-semibold uppercase text-slate-500 dark:text-slate-400">Titulo SEO</p>
                       <Textarea
                         value={draft.titleSeo}
                         onChange={(event) => setDraft(product.id, { titleSeo: event.target.value })}
                         className="mb-4 min-h-[90px] w-full text-base"
                       />
-                      <p className="mb-2 text-xs font-semibold uppercase text-slate-500">Descricao em texto normal</p>
+                      <p className="mb-2 text-xs font-semibold uppercase text-slate-500 dark:text-slate-400">Descricao em texto normal</p>
                       <Textarea
                         value={draft.descriptionHtml}
                         onChange={(event) => setDraft(product.id, { descriptionHtml: event.target.value })}
                         className="min-h-[360px] w-full text-sm"
                       />
-                      <p className="mb-2 mt-4 text-xs font-semibold uppercase text-slate-500">Instrucao para ajuste com IA</p>
+                      <p className="mb-2 mt-4 text-xs font-semibold uppercase text-slate-500 dark:text-slate-400">Instrucao para ajuste com IA</p>
                       <Textarea
                         value={instructions[product.id] ?? ""}
                         onChange={(event) => setInstruction(product.id, event.target.value)}
@@ -292,7 +292,7 @@ export function DashboardProductGrid({ products }: { products: ProductWithDecisi
           </tbody>
         </table>
       </div>
-      {products.length === 0 && <div className="p-8 text-center text-sm text-slate-500">Nenhum produto encontrado.</div>}
+      {products.length === 0 && <div className="p-8 text-center text-sm text-slate-500 dark:text-slate-400">Nenhum produto encontrado.</div>}
     </div>
   );
 }

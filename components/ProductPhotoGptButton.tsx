@@ -40,7 +40,7 @@ export function ProductPhotoGptButton({ productTitle, description, candidateId, 
         <Images size={16} /> Abrir GPT e baixar fotos <ExternalLink size={14} />
       </Button>
       {message && <span className="text-xs font-medium text-emerald-700">{message}</span>}
-      {!canUse && disabledReason && <span className="text-xs text-slate-500">{disabledReason}</span>}
+      {!canUse && disabledReason && <span className="text-xs text-slate-500 dark:text-slate-400">{disabledReason}</span>}
     </div>
   );
 }

@@ -72,8 +72,8 @@ export default async function DashboardPage() {
     <AppShell>
       <div className="mb-6">
         <h1 className="text-2xl font-bold">Dashboard operacional</h1>
-        <p className="mt-1 text-sm text-slate-600">
-          Projeto: <a className="font-semibold text-slate-900 hover:underline" href="/projects">{project.name}</a> · Fila de revisao humana entre planilha, Mercado Livre, IA e exportacao.
+        <p className="mt-1 text-sm text-slate-600 dark:text-slate-300">
+          Projeto: <a className="font-semibold text-slate-900 dark:text-slate-100 hover:underline" href="/projects">{project.name}</a> · Fila de revisao humana entre planilha, Mercado Livre, IA e exportacao.
         </p>
       </div>
       {prohibitedProducts.length > 0 && (
@@ -89,9 +89,9 @@ export default async function DashboardPage() {
           </p>
           <ul className="mt-3 space-y-2">
             {prohibitedProducts.map((product) => (
-              <li key={product.id} className="rounded-md border border-red-200 bg-white px-3 py-2 text-sm">
-                <span className="font-semibold text-slate-900">{product.originalName}</span>
-                {product.sku && <span className="ml-2 text-xs text-slate-500">SKU {product.sku}</span>}
+              <li key={product.id} className="rounded-md border border-red-200 bg-white dark:bg-slate-900 px-3 py-2 text-sm">
+                <span className="font-semibold text-slate-900 dark:text-slate-100">{product.originalName}</span>
+                {product.sku && <span className="ml-2 text-xs text-slate-500 dark:text-slate-400">SKU {product.sku}</span>}
                 <span className="ml-2 inline-flex rounded-full bg-red-600 px-2 py-0.5 text-xs font-bold text-white">
                   Proibido: {String(product.prohibitedMarketplaces ?? "").split(",").filter(Boolean).map(marketplaceLabel).join(" e ")}
                 </span>
@@ -101,11 +101,11 @@ export default async function DashboardPage() {
           </ul>
         </div>
       )}
-      <div className="mb-6 rounded-lg border border-slate-200 bg-white px-4 py-3 shadow-soft">
+      <div className="mb-6 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-4 py-3 shadow-soft">
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-6">
           {cards.map(([label, value]) => (
-            <div key={label} className="border-slate-100 lg:border-r lg:last:border-r-0">
-              <p className="text-xs font-semibold uppercase text-slate-500">{label}</p>
+            <div key={label} className="border-slate-100 dark:border-slate-800 lg:border-r lg:last:border-r-0">
+              <p className="text-xs font-semibold uppercase text-slate-500 dark:text-slate-400">{label}</p>
               <p className="mt-1 text-2xl font-bold text-slate-950">{value}</p>
             </div>
           ))}

@@ -86,27 +86,27 @@ export function AiPreviewPanel({ productId, ai }: { productId: string; ai?: AiGe
       <div className="mb-4 flex flex-wrap items-center gap-2">
         <div className="mr-auto">
           <h2 className="text-base font-semibold">Texto da IA</h2>
-          <p className="mt-1 text-sm text-slate-600">Revise o titulo e a descricao antes de aprovar para exportacao.</p>
+          <p className="mt-1 text-sm text-slate-600 dark:text-slate-300">Revise o titulo e a descricao antes de aprovar para exportacao.</p>
         </div>
         <Button variant="secondary" onClick={() => navigator.clipboard.writeText(title)} disabled={!title}><Copy size={16} /> Copiar titulo</Button>
         <Button variant="secondary" onClick={() => navigator.clipboard.writeText(html)} disabled={!html}><Copy size={16} /> Copiar HTML</Button>
       </div>
-      <div className="rounded-md border border-slate-200 bg-slate-50 p-4">
-        <label className="text-xs font-semibold uppercase text-slate-500" htmlFor="manual-ai-title">Titulo SEO</label>
+      <div className="rounded-md border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 p-4">
+        <label className="text-xs font-semibold uppercase text-slate-500 dark:text-slate-400" htmlFor="manual-ai-title">Titulo SEO</label>
         <Input
           id="manual-ai-title"
-          className="mt-2 h-11 bg-white text-base font-semibold"
+          className="mt-2 h-11 bg-white dark:bg-slate-900 text-base font-semibold"
           value={manualTitle}
           onChange={(event) => setManualTitle(event.target.value)}
           placeholder="Aguardando geracao"
         />
-        <p className={titleWarning ? "mt-2 text-sm font-medium text-amber-700" : "mt-2 text-sm text-slate-500"}>{charCount} caracteres {titleWarning ? "· fora da faixa recomendada de 55 a 60" : ""}</p>
+        <p className={titleWarning ? "mt-2 text-sm font-medium text-amber-700" : "mt-2 text-sm text-slate-500 dark:text-slate-400"}>{charCount} caracteres {titleWarning ? "· fora da faixa recomendada de 55 a 60" : ""}</p>
       </div>
       <div className="mt-4 flex gap-2">
         <Button variant={tab === "preview" ? "primary" : "secondary"} onClick={() => setTab("preview")}>Previa</Button>
         <Button variant={tab === "code" ? "primary" : "secondary"} onClick={() => setTab("code")}>HTML</Button>
       </div>
-      <div className="mt-3 rounded-md border border-slate-200 bg-white p-4">
+      <div className="mt-3 rounded-md border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 p-4">
         {tab === "preview" ? (
           <Textarea
             className="min-h-[360px] w-full resize-y border-0 p-0 text-sm leading-6 shadow-none focus:ring-0"
@@ -115,12 +115,12 @@ export function AiPreviewPanel({ productId, ai }: { productId: string; ai?: AiGe
             placeholder="Sem descricao gerada."
           />
         ) : (
-          <pre className="whitespace-pre-wrap text-xs text-slate-700">{html || "Sem HTML gerado."}</pre>
+          <pre className="whitespace-pre-wrap text-xs text-slate-700 dark:text-slate-300">{html || "Sem HTML gerado."}</pre>
         )}
       </div>
       <div className="mt-4 grid gap-3">
         <div>
-          <label className="text-xs font-semibold uppercase tracking-wide text-slate-500" htmlFor="ai-adjustment-instruction">
+          <label className="text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400" htmlFor="ai-adjustment-instruction">
             Instrucao para a IA
           </label>
           <Textarea
@@ -129,7 +129,7 @@ export function AiPreviewPanel({ productId, ai }: { productId: string; ai?: AiGe
             onChange={(event) => setInstruction(event.target.value)}
             placeholder={hasGeneratedText ? "Ex.: encurtar titulo, deixar descricao mais comercial, remover safra se nao estiver confirmada..." : "Opcional. Ex.: destacar volume, tipo do vinho ou manter linguagem mais tecnica."}
           />
-          <p className="mt-1 text-xs text-slate-500">
+          <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
             {hasGeneratedText ? "Use Aplicar ajuste para gerar uma nova versao usando essa instrucao." : "Use Gerar texto para criar a primeira versao."}
           </p>
         </div>

@@ -125,7 +125,7 @@ export function ProductAiPanel({
       <div className="flex flex-wrap items-center gap-3">
         <div className="mr-auto">
           <h2 className="text-base font-semibold">Descricao do produto</h2>
-          <p className="mt-1 text-sm text-slate-600">
+          <p className="mt-1 text-sm text-slate-600 dark:text-slate-300">
             {status === "ai_approved"
               ? "Texto aprovado e pronto para exportar."
               : status === "ai_generated"
@@ -151,24 +151,24 @@ export function ProductAiPanel({
 
       {modalOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 p-4">
-          <div className="max-h-[92vh] w-full max-w-4xl overflow-auto rounded-lg bg-white shadow-xl">
-            <div className="flex items-center justify-between border-b border-slate-200 px-5 py-4">
+          <div className="max-h-[92vh] w-full max-w-4xl overflow-auto rounded-lg bg-white dark:bg-slate-900 shadow-xl">
+            <div className="flex items-center justify-between border-b border-slate-200 dark:border-slate-700 px-5 py-4">
               <h3 className="text-lg font-semibold">Editar texto do produto</h3>
-              <button className="inline-flex h-9 w-9 items-center justify-center rounded-md border border-slate-200 hover:bg-slate-50" onClick={() => setModalOpen(false)} aria-label="Fechar modal">
+              <button className="inline-flex h-9 w-9 items-center justify-center rounded-md border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800" onClick={() => setModalOpen(false)} aria-label="Fechar modal">
                 <X size={18} />
               </button>
             </div>
             <div className="p-5">
               <div className="mb-2 flex items-center justify-between gap-2">
-                <p className="text-xs font-semibold uppercase text-slate-500">Titulo SEO</p>
+                <p className="text-xs font-semibold uppercase text-slate-500 dark:text-slate-400">Titulo SEO</p>
                 <span className={titleCountClass(titleSeo.length)}>
                   {titleSeo.length}/60 caracteres{titleSeo.length > 60 ? " · acima do limite do Mercado Livre" : titleSeo.length >= 50 && titleSeo.length <= 60 ? " · ideal" : ""}
                 </span>
               </div>
               <Textarea value={titleSeo} onChange={(event) => setTitleSeo(event.target.value)} className="mb-4 min-h-[90px] w-full text-base" />
-              <p className="mb-2 text-xs font-semibold uppercase text-slate-500">Descricao em texto normal</p>
+              <p className="mb-2 text-xs font-semibold uppercase text-slate-500 dark:text-slate-400">Descricao em texto normal</p>
               <Textarea value={descriptionText} onChange={(event) => setDescriptionText(event.target.value)} className="min-h-[360px] w-full text-sm" />
-              <p className="mb-2 mt-4 text-xs font-semibold uppercase text-slate-500">Instrucao para ajuste com IA</p>
+              <p className="mb-2 mt-4 text-xs font-semibold uppercase text-slate-500 dark:text-slate-400">Instrucao para ajuste com IA</p>
               <Textarea
                 value={instruction}
                 onChange={(event) => setInstruction(event.target.value)}
@@ -207,7 +207,7 @@ function titleCountClass(length: number) {
   const base = "text-xs font-semibold tabular-nums ";
   if (length > 60) return base + "text-red-600";
   if (length >= 50) return base + "text-emerald-600";
-  return base + "text-slate-400";
+  return base + "text-slate-400 dark:text-slate-500";
 }
 
 function htmlToPlainText(value: string) {

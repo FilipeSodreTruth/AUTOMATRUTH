@@ -111,24 +111,24 @@ export function PricingCompetitorReview({
 
       {open && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 p-4">
-          <div className="flex max-h-[88vh] w-full max-w-6xl flex-col rounded-lg bg-white shadow-xl">
-            <div className="flex items-start gap-4 border-b border-slate-200 p-4">
+          <div className="flex max-h-[88vh] w-full max-w-6xl flex-col rounded-lg bg-white dark:bg-slate-900 shadow-xl">
+            <div className="flex items-start gap-4 border-b border-slate-200 dark:border-slate-700 p-4">
               <div className="min-w-0 flex-1">
-                <h3 className="text-base font-semibold text-slate-900">Revisar concorrentes</h3>
-                <p className="mt-1 truncate text-sm text-slate-600">{productName}</p>
-                <p className="mt-1 text-xs text-slate-500">{selected.size} selecionados de {competitors.length}</p>
+                <h3 className="text-base font-semibold text-slate-900 dark:text-slate-100">Revisar concorrentes</h3>
+                <p className="mt-1 truncate text-sm text-slate-600 dark:text-slate-300">{productName}</p>
+                <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">{selected.size} selecionados de {competitors.length}</p>
               </div>
-              <button type="button" className="inline-flex h-9 w-9 items-center justify-center rounded-md border border-slate-200 hover:bg-slate-50" onClick={() => setOpen(false)} aria-label="Fechar">
+              <button type="button" className="inline-flex h-9 w-9 items-center justify-center rounded-md border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800" onClick={() => setOpen(false)} aria-label="Fechar">
                 <X size={16} />
               </button>
             </div>
 
-            <div className="flex flex-wrap gap-2 border-b border-slate-200 p-3">
+            <div className="flex flex-wrap gap-2 border-b border-slate-200 dark:border-slate-700 p-3">
           <Button className="h-8 px-2 text-xs" variant="secondary" onClick={searchInBrowser} disabled={browserLoading}>
             {browserLoading ? <RotateCcw size={13} className="animate-spin" /> : <Search size={13} />}
             Buscar no navegador
           </Button>
-          <button type="button" className="inline-flex h-8 items-center gap-1 rounded-md border border-slate-200 px-2 text-xs font-medium text-slate-700 hover:bg-slate-50" onClick={openMercadoLivreSearch}>
+          <button type="button" className="inline-flex h-8 items-center gap-1 rounded-md border border-slate-200 dark:border-slate-700 px-2 text-xs font-medium text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800" onClick={openMercadoLivreSearch}>
             <ExternalLink size={12} />
             Abrir ML
           </button>
@@ -144,7 +144,7 @@ export function PricingCompetitorReview({
             {browserError && <div className="mx-4 mt-3 rounded-md border border-amber-200 bg-amber-50 px-2 py-1 text-xs text-amber-800">{browserError}</div>}
 
             <div className="overflow-auto p-4">
-              {!competitors.length && <div className="text-sm text-slate-500">Sem concorrentes salvos</div>}
+              {!competitors.length && <div className="text-sm text-slate-500 dark:text-slate-400">Sem concorrentes salvos</div>}
               <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
           {competitors.map((competitor, index) => {
             const checked = selected.has(competitor.id);
@@ -154,25 +154,25 @@ export function PricingCompetitorReview({
                   ? "border-emerald-200 bg-emerald-50"
                   : competitor.suspectReason
                     ? "border-amber-200 bg-amber-50"
-                    : "border-slate-200 bg-slate-50"
+                    : "border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800"
               }`}>
                 <input type="checkbox" checked={checked} onChange={() => toggle(competitor.id)} className="mt-6 h-4 w-4" />
-                <div className="flex h-[72px] w-[72px] items-center justify-center rounded border border-slate-200 bg-white">
+                <div className="flex h-[72px] w-[72px] items-center justify-center rounded border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900">
                   {competitor.imageUrl ? (
                     <img src={competitor.imageUrl} alt="" className="h-full w-full object-contain" />
                   ) : (
-                    <span className="text-[10px] text-slate-400">Sem foto</span>
+                    <span className="text-[10px] text-slate-400 dark:text-slate-500">Sem foto</span>
                   )}
                 </div>
                 <div className="min-w-0">
-                  <div className="font-medium text-slate-800">{competitor.title || competitor.mlItemId || "Concorrente sem titulo"}</div>
-                  <div className="mt-1 text-slate-600">
+                  <div className="font-medium text-slate-800 dark:text-slate-200">{competitor.title || competitor.mlItemId || "Concorrente sem titulo"}</div>
+                  <div className="mt-1 text-slate-600 dark:text-slate-300">
                     {money(competitor.price)} · {competitor.listingTypeId || "-"} · {competitor.freeShipping ? "Frete gratis" : "Sem frete gratis"}
                   </div>
-                  <div className="mt-1 flex flex-wrap items-center gap-2 text-slate-500">
+                  <div className="mt-1 flex flex-wrap items-center gap-2 text-slate-500 dark:text-slate-400">
                     {competitor.mlItemId && <span>Item: {competitor.mlItemId}</span>}
                     {competitor.suspectReason && <span className="rounded-full bg-amber-100 px-2 py-0.5 font-medium text-amber-800">{competitor.suspectReason}</span>}
-                    {competitor.reviewStatus === "pending" && <span className="rounded-full bg-slate-100 px-2 py-0.5 font-medium text-slate-700">Pendente</span>}
+                    {competitor.reviewStatus === "pending" && <span className="rounded-full bg-slate-100 dark:bg-slate-800 px-2 py-0.5 font-medium text-slate-700 dark:text-slate-300">Pendente</span>}
                     {competitor.reviewStatus === "valid" && <span className="rounded-full bg-emerald-100 px-2 py-0.5 font-medium text-emerald-800">Aprovado</span>}
                     {competitor.reviewStatus === "invalid" && <span className="rounded-full bg-red-100 px-2 py-0.5 font-medium text-red-800">Nao usado</span>}
                     {competitor.permalink && <a className="inline-flex items-center gap-1 text-blue-700 hover:underline" href={competitor.permalink} target="_blank" onClick={(event) => event.stopPropagation()}><ExternalLink size={12} /> Abrir</a>}

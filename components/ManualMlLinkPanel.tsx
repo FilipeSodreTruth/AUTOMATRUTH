@@ -68,7 +68,7 @@ export function ManualMlLinkPanel({ productId, initialDescription = "", initialL
         </div>
         <div>
           <h2 className="text-base font-semibold">Buscar fontes do produto</h2>
-          <p className="mt-1 text-sm text-slate-600">Use a busca do Mercado Livre para candidatos. Se a API bloquear, cole o texto do anuncio manualmente abaixo.</p>
+          <p className="mt-1 text-sm text-slate-600 dark:text-slate-300">Use a busca do Mercado Livre para candidatos. Se a API bloquear, cole o texto do anuncio manualmente abaixo.</p>
         </div>
       </div>
       <div className="flex flex-col gap-2 sm:flex-row">
@@ -77,20 +77,20 @@ export function ManualMlLinkPanel({ productId, initialDescription = "", initialL
           <Search size={16} /> {loading ? "Buscando..." : "Buscar"}
         </Button>
       </div>
-      <div className="mt-5 rounded-md border border-slate-200 bg-slate-50 p-4">
+      <div className="mt-5 rounded-md border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 p-4">
         <div className="mb-4 flex items-start gap-3">
           <div className="mt-0.5 inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-md bg-blue-50 text-blue-700">
             <LinkIcon size={18} />
           </div>
           <div>
-            <p className="text-sm font-semibold text-slate-900">Texto manual para a IA</p>
-            <p className="mt-1 text-sm leading-6 text-slate-600">
+            <p className="text-sm font-semibold text-slate-900 dark:text-slate-100">Texto manual para a IA</p>
+            <p className="mt-1 text-sm leading-6 text-slate-600 dark:text-slate-300">
               Cole a descricao visivel do anuncio, ficha tecnica ou caracteristicas. O texto salvo entra na IA como contexto, sem substituir a planilha.
             </p>
           </div>
         </div>
         <div className="flex items-center justify-between gap-3">
-          <label className="text-xs font-semibold uppercase tracking-wide text-slate-600" htmlFor="external-source-description">
+          <label className="text-xs font-semibold uppercase tracking-wide text-slate-600 dark:text-slate-300" htmlFor="external-source-description">
             Texto encontrado na pagina
           </label>
           <Button className="h-9" variant="secondary" onClick={saveDescription} disabled={savingDescription}>
@@ -99,12 +99,12 @@ export function ManualMlLinkPanel({ productId, initialDescription = "", initialL
         </div>
         <Textarea
           id="external-source-description"
-          className="mt-2 min-h-56 w-full resize-y bg-white text-sm leading-6"
+          className="mt-2 min-h-56 w-full resize-y bg-white dark:bg-slate-900 text-sm leading-6"
           value={description}
           onChange={(event) => setDescription(event.target.value)}
           placeholder="Cole aqui a descricao, ficha tecnica, caracteristicas ou texto comercial encontrado no site..."
         />
-        <p className="mt-2 text-xs text-slate-500">O link identifica a origem. O texto abaixo e o que realmente sera usado pela IA.</p>
+        <p className="mt-2 text-xs text-slate-500 dark:text-slate-400">O link identifica a origem. O texto abaixo e o que realmente sera usado pela IA.</p>
       </div>
       {message && <p className="mt-3 text-sm font-medium text-emerald-700">{message}</p>}
       {error && <p className="mt-3 rounded-md bg-red-50 px-3 py-2 text-sm font-medium text-red-800">{error}</p>}

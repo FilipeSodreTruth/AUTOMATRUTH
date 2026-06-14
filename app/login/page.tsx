@@ -45,28 +45,28 @@ function LoginForm() {
 
   return (
     <div className="flex min-h-screen items-center justify-center bg-slate-950 p-4">
-      <form onSubmit={submit} className="w-full max-w-sm rounded-xl bg-white p-8 shadow-xl">
+      <form onSubmit={submit} className="w-full max-w-sm rounded-xl bg-white dark:bg-slate-900 p-8 shadow-xl">
         <div className="mb-6 flex items-center gap-3">
           <div className="flex h-10 w-10 items-center justify-center rounded-[10px]" style={{ background: "#31DF48" }}>
             <Rocket size={20} className="text-black" />
           </div>
           <div>
             <p className="text-base font-bold leading-tight">Truth Commerce</p>
-            <p className="text-xs text-slate-500">AutomaTruth · Curadoria e Precificacao</p>
+            <p className="text-xs text-slate-500 dark:text-slate-400">AutomaTruth · Curadoria e Precificacao</p>
           </div>
         </div>
-        <label className="mb-1 block text-xs font-semibold uppercase text-slate-500">E-mail</label>
+        <label className="mb-1 block text-xs font-semibold uppercase text-slate-500 dark:text-slate-400">E-mail</label>
         <input
-          className="mb-4 h-10 w-full rounded-md border border-slate-300 px-3 text-sm focus:border-slate-500 focus:outline-none"
+          className="mb-4 h-10 w-full rounded-md border border-slate-300 dark:border-slate-700 px-3 text-sm focus:border-slate-500 focus:outline-none"
           type="email"
           autoComplete="email"
           value={email}
           onChange={(event) => setEmail(event.target.value)}
           required
         />
-        <label className="mb-1 block text-xs font-semibold uppercase text-slate-500">Senha</label>
+        <label className="mb-1 block text-xs font-semibold uppercase text-slate-500 dark:text-slate-400">Senha</label>
         <input
-          className="mb-5 h-10 w-full rounded-md border border-slate-300 px-3 text-sm focus:border-slate-500 focus:outline-none"
+          className="mb-5 h-10 w-full rounded-md border border-slate-300 dark:border-slate-700 px-3 text-sm focus:border-slate-500 focus:outline-none"
           type="password"
           autoComplete="current-password"
           value={password}

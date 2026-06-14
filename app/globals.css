@@ -38,6 +38,26 @@
   --font-family: var(--font-dm-sans), 'DM Sans', sans-serif;
 }
 
+/* Modo noturno: a sidebar ja e escura nos dois modos; aqui escurecemos a pagina
+   e o texto. As superficies (cards/bordas) usam variantes dark: do Tailwind. */
+.dark {
+  --bg-page: #0B0F14;
+  --bg-card: #111827;
+  --border-color: #1F2937;
+  --text-primary: #E5E7EB;
+  --text-secondary: #9CA3AF;
+
+  --brand-green-soft: #14321B;
+  --danger-bg: #3F1D1D;
+  --warning-bg: #3A2E12;
+  --info-bg: #16334D;
+  --success-bg: #14361F;
+
+  --background: 214 30% 7%;
+  --foreground: 210 20% 92%;
+  --border: 215 25% 18%;
+}
+
 * {
   box-sizing: border-box;
 }

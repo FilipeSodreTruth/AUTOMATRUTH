@@ -24,12 +24,12 @@ function RateBar({ label, percent, windowMin, resetsAt }: { label: string; perce
   return (
     <div>
       <div className="mb-1 flex items-baseline justify-between text-sm">
-        <span className="font-medium text-slate-700">{label}</span>
-        <span className="text-slate-500">
+        <span className="font-medium text-slate-700 dark:text-slate-300">{label}</span>
+        <span className="text-slate-500 dark:text-slate-400">
           {percent ?? 0}% {resetsAt ? `· ${resetsLabel(resetsAt)}` : ""}
         </span>
       </div>
-      <div className="h-3 w-full overflow-hidden rounded-full bg-slate-100">
+      <div className="h-3 w-full overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800">
         <div
           className={`h-full rounded-full ${danger ? "bg-red-500" : warn ? "bg-amber-500" : "bg-emerald-500"}`}
           style={{ width: `${pct}%` }}
@@ -83,7 +83,7 @@ export default async function UsagePage() {
     <AppShell>
       <div className="mb-6">
         <h1 className="text-2xl font-bold">Uso do Codex (imagens)</h1>
-        <p className="mt-1 text-sm text-slate-600">
+        <p className="mt-1 text-sm text-slate-600 dark:text-slate-300">
           Geracao de imagens pela assinatura Codex - sem custo por imagem; o "gasto" e o % das janelas de limite.
         </p>
       </div>
@@ -105,26 +105,26 @@ export default async function UsagePage() {
                 windowMin={usage.secondaryWindowMin}
                 resetsAt={usage.secondaryResetsAt}
               />
-              <p className="text-xs text-slate-500">
+              <p className="text-xs text-slate-500 dark:text-slate-400">
                 Plano: {usage.planType || "-"} · atualizado {new Date(usage.updatedAt).toLocaleString("pt-BR")}
               </p>
             </div>
           ) : (
-            <p className="text-sm text-slate-500">Sem dados ainda. Rode o robo de imagens para popular os limites.</p>
+            <p className="text-sm text-slate-500 dark:text-slate-400">Sem dados ainda. Rode o robo de imagens para popular os limites.</p>
           )}
 
-          <div className="mt-6 grid grid-cols-3 gap-3 border-t border-slate-100 pt-4 text-center">
+          <div className="mt-6 grid grid-cols-3 gap-3 border-t border-slate-100 dark:border-slate-800 pt-4 text-center">
             <div>
               <p className="text-2xl font-bold">{fmt(totalImages)}</p>
-              <p className="text-xs text-slate-500">imagens</p>
+              <p className="text-xs text-slate-500 dark:text-slate-400">imagens</p>
             </div>
             <div>
               <p className="text-2xl font-bold">{fmt(totalTokens)}</p>
-              <p className="text-xs text-slate-500">tokens</p>
+              <p className="text-xs text-slate-500 dark:text-slate-400">tokens</p>
             </div>
             <div>
               <p className="text-2xl font-bold">{fmt(avg)}</p>
-              <p className="text-xs text-slate-500">por imagem</p>
+              <p className="text-xs text-slate-500 dark:text-slate-400">por imagem</p>
             </div>
           </div>
         </Card>
@@ -134,24 +134,24 @@ export default async function UsagePage() {
           {projectRows.length ? (
             <table className="w-full text-sm">
               <thead>
-                <tr className="text-left text-xs uppercase text-slate-500">
+                <tr className="text-left text-xs uppercase text-slate-500 dark:text-slate-400">
                   <th className="pb-2">Projeto</th>
                   <th className="pb-2 text-right">Imagens</th>
                   <th className="pb-2 text-right">Tokens</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-100">
+              <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
                 {projectRows.map((r) => (
                   <tr key={r.name}>
-                    <td className="py-2 font-medium text-slate-800">{r.name}</td>
-                    <td className="py-2 text-right text-slate-600">{fmt(r.images)}</td>
-                    <td className="py-2 text-right text-slate-600">{fmt(r.tokens)}</td>
+                    <td className="py-2 font-medium text-slate-800 dark:text-slate-200">{r.name}</td>
+                    <td className="py-2 text-right text-slate-600 dark:text-slate-300">{fmt(r.images)}</td>
+                    <td className="py-2 text-right text-slate-600 dark:text-slate-300">{fmt(r.tokens)}</td>
                   </tr>
                 ))}
               </tbody>
             </table>
           ) : (
-            <p className="text-sm text-slate-500">Nenhuma imagem gerada ainda.</p>
+            <p className="text-sm text-slate-500 dark:text-slate-400">Nenhuma imagem gerada ainda.</p>
           )}
         </Card>
       </div>
@@ -161,24 +161,24 @@ export default async function UsagePage() {
         {productRows.length ? (
           <table className="w-full text-sm">
             <thead>
-              <tr className="text-left text-xs uppercase text-slate-500">
+              <tr className="text-left text-xs uppercase text-slate-500 dark:text-slate-400">
                 <th className="pb-2">Produto</th>
                 <th className="pb-2 text-right">Imagens</th>
                 <th className="pb-2 text-right">Tokens</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-100">
+            <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
               {productRows.map((r, idx) => (
                 <tr key={idx}>
-                  <td className="py-2 font-medium text-slate-800">{r.name}</td>
-                  <td className="py-2 text-right text-slate-600">{fmt(r.images)}</td>
-                  <td className="py-2 text-right text-slate-600">{fmt(r.tokens)}</td>
+                  <td className="py-2 font-medium text-slate-800 dark:text-slate-200">{r.name}</td>
+                  <td className="py-2 text-right text-slate-600 dark:text-slate-300">{fmt(r.images)}</td>
+                  <td className="py-2 text-right text-slate-600 dark:text-slate-300">{fmt(r.tokens)}</td>
                 </tr>
               ))}
             </tbody>
           </table>
         ) : (
-          <p className="text-sm text-slate-500">Nenhuma imagem gerada ainda.</p>
+          <p className="text-sm text-slate-500 dark:text-slate-400">Nenhuma imagem gerada ainda.</p>
         )}
       </Card>
     </AppShell>

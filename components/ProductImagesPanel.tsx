@@ -77,21 +77,21 @@ export function ProductImagesPanel({ productId, images }: { productId: string; i
           const busy = busySlot === slotDef.key;
           return (
             <div key={slotDef.key} className="flex flex-col gap-2">
-              <div className="relative aspect-square overflow-hidden rounded-[10px] border border-slate-200 bg-slate-50">
+              <div className="relative aspect-square overflow-hidden rounded-[10px] border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800">
                 {image?.publicUrl ? (
                   // eslint-disable-next-line @next/next/no-img-element
                   <a href={image.publicUrl} target="_blank" rel="noreferrer">
                     <img src={image.publicUrl} alt={slotDef.label} className="h-full w-full object-cover" />
                   </a>
                 ) : (
-                  <div className="flex h-full w-full flex-col items-center justify-center gap-1 text-center text-xs text-slate-400">
+                  <div className="flex h-full w-full flex-col items-center justify-center gap-1 text-center text-xs text-slate-400 dark:text-slate-500">
                     <ImageIcon size={20} />
                     <span>Pendente</span>
                   </div>
                 )}
               </div>
 
-              <p className="text-xs font-medium text-slate-700">{slotDef.label}</p>
+              <p className="text-xs font-medium text-slate-700 dark:text-slate-300">{slotDef.label}</p>
 
               {image ? (
                 <>
@@ -122,14 +122,14 @@ export function ProductImagesPanel({ productId, images }: { productId: string; i
                   </div>
                 </>
               ) : (
-                <span className="text-[11px] text-slate-400">Sera gerada pelo robo</span>
+                <span className="text-[11px] text-slate-400 dark:text-slate-500">Sera gerada pelo robo</span>
               )}
             </div>
           );
         })}
       </div>
 
-      <p className="mt-4 text-xs text-slate-500">
+      <p className="mt-4 text-xs text-slate-500 dark:text-slate-400">
         As imagens sao geradas pelo robo (Codex) na sua maquina. Slots <strong>pendentes</strong> ou{" "}
         <strong>rejeitados</strong> entram automaticamente na proxima rodada do robo.
         {generated === 0 && " Rode o robo de imagens para gerar as 4."}

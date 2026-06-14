@@ -21,7 +21,7 @@ export default async function SettingsPage() {
     <AppShell>
       <div className="mb-6">
         <h1 className="text-2xl font-bold">Configuracoes</h1>
-        <p className="mt-1 text-sm text-slate-600">Configure webhooks do n8n, limites de titulo e regras de score.</p>
+        <p className="mt-1 text-sm text-slate-600 dark:text-slate-300">Configure webhooks do n8n, limites de titulo e regras de score.</p>
       </div>
       <div className="grid gap-6">
         {isAdmin(user) && (
