@@ -22,6 +22,17 @@ export function buildProductCopyPrompt(
     ? product.candidates.find((item) => item.id === decision.candidateId)
     : product.candidates[0];
   const sheet = fromJsonString<Record<string, unknown>>(product.rawSpreadsheetData, {});
+  // Nao enviar URLs (LinkAnuncio/product_link) pra IA: ela minerava o slug da URL
+  // e inventava "Modelo"/codigo a partir dele (as vezes transcrito errado, 0->O).
+  // O vinculo com o anuncio ja e feito por candidato, nao pela URL.
+  const LINK_KEYS = new Set(["LinkAnuncio", "product_link", "Link", "Link do Anuncio", "srsltid"]);
+  const sheetForPrompt = Object.fromEntries(
+    Object.entries(sheet).filter(([key, value]) => {
+      if (LINK_KEYS.has(key)) return false;
+      if (typeof value === "string" && /https?:\/\//i.test(value)) return false;
+      return true;
+    })
+  );
   const attrs = candidate ? fromJsonString<any[]>(candidate.attributes, []) : [];
   const allowedMlAttrs = decision?.useTechnicalMl === "sim" ? attrs : [];
   const partialMlAttrs = decision?.useTechnicalMl === "parcial" ? attrs.slice(0, 8) : [];
@@ -104,7 +115,7 @@ usar_perguntas_ml=${decision?.useQuestionsMl === true}
 observacao_operador=${decision?.operatorNote ?? ""}
 
 Dados da planilha:
-${JSON.stringify(sheet, null, 2)}
+${JSON.stringify(sheetForPrompt, null, 2)}
 
 Variacoes deste produto (opcoes disponiveis, cite-as na descricao geral quando houver):
 ${hasVariations ? variationLabels.map((label) => `- ${label}`).join("\n") : "Produto sem variacoes."}
