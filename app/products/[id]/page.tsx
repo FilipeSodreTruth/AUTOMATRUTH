@@ -1,5 +1,7 @@
 import { notFound, redirect } from "next/navigation";
+import { ChevronLeft, ChevronRight } from "lucide-react";
 import { AppShell } from "@/components/AppShell";
+import { StatusBadge } from "@/components/Badges";
 import { canAccessProject } from "@/lib/project-context";
 import { getSessionUser } from "@/lib/session";
 import { MercadoLivreCandidateCard } from "@/components/MercadoLivreCandidateCard";
@@ -68,6 +70,9 @@ export default async function ProductReviewPage({ params }: { params: Promise<{ 
   const pendingIds = allProducts.filter((item) => item.status === "pending_review" && item.id !== product.id).map((item) => item.id);
   const nextPendingId =
     pendingIds.find((id) => allProducts.findIndex((item) => item.id === id) > currentIndex) ?? pendingIds[0] ?? null;
+  // Navegacao livre pela lista (ordem de importacao): anterior/proximo por indice.
+  const prevProductId = currentIndex > 0 ? allProducts[currentIndex - 1].id : null;
+  const nextProductId = currentIndex >= 0 && currentIndex < allProducts.length - 1 ? allProducts[currentIndex + 1].id : null;
   const latestResolved = fromJsonString<Record<string, unknown>>(product.webhookLogs[0]?.payload, {});
   const manualDescription = String(latestResolved.descricao_do_link_origem === "manual" ? latestResolved.descricao_do_link ?? "" : "");
   const manualLink = String(latestResolved.descricao_do_link_origem === "manual" ? latestResolved.descricao_do_link_url ?? "" : "");
@@ -158,18 +163,39 @@ export default async function ProductReviewPage({ params }: { params: Promise<{ 
       </div>
       <div className="mb-6 rounded-lg border border-slate-200 bg-white p-4 shadow-soft">
         <div className="flex flex-wrap items-center gap-3">
+          {/* Navegacao livre pela lista: anterior e proximo por indice (volta e avanca). */}
+          <div className="flex items-center gap-1">
+            <a
+              className={`inline-flex h-10 items-center gap-1 rounded-md border border-slate-200 px-3 text-sm font-medium ${prevProductId ? "bg-white hover:bg-slate-50" : "pointer-events-none opacity-40"}`}
+              href={prevProductId ? `/products/${prevProductId}` : "#"}
+              aria-disabled={!prevProductId}
+              title="Produto anterior na lista"
+            >
+              <ChevronLeft size={16} /> Anterior
+            </a>
+            <a
+              className={`inline-flex h-10 items-center gap-1 rounded-md border border-slate-200 px-3 text-sm font-medium ${nextProductId ? "bg-white hover:bg-slate-50" : "pointer-events-none opacity-40"}`}
+              href={nextProductId ? `/products/${nextProductId}` : "#"}
+              aria-disabled={!nextProductId}
+              title="Proximo produto na lista"
+            >
+              Proximo <ChevronRight size={16} />
+            </a>
+          </div>
           <p className="text-sm font-semibold text-slate-900">Revisao {currentIndex + 1 > 0 ? currentIndex + 1 : "-"} de {allProducts.length}</p>
-          <p className="text-sm text-slate-600">{pendingCount} produto{pendingCount === 1 ? "" : "s"} pendente{pendingCount === 1 ? "" : "s"}</p>
+          <StatusBadge status={product.status} />
+          <p className="text-sm text-slate-600">{pendingCount} pendente{pendingCount === 1 ? "" : "s"}</p>
           {isPendingProduct ? (
             <SkipProductButton productId={product.id} />
-          ) : (
+          ) : nextPendingId ? (
             <a
               className="inline-flex h-10 items-center gap-2 rounded-md border border-slate-200 bg-white px-4 text-sm font-medium hover:bg-slate-50"
-              href={nextPendingId ? `/products/${nextPendingId}` : "/dashboard"}
+              href={`/products/${nextPendingId}`}
+              title="Pular para o proximo produto que ainda precisa de revisao"
             >
-              Proximo produto {nextPendingId ? "" : "(fila vazia)"}
+              Proximo pendente
             </a>
-          )}
+          ) : null}
           <ProductPhotoGptButton
             productTitle={latestAi?.titleSeo || product.originalName}
             description={photoDescription}
