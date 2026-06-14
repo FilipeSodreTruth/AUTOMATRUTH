@@ -210,14 +210,11 @@ export default async function ProductReviewPage({ params }: { params: Promise<{ 
         </div>
       </div>
       <div className="grid gap-6 xl:grid-cols-[420px_1fr]">
-        <div className="space-y-6">
-          {/* Fixa os dados da planilha ao rolar, para conferir contra os candidatos sem subir a tela. */}
-          <div className="sticky top-6 z-10 max-h-[calc(100vh-2rem)] overflow-auto">
-            <ProductSheetDataPanel product={product} />
-          </div>
+        {/* Coluna esquerda = barra fixa com scroll proprio (xl+): confere a planilha
+            contra os candidatos sem subir a tela e sem sobrepor outros paineis. */}
+        <div className="space-y-6 xl:sticky xl:top-6 xl:self-start xl:max-h-[calc(100vh-3rem)] xl:overflow-auto xl:pr-1">
+          <ProductSheetDataPanel product={product} />
           <ProductVariationsPanel variations={variations} />
-          <ScoreSafetyPanel product={product} candidate={selectedCandidate} />
-          <StatusTimeline decisions={product.decisions} ai={product.aiGenerations} exports={product.exports} />
         </div>
         <div className="space-y-6">
           {(linkedCandidate || sourceDescription) && (
@@ -295,6 +292,8 @@ export default async function ProductReviewPage({ params }: { params: Promise<{ 
               {product.candidates.length === 0 && <div className="rounded-lg border border-slate-200 bg-white p-8 text-center text-sm text-slate-500">Nenhum candidato recebido do n8n.</div>}
             </div>
           </section>
+          <ScoreSafetyPanel product={product} candidate={selectedCandidate} />
+          <StatusTimeline decisions={product.decisions} ai={product.aiGenerations} exports={product.exports} />
         </div>
       </div>
     </AppShell>
