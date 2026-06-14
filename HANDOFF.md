@@ -1,6 +1,6 @@
 # Handoff - Central de Curadoria e Precificacao Mercado Livre (AutomaTruth)
 
-Data: 2026-06-13 (substitui o handoff de 2026-06-12) - inclui migracao para Supabase/Postgres e grade editavel de importacao
+Data: 2026-06-13 (atualizado no fim do dia) - inclui migracao para Supabase/Postgres, grade editavel de importacao e o **pipeline de imagens IA (Codex) completo: gerar em lote -> Supabase Storage -> galeria de revisao**
 
 ## Contexto
 
@@ -36,6 +36,9 @@ ML_CLIENT_SECRET=(DevCenter)
 N8N_WEBHOOK_ML_LOOKUP_URL=https://n8n-n8n.wflubn.easypanel.host/webhook/ml-lookup
 AI_API_KEY=... / AI_BASE_URL=https://openrouter.ai/api/v1 / AI_MODEL=google/gemini-3-flash-preview
 BLING_CLIENT_ID=... / BLING_CLIENT_SECRET=...   # API v3 do Bling (OAuth)
+# Supabase Storage (imagens geradas pela IA) - server-side, NUNCA expor no client:
+SUPABASE_URL=https://dhukxyfbtdnzjyakkexj.supabase.co
+SUPABASE_SERVICE_ROLE_KEY=...   # Project Settings > API > service_role (secret)
 # Login (OBRIGATORIOS):
 AUTH_SECRET=21bd3a66f53ca52698241f4506494e8e79dcae487f8fc748475aeef808a333d5
 ADMIN_EMAIL=filipe.truthcommerce@gmail.com
@@ -85,14 +88,35 @@ Decisoes do Filipe: **projeto tem dono unico**; **precificacao e global mas cada
 - **Decisao de canal de imagem adiada.** Opcoes: (a) Bling em modo URL hospedando tudo no Supabase; (b) **Olist Tiny** - doc indica que aceita imagem como anexo/arquivo via API v3 (a investigar no Swagger/conta); (c) empurrar foto direto no ML (risco de conflito com sync do Bling). Tiny e o mais promissor para arquivo via API.
 - Conta Bling antiga foi inativada; rodando com conta nova (credenciais no EasyPanel/.env).
 
-## IA geradora de imagens (Codex) - EM IMPLEMENTACAO
+## IA geradora de imagens (Codex) - IMPLEMENTADO (2026-06-13)
 
-Objetivo: gerar fotos de marketplace **em lote**, usando a assinatura ChatGPT/Codex do cliente (sem custo por imagem), nao API paga. Arquitetura decidida:
-- **Robo roda na maquina do cliente** (onde o Codex esta logado), NAO no servidor (login headless instavel, IP datacenter toma bloqueio Cloudflare, risco ToS). Comeca validando no notebook; depois pode ir pra um Mac mini (IP residencial, sempre ligado).
-- Codex CLI tem `image_gen` (gpt-image-2) headless via `codex exec --image ref1,ref2 "..."`; salva PNG em `~/.codex/.../generated_images/`. Conta no limite do Codex (~3-5x mais rapido que texto). Rotacionar as 2 contas (CODEX_HOME por conta) dobra a vazao.
-- Robo: pega produtos pendentes do app (rota a criar) -> baixa fotos de referencia -> gera no Codex -> sobe imagem de volta pro app (rota a criar) -> galeria de REVISAO (gpt-image pode alterar o produto; revisao humana antes de publicar).
-- Armazenamento: **Supabase Storage** (bucket a criar) - persistente e com URL. Prompt base ja existe em `components/ProductPhotoGptButton.tsx` (`buildPhotoPrompt`).
-- Entrega final no ERP depende da decisao de canal acima (Bling URL vs Tiny arquivo).
+Objetivo: gerar fotos de marketplace **em lote**, usando a assinatura ChatGPT/Codex do cliente (sem custo por imagem), nao API paga. **Validado ao vivo** (gerou as 4 imagens fieis ao produto: fone TWS e ar-condicionado Agratto) e funcionando ponta a ponta: confirmar anuncio -> robo gera -> Storage -> galeria.
+
+**Arquitetura (decidida e construida):**
+- **Robo roda na maquina do cliente** (Codex CLI logado), NAO no servidor (login headless instavel, IP datacenter toma bloqueio, risco ToS). Hoje no notebook; alvo e um Mac mini sempre ligado.
+- Codex CLI **0.137.0**: `image_gen` (gpt-image) headless. **Atencao de versao:** `--full-auto` saiu; usar `--dangerously-bypass-approvals-and-sandbox`. E `--image` e **variadico** (engole o prompt) -> o prompt vai pelo **stdin**. Salva PNG em `~/.codex/generated_images/<uuid>/`.
+
+**As 4 imagens (conjunto por produto)** - prompts em `scripts/codex-image-lib.mjs` (fonte unica, espelha o padrao de criativos do cliente): `1-fundo-branco`, `2-especificacoes` (so dados reais), `3-avaliacoes` (sem rostos), `4-ambientada`. Travas de fidelidade (nao mudar cor/rotulo/embalagem, nao inventar) + regras gerais (1:1, sem preco/selo, sem montagem).
+
+**Scripts (`scripts/`, rodam no PC do cliente):**
+- `codex-image-lib.mjs`: prompts das 4 + `runCodexImage` (chama o Codex, acha o PNG novo).
+- `codex-image-prototype.mjs`: teste manual a partir de uma foto local (`--image ref.png --title --desc`). Salva em `./codex-output`.
+- `codex-image-robot.mjs`: o robo de verdade. Pega `/api/images/pending`, baixa a foto de referencia, gera os slots faltantes, faz POST em `/api/images/upload`. **Modo vigia**: `--watch [--interval 30]` fica rodando e pega sozinho o que for confirmado. Tem retry-cap por slot e trata 401.
+- `setup-storage-bucket.mjs`: cria o bucket `product-images` (rodar 1x local).
+
+**App (`app/api/images/*`, auth por token scope "robot" - userId+projectId, 30 dias):**
+- `robot-token` (sessao): gera o token amarrado ao **projeto aberto** (o `projectName` volta na resposta pra confirmar).
+- `pending`: produtos do projeto com **anuncio vinculado + foto** e **algum dos 4 slots faltando** (rejeitado conta como faltando -> regera). Devolve `slots` faltantes.
+- `upload`: recebe o PNG base64 -> Supabase Storage (`{projectId}/{productId}/{slot}.png`) -> upsert em `ProductImage` (status `pending_review`).
+- `products/[id]/images` (sessao): GET lista + PATCH aprova/rejeita um slot (com checagem de acesso ao projeto).
+
+**Storage:** `lib/supabase-storage.ts` (via fetch, sem SDK). Bucket **publico** `product-images` (criado). Envs `SUPABASE_URL` + `SUPABASE_SERVICE_ROLE_KEY`.
+
+**Galeria de revisao** (`components/ProductImagesPanel.tsx`, na pagina do produto): grade dos 4 slots com thumbnail, status (aguardando/aprovada/rejeitada) e Aprovar/Rejeitar. **Rejeitar devolve o slot pra fila do robo** (regera no proximo ciclo).
+
+**Fluxo "confirmar ja gera"** (modo escolhido pelo cliente): confirmar o anuncio na curadoria ja coloca o produto na fila (`/pending`); o robo em `--watch` no PC pega em ~30s e gera as 4; a galeria mostra "aguardando revisao". Sem botao extra: confirmar = enfileirar.
+
+**Entrega final no ERP** ainda depende da decisao de canal (Bling URL vs Tiny arquivo). As imagens ja tem URL publica no Supabase (serve pro modo Bling-URL). Prompt base antigo segue em `components/ProductPhotoGptButton.tsx`.
 
 ## Dashboard
 
@@ -142,15 +166,15 @@ Cabecalhos alternativos comuns mapeiam pras colunas canonicas, evitando perda de
 
 ## Prisma - migracoes
 
-**Provider Postgres (Supabase)** desde 2026-06-13. As migracoes SQLite antigas foram descartadas (dialeto incompativel) e refeitas como um init unico Postgres: `20260613120000_init` (cria todas as 19 tabelas). `migration_lock.toml` -> `postgresql`. Datasource tem `directUrl` (DIRECT_URL) usado pelas migracoes; `url` (DATABASE_URL) usado em runtime via pooler. Schema sem `Json`/`@db.`/enums, portou direto. Tabelas: `User`, `Project`, `ImportBatch`, `ExportRecord`, `ProductReview` (com `prohibitedMarketplaces/prohibitedReason/projectId`), `MercadoLivreCandidate`, `WebhookLog` (com `userId/projectId`), `PricingRun` (com `userId`), etc.
+**Provider Postgres (Supabase)** desde 2026-06-13. As migracoes SQLite antigas foram descartadas (dialeto incompativel) e refeitas como um init unico Postgres: `20260613120000_init`. Depois vieram `..._bling_credentials` e `..._product_images` (tabela `ProductImage`: imagens geradas, `@@unique([productReviewId, slot])`). `migration_lock.toml` -> `postgresql`. Datasource tem `directUrl` (DIRECT_URL) usado pelas migracoes; `url` (DATABASE_URL) usado em runtime via pooler. Schema sem `Json`/`@db.`/enums, portou direto. Tabelas: `User`, `Project`, `ImportBatch`, `ExportRecord`, `ProductReview` (com `prohibitedMarketplaces/prohibitedReason/projectId`), `MercadoLivreCandidate`, `WebhookLog` (com `userId/projectId`), `PricingRun` (com `userId`), etc.
 
 Para evoluir o schema: `npx prisma migrate dev --name x` (precisa DATABASE_URL/DIRECT_URL do Supabase no `.env`).
 
 ## Pendencias
 
-1. **IA geradora de imagens (Codex) - EM ANDAMENTO.** Ver secao dedicada. Primeiro passo: validar `codex exec` + `image_gen` no PC do cliente; depois rotas no app + Supabase Storage + galeria de revisao.
-2. **Decidir canal de imagem no ERP** (Bling so aceita URL via API; investigar Tiny p/ arquivo). Ver secao "Integracao Bling".
-3. **Trocar a senha do banco Supabase E as chaves que passaram pelo chat** (`AI_API_KEY`, `ML_CLIENT_SECRET`, `BLING_CLIENT_SECRET`) - rotacionar e atualizar no EasyPanel.
+1. **IA geradora de imagens (Codex) - IMPLEMENTADO e validado.** Ver secao dedicada. Resta operacionalizar: rodar o robo em `--watch` no PC/Mac mini de forma estavel e revisar as imagens na galeria. (Ideias futuras: botao "regerar" por slot na UI; rotacionar 2 contas Codex via CODEX_HOME p/ dobrar a vazao.)
+2. **Decidir canal de imagem no ERP** (Bling so aceita URL via API; investigar Tiny p/ arquivo). Ver secao "Integracao Bling". As imagens ja tem URL publica no Supabase.
+3. **Trocar a senha do banco Supabase E as chaves que passaram pelo chat** (`AI_API_KEY`, `ML_CLIENT_SECRET`, `BLING_CLIENT_SECRET`, e agora tambem `SUPABASE_SERVICE_ROLE_KEY`) - rotacionar e atualizar no EasyPanel.
 4. Apagar o produto "TESTE AUTOMATRUTH - APAGAR" no Bling (criado no teste de API).
 5. **Fase 4 dos Projetos**: tela de historico (ImportBatch/ExportRecord com re-download) dentro do projeto.
 6. **Curadoria ainda usa n8n** no lookup da importacao (`N8N_WEBHOOK_ML_LOOKUP_URL`) - unica dependencia obrigatoria do n8n; migrar para `meliFetch` (`buildMlLookupRequest` ja monta as URLs).
@@ -178,4 +202,14 @@ npx tsx scripts/create-user.ts email senha  # criar usuario
 2. Importar planilha (colar/CSV/arrastar ou Montador de variacoes) - proibidos barrados e destacados.
 3. Revisar: confirmar candidato em 1 clique (pega titulo+ficha+descricao via API) OU extensao hibrida OU colar texto manual.
 4. Na pagina do produto: "Gerar descricao" -> revisar no modal -> "Aprovar texto". (Ou lote: "Gerar descricoes (N)".)
-5. "Baixar Bling" (pesos/medidas sem unidade; variacoes no formato Bling; copia salva em /data/exports).
+5. **Imagens (opcional, em paralelo):** com o robo em `--watch` rodando no PC, confirmar o anuncio (passo 3) ja enfileira; as 4 imagens aparecem na galeria do produto "aguardando revisao" -> Aprovar/Rejeitar.
+6. "Baixar Bling" (pesos/medidas sem unidade; variacoes no formato Bling; copia salva em /data/exports).
+
+### Robo de imagens - como ligar o vigia (no PC do cliente)
+
+```bash
+git pull
+# Token: logado no app (com um projeto aberto), abra {BASE_URL}/api/images/robot-token e copie "token".
+node scripts/codex-image-robot.mjs --base-url https://automatruth-automatruth.wflubn.easypanel.host --token <TOKEN> --watch
+# Teste pontual sem gerar: troque --watch por --dry. Uma rodada so: --limit 1 (sem --watch).
+```
