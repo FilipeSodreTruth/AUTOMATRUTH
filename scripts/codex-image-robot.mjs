@@ -9,19 +9,21 @@
 //   {BASE_URL}/api/images/robot-token
 // (precisa de um projeto selecionado) e copie o campo "token".
 //
-// Uso:
-//   node scripts/codex-image-robot.mjs \
-//     --base-url https://automatruth-automatruth.wflubn.easypanel.host \
-//     --token <robot-token> \
-//     [--limit 1] [--dry]
+// Uso (uma rodada):
+//   node scripts/codex-image-robot.mjs --base-url https://... --token <t> [--limit 1] [--dry]
+//
+// Uso (modo vigia - fica rodando e pega sozinho o que confirmarem):
+//   node scripts/codex-image-robot.mjs --base-url https://... --token <t> --watch [--interval 30]
 //
 // Ou via env: ROBOT_BASE_URL e ROBOT_TOKEN.
 //
 // Opcoes:
-//   --base-url  URL do app (sem barra no fim)
-//   --token     token do robo (de /api/images/robot-token)
-//   --limit     processa no maximo N produtos (0 = todos; padrao 0)
-//   --dry       lista os pendentes e nao gera nada
+//   --base-url   URL do app (sem barra no fim)
+//   --token      token do robo (de /api/images/robot-token)
+//   --limit      processa no maximo N produtos por ciclo (0 = todos; padrao 0)
+//   --watch      fica rodando e checa a fila periodicamente
+//   --interval   segundos entre as checagens no modo vigia (padrao 30)
+//   --dry        lista os pendentes e nao gera nada
 
 import { writeFileSync, readFileSync, mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -46,6 +48,8 @@ const args = parseArgs(process.argv.slice(2));
 const baseUrl = String(args["base-url"] || process.env.ROBOT_BASE_URL || "").replace(/\/+$/, "");
 const token = String(args.token || process.env.ROBOT_TOKEN || "");
 const limit = Number(args.limit || 0);
+const watch = Boolean(args.watch);
+const interval = Math.max(5, Number(args.interval || 30));
 const dry = Boolean(args.dry);
 
 if (!baseUrl || !token) {
@@ -55,33 +59,17 @@ if (!baseUrl || !token) {
 }
 
 const q = `token=${encodeURIComponent(token)}`;
-
-// 1. Busca os produtos pendentes de imagem.
-const pendRes = await fetch(`${baseUrl}/api/images/pending?${q}`);
-const pend = await pendRes.json().catch(() => ({}));
-if (!pendRes.ok || !pend.ok) {
-  console.error(`ERRO ao buscar pendentes (${pendRes.status}): ${pend.error || "resposta invalida"}`);
-  process.exit(2);
-}
-
-let products = pend.products || [];
-if (limit > 0) products = products.slice(0, limit);
-console.log(`${pend.count} produto(s) pendente(s); processando ${products.length}.`);
-
-if (dry) {
-  for (const p of products) console.log(`  - ${p.id} | ${p.title} | ref: ${p.refImageUrl}`);
-  console.log("\n(--dry) nao gerou nada.");
-  process.exit(0);
-}
-
 const tmp = mkdtempSync(join(tmpdir(), "codex-robot-"));
-let okImages = 0;
-let failImages = 0;
+// Conta falhas por slot na sessao, para nao ficar tentando pra sempre um slot quebrado.
+const failCounts = new Map();
+const MAX_SLOT_FAILS = 3;
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const stamp = () => new Date().toLocaleTimeString();
 
-for (const product of products) {
-  console.log(`\n=== Produto: ${product.title} (${product.id})`);
+// Gera os slots faltantes de um produto e devolve cada um pro app.
+async function processProduct(product) {
+  console.log(`\n[${stamp()}] Produto: ${product.title} (${product.id})`);
 
-  // 2. Baixa a foto de referencia (foto principal do anuncio vinculado).
   const refPath = join(tmp, `${product.id}-ref.img`);
   try {
     const imgRes = await fetch(product.refImageUrl);
@@ -89,24 +77,29 @@ for (const product of products) {
     writeFileSync(refPath, Buffer.from(await imgRes.arrayBuffer()));
   } catch (e) {
     console.error(`  ✗ falha ao baixar a foto de referencia: ${e.message} - pulando produto.`);
-    continue;
+    return { ok: 0, fail: 0 };
   }
 
-  // 3. Gera so os slots que faltam (retoma rodada interrompida) e devolve cada um.
-  const wanted = Array.isArray(product.slots) && product.slots.length
-    ? IMAGE_SET.filter((i) => product.slots.includes(i.key))
-    : IMAGE_SET;
-  console.log(`  (${wanted.length} de ${IMAGE_SET.length} slots a gerar)`);
+  const wantedKeys = Array.isArray(product.slots) && product.slots.length ? product.slots : IMAGE_SET.map((i) => i.key);
+  const wanted = IMAGE_SET.filter((i) => wantedKeys.includes(i.key) && (failCounts.get(`${product.id}:${i.key}`) || 0) < MAX_SLOT_FAILS);
+  if (!wanted.length) {
+    console.log("  (nada a gerar - slots ja prontos ou com falhas demais nesta sessao)");
+    return { ok: 0, fail: 0 };
+  }
+  console.log(`  (${wanted.length} slot(s) a gerar)`);
+
+  let ok = 0;
+  let fail = 0;
   for (const img of wanted) {
     console.log(`  - ${img.label} [${img.key}] gerando...`);
     const prompt = buildPrompt(img, { title: product.title, desc: product.desc, imageCount: 1 });
     const gen = runCodexImage({ images: [refPath], prompt });
     if (!gen.ok) {
       console.error(`    ✗ geracao falhou: ${gen.error}`);
-      failImages++;
+      failCounts.set(`${product.id}:${img.key}`, (failCounts.get(`${product.id}:${img.key}`) || 0) + 1);
+      fail++;
       continue;
     }
-
     const imageBase64 = readFileSync(gen.path).toString("base64");
     try {
       const upRes = await fetch(`${baseUrl}/api/images/upload?${q}`, {
@@ -124,17 +117,70 @@ for (const product of products) {
       const upJson = await upRes.json().catch(() => ({}));
       if (upRes.ok && upJson.ok) {
         console.log(`    ✔ enviada: ${upJson.image?.publicUrl || "(ok)"}`);
-        okImages++;
+        ok++;
       } else {
         console.error(`    ✗ upload falhou (${upRes.status}): ${upJson.error || "resposta invalida"}`);
-        failImages++;
+        failCounts.set(`${product.id}:${img.key}`, (failCounts.get(`${product.id}:${img.key}`) || 0) + 1);
+        fail++;
       }
     } catch (e) {
       console.error(`    ✗ upload erro: ${e.message}`);
-      failImages++;
+      fail++;
     }
   }
+  return { ok, fail };
 }
 
-console.log(`\n==== Concluido: ${okImages} imagem(ns) enviada(s), ${failImages} falha(s). ====`);
-process.exit(failImages === 0 ? 0 : 2);
+// Roda um ciclo: busca pendentes e processa. Devolve quantos havia.
+async function runCycle() {
+  const pendRes = await fetch(`${baseUrl}/api/images/pending?${q}`);
+  const pend = await pendRes.json().catch(() => ({}));
+  if (!pendRes.ok || !pend.ok) {
+    const msg = `ERRO ao buscar pendentes (${pendRes.status}): ${pend.error || "resposta invalida"}`;
+    if (pendRes.status === 401) throw new Error(`${msg}\nToken invalido/expirado - gere outro em ${baseUrl}/api/images/robot-token`);
+    throw new Error(msg);
+  }
+
+  let products = pend.products || [];
+  if (limit > 0) products = products.slice(0, limit);
+
+  if (dry) {
+    console.log(`[${stamp()}] ${pend.count} pendente(s):`);
+    for (const p of products) console.log(`  - ${p.id} | ${p.title} | faltam: ${(p.slots || []).join(", ")}`);
+    return pend.count;
+  }
+
+  if (!products.length) return 0;
+  console.log(`[${stamp()}] ${pend.count} produto(s) pendente(s); processando ${products.length}.`);
+  let okTotal = 0;
+  let failTotal = 0;
+  for (const product of products) {
+    const r = await processProduct(product);
+    okTotal += r.ok;
+    failTotal += r.fail;
+  }
+  console.log(`[${stamp()}] ciclo: ${okTotal} enviada(s), ${failTotal} falha(s).`);
+  return pend.count;
+}
+
+if (watch) {
+  console.log(`Modo vigia ligado: checando ${baseUrl} a cada ${interval}s. Ctrl+C para parar.`);
+  // eslint-disable-next-line no-constant-condition
+  while (true) {
+    try {
+      const count = await runCycle();
+      if (count === 0) console.log(`[${stamp()}] nada pendente.`);
+    } catch (e) {
+      console.error(`[${stamp()}] ${e.message}`);
+    }
+    await sleep(interval * 1000);
+  }
+} else {
+  try {
+    await runCycle();
+    process.exit(0);
+  } catch (e) {
+    console.error(e.message);
+    process.exit(2);
+  }
+}

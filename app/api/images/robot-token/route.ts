@@ -5,8 +5,9 @@ import { getSessionUser } from "@/lib/session";
 
 export const dynamic = "force-dynamic";
 
-// Vida do token do robo de imagens: 12h (um lote de geracao cabe folgado).
-const ROBOT_TOKEN_MAX_AGE_SECONDS = 12 * 60 * 60;
+// Vida do token do robo de imagens: 30 dias (o modo vigia roda continuamente; o
+// token e de baixo alcance - so lista pendentes e sobe imagem, de um unico projeto).
+const ROBOT_TOKEN_MAX_AGE_SECONDS = 30 * 24 * 60 * 60;
 
 // Gera o token que o robo de imagens (rodando no PC do cliente) usa para
 // listar pendentes e devolver as imagens. Amarrado ao usuario + projeto aberto.
