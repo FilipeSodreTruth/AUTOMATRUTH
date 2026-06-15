@@ -66,6 +66,18 @@ const MAX_SLOT_FAILS = 3;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const stamp = () => new Date().toLocaleTimeString();
 
+// Libera a reivindicacao de um slot (ex.: a geracao falhou), pra nao ficar travado
+// em "generating" no app. So apaga a linha se ainda estiver generating.
+async function releaseSlot(productId, slot) {
+  try {
+    await fetch(`${baseUrl}/api/images/claim?${q}`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ productId, slot, release: true }),
+    });
+  } catch { /* ignora */ }
+}
+
 // Gera os slots faltantes de um produto e devolve cada um pro app.
 async function processProduct(product) {
   console.log(`\n[${stamp()}] Produto: ${product.title} (${product.id})`);
@@ -114,6 +126,7 @@ async function processProduct(product) {
     if (!gen.ok) {
       console.error(`    ✗ geracao falhou: ${gen.error}`);
       failCounts.set(`${product.id}:${img.key}`, (failCounts.get(`${product.id}:${img.key}`) || 0) + 1);
+      await releaseSlot(product.id, img.key); // libera pra nao travar em "generating"
       fail++;
       continue;
     }
@@ -140,10 +153,12 @@ async function processProduct(product) {
       } else {
         console.error(`    ✗ upload falhou (${upRes.status}): ${upJson.error || "resposta invalida"}`);
         failCounts.set(`${product.id}:${img.key}`, (failCounts.get(`${product.id}:${img.key}`) || 0) + 1);
+        await releaseSlot(product.id, img.key);
         fail++;
       }
     } catch (e) {
       console.error(`    ✗ upload erro: ${e.message}`);
+      await releaseSlot(product.id, img.key);
       fail++;
     }
   }

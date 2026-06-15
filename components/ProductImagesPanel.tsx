@@ -21,6 +21,7 @@ const SLOTS: { key: string; label: string }[] = [
 ];
 
 const STATUS_BADGE: Record<string, { text: string; className: string }> = {
+  generating: { text: "Gerando...", className: "bg-sky-100 text-sky-700" },
   pending_review: { text: "Aguardando revisao", className: "bg-amber-100 text-amber-700" },
   approved: { text: "Aprovada", className: "bg-emerald-100 text-emerald-700" },
   rejected: { text: "Rejeitada - sera refeita", className: "bg-red-100 text-red-700" }
@@ -83,6 +84,11 @@ export function ProductImagesPanel({ productId, images }: { productId: string; i
                   <a href={image.publicUrl} target="_blank" rel="noreferrer">
                     <img src={image.publicUrl} alt={slotDef.label} className="h-full w-full object-cover" />
                   </a>
+                ) : image?.status === "generating" ? (
+                  <div className="flex h-full w-full flex-col items-center justify-center gap-1 text-center text-xs text-sky-500">
+                    <Loader2 size={20} className="animate-spin" />
+                    <span>Gerando...</span>
+                  </div>
                 ) : (
                   <div className="flex h-full w-full flex-col items-center justify-center gap-1 text-center text-xs text-slate-400">
                     <ImageIcon size={20} />
@@ -93,7 +99,7 @@ export function ProductImagesPanel({ productId, images }: { productId: string; i
 
               <p className="text-xs font-medium text-slate-700">{slotDef.label}</p>
 
-              {image ? (
+              {image?.publicUrl ? (
                 <>
                   {badge && (
                     <span className={`inline-flex w-fit rounded-full px-2 py-0.5 text-[11px] font-semibold ${badge.className}`}>
@@ -121,6 +127,10 @@ export function ProductImagesPanel({ productId, images }: { productId: string; i
                     </Button>
                   </div>
                 </>
+              ) : image?.status === "generating" ? (
+                <span className="inline-flex w-fit items-center gap-1 rounded-full bg-sky-100 px-2 py-0.5 text-[11px] font-semibold text-sky-700">
+                  <Loader2 size={11} className="animate-spin" /> Gerando no robo...
+                </span>
               ) : (
                 <span className="text-[11px] text-slate-400">Sera gerada pelo robo</span>
               )}

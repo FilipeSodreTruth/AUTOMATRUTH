@@ -36,6 +36,16 @@ export async function POST(request: NextRequest) {
     where: { productReviewId_slot: { productReviewId: productId, slot } }
   });
 
+  // Liberar a reivindicacao (ex.: a geracao falhou): apaga a linha SO se ainda
+  // estiver "generating" (nunca apaga uma imagem ja gerada).
+  if (body?.release) {
+    if (existing && existing.status === "generating") {
+      await prisma.productImage.delete({ where: { id: existing.id } });
+      return NextResponse.json({ ok: true, released: true });
+    }
+    return NextResponse.json({ ok: true, released: false });
+  }
+
   if (existing) {
     const fresh = Date.now() - existing.updatedAt.getTime() < STALE_MS;
     if (existing.status === "approved" || existing.status === "pending_review") {
