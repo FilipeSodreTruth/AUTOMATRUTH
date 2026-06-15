@@ -65,6 +65,9 @@ export async function GET(request: NextRequest) {
     if (!refImageUrl) continue; // anuncio vinculado sem foto -> pula
 
     const ai = product.aiGenerations[0];
+    // So entra na fila depois que a descricao foi gerada (produto "pronto").
+    const hasDescription = Boolean((ai?.descriptionHtml || ai?.titleSeo || "").trim());
+    if (!hasDescription) continue;
     const title = (ai?.titleSeo || product.originalName || "Produto").trim();
     const desc = (stripHtml(ai?.descriptionHtml) || [product.brand, product.sku].filter(Boolean).join(" ")).slice(0, 800);
 
