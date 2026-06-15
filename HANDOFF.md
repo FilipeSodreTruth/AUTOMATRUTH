@@ -1,6 +1,6 @@
 # Handoff - Central de Curadoria e Precificacao Mercado Livre (AutomaTruth)
 
-Data: 2026-06-13 (atualizado no fim do dia) - inclui migracao para Supabase/Postgres, grade editavel de importacao e o **pipeline de imagens IA (Codex) completo: gerar em lote -> Supabase Storage -> galeria de revisao**
+Data: 2026-06-15 - inclui migracao para Supabase/Postgres, grade editavel de importacao, o **pipeline de imagens IA (Codex) completo** (gerar em lote -> Supabase Storage -> galeria de revisao, multi-usuario) e melhorias de curadoria (modal de texto em 3 colunas, navegacao livre, sticky da planilha, dedup de candidatos, filtro de status no dashboard) + regras do export Bling (Unidade UN, sem categoria)
 
 ## Contexto
 
@@ -71,15 +71,18 @@ Decisoes do Filipe: **projeto tem dono unico**; **precificacao e global mas cada
 - **Confirmar produto em 1 clique** (sem modal; `DecisionModal.tsx` foi removido): vincula candidato, `useTechnicalMl: "sim"`, e busca a descricao via API ML se nao houver fonte (`lib/ml-description.ts`: anuncio -> short_description do catalogo -> anuncio vencedor). Removidos "Apoio visual", "Uso parcial", "Abrir catalogo". Candidato em uso nao mostra Confirmar/Ignorar.
 - **Painel verde "Anuncio em uso no cadastro"**: foto/titulo/origem/link do vinculado + origem da descricao.
 - **Confirmar/salvar fonte permanece na pagina** (nao pula mais para o proximo).
-- **Painel "Descricao do produto"** (`components/ProductAiPanel.tsx`): "Gerar descricao" (mesmo prompt do lote, so para o produto, marca Texto gerado) + "Ver/editar texto" no mesmo modal do dashboard (salvar, ajuste IA, aprovar).
+- **Painel "Descricao do produto"** (`components/ProductAiPanel.tsx`): "Gerar descricao" + "Ver/editar texto". O modal de edicao tem **3 colunas** (2026-06-14): planilha (esq) | descricao criada/editor (meio) | dados do anuncio usados (dir), cada uma com scroll proprio. A coluna da direita ("Dados do anuncio - fonte da IA") mostra so o que de fato foi pra IA conforme `useTechnicalMl` (sim=ficha completa, parcial=8, senao nenhuma) - espelha `lib/ai-copy`; deixa flagrar conflito (ex.: cor do anuncio != planilha, que a IA NAO deve copiar).
 - **Painel "Variacoes deste produto"** (`components/ProductVariationsPanel.tsx`, coluna esquerda): so aparece em produto pai; lista cor/atributo + SKU + estoque de cada variacao (carregadas por `parentSku == pai.sku`). Curadoria e feita so no pai.
-- **Navegacao**: produto pendente mostra "Pular produto"; produto ja trabalhado mostra "Proximo produto" (so navega, nao altera status).
+- **Layout (2026-06-14)**: coluna esquerda = **barra fixa (sticky) com scroll proprio** (so a planilha + variacoes), pra conferir contra os candidatos sem subir a tela. `ScoreSafetyPanel` e `StatusTimeline` sairam da esquerda e foram pro fim da coluna direita.
+- **Navegacao (2026-06-14)**: botoes **Anterior / Proximo** andam pela lista por indice (volta e avanca, antes so ia pra frente) + **StatusBadge** do produto. A acao de revisao ("Pular produto" se pendente, "Proximo pendente" se ja trabalhado) continua.
+- **Deduplicacao de candidatos (2026-06-14)**: o mesmo anuncio (mesmo MLB) era achado por varios caminhos (link/catalogo, GTIN, nome) e virava cards repetidos, todos "Do seu link". Agora a pagina agrupa por `mlItemId/mlProductId` e mostra um card por anuncio (mantem o vinculado, senao o de maior score). So na exibicao - o banco mantem todos.
 
 ## Geracao de descricao (IA) - `lib/ai-copy.ts`
 
 - **Modelo**: `AI_MODEL=google/gemini-3-flash-preview` via OpenRouter (default no codigo tambem). Escolhido em A/B (jun/2026) contra Claude Haiku 4.5, Gemini 2.5 Flash e DeepSeek V4 Flash: **DeepSeek descartado** (25s, estoura o timeout de 25s, nao gera titulo); **Haiku** escreve muito bem mas **inventava conteudo de embalagem e estatisticas** (risco de anuncio errado); **Gemini 3 Flash** respeitou as travas ("1 unidade do produto", nao inventar), persuasivo e rapido (~3,5s). Trocar e so mudar `AI_MODEL` no EasyPanel.
 - **Prompt focado em venda, generico p/ qualquer nicho**: apresenta o produto, explica como funciona/usa, traduz caracteristica em beneficio, **aproveita os diferenciais do nome e do texto-fonte**, antecipa/remove a objecao mais provavel e convence a comprar - **sem inventar**, priorizando a planilha, sem promessa absoluta/emoji/hype. Formato fixo mantido (descricao geral >=4 frases -> Ficha Tecnica -> Conteudo da Embalagem -> Modo de Uso). `temperature=0.3`, `max_tokens=900`.
 - **Pai cita as variacoes**: `buildProductCopyPrompt` recebe `variations[]`; em produto pai, instrui citar as opcoes (cores) na descricao geral. `generate-ai` (`app/api/n8n/products/[id]/generate-ai`) e `generate-all` carregam as variacoes por `parentSku`. Helpers em `lib/variation-display.ts`.
+- **Nao envia URLs pra IA (2026-06-14)**: o JSON da planilha mandado no prompt remove `LinkAnuncio`/`product_link` e qualquer valor que seja URL. A IA minerava o slug da URL e inventava "Modelo"/codigo dele (ex.: `sl0236d` -> `SLO236D`, 0 virou O). O vinculo com o anuncio vem do candidato, nao da URL.
 
 ## Integracao Bling (API v3) - `lib/bling-client.ts`
 
@@ -128,6 +131,7 @@ Objetivo: gerar fotos de marketplace **em lote**, usando a assinatura ChatGPT/Co
 - Cores de status por etapa (ambar=pendente, azul=fonte definida, violeta=texto gerado, verde=finalizado, vermelho=problema/proibido).
 - Coluna **Confianca** (substituiu Score) com motivo no hover (score + conflitos de marca/GTIN). "Baixa confianca" = score<65 OU conflito.
 - **Ordenacao por status** clicando no cabecalho Status (confirmado -> texto gerado -> ML pulado -> pendente; clique inverte).
+- **Filtro de status estilo Notion (2026-06-14)**: um funil no cabecalho Status abre um mini dropdown com checkbox de cada status presente (+ contagem); desmarcar esconde aquele status da lista; "Todos" limpa. Convive com a ordenacao. So no grid do dashboard (`DashboardProductGrid`), nao na aba `/products` ainda.
 - **Banner vermelho de produtos proibidos** no topo.
 - **Variacoes nao aparecem na fila de curadoria** (`where: relationType != "variation"`): a revisao e feita so no pai. A pagina `/products` ainda lista variacoes (tem aba de filtro propria).
 
@@ -164,6 +168,7 @@ Cabecalhos alternativos comuns mapeiam pras colunas canonicas, evitando perda de
 ### Export Bling (`lib/bling-export.ts`)
 
 - Pesos/medidas saem so com numero (remove kg/g/cm).
+- **Regras do cliente (2026-06-14)**: coluna **`Unidade` sempre `UN`** (fixo, ignora a planilha); **`Categoria do produto` sempre vazia** (antes puxava a categoria do anuncio do ML). A linha-modelo da grade (`emptyCanonicalRow`) tambem ja vem com Unidade `UN`.
 - Variacao: `Descricao` = atributos puros se o nome ja for "Chave:Valor", senao `Modelo:<diferenca vs nome do pai>` (ex. pai "...- Branca", filha "...- Vermelha" -> "Modelo:Vermelha"); `Codigo Pai` preenchido; preco herda do pai quando vazio; "Clonar dados do pai" = Nao.
 - Export grava ExportRecord + copia do CSV em /data/exports.
 
@@ -186,8 +191,10 @@ Para evoluir o schema: `npx prisma migrate dev --name x` (precisa DATABASE_URL/D
 7. Pedido de permissao ao ML para `/sites/MLB/search` (403 para apps novos).
 8. **Tornar o repo GitHub privado**.
 9. Historico de precos sem UI (`PriceSnapshot` grava a cada run).
-10. Ideias conversadas (nao feitas): app detectar planilha com pai-cor-errado e sugerir correcao; preco por marketplace (colunas Mercado Livre/Magalu/Shopee/Amazon ja ficam guardadas no rawSpreadsheetData mas nao usadas).
-11. Antigas: estrategias de preco por media de concorrentes; frete gratis por tarifa real do ML.
+10. **Construtor de variacoes multi-atributo (PENDENTE, adiado em 2026-06-14)**: o cliente quer o `VariationBuilder` igual ao Bling - adicionar atributo 1 (Cor) com valores, atributo 2 (Tamanho) com valores, e gerar a grade combinada (P Azul, PP Azul...). O codigo (`components/VariationBuilder.tsx`) JA suporta N atributos (attrKeys[], produto cartesiano), entao investigar se e bug de UX ou se o `Button` (sem `type="button"`) esta dando submit num `<form>` e resetando o modal. Era o proximo passo quando paramos.
+11. Replicar o filtro de status (Notion) tambem na aba `/products` (`ProductReviewTable`); hoje so no dashboard.
+12. Ideias conversadas (nao feitas): card de candidato mostrar por quais caminhos foi achado (link/GTIN/nome); app detectar planilha com pai-cor-errado e sugerir correcao; preco por marketplace (colunas Mercado Livre/Magalu/Shopee/Amazon ja ficam guardadas no rawSpreadsheetData mas nao usadas).
+13. Antigas: estrategias de preco por media de concorrentes; frete gratis por tarifa real do ML. (Modo noturno foi testado e revertido - cliente nao gostou.)
 
 > Producao ja esta no Supabase e o login validado (admin criado). As envs DATABASE_URL/DIRECT_URL e de login estao no EasyPanel.
 

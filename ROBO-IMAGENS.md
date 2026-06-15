@@ -151,7 +151,6 @@ limite** (uma de 5h e uma semanal). Duas formas de ver:
 ---
 
 ## 8. Resumo dos comandos
-
 ```bash
 # 1) (uma vez) Codex logado
 codex login
