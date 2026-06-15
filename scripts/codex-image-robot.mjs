@@ -122,15 +122,20 @@ async function processProduct(product) {
 
     console.log(`  - ${img.label} [${img.key}] gerando...`);
     const prompt = buildPrompt(img, { title: product.title, desc: product.desc, imageCount: 1 });
+    const genStart = Date.now();
     const gen = runCodexImage({ images: [refPath], prompt });
+    const genSec = Math.round((Date.now() - genStart) / 1000);
     if (!gen.ok) {
-      console.error(`    ✗ geracao falhou: ${gen.error}`);
+      console.error(`    ✗ geracao falhou apos ${genSec}s: ${gen.error}`);
       failCounts.set(`${product.id}:${img.key}`, (failCounts.get(`${product.id}:${img.key}`) || 0) + 1);
       await releaseSlot(product.id, img.key); // libera pra nao travar em "generating"
       fail++;
       continue;
     }
     const imageBase64 = readFileSync(gen.path).toString("base64");
+    const sizeKb = Math.round(imageBase64.length / 1024);
+    console.log(`    gerou em ${genSec}s; enviando (${sizeKb}KB base64)...`);
+    const upStart = Date.now();
     try {
       const upRes = await fetch(`${baseUrl}/api/images/upload?${q}`, {
         method: "POST",
@@ -147,8 +152,9 @@ async function processProduct(product) {
         }),
       });
       const upJson = await upRes.json().catch(() => ({}));
+      const upSec = Math.round((Date.now() - upStart) / 1000);
       if (upRes.ok && upJson.ok) {
-        console.log(`    ✔ enviada: ${upJson.image?.publicUrl || "(ok)"}`);
+        console.log(`    ✔ enviada em ${upSec}s: ${upJson.image?.publicUrl || "(ok)"}`);
         ok++;
       } else {
         console.error(`    ✗ upload falhou (${upRes.status}): ${upJson.error || "resposta invalida"}`);
