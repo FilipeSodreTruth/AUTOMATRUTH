@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { Archive, ArchiveRestore, FolderOpen, FolderPlus } from "lucide-react";
+import { Archive, ArchiveRestore, FolderOpen, FolderPlus, Trash2 } from "lucide-react";
 import { Button, Card, Input, Textarea } from "@/components/ui";
 
 type ProjectCard = {
@@ -71,6 +71,23 @@ export function ProjectsBoard({
       setError(err instanceof Error ? err.message : "Falha ao abrir projeto.");
       setBusyId(null);
     }
+  }
+
+  async function deleteProject(card: ProjectCard) {
+    const warning =
+      card.total > 0
+        ? `Excluir o projeto "${card.name}"?\n\nIsso apaga PERMANENTEMENTE o projeto e seus ${card.total} produto(s) - incluindo candidatos, textos e imagens gerados. Nao tem como desfazer.`
+        : `Excluir o projeto "${card.name}"? Nao tem como desfazer.`;
+    if (!window.confirm(warning)) return;
+    setBusyId(card.id);
+    setError(null);
+    const response = await fetch(`/api/projects/${card.id}`, { method: "DELETE" });
+    setBusyId(null);
+    if (!response.ok) {
+      setError("Falha ao excluir projeto.");
+      return;
+    }
+    router.refresh();
   }
 
   async function toggleArchive(projectId: string, archived: boolean) {
@@ -147,6 +164,9 @@ export function ProjectsBoard({
               <Button variant="ghost" onClick={() => toggleArchive(card.id, card.archived)} disabled={busyId === card.id}>
                 {card.archived ? <ArchiveRestore size={15} /> : <Archive size={15} />}
                 {card.archived ? "Restaurar" : "Arquivar"}
+              </Button>
+              <Button variant="danger" className="ml-auto" onClick={() => deleteProject(card)} disabled={busyId === card.id} title="Excluir projeto e seus produtos">
+                <Trash2 size={15} /> Excluir
               </Button>
             </div>
           </Card>
