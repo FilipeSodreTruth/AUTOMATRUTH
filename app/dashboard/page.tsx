@@ -111,7 +111,7 @@ export default async function DashboardPage() {
           ))}
         </div>
       </div>
-      <WorkflowActions firstPendingId={firstPending?.id} readyForAi={readyForAi} generatedCount={generatedCount} />
+      <WorkflowActions firstPendingId={firstPending?.id} readyForAi={readyForAi} generatedCount={generatedCount} projectName={project.name} />
       <div className="mb-6 flex justify-end">
         <CurationBatchBrowserSearch />
       </div>

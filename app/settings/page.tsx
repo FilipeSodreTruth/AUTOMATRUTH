@@ -1,5 +1,6 @@
 import { redirect } from "next/navigation";
 import { AppShell } from "@/components/AppShell";
+import { AuditLogPanel } from "@/components/AuditLogPanel";
 import { SettingsForm } from "@/components/SettingsForm";
 import { UsersPanel } from "@/components/UsersPanel";
 import { prisma } from "@/lib/prisma";
@@ -15,6 +16,9 @@ export default async function SettingsPage() {
         orderBy: { createdAt: "asc" },
         select: { id: true, email: true, name: true, role: true, createdAt: true, _count: { select: { projects: true } } }
       })
+    : [];
+  const auditLogs = isAdmin(user)
+    ? await prisma.auditLog.findMany({ orderBy: { createdAt: "desc" }, take: 100 })
     : [];
 
   return (
@@ -35,6 +39,19 @@ export default async function SettingsPage() {
               projects: row._count.projects
             }))}
             currentUserId={user.id}
+          />
+        )}
+        {isAdmin(user) && (
+          <AuditLogPanel
+            rows={auditLogs.map((row) => ({
+              id: row.id,
+              action: row.action,
+              actorEmail: row.actorEmail,
+              targetType: row.targetType,
+              targetName: row.targetName,
+              detail: row.detail,
+              createdAt: row.createdAt.toISOString()
+            }))}
           />
         )}
         <SettingsForm setting={setting} />

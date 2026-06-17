@@ -50,6 +50,24 @@ model ImportBatch {
   user       User?    @relation(fields: [userId], references: [id], onDelete: SetNull)
 }
 
+// Trilha de auditoria de acoes destrutivas (ex.: exclusao de projeto).
+// Tudo desnormalizado em texto (actorEmail/targetName) de proposito: a trilha
+// precisa sobreviver mesmo se o usuario ou o projeto deixarem de existir, entao
+// NAO ha FK/relacao aqui (uma FK com SetNull apagaria justamente o rastro).
+model AuditLog {
+  id         String   @id @default(cuid())
+  action     String   // project.delete | project.archive | project.restore
+  actorId    String?  // User.id de quem fez (pode sumir depois)
+  actorEmail String   // email no momento da acao
+  targetType String   // project | user | ...
+  targetId   String?
+  targetName String?  // nome legivel do alvo no momento da acao
+  detail     String?  // JSON livre (ex.: quantos produtos foram apagados junto)
+  createdAt  DateTime @default(now())
+
+  @@index([action, createdAt])
+}
+
 // Cada "Baixar Bling": quem, quando, quantos produtos e onde esta a copia do CSV.
 model ExportRecord {
   id           String   @id @default(cuid())

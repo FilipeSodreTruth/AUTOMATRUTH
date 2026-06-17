@@ -55,16 +55,28 @@ ADMIN_PASSWORD=(definida na conversa; senha sugerida bDAKJqRzf2K3tHq4c0rn)
 - **Gestao de acessos** em Configuracoes (so admin): criar usuario (email+senha+papel), trocar senha, alternar admin/operador. Tambem ha o script `npx tsx scripts/create-user.ts email "senha" "Nome"`.
 - Papeis: `operador` ve so o que e dele; `admin` ve tudo.
 
-## Projetos por usuario (implementado, fases 1/2/3/5/6; falta fase 4)
+## Projetos por usuario (implementado, fases 1/2/3/4/5/6)
 
 Decisoes do Filipe: **projeto tem dono unico**; **precificacao e global mas cada usuario so ve as proprias rodadas** (admin ve todas).
 
 - `lib/project-context.ts`: `getCurrentProject` (cookie `automatruth_project`), `canAccessProject`, `adoptLegacyProducts` (admin abrindo /projects adota produtos sem projeto para um projeto "Geral").
-- Tela **Projetos** (`/projects`, primeiro item da sidebar): criar/abrir/arquivar; cards com contagens; admin ve de todos com dono identificado.
+- Tela **Projetos** (`/projects`, primeiro item da sidebar): criar/abrir/arquivar/excluir + botao **Historico** por card; cards com contagens; admin ve de todos com dono identificado.
 - **Tudo escopado pelo projeto aberto**: dashboard, lista de Produtos, pagina do produto, fila da extensao, "Gerar descricoes", "Baixar Bling". Sem projeto aberto -> redireciona para /projects; APIs respondem "Selecione um projeto".
 - **Logs**: `ImportBatch` (cada importacao: quem/quando/origem/contagens/detalhe linha a linha), `ExportRecord` (cada Bling: copia do CSV salva em `/data/exports`).
 - Precificacao: `PricingRun.userId`; paginas e filas filtram por usuario (admin ve tudo).
-- **Pendente (fase 4)**: tela de historico DENTRO do projeto (listar ImportBatch/ExportRecord com re-download). Os dados ja sao gravados; falta so a tela.
+- **Fase 4 (2026-06-16, FEITA)**: tela de historico DENTRO do projeto - `/projects/[id]/history` (`components/ProjectHistory.tsx`), aberta pelo botao "Historico" no card. Duas abas: **Importacoes** (data/usuario/origem/contagens + detalhe linha a linha expansivel a partir do JSON `ImportBatch.detail`) e **Exportacoes** (data/usuario/arquivo/qtd + **re-download** do CSV via `GET /api/projects/[id]/history/export/[exportId]`, que le `ExportRecord.filePath`). API `GET /api/projects/[id]/history`. Tudo protegido por `canAccessProject`.
+
+## BUG CRITICO de perda de dados - CORRIGIDO (2026-06-16)
+
+**Sintoma relatado**: "todos os produtos de um projeto sumiam do nada". **Causa-raiz**: o botao **"Resetar produtos"** do dashboard (`components/dashboard/WorkflowActions.tsx`) chamava `POST /api/curation/products/reset`, que fazia `prisma.productReview.deleteMany()` **SEM filtro de projeto e SEM checagem de auth** - ou seja, apagava os produtos de **TODOS os projetos de TODOS os usuarios** de uma vez. O texto do confirm ("Remover todos os produtos importados") fazia o operador achar que limpava so a propria fila. Evidencia no banco: 5 `ImportBatch` ficaram com `projectId=null` (so o `onDelete: SetNull` de um projeto apagado faz isso) e o projeto "Adelso Costa" tinha 0 produtos apesar de imports de 12 e 43 linhas.
+
+**Correcao**: `reset/route.ts` agora exige sessao, exige projeto aberto e apaga **so o projeto atual** (`where: { projectId }`), idem `WebhookLog`. O confirm nomeia o projeto e avisa que os outros nao sao afetados. Os outros `deleteMany` do codigo foram auditados e ja eram escopados (relacao `candidates` do proprio produto, etc.). **Produtos ja perdidos nao tem recuperacao** (hard-delete, sem backup/trilha antes desta data).
+
+## Trilha de auditoria (2026-06-16)
+
+Criada para rastrear quem apaga/altera projetos (antes nao havia rastro de "quem fez o quê"). Tabela **`AuditLog`** (migracao `20260616150000_audit_log`, **ja aplicada em producao**): campos desnormalizados em texto (`actorEmail`, `targetName`) de proposito - a trilha sobrevive mesmo se o usuario/projeto for apagado depois, por isso **sem FK** (uma FK com SetNull apagaria o rastro). Helper `lib/audit.ts` (`logAudit`, nunca lanca - auditoria nao derruba a acao principal). Registra `project.delete`, `project.reset`, `project.archive`, `project.restore` (com quem/quando/quantos produtos). **Painel "Trilha de auditoria"** em Configuracoes (`components/AuditLogPanel.tsx`, so admin, ultimas 100). So captura acoes a partir de 2026-06-16 (quando a tabela passou a existir).
+
+Script read-only `scripts/diag-projects.ts` reaudita o estado (projetos vivos, imports orfaos = projetos apagados, produtos por projeto).
 
 ## Curadoria / pagina do produto
 
@@ -186,7 +198,7 @@ Para evoluir o schema: `npx prisma migrate dev --name x` (precisa DATABASE_URL/D
 2. **Decidir canal de imagem no ERP** (Bling so aceita URL via API; investigar Tiny p/ arquivo). Ver secao "Integracao Bling". As imagens ja tem URL publica no Supabase.
 3. **Trocar a senha do banco Supabase E as chaves que passaram pelo chat** (`AI_API_KEY`, `ML_CLIENT_SECRET`, `BLING_CLIENT_SECRET`, e agora tambem `SUPABASE_SERVICE_ROLE_KEY`) - rotacionar e atualizar no EasyPanel.
 4. Apagar o produto "TESTE AUTOMATRUTH - APAGAR" no Bling (criado no teste de API).
-5. **Fase 4 dos Projetos**: tela de historico (ImportBatch/ExportRecord com re-download) dentro do projeto.
+5. ~~**Fase 4 dos Projetos**: tela de historico dentro do projeto.~~ **FEITO em 2026-06-16** (ver secao "Projetos por usuario").
 6. **Curadoria ainda usa n8n** no lookup da importacao (`N8N_WEBHOOK_ML_LOOKUP_URL`) - unica dependencia obrigatoria do n8n; migrar para `meliFetch` (`buildMlLookupRequest` ja monta as URLs).
 7. Pedido de permissao ao ML para `/sites/MLB/search` (403 para apps novos).
 8. **Tornar o repo GitHub privado**.

@@ -6,7 +6,7 @@ import { useRouter } from "next/navigation";
 import { Download, Play, Wand2 } from "lucide-react";
 import { Button, Card } from "@/components/ui";
 
-export function WorkflowActions({ firstPendingId, readyForAi, generatedCount }: { firstPendingId?: string | null; readyForAi: number; generatedCount: number }) {
+export function WorkflowActions({ firstPendingId, readyForAi, generatedCount, projectName }: { firstPendingId?: string | null; readyForAi: number; generatedCount: number; projectName: string }) {
   const router = useRouter();
   const [loading, setLoading] = useState(false);
   const [resetting, setResetting] = useState(false);
@@ -29,7 +29,9 @@ export function WorkflowActions({ firstPendingId, readyForAi, generatedCount }: 
   }
 
   async function resetAllProducts() {
-    const confirmed = window.confirm("Remover todos os produtos importados e limpar a fila atual?");
+    const confirmed = window.confirm(
+      `Remover TODOS os produtos do projeto "${projectName}"?\n\nIsso apaga so os produtos deste projeto (candidatos, textos e imagens junto). Os outros projetos nao sao afetados. Nao tem como desfazer.`
+    );
     if (!confirmed) return;
     setResetting(true);
     setMessage("Limpando produtos e logs da fila...");

@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { logAudit } from "@/lib/audit";
 import { canAccessProject } from "@/lib/project-context";
 import { prisma } from "@/lib/prisma";
 import { getSessionUser } from "@/lib/session";
@@ -22,6 +23,14 @@ export async function PATCH(request: Request, context: { params: Promise<{ id: s
   if (payload.archived === false) data.archivedAt = null;
 
   const updated = await prisma.project.update({ where: { id }, data });
+  if (payload.archived === true || payload.archived === false) {
+    await logAudit(user, {
+      action: payload.archived ? "project.archive" : "project.restore",
+      targetType: "project",
+      targetId: id,
+      targetName: project.name
+    });
+  }
   return NextResponse.json({ ok: true, project: updated });
 }
 
@@ -40,5 +49,12 @@ export async function DELETE(_request: Request, context: { params: Promise<{ id:
 
   const removed = await prisma.productReview.deleteMany({ where: { projectId: id } });
   await prisma.project.delete({ where: { id } });
+  await logAudit(user, {
+    action: "project.delete",
+    targetType: "project",
+    targetId: id,
+    targetName: project.name,
+    detail: { deletedProducts: removed.count, ownerId: project.ownerId }
+  });
   return NextResponse.json({ ok: true, deletedProducts: removed.count });
 }

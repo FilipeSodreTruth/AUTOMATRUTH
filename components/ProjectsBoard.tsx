@@ -1,8 +1,9 @@
 "use client";
 
 import { useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Archive, ArchiveRestore, FolderOpen, FolderPlus, Trash2 } from "lucide-react";
+import { Archive, ArchiveRestore, FolderOpen, FolderPlus, History, Trash2 } from "lucide-react";
 import { Button, Card, Input, Textarea } from "@/components/ui";
 
 type ProjectCard = {
@@ -161,6 +162,12 @@ export function ProjectsBoard({
                   <FolderOpen size={15} /> {busyId === card.id ? "Abrindo..." : "Abrir"}
                 </Button>
               )}
+              <Link
+                href={`/projects/${card.id}/history`}
+                className="focus-ring inline-flex h-10 items-center justify-center gap-2 rounded-[10px] px-4 text-sm font-medium text-slate-700 transition hover:bg-slate-100"
+              >
+                <History size={15} /> Historico
+              </Link>
               <Button variant="ghost" onClick={() => toggleArchive(card.id, card.archived)} disabled={busyId === card.id}>
                 {card.archived ? <ArchiveRestore size={15} /> : <Archive size={15} />}
                 {card.archived ? "Restaurar" : "Arquivar"}
