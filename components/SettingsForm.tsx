@@ -9,7 +9,6 @@ export function SettingsForm({ setting }: { setting: Setting }) {
     mlLookupWebhookUrl: setting.mlLookupWebhookUrl ?? "",
     decisionWebhookUrl: setting.decisionWebhookUrl ?? "",
     exportWebhookUrl: setting.exportWebhookUrl ?? "",
-    rankingWebhookUrl: setting.rankingWebhookUrl ?? "",
     pricingWebhookUrl: setting.pricingWebhookUrl ?? "",
     minTitleChars: setting.minTitleChars,
     maxTitleChars: setting.maxTitleChars,
@@ -43,8 +42,7 @@ export function SettingsForm({ setting }: { setting: Setting }) {
           ["mlLookupWebhookUrl", "Webhook n8n lookup Mercado Livre"],
           ["decisionWebhookUrl", "Webhook de decisao"],
           ["exportWebhookUrl", "Webhook de exportacao"],
-          ["rankingWebhookUrl", "Webhook de ranking"],
-          ["pricingWebhookUrl", "Webhook de precificacao"],
+          ["pricingWebhookUrl", "Webhook de precificacao (fallback)"],
           ["defaultExportTarget", "Destino padrao de exportacao"]
         ].map(([key, label]) => (
           <label key={key} className="text-sm font-medium">{label}

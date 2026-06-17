@@ -527,17 +527,6 @@ function selectListingPrice(listingPrices: any[], listingTypeId: string) {
     || null;
 }
 
-function uniqueCatalogProducts(response: MlPricingResponse) {
-  const seen = new Set<string>();
-  const products = [...(response.productByGtin?.results || []), ...(response.productByName?.results || [])];
-  return products.filter((product) => {
-    const id = product.id || product.catalog_product_id;
-    if (!id || seen.has(id)) return false;
-    seen.add(id);
-    return true;
-  });
-}
-
 function rankCatalogProducts(referenceTitle: string, preferredDomainId: string | undefined, responses: MlPricingResponse[], referenceBrand?: string) {
   const products = uniqueCatalogProductsFromResponses(responses);
   const normalizedReferenceBrand = normalizeText(referenceBrand);
