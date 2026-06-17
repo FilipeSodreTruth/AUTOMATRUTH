@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { buildMlLookupRequest, buildPersistenceFromResolvedPayload, resolveMlLookupToImportPayload } from "@/lib/curation-engine";
+import { executeMlLookup } from "@/lib/ml-lookup";
 import { fromJsonString, toJsonString } from "@/lib/json";
 import { prisma } from "@/lib/prisma";
 
@@ -50,34 +51,24 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
     requests.productByGtin = null;
     requests.productByName = null;
   }
-  const setting = await prisma.setting.upsert({ where: { id: "default" }, create: { id: "default" }, update: {} });
-  const mlLookupUrl = setting.mlLookupWebhookUrl || process.env.N8N_WEBHOOK_ML_LOOKUP_URL;
-
-  if (!mlLookupUrl) {
-    return NextResponse.json({ ok: false, error: "N8N_WEBHOOK_ML_LOOKUP_URL nao configurado", expectedWebhookPayload: lookupRequest }, { status: 400 });
-  }
-
-  const mlResponse = await fetch(mlLookupUrl, {
-    method: "POST",
-    headers: { "content-type": "application/json" },
-    body: JSON.stringify(lookupRequest)
-  });
-  const mlPayload = safeJson(await mlResponse.text());
+  const mlPayload = await executeMlLookup(lookupRequest);
   const resolvedPayload = resolveMlLookupToImportPayload(row, mlPayload);
   const { productData, candidates } = buildPersistenceFromResolvedPayload(resolvedPayload);
-  const mlErrors = Array.isArray(mlPayload?.errors) ? mlPayload.errors : [];
+  // Erros = respostas do ML que vieram com status de falha (4xx/5xx).
+  const mlErrors = Object.entries(mlPayload)
+    .map(([key, value]) => [key, value] as [string, { ok?: boolean; status?: number; body?: unknown } | null])
+    .filter(([, response]) => response && typeof response === "object" && "ok" in response && response.ok === false)
+    .map(([key, response]) => ({ request: key, status: response?.status, body: response?.body }));
 
   if (!candidates.length) {
     await prisma.webhookLog.create({
       data: {
         productReviewId: id,
         type: "ml_lookup_manual_link",
-        url: mlLookupUrl,
-        direction: "outbound",
+        direction: "internal",
         payload: toJsonString(lookupRequest),
         response: toJsonString(mlPayload),
-        status: mlResponse.ok && !mlErrors.length ? "success" : "error",
-        statusCode: mlResponse.status
+        status: mlErrors.length ? "error" : "success"
       }
     });
 
@@ -117,12 +108,10 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
     data: {
       productReviewId: id,
       type: "ml_lookup_manual_link",
-      url: mlLookupUrl,
-      direction: "outbound",
+      direction: "internal",
       payload: toJsonString(lookupRequest),
       response: toJsonString(mlPayload),
-      status: mlResponse.ok ? "success" : "error",
-      statusCode: mlResponse.status
+      status: mlErrors.length ? "error" : "success"
     }
   });
 
@@ -151,13 +140,5 @@ function isMercadoLivreLink(link: string) {
     return /(^|\.)mercadolivre\.com\.br$/i.test(url.hostname) || /(^|\.)mercadolibre\.com$/i.test(url.hostname);
   } catch {
     return false;
-  }
-}
-
-function safeJson(text: string) {
-  try {
-    return text ? JSON.parse(text) : {};
-  } catch {
-    return { text };
   }
 }

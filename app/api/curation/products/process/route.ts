@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { buildMlLookupRequest, buildPersistenceFromResolvedPayload, normalizeSpreadsheetRow, resolveMlLookupToImportPayload } from "@/lib/curation-engine";
+import { executeMlLookup } from "@/lib/ml-lookup";
 import { toJsonString } from "@/lib/json";
 import { prisma } from "@/lib/prisma";
 import { checkProhibitedProduct, prohibitedMarketplacesOf } from "@/lib/prohibited-products";
@@ -107,28 +108,10 @@ export async function POST(request: Request) {
     });
   }
 
+  // Lookup direto na API do ML (via meliFetch: OAuth + retry + rate-limit),
+  // sem depender do webhook do n8n.
   const lookupRequest = buildMlLookupRequest(row);
-  const setting = await prisma.setting.upsert({ where: { id: "default" }, create: { id: "default" }, update: {} });
-  const mlLookupUrl = setting.mlLookupWebhookUrl || process.env.N8N_WEBHOOK_ML_LOOKUP_URL;
-
-  if (!mlLookupUrl) {
-    return NextResponse.json(
-      {
-        ok: false,
-        error: "N8N_WEBHOOK_ML_LOOKUP_URL nao configurado",
-        expectedWebhookPayload: lookupRequest
-      },
-      { status: 400 }
-    );
-  }
-
-  const mlResponse = await fetch(mlLookupUrl, {
-    method: "POST",
-    headers: { "content-type": "application/json" },
-    body: JSON.stringify(lookupRequest)
-  });
-  const mlText = await mlResponse.text();
-  const mlPayload = safeJson(mlText);
+  const mlPayload = await executeMlLookup(lookupRequest);
 
   const resolvedPayload = resolveMlLookupToImportPayload(row, mlPayload);
   const { productData, candidates } = buildPersistenceFromResolvedPayload(resolvedPayload);
@@ -144,12 +127,10 @@ export async function POST(request: Request) {
     data: {
       productReviewId: product.id,
       type: "ml_lookup",
-      url: mlLookupUrl,
-      direction: "outbound",
+      direction: "internal",
       payload: toJsonString(lookupRequest),
       response: toJsonString(mlPayload),
-      status: mlResponse.ok ? "success" : "error",
-      statusCode: mlResponse.status
+      status: "success"
     }
   });
 
@@ -173,12 +154,4 @@ export async function POST(request: Request) {
     linkParse: resolvedPayload.link_parse,
     linkDetected: Boolean(resolvedPayload.link_parse?.extracted_product_id || resolvedPayload.link_parse?.extracted_universal_product_id || resolvedPayload.link_parse?.extracted_item_id)
   });
-}
-
-function safeJson(text: string) {
-  try {
-    return text ? JSON.parse(text) : {};
-  } catch {
-    return { text };
-  }
 }
