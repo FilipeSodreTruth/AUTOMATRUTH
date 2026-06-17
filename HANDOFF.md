@@ -138,6 +138,14 @@ Objetivo: gerar fotos de marketplace **em lote**, usando a assinatura ChatGPT/Co
 
 **Entrega final no ERP** ainda depende da decisao de canal (Bling URL vs Tiny arquivo). As imagens ja tem URL publica no Supabase (serve pro modo Bling-URL). Prompt base antigo segue em `components/ProductPhotoGptButton.tsx`.
 
+## Inteligencia de mercado (API ML direta) - 2026-06-17
+
+Com o OAuth do ML conectado (ver pendencia 6), a pagina do produto ganhou o painel **"Inteligencia de mercado"** (`components/MarketIntelPanel.tsx`, client, lazy-fetch de `GET /api/products/[id]/market`), que aparece quando ha candidato casado. Helper `lib/ml-market.ts`:
+- **Preco de concorrentes** (`products/{id}/items` do `mlProductId` do candidato): menor/mediana/maior preco, nº de anuncios, quantos com frete gratis, e compara com o preco da planilha (acima/na/abaixo da mediana). E a forma legitima de ver concorrencia SEM `/sites/MLB/search` (que da 403).
+- **Comissao do ML** (`/sites/MLB/listing_prices` com `categoryId`+preco): sale_fee real (valor + %) e quanto o vendedor recebe liquido (Classico; frete e custo do produto NAO incluidos).
+- **Atributos obrigatorios** da categoria (`/categories/{categoryId}/attributes`, filtra `tags.required`): chips verde/ambar conforme ja preenchido (cruza com `candidate.attributes` + marca da planilha) + "falta preencher: ...".
+- O `categoryId` vem do `domain_discovery` salvo no candidato (catalogo nao expoe category_id no `/products/{id}`). Validado ao vivo (ex.: aquecedor Ventisol - 16 concorrentes, comissao 11%, obrigatorios Marca/Modelo/Potencia).
+
 ## Dashboard
 
 - Cores de status por etapa (ambar=pendente, azul=fonte definida, violeta=texto gerado, verde=finalizado, vermelho=problema/proibido).

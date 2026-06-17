@@ -6,6 +6,7 @@ import { canAccessProject } from "@/lib/project-context";
 import { getSessionUser } from "@/lib/session";
 import { MercadoLivreCandidateCard } from "@/components/MercadoLivreCandidateCard";
 import { ManualMlLinkPanel } from "@/components/ManualMlLinkPanel";
+import { MarketIntelPanel } from "@/components/MarketIntelPanel";
 import { ProductAiPanel } from "@/components/ProductAiPanel";
 import { ProductImagesPanel } from "@/components/ProductImagesPanel";
 import { ProductPhotoGptButton } from "@/components/ProductPhotoGptButton";
@@ -286,6 +287,7 @@ export default async function ProductReviewPage({ params }: { params: Promise<{ 
             announcementDescription={sourceDescription}
             technicalMode={technicalMode}
           />
+          {selectedCandidate && <MarketIntelPanel productId={product.id} />}
           {(linkedCandidate || product.images.length > 0) && (
             <ProductImagesPanel
               productId={product.id}
