@@ -29,10 +29,14 @@ export function WorkflowActions({ firstPendingId, readyForAi, generatedCount, pr
   }
 
   async function resetAllProducts() {
-    const confirmed = window.confirm(
-      `Remover TODOS os produtos do projeto "${projectName}"?\n\nIsso apaga so os produtos deste projeto (candidatos, textos e imagens junto). Os outros projetos nao sao afetados. Nao tem como desfazer.`
+    const typed = window.prompt(
+      `Remover TODOS os produtos do projeto "${projectName}" (candidatos, textos e imagens junto)? So afeta este projeto e NAO tem como desfazer.\n\nDigite o nome do projeto para confirmar:`
     );
-    if (!confirmed) return;
+    if (typed === null) return;
+    if (typed.trim() !== projectName.trim()) {
+      setMessage("O nome digitado nao confere - reset cancelado.");
+      return;
+    }
     setResetting(true);
     setMessage("Limpando produtos e logs da fila...");
     const response = await fetch("/api/curation/products/reset", { method: "POST" });

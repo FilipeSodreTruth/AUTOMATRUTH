@@ -12,22 +12,29 @@ export default async function ProjectsPage() {
 
   await adoptLegacyProducts(user);
 
+  const scope = isAdmin(user) ? {} : { ownerId: user.id };
   const projects = await prisma.project.findMany({
-    where: isAdmin(user) ? {} : { ownerId: user.id },
+    where: { ...scope, deletedAt: null },
     orderBy: [{ archivedAt: "asc" }, { updatedAt: "desc" }],
     include: { owner: { select: { email: true, name: true } } }
   });
+  const trashed = await prisma.project.findMany({
+    where: { ...scope, deletedAt: { not: null } },
+    orderBy: { deletedAt: "desc" },
+    include: { owner: { select: { email: true, name: true } } }
+  });
 
+  const allProjects = [...projects, ...trashed];
   const counts = await prisma.productReview.groupBy({
     by: ["projectId", "status"],
     _count: { _all: true },
-    where: { projectId: { in: projects.map((project) => project.id) } }
+    where: { projectId: { in: allProjects.map((project) => project.id) } }
   });
 
   const store = await cookies();
   const currentProjectId = store.get(PROJECT_COOKIE)?.value || "";
 
-  const cards = projects.map((project) => {
+  const toCard = (project: (typeof allProjects)[number]) => {
     const byStatus = Object.fromEntries(
       counts.filter((item) => item.projectId === project.id).map((item) => [item.status, item._count._all])
     );
@@ -38,13 +45,14 @@ export default async function ProjectsPage() {
       description: project.description,
       ownerLabel: project.owner.name || project.owner.email,
       archived: Boolean(project.archivedAt),
+      deleted: Boolean(project.deletedAt),
       updatedAt: project.updatedAt.toISOString(),
       total,
       pending: byStatus.pending_review ?? 0,
       generated: (byStatus.ai_generated ?? 0) + (byStatus.ai_approved ?? 0),
       prohibited: byStatus.prohibited ?? 0
     };
-  });
+  };
 
   return (
     <AppShell>
@@ -56,7 +64,12 @@ export default async function ProjectsPage() {
             : "Suas pastas de trabalho. Abra um projeto para importar e revisar produtos nele."}
         </p>
       </div>
-      <ProjectsBoard cards={cards} currentProjectId={currentProjectId} showOwner={isAdmin(user)} />
+      <ProjectsBoard
+        cards={projects.map(toCard)}
+        trash={trashed.map(toCard)}
+        currentProjectId={currentProjectId}
+        showOwner={isAdmin(user)}
+      />
     </AppShell>
   );
 }

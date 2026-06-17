@@ -14,10 +14,12 @@ type AuditRow = {
 };
 
 const ACTION_LABELS: Record<string, { label: string; tone: string }> = {
-  "project.delete": { label: "Excluiu projeto", tone: "text-red-700" },
+  "project.delete": { label: "Excluiu de vez", tone: "text-red-700" },
+  "project.trash": { label: "Moveu p/ lixeira", tone: "text-amber-700" },
+  "project.untrash": { label: "Restaurou da lixeira", tone: "text-emerald-700" },
   "project.reset": { label: "Resetou produtos", tone: "text-red-700" },
   "project.archive": { label: "Arquivou projeto", tone: "text-amber-700" },
-  "project.restore": { label: "Restaurou projeto", tone: "text-emerald-700" }
+  "project.restore": { label: "Desarquivou projeto", tone: "text-emerald-700" }
 };
 
 function describeDetail(action: string, detail: string | null) {

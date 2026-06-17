@@ -21,9 +21,13 @@ export async function PATCH(request: Request, context: { params: Promise<{ id: s
   if (typeof payload.description === "string") data.description = payload.description.trim() || null;
   if (payload.archived === true) data.archivedAt = new Date();
   if (payload.archived === false) data.archivedAt = null;
+  // Restaurar da lixeira (deleted: false).
+  if (payload.deleted === false) data.deletedAt = null;
 
   const updated = await prisma.project.update({ where: { id }, data });
-  if (payload.archived === true || payload.archived === false) {
+  if (payload.deleted === false) {
+    await logAudit(user, { action: "project.untrash", targetType: "project", targetId: id, targetName: project.name });
+  } else if (payload.archived === true || payload.archived === false) {
     await logAudit(user, {
       action: payload.archived ? "project.archive" : "project.restore",
       targetType: "project",
@@ -34,10 +38,12 @@ export async function PATCH(request: Request, context: { params: Promise<{ id: s
   return NextResponse.json({ ok: true, project: updated });
 }
 
-// Excluir um projeto E seus produtos (cascade: candidatos, decisoes, textos IA,
-// imagens, exports). Logs (ImportBatch/ExportRecord/WebhookLog) ficam orfaos
-// (projectId/productReviewId viram null), nao sao apagados. Acao sem volta.
-export async function DELETE(_request: Request, context: { params: Promise<{ id: string }> }) {
+// DELETE sem ?permanent: SOFT-DELETE (lixeira). So marca deletedAt; os produtos
+// NAO sao tocados e o projeto pode ser restaurado.
+// DELETE ?permanent=1: exclusao DEFINITIVA (so a partir da lixeira). Apaga o
+// projeto E seus produtos (cascade: candidatos, decisoes, textos, imagens).
+// Logs (ImportBatch/ExportRecord/WebhookLog) ficam orfaos (SetNull). Sem volta.
+export async function DELETE(request: Request, context: { params: Promise<{ id: string }> }) {
   const user = await getSessionUser();
   if (!user) return NextResponse.json({ ok: false, error: "Nao autenticado." }, { status: 401 });
 
@@ -47,6 +53,18 @@ export async function DELETE(_request: Request, context: { params: Promise<{ id:
     return NextResponse.json({ ok: false, error: "Projeto nao encontrado." }, { status: 404 });
   }
 
+  const permanent = new URL(request.url).searchParams.get("permanent") === "1";
+
+  if (!permanent) {
+    await prisma.project.update({ where: { id }, data: { deletedAt: new Date() } });
+    await logAudit(user, { action: "project.trash", targetType: "project", targetId: id, targetName: project.name });
+    return NextResponse.json({ ok: true, trashed: true });
+  }
+
+  // Definitiva: so permite se ja estiver na lixeira (evita pular a etapa de seguranca).
+  if (!project.deletedAt) {
+    return NextResponse.json({ ok: false, error: "Mova o projeto para a lixeira antes de excluir definitivamente." }, { status: 400 });
+  }
   const removed = await prisma.productReview.deleteMany({ where: { projectId: id } });
   await prisma.project.delete({ where: { id } });
   await logAudit(user, {

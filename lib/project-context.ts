@@ -15,7 +15,7 @@ export async function getCurrentProject(user: SessionUser): Promise<Project | nu
   const projectId = store.get(PROJECT_COOKIE)?.value || "";
   if (!projectId) return null;
   const project = await prisma.project.findUnique({ where: { id: projectId } });
-  if (!project || project.archivedAt || !canAccessProject(user, project)) return null;
+  if (!project || project.archivedAt || project.deletedAt || !canAccessProject(user, project)) return null;
   return project;
 }
 

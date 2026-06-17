@@ -3,7 +3,7 @@
 import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Archive, ArchiveRestore, FolderOpen, FolderPlus, History, Trash2 } from "lucide-react";
+import { Archive, ArchiveRestore, FolderOpen, FolderPlus, History, Trash2, Undo2 } from "lucide-react";
 import { Button, Card, Input, Textarea } from "@/components/ui";
 
 type ProjectCard = {
@@ -12,6 +12,7 @@ type ProjectCard = {
   description: string | null;
   ownerLabel: string;
   archived: boolean;
+  deleted: boolean;
   updatedAt: string;
   total: number;
   pending: number;
@@ -21,10 +22,12 @@ type ProjectCard = {
 
 export function ProjectsBoard({
   cards,
+  trash,
   currentProjectId,
   showOwner
 }: {
   cards: ProjectCard[];
+  trash: ProjectCard[];
   currentProjectId: string;
   showOwner: boolean;
 }) {
@@ -74,18 +77,56 @@ export function ProjectsBoard({
     }
   }
 
-  async function deleteProject(card: ProjectCard) {
-    const warning =
+  // Mover pra lixeira (soft-delete): nada e apagado, da pra restaurar.
+  async function trashProject(card: ProjectCard) {
+    const msg =
       card.total > 0
-        ? `Excluir o projeto "${card.name}"?\n\nIsso apaga PERMANENTEMENTE o projeto e seus ${card.total} produto(s) - incluindo candidatos, textos e imagens gerados. Nao tem como desfazer.`
-        : `Excluir o projeto "${card.name}"? Nao tem como desfazer.`;
-    if (!window.confirm(warning)) return;
+        ? `Mover o projeto "${card.name}" para a lixeira?\n\nEle some das listas mas os ${card.total} produto(s) ficam guardados - da pra restaurar depois.`
+        : `Mover o projeto "${card.name}" para a lixeira? Da pra restaurar depois.`;
+    if (!window.confirm(msg)) return;
     setBusyId(card.id);
     setError(null);
     const response = await fetch(`/api/projects/${card.id}`, { method: "DELETE" });
     setBusyId(null);
     if (!response.ok) {
-      setError("Falha ao excluir projeto.");
+      setError("Falha ao mover para a lixeira.");
+      return;
+    }
+    router.refresh();
+  }
+
+  async function restoreFromTrash(card: ProjectCard) {
+    setBusyId(card.id);
+    setError(null);
+    const response = await fetch(`/api/projects/${card.id}`, {
+      method: "PATCH",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ deleted: false })
+    });
+    setBusyId(null);
+    if (!response.ok) {
+      setError("Falha ao restaurar projeto.");
+      return;
+    }
+    router.refresh();
+  }
+
+  // Exclusao DEFINITIVA: exige digitar o nome do projeto (anti-misclick).
+  async function deleteForever(card: ProjectCard) {
+    const typed = window.prompt(
+      `EXCLUIR DEFINITIVAMENTE "${card.name}" e seus ${card.total} produto(s). Nao tem como desfazer.\n\nDigite o nome do projeto para confirmar:`
+    );
+    if (typed === null) return;
+    if (typed.trim() !== card.name.trim()) {
+      setError("O nome digitado nao confere - exclusao cancelada.");
+      return;
+    }
+    setBusyId(card.id);
+    setError(null);
+    const response = await fetch(`/api/projects/${card.id}?permanent=1`, { method: "DELETE" });
+    setBusyId(null);
+    if (!response.ok) {
+      setError("Falha ao excluir definitivamente.");
       return;
     }
     router.refresh();
@@ -172,8 +213,8 @@ export function ProjectsBoard({
                 {card.archived ? <ArchiveRestore size={15} /> : <Archive size={15} />}
                 {card.archived ? "Restaurar" : "Arquivar"}
               </Button>
-              <Button variant="danger" className="ml-auto" onClick={() => deleteProject(card)} disabled={busyId === card.id} title="Excluir projeto e seus produtos">
-                <Trash2 size={15} /> Excluir
+              <Button variant="ghost" className="ml-auto text-red-600 hover:bg-red-50" onClick={() => trashProject(card)} disabled={busyId === card.id} title="Mover para a lixeira (da pra restaurar)">
+                <Trash2 size={15} /> Lixeira
               </Button>
             </div>
           </Card>
@@ -184,6 +225,33 @@ export function ProjectsBoard({
           </Card>
         )}
       </div>
+
+      {trash.length > 0 && (
+        <div className="mt-2">
+          <div className="mb-3 flex items-center gap-2">
+            <Trash2 size={16} className="text-slate-500" />
+            <h2 className="text-base font-semibold text-slate-700">Lixeira ({trash.length})</h2>
+            <span className="text-sm text-slate-500">- restaure ou exclua definitivamente</span>
+          </div>
+          <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+            {trash.map((card) => (
+              <Card key={card.id} className="border-dashed bg-slate-50 p-5">
+                <h3 className="truncate text-base font-semibold text-slate-700">{card.name}</h3>
+                {showOwner && <p className="mt-0.5 text-xs text-slate-500">Dono: {card.ownerLabel}</p>}
+                <p className="mt-2 text-sm text-slate-600">{card.total} produto(s) guardado(s)</p>
+                <div className="mt-4 flex gap-2">
+                  <Button onClick={() => restoreFromTrash(card)} disabled={busyId === card.id}>
+                    <Undo2 size={15} /> {busyId === card.id ? "..." : "Restaurar"}
+                  </Button>
+                  <Button variant="danger" className="ml-auto" onClick={() => deleteForever(card)} disabled={busyId === card.id} title="Excluir definitivamente (sem volta)">
+                    <Trash2 size={15} /> Excluir de vez
+                  </Button>
+                </div>
+              </Card>
+            ))}
+          </div>
+        </div>
+      )}
     </div>
   );
 }
