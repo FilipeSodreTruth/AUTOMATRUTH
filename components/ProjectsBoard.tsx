@@ -197,23 +197,23 @@ export function ProjectsBoard({
                 <span className={card.prohibited ? "font-bold text-red-700" : "font-semibold"}>{card.prohibited}</span>
               </p>
             </div>
-            <div className="mt-4 flex gap-2">
+            <div className="mt-4 flex flex-wrap gap-2">
               {!card.archived && (
-                <Button onClick={() => openProject(card.id)} disabled={busyId === card.id}>
+                <Button className="px-3" onClick={() => openProject(card.id)} disabled={busyId === card.id}>
                   <FolderOpen size={15} /> {busyId === card.id ? "Abrindo..." : "Abrir"}
                 </Button>
               )}
               <Link
                 href={`/projects/${card.id}/history`}
-                className="focus-ring inline-flex h-10 items-center justify-center gap-2 rounded-[10px] px-4 text-sm font-medium text-slate-700 transition hover:bg-slate-100"
+                className="focus-ring inline-flex h-10 items-center justify-center gap-2 rounded-[10px] px-3 text-sm font-medium text-slate-700 transition hover:bg-slate-100"
               >
                 <History size={15} /> Historico
               </Link>
-              <Button variant="ghost" onClick={() => toggleArchive(card.id, card.archived)} disabled={busyId === card.id}>
+              <Button variant="ghost" className="px-3" onClick={() => toggleArchive(card.id, card.archived)} disabled={busyId === card.id}>
                 {card.archived ? <ArchiveRestore size={15} /> : <Archive size={15} />}
                 {card.archived ? "Restaurar" : "Arquivar"}
               </Button>
-              <Button variant="ghost" className="ml-auto text-red-600 hover:bg-red-50" onClick={() => trashProject(card)} disabled={busyId === card.id} title="Mover para a lixeira (da pra restaurar)">
+              <Button variant="ghost" className="px-3 text-red-600 hover:bg-red-50" onClick={() => trashProject(card)} disabled={busyId === card.id} title="Mover para a lixeira (da pra restaurar)">
                 <Trash2 size={15} /> Lixeira
               </Button>
             </div>
