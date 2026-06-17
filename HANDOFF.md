@@ -146,6 +146,10 @@ Com o OAuth do ML conectado (ver pendencia 6), a pagina do produto ganhou o pain
 - O `categoryId` vem do `domain_discovery` salvo no candidato (catalogo nao expoe category_id no `/products/{id}`). Validado ao vivo (ex.: aquecedor Ventisol - 16 concorrentes, comissao 11%).
 - **Atributos obrigatorios: removido (2026-06-17)** - pro fluxo de catalogo+Bling o anuncio herda os atributos do catalogo, entao o bloco dava sempre verde e virava ruido. O helper `fetchRequiredAttributes` foi removido; `/categories/{id}/attributes` continua disponivel via `meliFetch` se um dia for util (ex.: produtos sem catalogo).
 
+## Ranking de mais vendidos (API ML direta) - 2026-06-17
+
+Reconstruido pra rodar direto na API do ML (antes era 100% n8n). `lib/ml-ranking.ts` (`searchBestsellers`): nicho -> `domain_discovery` (categoria) -> `highlights/MLB/category/{categoryId}` (top mais vendidos por categoria, com posicao) -> resolve cada via `/products/{id}` (nome/marca/foto/permalink) + `/products/{id}/items` (faixa de preco real: min/mediana/max + nº de anuncios). `POST /api/ranking/search` (exige login) executa e salva em `RankingResult` (historico/cache). `highlights` traz id de PRODUTO de catalogo (resolve em `/products/{id}`, nao `/items/{id}`). `/sites/MLB/search` continua 403 - nao usamos. Botao **"Copiar referencia"** no card (era "Usar como referencia" sem acao): copia "nome | marca | mediana R$X (min-max) | permalink" pro clipboard. Rotas n8n de ranking (`app/api/n8n/ranking/*`) REMOVIDAS. Validado ao vivo (~6,5s p/ 8 itens; UI avisa que demora alguns segundos). Resta vestigial: campo "Webhook de ranking" em Configuracoes (SettingsForm) nao e mais usado.
+
 ## Dashboard
 
 - Cores de status por etapa (ambar=pendente, azul=fonte definida, violeta=texto gerado, verde=finalizado, vermelho=problema/proibido).
