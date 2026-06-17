@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
 import { AlertCircle, CheckCircle2, FileSpreadsheet, Link as LinkIcon, Loader2, Send, Upload } from "lucide-react";
 import { scorePercent } from "@/components/Badges";
@@ -35,6 +36,7 @@ type LiveRow = {
 };
 
 export function SpreadsheetImportForm() {
+  const router = useRouter();
   const [gridRows, setGridRows] = useState<SheetRow[]>([]);
   const [loading, setLoading] = useState(false);
   const [result, setResult] = useState<ImportResult | null>(null);
@@ -153,6 +155,10 @@ export function SpreadsheetImportForm() {
       results
     });
     setLoading(false);
+
+    // Invalida o Router Cache do Next: sem isso, navegar pro dashboard/produtos
+    // depois de importar mostra a versao em cache (sem os produtos novos) ate dar F5.
+    router.refresh();
 
     // Fecha o registro de importacao com o resultado.
     if (batchId) {
