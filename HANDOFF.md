@@ -143,8 +143,8 @@ Objetivo: gerar fotos de marketplace **em lote**, usando a assinatura ChatGPT/Co
 Com o OAuth do ML conectado (ver pendencia 6), a pagina do produto ganhou o painel **"Inteligencia de mercado"** (`components/MarketIntelPanel.tsx`, client, lazy-fetch de `GET /api/products/[id]/market`), que aparece quando ha candidato casado. Helper `lib/ml-market.ts`:
 - **Preco de concorrentes** (`products/{id}/items` do `mlProductId` do candidato): menor/mediana/maior preco, nº de anuncios, quantos com frete gratis, e compara com o preco da planilha (acima/na/abaixo da mediana). E a forma legitima de ver concorrencia SEM `/sites/MLB/search` (que da 403).
 - **Comissao do ML** (`/sites/MLB/listing_prices` com `categoryId`+preco): sale_fee real (valor + %) e quanto o vendedor recebe liquido (Classico; frete e custo do produto NAO incluidos).
-- **Atributos obrigatorios** da categoria (`/categories/{categoryId}/attributes`, filtra `tags.required`): chips verde/ambar conforme ja preenchido (cruza com `candidate.attributes` + marca da planilha) + "falta preencher: ...".
-- O `categoryId` vem do `domain_discovery` salvo no candidato (catalogo nao expoe category_id no `/products/{id}`). Validado ao vivo (ex.: aquecedor Ventisol - 16 concorrentes, comissao 11%, obrigatorios Marca/Modelo/Potencia).
+- O `categoryId` vem do `domain_discovery` salvo no candidato (catalogo nao expoe category_id no `/products/{id}`). Validado ao vivo (ex.: aquecedor Ventisol - 16 concorrentes, comissao 11%).
+- **Atributos obrigatorios: removido (2026-06-17)** - pro fluxo de catalogo+Bling o anuncio herda os atributos do catalogo, entao o bloco dava sempre verde e virava ruido. O helper `fetchRequiredAttributes` foi removido; `/categories/{id}/attributes` continua disponivel via `meliFetch` se um dia for util (ex.: produtos sem catalogo).
 
 ## Dashboard
 

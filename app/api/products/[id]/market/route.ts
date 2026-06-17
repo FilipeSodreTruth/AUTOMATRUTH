@@ -1,6 +1,5 @@
 import { NextResponse } from "next/server";
-import { fromJsonString } from "@/lib/json";
-import { fetchCompetitorPricing, fetchListingFee, fetchRequiredAttributes } from "@/lib/ml-market";
+import { fetchCompetitorPricing, fetchListingFee } from "@/lib/ml-market";
 import { canAccessProject } from "@/lib/project-context";
 import { prisma } from "@/lib/prisma";
 import { getSessionUser } from "@/lib/session";
@@ -37,25 +36,10 @@ export async function GET(_request: Request, context: { params: Promise<{ id: st
   const categoryId = candidate.categoryId;
   const price = product.price ?? candidate.price ?? null;
 
-  const [pricing, fee, requiredAttrs] = await Promise.all([
+  const [pricing, fee] = await Promise.all([
     mlProductId ? fetchCompetitorPricing(mlProductId) : Promise.resolve(null),
-    categoryId && price ? fetchListingFee(categoryId, price) : Promise.resolve(null),
-    categoryId ? fetchRequiredAttributes(categoryId) : Promise.resolve(null)
+    categoryId && price ? fetchListingFee(categoryId, price) : Promise.resolve(null)
   ]);
-
-  // Quais atributos obrigatorios ja temos preenchidos (do candidato do catalogo
-  // + campos da planilha).
-  const candidateAttrs = fromJsonString<any[]>(candidate.attributes, []) || [];
-  const filledIds = new Set(
-    candidateAttrs
-      .filter((attr) => attr && (attr.value_name || attr.value_id || (Array.isArray(attr.values) && attr.values.length)))
-      .map((attr) => String(attr.id))
-  );
-  const haveBrand = Boolean(product.brand || candidate.brand);
-  const attributes = (requiredAttrs ?? []).map((attr) => {
-    const present = filledIds.has(attr.id) || (attr.id === "BRAND" && haveBrand);
-    return { id: attr.id, name: attr.name, present };
-  });
 
   return NextResponse.json({
     ok: true,
@@ -64,8 +48,6 @@ export async function GET(_request: Request, context: { params: Promise<{ id: st
     categoryName: candidate.categoryName ?? null,
     price,
     pricing,
-    fee: fee ? { ...fee, netReceived: price != null ? Number((price - fee.saleFeeAmount).toFixed(2)) : null } : null,
-    attributes,
-    attributesMissing: attributes.filter((attr) => !attr.present).map((attr) => attr.name)
+    fee: fee ? { ...fee, netReceived: price != null ? Number((price - fee.saleFeeAmount).toFixed(2)) : null } : null
   });
 }

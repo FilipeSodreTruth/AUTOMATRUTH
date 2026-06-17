@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { AlertTriangle, BarChart3, CheckCircle2, Percent, Tag } from "lucide-react";
+import { BarChart3, Percent } from "lucide-react";
 import { money } from "@/lib/utils";
 
 type Market = {
@@ -19,8 +19,6 @@ type Market = {
     samples: Array<{ price: number; freeShipping: boolean }>;
   } | null;
   fee?: { saleFeeAmount: number; percentage: number | null; netReceived: number | null } | null;
-  attributes?: Array<{ id: string; name: string; present: boolean }>;
-  attributesMissing?: string[];
 };
 
 export function MarketIntelPanel({ productId }: { productId: string }) {
@@ -109,33 +107,6 @@ export function MarketIntelPanel({ productId }: { productId: string }) {
           <p className="text-xs text-slate-500">Sem preco ou categoria para calcular a comissao.</p>
         )}
         <p className="mt-1 text-xs text-slate-400">Tarifa Classico, sem custo de frete. Custo do produto nao incluido.</p>
-      </div>
-
-      {/* Atributos obrigatorios */}
-      <div className="border-t border-slate-100 pt-3">
-        <div className="mb-2 flex items-center gap-2 text-sm font-semibold text-slate-800">
-          <Tag size={15} className="text-slate-500" /> Atributos obrigatorios da categoria
-        </div>
-        {data.attributes && data.attributes.length > 0 ? (
-          <div className="flex flex-wrap gap-1.5">
-            {data.attributes.map((attr) => (
-              <span
-                key={attr.id}
-                className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-medium ${
-                  attr.present ? "bg-emerald-50 text-emerald-700" : "bg-amber-50 text-amber-700"
-                }`}
-              >
-                {attr.present ? <CheckCircle2 size={12} /> : <AlertTriangle size={12} />}
-                {attr.name}
-              </span>
-            ))}
-          </div>
-        ) : (
-          <p className="text-xs text-slate-500">Sem atributos obrigatorios listados para esta categoria.</p>
-        )}
-        {data.attributesMissing && data.attributesMissing.length > 0 && (
-          <p className="mt-2 text-xs text-amber-700">Falta preencher: {data.attributesMissing.join(", ")}.</p>
-        )}
       </div>
     </Shell>
   );

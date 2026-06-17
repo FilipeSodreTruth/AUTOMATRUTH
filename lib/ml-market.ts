@@ -62,15 +62,3 @@ export async function fetchListingFee(categoryId: string, price: number, listing
     fixedFee: Number.isFinite(Number(body?.sale_fee_details?.fixed_fee)) ? Number(body.sale_fee_details.fixed_fee) : null
   };
 }
-
-// --- Atributos obrigatorios da categoria ---
-export type RequiredAttribute = { id: string; name: string };
-
-export async function fetchRequiredAttributes(categoryId: string): Promise<RequiredAttribute[] | null> {
-  const response = await meliFetch(`https://api.mercadolibre.com/categories/${categoryId}/attributes`);
-  if (!response.ok) return null;
-  const arr = Array.isArray(response.body) ? (response.body as any[]) : [];
-  return arr
-    .filter((attr) => attr?.tags?.required || attr?.tags?.catalog_required)
-    .map((attr) => ({ id: String(attr.id), name: String(attr.name ?? attr.id) }));
-}
