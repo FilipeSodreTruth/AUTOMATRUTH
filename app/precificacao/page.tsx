@@ -1,3 +1,5 @@
+import Link from "next/link";
+import { LineChart } from "lucide-react";
 import { AppShell } from "@/components/AppShell";
 import { PricingBatchBrowserSearch } from "@/components/PricingBatchBrowserSearch";
 import { PricingImportForm } from "@/components/PricingImportForm";
@@ -33,9 +35,17 @@ export default async function PricingPage() {
 
   return (
     <AppShell>
-      <div className="mb-6">
-        <h1 className="text-2xl font-bold">Precificacao por planilha</h1>
-        <p className="mt-1 text-sm text-slate-600">Importe produtos e custos; a categoria e a taxa do Mercado Livre sao buscadas automaticamente, e as regras de imposto, taxa extra e margem sao aplicadas na tela.</p>
+      <div className="mb-6 flex items-start justify-between gap-4">
+        <div>
+          <h1 className="text-2xl font-bold">Precificacao por planilha</h1>
+          <p className="mt-1 text-sm text-slate-600">Importe produtos e custos; a categoria e a taxa do Mercado Livre sao buscadas automaticamente, e as regras de imposto, taxa extra e margem sao aplicadas na tela.</p>
+        </div>
+        <Link
+          href="/precificacao/historico"
+          className="inline-flex shrink-0 items-center gap-2 rounded-[10px] border border-slate-200 px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
+        >
+          <LineChart size={16} /> Historico de precos
+        </Link>
       </div>
 
       <PricingImportForm />

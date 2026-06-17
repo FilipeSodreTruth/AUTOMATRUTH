@@ -150,6 +150,10 @@ Com o OAuth do ML conectado (ver pendencia 6), a pagina do produto ganhou o pain
 
 Reconstruido pra rodar direto na API do ML (antes era 100% n8n). `lib/ml-ranking.ts` (`searchBestsellers`): nicho -> `domain_discovery` (categoria) -> `highlights/MLB/category/{categoryId}` (top mais vendidos por categoria, com posicao) -> resolve cada via `/products/{id}` (nome/marca/foto/permalink) + `/products/{id}/items` (faixa de preco real: min/mediana/max + nº de anuncios). `POST /api/ranking/search` (exige login) executa e salva em `RankingResult` (historico/cache). `highlights` traz id de PRODUTO de catalogo (resolve em `/products/{id}`, nao `/items/{id}`). `/sites/MLB/search` continua 403 - nao usamos. Botao **"Copiar referencia"** no card (era "Usar como referencia" sem acao): copia "nome | marca | mediana R$X (min-max) | permalink" pro clipboard. Rotas n8n de ranking (`app/api/n8n/ranking/*`) REMOVIDAS. Validado ao vivo (~6,5s p/ 8 itens; UI avisa que demora alguns segundos). Resta vestigial: campo "Webhook de ranking" em Configuracoes (SettingsForm) nao e mais usado.
 
+## Historico de precos (view) - 2026-06-17
+
+`TrackedProduct`/`PriceSnapshot` ja eram gravados a cada rodada de precificacao (`savePriceSnapshots` em `app/api/pricing/process`), mas eram write-only (ninguem via). Agora ha tela: `GET /api/pricing/history` agrega os snapshots por DIA (min/mediana/nº de anuncios) por produto rastreado; `components/PriceHistoryView.tsx` (lazy-fetch) mostra cada produto com mini-sparkline da mediana + variacao % (primeira vs ultima captura); pagina `/precificacao/historico` (link "Historico de precos" no topo de /precificacao). Estava zerado quando feito (ninguem rodou precificacao recente) - popula conforme as rodadas acontecem.
+
 ## Dashboard
 
 - Cores de status por etapa (ambar=pendente, azul=fonte definida, violeta=texto gerado, verde=finalizado, vermelho=problema/proibido).
