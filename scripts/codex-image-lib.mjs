@@ -5,7 +5,28 @@
 import { spawnSync } from "node:child_process";
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { homedir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+
+const SCRIPT_DIR = dirname(fileURLToPath(import.meta.url));
+
+// Le um arquivo de conhecimento (.md) da pasta scripts/, se existir.
+function readKnowledge(name) {
+  try { return readFileSync(join(SCRIPT_DIR, name), "utf8").trim(); } catch { return ""; }
+}
+
+// Extrai os 4 modelos JSON por imagem do arquivo modelos-json.md (a mesma fonte
+// que o agente GPT do cliente usa). Mapeia por numero da imagem (1..4).
+function loadJsonModels() {
+  const md = readKnowledge("modelos-json.md");
+  const models = {};
+  if (!md) return models;
+  const re = /##\s*JSON[^\n]*Imagem\s*(\d)[\s\S]*?```json\s*([\s\S]*?)```/g;
+  let m;
+  while ((m = re.exec(md))) models[m[1]] = m[2].trim();
+  return models;
+}
+const JSON_MODELS = loadJsonModels();
 
 // Blocos compartilhados por todas as imagens.
 export const FIDELITY = [
@@ -106,14 +127,27 @@ export const IMAGE_SET = [
 
 // Monta o prompt completo de uma das imagens do conjunto.
 export function buildPrompt(img, { title = "Produto", desc = "", imageCount = 1 } = {}) {
+  const imageNum = String(img.key).charAt(0); // "1".."4"
+  const jsonModel = JSON_MODELS[imageNum];
+  const modelBlock = jsonModel
+    ? [
+        "ESPECIFICACAO EXATA DESTA IMAGEM (siga este modelo do cliente fielmente).",
+        "Os campos sao INSTRUCOES: onde descrevem um texto (ex.: 'Headline curta destacando o beneficio'), ESCREVA o texto real em PT-BR a partir da descricao do produto - NAO copie a instrucao literalmente. Onde ja ha exemplos (ex.: avaliacoes), use-os ou crie equivalentes no mesmo tom.",
+        "```json",
+        jsonModel,
+        "```",
+        "",
+      ]
+    : [];
   return [
-    "Voce e um diretor de arte especialista em criativos de alta conversao para marketplace.",
-    "Antes de compor, deduza do titulo/descricao: a categoria do produto, o beneficio principal e a persona compradora - e use isso para guiar a cena e a copy (sem escrever a analise, so aplicar).",
+    "Voce e um Agente Profissional de Criativos para Marketplace, especialista em imagens de alta conversao para Mercado Livre/Shopee/Amazon.",
+    "Primeiro ANALISE (mentalmente, sem escrever) o produto pela foto e descricao: categoria, DNA visual (cor/material/formato), cor de destaque da marca, beneficios principais, objecoes e persona compradora. Depois gere ESTA imagem aplicando essa analise.",
     "",
     `Objetivo desta imagem (${img.label}):`,
     img.objective,
     "",
     ...(img.withGraphics ? [BRAND_STYLE, ""] : []),
+    ...modelBlock,
     FIDELITY,
     "",
     COMMON_RULES,
