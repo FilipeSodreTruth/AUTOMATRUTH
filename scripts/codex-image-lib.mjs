@@ -9,41 +9,88 @@ import { join } from "node:path";
 
 // Blocos compartilhados por todas as imagens.
 export const FIDELITY = [
-  "Fidelidade obrigatoria ao produto:",
-  "- Mantenha exatamente o mesmo produto da(s) foto(s) de referencia: mesma cor, formato, proporcao, material, textura, acabamento, embalagem, rotulo, tampa e a mesma quantidade de itens.",
-  "- Nao redesenhar, nao deformar, nao trocar cor, nao alterar rotulo, nao criar nova versao e nao adicionar acessorios inexistentes.",
+  "Fidelidade obrigatoria ao produto (o produto das fotos e a referencia ABSOLUTA):",
+  "- Mantenha exatamente o mesmo produto da(s) foto(s): mesma cor, formato, proporcao, material, textura, acabamento, embalagem, rotulo, tampa, acessorios reais e a mesma quantidade de itens.",
+  "- Nao redesenhar, nao deformar, nao trocar cor, nao alterar rotulo, nao criar nova versao/variacao, nao criar logotipo falso e nao adicionar acessorios inexistentes.",
   "- Nao inventar informacoes tecnicas, medidas, textos ou funcionalidades que nao estejam na descricao.",
+].join("\n");
+
+// Palavras/elementos proibidos em qualquer texto da imagem (copy visual).
+export const FORBIDDEN_COPY = [
+  "Proibido em qualquer texto/elemento da imagem:",
+  "- Preco, R$, $, desconto, % OFF, 'De/Por', frete gratis, brinde, oferta, promocao, 'so hoje', 'imperdivel', 'estoque limitado'.",
+  "- 'Numero 1 do Brasil', 'aprovado por especialistas', 'resultado garantido', cura/trata/elimina.",
+  "- Selo promocional, carimbo de oferta, qualquer informacao que nao veio da descricao.",
 ].join("\n");
 
 export const COMMON_RULES = [
   "Regras gerais:",
-  "- Imagem individual em formato 1:1 (quadrada), fotorrealista, com aparencia de anuncio premium de marketplace (Mercado Livre, Shopee, Amazon).",
-  "- NUNCA juntar varias imagens em uma so: sem montagem, colagem, grade, carrossel ou painel.",
-  "- Sem preco, sem R$, sem desconto, sem % OFF, sem 'De/Por', sem selo promocional.",
+  "- UMA unica imagem em formato 1:1 (quadrada), fotorrealista (high detail, sharp focus), com aparencia de anuncio premium de marketplace (Mercado Livre/Shopee/Amazon).",
+  "- NUNCA juntar varias imagens: sem montagem, colagem, grade, carrossel, painel ou quatro quadrantes.",
+  "- Produto e o protagonista absoluto; hierarquia visual produto -> contexto -> texto (quando houver).",
+  "- Parece uma fotografia real, nao uma montagem digital. Lente 50mm (sem grande angular/distorcao).",
+  "- Sem pessoas, rostos ou partes do corpo (exceto maos em contexto funcional, sem rosto). Sem logos de outras marcas nem produtos concorrentes.",
   "- Use a ferramenta built-in image_gen e SALVE o arquivo PNG gerado.",
 ].join("\n");
 
-// As 4 imagens do conjunto (espelha o padrao de criativos do cliente).
+// Texto so nas imagens 2 e 3; sempre PT-BR correto, sans-serif moderna (Inter/Poppins/Montserrat), legivel, alto contraste.
+const COPY_HINT_SPECS = [
+  "Copy desta imagem (PT-BR correto, fonte sans-serif moderna):",
+  "- 1 headline curta (max 6-8 palavras) que nomeia o BENEFICIO principal (nao o produto), deduzido do titulo/descricao.",
+  "- 3 a 5 especificacoes reais da descricao (max ~5 palavras cada, sem ponto final, sem inventar). Icone simples opcional ao lado.",
+  "- Texto na lateral (esq. ou dir.), nunca sobre o produto, com no minimo 10% de respiro. Bloco com fundo claro solido ou leve transparencia.",
+].join("\n");
+
+const COPY_HINT_REVIEWS = [
+  "Copy desta imagem (PT-BR correto, fonte sans-serif moderna):",
+  "- Headline: 'Clientes satisfeitos recomendam'.",
+  "- 3 a 4 cards de avaliacao positivos e realistas (1-2 frases curtas cada), 4 ou 5 estrelas, com iniciais (ex.: J.S.) ou icone abstrato - NUNCA rosto, foto de pessoa ou avatar humano.",
+  "- Avaliacoes genericas e criveis (ex.: 'Chegou bem embalado e funcionou de imediato', 'Pratico, bonito e facil de usar'). Sem exagero ('melhor do mundo'), sem dado tecnico inventado, sem promessa medica, sem preco.",
+  "- Cards na lateral/parte inferior, ocupando no maximo 40% do quadro; produto sempre mais destacado.",
+].join("\n");
+
+// As 4 imagens do conjunto (espelha o padrao de criativos do cliente; baseado nos
+// arquivos de direcao de cena, copy visual e modelos JSON).
 export const IMAGE_SET = [
   {
     key: "1-fundo-branco",
     label: "Foto principal (fundo branco)",
-    objective: "Foto principal de marketplace com fundo branco puro ou cinza muito claro. Produto centralizado, ocupando entre 60% e 80% do quadro. Sem texto e sem elementos adicionais. Enquadramento frontal ou 3/4 frontal, lente 50mm, foco nitido, iluminacao de estudio suave com sombras leves e realistas.",
+    objective: [
+      "Foto principal limpa de e-commerce. Fundo branco puro ou cinza muito claro, sem nenhum elemento adicional.",
+      "Produto centralizado ocupando 60% a 80% do quadro. Angulo frontal ou 3/4 frontal (preferido), nunca de baixo (worm view) nem top-down extremo.",
+      "Iluminacao softbox frontal/lateral suave, sombra natural e discreta sob o produto, sem reflexo excessivo nem sombra dura. Foco nitido em TODO o produto (sem desfoque).",
+      "SEM texto, sem selo, sem grafismo. Mostrar apenas os itens reais do kit.",
+    ].join(" "),
   },
   {
     key: "2-especificacoes",
     label: "Especificacoes e beneficios",
-    objective: "Imagem de especificacoes e beneficios com o produto em destaque e blocos limpos de informacao ao redor. Usar APENAS dados reais da descricao informada. Texto em portugues correto, frases curtas, icones simples, alto contraste, sem cobrir o produto. Nao inventar caracteristicas.",
+    objective: [
+      "Imagem de especificacoes e beneficios. Produto em destaque ocupando 40% a 60% do quadro, com area lateral organizada para o texto.",
+      "Angulo 3/4 frontal, luz principal suave a 45 graus, fundo claro para contraste com o texto, fundo levemente desfocado e produto em foco nitido.",
+      "Usar APENAS dados reais da descricao - nao inventar especificacoes, medidas ou compatibilidade.",
+      COPY_HINT_SPECS,
+    ].join("\n"),
   },
   {
     key: "3-avaliacoes",
     label: "Prova social (avaliacoes)",
-    objective: "Imagem de prova social com cards de avaliacoes positivas em portugues. NAO usar rostos, fotos de clientes ou avatares humanos realistas. Usar estrelas, iniciais, circulos abstratos ou icones neutros. Produto em destaque, layout limpo e confiavel.",
+    objective: [
+      "Imagem de prova social. Produto em destaque ocupando 30% a 50% do quadro, com cards de avaliacao ao lado/abaixo.",
+      "Angulo 3/4 frontal, luz de estudio suave e neutra, cards com fundo claro para legibilidade, sem sombras pesadas.",
+      COPY_HINT_REVIEWS,
+    ].join("\n"),
   },
   {
     key: "4-ambientada",
     label: "Foto ambientada (lifestyle)",
-    objective: "Foto ambientada realista mostrando o produto em um ambiente coerente de uso, em escala real e proporcional aos objetos proximos. Sem texto. Luz natural ou estudio suave. Manter embalagem, rotulo, cor, textura, formato e proporcao fieis a foto original.",
+    objective: [
+      "Foto ambientada fotorrealista do produto em um ambiente real coerente com o uso (sem aparencia de montagem).",
+      "Produto integrado ao ambiente ocupando 30% a 60% do quadro, em ESCALA REAL e proporcional aos objetos proximos (use objeto de referencia de escala quando ajudar: copo, celular, mao). Nunca gigante, nunca minusculo, nao deformar.",
+      "Angulo 3/4 frontal, lente 50mm, luz natural (janela lateral/luz do dia) ou estudio suave coerente, sombras realistas, fundo com desfoque suave (bokeh leve).",
+      "Ambiente neutro ou complementar a cor do produto (ex.: produto branco -> NAO usar fundo branco). Elementos de apoio discretos e fora de foco (superficie de madeira/marmore, planta, etc.), sem disputar atencao, sem logos de outras marcas, sem pessoas/rostos.",
+      "SEM texto. Manter embalagem, rotulo, cor, textura, formato e proporcao 100% fieis a foto original.",
+    ].join(" "),
   },
 ];
 
@@ -51,19 +98,22 @@ export const IMAGE_SET = [
 export function buildPrompt(img, { title = "Produto", desc = "", imageCount = 1 } = {}) {
   return [
     "Voce e um diretor de arte especialista em criativos de alta conversao para marketplace.",
+    "Antes de compor, deduza do titulo/descricao: a categoria do produto, o beneficio principal e a persona compradora - e use isso para guiar a cena e a copy (sem escrever a analise, so aplicar).",
     "",
-    "Objetivo desta imagem:",
+    `Objetivo desta imagem (${img.label}):`,
     img.objective,
     "",
     FIDELITY,
     "",
     COMMON_RULES,
     "",
+    FORBIDDEN_COPY,
+    "",
     `Titulo do produto: ${title}`,
-    "Descricao / informacoes:",
+    "Descricao / informacoes (unica fonte de dados reais):",
     desc || "Nao informada",
     "",
-    `Fotos de referencia anexadas: ${imageCount}. Use-as como referencia visual absoluta do produto.`,
+    `Fotos de referencia anexadas: ${imageCount}. Use-as como referencia visual ABSOLUTA do produto.`,
   ].join("\n");
 }
 
