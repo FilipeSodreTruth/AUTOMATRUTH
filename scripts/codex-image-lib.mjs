@@ -50,7 +50,7 @@ export const COMMON_RULES = [
   "- O PRODUTO e sempre uma fotografia fotorrealista (high detail, sharp focus, lente 50mm, sem distorcao). Os graficos/textos ao redor sao DESIGN profissional (infografico de e-commerce), nao pintura nem ilustracao.",
   "- Produto e o protagonista absoluto; hierarquia visual produto -> contexto -> texto.",
   "- Sem pessoas, rostos ou partes do corpo (exceto maos em contexto funcional, sem rosto). Sem logos de outras marcas nem produtos concorrentes.",
-  "- Use a ferramenta built-in image_gen e SALVE o arquivo PNG gerado.",
+  "- Gere a imagem com $imagegen (gerador de imagem embutido do Codex) e SALVE o arquivo PNG gerado.",
 ].join("\n");
 
 // Estilo visual premium (imagens com grafismo: 2 e 3). Espelha o padrao de
