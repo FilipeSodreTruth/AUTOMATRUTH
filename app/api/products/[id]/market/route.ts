@@ -1,5 +1,14 @@
 import { NextResponse } from "next/server";
-import { fetchCompetitorPricing, fetchListingFee } from "@/lib/ml-market";
+import { fromJsonString } from "@/lib/json";
+import {
+  FREE_SHIPPING_THRESHOLD,
+  chargeableWeightKg,
+  estimateShippingCost,
+  fetchCompetitorPricing,
+  fetchListingFee,
+  parseDimCm,
+  parseWeightKg
+} from "@/lib/ml-market";
 import { canAccessProject } from "@/lib/project-context";
 import { prisma } from "@/lib/prisma";
 import { getSessionUser } from "@/lib/session";
@@ -36,9 +45,16 @@ export async function GET(_request: Request, context: { params: Promise<{ id: st
   const categoryId = candidate.categoryId;
   const price = product.price ?? candidate.price ?? null;
 
-  const [pricing, fee] = await Promise.all([
+  // Peso/dimensoes da planilha -> peso considerado -> estimativa de frete.
+  const raw = fromJsonString<Record<string, unknown>>(product.rawSpreadsheetData, {});
+  const weightKg = parseWeightKg(raw.PesoBruto ?? raw.PesoLiquido ?? raw.Peso);
+  const chargeable = chargeableWeightKg(weightKg, parseDimCm(raw.Altura), parseDimCm(raw.Largura), parseDimCm(raw.Profundidade));
+  const shippingEstimate = estimateShippingCost(chargeable);
+
+  const [pricing, classico, premium] = await Promise.all([
     mlProductId ? fetchCompetitorPricing(mlProductId) : Promise.resolve(null),
-    categoryId && price ? fetchListingFee(categoryId, price) : Promise.resolve(null)
+    categoryId && price ? fetchListingFee(categoryId, price, "gold_special") : Promise.resolve(null),
+    categoryId && price ? fetchListingFee(categoryId, price, "gold_pro") : Promise.resolve(null)
   ]);
 
   return NextResponse.json({
@@ -48,6 +64,16 @@ export async function GET(_request: Request, context: { params: Promise<{ id: st
     categoryName: candidate.categoryName ?? null,
     price,
     pricing,
-    fee: fee ? { ...fee, netReceived: price != null ? Number((price - fee.saleFeeAmount).toFixed(2)) : null } : null
+    fees: {
+      classico: classico ? { commission: classico.saleFeeAmount, percentage: classico.percentage } : null,
+      premium: premium ? { commission: premium.saleFeeAmount, percentage: premium.percentage } : null
+    },
+    shipping: {
+      threshold: FREE_SHIPPING_THRESHOLD,
+      mandatory: price != null && price >= FREE_SHIPPING_THRESHOLD,
+      weightKg: weightKg != null ? Number(weightKg.toFixed(2)) : null,
+      chargeableKg: chargeable != null ? Number(chargeable.toFixed(2)) : null,
+      estimate: shippingEstimate
+    }
   });
 }

@@ -68,6 +68,47 @@ export type ListingFee = {
   fixedFee: number | null;
 };
 
+// Limite do frete gratis obrigatorio no ML Brasil (produto novo).
+export const FREE_SHIPPING_THRESHOLD = 79;
+
+// "1,690KG" / "1.69 kg" / "500 g" -> kg. null se nao der pra ler.
+export function parseWeightKg(value: unknown): number | null {
+  if (value == null) return null;
+  const text = String(value).trim().toLowerCase().replace(",", ".");
+  const match = text.match(/([\d.]+)\s*(kg|g)?/);
+  if (!match) return null;
+  const num = Number(match[1]);
+  if (!Number.isFinite(num) || num <= 0) return null;
+  return match[2] === "g" ? num / 1000 : num; // sem unidade assume kg
+}
+
+// "22CM" / "22 cm" / "22" -> cm.
+export function parseDimCm(value: unknown): number | null {
+  if (value == null) return null;
+  const num = Number(String(value).trim().toLowerCase().replace(",", ".").replace(/cm/g, "").trim());
+  return Number.isFinite(num) && num > 0 ? num : null;
+}
+
+// Peso considerado pelo ML = maior entre peso real e peso cubado (AxLxC / 6000).
+export function chargeableWeightKg(realKg: number | null, h: number | null, w: number | null, l: number | null): number | null {
+  const cubed = h && w && l ? (h * w * l) / 6000 : null;
+  const candidates = [realKg, cubed].filter((value): value is number => value != null && value > 0);
+  return candidates.length ? Math.max(...candidates) : null;
+}
+
+// ESTIMATIVA grosseira do custo de frete gratis que o vendedor paga (Mercado
+// Envios, reputacao verde, 2026), por peso considerado. NAO e a tabela oficial
+// (que e logada e varia por preco/regiao/reputacao) - serve so de chute inicial
+// editavel na tela. Ordem de grandeza calibrada com o relatorio de pesquisa.
+export function estimateShippingCost(chargeableKg: number | null): number | null {
+  if (chargeableKg == null) return null;
+  const tiers: Array<[number, number]> = [
+    [0.3, 17], [0.5, 18], [1, 19], [2, 21], [3, 23], [4, 25], [5, 28], [9, 34], [13, 40], [17, 47], [23, 55], [30, 64]
+  ];
+  for (const [maxKg, cost] of tiers) if (chargeableKg <= maxKg) return cost;
+  return 75;
+}
+
 // gold_special = Classico; gold_pro = Premium (comissao maior, parcelamento sem juros).
 export async function fetchListingFee(categoryId: string, price: number, listingType = "gold_special"): Promise<ListingFee | null> {
   const response = await meliFetch("https://api.mercadolibre.com/sites/MLB/listing_prices", {

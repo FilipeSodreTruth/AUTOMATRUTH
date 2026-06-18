@@ -1,9 +1,11 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { BarChart3, Percent } from "lucide-react";
+import { useEffect, useMemo, useState } from "react";
+import { BarChart3, Percent, Truck } from "lucide-react";
+import { Input } from "@/components/ui";
 import { money } from "@/lib/utils";
 
+type Fee = { commission: number; percentage: number | null } | null;
 type Market = {
   ok: boolean;
   hasMatch: boolean;
@@ -18,13 +20,22 @@ type Market = {
     freeShippingCount: number;
     samples: Array<{ price: number; freeShipping: boolean }>;
   } | null;
-  fee?: { saleFeeAmount: number; percentage: number | null; netReceived: number | null } | null;
+  fees?: { classico: Fee; premium: Fee } | null;
+  shipping?: {
+    threshold: number;
+    mandatory: boolean;
+    weightKg: number | null;
+    chargeableKg: number | null;
+    estimate: number | null;
+  } | null;
 };
 
 export function MarketIntelPanel({ productId }: { productId: string }) {
   const [data, setData] = useState<Market | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [shippingInput, setShippingInput] = useState("");
+  const [offerFreeShipping, setOfferFreeShipping] = useState(false);
 
   useEffect(() => {
     let active = true;
@@ -33,7 +44,11 @@ export function MarketIntelPanel({ productId }: { productId: string }) {
       .then(async (response) => {
         const body = await response.json().catch(() => ({}));
         if (!response.ok || !body.ok) throw new Error(body.error || "Falha ao carregar inteligencia de mercado.");
-        if (active) setData(body);
+        if (active) {
+          setData(body);
+          if (body.shipping?.estimate != null) setShippingInput(String(body.shipping.estimate));
+          setOfferFreeShipping(Boolean(body.shipping?.mandatory));
+        }
       })
       .catch((err) => active && setError(err instanceof Error ? err.message : "Falha ao carregar."))
       .finally(() => active && setLoading(false));
@@ -90,25 +105,118 @@ export function MarketIntelPanel({ productId }: { productId: string }) {
         )}
       </div>
 
-      {/* Comissao / liquido */}
+      {/* Comissao + frete + valor a receber (Classico vs Premium) */}
       <div className="border-t border-slate-100 pt-3">
         <div className="mb-2 flex items-center gap-2 text-sm font-semibold text-slate-800">
-          <Percent size={15} className="text-slate-500" /> Comissao do Mercado Livre
+          <Percent size={15} className="text-slate-500" /> Comissao e valor a receber
         </div>
-        {data.fee ? (
-          <p className="text-sm text-slate-700">
-            Comissao <span className="font-semibold">{money(data.fee.saleFeeAmount)}</span>
-            {data.fee.percentage != null && <span className="text-slate-500"> ({data.fee.percentage}%)</span>}
-            {data.fee.netReceived != null && (
-              <> · voce recebe <span className="font-semibold text-emerald-700">{money(data.fee.netReceived)}</span></>
-            )}
-          </p>
+        {data.fees?.classico || data.fees?.premium ? (
+          <FeeBreakdown
+            price={price}
+            fees={data.fees}
+            shipping={data.shipping ?? null}
+            shippingInput={shippingInput}
+            onShippingInput={setShippingInput}
+            offerFreeShipping={offerFreeShipping}
+            onToggleFreeShipping={setOfferFreeShipping}
+          />
         ) : (
           <p className="text-xs text-slate-500">Sem preco ou categoria para calcular a comissao.</p>
         )}
-        <p className="mt-1 text-xs text-slate-400">Tarifa Classico, sem custo de frete. Custo do produto nao incluido.</p>
       </div>
     </Shell>
+  );
+}
+
+function FeeBreakdown({
+  price,
+  fees,
+  shipping,
+  shippingInput,
+  onShippingInput,
+  offerFreeShipping,
+  onToggleFreeShipping
+}: {
+  price: number | null;
+  fees: { classico: Fee; premium: Fee };
+  shipping: NonNullable<Market["shipping"]> | null;
+  shippingInput: string;
+  onShippingInput: (value: string) => void;
+  offerFreeShipping: boolean;
+  onToggleFreeShipping: (value: boolean) => void;
+}) {
+  const mandatory = Boolean(shipping?.mandatory);
+  const applyShipping = mandatory || offerFreeShipping;
+  const shippingCost = useMemo(() => {
+    const value = Number(shippingInput.replace(",", "."));
+    return Number.isFinite(value) && value > 0 ? value : 0;
+  }, [shippingInput]);
+
+  const net = (fee: Fee) => {
+    if (!fee || price == null) return null;
+    return Number((price - fee.commission - (applyShipping ? shippingCost : 0)).toFixed(2));
+  };
+
+  return (
+    <div className="space-y-3">
+      {/* Controle de frete */}
+      <div className="rounded-md bg-slate-50 p-2.5">
+        <div className="flex flex-wrap items-center gap-2 text-xs">
+          <Truck size={14} className="text-slate-500" />
+          {mandatory ? (
+            <span className="font-medium text-amber-700">Frete gratis OBRIGATORIO (preco ≥ R$ {shipping?.threshold}) - voce paga o envio</span>
+          ) : (
+            <label className="inline-flex items-center gap-1.5 font-medium text-slate-700">
+              <input type="checkbox" checked={offerFreeShipping} onChange={(event) => onToggleFreeShipping(event.target.checked)} />
+              Oferecer frete gratis? (abaixo de R$ {shipping?.threshold} e opcional)
+            </label>
+          )}
+        </div>
+        <div className="mt-2 flex items-center gap-2">
+          <span className="text-xs text-slate-500">Custo do frete R$</span>
+          <Input
+            value={shippingInput}
+            onChange={(event) => onShippingInput(event.target.value)}
+            disabled={!applyShipping}
+            inputMode="decimal"
+            className="h-8 w-24 px-2 text-sm disabled:opacity-50"
+          />
+          {shipping?.chargeableKg != null && (
+            <span className="text-[11px] text-slate-400">≈ estimado p/ {shipping.chargeableKg} kg{shipping.weightKg != null && shipping.weightKg !== shipping.chargeableKg ? " (cubado)" : ""}</span>
+          )}
+        </div>
+      </div>
+
+      {/* Classico vs Premium */}
+      <div className="grid grid-cols-2 gap-2">
+        <FeeColumn label="Classico" sub="sem parcelamento" fee={fees.classico} net={net(fees.classico)} />
+        <FeeColumn label="Premium" sub="12x sem juros" fee={fees.premium} net={net(fees.premium)} />
+      </div>
+
+      <p className="text-[11px] text-slate-400">
+        Comissao real da API do ML (varia por categoria). Frete e ESTIMATIVA pelo peso da planilha (reputacao verde) - confirme o valor exato no Seller Center. Custo do produto e impostos nao incluidos.
+      </p>
+    </div>
+  );
+}
+
+function FeeColumn({ label, sub, fee, net }: { label: string; sub: string; fee: Fee; net: number | null }) {
+  return (
+    <div className="rounded-md border border-slate-200 p-2.5">
+      <p className="text-xs font-bold text-slate-900">{label} <span className="font-normal text-slate-400">· {sub}</span></p>
+      {fee ? (
+        <>
+          <p className="mt-1 text-xs text-slate-600">
+            Comissao {money(fee.commission)}{fee.percentage != null ? ` (${fee.percentage}%)` : ""}
+          </p>
+          <p className="mt-1 text-sm">
+            Recebe <span className="font-bold text-emerald-700">{money(net)}</span>
+          </p>
+        </>
+      ) : (
+        <p className="mt-1 text-xs text-slate-400">indisponivel</p>
+      )}
+    </div>
   );
 }
 
