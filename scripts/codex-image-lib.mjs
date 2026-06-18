@@ -3,9 +3,9 @@
 // Fonte unica dos prompts das 4 imagens do conjunto.
 
 import { spawnSync } from "node:child_process";
-import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
-import { homedir } from "node:os";
-import { dirname, join } from "node:path";
+import { existsSync, mkdtempSync, readdirSync, readFileSync, statSync } from "node:fs";
+import { homedir, tmpdir } from "node:os";
+import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const SCRIPT_DIR = dirname(fileURLToPath(import.meta.url));
@@ -50,7 +50,7 @@ export const COMMON_RULES = [
   "- O PRODUTO e sempre uma fotografia fotorrealista (high detail, sharp focus, lente 50mm, sem distorcao). Os graficos/textos ao redor sao DESIGN profissional (infografico de e-commerce), nao pintura nem ilustracao.",
   "- Produto e o protagonista absoluto; hierarquia visual produto -> contexto -> texto.",
   "- Sem pessoas, rostos ou partes do corpo (exceto maos em contexto funcional, sem rosto). Sem logos de outras marcas nem produtos concorrentes.",
-  "- Gere a imagem com $imagegen (gerador de imagem embutido do Codex) e SALVE o arquivo PNG gerado.",
+  "- Gere a imagem chamando o $imagegen UMA vez e PARE. NAO rode comandos de shell, NAO copie/mova/valide/liste arquivos, NAO explore o projeto, NAO escreva codigo - sua unica tarefa e gerar a imagem. O PNG ja fica salvo automaticamente.",
 ].join("\n");
 
 // Estilo visual premium (imagens com grafismo: 2 e 3). Espelha o padrao de
@@ -264,10 +264,18 @@ export function runCodexImage({
   ],
 } = {}) {
   const startMs = Date.now() - 2000; // margem
-  const res = spawnSync(codexBin, ["exec", ...codexExtra, "--image", ...images], {
+  // Resolve as fotos pra caminho ABSOLUTO (vamos rodar o Codex em outra pasta).
+  const absImages = images.map((p) => resolve(p));
+  // Roda numa PASTA TEMPORARIA VAZIA: sem isso, o Codex roda dentro do repo,
+  // carrega o contexto do projeto (AGENTS.md, arquivos) e fica explorando/rodando
+  // shell - o que estourava a ENTRADA de tokens (~122k por imagem). Numa pasta
+  // vazia ele so gera a imagem. O PNG e salvo em ~/.codex/generated_images.
+  const workDir = mkdtempSync(join(tmpdir(), "codex-img-"));
+  const res = spawnSync(codexBin, ["exec", ...codexExtra, "--image", ...absImages], {
     input: prompt,
     stdio: ["pipe", "inherit", "inherit"],
     encoding: "utf8",
+    cwd: workDir,
   });
   if (res.error) return { ok: false, error: res.error.message };
 
