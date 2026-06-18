@@ -1,8 +1,7 @@
 "use client";
 
-import { useState } from "react";
-import { useRouter } from "next/navigation";
-import { Check, ImageIcon, Loader2, X } from "lucide-react";
+import { useCallback, useEffect, useState } from "react";
+import { Check, Download, ImageIcon, Loader2, RefreshCw, X } from "lucide-react";
 import { Button, Card } from "@/components/ui";
 
 export type ProductImageItem = {
@@ -28,15 +27,43 @@ const STATUS_BADGE: Record<string, { text: string; className: string }> = {
 };
 
 // Galeria de revisao das imagens geradas pela IA (robo Codex). Mostra os 4 slots,
-// com aprovar/rejeitar por imagem. Rejeitar devolve o slot para a fila do robo.
-export function ProductImagesPanel({ productId, images }: { productId: string; images: ProductImageItem[] }) {
-  const router = useRouter();
+// com aprovar/rejeitar por imagem. Atualiza sozinha (poll 30s) enquanto faltam
+// imagens, tem botao de atualizar manual e de baixar todas - sem recarregar a pagina.
+export function ProductImagesPanel({ productId, images: initialImages }: { productId: string; images: ProductImageItem[] }) {
+  const [images, setImages] = useState<ProductImageItem[]>(initialImages);
   const [busySlot, setBusySlot] = useState<string | null>(null);
   const [message, setMessage] = useState<{ type: "success" | "error"; text: string } | null>(null);
+  const [refreshing, setRefreshing] = useState(false);
+  const [downloading, setDownloading] = useState(false);
 
   const bySlot = new Map(images.map((image) => [image.slot, image]));
   const generated = images.length;
   const approved = images.filter((image) => image.status === "approved").length;
+  const downloadable = images.filter((image) => image.publicUrl);
+  // Completo = 4 imagens e nenhuma ainda gerando -> nao precisa mais ficar atualizando sozinho.
+  const complete = generated >= 4 && images.every((image) => image.status !== "generating");
+
+  const refresh = useCallback(async () => {
+    setRefreshing(true);
+    try {
+      const response = await fetch(`/api/products/${productId}/images`);
+      const data = await response.json().catch(() => ({}));
+      if (response.ok && data.ok && Array.isArray(data.images)) {
+        setImages(data.images.map((i: any) => ({ slot: i.slot, label: i.label ?? null, status: i.status, publicUrl: i.publicUrl ?? null })));
+      }
+    } catch {
+      /* silencioso - é um poll */
+    } finally {
+      setRefreshing(false);
+    }
+  }, [productId]);
+
+  // Poll a cada 30s enquanto faltar imagem (para sozinho quando completa).
+  useEffect(() => {
+    if (complete) return;
+    const id = setInterval(refresh, 30000);
+    return () => clearInterval(id);
+  }, [complete, refresh]);
 
   async function setStatus(slot: string, status: "approved" | "rejected") {
     setBusySlot(slot);
@@ -49,7 +76,7 @@ export function ProductImagesPanel({ productId, images }: { productId: string; i
       });
       const data = await response.json().catch(() => ({}));
       if (!response.ok || !data.ok) throw new Error(data.error || "Falha ao atualizar a imagem.");
-      router.refresh();
+      await refresh();
     } catch (error) {
       setMessage({ type: "error", text: error instanceof Error ? error.message : "Falha ao atualizar a imagem." });
     } finally {
@@ -57,16 +84,57 @@ export function ProductImagesPanel({ productId, images }: { productId: string; i
     }
   }
 
+  async function downloadAll() {
+    setDownloading(true);
+    try {
+      for (const image of downloadable) {
+        try {
+          const res = await fetch(image.publicUrl as string);
+          const blob = await res.blob();
+          const url = URL.createObjectURL(blob);
+          const a = document.createElement("a");
+          a.href = url;
+          a.download = `${image.slot}.png`;
+          document.body.appendChild(a);
+          a.click();
+          a.remove();
+          URL.revokeObjectURL(url);
+        } catch {
+          window.open(image.publicUrl as string, "_blank");
+        }
+      }
+    } finally {
+      setDownloading(false);
+    }
+  }
+
   return (
     <Card className="p-5">
-      <div className="mb-4 flex items-center gap-2">
+      <div className="mb-4 flex flex-wrap items-center gap-2">
         <ImageIcon size={18} className="text-sky-600" />
         <h2 className="mr-auto text-base font-semibold">Imagens geradas (IA)</h2>
-        <span className="rounded-full bg-sky-100 px-2.5 py-1 text-xs font-semibold text-sky-700">
-          {approved}/4 aprovadas
-        </span>
+        <span className="rounded-full bg-sky-100 px-2.5 py-1 text-xs font-semibold text-sky-700">{approved}/4 aprovadas</span>
+        <button
+          onClick={refresh}
+          disabled={refreshing}
+          className="inline-flex items-center gap-1 rounded-md border border-slate-200 px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50"
+          title="Verificar se chegou imagem nova"
+        >
+          <RefreshCw size={13} className={refreshing ? "animate-spin" : ""} /> Atualizar
+        </button>
+        <button
+          onClick={downloadAll}
+          disabled={downloading || downloadable.length === 0}
+          className="inline-flex items-center gap-1 rounded-md border border-slate-200 px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+          title="Baixar todas as imagens geradas"
+        >
+          {downloading ? <Loader2 size={13} className="animate-spin" /> : <Download size={13} />} Baixar todas ({downloadable.length})
+        </button>
       </div>
 
+      {!complete && (
+        <p className="mb-3 text-xs text-sky-600">Atualizando sozinho a cada 30s ate as 4 ficarem prontas... (ou clique em Atualizar)</p>
+      )}
       {message && (
         <p className={`mb-3 text-sm ${message.type === "error" ? "text-red-600" : "text-emerald-600"}`}>{message.text}</p>
       )}

@@ -66,23 +66,26 @@ const results = [];
 for (const img of IMAGE_SET) {
   console.log(`\n=== ${img.label} [${img.key}] - rodando Codex (10-40s)...`);
   const prompt = buildPrompt(img, { title, desc, imageCount: images.length });
+  const t0 = Date.now();
   const gen = runCodexImage({ images, prompt });
+  const secs = ((Date.now() - t0) / 1000).toFixed(1);
   if (!gen.ok) {
-    console.error(`✗ ${img.key}: ${gen.error}`);
-    results.push({ ...img, ok: false });
+    console.error(`✗ ${img.key}: ${gen.error}  (${secs}s)`);
+    results.push({ ...img, ok: false, secs });
     continue;
   }
   const dest = join(outDir, `${img.key}.png`);
   copyFileSync(gen.path, dest);
   const t = gen.usage?.tokens;
   const tok = t?.total ?? null;
-  console.log(`✔ ${img.label}: ${dest}${t ? `  (tokens: ${t.total.toLocaleString("pt-BR")} | entrada ${t.input.toLocaleString("pt-BR")} / saida ${t.output.toLocaleString("pt-BR")})` : ""}`);
-  results.push({ ...img, ok: true, dest, tokens: tok });
+  console.log(`✔ ${img.label}: ${dest}  (${secs}s${t ? ` | tokens: ${t.total.toLocaleString("pt-BR")} - entrada ${t.input.toLocaleString("pt-BR")} / saida ${t.output.toLocaleString("pt-BR")}` : ""})`);
+  results.push({ ...img, ok: true, dest, tokens: tok, secs });
 }
 
 const okCount = results.filter((r) => r.ok).length;
 const totalTokens = results.reduce((sum, r) => sum + (r.tokens || 0), 0);
+const totalSecs = results.reduce((sum, r) => sum + Number(r.secs || 0), 0).toFixed(1);
 console.log(`\n==== Resumo: ${okCount}/${IMAGE_SET.length} imagens em ${outDir} ====`);
-for (const r of results) console.log(`  ${r.ok ? "✔" : "✗"} ${r.key}${r.ok ? `  -  ${(r.tokens || 0).toLocaleString("pt-BR")} tokens` : " (falhou)"}`);
-console.log(`\nTOTAL DE TOKENS: ${totalTokens.toLocaleString("pt-BR")} em ${okCount} imagem(ns).`);
+for (const r of results) console.log(`  ${r.ok ? "✔" : "✗"} ${r.key}${r.ok ? `  -  ${r.secs}s  -  ${(r.tokens || 0).toLocaleString("pt-BR")} tokens` : " (falhou)"}`);
+console.log(`\nTOTAL: ${totalTokens.toLocaleString("pt-BR")} tokens e ${totalSecs}s em ${okCount} imagem(ns).`);
 process.exit(okCount === IMAGE_SET.length ? 0 : 2);
