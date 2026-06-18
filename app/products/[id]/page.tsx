@@ -289,6 +289,7 @@ export default async function ProductReviewPage({ params }: { params: Promise<{ 
           {(linkedCandidate || product.images.length > 0) && (
             <ProductImagesPanel
               productId={product.id}
+              productName={product.originalName}
               images={product.images.map((image) => ({
                 slot: image.slot,
                 label: image.label,

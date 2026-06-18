@@ -1,8 +1,22 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import JSZip from "jszip";
 import { Check, Download, ImageIcon, Loader2, RefreshCw, X } from "lucide-react";
 import { Button, Card } from "@/components/ui";
+
+// Nome de pasta/arquivo seguro a partir do nome do produto da planilha.
+function safeName(value: string) {
+  return (
+    value
+      .normalize("NFD")
+      .replace(/[̀-ͯ]/g, "")
+      .replace(/[^a-zA-Z0-9]+/g, "-")
+      .replace(/^-+|-+$/g, "")
+      .toLowerCase()
+      .slice(0, 60) || "produto"
+  );
+}
 
 export type ProductImageItem = {
   slot: string;
@@ -29,7 +43,7 @@ const STATUS_BADGE: Record<string, { text: string; className: string }> = {
 // Galeria de revisao das imagens geradas pela IA (robo Codex). Mostra os 4 slots,
 // com aprovar/rejeitar por imagem. Atualiza sozinha (poll 30s) enquanto faltam
 // imagens, tem botao de atualizar manual e de baixar todas - sem recarregar a pagina.
-export function ProductImagesPanel({ productId, images: initialImages }: { productId: string; images: ProductImageItem[] }) {
+export function ProductImagesPanel({ productId, productName, images: initialImages }: { productId: string; productName?: string; images: ProductImageItem[] }) {
   const [images, setImages] = useState<ProductImageItem[]>(initialImages);
   const [busySlot, setBusySlot] = useState<string | null>(null);
   const [message, setMessage] = useState<{ type: "success" | "error"; text: string } | null>(null);
@@ -84,25 +98,30 @@ export function ProductImagesPanel({ productId, images: initialImages }: { produ
     }
   }
 
+  // Baixa todas num UNICO arquivo .zip com o nome do produto (extrai numa pasta).
   async function downloadAll() {
+    if (!downloadable.length) return;
     setDownloading(true);
+    setMessage(null);
     try {
+      const folder = safeName(productName || "produto");
+      const zip = new JSZip();
+      const dir = zip.folder(folder) ?? zip;
       for (const image of downloadable) {
-        try {
-          const res = await fetch(image.publicUrl as string);
-          const blob = await res.blob();
-          const url = URL.createObjectURL(blob);
-          const a = document.createElement("a");
-          a.href = url;
-          a.download = `${image.slot}.png`;
-          document.body.appendChild(a);
-          a.click();
-          a.remove();
-          URL.revokeObjectURL(url);
-        } catch {
-          window.open(image.publicUrl as string, "_blank");
-        }
+        const res = await fetch(image.publicUrl as string);
+        dir.file(`${image.slot}.png`, await res.blob());
       }
+      const blob = await zip.generateAsync({ type: "blob" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `${folder}.zip`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+    } catch (error) {
+      setMessage({ type: "error", text: error instanceof Error ? error.message : "Falha ao baixar as imagens." });
     } finally {
       setDownloading(false);
     }
@@ -128,7 +147,7 @@ export function ProductImagesPanel({ productId, images: initialImages }: { produ
           className="inline-flex items-center gap-1 rounded-md border border-slate-200 px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50"
           title="Baixar todas as imagens geradas"
         >
-          {downloading ? <Loader2 size={13} className="animate-spin" /> : <Download size={13} />} Baixar todas ({downloadable.length})
+          {downloading ? <Loader2 size={13} className="animate-spin" /> : <Download size={13} />} Baixar todas (.zip)
         </button>
       </div>
 
