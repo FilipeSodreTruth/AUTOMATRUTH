@@ -272,6 +272,8 @@ npx tsx scripts/create-user.ts email senha  # criar usuario
 
 ### Robo de imagens - como ligar o vigia (no PC do cliente)
 
+**Botao no dashboard (2026-06-18)**: `components/RobotImagesPanel.tsx` ("Robo de imagens" no dashboard do projeto) tem o botao "Gerar comando do robo" que chama `GET /api/images/robot-token` e monta o COMANDO PRONTO (com `--base-url` + `--token` + `--watch`) pra copiar e colar no PC - mais um comando de teste (`--limit 1 --dry`). Nao precisa mais buscar token na mao.
+
 **Guia completo (onboarding de uma pessoa/time): `ROBO-IMAGENS.md`.** Resumo:
 
 ```bash
