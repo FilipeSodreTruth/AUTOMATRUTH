@@ -146,6 +146,7 @@ Unifica precificacao com a curadoria: a MESMA planilha base (a da descricao) gan
 - **"Baixar planilha com Preco ML"** -> `GET /api/projects/[id]/price-sheet`: CSV (`;`, BOM, decimal virgula) = colunas base da planilha (uniao das chaves do `rawSpreadsheetData`) + `Preco ML` / `Preco medio mercado` / `Custo de envio ML` / `Comissao ML %`.
 - Validado: aquecedor (peso 1,69kg da planilha, custo R$90) -> Preco ML R$161,81, envio R$21,65, mercado R$253,44, comissao 11%.
 - **Custo NAO vaza pra IA**: `ai-copy` passou a excluir do prompt as colunas de custo/margem (`Custo`, `Custo (R$)`, `Margem`, `Imposto %`, `Custo frete gratis`...) - a IA de descricao nao ve nem cita custo.
+- **FUTURO**: seletor de reputacao no painel do produto (`MarketIntelPanel`) - hoje fixo em "verde" la (no dashboard de precos ja e configuravel). Avaliar tambem CEP/regiao se um dia voltar a usar frete real.
 
 ## Inteligencia de mercado (API ML direta) - 2026-06-17
 
