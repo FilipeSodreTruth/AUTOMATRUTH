@@ -74,8 +74,9 @@ for (const img of IMAGE_SET) {
   }
   const dest = join(outDir, `${img.key}.png`);
   copyFileSync(gen.path, dest);
-  const tok = gen.usage?.tokens?.total ?? null;
-  console.log(`✔ ${img.label}: ${dest}${tok != null ? `  (tokens: ${tok.toLocaleString("pt-BR")})` : ""}`);
+  const t = gen.usage?.tokens;
+  const tok = t?.total ?? null;
+  console.log(`✔ ${img.label}: ${dest}${t ? `  (tokens: ${t.total.toLocaleString("pt-BR")} | entrada ${t.input.toLocaleString("pt-BR")} / saida ${t.output.toLocaleString("pt-BR")})` : ""}`);
   results.push({ ...img, ok: true, dest, tokens: tok });
 }
 
