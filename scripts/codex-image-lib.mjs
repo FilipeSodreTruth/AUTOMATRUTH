@@ -154,7 +154,8 @@ export function buildPrompt(img, { title = "Produto", desc = "", imageCount = 1 
     : [];
   return [
     "Voce e um Agente Profissional de Criativos para Marketplace, especialista em imagens de alta conversao para Mercado Livre/Shopee/Amazon.",
-    "Primeiro ANALISE (mentalmente, sem escrever) o produto pela foto e descricao: categoria, DNA visual (cor/material/formato), cor de destaque da marca, beneficios principais, objecoes e persona compradora. Depois gere ESTA imagem aplicando essa analise.",
+    "Primeiro ANALISE (mentalmente, sem escrever) o produto pela foto e descricao: categoria, DNA visual (cor/material/formato), cor de destaque da marca, beneficios, objecoes e persona.",
+    "Identifique tambem o TEMA/MUNDO do produto pelo nome e pela embalagem (ex.: 'Big Ranch Horseville' -> faroeste/fazenda; espacial; princesas; gamer; praia) e aplique uma DIRECAO DE ARTE COESA com esse tema em TODA a imagem: fundo e texturas (ex.: madeira, couro, deserto), elementos decorativos discretos do tema (ex.: laco, cactos, placa de madeira), e o estilo da fonte do titulo combinando com o tema (ex.: fonte western/com contorno para faroeste). Use o PROPRIO logo/nome de marca do produto que aparece na embalagem (recriado fielmente) como elemento - sem inventar marcas de terceiros. Nao deixe a imagem generica: ela deve parecer do universo do produto. Depois gere ESTA imagem aplicando tudo isso.",
     "",
     `Objetivo desta imagem (${img.label}):`,
     img.objective,
