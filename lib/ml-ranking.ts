@@ -11,6 +11,7 @@ export type RankingListing = {
 
 export type RankingItem = {
   position: number;
+  kind: "catalog" | "seller"; // catalog = produto de catalogo (tem concorrentes/preco); seller = produto de vendedor (so nome/foto)
   catalogProductId: string | null;
   categoryId: string | null;
   name: string;
@@ -81,6 +82,7 @@ async function resolveHighlight(entry: { id: string; type: string; position: num
     const body = detail.body as any;
     return {
       position: entry.position,
+      kind: "catalog",
       catalogProductId: entry.id,
       categoryId,
       name: body?.name ?? "Produto sem titulo",
@@ -104,6 +106,7 @@ async function resolveHighlight(entry: { id: string; type: string; position: num
   const pricing = catalogId ? await fetchCompetitorPricing(catalogId) : null;
   return {
     position: entry.position,
+    kind: catalogId ? "catalog" : "seller",
     catalogProductId: catalogId,
     categoryId,
     name: body?.name ?? "Produto sem titulo",

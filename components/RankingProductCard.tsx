@@ -15,6 +15,7 @@ type RankingListing = {
 
 type RankingItem = {
   position?: number;
+  kind?: "catalog" | "seller";
   catalogProductId?: string | null;
   categoryId?: string | null;
   name?: string;
@@ -101,6 +102,9 @@ export function RankingProductCard({ item, position }: { item: RankingItem; posi
           {item.brand ?? "-"}
           {item.sellers ? ` · ${item.sellers} anuncio(s)` : ""}
         </p>
+        {item.kind === "seller" && (
+          <p className="mt-1 text-[11px] text-slate-400">Produto de vendedor (sem pagina de catalogo) — o ML nao expoe preco/concorrentes/link deste tipo.</p>
+        )}
         <div className="mt-3 flex flex-wrap gap-2">
           <button
             onClick={copyReference}
@@ -108,9 +112,18 @@ export function RankingProductCard({ item, position }: { item: RankingItem; posi
           >
             {copied ? <><Check size={14} /> Copiado</> : <><Copy size={14} /> Copiar referencia</>}
           </button>
-          {item.permalink && (
+          {item.permalink ? (
             <a className="inline-flex items-center gap-1 rounded-md border px-3 py-2 text-xs font-medium hover:bg-slate-50" href={item.permalink} target="_blank" rel="noreferrer">
               <ExternalLink size={14} /> Ver no ML
+            </a>
+          ) : (
+            <a
+              className="inline-flex items-center gap-1 rounded-md border px-3 py-2 text-xs font-medium hover:bg-slate-50"
+              href={`https://lista.mercadolivre.com.br/${encodeURIComponent((name || "").trim().replace(/\s+/g, "-"))}`}
+              target="_blank"
+              rel="noreferrer"
+            >
+              <ExternalLink size={14} /> Buscar no ML
             </a>
           )}
         </div>
