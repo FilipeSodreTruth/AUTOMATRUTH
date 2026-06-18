@@ -57,6 +57,7 @@ export const COMMON_RULES = [
 // criativos do cliente (infografico de marketplace nivel agencia).
 export const BRAND_STYLE = [
   "Estilo visual (infografico PREMIUM de marketplace, NIVEL AGENCIA - parece feito por designer, NAO um render simples):",
+  "ADAPTE TUDO ao produto DESTA foto/descricao. Os exemplos abaixo sao CONDICIONAIS por categoria - aplique so o que combina com ESTE produto. Um eletronico, ferramenta, automotivo, cosmetico ou alimento NAO leva fonte divertida 3D, fundo de selva nem tronco de madeira: use um estilo serio/limpo/elegante coerente. So produtos infantis/ludicos levam o estilo divertido e colorido.",
   "- FUNDO TEMATICO IMERSIVO e RICO (com profundidade/bokeh), nao chapado nem vazio: cena coerente com o mundo do produto (ex.: selva exuberante para infantil de bichos). Os textos/cards ficam sobre PAINEIS de fundo claro solido (cantos arredondados, sombra leve) para legibilidade total.",
   "- Escolha UMA cor de destaque da identidade da marca/produto e use de forma CONSISTENTE em icones, headline, badges e cards.",
   "- HEADLINE em destaque grande, fonte display bold, em DUAS cores. Para infantil/brinquedo/lazer use fonte DIVERTIDA com efeito 3D / contorno / sombra leve e pequenos detalhes (estrelinhas, brilhos); para eletronicos fonte limpa/tech; moda/cosmetico elegante. + 1 sub-headline curta.",
