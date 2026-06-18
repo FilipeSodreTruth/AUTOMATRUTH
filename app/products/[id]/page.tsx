@@ -302,7 +302,7 @@ export default async function ProductReviewPage({ params }: { params: Promise<{ 
               }))}
             />
           )}
-          <ManualMlLinkPanel productId={product.id} initialDescription={manualDescription} initialLink={manualLink} />
+          <ManualMlLinkPanel productId={product.id} productName={product.originalName} initialDescription={manualDescription} initialLink={manualLink} />
           <section>
             <h2 className="mb-3 text-base font-semibold">Candidatos Mercado Livre</h2>
             <div className="space-y-4">

@@ -1,5 +1,6 @@
 (function () {
   const BATCH_KEY = "truthBatchState";
+  const CAPTURE_KEY = "truthCaptureTarget";
 
   init();
 
@@ -11,6 +12,22 @@
     const callbackUrl = params.get("tmPricingCallback");
     if (productResultId && callbackUrl) {
       injectManualButton(productResultId, callbackUrl);
+    }
+
+    // Modo captura universal: arma um alvo (produto sem anuncio no ML) para
+    // selecionar a secao de QUALQUER site. O alvo chega no hash e vive no
+    // chrome.storage ate o usuario enviar ou cancelar — sobrevive a navegacao.
+    const captureInit = params.get("tmCaptureInit");
+    if (captureInit) {
+      try {
+        const target = JSON.parse(captureInit);
+        if (target && target.id && target.callbackUrl) {
+          await chrome.storage.local.set({ [CAPTURE_KEY]: target });
+          history.replaceState(null, "", window.location.pathname + window.location.search);
+        }
+      } catch {
+        // hash invalido: ignora
+      }
     }
 
     // Modo lote: estado inicial chega no hash, o restante vive no chrome.storage
@@ -42,7 +59,269 @@
       } else {
         runBatchStep(state);
       }
+      return; // lote ativo tem prioridade sobre a captura universal
     }
+
+    const capture = await chrome.storage.local.get(CAPTURE_KEY);
+    const target = capture[CAPTURE_KEY];
+    if (target && target.id && target.callbackUrl) {
+      runUniversalCapture(target);
+    }
+  }
+
+  // ---------------------------------------------------------------------------
+  // Captura universal: seleciona a secao de QUALQUER site como fonte do produto.
+  // ---------------------------------------------------------------------------
+
+  const UI_ID = "truth-capture-ui";
+
+  function runUniversalCapture(target) {
+    // Nao polui a propria pagina do app (origem do callback).
+    try {
+      if (window.location.origin === new URL(target.callbackUrl).origin) return;
+    } catch {
+      // callbackUrl invalido: segue mesmo assim
+    }
+    if (document.getElementById(UI_ID)) return;
+    if (!document.body) {
+      window.addEventListener("DOMContentLoaded", () => runUniversalCapture(target), { once: true });
+      return;
+    }
+    renderCaptureLauncher(target);
+  }
+
+  function renderCaptureLauncher(target) {
+    const panel = createCapturePanel();
+    panel.body.innerHTML = "";
+
+    const label = document.createElement("div");
+    label.style.cssText = "font:600 12px Arial,sans-serif;color:#cbd5e1;margin-bottom:2px;";
+    label.textContent = "Capturar secao para:";
+    const name = document.createElement("div");
+    name.style.cssText = "font:700 14px Arial,sans-serif;color:#fff;margin-bottom:10px;line-height:1.3;";
+    name.textContent = target.name || "Produto";
+    panel.body.appendChild(label);
+    panel.body.appendChild(name);
+
+    const pick = makeButton("Selecionar secao", "#047857");
+    pick.style.width = "100%";
+    pick.style.marginBottom = "6px";
+    pick.addEventListener("click", () => startPicker(target, panel));
+    panel.body.appendChild(pick);
+
+    const hint = document.createElement("div");
+    hint.style.cssText = "font:400 11px Arial,sans-serif;color:#94a3b8;margin-top:2px;";
+    hint.textContent = "Va ate a pagina do produto e clique no bloco com a descricao/ficha tecnica.";
+    panel.body.appendChild(hint);
+  }
+
+  function startPicker(target, panel) {
+    panel.root.style.display = "none";
+
+    const overlay = document.createElement("div");
+    overlay.id = "truth-capture-highlight";
+    overlay.style.cssText =
+      "position:fixed;z-index:2147483646;pointer-events:none;background:rgba(4,120,87,0.18);" +
+      "border:2px solid #047857;border-radius:4px;display:none;transition:all 40ms linear;";
+    document.body.appendChild(overlay);
+
+    const tip = document.createElement("div");
+    tip.id = "truth-capture-tip";
+    tip.style.cssText =
+      "position:fixed;top:0;left:0;right:0;z-index:2147483647;background:#047857;color:#fff;" +
+      "font:600 13px Arial,sans-serif;padding:10px 14px;text-align:center;";
+    tip.textContent = "Passe o mouse sobre o bloco do produto e clique para selecionar · ESC para cancelar";
+    document.body.appendChild(tip);
+
+    let current = null;
+
+    function isOurUi(el) {
+      return Boolean(el && (el.closest("#" + UI_ID) || el.id === "truth-capture-highlight" || el.id === "truth-capture-tip"));
+    }
+
+    function onMove(event) {
+      const el = document.elementFromPoint(event.clientX, event.clientY);
+      if (!el || isOurUi(el)) {
+        overlay.style.display = "none";
+        current = null;
+        return;
+      }
+      current = el;
+      const rect = el.getBoundingClientRect();
+      overlay.style.display = "block";
+      overlay.style.top = rect.top + "px";
+      overlay.style.left = rect.left + "px";
+      overlay.style.width = rect.width + "px";
+      overlay.style.height = rect.height + "px";
+    }
+
+    function cleanup() {
+      document.removeEventListener("mousemove", onMove, true);
+      document.removeEventListener("click", onClick, true);
+      document.removeEventListener("keydown", onKey, true);
+      overlay.remove();
+      tip.remove();
+    }
+
+    function onClick(event) {
+      if (isOurUi(event.target)) return;
+      event.preventDefault();
+      event.stopPropagation();
+      const el = current || event.target;
+      cleanup();
+      showCapturePreview(target, panel, el);
+    }
+
+    function onKey(event) {
+      if (event.key === "Escape") {
+        cleanup();
+        panel.root.style.display = "block";
+      }
+    }
+
+    document.addEventListener("mousemove", onMove, true);
+    document.addEventListener("click", onClick, true);
+    document.addEventListener("keydown", onKey, true);
+  }
+
+  function showCapturePreview(target, panel, element) {
+    const description = cleanMultiline(element.innerText || element.textContent || "");
+    const thumbnail = bestImageIn(element);
+    renderPreview(target, panel, description, thumbnail);
+  }
+
+  function renderPreview(target, panel, description, thumbnail) {
+    panel.root.style.display = "block";
+    panel.body.innerHTML = "";
+
+    const label = document.createElement("div");
+    label.style.cssText = "font:600 12px Arial,sans-serif;color:#cbd5e1;margin-bottom:6px;";
+    label.textContent = `Secao selecionada (${description.length} caracteres):`;
+    panel.body.appendChild(label);
+
+    const preview = document.createElement("div");
+    preview.style.cssText =
+      "max-height:160px;overflow:auto;background:#0b1220;border:1px solid #334155;border-radius:6px;" +
+      "padding:8px;font:400 11px/1.4 Arial,sans-serif;color:#e2e8f0;white-space:pre-wrap;margin-bottom:8px;";
+    preview.textContent = description.slice(0, 1500) || "(sem texto)";
+    panel.body.appendChild(preview);
+
+    if (description.length < 40) {
+      const warn = document.createElement("div");
+      warn.style.cssText = "font:600 11px Arial,sans-serif;color:#fca5a5;margin-bottom:8px;";
+      warn.textContent = "Texto muito curto. Escolha um bloco maior (com a descricao completa).";
+      panel.body.appendChild(warn);
+    }
+
+    const send = makeButton("Enviar esta secao", "#047857");
+    send.style.width = "100%";
+    send.style.marginBottom = "6px";
+    send.disabled = description.length < 40;
+    if (send.disabled) send.style.opacity = "0.5";
+    send.addEventListener("click", () => sendCapture(target, panel, { description, thumbnail }));
+    panel.body.appendChild(send);
+
+    const again = makeButton("Escolher outra secao", "#475569");
+    again.style.width = "100%";
+    again.addEventListener("click", () => startPicker(target, panel));
+    panel.body.appendChild(again);
+  }
+
+  async function sendCapture(target, panel, source) {
+    panel.body.innerHTML = "";
+    const status = document.createElement("div");
+    status.style.cssText = "font:600 13px Arial,sans-serif;color:#fff;";
+    status.textContent = "Enviando...";
+    panel.body.appendChild(status);
+
+    try {
+      const result = await chrome.runtime.sendMessage({
+        type: "truth-source-submit",
+        callbackUrl: target.callbackUrl,
+        productReviewId: target.id,
+        title: cleanText(document.title),
+        link: window.location.href,
+        description: source.description,
+        thumbnail: source.thumbnail,
+        attributes: []
+      });
+      if (!result || !result.ok) {
+        throw new Error(result?.error || "Falha ao enviar para o app.");
+      }
+      await chrome.storage.local.remove(CAPTURE_KEY);
+      panel.root.style.background = "#047857";
+      status.textContent = `Enviado ✔ (${result.body?.chars || source.description.length} caracteres). Volte ao app e gere a descricao.`;
+      const close = makeButton("Fechar", "#0f5132");
+      close.style.cssText += "width:100%;margin-top:10px;";
+      close.addEventListener("click", () => panel.root.remove());
+      panel.body.appendChild(close);
+    } catch (error) {
+      status.textContent = error instanceof Error ? error.message : "Falha ao enviar.";
+      status.style.color = "#fca5a5";
+      const retry = makeButton("Tentar de novo", "#475569");
+      retry.style.cssText += "width:100%;margin-top:10px;";
+      retry.addEventListener("click", () => renderPreview(target, panel, source.description, source.thumbnail));
+      panel.body.appendChild(retry);
+    }
+  }
+
+  // Maior imagem dentro do bloco selecionado (ou og:image como fallback).
+  function bestImageIn(element) {
+    let best = "";
+    let bestArea = 0;
+    element.querySelectorAll("img").forEach((img) => {
+      const area = (img.naturalWidth || img.width || 0) * (img.naturalHeight || img.height || 0);
+      const src = img.currentSrc || img.src || img.getAttribute("data-src") || "";
+      if (src && area > bestArea) {
+        bestArea = area;
+        best = src;
+      }
+    });
+    if (best) return best;
+    return document.querySelector('meta[property="og:image"]')?.getAttribute("content") || "";
+  }
+
+  function createCapturePanel() {
+    const root = document.createElement("div");
+    root.id = UI_ID;
+    root.style.cssText =
+      "position:fixed;right:18px;bottom:18px;z-index:2147483647;width:320px;background:#111827;" +
+      "border-radius:12px;box-shadow:0 12px 40px rgba(2,6,23,0.5);padding:14px;";
+
+    const header = document.createElement("div");
+    header.style.cssText = "display:flex;align-items:center;justify-content:space-between;margin-bottom:8px;";
+    const brand = document.createElement("span");
+    brand.style.cssText = "font:800 12px Arial,sans-serif;color:#34d399;letter-spacing:0.04em;";
+    brand.textContent = "TRUTH CAPTURE";
+    const cancel = document.createElement("button");
+    cancel.type = "button";
+    cancel.textContent = "Cancelar";
+    cancel.style.cssText =
+      "border:0;background:transparent;color:#94a3b8;font:600 12px Arial,sans-serif;cursor:pointer;padding:0;";
+    cancel.addEventListener("click", async () => {
+      await chrome.storage.local.remove(CAPTURE_KEY);
+      root.remove();
+    });
+    header.appendChild(brand);
+    header.appendChild(cancel);
+
+    const body = document.createElement("div");
+    body.id = "truth-capture-body";
+
+    root.appendChild(header);
+    root.appendChild(body);
+    document.body.appendChild(root);
+    return { root, body };
+  }
+
+  function makeButton(text, background) {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.textContent = text;
+    button.style.cssText =
+      `border:0;border-radius:8px;background:${background};color:#fff;font:700 13px Arial,sans-serif;` +
+      "padding:10px 12px;cursor:pointer;";
+    return button;
   }
 
   async function runBatchStep(state) {

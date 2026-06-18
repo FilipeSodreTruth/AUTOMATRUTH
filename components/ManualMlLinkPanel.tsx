@@ -2,10 +2,20 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { Link as LinkIcon, Save, Search } from "lucide-react";
+import { Chrome, Link as LinkIcon, Save, Search } from "lucide-react";
 import { Button, Card, Input, Textarea } from "@/components/ui";
 
-export function ManualMlLinkPanel({ productId, initialDescription = "", initialLink = "" }: { productId: string; initialDescription?: string; initialLink?: string }) {
+export function ManualMlLinkPanel({
+  productId,
+  productName = "",
+  initialDescription = "",
+  initialLink = ""
+}: {
+  productId: string;
+  productName?: string;
+  initialDescription?: string;
+  initialLink?: string;
+}) {
   const router = useRouter();
   const [link, setLink] = useState(initialLink);
   const [loading, setLoading] = useState(false);
@@ -13,6 +23,37 @@ export function ManualMlLinkPanel({ productId, initialDescription = "", initialL
   const [description, setDescription] = useState(initialDescription);
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
+  const [capturing, setCapturing] = useState(false);
+
+  // Captura universal: arma a extensao para selecionar a secao de QUALQUER site
+  // como fonte deste produto (para itens sem anuncio no Mercado Livre). Abre uma
+  // busca do Google com o alvo no hash; a extensao mostra o seletor em todo site.
+  async function startCapture() {
+    setCapturing(true);
+    setMessage("");
+    setError("");
+    try {
+      const tokenResponse = await fetch("/api/auth/extension-token");
+      const tokenData = await tokenResponse.json().catch(() => ({}));
+      if (!tokenResponse.ok || !tokenData.token) {
+        throw new Error("Falha ao gerar o token da extensao. Recarregue a pagina.");
+      }
+      const target = {
+        mode: "capture",
+        id: productId,
+        name: productName,
+        callbackUrl: `${window.location.origin}/api/curation/browser-source?token=${encodeURIComponent(tokenData.token)}`
+      };
+      const query = encodeURIComponent(productName || "");
+      const url = `https://www.google.com/search?q=${query}#tmCaptureInit=${encodeURIComponent(JSON.stringify(target))}`;
+      window.open(url, "_blank", "noopener,noreferrer");
+      setMessage("Aba aberta. Na extensao Truth Capture, va ate a pagina do produto e clique em \"Selecionar secao\".");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Falha ao iniciar a captura.");
+    } finally {
+      setCapturing(false);
+    }
+  }
 
   async function submit() {
     setLoading(true);
@@ -76,6 +117,14 @@ export function ManualMlLinkPanel({ productId, initialDescription = "", initialL
         <Button onClick={submit} disabled={loading || !link.trim()}>
           <Search size={16} /> {loading ? "Buscando..." : "Buscar"}
         </Button>
+      </div>
+      <div className="mt-3 flex items-center gap-2">
+        <Button type="button" variant="secondary" onClick={startCapture} disabled={capturing}>
+          <Chrome size={15} /> {capturing ? "Abrindo..." : "Capturar de um site (extensao)"}
+        </Button>
+        <p className="text-xs text-slate-500">
+          Produto sem anuncio no ML? Abra qualquer site, selecione o bloco com a descricao e a extensao salva como fonte.
+        </p>
       </div>
       <div className="mt-5 rounded-md border border-slate-200 bg-slate-50 p-4">
         <div className="mb-4 flex items-start gap-3">

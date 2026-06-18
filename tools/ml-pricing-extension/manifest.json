@@ -1,24 +1,17 @@
 {
   "manifest_version": 3,
-  "name": "Truth Pricing Mercado Livre",
-  "version": "1.5.0",
-  "description": "Captura resultados de busca e descricoes de anuncios do Mercado Livre para precificacao e curadoria, com modo lote automatico.",
+  "name": "Truth Capture",
+  "version": "2.0.0",
+  "description": "Captura a secao de qualquer site (descricao/ficha do produto) para a curadoria, alem da busca de precos e descricoes no Mercado Livre.",
   "permissions": ["storage"],
   "host_permissions": [
-    "https://lista.mercadolivre.com.br/*",
-    "https://www.mercadolivre.com.br/*",
-    "https://produto.mercadolivre.com.br/*",
     "http://127.0.0.1:3001/*",
     "http://localhost:3001/*",
     "https://*/*"
   ],
   "content_scripts": [
     {
-      "matches": [
-        "https://lista.mercadolivre.com.br/*",
-        "https://www.mercadolivre.com.br/*",
-        "https://produto.mercadolivre.com.br/*"
-      ],
+      "matches": ["http://*/*", "https://*/*"],
       "js": ["content.js"],
       "run_at": "document_idle"
     }

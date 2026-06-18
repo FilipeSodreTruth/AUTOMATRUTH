@@ -1,6 +1,8 @@
-# Truth Pricing Mercado Livre
+# Truth Capture
 
-Extensao local para capturar resultados da busca do Mercado Livre e enviar para a tela de precificacao, e para capturar descricoes de anuncios para a curadoria.
+Extensao local para capturar conteudo de produtos para o app: a **secao de qualquer site** (produtos sem anuncio no Mercado Livre), os resultados de busca do ML para precificacao, e as descricoes de anuncios do ML para a curadoria.
+
+> A partir da v2.0.0 a extensao roda em qualquer site (`http/https`), nao so no Mercado Livre. Em paginas comuns ela fica inerte: so aparece quando ha uma captura armada pelo app.
 
 ## Instalar
 
@@ -38,3 +40,14 @@ Extensao local para capturar resultados da busca do Mercado Livre e enviar para 
 2. A extensao abre a busca de cada produto e injeta o botao verde `✓ Usar este anuncio` em cada resultado; quem escolhe e voce.
 3. Pode refinar a busca ou navegar livremente: ao entrar em uma pagina de anuncio, o banner oferece `Capturar este anuncio`.
 4. `Pular produto` avanca a fila sem capturar. A captura (descricao + ficha + foto) e o envio para o app continuam automaticos.
+
+## Captura universal de qualquer site (v2.0.0)
+
+Para produtos **sem anuncio no Mercado Livre**, capture a descricao de qualquer outro site (loja oficial, fabricante, etc.).
+
+1. Recarregue a extensao em `chrome://extensions` apos baixar a v2.0.0.
+2. Na pagina do produto no app (`/products/...`), em `Buscar fontes do produto`, clique em `Capturar de um site (extensao)`.
+3. Abre uma nova aba com a busca do Google pelo nome do produto. Um painel `TRUTH CAPTURE` aparece no canto inferior direito mostrando para qual produto a captura esta armada.
+4. Navegue ate a pagina do produto (em qualquer site). Clique em `Selecionar secao`, passe o mouse sobre o bloco com a descricao/ficha (ele fica destacado) e clique para selecionar. `ESC` cancela o seletor.
+5. Confira o preview do texto e clique em `Enviar esta secao`. O texto entra como fonte manual do produto (status `manual_source`) e ja serve para gerar a descricao e as imagens.
+6. O alvo sobrevive a navegacao entre paginas/sites ate voce enviar ou clicar em `Cancelar`. So aparece em sites que nao sejam o proprio app.

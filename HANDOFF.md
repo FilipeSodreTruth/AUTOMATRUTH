@@ -191,12 +191,12 @@ Painel **"SEO do titulo"** na pagina do produto (`components/SeoTitlePanel.tsx`,
 - **Banner vermelho de produtos proibidos** no topo.
 - **Variacoes nao aparecem na fila de curadoria** (`where: relationType != "variation"`): a revisao e feita so no pai. A pagina `/products` ainda lista variacoes (tem aba de filtro propria).
 
-## Extensao Chrome v1.5.0 (`tools/ml-pricing-extension/`)
+## Extensao Chrome v2.0.0 — "Truth Capture" (`tools/ml-pricing-extension/`)
 
-- **Modo precificacao** (lote): captura concorrentes da busca.
-- **Modo descricao**: SEMPRE hibrido agora (o automatico foi removido da UI; codigo dormente na extensao). Usuario clica "Usar este anuncio" em cada resultado; banner com "Pular produto" e "Capturar este anuncio" em PDPs; captura de descricao+ficha+foto e envio sao automaticos.
-- Anuncio capturado vira `MercadoLivreCandidate` (sourceType `extension`) vinculado; top 10 da busca vira `extension_search`. Recaptura substitui anteriores.
-- Botao no dashboard: "Buscar descricoes (baixa confianca)" + "Todos".
+- **A partir da v2.0.0 roda em QUALQUER site** (`content_scripts` em `http://*/*` + `https://*/*`, antes so ML). Fica inerte em paginas comuns: so renderiza UI quando ha lote (`truthBatchState`) ou captura (`truthCaptureTarget`) armados no `chrome.storage`. Permissao continua so `storage`.
+- **NOVO — Captura universal de qualquer site** (produto SEM anuncio no ML): na pagina do produto, painel "Buscar fontes do produto" → botao "Capturar de um site (extensao)" (`components/ManualMlLinkPanel.tsx`, prop `productName`). Gera token de extensao, abre o Google buscando o nome do produto com o alvo `{mode:"capture", id, name, callbackUrl}` no hash `#tmCaptureInit=`. A extensao guarda o alvo, mostra o painel "TRUTH CAPTURE" (canto inf. dir.) em todo site (menos a origem do app), com **seletor de elemento** (hover destaca, clique seleciona, ESC cancela) → preview do texto → "Enviar esta secao". Mensagem `truth-source-submit` (background.js) cai no MESMO endpoint da curadoria (`/api/curation/browser-source?token=`, scope extension) sem candidatos — so a fonte selecionada (description+link+title+thumbnail). Vira `manual_source` + candidato `extension`, pronto para gerar descricao/imagens.
+- **Modo precificacao** (lote, ML): captura concorrentes da busca.
+- **Modo descricao** (ML): SEMPRE hibrido (o automatico foi removido da UI; codigo dormente). Usuario clica "Usar este anuncio" em cada resultado; banner com "Pular produto" e "Capturar este anuncio" em PDPs; captura de descricao+ficha+foto e envio sao automaticos. Anuncio capturado vira `MercadoLivreCandidate` (sourceType `extension`) vinculado; top 10 da busca vira `extension_search`. Botao no dashboard: "Buscar descricoes (baixa confianca)" + "Todos".
 
 ## Importacao de planilha
 

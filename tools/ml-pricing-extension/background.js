@@ -18,6 +18,19 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
       searchCandidates: message.searchCandidates || [],
       chosenPermalink: message.chosenPermalink || ""
     };
+  } else if (message.type === "truth-source-submit") {
+    // Secao capturada de QUALQUER site (produto sem anuncio no ML). Cai no mesmo
+    // endpoint de curadoria; sem candidatos da busca, so a fonte selecionada.
+    body = {
+      productReviewId: message.productReviewId,
+      title: message.title || "",
+      link: message.link || "",
+      description: message.description || "",
+      attributes: message.attributes || [],
+      thumbnail: message.thumbnail || "",
+      searchCandidates: [],
+      chosenPermalink: ""
+    };
   }
   if (!body) return false;
 
