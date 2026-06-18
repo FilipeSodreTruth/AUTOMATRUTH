@@ -25,28 +25,39 @@ export const FORBIDDEN_COPY = [
 
 export const COMMON_RULES = [
   "Regras gerais:",
-  "- UMA unica imagem em formato 1:1 (quadrada), fotorrealista (high detail, sharp focus), com aparencia de anuncio premium de marketplace (Mercado Livre/Shopee/Amazon).",
-  "- NUNCA juntar varias imagens: sem montagem, colagem, grade, carrossel, painel ou quatro quadrantes.",
-  "- Produto e o protagonista absoluto; hierarquia visual produto -> contexto -> texto (quando houver).",
-  "- Parece uma fotografia real, nao uma montagem digital. Lente 50mm (sem grande angular/distorcao).",
+  "- UMA unica imagem em formato 1:1 (quadrada). NUNCA juntar varias imagens: sem montagem, colagem, grade, carrossel, painel ou quatro quadrantes.",
+  "- O PRODUTO e sempre uma fotografia fotorrealista (high detail, sharp focus, lente 50mm, sem distorcao). Os graficos/textos ao redor sao DESIGN profissional (infografico de e-commerce), nao pintura nem ilustracao.",
+  "- Produto e o protagonista absoluto; hierarquia visual produto -> contexto -> texto.",
   "- Sem pessoas, rostos ou partes do corpo (exceto maos em contexto funcional, sem rosto). Sem logos de outras marcas nem produtos concorrentes.",
   "- Use a ferramenta built-in image_gen e SALVE o arquivo PNG gerado.",
 ].join("\n");
 
-// Texto so nas imagens 2 e 3; sempre PT-BR correto, sans-serif moderna (Inter/Poppins/Montserrat), legivel, alto contraste.
+// Estilo visual premium (imagens com grafismo: 2 e 3). Espelha o padrao de
+// criativos do cliente (infografico de marketplace com cor de marca).
+export const BRAND_STYLE = [
+  "Estilo visual (infografico PREMIUM de marketplace, nivel agencia - NAO um render simples):",
+  "- Fundo branco ou cinza muito claro, MUITO espaco em branco, tudo alinhado a uma grade limpa.",
+  "- Escolha UMA cor de destaque a partir da identidade da marca/produto (ex.: verde para marcas eco/ar-condicionado, azul para tecnologia) e use-a de forma CONSISTENTE em: icones, palavra-chave das headlines, circulos de avatar e selos.",
+  "- Headlines em DUAS cores: a maior parte em cinza-bem-escuro e a palavra-chave na cor de destaque. Fonte sans-serif moderna e bold (estilo Inter/Poppins/Montserrat). Adicione 1 sub-headline curta em cinza medio.",
+  "- Icones em LINHA FINA / duotone na cor de destaque (nao emojis, nao 3D), opcionalmente dentro de quadrados arredondados sutis.",
+  "- Aparencia coesa de template profissional; textos perfeitamente legiveis, PT-BR correto, sem erros.",
+].join("\n");
+
 const COPY_HINT_SPECS = [
-  "Copy desta imagem (PT-BR correto, fonte sans-serif moderna):",
-  "- 1 headline curta (max 6-8 palavras) que nomeia o BENEFICIO principal (nao o produto), deduzido do titulo/descricao.",
-  "- 3 a 5 especificacoes reais da descricao (max ~5 palavras cada, sem ponto final, sem inventar). Icone simples opcional ao lado.",
-  "- Texto na lateral (esq. ou dir.), nunca sobre o produto, com no minimo 10% de respiro. Bloco com fundo claro solido ou leve transparencia.",
+  "Layout e copy desta imagem (especificacoes/beneficios):",
+  "- Produto fotografado limpo a DIREITA (mostre todas as unidades reais do kit). Coluna de conteudo a ESQUERDA.",
+  "- Topo: 1 headline de BENEFICIO em duas cores (max 6-8 palavras, nomeia o ganho, nao o produto) + 1 sub-headline curta.",
+  "- Coluna esquerda: 5 a 7 itens em lista vertical; cada item = icone de linha (cor de destaque) + titulo curto em bold (com a palavra-chave na cor de destaque) + 1 linha de descricao curta em cinza. Use APENAS dados reais da descricao - nao inventar.",
+  "- Opcional: faixa inferior com ate 4 beneficios extras (icone + rotulo curto), separados por divisores finos.",
 ].join("\n");
 
 const COPY_HINT_REVIEWS = [
-  "Copy desta imagem (PT-BR correto, fonte sans-serif moderna):",
-  "- Headline: 'Clientes satisfeitos recomendam'.",
-  "- 3 a 4 cards de avaliacao positivos e realistas (1-2 frases curtas cada), 4 ou 5 estrelas, com iniciais (ex.: J.S.) ou icone abstrato - NUNCA rosto, foto de pessoa ou avatar humano.",
-  "- Avaliacoes genericas e criveis (ex.: 'Chegou bem embalado e funcionou de imediato', 'Pratico, bonito e facil de usar'). Sem exagero ('melhor do mundo'), sem dado tecnico inventado, sem promessa medica, sem preco.",
-  "- Cards na lateral/parte inferior, ocupando no maximo 40% do quadro; produto sempre mais destacado.",
+  "Layout e copy desta imagem (prova social / avaliacoes):",
+  "- Topo esquerdo: headline em duas cores no estilo 'Quem comprou' (cinza) + 'recomenda' (cor de destaque) + sub-headline curta.",
+  "- Lateral esquerda: 4 cards de avaliacao EMPILHADOS verticalmente. Cada card (fundo branco, cantos arredondados, sombra leve) = circulo de avatar na cor de destaque com as INICIAIS (ex.: M.S., R.A.) + 5 estrelas douradas CHEIAS (sempre 5, nunca menos) + 1-2 frases de avaliacao + um selo verde com check 'Compra verificada'.",
+  "- NUNCA rosto, foto de pessoa nem avatar humano - so o circulo com iniciais.",
+  "- Faixa inferior: 4 beneficios em icone de linha + rotulo curto (ex.: baixo nivel de ruido, mais economia, resfriamento rapido, qualidade e durabilidade).",
+  "- Produto fotografado limpo a DIREITA, em destaque. Avaliacoes positivas, curtas e criveis (sem exagero tipo 'melhor do mundo', sem dado tecnico inventado, sem preco).",
 ].join("\n");
 
 // As 4 imagens do conjunto (espelha o padrao de criativos do cliente; baseado nos
@@ -65,19 +76,18 @@ export const IMAGE_SET = [
   {
     key: "2-especificacoes",
     label: "Especificacoes e beneficios",
+    withGraphics: true,
     objective: [
-      "Imagem de especificacoes e beneficios. Produto em destaque ocupando 40% a 60% do quadro, com area lateral organizada para o texto.",
-      "Angulo 3/4 frontal, luz principal suave a 45 graus, fundo claro para contraste com o texto, fundo levemente desfocado e produto em foco nitido.",
-      "Usar APENAS dados reais da descricao - nao inventar especificacoes, medidas ou compatibilidade.",
+      "Imagem de especificacoes e beneficios, layout de DUAS colunas (conteudo a esquerda, produto a direita). Produto ocupando ~45% do quadro, foto limpa e nitida.",
       COPY_HINT_SPECS,
     ].join("\n"),
   },
   {
     key: "3-avaliacoes",
     label: "Prova social (avaliacoes)",
+    withGraphics: true,
     objective: [
-      "Imagem de prova social. Produto em destaque ocupando 30% a 50% do quadro, com cards de avaliacao ao lado/abaixo.",
-      "Angulo 3/4 frontal, luz de estudio suave e neutra, cards com fundo claro para legibilidade, sem sombras pesadas.",
+      "Imagem de prova social com cards de avaliacao empilhados a esquerda e o produto em destaque a direita (~45% do quadro).",
       COPY_HINT_REVIEWS,
     ].join("\n"),
   },
@@ -103,6 +113,7 @@ export function buildPrompt(img, { title = "Produto", desc = "", imageCount = 1 
     `Objetivo desta imagem (${img.label}):`,
     img.objective,
     "",
+    ...(img.withGraphics ? [BRAND_STYLE, ""] : []),
     FIDELITY,
     "",
     COMMON_RULES,
