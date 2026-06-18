@@ -27,6 +27,9 @@ type Market = {
     weightKg: number | null;
     chargeableKg: number | null;
     estimate: number | null;
+    real: number | null;
+    value: number | null;
+    source: "real" | "estimate";
   } | null;
 };
 
@@ -46,7 +49,8 @@ export function MarketIntelPanel({ productId }: { productId: string }) {
         if (!response.ok || !body.ok) throw new Error(body.error || "Falha ao carregar inteligencia de mercado.");
         if (active) {
           setData(body);
-          if (body.shipping?.estimate != null) setShippingInput(String(body.shipping.estimate));
+          const shippingDefault = body.shipping?.value ?? body.shipping?.estimate;
+          if (shippingDefault != null) setShippingInput(String(shippingDefault));
           setOfferFreeShipping(Boolean(body.shipping?.mandatory));
         }
       })
@@ -181,9 +185,11 @@ function FeeBreakdown({
             inputMode="decimal"
             className="h-8 w-24 px-2 text-sm disabled:opacity-50"
           />
-          {shipping?.chargeableKg != null && (
+          {shipping?.source === "real" ? (
+            <span className="text-[11px] text-emerald-600">frete real do ML (ref. SP)</span>
+          ) : shipping?.chargeableKg != null ? (
             <span className="text-[11px] text-slate-400">≈ estimado p/ {shipping.chargeableKg} kg{shipping.weightKg != null && shipping.weightKg !== shipping.chargeableKg ? " (cubado)" : ""}</span>
-          )}
+          ) : null}
         </div>
       </div>
 
@@ -194,7 +200,7 @@ function FeeBreakdown({
       </div>
 
       <p className="text-[11px] text-slate-400">
-        Comissao real da API do ML (varia por categoria). Frete e ESTIMATIVA pelo peso da planilha (reputacao verde) - confirme o valor exato no Seller Center. Custo do produto e impostos nao incluidos.
+        Comissao real da API do ML (varia por categoria). Frete: custo real do ML lido de anuncios do mesmo produto (referencia SP) quando disponivel, senao estimado pelo peso - ajustavel. Custo do produto e impostos nao incluidos.
       </p>
     </div>
   );
