@@ -109,6 +109,17 @@ export function estimateShippingCost(chargeableKg: number | null): number | null
   return 75;
 }
 
+// Termos de busca em alta na categoria (trends) - o que os compradores procuram.
+// Base para otimizar o titulo (o ML rankeia muito por relevancia do titulo).
+export async function fetchCategoryTrends(categoryId: string, limit = 15): Promise<string[]> {
+  const response = await meliFetch(`https://api.mercadolibre.com/trends/MLB/${categoryId}`);
+  if (!response.ok || !Array.isArray(response.body)) return [];
+  return (response.body as any[])
+    .map((trend) => String(trend?.keyword ?? "").trim())
+    .filter(Boolean)
+    .slice(0, limit);
+}
+
 // CEP de referencia (centro de SP) para estimar o frete. O custo real varia com a
 // origem/destino, mas serve de referencia bem mais precisa que a tabela por peso.
 export const SHIPPING_REF_ZIP = "01310100";

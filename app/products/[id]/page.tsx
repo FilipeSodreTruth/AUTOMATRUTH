@@ -7,6 +7,7 @@ import { getSessionUser } from "@/lib/session";
 import { MercadoLivreCandidateCard } from "@/components/MercadoLivreCandidateCard";
 import { ManualMlLinkPanel } from "@/components/ManualMlLinkPanel";
 import { MarketIntelPanel } from "@/components/MarketIntelPanel";
+import { SeoTitlePanel } from "@/components/SeoTitlePanel";
 import { ProductAiPanel } from "@/components/ProductAiPanel";
 import { ProductImagesPanel } from "@/components/ProductImagesPanel";
 import { ProductPhotoGptButton } from "@/components/ProductPhotoGptButton";
@@ -288,6 +289,7 @@ export default async function ProductReviewPage({ params }: { params: Promise<{ 
             technicalMode={technicalMode}
           />
           {selectedCandidate && <MarketIntelPanel productId={product.id} />}
+          {selectedCandidate && <SeoTitlePanel productId={product.id} />}
           {(linkedCandidate || product.images.length > 0) && (
             <ProductImagesPanel
               productId={product.id}

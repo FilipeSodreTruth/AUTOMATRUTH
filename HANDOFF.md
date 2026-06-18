@@ -162,6 +162,10 @@ A tabela larga de 13 colunas (scroll horizontal, `min-w-1260px`, revisao de conc
 
 `TrackedProduct`/`PriceSnapshot` ja eram gravados a cada rodada de precificacao (`savePriceSnapshots` em `app/api/pricing/process`), mas eram write-only (ninguem via). Agora ha tela: `GET /api/pricing/history` agrega os snapshots por DIA (min/mediana/nº de anuncios) por produto rastreado; `components/PriceHistoryView.tsx` (lazy-fetch) mostra cada produto com mini-sparkline da mediana + variacao % (primeira vs ultima captura); pagina `/precificacao/historico` (link "Historico de precos" no topo de /precificacao). Estava zerado quando feito (ninguem rodou precificacao recente) - popula conforme as rodadas acontecem.
 
+## SEO do titulo (API ML direta) - 2026-06-17
+
+Painel **"SEO do titulo"** na pagina do produto (`components/SeoTitlePanel.tsx`, lazy-fetch de `GET /api/products/[id]/seo`), aparece em produto casado. Usa `trends/MLB/{categoryId}` (buscas em alta da categoria - ex. fones: "fone bluetooth iphone", "qcy t13", "fone xiaomi") via `fetchCategoryTrends` + atributos-chave do candidato (BRAND/MODEL/COLOR/VOLTAGE...). Marca quais termos/atributos o titulo atual (ultima geracao IA, ou nome original) JA cobre (verde) e sugere os que faltam (sem repetir, <=60 chars). Matching com normalizacao (lowercase + tira acentos). Ideia futura: alimentar a geracao de titulo da IA (`lib/ai-copy`) com os trends pra ja sair otimizado.
+
 ## Dashboard
 
 - Cores de status por etapa (ambar=pendente, azul=fonte definida, violeta=texto gerado, verde=finalizado, vermelho=problema/proibido).
