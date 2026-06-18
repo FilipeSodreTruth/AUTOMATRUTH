@@ -45,6 +45,16 @@ function pct(value?: number | null) {
   return typeof value === "number" ? `${value.toFixed(0)}%` : "-";
 }
 
+// Custo total numa venda a `price`: comissao (%) + custo fixo + envio.
+function feeAt(price: number, feePct: number | null, fixedFee: number | null, shipping: number | null) {
+  return (price * (feePct || 0)) / 100 + (fixedFee || 0) + (shipping || 0);
+}
+
+// Margem (%) se vender a `price`.
+function marginPctAt(price: number, cost: number, feePct: number | null, fixedFee: number | null, shipping: number | null) {
+  return ((price - cost - feeAt(price, feePct, fixedFee, shipping)) / price) * 100;
+}
+
 export function PricingResultCard({ result }: { result: Result }) {
   const [open, setOpen] = useState(false);
   const badge = badgeFor(result);
@@ -98,6 +108,7 @@ export function PricingResultCard({ result }: { result: Result }) {
                 <span>mediana {money(result.competitorAverage)}</span>
                 <span>{money(max)}</span>
               </div>
+              <MarketInsight result={result} />
             </div>
           ) : (
             <p className="mt-3 text-xs text-slate-400">Sem concorrentes de catalogo.</p>
@@ -123,6 +134,38 @@ export function PricingResultCard({ result }: { result: Result }) {
         </div>
       )}
     </Card>
+  );
+}
+
+// Compara o preco sugerido (custo+margem) com o mercado e diz se da pra vender
+// competitivo sem furar a margem. Hoje o sugerido ignora os concorrentes.
+function MarketInsight({ result }: { result: Result }) {
+  const { cost, suggestedPrice, competitorAverage: median, competitorMin: min } = result;
+  if (cost == null || suggestedPrice == null || median == null) return null;
+  const fee = result.marketplaceFeePercent;
+  const fixed = result.fixedFeeAmount;
+  const ship = result.shippingCostAmount;
+
+  const aboveMarket = suggestedPrice > median * 1.03;
+  const marginAtMedian = marginPctAt(median, cost, fee, fixed, ship);
+  const marginAtMin = min != null && min > 0 ? marginPctAt(min, cost, fee, fixed, ship) : null;
+
+  if (aboveMarket) {
+    const viable = marginAtMedian > 0;
+    return (
+      <p className={`mt-2 rounded-md px-2 py-1.5 text-xs ${viable ? "bg-amber-50 text-amber-800" : "bg-red-50 text-red-700"}`}>
+        Seu preco de margem ({money(suggestedPrice)}) esta <b>acima da mediana</b> ({money(median)}).{" "}
+        {viable
+          ? `Vendendo na mediana, sua margem cai p/ ~${marginAtMedian.toFixed(0)}%.`
+          : "Na mediana voce teria PREJUIZO - rever custo/margem ou nao vender."}
+      </p>
+    );
+  }
+  return (
+    <p className="mt-2 rounded-md bg-emerald-50 px-2 py-1.5 text-xs text-emerald-800">
+      Competitivo: da pra precificar ate a mediana ({money(median)}, margem ~{marginAtMedian.toFixed(0)}%)
+      {marginAtMin != null && marginAtMin > 0 ? ` ou ate o menor (${money(min)}, margem ~${marginAtMin.toFixed(0)}%) p/ ganhar a buy box.` : "."}
+    </p>
   );
 }
 
