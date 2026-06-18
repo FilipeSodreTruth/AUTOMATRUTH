@@ -74,11 +74,14 @@ for (const img of IMAGE_SET) {
   }
   const dest = join(outDir, `${img.key}.png`);
   copyFileSync(gen.path, dest);
-  console.log(`✔ ${img.label}: ${dest}`);
-  results.push({ ...img, ok: true, dest });
+  const tok = gen.usage?.tokens?.total ?? null;
+  console.log(`✔ ${img.label}: ${dest}${tok != null ? `  (tokens: ${tok.toLocaleString("pt-BR")})` : ""}`);
+  results.push({ ...img, ok: true, dest, tokens: tok });
 }
 
 const okCount = results.filter((r) => r.ok).length;
+const totalTokens = results.reduce((sum, r) => sum + (r.tokens || 0), 0);
 console.log(`\n==== Resumo: ${okCount}/${IMAGE_SET.length} imagens em ${outDir} ====`);
-for (const r of results) console.log(`  ${r.ok ? "✔" : "✗"} ${r.key}${r.ok ? "" : " (falhou)"}`);
+for (const r of results) console.log(`  ${r.ok ? "✔" : "✗"} ${r.key}${r.ok ? `  -  ${(r.tokens || 0).toLocaleString("pt-BR")} tokens` : " (falhou)"}`);
+console.log(`\nTOTAL DE TOKENS: ${totalTokens.toLocaleString("pt-BR")} em ${okCount} imagem(ns).`);
 process.exit(okCount === IMAGE_SET.length ? 0 : 2);
