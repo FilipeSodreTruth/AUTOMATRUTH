@@ -54,14 +54,27 @@ export const COMMON_RULES = [
 ].join("\n");
 
 // Estilo visual premium (imagens com grafismo: 2 e 3). Espelha o padrao de
-// criativos do cliente (infografico de marketplace com cor de marca).
+// criativos do cliente (infografico de marketplace nivel agencia).
 export const BRAND_STYLE = [
-  "Estilo visual (infografico PREMIUM de marketplace, nivel agencia - NAO um render simples):",
-  "- Fundo branco ou cinza muito claro, MUITO espaco em branco, tudo alinhado a uma grade limpa.",
-  "- Escolha UMA cor de destaque a partir da identidade da marca/produto (ex.: verde para marcas eco/ar-condicionado, azul para tecnologia) e use-a de forma CONSISTENTE em: icones, palavra-chave das headlines, circulos de avatar e selos.",
-  "- Headlines em DUAS cores: a maior parte em cinza-bem-escuro e a palavra-chave na cor de destaque. Fonte sans-serif moderna e bold (estilo Inter/Poppins/Montserrat). Adicione 1 sub-headline curta em cinza medio.",
-  "- Icones em LINHA FINA / duotone na cor de destaque (nao emojis, nao 3D), opcionalmente dentro de quadrados arredondados sutis.",
-  "- Aparencia coesa de template profissional; textos perfeitamente legiveis, PT-BR correto, sem erros.",
+  "Estilo visual (infografico PREMIUM de marketplace, NIVEL AGENCIA - parece feito por designer, NAO um render simples):",
+  "- FUNDO TEMATICO coerente com a categoria/uso do produto (nao deixe fundo branco vazio nas imagens 2/3): cena suave e desfocada que combina com o produto. Mas os textos/cards ficam sobre PAINEIS de fundo claro solido (cantos arredondados, sombra leve) para legibilidade total.",
+  "- Escolha UMA cor de destaque da identidade da marca/produto e use de forma CONSISTENTE em icones, headline, badges e cards.",
+  "- HEADLINE em destaque grande, fonte display bold, em DUAS cores (cinza-escuro + palavra-chave na cor de destaque). O estilo da fonte segue a categoria: divertido/arredondado/com contorno para infantil/brinquedo/lazer; limpo/tech para eletronicos; elegante para moda/cosmetico. + 1 sub-headline curta.",
+  "- Itens de beneficio em CARDS arredondados (fundo claro, sombra leve): cada card = icone colorido dentro de um circulo/quadrado arredondado na cor de destaque + titulo curto em bold + 1 linha de apoio. Icones de linha/duotone, nunca emoji.",
+  "- Mostre o PRODUTO junto da EMBALAGEM/CAIXA quando o produto tiver caixa (produto em destaque + a caixa real ao lado, fieis a foto).",
+  "- Badges quando fizer sentido E vier da descricao: selo de faixa etaria (ex.: '3+'), fita/ribbon curta (ex.: 'Colecionavel', 'Kit completo', 'Original'). Sem preco/oferta.",
+  "- Aparencia coesa e polida de template profissional; textos perfeitamente legiveis, PT-BR correto, sem erros.",
+].join("\n");
+
+// Ambientacao por categoria (resumo de categorias-visuais.md). O agente deduz a
+// categoria e aplica a cena/luz/ambiente correspondente.
+export const CATEGORY_AMBIANCE = [
+  "Ambientacao conforme a categoria deduzida (mantendo legibilidade do texto):",
+  "- Infantil/brinquedo: alegre, cores vivas, quarto infantil/brinquedoteca/cenario ludico; foco em diversao, seguranca e durabilidade.",
+  "- Eletronicos/acessorios: tech limpo, luz fria, mesa/setup; foco em compatibilidade e funcao.",
+  "- Casa e decoracao/utilidades: ambiente acolhedor, luz natural, escala real de uso.",
+  "- Cosmetico/saude e beleza: bancada clean premium, sensorial; sem promessa medica.",
+  "- Alimentos: mesa/cozinha apetitoso, luz lateral suave. Automotivo: garagem/oficina, tecnico. Pet: ambiente domestico, pet confortavel. Moda: editorial, foco no caimento. Esportes: energia/movimento.",
 ].join("\n");
 
 const COPY_HINT_SPECS = [
@@ -147,6 +160,7 @@ export function buildPrompt(img, { title = "Produto", desc = "", imageCount = 1 
     img.objective,
     "",
     ...(img.withGraphics ? [BRAND_STYLE, ""] : []),
+    ...(imageNum !== "1" ? [CATEGORY_AMBIANCE, ""] : []),
     ...modelBlock,
     FIDELITY,
     "",
@@ -234,11 +248,20 @@ export function latestSessionUsage(sinceMs) {
 
 // Roda o Codex para gerar UMA imagem e devolve o caminho do PNG mais novo + uso.
 // O prompt vai pelo stdin (a flag --image e variadica e engoliria o prompt).
+//
+// IMPORTANTE p/ custo: gerar imagem NAO precisa de raciocinio pesado (a qualidade
+// vem do modelo de imagem + prompt). Forcamos reasoning BAIXO e sem resumo de
+// raciocinio, o que derruba MUITO o gasto de tokens vs. o "high" padrao. Ajuste
+// com CODEX_REASONING (minimal|low|medium|high).
 export function runCodexImage({
   images,
   prompt,
   codexBin = process.env.CODEX_BIN || "codex",
-  codexExtra = ["--dangerously-bypass-approvals-and-sandbox"],
+  codexExtra = [
+    "--dangerously-bypass-approvals-and-sandbox",
+    "-c", `model_reasoning_effort="${process.env.CODEX_REASONING || "low"}"`,
+    "-c", 'model_reasoning_summary="none"',
+  ],
 } = {}) {
   const startMs = Date.now() - 2000; // margem
   const res = spawnSync(codexBin, ["exec", ...codexExtra, "--image", ...images], {
