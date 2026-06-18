@@ -26,9 +26,15 @@ export function buildProductCopyPrompt(
   // e inventava "Modelo"/codigo a partir dele (as vezes transcrito errado, 0->O).
   // O vinculo com o anuncio ja e feito por candidato, nao pela URL.
   const LINK_KEYS = new Set(["LinkAnuncio", "product_link", "Link", "Link do Anuncio", "srsltid"]);
+  // Nao enviar custo/margem pra IA (a planilha agora pode ter coluna Custo, usada
+  // na precificacao): a IA nao deve citar custo nem usar isso como preco/argumento.
+  const COST_KEYS = new Set([
+    "Custo", "custo", "Custo (R$)", "Custo do produto", "Preço de Custo", "Preco de Custo",
+    "Margem", "Margem desejada %", "Imposto %", "Custo frete gratis", "Custo Frete Gratis"
+  ]);
   const sheetForPrompt = Object.fromEntries(
     Object.entries(sheet).filter(([key, value]) => {
-      if (LINK_KEYS.has(key)) return false;
+      if (LINK_KEYS.has(key) || COST_KEYS.has(key)) return false;
       if (typeof value === "string" && /https?:\/\//i.test(value)) return false;
       return true;
     })

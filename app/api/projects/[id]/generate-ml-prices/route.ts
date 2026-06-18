@@ -1,0 +1,93 @@
+import { NextResponse } from "next/server";
+import { fromJsonString } from "@/lib/json";
+import { parseWeightKg } from "@/lib/ml-market";
+import { calculatePricingForRow } from "@/lib/pricing-engine";
+import { canAccessProject } from "@/lib/project-context";
+import { prisma } from "@/lib/prisma";
+import { getSessionUser } from "@/lib/session";
+import { parseBrazilianNumber } from "@/lib/utils";
+
+function readCost(raw: Record<string, unknown>): number | null {
+  return parseBrazilianNumber(
+    (raw.Custo ?? raw.custo ?? raw["Custo (R$)"] ?? raw["Custo do produto"] ?? raw["Preço de Custo"] ?? raw["Preco de Custo"]) as any
+  );
+}
+
+// Roda o engine de precificacao em TODOS os produtos do projeto que tenham custo,
+// usando peso/dados da planilha de curadoria. Grava o Preco ML sugerido por produto.
+export async function POST(request: Request, context: { params: Promise<{ id: string }> }) {
+  const user = await getSessionUser();
+  if (!user) return NextResponse.json({ ok: false, error: "Nao autenticado." }, { status: 401 });
+
+  const { id } = await context.params;
+  const project = await prisma.project.findUnique({ where: { id } });
+  if (!project || !canAccessProject(user, project)) {
+    return NextResponse.json({ ok: false, error: "Projeto nao encontrado." }, { status: 404 });
+  }
+
+  const config = await request.json().catch(() => ({}));
+  const marginPercent = Number(config.marginPercent) || 20;
+  const taxPercent = Number(config.taxPercent) || 0;
+  const reputation = String(config.reputation || "verde");
+  const listingType = String(config.listingType || "Classico");
+
+  // Produtos do projeto (sem variacoes - precifica o pai; sem proibidos).
+  const products = await prisma.productReview.findMany({
+    where: { projectId: id, relationType: { not: "variation" }, status: { not: "prohibited" } },
+    include: { candidates: { orderBy: [{ score: "desc" }, { createdAt: "desc" }], take: 1 } }
+  });
+
+  let priced = 0;
+  let skipped = 0;
+  let failed = 0;
+
+  // Concorrencia limitada (o engine faz varias chamadas ML por produto).
+  const CHUNK = 4;
+  for (let start = 0; start < products.length; start += CHUNK) {
+    const slice = products.slice(start, start + CHUNK);
+    await Promise.all(
+      slice.map(async (product) => {
+        const raw = fromJsonString<Record<string, unknown>>(product.rawSpreadsheetData, {});
+        const cost = readCost(raw);
+        if (cost == null || cost <= 0) {
+          skipped++;
+          return;
+        }
+        const weightKg = parseWeightKg(raw.PesoBruto ?? raw.PesoLiquido ?? raw.Peso);
+        const categoryId = product.candidates[0]?.categoryId ?? "";
+        const row: Record<string, unknown> = {
+          "Nome do Produto": product.originalName,
+          "Código SKU": product.sku ?? "",
+          GTIN: product.gtin ?? "",
+          Custo: cost,
+          "Preço Atual": product.price ?? "",
+          "Peso (g)": weightKg != null ? Math.round(weightKg * 1000) : (config.defaultWeightG ?? ""),
+          "Margem desejada %": marginPercent,
+          "Imposto %": taxPercent,
+          "Reputação vendedor": reputation,
+          "Tipo de Anúncio": listingType,
+          "Categoria ML": categoryId
+        };
+        try {
+          const result = await calculatePricingForRow(row, null);
+          await prisma.productReview.update({
+            where: { id: product.id },
+            data: {
+              mlSuggestedPrice: result.suggestedPrice,
+              mlCompetitorAverage: result.competitorAverage,
+              mlShippingCost: result.shippingCostAmount ?? null,
+              mlFeePercent: result.marketplaceFeePercent,
+              mlPricedAt: new Date()
+            }
+          });
+          if (result.suggestedPrice != null) priced++;
+          else failed++;
+        } catch {
+          failed++;
+        }
+      })
+    );
+  }
+
+  return NextResponse.json({ ok: true, total: products.length, priced, skipped, failed });
+}

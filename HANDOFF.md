@@ -138,6 +138,15 @@ Objetivo: gerar fotos de marketplace **em lote**, usando a assinatura ChatGPT/Co
 
 **Entrega final no ERP** ainda depende da decisao de canal (Bling URL vs Tiny arquivo). As imagens ja tem URL publica no Supabase (serve pro modo Bling-URL). Prompt base antigo segue em `components/ProductPhotoGptButton.tsx`.
 
+## Precos ML a partir da planilha de curadoria (2026-06-18)
+
+Unifica precificacao com a curadoria: a MESMA planilha base (a da descricao) ganha uma coluna **`Custo`** e o app gera o **Preco ML** de cada produto, exportando uma planilha com a coluna nova. NAO precisa mais da planilha de precificacao separada (o peso pra tabela de envio ja vem da curadoria - `PesoBruto`/dimensoes).
+- **Schema** (`ProductReview`): `mlSuggestedPrice`, `mlCompetitorAverage`, `mlShippingCost`, `mlFeePercent`, `mlPricedAt` (migracao `20260618130000_ml_pricing_fields`, aplicada).
+- **Botao "Gerar precos ML"** no dashboard (`components/MlPricingPanel.tsx`) com config margem%/imposto%/reputacao -> `POST /api/projects/[id]/generate-ml-prices`: roda `calculatePricingForRow` em TODOS os produtos do projeto (nao-variacao, nao-proibido) que tenham `Custo` na planilha; monta a linha com nome/sku/gtin/preco + peso (`PesoBruto` kg->g) + categoria do candidato casado; grava os campos ml*. Custo lido de `Custo`/`Custo (R$)`/`Custo do produto`/`Preco de Custo` no `rawSpreadsheetData`. Concorrencia 4. Sempre gera o preco (custo+margem+comissao+envio); quando ha concorrentes, grava tambem a media de mercado.
+- **"Baixar planilha com Preco ML"** -> `GET /api/projects/[id]/price-sheet`: CSV (`;`, BOM, decimal virgula) = colunas base da planilha (uniao das chaves do `rawSpreadsheetData`) + `Preco ML` / `Preco medio mercado` / `Custo de envio ML` / `Comissao ML %`.
+- Validado: aquecedor (peso 1,69kg da planilha, custo R$90) -> Preco ML R$161,81, envio R$21,65, mercado R$253,44, comissao 11%.
+- **Custo NAO vaza pra IA**: `ai-copy` passou a excluir do prompt as colunas de custo/margem (`Custo`, `Custo (R$)`, `Margem`, `Imposto %`, `Custo frete gratis`...) - a IA de descricao nao ve nem cita custo.
+
 ## Inteligencia de mercado (API ML direta) - 2026-06-17
 
 Com o OAuth do ML conectado (ver pendencia 6), a pagina do produto ganhou o painel **"Inteligencia de mercado"** (`components/MarketIntelPanel.tsx`, client, lazy-fetch de `GET /api/products/[id]/market`), que aparece quando ha candidato casado. Helper `lib/ml-market.ts`:
