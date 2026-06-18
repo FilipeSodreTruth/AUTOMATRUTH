@@ -14,3 +14,10 @@ generated_images/
 ref.png
 ref*.png
 ref*.jpg
+
+# Imagens de teste do gerador (scratch local, nao versionar)
+assets/
+generated/
+generated-creatives/
+criativos/
+output/
