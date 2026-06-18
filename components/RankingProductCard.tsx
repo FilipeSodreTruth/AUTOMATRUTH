@@ -1,9 +1,17 @@
 "use client";
 
 import { useState } from "react";
-import { Check, Copy, ExternalLink, ImageOff } from "lucide-react";
+import { Check, ChevronDown, ChevronRight, Copy, ExternalLink, ImageOff, Truck } from "lucide-react";
 import { Card } from "@/components/ui";
 import { money } from "@/lib/utils";
+
+type RankingListing = {
+  itemId?: string | null;
+  price?: number;
+  freeShipping?: boolean;
+  listingType?: string | null;
+  permalink?: string | null;
+};
 
 type RankingItem = {
   position?: number;
@@ -18,10 +26,15 @@ type RankingItem = {
   priceMedian?: number | null;
   priceMax?: number | null;
   sellers?: number;
+  listings?: RankingListing[];
 };
+
+const LISTING_TYPE_LABELS: Record<string, string> = { gold_pro: "Premium", gold_special: "Classico", gold: "Ouro" };
 
 export function RankingProductCard({ item, position }: { item: RankingItem; position: number }) {
   const [copied, setCopied] = useState(false);
+  const [showListings, setShowListings] = useState(false);
+  const listings = (item.listings ?? []).filter((listing) => listing.permalink);
   const name = item.name ?? item.title ?? "Produto sem titulo";
   const image = item.imageUrl ?? item.thumbnail ?? null;
   const median = item.priceMedian ?? null;
@@ -74,6 +87,39 @@ export function RankingProductCard({ item, position }: { item: RankingItem; posi
             </a>
           )}
         </div>
+
+        {listings.length > 0 && (
+          <div className="mt-3 border-t border-slate-100 pt-2">
+            <button
+              onClick={() => setShowListings((value) => !value)}
+              className="inline-flex items-center gap-1 text-xs font-medium text-slate-600 hover:text-slate-900"
+            >
+              {showListings ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
+              Ver {listings.length} anuncio(s)
+            </button>
+            {showListings && (
+              <ul className="mt-2 space-y-1">
+                {listings.map((listing, index) => (
+                  <li key={listing.itemId ?? index}>
+                    <a
+                      href={listing.permalink ?? "#"}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="flex items-center gap-2 rounded-md px-2 py-1 text-xs hover:bg-slate-50"
+                    >
+                      <span className="font-semibold text-slate-900">{money(listing.price ?? null)}</span>
+                      {listing.freeShipping && <Truck size={12} className="text-emerald-600" />}
+                      {listing.listingType && (
+                        <span className="text-[10px] text-slate-400">{LISTING_TYPE_LABELS[listing.listingType] ?? listing.listingType}</span>
+                      )}
+                      <ExternalLink size={12} className="ml-auto text-slate-400" />
+                    </a>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+        )}
       </div>
     </Card>
   );

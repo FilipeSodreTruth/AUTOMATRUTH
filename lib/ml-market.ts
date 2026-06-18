@@ -1,28 +1,50 @@
 import { meliFetch } from "@/lib/meli-client";
 
 // --- Preco de concorrentes (anuncios do mesmo produto de catalogo) ---
+export type CompetitorListing = {
+  itemId: string | null;
+  price: number;
+  sellerId: number | null;
+  freeShipping: boolean;
+  listingType: string | null;
+  permalink: string | null;
+};
+
 export type CompetitorPricing = {
   count: number;
   min: number | null;
   max: number | null;
   median: number | null;
   freeShippingCount: number;
-  samples: Array<{ price: number; sellerId: number | null; freeShipping: boolean; listingType: string | null }>;
+  samples: CompetitorListing[];
 };
+
+// O /items/{id} de anuncio de outro vendedor da 403, entao montamos o link do
+// anuncio pelo item_id (formato produto.mercadolivre.com.br/MLB-XXXX, que o site
+// resolve no navegador).
+function listingPermalink(itemId: string | null) {
+  if (!itemId) return null;
+  return `https://produto.mercadolivre.com.br/${itemId.replace(/^MLB/, "MLB-")}`;
+}
 
 export async function fetchCompetitorPricing(mlProductId: string): Promise<CompetitorPricing | null> {
   const response = await meliFetch(`https://api.mercadolibre.com/products/${mlProductId}/items`, { query: { limit: 20 } });
   if (!response.ok) return null;
   const results = Array.isArray((response.body as any)?.results) ? (response.body as any).results : [];
-  const items = results
-    .map((item: any) => ({
-      price: Number(item?.price),
-      sellerId: item?.seller_id ?? null,
-      freeShipping: Boolean(item?.shipping?.free_shipping),
-      listingType: item?.listing_type_id ?? null
-    }))
-    .filter((item: any) => Number.isFinite(item.price) && item.price > 0)
-    .sort((a: any, b: any) => a.price - b.price);
+  const items: CompetitorListing[] = results
+    .map((item: any) => {
+      const itemId = item?.item_id ? String(item.item_id) : item?.id ? String(item.id) : null;
+      return {
+        itemId,
+        price: Number(item?.price),
+        sellerId: item?.seller_id ?? null,
+        freeShipping: Boolean(item?.shipping?.free_shipping),
+        listingType: item?.listing_type_id ?? null,
+        permalink: listingPermalink(itemId)
+      };
+    })
+    .filter((item: CompetitorListing) => Number.isFinite(item.price) && item.price > 0)
+    .sort((a: CompetitorListing, b: CompetitorListing) => a.price - b.price);
 
   if (!items.length) return { count: 0, min: null, max: null, median: null, freeShippingCount: 0, samples: [] };
   const prices = items.map((item: any) => item.price);
