@@ -173,7 +173,10 @@ export async function calculatePricingForRow(row: PricingInputRow, webhookUrl: s
   const missingMarketplaceFee = !selectedFee || (marketplaceFeePercent === null && marketplaceFeeAmountAtBase === null);
   const fixedFeeAmount = numberOrNull(selectedFee?.sale_fee_details?.fixed_fee ?? selectedFee?.listing_fee_details?.fixed_fee ?? 0) ?? 0;
   const suggestedPrice = missingMarketplaceFee ? null : pricingFee.suggestedPrice;
-  const resolvedShippingCost = normalized.productWeightG !== null ? pricingFee.shippingCostAmount : normalized.shippingCostAmount;
+  // pricingFee.shippingCostAmount ja resolve real -> estimativa por peso -> manual,
+  // aplicando so quando o preco >= R$79. Antes isto so era usado se houvesse peso,
+  // ignorando o custo de envio real (bug do "envio R$0" em produtos >= R$79).
+  const resolvedShippingCost = pricingFee.shippingCostAmount;
 
   const referencePrice = normalized.currentPrice ?? suggestedPrice;
   const differenceAmount = referencePrice !== null && competitorAverage !== null ? referencePrice - competitorAverage : null;
