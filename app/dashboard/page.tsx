@@ -2,7 +2,6 @@ import { AlertTriangle } from "lucide-react";
 import { redirect } from "next/navigation";
 import { AppShell } from "@/components/AppShell";
 import { CurationBatchBrowserSearch } from "@/components/CurationBatchBrowserSearch";
-import { MlPricingPanel } from "@/components/MlPricingPanel";
 import { RobotImagesPanel } from "@/components/RobotImagesPanel";
 import { WorkflowActions } from "@/components/dashboard/WorkflowActions";
 import { DashboardProductGrid } from "@/components/dashboard/DashboardProductGrid";
@@ -114,7 +113,6 @@ export default async function DashboardPage() {
         </div>
       </div>
       <WorkflowActions firstPendingId={firstPending?.id} readyForAi={readyForAi} generatedCount={generatedCount} projectName={project.name} />
-      <MlPricingPanel projectId={project.id} />
       <RobotImagesPanel />
       <div className="mb-6 flex justify-end">
         <CurationBatchBrowserSearch />

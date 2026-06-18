@@ -1,12 +1,14 @@
 import Link from "next/link";
 import { LineChart } from "lucide-react";
 import { AppShell } from "@/components/AppShell";
+import { MlPricingPanel } from "@/components/MlPricingPanel";
 import { PricingBatchBrowserSearch } from "@/components/PricingBatchBrowserSearch";
 import { PricingImportForm } from "@/components/PricingImportForm";
 import { PricingResultCard } from "@/components/PricingResultCard";
 import { PricingResetButton } from "@/components/PricingResetButton";
 import { Card } from "@/components/ui";
 import { redirect } from "next/navigation";
+import { getCurrentProject } from "@/lib/project-context";
 import { money, shortDate } from "@/lib/utils";
 import { prisma } from "@/lib/prisma";
 import { getSessionUser, isAdmin } from "@/lib/session";
@@ -14,6 +16,7 @@ import { getSessionUser, isAdmin } from "@/lib/session";
 export default async function PricingPage() {
   const user = await getSessionUser();
   if (!user) redirect("/login");
+  const currentProject = await getCurrentProject(user);
 
   // Precificacao e global, mas cada usuario ve apenas as proprias rodadas
   // (admin ve a mais recente de qualquer usuario).
@@ -46,6 +49,12 @@ export default async function PricingPage() {
           <LineChart size={16} /> Historico de precos
         </Link>
       </div>
+
+      {currentProject ? (
+        <MlPricingPanel projectId={currentProject.id} />
+      ) : (
+        <Card className="mb-6 p-5 text-sm text-slate-600">Abra um projeto para gerar os precos ML dos produtos dele (a partir da planilha com a coluna Custo).</Card>
+      )}
 
       <PricingImportForm />
 
