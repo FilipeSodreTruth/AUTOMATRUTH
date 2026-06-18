@@ -60,9 +60,10 @@ export async function GET(request: NextRequest) {
     const linked = latestDecision?.candidateId
       ? product.candidates.find((c) => c.id === latestDecision.candidateId)
       : null;
-    if (!linked) continue; // sem anuncio vinculado -> sem foto -> pula
-    const refImageUrl = candidateImageUrls(linked)[0];
-    if (!refImageUrl) continue; // anuncio vinculado sem foto -> pula
+    // Foto: do anuncio vinculado OU, se nao houver anuncio, a foto de referencia
+    // manual (produto sem anuncio ML). Sem nenhuma das duas -> pula.
+    const refImageUrl = (linked ? candidateImageUrls(linked)[0] : null) || product.manualPhotoUrl || null;
+    if (!refImageUrl) continue;
 
     const ai = product.aiGenerations[0];
     // So entra na fila depois que a descricao foi gerada (produto "pronto").

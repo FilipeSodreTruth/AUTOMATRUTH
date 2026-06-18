@@ -8,6 +8,7 @@ import { MercadoLivreCandidateCard } from "@/components/MercadoLivreCandidateCar
 import { ManualMlLinkPanel } from "@/components/ManualMlLinkPanel";
 import { ProductAiPanel } from "@/components/ProductAiPanel";
 import { ProductImagesPanel } from "@/components/ProductImagesPanel";
+import { ProductReferencePhotoPanel } from "@/components/ProductReferencePhotoPanel";
 import { ProductPhotoGptButton } from "@/components/ProductPhotoGptButton";
 import { ProductSheetDataPanel } from "@/components/ProductSheetDataPanel";
 import { ProductVariationsPanel } from "@/components/ProductVariationsPanel";
@@ -286,7 +287,10 @@ export default async function ProductReviewPage({ params }: { params: Promise<{ 
             announcementDescription={sourceDescription}
             technicalMode={technicalMode}
           />
-          {(linkedCandidate || product.images.length > 0) && (
+          {!linkedCandidate && (
+            <ProductReferencePhotoPanel productId={product.id} initialUrl={product.manualPhotoUrl} />
+          )}
+          {(linkedCandidate || product.manualPhotoUrl || product.images.length > 0) && (
             <ProductImagesPanel
               productId={product.id}
               productName={product.originalName}

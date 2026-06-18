@@ -97,6 +97,8 @@ model ProductReview {
   relationType       String?
   parentSku          String?
   rawSpreadsheetData String?
+  // Foto de referencia manual (produto SEM anuncio ML): upload/URL para o robo gerar imagens.
+  manualPhotoUrl     String?
   linkParse          String?
   scoreChosen        Int?
   confidenceLevel    String?

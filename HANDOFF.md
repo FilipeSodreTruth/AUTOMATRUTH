@@ -134,7 +134,9 @@ Objetivo: gerar fotos de marketplace **em lote**, usando a assinatura ChatGPT/Co
 
 **Storage:** `lib/supabase-storage.ts` (via fetch, sem SDK). Bucket **publico** `product-images` (criado). Envs `SUPABASE_URL` + `SUPABASE_SERVICE_ROLE_KEY`.
 
-**Galeria de revisao** (`components/ProductImagesPanel.tsx`, na pagina do produto): grade dos 4 slots com thumbnail, status (aguardando/aprovada/rejeitada) e Aprovar/Rejeitar. **Rejeitar devolve o slot pra fila do robo** (regera no proximo ciclo).
+**Galeria de revisao** (`components/ProductImagesPanel.tsx`, na pagina do produto): grade dos 4 slots com thumbnail, status (aguardando/aprovada/rejeitada) e Aprovar/Rejeitar. **Rejeitar devolve o slot pra fila do robo** (regera no proximo ciclo). **Auto-refresh 30s** (poll do `GET /api/products/[id]/images` ate completar) + botao "Atualizar" + **"Baixar todas (.zip)"** (jszip, pasta com o nome do produto) - tudo sem recarregar a pagina.
+
+**Foto manual p/ produto SEM anuncio ML (2026-06-18)**: campo `ProductReview.manualPhotoUrl` (migracao `20260618170000_manual_photo`, aplicada). Painel `components/ProductReferencePhotoPanel.tsx` (aparece na pagina do produto quando NAO ha candidato vinculado): envia foto (upload -> Supabase via `uploadImage`, path `{projectId}/{productId}/reference.ext`) OU cola um link de foto -> `POST /api/products/[id]/reference-photo` (DELETE remove). O `/api/images/pending` usa `manualPhotoUrl` como `refImageUrl` quando nao ha anuncio vinculado, entao o robo gera as 4 imagens mesmo sem ML (ainda exige descricao gerada). Resolve o caso "produto que nao existe no ML".
 
 **Fluxo "confirmar ja gera"** (modo escolhido pelo cliente): confirmar o anuncio na curadoria ja coloca o produto na fila (`/pending`); o robo em `--watch` no PC pega em ~30s e gera as 4; a galeria mostra "aguardando revisao". Sem botao extra: confirmar = enfileirar.
 
