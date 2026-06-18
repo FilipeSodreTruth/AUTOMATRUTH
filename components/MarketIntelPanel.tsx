@@ -168,7 +168,7 @@ function FeeBreakdown({
         <div className="flex flex-wrap items-center gap-2 text-xs">
           <Truck size={14} className="text-slate-500" />
           {mandatory ? (
-            <span className="font-medium text-amber-700">Frete gratis OBRIGATORIO (preco ≥ R$ {shipping?.threshold}) - voce paga o envio</span>
+            <span className="font-medium text-amber-700">Frete gratis OBRIGATORIO (preco ≥ R$ {shipping?.threshold}) - voce paga o custo de envio</span>
           ) : (
             <label className="inline-flex items-center gap-1.5 font-medium text-slate-700">
               <input type="checkbox" checked={offerFreeShipping} onChange={(event) => onToggleFreeShipping(event.target.checked)} />
@@ -177,7 +177,7 @@ function FeeBreakdown({
           )}
         </div>
         <div className="mt-2 flex items-center gap-2">
-          <span className="text-xs text-slate-500">Custo do frete R$</span>
+          <span className="text-xs text-slate-500">Custo de envio (voce paga) R$</span>
           <Input
             value={shippingInput}
             onChange={(event) => onShippingInput(event.target.value)}
@@ -186,7 +186,7 @@ function FeeBreakdown({
             className="h-8 w-24 px-2 text-sm disabled:opacity-50"
           />
           {shipping?.source === "real" ? (
-            <span className="text-[11px] text-emerald-600">frete real do ML (ref. SP)</span>
+            <span className="text-[11px] text-emerald-600">custo de envio real do ML (ref. SP)</span>
           ) : shipping?.chargeableKg != null ? (
             <span className="text-[11px] text-slate-400">≈ estimado p/ {shipping.chargeableKg} kg{shipping.weightKg != null && shipping.weightKg !== shipping.chargeableKg ? " (cubado)" : ""}</span>
           ) : null}
@@ -200,7 +200,7 @@ function FeeBreakdown({
       </div>
 
       <p className="text-[11px] text-slate-400">
-        Comissao real da API do ML (varia por categoria). Frete: custo real do ML lido de anuncios do mesmo produto (referencia SP) quando disponivel, senao estimado pelo peso - ajustavel. Custo do produto e impostos nao incluidos.
+        Comissao real da API do ML (varia por categoria). Custo de envio = o que o VENDEDOR paga no frete gratis (`list_cost` do ML, com desconto de reputacao embutido), nao o frete do comprador; lido de anuncios do mesmo produto (referencia SP) ou estimado pelo peso - ajustavel. Produto e impostos nao incluidos.
       </p>
     </div>
   );
