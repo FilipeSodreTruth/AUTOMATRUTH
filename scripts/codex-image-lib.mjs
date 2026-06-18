@@ -57,12 +57,12 @@ export const COMMON_RULES = [
 // criativos do cliente (infografico de marketplace nivel agencia).
 export const BRAND_STYLE = [
   "Estilo visual (infografico PREMIUM de marketplace, NIVEL AGENCIA - parece feito por designer, NAO um render simples):",
-  "- FUNDO TEMATICO coerente com a categoria/uso do produto (nao deixe fundo branco vazio nas imagens 2/3): cena suave e desfocada que combina com o produto. Mas os textos/cards ficam sobre PAINEIS de fundo claro solido (cantos arredondados, sombra leve) para legibilidade total.",
+  "- FUNDO TEMATICO IMERSIVO e RICO (com profundidade/bokeh), nao chapado nem vazio: cena coerente com o mundo do produto (ex.: selva exuberante para infantil de bichos). Os textos/cards ficam sobre PAINEIS de fundo claro solido (cantos arredondados, sombra leve) para legibilidade total.",
   "- Escolha UMA cor de destaque da identidade da marca/produto e use de forma CONSISTENTE em icones, headline, badges e cards.",
-  "- HEADLINE em destaque grande, fonte display bold, em DUAS cores (cinza-escuro + palavra-chave na cor de destaque). O estilo da fonte segue a categoria: divertido/arredondado/com contorno para infantil/brinquedo/lazer; limpo/tech para eletronicos; elegante para moda/cosmetico. + 1 sub-headline curta.",
-  "- Itens de beneficio em CARDS arredondados (fundo claro, sombra leve): cada card = icone colorido dentro de um circulo/quadrado arredondado na cor de destaque + titulo curto em bold + 1 linha de apoio. Icones de linha/duotone, nunca emoji.",
-  "- Mostre o PRODUTO junto da EMBALAGEM/CAIXA quando o produto tiver caixa (produto em destaque + a caixa real ao lado, fieis a foto).",
-  "- Badges quando fizer sentido E vier da descricao: selo de faixa etaria (ex.: '3+'), fita/ribbon curta (ex.: 'Colecionavel', 'Kit completo', 'Original'). Sem preco/oferta.",
+  "- HEADLINE em destaque grande, fonte display bold, em DUAS cores. Para infantil/brinquedo/lazer use fonte DIVERTIDA com efeito 3D / contorno / sombra leve e pequenos detalhes (estrelinhas, brilhos); para eletronicos fonte limpa/tech; moda/cosmetico elegante. + 1 sub-headline curta.",
+  "- Itens de beneficio em CARDS arredondados (fundo claro, sombra leve): cada card = icone dentro de um CIRCULO PREENCHIDO + titulo curto em bold + 1 linha de apoio. Para infantil/divertido use circulos COLORIDOS (cores variadas e vivas, um por card); para tech/clean use a cor de destaque. Icones de linha/duotone, nunca emoji.",
+  "- Mostre o PRODUTO junto da EMBALAGEM/CAIXA quando o produto tiver caixa (produto em destaque + a caixa real ao lado, fieis a foto), apoiado numa BASE/pedestal do tema (ex.: tronco/disco de madeira para rustico/fazenda/natureza).",
+  "- Badges quando fizer sentido E vier da descricao: selo de faixa etaria (ex.: '3+'), fita/ribbon curta (ex.: 'Colecionavel', 'Kit completo', 'Original') - de preferencia com TEXTURA do tema (ex.: placa/fita de madeira para rustico). Sem preco/oferta.",
   "- Aparencia coesa e polida de template profissional; textos perfeitamente legiveis, PT-BR correto, sem erros.",
 ].join("\n");
 
