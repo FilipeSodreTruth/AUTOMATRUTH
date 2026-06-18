@@ -28,6 +28,20 @@ function loadJsonModels() {
 }
 const JSON_MODELS = loadJsonModels();
 
+// BASE DE CONHECIMENTO (mesma do agente GPT do cliente): o robo carrega os .md
+// reais e injeta no prompt, pra o Codex ANALISAR e DECIDIR a direcao de arte por
+// produto - em vez de regras fixas/parafraseadas. Arquivos que decidem a estrategia
+// e o estilo por produto/categoria/caso. (modelos-json entra por imagem; copy so
+// nas imagens com texto.)
+const KNOWLEDGE = [
+  "arquivo-8-analise-estrategica.md",
+  "categorias-visuais.md",
+  "arquivo-5-direcao-de-cena.md",
+  "arquivo-7-casos-especiais.md",
+  "personas-e-objecoes.md",
+].map((f) => readKnowledge(f)).filter(Boolean).join("\n\n=====\n\n");
+const COPY_KNOWLEDGE = [readKnowledge("arquivo-6-copy-visual.md"), readKnowledge("checklist-qualidade.md")].filter(Boolean).join("\n\n=====\n\n");
+
 // Blocos compartilhados por todas as imagens.
 export const FIDELITY = [
   "Fidelidade obrigatoria ao produto (o produto das fotos e a referencia ABSOLUTA):",
@@ -155,14 +169,17 @@ export function buildPrompt(img, { title = "Produto", desc = "", imageCount = 1 
     : [];
   return [
     "Voce e um Agente Profissional de Criativos para Marketplace, especialista em imagens de alta conversao para Mercado Livre/Shopee/Amazon.",
-    "Primeiro ANALISE (mentalmente, sem escrever) o produto pela foto e descricao: categoria, DNA visual (cor/material/formato), cor de destaque da marca, beneficios, objecoes e persona.",
-    "Identifique tambem o TEMA/MUNDO do produto pelo nome e pela embalagem (ex.: 'Big Ranch Horseville' -> faroeste/fazenda; espacial; princesas; gamer; praia) e aplique uma DIRECAO DE ARTE COESA com esse tema em TODA a imagem: fundo e texturas (ex.: madeira, couro, deserto), elementos decorativos discretos do tema (ex.: laco, cactos, placa de madeira), e o estilo da fonte do titulo combinando com o tema (ex.: fonte western/com contorno para faroeste). Use o PROPRIO logo/nome de marca do produto que aparece na embalagem (recriado fielmente) como elemento - sem inventar marcas de terceiros. Nao deixe a imagem generica: ela deve parecer do universo do produto. Depois gere ESTA imagem aplicando tudo isso.",
+    "Use a BASE DE CONHECIMENTO abaixo (a mesma do agente original) para ANALISAR este produto pela foto + descricao e DECIDIR a direcao de arte ESPECIFICA dele: tipo de compra, categoria, DNA visual, cor de destaque da marca, TEMA/mundo do produto, beneficios, objecoes, personas, cena/composicao e copy. A base e CONDICIONAL: aplique so o que combina com ESTE produto (um eletronico/ferramenta/cosmetico NAO leva estilo de brinquedo). Use o proprio logo/marca do produto da embalagem; nao inventar marcas de terceiros. Depois gere ESTA imagem aplicando a sua analise.",
+    "",
+    "===== BASE DE CONHECIMENTO (use para decidir, nao copie literalmente) =====",
+    KNOWLEDGE,
+    ...(img.withGraphics && COPY_KNOWLEDGE ? ["\n=====\n", COPY_KNOWLEDGE] : []),
+    "===== FIM DA BASE DE CONHECIMENTO =====",
     "",
     `Objetivo desta imagem (${img.label}):`,
     img.objective,
     "",
     ...(img.withGraphics ? [BRAND_STYLE, ""] : []),
-    ...(imageNum !== "1" ? [CATEGORY_AMBIANCE, ""] : []),
     ...modelBlock,
     FIDELITY,
     "",
