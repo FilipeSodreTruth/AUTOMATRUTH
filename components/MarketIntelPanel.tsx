@@ -26,10 +26,9 @@ type Market = {
     mandatory: boolean;
     weightKg: number | null;
     chargeableKg: number | null;
-    estimate: number | null;
-    real: number | null;
-    value: number | null;
-    source: "real" | "estimate";
+    reputation: string;
+    cost: number | null;
+    hasWeight: boolean;
   } | null;
 };
 
@@ -49,8 +48,7 @@ export function MarketIntelPanel({ productId }: { productId: string }) {
         if (!response.ok || !body.ok) throw new Error(body.error || "Falha ao carregar inteligencia de mercado.");
         if (active) {
           setData(body);
-          const shippingDefault = body.shipping?.value ?? body.shipping?.estimate;
-          if (shippingDefault != null) setShippingInput(String(shippingDefault));
+          if (body.shipping?.cost != null) setShippingInput(String(body.shipping.cost));
           setOfferFreeShipping(Boolean(body.shipping?.mandatory));
         }
       })
@@ -185,11 +183,11 @@ function FeeBreakdown({
             inputMode="decimal"
             className="h-8 w-24 px-2 text-sm disabled:opacity-50"
           />
-          {shipping?.source === "real" ? (
-            <span className="text-[11px] text-emerald-600">custo de envio real do ML (ref. SP)</span>
-          ) : shipping?.chargeableKg != null ? (
-            <span className="text-[11px] text-slate-400">≈ estimado p/ {shipping.chargeableKg} kg{shipping.weightKg != null && shipping.weightKg !== shipping.chargeableKg ? " (cubado)" : ""}</span>
-          ) : null}
+          {shipping?.hasWeight ? (
+            <span className="text-[11px] text-emerald-600">tabela ML · {shipping.chargeableKg} kg{shipping.weightKg != null && shipping.weightKg !== shipping.chargeableKg ? " (cubado)" : ""} · reputacao {shipping.reputation}</span>
+          ) : (
+            <span className="text-[11px] text-amber-600">sem peso na planilha — informe o custo</span>
+          )}
         </div>
       </div>
 
@@ -200,7 +198,7 @@ function FeeBreakdown({
       </div>
 
       <p className="text-[11px] text-slate-400">
-        Comissao real da API do ML (varia por categoria). Custo de envio = o que o VENDEDOR paga no frete gratis (`list_cost` do ML, com desconto de reputacao embutido), nao o frete do comprador; lido de anuncios do mesmo produto (referencia SP) ou estimado pelo peso - ajustavel. Produto e impostos nao incluidos.
+        Comissao real da API do ML (varia por categoria). Custo de envio = TABELA oficial do ML de frete gratis (por peso x faixa de preco x reputacao), o que o VENDEDOR paga - nao e frete por CEP. Reputacao verde por padrao; ajustavel. Produto e impostos nao incluidos.
       </p>
     </div>
   );

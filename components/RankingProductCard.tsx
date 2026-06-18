@@ -32,7 +32,7 @@ type RankingItem = {
 };
 
 type FeeNet = { commission: number; percentage: number | null; net: number | null } | null;
-type Opportunity = { price: number; shippingApplies: boolean; shippingCost: number | null; classico: FeeNet; premium: FeeNet };
+type Opportunity = { price: number; freeShippingMandatory: boolean; classico: FeeNet; premium: FeeNet };
 
 const LISTING_TYPE_LABELS: Record<string, string> = { gold_pro: "Premium", gold_special: "Classico", gold: "Ouro" };
 
@@ -140,15 +140,14 @@ export function RankingProductCard({ item, position }: { item: RankingItem; posi
             {oppError && <p className="text-xs text-red-600">{oppError}</p>}
             {opp && (
               <div className="text-xs">
-                <p className="text-slate-500">
-                  Vendendo a {money(opp.price)}, depois das taxas do ML voce fica com
-                  {opp.shippingApplies && opp.shippingCost != null ? ` (envio ${money(opp.shippingCost)})` : ""}:
-                </p>
+                <p className="text-slate-500">Vendendo a {money(opp.price)}, depois da comissao do ML voce fica com:</p>
                 <div className="mt-1 flex gap-3">
                   <span>Classico <b className="text-emerald-700">{money(opp.classico?.net)}</b> <span className="text-slate-400">({opp.classico?.percentage}%)</span></span>
                   <span>Premium <b className="text-emerald-700">{money(opp.premium?.net)}</b> <span className="text-slate-400">({opp.premium?.percentage}%)</span></span>
                 </div>
-                <p className="mt-1 text-[11px] text-slate-400">Esse e o espaco p/ seu CUSTO + lucro. {item.sellers ?? 0} concorrente(s).</p>
+                <p className="mt-1 text-[11px] text-slate-400">
+                  Espaco p/ seu CUSTO + envio + lucro. {opp.freeShippingMandatory ? "Frete gratis obrigatorio (≥R$79): desconte o custo de envio." : ""} {item.sellers ?? 0} concorrente(s).
+                </p>
               </div>
             )}
           </div>

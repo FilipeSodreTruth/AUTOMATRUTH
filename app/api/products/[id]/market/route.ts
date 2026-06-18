@@ -3,13 +3,12 @@ import { fromJsonString } from "@/lib/json";
 import {
   FREE_SHIPPING_THRESHOLD,
   chargeableWeightKg,
-  estimateShippingCost,
   fetchCompetitorPricing,
   fetchListingFee,
-  fetchRealShippingCost,
   parseDimCm,
   parseWeightKg
 } from "@/lib/ml-market";
+import { lookupShippingCost } from "@/lib/shipping-tables";
 import { canAccessProject } from "@/lib/project-context";
 import { prisma } from "@/lib/prisma";
 import { getSessionUser } from "@/lib/session";
@@ -46,23 +45,21 @@ export async function GET(_request: Request, context: { params: Promise<{ id: st
   const categoryId = candidate.categoryId;
   const price = product.price ?? candidate.price ?? null;
 
-  // Peso/dimensoes da planilha -> peso considerado -> estimativa de frete (fallback).
+  // Peso/dimensoes da planilha -> peso considerado (real vs cubado).
   const raw = fromJsonString<Record<string, unknown>>(product.rawSpreadsheetData, {});
   const weightKg = parseWeightKg(raw.PesoBruto ?? raw.PesoLiquido ?? raw.Peso);
   const chargeable = chargeableWeightKg(weightKg, parseDimCm(raw.Altura), parseDimCm(raw.Largura), parseDimCm(raw.Profundidade));
-  const shippingEstimate = estimateShippingCost(chargeable);
+
+  // Custo de envio = TABELA oficial do ML (peso x faixa de preco x reputacao).
+  // NAO e frete por CEP. Reputacao verde por padrao (a mais comum).
+  const reputation = "verde" as const;
+  const shippingCost = chargeable != null && price != null ? lookupShippingCost(chargeable, price, reputation) : null;
 
   const [pricing, classico, premium] = await Promise.all([
     mlProductId ? fetchCompetitorPricing(mlProductId) : Promise.resolve(null),
     categoryId && price ? fetchListingFee(categoryId, price, "gold_special") : Promise.resolve(null),
     categoryId && price ? fetchListingFee(categoryId, price, "gold_pro") : Promise.resolve(null)
   ]);
-
-  // Frete REAL do ML lido de anuncios concorrentes do mesmo produto (mais preciso
-  // que a tabela por peso). Fallback: estimativa por peso.
-  const competitorItemIds = (pricing?.samples ?? []).map((sample) => sample.itemId);
-  const realShipping = competitorItemIds.length ? await fetchRealShippingCost(competitorItemIds) : null;
-  const shippingValue = realShipping ?? shippingEstimate;
 
   return NextResponse.json({
     ok: true,
@@ -80,10 +77,9 @@ export async function GET(_request: Request, context: { params: Promise<{ id: st
       mandatory: price != null && price >= FREE_SHIPPING_THRESHOLD,
       weightKg: weightKg != null ? Number(weightKg.toFixed(2)) : null,
       chargeableKg: chargeable != null ? Number(chargeable.toFixed(2)) : null,
-      estimate: shippingEstimate,
-      real: realShipping,
-      value: shippingValue,
-      source: realShipping != null ? "real" : "estimate"
+      reputation,
+      cost: shippingCost,
+      hasWeight: chargeable != null
     }
   });
 }
