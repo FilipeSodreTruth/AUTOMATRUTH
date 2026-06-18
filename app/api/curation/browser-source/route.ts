@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { buildProductCopyPrompt, generateCopyWithAi } from "@/lib/ai-copy";
 import { fromJsonString, toJsonString } from "@/lib/json";
 import { prisma } from "@/lib/prisma";
 
@@ -123,7 +124,63 @@ export async function POST(request: Request) {
     data: { status: "manual_source" }
   });
 
-  return NextResponse.json({ ok: true, imported: 1, chars: fullDescription.length, status: "manual_source" });
+  // Gera a descricao da IA na hora, a partir da fonte recem-capturada, para o
+  // produto ja voltar pronto ao app (sem clicar em "Gerar descricao"). Falha
+  // aqui nao invalida a captura: a fonte fica salva e da pra gerar manualmente.
+  const generated = await generateCopyForProduct(productReviewId);
+
+  return NextResponse.json({
+    ok: true,
+    imported: 1,
+    chars: fullDescription.length,
+    status: generated ? "ai_generated" : "manual_source",
+    generated
+  });
+}
+
+async function generateCopyForProduct(productReviewId: string) {
+  try {
+    const full = await prisma.productReview.findUnique({
+      where: { id: productReviewId },
+      include: {
+        decisions: { orderBy: { createdAt: "desc" }, take: 1 },
+        candidates: true,
+        aiGenerations: { orderBy: { createdAt: "desc" }, take: 1 },
+        webhookLogs: { where: { type: "curation_resolved" }, orderBy: { createdAt: "desc" }, take: 1 }
+      }
+    });
+    if (!full) return false;
+
+    const prompt = buildProductCopyPrompt(
+      full as Parameters<typeof buildProductCopyPrompt>[0],
+      "Gerar titulo SEO e descricao HTML a partir da fonte capturada pela extensao (site externo)."
+    );
+    const aiGeneration = await prisma.aiGeneration.create({
+      data: {
+        productReviewId,
+        decisionId: full.decisions[0]?.id || null,
+        promptUsed: prompt,
+        status: "ai_pending"
+      }
+    });
+    await prisma.productReview.update({ where: { id: productReviewId }, data: { status: "ai_pending" } });
+
+    const result = await generateCopyWithAi(prompt);
+    await prisma.aiGeneration.update({
+      where: { id: aiGeneration.id },
+      data: {
+        titleSeo: result.titleSeo,
+        descriptionHtml: result.descriptionHtml,
+        rawResponse: result.rawResponse,
+        status: "ai_generated"
+      }
+    });
+    await prisma.productReview.update({ where: { id: productReviewId }, data: { status: "ai_generated" } });
+    return true;
+  } catch {
+    // mantem manual_source; o usuario pode gerar a descricao manualmente no app
+    return false;
+  }
 }
 
 function stringOrNull(value: unknown) {

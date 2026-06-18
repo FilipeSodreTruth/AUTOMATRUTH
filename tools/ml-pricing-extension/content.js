@@ -250,7 +250,10 @@
       }
       await chrome.storage.local.remove(CAPTURE_KEY);
       panel.root.style.background = "#047857";
-      status.textContent = `Enviado ✔ (${result.body?.chars || source.description.length} caracteres). Volte ao app e gere a descricao.`;
+      const chars = result.body?.chars || source.description.length;
+      status.textContent = result.body?.generated
+        ? `Enviado ✔ (${chars} caracteres). Descricao ja gerada — volte ao app e confira.`
+        : `Enviado ✔ (${chars} caracteres). Fonte salva; gere a descricao no app.`;
       const close = makeButton("Fechar", "#0f5132");
       close.style.cssText += "width:100%;margin-top:10px;";
       close.addEventListener("click", () => panel.root.remove());
