@@ -8,11 +8,13 @@ import { Button, Card, Input, Textarea } from "@/components/ui";
 export function ManualMlLinkPanel({
   productId,
   productName = "",
+  captureUrl = "",
   initialDescription = "",
   initialLink = ""
 }: {
   productId: string;
   productName?: string;
+  captureUrl?: string;
   initialDescription?: string;
   initialLink?: string;
 }) {
@@ -44,10 +46,19 @@ export function ManualMlLinkPanel({
         name: productName,
         callbackUrl: `${window.location.origin}/api/curation/browser-source?token=${encodeURIComponent(tokenData.token)}`
       };
-      const query = encodeURIComponent(productName || "");
-      const url = `https://www.google.com/search?q=${query}#tmCaptureInit=${encodeURIComponent(JSON.stringify(target))}`;
+      // Abre direto o link da planilha (ou o link digitado). Sem link, cai numa
+      // busca do Google pelo nome do produto.
+      const direct = (link.trim() || captureUrl.trim());
+      const base = /^https?:\/\//i.test(direct)
+        ? direct
+        : `https://www.google.com/search?q=${encodeURIComponent(productName || "")}`;
+      const url = `${base}#tmCaptureInit=${encodeURIComponent(JSON.stringify(target))}`;
       window.open(url, "_blank", "noopener,noreferrer");
-      setMessage("Aba aberta. Na extensao Truth Capture, va ate a pagina do produto e clique em \"Selecionar secao\".");
+      setMessage(
+        /^https?:\/\//i.test(direct)
+          ? "Aba aberta no link do produto. Na extensao Truth Capture, clique em \"Selecionar secao\" e clique no bloco com a descricao."
+          : "Sem link: abri uma busca no Google pelo nome. Va ate a pagina do produto e clique em \"Selecionar secao\"."
+      );
     } catch (err) {
       setError(err instanceof Error ? err.message : "Falha ao iniciar a captura.");
     } finally {
@@ -123,7 +134,7 @@ export function ManualMlLinkPanel({
           <Chrome size={15} /> {capturing ? "Abrindo..." : "Capturar de um site (extensao)"}
         </Button>
         <p className="text-xs text-slate-500">
-          Produto sem anuncio no ML? Abra qualquer site, selecione o bloco com a descricao e a extensao salva como fonte.
+          Abre o link do produto (planilha ou campo acima) em outra aba; na extensao, clique no bloco com a descricao e ela salva como fonte. Sem link, abre uma busca pelo nome.
         </p>
       </div>
       <div className="mt-5 rounded-md border border-slate-200 bg-slate-50 p-4">

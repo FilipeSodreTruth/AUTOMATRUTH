@@ -132,6 +132,10 @@ export default async function ProductReviewPage({ params }: { params: Promise<{ 
   // Referencia mostrada no modal de edicao de texto: planilha (esquerda) e dados
   // do anuncio vinculado usados pela IA - ficha tecnica + descricao (direita).
   const sheetRaw = fromJsonString<Record<string, unknown>>(product.rawSpreadsheetData, {});
+  // Link da planilha (qualquer site) usado pela captura universal da extensao.
+  const sheetLink = String(
+    sheetRaw.LinkAnuncio ?? sheetRaw["Link do Anuncio"] ?? sheetRaw.product_link ?? sourceUrl ?? ""
+  ).trim();
   const sheetFields = ([
     ["Nome", product.originalName],
     ["SKU", product.sku],
@@ -302,7 +306,7 @@ export default async function ProductReviewPage({ params }: { params: Promise<{ 
               }))}
             />
           )}
-          <ManualMlLinkPanel productId={product.id} productName={product.originalName} initialDescription={manualDescription} initialLink={manualLink} />
+          <ManualMlLinkPanel productId={product.id} productName={product.originalName} captureUrl={sheetLink} initialDescription={manualDescription} initialLink={manualLink} />
           <section>
             <h2 className="mb-3 text-base font-semibold">Candidatos Mercado Livre</h2>
             <div className="space-y-4">
