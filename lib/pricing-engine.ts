@@ -1,5 +1,6 @@
 import { toJsonString } from "@/lib/json";
 import { getMlConnectionStatus, meliFetch, meliFetchCached } from "@/lib/meli-client";
+import { fetchRealShippingCost } from "@/lib/ml-market";
 import { prisma } from "@/lib/prisma";
 import { lookupShippingCost, parseSellerReputation } from "@/lib/shipping-tables";
 import { parseBrazilianNumber } from "@/lib/utils";
@@ -147,6 +148,14 @@ export async function calculatePricingForRow(row: PricingInputRow, webhookUrl: s
   const competitorMin = competitorPrices.length ? Math.min(...competitorPrices) : null;
   const competitorMax = competitorPrices.length ? Math.max(...competitorPrices) : null;
 
+  // Custo de envio REAL (do shipping_options dos concorrentes do mesmo catalogo),
+  // so quando o produto tende a >= R$79 (frete gratis obrigatorio). Mais preciso
+  // que a estimativa por peso e nao depende de o usuario informar o peso.
+  const likelyFreeShipping = (normalized.currentPrice ?? 0) >= 79 || basePrice >= 79 || (competitorAverage ?? 0) >= 79;
+  const realShippingCost = likelyFreeShipping
+    ? await fetchRealShippingCost(competitors.map((item) => item.mlItemId ?? null))
+    : null;
+
   const listingTypeId = normalized.listingTypeId;
   const pricingFee = await resolveSuggestedPriceWithIteratedFee({
     webhookUrl,
@@ -155,7 +164,8 @@ export async function calculatePricingForRow(row: PricingInputRow, webhookUrl: s
     basePrice,
     normalized,
     initialFeeLookup,
-    listingTypeId
+    listingTypeId,
+    realShippingCost
   });
   const selectedFee = pricingFee.selectedFee;
   const marketplaceFeePercent = numberOrNull(selectedFee?.sale_fee_details?.percentage_fee ?? selectedFee?.percentage_fee);
@@ -234,6 +244,7 @@ async function resolveSuggestedPriceWithIteratedFee(input: {
   normalized: ReturnType<typeof normalizePricingRow>;
   initialFeeLookup: MlPricingResponse;
   listingTypeId: string;
+  realShippingCost?: number | null;
 }) {
   let price = input.basePrice;
   let feeLookup = input.initialFeeLookup;
@@ -268,8 +279,13 @@ async function resolveSuggestedPriceWithIteratedFee(input: {
     const marketplaceFeePercent = numberOrNull(selectedFee?.sale_fee_details?.percentage_fee ?? selectedFee?.percentage_fee);
     const marketplaceFeeAmountAtPrice = numberOrNull(selectedFee?.sale_fee_amount ?? selectedFee?.sale_fee_details?.gross_amount);
     const fixedFeeAmount = numberOrNull(selectedFee?.sale_fee_details?.fixed_fee ?? selectedFee?.listing_fee_details?.fixed_fee ?? 0) ?? 0;
-    const shippingCostAmount = (input.normalized.productWeightG !== null && price >= 79)
-      ? lookupShippingCost(input.normalized.productWeightG / 1000, price, input.normalized.sellerReputation)
+    // >= R$79: frete gratis obrigatorio (vendedor paga). Prioridade: custo de
+    // envio REAL (concorrentes) -> estimativa por peso -> valor manual. < R$79: manual (0).
+    const shippingCostAmount = price >= 79
+      ? (input.realShippingCost
+          ?? (input.normalized.productWeightG !== null
+              ? lookupShippingCost(input.normalized.productWeightG / 1000, price, input.normalized.sellerReputation)
+              : (input.normalized.shippingCostAmount ?? 0)))
       : (input.normalized.shippingCostAmount ?? 0);
 
     const suggestedPrice = selectedFee ? calculateSuggestedPrice({

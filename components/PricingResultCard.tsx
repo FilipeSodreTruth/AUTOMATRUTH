@@ -59,9 +59,11 @@ export function PricingResultCard({ result }: { result: Result }) {
   const [open, setOpen] = useState(false);
   const badge = badgeFor(result);
 
+  // marketplaceFeeAmount JA inclui o custo fixo (ver pricing-engine), entao NAO
+  // subtrair fixedFeeAmount de novo - senao conta a taxa fixa duas vezes.
   const net =
     result.suggestedPrice != null
-      ? Number((result.suggestedPrice - (result.marketplaceFeeAmount || 0) - (result.fixedFeeAmount || 0) - (result.shippingCostAmount || 0)).toFixed(2))
+      ? Number((result.suggestedPrice - (result.marketplaceFeeAmount || 0) - (result.shippingCostAmount || 0)).toFixed(2))
       : null;
 
   const { competitorMin: min, competitorMax: max } = result;
