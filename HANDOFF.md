@@ -154,6 +154,10 @@ Reconstruido pra rodar direto na API do ML (antes era 100% n8n). `lib/ml-ranking
 
 Removidos orfaos confirmados: `components/PricingSearch.tsx` e `components/PricingCompetitorCard.tsx` (nunca importados), `app/api/n8n/pricing/search` (so o PricingSearch chamava), funcao duplicada `uniqueCatalogProducts` em `lib/pricing-engine.ts` (a usada e `uniqueCatalogProductsFromResponses`), e o campo "Webhook de ranking" em Configuracoes (ranking nao usa mais n8n). **MANTIDOS de proposito**: o fallback n8n do pricing-engine (`pricingWebhookUrl`/`N8N_WEBHOOK_PRICING_URL` em `pricing/process` - e fallback legitimo, igual ao do lookup) e a tabela `PricingAnalysis` + `app/api/n8n/pricing/import` (orfaos mas inofensivos; dropar a tabela exigiria migracao).
 
+## Precificacao - visualizacao em cards (2026-06-17)
+
+A tabela larga de 13 colunas (scroll horizontal, `min-w-1260px`, revisao de concorrente embutida em cada linha) era poluida. Trocada por **cards por produto** (`components/PricingResultCard.tsx`, grid 2 colunas): cabecalho + selo de status (competitivo/acima/sem concorrente/erro), fluxo **Custo -> Sugerido -> Voce recebe** (liquido = sugerido - taxa - custo fixo - envio; margem alvo), barra de mercado (min-mediana-max com marcador do seu preco) e expander "ver mais" (preco atual, taxa ML, custo de envio, nº concorrentes + `PricingCompetitorReview`). Cards de resumo enxugados de 6 -> 4 (tirou "Media concorrente" e "Status").
+
 ## Historico de precos (view) - 2026-06-17
 
 `TrackedProduct`/`PriceSnapshot` ja eram gravados a cada rodada de precificacao (`savePriceSnapshots` em `app/api/pricing/process`), mas eram write-only (ninguem via). Agora ha tela: `GET /api/pricing/history` agrega os snapshots por DIA (min/mediana/nº de anuncios) por produto rastreado; `components/PriceHistoryView.tsx` (lazy-fetch) mostra cada produto com mini-sparkline da mediana + variacao % (primeira vs ultima captura); pagina `/precificacao/historico` (link "Historico de precos" no topo de /precificacao). Estava zerado quando feito (ninguem rodou precificacao recente) - popula conforme as rodadas acontecem.

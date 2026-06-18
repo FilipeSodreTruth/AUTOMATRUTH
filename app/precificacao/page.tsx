@@ -3,7 +3,7 @@ import { LineChart } from "lucide-react";
 import { AppShell } from "@/components/AppShell";
 import { PricingBatchBrowserSearch } from "@/components/PricingBatchBrowserSearch";
 import { PricingImportForm } from "@/components/PricingImportForm";
-import { PricingCompetitorReview } from "@/components/PricingCompetitorReview";
+import { PricingResultCard } from "@/components/PricingResultCard";
 import { PricingResetButton } from "@/components/PricingResetButton";
 import { Card } from "@/components/ui";
 import { redirect } from "next/navigation";
@@ -31,7 +31,6 @@ export default async function PricingPage() {
   const results = latestRun?.results ?? [];
   const okResults = results.filter((item) => item.status === "ok");
   const suggestedPrices = okResults.map((item) => item.suggestedPrice).filter((value): value is number => typeof value === "number");
-  const competitorAverages = okResults.map((item) => item.competitorAverage).filter((value): value is number => typeof value === "number");
 
   return (
     <AppShell>
@@ -64,61 +63,18 @@ export default async function PricingPage() {
 
         {latestRun && (
           <>
-            <div className="mb-6 grid gap-4 sm:grid-cols-2 xl:grid-cols-6">
+            <div className="mb-6 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
               <SummaryCard label="Produtos" value={results.length} />
               <SummaryCard label="OK" value={latestRun.okRows} />
               <SummaryCard label="Falhas" value={latestRun.errorRows} />
               <SummaryCard label="Preco sugerido medio" value={money(average(suggestedPrices))} />
-              <SummaryCard label="Media concorrente" value={money(average(competitorAverages))} />
-              <SummaryCard label="Status" value={latestRun.status} />
             </div>
 
-            <Card className="p-5">
-              <div className="max-h-[520px] overflow-auto rounded-md border border-slate-200">
-                <table className="w-full min-w-[1260px] text-left text-sm">
-                  <thead className="bg-slate-100 text-xs uppercase text-slate-500">
-                    <tr>
-                      <th className="px-3 py-2">Linha</th>
-                      <th className="px-3 py-2">Produto</th>
-                      <th className="px-3 py-2">SKU</th>
-                      <th className="px-3 py-2">Custo</th>
-                      <th className="px-3 py-2">Atual</th>
-                      <th className="px-3 py-2">Sugerido</th>
-                      <th className="px-3 py-2">Media concorrente</th>
-                      <th className="px-3 py-2">Conc.</th>
-                      <th className="px-3 py-2">Taxa ML</th>
-                      <th className="px-3 py-2">Frete</th>
-                      <th className="px-3 py-2">Margem</th>
-                      <th className="px-3 py-2">Comparacao</th>
-                      <th className="px-3 py-2">Erro</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-100">
-                    {results.map((item) => (
-                      <tr key={item.id}>
-                        <td className="px-3 py-2">{item.rowNumber ?? "-"}</td>
-                        <td className="px-3 py-2">
-                          <div className="font-medium">{item.productName}</div>
-                          <div className="text-xs text-slate-500">{item.categoryName || item.categoryId || "-"}</div>
-                          <PricingCompetitorReview productResultId={item.id} productName={item.productName} competitors={item.competitors} />
-                        </td>
-                        <td className="px-3 py-2">{item.sku || "-"}</td>
-                        <td className="px-3 py-2">{money(item.cost)}</td>
-                        <td className="px-3 py-2">{money(item.currentPrice)}</td>
-                        <td className="px-3 py-2 font-semibold">{money(item.suggestedPrice)}</td>
-                        <td className="px-3 py-2">{money(item.competitorAverage)}</td>
-                        <td className="px-3 py-2">{item.competitorCount}</td>
-                        <td className="px-3 py-2">{formatPercent(item.marketplaceFeePercent)}</td>
-                        <td className="px-3 py-2">{money(item.shippingCostAmount)}</td>
-                        <td className="px-3 py-2">{formatPercent(item.desiredMarginPercent)}</td>
-                        <td className="px-3 py-2">{item.competitivenessStatus || "-"}</td>
-                        <td className="px-3 py-2 text-red-700">{item.error || "-"}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            </Card>
+            <div className="grid gap-3 xl:grid-cols-2">
+              {results.map((item) => (
+                <PricingResultCard key={item.id} result={item} />
+              ))}
+            </div>
           </>
         )}
       </div>
@@ -137,10 +93,6 @@ function SummaryCard({ label, value }: { label: string; value: React.ReactNode }
 
 function average(values: number[]) {
   return values.length ? values.reduce((sum, value) => sum + value, 0) / values.length : null;
-}
-
-function formatPercent(value?: number | null) {
-  return typeof value === "number" ? `${value.toFixed(2).replace(".", ",")}%` : "-";
 }
 
 export const dynamic = "force-dynamic";
