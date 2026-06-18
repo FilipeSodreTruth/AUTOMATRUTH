@@ -12,6 +12,7 @@ export type RankingListing = {
 export type RankingItem = {
   position: number;
   catalogProductId: string | null;
+  categoryId: string | null;
   name: string;
   brand: string | null;
   imageUrl: string | null;
@@ -49,7 +50,7 @@ export async function searchBestsellers(niche: string, limit = 12): Promise<Rank
     .slice(0, limit)
     .map((entry: any) => ({ id: String(entry.id), type: String(entry.type), position: Number(entry.position) || 0 }));
 
-  const resolved = await Promise.all(entries.map((entry: { id: string; type: string; position: number }) => resolveHighlight(entry)));
+  const resolved = await Promise.all(entries.map((entry: { id: string; type: string; position: number }) => resolveHighlight(entry, categoryId)));
   const items = resolved.filter((item): item is RankingItem => item !== null);
   items.sort((a, b) => a.position - b.position);
   return { niche, categoryId, categoryName, items };
@@ -70,7 +71,7 @@ function listingsFromPricing(pricing: Awaited<ReturnType<typeof fetchCompetitorP
   }));
 }
 
-async function resolveHighlight(entry: { id: string; type: string; position: number }): Promise<RankingItem | null> {
+async function resolveHighlight(entry: { id: string; type: string; position: number }, categoryId: string): Promise<RankingItem | null> {
   if (entry.type === "PRODUCT") {
     const [detail, pricing] = await Promise.all([
       meliFetch(`https://api.mercadolibre.com/products/${entry.id}`),
@@ -81,6 +82,7 @@ async function resolveHighlight(entry: { id: string; type: string; position: num
     return {
       position: entry.position,
       catalogProductId: entry.id,
+      categoryId,
       name: body?.name ?? "Produto sem titulo",
       brand: attrBrand(body?.attributes),
       imageUrl: body?.pictures?.[0]?.url ?? body?.pictures?.[0]?.secure_url ?? null,
@@ -103,6 +105,7 @@ async function resolveHighlight(entry: { id: string; type: string; position: num
   return {
     position: entry.position,
     catalogProductId: catalogId,
+    categoryId,
     name: body?.name ?? "Produto sem titulo",
     brand: attrBrand(body?.attributes),
     imageUrl: body?.pictures?.[0]?.secure_url ?? body?.pictures?.[0]?.url ?? null,
