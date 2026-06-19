@@ -50,12 +50,14 @@ export function ProductImagesPanel({ productId, productName, images: initialImag
   const [refreshing, setRefreshing] = useState(false);
   const [downloading, setDownloading] = useState(false);
 
-  const bySlot = new Map(images.map((image) => [image.slot, image]));
-  const generated = images.length;
-  const approved = images.filter((image) => image.status === "approved").length;
-  const downloadable = images.filter((image) => image.publicUrl);
+  // Rejeitada nao aparece mais: o slot volta a "sera gerada pelo robo".
+  const visible = images.filter((image) => image.status !== "rejected");
+  const bySlot = new Map(visible.map((image) => [image.slot, image]));
+  const generated = visible.length;
+  const approved = visible.filter((image) => image.status === "approved").length;
+  const downloadable = visible.filter((image) => image.publicUrl);
   // Completo = 4 imagens e nenhuma ainda gerando -> nao precisa mais ficar atualizando sozinho.
-  const complete = generated >= 4 && images.every((image) => image.status !== "generating");
+  const complete = generated >= 4 && visible.every((image) => image.status !== "generating");
 
   const refresh = useCallback(async () => {
     setRefreshing(true);
@@ -82,6 +84,10 @@ export function ProductImagesPanel({ productId, productName, images: initialImag
   async function setStatus(slot: string, status: "approved" | "rejected") {
     setBusySlot(slot);
     setMessage(null);
+    // Rejeitada some na hora (otimista); o robo refaz na proxima rodada.
+    if (status === "rejected") {
+      setImages((prev) => prev.map((image) => (image.slot === slot ? { ...image, status: "rejected" } : image)));
+    }
     try {
       const response = await fetch(`/api/products/${productId}/images`, {
         method: "PATCH",

@@ -15,7 +15,22 @@ type ProductWithDecision = ProductReview & {
   decisions?: Array<ReviewDecision & { candidate: MercadoLivreCandidate | null }>;
   candidates?: MercadoLivreCandidate[];
   aiGenerations?: AiGeneration[];
+  images?: Array<{ status: string }>;
 };
+
+// Status da geracao de imagens (robo Codex) por produto. Rejeitadas nao contam
+// (voltam pra fila do robo). Espelha a contagem da galeria do produto.
+function imageBadge(images?: Array<{ status: string }>) {
+  const visible = (images ?? []).filter((i) => i.status !== "rejected");
+  const generating = visible.filter((i) => i.status === "generating").length;
+  const generated = visible.filter((i) => i.status === "approved" || i.status === "pending_review").length;
+  const approved = visible.filter((i) => i.status === "approved").length;
+  if (generating > 0) return { text: `Imagens: gerando (${generated}/4)`, className: "bg-sky-100 text-sky-700" };
+  if (generated === 0) return { text: "Imagens: nenhuma", className: "bg-slate-100 text-slate-500" };
+  if (approved >= 4) return { text: "Imagens: 4/4 aprovadas", className: "bg-emerald-100 text-emerald-700" };
+  if (approved > 0) return { text: `Imagens: ${approved}/4 aprovadas`, className: "bg-amber-100 text-amber-700" };
+  return { text: `Imagens: ${generated}/4 a revisar`, className: "bg-amber-100 text-amber-700" };
+}
 
 export function DashboardProductGrid({ products }: { products: ProductWithDecision[] }) {
   const [activeModalId, setActiveModalId] = useState<string | null>(null);
@@ -254,6 +269,10 @@ export function DashboardProductGrid({ products }: { products: ProductWithDecisi
                         <span className="text-xs font-semibold text-red-700">{product.prohibitedMarketplaces.split(",").join(" e ")}</span>
                       )}
                       {showAiBadge && <span className="inline-flex rounded-full bg-emerald-100 px-2.5 py-1 text-xs font-semibold text-emerald-800">{aiBadgeLabel}</span>}
+                      {(() => {
+                        const img = imageBadge(product.images);
+                        return <span className={`inline-flex rounded-full px-2.5 py-1 text-xs font-semibold ${img.className}`}>{img.text}</span>;
+                      })()}
                       {message && <span className={message.type === "error" ? "text-xs font-medium text-red-700" : "text-xs font-medium text-emerald-700"}>{message.text}</span>}
                     </div>
                   </td>

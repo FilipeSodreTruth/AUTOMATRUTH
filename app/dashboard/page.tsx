@@ -31,7 +31,8 @@ export default async function DashboardPage() {
           include: { candidate: true }
         },
         candidates: { orderBy: [{ score: "desc" }, { createdAt: "desc" }], take: 1 },
-        aiGenerations: { orderBy: { createdAt: "desc" }, take: 1 }
+        aiGenerations: { orderBy: { createdAt: "desc" }, take: 1 },
+        images: { select: { status: true } }
       }
     }),
     prisma.productReview.groupBy({ by: ["status"], _count: { _all: true }, where: inProject }),
