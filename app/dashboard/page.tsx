@@ -1,6 +1,7 @@
 import { AlertTriangle } from "lucide-react";
 import { redirect } from "next/navigation";
 import { AppShell } from "@/components/AppShell";
+import { BulkEnrichButton } from "@/components/BulkEnrichButton";
 import { RobotImagesPanel } from "@/components/RobotImagesPanel";
 import { WorkflowActions } from "@/components/dashboard/WorkflowActions";
 import { DashboardProductGrid } from "@/components/dashboard/DashboardProductGrid";
@@ -113,6 +114,9 @@ export default async function DashboardPage() {
       </div>
       <WorkflowActions firstPendingId={firstPending?.id} readyForAi={readyForAi} generatedCount={generatedCount} projectName={project.name} />
       <RobotImagesPanel />
+      <div className="mb-6 flex justify-end">
+        <BulkEnrichButton products={products.map((p) => ({ id: p.id, name: p.originalName }))} />
+      </div>
       <DashboardProductGrid products={products} />
     </AppShell>
   );

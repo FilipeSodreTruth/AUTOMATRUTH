@@ -205,6 +205,7 @@ Painel **"SEO do titulo"** na pagina do produto (`components/SeoTitlePanel.tsx`,
 - `lib/enrich-product.ts`: `FIELDS` (coluna canonica + aliases + nomes de atributo ML + chave IA + tipo text/weight/dim). `computeEnrichmentProposal(id)` (dry-run: nao grava) le candidato vinculado -> `attrsFromCandidate` -> `matchMl`; resto vai pra `estimateWithAi` (OpenRouter, mesmo padrao do ai-copy, max 300 tokens). `applyEnrichment(id, accepted[])` grava na coluna canonica + escalar (brand/gtin/ncm) + `enrichedFields` (procedencia), e seta tambem `Peso (g)` quando preenche peso liquido (a precificacao le em gramas). NUNCA sobrescreve valor ja presente.
 - `app/api/products/[id]/enrich/route.ts`: GET = proposta (com auth `canAccessProject`), POST `{accepted}` = aplica.
 - `components/EnrichMissingPanel.tsx` (na pagina do produto): botao "Analisar campos vazios" -> lista com checkbox + selo "do anuncio" / "~ estimado (IA)" -> "Aplicar selecionados". `router.refresh()` apos aplicar.
+- `components/BulkEnrichButton.tsx` (dashboard): preenche em LOTE percorrendo os produtos do projeto, um por requisicao (evita timeout da IA), com progresso e "Parar". Auto-aplica proposta (anuncio + IA); estimativas ficam marcadas para revisao.
 - Schema: `ProductReview.enrichedFields String?` (JSON `{ "<coluna>": "anuncio" | "ia" }`), migration `20260618190000_product_enriched_fields` (aplicada em prod).
 
 ## Importacao de planilha
