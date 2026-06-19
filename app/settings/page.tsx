@@ -1,6 +1,7 @@
 import { redirect } from "next/navigation";
 import { AppShell } from "@/components/AppShell";
 import { AuditLogPanel } from "@/components/AuditLogPanel";
+import { IntegrationsPanel } from "@/components/IntegrationsPanel";
 import { SettingsForm } from "@/components/SettingsForm";
 import { UsersPanel } from "@/components/UsersPanel";
 import { prisma } from "@/lib/prisma";
@@ -28,6 +29,7 @@ export default async function SettingsPage() {
         <p className="mt-1 text-sm text-slate-600">Configure webhooks do n8n, limites de titulo e regras de score.</p>
       </div>
       <div className="grid gap-6">
+        <IntegrationsPanel />
         {isAdmin(user) && (
           <UsersPanel
             users={users.map((row) => ({
