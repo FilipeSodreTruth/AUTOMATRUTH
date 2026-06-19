@@ -154,9 +154,10 @@ export function buildBlingRow(product: ExportProduct, parentPrice: unknown = "",
     Volumes: "",
     "Descrição Curta": isVariation ? "" : description,
     "Cross-Docking": "",
-    // Fotos aprovadas (Supabase) separadas por virgula; o Bling baixa/referencia
-    // pela URL na importacao. Variacao nao tem imagem propria gerada.
-    "URL Imagens Externas": isVariation ? "" : approvedImageLinks(product.images ?? []).join(","),
+    // Fotos aprovadas (Supabase) separadas por BARRA VERTICAL "|" (separador do
+    // Bling para multiplas imagens; virgula NAO funciona). Variacao nao tem
+    // imagem propria gerada.
+    "URL Imagens Externas": isVariation ? "" : approvedImageLinks(product.images ?? []).join("|"),
     "Link Externo": "",
     "Meses Garantia no Fornecedor": "",
     // "Não": cada variacao usa o proprio preco/GTIN/peso da planilha,
