@@ -77,19 +77,21 @@ export function buildBlingCsv(products: ExportProduct[]) {
   // nome, usado para derivar o atributo da variacao por diferenca.
   let parentPrice: unknown = "";
   let parentName = "";
+  let parentClone = false;
   const rows = products.map((product) => {
     if (product.relationType !== "variation") {
       const sheet = fromJsonString<Record<string, any>>(product.rawSpreadsheetData, {});
       parentPrice = product.price ?? sheet.Pre\u00E7o ?? sheet["Pre\u00E7o"] ?? "";
       parentName = product.originalName ?? "";
+      parentClone = Boolean(product.cloneParentData);
     }
-    return buildBlingRow(product, parentPrice, parentName);
+    return buildBlingRow(product, parentPrice, parentName, parentClone);
   });
   const lines = [BLING_COLUMNS, ...rows].map((row) => row.map(csvCell).join(";"));
   return `\uFEFF${lines.join("\n")}`;
 }
 
-export function buildBlingRow(product: ExportProduct, parentPrice: unknown = "", parentName = "") {
+export function buildBlingRow(product: ExportProduct, parentPrice: unknown = "", parentName = "", parentClone = false) {
   const sheet = fromJsonString<Record<string, any>>(product.rawSpreadsheetData, {});
   const ai = product.aiGenerations[0];
   const decision = product.decisions[0];
@@ -160,9 +162,9 @@ export function buildBlingRow(product: ExportProduct, parentPrice: unknown = "",
     "URL Imagens Externas": isVariation ? "" : approvedImageLinks(product.images ?? []).join("|"),
     "Link Externo": "",
     "Meses Garantia no Fornecedor": "",
-    // "Não": cada variacao usa o proprio preco/GTIN/peso da planilha,
-    // em vez de herdar os dados do pai.
-    "Clonar dados do pai": isVariation ? "Não" : "",
+    // Variacao: herda do toggle do PAI (definido no dashboard). Padrao "Não"
+    // (cada variacao usa o proprio preco/GTIN/peso); "Sim" clona os dados do pai.
+    "Clonar dados do pai": isVariation ? (parentClone ? "Sim" : "Não") : "",
     "Condição do Produto": sheet.Condicao || "Novo",
     "Frete Grátis": "",
     "Número FCI": "",

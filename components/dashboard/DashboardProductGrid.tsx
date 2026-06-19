@@ -40,6 +40,17 @@ export function DashboardProductGrid({ products }: { products: ProductWithDecisi
   const [instructions, setInstructions] = useState<Record<string, string>>({});
   const [messages, setMessages] = useState<Record<string, { type: "success" | "error"; text: string }>>({});
   const [statusOverrides, setStatusOverrides] = useState<Record<string, string>>({});
+  const [cloneOverrides, setCloneOverrides] = useState<Record<string, boolean>>({});
+
+  async function toggleClone(productId: string, next: boolean) {
+    setCloneOverrides((prev) => ({ ...prev, [productId]: next }));
+    const res = await fetch(`/api/products/${productId}/clone-parent`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ cloneParentData: next })
+    });
+    if (!res.ok) setCloneOverrides((prev) => ({ ...prev, [productId]: !next })); // reverte se falhar
+  }
   // Ordem padrao: confirmado -> texto gerado -> ML pulado -> pendente (clique no cabecalho inverte).
   const [statusOrderAsc, setStatusOrderAsc] = useState(true);
   // Filtro de status (estilo Notion): status nesta lista ficam ESCONDIDOS.
@@ -272,6 +283,22 @@ export function DashboardProductGrid({ products }: { products: ProductWithDecisi
                       {(() => {
                         const img = imageBadge(product.images);
                         return <span className={`inline-flex rounded-full px-2.5 py-1 text-xs font-semibold ${img.className}`}>{img.text}</span>;
+                      })()}
+                      {product.relationType === "parent" && (() => {
+                        const clone = cloneOverrides[product.id] ?? Boolean(product.cloneParentData);
+                        return (
+                          <button
+                            type="button"
+                            onClick={() => toggleClone(product.id, !clone)}
+                            title="Define a coluna 'Clonar dados do pai' do export Bling para as variacoes deste produto"
+                            className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-semibold ${
+                              clone ? "border-blue-300 bg-blue-50 text-blue-700" : "border-slate-300 bg-white text-slate-600"
+                            }`}
+                          >
+                            <span className={`inline-block h-2 w-2 rounded-full ${clone ? "bg-blue-600" : "bg-slate-400"}`} />
+                            Clonar dados do pai: {clone ? "Sim" : "Não"}
+                          </button>
+                        );
                       })()}
                       {message && <span className={message.type === "error" ? "text-xs font-medium text-red-700" : "text-xs font-medium text-emerald-700"}>{message.text}</span>}
                     </div>
