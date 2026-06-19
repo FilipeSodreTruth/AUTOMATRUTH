@@ -43,10 +43,6 @@ function firstFilled(...values: unknown[]) {
   return null;
 }
 
-function stripHtml(html: string) {
-  return html.replace(/<[^>]+>/g, " ").replace(/&nbsp;/g, " ").replace(/\s+/g, " ").trim();
-}
-
 // Nome ja no formato de atributos do Bling? Ex.: "Cor:Preto;Tamanho:P".
 function isAttributeFormat(value: unknown) {
   return /^[^:;]{1,20}:[^:;]+(;[^:;]{1,20}:[^:;]+)*$/.test(String(value ?? "").trim());
@@ -137,7 +133,9 @@ export function buildBlingProductPayload(parent: ExportProduct, variations: Expo
     unidade: "UN",
     ...sharedFields(parent, ""),
     ...(marca ? { marca } : {}),
-    ...(html ? { descricaoCurta: stripHtml(html).slice(0, 250), descricaoComplementar: html } : {}),
+    // Descricao COMPLETA nos dois campos: "Descricao Curta (Principal)" e a
+    // "Descricao Complementar" (mesma regra do CSV).
+    ...(html ? { descricaoCurta: html, descricaoComplementar: html } : {}),
     ...(links.length ? { midia: { imagens: { externas: links.map((link) => ({ link })) } } } : {})
   };
 
