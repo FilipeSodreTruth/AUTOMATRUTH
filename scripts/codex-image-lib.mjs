@@ -167,19 +167,34 @@ export function buildPrompt(img, { title = "Produto", desc = "", imageCount = 1 
         "",
       ]
     : [];
+  // So as imagens COM grafismo (2 e 3) precisam da base de conhecimento completa
+  // (estrategia, categorias, personas, copy) para decidir a arte e os textos.
+  // As fotos puras (1 fundo branco e 4 ambientada) nao levam esse bloco: economiza
+  // ~25k chars/imagem. A #4 recebe so a ambientacao compacta por categoria.
+  const isGraphics = Boolean(img.withGraphics);
+  const header = isGraphics
+    ? [
+        "Voce e um Agente Profissional de Criativos para Marketplace, especialista em imagens de alta conversao para Mercado Livre/Shopee/Amazon.",
+        "Use a BASE DE CONHECIMENTO abaixo (a mesma do agente original) para ANALISAR este produto pela foto + descricao e DECIDIR a direcao de arte ESPECIFICA dele: tipo de compra, categoria, DNA visual, cor de destaque da marca, TEMA/mundo do produto, beneficios, objecoes, personas, cena/composicao e copy. A base e CONDICIONAL: aplique so o que combina com ESTE produto (um eletronico/ferramenta/cosmetico NAO leva estilo de brinquedo). Use o proprio logo/marca do produto da embalagem; nao inventar marcas de terceiros. Depois gere ESTA imagem aplicando a sua analise.",
+        "",
+        "===== BASE DE CONHECIMENTO (use para decidir, nao copie literalmente) =====",
+        KNOWLEDGE,
+        ...(COPY_KNOWLEDGE ? ["\n=====\n", COPY_KNOWLEDGE] : []),
+        "===== FIM DA BASE DE CONHECIMENTO =====",
+        "",
+      ]
+    : [
+        "Voce e um fotografo de produto profissional para marketplace. Gere UMA foto fotorrealista do produto, 100% fiel a(s) foto(s) de referencia.",
+        "Analise pela foto o tipo de produto e escolha luz, cena e composicao coerentes com a categoria dele. Siga o objetivo abaixo.",
+        "",
+      ];
   return [
-    "Voce e um Agente Profissional de Criativos para Marketplace, especialista em imagens de alta conversao para Mercado Livre/Shopee/Amazon.",
-    "Use a BASE DE CONHECIMENTO abaixo (a mesma do agente original) para ANALISAR este produto pela foto + descricao e DECIDIR a direcao de arte ESPECIFICA dele: tipo de compra, categoria, DNA visual, cor de destaque da marca, TEMA/mundo do produto, beneficios, objecoes, personas, cena/composicao e copy. A base e CONDICIONAL: aplique so o que combina com ESTE produto (um eletronico/ferramenta/cosmetico NAO leva estilo de brinquedo). Use o proprio logo/marca do produto da embalagem; nao inventar marcas de terceiros. Depois gere ESTA imagem aplicando a sua analise.",
-    "",
-    "===== BASE DE CONHECIMENTO (use para decidir, nao copie literalmente) =====",
-    KNOWLEDGE,
-    ...(img.withGraphics && COPY_KNOWLEDGE ? ["\n=====\n", COPY_KNOWLEDGE] : []),
-    "===== FIM DA BASE DE CONHECIMENTO =====",
-    "",
+    ...header,
     `Objetivo desta imagem (${img.label}):`,
     img.objective,
     "",
-    ...(img.withGraphics ? [BRAND_STYLE, ""] : []),
+    ...(isGraphics ? [BRAND_STYLE, ""] : []),
+    ...(img.key === "4-ambientada" ? [CATEGORY_AMBIANCE, ""] : []),
     ...modelBlock,
     FIDELITY,
     "",
