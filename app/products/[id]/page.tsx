@@ -5,6 +5,7 @@ import { StatusBadge } from "@/components/Badges";
 import { canAccessProject } from "@/lib/project-context";
 import { getSessionUser } from "@/lib/session";
 import { MercadoLivreCandidateCard } from "@/components/MercadoLivreCandidateCard";
+import { EnrichMissingPanel } from "@/components/EnrichMissingPanel";
 import { ManualMlLinkPanel } from "@/components/ManualMlLinkPanel";
 import { ProductAiPanel } from "@/components/ProductAiPanel";
 import { ProductImagesPanel } from "@/components/ProductImagesPanel";
@@ -306,6 +307,7 @@ export default async function ProductReviewPage({ params }: { params: Promise<{ 
               }))}
             />
           )}
+          <EnrichMissingPanel productId={product.id} />
           <ManualMlLinkPanel productId={product.id} productName={product.originalName} captureUrl={sheetLink} initialDescription={manualDescription} initialLink={manualLink} />
           <section>
             <h2 className="mb-3 text-base font-semibold">Candidatos Mercado Livre</h2>

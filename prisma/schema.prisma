@@ -99,6 +99,9 @@ model ProductReview {
   rawSpreadsheetData String?
   // Foto de referencia manual (produto SEM anuncio ML): upload/URL para o robo gerar imagens.
   manualPhotoUrl     String?
+  // Procedencia dos campos preenchidos automaticamente (peso, medidas, NCM...).
+  // JSON { "<coluna canonica>": "anuncio" | "ia" } para sinalizar estimativas.
+  enrichedFields     String?
   linkParse          String?
   scoreChosen        Int?
   confidenceLevel    String?

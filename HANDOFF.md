@@ -198,6 +198,15 @@ Painel **"SEO do titulo"** na pagina do produto (`components/SeoTitlePanel.tsx`,
 - **Modo precificacao** (lote, ML): captura concorrentes da busca.
 - **Modo descricao** (ML): SEMPRE hibrido (o automatico foi removido da UI; codigo dormente). Usuario clica "Usar este anuncio" em cada resultado; banner com "Pular produto" e "Capturar este anuncio" em PDPs; captura de descricao+ficha+foto e envio sao automaticos. Anuncio capturado vira `MercadoLivreCandidate` (sourceType `extension`) vinculado; top 10 da busca vira `extension_search`. Botao no dashboard: "Buscar descricoes (baixa confianca)" + "Todos".
 
+## Preencher dados faltantes da planilha (2026-06-18)
+
+- **Objetivo**: completar campos vazios da planilha (peso, medidas, NCM, marca, GTIN) que vieram em branco da importacao.
+- **Fonte (escolha do usuario)**: ficha tecnica do anuncio casado PRIMEIRO; o que faltar, a IA estima e fica marcado como estimado. GTIN nunca e estimado por IA (`noAi`).
+- `lib/enrich-product.ts`: `FIELDS` (coluna canonica + aliases + nomes de atributo ML + chave IA + tipo text/weight/dim). `computeEnrichmentProposal(id)` (dry-run: nao grava) le candidato vinculado -> `attrsFromCandidate` -> `matchMl`; resto vai pra `estimateWithAi` (OpenRouter, mesmo padrao do ai-copy, max 300 tokens). `applyEnrichment(id, accepted[])` grava na coluna canonica + escalar (brand/gtin/ncm) + `enrichedFields` (procedencia), e seta tambem `Peso (g)` quando preenche peso liquido (a precificacao le em gramas). NUNCA sobrescreve valor ja presente.
+- `app/api/products/[id]/enrich/route.ts`: GET = proposta (com auth `canAccessProject`), POST `{accepted}` = aplica.
+- `components/EnrichMissingPanel.tsx` (na pagina do produto): botao "Analisar campos vazios" -> lista com checkbox + selo "do anuncio" / "~ estimado (IA)" -> "Aplicar selecionados". `router.refresh()` apos aplicar.
+- Schema: `ProductReview.enrichedFields String?` (JSON `{ "<coluna>": "anuncio" | "ia" }`), migration `20260618190000_product_enriched_fields` (aplicada em prod).
+
 ## Importacao de planilha
 
 - **Grade editavel tipo Sheets** (`components/SpreadsheetGrid.tsx`, desde 2026-06-13): a fonte de verdade deixou de ser um textarea cru e virou uma lista de linhas canonicas editaveis. Colar/CSV/drag-drop caem direto na grade; da pra editar qualquer celula, colar bloco multi-celula (Ctrl/Cmd+V expande a partir da celula), adicionar/duplicar/remover linha, e alternar "ver como texto" (TSV). Coluna Tipo e dropdown; variacoes aparecem agrupadas (faixa violeta + ↳). Helpers em `lib/spreadsheet-grid.ts` (`parseTableToCanonical` mapeia cabecalho ou cai em posicional; `rowsToTsv`).
