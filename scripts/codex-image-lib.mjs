@@ -33,14 +33,12 @@ const JSON_MODELS = loadJsonModels();
 // produto - em vez de regras fixas/parafraseadas. Arquivos que decidem a estrategia
 // e o estilo por produto/categoria/caso. (modelos-json entra por imagem; copy so
 // nas imagens com texto.)
-const KNOWLEDGE = [
-  "arquivo-8-analise-estrategica.md",
-  "categorias-visuais.md",
-  "arquivo-5-direcao-de-cena.md",
-  "arquivo-7-casos-especiais.md",
-  "personas-e-objecoes.md",
-].map((f) => readKnowledge(f)).filter(Boolean).join("\n\n=====\n\n");
-const COPY_KNOWLEDGE = [readKnowledge("arquivo-6-copy-visual.md"), readKnowledge("checklist-qualidade.md")].filter(Boolean).join("\n\n=====\n\n");
+// Resumo destilado dos 5 arquivos (analise/categorias/direcao-de-cena/casos/
+// personas) - mantem toda a decisao visual e corta o fluxo de chat do agente,
+// que o robo nao usa. Os .md originais ficam no repo para referencia/reversao.
+const KNOWLEDGE = readKnowledge("base-conhecimento-resumo.md");
+// Copy visual; o checklist-qualidade saiu (sobrepoe regras ja embutidas).
+const COPY_KNOWLEDGE = readKnowledge("arquivo-6-copy-visual.md");
 
 // Blocos compartilhados por todas as imagens.
 export const FIDELITY = [
