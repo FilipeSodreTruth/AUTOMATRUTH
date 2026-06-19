@@ -1,5 +1,6 @@
-import { AiGeneration, MercadoLivreCandidate, ProductReview, ReviewDecision } from "@prisma/client";
+import { AiGeneration, MercadoLivreCandidate, ProductImage, ProductReview, ReviewDecision } from "@prisma/client";
 import { normalizeDescriptionHtml } from "@/lib/ai-copy";
+import { approvedImageLinks } from "@/lib/bling-api-export";
 import { fromJsonString } from "@/lib/json";
 
 export const BLING_COLUMNS = [
@@ -68,6 +69,7 @@ type ExportProduct = ProductReview & {
   aiGenerations: AiGeneration[];
   decisions: ReviewDecision[];
   candidates: MercadoLivreCandidate[];
+  images?: ProductImage[];
 };
 
 export function buildBlingCsv(products: ExportProduct[]) {
@@ -152,7 +154,9 @@ export function buildBlingRow(product: ExportProduct, parentPrice: unknown = "",
     Volumes: "",
     "Descrição Curta": isVariation ? "" : description,
     "Cross-Docking": "",
-    "URL Imagens Externas": "",
+    // Fotos aprovadas (Supabase) separadas por virgula; o Bling baixa/referencia
+    // pela URL na importacao. Variacao nao tem imagem propria gerada.
+    "URL Imagens Externas": isVariation ? "" : approvedImageLinks(product.images ?? []).join(","),
     "Link Externo": "",
     "Meses Garantia no Fornecedor": "",
     // "Não": cada variacao usa o proprio preco/GTIN/peso da planilha,

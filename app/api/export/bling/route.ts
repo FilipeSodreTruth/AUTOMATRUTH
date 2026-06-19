@@ -25,7 +25,8 @@ export async function GET() {
     include: {
       aiGenerations: { orderBy: { createdAt: "desc" }, take: 1 },
       decisions: { orderBy: { createdAt: "desc" }, take: 1 },
-      candidates: true
+      candidates: true,
+      images: true
     },
     orderBy: { createdAt: "asc" }
   });
@@ -41,7 +42,8 @@ export async function GET() {
         include: {
           aiGenerations: { orderBy: { createdAt: "desc" }, take: 1 },
           decisions: { orderBy: { createdAt: "desc" }, take: 1 },
-          candidates: true
+          candidates: true,
+          images: true
         },
         orderBy: { createdAt: "asc" }
       })
