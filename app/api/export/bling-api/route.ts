@@ -104,7 +104,7 @@ export async function POST(request: Request) {
       codigo: payload.codigo,
       action: result.action,
       blingId: result.blingId,
-      images: payload.midia?.imagens.externas.length ?? 0,
+      images: payload.midia?.imagens.imagensURL.length ?? 0,
       variations: variations.length,
       stockSet
     });

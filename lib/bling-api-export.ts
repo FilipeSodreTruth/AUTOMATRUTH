@@ -110,7 +110,9 @@ export interface BlingProductPayload {
   marca?: string;
   descricaoCurta?: string;
   descricaoComplementar?: string;
-  midia?: { imagens: { externas: { link: string }[] } };
+  // Bling baixa a imagem da URL e GUARDA INTERNAMENTE (confirmado pelo suporte),
+  // sem precisar do modo "URL de imagens". Campo correto: imagens.imagensURL.
+  midia?: { imagens: { imagensURL: { link: string }[] } };
   variacoes?: Array<{ nome: string; codigo?: string; variacao: { nome: string } } & SharedFields>;
   [key: string]: unknown;
 }
@@ -136,7 +138,7 @@ export function buildBlingProductPayload(parent: ExportProduct, variations: Expo
     // Descricao COMPLETA nos dois campos: "Descricao Curta (Principal)" e a
     // "Descricao Complementar" (mesma regra do CSV).
     ...(html ? { descricaoCurta: html, descricaoComplementar: html } : {}),
-    ...(links.length ? { midia: { imagens: { externas: links.map((link) => ({ link })) } } } : {})
+    ...(links.length ? { midia: { imagens: { imagensURL: links.map((link) => ({ link })) } } } : {})
   };
 
   if (variations.length) {
