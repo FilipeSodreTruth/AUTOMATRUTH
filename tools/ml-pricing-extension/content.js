@@ -5,6 +5,13 @@
   init();
 
   async function init() {
+    // Marcador para o app detectar que a extensao esta instalada (e a versao).
+    try {
+      document.documentElement.setAttribute("data-truth-capture", "2.0.0");
+    } catch {
+      // documentElement indisponivel: ignora
+    }
+
     const params = readHashParams();
 
     // Modo manual: botao "Enviar resultados" para um unico produto.

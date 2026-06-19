@@ -1,8 +1,8 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Chrome, Link as LinkIcon, Save, Search } from "lucide-react";
+import { Chrome, Download, Link as LinkIcon, Save, Search } from "lucide-react";
 import { Button, Card, Input, Textarea } from "@/components/ui";
 
 export function ManualMlLinkPanel({
@@ -26,11 +26,39 @@ export function ManualMlLinkPanel({
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
   const [capturing, setCapturing] = useState(false);
+  // null = ainda verificando; a extensao marca data-truth-capture em toda pagina.
+  const [extInstalled, setExtInstalled] = useState<boolean | null>(null);
+
+  useEffect(() => {
+    let tries = 0;
+    let alive = true;
+    const check = () => {
+      if (!alive) return;
+      if (document.documentElement.getAttribute("data-truth-capture")) {
+        setExtInstalled(true);
+        return;
+      }
+      tries += 1;
+      if (tries >= 6) {
+        setExtInstalled(false);
+        return;
+      }
+      setTimeout(check, 400);
+    };
+    check();
+    return () => {
+      alive = false;
+    };
+  }, []);
 
   // Captura universal: arma a extensao para selecionar a secao de QUALQUER site
   // como fonte deste produto (para itens sem anuncio no Mercado Livre). Abre uma
   // busca do Google com o alvo no hash; a extensao mostra o seletor em todo site.
   async function startCapture() {
+    if (extInstalled === false) {
+      setError("Extensao Truth Capture nao detectada. Baixe e instale abaixo antes de capturar.");
+      return;
+    }
     setCapturing(true);
     setMessage("");
     setError("");
@@ -137,6 +165,22 @@ export function ManualMlLinkPanel({
           Abre o link do produto (planilha ou campo acima) em outra aba; na extensao, clique no bloco com a descricao e ela salva como fonte. Sem link, abre uma busca pelo nome.
         </p>
       </div>
+      {extInstalled === false && (
+        <div className="mt-2 rounded-md border border-amber-200 bg-amber-50 px-3 py-2">
+          <p className="text-xs font-medium text-amber-900">Extensao Truth Capture nao detectada neste navegador.</p>
+          <div className="mt-1.5 flex items-center gap-2">
+            <a
+              href="/api/extension/download"
+              className="inline-flex items-center gap-1.5 rounded-md bg-amber-600 px-2.5 py-1.5 text-xs font-semibold text-white hover:bg-amber-700"
+            >
+              <Download size={14} /> Baixar extensao (.zip)
+            </a>
+            <span className="text-xs text-amber-800">
+              Descompacte, abra <code>chrome://extensions</code>, ative o Modo do desenvolvedor e clique em &quot;Carregar sem compactacao&quot;.
+            </span>
+          </div>
+        </div>
+      )}
       <div className="mt-5 rounded-md border border-slate-200 bg-slate-50 p-4">
         <div className="mb-4 flex items-start gap-3">
           <div className="mt-0.5 inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-md bg-blue-50 text-blue-700">
