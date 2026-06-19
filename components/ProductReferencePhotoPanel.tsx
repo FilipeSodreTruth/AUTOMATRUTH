@@ -14,7 +14,16 @@ export function ProductReferencePhotoPanel({ productId, initialUrl }: { productI
   const [photo, setPhoto] = useState<string | null>(initialUrl);
   const [url, setUrl] = useState("");
   const [busy, setBusy] = useState(false);
+  const [dragging, setDragging] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  function onDrop(e: React.DragEvent) {
+    e.preventDefault();
+    setDragging(false);
+    const file = e.dataTransfer.files?.[0];
+    if (file && file.type.startsWith("image/")) uploadFile(file);
+    else setError("Solte um arquivo de imagem.");
+  }
 
   async function uploadFile(file: File) {
     setBusy(true);
@@ -91,19 +100,32 @@ export function ProductReferencePhotoPanel({ productId, initialUrl }: { productI
         </div>
       )}
 
+      <input
+        ref={fileRef}
+        type="file"
+        accept="image/*"
+        className="hidden"
+        onChange={(e) => e.target.files?.[0] && uploadFile(e.target.files[0])}
+      />
+      <div
+        onClick={() => !busy && fileRef.current?.click()}
+        onDragOver={(e) => {
+          e.preventDefault();
+          setDragging(true);
+        }}
+        onDragLeave={() => setDragging(false)}
+        onDrop={onDrop}
+        className={`mb-2 flex cursor-pointer flex-col items-center justify-center gap-1 rounded-md border-2 border-dashed px-4 py-6 text-center transition-colors ${
+          dragging ? "border-emerald-400 bg-emerald-50" : "border-slate-300 hover:border-slate-400 hover:bg-slate-50"
+        }`}
+      >
+        {busy ? <Loader2 size={18} className="animate-spin text-slate-500" /> : <ImageUp size={18} className="text-slate-500" />}
+        <span className="text-sm font-medium text-slate-700">Arraste a foto aqui ou clique para escolher</span>
+        <span className="text-xs text-slate-400">PNG, JPG ou WEBP</span>
+      </div>
       <div className="flex flex-wrap items-center gap-2">
-        <input
-          ref={fileRef}
-          type="file"
-          accept="image/png,image/jpeg,image/webp"
-          className="hidden"
-          onChange={(e) => e.target.files?.[0] && uploadFile(e.target.files[0])}
-        />
-        <Button onClick={() => fileRef.current?.click()} disabled={busy}>
-          {busy ? <Loader2 size={15} className="animate-spin" /> : <ImageUp size={15} />} Enviar foto
-        </Button>
-        <span className="text-xs text-slate-400">ou</span>
-        <Input value={url} onChange={(e) => setUrl(e.target.value)} placeholder="Cole um link de foto (https://...)" className="h-10 max-w-xs flex-1" />
+        <span className="text-xs text-slate-400">ou cole um link:</span>
+        <Input value={url} onChange={(e) => setUrl(e.target.value)} placeholder="https://..." className="h-10 max-w-xs flex-1" />
         <Button variant="secondary" onClick={saveUrl} disabled={busy || !url.trim()}>Salvar link</Button>
       </div>
       {error && <p className="mt-2 text-sm font-medium text-red-600">{error}</p>}

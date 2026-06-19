@@ -84,7 +84,17 @@ async function processProduct(product) {
 
   const refPath = join(tmp, `${product.id}-ref.img`);
   try {
-    const imgRes = await fetch(product.refImageUrl);
+    // Muitos sites (e o proprio ML) devolvem 403 para download sem cabecalho de
+    // navegador. Mandamos User-Agent + Accept + Referer da origem da imagem.
+    let referer = "";
+    try { referer = new URL(product.refImageUrl).origin + "/"; } catch { /* url invalida */ }
+    const imgRes = await fetch(product.refImageUrl, {
+      headers: {
+        "user-agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36",
+        accept: "image/avif,image/webp,image/png,image/jpeg,image/*,*/*;q=0.8",
+        ...(referer ? { referer } : {})
+      }
+    });
     if (!imgRes.ok) throw new Error(`HTTP ${imgRes.status}`);
     writeFileSync(refPath, Buffer.from(await imgRes.arrayBuffer()));
   } catch (e) {
