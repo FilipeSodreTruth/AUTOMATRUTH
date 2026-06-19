@@ -1,0 +1,154 @@
+import { AiGeneration, MercadoLivreCandidate, ProductImage, ProductReview, ReviewDecision } from "@prisma/client";
+import { normalizeDescriptionHtml } from "@/lib/ai-copy";
+import { fromJsonString } from "@/lib/json";
+
+export type ExportProduct = ProductReview & {
+  aiGenerations: AiGeneration[];
+  decisions: ReviewDecision[];
+  candidates: MercadoLivreCandidate[];
+  images: ProductImage[];
+};
+
+// Ordem dos slots para a foto de capa ser sempre a de fundo branco.
+const SLOT_ORDER = ["1-fundo-branco", "2-especificacoes", "3-avaliacoes", "4-ambientada"];
+
+// Imagens APROVADAS do produto, como links externos para o Bling (capa primeiro).
+export function approvedImageLinks(images: ProductImage[]): string[] {
+  return [...(images || [])]
+    .filter((img) => img.status === "approved" && img.publicUrl)
+    .sort((a, b) => slotIndex(a.slot) - slotIndex(b.slot))
+    .map((img) => img.publicUrl as string);
+}
+
+function slotIndex(slot: string) {
+  const i = SLOT_ORDER.indexOf(slot);
+  return i === -1 ? 99 : i;
+}
+
+// "0,750 kg" / "1.234,56" / 12.5 -> numero. Vazio/zero -> undefined.
+function brNumber(value: unknown): number | undefined {
+  if (typeof value === "number") return Number.isFinite(value) && value > 0 ? value : undefined;
+  let text = String(value ?? "").replace(/[^\d.,-]/g, "").trim();
+  if (!text) return undefined;
+  if (text.includes(".") && text.includes(",")) text = text.replace(/\./g, "").replace(",", ".");
+  else if (text.includes(",")) text = text.replace(",", ".");
+  const n = Number(text);
+  return Number.isFinite(n) && n > 0 ? n : undefined;
+}
+
+function firstFilled(...values: unknown[]) {
+  for (const value of values) {
+    if (value !== null && value !== undefined && String(value).trim() !== "") return value;
+  }
+  return null;
+}
+
+function stripHtml(html: string) {
+  return html.replace(/<[^>]+>/g, " ").replace(/&nbsp;/g, " ").replace(/\s+/g, " ").trim();
+}
+
+// Nome ja no formato de atributos do Bling? Ex.: "Cor:Preto;Tamanho:P".
+function isAttributeFormat(value: unknown) {
+  return /^[^:;]{1,20}:[^:;]+(;[^:;]{1,20}:[^:;]+)*$/.test(String(value ?? "").trim());
+}
+
+function nameDiffFromParent(name: unknown, parentName: string) {
+  const variation = String(name ?? "").trim();
+  const parent = String(parentName ?? "").trim();
+  if (!variation || !parent) return variation;
+  let index = 0;
+  while (index < variation.length && index < parent.length && variation[index].toLowerCase() === parent[index].toLowerCase()) index++;
+  if (index < parent.length * 0.6) return variation;
+  const diff = variation.slice(index).replace(/^[\s\-–—:;,.]+/, "").trim();
+  return diff || variation;
+}
+
+function variationAttribute(name: unknown, parentName: string) {
+  const raw = isAttributeFormat(name) ? String(name).trim() : `Modelo:${nameDiffFromParent(name, parentName)}`;
+  return raw.replace(/\s+/g, " ").trim();
+}
+
+interface SharedFields {
+  preco?: number;
+  gtin?: string;
+  pesoLiquido?: number;
+  pesoBruto?: number;
+  dimensoes?: { largura?: number; altura?: number; profundidade?: number };
+  tributacao?: { ncm: string };
+}
+
+// Campos de medida/identificacao comuns ao produto e a cada variacao.
+function sharedFields(product: ExportProduct, fallbackPrice: unknown): SharedFields {
+  const sheet = fromJsonString<Record<string, any>>(product.rawSpreadsheetData, {});
+  const out: SharedFields = {};
+
+  const preco = brNumber(firstFilled(product.price, sheet["Preço"], sheet.Preco, fallbackPrice));
+  if (preco) out.preco = preco;
+
+  const gtin = String(firstFilled(product.gtin, sheet["GTIN/EAN (Código de Barras)"], sheet.GTIN) ?? "").replace(/\D/g, "");
+  if (gtin) out.gtin = gtin;
+
+  const pl = brNumber(firstFilled(sheet["Peso líquido (Kg)"], sheet.PesoLiquido));
+  if (pl) out.pesoLiquido = pl;
+  const pb = brNumber(firstFilled(sheet["Peso bruto (Kg)"], sheet.PesoBruto, pl));
+  if (pb) out.pesoBruto = pb;
+
+  const largura = brNumber(firstFilled(sheet["Largura do Produto Embalado(cm)"], sheet.Largura));
+  const altura = brNumber(firstFilled(sheet["Altura do Produto Embalado(cm)"], sheet.Altura));
+  const profundidade = brNumber(firstFilled(sheet["Profundidade do produto Embalado(cm)"], sheet.Profundidade, sheet.Comprimento));
+  if (largura || altura || profundidade) out.dimensoes = { largura, altura, profundidade };
+
+  const ncm = String(firstFilled(product.ncm, sheet.NCM) ?? "").replace(/\D/g, "");
+  if (ncm.length >= 8) out.tributacao = { ncm: ncm.slice(0, 8) };
+
+  return out;
+}
+
+export interface BlingProductPayload {
+  nome: string;
+  codigo?: string;
+  tipo: "P";
+  situacao: "A";
+  formato: "S" | "V";
+  unidade: "UN";
+  marca?: string;
+  descricaoCurta?: string;
+  descricaoComplementar?: string;
+  midia?: { imagens: { externas: { link: string }[] } };
+  variacoes?: Array<{ nome: string; codigo?: string; variacao: { nome: string } } & SharedFields>;
+  [key: string]: unknown;
+}
+
+// Monta o corpo do POST/PUT /produtos do Bling para um produto (com suas variacoes).
+export function buildBlingProductPayload(parent: ExportProduct, variations: ExportProduct[] = []): BlingProductPayload {
+  const sheet = fromJsonString<Record<string, any>>(parent.rawSpreadsheetData, {});
+  const ai = parent.aiGenerations[0];
+  const title = (ai?.titleSeo || parent.originalName || "Produto").trim().slice(0, 120);
+  const html = ai?.descriptionHtml ? normalizeDescriptionHtml(ai.descriptionHtml) : "";
+  const marca = String(firstFilled(parent.brand, sheet["Marca do produto"], sheet.Marca) ?? "").trim();
+  const links = approvedImageLinks(parent.images);
+
+  const payload: BlingProductPayload = {
+    nome: title,
+    codigo: parent.sku || String(firstFilled(sheet["Código SKU"], sheet.Codigo) ?? "") || undefined,
+    tipo: "P",
+    situacao: "A",
+    formato: variations.length ? "V" : "S",
+    unidade: "UN",
+    ...sharedFields(parent, ""),
+    ...(marca ? { marca } : {}),
+    ...(html ? { descricaoCurta: stripHtml(html).slice(0, 250), descricaoComplementar: html } : {}),
+    ...(links.length ? { midia: { imagens: { externas: links.map((link) => ({ link })) } } } : {})
+  };
+
+  if (variations.length) {
+    payload.variacoes = variations.map((child) => ({
+      nome: title,
+      codigo: child.sku || undefined,
+      variacao: { nome: variationAttribute(child.originalName, parent.originalName) },
+      ...sharedFields(child, payload.preco)
+    }));
+  }
+
+  return payload;
+}

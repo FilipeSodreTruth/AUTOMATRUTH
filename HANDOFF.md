@@ -103,6 +103,14 @@ Script read-only `scripts/diag-projects.ts` reaudita o estado (projetos vivos, i
 - **Decisao de canal de imagem adiada.** Opcoes: (a) Bling em modo URL hospedando tudo no Supabase; (b) **Olist Tiny** - doc indica que aceita imagem como anexo/arquivo via API v3 (a investigar no Swagger/conta); (c) empurrar foto direto no ML (risco de conflito com sync do Bling). Tiny e o mais promissor para arquivo via API.
 - Conta Bling antiga foi inativada; rodando com conta nova (credenciais no EasyPanel/.env).
 
+### Exportacao DIRETA pro Bling via API (2026-06-18)
+
+- **Objetivo**: cadastrar produtos direto no Bling pela API (criar/atualizar), sem CSV, **com as fotos aprovadas**. O CSV continua existindo (decisao do Filipe: manter os dois).
+- `lib/bling-api-export.ts`: `buildBlingProductPayload(parent, variations[])` monta o corpo de `POST/PUT /produtos` (tipo "P", situacao "A", formato "S" ou "V" com `variacoes[]`), reutilizando o mapeamento do CSV (peso, dimensoes, ncm em `tributacao.ncm`, gtin, marca, descricao em `descricaoComplementar`). `approvedImageLinks(images)` -> `midia.imagens.externas[].link` so com slots **aprovados** (capa = fundo branco).
+- `lib/bling-products.ts`: `findBlingProductIdByCode` (GET /produtos?codigo), `upsertBlingProduct(payload, mode)` (mode `update` = atualiza se SKU existe / cria se nao; tambem `skip`/`create`), `setBlingStock` (best-effort via GET /depositos + POST /estoques operacao "B"; estoque do pai).
+- `app/api/export/bling-api/route.ts`: GET = `{connected, products[]}` exportaveis do projeto; POST `{productId, mode}` exporta UM (pai + variacoes), POST `{finalize, applied}` grava `ExportRecord`. Client-driven (1 produto por request) para nao estourar o limite do Bling nem o timeout.
+- `components/BlingApiExportButton.tsx` (dashboard): checa conexao (se off, mostra "Conectar Bling" -> `/api/bling/oauth/start`); botao "Enviar direto pro Bling (N)" com progresso (criado/atualizado/pulado/erro) e lista de erros. Mantem o "Baixar Bling" (CSV).
+- **CAVEAT das fotos (ver achado de 2026-06-13 acima)**: o payload manda `midia.imagens.externas` (URLs do Supabase), mas o Bling so SALVA imagem por URL se a conta estiver no modo "URLs de imagem". Sem esse modo, a criacao/atualizacao do produto funciona e os DADOS entram, mas as imagens nao sao salvas (retorna 200 sem erro). Decisao do modo de imagem ainda pendente com o cliente.
 ## IA geradora de imagens (Codex) - IMPLEMENTADO (2026-06-13)
 
 Objetivo: gerar fotos de marketplace **em lote**, usando a assinatura ChatGPT/Codex do cliente (sem custo por imagem), nao API paga. **Validado ao vivo** (gerou as 4 imagens fieis ao produto: fone TWS e ar-condicionado Agratto) e funcionando ponta a ponta: confirmar anuncio -> robo gera -> Storage -> galeria.

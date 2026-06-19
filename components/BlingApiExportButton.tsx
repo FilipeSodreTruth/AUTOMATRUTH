@@ -1,0 +1,153 @@
+"use client";
+
+import { useEffect, useRef, useState } from "react";
+import { useRouter } from "next/navigation";
+import { Loader2, Send } from "lucide-react";
+import { Button } from "@/components/ui";
+
+interface QueueItem {
+  id: string;
+  name: string;
+}
+
+// Envia os produtos exportaveis do projeto DIRETO para o Bling via API (cria ou
+// atualiza por SKU, com as imagens aprovadas). Um produto por requisicao para
+// respeitar o limite de chamadas do Bling e evitar timeout.
+export function BlingApiExportButton() {
+  const router = useRouter();
+  const [connected, setConnected] = useState<boolean | null>(null);
+  const [queue, setQueue] = useState<QueueItem[]>([]);
+  const [running, setRunning] = useState(false);
+  const [done, setDone] = useState(0);
+  const [stats, setStats] = useState({ created: 0, updated: 0, skipped: 0, failed: 0 });
+  const [current, setCurrent] = useState("");
+  const [errors, setErrors] = useState<string[]>([]);
+  const [message, setMessage] = useState("");
+  const stopRef = useRef(false);
+
+  async function refresh() {
+    try {
+      const res = await fetch("/api/export/bling-api");
+      const data = await res.json();
+      if (res.ok && data.ok) {
+        setConnected(Boolean(data.connected));
+        setQueue(data.products || []);
+      }
+    } catch {
+      setConnected(false);
+    }
+  }
+
+  useEffect(() => {
+    refresh();
+  }, []);
+
+  async function run() {
+    if (!queue.length) {
+      setMessage("Nenhum produto pronto para exportar (gere as descricoes primeiro).");
+      return;
+    }
+    const ok = window.confirm(
+      `Enviar ${queue.length} produto(s) direto para o Bling? Cria os novos e ATUALIZA os que ja existem (mesmo SKU), com as imagens aprovadas.`
+    );
+    if (!ok) return;
+
+    stopRef.current = false;
+    setRunning(true);
+    setDone(0);
+    setErrors([]);
+    setMessage("");
+    const tally = { created: 0, updated: 0, skipped: 0, failed: 0 };
+    const errs: string[] = [];
+
+    for (let i = 0; i < queue.length; i++) {
+      if (stopRef.current) break;
+      const product = queue[i];
+      setCurrent(product.name);
+      try {
+        const res = await fetch("/api/export/bling-api", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ productId: product.id, mode: "update" })
+        });
+        const data = await res.json().catch(() => ({}));
+        if (res.ok && data.ok) {
+          if (data.action === "created") tally.created++;
+          else if (data.action === "updated") tally.updated++;
+          else tally.skipped++;
+        } else {
+          tally.failed++;
+          errs.push(`${product.name}: ${data.error || `HTTP ${res.status}`}`);
+        }
+      } catch (e) {
+        tally.failed++;
+        errs.push(`${product.name}: ${e instanceof Error ? e.message : "falha de rede"}`);
+      }
+      setDone(i + 1);
+      setStats({ ...tally });
+      setErrors([...errs]);
+    }
+
+    const total = tally.created + tally.updated;
+    if (total > 0) {
+      await fetch("/api/export/bling-api", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ finalize: true, applied: total })
+      }).catch(() => {});
+    }
+
+    setRunning(false);
+    setCurrent("");
+    setMessage(
+      `${stopRef.current ? "Interrompido" : "Concluido ✔"} — ${tally.created} criado(s), ${tally.updated} atualizado(s), ${tally.skipped} pulado(s), ${tally.failed} com erro.`
+    );
+    router.refresh();
+  }
+
+  if (connected === false) {
+    return (
+      <div className="flex flex-col items-end gap-1">
+        <a
+          href="/api/bling/oauth/start"
+          className="inline-flex h-10 items-center gap-2 rounded-md border border-amber-300 bg-amber-50 px-4 text-sm font-medium text-amber-900 hover:bg-amber-100"
+        >
+          <Send size={15} /> Conectar Bling para enviar direto
+        </a>
+        <p className="text-xs text-slate-500">Conecte a conta do Bling uma vez; depois o envio direto fica disponivel.</p>
+      </div>
+    );
+  }
+
+  return (
+    <div className="flex flex-col items-end gap-1">
+      {!running ? (
+        <Button type="button" onClick={run} disabled={connected === null}>
+          <Send size={15} /> Enviar direto pro Bling ({queue.length})
+        </Button>
+      ) : (
+        <div className="flex items-center gap-3">
+          <span className="text-sm text-slate-600">
+            <Loader2 size={14} className="mr-1 inline animate-spin" />
+            {done}/{queue.length} · {stats.created + stats.updated} ok · {stats.failed} erro {current ? `· ${current}` : ""}
+          </span>
+          <Button type="button" variant="ghost" onClick={() => (stopRef.current = true)}>
+            Parar
+          </Button>
+        </div>
+      )}
+      <p className="text-xs text-slate-500">Cria/atualiza por SKU e anexa as imagens aprovadas. Mantem tambem o CSV.</p>
+      {message && <p className="text-xs font-medium text-emerald-700">{message}</p>}
+      {errors.length > 0 && (
+        <details className="mt-1 w-full max-w-md text-right">
+          <summary className="cursor-pointer text-xs font-medium text-red-600">{errors.length} erro(s) — ver</summary>
+          <ul className="mt-1 space-y-0.5 text-left text-xs text-red-700">
+            {errors.slice(0, 20).map((e, i) => (
+              <li key={i}>{e}</li>
+            ))}
+          </ul>
+        </details>
+      )}
+    </div>
+  );
+}
