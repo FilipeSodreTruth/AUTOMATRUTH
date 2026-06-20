@@ -84,7 +84,9 @@ model ExportRecord {
 
 model ProductReview {
   id                 String                    @id @default(cuid())
-  rowId              String                    @unique
+  // rowId NAO e mais unico global: o mesmo produto pode existir em projetos
+  // diferentes como registros independentes. A unicidade e POR PROJETO.
+  rowId              String
   sku                String?
   originalName       String
   normalizedName     String?
@@ -130,6 +132,8 @@ model ProductReview {
   exports            ExportStatus[]
   webhookLogs        WebhookLog[]
   images             ProductImage[]
+
+  @@unique([projectId, rowId])
 }
 
 // Imagem de marketplace gerada pela IA (Codex) para um produto. Uma linha por

@@ -31,7 +31,7 @@ export async function POST(request: Request) {
     const { productData } = buildPersistenceFromResolvedPayload(resolvedPayload);
 
     const product = await prisma.productReview.upsert({
-      where: { rowId: productData.rowId },
+      where: { projectId_rowId: { projectId: project.id, rowId: productData.rowId } },
       create: { ...productData, project: { connect: { id: project.id } }, status: "prohibited", prohibitedMarketplaces: marketplaces, prohibitedReason: reason },
       update: { ...productData, project: { connect: { id: project.id } }, status: "prohibited", prohibitedMarketplaces: marketplaces, prohibitedReason: reason, candidates: { deleteMany: {} } }
     });
@@ -68,7 +68,7 @@ export async function POST(request: Request) {
     const { productData, candidates } = buildPersistenceFromResolvedPayload(resolvedPayload);
 
     const product = await prisma.productReview.upsert({
-      where: { rowId: productData.rowId },
+      where: { projectId_rowId: { projectId: project.id, rowId: productData.rowId } },
       create: { ...productData, project: { connect: { id: project.id } }, candidates: { create: candidates } },
       update: { ...productData, project: { connect: { id: project.id } }, candidates: { deleteMany: {}, create: candidates } },
       include: { candidates: true }
@@ -117,7 +117,7 @@ export async function POST(request: Request) {
   const { productData, candidates } = buildPersistenceFromResolvedPayload(resolvedPayload);
 
   const product = await prisma.productReview.upsert({
-    where: { rowId: productData.rowId },
+    where: { projectId_rowId: { projectId: project.id, rowId: productData.rowId } },
     create: { ...productData, project: { connect: { id: project.id } }, candidates: { create: candidates } },
     update: { ...productData, project: { connect: { id: project.id } }, candidates: { deleteMany: {}, create: candidates } },
     include: { candidates: true }

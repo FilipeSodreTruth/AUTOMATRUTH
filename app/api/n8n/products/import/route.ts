@@ -8,21 +8,22 @@ export async function POST(request: Request) {
   const productData = productDataFromPayload(payload);
   const candidates = candidatesFromPayload(payload);
 
-  const product = await prisma.productReview.upsert({
-    where: { rowId: productData.rowId },
-    create: {
-      ...productData,
-      candidates: { create: candidates }
-    },
-    update: {
-      ...productData,
-      candidates: {
-        deleteMany: {},
-        create: candidates
-      }
-    },
-    include: { candidates: true }
+  // Caminho legado do n8n: produtos sem projeto (projectId null). rowId deixou de
+  // ser unico global, entao busca-e-atualiza no escopo sem projeto (em vez de upsert).
+  const existing = await prisma.productReview.findFirst({
+    where: { rowId: productData.rowId, projectId: null },
+    select: { id: true }
   });
+  const product = existing
+    ? await prisma.productReview.update({
+        where: { id: existing.id },
+        data: { ...productData, candidates: { deleteMany: {}, create: candidates } },
+        include: { candidates: true }
+      })
+    : await prisma.productReview.create({
+        data: { ...productData, candidates: { create: candidates } },
+        include: { candidates: true }
+      });
 
   await prisma.webhookLog.create({
     data: {

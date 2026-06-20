@@ -6,11 +6,10 @@ import { mockImportPayload } from "./mock-payload";
 async function main() {
   const productData = productDataFromPayload(mockImportPayload);
   const candidates = candidatesFromPayload(mockImportPayload);
-  const product = await prisma.productReview.upsert({
-    where: { rowId: productData.rowId },
-    create: { ...productData, candidates: { create: candidates } },
-    update: { ...productData, candidates: { deleteMany: {}, create: candidates } }
-  });
+  const existing = await prisma.productReview.findFirst({ where: { rowId: productData.rowId, projectId: null }, select: { id: true } });
+  const product = existing
+    ? await prisma.productReview.update({ where: { id: existing.id }, data: { ...productData, candidates: { deleteMany: {}, create: candidates } } })
+    : await prisma.productReview.create({ data: { ...productData, candidates: { create: candidates } } });
   await prisma.aiGeneration.create({
     data: {
       productReviewId: product.id,
