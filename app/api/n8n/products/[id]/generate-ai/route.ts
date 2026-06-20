@@ -27,6 +27,19 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
           orderBy: { createdAt: "asc" }
         });
 
+  // Se for uma VARIACAO, herda a fonte do PAI (anuncio/decisao/descricao).
+  const inheritFrom =
+    product.relationType === "variation" && product.parentSku
+      ? await prisma.productReview.findFirst({
+          where: { sku: product.parentSku, relationType: { not: "variation" }, ...(product.projectId ? { projectId: product.projectId } : {}) },
+          include: {
+            decisions: { orderBy: { createdAt: "desc" }, take: 1 },
+            candidates: true,
+            webhookLogs: { where: { type: "curation_resolved" }, orderBy: { createdAt: "desc" }, take: 1 }
+          }
+        })
+      : null;
+
   const prompt = buildProductCopyPrompt(
     product,
     payload.operatorInstruction,
@@ -34,7 +47,8 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
       titleSeo: payload.currentTitleSeo,
       descriptionHtml: payload.currentDescriptionHtml
     },
-    variations.map((variation) => ({ sku: variation.sku, name: variation.originalName }))
+    variations.map((variation) => ({ sku: variation.sku, name: variation.originalName })),
+    inheritFrom
   );
 
   const aiGeneration = await prisma.aiGeneration.create({

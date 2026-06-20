@@ -15,12 +15,17 @@ export function buildProductCopyPrompt(
   product: ProductWithRelations,
   instruction?: string | null,
   currentCopy?: { titleSeo?: string | null; descriptionHtml?: string | null },
-  variations: PromptVariation[] = []
+  variations: PromptVariation[] = [],
+  // Para VARIACAO: o PAI fornece a fonte (anuncio/decisao/atributos/descricao);
+  // a planilha e o nome continuam vindo da propria variacao.
+  inheritFrom?: ProductWithRelations | null
 ) {
-  const decision = product.decisions[0];
+  const sourceProduct = inheritFrom ?? product;
+  const decision = sourceProduct.decisions[0];
   const candidate = decision?.candidateId
-    ? product.candidates.find((item) => item.id === decision.candidateId)
-    : product.candidates[0];
+    ? sourceProduct.candidates.find((item) => item.id === decision.candidateId)
+    : sourceProduct.candidates[0];
+  const inheritedFromName = inheritFrom ? inheritFrom.originalName : "";
   const sheet = fromJsonString<Record<string, unknown>>(product.rawSpreadsheetData, {});
   // Nao enviar URLs (LinkAnuncio/product_link) pra IA: ela minerava o slug da URL
   // e inventava "Modelo"/codigo a partir dele (as vezes transcrito errado, 0->O).
@@ -42,7 +47,7 @@ export function buildProductCopyPrompt(
   const attrs = candidate ? fromJsonString<any[]>(candidate.attributes, []) : [];
   const allowedMlAttrs = decision?.useTechnicalMl === "sim" ? attrs : [];
   const partialMlAttrs = decision?.useTechnicalMl === "parcial" ? attrs.slice(0, 8) : [];
-  const resolvedPayload = latestResolvedPayload(product);
+  const resolvedPayload = latestResolvedPayload(sourceProduct);
   const sourceDescription = String(resolvedPayload?.descricao_do_link ?? "").trim();
   const sourceOrigin = String(resolvedPayload?.descricao_do_link_origem ?? "").trim();
 
@@ -60,7 +65,11 @@ Responda somente JSON valido, sem markdown, no formato:
 
 Objetivo:
 Gerar titulo SEO e descricao HTML que VENDEM o produto, para qualquer nicho/categoria, com seguranca operacional.
-A descricao deve apresentar bem o produto, explicar como ele funciona e para que serve, destacar beneficios e diferenciais, antecipar e remover duvidas e objecoes comuns do comprador, e convencer a comprar - sempre baseada apenas nas informacoes disponiveis (sem inventar).
+A descricao deve apresentar bem o produto, explicar como ele funciona e para que serve, destacar beneficios e diferenciais, antecipar e remover duvidas e objecoes comuns do comprador, e convencer a comprar - sempre baseada apenas nas informacoes disponiveis (sem inventar).${
+    inheritedFromName
+      ? `\n\nESTE PRODUTO E UMA VARIACAO de "${inheritedFromName}". Use o anuncio/fonte do PAI (abaixo) como base do conteudo e gere a descricao ESPECIFICA desta variacao, destacando o diferencial que aparece no nome dela (ex.: cor, tamanho, voltagem). NAO liste as outras variacoes; descreva apenas esta.`
+      : ""
+  }
 
 Postura de venda (vale para qualquer categoria):
 - Escreva como um vendedor experiente daquele tipo de produto: foque no que o cliente ganha (beneficio), nao so no que o produto e (caracteristica). Traduza cada caracteristica em vantagem pratica de uso.

@@ -93,6 +93,19 @@ export default async function DashboardPage() {
     ["Prontos para exportar", (count.ai_approved ?? 0) + (count.ready_to_export ?? 0)]
   ];
 
+  // Variacoes prontas para gerar (pai confirmado, nao clona, variacao sem texto):
+  // entram no contador de "Gerar descricoes" para o botao nao ficar desabilitado.
+  const QUALIFY_DECISIONS = new Set(["confirmed", "partial_reference", "visual_reference", "manual_source"]);
+  const qualifyingParentSkus = new Set(
+    baseProducts
+      .filter((p) => p.relationType === "parent" && !p.cloneParentData && p.sku && QUALIFY_DECISIONS.has(p.decisions[0]?.decision ?? ""))
+      .map((p) => p.sku as string)
+  );
+  const variationsReadyForAi = shownVariations.filter(
+    (v) => v.parentSku && qualifyingParentSkus.has(v.parentSku) && !["ai_generated", "ai_approved"].includes(v.aiGenerations[0]?.status ?? "")
+  ).length;
+  const totalReadyForAi = readyForAi + variationsReadyForAi;
+
   return (
     <AppShell>
       <div className="mb-6">
@@ -136,7 +149,7 @@ export default async function DashboardPage() {
           ))}
         </div>
       </div>
-      <WorkflowActions firstPendingId={firstPending?.id} readyForAi={readyForAi} generatedCount={generatedCount} projectName={project.name} />
+      <WorkflowActions firstPendingId={firstPending?.id} readyForAi={totalReadyForAi} generatedCount={generatedCount} projectName={project.name} />
       <RobotImagesPanel />
       <div className="mb-6 flex flex-wrap items-start justify-end gap-6">
         <BulkEnrichButton products={products.map((p) => ({ id: p.id, name: p.originalName }))} />

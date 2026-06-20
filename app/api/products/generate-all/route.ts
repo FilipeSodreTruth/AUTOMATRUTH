@@ -90,6 +90,55 @@ export async function POST() {
     }
   }
 
+  // Variacoes dos pais que NAO clonam: geram a propria descricao herdando a
+  // fonte do pai (so para pais que ja entraram acima = tem decisao confirmada).
+  const inheritingParents = products.filter((p) => p.relationType === "parent" && !p.cloneParentData && p.sku);
+  for (const parent of inheritingParents) {
+    const childVariations = await prisma.productReview.findMany({
+      where: { parentSku: parent.sku!, relationType: "variation", projectId: project.id },
+      include: {
+        decisions: { orderBy: { createdAt: "desc" }, take: 1 },
+        candidates: true,
+        aiGenerations: { orderBy: { createdAt: "desc" }, take: 1 }
+      },
+      orderBy: { createdAt: "asc" }
+    });
+    for (const variation of childVariations) {
+      const existing = variation.aiGenerations[0];
+      if (existing?.titleSeo && existing?.descriptionHtml && ["ai_generated", "ai_approved"].includes(existing.status)) {
+        results.push({ productReviewId: variation.id, rowId: variation.rowId, skipped: true, reason: "Ja gerado" });
+        continue;
+      }
+      const prompt = buildProductCopyPrompt(
+        variation,
+        "Gerar titulo SEO e descricao HTML da VARIACAO, herdando a fonte do produto pai.",
+        undefined,
+        [],
+        parent
+      );
+      const aiGeneration = await prisma.aiGeneration.create({
+        data: { productReviewId: variation.id, decisionId: parent.decisions[0]?.id || null, promptUsed: prompt, status: "ai_pending" }
+      });
+      await prisma.productReview.update({ where: { id: variation.id }, data: { status: "ai_pending" } });
+      try {
+        const result = await generateCopyWithAi(prompt);
+        await prisma.aiGeneration.update({
+          where: { id: aiGeneration.id },
+          data: { titleSeo: result.titleSeo, descriptionHtml: result.descriptionHtml, rawResponse: result.rawResponse, status: "ai_generated" }
+        });
+        await prisma.productReview.update({ where: { id: variation.id }, data: { status: "ai_generated" } });
+        results.push({ productReviewId: variation.id, rowId: variation.rowId, ok: true });
+      } catch (error) {
+        await prisma.aiGeneration.update({
+          where: { id: aiGeneration.id },
+          data: { rawResponse: JSON.stringify({ error: error instanceof Error ? error.message : "Erro desconhecido" }), status: "ai_rejected" }
+        });
+        await prisma.productReview.update({ where: { id: variation.id }, data: { status: "ai_rejected" } });
+        results.push({ productReviewId: variation.id, rowId: variation.rowId, ok: false, error: error instanceof Error ? error.message : "Erro desconhecido" });
+      }
+    }
+  }
+
   return NextResponse.json({
     ok: true,
     total: products.length,

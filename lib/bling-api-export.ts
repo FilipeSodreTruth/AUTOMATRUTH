@@ -113,7 +113,7 @@ export interface BlingProductPayload {
   // Bling baixa a imagem da URL e GUARDA INTERNAMENTE (confirmado pelo suporte),
   // sem precisar do modo "URL de imagens". Campo correto: imagens.imagensURL.
   midia?: { imagens: { imagensURL: { link: string }[] } };
-  variacoes?: Array<{ nome: string; codigo?: string; variacao: { nome: string } } & SharedFields>;
+  variacoes?: Array<{ nome: string; codigo?: string; variacao: { nome: string }; descricaoCurta?: string; descricaoComplementar?: string } & SharedFields>;
   [key: string]: unknown;
 }
 
@@ -144,12 +144,19 @@ export function buildBlingProductPayload(parent: ExportProduct, variations: Expo
   };
 
   if (variations.length) {
-    payload.variacoes = variations.map((child) => ({
-      nome: title,
-      codigo: child.sku || undefined,
-      variacao: { nome: variationAttribute(child.originalName, parent.originalName) },
-      ...sharedFields(child, payload.preco)
-    }));
+    payload.variacoes = variations.map((child) => {
+      // Variacao sem clonar o pai leva a propria descricao gerada.
+      const childHtml = !parent.cloneParentData && child.aiGenerations[0]?.descriptionHtml
+        ? normalizeDescriptionHtml(child.aiGenerations[0].descriptionHtml)
+        : "";
+      return {
+        nome: title,
+        codigo: child.sku || undefined,
+        variacao: { nome: variationAttribute(child.originalName, parent.originalName) },
+        ...(childHtml ? { descricaoCurta: childHtml, descricaoComplementar: childHtml } : {}),
+        ...sharedFields(child, payload.preco)
+      };
+    });
   }
 
   return payload;

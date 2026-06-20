@@ -139,7 +139,8 @@ export function buildBlingRow(product: ExportProduct, parentPrice: unknown = "",
     "Profundidade do produto": numericOnly(sheet.Profundidade || sheet["Profundidade do produto Embalado(cm)"] || ""),
     "Data Validade": "",
     "Descrição do Produto no Fornecedor": sheet.DescricaoCliente || sheet["Principais informações do produto"] || "",
-    "Descrição Complementar": isVariation ? "" : description,
+    // Variacao SEM clonar o pai usa a PROPRIA descricao gerada; clonando, herda do pai (vazio).
+    "Descrição Complementar": isVariation ? (parentClone ? "" : description) : description,
     "Itens p/ caixa": "",
     "Produto Variação": isVariation ? "Sim" : "Não",
     "Tipo Produção": sheet.Produção || "Própria",
@@ -154,7 +155,7 @@ export function buildBlingRow(product: ExportProduct, parentPrice: unknown = "",
     Marca: product.brand || sheet.Marca || sheet["Marca do produto"] || "",
     CEST: "",
     Volumes: "",
-    "Descrição Curta": isVariation ? "" : description,
+    "Descrição Curta": isVariation ? (parentClone ? "" : description) : description,
     "Cross-Docking": "",
     // Fotos do produto (Supabase) separadas por BARRA VERTICAL "|" (separador do
     // Bling; virgula NAO funciona). Prioriza fotos proprias ("Ja tenho minhas

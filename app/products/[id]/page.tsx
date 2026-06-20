@@ -116,8 +116,27 @@ export default async function ProductReviewPage({ params }: { params: Promise<{ 
   const decisionAllowsAi = ["confirmed", "partial_reference", "visual_reference", "manual_source"].includes(
     latestDecision?.decision ?? ""
   );
-  const canGenerate = decisionAllowsAi || Boolean(sourceDescription);
-  const generateDisabledReason = "Confirme um anuncio ou salve um texto manual antes de gerar a descricao.";
+  // Variacao herda a fonte do PAI: pode gerar quando o pai tem anuncio/fonte confirmada.
+  let inheritedCanGenerate = false;
+  if (product.relationType === "variation" && product.parentSku) {
+    const parent = await prisma.productReview.findFirst({
+      where: { sku: product.parentSku, relationType: { not: "variation" }, ...(product.projectId ? { projectId: product.projectId } : {}) },
+      include: {
+        decisions: { orderBy: { createdAt: "desc" }, take: 1 },
+        webhookLogs: { where: { type: "curation_resolved" }, orderBy: { createdAt: "desc" }, take: 1 }
+      }
+    });
+    if (parent) {
+      const parentAllows = ["confirmed", "partial_reference", "visual_reference", "manual_source"].includes(parent.decisions[0]?.decision ?? "");
+      const parentSource = String(fromJsonString<Record<string, unknown>>(parent.webhookLogs[0]?.payload, {}).descricao_do_link ?? "").trim();
+      inheritedCanGenerate = parentAllows || Boolean(parentSource);
+    }
+  }
+  const canGenerate = decisionAllowsAi || Boolean(sourceDescription) || inheritedCanGenerate;
+  const generateDisabledReason =
+    product.relationType === "variation"
+      ? "Confirme um anuncio (ou texto manual) no produto PAI antes de gerar a descricao desta variacao."
+      : "Confirme um anuncio ou salve um texto manual antes de gerar a descricao.";
   const latestAi = product.aiGenerations[0];
   const photoDescription = htmlToPlainText(latestAi?.descriptionHtml ?? "");
   const photoImageUrls = candidateImageUrls(linkedCandidate);
