@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
 import { ArrowDownUp, Check, ExternalLink, Filter, ImageOff, Loader2, Pencil, Wand2, X } from "lucide-react";
 import { AiGeneration, MercadoLivreCandidate, ProductReview, ReviewDecision } from "@prisma/client";
@@ -57,6 +58,7 @@ function imageBadge(images?: Array<{ status: string }>) {
 }
 
 export function DashboardProductGrid({ products }: { products: ProductWithDecision[] }) {
+  const router = useRouter();
   const [activeModalId, setActiveModalId] = useState<string | null>(null);
   const [saving, setSaving] = useState<Record<string, boolean>>({});
   const [aiAdjusting, setAiAdjusting] = useState<Record<string, boolean>>({});
@@ -73,10 +75,16 @@ export function DashboardProductGrid({ products }: { products: ProductWithDecisi
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ cloneParentData: next })
     });
-    if (!res.ok) setCloneOverrides((prev) => ({ ...prev, [productId]: !next })); // reverte se falhar
+    if (!res.ok) {
+      setCloneOverrides((prev) => ({ ...prev, [productId]: !next })); // reverte se falhar
+      return;
+    }
+    // Re-renderiza a lista: clonar=Sim esconde as variacoes; Nao mostra de novo.
+    router.refresh();
   }
   // Ordem padrao: confirmado -> texto gerado -> ML pulado -> pendente (clique no cabecalho inverte).
-  const [statusOrderAsc, setStatusOrderAsc] = useState(true);
+  // none = ordem natural da planilha (padrao); asc/desc = ordenar por status.
+  const [statusSort, setStatusSort] = useState<"none" | "asc" | "desc">("none");
   // Filtro de status (estilo Notion): status nesta lista ficam ESCONDIDOS.
   const [hiddenStatuses, setHiddenStatuses] = useState<string[]>([]);
   const [filterOpen, setFilterOpen] = useState(false);
@@ -99,16 +107,18 @@ export function DashboardProductGrid({ products }: { products: ProductWithDecisi
 
   const sortedProducts = useMemo(() => {
     const hidden = new Set(hiddenStatuses);
-    const ranked = [...products]
+    const filtered = [...products]
       .filter((product) => !hidden.has(statusOverrides[product.id] ?? product.status))
-      .filter((product) => imageMatches(product, imageFilter))
-      .sort((a, b) => {
-        const rankA = statusOrderRank(statusOverrides[a.id] ?? a.status);
-        const rankB = statusOrderRank(statusOverrides[b.id] ?? b.status);
-        return statusOrderAsc ? rankA - rankB : rankB - rankA;
-      });
-    return ranked;
-  }, [products, statusOverrides, statusOrderAsc, hiddenStatuses, imageFilter]);
+      .filter((product) => imageMatches(product, imageFilter));
+    // "none" = ordem natural da planilha (pai seguido das suas variacoes). O
+    // usuario pode ordenar por status clicando no cabecalho.
+    if (statusSort === "none") return filtered;
+    return filtered.sort((a, b) => {
+      const rankA = statusOrderRank(statusOverrides[a.id] ?? a.status);
+      const rankB = statusOrderRank(statusOverrides[b.id] ?? b.status);
+      return statusSort === "asc" ? rankA - rankB : rankB - rankA;
+    });
+  }, [products, statusOverrides, statusSort, hiddenStatuses, imageFilter]);
 
   const initialDrafts = useMemo(() => {
     const map: Record<string, { titleSeo: string; descriptionHtml: string }> = {};
@@ -230,9 +240,15 @@ export function DashboardProductGrid({ products }: { products: ProductWithDecisi
                 <div className="flex items-center gap-2">
                   <button
                     type="button"
-                    className="inline-flex items-center gap-1 uppercase hover:text-slate-800"
-                    title={statusOrderAsc ? "Ordem: confirmado -> gerado -> pulado -> pendente (clique para inverter)" : "Ordem: pendente -> pulado -> gerado -> confirmado (clique para inverter)"}
-                    onClick={() => setStatusOrderAsc((value) => !value)}
+                    className={`inline-flex items-center gap-1 uppercase hover:text-slate-800 ${statusSort !== "none" ? "text-blue-700" : ""}`}
+                    title={
+                      statusSort === "none"
+                        ? "Ordem da planilha (clique para ordenar por status)"
+                        : statusSort === "asc"
+                          ? "Ordem: confirmado -> gerado -> pulado -> pendente (clique para inverter)"
+                          : "Ordem: pendente -> pulado -> gerado -> confirmado (clique para voltar a ordem da planilha)"
+                    }
+                    onClick={() => setStatusSort((value) => (value === "none" ? "asc" : value === "asc" ? "desc" : "none"))}
                   >
                     Status <ArrowDownUp size={13} />
                   </button>
