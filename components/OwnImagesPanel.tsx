@@ -8,11 +8,11 @@ import { Button, Card } from "@/components/ui";
 // "Ja tenho minhas fotos": sobe as fotos proprias do produto. Quando ha fotos
 // aqui, a IA NAO gera imagens e o export Bling usa estas direto. Fica compacto
 // (colapsado) quando vazio, para nao poluir a pagina.
-export function OwnImagesPanel({ productId, initial }: { productId: string; initial: string[] }) {
+export function OwnImagesPanel({ productId, initial, embedded = false }: { productId: string; initial: string[]; embedded?: boolean }) {
   const router = useRouter();
   const fileRef = useRef<HTMLInputElement>(null);
   const [images, setImages] = useState<string[]>(initial);
-  const [open, setOpen] = useState(initial.length > 0);
+  const [open, setOpen] = useState(embedded || initial.length > 0);
   const [busy, setBusy] = useState(false);
   const [dragging, setDragging] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -60,16 +60,18 @@ export function OwnImagesPanel({ productId, initial }: { productId: string; init
     }
   }
 
-  return (
+  const body = (
     <Card className="p-5">
-      <button type="button" onClick={() => setOpen((v) => !v)} className="flex w-full items-center gap-2 text-left">
-        <ImageUp size={18} className="text-slate-500" />
-        <h2 className="mr-auto text-base font-semibold">Já tenho minhas fotos {images.length > 0 ? `(${images.length})` : "(pular IA)"}</h2>
-        <ChevronDown size={18} className={`text-slate-400 transition-transform ${open ? "rotate-180" : ""}`} />
-      </button>
+      {!embedded && (
+        <button type="button" onClick={() => setOpen((v) => !v)} className="flex w-full items-center gap-2 text-left">
+          <ImageUp size={18} className="text-slate-500" />
+          <h2 className="mr-auto text-base font-semibold">Já tenho minhas fotos {images.length > 0 ? `(${images.length})` : "(pular IA)"}</h2>
+          <ChevronDown size={18} className={`text-slate-400 transition-transform ${open ? "rotate-180" : ""}`} />
+        </button>
+      )}
 
       {open && (
-        <div className="mt-3">
+        <div className={embedded ? "" : "mt-3"}>
           <p className="mb-3 text-sm text-slate-600">
             Suba as fotos finais do produto (4 ou mais). Com fotos aqui, a <strong>IA não gera imagens</strong> para este produto e
             elas vão <strong>direto pro Bling</strong> no envio via API.
@@ -127,4 +129,6 @@ export function OwnImagesPanel({ productId, initial }: { productId: string; init
       )}
     </Card>
   );
+
+  return body;
 }

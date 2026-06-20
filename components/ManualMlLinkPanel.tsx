@@ -28,6 +28,7 @@ export function ManualMlLinkPanel({
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
   const [capturing, setCapturing] = useState(false);
+  const [descSource, setDescSource] = useState<"manual" | "sheet">("manual");
   // null = ainda verificando; a extensao marca data-truth-capture em toda pagina.
   const [extInstalled, setExtInstalled] = useState<boolean | null>(null);
 
@@ -196,28 +197,37 @@ export function ManualMlLinkPanel({
           </div>
         </div>
         <div className="flex items-center justify-between gap-3">
-          <label className="text-xs font-semibold uppercase tracking-wide text-slate-600" htmlFor="external-source-description">
-            Texto encontrado na pagina
-          </label>
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-3">
+            <label className="text-xs font-semibold uppercase tracking-wide text-slate-600" htmlFor="external-source-description">
+              Fonte do texto
+            </label>
             {sheetDescription.trim() && (
-              <Button
-                className="h-9"
-                variant="ghost"
-                onClick={() => {
-                  setDescription(sheetDescription.trim());
-                  setMessage("Descricao da planilha carregada. Revise e clique em Salvar texto manual.");
-                  setError("");
-                }}
-                title="Preenche o texto abaixo com a descricao vinda da planilha"
-              >
-                <FileText size={15} /> Usar descricao da planilha
-              </Button>
+              <div className="inline-flex rounded-lg border border-slate-200 bg-slate-50 p-0.5">
+                <button
+                  type="button"
+                  onClick={() => setDescSource("manual")}
+                  className={`rounded-md px-2.5 py-1 text-xs font-medium ${descSource === "manual" ? "bg-white text-slate-900 shadow-sm" : "text-slate-500"}`}
+                >
+                  Texto manual
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setDescSource("sheet");
+                    setDescription(sheetDescription.trim());
+                    setError("");
+                  }}
+                  className={`inline-flex items-center gap-1 rounded-md px-2.5 py-1 text-xs font-medium ${descSource === "sheet" ? "bg-white text-slate-900 shadow-sm" : "text-slate-500"}`}
+                  title="Usa a descricao que veio da planilha"
+                >
+                  <FileText size={13} /> Da planilha
+                </button>
+              </div>
             )}
-            <Button className="h-9" variant="secondary" onClick={saveDescription} disabled={savingDescription}>
-              <Save size={15} /> {savingDescription ? "Salvando..." : "Salvar texto manual"}
-            </Button>
           </div>
+          <Button className="h-9 shrink-0" variant="secondary" onClick={saveDescription} disabled={savingDescription}>
+            <Save size={15} /> {savingDescription ? "Salvando..." : "Salvar texto manual"}
+          </Button>
         </div>
         <Textarea
           id="external-source-description"

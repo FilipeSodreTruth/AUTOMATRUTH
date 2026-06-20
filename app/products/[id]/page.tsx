@@ -8,9 +8,7 @@ import { MercadoLivreCandidateCard } from "@/components/MercadoLivreCandidateCar
 import { EnrichMissingPanel } from "@/components/EnrichMissingPanel";
 import { ManualMlLinkPanel } from "@/components/ManualMlLinkPanel";
 import { ProductAiPanel } from "@/components/ProductAiPanel";
-import { ProductImagesPanel } from "@/components/ProductImagesPanel";
-import { ProductReferencePhotoPanel } from "@/components/ProductReferencePhotoPanel";
-import { OwnImagesPanel } from "@/components/OwnImagesPanel";
+import { ProductImagesSection } from "@/components/ProductImagesSection";
 import { ProductPhotoGptButton } from "@/components/ProductPhotoGptButton";
 import { ProductSheetDataPanel } from "@/components/ProductSheetDataPanel";
 import { ProductVariationsPanel } from "@/components/ProductVariationsPanel";
@@ -302,29 +300,20 @@ export default async function ProductReviewPage({ params }: { params: Promise<{ 
             announcementDescription={sourceDescription}
             technicalMode={technicalMode}
           />
-          {ownImages.length > 0 ? (
-            // Fotos proprias definidas: a IA nao gera; mostra so as fotos do usuario.
-            <OwnImagesPanel productId={product.id} initial={ownImages} />
-          ) : (
-            <>
-              {!linkedCandidate && (
-                <ProductReferencePhotoPanel productId={product.id} initialUrl={product.manualPhotoUrl} />
-              )}
-              {(linkedCandidate || product.manualPhotoUrl || product.images.length > 0) && (
-                <ProductImagesPanel
-                  productId={product.id}
-                  productName={product.originalName}
-                  images={product.images.map((image) => ({
-                    slot: image.slot,
-                    label: image.label,
-                    status: image.status,
-                    publicUrl: image.publicUrl
-                  }))}
-                />
-              )}
-              <OwnImagesPanel productId={product.id} initial={[]} />
-            </>
-          )}
+          <ProductImagesSection
+            productId={product.id}
+            productName={product.originalName}
+            showReference={!linkedCandidate}
+            referenceInitialUrl={product.manualPhotoUrl}
+            hasGallery={Boolean(linkedCandidate || product.manualPhotoUrl || product.images.length > 0)}
+            galleryImages={product.images.map((image) => ({
+              slot: image.slot,
+              label: image.label,
+              status: image.status,
+              publicUrl: image.publicUrl
+            }))}
+            ownInitial={ownImages}
+          />
           <EnrichMissingPanel productId={product.id} />
           <ManualMlLinkPanel productId={product.id} productName={product.originalName} captureUrl={sheetLink} sheetDescription={sheetProductDescription} initialDescription={manualDescription} initialLink={manualLink} />
           <section>
