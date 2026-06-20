@@ -138,9 +138,6 @@ export default async function ProductReviewPage({ params }: { params: Promise<{ 
   ).trim();
   // Fotos proprias ("Ja tenho minhas fotos"): quando ha, a IA nao gera e o Bling usa estas.
   const ownImages = fromJsonString<string[]>(product.ownImages, []).filter((u) => typeof u === "string" && u.trim());
-  // Produto pai com variacoes E "Clonar dados do pai" marcado: esconde a criacao
-  // de descricao/imagens/candidatos (as variacoes clonam o pai - nao polui aqui).
-  const isCloningParent = product.relationType === "parent" && product.cloneParentData;
   const sheetFields = ([
     ["Nome", product.originalName],
     ["SKU", product.sku],
@@ -249,16 +246,6 @@ export default async function ProductReviewPage({ params }: { params: Promise<{ 
           <ProductVariationsPanel variations={variations} />
         </div>
         <div className="space-y-6">
-          {isCloningParent ? (
-            <section className="rounded-lg border border-slate-200 bg-slate-50 p-5">
-              <h2 className="text-base font-semibold text-slate-900">Produto pai com &ldquo;Clonar dados do pai&rdquo; ativado</h2>
-              <p className="mt-1 text-sm text-slate-600">
-                Para nao poluir, a criacao de descricao, imagens e candidatos fica oculta neste produto pai.
-                Desmarque &ldquo;Clonar dados do pai&rdquo; no dashboard se quiser editar estes dados aqui.
-              </p>
-            </section>
-          ) : (
-          <>
           {(linkedCandidate || sourceDescription) && (
             <section className="rounded-lg border-2 border-emerald-300 bg-emerald-50/60 p-4">
               <h2 className="text-sm font-bold uppercase tracking-wide text-emerald-800">Anuncio em uso no cadastro</h2>
@@ -340,8 +327,6 @@ export default async function ProductReviewPage({ params }: { params: Promise<{ 
             </div>
           </section>
           <ScoreSafetyPanel product={product} candidate={selectedCandidate} />
-          </>
-          )}
           <StatusTimeline decisions={product.decisions} ai={product.aiGenerations} exports={product.exports} />
         </div>
       </div>

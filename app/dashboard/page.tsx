@@ -18,25 +18,45 @@ export default async function DashboardPage() {
   if (!project) redirect("/projects");
   const inProject = { projectId: project.id };
 
-  const [products, counts, firstPending, readyForAi, generatedCount, prohibitedProducts] = await Promise.all([
-    prisma.productReview.findMany({
-      // Variacoes nao entram na fila de curadoria: a revisao (anuncio +
-      // descricao) e feita so no pai, que ja engloba as variacoes.
-      where: { ...inProject, relationType: { not: "variation" } },
-      // asc = mesma ordem da navegacao (prev/next) da pagina do produto: o
-      // primeiro da tela e o primeiro da fila e "proximo" anda pra frente.
-      orderBy: { createdAt: "asc" },
-      include: {
-        decisions: {
-          orderBy: { createdAt: "desc" },
-          take: 1,
-          include: { candidate: true }
-        },
-        candidates: { orderBy: [{ score: "desc" }, { createdAt: "desc" }], take: 1 },
-        aiGenerations: { orderBy: { createdAt: "desc" }, take: 1 },
-        images: { select: { status: true } }
-      }
-    }),
+  const productInclude = {
+    decisions: { orderBy: { createdAt: "desc" as const }, take: 1, include: { candidate: true } },
+    candidates: { orderBy: [{ score: "desc" as const }, { createdAt: "desc" as const }], take: 1 },
+    aiGenerations: { orderBy: { createdAt: "desc" as const }, take: 1 },
+    images: { select: { status: true } }
+  };
+
+  // Pais + produtos simples (asc = mesma ordem da navegacao prev/next).
+  const baseProducts = await prisma.productReview.findMany({
+    where: { ...inProject, relationType: { not: "variation" } },
+    orderBy: { createdAt: "asc" },
+    include: productInclude
+  });
+
+  // Variacoes ENTRAM na fila quando o pai NAO clona ("Clonar dados do pai" = Nao):
+  // cada variacao gera a propria descricao. Pai que clona (Sim) -> so o pai aparece.
+  const nonCloningParentSkus = baseProducts
+    .filter((p) => p.relationType === "parent" && !p.cloneParentData && p.sku)
+    .map((p) => p.sku as string);
+  const shownVariations = nonCloningParentSkus.length
+    ? await prisma.productReview.findMany({
+        where: { ...inProject, relationType: "variation", parentSku: { in: nonCloningParentSkus } },
+        orderBy: { createdAt: "asc" },
+        include: productInclude
+      })
+    : [];
+  const variationsByParentSku = new Map<string, typeof shownVariations>();
+  for (const v of shownVariations) {
+    if (!v.parentSku) continue;
+    variationsByParentSku.set(v.parentSku, [...(variationsByParentSku.get(v.parentSku) ?? []), v]);
+  }
+  // Cada pai seguido das suas variacoes (quando o pai nao clona).
+  const products = baseProducts.flatMap((p) =>
+    p.relationType === "parent" && p.sku && variationsByParentSku.has(p.sku)
+      ? [p, ...(variationsByParentSku.get(p.sku) ?? [])]
+      : [p]
+  );
+
+  const [counts, firstPending, readyForAi, generatedCount, prohibitedProducts] = await Promise.all([
     prisma.productReview.groupBy({ by: ["status"], _count: { _all: true }, where: inProject }),
     prisma.productReview.findFirst({ where: { ...inProject, status: "pending_review" }, orderBy: { createdAt: "asc" }, select: { id: true } }),
     prisma.productReview.count({
