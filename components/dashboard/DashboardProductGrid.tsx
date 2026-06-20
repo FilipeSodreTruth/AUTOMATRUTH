@@ -18,6 +18,30 @@ type ProductWithDecision = ProductReview & {
   images?: Array<{ status: string }>;
 };
 
+// Categoria de imagem do produto (para o filtro do dashboard).
+function imageCategory(product: ProductWithDecision): "own" | "approved" | "review" | "generating" | "none" {
+  if (product.useOwnImages || fromJsonString<string[]>(product.ownImages, []).filter((u) => typeof u === "string" && u.trim()).length) return "own";
+  const visible = (product.images ?? []).filter((i) => i.status !== "rejected");
+  const approved = visible.filter((i) => i.status === "approved").length;
+  const pending = visible.filter((i) => i.status === "pending_review").length;
+  const generating = visible.filter((i) => i.status === "generating").length;
+  if (approved >= 4) return "approved";
+  if (pending > 0 || approved > 0) return "review";
+  if (generating > 0) return "generating";
+  return "none";
+}
+
+function imageMatches(product: ProductWithDecision, filter: string) {
+  if (filter === "all") return true;
+  const c = imageCategory(product);
+  if (filter === "gerada") return c === "review" || c === "approved" || c === "generating";
+  if (filter === "review") return c === "review";
+  if (filter === "approved") return c === "approved";
+  if (filter === "none") return c === "none";
+  if (filter === "own") return c === "own";
+  return true;
+}
+
 // Status da geracao de imagens (robo Codex) por produto. Rejeitadas nao contam
 // (voltam pra fila do robo). Espelha a contagem da galeria do produto.
 function imageBadge(images?: Array<{ status: string }>) {
@@ -56,6 +80,8 @@ export function DashboardProductGrid({ products }: { products: ProductWithDecisi
   // Filtro de status (estilo Notion): status nesta lista ficam ESCONDIDOS.
   const [hiddenStatuses, setHiddenStatuses] = useState<string[]>([]);
   const [filterOpen, setFilterOpen] = useState(false);
+  // Filtro por estado das imagens (ortogonal ao status de texto/curadoria).
+  const [imageFilter, setImageFilter] = useState("all");
 
   // Status presentes na lista (com contagem), na ordem do grid.
   const statusList = useMemo(() => {
@@ -75,13 +101,14 @@ export function DashboardProductGrid({ products }: { products: ProductWithDecisi
     const hidden = new Set(hiddenStatuses);
     const ranked = [...products]
       .filter((product) => !hidden.has(statusOverrides[product.id] ?? product.status))
+      .filter((product) => imageMatches(product, imageFilter))
       .sort((a, b) => {
         const rankA = statusOrderRank(statusOverrides[a.id] ?? a.status);
         const rankB = statusOrderRank(statusOverrides[b.id] ?? b.status);
         return statusOrderAsc ? rankA - rankB : rankB - rankA;
       });
     return ranked;
-  }, [products, statusOverrides, statusOrderAsc, hiddenStatuses]);
+  }, [products, statusOverrides, statusOrderAsc, hiddenStatuses, imageFilter]);
 
   const initialDrafts = useMemo(() => {
     const map: Record<string, { titleSeo: string; descriptionHtml: string }> = {};
@@ -175,6 +202,24 @@ export function DashboardProductGrid({ products }: { products: ProductWithDecisi
 
   return (
     <div className="overflow-hidden rounded-lg border border-slate-200 bg-white shadow-soft">
+      <div className="flex flex-wrap items-center gap-2 border-b border-slate-200 px-4 py-2.5">
+        <span className="text-xs font-medium text-slate-500">Imagens:</span>
+        <select
+          value={imageFilter}
+          onChange={(event) => setImageFilter(event.target.value)}
+          className="rounded-md border border-slate-200 bg-white px-2 py-1 text-xs font-medium text-slate-700"
+        >
+          <option value="all">Todas</option>
+          <option value="gerada">Com IA gerada</option>
+          <option value="review">IA a revisar</option>
+          <option value="approved">IA aprovada (4/4)</option>
+          <option value="none">Sem imagem</option>
+          <option value="own">Minhas fotos</option>
+        </select>
+        {imageFilter !== "all" && (
+          <span className="text-xs text-slate-400">{sortedProducts.length} produto(s)</span>
+        )}
+      </div>
       <div className="overflow-auto">
         <table className="w-full min-w-[1120px] text-left text-sm">
           <thead className="border-b border-slate-200 bg-slate-50 text-xs uppercase text-slate-500">

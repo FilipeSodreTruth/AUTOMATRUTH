@@ -23,7 +23,9 @@ export default async function DashboardPage() {
       // Variacoes nao entram na fila de curadoria: a revisao (anuncio +
       // descricao) e feita so no pai, que ja engloba as variacoes.
       where: { ...inProject, relationType: { not: "variation" } },
-      orderBy: { createdAt: "desc" },
+      // asc = mesma ordem da navegacao (prev/next) da pagina do produto: o
+      // primeiro da tela e o primeiro da fila e "proximo" anda pra frente.
+      orderBy: { createdAt: "asc" },
       include: {
         decisions: {
           orderBy: { createdAt: "desc" },
