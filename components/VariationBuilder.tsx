@@ -33,9 +33,10 @@ export function VariationBuilder({ onAppendRows, onClose }: { onAppendRows: (row
     link: "",
     infos: ""
   });
-  const [attrKeys, setAttrKeys] = useState<string[]>(["Cor"]);
+  // Sem atributo padrao: o usuario escolhe (Cor, Tamanho, Sabor, Voltagem...).
+  const [attrKeys, setAttrKeys] = useState<string[]>([]);
   const [newKey, setNewKey] = useState("");
-  const [rows, setRows] = useState<VariationRow[]>([emptyRow(["Cor"])]);
+  const [rows, setRows] = useState<VariationRow[]>([emptyRow([])]);
   const [gradeValues, setGradeValues] = useState<Record<string, string>>({});
   const [message, setMessage] = useState<{ type: "success" | "error"; text: string } | null>(null);
 
@@ -173,14 +174,24 @@ export function VariationBuilder({ onAppendRows, onClose }: { onAppendRows: (row
           {attrKeys.map((key) => (
             <span key={key} className="inline-flex items-center gap-1 rounded-full bg-slate-100 px-2.5 py-1 text-xs font-semibold text-slate-700">
               {key}
-              {attrKeys.length > 1 && (
-                <button type="button" onClick={() => removeKey(key)} aria-label={`Remover ${key}`}>
-                  <Trash2 size={11} />
-                </button>
-              )}
+              <button type="button" className="text-slate-400 hover:text-red-600" onClick={() => removeKey(key)} aria-label={`Remover ${key}`}>
+                <Trash2 size={11} />
+              </button>
             </span>
           ))}
-          <Input className="h-8 w-32 text-xs" value={newKey} onChange={(e) => setNewKey(e.target.value)} placeholder="Ex.: Tamanho" />
+          {attrKeys.length === 0 && <span className="text-xs text-slate-400">Escolha o atributo (ex.: Cor, Tamanho, Sabor, Voltagem)</span>}
+          <Input
+            className="h-8 w-36 text-xs"
+            value={newKey}
+            onChange={(e) => setNewKey(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter") {
+                e.preventDefault();
+                addKey();
+              }
+            }}
+            placeholder="Ex.: Cor, Tamanho"
+          />
           <Button variant="ghost" className="h-8 px-2 text-xs" onClick={addKey}><Plus size={13} /> Atributo</Button>
         </div>
 

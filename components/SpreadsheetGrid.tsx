@@ -1,7 +1,7 @@
 "use client";
 
 import { useRef, useState } from "react";
-import { ClipboardPaste, Code2, Copy, Eraser, Layers, Plus, Table2, Trash2, Upload } from "lucide-react";
+import { ArrowDownToLine, ClipboardPaste, Code2, Copy, Eraser, Layers, Plus, Table2, Trash2, Upload } from "lucide-react";
 import { REQUIRED_SPREADSHEET_COLUMNS } from "@/lib/spreadsheet";
 import {
   emptyCanonicalRow,
@@ -63,6 +63,14 @@ export function SpreadsheetGrid({ rows, onChange, onSourceChange }: { rows: Shee
 
   function setCell(rowIndex: number, column: string, value: string) {
     onChange(rows.map((row, index) => (index === rowIndex ? { ...row, [column]: value } : row)));
+  }
+
+  // Preenche a coluna desta linha para baixo com o mesmo valor (tipo "puxar"
+  // do Excel). Util para estoque/marca/NCM iguais em varios produtos.
+  function fillDown(rowIndex: number, column: string) {
+    const value = rows[rowIndex]?.[column] ?? "";
+    onChange(rows.map((row, index) => (index >= rowIndex ? { ...row, [column]: value } : row)));
+    setNotice(`"${SHORT_LABELS[column] ?? column}" preenchido para baixo a partir da linha ${rowIndex + 1}.`);
   }
 
   function addRow() {
@@ -230,12 +238,26 @@ export function SpreadsheetGrid({ rows, onChange, onSourceChange }: { rows: Shee
                             {row[column] && !TIPO_OPTIONS.includes(row[column]) && <option value={row[column]}>{row[column]}</option>}
                           </select>
                         ) : (
-                          <input
-                            className="h-8 w-full border-0 bg-transparent px-2 text-sm outline-none focus:bg-blue-50"
-                            value={row[column] ?? ""}
-                            onChange={(event) => setCell(rowIndex, column, event.target.value)}
-                            onPaste={(event) => handleCellPaste(event, rowIndex, colIndex)}
-                          />
+                          <div className="group/cell relative">
+                            <input
+                              className="h-8 w-full border-0 bg-transparent px-2 pr-6 text-sm outline-none focus:bg-blue-50"
+                              value={row[column] ?? ""}
+                              onChange={(event) => setCell(rowIndex, column, event.target.value)}
+                              onPaste={(event) => handleCellPaste(event, rowIndex, colIndex)}
+                            />
+                            {rowIndex < rows.length - 1 && (
+                              <button
+                                type="button"
+                                tabIndex={-1}
+                                onClick={() => fillDown(rowIndex, column)}
+                                title="Preencher esta coluna para baixo com este valor"
+                                aria-label="Preencher para baixo"
+                                className="absolute right-0.5 top-1/2 hidden -translate-y-1/2 rounded p-0.5 text-slate-400 hover:bg-slate-200 hover:text-slate-700 group-hover/cell:block"
+                              >
+                                <ArrowDownToLine size={12} />
+                              </button>
+                            )}
+                          </div>
                         )}
                       </td>
                     ))}
