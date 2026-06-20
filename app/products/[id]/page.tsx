@@ -10,6 +10,7 @@ import { ManualMlLinkPanel } from "@/components/ManualMlLinkPanel";
 import { ProductAiPanel } from "@/components/ProductAiPanel";
 import { ProductImagesPanel } from "@/components/ProductImagesPanel";
 import { ProductReferencePhotoPanel } from "@/components/ProductReferencePhotoPanel";
+import { OwnImagesPanel } from "@/components/OwnImagesPanel";
 import { ProductPhotoGptButton } from "@/components/ProductPhotoGptButton";
 import { ProductSheetDataPanel } from "@/components/ProductSheetDataPanel";
 import { ProductVariationsPanel } from "@/components/ProductVariationsPanel";
@@ -137,6 +138,8 @@ export default async function ProductReviewPage({ params }: { params: Promise<{ 
   const sheetLink = String(
     sheetRaw.LinkAnuncio ?? sheetRaw["Link do Anuncio"] ?? sheetRaw.product_link ?? sourceUrl ?? ""
   ).trim();
+  // Fotos proprias ("Ja tenho minhas fotos"): quando ha, a IA nao gera e o Bling usa estas.
+  const ownImages = fromJsonString<string[]>(product.ownImages, []).filter((u) => typeof u === "string" && u.trim());
   const sheetFields = ([
     ["Nome", product.originalName],
     ["SKU", product.sku],
@@ -155,6 +158,13 @@ export default async function ProductReviewPage({ params }: { params: Promise<{ 
     .map(([label, value]) => ({ label, value: value != null && String(value).trim() !== "" ? String(value) : "" }))
     .filter((field) => field.value);
   const sheetDescription = String(sheetRaw.DescricaoCliente ?? "").trim();
+  // Descricao da planilha (coluna principal) para o botao "Usar descricao da planilha".
+  const sheetProductDescription = String(
+    sheetRaw["Principais informações do produto"] ??
+      sheetRaw["Principais informacoes do produto"] ??
+      sheetRaw.DescricaoCliente ??
+      ""
+  ).trim();
   const announcementAttributes = (fromJsonString<any[]>(linkedCandidate?.attributes, []) || [])
     .map((attr) => ({
       name: String(attr?.name ?? attr?.id ?? "").trim(),
@@ -292,23 +302,31 @@ export default async function ProductReviewPage({ params }: { params: Promise<{ 
             announcementDescription={sourceDescription}
             technicalMode={technicalMode}
           />
-          {!linkedCandidate && (
-            <ProductReferencePhotoPanel productId={product.id} initialUrl={product.manualPhotoUrl} />
-          )}
-          {(linkedCandidate || product.manualPhotoUrl || product.images.length > 0) && (
-            <ProductImagesPanel
-              productId={product.id}
-              productName={product.originalName}
-              images={product.images.map((image) => ({
-                slot: image.slot,
-                label: image.label,
-                status: image.status,
-                publicUrl: image.publicUrl
-              }))}
-            />
+          {ownImages.length > 0 ? (
+            // Fotos proprias definidas: a IA nao gera; mostra so as fotos do usuario.
+            <OwnImagesPanel productId={product.id} initial={ownImages} />
+          ) : (
+            <>
+              {!linkedCandidate && (
+                <ProductReferencePhotoPanel productId={product.id} initialUrl={product.manualPhotoUrl} />
+              )}
+              {(linkedCandidate || product.manualPhotoUrl || product.images.length > 0) && (
+                <ProductImagesPanel
+                  productId={product.id}
+                  productName={product.originalName}
+                  images={product.images.map((image) => ({
+                    slot: image.slot,
+                    label: image.label,
+                    status: image.status,
+                    publicUrl: image.publicUrl
+                  }))}
+                />
+              )}
+              <OwnImagesPanel productId={product.id} initial={[]} />
+            </>
           )}
           <EnrichMissingPanel productId={product.id} />
-          <ManualMlLinkPanel productId={product.id} productName={product.originalName} captureUrl={sheetLink} initialDescription={manualDescription} initialLink={manualLink} />
+          <ManualMlLinkPanel productId={product.id} productName={product.originalName} captureUrl={sheetLink} sheetDescription={sheetProductDescription} initialDescription={manualDescription} initialLink={manualLink} />
           <section>
             <h2 className="mb-3 text-base font-semibold">Candidatos Mercado Livre</h2>
             <div className="space-y-4">

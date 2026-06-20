@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { verifyToken } from "@/lib/auth-token";
 import { candidateImageUrls } from "@/lib/candidate-media";
+import { fromJsonString } from "@/lib/json";
 import { prisma } from "@/lib/prisma";
 
 export const dynamic = "force-dynamic";
@@ -42,6 +43,9 @@ export async function GET(request: NextRequest) {
   const now = Date.now();
   const pending = [];
   for (const product of products) {
+    // "Ja tenho minhas fotos": produto com fotos proprias nao entra na fila da IA.
+    if (fromJsonString<string[]>(product.ownImages, []).filter((u) => typeof u === "string" && u.trim()).length) continue;
+
     // Um slot esta "ocupado" se: aprovado, aguardando revisao, ou generating recente
     // (reivindicado por um robo). Rejeitado ou generating abandonado voltam a faltar.
     const blocked = new Set(

@@ -2,19 +2,21 @@
 
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Chrome, Download, Link as LinkIcon, Save, Search } from "lucide-react";
+import { Chrome, Download, FileText, Link as LinkIcon, Save, Search } from "lucide-react";
 import { Button, Card, Input, Textarea } from "@/components/ui";
 
 export function ManualMlLinkPanel({
   productId,
   productName = "",
   captureUrl = "",
+  sheetDescription = "",
   initialDescription = "",
   initialLink = ""
 }: {
   productId: string;
   productName?: string;
   captureUrl?: string;
+  sheetDescription?: string;
   initialDescription?: string;
   initialLink?: string;
 }) {
@@ -197,9 +199,25 @@ export function ManualMlLinkPanel({
           <label className="text-xs font-semibold uppercase tracking-wide text-slate-600" htmlFor="external-source-description">
             Texto encontrado na pagina
           </label>
-          <Button className="h-9" variant="secondary" onClick={saveDescription} disabled={savingDescription}>
-            <Save size={15} /> {savingDescription ? "Salvando..." : "Salvar texto manual"}
-          </Button>
+          <div className="flex items-center gap-2">
+            {sheetDescription.trim() && (
+              <Button
+                className="h-9"
+                variant="ghost"
+                onClick={() => {
+                  setDescription(sheetDescription.trim());
+                  setMessage("Descricao da planilha carregada. Revise e clique em Salvar texto manual.");
+                  setError("");
+                }}
+                title="Preenche o texto abaixo com a descricao vinda da planilha"
+              >
+                <FileText size={15} /> Usar descricao da planilha
+              </Button>
+            )}
+            <Button className="h-9" variant="secondary" onClick={saveDescription} disabled={savingDescription}>
+              <Save size={15} /> {savingDescription ? "Salvando..." : "Salvar texto manual"}
+            </Button>
+          </div>
         </div>
         <Textarea
           id="external-source-description"

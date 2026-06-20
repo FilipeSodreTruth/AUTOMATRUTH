@@ -156,10 +156,15 @@ export function buildBlingRow(product: ExportProduct, parentPrice: unknown = "",
     Volumes: "",
     "Descrição Curta": isVariation ? "" : description,
     "Cross-Docking": "",
-    // Fotos aprovadas (Supabase) separadas por BARRA VERTICAL "|" (separador do
-    // Bling para multiplas imagens; virgula NAO funciona). Variacao nao tem
-    // imagem propria gerada.
-    "URL Imagens Externas": isVariation ? "" : approvedImageLinks(product.images ?? []).join("|"),
+    // Fotos do produto (Supabase) separadas por BARRA VERTICAL "|" (separador do
+    // Bling; virgula NAO funciona). Prioriza fotos proprias ("Ja tenho minhas
+    // fotos"); senao, as aprovadas da IA. Variacao nao tem imagem propria.
+    "URL Imagens Externas": isVariation
+      ? ""
+      : (fromJsonString<string[]>(product.ownImages, []).filter((u) => typeof u === "string" && u.trim()).length
+          ? fromJsonString<string[]>(product.ownImages, []).filter((u) => typeof u === "string" && u.trim())
+          : approvedImageLinks(product.images ?? [])
+        ).join("|"),
     "Link Externo": "",
     "Meses Garantia no Fornecedor": "",
     // Variacao: herda do toggle do PAI (definido no dashboard). Padrao "Não"

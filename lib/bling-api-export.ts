@@ -124,7 +124,9 @@ export function buildBlingProductPayload(parent: ExportProduct, variations: Expo
   const title = (ai?.titleSeo || parent.originalName || "Produto").trim().slice(0, 120);
   const html = ai?.descriptionHtml ? normalizeDescriptionHtml(ai.descriptionHtml) : "";
   const marca = String(firstFilled(parent.brand, sheet["Marca do produto"], sheet.Marca) ?? "").trim();
-  const links = approvedImageLinks(parent.images);
+  // Fotos proprias ("Ja tenho minhas fotos") tem prioridade; senao, as aprovadas da IA.
+  const own = fromJsonString<string[]>(parent.ownImages, []).filter((u) => typeof u === "string" && u.trim());
+  const links = own.length ? own : approvedImageLinks(parent.images);
 
   const payload: BlingProductPayload = {
     nome: title,
