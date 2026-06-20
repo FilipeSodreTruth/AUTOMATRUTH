@@ -107,6 +107,9 @@ model ProductReview {
   // "Ja tenho minhas fotos": JSON array de URLs proprias. Quando preenchido, o
   // robo NAO gera imagens e o export Bling usa estas fotos direto.
   ownImages          String?
+  // Modo "minhas fotos" ligado: o robo pula este produto MESMO sem fotos ainda
+  // (evita gerar por IA enquanto o usuario nao subiu as proprias).
+  useOwnImages       Boolean  @default(false)
   // Procedencia dos campos preenchidos automaticamente (peso, medidas, NCM...).
   // JSON { "<coluna canonica>": "anuncio" | "ia" } para sinalizar estimativas.
   enrichedFields     String?

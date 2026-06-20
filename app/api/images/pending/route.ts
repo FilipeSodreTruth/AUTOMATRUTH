@@ -43,7 +43,9 @@ export async function GET(request: NextRequest) {
   const now = Date.now();
   const pending = [];
   for (const product of products) {
-    // "Ja tenho minhas fotos": produto com fotos proprias nao entra na fila da IA.
+    // "Ja tenho minhas fotos": se o modo esta ligado (ou ja ha fotos proprias),
+    // o produto NAO entra na fila da IA - mesmo antes de subir as fotos.
+    if (product.useOwnImages) continue;
     if (fromJsonString<string[]>(product.ownImages, []).filter((u) => typeof u === "string" && u.trim()).length) continue;
 
     // Um slot esta "ocupado" se: aprovado, aguardando revisao, ou generating recente

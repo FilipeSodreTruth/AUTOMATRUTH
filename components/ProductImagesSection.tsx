@@ -15,7 +15,8 @@ export function ProductImagesSection({
   referenceInitialUrl,
   hasGallery,
   galleryImages,
-  ownInitial
+  ownInitial,
+  useOwnInitial
 }: {
   productId: string;
   productName: string;
@@ -24,15 +25,29 @@ export function ProductImagesSection({
   hasGallery: boolean;
   galleryImages: ProductImageItem[];
   ownInitial: string[];
+  useOwnInitial: boolean;
 }) {
-  const [mode, setMode] = useState<"ia" | "own">(ownInitial.length > 0 ? "own" : "ia");
+  const [mode, setMode] = useState<"ia" | "own">(useOwnInitial || ownInitial.length > 0 ? "own" : "ia");
+
+  // Salva o modo no produto, para o robo pular (ou voltar a gerar) na hora.
+  function choose(next: "ia" | "own") {
+    setMode(next);
+    fetch(`/api/products/${productId}/image-mode`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ useOwnImages: next === "own" })
+    }).catch(() => {});
+  }
 
   return (
     <div className="space-y-4">
       <div className="inline-flex rounded-lg border border-slate-200 bg-slate-50 p-1">
-        <Toggle active={mode === "ia"} onClick={() => setMode("ia")} icon={<Sparkles size={15} />} label="Gerar com IA" />
-        <Toggle active={mode === "own"} onClick={() => setMode("own")} icon={<Upload size={15} />} label="Já tenho minhas fotos" />
+        <Toggle active={mode === "ia"} onClick={() => choose("ia")} icon={<Sparkles size={15} />} label="Gerar com IA" />
+        <Toggle active={mode === "own"} onClick={() => choose("own")} icon={<Upload size={15} />} label="Já tenho minhas fotos" />
       </div>
+      {mode === "own" && (
+        <p className="-mt-1 text-xs text-emerald-600">Modo ativo: o robô não vai gerar imagens por IA para este produto.</p>
+      )}
 
       {mode === "ia" ? (
         <>

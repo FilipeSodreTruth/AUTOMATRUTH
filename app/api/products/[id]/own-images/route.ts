@@ -54,7 +54,8 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
       images.push(url);
     }
 
-    await prisma.productReview.update({ where: { id }, data: { ownImages: toJsonString(images) } });
+    // Subir fotos proprias garante o modo "minhas fotos" ligado (robo pula).
+    await prisma.productReview.update({ where: { id }, data: { ownImages: toJsonString(images), useOwnImages: true } });
     return NextResponse.json({ ok: true, images });
   } catch (error) {
     return NextResponse.json({ ok: false, error: error instanceof Error ? error.message : "Falha ao salvar as fotos." }, { status: 500 });

@@ -313,6 +313,7 @@ export default async function ProductReviewPage({ params }: { params: Promise<{ 
               publicUrl: image.publicUrl
             }))}
             ownInitial={ownImages}
+            useOwnInitial={product.useOwnImages}
           />
           <EnrichMissingPanel productId={product.id} />
           <ManualMlLinkPanel productId={product.id} productName={product.originalName} captureUrl={sheetLink} sheetDescription={sheetProductDescription} initialDescription={manualDescription} initialLink={manualLink} />
