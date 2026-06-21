@@ -3,8 +3,9 @@
 import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Archive, ArchiveRestore, FolderOpen, FolderPlus, History, Trash2, Undo2 } from "lucide-react";
+import { Archive, ArchiveRestore, FolderOpen, FolderPlus, History, Plug, Trash2, Undo2, X } from "lucide-react";
 import { Button, Card, Input, Textarea } from "@/components/ui";
+import { BlingProjectPanel } from "@/components/BlingProjectPanel";
 
 type ProjectCard = {
   id: string;
@@ -37,6 +38,7 @@ export function ProjectsBoard({
   const [creating, setCreating] = useState(false);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [blingCardId, setBlingCardId] = useState<string | null>(null);
 
   async function createProject() {
     setCreating(true);
@@ -209,6 +211,9 @@ export function ProjectsBoard({
               >
                 <History size={15} /> Historico
               </Link>
+              <Button variant="ghost" className="px-3" onClick={() => setBlingCardId(card.id)} title="Configurar o Bling deste projeto">
+                <Plug size={15} /> Bling
+              </Button>
               <Button variant="ghost" className="px-3" onClick={() => toggleArchive(card.id, card.archived)} disabled={busyId === card.id}>
                 {card.archived ? <ArchiveRestore size={15} /> : <Archive size={15} />}
                 {card.archived ? "Restaurar" : "Arquivar"}
@@ -249,6 +254,19 @@ export function ProjectsBoard({
                 </div>
               </Card>
             ))}
+          </div>
+        </div>
+      )}
+
+      {blingCardId && (
+        <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-slate-900/50 p-4 sm:p-8" onClick={() => setBlingCardId(null)}>
+          <div className="w-full max-w-2xl" onClick={(event) => event.stopPropagation()}>
+            <div className="mb-2 flex justify-end">
+              <button type="button" onClick={() => setBlingCardId(null)} className="inline-flex h-8 w-8 items-center justify-center rounded-md bg-white text-slate-500 shadow hover:bg-slate-50" aria-label="Fechar">
+                <X size={18} />
+              </button>
+            </div>
+            <BlingProjectPanel projectId={blingCardId} />
           </div>
         </div>
       )}

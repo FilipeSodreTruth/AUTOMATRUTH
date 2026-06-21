@@ -19,6 +19,18 @@ export async function getCurrentProject(user: SessionUser): Promise<Project | nu
   return project;
 }
 
+// Resolve um projeto: por id explicito (com checagem de acesso) OU o projeto
+// atual (cookie). Usado pelas rotas que podem agir num projeto especifico
+// (ex.: configurar o Bling de um card na tela de Projetos).
+export async function resolveAccessibleProject(user: SessionUser, requestedId?: string | null): Promise<Project | null> {
+  if (requestedId) {
+    const project = await prisma.project.findUnique({ where: { id: requestedId } });
+    if (!project || !canAccessProject(user, project)) return null;
+    return project;
+  }
+  return getCurrentProject(user);
+}
+
 // Produtos antigos (sem projeto) sao adotados pelo projeto "Geral" do admin.
 // Roda de forma preguicosa quando um admin abre a tela de projetos.
 export async function adoptLegacyProducts(user: SessionUser) {

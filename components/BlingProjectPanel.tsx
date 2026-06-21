@@ -13,7 +13,9 @@ interface Status {
 }
 
 // Cada projeto cadastra o PROPRIO app Bling (clientId/secret) e conecta via OAuth.
-export function BlingProjectPanel({ collapsible = false }: { collapsible?: boolean }) {
+// Sem projectId -> usa o projeto atual (cookie); com projectId -> aquele projeto.
+export function BlingProjectPanel({ collapsible = false, projectId }: { collapsible?: boolean; projectId?: string }) {
+  const qs = projectId ? `?projectId=${encodeURIComponent(projectId)}` : "";
   const [open, setOpen] = useState(!collapsible);
   const [status, setStatus] = useState<Status | null>(null);
   const [clientId, setClientId] = useState("");
@@ -25,7 +27,7 @@ export function BlingProjectPanel({ collapsible = false }: { collapsible?: boole
 
   async function load() {
     try {
-      const res = await fetch("/api/bling/status");
+      const res = await fetch(`/api/bling/status${qs}`);
       const data = await res.json();
       if (res.ok && data.ok) {
         setStatus(data);
@@ -51,7 +53,7 @@ export function BlingProjectPanel({ collapsible = false }: { collapsible?: boole
       const res = await fetch("/api/bling/app", {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ clientId: clientId.trim(), clientSecret: clientSecret.trim() })
+        body: JSON.stringify({ clientId: clientId.trim(), clientSecret: clientSecret.trim(), projectId })
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok || !data.ok) throw new Error(data.error || "Falha ao salvar.");
@@ -68,7 +70,7 @@ export function BlingProjectPanel({ collapsible = false }: { collapsible?: boole
   async function disconnect() {
     setBusy(true);
     try {
-      await fetch("/api/bling/app", { method: "DELETE" });
+      await fetch(`/api/bling/app${qs}`, { method: "DELETE" });
       await load();
       setMessage({ type: "ok", text: "Desconectado. O Client ID/Secret continua salvo; reconecte quando quiser." });
     } finally {
@@ -131,7 +133,7 @@ export function BlingProjectPanel({ collapsible = false }: { collapsible?: boole
         </Button>
         {status?.configured && (
           <a
-            href="/api/bling/oauth/start"
+            href={`/api/bling/oauth/start${qs}`}
             className="inline-flex h-10 items-center gap-2 rounded-md bg-slate-900 px-4 text-sm font-medium text-white hover:bg-slate-800"
           >
             <Link2 size={15} /> {status.connected ? "Reconectar" : "Conectar"}
