@@ -126,11 +126,14 @@ async function fetchArtDirection(productId) {
 async function processProduct(product) {
   console.log(`\n[${stamp()}] Produto: ${product.title} (${product.id})`);
 
-  // Baixa TODAS as fotos do anuncio (mais base sobre o que e o produto). Mantem
-  // compat com o app antigo que so mandava refImageUrl.
+  // Quem usa TODAS as fotos pra entender o produto e o DIRETOR DE ARTE (server-side,
+  // Gemini barato). Pro Codex mandamos so capa + ate 2 angulos: passar todas as
+  // fotos a CADA uma das 4 geracoes multiplicaria o token de entrada do Codex sem
+  // ganho de fidelidade (a capa ja e a referencia principal). Ajuste com CODEX_REFS.
+  const codexRefLimit = Math.max(1, Number(process.env.CODEX_REFS || 3));
   const urls = (Array.isArray(product.refImageUrls) && product.refImageUrls.length
     ? product.refImageUrls
-    : [product.refImageUrl].filter(Boolean)).slice(0, 6);
+    : [product.refImageUrl].filter(Boolean)).slice(0, codexRefLimit);
   const refPaths = [];
   for (let i = 0; i < urls.length; i++) {
     const p = await downloadRef(urls[i], join(tmp, `${product.id}-ref-${i}.img`));
