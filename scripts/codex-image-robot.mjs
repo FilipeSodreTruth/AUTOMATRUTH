@@ -78,17 +78,13 @@ async function releaseSlot(productId, slot) {
   } catch { /* ignora */ }
 }
 
-// Gera os slots faltantes de um produto e devolve cada um pro app.
-async function processProduct(product) {
-  console.log(`\n[${stamp()}] Produto: ${product.title} (${product.id})`);
-
-  const refPath = join(tmp, `${product.id}-ref.img`);
+// Baixa UMA foto de referencia (com cabecalhos de navegador: muitos sites e o ML
+// dao 403 sem eles). Devolve o caminho local ou null em caso de falha.
+async function downloadRef(url, dest) {
   try {
-    // Muitos sites (e o proprio ML) devolvem 403 para download sem cabecalho de
-    // navegador. Mandamos User-Agent + Accept + Referer da origem da imagem.
     let referer = "";
-    try { referer = new URL(product.refImageUrl).origin + "/"; } catch { /* url invalida */ }
-    const imgRes = await fetch(product.refImageUrl, {
+    try { referer = new URL(url).origin + "/"; } catch { /* url invalida */ }
+    const imgRes = await fetch(url, {
       headers: {
         "user-agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36",
         accept: "image/avif,image/webp,image/png,image/jpeg,image/*,*/*;q=0.8",
@@ -96,11 +92,55 @@ async function processProduct(product) {
       }
     });
     if (!imgRes.ok) throw new Error(`HTTP ${imgRes.status}`);
-    writeFileSync(refPath, Buffer.from(await imgRes.arrayBuffer()));
+    writeFileSync(dest, Buffer.from(await imgRes.arrayBuffer()));
+    return dest;
   } catch (e) {
-    console.error(`  ✗ falha ao baixar a foto de referencia: ${e.message} - pulando produto.`);
+    console.error(`    (foto ignorada: ${e.message})`);
+    return null;
+  }
+}
+
+// Pede ao app a DIRECAO DE ARTE do produto (1 brief visual que as 4 imagens
+// compartilham). O app gera com IA e cacheia; aqui so consumimos. Falha -> null
+// (o robo gera no modo antigo, sem brief).
+async function fetchArtDirection(productId) {
+  try {
+    const res = await fetch(`${baseUrl}/api/images/art-direction?${q}`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ productId }),
+    });
+    const json = await res.json().catch(() => ({}));
+    if (res.ok && json.ok && json.artDirection) {
+      console.log(`    direcao de arte ${json.cached ? "(cache)" : "(gerada)"}: ${json.artDirection?.cor_destaque?.nome || "ok"} / ${json.artDirection?.tema_mundo || ""}`.slice(0, 120));
+      return json.artDirection;
+    }
+    console.error(`    (sem direcao de arte: ${json.error || res.status} - gerando no modo antigo)`);
+  } catch (e) {
+    console.error(`    (direcao de arte falhou: ${e.message} - gerando no modo antigo)`);
+  }
+  return null;
+}
+
+// Gera os slots faltantes de um produto e devolve cada um pro app.
+async function processProduct(product) {
+  console.log(`\n[${stamp()}] Produto: ${product.title} (${product.id})`);
+
+  // Baixa TODAS as fotos do anuncio (mais base sobre o que e o produto). Mantem
+  // compat com o app antigo que so mandava refImageUrl.
+  const urls = (Array.isArray(product.refImageUrls) && product.refImageUrls.length
+    ? product.refImageUrls
+    : [product.refImageUrl].filter(Boolean)).slice(0, 6);
+  const refPaths = [];
+  for (let i = 0; i < urls.length; i++) {
+    const p = await downloadRef(urls[i], join(tmp, `${product.id}-ref-${i}.img`));
+    if (p) refPaths.push(p);
+  }
+  if (!refPaths.length) {
+    console.error(`  ✗ falha ao baixar a(s) foto(s) de referencia - pulando produto.`);
     return { ok: 0, fail: 0 };
   }
+  console.log(`  (${refPaths.length} foto(s) de referencia)`);
 
   const wantedKeys = Array.isArray(product.slots) && product.slots.length ? product.slots : IMAGE_SET.map((i) => i.key);
   const wanted = IMAGE_SET.filter((i) => wantedKeys.includes(i.key) && (failCounts.get(`${product.id}:${i.key}`) || 0) < MAX_SLOT_FAILS);
@@ -109,6 +149,10 @@ async function processProduct(product) {
     return { ok: 0, fail: 0 };
   }
   console.log(`  (${wanted.length} slot(s) a gerar)`);
+
+  // Direcao de arte do conjunto (uma vez por produto; cacheada no app). So agora,
+  // quando ja sabemos que ha slot a gerar.
+  const artDirection = await fetchArtDirection(product.id);
 
   let ok = 0;
   let fail = 0;
@@ -131,9 +175,9 @@ async function processProduct(product) {
     }
 
     console.log(`  - ${img.label} [${img.key}] gerando...`);
-    const prompt = buildPrompt(img, { title: product.title, desc: product.desc, imageCount: 1 });
+    const prompt = buildPrompt(img, { title: product.title, desc: product.desc, imageCount: refPaths.length, artDirection });
     const genStart = Date.now();
-    const gen = runCodexImage({ images: [refPath], prompt });
+    const gen = runCodexImage({ images: refPaths, prompt });
     const genSec = Math.round((Date.now() - genStart) / 1000);
     if (!gen.ok) {
       console.error(`    ✗ geracao falhou apos ${genSec}s: ${gen.error}`);

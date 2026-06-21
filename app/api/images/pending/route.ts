@@ -66,9 +66,11 @@ export async function GET(request: NextRequest) {
     const linked = latestDecision?.candidateId
       ? product.candidates.find((c) => c.id === latestDecision.candidateId)
       : null;
-    // Foto: do anuncio vinculado OU, se nao houver anuncio, a foto de referencia
-    // manual (produto sem anuncio ML). Sem nenhuma das duas -> pula.
-    const refImageUrl = (linked ? candidateImageUrls(linked)[0] : null) || product.manualPhotoUrl || null;
+    // Fotos: TODAS as do anuncio vinculado (mais base sobre o que e o produto) OU,
+    // se nao houver anuncio, a foto de referencia manual. Sem nenhuma -> pula.
+    const linkedPhotos = linked ? candidateImageUrls(linked) : [];
+    const refImageUrls = (linkedPhotos.length ? linkedPhotos : [product.manualPhotoUrl].filter(Boolean) as string[]).slice(0, 6);
+    const refImageUrl = refImageUrls[0] || null; // compat: primeira foto (capa)
     if (!refImageUrl) continue;
 
     const ai = product.aiGenerations[0];
@@ -78,7 +80,7 @@ export async function GET(request: NextRequest) {
     const title = (ai?.titleSeo || product.originalName || "Produto").trim();
     const desc = (stripHtml(ai?.descriptionHtml) || [product.brand, product.sku].filter(Boolean).join(" ")).slice(0, 800);
 
-    pending.push({ id: product.id, sku: product.sku, title, desc, refImageUrl, slots: missingSlots });
+    pending.push({ id: product.id, sku: product.sku, title, desc, refImageUrl, refImageUrls, slots: missingSlots });
   }
 
   return NextResponse.json({ ok: true, projectId: payload.projectId, count: pending.length, products: pending });

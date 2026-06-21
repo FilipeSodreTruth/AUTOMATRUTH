@@ -140,20 +140,93 @@ export const IMAGE_SET = [
   },
   {
     key: "4-ambientada",
-    label: "Foto ambientada (lifestyle)",
+    label: "Foto ambientada (lifestyle, produto EM USO)",
     objective: [
-      "Foto ambientada fotorrealista do produto em um ambiente real coerente com o uso (sem aparencia de montagem).",
-      "Produto integrado ao ambiente ocupando 30% a 60% do quadro, em ESCALA REAL e proporcional aos objetos proximos (use objeto de referencia de escala quando ajudar: copo, celular, mao). Nunca gigante, nunca minusculo, nao deformar.",
-      "Angulo 3/4 frontal, lente 50mm, luz natural (janela lateral/luz do dia) ou estudio suave coerente, sombras realistas, fundo com desfoque suave (bokeh leve).",
-      "Ambiente neutro ou complementar a cor do produto (ex.: produto branco -> NAO usar fundo branco). Elementos de apoio discretos e fora de foco (superficie de madeira/marmore, planta, etc.), sem disputar atencao, sem logos de outras marcas, sem pessoas/rostos.",
+      "Foto ambientada fotorrealista do produto EM USO num ambiente real coerente (sem aparencia de montagem): mostre o produto sendo de fato USADO/em funcionamento na cena (ligado, instalado, manuseado, com o conteudo em uso), nao apenas parado decorando.",
+      "O produto e o protagonista da cena de uso, ocupando 45% a 70% do quadro, em ESCALA REAL e proporcional aos objetos proximos (use objeto de referencia de escala quando ajudar: copo, celular, mao em contexto funcional - sem rosto). Nunca gigante, nunca minusculo, nao deformar.",
+      "Angulo 3/4 frontal, lente 50mm, luz natural (janela lateral/luz do dia) ou estudio suave coerente, sombras realistas, fundo com desfoque suave (bokeh leve) que situa o uso.",
+      "Ambiente complementar a cor do produto (ex.: produto branco -> NAO usar fundo branco). Elementos de apoio discretos e fora de foco que reforcam o contexto de uso, sem disputar atencao, sem logos de outras marcas, sem rostos.",
       "SEM texto. Manter embalagem, rotulo, cor, textura, formato e proporcao 100% fieis a foto original.",
     ].join(" "),
   },
 ];
 
+// Formata uma cor do brief ("nome (#hex)").
+function fmtColor(c) {
+  if (!c) return "";
+  const nome = (c.nome || "").trim();
+  const hex = (c.hex || "").trim();
+  return [nome, hex && `(${hex})`].filter(Boolean).join(" ");
+}
+
+// Converte o BRIEF do diretor de arte (decidido por IA, compartilhado pelas 4
+// imagens) no bloco de instrucao desta imagem. Esse e o pulo do gato da
+// CONSISTENCIA: a cor/tema/tipografia ja vem TRAVADA do diretor, entao as 4 saem
+// com a mesma identidade em vez de cada Codex redecidir e destoar.
+function renderArtDirection(ad, img) {
+  if (!ad || typeof ad !== "object") return "";
+  const lines = [
+    "IDENTIDADE VISUAL FIXA DESTE CONJUNTO (decidida pelo diretor de arte; aplique IGUAL nas 4 imagens, NAO redecida cor nem tema):",
+    ad.categoria && `- Categoria: ${ad.categoria}`,
+    ad.dna_visual && `- DNA visual: ${ad.dna_visual}`,
+    (ad.cor_destaque || ad.cor_secundaria || ad.neutro) &&
+      `- Paleta TRAVADA -> destaque: ${fmtColor(ad.cor_destaque) || "n/d"}; secundaria: ${fmtColor(ad.cor_secundaria) || "n/d"}; neutro: ${fmtColor(ad.neutro) || "n/d"}. Use EXATAMENTE estas cores em headlines, icones, cards e badges. NUNCA introduza outra cor de destaque.`,
+    ad.tema_mundo && `- Tema/mundo (fundo das imagens com grafismo): ${ad.tema_mundo}`,
+    ad.tipografia && `- Tipografia: ${ad.tipografia}`,
+    ad.tom_de_voz && `- Tom de voz da copy: ${ad.tom_de_voz}`,
+  ].filter(Boolean);
+
+  // Bloco de copy especifico desta imagem (textos ja escritos pelo diretor).
+  if (img.key === "2-especificacoes" && ad.img2_specs) {
+    const s = ad.img2_specs;
+    lines.push("", "COPY DESTA IMAGEM (use ESTES textos em PT-BR; nao invente outros nem mude os numeros):");
+    if (s.headline) lines.push(`- Headline (em duas cores da paleta): ${s.headline}`);
+    if (s.subheadline) lines.push(`- Sub-headline: ${s.subheadline}`);
+    const itens = Array.isArray(s.itens) ? s.itens.filter((i) => i && (i.titulo || i.descricao)) : [];
+    if (itens.length) {
+      lines.push("- Itens (icone de linha na cor de destaque + titulo bold + 1 linha de apoio):");
+      for (const i of itens) lines.push(`  • ${[i.titulo, i.descricao].filter(Boolean).join(" — ")}`);
+    }
+    if (Array.isArray(s.beneficios_rodape) && s.beneficios_rodape.length) {
+      lines.push(`- Faixa inferior de beneficios: ${s.beneficios_rodape.join(" | ")}`);
+    }
+  } else if (img.key === "3-avaliacoes" && ad.img3_avaliacoes) {
+    const r = ad.img3_avaliacoes;
+    lines.push("", "COPY DESTA IMAGEM (use ESTES textos; cards empilhados, sempre 5 estrelas cheias, avatar so com iniciais):");
+    if (r.headline) lines.push(`- Headline (em duas cores da paleta): ${r.headline}`);
+    if (r.subheadline) lines.push(`- Sub-headline: ${r.subheadline}`);
+    const cards = Array.isArray(r.cards) ? r.cards.filter((c) => c && c.texto) : [];
+    if (cards.length) {
+      lines.push("- Cards de avaliacao:");
+      for (const c of cards) lines.push(`  • ${c.iniciais ? `[${c.iniciais}] ` : ""}${c.texto}`);
+    }
+    if (Array.isArray(r.beneficios_rodape) && r.beneficios_rodape.length) {
+      lines.push(`- Faixa inferior de beneficios: ${r.beneficios_rodape.join(" | ")}`);
+    }
+  } else if (img.key === "4-ambientada" && ad.img4_ambiente) {
+    const a = ad.img4_ambiente;
+    lines.push("", "CENA DE USO DESTA IMAGEM (foto ambientada, produto SENDO USADO):");
+    if (a.cena) lines.push(`- Ambiente: ${a.cena}`);
+    if (a.uso) lines.push(`- Uso a mostrar (produto em funcionamento/acao): ${a.uso}`);
+    if (a.luz) lines.push(`- Luz: ${a.luz}`);
+    if (a.escala) lines.push(`- Escala/referencia: ${a.escala}`);
+  } else if (img.key === "1-fundo-branco" && ad.img1_fundo) {
+    lines.push("", `Foco da foto principal: ${ad.img1_fundo}`);
+  }
+  return lines.join("\n");
+}
+
 // Monta o prompt completo de uma das imagens do conjunto.
-export function buildPrompt(img, { title = "Produto", desc = "", imageCount = 1 } = {}) {
+// Se `artDirection` (brief do diretor) for passado, a identidade visual ja vem
+// TRAVADA: o Codex nao recebe a base de conhecimento inteira (o diretor ja
+// analisou e decidiu) - so segue o brief. Isso garante consistencia entre as 4
+// imagens E derruba muito a entrada de tokens. Sem brief, cai no modo antigo
+// (cada imagem decide pela base) - compat.
+export function buildPrompt(img, { title = "Produto", desc = "", imageCount = 1, artDirection = null } = {}) {
   const imageNum = String(img.key).charAt(0); // "1".."4"
+  const isGraphics = Boolean(img.withGraphics);
+  const hasBrief = artDirection && typeof artDirection === "object";
+
   const jsonModel = JSON_MODELS[imageNum];
   const modelBlock = jsonModel
     ? [
@@ -165,11 +238,39 @@ export function buildPrompt(img, { title = "Produto", desc = "", imageCount = 1 
         "",
       ]
     : [];
-  // So as imagens COM grafismo (2 e 3) precisam da base de conhecimento completa
-  // (estrategia, categorias, personas, copy) para decidir a arte e os textos.
-  // As fotos puras (1 fundo branco e 4 ambientada) nao levam esse bloco: economiza
-  // ~25k chars/imagem. A #4 recebe so a ambientacao compacta por categoria.
-  const isGraphics = Boolean(img.withGraphics);
+
+  // ----- Modo COM diretor de arte: identidade travada, sem base de conhecimento -----
+  if (hasBrief) {
+    const header = isGraphics
+      ? "Voce e um designer profissional de criativos para marketplace. A direcao de arte JA foi decidida (abaixo) e e a MESMA das outras 3 imagens do conjunto. NAO redecida cor, tema nem estilo: APLIQUE o brief fielmente nesta imagem, com layout de infografico nivel agencia. Use o proprio logo/marca do produto da embalagem; nao inventar marcas de terceiros."
+      : "Voce e um fotografo de produto profissional para marketplace. Gere UMA foto fotorrealista do produto, 100% fiel a(s) foto(s) de referencia, seguindo a direcao de arte ja decidida (abaixo) - a mesma das outras imagens do conjunto.";
+    return [
+      header,
+      "",
+      renderArtDirection(artDirection, img),
+      "",
+      `Objetivo desta imagem (${img.label}):`,
+      img.objective,
+      "",
+      ...(isGraphics ? [BRAND_STYLE, ""] : []),
+      ...modelBlock,
+      FIDELITY,
+      "",
+      COMMON_RULES,
+      "",
+      FORBIDDEN_COPY,
+      "",
+      `Titulo do produto: ${title}`,
+      "Descricao / informacoes (unica fonte de dados reais):",
+      desc || "Nao informada",
+      "",
+      `Fotos de referencia anexadas: ${imageCount}. Use-as como referencia visual ABSOLUTA do produto (cor, formato, rotulo, quantidade).`,
+    ].join("\n");
+  }
+
+  // ----- Modo antigo (sem diretor): cada imagem decide pela base de conhecimento -----
+  // So as imagens COM grafismo (2 e 3) precisam da base completa; as fotos puras
+  // (1 e 4) economizam ~25k chars. A #4 recebe so a ambientacao compacta.
   const header = isGraphics
     ? [
         "Voce e um Agente Profissional de Criativos para Marketplace, especialista em imagens de alta conversao para Mercado Livre/Shopee/Amazon.",

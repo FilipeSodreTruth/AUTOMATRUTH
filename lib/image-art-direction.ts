@@ -1,0 +1,217 @@
+import { existsSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+
+// ===========================================================================
+// DIRETOR DE ARTE das imagens do produto.
+//
+// Espelha o fluxo da descricao (lib/ai-copy): UMA chamada ao mesmo modelo de IA
+// (OpenRouter) que LE a base de conhecimento de criativos + analisa a descricao
+// e TODAS as fotos do produto (multimodal) e DECIDE a identidade visual das 4
+// imagens de uma vez: cor de destaque (hex), tema/mundo, tipografia e a copy de
+// cada imagem. Esse brief e injetado nas 4 geracoes do Codex para que saiam
+// CONSISTENTES (mesma cor/tema), em vez de cada imagem decidir sozinha e destoar.
+// ===========================================================================
+
+// A mesma base que o agente GPT do cliente usa (arquivos versionados em scripts/).
+// O diretor le, decide e condensa - assim o Codex nao precisa mais carregar essa
+// base inteira por imagem (consistencia + economia de tokens de entrada).
+const KNOWLEDGE_FILES = [
+  "base-conhecimento-resumo.md",
+  "categorias-visuais.md",
+  "arquivo-5-direcao-de-cena.md",
+  "personas-e-objecoes.md",
+  "arquivo-6-copy-visual.md",
+];
+
+function readKnowledge(): string {
+  const dir = join(process.cwd(), "scripts");
+  const parts: string[] = [];
+  for (const name of KNOWLEDGE_FILES) {
+    const p = join(dir, name);
+    if (!existsSync(p)) continue;
+    try {
+      const text = readFileSync(p, "utf8").trim();
+      if (text) parts.push(`===== ${name} =====\n${text}`);
+    } catch {
+      /* arquivo ausente/ilegivel: ignora, o diretor degrada com o que tiver */
+    }
+  }
+  return parts.join("\n\n");
+}
+
+// Formato do brief que o diretor devolve (e que as 4 imagens compartilham).
+export type ArtDirection = {
+  categoria?: string;
+  tipo_compra?: string;
+  dna_visual?: string;
+  cor_destaque?: { hex?: string; nome?: string };
+  cor_secundaria?: { hex?: string; nome?: string };
+  neutro?: { hex?: string; nome?: string };
+  tema_mundo?: string;
+  tipografia?: string;
+  tom_de_voz?: string;
+  persona?: string;
+  objecoes?: string[];
+  beneficios?: string[];
+  img1_fundo?: string;
+  img2_specs?: {
+    headline?: string;
+    subheadline?: string;
+    itens?: Array<{ titulo?: string; descricao?: string }>;
+    beneficios_rodape?: string[];
+  };
+  img3_avaliacoes?: {
+    headline?: string;
+    subheadline?: string;
+    cards?: Array<{ iniciais?: string; texto?: string }>;
+    beneficios_rodape?: string[];
+  };
+  img4_ambiente?: {
+    cena?: string;
+    uso?: string;
+    luz?: string;
+    escala?: string;
+  };
+};
+
+const SCHEMA_HINT = `{
+  "categoria": "categoria/nicho do produto",
+  "tipo_compra": "racional | emocional | impulso | tecnico",
+  "dna_visual": "1 frase: o sentimento/estilo geral do conjunto (ex.: tech limpo e confiavel)",
+  "cor_destaque": { "hex": "#RRGGBB", "nome": "nome da cor" },
+  "cor_secundaria": { "hex": "#RRGGBB", "nome": "nome" },
+  "neutro": { "hex": "#RRGGBB", "nome": "branco/cinza claro de apoio" },
+  "tema_mundo": "o mundo/cenario coerente com o produto, usado nos fundos das imagens com grafismo",
+  "tipografia": "estilo da fonte display (ex.: sem-serifa bold tech; divertida 3D infantil; elegante serifada)",
+  "tom_de_voz": "como a copy fala (ex.: direto e tecnico; acolhedor; divertido)",
+  "persona": "quem compra (1 frase)",
+  "objecoes": ["principais duvidas/objecoes a remover"],
+  "beneficios": ["5 a 7 beneficios REAIS do produto, traduzidos em ganho pro cliente"],
+  "img1_fundo": "nuance da foto principal fundo branco (angulo, o que destacar dos itens reais)",
+  "img2_specs": {
+    "headline": "headline de BENEFICIO, max 6-8 palavras (nomeia o ganho, nao o produto)",
+    "subheadline": "1 sub-headline curta",
+    "itens": [{ "titulo": "titulo curto em bold", "descricao": "1 linha de apoio" }],
+    "beneficios_rodape": ["ate 4 rotulos curtos de beneficio"]
+  },
+  "img3_avaliacoes": {
+    "headline": "headline estilo 'Quem comprou recomenda'",
+    "subheadline": "sub-headline curta",
+    "cards": [{ "iniciais": "M.S.", "texto": "1-2 frases de avaliacao criveis (sem exagero, sem dado inventado)" }],
+    "beneficios_rodape": ["4 rotulos curtos de beneficio"]
+  },
+  "img4_ambiente": {
+    "cena": "ambiente real coerente com o uso do produto",
+    "uso": "como o produto aparece SENDO USADO/em funcionamento na cena (acao concreta)",
+    "luz": "direcao e qualidade da luz",
+    "escala": "objeto de referencia de escala (copo, celular, mao em contexto)"
+  }
+}`;
+
+export function buildArtDirectionPrompt({
+  title,
+  desc,
+  photoCount = 1,
+}: {
+  title: string;
+  desc: string;
+  photoCount?: number;
+}) {
+  const knowledge = readKnowledge();
+  return `Voce e um DIRETOR DE ARTE especialista em criativos de alta conversao para marketplace (Mercado Livre/Shopee/Amazon).
+Sua tarefa: a partir da DESCRICAO e das ${photoCount} FOTO(S) reais do produto anexadas, DECIDIR a identidade visual UNICA de um conjunto de 4 imagens e devolve-la como brief.
+
+As 4 imagens sao: (1) foto principal fundo branco, (2) especificacoes/beneficios com grafismo, (3) prova social/avaliacoes com grafismo, (4) foto ambientada (lifestyle) com o produto SENDO USADO.
+
+REGRAS CRITICAS:
+- CONSISTENCIA: escolha UMA paleta (cor de destaque + secundaria + neutro) derivada da COR REAL e da marca do produto vista nas fotos. As imagens 2, 3 e 4 DEVEM usar a MESMA paleta - nunca cores diferentes entre elas.
+- FIDELIDADE: baseie tudo no produto REAL das fotos e nos dados da descricao. NAO invente especificacoes, medidas, funcionalidades, premios nem numeros.
+- A base de conhecimento abaixo e CONDICIONAL por categoria: aplique so o que combina com ESTE produto (um eletronico/ferramenta/cosmetico NAO leva estilo de brinquedo; so infantil/ludico leva fonte divertida e cores vivas).
+- Toda a copy em portugues do Brasil. Sem preco, sem "frete gratis", sem promessa absoluta, sem emoji.
+
+Responda SOMENTE com JSON valido, sem markdown, exatamente neste formato (preencha com conteudo REAL do produto, nao copie as instrucoes):
+${SCHEMA_HINT}
+
+===== BASE DE CONHECIMENTO (use para decidir, nao copie literalmente) =====
+${knowledge || "(base de conhecimento indisponivel - decida pela foto e descricao)"}
+===== FIM DA BASE =====
+
+Titulo do produto: ${title}
+
+Descricao / informacoes (unica fonte de dados reais):
+${desc || "Nao informada"}`;
+}
+
+// Chama o modelo (mesmo padrao do ai-copy, porem MULTIMODAL: manda as fotos) e
+// devolve o brief estruturado. Lanca em erro de API/timeout (o robo faz fallback).
+export async function generateArtDirection({
+  title,
+  desc,
+  photoUrls,
+}: {
+  title: string;
+  desc: string;
+  photoUrls: string[];
+}): Promise<{ artDirection: ArtDirection; raw: string }> {
+  const apiKey = process.env.AI_API_KEY;
+  const baseUrl = (process.env.AI_BASE_URL || "https://openrouter.ai/api/v1").replace(/\/$/, "");
+  const model = process.env.AI_MODEL || "google/gemini-3-flash-preview";
+  if (!apiKey) throw new Error("AI_API_KEY nao configurado");
+
+  // No maximo 5 fotos pro diretor (suficiente p/ entender o produto sem estourar tokens).
+  const photos = photoUrls.filter((u) => typeof u === "string" && /^https?:\/\//i.test(u)).slice(0, 5);
+  const prompt = buildArtDirectionPrompt({ title, desc, photoCount: photos.length || 1 });
+
+  const userContent: Array<Record<string, unknown>> = [{ type: "text", text: prompt }];
+  for (const url of photos) userContent.push({ type: "image_url", image_url: { url } });
+
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 45_000);
+  let response: Response;
+  try {
+    response = await fetch(`${baseUrl}/chat/completions`, {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        authorization: `Bearer ${apiKey}`,
+        "HTTP-Referer": process.env.APP_BASE_URL || "http://localhost:3000",
+        "X-Title": "Central Visual de Curadoria - Diretor de Arte",
+      },
+      body: JSON.stringify({
+        model,
+        messages: [
+          { role: "system", content: "Voce e um diretor de arte. Responda somente JSON valido, sem markdown, seguindo exatamente o formato pedido." },
+          { role: "user", content: userContent },
+        ],
+        temperature: 0.4,
+        max_tokens: 2000,
+      }),
+      signal: controller.signal,
+    });
+  } catch (error) {
+    if (error instanceof Error && error.name === "AbortError") {
+      throw new Error("Tempo limite do diretor de arte excedido apos 45 segundos");
+    }
+    throw error;
+  } finally {
+    clearTimeout(timeout);
+  }
+
+  const raw = await response.json();
+  if (!response.ok) throw new Error(`Erro IA ${response.status}: ${JSON.stringify(raw)}`);
+
+  const content = raw.choices?.[0]?.message?.content ?? "";
+  const artDirection = parseArtDirectionJson(content);
+  return { artDirection, raw: JSON.stringify(raw) };
+}
+
+function parseArtDirectionJson(content: string): ArtDirection {
+  const cleaned = content.trim().replace(/^```json\s*/i, "").replace(/^```\s*/i, "").replace(/```$/i, "").trim();
+  try {
+    return JSON.parse(cleaned);
+  } catch {
+    const match = cleaned.match(/\{[\s\S]*\}/);
+    if (!match) throw new Error("Resposta do diretor de arte nao contem JSON valido");
+    return JSON.parse(match[0]);
+  }
+}

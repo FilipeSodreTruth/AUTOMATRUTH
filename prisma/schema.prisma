@@ -130,6 +130,12 @@ model ProductReview {
   // Procedencia dos campos preenchidos automaticamente (peso, medidas, NCM...).
   // JSON { "<coluna canonica>": "anuncio" | "ia" } para sinalizar estimativas.
   enrichedFields     String?
+  // Direcao de arte das imagens (brief visual gerado pelo "diretor de arte" - 1
+  // chamada ao mesmo modelo de IA do texto, analisando descricao + TODAS as fotos).
+  // JSON com cor de destaque, tema, tipografia e copy por imagem; persistido para
+  // as 4 imagens compartilharem a MESMA identidade (e regerar 1 slot sem destoar).
+  imageArtDirection  String?
+  imageArtDirectionAt DateTime?
   linkParse          String?
   scoreChosen        Int?
   confidenceLevel    String?
