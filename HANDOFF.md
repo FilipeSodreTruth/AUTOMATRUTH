@@ -13,7 +13,7 @@ Data: 2026-06-15 - inclui migracao para Supabase/Postgres, grade editavel de imp
 - **Variacoes**: quando o pai NAO clona, as variacoes aparecem na fila e GERAM descricao herdando a fonte do pai (`buildProductCopyPrompt(..., inheritFrom)`); pai que clona -> so o pai aparece. Dashboard respeita a ordem da planilha (pai -> variacoes); filtro por imagem de IA; toggle clone com `router.refresh()`.
 - **Grade de importacao**: atributo de variacao livre (nao comeca em "Cor", sempre deletavel); botao "preencher abaixo" por celula; colar coluna do Excel ja descia.
 - **Integracoes** em Configuracoes (`components/IntegrationsPanel.tsx`): status + conectar Bling e ML por botao.
-- **Bling por projeto (EM IMPLEMENTACAO)**: cada projeto cadastra o PROPRIO app Bling (clientId/secret) e conecta - ver secao "Bling por projeto" abaixo.
+- **Bling por projeto (FEITO)**: cada projeto cadastra o PROPRIO app Bling (clientId/secret) e conecta, configurado num painel colapsavel NO DASHBOARD (e tambem em Configuracoes) - ver secao "Bling por projeto" abaixo.
 
 ## Contexto
 
@@ -122,7 +122,7 @@ Script read-only `scripts/diag-projects.ts` reaudita o estado (projetos vivos, i
 - Modelo `ProjectBlingApp` (migration `20260620180000`, aplicada em prod): `projectId @unique`, `clientId`, `clientSecret`, tokens (`accessToken/refreshToken/expiresAt/scope`) nullable ate conectar. Relacao `Project.blingApp`.
 - `lib/bling-client.ts` reescrito: funcoes recebem `projectId`. `getProjectBlingApp`, `saveProjectBlingApp`, `buildBlingAuthorizationUrl(clientId, state=projectId)`, `exchangeBlingAuthorizationCode(code, projectId)`, `getBlingConnectionStatus(projectId)`, `getBlingAccessToken(projectId)`, `blingFetch(path, opts, projectId)`. Refresh single-flight por projeto (Map). `bling-products.ts` e o export `bling-api` passam `project.id`.
 - Rotas: `GET /api/bling/oauth/start` (projeto atual -> redirect com clientId + state=projectId), `GET /api/bling/oauth/callback` (le state=projectId, troca e salva no projeto), `GET /api/bling/status` (projeto atual), `POST/DELETE /api/bling/app` (salva clientId/secret; DELETE desconecta ou `?remove=1`).
-- UI: `components/BlingProjectPanel.tsx` em Configuracoes - instrucoes (criar app em developer.bling.com.br, redirect URI = `{origin}/api/bling/oauth/callback`), campos Client ID/Secret, Salvar, Conectar/Reconectar, Desconectar, status. `IntegrationsPanel` ficou so com o ML.
+- UI: `components/BlingProjectPanel.tsx` - instrucoes (criar app em developer.bling.com.br, redirect URI = `{origin}/api/bling/oauth/callback`), campos Client ID/Secret, Salvar, Conectar/Reconectar, Desconectar, status. Fica **no DASHBOARD** (painel colapsavel, fechado por padrao - prop `collapsible`) e tambem em Configuracoes. `IntegrationsPanel` ficou so com o ML.
 - O `BlingCredential` global antigo continua no schema (legado/sem uso). O redirect URI e o mesmo para todos os apps; o `state` identifica o projeto.
 
 ### Exportacao DIRETA pro Bling via API (2026-06-18)
