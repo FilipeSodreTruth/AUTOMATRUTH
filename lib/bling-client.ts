@@ -1,9 +1,9 @@
 import { prisma } from "@/lib/prisma";
 import { toJsonString } from "@/lib/json";
 
-// Cliente da API v3 do Bling (OAuth 2.0 authorization code + refresh).
-// Espelha o padrao do meli-client: guarda o token em BlingCredential e
-// renova sozinho. Token de acesso do Bling dura ~6h; refresh renova.
+// Cliente da API v3 do Bling (OAuth 2.0) POR PROJETO: cada projeto cadastra o
+// proprio app (clientId/secret) em ProjectBlingApp e conecta via OAuth. Token
+// de acesso dura ~6h; o refresh renova sozinho. Espelha o padrao do meli-client.
 const BLING_API_BASE = "https://api.bling.com.br/Api/v3";
 const BLING_AUTH_URL = "https://www.bling.com.br/Api/v3/oauth/authorize";
 const BLING_TOKEN_URL = "https://www.bling.com.br/Api/v3/oauth/token";
@@ -24,12 +24,6 @@ type TokenResponse = {
   scope?: string;
 };
 
-function requiredEnv(name: string) {
-  const value = process.env[name];
-  if (!value) throw new Error(`Variavel de ambiente ${name} nao configurada.`);
-  return value;
-}
-
 export function blingRedirectUri() {
   return (
     process.env.BLING_REDIRECT_URI ||
@@ -37,54 +31,75 @@ export function blingRedirectUri() {
   );
 }
 
-export function buildBlingAuthorizationUrl(state = "automatruth") {
+export async function getProjectBlingApp(projectId: string) {
+  return prisma.projectBlingApp.findUnique({ where: { projectId } });
+}
+
+// Salva (ou atualiza) o clientId/secret do app Bling do projeto.
+export async function saveProjectBlingApp(projectId: string, clientId: string, clientSecret: string) {
+  return prisma.projectBlingApp.upsert({
+    where: { projectId },
+    create: { projectId, clientId: clientId.trim(), clientSecret: clientSecret.trim() },
+    update: { clientId: clientId.trim(), clientSecret: clientSecret.trim() }
+  });
+}
+
+export function buildBlingAuthorizationUrl(clientId: string, state: string) {
   const url = new URL(BLING_AUTH_URL);
   url.searchParams.set("response_type", "code");
-  url.searchParams.set("client_id", requiredEnv("BLING_CLIENT_ID"));
+  url.searchParams.set("client_id", clientId);
   url.searchParams.set("redirect_uri", blingRedirectUri());
   url.searchParams.set("state", state);
   return url.toString();
 }
 
-export async function exchangeBlingAuthorizationCode(code: string) {
-  const data = await requestToken({ grant_type: "authorization_code", code, redirect_uri: blingRedirectUri() });
-  await saveTokens(data);
+export async function exchangeBlingAuthorizationCode(code: string, projectId: string) {
+  const app = await getProjectBlingApp(projectId);
+  if (!app) throw new Error("App Bling deste projeto nao cadastrado. Salve o Client ID e Secret antes de conectar.");
+  const data = await requestToken({ grant_type: "authorization_code", code, redirect_uri: blingRedirectUri() }, app.clientId, app.clientSecret);
+  await saveTokens(projectId, data);
   return data;
 }
 
-export async function getBlingConnectionStatus() {
-  const credential = await prisma.blingCredential.findUnique({ where: { id: "default" } });
-  if (!credential) return { connected: false as const };
-  return { connected: true as const, expiresAt: credential.expiresAt, scope: credential.scope };
+export async function getBlingConnectionStatus(projectId: string) {
+  const app = await getProjectBlingApp(projectId);
+  if (!app) return { connected: false as const, configured: false as const };
+  if (!app.accessToken || !app.refreshToken || !app.expiresAt) {
+    return { connected: false as const, configured: true as const, clientId: app.clientId };
+  }
+  return { connected: true as const, configured: true as const, clientId: app.clientId, expiresAt: app.expiresAt, scope: app.scope };
 }
 
-let refreshPromise: Promise<string> | null = null;
+const refreshPromises = new Map<string, Promise<string>>();
 
-export async function getBlingAccessToken(): Promise<string> {
-  const credential = await prisma.blingCredential.findUnique({ where: { id: "default" } });
-  if (!credential) {
-    throw new Error("Bling nao conectado. Abra /api/bling/oauth/start para autorizar.");
+export async function getBlingAccessToken(projectId: string): Promise<string> {
+  const app = await getProjectBlingApp(projectId);
+  if (!app) throw new Error("App Bling deste projeto nao cadastrado.");
+  if (!app.accessToken || !app.refreshToken || !app.expiresAt) {
+    throw new Error("Bling deste projeto nao conectado. Conecte em Configuracoes.");
   }
-  if (credential.expiresAt.getTime() - Date.now() > TOKEN_REFRESH_MARGIN_MS) {
-    return credential.accessToken;
+  if (app.expiresAt.getTime() - Date.now() > TOKEN_REFRESH_MARGIN_MS) {
+    return app.accessToken;
   }
-  if (!refreshPromise) {
-    refreshPromise = refreshAccessToken(credential.refreshToken).finally(() => {
-      refreshPromise = null;
+  let promise = refreshPromises.get(projectId);
+  if (!promise) {
+    promise = refreshAccessToken(projectId, app.refreshToken, app.clientId, app.clientSecret).finally(() => {
+      refreshPromises.delete(projectId);
     });
+    refreshPromises.set(projectId, promise);
   }
-  return refreshPromise;
+  return promise;
 }
 
-async function refreshAccessToken(refreshToken: string) {
-  const data = await requestToken({ grant_type: "refresh_token", refresh_token: refreshToken });
-  await saveTokens(data);
+async function refreshAccessToken(projectId: string, refreshToken: string, clientId: string, clientSecret: string) {
+  const data = await requestToken({ grant_type: "refresh_token", refresh_token: refreshToken }, clientId, clientSecret);
+  await saveTokens(projectId, data);
   return data.access_token;
 }
 
 // Bling usa HTTP Basic com base64(client_id:client_secret) e corpo form-urlencoded.
-async function requestToken(params: Record<string, string>): Promise<TokenResponse> {
-  const basic = Buffer.from(`${requiredEnv("BLING_CLIENT_ID")}:${requiredEnv("BLING_CLIENT_SECRET")}`).toString("base64");
+async function requestToken(params: Record<string, string>, clientId: string, clientSecret: string): Promise<TokenResponse> {
+  const basic = Buffer.from(`${clientId}:${clientSecret}`).toString("base64");
   const response = await fetch(BLING_TOKEN_URL, {
     method: "POST",
     headers: {
@@ -103,18 +118,11 @@ async function requestToken(params: Record<string, string>): Promise<TokenRespon
   return data as TokenResponse;
 }
 
-async function saveTokens(data: TokenResponse) {
+async function saveTokens(projectId: string, data: TokenResponse) {
   const expiresAt = new Date(Date.now() + Math.max(60, (data.expires_in || 21600) - 60) * 1000);
-  const values = {
-    accessToken: data.access_token,
-    refreshToken: data.refresh_token,
-    expiresAt,
-    scope: data.scope || null
-  };
-  await prisma.blingCredential.upsert({
-    where: { id: "default" },
-    create: { id: "default", ...values },
-    update: values
+  await prisma.projectBlingApp.update({
+    where: { projectId },
+    data: { accessToken: data.access_token, refreshToken: data.refresh_token, expiresAt, scope: data.scope || null }
   });
 }
 
@@ -125,7 +133,7 @@ export type BlingFetchOptions = {
   headers?: Record<string, string>;
 };
 
-export async function blingFetch<T = any>(path: string, options: BlingFetchOptions = {}): Promise<BlingResponse<T>> {
+export async function blingFetch<T = any>(path: string, options: BlingFetchOptions, projectId: string): Promise<BlingResponse<T>> {
   const url = new URL(path.startsWith("http") ? path : `${BLING_API_BASE}${path}`);
   for (const [key, value] of Object.entries(options.query || {})) {
     if (value !== undefined && value !== null && String(value).trim() !== "") {
@@ -137,7 +145,7 @@ export async function blingFetch<T = any>(path: string, options: BlingFetchOptio
   for (let attempt = 0; attempt <= MAX_RETRIES; attempt++) {
     const headers: Record<string, string> = {
       accept: "application/json",
-      authorization: `Bearer ${await getBlingAccessToken()}`,
+      authorization: `Bearer ${await getBlingAccessToken(projectId)}`,
       ...options.headers
     };
     let payload: BodyInit | undefined;

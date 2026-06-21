@@ -1,6 +1,7 @@
 import { redirect } from "next/navigation";
 import { AppShell } from "@/components/AppShell";
 import { AuditLogPanel } from "@/components/AuditLogPanel";
+import { BlingProjectPanel } from "@/components/BlingProjectPanel";
 import { IntegrationsPanel } from "@/components/IntegrationsPanel";
 import { SettingsForm } from "@/components/SettingsForm";
 import { UsersPanel } from "@/components/UsersPanel";
@@ -30,6 +31,7 @@ export default async function SettingsPage() {
       </div>
       <div className="grid gap-6">
         <IntegrationsPanel />
+        <BlingProjectPanel />
         {isAdmin(user) && (
           <UsersPanel
             users={users.map((row) => ({

@@ -33,6 +33,23 @@ model Project {
   products      ProductReview[]
   importBatches ImportBatch[]
   exportRecords ExportRecord[]
+  blingApp      ProjectBlingApp?
+}
+
+// App Bling proprio de cada projeto: o usuario cadastra clientId/secret do app
+// que ele criou no developer.bling.com.br e conecta via OAuth (tokens aqui).
+model ProjectBlingApp {
+  id           String    @id @default(cuid())
+  projectId    String    @unique
+  clientId     String
+  clientSecret String
+  accessToken  String?
+  refreshToken String?
+  expiresAt    DateTime?
+  scope        String?
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+  project      Project   @relation(fields: [projectId], references: [id], onDelete: Cascade)
 }
 
 // Log de cada importacao de planilha dentro de um projeto.

@@ -6,17 +6,18 @@ export const dynamic = "force-dynamic";
 export async function GET(request: Request) {
   const { searchParams } = new URL(request.url);
   const code = searchParams.get("code");
+  const state = searchParams.get("state") || ""; // projectId
   const oauthError = searchParams.get("error");
 
   if (oauthError) {
     return htmlResponse(`<h2>Autorizacao negada pelo Bling</h2><p>${escapeHtml(oauthError)}</p>`, 400);
   }
-  if (!code) {
-    return htmlResponse("<h2>Codigo de autorizacao ausente</h2><p>Abra /api/bling/oauth/start para iniciar a conexao.</p>", 400);
+  if (!code || !state) {
+    return htmlResponse("<h2>Codigo/projeto ausente</h2><p>Abra /api/bling/oauth/start (logado, com um projeto aberto) para iniciar a conexao.</p>", 400);
   }
 
   try {
-    await exchangeBlingAuthorizationCode(code);
+    await exchangeBlingAuthorizationCode(code, state);
     return htmlResponse(
       `<h2>Bling conectado com sucesso ✔</h2>
        <p>O token sera renovado automaticamente. Pode fechar esta aba.</p>

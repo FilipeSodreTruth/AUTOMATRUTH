@@ -30,7 +30,7 @@ export async function GET() {
   const project = user ? await getCurrentProject(user) : null;
   if (!project) return NextResponse.json({ ok: false, error: "Selecione um projeto." }, { status: 400 });
 
-  const connection = await getBlingConnectionStatus();
+  const connection = await getBlingConnectionStatus(project.id);
   const products = await prisma.productReview.findMany({
     where: { projectId: project.id, relationType: { not: "variation" }, ...EXPORTABLE_WHERE },
     select: { id: true, originalName: true, sku: true },
@@ -86,7 +86,7 @@ export async function POST(request: Request) {
       return NextResponse.json({ ok: false, productId, name: parent.originalName, error: "Produto sem SKU/codigo." });
     }
 
-    const result = await upsertBlingProduct(payload, mode);
+    const result = await upsertBlingProduct(payload, mode, project.id);
     if (!result.ok) {
       return NextResponse.json({ ok: false, productId, name: parent.originalName, error: result.error });
     }
@@ -94,7 +94,7 @@ export async function POST(request: Request) {
     // Estoque do pai (best-effort, nao derruba a exportacao).
     let stockSet = false;
     if (result.blingId && result.action !== "skipped" && parent.stock != null) {
-      stockSet = await setBlingStock(result.blingId, parent.stock);
+      stockSet = await setBlingStock(result.blingId, parent.stock, project.id);
     }
 
     return NextResponse.json({

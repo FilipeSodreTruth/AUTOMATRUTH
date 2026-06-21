@@ -2,6 +2,19 @@
 
 Data: 2026-06-15 - inclui migracao para Supabase/Postgres, grade editavel de importacao, o **pipeline de imagens IA (Codex) completo** (gerar em lote -> Supabase Storage -> galeria de revisao, multi-usuario) e melhorias de curadoria (modal de texto em 3 colunas, navegacao livre, sticky da planilha, dedup de candidatos, filtro de status no dashboard) + regras do export Bling (Unidade UN, sem categoria)
 
+## Sessao 2026-06-18 a 20 (resumo das mudancas)
+
+- **Extensao v2.0.0 "Truth Capture"** (`tools/ml-pricing-extension/`): roda em QUALQUER site (`<all_urls>`), seletor de elemento para capturar a secao/descricao de produtos sem anuncio no ML -> vira `manual_source` e ja GERA a descricao na hora (em `app/api/curation/browser-source`). Botao "Capturar de um site" na pagina do produto abre o link da planilha. Auto-deteccao de instalacao + download do .zip (`/api/extension/download`). Removido o modo "Buscar descricoes" antigo.
+- **Robo de imagens**: 403 no download da foto de referencia resolvido (cabecalho de navegador); input por produto cortado ~64% (fotos puras 1 e 4 sem base de conhecimento; `scripts/base-conhecimento-resumo.md` destila os 5 .md; checklist removido). Roda no Terminal normal (o limite de 1h era do Codex, nao do robo).
+- **Preencher dados faltantes** (peso/medidas/NCM/marca/GTIN): `lib/enrich-product.ts` (anuncio + IA, sinaliza estimado, GTIN nunca por IA), `EnrichMissingPanel` (por produto) + `BulkEnrichButton` (lote no dashboard). Campo `ProductReview.enrichedFields`.
+- **Bling export DIRETO via API** (`lib/bling-api-export.ts`, `lib/bling-products.ts`, `app/api/export/bling-api`, `components/BlingApiExportButton.tsx`): cria/atualiza por SKU + estoque. **FOTO**: campo correto e `midia.imagens.imagensURL[].link` (NAO `externas`) - confirmado pelo suporte: com a conta em modo normal o Bling BAIXA a URL e guarda interna, sem precisar do modo "URL de imagens". CSV tambem leva fotos em "URL Imagens Externas" separadas por `|`. Toggle "Clonar dados do pai" por produto (`cloneParentData`).
+- **"Ja tenho minhas fotos"** (`ProductReview.ownImages` + `useOwnImages`): sobe fotos proprias, robo PULA (mesmo sem foto ainda), export usa elas. Toggle salvo (`/api/products/[id]/image-mode`); `ProductImagesSection` com toggle "Gerar com IA / Ja tenho minhas fotos". `ManualMlLinkPanel` tem toggle "fonte do texto" (manual / planilha).
+- **Produto unico POR PROJETO**: `rowId` deixou de ser unico global -> `@@unique([projectId, rowId])`. Importar o mesmo produto em outro projeto cria registro independente (antes MOVIA e carregava dados de outro projeto).
+- **Variacoes**: quando o pai NAO clona, as variacoes aparecem na fila e GERAM descricao herdando a fonte do pai (`buildProductCopyPrompt(..., inheritFrom)`); pai que clona -> so o pai aparece. Dashboard respeita a ordem da planilha (pai -> variacoes); filtro por imagem de IA; toggle clone com `router.refresh()`.
+- **Grade de importacao**: atributo de variacao livre (nao comeca em "Cor", sempre deletavel); botao "preencher abaixo" por celula; colar coluna do Excel ja descia.
+- **Integracoes** em Configuracoes (`components/IntegrationsPanel.tsx`): status + conectar Bling e ML por botao.
+- **Bling por projeto (EM IMPLEMENTACAO)**: cada projeto cadastra o PROPRIO app Bling (clientId/secret) e conecta - ver secao "Bling por projeto" abaixo.
+
 ## Contexto
 
 Aplicacao Next.js/Prisma para curadoria, precificacao e cadastro de produtos usando dados do Mercado Livre, planilhas, extensao Chrome e revisao humana. Producao no EasyPanel, OAuth proprio do ML, **login** e **projetos por usuario**.
@@ -102,6 +115,15 @@ Script read-only `scripts/diag-projects.ts` reaudita o estado (projetos vivos, i
 - **ACHADO IMPORTANTE sobre imagens (2026-06-13):** a API v3 do Bling **so aceita imagem por URL externa** (`midia.imagens.externas[].link`) - confirmado na lib oficial e em teste ao vivo (externas/internas com link e internas com base64 retornam 200 mas NAO salvam). **Subir arquivo via API nao existe** (so pela tela). E imagem por URL exige a conta em modo "URLs de imagem" (parametro global que desativa upload de arquivo dos outros produtos) - o que o cliente NAO quer.
 - **Decisao de canal de imagem adiada.** Opcoes: (a) Bling em modo URL hospedando tudo no Supabase; (b) **Olist Tiny** - doc indica que aceita imagem como anexo/arquivo via API v3 (a investigar no Swagger/conta); (c) empurrar foto direto no ML (risco de conflito com sync do Bling). Tiny e o mais promissor para arquivo via API.
 - Conta Bling antiga foi inativada; rodando com conta nova (credenciais no EasyPanel/.env).
+
+### Bling POR PROJETO (2026-06-20)
+
+- **Cada projeto cadastra o PROPRIO app Bling** (clientId/secret) e conecta via OAuth - nao usa mais o `BlingCredential` global nem as envs `BLING_CLIENT_ID/SECRET`.
+- Modelo `ProjectBlingApp` (migration `20260620180000`, aplicada em prod): `projectId @unique`, `clientId`, `clientSecret`, tokens (`accessToken/refreshToken/expiresAt/scope`) nullable ate conectar. Relacao `Project.blingApp`.
+- `lib/bling-client.ts` reescrito: funcoes recebem `projectId`. `getProjectBlingApp`, `saveProjectBlingApp`, `buildBlingAuthorizationUrl(clientId, state=projectId)`, `exchangeBlingAuthorizationCode(code, projectId)`, `getBlingConnectionStatus(projectId)`, `getBlingAccessToken(projectId)`, `blingFetch(path, opts, projectId)`. Refresh single-flight por projeto (Map). `bling-products.ts` e o export `bling-api` passam `project.id`.
+- Rotas: `GET /api/bling/oauth/start` (projeto atual -> redirect com clientId + state=projectId), `GET /api/bling/oauth/callback` (le state=projectId, troca e salva no projeto), `GET /api/bling/status` (projeto atual), `POST/DELETE /api/bling/app` (salva clientId/secret; DELETE desconecta ou `?remove=1`).
+- UI: `components/BlingProjectPanel.tsx` em Configuracoes - instrucoes (criar app em developer.bling.com.br, redirect URI = `{origin}/api/bling/oauth/callback`), campos Client ID/Secret, Salvar, Conectar/Reconectar, Desconectar, status. `IntegrationsPanel` ficou so com o ML.
+- O `BlingCredential` global antigo continua no schema (legado/sem uso). O redirect URI e o mesmo para todos os apps; o `state` identifica o projeto.
 
 ### Exportacao DIRETA pro Bling via API (2026-06-18)
 

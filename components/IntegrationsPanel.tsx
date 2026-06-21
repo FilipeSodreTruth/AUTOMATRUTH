@@ -13,23 +13,10 @@ interface ConnState {
 // Painel de Integracoes: status + botao de conectar Bling e Mercado Livre, para
 // nao precisar lembrar das URLs /api/*/oauth/start.
 export function IntegrationsPanel() {
-  const [bling, setBling] = useState<ConnState>({ loading: true, connected: false });
   const [ml, setMl] = useState<ConnState>({ loading: true, connected: false });
 
   async function load() {
-    setBling((s) => ({ ...s, loading: true }));
     setMl((s) => ({ ...s, loading: true }));
-    try {
-      const res = await fetch("/api/bling/status");
-      const data = await res.json();
-      setBling({
-        loading: false,
-        connected: Boolean(data.connected),
-        detail: data.connected && data.expiresAt ? `Token renova automaticamente (validade ${formatDate(data.expiresAt)})` : undefined
-      });
-    } catch {
-      setBling({ loading: false, connected: false });
-    }
     try {
       const res = await fetch("/api/ml/status");
       const data = await res.json();
@@ -54,10 +41,9 @@ export function IntegrationsPanel() {
         <h2 className="text-base font-semibold">Integracoes</h2>
       </div>
       <p className="mb-4 text-sm text-slate-600">
-        Conecte as contas uma vez; o token renova sozinho. Necessario para o envio direto pro Bling e as consultas do Mercado Livre.
+        Conecte a conta uma vez; o token renova sozinho. O Bling e configurado por projeto (painel abaixo).
       </p>
       <div className="grid gap-3 sm:grid-cols-2">
-        <Row name="Bling" state={bling} startUrl="/api/bling/oauth/start" />
         <Row name="Mercado Livre" state={ml} startUrl="/api/ml/oauth/start" />
       </div>
       <button onClick={load} className="mt-3 inline-flex items-center gap-1.5 text-xs font-medium text-slate-500 hover:text-slate-800">
