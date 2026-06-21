@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Check, Copy, Link2, Loader2, Save } from "lucide-react";
+import { Check, ChevronDown, Copy, Link2, Loader2, Save } from "lucide-react";
 import { Button, Card, Input } from "@/components/ui";
 
 interface Status {
@@ -13,7 +13,8 @@ interface Status {
 }
 
 // Cada projeto cadastra o PROPRIO app Bling (clientId/secret) e conecta via OAuth.
-export function BlingProjectPanel() {
+export function BlingProjectPanel({ collapsible = false }: { collapsible?: boolean }) {
+  const [open, setOpen] = useState(!collapsible);
   const [status, setStatus] = useState<Status | null>(null);
   const [clientId, setClientId] = useState("");
   const [clientSecret, setClientSecret] = useState("");
@@ -84,7 +85,11 @@ export function BlingProjectPanel() {
 
   return (
     <Card className="p-5">
-      <div className="mb-1 flex items-center gap-2">
+      <button
+        type="button"
+        onClick={() => collapsible && setOpen((v) => !v)}
+        className={`flex w-full items-center gap-2 ${collapsible ? "" : "cursor-default"}`}
+      >
         <Link2 size={18} className="text-slate-500" />
         <h2 className="text-base font-semibold">Bling deste projeto {status?.projectName ? `· ${status.projectName}` : ""}</h2>
         {status && (
@@ -96,9 +101,12 @@ export function BlingProjectPanel() {
             {status.connected ? "Conectado" : status.configured ? "Cadastrado, falta conectar" : "Nao configurado"}
           </span>
         )}
-      </div>
+        {collapsible && <ChevronDown size={18} className={`text-slate-400 transition-transform ${open ? "rotate-180" : ""} ${status ? "" : "ml-auto"}`} />}
+      </button>
 
-      <ol className="mb-3 mt-2 list-decimal space-y-1 pl-5 text-sm text-slate-600">
+      {!open ? null : (
+      <>
+      <ol className="mb-3 mt-3 list-decimal space-y-1 pl-5 text-sm text-slate-600">
         <li>
           Acesse <a className="font-medium text-blue-700 hover:underline" href="https://developer.bling.com.br/aplicativos" target="_blank" rel="noreferrer">developer.bling.com.br</a> e crie um aplicativo (tipo <strong>Web</strong>).
         </li>
@@ -136,6 +144,8 @@ export function BlingProjectPanel() {
 
       <p className="mt-2 text-xs text-slate-500">Cada projeto usa o seu proprio Bling. O token renova sozinho depois de conectar.</p>
       {message && <p className={`mt-2 text-sm font-medium ${message.type === "ok" ? "text-emerald-700" : "text-red-600"}`}>{message.text}</p>}
+      </>
+      )}
     </Card>
   );
 }
