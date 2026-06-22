@@ -5,6 +5,8 @@ import { StatusBadge } from "@/components/Badges";
 import { canAccessProject } from "@/lib/project-context";
 import { getSessionUser } from "@/lib/session";
 import { MercadoLivreCandidateCard } from "@/components/MercadoLivreCandidateCard";
+import { CollapsibleSection } from "@/components/CollapsibleSection";
+import { ProductReviewTabs } from "@/components/ProductReviewTabs";
 import { EnrichMissingPanel } from "@/components/EnrichMissingPanel";
 import { ManualMlLinkPanel } from "@/components/ManualMlLinkPanel";
 import { ProductAiPanel } from "@/components/ProductAiPanel";
@@ -226,9 +228,7 @@ export default async function ProductReviewPage({ params }: { params: Promise<{ 
         ? announcementAttributes.slice(0, 8)
         : [];
 
-  // Secao de candidatos (anuncios). Vai pro TOPO quando ainda nao ha anuncio
-  // escolhido (primeira visita: a pessoa escolhe o anuncio sem precisar descer);
-  // depois de confirmar, volta para a posicao normal (mais abaixo).
+  // Secao de candidatos (anuncios), renderizada dentro da aba "Anuncio".
   const candidatesSection = (
     <section>
       <h2 className="mb-1 text-base font-semibold">{linkedCandidate ? "Candidatos Mercado Livre" : "Escolha o anuncio correto"}</h2>
@@ -245,6 +245,54 @@ export default async function ProductReviewPage({ params }: { params: Promise<{ 
       </div>
     </section>
   );
+
+  // Progresso do fluxo (dirige a aba inicial e os "checks" das abas).
+  const hasSource = Boolean(linkedCandidate) || Boolean(sourceDescription);
+  const hasDescription = Boolean(latestAi?.descriptionHtml?.trim());
+  const hasImages = product.images.length > 0;
+  const defaultStage = hasSource ? "descricao" : "anuncio";
+
+  // Resumo do anuncio/fonte em uso (faixa fixa acima das abas). null = sem fonte.
+  const sourceSummary = hasSource ? (
+    <>
+      <h2 className="text-sm font-bold uppercase tracking-wide text-emerald-800">Anuncio em uso no cadastro</h2>
+      {linkedCandidate ? (
+        <div className="mt-3 flex items-center gap-3">
+          <div className="flex h-16 w-16 shrink-0 items-center justify-center overflow-hidden rounded-md border border-emerald-200 bg-white">
+            {linkedCandidate.imageUrl ? (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img src={linkedCandidate.imageUrl} alt="" className="h-full w-full object-contain" />
+            ) : (
+              <span className="text-xs text-slate-400">sem foto</span>
+            )}
+          </div>
+          <div className="min-w-0">
+            <p className="truncate font-semibold text-slate-900">{linkedCandidate.title ?? linkedCandidate.name ?? "Sem titulo"}</p>
+            <p className="mt-0.5 text-xs text-slate-600">{candidateSourceLabel(linkedCandidate.sourceType)}</p>
+            {resolveCandidateMainLink(linkedCandidate) && (
+              <a className="mt-1 inline-block text-xs font-medium text-blue-700 hover:underline" href={resolveCandidateMainLink(linkedCandidate)} target="_blank" rel="noreferrer">
+                Abrir anuncio
+              </a>
+            )}
+          </div>
+        </div>
+      ) : (
+        <div className="mt-3 text-sm text-slate-700">
+          <p>Sem anuncio vinculado; o cadastro usa apenas a descricao da fonte.</p>
+          {sourceUrl && (
+            <a className="mt-1 inline-block text-xs font-medium text-blue-700 hover:underline" href={sourceUrl} target="_blank" rel="noreferrer">
+              Abrir fonte
+            </a>
+          )}
+        </div>
+      )}
+      <p className="mt-3 text-xs text-emerald-900">
+        {sourceDescription
+          ? `Descricao para a IA: ${descriptionOriginLabel(sourceOrigin)} (${sourceDescription.length} caracteres).`
+          : "Sem descricao de fonte: a IA usara apenas dados da planilha e atributos liberados."}
+      </p>
+    </>
+  ) : null;
 
   return (
     <AppShell>
@@ -307,86 +355,60 @@ export default async function ProductReviewPage({ params }: { params: Promise<{ 
           <ProductSheetDataPanel product={product} />
           <ProductVariationsPanel variations={variations} />
         </div>
-        <div className="space-y-6">
-          {/* Antes de escolher o anuncio: a selecao fica no topo. */}
-          {!linkedCandidate && candidatesSection}
-          {(linkedCandidate || sourceDescription) && (
-            <section className="rounded-lg border-2 border-emerald-300 bg-emerald-50/60 p-4">
-              <h2 className="text-sm font-bold uppercase tracking-wide text-emerald-800">Anuncio em uso no cadastro</h2>
-              {linkedCandidate ? (
-                <div className="mt-3 flex items-center gap-3">
-                  <div className="flex h-16 w-16 shrink-0 items-center justify-center overflow-hidden rounded-md border border-emerald-200 bg-white">
-                    {linkedCandidate.imageUrl ? (
-                      // eslint-disable-next-line @next/next/no-img-element
-                      <img src={linkedCandidate.imageUrl} alt="" className="h-full w-full object-contain" />
-                    ) : (
-                      <span className="text-xs text-slate-400">sem foto</span>
-                    )}
-                  </div>
-                  <div className="min-w-0">
-                    <p className="truncate font-semibold text-slate-900">{linkedCandidate.title ?? linkedCandidate.name ?? "Sem titulo"}</p>
-                    <p className="mt-0.5 text-xs text-slate-600">{candidateSourceLabel(linkedCandidate.sourceType)}</p>
-                    {resolveCandidateMainLink(linkedCandidate) && (
-                      <a className="mt-1 inline-block text-xs font-medium text-blue-700 hover:underline" href={resolveCandidateMainLink(linkedCandidate)} target="_blank" rel="noreferrer">
-                        Abrir anuncio
-                      </a>
-                    )}
-                  </div>
-                </div>
-              ) : (
-                <div className="mt-3 text-sm text-slate-700">
-                  <p>Sem anuncio vinculado; o cadastro usa apenas a descricao da fonte.</p>
-                  {sourceUrl && (
-                    <a className="mt-1 inline-block text-xs font-medium text-blue-700 hover:underline" href={sourceUrl} target="_blank" rel="noreferrer">
-                      Abrir fonte
-                    </a>
-                  )}
-                </div>
-              )}
-              <p className="mt-3 text-xs text-emerald-900">
-                {sourceDescription
-                  ? `Descricao para a IA: ${descriptionOriginLabel(sourceOrigin)} (${sourceDescription.length} caracteres).`
-                  : "Sem descricao de fonte: a IA usara apenas dados da planilha e atributos liberados."}
-              </p>
-            </section>
-          )}
-          <ProductAiPanel
-            productId={product.id}
-            canGenerate={canGenerate}
-            disabledReason={generateDisabledReason}
-            initialTitleSeo={latestAi?.titleSeo ?? ""}
-            initialDescriptionHtml={latestAi?.descriptionHtml ?? ""}
-            initialStatus={product.status}
-            sheetFields={sheetFields}
-            sheetDescription={sheetDescription}
-            announcementTitle={announcementTitle}
-            announcementAttributes={usedAnnouncementAttributes}
-            announcementDescription={sourceDescription}
-            technicalMode={technicalMode}
+        <div className="space-y-4">
+          <ProductReviewTabs
+            summary={sourceSummary}
+            defaultStage={defaultStage}
+            status={{ source: hasSource, description: hasDescription, images: hasImages }}
+            anuncio={
+              <>
+                {candidatesSection}
+                <ManualMlLinkPanel productId={product.id} productName={product.originalName} captureUrl={sheetLink} sheetDescription={sheetProductDescription} initialDescription={manualDescription} initialLink={manualLink} />
+                <ScoreSafetyPanel product={product} candidate={selectedCandidate} />
+              </>
+            }
+            descricao={
+              <ProductAiPanel
+                productId={product.id}
+                canGenerate={canGenerate}
+                disabledReason={generateDisabledReason}
+                initialTitleSeo={latestAi?.titleSeo ?? ""}
+                initialDescriptionHtml={latestAi?.descriptionHtml ?? ""}
+                initialStatus={product.status}
+                sheetFields={sheetFields}
+                sheetDescription={sheetDescription}
+                announcementTitle={announcementTitle}
+                announcementAttributes={usedAnnouncementAttributes}
+                announcementDescription={sourceDescription}
+                technicalMode={technicalMode}
+              />
+            }
+            imagens={
+              <ProductImagesSection
+                productId={product.id}
+                productName={product.originalName}
+                showReference={!linkedCandidate}
+                referenceInitialUrl={product.manualPhotoUrl}
+                referencePhotos={photoImageUrls}
+                referenceSelected={fromJsonString<string[]>(product.referencePhotoUrls, [])}
+                hasGallery={Boolean(linkedCandidate || product.manualPhotoUrl || product.images.length > 0)}
+                galleryImages={product.images.map((image) => ({
+                  slot: image.slot,
+                  label: image.label,
+                  status: image.status,
+                  publicUrl: image.publicUrl
+                }))}
+                ownInitial={ownImages}
+                useOwnInitial={product.useOwnImages}
+              />
+            }
           />
-          <ProductImagesSection
-            productId={product.id}
-            productName={product.originalName}
-            showReference={!linkedCandidate}
-            referenceInitialUrl={product.manualPhotoUrl}
-            referencePhotos={photoImageUrls}
-            referenceSelected={fromJsonString<string[]>(product.referencePhotoUrls, [])}
-            hasGallery={Boolean(linkedCandidate || product.manualPhotoUrl || product.images.length > 0)}
-            galleryImages={product.images.map((image) => ({
-              slot: image.slot,
-              label: image.label,
-              status: image.status,
-              publicUrl: image.publicUrl
-            }))}
-            ownInitial={ownImages}
-            useOwnInitial={product.useOwnImages}
-          />
-          <EnrichMissingPanel productId={product.id} />
-          <ManualMlLinkPanel productId={product.id} productName={product.originalName} captureUrl={sheetLink} sheetDescription={sheetProductDescription} initialDescription={manualDescription} initialLink={manualLink} />
-          {/* Depois de confirmar o anuncio: a lista volta para a posicao normal. */}
-          {linkedCandidate && candidatesSection}
-          <ScoreSafetyPanel product={product} candidate={selectedCandidate} />
-          <StatusTimeline decisions={product.decisions} ai={product.aiGenerations} exports={product.exports} />
+          <CollapsibleSection title="Dados faltantes" step={4} defaultOpen={false}>
+            <EnrichMissingPanel productId={product.id} />
+          </CollapsibleSection>
+          <CollapsibleSection title="Historico" defaultOpen={false}>
+            <StatusTimeline decisions={product.decisions} ai={product.aiGenerations} exports={product.exports} />
+          </CollapsibleSection>
         </div>
       </div>
     </AppShell>
