@@ -2,6 +2,12 @@
 
 Data: 2026-06-15 - inclui migracao para Supabase/Postgres, grade editavel de importacao, o **pipeline de imagens IA (Codex) completo** (gerar em lote -> Supabase Storage -> galeria de revisao, multi-usuario) e melhorias de curadoria (modal de texto em 3 colunas, navegacao livre, sticky da planilha, dedup de candidatos, filtro de status no dashboard) + regras do export Bling (Unidade UN, sem categoria)
 
+## Sessao 2026-06-22 (importacao + curadoria/imagens)
+
+- **Importacao: memorizar a ordem das colunas** (ver secao "Importacao de planilha"). Cola 1x com cabecalho -> aprende o mapa -> depois cola SO a linha do produto.
+- **Selecionar quais fotos do anuncio vao pra IA** (antes de gerar): `components/ReferencePhotoPicker.tsx` (grade das fotos do anuncio vinculado, clica pra marcar/desmarcar; default = todas; mantem ao menos 1). Salva em `ProductReview.referencePhotoUrls` (JSON array; migration `20260622170000_product_reference_photos`) via `POST /api/products/[id]/reference-photos` (vazio = todas; **invalida `imageArtDirection`** pra o diretor regerar com as novas fotos). `lib/candidate-media.ts` ganhou `selectReferenceUrls(allPhotos, selectedJson)` (fallback p/ todas se a selecao nao casar), usado por `/api/images/pending` e `/api/images/art-direction`. Aparece na `ProductImagesSection` (modo IA) so quando o anuncio tem >1 foto.
+- **Candidatos (anuncios) no TOPO ate escolher**: na pagina do produto, enquanto NAO ha anuncio vinculado, a secao de candidatos (renomeada "Escolha o anuncio correto") vai pro topo da coluna direita; depois de confirmar, volta pra posicao normal (abaixo dos paineis). Implementado extraindo `candidatesSection` e posicionando por `!linkedCandidate` / `linkedCandidate` em `app/products/[id]/page.tsx`.
+
 ## Sessao 2026-06-21 (Diretor de Arte das imagens)
 
 **Objetivo (pedido do Filipe):** o robo de imagens gerava as 4 imagens com identidades visuais DIFERENTES (cores que nao batiam) porque cada uma era uma chamada Codex independente que LIA a base de conhecimento e DECIDIA sozinha cor/tema/estilo. Solucao: espelhar o fluxo do texto - **UMA chamada ao mesmo modelo de IA (OpenRouter/Gemini, `lib/ai-copy` usa o mesmo) atua como DIRETOR DE ARTE**, analisa descricao + **TODAS as fotos do produto** (multimodal) e decide a identidade visual UNICA das 4 imagens, devolvendo um brief. O brief e injetado nas 4 geracoes -> consistencia.

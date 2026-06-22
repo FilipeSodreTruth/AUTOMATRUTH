@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { verifyToken } from "@/lib/auth-token";
-import { candidateImageUrls } from "@/lib/candidate-media";
+import { candidateImageUrls, selectReferenceUrls } from "@/lib/candidate-media";
 import { generateArtDirection } from "@/lib/image-art-direction";
 import { fromJsonString } from "@/lib/json";
 import { prisma } from "@/lib/prisma";
@@ -63,7 +63,7 @@ export async function POST(request: NextRequest) {
   const linked = latestDecision?.candidateId
     ? product.candidates.find((c) => c.id === latestDecision.candidateId)
     : null;
-  const photoUrls = linked ? candidateImageUrls(linked) : [];
+  const photoUrls = linked ? selectReferenceUrls(candidateImageUrls(linked), product.referencePhotoUrls) : [];
   if (!photoUrls.length && product.manualPhotoUrl) photoUrls.push(product.manualPhotoUrl);
   if (!photoUrls.length) {
     return NextResponse.json({ ok: false, error: "Produto sem foto de referencia." }, { status: 422 });

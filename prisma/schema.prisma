@@ -121,6 +121,10 @@ model ProductReview {
   rawSpreadsheetData String?
   // Foto de referencia manual (produto SEM anuncio ML): upload/URL para o robo gerar imagens.
   manualPhotoUrl     String?
+  // Fotos do anuncio escolhidas pelo usuario para a IA usar de referencia (JSON
+  // array de URLs, subconjunto das fotos do anuncio vinculado). Null/vazio = usar
+  // todas. Honrado pelo /pending e pelo diretor de arte.
+  referencePhotoUrls String?
   // "Ja tenho minhas fotos": JSON array de URLs proprias. Quando preenchido, o
   // robo NAO gera imagens e o export Bling usa estas fotos direto.
   ownImages          String?

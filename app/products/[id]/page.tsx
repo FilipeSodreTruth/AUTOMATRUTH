@@ -226,6 +226,26 @@ export default async function ProductReviewPage({ params }: { params: Promise<{ 
         ? announcementAttributes.slice(0, 8)
         : [];
 
+  // Secao de candidatos (anuncios). Vai pro TOPO quando ainda nao ha anuncio
+  // escolhido (primeira visita: a pessoa escolhe o anuncio sem precisar descer);
+  // depois de confirmar, volta para a posicao normal (mais abaixo).
+  const candidatesSection = (
+    <section>
+      <h2 className="mb-1 text-base font-semibold">{linkedCandidate ? "Candidatos Mercado Livre" : "Escolha o anuncio correto"}</h2>
+      {!linkedCandidate && (
+        <p className="mb-3 text-sm text-slate-600">
+          Selecione e confirme o anuncio que corresponde a este produto. Depois os demais paineis aparecem aqui.
+        </p>
+      )}
+      <div className={`space-y-4${linkedCandidate ? " mt-3" : ""}`}>
+        {orderedCandidates.map((candidate) => (
+          <MercadoLivreCandidateCard key={candidate.id} productId={product.id} candidate={candidate} linked={candidate.id === linkedCandidate?.id} productGtin={product.gtin} linkIds={linkIds} />
+        ))}
+        {orderedCandidates.length === 0 && <div className="rounded-lg border border-slate-200 bg-white p-8 text-center text-sm text-slate-500">Nenhum candidato recebido do n8n.</div>}
+      </div>
+    </section>
+  );
+
   return (
     <AppShell>
       <div className="mb-6">
@@ -288,6 +308,8 @@ export default async function ProductReviewPage({ params }: { params: Promise<{ 
           <ProductVariationsPanel variations={variations} />
         </div>
         <div className="space-y-6">
+          {/* Antes de escolher o anuncio: a selecao fica no topo. */}
+          {!linkedCandidate && candidatesSection}
           {(linkedCandidate || sourceDescription) && (
             <section className="rounded-lg border-2 border-emerald-300 bg-emerald-50/60 p-4">
               <h2 className="text-sm font-bold uppercase tracking-wide text-emerald-800">Anuncio em uso no cadastro</h2>
@@ -347,6 +369,8 @@ export default async function ProductReviewPage({ params }: { params: Promise<{ 
             productName={product.originalName}
             showReference={!linkedCandidate}
             referenceInitialUrl={product.manualPhotoUrl}
+            referencePhotos={photoImageUrls}
+            referenceSelected={fromJsonString<string[]>(product.referencePhotoUrls, [])}
             hasGallery={Boolean(linkedCandidate || product.manualPhotoUrl || product.images.length > 0)}
             galleryImages={product.images.map((image) => ({
               slot: image.slot,
@@ -359,15 +383,8 @@ export default async function ProductReviewPage({ params }: { params: Promise<{ 
           />
           <EnrichMissingPanel productId={product.id} />
           <ManualMlLinkPanel productId={product.id} productName={product.originalName} captureUrl={sheetLink} sheetDescription={sheetProductDescription} initialDescription={manualDescription} initialLink={manualLink} />
-          <section>
-            <h2 className="mb-3 text-base font-semibold">Candidatos Mercado Livre</h2>
-            <div className="space-y-4">
-              {orderedCandidates.map((candidate) => (
-                <MercadoLivreCandidateCard key={candidate.id} productId={product.id} candidate={candidate} linked={candidate.id === linkedCandidate?.id} productGtin={product.gtin} linkIds={linkIds} />
-              ))}
-              {orderedCandidates.length === 0 && <div className="rounded-lg border border-slate-200 bg-white p-8 text-center text-sm text-slate-500">Nenhum candidato recebido do n8n.</div>}
-            </div>
-          </section>
+          {/* Depois de confirmar o anuncio: a lista volta para a posicao normal. */}
+          {linkedCandidate && candidatesSection}
           <ScoreSafetyPanel product={product} candidate={selectedCandidate} />
           <StatusTimeline decisions={product.decisions} ai={product.aiGenerations} exports={product.exports} />
         </div>

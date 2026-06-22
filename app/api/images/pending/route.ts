@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { verifyToken } from "@/lib/auth-token";
-import { candidateImageUrls } from "@/lib/candidate-media";
+import { candidateImageUrls, selectReferenceUrls } from "@/lib/candidate-media";
 import { fromJsonString } from "@/lib/json";
 import { prisma } from "@/lib/prisma";
 
@@ -66,9 +66,10 @@ export async function GET(request: NextRequest) {
     const linked = latestDecision?.candidateId
       ? product.candidates.find((c) => c.id === latestDecision.candidateId)
       : null;
-    // Fotos: TODAS as do anuncio vinculado (mais base sobre o que e o produto) OU,
-    // se nao houver anuncio, a foto de referencia manual. Sem nenhuma -> pula.
-    const linkedPhotos = linked ? candidateImageUrls(linked) : [];
+    // Fotos: as do anuncio vinculado (todas, mas respeitando a SELECAO do usuario
+    // em referencePhotoUrls) OU, se nao houver anuncio, a foto de referencia manual.
+    // Sem nenhuma -> pula.
+    const linkedPhotos = linked ? selectReferenceUrls(candidateImageUrls(linked), product.referencePhotoUrls) : [];
     const refImageUrls = (linkedPhotos.length ? linkedPhotos : [product.manualPhotoUrl].filter(Boolean) as string[]).slice(0, 6);
     const refImageUrl = refImageUrls[0] || null; // compat: primeira foto (capa)
     if (!refImageUrl) continue;

@@ -5,6 +5,7 @@ import { Sparkles, Upload } from "lucide-react";
 import { OwnImagesPanel } from "@/components/OwnImagesPanel";
 import { ProductImagesPanel, type ProductImageItem } from "@/components/ProductImagesPanel";
 import { ProductReferencePhotoPanel } from "@/components/ProductReferencePhotoPanel";
+import { ReferencePhotoPicker } from "@/components/ReferencePhotoPicker";
 
 // Uma seção só para as imagens, com TOGGLE entre "Gerar com IA" e "Já tenho
 // minhas fotos" — em vez de empilhar os dois painéis. Mostra só o modo ativo.
@@ -13,6 +14,8 @@ export function ProductImagesSection({
   productName,
   showReference,
   referenceInitialUrl,
+  referencePhotos,
+  referenceSelected,
   hasGallery,
   galleryImages,
   ownInitial,
@@ -22,6 +25,8 @@ export function ProductImagesSection({
   productName: string;
   showReference: boolean;
   referenceInitialUrl: string | null;
+  referencePhotos: string[];
+  referenceSelected: string[];
   hasGallery: boolean;
   galleryImages: ProductImageItem[];
   ownInitial: string[];
@@ -52,6 +57,9 @@ export function ProductImagesSection({
       {mode === "ia" ? (
         <>
           {showReference && <ProductReferencePhotoPanel productId={productId} initialUrl={referenceInitialUrl} />}
+          {referencePhotos.length > 1 && (
+            <ReferencePhotoPicker productId={productId} photos={referencePhotos} initialSelected={referenceSelected} />
+          )}
           {hasGallery && <ProductImagesPanel productId={productId} productName={productName} images={galleryImages} />}
           {!showReference && !hasGallery && (
             <p className="text-sm text-slate-500">Vincule um anúncio ou defina a foto de referência para o robô gerar as imagens.</p>
