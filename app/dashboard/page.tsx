@@ -58,6 +58,17 @@ export default async function DashboardPage() {
       : [p]
   );
 
+  // Produtos com FOTO gerada aguardando revisao (mesma categoria "review" do filtro
+  // de imagens do grid): tem imagem pending_review/aprovada parcial, e nao "minhas fotos".
+  const photosToReview = products.filter((p) => {
+    if (p.useOwnImages) return false;
+    const visible = (p.images ?? []).filter((i) => i.status !== "rejected");
+    const approved = visible.filter((i) => i.status === "approved").length;
+    const pending = visible.filter((i) => i.status === "pending_review").length;
+    if (approved >= 4) return false;
+    return pending > 0 || approved > 0;
+  }).length;
+
   const [counts, firstPending, readyForAi, generatedCount, prohibitedProducts] = await Promise.all([
     prisma.productReview.groupBy({ by: ["status"], _count: { _all: true }, where: inProject }),
     prisma.productReview.findFirst({ where: { ...inProject, status: "pending_review" }, orderBy: { createdAt: "asc" }, select: { id: true } }),
@@ -151,7 +162,7 @@ export default async function DashboardPage() {
           ))}
         </div>
       </div>
-      <WorkflowActions firstPendingId={firstPending?.id} readyForAi={totalReadyForAi} generatedCount={generatedCount} projectName={project.name} />
+      <WorkflowActions firstPendingId={firstPending?.id} readyForAi={totalReadyForAi} generatedCount={generatedCount} projectName={project.name} photosToReview={photosToReview} />
       <RobotImagesPanel />
       <div className="mb-6">
         <BlingProjectPanel collapsible />

@@ -3,10 +3,10 @@
 import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Download, Play, Wand2 } from "lucide-react";
+import { Download, Image as ImageIcon, Play, Wand2 } from "lucide-react";
 import { Button, Card } from "@/components/ui";
 
-export function WorkflowActions({ firstPendingId, readyForAi, generatedCount, projectName }: { firstPendingId?: string | null; readyForAi: number; generatedCount: number; projectName: string }) {
+export function WorkflowActions({ firstPendingId, readyForAi, generatedCount, projectName, photosToReview = 0 }: { firstPendingId?: string | null; readyForAi: number; generatedCount: number; projectName: string; photosToReview?: number }) {
   const router = useRouter();
   const [loading, setLoading] = useState(false);
   const [resetting, setResetting] = useState(false);
@@ -61,6 +61,14 @@ export function WorkflowActions({ firstPendingId, readyForAi, generatedCount, pr
           ) : (
             <span className="inline-flex h-10 items-center rounded-md bg-emerald-50 px-4 text-sm font-medium text-emerald-800">Revisao finalizada</span>
           )}
+          <Link
+            className={`inline-flex h-10 items-center gap-2 rounded-md border border-slate-200 px-4 text-sm font-medium ${photosToReview > 0 ? "bg-white hover:bg-slate-50" : "pointer-events-none opacity-40"}`}
+            href="/dashboard?img=review#grid-produtos"
+            title="Mostrar so os produtos com fotos aguardando revisao"
+            aria-disabled={photosToReview === 0}
+          >
+            <ImageIcon size={16} /> Revisar fotos ({photosToReview})
+          </Link>
           <Button variant="secondary" onClick={generateAll} disabled={loading || localReadyForAi === 0}>
             <Wand2 size={16} /> {loading ? "Gerando..." : `Gerar descricoes (${localReadyForAi})`}
           </Button>

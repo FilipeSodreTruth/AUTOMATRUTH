@@ -1,8 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { useRouter } from "next/navigation";
-import { useMemo, useState } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
+import { useEffect, useMemo, useState } from "react";
 import { ArrowDownUp, Check, ExternalLink, Filter, ImageOff, Loader2, Pencil, Wand2, X } from "lucide-react";
 import { AiGeneration, MercadoLivreCandidate, ProductReview, ReviewDecision } from "@prisma/client";
 import { ConfidenceBadge, StatusBadge, scorePercent } from "@/components/Badges";
@@ -89,7 +89,16 @@ export function DashboardProductGrid({ products }: { products: ProductWithDecisi
   const [hiddenStatuses, setHiddenStatuses] = useState<string[]>([]);
   const [filterOpen, setFilterOpen] = useState(false);
   // Filtro por estado das imagens (ortogonal ao status de texto/curadoria).
-  const [imageFilter, setImageFilter] = useState("all");
+  // Inicializa pelo ?img= da URL (botao "Revisar fotos" -> ?img=review).
+  const searchParams = useSearchParams();
+  const IMG_FILTERS = ["all", "gerada", "review", "approved", "none", "own"];
+  const imgParam = searchParams.get("img");
+  const [imageFilter, setImageFilter] = useState(imgParam && IMG_FILTERS.includes(imgParam) ? imgParam : "all");
+  // Mantem sincronizado se o ?img= mudar (ex.: clicar "Revisar fotos" estando ja no dashboard).
+  useEffect(() => {
+    if (imgParam && IMG_FILTERS.includes(imgParam)) setImageFilter(imgParam);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [imgParam]);
 
   // Status presentes na lista (com contagem), na ordem do grid.
   const statusList = useMemo(() => {
@@ -211,7 +220,7 @@ export function DashboardProductGrid({ products }: { products: ProductWithDecisi
   }
 
   return (
-    <div className="overflow-hidden rounded-lg border border-slate-200 bg-white shadow-soft">
+    <div id="grid-produtos" className="overflow-hidden rounded-lg border border-slate-200 bg-white shadow-soft">
       <div className="flex flex-wrap items-center gap-2 border-b border-slate-200 px-4 py-2.5">
         <span className="text-xs font-medium text-slate-500">Imagens:</span>
         <select

@@ -250,11 +250,9 @@ export default async function ProductReviewPage({ params }: { params: Promise<{ 
   const hasSource = Boolean(linkedCandidate) || Boolean(sourceDescription);
   const hasDescription = Boolean(latestAi?.descriptionHtml?.trim());
   const hasImages = product.images.length > 0;
-  // Aba inicial: so pula pra Descricao quando o anuncio JA foi CONFIRMADO
-  // (linkedCandidate) ou ha fonte manual salva. Uma descricao auto-extraida do
-  // link da planilha NAO conta - senao caia direto na etapa 2 sem escolher anuncio.
-  const sourceConfirmed = Boolean(linkedCandidate) || sourceOrigin === "manual";
-  const defaultStage = sourceConfirmed ? "descricao" : "anuncio";
+  // Aba inicial SEMPRE "anuncio" (etapa 1). O usuario quer comecar do inicio ao
+  // abrir o produto, mesmo que ja tenha anuncio/descricao/fotos prontos.
+  const defaultStage = "anuncio";
 
   // Resumo do anuncio/fonte em uso (faixa fixa acima das abas). null = sem fonte.
   const sourceSummary = hasSource ? (
