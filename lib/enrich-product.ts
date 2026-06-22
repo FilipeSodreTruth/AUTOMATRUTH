@@ -41,10 +41,12 @@ const FIELDS: FieldDef[] = [
   },
   { key: "NCM", label: "NCM", store: "NCM", scalar: "ncm", aliases: ["ncm"], mlNames: ["ncm"], aiKey: "ncm", kind: "text" },
   { key: "Peso líquido (Kg)", label: "Peso líquido (Kg)", store: "PesoLiquido", aliases: ["PesoLiquido", "Peso (g)"], mlNames: ["peso liquido", "peso da unidade", "peso"], aiKey: "peso_liquido_kg", kind: "weight" },
-  { key: "Peso bruto (Kg)", label: "Peso bruto (Kg)", store: "PesoBruto", aliases: ["PesoBruto"], mlNames: ["peso bruto"], aiKey: "peso_bruto_kg", kind: "weight" },
-  { key: "Largura do Produto Embalado(cm)", label: "Largura (cm)", store: "Largura", aliases: ["Largura"], mlNames: ["largura"], aiKey: "largura_cm", kind: "dim" },
-  { key: "Altura do Produto Embalado(cm)", label: "Altura (cm)", store: "Altura", aliases: ["Altura"], mlNames: ["altura"], aiKey: "altura_cm", kind: "dim" },
-  { key: "Profundidade do produto Embalado(cm)", label: "Profundidade (cm)", store: "Profundidade", aliases: ["Profundidade", "Comprimento"], mlNames: ["profundidade", "comprimento"], aiKey: "profundidade_cm", kind: "dim" }
+  { key: "Peso bruto (Kg)", label: "Peso bruto (Kg)", store: "PesoBruto", aliases: ["PesoBruto"], mlNames: ["peso bruto", "peso da embalagem", "peso embalagem"], aiKey: "peso_bruto_kg", kind: "weight" },
+  // Medidas SEMPRE da EMBALAGEM (produto embalado): prioriza os atributos "da
+  // embalagem" do anuncio; so cai no produto nu se nao houver os da embalagem.
+  { key: "Largura do Produto Embalado(cm)", label: "Largura (cm)", store: "Largura", aliases: ["Largura"], mlNames: ["largura da embalagem", "largura embalagem", "largura do pacote", "largura"], aiKey: "largura_cm", kind: "dim" },
+  { key: "Altura do Produto Embalado(cm)", label: "Altura (cm)", store: "Altura", aliases: ["Altura"], mlNames: ["altura da embalagem", "altura embalagem", "altura do pacote", "altura"], aiKey: "altura_cm", kind: "dim" },
+  { key: "Profundidade do produto Embalado(cm)", label: "Profundidade (cm)", store: "Profundidade", aliases: ["Profundidade", "Comprimento"], mlNames: ["comprimento da embalagem", "profundidade da embalagem", "comprimento embalagem", "profundidade embalagem", "comprimento do pacote", "comprimento", "profundidade"], aiKey: "profundidade_cm", kind: "dim" }
 ];
 
 function norm(value: unknown) {
@@ -59,15 +61,25 @@ function stripHtml(html: string | null | undefined) {
   return String(html || "").replace(/<[^>]+>/g, " ").replace(/&nbsp;/g, " ").replace(/\s+/g, " ").trim();
 }
 
+// Um valor "preenchido" de verdade? Para peso/medida, "0", "0,000", "0.0" NAO
+// contam (sao placeholders) - assim a estimativa roda. Texto: qualquer nao-vazio.
+function isMeaningful(field: FieldDef, text: string) {
+  if (!text) return false;
+  if (field.kind === "weight") return parseWeightKg(text) !== null;
+  if (field.kind === "dim") return parseDimCm(text) !== null;
+  return true;
+}
+
 // Valor ja presente na planilha (chave canonica ou alias) ou na coluna escalar.
+// Ignora zeros em peso/medida (tratados como vazio).
 function currentValue(sheet: Record<string, unknown>, field: FieldDef, scalars: Record<string, string | null>) {
   for (const key of [field.key, ...field.aliases]) {
     const text = String(sheet[key] ?? "").trim();
-    if (text) return text;
+    if (isMeaningful(field, text)) return text;
   }
   if (field.scalar) {
     const text = String(scalars[field.scalar] ?? "").trim();
-    if (text) return text;
+    if (isMeaningful(field, text)) return text;
   }
   return "";
 }
@@ -182,11 +194,14 @@ async function estimateWithAi(
     brand ? `Marca: ${brand}` : "",
     desc ? `Descricao: ${desc}` : "",
     "",
-    "Estime APENAS os campos a seguir, com base no tipo de produto. Responda SOMENTE JSON com estas chaves:",
+    "Estime APENAS os campos a seguir, com base no tipo de produto e como ele e vendido/enviado. Responda SOMENTE JSON com estas chaves:",
     keys.join(", "),
     "",
-    "Regras: pesos em kg (numero, ponto decimal); medidas em cm (numero); ncm com 8 digitos (so o codigo).",
-    "Se nao tiver razoavel confianca em um campo, use string vazia. Nao invente."
+    "Regras:",
+    "- Pesos em kg (numero, ponto decimal). peso_liquido_kg = peso do produto sem a embalagem; peso_bruto_kg = peso do produto JA EMBALADO (com a caixa/acessorios), sempre >= peso liquido. Nunca use 0.",
+    "- Medidas em cm (numero): largura_cm, altura_cm e profundidade_cm sao SEMPRE as dimensoes da EMBALAGEM (produto EMBALADO, na caixa pronta para envio), considerando folga/protecao - NUNCA as dimensoes do produto nu.",
+    "- ncm com 8 digitos (so o codigo).",
+    "- Estime um valor plausivel para o tipo de produto; use string vazia so se realmente nao der para estimar. Nao deixe peso/medida em 0."
   ]
     .filter(Boolean)
     .join("\n");
