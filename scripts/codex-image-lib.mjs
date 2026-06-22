@@ -222,10 +222,20 @@ function renderArtDirection(ad, img) {
 // analisou e decidiu) - so segue o brief. Isso garante consistencia entre as 4
 // imagens E derruba muito a entrada de tokens. Sem brief, cai no modo antigo
 // (cada imagem decide pela base) - compat.
-export function buildPrompt(img, { title = "Produto", desc = "", imageCount = 1, artDirection = null } = {}) {
+export function buildPrompt(img, { title = "Produto", desc = "", imageCount = 1, artDirection = null, correction = "" } = {}) {
   const imageNum = String(img.key).charAt(0); // "1".."4"
   const isGraphics = Boolean(img.withGraphics);
   const hasBrief = artDirection && typeof artDirection === "object";
+
+  // Mini-prompt de correcao (quando o revisor rejeitou a versao anterior deste
+  // slot e escreveu o motivo). Prioridade maxima, mantendo fidelidade + identidade.
+  const correctionBlock = String(correction || "").trim()
+    ? [
+        "CORRECAO PEDIDA PELO REVISOR (PRIORIDADE MAXIMA): a versao anterior desta imagem foi REJEITADA. Gere uma NOVA versao corrigindo exatamente o que o revisor apontou, mantendo a fidelidade ao produto e a mesma identidade visual do conjunto:",
+        `\"${String(correction).trim()}\"`,
+        "",
+      ].join("\n")
+    : "";
 
   const jsonModel = JSON_MODELS[imageNum];
   const modelBlock = jsonModel
@@ -245,6 +255,7 @@ export function buildPrompt(img, { title = "Produto", desc = "", imageCount = 1,
       ? "Voce e um designer profissional de criativos para marketplace. A direcao de arte JA foi decidida (abaixo) e e a MESMA das outras 3 imagens do conjunto. NAO redecida cor, tema nem estilo: APLIQUE o brief fielmente nesta imagem, com layout de infografico nivel agencia. Use o proprio logo/marca do produto da embalagem; nao inventar marcas de terceiros."
       : "Voce e um fotografo de produto profissional para marketplace. Gere UMA foto fotorrealista do produto, 100% fiel a(s) foto(s) de referencia, seguindo a direcao de arte ja decidida (abaixo) - a mesma das outras imagens do conjunto.";
     return [
+      ...(correctionBlock ? [correctionBlock] : []),
       header,
       "",
       renderArtDirection(artDirection, img),
@@ -288,6 +299,7 @@ export function buildPrompt(img, { title = "Produto", desc = "", imageCount = 1,
         "",
       ];
   return [
+    ...(correctionBlock ? [correctionBlock] : []),
     ...header,
     `Objetivo desta imagem (${img.label}):`,
     img.objective,

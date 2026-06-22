@@ -410,10 +410,10 @@ export default async function ProductReviewPage({ params }: { params: Promise<{ 
             }
           />
           <CollapsibleSection title="Dados faltantes" step={4} defaultOpen={false}>
-            <EnrichMissingPanel productId={product.id} />
+            <EnrichMissingPanel productId={product.id} bare />
           </CollapsibleSection>
           <CollapsibleSection title="Historico" defaultOpen={false}>
-            <StatusTimeline decisions={product.decisions} ai={product.aiGenerations} exports={product.exports} />
+            <StatusTimeline decisions={product.decisions} ai={product.aiGenerations} exports={product.exports} bare />
           </CollapsibleSection>
         </div>
       </div>

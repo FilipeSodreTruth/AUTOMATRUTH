@@ -66,7 +66,9 @@ export async function POST(request: NextRequest) {
     tokensTotal: Number.isFinite(tokens?.total) ? Math.round(tokens.total) : null,
     tokensInput: Number.isFinite(tokens?.input) ? Math.round(tokens.input) : null,
     tokensOutput: Number.isFinite(tokens?.output) ? Math.round(tokens.output) : null,
-    error: null
+    error: null,
+    // A versao corrigida chegou: limpa o motivo da rejeicao anterior.
+    rejectionReason: null
   };
 
   const image = await prisma.productImage.upsert({

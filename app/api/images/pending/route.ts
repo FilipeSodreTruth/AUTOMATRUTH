@@ -35,7 +35,7 @@ export async function GET(request: NextRequest) {
       candidates: true,
       decisions: { orderBy: { createdAt: "desc" }, take: 1 },
       aiGenerations: { orderBy: { createdAt: "desc" }, take: 1 },
-      images: { select: { slot: true, status: true, updatedAt: true } }
+      images: { select: { slot: true, status: true, updatedAt: true, rejectionReason: true } }
     },
     orderBy: { createdAt: "asc" }
   });
@@ -85,7 +85,16 @@ export async function GET(request: NextRequest) {
     const title = (ai?.titleSeo || product.originalName || "Produto").trim();
     const desc = (stripHtml(ai?.descriptionHtml) || [product.brand, product.sku].filter(Boolean).join(" ")).slice(0, 800);
 
-    pending.push({ id: product.id, sku: product.sku, title, desc, refImageUrl, refImageUrls, slots: missingSlots });
+    // Motivo de rejeicao por slot (mini-prompt de correcao) para os slots que
+    // vao ser refeitos. O robo injeta no prompt daquele slot.
+    const corrections: Record<string, string> = {};
+    for (const image of product.images) {
+      if (image.status === "rejected" && image.rejectionReason && missingSlots.includes(image.slot)) {
+        corrections[image.slot] = image.rejectionReason;
+      }
+    }
+
+    pending.push({ id: product.id, sku: product.sku, title, desc, refImageUrl, refImageUrls, slots: missingSlots, corrections });
   }
 
   return NextResponse.json({ ok: true, projectId: payload.projectId, count: pending.length, products: pending });

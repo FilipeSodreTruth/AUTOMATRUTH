@@ -49,6 +49,9 @@ export function ProductImagesPanel({ productId, productName, images: initialImag
   const [message, setMessage] = useState<{ type: "success" | "error"; text: string } | null>(null);
   const [refreshing, setRefreshing] = useState(false);
   const [downloading, setDownloading] = useState(false);
+  // Slot em modo "rejeitar": mostra o campo de motivo (mini-prompt de correcao).
+  const [rejectingSlot, setRejectingSlot] = useState<string | null>(null);
+  const [reason, setReason] = useState("");
 
   // Rejeitada nao aparece mais: o slot volta a "sera gerada pelo robo".
   const visible = images.filter((image) => image.status !== "rejected");
@@ -81,9 +84,11 @@ export function ProductImagesPanel({ productId, productName, images: initialImag
     return () => clearInterval(id);
   }, [complete, refresh]);
 
-  async function setStatus(slot: string, status: "approved" | "rejected") {
+  async function setStatus(slot: string, status: "approved" | "rejected", reasonText = "") {
     setBusySlot(slot);
     setMessage(null);
+    setRejectingSlot(null);
+    setReason("");
     // Rejeitada some na hora (otimista); o robo refaz na proxima rodada.
     if (status === "rejected") {
       setImages((prev) => prev.map((image) => (image.slot === slot ? { ...image, status: "rejected" } : image)));
@@ -92,7 +97,7 @@ export function ProductImagesPanel({ productId, productName, images: initialImag
       const response = await fetch(`/api/products/${productId}/images`, {
         method: "PATCH",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ slot, status })
+        body: JSON.stringify({ slot, status, reason: reasonText })
       });
       const data = await response.json().catch(() => ({}));
       if (!response.ok || !data.ok) throw new Error(data.error || "Falha ao atualizar a imagem.");
@@ -213,12 +218,49 @@ export function ProductImagesPanel({ productId, productName, images: initialImag
                       variant="secondary"
                       className="h-8 px-2 text-xs"
                       disabled={busy || image.status === "rejected"}
-                      onClick={() => setStatus(slotDef.key, "rejected")}
-                      title="Rejeitar - o robo gera de novo na proxima rodada"
+                      onClick={() => {
+                        setRejectingSlot(rejectingSlot === slotDef.key ? null : slotDef.key);
+                        setReason("");
+                      }}
+                      title="Rejeitar - escreva o que corrigir e o robo refaz"
                     >
                       <X size={14} />
                     </Button>
                   </div>
+
+                  {/* Campo de motivo (mini-prompt de correcao) ao rejeitar. */}
+                  {rejectingSlot === slotDef.key && (
+                    <div className="mt-1 space-y-1.5 rounded-md border border-red-200 bg-red-50/60 p-2">
+                      <textarea
+                        value={reason}
+                        onChange={(event) => setReason(event.target.value)}
+                        rows={3}
+                        autoFocus
+                        placeholder="O que deu errado? Ex.: cor diferente do produto, faltou a embalagem, texto com erro... (opcional)"
+                        className="w-full resize-y rounded-md border border-slate-200 bg-white p-2 text-xs leading-5 outline-none focus:border-red-300"
+                      />
+                      <div className="flex items-center gap-2">
+                        <Button
+                          variant="secondary"
+                          className="h-7 flex-1 px-2 text-xs"
+                          disabled={busy}
+                          onClick={() => setStatus(slotDef.key, "rejected", reason)}
+                        >
+                          <X size={13} /> Rejeitar e refazer
+                        </Button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setRejectingSlot(null);
+                            setReason("");
+                          }}
+                          className="text-xs font-medium text-slate-500 hover:text-slate-700"
+                        >
+                          Cancelar
+                        </button>
+                      </div>
+                    </div>
+                  )}
                 </>
               ) : image?.status === "generating" ? (
                 <span className="inline-flex w-fit items-center gap-1 rounded-full bg-sky-100 px-2 py-0.5 text-[11px] font-semibold text-sky-700">

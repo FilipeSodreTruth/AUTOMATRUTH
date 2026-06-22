@@ -191,6 +191,9 @@ model ProductImage {
   tokensInput     Int?
   tokensOutput    Int?
   error           String?
+  // Motivo escrito pelo revisor ao REJEITAR (vira mini-prompt de correcao na
+  // proxima geracao desse slot). Limpo quando o robo sobe a versao corrigida.
+  rejectionReason String?
   createdAt       DateTime      @default(now())
   updatedAt       DateTime      @updatedAt
   productReview   ProductReview @relation(fields: [productReviewId], references: [id], onDelete: Cascade)

@@ -177,8 +177,9 @@ async function processProduct(product) {
       continue;
     }
 
-    console.log(`  - ${img.label} [${img.key}] gerando...`);
-    const prompt = buildPrompt(img, { title: product.title, desc: product.desc, imageCount: refPaths.length, artDirection });
+    const correction = product.corrections?.[img.key] || "";
+    console.log(`  - ${img.label} [${img.key}] gerando...${correction ? ` (correcao: ${correction.slice(0, 60)})` : ""}`);
+    const prompt = buildPrompt(img, { title: product.title, desc: product.desc, imageCount: refPaths.length, artDirection, correction });
     const genStart = Date.now();
     const gen = runCodexImage({ images: refPaths, prompt });
     const genSec = Math.round((Date.now() - genStart) / 1000);

@@ -40,6 +40,8 @@ export async function PATCH(request: Request, context: { params: Promise<{ id: s
   const body = await request.json().catch(() => ({}));
   const slot = String(body?.slot || "");
   const status = String(body?.status || "");
+  // Motivo da rejeicao (opcional): vira mini-prompt de correcao na regeracao.
+  const reason = String(body?.reason || "").trim().slice(0, 600);
   if (!slot || !VALID_STATUS.has(status)) {
     return NextResponse.json({ ok: false, error: "Informe slot e status (approved | rejected | pending_review)." }, { status: 400 });
   }
@@ -49,6 +51,8 @@ export async function PATCH(request: Request, context: { params: Promise<{ id: s
   });
   if (!existing) return NextResponse.json({ ok: false, error: "Imagem nao encontrada." }, { status: 404 });
 
-  const updated = await prisma.productImage.update({ where: { id: existing.id }, data: { status } });
+  // Ao rejeitar, guarda o motivo; em outros status, limpa.
+  const rejectionReason = status === "rejected" ? (reason || null) : null;
+  const updated = await prisma.productImage.update({ where: { id: existing.id }, data: { status, rejectionReason } });
   return NextResponse.json({ ok: true, image: { id: updated.id, slot, status: updated.status } });
 }

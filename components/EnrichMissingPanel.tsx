@@ -15,7 +15,9 @@ interface Proposal {
 // Preenche campos vazios da planilha (peso, medidas, NCM, marca...) a partir da
 // ficha do anuncio casado; o que faltar, a IA estima (marcado como estimado).
 // Mostra preview e so grava o que o usuario manter selecionado.
-export function EnrichMissingPanel({ productId }: { productId: string }) {
+// `bare`: sem o Card/cabecalho proprios (para usar dentro de uma secao recolhivel,
+// que ja fornece a moldura e o titulo - evita card-dentro-de-card).
+export function EnrichMissingPanel({ productId, bare = false }: { productId: string; bare?: boolean }) {
   const router = useRouter();
   const [loading, setLoading] = useState(false);
   const [applying, setApplying] = useState(false);
@@ -67,12 +69,14 @@ export function EnrichMissingPanel({ productId }: { productId: string }) {
     }
   }
 
-  return (
-    <Card className="p-5">
-      <div className="mb-1 flex items-center gap-2">
-        <Wand2 size={18} className="text-slate-500" />
-        <h2 className="text-base font-semibold">Preencher dados faltantes</h2>
-      </div>
+  const content = (
+    <>
+      {!bare && (
+        <div className="mb-1 flex items-center gap-2">
+          <Wand2 size={18} className="text-slate-500" />
+          <h2 className="text-base font-semibold">Preencher dados faltantes</h2>
+        </div>
+      )}
       <p className="mb-3 text-sm text-slate-600">
         Completa campos vazios da planilha (peso, medidas, NCM, marca...) a partir da ficha do anuncio casado; o que faltar, a IA estima
         (marcado como <span className="font-medium">estimado</span>). Nao sobrescreve o que ja esta preenchido.
@@ -117,6 +121,8 @@ export function EnrichMissingPanel({ productId }: { productId: string }) {
 
       {message && <p className="mt-2 text-sm font-medium text-emerald-700">{message}</p>}
       {error && <p className="mt-2 text-sm font-medium text-red-600">{error}</p>}
-    </Card>
+    </>
   );
+
+  return bare ? <div>{content}</div> : <Card className="p-5">{content}</Card>;
 }
