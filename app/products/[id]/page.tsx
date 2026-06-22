@@ -9,6 +9,7 @@ import { CollapsibleSection } from "@/components/CollapsibleSection";
 import { ProductReviewTabs } from "@/components/ProductReviewTabs";
 import { EnrichMissingPanel } from "@/components/EnrichMissingPanel";
 import { ManualMlLinkPanel } from "@/components/ManualMlLinkPanel";
+import { ManualDescriptionPanel } from "@/components/ManualDescriptionPanel";
 import { ProductAiPanel } from "@/components/ProductAiPanel";
 import { ProductImagesSection } from "@/components/ProductImagesSection";
 import { ProductPhotoGptButton } from "@/components/ProductPhotoGptButton";
@@ -363,25 +364,28 @@ export default async function ProductReviewPage({ params }: { params: Promise<{ 
             anuncio={
               <>
                 {candidatesSection}
-                <ManualMlLinkPanel productId={product.id} productName={product.originalName} captureUrl={sheetLink} sheetDescription={sheetProductDescription} initialDescription={manualDescription} initialLink={manualLink} />
+                <ManualMlLinkPanel productId={product.id} productName={product.originalName} captureUrl={sheetLink} initialLink={manualLink} />
                 <ScoreSafetyPanel product={product} candidate={selectedCandidate} />
               </>
             }
             descricao={
-              <ProductAiPanel
-                productId={product.id}
-                canGenerate={canGenerate}
-                disabledReason={generateDisabledReason}
-                initialTitleSeo={latestAi?.titleSeo ?? ""}
-                initialDescriptionHtml={latestAi?.descriptionHtml ?? ""}
-                initialStatus={product.status}
-                sheetFields={sheetFields}
-                sheetDescription={sheetDescription}
-                announcementTitle={announcementTitle}
-                announcementAttributes={usedAnnouncementAttributes}
-                announcementDescription={sourceDescription}
-                technicalMode={technicalMode}
-              />
+              <>
+                <ProductAiPanel
+                  productId={product.id}
+                  canGenerate={canGenerate}
+                  disabledReason={generateDisabledReason}
+                  initialTitleSeo={latestAi?.titleSeo ?? ""}
+                  initialDescriptionHtml={latestAi?.descriptionHtml ?? ""}
+                  initialStatus={product.status}
+                  sheetFields={sheetFields}
+                  sheetDescription={sheetDescription}
+                  announcementTitle={announcementTitle}
+                  announcementAttributes={usedAnnouncementAttributes}
+                  announcementDescription={sourceDescription}
+                  technicalMode={technicalMode}
+                />
+                <ManualDescriptionPanel productId={product.id} sheetDescription={sheetProductDescription} initialDescription={manualDescription} initialLink={manualLink} />
+              </>
             }
             imagens={
               <ProductImagesSection

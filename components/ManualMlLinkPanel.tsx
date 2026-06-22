@@ -2,33 +2,29 @@
 
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Chrome, Download, FileText, Link as LinkIcon, Save, Search } from "lucide-react";
-import { Button, Card, Input, Textarea } from "@/components/ui";
+import { Chrome, Download, Link as LinkIcon, Search } from "lucide-react";
+import { Button, Card, Input } from "@/components/ui";
 
+// "Buscar fontes do produto": busca candidatos no ML por link e captura de um site
+// pela extensao. Fica na aba ANUNCIO. O "Texto manual para a IA" foi separado em
+// ManualDescriptionPanel (aba Descricao).
 export function ManualMlLinkPanel({
   productId,
   productName = "",
   captureUrl = "",
-  sheetDescription = "",
-  initialDescription = "",
   initialLink = ""
 }: {
   productId: string;
   productName?: string;
   captureUrl?: string;
-  sheetDescription?: string;
-  initialDescription?: string;
   initialLink?: string;
 }) {
   const router = useRouter();
   const [link, setLink] = useState(initialLink);
   const [loading, setLoading] = useState(false);
-  const [savingDescription, setSavingDescription] = useState(false);
-  const [description, setDescription] = useState(initialDescription);
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
   const [capturing, setCapturing] = useState(false);
-  const [descSource, setDescSource] = useState<"manual" | "sheet">("manual");
   // null = ainda verificando; a extensao marca data-truth-capture em toda pagina.
   const [extInstalled, setExtInstalled] = useState<boolean | null>(null);
 
@@ -117,32 +113,6 @@ export function ManualMlLinkPanel({
     router.refresh();
   }
 
-  async function saveDescription() {
-    if (description.trim().length < 40) {
-      setMessage("");
-      setError("Cole a descricao, ficha tecnica ou texto comercial da pagina antes de salvar a fonte externa.");
-      return;
-    }
-
-    setSavingDescription(true);
-    setMessage("");
-    setError("");
-    const response = await fetch(`/api/products/${productId}/manual-ml-description`, {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ link, description })
-    });
-    const data = await response.json();
-    if (!response.ok || !data.ok) {
-      setError(data.error || "Nao foi possivel salvar a descricao.");
-      setSavingDescription(false);
-      return;
-    }
-    setMessage(`Texto manual salvo (${data.chars} caracteres). Agora e so gerar a descricao.`);
-    setSavingDescription(false);
-    router.refresh();
-  }
-
   return (
     <Card className="p-5">
       <div className="mb-4 flex items-start gap-3">
@@ -151,7 +121,7 @@ export function ManualMlLinkPanel({
         </div>
         <div>
           <h2 className="text-base font-semibold">Buscar fontes do produto</h2>
-          <p className="mt-1 text-sm text-slate-600">Use a busca do Mercado Livre para candidatos. Se a API bloquear, cole o texto do anuncio manualmente abaixo.</p>
+          <p className="mt-1 text-sm text-slate-600">Use a busca do Mercado Livre para candidatos. Se a API bloquear, capture o anuncio de um site pela extensao.</p>
         </div>
       </div>
       <div className="flex flex-col gap-2 sm:flex-row">
@@ -184,60 +154,6 @@ export function ManualMlLinkPanel({
           </div>
         </div>
       )}
-      <div className="mt-5 rounded-md border border-slate-200 bg-slate-50 p-4">
-        <div className="mb-4 flex items-start gap-3">
-          <div className="mt-0.5 inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-md bg-blue-50 text-blue-700">
-            <LinkIcon size={18} />
-          </div>
-          <div>
-            <p className="text-sm font-semibold text-slate-900">Texto manual para a IA</p>
-            <p className="mt-1 text-sm leading-6 text-slate-600">
-              Cole a descricao visivel do anuncio, ficha tecnica ou caracteristicas. O texto salvo entra na IA como contexto, sem substituir a planilha.
-            </p>
-          </div>
-        </div>
-        <div className="flex items-center justify-between gap-3">
-          <div className="flex items-center gap-3">
-            <label className="text-xs font-semibold uppercase tracking-wide text-slate-600" htmlFor="external-source-description">
-              Fonte do texto
-            </label>
-            {sheetDescription.trim() && (
-              <div className="inline-flex rounded-lg border border-slate-200 bg-slate-50 p-0.5">
-                <button
-                  type="button"
-                  onClick={() => setDescSource("manual")}
-                  className={`rounded-md px-2.5 py-1 text-xs font-medium ${descSource === "manual" ? "bg-white text-slate-900 shadow-sm" : "text-slate-500"}`}
-                >
-                  Texto manual
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setDescSource("sheet");
-                    setDescription(sheetDescription.trim());
-                    setError("");
-                  }}
-                  className={`inline-flex items-center gap-1 rounded-md px-2.5 py-1 text-xs font-medium ${descSource === "sheet" ? "bg-white text-slate-900 shadow-sm" : "text-slate-500"}`}
-                  title="Usa a descricao que veio da planilha"
-                >
-                  <FileText size={13} /> Da planilha
-                </button>
-              </div>
-            )}
-          </div>
-          <Button className="h-9 shrink-0" variant="secondary" onClick={saveDescription} disabled={savingDescription}>
-            <Save size={15} /> {savingDescription ? "Salvando..." : "Salvar texto manual"}
-          </Button>
-        </div>
-        <Textarea
-          id="external-source-description"
-          className="mt-2 min-h-56 w-full resize-y bg-white text-sm leading-6"
-          value={description}
-          onChange={(event) => setDescription(event.target.value)}
-          placeholder="Cole aqui a descricao, ficha tecnica, caracteristicas ou texto comercial encontrado no site..."
-        />
-        <p className="mt-2 text-xs text-slate-500">O link identifica a origem. O texto abaixo e o que realmente sera usado pela IA.</p>
-      </div>
       {message && <p className="mt-3 text-sm font-medium text-emerald-700">{message}</p>}
       {error && <p className="mt-3 rounded-md bg-red-50 px-3 py-2 text-sm font-medium text-red-800">{error}</p>}
     </Card>
