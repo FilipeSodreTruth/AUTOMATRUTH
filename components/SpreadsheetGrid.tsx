@@ -1,13 +1,17 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { ArrowDownToLine, ClipboardPaste, Code2, Copy, Eraser, Layers, Plus, Table2, Trash2, Upload } from "lucide-react";
 import { REQUIRED_SPREADSHEET_COLUMNS } from "@/lib/spreadsheet";
 import {
   emptyCanonicalRow,
   isRowEmpty,
+  mappingHasMatch,
   parseTableToCanonical,
+  readSavedMapping,
   rowsToTsv,
+  writeSavedMapping,
+  type ColumnMapping,
   type SheetRow
 } from "@/lib/spreadsheet-grid";
 import { VariationBuilder } from "@/components/VariationBuilder";
@@ -59,7 +63,19 @@ export function SpreadsheetGrid({ rows, onChange, onSourceChange }: { rows: Shee
   const [showText, setShowText] = useState(false);
   const [showVariation, setShowVariation] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
+  const [savedMapping, setSavedMapping] = useState<ColumnMapping | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
+
+  // Carrega o mapa memorizado (so existe no browser) depois da hidratacao.
+  useEffect(() => {
+    setSavedMapping(readSavedMapping());
+  }, []);
+
+  function forgetMapping() {
+    writeSavedMapping(null);
+    setSavedMapping(null);
+    setNotice("Ordem da planilha esquecida. Cole novamente com o cabecalho para memorizar outra ordem.");
+  }
 
   function setCell(rowIndex: number, column: string, value: string) {
     onChange(rows.map((row, index) => (index === rowIndex ? { ...row, [column]: value } : row)));
@@ -92,14 +108,25 @@ export function SpreadsheetGrid({ rows, onChange, onSourceChange }: { rows: Shee
   }
 
   function ingestText(text: string) {
-    const parsed = parseTableToCanonical(text);
+    const current = readSavedMapping(); // sempre o mais fresco (evita closure velha)
+    const parsed = parseTableToCanonical(text, current);
     if (!parsed.rows.length) {
       setNotice("Nada reconhecido no conteudo colado.");
       return;
     }
     onChange(parsed.rows);
+
     const parts = [`${parsed.rows.length} linha(s) carregada(s)`];
-    if (!parsed.recognizedHeader) parts.push("sem cabecalho reconhecido — colunas mapeadas por posicao");
+    if (parsed.recognizedHeader && mappingHasMatch(parsed.mapping)) {
+      // Aprendeu a ordem deste cabecalho: memoriza para os proximos colares.
+      writeSavedMapping(parsed.mapping);
+      setSavedMapping(parsed.mapping);
+      parts.push("ordem das colunas memorizada — da proxima vez cole so a linha do produto (sem cabecalho)");
+    } else if (parsed.usedSavedMapping) {
+      parts.push("colunas casadas pela ordem memorizada da sua planilha");
+    } else if (!parsed.recognizedHeader) {
+      parts.push("sem cabecalho e sem ordem memorizada — colunas por posicao. Cole UMA vez COM o cabecalho para memorizar a ordem");
+    }
     if (parsed.unmapped.length) parts.push(`colunas ignoradas: ${parsed.unmapped.join(", ")}`);
     setNotice(parts.join(" · "));
   }
@@ -181,6 +208,21 @@ export function SpreadsheetGrid({ rows, onChange, onSourceChange }: { rows: Shee
       </div>
 
       {notice && <p className="text-sm text-slate-600">{notice}</p>}
+
+      <div className="flex items-center gap-2 text-xs">
+        {mappingHasMatch(savedMapping) ? (
+          <>
+            <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 font-medium text-emerald-700">
+              ✓ Ordem da planilha memorizada — pode colar so a linha do produto
+            </span>
+            <button type="button" className="text-slate-400 underline underline-offset-2 hover:text-slate-600" onClick={forgetMapping}>
+              Esquecer
+            </button>
+          </>
+        ) : (
+          <span className="text-slate-400">Dica: cole UMA vez com o cabecalho para memorizar a ordem; depois cole so a linha do produto.</span>
+        )}
+      </div>
 
       {showText ? (
         <textarea

@@ -6,7 +6,7 @@ import { useMemo, useState } from "react";
 import { AlertCircle, CheckCircle2, FileSpreadsheet, Link as LinkIcon, Loader2, Send, Upload } from "lucide-react";
 import { scorePercent } from "@/components/Badges";
 import { expandVariationGrids } from "@/lib/variation-grid";
-import { isRowEmpty, parseTableToCanonical, type SheetRow } from "@/lib/spreadsheet-grid";
+import { isRowEmpty, mappingHasMatch, parseTableToCanonical, readSavedMapping, writeSavedMapping, type SheetRow } from "@/lib/spreadsheet-grid";
 import { SpreadsheetGrid } from "@/components/SpreadsheetGrid";
 import { Button, Card } from "@/components/ui";
 
@@ -185,8 +185,10 @@ export function SpreadsheetImportForm() {
       return;
     }
     file.text().then((value) => {
-      const parsed = parseTableToCanonical(value);
+      const parsed = parseTableToCanonical(value, readSavedMapping());
       if (parsed.rows.length) {
+        // Aprende a ordem se o arquivo veio com cabecalho reconhecido.
+        if (parsed.recognizedHeader && mappingHasMatch(parsed.mapping)) writeSavedMapping(parsed.mapping);
         setImportSource("drag");
         updateGrid(parsed.rows);
       }

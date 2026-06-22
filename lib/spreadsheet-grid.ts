@@ -9,6 +9,13 @@ import { REQUIRED_SPREADSHEET_COLUMNS, normalizeHeader } from "./spreadsheet";
 
 export type SheetRow = Record<string, string>;
 
+// Mapa de colunas APRENDIDO de um cabecalho: para cada indice de coluna de origem
+// (na ordem em que a planilha do usuario as exporta), qual coluna canonica recebe
+// o valor (ou null se aquela coluna nao mapeia em nada). Como a planilha do
+// usuario tem sempre a MESMA ordem, memorizamos esse mapa uma vez (colando com
+// cabecalho) e dai em diante ele permite colar SO os dados, sem cabecalho.
+export type ColumnMapping = (string | null)[];
+
 // Apelidos de cabecalho: nomes alternativos comuns (de planilhas de fornecedor
 // ou do Bling) que apontam para uma coluna canonica. Chave ja normalizada
 // (minuscula, sem acento). Sem isso, "Largura do produto" nao bateria com
@@ -54,46 +61,99 @@ export function isRowEmpty(row: SheetRow): boolean {
   return !REQUIRED_SPREADSHEET_COLUMNS.some((column) => String(row[column] ?? "").trim());
 }
 
+// Casa uma celula de cabecalho com a coluna canonica correspondente (nome exato
+// ou apelido conhecido). Devolve o NOME da coluna canonica ou null.
+function matchHeaderCell(cell: string): string | null {
+  const normalized = normalizeHeader(cell);
+  const exact = REQUIRED_SPREADSHEET_COLUMNS.find((column) => normalizeHeader(column) === normalized);
+  if (exact) return exact;
+  return HEADER_ALIASES[normalized] ?? null;
+}
+
+// Deriva o mapa de colunas a partir de uma linha de cabecalho (texto cru).
+export function deriveMappingFromHeader(text: string): ColumnMapping {
+  const line = text.split(/\r?\n/).find((l) => l.trim()) ?? "";
+  const delimiter = detectDelimiter(line);
+  return splitLine(line, delimiter).map((cell) => matchHeaderCell(cell.trim()));
+}
+
+export function mappingHasMatch(mapping?: ColumnMapping | null): boolean {
+  return Boolean(mapping && mapping.some((column) => column));
+}
+
+// A planilha do usuario tem sempre a mesma ordem de colunas. Memorizamos o mapa
+// aprendido (ao colar/arrastar UMA vez com cabecalho) no localStorage do browser
+// para que depois ele cole SO os dados. Helpers compartilhados pelos componentes
+// de importacao (grade e drag-and-drop). Guardam `window` (no-op no servidor).
+export const PASTE_MAP_KEY = "automatruth.pasteColumnMapping.v1";
+
+export function readSavedMapping(): ColumnMapping | null {
+  if (typeof window === "undefined") return null;
+  try {
+    const raw = window.localStorage.getItem(PASTE_MAP_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed.map((column) => (typeof column === "string" ? column : null)) : null;
+  } catch {
+    return null;
+  }
+}
+
+export function writeSavedMapping(mapping: ColumnMapping | null) {
+  if (typeof window === "undefined") return;
+  try {
+    if (mapping) window.localStorage.setItem(PASTE_MAP_KEY, JSON.stringify(mapping));
+    else window.localStorage.removeItem(PASTE_MAP_KEY);
+  } catch {
+    /* localStorage indisponivel: segue sem memorizar */
+  }
+}
+
 // Converte uma tabela colada/CSV em linhas canonicas.
 // - Se a primeira linha tiver pelo menos um cabecalho reconhecido, mapeia por
-//   nome (colunas desconhecidas viram `unmapped` e sao ignoradas).
-// - Senao, assume que nao ha cabecalho e mapeia por posicao na ordem canonica.
-export function parseTableToCanonical(text: string): {
+//   nome (colunas desconhecidas viram `unmapped`) e devolve o mapa em `mapping`
+//   (para o chamador MEMORIZAR a ordem da planilha do usuario).
+// - Senao, se um `savedMapping` foi passado (ordem ja aprendida), mapeia por
+//   posicao usando esse mapa - permite colar SO os dados, sem cabecalho.
+// - Senao, cai no posicional pela ordem canonica (comportamento antigo).
+export function parseTableToCanonical(text: string, savedMapping?: ColumnMapping | null): {
   rows: SheetRow[];
   recognizedHeader: boolean;
   unmapped: string[];
+  mapping: ColumnMapping | null;
+  usedSavedMapping: boolean;
 } {
   const lines = text.split(/\r?\n/).filter((line) => line.trim());
-  if (!lines.length) return { rows: [], recognizedHeader: false, unmapped: [] };
+  if (!lines.length) return { rows: [], recognizedHeader: false, unmapped: [], mapping: null, usedSavedMapping: false };
 
   const delimiter = detectDelimiter(lines[0]);
   const firstCells = splitLine(lines[0], delimiter).map((cell) => cell.trim());
-  const canonicalNormalized = REQUIRED_SPREADSHEET_COLUMNS.map(normalizeHeader);
 
-  // Para cada coluna de origem, descobre o indice da coluna canonica (ou -1).
-  // Tenta o nome exato e, se falhar, um apelido conhecido (HEADER_ALIASES).
-  const headerMap = firstCells.map((cell) => {
-    const normalized = normalizeHeader(cell);
-    const exact = canonicalNormalized.indexOf(normalized);
-    if (exact >= 0) return exact;
-    const aliasTarget = HEADER_ALIASES[normalized];
-    return aliasTarget ? REQUIRED_SPREADSHEET_COLUMNS.indexOf(aliasTarget) : -1;
-  });
-  const recognizedHeader = headerMap.some((index) => index >= 0);
+  // Mapa derivado do cabecalho (nome canonico por coluna de origem, ou null).
+  const headerMapping = firstCells.map(matchHeaderCell);
+  const recognizedHeader = mappingHasMatch(headerMapping);
 
   const unmapped: string[] = [];
-  let columnToCanonical: number[];
+  let columnNames: ColumnMapping; // coluna canonica por indice de origem (ou null)
   let dataLines: string[];
+  let mapping: ColumnMapping | null = null;
+  let usedSavedMapping = false;
 
   if (recognizedHeader) {
-    columnToCanonical = headerMap;
+    columnNames = headerMapping;
     firstCells.forEach((cell, index) => {
-      if (headerMap[index] < 0 && cell) unmapped.push(cell);
+      if (!headerMapping[index] && cell) unmapped.push(cell);
     });
     dataLines = lines.slice(1);
+    mapping = headerMapping; // devolve para memorizar
+  } else if (mappingHasMatch(savedMapping)) {
+    // Sem cabecalho, mas ja aprendemos a ordem: aplica o mapa salvo por posicao.
+    columnNames = savedMapping as ColumnMapping;
+    dataLines = lines;
+    usedSavedMapping = true;
   } else {
-    // Sem cabecalho: posicional ate o numero de colunas canonicas.
-    columnToCanonical = firstCells.map((_, index) => (index < REQUIRED_SPREADSHEET_COLUMNS.length ? index : -1));
+    // Sem cabecalho e sem mapa salvo: posicional pela ordem canonica.
+    columnNames = firstCells.map((_, index) => REQUIRED_SPREADSHEET_COLUMNS[index] ?? null);
     dataLines = lines;
   }
 
@@ -102,14 +162,14 @@ export function parseTableToCanonical(text: string): {
       const values = splitLine(line, delimiter);
       const row = emptyCanonicalRow();
       values.forEach((value, index) => {
-        const canonical = columnToCanonical[index];
-        if (canonical >= 0) row[REQUIRED_SPREADSHEET_COLUMNS[canonical]] = String(value ?? "").trim();
+        const column = columnNames[index];
+        if (column) row[column] = String(value ?? "").trim();
       });
       return row;
     })
     .filter((row) => !isRowEmpty(row));
 
-  return { rows, recognizedHeader, unmapped };
+  return { rows, recognizedHeader, unmapped, mapping, usedSavedMapping };
 }
 
 // Serializa as linhas canonicas em TSV com a linha de cabecalho padrao.
