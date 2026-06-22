@@ -13,6 +13,20 @@ export function ProductSheetDataPanel({ product }: { product: ProductReview }) {
   const router = useRouter();
   const raw = fromJsonString<Record<string, unknown>>(product.rawSpreadsheetData, {});
   const linkParse = fromJsonString<Record<string, unknown>>(product.linkParse, {});
+  // Peso/medidas podem estar na chave curta OU na canonica longa (o enrich grava
+  // ambas; dados antigos podem estar so numa). Le com fallback.
+  const sheetVal = (...keys: string[]) => {
+    for (const k of keys) {
+      const v = String(raw[k] ?? "").trim();
+      if (v) return v;
+    }
+    return "";
+  };
+  const pesoLiquido = sheetVal("PesoLiquido", "Peso líquido (Kg)");
+  const pesoBruto = sheetVal("PesoBruto", "Peso bruto (Kg)");
+  const largura = sheetVal("Largura", "Largura do Produto Embalado(cm)");
+  const altura = sheetVal("Altura", "Altura do Produto Embalado(cm)");
+  const profundidade = sheetVal("Profundidade", "Profundidade do produto Embalado(cm)");
   const informedLink = String(raw.LinkAnuncio ?? raw["Link do Anuncio"] ?? raw.product_link ?? raw.Link ?? "").trim();
   const linkInfo = formatLinkInfo(linkParse);
 
@@ -27,11 +41,11 @@ export function ProductSheetDataPanel({ product }: { product: ProductReview }) {
     price: product.price != null ? String(product.price) : "",
     stock: product.stock != null ? String(product.stock) : "",
     ncm: product.ncm ?? "",
-    pesoLiquido: String(raw.PesoLiquido ?? ""),
-    pesoBruto: String(raw.PesoBruto ?? ""),
-    largura: String(raw.Largura ?? ""),
-    altura: String(raw.Altura ?? ""),
-    profundidade: String(raw.Profundidade ?? ""),
+    pesoLiquido,
+    pesoBruto,
+    largura,
+    altura,
+    profundidade,
     grupo: String(raw.Grupo ?? ""),
     descricaoCliente: String(raw.DescricaoCliente ?? "")
   }));
@@ -107,11 +121,11 @@ export function ProductSheetDataPanel({ product }: { product: ProductReview }) {
     ["Preco", money(product.price)],
     ["Estoque", product.stock],
     ["NCM", product.ncm],
-    ["Peso liquido", raw.PesoLiquido],
-    ["Peso bruto", raw.PesoBruto],
-    ["Largura", raw.Largura],
-    ["Altura", raw.Altura],
-    ["Profundidade", raw.Profundidade],
+    ["Peso liquido", pesoLiquido],
+    ["Peso bruto", pesoBruto],
+    ["Largura", largura],
+    ["Altura", altura],
+    ["Profundidade", profundidade],
     ["Tipo", product.relationType ?? product.productType],
     ["Grupo/Familia", raw.Grupo],
     ["SKU pai", product.parentSku]

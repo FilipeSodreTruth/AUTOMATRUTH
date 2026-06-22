@@ -4,6 +4,8 @@ Data: 2026-06-15 - inclui migracao para Supabase/Postgres, grade editavel de imp
 
 ## Sessao 2026-06-22 (importacao + curadoria/imagens)
 
+- **BUG do "Preencher dados faltantes" - peso/medidas nao apareciam (CORRIGIDO)**: o `rawSpreadsheetData` guarda chaves CURTAS (`PesoLiquido`, `Largura`...) do `normalizeSpreadsheetRow`, mas o `applyEnrichment` (`lib/enrich-product.ts`) gravava so a chave LONGA canonica (`"Peso líquido (Kg)"`...). O painel da planilha le as curtas -> peso/medidas (5 dos 8 campos) entravam mas nao apareciam (marca/GTIN/NCM apareciam por usarem coluna escalar). Fix: `FieldDef.store` (chave curta) e o apply grava `key` + `store`; skip de "ja preenchido" passou a usar `currentValue` (consistente com o compute). `ProductSheetDataPanel` tambem le peso/medidas com fallback curta->longa (cobre dados ja gravados antes do fix).
+
 - **Pos-importacao -> dashboard**: o link "Ver produtos" do resultado da importacao (`SpreadsheetImportForm`) aponta pra `/dashboard` (era `/products`).
 - **Hover do "porque" no anuncio sugerido**: `ScoreBadge` ganhou prop `title` (cursor-help, como o `ConfidenceBadge` ja tinha). `MercadoLivreCandidateCard` passa `candidateMatchReason(...)` (novo `lib/candidate-reason.ts`) nos dois badges: score + correspondencias (gtin_match/marca_match/domain_match), conflitos (gtin/marca_conflitante) e alertas (nome_com_baixa_similaridade), explicando score baixo / confianca baixa. (Dashboard mantem seu proprio `confidenceReason` - nao mexido.)
 

@@ -14,6 +14,9 @@ export interface EnrichProposal {
 interface FieldDef {
   key: string;
   label: string;
+  // Chave CURTA usada de fato no rawSpreadsheetData (saida do normalizeSpreadsheetRow)
+  // e lida pelo painel da planilha/export. Gravamos nela alem da `key` canonica.
+  store: string;
   scalar?: "brand" | "gtin" | "ncm"; // tambem atualiza a coluna escalar do ProductReview
   aliases: string[]; // outras chaves onde o valor ja poderia estar (nao re-preenche)
   mlNames: string[]; // nomes de atributo no anuncio (normalizados) para casar a ficha
@@ -24,10 +27,11 @@ interface FieldDef {
 
 // Campos da planilha que costumam vir vazios e que da pra preencher.
 const FIELDS: FieldDef[] = [
-  { key: "Marca do produto", label: "Marca", scalar: "brand", aliases: ["Marca", "brand"], mlNames: ["marca", "brand"], aiKey: "marca", kind: "text" },
+  { key: "Marca do produto", label: "Marca", store: "Marca", scalar: "brand", aliases: ["Marca", "brand"], mlNames: ["marca", "brand"], aiKey: "marca", kind: "text" },
   {
     key: "GTIN/EAN (Código de Barras)",
     label: "GTIN/EAN",
+    store: "GTIN",
     scalar: "gtin",
     aliases: ["GTIN", "gtin", "GTIN/EAN"],
     mlNames: ["gtin", "codigo universal de produto", "ean", "codigo de barras"],
@@ -35,12 +39,12 @@ const FIELDS: FieldDef[] = [
     kind: "text",
     noAi: true // codigo de barras a IA NAO inventa
   },
-  { key: "NCM", label: "NCM", scalar: "ncm", aliases: ["ncm"], mlNames: ["ncm"], aiKey: "ncm", kind: "text" },
-  { key: "Peso líquido (Kg)", label: "Peso líquido (Kg)", aliases: ["PesoLiquido", "Peso (g)"], mlNames: ["peso liquido", "peso da unidade", "peso"], aiKey: "peso_liquido_kg", kind: "weight" },
-  { key: "Peso bruto (Kg)", label: "Peso bruto (Kg)", aliases: ["PesoBruto"], mlNames: ["peso bruto"], aiKey: "peso_bruto_kg", kind: "weight" },
-  { key: "Largura do Produto Embalado(cm)", label: "Largura (cm)", aliases: ["Largura"], mlNames: ["largura"], aiKey: "largura_cm", kind: "dim" },
-  { key: "Altura do Produto Embalado(cm)", label: "Altura (cm)", aliases: ["Altura"], mlNames: ["altura"], aiKey: "altura_cm", kind: "dim" },
-  { key: "Profundidade do produto Embalado(cm)", label: "Profundidade (cm)", aliases: ["Profundidade", "Comprimento"], mlNames: ["profundidade", "comprimento"], aiKey: "profundidade_cm", kind: "dim" }
+  { key: "NCM", label: "NCM", store: "NCM", scalar: "ncm", aliases: ["ncm"], mlNames: ["ncm"], aiKey: "ncm", kind: "text" },
+  { key: "Peso líquido (Kg)", label: "Peso líquido (Kg)", store: "PesoLiquido", aliases: ["PesoLiquido", "Peso (g)"], mlNames: ["peso liquido", "peso da unidade", "peso"], aiKey: "peso_liquido_kg", kind: "weight" },
+  { key: "Peso bruto (Kg)", label: "Peso bruto (Kg)", store: "PesoBruto", aliases: ["PesoBruto"], mlNames: ["peso bruto"], aiKey: "peso_bruto_kg", kind: "weight" },
+  { key: "Largura do Produto Embalado(cm)", label: "Largura (cm)", store: "Largura", aliases: ["Largura"], mlNames: ["largura"], aiKey: "largura_cm", kind: "dim" },
+  { key: "Altura do Produto Embalado(cm)", label: "Altura (cm)", store: "Altura", aliases: ["Altura"], mlNames: ["altura"], aiKey: "altura_cm", kind: "dim" },
+  { key: "Profundidade do produto Embalado(cm)", label: "Profundidade (cm)", store: "Profundidade", aliases: ["Profundidade", "Comprimento"], mlNames: ["profundidade", "comprimento"], aiKey: "profundidade_cm", kind: "dim" }
 ];
 
 function norm(value: unknown) {
@@ -233,6 +237,7 @@ export async function applyEnrichment(productReviewId: string, accepted: EnrichP
 
   const sheet = fromJsonString<Record<string, unknown>>(product.rawSpreadsheetData, {});
   const enriched = fromJsonString<Record<string, string>>(product.enrichedFields, {});
+  const existingScalars = { brand: product.brand, gtin: product.gtin, ncm: product.ncm };
   const scalars: { brand?: string; gtin?: string; ncm?: string } = {};
   let applied = 0;
 
@@ -241,15 +246,20 @@ export async function applyEnrichment(productReviewId: string, accepted: EnrichP
     if (!field) continue;
     const value = formatValue(field, item.value);
     if (!value) continue;
-    // nao sobrescreve valor existente na planilha
-    if (String(sheet[field.key] ?? "").trim()) continue;
+    // nao sobrescreve valor ja presente (chave canonica, chave de armazenamento,
+    // aliases ou coluna escalar).
+    if (currentValue(sheet, field, existingScalars)) continue;
 
+    // Grava na chave CANONICA e na chave CURTA de armazenamento (a que o painel da
+    // planilha e o export realmente leem - era so a canonica que era escrita, por
+    // isso peso/medidas "nao apareciam").
     sheet[field.key] = value;
+    sheet[field.store] = value;
     enriched[field.key] = item.source === "ia" ? "ia" : "anuncio";
     applied += 1;
 
     // peso liquido tambem em gramas, que e o que a precificacao consome
-    if (field.key === "Peso líquido (Kg)") {
+    if (field.kind === "weight" && field.store === "PesoLiquido") {
       const kg = parseWeightKg(value);
       if (kg) sheet["Peso (g)"] = String(Math.round(kg * 1000));
     }
