@@ -25,6 +25,9 @@ model Project {
   name          String
   description   String?
   ownerId       String
+  // Tag/grupo de tags usada na exportacao pro Bling (coluna "Grupo de Tags/Tags"
+  // do CSV, formato "Grupo: <tag>"). Vazio = padrao "Truth Commerce".
+  blingTag      String?
   archivedAt    DateTime?
   deletedAt     DateTime?     // soft-delete (lixeira): some das listas mas produtos ficam, da pra restaurar
   createdAt     DateTime      @default(now())

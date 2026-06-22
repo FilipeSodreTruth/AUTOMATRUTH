@@ -3,6 +3,7 @@ import { redirect } from "next/navigation";
 import { AppShell } from "@/components/AppShell";
 import { BlingApiExportButton } from "@/components/BlingApiExportButton";
 import { BlingProjectPanel } from "@/components/BlingProjectPanel";
+import { BlingTagInput } from "@/components/BlingTagInput";
 import { BulkEnrichButton } from "@/components/BulkEnrichButton";
 import { RobotImagesPanel } from "@/components/RobotImagesPanel";
 import { WorkflowActions } from "@/components/dashboard/WorkflowActions";
@@ -155,9 +156,12 @@ export default async function DashboardPage() {
       <div className="mb-6">
         <BlingProjectPanel collapsible />
       </div>
-      <div className="mb-6 flex flex-wrap items-start justify-end gap-6">
+      <div className="mb-6 flex flex-wrap items-start justify-between gap-6">
         <BulkEnrichButton products={products.map((p) => ({ id: p.id, name: p.originalName }))} />
-        <BlingApiExportButton />
+        <div className="flex flex-wrap items-start gap-4">
+          <BlingTagInput projectId={project.id} initialTag={project.blingTag ?? ""} />
+          <BlingApiExportButton />
+        </div>
       </div>
       <DashboardProductGrid products={products} />
     </AppShell>

@@ -55,7 +55,7 @@ export async function GET() {
   }
 
   const products = exportableProducts.flatMap((product) => [product, ...(product.sku ? variationsByParent.get(product.sku) ?? [] : [])]);
-  const csv = buildBlingCsv(products);
+  const csv = buildBlingCsv(products, project.blingTag ?? undefined);
   const stamp = new Date().toISOString().replace(/[:T]/g, "-").slice(0, 19);
   const fileName = `bling-${slugify(project.name)}-${stamp}.csv`;
 

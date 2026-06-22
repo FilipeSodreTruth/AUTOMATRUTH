@@ -65,6 +65,19 @@ export const BLING_COLUMNS = [
   "Informações Adicionais"
 ];
 
+// Tag padrao quando o projeto nao define uma.
+export const DEFAULT_BLING_TAG = "Truth Commerce";
+
+// Valor da coluna "Grupo de Tags/Tags" do Bling. Se a planilha do produto ja traz
+// o valor (coluna "Grupo de Tags/Tags"/GrupoTags), usa como veio; senao formata
+// "Grupo: <tag>" (tag do projeto, ou o padrao Truth Commerce).
+export function blingTagCell(sheet: Record<string, any>, tag?: string) {
+  const fromSheet = String(sheet["Grupo de Tags/Tags"] ?? sheet.GrupoTags ?? "").trim();
+  if (fromSheet) return fromSheet;
+  const value = String(tag ?? "").trim() || DEFAULT_BLING_TAG;
+  return `Grupo: ${value}`;
+}
+
 type ExportProduct = ProductReview & {
   aiGenerations: AiGeneration[];
   decisions: ReviewDecision[];
@@ -72,7 +85,7 @@ type ExportProduct = ProductReview & {
   images?: ProductImage[];
 };
 
-export function buildBlingCsv(products: ExportProduct[]) {
+export function buildBlingCsv(products: ExportProduct[], tag?: string) {
   // Variacao herda do ultimo pai acima na lista: preco (quando vazio) e o
   // nome, usado para derivar o atributo da variacao por diferenca.
   let parentPrice: unknown = "";
@@ -85,13 +98,13 @@ export function buildBlingCsv(products: ExportProduct[]) {
       parentName = product.originalName ?? "";
       parentClone = Boolean(product.cloneParentData);
     }
-    return buildBlingRow(product, parentPrice, parentName, parentClone);
+    return buildBlingRow(product, parentPrice, parentName, parentClone, tag);
   });
   const lines = [BLING_COLUMNS, ...rows].map((row) => row.map(csvCell).join(";"));
   return `\uFEFF${lines.join("\n")}`;
 }
 
-export function buildBlingRow(product: ExportProduct, parentPrice: unknown = "", parentName = "", parentClone = false) {
+export function buildBlingRow(product: ExportProduct, parentPrice: unknown = "", parentName = "", parentClone = false, tag?: string) {
   const sheet = fromJsonString<Record<string, any>>(product.rawSpreadsheetData, {});
   const ai = product.aiGenerations[0];
   const decision = product.decisions[0];
@@ -147,7 +160,8 @@ export function buildBlingRow(product: ExportProduct, parentPrice: unknown = "",
     "Classe de enquadramento do IPI": "",
     "Código na Lista de Serviços": "",
     "Tipo do item": "",
-    "Grupo de Tags/Tags": "",
+    // Tag/grupo do produto (variacao herda do pai no Bling -> deixa em branco).
+    "Grupo de Tags/Tags": isVariation ? "" : blingTagCell(sheet, tag),
     Tributos: "",
     "Código Pai": sheet.CodigoPai || "",
     "Código Integração": "",

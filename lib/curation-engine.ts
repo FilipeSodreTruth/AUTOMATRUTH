@@ -38,6 +38,9 @@ export function normalizeSpreadsheetRow(row: AnyRecord, index = 0) {
     DescricaoCliente: row.DescricaoCliente ?? row["Principais informações do produto"] ?? "",
     LinkAnuncio: productLink,
     Grupo: row.Grupo ?? "",
+    // Tag por produto (opcional): se a planilha trouxer a coluna, preserva para o
+    // export do Bling sobrescrever o padrao do projeto.
+    GrupoTags: row.GrupoTags ?? row["Grupo de Tags/Tags"] ?? row.Tags ?? "",
     PaisOrigem: row.PaisOrigem ?? row.Pais ?? row.País ?? "",
     RegiaoOrigem: row.RegiaoOrigem ?? row.Região ?? row.Regiao ?? "",
     Familia: row.Familia ?? row.Família ?? "",
