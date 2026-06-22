@@ -34,16 +34,18 @@ export function BlingTagInput({ projectId, initialTag }: { projectId: string; in
 
   return (
     <div className="flex flex-col gap-1">
-      <label className="flex items-center gap-1.5 text-xs font-medium text-slate-600">
-        <Tag size={13} /> Tag do Bling
-      </label>
-      <Input
-        value={tag}
-        onChange={(e) => onChange(e.target.value)}
-        placeholder="Truth Commerce"
-        className="h-10 w-56"
-        title='Grupo de tags exportado pro Bling. Vazio = "Truth Commerce".'
-      />
+      <div className="flex items-center gap-2">
+        <span className="inline-flex items-center gap-1 whitespace-nowrap text-xs font-medium text-slate-600">
+          <Tag size={13} /> Tag do Bling
+        </span>
+        <Input
+          value={tag}
+          onChange={(e) => onChange(e.target.value)}
+          placeholder="Truth Commerce"
+          className="h-10 w-48"
+          title='Grupo de tags exportado pro Bling. Vazio = "Truth Commerce".'
+        />
+      </div>
       <span className="h-3 text-[11px] leading-3">
         {status === "saving" && <span className="text-slate-400">salvando…</span>}
         {status === "saved" && <span className="text-emerald-600">salvo</span>}
