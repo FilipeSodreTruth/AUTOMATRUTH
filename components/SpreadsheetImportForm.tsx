@@ -240,7 +240,7 @@ export function SpreadsheetImportForm() {
               </span>
             )}
           </span>
-          {result?.ok && <Link className="text-sm font-medium text-blue-700 hover:underline" href="/products">Ver produtos importados</Link>}
+          {result?.ok && <Link className="text-sm font-medium text-blue-700 hover:underline" href="/dashboard">Ver produtos no dashboard</Link>}
         </div>
         {result?.error && (
           <div className="mt-4 rounded-md border border-red-200 bg-red-50 p-3 text-sm text-red-800">{result.error}</div>
@@ -272,7 +272,7 @@ export function SpreadsheetImportForm() {
           <div className="mb-3 flex flex-wrap items-center gap-2">
             <FileSpreadsheet size={18} />
             <h2 className="mr-auto text-base font-semibold">Produtos pesquisados no Mercado Livre</h2>
-            {result?.ok && <Link className="text-sm font-medium text-blue-700 hover:underline" href="/products">Ver produtos importados</Link>}
+            {result?.ok && <Link className="text-sm font-medium text-blue-700 hover:underline" href="/dashboard">Ver produtos no dashboard</Link>}
           </div>
           {result && (
             <p className="mb-3 text-sm text-slate-700">

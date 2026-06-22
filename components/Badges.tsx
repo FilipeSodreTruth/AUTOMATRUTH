@@ -19,10 +19,16 @@ export function ConfidenceBadge({ level, title }: { level?: string | null; title
   );
 }
 
-export function ScoreBadge({ score }: { score?: number | null }) {
+export function ScoreBadge({ score, title }: { score?: number | null; title?: string }) {
   const value = scorePercent(score);
   return (
-    <span className="inline-flex rounded-full border border-slate-200 px-2.5 py-1 text-xs font-medium text-slate-500">
+    <span
+      title={title}
+      className={cn(
+        title && "cursor-help",
+        "inline-flex rounded-full border border-slate-200 px-2.5 py-1 text-xs font-medium text-slate-500"
+      )}
+    >
       Score {score === null || score === undefined ? "-" : `${value}%`}
     </span>
   );

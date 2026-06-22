@@ -5,6 +5,7 @@ import { Download, ExternalLink, ImageOff, Images, Link as LinkIcon, ListChecks 
 import { MercadoLivreCandidate } from "@prisma/client";
 import { ConfidenceBadge, ScoreBadge } from "@/components/Badges";
 import { Button, Card } from "@/components/ui";
+import { candidateMatchReason } from "@/lib/candidate-reason";
 import { fromJsonString } from "@/lib/json";
 import { buildItemUrl, buildProductUrl, resolveCandidateMainLink } from "@/lib/ml-links";
 import { money } from "@/lib/utils";
@@ -28,6 +29,13 @@ export function MercadoLivreCandidateCard({ productId, candidate, linked = false
   const fromLink = candidate.sourceType === "produto_do_link" || candidate.sourceType === "item_do_link" || idMatchesLink;
   // GTIN igual ao do produto = prova forte de ser o mesmo item (mesmo codigo de barras).
   const gtinMatch = onlyDigits(productGtin).length >= 8 && onlyDigits(candidate.gtin) === onlyDigits(productGtin);
+  // Motivo (hover) do score/confianca: score + correspondencias, conflitos e alertas.
+  const matchReason = candidateMatchReason({
+    score: candidate.score,
+    matches: candidate.matches,
+    conflicts: candidate.conflicts,
+    warnings: candidate.warnings
+  });
 
   // Confirmar: vincula o anuncio e libera tudo para a IA (titulo, ficha tecnica
   // e descricao - buscada via API ML pela rota de decisao se ainda nao houver).
@@ -81,8 +89,8 @@ export function MercadoLivreCandidateCard({ productId, candidate, linked = false
             {linked && <span className="rounded-full bg-emerald-600 px-2.5 py-1 text-xs font-bold text-white">Em uso no cadastro</span>}
             {fromLink && <span className="inline-flex items-center gap-1 rounded-full bg-blue-600 px-2.5 py-1 text-xs font-bold text-white"><LinkIcon size={12} /> Do seu link</span>}
             {!fromLink && gtinMatch && <span className="rounded-full bg-emerald-600 px-2.5 py-1 text-xs font-bold text-white">GTIN confere</span>}
-            <ScoreBadge score={candidate.score} />
-            <ConfidenceBadge level={candidate.confidenceLevel} />
+            <ScoreBadge score={candidate.score} title={matchReason} />
+            <ConfidenceBadge level={candidate.confidenceLevel} title={matchReason} />
             <span className="rounded-full bg-slate-100 px-2.5 py-1 text-xs font-semibold text-slate-700">{sourceLabel(candidate.sourceType)}</span>
           </div>
           <h3 className="line-clamp-2 font-semibold text-slate-950">{candidate.title ?? candidate.name ?? "Candidato sem titulo"}</h3>
