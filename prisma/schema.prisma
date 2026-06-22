@@ -134,6 +134,10 @@ model ProductReview {
   // Modo "minhas fotos" ligado: o robo pula este produto MESMO sem fotos ainda
   // (evita gerar por IA enquanto o usuario nao subiu as proprias).
   useOwnImages       Boolean  @default(false)
+  // Portao de geracao de imagens: o robo SO gera depois que o usuario confirma as
+  // fotos de referencia ("Confirmar e gerar imagens"). Sem isso o produto nao entra
+  // no /pending - evita gerar antes de escolher as fotos.
+  imageGenApproved   Boolean  @default(false)
   // Procedencia dos campos preenchidos automaticamente (peso, medidas, NCM...).
   // JSON { "<coluna canonica>": "anuncio" | "ia" } para sinalizar estimativas.
   enrichedFields     String?

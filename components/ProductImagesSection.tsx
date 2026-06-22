@@ -1,14 +1,17 @@
 "use client";
 
 import { useState } from "react";
-import { Sparkles, Upload } from "lucide-react";
+import { Loader2, Pause, Sparkles, Upload, Wand2 } from "lucide-react";
 import { OwnImagesPanel } from "@/components/OwnImagesPanel";
 import { ProductImagesPanel, type ProductImageItem } from "@/components/ProductImagesPanel";
 import { ProductReferencePhotoPanel } from "@/components/ProductReferencePhotoPanel";
 import { ReferencePhotoPicker } from "@/components/ReferencePhotoPicker";
+import { Button, Card } from "@/components/ui";
 
 // Uma seção só para as imagens, com TOGGLE entre "Gerar com IA" e "Já tenho
 // minhas fotos" — em vez de empilhar os dois painéis. Mostra só o modo ativo.
+// No modo IA, a geração só começa depois que o usuário CONFIRMA as fotos de
+// referência (portão imageGenApproved) — assim o robô não gera antes da escolha.
 export function ProductImagesSection({
   productId,
   productName,
@@ -19,7 +22,9 @@ export function ProductImagesSection({
   hasGallery,
   galleryImages,
   ownInitial,
-  useOwnInitial
+  useOwnInitial,
+  imageGenApproved,
+  readyForImages
 }: {
   productId: string;
   productName: string;
@@ -31,8 +36,12 @@ export function ProductImagesSection({
   galleryImages: ProductImageItem[];
   ownInitial: string[];
   useOwnInitial: boolean;
+  imageGenApproved: boolean;
+  readyForImages: boolean;
 }) {
   const [mode, setMode] = useState<"ia" | "own">(useOwnInitial || ownInitial.length > 0 ? "own" : "ia");
+  const [approved, setApproved] = useState(imageGenApproved);
+  const [busy, setBusy] = useState(false);
 
   // Salva o modo no produto, para o robo pular (ou voltar a gerar) na hora.
   function choose(next: "ia" | "own") {
@@ -42,6 +51,22 @@ export function ProductImagesSection({
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ useOwnImages: next === "own" })
     }).catch(() => {});
+  }
+
+  async function setApproval(next: boolean) {
+    setBusy(true);
+    setApproved(next); // otimista
+    try {
+      await fetch(`/api/products/${productId}/image-approval`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ approved: next })
+      });
+    } catch {
+      setApproved(!next); // reverte em erro
+    } finally {
+      setBusy(false);
+    }
   }
 
   return (
@@ -60,9 +85,44 @@ export function ProductImagesSection({
           {referencePhotos.length > 1 && (
             <ReferencePhotoPicker productId={productId} photos={referencePhotos} initialSelected={referenceSelected} />
           )}
-          {hasGallery && <ProductImagesPanel productId={productId} productName={productName} images={galleryImages} />}
-          {!showReference && !hasGallery && (
-            <p className="text-sm text-slate-500">Vincule um anúncio ou defina a foto de referência para o robô gerar as imagens.</p>
+
+          {/* Portão: confirmar as fotos antes de o robô começar a gerar. */}
+          {!readyForImages ? (
+            <p className="text-sm text-slate-500">
+              Vincule um anúncio (ou defina a foto de referência) e gere a descrição para liberar a geração das imagens.
+            </p>
+          ) : !approved ? (
+            <Card className="flex flex-col gap-3 border-emerald-200 bg-emerald-50/50 p-4 sm:flex-row sm:items-center sm:justify-between">
+              <div>
+                <p className="text-sm font-semibold text-slate-900">Pronto para gerar as imagens</p>
+                <p className="mt-0.5 text-sm text-slate-600">
+                  Escolha acima quais fotos a IA usa de referência. O robô só começa a gerar depois que você confirmar.
+                </p>
+              </div>
+              <Button className="shrink-0" onClick={() => setApproval(true)} disabled={busy}>
+                {busy ? <Loader2 size={16} className="animate-spin" /> : <Wand2 size={16} />} Confirmar e gerar imagens
+              </Button>
+            </Card>
+          ) : (
+            <div className="flex items-center justify-between gap-3 rounded-md border border-emerald-200 bg-emerald-50 px-4 py-2.5">
+              <p className="text-sm font-medium text-emerald-800">
+                Geração liberada — o robô gera as 4 imagens na próxima rodada.
+              </p>
+              <button
+                type="button"
+                onClick={() => setApproval(false)}
+                disabled={busy}
+                className="inline-flex shrink-0 items-center gap-1 text-xs font-medium text-slate-500 hover:text-slate-700"
+                title="Pausar a geração (o robô para de pegar este produto)"
+              >
+                <Pause size={13} /> Pausar
+              </button>
+            </div>
+          )}
+
+          {/* Galeria: só aparece depois de liberar (ou se já houver imagens). */}
+          {hasGallery && (approved || galleryImages.length > 0) && (
+            <ProductImagesPanel productId={productId} productName={productName} images={galleryImages} />
           )}
         </>
       ) : (

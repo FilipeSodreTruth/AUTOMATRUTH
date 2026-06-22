@@ -404,6 +404,8 @@ export default async function ProductReviewPage({ params }: { params: Promise<{ 
                 }))}
                 ownInitial={ownImages}
                 useOwnInitial={product.useOwnImages}
+                imageGenApproved={product.imageGenApproved}
+                readyForImages={(Boolean(linkedCandidate) || Boolean(product.manualPhotoUrl)) && hasDescription}
               />
             }
           />

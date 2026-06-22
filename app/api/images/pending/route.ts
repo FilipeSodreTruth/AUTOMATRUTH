@@ -48,6 +48,10 @@ export async function GET(request: NextRequest) {
     if (product.useOwnImages) continue;
     if (fromJsonString<string[]>(product.ownImages, []).filter((u) => typeof u === "string" && u.trim()).length) continue;
 
+    // Portao: so gera depois que o usuario confirmou as fotos de referencia
+    // ("Confirmar e gerar imagens" na aba Imagens).
+    if (!product.imageGenApproved) continue;
+
     // Um slot esta "ocupado" se: aprovado, aguardando revisao, ou generating recente
     // (reivindicado por um robo). Rejeitado ou generating abandonado voltam a faltar.
     const blocked = new Set(
