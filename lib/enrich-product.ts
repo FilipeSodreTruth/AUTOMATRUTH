@@ -198,8 +198,8 @@ async function estimateWithAi(
     keys.join(", "),
     "",
     "Regras:",
-    "- Pesos em kg (numero, ponto decimal). peso_liquido_kg = peso do produto sem a embalagem; peso_bruto_kg = peso do produto JA EMBALADO (com a caixa/acessorios), sempre >= peso liquido. Nunca use 0.",
-    "- Medidas em cm (numero): largura_cm, altura_cm e profundidade_cm sao SEMPRE as dimensoes da EMBALAGEM (produto EMBALADO, na caixa pronta para envio), considerando folga/protecao - NUNCA as dimensoes do produto nu.",
+    "- Pesos em kg (numero, ponto decimal). peso_liquido_kg = peso do produto sem embalagem; peso_bruto_kg = peso LIQUIDO + a caixa/embalagem de envio (sempre maior que o liquido). Nunca use 0.",
+    "- Medidas em cm (numero): largura_cm, altura_cm e profundidade_cm sao SEMPRE as dimensoes do produto EMBALADO PARA ENVIO (a caixa pronta pra despachar, com folga/protecao) - NUNCA as dimensoes do produto nu.",
     "- ncm com 8 digitos (so o codigo).",
     "- Estime um valor plausivel para o tipo de produto; use string vazia so se realmente nao der para estimar. Nao deixe peso/medida em 0."
   ]
