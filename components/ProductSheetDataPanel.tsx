@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { ProductReview } from "@prisma/client";
 import { ExternalLink, Link as LinkIcon, Loader2, Pencil, X } from "lucide-react";
 import { Button, Card, Input, Textarea } from "@/components/ui";
+import { EnrichMissingPanel } from "@/components/EnrichMissingPanel";
 import { fromJsonString } from "@/lib/json";
 import { money } from "@/lib/utils";
 
@@ -142,11 +143,14 @@ export function ProductSheetDataPanel({ product }: { product: ProductReview }) {
         <p className="mb-2 text-sm font-medium">Descricao enviada</p>
         <p className="whitespace-pre-line text-sm leading-6 text-slate-700">{String(raw.DescricaoCliente ?? "Sem descricao do cliente.")}</p>
       </div>
-      {Boolean(informedLink) && (
-        <a className="mt-4 inline-flex max-w-full items-center gap-2 truncate rounded-md border border-slate-200 px-3 py-2 text-sm font-medium text-blue-700 hover:bg-slate-50" href={informedLink} target="_blank" rel="noreferrer">
-          <ExternalLink size={15} /> Abrir link informado
-        </a>
-      )}
+      <div className="mt-4 flex flex-wrap items-start gap-2">
+        {Boolean(informedLink) && (
+          <a className="inline-flex max-w-full items-center gap-2 truncate rounded-md border border-slate-200 px-3 py-2 text-sm font-medium text-blue-700 hover:bg-slate-50" href={informedLink} target="_blank" rel="noreferrer">
+            <ExternalLink size={15} /> Abrir link informado
+          </a>
+        )}
+        <EnrichMissingPanel productId={product.id} compact />
+      </div>
     </Card>
   );
 }

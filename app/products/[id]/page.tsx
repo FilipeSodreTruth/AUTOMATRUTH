@@ -7,7 +7,6 @@ import { getSessionUser } from "@/lib/session";
 import { MercadoLivreCandidateCard } from "@/components/MercadoLivreCandidateCard";
 import { CollapsibleSection } from "@/components/CollapsibleSection";
 import { ProductReviewTabs } from "@/components/ProductReviewTabs";
-import { EnrichMissingPanel } from "@/components/EnrichMissingPanel";
 import { ManualMlLinkPanel } from "@/components/ManualMlLinkPanel";
 import { ManualDescriptionPanel } from "@/components/ManualDescriptionPanel";
 import { ProductAiPanel } from "@/components/ProductAiPanel";
@@ -409,9 +408,6 @@ export default async function ProductReviewPage({ params }: { params: Promise<{ 
               />
             }
           />
-          <CollapsibleSection title="Dados faltantes" step={4} defaultOpen={false}>
-            <EnrichMissingPanel productId={product.id} bare />
-          </CollapsibleSection>
           <CollapsibleSection title="Historico" defaultOpen={false}>
             <StatusTimeline decisions={product.decisions} ai={product.aiGenerations} exports={product.exports} bare />
           </CollapsibleSection>

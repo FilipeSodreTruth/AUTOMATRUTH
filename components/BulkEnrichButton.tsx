@@ -74,7 +74,7 @@ export function BulkEnrichButton({ products }: { products: QueueItem[] }) {
   }
 
   return (
-    <div className="flex flex-col items-end gap-1">
+    <div className="flex flex-col items-start gap-1">
       {!running ? (
         <Button type="button" variant="secondary" onClick={run}>
           <Wand2 size={15} /> Preencher dados faltantes (lote)

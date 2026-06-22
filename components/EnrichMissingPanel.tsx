@@ -15,9 +15,10 @@ interface Proposal {
 // Preenche campos vazios da planilha (peso, medidas, NCM, marca...) a partir da
 // ficha do anuncio casado; o que faltar, a IA estima (marcado como estimado).
 // Mostra preview e so grava o que o usuario manter selecionado.
-// `bare`: sem o Card/cabecalho proprios (para usar dentro de uma secao recolhivel,
-// que ja fornece a moldura e o titulo - evita card-dentro-de-card).
-export function EnrichMissingPanel({ productId, bare = false }: { productId: string; bare?: boolean }) {
+// `bare`: sem o Card/cabecalho proprios (para usar dentro de uma secao recolhivel).
+// `compact`: so o botao "Preencher dados faltantes" (+ proposta inline ao clicar),
+// sem moldura nem descricao - para ficar ao lado de "Abrir link informado".
+export function EnrichMissingPanel({ productId, bare = false, compact = false }: { productId: string; bare?: boolean; compact?: boolean }) {
   const router = useRouter();
   const [loading, setLoading] = useState(false);
   const [applying, setApplying] = useState(false);
@@ -69,6 +70,69 @@ export function EnrichMissingPanel({ productId, bare = false }: { productId: str
     }
   }
 
+  const trigger = !proposals && (
+    <Button
+      variant={compact ? "secondary" : "primary"}
+      className={compact ? "h-9 px-3 text-sm" : ""}
+      onClick={analyze}
+      disabled={loading}
+    >
+      {loading ? <Loader2 size={15} className="animate-spin" /> : compact ? <Wand2 size={14} /> : <Sparkles size={15} />}
+      {compact ? "Preencher dados faltantes" : "Analisar campos vazios"}
+    </Button>
+  );
+
+  const proposalsBlock = proposals && proposals.length > 0 && (
+    <div className="space-y-2">
+      {proposals.map((p) => (
+        <label key={p.key} className="flex items-center gap-3 rounded-md border border-slate-200 px-3 py-2">
+          <input
+            type="checkbox"
+            checked={checked[p.key] ?? false}
+            onChange={(e) => setChecked((prev) => ({ ...prev, [p.key]: e.target.checked }))}
+            className="h-4 w-4"
+          />
+          <span className="flex-1 text-sm">
+            <span className="font-medium text-slate-800">{p.label}:</span> <span className="text-slate-900">{p.value}</span>
+          </span>
+          {p.source === "anuncio" ? (
+            <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-xs font-semibold text-emerald-700">do anuncio</span>
+          ) : (
+            <span className="rounded-full bg-amber-50 px-2 py-0.5 text-xs font-semibold text-amber-700">~ estimado (IA)</span>
+          )}
+        </label>
+      ))}
+      <div className="flex items-center gap-2 pt-1">
+        <Button onClick={apply} disabled={applying || !proposals.some((p) => checked[p.key])}>
+          {applying ? <Loader2 size={15} className="animate-spin" /> : <Wand2 size={15} />} Aplicar selecionados
+        </Button>
+        <Button variant="ghost" onClick={() => setProposals(null)} disabled={applying}>
+          Cancelar
+        </Button>
+      </div>
+    </div>
+  );
+
+  const messages = (
+    <>
+      {message && <p className="mt-2 text-sm font-medium text-emerald-700">{message}</p>}
+      {error && <p className="mt-2 text-sm font-medium text-red-600">{error}</p>}
+    </>
+  );
+
+  // Compacto: so o botao + proposta inline (sem moldura/descricao). Sem largura
+  // fixa para o botao caber ao lado de "Abrir link informado"; ao abrir a proposta,
+  // o bloco cresce e quebra para a linha de baixo (flex-wrap do container).
+  if (compact) {
+    return (
+      <div>
+        {trigger}
+        {proposalsBlock && <div className="mt-2 w-full">{proposalsBlock}</div>}
+        {messages}
+      </div>
+    );
+  }
+
   const content = (
     <>
       {!bare && (
@@ -81,46 +145,9 @@ export function EnrichMissingPanel({ productId, bare = false }: { productId: str
         Completa campos vazios da planilha (peso, medidas, NCM, marca...) a partir da ficha do anuncio casado; o que faltar, a IA estima
         (marcado como <span className="font-medium">estimado</span>). Nao sobrescreve o que ja esta preenchido.
       </p>
-
-      {!proposals && (
-        <Button onClick={analyze} disabled={loading}>
-          {loading ? <Loader2 size={15} className="animate-spin" /> : <Sparkles size={15} />} Analisar campos vazios
-        </Button>
-      )}
-
-      {proposals && proposals.length > 0 && (
-        <div className="space-y-2">
-          {proposals.map((p) => (
-            <label key={p.key} className="flex items-center gap-3 rounded-md border border-slate-200 px-3 py-2">
-              <input
-                type="checkbox"
-                checked={checked[p.key] ?? false}
-                onChange={(e) => setChecked((prev) => ({ ...prev, [p.key]: e.target.checked }))}
-                className="h-4 w-4"
-              />
-              <span className="flex-1 text-sm">
-                <span className="font-medium text-slate-800">{p.label}:</span> <span className="text-slate-900">{p.value}</span>
-              </span>
-              {p.source === "anuncio" ? (
-                <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-xs font-semibold text-emerald-700">do anuncio</span>
-              ) : (
-                <span className="rounded-full bg-amber-50 px-2 py-0.5 text-xs font-semibold text-amber-700">~ estimado (IA)</span>
-              )}
-            </label>
-          ))}
-          <div className="flex items-center gap-2 pt-1">
-            <Button onClick={apply} disabled={applying || !proposals.some((p) => checked[p.key])}>
-              {applying ? <Loader2 size={15} className="animate-spin" /> : <Wand2 size={15} />} Aplicar selecionados
-            </Button>
-            <Button variant="ghost" onClick={() => setProposals(null)} disabled={applying}>
-              Cancelar
-            </Button>
-          </div>
-        </div>
-      )}
-
-      {message && <p className="mt-2 text-sm font-medium text-emerald-700">{message}</p>}
-      {error && <p className="mt-2 text-sm font-medium text-red-600">{error}</p>}
+      {trigger}
+      {proposalsBlock}
+      {messages}
     </>
   );
 
