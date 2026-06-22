@@ -46,6 +46,7 @@ export function BlingTagInput({ projectId, initialTag }: { projectId: string; in
           title='Grupo de tags exportado pro Bling. Vazio = "Truth Commerce".'
         />
       </div>
+      <span className="text-[11px] leading-3 text-amber-600">So vale na exportacao por planilha (CSV). O envio direto pro Bling (API) nao leva a tag.</span>
       <span className="h-3 text-[11px] leading-3">
         {status === "saving" && <span className="text-slate-400">salvando…</span>}
         {status === "saved" && <span className="text-emerald-600">salvo</span>}
