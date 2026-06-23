@@ -123,11 +123,18 @@ export function parseTableToCanonical(text: string, savedMapping?: ColumnMapping
   mapping: ColumnMapping | null;
   usedSavedMapping: boolean;
 } {
-  const lines = text.split(/\r?\n/).filter((line) => line.trim());
-  if (!lines.length) return { rows: [], recognizedHeader: false, unmapped: [], mapping: null, usedSavedMapping: false };
+  // Delimitador pelo cabecalho (1a linha fisica nao-vazia; cabecalho nunca tem
+  // quebra de linha dentro de aspas).
+  const headerLine = text.split(/\r?\n/).find((line) => line.trim()) ?? "";
+  const delimiter = detectDelimiter(headerLine);
 
-  const delimiter = detectDelimiter(lines[0]);
-  const firstCells = splitLine(lines[0], delimiter).map((cell) => cell.trim());
+  // Tokeniza RESPEITANDO ASPAS tambem nas quebras de linha: uma descricao com
+  // \n dentro de aspas continua sendo UMA celula (antes quebrava em varias linhas
+  // e embaralhava todas as colunas).
+  const matrix = parseDelimited(text, delimiter);
+  if (!matrix.length) return { rows: [], recognizedHeader: false, unmapped: [], mapping: null, usedSavedMapping: false };
+
+  const firstCells = matrix[0].map((cell) => cell.trim());
 
   // Mapa derivado do cabecalho (nome canonico por coluna de origem, ou null).
   const headerMapping = firstCells.map(matchHeaderCell);
@@ -135,7 +142,7 @@ export function parseTableToCanonical(text: string, savedMapping?: ColumnMapping
 
   const unmapped: string[] = [];
   let columnNames: ColumnMapping; // coluna canonica por indice de origem (ou null)
-  let dataLines: string[];
+  let dataRows: string[][];
   let mapping: ColumnMapping | null = null;
   let usedSavedMapping = false;
 
@@ -144,22 +151,21 @@ export function parseTableToCanonical(text: string, savedMapping?: ColumnMapping
     firstCells.forEach((cell, index) => {
       if (!headerMapping[index] && cell) unmapped.push(cell);
     });
-    dataLines = lines.slice(1);
+    dataRows = matrix.slice(1);
     mapping = headerMapping; // devolve para memorizar
   } else if (mappingHasMatch(savedMapping)) {
     // Sem cabecalho, mas ja aprendemos a ordem: aplica o mapa salvo por posicao.
     columnNames = savedMapping as ColumnMapping;
-    dataLines = lines;
+    dataRows = matrix;
     usedSavedMapping = true;
   } else {
     // Sem cabecalho e sem mapa salvo: posicional pela ordem canonica.
     columnNames = firstCells.map((_, index) => REQUIRED_SPREADSHEET_COLUMNS[index] ?? null);
-    dataLines = lines;
+    dataRows = matrix;
   }
 
-  const rows = dataLines
-    .map((line) => {
-      const values = splitLine(line, delimiter);
+  const rows = dataRows
+    .map((values) => {
       const row = emptyCanonicalRow();
       values.forEach((value, index) => {
         const column = columnNames[index];
@@ -188,6 +194,48 @@ export function detectDelimiter(header: string): string {
   const semicolons = (header.match(/;/g) || []).length;
   const commas = (header.match(/,/g) || []).length;
   return semicolons >= commas ? ";" : ",";
+}
+
+// Tokeniza um CSV/TSV inteiro em linhas de celulas, RESPEITANDO ASPAS DUPLAS
+// (CSV padrao): delimitadores E quebras de linha dentro de aspas fazem parte da
+// celula (ex.: descricao multi-linha). "" e aspas escapada. Descarta linhas
+// totalmente vazias. Resolve o bug de descricoes com \n embaralharem as colunas.
+export function parseDelimited(text: string, delimiter: string): string[][] {
+  const rows: string[][] = [];
+  let row: string[] = [];
+  let cell = "";
+  let quoted = false;
+  for (let i = 0; i < text.length; i++) {
+    const char = text[i];
+    const next = text[i + 1];
+    if (quoted) {
+      if (char === '"' && next === '"') {
+        cell += '"';
+        i++;
+      } else if (char === '"') {
+        quoted = false;
+      } else {
+        cell += char;
+      }
+    } else if (char === '"') {
+      quoted = true;
+    } else if (char === delimiter) {
+      row.push(cell);
+      cell = "";
+    } else if (char === "\n" || char === "\r") {
+      if (char === "\r" && next === "\n") i++; // \r\n conta como uma quebra
+      row.push(cell);
+      cell = "";
+      rows.push(row);
+      row = [];
+    } else {
+      cell += char;
+    }
+  }
+  row.push(cell);
+  rows.push(row);
+  // Remove linhas totalmente vazias (ex.: quebra no fim do arquivo).
+  return rows.filter((cells) => cells.some((value) => value.trim() !== ""));
 }
 
 // Split que respeita aspas duplas (CSV padrao, com "" como aspas escapada).
