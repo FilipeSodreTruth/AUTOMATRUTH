@@ -39,7 +39,8 @@ function norm(value: string) {
   return value.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().trim();
 }
 function tokens(value: string) {
-  return new Set(norm(value).split(/\s+/).filter((w) => w.length >= 3));
+  // Mantem tokens com >=3 chars OU que tenham digito (numero de modelo: 17, 15, s26).
+  return new Set(norm(value).split(/\s+/).filter((w) => w.length >= 3 || /\d/.test(w)));
 }
 function clamp(n: number, lo: number, hi: number) {
   return Math.max(lo, Math.min(hi, n));
@@ -112,6 +113,22 @@ function pickBest(results: any[], name: string, domainId: string | null, critica
   return { best, overlap: bestOverlap, sameDomain: bestDomain, isAccessory: bestAccessory, missingCritical: bestMissing };
 }
 
+// Mais vendidos de uma categoria (highlights) resolvidos a nome+dominio. Os
+// lancamentos bestseller (iPhone 17, Galaxy S26...) aparecem aqui mesmo quando o
+// products/search nao os retorna. Tudo cacheado (repete entre produtos do mesmo nicho).
+async function categoryBestsellers(categoryId: string): Promise<Array<{ id: string; name: string; domain_id: string | null }>> {
+  const highlights = await meliFetchCached(`https://api.mercadolibre.com/highlights/MLB/category/${categoryId}`);
+  const content = Array.isArray((highlights.body as any)?.content) ? (highlights.body as any).content : [];
+  const ids = content
+    .filter((e: any) => e?.type === "PRODUCT" && e?.id)
+    .slice(0, 14)
+    .map((e: any) => String(e.id));
+  const details = await Promise.all(ids.map((id: string) => meliFetchCached(`https://api.mercadolibre.com/products/${id}`)));
+  return details
+    .map((d, i) => (d.ok ? { id: ids[i], name: String((d.body as any)?.name ?? ""), domain_id: (d.body as any)?.domain_id ?? null } : null))
+    .filter((x): x is { id: string; name: string; domain_id: string | null } => Boolean(x && x.name));
+}
+
 export async function analyzeSourcingProduct(inputName: string, cost?: number | null): Promise<SourcingAnalysis> {
   const name = String(inputName || "").trim();
   const base: SourcingAnalysis = {
@@ -156,14 +173,30 @@ export async function analyzeSourcingProduct(inputName: string, cost?: number | 
   const domainId: string | null = discTop?.domain_id ?? null;
 
   const results = Array.isArray((search.body as any)?.results) ? (search.body as any).results : [];
-  base.candidates = results.slice(0, 6).map((r: any) => String(r?.name ?? "")).filter(Boolean);
   const critical = criticalTokens(name);
-  const { best, sameDomain, isAccessory, missingCritical } = pickBest(results, name, domainId, critical);
-  const catalogProductId = best?.id ? String(best.id) : null;
+  let pool = results;
+  let pick = pickBest(pool, name, domainId, critical);
+  let wrongModel = critical.length > 0 && pick.missingCritical.length === critical.length;
 
-  // REJEITA match ruim: acessorio, ou modelo totalmente diferente (faltam TODOS os
-  // tokens de modelo - ex.: buscou "iPhone 17", so existe "iPhone 15").
-  const wrongModel = critical.length > 0 && missingCritical.length === critical.length;
+  // FALLBACK: products/search (catalogo) e fuzzy e as vezes nao retorna o modelo
+  // certo (ex.: iPhone 17 -> so vem 15/16). Tenta os MAIS VENDIDOS da categoria,
+  // onde lancamentos bestseller aparecem. Junta os dois pools e re-escolhe.
+  if ((!pick.best || pick.isAccessory || wrongModel) && categoryId) {
+    const bestsellers = await categoryBestsellers(categoryId);
+    if (bestsellers.length) {
+      const seen = new Set(results.map((r: any) => String(r?.id ?? "")));
+      pool = [...results, ...bestsellers.filter((b) => !seen.has(b.id))];
+      const repick = pickBest(pool, name, domainId, critical);
+      if (repick.best) {
+        pick = repick;
+        wrongModel = critical.length > 0 && pick.missingCritical.length === critical.length;
+      }
+    }
+  }
+  base.candidates = pool.slice(0, 8).map((r: any) => String(r?.name ?? "")).filter(Boolean);
+
+  const { best, sameDomain, isAccessory, missingCritical } = pick;
+  const catalogProductId = best?.id ? String(best.id) : null;
   if (!catalogProductId || isAccessory || wrongModel) {
     const closest = best?.name ? ` O mais proximo foi “${String(best.name)}”.` : "";
     const why = !catalogProductId
