@@ -2,15 +2,16 @@ import { meliFetchCached } from "@/lib/meli-client";
 import { fetchCategoryTrends, fetchCompetitorPricing, fetchListingFee } from "@/lib/ml-market";
 
 // Analise de UM produto para sourcing: dado o nome (e opcionalmente o custo),
-// casa com o catalogo do ML e devolve sinais de mercado + um SCORE de atratividade
-// (0-100). So Mercado Livre por enquanto. Heuristica - nao e numero exato de vendas.
+// casa com o catalogo do ML e devolve sinais de mercado + um veredito/score.
+// So Mercado Livre. Heuristica - nao e numero exato de vendas.
 export type SourcingAnalysis = {
   inputName: string;
   cost: number | null;
   matched: boolean;
+  matchConfidence: "alta" | "media" | "baixa";
   catalogProductId: string | null;
   productName: string | null;
-  categoryId: string | null;
+  productImage: string | null;
   categoryName: string | null;
   permalink: string | null;
   competitors: number;
@@ -18,17 +19,19 @@ export type SourcingAnalysis = {
   priceMedian: number | null;
   priceMax: number | null;
   freeShippingCount: number;
-  feeClassic: number | null; // comissao (gold_special) no preco mediano
-  feePremium: number | null; // comissao (gold_pro)
-  netClassic: number | null; // mediana - comissao = quanto sobra (antes do custo do produto e envio)
-  marginPct: number | null; // se ha custo: (netClassic - custo)/mediana
+  feeClassic: number | null;
+  feePremium: number | null;
+  netClassic: number | null;
+  marginPct: number | null;
   trendsMatch: boolean;
   trends: string[];
-  demandScore: number; // 0-100
-  competitionScore: number; // 0-100 (maior = menos saturado)
-  marginScore: number; // 0-100
-  score: number; // 0-100 ponderado
-  reasons: string[];
+  hasData: boolean; // tem concorrentes/preco para avaliar de verdade
+  demandScore: number;
+  competitionScore: number;
+  marginScore: number;
+  score: number;
+  verdict: "otima" | "boa" | "razoavel" | "fraca" | "sem_dados";
+  notes: string[];
 };
 
 function norm(value: string) {
@@ -44,23 +47,49 @@ function round2(n: number) {
   return Number(n.toFixed(2));
 }
 
-// Melhor produto de catalogo para o nome: maior sobreposicao de tokens; empate
-// fica com a ordem de relevancia do ML (results[0]).
-function pickBest(results: any[], name: string) {
+// Palavras de ACESSORIO: se aparecem no titulo do candidato mas NAO na busca, e
+// quase certo que e um acessorio (capa, carregador, power bank...) e nao o produto.
+const ACCESSORY_WORDS = [
+  "capa", "capinha", "case", "pelicula", "película", "carregador", "power bank", "powerbank",
+  "cabo", "fonte", "adaptador", "suporte", "protetor", "kit", "fone", "bateria externa", "skin",
+  "pulseira", "carteira", "bolsa", "estojo", "caixa de som"
+];
+
+// Escolhe o melhor produto de catalogo: prioriza MESMO dominio (domain_discovery),
+// penaliza acessorios e usa sobreposicao de tokens; desempata pela relevancia do ML.
+function pickBest(results: any[], name: string, domainId: string | null) {
   const wanted = tokens(name);
+  const qNorm = norm(name);
   let best: any = null;
-  let bestScore = -1;
+  let bestScore = -Infinity;
+  let bestOverlap = 0;
+  let bestDomain = false;
   results.forEach((r, index) => {
-    const cand = tokens(String(r?.name ?? ""));
+    const title = String(r?.name ?? "");
+    const cand = tokens(title);
     let overlap = 0;
     for (const t of wanted) if (cand.has(t)) overlap++;
-    const score = overlap * 100 - index; // desempata pela relevancia
+    let score = overlap * 100 - index;
+
+    const sameDomain = Boolean(domainId && r?.domain_id && String(r.domain_id) === String(domainId));
+    if (domainId && r?.domain_id) score += sameDomain ? 60 : -50; // dominio diferente = provavel acessorio/outro
+
+    const lowTitle = norm(title);
+    for (const w of ACCESSORY_WORDS) {
+      if (lowTitle.includes(w) && !qNorm.includes(w)) {
+        score -= 70;
+        break;
+      }
+    }
+
     if (score > bestScore) {
       bestScore = score;
       best = r;
+      bestOverlap = wanted.size ? overlap / wanted.size : 0;
+      bestDomain = sameDomain;
     }
   });
-  return best;
+  return { best, overlap: bestOverlap, sameDomain: bestDomain };
 }
 
 export async function analyzeSourcingProduct(inputName: string, cost?: number | null): Promise<SourcingAnalysis> {
@@ -69,9 +98,10 @@ export async function analyzeSourcingProduct(inputName: string, cost?: number | 
     inputName: name,
     cost: cost != null && Number.isFinite(cost) && cost > 0 ? cost : null,
     matched: false,
+    matchConfidence: "baixa",
     catalogProductId: null,
     productName: null,
-    categoryId: null,
+    productImage: null,
     categoryName: null,
     permalink: null,
     competitors: 0,
@@ -85,50 +115,55 @@ export async function analyzeSourcingProduct(inputName: string, cost?: number | 
     marginPct: null,
     trendsMatch: false,
     trends: [],
+    hasData: false,
     demandScore: 0,
     competitionScore: 0,
     marginScore: 0,
     score: 0,
-    reasons: []
+    verdict: "sem_dados",
+    notes: []
   };
-  if (!name) return { ...base, reasons: ["Informe o nome do produto."] };
+  if (!name) return { ...base, notes: ["Informe o nome do produto."] };
 
-  // 1) Categoria (domain_discovery) + 2) produto de catalogo por nome (products/search).
   const [discovery, search] = await Promise.all([
     meliFetchCached("https://api.mercadolibre.com/sites/MLB/domain_discovery/search", { query: { q: name, limit: 1 } }),
     meliFetchCached("https://api.mercadolibre.com/products/search", { query: { status: "active", site_id: "MLB", q: name } })
   ]);
   const discTop = Array.isArray(discovery.body) ? (discovery.body as any[])[0] : null;
   let categoryId: string | null = discTop?.category_id ?? null;
-  const categoryName: string | null = discTop?.category_name ?? null;
+  base.categoryName = discTop?.category_name ?? null;
+  const domainId: string | null = discTop?.domain_id ?? null;
 
   const results = Array.isArray((search.body as any)?.results) ? (search.body as any).results : [];
-  const best = pickBest(results, name);
+  const { best, overlap, sameDomain } = pickBest(results, name, domainId);
   const catalogProductId = best?.id ? String(best.id) : null;
   if (best?.category_id) categoryId = String(best.category_id);
 
-  base.categoryId = categoryId;
-  base.categoryName = categoryName;
-  base.productName = best?.name ?? null;
-
   if (!catalogProductId) {
-    return { ...base, reasons: ["Nao encontrei esse produto no catalogo do Mercado Livre (sem concorrentes/preco para analisar)."] };
+    return { ...base, notes: ["Nao encontrei esse produto no catalogo do Mercado Livre. Tente um nome mais especifico (marca + modelo)."] };
   }
   base.matched = true;
   base.catalogProductId = catalogProductId;
-  base.permalink = `https://www.mercadolivre.com.br/p/${catalogProductId}`;
+  base.matchConfidence = sameDomain && overlap >= 0.6 ? "alta" : overlap >= 0.4 ? "media" : "baixa";
 
-  // 3) Concorrencia + faixa de preco.
+  // Detalhe do produto casado (nome + foto, pra conferir o match).
+  const detail = await meliFetchCached(`https://api.mercadolibre.com/products/${catalogProductId}`);
+  const dBody = detail.ok ? (detail.body as any) : null;
+  base.productName = dBody?.name ?? best?.name ?? name;
+  base.productImage = dBody?.pictures?.[0]?.secure_url ?? dBody?.pictures?.[0]?.url ?? null;
+  base.permalink = dBody?.permalink ?? `https://www.mercadolivre.com.br/p/${catalogProductId}`;
+
+  // Concorrencia + faixa de preco.
   const pricing = await fetchCompetitorPricing(catalogProductId);
   const competitors = pricing?.count ?? 0;
+  const median = pricing?.median ?? null;
   base.competitors = competitors;
   base.priceMin = pricing?.min ?? null;
-  base.priceMedian = pricing?.median ?? null;
+  base.priceMedian = median;
   base.priceMax = pricing?.max ?? null;
   base.freeShippingCount = pricing?.freeShippingCount ?? 0;
-  const median = pricing?.median ?? null;
+  base.hasData = competitors > 0 && median != null;
 
-  // 4) Comissao no preco mediano (Classico e Premium) -> quanto sobra.
   if (median && categoryId) {
     const [c, p] = await Promise.all([
       fetchListingFee(categoryId, median, "gold_special"),
@@ -140,7 +175,6 @@ export async function analyzeSourcingProduct(inputName: string, cost?: number | 
     if (base.netClassic != null && base.cost) base.marginPct = round2(((base.netClassic - base.cost) / median) * 100);
   }
 
-  // 5) Demanda: buscas em alta da categoria (trends) batem com o nome?
   const trends = categoryId ? await fetchCategoryTrends(categoryId) : [];
   base.trends = trends.slice(0, 8);
   const nameTokens = tokens(name);
@@ -149,23 +183,27 @@ export async function analyzeSourcingProduct(inputName: string, cost?: number | 
     return false;
   });
 
-  // --- SCORE (heuristica, pesos ajustaveis) ---
-  // Demanda: mais concorrentes = produto mais procurado (proxy) + bonus se em trends.
+  // --- Scores (so fazem sentido quando ha dados de concorrencia/preco) ---
   base.demandScore = Math.round(clamp((Math.min(competitors, 20) / 20) * 70, 0, 70) + (base.trendsMatch ? 30 : 0));
-  // Concorrencia: poucos anuncios = mais facil ganhar; satura acima de ~15.
   base.competitionScore = competitors === 0 ? 0 : competitors <= 15 ? 100 : Math.max(0, Math.round(100 - (competitors - 15) * 3));
-  // Margem: quanto sobra (com custo, margem real; sem custo, % que sobra apos a comissao).
   const marginBase = base.cost && median ? ((base.netClassic ?? 0) - base.cost) / median : median && base.netClassic != null ? base.netClassic / median : 0;
   base.marginScore = Math.round(clamp(marginBase * 100 * (base.cost ? 2 : 1), 0, 100));
   base.score = Math.round(0.4 * base.demandScore + 0.25 * base.competitionScore + 0.35 * base.marginScore);
 
-  const reasons: string[] = [];
-  reasons.push(`${competitors} concorrente(s) no catalogo` + (median ? ` · mediana R$ ${median.toFixed(2)}` : ""));
-  if (base.netClassic != null) reasons.push(`Sobra R$ ${base.netClassic.toFixed(2)} apos a comissao (Classico)` + (base.marginPct != null ? ` · margem ${base.marginPct.toFixed(0)}% sobre o custo` : ""));
-  if (base.trendsMatch) reasons.push("Aparece nas buscas em alta da categoria");
-  if (competitors === 0) reasons.push("Sem concorrentes no catalogo (pode ser nicho novo OU sem demanda)");
-  if (competitors > 30) reasons.push("Mercado saturado (muitos vendedores)");
-  base.reasons = reasons;
+  // --- Veredito (claro p/ o usuario) ---
+  const notes: string[] = [];
+  if (!base.hasData) {
+    base.verdict = "sem_dados";
+    notes.push("Esse produto de catalogo nao tem concorrentes/preco ativos - nao da pra avaliar bem. Confira se o produto acima e mesmo o que voce buscou.");
+  } else {
+    base.verdict = base.score >= 70 ? "otima" : base.score >= 50 ? "boa" : base.score >= 30 ? "razoavel" : "fraca";
+    notes.push(`${competitors} concorrente(s)` + (median ? ` · mediana R$ ${median.toFixed(2)}` : ""));
+    if (base.netClassic != null) notes.push(`Sobra R$ ${base.netClassic.toFixed(2)} apos a comissao` + (base.marginPct != null ? ` · margem ${base.marginPct.toFixed(0)}% sobre o custo` : ""));
+    if (base.trendsMatch) notes.push("Aparece nas buscas em alta da categoria");
+    if (competitors > 30) notes.push("Mercado saturado (muitos vendedores)");
+  }
+  if (base.matchConfidence === "baixa") notes.push("Match de baixa confianca - o produto encontrado pode nao ser o certo.");
+  base.notes = notes;
 
   return base;
 }
