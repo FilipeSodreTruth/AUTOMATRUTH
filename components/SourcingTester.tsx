@@ -19,6 +19,9 @@ type Analysis = {
   priceMedian: number | null;
   priceMax: number | null;
   freeShippingCount: number;
+  soldTotal: number;
+  soldMax: number;
+  highlightPosition: number | null;
   feeClassic: number | null;
   feePremium: number | null;
   netClassic: number | null;
@@ -145,12 +148,20 @@ export function SourcingTester() {
           {result.hasData ? (
             <>
               <div className="mt-5 grid gap-3 sm:grid-cols-3">
-                <SubScore label="Demanda" value={result.demandScore} hint={`${result.competitors} concorrentes${result.trendsMatch ? " · em alta" : ""}`} />
+                <SubScore
+                  label="Demanda"
+                  value={result.demandScore}
+                  hint={`${result.soldTotal > 0 ? `≈ ${result.soldTotal.toLocaleString("pt-BR")} vendidos` : `${result.competitors} concorrentes`}${result.highlightPosition ? ` · top ${result.highlightPosition}` : result.trendsMatch ? " · em alta" : ""}`}
+                />
                 <SubScore label="Espaço (concorrência)" value={result.competitionScore} hint={result.competitors <= 15 ? "pouco saturado" : "saturado"} />
                 <SubScore label="Margem" value={result.marginScore} hint={result.marginPct != null ? `${result.marginPct.toFixed(0)}% sobre o custo` : "% que sobra após taxas"} />
               </div>
 
               <div className="mt-5 grid gap-x-6 gap-y-1 text-sm sm:grid-cols-2">
+                <Row
+                  label="Vendas (estimativa ML)"
+                  value={result.soldTotal > 0 ? `≈ ${result.soldTotal.toLocaleString("pt-BR")} (mais vendido: ${result.soldMax.toLocaleString("pt-BR")})` : "não exposta pela API"}
+                />
                 <Row label="Concorrentes" value={`${result.competitors}${result.freeShippingCount ? ` (${result.freeShippingCount} c/ frete grátis)` : ""}`} />
                 <Row label="Preço (mín / mediana / máx)" value={`${money(result.priceMin)} / ${money(result.priceMedian)} / ${money(result.priceMax)}`} />
                 <Row label="Comissão (Clássico / Premium)" value={`${money(result.feeClassic)} / ${money(result.feePremium)}`} />

@@ -16,6 +16,10 @@ export type CompetitorPricing = {
   max: number | null;
   median: number | null;
   freeShippingCount: number;
+  // Vendas (estimativa): soma e maior `sold_quantity` dos anuncios desse produto
+  // de catalogo (o "+X vendidos" que o ML mostra). 0 quando a API nao expoe.
+  soldTotal: number;
+  soldMax: number;
   samples: CompetitorListing[];
 };
 
@@ -31,9 +35,17 @@ export async function fetchCompetitorPricing(mlProductId: string): Promise<Compe
   const response = await meliFetch(`https://api.mercadolibre.com/products/${mlProductId}/items`, { query: { limit: 20 } });
   if (!response.ok) return null;
   const results = Array.isArray((response.body as any)?.results) ? (response.body as any).results : [];
+  // Vendas por anuncio (sold_quantity) - varios nomes possiveis na resposta.
+  const soldOf = (item: any) =>
+    Number(item?.sold_quantity ?? item?.soldQuantity ?? item?.metrics?.sold_quantity ?? 0) || 0;
+  let soldTotal = 0;
+  let soldMax = 0;
   const items: CompetitorListing[] = results
     .map((item: any) => {
       const itemId = item?.item_id ? String(item.item_id) : item?.id ? String(item.id) : null;
+      const sold = soldOf(item);
+      soldTotal += sold;
+      if (sold > soldMax) soldMax = sold;
       return {
         itemId,
         price: Number(item?.price),
@@ -46,7 +58,7 @@ export async function fetchCompetitorPricing(mlProductId: string): Promise<Compe
     .filter((item: CompetitorListing) => Number.isFinite(item.price) && item.price > 0)
     .sort((a: CompetitorListing, b: CompetitorListing) => a.price - b.price);
 
-  if (!items.length) return { count: 0, min: null, max: null, median: null, freeShippingCount: 0, samples: [] };
+  if (!items.length) return { count: 0, min: null, max: null, median: null, freeShippingCount: 0, soldTotal: 0, soldMax: 0, samples: [] };
   const prices = items.map((item: any) => item.price);
   const mid = Math.floor(prices.length / 2);
   const median = prices.length % 2 ? prices[mid] : (prices[mid - 1] + prices[mid]) / 2;
@@ -56,6 +68,8 @@ export async function fetchCompetitorPricing(mlProductId: string): Promise<Compe
     max: prices[prices.length - 1],
     median,
     freeShippingCount: items.filter((item: any) => item.freeShipping).length,
+    soldTotal,
+    soldMax,
     samples: items.slice(0, 8)
   };
 }

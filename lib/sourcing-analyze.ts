@@ -19,6 +19,9 @@ export type SourcingAnalysis = {
   priceMedian: number | null;
   priceMax: number | null;
   freeShippingCount: number;
+  soldTotal: number; // estimativa de vendas (soma do "+X vendidos" dos anuncios)
+  soldMax: number; // o anuncio mais vendido desse produto
+  highlightPosition: number | null; // posicao nos mais vendidos da categoria (null = nao esta)
   feeClassic: number | null;
   feePremium: number | null;
   netClassic: number | null;
@@ -146,6 +149,9 @@ export async function analyzeSourcingProduct(inputName: string, cost?: number | 
     priceMedian: null,
     priceMax: null,
     freeShippingCount: 0,
+    soldTotal: 0,
+    soldMax: 0,
+    highlightPosition: null,
     feeClassic: null,
     feePremium: null,
     netClassic: null,
@@ -228,7 +234,21 @@ export async function analyzeSourcingProduct(inputName: string, cost?: number | 
   base.priceMedian = median;
   base.priceMax = pricing?.max ?? null;
   base.freeShippingCount = pricing?.freeShippingCount ?? 0;
+  base.soldTotal = pricing?.soldTotal ?? 0;
+  base.soldMax = pricing?.soldMax ?? 0;
   base.hasData = competitors > 0 && median != null;
+
+  // Posicao nos MAIS VENDIDOS da categoria (sinal forte de "vende bastante").
+  if (categoryId) {
+    try {
+      const h = await meliFetchCached(`https://api.mercadolibre.com/highlights/MLB/category/${categoryId}`);
+      const content = Array.isArray((h.body as any)?.content) ? (h.body as any).content : [];
+      const entry = content.find((e: any) => String(e?.id) === catalogProductId);
+      base.highlightPosition = entry ? Number(entry.position) || null : null;
+    } catch {
+      /* ignora */
+    }
+  }
 
   if (median && categoryId) {
     const [c, p] = await Promise.all([
@@ -249,8 +269,15 @@ export async function analyzeSourcingProduct(inputName: string, cost?: number | 
     return false;
   });
 
-  // --- Scores (so fazem sentido quando ha dados de concorrencia/preco) ---
-  base.demandScore = Math.round(clamp((Math.min(competitors, 20) / 20) * 70, 0, 70) + (base.trendsMatch ? 30 : 0));
+  // --- Scores ---
+  // DEMANDA: prioriza VENDAS (soldTotal, o "+X vendidos" do ML, em escala log);
+  // sem vendas expostas, usa nº de concorrentes como proxy. + bonus por estar nos
+  // mais vendidos da categoria (posicao) e por buscas em alta.
+  const soldScore = base.soldTotal > 0 ? clamp((Math.log10(base.soldTotal + 1) / 3.5) * 100, 0, 100) : 0;
+  const competitorProxy = clamp((Math.min(competitors, 20) / 20) * 60, 0, 60);
+  const highlightBonus = base.highlightPosition ? clamp(25 - (base.highlightPosition - 1) * 1.5, 0, 25) : 0;
+  const trendsBonus = base.trendsMatch ? 10 : 0;
+  base.demandScore = Math.round(clamp((base.soldTotal > 0 ? soldScore : competitorProxy) + highlightBonus + trendsBonus, 0, 100));
   base.competitionScore = competitors === 0 ? 0 : competitors <= 15 ? 100 : Math.max(0, Math.round(100 - (competitors - 15) * 3));
   const marginBase = base.cost && median ? ((base.netClassic ?? 0) - base.cost) / median : median && base.netClassic != null ? base.netClassic / median : 0;
   base.marginScore = Math.round(clamp(marginBase * 100 * (base.cost ? 2 : 1), 0, 100));
@@ -263,10 +290,13 @@ export async function analyzeSourcingProduct(inputName: string, cost?: number | 
     notes.push("Esse produto de catalogo nao tem concorrentes/preco ativos - nao da pra avaliar bem. Confira se o produto acima e mesmo o que voce buscou.");
   } else {
     base.verdict = base.score >= 70 ? "otima" : base.score >= 50 ? "boa" : base.score >= 30 ? "razoavel" : "fraca";
+    if (base.soldTotal > 0) notes.push(`≈ ${base.soldTotal.toLocaleString("pt-BR")} vendidos nos anuncios desse produto` + (base.soldMax ? ` (mais vendido: ${base.soldMax.toLocaleString("pt-BR")})` : ""));
+    if (base.highlightPosition) notes.push(`Esta entre os mais vendidos da categoria (posicao ${base.highlightPosition})`);
     notes.push(`${competitors} concorrente(s)` + (median ? ` · mediana R$ ${median.toFixed(2)}` : ""));
     if (base.netClassic != null) notes.push(`Sobra R$ ${base.netClassic.toFixed(2)} apos a comissao` + (base.marginPct != null ? ` · margem ${base.marginPct.toFixed(0)}% sobre o custo` : ""));
     if (base.trendsMatch) notes.push("Aparece nas buscas em alta da categoria");
     if (competitors > 30) notes.push("Mercado saturado (muitos vendedores)");
+    if (base.soldTotal === 0) notes.push("Vendas nao expostas pela API para este produto - demanda estimada por concorrencia.");
   }
   if (base.matchConfidence === "baixa") notes.push("Match de baixa confianca - o produto encontrado pode nao ser o certo.");
   base.notes = notes;
