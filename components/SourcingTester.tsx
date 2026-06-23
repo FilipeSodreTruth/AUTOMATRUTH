@@ -99,8 +99,12 @@ export function SourcingTester() {
       </Card>
 
       {result && !result.matched && (
-        <Card className="p-5 text-sm text-slate-600">
-          Nao encontrei <strong>“{result.inputName}”</strong> no catalogo do Mercado Livre. Tente um nome mais especifico (marca + modelo).
+        <Card className="p-5">
+          <div className="flex items-center gap-2">
+            <span className="inline-block rounded-full bg-slate-100 px-3 py-1 text-sm font-bold text-slate-600">Nao encontrado</span>
+          </div>
+          <p className="mt-3 text-sm text-slate-700">{result.notes[0] ?? `Nao encontrei “${result.inputName}” no catalogo do Mercado Livre.`}</p>
+          <p className="mt-2 text-xs text-slate-400">Produtos muito novos / lancamentos podem nao estar no catalogo do ML ainda — sem concorrentes/preco la, nao da pra avaliar o mercado.</p>
         </Card>
       )}
 

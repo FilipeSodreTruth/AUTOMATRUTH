@@ -47,23 +47,42 @@ function round2(n: number) {
   return Number(n.toFixed(2));
 }
 
-// Palavras de ACESSORIO: se aparecem no titulo do candidato mas NAO na busca, e
-// quase certo que e um acessorio (capa, carregador, power bank...) e nao o produto.
+// Palavras/frases de ACESSORIO: se aparecem no titulo do candidato mas NAO na
+// busca, e quase certo que e um acessorio (capa, carregador, pelicula...) e nao o produto.
 const ACCESSORY_WORDS = [
-  "capa", "capinha", "case", "pelicula", "película", "carregador", "power bank", "powerbank",
+  "capa", "capinha", "case", "pelicula", "película", "vidro temperado", "folhas de vidro",
+  "pelicula de vidro", "temperado", "lamina", "laminas", "carregador", "power bank", "powerbank",
   "cabo", "fonte", "adaptador", "suporte", "protetor", "kit", "fone", "bateria externa", "skin",
-  "pulseira", "carteira", "bolsa", "estojo", "caixa de som"
+  "pulseira", "carteira", "bolsa", "estojo", "caixa de som", "flip", "aro", "anel magsafe"
 ];
 
+function isAccessoryTitle(title: string, qNorm: string) {
+  const low = norm(title);
+  return ACCESSORY_WORDS.some((w) => low.includes(w) && !qNorm.includes(w));
+}
+
+// Tokens que parecem UNIDADE/armazenamento (128gb, 750ml, 80fls...) - NAO sao
+// identificador de modelo, entao nao entram na checagem de "modelo certo".
+function isUnitToken(t: string) {
+  return /^\d+(gb|mb|tb|ml|kg|mah|cm|mm|pol|fls|w|v|hz|k|g|l)$/.test(t);
+}
+// Tokens CRITICOS = numero/codigo de modelo (17, s26, a54...) - precisam bater
+// pra ser o mesmo produto. Exclui unidades.
+function criticalTokens(name: string) {
+  return [...tokens(name)].filter((t) => /\d/.test(t) && !isUnitToken(t));
+}
+
 // Escolhe o melhor produto de catalogo: prioriza MESMO dominio (domain_discovery),
-// penaliza acessorios e usa sobreposicao de tokens; desempata pela relevancia do ML.
-function pickBest(results: any[], name: string, domainId: string | null) {
+// penaliza acessorios e exige os tokens de MODELO; desempata pela relevancia do ML.
+function pickBest(results: any[], name: string, domainId: string | null, critical: string[]) {
   const wanted = tokens(name);
   const qNorm = norm(name);
   let best: any = null;
   let bestScore = -Infinity;
   let bestOverlap = 0;
   let bestDomain = false;
+  let bestAccessory = false;
+  let bestMissing: string[] = critical;
   results.forEach((r, index) => {
     const title = String(r?.name ?? "");
     const cand = tokens(title);
@@ -72,24 +91,24 @@ function pickBest(results: any[], name: string, domainId: string | null) {
     let score = overlap * 100 - index;
 
     const sameDomain = Boolean(domainId && r?.domain_id && String(r.domain_id) === String(domainId));
-    if (domainId && r?.domain_id) score += sameDomain ? 60 : -50; // dominio diferente = provavel acessorio/outro
+    if (domainId && r?.domain_id) score += sameDomain ? 60 : -50;
 
-    const lowTitle = norm(title);
-    for (const w of ACCESSORY_WORDS) {
-      if (lowTitle.includes(w) && !qNorm.includes(w)) {
-        score -= 70;
-        break;
-      }
-    }
+    const accessory = isAccessoryTitle(title, qNorm);
+    if (accessory) score -= 80;
+
+    const missing = critical.filter((t) => !cand.has(t));
+    score -= missing.length * 90; // faltar token de modelo derruba forte
 
     if (score > bestScore) {
       bestScore = score;
       best = r;
       bestOverlap = wanted.size ? overlap / wanted.size : 0;
       bestDomain = sameDomain;
+      bestAccessory = accessory;
+      bestMissing = missing;
     }
   });
-  return { best, overlap: bestOverlap, sameDomain: bestDomain };
+  return { best, overlap: bestOverlap, sameDomain: bestDomain, isAccessory: bestAccessory, missingCritical: bestMissing };
 }
 
 export async function analyzeSourcingProduct(inputName: string, cost?: number | null): Promise<SourcingAnalysis> {
@@ -135,16 +154,27 @@ export async function analyzeSourcingProduct(inputName: string, cost?: number | 
   const domainId: string | null = discTop?.domain_id ?? null;
 
   const results = Array.isArray((search.body as any)?.results) ? (search.body as any).results : [];
-  const { best, overlap, sameDomain } = pickBest(results, name, domainId);
+  const critical = criticalTokens(name);
+  const { best, sameDomain, isAccessory, missingCritical } = pickBest(results, name, domainId, critical);
   const catalogProductId = best?.id ? String(best.id) : null;
-  if (best?.category_id) categoryId = String(best.category_id);
 
-  if (!catalogProductId) {
-    return { ...base, notes: ["Nao encontrei esse produto no catalogo do Mercado Livre. Tente um nome mais especifico (marca + modelo)."] };
+  // REJEITA match ruim: acessorio, ou modelo totalmente diferente (faltam TODOS os
+  // tokens de modelo - ex.: buscou "iPhone 17", so existe "iPhone 15").
+  const wrongModel = critical.length > 0 && missingCritical.length === critical.length;
+  if (!catalogProductId || isAccessory || wrongModel) {
+    const closest = best?.name ? ` O mais proximo foi “${String(best.name)}”.` : "";
+    const why = !catalogProductId
+      ? `Nao encontrei “${name}” no catalogo do Mercado Livre. Tente marca + modelo.`
+      : isAccessory
+        ? `So encontrei ACESSORIOS para “${name}”, nao o produto em si.${closest} Pode ser um modelo muito novo ou que ainda nao esta no catalogo do ML.`
+        : `Nao encontrei o modelo “${name}” no catalogo do ML.${closest} Provavelmente e um lancamento ainda sem catalogo/concorrentes la.`;
+    return { ...base, notes: [why] };
   }
+
   base.matched = true;
   base.catalogProductId = catalogProductId;
-  base.matchConfidence = sameDomain && overlap >= 0.6 ? "alta" : overlap >= 0.4 ? "media" : "baixa";
+  if (best?.category_id) categoryId = String(best.category_id);
+  base.matchConfidence = missingCritical.length === 0 && sameDomain ? "alta" : missingCritical.length === 0 || sameDomain ? "media" : "baixa";
 
   // Detalhe do produto casado (nome + foto, pra conferir o match).
   const detail = await meliFetchCached(`https://api.mercadolibre.com/products/${catalogProductId}`);
