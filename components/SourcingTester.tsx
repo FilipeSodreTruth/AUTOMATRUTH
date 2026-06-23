@@ -26,6 +26,7 @@ type Analysis = {
   trendsMatch: boolean;
   trends: string[];
   hasData: boolean;
+  candidates: string[];
   demandScore: number;
   competitionScore: number;
   marginScore: number;
@@ -104,7 +105,7 @@ export function SourcingTester() {
             <span className="inline-block rounded-full bg-slate-100 px-3 py-1 text-sm font-bold text-slate-600">Nao encontrado</span>
           </div>
           <p className="mt-3 text-sm text-slate-700">{result.notes[0] ?? `Nao encontrei “${result.inputName}” no catalogo do Mercado Livre.`}</p>
-          <p className="mt-2 text-xs text-slate-400">Produtos muito novos / lancamentos podem nao estar no catalogo do ML ainda — sem concorrentes/preco la, nao da pra avaliar o mercado.</p>
+          <CandidatesDebug list={result.candidates} />
         </Card>
       )}
 
@@ -186,9 +187,25 @@ export function SourcingTester() {
           <p className="mt-5 text-xs text-slate-400">
             Sinais via API do Mercado Livre (heurística — não é número exato de vendas). Score = demanda 40% · espaço de concorrência 25% · margem 35%.
           </p>
+          <CandidatesDebug list={result.candidates} />
         </Card>
       )}
     </div>
+  );
+}
+
+// DEBUG: o que o products/search (catalogo) devolveu - pra diagnosticar match ruim.
+function CandidatesDebug({ list }: { list: string[] }) {
+  if (!list?.length) return null;
+  return (
+    <details className="mt-3 text-xs text-slate-500">
+      <summary className="cursor-pointer select-none text-slate-400">Candidatos que o ML retornou ({list.length})</summary>
+      <ol className="mt-1.5 list-decimal space-y-0.5 pl-5">
+        {list.map((c, i) => (
+          <li key={i}>{c}</li>
+        ))}
+      </ol>
+    </details>
   );
 }
 

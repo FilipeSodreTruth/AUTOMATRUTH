@@ -26,6 +26,7 @@ export type SourcingAnalysis = {
   trendsMatch: boolean;
   trends: string[];
   hasData: boolean; // tem concorrentes/preco para avaliar de verdade
+  candidates: string[]; // DEBUG: nomes que o products/search devolveu (top 6)
   demandScore: number;
   competitionScore: number;
   marginScore: number;
@@ -135,6 +136,7 @@ export async function analyzeSourcingProduct(inputName: string, cost?: number | 
     trendsMatch: false,
     trends: [],
     hasData: false,
+    candidates: [],
     demandScore: 0,
     competitionScore: 0,
     marginScore: 0,
@@ -154,6 +156,7 @@ export async function analyzeSourcingProduct(inputName: string, cost?: number | 
   const domainId: string | null = discTop?.domain_id ?? null;
 
   const results = Array.isArray((search.body as any)?.results) ? (search.body as any).results : [];
+  base.candidates = results.slice(0, 6).map((r: any) => String(r?.name ?? "")).filter(Boolean);
   const critical = criticalTokens(name);
   const { best, sameDomain, isAccessory, missingCritical } = pickBest(results, name, domainId, critical);
   const catalogProductId = best?.id ? String(best.id) : null;
