@@ -110,6 +110,18 @@ export function DashboardProductGrid({ products }: { products: ProductWithDecisi
     return [...counts.entries()].sort((a, b) => statusOrderRank(a[0]) - statusOrderRank(b[0]));
   }, [products, statusOverrides]);
 
+  // Remove de hiddenStatuses os status que nao existem mais (ex.: depois que uma
+  // acao muda o status do ultimo produto daquele tipo). Sem isso o filtro ficava
+  // "travado": o funil azul com contagem errada e o status sumido do dropdown,
+  // entao nao dava mais pra desmarcar/filtrar.
+  useEffect(() => {
+    const present = new Set(statusList.map(([status]) => status));
+    setHiddenStatuses((prev) => {
+      const pruned = prev.filter((status) => present.has(status));
+      return pruned.length === prev.length ? prev : pruned;
+    });
+  }, [statusList]);
+
   function toggleStatus(status: string) {
     setHiddenStatuses((prev) => (prev.includes(status) ? prev.filter((item) => item !== status) : [...prev, status]));
   }
