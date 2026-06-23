@@ -416,17 +416,32 @@ export function runCodexImage({
   // shell - o que estourava a ENTRADA de tokens (~122k por imagem). Numa pasta
   // vazia ele so gera a imagem. O PNG e salvo em ~/.codex/generated_images.
   const workDir = mkdtempSync(join(tmpdir(), "codex-img-"));
+  // Captura o stdout (pipe) para detectar RECUSA DE SEGURANCA da OpenAI (produtos
+  // com personagem/marca licenciada - Harry Potter, Disney, etc. - sao bloqueados).
+  // Ainda imprimimos o output, so que ao final (spawnSync ja bloqueia ate terminar).
   const res = spawnSync(codexBin, ["exec", ...codexExtra, "--image", ...absImages], {
     input: prompt,
-    stdio: ["pipe", "inherit", "inherit"],
+    stdio: ["pipe", "pipe", "inherit"],
     encoding: "utf8",
     cwd: workDir,
   });
+  if (res.stdout) process.stdout.write(res.stdout);
   if (res.error) return { ok: false, error: res.error.message };
 
   let found = [];
   for (const dir of generatedImageDirs()) found = found.concat(listPngs(dir, startMs));
   found.sort((a, b) => b.mtimeMs - a.mtimeMs);
-  if (!found.length) return { ok: false, error: "nenhum PNG novo encontrado (image_gen pode nao ter rodado)" };
+  if (!found.length) {
+    // A OpenAI recusou a geracao (politica de conteudo)? Frases tipicas do Codex.
+    const out = String(res.stdout || "");
+    const blocked = /(rejeitad[ao]|bloquead[ao]).{0,40}seguran|sistema de seguran|n[ãa]o consegui gerar a imagem|rejected by.{0,30}(safety|policy)|content[\s_-]?policy|pol[íi]tica de conte[úu]do/i.test(out);
+    return {
+      ok: false,
+      blocked,
+      error: blocked
+        ? "Recusado pela politica de conteudo da OpenAI (produto licenciado/marca registrada)."
+        : "nenhum PNG novo encontrado (image_gen pode nao ter rodado)",
+    };
+  }
   return { ok: true, path: found[0].path, usage: latestSessionUsage(startMs) };
 }

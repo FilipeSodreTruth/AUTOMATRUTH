@@ -410,6 +410,7 @@ export default async function ProductReviewPage({ params }: { params: Promise<{ 
                 imageGenApproved={product.imageGenApproved}
                 aiReferenceSource={product.aiReferenceSource}
                 aiReferenceInitial={aiReferenceImages}
+                imageGenError={product.imageGenError}
                 readyForImages={(Boolean(linkedCandidate) || Boolean(product.manualPhotoUrl) || aiReferenceImages.length > 0) && hasDescription}
               />
             }

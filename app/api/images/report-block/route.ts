@@ -1,0 +1,34 @@
+import { NextRequest, NextResponse } from "next/server";
+import { verifyToken } from "@/lib/auth-token";
+import { prisma } from "@/lib/prisma";
+
+export const dynamic = "force-dynamic";
+
+// O robo avisa que a IA foi BLOQUEADA pra este produto (politica de conteudo da
+// OpenAI - produto licenciado). Pausa a geracao (imageGenApproved=false) e guarda
+// o motivo, pra UI sugerir "use suas proprias fotos". Auth: token scope "robot".
+export async function POST(request: NextRequest) {
+  const token = request.nextUrl.searchParams.get("token") || "";
+  const payload = await verifyToken(token);
+  if (payload?.scope !== "robot" || !payload.projectId) {
+    return NextResponse.json({ ok: false, error: "Token do robo invalido." }, { status: 401 });
+  }
+
+  const body = await request.json().catch(() => ({}));
+  const productId = String(body?.productId || "");
+  const reason = String(body?.reason || "Recusado pela politica de conteudo da OpenAI (produto licenciado).").slice(0, 300);
+  if (!productId) return NextResponse.json({ ok: false, error: "Informe productId." }, { status: 400 });
+
+  const product = await prisma.productReview.findUnique({ where: { id: productId }, select: { projectId: true } });
+  if (!product || product.projectId !== payload.projectId) {
+    return NextResponse.json({ ok: false, error: "Produto nao encontrado neste projeto." }, { status: 404 });
+  }
+
+  await prisma.productReview.update({
+    where: { id: productId },
+    data: { imageGenError: reason, imageGenApproved: false }
+  });
+  // Limpa qualquer slot preso em "generating" deste produto.
+  await prisma.productImage.deleteMany({ where: { productReviewId: productId, status: "generating" } });
+  return NextResponse.json({ ok: true });
+}

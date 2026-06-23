@@ -122,6 +122,18 @@ async function fetchArtDirection(productId) {
   return null;
 }
 
+// Avisa o app que a IA foi BLOQUEADA pra este produto (politica de conteudo).
+// O app pausa a geracao e mostra "use suas proprias fotos".
+async function reportBlocked(productId, reason) {
+  try {
+    await fetch(`${baseUrl}/api/images/report-block?${q}`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ productId, reason }),
+    });
+  } catch { /* ignora */ }
+}
+
 // Gera os slots faltantes de um produto e devolve cada um pro app.
 async function processProduct(product) {
   console.log(`\n[${stamp()}] Produto: ${product.title} (${product.id})`);
@@ -184,10 +196,20 @@ async function processProduct(product) {
     const gen = runCodexImage({ images: refPaths, prompt });
     const genSec = Math.round((Date.now() - genStart) / 1000);
     if (!gen.ok) {
-      console.error(`    ✗ geracao falhou apos ${genSec}s: ${gen.error}`);
-      failCounts.set(`${product.id}:${img.key}`, (failCounts.get(`${product.id}:${img.key}`) || 0) + 1);
       await releaseSlot(product.id, img.key); // libera pra nao travar em "generating"
       fail++;
+      // RECUSA DE POLITICA DE CONTEUDO: nao adianta tentar os outros slots nem
+      // re-tentar - a OpenAI vai recusar tudo (produto licenciado). Pula o produto
+      // INTEIRO na hora e avisa o app pra marcar "use suas proprias fotos".
+      if (gen.blocked) {
+        console.error(`    ⛔ ${img.label} bloqueado pela politica de conteudo da OpenAI (apos ${genSec}s).`);
+        console.error(`    -> Produto LICENCIADO/marca registrada (ex.: Harry Potter, Disney). A IA nao gera. Use "Ja tenho minhas fotos" para "${product.title}".`);
+        for (const i of IMAGE_SET) failCounts.set(`${product.id}:${i.key}`, MAX_SLOT_FAILS); // nao tentar mais nada deste produto
+        await reportBlocked(product.id, gen.error);
+        break; // proximo produto
+      }
+      console.error(`    ✗ geracao falhou apos ${genSec}s: ${gen.error}`);
+      failCounts.set(`${product.id}:${img.key}`, (failCounts.get(`${product.id}:${img.key}`) || 0) + 1);
       continue;
     }
     const imageBase64 = readFileSync(gen.path).toString("base64");

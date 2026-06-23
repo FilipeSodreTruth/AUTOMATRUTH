@@ -22,6 +22,10 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
 
   const body = await request.json().catch(() => ({}));
   const approved = Boolean(body?.approved);
-  await prisma.productReview.update({ where: { id }, data: { imageGenApproved: approved } });
+  // Liberar de novo limpa um eventual bloqueio anterior (ex.: trocou pra outras fotos).
+  await prisma.productReview.update({
+    where: { id },
+    data: { imageGenApproved: approved, ...(approved ? { imageGenError: null } : {}) }
+  });
   return NextResponse.json({ ok: true, imageGenApproved: approved });
 }

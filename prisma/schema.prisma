@@ -145,6 +145,10 @@ model ProductReview {
   // fotos de referencia ("Confirmar e gerar imagens"). Sem isso o produto nao entra
   // no /pending - evita gerar antes de escolher as fotos.
   imageGenApproved   Boolean  @default(false)
+  // Motivo de a IA NAO conseguir gerar (ex.: bloqueio de politica de conteudo da
+  // OpenAI em produto licenciado - Harry Potter/Disney). Setado pelo robo; some
+  // quando o usuario re-libera a geracao. Sinaliza "use suas proprias fotos".
+  imageGenError      String?
   // Procedencia dos campos preenchidos automaticamente (peso, medidas, NCM...).
   // JSON { "<coluna canonica>": "anuncio" | "ia" } para sinalizar estimativas.
   enrichedFields     String?

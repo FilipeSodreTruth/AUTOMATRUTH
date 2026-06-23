@@ -27,7 +27,8 @@ export function ProductImagesSection({
   imageGenApproved,
   readyForImages,
   aiReferenceSource,
-  aiReferenceInitial
+  aiReferenceInitial,
+  imageGenError
 }: {
   productId: string;
   productName: string;
@@ -43,6 +44,7 @@ export function ProductImagesSection({
   readyForImages: boolean;
   aiReferenceSource: string | null;
   aiReferenceInitial: string[];
+  imageGenError: string | null;
 }) {
   const router = useRouter();
   const [mode, setMode] = useState<"ia" | "own">(useOwnInitial || ownInitial.length > 0 ? "own" : "ia");
@@ -100,6 +102,17 @@ export function ProductImagesSection({
 
       {mode === "ia" ? (
         <>
+          {imageGenError && (
+            <div className="rounded-md border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">
+              <p className="font-semibold">A IA nao conseguiu gerar as imagens deste produto.</p>
+              <p className="mt-0.5">{imageGenError}</p>
+              <p className="mt-1.5 text-red-700">
+                Produtos licenciados (Harry Potter, Disney, etc.) sao bloqueados pela politica da OpenAI. Use o modo{" "}
+                <strong>“Ja tenho minhas fotos”</strong> (acima) e suba as fotos reais do produto.
+              </p>
+            </div>
+          )}
+
           {/* Fonte de referencia pra IA: fotos do anuncio OU minhas fotos. */}
           <div>
             <p className="mb-1.5 text-xs font-medium text-slate-600">Referência para a IA gerar:</p>

@@ -2,6 +2,15 @@
 
 Data: 2026-06-15 - inclui migracao para Supabase/Postgres, grade editavel de importacao, o **pipeline de imagens IA (Codex) completo** (gerar em lote -> Supabase Storage -> galeria de revisao, multi-usuario) e melhorias de curadoria (modal de texto em 3 colunas, navegacao livre, sticky da planilha, dedup de candidatos, filtro de status no dashboard) + regras do export Bling (Unidade UN, sem categoria)
 
+## Sessao 2026-06-23 (Bloqueio de IP na geracao de imagem)
+
+**Problema:** produtos LICENCIADOS (Harry Potter, Disney/Stitch, etc.) tem a geracao de imagem RECUSADA pela politica de conteudo da OpenAI ("rejeitado pelo sistema de seguranca"). O robo gastava 90-150s por slot × 4 × N produtos sem nunca dar certo. NAO e bug do codigo - e content policy (personagem/marca registrada). Fix:
+- `runCodexImage` (`scripts/codex-image-lib.mjs`): captura o stdout do Codex (`stdio` stdout pipe) e DETECTA a recusa (regex de "rejeitado/bloqueado pelo sistema de seguranca", "politica de conteudo", etc.) -> retorna `{ ok:false, blocked:true }`.
+- `scripts/codex-image-robot.mjs`: ao detectar `blocked`, PULA o produto inteiro na hora (seta failCounts de todos os slots no MAX, `break`), loga "use Ja tenho minhas fotos" e chama `reportBlocked` -> `POST /api/images/report-block`.
+- `POST /api/images/report-block` (token robot, liberado no middleware): seta `ProductReview.imageGenError` + `imageGenApproved=false` (pausa) e limpa slots presos em "generating". `imageGenError` (migration `20260623170000`). `image-approval` (re-liberar) limpa o erro.
+- UI: `ProductImagesSection` mostra banner vermelho com o motivo + sugestao de usar "Ja tenho minhas fotos". (Reusa o fluxo de fotos proprias que ja existe.)
+- **Limitacao:** mesmo "gerar a partir das proprias fotos" tende a ser bloqueado (a foto de referencia mostra o personagem). Pra produtos licenciados, o caminho e "Ja tenho minhas fotos" (fotos reais, pula a IA).
+
 ## Sessao 2026-06-23 (Sourcing - analise de produtos, FASE 1)
 
 Nova secao "Analise de produtos" (sourcing): passar a lista de produtos do cliente, analisar no marketplace e escolher os melhores pra vender. **Escopo: so Mercado Livre, sinal de demanda por HEURISTICA (proxies), listas ate ~200 (lote no proprio app).** Construido em fases; **Fase 1 = analisador de 1 produto + validar sinais**.
