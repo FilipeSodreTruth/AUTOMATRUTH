@@ -151,7 +151,13 @@ export function SourcingTester() {
                 <SubScore
                   label="Demanda"
                   value={result.demandScore}
-                  hint={`${result.soldTotal > 0 ? `≈ ${result.soldTotal.toLocaleString("pt-BR")} vendidos` : `${result.competitors} concorrentes`}${result.highlightPosition ? ` · top ${result.highlightPosition}` : result.trendsMatch ? " · em alta" : ""}`}
+                  hint={
+                    result.soldTotal > 0
+                      ? `≈ ${result.soldTotal.toLocaleString("pt-BR")} vendidos${result.highlightPosition ? ` · top ${result.highlightPosition}` : ""}`
+                      : result.highlightPosition
+                        ? `top ${result.highlightPosition} mais vendidos`
+                        : `${result.competitors} concorrentes${result.trendsMatch ? " · em alta" : ""}`
+                  }
                 />
                 <SubScore label="Espaço (concorrência)" value={result.competitionScore} hint={result.competitors <= 15 ? "pouco saturado" : "saturado"} />
                 <SubScore label="Margem" value={result.marginScore} hint={result.marginPct != null ? `${result.marginPct.toFixed(0)}% sobre o custo` : "% que sobra após taxas"} />

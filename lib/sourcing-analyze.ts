@@ -273,11 +273,14 @@ export async function analyzeSourcingProduct(inputName: string, cost?: number | 
   // DEMANDA: prioriza VENDAS (soldTotal, o "+X vendidos" do ML, em escala log);
   // sem vendas expostas, usa nº de concorrentes como proxy. + bonus por estar nos
   // mais vendidos da categoria (posicao) e por buscas em alta.
+  // O ML NAO expoe sold_quantity pra nossa API, entao o sinal de demanda mais
+  // confiavel e estar entre os MAIS VENDIDOS (highlightPosition). Pega o MAIOR
+  // entre: vendas (se um dia vierem), ranking de mais vendidos, e proxy de concorrentes.
   const soldScore = base.soldTotal > 0 ? clamp((Math.log10(base.soldTotal + 1) / 3.5) * 100, 0, 100) : 0;
-  const competitorProxy = clamp((Math.min(competitors, 20) / 20) * 60, 0, 60);
-  const highlightBonus = base.highlightPosition ? clamp(25 - (base.highlightPosition - 1) * 1.5, 0, 25) : 0;
-  const trendsBonus = base.trendsMatch ? 10 : 0;
-  base.demandScore = Math.round(clamp((base.soldTotal > 0 ? soldScore : competitorProxy) + highlightBonus + trendsBonus, 0, 100));
+  const competitorProxy = clamp((Math.min(competitors, 25) / 25) * 70, 0, 70);
+  const highlightDemand = base.highlightPosition ? clamp(100 - (base.highlightPosition - 1) * 4, 35, 100) : 0;
+  const trendsBonus = base.trendsMatch ? 5 : 0;
+  base.demandScore = Math.round(clamp(Math.max(soldScore, highlightDemand, competitorProxy) + trendsBonus, 0, 100));
   base.competitionScore = competitors === 0 ? 0 : competitors <= 15 ? 100 : Math.max(0, Math.round(100 - (competitors - 15) * 3));
   const marginBase = base.cost && median ? ((base.netClassic ?? 0) - base.cost) / median : median && base.netClassic != null ? base.netClassic / median : 0;
   base.marginScore = Math.round(clamp(marginBase * 100 * (base.cost ? 2 : 1), 0, 100));
