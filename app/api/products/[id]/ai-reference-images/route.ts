@@ -1,0 +1,92 @@
+import { NextResponse } from "next/server";
+import { fromJsonString, toJsonString } from "@/lib/json";
+import { canAccessProject } from "@/lib/project-context";
+import { prisma } from "@/lib/prisma";
+import { getSessionUser } from "@/lib/session";
+import { uploadImage } from "@/lib/supabase-storage";
+
+async function ensureAccess(productId: string) {
+  const user = await getSessionUser();
+  if (!user) return { error: NextResponse.json({ ok: false, error: "Nao autenticado." }, { status: 401 }) };
+  const product = await prisma.productReview.findUnique({
+    where: { id: productId },
+    select: { id: true, projectId: true, aiReferenceImages: true }
+  });
+  if (!product) return { error: NextResponse.json({ ok: false, error: "Produto nao encontrado." }, { status: 404 }) };
+  if (product.projectId) {
+    const project = await prisma.project.findUnique({ where: { id: product.projectId }, select: { ownerId: true } });
+    if (project && !canAccessProject(user, project)) {
+      return { error: NextResponse.json({ ok: false, error: "Sem acesso a este produto." }, { status: 403 }) };
+    }
+  }
+  return { product };
+}
+
+const EXT_BY_TYPE: Record<string, string> = { "image/png": "png", "image/jpeg": "jpg", "image/webp": "webp", "image/gif": "gif" };
+
+function current(product: { aiReferenceImages: string | null }) {
+  return fromJsonString<string[]>(product.aiReferenceImages, []).filter((u) => typeof u === "string" && u.trim());
+}
+
+// Fotos PROPRIAS de referencia para a IA gerar (nao do anuncio). Invalida o brief
+// do diretor (mudou a referencia). Subir foto OU body { url } adiciona e liga a
+// fonte "own"; body { source } so alterna a fonte (own | announcement).
+export async function POST(request: Request, context: { params: Promise<{ id: string }> }) {
+  const { id } = await context.params;
+  const access = await ensureAccess(id);
+  if (access.error) return access.error;
+  const projectId = access.product!.projectId || "sem-projeto";
+  const images = current(access.product!);
+
+  try {
+    const contentType = request.headers.get("content-type") || "";
+    if (contentType.includes("multipart/form-data")) {
+      const form = await request.formData();
+      const files = [...form.getAll("files"), form.get("file")].filter((f): f is File => f instanceof File);
+      if (!files.length) return NextResponse.json({ ok: false, error: "Envie pelo menos uma imagem." }, { status: 400 });
+      let i = images.length;
+      for (const file of files) {
+        const ext = EXT_BY_TYPE[file.type] || "png";
+        const bytes = new Uint8Array(await file.arrayBuffer());
+        const path = `${projectId}/${id}/airef/${Date.now()}-${i++}.${ext}`;
+        const up = await uploadImage(path, bytes, file.type || "image/png");
+        images.push(up.publicUrl);
+      }
+    } else {
+      const body = await request.json().catch(() => ({}));
+      // So alternar a fonte (sem subir nada).
+      if (body?.source && !body?.url) {
+        const source = body.source === "own" ? "own" : null;
+        await prisma.productReview.update({ where: { id }, data: { aiReferenceSource: source, imageArtDirection: null, imageArtDirectionAt: null } });
+        return NextResponse.json({ ok: true, images, source });
+      }
+      const url = String(body?.url || "").trim();
+      if (!/^https?:\/\//i.test(url)) return NextResponse.json({ ok: false, error: "Informe um link de imagem valido." }, { status: 400 });
+      images.push(url);
+    }
+
+    // Subir referencia propria liga a fonte "own" e invalida o brief do diretor.
+    await prisma.productReview.update({
+      where: { id },
+      data: { aiReferenceImages: toJsonString(images), aiReferenceSource: "own", imageArtDirection: null, imageArtDirectionAt: null }
+    });
+    return NextResponse.json({ ok: true, images, source: "own" });
+  } catch (error) {
+    return NextResponse.json({ ok: false, error: error instanceof Error ? error.message : "Falha ao salvar as fotos." }, { status: 500 });
+  }
+}
+
+// Remove uma foto de referencia propria (JSON { url }).
+export async function DELETE(request: Request, context: { params: Promise<{ id: string }> }) {
+  const { id } = await context.params;
+  const access = await ensureAccess(id);
+  if (access.error) return access.error;
+  const body = await request.json().catch(() => ({}));
+  const url = String(body?.url || "").trim();
+  const images = current(access.product!).filter((u) => u !== url);
+  await prisma.productReview.update({
+    where: { id },
+    data: { aiReferenceImages: images.length ? toJsonString(images) : null, imageArtDirection: null, imageArtDirectionAt: null }
+  });
+  return NextResponse.json({ ok: true, images });
+}

@@ -26,3 +26,22 @@ export function selectReferenceUrls(allPhotos: string[], selectedJson?: string |
   const filtered = allPhotos.filter((url) => selected.includes(url));
   return filtered.length ? filtered : allPhotos;
 }
+
+// Resolve as fotos de referencia que a IA usa para gerar, na ordem de prioridade:
+// 1) fotos PROPRIAS do usuario (aiReferenceSource === "own"); 2) fotos do anuncio
+// vinculado (respeitando a selecao); 3) foto manual (produto sem anuncio).
+export function resolveAiReferenceUrls(opts: {
+  aiReferenceSource?: string | null;
+  aiReferenceImages?: string | null;
+  referencePhotoUrls?: string | null;
+  manualPhotoUrl?: string | null;
+  candidate?: MercadoLivreCandidate | null;
+}): string[] {
+  if (opts.aiReferenceSource === "own") {
+    const own = fromJsonString<string[]>(opts.aiReferenceImages, []).filter((url) => typeof url === "string" && url.trim());
+    if (own.length) return own;
+  }
+  const linkedPhotos = opts.candidate ? selectReferenceUrls(candidateImageUrls(opts.candidate), opts.referencePhotoUrls) : [];
+  if (linkedPhotos.length) return linkedPhotos;
+  return [opts.manualPhotoUrl].filter((url): url is string => Boolean(url && url.trim()));
+}

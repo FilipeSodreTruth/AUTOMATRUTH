@@ -182,6 +182,8 @@ export default async function ProductReviewPage({ params }: { params: Promise<{ 
   ).trim();
   // Fotos proprias ("Ja tenho minhas fotos"): quando ha, a IA nao gera e o Bling usa estas.
   const ownImages = fromJsonString<string[]>(product.ownImages, []).filter((u) => typeof u === "string" && u.trim());
+  // Fotos proprias de referencia da IA (gerar a partir delas, nao do anuncio).
+  const aiReferenceImages = fromJsonString<string[]>(product.aiReferenceImages, []).filter((u) => typeof u === "string" && u.trim());
   const sheetFields = ([
     ["Nome", product.originalName],
     ["SKU", product.sku],
@@ -406,7 +408,9 @@ export default async function ProductReviewPage({ params }: { params: Promise<{ 
                 ownInitial={ownImages}
                 useOwnInitial={product.useOwnImages}
                 imageGenApproved={product.imageGenApproved}
-                readyForImages={(Boolean(linkedCandidate) || Boolean(product.manualPhotoUrl)) && hasDescription}
+                aiReferenceSource={product.aiReferenceSource}
+                aiReferenceInitial={aiReferenceImages}
+                readyForImages={(Boolean(linkedCandidate) || Boolean(product.manualPhotoUrl) || aiReferenceImages.length > 0) && hasDescription}
               />
             }
           />

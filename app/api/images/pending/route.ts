@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { verifyToken } from "@/lib/auth-token";
-import { candidateImageUrls, selectReferenceUrls } from "@/lib/candidate-media";
+import { resolveAiReferenceUrls } from "@/lib/candidate-media";
 import { fromJsonString } from "@/lib/json";
 import { prisma } from "@/lib/prisma";
 
@@ -70,11 +70,15 @@ export async function GET(request: NextRequest) {
     const linked = latestDecision?.candidateId
       ? product.candidates.find((c) => c.id === latestDecision.candidateId)
       : null;
-    // Fotos: as do anuncio vinculado (todas, mas respeitando a SELECAO do usuario
-    // em referencePhotoUrls) OU, se nao houver anuncio, a foto de referencia manual.
-    // Sem nenhuma -> pula.
-    const linkedPhotos = linked ? selectReferenceUrls(candidateImageUrls(linked), product.referencePhotoUrls) : [];
-    const refImageUrls = (linkedPhotos.length ? linkedPhotos : [product.manualPhotoUrl].filter(Boolean) as string[]).slice(0, 6);
+    // Fotos de referencia: proprias do usuario (se escolheu "minhas fotos") OU as
+    // do anuncio vinculado (respeitando a selecao) OU a foto manual. Sem nenhuma -> pula.
+    const refImageUrls = resolveAiReferenceUrls({
+      aiReferenceSource: product.aiReferenceSource,
+      aiReferenceImages: product.aiReferenceImages,
+      referencePhotoUrls: product.referencePhotoUrls,
+      manualPhotoUrl: product.manualPhotoUrl,
+      candidate: linked
+    }).slice(0, 6);
     const refImageUrl = refImageUrls[0] || null; // compat: primeira foto (capa)
     if (!refImageUrl) continue;
 

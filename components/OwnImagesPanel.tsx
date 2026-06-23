@@ -8,7 +8,21 @@ import { Button, Card } from "@/components/ui";
 // "Ja tenho minhas fotos": sobe as fotos proprias do produto. Quando ha fotos
 // aqui, a IA NAO gera imagens e o export Bling usa estas direto. Fica compacto
 // (colapsado) quando vazio, para nao poluir a pagina.
-export function OwnImagesPanel({ productId, initial, embedded = false }: { productId: string; initial: string[]; embedded?: boolean }) {
+export function OwnImagesPanel({
+  productId,
+  initial,
+  embedded = false,
+  endpoint = "own-images",
+  title,
+  description
+}: {
+  productId: string;
+  initial: string[];
+  embedded?: boolean;
+  endpoint?: string;
+  title?: string;
+  description?: React.ReactNode;
+}) {
   const router = useRouter();
   const fileRef = useRef<HTMLInputElement>(null);
   const [images, setImages] = useState<string[]>(initial);
@@ -28,7 +42,7 @@ export function OwnImagesPanel({ productId, initial, embedded = false }: { produ
     try {
       const form = new FormData();
       list.forEach((f) => form.append("files", f));
-      const res = await fetch(`/api/products/${productId}/own-images`, { method: "POST", body: form });
+      const res = await fetch(`/api/products/${productId}/${endpoint}`, { method: "POST", body: form });
       const data = await res.json().catch(() => ({}));
       if (!res.ok || !data.ok) throw new Error(data.error || "Falha no upload.");
       setImages(data.images);
@@ -44,7 +58,7 @@ export function OwnImagesPanel({ productId, initial, embedded = false }: { produ
     setBusy(true);
     setError(null);
     try {
-      const res = await fetch(`/api/products/${productId}/own-images`, {
+      const res = await fetch(`/api/products/${productId}/${endpoint}`, {
         method: "DELETE",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ url })
@@ -65,7 +79,7 @@ export function OwnImagesPanel({ productId, initial, embedded = false }: { produ
       {!embedded && (
         <button type="button" onClick={() => setOpen((v) => !v)} className="flex w-full items-center gap-2 text-left">
           <ImageUp size={18} className="text-slate-500" />
-          <h2 className="mr-auto text-base font-semibold">Já tenho minhas fotos {images.length > 0 ? `(${images.length})` : "(pular IA)"}</h2>
+          <h2 className="mr-auto text-base font-semibold">{title ?? "Já tenho minhas fotos"} {images.length > 0 ? `(${images.length})` : "(pular IA)"}</h2>
           <ChevronDown size={18} className={`text-slate-400 transition-transform ${open ? "rotate-180" : ""}`} />
         </button>
       )}
@@ -73,8 +87,12 @@ export function OwnImagesPanel({ productId, initial, embedded = false }: { produ
       {open && (
         <div className={embedded ? "" : "mt-3"}>
           <p className="mb-3 text-sm text-slate-600">
-            Suba as fotos finais do produto (4 ou mais). Com fotos aqui, a <strong>IA não gera imagens</strong> para este produto e
-            elas vão <strong>direto pro Bling</strong> no envio via API.
+            {description ?? (
+              <>
+                Suba as fotos finais do produto (4 ou mais). Com fotos aqui, a <strong>IA não gera imagens</strong> para este produto e
+                elas vão <strong>direto pro Bling</strong> no envio via API.
+              </>
+            )}
           </p>
 
           {images.length > 0 && (

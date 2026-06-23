@@ -1,7 +1,8 @@
 "use client";
 
 import { useState } from "react";
-import { Loader2, Pause, Sparkles, Upload, Wand2 } from "lucide-react";
+import { useRouter } from "next/navigation";
+import { Image as ImageIcon, Link2, Loader2, Pause, Sparkles, Upload, Wand2 } from "lucide-react";
 import { OwnImagesPanel } from "@/components/OwnImagesPanel";
 import { ProductImagesPanel, type ProductImageItem } from "@/components/ProductImagesPanel";
 import { ProductReferencePhotoPanel } from "@/components/ProductReferencePhotoPanel";
@@ -24,7 +25,9 @@ export function ProductImagesSection({
   ownInitial,
   useOwnInitial,
   imageGenApproved,
-  readyForImages
+  readyForImages,
+  aiReferenceSource,
+  aiReferenceInitial
 }: {
   productId: string;
   productName: string;
@@ -38,10 +41,26 @@ export function ProductImagesSection({
   useOwnInitial: boolean;
   imageGenApproved: boolean;
   readyForImages: boolean;
+  aiReferenceSource: string | null;
+  aiReferenceInitial: string[];
 }) {
+  const router = useRouter();
   const [mode, setMode] = useState<"ia" | "own">(useOwnInitial || ownInitial.length > 0 ? "own" : "ia");
   const [approved, setApproved] = useState(imageGenApproved);
   const [busy, setBusy] = useState(false);
+  // Fonte de referencia da IA: "announcement" (fotos do anuncio) ou "own" (minhas fotos).
+  const [refSource, setRefSource] = useState<"announcement" | "own">(aiReferenceSource === "own" ? "own" : "announcement");
+
+  function chooseRefSource(next: "announcement" | "own") {
+    setRefSource(next);
+    fetch(`/api/products/${productId}/ai-reference-images`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ source: next })
+    })
+      .then(() => router.refresh())
+      .catch(() => {});
+  }
 
   // Salva o modo no produto, para o robo pular (ou voltar a gerar) na hora.
   function choose(next: "ia" | "own") {
@@ -81,9 +100,31 @@ export function ProductImagesSection({
 
       {mode === "ia" ? (
         <>
-          {showReference && <ProductReferencePhotoPanel productId={productId} initialUrl={referenceInitialUrl} />}
-          {referencePhotos.length > 1 && (
-            <ReferencePhotoPicker productId={productId} photos={referencePhotos} initialSelected={referenceSelected} />
+          {/* Fonte de referencia pra IA: fotos do anuncio OU minhas fotos. */}
+          <div>
+            <p className="mb-1.5 text-xs font-medium text-slate-600">Referência para a IA gerar:</p>
+            <div className="inline-flex rounded-lg border border-slate-200 bg-slate-50 p-1">
+              <Toggle active={refSource === "announcement"} onClick={() => chooseRefSource("announcement")} icon={<Link2 size={15} />} label="Do anúncio" />
+              <Toggle active={refSource === "own"} onClick={() => chooseRefSource("own")} icon={<ImageIcon size={15} />} label="Minhas fotos" />
+            </div>
+          </div>
+
+          {refSource === "own" ? (
+            <OwnImagesPanel
+              productId={productId}
+              endpoint="ai-reference-images"
+              embedded
+              initial={aiReferenceInitial}
+              title="Minhas fotos de referência"
+              description={<>Suba fotos do produto para a <strong>IA gerar a partir delas</strong> (em vez do anúncio). A IA cria as 4 imagens; revise antes de aprovar.</>}
+            />
+          ) : (
+            <>
+              {showReference && <ProductReferencePhotoPanel productId={productId} initialUrl={referenceInitialUrl} />}
+              {referencePhotos.length > 1 && (
+                <ReferencePhotoPicker productId={productId} photos={referencePhotos} initialSelected={referenceSelected} />
+              )}
+            </>
           )}
 
           {/* Portão: confirmar as fotos antes de o robô começar a gerar. */}

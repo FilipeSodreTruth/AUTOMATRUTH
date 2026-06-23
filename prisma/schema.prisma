@@ -128,6 +128,13 @@ model ProductReview {
   // array de URLs, subconjunto das fotos do anuncio vinculado). Null/vazio = usar
   // todas. Honrado pelo /pending e pelo diretor de arte.
   referencePhotoUrls String?
+  // Fotos PROPRIAS enviadas pelo usuario para a IA usar de referencia (gerar a
+  // partir delas, NAO do anuncio). JSON array de URLs. Diferente de ownImages
+  // (que sao as imagens FINAIS, pulando a IA).
+  aiReferenceImages  String?
+  // Fonte de referencia da IA: "own" = usar aiReferenceImages; null/"announcement"
+  // = usar as fotos do anuncio vinculado (ou a foto manual).
+  aiReferenceSource  String?
   // "Ja tenho minhas fotos": JSON array de URLs proprias. Quando preenchido, o
   // robo NAO gera imagens e o export Bling usa estas fotos direto.
   ownImages          String?
