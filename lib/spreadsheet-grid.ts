@@ -45,7 +45,9 @@ const HEADER_ALIASES: Record<string, string> = {
   "informacoes": "Principais informações do produto",
   "principais informacoes": "Principais informações do produto",
   "descricao": "Principais informações do produto",
-  "descricao do produto": "Principais informações do produto"
+  "descricao do produto": "Principais informações do produto",
+  "descricao complementar": "Principais informações do produto",
+  "descricao complemnetar": "Principais informações do produto" // erro de digitacao comum nas planilhas
 };
 
 // Linha vazia com todas as colunas canonicas. Unidade ja vem como "UN" (codigo do
@@ -169,7 +171,12 @@ export function parseTableToCanonical(text: string, savedMapping?: ColumnMapping
       const row = emptyCanonicalRow();
       values.forEach((value, index) => {
         const column = columnNames[index];
-        if (column) row[column] = String(value ?? "").trim();
+        if (!column) return;
+        const v = String(value ?? "").trim();
+        // Quando duas colunas de origem mapeiam pra MESMA canonica (ex.: "Principais
+        // informacoes" vazia + "Descricao complementar" preenchida), nao deixa a
+        // vazia apagar a preenchida.
+        if (v || !String(row[column] ?? "").trim()) row[column] = v;
       });
       return row;
     })
