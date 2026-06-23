@@ -2,13 +2,14 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { BarChart3, Boxes, FileSpreadsheet, FolderKanban, Gauge, LogOut, Rocket, Settings, Tags, LayoutDashboard } from "lucide-react";
+import { BarChart3, Boxes, FileSpreadsheet, FolderKanban, Gauge, LogOut, Rocket, Search, Settings, Tags, LayoutDashboard } from "lucide-react";
 
 const nav = [
   { href: "/projects", label: "Projetos", icon: FolderKanban },
   { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard },
   { href: "/import", label: "Importar", icon: FileSpreadsheet },
   { href: "/products", label: "Produtos", icon: Boxes },
+  { href: "/sourcing", label: "Analise de produtos", icon: Search },
   { href: "/ranking", label: "Ranking", icon: BarChart3 },
   { href: "/precificacao", label: "Precificacao", icon: Tags },
   { href: "/usage", label: "Uso (Codex)", icon: Gauge }

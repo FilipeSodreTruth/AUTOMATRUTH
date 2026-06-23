@@ -454,6 +454,36 @@ model PriceSnapshot {
   @@index([trackedProductId, capturedAt])
 }
 
+// Sourcing: lista de produtos do cliente para analisar no marketplace e escolher
+// os melhores para vender. (Fase 1: analise por produto; persistencia entra na fase 2.)
+model SourcingBatch {
+  id          String         @id @default(cuid())
+  projectId   String?
+  userId      String?
+  name        String
+  targetCount Int            @default(20)
+  status      String         @default("draft") // draft | analyzing | done
+  createdAt   DateTime       @default(now())
+  updatedAt   DateTime       @updatedAt
+  items       SourcingItem[]
+}
+
+model SourcingItem {
+  id         String        @id @default(cuid())
+  batchId    String
+  batch      SourcingBatch @relation(fields: [batchId], references: [id], onDelete: Cascade)
+  inputName  String
+  cost       Float?
+  matched    Boolean       @default(false)
+  score      Int?
+  analysis   String? // JSON da SourcingAnalysis
+  chosen     Boolean       @default(false)
+  analyzedAt DateTime?
+  createdAt  DateTime      @default(now())
+
+  @@index([batchId])
+}
+
 model Setting {
   id                 String   @id @default("default")
   mlLookupWebhookUrl String?

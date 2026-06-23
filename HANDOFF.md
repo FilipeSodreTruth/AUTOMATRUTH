@@ -2,6 +2,15 @@
 
 Data: 2026-06-15 - inclui migracao para Supabase/Postgres, grade editavel de importacao, o **pipeline de imagens IA (Codex) completo** (gerar em lote -> Supabase Storage -> galeria de revisao, multi-usuario) e melhorias de curadoria (modal de texto em 3 colunas, navegacao livre, sticky da planilha, dedup de candidatos, filtro de status no dashboard) + regras do export Bling (Unidade UN, sem categoria)
 
+## Sessao 2026-06-23 (Sourcing - analise de produtos, FASE 1)
+
+Nova secao "Analise de produtos" (sourcing): passar a lista de produtos do cliente, analisar no marketplace e escolher os melhores pra vender. **Escopo: so Mercado Livre, sinal de demanda por HEURISTICA (proxies), listas ate ~200 (lote no proprio app).** Construido em fases; **Fase 1 = analisador de 1 produto + validar sinais**.
+- `lib/sourcing-analyze.ts` `analyzeSourcingProduct(name, cost?)`: reusa `meliFetchCached` (domain_discovery + products/search por nome) + `fetchCompetitorPricing` (concorrentes/preco) + `fetchListingFee` (comissao Classico/Premium -> quanto sobra) + `fetchCategoryTrends` (demanda). Score 0-100 = 0.4*demanda + 0.25*concorrencia(espaco) + 0.35*margem (pesos ajustaveis). NAO usa `/sites/MLB/search` (403).
+- `POST /api/sourcing/analyze` (sessao + ML conectado): devolve a analise (Fase 1 nao persiste ainda).
+- Tela `/sourcing` (`components/SourcingTester.tsx`): testa 1 produto, mostra score + sub-scores + concorrencia/preco/comissao/sobra/margem/trends. Link "Analise de produtos" na sidebar.
+- Schema PRONTO p/ Fase 2: `SourcingBatch` + `SourcingItem` (migration `20260623150000_sourcing`) - ainda nao escritos.
+- **FASE 2 (proxima)**: importar a lista (reusa a grade), rodar em lote (padrao do BulkEnrich, client-driven com progresso/parar), persistir nos SourcingItem, ranquear top N, tela de resultados + "enviar pra curadoria". **FASE 3**: refinar score/demanda, outros marketplaces.
+
 ## Sessao 2026-06-22 (importacao + curadoria/imagens)
 
 - **Aba inicial do produto = SEMPRE "Anuncio"** (`defaultStage = "anuncio"` em `app/products/[id]/page.tsx`). Antes tentava pular pra Descricao (por `hasSource`, depois por `linkedCandidate`) - o Filipe quer sempre comecar na etapa 1, mesmo com tudo pronto.
