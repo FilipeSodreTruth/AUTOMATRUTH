@@ -2,10 +2,27 @@
 
 Data: 2026-06-15 - inclui migracao para Supabase/Postgres, grade editavel de importacao, o **pipeline de imagens IA (Codex) completo** (gerar em lote -> Supabase Storage -> galeria de revisao, multi-usuario) e melhorias de curadoria (modal de texto em 3 colunas, navegacao livre, sticky da planilha, dedup de candidatos, filtro de status no dashboard) + regras do export Bling (Unidade UN, sem categoria)
 
-## DEPLOY PENDENTE (fim da sessao 2026-06-23)
-1. **EasyPanel -> Implantar** (aplica TODAS as migrations no boot via `prisma migrate deploy`). Migrations novas acumuladas (jun/22-23): `20260622170000_product_reference_photos`, `20260622180000_project_bling_tag`, `20260622190000_product_image_gen_approved`, `20260622200000_product_image_rejection_reason`, `20260623120000_product_ai_reference_images`, `20260623150000_sourcing`, `20260623170000_product_image_gen_error`. (Todas aplicam sozinhas; nenhuma manual.)
+## DEPLOY PENDENTE (fim da sessao 2026-06-25)
+1. **EasyPanel -> Implantar** (aplica TODAS as migrations no boot via `prisma migrate deploy`). Migrations novas acumuladas (jun/22-25): `20260622170000_product_reference_photos`, `20260622180000_project_bling_tag`, `20260622190000_product_image_gen_approved`, `20260622200000_product_image_rejection_reason`, `20260623120000_product_ai_reference_images`, `20260623150000_sourcing`, `20260623170000_product_image_gen_error`, `20260625120000_sourcing_row`. (Todas aplicam sozinhas; nenhuma manual.)
 2. **`git pull` no PC do ROBO de imagens** - varias mudancas estao nos scripts (`scripts/codex-image-*.mjs`): deteccao de bloqueio de IP (Harry Potter/Disney), diretor de arte, fotos de referencia, mini-prompt de correcao. Sem o pull, o robo nao tem esses comportamentos.
 3. Repo ainda PUBLICO no GitHub (tornar privado - pendencia antiga).
+
+## Sessao 2026-06-25 (Sourcing FASE 2 por planilha/GTIN + botao GPT com fotos proprias)
+
+**Decisao do Filipe:** o sourcing tem que ser POR PLANILHA (igual a importacao) e casar por CODIGO DE BARRAS (GTIN), nao por nome fuzzy. Achado-chave: a IMPORTACAO ja casa por GTIN (`buildMlLookupRequest` -> `products/search?product_identifier=<gtin>`), e o `sourcing-analyze` antigo tinha REINVENTADO um matcher pior (fuzzy, sem GTIN). Fix = aposentar o fuzzy como principal e reusar a maquina de lookup da importacao.
+
+- **`lib/sourcing-analyze.ts` refatorado**: separei MATCH de SINAIS DE MERCADO. `applyMarketSignals(base, catalogId, categoryId)` = a metade boa (concorrencia/preco/comissao/highlight/trends/score/veredito), reusada pelos dois caminhos. Novo **`analyzeSourcingRow(row)`** casa via `buildMlLookupRequest -> executeMlLookup -> resolveMlLookupToImportPayload` (GTIN primeiro, nome fallback). GTIN exato (`gtin_match`) -> confianca **alta**. Sem catalogo no lookup -> cai no fuzzy legado (`analyzeSourcingProduct`, que tem o fallback dos mais vendidos). Novos campos no tipo: `matchVia` ("gtin"|"nome"|"link") e `candidateOptions[]` (id/nome/foto/categoria) pro desempate. `opts.forceCatalogId` analisa um catalogo escolhido a mao.
+- **Schema**: `SourcingItem` ganhou `gtin`, `rawRow` (JSON da linha pra re-rodar), `chosenCatalogId`, `matchVia`, `confidence` (migration **`20260625120000_sourcing_row`**, ALTER TABLE ADD COLUMN - aplica sozinha).
+- **APIs**: `POST/GET /api/sourcing/batches` (cria lote da grade / lista), `GET/DELETE /api/sourcing/batches/[id]`, `POST /api/sourcing/batches/[id]/analyze-item` (analisa 1 item, client-driven), `POST /api/sourcing/items/[id]` (action `choose` = desempate via pick-list / `toggle-chosen` = marca pro shortlist). O `/api/sourcing/analyze` (testar 1) segue intacto.
+- **UI**: `/sourcing` virou abas (`SourcingWorkbench`): **Lista (planilha)** = `SourcingBatchPanel` (grade leve Nome/Codigo de barras/Custo + colar da planilha + lote com progresso/parar + resultados ranqueados por score + badge GTIN/nome + **desempate de 1 clique** nos de baixa confianca) e **Testar 1 produto** = `SourcingTester` antigo. Helper `lib/sourcing-store.ts` (`analysisToItemUpdate`, `parseCost`).
+- **Enviar pra curadoria**: botao "Enviar marcados pra curadoria (N)" no painel chama o MESMO `/api/curation/products/process` por item marcado (reusa lookup+candidatos+ProductReview do import; cai no projeto atual). Marca "enviado". **Limitacao**: re-roda o match no import (nao pre-linka o `chosenCatalogId` do desempate manual - quase sempre casa por GTIN de novo). **Custo**: vai como coluna `Custo` no row; o import normaliza e pode nao persistir (curadoria nao usa custo; a precificacao le de `rawSpreadsheetData`).
+- **Teto honesto (lembrar):** `/sites/MLB/search` da 403, entao produto SEM catalogo continua invisivel pra API - a EXTENSAO (Truth Capture) e o caminho pra esses + pro "+X vendidos" real. O hibrido combinado: API peneira a lista; extensao confirma os finalistas/sem-catalogo. Ainda NAO construido.
+- **STATUS**: tsc limpo + `npm run build` OK. **FALTA teste ao vivo** (precisa ML conectado + lista real).
+
+**Botao "Abrir GPT e baixar fotos" agora aceita FOTOS PROPRIAS** (pedido do Filipe): antes so funcionava com anuncio vinculado. Agora usa as fotos do anuncio OU, sem anuncio (ou anuncio sem fotos), as **fotos proprias** ("Ja tenho minhas fotos" - `ProductReview.ownImages`, as que pulam a IA, NAO as `aiReferenceImages`). Basta >=1 foto propria + descricao.
+- `components/ProductPhotoGptButton.tsx`: props novas `ownImageProductId` + `ownImageUrls`; prioriza anuncio, cai nas proprias. Download generico via `downloadPhotos(baseUrl, count)`.
+- Novo proxy **`GET /api/products/[id]/own-images/[index]`** (espelha `/api/candidates/[id]/images/[index]`): baixa a i-esima foto propria com `Content-Disposition` (forca download, contorna CORS). 
+- `app/products/[id]/page.tsx`: `gptDisabledReason` relaxado (anuncio OU 1 foto propria). Dashboard (`DashboardProductGrid`) usa as props antigas - sem mudanca (so anuncio).
 
 ## Sessao 2026-06-23 (Bloqueio de IP na geracao de imagem)
 

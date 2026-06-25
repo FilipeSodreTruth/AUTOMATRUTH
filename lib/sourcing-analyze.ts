@@ -1,13 +1,31 @@
 import { meliFetchCached } from "@/lib/meli-client";
 import { fetchCategoryTrends, fetchCompetitorPricing, fetchListingFee } from "@/lib/ml-market";
+import { buildMlLookupRequest, normalizeSpreadsheetRow, resolveMlLookupToImportPayload } from "@/lib/curation-engine";
+import { executeMlLookup } from "@/lib/ml-lookup";
 
-// Analise de UM produto para sourcing: dado o nome (e opcionalmente o custo),
+// Analise de produtos para sourcing: dado o nome (e opcionalmente custo/GTIN),
 // casa com o catalogo do ML e devolve sinais de mercado + um veredito/score.
 // So Mercado Livre. Heuristica - nao e numero exato de vendas.
+//
+// O MATCH confiavel vem do GTIN (codigo de barras): analyzeSourcingRow reusa a
+// mesma maquina de lookup da IMPORTACAO (buildMlLookupRequest -> executeMlLookup ->
+// resolveMlLookupToImportPayload), que busca por product_identifier=<gtin> e so
+// cai no nome quando nao ha codigo de barras. analyzeSourcingProduct (so nome) e o
+// caminho fuzzy legado, usado como fallback e pelo testador de 1 produto.
+export type CandidateOption = {
+  id: string;
+  name: string;
+  thumbnail: string | null;
+  via: "gtin" | "nome";
+  score: number;
+  categoryId: string | null;
+};
+
 export type SourcingAnalysis = {
   inputName: string;
   cost: number | null;
   matched: boolean;
+  matchVia: "gtin" | "nome" | "link" | null;
   matchConfidence: "alta" | "media" | "baixa";
   catalogProductId: string | null;
   productName: string | null;
@@ -29,7 +47,8 @@ export type SourcingAnalysis = {
   trendsMatch: boolean;
   trends: string[];
   hasData: boolean; // tem concorrentes/preco para avaliar de verdade
-  candidates: string[]; // DEBUG: nomes que o products/search devolveu (top 6)
+  candidates: string[]; // DEBUG: nomes que o products/search devolveu (top 8)
+  candidateOptions: CandidateOption[]; // pra desempate de 1 clique quando confianca baixa
   demandScore: number;
   competitionScore: number;
   marginScore: number;
@@ -50,6 +69,16 @@ function clamp(n: number, lo: number, hi: number) {
 }
 function round2(n: number) {
   return Number(n.toFixed(2));
+}
+// Custo pode vir numero (do rawRow ja persistido) ou texto da planilha
+// ("90", "90,50", "1.234,56"). Decimal por virgula; ponto = milhar quando ha virgula.
+function parseCostValue(v: any): number | null {
+  if (v == null || v === "") return null;
+  if (typeof v === "number") return Number.isFinite(v) && v > 0 ? v : null;
+  let s = String(v).replace(/[^\d.,-]/g, "").trim();
+  if (s.includes(",")) s = s.replace(/\./g, "").replace(",", ".");
+  const n = Number(s);
+  return Number.isFinite(n) && n > 0 ? n : null;
 }
 
 // Palavras/frases de ACESSORIO: se aparecem no titulo do candidato mas NAO na
@@ -132,12 +161,12 @@ async function categoryBestsellers(categoryId: string): Promise<Array<{ id: stri
     .filter((x): x is { id: string; name: string; domain_id: string | null } => Boolean(x && x.name));
 }
 
-export async function analyzeSourcingProduct(inputName: string, cost?: number | null): Promise<SourcingAnalysis> {
-  const name = String(inputName || "").trim();
-  const base: SourcingAnalysis = {
+function emptyAnalysis(name: string, cost?: number | null): SourcingAnalysis {
+  return {
     inputName: name,
     cost: cost != null && Number.isFinite(cost) && cost > 0 ? cost : null,
     matched: false,
+    matchVia: null,
     matchConfidence: "baixa",
     catalogProductId: null,
     productName: null,
@@ -160,6 +189,7 @@ export async function analyzeSourcingProduct(inputName: string, cost?: number | 
     trends: [],
     hasData: false,
     candidates: [],
+    candidateOptions: [],
     demandScore: 0,
     competitionScore: 0,
     marginScore: 0,
@@ -167,63 +197,20 @@ export async function analyzeSourcingProduct(inputName: string, cost?: number | 
     verdict: "sem_dados",
     notes: []
   };
-  if (!name) return { ...base, notes: ["Informe o nome do produto."] };
+}
 
-  const [discovery, search] = await Promise.all([
-    meliFetchCached("https://api.mercadolibre.com/sites/MLB/domain_discovery/search", { query: { q: name, limit: 1 } }),
-    meliFetchCached("https://api.mercadolibre.com/products/search", { query: { status: "active", site_id: "MLB", q: name } })
-  ]);
-  const discTop = Array.isArray(discovery.body) ? (discovery.body as any[])[0] : null;
-  let categoryId: string | null = discTop?.category_id ?? null;
-  base.categoryName = discTop?.category_name ?? null;
-  const domainId: string | null = discTop?.domain_id ?? null;
-
-  const results = Array.isArray((search.body as any)?.results) ? (search.body as any).results : [];
-  const critical = criticalTokens(name);
-  let pool = results;
-  let pick = pickBest(pool, name, domainId, critical);
-  let wrongModel = critical.length > 0 && pick.missingCritical.length === critical.length;
-
-  // FALLBACK: products/search (catalogo) e fuzzy e as vezes nao retorna o modelo
-  // certo (ex.: iPhone 17 -> so vem 15/16). Tenta os MAIS VENDIDOS da categoria,
-  // onde lancamentos bestseller aparecem. Junta os dois pools e re-escolhe.
-  if ((!pick.best || pick.isAccessory || wrongModel) && categoryId) {
-    const bestsellers = await categoryBestsellers(categoryId);
-    if (bestsellers.length) {
-      const seen = new Set(results.map((r: any) => String(r?.id ?? "")));
-      pool = [...results, ...bestsellers.filter((b) => !seen.has(b.id))];
-      const repick = pickBest(pool, name, domainId, critical);
-      if (repick.best) {
-        pick = repick;
-        wrongModel = critical.length > 0 && pick.missingCritical.length === critical.length;
-      }
-    }
-  }
-  base.candidates = pool.slice(0, 8).map((r: any) => String(r?.name ?? "")).filter(Boolean);
-
-  const { best, sameDomain, isAccessory, missingCritical } = pick;
-  const catalogProductId = best?.id ? String(best.id) : null;
-  if (!catalogProductId || isAccessory || wrongModel) {
-    const closest = best?.name ? ` O mais proximo foi “${String(best.name)}”.` : "";
-    const why = !catalogProductId
-      ? `Nao encontrei “${name}” no catalogo do Mercado Livre. Tente marca + modelo.`
-      : isAccessory
-        ? `So encontrei ACESSORIOS para “${name}”, nao o produto em si.${closest} Pode ser um modelo muito novo ou que ainda nao esta no catalogo do ML.`
-        : `Nao encontrei o modelo “${name}” no catalogo do ML.${closest} Provavelmente e um lancamento ainda sem catalogo/concorrentes la.`;
-    return { ...base, notes: [why] };
-  }
-
-  base.matched = true;
-  base.catalogProductId = catalogProductId;
-  if (best?.category_id) categoryId = String(best.category_id);
-  base.matchConfidence = missingCritical.length === 0 && sameDomain ? "alta" : missingCritical.length === 0 || sameDomain ? "media" : "baixa";
+// Preenche os SINAIS DE MERCADO (concorrencia, preco, comissao, demanda, score,
+// veredito) de um produto de catalogo JA casado. Reaproveitado pelos dois caminhos
+// de match (GTIN/planilha e fuzzy/nome). Muta e devolve `base`.
+async function applyMarketSignals(base: SourcingAnalysis, catalogProductId: string, categoryIdIn: string | null): Promise<SourcingAnalysis> {
+  let categoryId = categoryIdIn;
 
   // Detalhe do produto casado (nome + foto, pra conferir o match).
   const detail = await meliFetchCached(`https://api.mercadolibre.com/products/${catalogProductId}`);
   const dBody = detail.ok ? (detail.body as any) : null;
-  base.productName = dBody?.name ?? best?.name ?? name;
-  base.productImage = dBody?.pictures?.[0]?.secure_url ?? dBody?.pictures?.[0]?.url ?? null;
-  base.permalink = dBody?.permalink ?? `https://www.mercadolivre.com.br/p/${catalogProductId}`;
+  if (dBody?.name) base.productName = dBody.name;
+  if (!base.productImage) base.productImage = dBody?.pictures?.[0]?.secure_url ?? dBody?.pictures?.[0]?.url ?? null;
+  if (!base.permalink) base.permalink = dBody?.permalink ?? `https://www.mercadolivre.com.br/p/${catalogProductId}`;
 
   // Concorrencia + faixa de preco.
   const pricing = await fetchCompetitorPricing(catalogProductId);
@@ -263,18 +250,15 @@ export async function analyzeSourcingProduct(inputName: string, cost?: number | 
 
   const trends = categoryId ? await fetchCategoryTrends(categoryId) : [];
   base.trends = trends.slice(0, 8);
-  const nameTokens = tokens(name);
+  const nameTokens = tokens(base.inputName);
   base.trendsMatch = trends.some((t) => {
     for (const w of tokens(t)) if (nameTokens.has(w)) return true;
     return false;
   });
 
   // --- Scores ---
-  // DEMANDA: prioriza VENDAS (soldTotal, o "+X vendidos" do ML, em escala log);
-  // sem vendas expostas, usa nº de concorrentes como proxy. + bonus por estar nos
-  // mais vendidos da categoria (posicao) e por buscas em alta.
-  // O ML NAO expoe sold_quantity pra nossa API, entao o sinal de demanda mais
-  // confiavel e estar entre os MAIS VENDIDOS (highlightPosition). Pega o MAIOR
+  // DEMANDA: o ML NAO expoe sold_quantity pra nossa API, entao o sinal de demanda
+  // mais confiavel e estar entre os MAIS VENDIDOS (highlightPosition). Pega o MAIOR
   // entre: vendas (se um dia vierem), ranking de mais vendidos, e proxy de concorrentes.
   const soldScore = base.soldTotal > 0 ? clamp((Math.log10(base.soldTotal + 1) / 3.5) * 100, 0, 100) : 0;
   const competitorProxy = clamp((Math.min(competitors, 25) / 25) * 70, 0, 70);
@@ -301,8 +285,154 @@ export async function analyzeSourcingProduct(inputName: string, cost?: number | 
     if (competitors > 30) notes.push("Mercado saturado (muitos vendedores)");
     if (base.soldTotal === 0) notes.push("Vendas nao expostas pela API para este produto - demanda estimada por concorrencia.");
   }
-  if (base.matchConfidence === "baixa") notes.push("Match de baixa confianca - o produto encontrado pode nao ser o certo.");
-  base.notes = notes;
+  if (base.matchVia === "gtin") notes.push("Casado pelo codigo de barras (GTIN) - match confiavel.");
+  if (base.matchConfidence === "baixa") notes.push("Match de baixa confianca - o produto encontrado pode nao ser o certo. Use a opcao de escolher o anuncio.");
+  base.notes = [...notes, ...base.notes];
 
   return base;
+}
+
+// === Caminho 1: por NOME (fuzzy). Testador de 1 produto + fallback sem GTIN. ===
+export async function analyzeSourcingProduct(inputName: string, cost?: number | null): Promise<SourcingAnalysis> {
+  const name = String(inputName || "").trim();
+  const base = emptyAnalysis(name, cost);
+  if (!name) return { ...base, notes: ["Informe o nome do produto."] };
+
+  const [discovery, search] = await Promise.all([
+    meliFetchCached("https://api.mercadolibre.com/sites/MLB/domain_discovery/search", { query: { q: name, limit: 1 } }),
+    meliFetchCached("https://api.mercadolibre.com/products/search", { query: { status: "active", site_id: "MLB", q: name } })
+  ]);
+  const discTop = Array.isArray(discovery.body) ? (discovery.body as any[])[0] : null;
+  let categoryId: string | null = discTop?.category_id ?? null;
+  base.categoryName = discTop?.category_name ?? null;
+  const domainId: string | null = discTop?.domain_id ?? null;
+
+  const results = Array.isArray((search.body as any)?.results) ? (search.body as any).results : [];
+  const critical = criticalTokens(name);
+  let pool = results;
+  let pick = pickBest(pool, name, domainId, critical);
+  let wrongModel = critical.length > 0 && pick.missingCritical.length === critical.length;
+
+  // FALLBACK: products/search (catalogo) e fuzzy e as vezes nao retorna o modelo
+  // certo (ex.: iPhone 17 -> so vem 15/16). Tenta os MAIS VENDIDOS da categoria,
+  // onde lancamentos bestseller aparecem. Junta os dois pools e re-escolhe.
+  if ((!pick.best || pick.isAccessory || wrongModel) && categoryId) {
+    const bestsellers = await categoryBestsellers(categoryId);
+    if (bestsellers.length) {
+      const seen = new Set(results.map((r: any) => String(r?.id ?? "")));
+      pool = [...results, ...bestsellers.filter((b) => !seen.has(b.id))];
+      const repick = pickBest(pool, name, domainId, critical);
+      if (repick.best) {
+        pick = repick;
+        wrongModel = critical.length > 0 && pick.missingCritical.length === critical.length;
+      }
+    }
+  }
+  base.candidates = pool.slice(0, 8).map((r: any) => String(r?.name ?? "")).filter(Boolean);
+  base.candidateOptions = pool
+    .slice(0, 8)
+    .filter((r: any) => r?.id && r?.name)
+    .map((r: any) => ({
+      id: String(r.id),
+      name: String(r.name),
+      thumbnail: r?.pictures?.[0]?.secure_url ?? r?.pictures?.[0]?.url ?? null,
+      via: "nome" as const,
+      score: 0,
+      categoryId: r?.category_id ? String(r.category_id) : categoryId
+    }));
+
+  const { best, sameDomain, isAccessory, missingCritical } = pick;
+  const catalogProductId = best?.id ? String(best.id) : null;
+  if (!catalogProductId || isAccessory || wrongModel) {
+    const closest = best?.name ? ` O mais proximo foi “${String(best.name)}”.` : "";
+    const why = !catalogProductId
+      ? `Nao encontrei “${name}” no catalogo do Mercado Livre. Tente marca + modelo.`
+      : isAccessory
+        ? `So encontrei ACESSORIOS para “${name}”, nao o produto em si.${closest} Pode ser um modelo muito novo ou que ainda nao esta no catalogo do ML.`
+        : `Nao encontrei o modelo “${name}” no catalogo do ML.${closest} Provavelmente e um lancamento ainda sem catalogo/concorrentes la.`;
+    return { ...base, notes: [why] };
+  }
+
+  base.matched = true;
+  base.matchVia = "nome";
+  base.catalogProductId = catalogProductId;
+  if (best?.category_id) categoryId = String(best.category_id);
+  base.matchConfidence = missingCritical.length === 0 && sameDomain ? "alta" : missingCritical.length === 0 || sameDomain ? "media" : "baixa";
+
+  return applyMarketSignals(base, catalogProductId, categoryId);
+}
+
+// === Caminho 2: por PLANILHA (GTIN primeiro). Lote do sourcing. ===
+// Reusa a maquina de lookup da importacao: busca por codigo de barras
+// (product_identifier) e so cai no nome quando nao ha GTIN. Match por GTIN = alta
+// confianca. `opts.forceCatalogId` pula o match e analisa um catalogo escolhido a
+// mao (desempate via pick-list).
+export async function analyzeSourcingRow(
+  row: Record<string, any>,
+  opts?: { forceCatalogId?: string; forceCategoryId?: string | null }
+): Promise<SourcingAnalysis> {
+  const normalized = normalizeSpreadsheetRow(row);
+  const name = normalized.Nome || String(row?.Nome ?? "").trim();
+  const costRaw = row?.cost ?? row?.Custo ?? row?.["Custo (R$)"] ?? row?.["Custo do produto"] ?? row?.["Preco de Custo"];
+  const cost = parseCostValue(costRaw);
+  const base = emptyAnalysis(name, cost);
+
+  // Desempate manual: catalogo escolhido pelo usuario na pick-list.
+  if (opts?.forceCatalogId) {
+    base.matched = true;
+    base.matchVia = normalized.gtin ? "gtin" : "nome";
+    base.matchConfidence = "alta"; // o humano confirmou
+    base.catalogProductId = opts.forceCatalogId;
+    return applyMarketSignals(base, opts.forceCatalogId, opts.forceCategoryId ?? null);
+  }
+
+  if (!name && !normalized.gtin) return { ...base, notes: ["Informe nome ou codigo de barras do produto."] };
+
+  // Match via lookup da importacao (GTIN -> nome). Mesma logica/score da curadoria.
+  const bundle = buildMlLookupRequest(row);
+  const ml = await executeMlLookup(bundle as any);
+  const payload = resolveMlLookupToImportPayload(row, ml as any);
+
+  base.categoryName = payload?.categoria_prevista?.category_name || null;
+
+  const gtinCands: any[] = Array.isArray(payload?.busca_produto_por_gtin) ? payload.busca_produto_por_gtin : [];
+  const nameCands: any[] = Array.isArray(payload?.busca_produto_por_nome) ? payload.busca_produto_por_nome : [];
+  const seen = new Set<string>();
+  base.candidateOptions = [...gtinCands, ...nameCands]
+    .filter((c) => c?.id && c?.name && !seen.has(String(c.id)) && seen.add(String(c.id)))
+    .slice(0, 8)
+    .map((c) => ({
+      id: String(c.id),
+      name: String(c.name),
+      thumbnail: c?.pictures?.[0]?.secure_url ?? c?.pictures?.[0]?.url ?? c?.thumbnail ?? null,
+      via: gtinCands.includes(c) ? ("gtin" as const) : ("nome" as const),
+      score: Number(c?.score ?? 0),
+      categoryId: c?.category_id ? String(c.category_id) : payload?.categoria_prevista?.category_id || null
+    }));
+  base.candidates = base.candidateOptions.map((c) => c.name);
+
+  const prodCat: any = payload?.produto_catalogo;
+  const chosen: any = prodCat && prodCat.id ? prodCat : null;
+  const catalogProductId = chosen?.id ? String(chosen.id) : null;
+
+  if (!catalogProductId) {
+    // Sem GTIN ou GTIN nao bateu e o nome nao casou no lookup: cai no matcher fuzzy
+    // (que tem o fallback dos mais vendidos), preservando os candidatos ja achados.
+    const fuzzy = await analyzeSourcingProduct(name, base.cost);
+    if (fuzzy.matched) return fuzzy;
+    return { ...fuzzy, candidateOptions: base.candidateOptions.length ? base.candidateOptions : fuzzy.candidateOptions };
+  }
+
+  const matches: string[] = Array.isArray(chosen?.matches) ? chosen.matches : [];
+  const gtinExact = matches.includes("gtin_match");
+  const rawConfidence = String(payload?.nivel_confianca ?? chosen?.nivel_confianca ?? "baixa");
+  base.matched = true;
+  base.matchVia = gtinExact ? "gtin" : "nome";
+  base.matchConfidence = gtinExact ? "alta" : rawConfidence === "alta" ? "alta" : rawConfidence === "media" ? "media" : "baixa";
+  base.catalogProductId = catalogProductId;
+  base.productName = chosen?.name ?? name;
+  base.productImage = chosen?.pictures?.[0]?.secure_url ?? chosen?.pictures?.[0]?.url ?? chosen?.thumbnail ?? null;
+
+  const categoryId = chosen?.category_id ?? payload?.categoria_prevista?.category_id ?? null;
+  return applyMarketSignals(base, catalogProductId, categoryId ? String(categoryId) : null);
 }

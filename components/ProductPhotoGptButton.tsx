@@ -13,18 +13,37 @@ type ProductPhotoGptButtonProps = {
   imageUrls: string[];
   marketplaceUrl?: string;
   disabledReason?: string;
+  // Fallback: fotos PROPRIAS ("Ja tenho minhas fotos") quando nao ha anuncio
+  // vinculado. Funciona com >=1 foto propria. Tem prioridade menor que o anuncio.
+  ownImageProductId?: string;
+  ownImageUrls?: string[];
 };
 
-export function ProductPhotoGptButton({ productTitle, description, candidateId, imageUrls, marketplaceUrl, disabledReason }: ProductPhotoGptButtonProps) {
+export function ProductPhotoGptButton({
+  productTitle,
+  description,
+  candidateId,
+  imageUrls,
+  marketplaceUrl,
+  disabledReason,
+  ownImageProductId,
+  ownImageUrls
+}: ProductPhotoGptButtonProps) {
   const [message, setMessage] = useState("");
-  const canUse = !disabledReason && Boolean(candidateId) && imageUrls.length > 0 && description.trim().length > 0;
+
+  // Prioriza as fotos do anuncio vinculado; sem elas, usa as fotos proprias.
+  const candidatePhotos = candidateId ? imageUrls : [];
+  const usingCandidate = candidatePhotos.length > 0;
+  const ownPhotos = ownImageProductId ? ownImageUrls ?? [] : [];
+  const photos = usingCandidate ? candidatePhotos : ownPhotos;
+  const canUse = !disabledReason && photos.length > 0 && description.trim().length > 0;
 
   async function openGpt() {
     if (!canUse) return;
 
-    const prompt = buildPhotoPrompt({ productTitle, description, imageUrls, marketplaceUrl });
+    const prompt = buildPhotoPrompt({ productTitle, description, photoCount: photos.length, marketplaceUrl: usingCandidate ? marketplaceUrl : undefined });
     window.open(PHOTO_GPT_URL, "_blank", "noopener,noreferrer");
-    downloadCandidateImages(candidateId!, imageUrls.length);
+    downloadPhotos(usingCandidate ? `/api/candidates/${candidateId}/images` : `/api/products/${ownImageProductId}/own-images`, photos.length);
 
     try {
       await navigator.clipboard.writeText(prompt);
@@ -36,7 +55,7 @@ export function ProductPhotoGptButton({ productTitle, description, candidateId, 
 
   return (
     <div className="inline-flex flex-col gap-1">
-      <Button variant="secondary" onClick={openGpt} disabled={!canUse} title={!canUse ? disabledReason || "Produto sem descricao ou fotos vinculadas." : undefined}>
+      <Button variant="secondary" onClick={openGpt} disabled={!canUse} title={!canUse ? disabledReason || "Produto sem descricao ou fotos." : undefined}>
         <Images size={16} /> Abrir GPT e baixar fotos <ExternalLink size={14} />
       </Button>
       {message && <span className="text-xs font-medium text-emerald-700">{message}</span>}
@@ -48,12 +67,12 @@ export function ProductPhotoGptButton({ productTitle, description, candidateId, 
 function buildPhotoPrompt({
   productTitle,
   description,
-  imageUrls,
+  photoCount,
   marketplaceUrl
 }: {
   productTitle: string;
   description: string;
-  imageUrls: string[];
+  photoCount: number;
   marketplaceUrl?: string;
 }) {
   return [
@@ -73,18 +92,18 @@ function buildPhotoPrompt({
     "",
     marketplaceUrl ? `Anuncio vinculado: ${marketplaceUrl}` : "",
     "",
-    `Fotos de referencia: anexei ${imageUrls.length} foto(s) baixada(s) do anuncio vinculado. Analise as imagens anexadas, nao tente carregar links externos.`
+    `Fotos de referencia: anexei ${photoCount} foto(s) do produto. Analise as imagens anexadas, nao tente carregar links externos.`
   ]
     .filter((line) => line !== "")
     .join("\n");
 }
 
-function downloadCandidateImages(candidateId: string, imageCount: number) {
-  const total = Math.min(imageCount, 6);
+function downloadPhotos(baseUrl: string, count: number) {
+  const total = Math.min(count, 6);
   for (let index = 0; index < total; index += 1) {
     window.setTimeout(() => {
       const link = document.createElement("a");
-      link.href = `/api/candidates/${candidateId}/images/${index}`;
+      link.href = `${baseUrl}/${index}`;
       link.download = "";
       link.rel = "noreferrer";
       document.body.appendChild(link);

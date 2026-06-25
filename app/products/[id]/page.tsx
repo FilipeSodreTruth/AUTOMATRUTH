@@ -165,13 +165,6 @@ export default async function ProductReviewPage({ params }: { params: Promise<{ 
   const latestAi = product.aiGenerations[0];
   const photoDescription = htmlToPlainText(latestAi?.descriptionHtml ?? "");
   const photoImageUrls = candidateImageUrls(linkedCandidate);
-  const photoDisabledReason = !linkedCandidate
-    ? "Vincule um anuncio antes de criar foto no GPT."
-    : photoImageUrls.length === 0
-      ? "O anuncio vinculado nao tem fotos disponiveis."
-      : !photoDescription
-        ? "Gere ou salve a descricao antes de criar foto no GPT."
-        : "";
 
   // Referencia mostrada no modal de edicao de texto: planilha (esquerda) e dados
   // do anuncio vinculado usados pela IA - ficha tecnica + descricao (direita).
@@ -184,6 +177,15 @@ export default async function ProductReviewPage({ params }: { params: Promise<{ 
   const ownImages = fromJsonString<string[]>(product.ownImages, []).filter((u) => typeof u === "string" && u.trim());
   // Fotos proprias de referencia da IA (gerar a partir delas, nao do anuncio).
   const aiReferenceImages = fromJsonString<string[]>(product.aiReferenceImages, []).filter((u) => typeof u === "string" && u.trim());
+  // Botao "Abrir GPT": usa as fotos do anuncio vinculado OU, sem anuncio (ou anuncio
+  // sem fotos), as fotos PROPRIAS ("Ja tenho minhas fotos"). Basta 1 foto + a descricao.
+  const gptPhotoCount = photoImageUrls.length > 0 ? photoImageUrls.length : ownImages.length;
+  const gptDisabledReason =
+    gptPhotoCount === 0
+      ? "Vincule um anuncio ou adicione ao menos 1 foto propria (aba Imagens) antes de criar foto no GPT."
+      : !photoDescription
+        ? "Gere ou salve a descricao antes de criar foto no GPT."
+        : "";
   const sheetFields = ([
     ["Nome", product.originalName],
     ["SKU", product.sku],
@@ -345,7 +347,9 @@ export default async function ProductReviewPage({ params }: { params: Promise<{ 
             candidateId={linkedCandidate?.id}
             imageUrls={photoImageUrls}
             marketplaceUrl={linkedCandidate ? resolveCandidateMainLink(linkedCandidate) : ""}
-            disabledReason={photoDisabledReason}
+            ownImageProductId={product.id}
+            ownImageUrls={ownImages}
+            disabledReason={gptDisabledReason}
           />
           <div className="h-2 min-w-48 flex-1 overflow-hidden rounded-full bg-slate-100">
             <div className="h-full rounded-full bg-slate-900" style={{ width: `${allProducts.length ? ((currentIndex + 1) / allProducts.length) * 100 : 0}%` }} />

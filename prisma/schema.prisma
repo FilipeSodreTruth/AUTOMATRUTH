@@ -477,8 +477,13 @@ model SourcingItem {
   batchId    String
   batch      SourcingBatch @relation(fields: [batchId], references: [id], onDelete: Cascade)
   inputName  String
+  gtin       String? // codigo de barras da planilha (match confiavel)
+  rawRow     String? // JSON da linha canonica (normalizeSpreadsheetRow) para re-rodar o match
   cost       Float?
   matched    Boolean       @default(false)
+  matchVia   String? // "gtin" | "nome" | "link" | null
+  confidence String? // "alta" | "media" | "baixa" | null
+  chosenCatalogId String? // catalogo escolhido manualmente no desempate (pick-list)
   score      Int?
   analysis   String? // JSON da SourcingAnalysis
   chosen     Boolean       @default(false)
