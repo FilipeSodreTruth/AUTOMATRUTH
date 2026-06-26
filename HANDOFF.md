@@ -7,6 +7,31 @@ Data: 2026-06-15 - inclui migracao para Supabase/Postgres, grade editavel de imp
 2. **`git pull` no PC do ROBO de imagens** - varias mudancas estao nos scripts (`scripts/codex-image-*.mjs`): deteccao de bloqueio de IP (Harry Potter/Disney), diretor de arte, fotos de referencia, mini-prompt de correcao. Sem o pull, o robo nao tem esses comportamentos.
 3. Repo ainda PUBLICO no GitHub (tornar privado - pendencia antiga).
 
+## Sessao 2026-06-26 (Export Bling por selecao + variacoes no Bling + link /up/ + plano Shopee)
+
+**Dashboard: acoes em LOTE por SELECAO** (igual ao excluir). Checkbox por linha + "selecionar todos"; quando ha selecao aparecem **Excluir / Enviar pro Bling / Baixar planilha**. Sem selecao, os botoes nem aparecem. Removidos os botoes "exporta tudo" antigos (`BlingApiExportButton` no topo - virou orfao - e o "Baixar Bling" do `WorkflowActions`). `POST /api/curation/products/delete` (escopado ao projeto + auditado `product.delete`). `/api/export/bling` ganhou `POST { ids }` (CSV so dos selecionados). Mensagem do envio agora e COLORIDA (verde sucesso / vermelho erro) + lista de erros por produto.
+
+**Export de VARIACOES pro Bling (varios fixes encadeados, descobertos ao vivo):**
+- Cada variacao e um "produto" pro Bling e exige campos proprios (nao herda do pai): **`tipo`(P), `unidade`(UN), `situacao`(A), `formato`(S)**. Faltando qualquer um -> erro de validacao. `lib/bling-api-export.ts` (`buildBlingProductPayload`).
+- **Variacao tambem leva imagens**: antes so o pai recebia `midia.imagens`; agora cada variacao manda as proprias fotos aprovadas (ou herda as do pai).
+- **Update reconcilia variacoes**: re-exportar um produto que ja existe dava "variacao ja cadastrada" porque mandavamos a variacao sem o `id` do Bling. Agora, no PUT, busca o produto (`/produtos/{id}`), casa cada variacao por SKU/atributo e injeta o `id` -> Bling ATUALIZA no lugar (`attachVariationIds` em `lib/bling-products.ts`).
+- **Erros do Bling legiveis**: o `blingError` desce nos campos ANINHADOS - o Bling aninha os erros de variacao em **`collection`** (nao `fields`). Em erro de variacao, anexa o que foi ENVIADO por variacao (atributo/sku/gtin/preco) + **SEMPRE anexa o JSON cru** (`raw:{...}`, mantido a pedido do Filipe pra diagnostico). Falha de export grava `WebhookLog` `bling_export_error` (payload + resposta crua).
+- **CAVEAT que sobra (dado, nao codigo)**: conflito de SKU entre produtos DIFERENTES (ex.: GR0046 ja cadastrado em outro produto no Bling) - limpeza manual no Bling. Reconciliacao de id nao resolve isso.
+
+**Fotos proprias ("Ja tenho minhas fotos") agora REORDENAVEIS por ARRASTAR** (`OwnImagesPanel`): drag-and-drop (HTML5) com feedback visual, badge CAPA na 1a, numero da posicao. A ordem definida E a que vai pro Bling (1a = capa). `PUT { images }` nas rotas `own-images` e `ai-reference-images` (so reordena as existentes). **Botao "Abrir GPT"** ja aceitava fotos proprias quando nao ha anuncio (sessao anterior) + galeria da IA aceita **fotos extras** (slots `extra-N`, entram no export aprovadas).
+
+**Lookup de link /up/ (produto universal) CORRIGIDO** (`lib/curation-engine.ts`): link `/up/MLBU...` NAO e catalogo - chamavamos `products/{MLBU}` (404). Agora usa **`user-products/{id}`**, que traz nome/foto + `catalog_product_id` (o produto de catalogo real, com concorrentes/preco). O candidato do link usa o `catalog_product_id` quando existe. `itemByLink` nao tenta mais o 403 quando ha universal/catalogo pra resolver. **Diagnostico (projeto Studio Imperio da Beleza)**: a maioria dos links que "nao pegaram" e **Shopee/outros sites** (nem e ML); dos ML, `/p/` funciona, `/up/` era esse bug, `/MLB-` de outro vendedor da 403 (so extensao). **VALIDAR ao vivo** com link /up/ depois do deploy.
+
+## PLANO: integracao com a Shopee (decidido em 2026-06-26, NAO implementado)
+
+**Muro:** a API oficial da Shopee (Open Platform) e ESCOPADA na propria loja (gerencia seus pedidos/produtos) - NAO deixa consultar produto de vendedor qualquer por link (mesmo muro do ML `/sites/MLB/search` 403, mais fechado). Entao "pegar link da Shopee" NAO sai pela API oficial.
+
+- **Opcao A (RECOMENDADA, menor esforco):** estender a **extensao Truth Capture** (ja roda em `<all_urls>`, inclusive Shopee) pra **auto-detectar pagina de produto Shopee** (`shopee.com.br/...i.{shopid}.{itemid}` ou `/product/{shopid}/{itemid}`), extrair titulo/preco/imagens/descricao do DOM (ou do JSON da pagina) e mandar pro mesmo `/api/curation/browser-source` -> vira `manual_source` + candidato, igual ML. Roda no navegador logado (IP residencial, sem bloqueio). Semi-manual mas casa com o sourcing (API peneira -> extensao confirma).
+- **Opcao B (automatica, fragil):** API INTERNA v4 (`GET shopee.com.br/api/v4/item/get?itemid={itemid}&shopid={shopid}`) devolve nome/preco/imagens/VENDAS/descricao em JSON. Extrai shopid/itemid do link (regex dos 2 formatos), chama de **IP residencial** (o PC do robo de imagens - de datacenter a Shopee bloqueia 403/captcha). NAO oficial (ToS-cinza), muda sem aviso, exige headers anti-bot; manutencao continua. Vantagem: traz vendas reais (o que o ML nao da).
+- **Opcao C (so pra exportar PRA Shopee):** API oficial com OAuth da loja do cliente - util so quando o objetivo virar VENDER na Shopee (criar produtos la, como o Bling), nao pesquisar.
+
+**Recomendacao:** Opcao A primeiro (reusa tudo, sem bloqueio de IP). Opcao B se precisar escala/vendas reais. Opcao C so pro futuro "exportar pra Shopee".
+
 ## Sessao 2026-06-25 (Sourcing FASE 2 por planilha/GTIN + botao GPT com fotos proprias)
 
 **Decisao do Filipe:** o sourcing tem que ser POR PLANILHA (igual a importacao) e casar por CODIGO DE BARRAS (GTIN), nao por nome fuzzy. Achado-chave: a IMPORTACAO ja casa por GTIN (`buildMlLookupRequest` -> `products/search?product_identifier=<gtin>`), e o `sourcing-analyze` antigo tinha REINVENTADO um matcher pior (fuzzy, sem GTIN). Fix = aposentar o fuzzy como principal e reusar a maquina de lookup da importacao.
