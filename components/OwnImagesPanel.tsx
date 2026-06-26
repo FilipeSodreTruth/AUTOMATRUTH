@@ -2,7 +2,7 @@
 
 import { useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { ChevronDown, ImageUp, Loader2, Trash2 } from "lucide-react";
+import { ChevronDown, ChevronLeft, ChevronRight, ImageUp, Loader2, Trash2 } from "lucide-react";
 import { Button, Card } from "@/components/ui";
 
 // "Ja tenho minhas fotos": sobe as fotos proprias do produto. Quando ha fotos
@@ -74,6 +74,33 @@ export function OwnImagesPanel({
     }
   }
 
+  // Reordena: a ordem aqui e a ordem que vai pro Bling (1a foto = capa).
+  async function move(index: number, dir: -1 | 1) {
+    const j = index + dir;
+    if (j < 0 || j >= images.length) return;
+    const next = [...images];
+    [next[index], next[j]] = [next[j], next[index]];
+    setImages(next); // otimista
+    setBusy(true);
+    setError(null);
+    try {
+      const res = await fetch(`/api/products/${productId}/${endpoint}`, {
+        method: "PUT",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ images: next })
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.ok) throw new Error(data.error || "Falha ao reordenar.");
+      setImages(data.images);
+      router.refresh();
+    } catch (e) {
+      setImages(images); // desfaz
+      setError(e instanceof Error ? e.message : "Falha ao reordenar.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
   const body = (
     <Card className="p-5">
       {!embedded && (
@@ -96,22 +123,39 @@ export function OwnImagesPanel({
           </p>
 
           {images.length > 0 && (
-            <div className="mb-3 grid grid-cols-3 gap-2 sm:grid-cols-5">
-              {images.map((url) => (
-                <div key={url} className="group relative aspect-square overflow-hidden rounded-md border border-slate-200 bg-slate-50">
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img src={url} alt="" className="h-full w-full object-contain" />
-                  <button
-                    onClick={() => remove(url)}
-                    disabled={busy}
-                    className="absolute right-1 top-1 hidden rounded bg-red-600/90 p-1 text-white group-hover:block"
-                    title="Remover"
-                  >
-                    <Trash2 size={12} />
-                  </button>
-                </div>
-              ))}
-            </div>
+            <>
+              <p className="mb-1.5 text-xs text-slate-500">
+                A <strong>1ª foto é a capa</strong>. Use as setas para reordenar — esta é a ordem que vai pro Bling.
+              </p>
+              <div className="mb-3 grid grid-cols-3 gap-2 sm:grid-cols-5">
+                {images.map((url, index) => (
+                  <div key={url} className="group relative aspect-square overflow-hidden rounded-md border border-slate-200 bg-slate-50">
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img src={url} alt="" className="h-full w-full object-contain" />
+                    {index === 0 && (
+                      <span className="absolute left-1 top-1 rounded bg-emerald-600/90 px-1 py-0.5 text-[9px] font-bold text-white">CAPA</span>
+                    )}
+                    <button
+                      onClick={() => remove(url)}
+                      disabled={busy}
+                      className="absolute right-1 top-1 hidden rounded bg-red-600/90 p-1 text-white group-hover:block"
+                      title="Remover"
+                    >
+                      <Trash2 size={12} />
+                    </button>
+                    <div className="absolute inset-x-0 bottom-0 flex items-center justify-between bg-black/45 px-1 py-0.5 opacity-0 transition-opacity group-hover:opacity-100">
+                      <button onClick={() => move(index, -1)} disabled={busy || index === 0} className="text-white disabled:opacity-30" title="Mover para tras">
+                        <ChevronLeft size={14} />
+                      </button>
+                      <span className="text-[10px] font-semibold text-white">{index + 1}</span>
+                      <button onClick={() => move(index, 1)} disabled={busy || index === images.length - 1} className="text-white disabled:opacity-30" title="Mover para frente">
+                        <ChevronRight size={14} />
+                      </button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </>
           )}
 
           <input

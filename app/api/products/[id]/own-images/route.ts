@@ -73,3 +73,19 @@ export async function DELETE(request: Request, context: { params: Promise<{ id: 
   await prisma.productReview.update({ where: { id }, data: { ownImages: images.length ? toJsonString(images) : null } });
   return NextResponse.json({ ok: true, images });
 }
+
+// PUT { images }: reordena as fotos proprias. A ordem aqui e a ordem que vai pro
+// Bling (1a = capa). So aceita reordenar as que ja existem (nao adiciona URLs novas).
+export async function PUT(request: Request, context: { params: Promise<{ id: string }> }) {
+  const { id } = await context.params;
+  const access = await ensureAccess(id);
+  if (access.error) return access.error;
+  const existing = current(access.product!);
+  const set = new Set(existing);
+  const body = await request.json().catch(() => ({}));
+  const requested: string[] = Array.isArray(body?.images) ? body.images.map((x: unknown) => String(x)) : [];
+  const ordered = requested.filter((u) => set.has(u));
+  for (const u of existing) if (!ordered.includes(u)) ordered.push(u); // nunca perde uma foto
+  await prisma.productReview.update({ where: { id }, data: { ownImages: ordered.length ? toJsonString(ordered) : null } });
+  return NextResponse.json({ ok: true, images: ordered });
+}

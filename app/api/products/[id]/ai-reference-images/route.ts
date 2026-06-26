@@ -90,3 +90,22 @@ export async function DELETE(request: Request, context: { params: Promise<{ id: 
   });
   return NextResponse.json({ ok: true, images });
 }
+
+// PUT { images }: reordena as fotos de referencia. So reordena as existentes;
+// invalida o brief do diretor (a 1a foto pode mudar).
+export async function PUT(request: Request, context: { params: Promise<{ id: string }> }) {
+  const { id } = await context.params;
+  const access = await ensureAccess(id);
+  if (access.error) return access.error;
+  const existing = current(access.product!);
+  const set = new Set(existing);
+  const body = await request.json().catch(() => ({}));
+  const requested: string[] = Array.isArray(body?.images) ? body.images.map((x: unknown) => String(x)) : [];
+  const ordered = requested.filter((u) => set.has(u));
+  for (const u of existing) if (!ordered.includes(u)) ordered.push(u);
+  await prisma.productReview.update({
+    where: { id },
+    data: { aiReferenceImages: ordered.length ? toJsonString(ordered) : null, imageArtDirection: null, imageArtDirectionAt: null }
+  });
+  return NextResponse.json({ ok: true, images: ordered });
+}

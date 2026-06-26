@@ -72,7 +72,13 @@ export function DashboardProductGrid({ products }: { products: ProductWithDecisi
   const [downloadingSheet, setDownloadingSheet] = useState(false);
   const [exporting, setExporting] = useState(false);
   const [bulkMsg, setBulkMsg] = useState("");
+  const [bulkMsgType, setBulkMsgType] = useState<"ok" | "err" | "info">("info");
   const [exportErrors, setExportErrors] = useState<string[]>([]);
+
+  function notify(text: string, type: "ok" | "err" | "info" = "info") {
+    setBulkMsg(text);
+    setBulkMsgType(type);
+  }
 
   function toggleSelect(id: string) {
     setSelectedIds((prev) => {
@@ -130,7 +136,7 @@ export function DashboardProductGrid({ products }: { products: ProductWithDecisi
       a.remove();
       URL.revokeObjectURL(url);
     } catch (error) {
-      setBulkMsg(error instanceof Error ? error.message : "Falha ao baixar a planilha.");
+      notify(error instanceof Error ? error.message : "Falha ao baixar a planilha.", "err");
     } finally {
       setDownloadingSheet(false);
     }
@@ -145,11 +151,11 @@ export function DashboardProductGrid({ products }: { products: ProductWithDecisi
     try {
       info = await (await fetch("/api/export/bling-api")).json();
     } catch {
-      setBulkMsg("Falha ao consultar o Bling.");
+      notify("Falha ao consultar o Bling.", "err");
       return;
     }
     if (!info?.ok) {
-      setBulkMsg("Falha ao consultar o Bling.");
+      notify("Falha ao consultar o Bling.", "err");
       return;
     }
     if (!info.connected) {
@@ -159,7 +165,7 @@ export function DashboardProductGrid({ products }: { products: ProductWithDecisi
     const exportable = new Set((info.products ?? []).map((p) => p.id));
     const eligible = ids.filter((id) => exportable.has(id));
     if (!eligible.length) {
-      setBulkMsg("Nenhum dos selecionados esta pronto pra exportar (gere a descricao primeiro).");
+      notify("Nenhum dos selecionados esta pronto pra exportar (gere a descricao primeiro).", "err");
       return;
     }
     const ignored = ids.length - eligible.length;
@@ -200,7 +206,14 @@ export function DashboardProductGrid({ products }: { products: ProductWithDecisi
       }).catch(() => {});
     }
     setExporting(false);
-    setBulkMsg(`Bling: ${tally.created} criado(s), ${tally.updated} atualizado(s), ${tally.skipped} pulado(s), ${tally.failed} erro(s).`);
+    const okCount = tally.created + tally.updated;
+    if (okCount > 0 && tally.failed === 0) {
+      notify(`✓ Enviado pro Bling: ${tally.created} criado(s), ${tally.updated} atualizado(s)${tally.skipped ? `, ${tally.skipped} pulado(s)` : ""}.`, "ok");
+    } else if (okCount > 0) {
+      notify(`Parcial: ${tally.created} criado(s), ${tally.updated} atualizado(s), ${tally.failed} com erro (ver abaixo).`, "err");
+    } else {
+      notify(`Nada enviado: ${tally.failed} com erro${tally.skipped ? `, ${tally.skipped} pulado(s)` : ""} (ver abaixo).`, "err");
+    }
     router.refresh();
   }
 
@@ -404,7 +417,19 @@ export function DashboardProductGrid({ products }: { products: ProductWithDecisi
           </div>
         )}
       </div>
-      {bulkMsg && <p className="border-b border-slate-200 bg-slate-50 px-4 py-2 text-xs font-medium text-slate-700">{bulkMsg}</p>}
+      {bulkMsg && (
+        <p
+          className={`border-b px-4 py-2 text-xs font-semibold ${
+            bulkMsgType === "ok"
+              ? "border-emerald-200 bg-emerald-50 text-emerald-800"
+              : bulkMsgType === "err"
+                ? "border-red-200 bg-red-50 text-red-800"
+                : "border-slate-200 bg-slate-50 text-slate-700"
+          }`}
+        >
+          {bulkMsg}
+        </p>
+      )}
       {exportErrors.length > 0 && (
         <details className="border-b border-slate-200 bg-red-50/60 px-4 py-2" open>
           <summary className="cursor-pointer text-xs font-semibold text-red-700">{exportErrors.length} erro(s) no envio — ver detalhe</summary>
