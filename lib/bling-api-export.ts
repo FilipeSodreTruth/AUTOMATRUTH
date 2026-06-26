@@ -113,9 +113,10 @@ export interface BlingProductPayload {
   // Bling baixa a imagem da URL e GUARDA INTERNAMENTE (confirmado pelo suporte),
   // sem precisar do modo "URL de imagens". Campo correto: imagens.imagensURL.
   midia?: { imagens: { imagensURL: { link: string }[] } };
-  // Cada variacao tambem e um "produto" pro Bling: precisa de `tipo` e `unidade`
-  // (nao herda do pai) - sem `tipo` da erro 61 "O tipo e obrigatorio".
-  variacoes?: Array<{ nome: string; codigo?: string; tipo: "P"; unidade: "UN"; variacao: { nome: string }; descricaoCurta?: string; descricaoComplementar?: string } & SharedFields>;
+  // Cada variacao tambem e um "produto" pro Bling: precisa de `tipo`, `unidade`,
+  // `situacao` e `formato` (nao herda do pai). Faltando, da erro de validacao
+  // (61 tipo / situacao invalida / formato obrigatorio). Formato da variacao = "S".
+  variacoes?: Array<{ nome: string; codigo?: string; tipo: "P"; unidade: "UN"; situacao: "A"; formato: "S"; variacao: { nome: string }; descricaoCurta?: string; descricaoComplementar?: string } & SharedFields>;
   [key: string]: unknown;
 }
 
@@ -156,6 +157,8 @@ export function buildBlingProductPayload(parent: ExportProduct, variations: Expo
         codigo: child.sku || undefined,
         tipo: "P" as const,
         unidade: "UN" as const,
+        situacao: "A" as const,
+        formato: "S" as const,
         variacao: { nome: variationAttribute(child.originalName, parent.originalName) },
         ...(childHtml ? { descricaoCurta: childHtml, descricaoComplementar: childHtml } : {}),
         ...sharedFields(child, payload.preco)
