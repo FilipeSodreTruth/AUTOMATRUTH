@@ -2,7 +2,7 @@
 
 import { useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { ChevronDown, ChevronLeft, ChevronRight, ImageUp, Loader2, Trash2 } from "lucide-react";
+import { ChevronDown, ImageUp, Loader2, Trash2 } from "lucide-react";
 import { Button, Card } from "@/components/ui";
 
 // "Ja tenho minhas fotos": sobe as fotos proprias do produto. Quando ha fotos
@@ -30,6 +30,9 @@ export function OwnImagesPanel({
   const [busy, setBusy] = useState(false);
   const [dragging, setDragging] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // Reordenar por arrastar: indice sendo arrastado e indice sob o cursor.
+  const [dragIndex, setDragIndex] = useState<number | null>(null);
+  const [overIndex, setOverIndex] = useState<number | null>(null);
 
   async function uploadFiles(files: FileList | File[]) {
     const list = [...files].filter((f) => f.type.startsWith("image/"));
@@ -74,12 +77,8 @@ export function OwnImagesPanel({
     }
   }
 
-  // Reordena: a ordem aqui e a ordem que vai pro Bling (1a foto = capa).
-  async function move(index: number, dir: -1 | 1) {
-    const j = index + dir;
-    if (j < 0 || j >= images.length) return;
-    const next = [...images];
-    [next[index], next[j]] = [next[j], next[index]];
+  // Persiste uma nova ordem (a ordem aqui e a que vai pro Bling; 1a foto = capa).
+  async function persistOrder(next: string[], prev: string[]) {
     setImages(next); // otimista
     setBusy(true);
     setError(null);
@@ -94,11 +93,24 @@ export function OwnImagesPanel({
       setImages(data.images);
       router.refresh();
     } catch (e) {
-      setImages(images); // desfaz
+      setImages(prev); // desfaz
       setError(e instanceof Error ? e.message : "Falha ao reordenar.");
     } finally {
       setBusy(false);
     }
+  }
+
+  // Soltou a foto arrastada na posicao `target`: move e salva.
+  function handleDrop(target: number) {
+    const from = dragIndex;
+    setDragIndex(null);
+    setOverIndex(null);
+    if (from === null || from === target) return;
+    const prev = images;
+    const next = [...images];
+    const [moved] = next.splice(from, 1);
+    next.splice(target, 0, moved);
+    persistOrder(next, prev);
   }
 
   const body = (
@@ -125,16 +137,41 @@ export function OwnImagesPanel({
           {images.length > 0 && (
             <>
               <p className="mb-1.5 text-xs text-slate-500">
-                A <strong>1ª foto é a capa</strong>. Use as setas para reordenar — esta é a ordem que vai pro Bling.
+                <strong>Arraste</strong> as fotos para reordenar. A <strong>1ª (capa)</strong> é a ordem que vai pro Bling.
               </p>
               <div className="mb-3 grid grid-cols-3 gap-2 sm:grid-cols-5">
                 {images.map((url, index) => (
-                  <div key={url} className="group relative aspect-square overflow-hidden rounded-md border border-slate-200 bg-slate-50">
+                  <div
+                    key={url}
+                    draggable={!busy}
+                    onDragStart={(e) => {
+                      setDragIndex(index);
+                      e.dataTransfer.effectAllowed = "move";
+                    }}
+                    onDragOver={(e) => {
+                      e.preventDefault();
+                      e.dataTransfer.dropEffect = "move";
+                      if (dragIndex !== null && overIndex !== index) setOverIndex(index);
+                    }}
+                    onDrop={(e) => {
+                      e.preventDefault();
+                      handleDrop(index);
+                    }}
+                    onDragEnd={() => {
+                      setDragIndex(null);
+                      setOverIndex(null);
+                    }}
+                    className={`group relative aspect-square cursor-move overflow-hidden rounded-md border bg-slate-50 transition ${
+                      dragIndex === index ? "opacity-40" : "border-slate-200"
+                    } ${overIndex === index && dragIndex !== null && dragIndex !== index ? "ring-2 ring-emerald-500" : ""}`}
+                    title="Arraste para reordenar"
+                  >
                     {/* eslint-disable-next-line @next/next/no-img-element */}
-                    <img src={url} alt="" className="h-full w-full object-contain" />
+                    <img src={url} alt="" draggable={false} className="pointer-events-none h-full w-full object-contain" />
                     {index === 0 && (
                       <span className="absolute left-1 top-1 rounded bg-emerald-600/90 px-1 py-0.5 text-[9px] font-bold text-white">CAPA</span>
                     )}
+                    <span className="absolute bottom-1 left-1 rounded bg-black/50 px-1 text-[9px] font-semibold text-white">{index + 1}</span>
                     <button
                       onClick={() => remove(url)}
                       disabled={busy}
@@ -143,15 +180,6 @@ export function OwnImagesPanel({
                     >
                       <Trash2 size={12} />
                     </button>
-                    <div className="absolute inset-x-0 bottom-0 flex items-center justify-between bg-black/45 px-1 py-0.5 opacity-0 transition-opacity group-hover:opacity-100">
-                      <button onClick={() => move(index, -1)} disabled={busy || index === 0} className="text-white disabled:opacity-30" title="Mover para tras">
-                        <ChevronLeft size={14} />
-                      </button>
-                      <span className="text-[10px] font-semibold text-white">{index + 1}</span>
-                      <button onClick={() => move(index, 1)} disabled={busy || index === images.length - 1} className="text-white disabled:opacity-30" title="Mover para frente">
-                        <ChevronRight size={14} />
-                      </button>
-                    </div>
                   </div>
                 ))}
               </div>
