@@ -98,13 +98,14 @@ function blingError(body: unknown): string {
   if (!err) return typeof b?.text === "string" ? b.text.slice(0, 300) : "Erro do Bling.";
   const head = err?.description || err?.message || err?.type || "Erro do Bling.";
   const detail = collectFieldErrors(Array.isArray(err?.fields) ? err.fields : []).slice(0, 10).join("; ");
-  // SEMPRE anexa o JSON cru do erro do Bling (truncado): as vezes o Bling nao
-  // aninha o detalhe da variacao em fields[].fields, e so o cru revela o motivo.
+  // SEMPRE anexa o JSON cru do erro do Bling (mantido a pedido, p/ diagnostico):
+  // as vezes o Bling nao aninha o detalhe legivel e so o cru revela o motivo.
+  // Limite folgado pra nao cortar o JSON no meio. (O WebhookLog guarda o completo.)
   let raw = "";
   try {
-    raw = JSON.stringify(err).slice(0, 600);
+    raw = JSON.stringify(err).slice(0, 1500);
   } catch {
     raw = "";
   }
-  return [head, detail, raw && `raw:${raw}`].filter(Boolean).join(" — ").slice(0, 900) || "Erro do Bling.";
+  return [head, detail, raw && `raw:${raw}`].filter(Boolean).join(" — ").slice(0, 2000) || "Erro do Bling.";
 }
