@@ -4,6 +4,8 @@ Extensao local para capturar conteudo de produtos para o app: a **secao de qualq
 
 > A partir da v2.0.0 a extensao roda em qualquer site (`http/https`), nao so no Mercado Livre. Em paginas comuns ela fica inerte: so aparece quando ha uma captura armada pelo app.
 
+> **v2.1.0 — Captura automatica (Shopee e Mercado Livre):** quando a captura esta armada e voce esta numa pagina de produto reconhecida, o painel "TRUTH CAPTURE" mostra o botao **"Capturar produto automatico"** (ou "...da Shopee"), que le titulo, preco, descricao, imagem e atributos sozinho — sem precisar selecionar o bloco na mao. Shopee usa a API interna (`/api/v4/item/get`) e traz tambem o numero de vendidos. Em site nao reconhecido (ou se o automatico falhar), continua o seletor manual "Selecionar secao".
+
 ## Instalar
 
 1. Abra `chrome://extensions`.

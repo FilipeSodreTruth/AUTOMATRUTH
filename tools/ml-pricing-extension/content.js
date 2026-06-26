@@ -110,7 +110,21 @@
     panel.body.appendChild(label);
     panel.body.appendChild(name);
 
-    const pick = makeButton("Selecionar secao", "#047857");
+    // Pagina de produto reconhecida (Shopee / Mercado Livre)? Oferece captura
+    // AUTOMATICA (1 clique), sem precisar selecionar o bloco na mao.
+    const detected = detectProductSite();
+    if (detected) {
+      const auto = makeButton(
+        detected.kind === "shopee" ? "Capturar produto da Shopee (automatico)" : "Capturar produto automatico",
+        "#2563eb"
+      );
+      auto.style.width = "100%";
+      auto.style.marginBottom = "6px";
+      auto.addEventListener("click", () => runAutoCapture(target, panel, detected));
+      panel.body.appendChild(auto);
+    }
+
+    const pick = makeButton(detected ? "Selecionar secao na mao" : "Selecionar secao", detected ? "#475569" : "#047857");
     pick.style.width = "100%";
     pick.style.marginBottom = "6px";
     pick.addEventListener("click", () => startPicker(target, panel));
@@ -118,8 +132,113 @@
 
     const hint = document.createElement("div");
     hint.style.cssText = "font:400 11px Arial,sans-serif;color:#94a3b8;margin-top:2px;";
-    hint.textContent = "Va ate a pagina do produto e clique no bloco com a descricao/ficha tecnica.";
+    hint.textContent = detected
+      ? "Detectei a pagina do produto. Use a captura automatica ou selecione o bloco na mao."
+      : "Va ate a pagina do produto e clique no bloco com a descricao/ficha tecnica.";
     panel.body.appendChild(hint);
+  }
+
+  // Site de produto reconhecido (pra captura automatica). null = nao reconhecido.
+  function detectProductSite() {
+    const host = window.location.hostname;
+    if (host.includes("shopee.com")) {
+      const ids = shopeeIdsFromUrl(window.location.href);
+      if (ids) return { kind: "shopee", shopid: ids.shopid, itemid: ids.itemid };
+    }
+    if (host.includes("mercadolivre.com") || host.includes("mercadolibre.com")) {
+      if (!onSearchPage()) return { kind: "ml" };
+    }
+    return null;
+  }
+
+  function shopeeIdsFromUrl(url) {
+    let match = url.match(/i\.(\d+)\.(\d+)/);
+    if (match) return { shopid: match[1], itemid: match[2] };
+    match = url.match(/\/product\/(\d+)\/(\d+)/);
+    if (match) return { shopid: match[1], itemid: match[2] };
+    return null;
+  }
+
+  async function runAutoCapture(target, panel, detected) {
+    panel.body.innerHTML = "";
+    const status = document.createElement("div");
+    status.style.cssText = "font:600 13px Arial,sans-serif;color:#fff;";
+    status.textContent = "Lendo a pagina do produto...";
+    panel.body.appendChild(status);
+
+    let source = null;
+    try {
+      if (detected.kind === "shopee") source = await extractShopee(detected.shopid, detected.itemid);
+      else if (detected.kind === "ml") source = await collectPdpSource(8000);
+    } catch {
+      source = null;
+    }
+    if (!source) source = extractGeneric();
+
+    if (!source || cleanMultiline(source.description || "").length < 40) {
+      status.style.color = "#fca5a5";
+      status.textContent = "Nao consegui ler automatico (pagina ainda carregando ou layout diferente). Selecione o bloco na mao.";
+      const pick = makeButton("Selecionar secao na mao", "#047857");
+      pick.style.cssText += "width:100%;margin-top:10px;";
+      pick.addEventListener("click", () => startPicker(target, panel));
+      panel.body.appendChild(pick);
+      return;
+    }
+    renderPreview(target, panel, {
+      title: source.title || "",
+      description: source.description,
+      thumbnail: source.thumbnail || "",
+      attributes: source.attributes || []
+    });
+  }
+
+  // --- Extratores automaticos ---
+  // Shopee: usa a API interna v4 (same-origin no content script da shopee.com.br),
+  // que devolve nome/preco/descricao/imagens/vendas em JSON.
+  async function extractShopee(shopid, itemid) {
+    try {
+      const res = await fetch(`https://shopee.com.br/api/v4/item/get?itemid=${itemid}&shopid=${shopid}`, {
+        headers: { "x-api-source": "pc", "x-shopee-language": "pt-br" },
+        credentials: "include"
+      });
+      const json = await res.json();
+      const item = json && json.data && json.data.item ? json.data.item : null;
+      if (item && item.name) {
+        const price = Number(item.price ?? item.price_min ?? 0) / 100000;
+        const sold = Number(item.historical_sold ?? item.sold ?? 0) || 0;
+        const imgs = Array.isArray(item.images) ? item.images : [];
+        const imgUrl = (hash) => `https://down-br.img.susercontent.com/file/${hash}`;
+        const attributes = [];
+        if (price > 0) attributes.push({ label: "Preco", value: `R$ ${price.toFixed(2)}` });
+        if (sold > 0) attributes.push({ label: "Vendidos (Shopee)", value: String(sold) });
+        if (item.brand) attributes.push({ label: "Marca", value: String(item.brand) });
+        (Array.isArray(item.attributes) ? item.attributes : []).forEach((attr) => {
+          if (attr && attr.name && attr.value) attributes.push({ label: String(attr.name), value: String(attr.value) });
+        });
+        return {
+          title: cleanText(item.name),
+          description: cleanMultiline(item.description || ""),
+          attributes: attributes.slice(0, 30),
+          thumbnail: imgs[0] ? imgUrl(imgs[0]) : item.image ? imgUrl(item.image) : ""
+        };
+      }
+    } catch {
+      // cai no generico (DOM/og)
+    }
+    return extractGeneric();
+  }
+
+  // Fallback generico: og:tags + texto principal (qualquer site).
+  function extractGeneric() {
+    const og = (prop) => document.querySelector(`meta[property="${prop}"]`)?.getAttribute("content") || "";
+    const main = document.querySelector("main, [role=main], #main, article");
+    const description = cleanMultiline(og("og:description") || (main ? main.innerText || main.textContent : "") || "");
+    return {
+      title: cleanText(og("og:title") || document.title.replace(/\s*\|.*$/, "")),
+      description,
+      attributes: [],
+      thumbnail: og("og:image")
+    };
   }
 
   function startPicker(target, panel) {
@@ -194,16 +313,39 @@
   function showCapturePreview(target, panel, element) {
     const description = cleanMultiline(element.innerText || element.textContent || "");
     const thumbnail = bestImageIn(element);
-    renderPreview(target, panel, description, thumbnail);
+    renderPreview(target, panel, { title: "", description, thumbnail, attributes: [] });
   }
 
-  function renderPreview(target, panel, description, thumbnail) {
+  function renderPreview(target, panel, source) {
+    const description = source.description || "";
+    const attributes = source.attributes || [];
     panel.root.style.display = "block";
     panel.body.innerHTML = "";
 
+    if (source.title) {
+      const titleEl = document.createElement("div");
+      titleEl.style.cssText = "font:700 13px Arial,sans-serif;color:#fff;margin-bottom:6px;line-height:1.3;";
+      titleEl.textContent = source.title;
+      panel.body.appendChild(titleEl);
+    }
+
+    // Resumo do que foi capturado (preco/vendidos/atributos) quando ha.
+    if (attributes.length) {
+      const chips = document.createElement("div");
+      chips.style.cssText = "font:600 11px Arial,sans-serif;color:#93c5fd;margin-bottom:6px;line-height:1.5;";
+      const key = attributes.find((a) => /preco|preço/i.test(a.label));
+      const sold = attributes.find((a) => /vendid/i.test(a.label));
+      const bits = [];
+      if (key) bits.push(key.value);
+      if (sold) bits.push(`${sold.value} vendidos`);
+      bits.push(`${attributes.length} atributo(s)`);
+      chips.textContent = bits.join(" · ");
+      panel.body.appendChild(chips);
+    }
+
     const label = document.createElement("div");
     label.style.cssText = "font:600 12px Arial,sans-serif;color:#cbd5e1;margin-bottom:6px;";
-    label.textContent = `Secao selecionada (${description.length} caracteres):`;
+    label.textContent = `Descricao capturada (${description.length} caracteres):`;
     panel.body.appendChild(label);
 
     const preview = document.createElement("div");
@@ -225,7 +367,7 @@
     send.style.marginBottom = "6px";
     send.disabled = description.length < 40;
     if (send.disabled) send.style.opacity = "0.5";
-    send.addEventListener("click", () => sendCapture(target, panel, { description, thumbnail }));
+    send.addEventListener("click", () => sendCapture(target, panel, source));
     panel.body.appendChild(send);
 
     const again = makeButton("Escolher outra secao", "#475569");
@@ -246,11 +388,11 @@
         type: "truth-source-submit",
         callbackUrl: target.callbackUrl,
         productReviewId: target.id,
-        title: cleanText(document.title),
+        title: source.title ? cleanText(source.title) : cleanText(document.title),
         link: window.location.href,
         description: source.description,
         thumbnail: source.thumbnail,
-        attributes: []
+        attributes: source.attributes || []
       });
       if (!result || !result.ok) {
         throw new Error(result?.error || "Falha ao enviar para o app.");
@@ -270,7 +412,7 @@
       status.style.color = "#fca5a5";
       const retry = makeButton("Tentar de novo", "#475569");
       retry.style.cssText += "width:100%;margin-top:10px;";
-      retry.addEventListener("click", () => renderPreview(target, panel, source.description, source.thumbnail));
+      retry.addEventListener("click", () => renderPreview(target, panel, source));
       panel.body.appendChild(retry);
     }
   }

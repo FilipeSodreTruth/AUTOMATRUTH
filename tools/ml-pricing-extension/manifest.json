@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
   "name": "Truth Capture",
-  "version": "2.0.0",
-  "description": "Captura a secao de qualquer site (descricao/ficha do produto) para a curadoria, alem da busca de precos e descricoes no Mercado Livre.",
+  "version": "2.1.0",
+  "description": "Captura produto de qualquer site (auto-deteccao de Shopee e Mercado Livre) para a curadoria, alem da busca de precos e descricoes no Mercado Livre.",
   "permissions": ["storage"],
   "host_permissions": [
     "http://127.0.0.1:3001/*",
