@@ -64,7 +64,10 @@ export function normalizeSpreadsheetRow(row: AnyRecord, index = 0) {
 export function buildMlLookupRequest(row: AnyRecord) {
   const normalized = normalizeSpreadsheetRow(row);
   const route = defineMlRoute(normalized);
-  const productLinkId = normalized.extracted_product_id || normalized.extracted_universal_product_id;
+  // Catalogo (/p/MLB...) -> products/{id}. Produto universal (/up/MLBU...) -> NAO
+  // e catalogo: o endpoint certo e user-products/{id} (products/{MLBU} dava 404).
+  const catalogLinkId = normalized.extracted_product_id;
+  const universalLinkId = normalized.extracted_universal_product_id;
   return {
     action: "ml_lookup",
     route,
@@ -89,12 +92,20 @@ export function buildMlLookupRequest(row: AnyRecord) {
             query: { status: "active", site_id: normalized.site_id, q: normalized.query }
           }
         : null,
-      productByLink: productLinkId
-        ? { method: "GET", url: `https://api.mercadolibre.com/products/${productLinkId}` }
+      productByLink: catalogLinkId
+        ? { method: "GET", url: `https://api.mercadolibre.com/products/${catalogLinkId}` }
         : null,
-      itemByLink: normalized.extracted_item_id && !normalized.gtin && !normalized.extracted_product_id
-        ? { method: "GET", url: `https://api.mercadolibre.com/items/${normalized.extracted_item_id}` }
+      // Produto universal do link (/up/MLBU...): user-products tem nome/foto e o
+      // catalog_product_id (o produto de catalogo real, com concorrentes/preco).
+      userProductByLink: universalLinkId
+        ? { method: "GET", url: `https://api.mercadolibre.com/user-products/${universalLinkId}` }
         : null,
+      // items/{id} de anuncio de outro vendedor da 403; so tenta quando o link e
+      // SO de item (nao tem catalogo nem universal pra resolver melhor).
+      itemByLink:
+        normalized.extracted_item_id && !normalized.gtin && !normalized.extracted_product_id && !normalized.extracted_universal_product_id
+          ? { method: "GET", url: `https://api.mercadolibre.com/items/${normalized.extracted_item_id}` }
+          : null,
       itemDescriptionByLink: normalized.extracted_item_id
         ? { method: "GET", url: `https://api.mercadolibre.com/items/${normalized.extracted_item_id}/description` }
         : null
@@ -107,6 +118,8 @@ export function resolveMlLookupToImportPayload(input: AnyRecord, ml: AnyRecord) 
   const isVariation = normalized.RelationType === "variation";
   const category = firstArrayItem(ml.categoryDiscovery?.body ?? ml.categoryDiscovery ?? ml.categoria_prevista);
   const productByLink = responseBody(ml.productByLink ?? ml.produto_do_link);
+  const userProductByLink = responseBody(ml.userProductByLink ?? ml.user_produto_do_link);
+  const userProductCandidate = userProductToCandidate(userProductByLink);
   const itemByLink = responseBody(ml.itemByLink ?? ml.item_do_link);
   const itemDescriptionByLink = responseBody(ml.itemDescriptionByLink ?? ml.descricao_do_item ?? ml.descricao_do_link);
   const gtinResults = arrayResults(responseBody(ml.productByGtin ?? ml.busca_produto_por_gtin));
@@ -114,6 +127,7 @@ export function resolveMlLookupToImportPayload(input: AnyRecord, ml: AnyRecord) 
 
   const candidates = [
     ...asCandidateList("produto_do_link", productByLink, normalized, category),
+    ...(userProductCandidate ? [scoreCandidate(userProductCandidate, normalized, category, "produto_do_link")] : []),
     ...asCandidateList("item_do_link", itemByLink, normalized, category),
     ...gtinResults.map((item) => scoreCandidate(item, normalized, category, "busca_produto_por_gtin")),
     ...nameResults.map((item) => scoreCandidate(item, normalized, category, "busca_produto_por_nome"))
@@ -147,9 +161,14 @@ export function resolveMlLookupToImportPayload(input: AnyRecord, ml: AnyRecord) 
       domain_name: category?.domain_name ?? ""
     },
     produto_catalogo: chosen?.sourceType === "busca_produto_por_gtin" || chosen?.sourceType === "busca_produto_por_nome" ? chosen : {},
-    produto_do_link: productByLink?.id ? scoreCandidate(productByLink, normalized, category, "produto_do_link") : {},
+    produto_do_link: productByLink?.id
+      ? scoreCandidate(productByLink, normalized, category, "produto_do_link")
+      : userProductCandidate
+        ? scoreCandidate(userProductCandidate, normalized, category, "produto_do_link")
+        : {},
     item_do_link: itemByLink?.id ? scoreCandidate(itemByLink, normalized, category, "item_do_link") : {},
-    descricao_do_link: extractDescriptionText(itemDescriptionByLink) || extractCatalogShortDescription(productByLink),
+    descricao_do_link:
+      extractDescriptionText(itemDescriptionByLink) || extractCatalogShortDescription(productByLink) || extractCatalogShortDescription(userProductByLink),
     busca_produto_por_gtin: gtinResults.map((item) => scoreCandidate(item, normalized, category, "busca_produto_por_gtin")).slice(0, 5),
     busca_produto_por_nome: nameResults.map((item) => scoreCandidate(item, normalized, category, "busca_produto_por_nome")).slice(0, 5),
     score_escolhido: score,
@@ -252,6 +271,18 @@ function scoreCandidate(candidate: AnyRecord, row: AnyRecord, category: AnyRecor
 function asCandidateList(sourceType: string, value: AnyRecord, row: AnyRecord, category: AnyRecord) {
   if (!value || !value.id || value.error || Number(value.statusCode || value.status || 0) >= 400) return [];
   return [scoreCandidate(value, row, category, sourceType)];
+}
+
+// Adapta a resposta de /user-products/{id} (link /up/MLBU...) a um candidato:
+// usa o catalog_product_id (produto de catalogo REAL, com concorrentes/preco)
+// como id quando existe; senao fica com o proprio id do user-product (so nome/foto).
+function userProductToCandidate(value: AnyRecord) {
+  if (!value || !value.id || value.error || Number(value.statusCode || value.status || 0) >= 400) return null;
+  return {
+    ...value,
+    id: value.catalog_product_id || value.id,
+    catalog_product_id: value.catalog_product_id ?? null
+  };
 }
 
 function extractMlIds(link: string) {
