@@ -75,7 +75,14 @@ function collectFieldErrors(fields: any[], prefix = ""): string[] {
   const out: string[] = [];
   for (const f of fields || []) {
     const label = [prefix, f?.element || f?.field || f?.name].filter(Boolean).join(".");
-    const children = Array.isArray(f?.fields) ? f.fields : Array.isArray(f?.elements) ? f.elements : null;
+    // O Bling aninha os erros das variacoes em `collection` (alem de fields/elements).
+    const children = Array.isArray(f?.fields)
+      ? f.fields
+      : Array.isArray(f?.elements)
+        ? f.elements
+        : Array.isArray(f?.collection)
+          ? f.collection
+          : null;
     if (children && children.length) {
       out.push(...collectFieldErrors(children, label));
     } else if (f?.msg || f?.message) {
