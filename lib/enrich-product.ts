@@ -167,7 +167,15 @@ export async function computeEnrichmentProposal(productReviewId: string): Promis
   if (aiFields.length) {
     const fromAi = await estimateWithAi(product.originalName, product.brand, product.aiGenerations[0]?.descriptionHtml, sheet, aiFields);
     for (const field of aiFields) {
-      const value = formatValue(field, fromAi[field.aiKey]);
+      let aiValue: unknown = fromAi[field.aiKey];
+      // Piso de 100g no peso BRUTO estimado pela IA: produto embalado pra envio nao
+      // pesa menos que isso na pratica. So mexe na estimativa (source "ia"), nunca
+      // num valor vindo do anuncio (esse entra pelo ramo fromAd, sem passar aqui).
+      if (field.store === "PesoBruto") {
+        const kg = parseWeightKg(aiValue);
+        if (kg != null && kg < 0.1) aiValue = 0.1;
+      }
+      const value = formatValue(field, aiValue);
       if (value) proposals.push({ key: field.key, label: field.label, value, source: "ia" });
     }
   }
@@ -198,7 +206,7 @@ async function estimateWithAi(
     keys.join(", "),
     "",
     "Regras:",
-    "- Pesos em kg (numero, ponto decimal). peso_liquido_kg = peso do produto sem embalagem; peso_bruto_kg = peso LIQUIDO + a caixa/embalagem de envio (sempre maior que o liquido). Nunca use 0.",
+    "- Pesos em kg (numero, ponto decimal). peso_liquido_kg = o produto COMO E VENDIDO, COM o frasco/bisnaga/pote/tampa/embalagem primaria (NAO conte so o conteudo: 30ml de gel num frasco pesa bem mais que 30g), apenas SEM a caixa de envio. peso_bruto_kg = peso liquido + a caixa e protecao de envio (sempre MAIOR que o liquido e NUNCA menor que 0,1 kg / 100 g). Nunca use 0.",
     "- Medidas em cm (numero): largura_cm, altura_cm e profundidade_cm sao SEMPRE as dimensoes do produto EMBALADO PARA ENVIO (a caixa pronta pra despachar, com folga/protecao) - NUNCA as dimensoes do produto nu.",
     "- ncm com 8 digitos (so o codigo).",
     "- Estime um valor plausivel para o tipo de produto; use string vazia so se realmente nao der para estimar. Nao deixe peso/medida em 0."

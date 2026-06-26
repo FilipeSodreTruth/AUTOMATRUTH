@@ -1,0 +1,93 @@
+import { NextResponse } from "next/server";
+import { canAccessProject } from "@/lib/project-context";
+import { prisma } from "@/lib/prisma";
+import { getSessionUser } from "@/lib/session";
+import { uploadImage } from "@/lib/supabase-storage";
+
+// Fotos PROPRIAS EXTRAS na galeria da IA: a IA gera as 4, e o usuario pode somar
+// fotos suas (slots "extra-N", status "approved"). Como o export (approvedImageLinks)
+// pega QUALQUER ProductImage aprovado, essas entram no Bling junto das 4 da IA.
+// Diferente de "Ja tenho minhas fotos" (ownImages), que PULA a IA.
+
+async function ensureAccess(productId: string) {
+  const user = await getSessionUser();
+  if (!user) return { error: NextResponse.json({ ok: false, error: "Nao autenticado." }, { status: 401 }) };
+  const product = await prisma.productReview.findUnique({ where: { id: productId }, select: { id: true, projectId: true } });
+  if (!product) return { error: NextResponse.json({ ok: false, error: "Produto nao encontrado." }, { status: 404 }) };
+  if (product.projectId) {
+    const project = await prisma.project.findUnique({ where: { id: product.projectId }, select: { ownerId: true } });
+    if (project && !canAccessProject(user, project)) {
+      return { error: NextResponse.json({ ok: false, error: "Sem acesso a este produto." }, { status: 403 }) };
+    }
+  }
+  return { product };
+}
+
+const EXT_BY_TYPE: Record<string, string> = { "image/png": "png", "image/jpeg": "jpg", "image/webp": "webp", "image/gif": "gif" };
+
+async function nextSlotIndex(productReviewId: string) {
+  const rows = await prisma.productImage.findMany({ where: { productReviewId }, select: { slot: true } });
+  const used = rows
+    .map((r) => r.slot)
+    .filter((s) => s.startsWith("extra-"))
+    .map((s) => Number(s.slice("extra-".length)))
+    .filter((n) => Number.isFinite(n));
+  return (used.length ? Math.max(...used) : 0) + 1;
+}
+
+// POST: adiciona 1+ fotos proprias (multipart "files"/"file") OU JSON { url }.
+export async function POST(request: Request, context: { params: Promise<{ id: string }> }) {
+  const { id } = await context.params;
+  const access = await ensureAccess(id);
+  if (access.error) return access.error;
+  const projectId = access.product!.projectId || "sem-projeto";
+
+  try {
+    let index = await nextSlotIndex(id);
+    const created: Array<{ slot: string; publicUrl: string }> = [];
+    const contentType = request.headers.get("content-type") || "";
+
+    if (contentType.includes("multipart/form-data")) {
+      const form = await request.formData();
+      const files = [...form.getAll("files"), form.get("file")].filter((f): f is File => f instanceof File);
+      if (!files.length) return NextResponse.json({ ok: false, error: "Envie pelo menos uma imagem." }, { status: 400 });
+      for (const file of files) {
+        const ext = EXT_BY_TYPE[file.type] || "png";
+        const bytes = new Uint8Array(await file.arrayBuffer());
+        const slot = `extra-${index}`;
+        const path = `${projectId}/${id}/extra/${slot}-${Date.now()}.${ext}`;
+        const up = await uploadImage(path, bytes, file.type || "image/png");
+        await prisma.productImage.create({
+          data: { productReviewId: id, slot, label: "Foto propria", status: "approved", storagePath: path, publicUrl: up.publicUrl }
+        });
+        created.push({ slot, publicUrl: up.publicUrl });
+        index += 1;
+      }
+    } else {
+      const body = await request.json().catch(() => ({}));
+      const url = String(body?.url || "").trim();
+      if (!/^https?:\/\//i.test(url)) return NextResponse.json({ ok: false, error: "Informe um link de imagem valido." }, { status: 400 });
+      const slot = `extra-${index}`;
+      await prisma.productImage.create({
+        data: { productReviewId: id, slot, label: "Foto propria", status: "approved", publicUrl: url }
+      });
+      created.push({ slot, publicUrl: url });
+    }
+
+    return NextResponse.json({ ok: true, created });
+  } catch (error) {
+    return NextResponse.json({ ok: false, error: error instanceof Error ? error.message : "Falha ao salvar as fotos." }, { status: 500 });
+  }
+}
+
+// DELETE: remove uma foto extra (JSON { slot }). So apaga slots "extra-*".
+export async function DELETE(request: Request, context: { params: Promise<{ id: string }> }) {
+  const { id } = await context.params;
+  const access = await ensureAccess(id);
+  if (access.error) return access.error;
+  const body = await request.json().catch(() => ({}));
+  const slot = String(body?.slot || "");
+  if (!slot.startsWith("extra-")) return NextResponse.json({ ok: false, error: "So fotos proprias podem ser removidas aqui." }, { status: 400 });
+  await prisma.productImage.deleteMany({ where: { productReviewId: id, slot } });
+  return NextResponse.json({ ok: true });
+}

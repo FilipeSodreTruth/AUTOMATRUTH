@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import JSZip from "jszip";
-import { Check, Download, ImageIcon, Loader2, RefreshCw, X } from "lucide-react";
+import { Check, Download, ImageIcon, Loader2, Plus, RefreshCw, X } from "lucide-react";
 import { Button, Card } from "@/components/ui";
 
 // Nome de pasta/arquivo seguro a partir do nome do produto da planilha.
@@ -52,15 +52,21 @@ export function ProductImagesPanel({ productId, productName, images: initialImag
   // Slot em modo "rejeitar": mostra o campo de motivo (mini-prompt de correcao).
   const [rejectingSlot, setRejectingSlot] = useState<string | null>(null);
   const [reason, setReason] = useState("");
+  const [uploading, setUploading] = useState(false);
 
   // Rejeitada nao aparece mais: o slot volta a "sera gerada pelo robo".
   const visible = images.filter((image) => image.status !== "rejected");
   const bySlot = new Map(visible.map((image) => [image.slot, image]));
-  const generated = visible.length;
-  const approved = visible.filter((image) => image.status === "approved").length;
+  // Os 4 slots da IA vs fotos PROPRIAS extras (slot "extra-*"). Os contadores e o
+  // "completo" olham SO os da IA - extras nao contam como "X/4" nem param o poll.
+  const isAiSlot = (slot: string) => SLOTS.some((s) => s.key === slot);
+  const aiVisible = visible.filter((image) => isAiSlot(image.slot));
+  const extras = visible.filter((image) => image.slot.startsWith("extra-") && image.publicUrl);
+  const generated = aiVisible.length;
+  const approved = aiVisible.filter((image) => image.status === "approved").length;
   const downloadable = visible.filter((image) => image.publicUrl);
-  // Completo = 4 imagens e nenhuma ainda gerando -> nao precisa mais ficar atualizando sozinho.
-  const complete = generated >= 4 && visible.every((image) => image.status !== "generating");
+  // Completo = 4 imagens da IA e nenhuma ainda gerando -> para de atualizar sozinho.
+  const complete = generated >= 4 && aiVisible.every((image) => image.status !== "generating");
 
   const refresh = useCallback(async () => {
     setRefreshing(true);
@@ -135,6 +141,42 @@ export function ProductImagesPanel({ productId, productName, images: initialImag
       setMessage({ type: "error", text: error instanceof Error ? error.message : "Falha ao baixar as imagens." });
     } finally {
       setDownloading(false);
+    }
+  }
+
+  // Adiciona fotos PROPRIAS extras (somam as 4 da IA; entram no export aprovadas).
+  async function handleUpload(event: React.ChangeEvent<HTMLInputElement>) {
+    const files = event.target.files;
+    if (!files || !files.length) return;
+    setUploading(true);
+    setMessage(null);
+    try {
+      const form = new FormData();
+      [...files].forEach((file) => form.append("files", file));
+      const response = await fetch(`/api/products/${productId}/extra-images`, { method: "POST", body: form });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok || !data.ok) throw new Error(data.error || "Falha ao enviar a foto.");
+      await refresh();
+      setMessage({ type: "success", text: "Foto(s) adicionada(s)." });
+    } catch (error) {
+      setMessage({ type: "error", text: error instanceof Error ? error.message : "Falha ao enviar a foto." });
+    } finally {
+      setUploading(false);
+      event.target.value = "";
+    }
+  }
+
+  async function removeExtra(slot: string) {
+    if (!window.confirm("Remover esta foto propria?")) return;
+    try {
+      await fetch(`/api/products/${productId}/extra-images`, {
+        method: "DELETE",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ slot })
+      });
+      await refresh();
+    } catch {
+      /* silencioso */
     }
   }
 
@@ -272,6 +314,46 @@ export function ProductImagesPanel({ productId, productName, images: initialImag
             </div>
           );
         })}
+      </div>
+
+      {/* Fotos PROPRIAS extras: a IA gera as 4, voce soma as suas. Entram no anuncio
+          junto (aprovadas). Diferente de "Ja tenho minhas fotos" (que pula a IA). */}
+      <div className="mt-5 border-t border-slate-200 pt-4">
+        <div className="mb-3 flex flex-wrap items-center gap-2">
+          <h3 className="mr-auto text-sm font-semibold text-slate-700">
+            Minhas fotos extras <span className="font-normal text-slate-400">— entram no anuncio junto das 4 da IA</span>
+          </h3>
+          <label className="inline-flex cursor-pointer items-center gap-1 rounded-md border border-slate-200 px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50">
+            {uploading ? <Loader2 size={13} className="animate-spin" /> : <Plus size={13} />} Adicionar foto
+            <input type="file" accept="image/*" multiple className="hidden" onChange={handleUpload} disabled={uploading} />
+          </label>
+        </div>
+
+        {extras.length > 0 ? (
+          <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
+            {extras.map((image) => (
+              <div key={image.slot} className="flex flex-col gap-2">
+                <div className="relative aspect-square overflow-hidden rounded-[10px] border border-slate-200 bg-slate-50">
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <a href={image.publicUrl as string} target="_blank" rel="noreferrer">
+                    <img src={image.publicUrl as string} alt="Foto propria" className="h-full w-full object-cover" />
+                  </a>
+                  <button
+                    type="button"
+                    onClick={() => removeExtra(image.slot)}
+                    className="absolute right-1 top-1 rounded-full bg-white/90 p-1 text-slate-500 shadow hover:text-red-600"
+                    title="Remover foto"
+                  >
+                    <X size={13} />
+                  </button>
+                </div>
+                <span className="inline-flex w-fit rounded-full bg-emerald-100 px-2 py-0.5 text-[11px] font-semibold text-emerald-700">Foto propria</span>
+              </div>
+            ))}
+          </div>
+        ) : (
+          <p className="text-xs text-slate-400">Nenhuma foto propria adicionada. Use “Adicionar foto” para somar fotos suas as 4 da IA.</p>
+        )}
       </div>
 
       <p className="mt-4 text-xs text-slate-500">

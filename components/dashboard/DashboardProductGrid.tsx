@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
-import { ArrowDownUp, Check, ExternalLink, Filter, ImageOff, Loader2, Pencil, Wand2, X } from "lucide-react";
+import { ArrowDownUp, Check, ExternalLink, Filter, ImageOff, Loader2, Pencil, Trash2, Wand2, X } from "lucide-react";
 import { AiGeneration, MercadoLivreCandidate, ProductReview, ReviewDecision } from "@prisma/client";
 import { ConfidenceBadge, StatusBadge, scorePercent } from "@/components/Badges";
 import { fromJsonString } from "@/lib/json";
@@ -67,6 +67,39 @@ export function DashboardProductGrid({ products }: { products: ProductWithDecisi
   const [messages, setMessages] = useState<Record<string, { type: "success" | "error"; text: string }>>({});
   const [statusOverrides, setStatusOverrides] = useState<Record<string, string>>({});
   const [cloneOverrides, setCloneOverrides] = useState<Record<string, boolean>>({});
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
+  const [deleting, setDeleting] = useState(false);
+
+  function toggleSelect(id: string) {
+    setSelectedIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  }
+
+  async function deleteSelected() {
+    const ids = [...selectedIds];
+    if (!ids.length) return;
+    if (!window.confirm(`Excluir ${ids.length} produto(s) selecionado(s)? Candidatos, textos e imagens vao junto. So afeta este projeto e NAO tem como desfazer.`)) return;
+    setDeleting(true);
+    try {
+      const res = await fetch("/api/curation/products/delete", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ ids })
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.ok) throw new Error(data.error || "Falha ao excluir.");
+      setSelectedIds(new Set());
+      router.refresh();
+    } catch (error) {
+      window.alert(error instanceof Error ? error.message : "Falha ao excluir.");
+    } finally {
+      setDeleting(false);
+    }
+  }
 
   async function toggleClone(productId: string, next: boolean) {
     setCloneOverrides((prev) => ({ ...prev, [productId]: next }));
@@ -250,11 +283,33 @@ export function DashboardProductGrid({ products }: { products: ProductWithDecisi
         {imageFilter !== "all" && (
           <span className="text-xs text-slate-400">{sortedProducts.length} produto(s)</span>
         )}
+        {selectedIds.size > 0 && (
+          <div className="ml-auto flex items-center gap-2">
+            <span className="text-xs font-medium text-slate-600">{selectedIds.size} selecionado(s)</span>
+            <button type="button" onClick={() => setSelectedIds(new Set())} className="text-xs text-slate-500 hover:underline">
+              limpar
+            </button>
+            <Button variant="danger" onClick={deleteSelected} disabled={deleting}>
+              {deleting ? <Loader2 size={14} className="animate-spin" /> : <Trash2 size={14} />} Excluir ({selectedIds.size})
+            </Button>
+          </div>
+        )}
       </div>
       <div className="overflow-auto">
         <table className="w-full min-w-[1120px] text-left text-sm">
           <thead className="border-b border-slate-200 bg-slate-50 text-xs uppercase text-slate-500">
             <tr>
+              <th className="w-10 px-3 py-3">
+                <input
+                  type="checkbox"
+                  aria-label="Selecionar todos"
+                  checked={sortedProducts.length > 0 && sortedProducts.every((p) => selectedIds.has(p.id))}
+                  ref={(el) => {
+                    if (el) el.indeterminate = selectedIds.size > 0 && !sortedProducts.every((p) => selectedIds.has(p.id));
+                  }}
+                  onChange={(e) => setSelectedIds(e.target.checked ? new Set(sortedProducts.map((p) => p.id)) : new Set())}
+                />
+              </th>
               <th className="px-4 py-3">Produto</th>
               <th className="px-4 py-3">Identificacao</th>
               <th className="relative px-4 py-3">
@@ -344,7 +399,15 @@ export function DashboardProductGrid({ products }: { products: ProductWithDecisi
                     : "";
 
               return (
-                <tr key={product.id} className="align-top hover:bg-slate-50/70">
+                <tr key={product.id} className={`align-top hover:bg-slate-50/70 ${selectedIds.has(product.id) ? "bg-blue-50/40" : ""}`}>
+                  <td className="px-3 py-3">
+                    <input
+                      type="checkbox"
+                      aria-label={`Selecionar ${product.originalName}`}
+                      checked={selectedIds.has(product.id)}
+                      onChange={() => toggleSelect(product.id)}
+                    />
+                  </td>
                   <td className="px-4 py-3">
                     <Link className="font-semibold text-slate-900 hover:underline" href={`/products/${product.id}`}>
                       {product.originalName}
