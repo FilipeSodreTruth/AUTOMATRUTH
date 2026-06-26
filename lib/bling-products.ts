@@ -91,14 +91,13 @@ function blingError(body: unknown): string {
   if (!err) return typeof b?.text === "string" ? b.text.slice(0, 300) : "Erro do Bling.";
   const head = err?.description || err?.message || err?.type || "Erro do Bling.";
   const detail = collectFieldErrors(Array.isArray(err?.fields) ? err.fields : []).slice(0, 10).join("; ");
-  // Sem detalhe de campo: mostra o JSON cru do erro (truncado) pra nao esconder nada.
+  // SEMPRE anexa o JSON cru do erro do Bling (truncado): as vezes o Bling nao
+  // aninha o detalhe da variacao em fields[].fields, e so o cru revela o motivo.
   let raw = "";
-  if (!detail && err?.fields) {
-    try {
-      raw = JSON.stringify(err.fields).slice(0, 400);
-    } catch {
-      raw = "";
-    }
+  try {
+    raw = JSON.stringify(err).slice(0, 600);
+  } catch {
+    raw = "";
   }
-  return [head, detail || raw].filter(Boolean).join(" — ").slice(0, 600) || "Erro do Bling.";
+  return [head, detail, raw && `raw:${raw}`].filter(Boolean).join(" — ").slice(0, 900) || "Erro do Bling.";
 }
