@@ -38,7 +38,10 @@ export async function upsertBlingProduct(
   }
 
   if (existingId && mode === "update") {
-    const res = await blingFetch<{ data?: { id: number } }>(`/produtos/${existingId}`, { method: "PUT", body: payload }, projectId);
+    // Reconcilia as variacoes: pega o id de cada uma que ja existe no Bling e injeta
+    // no payload, senao o Bling tenta CRIAR de novo e da "variacao ja cadastrada".
+    const body = await attachVariationIds(payload, existingId, projectId);
+    const res = await blingFetch<{ data?: { id: number } }>(`/produtos/${existingId}`, { method: "PUT", body }, projectId);
     if (!res.ok) return { ok: false, action: "updated", blingId: existingId, error: blingError(res.body), raw: res.body };
     return { ok: true, action: "updated", blingId: existingId };
   }
@@ -46,6 +49,50 @@ export async function upsertBlingProduct(
   const res = await blingFetch<{ data?: { id: number } }>("/produtos", { method: "POST", body: payload }, projectId);
   if (!res.ok) return { ok: false, action: "created", error: blingError(res.body), raw: res.body };
   return { ok: true, action: "created", blingId: res.body?.data?.id };
+}
+
+// Normaliza o atributo da variacao pra casar ("Tamanho: 1kg" == "tamanho:1kg").
+function normAttr(value: unknown): string {
+  return String(value ?? "")
+    .normalize("NFD")
+    .replace(/[̀-ͯ]/g, "")
+    .toLowerCase()
+    .replace(/\s*:\s*/g, ":")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+// No UPDATE: busca o produto no Bling e casa cada variacao do payload com a que ja
+// existe (por SKU/codigo, senao pelo atributo), injetando o `id` dela. Assim o Bling
+// ATUALIZA a variacao no lugar em vez de tentar recriar ("variacao ja cadastrada").
+// Best-effort: se a busca falhar, devolve o payload original (comportamento antigo).
+async function attachVariationIds(payload: BlingProductPayload, existingId: number, projectId: string): Promise<BlingProductPayload> {
+  if (!payload.variacoes?.length) return payload;
+  try {
+    const res = await blingFetch<{ data?: { variacoes?: Array<{ id: number; codigo?: string; variacao?: { nome?: string } }> } }>(
+      `/produtos/${existingId}`,
+      {},
+      projectId
+    );
+    const existing = res.ok ? res.body?.data?.variacoes : null;
+    if (!Array.isArray(existing) || !existing.length) return payload;
+
+    const byCodigo = new Map<string, number>();
+    const byAttr = new Map<string, number>();
+    for (const v of existing) {
+      if (v?.codigo) byCodigo.set(String(v.codigo), v.id);
+      const attr = v?.variacao?.nome;
+      if (attr) byAttr.set(normAttr(attr), v.id);
+    }
+
+    const variacoes = payload.variacoes.map((v) => {
+      const id = (v.codigo && byCodigo.get(String(v.codigo))) || byAttr.get(normAttr(v.variacao?.nome)) || undefined;
+      return id ? { ...v, id } : v;
+    });
+    return { ...payload, variacoes };
+  } catch {
+    return payload;
+  }
 }
 
 // Define o saldo do produto num deposito (best-effort: nao derruba a exportacao).

@@ -116,7 +116,9 @@ export interface BlingProductPayload {
   // Cada variacao tambem e um "produto" pro Bling: precisa de `tipo`, `unidade`,
   // `situacao` e `formato` (nao herda do pai). Faltando, da erro de validacao
   // (61 tipo / situacao invalida / formato obrigatorio). Formato da variacao = "S".
-  variacoes?: Array<{ nome: string; codigo?: string; tipo: "P"; unidade: "UN"; situacao: "A"; formato: "S"; variacao: { nome: string }; descricaoCurta?: string; descricaoComplementar?: string; midia?: { imagens: { imagensURL: { link: string }[] } } } & SharedFields>;
+  // `id` so no UPDATE: o id da variacao no Bling, pra ele ATUALIZAR no lugar em vez
+  // de tentar criar de novo ("variacao ja cadastrada"). Injetado por reconciliacao.
+  variacoes?: Array<{ id?: number; nome: string; codigo?: string; tipo: "P"; unidade: "UN"; situacao: "A"; formato: "S"; variacao: { nome: string }; descricaoCurta?: string; descricaoComplementar?: string; midia?: { imagens: { imagensURL: { link: string }[] } } } & SharedFields>;
   [key: string]: unknown;
 }
 
