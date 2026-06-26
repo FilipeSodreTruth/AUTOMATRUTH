@@ -278,10 +278,14 @@ function asCandidateList(sourceType: string, value: AnyRecord, row: AnyRecord, c
 // como id quando existe; senao fica com o proprio id do user-product (so nome/foto).
 function userProductToCandidate(value: AnyRecord) {
   if (!value || !value.id || value.error || Number(value.statusCode || value.status || 0) >= 400) return null;
+  const universalId = String(value.id); // MLBU... (antes de trocar pelo catalogo)
   return {
     ...value,
     id: value.catalog_product_id || value.id,
-    catalog_product_id: value.catalog_product_id ?? null
+    catalog_product_id: value.catalog_product_id ?? null,
+    // "Abrir no ML" deve abrir a pagina do produto, nao uma busca: usa o permalink
+    // da resposta ou monta o /up/{MLBU} do proprio link informado.
+    permalink: value.permalink || `https://www.mercadolivre.com.br/up/${universalId}`
   };
 }
 

@@ -13,6 +13,11 @@ export function resolveCandidateMainLink(candidate: MercadoLivreCandidate) {
   );
   if (productId) return buildProductUrl(productId);
 
+  // Produto UNIVERSAL (/up/MLBU...): o "U" quebra o looksLikeProductId, entao
+  // tratamos a parte antes de cair na busca por titulo (que abria a pagina errada).
+  const universalId = normalizeUniversalId(firstNonEmpty(candidate.mlProductId, raw.universal_product_id, raw.id));
+  if (universalId) return buildUniversalProductUrl(universalId);
+
   const itemId = normalizeItemId(
     firstNonEmpty(candidate.mlItemId, raw.item_id, raw.mlItemId, raw.id && looksLikeItemId(raw.id) ? raw.id : "")
   );
@@ -37,6 +42,12 @@ export function buildProductUrl(productId: string) {
   return `https://www.mercadolivre.com.br/p/${normalized}`;
 }
 
+export function buildUniversalProductUrl(universalId: string) {
+  const normalized = normalizeUniversalId(universalId);
+  if (!normalized) return "";
+  return `https://www.mercadolivre.com.br/up/${normalized}`;
+}
+
 function normalizeItemId(value: unknown) {
   const text = String(value ?? "").trim().toUpperCase().replace(/[^A-Z0-9]/g, "");
   return looksLikeItemId(text) ? text : "";
@@ -47,12 +58,22 @@ function normalizeProductId(value: unknown) {
   return looksLikeProductId(text) ? text : "";
 }
 
+function normalizeUniversalId(value: unknown) {
+  const text = String(value ?? "").trim().toUpperCase().replace(/[^A-Z0-9]/g, "");
+  return looksLikeUniversalId(text) ? text : "";
+}
+
 function looksLikeItemId(value: unknown) {
   return /^ML[A-Z]\d{6,}$/i.test(String(value ?? ""));
 }
 
 function looksLikeProductId(value: unknown) {
   return /^ML[A-Z]\d{4,}$/i.test(String(value ?? ""));
+}
+
+// Produto universal do ML: MLBU + digitos (ex.: MLBU3806102483).
+function looksLikeUniversalId(value: unknown) {
+  return /^ML[A-Z]U\d{4,}$/i.test(String(value ?? ""));
 }
 
 function firstNonEmpty(...values: unknown[]) {
