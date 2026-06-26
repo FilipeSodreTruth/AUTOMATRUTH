@@ -8,6 +8,7 @@ export interface UpsertResult {
   action: UpsertAction;
   blingId?: number;
   error?: string;
+  raw?: unknown; // resposta crua do Bling (para log/diagnostico)
 }
 
 // Procura um produto no Bling pelo codigo (SKU). Retorna o id interno ou null.
@@ -38,12 +39,12 @@ export async function upsertBlingProduct(
 
   if (existingId && mode === "update") {
     const res = await blingFetch<{ data?: { id: number } }>(`/produtos/${existingId}`, { method: "PUT", body: payload }, projectId);
-    if (!res.ok) return { ok: false, action: "updated", blingId: existingId, error: blingError(res.body) };
+    if (!res.ok) return { ok: false, action: "updated", blingId: existingId, error: blingError(res.body), raw: res.body };
     return { ok: true, action: "updated", blingId: existingId };
   }
 
   const res = await blingFetch<{ data?: { id: number } }>("/produtos", { method: "POST", body: payload }, projectId);
-  if (!res.ok) return { ok: false, action: "created", error: blingError(res.body) };
+  if (!res.ok) return { ok: false, action: "created", error: blingError(res.body), raw: res.body };
   return { ok: true, action: "created", blingId: res.body?.data?.id };
 }
 
@@ -66,10 +67,38 @@ export async function setBlingStock(blingProductId: number, quantidade: number, 
   }
 }
 
+// Erros de validacao do Bling sao ANINHADOS: o campo "variacoes" tem dentro de
+// si os erros de cada variacao (fields[].fields). Antes so liamos o nivel de cima
+// ("variacoes: uma ou mais variacoes possuem erros") e perdiamos o motivo real.
+// Esta versao desce na arvore e mostra "variacoes.gtin: ...", "variacoes.preco: ..."
+function collectFieldErrors(fields: any[], prefix = ""): string[] {
+  const out: string[] = [];
+  for (const f of fields || []) {
+    const label = [prefix, f?.element || f?.field || f?.name].filter(Boolean).join(".");
+    const children = Array.isArray(f?.fields) ? f.fields : Array.isArray(f?.elements) ? f.elements : null;
+    if (children && children.length) {
+      out.push(...collectFieldErrors(children, label));
+    } else if (f?.msg || f?.message) {
+      out.push(`${label || "campo"}: ${f.msg || f.message}`);
+    }
+  }
+  return out;
+}
+
 function blingError(body: unknown): string {
   const b = body as any;
   const err = b?.error;
-  if (!err) return typeof b?.text === "string" ? b.text.slice(0, 200) : "Erro do Bling.";
-  const fields = Array.isArray(err?.fields) ? err.fields.map((f: any) => `${f.element || f.field}: ${f.msg || f.message}`).join("; ") : "";
-  return [err?.description || err?.message || err?.type, fields].filter(Boolean).join(" — ").slice(0, 300) || "Erro do Bling.";
+  if (!err) return typeof b?.text === "string" ? b.text.slice(0, 300) : "Erro do Bling.";
+  const head = err?.description || err?.message || err?.type || "Erro do Bling.";
+  const detail = collectFieldErrors(Array.isArray(err?.fields) ? err.fields : []).slice(0, 10).join("; ");
+  // Sem detalhe de campo: mostra o JSON cru do erro (truncado) pra nao esconder nada.
+  let raw = "";
+  if (!detail && err?.fields) {
+    try {
+      raw = JSON.stringify(err.fields).slice(0, 400);
+    } catch {
+      raw = "";
+    }
+  }
+  return [head, detail || raw].filter(Boolean).join(" — ").slice(0, 600) || "Erro do Bling.";
 }

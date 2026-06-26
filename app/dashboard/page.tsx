@@ -1,7 +1,6 @@
 import { AlertTriangle } from "lucide-react";
 import { redirect } from "next/navigation";
 import { AppShell } from "@/components/AppShell";
-import { BlingApiExportButton } from "@/components/BlingApiExportButton";
 import { BlingProjectPanel } from "@/components/BlingProjectPanel";
 import { BlingTagInput } from "@/components/BlingTagInput";
 import { BulkEnrichButton } from "@/components/BulkEnrichButton";
@@ -171,7 +170,9 @@ export default async function DashboardPage() {
         <BulkEnrichButton products={products.map((p) => ({ id: p.id, name: p.originalName }))} />
         <div className="flex flex-wrap items-start gap-4">
           <BlingTagInput projectId={project.id} initialTag={project.blingTag ?? ""} />
-          <BlingApiExportButton />
+          <p className="max-w-xs text-xs text-slate-500">
+            Para <strong>enviar pro Bling</strong> ou <strong>baixar a planilha</strong>, selecione os produtos na lista abaixo (caixinhas) e use os botoes que aparecem.
+          </p>
         </div>
       </div>
       <DashboardProductGrid products={products} />

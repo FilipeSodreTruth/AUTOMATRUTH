@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
-import { ArrowDownUp, Check, ExternalLink, Filter, ImageOff, Loader2, Pencil, Trash2, Wand2, X } from "lucide-react";
+import { ArrowDownUp, Check, Download, ExternalLink, Filter, ImageOff, Loader2, Pencil, Send, Trash2, Wand2, X } from "lucide-react";
 import { AiGeneration, MercadoLivreCandidate, ProductReview, ReviewDecision } from "@prisma/client";
 import { ConfidenceBadge, StatusBadge, scorePercent } from "@/components/Badges";
 import { fromJsonString } from "@/lib/json";
@@ -69,6 +69,10 @@ export function DashboardProductGrid({ products }: { products: ProductWithDecisi
   const [cloneOverrides, setCloneOverrides] = useState<Record<string, boolean>>({});
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const [deleting, setDeleting] = useState(false);
+  const [downloadingSheet, setDownloadingSheet] = useState(false);
+  const [exporting, setExporting] = useState(false);
+  const [bulkMsg, setBulkMsg] = useState("");
+  const [exportErrors, setExportErrors] = useState<string[]>([]);
 
   function toggleSelect(id: string) {
     setSelectedIds((prev) => {
@@ -99,6 +103,105 @@ export function DashboardProductGrid({ products }: { products: ProductWithDecisi
     } finally {
       setDeleting(false);
     }
+  }
+
+  // Baixa a planilha do Bling SO dos produtos selecionados (e prontos).
+  async function downloadSheet() {
+    const ids = [...selectedIds];
+    if (!ids.length) return;
+    setDownloadingSheet(true);
+    setBulkMsg("");
+    try {
+      const res = await fetch("/api/export/bling", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ ids })
+      });
+      if (!res.ok) throw new Error((await res.text()) || "Falha ao gerar a planilha.");
+      const blob = await res.blob();
+      const dispo = res.headers.get("content-disposition") || "";
+      const fileName = dispo.match(/filename="?([^"]+)"?/)?.[1] || "bling.csv";
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = fileName;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+    } catch (error) {
+      setBulkMsg(error instanceof Error ? error.message : "Falha ao baixar a planilha.");
+    } finally {
+      setDownloadingSheet(false);
+    }
+  }
+
+  // Envia os selecionados (que estiverem prontos) DIRETO pro Bling via API, 1 por vez.
+  async function sendToBling() {
+    const ids = [...selectedIds];
+    if (!ids.length) return;
+    setBulkMsg("");
+    let info: { ok?: boolean; connected?: boolean; products?: { id: string }[] };
+    try {
+      info = await (await fetch("/api/export/bling-api")).json();
+    } catch {
+      setBulkMsg("Falha ao consultar o Bling.");
+      return;
+    }
+    if (!info?.ok) {
+      setBulkMsg("Falha ao consultar o Bling.");
+      return;
+    }
+    if (!info.connected) {
+      if (window.confirm("Bling nao esta conectado. Abrir a conexao agora?")) window.location.href = "/api/bling/oauth/start";
+      return;
+    }
+    const exportable = new Set((info.products ?? []).map((p) => p.id));
+    const eligible = ids.filter((id) => exportable.has(id));
+    if (!eligible.length) {
+      setBulkMsg("Nenhum dos selecionados esta pronto pra exportar (gere a descricao primeiro).");
+      return;
+    }
+    const ignored = ids.length - eligible.length;
+    if (!window.confirm(`Enviar ${eligible.length} produto(s) pro Bling? Cria os novos e ATUALIZA os existentes (mesmo SKU), com as imagens aprovadas.${ignored ? `\n\n${ignored} selecionado(s) ainda nao estao prontos e serao ignorados.` : ""}`)) return;
+
+    setExporting(true);
+    setExportErrors([]);
+    const tally = { created: 0, updated: 0, skipped: 0, failed: 0 };
+    const errs: string[] = [];
+    for (const id of eligible) {
+      try {
+        const res = await fetch("/api/export/bling-api", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ productId: id, mode: "update" })
+        });
+        const data = await res.json().catch(() => ({}));
+        if (res.ok && data.ok) {
+          if (data.action === "created") tally.created += 1;
+          else if (data.action === "updated") tally.updated += 1;
+          else tally.skipped += 1;
+        } else {
+          tally.failed += 1;
+          errs.push(`${data.name || id}: ${data.error || `HTTP ${res.status}`}`);
+        }
+      } catch (e) {
+        tally.failed += 1;
+        errs.push(`${id}: ${e instanceof Error ? e.message : "falha de rede"}`);
+      }
+    }
+    setExportErrors(errs);
+    const total = tally.created + tally.updated;
+    if (total > 0) {
+      await fetch("/api/export/bling-api", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ finalize: true, applied: total })
+      }).catch(() => {});
+    }
+    setExporting(false);
+    setBulkMsg(`Bling: ${tally.created} criado(s), ${tally.updated} atualizado(s), ${tally.skipped} pulado(s), ${tally.failed} erro(s).`);
+    router.refresh();
   }
 
   async function toggleClone(productId: string, next: boolean) {
@@ -284,17 +387,34 @@ export function DashboardProductGrid({ products }: { products: ProductWithDecisi
           <span className="text-xs text-slate-400">{sortedProducts.length} produto(s)</span>
         )}
         {selectedIds.size > 0 && (
-          <div className="ml-auto flex items-center gap-2">
+          <div className="ml-auto flex flex-wrap items-center gap-2">
             <span className="text-xs font-medium text-slate-600">{selectedIds.size} selecionado(s)</span>
             <button type="button" onClick={() => setSelectedIds(new Set())} className="text-xs text-slate-500 hover:underline">
               limpar
             </button>
+            <Button variant="secondary" onClick={downloadSheet} disabled={downloadingSheet || exporting}>
+              {downloadingSheet ? <Loader2 size={14} className="animate-spin" /> : <Download size={14} />} Baixar planilha ({selectedIds.size})
+            </Button>
+            <Button onClick={sendToBling} disabled={exporting || downloadingSheet}>
+              {exporting ? <Loader2 size={14} className="animate-spin" /> : <Send size={14} />} Enviar pro Bling ({selectedIds.size})
+            </Button>
             <Button variant="danger" onClick={deleteSelected} disabled={deleting}>
               {deleting ? <Loader2 size={14} className="animate-spin" /> : <Trash2 size={14} />} Excluir ({selectedIds.size})
             </Button>
           </div>
         )}
       </div>
+      {bulkMsg && <p className="border-b border-slate-200 bg-slate-50 px-4 py-2 text-xs font-medium text-slate-700">{bulkMsg}</p>}
+      {exportErrors.length > 0 && (
+        <details className="border-b border-slate-200 bg-red-50/60 px-4 py-2" open>
+          <summary className="cursor-pointer text-xs font-semibold text-red-700">{exportErrors.length} erro(s) no envio — ver detalhe</summary>
+          <ul className="mt-1 space-y-1 text-xs text-red-800">
+            {exportErrors.slice(0, 30).map((e, i) => (
+              <li key={i} className="break-words">{e}</li>
+            ))}
+          </ul>
+        </details>
+      )}
       <div className="overflow-auto">
         <table className="w-full min-w-[1120px] text-left text-sm">
           <thead className="border-b border-slate-200 bg-slate-50 text-xs uppercase text-slate-500">

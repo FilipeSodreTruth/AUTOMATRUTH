@@ -3,7 +3,7 @@
 import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Download, Image as ImageIcon, Play, Wand2 } from "lucide-react";
+import { Image as ImageIcon, Play, Wand2 } from "lucide-react";
 import { Button, Card } from "@/components/ui";
 
 export function WorkflowActions({ firstPendingId, readyForAi, generatedCount, projectName, photosToReview = 0 }: { firstPendingId?: string | null; readyForAi: number; generatedCount: number; projectName: string; photosToReview?: number }) {
@@ -75,9 +75,6 @@ export function WorkflowActions({ firstPendingId, readyForAi, generatedCount, pr
           <Button variant="danger" onClick={resetAllProducts} disabled={resetting || loading}>
             {resetting ? "Limpando..." : "Resetar produtos"}
           </Button>
-          <a className="inline-flex h-10 items-center gap-2 rounded-md bg-slate-900 px-4 text-sm font-medium text-white hover:bg-slate-800" href="/api/export/bling">
-            <Download size={16} /> Baixar Bling ({localGeneratedCount})
-          </a>
         </div>
       </div>
       {message && <p className="mt-3 text-sm font-medium text-slate-700">{message}</p>}

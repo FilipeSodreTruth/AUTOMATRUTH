@@ -3,48 +3,46 @@ import path from "node:path";
 import { buildBlingCsv } from "@/lib/bling-export";
 import { getCurrentProject } from "@/lib/project-context";
 import { prisma } from "@/lib/prisma";
-import { getSessionUser } from "@/lib/session";
+import { getSessionUser, type SessionUser } from "@/lib/session";
+import type { Project } from "@prisma/client";
 
-export async function GET() {
-  const user = await getSessionUser();
-  const project = user ? await getCurrentProject(user) : null;
-  if (!project) {
-    return new Response("Selecione um projeto antes de exportar.", { status: 400 });
-  }
+// Produtos exportaveis (com descricao gerada/aprovada). `ids` (opcional) limita aos
+// produtos SELECIONADOS - so eles, e so os que estiverem prontos.
+const EXPORTABLE_OR = [
+  { status: "ai_generated" },
+  { status: "ai_approved" },
+  { status: "ready_to_export" },
+  { aiGenerations: { some: { status: { in: ["ai_generated", "ai_approved"] } } } }
+];
 
+const INCLUDE = {
+  aiGenerations: { orderBy: { createdAt: "desc" as const }, take: 1 },
+  decisions: { orderBy: { createdAt: "desc" as const }, take: 1 },
+  candidates: true,
+  images: true
+};
+
+async function buildCsvResponse(user: SessionUser | null, project: Project, ids?: string[]) {
   const exportableProducts = await prisma.productReview.findMany({
     where: {
       projectId: project.id,
-      OR: [
-        { status: "ai_generated" },
-        { status: "ai_approved" },
-        { status: "ready_to_export" },
-        { aiGenerations: { some: { status: { in: ["ai_generated", "ai_approved"] } } } }
-      ]
+      relationType: { not: "variation" },
+      ...(ids && ids.length ? { id: { in: ids } } : {}),
+      OR: EXPORTABLE_OR
     },
-    include: {
-      aiGenerations: { orderBy: { createdAt: "desc" }, take: 1 },
-      decisions: { orderBy: { createdAt: "desc" }, take: 1 },
-      candidates: true,
-      images: true
-    },
+    include: INCLUDE,
     orderBy: { createdAt: "asc" }
   });
+
+  if (ids && ids.length && !exportableProducts.length) {
+    return new Response("Nenhum dos produtos selecionados esta pronto para exportar (gere a descricao primeiro).", { status: 400 });
+  }
 
   const parentSkus = exportableProducts.map((product) => product.sku).filter((sku): sku is string => Boolean(sku));
   const variations = parentSkus.length
     ? await prisma.productReview.findMany({
-        where: {
-          projectId: project.id,
-          relationType: "variation",
-          parentSku: { in: parentSkus }
-        },
-        include: {
-          aiGenerations: { orderBy: { createdAt: "desc" }, take: 1 },
-          decisions: { orderBy: { createdAt: "desc" }, take: 1 },
-          candidates: true,
-          images: true
-        },
+        where: { projectId: project.id, relationType: "variation", parentSku: { in: parentSkus } },
+        include: INCLUDE,
         orderBy: { createdAt: "asc" }
       })
     : [];
@@ -70,29 +68,44 @@ export async function GET() {
     filePath = null;
   }
   await prisma.exportRecord.create({
-    data: {
-      projectId: project.id,
-      userId: user?.id ?? null,
-      productCount: products.length,
-      fileName,
-      filePath
-    }
+    data: { projectId: project.id, userId: user?.id ?? null, productCount: products.length, fileName, filePath }
   });
 
   return new Response(csv, {
     headers: {
       "content-type": "text/csv; charset=utf-8",
-      "content-disposition": `attachment; filename=\"${fileName}\"`
+      "content-disposition": `attachment; filename="${fileName}"`
     }
   });
 }
 
+// GET: baixa TODOS os exportaveis do projeto (compat).
+export async function GET() {
+  const user = await getSessionUser();
+  const project = user ? await getCurrentProject(user) : null;
+  if (!project) return new Response("Selecione um projeto antes de exportar.", { status: 400 });
+  return buildCsvResponse(user, project);
+}
+
+// POST { ids }: baixa SO os produtos selecionados (e prontos).
+export async function POST(request: Request) {
+  const user = await getSessionUser();
+  const project = user ? await getCurrentProject(user) : null;
+  if (!project) return new Response("Selecione um projeto antes de exportar.", { status: 400 });
+  const body = await request.json().catch(() => ({}));
+  const ids: string[] = Array.isArray(body?.ids) ? [...new Set((body.ids as unknown[]).map((x) => String(x)).filter(Boolean))] : [];
+  if (!ids.length) return new Response("Selecione ao menos um produto para baixar a planilha.", { status: 400 });
+  return buildCsvResponse(user, project, ids);
+}
+
 function slugify(value: string) {
-  return value
-    .normalize("NFD")
-    .replace(/[\u0300-\u036f]/g, "")
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, "-")
-    .replace(/^-+|-+$/g, "")
-    .slice(0, 40) || "projeto";
+  return (
+    value
+      .normalize("NFD")
+      .replace(/[̀-ͯ]/g, "")
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, "-")
+      .replace(/^-+|-+$/g, "")
+      .slice(0, 40) || "projeto"
+  );
 }

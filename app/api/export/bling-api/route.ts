@@ -5,6 +5,7 @@ import { setBlingStock, upsertBlingProduct } from "@/lib/bling-products";
 import { getCurrentProject } from "@/lib/project-context";
 import { prisma } from "@/lib/prisma";
 import { getSessionUser } from "@/lib/session";
+import { toJsonString } from "@/lib/json";
 
 export const dynamic = "force-dynamic";
 
@@ -88,7 +89,29 @@ export async function POST(request: Request) {
 
     const result = await upsertBlingProduct(payload, mode, project.id);
     if (!result.ok) {
-      return NextResponse.json({ ok: false, productId, name: parent.originalName, error: result.error });
+      let error = result.error || "Falha ao exportar.";
+      // Erro de variacao: anexa o que foi ENVIADO em cada uma (atributo/sku/gtin/preco)
+      // pra flagrar na hora a variacao furada (atributo vazio, gtin repetido, sem preco...).
+      if (payload.variacoes?.length && /variac/i.test(error)) {
+        const dbg = payload.variacoes
+          .map((v, i) => `#${i + 1} [${v.variacao?.nome || "SEM ATRIBUTO"}] sku=${v.codigo || "–"} gtin=${v.gtin || "–"} preco=${v.preco ?? "–"}`)
+          .join(" | ");
+        error = `${error} || enviado: ${dbg}`.slice(0, 600);
+      }
+      // Persiste o payload enviado + a resposta crua do Bling para diagnostico.
+      await prisma.webhookLog
+        .create({
+          data: {
+            productReviewId: productId,
+            projectId: project.id,
+            type: "bling_export_error",
+            direction: "internal",
+            status: "error",
+            payload: toJsonString({ sent: payload, blingResponse: result.raw })
+          }
+        })
+        .catch(() => {});
+      return NextResponse.json({ ok: false, productId, name: parent.originalName, error });
     }
 
     // Estoque do pai (best-effort, nao derruba a exportacao).
