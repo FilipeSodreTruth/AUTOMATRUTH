@@ -116,7 +116,7 @@ export interface BlingProductPayload {
   // Cada variacao tambem e um "produto" pro Bling: precisa de `tipo`, `unidade`,
   // `situacao` e `formato` (nao herda do pai). Faltando, da erro de validacao
   // (61 tipo / situacao invalida / formato obrigatorio). Formato da variacao = "S".
-  variacoes?: Array<{ nome: string; codigo?: string; tipo: "P"; unidade: "UN"; situacao: "A"; formato: "S"; variacao: { nome: string }; descricaoCurta?: string; descricaoComplementar?: string } & SharedFields>;
+  variacoes?: Array<{ nome: string; codigo?: string; tipo: "P"; unidade: "UN"; situacao: "A"; formato: "S"; variacao: { nome: string }; descricaoCurta?: string; descricaoComplementar?: string; midia?: { imagens: { imagensURL: { link: string }[] } } } & SharedFields>;
   [key: string]: unknown;
 }
 
@@ -152,6 +152,11 @@ export function buildBlingProductPayload(parent: ExportProduct, variations: Expo
       const childHtml = !parent.cloneParentData && child.aiGenerations[0]?.descriptionHtml
         ? normalizeDescriptionHtml(child.aiGenerations[0].descriptionHtml)
         : "";
+      // Imagens da variacao: as proprias (fotos proprias > IA aprovadas); se a
+      // variacao nao tiver foto, herda as do pai. Antes a variacao ia SEM imagem.
+      const childOwn = fromJsonString<string[]>(child.ownImages, []).filter((u) => typeof u === "string" && u.trim());
+      const childLinks = childOwn.length ? childOwn : approvedImageLinks(child.images);
+      const variationLinks = childLinks.length ? childLinks : links;
       return {
         nome: title,
         codigo: child.sku || undefined,
@@ -161,6 +166,7 @@ export function buildBlingProductPayload(parent: ExportProduct, variations: Expo
         formato: "S" as const,
         variacao: { nome: variationAttribute(child.originalName, parent.originalName) },
         ...(childHtml ? { descricaoCurta: childHtml, descricaoComplementar: childHtml } : {}),
+        ...(variationLinks.length ? { midia: { imagens: { imagensURL: variationLinks.map((link) => ({ link })) } } } : {}),
         ...sharedFields(child, payload.preco)
       };
     });
