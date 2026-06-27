@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { buildProductCopyPrompt, generateCopyWithAi } from "@/lib/ai-copy";
+import { buildProductCopyPrompt, generateCopyWithAi, observeProductPhotos } from "@/lib/ai-copy";
 import { pickDecisionCandidate, resolveAiReferenceUrls } from "@/lib/candidate-media";
 import { getCurrentProject } from "@/lib/project-context";
 import { prisma } from "@/lib/prisma";
@@ -56,13 +56,14 @@ export async function POST() {
       manualPhotoUrl: product.manualPhotoUrl,
       candidate: pickDecisionCandidate(product)
     });
+    const visualObservation = photoUrls.length ? await observeProductPhotos(product.originalName, photoUrls) : "";
     const prompt = buildProductCopyPrompt(
       product,
       "Gerar titulo SEO e descricao HTML para exportacao Bling apos revisao humana em lote.",
       undefined,
       variations.map((variation) => ({ sku: variation.sku, name: variation.originalName })),
       null,
-      { hasPhotos: photoUrls.length > 0 }
+      { visualObservation }
     );
     const aiGeneration = await prisma.aiGeneration.create({
       data: {
@@ -75,7 +76,7 @@ export async function POST() {
     await prisma.productReview.update({ where: { id: product.id }, data: { status: "ai_pending" } });
 
     try {
-      const result = await generateCopyWithAi(prompt, photoUrls);
+      const result = await generateCopyWithAi(prompt);
       await prisma.aiGeneration.update({
         where: { id: aiGeneration.id },
         data: {
@@ -127,20 +128,21 @@ export async function POST() {
         manualPhotoUrl: parent.manualPhotoUrl,
         candidate: pickDecisionCandidate(parent)
       });
+      const variationObservation = variationPhotoUrls.length ? await observeProductPhotos(variation.originalName, variationPhotoUrls) : "";
       const prompt = buildProductCopyPrompt(
         variation,
         "Gerar titulo SEO e descricao HTML da VARIACAO, herdando a fonte do produto pai.",
         undefined,
         [],
         parent,
-        { hasPhotos: variationPhotoUrls.length > 0 }
+        { visualObservation: variationObservation }
       );
       const aiGeneration = await prisma.aiGeneration.create({
         data: { productReviewId: variation.id, decisionId: parent.decisions[0]?.id || null, promptUsed: prompt, status: "ai_pending" }
       });
       await prisma.productReview.update({ where: { id: variation.id }, data: { status: "ai_pending" } });
       try {
-        const result = await generateCopyWithAi(prompt, variationPhotoUrls);
+        const result = await generateCopyWithAi(prompt);
         await prisma.aiGeneration.update({
           where: { id: aiGeneration.id },
           data: { titleSeo: result.titleSeo, descriptionHtml: result.descriptionHtml, rawResponse: result.rawResponse, status: "ai_generated" }

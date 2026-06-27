@@ -19,9 +19,11 @@ export function buildProductCopyPrompt(
   // Para VARIACAO: o PAI fornece a fonte (anuncio/decisao/atributos/descricao);
   // a planilha e o nome continuam vindo da propria variacao.
   inheritFrom?: ProductWithRelations | null,
-  // Quando ha FOTOS reais do produto anexadas (chamada multimodal): instrui a IA
-  // a "ver" o produto pra entender o que e - util quando so ha titulo, sem ML.
-  opts: { hasPhotos?: boolean } = {}
+  // visualObservation = descricao objetiva da FOTO real (passo 1 de visao, ver
+  // observeProductPhotos): a IA escreve usando isso como verdade fisica do
+  // produto, sem precisar reanalisar a imagem (que ela sub-presta atencao no
+  // prompt grande). hasPhotos = modo antigo (imagem anexada direto), fallback.
+  opts: { hasPhotos?: boolean; visualObservation?: string | null } = {}
 ) {
   const sourceProduct = inheritFrom ?? product;
   const decision = sourceProduct.decisions[0];
@@ -73,8 +75,10 @@ A descricao deve apresentar bem o produto, explicar como ele funciona e para que
       ? `\n\nESTE PRODUTO E UMA VARIACAO de "${inheritedFromName}". Use o anuncio/fonte do PAI (abaixo) como base do conteudo e gere a descricao ESPECIFICA desta variacao, destacando o diferencial que aparece no nome dela (ex.: cor, tamanho, voltagem). NAO liste as outras variacoes; descreva apenas esta.`
       : ""
   }${
-    opts.hasPhotos
-      ? `\n\nVoce TAMBEM recebe FOTOS reais do produto anexadas nesta mensagem. Observe-as com atencao para entender O QUE E o produto, seu formato, material aparente, partes/componentes visiveis e como ele e usado - especialmente quando o titulo for curto, generico ou ambiguo (ex.: so um codigo de fornecedor). Descreva combinando o que VE nas fotos com os dados da planilha, e APROVEITE como argumento as caracteristicas DISTINTIVAS claramente visiveis (material, construcao, reforço/trama, textura, acabamento, tipo de conexao) - isso enriquece a descricao sem inventar. NUNCA invente especificacoes que a foto nao mostra (voltagem, capacidade, medidas exatas, composicao interna, conteudo da caixa) nem a finalidade/aplicacao: a foto serve para ENTENDER e descrever melhor o produto, nao para criar ficha tecnica nem deduzir para que ele serve. Em qualquer conflito, a planilha vence.`
+    opts.visualObservation
+      ? `\n\nVoce recebe uma OBSERVACAO VISUAL CONFIRMADA, feita a partir da FOTO REAL do produto - e a verdade sobre o que ele E FISICAMENTE. Use-a para descrever com precisao o material, a construcao e as PARTES/MECANISMOS visiveis (ex.: trama/malha de reforço, gatilho/alavanca, punho, conexao rosqueada, ponta lisa) e aproveite essas caracteristicas concretas como argumento de venda, em vez de frases vazias como "estrutura robusta". MAS descreva a PECA, NAO o PROPOSITO: nao deduza a partir dela a finalidade/aplicacao (para que serve, em que veiculo/equipamento/sistema) nem a categoria, se nao estiverem na planilha/fonte. E nao acrescente partes, materiais ou caracteristicas fisicas que a observacao nao mencione.`
+      : opts.hasPhotos
+      ? `\n\nVoce TAMBEM recebe FOTOS reais do produto anexadas nesta mensagem. Observe-as para entender O QUE E o produto e descreva as partes claramente visiveis (material, construcao, conexao, mecanismo), sem inventar a finalidade/aplicacao nem specs que a foto nao mostra.`
       : ""
   }
 
@@ -142,7 +146,11 @@ observacao_operador=${decision?.operatorNote ?? ""}
 
 Dados da planilha:
 ${JSON.stringify(sheetForPrompt, null, 2)}
-
+${
+  opts.visualObservation
+    ? `\nObservacao visual confirmada da foto (o que o produto E fisicamente; nao indica finalidade):\n${opts.visualObservation}\n`
+    : ""
+}
 Variacoes deste produto (opcoes disponiveis, cite-as na descricao geral quando houver):
 ${hasVariations ? variationLabels.map((label) => `- ${label}`).join("\n") : "Produto sem variacoes."}
 
@@ -178,6 +186,52 @@ ${currentCopy?.titleSeo || currentCopy?.descriptionHtml ? JSON.stringify(current
 
 Instrucao do operador para esta geracao:
 ${instruction || "Sem instrucao adicional."}`;
+}
+
+// PASSO 1 (visao): olha a(s) foto(s) com um prompt CURTO e focado e devolve uma
+// descricao objetiva do que o produto E fisicamente (material, construcao, partes
+// visiveis). Necessario porque, no prompt grande de copy, o modelo sub-presta
+// atencao na imagem e fabrica caracteristicas - aqui a imagem e o unico foco.
+// Best-effort: erro/timeout -> "" (a copy cai no modo so-texto).
+export async function observeProductPhotos(productName: string, photoUrls: string[]): Promise<string> {
+  const apiKey = process.env.AI_API_KEY;
+  if (!apiKey) return "";
+  const baseUrl = (process.env.AI_BASE_URL || "https://openrouter.ai/api/v1").replace(/\/$/, "");
+  const model = process.env.AI_MODEL || "google/gemini-3-flash-preview";
+  const photos = photoUrls.filter((url) => typeof url === "string" && /^(https?:|data:)/i.test(url)).slice(0, 4);
+  if (!photos.length) return "";
+
+  const instruction = `Voce ve a foto de um produto cujo nome no fornecedor e: "${productName}". Descreva OBJETIVAMENTE e SOMENTE o que a foto mostra, em ate 5 itens curtos: tipo de objeto; material aparente (plastico/borracha/metal/textil...); textura/construcao (parede lisa? trama/malha trançada? estriado?); cor; partes e mecanismos visiveis (gatilho/alavanca, punho, conexao rosqueada, ponta lisa, botao, tampa, valvula). Se nao tiver certeza de algo, escreva "indeterminado". NAO diga para que o produto serve nem em que veiculo/sistema se usa.`;
+
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 30_000);
+  try {
+    const response = await fetch(`${baseUrl}/chat/completions`, {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        authorization: `Bearer ${apiKey}`,
+        "HTTP-Referer": process.env.APP_BASE_URL || "http://localhost:3000",
+        "X-Title": "Central Visual de Curadoria Mercado Livre"
+      },
+      body: JSON.stringify({
+        model,
+        messages: [
+          { role: "user", content: [{ type: "text", text: instruction }, ...photos.map((url) => ({ type: "image_url", image_url: { url } }))] }
+        ],
+        temperature: 0.1,
+        max_tokens: 300
+      }),
+      signal: controller.signal
+    });
+    if (!response.ok) return "";
+    const raw = await response.json();
+    return String(raw.choices?.[0]?.message?.content ?? "").trim();
+  } catch {
+    return "";
+  } finally {
+    clearTimeout(timeout);
+  }
 }
 
 export async function generateCopyWithAi(prompt: string, photoUrls: string[] = []) {

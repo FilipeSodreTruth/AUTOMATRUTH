@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { buildProductCopyPrompt, generateCopyWithAi } from "@/lib/ai-copy";
+import { buildProductCopyPrompt, generateCopyWithAi, observeProductPhotos } from "@/lib/ai-copy";
 import { pickDecisionCandidate, resolveAiReferenceUrls } from "@/lib/candidate-media";
 import { prisma } from "@/lib/prisma";
 
@@ -51,6 +51,8 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
     manualPhotoUrl: photoSource.manualPhotoUrl,
     candidate: pickDecisionCandidate(photoSource)
   });
+  // Passo 1 (visao): "olha" a foto antes de escrever (best-effort).
+  const visualObservation = photoUrls.length ? await observeProductPhotos(product.originalName, photoUrls) : "";
 
   const prompt = buildProductCopyPrompt(
     product,
@@ -61,7 +63,7 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
     },
     variations.map((variation) => ({ sku: variation.sku, name: variation.originalName })),
     inheritFrom,
-    { hasPhotos: photoUrls.length > 0 }
+    { visualObservation }
   );
 
   const aiGeneration = await prisma.aiGeneration.create({
@@ -76,7 +78,7 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
   await prisma.productReview.update({ where: { id }, data: { status: "ai_pending" } });
 
   try {
-    const result = await generateCopyWithAi(prompt, photoUrls);
+    const result = await generateCopyWithAi(prompt);
     const updated = await prisma.aiGeneration.update({
       where: { id: aiGeneration.id },
       data: {
