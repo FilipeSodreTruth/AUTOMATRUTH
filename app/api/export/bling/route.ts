@@ -25,19 +25,21 @@ const INCLUDE = {
 };
 
 async function buildCsvResponse(user: SessionUser | null, project: Project, ids?: string[]) {
+  const hasSelection = Boolean(ids && ids.length);
   const exportableProducts = await prisma.productReview.findMany({
     where: {
       projectId: project.id,
       relationType: { not: "variation" },
-      ...(ids && ids.length ? { id: { in: ids } } : {}),
-      OR: EXPORTABLE_OR
+      // SELECAO (caixinhas): baixa exatamente os selecionados, MESMO sem titulo/
+      // descricao (pedido do Filipe). "Baixar tudo" (sem selecao): so os prontos.
+      ...(hasSelection ? { id: { in: ids } } : { OR: EXPORTABLE_OR })
     },
     include: INCLUDE,
     orderBy: { createdAt: "asc" }
   });
 
-  if (ids && ids.length && !exportableProducts.length) {
-    return new Response("Nenhum dos produtos selecionados esta pronto para exportar (gere a descricao primeiro).", { status: 400 });
+  if (hasSelection && !exportableProducts.length) {
+    return new Response("Nenhum produto valido na selecao (variacoes baixam junto do pai).", { status: 400 });
   }
 
   const parentSkus = exportableProducts.map((product) => product.sku).filter((sku): sku is string => Boolean(sku));

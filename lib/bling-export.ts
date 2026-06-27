@@ -110,10 +110,10 @@ export function buildBlingRow(product: ExportProduct, parentPrice: unknown = "",
   const decision = product.decisions[0];
   const relationType = product.relationType || sheet.RelationType || "";
   const isVariation = relationType === "variation";
-  // Produto "pulado" (sem titulo/descricao de IA) vai pro Bling marcado p/ revisao:
-  // prefixo REVISAR no nome + descricao placeholder. Variacao nao recebe o prefixo
-  // (a coluna Descricao dela e o atributo Cor/Tamanho).
-  const needsReview = !ai?.titleSeo && !isVariation;
+  // Produto PULADO (status ignored_ml, sem titulo/descricao) vai marcado p/ revisao:
+  // prefixo REVISAR no nome + descricao placeholder. Variacao nao recebe (a coluna
+  // Descricao dela e o atributo). Produto so-sem-IA baixado normal sai com nome limpo.
+  const needsReview = !ai?.titleSeo && !isVariation && product.status === "ignored_ml";
   const title = needsReview ? `REVISAR - ${product.originalName || "Produto"}` : ai?.titleSeo || product.originalName;
   const REVIEW_TEXT = "REVISAR: produto enviado sem titulo e descricao definidos. Preencher antes de publicar.";
   const description = ai?.descriptionHtml ? normalizeDescriptionHtml(ai.descriptionHtml) : needsReview ? REVIEW_TEXT : "";
