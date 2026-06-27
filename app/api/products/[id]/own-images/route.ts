@@ -4,6 +4,7 @@ import { canAccessProject } from "@/lib/project-context";
 import { prisma } from "@/lib/prisma";
 import { getSessionUser } from "@/lib/session";
 import { uploadImage } from "@/lib/supabase-storage";
+import { fetchImageBytes, normalizeImageUrl } from "@/lib/image-rehost";
 
 async function ensureAccess(productId: string) {
   const user = await getSessionUser();
@@ -49,9 +50,17 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
       }
     } else {
       const body = await request.json().catch(() => ({}));
-      const url = String(body?.url || "").trim();
+      const url = normalizeImageUrl(String(body?.url || ""));
       if (!/^https?:\/\//i.test(url)) return NextResponse.json({ ok: false, error: "Informe um link de imagem valido." }, { status: 400 });
-      images.push(url);
+      // Baixa e re-hospeda no Supabase (resolve Drive); se falhar, guarda o link cru.
+      const fetched = await fetchImageBytes(url);
+      if (fetched) {
+        const path = `${projectId}/${id}/own/${Date.now()}.${fetched.ext}`;
+        const up = await uploadImage(path, fetched.bytes, fetched.contentType);
+        images.push(up.publicUrl);
+      } else {
+        images.push(url);
+      }
     }
 
     // Subir fotos proprias garante o modo "minhas fotos" ligado (robo pula).

@@ -32,6 +32,7 @@ export function OwnImagesPanel({
   const [busy, setBusy] = useState(false);
   const [dragging, setDragging] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [url, setUrl] = useState("");
   // Reordenar por arrastar: indice sendo arrastado e indice sob o cursor.
   const [dragIndex, setDragIndex] = useState<number | null>(null);
   const [overIndex, setOverIndex] = useState<number | null>(null);
@@ -54,6 +55,29 @@ export function OwnImagesPanel({
       router.refresh();
     } catch (e) {
       setError(e instanceof Error ? e.message : "Falha no upload.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function addUrl() {
+    const link = url.trim();
+    if (!link) return;
+    setBusy(true);
+    setError(null);
+    try {
+      const res = await fetch(`/api/products/${productId}/${endpoint}`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ url: link })
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.ok) throw new Error(data.error || "Falha ao salvar o link.");
+      setImages(data.images);
+      setUrl("");
+      router.refresh();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Falha ao salvar o link.");
     } finally {
       setBusy(false);
     }
@@ -215,6 +239,19 @@ export function OwnImagesPanel({
             {busy ? <Loader2 size={18} className="animate-spin text-slate-500" /> : <ImageUp size={18} className="text-slate-500" />}
             <span className="text-sm font-medium text-slate-700">Arraste as fotos aqui ou clique para escolher (várias de uma vez)</span>
             <span className="text-xs text-slate-400">PNG, JPG ou WEBP</span>
+          </div>
+          <div className="mt-2 flex flex-wrap items-center gap-2">
+            <span className="text-xs text-slate-400">ou cole um link (Drive, etc.):</span>
+            <input
+              value={url}
+              onChange={(e) => setUrl(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") addUrl();
+              }}
+              placeholder="https://..."
+              className="h-9 min-w-0 flex-1 rounded-md border border-slate-200 px-2 text-sm focus:border-teal-400 focus:outline-none"
+            />
+            <Button variant="secondary" onClick={addUrl} disabled={busy || !url.trim()}>Salvar link</Button>
           </div>
           {error && <p className="mt-2 text-sm font-medium text-red-600">{error}</p>}
         </div>
