@@ -133,7 +133,19 @@ export function ProductImagesSection({
             />
           ) : (
             <>
-              {showReference && <ProductReferencePhotoPanel productId={productId} initialUrl={referenceInitialUrl} />}
+              {showReference ? (
+                <ProductReferencePhotoPanel productId={productId} initialUrl={referenceInitialUrl} />
+              ) : referenceInitialUrl ? (
+                // Foto definida na aba Descricao - mostra aqui (so leitura) pra confirmar
+                // que e a referencia da geracao. Trocar so na aba Descricao (1 foto so).
+                <div className="flex items-center gap-3 rounded-lg border border-slate-200 bg-slate-50 p-3">
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img src={referenceInitialUrl} alt="referência" className="h-16 w-16 rounded-md border border-slate-200 object-contain" />
+                  <p className="text-xs text-slate-600">
+                    Foto definida na aba <strong>Descrição</strong>. A IA vai gerar as 4 imagens a partir dela. Para trocar, volte na aba Descrição.
+                  </p>
+                </div>
+              ) : null}
               {referencePhotos.length > 1 && (
                 <ReferencePhotoPicker productId={productId} photos={referencePhotos} initialSelected={referenceSelected} />
               )}
