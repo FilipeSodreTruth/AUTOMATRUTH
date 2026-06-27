@@ -2,10 +2,11 @@
 
 Data: 2026-06-15 - inclui migracao para Supabase/Postgres, grade editavel de importacao, o **pipeline de imagens IA (Codex) completo** (gerar em lote -> Supabase Storage -> galeria de revisao, multi-usuario) e melhorias de curadoria (modal de texto em 3 colunas, navegacao livre, sticky da planilha, dedup de candidatos, filtro de status no dashboard) + regras do export Bling (Unidade UN, sem categoria)
 
-## DEPLOY PENDENTE (fim da sessao 2026-06-25)
-1. **EasyPanel -> Implantar** (aplica TODAS as migrations no boot via `prisma migrate deploy`). Migrations novas acumuladas (jun/22-25): `20260622170000_product_reference_photos`, `20260622180000_project_bling_tag`, `20260622190000_product_image_gen_approved`, `20260622200000_product_image_rejection_reason`, `20260623120000_product_ai_reference_images`, `20260623150000_sourcing`, `20260623170000_product_image_gen_error`, `20260625120000_sourcing_row`. (Todas aplicam sozinhas; nenhuma manual.)
-2. **`git pull` no PC do ROBO de imagens** - varias mudancas estao nos scripts (`scripts/codex-image-*.mjs`): deteccao de bloqueio de IP (Harry Potter/Disney), diretor de arte, fotos de referencia, mini-prompt de correcao. Sem o pull, o robo nao tem esses comportamentos.
-3. Repo ainda PUBLICO no GitHub (tornar privado - pendencia antiga).
+## DEPLOY PENDENTE (atualizado 2026-06-27)
+1. **EasyPanel -> Implantar** o ultimo commit. Sessoes de jun/26-27 (Bling export, extensao, /up, re-lookup, mapa por projeto) **NAO trouxeram migration nova** - a ultima foi `20260625120000_sourcing_row` (ja aplicada nos deploys recentes que o Filipe fez ao testar Bling/up/extensao). So implantar o codigo.
+2. **Recarregar a EXTENSAO no PC** (`git pull` + `chrome://extensions` recarregar, OU re-baixar o .zip): esta na **v2.1.4** (auto-captura Shopee com galeria correta + multiplas fotos + auto-refresh). Sem recarregar, fica na versao velha.
+3. **`git pull` no PC do ROBO de imagens** - mudancas nos scripts `scripts/codex-image-*.mjs` (deteccao de bloqueio de IP, diretor de arte, fotos de referencia, mini-prompt de correcao).
+4. Repo ainda PUBLICO no GitHub (tornar privado - pendencia antiga).
 
 ## Sessao 2026-06-26 (Export Bling por selecao + variacoes no Bling + link /up/ + plano Shopee)
 
