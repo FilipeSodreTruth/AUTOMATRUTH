@@ -188,6 +188,7 @@
       title: source.title || "",
       description: source.description,
       thumbnail: source.thumbnail || "",
+      images: source.images || [],
       attributes: source.attributes || []
     });
   }
@@ -206,7 +207,8 @@
       if (item && item.name) {
         const price = Number(item.price ?? item.price_min ?? 0) / 100000;
         const sold = Number(item.historical_sold ?? item.sold ?? 0) || 0;
-        const imgs = Array.isArray(item.images) ? item.images : [];
+        const imgs = Array.isArray(item.images) ? item.images.slice() : [];
+        if (item.image && imgs.indexOf(item.image) === -1) imgs.unshift(item.image);
         const imgUrl = (hash) => `https://down-br.img.susercontent.com/file/${hash}`;
         const attributes = [];
         if (price > 0) attributes.push({ label: "Preco", value: `R$ ${price.toFixed(2)}` });
@@ -323,6 +325,7 @@
   function renderPreview(target, panel, source) {
     const description = source.description || "";
     const attributes = source.attributes || [];
+    const images = source.images || [];
     panel.root.style.display = "block";
     panel.body.innerHTML = "";
 
@@ -333,16 +336,17 @@
       panel.body.appendChild(titleEl);
     }
 
-    // Resumo do que foi capturado (preco/vendidos/atributos) quando ha.
-    if (attributes.length) {
+    // Resumo do que foi capturado (fotos/preco/vendidos/atributos).
+    if (attributes.length || images.length) {
       const chips = document.createElement("div");
       chips.style.cssText = "font:600 11px Arial,sans-serif;color:#93c5fd;margin-bottom:6px;line-height:1.5;";
       const key = attributes.find((a) => /preco|preço/i.test(a.label));
       const sold = attributes.find((a) => /vendid/i.test(a.label));
       const bits = [];
+      bits.push(`${images.length} foto(s)`);
       if (key) bits.push(key.value);
       if (sold) bits.push(`${sold.value} vendidos`);
-      bits.push(`${attributes.length} atributo(s)`);
+      if (attributes.length) bits.push(`${attributes.length} atributo(s)`);
       chips.textContent = bits.join(" · ");
       panel.body.appendChild(chips);
     }

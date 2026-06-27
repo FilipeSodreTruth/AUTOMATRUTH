@@ -1,6 +1,7 @@
 import { notFound, redirect } from "next/navigation";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { AppShell } from "@/components/AppShell";
+import { CaptureRefresh } from "@/components/CaptureRefresh";
 import { StatusBadge } from "@/components/Badges";
 import { canAccessProject } from "@/lib/project-context";
 import { getSessionUser } from "@/lib/session";
@@ -302,6 +303,7 @@ export default async function ProductReviewPage({ params }: { params: Promise<{ 
 
   return (
     <AppShell>
+      <CaptureRefresh />
       <div className="mb-6">
         <h1 className="text-2xl font-bold">{product.originalName}</h1>
         <p className="mt-1 text-sm text-slate-600">SKU {product.sku ?? "-"} · Row ID {product.rowId}</p>
