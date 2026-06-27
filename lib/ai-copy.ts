@@ -27,9 +27,12 @@ export function buildProductCopyPrompt(
 ) {
   const sourceProduct = inheritFrom ?? product;
   const decision = sourceProduct.decisions[0];
+  // So considera o anuncio se foi CONFIRMADO pelo usuario (decision.candidateId).
+  // Sugestao NAO confirmada nao entra na descricao - pode ser match fuzzy errado
+  // (ex.: mangueira casada com "conexao de ar quente" so pelo titulo).
   const candidate = decision?.candidateId
     ? sourceProduct.candidates.find((item) => item.id === decision.candidateId)
-    : sourceProduct.candidates[0];
+    : null;
   const inheritedFromName = inheritFrom ? inheritFrom.originalName : "";
   const sheet = fromJsonString<Record<string, unknown>>(product.rawSpreadsheetData, {});
   // Nao enviar URLs (LinkAnuncio/product_link) pra IA: ela minerava o slug da URL

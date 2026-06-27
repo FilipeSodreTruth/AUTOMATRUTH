@@ -15,12 +15,10 @@ export function pickDecisionCandidate(source: {
 }
 
 // Foto(s) que a DESCRICAO deve usar, com a prioridade CORRETA:
-// 1) fotos proprias; 2) candidato CONFIRMADO; 3) foto MANUAL do usuario;
-// 4) candidato sugerido (topo) - so como ultimo recurso.
-// O bug que isto corrige: uma sugestao NAO confirmada (match fuzzy errado, ex.:
-// uma mangueira trançada casada com "Conexao C/ Registro Ar Quente") tinha
-// prioridade sobre a foto que o usuario subiu de proposito -> a IA descrevia a
-// foto errada. Foto manual = escolha explicita do usuario, vence a sugestao.
+// 1) fotos proprias; 2) candidato CONFIRMADO; 3) foto MANUAL do usuario.
+// Sugestao de anuncio NAO confirmada NAO entra (pode ser match fuzzy errado, ex.:
+// uma mangueira trançada casada com "Conexao C/ Registro Ar Quente"). So o que o
+// usuario escolheu/confirmou vira fonte da descricao; sem isso, usa so a planilha.
 export function resolveCopyPhotoUrls(source: {
   decisions: ReviewDecision[];
   candidates: MercadoLivreCandidate[];
@@ -33,17 +31,13 @@ export function resolveCopyPhotoUrls(source: {
   const confirmed = decision?.candidateId
     ? source.candidates.find((item) => item.id === decision.candidateId) ?? null
     : null;
-  const primary = resolveAiReferenceUrls({
+  return resolveAiReferenceUrls({
     aiReferenceSource: source.aiReferenceSource,
     aiReferenceImages: source.aiReferenceImages,
     referencePhotoUrls: source.referencePhotoUrls,
     manualPhotoUrl: source.manualPhotoUrl,
     candidate: confirmed
   });
-  if (primary.length) return primary;
-  // Sem proprias, sem confirmado e sem manual: cai na sugestao do topo.
-  const top = source.candidates[0];
-  return top ? candidateImageUrls(top) : [];
 }
 
 // O ML costuma devolver imagem em http:// (campo thumbnail/url). O app roda em
