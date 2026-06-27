@@ -3,6 +3,7 @@ import { verifyToken } from "@/lib/auth-token";
 import { resolveAiReferenceUrls } from "@/lib/candidate-media";
 import { fromJsonString } from "@/lib/json";
 import { prisma } from "@/lib/prisma";
+import { requestedSlots } from "@/lib/image-roles";
 
 export const dynamic = "force-dynamic";
 
@@ -28,6 +29,8 @@ export async function GET(request: NextRequest) {
   if (payload?.scope !== "robot" || !payload.projectId) {
     return NextResponse.json({ ok: false, error: "Token do robo invalido." }, { status: 401 });
   }
+
+  const allowedSlots = new Set(requestedSlots(request.nextUrl.searchParams.get("roles"), request.nextUrl.searchParams.get("slots")));
 
   const products = await prisma.productReview.findMany({
     where: { projectId: payload.projectId, relationType: { not: "variation" } },
@@ -63,7 +66,7 @@ export async function GET(request: NextRequest) {
         })
         .map((i) => i.slot)
     );
-    const missingSlots = ALL_SLOTS.filter((s) => !blocked.has(s));
+    const missingSlots = ALL_SLOTS.filter((s) => !blocked.has(s) && allowedSlots.has(s));
     if (missingSlots.length === 0) continue; // todas as 4 ja existem -> nada a fazer
 
     const latestDecision = product.decisions[0];
