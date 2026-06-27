@@ -12,6 +12,8 @@ const EXPORTABLE_OR = [
   { status: "ai_generated" },
   { status: "ai_approved" },
   { status: "ready_to_export" },
+  // Produtos PULADOS (sem info p/ titulo/descricao): vao com "REVISAR" no nome.
+  { status: "ignored_ml" },
   { aiGenerations: { some: { status: { in: ["ai_generated", "ai_approved"] } } } }
 ];
 

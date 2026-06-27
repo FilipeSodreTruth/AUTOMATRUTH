@@ -126,8 +126,13 @@ export interface BlingProductPayload {
 export function buildBlingProductPayload(parent: ExportProduct, variations: ExportProduct[] = []): BlingProductPayload {
   const sheet = fromJsonString<Record<string, any>>(parent.rawSpreadsheetData, {});
   const ai = parent.aiGenerations[0];
-  const title = (ai?.titleSeo || parent.originalName || "Produto").trim().slice(0, 120);
-  const html = ai?.descriptionHtml ? normalizeDescriptionHtml(ai.descriptionHtml) : "";
+  // Produto "pulado" (sem titulo/descricao de IA) vai pro Bling marcado p/ revisao:
+  // prefixo REVISAR no nome (facil de achar/filtrar no Bling) + descricao placeholder.
+  const needsReview = !ai?.titleSeo;
+  const baseTitle = (ai?.titleSeo || parent.originalName || "Produto").trim();
+  const title = (needsReview ? `REVISAR - ${baseTitle}` : baseTitle).slice(0, 120);
+  const REVIEW_HTML = "<p>REVISAR: produto enviado sem titulo e descricao definidos. Preencher antes de publicar.</p>";
+  const html = ai?.descriptionHtml ? normalizeDescriptionHtml(ai.descriptionHtml) : needsReview ? REVIEW_HTML : "";
   const marca = String(firstFilled(parent.brand, sheet["Marca do produto"], sheet.Marca) ?? "").trim();
   // Fotos proprias ("Ja tenho minhas fotos") tem prioridade; senao, as aprovadas da IA.
   const own = fromJsonString<string[]>(parent.ownImages, []).filter((u) => typeof u === "string" && u.trim());

@@ -21,6 +21,9 @@ const EXPORTABLE_WHERE = {
     { status: "ai_generated" },
     { status: "ai_approved" },
     { status: "ready_to_export" },
+    // Produtos PULADOS (sem info p/ titulo/descricao): exportaveis tambem, vao pro
+    // Bling marcados com "REVISAR" no nome (ver buildBlingProductPayload).
+    { status: "ignored_ml" },
     { aiGenerations: { some: { status: { in: ["ai_generated", "ai_approved"] } } } }
   ]
 };
