@@ -473,7 +473,7 @@ export function DashboardProductGrid({ products }: { products: ProductWithDecisi
         </div>
       )}
       <div className="overflow-auto">
-        <table className="w-full min-w-[1120px] text-left text-sm">
+        <table className="w-full min-w-[1000px] text-left text-sm">
           <thead className="border-b border-slate-200 bg-slate-50 text-xs uppercase text-slate-500">
             <tr>
               <th className="w-10 px-3 py-3">
@@ -548,7 +548,7 @@ export function DashboardProductGrid({ products }: { products: ProductWithDecisi
               <th className="px-4 py-3">Confianca</th>
               <th className="px-4 py-3">Anuncio sugerido</th>
               <th className="px-4 py-3">Texto</th>
-              <th className="px-4 py-3 text-right">Acao</th>
+              <th className="sticky right-0 z-20 bg-slate-50 px-4 py-3 text-right shadow-[-6px_0_6px_-6px_rgba(15,23,42,0.12)]">Acao</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-100">
@@ -580,7 +580,7 @@ export function DashboardProductGrid({ products }: { products: ProductWithDecisi
                     : "";
 
               return (
-                <tr key={product.id} className={`align-top hover:bg-slate-50/70 ${selectedIds.has(product.id) ? "bg-blue-50/40" : ""}`}>
+                <tr key={product.id} className={`group align-top hover:bg-slate-50/70 ${selectedIds.has(product.id) ? "bg-blue-50/40" : ""}`}>
                   <td className="px-3 py-3">
                     <input
                       type="checkbox"
@@ -653,7 +653,7 @@ export function DashboardProductGrid({ products }: { products: ProductWithDecisi
                     <ConfidenceBadge level={product.confidenceLevel} title={confidenceReason(product)} />
                   </td>
                   <td className="px-4 py-3">
-                    <div className="flex max-w-[340px] items-center gap-3">
+                    <div className="flex max-w-[240px] items-center gap-3">
                       <div className="flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-md border border-slate-200 bg-white">
                         {imageUrl ? <img className="h-full w-full object-cover" src={imageUrl} alt="" /> : <ImageOff size={16} className="text-slate-400" />}
                       </div>
@@ -678,7 +678,11 @@ export function DashboardProductGrid({ products }: { products: ProductWithDecisi
                       <span className="text-xs text-slate-400">Pendente</span>
                     )}
                   </td>
-                  <td className="px-4 py-3 text-right">
+                  <td
+                    className={`sticky right-0 px-4 py-3 text-right shadow-[-6px_0_6px_-6px_rgba(15,23,42,0.12)] group-hover:bg-slate-50 ${
+                      selectedIds.has(product.id) ? "bg-blue-50" : "bg-white"
+                    }`}
+                  >
                     <LinkButton href={`/products/${product.id}`}>{linkedCandidate ? "Trocar" : "Revisar"}</LinkButton>
                   </td>
                   {activeModalId === product.id && (
