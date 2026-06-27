@@ -25,6 +25,7 @@
 //   --interval   segundos entre as checagens no modo vigia (padrao 30)
 //   --dry        lista os pendentes e nao gera nada
 //   --engine     codex-exec (padrao) | image-gen (leve, usa image_gen.py edit)
+//   --roles      filtra por papel: photographic (so 1/4) | text | vazio (os 4)
 
 import { writeFileSync, readFileSync, mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -53,6 +54,7 @@ const watch = Boolean(args.watch);
 const interval = Math.max(5, Number(args.interval || 30));
 const dry = Boolean(args.dry);
 const engine = String(args.engine || "codex-exec"); // codex-exec (atual) | image-gen (leve)
+const roles = String(args.roles || ""); // ex.: "photographic" (recomendado para o robo local)
 
 if (!baseUrl || !token) {
   console.error("ERRO: informe --base-url e --token (ou ROBOT_BASE_URL/ROBOT_TOKEN no ambiente).");
@@ -261,7 +263,8 @@ async function processProduct(product) {
 
 // Roda um ciclo: busca pendentes e processa. Devolve quantos havia.
 async function runCycle() {
-  const pendRes = await fetch(`${baseUrl}/api/images/pending?${q}`);
+  const rolesQ = roles ? `&roles=${encodeURIComponent(roles)}` : "";
+  const pendRes = await fetch(`${baseUrl}/api/images/pending?${q}${rolesQ}`);
   const pend = await pendRes.json().catch(() => ({}));
   if (!pendRes.ok || !pend.ok) {
     const msg = `ERRO ao buscar pendentes (${pendRes.status}): ${pend.error || "resposta invalida"}`;
