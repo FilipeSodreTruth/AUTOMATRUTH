@@ -1,0 +1,35 @@
+export type ImageRole = "photographic" | "text";
+
+// Ordem canonica dos 4 slots (mesma do robo / codex-image-lib).
+export const ALL_SLOTS = ["1-fundo-branco", "2-especificacoes", "3-avaliacoes", "4-ambientada"] as const;
+
+export const IMAGE_ROLES: Record<string, ImageRole> = {
+  "1-fundo-branco": "photographic",
+  "4-ambientada": "photographic",
+  "2-especificacoes": "text",
+  "3-avaliacoes": "text",
+};
+
+export const ROLE_DEFAULTS: Record<ImageRole, { model: string; quality: string }> = {
+  photographic: { model: "gpt-image-2", quality: "medium" },
+  text: { model: "gpt-image-1-mini", quality: "medium" },
+};
+
+export const PHOTOGRAPHIC_SLOTS = ALL_SLOTS.filter((s) => IMAGE_ROLES[s] === "photographic");
+export const TEXT_SLOTS = ALL_SLOTS.filter((s) => IMAGE_ROLES[s] === "text");
+
+export function slotRole(slot: string): ImageRole | null {
+  return IMAGE_ROLES[slot] ?? null;
+}
+
+// Resolve o filtro de slots do /pending. Sem filtro = os 4 (compat). Por papeis
+// (csv de "photographic"/"text") ou por slots explicitos (csv). Sempre devolve na
+// ordem canonica e sem invalidos.
+export function requestedSlots(rolesParam?: string | null, slotsParam?: string | null): string[] {
+  const explicit = String(slotsParam || "").split(",").map((s) => s.trim()).filter(Boolean);
+  if (explicit.length) return ALL_SLOTS.filter((s) => explicit.includes(s));
+
+  const roles = String(rolesParam || "").split(",").map((s) => s.trim().toLowerCase()).filter(Boolean);
+  if (!roles.length) return [...ALL_SLOTS];
+  return ALL_SLOTS.filter((s) => roles.includes(IMAGE_ROLES[s]));
+}
