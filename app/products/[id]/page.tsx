@@ -247,7 +247,7 @@ export default async function ProductReviewPage({ params }: { params: Promise<{ 
         {orderedCandidates.map((candidate) => (
           <MercadoLivreCandidateCard key={candidate.id} productId={product.id} candidate={candidate} linked={candidate.id === linkedCandidate?.id} productGtin={product.gtin} linkIds={linkIds} />
         ))}
-        {orderedCandidates.length === 0 && <div className="rounded-lg border border-slate-200 bg-white p-8 text-center text-sm text-slate-500">Nenhum candidato recebido do n8n.</div>}
+        {orderedCandidates.length === 0 && <div className="rounded-lg border border-slate-200 bg-white p-8 text-center text-sm text-slate-500">Nenhum anúncio encontrado no Mercado Livre para este produto. Você pode buscar por link/capturar pela extensão, ou seguir só com a planilha e suas fotos.</div>}
       </div>
     </section>
   );
