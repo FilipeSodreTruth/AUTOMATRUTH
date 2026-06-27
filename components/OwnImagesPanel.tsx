@@ -14,7 +14,8 @@ export function OwnImagesPanel({
   embedded = false,
   endpoint = "own-images",
   title,
-  description
+  description,
+  defaultOpen = false
 }: {
   productId: string;
   initial: string[];
@@ -22,11 +23,12 @@ export function OwnImagesPanel({
   endpoint?: string;
   title?: string;
   description?: React.ReactNode;
+  defaultOpen?: boolean;
 }) {
   const router = useRouter();
   const fileRef = useRef<HTMLInputElement>(null);
   const [images, setImages] = useState<string[]>(initial);
-  const [open, setOpen] = useState(embedded || initial.length > 0);
+  const [open, setOpen] = useState(embedded || defaultOpen || initial.length > 0);
   const [busy, setBusy] = useState(false);
   const [dragging, setDragging] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -118,7 +120,7 @@ export function OwnImagesPanel({
       {!embedded && (
         <button type="button" onClick={() => setOpen((v) => !v)} className="flex w-full items-center gap-2 text-left">
           <ImageUp size={18} className="text-slate-500" />
-          <h2 className="mr-auto text-base font-semibold">{title ?? "Já tenho minhas fotos"} {images.length > 0 ? `(${images.length})` : "(pular IA)"}</h2>
+          <h2 className="mr-auto text-base font-semibold">{title ?? "Já tenho minhas fotos"} {images.length > 0 ? `(${images.length})` : title ? "" : "(pular IA)"}</h2>
           <ChevronDown size={18} className={`text-slate-400 transition-transform ${open ? "rotate-180" : ""}`} />
         </button>
       )}

@@ -11,7 +11,7 @@ import { ProductReviewTabs } from "@/components/ProductReviewTabs";
 import { ManualMlLinkPanel } from "@/components/ManualMlLinkPanel";
 import { ManualDescriptionPanel } from "@/components/ManualDescriptionPanel";
 import { ProductAiPanel } from "@/components/ProductAiPanel";
-import { ProductReferencePhotoPanel } from "@/components/ProductReferencePhotoPanel";
+import { OwnImagesPanel } from "@/components/OwnImagesPanel";
 import { ProductImagesSection } from "@/components/ProductImagesSection";
 import { ProductPhotoGptButton } from "@/components/ProductPhotoGptButton";
 import { ProductSheetDataPanel } from "@/components/ProductSheetDataPanel";
@@ -381,7 +381,19 @@ export default async function ProductReviewPage({ params }: { params: Promise<{ 
             descricao={
               <>
                 {!linkedCandidate && (
-                  <ProductReferencePhotoPanel productId={product.id} initialUrl={product.manualPhotoUrl} forCopy />
+                  <OwnImagesPanel
+                    productId={product.id}
+                    endpoint="ai-reference-images"
+                    defaultOpen
+                    initial={aiReferenceImages}
+                    title="Fotos do produto"
+                    description={
+                      <>
+                        Sem anúncio do ML vinculado. Suba <strong>uma ou mais fotos</strong> do produto: a IA usa pra{" "}
+                        <strong>entender o que é</strong> (descrição mais fiel) e também pra <strong>gerar as imagens</strong> a partir delas. As mesmas fotos aparecem na aba Imagens.
+                      </>
+                    }
+                  />
                 )}
                 <ProductAiPanel
                   productId={product.id}
@@ -408,7 +420,7 @@ export default async function ProductReviewPage({ params }: { params: Promise<{ 
                 referenceInitialUrl={product.manualPhotoUrl}
                 referencePhotos={photoImageUrls}
                 referenceSelected={fromJsonString<string[]>(product.referencePhotoUrls, [])}
-                hasGallery={Boolean(linkedCandidate || product.manualPhotoUrl || product.images.length > 0)}
+                hasGallery={Boolean(linkedCandidate || product.manualPhotoUrl || product.images.length > 0 || aiReferenceImages.length > 0)}
                 galleryImages={product.images.map((image) => ({
                   slot: image.slot,
                   label: image.label,
