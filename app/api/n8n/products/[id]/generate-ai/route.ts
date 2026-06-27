@@ -53,6 +53,9 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
   });
   // Passo 1 (visao): "olha" a foto antes de escrever (best-effort).
   const visualObservation = photoUrls.length ? await observeProductPhotos(product.originalName, photoUrls) : "";
+  // Se ha foto mas a visao falhou (vazio), NAO escreve as cegas: manda a imagem
+  // direto pro copy (modo multimodal antigo) - melhor que inventar do nome.
+  const fallbackPhotos = photoUrls.length && !visualObservation ? photoUrls : [];
 
   const prompt = buildProductCopyPrompt(
     product,
@@ -63,7 +66,7 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
     },
     variations.map((variation) => ({ sku: variation.sku, name: variation.originalName })),
     inheritFrom,
-    { visualObservation }
+    { visualObservation, hasPhotos: fallbackPhotos.length > 0 }
   );
 
   const aiGeneration = await prisma.aiGeneration.create({
@@ -78,7 +81,7 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
   await prisma.productReview.update({ where: { id }, data: { status: "ai_pending" } });
 
   try {
-    const result = await generateCopyWithAi(prompt);
+    const result = await generateCopyWithAi(prompt, fallbackPhotos);
     const updated = await prisma.aiGeneration.update({
       where: { id: aiGeneration.id },
       data: {
