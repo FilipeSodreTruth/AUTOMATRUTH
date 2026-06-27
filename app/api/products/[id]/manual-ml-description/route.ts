@@ -54,8 +54,9 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
     data: { status: "manual_source" }
   });
 
+  // Proximo pendente SO do mesmo projeto (nao "trocar de projeto").
   const nextProduct = await prisma.productReview.findFirst({
-    where: { status: "pending_review", id: { not: id } },
+    where: { status: "pending_review", id: { not: id }, projectId: product.projectId },
     orderBy: { createdAt: "asc" },
     select: { id: true }
   });
