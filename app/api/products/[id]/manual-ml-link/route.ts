@@ -27,19 +27,8 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
   };
 
   const lookupRequest = buildMlLookupRequest(row);
-  if (lookupRequest.input.extracted_universal_product_id && !lookupRequest.input.extracted_item_id) {
-    return NextResponse.json(
-      {
-        ok: false,
-        error: "Esse link e uma pagina universal do Mercado Livre sem ID de anuncio. Abra o anuncio/oferta e cole um link que tenha wid=MLB... para buscar descricao e dados do item.",
-        linkParse: {
-          extracted_universal_product_id: lookupRequest.input.extracted_universal_product_id,
-          extracted_item_id: lookupRequest.input.extracted_item_id
-        }
-      },
-      { status: 400 }
-    );
-  }
+  // Link /up/ (produto universal) agora e suportado: o lookup resolve via
+  // user-products/{id} (nome/foto + catalog_product_id). Antes era rejeitado.
   const hasParsedLink = Boolean(
     lookupRequest.input.extracted_product_id ||
     lookupRequest.input.extracted_universal_product_id ||

@@ -4,6 +4,7 @@ import { AppShell } from "@/components/AppShell";
 import { BlingProjectPanel } from "@/components/BlingProjectPanel";
 import { BlingTagInput } from "@/components/BlingTagInput";
 import { BulkEnrichButton } from "@/components/BulkEnrichButton";
+import { RelookupButton } from "@/components/RelookupButton";
 import { RobotImagesPanel } from "@/components/RobotImagesPanel";
 import { WorkflowActions } from "@/components/dashboard/WorkflowActions";
 import { DashboardProductGrid } from "@/components/dashboard/DashboardProductGrid";
@@ -167,7 +168,10 @@ export default async function DashboardPage() {
         <BlingProjectPanel collapsible />
       </div>
       <div className="mb-6 flex flex-wrap items-start justify-between gap-6">
-        <BulkEnrichButton products={products.map((p) => ({ id: p.id, name: p.originalName }))} />
+        <div className="flex flex-col gap-3">
+          <BulkEnrichButton products={products.map((p) => ({ id: p.id, name: p.originalName }))} />
+          <RelookupButton products={products.map((p) => ({ id: p.id, name: p.originalName }))} />
+        </div>
         <div className="flex flex-wrap items-start gap-4">
           <BlingTagInput projectId={project.id} initialTag={project.blingTag ?? ""} />
           <p className="max-w-xs text-xs text-slate-500">
