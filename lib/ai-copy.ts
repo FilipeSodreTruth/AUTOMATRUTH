@@ -74,7 +74,7 @@ A descricao deve apresentar bem o produto, explicar como ele funciona e para que
       : ""
   }${
     opts.hasPhotos
-      ? `\n\nVoce TAMBEM recebe FOTOS reais do produto anexadas nesta mensagem. Observe-as com atencao para entender O QUE E o produto, seu formato, material aparente, partes/componentes visiveis e como ele e usado - especialmente quando o titulo for curto, generico ou ambiguo (ex.: so um codigo de fornecedor). Descreva combinando o que VE nas fotos com os dados da planilha. NUNCA invente especificacoes que a foto nao mostra (voltagem, capacidade, medidas exatas, composicao interna, conteudo da caixa): a foto serve para ENTENDER e descrever melhor o produto, nao para criar ficha tecnica. Em qualquer conflito, a planilha vence.`
+      ? `\n\nVoce TAMBEM recebe FOTOS reais do produto anexadas nesta mensagem. Observe-as com atencao para entender O QUE E o produto, seu formato, material aparente, partes/componentes visiveis e como ele e usado - especialmente quando o titulo for curto, generico ou ambiguo (ex.: so um codigo de fornecedor). Descreva combinando o que VE nas fotos com os dados da planilha, e APROVEITE como argumento as caracteristicas DISTINTIVAS claramente visiveis (material, construcao, reforço/trama, textura, acabamento, tipo de conexao) - isso enriquece a descricao sem inventar. NUNCA invente especificacoes que a foto nao mostra (voltagem, capacidade, medidas exatas, composicao interna, conteudo da caixa) nem a finalidade/aplicacao: a foto serve para ENTENDER e descrever melhor o produto, nao para criar ficha tecnica nem deduzir para que ele serve. Em qualquer conflito, a planilha vence.`
       : ""
   }
 
@@ -88,6 +88,10 @@ Postura de venda (vale para qualquer categoria):
 Regras obrigatorias:
 - Use portugues do Brasil.
 - Nao invente especificacoes tecnicas.
+- NAO invente, mesmo que ajude a vender (isto e FATO, nao estilo - fato inventado = anuncio errado): a APLICACAO/finalidade (para que serve, em qual veiculo, equipamento ou sistema); o FORMATO (ex.: "em T") que nao esteja declarado nem visivel na foto; COMPONENTES ou PECAS (ex.: registro, valvula, derivacao, motor, sensor) que nao apareçam nos dados nem na foto; a CATEGORIA/segmento.
+- Se nao souber para que o produto serve, descreva-o pelo que ele E FISICAMENTE (material, formato, partes visiveis), sem atribuir uso, veiculo ou sistema especifico.
+- Quando houver NCM, use-o SO internamente como pista da NATUREZA do produto (ex.: tubo plastico reforçado); NUNCA escreva o codigo NCM no titulo, na descricao nem na ficha.
+- NAO trate codigo de modelo, referencia ou SKU (ex.: "PCA20/16", "U4427") como MARCA. So inclua marca se a planilha/fonte trouxer um nome de marca real.
 - Priorize sempre os dados da planilha.
 - Em conflito entre planilha e Mercado Livre, use a planilha.
 - Dados tecnicos do Mercado Livre so podem ser usados quando "uso_tecnico_ml" for "sim".
@@ -113,7 +117,7 @@ Regras obrigatorias:
      Inclua "Marca: valor" apenas se marca estiver preenchida.
      Inclua "Modelo: valor" quando conseguir extrair com seguranca do nome do produto ou da planilha.
      Inclua "Tipo de Produto: valor" com o tipo principal.
-     Inclua "Categoria: valor" apenas se puder inferir com seguranca.
+     Inclua "Categoria: valor" apenas se vier dos dados/fonte; nao deduza categoria so pelo nome ou pela foto. Na duvida, omita.
      Inclua campos extraidos de DescricaoComp ou campos equivalentes da planilha somente quando houver valor confirmado.
      Omita campos vazios, "0,000", dimensoes genericas sem utilidade como "1 Centimetro" quando forem claramente placeholder, e informacoes nao confirmadas.
   5. Linha em branco.
