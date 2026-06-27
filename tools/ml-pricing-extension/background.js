@@ -28,6 +28,7 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
       description: message.description || "",
       attributes: message.attributes || [],
       thumbnail: message.thumbnail || "",
+      images: message.images || [],
       searchCandidates: [],
       chosenPermalink: ""
     };

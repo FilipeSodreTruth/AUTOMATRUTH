@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { buildProductCopyPrompt, generateCopyWithAi } from "@/lib/ai-copy";
+import { toHttps } from "@/lib/candidate-media";
 import { fromJsonString, toJsonString } from "@/lib/json";
 import { prisma } from "@/lib/prisma";
 
@@ -16,6 +17,13 @@ export async function POST(request: Request) {
   const attributes = Array.isArray(payload.attributes) ? payload.attributes : [];
   const searchCandidates = Array.isArray(payload.searchCandidates) ? payload.searchCandidates.slice(0, 10) : [];
   const chosenPermalink = String(payload.chosenPermalink ?? "").trim();
+  // Fotos do produto capturadas (todas, nao so a capa) - viram as fotos do
+  // candidato, que a galeria/IA usam. http->https (mixed content).
+  const images = (Array.isArray(payload.images) ? payload.images : [])
+    .map((url: unknown) => toHttps(String(url ?? "")))
+    .filter((url: string) => /^https?:\/\//i.test(url))
+    .slice(0, 12);
+  const pictureList = [...new Set([toHttps(thumbnail), ...images].filter(Boolean))];
 
   if (!productReviewId) {
     return NextResponse.json({ ok: false, error: "productReviewId obrigatorio." }, { status: 400 });
@@ -73,7 +81,8 @@ export async function POST(request: Request) {
       mlProductId: parseProductId(link),
       title: sourceTitle || null,
       permalink: link || null,
-      imageUrl: thumbnail || stringOrNull(chosenCard?.thumbnail),
+      imageUrl: pictureList[0] || stringOrNull(chosenCard?.thumbnail),
+      pictures: pictureList.length ? toJsonString(pictureList) : null,
       price: numberOrNull(chosenCard?.price),
       score: similarityToScore(chosenCard?.score),
       attributes: attributes.length

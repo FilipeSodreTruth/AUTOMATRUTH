@@ -215,11 +215,13 @@
         (Array.isArray(item.attributes) ? item.attributes : []).forEach((attr) => {
           if (attr && attr.name && attr.value) attributes.push({ label: String(attr.name), value: String(attr.value) });
         });
+        const images = imgs.map(imgUrl).filter(Boolean);
         return {
           title: cleanText(item.name),
           description: cleanMultiline(item.description || ""),
           attributes: attributes.slice(0, 30),
-          thumbnail: imgs[0] ? imgUrl(imgs[0]) : item.image ? imgUrl(item.image) : ""
+          thumbnail: images[0] || (item.image ? imgUrl(item.image) : ""),
+          images
         };
       }
     } catch {
@@ -233,11 +235,13 @@
     const og = (prop) => document.querySelector(`meta[property="${prop}"]`)?.getAttribute("content") || "";
     const main = document.querySelector("main, [role=main], #main, article");
     const description = cleanMultiline(og("og:description") || (main ? main.innerText || main.textContent : "") || "");
+    const ogImage = og("og:image");
     return {
       title: cleanText(og("og:title") || document.title.replace(/\s*\|.*$/, "")),
       description,
       attributes: [],
-      thumbnail: og("og:image")
+      thumbnail: ogImage,
+      images: ogImage ? [ogImage] : []
     };
   }
 
@@ -392,6 +396,7 @@
         link: window.location.href,
         description: source.description,
         thumbnail: source.thumbnail,
+        images: source.images && source.images.length ? source.images : source.thumbnail ? [source.thumbnail] : [],
         attributes: source.attributes || []
       });
       if (!result || !result.ok) {
@@ -826,11 +831,12 @@
         const title = cleanText(
           document.querySelector("h1.ui-pdp-title")?.textContent || document.title.replace(/\s*\|.*$/, "")
         );
-        const gallery = document.querySelector(".ui-pdp-gallery__figure img, figure.ui-pdp-gallery__figure img");
-        const thumbnail =
-          document.querySelector('meta[property="og:image"]')?.getAttribute("content") ||
-          (gallery ? gallery.currentSrc || gallery.src || "" : "");
-        return { title, description, attributes: collectPdpAttributes(), thumbnail };
+        const galleryImgs = Array.from(document.querySelectorAll(".ui-pdp-gallery__figure img, figure.ui-pdp-gallery__figure img"))
+          .map((img) => img.getAttribute("data-zoom") || img.currentSrc || img.src || "")
+          .filter(Boolean);
+        const ogImage = document.querySelector('meta[property="og:image"]')?.getAttribute("content") || "";
+        const images = [...new Set([...galleryImgs, ogImage].filter(Boolean))];
+        return { title, description, attributes: collectPdpAttributes(), thumbnail: images[0] || ogImage, images };
       }
       await sleep(600);
     }
