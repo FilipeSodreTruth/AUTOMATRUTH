@@ -18,7 +18,7 @@ export default async function ImportPage() {
           Importando para o projeto <a className="font-semibold text-slate-900 hover:underline" href="/projects">{project.name}</a>. Cole os dados da planilha para buscar candidatos no Mercado Livre e criar a fila de revisao.
         </p>
       </div>
-      <SpreadsheetImportForm />
+      <SpreadsheetImportForm projectId={project.id} />
     </AppShell>
   );
 }

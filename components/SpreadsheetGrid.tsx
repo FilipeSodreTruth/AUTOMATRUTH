@@ -59,7 +59,7 @@ function relationKind(row: SheetRow): "parent" | "variation" | "simple" | "other
   return "other";
 }
 
-export function SpreadsheetGrid({ rows, onChange, onSourceChange }: { rows: SheetRow[]; onChange: (rows: SheetRow[]) => void; onSourceChange?: (source: string) => void }) {
+export function SpreadsheetGrid({ rows, onChange, onSourceChange, projectId }: { rows: SheetRow[]; onChange: (rows: SheetRow[]) => void; onSourceChange?: (source: string) => void; projectId?: string }) {
   const [showText, setShowText] = useState(false);
   const [showVariation, setShowVariation] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
@@ -68,11 +68,11 @@ export function SpreadsheetGrid({ rows, onChange, onSourceChange }: { rows: Shee
 
   // Carrega o mapa memorizado (so existe no browser) depois da hidratacao.
   useEffect(() => {
-    setSavedMapping(readSavedMapping());
-  }, []);
+    setSavedMapping(readSavedMapping(projectId));
+  }, [projectId]);
 
   function forgetMapping() {
-    writeSavedMapping(null);
+    writeSavedMapping(null, projectId);
     setSavedMapping(null);
     setNotice("Ordem da planilha esquecida. Cole novamente com o cabecalho para memorizar outra ordem.");
   }
@@ -108,7 +108,7 @@ export function SpreadsheetGrid({ rows, onChange, onSourceChange }: { rows: Shee
   }
 
   function ingestText(text: string) {
-    const current = readSavedMapping(); // sempre o mais fresco (evita closure velha)
+    const current = readSavedMapping(projectId); // sempre o mais fresco (evita closure velha)
     const parsed = parseTableToCanonical(text, current);
     if (!parsed.rows.length) {
       setNotice("Nada reconhecido no conteudo colado.");
@@ -119,7 +119,7 @@ export function SpreadsheetGrid({ rows, onChange, onSourceChange }: { rows: Shee
     const parts = [`${parsed.rows.length} linha(s) carregada(s)`];
     if (parsed.recognizedHeader && mappingHasMatch(parsed.mapping)) {
       // Aprendeu a ordem deste cabecalho: memoriza para os proximos colares.
-      writeSavedMapping(parsed.mapping);
+      writeSavedMapping(parsed.mapping, projectId);
       setSavedMapping(parsed.mapping);
       parts.push("ordem das colunas memorizada — da proxima vez cole so a linha do produto (sem cabecalho)");
     } else if (parsed.usedSavedMapping) {

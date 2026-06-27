@@ -35,7 +35,7 @@ type LiveRow = {
   error?: string;
 };
 
-export function SpreadsheetImportForm() {
+export function SpreadsheetImportForm({ projectId }: { projectId?: string }) {
   const router = useRouter();
   const [gridRows, setGridRows] = useState<SheetRow[]>([]);
   const [loading, setLoading] = useState(false);
@@ -185,10 +185,10 @@ export function SpreadsheetImportForm() {
       return;
     }
     file.text().then((value) => {
-      const parsed = parseTableToCanonical(value, readSavedMapping());
+      const parsed = parseTableToCanonical(value, readSavedMapping(projectId));
       if (parsed.rows.length) {
         // Aprende a ordem se o arquivo veio com cabecalho reconhecido.
-        if (parsed.recognizedHeader && mappingHasMatch(parsed.mapping)) writeSavedMapping(parsed.mapping);
+        if (parsed.recognizedHeader && mappingHasMatch(parsed.mapping)) writeSavedMapping(parsed.mapping, projectId);
         setImportSource("drag");
         updateGrid(parsed.rows);
       }
@@ -226,7 +226,7 @@ export function SpreadsheetImportForm() {
           </p>
         </div>
 
-        <SpreadsheetGrid rows={gridRows} onChange={updateGrid} onSourceChange={setImportSource} />
+        <SpreadsheetGrid rows={gridRows} onChange={updateGrid} onSourceChange={setImportSource} projectId={projectId} />
 
         <div className="mt-4 flex flex-wrap items-center gap-3 border-t border-slate-100 pt-4">
           <Button onClick={submit} disabled={!expandedRows.length || loading}>

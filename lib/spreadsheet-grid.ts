@@ -87,12 +87,21 @@ export function mappingHasMatch(mapping?: ColumnMapping | null): boolean {
 // aprendido (ao colar/arrastar UMA vez com cabecalho) no localStorage do browser
 // para que depois ele cole SO os dados. Helpers compartilhados pelos componentes
 // de importacao (grade e drag-and-drop). Guardam `window` (no-op no servidor).
+// O mapa e POR PROJETO (cada fornecedor/projeto pode ter outra ordem de colunas):
+// a chave leva o projectId. Sem projectId cai na chave global (legado/compat).
 export const PASTE_MAP_KEY = "automatruth.pasteColumnMapping.v1";
 
-export function readSavedMapping(): ColumnMapping | null {
+function mappingKey(projectId?: string | null) {
+  return projectId ? `${PASTE_MAP_KEY}:${projectId}` : PASTE_MAP_KEY;
+}
+
+export function readSavedMapping(projectId?: string | null): ColumnMapping | null {
   if (typeof window === "undefined") return null;
   try {
-    const raw = window.localStorage.getItem(PASTE_MAP_KEY);
+    // Mapa do projeto; se ainda nao houver, cai no global legado (migracao suave).
+    const raw =
+      window.localStorage.getItem(mappingKey(projectId)) ||
+      (projectId ? window.localStorage.getItem(PASTE_MAP_KEY) : null);
     if (!raw) return null;
     const parsed = JSON.parse(raw);
     return Array.isArray(parsed) ? parsed.map((column) => (typeof column === "string" ? column : null)) : null;
@@ -101,11 +110,12 @@ export function readSavedMapping(): ColumnMapping | null {
   }
 }
 
-export function writeSavedMapping(mapping: ColumnMapping | null) {
+export function writeSavedMapping(mapping: ColumnMapping | null, projectId?: string | null) {
   if (typeof window === "undefined") return;
   try {
-    if (mapping) window.localStorage.setItem(PASTE_MAP_KEY, JSON.stringify(mapping));
-    else window.localStorage.removeItem(PASTE_MAP_KEY);
+    const key = mappingKey(projectId);
+    if (mapping) window.localStorage.setItem(key, JSON.stringify(mapping));
+    else window.localStorage.removeItem(key);
   } catch {
     /* localStorage indisponivel: segue sem memorizar */
   }
