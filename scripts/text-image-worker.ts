@@ -1,0 +1,272 @@
+#!/usr/bin/env tsx
+// Worker de SERVIDOR: gera os cards de texto (2/3) via OpenAI API (chave paga,
+// SO no env do servidor). Varre produtos aprovados com slots de texto pendentes,
+// reivindica, gera (1 referencia) e sobe pro Supabase. Roda via: tsx scripts/text-image-worker.ts
+//
+// Envs: OPENAI_BILLING_KEY (obrigatoria), OPENAI_BILLING_BASE_URL,
+//       OPENAI_IMAGE_MODEL_TEXT (gpt-image-1-mini), OPENAI_IMAGE_QUALITY_TEXT (medium),
+//       BRL_PER_USD (5.5), IMAGE_COST_CAP_BRL (aviso), AI_API_KEY (diretor de arte).
+
+import { prisma } from "../lib/prisma";
+import { uploadImage } from "../lib/supabase-storage";
+import { resolveAiReferenceUrls } from "../lib/candidate-media";
+import { pendingTextSlots, pickPaidReference } from "../lib/text-image-eligibility";
+import { estimateImageUsd, usdToBrl } from "../lib/image-cost";
+import { generateOpenAiImage } from "../lib/openai-image";
+import { generateArtDirection } from "../lib/image-art-direction";
+import { fromJsonString } from "../lib/json";
+import { claimSlotDirect, releaseSlotDirect } from "../lib/image-claim";
+// @ts-expect-error -- .mjs sem .d.mts no escopo do tsc; resolvido em runtime pelo tsx
+import { buildPrompt, IMAGE_SET } from "./image-prompt.mjs";
+
+function parseArgs(argv: string[]): Record<string, string | boolean> {
+  const out: Record<string, string | boolean> = {};
+  for (let i = 0; i < argv.length; i++) {
+    const a = argv[i];
+    if (!a.startsWith("--")) continue;
+    const key = a.slice(2);
+    const next = argv[i + 1];
+    if (next === undefined || next.startsWith("--")) out[key] = true;
+    else { out[key] = next; i++; }
+  }
+  return out;
+}
+
+const args = parseArgs(process.argv.slice(2));
+const watch = Boolean(args.watch);
+const interval = Math.max(15, Number(args.interval || 60));
+const limit = Number(args.limit || 0);
+const projectFilter = args.project ? String(args.project) : null;
+const dry = Boolean(args.dry);
+const brlPerUsd = Number(args["brl-per-usd"] || process.env.BRL_PER_USD || 5.5);
+const costCapBrl = Number(args["cost-cap-brl"] || process.env.IMAGE_COST_CAP_BRL || 0);
+
+const billingKey = process.env.OPENAI_BILLING_KEY || "";
+const billingBaseUrl = process.env.OPENAI_BILLING_BASE_URL || "https://api.openai.com/v1";
+const model = process.env.OPENAI_IMAGE_MODEL_TEXT || "gpt-image-1-mini";
+const quality = process.env.OPENAI_IMAGE_QUALITY_TEXT || "medium";
+
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+const stamp = () => new Date().toLocaleTimeString();
+const stripHtml = (h?: string | null) =>
+  String(h || "").replace(/<[^>]+>/g, " ").replace(/&nbsp;/g, " ").replace(/\s+/g, " ").trim();
+
+async function runCycle(): Promise<number> {
+  const now = Date.now();
+  const products = await prisma.productReview.findMany({
+    where: {
+      relationType: { not: "variation" },
+      imageGenApproved: true,
+      useOwnImages: false,
+      ...(projectFilter ? { projectId: projectFilter } : {}),
+    },
+    include: {
+      candidates: true,
+      decisions: { orderBy: { createdAt: "desc" }, take: 1 },
+      aiGenerations: { orderBy: { createdAt: "desc" }, take: 1 },
+      images: { select: { slot: true, status: true, updatedAt: true, rejectionReason: true } },
+    },
+    orderBy: { createdAt: "asc" },
+  });
+
+  let processed = 0;
+  let totalUsd = 0;
+  for (const product of products) {
+    if (limit > 0 && processed >= limit) break;
+    if (fromJsonString<string[]>(product.ownImages, []).filter((u) => typeof u === "string" && u.trim()).length) continue;
+
+    const slots = pendingTextSlots(product.images, now);
+    if (!slots.length) continue;
+
+    const ai = product.aiGenerations[0];
+    const hasDescription = Boolean((ai?.descriptionHtml || ai?.titleSeo || "").trim());
+    if (!hasDescription) continue;
+
+    const latestDecision = product.decisions[0];
+    const linked = latestDecision?.candidateId
+      ? (product.candidates.find((c) => c.id === latestDecision.candidateId) ?? null)
+      : null;
+    const referenceUrl = pickPaidReference({
+      aiReferenceSource: product.aiReferenceSource,
+      aiReferenceImages: product.aiReferenceImages,
+      referencePhotoUrls: product.referencePhotoUrls,
+      manualPhotoUrl: product.manualPhotoUrl,
+      candidate: linked,
+    });
+    if (!referenceUrl) continue;
+
+    const title = (ai?.titleSeo || product.originalName || "Produto").trim();
+    const desc = (stripHtml(ai?.descriptionHtml) || [product.brand, product.sku].filter(Boolean).join(" ")).slice(0, 800);
+
+    // Direcao de arte: usa o cache se houver, senao gera (mesmo modelo do app).
+    let artDirection: unknown = fromJsonString<unknown>(product.imageArtDirection, null);
+    if (!artDirection) {
+      try {
+        const allRefs = resolveAiReferenceUrls({
+          aiReferenceSource: product.aiReferenceSource,
+          aiReferenceImages: product.aiReferenceImages,
+          referencePhotoUrls: product.referencePhotoUrls,
+          manualPhotoUrl: product.manualPhotoUrl,
+          candidate: linked,
+        }).slice(0, 5);
+        const gen = await generateArtDirection({ title, desc, photoUrls: allRefs });
+        artDirection = gen.artDirection;
+        await prisma.productReview.update({
+          where: { id: product.id },
+          data: { imageArtDirection: JSON.stringify(artDirection), imageArtDirectionAt: new Date() },
+        });
+      } catch (e: unknown) {
+        const msg = e instanceof Error ? e.message : String(e);
+        console.error(`[${stamp()}] ${product.id}: sem direcao de arte (${msg}) - gerando sem brief.`);
+        artDirection = null;
+      }
+    }
+
+    console.log(`\n[${stamp()}] ${title} (${product.id}) - cards: ${slots.join(", ")}`);
+    for (const slot of slots) {
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const img = (IMAGE_SET as any[]).find((i: any) => i.key === slot);
+      if (!img) continue;
+
+      if (dry) {
+        console.log(`  - ${slot}: (dry) geraria com ${model}/${quality}, 1 ref`);
+        processed++;
+        continue;
+      }
+      if (!billingKey) {
+        console.error(`  - ${slot}: SEM OPENAI_BILLING_KEY - erro claro, pulando.`);
+        continue;
+      }
+
+      const claim = await claimSlotDirect(product.id, slot);
+      if (!claim.claimed) {
+        console.log(`  - ${slot}: pulado (${claim.reason})`);
+        continue;
+      }
+
+      const correction =
+        product.images.find((i) => i.slot === slot && i.status === "rejected")?.rejectionReason || "";
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const prompt: string = (buildPrompt as any)(img, {
+        title,
+        desc,
+        imageCount: 1,
+        artDirection,
+        correction,
+        target: "openai",
+      });
+      try {
+        const t0 = Date.now();
+        const result = await generateOpenAiImage({
+          apiKey: billingKey,
+          baseUrl: billingBaseUrl,
+          model,
+          quality,
+          prompt,
+          referenceUrl,
+        });
+        const storagePath = `${product.projectId}/${product.id}/${slot}.png`;
+        const { publicUrl } = await uploadImage(storagePath, result.pngBytes, "image/png");
+        const usd = estimateImageUsd(model, quality, true);
+        totalUsd += usd;
+        await prisma.productImage.upsert({
+          where: { productReviewId_slot: { productReviewId: product.id, slot } },
+          create: {
+            productReviewId: product.id,
+            slot,
+            label: img.label,
+            status: "pending_review",
+            storagePath,
+            publicUrl,
+            refImageUrl: referenceUrl,
+            promptUsed: prompt.slice(0, 2000),
+            tokensTotal: result.usage.total,
+            tokensInput: result.usage.input,
+            tokensOutput: result.usage.output,
+            rejectionReason: null,
+            error: null,
+          },
+          update: {
+            label: img.label,
+            status: "pending_review",
+            storagePath,
+            publicUrl,
+            refImageUrl: referenceUrl,
+            promptUsed: prompt.slice(0, 2000),
+            tokensTotal: result.usage.total,
+            tokensInput: result.usage.input,
+            tokensOutput: result.usage.output,
+            rejectionReason: null,
+            error: null,
+          },
+        });
+        console.log(
+          `    OK ${slot} em ${Math.round((Date.now() - t0) / 1000)}s (~$${usd.toFixed(3)}): ${publicUrl}`
+        );
+      } catch (e: unknown) {
+        await releaseSlotDirect(product.id, slot);
+        const err = e as { status?: number; message?: string };
+        const blocked =
+          err?.status === 400 &&
+          /safety|moderation|content[\s_-]?policy|pol[íi]tica/i.test(String(err.message));
+        if (blocked) {
+          console.error(`    BLOQUEADO ${slot}: recusado pela politica da OpenAI - pausando o produto.`);
+          await prisma.productReview.update({
+            where: { id: product.id },
+            data: {
+              imageGenApproved: false,
+              imageGenError: String(err.message).slice(0, 300),
+            },
+          });
+          break; // proximo produto
+        }
+        console.error(`    ERRO ${slot}: ${err.message}`);
+      }
+    }
+    processed++;
+  }
+
+  const brl = usdToBrl(totalUsd, brlPerUsd);
+  if (totalUsd > 0) {
+    console.log(`[${stamp()}] ciclo: ~$${totalUsd.toFixed(3)} (~R$${brl.toFixed(2)}) em cards pagos.`);
+    if (costCapBrl > 0 && brl > costCapBrl) {
+      console.warn(
+        `[${stamp()}] AVISO: custo do ciclo (R$${brl.toFixed(2)}) passou do teto R$${costCapBrl}.`
+      );
+    }
+  }
+  return products.length;
+}
+
+async function main() {
+  if (watch) {
+    console.log(`Worker de texto ligado: a cada ${interval}s. Modelo ${model}/${quality}. Ctrl+C para parar.`);
+    // eslint-disable-next-line no-constant-condition
+    while (true) {
+      try {
+        await runCycle();
+      } catch (e: unknown) {
+        const msg = e instanceof Error ? e.message : String(e);
+        console.error(`[${stamp()}] ${msg}`);
+      }
+      await sleep(interval * 1000);
+    }
+  } else {
+    try {
+      await runCycle();
+      await prisma.$disconnect();
+      process.exit(0);
+    } catch (e: unknown) {
+      const msg = e instanceof Error ? e.message : String(e);
+      console.error(msg);
+      await prisma.$disconnect();
+      process.exit(2);
+    }
+  }
+}
+
+main().catch((e: unknown) => {
+  const msg = e instanceof Error ? e.message : String(e);
+  console.error(msg);
+  process.exit(2);
+});
