@@ -185,6 +185,7 @@
       return;
     }
     renderPreview(target, panel, {
+      via: source.via,
       title: source.title || "",
       description: source.description,
       thumbnail: source.thumbnail || "",
@@ -217,8 +218,12 @@
         (Array.isArray(item.attributes) ? item.attributes : []).forEach((attr) => {
           if (attr && attr.name && attr.value) attributes.push({ label: String(attr.name), value: String(attr.value) });
         });
-        const images = imgs.map(imgUrl).filter(Boolean);
+        // Junta as fotos da API com as do DOM (dedupe por hash) - cobre quando a
+        // API devolve poucas/nenhuma imagem.
+        let images = imgs.map(imgUrl).filter(Boolean);
+        images = mergeByShopeeHash(images, collectShopeeImagesFromDom());
         return {
+          via: "api",
           title: cleanText(item.name),
           description: cleanMultiline(item.description || ""),
           attributes: attributes.slice(0, 30),
@@ -229,7 +234,53 @@
     } catch {
       // cai no generico (DOM/og)
     }
+    // API falhou (anti-bot/erro): usa o DOM da Shopee (galeria) + og.
+    const domImages = collectShopeeImagesFromDom();
+    if (domImages.length) {
+      const og = (prop) => document.querySelector(`meta[property="${prop}"]`)?.getAttribute("content") || "";
+      const main = document.querySelector("main, [role=main], #main, article");
+      return {
+        via: "pagina",
+        title: cleanText(og("og:title") || document.title.replace(/\s*\|.*$/, "")),
+        description: cleanMultiline(og("og:description") || (main ? main.innerText || main.textContent : "") || ""),
+        attributes: [],
+        thumbnail: domImages[0],
+        images: domImages
+      };
+    }
     return extractGeneric();
+  }
+
+  // Coleta as fotos do produto Shopee do DOM (CDN susercontent). Pega os hashes
+  // (32 hex) das imagens grandes, dedupe; os primeiros sao a galeria do produto.
+  function collectShopeeImagesFromDom() {
+    const out = [];
+    const seen = new Set();
+    const add = (raw) => {
+      const match = String(raw || "").match(/\/file\/([a-f0-9]{16,})/i);
+      if (!match) return;
+      const hash = match[1];
+      if (seen.has(hash)) return;
+      seen.add(hash);
+      out.push(`https://down-br.img.susercontent.com/file/${hash}`);
+    };
+    document.querySelectorAll("picture img, img").forEach((img) => add(img.currentSrc || img.src || img.getAttribute("data-src")));
+    document.querySelectorAll("[style*='/file/']").forEach((el) => add(el.getAttribute("style")));
+    return out.slice(0, 9);
+  }
+
+  function mergeByShopeeHash(primary, extra) {
+    const hashOf = (url) => (String(url).match(/\/file\/([a-f0-9]{16,})/i) || [])[1] || url;
+    const seen = new Set(primary.map(hashOf));
+    const merged = primary.slice();
+    extra.forEach((url) => {
+      const h = hashOf(url);
+      if (!seen.has(h)) {
+        seen.add(h);
+        merged.push(url);
+      }
+    });
+    return merged.slice(0, 12);
   }
 
   // Fallback generico: og:tags + texto principal (qualquer site).
@@ -239,6 +290,7 @@
     const description = cleanMultiline(og("og:description") || (main ? main.innerText || main.textContent : "") || "");
     const ogImage = og("og:image");
     return {
+      via: "pagina",
       title: cleanText(og("og:title") || document.title.replace(/\s*\|.*$/, "")),
       description,
       attributes: [],
@@ -343,6 +395,7 @@
       const key = attributes.find((a) => /preco|preço/i.test(a.label));
       const sold = attributes.find((a) => /vendid/i.test(a.label));
       const bits = [];
+      if (source.via) bits.push(source.via === "api" ? "via API Shopee" : "via pagina");
       bits.push(`${images.length} foto(s)`);
       if (key) bits.push(key.value);
       if (sold) bits.push(`${sold.value} vendidos`);
