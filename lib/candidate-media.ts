@@ -1,18 +1,24 @@
 import { MercadoLivreCandidate } from "@prisma/client";
 import { fromJsonString } from "@/lib/json";
 
+// O ML costuma devolver imagem em http:// (campo thumbnail/url). O app roda em
+// https -> o navegador BLOQUEIA como mixed content e a foto "some" (dispara
+// onError). Sobe pra https, que o ML serve igual. Vazio continua vazio.
+export function toHttps(url?: string | null): string {
+  const value = String(url ?? "").trim();
+  if (!value) return "";
+  return value.startsWith("http://") ? "https://" + value.slice("http://".length) : value;
+}
+
 export function candidateImageUrls(candidate?: MercadoLivreCandidate | null) {
   if (!candidate) return [];
 
   const parsed = fromJsonString<any[]>(candidate.pictures, []);
   const urls = parsed
-    .map((picture) => {
-      if (typeof picture === "string") return picture;
-      return picture?.secure_url || picture?.url;
-    })
+    .map((picture) => toHttps(typeof picture === "string" ? picture : picture?.secure_url || picture?.url))
     .filter((url): url is string => Boolean(url));
 
-  if (candidate.imageUrl) urls.unshift(candidate.imageUrl);
+  if (candidate.imageUrl) urls.unshift(toHttps(candidate.imageUrl));
   return [...new Set(urls)];
 }
 

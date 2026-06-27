@@ -6,6 +6,7 @@ import { MercadoLivreCandidate } from "@prisma/client";
 import { ConfidenceBadge, ScoreBadge } from "@/components/Badges";
 import { Button, Card } from "@/components/ui";
 import { candidateMatchReason } from "@/lib/candidate-reason";
+import { toHttps } from "@/lib/candidate-media";
 import { fromJsonString } from "@/lib/json";
 import { buildItemUrl, buildProductUrl, resolveCandidateMainLink } from "@/lib/ml-links";
 import { money } from "@/lib/utils";
@@ -19,6 +20,7 @@ export function MercadoLivreCandidateCard({ productId, candidate, linked = false
   const parsedAttrs = fromJsonString<any[]>(candidate.attributes, []);
   const attrs = Array.isArray(parsedAttrs) ? parsedAttrs.slice(0, attrsOpen ? 20 : 5) : [];
   const photos = candidateImages(candidate.imageUrl, candidate.pictures);
+  const mainImage = toHttps(candidate.imageUrl) || photos[0] || "";
   const itemLink = candidate.mlItemId ? buildItemUrl(candidate.mlItemId) : null;
   const productLink = candidate.mlProductId ? buildProductUrl(candidate.mlProductId) : null;
   const mainLink = candidate.permalink || itemLink || productLink;
@@ -77,9 +79,9 @@ export function MercadoLivreCandidateCard({ productId, candidate, linked = false
       ) : null}
       <div className="grid gap-4 p-4 sm:grid-cols-[132px_1fr]">
         <div className="flex aspect-square items-center justify-center rounded-md bg-slate-100">
-          {candidate.imageUrl && !imageBroken ? (
+          {mainImage && !imageBroken ? (
             // eslint-disable-next-line @next/next/no-img-element
-            <img src={candidate.imageUrl} alt="" className="h-full w-full rounded-md object-contain" onError={() => setImageBroken(true)} />
+            <img src={mainImage} alt="" className="h-full w-full rounded-md object-contain" onError={() => setImageBroken(true)} />
           ) : (
             <ImageOff className="text-slate-400" />
           )}
@@ -171,11 +173,8 @@ function sourceLabel(sourceType: string) {
 function candidateImages(imageUrl?: string | null, pictures?: string | null) {
   const parsed = fromJsonString<any[]>(pictures, []);
   const urls = parsed
-    .map((picture) => {
-      if (typeof picture === "string") return picture;
-      return picture?.secure_url || picture?.url;
-    })
+    .map((picture) => toHttps(typeof picture === "string" ? picture : picture?.secure_url || picture?.url))
     .filter(Boolean);
-  if (imageUrl) urls.unshift(imageUrl);
+  if (imageUrl) urls.unshift(toHttps(imageUrl));
   return [...new Set(urls)];
 }

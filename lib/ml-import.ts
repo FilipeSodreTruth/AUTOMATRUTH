@@ -1,4 +1,5 @@
 import { Prisma } from "@prisma/client";
+import { toHttps } from "@/lib/candidate-media";
 import { toJsonString } from "@/lib/json";
 import { asArray, normalizeName, parseBrazilianNumber, parseInteger } from "@/lib/utils";
 
@@ -49,7 +50,7 @@ export function candidatesFromPayload(payload: ImportPayload) {
         title: nullableString(item.title ?? item.name),
         name: nullableString(item.name),
         permalink: nullableString(item.permalink ?? item.link),
-        imageUrl: nullableString(item.thumbnail ?? item.imageUrl ?? item.picture ?? item.secure_thumbnail ?? firstPictureUrl(item.pictures)),
+        imageUrl: toHttps(nullableString(item.secure_thumbnail ?? firstPictureUrl(item.pictures) ?? item.thumbnail ?? item.imageUrl ?? item.picture)) || null,
         categoryId: nullableString(item.category_id ?? item.categoryId ?? predictedCategory.category_id),
         categoryName: nullableString(item.category_name ?? item.categoryName ?? predictedCategory.category_name),
         domainId: nullableString(item.domain_id ?? item.domainId ?? predictedCategory.domain_id),
