@@ -192,6 +192,8 @@ const RULES: Rule[] = [
   {
     category: "Acessorios de fumo (proibidos na Shopee, permitidos no ML)",
     marketplaces: SHOPEE,
+    // "cachimbo da vela" e a capa do cabo de vela (autopeca), nao acessorio de fumo.
+    exceptions: ["cachimbo da vela", "cachimbo de vela"],
     terms: ["cachimbo", "piteira", "seda para enrolar", "seda para cigarro", "narguile"]
   },
   {
@@ -294,6 +296,24 @@ const RULES: Rule[] = [
   {
     category: "Inflamaveis e equipamentos de fogo (Shopee)",
     marketplaces: SHOPEE,
+    // Autopecas que citam "gasolina" no nome (nao e combustivel a granel).
+    exceptions: [
+      "tampa do tanque",
+      "tampa de tanque",
+      "tanque de gasolina",
+      "bomba de gasolina",
+      "bomba de combustivel",
+      "filtro de gasolina",
+      "filtro de combustivel",
+      "mangueira de gasolina",
+      "bocal de gasolina",
+      "sensor de gasolina",
+      "boia de gasolina",
+      "medidor de gasolina",
+      "aditivo de gasolina",
+      "valvula de gasolina",
+      "registro de gasolina"
+    ],
     terms: ["isqueiro", "acendedor de churrasco", "macarico a gas", "extintor", "gasolina", "querosene", "gnv"]
   },
   {

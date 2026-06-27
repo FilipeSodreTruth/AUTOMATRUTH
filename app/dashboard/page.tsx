@@ -8,6 +8,7 @@ import { RelookupButton } from "@/components/RelookupButton";
 import { RobotImagesPanel } from "@/components/RobotImagesPanel";
 import { WorkflowActions } from "@/components/dashboard/WorkflowActions";
 import { DashboardProductGrid } from "@/components/dashboard/DashboardProductGrid";
+import { UnblockProductButton } from "@/components/dashboard/UnblockProductButton";
 import { getCurrentProject } from "@/lib/project-context";
 import { prisma } from "@/lib/prisma";
 import { marketplaceLabel } from "@/lib/prohibited-products";
@@ -146,6 +147,7 @@ export default async function DashboardPage() {
                 <span className="ml-2 inline-flex rounded-full bg-red-600 px-2 py-0.5 text-xs font-bold text-white">
                   Proibido: {String(product.prohibitedMarketplaces ?? "").split(",").filter(Boolean).map(marketplaceLabel).join(" e ")}
                 </span>
+                <UnblockProductButton productId={product.id} productName={product.originalName} />
                 {product.prohibitedReason && <p className="mt-1 text-xs text-red-800">{product.prohibitedReason}</p>}
               </li>
             ))}
