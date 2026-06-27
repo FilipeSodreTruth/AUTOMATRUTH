@@ -8,7 +8,17 @@ import { Button, Card, Input } from "@/components/ui";
 // Foto de referencia manual para produto SEM anuncio do ML: upload de arquivo ou
 // link de foto. Com ela, o robo de imagens consegue gerar as 4 fotos mesmo sem
 // anuncio vinculado.
-export function ProductReferencePhotoPanel({ productId, initialUrl }: { productId: string; initialUrl: string | null }) {
+// forCopy = exibido na aba Descricao: a foto serve pra IA "ver" o produto e
+// escrever melhor (e e reusada depois na geracao de imagens).
+export function ProductReferencePhotoPanel({
+  productId,
+  initialUrl,
+  forCopy = false
+}: {
+  productId: string;
+  initialUrl: string | null;
+  forCopy?: boolean;
+}) {
   const router = useRouter();
   const fileRef = useRef<HTMLInputElement>(null);
   const [photo, setPhoto] = useState<string | null>(initialUrl);
@@ -84,10 +94,14 @@ export function ProductReferencePhotoPanel({ productId, initialUrl }: { productI
     <Card className="p-5">
       <div className="mb-1 flex items-center gap-2">
         <ImageUp size={18} className="text-slate-500" />
-        <h2 className="text-base font-semibold">Foto de referencia (produto sem anuncio)</h2>
+        <h2 className="text-base font-semibold">
+          {forCopy ? "Foto do produto" : "Foto de referencia (produto sem anuncio)"}
+        </h2>
       </div>
       <p className="mb-3 text-sm text-slate-600">
-        Este produto nao tem anuncio do ML vinculado. Envie uma foto (ou cole um link de foto) para o robo conseguir gerar as 4 imagens.
+        {forCopy
+          ? "Sem anuncio do ML vinculado. Envie uma foto (ou cole um link) para a IA VER o produto e escrever uma descricao melhor - principalmente quando o titulo e curto. A mesma foto e reusada depois na aba Imagens."
+          : "Este produto nao tem anuncio do ML vinculado. Envie uma foto (ou cole um link de foto) para o robo conseguir gerar as 4 imagens."}
       </p>
 
       {photo && (

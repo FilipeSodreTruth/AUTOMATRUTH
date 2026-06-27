@@ -11,6 +11,7 @@ import { ProductReviewTabs } from "@/components/ProductReviewTabs";
 import { ManualMlLinkPanel } from "@/components/ManualMlLinkPanel";
 import { ManualDescriptionPanel } from "@/components/ManualDescriptionPanel";
 import { ProductAiPanel } from "@/components/ProductAiPanel";
+import { ProductReferencePhotoPanel } from "@/components/ProductReferencePhotoPanel";
 import { ProductImagesSection } from "@/components/ProductImagesSection";
 import { ProductPhotoGptButton } from "@/components/ProductPhotoGptButton";
 import { ProductSheetDataPanel } from "@/components/ProductSheetDataPanel";
@@ -379,6 +380,9 @@ export default async function ProductReviewPage({ params }: { params: Promise<{ 
             }
             descricao={
               <>
+                {!linkedCandidate && (
+                  <ProductReferencePhotoPanel productId={product.id} initialUrl={product.manualPhotoUrl} forCopy />
+                )}
                 <ProductAiPanel
                   productId={product.id}
                   canGenerate={canGenerate}
@@ -400,7 +404,7 @@ export default async function ProductReviewPage({ params }: { params: Promise<{ 
               <ProductImagesSection
                 productId={product.id}
                 productName={product.originalName}
-                showReference={!linkedCandidate}
+                showReference={false}
                 referenceInitialUrl={product.manualPhotoUrl}
                 referencePhotos={photoImageUrls}
                 referenceSelected={fromJsonString<string[]>(product.referencePhotoUrls, [])}

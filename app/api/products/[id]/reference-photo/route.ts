@@ -20,6 +20,39 @@ async function ensureAccess(productId: string) {
 
 const EXT_BY_TYPE: Record<string, string> = { "image/png": "png", "image/jpeg": "jpg", "image/webp": "webp" };
 
+// Link do Google Drive ("file/d/ID/view", "open?id=ID", "uc?id=ID") nao e imagem
+// direta -> converte pro download direto, que da pra baixar/exibir.
+function normalizeImageUrl(raw: string): string {
+  const url = raw.trim();
+  const drive = url.match(/drive\.google\.com\/(?:file\/d\/|uc\?(?:[^]*?&)?id=|open\?(?:[^]*?&)?id=)([a-zA-Z0-9_-]{10,})/);
+  if (drive) return `https://drive.google.com/uc?export=download&id=${drive[1]}`;
+  return url;
+}
+
+// Baixa a imagem do link e re-hospeda no Supabase (mais confiavel: a IA e o robo
+// leem uma URL publica nossa, e resolve o Drive). Se falhar (link privado, nao-
+// imagem), guarda o proprio link normalizado como fallback.
+async function rehostImageUrl(url: string, projectId: string, productId: string): Promise<string> {
+  try {
+    const res = await fetch(url, {
+      headers: { "user-agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36" },
+      redirect: "follow"
+    });
+    const contentType = (res.headers.get("content-type") || "").split(";")[0].trim();
+    if (res.ok && contentType.startsWith("image/")) {
+      const bytes = new Uint8Array(await res.arrayBuffer());
+      if (bytes.byteLength > 0 && bytes.byteLength < 15_000_000) {
+        const ext = EXT_BY_TYPE[contentType] || "png";
+        const up = await uploadImage(`${projectId}/${productId}/reference.${ext}`, bytes, contentType || "image/png");
+        return `${up.publicUrl}?t=${Date.now()}`;
+      }
+    }
+  } catch {
+    // ignora: cai no fallback do link
+  }
+  return url;
+}
+
 // Define a FOTO DE REFERENCIA MANUAL do produto (para gerar imagens sem anuncio ML).
 // Aceita JSON { url } (link de foto) OU multipart com campo "file" (upload).
 export async function POST(request: Request, context: { params: Promise<{ id: string }> }) {
@@ -42,9 +75,9 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
       photoUrl = `${up.publicUrl}?t=${Date.now()}`; // cache-bust em re-upload
     } else {
       const body = await request.json().catch(() => ({}));
-      const url = String(body?.url || "").trim();
+      const url = normalizeImageUrl(String(body?.url || ""));
       if (!/^https?:\/\//i.test(url)) return NextResponse.json({ ok: false, error: "Informe um link de imagem valido (http/https)." }, { status: 400 });
-      photoUrl = url;
+      photoUrl = await rehostImageUrl(url, projectId, id);
     }
 
     await prisma.productReview.update({ where: { id }, data: { manualPhotoUrl: photoUrl } });

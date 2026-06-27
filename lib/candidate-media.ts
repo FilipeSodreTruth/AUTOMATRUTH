@@ -1,5 +1,18 @@
-import { MercadoLivreCandidate } from "@prisma/client";
+import { MercadoLivreCandidate, ReviewDecision } from "@prisma/client";
 import { fromJsonString } from "@/lib/json";
+
+// O candidato "em uso": o confirmado na decisao, senao o principal (primeiro).
+// Espelha a escolha feita em buildProductCopyPrompt.
+export function pickDecisionCandidate(source: {
+  decisions: ReviewDecision[];
+  candidates: MercadoLivreCandidate[];
+}): MercadoLivreCandidate | null {
+  const decision = source.decisions[0];
+  const candidate = decision?.candidateId
+    ? source.candidates.find((item) => item.id === decision.candidateId)
+    : source.candidates[0];
+  return candidate ?? null;
+}
 
 // O ML costuma devolver imagem em http:// (campo thumbnail/url). O app roda em
 // https -> o navegador BLOQUEIA como mixed content e a foto "some" (dispara

@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { buildProductCopyPrompt, generateCopyWithAi } from "@/lib/ai-copy";
+import { pickDecisionCandidate, resolveAiReferenceUrls } from "@/lib/candidate-media";
 import { prisma } from "@/lib/prisma";
 
 export async function POST(request: Request, context: { params: Promise<{ id: string }> }) {
@@ -40,6 +41,17 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
         })
       : null;
 
+  // Fotos reais do produto pra IA "ver" o que e (anuncio vinculado, foto manual
+  // ou fotos proprias). Para variacao, herda a fonte do pai.
+  const photoSource = inheritFrom ?? product;
+  const photoUrls = resolveAiReferenceUrls({
+    aiReferenceSource: product.aiReferenceSource,
+    aiReferenceImages: product.aiReferenceImages,
+    referencePhotoUrls: photoSource.referencePhotoUrls,
+    manualPhotoUrl: photoSource.manualPhotoUrl,
+    candidate: pickDecisionCandidate(photoSource)
+  });
+
   const prompt = buildProductCopyPrompt(
     product,
     payload.operatorInstruction,
@@ -48,7 +60,8 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
       descriptionHtml: payload.currentDescriptionHtml
     },
     variations.map((variation) => ({ sku: variation.sku, name: variation.originalName })),
-    inheritFrom
+    inheritFrom,
+    { hasPhotos: photoUrls.length > 0 }
   );
 
   const aiGeneration = await prisma.aiGeneration.create({
@@ -63,7 +76,7 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
   await prisma.productReview.update({ where: { id }, data: { status: "ai_pending" } });
 
   try {
-    const result = await generateCopyWithAi(prompt);
+    const result = await generateCopyWithAi(prompt, photoUrls);
     const updated = await prisma.aiGeneration.update({
       where: { id: aiGeneration.id },
       data: {

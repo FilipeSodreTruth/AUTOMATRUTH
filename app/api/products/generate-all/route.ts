@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { buildProductCopyPrompt, generateCopyWithAi } from "@/lib/ai-copy";
+import { pickDecisionCandidate, resolveAiReferenceUrls } from "@/lib/candidate-media";
 import { getCurrentProject } from "@/lib/project-context";
 import { prisma } from "@/lib/prisma";
 import { getSessionUser } from "@/lib/session";
@@ -48,11 +49,20 @@ export async function POST() {
             orderBy: { createdAt: "asc" }
           });
 
+    const photoUrls = resolveAiReferenceUrls({
+      aiReferenceSource: product.aiReferenceSource,
+      aiReferenceImages: product.aiReferenceImages,
+      referencePhotoUrls: product.referencePhotoUrls,
+      manualPhotoUrl: product.manualPhotoUrl,
+      candidate: pickDecisionCandidate(product)
+    });
     const prompt = buildProductCopyPrompt(
       product,
       "Gerar titulo SEO e descricao HTML para exportacao Bling apos revisao humana em lote.",
       undefined,
-      variations.map((variation) => ({ sku: variation.sku, name: variation.originalName }))
+      variations.map((variation) => ({ sku: variation.sku, name: variation.originalName })),
+      null,
+      { hasPhotos: photoUrls.length > 0 }
     );
     const aiGeneration = await prisma.aiGeneration.create({
       data: {
@@ -65,7 +75,7 @@ export async function POST() {
     await prisma.productReview.update({ where: { id: product.id }, data: { status: "ai_pending" } });
 
     try {
-      const result = await generateCopyWithAi(prompt);
+      const result = await generateCopyWithAi(prompt, photoUrls);
       await prisma.aiGeneration.update({
         where: { id: aiGeneration.id },
         data: {
@@ -109,19 +119,28 @@ export async function POST() {
         results.push({ productReviewId: variation.id, rowId: variation.rowId, skipped: true, reason: "Ja gerado" });
         continue;
       }
+      // Variacao herda as fotos da fonte do pai (anuncio/foto manual do pai).
+      const variationPhotoUrls = resolveAiReferenceUrls({
+        aiReferenceSource: variation.aiReferenceSource,
+        aiReferenceImages: variation.aiReferenceImages,
+        referencePhotoUrls: parent.referencePhotoUrls,
+        manualPhotoUrl: parent.manualPhotoUrl,
+        candidate: pickDecisionCandidate(parent)
+      });
       const prompt = buildProductCopyPrompt(
         variation,
         "Gerar titulo SEO e descricao HTML da VARIACAO, herdando a fonte do produto pai.",
         undefined,
         [],
-        parent
+        parent,
+        { hasPhotos: variationPhotoUrls.length > 0 }
       );
       const aiGeneration = await prisma.aiGeneration.create({
         data: { productReviewId: variation.id, decisionId: parent.decisions[0]?.id || null, promptUsed: prompt, status: "ai_pending" }
       });
       await prisma.productReview.update({ where: { id: variation.id }, data: { status: "ai_pending" } });
       try {
-        const result = await generateCopyWithAi(prompt);
+        const result = await generateCopyWithAi(prompt, variationPhotoUrls);
         await prisma.aiGeneration.update({
           where: { id: aiGeneration.id },
           data: { titleSeo: result.titleSeo, descriptionHtml: result.descriptionHtml, rawResponse: result.rawResponse, status: "ai_generated" }

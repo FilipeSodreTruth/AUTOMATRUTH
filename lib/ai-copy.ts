@@ -18,7 +18,10 @@ export function buildProductCopyPrompt(
   variations: PromptVariation[] = [],
   // Para VARIACAO: o PAI fornece a fonte (anuncio/decisao/atributos/descricao);
   // a planilha e o nome continuam vindo da propria variacao.
-  inheritFrom?: ProductWithRelations | null
+  inheritFrom?: ProductWithRelations | null,
+  // Quando ha FOTOS reais do produto anexadas (chamada multimodal): instrui a IA
+  // a "ver" o produto pra entender o que e - util quando so ha titulo, sem ML.
+  opts: { hasPhotos?: boolean } = {}
 ) {
   const sourceProduct = inheritFrom ?? product;
   const decision = sourceProduct.decisions[0];
@@ -68,6 +71,10 @@ Gerar titulo SEO e descricao HTML que VENDEM o produto, para qualquer nicho/cate
 A descricao deve apresentar bem o produto, explicar como ele funciona e para que serve, destacar beneficios e diferenciais, antecipar e remover duvidas e objecoes comuns do comprador, e convencer a comprar - sempre baseada apenas nas informacoes disponiveis (sem inventar).${
     inheritedFromName
       ? `\n\nESTE PRODUTO E UMA VARIACAO de "${inheritedFromName}". Use o anuncio/fonte do PAI (abaixo) como base do conteudo e gere a descricao ESPECIFICA desta variacao, destacando o diferencial que aparece no nome dela (ex.: cor, tamanho, voltagem). NAO liste as outras variacoes; descreva apenas esta.`
+      : ""
+  }${
+    opts.hasPhotos
+      ? `\n\nVoce TAMBEM recebe FOTOS reais do produto anexadas nesta mensagem. Observe-as com atencao para entender O QUE E o produto, seu formato, material aparente, partes/componentes visiveis e como ele e usado - especialmente quando o titulo for curto, generico ou ambiguo (ex.: so um codigo de fornecedor). Descreva combinando o que VE nas fotos com os dados da planilha. NUNCA invente especificacoes que a foto nao mostra (voltagem, capacidade, medidas exatas, composicao interna, conteudo da caixa): a foto serve para ENTENDER e descrever melhor o produto, nao para criar ficha tecnica. Em qualquer conflito, a planilha vence.`
       : ""
   }
 
@@ -169,7 +176,7 @@ Instrucao do operador para esta geracao:
 ${instruction || "Sem instrucao adicional."}`;
 }
 
-export async function generateCopyWithAi(prompt: string) {
+export async function generateCopyWithAi(prompt: string, photoUrls: string[] = []) {
   const apiKey = process.env.AI_API_KEY;
   const baseUrl = (process.env.AI_BASE_URL || "https://openrouter.ai/api/v1").replace(/\/$/, "");
   const model = process.env.AI_MODEL || "google/gemini-3-flash-preview";
@@ -178,8 +185,17 @@ export async function generateCopyWithAi(prompt: string) {
     throw new Error("AI_API_KEY nao configurado");
   }
 
+  // Fotos reais do produto (chamada multimodal): a IA "ve" o produto para
+  // entender o que e. Limita a 4 para conter tokens/latencia.
+  const photos = photoUrls.filter((url) => typeof url === "string" && /^https?:\/\//i.test(url)).slice(0, 4);
+  const userContent: unknown = photos.length
+    ? [{ type: "text", text: prompt }, ...photos.map((url) => ({ type: "image_url", image_url: { url } }))]
+    : prompt;
+  // Com imagens, a chamada demora mais (download + visao): folga maior no timeout.
+  const timeoutMs = photos.length ? 35_000 : 25_000;
+
   const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), 25_000);
+  const timeout = setTimeout(() => controller.abort(), timeoutMs);
   let response: Response;
 
   try {
@@ -195,7 +211,7 @@ export async function generateCopyWithAi(prompt: string) {
         model,
         messages: [
           { role: "system", content: "Responda somente JSON valido, curto, sem markdown e seguindo exatamente o modelo pedido." },
-          { role: "user", content: prompt }
+          { role: "user", content: userContent }
         ],
         temperature: 0.3,
         max_tokens: 900
@@ -204,7 +220,7 @@ export async function generateCopyWithAi(prompt: string) {
     });
   } catch (error) {
     if (error instanceof Error && error.name === "AbortError") {
-      throw new Error("Tempo limite da IA excedido apos 25 segundos");
+      throw new Error(`Tempo limite da IA excedido apos ${Math.round(timeoutMs / 1000)} segundos`);
     }
     throw error;
   } finally {
