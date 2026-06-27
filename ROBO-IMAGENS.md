@@ -6,6 +6,23 @@ um no seu PC.
 
 ---
 
+## Arquitetura híbrida (a partir de 2026-06)
+
+As 4 imagens saem por **duas rotas**, conforme o papel:
+
+| Slot | Rota | Onde roda | Custo |
+|---|---|---|---|
+| 1-fundo-branco, 4-ambientada | Codex (`image_gen.py`) | robô **no seu PC** | R$0 |
+| 2-especificacoes, 3-avaliacoes | OpenAI API paga | **no servidor** | ~R$22/100 |
+
+- **Robô local** (este guia): rode com `--roles photographic` para pegar só 1/4, e
+  `--engine image-gen` para o caminho leve.
+  `node scripts/codex-image-robot.mjs --base-url <URL> --token <T> --roles photographic --engine image-gen --watch`
+- **Worker de servidor** (cards 2/3): roda no servidor com a chave paga no env.
+  `npm run image-worker -- --watch` (precisa de `OPENAI_BILLING_KEY`).
+
+---
+
 ## 1. A ideia em uma frase
 
 O **app** (na nuvem) diz *quais produtos precisam de imagem*; um **robô** que roda

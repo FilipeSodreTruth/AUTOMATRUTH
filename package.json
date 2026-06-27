@@ -12,7 +12,8 @@
     "prisma:migrate": "prisma migrate dev",
     "prisma:studio": "prisma studio",
     "db:seed": "tsx scripts/seed.ts",
-    "mock:import": "tsx scripts/mock-import.ts"
+    "mock:import": "tsx scripts/mock-import.ts",
+    "image-worker": "tsx scripts/text-image-worker.ts"
   },
   "dependencies": {
     "@prisma/client": "^5.22.0",
