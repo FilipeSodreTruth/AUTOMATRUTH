@@ -130,7 +130,6 @@ async function runCycle(): Promise<number> {
 
       if (dry) {
         console.log(`  - ${slot}: (dry) geraria com ${model}/${quality}, 1 ref`);
-        processed++;
         continue;
       }
       if (!billingKey) {

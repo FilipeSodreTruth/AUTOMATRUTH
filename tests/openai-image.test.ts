@@ -5,7 +5,7 @@ const PNG_B64 = Buffer.from("fake-png-bytes").toString("base64");
 
 function makeFetch() {
   // 1a chamada = baixar referencia; 2a = images/edits
-  return vi.fn(async (url: string) => {
+  return vi.fn(async (url: string, _init?: RequestInit) => {
     if (String(url).includes("/images/edits")) {
       return new Response(JSON.stringify({ data: [{ b64_json: PNG_B64 }], usage: { total_tokens: 500, input_tokens: 300, output_tokens: 200 } }), { status: 200 });
     }
@@ -53,7 +53,7 @@ describe("generateOpenAiImage", () => {
   });
 
   it("propaga erro de politica (status 400) com .status", async () => {
-    const fetchImpl = vi.fn(async (url: string) => {
+    const fetchImpl = vi.fn(async (url: string, _init?: RequestInit) => {
       if (String(url).includes("/images/edits")) {
         return new Response(JSON.stringify({ error: { message: "blocked by safety system", code: "moderation_blocked" } }), { status: 400 });
       }
