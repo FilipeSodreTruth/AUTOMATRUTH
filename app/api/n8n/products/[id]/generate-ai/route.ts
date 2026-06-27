@@ -57,6 +57,17 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
   // direto pro copy (modo multimodal antigo) - melhor que inventar do nome.
   const fallbackPhotos = photoUrls.length && !visualObservation ? photoUrls : [];
 
+  // Rastro pra diagnostico: a visao rodou? o que ela viu? (nao derruba a geracao)
+  await prisma.webhookLog.create({
+    data: {
+      productReviewId: id,
+      type: "vision_observation",
+      direction: "internal",
+      payload: JSON.stringify({ photos: photoUrls.length, ran: Boolean(visualObservation), usedImageFallback: fallbackPhotos.length > 0, observation: visualObservation || null }),
+      status: visualObservation ? "success" : photoUrls.length ? "failed" : "skipped"
+    }
+  }).catch(() => {});
+
   const prompt = buildProductCopyPrompt(
     product,
     payload.operatorInstruction,

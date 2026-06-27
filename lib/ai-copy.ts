@@ -193,13 +193,35 @@ ${instruction || "Sem instrucao adicional."}`;
 // visiveis). Necessario porque, no prompt grande de copy, o modelo sub-presta
 // atencao na imagem e fabrica caracteristicas - aqui a imagem e o unico foco.
 // Best-effort: erro/timeout -> "" (a copy cai no modo so-texto).
+// Baixa a imagem no SERVIDOR e devolve como data URL base64. Garante que o modelo
+// "veja" a foto (nao depende do fetcher de imagem do provedor, que pode falhar com
+// URL do Supabase/Drive). Se nao conseguir baixar, devolve a URL original (o modelo
+// ainda tenta). Foi exatamente assim (base64) que a visao funcionou nos testes.
+async function imageToDataUrlOrSelf(url: string): Promise<string> {
+  if (/^data:/i.test(url)) return url;
+  try {
+    const res = await fetch(url, {
+      headers: { "user-agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36" },
+      redirect: "follow"
+    });
+    const contentType = (res.headers.get("content-type") || "").split(";")[0].trim();
+    if (!res.ok || !contentType.startsWith("image/")) return url;
+    const buf = Buffer.from(await res.arrayBuffer());
+    if (!buf.length || buf.length > 12_000_000) return url;
+    return `data:${contentType};base64,${buf.toString("base64")}`;
+  } catch {
+    return url;
+  }
+}
+
 export async function observeProductPhotos(productName: string, photoUrls: string[]): Promise<string> {
   const apiKey = process.env.AI_API_KEY;
   if (!apiKey) return "";
   const baseUrl = (process.env.AI_BASE_URL || "https://openrouter.ai/api/v1").replace(/\/$/, "");
   const model = process.env.AI_MODEL || "google/gemini-3-flash-preview";
-  const photos = photoUrls.filter((url) => typeof url === "string" && /^(https?:|data:)/i.test(url)).slice(0, 4);
-  if (!photos.length) return "";
+  const urls = photoUrls.filter((url) => typeof url === "string" && /^(https?:|data:)/i.test(url)).slice(0, 4);
+  if (!urls.length) return "";
+  const photos = await Promise.all(urls.map(imageToDataUrlOrSelf));
 
   const instruction = `Voce ve a foto de um produto cujo nome no fornecedor e: "${productName}". Descreva OBJETIVAMENTE e SOMENTE o que a foto mostra, em ate 5 itens curtos: tipo de objeto; material aparente (plastico/borracha/metal/textil...); textura/construcao (parede lisa? trama/malha trançada? estriado?); cor; partes e mecanismos visiveis (gatilho/alavanca, punho, conexao rosqueada, ponta lisa, botao, tampa, valvula). Se nao tiver certeza de algo, escreva "indeterminado". NAO diga para que o produto serve nem em que veiculo/sistema se usa.`;
 
@@ -226,7 +248,13 @@ export async function observeProductPhotos(productName: string, photoUrls: strin
     });
     if (!response.ok) return "";
     const raw = await response.json();
-    return String(raw.choices?.[0]?.message?.content ?? "").trim();
+    const content = String(raw.choices?.[0]?.message?.content ?? "").trim();
+    // Modelo nao conseguiu carregar a imagem: trata como falha (dispara o fallback),
+    // em vez de deixar "nao vejo imagem" virar a base do texto.
+    if (!content || /n[aã]o\s+(consigo|posso|h[aá]|foi poss[ií]vel).*(ver|imagem|foto|carregar)|cannot\s+see|no\s+image|unable\s+to\s+(see|view|access)/i.test(content)) {
+      return "";
+    }
+    return content;
   } catch {
     return "";
   } finally {
