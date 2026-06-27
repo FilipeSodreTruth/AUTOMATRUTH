@@ -34,6 +34,12 @@ export async function generateOpenAiImage(opts: {
   const size = opts.size || "1024x1024";
 
   const refBlob = await fetchReference(opts.referenceUrl, doFetch);
+
+  // NOTA: gpt-image-1 e variantes (gpt-image-1-mini, gpt-image-1.5, chatgpt-image-latest)
+  // SEMPRE retornam data[].b64_json e NAO aceitam o parametro `response_format`.
+  // Esse parametro so existe para dall-e-2 / dall-e-3; passa-lo aqui retorna HTTP 400
+  // ("Unknown parameter: response_format"). Fonte: developers.openai.com/api/reference
+  // /resources/images/methods/generate (consultado 2026-06-26).
   const form = new FormData();
   form.append("model", model);
   form.append("prompt", opts.prompt);
