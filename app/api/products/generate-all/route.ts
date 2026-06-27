@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { buildProductCopyPrompt, generateCopyWithAi, observeProductPhotos } from "@/lib/ai-copy";
-import { pickDecisionCandidate, resolveAiReferenceUrls } from "@/lib/candidate-media";
+import { resolveCopyPhotoUrls } from "@/lib/candidate-media";
 import { getCurrentProject } from "@/lib/project-context";
 import { prisma } from "@/lib/prisma";
 import { getSessionUser } from "@/lib/session";
@@ -49,13 +49,7 @@ export async function POST() {
             orderBy: { createdAt: "asc" }
           });
 
-    const photoUrls = resolveAiReferenceUrls({
-      aiReferenceSource: product.aiReferenceSource,
-      aiReferenceImages: product.aiReferenceImages,
-      referencePhotoUrls: product.referencePhotoUrls,
-      manualPhotoUrl: product.manualPhotoUrl,
-      candidate: pickDecisionCandidate(product)
-    });
+    const photoUrls = resolveCopyPhotoUrls(product);
     const visualObservation = photoUrls.length ? await observeProductPhotos(product.originalName, photoUrls) : "";
     const fallbackPhotos = photoUrls.length && !visualObservation ? photoUrls : [];
     const prompt = buildProductCopyPrompt(
@@ -122,13 +116,7 @@ export async function POST() {
         continue;
       }
       // Variacao herda as fotos da fonte do pai (anuncio/foto manual do pai).
-      const variationPhotoUrls = resolveAiReferenceUrls({
-        aiReferenceSource: variation.aiReferenceSource,
-        aiReferenceImages: variation.aiReferenceImages,
-        referencePhotoUrls: parent.referencePhotoUrls,
-        manualPhotoUrl: parent.manualPhotoUrl,
-        candidate: pickDecisionCandidate(parent)
-      });
+      const variationPhotoUrls = resolveCopyPhotoUrls(parent);
       const variationObservation = variationPhotoUrls.length ? await observeProductPhotos(variation.originalName, variationPhotoUrls) : "";
       const variationFallbackPhotos = variationPhotoUrls.length && !variationObservation ? variationPhotoUrls : [];
       const prompt = buildProductCopyPrompt(
