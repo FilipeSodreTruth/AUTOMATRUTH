@@ -24,46 +24,36 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
 
   const body = await request.json().catch(() => ({}));
   const str = (value: unknown) => String(value ?? "").trim();
+  // PARCIAL: so toca os campos PRESENTES no body. Assim a planilha editavel pode
+  // salvar 1 celula sem zerar as demais. O painel do produto manda o form inteiro
+  // (todos presentes) -> comportamento identico ao anterior.
+  const has = (key: string) => Object.prototype.hasOwnProperty.call(body, key);
 
-  const originalName = str(body.originalName) || product.originalName;
-  const sku = str(body.sku);
-  const gtin = str(body.gtin);
-  const brand = str(body.brand);
-  const ncm = str(body.ncm);
-  const price = parseBrazilianNumber(body.price);
-  const stock = parseInteger(body.stock);
-
-  // Atualiza os campos correspondentes dentro do rawSpreadsheetData, preservando o resto.
   const sheet = fromJsonString<Record<string, any>>(product.rawSpreadsheetData, {});
-  sheet.Nome = originalName;
-  sheet.Codigo = sku;
-  sheet.GTIN = gtin;
-  sheet.Marca = brand;
-  sheet.NCM = ncm;
-  sheet["Preço"] = str(body.price);
-  sheet.Estoque = str(body.stock);
-  sheet.PesoLiquido = str(body.pesoLiquido);
-  sheet.PesoBruto = str(body.pesoBruto);
-  sheet.Largura = str(body.largura);
-  sheet.Altura = str(body.altura);
-  sheet.Profundidade = str(body.profundidade);
-  sheet.Grupo = str(body.grupo);
-  sheet.DescricaoCliente = str(body.descricaoCliente);
+  const data: Record<string, unknown> = {};
 
-  await prisma.productReview.update({
-    where: { id },
-    data: {
-      originalName,
-      normalizedName: normalizeName(originalName),
-      sku: sku || null,
-      gtin: gtin || null,
-      brand: brand || null,
-      ncm: ncm || null,
-      price,
-      stock,
-      rawSpreadsheetData: toJsonString(sheet)
-    }
-  });
+  if (has("originalName")) {
+    const name = str(body.originalName) || product.originalName;
+    data.originalName = name;
+    data.normalizedName = normalizeName(name);
+    sheet.Nome = name;
+  }
+  if (has("sku")) { const v = str(body.sku); data.sku = v || null; sheet.Codigo = v; }
+  if (has("gtin")) { const v = str(body.gtin); data.gtin = v || null; sheet.GTIN = v; }
+  if (has("brand")) { const v = str(body.brand); data.brand = v || null; sheet.Marca = v; }
+  if (has("ncm")) { const v = str(body.ncm); data.ncm = v || null; sheet.NCM = v; }
+  if (has("price")) { data.price = parseBrazilianNumber(body.price); sheet["Preço"] = str(body.price); }
+  if (has("stock")) { data.stock = parseInteger(body.stock); sheet.Estoque = str(body.stock); }
+  if (has("pesoLiquido")) sheet.PesoLiquido = str(body.pesoLiquido);
+  if (has("pesoBruto")) sheet.PesoBruto = str(body.pesoBruto);
+  if (has("largura")) sheet.Largura = str(body.largura);
+  if (has("altura")) sheet.Altura = str(body.altura);
+  if (has("profundidade")) sheet.Profundidade = str(body.profundidade);
+  if (has("grupo")) sheet.Grupo = str(body.grupo);
+  if (has("descricaoCliente")) sheet.DescricaoCliente = str(body.descricaoCliente);
+
+  data.rawSpreadsheetData = toJsonString(sheet);
+  await prisma.productReview.update({ where: { id }, data });
 
   return NextResponse.json({ ok: true });
 }
