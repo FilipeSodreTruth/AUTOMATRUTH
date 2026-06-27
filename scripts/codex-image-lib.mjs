@@ -132,8 +132,10 @@ export function runCodexImage({
 }
 
 // Caminho padrao do image_gen.py do Codex (mesmo do marketplace-creative-agent).
+// IMAGEGEN_SCRIPT permite override explicito; fallback usa CODEX_HOME.
 export function defaultImageGenScript() {
-  return join(process.env.CODEX_HOME || join(homedir(), ".codex"), "skills", ".system", "imagegen", "scripts", "image_gen.py");
+  return process.env.IMAGEGEN_SCRIPT
+    || join(process.env.CODEX_HOME || join(homedir(), ".codex"), "skills", ".system", "imagegen", "scripts", "image_gen.py");
 }
 
 // Monta o comando `image_gen.py edit` (puro, testavel).

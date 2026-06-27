@@ -204,22 +204,32 @@ async function runCycle(): Promise<number> {
         );
       } catch (e: unknown) {
         await releaseSlotDirect(product.id, slot);
-        const err = e as { status?: number; message?: string };
-        const blocked =
-          err?.status === 400 &&
-          /safety|moderation|content[\s_-]?policy|pol[íi]tica/i.test(String(err.message));
-        if (blocked) {
-          console.error(`    BLOQUEADO ${slot}: recusado pela politica da OpenAI - pausando o produto.`);
+        const err = e as { status?: number; message?: string; code?: string };
+        const status = Number(err?.status) || 0;
+        const message = String(err?.message || "");
+        const is4xx = status >= 400 && status < 500;
+        if (is4xx) {
+          // Erro determinístico: 4xx nunca vai melhorar com retry — pausamos o produto
+          // para evitar re-cobranças desnecessárias na API paga.
+          const isSafety =
+            (status === 400 && /safety|moderation|content[\s_-]?policy|pol[íi]tica/i.test(message)) ||
+            err?.code === "moderation_blocked";
+          if (isSafety) {
+            console.error(`    ⛔ ${slot}: recusado pela politica da OpenAI - pausando o produto.`);
+          } else {
+            console.error(`    ⛔ ${slot}: erro permanente (4xx), pausando o produto (${status}).`);
+          }
           await prisma.productReview.update({
             where: { id: product.id },
             data: {
               imageGenApproved: false,
-              imageGenError: String(err.message).slice(0, 300),
+              imageGenError: `OpenAI ${status}: ${message}`.slice(0, 300),
             },
           });
           break; // proximo produto
         }
-        console.error(`    ERRO ${slot}: ${err.message}`);
+        // Erro transiente (sem status ou 5xx): rede / servidor - retry no proximo ciclo.
+        console.error(`    ✗ ${slot}: ${message}`);
       }
     }
     processed++;
