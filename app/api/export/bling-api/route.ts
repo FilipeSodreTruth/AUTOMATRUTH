@@ -123,6 +123,18 @@ export async function POST(request: Request) {
       stockSet = await setBlingStock(result.blingId, parent.stock, project.id);
     }
 
+    // Marca o produto como exportado (status persistente no dashboard).
+    await prisma.productReview
+      .update({
+        where: { id: productId },
+        data: {
+          blingExportedAt: new Date(),
+          blingProductId: result.blingId ? String(result.blingId) : undefined,
+          blingExportAction: result.action
+        }
+      })
+      .catch(() => {});
+
     return NextResponse.json({
       ok: true,
       productId,

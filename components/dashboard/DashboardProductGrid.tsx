@@ -74,6 +74,10 @@ export function DashboardProductGrid({ products }: { products: ProductWithDecisi
   const [bulkMsg, setBulkMsg] = useState("");
   const [bulkMsgType, setBulkMsgType] = useState<"ok" | "err" | "info">("info");
   const [exportErrors, setExportErrors] = useState<string[]>([]);
+  // Resultado AO VIVO por produto durante o envio + ids ja exportados (badge na hora).
+  const [exportLog, setExportLog] = useState<Array<{ name: string; ok: boolean; action?: string; error?: string }>>([]);
+  const [exportProgress, setExportProgress] = useState<{ done: number; total: number } | null>(null);
+  const [exportedNow, setExportedNow] = useState<Set<string>>(new Set());
 
   function notify(text: string, type: "ok" | "err" | "info" = "info") {
     setBulkMsg(text);
@@ -173,9 +177,12 @@ export function DashboardProductGrid({ products }: { products: ProductWithDecisi
 
     setExporting(true);
     setExportErrors([]);
+    setExportLog([]);
+    setExportProgress({ done: 0, total: eligible.length });
     const tally = { created: 0, updated: 0, skipped: 0, failed: 0 };
     const errs: string[] = [];
     for (const id of eligible) {
+      const fallbackName = products.find((p) => p.id === id)?.originalName || id;
       try {
         const res = await fetch("/api/export/bling-api", {
           method: "POST",
@@ -187,14 +194,21 @@ export function DashboardProductGrid({ products }: { products: ProductWithDecisi
           if (data.action === "created") tally.created += 1;
           else if (data.action === "updated") tally.updated += 1;
           else tally.skipped += 1;
+          setExportLog((prev) => [...prev, { name: data.name || fallbackName, ok: true, action: data.action }]);
+          if (data.action !== "skipped") setExportedNow((prev) => new Set(prev).add(id));
         } else {
           tally.failed += 1;
-          errs.push(`${data.name || id}: ${data.error || `HTTP ${res.status}`}`);
+          const error = data.error || `HTTP ${res.status}`;
+          errs.push(`${data.name || fallbackName}: ${error}`);
+          setExportLog((prev) => [...prev, { name: data.name || fallbackName, ok: false, error }]);
         }
       } catch (e) {
         tally.failed += 1;
-        errs.push(`${id}: ${e instanceof Error ? e.message : "falha de rede"}`);
+        const error = e instanceof Error ? e.message : "falha de rede";
+        errs.push(`${fallbackName}: ${error}`);
+        setExportLog((prev) => [...prev, { name: fallbackName, ok: false, error }]);
       }
+      setExportProgress((prev) => (prev ? { ...prev, done: prev.done + 1 } : prev));
     }
     setExportErrors(errs);
     const total = tally.created + tally.updated;
@@ -430,15 +444,33 @@ export function DashboardProductGrid({ products }: { products: ProductWithDecisi
           {bulkMsg}
         </p>
       )}
-      {exportErrors.length > 0 && (
-        <details className="border-b border-slate-200 bg-red-50/60 px-4 py-2" open>
-          <summary className="cursor-pointer text-xs font-semibold text-red-700">{exportErrors.length} erro(s) no envio — ver detalhe</summary>
-          <ul className="mt-1 space-y-1 text-xs text-red-800">
-            {exportErrors.slice(0, 30).map((e, i) => (
-              <li key={i} className="break-words">{e}</li>
-            ))}
-          </ul>
-        </details>
+      {exportProgress && (
+        <div className="border-b border-slate-200 bg-slate-50 px-4 py-2">
+          <div className="flex items-center justify-between text-xs font-semibold text-slate-700">
+            <span>{exporting ? "Enviando pro Bling..." : "Envio concluído"}</span>
+            <span>{exportProgress.done}/{exportProgress.total}</span>
+          </div>
+          <div className="mt-1 h-1.5 w-full overflow-hidden rounded-full bg-slate-200">
+            <div
+              className="h-full bg-emerald-500 transition-all"
+              style={{ width: `${exportProgress.total ? (exportProgress.done / exportProgress.total) * 100 : 0}%` }}
+            />
+          </div>
+          {exportLog.length > 0 && (
+            <ul className="mt-2 max-h-48 space-y-0.5 overflow-y-auto text-xs">
+              {exportLog.map((r, i) => (
+                <li key={i} className={r.ok ? "text-emerald-700" : "text-red-700"}>
+                  {r.ok ? "✓" : "✗"} <span className="font-medium">{r.name}</span>
+                  {r.ok ? (
+                    <span className="text-slate-500"> — {r.action === "created" ? "criado" : r.action === "updated" ? "atualizado" : "pulado"}</span>
+                  ) : (
+                    <span className="break-words"> — {r.error}</span>
+                  )}
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
       )}
       <div className="overflow-auto">
         <table className="w-full min-w-[1120px] text-left text-sm">
@@ -570,6 +602,14 @@ export function DashboardProductGrid({ products }: { products: ProductWithDecisi
                         <span className="text-xs font-semibold text-red-700">{product.prohibitedMarketplaces.split(",").join(" e ")}</span>
                       )}
                       {showAiBadge && <span className="inline-flex rounded-full bg-emerald-100 px-2.5 py-1 text-xs font-semibold text-emerald-800">{aiBadgeLabel}</span>}
+                      {(product.blingExportedAt || exportedNow.has(product.id)) && (
+                        <span
+                          className="inline-flex rounded-full bg-blue-100 px-2.5 py-1 text-xs font-semibold text-blue-800"
+                          title={product.blingExportedAt ? `Exportado pro Bling em ${new Date(product.blingExportedAt).toLocaleString("pt-BR")}` : "Exportado pro Bling agora"}
+                        >
+                          ✓ Exportado pro Bling
+                        </span>
+                      )}
                       {(() => {
                         const img = imageBadge(product.images);
                         return <span className={`inline-flex rounded-full px-2.5 py-1 text-xs font-semibold ${img.className}`}>{img.text}</span>;

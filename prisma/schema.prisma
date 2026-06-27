@@ -170,6 +170,9 @@ model ProductReview {
   mlShippingCost     Float?
   mlFeePercent       Float?
   mlPricedAt         DateTime?
+  blingExportedAt    DateTime?
+  blingProductId     String?
+  blingExportAction  String?
   projectId          String?
   project            Project?                  @relation(fields: [projectId], references: [id], onDelete: SetNull)
   createdAt          DateTime                  @default(now())
