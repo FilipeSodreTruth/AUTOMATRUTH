@@ -386,11 +386,17 @@ export default async function ProductReviewPage({ params }: { params: Promise<{ 
                     endpoint="ai-reference-images"
                     defaultOpen
                     initial={aiReferenceImages}
-                    title="Fotos do produto"
+                    title="Fotos de referência (descrição + imagens)"
                     description={
                       <>
-                        Sem anúncio do ML vinculado. Suba <strong>uma ou mais fotos</strong> do produto: a IA usa pra{" "}
-                        <strong>entender o que é</strong> (descrição mais fiel) e também pra <strong>gerar as imagens</strong> a partir delas. As mesmas fotos aparecem na aba Imagens.
+                        Sem anúncio do ML vinculado. Suba ou cole o link de <strong>uma ou mais fotos</strong> do produto. Elas são <strong>referência pra IA</strong>:
+                        a IA <strong>olha</strong> pra escrever a descrição e <strong>gera as 4 imagens a partir delas</strong>. <strong>NÃO vão pro Bling</strong> — as fotos
+                        finais são as geradas/aprovadas na aba Imagens.
+                      </>
+                    }
+                    reorderHint={
+                      <>
+                        <strong>Arraste</strong> para ordenar. A <strong>1ª</strong> é a referência principal que a IA usa.
                       </>
                     }
                   />

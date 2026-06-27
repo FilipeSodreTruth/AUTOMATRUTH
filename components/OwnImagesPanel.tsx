@@ -15,7 +15,8 @@ export function OwnImagesPanel({
   endpoint = "own-images",
   title,
   description,
-  defaultOpen = false
+  defaultOpen = false,
+  reorderHint
 }: {
   productId: string;
   initial: string[];
@@ -24,6 +25,7 @@ export function OwnImagesPanel({
   title?: string;
   description?: React.ReactNode;
   defaultOpen?: boolean;
+  reorderHint?: React.ReactNode;
 }) {
   const router = useRouter();
   const fileRef = useRef<HTMLInputElement>(null);
@@ -163,7 +165,11 @@ export function OwnImagesPanel({
           {images.length > 0 && (
             <>
               <p className="mb-1.5 text-xs text-slate-500">
-                <strong>Arraste</strong> as fotos para reordenar. A <strong>1ª (capa)</strong> é a ordem que vai pro Bling.
+                {reorderHint ?? (
+                  <>
+                    <strong>Arraste</strong> as fotos para reordenar. A <strong>1ª (capa)</strong> é a ordem que vai pro Bling.
+                  </>
+                )}
               </p>
               <div className="mb-3 grid grid-cols-3 gap-2 sm:grid-cols-5">
                 {images.map((url, index) => (
