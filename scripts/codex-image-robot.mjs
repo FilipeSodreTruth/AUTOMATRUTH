@@ -24,11 +24,12 @@
 //   --watch      fica rodando e checa a fila periodicamente
 //   --interval   segundos entre as checagens no modo vigia (padrao 30)
 //   --dry        lista os pendentes e nao gera nada
+//   --engine     codex-exec (padrao) | image-gen (leve, usa image_gen.py edit)
 
 import { writeFileSync, readFileSync, mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { IMAGE_SET, buildPrompt, runCodexImage } from "./codex-image-lib.mjs";
+import { IMAGE_SET, buildPrompt, runCodexImage, runImageGenLocal } from "./codex-image-lib.mjs";
 
 function parseArgs(argv) {
   const out = {};
@@ -51,6 +52,7 @@ const limit = Number(args.limit || 0);
 const watch = Boolean(args.watch);
 const interval = Math.max(5, Number(args.interval || 30));
 const dry = Boolean(args.dry);
+const engine = String(args.engine || "codex-exec"); // codex-exec (atual) | image-gen (leve)
 
 if (!baseUrl || !token) {
   console.error("ERRO: informe --base-url e --token (ou ROBOT_BASE_URL/ROBOT_TOKEN no ambiente).");
@@ -193,7 +195,13 @@ async function processProduct(product) {
     console.log(`  - ${img.label} [${img.key}] gerando...${correction ? ` (correcao: ${correction.slice(0, 60)})` : ""}`);
     const prompt = buildPrompt(img, { title: product.title, desc: product.desc, imageCount: refPaths.length, artDirection, correction });
     const genStart = Date.now();
-    const gen = runCodexImage({ images: refPaths, prompt });
+    let gen;
+    if (engine === "image-gen") {
+      const outPath = join(tmp, `${product.id}-${img.key}.png`);
+      gen = runImageGenLocal({ images: refPaths, prompt, model: process.env.IMAGEGEN_MODEL || "gpt-image-2", quality: process.env.IMAGEGEN_QUALITY || "medium", outPath });
+    } else {
+      gen = runCodexImage({ images: refPaths, prompt });
+    }
     const genSec = Math.round((Date.now() - genStart) / 1000);
     if (!gen.ok) {
       await releaseSlot(product.id, img.key); // libera pra nao travar em "generating"

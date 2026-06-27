@@ -130,3 +130,41 @@ export function runCodexImage({
   }
   return { ok: true, path: found[0].path, usage: latestSessionUsage(startMs) };
 }
+
+// Caminho padrao do image_gen.py do Codex (mesmo do marketplace-creative-agent).
+export function defaultImageGenScript() {
+  return join(process.env.CODEX_HOME || join(homedir(), ".codex"), "skills", ".system", "imagegen", "scripts", "image_gen.py");
+}
+
+// Monta o comando `image_gen.py edit` (puro, testavel).
+export function buildImageGenEditCommand({ images, prompt, model = "gpt-image-2", quality = "medium", size = "1024x1024", outPath, script, dryRun = false }) {
+  const args = [
+    script, "edit",
+    "--model", model,
+    "--size", size,
+    "--quality", quality,
+    "--background", "opaque",
+    "--output-format", "png",
+  ];
+  if (dryRun) args.push("--dry-run");
+  for (const img of images) args.push("--image", img);
+  args.push("--prompt", prompt, "--out", outPath);
+  return { bin: process.env.IMAGEGEN_PYTHON || "python", args };
+}
+
+// Executa o image_gen.py edit HERDANDO o ambiente (rota Codex, custo R$0).
+// Diferente de runCodexImage, NAO ha sessao Codex => sem snapshot de rate-limit.
+export function runImageGenLocal({ images, prompt, model = "gpt-image-2", quality = "medium", size = "1024x1024", outPath, script = defaultImageGenScript() }) {
+  if (!existsSync(script)) {
+    return { ok: false, error: `image_gen.py nao encontrado em ${script} (defina IMAGEGEN_SCRIPT/CODEX_HOME).` };
+  }
+  const { bin, args } = buildImageGenEditCommand({ images, prompt, model, quality, size, outPath, script });
+  const res = spawnSync(bin, args, { stdio: ["ignore", "pipe", "pipe"], encoding: "utf8" });
+  if (res.error) return { ok: false, error: res.error.message };
+  if (res.status !== 0 || !existsSync(outPath)) {
+    const out = `${res.stderr || ""}\n${res.stdout || ""}`;
+    const blocked = /(rejeitad[ao]|bloquead[ao]).{0,40}seguran|safety|content[\s_-]?policy|pol[íi]tica de conte[úu]do/i.test(out);
+    return { ok: false, blocked, error: (res.stderr || res.stdout || "Falha no image_gen edit.").trim().slice(0, 400) };
+  }
+  return { ok: true, path: outPath };
+}
