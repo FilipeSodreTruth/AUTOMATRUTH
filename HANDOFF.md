@@ -28,7 +28,31 @@ Data: 2026-06-15 - inclui migracao para Supabase/Postgres, grade editavel de imp
 
 ## Extensao v2.1.0 — Captura AUTOMATICA (Shopee + ML) = Opcao A do plano Shopee IMPLEMENTADA (2026-06-26)
 
-Na pagina de produto reconhecida, o painel Truth Capture mostra **"Capturar produto automatico"** (1 clique, sem seletor manual): **Shopee** via API interna v4 (`/api/v4/item/get`, same-origin no content script) -> nome/preco/descricao/imagens/**VENDIDOS**; **ML** reusa `collectPdpSource`; fallback og:tags + seletor manual seguem de rede de seguranca. Preco/vendidos viram **atributos** (anexados a descricao no `/api/curation/browser-source`). `renderPreview`/`sendCapture` carregam titulo+atributos. **manifest 2.1.0** (cliente precisa `git pull` + recarregar a extensao em `chrome://extensions`, OU re-baixar o .zip pelo app apos deploy). **STATUS: o Filipe achou que a auto-captura "nao pegou muito bem" - VAI TESTAR DE NOVO.** Caveat: a API interna da Shopee pode exigir header anti-bot / mudar sem aviso; se vier vazio cai no fallback. Provavel proximo passo: ajustar headers/parsing da chamada v4 ou melhorar os seletores de DOM por site.
+Na pagina de produto reconhecida, o painel Truth Capture mostra **"Capturar produto automatico"** (1 clique, sem seletor manual): **Shopee** via API interna v4 (`/api/v4/item/get`, same-origin no content script) -> nome/preco/descricao/imagens/**VENDIDOS**; **ML** reusa `collectPdpSource`; fallback og:tags + seletor manual seguem de rede de seguranca. Preco/vendidos viram **atributos** (anexados a descricao no `/api/curation/browser-source`). `renderPreview`/`sendCapture` carregam titulo+atributos. **manifest 2.1.0** (cliente precisa `git pull` + recarregar a extensao em `chrome://extensions`, OU re-baixar o .zip pelo app apos deploy).
+
+**Iteracoes ate v2.1.4 (VALIDADO ao vivo na Shopee):**
+- **Multiplas fotos**: o `truth-source-submit` passou a mandar `images` (todas), `background.js` repassa, e `/api/curation/browser-source` grava em `candidate.pictures` (http->https). Antes so a capa ia.
+- **BUG corrigido**: `runAutoCapture` montava o source pro preview SEM o `images` -> as fotos eram descartadas. Agora propaga.
+- **Fotos da Shopee = SO a galeria do produto** (`collectShopeeImagesFromDom`): escopa na `<section>` da imagem principal (`img[alt^="Imagem do produto"]` / `elementtiming="shopee:heroComponentPaint"`) e extrai o hash ate `@resize`, tirando `_tn`. Antes pegava icone de pagamento (VISA/Pix) + produto recomendado (regex de hash so aceitava hex; a foto Shopee e `br-...-...`). Quando a API v4 falha (anti-bot), usa essa coleta do DOM. Preview mostra **"via API Shopee / via pagina · N foto(s)"** (diagnostico).
+- **CaptureRefresh** (`components/CaptureRefresh.tsx`): a pagina do produto atualiza sozinha ao voltar pra aba do app (Page Visibility) - nao precisa mais recarregar na mao.
+
+**Mais fixes do /up/ (link universal):**
+- Foto principal do candidato `/up/` quebrava (mixed content): `toHttps()` em `lib/candidate-media.ts`, aplicado no card/`candidateImageUrls`/persistencia (`ml-import` preferindo `secure_thumbnail`/`pictures` antes do `thumbnail` http). VALIDADO.
+- `manual-ml-link` parou de rejeitar link `/up/` (agora suportado via user-products).
+
+## Re-rodar busca do ML em lote (projetos antigos) - 2026-06-27
+
+`POST /api/products/[id]/relookup` + **`RelookupButton`** no dashboard: re-roda SO o lookup a partir do `rawSpreadsheetData` ja salvo (tem o LinkAnuncio - nao precisa da planilha) e atualiza **so os candidatos da API** (mantem extensao). PULA anuncio confirmado (`decision.candidateId`), variacao e sem-resultado. **NAO remove texto gerado** (`AiGeneration` e tabela separada, ligada ao produto - nao ao candidato; `ReviewDecision.candidate` e `onDelete: SetNull`), nem status/imagens. Serve para projetos antigos onde o `/up/` nao casava antes do fix. Client-driven (progresso/parar).
+
+## Ordem da planilha memorizada = POR PROJETO - 2026-06-27
+
+A chave do localStorage passou a levar o projectId: `automatruth.pasteColumnMapping.v1:<projectId>` (`lib/spreadsheet-grid.ts`). Cada fornecedor/projeto tem seu mapa de colunas; `readSavedMapping`/`writeSavedMapping` recebem `projectId` (import page -> `SpreadsheetImportForm` -> `SpreadsheetGrid`). Leitura cai no mapa global legado se ainda nao houver do projeto (migracao suave). Continua por NAVEGADOR (localStorage) - nao sincroniza entre maquinas.
+
+## A FAZER (pedido do Filipe 2026-06-27): vincular OLIST (Tiny) como o Bling
+
+Cliente quer integrar a **Olist (Olist Tiny / ex-Tiny ERP)** como mais um destino de export, do jeito do Bling. Tiny tem **API v3 (REST + OAuth2)**. Plano nao iniciado - espelhar o padrao do Bling (`lib/bling-client.ts` por projeto + `lib/bling-api-export.ts` + `app/api/export/bling-api`): OAuth por projeto, criar/atualizar produto por SKU, estoque, e IMAGENS (Tiny aceita imagem por anexo/arquivo via API - vantagem sobre o Bling, que so aceita URL externa). Mapear o payload de produto/variacoes da Tiny v3.
+
+## Extensao v2.1.0 — Captura AUTOMATICA (Shopee + ML) = Opcao A do plano Shopee IMPLEMENTADA (2026-06-26)
 
 ## PLANO: integracao com a Shopee (decidido em 2026-06-26 - Opcao A JA EM IMPLEMENTACAO, ver acima)
 
