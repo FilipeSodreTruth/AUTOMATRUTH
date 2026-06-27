@@ -251,26 +251,39 @@
     return extractGeneric();
   }
 
-  // Coleta as fotos do produto Shopee do DOM (CDN susercontent). Pega os hashes
-  // (32 hex) das imagens grandes, dedupe; os primeiros sao a galeria do produto.
+  // Hash da imagem Shopee a partir de uma URL/srcset: tudo depois de /file/ ate o
+  // @resize/espaco/aspas; tira o sufixo _tn (miniatura/video). Formato real:
+  // "br-11134207-7r98o-m8c5qyeqcrg1a2" (com hifens e letras - nao e hex puro).
+  function shopeeHash(raw) {
+    const match = String(raw || "").match(/\/file\/([^@\s"')]+)/i);
+    if (!match) return "";
+    return match[1].replace(/_tn$/i, "");
+  }
+
+  // Coleta as fotos do PRODUTO Shopee do DOM, ESCOPADO na galeria (a imagem
+  // principal tem alt "Imagem do produto..."/elementtiming hero) - assim NAO pega
+  // icone de pagamento (VISA/Pix), social do rodape nem produto recomendado.
   function collectShopeeImagesFromDom() {
+    const hero =
+      document.querySelector('img[alt^="Imagem do produto"]') ||
+      document.querySelector('img[elementtiming="shopee:heroComponentPaint"]');
+    const scope = (hero && hero.closest("section")) || (hero && hero.parentElement);
+    if (!scope) return [];
     const out = [];
     const seen = new Set();
     const add = (raw) => {
-      const match = String(raw || "").match(/\/file\/([a-f0-9]{16,})/i);
-      if (!match) return;
-      const hash = match[1];
-      if (seen.has(hash)) return;
+      const hash = shopeeHash(raw);
+      if (!hash || seen.has(hash)) return;
       seen.add(hash);
       out.push(`https://down-br.img.susercontent.com/file/${hash}`);
     };
-    document.querySelectorAll("picture img, img").forEach((img) => add(img.currentSrc || img.src || img.getAttribute("data-src")));
-    document.querySelectorAll("[style*='/file/']").forEach((el) => add(el.getAttribute("style")));
-    return out.slice(0, 9);
+    scope.querySelectorAll("img").forEach((img) => add(img.getAttribute("src") || img.currentSrc));
+    scope.querySelectorAll("source[srcset]").forEach((s) => add((s.getAttribute("srcset") || "").split(" ")[0]));
+    return out.slice(0, 12);
   }
 
   function mergeByShopeeHash(primary, extra) {
-    const hashOf = (url) => (String(url).match(/\/file\/([a-f0-9]{16,})/i) || [])[1] || url;
+    const hashOf = (url) => shopeeHash(url) || url;
     const seen = new Set(primary.map(hashOf));
     const merged = primary.slice();
     extra.forEach((url) => {
