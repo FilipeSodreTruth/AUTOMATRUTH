@@ -559,6 +559,10 @@ export function DashboardProductGrid({ products }: { products: ProductWithDecisi
               const linkedTitle = linkedCandidate?.title || linkedCandidate?.name || "Nenhum anuncio confirmado";
               const linkedUrl = linkedCandidate ? resolveCandidateMainLink(linkedCandidate) : "";
               const imageUrl = resolveCandidateImage(linkedCandidate);
+              // Foto do USUARIO (a que ele subiu): foto manual da aba Descricao ou
+              // "Ja tenho minhas fotos". Mostrada no grid pra reconhecer o produto.
+              const ownPhotos = fromJsonString<string[]>(product.ownImages, []).filter((u) => typeof u === "string" && u.trim());
+              const myPhoto = product.manualPhotoUrl?.trim() ? product.manualPhotoUrl : ownPhotos[0] || "";
               const ai = product.aiGenerations?.[0];
               const effectiveStatus = statusOverrides[product.id] ?? product.status;
               const hasAi = Boolean(ai?.titleSeo || ai?.descriptionHtml);
@@ -586,10 +590,22 @@ export function DashboardProductGrid({ products }: { products: ProductWithDecisi
                     />
                   </td>
                   <td className="px-4 py-3">
-                    <Link className="font-semibold text-slate-900 hover:underline" href={`/products/${product.id}`}>
-                      {product.originalName}
-                    </Link>
-                    <p className="mt-1 text-xs text-slate-500">{product.relationType ?? product.productType ?? "-"}</p>
+                    <div className="flex items-start gap-2.5">
+                      {myPhoto ? (
+                        // eslint-disable-next-line @next/next/no-img-element
+                        <img src={myPhoto} alt="" title="Sua foto do produto" className="h-11 w-11 shrink-0 rounded-md border border-slate-200 object-cover" />
+                      ) : (
+                        <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-md border border-dashed border-slate-200 text-slate-300">
+                          <ImageOff size={15} />
+                        </div>
+                      )}
+                      <div className="min-w-0">
+                        <Link className="font-semibold text-slate-900 hover:underline" href={`/products/${product.id}`}>
+                          {product.originalName}
+                        </Link>
+                        <p className="mt-1 text-xs text-slate-500">{product.relationType ?? product.productType ?? "-"}</p>
+                      </div>
+                    </div>
                   </td>
                   <td className="px-4 py-3 text-slate-700">
                     <p>SKU {product.sku ?? "-"}</p>
