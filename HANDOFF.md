@@ -48,9 +48,17 @@ Na pagina de produto reconhecida, o painel Truth Capture mostra **"Capturar prod
 
 A chave do localStorage passou a levar o projectId: `automatruth.pasteColumnMapping.v1:<projectId>` (`lib/spreadsheet-grid.ts`). Cada fornecedor/projeto tem seu mapa de colunas; `readSavedMapping`/`writeSavedMapping` recebem `projectId` (import page -> `SpreadsheetImportForm` -> `SpreadsheetGrid`). Leitura cai no mapa global legado se ainda nao houver do projeto (migracao suave). Continua por NAVEGADOR (localStorage) - nao sincroniza entre maquinas.
 
-## A FAZER (pedido do Filipe 2026-06-27): vincular OLIST (Tiny) como o Bling
+## A FAZER (pedido do Filipe 2026-06-27): vincular OLIST (Tiny ERP) como o Bling
 
-Cliente quer integrar a **Olist (Olist Tiny / ex-Tiny ERP)** como mais um destino de export, do jeito do Bling. Tiny tem **API v3 (REST + OAuth2)**. Plano nao iniciado - espelhar o padrao do Bling (`lib/bling-client.ts` por projeto + `lib/bling-api-export.ts` + `app/api/export/bling-api`): OAuth por projeto, criar/atualizar produto por SKU, estoque, e IMAGENS (Tiny aceita imagem por anexo/arquivo via API - vantagem sobre o Bling, que so aceita URL externa). Mapear o payload de produto/variacoes da Tiny v3.
+Cliente quer a **Olist Tiny ERP v3** como mais um destino de export, do jeito do Bling. A API e quase um ESPELHO do Bling (REST JSON + OAuth2 + produtos simples/variacao + estoque + imagens) -> reaproveita toda a stack do Bling. **Pesquisado em 2026-06-27, NAO iniciado.**
+
+**API Olist Tiny v3 (confirmado na doc):**
+- **OAuth2 (OpenID/Keycloak):** authorize `https://accounts.tiny.com.br/realms/tiny/protocol/openid-connect/auth` (`client_id`,`redirect_uri`,`scope=openid`,`response_type=code`); token `.../openid-connect/token` (authorization_code + refresh_token). App criado no painel Olist gera client_id/secret (igual Bling). **ATENCAO: access token 4h, REFRESH token so 24h** -> se ficar >24h sem usar, precisa RECONECTAR (no Bling o refresh dura mais; tratar o "Reconectar Olist" com carinho).
+- **Produto `POST /produtos`:** `sku` (obrig), `descricao` (=nome), `tipo` (`S` simples/`V` variacao), `precos.preco`/`precoCusto`, `ncm`, `gtin`, `dimensoes` (peso/altura/largura/comprimento). **Imagens: `anexos:[{url}]`** (por URL, Supabase). **A CONFIRMAR**: se aceita anexo URL SEM o "modo URL" chato do Bling (seria vantagem). **Variacoes (mais limpas que Bling):** `tipo:"V"` + `grade:["Cor","Tamanho"]` + `variacoes:[{sku,gtin,precos,estoque,grade:[{chave,valor}]}]`.
+- **Estoque:** endpoint proprio (`PUT /estoque/...`).
+- **Base URL v3 A CONFIRMAR** (provavel `https://api.tiny.com.br/public-api/v3`).
+
+**Plano (espelha Bling):** (1) model `ProjectOlistApp` (clientId/secret+tokens por projeto, como `ProjectBlingApp`); (2) `lib/olist-client.ts` (OAuth start/callback + refresh single-flight + `olistFetch`); (3) `lib/olist-export.ts` (`buildOlistProductPayload` - reusa o mapeamento de produto/dimensoes/imagens do Bling, so muda formato + grade chave/valor); (4) `lib/olist-products.ts` (achar por SKU, upsert, estoque); (5) rotas `app/api/olist/oauth/{start,callback}`, `/olist/status`, `/olist/app`, `app/api/export/olist-api`; (6) UI `OlistProjectPanel` + botao "Enviar pro Olist" na barra de selecao do dashboard (ao lado do Bling). **RECOMENDADO: POC primeiro** (OAuth + criar 1 produto) pra validar base URL, imagens via anexos e o refresh de 24h, antes de montar tudo. Docs: api-docs.erp.olist.com (autenticacao.md, produtos/criar-produto.md).
 
 ## Extensao v2.1.0 — Captura AUTOMATICA (Shopee + ML) = Opcao A do plano Shopee IMPLEMENTADA (2026-06-26)
 
