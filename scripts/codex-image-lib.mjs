@@ -419,22 +419,29 @@ export function runCodexImage({
   // Captura o stdout (pipe) para detectar RECUSA DE SEGURANCA da OpenAI (produtos
   // com personagem/marca licenciada - Harry Potter, Disney, etc. - sao bloqueados).
   // Ainda imprimimos o output, so que ao final (spawnSync ja bloqueia ate terminar).
+  // stderr tambem em PIPE: o erro de SESSAO REVOGADA (token_revoked etc.) sai nele.
   const res = spawnSync(codexBin, ["exec", ...codexExtra, "--image", ...absImages], {
     input: prompt,
-    stdio: ["pipe", "pipe", "inherit"],
+    stdio: ["pipe", "pipe", "pipe"],
     encoding: "utf8",
     cwd: workDir,
   });
   if (res.stdout) process.stdout.write(res.stdout);
+  if (res.stderr) process.stderr.write(res.stderr);
   if (res.error) return { ok: false, error: res.error.message };
+
+  const combined = String(res.stdout || "") + "\n" + String(res.stderr || "");
+  // Sessao do Codex/ChatGPT revogada -> NAO adianta tentar de novo (precisa relogar).
+  if (/token_revoked|refresh_token_invalidated|invalidated oauth token|refresh token was revoked|session has ended|log ?out and sign ?in again/i.test(combined)) {
+    return { ok: false, authError: true, error: "Sessao do Codex expirou/foi revogada - rode 'codex login' de novo no PC do robo." };
+  }
 
   let found = [];
   for (const dir of generatedImageDirs()) found = found.concat(listPngs(dir, startMs));
   found.sort((a, b) => b.mtimeMs - a.mtimeMs);
   if (!found.length) {
     // A OpenAI recusou a geracao (politica de conteudo)? Frases tipicas do Codex.
-    const out = String(res.stdout || "");
-    const blocked = /(rejeitad[ao]|bloquead[ao]).{0,40}seguran|sistema de seguran|n[ãa]o consegui gerar a imagem|rejected by.{0,30}(safety|policy)|content[\s_-]?policy|pol[íi]tica de conte[úu]do/i.test(out);
+    const blocked = /(rejeitad[ao]|bloquead[ao]).{0,40}seguran|sistema de seguran|n[ãa]o consegui gerar a imagem|rejected by.{0,30}(safety|policy)|content[\s_-]?policy|pol[íi]tica de conte[úu]do/i.test(combined);
     return {
       ok: false,
       blocked,

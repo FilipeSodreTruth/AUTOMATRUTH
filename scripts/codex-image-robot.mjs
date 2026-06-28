@@ -198,6 +198,14 @@ async function processProduct(product) {
     if (!gen.ok) {
       await releaseSlot(product.id, img.key); // libera pra nao travar em "generating"
       fail++;
+      // SESSAO DO CODEX REVOGADA/EXPIRADA: nao adianta tentar mais NADA (ficaria so
+      // gastando e falhando). Para o robo na hora com instrucao clara de relogin.
+      if (gen.authError) {
+        console.error(`\n🔑 ${gen.error}`);
+        console.error(`   No PC do robo:  codex logout && codex login   (depois reabra o robo com o mesmo comando --watch).`);
+        console.error(`   Dica p/ nao cair tanto: conta dedicada do robo, MESMA maquina/IP residencial, e nao logar essa conta em outro lugar.`);
+        process.exit(2);
+      }
       // RECUSA DE POLITICA DE CONTEUDO: nao adianta tentar os outros slots nem
       // re-tentar - a OpenAI vai recusar tudo (produto licenciado). Pula o produto
       // INTEIRO na hora e avisa o app pra marcar "use suas proprias fotos".
