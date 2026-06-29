@@ -44,6 +44,7 @@ export function ProductAiPanel({
   const [titleSeo, setTitleSeo] = useState(initialTitleSeo);
   const [descriptionText, setDescriptionText] = useState(htmlToPlainText(initialDescriptionHtml));
   const [instruction, setInstruction] = useState("");
+  const [adjustScope, setAdjustScope] = useState<"all" | "title" | "description">("all");
   const [status, setStatus] = useState(initialStatus);
   const [saving, setSaving] = useState(false);
   const [adjusting, setAdjusting] = useState(false);
@@ -102,7 +103,8 @@ export function ProductAiPanel({
       body: JSON.stringify({
         operatorInstruction: instruction || "Ajustar o texto atual mantendo os dados confirmados.",
         currentTitleSeo: titleSeo,
-        currentDescriptionHtml: plainTextToHtml(descriptionText)
+        currentDescriptionHtml: plainTextToHtml(descriptionText),
+        scope: adjustScope
       })
     });
     const data = await response.json().catch(() => ({}));
@@ -217,7 +219,26 @@ export function ProductAiPanel({
                   placeholder="Ex.: encurtar titulo, deixar mais comercial, remover informacao sem confirmacao..."
                   className="min-h-[80px] w-full text-sm"
                 />
-                <div className="mt-4 flex flex-wrap gap-2">
+                <div className="mt-2 flex flex-wrap items-center gap-2">
+                  <span className="text-xs font-semibold text-slate-500">Aplicar ajuste em:</span>
+                  {([
+                    ["all", "Título e descrição"],
+                    ["title", "Só título"],
+                    ["description", "Só descrição"]
+                  ] as const).map(([value, label]) => (
+                    <button
+                      key={value}
+                      type="button"
+                      onClick={() => setAdjustScope(value)}
+                      className={`rounded-full px-3 py-1 text-xs font-medium transition ${
+                        adjustScope === value ? "bg-slate-900 text-white" : "border border-slate-200 text-slate-600 hover:bg-slate-50"
+                      }`}
+                    >
+                      {label}
+                    </button>
+                  ))}
+                </div>
+                <div className="mt-3 flex flex-wrap gap-2">
                   <Button onClick={saveManual} disabled={saving}>
                     {saving ? "Salvando..." : "Atualizar e salvar"}
                   </Button>

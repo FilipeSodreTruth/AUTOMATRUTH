@@ -62,9 +62,20 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
     }
   }).catch(() => {});
 
+  // Escopo do ajuste: "title" muda so o titulo, "description" so a descricao,
+  // "all" (padrao) os dois. A IA ainda gera os dois, mas so persistimos o pedido.
+  const scope = payload.scope === "title" || payload.scope === "description" ? payload.scope : "all";
+  const scopeHint =
+    scope === "title"
+      ? "AJUSTE APENAS O TITULO SEO. Mantenha a descricao exatamente como esta (nao a altere)."
+      : scope === "description"
+        ? "AJUSTE APENAS A DESCRICAO. Mantenha o titulo SEO exatamente como esta (nao o altere)."
+        : "";
+  const instruction = [scopeHint, payload.operatorInstruction].filter(Boolean).join(" ") || undefined;
+
   const prompt = buildProductCopyPrompt(
     product,
-    payload.operatorInstruction,
+    instruction,
     {
       titleSeo: payload.currentTitleSeo,
       descriptionHtml: payload.currentDescriptionHtml
@@ -87,11 +98,16 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
 
   try {
     const result = await generateCopyWithAi(prompt, fallbackPhotos);
+    // So persiste o campo do escopo; o outro fica como estava no editor (preservado).
+    const keptTitle = typeof payload.currentTitleSeo === "string" ? payload.currentTitleSeo : "";
+    const keptDesc = typeof payload.currentDescriptionHtml === "string" ? payload.currentDescriptionHtml : "";
+    const finalTitle = scope === "description" && keptTitle ? keptTitle : result.titleSeo;
+    const finalDesc = scope === "title" && keptDesc ? keptDesc : result.descriptionHtml;
     const updated = await prisma.aiGeneration.update({
       where: { id: aiGeneration.id },
       data: {
-        titleSeo: result.titleSeo,
-        descriptionHtml: result.descriptionHtml,
+        titleSeo: finalTitle,
+        descriptionHtml: finalDesc,
         rawResponse: result.rawResponse,
         status: "ai_generated"
       }
