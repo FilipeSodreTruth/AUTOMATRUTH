@@ -32,7 +32,11 @@ export default async function ProductsPage({ searchParams }: { searchParams: Pro
   const { filter, view } = await searchParams;
   const isSheet = view === "sheet";
   const where = { ...buildWhere(filter), projectId: project.id };
-  const products = await prisma.productReview.findMany({ where, orderBy: { createdAt: "desc" } });
+  const products = await prisma.productReview.findMany({
+    where,
+    orderBy: { createdAt: "desc" },
+    include: { aiGenerations: { orderBy: { createdAt: "desc" as const }, take: 1 } }
+  });
   // Preserva filter + view ao gerar links; valor "" remove a chave.
   const qs = (extra: Record<string, string>) => {
     const merged: Record<string, string> = { filter: filter ?? "", view: view ?? "", ...extra };
@@ -63,7 +67,8 @@ export default async function ProductsPage({ searchParams }: { searchParams: Pro
         <ProductSheetEditor
           products={products.map((p) => ({
             id: p.id,
-            originalName: p.originalName,
+            // Titulo efetivo: o gerado pela IA quando existe, senao o nome importado.
+            title: p.aiGenerations?.[0]?.titleSeo || p.originalName,
             status: p.status,
             sku: p.sku ?? "",
             gtin: p.gtin ?? "",
