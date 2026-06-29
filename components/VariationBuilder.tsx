@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { Layers, Plus, Trash2, Wand2, X } from "lucide-react";
+import { ArrowDown, Layers, Plus, Trash2, Wand2, X } from "lucide-react";
 import { Button, Input, Textarea } from "@/components/ui";
 import { emptyCanonicalRow, type SheetRow } from "@/lib/spreadsheet-grid";
 
@@ -72,6 +72,14 @@ export function VariationBuilder({ onAppendRows, onClose }: { onAppendRows: (row
     setRows((prev) =>
       prev.map((row, rowIndex) => (rowIndex === index ? { ...row, values: { ...row.values, [key]: value } } : row))
     );
+  }
+
+  // "Puxar para baixo" (como no Excel): copia o valor desta celula para as linhas abaixo.
+  function fillDown(index: number, field: "estoque" | "preco" | "gtin") {
+    setRows((prev) => {
+      const value = prev[index]?.[field] ?? "";
+      return prev.map((row, i) => (i > index ? { ...row, [field]: value } : row));
+    });
   }
 
   // Gera combinacoes a partir de listas de valores (ex. Cor: Preto, Rose / Tamanho: P,M,G).
@@ -230,9 +238,9 @@ export function VariationBuilder({ onAppendRows, onClose }: { onAppendRows: (row
                       <Input className="h-8 text-xs" value={row.values[key] ?? ""} onChange={(e) => setRowAttr(index, key, e.target.value)} placeholder={key} />
                     </td>
                   ))}
-                  <td className="px-2 py-1.5"><Input className="h-8 w-20 text-xs" value={row.estoque} onChange={(e) => setRowValue(index, { estoque: e.target.value })} /></td>
-                  <td className="px-2 py-1.5"><Input className="h-8 w-24 text-xs" value={row.preco} onChange={(e) => setRowValue(index, { preco: e.target.value })} /></td>
-                  <td className="px-2 py-1.5"><Input className="h-8 w-32 text-xs" value={row.gtin} onChange={(e) => setRowValue(index, { gtin: e.target.value })} /></td>
+                  <td className="px-2 py-1.5"><FillCell show={index < rows.length - 1} onFill={() => fillDown(index, "estoque")}><Input className="h-8 w-20 pr-5 text-xs" value={row.estoque} onChange={(e) => setRowValue(index, { estoque: e.target.value })} /></FillCell></td>
+                  <td className="px-2 py-1.5"><FillCell show={index < rows.length - 1} onFill={() => fillDown(index, "preco")}><Input className="h-8 w-24 pr-5 text-xs" value={row.preco} onChange={(e) => setRowValue(index, { preco: e.target.value })} /></FillCell></td>
+                  <td className="px-2 py-1.5"><FillCell show={index < rows.length - 1} onFill={() => fillDown(index, "gtin")}><Input className="h-8 w-32 pr-5 text-xs" value={row.gtin} onChange={(e) => setRowValue(index, { gtin: e.target.value })} /></FillCell></td>
                   <td className="px-2 py-1.5 text-right">
                     <button type="button" className="text-slate-400 hover:text-red-600" onClick={() => setRows((prev) => prev.filter((_, i) => i !== index))} aria-label="Remover linha">
                       <Trash2 size={14} />
@@ -252,6 +260,27 @@ export function VariationBuilder({ onAppendRows, onClose }: { onAppendRows: (row
           )}
         </div>
       </div>
+    </div>
+  );
+}
+
+// Celula com botao "puxar para baixo" (seta) no hover - igual ao grid de importacao.
+function FillCell({ show, onFill, children }: { show: boolean; onFill: () => void; children: React.ReactNode }) {
+  return (
+    <div className="group/cell relative inline-block">
+      {children}
+      {show && (
+        <button
+          type="button"
+          tabIndex={-1}
+          onClick={onFill}
+          title="Preencher para baixo com este valor"
+          aria-label="Preencher para baixo"
+          className="absolute right-0.5 top-1/2 hidden -translate-y-1/2 rounded p-0.5 text-slate-400 hover:bg-slate-200 hover:text-slate-700 group-hover/cell:block"
+        >
+          <ArrowDown size={12} />
+        </button>
+      )}
     </div>
   );
 }

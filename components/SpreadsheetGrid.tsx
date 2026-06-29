@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { ArrowDownToLine, ClipboardPaste, Code2, Copy, Eraser, Layers, Plus, Table2, Trash2, Upload } from "lucide-react";
+import { ArrowDown, ClipboardPaste, Code2, Copy, Eraser, Layers, Plus, Table2, Trash2, Upload } from "lucide-react";
 import { REQUIRED_SPREADSHEET_COLUMNS } from "@/lib/spreadsheet";
 import {
   emptyCanonicalRow,
@@ -296,7 +296,7 @@ export function SpreadsheetGrid({ rows, onChange, onSourceChange, projectId }: {
                                 aria-label="Preencher para baixo"
                                 className="absolute right-0.5 top-1/2 hidden -translate-y-1/2 rounded p-0.5 text-slate-400 hover:bg-slate-200 hover:text-slate-700 group-hover/cell:block"
                               >
-                                <ArrowDownToLine size={12} />
+                                <ArrowDown size={12} />
                               </button>
                             )}
                           </div>
