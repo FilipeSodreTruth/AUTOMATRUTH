@@ -90,7 +90,7 @@ describe("safeFetch", () => {
     const res = await safeFetch("http://cdn.example.com/a.png", {}, { fetchImpl, lookupImpl: publicLookup });
     expect(res.status).toBe(200);
     expect(fetchImpl).toHaveBeenCalledTimes(1);
-    expect(fetchImpl.mock.calls[0][1]).toMatchObject({ redirect: "manual" });
+    expect((fetchImpl.mock.calls[0] as unknown[])[1]).toMatchObject({ redirect: "manual" });
   });
 
   it("bloqueia redirect 3xx que aponta pra IP interno (metadata)", async () => {
