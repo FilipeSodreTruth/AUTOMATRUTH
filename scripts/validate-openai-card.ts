@@ -9,10 +9,11 @@
 //     --ref "https://http2.mlstatic.com/.../foto.jpg" `
 //     --title "Nome do produto" --desc "descricao curta" [--slot 2|3] [--out ./_validacao/card.png]
 //
-// Manda EXATAMENTE 1 referencia (a URL passada) — mesmo invariante do worker.
+// Referencia: --ref <url http(s)> OU --image <caminho de arquivo local>.
+// Manda EXATAMENTE 1 referencia — mesmo invariante do worker.
 
-import { writeFileSync, mkdirSync } from "node:fs";
-import { dirname, resolve } from "node:path";
+import { writeFileSync, mkdirSync, readFileSync, existsSync } from "node:fs";
+import { dirname, resolve, extname } from "node:path";
 import { generateOpenAiImage } from "../lib/openai-image";
 import { estimateImageUsd, usdToBrl } from "../lib/image-cost";
 // @ts-expect-error — .mjs sem .d.mts pareada; resolvido em runtime pelo tsx
@@ -44,7 +45,28 @@ async function main() {
 
   const key = process.env.OPENAI_BILLING_KEY || "";
   if (!key) { console.error("ERRO: defina OPENAI_BILLING_KEY no ambiente."); process.exit(1); }
-  if (!/^https?:\/\//i.test(ref)) { console.error("ERRO: passe --ref com uma URL http(s) de foto."); process.exit(1); }
+
+  // Referencia: arquivo LOCAL (--image) tem prioridade; senao URL (--ref).
+  const imagePath = args.image ? resolve(String(args.image)) : "";
+  let referenceUrl = ref;
+  let fetchImpl: typeof fetch | undefined;
+  if (imagePath) {
+    if (!existsSync(imagePath)) { console.error(`ERRO: arquivo nao encontrado: ${imagePath}`); process.exit(1); }
+    const bytes = readFileSync(imagePath);
+    const ext = extname(imagePath).toLowerCase();
+    const type = ext === ".png" ? "image/png" : ext === ".webp" ? "image/webp" : "image/jpeg";
+    const real = fetch;
+    referenceUrl = "local://reference";
+    // Intercepta SO a leitura da referencia; a chamada real da OpenAI passa direto.
+    fetchImpl = (async (u: any, init?: any) =>
+      String(u) === "local://reference"
+        ? new Response(bytes, { status: 200, headers: { "content-type": type } })
+        : real(u, init)) as typeof fetch;
+    console.log(`Referencia LOCAL: ${imagePath}`);
+  } else if (!/^https?:\/\//i.test(ref)) {
+    console.error("ERRO: passe --ref com URL http(s) OU --image com caminho de foto local.");
+    process.exit(1);
+  }
 
   const img = IMAGE_SET.find((i: { key: string }) => i.key === (slot === "3" ? "3-avaliacoes" : "2-especificacoes"));
   const prompt = buildPrompt(img, { title, desc, imageCount: 1, target: "openai" });
@@ -52,7 +74,7 @@ async function main() {
   console.log(`Slot: ${img.key} | modelo: ${model}/${quality} | 1 referencia`);
   console.log("Gerando pela OpenAI (pago)...");
   const t0 = Date.now();
-  const res = await generateOpenAiImage({ apiKey: key, model, quality, prompt, referenceUrl: ref });
+  const res = await generateOpenAiImage({ apiKey: key, model, quality, prompt, referenceUrl, fetchImpl });
   mkdirSync(dirname(outPath), { recursive: true });
   writeFileSync(outPath, res.pngBytes);
 
