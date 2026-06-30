@@ -2,6 +2,8 @@
 // caso Google Drive (link "view" nao e imagem direta) e garante que a IA/robo
 // leiam uma URL publica nossa (nao dependem do fetcher do provedor).
 
+import { safeFetch } from "./safe-fetch";
+
 const EXT_BY_TYPE: Record<string, string> = {
   "image/png": "png",
   "image/jpeg": "jpg",
@@ -21,9 +23,9 @@ export function normalizeImageUrl(raw: string): string {
 // se nao baixar / nao for imagem / for grande demais (chamador cai no fallback).
 export async function fetchImageBytes(url: string): Promise<{ bytes: Uint8Array; contentType: string; ext: string } | null> {
   try {
-    const res = await fetch(url, {
-      headers: { "user-agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36" },
-      redirect: "follow"
+    // safeFetch barra SSRF (loopback/metadata/IP interno) e segue redirects revalidando.
+    const res = await safeFetch(url, {
+      headers: { "user-agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36" }
     });
     const contentType = (res.headers.get("content-type") || "").split(";")[0].trim();
     if (!res.ok || !contentType.startsWith("image/")) return null;

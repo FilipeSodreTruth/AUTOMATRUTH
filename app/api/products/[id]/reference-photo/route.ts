@@ -3,6 +3,7 @@ import { canAccessProject } from "@/lib/project-context";
 import { prisma } from "@/lib/prisma";
 import { getSessionUser } from "@/lib/session";
 import { uploadImage } from "@/lib/supabase-storage";
+import { fetchImageBytes, normalizeImageUrl } from "@/lib/image-rehost";
 
 async function ensureAccess(productId: string) {
   const user = await getSessionUser();
@@ -20,35 +21,15 @@ async function ensureAccess(productId: string) {
 
 const EXT_BY_TYPE: Record<string, string> = { "image/png": "png", "image/jpeg": "jpg", "image/webp": "webp" };
 
-// Link do Google Drive ("file/d/ID/view", "open?id=ID", "uc?id=ID") nao e imagem
-// direta -> converte pro download direto, que da pra baixar/exibir.
-function normalizeImageUrl(raw: string): string {
-  const url = raw.trim();
-  const drive = url.match(/drive\.google\.com\/(?:file\/d\/|uc\?(?:[^]*?&)?id=|open\?(?:[^]*?&)?id=)([a-zA-Z0-9_-]{10,})/);
-  if (drive) return `https://drive.google.com/uc?export=download&id=${drive[1]}`;
-  return url;
-}
-
-// Baixa a imagem do link e re-hospeda no Supabase (mais confiavel: a IA e o robo
-// leem uma URL publica nossa, e resolve o Drive). Se falhar (link privado, nao-
-// imagem), guarda o proprio link normalizado como fallback.
+// Baixa a imagem do link (via fetchImageBytes, que ja barra SSRF) e re-hospeda no
+// Supabase (mais confiavel: a IA e o robo leem uma URL publica nossa, e resolve o
+// Drive). Se falhar (link privado, nao-imagem, destino bloqueado), guarda o proprio
+// link normalizado como fallback.
 async function rehostImageUrl(url: string, projectId: string, productId: string): Promise<string> {
-  try {
-    const res = await fetch(url, {
-      headers: { "user-agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36" },
-      redirect: "follow"
-    });
-    const contentType = (res.headers.get("content-type") || "").split(";")[0].trim();
-    if (res.ok && contentType.startsWith("image/")) {
-      const bytes = new Uint8Array(await res.arrayBuffer());
-      if (bytes.byteLength > 0 && bytes.byteLength < 15_000_000) {
-        const ext = EXT_BY_TYPE[contentType] || "png";
-        const up = await uploadImage(`${projectId}/${productId}/reference.${ext}`, bytes, contentType || "image/png");
-        return `${up.publicUrl}?t=${Date.now()}`;
-      }
-    }
-  } catch {
-    // ignora: cai no fallback do link
+  const fetched = await fetchImageBytes(url);
+  if (fetched) {
+    const up = await uploadImage(`${projectId}/${productId}/reference.${fetched.ext}`, fetched.bytes, fetched.contentType);
+    return `${up.publicUrl}?t=${Date.now()}`;
   }
   return url;
 }
