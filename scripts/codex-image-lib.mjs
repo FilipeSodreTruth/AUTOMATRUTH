@@ -94,6 +94,29 @@ export function resolveCodexBin() {
     const exe = join(d, "codex.exe");
     try { if (existsSync(exe)) return exe; } catch { /* ignora */ }
   }
+  // Codex instalado via npm (so cria codex.cmd, sem codex.exe no PATH): o binario
+  // NATIVO fica aninhado em
+  //   <npm-global>/node_modules/@openai/codex/node_modules/@openai/codex-win32-*/vendor/<arch>/bin/codex.exe
+  const npmGlobals = [
+    process.env.APPDATA ? join(process.env.APPDATA, "npm") : "",
+    process.env.LOCALAPPDATA ? join(process.env.LOCALAPPDATA, "npm") : "",
+    join(homedir(), "AppData", "Roaming", "npm"),
+  ].filter(Boolean);
+  for (const g of npmGlobals) {
+    const platDir = join(g, "node_modules", "@openai", "codex", "node_modules", "@openai");
+    let pkgs = [];
+    try { pkgs = readdirSync(platDir, { withFileTypes: true }); } catch { continue; }
+    for (const p of pkgs) {
+      if (!p.isDirectory() || !p.name.startsWith("codex-win32-")) continue;
+      const vendorDir = join(platDir, p.name, "vendor");
+      let archs = [];
+      try { archs = readdirSync(vendorDir, { withFileTypes: true }); } catch { continue; }
+      for (const a of archs) {
+        const exe = join(vendorDir, a.name, "bin", "codex.exe");
+        try { if (existsSync(exe)) return exe; } catch { /* ignora */ }
+      }
+    }
+  }
   return "codex"; // fallback: pode dar ENOENT -> a mensagem orienta a setar CODEX_BIN
 }
 
