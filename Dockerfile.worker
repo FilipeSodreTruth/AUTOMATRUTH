@@ -1,0 +1,19 @@
+# Worker de SERVIDOR dos cards de texto (2/3) via OpenAI API paga.
+# Sobe o mesmo repo, mas NAO roda o site nem migration - so o worker em --watch.
+# No EasyPanel: tipo Dockerfile, caminho deste arquivo (Dockerfile.worker).
+# Envs necessarias: DATABASE_URL, DIRECT_URL, SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY,
+#                   AI_API_KEY (diretor de arte) e OPENAI_BILLING_KEY (chave paga).
+FROM node:20-bookworm-slim
+RUN apt-get update && apt-get install -y openssl && rm -rf /var/lib/apt/lists/*
+WORKDIR /app
+COPY package.json package-lock.json ./
+COPY prisma ./prisma
+# Instala TODAS as deps (inclui tsx/devDeps - o worker roda .ts via tsx).
+RUN npm ci
+COPY . .
+# Gera o Prisma Client (o worker fala direto com o banco). NAO roda next build.
+RUN npx prisma generate
+ENV NODE_ENV=production
+ENV NEXT_TELEMETRY_DISABLED=1
+# Fica varrendo a fila e gerando os cards 2/3. Sem porta/dominio (worker de fundo).
+CMD ["npm", "run", "image-worker", "--", "--watch"]
