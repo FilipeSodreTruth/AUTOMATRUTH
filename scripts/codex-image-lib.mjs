@@ -3,7 +3,7 @@
 import { spawnSync } from "node:child_process";
 import { existsSync, mkdtempSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { delimiter, join, resolve } from "node:path";
 export { IMAGE_SET, buildPrompt, commonRules, FIDELITY, FORBIDDEN_COPY, BRAND_STYLE, CATEGORY_AMBIANCE } from "./image-prompt.mjs";
 
 // Diretorios onde o Codex costuma salvar imagens geradas.
@@ -76,20 +76,40 @@ export function latestSessionUsage(sinceMs) {
   };
 }
 
+// Resolve o binario do Codex. No Windows o `spawnSync("codex")` falha com ENOENT
+// porque o instalador via npm cria um `codex.cmd` (shim) e o Node nao executa .cmd
+// sem shell. O instalador NATIVO cria um `codex.exe`, que o spawn roda direto. Por
+// isso procuramos o codex.exe no PATH (e nos locais comuns de instalacao). Defina
+// CODEX_BIN para apontar manualmente se preferir.
+export function resolveCodexBin() {
+  if (process.env.CODEX_BIN) return process.env.CODEX_BIN;
+  if (process.platform !== "win32") return "codex";
+  const dirs = [
+    ...((process.env.PATH || "").split(delimiter).filter(Boolean)),
+    join(homedir(), ".codex", "bin"),
+    process.env.LOCALAPPDATA ? join(process.env.LOCALAPPDATA, "Programs", "codex") : "",
+    process.env.APPDATA ? join(process.env.APPDATA, "npm") : "",
+  ].filter(Boolean);
+  for (const d of dirs) {
+    const exe = join(d, "codex.exe");
+    try { if (existsSync(exe)) return exe; } catch { /* ignora */ }
+  }
+  return "codex"; // fallback: pode dar ENOENT -> a mensagem orienta a setar CODEX_BIN
+}
+
 // Roda o Codex para gerar UMA imagem e devolve o caminho do PNG mais novo + uso.
 // O prompt vai pelo stdin (a flag --image e variadica e engoliria o prompt).
 //
-// IMPORTANTE p/ custo: gerar imagem NAO precisa de raciocinio pesado (a qualidade
-// vem do modelo de imagem + prompt). Forcamos reasoning BAIXO e sem resumo de
-// raciocinio, o que derruba MUITO o gasto de tokens vs. o "high" padrao. Ajuste
-// com CODEX_REASONING (minimal|low|medium|high).
+// Reasoning: na arquitetura hibrida o robo gera SO as 2 fotograficas (1/4), entao
+// vale priorizar qualidade — usamos reasoning ALTO por padrao. Ajuste com
+// CODEX_REASONING (minimal|low|medium|high) se quiser economizar janela de limite.
 export function runCodexImage({
   images,
   prompt,
-  codexBin = process.env.CODEX_BIN || "codex",
+  codexBin = resolveCodexBin(),
   codexExtra = [
     "--dangerously-bypass-approvals-and-sandbox",
-    "-c", `model_reasoning_effort="${process.env.CODEX_REASONING || "low"}"`,
+    "-c", `model_reasoning_effort="${process.env.CODEX_REASONING || "high"}"`,
     "-c", 'model_reasoning_summary="none"',
   ],
 } = {}) {
@@ -111,7 +131,13 @@ export function runCodexImage({
     cwd: workDir,
   });
   if (res.stdout) process.stdout.write(res.stdout);
-  if (res.error) return { ok: false, error: res.error.message };
+  if (res.error) {
+    const isEnoent = res.error.code === "ENOENT";
+    const hint = isEnoent && process.platform === "win32"
+      ? ` (nao achei o executavel "${codexBin}" — no Windows aponte CODEX_BIN para o codex.exe nativo, ex.: set CODEX_BIN=C:\\Users\\voce\\.codex\\bin\\codex.exe)`
+      : "";
+    return { ok: false, error: res.error.message + hint };
+  }
 
   let found = [];
   for (const dir of generatedImageDirs()) found = found.concat(listPngs(dir, startMs));
@@ -129,44 +155,4 @@ export function runCodexImage({
     };
   }
   return { ok: true, path: found[0].path, usage: latestSessionUsage(startMs) };
-}
-
-// Caminho padrao do image_gen.py do Codex (mesmo do marketplace-creative-agent).
-// IMAGEGEN_SCRIPT permite override explicito; fallback usa CODEX_HOME.
-export function defaultImageGenScript() {
-  return process.env.IMAGEGEN_SCRIPT
-    || join(process.env.CODEX_HOME || join(homedir(), ".codex"), "skills", ".system", "imagegen", "scripts", "image_gen.py");
-}
-
-// Monta o comando `image_gen.py edit` (puro, testavel).
-export function buildImageGenEditCommand({ images, prompt, model = "gpt-image-2", quality = "medium", size = "1024x1024", outPath, script, dryRun = false }) {
-  const args = [
-    script, "edit",
-    "--model", model,
-    "--size", size,
-    "--quality", quality,
-    "--background", "opaque",
-    "--output-format", "png",
-  ];
-  if (dryRun) args.push("--dry-run");
-  for (const img of images) args.push("--image", img);
-  args.push("--prompt", prompt, "--out", outPath);
-  return { bin: process.env.IMAGEGEN_PYTHON || "python", args };
-}
-
-// Executa o image_gen.py edit HERDANDO o ambiente (rota Codex, custo R$0).
-// Diferente de runCodexImage, NAO ha sessao Codex => sem snapshot de rate-limit.
-export function runImageGenLocal({ images, prompt, model = "gpt-image-2", quality = "medium", size = "1024x1024", outPath, script = defaultImageGenScript() }) {
-  if (!existsSync(script)) {
-    return { ok: false, error: `image_gen.py nao encontrado em ${script} (defina IMAGEGEN_SCRIPT/CODEX_HOME).` };
-  }
-  const { bin, args } = buildImageGenEditCommand({ images, prompt, model, quality, size, outPath, script });
-  const res = spawnSync(bin, args, { stdio: ["ignore", "pipe", "pipe"], encoding: "utf8" });
-  if (res.error) return { ok: false, error: res.error.message };
-  if (res.status !== 0 || !existsSync(outPath)) {
-    const out = `${res.stderr || ""}\n${res.stdout || ""}`;
-    const blocked = /(rejeitad[ao]|bloquead[ao]).{0,40}seguran|safety|content[\s_-]?policy|pol[íi]tica de conte[úu]do/i.test(out);
-    return { ok: false, blocked, error: (res.stderr || res.stdout || "Falha no image_gen edit.").trim().slice(0, 400) };
-  }
-  return { ok: true, path: outPath };
 }

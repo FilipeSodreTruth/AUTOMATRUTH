@@ -12,14 +12,18 @@ As 4 imagens saem por **duas rotas**, conforme o papel:
 
 | Slot | Rota | Onde roda | Custo |
 |---|---|---|---|
-| 1-fundo-branco, 4-ambientada | Codex (`image_gen.py`) | robô **no seu PC** | R$0 |
+| 1-fundo-branco, 4-ambientada | Codex (`codex exec`) | robô **no seu PC** | R$0 |
 | 2-especificacoes, 3-avaliacoes | OpenAI API paga | **no servidor** | ~R$22/100 |
 
-- **Robô local** (este guia): rode com `--roles photographic` para pegar só 1/4, e
-  `--engine image-gen` para o caminho leve.
-  `node scripts/codex-image-robot.mjs --base-url <URL> --token <T> --roles photographic --engine image-gen --watch`
+- **Robô local** (este guia): rode com `--roles photographic` para pegar **só as
+  fotográficas (1/4)** — os cards 2/3 ficam por conta do servidor.
+  `node scripts/codex-image-robot.mjs --base-url <URL> --token <T> --roles photographic --watch`
 - **Worker de servidor** (cards 2/3): roda no servidor com a chave paga no env.
   `npm run image-worker -- --watch` (precisa de `OPENAI_BILLING_KEY`).
+
+> **Por que 1/4 não usa a API paga?** A geração gratuita só existe **dentro do
+> `codex exec`** (assinatura). O `image_gen.py` por fora exige chave paga — então as
+> fotográficas continuam no `codex exec`, e só os cards de texto (2/3) vão pra API.
 
 ---
 
@@ -162,6 +166,7 @@ limite** (uma de 5h e uma semanal). Duas formas de ver:
 | `0 produto(s) pendente(s)` | Nenhum produto **confirmado** (com anúncio vinculado + foto) no projeto. Confirme um na curadoria. |
 | `Token do robo invalido` (401) | Token expirou (30 dias) ou projeto errado. Gere outro em `/api/images/robot-token`. |
 | `nenhum PNG novo encontrado` | O `image_gen` não rodou. Confira `codex login` e a versão (`codex --version`). |
+| `spawn codex ENOENT` (Windows) | O Node não achou o `codex`. Aponte para o **codex.exe nativo**: `set CODEX_BIN=C:\Users\voce\.codex\bin\codex.exe` (cmd) ou `$env:CODEX_BIN="C:\Users\voce\.codex\bin\codex.exe"` (PowerShell) antes de rodar o robô. |
 | Imagem não aparece na galeria | Veja o terminal do robô (`✔ enviada`). Se faltar, rode de novo — ele retoma só os slots que faltam. |
 | `/usage` vazio | As imagens precisam ser geradas **depois** do tracking de tokens. Gere novas e atualize a página. |
 
