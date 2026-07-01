@@ -35,6 +35,19 @@ export async function getProjectBlingApp(projectId: string) {
   return prisma.projectBlingApp.findUnique({ where: { projectId } });
 }
 
+// Resolve as credenciais do app Bling de um projeto: app PROPRIO se o projeto
+// cadastrou clientId+secret; senao o app UNICO da empresa (env). Erro se nenhum.
+export async function getBlingCredentials(projectId: string): Promise<{ clientId: string; clientSecret: string }> {
+  const app = await getProjectBlingApp(projectId);
+  if (app?.clientId && app?.clientSecret) {
+    return { clientId: app.clientId, clientSecret: app.clientSecret };
+  }
+  const clientId = process.env.BLING_CLIENT_ID || "";
+  const clientSecret = process.env.BLING_CLIENT_SECRET || "";
+  if (clientId && clientSecret) return { clientId, clientSecret };
+  throw new Error("App Bling da empresa nao configurado (defina BLING_CLIENT_ID e BLING_CLIENT_SECRET).");
+}
+
 // Resolve as credenciais efetivas do app Bling: usa as do projeto se preenchidas,
 // caso contrario cai para o app unico da empresa (env BLING_CLIENT_ID/SECRET).
 function resolveClientCredentials(app: { clientId: string | null; clientSecret: string | null }) {
