@@ -39,17 +39,19 @@ model Project {
   blingApp      ProjectBlingApp?
 }
 
-// App Bling proprio de cada projeto: o usuario cadastra clientId/secret do app
-// que ele criou no developer.bling.com.br e conecta via OAuth (tokens aqui).
+// App Bling do projeto: OU o app proprio do cliente (clientId/secret preenchidos,
+// modelo legado) OU o app UNICO da empresa (clientId/secret nulos -> usa env
+// BLING_CLIENT_ID/SECRET). Tokens sempre por projeto.
 model ProjectBlingApp {
   id           String    @id @default(cuid())
   projectId    String    @unique
-  clientId     String
-  clientSecret String
+  clientId     String?
+  clientSecret String?
   accessToken  String?
   refreshToken String?
   expiresAt    DateTime?
   scope        String?
+  accountName  String?
   createdAt    DateTime  @default(now())
   updatedAt    DateTime  @updatedAt
   project      Project   @relation(fields: [projectId], references: [id], onDelete: Cascade)

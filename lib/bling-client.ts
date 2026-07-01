@@ -35,6 +35,17 @@ export async function getProjectBlingApp(projectId: string) {
   return prisma.projectBlingApp.findUnique({ where: { projectId } });
 }
 
+// Resolve as credenciais efetivas do app Bling: usa as do projeto se preenchidas,
+// caso contrario cai para o app unico da empresa (env BLING_CLIENT_ID/SECRET).
+function resolveClientCredentials(app: { clientId: string | null; clientSecret: string | null }) {
+  const clientId = app.clientId ?? process.env.BLING_CLIENT_ID ?? "";
+  const clientSecret = app.clientSecret ?? process.env.BLING_CLIENT_SECRET ?? "";
+  if (!clientId || !clientSecret) {
+    throw new Error("Credenciais do app Bling nao configuradas (clientId/secret proprios ou BLING_CLIENT_ID/BLING_CLIENT_SECRET no ambiente).");
+  }
+  return { clientId, clientSecret };
+}
+
 // Salva (ou atualiza) o clientId/secret do app Bling do projeto.
 export async function saveProjectBlingApp(projectId: string, clientId: string, clientSecret: string) {
   return prisma.projectBlingApp.upsert({
@@ -56,7 +67,8 @@ export function buildBlingAuthorizationUrl(clientId: string, state: string) {
 export async function exchangeBlingAuthorizationCode(code: string, projectId: string) {
   const app = await getProjectBlingApp(projectId);
   if (!app) throw new Error("App Bling deste projeto nao cadastrado. Salve o Client ID e Secret antes de conectar.");
-  const data = await requestToken({ grant_type: "authorization_code", code, redirect_uri: blingRedirectUri() }, app.clientId, app.clientSecret);
+  const { clientId, clientSecret } = resolveClientCredentials(app);
+  const data = await requestToken({ grant_type: "authorization_code", code, redirect_uri: blingRedirectUri() }, clientId, clientSecret);
   await saveTokens(projectId, data);
   return data;
 }
@@ -83,7 +95,8 @@ export async function getBlingAccessToken(projectId: string): Promise<string> {
   }
   let promise = refreshPromises.get(projectId);
   if (!promise) {
-    promise = refreshAccessToken(projectId, app.refreshToken, app.clientId, app.clientSecret).finally(() => {
+    const { clientId, clientSecret } = resolveClientCredentials(app);
+    promise = refreshAccessToken(projectId, app.refreshToken, clientId, clientSecret).finally(() => {
       refreshPromises.delete(projectId);
     });
     refreshPromises.set(projectId, promise);
