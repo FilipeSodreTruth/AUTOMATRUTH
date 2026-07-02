@@ -8,10 +8,18 @@
 export const STORAGE_BUCKET = process.env.SUPABASE_STORAGE_BUCKET || "product-images";
 
 function config() {
-  const url = (process.env.SUPABASE_URL || "").replace(/\/+$/, "");
+  const raw = (process.env.SUPABASE_URL || "").trim();
   const key = process.env.SUPABASE_SERVICE_ROLE_KEY || "";
-  if (!url || !key) {
+  if (!raw || !key) {
     throw new Error("Defina SUPABASE_URL e SUPABASE_SERVICE_ROLE_KEY no ambiente.");
+  }
+  // Usa so a ORIGEM (https://<ref>.supabase.co): se colarem a URL com /rest/v1 ou
+  // outro caminho, o Storage bateria no endpoint errado (PostgREST -> PGRST125).
+  let url: string;
+  try {
+    url = new URL(raw).origin;
+  } catch {
+    url = raw.replace(/\/+$/, "");
   }
   return { url, key };
 }
