@@ -28,6 +28,7 @@ export async function uploadImage(path: string, bytes: Uint8Array, contentType =
   const res = await fetch(`${url}/storage/v1/object/${STORAGE_BUCKET}/${encodeURI(path)}`, {
     method: "POST",
     headers: {
+      apikey: key,
       Authorization: `Bearer ${key}`,
       "Content-Type": contentType,
       "x-upsert": "true"
@@ -45,7 +46,7 @@ export async function ensureBucket() {
   const { url, key } = config();
   const res = await fetch(`${url}/storage/v1/bucket`, {
     method: "POST",
-    headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
+    headers: { apikey: key, Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
     body: JSON.stringify({ id: STORAGE_BUCKET, name: STORAGE_BUCKET, public: true })
   });
   if (res.status === 200 || res.status === 201) return { created: true, existed: false };
