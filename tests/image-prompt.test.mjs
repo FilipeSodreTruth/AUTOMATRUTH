@@ -21,9 +21,21 @@ describe("buildPrompt", () => {
     expect(p).not.toContain("NAO rode comandos de shell");
   });
 
-  it("injeta a copy travada do diretor de arte quando ha brief", () => {
+  it("openai card-2 hasBrief: paleta presente, copy da headline NAO injetada (cena-only)", () => {
     const p = buildPrompt(img2, {
       title: "X", desc: "y", target: "openai",
+      artDirection: { cor_destaque: { nome: "Azul", hex: "#0055FF" }, img2_specs: { headline: "Economize energia" } },
+    });
+    // Paleta (IDENTIDADE VISUAL FIXA) deve permanecer — a cena precisa das cores
+    expect(p).toContain("#0055FF");
+    // Copy de headline NAO deve aparecer — texto sera adicionado por codigo
+    expect(p.toLowerCase()).not.toContain("economize energia");
+    expect(p.toLowerCase()).not.toContain("copy desta imagem");
+  });
+
+  it("codex card-2 hasBrief: copy da headline injetada normalmente (sem regressao)", () => {
+    const p = buildPrompt(img2, {
+      title: "X", desc: "y", target: "codex",
       artDirection: { cor_destaque: { nome: "Azul", hex: "#0055FF" }, img2_specs: { headline: "Economize energia" } },
     });
     expect(p).toContain("Economize energia");

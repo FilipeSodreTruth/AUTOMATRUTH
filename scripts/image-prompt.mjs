@@ -185,7 +185,7 @@ function fmtColor(c) {
 // imagens) no bloco de instrucao desta imagem. Esse e o pulo do gato da
 // CONSISTENCIA: a cor/tema/tipografia ja vem TRAVADA do diretor, entao as 4 saem
 // com a mesma identidade em vez de cada Codex redecidir e destoar.
-function renderArtDirection(ad, img) {
+function renderArtDirection(ad, img, { sceneOnly = false } = {}) {
   if (!ad || typeof ad !== "object") return "";
   const lines = [
     "IDENTIDADE VISUAL FIXA DESTE CONJUNTO (decidida pelo diretor de arte; aplique IGUAL nas 4 imagens, NAO redecida cor nem tema):",
@@ -199,7 +199,9 @@ function renderArtDirection(ad, img) {
   ].filter(Boolean);
 
   // Bloco de copy especifico desta imagem (textos ja escritos pelo diretor).
-  if (img.key === "2-especificacoes" && ad.img2_specs) {
+  // Omitido quando sceneOnly=true (openai cards 2/3): o texto sera adicionado por codigo,
+  // nao pela IA — injetar copy aqui faria o modelo escrever texto na cena.
+  if (!sceneOnly && img.key === "2-especificacoes" && ad.img2_specs) {
     const s = ad.img2_specs;
     lines.push("", "COPY DESTA IMAGEM (use ESTES textos em PT-BR; nao invente outros nem mude os numeros):");
     if (s.headline) lines.push(`- Headline (em duas cores da paleta): ${s.headline}`);
@@ -212,7 +214,7 @@ function renderArtDirection(ad, img) {
     if (Array.isArray(s.beneficios_rodape) && s.beneficios_rodape.length) {
       lines.push(`- Faixa inferior de beneficios: ${s.beneficios_rodape.join(" | ")}`);
     }
-  } else if (img.key === "3-avaliacoes" && ad.img3_avaliacoes) {
+  } else if (!sceneOnly && img.key === "3-avaliacoes" && ad.img3_avaliacoes) {
     const r = ad.img3_avaliacoes;
     lines.push("", "COPY DESTA IMAGEM (use ESTES textos; cards empilhados, sempre 5 estrelas cheias, avatar so com iniciais):");
     if (r.headline) lines.push(`- Headline (em duas cores da paleta): ${r.headline}`);
@@ -285,13 +287,14 @@ export function buildPrompt(img, { title = "Produto", desc = "", imageCount = 1,
       ...(correctionBlock ? [correctionBlock] : []),
       header,
       "",
-      renderArtDirection(artDirection, img),
+      renderArtDirection(artDirection, img, { sceneOnly: target === "openai" && isTextCard }),
       "",
       `Objetivo desta imagem (${img.label}):`,
       objective,
       "",
       ...(isGraphics && !(target === "openai" && isTextCard) ? [BRAND_STYLE, ""] : []),
-      ...modelBlock,
+      // modelBlock omitido na cena-only (openai 2/3): nao incluir instrucoes de texto
+      ...(!(target === "openai" && isTextCard) ? modelBlock : []),
       FIDELITY,
       "",
       commonRules(target, { sceneOnly: target === "openai" && isTextCard }),
@@ -345,7 +348,8 @@ export function buildPrompt(img, { title = "Produto", desc = "", imageCount = 1,
     "",
     ...(isGraphics && !(target === "openai" && isTextCard) ? [BRAND_STYLE, ""] : []),
     ...(img.key === "4-ambientada" ? [CATEGORY_AMBIANCE, ""] : []),
-    ...modelBlock,
+    // modelBlock omitido na cena-only (openai 2/3): nao incluir instrucoes de texto
+    ...(!(target === "openai" && isTextCard) ? modelBlock : []),
     FIDELITY,
     "",
     commonRules(target, { sceneOnly: target === "openai" && isTextCard }),
