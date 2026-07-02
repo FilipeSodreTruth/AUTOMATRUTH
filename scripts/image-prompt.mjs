@@ -67,8 +67,15 @@ const COMMON_RULES_BASE = [
   "- Sem pessoas, rostos ou partes do corpo (exceto maos em contexto funcional, sem rosto). Sem logos de outras marcas nem produtos concorrentes.",
 ];
 
-export function commonRules(target = "codex") {
-  return [...COMMON_RULES_BASE, ...(target === "openai" ? [] : [CODEX_ONLY_RULE])].join("\n");
+export function commonRules(target = "codex", { sceneOnly = false } = {}) {
+  const base = sceneOnly
+    ? COMMON_RULES_BASE.map((line) =>
+        line.includes("infografico de e-commerce")
+          ? "- O PRODUTO e sempre uma fotografia fotorrealista (high detail, sharp focus, lente 50mm, sem distorcao)."
+          : line
+      )
+    : COMMON_RULES_BASE;
+  return [...base, ...(target === "openai" ? [] : [CODEX_ONLY_RULE])].join("\n");
 }
 
 // Estilo visual premium (imagens com grafismo: 2 e 3). Espelha o padrao de
@@ -116,7 +123,7 @@ const COPY_HINT_REVIEWS = [
 const SCENE_ONLY_OBJECTIVE = [
   "CENA para card de marketplace (sem texto - sera adicionado por fora, NAO desenhe nada de tipografia).",
   "Produto fotografado limpo e nitido a DIREITA (~45% do quadro), 100% fiel a foto (cor, rotulo, formato, proporcao).",
-  "Fundo tematico coerente com o produto e a paleta do brief (atmosfera premium, com profundidade/bokeh leve).",
+  "Fundo tematico coerente com o produto e a paleta do brief/produto (atmosfera premium, com profundidade/bokeh leve).",
   "LADO ESQUERDO do quadro mantido LIMPO, calmo e de baixo detalhe (area reservada para sobreposicao) - sem elementos disputando atencao ali.",
   "PROIBIDO na imagem: qualquer TEXTO, letra, numero, palavra, titulos, icone, card, estrela, selo, badge ou logo. Nada de tipografia.",
   "1:1, fotorrealista, iluminacao de estudio suave. Sem pessoas/rostos.",
@@ -270,7 +277,9 @@ export function buildPrompt(img, { title = "Produto", desc = "", imageCount = 1,
   // ----- Modo COM diretor de arte: identidade travada, sem base de conhecimento -----
   if (hasBrief) {
     const header = isGraphics
-      ? "Voce e um designer profissional de criativos para marketplace. A direcao de arte JA foi decidida (abaixo) e e a MESMA das outras 3 imagens do conjunto. NAO redecida cor, tema nem estilo: APLIQUE o brief fielmente nesta imagem, com layout de infografico nivel agencia. Use o proprio logo/marca do produto da embalagem; nao inventar marcas de terceiros."
+      ? (target === "openai" && isTextCard
+        ? "Voce e um fotografo de produto profissional para marketplace. Gere uma cena fotorrealista do produto (o texto sera adicionado por fora) seguindo a direcao de arte ja decidida (abaixo) - a mesma das outras imagens do conjunto. NAO inclua tipografia, icone, card de texto, headline, badge nem nenhum elemento grafico."
+        : "Voce e um designer profissional de criativos para marketplace. A direcao de arte JA foi decidida (abaixo) e e a MESMA das outras 3 imagens do conjunto. NAO redecida cor, tema nem estilo: APLIQUE o brief fielmente nesta imagem, com layout de infografico nivel agencia. Use o proprio logo/marca do produto da embalagem; nao inventar marcas de terceiros.")
       : "Voce e um fotografo de produto profissional para marketplace. Gere UMA foto fotorrealista do produto, 100% fiel a(s) foto(s) de referencia, seguindo a direcao de arte ja decidida (abaixo) - a mesma das outras imagens do conjunto.";
     return [
       ...(correctionBlock ? [correctionBlock] : []),
@@ -285,7 +294,7 @@ export function buildPrompt(img, { title = "Produto", desc = "", imageCount = 1,
       ...modelBlock,
       FIDELITY,
       "",
-      commonRules(target),
+      commonRules(target, { sceneOnly: target === "openai" && isTextCard }),
       "",
       FORBIDDEN_COPY,
       "",
@@ -339,7 +348,7 @@ export function buildPrompt(img, { title = "Produto", desc = "", imageCount = 1,
     ...modelBlock,
     FIDELITY,
     "",
-    commonRules(target),
+    commonRules(target, { sceneOnly: target === "openai" && isTextCard }),
     "",
     FORBIDDEN_COPY,
     "",

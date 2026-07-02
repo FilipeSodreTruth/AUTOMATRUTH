@@ -14,4 +14,8 @@ describe("prompt cena-only (openai, cards 2/3)", () => {
     const p = buildPrompt(img2, { title: "Faca", desc: "x", imageCount: 1, target: "codex" });
     expect(p).toContain("especificacoes");
   });
+  it("openai hasBrief card-2: cabecalho nao contem 'infografico'", () => {
+    const p = buildPrompt(img2, { title: "Faca", desc: "x", imageCount: 1, target: "openai", artDirection: { cor_destaque: { nome: "azul", hex: "#00f" } } });
+    expect(p.toLowerCase()).not.toContain("infografico");
+  });
 });
