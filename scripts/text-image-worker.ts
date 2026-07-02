@@ -165,6 +165,10 @@ async function runCycle(): Promise<number> {
           prompt,
           referenceUrl,
         });
+        // Conta o custo IMEDIATAMENTE apos a chamada paga, antes de qualquer
+        // null-guard, para nao perder a contabilidade se o card for pulado.
+        const usd = estimateImageUsd(model, quality, true);
+        totalUsd += usd;
         const card = await renderInfoCard({ scene: result.pngBytes, artDirection: artDirection as import("@/lib/image-art-direction").ArtDirection, slot: slot as "2-especificacoes" | "3-avaliacoes" });
         if (!card) {
           // Ex.: card 3 sem avaliacoes -> nao fabrica; libera e segue.
@@ -176,8 +180,6 @@ async function runCycle(): Promise<number> {
         const contentType = card.format === "jpeg" ? "image/jpeg" : "image/png";
         const storagePath = `${product.projectId}/${product.id}/${slot}.${ext}`;
         const { publicUrl } = await uploadImage(storagePath, card.bytes, contentType);
-        const usd = estimateImageUsd(model, quality, true);
-        totalUsd += usd;
         await prisma.productImage.upsert({
           where: { productReviewId_slot: { productReviewId: product.id, slot } },
           create: {
