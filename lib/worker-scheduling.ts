@@ -1,0 +1,80 @@
+// Utilitários puros de orquestração do worker de cards pagos (fila justa +
+// paralelismo + backoff no rate limit). Sem I/O, testáveis isoladamente.
+
+// Round-robin entre donos: agrupa preservando ordem de chegada e intercala por
+// índice (item 0 de cada dono, depois item 1, ...). FIFO interno preservado.
+export function interleaveByOwner<T>(items: T[], ownerOf: (t: T) => string): T[] {
+  const groups = new Map<string, T[]>();
+  for (const it of items) {
+    const k = ownerOf(it);
+    const g = groups.get(k);
+    if (g) g.push(it);
+    else groups.set(k, [it]);
+  }
+  const lanes = [...groups.values()];
+  const out: T[] = [];
+  let i = 0;
+  let remaining = items.length;
+  while (remaining > 0) {
+    for (const lane of lanes) {
+      if (i < lane.length) { out.push(lane[i]); remaining--; }
+    }
+    i++;
+  }
+  return out;
+}
+
+// 4xx (exceto 429) é erro determinístico -> pausa o produto. 429 é rate limit
+// (transiente, backoff) e 5xx/rede é transiente -> retry no próximo ciclo.
+export function isPermanentError(status: number): boolean {
+  return status >= 400 && status < 500 && status !== 429;
+}
+
+// Roda `items` por `worker`, no máximo `concurrency` em paralelo. Preserva a
+// posição de cada resultado; um item que lança vira null (não derruba o pool).
+export async function runPool<T, R>(
+  items: T[],
+  concurrency: number,
+  worker: (item: T, index: number) => Promise<R>
+): Promise<(R | null)[]> {
+  const results: (R | null)[] = new Array(items.length).fill(null);
+  let next = 0;
+  const runners = Math.max(1, Math.min(Math.floor(concurrency) || 1, items.length || 1));
+  async function runner(): Promise<void> {
+    while (true) {
+      const i = next++;
+      if (i >= items.length) return;
+      try { results[i] = await worker(items[i], i); }
+      catch { results[i] = null; }
+    }
+  }
+  await Promise.all(Array.from({ length: runners }, () => runner()));
+  return results;
+}
+
+// Retry só para rate limit (429): espera Retry-After (segundos) se vier, senão
+// backoff exponencial, até maxRetries. Qualquer outro erro repropaga na hora.
+export async function withRateLimitRetry<R>(
+  fn: () => Promise<R>,
+  opts: { maxRetries?: number; baseMs?: number; sleep?: (ms: number) => Promise<void> } = {}
+): Promise<R> {
+  const maxRetries = opts.maxRetries ?? 3;
+  const baseMs = opts.baseMs ?? 2000;
+  const sleep = opts.sleep ?? ((ms: number) => new Promise((r) => setTimeout(r, ms)));
+  let attempt = 0;
+  while (true) {
+    try {
+      return await fn();
+    } catch (e: unknown) {
+      const status = Number((e as { status?: number })?.status) || 0;
+      if (status !== 429 || attempt >= maxRetries) throw e;
+      const retryAfterRaw = (e as { retryAfter?: string | null })?.retryAfter;
+      const retryAfterSec = Number(retryAfterRaw);
+      const waitMs = Number.isFinite(retryAfterSec) && retryAfterSec > 0
+        ? retryAfterSec * 1000
+        : baseMs * Math.pow(2, attempt);
+      await sleep(waitMs);
+      attempt++;
+    }
+  }
+}

@@ -1,0 +1,102 @@
+import { describe, it, expect } from "vitest";
+import { interleaveByOwner, isPermanentError, runPool, withRateLimitRetry } from "@/lib/worker-scheduling";
+
+describe("interleaveByOwner", () => {
+  it("intercala por dono, FIFO interno, o pequeno aparece cedo", () => {
+    const items = [
+      { o: "A", n: 1 }, { o: "A", n: 2 }, { o: "A", n: 3 },
+      { o: "B", n: 1 }, { o: "C", n: 1 }, { o: "A", n: 4 }, { o: "B", n: 2 },
+    ];
+    const out = interleaveByOwner(items, (x) => x.o);
+    // lanes: A=[1,2,3,4], B=[1,2], C=[1] -> A1,B1,C1,A2,B2,A3,A4
+    expect(out.map((x) => `${x.o}${x.n}`)).toEqual(["A1", "B1", "C1", "A2", "B2", "A3", "A4"]);
+    expect(out.findIndex((x) => x.o === "C")).toBe(2); // dono pequeno sai cedo
+  });
+
+  it("lista vazia -> vazia; um dono só -> ordem preservada", () => {
+    expect(interleaveByOwner([], (x: { o: string }) => x.o)).toEqual([]);
+    const one = [{ o: "A", n: 1 }, { o: "A", n: 2 }];
+    expect(interleaveByOwner(one, (x) => x.o)).toEqual(one);
+  });
+});
+
+describe("isPermanentError", () => {
+  it("4xx (exceto 429) = permanente; 429/5xx/0 = não", () => {
+    expect(isPermanentError(400)).toBe(true);
+    expect(isPermanentError(401)).toBe(true);
+    expect(isPermanentError(403)).toBe(true);
+    expect(isPermanentError(429)).toBe(false);
+    expect(isPermanentError(500)).toBe(false);
+    expect(isPermanentError(0)).toBe(false);
+  });
+});
+
+describe("runPool", () => {
+  it("processa todos e nunca passa da concorrência", async () => {
+    let inFlight = 0, maxInFlight = 0;
+    const items = Array.from({ length: 10 }, (_, i) => i);
+    const res = await runPool(items, 3, async (x) => {
+      inFlight++; maxInFlight = Math.max(maxInFlight, inFlight);
+      await new Promise((r) => setTimeout(r, 10));
+      inFlight--;
+      return x * 2;
+    });
+    expect(res).toEqual(items.map((x) => x * 2));
+    expect(maxInFlight).toBeLessThanOrEqual(3);
+    expect(maxInFlight).toBe(3);
+  });
+
+  it("um item que lança vira null e não derruba os outros", async () => {
+    const res = await runPool([1, 2, 3, 4, 5], 2, async (x) => {
+      if (x === 3) throw new Error("boom");
+      return x * 2;
+    });
+    expect(res).toEqual([2, 4, null, 8, 10]);
+  });
+
+  it("concorrência 1 = serial (ordem preservada)", async () => {
+    const order: number[] = [];
+    await runPool([1, 2, 3], 1, async (x) => { order.push(x); return x; });
+    expect(order).toEqual([1, 2, 3]);
+  });
+});
+
+const rate = (retryAfter?: string) => { const e: any = new Error("rate"); e.status = 429; if (retryAfter) e.retryAfter = retryAfter; return e; };
+
+describe("withRateLimitRetry", () => {
+  it("re-tenta no 429 com backoff exponencial e retorna ok", async () => {
+    let calls = 0; const sleeps: number[] = [];
+    const r = await withRateLimitRetry(
+      async () => { calls++; if (calls < 3) throw rate(); return "ok"; },
+      { baseMs: 1000, sleep: async (ms) => { sleeps.push(ms); } }
+    );
+    expect(r).toBe("ok");
+    expect(calls).toBe(3);
+    expect(sleeps).toEqual([1000, 2000]); // 2^0, 2^1
+  });
+
+  it("respeita Retry-After (segundos) quando presente", async () => {
+    const sleeps: number[] = [];
+    const r = await withRateLimitRetry(
+      (() => { let c = 0; return async () => { c++; if (c < 2) throw rate("5"); return "ok"; }; })(),
+      { baseMs: 1000, sleep: async (ms) => { sleeps.push(ms); } }
+    );
+    expect(r).toBe("ok");
+    expect(sleeps).toEqual([5000]);
+  });
+
+  it("erro não-429 repropaga na hora (sem retry)", async () => {
+    let calls = 0;
+    const bad = async () => { calls++; const e: any = new Error("bad"); e.status = 400; throw e; };
+    await expect(withRateLimitRetry(bad, { sleep: async () => {} })).rejects.toThrow("bad");
+    expect(calls).toBe(1);
+  });
+
+  it("desiste após maxRetries (repropaga o 429)", async () => {
+    let calls = 0;
+    await expect(
+      withRateLimitRetry(async () => { calls++; throw rate(); }, { maxRetries: 2, baseMs: 1, sleep: async () => {} })
+    ).rejects.toThrow("rate");
+    expect(calls).toBe(3); // 1 + 2 retries
+  });
+});
