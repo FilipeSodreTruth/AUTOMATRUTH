@@ -6,6 +6,7 @@
 // Envs: OPENAI_BILLING_KEY (obrigatoria), OPENAI_BILLING_BASE_URL,
 //       OPENAI_IMAGE_MODEL_TEXT (gpt-image-1.5), OPENAI_IMAGE_QUALITY_TEXT (medium),
 //       TEXT_CARD_MODE (ai=IA desenha o card inteiro | composite=texto por codigo),
+//       WORKER_CONCURRENCY (5 = gerações simultâneas; 1 = serial),
 //       BRL_PER_USD (5.5), IMAGE_COST_CAP_BRL (aviso), AI_API_KEY (diretor de arte).
 
 import { prisma } from "../lib/prisma";
@@ -18,6 +19,7 @@ import { generateArtDirection } from "../lib/image-art-direction";
 import { fromJsonString } from "../lib/json";
 import { claimSlotDirect, releaseSlotDirect } from "../lib/image-claim";
 import { renderInfoCard, finalizeAiCard } from "../lib/card-compositor";
+import { interleaveByOwner, runPool, withRateLimitRetry, isPermanentError } from "../lib/worker-scheduling";
 // @ts-expect-error -- .mjs sem .d.mts no escopo do tsc; resolvido em runtime pelo tsx
 import { buildPrompt, IMAGE_SET } from "./image-prompt.mjs";
 
@@ -53,6 +55,9 @@ const quality = process.env.OPENAI_IMAGE_QUALITY_TEXT || "medium";
 //    (acento 100% garantido) - reserva caso a IA erre acento.
 const textCardMode = (process.env.TEXT_CARD_MODE || "ai").toLowerCase();
 const sceneOnly = textCardMode === "composite";
+// Paralelismo: nº de gerações simultâneas. Padrão 5 (casado com o rate limit
+// atual de 5 img/min). WORKER_CONCURRENCY=1 reproduz o comportamento serial.
+const concurrency = Math.max(1, Number(process.env.WORKER_CONCURRENCY || 5));
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const stamp = () => new Date().toLocaleTimeString();
@@ -73,22 +78,23 @@ async function runCycle(): Promise<number> {
       decisions: { orderBy: { createdAt: "desc" }, take: 1 },
       aiGenerations: { orderBy: { createdAt: "desc" }, take: 1 },
       images: { select: { slot: true, status: true, updatedAt: true, rejectionReason: true } },
+      project: { select: { ownerId: true } },
     },
     orderBy: { createdAt: "asc" },
   });
 
-  let processed = 0;
-  let totalUsd = 0;
-  for (const product of products) {
-    if (limit > 0 && processed >= limit) break;
-    if (fromJsonString<string[]>(product.ownImages, []).filter((u) => typeof u === "string" && u.trim()).length) continue;
+  type P = (typeof products)[number];
+  // Processa os slots pendentes de UM produto. Devolve o custo somado ($).
+  async function processProduct(product: P): Promise<{ usd: number }> {
+    let usd = 0;
+    if (fromJsonString<string[]>(product.ownImages, []).filter((u) => typeof u === "string" && u.trim()).length) return { usd };
 
     const slots = pendingTextSlots(product.images, now);
-    if (!slots.length) continue;
+    if (!slots.length) return { usd };
 
     const ai = product.aiGenerations[0];
     const hasDescription = Boolean((ai?.descriptionHtml || ai?.titleSeo || "").trim());
-    if (!hasDescription) continue;
+    if (!hasDescription) return { usd };
 
     const latestDecision = product.decisions[0];
     const linked = latestDecision?.candidateId
@@ -101,7 +107,7 @@ async function runCycle(): Promise<number> {
       manualPhotoUrl: product.manualPhotoUrl,
       candidate: linked,
     });
-    if (!referenceUrl) continue;
+    if (!referenceUrl) return { usd };
 
     const title = (ai?.titleSeo || product.originalName || "Produto").trim();
     const desc = (stripHtml(ai?.descriptionHtml) || [product.brand, product.sku].filter(Boolean).join(" ")).slice(0, 800);
@@ -165,18 +171,19 @@ async function runCycle(): Promise<number> {
       });
       try {
         const t0 = Date.now();
-        const result = await generateOpenAiImage({
+        // Retry com backoff no 429 (rate limit) - respeita Retry-After.
+        const result = await withRateLimitRetry(() => generateOpenAiImage({
           apiKey: billingKey,
           baseUrl: billingBaseUrl,
           model,
           quality,
           prompt,
           referenceUrl,
-        });
+        }));
         // Conta o custo IMEDIATAMENTE apos a chamada paga, antes de qualquer
         // null-guard, para nao perder a contabilidade se o card for pulado.
-        const usd = estimateImageUsd(model, quality, true);
-        totalUsd += usd;
+        const imgUsd = estimateImageUsd(model, quality, true);
+        usd += imgUsd;
         // Modo "ai": a IA ja desenhou o card inteiro -> so normaliza p/ 1200².
         // Modo "composite": a IA gerou so a cena -> o codigo desenha o texto.
         const card = sceneOnly
@@ -224,17 +231,17 @@ async function runCycle(): Promise<number> {
           },
         });
         console.log(
-          `    OK ${slot} em ${Math.round((Date.now() - t0) / 1000)}s (~$${usd.toFixed(3)}): ${publicUrl}`
+          `    OK ${slot} em ${Math.round((Date.now() - t0) / 1000)}s (~$${imgUsd.toFixed(3)}): ${publicUrl}`
         );
       } catch (e: unknown) {
         await releaseSlotDirect(product.id, slot);
         const err = e as { status?: number; message?: string; code?: string };
         const status = Number(err?.status) || 0;
         const message = String(err?.message || "");
-        const is4xx = status >= 400 && status < 500;
-        if (is4xx) {
-          // Erro determinístico: 4xx nunca vai melhorar com retry — pausamos o produto
-          // para evitar re-cobranças desnecessárias na API paga.
+        if (isPermanentError(status)) {
+          // Erro determinístico: 4xx (exceto 429) nunca melhora com retry — pausamos
+          // o produto para evitar re-cobranças desnecessárias na API paga. O 429 (rate
+          // limit) já foi re-tentado com backoff e cai no ramo transiente abaixo.
           const isSafety =
             (status === 400 && /safety|moderation|content[\s_-]?policy|pol[íi]tica/i.test(message)) ||
             err?.code === "moderation_blocked";
@@ -256,8 +263,20 @@ async function runCycle(): Promise<number> {
         console.error(`    ✗ ${slot}: ${message}`);
       }
     }
-    processed++;
+    return { usd };
   }
+
+  // Fila justa: filtra os elegíveis (checagem barata), intercala por DONO
+  // (round-robin, os lotes pequenos saem cedo) e roda por um pool de `concurrency`.
+  // O claim atômico (claimSlotDirect) garante zero duplicação sob paralelismo.
+  const eligible = products.filter((p) => {
+    if (fromJsonString<string[]>(p.ownImages, []).some((u) => typeof u === "string" && u.trim())) return false;
+    return pendingTextSlots(p.images, now).length > 0;
+  });
+  const ordered = interleaveByOwner(eligible, (p) => p.project?.ownerId ?? "sem-dono");
+  const limited = limit > 0 ? ordered.slice(0, limit) : ordered;
+  const outcomes = await runPool(limited, concurrency, (p) => processProduct(p));
+  const totalUsd = outcomes.reduce((s, o) => s + (o?.usd ?? 0), 0);
 
   const brl = usdToBrl(totalUsd, brlPerUsd);
   if (totalUsd > 0) {
@@ -273,7 +292,7 @@ async function runCycle(): Promise<number> {
 
 async function main() {
   if (watch) {
-    console.log(`Worker de texto ligado: a cada ${interval}s. Modelo ${model}/${quality}. Ctrl+C para parar.`);
+    console.log(`Worker de texto ligado: a cada ${interval}s. Modelo ${model}/${quality} (modo ${textCardMode}), concorrência ${concurrency}. Ctrl+C para parar.`);
     // eslint-disable-next-line no-constant-condition
     while (true) {
       try {
