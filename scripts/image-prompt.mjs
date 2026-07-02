@@ -121,12 +121,11 @@ const COPY_HINT_REVIEWS = [
 ].join("\n");
 
 const SCENE_ONLY_OBJECTIVE = [
-  "CENA para card de marketplace (sem texto - sera adicionado por fora, NAO desenhe nada de tipografia).",
-  "Produto fotografado limpo e nitido ocupando a METADE DIREITA do quadro (~40-45%), 100% fiel a foto (cor, rotulo, formato, proporcao).",
-  "FUNDO CLARO E SUAVE: um tom BEM CLARO/pastel derivado da paleta (um tint bem claro da cor de destaque), LISO e uniforme, com leve profundidade. NUNCA fundo escuro nem cor saturada - precisa ser CLARO para o texto escuro ficar legivel por cima.",
-  "METADE ESQUERDA do quadro CLARA, UNIFORME e VAZIA (area reservada para o texto por cima) - sem objetos, sem sombras fortes, sem detalhe ali; so o fundo claro liso.",
-  "PROIBIDO na imagem: qualquer TEXTO, letra, numero, palavra, titulos, icone, card, estrela, selo, badge ou logo. Nada de tipografia.",
-  "1:1, fotorrealista, iluminacao clara e suave (high-key). Sem pessoas/rostos.",
+  "FOTO DE PRODUTO limpa (sem texto - tudo sera adicionado por fora, NAO desenhe nada de tipografia).",
+  "Produto CENTRALIZADO no quadro, ocupando ~60-70% da area, 100% fiel a foto (cor, rotulo, formato, proporcao). O produto sera recortado por fora, entao deixe respiro/margem uniforme ao redor dele.",
+  "FUNDO CLARO E SUAVE: um tom BEM CLARO/pastel derivado da paleta (um tint bem claro da cor de destaque), LISO e UNIFORME em TODO o quadro, sem gradiente forte, sem vinheta escura, sem objetos de cena. NUNCA fundo escuro nem cor saturada.",
+  "PROIBIDO na imagem: qualquer TEXTO, letra, numero, palavra, titulo, icone, card, estrela, selo, badge ou logo. Nada de tipografia.",
+  "1:1, fotorrealista, iluminacao clara e suave (high-key), sombra discreta sob o produto. Sem pessoas/rostos.",
 ].join(" ");
 
 // As 4 imagens do conjunto (espelha o padrao de criativos do cliente; baseado nos
