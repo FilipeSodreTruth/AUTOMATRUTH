@@ -75,11 +75,21 @@ export async function exchangeBlingAuthorizationCode(code: string, projectId: st
 
 export async function getBlingConnectionStatus(projectId: string) {
   const app = await getProjectBlingApp(projectId);
-  if (!app) return { connected: false as const, configured: false as const };
-  if (!app.accessToken || !app.refreshToken || !app.expiresAt) {
-    return { connected: false as const, configured: true as const, clientId: app.clientId };
-  }
-  return { connected: true as const, configured: true as const, clientId: app.clientId, expiresAt: app.expiresAt, scope: app.scope };
+  const companyAppAvailable = Boolean(process.env.BLING_CLIENT_ID && process.env.BLING_CLIENT_SECRET);
+  const hasOwnApp = Boolean(app?.clientId && app?.clientSecret);
+  const mode: "own" | "company" = hasOwnApp ? "own" : "company";
+  const connected = Boolean(app?.accessToken && app?.refreshToken && app?.expiresAt);
+  const configured = hasOwnApp || companyAppAvailable;
+  return {
+    connected,
+    configured,
+    mode,
+    companyAppAvailable,
+    accountName: app?.accountName ?? null,
+    clientId: app?.clientId ?? null,
+    expiresAt: app?.expiresAt ?? null,
+    scope: app?.scope ?? null,
+  };
 }
 
 const refreshPromises = new Map<string, Promise<string>>();
