@@ -122,11 +122,11 @@ const COPY_HINT_REVIEWS = [
 
 const SCENE_ONLY_OBJECTIVE = [
   "CENA para card de marketplace (sem texto - sera adicionado por fora, NAO desenhe nada de tipografia).",
-  "Produto fotografado limpo e nitido a DIREITA (~45% do quadro), 100% fiel a foto (cor, rotulo, formato, proporcao).",
-  "Fundo tematico coerente com o produto e a paleta do brief/produto (atmosfera premium, com profundidade/bokeh leve).",
-  "LADO ESQUERDO do quadro mantido LIMPO, calmo e de baixo detalhe (area reservada para sobreposicao) - sem elementos disputando atencao ali.",
+  "Produto fotografado limpo e nitido ocupando a METADE DIREITA do quadro (~40-45%), 100% fiel a foto (cor, rotulo, formato, proporcao).",
+  "FUNDO CLARO E SUAVE: um tom BEM CLARO/pastel derivado da paleta (um tint bem claro da cor de destaque), LISO e uniforme, com leve profundidade. NUNCA fundo escuro nem cor saturada - precisa ser CLARO para o texto escuro ficar legivel por cima.",
+  "METADE ESQUERDA do quadro CLARA, UNIFORME e VAZIA (area reservada para o texto por cima) - sem objetos, sem sombras fortes, sem detalhe ali; so o fundo claro liso.",
   "PROIBIDO na imagem: qualquer TEXTO, letra, numero, palavra, titulos, icone, card, estrela, selo, badge ou logo. Nada de tipografia.",
-  "1:1, fotorrealista, iluminacao de estudio suave. Sem pessoas/rostos.",
+  "1:1, fotorrealista, iluminacao clara e suave (high-key). Sem pessoas/rostos.",
 ].join(" ");
 
 // As 4 imagens do conjunto (espelha o padrao de criativos do cliente; baseado nos
