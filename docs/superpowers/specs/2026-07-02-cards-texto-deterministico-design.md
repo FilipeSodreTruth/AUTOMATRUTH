@@ -17,7 +17,7 @@ Os cards 2/3 (via `gpt-image-1-mini`) saem com **ótima qualidade visual**, mas 
 - **Abordagem B2:** a IA gera a **cena temática com o produto, SEM texto**; o **código** desenha a camada de informação (headline, itens/cards, ícones, estrelas, selos) por cima, com fonte real → **acento 100% correto**.
 - **Modelo/custo da cena:** inalterado (`gpt-image-1-mini` / medium). A camada de texto é grátis (código).
 - **Saída: 1200×1200.** A IA gera 1024² (único quadrado suportado); o compositor redimensiona pra 1200² e compõe.
-- **Peso: ≤ 2,9 MB.** Export JPEG com qualidade auto-ajustada; piso de qualidade como trava.
+- **Peso: ≤ 2,9 MB.** Export **PNG por padrão**; se passar de 2,9 MB, re-encoda **JPEG** com qualidade em degraus até caber.
 - **Dados:** reusa a copy estruturada que o diretor de arte JÁ produz (`ArtDirection.img2_specs` / `img3_avaliacoes` + paleta).
 - Slots **1 e 4** (fotográficos) **inalterados** neste escopo.
 
@@ -26,14 +26,14 @@ Os cards 2/3 (via `gpt-image-1-mini`) saem com **ótima qualidade visual**, mas 
 Card 2/3 no worker passa de 1 passo (IA gera o card com texto) para **2 passos**:
 
 1. **IA (`gpt-image-1-mini`/medium)** → gera só a **cena** (produto à direita, fundo temático da paleta/`tema_mundo`, lado esquerdo limpo pro overlay), **sem nenhum texto/ícone/número/selo**.
-2. **Compositor (`lib/card-compositor.ts`)** → `renderInfoCard({ scene, artDirection, slot }) → Promise<{ bytes, format:"jpeg", width:1200, height:1200 } | null>`. Desenha a camada de informação com fonte real e compõe sobre a cena. Retorna **`null` quando deve PULAR** o card (ex.: card 3 sem avaliações — ver §6).
-3. **Upload** do **JPEG** composto (mesmo caminho; extensão/contentType passam a `.jpg`/`image/jpeg` nesses cards). Se `renderInfoCard` devolver `null`, o worker **não sobe** e libera o slot.
+2. **Compositor (`lib/card-compositor.ts`)** → `renderInfoCard({ scene, artDirection, slot }) → Promise<{ bytes, format:"png"|"jpeg", width:1200, height:1200 } | null>`. Desenha a camada de informação com fonte real e compõe sobre a cena. Retorna **`null` quando deve PULAR** o card (ex.: card 3 sem avaliações — ver §6).
+3. **Upload** do composto — **PNG por padrão**, **JPEG** só se estourar 2,9 MB; a extensão/`contentType` do upload seguem o formato final. Se `renderInfoCard` devolver `null`, o worker **não sobe** e libera o slot.
 
 **Stack do compositor:**
 - **Satori** — JSX/flexbox → SVG (layout + texto com acento perfeito via fontes TTF reais).
 - **@resvg/resvg-js** — SVG → PNG.
 - **sharp** — redimensiona a cena pra 1200², compõe o overlay e exporta 1200×1200 no orçamento de tamanho.
-- **Fontes TTF embarcadas** no repo (ex.: `assets/fonts/Inter-Regular.ttf`, `Inter-Bold.ttf` + uma display bold). Licença aberta (OFL). O compositor usa as fontes embarcadas (a `tipografia` do diretor é dica; v1 não troca de fonte dinamicamente).
+- **Fontes TTF embarcadas** no repo: `assets/fonts/Inter-Regular.ttf` + `assets/fonts/Inter-Bold.ttf` (headline em **Bold**). Licença OFL. O compositor usa só essas (a `tipografia` do diretor é dica; v1 não troca de fonte dinamicamente).
 - **Deps novas:** `satori`, `@resvg/resvg-js`, `sharp`. Entram no `npm ci` da imagem Docker do worker.
 
 **Isolamento:** o compositor é um módulo **puro** (sem rede/DB) — testável com uma `artDirection` fixa + uma cena de teste.
@@ -61,7 +61,8 @@ O diretor de arte continua entregando paleta/tema (cena na identidade certa) **e
 **Elementos desenhados por código:**
 - **Texto:** fontes TTF embarcadas → acento 100%. **Cores:** paleta do diretor (`cor_destaque` em palavras-chave/ícones; `neutro` nos painéis).
 - **Painéis:** retângulos arredondados claros ~88% opacos + sombra leve (legibilidade sobre a cena).
-- **Ícones de item:** um ícone de linha consistente na cor de destaque (v1). Ícones semânticos por item = melhoria futura.
+- **Ícones de item (semânticos):** o diretor de arte passa a emitir, **por item**, um `icone` — um nome **lucide** escolhido de uma **lista curada** (~30 ícones comuns de benefício: `shield-check`, `zap`, `droplet`, `ruler`, `feather`, `package`, `wrench`, `thermometer`, `battery`, `leaf`, `sparkles`, `timer`, `scissors`, `heart`, `award`, `lock`, `volume-x`, `check-circle`, etc.). O compositor mapeia `nome → SVG lucide embarcado`, desenhado na `cor_destaque`; nome **desconhecido/ausente → fallback `check-circle`**. A faixa de benefícios (rodapé) usa um ícone genérico (`check`) — semântico no rodapé fica pra depois.
+- **Mudança no diretor de arte** (`lib/image-art-direction.ts`): o `ArtDirection.img2_specs.itens[]` ganha `icone?: string`; o `SCHEMA_HINT` e o prompt passam a instruir "escolha um `icone` desta lista: [...]; se nada encaixar, use `check-circle`". Assim a IA só emite nomes que o compositor conhece (e o fallback cobre o resto).
 - **Estrelas** (5 cheias douradas), **avatar** (círculo + iniciais), **selo** (pílula verde + check) — SVG.
 
 ## 6. Fallbacks e tamanho
@@ -71,11 +72,11 @@ O diretor de arte continua entregando paleta/tema (cena na identidade certa) **e
 - **Paleta ausente:** paleta neutra padrão (slate).
 - **Erro no compositor** (fonte/satori/resvg): não sobe imagem quebrada → libera o slot e retenta no próximo ciclo.
 - **Cena da IA falha:** igual hoje (pausa 4xx / retry transiente).
-- **Tamanho/formato:** JPEG com qualidade auto-ajustada para **≤2,9 MB**, **1200×1200**; piso de qualidade como trava.
+- **Tamanho/formato:** **PNG por padrão**, **1200×1200**; se > 2,9 MB, re-encoda **JPEG** com qualidade em degraus até **≤2,9 MB**.
 
 ## 7. Testes (Vitest — compositor é puro)
 
-- `renderInfoCard` com `img2_specs` completo → 1200×1200, ≤2,9 MB, formato jpeg (via `sharp.metadata`).
+- `renderInfoCard` com `img2_specs` completo → 1200×1200, ≤2,9 MB, formato **png** (ou jpeg no fallback) — via `sharp.metadata`.
 - Idem com `img3_avaliacoes` completo.
 - `img2_specs.itens` vazio → cai em `beneficios[]` (renderiza, não lança).
 - `img3` sem `cards` → sinaliza **skip** (não fabrica).
@@ -85,7 +86,7 @@ O diretor de arte continua entregando paleta/tema (cena na identidade certa) **e
 ## 8. Fora de escopo (não-objetivos)
 
 - Normalizar os slots **1 e 4** (fotográficos) para 1200×1200/≤2,9 MB — relacionado (requisito do ML), mas é no pipeline do robô; tratar em change separada (normalizador compartilhado).
-- Ícones semânticos por item (v1 usa um ícone de linha genérico).
+- Ícones semânticos na **faixa de benefícios** do rodapé (v1: rodapé usa ícone genérico; os **itens** já são semânticos).
 - Trocar de fonte dinamicamente conforme `tipografia` do diretor (v1 usa fontes embarcadas fixas).
 - Modelo mais forte / troca de provedor (descartado por custo).
 
