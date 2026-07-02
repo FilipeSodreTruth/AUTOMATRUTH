@@ -121,11 +121,12 @@ const COPY_HINT_REVIEWS = [
 ].join("\n");
 
 const SCENE_ONLY_OBJECTIVE = [
-  "FOTO DE PRODUTO limpa (sem texto - tudo sera adicionado por fora, NAO desenhe nada de tipografia).",
-  "Produto CENTRALIZADO no quadro, ocupando ~60-70% da area, 100% fiel a foto (cor, rotulo, formato, proporcao). O produto sera recortado por fora, entao deixe respiro/margem uniforme ao redor dele.",
-  "FUNDO CLARO E SUAVE: um tom BEM CLARO/pastel derivado da paleta (um tint bem claro da cor de destaque), LISO e UNIFORME em TODO o quadro, sem gradiente forte, sem vinheta escura, sem objetos de cena. NUNCA fundo escuro nem cor saturada.",
+  "CENA AMBIENTADA premium para card de marketplace (sem texto - o texto sera desenhado por fora; NAO desenhe nenhuma tipografia).",
+  "Produto fotografado lindo e nitido a DIREITA do quadro (ocupando ~50-55% da largura, do lado direito), 100% fiel a foto (cor, rotulo, formato, proporcao), bem iluminado e integrado a cena.",
+  "FUNDO AMBIENTE RICO e TEMATICO coerente com o mundo do produto (a atmosfera da direcao de arte): um cenario real bonito com PROFUNDIDADE e bokeh suave, elegante/premium - NUNCA um fundo chapado, liso ou vazio.",
+  "LADO ESQUERDO do quadro mais CALMO: mantenha a mesma atmosfera, porem levemente desfocada e sem objeto que distraia (ali sera colocado um painel de texto por cima) - a metade esquerda NAO deve ter o produto nem elementos importantes.",
   "PROIBIDO na imagem: qualquer TEXTO, letra, numero, palavra, titulo, icone, card, estrela, selo, badge ou logo. Nada de tipografia.",
-  "1:1, fotorrealista, iluminacao clara e suave (high-key), sombra discreta sob o produto. Sem pessoas/rostos.",
+  "1:1, fotorrealista, iluminacao bonita e coerente com a categoria do produto. Sem pessoas/rostos.",
 ].join(" ");
 
 // As 4 imagens do conjunto (espelha o padrao de criativos do cliente; baseado nos
