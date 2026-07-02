@@ -23,7 +23,7 @@ Dois problemas independentes:
 - **Zero-touch no servidor:** nenhuma mudança para o operador (mesmo botão, mesma chave, mesmo modelo/modo `ai`/`composite`).
 - **Fila justa por USUÁRIO (dono).** A unidade de justiça é o **dono** (`Project.ownerId`), não o projeto — assim quem tem 2 projetos não leva vantagem sobre quem tem 1. Produto sem `projectId`/dono cai numa raia "avulsa" (`sem-dono`).
 - **Round-robin entre usuários:** alterna 1 produto de cada usuário por vez; dentro de cada usuário mantém FIFO (`createdAt asc`). Os lotes pequenos saem no começo, não presos atrás do lote grande.
-- **Paralelismo com pool de concorrência:** `WORKER_CONCURRENCY` gerações simultâneas (padrão **4**). O **claim atômico** existente (`claimSlotDirect`, unique `productReviewId_slot` + P2002) já garante zero duplicação sob concorrência.
+- **Paralelismo com pool de concorrência:** `WORKER_CONCURRENCY` gerações simultâneas (padrão **10**). O **claim atômico** existente (`claimSlotDirect`, unique `productReviewId_slot` + P2002) já garante zero duplicação sob concorrência.
 - **429 é transiente, não permanente.** Hoje `is4xx = status>=400 && <500` trata **429 (rate limit) como erro permanente e pausa o produto** — errado, e pioraria com concorrência. 429 passa a ter **retry com backoff**; só 4xx **não-429** pausa o produto.
 - **Sem novas dependências.** Pool de concorrência e round-robin são funções puras próprias.
 
@@ -63,7 +63,7 @@ processProduct(product, ctx): Promise<{ usd: number }>
 
 ## 5. Configuração (envs)
 
-- `WORKER_CONCURRENCY` (padrão **4**): nº de gerações simultâneas. Tunável conforme o limite de requisições/min (RPM) da chave da OpenAI.
+- `WORKER_CONCURRENCY` (padrão **10**): nº de gerações simultâneas. **O teto real não é o código, são dois limites externos:** (a) o **rate limit da chave OpenAI** (RPM/IPM por tier — acima dele só vêm mais 429, o backoff segura mas o throughput não sobe); (b) **CPU/RAM do container** (no modo `composite`, cada card roda Satori+resvg+sharp, pesado de CPU; no modo `ai` é leve). **Dimensionamento:** começar em 10 e subir observando os logs (429 acumulando = teto da conta atingido) e os recursos do container (espremido = segurar ou aumentar o container). Acima de ~15, conferir o RPM/IPM da conta OpenAI antes.
 - (Mantidos) `OPENAI_BILLING_KEY`, `OPENAI_IMAGE_MODEL_TEXT`, `OPENAI_IMAGE_QUALITY_TEXT`, `TEXT_CARD_MODE`, `BRL_PER_USD`, `IMAGE_COST_CAP_BRL`.
 - Args de linha de comando existentes seguem (`--watch`, `--interval`, `--limit`, `--project`, `--dry`). Com `--project`, o round-robin naturalmente vira uma raia só (comportamento equivalente ao de hoje, porém paralelo).
 
