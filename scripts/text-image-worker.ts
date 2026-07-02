@@ -16,6 +16,7 @@ import { generateOpenAiImage } from "../lib/openai-image";
 import { generateArtDirection } from "../lib/image-art-direction";
 import { fromJsonString } from "../lib/json";
 import { claimSlotDirect, releaseSlotDirect } from "../lib/image-claim";
+import { renderInfoCard } from "../lib/card-compositor";
 // @ts-expect-error -- .mjs sem .d.mts no escopo do tsc; resolvido em runtime pelo tsx
 import { buildPrompt, IMAGE_SET } from "./image-prompt.mjs";
 
@@ -164,8 +165,17 @@ async function runCycle(): Promise<number> {
           prompt,
           referenceUrl,
         });
-        const storagePath = `${product.projectId}/${product.id}/${slot}.png`;
-        const { publicUrl } = await uploadImage(storagePath, result.pngBytes, "image/png");
+        const card = await renderInfoCard({ scene: result.pngBytes, artDirection: artDirection as import("@/lib/image-art-direction").ArtDirection, slot: slot as "2-especificacoes" | "3-avaliacoes" });
+        if (!card) {
+          // Ex.: card 3 sem avaliacoes -> nao fabrica; libera e segue.
+          console.log(`  - ${slot}: sem dados p/ o card (pulado)`);
+          await releaseSlotDirect(product.id, slot);
+          continue;
+        }
+        const ext = card.format === "jpeg" ? "jpg" : "png";
+        const contentType = card.format === "jpeg" ? "image/jpeg" : "image/png";
+        const storagePath = `${product.projectId}/${product.id}/${slot}.${ext}`;
+        const { publicUrl } = await uploadImage(storagePath, card.bytes, contentType);
         const usd = estimateImageUsd(model, quality, true);
         totalUsd += usd;
         await prisma.productImage.upsert({
