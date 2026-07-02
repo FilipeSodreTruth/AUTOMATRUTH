@@ -23,7 +23,8 @@ Dois problemas independentes:
 - **Zero-touch no servidor:** nenhuma mudança para o operador (mesmo botão, mesma chave, mesmo modelo/modo `ai`/`composite`).
 - **Fila justa por USUÁRIO (dono).** A unidade de justiça é o **dono** (`Project.ownerId`), não o projeto — assim quem tem 2 projetos não leva vantagem sobre quem tem 1. Produto sem `projectId`/dono cai numa raia "avulsa" (`sem-dono`).
 - **Round-robin entre usuários:** alterna 1 produto de cada usuário por vez; dentro de cada usuário mantém FIFO (`createdAt asc`). Os lotes pequenos saem no começo, não presos atrás do lote grande.
-- **Paralelismo com pool de concorrência:** `WORKER_CONCURRENCY` gerações simultâneas (padrão **10**). O **claim atômico** existente (`claimSlotDirect`, unique `productReviewId_slot` + P2002) já garante zero duplicação sob concorrência.
+- **Paralelismo com pool de concorrência:** `WORKER_CONCURRENCY` gerações simultâneas (padrão **5**, casado com o rate limit atual de **5 imagens/min** do tier 1). O **claim atômico** existente (`claimSlotDirect`, unique `productReviewId_slot` + P2002) já garante zero duplicação sob concorrência.
+- **Realidade do rate limit (medido):** a conta está no **tier 1 = 5 imagens/minuto**, **compartilhado** entre `gpt-image-1/1.5/2`. Isso é o teto duro: concorrência acima de ~5 **não acelera** (só gera 429, absorvido pelo backoff). O ganho do paralelismo é tirar do serial (~3-4/min, que nem satura o teto) para **5/min cheios**; o ganho da fila justa independe do teto. Velocidade real acima de 5/min só com **tier maior** ou **chave por operador** (fora deste escopo).
 - **429 é transiente, não permanente.** Hoje `is4xx = status>=400 && <500` trata **429 (rate limit) como erro permanente e pausa o produto** — errado, e pioraria com concorrência. 429 passa a ter **retry com backoff**; só 4xx **não-429** pausa o produto.
 - **Sem novas dependências.** Pool de concorrência e round-robin são funções puras próprias.
 
@@ -63,7 +64,7 @@ processProduct(product, ctx): Promise<{ usd: number }>
 
 ## 5. Configuração (envs)
 
-- `WORKER_CONCURRENCY` (padrão **10**): nº de gerações simultâneas. **O teto real não é o código, são dois limites externos:** (a) o **rate limit da chave OpenAI** (RPM/IPM por tier — acima dele só vêm mais 429, o backoff segura mas o throughput não sobe); (b) **CPU/RAM do container** (no modo `composite`, cada card roda Satori+resvg+sharp, pesado de CPU; no modo `ai` é leve). **Dimensionamento:** começar em 10 e subir observando os logs (429 acumulando = teto da conta atingido) e os recursos do container (espremido = segurar ou aumentar o container). Acima de ~15, conferir o RPM/IPM da conta OpenAI antes.
+- `WORKER_CONCURRENCY` (padrão **5**): nº de gerações simultâneas, casado com o rate limit atual (**5 img/min**, tier 1). **O teto real não é o código, são dois limites externos:** (a) o **rate limit da chave OpenAI** (hoje 5 img/min compartilhado — acima dele só vêm mais 429, o backoff segura mas o throughput não sobe); (b) **CPU/RAM do container** (no modo `composite`, cada card roda Satori+resvg+sharp, pesado de CPU; no modo `ai` é leve). **Dimensionamento:** só aumentar `WORKER_CONCURRENCY` acima de 5 **depois** que o tier da OpenAI subir (mais img/min), observando 429 nos logs e CPU/RAM do container.
 - (Mantidos) `OPENAI_BILLING_KEY`, `OPENAI_IMAGE_MODEL_TEXT`, `OPENAI_IMAGE_QUALITY_TEXT`, `TEXT_CARD_MODE`, `BRL_PER_USD`, `IMAGE_COST_CAP_BRL`.
 - Args de linha de comando existentes seguem (`--watch`, `--interval`, `--limit`, `--project`, `--dry`). Com `--project`, o round-robin naturalmente vira uma raia só (comportamento equivalente ao de hoje, porém paralelo).
 
