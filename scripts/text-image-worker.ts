@@ -6,7 +6,8 @@
 // Envs: OPENAI_BILLING_KEY (obrigatoria), OPENAI_BILLING_BASE_URL,
 //       OPENAI_IMAGE_MODEL_TEXT (gpt-image-1.5), OPENAI_IMAGE_QUALITY_TEXT (medium),
 //       TEXT_CARD_MODE (ai=IA desenha o card inteiro | composite=texto por codigo),
-//       WORKER_CONCURRENCY (5 = gerações simultâneas; 1 = serial),
+//       WORKER_CONCURRENCY (5 = gerações em voo; 1 = serial),
+//       WORKER_IMAGES_PER_MIN (5 = ritmo/rate limit; 0 = sem ritmo),
 //       BRL_PER_USD (5.5), IMAGE_COST_CAP_BRL (aviso), AI_API_KEY (diretor de arte).
 
 import { prisma } from "../lib/prisma";
@@ -19,7 +20,7 @@ import { generateArtDirection } from "../lib/image-art-direction";
 import { fromJsonString } from "../lib/json";
 import { claimSlotDirect, releaseSlotDirect } from "../lib/image-claim";
 import { renderInfoCard, finalizeAiCard } from "../lib/card-compositor";
-import { interleaveByOwner, runPool, withRateLimitRetry, isPermanentError } from "../lib/worker-scheduling";
+import { interleaveByOwner, runPool, withRateLimitRetry, isPermanentError, createRateLimiter } from "../lib/worker-scheduling";
 // @ts-expect-error -- .mjs sem .d.mts no escopo do tsc; resolvido em runtime pelo tsx
 import { buildPrompt, IMAGE_SET } from "./image-prompt.mjs";
 
@@ -55,9 +56,14 @@ const quality = process.env.OPENAI_IMAGE_QUALITY_TEXT || "medium";
 //    (acento 100% garantido) - reserva caso a IA erre acento.
 const textCardMode = (process.env.TEXT_CARD_MODE || "ai").toLowerCase();
 const sceneOnly = textCardMode === "composite";
-// Paralelismo: nº de gerações simultâneas. Padrão 5 (casado com o rate limit
-// atual de 5 img/min). WORKER_CONCURRENCY=1 reproduz o comportamento serial.
+// Paralelismo: nº de gerações EM VOO ao mesmo tempo (deixa a CPU do compositor
+// de um card sobrepor a espera de rede de outro). WORKER_CONCURRENCY=1 = serial.
 const concurrency = Math.max(1, Number(process.env.WORKER_CONCURRENCY || 5));
+// RITMO (diferente de concorrência): no máx. N imagens/min, espaçadas, p/ casar
+// com o rate limit da OpenAI (hoje 5/min, tier 1) e evitar burst -> 429.
+// WORKER_IMAGES_PER_MIN=0 desliga o ritmo. Global (persiste entre ciclos).
+const imagesPerMin = Number(process.env.WORKER_IMAGES_PER_MIN ?? 5);
+const rateLimit = createRateLimiter(imagesPerMin);
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const stamp = () => new Date().toLocaleTimeString();
@@ -171,7 +177,10 @@ async function runCycle(): Promise<number> {
       });
       try {
         const t0 = Date.now();
-        // Retry com backoff no 429 (rate limit) - respeita Retry-After.
+        // Ritmo: espera a vez p/ não estourar N imagens/min (evita burst -> 429).
+        await rateLimit();
+        // Retry com backoff é a rede de segurança caso ainda venha 429 (ex.: outro
+        // processo compartilhando a chave) - respeita Retry-After.
         const result = await withRateLimitRetry(() => generateOpenAiImage({
           apiKey: billingKey,
           baseUrl: billingBaseUrl,
@@ -292,7 +301,7 @@ async function runCycle(): Promise<number> {
 
 async function main() {
   if (watch) {
-    console.log(`Worker de texto ligado: a cada ${interval}s. Modelo ${model}/${quality} (modo ${textCardMode}), concorrência ${concurrency}. Ctrl+C para parar.`);
+    console.log(`Worker de texto ligado: a cada ${interval}s. Modelo ${model}/${quality} (modo ${textCardMode}), concorrência ${concurrency}, ritmo ${imagesPerMin || "off"}/min. Ctrl+C para parar.`);
     // eslint-disable-next-line no-constant-condition
     while (true) {
       try {

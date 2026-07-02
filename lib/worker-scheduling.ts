@@ -78,3 +78,24 @@ export async function withRateLimitRetry<R>(
     }
   }
 }
+
+// Espaça chamadas para no máximo `perMinute` por minuto (1 a cada 60/perMinute
+// segundos). Diferente da CONCORRÊNCIA (quantas em voo), isto controla o RITMO —
+// casa com o rate limit "N imagens/min" da OpenAI, evitando burst -> 429.
+// perMinute <= 0 desliga o ritmo (no-op). `now`/`sleep` injetáveis p/ teste.
+export function createRateLimiter(
+  perMinute: number,
+  deps: { now?: () => number; sleep?: (ms: number) => Promise<void> } = {}
+): () => Promise<void> {
+  if (!(perMinute > 0)) return async () => {};
+  const now = deps.now ?? (() => Date.now());
+  const sleep = deps.sleep ?? ((ms: number) => new Promise((r) => setTimeout(r, ms)));
+  const minIntervalMs = 60_000 / perMinute;
+  let nextAt = 0;
+  return async () => {
+    const t = now();
+    const wait = Math.max(0, nextAt - t);
+    nextAt = Math.max(t, nextAt) + minIntervalMs;
+    if (wait > 0) await sleep(wait);
+  };
+}

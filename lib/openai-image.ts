@@ -59,7 +59,7 @@ export async function generateOpenAiImage(opts: {
     const err: any = new Error(json?.error?.message || `Erro OpenAI ${res.status}`);
     err.status = res.status;
     err.code = json?.error?.code || json?.error?.type || null;
-    err.retryAfter = res.headers.get("retry-after"); // 429: prioridade sobre o backoff
+    err.retryAfter = res.headers.get("retry-after"); // usado só no 429 (prioridade sobre o backoff)
     throw err;
   }
   const b64 = json?.data?.[0]?.b64_json;

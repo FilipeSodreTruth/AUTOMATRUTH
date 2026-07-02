@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { interleaveByOwner, isPermanentError, runPool, withRateLimitRetry } from "@/lib/worker-scheduling";
+import { interleaveByOwner, isPermanentError, runPool, withRateLimitRetry, createRateLimiter } from "@/lib/worker-scheduling";
 
 describe("interleaveByOwner", () => {
   it("intercala por dono, FIFO interno, o pequeno aparece cedo", () => {
@@ -54,10 +54,36 @@ describe("runPool", () => {
     expect(res).toEqual([2, 4, null, 8, 10]);
   });
 
-  it("concorrência 1 = serial (ordem preservada)", async () => {
+  it("concorrência 1 = serial (ordem preservada, 1 em voo)", async () => {
     const order: number[] = [];
-    await runPool([1, 2, 3], 1, async (x) => { order.push(x); return x; });
+    let inFlight = 0, maxInFlight = 0;
+    await runPool([1, 2, 3], 1, async (x) => {
+      inFlight++; maxInFlight = Math.max(maxInFlight, inFlight);
+      await new Promise((r) => setTimeout(r, 5));
+      inFlight--;
+      order.push(x);
+      return x;
+    });
     expect(order).toEqual([1, 2, 3]);
+    expect(maxInFlight).toBe(1);
+  });
+});
+
+describe("createRateLimiter", () => {
+  it("espaça as chamadas em 60/perMinute segundos", async () => {
+    let t = 1000; const sleeps: number[] = [];
+    const limit = createRateLimiter(5, { now: () => t, sleep: async (ms) => { sleeps.push(ms); t += ms; } });
+    await limit(); // 1ª: sem espera (nextAt = 1000 + 12000)
+    await limit(); // 2ª: espera 12000ms (60000/5)
+    await limit(); // 3ª: mais 12000ms
+    expect(sleeps).toEqual([12000, 12000]);
+  });
+
+  it("perMinute <= 0 desliga o ritmo (no-op)", async () => {
+    const sleeps: number[] = [];
+    const limit = createRateLimiter(0, { now: () => 0, sleep: async (ms) => { sleeps.push(ms); } });
+    await limit(); await limit();
+    expect(sleeps).toEqual([]);
   });
 });
 
