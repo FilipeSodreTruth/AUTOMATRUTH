@@ -41,7 +41,7 @@ export async function DELETE(request: Request) {
   } else {
     await prisma.projectBlingApp.update({
       where: { projectId: project.id },
-      data: { accessToken: null, refreshToken: null, expiresAt: null, scope: null }
+      data: { accessToken: null, refreshToken: null, expiresAt: null, scope: null, accountName: null }
     });
   }
   return NextResponse.json({ ok: true });

@@ -138,7 +138,7 @@ export function BlingProjectPanel({ collapsible = false, projectId }: { collapsi
           )}
         </div>
 
-        <p className="mt-2 text-xs text-slate-500">Conecta pelo app da empresa; o token renova sozinho depois de conectar.</p>
+        <p className="mt-2 text-xs text-slate-500">O token renova sozinho depois de conectar.</p>
         {message && <p className={`mt-2 text-sm font-medium ${message.type === "ok" ? "text-emerald-700" : "text-red-600"}`}>{message.text}</p>}
       </>
     );
@@ -178,18 +178,26 @@ export function BlingProjectPanel({ collapsible = false, projectId }: { collapsi
               <p className="mb-3 text-sm text-slate-600">
                 Vincula a conta Bling do cliente a este projeto pelo <b>app da empresa</b>. Sem cadastrar nada.
               </p>
-              <a
-                href={`/api/bling/oauth/start${qs}`}
-                className="inline-flex h-10 items-center gap-2 rounded-md bg-slate-900 px-4 text-sm font-medium text-white hover:bg-slate-800"
-              >
-                <Link2 size={15} /> {status.connected ? "Reconectar" : "Conectar Bling"}
-              </a>
-              {status?.connected && (
-                <Button variant="ghost" onClick={disconnect} disabled={busy} className="ml-2">
-                  Desconectar
-                </Button>
+              {status.companyAppAvailable ? (
+                <>
+                  <a
+                    href={`/api/bling/oauth/start${qs}`}
+                    className="inline-flex h-10 items-center gap-2 rounded-md bg-slate-900 px-4 text-sm font-medium text-white hover:bg-slate-800"
+                  >
+                    <Link2 size={15} /> {status.connected ? "Reconectar" : "Conectar Bling"}
+                  </a>
+                  {status?.connected && (
+                    <Button variant="ghost" onClick={disconnect} disabled={busy} className="ml-2">
+                      Desconectar
+                    </Button>
+                  )}
+                  {message && <p className={`mt-2 text-sm font-medium ${message.type === "ok" ? "text-emerald-700" : "text-red-600"}`}>{message.text}</p>}
+                </>
+              ) : (
+                <p className="text-xs text-slate-500">
+                  Configure BLING_CLIENT_ID e BLING_CLIENT_SECRET no servidor para conectar pelo app da empresa (ou use seu proprio app abaixo).
+                </p>
               )}
-              {message && <p className={`mt-2 text-sm font-medium ${message.type === "ok" ? "text-emerald-700" : "text-red-600"}`}>{message.text}</p>}
               <details className="mt-4">
                 <summary className="cursor-pointer text-xs font-medium text-slate-500">Usar meu proprio app Bling (avancado)</summary>
                 <div className="mt-3">{renderOwnAppForm()}</div>
