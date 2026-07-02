@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { exchangeBlingAuthorizationCode } from "@/lib/bling-client";
+import { exchangeBlingAuthorizationCode, fetchBlingAccountName } from "@/lib/bling-client";
 
 export const dynamic = "force-dynamic";
 
@@ -18,8 +18,11 @@ export async function GET(request: Request) {
 
   try {
     await exchangeBlingAuthorizationCode(code, state);
+    const accountName = await fetchBlingAccountName(state);
+    const conta = accountName ? `<p>Conta vinculada: <b>${escapeHtml(accountName)}</b></p>` : "";
     return htmlResponse(
       `<h2>Bling conectado com sucesso ✔</h2>
+       ${conta}
        <p>O token sera renovado automaticamente. Pode fechar esta aba.</p>
        <p><a href="/dashboard">Ir para o dashboard</a></p>`
     );

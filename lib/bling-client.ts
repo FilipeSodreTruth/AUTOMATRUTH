@@ -215,6 +215,23 @@ export async function blingFetch<T = any>(path: string, options: BlingFetchOptio
   return lastResponse;
 }
 
+// Best-effort: busca o nome da empresa/conta Bling conectada e salva em accountName.
+// NUNCA lanca (token valido = conectado). O endpoint da conta no Bling v3 pode variar
+// conforme o escopo — se falhar (403/404/rede), retorna null e a UI mostra so "Conectado".
+export async function fetchBlingAccountName(projectId: string): Promise<string | null> {
+  try {
+    const res = await blingFetch<{ data?: { nome?: string; fantasia?: string; email?: string } }>("/empresas/me", {}, projectId);
+    const d = res.ok ? res.body?.data : undefined;
+    const name = (d?.fantasia || d?.nome || d?.email || "").trim() || null;
+    if (name) {
+      await prisma.projectBlingApp.update({ where: { projectId }, data: { accountName: name } });
+    }
+    return name;
+  } catch {
+    return null;
+  }
+}
+
 function backoffMs(attempt: number) {
   return Math.min(8000, 500 * 2 ** attempt) + Math.floor(Math.random() * 250);
 }
