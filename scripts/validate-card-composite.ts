@@ -26,10 +26,12 @@ async function main() {
   console.log("Diretor de arte...");
   const { artDirection } = await generateArtDirection({ title, desc, photoUrls: [ref] });
   const img = IMAGE_SET.find((i: { key: string }) => i.key === slot);
-  const prompt = buildPrompt(img, { title, desc, imageCount: 1, target: "openai" });
+  // Este harness valida o modo COMPOSITE: a IA gera so a cena (sceneOnly) e o
+  // codigo desenha o texto.
+  const prompt = buildPrompt(img, { title, desc, imageCount: 1, target: "openai", sceneOnly: true });
 
   console.log("Gerando a CENA (OpenAI)...");
-  const scene = await generateOpenAiImage({ apiKey: key, model: process.env.OPENAI_IMAGE_MODEL_TEXT || "gpt-image-1-mini", quality: process.env.OPENAI_IMAGE_QUALITY_TEXT || "medium", prompt, referenceUrl: ref });
+  const scene = await generateOpenAiImage({ apiKey: key, model: process.env.OPENAI_IMAGE_MODEL_TEXT || "gpt-image-1.5", quality: process.env.OPENAI_IMAGE_QUALITY_TEXT || "medium", prompt, referenceUrl: ref });
 
   console.log("Compondo o card...");
   const card = await renderInfoCard({ scene: scene.pngBytes, artDirection, slot });

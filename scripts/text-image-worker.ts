@@ -4,7 +4,8 @@
 // reivindica, gera (1 referencia) e sobe pro Supabase. Roda via: tsx scripts/text-image-worker.ts
 //
 // Envs: OPENAI_BILLING_KEY (obrigatoria), OPENAI_BILLING_BASE_URL,
-//       OPENAI_IMAGE_MODEL_TEXT (gpt-image-1-mini), OPENAI_IMAGE_QUALITY_TEXT (medium),
+//       OPENAI_IMAGE_MODEL_TEXT (gpt-image-1.5), OPENAI_IMAGE_QUALITY_TEXT (medium),
+//       TEXT_CARD_MODE (ai=IA desenha o card inteiro | composite=texto por codigo),
 //       BRL_PER_USD (5.5), IMAGE_COST_CAP_BRL (aviso), AI_API_KEY (diretor de arte).
 
 import { prisma } from "../lib/prisma";
@@ -16,7 +17,7 @@ import { generateOpenAiImage } from "../lib/openai-image";
 import { generateArtDirection } from "../lib/image-art-direction";
 import { fromJsonString } from "../lib/json";
 import { claimSlotDirect, releaseSlotDirect } from "../lib/image-claim";
-import { renderInfoCard } from "../lib/card-compositor";
+import { renderInfoCard, finalizeAiCard } from "../lib/card-compositor";
 // @ts-expect-error -- .mjs sem .d.mts no escopo do tsc; resolvido em runtime pelo tsx
 import { buildPrompt, IMAGE_SET } from "./image-prompt.mjs";
 
@@ -44,8 +45,14 @@ const costCapBrl = Number(args["cost-cap-brl"] || process.env.IMAGE_COST_CAP_BRL
 
 const billingKey = process.env.OPENAI_BILLING_KEY || "";
 const billingBaseUrl = process.env.OPENAI_BILLING_BASE_URL || "https://api.openai.com/v1";
-const model = process.env.OPENAI_IMAGE_MODEL_TEXT || "gpt-image-1-mini";
+const model = process.env.OPENAI_IMAGE_MODEL_TEXT || "gpt-image-1.5";
 const quality = process.env.OPENAI_IMAGE_QUALITY_TEXT || "medium";
+// Modo dos cards 2/3 de texto:
+//  - "ai" (padrao): a IA (gpt-image-1.5) desenha o card INTEIRO com texto.
+//  - "composite": a IA gera so a cena; o compositor por codigo desenha o texto
+//    (acento 100% garantido) - reserva caso a IA erre acento.
+const textCardMode = (process.env.TEXT_CARD_MODE || "ai").toLowerCase();
+const sceneOnly = textCardMode === "composite";
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const stamp = () => new Date().toLocaleTimeString();
@@ -130,7 +137,7 @@ async function runCycle(): Promise<number> {
       if (!img) continue;
 
       if (dry) {
-        console.log(`  - ${slot}: (dry) geraria com ${model}/${quality}, 1 ref`);
+        console.log(`  - ${slot}: (dry) geraria com ${model}/${quality} (modo ${textCardMode}), 1 ref`);
         continue;
       }
       if (!billingKey) {
@@ -154,6 +161,7 @@ async function runCycle(): Promise<number> {
         artDirection,
         correction,
         target: "openai",
+        sceneOnly,
       });
       try {
         const t0 = Date.now();
@@ -169,9 +177,13 @@ async function runCycle(): Promise<number> {
         // null-guard, para nao perder a contabilidade se o card for pulado.
         const usd = estimateImageUsd(model, quality, true);
         totalUsd += usd;
-        const card = await renderInfoCard({ scene: result.pngBytes, artDirection: artDirection as import("@/lib/image-art-direction").ArtDirection, slot: slot as "2-especificacoes" | "3-avaliacoes" });
+        // Modo "ai": a IA ja desenhou o card inteiro -> so normaliza p/ 1200².
+        // Modo "composite": a IA gerou so a cena -> o codigo desenha o texto.
+        const card = sceneOnly
+          ? await renderInfoCard({ scene: result.pngBytes, artDirection: artDirection as import("@/lib/image-art-direction").ArtDirection, slot: slot as "2-especificacoes" | "3-avaliacoes" })
+          : await finalizeAiCard(result.pngBytes);
         if (!card) {
-          // Ex.: card 3 sem avaliacoes -> nao fabrica; libera e segue.
+          // Ex.: card 3 sem avaliacoes (so no modo composite) -> nao fabrica; libera e segue.
           console.log(`  - ${slot}: sem dados p/ o card (pulado)`);
           await releaseSlotDirect(product.id, slot);
           continue;

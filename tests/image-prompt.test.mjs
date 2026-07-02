@@ -21,9 +21,9 @@ describe("buildPrompt", () => {
     expect(p).not.toContain("NAO rode comandos de shell");
   });
 
-  it("openai card-2 hasBrief: paleta presente, copy da headline NAO injetada (cena-only)", () => {
+  it("openai card-2 hasBrief sceneOnly: paleta presente, copy da headline NAO injetada (cena-only)", () => {
     const p = buildPrompt(img2, {
-      title: "X", desc: "y", target: "openai",
+      title: "X", desc: "y", target: "openai", sceneOnly: true,
       artDirection: { cor_destaque: { nome: "Azul", hex: "#0055FF" }, img2_specs: { headline: "Economize energia" } },
     });
     // Paleta (IDENTIDADE VISUAL FIXA) deve permanecer — a cena precisa das cores

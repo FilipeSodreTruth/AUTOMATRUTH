@@ -245,13 +245,17 @@ function renderArtDirection(ad, img, { sceneOnly = false } = {}) {
 // analisou e decidiu) - so segue o brief. Isso garante consistencia entre as 4
 // imagens E derruba muito a entrada de tokens. Sem brief, cai no modo antigo
 // (cada imagem decide pela base) - compat.
-export function buildPrompt(img, { title = "Produto", desc = "", imageCount = 1, artDirection = null, correction = "", target = "codex" } = {}) {
+export function buildPrompt(img, { title = "Produto", desc = "", imageCount = 1, artDirection = null, correction = "", target = "codex", sceneOnly = false } = {}) {
   const imageNum = String(img.key).charAt(0); // "1".."4"
   const isGraphics = Boolean(img.withGraphics);
   const hasBrief = artDirection && typeof artDirection === "object";
 
   const isTextCard = img.key === "2-especificacoes" || img.key === "3-avaliacoes";
-  const objective = (target === "openai" && isTextCard) ? SCENE_ONLY_OBJECTIVE : img.objective;
+  // "cena-só" (a IA gera so a cena, sem texto, e o compositor por codigo desenha
+  // o texto). So vale quando o chamador PEDE (sceneOnly) — o padrao e a IA
+  // desenhar o card inteiro com texto (modelo forte gpt-image-1.5).
+  const sceneOnlyMode = sceneOnly && isTextCard && target === "openai";
+  const objective = (sceneOnlyMode) ? SCENE_ONLY_OBJECTIVE : img.objective;
 
   // Mini-prompt de correcao (quando o revisor rejeitou a versao anterior deste
   // slot e escreveu o motivo). Prioridade maxima, mantendo fidelidade + identidade.
@@ -278,7 +282,7 @@ export function buildPrompt(img, { title = "Produto", desc = "", imageCount = 1,
   // ----- Modo COM diretor de arte: identidade travada, sem base de conhecimento -----
   if (hasBrief) {
     const header = isGraphics
-      ? (target === "openai" && isTextCard
+      ? (sceneOnlyMode
         ? "Voce e um fotografo de produto profissional para marketplace. Gere uma cena fotorrealista do produto (o texto sera adicionado por fora) seguindo a direcao de arte ja decidida (abaixo) - a mesma das outras imagens do conjunto. NAO inclua tipografia, icone, card de texto, headline, badge nem nenhum elemento grafico."
         : "Voce e um designer profissional de criativos para marketplace. A direcao de arte JA foi decidida (abaixo) e e a MESMA das outras 3 imagens do conjunto. NAO redecida cor, tema nem estilo: APLIQUE o brief fielmente nesta imagem, com layout de infografico nivel agencia. Use o proprio logo/marca do produto da embalagem; nao inventar marcas de terceiros.")
       : "Voce e um fotografo de produto profissional para marketplace. Gere UMA foto fotorrealista do produto, 100% fiel a(s) foto(s) de referencia, seguindo a direcao de arte ja decidida (abaixo) - a mesma das outras imagens do conjunto.";
@@ -286,17 +290,17 @@ export function buildPrompt(img, { title = "Produto", desc = "", imageCount = 1,
       ...(correctionBlock ? [correctionBlock] : []),
       header,
       "",
-      renderArtDirection(artDirection, img, { sceneOnly: target === "openai" && isTextCard }),
+      renderArtDirection(artDirection, img, { sceneOnly: sceneOnlyMode }),
       "",
       `Objetivo desta imagem (${img.label}):`,
       objective,
       "",
-      ...(isGraphics && !(target === "openai" && isTextCard) ? [BRAND_STYLE, ""] : []),
+      ...(isGraphics && !(sceneOnlyMode) ? [BRAND_STYLE, ""] : []),
       // modelBlock omitido na cena-only (openai 2/3): nao incluir instrucoes de texto
-      ...(!(target === "openai" && isTextCard) ? modelBlock : []),
+      ...(!(sceneOnlyMode) ? modelBlock : []),
       FIDELITY,
       "",
-      commonRules(target, { sceneOnly: target === "openai" && isTextCard }),
+      commonRules(target, { sceneOnly: sceneOnlyMode }),
       "",
       FORBIDDEN_COPY,
       "",
@@ -313,7 +317,7 @@ export function buildPrompt(img, { title = "Produto", desc = "", imageCount = 1,
   // (1 e 4) economizam ~25k chars. A #4 recebe so a ambientacao compacta.
   // Para openai + cards 2/3 (scene-only), pulamos a base de conhecimento.
   let header;
-  if (target === "openai" && isTextCard) {
+  if (sceneOnlyMode) {
     // Para openai + cards 2/3: cena simples sem base de conhecimento
     header = [
       "Voce e um designer de criativos para marketplace. Gere uma CENA para card de marketplace (o texto sera adicionado por fora). Siga o objetivo abaixo fielmente.",
@@ -345,13 +349,13 @@ export function buildPrompt(img, { title = "Produto", desc = "", imageCount = 1,
     `Objetivo desta imagem (${img.label}):`,
     objective,
     "",
-    ...(isGraphics && !(target === "openai" && isTextCard) ? [BRAND_STYLE, ""] : []),
+    ...(isGraphics && !(sceneOnlyMode) ? [BRAND_STYLE, ""] : []),
     ...(img.key === "4-ambientada" ? [CATEGORY_AMBIANCE, ""] : []),
     // modelBlock omitido na cena-only (openai 2/3): nao incluir instrucoes de texto
-    ...(!(target === "openai" && isTextCard) ? modelBlock : []),
+    ...(!(sceneOnlyMode) ? modelBlock : []),
     FIDELITY,
     "",
-    commonRules(target, { sceneOnly: target === "openai" && isTextCard }),
+    commonRules(target, { sceneOnly: sceneOnlyMode }),
     "",
     FORBIDDEN_COPY,
     "",

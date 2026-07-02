@@ -176,7 +176,13 @@ export async function renderInfoCard(opts: {
     { input: overlay, top: 0, left: 0 },
   ]);
 
-  const png = await composited.png({ compressionLevel: 9 }).toBuffer();
+  return encodeWithinBudget(await composited.png({ compressionLevel: 9 }).toBuffer());
+}
+
+type CardImage = { bytes: Uint8Array; format: "png" | "jpeg"; width: 1200; height: 1200 };
+
+// Encoda dentro do teto de tamanho: PNG por padrao; JPEG em degraus se estourar.
+async function encodeWithinBudget(png: Buffer): Promise<CardImage> {
   if (png.byteLength <= MAX_BYTES) {
     return { bytes: new Uint8Array(png), format: "png", width: SIZE, height: SIZE };
   }
@@ -187,4 +193,11 @@ export async function renderInfoCard(opts: {
     }
   }
   return { bytes: new Uint8Array(png), format: "png", width: SIZE, height: SIZE };
+}
+
+// Modo "ai": a IA ja desenhou o card INTEIRO (com texto). Aqui so normalizamos
+// pra 1200x1200 e aplicamos o teto de tamanho. Nunca retorna null.
+export async function finalizeAiCard(imageBytes: Uint8Array): Promise<CardImage> {
+  const png = await sharp(Buffer.from(imageBytes)).resize(SIZE, SIZE, { fit: "cover" }).png({ compressionLevel: 9 }).toBuffer();
+  return encodeWithinBudget(png);
 }

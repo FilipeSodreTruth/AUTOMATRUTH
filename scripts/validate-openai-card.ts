@@ -39,7 +39,7 @@ async function main() {
   const desc = String(args.desc || "");
   const slot = String(args.slot || "2");
   const outPath = resolve(String(args.out || `./_validacao/card-${slot}.png`));
-  const model = String(args.model || process.env.OPENAI_IMAGE_MODEL_TEXT || "gpt-image-1-mini");
+  const model = String(args.model || process.env.OPENAI_IMAGE_MODEL_TEXT || "gpt-image-1.5");
   const quality = String(args.quality || process.env.OPENAI_IMAGE_QUALITY_TEXT || "medium");
   const brlPerUsd = Number(args["brl-per-usd"] || process.env.BRL_PER_USD || 5.5);
 
