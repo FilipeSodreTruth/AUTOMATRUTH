@@ -1,5 +1,6 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+import { CURATED_ICONS } from "@/lib/card-icons";
 
 // ===========================================================================
 // DIRETOR DE ARTE das imagens do produto.
@@ -57,7 +58,7 @@ export type ArtDirection = {
   img2_specs?: {
     headline?: string;
     subheadline?: string;
-    itens?: Array<{ titulo?: string; descricao?: string }>;
+    itens?: Array<{ titulo?: string; descricao?: string; icone?: string }>;
     beneficios_rodape?: string[];
   };
   img3_avaliacoes?: {
@@ -91,7 +92,7 @@ const SCHEMA_HINT = `{
   "img2_specs": {
     "headline": "headline de BENEFICIO, max 6-8 palavras (nomeia o ganho, nao o produto)",
     "subheadline": "1 sub-headline curta",
-    "itens": [{ "titulo": "titulo curto em bold", "descricao": "1 linha de apoio" }],
+    "itens": [{ "titulo": "titulo curto em bold", "descricao": "1 linha de apoio", "icone": "um nome da LISTA DE ICONES abaixo" }],
     "beneficios_rodape": ["ate 4 rotulos curtos de beneficio"]
   },
   "img3_avaliacoes": {
@@ -118,6 +119,7 @@ export function buildArtDirectionPrompt({
   photoCount?: number;
 }) {
   const knowledge = readKnowledge();
+  const iconList = CURATED_ICONS.join(", ");
   return `Voce e um DIRETOR DE ARTE especialista em criativos de alta conversao para marketplace (Mercado Livre/Shopee/Amazon).
 Sua tarefa: a partir da DESCRICAO e das ${photoCount} FOTO(S) reais do produto anexadas, DECIDIR a identidade visual UNICA de um conjunto de 4 imagens e devolve-la como brief.
 
@@ -128,6 +130,7 @@ REGRAS CRITICAS:
 - FIDELIDADE: baseie tudo no produto REAL das fotos e nos dados da descricao. NAO invente especificacoes, medidas, funcionalidades, premios nem numeros.
 - A base de conhecimento abaixo e CONDICIONAL por categoria: aplique so o que combina com ESTE produto (um eletronico/ferramenta/cosmetico NAO leva estilo de brinquedo; so infantil/ludico leva fonte divertida e cores vivas).
 - Toda a copy em portugues do Brasil. Sem preco, sem "frete gratis", sem promessa absoluta, sem emoji.
+- Para CADA item de img2_specs, escolha um "icone" que combine com o significado do item, SOMENTE desta lista: ${iconList}. Se nada encaixar, use "circle-check".
 
 Responda SOMENTE com JSON valido, sem markdown, exatamente neste formato (preencha com conteudo REAL do produto, nao copie as instrucoes):
 ${SCHEMA_HINT}
