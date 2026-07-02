@@ -113,6 +113,15 @@ const COPY_HINT_REVIEWS = [
   "- Produto fotografado limpo a DIREITA, em destaque. Avaliacoes positivas, curtas e criveis (sem exagero tipo 'melhor do mundo', sem dado tecnico inventado, sem preco).",
 ].join("\n");
 
+const SCENE_ONLY_OBJECTIVE = [
+  "CENA para card de marketplace (sem texto - sera adicionado por fora, NAO desenhe nada de tipografia).",
+  "Produto fotografado limpo e nitido a DIREITA (~45% do quadro), 100% fiel a foto (cor, rotulo, formato, proporcao).",
+  "Fundo tematico coerente com o produto e a paleta do brief (atmosfera premium, com profundidade/bokeh leve).",
+  "LADO ESQUERDO do quadro mantido LIMPO, calmo e de baixo detalhe (area reservada para sobreposicao) - sem elementos disputando atencao ali.",
+  "PROIBIDO na imagem: qualquer TEXTO, letra, numero, palavra, titulos, icone, card, estrela, selo, badge ou logo. Nada de tipografia.",
+  "1:1, fotorrealista, iluminacao de estudio suave. Sem pessoas/rostos.",
+].join(" ");
+
 // As 4 imagens do conjunto (espelha o padrao de criativos do cliente; baseado nos
 // arquivos de direcao de cena, copy visual e modelos JSON).
 export const IMAGE_SET = [
@@ -233,6 +242,9 @@ export function buildPrompt(img, { title = "Produto", desc = "", imageCount = 1,
   const isGraphics = Boolean(img.withGraphics);
   const hasBrief = artDirection && typeof artDirection === "object";
 
+  const isTextCard = img.key === "2-especificacoes" || img.key === "3-avaliacoes";
+  const objective = (target === "openai" && isTextCard) ? SCENE_ONLY_OBJECTIVE : img.objective;
+
   // Mini-prompt de correcao (quando o revisor rejeitou a versao anterior deste
   // slot e escreveu o motivo). Prioridade maxima, mantendo fidelidade + identidade.
   const correctionBlock = String(correction || "").trim()
@@ -267,9 +279,9 @@ export function buildPrompt(img, { title = "Produto", desc = "", imageCount = 1,
       renderArtDirection(artDirection, img),
       "",
       `Objetivo desta imagem (${img.label}):`,
-      img.objective,
+      objective,
       "",
-      ...(isGraphics ? [BRAND_STYLE, ""] : []),
+      ...(isGraphics && !(target === "openai" && isTextCard) ? [BRAND_STYLE, ""] : []),
       ...modelBlock,
       FIDELITY,
       "",
@@ -288,29 +300,41 @@ export function buildPrompt(img, { title = "Produto", desc = "", imageCount = 1,
   // ----- Modo antigo (sem diretor): cada imagem decide pela base de conhecimento -----
   // So as imagens COM grafismo (2 e 3) precisam da base completa; as fotos puras
   // (1 e 4) economizam ~25k chars. A #4 recebe so a ambientacao compacta.
-  const header = isGraphics
-    ? [
-        "Voce e um Agente Profissional de Criativos para Marketplace, especialista em imagens de alta conversao para Mercado Livre/Shopee/Amazon.",
-        "Use a BASE DE CONHECIMENTO abaixo (a mesma do agente original) para ANALISAR este produto pela foto + descricao e DECIDIR a direcao de arte ESPECIFICA dele: tipo de compra, categoria, DNA visual, cor de destaque da marca, TEMA/mundo do produto, beneficios, objecoes, personas, cena/composicao e copy. A base e CONDICIONAL: aplique so o que combina com ESTE produto (um eletronico/ferramenta/cosmetico NAO leva estilo de brinquedo). Use o proprio logo/marca do produto da embalagem; nao inventar marcas de terceiros. Depois gere ESTA imagem aplicando a sua analise.",
-        "",
-        "===== BASE DE CONHECIMENTO (use para decidir, nao copie literalmente) =====",
-        KNOWLEDGE,
-        ...(COPY_KNOWLEDGE ? ["\n=====\n", COPY_KNOWLEDGE] : []),
-        "===== FIM DA BASE DE CONHECIMENTO =====",
-        "",
-      ]
-    : [
-        "Voce e um fotografo de produto profissional para marketplace. Gere UMA foto fotorrealista do produto, 100% fiel a(s) foto(s) de referencia.",
-        "Analise pela foto o tipo de produto e escolha luz, cena e composicao coerentes com a categoria dele. Siga o objetivo abaixo.",
-        "",
-      ];
+  // Para openai + cards 2/3 (scene-only), pulamos a base de conhecimento.
+  let header;
+  if (target === "openai" && isTextCard) {
+    // Para openai + cards 2/3: cena simples sem base de conhecimento
+    header = [
+      "Voce e um designer de criativos para marketplace. Gere uma CENA para card de marketplace (o texto sera adicionado por fora). Siga o objetivo abaixo fielmente.",
+      "",
+    ];
+  } else if (isGraphics) {
+    // Para codex ou outros targets: modo completo com base de conhecimento
+    header = [
+      "Voce e um Agente Profissional de Criativos para Marketplace, especialista em imagens de alta conversao para Mercado Livre/Shopee/Amazon.",
+      "Use a BASE DE CONHECIMENTO abaixo (a mesma do agente original) para ANALISAR este produto pela foto + descricao e DECIDIR a direcao de arte ESPECIFICA dele: tipo de compra, categoria, DNA visual, cor de destaque da marca, TEMA/mundo do produto, beneficios, objecoes, personas, cena/composicao e copy. A base e CONDICIONAL: aplique so o que combina com ESTE produto (um eletronico/ferramenta/cosmetico NAO leva estilo de brinquedo). Use o proprio logo/marca do produto da embalagem; nao inventar marcas de terceiros. Depois gere ESTA imagem aplicando a sua analise.",
+      "",
+      "===== BASE DE CONHECIMENTO (use para decidir, nao copie literalmente) =====",
+      KNOWLEDGE,
+      ...(COPY_KNOWLEDGE ? ["\n=====\n", COPY_KNOWLEDGE] : []),
+      "===== FIM DA BASE DE CONHECIMENTO =====",
+      "",
+    ];
+  } else {
+    // Para fotos puras (1 e 4)
+    header = [
+      "Voce e um fotografo de produto profissional para marketplace. Gere UMA foto fotorrealista do produto, 100% fiel a(s) foto(s) de referencia.",
+      "Analise pela foto o tipo de produto e escolha luz, cena e composicao coerentes com a categoria dele. Siga o objetivo abaixo.",
+      "",
+    ];
+  }
   return [
     ...(correctionBlock ? [correctionBlock] : []),
     ...header,
     `Objetivo desta imagem (${img.label}):`,
-    img.objective,
+    objective,
     "",
-    ...(isGraphics ? [BRAND_STYLE, ""] : []),
+    ...(isGraphics && !(target === "openai" && isTextCard) ? [BRAND_STYLE, ""] : []),
     ...(img.key === "4-ambientada" ? [CATEGORY_AMBIANCE, ""] : []),
     ...modelBlock,
     FIDELITY,
