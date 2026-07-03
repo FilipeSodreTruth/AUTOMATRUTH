@@ -30,7 +30,7 @@ export function GridBackdrop({ className }: { className?: string }) {
 
 // Panel: cartao base HUD. variant "flat" (bancada) | "showcase" (vitrine, com faixa).
 export function Panel({
-  className, variant = "flat", ...props
+  className, variant = "flat", style, ...props
 }: React.HTMLAttributes<HTMLDivElement> & { variant?: "flat" | "showcase" }) {
   return (
     <div
@@ -39,7 +39,7 @@ export function Panel({
         variant === "showcase" && "before:absolute before:inset-x-0 before:top-0 before:h-px before:bg-[var(--neon)]",
         className
       )}
-      style={{ borderColor: "var(--line)", background: "var(--panel)" }}
+      style={{ borderColor: "var(--line)", background: "var(--panel)", ...style }}
       {...props}
     />
   );
@@ -47,7 +47,7 @@ export function Panel({
 
 // CountUp: numero que sobe. Respeita reduced-motion (mostra o valor final direto).
 export function CountUp({ value, duration = 900, className }: { value: number; duration?: number; className?: string }) {
-  const [display, setDisplay] = useState(value);
+  const [display, setDisplay] = useState(0);
   const raf = useRef<number | null>(null);
   useEffect(() => {
     const reduce = typeof window !== "undefined" && window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
@@ -111,21 +111,26 @@ export function LaneBar({ label, pct, animate = false }: { label: string; pct: n
   );
 }
 
-const TONE_VARS: Record<Tone, { fg: string; bg: string; bd: string }> = {
-  ok:     { fg: "var(--ok)",     bg: "rgba(49,223,72,.12)",  bd: "var(--line)" },
-  warn:   { fg: "var(--warn)",   bg: "rgba(234,179,8,.12)",  bd: "rgba(234,179,8,.25)" },
-  info:   { fg: "var(--info)",   bg: "rgba(34,211,238,.10)", bd: "rgba(34,211,238,.22)" },
-  danger: { fg: "var(--danger)", bg: "rgba(248,113,113,.12)",bd: "rgba(248,113,113,.25)" },
-  muted:  { fg: "var(--muted)",  bg: "transparent",          bd: "var(--line)" }
+const TONE_VAR: Record<Tone, string> = {
+  ok: "var(--ok)",
+  warn: "var(--warn)",
+  info: "var(--info)",
+  danger: "var(--danger)",
+  muted: "var(--muted)"
 };
 
-// Chip: status pill (texto + cor, nao so cor).
+// Chip: status pill (texto + cor, nao so cor). Cores derivadas do token via color-mix p/ seguir o tema.
 export function Chip({ tone = "muted", children }: { tone?: Tone; children: React.ReactNode }) {
-  const t = TONE_VARS[tone];
+  const v = TONE_VAR[tone];
+  const isMuted = tone === "muted";
   return (
     <span
       className="inline-flex items-center rounded-full px-2 py-0.5 text-[9px] font-bold tracking-[.04em]"
-      style={{ color: t.fg, background: t.bg, border: `1px solid ${t.bd}` }}
+      style={{
+        color: v,
+        background: isMuted ? "transparent" : `color-mix(in srgb, ${v} 12%, transparent)`,
+        border: `1px solid ${isMuted ? "var(--line)" : `color-mix(in srgb, ${v} 28%, transparent)`}`
+      }}
     >
       {children}
     </span>
