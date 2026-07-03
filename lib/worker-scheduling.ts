@@ -117,3 +117,31 @@ export function partitionByTeam<T>(
   }
   return { byTeam, semTime };
 }
+
+export type TeamLite = { id: string; name: string; keyEnvVar: string; active: boolean };
+export type TeamLane<T> = { team: TeamLite; apiKey: string; items: T[] };
+
+// Monta as lanes do ciclo: uma por time ATIVO, com produtos e com a chave (env)
+// presente. Produtos sem time ou de time inativo/inexistente vao pra
+// `notGenerated` (precisam de atribuicao). Times ativos com produtos mas sem a
+// env caem em `skippedNoKey` (avisa o admin; produtos voltam no proximo ciclo).
+export function planTeamLanes<T>(
+  items: T[],
+  teams: TeamLite[],
+  teamOf: (t: T) => string | null | undefined,
+  keyOf: (envVar: string) => string | undefined
+): { lanes: TeamLane<T>[]; notGenerated: T[]; skippedNoKey: TeamLite[] } {
+  const { byTeam, semTime } = partitionByTeam(items, teamOf);
+  const activeById = new Map(teams.filter((t) => t.active).map((t) => [t.id, t] as const));
+  const lanes: TeamLane<T>[] = [];
+  const notGenerated: T[] = [...semTime];
+  const skippedNoKey: TeamLite[] = [];
+  for (const [teamId, laneItems] of byTeam) {
+    const team = activeById.get(teamId);
+    if (!team) { notGenerated.push(...laneItems); continue; } // inativo ou inexistente
+    const apiKey = (keyOf(team.keyEnvVar) || "").trim();
+    if (!apiKey) { skippedNoKey.push(team); continue; }
+    lanes.push({ team, apiKey, items: laneItems });
+  }
+  return { lanes, notGenerated, skippedNoKey };
+}

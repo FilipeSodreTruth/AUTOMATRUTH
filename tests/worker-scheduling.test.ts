@@ -1,5 +1,6 @@
 import { describe, it, expect } from "vitest";
-import { interleaveByOwner, isPermanentError, runPool, withRateLimitRetry, createRateLimiter, partitionByTeam } from "@/lib/worker-scheduling";
+import { interleaveByOwner, isPermanentError, runPool, withRateLimitRetry, createRateLimiter, partitionByTeam, planTeamLanes } from "@/lib/worker-scheduling";
+import type { TeamLite } from "@/lib/worker-scheduling";
 
 describe("interleaveByOwner", () => {
   it("intercala por dono, FIFO interno, o pequeno aparece cedo", () => {
@@ -144,5 +145,46 @@ describe("partitionByTeam", () => {
     const { byTeam, semTime } = partitionByTeam([], (x: { t: string | null }) => x.t);
     expect(byTeam.size).toBe(0);
     expect(semTime).toEqual([]);
+  });
+});
+
+describe("planTeamLanes", () => {
+  const teams: TeamLite[] = [
+    { id: "T1", name: "Time 1", keyEnvVar: "K1", active: true },
+    { id: "T2", name: "Time 2", keyEnvVar: "K2", active: true },
+    { id: "T3", name: "Time 3", keyEnvVar: "K3", active: false }, // inativo
+  ];
+  const env: Record<string, string> = { K1: "sk-um", K2: "  ", K3: "sk-tres" };
+  const keyOf = (v: string) => env[v];
+
+  it("roteia por time ativo com chave; chave certa em cada lane", () => {
+    const items = [
+      { id: "a", team: "T1" }, { id: "b", team: "T1" }, { id: "c", team: "T2" },
+    ];
+    const { lanes } = planTeamLanes(items, teams, (x) => x.team, keyOf);
+    // T2 tem chave vazia (so espacos) -> nao vira lane. So T1.
+    expect(lanes.length).toBe(1);
+    expect(lanes[0].team.id).toBe("T1");
+    expect(lanes[0].apiKey).toBe("sk-um");
+    expect(lanes[0].items.map((x) => x.id)).toEqual(["a", "b"]);
+  });
+
+  it("time ativo sem chave -> skippedNoKey (itens nao geram, mas nao viram notGenerated)", () => {
+    const items = [{ id: "c", team: "T2" }];
+    const { lanes, skippedNoKey, notGenerated } = planTeamLanes(items, teams, (x) => x.team, keyOf);
+    expect(lanes).toEqual([]);
+    expect(skippedNoKey.map((t) => t.id)).toEqual(["T2"]);
+    expect(notGenerated).toEqual([]);
+  });
+
+  it("sem time, time inativo e time inexistente -> notGenerated", () => {
+    const items = [
+      { id: "x", team: null },        // sem time
+      { id: "y", team: "T3" },        // time inativo
+      { id: "z", team: "T9" },        // time inexistente
+    ];
+    const { lanes, notGenerated } = planTeamLanes(items, teams, (x) => x.team, keyOf);
+    expect(lanes).toEqual([]);
+    expect(notGenerated.map((x) => x.id).sort()).toEqual(["x", "y", "z"]);
   });
 });
