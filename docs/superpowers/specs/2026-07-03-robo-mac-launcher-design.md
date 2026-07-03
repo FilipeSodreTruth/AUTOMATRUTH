@@ -35,7 +35,8 @@ Três artefatos novos, todos no repo:
 | Artefato | Onde vive | Papel |
 |---|---|---|
 | `scripts/instalar-robo-mac.sh` | repo (servido via `raw.githubusercontent.com`) | instalador de uma linha, idempotente |
-| `Robô de Fotos.command` | **gerado** pelo instalador na Mesa (`~/Desktop`) | duplo-clique do dia a dia (espelho do `.cmd`) |
+| `scripts/robo-fotos-launcher.command` | repo (dentro de `scripts/`, vem no tarball) | fonte canônica do launcher |
+| `Robô de Fotos.command` | **copiado** pelo instalador para a Mesa (`~/Desktop`) | duplo-clique do dia a dia (espelho do `.cmd`) |
 | `LEIA-ME-MAC.txt` | repo, na raiz (ao lado do `iniciar-robo-fotos.cmd`); entra no zip distribuído | passo a passo completo para leigos |
 
 ### 3.1 Instalador (`scripts/instalar-robo-mac.sh`)
@@ -47,7 +48,7 @@ Bash puro (sem dependências além do que todo macOS tem: `bash`, `curl`, `tar`)
 3. **Node.js:** `command -v node`; ausente → mensagem clara + `open https://nodejs.org` + instrução "instale e rode esta mesma linha de novo" + `exit`. Presente mas major < 20 → aviso (não bloqueia).
 4. **Codex CLI:** `command -v codex`; ausente → `npm install -g @openai/codex`; se falhar com erro de permissão (EACCES, comum no Node instalado via .pkg) → re-tenta com `sudo npm install -g @openai/codex`, avisando antes que o Mac vai pedir a senha e que **a senha não aparece enquanto digita**.
 5. **Login do Codex:** `codex login status`; não logado (ou subcomando indisponível na versão) → roda `codex login` (abre o navegador para logar na conta ChatGPT). Fallback de detecção: existência de `~/.codex/auth.json`.
-6. **Cria o launcher:** escreve `~/Desktop/Robô de Fotos.command` (heredoc com o conteúdo da seção 3.2) e `chmod +x`. Criado localmente → **sem quarentena**; `chmod` explícito → **com bit de execução**. As duas travas da seção 1 não se aplicam.
+6. **Cria o launcher:** copia `scripts/robo-fotos-launcher.command` (já extraído no passo 1) para `~/Desktop/Robô de Fotos.command` e `chmod +x`. Manter o launcher como arquivo-fonte no repo (em vez de heredoc dentro do instalador) evita duplicação e permite testá-lo isolado. Criado/copiado localmente → **sem quarentena**; `chmod` explícito → **com bit de execução**. As duas travas da seção 1 não se aplicam.
 7. **Mensagem final:** "Pronto! De agora em diante é só dar duplo-clique em 'Robô de Fotos' na sua Mesa."
 
 Observações:
