@@ -247,6 +247,17 @@ else
 fi
 rm -rf "$SB"
 
+# I7: AUTOMATRUTH_TOKEN embutido (zip do app) — grava com trim e sobrescreve
+nova_sandbox
+AUTOMATRUTH_TOKEN="  tok-zip  " roda_instalador
+RC=$?
+verifica "I7a instala sem erro com token na env" test "$RC" -eq 0
+verifica "I7a token gravado com trim"            test "$(cat "$SB/robo/.robot-token")" = "tok-zip"
+printf '%s' "tok-antigo" > "$SB/robo/.robot-token"
+AUTOMATRUTH_TOKEN="tok-novo" roda_instalador
+verifica "I7b sobrescreve token antigo"          test "$(cat "$SB/robo/.robot-token")" = "tok-novo"
+rm -rf "$SB"
+
 echo ""
 echo "$TESTES testes, $FALHAS falhas"
 [ "$FALHAS" -eq 0 ]
