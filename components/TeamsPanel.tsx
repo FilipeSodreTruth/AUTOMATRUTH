@@ -1,0 +1,123 @@
+"use client";
+
+import { useState } from "react";
+import { useRouter } from "next/navigation";
+import { Users2 } from "lucide-react";
+import { Button, Card, Input } from "@/components/ui";
+
+export type TeamRow = {
+  id: string;
+  name: string;
+  keyEnvVar: string;
+  active: boolean;
+  keyPresent: boolean;
+  members: number;
+};
+
+// Gestao de times (apenas admin): cada time usa uma conta OpenAI propria, com a
+// chave numa env do servidor (o painel mostra so se a env EXISTE, nunca o valor).
+export function TeamsPanel({ teams }: { teams: TeamRow[] }) {
+  const router = useRouter();
+  const [name, setName] = useState("");
+  const [keyEnvVar, setKeyEnvVar] = useState("");
+  const [creating, setCreating] = useState(false);
+  const [busyId, setBusyId] = useState<string | null>(null);
+  const [message, setMessage] = useState<{ type: "success" | "error"; text: string } | null>(null);
+
+  async function createTeam() {
+    setCreating(true);
+    setMessage(null);
+    try {
+      const res = await fetch("/api/teams", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ name, keyEnvVar }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.ok) throw new Error(data.error || "Falha ao criar time.");
+      setName("");
+      setKeyEnvVar("");
+      router.refresh();
+    } catch (error) {
+      setMessage({ type: "error", text: error instanceof Error ? error.message : "Falha ao criar time." });
+    } finally {
+      setCreating(false);
+    }
+  }
+
+  async function patchTeam(id: string, body: Record<string, unknown>) {
+    setBusyId(id);
+    setMessage(null);
+    const res = await fetch(`/api/teams/${id}`, {
+      method: "PATCH",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(body),
+    });
+    const data = await res.json().catch(() => ({}));
+    setBusyId(null);
+    if (!res.ok || !data.ok) {
+      setMessage({ type: "error", text: data.error || "Falha ao atualizar time." });
+      return;
+    }
+    router.refresh();
+  }
+
+  return (
+    <Card className="p-5">
+      <div className="mb-4 flex items-center gap-2">
+        <Users2 size={18} />
+        <h2 className="text-base font-semibold">Times e chaves OpenAI</h2>
+      </div>
+      <p className="mb-4 text-sm text-slate-600">
+        Cada time usa uma conta OpenAI propria. A chave fica numa env do servidor (ex.: <code>TEAM_1_KEY</code>);
+        aqui voce cadastra so o NOME da env. O worker roda uma lane por time.
+      </p>
+
+      <div className="mb-5 grid gap-3 rounded-md border border-slate-200 bg-slate-50 p-4 sm:grid-cols-[2fr_2fr_auto]">
+        <Input value={name} onChange={(e) => setName(e.target.value)} placeholder="Nome do time (ex.: Time 1)" />
+        <Input value={keyEnvVar} onChange={(e) => setKeyEnvVar(e.target.value)} placeholder="Env da chave (ex.: TEAM_1_KEY)" />
+        <Button onClick={createTeam} disabled={creating || !name.trim() || !keyEnvVar.trim()}>
+          {creating ? "Criando..." : "Criar time"}
+        </Button>
+      </div>
+
+      <table className="w-full text-left text-sm">
+        <thead className="text-xs uppercase text-slate-500">
+          <tr>
+            <th className="py-2">Nome</th>
+            <th className="py-2">Env da chave</th>
+            <th className="py-2">Chave no servidor</th>
+            <th className="py-2">Membros</th>
+            <th className="py-2 text-right">Acoes</th>
+          </tr>
+        </thead>
+        <tbody className="divide-y divide-slate-100">
+          {teams.map((t) => (
+            <tr key={t.id} className={t.active ? "" : "opacity-50"}>
+              <td className="py-2.5 font-medium text-slate-900">{t.name}</td>
+              <td className="py-2.5 font-mono text-xs text-slate-600">{t.keyEnvVar}</td>
+              <td className="py-2.5">
+                {t.keyPresent
+                  ? <span className="rounded-full bg-emerald-100 px-2.5 py-1 text-xs font-semibold text-emerald-700">✓ presente</span>
+                  : <span className="rounded-full bg-red-100 px-2.5 py-1 text-xs font-semibold text-red-700">✗ ausente</span>}
+              </td>
+              <td className="py-2.5 text-slate-600">{t.members}</td>
+              <td className="py-2.5 text-right">
+                <Button variant="ghost" className="h-8 px-3 text-xs" disabled={busyId === t.id}
+                  onClick={() => patchTeam(t.id, { active: !t.active })}>
+                  {t.active ? "Desativar" : "Ativar"}
+                </Button>
+              </td>
+            </tr>
+          ))}
+          {!teams.length && (
+            <tr><td colSpan={5} className="py-4 text-center text-slate-400">Nenhum time ainda.</td></tr>
+          )}
+        </tbody>
+      </table>
+      {message && (
+        <p className={message.type === "error" ? "mt-3 text-sm font-medium text-red-700" : "mt-3 text-sm font-medium text-emerald-700"}>{message.text}</p>
+      )}
+    </Card>
+  );
+}

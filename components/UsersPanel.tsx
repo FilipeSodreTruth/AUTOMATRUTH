@@ -12,10 +12,13 @@ type UserRow = {
   role: string;
   createdAt: string;
   projects: number;
+  teamId: string | null;
 };
 
 // Gestao de acessos (apenas admin): criar usuario, trocar senha e papel.
-export function UsersPanel({ users, currentUserId }: { users: UserRow[]; currentUserId: string }) {
+export function UsersPanel({
+  users, currentUserId, teams,
+}: { users: UserRow[]; currentUserId: string; teams: { id: string; name: string }[] }) {
   const router = useRouter();
   const [email, setEmail] = useState("");
   const [name, setName] = useState("");
@@ -85,8 +88,30 @@ export function UsersPanel({ users, currentUserId }: { users: UserRow[]; current
     router.refresh();
   }
 
+  async function assignTeam(userId: string, teamId: string) {
+    setBusyId(userId);
+    setMessage(null);
+    const response = await fetch(`/api/users/${userId}`, {
+      method: "PATCH",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ teamId: teamId || null }),
+    });
+    const data = await response.json().catch(() => ({}));
+    setBusyId(null);
+    if (!response.ok || !data.ok) {
+      setMessage({ type: "error", text: data.error || "Falha ao atribuir time." });
+      return;
+    }
+    router.refresh();
+  }
+
   return (
     <Card className="p-5">
+      {users.filter((u) => !u.teamId).length > 0 && (
+        <div className="mb-4 rounded-md border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-800">
+          ⚠️ {users.filter((u) => !u.teamId).length} usuario(s) sem time — os produtos deles NAO serao gerados ate serem atribuidos a um time.
+        </div>
+      )}
       <div className="mb-4 flex items-center gap-2">
         <UserPlus size={18} />
         <h2 className="text-base font-semibold">Usuarios e acessos</h2>
@@ -116,6 +141,7 @@ export function UsersPanel({ users, currentUserId }: { users: UserRow[]; current
             <th className="py-2">Nome</th>
             <th className="py-2">Papel</th>
             <th className="py-2">Projetos</th>
+            <th className="py-2">Time</th>
             <th className="py-2 text-right">Acoes</th>
           </tr>
         </thead>
@@ -133,6 +159,19 @@ export function UsersPanel({ users, currentUserId }: { users: UserRow[]; current
                 </span>
               </td>
               <td className="py-2.5 text-slate-600">{row.projects}</td>
+              <td className="py-2.5">
+                <select
+                  className="h-8 rounded-md border border-slate-300 bg-white px-2 text-xs"
+                  value={row.teamId ?? ""}
+                  disabled={busyId === row.id}
+                  onChange={(e) => assignTeam(row.id, e.target.value)}
+                >
+                  <option value="">— sem time —</option>
+                  {teams.map((t) => (
+                    <option key={t.id} value={t.id}>{t.name}</option>
+                  ))}
+                </select>
+              </td>
               <td className="py-2.5 text-right">
                 <div className="inline-flex gap-2">
                   <Button variant="secondary" className="h-8 px-3 text-xs" onClick={() => resetPassword(row.id, row.email)} disabled={busyId === row.id}>
