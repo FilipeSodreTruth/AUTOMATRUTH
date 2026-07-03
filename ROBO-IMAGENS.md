@@ -61,6 +61,10 @@ mudar cor/rótulo/embalagem, não inventar specs, sem preço/selo, 1:1).
 
 ## 3. Pré-requisitos (cada pessoa, no PC dela)
 
+> **Mac:** existe um caminho sem Terminal no dia a dia — siga o **`LEIA-ME-MAC.txt`**
+> (instalador de uma linha que cria o atalho "Robô de Fotos" na Mesa). Os passos
+> manuais abaixo continuam valendo como alternativa/depuração.
+
 1. **Node.js 20+** instalado (`node --version`).
 2. **Codex CLI instalado e logado** na própria assinatura ChatGPT/Codex:
    ```bash

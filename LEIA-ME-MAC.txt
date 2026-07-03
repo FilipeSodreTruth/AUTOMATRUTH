@@ -1,0 +1,84 @@
+================================================================
+  ROBÔ DE FOTOS (AUTOMATRUTH) — GUIA PARA MAC
+================================================================
+
+Este guia é SÓ para quem usa Mac.
+(No Windows: dê duplo-clique no arquivo "iniciar-robo-fotos.cmd".)
+
+O robô gera as fotos 1 (fundo branco) e 4 (ambientada) dos produtos
+no seu computador, sem custo, usando o Codex. As imagens 2 e 3 saem
+sozinhas no servidor — você não precisa fazer nada para elas.
+
+----------------------------------------------------------------
+ PARTE 1 — INSTALAR (só na primeira vez)
+----------------------------------------------------------------
+
+1) Abra o Terminal:
+   - Aperte Command (⌘) + Espaço, digite: Terminal
+   - Aperte Enter. Vai abrir uma janela de texto.
+
+2) Copie a linha abaixo (selecione a linha INTEIRA e aperte ⌘C):
+
+/bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/FilipeSodreTruth/AUTOMATRUTH/main/scripts/instalar-robo-mac.sh)"
+
+3) Cole no Terminal (⌘V) e aperte Enter.
+
+4) Siga o que aparecer na tela. Situações possíveis:
+
+   - "Falta instalar o Node.js": o site nodejs.org abre sozinho.
+     Baixe (botão verde), instale (Continuar > Instalar) e depois
+     REPITA os passos 2 e 3 deste guia.
+
+   - O Mac pedir sua SENHA (a mesma de ligar o computador):
+     digite e aperte Enter. A senha NÃO aparece enquanto digita —
+     é normal, pode digitar.
+
+   - O navegador abrir pedindo login: entre com a conta ChatGPT
+     do trabalho e volte para o Terminal.
+
+   - O Mac perguntar se o Terminal pode acessar a pasta Mesa
+     (Desktop): clique em "Permitir" / "OK".
+
+5) Quando aparecer "=== Pronto! ===", acabou. Vai existir um ícone
+   chamado "Robô de Fotos" na sua Mesa (Desktop).
+
+----------------------------------------------------------------
+ PARTE 2 — USAR NO DIA A DIA
+----------------------------------------------------------------
+
+1) Dê dois cliques no ícone "Robô de Fotos" da Mesa.
+   (Na primeira abertura o Mac pode pedir confirmações — aceite.)
+
+2) SÓ NA PRIMEIRA VEZ ele pede um token:
+   - No navegador, faça login no app e ABRA O PROJETO desejado.
+   - Acesse:
+     https://automatruth-automatruth.wflubn.easypanel.host/api/images/robot-token
+   - Confira se o "projectName" é o projeto certo, copie SÓ o
+     valor do campo "token", cole na janela do robô e Enter.
+
+3) Deixe a janela aberta (pode minimizar). Cada produto que você
+   confirmar na curadoria terá as fotos 1 e 4 geradas sozinhas.
+
+4) Para PARAR o robô: feche a janela.
+
+----------------------------------------------------------------
+ PROBLEMAS COMUNS
+----------------------------------------------------------------
+
+- "Token do robo invalido": o token venceu (dura 30 dias) ou é de
+  outro projeto. No Terminal, rode:
+      rm ~/.automatruth-robo/.robot-token
+  e abra o robô de novo — ele pede um token novo.
+
+- "nenhum PNG novo encontrado": o Codex deslogou. No Terminal:
+      codex login
+  e abra o robô de novo.
+
+- "0 produto(s) pendente(s)": nenhum produto confirmado na
+  curadoria (com anúncio vinculado + foto). Confirme um e aguarde.
+
+- O ícone sumiu / algo quebrou: repita a PARTE 1 (pode rodar
+  quantas vezes quiser — ela conserta e atualiza a instalação).
+
+Dúvidas: mande um print da tela para o suporte.
+================================================================
