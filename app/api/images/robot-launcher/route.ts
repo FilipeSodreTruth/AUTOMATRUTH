@@ -5,7 +5,7 @@ import JSZip from "jszip";
 import { signToken } from "@/lib/auth-token";
 import { getCurrentProject } from "@/lib/project-context";
 import { getSessionUser } from "@/lib/session";
-import { ROBOT_RUNTIME_FILES, buildLauncherCmd, buildStartupCmd, buildReadme } from "@/lib/robot-launcher";
+import { ROBOT_RUNTIME_FILES, buildLauncherCmd, buildStartupCmd, buildReadme, buildReadmeMac } from "@/lib/robot-launcher";
 
 export const dynamic = "force-dynamic";
 
@@ -53,6 +53,7 @@ export async function GET() {
   zip.file("iniciar.cmd", buildLauncherCmd({ baseUrl, token }));
   zip.file("iniciar-com-o-windows.cmd", buildStartupCmd());
   zip.file("LEIA-ME.txt", buildReadme({ projectName: project.name }));
+  zip.file("LEIA-ME-MAC.txt", buildReadmeMac({ projectName: project.name, token }));
 
   const buffer = await zip.generateAsync({ type: "nodebuffer" });
   const filename = `robo-fotos-${safeName(project.name)}.zip`;

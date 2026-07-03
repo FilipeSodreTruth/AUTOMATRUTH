@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { ROBOT_RUNTIME_FILES, buildLauncherCmd, buildStartupCmd, buildReadme } from "../lib/robot-launcher";
+import { ROBOT_RUNTIME_FILES, buildLauncherCmd, buildStartupCmd, buildReadme, buildReadmeMac } from "../lib/robot-launcher";
 
 describe("ROBOT_RUNTIME_FILES", () => {
   it("inclui os 3 scripts .mjs do robo", () => {
@@ -47,5 +47,37 @@ describe("buildStartupCmd / buildReadme", () => {
     expect(r).toContain("Loja X");
     expect(r).toContain("iniciar.cmd");
     expect(r).toContain("codex login");
+  });
+});
+
+describe("buildReadmeMac", () => {
+  const r = buildReadmeMac({ projectName: "Loja X", token: "abc.def" });
+
+  it("embute o token na linha de instalacao de uma linha", () => {
+    expect(r).toContain('AUTOMATRUTH_TOKEN="abc.def" /bin/bash -c');
+    expect(r).toContain(
+      "raw.githubusercontent.com/FilipeSodreTruth/AUTOMATRUTH/main/scripts/instalar-robo-mac.sh"
+    );
+  });
+
+  it("cita o projeto e a renovacao baixando o zip de novo", () => {
+    expect(r).toContain("Loja X");
+    expect(r).toContain("90 dias");
+    expect(r).toContain("PARTE 1");
+  });
+
+  it("usa LF puro (sem CRLF) para copia limpa no Terminal", () => {
+    expect(r).not.toContain("\r\n");
+  });
+
+  it("dia a dia nao pede token (ja vem embutido)", () => {
+    expect(r).toContain("JA VEM EMBUTIDO");
+  });
+});
+
+describe("buildReadme aponta o guia do Mac", () => {
+  it("cita o LEIA-ME-MAC.txt do zip", () => {
+    const r = buildReadme({ projectName: "Loja X" });
+    expect(r).toContain("LEIA-ME-MAC.txt");
   });
 });
