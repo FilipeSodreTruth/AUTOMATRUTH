@@ -26,12 +26,23 @@ export async function PATCH(request: Request, context: { params: Promise<{ id: s
   }
   if (typeof payload.name === "string") data.name = payload.name.trim() || null;
 
+  if ("teamId" in payload) {
+    const teamId = payload.teamId;
+    if (teamId === null || teamId === "") {
+      data.teamId = null;
+    } else if (typeof teamId === "string") {
+      const team = await prisma.team.findUnique({ where: { id: teamId }, select: { id: true } });
+      if (!team) return NextResponse.json({ ok: false, error: "Time nao encontrado." }, { status: 400 });
+      data.teamId = teamId;
+    }
+  }
+
   if (!Object.keys(data).length) return NextResponse.json({ ok: false, error: "Nada para atualizar." }, { status: 400 });
 
   const updated = await prisma.user.update({
     where: { id },
     data,
-    select: { id: true, email: true, name: true, role: true }
+    select: { id: true, email: true, name: true, role: true, teamId: true }
   });
   return NextResponse.json({ ok: true, user: updated });
 }
