@@ -9,6 +9,8 @@
 //       WORKER_CONCURRENCY (5 = gerações em voo; 1 = serial),
 //       WORKER_IMAGES_PER_MIN (5 = ritmo/rate limit; 0 = sem ritmo),
 //       BRL_PER_USD (5.5), IMAGE_COST_CAP_BRL (aviso), AI_API_KEY (diretor de arte).
+//       Chaves por TIME: uma env por time (nome em Team.keyEnvVar, ex.: TEAM_1_KEY).
+//       WORKER_CONCURRENCY e WORKER_IMAGES_PER_MIN valem POR LANE (por time).
 
 import { prisma } from "../lib/prisma";
 import { uploadImage } from "../lib/supabase-storage";
@@ -20,7 +22,7 @@ import { generateArtDirection } from "../lib/image-art-direction";
 import { fromJsonString } from "../lib/json";
 import { claimSlotDirect, releaseSlotDirect } from "../lib/image-claim";
 import { renderInfoCard, finalizeAiCard } from "../lib/card-compositor";
-import { interleaveByOwner, runPool, withRateLimitRetry, isPermanentError, createRateLimiter } from "../lib/worker-scheduling";
+import { interleaveByOwner, runPool, withRateLimitRetry, isPermanentError, createRateLimiter, planTeamLanes } from "../lib/worker-scheduling";
 // @ts-expect-error -- .mjs sem .d.mts no escopo do tsc; resolvido em runtime pelo tsx
 import { buildPrompt, IMAGE_SET } from "./image-prompt.mjs";
 
@@ -63,7 +65,6 @@ const concurrency = Math.max(1, Number(process.env.WORKER_CONCURRENCY || 5));
 // com o rate limit da OpenAI (hoje 5/min, tier 1) e evitar burst -> 429.
 // WORKER_IMAGES_PER_MIN=0 desliga o ritmo. Global (persiste entre ciclos).
 const imagesPerMin = Number(process.env.WORKER_IMAGES_PER_MIN ?? 5);
-const rateLimit = createRateLimiter(imagesPerMin);
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const stamp = () => new Date().toLocaleTimeString();
@@ -84,14 +85,17 @@ async function runCycle(): Promise<number> {
       decisions: { orderBy: { createdAt: "desc" }, take: 1 },
       aiGenerations: { orderBy: { createdAt: "desc" }, take: 1 },
       images: { select: { slot: true, status: true, updatedAt: true, rejectionReason: true } },
-      project: { select: { ownerId: true } },
+      project: { select: { ownerId: true, owner: { select: { teamId: true } } } },
     },
     orderBy: { createdAt: "asc" },
   });
 
   type P = (typeof products)[number];
   // Processa os slots pendentes de UM produto. Devolve o custo somado ($).
-  async function processProduct(product: P): Promise<{ usd: number }> {
+  async function processProduct(
+    product: P,
+    lane: { apiKey: string; rateLimit: () => Promise<void> }
+  ): Promise<{ usd: number }> {
     let usd = 0;
     if (fromJsonString<string[]>(product.ownImages, []).filter((u) => typeof u === "string" && u.trim()).length) return { usd };
 
@@ -152,11 +156,6 @@ async function runCycle(): Promise<number> {
         console.log(`  - ${slot}: (dry) geraria com ${model}/${quality} (modo ${textCardMode}), 1 ref`);
         continue;
       }
-      if (!billingKey) {
-        console.error(`  - ${slot}: SEM OPENAI_BILLING_KEY - erro claro, pulando.`);
-        continue;
-      }
-
       const claim = await claimSlotDirect(product.id, slot);
       if (!claim.claimed) {
         console.log(`  - ${slot}: pulado (${claim.reason})`);
@@ -178,11 +177,11 @@ async function runCycle(): Promise<number> {
       try {
         const t0 = Date.now();
         // Ritmo: espera a vez p/ não estourar N imagens/min (evita burst -> 429).
-        await rateLimit();
+        await lane.rateLimit();
         // Retry com backoff é a rede de segurança caso ainda venha 429 (ex.: outro
         // processo compartilhando a chave) - respeita Retry-After.
         const result = await withRateLimitRetry(() => generateOpenAiImage({
-          apiKey: billingKey,
+          apiKey: lane.apiKey,
           baseUrl: billingBaseUrl,
           model,
           quality,
@@ -275,25 +274,53 @@ async function runCycle(): Promise<number> {
     return { usd };
   }
 
-  // Fila justa: filtra os elegíveis (checagem barata), intercala por DONO
-  // (round-robin, os lotes pequenos saem cedo) e roda por um pool de `concurrency`.
-  // O claim atômico (claimSlotDirect) garante zero duplicação sob paralelismo.
+  // Elegibilidade (checagem barata, igual a de hoje).
   const eligible = products.filter((p) => {
     if (fromJsonString<string[]>(p.ownImages, []).some((u) => typeof u === "string" && u.trim())) return false;
     return pendingTextSlots(p.images, now).length > 0;
   });
-  const ordered = interleaveByOwner(eligible, (p) => p.project?.ownerId ?? "sem-dono");
-  const limited = limit > 0 ? ordered.slice(0, limit) : ordered;
-  const outcomes = await runPool(limited, concurrency, (p) => processProduct(p));
-  const totalUsd = outcomes.reduce((s, o) => s + (o?.usd ?? 0), 0);
+
+  // Uma lane por TIME (cada time = uma conta OpenAI, chave via env do servidor).
+  const teams = await prisma.team.findMany({
+    where: { active: true },
+    select: { id: true, name: true, keyEnvVar: true, active: true },
+  });
+  const { lanes, notGenerated, skippedNoKey } = planTeamLanes(
+    eligible,
+    teams,
+    (p) => p.project?.owner?.teamId ?? null,
+    (envVar) => process.env[envVar]
+  );
+
+  if (notGenerated.length) {
+    console.warn(`[${stamp()}] ${notGenerated.length} produto(s) SEM TIME (nao gerados) - atribua o dono a um time.`);
+  }
+  for (const t of skippedNoKey) {
+    console.error(`[${stamp()}] [time ${t.name}] SEM CHAVE (${t.keyEnvVar}) - pulando a lane. Configure a env no servidor.`);
+  }
+
+  // Cada lane: seu proprio ritmo (createRateLimiter), fila justa por dono
+  // (interleaveByOwner) e pool de concorrencia. Lanes rodam em PARALELO.
+  const laneUsd = await Promise.all(
+    lanes.map(async (lane) => {
+      const laneRate = createRateLimiter(imagesPerMin);
+      const ordered = interleaveByOwner(lane.items, (p) => p.project?.ownerId ?? "sem-dono");
+      const limited = limit > 0 ? ordered.slice(0, limit) : ordered;
+      const outcomes = await runPool(limited, concurrency, (p) =>
+        processProduct(p, { apiKey: lane.apiKey, rateLimit: laneRate })
+      );
+      const usd = outcomes.reduce((s, o) => s + (o?.usd ?? 0), 0);
+      console.log(`[${stamp()}] [time ${lane.team.name}] ${limited.length} produto(s) processado(s) (~$${usd.toFixed(3)}).`);
+      return usd;
+    })
+  );
+  const totalUsd = laneUsd.reduce((s, u) => s + u, 0);
 
   const brl = usdToBrl(totalUsd, brlPerUsd);
   if (totalUsd > 0) {
-    console.log(`[${stamp()}] ciclo: ~$${totalUsd.toFixed(3)} (~R$${brl.toFixed(2)}) em cards pagos.`);
+    console.log(`[${stamp()}] ciclo: ~$${totalUsd.toFixed(3)} (~R$${brl.toFixed(2)}) em cards pagos (${lanes.length} time(s)).`);
     if (costCapBrl > 0 && brl > costCapBrl) {
-      console.warn(
-        `[${stamp()}] AVISO: custo do ciclo (R$${brl.toFixed(2)}) passou do teto R$${costCapBrl}.`
-      );
+      console.warn(`[${stamp()}] AVISO: custo do ciclo (R$${brl.toFixed(2)}) passou do teto R$${costCapBrl}.`);
     }
   }
   return products.length;
