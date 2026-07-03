@@ -75,12 +75,23 @@ PASSO="instalar o Codex"
 echo "[3/5] Verificando o Codex..."
 if ! command -v codex >/dev/null 2>&1; then
   echo "      Instalando o Codex (via npm)..."
-  if ! npm install -g @openai/codex; then
-    echo ""
-    echo "  A instalação precisa de permissão de administrador."
-    echo "  O Mac vai pedir a SUA SENHA (a mesma de ligar o computador)."
-    echo "  A senha NÃO APARECE enquanto você digita — é normal. Digite e Enter."
-    sudo npm install -g @openai/codex
+  NPM_SAIDA=""
+  if ! NPM_SAIDA="$(npm install -g @openai/codex 2>&1)"; then
+    if echo "$NPM_SAIDA" | grep -qiE "EACCES|permission denied"; then
+      echo ""
+      echo "  A instalação precisa de permissão de administrador."
+      echo "  O Mac vai pedir a SUA SENHA (a mesma de ligar o computador)."
+      echo "  A senha NÃO APARECE enquanto você digita — é normal. Digite e Enter."
+      sudo npm install -g @openai/codex
+    else
+      echo ""
+      echo "[ERRO] Não consegui instalar o Codex."
+      echo "Verifique sua conexão com a internet e rode a linha de instalação de novo."
+      echo ""
+      echo "Detalhes técnicos (para o suporte):"
+      echo "$NPM_SAIDA"
+      exit 1
+    fi
   fi
 fi
 echo "      OK — Codex instalado"

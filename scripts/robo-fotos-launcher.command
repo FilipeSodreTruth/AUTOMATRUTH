@@ -13,6 +13,10 @@ ROBO_DIR="${AUTOMATRUTH_ROBO_DIR:-$HOME/.automatruth-robo}"
 TARBALL_URL="${AUTOMATRUTH_TARBALL_URL:-https://codeload.github.com/FilipeSodreTruth/AUTOMATRUTH/tar.gz/refs/heads/main}"
 TOKENFILE="$ROBO_DIR/.robot-token"
 
+# .command aberto por duplo-clique não carrega o PATH do shell interativo
+# (brew/nvm) — garante os locais comuns de node/codex.
+export PATH="$PATH:/usr/local/bin:/opt/homebrew/bin"
+
 pausar_e_sair() { # segura a janela aberta para a pessoa ler (menos nos testes)
   if [ -z "${AUTOMATRUTH_NO_PAUSE:-}" ]; then
     read -r -p "Tecle Enter para fechar... " _

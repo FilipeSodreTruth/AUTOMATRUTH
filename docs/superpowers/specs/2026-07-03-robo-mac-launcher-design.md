@@ -44,7 +44,7 @@ Três artefatos novos, todos no repo:
 Bash puro (sem dependências além do que todo macOS tem: `bash`, `curl`, `tar`). Fluxo, nesta ordem:
 
 1. **Guarda de plataforma:** se `uname` ≠ `Darwin`, aborta com mensagem ("este instalador é só para Mac").
-2. **Baixa os scripts:** `curl` do tarball `https://codeload.github.com/FilipeSodreTruth/AUTOMATRUTH/tar.gz/refs/heads/main`, extrai apenas `*/scripts/` (via `tar --strip-components`) para `~/.automatruth-robo/scripts/`. Sobrescreve o que existir (idempotente).
+2. **Baixa os scripts:** `curl` do tarball `https://codeload.github.com/FilipeSodreTruth/AUTOMATRUTH/tar.gz/refs/heads/main`, extrai o tarball inteiro em uma pasta temporária e localiza a pasta `scripts/` dentro dela via `find` (o tarball do GitHub vem com um prefixo `AUTOMATRUTH-main/` cujo nome muda por commit), movendo-a para `~/.automatruth-robo/scripts/`. Sobrescreve o que existir (idempotente).
 3. **Node.js:** `command -v node`; ausente → mensagem clara + `open https://nodejs.org` + instrução "instale e rode esta mesma linha de novo" + `exit`. Presente mas major < 20 → aviso (não bloqueia).
 4. **Codex CLI:** `command -v codex`; ausente → `npm install -g @openai/codex`; se falhar com erro de permissão (EACCES, comum no Node instalado via .pkg) → re-tenta com `sudo npm install -g @openai/codex`, avisando antes que o Mac vai pedir a senha e que **a senha não aparece enquanto digita**.
 5. **Login do Codex:** `codex login status`; não logado (ou subcomando indisponível na versão) → roda `codex login` (abre o navegador para logar na conta ChatGPT). Fallback de detecção: existência de `~/.codex/auth.json`.

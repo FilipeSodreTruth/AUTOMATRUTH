@@ -72,7 +72,7 @@ verifica "L2 token salvo sem espacos"     test "$(cat "$SB/robo/.robot-token")" 
 verifica "L2 robo chamado com o token"    grep -q -- "--token tok-abc" "$SB/node.log"
 verifica "L2 so papeis fotograficos"      grep -q -- "--roles photographic" "$SB/node.log"
 verifica "L2 modo vigia (--watch)"        grep -q -- "--watch" "$SB/node.log"
-verifica "L2 avisa que usou versao local" grep -q "local" "$SB/saida.txt"
+verifica "L2 avisa que usou versao local" grep -q "usando a vers" "$SB/saida.txt"
 rm -rf "$SB"
 
 # L3: token já salvo — não pede de novo
@@ -172,6 +172,78 @@ else
   RC=$?
   verifica "I5 sai com codigo de erro" test "$RC" -ne 0
   verifica "I5 aponta nodejs.org"      grep -q "nodejs.org" "$SB/saida.txt"
+fi
+rm -rf "$SB"
+
+# I6a/I6b precisam que "codex" NÃO exista no PATH restrito (para cair no
+# ramo de instalação via npm). Em máquinas de dev com o Codex real instalado
+# globalmente isso pode não ser possível — nesse caso os testes são pulados,
+# igual ao padrão já usado em I5 para o node.
+
+# I6a: npm falha por erro de rede (nao EACCES) — nao tenta sudo, mensagem
+#      amigavel e sai com erro
+nova_sandbox
+rm "$SB/bin/codex"
+mkdir -p "$SB/home/.codex"
+printf '{}' > "$SB/home/.codex/auth.json"
+{ echo '#!/bin/bash'
+  echo 'echo "npm ERR! network request failed" >&2'
+  echo 'exit 1'
+} > "$SB/bin/npm"
+{ echo '#!/bin/bash'
+  echo "echo \"sudo chamado: \$*\" >> \"$SB/sudo.log\""
+  echo 'exit 0'
+} > "$SB/bin/sudo"
+chmod +x "$SB/bin/npm" "$SB/bin/sudo"
+PATH_MIN="$SB/bin:/usr/bin:/bin"
+if command -v cygpath >/dev/null 2>&1; then PATH_MIN="$PATH_MIN:/mingw64/bin"; fi
+if PATH="$PATH_MIN" command -v codex >/dev/null 2>&1; then
+  echo "  SKIP: I6a (codex ainda visivel com PATH restrito neste ambiente)"
+else
+  AUTOMATRUTH_PERMITIR_NAO_MAC=1 \
+  AUTOMATRUTH_ROBO_DIR="$SB/robo" \
+  AUTOMATRUTH_DESKTOP_DIR="$SB/home/Desktop" \
+  AUTOMATRUTH_TARBALL_URL="$TARBALL_OK" \
+  HOME="$SB/home" \
+  PATH="$PATH_MIN" \
+    bash "$RAIZ/scripts/instalar-robo-mac.sh" > "$SB/saida.txt" 2>&1
+  RC=$?
+  verifica "I6a sai com codigo de erro"         test "$RC" -ne 0
+  verifica "I6a nao tenta sudo em erro de rede" test ! -f "$SB/sudo.log"
+  verifica "I6a avisa sobre internet"           grep -qi "internet" "$SB/saida.txt"
+fi
+rm -rf "$SB"
+
+# I6b: npm falha com EACCES — tenta de novo com sudo e conclui bem
+nova_sandbox
+rm "$SB/bin/codex"
+mkdir -p "$SB/home/.codex"
+printf '{}' > "$SB/home/.codex/auth.json"
+{ echo '#!/bin/bash'
+  echo 'echo "npm ERR! Error: EACCES: permission denied" >&2'
+  echo 'exit 1'
+} > "$SB/bin/npm"
+{ echo '#!/bin/bash'
+  echo "echo \"\$*\" >> \"$SB/sudo.log\""
+  echo 'exit 0'
+} > "$SB/bin/sudo"
+chmod +x "$SB/bin/npm" "$SB/bin/sudo"
+PATH_MIN="$SB/bin:/usr/bin:/bin"
+if command -v cygpath >/dev/null 2>&1; then PATH_MIN="$PATH_MIN:/mingw64/bin"; fi
+if PATH="$PATH_MIN" command -v codex >/dev/null 2>&1; then
+  echo "  SKIP: I6b (codex ainda visivel com PATH restrito neste ambiente)"
+else
+  AUTOMATRUTH_PERMITIR_NAO_MAC=1 \
+  AUTOMATRUTH_ROBO_DIR="$SB/robo" \
+  AUTOMATRUTH_DESKTOP_DIR="$SB/home/Desktop" \
+  AUTOMATRUTH_TARBALL_URL="$TARBALL_OK" \
+  HOME="$SB/home" \
+  PATH="$PATH_MIN" \
+    bash "$RAIZ/scripts/instalar-robo-mac.sh" > "$SB/saida.txt" 2>&1
+  RC=$?
+  verifica "I6b tenta sudo apos EACCES" test -f "$SB/sudo.log"
+  verifica "I6b sudo chama o npm"       grep -q "npm" "$SB/sudo.log"
+  verifica "I6b termina sem erro"       test "$RC" -eq 0
 fi
 rm -rf "$SB"
 
