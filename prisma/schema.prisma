@@ -18,6 +18,21 @@ model User {
   projects      Project[]
   importBatches ImportBatch[]
   exportRecords ExportRecord[]
+  teamId        String?
+  team          Team?         @relation(fields: [teamId], references: [id], onDelete: SetNull)
+}
+
+// Time de operadores. Cada time usa UMA conta OpenAI propria (chave via env do
+// servidor, nome em keyEnvVar). O worker roda uma lane por time. A chave NUNCA
+// fica no banco - so o nome da env (ex.: "TEAM_1_KEY").
+model Team {
+  id         String   @id @default(cuid())
+  name       String
+  keyEnvVar  String
+  active     Boolean  @default(true)
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+  members    User[]
 }
 
 model Project {
