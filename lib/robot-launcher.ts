@@ -18,6 +18,9 @@ export const ROBOT_RUNTIME_FILES = [
 const CRLF = "\r\n";
 const lines = (xs: string[]) => xs.join(CRLF) + CRLF; // .cmd no Windows: CRLF
 
+const LF = "\n";
+const linesLf = (xs: string[]) => xs.join(LF) + LF; // guia do Mac: LF puro
+
 // iniciar.cmd do ZIP: base-url + token JA embutidos. Roda so as fotograficas (1/4)
 // em modo vigia. O operador so da duplo-clique.
 export function buildLauncherCmd(opts: { baseUrl: string; token: string }): string {
@@ -68,6 +71,7 @@ export function buildReadme(opts: { projectName: string }): string {
   return lines([
     "ROBO DE FOTOS - AUTOMATRUTH",
     `Projeto: ${opts.projectName}`,
+    'USA MAC? Abra o arquivo "LEIA-ME-MAC.txt" deste mesmo zip.',
     "",
     "O QUE E:",
     "Este robo gera no SEU PC as imagens 1 (fundo branco) e 4 (ambientada), SEM custo,",
@@ -88,5 +92,53 @@ export function buildReadme(opts: { projectName: string }): string {
     "",
     "TOKEN EXPIROU (depois de ~90 dias)?",
     'Baixe o robo de novo no app, no painel "Robo de imagens", e troque a pasta.',
+  ]);
+}
+
+// LEIA-ME-MAC.txt do ZIP: guia leigo para macOS com o token JA embutido na linha
+// de instalacao (paridade com o iniciar.cmd do Windows). LF puro: a pessoa copia
+// a linha no TextEdit e cola no Terminal sem risco de \r ir junto.
+export function buildReadmeMac(opts: { projectName: string; token: string }): string {
+  const linha = `AUTOMATRUTH_TOKEN="${opts.token}" /bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/FilipeSodreTruth/AUTOMATRUTH/main/scripts/instalar-robo-mac.sh)"`;
+  return linesLf([
+    "ROBO DE FOTOS - AUTOMATRUTH (GUIA PARA MAC)",
+    `Projeto: ${opts.projectName}`,
+    "",
+    "Este guia e SO para quem usa Mac.",
+    '(No Windows: use o "iniciar.cmd" deste mesmo zip.)',
+    "",
+    "O QUE E:",
+    "O robo gera no SEU Mac as imagens 1 (fundo branco) e 4 (ambientada), sem",
+    "custo, usando o Codex. Os cards 2 e 3 saem sozinhos no servidor.",
+    "",
+    "PARTE 1 - INSTALAR (so na primeira vez):",
+    "1) Abra o Terminal: aperte Command (⌘) + Espaco, digite Terminal, Enter.",
+    "2) Copie a linha INTEIRA abaixo (selecione tudo e ⌘C):",
+    "",
+    linha,
+    "",
+    "3) Cole no Terminal (⌘V) e aperte Enter. Siga o que aparecer na tela:",
+    "   - Pedir para instalar o Node.js: o site abre sozinho; instale (botao",
+    "     verde, Continuar > Instalar) e depois REPITA os passos 2 e 3.",
+    "   - Pedir sua SENHA do Mac: digite e Enter (ela nao aparece - e normal).",
+    "   - Abrir o navegador pedindo login: entre com a conta ChatGPT do trabalho.",
+    '   - Perguntar se o Terminal pode acessar a Mesa: clique em "Permitir".',
+    '4) Quando aparecer "=== Pronto! ===", vai existir o icone "Robo de Fotos"',
+    "   na sua Mesa (Desktop).",
+    "",
+    "PARTE 2 - USAR (sempre):",
+    '1) De DOIS CLIQUES no icone "Robo de Fotos" da Mesa.',
+    "   O token do projeto JA VEM EMBUTIDO - voce nao digita nada.",
+    "2) Deixe a janela aberta (pode minimizar). Para parar, feche a janela.",
+    "",
+    "TOKEN EXPIROU (depois de ~90 dias)?",
+    'Baixe o robo de novo no app (painel "Robo de imagens") e repita a PARTE 1 -',
+    "a linha nova ja vem com o token renovado.",
+    "",
+    "PROBLEMAS COMUNS:",
+    '- "Token do robo invalido": baixe o zip de novo e repita a PARTE 1.',
+    '- "nenhum PNG novo encontrado": no Terminal, rode: codex login',
+    "- O icone sumiu / algo quebrou: repita a PARTE 1 (pode rodar quantas vezes",
+    "  quiser - ela conserta e atualiza tudo).",
   ]);
 }
