@@ -126,6 +126,7 @@ verifica "I2 termina sem erro"     test "$RC" -eq 0
 verifica "I2 scripts instalados"   test -f "$SB/robo/scripts/codex-image-robot.mjs"
 verifica "I2 atalho na Mesa"       test -f "$SB/home/Desktop/Robô de Fotos.command"
 verifica "I2 mensagem final"       grep -q "Pronto" "$SB/saida.txt"
+verifica "I2 sem env orienta pegar token"        grep -q "LEIA-ME-MAC" "$SB/saida.txt"
 if [ "$(uname -s)" = "Darwin" ] || [ "$(uname -s)" = "Linux" ]; then
   verifica "I2 atalho executavel"  test -x "$SB/home/Desktop/Robô de Fotos.command"
 fi
@@ -253,6 +254,7 @@ AUTOMATRUTH_TOKEN="  tok-zip  " roda_instalador
 RC=$?
 verifica "I7a instala sem erro com token na env" test "$RC" -eq 0
 verifica "I7a token gravado com trim"            test "$(cat "$SB/robo/.robot-token")" = "tok-zip"
+verifica "I7a mensagem final sem pedir token"    grep -q "digitar nada" "$SB/saida.txt"
 printf '%s' "tok-antigo" > "$SB/robo/.robot-token"
 AUTOMATRUTH_TOKEN="tok-novo" roda_instalador
 verifica "I7b sobrescreve token antigo"          test "$(cat "$SB/robo/.robot-token")" = "tok-novo"

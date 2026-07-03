@@ -50,6 +50,7 @@ rm -rf "$TMP"
 echo "      OK — scripts em $ROBO_DIR/scripts"
 
 # Token embutido (zip baixado do app): grava direto — o robô não pede token.
+PASSO="gravar o token do projeto"
 TOKEN_EMBUTIDO="$(printf '%s' "${AUTOMATRUTH_TOKEN:-}" | tr -d '[:space:]')"
 if [ -n "$TOKEN_EMBUTIDO" ]; then
   printf '%s' "$TOKEN_EMBUTIDO" > "$ROBO_DIR/.robot-token"
@@ -129,5 +130,9 @@ echo "      OK — \"$LAUNCHER_NOME\" criado na Mesa"
 echo ""
 echo "=== Pronto! ==="
 echo "De agora em diante é só dar duplo-clique em \"Robô de Fotos\" na sua Mesa."
-echo "Na primeira vez ele pede o token — o LEIA-ME-MAC.txt mostra onde pegar."
+if [ -n "$TOKEN_EMBUTIDO" ]; then
+  echo "O token já está configurado — não precisa digitar nada."
+else
+  echo "Na primeira vez ele pede o token — o LEIA-ME-MAC.txt mostra onde pegar."
+fi
 echo ""
