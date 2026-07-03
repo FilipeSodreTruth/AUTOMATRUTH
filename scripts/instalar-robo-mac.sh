@@ -1,0 +1,115 @@
+#!/bin/bash
+# ===========================================================================
+#  Instalador do Robô de Fotos (AUTOMATRUTH) para macOS.
+#  Uso (a linha está no LEIA-ME-MAC.txt):
+#    /bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/FilipeSodreTruth/AUTOMATRUTH/main/scripts/instalar-robo-mac.sh)"
+#  Idempotente: rodar de novo atualiza tudo (também é o jeito de atualizar).
+# ===========================================================================
+set -euo pipefail
+
+TARBALL_URL="${AUTOMATRUTH_TARBALL_URL:-https://codeload.github.com/FilipeSodreTruth/AUTOMATRUTH/tar.gz/refs/heads/main}"
+ROBO_DIR="${AUTOMATRUTH_ROBO_DIR:-$HOME/.automatruth-robo}"
+DESKTOP_DIR="${AUTOMATRUTH_DESKTOP_DIR:-$HOME/Desktop}"
+LAUNCHER_NOME="Robô de Fotos.command"
+
+PASSO="preparação"
+falha() {
+  echo ""
+  echo "[ERRO] Algo deu errado no passo: $PASSO."
+  echo "Tente rodar a linha de instalação de novo. Se o erro continuar,"
+  echo "tire uma foto desta tela e mande para o suporte."
+}
+trap falha ERR
+
+echo ""
+echo "=== Instalador do Robô de Fotos (AUTOMATRUTH) para Mac ==="
+echo ""
+
+# --- 0. Só macOS -------------------------------------------------------------
+if [ "$(uname -s)" != "Darwin" ] && [ -z "${AUTOMATRUTH_PERMITIR_NAO_MAC:-}" ]; then
+  echo "[ERRO] Este instalador é só para Mac."
+  echo "No Windows, use o iniciar-robo-fotos.cmd (duplo-clique)."
+  exit 1
+fi
+
+# --- 1. Baixar os scripts do robô ---------------------------------------------
+PASSO="baixar os scripts do robô"
+echo "[1/5] Baixando os scripts do robô..."
+TMP="$(mktemp -d)"
+curl -fsSL --max-time 120 "$TARBALL_URL" -o "$TMP/repo.tgz"
+tar -xzf "$TMP/repo.tgz" -C "$TMP"
+SCRIPTS_DIR="$(find "$TMP" -mindepth 2 -maxdepth 2 -type d -name scripts | head -n 1)"
+if [ -z "$SCRIPTS_DIR" ]; then
+  echo "[ERRO] O pacote baixado veio sem a pasta scripts/. Avise o suporte."
+  exit 1
+fi
+mkdir -p "$ROBO_DIR"
+rm -rf "$ROBO_DIR/scripts"
+mv "$SCRIPTS_DIR" "$ROBO_DIR/scripts"
+rm -rf "$TMP"
+echo "      OK — scripts em $ROBO_DIR/scripts"
+
+# --- 2. Node.js ----------------------------------------------------------------
+PASSO="verificar o Node.js"
+echo "[2/5] Verificando o Node.js..."
+if ! command -v node >/dev/null 2>&1; then
+  echo ""
+  echo "  Falta instalar o Node.js (programa gratuito que o robô usa)."
+  echo "  Vou abrir o site oficial: baixe o instalador (botão verde),"
+  echo "  instale normalmente (Continuar > Continuar > Instalar) e depois"
+  echo "  RODE ESTA MESMA LINHA DE INSTALAÇÃO DE NOVO."
+  echo "  Site: https://nodejs.org"
+  if command -v open >/dev/null 2>&1; then open "https://nodejs.org"; fi
+  exit 1
+fi
+NODE_MAJOR="$(node -p 'process.versions.node.split(".")[0]')"
+if [ "$NODE_MAJOR" -lt 20 ]; then
+  echo "      Aviso: seu Node é antigo (v$NODE_MAJOR). Se algo falhar,"
+  echo "      instale o mais novo em https://nodejs.org e rode a linha de novo."
+else
+  echo "      OK — Node v$NODE_MAJOR"
+fi
+
+# --- 3. Codex CLI ----------------------------------------------------------------
+PASSO="instalar o Codex"
+echo "[3/5] Verificando o Codex..."
+if ! command -v codex >/dev/null 2>&1; then
+  echo "      Instalando o Codex (via npm)..."
+  if ! npm install -g @openai/codex; then
+    echo ""
+    echo "  A instalação precisa de permissão de administrador."
+    echo "  O Mac vai pedir a SUA SENHA (a mesma de ligar o computador)."
+    echo "  A senha NÃO APARECE enquanto você digita — é normal. Digite e Enter."
+    sudo npm install -g @openai/codex
+  fi
+fi
+echo "      OK — Codex instalado"
+
+# --- 4. Login do Codex --------------------------------------------------------------
+PASSO="fazer login no Codex"
+echo "[4/5] Verificando o login do Codex..."
+LOGADO=""
+if codex login status >/dev/null 2>&1; then
+  LOGADO="sim"
+elif [ -f "$HOME/.codex/auth.json" ]; then
+  LOGADO="sim"
+fi
+if [ -z "$LOGADO" ]; then
+  echo "      Vai abrir o navegador — entre com a conta ChatGPT do trabalho."
+  codex login
+fi
+echo "      OK — Codex logado"
+
+# --- 5. Atalho na Mesa -----------------------------------------------------------------
+PASSO="criar o atalho na Mesa"
+echo "[5/5] Criando o atalho na Mesa..."
+mkdir -p "$DESKTOP_DIR"
+cp "$ROBO_DIR/scripts/robo-fotos-launcher.command" "$DESKTOP_DIR/$LAUNCHER_NOME"
+chmod +x "$DESKTOP_DIR/$LAUNCHER_NOME"
+echo "      OK — \"$LAUNCHER_NOME\" criado na Mesa"
+
+echo ""
+echo "=== Pronto! ==="
+echo "De agora em diante é só dar duplo-clique em \"Robô de Fotos\" na sua Mesa."
+echo "Na primeira vez ele pede o token — o LEIA-ME-MAC.txt mostra onde pegar."
+echo ""

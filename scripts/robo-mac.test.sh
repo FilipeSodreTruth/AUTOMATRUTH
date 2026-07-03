@@ -102,6 +102,79 @@ verifica "L5 sai com codigo de erro" test "$RC" -ne 0
 verifica "L5 manda rodar a instalacao" grep -qi "instala" "$SB/saida.txt"
 rm -rf "$SB"
 
+roda_instalador() { # usa $SB e $TARBALL_OK correntes
+  AUTOMATRUTH_PERMITIR_NAO_MAC=1 \
+  AUTOMATRUTH_ROBO_DIR="$SB/robo" \
+  AUTOMATRUTH_DESKTOP_DIR="$SB/home/Desktop" \
+  AUTOMATRUTH_TARBALL_URL="$TARBALL_OK" \
+  HOME="$SB/home" \
+  PATH="$SB/bin:$PATH" \
+    bash "$RAIZ/scripts/instalar-robo-mac.sh" > "$SB/saida.txt" 2>&1
+}
+
+echo ""
+echo "== Instalador =="
+
+# I1: sintaxe
+verifica "I1 sintaxe do instalador (bash -n)" bash -n "$RAIZ/scripts/instalar-robo-mac.sh"
+
+# I2: caminho feliz — baixa scripts, cria atalho na Mesa, termina bem
+nova_sandbox
+roda_instalador
+RC=$?
+verifica "I2 termina sem erro"     test "$RC" -eq 0
+verifica "I2 scripts instalados"   test -f "$SB/robo/scripts/codex-image-robot.mjs"
+verifica "I2 atalho na Mesa"       test -f "$SB/home/Desktop/Robô de Fotos.command"
+verifica "I2 mensagem final"       grep -q "Pronto" "$SB/saida.txt"
+if [ "$(uname -s)" = "Darwin" ] || [ "$(uname -s)" = "Linux" ]; then
+  verifica "I2 atalho executavel"  test -x "$SB/home/Desktop/Robô de Fotos.command"
+fi
+
+# I3: idempotente — rodar de novo por cima funciona
+roda_instalador
+RC=$?
+verifica "I3 segunda rodada ok"    test "$RC" -eq 0
+verifica "I3 scripts continuam la" test -f "$SB/robo/scripts/codex-image-robot.mjs"
+rm -rf "$SB"
+
+# I4: guarda de plataforma (este teste só faz sentido FORA de um Mac)
+if [ "$(uname -s)" != "Darwin" ]; then
+  nova_sandbox
+  AUTOMATRUTH_ROBO_DIR="$SB/robo" \
+  AUTOMATRUTH_DESKTOP_DIR="$SB/home/Desktop" \
+  AUTOMATRUTH_TARBALL_URL="$TARBALL_OK" \
+  HOME="$SB/home" \
+  PATH="$SB/bin:$PATH" \
+    bash "$RAIZ/scripts/instalar-robo-mac.sh" > "$SB/saida.txt" 2>&1
+  RC=$?
+  verifica "I4 recusa fora do Mac"        test "$RC" -ne 0
+  verifica "I4 aponta o .cmd do Windows"  grep -q "iniciar-robo-fotos.cmd" "$SB/saida.txt"
+  rm -rf "$SB"
+else
+  echo "  SKIP: I4 (rodando num Mac de verdade)"
+fi
+
+# I5: sem node — instrui e aponta nodejs.org (PATH restrito, sem o node real)
+nova_sandbox
+rm "$SB/bin/node"
+PATH_MIN="$SB/bin:/usr/bin:/bin"
+if command -v cygpath >/dev/null 2>&1; then PATH_MIN="$PATH_MIN:/mingw64/bin"; fi
+if PATH="$PATH_MIN" command -v node >/dev/null 2>&1; then
+  echo "  SKIP: I5 (node ainda visivel com PATH restrito neste ambiente)"
+else
+  AUTOMATRUTH_PERMITIR_NAO_MAC=1 \
+  AUTOMATRUTH_ROBO_DIR="$SB/robo" \
+  AUTOMATRUTH_DESKTOP_DIR="$SB/home/Desktop" \
+  AUTOMATRUTH_TARBALL_URL="$TARBALL_OK" \
+  HOME="$SB/home" \
+  PATH="$PATH_MIN" \
+    bash "$RAIZ/scripts/instalar-robo-mac.sh" > "$SB/saida.txt" 2>&1
+  RC=$?
+  verifica "I5 sai com codigo de erro" test "$RC" -ne 0
+  verifica "I5 aponta nodejs.org"      grep -q "nodejs.org" "$SB/saida.txt"
+fi
+rm -rf "$SB"
+
 echo ""
 echo "$TESTES testes, $FALHAS falhas"
 [ "$FALHAS" -eq 0 ]
