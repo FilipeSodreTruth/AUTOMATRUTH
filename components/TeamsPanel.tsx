@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { Users2 } from "lucide-react";
+import { Trash2, Users2 } from "lucide-react";
 import { Button, Card, Input } from "@/components/ui";
 
 export type TeamRow = {
@@ -62,6 +62,20 @@ export function TeamsPanel({ teams }: { teams: TeamRow[] }) {
     router.refresh();
   }
 
+  async function deleteTeam(id: string, teamName: string) {
+    if (!window.confirm(`Excluir o time "${teamName}"? Os usuarios desse time ficarao sem time (nao serao gerados ate voce atribui-los a outro time).`)) return;
+    setBusyId(id);
+    setMessage(null);
+    const res = await fetch(`/api/teams/${id}`, { method: "DELETE" });
+    const data = await res.json().catch(() => ({}));
+    setBusyId(null);
+    if (!res.ok || !data.ok) {
+      setMessage({ type: "error", text: data.error || "Falha ao excluir time." });
+      return;
+    }
+    router.refresh();
+  }
+
   return (
     <Card className="p-5">
       <div className="mb-4 flex items-center gap-2">
@@ -103,10 +117,16 @@ export function TeamsPanel({ teams }: { teams: TeamRow[] }) {
               </td>
               <td className="py-2.5 text-slate-600">{t.members}</td>
               <td className="py-2.5 text-right">
-                <Button variant="ghost" className="h-8 px-3 text-xs" disabled={busyId === t.id}
-                  onClick={() => patchTeam(t.id, { active: !t.active })}>
-                  {t.active ? "Desativar" : "Ativar"}
-                </Button>
+                <div className="inline-flex gap-2">
+                  <Button variant="ghost" className="h-8 px-3 text-xs" disabled={busyId === t.id}
+                    onClick={() => patchTeam(t.id, { active: !t.active })}>
+                    {t.active ? "Desativar" : "Ativar"}
+                  </Button>
+                  <Button variant="ghost" className="h-8 px-3 text-xs text-red-600" disabled={busyId === t.id}
+                    onClick={() => deleteTeam(t.id, t.name)}>
+                    <Trash2 size={13} /> Excluir
+                  </Button>
+                </div>
               </td>
             </tr>
           ))}
