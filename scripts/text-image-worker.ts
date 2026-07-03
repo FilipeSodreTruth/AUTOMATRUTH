@@ -48,7 +48,6 @@ const dry = Boolean(args.dry);
 const brlPerUsd = Number(args["brl-per-usd"] || process.env.BRL_PER_USD || 5.5);
 const costCapBrl = Number(args["cost-cap-brl"] || process.env.IMAGE_COST_CAP_BRL || 0);
 
-const billingKey = process.env.OPENAI_BILLING_KEY || "";
 const billingBaseUrl = process.env.OPENAI_BILLING_BASE_URL || "https://api.openai.com/v1";
 const model = process.env.OPENAI_IMAGE_MODEL_TEXT || "gpt-image-1.5";
 const quality = process.env.OPENAI_IMAGE_QUALITY_TEXT || "medium";
