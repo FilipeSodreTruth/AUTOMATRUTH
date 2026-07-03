@@ -99,3 +99,21 @@ export function createRateLimiter(
     if (wait > 0) await sleep(wait);
   };
 }
+
+// Agrupa itens por time do dono. Itens com time nulo/vazio caem em `semTime`
+// (nao serao gerados neste ciclo). Ordem interna (FIFO) preservada por grupo.
+export function partitionByTeam<T>(
+  items: T[],
+  teamOf: (t: T) => string | null | undefined
+): { byTeam: Map<string, T[]>; semTime: T[] } {
+  const byTeam = new Map<string, T[]>();
+  const semTime: T[] = [];
+  for (const it of items) {
+    const k = teamOf(it);
+    if (!k) { semTime.push(it); continue; }
+    const g = byTeam.get(k);
+    if (g) g.push(it);
+    else byTeam.set(k, [it]);
+  }
+  return { byTeam, semTime };
+}

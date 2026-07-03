@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { interleaveByOwner, isPermanentError, runPool, withRateLimitRetry, createRateLimiter } from "@/lib/worker-scheduling";
+import { interleaveByOwner, isPermanentError, runPool, withRateLimitRetry, createRateLimiter, partitionByTeam } from "@/lib/worker-scheduling";
 
 describe("interleaveByOwner", () => {
   it("intercala por dono, FIFO interno, o pequeno aparece cedo", () => {
@@ -124,5 +124,25 @@ describe("withRateLimitRetry", () => {
       withRateLimitRetry(async () => { calls++; throw rate(); }, { maxRetries: 2, baseMs: 1, sleep: async () => {} })
     ).rejects.toThrow("rate");
     expect(calls).toBe(3); // 1 + 2 retries
+  });
+});
+
+describe("partitionByTeam", () => {
+  it("agrupa por time, FIFO interno; sem time vai pro balde semTime", () => {
+    const items = [
+      { t: "T1", n: 1 }, { t: null, n: 2 }, { t: "T2", n: 3 },
+      { t: "T1", n: 4 }, { t: "", n: 5 }, { t: "T2", n: 6 },
+    ];
+    const { byTeam, semTime } = partitionByTeam(items, (x) => x.t);
+    expect(byTeam.get("T1")!.map((x) => x.n)).toEqual([1, 4]);
+    expect(byTeam.get("T2")!.map((x) => x.n)).toEqual([3, 6]);
+    expect(semTime.map((x) => x.n)).toEqual([2, 5]);
+    expect([...byTeam.keys()]).toEqual(["T1", "T2"]); // so times com itens
+  });
+
+  it("lista vazia -> mapa vazio e semTime vazio", () => {
+    const { byTeam, semTime } = partitionByTeam([], (x: { t: string | null }) => x.t);
+    expect(byTeam.size).toBe(0);
+    expect(semTime).toEqual([]);
   });
 });
