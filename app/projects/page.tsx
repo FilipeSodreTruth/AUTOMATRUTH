@@ -1,6 +1,7 @@
 import { redirect } from "next/navigation";
 import { AppShell } from "@/components/AppShell";
 import { ProjectsBoard } from "@/components/ProjectsBoard";
+import { Kicker } from "@/components/hud";
 import { PROJECT_COOKIE, adoptLegacyProducts } from "@/lib/project-context";
 import { prisma } from "@/lib/prisma";
 import { getSessionUser, isAdmin } from "@/lib/session";
@@ -57,8 +58,9 @@ export default async function ProjectsPage() {
   return (
     <AppShell>
       <div className="mb-6">
-        <h1 className="text-2xl font-bold">Projetos</h1>
-        <p className="mt-1 text-sm text-slate-600">
+        <Kicker>PROJETOS</Kicker>
+        <h1 className="mt-1 text-2xl font-bold" style={{ color: "var(--ink)" }}>Projetos</h1>
+        <p className="mt-1 text-sm" style={{ color: "var(--muted)" }}>
           {isAdmin(user)
             ? "Pastas de trabalho de todos os usuarios. Abra um projeto para trabalhar nele."
             : "Suas pastas de trabalho. Abra um projeto para importar e revisar produtos nele."}
