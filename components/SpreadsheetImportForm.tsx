@@ -273,7 +273,7 @@ export function SpreadsheetImportForm({ projectId }: { projectId?: string }) {
           )}
           <div className="mt-3 h-2 overflow-hidden rounded-full" style={{ background: "var(--line)" }}>
             <div
-              className="hud-fill h-full rounded-full transition-all"
+              className="h-full rounded-full transition-all"
               style={{ width: `${progress.total ? (progress.done / progress.total) * 100 : 0}%`, background: "var(--neon)", boxShadow: "var(--glow)" }}
             />
           </div>
