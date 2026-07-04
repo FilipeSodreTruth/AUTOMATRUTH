@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { AppShell } from "@/components/AppShell";
+import { Kicker } from "@/components/hud";
 import { ProductReviewTable } from "@/components/ProductReviewTable";
 import { ProductSheetEditor } from "@/components/ProductSheetEditor";
 import { getCurrentProject } from "@/lib/project-context";
@@ -50,18 +51,45 @@ export default async function ProductsPage({ searchParams }: { searchParams: Pro
     <AppShell>
       <div className="mb-6 flex items-start justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-bold">Produtos</h1>
-          <p className="mt-1 text-sm text-slate-600">
+          <Kicker>PRODUTOS</Kicker>
+          <h1 className="mt-1 text-2xl font-bold" style={{ color: "var(--ink)" }}>Produtos</h1>
+          <p className="mt-1 text-sm" style={{ color: "var(--muted)" }}>
             {isSheet ? "Edição rápida em planilha (SKU, GTIN, marca, NCM, preço, estoque). Salva ao sair da célula." : "Revise produto por produto com rastreabilidade de decisoes."}
           </p>
         </div>
-        <div className="inline-flex shrink-0 rounded-lg border border-slate-200 bg-white p-1 text-sm font-medium">
-          <Link href={qs({ view: "" })} className={`rounded-md px-3 py-1.5 ${!isSheet ? "bg-slate-900 text-white" : "text-slate-600 hover:bg-slate-50"}`}>Tabela</Link>
-          <Link href={qs({ view: "sheet" })} className={`rounded-md px-3 py-1.5 ${isSheet ? "bg-slate-900 text-white" : "text-slate-600 hover:bg-slate-50"}`}>Editar em planilha</Link>
+        <div className="inline-flex shrink-0 rounded-[10px] border p-1 text-sm font-medium" style={{ borderColor: "var(--line)", background: "var(--panel)" }}>
+          <Link
+            href={qs({ view: "" })}
+            className="rounded-[8px] px-3 py-1.5 transition-colors hover:bg-[color:var(--line)]"
+            style={!isSheet ? { background: "var(--neon)", color: "#000" } : { color: "var(--muted)" }}
+          >
+            Tabela
+          </Link>
+          <Link
+            href={qs({ view: "sheet" })}
+            className="rounded-[8px] px-3 py-1.5 transition-colors hover:bg-[color:var(--line)]"
+            style={isSheet ? { background: "var(--neon)", color: "#000" } : { color: "var(--muted)" }}
+          >
+            Editar em planilha
+          </Link>
         </div>
       </div>
       <div className="mb-4 flex flex-wrap gap-2">
-        {filters.map(([label, value]) => <Link key={label} className="rounded-full border border-slate-200 bg-white px-3 py-2 text-sm font-medium hover:bg-slate-50" href={qs({ filter: value })}>{label}</Link>)}
+        {filters.map(([label, value]) => {
+          const active = (filter ?? "") === value;
+          return (
+            <Link
+              key={label}
+              href={qs({ filter: value })}
+              className="rounded-full border px-3 py-2 text-sm font-medium transition-colors hover:bg-[color:var(--line)]"
+              style={active
+                ? { borderColor: "color-mix(in srgb, var(--neon) 30%, transparent)", background: "color-mix(in srgb, var(--neon) 14%, transparent)", color: "var(--green-text)" }
+                : { borderColor: "var(--line)", background: "var(--panel)", color: "var(--ink)" }}
+            >
+              {label}
+            </Link>
+          );
+        })}
       </div>
       {isSheet ? (
         <ProductSheetEditor

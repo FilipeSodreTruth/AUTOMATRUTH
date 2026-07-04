@@ -7,6 +7,17 @@ export function scoreTone(value: number, highMin = 85, mediumMin = 65): "ok" | "
   return "danger";
 }
 
+// Status do fluxo de produto (StatusBadge/Badges.tsx) -> tom discreto do Chip.
+// Mesma classificacao de cores da StatusBadge, so que mapeada para ok/warn/info/danger/muted.
+export function productStatusTone(status: string): Tone {
+  if (["pending_review", "reviewing", "ai_pending"].includes(status)) return "warn";
+  if (["confirmed", "visual_reference", "partial_reference", "manual_source", "ai_generated"].includes(status)) return "info";
+  if (["ignored_ml", "variation_no_ml"].includes(status)) return "muted";
+  if (["ai_approved", "ready_to_export", "exported"].includes(status)) return "ok";
+  if (["ai_rejected", "export_error", "prohibited"].includes(status)) return "danger";
+  return "muted";
+}
+
 // Pontos "x,y x,y ..." p/ <polyline> SVG. Maior valor no topo (y menor). Vazio -> "".
 export function sparklinePoints(values: number[], w = 100, h = 20): string {
   if (!values.length) return "";
