@@ -2,8 +2,10 @@
 
 import { useState } from "react";
 import { Check, ChevronDown, ChevronRight, Copy, ExternalLink, ImageOff, PiggyBank, Truck } from "lucide-react";
-import { Card } from "@/components/ui";
+import { Chip, Panel } from "@/components/hud";
+import { Button } from "@/components/ui";
 import { money } from "@/lib/utils";
+import type { Tone } from "@/lib/hud";
 
 type RankingListing = {
   itemId?: string | null;
@@ -36,6 +38,9 @@ type Opportunity = { price: number; freeShippingMandatory: boolean; classico: Fe
 
 const LISTING_TYPE_LABELS: Record<string, string> = { gold_pro: "Premium", gold_special: "Classico", gold: "Ouro" };
 
+// Podio: top-3 ganha destaque de vitrine (Panel showcase + tom de Chip diferenciado).
+const PODIUM_TONE: Record<number, Tone> = { 1: "ok", 2: "info", 3: "warn" };
+
 export function RankingProductCard({ item, position }: { item: RankingItem; position: number }) {
   const [copied, setCopied] = useState(false);
   const [showListings, setShowListings] = useState(false);
@@ -43,6 +48,7 @@ export function RankingProductCard({ item, position }: { item: RankingItem; posi
   const [oppLoading, setOppLoading] = useState(false);
   const [oppError, setOppError] = useState<string | null>(null);
   const listings = (item.listings ?? []).filter((listing) => listing.permalink);
+  const isPodium = position <= 3;
 
   async function calcOpportunity() {
     if (!item.categoryId || item.priceMedian == null) return;
@@ -82,43 +88,51 @@ export function RankingProductCard({ item, position }: { item: RankingItem; posi
   }
 
   return (
-    <Card className="overflow-hidden">
-      <div className="aspect-square bg-slate-100">
+    <Panel variant={isPodium ? "showcase" : "flat"} className={isPodium ? "hud-rise overflow-hidden" : "overflow-hidden"}>
+      <div className="relative aspect-square" style={{ background: "var(--line)" }}>
+        <div className="absolute left-2 top-2 z-10">
+          <Chip tone={PODIUM_TONE[position] ?? "muted"}>#{position}</Chip>
+        </div>
         {image ? (
           // eslint-disable-next-line @next/next/no-img-element
           <img src={image} alt="" className="h-full w-full object-contain" />
         ) : (
-          <div className="flex h-full items-center justify-center"><ImageOff className="text-slate-400" /></div>
+          <div className="flex h-full items-center justify-center"><ImageOff style={{ color: "var(--muted)" }} /></div>
         )}
       </div>
       <div className="p-4">
-        <p className="mb-2 text-xs font-bold text-slate-500">#{position}</p>
-        <h3 className="line-clamp-2 text-sm font-semibold">{name}</h3>
-        <p className="mt-2 text-sm font-medium">
+        <h3 className="line-clamp-2 text-sm font-semibold" style={{ color: "var(--ink)" }}>{name}</h3>
+        <p className="mt-2 font-mono text-sm font-bold" style={{ color: "var(--ink)" }}>
           {median != null ? money(median) : "Sem preco"}
-          {min != null && max != null && <span className="ml-1 text-xs font-normal text-slate-500">({money(min)}–{money(max)})</span>}
+          {min != null && max != null && (
+            <span className="ml-1 font-mono text-xs font-normal" style={{ color: "var(--muted)" }}>({money(min)}–{money(max)})</span>
+          )}
         </p>
-        <p className="mt-1 text-xs text-slate-500">
+        <p className="mt-1 text-xs" style={{ color: "var(--muted)" }}>
           {item.brand ?? "-"}
           {item.sellers ? ` · ${item.sellers} anuncio(s)` : ""}
         </p>
         {item.kind === "seller" && (
-          <p className="mt-1 text-[11px] text-slate-400">Produto de vendedor (sem pagina de catalogo) — o ML nao expoe preco/concorrentes/link deste tipo.</p>
+          <p className="mt-1 text-[11px]" style={{ color: "var(--muted)" }}>Produto de vendedor (sem pagina de catalogo) — o ML nao expoe preco/concorrentes/link deste tipo.</p>
         )}
         <div className="mt-3 flex flex-wrap gap-2">
-          <button
-            onClick={copyReference}
-            className="inline-flex items-center gap-1 rounded-md bg-slate-900 px-3 py-2 text-xs font-medium text-white hover:bg-slate-800"
-          >
+          <Button onClick={copyReference} variant="primary" className="h-8 px-3 text-xs">
             {copied ? <><Check size={14} /> Copiado</> : <><Copy size={14} /> Copiar referencia</>}
-          </button>
+          </Button>
           {item.permalink ? (
-            <a className="inline-flex items-center gap-1 rounded-md border px-3 py-2 text-xs font-medium hover:bg-slate-50" href={item.permalink} target="_blank" rel="noreferrer">
+            <a
+              className="focus-ring inline-flex items-center gap-1 rounded-md border px-3 py-2 text-xs font-medium hover:bg-[var(--line)]"
+              style={{ borderColor: "var(--line)", color: "var(--ink)" }}
+              href={item.permalink}
+              target="_blank"
+              rel="noreferrer"
+            >
               <ExternalLink size={14} /> Ver no ML
             </a>
           ) : (
             <a
-              className="inline-flex items-center gap-1 rounded-md border px-3 py-2 text-xs font-medium hover:bg-slate-50"
+              className="focus-ring inline-flex items-center gap-1 rounded-md border px-3 py-2 text-xs font-medium hover:bg-[var(--line)]"
+              style={{ borderColor: "var(--line)", color: "var(--ink)" }}
               href={`https://lista.mercadolivre.com.br/${encodeURIComponent((name || "").trim().replace(/\s+/g, "-"))}`}
               target="_blank"
               rel="noreferrer"
@@ -130,22 +144,26 @@ export function RankingProductCard({ item, position }: { item: RankingItem; posi
 
         {/* Oportunidade: quanto sobra depois das taxas do ML */}
         {item.categoryId && item.priceMedian != null && (
-          <div className="mt-3 border-t border-slate-100 pt-2">
+          <div className="mt-3 border-t pt-2" style={{ borderColor: "var(--line)" }}>
             {!opp && !oppLoading && (
-              <button onClick={calcOpportunity} className="inline-flex items-center gap-1 text-xs font-medium text-slate-700 hover:text-slate-900">
+              <button
+                onClick={calcOpportunity}
+                className="inline-flex items-center gap-1 text-xs font-medium hover:text-[var(--ink)]"
+                style={{ color: "var(--muted)" }}
+              >
                 <PiggyBank size={14} /> Quanto sobra? (taxas do ML)
               </button>
             )}
-            {oppLoading && <p className="text-xs text-slate-500">Calculando taxas e custo de envio...</p>}
-            {oppError && <p className="text-xs text-red-600">{oppError}</p>}
+            {oppLoading && <p className="text-xs" style={{ color: "var(--muted)" }}>Calculando taxas e custo de envio...</p>}
+            {oppError && <p className="text-xs" style={{ color: "var(--danger)" }}>{oppError}</p>}
             {opp && (
               <div className="text-xs">
-                <p className="text-slate-500">Vendendo a {money(opp.price)}, depois da comissao do ML voce fica com:</p>
-                <div className="mt-1 flex gap-3">
-                  <span>Classico <b className="text-emerald-700">{money(opp.classico?.net)}</b> <span className="text-slate-400">({opp.classico?.percentage}%)</span></span>
-                  <span>Premium <b className="text-emerald-700">{money(opp.premium?.net)}</b> <span className="text-slate-400">({opp.premium?.percentage}%)</span></span>
+                <p style={{ color: "var(--muted)" }}>Vendendo a {money(opp.price)}, depois da comissao do ML voce fica com:</p>
+                <div className="mt-1 flex gap-3 font-mono">
+                  <span style={{ color: "var(--muted)" }}>Classico <b style={{ color: "var(--ok)" }}>{money(opp.classico?.net)}</b> <span>({opp.classico?.percentage}%)</span></span>
+                  <span style={{ color: "var(--muted)" }}>Premium <b style={{ color: "var(--ok)" }}>{money(opp.premium?.net)}</b> <span>({opp.premium?.percentage}%)</span></span>
                 </div>
-                <p className="mt-1 text-[11px] text-slate-400">
+                <p className="mt-1 text-[11px]" style={{ color: "var(--muted)" }}>
                   Espaco p/ seu CUSTO + envio + lucro. {opp.freeShippingMandatory ? "Frete gratis obrigatorio (≥R$79): desconte o custo de envio." : ""} {item.sellers ?? 0} concorrente(s).
                 </p>
               </div>
@@ -154,10 +172,11 @@ export function RankingProductCard({ item, position }: { item: RankingItem; posi
         )}
 
         {listings.length > 0 && (
-          <div className="mt-3 border-t border-slate-100 pt-2">
+          <div className="mt-3 border-t pt-2" style={{ borderColor: "var(--line)" }}>
             <button
               onClick={() => setShowListings((value) => !value)}
-              className="inline-flex items-center gap-1 text-xs font-medium text-slate-600 hover:text-slate-900"
+              className="inline-flex items-center gap-1 text-xs font-medium hover:text-[var(--ink)]"
+              style={{ color: "var(--muted)" }}
             >
               {showListings ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
               Ver {listings.length} anuncio(s)
@@ -170,14 +189,14 @@ export function RankingProductCard({ item, position }: { item: RankingItem; posi
                       href={listing.permalink ?? "#"}
                       target="_blank"
                       rel="noreferrer"
-                      className="flex items-center gap-2 rounded-md px-2 py-1 text-xs hover:bg-slate-50"
+                      className="flex items-center gap-2 rounded-md px-2 py-1 text-xs hover:bg-[var(--line)]"
                     >
-                      <span className="font-semibold text-slate-900">{money(listing.price ?? null)}</span>
-                      {listing.freeShipping && <Truck size={12} className="text-emerald-600" />}
+                      <span className="font-mono font-semibold" style={{ color: "var(--ink)" }}>{money(listing.price ?? null)}</span>
+                      {listing.freeShipping && <Truck size={12} style={{ color: "var(--ok)" }} />}
                       {listing.listingType && (
-                        <span className="text-[10px] text-slate-400">{LISTING_TYPE_LABELS[listing.listingType] ?? listing.listingType}</span>
+                        <span className="text-[10px]" style={{ color: "var(--muted)" }}>{LISTING_TYPE_LABELS[listing.listingType] ?? listing.listingType}</span>
                       )}
-                      <ExternalLink size={12} className="ml-auto text-slate-400" />
+                      <ExternalLink size={12} className="ml-auto" style={{ color: "var(--muted)" }} />
                     </a>
                   </li>
                 ))}
@@ -186,6 +205,6 @@ export function RankingProductCard({ item, position }: { item: RankingItem; posi
           </div>
         )}
       </div>
-    </Card>
+    </Panel>
   );
 }
