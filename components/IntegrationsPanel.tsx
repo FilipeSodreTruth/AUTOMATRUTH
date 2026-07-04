@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { Link2, Loader2, RefreshCw } from "lucide-react";
-import { Card } from "@/components/ui";
+import { Chip, Panel } from "@/components/hud";
 
 interface ConnState {
   loading: boolean;
@@ -35,45 +35,52 @@ export function IntegrationsPanel() {
   }, []);
 
   return (
-    <Card className="p-5">
+    <Panel variant="flat" className="p-5">
       <div className="mb-1 flex items-center gap-2">
-        <Link2 size={18} className="text-slate-500" />
-        <h2 className="text-base font-semibold">Integracoes</h2>
+        <Link2 size={18} style={{ color: "var(--muted)" }} />
+        <h2 className="text-base font-semibold" style={{ color: "var(--ink)" }}>Integracoes</h2>
       </div>
-      <p className="mb-4 text-sm text-slate-600">
+      <p className="mb-4 text-sm" style={{ color: "var(--muted)" }}>
         Conecte a conta uma vez; o token renova sozinho. O Bling e configurado por projeto (painel abaixo).
       </p>
       <div className="grid gap-3 sm:grid-cols-2">
         <Row name="Mercado Livre" state={ml} startUrl="/api/ml/oauth/start" />
       </div>
-      <button onClick={load} className="mt-3 inline-flex items-center gap-1.5 text-xs font-medium text-slate-500 hover:text-slate-800">
+      <button
+        onClick={load}
+        className="mt-3 inline-flex items-center gap-1.5 text-xs font-medium hover:underline"
+        style={{ color: "var(--muted)" }}
+      >
         <RefreshCw size={13} /> Atualizar status
       </button>
-    </Card>
+    </Panel>
   );
 }
 
 function Row({ name, state, startUrl }: { name: string; state: ConnState; startUrl: string }) {
   return (
-    <div className="flex items-center justify-between rounded-md border border-slate-200 px-4 py-3">
+    <div className="flex items-center justify-between rounded-md border px-4 py-3" style={{ borderColor: "var(--line)" }}>
       <div>
         <div className="flex items-center gap-2">
-          <span className="font-medium text-slate-900">{name}</span>
+          <span className="font-medium" style={{ color: "var(--ink)" }}>{name}</span>
           {state.loading ? (
-            <Loader2 size={13} className="animate-spin text-slate-400" />
+            <Loader2 size={13} className="animate-spin" style={{ color: "var(--muted)" }} />
           ) : state.connected ? (
-            <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-xs font-semibold text-emerald-700">Conectado</span>
+            <Chip tone="ok">Conectado</Chip>
           ) : (
-            <span className="rounded-full bg-slate-100 px-2 py-0.5 text-xs font-semibold text-slate-600">Nao conectado</span>
+            <Chip tone="muted">Nao conectado</Chip>
           )}
         </div>
-        {state.detail && <p className="mt-0.5 text-xs text-slate-500">{state.detail}</p>}
+        {state.detail && <p className="mt-0.5 text-xs" style={{ color: "var(--muted)" }}>{state.detail}</p>}
       </div>
       <a
         href={startUrl}
-        className={`inline-flex h-9 items-center gap-1.5 rounded-md px-3 text-sm font-medium ${
-          state.connected ? "border border-slate-200 text-slate-700 hover:bg-slate-50" : "bg-slate-900 text-white hover:bg-slate-800"
-        }`}
+        className="focus-ring inline-flex h-9 items-center gap-1.5 rounded-md px-3 text-sm font-medium transition"
+        style={
+          state.connected
+            ? { border: "1px solid var(--line)", color: "var(--ink)" }
+            : { background: "var(--neon)", color: "#000" }
+        }
       >
         <Link2 size={14} /> {state.connected ? "Reconectar" : "Conectar"}
       </a>

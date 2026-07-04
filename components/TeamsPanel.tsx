@@ -3,7 +3,8 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { Trash2, Users2 } from "lucide-react";
-import { Button, Card, Input } from "@/components/ui";
+import { Chip, Panel } from "@/components/hud";
+import { Button, Input } from "@/components/ui";
 
 export type TeamRow = {
   id: string;
@@ -77,17 +78,17 @@ export function TeamsPanel({ teams }: { teams: TeamRow[] }) {
   }
 
   return (
-    <Card className="p-5">
+    <Panel variant="flat" className="p-5">
       <div className="mb-4 flex items-center gap-2">
-        <Users2 size={18} />
-        <h2 className="text-base font-semibold">Times e chaves OpenAI</h2>
+        <Users2 size={18} style={{ color: "var(--muted)" }} />
+        <h2 className="text-base font-semibold" style={{ color: "var(--ink)" }}>Times e chaves OpenAI</h2>
       </div>
-      <p className="mb-4 text-sm text-slate-600">
+      <p className="mb-4 text-sm" style={{ color: "var(--muted)" }}>
         Cada time usa uma conta OpenAI propria. A chave fica numa env do servidor (ex.: <code>TEAM_1_KEY</code>);
         aqui voce cadastra so o NOME da env. O worker roda uma lane por time.
       </p>
 
-      <div className="mb-5 grid gap-3 rounded-md border border-slate-200 bg-slate-50 p-4 sm:grid-cols-[2fr_2fr_auto]">
+      <div className="mb-5 grid gap-3 rounded-md border p-4 sm:grid-cols-[2fr_2fr_auto]" style={{ borderColor: "var(--line)", background: "var(--bg)" }}>
         <Input value={name} onChange={(e) => setName(e.target.value)} placeholder="Nome do time (ex.: Time 1)" />
         <Input value={keyEnvVar} onChange={(e) => setKeyEnvVar(e.target.value)} placeholder="Env da chave (ex.: TEAM_1_KEY)" />
         <Button onClick={createTeam} disabled={creating || !name.trim() || !keyEnvVar.trim()}>
@@ -95,49 +96,51 @@ export function TeamsPanel({ teams }: { teams: TeamRow[] }) {
         </Button>
       </div>
 
-      <table className="w-full text-left text-sm">
-        <thead className="text-xs uppercase text-slate-500">
-          <tr>
-            <th className="py-2">Nome</th>
-            <th className="py-2">Env da chave</th>
-            <th className="py-2">Chave no servidor</th>
-            <th className="py-2">Membros</th>
-            <th className="py-2 text-right">Acoes</th>
-          </tr>
-        </thead>
-        <tbody className="divide-y divide-slate-100">
-          {teams.map((t) => (
-            <tr key={t.id} className={t.active ? "" : "opacity-50"}>
-              <td className="py-2.5 font-medium text-slate-900">{t.name}</td>
-              <td className="py-2.5 font-mono text-xs text-slate-600">{t.keyEnvVar}</td>
-              <td className="py-2.5">
-                {t.keyPresent
-                  ? <span className="rounded-full bg-emerald-100 px-2.5 py-1 text-xs font-semibold text-emerald-700">✓ presente</span>
-                  : <span className="rounded-full bg-red-100 px-2.5 py-1 text-xs font-semibold text-red-700">✗ ausente</span>}
-              </td>
-              <td className="py-2.5 text-slate-600">{t.members}</td>
-              <td className="py-2.5 text-right">
-                <div className="inline-flex gap-2">
-                  <Button variant="ghost" className="h-8 px-3 text-xs" disabled={busyId === t.id}
-                    onClick={() => patchTeam(t.id, { active: !t.active })}>
-                    {t.active ? "Desativar" : "Ativar"}
-                  </Button>
-                  <Button variant="ghost" className="h-8 px-3 text-xs text-red-600" disabled={busyId === t.id}
-                    onClick={() => deleteTeam(t.id, t.name)}>
-                    <Trash2 size={13} /> Excluir
-                  </Button>
-                </div>
-              </td>
+      <div className="overflow-x-auto">
+        <table className="w-full text-left text-sm">
+          <thead className="text-xs uppercase" style={{ color: "var(--muted)" }}>
+            <tr>
+              <th className="py-2">Nome</th>
+              <th className="py-2">Env da chave</th>
+              <th className="py-2">Chave no servidor</th>
+              <th className="py-2">Membros</th>
+              <th className="py-2 text-right">Acoes</th>
             </tr>
-          ))}
-          {!teams.length && (
-            <tr><td colSpan={5} className="py-4 text-center text-slate-400">Nenhum time ainda.</td></tr>
-          )}
-        </tbody>
-      </table>
+          </thead>
+          <tbody className="divide-y" style={{ borderColor: "var(--line)" }}>
+            {teams.map((t) => (
+              <tr key={t.id} className="border-t" style={{ borderColor: "var(--line)", opacity: t.active ? 1 : 0.5 }}>
+                <td className="py-2.5 font-medium" style={{ color: "var(--ink)" }}>{t.name}</td>
+                <td className="py-2.5 font-mono text-xs" style={{ color: "var(--muted)" }}>{t.keyEnvVar}</td>
+                <td className="py-2.5">
+                  {t.keyPresent
+                    ? <Chip tone="ok">✓ presente</Chip>
+                    : <Chip tone="danger">✗ ausente</Chip>}
+                </td>
+                <td className="py-2.5" style={{ color: "var(--muted)" }}>{t.members}</td>
+                <td className="py-2.5 text-right">
+                  <div className="inline-flex gap-2">
+                    <Button variant="ghost" className="h-8 px-3 text-xs" disabled={busyId === t.id}
+                      onClick={() => patchTeam(t.id, { active: !t.active })}>
+                      {t.active ? "Desativar" : "Ativar"}
+                    </Button>
+                    <Button variant="ghost" className="h-8 px-3 text-xs" style={{ color: "var(--danger)" }} disabled={busyId === t.id}
+                      onClick={() => deleteTeam(t.id, t.name)}>
+                      <Trash2 size={13} /> Excluir
+                    </Button>
+                  </div>
+                </td>
+              </tr>
+            ))}
+            {!teams.length && (
+              <tr><td colSpan={5} className="py-4 text-center" style={{ color: "var(--muted)" }}>Nenhum time ainda.</td></tr>
+            )}
+          </tbody>
+        </table>
+      </div>
       {message && (
-        <p className={message.type === "error" ? "mt-3 text-sm font-medium text-red-700" : "mt-3 text-sm font-medium text-emerald-700"}>{message.text}</p>
+        <p className="mt-3 text-sm font-medium" style={{ color: message.type === "error" ? "var(--danger)" : "var(--ok)" }}>{message.text}</p>
       )}
-    </Card>
+    </Panel>
   );
 }
