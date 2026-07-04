@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { Check, Images } from "lucide-react";
-import { Card } from "@/components/ui";
+import { Panel } from "@/components/hud";
 
 // Seletor das fotos do anuncio que vao para a IA como referencia (antes de gerar
 // as imagens). Por padrao todas estao selecionadas; o usuario desmarca as que nao
@@ -62,12 +62,12 @@ export function ReferencePhotoPicker({
   const allSelected = selected.length === photos.length;
 
   return (
-    <Card className="p-5">
+    <Panel variant="flat" className="p-5">
       <div className="mb-1 flex items-center gap-2">
-        <Images size={18} className="text-slate-500" />
-        <h2 className="text-base font-semibold">Fotos de referencia para a IA</h2>
+        <Images size={18} style={{ color: "var(--muted)" }} />
+        <h2 className="text-base font-semibold" style={{ color: "var(--ink)" }}>Fotos de referencia para a IA</h2>
       </div>
-      <p className="mb-3 text-sm text-slate-600">
+      <p className="mb-3 text-sm" style={{ color: "var(--muted)" }}>
         Escolha quais fotos do anuncio a IA usa de referencia para gerar as imagens. Clique para marcar/desmarcar.
       </p>
 
@@ -80,14 +80,16 @@ export function ReferencePhotoPicker({
               key={url}
               onClick={() => toggle(url)}
               title={isSelected ? "Selecionada (clique para remover)" : "Clique para usar de referencia"}
-              className={`group relative aspect-square overflow-hidden rounded-md border-2 transition-colors ${
-                isSelected ? "border-emerald-500" : "border-slate-200 opacity-50 hover:opacity-90"
-              }`}
+              className="group relative aspect-square overflow-hidden rounded-md border-2 transition-colors"
+              style={isSelected ? { borderColor: "var(--ok)" } : { borderColor: "var(--line)", opacity: 0.5 }}
             >
               {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src={url} alt="" className="h-full w-full object-contain bg-white" />
+              <img src={url} alt="" className="h-full w-full bg-white object-contain" />
               {isSelected && (
-                <span className="absolute right-1 top-1 inline-flex h-5 w-5 items-center justify-center rounded-full bg-emerald-500 text-white shadow">
+                <span
+                  className="absolute right-1 top-1 inline-flex h-5 w-5 items-center justify-center rounded-full shadow"
+                  style={{ background: "var(--panel)", color: "var(--ok)" }}
+                >
                   <Check size={13} />
                 </span>
               )}
@@ -97,18 +99,18 @@ export function ReferencePhotoPicker({
       </div>
 
       <div className="mt-3 flex items-center gap-3 text-xs">
-        <span className="text-slate-600">
+        <span style={{ color: "var(--muted)" }}>
           {selected.length} de {photos.length} foto(s) selecionada(s){allSelected ? " (todas)" : ""}
         </span>
         {!allSelected && (
-          <button type="button" onClick={selectAll} className="font-medium text-blue-700 hover:underline">
+          <button type="button" onClick={selectAll} className="font-medium hover:underline" style={{ color: "var(--info)" }}>
             Selecionar todas
           </button>
         )}
-        {status === "saving" && <span className="text-slate-400">salvando…</span>}
-        {status === "saved" && <span className="text-emerald-600">selecao salva</span>}
-        {status === "error" && <span className="text-red-600">erro ao salvar</span>}
+        {status === "saving" && <span style={{ color: "var(--muted)" }}>salvando…</span>}
+        {status === "saved" && <span style={{ color: "var(--ok)" }}>selecao salva</span>}
+        {status === "error" && <span style={{ color: "var(--danger)" }}>erro ao salvar</span>}
       </div>
-    </Card>
+    </Panel>
   );
 }

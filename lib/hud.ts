@@ -18,6 +18,14 @@ export function productStatusTone(status: string): Tone {
   return "muted";
 }
 
+// Nivel de confianca (ConfidenceBadge/Badges.tsx) -> tom discreto do Chip.
+export function confidenceTone(level?: string | null): Tone {
+  if (level === "alta" || level === "high") return "ok";
+  if (level === "media" || level === "medium") return "warn";
+  if (level === "baixa" || level === "low") return "danger";
+  return "muted";
+}
+
 // Pontos "x,y x,y ..." p/ <polyline> SVG. Maior valor no topo (y menor). Vazio -> "".
 export function sparklinePoints(values: number[], w = 100, h = 20): string {
   if (!values.length) return "";

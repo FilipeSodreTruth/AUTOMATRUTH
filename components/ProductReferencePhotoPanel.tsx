@@ -3,7 +3,8 @@
 import { useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { ImageUp, Loader2, Trash2 } from "lucide-react";
-import { Button, Card, Input } from "@/components/ui";
+import { Panel } from "@/components/hud";
+import { Button, Input } from "@/components/ui";
 
 // Foto de referencia manual para produto SEM anuncio do ML: upload de arquivo ou
 // link de foto. Com ela, o robo de imagens consegue gerar as 4 fotos mesmo sem
@@ -91,14 +92,14 @@ export function ProductReferencePhotoPanel({
   }
 
   return (
-    <Card className="p-5">
+    <Panel variant="flat" className="p-5">
       <div className="mb-1 flex items-center gap-2">
-        <ImageUp size={18} className="text-slate-500" />
-        <h2 className="text-base font-semibold">
+        <ImageUp size={18} style={{ color: "var(--muted)" }} />
+        <h2 className="text-base font-semibold" style={{ color: "var(--ink)" }}>
           {forCopy ? "Foto do produto" : "Foto de referencia (produto sem anuncio)"}
         </h2>
       </div>
-      <p className="mb-3 text-sm text-slate-600">
+      <p className="mb-3 text-sm" style={{ color: "var(--muted)" }}>
         {forCopy
           ? "Sem anuncio do ML vinculado. Envie uma foto (ou cole um link) para a IA VER o produto e escrever uma descricao melhor - principalmente quando o titulo e curto. A mesma foto e reusada depois na aba Imagens."
           : "Este produto nao tem anuncio do ML vinculado. Envie uma foto (ou cole um link de foto) para o robo conseguir gerar as 4 imagens."}
@@ -107,8 +108,8 @@ export function ProductReferencePhotoPanel({
       {photo && (
         <div className="mb-3 flex items-center gap-3">
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src={photo} alt="referencia" className="h-20 w-20 rounded-md border border-slate-200 object-contain" />
-          <button onClick={remove} disabled={busy} className="inline-flex items-center gap-1 text-xs font-medium text-red-600 hover:underline">
+          <img src={photo} alt="referencia" className="h-20 w-20 rounded-md border object-contain" style={{ borderColor: "var(--line)" }} />
+          <button onClick={remove} disabled={busy} className="inline-flex items-center gap-1 text-xs font-medium hover:underline" style={{ color: "var(--danger)" }}>
             <Trash2 size={13} /> Remover
           </button>
         </div>
@@ -129,21 +130,24 @@ export function ProductReferencePhotoPanel({
         }}
         onDragLeave={() => setDragging(false)}
         onDrop={onDrop}
-        className={`mb-2 flex cursor-pointer flex-col items-center justify-center gap-1 rounded-md border-2 border-dashed px-4 py-6 text-center transition-colors ${
-          dragging ? "border-emerald-400 bg-emerald-50" : "border-slate-300 hover:border-slate-400 hover:bg-slate-50"
-        }`}
+        className="mb-2 flex cursor-pointer flex-col items-center justify-center gap-1 rounded-md border-2 border-dashed px-4 py-6 text-center transition-colors"
+        style={
+          dragging
+            ? { borderColor: "var(--ok)", background: "color-mix(in srgb, var(--ok) 10%, transparent)" }
+            : { borderColor: "var(--line)" }
+        }
       >
-        {busy ? <Loader2 size={18} className="animate-spin text-slate-500" /> : <ImageUp size={18} className="text-slate-500" />}
-        <span className="text-sm font-medium text-slate-700">Arraste a foto aqui ou clique para escolher</span>
-        <span className="text-xs text-slate-400">PNG, JPG ou WEBP</span>
+        {busy ? <Loader2 size={18} className="animate-spin" style={{ color: "var(--muted)" }} /> : <ImageUp size={18} style={{ color: "var(--muted)" }} />}
+        <span className="text-sm font-medium" style={{ color: "var(--ink)" }}>Arraste a foto aqui ou clique para escolher</span>
+        <span className="text-xs" style={{ color: "var(--muted)" }}>PNG, JPG ou WEBP</span>
       </div>
       <div className="flex flex-wrap items-center gap-2">
-        <span className="text-xs text-slate-400">ou cole um link:</span>
+        <span className="text-xs" style={{ color: "var(--muted)" }}>ou cole um link:</span>
         <Input value={url} onChange={(e) => setUrl(e.target.value)} placeholder="https://..." className="h-10 max-w-xs flex-1" />
         <Button variant="secondary" onClick={saveUrl} disabled={busy || !url.trim()}>Salvar link</Button>
       </div>
-      {error && <p className="mt-2 text-sm font-medium text-red-600">{error}</p>}
-      {photo && <p className="mt-2 text-xs text-emerald-600">Foto definida. O robo vai gerar as imagens na proxima rodada (precisa ter descricao gerada).</p>}
-    </Card>
+      {error && <p className="mt-2 text-sm font-medium" style={{ color: "var(--danger)" }}>{error}</p>}
+      {photo && <p className="mt-2 text-xs" style={{ color: "var(--ok)" }}>Foto definida. O robo vai gerar as imagens na proxima rodada (precisa ter descricao gerada).</p>}
+    </Panel>
   );
 }

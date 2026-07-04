@@ -1,17 +1,23 @@
 import { ProductReview, MercadoLivreCandidate } from "@prisma/client";
-import { ConfidenceBadge, ScoreBadge } from "@/components/Badges";
-import { Card } from "@/components/ui";
+import { scorePercent } from "@/components/Badges";
+import { Chip, Panel, Score } from "@/components/hud";
+import { confidenceTone } from "@/lib/hud";
 import { fromJsonString } from "@/lib/json";
+import { confidenceLabel } from "@/lib/utils";
 
 export function ScoreSafetyPanel({ product, candidate }: { product: ProductReview; candidate?: MercadoLivreCandidate | null }) {
   const source = candidate?.sourceType ?? "Nenhuma fonte confirmada";
+  const scoreValue = candidate?.score ?? product.scoreChosen;
+  const level = candidate?.confidenceLevel ?? product.confidenceLevel;
   const recommendation = recommendationFor(product.confidenceLevel, product.scoreChosen);
   return (
-    <Card className="p-5">
+    <Panel variant="flat" className="p-5">
       <div className="mb-4 flex flex-wrap items-center gap-2">
-        <h2 className="mr-auto text-base font-semibold">Score e seguranca</h2>
-        <ScoreBadge score={candidate?.score ?? product.scoreChosen} />
-        <ConfidenceBadge level={candidate?.confidenceLevel ?? product.confidenceLevel} />
+        <h2 className="mr-auto text-base font-semibold" style={{ color: "var(--ink)" }}>Score e seguranca</h2>
+        <span className="inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-xs font-semibold" style={{ borderColor: "var(--line)", color: "var(--muted)" }}>
+          Score {scoreValue === null || scoreValue === undefined ? "-" : <Score value={scorePercent(scoreValue)} />}{scoreValue === null || scoreValue === undefined ? "" : "%"}
+        </span>
+        <Chip tone={confidenceTone(level)}>{confidenceLabel(level)}</Chip>
       </div>
       <div className="grid gap-3 text-sm md:grid-cols-2">
         <Info title="Fonte escolhida" value={source} />
@@ -19,13 +25,20 @@ export function ScoreSafetyPanel({ product, candidate }: { product: ProductRevie
         <Info title="Conflitos" value={formatList(fromJsonString(candidate?.conflicts, []))} />
         <Info title="Avisos" value={formatList(fromJsonString(candidate?.warnings, []))} />
       </div>
-      <div className="mt-4 rounded-md border border-slate-200 bg-slate-50 p-3 text-sm font-medium text-slate-800">{recommendation}</div>
-    </Card>
+      <div className="mt-4 rounded-md border p-3 text-sm font-medium" style={{ borderColor: "var(--line)", background: "color-mix(in srgb, var(--line) 30%, transparent)", color: "var(--ink)" }}>
+        {recommendation}
+      </div>
+    </Panel>
   );
 }
 
 function Info({ title, value }: { title: string; value: string }) {
-  return <div><p className="text-xs font-semibold uppercase text-slate-500">{title}</p><p className="mt-1 text-slate-800">{value}</p></div>;
+  return (
+    <div>
+      <p className="text-xs font-semibold uppercase" style={{ color: "var(--muted)" }}>{title}</p>
+      <p className="mt-1" style={{ color: "var(--ink)" }}>{value}</p>
+    </div>
+  );
 }
 
 function formatList(value: unknown) {

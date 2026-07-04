@@ -3,7 +3,8 @@
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Chrome, Download, Link as LinkIcon, Search } from "lucide-react";
-import { Button, Card, Input } from "@/components/ui";
+import { Panel } from "@/components/hud";
+import { Button, Input } from "@/components/ui";
 
 // "Buscar fontes do produto": busca candidatos no ML por link e captura de um site
 // pela extensao. Fica na aba ANUNCIO. O "Texto manual para a IA" foi separado em
@@ -114,14 +115,17 @@ export function ManualMlLinkPanel({
   }
 
   return (
-    <Card className="p-5">
+    <Panel variant="flat" className="p-5">
       <div className="mb-4 flex items-start gap-3">
-        <div className="mt-0.5 inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-md bg-blue-50 text-blue-700">
+        <div
+          className="mt-0.5 inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-md"
+          style={{ background: "color-mix(in srgb, var(--info) 14%, transparent)", color: "var(--info)" }}
+        >
           <LinkIcon size={18} />
         </div>
         <div>
-          <h2 className="text-base font-semibold">Buscar fontes do produto</h2>
-          <p className="mt-1 text-sm text-slate-600">Use a busca do Mercado Livre para candidatos. Se a API bloquear, capture o anuncio de um site pela extensao.</p>
+          <h2 className="text-base font-semibold" style={{ color: "var(--ink)" }}>Buscar fontes do produto</h2>
+          <p className="mt-1 text-sm" style={{ color: "var(--muted)" }}>Use a busca do Mercado Livre para candidatos. Se a API bloquear, capture o anuncio de um site pela extensao.</p>
         </div>
       </div>
       <div className="flex flex-col gap-2 sm:flex-row">
@@ -134,28 +138,29 @@ export function ManualMlLinkPanel({
         <Button type="button" variant="secondary" onClick={startCapture} disabled={capturing}>
           <Chrome size={15} /> {capturing ? "Abrindo..." : "Capturar de um site (extensao)"}
         </Button>
-        <p className="text-xs text-slate-500">
+        <p className="text-xs" style={{ color: "var(--muted)" }}>
           Abre o link do produto (planilha ou campo acima) em outra aba; na extensao, clique no bloco com a descricao e ela salva como fonte. Sem link, abre uma busca pelo nome.
         </p>
       </div>
       {extInstalled === false && (
-        <div className="mt-2 rounded-md border border-amber-200 bg-amber-50 px-3 py-2">
-          <p className="text-xs font-medium text-amber-900">Extensao Truth Capture nao detectada neste navegador.</p>
+        <div className="mt-2 rounded-md border p-3" style={{ borderColor: "color-mix(in srgb, var(--warn) 35%, transparent)", background: "color-mix(in srgb, var(--warn) 10%, transparent)" }}>
+          <p className="text-xs font-medium" style={{ color: "var(--warn)" }}>Extensao Truth Capture nao detectada neste navegador.</p>
           <div className="mt-1.5 flex items-center gap-2">
             <a
               href="/api/extension/download"
-              className="inline-flex items-center gap-1.5 rounded-md bg-amber-600 px-2.5 py-1.5 text-xs font-semibold text-white hover:bg-amber-700"
+              className="inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1.5 text-xs font-semibold"
+              style={{ borderColor: "color-mix(in srgb, var(--warn) 45%, transparent)", background: "color-mix(in srgb, var(--warn) 16%, transparent)", color: "var(--warn)" }}
             >
               <Download size={14} /> Baixar extensao (.zip)
             </a>
-            <span className="text-xs text-amber-800">
+            <span className="text-xs" style={{ color: "var(--warn)" }}>
               Descompacte, abra <code>chrome://extensions</code>, ative o Modo do desenvolvedor e clique em &quot;Carregar sem compactacao&quot;.
             </span>
           </div>
         </div>
       )}
-      {message && <p className="mt-3 text-sm font-medium text-emerald-700">{message}</p>}
-      {error && <p className="mt-3 rounded-md bg-red-50 px-3 py-2 text-sm font-medium text-red-800">{error}</p>}
-    </Card>
+      {message && <p className="mt-3 text-sm font-medium" style={{ color: "var(--ok)" }}>{message}</p>}
+      {error && <p className="mt-3 rounded-md px-3 py-2 text-sm font-medium" style={{ background: "color-mix(in srgb, var(--danger) 12%, transparent)", color: "var(--danger)" }}>{error}</p>}
+    </Panel>
   );
 }

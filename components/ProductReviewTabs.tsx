@@ -36,7 +36,12 @@ export function ProductReviewTabs({
   return (
     <div className="space-y-4">
       {summary && (
-        <div className="rounded-[14px] border-2 border-emerald-300 bg-emerald-50/60 p-4">{summary}</div>
+        <div
+          className="rounded-[14px] border p-4"
+          style={{ borderColor: "color-mix(in srgb, var(--ok) 35%, transparent)", background: "color-mix(in srgb, var(--ok) 8%, var(--panel))" }}
+        >
+          {summary}
+        </div>
       )}
 
       {/* Barra de abas */}
@@ -49,18 +54,22 @@ export function ProductReviewTabs({
               type="button"
               onClick={() => setStage(tab.key)}
               aria-current={active ? "page" : undefined}
-              className={cn(
-                "inline-flex items-center gap-2 rounded-[10px] border px-4 py-2 text-sm font-medium transition-colors",
+              className="inline-flex items-center gap-2 rounded-[10px] border px-4 py-2 text-sm font-medium transition-colors"
+              style={
                 active
-                  ? "border-slate-900 bg-slate-900 text-white"
-                  : "border-slate-200 bg-white text-slate-600 hover:bg-slate-50"
-              )}
+                  ? { borderColor: "var(--neon)", background: "var(--neon)", color: "#000" }
+                  : { borderColor: "var(--line)", background: "var(--panel)", color: "var(--muted)" }
+              }
             >
               <span
-                className={cn(
-                  "flex h-5 w-5 items-center justify-center rounded-full text-xs font-bold",
-                  active ? "bg-white text-slate-900" : tab.done ? "bg-emerald-500 text-white" : "bg-slate-200 text-slate-600"
-                )}
+                className="flex h-5 w-5 items-center justify-center rounded-full text-xs font-bold"
+                style={
+                  active
+                    ? { background: "#000", color: "var(--neon)" }
+                    : tab.done
+                      ? { background: "color-mix(in srgb, var(--ok) 20%, transparent)", color: "var(--ok)" }
+                      : { background: "color-mix(in srgb, var(--line) 70%, transparent)", color: "var(--muted)" }
+                }
               >
                 {tab.done && !active ? <Check size={12} /> : index + 1}
               </span>

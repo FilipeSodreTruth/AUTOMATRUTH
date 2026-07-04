@@ -3,7 +3,8 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { Loader2, Sparkles, Wand2 } from "lucide-react";
-import { Button, Card } from "@/components/ui";
+import { Panel } from "@/components/hud";
+import { Button } from "@/components/ui";
 
 interface Proposal {
   key: string;
@@ -85,7 +86,7 @@ export function EnrichMissingPanel({ productId, bare = false, compact = false }:
   const proposalsBlock = proposals && proposals.length > 0 && (
     <div className="space-y-2">
       {proposals.map((p) => (
-        <label key={p.key} className="flex items-center gap-3 rounded-md border border-slate-200 px-3 py-2">
+        <label key={p.key} className="flex items-center gap-3 rounded-md border px-3 py-2" style={{ borderColor: "var(--line)" }}>
           <input
             type="checkbox"
             checked={checked[p.key] ?? false}
@@ -93,12 +94,12 @@ export function EnrichMissingPanel({ productId, bare = false, compact = false }:
             className="h-4 w-4"
           />
           <span className="flex-1 text-sm">
-            <span className="font-medium text-slate-800">{p.label}:</span> <span className="text-slate-900">{p.value}</span>
+            <span className="font-medium" style={{ color: "var(--ink)" }}>{p.label}:</span> <span style={{ color: "var(--ink)" }}>{p.value}</span>
           </span>
           {p.source === "anuncio" ? (
-            <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-xs font-semibold text-emerald-700">do anuncio</span>
+            <span className="rounded-full px-2 py-0.5 text-xs font-semibold" style={{ background: "color-mix(in srgb, var(--ok) 14%, transparent)", color: "var(--ok)" }}>do anuncio</span>
           ) : (
-            <span className="rounded-full bg-amber-50 px-2 py-0.5 text-xs font-semibold text-amber-700">~ estimado (IA)</span>
+            <span className="rounded-full px-2 py-0.5 text-xs font-semibold" style={{ background: "color-mix(in srgb, var(--warn) 14%, transparent)", color: "var(--warn)" }}>~ estimado (IA)</span>
           )}
         </label>
       ))}
@@ -115,8 +116,8 @@ export function EnrichMissingPanel({ productId, bare = false, compact = false }:
 
   const messages = (
     <>
-      {message && <p className="mt-2 text-sm font-medium text-emerald-700">{message}</p>}
-      {error && <p className="mt-2 text-sm font-medium text-red-600">{error}</p>}
+      {message && <p className="mt-2 text-sm font-medium" style={{ color: "var(--ok)" }}>{message}</p>}
+      {error && <p className="mt-2 text-sm font-medium" style={{ color: "var(--danger)" }}>{error}</p>}
     </>
   );
 
@@ -137,11 +138,11 @@ export function EnrichMissingPanel({ productId, bare = false, compact = false }:
     <>
       {!bare && (
         <div className="mb-1 flex items-center gap-2">
-          <Wand2 size={18} className="text-slate-500" />
-          <h2 className="text-base font-semibold">Preencher dados faltantes</h2>
+          <Wand2 size={18} style={{ color: "var(--muted)" }} />
+          <h2 className="text-base font-semibold" style={{ color: "var(--ink)" }}>Preencher dados faltantes</h2>
         </div>
       )}
-      <p className="mb-3 text-sm text-slate-600">
+      <p className="mb-3 text-sm" style={{ color: "var(--muted)" }}>
         Completa campos vazios da planilha (peso, medidas, NCM, marca...) a partir da ficha do anuncio casado; o que faltar, a IA estima
         (marcado como <span className="font-medium">estimado</span>). Nao sobrescreve o que ja esta preenchido.
       </p>
@@ -151,5 +152,5 @@ export function EnrichMissingPanel({ productId, bare = false, compact = false }:
     </>
   );
 
-  return bare ? <div>{content}</div> : <Card className="p-5">{content}</Card>;
+  return bare ? <div>{content}</div> : <Panel variant="flat" className="p-5">{content}</Panel>;
 }
