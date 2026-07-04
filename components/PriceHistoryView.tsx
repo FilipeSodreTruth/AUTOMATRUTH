@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { TrendingDown, TrendingUp, Minus } from "lucide-react";
-import { Card } from "@/components/ui";
+import { Panel } from "@/components/hud";
 import { money, shortDate } from "@/lib/utils";
 
 type Point = { day: string; min: number; median: number | null; count: number };
@@ -38,23 +38,23 @@ export function PriceHistoryView() {
     };
   }, []);
 
-  if (loading) return <Card className="p-8 text-center text-sm text-slate-500">Carregando historico...</Card>;
-  if (error) return <Card className="p-6 text-center text-sm text-red-600">{error}</Card>;
+  if (loading) return <Panel variant="flat" className="p-8 text-center text-sm" style={{ color: "var(--muted)" }}>Carregando historico...</Panel>;
+  if (error) return <Panel variant="flat" className="p-6 text-center text-sm" style={{ color: "var(--danger)" }}>{error}</Panel>;
   if (!products.length) {
     return (
-      <Card className="p-8 text-center text-sm text-slate-500">
+      <Panel variant="flat" className="p-8 text-center text-sm" style={{ color: "var(--muted)" }}>
         Nenhum historico ainda. O preco dos concorrentes e gravado a cada rodada de precificacao - rode uma precificacao para comecar a acumular a tendencia.
-      </Card>
+      </Panel>
     );
   }
 
   return (
     <div className="grid gap-3">
       {products.map((product) => (
-        <Card key={product.id} className="flex flex-col gap-3 p-4 sm:flex-row sm:items-center">
+        <Panel key={product.id} variant="flat" className="flex flex-col gap-3 p-4 sm:flex-row sm:items-center">
           <div className="min-w-0 flex-1">
-            <p className="truncate text-sm font-semibold text-slate-900">{product.name}</p>
-            <p className="mt-0.5 text-xs text-slate-500">
+            <p className="truncate text-sm font-semibold" style={{ color: "var(--ink)" }}>{product.name}</p>
+            <p className="mt-0.5 text-xs" style={{ color: "var(--muted)" }}>
               {product.sku ? `SKU ${product.sku} · ` : ""}
               {product.captures} captura(s)
               {product.lastVerifiedAt ? ` · ultima ${shortDate(product.lastVerifiedAt)}` : ""}
@@ -62,23 +62,27 @@ export function PriceHistoryView() {
           </div>
           <Sparkline points={product.points} />
           <div className="text-right">
-            <p className="text-sm font-bold text-slate-900">{money(product.latestMedian)}</p>
+            <p className="font-mono text-sm font-bold" style={{ color: "var(--ink)" }}>{money(product.latestMedian)}</p>
             <Trend changePct={product.changePct} />
           </div>
-        </Card>
+        </Panel>
       ))}
     </div>
   );
 }
 
 function Trend({ changePct }: { changePct: number | null }) {
-  if (changePct == null) return <p className="text-xs text-slate-400">sem variacao</p>;
+  if (changePct == null) return <p className="text-xs" style={{ color: "var(--muted)" }}>sem variacao</p>;
   if (Math.abs(changePct) < 0.1) {
-    return <p className="inline-flex items-center gap-1 text-xs text-slate-500"><Minus size={12} /> estavel</p>;
+    return (
+      <p className="inline-flex items-center gap-1 text-xs" style={{ color: "var(--muted)" }}>
+        <Minus size={12} /> estavel
+      </p>
+    );
   }
   const up = changePct > 0;
   return (
-    <p className={`inline-flex items-center gap-1 text-xs font-medium ${up ? "text-red-600" : "text-emerald-700"}`}>
+    <p className="inline-flex items-center gap-1 font-mono text-xs font-medium" style={{ color: up ? "var(--danger)" : "var(--ok)" }}>
       {up ? <TrendingUp size={12} /> : <TrendingDown size={12} />}
       {up ? "+" : ""}{changePct}%
     </p>
@@ -88,7 +92,7 @@ function Trend({ changePct }: { changePct: number | null }) {
 // Sparkline simples da mediana ao longo das capturas.
 function Sparkline({ points }: { points: Point[] }) {
   const values = points.map((p) => p.median).filter((v): v is number => v != null);
-  if (values.length < 2) return <div className="w-32 text-center text-xs text-slate-400">1 ponto</div>;
+  if (values.length < 2) return <div className="w-32 text-center text-xs" style={{ color: "var(--muted)" }}>1 ponto</div>;
   const w = 128;
   const h = 32;
   const min = Math.min(...values);
@@ -101,7 +105,7 @@ function Sparkline({ points }: { points: Point[] }) {
   });
   return (
     <svg width={w} height={h} className="shrink-0">
-      <polyline points={coords.join(" ")} fill="none" stroke="#0f172a" strokeWidth="1.5" strokeLinejoin="round" strokeLinecap="round" />
+      <polyline points={coords.join(" ")} fill="none" stroke="var(--ink)" strokeWidth="1.5" strokeLinejoin="round" strokeLinecap="round" />
     </svg>
   );
 }
