@@ -6,6 +6,8 @@ import { useEffect, useMemo, useState } from "react";
 import { ArrowDownUp, Check, Download, ExternalLink, Filter, ImageOff, Loader2, Pencil, Send, Trash2, Wand2, X } from "lucide-react";
 import { AiGeneration, MercadoLivreCandidate, ProductReview, ReviewDecision } from "@prisma/client";
 import { ConfidenceBadge, StatusBadge, scorePercent } from "@/components/Badges";
+import { Chip } from "@/components/hud";
+import type { Tone } from "@/lib/hud";
 import { fromJsonString } from "@/lib/json";
 import { ProductPhotoGptButton } from "@/components/ProductPhotoGptButton";
 import { Button, LinkButton, Textarea } from "@/components/ui";
@@ -45,16 +47,16 @@ function imageMatches(product: ProductWithDecision, filter: string) {
 
 // Status da geracao de imagens (robo Codex) por produto. Rejeitadas nao contam
 // (voltam pra fila do robo). Espelha a contagem da galeria do produto.
-function imageBadge(images?: Array<{ status: string }>): { text: string; className: string; style?: React.CSSProperties } {
+function imageBadge(images?: Array<{ status: string }>): { text: string; tone: Tone } {
   const visible = (images ?? []).filter((i) => i.status !== "rejected");
   const generating = visible.filter((i) => i.status === "generating").length;
   const generated = visible.filter((i) => i.status === "approved" || i.status === "pending_review").length;
   const approved = visible.filter((i) => i.status === "approved").length;
-  if (generating > 0) return { text: `Imagens: gerando (${generated}/4)`, className: "bg-sky-100 text-sky-700" };
-  if (generated === 0) return { text: "Imagens: nenhuma", className: "", style: { background: "var(--line)", color: "var(--muted)" } };
-  if (approved >= 4) return { text: "Imagens: 4/4 aprovadas", className: "bg-emerald-100 text-emerald-700" };
-  if (approved > 0) return { text: `Imagens: ${approved}/4 aprovadas`, className: "bg-amber-100 text-amber-700" };
-  return { text: `Imagens: ${generated}/4 a revisar`, className: "bg-amber-100 text-amber-700" };
+  if (generating > 0) return { text: `Imagens: gerando (${generated}/4)`, tone: "info" };
+  if (generated === 0) return { text: "Imagens: nenhuma", tone: "muted" };
+  if (approved >= 4) return { text: "Imagens: 4/4 aprovadas", tone: "ok" };
+  if (approved > 0) return { text: `Imagens: ${approved}/4 aprovadas`, tone: "warn" };
+  return { text: `Imagens: ${generated}/4 a revisar`, tone: "warn" };
 }
 
 export function DashboardProductGrid({ products }: { products: ProductWithDecision[] }) {
@@ -628,18 +630,15 @@ export function DashboardProductGrid({ products }: { products: ProductWithDecisi
                       {product.status === "prohibited" && product.prohibitedMarketplaces && (
                         <span className="text-xs font-semibold" style={{ color: "var(--danger)" }}>{product.prohibitedMarketplaces.split(",").join(" e ")}</span>
                       )}
-                      {showAiBadge && <span className="inline-flex rounded-full bg-emerald-100 px-2.5 py-1 text-xs font-semibold text-emerald-800">{aiBadgeLabel}</span>}
+                      {showAiBadge && <Chip tone="ok">{aiBadgeLabel}</Chip>}
                       {(product.blingExportedAt || exportedNow.has(product.id)) && (
-                        <span
-                          className="inline-flex rounded-full bg-blue-100 px-2.5 py-1 text-xs font-semibold text-blue-800"
-                          title={product.blingExportedAt ? `Exportado pro Bling em ${new Date(product.blingExportedAt).toLocaleString("pt-BR")}` : "Exportado pro Bling agora"}
-                        >
-                          ✓ Exportado pro Bling
+                        <span title={product.blingExportedAt ? `Exportado pro Bling em ${new Date(product.blingExportedAt).toLocaleString("pt-BR")}` : "Exportado pro Bling agora"}>
+                          <Chip tone="info">✓ Exportado pro Bling</Chip>
                         </span>
                       )}
                       {(() => {
                         const img = imageBadge(product.images);
-                        return <span className={`inline-flex rounded-full px-2.5 py-1 text-xs font-semibold ${img.className}`} style={img.style}>{img.text}</span>;
+                        return <Chip tone={img.tone}>{img.text}</Chip>;
                       })()}
                       {product.relationType === "parent" && (() => {
                         const clone = cloneOverrides[product.id] ?? Boolean(product.cloneParentData);

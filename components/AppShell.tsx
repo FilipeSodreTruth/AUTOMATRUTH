@@ -113,6 +113,7 @@ function SidebarContent() {
 }
 
 export function AppShell({ children }: { children: React.ReactNode }) {
+  const pathname = usePathname();
   return (
     <div className="min-h-screen" style={{ background: "var(--bg)" }}>
       {/* Sidebar desktop */}
@@ -135,18 +136,27 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           >
             <Rocket size={14} className="text-black" />
           </div>
-          <span className="text-sm font-bold text-white">Truth Commerce</span>
-          <div className="ml-auto flex gap-1 overflow-x-auto">
-            {nav.map((item) => (
-              <Link
-                key={item.href}
-                href={item.href}
-                className="shrink-0 rounded-md px-2.5 py-1.5 text-xs font-medium"
-                style={{ background: "var(--sidebar-item-active)", color: "var(--sidebar-text)" }}
-              >
-                {item.label}
-              </Link>
-            ))}
+          {/* --sidebar-bg e sempre escuro nos dois temas -> text-white aqui e seguro (nao e token variavel) */}
+          <span className="shrink-0 text-sm font-bold text-white">Truth Commerce</span>
+          {/* min-w-0 e obrigatorio para o item flex aceitar encolher; sem isso o overflow-x-auto
+              nao tem efeito e as pills estouram a largura do header em vez de rolar internamente */}
+          <div className="ml-auto flex min-w-0 gap-1 overflow-x-auto">
+            {nav.map((item) => {
+              const active = pathname === item.href || pathname.startsWith(item.href + "/");
+              return (
+                <Link
+                  key={item.href}
+                  href={item.href}
+                  className="shrink-0 whitespace-nowrap rounded-md px-2.5 py-1.5 text-xs font-medium"
+                  style={active
+                    ? { background: "var(--sidebar-item-active)", color: "var(--neon)" }
+                    : { color: "var(--sidebar-text)" }
+                  }
+                >
+                  {item.label}
+                </Link>
+              );
+            })}
           </div>
         </div>
       </header>

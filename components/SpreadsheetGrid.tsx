@@ -277,7 +277,11 @@ export function SpreadsheetGrid({ rows, onChange, onSourceChange, projectId }: {
                 const kind = relationKind(row);
                 const isVariation = kind === "variation";
                 return (
-                  <tr key={rowIndex} style={isVariation ? { background: "color-mix(in srgb, var(--info) 8%, transparent)" } : undefined}>
+                  <tr
+                    key={rowIndex}
+                    className={!isVariation ? "hover:bg-[color:var(--line)]" : undefined}
+                    style={isVariation ? { background: "color-mix(in srgb, var(--info) 8%, transparent)" } : undefined}
+                  >
                     <td
                       className="sticky left-0 z-10 border-b border-r px-2 py-1 text-center text-xs"
                       style={{
@@ -292,7 +296,7 @@ export function SpreadsheetGrid({ rows, onChange, onSourceChange, projectId }: {
                       <td key={column} className="border-b border-r p-0" style={{ minWidth: columnWidth(column), borderColor: "var(--line)" }}>
                         {column === TIPO_COLUMN ? (
                           <select
-                            className="h-8 w-full border-0 bg-transparent px-2 text-sm outline-none focus:bg-[color:var(--line)]"
+                            className="h-8 w-full border-0 bg-transparent px-2 text-sm outline-none focus-visible:bg-[color:var(--line)] focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[color:var(--neon)]"
                             style={{ color: "var(--ink)" }}
                             value={row[column] ?? ""}
                             onChange={(event) => setCell(rowIndex, column, event.target.value)}
@@ -304,7 +308,7 @@ export function SpreadsheetGrid({ rows, onChange, onSourceChange, projectId }: {
                         ) : (
                           <div className="group/cell relative">
                             <input
-                              className="h-8 w-full border-0 bg-transparent px-2 pr-6 text-sm outline-none focus:bg-[color:var(--line)]"
+                              className="h-8 w-full border-0 bg-transparent px-2 pr-6 text-sm outline-none focus-visible:bg-[color:var(--line)] focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[color:var(--neon)]"
                               style={{ color: "var(--ink)" }}
                               value={row[column] ?? ""}
                               onChange={(event) => setCell(rowIndex, column, event.target.value)}

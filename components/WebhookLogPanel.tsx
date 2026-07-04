@@ -38,7 +38,7 @@ export function WebhookLogPanel({ logs }: { logs: WebhookLog[] }) {
             </details>
           );
         })}
-        {logs.length === 0 && <p className="text-sm text-slate-500">Nenhum webhook registrado para este produto.</p>}
+        {logs.length === 0 && <p className="text-sm" style={{ color: "var(--muted)" }}>Nenhum webhook registrado para este produto.</p>}
       </div>
     </Card>
   );

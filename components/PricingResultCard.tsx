@@ -36,7 +36,17 @@ function badgeFor(result: Result): { label: string; tone: Tone } {
   if (result.status === "error" || result.error) return { label: "erro", tone: "danger" };
   const s = (result.competitivenessStatus || "").toLowerCase();
   if (s.includes("abaixo")) return { label: "competitivo", tone: "ok" };
-  if (s.includes("acima")) return { label: "acima do mercado", tone: "warn" };
+  if (s.includes("acima")) {
+    // Prejuizo != apenas "acima do mercado": se vender na mediana ja da prejuizo
+    // (mesma formula usada no MarketInsight abaixo, so reaproveitada p/ escolher o tom),
+    // o badge do topo precisa avisar isso com tom "danger" em vez do "warn" generico.
+    const { cost, suggestedPrice, competitorAverage: median } = result;
+    if (cost != null && suggestedPrice != null && median != null) {
+      const marginAtMedian = marginPctAt(median, cost, result.marketplaceFeePercent, result.fixedFeeAmount, result.shippingCostAmount);
+      if (marginAtMedian <= 0) return { label: "prejuizo na mediana", tone: "danger" };
+    }
+    return { label: "acima do mercado", tone: "warn" };
+  }
   if (s.includes("sem")) return { label: "sem concorrente", tone: "muted" };
   if (result.competitivenessStatus) return { label: result.competitivenessStatus, tone: "muted" };
   return { label: "ok", tone: "muted" };

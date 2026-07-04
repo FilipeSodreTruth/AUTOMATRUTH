@@ -75,7 +75,7 @@ export function RelookupButton({ products }: { products: QueueItem[] }) {
         </Button>
       ) : (
         <div className="flex items-center gap-3">
-          <span className="text-sm text-slate-600">
+          <span className="text-sm" style={{ color: "var(--muted)" }}>
             <Loader2 size={14} className="mr-1 inline animate-spin" />
             {done}/{products.length} · {tally.matched} ok · {tally.skipped} pulados · {tally.failed} erro {current ? `· ${current}` : ""}
           </span>
@@ -84,8 +84,8 @@ export function RelookupButton({ products }: { products: QueueItem[] }) {
           </Button>
         </div>
       )}
-      <p className="text-xs text-slate-500">Atualiza candidatos (inclui /up/); preserva a curadoria e pula os anuncios ja confirmados.</p>
-      {message && <p className="text-xs font-medium text-emerald-700">{message}</p>}
+      <p className="text-xs" style={{ color: "var(--muted)" }}>Atualiza candidatos (inclui /up/); preserva a curadoria e pula os anuncios ja confirmados.</p>
+      {message && <p className="text-xs font-medium" style={{ color: "var(--ok)" }}>{message}</p>}
     </div>
   );
 }

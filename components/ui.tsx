@@ -7,9 +7,18 @@ export function Button({
   const variants = {
     primary: "bg-[var(--neon)] text-black hover:brightness-110",
     secondary: "border text-[color:var(--ink)] hover:bg-[color:var(--line)]",
-    danger: "bg-[var(--danger)] text-white hover:brightness-110",
+    // Fundo derivado de --danger (escurecido via color-mix) + texto branco fixo:
+    // garante contraste AA nos dois temas em vez de texto branco cru sobre --danger
+    // (que no escuro e um vermelho claro e falha AA).
+    danger: "text-white hover:brightness-110",
     ghost: "text-[color:var(--muted)] hover:bg-[color:var(--line)]"
   };
+  const variantStyle =
+    variant === "danger"
+      ? { background: "color-mix(in srgb, var(--danger) 70%, black)" }
+      : !props.disabled && (variant === "secondary" || variant === "ghost")
+        ? { borderColor: "var(--line)" }
+        : undefined;
   return (
     <button
       className={cn(
@@ -17,7 +26,7 @@ export function Button({
         variants[variant],
         className
       )}
-      style={props.disabled ? undefined : (variant === "secondary" || variant === "ghost" ? { borderColor: "var(--line)" } : undefined)}
+      style={variantStyle}
       {...props}
     />
   );
