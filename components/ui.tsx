@@ -2,16 +2,23 @@ import Link from "next/link";
 import { cn } from "@/lib/utils";
 
 export function Button({
-  className,
-  variant = "primary",
-  ...props
+  className, variant = "primary", ...props
 }: React.ButtonHTMLAttributes<HTMLButtonElement> & { variant?: "primary" | "secondary" | "danger" | "ghost" }) {
   const variants = {
-    primary: "bg-[#31DF48] text-black hover:brightness-95",
-    secondary: "border border-slate-200 bg-white text-slate-900 hover:bg-slate-50",
-    danger: "bg-red-600 text-white hover:bg-red-700",
-    ghost: "text-slate-700 hover:bg-slate-100"
+    primary: "bg-[var(--neon)] text-black hover:brightness-110",
+    secondary: "border text-[color:var(--ink)] hover:bg-[color:var(--line)]",
+    // Fundo derivado de --danger (escurecido via color-mix) + texto branco fixo:
+    // garante contraste AA nos dois temas em vez de texto branco cru sobre --danger
+    // (que no escuro e um vermelho claro e falha AA).
+    danger: "text-white hover:brightness-110",
+    ghost: "text-[color:var(--muted)] hover:bg-[color:var(--line)]"
   };
+  const variantStyle =
+    variant === "danger"
+      ? { background: "color-mix(in srgb, var(--danger) 70%, black)" }
+      : !props.disabled && (variant === "secondary" || variant === "ghost")
+        ? { borderColor: "var(--line)" }
+        : undefined;
   return (
     <button
       className={cn(
@@ -19,6 +26,7 @@ export function Button({
         variants[variant],
         className
       )}
+      style={variantStyle}
       {...props}
     />
   );
@@ -27,7 +35,7 @@ export function Button({
 export function LinkButton({ className, href, children }: { className?: string; href: string; children: React.ReactNode }) {
   return (
     <Link
-      className={cn("focus-ring inline-flex h-9 items-center justify-center rounded-[10px] bg-[#31DF48] px-3 text-sm font-medium text-black", className)}
+      className={cn("focus-ring inline-flex h-9 items-center justify-center rounded-[10px] bg-[var(--neon)] px-3 text-sm font-medium text-black", className)}
       href={href}
     >
       {children}
@@ -36,17 +44,41 @@ export function LinkButton({ className, href, children }: { className?: string; 
 }
 
 export function Card({ className, ...props }: React.HTMLAttributes<HTMLDivElement>) {
-  return <div className={cn("rounded-[14px] border border-slate-200 bg-white shadow-card", className)} {...props} />;
+  return (
+    <div
+      className={cn("rounded-[14px] border shadow-card", className)}
+      style={{ borderColor: "var(--line)", background: "var(--panel)" }}
+      {...props}
+    />
+  );
 }
 
 export function Input({ className, ...props }: React.InputHTMLAttributes<HTMLInputElement>) {
-  return <input className={cn("focus-ring h-10 w-full rounded-[10px] border border-slate-200 bg-white px-3 text-sm", className)} {...props} />;
+  return (
+    <input
+      className={cn("focus-ring h-10 w-full rounded-[10px] border px-3 text-sm", className)}
+      style={{ borderColor: "var(--line)", background: "var(--panel)", color: "var(--ink)" }}
+      {...props}
+    />
+  );
 }
 
 export function Textarea({ className, ...props }: React.TextareaHTMLAttributes<HTMLTextAreaElement>) {
-  return <textarea className={cn("focus-ring min-h-24 w-full rounded-[10px] border border-slate-200 bg-white px-3 py-2 text-sm", className)} {...props} />;
+  return (
+    <textarea
+      className={cn("focus-ring min-h-24 w-full rounded-[10px] border px-3 py-2 text-sm", className)}
+      style={{ borderColor: "var(--line)", background: "var(--panel)", color: "var(--ink)" }}
+      {...props}
+    />
+  );
 }
 
 export function Select({ className, ...props }: React.SelectHTMLAttributes<HTMLSelectElement>) {
-  return <select className={cn("focus-ring h-10 w-full rounded-[10px] border border-slate-200 bg-white px-3 text-sm", className)} {...props} />;
+  return (
+    <select
+      className={cn("focus-ring h-10 w-full rounded-[10px] border px-3 text-sm", className)}
+      style={{ borderColor: "var(--line)", background: "var(--panel)", color: "var(--ink)" }}
+      {...props}
+    />
+  );
 }

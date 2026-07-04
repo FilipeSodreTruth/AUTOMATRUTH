@@ -114,7 +114,7 @@ export function BlingApiExportButton() {
         >
           <Send size={15} /> Conectar Bling para enviar direto
         </a>
-        <p className="text-xs text-slate-500">Conecte a conta do Bling uma vez; depois o envio direto fica disponivel.</p>
+        <p className="text-xs" style={{ color: "var(--muted)" }}>Conecte a conta do Bling uma vez; depois o envio direto fica disponivel.</p>
       </div>
     );
   }
@@ -127,7 +127,7 @@ export function BlingApiExportButton() {
         </Button>
       ) : (
         <div className="flex items-center gap-3">
-          <span className="text-sm text-slate-600">
+          <span className="text-sm" style={{ color: "var(--muted)" }}>
             <Loader2 size={14} className="mr-1 inline animate-spin" />
             {done}/{queue.length} · {stats.created + stats.updated} ok · {stats.failed} erro {current ? `· ${current}` : ""}
           </span>
@@ -136,12 +136,12 @@ export function BlingApiExportButton() {
           </Button>
         </div>
       )}
-      <p className="text-xs text-slate-500">Cria/atualiza por SKU e anexa as imagens aprovadas. Mantem tambem o CSV.</p>
-      {message && <p className="text-xs font-medium text-emerald-700">{message}</p>}
+      <p className="text-xs" style={{ color: "var(--muted)" }}>Cria/atualiza por SKU e anexa as imagens aprovadas. Mantem tambem o CSV.</p>
+      {message && <p className="text-xs font-medium" style={{ color: "var(--ok)" }}>{message}</p>}
       {errors.length > 0 && (
         <details className="mt-1 w-full max-w-md text-right">
-          <summary className="cursor-pointer text-xs font-medium text-red-600">{errors.length} erro(s) — ver</summary>
-          <ul className="mt-1 space-y-0.5 text-left text-xs text-red-700">
+          <summary className="cursor-pointer text-xs font-medium" style={{ color: "var(--danger)" }}>{errors.length} erro(s) — ver</summary>
+          <ul className="mt-1 space-y-0.5 text-left text-xs" style={{ color: "var(--danger)" }}>
             {errors.slice(0, 20).map((e, i) => (
               <li key={i}>{e}</li>
             ))}

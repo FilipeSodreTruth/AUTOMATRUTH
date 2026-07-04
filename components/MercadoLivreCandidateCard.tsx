@@ -3,13 +3,15 @@
 import { useState } from "react";
 import { Download, ExternalLink, ImageOff, Images, Link as LinkIcon, ListChecks } from "lucide-react";
 import { MercadoLivreCandidate } from "@prisma/client";
-import { ConfidenceBadge, ScoreBadge } from "@/components/Badges";
-import { Button, Card } from "@/components/ui";
+import { scorePercent } from "@/components/Badges";
+import { Chip, Panel, Score } from "@/components/hud";
+import { Button } from "@/components/ui";
 import { candidateMatchReason } from "@/lib/candidate-reason";
 import { toHttps } from "@/lib/candidate-media";
 import { fromJsonString } from "@/lib/json";
+import { confidenceTone } from "@/lib/hud";
 import { buildItemUrl, buildProductUrl, resolveCandidateMainLink } from "@/lib/ml-links";
-import { money } from "@/lib/utils";
+import { confidenceLabel, money } from "@/lib/utils";
 
 export function MercadoLivreCandidateCard({ productId, candidate, linked = false, productGtin = null, linkIds = [] }: { productId: string; candidate: MercadoLivreCandidate; linked?: boolean; productGtin?: string | null; linkIds?: string[] }) {
   const [imageBroken, setImageBroken] = useState(false);
@@ -38,6 +40,7 @@ export function MercadoLivreCandidateCard({ productId, candidate, linked = false
     conflicts: candidate.conflicts,
     warnings: candidate.warnings
   });
+  const ringTone = linked ? "var(--ok)" : fromLink ? "var(--info)" : gtinMatch ? "var(--ok)" : null;
 
   // Confirmar: vincula o anuncio e libera tudo para a IA (titulo, ficha tecnica
   // e descricao - buscada via API ML pela rota de decisao se ainda nao houver).
@@ -67,50 +70,70 @@ export function MercadoLivreCandidateCard({ productId, candidate, linked = false
   }
 
   return (
-    <Card className={`overflow-hidden ${linked ? "ring-2 ring-emerald-500" : fromLink ? "ring-2 ring-blue-500" : gtinMatch ? "ring-2 ring-emerald-400" : ""}`}>
+    <Panel variant="flat" className="overflow-hidden" style={ringTone ? { boxShadow: `0 0 0 2px ${ringTone}` } : undefined}>
       {fromLink ? (
-        <div className="flex items-center gap-2 border-b border-blue-100 bg-blue-50 px-4 py-2 text-xs font-semibold text-blue-800">
+        <div
+          className="flex items-center gap-2 border-b px-4 py-2 text-xs font-semibold"
+          style={{ borderColor: "color-mix(in srgb, var(--info) 30%, transparent)", background: "color-mix(in srgb, var(--info) 12%, transparent)", color: "var(--info)" }}
+        >
           <LinkIcon size={14} /> Este anuncio veio do link informado na planilha — provavelmente e o seu produto.
         </div>
       ) : gtinMatch ? (
-        <div className="flex items-center gap-2 border-b border-emerald-100 bg-emerald-50 px-4 py-2 text-xs font-semibold text-emerald-800">
+        <div
+          className="flex items-center gap-2 border-b px-4 py-2 text-xs font-semibold"
+          style={{ borderColor: "color-mix(in srgb, var(--ok) 30%, transparent)", background: "color-mix(in srgb, var(--ok) 12%, transparent)", color: "var(--ok)" }}
+        >
           <LinkIcon size={14} /> GTIN igual ao do seu produto ({onlyDigits(candidate.gtin)}) — e o mesmo item.
         </div>
       ) : null}
       <div className="grid gap-4 p-4 sm:grid-cols-[132px_1fr]">
-        <div className="flex aspect-square items-center justify-center rounded-md bg-slate-100">
+        <div className="flex aspect-square items-center justify-center rounded-md" style={{ background: "color-mix(in srgb, var(--line) 40%, transparent)" }}>
           {mainImage && !imageBroken ? (
             // eslint-disable-next-line @next/next/no-img-element
             <img src={mainImage} alt="" className="h-full w-full rounded-md object-contain" onError={() => setImageBroken(true)} />
           ) : (
-            <ImageOff className="text-slate-400" />
+            <ImageOff style={{ color: "var(--muted)" }} />
           )}
         </div>
         <div className="min-w-0">
-          <div className="mb-2 flex flex-wrap gap-2">
-            {linked && <span className="rounded-full bg-emerald-600 px-2.5 py-1 text-xs font-bold text-white">Em uso no cadastro</span>}
-            {fromLink && <span className="inline-flex items-center gap-1 rounded-full bg-blue-600 px-2.5 py-1 text-xs font-bold text-white"><LinkIcon size={12} /> Do seu link</span>}
-            {!fromLink && gtinMatch && <span className="rounded-full bg-emerald-600 px-2.5 py-1 text-xs font-bold text-white">GTIN confere</span>}
-            <ScoreBadge score={candidate.score} title={matchReason} />
-            <ConfidenceBadge level={candidate.confidenceLevel} title={matchReason} />
-            <span className="rounded-full bg-slate-100 px-2.5 py-1 text-xs font-semibold text-slate-700">{sourceLabel(candidate.sourceType)}</span>
+          <div className="mb-2 flex flex-wrap items-center gap-2">
+            {linked && <Chip tone="ok">Em uso no cadastro</Chip>}
+            {fromLink && (
+              <Chip tone="info">
+                <span className="inline-flex items-center gap-1"><LinkIcon size={11} /> Do seu link</span>
+              </Chip>
+            )}
+            {!fromLink && gtinMatch && <Chip tone="ok">GTIN confere</Chip>}
+            <span title={matchReason} className="inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-xs font-semibold" style={{ borderColor: "var(--line)", color: "var(--muted)" }}>
+              Score <Score value={scorePercent(candidate.score)} />%
+            </span>
+            <span title={matchReason}>
+              <Chip tone={confidenceTone(candidate.confidenceLevel)}>{confidenceLabel(candidate.confidenceLevel)}</Chip>
+            </span>
+            <Chip tone="muted">{sourceLabel(candidate.sourceType)}</Chip>
           </div>
-          <h3 className="line-clamp-2 font-semibold text-slate-950">{candidate.title ?? candidate.name ?? "Candidato sem titulo"}</h3>
-          <p className="mt-1 text-sm text-slate-600">{candidate.mlItemId ?? candidate.mlProductId ?? "Sem ID"} · {money(candidate.price)}</p>
-          <div className="mt-3 grid gap-2 text-sm text-slate-700 md:grid-cols-2">
-            <p><span className="text-slate-500">Categoria:</span> {candidate.categoryName ?? candidate.categoryId ?? "-"}</p>
-            <p><span className="text-slate-500">Dominio:</span> {candidate.domainName ?? candidate.domainId ?? "-"}</p>
-            <p><span className="text-slate-500">Marca:</span> {candidate.brand ?? "-"}</p>
-            <p><span className="text-slate-500">GTIN:</span> {candidate.gtin ?? "-"}</p>
+          <h3 className="line-clamp-2 font-semibold" style={{ color: "var(--ink)" }}>{candidate.title ?? candidate.name ?? "Candidato sem titulo"}</h3>
+          <p className="mt-1 text-sm font-mono" style={{ color: "var(--muted)" }}>{candidate.mlItemId ?? candidate.mlProductId ?? "Sem ID"} · {money(candidate.price)}</p>
+          <div className="mt-3 grid gap-2 text-sm md:grid-cols-2" style={{ color: "var(--ink)" }}>
+            <p><span style={{ color: "var(--muted)" }}>Categoria:</span> {candidate.categoryName ?? candidate.categoryId ?? "-"}</p>
+            <p><span style={{ color: "var(--muted)" }}>Dominio:</span> {candidate.domainName ?? candidate.domainId ?? "-"}</p>
+            <p><span style={{ color: "var(--muted)" }}>Marca:</span> {candidate.brand ?? "-"}</p>
+            <p className="font-mono"><span className="font-sans" style={{ color: "var(--muted)" }}>GTIN:</span> {candidate.gtin ?? "-"}</p>
           </div>
           <div className="mt-3 flex flex-wrap gap-2">
             {attrs.map((attr: any, index) => (
-              <span key={`${attr.id ?? attr.name ?? index}`} className="rounded-md bg-slate-100 px-2 py-1 text-xs text-slate-700">{attr.name ?? attr.id}: {attr.value_name ?? attr.value ?? "-"}</span>
+              <span
+                key={`${attr.id ?? attr.name ?? index}`}
+                className="rounded-md px-2 py-1 text-xs"
+                style={{ background: "color-mix(in srgb, var(--line) 40%, transparent)", color: "var(--ink)" }}
+              >
+                {attr.name ?? attr.id}: {attr.value_name ?? attr.value ?? "-"}
+              </span>
             ))}
           </div>
         </div>
       </div>
-      <div className="flex flex-wrap gap-2 border-t border-slate-100 p-4">
+      <div className="flex flex-wrap gap-2 border-t p-4" style={{ borderColor: "var(--line)" }}>
         {!linked && (
           <Button onClick={() => decide("confirmed")} disabled={saving}>
             {saving ? "Salvando..." : "Confirmar produto"}
@@ -121,35 +144,73 @@ export function MercadoLivreCandidateCard({ productId, candidate, linked = false
             Ignorar
           </Button>
         )}
-        {resolvedMainLink && <a className="inline-flex h-10 items-center gap-2 rounded-md border border-slate-200 bg-white px-4 text-sm font-medium hover:bg-slate-50" href={resolvedMainLink} target="_blank" rel="noreferrer"><ExternalLink size={16} /> Abrir no ML</a>}
-        {itemLink && itemLink !== resolvedMainLink && <a className="inline-flex h-10 items-center gap-2 rounded-md border border-slate-200 bg-white px-4 text-sm font-medium hover:bg-slate-50" href={itemLink} target="_blank" rel="noreferrer"><ExternalLink size={16} /> Abrir anuncio</a>}
+        {resolvedMainLink && (
+          <a
+            className="inline-flex h-10 items-center gap-2 rounded-md border px-4 text-sm font-medium"
+            style={{ borderColor: "var(--line)", background: "var(--panel)", color: "var(--ink)" }}
+            href={resolvedMainLink}
+            target="_blank"
+            rel="noreferrer"
+          >
+            <ExternalLink size={16} /> Abrir no ML
+          </a>
+        )}
+        {itemLink && itemLink !== resolvedMainLink && (
+          <a
+            className="inline-flex h-10 items-center gap-2 rounded-md border px-4 text-sm font-medium"
+            style={{ borderColor: "var(--line)", background: "var(--panel)", color: "var(--ink)" }}
+            href={itemLink}
+            target="_blank"
+            rel="noreferrer"
+          >
+            <ExternalLink size={16} /> Abrir anuncio
+          </a>
+        )}
         <Button variant="secondary" onClick={() => setPhotosOpen(!photosOpen)}><Images size={16} /> Fotos ({photos.length})</Button>
-        {photos.length > 0 && <a className="inline-flex h-10 items-center gap-2 rounded-md border border-slate-200 bg-white px-4 text-sm font-medium hover:bg-slate-50" href={`/api/candidates/${candidate.id}/images/0`}><Download size={16} /> Baixar principal</a>}
+        {photos.length > 0 && (
+          <a
+            className="inline-flex h-10 items-center gap-2 rounded-md border px-4 text-sm font-medium"
+            style={{ borderColor: "var(--line)", background: "var(--panel)", color: "var(--ink)" }}
+            href={`/api/candidates/${candidate.id}/images/0`}
+          >
+            <Download size={16} /> Baixar principal
+          </a>
+        )}
         <Button variant="ghost" onClick={() => setAttrsOpen(!attrsOpen)}><ListChecks size={16} /> Ver atributos</Button>
-        {message && <p className="w-full text-sm font-medium text-slate-600">{message}</p>}
+        {message && <p className="w-full text-sm font-medium" style={{ color: "var(--muted)" }}>{message}</p>}
       </div>
       {photosOpen && (
-        <div className="grid gap-3 border-t border-slate-100 bg-slate-50 p-4 sm:grid-cols-2 lg:grid-cols-4">
+        <div className="grid gap-3 border-t p-4 sm:grid-cols-2 lg:grid-cols-4" style={{ borderColor: "var(--line)", background: "color-mix(in srgb, var(--line) 25%, transparent)" }}>
           {photos.map((photo, index) => (
-            <div key={`${photo}-${index}`} className="rounded-md border border-slate-200 bg-white p-2">
-              <div className="flex aspect-square items-center justify-center rounded bg-slate-100">
+            <div key={`${photo}-${index}`} className="rounded-md border p-2" style={{ borderColor: "var(--line)", background: "var(--panel)" }}>
+              <div className="flex aspect-square items-center justify-center rounded" style={{ background: "color-mix(in srgb, var(--line) 40%, transparent)" }}>
                 {/* eslint-disable-next-line @next/next/no-img-element */}
                 <img src={photo} alt="" className="h-full w-full object-contain" />
               </div>
               <div className="mt-2 flex gap-2">
-                <a className="inline-flex h-8 flex-1 items-center justify-center gap-1 rounded-md border border-slate-200 text-xs font-medium hover:bg-slate-50" href={photo} target="_blank" rel="noreferrer">
+                <a
+                  className="inline-flex h-8 flex-1 items-center justify-center gap-1 rounded-md border text-xs font-medium"
+                  style={{ borderColor: "var(--line)", color: "var(--ink)" }}
+                  href={photo}
+                  target="_blank"
+                  rel="noreferrer"
+                >
                   <ExternalLink size={13} /> Ver
                 </a>
-                <a className="inline-flex h-8 flex-1 items-center justify-center gap-1 rounded-md bg-slate-900 text-xs font-medium text-white hover:bg-slate-800" href={`/api/candidates/${candidate.id}/images/${index}`}>
+                <a
+                  className="inline-flex h-8 flex-1 items-center justify-center gap-1 rounded-md text-xs font-medium"
+                  style={{ background: "var(--neon)", color: "#000" }}
+                  href={`/api/candidates/${candidate.id}/images/${index}`}
+                >
                   <Download size={13} /> Baixar
                 </a>
               </div>
             </div>
           ))}
-          {photos.length === 0 && <p className="text-sm text-slate-500">Nenhuma foto disponivel para este candidato.</p>}
+          {photos.length === 0 && <p className="text-sm" style={{ color: "var(--muted)" }}>Nenhuma foto disponivel para este candidato.</p>}
         </div>
       )}
-    </Card>
+    </Panel>
   );
 }
 

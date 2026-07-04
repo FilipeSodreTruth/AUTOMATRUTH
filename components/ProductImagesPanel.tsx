@@ -3,7 +3,9 @@
 import { useCallback, useEffect, useState } from "react";
 import JSZip from "jszip";
 import { Check, Download, ImageIcon, Loader2, Plus, RefreshCw, X } from "lucide-react";
-import { Button, Card } from "@/components/ui";
+import { Chip, Panel } from "@/components/hud";
+import { Button } from "@/components/ui";
+import type { Tone } from "@/lib/hud";
 
 // Nome de pasta/arquivo seguro a partir do nome do produto da planilha.
 function safeName(value: string) {
@@ -33,11 +35,11 @@ const SLOTS: { key: string; label: string }[] = [
   { key: "4-ambientada", label: "Ambientada" }
 ];
 
-const STATUS_BADGE: Record<string, { text: string; className: string }> = {
-  generating: { text: "Gerando...", className: "bg-sky-100 text-sky-700" },
-  pending_review: { text: "Aguardando revisao", className: "bg-amber-100 text-amber-700" },
-  approved: { text: "Aprovada", className: "bg-emerald-100 text-emerald-700" },
-  rejected: { text: "Rejeitada - sera refeita", className: "bg-red-100 text-red-700" }
+const STATUS_BADGE: Record<string, { text: string; tone: Tone }> = {
+  generating: { text: "Gerando...", tone: "info" },
+  pending_review: { text: "Aguardando revisao", tone: "warn" },
+  approved: { text: "Aprovada", tone: "ok" },
+  rejected: { text: "Rejeitada - sera refeita", tone: "danger" }
 };
 
 // Galeria de revisao das imagens geradas pela IA (robo Codex). Mostra os 4 slots,
@@ -181,15 +183,16 @@ export function ProductImagesPanel({ productId, productName, images: initialImag
   }
 
   return (
-    <Card className="p-5">
+    <Panel variant="flat" className="p-5">
       <div className="mb-4 flex flex-wrap items-center gap-2">
-        <ImageIcon size={18} className="text-sky-600" />
-        <h2 className="mr-auto text-base font-semibold">Imagens geradas (IA)</h2>
-        <span className="rounded-full bg-sky-100 px-2.5 py-1 text-xs font-semibold text-sky-700">{approved}/4 aprovadas</span>
+        <ImageIcon size={18} style={{ color: "var(--info)" }} />
+        <h2 className="mr-auto text-base font-semibold" style={{ color: "var(--ink)" }}>Imagens geradas (IA)</h2>
+        <Chip tone="info">{approved}/4 aprovadas</Chip>
         <button
           onClick={refresh}
           disabled={refreshing}
-          className="inline-flex items-center gap-1 rounded-md border border-slate-200 px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50"
+          className="inline-flex items-center gap-1 rounded-md border px-2.5 py-1 text-xs font-medium hover:bg-[color:var(--line)]"
+          style={{ borderColor: "var(--line)", color: "var(--ink)" }}
           title="Verificar se chegou imagem nova"
         >
           <RefreshCw size={13} className={refreshing ? "animate-spin" : ""} /> Atualizar
@@ -197,7 +200,8 @@ export function ProductImagesPanel({ productId, productName, images: initialImag
         <button
           onClick={downloadAll}
           disabled={downloading || downloadable.length === 0}
-          className="inline-flex items-center gap-1 rounded-md border border-slate-200 px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+          className="inline-flex items-center gap-1 rounded-md border px-2.5 py-1 text-xs font-medium hover:bg-[color:var(--line)] disabled:opacity-50"
+          style={{ borderColor: "var(--line)", color: "var(--ink)" }}
           title="Baixar todas as imagens geradas"
         >
           {downloading ? <Loader2 size={13} className="animate-spin" /> : <Download size={13} />} Baixar todas (.zip)
@@ -205,10 +209,10 @@ export function ProductImagesPanel({ productId, productName, images: initialImag
       </div>
 
       {!complete && (
-        <p className="mb-3 text-xs text-sky-600">Atualizando sozinho a cada 30s ate as 4 ficarem prontas... (ou clique em Atualizar)</p>
+        <p className="mb-3 text-xs" style={{ color: "var(--info)" }}>Atualizando sozinho a cada 30s ate as 4 ficarem prontas... (ou clique em Atualizar)</p>
       )}
       {message && (
-        <p className={`mb-3 text-sm ${message.type === "error" ? "text-red-600" : "text-emerald-600"}`}>{message.text}</p>
+        <p className="mb-3 text-sm" style={{ color: message.type === "error" ? "var(--danger)" : "var(--ok)" }}>{message.text}</p>
       )}
 
       <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
@@ -218,34 +222,30 @@ export function ProductImagesPanel({ productId, productName, images: initialImag
           const busy = busySlot === slotDef.key;
           return (
             <div key={slotDef.key} className="flex flex-col gap-2">
-              <div className="relative aspect-square overflow-hidden rounded-[10px] border border-slate-200 bg-slate-50">
+              <div className="relative aspect-square overflow-hidden rounded-[10px] border" style={{ borderColor: "var(--line)", background: "color-mix(in srgb, var(--line) 30%, transparent)" }}>
                 {image?.publicUrl ? (
                   // eslint-disable-next-line @next/next/no-img-element
                   <a href={image.publicUrl} target="_blank" rel="noreferrer">
                     <img src={image.publicUrl} alt={slotDef.label} className="h-full w-full object-cover" />
                   </a>
                 ) : image?.status === "generating" ? (
-                  <div className="flex h-full w-full flex-col items-center justify-center gap-1 text-center text-xs text-sky-500">
+                  <div className="flex h-full w-full flex-col items-center justify-center gap-1 text-center text-xs" style={{ color: "var(--info)" }}>
                     <Loader2 size={20} className="animate-spin" />
                     <span>Gerando...</span>
                   </div>
                 ) : (
-                  <div className="flex h-full w-full flex-col items-center justify-center gap-1 text-center text-xs text-slate-400">
+                  <div className="flex h-full w-full flex-col items-center justify-center gap-1 text-center text-xs" style={{ color: "var(--muted)" }}>
                     <ImageIcon size={20} />
                     <span>Pendente</span>
                   </div>
                 )}
               </div>
 
-              <p className="text-xs font-medium text-slate-700">{slotDef.label}</p>
+              <p className="text-xs font-medium" style={{ color: "var(--ink)" }}>{slotDef.label}</p>
 
               {image?.publicUrl ? (
                 <>
-                  {badge && (
-                    <span className={`inline-flex w-fit rounded-full px-2 py-0.5 text-[11px] font-semibold ${badge.className}`}>
-                      {badge.text}
-                    </span>
-                  )}
+                  {badge && <Chip tone={badge.tone}>{badge.text}</Chip>}
                   <div className="flex gap-1.5">
                     <Button
                       variant="primary"
@@ -272,14 +272,18 @@ export function ProductImagesPanel({ productId, productName, images: initialImag
 
                   {/* Campo de motivo (mini-prompt de correcao) ao rejeitar. */}
                   {rejectingSlot === slotDef.key && (
-                    <div className="mt-1 space-y-1.5 rounded-md border border-red-200 bg-red-50/60 p-2">
+                    <div
+                      className="mt-1 space-y-1.5 rounded-md border p-2"
+                      style={{ borderColor: "color-mix(in srgb, var(--danger) 35%, transparent)", background: "color-mix(in srgb, var(--danger) 8%, transparent)" }}
+                    >
                       <textarea
                         value={reason}
                         onChange={(event) => setReason(event.target.value)}
                         rows={3}
                         autoFocus
                         placeholder="O que deu errado? Ex.: cor diferente do produto, faltou a embalagem, texto com erro... (opcional)"
-                        className="w-full resize-y rounded-md border border-slate-200 bg-white p-2 text-xs leading-5 outline-none focus:border-red-300"
+                        className="w-full resize-y rounded-md border p-2 text-xs leading-5 outline-none"
+                        style={{ borderColor: "var(--line)", background: "var(--panel)", color: "var(--ink)" }}
                       />
                       <div className="flex items-center gap-2">
                         <Button
@@ -296,7 +300,8 @@ export function ProductImagesPanel({ productId, productName, images: initialImag
                             setRejectingSlot(null);
                             setReason("");
                           }}
-                          className="text-xs font-medium text-slate-500 hover:text-slate-700"
+                          className="text-xs font-medium hover:opacity-80"
+                          style={{ color: "var(--muted)" }}
                         >
                           Cancelar
                         </button>
@@ -305,11 +310,9 @@ export function ProductImagesPanel({ productId, productName, images: initialImag
                   )}
                 </>
               ) : image?.status === "generating" ? (
-                <span className="inline-flex w-fit items-center gap-1 rounded-full bg-sky-100 px-2 py-0.5 text-[11px] font-semibold text-sky-700">
-                  <Loader2 size={11} className="animate-spin" /> Gerando no robo...
-                </span>
+                <Chip tone="info">Gerando no robo...</Chip>
               ) : (
-                <span className="text-[11px] text-slate-400">Sera gerada pelo robo</span>
+                <span className="text-[11px]" style={{ color: "var(--muted)" }}>Sera gerada pelo robo</span>
               )}
             </div>
           );
@@ -318,12 +321,15 @@ export function ProductImagesPanel({ productId, productName, images: initialImag
 
       {/* Fotos PROPRIAS extras: a IA gera as 4, voce soma as suas. Entram no anuncio
           junto (aprovadas). Diferente de "Ja tenho minhas fotos" (que pula a IA). */}
-      <div className="mt-5 border-t border-slate-200 pt-4">
+      <div className="mt-5 border-t pt-4" style={{ borderColor: "var(--line)" }}>
         <div className="mb-3 flex flex-wrap items-center gap-2">
-          <h3 className="mr-auto text-sm font-semibold text-slate-700">
-            Minhas fotos extras <span className="font-normal text-slate-400">— entram no anuncio junto das 4 da IA</span>
+          <h3 className="mr-auto text-sm font-semibold" style={{ color: "var(--ink)" }}>
+            Minhas fotos extras <span className="font-normal" style={{ color: "var(--muted)" }}>— entram no anuncio junto das 4 da IA</span>
           </h3>
-          <label className="inline-flex cursor-pointer items-center gap-1 rounded-md border border-slate-200 px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50">
+          <label
+            className="inline-flex cursor-pointer items-center gap-1 rounded-md border px-2.5 py-1 text-xs font-medium hover:bg-[color:var(--line)]"
+            style={{ borderColor: "var(--line)", color: "var(--ink)" }}
+          >
             {uploading ? <Loader2 size={13} className="animate-spin" /> : <Plus size={13} />} Adicionar foto
             <input type="file" accept="image/*" multiple className="hidden" onChange={handleUpload} disabled={uploading} />
           </label>
@@ -333,7 +339,7 @@ export function ProductImagesPanel({ productId, productName, images: initialImag
           <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
             {extras.map((image) => (
               <div key={image.slot} className="flex flex-col gap-2">
-                <div className="relative aspect-square overflow-hidden rounded-[10px] border border-slate-200 bg-slate-50">
+                <div className="relative aspect-square overflow-hidden rounded-[10px] border" style={{ borderColor: "var(--line)", background: "color-mix(in srgb, var(--line) 30%, transparent)" }}>
                   {/* eslint-disable-next-line @next/next/no-img-element */}
                   <a href={image.publicUrl as string} target="_blank" rel="noreferrer">
                     <img src={image.publicUrl as string} alt="Foto propria" className="h-full w-full object-cover" />
@@ -341,26 +347,27 @@ export function ProductImagesPanel({ productId, productName, images: initialImag
                   <button
                     type="button"
                     onClick={() => removeExtra(image.slot)}
-                    className="absolute right-1 top-1 rounded-full bg-white/90 p-1 text-slate-500 shadow hover:text-red-600"
+                    className="absolute right-1 top-1 rounded-full p-1 shadow hover:opacity-80"
+                    style={{ background: "var(--panel)", color: "var(--danger)" }}
                     title="Remover foto"
                   >
                     <X size={13} />
                   </button>
                 </div>
-                <span className="inline-flex w-fit rounded-full bg-emerald-100 px-2 py-0.5 text-[11px] font-semibold text-emerald-700">Foto propria</span>
+                <Chip tone="ok">Foto propria</Chip>
               </div>
             ))}
           </div>
         ) : (
-          <p className="text-xs text-slate-400">Nenhuma foto propria adicionada. Use “Adicionar foto” para somar fotos suas as 4 da IA.</p>
+          <p className="text-xs" style={{ color: "var(--muted)" }}>Nenhuma foto propria adicionada. Use “Adicionar foto” para somar fotos suas as 4 da IA.</p>
         )}
       </div>
 
-      <p className="mt-4 text-xs text-slate-500">
+      <p className="mt-4 text-xs" style={{ color: "var(--muted)" }}>
         As imagens sao geradas pelo robo (Codex) na sua maquina. Slots <strong>pendentes</strong> ou{" "}
         <strong>rejeitados</strong> entram automaticamente na proxima rodada do robo.
         {generated === 0 && " Rode o robo de imagens para gerar as 4."}
       </p>
-    </Card>
+    </Panel>
   );
 }

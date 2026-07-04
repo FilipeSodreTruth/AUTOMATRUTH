@@ -81,7 +81,7 @@ export function BulkEnrichButton({ products }: { products: QueueItem[] }) {
         </Button>
       ) : (
         <div className="flex items-center gap-3">
-          <span className="text-sm text-slate-600">
+          <span className="text-sm" style={{ color: "var(--muted)" }}>
             <Loader2 size={14} className="mr-1 inline animate-spin" />
             {done}/{products.length} · {applied} preenchidos {current ? `· ${current}` : ""}
           </span>
@@ -90,8 +90,8 @@ export function BulkEnrichButton({ products }: { products: QueueItem[] }) {
           </Button>
         </div>
       )}
-      <p className="text-xs text-slate-500">Completa peso, medidas, NCM, marca e GTIN vazios. Estimativas da IA entram marcadas; revise antes de exportar.</p>
-      {message && <p className="text-xs font-medium text-emerald-700">{message}</p>}
+      <p className="text-xs" style={{ color: "var(--muted)" }}>Completa peso, medidas, NCM, marca e GTIN vazios. Estimativas da IA entram marcadas; revise antes de exportar.</p>
+      {message && <p className="text-xs font-medium" style={{ color: "var(--ok)" }}>{message}</p>}
     </div>
   );
 }

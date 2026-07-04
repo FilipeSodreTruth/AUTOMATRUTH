@@ -6,6 +6,8 @@ import { useEffect, useMemo, useState } from "react";
 import { ArrowDownUp, Check, Download, ExternalLink, Filter, ImageOff, Loader2, Pencil, Send, Trash2, Wand2, X } from "lucide-react";
 import { AiGeneration, MercadoLivreCandidate, ProductReview, ReviewDecision } from "@prisma/client";
 import { ConfidenceBadge, StatusBadge, scorePercent } from "@/components/Badges";
+import { Chip } from "@/components/hud";
+import type { Tone } from "@/lib/hud";
 import { fromJsonString } from "@/lib/json";
 import { ProductPhotoGptButton } from "@/components/ProductPhotoGptButton";
 import { Button, LinkButton, Textarea } from "@/components/ui";
@@ -45,16 +47,16 @@ function imageMatches(product: ProductWithDecision, filter: string) {
 
 // Status da geracao de imagens (robo Codex) por produto. Rejeitadas nao contam
 // (voltam pra fila do robo). Espelha a contagem da galeria do produto.
-function imageBadge(images?: Array<{ status: string }>) {
+function imageBadge(images?: Array<{ status: string }>): { text: string; tone: Tone } {
   const visible = (images ?? []).filter((i) => i.status !== "rejected");
   const generating = visible.filter((i) => i.status === "generating").length;
   const generated = visible.filter((i) => i.status === "approved" || i.status === "pending_review").length;
   const approved = visible.filter((i) => i.status === "approved").length;
-  if (generating > 0) return { text: `Imagens: gerando (${generated}/4)`, className: "bg-sky-100 text-sky-700" };
-  if (generated === 0) return { text: "Imagens: nenhuma", className: "bg-slate-100 text-slate-500" };
-  if (approved >= 4) return { text: "Imagens: 4/4 aprovadas", className: "bg-emerald-100 text-emerald-700" };
-  if (approved > 0) return { text: `Imagens: ${approved}/4 aprovadas`, className: "bg-amber-100 text-amber-700" };
-  return { text: `Imagens: ${generated}/4 a revisar`, className: "bg-amber-100 text-amber-700" };
+  if (generating > 0) return { text: `Imagens: gerando (${generated}/4)`, tone: "info" };
+  if (generated === 0) return { text: "Imagens: nenhuma", tone: "muted" };
+  if (approved >= 4) return { text: "Imagens: 4/4 aprovadas", tone: "ok" };
+  if (approved > 0) return { text: `Imagens: ${approved}/4 aprovadas`, tone: "warn" };
+  return { text: `Imagens: ${generated}/4 a revisar`, tone: "warn" };
 }
 
 export function DashboardProductGrid({ products }: { products: ProductWithDecision[] }) {
@@ -395,13 +397,14 @@ export function DashboardProductGrid({ products }: { products: ProductWithDecisi
   }
 
   return (
-    <div id="grid-produtos" className="overflow-hidden rounded-lg border border-slate-200 bg-white shadow-soft">
-      <div className="flex flex-wrap items-center gap-2 border-b border-slate-200 px-4 py-2.5">
-        <span className="text-xs font-medium text-slate-500">Imagens:</span>
+    <div id="grid-produtos" className="overflow-hidden rounded-[14px] border shadow-soft" style={{ borderColor: "var(--line)", background: "var(--panel)" }}>
+      <div className="flex flex-wrap items-center gap-2 border-b px-4 py-2.5" style={{ borderColor: "var(--line)" }}>
+        <span className="text-xs font-medium" style={{ color: "var(--muted)" }}>Imagens:</span>
         <select
           value={imageFilter}
           onChange={(event) => setImageFilter(event.target.value)}
-          className="rounded-md border border-slate-200 bg-white px-2 py-1 text-xs font-medium text-slate-700"
+          className="rounded-md border px-2 py-1 text-xs font-medium"
+          style={{ borderColor: "var(--line)", background: "var(--panel)", color: "var(--ink)" }}
         >
           <option value="all">Todas</option>
           <option value="gerada">Com IA gerada</option>
@@ -411,12 +414,12 @@ export function DashboardProductGrid({ products }: { products: ProductWithDecisi
           <option value="own">Minhas fotos</option>
         </select>
         {imageFilter !== "all" && (
-          <span className="text-xs text-slate-400">{sortedProducts.length} produto(s)</span>
+          <span className="text-xs" style={{ color: "var(--muted)" }}>{sortedProducts.length} produto(s)</span>
         )}
         {selectedIds.size > 0 && (
           <div className="ml-auto flex flex-wrap items-center gap-2">
-            <span className="text-xs font-medium text-slate-600">{selectedIds.size} selecionado(s)</span>
-            <button type="button" onClick={() => setSelectedIds(new Set())} className="text-xs text-slate-500 hover:underline">
+            <span className="text-xs font-medium" style={{ color: "var(--muted)" }}>{selectedIds.size} selecionado(s)</span>
+            <button type="button" onClick={() => setSelectedIds(new Set())} className="text-xs hover:underline" style={{ color: "var(--muted)" }}>
               limpar
             </button>
             <Button variant="secondary" onClick={downloadSheet} disabled={downloadingSheet || exporting}>
@@ -433,36 +436,40 @@ export function DashboardProductGrid({ products }: { products: ProductWithDecisi
       </div>
       {bulkMsg && (
         <p
-          className={`border-b px-4 py-2 text-xs font-semibold ${
-            bulkMsgType === "ok"
-              ? "border-emerald-200 bg-emerald-50 text-emerald-800"
-              : bulkMsgType === "err"
-                ? "border-red-200 bg-red-50 text-red-800"
-                : "border-slate-200 bg-slate-50 text-slate-700"
-          }`}
+          className="border-b px-4 py-2 text-xs font-semibold"
+          style={{
+            borderColor: bulkMsgType === "ok" ? "var(--ok)" : bulkMsgType === "err" ? "var(--danger)" : "var(--line)",
+            background:
+              bulkMsgType === "ok"
+                ? "color-mix(in srgb, var(--ok) 12%, transparent)"
+                : bulkMsgType === "err"
+                  ? "color-mix(in srgb, var(--danger) 12%, transparent)"
+                  : "var(--panel)",
+            color: bulkMsgType === "ok" ? "var(--ok)" : bulkMsgType === "err" ? "var(--danger)" : "var(--ink)"
+          }}
         >
           {bulkMsg}
         </p>
       )}
       {exportProgress && (
-        <div className="border-b border-slate-200 bg-slate-50 px-4 py-2">
-          <div className="flex items-center justify-between text-xs font-semibold text-slate-700">
+        <div className="border-b px-4 py-2" style={{ borderColor: "var(--line)", background: "var(--panel)" }}>
+          <div className="flex items-center justify-between text-xs font-semibold" style={{ color: "var(--ink)" }}>
             <span>{exporting ? "Enviando pro Bling..." : "Envio concluído"}</span>
             <span>{exportProgress.done}/{exportProgress.total}</span>
           </div>
-          <div className="mt-1 h-1.5 w-full overflow-hidden rounded-full bg-slate-200">
+          <div className="mt-1 h-1.5 w-full overflow-hidden rounded-full" style={{ background: "var(--line)" }}>
             <div
-              className="h-full bg-emerald-500 transition-all"
-              style={{ width: `${exportProgress.total ? (exportProgress.done / exportProgress.total) * 100 : 0}%` }}
+              className="h-full transition-all"
+              style={{ width: `${exportProgress.total ? (exportProgress.done / exportProgress.total) * 100 : 0}%`, background: "var(--neon)" }}
             />
           </div>
           {exportLog.length > 0 && (
             <ul className="mt-2 max-h-48 space-y-0.5 overflow-y-auto text-xs">
               {exportLog.map((r, i) => (
-                <li key={i} className={r.ok ? "text-emerald-700" : "text-red-700"}>
+                <li key={i} style={{ color: r.ok ? "var(--ok)" : "var(--danger)" }}>
                   {r.ok ? "✓" : "✗"} <span className="font-medium">{r.name}</span>
                   {r.ok ? (
-                    <span className="text-slate-500"> — {r.action === "created" ? "criado" : r.action === "updated" ? "atualizado" : "pulado"}</span>
+                    <span style={{ color: "var(--muted)" }}> — {r.action === "created" ? "criado" : r.action === "updated" ? "atualizado" : "pulado"}</span>
                   ) : (
                     <span className="break-words"> — {r.error}</span>
                   )}
@@ -474,7 +481,7 @@ export function DashboardProductGrid({ products }: { products: ProductWithDecisi
       )}
       <div className="overflow-auto">
         <table className="w-full min-w-[1000px] text-left text-sm">
-          <thead className="border-b border-slate-200 bg-slate-50 text-xs uppercase text-slate-500">
+          <thead className="border-b text-xs uppercase" style={{ borderColor: "var(--line)", background: "var(--panel)", color: "var(--muted)" }}>
             <tr>
               <th className="w-10 px-3 py-3">
                 <input
@@ -493,7 +500,7 @@ export function DashboardProductGrid({ products }: { products: ProductWithDecisi
                 <div className="flex items-center gap-2">
                   <button
                     type="button"
-                    className={`inline-flex items-center gap-1 uppercase hover:text-slate-800 ${statusSort !== "none" ? "text-blue-700" : ""}`}
+                    className={`inline-flex items-center gap-1 uppercase hover:text-[color:var(--ink)] ${statusSort !== "none" ? "text-[color:var(--green-text)]" : "text-[color:var(--muted)]"}`}
                     title={
                       statusSort === "none"
                         ? "Ordem da planilha (clique para ordenar por status)"
@@ -507,7 +514,8 @@ export function DashboardProductGrid({ products }: { products: ProductWithDecisi
                   </button>
                   <button
                     type="button"
-                    className={`inline-flex items-center gap-1 rounded px-1.5 py-0.5 ${hiddenStatuses.length ? "bg-blue-100 text-blue-700" : "hover:text-slate-800"}`}
+                    className={`inline-flex items-center gap-1 rounded px-1.5 py-0.5 ${hiddenStatuses.length ? "text-[color:var(--green-text)]" : "text-[color:var(--muted)] hover:text-[color:var(--ink)]"}`}
+                    style={hiddenStatuses.length ? { background: "color-mix(in srgb, var(--neon) 14%, transparent)" } : undefined}
                     title="Filtrar quais status aparecem"
                     onClick={() => setFilterOpen((value) => !value)}
                   >
@@ -518,26 +526,27 @@ export function DashboardProductGrid({ products }: { products: ProductWithDecisi
                 {filterOpen && (
                   <>
                     <button className="fixed inset-0 z-20 cursor-default" aria-hidden onClick={() => setFilterOpen(false)} />
-                    <div className="absolute left-2 top-full z-30 mt-1 w-64 rounded-lg border border-slate-200 bg-white p-2 shadow-xl">
+                    <div className="absolute left-2 top-full z-30 mt-1 w-64 rounded-[10px] border p-2 shadow-xl" style={{ borderColor: "var(--line)", background: "var(--panel)" }}>
                       <div className="flex items-center justify-between px-2 pb-1">
-                        <span className="text-[11px] font-semibold uppercase tracking-wide text-slate-400">Mostrar status</span>
+                        <span className="text-[11px] font-semibold uppercase tracking-wide" style={{ color: "var(--muted)" }}>Mostrar status</span>
                         {hiddenStatuses.length > 0 && (
-                          <button type="button" className="text-xs font-medium text-blue-700 hover:underline" onClick={() => setHiddenStatuses([])}>
+                          <button type="button" className="text-xs font-medium hover:underline" style={{ color: "var(--green-text)" }} onClick={() => setHiddenStatuses([])}>
                             Todos
                           </button>
                         )}
                       </div>
                       <div className="max-h-72 overflow-auto">
                         {statusList.map(([status, count]) => (
-                          <label key={status} className="flex cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 normal-case hover:bg-slate-50">
+                          <label key={status} className="flex cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 normal-case hover:bg-[color:var(--line)]">
                             <input
                               type="checkbox"
-                              className="h-4 w-4 accent-blue-600"
+                              className="h-4 w-4"
+                              style={{ accentColor: "var(--neon)" }}
                               checked={!hiddenStatuses.includes(status)}
                               onChange={() => toggleStatus(status)}
                             />
                             <StatusBadge status={status} />
-                            <span className="ml-auto text-xs text-slate-400">{count}</span>
+                            <span className="ml-auto text-xs" style={{ color: "var(--muted)" }}>{count}</span>
                           </label>
                         ))}
                       </div>
@@ -548,10 +557,10 @@ export function DashboardProductGrid({ products }: { products: ProductWithDecisi
               <th className="px-4 py-3">Confianca</th>
               <th className="px-4 py-3">Anuncio sugerido</th>
               <th className="px-4 py-3">Texto</th>
-              <th className="sticky right-0 z-20 bg-slate-50 px-4 py-3 text-right shadow-[-6px_0_6px_-6px_rgba(15,23,42,0.12)]">Acao</th>
+              <th className="sticky right-0 z-20 px-4 py-3 text-right shadow-[-6px_0_6px_-6px_rgba(0,0,0,.35)]" style={{ background: "var(--panel)" }}>Acao</th>
             </tr>
           </thead>
-          <tbody className="divide-y divide-slate-100">
+          <tbody className="divide-y divide-[color:var(--line)]">
             {sortedProducts.map((product) => {
               const latestDecision = product.decisions?.[0];
               const linkedCandidate = latestDecision?.candidate ?? product.candidates?.[0] ?? null;
@@ -580,7 +589,11 @@ export function DashboardProductGrid({ products }: { products: ProductWithDecisi
                     : "";
 
               return (
-                <tr key={product.id} className={`group align-top hover:bg-slate-50/70 ${selectedIds.has(product.id) ? "bg-blue-50/40" : ""}`}>
+                <tr
+                  key={product.id}
+                  className="group align-top hover:bg-[color:var(--line)]"
+                  style={selectedIds.has(product.id) ? { background: "color-mix(in srgb, var(--neon) 10%, transparent)" } : undefined}
+                >
                   <td className="px-3 py-3">
                     <input
                       type="checkbox"
@@ -593,42 +606,39 @@ export function DashboardProductGrid({ products }: { products: ProductWithDecisi
                     <div className="flex items-start gap-2.5">
                       {myPhoto ? (
                         // eslint-disable-next-line @next/next/no-img-element
-                        <img src={myPhoto} alt="" title="Sua foto do produto" className="h-11 w-11 shrink-0 rounded-md border border-slate-200 object-cover" />
+                        <img src={myPhoto} alt="" title="Sua foto do produto" className="h-11 w-11 shrink-0 rounded-md border object-cover" style={{ borderColor: "var(--line)" }} />
                       ) : (
-                        <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-md border border-dashed border-slate-200 text-slate-300">
+                        <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-md border border-dashed" style={{ borderColor: "var(--line)", color: "var(--muted)" }}>
                           <ImageOff size={15} />
                         </div>
                       )}
                       <div className="min-w-0">
-                        <Link className="font-semibold text-slate-900 hover:underline" href={`/products/${product.id}`}>
+                        <Link className="font-semibold hover:underline" style={{ color: "var(--ink)" }} href={`/products/${product.id}`}>
                           {product.originalName}
                         </Link>
-                        <p className="mt-1 text-xs text-slate-500">{product.relationType ?? product.productType ?? "-"}</p>
+                        <p className="mt-1 text-xs" style={{ color: "var(--muted)" }}>{product.relationType ?? product.productType ?? "-"}</p>
                       </div>
                     </div>
                   </td>
-                  <td className="px-4 py-3 text-slate-700">
+                  <td className="px-4 py-3" style={{ color: "var(--ink)" }}>
                     <p>SKU {product.sku ?? "-"}</p>
-                    <p className="mt-1 text-xs text-slate-500">GTIN {product.gtin ?? "-"}</p>
+                    <p className="mt-1 text-xs" style={{ color: "var(--muted)" }}>GTIN {product.gtin ?? "-"}</p>
                   </td>
                   <td className="px-4 py-3">
                     <div className="flex flex-col items-start gap-1.5">
                       <StatusBadge status={effectiveStatus} />
                       {product.status === "prohibited" && product.prohibitedMarketplaces && (
-                        <span className="text-xs font-semibold text-red-700">{product.prohibitedMarketplaces.split(",").join(" e ")}</span>
+                        <span className="text-xs font-semibold" style={{ color: "var(--danger)" }}>{product.prohibitedMarketplaces.split(",").join(" e ")}</span>
                       )}
-                      {showAiBadge && <span className="inline-flex rounded-full bg-emerald-100 px-2.5 py-1 text-xs font-semibold text-emerald-800">{aiBadgeLabel}</span>}
+                      {showAiBadge && <Chip tone="ok">{aiBadgeLabel}</Chip>}
                       {(product.blingExportedAt || exportedNow.has(product.id)) && (
-                        <span
-                          className="inline-flex rounded-full bg-blue-100 px-2.5 py-1 text-xs font-semibold text-blue-800"
-                          title={product.blingExportedAt ? `Exportado pro Bling em ${new Date(product.blingExportedAt).toLocaleString("pt-BR")}` : "Exportado pro Bling agora"}
-                        >
-                          ✓ Exportado pro Bling
+                        <span title={product.blingExportedAt ? `Exportado pro Bling em ${new Date(product.blingExportedAt).toLocaleString("pt-BR")}` : "Exportado pro Bling agora"}>
+                          <Chip tone="info">✓ Exportado pro Bling</Chip>
                         </span>
                       )}
                       {(() => {
                         const img = imageBadge(product.images);
-                        return <span className={`inline-flex rounded-full px-2.5 py-1 text-xs font-semibold ${img.className}`}>{img.text}</span>;
+                        return <Chip tone={img.tone}>{img.text}</Chip>;
                       })()}
                       {product.relationType === "parent" && (() => {
                         const clone = cloneOverrides[product.id] ?? Boolean(product.cloneParentData);
@@ -637,16 +647,19 @@ export function DashboardProductGrid({ products }: { products: ProductWithDecisi
                             type="button"
                             onClick={() => toggleClone(product.id, !clone)}
                             title="Define a coluna 'Clonar dados do pai' do export Bling para as variacoes deste produto"
-                            className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-semibold ${
-                              clone ? "border-blue-300 bg-blue-50 text-blue-700" : "border-slate-300 bg-white text-slate-600"
-                            }`}
+                            className="inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-semibold"
+                            style={
+                              clone
+                                ? { borderColor: "color-mix(in srgb, var(--neon) 40%, transparent)", background: "color-mix(in srgb, var(--neon) 12%, transparent)", color: "var(--green-text)" }
+                                : { borderColor: "var(--line)", background: "var(--panel)", color: "var(--muted)" }
+                            }
                           >
-                            <span className={`inline-block h-2 w-2 rounded-full ${clone ? "bg-blue-600" : "bg-slate-400"}`} />
+                            <span className="inline-block h-2 w-2 rounded-full" style={{ background: clone ? "var(--neon)" : "var(--muted)" }} />
                             Clonar dados do pai: {clone ? "Sim" : "Não"}
                           </button>
                         );
                       })()}
-                      {message && <span className={message.type === "error" ? "text-xs font-medium text-red-700" : "text-xs font-medium text-emerald-700"}>{message.text}</span>}
+                      {message && <span className="text-xs font-medium" style={{ color: message.type === "error" ? "var(--danger)" : "var(--ok)" }}>{message.text}</span>}
                     </div>
                   </td>
                   <td className="px-4 py-3">
@@ -654,60 +667,59 @@ export function DashboardProductGrid({ products }: { products: ProductWithDecisi
                   </td>
                   <td className="px-4 py-3">
                     <div className="flex max-w-[240px] items-center gap-3">
-                      <div className="flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-md border border-slate-200 bg-white">
-                        {imageUrl ? <img className="h-full w-full object-cover" src={imageUrl} alt="" /> : <ImageOff size={16} className="text-slate-400" />}
+                      <div className="flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-md border" style={{ borderColor: "var(--line)", background: "var(--panel)" }}>
+                        {imageUrl ? <img className="h-full w-full object-cover" src={imageUrl} alt="" /> : <ImageOff size={16} style={{ color: "var(--muted)" }} />}
                       </div>
                       <div className="min-w-0">
-                        <p className="truncate font-medium text-slate-800">{linkedTitle}</p>
+                        <p className="truncate font-medium" style={{ color: "var(--ink)" }}>{linkedTitle}</p>
                         {linkedUrl ? (
-                          <a className="mt-1 inline-flex items-center gap-1 text-xs font-medium text-blue-700 hover:underline" href={linkedUrl} target="_blank" rel="noreferrer">
+                          <a className="mt-1 inline-flex items-center gap-1 text-xs font-medium hover:underline" style={{ color: "var(--green-text)" }} href={linkedUrl} target="_blank" rel="noreferrer">
                             <ExternalLink size={12} /> Abrir
                           </a>
                         ) : (
-                          <p className="mt-1 text-xs text-slate-500">Sem link</p>
+                          <p className="mt-1 text-xs" style={{ color: "var(--muted)" }}>Sem link</p>
                         )}
                       </div>
                     </div>
                   </td>
                   <td className="px-4 py-3">
                     {hasAi ? (
-                      <button className="inline-flex items-center gap-1 rounded-md border border-slate-200 px-2.5 py-1.5 text-xs font-medium hover:bg-white" onClick={() => setActiveModalId(product.id)}>
+                      <button className="inline-flex items-center gap-1 rounded-md border px-2.5 py-1.5 text-xs font-medium hover:bg-[color:var(--line)]" style={{ borderColor: "var(--line)", color: "var(--ink)" }} onClick={() => setActiveModalId(product.id)}>
                         <Pencil size={13} /> Editar
                       </button>
                     ) : (
-                      <span className="text-xs text-slate-400">Pendente</span>
+                      <span className="text-xs" style={{ color: "var(--muted)" }}>Pendente</span>
                     )}
                   </td>
                   <td
-                    className={`sticky right-0 px-4 py-3 text-right shadow-[-6px_0_6px_-6px_rgba(15,23,42,0.12)] group-hover:bg-slate-50 ${
-                      selectedIds.has(product.id) ? "bg-blue-50" : "bg-white"
-                    }`}
+                    className="sticky right-0 px-4 py-3 text-right shadow-[-6px_0_6px_-6px_rgba(0,0,0,.35)]"
+                    style={{ background: selectedIds.has(product.id) ? "color-mix(in srgb, var(--neon) 10%, var(--panel))" : "var(--panel)" }}
                   >
                     <LinkButton href={`/products/${product.id}`}>{linkedCandidate ? "Trocar" : "Revisar"}</LinkButton>
                   </td>
                   {activeModalId === product.id && (
-              <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 p-4">
-                <div className="max-h-[92vh] w-full max-w-4xl overflow-hidden rounded-lg bg-white shadow-xl">
-                  <div className="flex items-center justify-between border-b border-slate-200 px-5 py-4">
-                    <h3 className="text-lg font-semibold">{product.originalName}</h3>
-                    <button className="inline-flex h-9 w-9 items-center justify-center rounded-md border border-slate-200 hover:bg-slate-50" onClick={() => setActiveModalId(null)} aria-label="Fechar modal">
+              <div className="fixed inset-0 z-50 flex items-center justify-center p-4" style={{ background: "rgba(0,0,0,.6)" }}>
+                <div className="max-h-[92vh] w-full max-w-4xl overflow-hidden rounded-[14px] border shadow-xl" style={{ borderColor: "var(--line)", background: "var(--panel)" }}>
+                  <div className="flex items-center justify-between border-b px-5 py-4" style={{ borderColor: "var(--line)" }}>
+                    <h3 className="text-lg font-semibold" style={{ color: "var(--ink)" }}>{product.originalName}</h3>
+                    <button className="inline-flex h-9 w-9 items-center justify-center rounded-md border hover:bg-[color:var(--line)]" style={{ borderColor: "var(--line)" }} onClick={() => setActiveModalId(null)} aria-label="Fechar modal">
                       <X size={18} />
                     </button>
                   </div>
                   <div className="p-5">
-                      <p className="mb-2 text-xs font-semibold uppercase text-slate-500">Titulo SEO</p>
+                      <p className="mb-2 text-xs font-semibold uppercase" style={{ color: "var(--muted)" }}>Titulo SEO</p>
                       <Textarea
                         value={draft.titleSeo}
                         onChange={(event) => setDraft(product.id, { titleSeo: event.target.value })}
                         className="mb-4 min-h-[90px] w-full text-base"
                       />
-                      <p className="mb-2 text-xs font-semibold uppercase text-slate-500">Descricao em texto normal</p>
+                      <p className="mb-2 text-xs font-semibold uppercase" style={{ color: "var(--muted)" }}>Descricao em texto normal</p>
                       <Textarea
                         value={draft.descriptionHtml}
                         onChange={(event) => setDraft(product.id, { descriptionHtml: event.target.value })}
                         className="min-h-[360px] w-full text-sm"
                       />
-                      <p className="mb-2 mt-4 text-xs font-semibold uppercase text-slate-500">Instrucao para ajuste com IA</p>
+                      <p className="mb-2 mt-4 text-xs font-semibold uppercase" style={{ color: "var(--muted)" }}>Instrucao para ajuste com IA</p>
                       <Textarea
                         value={instructions[product.id] ?? ""}
                         onChange={(event) => setInstruction(product.id, event.target.value)}
@@ -737,7 +749,7 @@ export function DashboardProductGrid({ products }: { products: ProductWithDecisi
                         />
                         <Button variant="secondary" onClick={() => setActiveModalId(null)}>Fechar</Button>
                       </div>
-                      {message && <p className={message.type === "error" ? "mt-3 text-sm font-medium text-red-700" : "mt-3 text-sm font-medium text-emerald-700"}>{message.text}</p>}
+                      {message && <p className="mt-3 text-sm font-medium" style={{ color: message.type === "error" ? "var(--danger)" : "var(--ok)" }}>{message.text}</p>}
                   </div>
                 </div>
               </div>
@@ -749,9 +761,9 @@ export function DashboardProductGrid({ products }: { products: ProductWithDecisi
         </table>
       </div>
       {products.length === 0 ? (
-        <div className="p-8 text-center text-sm text-slate-500">Nenhum produto encontrado.</div>
+        <div className="p-8 text-center text-sm" style={{ color: "var(--muted)" }}>Nenhum produto encontrado.</div>
       ) : sortedProducts.length === 0 ? (
-        <div className="p-8 text-center text-sm text-slate-500">Nenhum produto com os status selecionados no filtro.</div>
+        <div className="p-8 text-center text-sm" style={{ color: "var(--muted)" }}>Nenhum produto com os status selecionados no filtro.</div>
       ) : null}
     </div>
   );

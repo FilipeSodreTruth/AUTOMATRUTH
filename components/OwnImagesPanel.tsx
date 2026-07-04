@@ -3,7 +3,8 @@
 import { useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { ChevronDown, ImageUp, Loader2, Trash2 } from "lucide-react";
-import { Button, Card } from "@/components/ui";
+import { Panel } from "@/components/hud";
+import { Button } from "@/components/ui";
 
 // "Ja tenho minhas fotos": sobe as fotos proprias do produto. Quando ha fotos
 // aqui, a IA NAO gera imagens e o export Bling usa estas direto. Fica compacto
@@ -142,18 +143,20 @@ export function OwnImagesPanel({
   }
 
   const body = (
-    <Card className="p-5">
+    <Panel variant="flat" className="p-5">
       {!embedded && (
         <button type="button" onClick={() => setOpen((v) => !v)} className="flex w-full items-center gap-2 text-left">
-          <ImageUp size={18} className="text-slate-500" />
-          <h2 className="mr-auto text-base font-semibold">{title ?? "Já tenho minhas fotos"} {images.length > 0 ? `(${images.length})` : title ? "" : "(pular IA)"}</h2>
-          <ChevronDown size={18} className={`text-slate-400 transition-transform ${open ? "rotate-180" : ""}`} />
+          <ImageUp size={18} style={{ color: "var(--muted)" }} />
+          <h2 className="mr-auto text-base font-semibold" style={{ color: "var(--ink)" }}>
+            {title ?? "Já tenho minhas fotos"} {images.length > 0 ? `(${images.length})` : title ? "" : "(pular IA)"}
+          </h2>
+          <ChevronDown size={18} className={`transition-transform ${open ? "rotate-180" : ""}`} style={{ color: "var(--muted)" }} />
         </button>
       )}
 
       {open && (
         <div className={embedded ? "" : "mt-3"}>
-          <p className="mb-3 text-sm text-slate-600">
+          <p className="mb-3 text-sm" style={{ color: "var(--muted)" }}>
             {description ?? (
               <>
                 Suba as fotos finais do produto (4 ou mais). Com fotos aqui, a <strong>IA não gera imagens</strong> para este produto e
@@ -164,7 +167,7 @@ export function OwnImagesPanel({
 
           {images.length > 0 && (
             <>
-              <p className="mb-1.5 text-xs text-slate-500">
+              <p className="mb-1.5 text-xs" style={{ color: "var(--muted)" }}>
                 {reorderHint ?? (
                   <>
                     <strong>Arraste</strong> as fotos para reordenar. A <strong>1ª (capa)</strong> é a ordem que vai pro Bling.
@@ -193,21 +196,31 @@ export function OwnImagesPanel({
                       setDragIndex(null);
                       setOverIndex(null);
                     }}
-                    className={`group relative aspect-square cursor-move overflow-hidden rounded-md border bg-slate-50 transition ${
-                      dragIndex === index ? "opacity-40" : "border-slate-200"
-                    } ${overIndex === index && dragIndex !== null && dragIndex !== index ? "ring-2 ring-emerald-500" : ""}`}
+                    className="group relative aspect-square cursor-move overflow-hidden rounded-md border transition"
+                    style={{
+                      background: "color-mix(in srgb, var(--line) 30%, transparent)",
+                      borderColor: overIndex === index && dragIndex !== null && dragIndex !== index ? "var(--ok)" : "var(--line)",
+                      boxShadow: overIndex === index && dragIndex !== null && dragIndex !== index ? "0 0 0 2px var(--ok)" : "none",
+                      opacity: dragIndex === index ? 0.4 : 1
+                    }}
                     title="Arraste para reordenar"
                   >
                     {/* eslint-disable-next-line @next/next/no-img-element */}
                     <img src={url} alt="" draggable={false} className="pointer-events-none h-full w-full object-contain" />
                     {index === 0 && (
-                      <span className="absolute left-1 top-1 rounded bg-emerald-600/90 px-1 py-0.5 text-[9px] font-bold text-white">CAPA</span>
+                      <span
+                        className="absolute left-1 top-1 rounded px-1 py-0.5 text-[9px] font-bold"
+                        style={{ background: "var(--panel)", color: "var(--ok)" }}
+                      >
+                        CAPA
+                      </span>
                     )}
-                    <span className="absolute bottom-1 left-1 rounded bg-black/50 px-1 text-[9px] font-semibold text-white">{index + 1}</span>
+                    <span className="absolute bottom-1 left-1 rounded bg-black/60 px-1 text-[9px] font-semibold text-white">{index + 1}</span>
                     <button
                       onClick={() => remove(url)}
                       disabled={busy}
-                      className="absolute right-1 top-1 hidden rounded bg-red-600/90 p-1 text-white group-hover:block"
+                      className="absolute right-1 top-1 hidden rounded p-1 group-hover:block"
+                      style={{ background: "var(--panel)", color: "var(--danger)" }}
                       title="Remover"
                     >
                       <Trash2 size={12} />
@@ -238,16 +251,19 @@ export function OwnImagesPanel({
               setDragging(false);
               if (e.dataTransfer.files?.length) uploadFiles(e.dataTransfer.files);
             }}
-            className={`flex cursor-pointer flex-col items-center justify-center gap-1 rounded-md border-2 border-dashed px-4 py-5 text-center transition-colors ${
-              dragging ? "border-emerald-400 bg-emerald-50" : "border-slate-300 hover:border-slate-400 hover:bg-slate-50"
-            }`}
+            className="flex cursor-pointer flex-col items-center justify-center gap-1 rounded-md border-2 border-dashed px-4 py-5 text-center transition-colors"
+            style={
+              dragging
+                ? { borderColor: "var(--ok)", background: "color-mix(in srgb, var(--ok) 10%, transparent)" }
+                : { borderColor: "var(--line)" }
+            }
           >
-            {busy ? <Loader2 size={18} className="animate-spin text-slate-500" /> : <ImageUp size={18} className="text-slate-500" />}
-            <span className="text-sm font-medium text-slate-700">Arraste as fotos aqui ou clique para escolher (várias de uma vez)</span>
-            <span className="text-xs text-slate-400">PNG, JPG ou WEBP</span>
+            {busy ? <Loader2 size={18} className="animate-spin" style={{ color: "var(--muted)" }} /> : <ImageUp size={18} style={{ color: "var(--muted)" }} />}
+            <span className="text-sm font-medium" style={{ color: "var(--ink)" }}>Arraste as fotos aqui ou clique para escolher (várias de uma vez)</span>
+            <span className="text-xs" style={{ color: "var(--muted)" }}>PNG, JPG ou WEBP</span>
           </div>
           <div className="mt-2 flex flex-wrap items-center gap-2">
-            <span className="text-xs text-slate-400">ou cole um link (Drive, etc.):</span>
+            <span className="text-xs" style={{ color: "var(--muted)" }}>ou cole um link (Drive, etc.):</span>
             <input
               value={url}
               onChange={(e) => setUrl(e.target.value)}
@@ -255,14 +271,15 @@ export function OwnImagesPanel({
                 if (e.key === "Enter") addUrl();
               }}
               placeholder="https://..."
-              className="h-9 min-w-0 flex-1 rounded-md border border-slate-200 px-2 text-sm focus:border-teal-400 focus:outline-none"
+              className="h-9 min-w-0 flex-1 rounded-md border px-2 text-sm focus:outline-none"
+              style={{ borderColor: "var(--line)", background: "var(--panel)", color: "var(--ink)" }}
             />
             <Button variant="secondary" onClick={addUrl} disabled={busy || !url.trim()}>Salvar link</Button>
           </div>
-          {error && <p className="mt-2 text-sm font-medium text-red-600">{error}</p>}
+          {error && <p className="mt-2 text-sm font-medium" style={{ color: "var(--danger)" }}>{error}</p>}
         </div>
       )}
-    </Card>
+    </Panel>
   );
 
   return body;

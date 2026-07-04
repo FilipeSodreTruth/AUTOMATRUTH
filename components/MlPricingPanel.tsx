@@ -3,7 +3,8 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { Download, Tags } from "lucide-react";
-import { Button, Card, Input, Select } from "@/components/ui";
+import { Button, Input, Select } from "@/components/ui";
+import { Panel } from "@/components/hud";
 
 export function MlPricingPanel({ projectId }: { projectId: string }) {
   const router = useRouter();
@@ -34,25 +35,25 @@ export function MlPricingPanel({ projectId }: { projectId: string }) {
   }
 
   return (
-    <Card className="mb-6 p-5">
+    <Panel variant="flat" className="mb-6 p-5">
       <div className="mb-3 flex items-center gap-2">
-        <Tags size={18} className="text-slate-500" />
-        <h2 className="text-base font-semibold">Precos Mercado Livre</h2>
+        <Tags size={18} style={{ color: "var(--muted)" }} />
+        <h2 className="text-base font-semibold" style={{ color: "var(--ink)" }}>Precos Mercado Livre</h2>
       </div>
-      <p className="mb-3 text-sm text-slate-600">
+      <p className="mb-3 text-sm" style={{ color: "var(--muted)" }}>
         Calcula o preco de venda ideal de cada produto (custo + margem + comissao do ML + custo de envio pela tabela oficial).
         Precisa da coluna <b>Custo</b> e do <b>peso</b> na planilha. Baixe depois a planilha com a coluna <b>Preco ML</b>.
       </p>
       <div className="flex flex-wrap items-end gap-3">
-        <label className="text-xs font-medium text-slate-600">
+        <label className="text-xs font-medium" style={{ color: "var(--muted)" }}>
           Margem %
-          <Input className="mt-1 h-9 w-24" value={marginPercent} onChange={(e) => setMarginPercent(e.target.value)} inputMode="decimal" />
+          <Input className="mt-1 h-9 w-24 font-mono" value={marginPercent} onChange={(e) => setMarginPercent(e.target.value)} inputMode="decimal" />
         </label>
-        <label className="text-xs font-medium text-slate-600">
+        <label className="text-xs font-medium" style={{ color: "var(--muted)" }}>
           Imposto %
-          <Input className="mt-1 h-9 w-24" value={taxPercent} onChange={(e) => setTaxPercent(e.target.value)} inputMode="decimal" />
+          <Input className="mt-1 h-9 w-24 font-mono" value={taxPercent} onChange={(e) => setTaxPercent(e.target.value)} inputMode="decimal" />
         </label>
-        <label className="text-xs font-medium text-slate-600">
+        <label className="text-xs font-medium" style={{ color: "var(--muted)" }}>
           Reputacao
           <Select className="mt-1 h-9 w-44" value={reputation} onChange={(e) => setReputation(e.target.value)}>
             <option value="verde">Verde / Sem reputacao</option>
@@ -64,13 +65,14 @@ export function MlPricingPanel({ projectId }: { projectId: string }) {
           <Tags size={16} /> {loading ? "Gerando..." : "Gerar precos ML"}
         </Button>
         <a
-          className="inline-flex h-10 items-center gap-2 rounded-[10px] border border-slate-200 px-4 text-sm font-medium text-slate-700 hover:bg-slate-50"
+          className="inline-flex h-10 items-center gap-2 rounded-[10px] border px-4 text-sm font-medium transition-colors hover:bg-[color:var(--line)]"
+          style={{ borderColor: "var(--line)", color: "var(--ink)" }}
           href={`/api/projects/${projectId}/price-sheet`}
         >
           <Download size={16} /> Baixar planilha com Preco ML
         </a>
       </div>
-      {message && <p className="mt-3 text-sm font-medium text-slate-700">{message}</p>}
-    </Card>
+      {message && <p className="mt-3 text-sm font-medium" style={{ color: "var(--ink)" }}>{message}</p>}
+    </Panel>
   );
 }

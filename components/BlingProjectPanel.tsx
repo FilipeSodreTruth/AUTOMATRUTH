@@ -2,7 +2,8 @@
 
 import { useEffect, useState } from "react";
 import { Check, ChevronDown, Copy, Link2, Loader2, Save } from "lucide-react";
-import { Button, Card, Input } from "@/components/ui";
+import { Chip, Panel } from "@/components/hud";
+import { Button, Input } from "@/components/ui";
 
 interface Status {
   connected: boolean;
@@ -91,18 +92,22 @@ export function BlingProjectPanel({ collapsible = false, projectId }: { collapsi
   function renderOwnAppForm() {
     return (
       <>
-        <ol className="mb-3 mt-3 list-decimal space-y-1 pl-5 text-sm text-slate-600">
+        <ol className="mb-3 mt-3 list-decimal space-y-1 pl-5 text-sm" style={{ color: "var(--muted)" }}>
           <li>
             Acesse{" "}
-            <a className="font-medium text-blue-700 hover:underline" href="https://developer.bling.com.br/aplicativos" target="_blank" rel="noreferrer">
+            <a className="font-medium hover:underline" style={{ color: "var(--info)" }} href="https://developer.bling.com.br/aplicativos" target="_blank" rel="noreferrer">
               developer.bling.com.br
             </a>{" "}
             e crie um aplicativo (tipo <strong>Web</strong>).
           </li>
           <li className="flex flex-wrap items-center gap-1">
             Em <strong>URL de redirecionamento</strong>, cole:
-            <code className="rounded bg-slate-100 px-1.5 py-0.5 text-xs">{redirectUri || "..."}</code>
-            <button onClick={copyRedirect} className="inline-flex items-center gap-1 rounded border border-slate-200 px-1.5 py-0.5 text-xs hover:bg-slate-50">
+            <code className="rounded px-1.5 py-0.5 text-xs" style={{ background: "var(--bg)", color: "var(--ink)" }}>{redirectUri || "..."}</code>
+            <button
+              onClick={copyRedirect}
+              className="inline-flex items-center gap-1 rounded border px-1.5 py-0.5 text-xs hover:bg-[color:var(--line)]"
+              style={{ borderColor: "var(--line)", color: "var(--ink)" }}
+            >
               {copied ? <><Check size={11} /> copiado</> : <><Copy size={11} /> copiar</>}
             </button>
           </li>
@@ -126,7 +131,8 @@ export function BlingProjectPanel({ collapsible = false, projectId }: { collapsi
           {status?.configured && (
             <a
               href={`/api/bling/oauth/start${qs}`}
-              className="inline-flex h-10 items-center gap-2 rounded-md bg-slate-900 px-4 text-sm font-medium text-white hover:bg-slate-800"
+              className="focus-ring inline-flex h-10 items-center gap-2 rounded-md px-4 text-sm font-medium transition hover:brightness-110"
+              style={{ background: "var(--neon)", color: "#000" }}
             >
               <Link2 size={15} /> {status.connected ? "Reconectar" : "Conectar"}
             </a>
@@ -138,51 +144,60 @@ export function BlingProjectPanel({ collapsible = false, projectId }: { collapsi
           )}
         </div>
 
-        <p className="mt-2 text-xs text-slate-500">O token renova sozinho depois de conectar.</p>
-        {message && <p className={`mt-2 text-sm font-medium ${message.type === "ok" ? "text-emerald-700" : "text-red-600"}`}>{message.text}</p>}
+        <p className="mt-2 text-xs" style={{ color: "var(--muted)" }}>O token renova sozinho depois de conectar.</p>
+        {message && (
+          <p className="mt-2 text-sm font-medium" style={{ color: message.type === "ok" ? "var(--ok)" : "var(--danger)" }}>{message.text}</p>
+        )}
       </>
     );
   }
 
   return (
-    <Card className="p-5">
+    <Panel variant="flat" className="p-5">
       <button
         type="button"
         onClick={() => collapsible && setOpen((v) => !v)}
         className={`flex w-full items-center gap-2 ${collapsible ? "" : "cursor-default"}`}
       >
-        <Link2 size={18} className="text-slate-500" />
-        <h2 className="text-base font-semibold">Bling deste projeto {status?.projectName ? `· ${status.projectName}` : ""}</h2>
+        <Link2 size={18} style={{ color: "var(--muted)" }} />
+        <h2 className="text-base font-semibold" style={{ color: "var(--ink)" }}>
+          Bling deste projeto {status?.projectName ? `· ${status.projectName}` : ""}
+        </h2>
         {status && (
-          <span
-            className={`ml-auto rounded-full px-2 py-0.5 text-xs font-semibold ${
-              status.connected ? "bg-emerald-50 text-emerald-700" : status.configured ? "bg-amber-50 text-amber-700" : "bg-slate-100 text-slate-600"
-            }`}
-          >
-            {status.connected
-              ? status.accountName
-                ? `Conectado · ${status.accountName}`
-                : "Conectado"
-              : status.configured
-              ? "Falta conectar"
-              : "Nao configurado"}
+          <span className="ml-auto">
+            <Chip tone={status.connected ? "ok" : status.configured ? "warn" : "muted"}>
+              {status.connected
+                ? status.accountName
+                  ? `Conectado · ${status.accountName}`
+                  : "Conectado"
+                : status.configured
+                ? "Falta conectar"
+                : "Nao configurado"}
+            </Chip>
           </span>
         )}
-        {collapsible && <ChevronDown size={18} className={`text-slate-400 transition-transform ${open ? "rotate-180" : ""} ${status ? "" : "ml-auto"}`} />}
+        {collapsible && (
+          <ChevronDown
+            size={18}
+            className={`transition-transform ${open ? "rotate-180" : ""} ${status ? "" : "ml-auto"}`}
+            style={{ color: "var(--muted)" }}
+          />
+        )}
       </button>
 
       {!open ? null : (
         <>
           {status?.mode === "company" ? (
             <div className="mt-3">
-              <p className="mb-3 text-sm text-slate-600">
+              <p className="mb-3 text-sm" style={{ color: "var(--muted)" }}>
                 Vincula a conta Bling do cliente a este projeto pelo <b>app da empresa</b>. Sem cadastrar nada.
               </p>
               {status.companyAppAvailable ? (
                 <>
                   <a
                     href={`/api/bling/oauth/start${qs}`}
-                    className="inline-flex h-10 items-center gap-2 rounded-md bg-slate-900 px-4 text-sm font-medium text-white hover:bg-slate-800"
+                    className="focus-ring inline-flex h-10 items-center gap-2 rounded-md px-4 text-sm font-medium transition hover:brightness-110"
+                    style={{ background: "var(--neon)", color: "#000" }}
                   >
                     <Link2 size={15} /> {status.connected ? "Reconectar" : "Conectar Bling"}
                   </a>
@@ -191,15 +206,17 @@ export function BlingProjectPanel({ collapsible = false, projectId }: { collapsi
                       Desconectar
                     </Button>
                   )}
-                  {message && <p className={`mt-2 text-sm font-medium ${message.type === "ok" ? "text-emerald-700" : "text-red-600"}`}>{message.text}</p>}
+                  {message && (
+                    <p className="mt-2 text-sm font-medium" style={{ color: message.type === "ok" ? "var(--ok)" : "var(--danger)" }}>{message.text}</p>
+                  )}
                 </>
               ) : (
-                <p className="text-xs text-slate-500">
+                <p className="text-xs" style={{ color: "var(--muted)" }}>
                   Configure BLING_CLIENT_ID e BLING_CLIENT_SECRET no servidor para conectar pelo app da empresa (ou use seu proprio app abaixo).
                 </p>
               )}
               <details className="mt-4">
-                <summary className="cursor-pointer text-xs font-medium text-slate-500">Usar meu proprio app Bling (avancado)</summary>
+                <summary className="cursor-pointer text-xs font-medium" style={{ color: "var(--muted)" }}>Usar meu proprio app Bling (avancado)</summary>
                 <div className="mt-3">{renderOwnAppForm()}</div>
               </details>
             </div>
@@ -208,6 +225,6 @@ export function BlingProjectPanel({ collapsible = false, projectId }: { collapsi
           )}
         </>
       )}
-    </Card>
+    </Panel>
   );
 }

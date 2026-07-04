@@ -43,8 +43,8 @@ export function RankingSearch() {
           <Search size={16} /> {loading ? "Buscando..." : "Buscar mais vendidos"}
         </Button>
       </div>
-      {error && <p className="mt-2 text-sm font-medium text-red-600">{error}</p>}
-      {loading && <p className="mt-2 text-xs text-slate-500">Consultando o Mercado Livre (mais vendidos + precos)... pode levar alguns segundos.</p>}
+      {error && <p className="mt-2 text-sm font-medium" style={{ color: "var(--danger)" }}>{error}</p>}
+      {loading && <p className="mt-2 text-xs" style={{ color: "var(--muted)" }}>Consultando o Mercado Livre (mais vendidos + precos)... pode levar alguns segundos.</p>}
     </div>
   );
 }

@@ -62,8 +62,8 @@ export function PricingBatchBrowserSearch() {
           Todos
         </Button>
       </div>
-      <p className="text-xs text-slate-500">Requer a extensao Truth Pricing instalada no Chrome.</p>
-      {error && <p className="text-xs text-red-600">{error}</p>}
+      <p className="text-xs" style={{ color: "var(--muted)" }}>Requer a extensao Truth Pricing instalada no Chrome.</p>
+      {error && <p className="text-xs" style={{ color: "var(--danger)" }}>{error}</p>}
     </div>
   );
 }

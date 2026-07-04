@@ -2,8 +2,9 @@ import { notFound, redirect } from "next/navigation";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { AppShell } from "@/components/AppShell";
 import { CaptureRefresh } from "@/components/CaptureRefresh";
-import { StatusBadge } from "@/components/Badges";
+import { Chip, Panel } from "@/components/hud";
 import { canAccessProject } from "@/lib/project-context";
+import { productStatusTone } from "@/lib/hud";
 import { getSessionUser } from "@/lib/session";
 import { MercadoLivreCandidateCard } from "@/components/MercadoLivreCandidateCard";
 import { CollapsibleSection } from "@/components/CollapsibleSection";
@@ -22,6 +23,7 @@ import { StatusTimeline } from "@/components/StatusTimeline";
 import { candidateImageUrls } from "@/lib/candidate-media";
 import { fromJsonString } from "@/lib/json";
 import { resolveCandidateMainLink } from "@/lib/ml-links";
+import { productStatusLabel } from "@/lib/utils";
 import { prisma } from "@/lib/prisma";
 
 export default async function ProductReviewPage({ params }: { params: Promise<{ id: string }> }) {
@@ -237,9 +239,9 @@ export default async function ProductReviewPage({ params }: { params: Promise<{ 
   // Secao de candidatos (anuncios), renderizada dentro da aba "Anuncio".
   const candidatesSection = (
     <section>
-      <h2 className="mb-1 text-base font-semibold">{linkedCandidate ? "Candidatos Mercado Livre" : "Escolha o anuncio correto"}</h2>
+      <h2 className="mb-1 text-base font-semibold" style={{ color: "var(--ink)" }}>{linkedCandidate ? "Candidatos Mercado Livre" : "Escolha o anuncio correto"}</h2>
       {!linkedCandidate && (
-        <p className="mb-3 text-sm text-slate-600">
+        <p className="mb-3 text-sm" style={{ color: "var(--muted)" }}>
           Selecione e confirme o anuncio que corresponde a este produto. Depois os demais paineis aparecem aqui.
         </p>
       )}
@@ -247,7 +249,11 @@ export default async function ProductReviewPage({ params }: { params: Promise<{ 
         {orderedCandidates.map((candidate) => (
           <MercadoLivreCandidateCard key={candidate.id} productId={product.id} candidate={candidate} linked={candidate.id === linkedCandidate?.id} productGtin={product.gtin} linkIds={linkIds} />
         ))}
-        {orderedCandidates.length === 0 && <div className="rounded-lg border border-slate-200 bg-white p-8 text-center text-sm text-slate-500">Nenhum anúncio encontrado no Mercado Livre para este produto. Você pode buscar por link/capturar pela extensão, ou seguir só com a planilha e suas fotos.</div>}
+        {orderedCandidates.length === 0 && (
+          <Panel variant="flat" className="p-8 text-center text-sm" style={{ color: "var(--muted)" }}>
+            Nenhum anúncio encontrado no Mercado Livre para este produto. Você pode buscar por link/capturar pela extensão, ou seguir só com a planilha e suas fotos.
+          </Panel>
+        )}
       </div>
     </section>
   );
@@ -263,38 +269,41 @@ export default async function ProductReviewPage({ params }: { params: Promise<{ 
   // Resumo do anuncio/fonte em uso (faixa fixa acima das abas). null = sem fonte.
   const sourceSummary = hasSource ? (
     <>
-      <h2 className="text-sm font-bold uppercase tracking-wide text-emerald-800">Anuncio em uso no cadastro</h2>
+      <h2 className="text-sm font-bold uppercase tracking-wide" style={{ color: "var(--ok)" }}>Anuncio em uso no cadastro</h2>
       {linkedCandidate ? (
         <div className="mt-3 flex items-center gap-3">
-          <div className="flex h-16 w-16 shrink-0 items-center justify-center overflow-hidden rounded-md border border-emerald-200 bg-white">
+          <div
+            className="flex h-16 w-16 shrink-0 items-center justify-center overflow-hidden rounded-md border"
+            style={{ borderColor: "color-mix(in srgb, var(--ok) 35%, transparent)", background: "var(--panel)" }}
+          >
             {linkedCandidate.imageUrl ? (
               // eslint-disable-next-line @next/next/no-img-element
               <img src={linkedCandidate.imageUrl} alt="" className="h-full w-full object-contain" />
             ) : (
-              <span className="text-xs text-slate-400">sem foto</span>
+              <span className="text-xs" style={{ color: "var(--muted)" }}>sem foto</span>
             )}
           </div>
           <div className="min-w-0">
-            <p className="truncate font-semibold text-slate-900">{linkedCandidate.title ?? linkedCandidate.name ?? "Sem titulo"}</p>
-            <p className="mt-0.5 text-xs text-slate-600">{candidateSourceLabel(linkedCandidate.sourceType)}</p>
+            <p className="truncate font-semibold" style={{ color: "var(--ink)" }}>{linkedCandidate.title ?? linkedCandidate.name ?? "Sem titulo"}</p>
+            <p className="mt-0.5 text-xs" style={{ color: "var(--muted)" }}>{candidateSourceLabel(linkedCandidate.sourceType)}</p>
             {resolveCandidateMainLink(linkedCandidate) && (
-              <a className="mt-1 inline-block text-xs font-medium text-blue-700 hover:underline" href={resolveCandidateMainLink(linkedCandidate)} target="_blank" rel="noreferrer">
+              <a className="mt-1 inline-block text-xs font-medium hover:underline" style={{ color: "var(--info)" }} href={resolveCandidateMainLink(linkedCandidate)} target="_blank" rel="noreferrer">
                 Abrir anuncio
               </a>
             )}
           </div>
         </div>
       ) : (
-        <div className="mt-3 text-sm text-slate-700">
+        <div className="mt-3 text-sm" style={{ color: "var(--ink)" }}>
           <p>Sem anuncio vinculado; o cadastro usa apenas a descricao da fonte.</p>
           {sourceUrl && (
-            <a className="mt-1 inline-block text-xs font-medium text-blue-700 hover:underline" href={sourceUrl} target="_blank" rel="noreferrer">
+            <a className="mt-1 inline-block text-xs font-medium hover:underline" style={{ color: "var(--info)" }} href={sourceUrl} target="_blank" rel="noreferrer">
               Abrir fonte
             </a>
           )}
         </div>
       )}
-      <p className="mt-3 text-xs text-emerald-900">
+      <p className="mt-3 text-xs" style={{ color: "var(--ok)" }}>
         {sourceDescription
           ? `Descricao para a IA: ${descriptionOriginLabel(sourceOrigin)} (${sourceDescription.length} caracteres).`
           : "Sem descricao de fonte: a IA usara apenas dados da planilha e atributos liberados."}
@@ -306,15 +315,18 @@ export default async function ProductReviewPage({ params }: { params: Promise<{ 
     <AppShell>
       <CaptureRefresh />
       <div className="mb-6">
-        <h1 className="text-2xl font-bold">{product.originalName}</h1>
-        <p className="mt-1 text-sm text-slate-600">SKU {product.sku ?? "-"} · Row ID {product.rowId}</p>
+        <h1 className="text-2xl font-bold" style={{ color: "var(--ink)" }}>{product.originalName}</h1>
+        <p className="mt-1 text-sm" style={{ color: "var(--muted)" }}>
+          SKU <span className="font-mono">{product.sku ?? "-"}</span> · Row ID <span className="font-mono">{product.rowId}</span>
+        </p>
       </div>
-      <div className="mb-6 rounded-lg border border-slate-200 bg-white p-4 shadow-soft">
+      <Panel variant="flat" className="mb-6 p-4">
         <div className="flex flex-wrap items-center gap-3">
           {/* Navegacao livre pela lista: anterior e proximo por indice (volta e avanca). */}
           <div className="flex items-center gap-1">
             <a
-              className={`inline-flex h-10 items-center gap-1 rounded-md border border-slate-200 px-3 text-sm font-medium ${prevProductId ? "bg-white hover:bg-slate-50" : "pointer-events-none opacity-40"}`}
+              className={`inline-flex h-10 items-center gap-1 rounded-md border px-3 text-sm font-medium hover:bg-[color:var(--line)] ${prevProductId ? "" : "pointer-events-none opacity-40"}`}
+              style={{ borderColor: "var(--line)", background: "var(--panel)", color: "var(--ink)" }}
               href={prevProductId ? `/products/${prevProductId}` : "#"}
               aria-disabled={!prevProductId}
               title="Produto anterior na lista"
@@ -322,7 +334,8 @@ export default async function ProductReviewPage({ params }: { params: Promise<{ 
               <ChevronLeft size={16} /> Anterior
             </a>
             <a
-              className={`inline-flex h-10 items-center gap-1 rounded-md border border-slate-200 px-3 text-sm font-medium ${nextProductId ? "bg-white hover:bg-slate-50" : "pointer-events-none opacity-40"}`}
+              className={`inline-flex h-10 items-center gap-1 rounded-md border px-3 text-sm font-medium hover:bg-[color:var(--line)] ${nextProductId ? "" : "pointer-events-none opacity-40"}`}
+              style={{ borderColor: "var(--line)", background: "var(--panel)", color: "var(--ink)" }}
               href={nextProductId ? `/products/${nextProductId}` : "#"}
               aria-disabled={!nextProductId}
               title="Proximo produto na lista"
@@ -330,14 +343,15 @@ export default async function ProductReviewPage({ params }: { params: Promise<{ 
               Proximo <ChevronRight size={16} />
             </a>
           </div>
-          <p className="text-sm font-semibold text-slate-900">Revisao {currentIndex + 1 > 0 ? currentIndex + 1 : "-"} de {allProducts.length}</p>
-          <StatusBadge status={product.status} />
-          <p className="text-sm text-slate-600">{pendingCount} pendente{pendingCount === 1 ? "" : "s"}</p>
+          <p className="text-sm font-semibold" style={{ color: "var(--ink)" }}>Revisao {currentIndex + 1 > 0 ? currentIndex + 1 : "-"} de {allProducts.length}</p>
+          <Chip tone={productStatusTone(product.status)}>{productStatusLabel(product.status)}</Chip>
+          <p className="text-sm" style={{ color: "var(--muted)" }}>{pendingCount} pendente{pendingCount === 1 ? "" : "s"}</p>
           {isPendingProduct ? (
             <SkipProductButton productId={product.id} />
           ) : nextPendingId ? (
             <a
-              className="inline-flex h-10 items-center gap-2 rounded-md border border-slate-200 bg-white px-4 text-sm font-medium hover:bg-slate-50"
+              className="inline-flex h-10 items-center gap-2 rounded-md border px-4 text-sm font-medium hover:bg-[color:var(--line)]"
+              style={{ borderColor: "var(--line)", background: "var(--panel)", color: "var(--ink)" }}
               href={`/products/${nextPendingId}`}
               title="Pular para o proximo produto que ainda precisa de revisao"
             >
@@ -354,11 +368,11 @@ export default async function ProductReviewPage({ params }: { params: Promise<{ 
             ownImageUrls={ownImages}
             disabledReason={gptDisabledReason}
           />
-          <div className="h-2 min-w-48 flex-1 overflow-hidden rounded-full bg-slate-100">
-            <div className="h-full rounded-full bg-slate-900" style={{ width: `${allProducts.length ? ((currentIndex + 1) / allProducts.length) * 100 : 0}%` }} />
+          <div className="h-2 min-w-48 flex-1 overflow-hidden rounded-full" style={{ background: "var(--line)" }}>
+            <div className="h-full rounded-full" style={{ width: `${allProducts.length ? ((currentIndex + 1) / allProducts.length) * 100 : 0}%`, background: "var(--neon)" }} />
           </div>
         </div>
-      </div>
+      </Panel>
       <div className="grid gap-6 xl:grid-cols-[420px_1fr]">
         {/* Coluna esquerda = barra fixa com scroll proprio (xl+): confere a planilha
             contra os candidatos sem subir a tela e sem sobrepor outros paineis. */}

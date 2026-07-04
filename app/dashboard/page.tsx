@@ -9,6 +9,7 @@ import { RobotImagesPanel } from "@/components/RobotImagesPanel";
 import { WorkflowActions } from "@/components/dashboard/WorkflowActions";
 import { DashboardProductGrid } from "@/components/dashboard/DashboardProductGrid";
 import { UnblockProductButton } from "@/components/dashboard/UnblockProductButton";
+import { Chip, CountUp, Kicker, Panel, StatTile } from "@/components/hud";
 import { getCurrentProject } from "@/lib/project-context";
 import { prisma } from "@/lib/prisma";
 import { marketplaceLabel } from "@/lib/prohibited-products";
@@ -97,7 +98,7 @@ export default async function DashboardPage() {
     }
   });
 
-  const cards = [
+  const cards: Array<[string, number]> = [
     ["Produtos pendentes", count.pending_review ?? 0],
     ["Produto revisado", (count.confirmed ?? 0) + (count.partial_reference ?? 0) + (count.visual_reference ?? 0) + (count.manual_source ?? 0) + (count.ignored_ml ?? 0)],
     ["Texto gerado", count.ai_generated ?? 0],
@@ -123,46 +124,52 @@ export default async function DashboardPage() {
   return (
     <AppShell>
       <div className="mb-6">
-        <h1 className="text-2xl font-bold">Dashboard operacional</h1>
-        <p className="mt-1 text-sm text-slate-600">
-          Projeto: <a className="font-semibold text-slate-900 hover:underline" href="/projects">{project.name}</a> · Fila de revisao humana entre planilha, Mercado Livre, IA e exportacao.
+        <Kicker>{project.name}</Kicker>
+        <h1 className="mt-1 text-2xl font-bold" style={{ color: "var(--ink)" }}>Central de Operações</h1>
+        <p className="mt-1 text-sm" style={{ color: "var(--muted)" }}>
+          Projeto: <a className="font-semibold hover:underline" style={{ color: "var(--ink)" }} href="/projects">{project.name}</a> · Fila de revisao humana entre planilha, Mercado Livre, IA e exportacao.
         </p>
       </div>
       {prohibitedProducts.length > 0 && (
-        <div className="mb-6 rounded-lg border-2 border-red-500 bg-red-50 p-5">
+        <Panel variant="flat" className="mb-6 p-5" style={{ borderColor: "color-mix(in srgb, var(--danger) 45%, transparent)" }}>
           <div className="flex items-center gap-2">
-            <AlertTriangle className="text-red-600" size={22} />
-            <h2 className="text-base font-bold uppercase tracking-wide text-red-800">
+            <AlertTriangle style={{ color: "var(--danger)" }} size={22} />
+            <h2 className="text-base font-bold uppercase tracking-wide" style={{ color: "var(--danger)" }}>
               {prohibitedProducts.length} produto{prohibitedProducts.length === 1 ? "" : "s"} proibido{prohibitedProducts.length === 1 ? "" : "s"} em marketplace
             </h2>
           </div>
-          <p className="mt-1 text-sm text-red-900">
+          <p className="mt-1 text-sm" style={{ color: "var(--ink)" }}>
             Estes produtos foram ignorados pelo fluxo de curadoria e nao serao precificados, gerados nem exportados.
           </p>
           <ul className="mt-3 space-y-2">
             {prohibitedProducts.map((product) => (
-              <li key={product.id} className="rounded-md border border-red-200 bg-white px-3 py-2 text-sm">
-                <span className="font-semibold text-slate-900">{product.originalName}</span>
-                {product.sku && <span className="ml-2 text-xs text-slate-500">SKU {product.sku}</span>}
-                <span className="ml-2 inline-flex rounded-full bg-red-600 px-2 py-0.5 text-xs font-bold text-white">
+              <li
+                key={product.id}
+                className="rounded-md border px-3 py-2 text-sm"
+                style={{ borderColor: "color-mix(in srgb, var(--danger) 30%, transparent)", background: "var(--panel)" }}
+              >
+                <span className="font-semibold" style={{ color: "var(--ink)" }}>{product.originalName}</span>
+                {product.sku && <span className="ml-2 text-xs" style={{ color: "var(--muted)" }}>SKU {product.sku}</span>}
+                <Chip tone="danger">
                   Proibido: {String(product.prohibitedMarketplaces ?? "").split(",").filter(Boolean).map(marketplaceLabel).join(" e ")}
-                </span>
+                </Chip>
                 <UnblockProductButton productId={product.id} productName={product.originalName} />
-                {product.prohibitedReason && <p className="mt-1 text-xs text-red-800">{product.prohibitedReason}</p>}
+                {product.prohibitedReason && <p className="mt-1 text-xs" style={{ color: "var(--danger)" }}>{product.prohibitedReason}</p>}
               </li>
             ))}
           </ul>
-        </div>
+        </Panel>
       )}
-      <div className="mb-6 rounded-lg border border-slate-200 bg-white px-4 py-3 shadow-soft">
-        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-6">
-          {cards.map(([label, value]) => (
-            <div key={label} className="border-slate-100 lg:border-r lg:last:border-r-0">
-              <p className="text-xs font-semibold uppercase text-slate-500">{label}</p>
-              <p className="mt-1 text-2xl font-bold text-slate-950">{value}</p>
-            </div>
-          ))}
-        </div>
+      <div className="mb-6 grid gap-3 sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-7">
+        {cards.map(([label, value]) => (
+          <StatTile
+            key={label}
+            label={label}
+            value={<CountUp value={value} />}
+            accent={label === "Prontos para exportar"}
+            showcase
+          />
+        ))}
       </div>
       <WorkflowActions firstPendingId={firstPending?.id} readyForAi={totalReadyForAi} generatedCount={generatedCount} projectName={project.name} photosToReview={photosToReview} />
       <RobotImagesPanel />
@@ -176,7 +183,7 @@ export default async function DashboardPage() {
         </div>
         <div className="flex flex-wrap items-start gap-4">
           <BlingTagInput projectId={project.id} initialTag={project.blingTag ?? ""} />
-          <p className="max-w-xs text-xs text-slate-500">
+          <p className="max-w-xs text-xs" style={{ color: "var(--muted)" }}>
             Para <strong>enviar pro Bling</strong> ou <strong>baixar a planilha</strong>, selecione os produtos na lista abaixo (caixinhas) e use os botoes que aparecem.
           </p>
         </div>

@@ -2,7 +2,8 @@
 
 import { useState } from "react";
 import { ArrowRight, ChevronDown, ChevronRight } from "lucide-react";
-import { Card } from "@/components/ui";
+import { Chip, Panel } from "@/components/hud";
+import type { Tone } from "@/lib/hud";
 import { PricingCompetitorReview } from "@/components/PricingCompetitorReview";
 import { money } from "@/lib/utils";
 
@@ -31,14 +32,24 @@ type Result = {
   competitors: any[];
 };
 
-function badgeFor(result: Result) {
-  if (result.status === "error" || result.error) return { label: "erro", cls: "bg-red-100 text-red-700" };
+function badgeFor(result: Result): { label: string; tone: Tone } {
+  if (result.status === "error" || result.error) return { label: "erro", tone: "danger" };
   const s = (result.competitivenessStatus || "").toLowerCase();
-  if (s.includes("abaixo")) return { label: "competitivo", cls: "bg-emerald-100 text-emerald-700" };
-  if (s.includes("acima")) return { label: "acima do mercado", cls: "bg-red-100 text-red-700" };
-  if (s.includes("sem")) return { label: "sem concorrente", cls: "bg-slate-100 text-slate-600" };
-  if (result.competitivenessStatus) return { label: result.competitivenessStatus, cls: "bg-slate-100 text-slate-600" };
-  return { label: "ok", cls: "bg-slate-100 text-slate-600" };
+  if (s.includes("abaixo")) return { label: "competitivo", tone: "ok" };
+  if (s.includes("acima")) {
+    // Prejuizo != apenas "acima do mercado": se vender na mediana ja da prejuizo
+    // (mesma formula usada no MarketInsight abaixo, so reaproveitada p/ escolher o tom),
+    // o badge do topo precisa avisar isso com tom "danger" em vez do "warn" generico.
+    const { cost, suggestedPrice, competitorAverage: median } = result;
+    if (cost != null && suggestedPrice != null && median != null) {
+      const marginAtMedian = marginPctAt(median, cost, result.marketplaceFeePercent, result.fixedFeeAmount, result.shippingCostAmount);
+      if (marginAtMedian <= 0) return { label: "prejuizo na mediana", tone: "danger" };
+    }
+    return { label: "acima do mercado", tone: "warn" };
+  }
+  if (s.includes("sem")) return { label: "sem concorrente", tone: "muted" };
+  if (result.competitivenessStatus) return { label: result.competitivenessStatus, tone: "muted" };
+  return { label: "ok", tone: "muted" };
 }
 
 function pct(value?: number | null) {
@@ -72,40 +83,48 @@ export function PricingResultCard({ result }: { result: Result }) {
     min != null && max != null && max > min && ref != null ? Math.max(2, Math.min(98, ((ref - min) / (max - min)) * 100)) : null;
 
   return (
-    <Card className="p-4">
+    <Panel variant="flat" className="p-4">
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
-          <h3 className="truncate font-semibold text-slate-900">{result.productName}</h3>
-          <p className="mt-0.5 text-xs text-slate-500">
+          <h3 className="truncate font-semibold" style={{ color: "var(--ink)" }}>{result.productName}</h3>
+          <p className="mt-0.5 text-xs" style={{ color: "var(--muted)" }}>
             {result.categoryName || result.categoryId || "sem categoria"}
             {result.sku ? ` · SKU ${result.sku}` : ""}
           </p>
         </div>
-        <span className={`shrink-0 rounded-full px-2 py-0.5 text-xs font-semibold ${badge.cls}`}>{badge.label}</span>
+        <div className="shrink-0"><Chip tone={badge.tone}>{badge.label}</Chip></div>
       </div>
 
       {result.error ? (
-        <p className="mt-3 rounded-md bg-red-50 px-3 py-2 text-sm text-red-700">{result.error}</p>
+        <p
+          className="mt-3 rounded-md px-3 py-2 text-sm"
+          style={{ background: "color-mix(in srgb, var(--danger) 12%, transparent)", color: "var(--danger)" }}
+        >
+          {result.error}
+        </p>
       ) : (
         <>
           {/* Custo -> Sugerido -> Recebe */}
           <div className="mt-3 flex items-center gap-3 text-sm">
             <Cell label="Custo" value={money(result.cost)} />
-            <ArrowRight size={15} className="mt-4 shrink-0 text-slate-300" />
+            <ArrowRight size={15} className="mt-4 shrink-0" style={{ color: "var(--muted)" }} />
             <Cell label="Sugerido" value={money(result.suggestedPrice)} strong />
-            <ArrowRight size={15} className="mt-4 shrink-0 text-slate-300" />
-            <Cell label="Voce recebe" value={money(net)} tone="text-emerald-700" sub={`margem ${pct(result.desiredMarginPercent)}`} />
+            <ArrowRight size={15} className="mt-4 shrink-0" style={{ color: "var(--muted)" }} />
+            <Cell label="Voce recebe" value={money(net)} tone="var(--ok)" sub={`margem ${pct(result.desiredMarginPercent)}`} />
           </div>
 
           {/* Barra de mercado */}
           {min != null && max != null ? (
             <div className="mt-3">
-              <div className="relative h-1.5 rounded-full bg-slate-200">
+              <div className="relative h-1.5 rounded-full" style={{ background: "var(--line)" }}>
                 {markerPct != null && (
-                  <div className="absolute top-1/2 h-3 w-3 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-white bg-slate-900" style={{ left: `${markerPct}%` }} />
+                  <div
+                    className="absolute top-1/2 h-3 w-3 -translate-x-1/2 -translate-y-1/2 rounded-full border-2"
+                    style={{ left: `${markerPct}%`, borderColor: "var(--panel)", background: "var(--ink)" }}
+                  />
                 )}
               </div>
-              <div className="mt-1 flex justify-between text-xs text-slate-500">
+              <div className="mt-1 flex justify-between font-mono text-xs" style={{ color: "var(--muted)" }}>
                 <span>{money(min)}</span>
                 <span>mediana {money(result.competitorAverage)}</span>
                 <span>{money(max)}</span>
@@ -113,18 +132,22 @@ export function PricingResultCard({ result }: { result: Result }) {
               <MarketInsight result={result} />
             </div>
           ) : (
-            <p className="mt-3 text-xs text-slate-400">Sem concorrentes de catalogo.</p>
+            <p className="mt-3 text-xs" style={{ color: "var(--muted)" }}>Sem concorrentes de catalogo.</p>
           )}
         </>
       )}
 
-      <button onClick={() => setOpen((value) => !value)} className="mt-3 inline-flex items-center gap-1 text-xs font-medium text-slate-600 hover:text-slate-900">
+      <button
+        onClick={() => setOpen((value) => !value)}
+        className="mt-3 inline-flex items-center gap-1 text-xs font-medium hover:underline"
+        style={{ color: "var(--muted)" }}
+      >
         {open ? <ChevronDown size={14} /> : <ChevronRight size={14} />} {open ? "ocultar detalhes" : "ver mais"}
       </button>
 
       {open && (
-        <div className="mt-2 border-t border-slate-100 pt-3">
-          <div className="grid grid-cols-2 gap-x-4 gap-y-1 text-xs text-slate-600 sm:grid-cols-4">
+        <div className="mt-2 border-t pt-3" style={{ borderColor: "var(--line)" }}>
+          <div className="grid grid-cols-2 gap-x-4 gap-y-1 text-xs sm:grid-cols-4" style={{ color: "var(--muted)" }}>
             <Detail label="Preco atual" value={money(result.currentPrice)} />
             <Detail label="Taxa ML" value={`${pct(result.marketplaceFeePercent)} (${money(result.marketplaceFeeAmount)})`} />
             <Detail label="Custo de envio" value={money(result.shippingCostAmount)} />
@@ -135,7 +158,7 @@ export function PricingResultCard({ result }: { result: Result }) {
           </div>
         </div>
       )}
-    </Card>
+    </Panel>
   );
 }
 
@@ -154,8 +177,12 @@ function MarketInsight({ result }: { result: Result }) {
 
   if (aboveMarket) {
     const viable = marginAtMedian > 0;
+    const tone = viable ? "var(--warn)" : "var(--danger)";
     return (
-      <p className={`mt-2 rounded-md px-2 py-1.5 text-xs ${viable ? "bg-amber-50 text-amber-800" : "bg-red-50 text-red-700"}`}>
+      <p
+        className="mt-2 rounded-md px-2 py-1.5 text-xs"
+        style={{ background: `color-mix(in srgb, ${tone} 12%, transparent)`, color: tone }}
+      >
         Seu preco de margem ({money(suggestedPrice)}) esta <b>acima da mediana</b> ({money(median)}).{" "}
         {viable
           ? `Vendendo na mediana, sua margem cai p/ ~${marginAtMedian.toFixed(0)}%.`
@@ -164,7 +191,10 @@ function MarketInsight({ result }: { result: Result }) {
     );
   }
   return (
-    <p className="mt-2 rounded-md bg-emerald-50 px-2 py-1.5 text-xs text-emerald-800">
+    <p
+      className="mt-2 rounded-md px-2 py-1.5 text-xs"
+      style={{ background: "color-mix(in srgb, var(--ok) 12%, transparent)", color: "var(--ok)" }}
+    >
       Competitivo: da pra precificar ate a mediana ({money(median)}, margem ~{marginAtMedian.toFixed(0)}%)
       {marginAtMin != null && marginAtMin > 0 ? ` ou ate o menor (${money(min)}, margem ~${marginAtMin.toFixed(0)}%) p/ ganhar a buy box.` : "."}
     </p>
@@ -174,9 +204,9 @@ function MarketInsight({ result }: { result: Result }) {
 function Cell({ label, value, strong, tone, sub }: { label: string; value: string; strong?: boolean; tone?: string; sub?: string }) {
   return (
     <div className="min-w-0">
-      <p className="text-[10px] uppercase tracking-wide text-slate-400">{label}</p>
-      <p className={`${strong ? "text-base font-bold" : "font-medium"} ${tone ?? "text-slate-900"}`}>{value}</p>
-      {sub && <p className="text-[10px] text-slate-400">{sub}</p>}
+      <p className="text-[10px] uppercase tracking-wide" style={{ color: "var(--muted)" }}>{label}</p>
+      <p className={`font-mono ${strong ? "text-base font-bold" : "font-medium"}`} style={{ color: tone ?? "var(--ink)" }}>{value}</p>
+      {sub && <p className="text-[10px]" style={{ color: "var(--muted)" }}>{sub}</p>}
     </div>
   );
 }
@@ -184,7 +214,7 @@ function Cell({ label, value, strong, tone, sub }: { label: string; value: strin
 function Detail({ label, value }: { label: string; value: string }) {
   return (
     <p>
-      <span className="text-slate-400">{label}:</span> <span className="font-medium text-slate-700">{value}</span>
+      <span style={{ color: "var(--muted)" }}>{label}:</span> <span className="font-mono font-medium" style={{ color: "var(--ink)" }}>{value}</span>
     </p>
   );
 }

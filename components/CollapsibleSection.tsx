@@ -2,10 +2,12 @@
 
 import { useState } from "react";
 import { ChevronDown } from "lucide-react";
-import { Card } from "@/components/ui";
+import { Panel } from "@/components/hud";
 import { cn } from "@/lib/utils";
 
 export type SectionStatus = { text: string; tone: "ok" | "warn" | "muted" };
+
+const TONE_VAR: Record<SectionStatus["tone"], string> = { ok: "var(--ok)", warn: "var(--warn)", muted: "var(--muted)" };
 
 // Secao recolhivel reutilizavel (cabecalho clicavel + corpo). IMPORTANTE: o corpo
 // fica SEMPRE montado e e escondido via CSS (`hidden`), nao desmontado - assim
@@ -30,7 +32,7 @@ export function CollapsibleSection({
   const bodyId = `sec-${title.replace(/\s+/g, "-").toLowerCase()}`;
 
   return (
-    <Card className="p-0">
+    <Panel variant="flat" className="p-0">
       <button
         type="button"
         aria-expanded={open}
@@ -39,32 +41,31 @@ export function CollapsibleSection({
         className="flex w-full items-center gap-2 px-5 py-4 text-left"
       >
         {step != null && (
-          <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-slate-900 text-xs font-bold text-white">
+          <span
+            className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-xs font-bold"
+            style={{ background: "var(--neon)", color: "#000" }}
+          >
             {step}
           </span>
         )}
-        <h2 className="text-base font-semibold">{title}</h2>
+        <h2 className="text-base font-semibold" style={{ color: "var(--ink)" }}>{title}</h2>
         {status && (
           <span
-            className={cn(
-              "ml-2 rounded-full px-2 py-0.5 text-xs font-semibold",
-              status.tone === "ok" && "bg-emerald-50 text-emerald-700",
-              status.tone === "warn" && "bg-amber-50 text-amber-700",
-              status.tone === "muted" && "bg-slate-100 text-slate-600"
-            )}
+            className="ml-2 rounded-full px-2 py-0.5 text-xs font-semibold"
+            style={{ color: TONE_VAR[status.tone], background: `color-mix(in srgb, ${TONE_VAR[status.tone]} 14%, transparent)` }}
           >
             {status.text}
           </span>
         )}
-        <ChevronDown size={18} className={cn("ml-auto text-slate-400 transition-transform", open && "rotate-180")} />
+        <ChevronDown size={18} className={cn("ml-auto transition-transform", open && "rotate-180")} style={{ color: "var(--muted)" }} />
       </button>
 
-      {summary && <div className="border-t border-slate-100 px-5 py-3">{summary}</div>}
+      {summary && <div className="border-t px-5 py-3" style={{ borderColor: "var(--line)" }}>{summary}</div>}
 
       {/* Corpo sempre montado; so a classe `hidden` muda -> preserva poll e texto nao salvo. */}
-      <div id={bodyId} className={cn("space-y-4 border-t border-slate-100 px-5 py-4", !open && "hidden")}>
+      <div id={bodyId} className={cn("space-y-4 border-t px-5 py-4", !open && "hidden")} style={{ borderColor: "var(--line)" }}>
         {children}
       </div>
-    </Card>
+    </Panel>
   );
 }

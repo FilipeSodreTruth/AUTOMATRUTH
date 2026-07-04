@@ -10,16 +10,18 @@ export function SourcingWorkbench() {
   const [tab, setTab] = useState<"lista" | "um">("lista");
   return (
     <div className="grid gap-4">
-      <div className="inline-flex w-fit rounded-lg border border-slate-200 bg-slate-50 p-0.5 text-sm">
+      <div className="inline-flex w-fit rounded-lg border p-0.5 text-sm" style={{ borderColor: "var(--line)", background: "var(--panel)" }}>
         <button
           onClick={() => setTab("lista")}
-          className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 font-medium ${tab === "lista" ? "bg-white text-slate-900 shadow-sm" : "text-slate-500"}`}
+          className="inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 font-medium"
+          style={tab === "lista" ? { background: "var(--neon)", color: "#000" } : { color: "var(--muted)" }}
         >
           <List size={15} /> Lista (planilha)
         </button>
         <button
           onClick={() => setTab("um")}
-          className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 font-medium ${tab === "um" ? "bg-white text-slate-900 shadow-sm" : "text-slate-500"}`}
+          className="inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 font-medium"
+          style={tab === "um" ? { background: "var(--neon)", color: "#000" } : { color: "var(--muted)" }}
         >
           <Search size={15} /> Testar 1 produto
         </button>

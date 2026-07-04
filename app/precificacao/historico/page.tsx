@@ -3,6 +3,7 @@ import Link from "next/link";
 import { ArrowLeft } from "lucide-react";
 import { AppShell } from "@/components/AppShell";
 import { PriceHistoryView } from "@/components/PriceHistoryView";
+import { Kicker } from "@/components/hud";
 import { getSessionUser } from "@/lib/session";
 
 export default async function PriceHistoryPage() {
@@ -12,11 +13,16 @@ export default async function PriceHistoryPage() {
   return (
     <AppShell>
       <div className="mb-6">
-        <Link href="/precificacao" className="mb-3 inline-flex items-center gap-1 text-sm text-slate-500 hover:text-slate-800">
+        <Link
+          href="/precificacao"
+          className="mb-3 inline-flex items-center gap-1 text-sm hover:underline"
+          style={{ color: "var(--muted)" }}
+        >
           <ArrowLeft size={15} /> Precificacao
         </Link>
-        <h1 className="text-2xl font-bold">Historico de precos</h1>
-        <p className="mt-1 text-sm text-slate-600">Tendencia do preco mediano dos concorrentes por produto, acumulada a cada rodada de precificacao.</p>
+        <Kicker>HISTORICO</Kicker>
+        <h1 className="mt-1 text-2xl font-bold" style={{ color: "var(--ink)" }}>Historico de precos</h1>
+        <p className="mt-1 text-sm" style={{ color: "var(--muted)" }}>Tendencia do preco mediano dos concorrentes por produto, acumulada a cada rodada de precificacao.</p>
       </div>
       <PriceHistoryView />
     </AppShell>

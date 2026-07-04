@@ -2,7 +2,9 @@
 
 import { useMemo, useRef, useState } from "react";
 import { Check, ImageOff, Loader2, Play, Plus, Send, StopCircle, Trash2 } from "lucide-react";
-import { Button, Card, Input, Textarea } from "@/components/ui";
+import { Button, Input, Textarea } from "@/components/ui";
+import { Chip, Panel, Score, StatTile } from "@/components/hud";
+import type { Tone } from "@/lib/hud";
 
 type CandidateOption = { id: string; name: string; thumbnail: string | null; via: "gtin" | "nome"; score: number; categoryId: string | null };
 
@@ -47,12 +49,12 @@ type ResultRow = {
 
 const money = (n: number | null | undefined) => (n == null ? "—" : `R$ ${n.toFixed(0)}`);
 
-const VERDICT: Record<Analysis["verdict"], { label: string; cls: string }> = {
-  otima: { label: "Ótima", cls: "bg-emerald-100 text-emerald-800" },
-  boa: { label: "Boa", cls: "bg-emerald-50 text-emerald-700" },
-  razoavel: { label: "Razoável", cls: "bg-amber-100 text-amber-800" },
-  fraca: { label: "Fraca", cls: "bg-red-100 text-red-700" },
-  sem_dados: { label: "Sem dados", cls: "bg-slate-100 text-slate-600" }
+const VERDICT: Record<Analysis["verdict"], { label: string; tone: Tone }> = {
+  otima: { label: "Ótima", tone: "ok" },
+  boa: { label: "Boa", tone: "ok" },
+  razoavel: { label: "Razoável", tone: "warn" },
+  fraca: { label: "Fraca", tone: "danger" },
+  sem_dados: { label: "Sem dados", tone: "muted" }
 };
 
 function emptyRow(): GridRow {
@@ -236,10 +238,10 @@ export function SourcingBatchPanel() {
 
   return (
     <div className="grid gap-4">
-      <Card className="p-5">
+      <Panel variant="showcase" className="p-5">
         <div className="mb-3 flex flex-col gap-2 sm:flex-row sm:items-end">
           <label className="flex-1">
-            <span className="mb-1 block text-xs font-semibold uppercase text-slate-500">Nome da lista (opcional)</span>
+            <span className="mb-1 block text-xs font-semibold uppercase" style={{ color: "var(--muted)" }}>Nome da lista (opcional)</span>
             <Input value={name} onChange={(e) => setName(e.target.value)} placeholder="Ex: Lista fornecedor X" disabled={running} />
           </label>
           <Button onClick={run} disabled={running || !validRows.length}>
@@ -252,15 +254,15 @@ export function SourcingBatchPanel() {
           )}
         </div>
 
-        <p className="mb-2 text-xs text-slate-500">
+        <p className="mb-2 text-xs" style={{ color: "var(--muted)" }}>
           Cole da planilha (Nome · Código de barras · Custo) ou preencha abaixo. O <strong>código de barras</strong> deixa o match confiável; sem ele, casa pelo nome (menos preciso).
         </p>
 
         <PasteBox onPaste={handlePaste} disabled={running} />
 
-        <div className="mt-3 overflow-hidden rounded-lg border border-slate-200">
+        <div className="mt-3 overflow-hidden rounded-lg border" style={{ borderColor: "var(--line)" }}>
           <table className="w-full text-sm">
-            <thead className="bg-slate-50 text-left text-xs uppercase text-slate-500">
+            <thead className="text-left text-xs uppercase" style={{ background: "var(--bg)", color: "var(--muted)" }}>
               <tr>
                 <th className="px-3 py-2 font-semibold">Nome do produto</th>
                 <th className="w-44 px-3 py-2 font-semibold">Código de barras</th>
@@ -270,18 +272,46 @@ export function SourcingBatchPanel() {
             </thead>
             <tbody>
               {rows.map((r, i) => (
-                <tr key={i} className="border-t border-slate-100">
+                <tr key={i} className="border-t" style={{ borderColor: "var(--line)" }}>
                   <td className="px-2 py-1">
-                    <input className="w-full rounded border-0 bg-transparent px-1 py-1 outline-none focus:bg-slate-50" value={r.nome} onChange={(e) => setRow(i, { nome: e.target.value })} placeholder="Ex: Apple iPhone 15 128GB" disabled={running} />
+                    <input
+                      className="w-full rounded border-0 bg-transparent px-1 py-1 outline-none"
+                      style={{ color: "var(--ink)" }}
+                      value={r.nome}
+                      onChange={(e) => setRow(i, { nome: e.target.value })}
+                      placeholder="Ex: Apple iPhone 15 128GB"
+                      disabled={running}
+                    />
                   </td>
                   <td className="px-2 py-1">
-                    <input className="w-full rounded border-0 bg-transparent px-1 py-1 font-mono text-xs outline-none focus:bg-slate-50" value={r.gtin} onChange={(e) => setRow(i, { gtin: e.target.value.replace(/\D/g, "") })} placeholder="7891234567890" disabled={running} />
+                    <input
+                      className="w-full rounded border-0 bg-transparent px-1 py-1 font-mono text-xs outline-none"
+                      style={{ color: "var(--ink)" }}
+                      value={r.gtin}
+                      onChange={(e) => setRow(i, { gtin: e.target.value.replace(/\D/g, "") })}
+                      placeholder="7891234567890"
+                      disabled={running}
+                    />
                   </td>
                   <td className="px-2 py-1">
-                    <input className="w-full rounded border-0 bg-transparent px-1 py-1 outline-none focus:bg-slate-50" value={r.custo} onChange={(e) => setRow(i, { custo: e.target.value })} placeholder="R$" disabled={running} />
+                    <input
+                      className="w-full rounded border-0 bg-transparent px-1 py-1 outline-none"
+                      style={{ color: "var(--ink)" }}
+                      value={r.custo}
+                      onChange={(e) => setRow(i, { custo: e.target.value })}
+                      placeholder="R$"
+                      disabled={running}
+                    />
                   </td>
                   <td className="px-2 py-1 text-center">
-                    <button onClick={() => removeRow(i)} disabled={running} className="text-slate-300 hover:text-red-500 disabled:opacity-40">
+                    <button
+                      onClick={() => removeRow(i)}
+                      disabled={running}
+                      className="disabled:opacity-40"
+                      style={{ color: "var(--muted)" }}
+                      onMouseEnter={(e) => (e.currentTarget.style.color = "var(--danger)")}
+                      onMouseLeave={(e) => (e.currentTarget.style.color = "var(--muted)")}
+                    >
                       <Trash2 size={14} />
                     </button>
                   </td>
@@ -290,17 +320,24 @@ export function SourcingBatchPanel() {
             </tbody>
           </table>
         </div>
-        <button onClick={addRow} disabled={running} className="mt-2 inline-flex items-center gap-1 text-xs font-medium text-blue-700 hover:underline disabled:opacity-40">
+        <button onClick={addRow} disabled={running} className="mt-2 inline-flex items-center gap-1 text-xs font-medium hover:underline disabled:opacity-40" style={{ color: "var(--green-text)" }}>
           <Plus size={13} /> adicionar linha
         </button>
 
-        {error && <p className="mt-3 rounded-md bg-red-50 px-3 py-2 text-sm font-medium text-red-800">{error}</p>}
-        {running && current && (
-          <p className="mt-3 text-sm text-slate-600">
-            <Loader2 size={14} className="mr-1 inline animate-spin" /> analisando: <strong>{current}</strong> ({done}/{results.length})
+        {error && (
+          <p
+            className="mt-3 rounded-md px-3 py-2 text-sm font-medium"
+            style={{ background: "color-mix(in srgb, var(--danger) 14%, transparent)", color: "var(--danger)" }}
+          >
+            {error}
           </p>
         )}
-      </Card>
+        {running && current && (
+          <p className="mt-3 text-sm" style={{ color: "var(--muted)" }}>
+            <Loader2 size={14} className="mr-1 inline animate-spin" /> analisando: <strong style={{ color: "var(--ink)" }}>{current}</strong> ({done}/{results.length})
+          </p>
+        )}
+      </Panel>
 
       {results.length > 0 && (
         <ResultsTable
@@ -355,28 +392,35 @@ function ResultsTable({
   const matched = ranked.filter((r) => r.analysis?.matched).length;
   const withData = ranked.filter((r) => r.analysis?.hasData).length;
   return (
-    <Card className="p-5">
-      <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-        <div>
-          <h2 className="font-semibold text-slate-900">Resultados</h2>
-          <p className="text-xs text-slate-500">
-            {matched} casados · {withData} com dados de mercado · {ranked.length} no total
-          </p>
-        </div>
+    <Panel variant="flat" className="p-5">
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
+        <h2 className="font-semibold" style={{ color: "var(--ink)" }}>Resultados</h2>
         <Button variant="secondary" onClick={onSendChosen} disabled={sending || chosenCount === 0} title="Cria os produtos marcados na curadoria do projeto">
           {sending ? <Loader2 size={16} className="animate-spin" /> : <Send size={16} />} Enviar marcados pra curadoria ({chosenCount})
         </Button>
       </div>
-      {sentMsg && <p className="mb-3 rounded-md bg-emerald-50 px-3 py-2 text-sm font-medium text-emerald-800">{sentMsg}</p>}
+      <div className="mb-4 grid grid-cols-3 gap-3">
+        <StatTile label="Casados" value={matched} />
+        <StatTile label="Com dados" value={withData} accent />
+        <StatTile label="Total" value={ranked.length} />
+      </div>
+      {sentMsg && (
+        <p
+          className="mb-3 rounded-md px-3 py-2 text-sm font-medium"
+          style={{ background: "color-mix(in srgb, var(--ok) 14%, transparent)", color: "var(--ok)" }}
+        >
+          {sentMsg}
+        </p>
+      )}
       <div className="space-y-2">
         {ranked.map((r, i) => (
           <ResultItem key={r.id} row={r} rank={i + 1} onChoose={onChoose} onToggleChosen={onToggleChosen} />
         ))}
       </div>
-      <p className="mt-4 text-xs text-slate-400">
+      <p className="mt-4 text-xs" style={{ color: "var(--muted)" }}>
         Score = demanda 40% · espaço de concorrência 25% · margem 35%. Demanda por posição nos mais vendidos / concorrência (a API não expõe vendas exatas).
       </p>
-    </Card>
+    </Panel>
   );
 }
 
@@ -397,29 +441,36 @@ function ResultItem({
   const needsAttention = !a?.matched || lowConf;
 
   return (
-    <div className={`rounded-lg border p-3 ${needsAttention ? "border-amber-200 bg-amber-50/40" : "border-slate-200"}`}>
+    <div
+      className="rounded-lg border p-3"
+      style={
+        needsAttention
+          ? { borderColor: "color-mix(in srgb, var(--warn) 40%, transparent)", background: "color-mix(in srgb, var(--warn) 8%, transparent)" }
+          : { borderColor: "var(--line)" }
+      }
+    >
       <div className="flex items-center gap-3">
-        <span className="w-6 shrink-0 text-center text-sm font-bold text-slate-400">{a?.hasData ? rank : "—"}</span>
-        <div className="flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded border border-slate-200 bg-slate-50">
+        <span className="w-6 shrink-0 text-center text-sm font-bold" style={{ color: "var(--muted)" }}>{a?.hasData ? rank : "—"}</span>
+        <div className="flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded border" style={{ borderColor: "var(--line)", background: "var(--bg)" }}>
           {a?.productImage ? (
             // eslint-disable-next-line @next/next/no-img-element
             <img src={a.productImage} alt="" className="h-full w-full object-contain" />
           ) : (
-            <ImageOff size={16} className="text-slate-300" />
+            <ImageOff size={16} style={{ color: "var(--muted)" }} />
           )}
         </div>
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-2">
-            <p className="truncate text-sm font-medium text-slate-900">{a?.productName || row.inputName}</p>
-            {a?.matchVia === "gtin" && <span className="shrink-0 rounded bg-emerald-100 px-1.5 py-0.5 text-[10px] font-bold text-emerald-700">GTIN</span>}
-            {a?.matchVia === "nome" && <span className="shrink-0 rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-semibold text-slate-500">nome</span>}
+            <p className="truncate text-sm font-medium" style={{ color: "var(--ink)" }}>{a?.productName || row.inputName}</p>
+            {a?.matchVia === "gtin" && <Chip tone="ok">GTIN</Chip>}
+            {a?.matchVia === "nome" && <Chip tone="muted">nome</Chip>}
           </div>
-          <p className="truncate text-xs text-slate-400">
+          <p className="truncate text-xs" style={{ color: "var(--muted)" }}>
             buscou: {row.inputName}
             {a?.permalink && (
               <>
                 {" · "}
-                <a href={a.permalink} target="_blank" rel="noreferrer" className="text-blue-600 hover:underline">
+                <a href={a.permalink} target="_blank" rel="noreferrer" className="hover:underline" style={{ color: "var(--info)" }}>
                   ver no ML
                 </a>
               </>
@@ -429,7 +480,7 @@ function ResultItem({
 
         {/* metricas rapidas */}
         {a?.hasData && (
-          <div className="hidden shrink-0 gap-4 text-right text-xs text-slate-600 sm:flex">
+          <div className="hidden shrink-0 gap-4 text-right text-xs sm:flex" style={{ color: "var(--muted)" }}>
             <Metric label="demanda" value={`${a.demandScore}`} sub={a.highlightPosition ? `top ${a.highlightPosition}` : `${a.competitors} conc.`} />
             <Metric label="mediana" value={money(a.priceMedian)} sub={a.netClassic != null ? `sobra ${money(a.netClassic)}` : ""} />
             <Metric label="margem" value={a.marginPct != null ? `${a.marginPct.toFixed(0)}%` : "—"} sub={a.cost != null ? `custo ${money(a.cost)}` : "sem custo"} />
@@ -437,22 +488,24 @@ function ResultItem({
         )}
 
         <div className="flex shrink-0 flex-col items-end gap-1">
-          {row.state === "running" && <Loader2 size={16} className="animate-spin text-slate-400" />}
-          {row.state === "pending" && <span className="text-xs text-slate-300">na fila</span>}
-          {row.state === "error" && <span className="text-xs font-medium text-red-600">erro</span>}
-          {a && (a.matched || row.state === "done") && (
-            <span className={`rounded-full px-2.5 py-0.5 text-xs font-bold ${VERDICT[a.verdict].cls}`}>{VERDICT[a.verdict].label}</span>
+          {row.state === "running" && <Loader2 size={16} className="animate-spin" style={{ color: "var(--muted)" }} />}
+          {row.state === "pending" && <span className="text-xs" style={{ color: "var(--muted)" }}>na fila</span>}
+          {row.state === "error" && <span className="text-xs font-medium" style={{ color: "var(--danger)" }}>erro</span>}
+          {a && (a.matched || row.state === "done") && <Chip tone={VERDICT[a.verdict].tone}>{VERDICT[a.verdict].label}</Chip>}
+          {a?.hasData && (
+            <span className="text-[11px]" style={{ color: "var(--muted)" }}>
+              score <Score value={a.score} />
+            </span>
           )}
-          {a?.hasData && <span className="text-[11px] text-slate-400">score {a.score}</span>}
         </div>
 
         {row.sent ? (
-          <span className="flex shrink-0 items-center gap-0.5 text-xs font-medium text-emerald-600" title="Enviado pra curadoria">
+          <span className="flex shrink-0 items-center gap-0.5 text-xs font-medium" style={{ color: "var(--ok)" }} title="Enviado pra curadoria">
             <Check size={13} /> enviado
           </span>
         ) : (
           a?.matched && (
-            <label className="flex shrink-0 cursor-pointer items-center gap-1 text-xs text-slate-500" title="Marcar para enviar pra curadoria">
+            <label className="flex shrink-0 cursor-pointer items-center gap-1 text-xs" style={{ color: "var(--muted)" }} title="Marcar para enviar pra curadoria">
               <input type="checkbox" checked={row.chosen} onChange={(e) => onToggleChosen(row.id, e.target.checked)} />
             </label>
           )
@@ -461,13 +514,13 @@ function ResultItem({
 
       {/* atencao: nao casou ou confianca baixa -> escolher anuncio */}
       {needsAttention && row.state === "done" && (
-        <div className="mt-2 border-t border-amber-200/60 pt-2">
+        <div className="mt-2 border-t pt-2" style={{ borderColor: "color-mix(in srgb, var(--warn) 35%, transparent)" }}>
           <div className="flex items-center justify-between">
-            <p className="text-xs text-amber-800">
+            <p className="text-xs" style={{ color: "var(--warn)" }}>
               {a?.matched ? "Match incerto — confira se é o produto certo." : a?.notes?.[0] || "Não encontrei no catálogo do ML."}
             </p>
             {a && a.candidateOptions.length > 0 && (
-              <button onClick={() => setPicking((v) => !v)} className="text-xs font-semibold text-blue-700 hover:underline">
+              <button onClick={() => setPicking((v) => !v)} className="text-xs font-semibold hover:underline" style={{ color: "var(--info)" }}>
                 {picking ? "fechar" : "escolher o anúncio certo"}
               </button>
             )}
@@ -481,18 +534,19 @@ function ResultItem({
                     onChoose(row.id, opt);
                     setPicking(false);
                   }}
-                  className="flex items-center gap-2 rounded-md border border-slate-200 bg-white px-2 py-1.5 text-left text-xs hover:border-blue-300 hover:bg-blue-50"
+                  className="flex items-center gap-2 rounded-md border px-2 py-1.5 text-left text-xs hover:border-[color:var(--info)]"
+                  style={{ borderColor: "var(--line)", background: "var(--panel)" }}
                 >
-                  <div className="flex h-8 w-8 shrink-0 items-center justify-center overflow-hidden rounded border border-slate-100 bg-slate-50">
+                  <div className="flex h-8 w-8 shrink-0 items-center justify-center overflow-hidden rounded border" style={{ borderColor: "var(--line)", background: "var(--bg)" }}>
                     {opt.thumbnail ? (
                       // eslint-disable-next-line @next/next/no-img-element
                       <img src={opt.thumbnail} alt="" className="h-full w-full object-contain" />
                     ) : (
-                      <ImageOff size={12} className="text-slate-300" />
+                      <ImageOff size={12} style={{ color: "var(--muted)" }} />
                     )}
                   </div>
-                  <span className="min-w-0 flex-1 truncate text-slate-700">{opt.name}</span>
-                  {opt.via === "gtin" && <span className="rounded bg-emerald-100 px-1 text-[9px] font-bold text-emerald-700">GTIN</span>}
+                  <span className="min-w-0 flex-1 truncate" style={{ color: "var(--ink)" }}>{opt.name}</span>
+                  {opt.via === "gtin" && <Chip tone="ok">GTIN</Chip>}
                 </button>
               ))}
             </div>
@@ -506,9 +560,9 @@ function ResultItem({
 function Metric({ label, value, sub }: { label: string; value: string; sub: string }) {
   return (
     <div className="min-w-[60px]">
-      <p className="text-[10px] uppercase text-slate-400">{label}</p>
-      <p className="font-semibold text-slate-800">{value}</p>
-      {sub && <p className="text-[10px] text-slate-400">{sub}</p>}
+      <p className="text-[10px] uppercase" style={{ color: "var(--muted)" }}>{label}</p>
+      <p className="font-semibold" style={{ color: "var(--ink)" }}>{value}</p>
+      {sub && <p className="text-[10px]" style={{ color: "var(--muted)" }}>{sub}</p>}
     </div>
   );
 }

@@ -86,7 +86,7 @@ export function AiPreviewPanel({ productId, ai }: { productId: string; ai?: AiGe
       <div className="mb-4 flex flex-wrap items-center gap-2">
         <div className="mr-auto">
           <h2 className="text-base font-semibold">Texto da IA</h2>
-          <p className="mt-1 text-sm text-slate-600">Revise o titulo e a descricao antes de aprovar para exportacao.</p>
+          <p className="mt-1 text-sm" style={{ color: "var(--muted)" }}>Revise o titulo e a descricao antes de aprovar para exportacao.</p>
         </div>
         <Button variant="secondary" onClick={() => navigator.clipboard.writeText(title)} disabled={!title}><Copy size={16} /> Copiar titulo</Button>
         <Button variant="secondary" onClick={() => navigator.clipboard.writeText(html)} disabled={!html}><Copy size={16} /> Copiar HTML</Button>
@@ -120,7 +120,7 @@ export function AiPreviewPanel({ productId, ai }: { productId: string; ai?: AiGe
       </div>
       <div className="mt-4 grid gap-3">
         <div>
-          <label className="text-xs font-semibold uppercase tracking-wide text-slate-500" htmlFor="ai-adjustment-instruction">
+          <label className="text-xs font-semibold uppercase tracking-wide" style={{ color: "var(--muted)" }} htmlFor="ai-adjustment-instruction">
             Instrucao para a IA
           </label>
           <Textarea
@@ -129,7 +129,7 @@ export function AiPreviewPanel({ productId, ai }: { productId: string; ai?: AiGe
             onChange={(event) => setInstruction(event.target.value)}
             placeholder={hasGeneratedText ? "Ex.: encurtar titulo, deixar descricao mais comercial, remover safra se nao estiver confirmada..." : "Opcional. Ex.: destacar volume, tipo do vinho ou manter linguagem mais tecnica."}
           />
-          <p className="mt-1 text-xs text-slate-500">
+          <p className="mt-1 text-xs" style={{ color: "var(--muted)" }}>
             {hasGeneratedText ? "Use Aplicar ajuste para gerar uma nova versao usando essa instrucao." : "Use Gerar texto para criar a primeira versao."}
           </p>
         </div>

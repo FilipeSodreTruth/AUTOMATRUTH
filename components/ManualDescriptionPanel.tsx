@@ -3,7 +3,8 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { FileText, Link as LinkIcon, Save } from "lucide-react";
-import { Button, Card, Textarea } from "@/components/ui";
+import { Panel } from "@/components/hud";
+import { Button, Textarea } from "@/components/ui";
 
 // "Texto manual para a IA": fonte de texto que a IA usa como contexto da descricao
 // (sem substituir a planilha). Fica na aba DESCRICAO. Separado do painel de buscar
@@ -52,29 +53,33 @@ export function ManualDescriptionPanel({
   }
 
   return (
-    <Card className="p-5">
+    <Panel variant="flat" className="p-5">
       <div className="mb-4 flex items-start gap-3">
-        <div className="mt-0.5 inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-md bg-blue-50 text-blue-700">
+        <div
+          className="mt-0.5 inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-md"
+          style={{ background: "color-mix(in srgb, var(--info) 14%, transparent)", color: "var(--info)" }}
+        >
           <LinkIcon size={18} />
         </div>
         <div>
-          <h2 className="text-base font-semibold">Texto manual para a IA</h2>
-          <p className="mt-1 text-sm leading-6 text-slate-600">
+          <h2 className="text-base font-semibold" style={{ color: "var(--ink)" }}>Texto manual para a IA</h2>
+          <p className="mt-1 text-sm leading-6" style={{ color: "var(--muted)" }}>
             Cole a descricao visivel do anuncio, ficha tecnica ou caracteristicas. O texto salvo entra na IA como contexto, sem substituir a planilha.
           </p>
         </div>
       </div>
       <div className="flex items-center justify-between gap-3">
         <div className="flex items-center gap-3">
-          <label className="text-xs font-semibold uppercase tracking-wide text-slate-600" htmlFor="external-source-description">
+          <label className="text-xs font-semibold uppercase tracking-wide" style={{ color: "var(--muted)" }} htmlFor="external-source-description">
             Fonte do texto
           </label>
           {sheetDescription.trim() && (
-            <div className="inline-flex rounded-lg border border-slate-200 bg-slate-50 p-0.5">
+            <div className="inline-flex rounded-lg border p-0.5" style={{ borderColor: "var(--line)", background: "color-mix(in srgb, var(--line) 30%, transparent)" }}>
               <button
                 type="button"
                 onClick={() => setDescSource("manual")}
-                className={`rounded-md px-2.5 py-1 text-xs font-medium ${descSource === "manual" ? "bg-white text-slate-900 shadow-sm" : "text-slate-500"}`}
+                className="rounded-md px-2.5 py-1 text-xs font-medium"
+                style={descSource === "manual" ? { background: "var(--panel)", color: "var(--ink)" } : { color: "var(--muted)" }}
               >
                 Texto manual
               </button>
@@ -85,7 +90,8 @@ export function ManualDescriptionPanel({
                   setDescription(sheetDescription.trim());
                   setError("");
                 }}
-                className={`inline-flex items-center gap-1 rounded-md px-2.5 py-1 text-xs font-medium ${descSource === "sheet" ? "bg-white text-slate-900 shadow-sm" : "text-slate-500"}`}
+                className="inline-flex items-center gap-1 rounded-md px-2.5 py-1 text-xs font-medium"
+                style={descSource === "sheet" ? { background: "var(--panel)", color: "var(--ink)" } : { color: "var(--muted)" }}
                 title="Usa a descricao que veio da planilha"
               >
                 <FileText size={13} /> Da planilha
@@ -99,14 +105,14 @@ export function ManualDescriptionPanel({
       </div>
       <Textarea
         id="external-source-description"
-        className="mt-2 min-h-56 w-full resize-y bg-white text-sm leading-6"
+        className="mt-2 min-h-56 w-full resize-y text-sm leading-6"
         value={description}
         onChange={(event) => setDescription(event.target.value)}
         placeholder="Cole aqui a descricao, ficha tecnica, caracteristicas ou texto comercial encontrado no site..."
       />
-      <p className="mt-2 text-xs text-slate-500">O texto acima e o que realmente sera usado pela IA como fonte/contexto.</p>
-      {message && <p className="mt-3 text-sm font-medium text-emerald-700">{message}</p>}
-      {error && <p className="mt-3 rounded-md bg-red-50 px-3 py-2 text-sm font-medium text-red-800">{error}</p>}
-    </Card>
+      <p className="mt-2 text-xs" style={{ color: "var(--muted)" }}>O texto acima e o que realmente sera usado pela IA como fonte/contexto.</p>
+      {message && <p className="mt-3 text-sm font-medium" style={{ color: "var(--ok)" }}>{message}</p>}
+      {error && <p className="mt-3 rounded-md px-3 py-2 text-sm font-medium" style={{ background: "color-mix(in srgb, var(--danger) 12%, transparent)", color: "var(--danger)" }}>{error}</p>}
+    </Panel>
   );
 }

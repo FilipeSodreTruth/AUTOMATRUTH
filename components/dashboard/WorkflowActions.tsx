@@ -4,6 +4,7 @@ import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Image as ImageIcon, Play, Wand2 } from "lucide-react";
+import { Kicker } from "@/components/hud";
 import { Button, Card } from "@/components/ui";
 
 export function WorkflowActions({ firstPendingId, readyForAi, generatedCount, projectName, photosToReview = 0 }: { firstPendingId?: string | null; readyForAi: number; generatedCount: number; projectName: string; photosToReview?: number }) {
@@ -50,19 +51,30 @@ export function WorkflowActions({ firstPendingId, readyForAi, generatedCount, pr
     <Card className="mb-6 p-5">
       <div className="flex flex-col gap-4 xl:flex-row xl:items-center">
         <div className="mr-auto">
-          <h2 className="text-base font-semibold">Fluxo de trabalho</h2>
-          <p className="mt-1 text-sm text-slate-600">Revise todos os produtos primeiro, depois gere textos em lote e baixe a planilha Bling.</p>
+          <Kicker>FLUXO</Kicker>
+          <h2 className="mt-1 text-base font-semibold" style={{ color: "var(--ink)" }}>Fluxo de trabalho</h2>
+          <p className="mt-1 text-sm" style={{ color: "var(--muted)" }}>Revise todos os produtos primeiro, depois gere textos em lote e baixe a planilha Bling.</p>
         </div>
         <div className="flex flex-wrap gap-2">
           {firstPendingId ? (
-            <Link className="inline-flex h-10 items-center gap-2 rounded-md bg-slate-900 px-4 text-sm font-medium text-white hover:bg-slate-800" href={`/products/${firstPendingId}`}>
+            <Link
+              className="inline-flex h-10 items-center gap-2 rounded-[10px] px-4 text-sm font-medium text-black hover:brightness-110"
+              style={{ background: "var(--neon)" }}
+              href={`/products/${firstPendingId}`}
+            >
               <Play size={16} /> Continuar revisao
             </Link>
           ) : (
-            <span className="inline-flex h-10 items-center rounded-md bg-emerald-50 px-4 text-sm font-medium text-emerald-800">Revisao finalizada</span>
+            <span
+              className="inline-flex h-10 items-center rounded-[10px] px-4 text-sm font-medium"
+              style={{ background: "color-mix(in srgb, var(--ok) 14%, transparent)", color: "var(--ok)" }}
+            >
+              Revisao finalizada
+            </span>
           )}
           <Link
-            className={`inline-flex h-10 items-center gap-2 rounded-md border border-slate-200 px-4 text-sm font-medium ${photosToReview > 0 ? "bg-white hover:bg-slate-50" : "pointer-events-none opacity-40"}`}
+            className={`inline-flex h-10 items-center gap-2 rounded-[10px] border px-4 text-sm font-medium ${photosToReview > 0 ? "hover:bg-[color:var(--line)]" : "pointer-events-none opacity-40"}`}
+            style={{ borderColor: "var(--line)", color: "var(--ink)" }}
             href="/dashboard?img=review#grid-produtos"
             title="Mostrar so os produtos com fotos aguardando revisao"
             aria-disabled={photosToReview === 0}
@@ -77,7 +89,7 @@ export function WorkflowActions({ firstPendingId, readyForAi, generatedCount, pr
           </Button>
         </div>
       </div>
-      {message && <p className="mt-3 text-sm font-medium text-slate-700">{message}</p>}
+      {message && <p className="mt-3 text-sm font-medium" style={{ color: "var(--ink)" }}>{message}</p>}
     </Card>
   );
 }

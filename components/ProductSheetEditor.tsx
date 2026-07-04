@@ -3,7 +3,9 @@
 import Link from "next/link";
 import { useState } from "react";
 import { ExternalLink } from "lucide-react";
-import { StatusBadge } from "@/components/Badges";
+import { Chip, Panel } from "@/components/hud";
+import { productStatusTone } from "@/lib/hud";
+import { productStatusLabel } from "@/lib/utils";
 
 // Linha enxuta do produto (o que a planilha mostra/edita).
 export type SheetRow = {
@@ -108,50 +110,57 @@ export function ProductSheetEditor({ products }: { products: SheetRow[] }) {
 
   function statusCell(id: string) {
     const st = rowState[id];
-    if (st === "saving") return <span className="text-xs text-slate-400">salvando…</span>;
-    if (st === "saved") return <span className="text-xs font-semibold text-emerald-600">✓ salvo</span>;
-    if (st === "error") return <span className="text-xs font-semibold text-red-600" title={rowError[id]}>erro</span>;
+    if (st === "saving") return <span className="text-xs" style={{ color: "var(--muted)" }}>salvando…</span>;
+    if (st === "saved") return <span className="text-xs font-semibold" style={{ color: "var(--ok)" }}>✓ salvo</span>;
+    if (st === "error") return <span className="text-xs font-semibold" style={{ color: "var(--danger)" }} title={rowError[id]}>erro</span>;
     return null;
   }
 
+  const cellBorder = "border-[color:var(--line)]";
   const cellInput =
-    "w-full rounded-sm border border-slate-200 bg-white px-2 py-1 text-sm focus:border-teal-500 focus:ring-1 focus:ring-teal-500 focus:outline-none";
+    `w-full rounded-sm border ${cellBorder} px-2 py-1 text-sm focus:border-[color:var(--neon)] focus:ring-1 focus:ring-[color:var(--neon)] focus:outline-none`;
 
   return (
-    <div className="rounded-lg border border-slate-300 bg-white shadow-sm">
-      <p className="border-b border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-600">
+    <Panel variant="flat">
+      <p className="border-b px-3 py-2 text-xs" style={{ borderColor: "var(--line)", color: "var(--muted)" }}>
         📝 <strong>Planilha editável</strong> — clique numa célula, edite e tecle <strong>Enter</strong> (ou clique fora) para salvar no produto. Dá pra <strong>colar do Excel</strong> (bloco) numa célula.
       </p>
       <div className="overflow-auto">
         <table className="w-full min-w-[1080px] border-collapse text-left text-sm">
-          <thead className="bg-slate-100 text-xs font-semibold uppercase text-slate-600">
+          <thead className="text-xs font-semibold uppercase" style={{ background: "var(--panel)", color: "var(--muted)" }}>
             <tr>
-              <th className="border border-slate-200 px-3 py-2">Título do produto</th>
-              {EDITABLE.map((c) => <th key={c.key} className="border border-slate-200 px-3 py-2">{c.label}</th>)}
-              <th className="border border-slate-200 px-3 py-2">Status</th>
-              <th className="border border-slate-200 px-3 py-2"></th>
+              <th className={`border ${cellBorder} px-3 py-2`}>Título do produto</th>
+              {EDITABLE.map((c) => <th key={c.key} className={`border ${cellBorder} px-3 py-2`}>{c.label}</th>)}
+              <th className={`border ${cellBorder} px-3 py-2`}>Status</th>
+              <th className={`border ${cellBorder} px-3 py-2`}></th>
             </tr>
           </thead>
           <tbody>
             {rows.map((row, rowIndex) => (
-              <tr key={row.id} className="hover:bg-slate-50/50">
+              <tr key={row.id} className="hover:bg-[color:var(--line)]">
                 {/* Titulo: editavel (salva no titleSeo da IA, ou no nome se nao houver) + abrir produto */}
-                <td className="border border-slate-200 px-1.5 py-1">
+                <td className={`border ${cellBorder} px-1.5 py-1`}>
                   <div className="flex items-center gap-1">
                     <input
                       value={row.title}
                       onChange={(e) => setCell(row.id, "title", e.target.value)}
                       onBlur={() => commitTitle(row.id)}
                       onKeyDown={(e) => { if (e.key === "Enter") (e.target as HTMLInputElement).blur(); }}
+                      style={{ background: "var(--panel)", color: "var(--ink)" }}
                       className={`${cellInput} min-w-[260px] flex-1`}
                     />
-                    <Link href={`/products/${row.id}`} title="Abrir produto" className="shrink-0 rounded p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-700">
+                    <Link
+                      href={`/products/${row.id}`}
+                      title="Abrir produto"
+                      className="shrink-0 rounded p-1 hover:bg-[color:var(--line)]"
+                      style={{ color: "var(--muted)" }}
+                    >
                       <ExternalLink size={14} />
                     </Link>
                   </div>
                 </td>
                 {EDITABLE.map((c) => (
-                  <td key={c.key} className="border border-slate-200 px-1.5 py-1">
+                  <td key={c.key} className={`border ${cellBorder} px-1.5 py-1`}>
                     <input
                       value={row[c.key]}
                       onChange={(e) => setCell(row.id, c.key, e.target.value)}
@@ -159,18 +168,21 @@ export function ProductSheetEditor({ products }: { products: SheetRow[] }) {
                       onPaste={(e) => handlePaste(e, rowIndex, c.key)}
                       onKeyDown={(e) => { if (e.key === "Enter") (e.target as HTMLInputElement).blur(); }}
                       inputMode={c.key === "price" || c.key === "stock" || c.key === "gtin" ? "numeric" : undefined}
+                      style={{ background: "var(--panel)", color: "var(--ink)" }}
                       className={`${cellInput} ${c.w}`}
                     />
                   </td>
                 ))}
-                <td className="border border-slate-200 bg-slate-50/60 px-3 py-1"><StatusBadge status={row.status} /></td>
-                <td className="border border-slate-200 bg-slate-50/60 px-3 py-1">{statusCell(row.id)}</td>
+                <td className={`border ${cellBorder} px-3 py-1`} style={{ background: "color-mix(in srgb, var(--line) 40%, transparent)" }}>
+                  <Chip tone={productStatusTone(row.status)}>{productStatusLabel(row.status)}</Chip>
+                </td>
+                <td className={`border ${cellBorder} px-3 py-1`} style={{ background: "color-mix(in srgb, var(--line) 40%, transparent)" }}>{statusCell(row.id)}</td>
               </tr>
             ))}
           </tbody>
         </table>
       </div>
-      {rows.length === 0 && <p className="px-4 py-6 text-sm text-slate-500">Nenhum produto neste filtro.</p>}
-    </div>
+      {rows.length === 0 && <p className="px-4 py-6 text-sm" style={{ color: "var(--muted)" }}>Nenhum produto neste filtro.</p>}
+    </Panel>
   );
 }

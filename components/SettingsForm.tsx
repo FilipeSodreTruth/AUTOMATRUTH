@@ -2,7 +2,8 @@
 
 import { useState } from "react";
 import { Setting } from "@prisma/client";
-import { Button, Card, Input } from "@/components/ui";
+import { Panel } from "@/components/hud";
+import { Button, Input } from "@/components/ui";
 
 export function SettingsForm({ setting }: { setting: Setting }) {
   const [form, setForm] = useState({
@@ -36,7 +37,7 @@ export function SettingsForm({ setting }: { setting: Setting }) {
   }
 
   return (
-    <Card className="p-5">
+    <Panel variant="flat" className="p-5">
       <form onSubmit={submit} className="grid gap-4">
         {[
           ["mlLookupWebhookUrl", "Webhook n8n lookup Mercado Livre"],
@@ -45,7 +46,7 @@ export function SettingsForm({ setting }: { setting: Setting }) {
           ["pricingWebhookUrl", "Webhook de precificacao (fallback)"],
           ["defaultExportTarget", "Destino padrao de exportacao"]
         ].map(([key, label]) => (
-          <label key={key} className="text-sm font-medium">{label}
+          <label key={key} className="text-sm font-medium" style={{ color: "var(--ink)" }}>{label}
             <Input className="mt-2" value={String(form[key as keyof typeof form])} onChange={(event) => update(key as keyof typeof form, event.target.value)} />
           </label>
         ))}
@@ -56,16 +57,16 @@ export function SettingsForm({ setting }: { setting: Setting }) {
             ["highScoreMin", "Score alta"],
             ["mediumScoreMin", "Score media"]
           ].map(([key, label]) => (
-            <label key={key} className="text-sm font-medium">{label}
+            <label key={key} className="text-sm font-medium" style={{ color: "var(--ink)" }}>{label}
               <Input type="number" className="mt-2" value={String(form[key as keyof typeof form])} onChange={(event) => update(key as keyof typeof form, event.target.value)} />
             </label>
           ))}
         </div>
         <div className="flex items-center gap-3">
           <Button>Salvar configuracoes</Button>
-          {saved && <span className="text-sm font-medium text-emerald-700">Configuracoes salvas.</span>}
+          {saved && <span className="text-sm font-medium" style={{ color: "var(--ok)" }}>Configuracoes salvas.</span>}
         </div>
       </form>
-    </Card>
+    </Panel>
   );
 }

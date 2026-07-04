@@ -4,7 +4,8 @@ import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Archive, ArchiveRestore, FolderOpen, FolderPlus, History, Plug, Trash2, Undo2, X } from "lucide-react";
-import { Button, Card, Input, Textarea } from "@/components/ui";
+import { Chip, CountUp, Kicker, Panel } from "@/components/hud";
+import { Button, Input, Textarea } from "@/components/ui";
 import { BlingProjectPanel } from "@/components/BlingProjectPanel";
 
 type ProjectCard = {
@@ -152,10 +153,10 @@ export function ProjectsBoard({
 
   return (
     <div className="grid gap-6">
-      <Card className="p-5">
+      <Panel variant="flat" className="p-5">
         <div className="mb-3 flex items-center gap-2">
-          <FolderPlus size={18} />
-          <h2 className="text-base font-semibold">Novo projeto</h2>
+          <FolderPlus size={18} style={{ color: "var(--muted)" }} />
+          <Kicker>NOVO PROJETO</Kicker>
         </div>
         <div className="grid gap-3 sm:grid-cols-[1fr_2fr_auto]">
           <Input value={name} onChange={(event) => setName(event.target.value)} placeholder="Nome do projeto" />
@@ -169,34 +170,52 @@ export function ProjectsBoard({
             {creating ? "Criando..." : "Criar e abrir"}
           </Button>
         </div>
-        {error && <p className="mt-3 text-sm font-medium text-red-600">{error}</p>}
-      </Card>
+        {error && <p className="mt-3 text-sm font-medium" style={{ color: "var(--danger)" }}>{error}</p>}
+      </Panel>
 
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
         {cards.map((card) => (
-          <Card key={card.id} className={card.archived ? "p-5 opacity-60" : "p-5"}>
+          <Panel
+            key={card.id}
+            variant="showcase"
+            className={card.archived ? "hud-rise p-5 opacity-60" : "hud-rise p-5"}
+          >
             <div className="flex items-start justify-between gap-2">
               <div className="min-w-0">
-                <h3 className="truncate text-base font-semibold text-slate-900">
+                <h3 className="truncate font-mono text-base font-bold" style={{ color: "var(--ink)" }}>
                   {card.name}
-                  {card.id === currentProjectId && (
-                    <span className="ml-2 rounded-full bg-emerald-100 px-2 py-0.5 text-xs font-bold text-emerald-800">Em uso</span>
-                  )}
-                  {card.archived && (
-                    <span className="ml-2 rounded-full bg-slate-200 px-2 py-0.5 text-xs font-semibold text-slate-600">Arquivado</span>
-                  )}
                 </h3>
-                {showOwner && <p className="mt-0.5 text-xs text-slate-500">Dono: {card.ownerLabel}</p>}
-                {card.description && <p className="mt-1 line-clamp-2 text-sm text-slate-600">{card.description}</p>}
+                {(card.id === currentProjectId || card.archived) && (
+                  <div className="mt-1.5 flex flex-wrap gap-1.5">
+                    {card.id === currentProjectId && <Chip tone="ok">Em uso</Chip>}
+                    {card.archived && <Chip tone="muted">Arquivado</Chip>}
+                  </div>
+                )}
+                {showOwner && <p className="mt-1.5 text-xs" style={{ color: "var(--muted)" }}>Dono: {card.ownerLabel}</p>}
+                {card.description && <p className="mt-1 line-clamp-2 text-sm" style={{ color: "var(--muted)" }}>{card.description}</p>}
               </div>
             </div>
             <div className="mt-3 grid grid-cols-2 gap-2 text-sm">
-              <p><span className="text-slate-500">Produtos:</span> <span className="font-semibold">{card.total}</span></p>
-              <p><span className="text-slate-500">Pendentes:</span> <span className="font-semibold">{card.pending}</span></p>
-              <p><span className="text-slate-500">Com texto:</span> <span className="font-semibold">{card.generated}</span></p>
               <p>
-                <span className="text-slate-500">Proibidos:</span>{" "}
-                <span className={card.prohibited ? "font-bold text-red-700" : "font-semibold"}>{card.prohibited}</span>
+                <span style={{ color: "var(--muted)" }}>Produtos:</span>{" "}
+                <span className="font-mono font-semibold" style={{ color: "var(--ink)" }}><CountUp value={card.total} /></span>
+              </p>
+              <p>
+                <span style={{ color: "var(--muted)" }}>Pendentes:</span>{" "}
+                <span className="font-mono font-semibold" style={{ color: "var(--ink)" }}><CountUp value={card.pending} /></span>
+              </p>
+              <p>
+                <span style={{ color: "var(--muted)" }}>Com texto:</span>{" "}
+                <span className="font-mono font-semibold" style={{ color: "var(--ink)" }}><CountUp value={card.generated} /></span>
+              </p>
+              <p>
+                <span style={{ color: "var(--muted)" }}>Proibidos:</span>{" "}
+                <span
+                  className="font-mono font-bold"
+                  style={{ color: card.prohibited ? "var(--danger)" : "var(--ink)" }}
+                >
+                  <CountUp value={card.prohibited} />
+                </span>
               </p>
             </div>
             <div className="mt-4 flex flex-wrap gap-2">
@@ -207,7 +226,8 @@ export function ProjectsBoard({
               )}
               <Link
                 href={`/projects/${card.id}/history`}
-                className="focus-ring inline-flex h-10 items-center justify-center gap-2 rounded-[10px] px-3 text-sm font-medium text-slate-700 transition hover:bg-slate-100"
+                className="focus-ring inline-flex h-10 items-center justify-center gap-2 rounded-[10px] px-3 text-sm font-medium transition hover:bg-[color:var(--line)]"
+                style={{ color: "var(--muted)" }}
               >
                 <History size={15} /> Historico
               </Link>
@@ -218,32 +238,43 @@ export function ProjectsBoard({
                 {card.archived ? <ArchiveRestore size={15} /> : <Archive size={15} />}
                 {card.archived ? "Restaurar" : "Arquivar"}
               </Button>
-              <Button variant="ghost" className="px-3 text-red-600 hover:bg-red-50" onClick={() => trashProject(card)} disabled={busyId === card.id} title="Mover para a lixeira (da pra restaurar)">
+              <Button
+                variant="ghost"
+                className="px-3"
+                style={{ color: "var(--danger)" }}
+                onClick={() => trashProject(card)}
+                disabled={busyId === card.id}
+                title="Mover para a lixeira (da pra restaurar)"
+              >
                 <Trash2 size={15} /> Lixeira
               </Button>
             </div>
-          </Card>
+          </Panel>
         ))}
         {cards.length === 0 && (
-          <Card className="p-8 text-center text-sm text-slate-500 sm:col-span-2 xl:col-span-3">
+          <Panel
+            variant="flat"
+            className="p-8 text-center text-sm sm:col-span-2 xl:col-span-3"
+            style={{ color: "var(--muted)" }}
+          >
             Nenhum projeto ainda. Crie o primeiro acima.
-          </Card>
+          </Panel>
         )}
       </div>
 
       {trash.length > 0 && (
         <div className="mt-2">
           <div className="mb-3 flex items-center gap-2">
-            <Trash2 size={16} className="text-slate-500" />
-            <h2 className="text-base font-semibold text-slate-700">Lixeira ({trash.length})</h2>
-            <span className="text-sm text-slate-500">- restaure ou exclua definitivamente</span>
+            <Trash2 size={16} style={{ color: "var(--muted)" }} />
+            <h2 className="text-base font-semibold" style={{ color: "var(--ink)" }}>Lixeira ({trash.length})</h2>
+            <span className="text-sm" style={{ color: "var(--muted)" }}>- restaure ou exclua definitivamente</span>
           </div>
           <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
             {trash.map((card) => (
-              <Card key={card.id} className="border-dashed bg-slate-50 p-5">
-                <h3 className="truncate text-base font-semibold text-slate-700">{card.name}</h3>
-                {showOwner && <p className="mt-0.5 text-xs text-slate-500">Dono: {card.ownerLabel}</p>}
-                <p className="mt-2 text-sm text-slate-600">{card.total} produto(s) guardado(s)</p>
+              <Panel key={card.id} variant="flat" className="border-dashed p-5">
+                <h3 className="truncate font-mono text-base font-semibold" style={{ color: "var(--ink)" }}>{card.name}</h3>
+                {showOwner && <p className="mt-0.5 text-xs" style={{ color: "var(--muted)" }}>Dono: {card.ownerLabel}</p>}
+                <p className="mt-2 text-sm" style={{ color: "var(--muted)" }}>{card.total} produto(s) guardado(s)</p>
                 <div className="mt-4 flex gap-2">
                   <Button onClick={() => restoreFromTrash(card)} disabled={busyId === card.id}>
                     <Undo2 size={15} /> {busyId === card.id ? "..." : "Restaurar"}
@@ -252,17 +283,27 @@ export function ProjectsBoard({
                     <Trash2 size={15} /> Excluir de vez
                   </Button>
                 </div>
-              </Card>
+              </Panel>
             ))}
           </div>
         </div>
       )}
 
       {blingCardId && (
-        <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-slate-900/50 p-4 sm:p-8" onClick={() => setBlingCardId(null)}>
+        <div
+          className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto p-4 sm:p-8"
+          style={{ background: "rgba(0,0,0,.55)" }}
+          onClick={() => setBlingCardId(null)}
+        >
           <div className="w-full max-w-2xl" onClick={(event) => event.stopPropagation()}>
             <div className="mb-2 flex justify-end">
-              <button type="button" onClick={() => setBlingCardId(null)} className="inline-flex h-8 w-8 items-center justify-center rounded-md bg-white text-slate-500 shadow hover:bg-slate-50" aria-label="Fechar">
+              <button
+                type="button"
+                onClick={() => setBlingCardId(null)}
+                className="focus-ring inline-flex h-8 w-8 items-center justify-center rounded-md border shadow"
+                style={{ background: "var(--panel)", borderColor: "var(--line)", color: "var(--muted)" }}
+                aria-label="Fechar"
+              >
                 <X size={18} />
               </button>
             </div>

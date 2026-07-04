@@ -3,6 +3,7 @@ import { AppShell } from "@/components/AppShell";
 import { AuditLogPanel } from "@/components/AuditLogPanel";
 import { BlingProjectPanel } from "@/components/BlingProjectPanel";
 import { IntegrationsPanel } from "@/components/IntegrationsPanel";
+import { Kicker } from "@/components/hud";
 import { SettingsForm } from "@/components/SettingsForm";
 import { TeamsPanel } from "@/components/TeamsPanel";
 import { UsersPanel } from "@/components/UsersPanel";
@@ -37,8 +38,11 @@ export default async function SettingsPage() {
   return (
     <AppShell>
       <div className="mb-6">
-        <h1 className="text-2xl font-bold">Configuracoes</h1>
-        <p className="mt-1 text-sm text-slate-600">Configure integrações, limites de titulo e regras de score. (Os webhooks são fallback legado — o caminho principal é a API direta do Mercado Livre.)</p>
+        <Kicker>CONFIGURACOES</Kicker>
+        <h1 className="mt-1 text-2xl font-bold" style={{ color: "var(--ink)" }}>Configuracoes</h1>
+        <p className="mt-1 text-sm" style={{ color: "var(--muted)" }}>
+          Configure integrações, limites de titulo e regras de score. (Os webhooks são fallback legado — o caminho principal é a API direta do Mercado Livre.)
+        </p>
       </div>
       <div className="grid gap-6">
         <IntegrationsPanel />

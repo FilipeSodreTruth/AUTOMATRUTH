@@ -35,7 +35,7 @@ export function BlingTagInput({ projectId, initialTag }: { projectId: string; in
   return (
     <div className="flex flex-col gap-1">
       <div className="flex items-center gap-2">
-        <span className="inline-flex items-center gap-1 whitespace-nowrap text-xs font-medium text-slate-600">
+        <span className="inline-flex items-center gap-1 whitespace-nowrap text-xs font-medium" style={{ color: "var(--muted)" }}>
           <Tag size={13} /> Tag do Bling
         </span>
         <Input
@@ -46,12 +46,12 @@ export function BlingTagInput({ projectId, initialTag }: { projectId: string; in
           title='Grupo de tags exportado pro Bling. Vazio = "Truth Commerce".'
         />
       </div>
-      <span className="text-[11px] leading-3 text-amber-600">So vale na exportacao por planilha (CSV). O envio direto pro Bling (API) nao leva a tag.</span>
+      <span className="text-[11px] leading-3" style={{ color: "var(--warn)" }}>So vale na exportacao por planilha (CSV). O envio direto pro Bling (API) nao leva a tag.</span>
       <span className="h-3 text-[11px] leading-3">
-        {status === "saving" && <span className="text-slate-400">salvando…</span>}
-        {status === "saved" && <span className="text-emerald-600">salvo</span>}
-        {status === "error" && <span className="text-red-600">erro ao salvar</span>}
-        {status === "idle" && !tag && <span className="text-slate-400">padrao: Truth Commerce</span>}
+        {status === "saving" && <span style={{ color: "var(--muted)" }}>salvando…</span>}
+        {status === "saved" && <span style={{ color: "var(--ok)" }}>salvo</span>}
+        {status === "error" && <span style={{ color: "var(--danger)" }}>erro ao salvar</span>}
+        {status === "idle" && !tag && <span style={{ color: "var(--muted)" }}>padrao: Truth Commerce</span>}
       </span>
     </div>
   );

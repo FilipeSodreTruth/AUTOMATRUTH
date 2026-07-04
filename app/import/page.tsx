@@ -1,6 +1,7 @@
 import { redirect } from "next/navigation";
 import { AppShell } from "@/components/AppShell";
 import { SpreadsheetImportForm } from "@/components/SpreadsheetImportForm";
+import { Kicker } from "@/components/hud";
 import { getCurrentProject } from "@/lib/project-context";
 import { getSessionUser } from "@/lib/session";
 
@@ -13,9 +14,11 @@ export default async function ImportPage() {
   return (
     <AppShell>
       <div className="mb-6">
-        <h1 className="text-2xl font-bold">Importar planilha</h1>
-        <p className="mt-1 text-sm text-slate-600">
-          Importando para o projeto <a className="font-semibold text-slate-900 hover:underline" href="/projects">{project.name}</a>. Cole os dados da planilha para buscar candidatos no Mercado Livre e criar a fila de revisao.
+        <Kicker>IMPORTAR</Kicker>
+        <h1 className="mt-1 text-2xl font-bold" style={{ color: "var(--ink)" }}>Importar planilha</h1>
+        <p className="mt-1 text-sm" style={{ color: "var(--muted)" }}>
+          Importando para o projeto{" "}
+          <a className="font-semibold hover:underline" style={{ color: "var(--ink)" }} href="/projects">{project.name}</a>. Cole os dados da planilha para buscar candidatos no Mercado Livre e criar a fila de revisao.
         </p>
       </div>
       <SpreadsheetImportForm projectId={project.id} />

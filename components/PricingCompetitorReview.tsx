@@ -3,6 +3,7 @@
 import { useMemo, useState } from "react";
 import { Check, ExternalLink, RotateCcw, Search, X } from "lucide-react";
 import { Button } from "@/components/ui";
+import { Chip } from "@/components/hud";
 import { money } from "@/lib/utils";
 
 type Competitor = {
@@ -105,30 +106,41 @@ export function PricingCompetitorReview({
 
   return (
     <div className="mt-2">
-      <button type="button" className="text-xs font-medium text-blue-700 hover:underline" onClick={() => setOpen(true)}>
+      <button type="button" className="text-xs font-medium hover:underline" style={{ color: "var(--info)" }} onClick={() => setOpen(true)}>
         Revisar concorrentes ({competitors.length})
       </button>
 
       {open && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 p-4">
-          <div className="flex max-h-[88vh] w-full max-w-6xl flex-col rounded-lg bg-white shadow-xl">
-            <div className="flex items-start gap-4 border-b border-slate-200 p-4">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4">
+          <div className="flex max-h-[88vh] w-full max-w-6xl flex-col rounded-lg border shadow-xl" style={{ borderColor: "var(--line)", background: "var(--panel)" }}>
+            <div className="flex items-start gap-4 border-b p-4" style={{ borderColor: "var(--line)" }}>
               <div className="min-w-0 flex-1">
-                <h3 className="text-base font-semibold text-slate-900">Revisar concorrentes</h3>
-                <p className="mt-1 truncate text-sm text-slate-600">{productName}</p>
-                <p className="mt-1 text-xs text-slate-500">{selected.size} selecionados de {competitors.length}</p>
+                <h3 className="text-base font-semibold" style={{ color: "var(--ink)" }}>Revisar concorrentes</h3>
+                <p className="mt-1 truncate text-sm" style={{ color: "var(--muted)" }}>{productName}</p>
+                <p className="mt-1 text-xs" style={{ color: "var(--muted)" }}>{selected.size} selecionados de {competitors.length}</p>
               </div>
-              <button type="button" className="inline-flex h-9 w-9 items-center justify-center rounded-md border border-slate-200 hover:bg-slate-50" onClick={() => setOpen(false)} aria-label="Fechar">
+              <button
+                type="button"
+                className="inline-flex h-9 w-9 items-center justify-center rounded-md border transition-colors hover:bg-[color:var(--line)]"
+                style={{ borderColor: "var(--line)", color: "var(--ink)" }}
+                onClick={() => setOpen(false)}
+                aria-label="Fechar"
+              >
                 <X size={16} />
               </button>
             </div>
 
-            <div className="flex flex-wrap gap-2 border-b border-slate-200 p-3">
+            <div className="flex flex-wrap gap-2 border-b p-3" style={{ borderColor: "var(--line)" }}>
           <Button className="h-8 px-2 text-xs" variant="secondary" onClick={searchInBrowser} disabled={browserLoading}>
             {browserLoading ? <RotateCcw size={13} className="animate-spin" /> : <Search size={13} />}
             Buscar no navegador
           </Button>
-          <button type="button" className="inline-flex h-8 items-center gap-1 rounded-md border border-slate-200 px-2 text-xs font-medium text-slate-700 hover:bg-slate-50" onClick={openMercadoLivreSearch}>
+          <button
+            type="button"
+            className="inline-flex h-8 items-center gap-1 rounded-md border px-2 text-xs font-medium transition-colors hover:bg-[color:var(--line)]"
+            style={{ borderColor: "var(--line)", color: "var(--ink)" }}
+            onClick={openMercadoLivreSearch}
+          >
             <ExternalLink size={12} />
             Abrir ML
           </button>
@@ -141,41 +153,61 @@ export function PricingCompetitorReview({
           </Button>
             </div>
 
-            {browserError && <div className="mx-4 mt-3 rounded-md border border-amber-200 bg-amber-50 px-2 py-1 text-xs text-amber-800">{browserError}</div>}
+            {browserError && (
+              <div
+                className="mx-4 mt-3 rounded-md border px-2 py-1 text-xs"
+                style={{ borderColor: "color-mix(in srgb, var(--warn) 35%, transparent)", background: "color-mix(in srgb, var(--warn) 12%, transparent)", color: "var(--warn)" }}
+              >
+                {browserError}
+              </div>
+            )}
 
             <div className="overflow-auto p-4">
-              {!competitors.length && <div className="text-sm text-slate-500">Sem concorrentes salvos</div>}
+              {!competitors.length && <div className="text-sm" style={{ color: "var(--muted)" }}>Sem concorrentes salvos</div>}
               <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
           {competitors.map((competitor, index) => {
             const checked = selected.has(competitor.id);
+            const cardStyle = checked
+              ? { borderColor: "color-mix(in srgb, var(--ok) 35%, transparent)", background: "color-mix(in srgb, var(--ok) 10%, transparent)" }
+              : competitor.suspectReason
+                ? { borderColor: "color-mix(in srgb, var(--warn) 35%, transparent)", background: "color-mix(in srgb, var(--warn) 10%, transparent)" }
+                : { borderColor: "var(--line)", background: "var(--bg)" };
             return (
-              <label key={`${competitor.mlItemId || index}`} className={`grid min-h-[132px] cursor-pointer grid-cols-[22px_72px_1fr] gap-3 rounded-md border p-3 text-xs ${
-                checked
-                  ? "border-emerald-200 bg-emerald-50"
-                  : competitor.suspectReason
-                    ? "border-amber-200 bg-amber-50"
-                    : "border-slate-200 bg-slate-50"
-              }`}>
+              <label
+                key={`${competitor.mlItemId || index}`}
+                className="grid min-h-[132px] cursor-pointer grid-cols-[22px_72px_1fr] gap-3 rounded-md border p-3 text-xs"
+                style={cardStyle}
+              >
                 <input type="checkbox" checked={checked} onChange={() => toggle(competitor.id)} className="mt-6 h-4 w-4" />
-                <div className="flex h-[72px] w-[72px] items-center justify-center rounded border border-slate-200 bg-white">
+                <div className="flex h-[72px] w-[72px] items-center justify-center rounded border" style={{ borderColor: "var(--line)", background: "var(--panel)" }}>
                   {competitor.imageUrl ? (
                     <img src={competitor.imageUrl} alt="" className="h-full w-full object-contain" />
                   ) : (
-                    <span className="text-[10px] text-slate-400">Sem foto</span>
+                    <span className="text-[10px]" style={{ color: "var(--muted)" }}>Sem foto</span>
                   )}
                 </div>
                 <div className="min-w-0">
-                  <div className="font-medium text-slate-800">{competitor.title || competitor.mlItemId || "Concorrente sem titulo"}</div>
-                  <div className="mt-1 text-slate-600">
+                  <div className="font-medium" style={{ color: "var(--ink)" }}>{competitor.title || competitor.mlItemId || "Concorrente sem titulo"}</div>
+                  <div className="mt-1 font-mono" style={{ color: "var(--muted)" }}>
                     {money(competitor.price)} · {competitor.listingTypeId || "-"} · {competitor.freeShipping ? "Frete gratis" : "Sem frete gratis"}
                   </div>
-                  <div className="mt-1 flex flex-wrap items-center gap-2 text-slate-500">
-                    {competitor.mlItemId && <span>Item: {competitor.mlItemId}</span>}
-                    {competitor.suspectReason && <span className="rounded-full bg-amber-100 px-2 py-0.5 font-medium text-amber-800">{competitor.suspectReason}</span>}
-                    {competitor.reviewStatus === "pending" && <span className="rounded-full bg-slate-100 px-2 py-0.5 font-medium text-slate-700">Pendente</span>}
-                    {competitor.reviewStatus === "valid" && <span className="rounded-full bg-emerald-100 px-2 py-0.5 font-medium text-emerald-800">Aprovado</span>}
-                    {competitor.reviewStatus === "invalid" && <span className="rounded-full bg-red-100 px-2 py-0.5 font-medium text-red-800">Nao usado</span>}
-                    {competitor.permalink && <a className="inline-flex items-center gap-1 text-blue-700 hover:underline" href={competitor.permalink} target="_blank" onClick={(event) => event.stopPropagation()}><ExternalLink size={12} /> Abrir</a>}
+                  <div className="mt-1 flex flex-wrap items-center gap-2" style={{ color: "var(--muted)" }}>
+                    {competitor.mlItemId && <span className="font-mono">Item: {competitor.mlItemId}</span>}
+                    {competitor.suspectReason && <Chip tone="warn">{competitor.suspectReason}</Chip>}
+                    {competitor.reviewStatus === "pending" && <Chip tone="muted">Pendente</Chip>}
+                    {competitor.reviewStatus === "valid" && <Chip tone="ok">Aprovado</Chip>}
+                    {competitor.reviewStatus === "invalid" && <Chip tone="danger">Nao usado</Chip>}
+                    {competitor.permalink && (
+                      <a
+                        className="inline-flex items-center gap-1 hover:underline"
+                        style={{ color: "var(--info)" }}
+                        href={competitor.permalink}
+                        target="_blank"
+                        onClick={(event) => event.stopPropagation()}
+                      >
+                        <ExternalLink size={12} /> Abrir
+                      </a>
+                    )}
                   </div>
                 </div>
               </label>

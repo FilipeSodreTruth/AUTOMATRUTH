@@ -2,60 +2,91 @@
 @tailwind components;
 @tailwind utilities;
 
-:root {
-  /* Marca */
-  --brand-green: #31DF48;
-  --brand-green-soft: #E6FBE9;
-  --brand-green-dark: #16A34A;
+/* ================= Mission Control — tokens dual-mode ================= */
+:root, :root[data-theme="dark"] {
+  --bg: #050607;
+  --panel: #0b0f0d;
+  --line: rgba(49,223,72,.16);
+  --line-neutral: #1c241e;
+  --neon: #31DF48;
+  --green-text: #31DF48;
+  --ink: #e7ffe9;
+  --muted: #7c8a80;
+  --glow: 0 0 16px rgba(49,223,72,.5);
 
-  /* Sidebar */
-  --sidebar-bg: #161616;
-  --sidebar-item-active: #262626;
-  --sidebar-text: #D4D4D4;
-  --sidebar-text-muted: #8A8A8A;
+  --ok: #31DF48; --warn: #eab308; --info: #22d3ee; --danger: #f87171;
 
-  /* Página */
-  --bg-page: #F7F8FA;
-  --bg-card: #FFFFFF;
-  --border-color: #E5E7EB;
-  --text-primary: #111827;
-  --text-secondary: #6B7280;
+  /* Sidebar — SEMPRE escura nos dois temas */
+  --sidebar-bg: #0b0f0d;
+  --sidebar-item-active: rgba(49,223,72,.10);
+  --sidebar-text: #b7c3ba;
+  --sidebar-muted: #6c7a70;
 
-  /* Semânticas */
-  --danger: #EF4444;
-  --danger-bg: #FEE2E2;
-  --warning: #F59E0B;
-  --warning-bg: #FEF3C7;
-  --info-bg: #BFDBFE;
-  --success-bg: #BBF7D0;
+  /* Tailwind hsl compat (mantidos p/ classes existentes) */
+  --background: 220 20% 3%;
+  --foreground: 140 60% 95%;
+  --border: 140 40% 20%;
 
-  /* Tailwind compat (hsl tokens usados em tailwind.config) */
-  --background: 210 20% 98%;
-  --foreground: 222 47% 11%;
-  --border: 214 32% 91%;
-
-  /* Tipografia */
   --font-family: var(--font-dm-sans), 'DM Sans', sans-serif;
 }
 
-* {
-  box-sizing: border-box;
+:root[data-theme="light"] {
+  --bg: #F5F7F4;
+  --panel: #FFFFFF;
+  --line: rgba(22,163,74,.22);
+  --line-neutral: #DDE7DD;
+  --neon: #31DF48;
+  --green-text: #16A34A;
+  --ink: #0f1a12;
+  --muted: #5b6b60;
+  --glow: none;
+
+  --ok: #16A34A; --warn: #b45309; --info: #0891b2; --danger: #dc2626;
+
+  --sidebar-bg: #0b0f0d;
+  --sidebar-item-active: rgba(49,223,72,.14);
+  --sidebar-text: #b7c3ba;
+  --sidebar-muted: #6c7a70;
+
+  --background: 140 20% 96%;
+  --foreground: 140 30% 8%;
+  --border: 140 20% 88%;
 }
+
+* { box-sizing: border-box; }
 
 body {
   margin: 0;
-  background: var(--bg-page);
-  color: var(--text-primary);
+  background: var(--bg);
+  color: var(--ink);
   font-family: var(--font-family);
   -webkit-font-smoothing: antialiased;
 }
 
-a {
-  color: inherit;
-  text-decoration: none;
-}
+a { color: inherit; text-decoration: none; }
 
 .focus-ring {
   @apply focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2;
-  --tw-ring-color: var(--brand-green);
+  --tw-ring-color: var(--neon);
+}
+
+/* ================= Motion (só vitrines aplicam as classes) ================= */
+@keyframes hudRise { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+@keyframes hudFill { from { width: 0; } }
+@keyframes hudPulse { 0%,100% { box-shadow: var(--glow); } 50% { box-shadow: 0 0 26px rgba(49,223,72,.75); } }
+@keyframes hudScan { to { transform: translateY(24px); } }
+
+.hud-rise { animation: hudRise .5s cubic-bezier(.2,.7,.2,1) both; }
+.hud-fill { animation: hudFill .8s cubic-bezier(.2,.7,.2,1) both; }
+.hud-pulse { animation: hudPulse 3.2s ease-in-out infinite; }
+.hud-scan::after {
+  content: ""; position: absolute; inset: 0; pointer-events: none;
+  background: repeating-linear-gradient(0deg, rgba(255,255,255,.03) 0 2px, transparent 2px 4px);
+  animation: hudScan 6s linear infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hud-rise, .hud-fill, .hud-pulse { animation: none !important; }
+  .hud-scan::after { animation: none !important; }
+  * { scroll-behavior: auto !important; }
 }

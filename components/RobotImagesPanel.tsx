@@ -75,10 +75,10 @@ export function RobotImagesPanel() {
   return (
     <Card className="mb-6 p-5">
       <div className="mb-1 flex items-center gap-2">
-        <Bot size={18} className="text-slate-500" />
+        <Bot size={18} style={{ color: "var(--muted)" }} />
         <h2 className="text-base font-semibold">Robo de imagens (fotos 1 e 4, sem custo)</h2>
       </div>
-      <p className="mb-4 text-sm text-slate-600">
+      <p className="mb-4 text-sm" style={{ color: "var(--muted)" }}>
         Os cards <b>2 e 3</b> (texto) saem sozinhos no servidor. As fotos <b>1 (fundo branco)</b> e{" "}
         <b>4 (ambientada)</b> sao geradas <b>no seu PC</b> pelo Codex, <b>sem custo</b>. Baixe o robo,
         de dois cliques e pronto.
@@ -102,20 +102,21 @@ export function RobotImagesPanel() {
         <p className="mt-1 text-xs text-slate-500">O token dentro do robo vale ~90 dias. Depois, e so baixar de novo.</p>
       </div>
 
-      {error && <p className="mt-3 text-sm font-medium text-red-600">{error}</p>}
+      {error && <p className="mt-3 text-sm font-medium" style={{ color: "var(--danger)" }}>{error}</p>}
 
       {/* Modo avancado: linha de comando, pra quem ja tem o repo clonado. */}
       <button
         onClick={() => setAdvancedOpen((v) => !v)}
-        className="mt-4 inline-flex items-center gap-1 text-xs font-medium text-slate-500 hover:text-slate-700"
+        className="mt-4 inline-flex items-center gap-1 text-xs font-medium transition hover:opacity-80"
+        style={{ color: "var(--muted)" }}
       >
         <ChevronDown size={14} className={advancedOpen ? "rotate-180 transition" : "transition"} />
         Modo avancado (linha de comando)
       </button>
 
       {advancedOpen && (
-        <div className="mt-3 border-t border-slate-100 pt-3">
-          <p className="mb-2 text-xs text-slate-500">
+        <div className="mt-3 border-t pt-3" style={{ borderColor: "var(--line)" }}>
+          <p className="mb-2 text-xs" style={{ color: "var(--muted)" }}>
             Pra quem ja tem o repo clonado: gere o token e rode o comando na pasta do projeto.
           </p>
           <Button onClick={generateCmd} disabled={loadingCmd}>
@@ -124,7 +125,7 @@ export function RobotImagesPanel() {
 
           {data && (
             <div className="mt-3 space-y-3">
-              <p className="text-xs text-slate-600">
+              <p className="text-xs" style={{ color: "var(--muted)" }}>
                 Projeto <b>{data.projectName}</b>. Gera so as fotograficas 1/4 em modo vigia:
               </p>
               <CommandBlock
@@ -151,8 +152,12 @@ function CommandBlock({ label, command, copied, onCopy }: { label: string; comma
   return (
     <div>
       <div className="mb-1 flex items-center justify-between gap-2">
-        <span className="text-xs font-medium text-slate-500">{label}</span>
-        <button onClick={onCopy} className="inline-flex items-center gap-1 rounded-md border border-slate-200 px-2 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50">
+        <span className="text-xs font-medium" style={{ color: "var(--muted)" }}>{label}</span>
+        <button
+          onClick={onCopy}
+          className="inline-flex items-center gap-1 rounded-md border px-2 py-1 text-xs font-medium hover:bg-[color:var(--line)]"
+          style={{ borderColor: "var(--line)", color: "var(--ink)" }}
+        >
           {copied ? <><Check size={13} /> Copiado</> : <><Copy size={13} /> Copiar</>}
         </button>
       </div>

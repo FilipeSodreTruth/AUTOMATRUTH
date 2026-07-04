@@ -2,7 +2,9 @@
 
 import { useMemo, useState } from "react";
 import { ClipboardPaste, FileSpreadsheet, Loader2, Send, Upload } from "lucide-react";
-import { Button, Card, Input, Select, Textarea } from "@/components/ui";
+import { Button, Input, Select, Textarea } from "@/components/ui";
+import { Chip, Panel } from "@/components/hud";
+import type { Tone } from "@/lib/hud";
 import { money } from "@/lib/utils";
 
 type LiveRowStatus = "pending" | "processing" | "ok" | "error";
@@ -156,13 +158,16 @@ export function PricingImportForm() {
 
   return (
     <div className="grid gap-6">
-      <Card className="p-5">
+      <Panel variant="flat" className="p-5">
         <div className="mb-4 flex flex-wrap items-center gap-2">
           <div className="mr-auto">
-            <h2 className="text-base font-semibold">Planilha de precificacao</h2>
-            <p className="mt-1 text-sm text-slate-600">Cole produtos e custos. A categoria vem do Mercado Livre; imposto, taxas e margem ficam nos campos abaixo.</p>
+            <h2 className="text-base font-semibold" style={{ color: "var(--ink)" }}>Planilha de precificacao</h2>
+            <p className="mt-1 text-sm" style={{ color: "var(--muted)" }}>Cole produtos e custos. A categoria vem do Mercado Livre; imposto, taxas e margem ficam nos campos abaixo.</p>
           </div>
-          <label className="inline-flex h-10 cursor-pointer items-center justify-center gap-2 rounded-md border border-slate-200 bg-white px-4 text-sm font-medium hover:bg-slate-50">
+          <label
+            className="inline-flex h-10 cursor-pointer items-center justify-center gap-2 rounded-md border px-4 text-sm font-medium transition-colors hover:bg-[color:var(--line)]"
+            style={{ borderColor: "var(--line)", background: "var(--panel)", color: "var(--ink)" }}
+          >
             <Upload size={16} /> Enviar CSV
             <input className="hidden" type="file" accept=".csv,.txt,text/csv,text/plain" onChange={(event) => loadFile(event.target.files?.[0])} />
           </label>
@@ -209,7 +214,7 @@ export function PricingImportForm() {
             onChange={(value) => setPricingRules((prev) => ({ ...prev, defaultWeightG: value }))}
           />
           <label className="grid gap-1 text-sm">
-            <span className="font-medium text-slate-700">Reputação do vendedor</span>
+            <span className="font-medium" style={{ color: "var(--muted)" }}>Reputação do vendedor</span>
             <Select value={pricingRules.sellerReputation} onChange={(event) => setPricingRules((prev) => ({ ...prev, sellerReputation: event.target.value }))}>
               <option>Verde / Sem reputação</option>
               <option>Amarelo</option>
@@ -217,7 +222,7 @@ export function PricingImportForm() {
             </Select>
           </label>
           <label className="grid gap-1 text-sm">
-            <span className="font-medium text-slate-700">Tipo de anúncio</span>
+            <span className="font-medium" style={{ color: "var(--muted)" }}>Tipo de anúncio</span>
             <Select value={pricingRules.listingType} onChange={(event) => setPricingRules((prev) => ({ ...prev, listingType: event.target.value }))}>
               <option>Clássico</option>
               <option>Premium</option>
@@ -229,45 +234,54 @@ export function PricingImportForm() {
             {loading ? <Loader2 size={16} className="animate-spin" /> : <Send size={16} />}
             {loading ? "Precificando..." : `Precificar ${parsed.rows.length || 0} linhas`}
           </Button>
-          <span className="text-sm text-slate-600">{parsed.headers.length ? `${parsed.headers.length} colunas detectadas` : "Nenhuma planilha colada"}</span>
-          {runId && <span className="text-sm text-slate-500">Rodada: {runId}</span>}
+          <span className="text-sm" style={{ color: "var(--muted)" }}>{parsed.headers.length ? `${parsed.headers.length} colunas detectadas` : "Nenhuma planilha colada"}</span>
+          {runId && <span className="font-mono text-sm" style={{ color: "var(--muted)" }}>Rodada: {runId}</span>}
         </div>
         {missingColumns.length > 0 && (
-          <div className="mt-4 rounded-md border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
+          <div
+            className="mt-4 rounded-md border p-3 text-sm"
+            style={{ borderColor: "color-mix(in srgb, var(--warn) 35%, transparent)", background: "color-mix(in srgb, var(--warn) 12%, transparent)", color: "var(--warn)" }}
+          >
             <p className="font-semibold">Colunas obrigatorias ausentes:</p>
             <p className="mt-1">{missingColumns.join(", ")}</p>
           </div>
         )}
-      </Card>
+      </Panel>
 
       {progress.total > 0 && (
-        <Card className="p-5">
+        <Panel variant="flat" className="p-5">
           <div className="mb-4 flex flex-wrap items-center gap-3">
-            <h2 className="mr-auto text-base font-semibold">Andamento da precificacao</h2>
+            <h2 className="mr-auto text-base font-semibold" style={{ color: "var(--ink)" }}>Andamento da precificacao</h2>
             <ProgressPill label="Concluidos" value={`${progress.done}/${progress.total}`} />
-            <ProgressPill label="OK" value={progress.ok} tone="success" />
-            <ProgressPill label="Falhas" value={progress.failed} tone={progress.failed ? "danger" : "neutral"} />
+            <ProgressPill label="OK" value={progress.ok} tone="ok" />
+            <ProgressPill label="Falhas" value={progress.failed} tone={progress.failed ? "danger" : "muted"} />
           </div>
           {activeIndex !== null && liveRows[activeIndex] && (
-            <div className="mb-3 rounded-md border border-blue-100 bg-blue-50 px-3 py-2 text-sm text-blue-950">
+            <div
+              className="mb-3 rounded-md border px-3 py-2 text-sm"
+              style={{ borderColor: "color-mix(in srgb, var(--info) 30%, transparent)", background: "color-mix(in srgb, var(--info) 12%, transparent)", color: "var(--info)" }}
+            >
               <span className="font-semibold">Processando agora:</span> linha {liveRows[activeIndex].rowNumber} · {liveRows[activeIndex].name || "-"} · SKU {liveRows[activeIndex].sku || "-"}
             </div>
           )}
-          <div className="mt-3 h-2 overflow-hidden rounded-full bg-slate-100">
-            <div className="h-full rounded-full bg-slate-900 transition-all" style={{ width: `${progress.total ? (progress.done / progress.total) * 100 : 0}%` }} />
+          <div className="mt-3 h-2 overflow-hidden rounded-full" style={{ background: "var(--line)" }}>
+            <div
+              className="h-full rounded-full transition-all"
+              style={{ width: `${progress.total ? (progress.done / progress.total) * 100 : 0}%`, background: "var(--neon)", boxShadow: "var(--glow)" }}
+            />
           </div>
-        </Card>
+        </Panel>
       )}
 
       {liveRows.length > 0 && (
-        <Card className="p-5">
+        <Panel variant="flat" className="p-5">
           <div className="mb-3 flex items-center gap-2">
-            <FileSpreadsheet size={18} />
-            <h2 className="text-base font-semibold">Resultado da rodada</h2>
+            <FileSpreadsheet size={18} style={{ color: "var(--muted)" }} />
+            <h2 className="text-base font-semibold" style={{ color: "var(--ink)" }}>Resultado da rodada</h2>
           </div>
-          <div className="max-h-96 overflow-auto rounded-md border border-slate-200">
+          <div className="max-h-96 overflow-auto rounded-md border" style={{ borderColor: "var(--line)" }}>
             <table className="w-full min-w-[980px] text-left text-sm">
-              <thead className="bg-slate-100 text-xs uppercase text-slate-500">
+              <thead className="text-xs uppercase" style={{ background: "var(--bg)", color: "var(--muted)" }}>
                 <tr>
                   <th className="px-3 py-2">Linha</th>
                   <th className="px-3 py-2">Produto</th>
@@ -280,24 +294,24 @@ export function PricingImportForm() {
                   <th className="px-3 py-2">Erro</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-100">
+              <tbody className="divide-y divide-[color:var(--line)]">
                 {liveRows.map((row) => (
                   <tr key={row.rowNumber}>
-                    <td className="px-3 py-2">{row.rowNumber}</td>
-                    <td className="px-3 py-2">{row.name || "-"}</td>
-                    <td className="px-3 py-2">{row.sku || "-"}</td>
+                    <td className="px-3 py-2 font-mono" style={{ color: "var(--muted)" }}>{row.rowNumber}</td>
+                    <td className="px-3 py-2" style={{ color: "var(--ink)" }}>{row.name || "-"}</td>
+                    <td className="px-3 py-2 font-mono" style={{ color: "var(--muted)" }}>{row.sku || "-"}</td>
                     <td className="px-3 py-2"><StatusPill status={row.status} /></td>
-                    <td className="px-3 py-2">{money(row.suggestedPrice)}</td>
-                    <td className="px-3 py-2">{money(row.competitorAverage)}</td>
-                    <td className="px-3 py-2">{row.competitorCount ?? "-"}</td>
-                    <td className="px-3 py-2">{row.competitivenessStatus ?? "-"}</td>
-                    <td className="px-3 py-2 text-red-700">{row.error ?? "-"}</td>
+                    <td className="px-3 py-2 font-mono font-semibold" style={{ color: "var(--ink)" }}>{money(row.suggestedPrice)}</td>
+                    <td className="px-3 py-2 font-mono" style={{ color: "var(--muted)" }}>{money(row.competitorAverage)}</td>
+                    <td className="px-3 py-2 font-mono" style={{ color: "var(--muted)" }}>{row.competitorCount ?? "-"}</td>
+                    <td className="px-3 py-2" style={{ color: "var(--muted)" }}>{row.competitivenessStatus ?? "-"}</td>
+                    <td className="px-3 py-2" style={{ color: "var(--danger)" }}>{row.error ?? "-"}</td>
                   </tr>
                 ))}
               </tbody>
             </table>
           </div>
-        </Card>
+        </Panel>
       )}
     </div>
   );
@@ -353,8 +367,8 @@ function validateHeaders(headers: string[]) {
 function LabeledInput({ label, value, onChange }: { label: string; value: string; onChange: (value: string) => void }) {
   return (
     <label className="grid gap-1 text-sm">
-      <span className="font-medium text-slate-700">{label}</span>
-      <Input value={value} onChange={(event) => onChange(event.target.value)} inputMode="decimal" />
+      <span className="font-medium" style={{ color: "var(--muted)" }}>{label}</span>
+      <Input className="font-mono" value={value} onChange={(event) => onChange(event.target.value)} inputMode="decimal" />
     </label>
   );
 }
@@ -363,14 +377,17 @@ function normalizeHeader(value: string) {
   return value.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]/g, "");
 }
 
-function ProgressPill({ label, value, tone = "neutral" }: { label: string; value: React.ReactNode; tone?: "neutral" | "success" | "danger" }) {
-  const toneClass = tone === "success" ? "bg-emerald-50 text-emerald-800" : tone === "danger" ? "bg-red-50 text-red-800" : "bg-slate-100 text-slate-700";
-  return <span className={`inline-flex items-center gap-1 rounded-full px-3 py-1 text-xs font-semibold ${toneClass}`}><span className="text-slate-500">{label}</span>{value}</span>;
+function ProgressPill({ label, value, tone = "muted" }: { label: string; value: React.ReactNode; tone?: Tone }) {
+  return (
+    <Chip tone={tone}>
+      <span style={{ color: "var(--muted)" }}>{label}</span>&nbsp;{value}
+    </Chip>
+  );
 }
 
 function StatusPill({ status }: { status: LiveRowStatus }) {
-  if (status === "processing") return <span className="inline-flex items-center gap-1 rounded-full bg-blue-50 px-2.5 py-1 text-xs font-semibold text-blue-800"><Loader2 size={13} className="animate-spin" /> Processando</span>;
-  if (status === "ok") return <span className="inline-flex rounded-full bg-emerald-50 px-2.5 py-1 text-xs font-semibold text-emerald-800">OK</span>;
-  if (status === "error") return <span className="inline-flex rounded-full bg-red-50 px-2.5 py-1 text-xs font-semibold text-red-800">Erro</span>;
-  return <span className="inline-flex rounded-full bg-slate-100 px-2.5 py-1 text-xs font-semibold text-slate-700">Em fila</span>;
+  if (status === "processing") return <Chip tone="info"><Loader2 size={13} className="animate-spin" />&nbsp;Processando</Chip>;
+  if (status === "ok") return <Chip tone="ok">OK</Chip>;
+  if (status === "error") return <Chip tone="danger">Erro</Chip>;
+  return <Chip tone="muted">Em fila</Chip>;
 }

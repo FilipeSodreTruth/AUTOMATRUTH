@@ -3,7 +3,8 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { Check, Loader2, Pencil, Wand2, X } from "lucide-react";
-import { Button, Card, Textarea } from "@/components/ui";
+import { Panel } from "@/components/hud";
+import { Button, Textarea } from "@/components/ui";
 
 // Painel de geracao e edicao de texto dentro da pagina do produto.
 // "Gerar descricao" usa o mesmo prompt do lote, so para este produto, e marca
@@ -138,11 +139,11 @@ export function ProductAiPanel({
   }
 
   return (
-    <Card className="p-5">
+    <Panel variant="flat" className="p-5">
       <div className="flex flex-wrap items-center gap-3">
         <div className="mr-auto">
-          <h2 className="text-base font-semibold">Descricao do produto</h2>
-          <p className="mt-1 text-sm text-slate-600">
+          <h2 className="text-base font-semibold" style={{ color: "var(--ink)" }}>Descricao do produto</h2>
+          <p className="mt-1 text-sm" style={{ color: "var(--muted)" }}>
             {status === "ai_approved"
               ? "Texto aprovado e pronto para exportar."
               : status === "ai_generated"
@@ -163,15 +164,20 @@ export function ProductAiPanel({
         )}
       </div>
       {message && !modalOpen && (
-        <p className={message.type === "error" ? "mt-3 text-sm font-medium text-red-700" : "mt-3 text-sm font-medium text-emerald-700"}>{message.text}</p>
+        <p className="mt-3 text-sm font-medium" style={{ color: message.type === "error" ? "var(--danger)" : "var(--ok)" }}>{message.text}</p>
       )}
 
       {modalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 p-4">
-          <div className="flex h-[90vh] w-full max-w-[1400px] flex-col overflow-hidden rounded-lg bg-white shadow-xl">
-            <div className="flex items-center justify-between border-b border-slate-200 px-5 py-4">
-              <h3 className="text-lg font-semibold">Editar texto do produto</h3>
-              <button className="inline-flex h-9 w-9 items-center justify-center rounded-md border border-slate-200 hover:bg-slate-50" onClick={() => setModalOpen(false)} aria-label="Fechar modal">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4" style={{ background: "rgba(0,0,0,.6)" }}>
+          <div className="flex h-[90vh] w-full max-w-[1400px] flex-col overflow-hidden rounded-lg shadow-xl" style={{ background: "var(--panel)" }}>
+            <div className="flex items-center justify-between border-b px-5 py-4" style={{ borderColor: "var(--line)" }}>
+              <h3 className="text-lg font-semibold" style={{ color: "var(--ink)" }}>Editar texto do produto</h3>
+              <button
+                className="inline-flex h-9 w-9 items-center justify-center rounded-md border hover:bg-[color:var(--line)]"
+                style={{ borderColor: "var(--line)", color: "var(--ink)" }}
+                onClick={() => setModalOpen(false)}
+                aria-label="Fechar modal"
+              >
                 <X size={18} />
               </button>
             </div>
@@ -179,24 +185,24 @@ export function ProductAiPanel({
             <div className="grid min-h-0 flex-1 gap-4 overflow-auto p-5 lg:grid-cols-[280px_minmax(0,1fr)_320px] lg:overflow-hidden">
 
               {/* ESQUERDA: dados da planilha */}
-              <div className="rounded-lg border border-slate-200 bg-slate-50/70 p-4 lg:overflow-auto">
-                <p className="mb-3 text-xs font-semibold uppercase tracking-wide text-slate-500">Dados da planilha</p>
+              <div className="rounded-lg border p-4 lg:overflow-auto" style={{ borderColor: "var(--line)", background: "color-mix(in srgb, var(--line) 20%, transparent)" }}>
+                <p className="mb-3 text-xs font-semibold uppercase tracking-wide" style={{ color: "var(--muted)" }}>Dados da planilha</p>
                 {sheetFields.length ? (
                   <dl className="space-y-1.5 text-sm">
                     {sheetFields.map((field) => (
                       <div key={field.label} className="grid grid-cols-[110px_1fr] gap-2">
-                        <dt className="text-slate-500">{field.label}</dt>
-                        <dd className="font-medium text-slate-900">{field.value}</dd>
+                        <dt style={{ color: "var(--muted)" }}>{field.label}</dt>
+                        <dd className="font-medium" style={{ color: "var(--ink)" }}>{field.value}</dd>
                       </div>
                     ))}
                   </dl>
                 ) : (
-                  <p className="text-sm text-slate-400">Sem dados da planilha.</p>
+                  <p className="text-sm" style={{ color: "var(--muted)" }}>Sem dados da planilha.</p>
                 )}
                 {sheetDescription && (
-                  <div className="mt-3 border-t border-slate-200 pt-3">
-                    <p className="mb-1 text-xs font-semibold text-slate-500">Descricao enviada (cliente)</p>
-                    <p className="whitespace-pre-line text-sm leading-6 text-slate-700">{sheetDescription}</p>
+                  <div className="mt-3 border-t pt-3" style={{ borderColor: "var(--line)" }}>
+                    <p className="mb-1 text-xs font-semibold" style={{ color: "var(--muted)" }}>Descricao enviada (cliente)</p>
+                    <p className="whitespace-pre-line text-sm leading-6" style={{ color: "var(--ink)" }}>{sheetDescription}</p>
                   </div>
                 )}
               </div>
@@ -204,15 +210,15 @@ export function ProductAiPanel({
               {/* MEIO: descricao criada (editor) */}
               <div className="flex min-h-0 flex-col lg:overflow-auto">
                 <div className="mb-2 flex items-center justify-between gap-2">
-                  <p className="text-xs font-semibold uppercase text-slate-500">Titulo SEO</p>
-                  <span className={titleCountClass(titleSeo.length)}>
+                  <p className="text-xs font-semibold uppercase" style={{ color: "var(--muted)" }}>Titulo SEO</p>
+                  <span className="text-xs font-semibold tabular-nums" style={{ color: titleCountColor(titleSeo.length) }}>
                     {titleSeo.length}/60 caracteres{titleSeo.length > 60 ? " · acima do limite do Mercado Livre" : titleSeo.length >= 50 && titleSeo.length <= 60 ? " · ideal" : ""}
                   </span>
                 </div>
                 <Textarea value={titleSeo} onChange={(event) => setTitleSeo(event.target.value)} className="mb-4 min-h-[80px] w-full text-base" />
-                <p className="mb-2 text-xs font-semibold uppercase text-slate-500">Descricao em texto normal</p>
+                <p className="mb-2 text-xs font-semibold uppercase" style={{ color: "var(--muted)" }}>Descricao em texto normal</p>
                 <Textarea value={descriptionText} onChange={(event) => setDescriptionText(event.target.value)} className="min-h-[320px] w-full flex-1 text-sm" />
-                <p className="mb-2 mt-4 text-xs font-semibold uppercase text-slate-500">Instrucao para ajuste com IA</p>
+                <p className="mb-2 mt-4 text-xs font-semibold uppercase" style={{ color: "var(--muted)" }}>Instrucao para ajuste com IA</p>
                 <Textarea
                   value={instruction}
                   onChange={(event) => setInstruction(event.target.value)}
@@ -220,7 +226,7 @@ export function ProductAiPanel({
                   className="min-h-[80px] w-full text-sm"
                 />
                 <div className="mt-2 flex flex-wrap items-center gap-2">
-                  <span className="text-xs font-semibold text-slate-500">Aplicar ajuste em:</span>
+                  <span className="text-xs font-semibold" style={{ color: "var(--muted)" }}>Aplicar ajuste em:</span>
                   {([
                     ["all", "Título e descrição"],
                     ["title", "Só título"],
@@ -230,9 +236,12 @@ export function ProductAiPanel({
                       key={value}
                       type="button"
                       onClick={() => setAdjustScope(value)}
-                      className={`rounded-full px-3 py-1 text-xs font-medium transition ${
-                        adjustScope === value ? "bg-slate-900 text-white" : "border border-slate-200 text-slate-600 hover:bg-slate-50"
-                      }`}
+                      className="rounded-full border px-3 py-1 text-xs font-medium transition"
+                      style={
+                        adjustScope === value
+                          ? { background: "var(--neon)", borderColor: "var(--neon)", color: "#000" }
+                          : { borderColor: "var(--line)", color: "var(--muted)" }
+                      }
                     >
                       {label}
                     </button>
@@ -254,59 +263,58 @@ export function ProductAiPanel({
                   <Button variant="secondary" onClick={() => setModalOpen(false)}>Fechar</Button>
                 </div>
                 {message && (
-                  <p className={message.type === "error" ? "mt-3 text-sm font-medium text-red-700" : "mt-3 text-sm font-medium text-emerald-700"}>{message.text}</p>
+                  <p className="mt-3 text-sm font-medium" style={{ color: message.type === "error" ? "var(--danger)" : "var(--ok)" }}>{message.text}</p>
                 )}
               </div>
 
               {/* DIREITA: dados do anuncio fornecidos como fonte para a IA */}
-              <div className="rounded-lg border border-slate-200 bg-slate-50/70 p-4 lg:overflow-auto">
-                <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">Dados do anuncio (fonte da IA)</p>
-                <p className="mb-3 mt-1 text-[11px] leading-snug text-slate-400">
+              <div className="rounded-lg border p-4 lg:overflow-auto" style={{ borderColor: "var(--line)", background: "color-mix(in srgb, var(--line) 20%, transparent)" }}>
+                <p className="text-xs font-semibold uppercase tracking-wide" style={{ color: "var(--muted)" }}>Dados do anuncio (fonte da IA)</p>
+                <p className="mb-3 mt-1 text-[11px] leading-snug" style={{ color: "var(--muted)" }}>
                   A IA recebe estes dados e usa so o que for relevante - sem inventar nem copiar conflito (ex.: cor diferente da planilha).
                 </p>
-                {announcementTitle && <p className="mb-2 text-sm font-medium text-slate-900">{announcementTitle}</p>}
+                {announcementTitle && <p className="mb-2 text-sm font-medium" style={{ color: "var(--ink)" }}>{announcementTitle}</p>}
                 {announcementAttributes.length > 0 ? (
                   <>
-                    <p className="mb-1 text-xs font-semibold text-slate-500">
+                    <p className="mb-1 text-xs font-semibold" style={{ color: "var(--muted)" }}>
                       Ficha tecnica{technicalMode === "parcial" ? " (parcial - contexto)" : ""}
                     </p>
                     <dl className="space-y-1.5 text-sm">
                       {announcementAttributes.map((attr) => (
                         <div key={attr.name} className="grid grid-cols-[110px_1fr] gap-2">
-                          <dt className="text-slate-500">{attr.name}</dt>
-                          <dd className="font-medium text-slate-900">{attr.value}</dd>
+                          <dt style={{ color: "var(--muted)" }}>{attr.name}</dt>
+                          <dd className="font-medium" style={{ color: "var(--ink)" }}>{attr.value}</dd>
                         </div>
                       ))}
                     </dl>
                   </>
                 ) : (
-                  <p className="text-xs text-slate-400">Ficha tecnica do anuncio nao foi autorizada para a IA (decisao: nao usar tecnica do ML).</p>
+                  <p className="text-xs" style={{ color: "var(--muted)" }}>Ficha tecnica do anuncio nao foi autorizada para a IA (decisao: nao usar tecnica do ML).</p>
                 )}
                 {announcementDescription && (
-                  <div className="mt-3 border-t border-slate-200 pt-3">
-                    <p className="mb-1 text-xs font-semibold text-slate-500">Descricao do anuncio</p>
-                    <p className="whitespace-pre-line text-sm leading-6 text-slate-700">{announcementDescription}</p>
+                  <div className="mt-3 border-t pt-3" style={{ borderColor: "var(--line)" }}>
+                    <p className="mb-1 text-xs font-semibold" style={{ color: "var(--muted)" }}>Descricao do anuncio</p>
+                    <p className="whitespace-pre-line text-sm leading-6" style={{ color: "var(--ink)" }}>{announcementDescription}</p>
                   </div>
                 )}
                 {!announcementTitle && !announcementAttributes.length && !announcementDescription && (
-                  <p className="text-sm text-slate-400">Sem anuncio vinculado.</p>
+                  <p className="text-sm" style={{ color: "var(--muted)" }}>Sem anuncio vinculado.</p>
                 )}
               </div>
             </div>
           </div>
         </div>
       )}
-    </Card>
+    </Panel>
   );
 }
 
 // Cor do contador de titulo: verde no ideal (50-60), ambar abaixo, vermelho
 // acima do limite de 60 caracteres do Mercado Livre.
-function titleCountClass(length: number) {
-  const base = "text-xs font-semibold tabular-nums ";
-  if (length > 60) return base + "text-red-600";
-  if (length >= 50) return base + "text-emerald-600";
-  return base + "text-slate-400";
+function titleCountColor(length: number) {
+  if (length > 60) return "var(--danger)";
+  if (length >= 50) return "var(--ok)";
+  return "var(--muted)";
 }
 
 function htmlToPlainText(value: string) {
