@@ -1,92 +1,86 @@
-### Task 6 Report — Worker: cena -> compositor -> upload
+# Task 6 Report: Tela de admin — TeamsPanel + seletor de time + aviso de cobertura
 
-**Commit:** `16e2832`
-**Branch:** `feat/cards-texto-deterministico`
+## Status: DONE
 
----
+## Files created/modified
 
-#### Changes applied to `scripts/text-image-worker.ts`
+1. **Created** `components/TeamsPanel.tsx` — client component copied verbatim from the brief (Step 1). Renders a table of teams (name, keyEnvVar, "chave no servidor" ✓ presente / ✗ ausente derived from `keyPresent`, members count, activate/deactivate button) plus a create form (name + keyEnvVar) that POSTs to `/api/teams`. Uses `Button, Card, Input` from `@/components/ui` and the `Users2` icon from `lucide-react`. Mirrors `UsersPanel.tsx` structure (`useRouter().refresh()` after mutations, `{ ok }` fetch handling, busy/message state).
 
-**Import added (after `image-claim`):**
-```ts
-import { renderInfoCard } from "../lib/card-compositor";
-```
+2. **Modified** `components/UsersPanel.tsx`:
+   - `UserRow` type: added `teamId: string | null`.
+   - Component signature: added `teams: { id: string; name: string }[]` prop.
+   - Added `assignTeam(userId, teamId)` function (PATCH `/api/users/${userId}` with `{ teamId: teamId || null }`), placed right after `toggleRole`.
+   - Added amber warning banner (`⚠️ N usuario(s) sem time — os produtos deles NAO serao gerados ate serem atribuidos a um time.`) as the first child inside `<Card className="p-5">`, shown only when `users.filter(u => !u.teamId).length > 0`.
+   - Added a "Time" `<th>` before the "Acoes" `<th>`.
+   - Added a `<td>` per row before the Acoes `<td>` containing a `<select>` bound to `row.teamId ?? ""`, disabled while `busyId === row.id`, with a `"— sem time —"` option (value `""`) followed by one `<option>` per team.
 
-**Before (original lines 167-168):**
-```ts
-        const storagePath = `${product.projectId}/${product.id}/${slot}.png`;
-        const { publicUrl } = await uploadImage(storagePath, result.pngBytes, "image/png");
-```
+3. **Modified** `app/settings/page.tsx`:
+   - Added `import { TeamsPanel } from "@/components/TeamsPanel";`.
+   - `prisma.user.findMany` select now includes `teamId: true`.
+   - Added `teamRows` (admin-only `prisma.team.findMany`, ordered by `createdAt asc`, selecting `id, name, keyEnvVar, active, _count.members`) and mapped to `teams` with `keyPresent: Boolean((process.env[t.keyEnvVar] || "").trim())` computed server-side.
+   - Rendered `{isAdmin(user) && <TeamsPanel teams={teams} />}` immediately before the `UsersPanel` block.
+   - `UsersPanel` now receives `teamId: row.teamId` in the mapped user rows and a `teams={teams.map((t) => ({ id: t.id, name: t.name }))}` prop.
 
-**After:**
-```ts
-        const card = await renderInfoCard({ scene: result.pngBytes, artDirection: artDirection as import("@/lib/image-art-direction").ArtDirection, slot: slot as "2-especificacoes" | "3-avaliacoes" });
-        if (!card) {
-          // Ex.: card 3 sem avaliacoes -> nao fabrica; libera e segue.
-          console.log(`  - ${slot}: sem dados p/ o card (pulado)`);
-          await releaseSlotDirect(product.id, slot);
-          continue;
-        }
-        const ext = card.format === "jpeg" ? "jpg" : "png";
-        const contentType = card.format === "jpeg" ? "image/jpeg" : "image/png";
-        const storagePath = `${product.projectId}/${product.id}/${slot}.${ext}`;
-        const { publicUrl } = await uploadImage(storagePath, card.bytes, contentType);
-```
+All three files match the brief's code verbatim (Steps 1–3), only differing where the brief itself just described insertion points (which were followed exactly against the actual file content, not line numbers).
 
-Note: needed `slot as "2-especificacoes" | "3-avaliacoes"` cast because `slot` is `string` in the worker loop but `renderInfoCard` expects the literal union. The cast is safe — `pendingTextSlots` only returns those two values.
+## Verification
 
----
+- `npx tsc --noEmit` → **no output, no errors** (clean).
+- `npx next build` → **Compiled successfully**, all 26 routes generated including `ƒ /settings` (4.31 kB, 124 kB First Load JS) and the `ƒ /api/teams`, `ƒ /api/teams/[id]` routes (already existed from Task 5). No type or build errors anywhere in the app. One unrelated warning about multiple lockfiles (workspace-root inference) — not related to this task's files.
 
-#### tsc / build / test output
+## Security self-check
 
-- `npx tsc --noEmit`: clean (no output, exit 0)
-- `npm run build`: Compiled successfully in 6.7s — 26 static pages, zero type errors
-- `npm test`: 18 test files, **79/79 passed** (card-icons, card-model, card-compositor, art-direction-icons, scene-only-prompt, + all existing)
+- `TeamsPanel` renders `keyPresent` strictly as a boolean → `✓ presente` / `✗ ausente` badge. No key value is fetched, stored, or rendered anywhere in the component. The only string shown per team is `keyEnvVar` (the env *name*, e.g. `TEAM_1_KEY`), never `process.env[...]`'s value.
+- `keyPresent` is computed exclusively server-side in `app/settings/page.tsx` via `Boolean((process.env[t.keyEnvVar] || "").trim())` and passed down as a plain boolean prop — the actual secret never crosses into client-rendered props or JSON.
+- Warning banner in `UsersPanel` correctly counts `users.filter(u => !u.teamId).length` and is only rendered when that count is `> 0`.
+- Per-user `<select>` defaults to `row.teamId ?? ""` (so "— sem time —" is selected when `teamId` is null) and always includes the `value=""` "— sem time —" option first.
+- Settings page computes `keyPresent` server-side and passes `teams` to both `<TeamsPanel teams={teams} />` and `<UsersPanel ... teams={teams.map(...)} />`.
 
----
+## Concerns
 
-#### Concerns
+None. Both gates (tsc, next build) pass cleanly with no workarounds. Behavior and structure match the brief exactly, mirroring the existing `UsersPanel.tsx` conventions (Card/Button/Input, busy/message state, `router.refresh()`).
 
-1. **Slot cast upstream**: `slot` in the worker is `string` (from `pendingTextSlots`). The cast is safe today but not compile-enforced. If a third text slot is ever added, `renderInfoCard` will silently receive an unexpected value and return `null` (skip). Consider narrowing `pendingTextSlots`'s return type to the literal union upstream (not blocking).
+Unrelated pre-existing working-tree noise (untracked screenshots, `docs/auditoria-completa-2026-07-02.md`, modified `task-5-report.md` from an earlier task) was left untouched — only the three brief-specified files were staged and committed, per the brief's exact `git add` command.
 
-2. **Cost accounting**: `estimateImageUsd` / `totalUsd` measure the OpenAI scene call only — the compositor is CPU-only. Correct per spec; no change made.
+## Commit
 
-3. **Skip-on-null / retry loop**: When `renderInfoCard` returns `null` (card 3 without reviews), the slot is released and will be re-claimed on the next cycle unless upstream eligibility logic changes. Acceptable per brief; no further action needed here.
+`f1f30c4` — `feat: tela de admin de times + seletor de time por usuario + aviso de cobertura`
+(3 files changed, 179 insertions(+), 3 deletions(-))
 
 ---
 
-## Fix pass
+## ADDENDUM 2026-07-03 — Task 6 (plano Mission Control): `AppShell` reestilizado + toggle de tema
 
-**Commit:** `2990dca`
-**Issue:** Cost accounting (`const usd` / `totalUsd += usd`) ran AFTER the `renderInfoCard` null-guard, so when `card` was `null` and the loop hit `continue`, the OpenAI scene cost (already billed) was silently dropped from `totalUsd`.
+O conteúdo acima pertence a uma numeração de task anterior (plano diferente, "tela de admin de Teams"). Este addendum documenta a Task 6 do plano atual `docs/superpowers/plans/2026-07-03-redesign-mission-control.md` — **branch `feat/redesign-mission-control`** — que reestiliza `components/AppShell.tsx` com os tokens CSS do design system Mission Control.
 
-**Before** (lines 179-180, after upload — skipped by `continue`):
-```ts
-        const { publicUrl } = await uploadImage(storagePath, card.bytes, contentType);
-        const usd = estimateImageUsd(model, quality, true);
-        totalUsd += usd;
-        await prisma.productImage.upsert({ ... });
-```
+### Status: DONE
 
-**After** (immediately after `generateOpenAiImage`, before `renderInfoCard`):
-```ts
-        const result = await generateOpenAiImage({ ... });
-        // Conta o custo IMEDIATAMENTE apos a chamada paga, antes de qualquer
-        // null-guard, para nao perder a contabilidade se o card for pulado.
-        const usd = estimateImageUsd(model, quality, true);
-        totalUsd += usd;
-        const card = await renderInfoCard({ ... });
-        if (!card) {
-          // card skipped — usd already counted above
-          continue;
-        }
-        ...
-        console.log(`    OK ${slot} em ${...}s (~$${usd.toFixed(3)}): ${publicUrl}`);
-```
+### Arquivo modificado
+- `components/AppShell.tsx`
 
-`usd` remains in scope for the existing `console.log`; no double-declaration.
+### Mudanças
+1. Import de `ThemeToggle` (`@/components/ThemeToggle`) adicionado.
+2. Todas as cores hex hardcoded trocadas pelos tokens CSS:
+   - `#31DF48` → `var(--neon)` (logo quadrado, ícone ativo, marcador, avatar "TC", logo mobile).
+   - `#262626` (bordas) → `var(--line-neutral)` (footer border-t e header mobile border-b).
+   - `var(--sidebar-text-muted)` (token inexistente) → `var(--sidebar-muted)` (correto, definido em `app/globals.css`).
+   - `var(--bg-page)` (token inexistente) → `var(--bg)` (correto).
+   - Fundo do item ativo na topbar mobile: `#262626` → `var(--sidebar-item-active)`.
+3. Logo (desktop e mobile): quadrado `background: var(--neon)`; no desktop também recebeu `boxShadow: "var(--glow)"` — como `--glow` é `none` no tema light e um brilho real no dark, o glow aparece automaticamente só no dark, sem lógica condicional extra.
+4. Marcador do item ativo: trocado o antigo `<span>` "bolinha" (`h-1.5 w-1.5 rounded-full`) pelo caractere `▸` em `var(--neon)`, conforme contrato do brief.
+5. `ThemeToggle` renderizado no rodapé da sidebar, ao lado do bloco usuário/logout: `<ThemeToggle className="ml-auto" />` entre o e-mail truncado e o botão de logout (o `ml-auto` que antes estava no botão de logout foi movido para o `ThemeToggle`, já que ele agora é o elemento que empurra o resto para a direita).
+6. Kickers/labels menores em `font-mono`: "Precificacao ML" (subtítulo do logo) e o e-mail do usuário no rodapé — nome do app "Truth Commerce" mantido em DM Sans (peso bold), conforme o brief.
+7. **Preservado 100% sem alteração:** array `nav` (8 itens, mesmos hrefs/labels/ícones lucide), lógica `active` via `usePathname()` (`pathname === item.href || pathname.startsWith(item.href + "/")`), rota `/settings`, handler de logout (`fetch("/api/auth/logout", { method: "POST" })` → `window.location.href = "/login"`), estrutura de `<aside>` desktop + `<header>` mobile + `<main>` com `lg:pl-56`/`p-4 lg:p-8`.
 
-**tsc / build / test:**
-- `npx tsc --noEmit`: clean (exit 0)
-- `npm run build`: Compiled successfully in 3.9s — 26 static pages, zero type errors
-- `npm test`: 18 test files, **79/79 passed** — no regression
+### Verificação
+- `npx tsc --noEmit` → sem output, sem erros (limpo).
+- `npx next build` → `Compiled successfully`, build completo sem erros (todas as rotas geradas, incluindo `/dashboard`, `/projects`, `/products`, `/precificacao`, `/sourcing`, `/ranking`, `/usage`, `/settings`, `/login` e todas as rotas de API). Nenhum erro de tipo ou de build relacionado ao `AppShell.tsx`.
+- Grep de `#161616|#31DF48|#262626|#D4D4D4|#8A8A8A` em `components/AppShell.tsx` → **zero matches** (nenhuma cor hex antiga sobrou).
+- Verificação visual manual (`npm run dev` + alternância de tema) **não executada nesta sessão** (ambiente de agente sem navegador interativo) — recomendado QA humano antes do merge final, conforme Step 3 do brief.
+
+### Concerns
+- Nenhum bloqueador. Dois bugs pré-existentes no arquivo original foram corrigidos como parte da troca de tokens: `var(--sidebar-text-muted)` e `var(--bg-page)` não existiam em `app/globals.css` (o token real é `--sidebar-muted` e `--bg`) — provavelmente já estavam quebrados/inertes antes desta task (o browser ignora custom property inválida e usa o valor herdado), agora corrigidos para os tokens reais.
+- Não foi possível rodar a verificação visual manual (Step 3 do brief) neste ambiente; recomenda-se QA humano.
+
+### Commit desta task
+`feat(ui): AppShell Mission Control + toggle de tema na sidebar` (a ser criado — ver mensagem de retorno para o SHA).
