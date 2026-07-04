@@ -8,7 +8,9 @@ import { scorePercent } from "@/components/Badges";
 import { expandVariationGrids } from "@/lib/variation-grid";
 import { isRowEmpty, mappingHasMatch, parseTableToCanonical, readSavedMapping, writeSavedMapping, type SheetRow } from "@/lib/spreadsheet-grid";
 import { SpreadsheetGrid } from "@/components/SpreadsheetGrid";
-import { Button, Card } from "@/components/ui";
+import { Chip, Panel } from "@/components/hud";
+import type { Tone } from "@/lib/hud";
+import { Button } from "@/components/ui";
 
 type ImportResult = {
   ok: boolean;
@@ -208,86 +210,97 @@ export function SpreadsheetImportForm({ projectId }: { projectId?: string }) {
       onDrop={onDrop}
     >
       {dragActive && (
-        <div className="pointer-events-none fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50">
-          <div className="rounded-xl border-2 border-dashed border-white bg-slate-900/80 px-10 py-8 text-center text-white">
+        <div className="pointer-events-none fixed inset-0 z-50 flex items-center justify-center bg-black/60">
+          <div className="rounded-xl border-2 border-dashed border-white bg-black/80 px-10 py-8 text-center text-white">
             <Upload className="mx-auto mb-2" size={28} />
             <p className="text-lg font-semibold">Solte a planilha aqui</p>
-            <p className="mt-1 text-sm text-slate-300">CSV ou texto separado por tabulacao</p>
+            <p className="mt-1 text-sm text-white/70">CSV ou texto separado por tabulacao</p>
           </div>
         </div>
       )}
 
-      <Card className="p-5">
+      <Panel variant="flat" className="p-5">
         <div className="mb-4">
-          <h2 className="text-base font-semibold">Planilha</h2>
-          <p className="mt-1 text-sm text-slate-600">
+          <h2 className="text-base font-semibold" style={{ color: "var(--ink)" }}>Planilha</h2>
+          <p className="mt-1 text-sm" style={{ color: "var(--muted)" }}>
             Cole do Google Sheets (com cabecalho), arraste um CSV ou edite direto na grade abaixo — como uma planilha.
-            Variacoes aceitam grade no nome (ex.: <code className="rounded bg-slate-100 px-1">Cor:Preto;Tamanho:P,M,G,GG</code> expande uma linha por tamanho na hora de importar).
+            Variacoes aceitam grade no nome (ex.: <code className="rounded px-1" style={{ background: "var(--line)", color: "var(--ink)" }}>Cor:Preto;Tamanho:P,M,G,GG</code> expande uma linha por tamanho na hora de importar).
           </p>
         </div>
 
         <SpreadsheetGrid rows={gridRows} onChange={updateGrid} onSourceChange={setImportSource} projectId={projectId} />
 
-        <div className="mt-4 flex flex-wrap items-center gap-3 border-t border-slate-100 pt-4">
+        <div className="mt-4 flex flex-wrap items-center gap-3 border-t pt-4" style={{ borderColor: "var(--line)" }}>
           <Button onClick={submit} disabled={!expandedRows.length || loading}>
             <Send size={16} /> {loading ? "Importando..." : `Importar ${expandedRows.length || 0} linhas`}
           </Button>
-          <span className="text-sm text-slate-600">
+          <span className="text-sm" style={{ color: "var(--muted)" }}>
             {meaningfulRows.length ? `${meaningfulRows.length} linha(s) na planilha` : "Planilha vazia"}
             {expandedRows.length > meaningfulRows.length && (
-              <span className="ml-1 font-medium text-blue-700">
+              <span className="ml-1 font-medium" style={{ color: "var(--info)" }}>
                 · grade expandida: {meaningfulRows.length} viram {expandedRows.length}
               </span>
             )}
           </span>
-          {result?.ok && <Link className="text-sm font-medium text-blue-700 hover:underline" href="/dashboard">Ver produtos no dashboard</Link>}
+          {result?.ok && <Link className="text-sm font-medium hover:underline" style={{ color: "var(--info)" }} href="/dashboard">Ver produtos no dashboard</Link>}
         </div>
         {result?.error && (
-          <div className="mt-4 rounded-md border border-red-200 bg-red-50 p-3 text-sm text-red-800">{result.error}</div>
+          <div
+            className="mt-4 rounded-md p-3 text-sm font-medium"
+            style={{ background: "color-mix(in srgb, var(--danger) 14%, transparent)", color: "var(--danger)" }}
+          >
+            {result.error}
+          </div>
         )}
-      </Card>
+      </Panel>
 
       {progress.total > 0 && (
-        <Card className="p-5">
+        <Panel variant="flat" className="p-5">
           <div className="mb-4 flex flex-wrap items-center gap-3">
-            <h2 className="mr-auto text-base font-semibold">Andamento da importacao</h2>
-            <ProgressPill label="Concluidos" value={`${progress.done}/${progress.total}`} />
-            <ProgressPill label="OK" value={progress.ok} tone="success" />
-            <ProgressPill label="Falhas" value={progress.failed} tone={progress.failed ? "danger" : "neutral"} />
-            <ProgressPill label="Restantes" value={Math.max(progress.total - progress.done, 0)} />
+            <h2 className="mr-auto text-base font-semibold" style={{ color: "var(--ink)" }}>Andamento da importacao</h2>
+            <ProgressPill label="Concluidos" value={`${progress.done}/${progress.total}`} tone="muted" />
+            <ProgressPill label="OK" value={progress.ok} tone="ok" />
+            <ProgressPill label="Falhas" value={progress.failed} tone={progress.failed ? "danger" : "muted"} />
+            <ProgressPill label="Restantes" value={Math.max(progress.total - progress.done, 0)} tone="muted" />
           </div>
           {activeIndex !== null && liveRows[activeIndex] && (
-            <div className="mb-3 rounded-md border border-blue-100 bg-blue-50 px-3 py-2 text-sm text-blue-950">
+            <div
+              className="mb-3 rounded-md px-3 py-2 text-sm"
+              style={{ background: "color-mix(in srgb, var(--info) 12%, transparent)", color: "var(--ink)" }}
+            >
               <span className="font-semibold">Processando agora:</span> linha {liveRows[activeIndex].rowNumber} · {liveRows[activeIndex].name || "-"} · SKU {liveRows[activeIndex].sku || "-"}
             </div>
           )}
-          <div className="mt-3 h-2 overflow-hidden rounded-full bg-slate-100">
-            <div className="h-full rounded-full bg-slate-900 transition-all" style={{ width: `${progress.total ? (progress.done / progress.total) * 100 : 0}%` }} />
+          <div className="mt-3 h-2 overflow-hidden rounded-full" style={{ background: "var(--line)" }}>
+            <div
+              className="hud-fill h-full rounded-full transition-all"
+              style={{ width: `${progress.total ? (progress.done / progress.total) * 100 : 0}%`, background: "var(--neon)", boxShadow: "var(--glow)" }}
+            />
           </div>
-        </Card>
+        </Panel>
       )}
 
       {visibleLiveRows.length > 0 && (
-        <Card className="p-5">
+        <Panel variant="flat" className="p-5">
           <div className="mb-3 flex flex-wrap items-center gap-2">
-            <FileSpreadsheet size={18} />
-            <h2 className="mr-auto text-base font-semibold">Produtos pesquisados no Mercado Livre</h2>
-            {result?.ok && <Link className="text-sm font-medium text-blue-700 hover:underline" href="/dashboard">Ver produtos no dashboard</Link>}
+            <FileSpreadsheet size={18} style={{ color: "var(--muted)" }} />
+            <h2 className="mr-auto text-base font-semibold" style={{ color: "var(--ink)" }}>Produtos pesquisados no Mercado Livre</h2>
+            {result?.ok && <Link className="text-sm font-medium hover:underline" style={{ color: "var(--info)" }} href="/dashboard">Ver produtos no dashboard</Link>}
           </div>
           {result && (
-            <p className="mb-3 text-sm text-slate-700">
+            <p className="mb-3 text-sm" style={{ color: "var(--muted)" }}>
               Total: {result.total} · Importados: {result.imported} · Falhas: {result.failed} · Variações ocultas: {liveRows.filter((row) => row.status === "skipped").length}
               {liveRows.some((row) => row.status === "prohibited") && (
-                <span className="ml-1 font-bold text-red-700">· Proibidos em marketplace: {liveRows.filter((row) => row.status === "prohibited").length} (veja o destaque no dashboard)</span>
+                <span className="ml-1 font-bold" style={{ color: "var(--danger)" }}>· Proibidos em marketplace: {liveRows.filter((row) => row.status === "prohibited").length} (veja o destaque no dashboard)</span>
               )}
             </p>
           )}
-          <div className="max-h-80 overflow-auto rounded-md border border-slate-200">
+          <div className="max-h-80 overflow-auto rounded-md border" style={{ borderColor: "var(--line)" }}>
             <table className="w-full min-w-[900px] text-left text-sm">
-              <thead className="bg-slate-100 text-xs uppercase text-slate-500">
+              <thead className="text-xs uppercase" style={{ background: "var(--bg)", color: "var(--muted)" }}>
                 <tr><th className="px-3 py-2">Linha</th><th className="px-3 py-2">Produto</th><th className="px-3 py-2">SKU</th><th className="px-3 py-2">Status</th><th className="px-3 py-2">Link ML</th><th className="px-3 py-2">Candidatos</th><th className="px-3 py-2">Score</th><th className="px-3 py-2">Erro</th></tr>
               </thead>
-              <tbody className="divide-y divide-slate-100">
+              <tbody className="divide-y divide-[color:var(--line)]" style={{ color: "var(--ink)" }}>
                 {visibleLiveRows.map((item, index) => (
                   <tr key={`${item.rowNumber}-${index}`}>
                     <td className="px-3 py-2">{item.rowNumber}</td>
@@ -299,11 +312,11 @@ export function SpreadsheetImportForm({ projectId }: { projectId?: string }) {
                     <td className="px-3 py-2">{formatScorePercent(item.score)}</td>
                     <td className="px-3 py-2">
                       {item.error ? (
-                        <span className="text-red-700">{item.error}</span>
+                        <span style={{ color: "var(--danger)" }}>{item.error}</span>
                       ) : item.warning ? (
-                        <span className="text-amber-700">{item.warning}</span>
+                        <span style={{ color: "var(--warn)" }}>{item.warning}</span>
                       ) : (
-                        "-"
+                        <span style={{ color: "var(--muted)" }}>-</span>
                       )}
                     </td>
                   </tr>
@@ -311,7 +324,7 @@ export function SpreadsheetImportForm({ projectId }: { projectId?: string }) {
               </tbody>
             </table>
           </div>
-        </Card>
+        </Panel>
       )}
     </div>
   );
@@ -365,29 +378,36 @@ function formatScorePercent(score: unknown) {
   return `${scorePercent(numeric)}%`;
 }
 
-function ProgressPill({ label, value, tone = "neutral" }: { label: string; value: React.ReactNode; tone?: "neutral" | "success" | "danger" }) {
-  const toneClass = tone === "success" ? "bg-emerald-50 text-emerald-800" : tone === "danger" ? "bg-red-50 text-red-800" : "bg-slate-100 text-slate-700";
-  return <span className={`inline-flex items-center gap-1 rounded-full px-3 py-1 text-xs font-semibold ${toneClass}`}><span className="text-slate-500">{label}</span>{value}</span>;
+function ProgressPill({ label, value, tone = "muted" }: { label: string; value: React.ReactNode; tone?: Tone }) {
+  return (
+    <Chip tone={tone}>
+      <span style={{ opacity: 0.75 }}>{label}</span>&nbsp;{value}
+    </Chip>
+  );
 }
 
 function StatusPill({ ok }: { ok: boolean }) {
   return ok ? (
-    <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-1 text-xs font-semibold text-emerald-800"><CheckCircle2 size={13} /> OK</span>
+    <Chip tone="ok"><CheckCircle2 size={13} className="mr-1 inline" /> OK</Chip>
   ) : (
-    <span className="inline-flex items-center gap-1 rounded-full bg-red-50 px-2.5 py-1 text-xs font-semibold text-red-800"><AlertCircle size={13} /> Erro</span>
+    <Chip tone="danger"><AlertCircle size={13} className="mr-1 inline" /> Erro</Chip>
   );
 }
 
 function LiveStatusPill({ status }: { status: LiveRowStatus }) {
-  if (status === "processing") return <span className="inline-flex items-center gap-1 rounded-full bg-blue-50 px-2.5 py-1 text-xs font-semibold text-blue-800"><Loader2 size={13} className="animate-spin" /> Processando</span>;
-  if (status === "prohibited") return <span className="inline-flex items-center gap-1 rounded-full bg-red-600 px-2.5 py-1 text-xs font-bold text-white"><AlertCircle size={13} /> Proibido</span>;
+  if (status === "processing") return <Chip tone="info"><Loader2 size={13} className="mr-1 inline animate-spin" /> Processando</Chip>;
+  if (status === "prohibited") return <Chip tone="danger"><AlertCircle size={13} className="mr-1 inline" /> Proibido</Chip>;
   if (status === "ok") return <StatusPill ok />;
-  if (status === "skipped") return <span className="inline-flex rounded-full bg-slate-100 px-2.5 py-1 text-xs font-semibold text-slate-700">Variação</span>;
+  if (status === "skipped") return <Chip tone="muted">Variação</Chip>;
   if (status === "error") return <StatusPill ok={false} />;
-  return <span className="inline-flex rounded-full bg-slate-100 px-2.5 py-1 text-xs font-semibold text-slate-700">Em fila</span>;
+  return <Chip tone="muted">Em fila</Chip>;
 }
 
 function LinkPill({ detected, info }: { detected: boolean; info?: string }) {
-  if (!detected) return <span className="text-slate-400">-</span>;
-  return <span className="inline-flex max-w-[260px] items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-1 text-xs font-semibold text-emerald-800"><LinkIcon size={13} /><span className="truncate">{info || "Detectado"}</span></span>;
+  if (!detected) return <span style={{ color: "var(--muted)" }}>-</span>;
+  return (
+    <Chip tone="ok">
+      <LinkIcon size={13} className="mr-1 inline" /><span className="max-w-[220px] truncate align-middle">{info || "Detectado"}</span>
+    </Chip>
+  );
 }

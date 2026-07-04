@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { ArrowDown, Layers, Plus, Trash2, Wand2, X } from "lucide-react";
 import { Button, Input, Textarea } from "@/components/ui";
+import { Panel } from "@/components/hud";
 import { emptyCanonicalRow, type SheetRow } from "@/lib/spreadsheet-grid";
 
 type VariationRow = {
@@ -141,20 +142,27 @@ export function VariationBuilder({ onAppendRows, onClose }: { onAppendRows: (row
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-slate-900/50 p-4 sm:p-8" onClick={onClose}>
-      <div
-        className="w-full max-w-5xl rounded-xl border border-slate-200 bg-white p-5 shadow-xl"
+    <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-black/60 p-4 sm:p-8" onClick={onClose}>
+      <Panel
+        variant="flat"
+        className="w-full max-w-5xl p-5 shadow-xl"
         onClick={(event) => event.stopPropagation()}
       >
         <div className="mb-4 flex items-center gap-2">
-          <Layers size={18} />
-          <h2 className="mr-auto text-base font-semibold">Gerar variacoes</h2>
-          <button type="button" className="rounded-md p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-700" onClick={onClose} aria-label="Fechar">
+          <Layers size={18} style={{ color: "var(--muted)" }} />
+          <h2 className="mr-auto text-base font-semibold" style={{ color: "var(--ink)" }}>Gerar variacoes</h2>
+          <button
+            type="button"
+            className="rounded-md p-1 hover:bg-[color:var(--line)]"
+            style={{ color: "var(--muted)" }}
+            onClick={onClose}
+            aria-label="Fechar"
+          >
             <X size={18} />
           </button>
         </div>
 
-        <p className="mb-2 text-xs font-semibold uppercase text-slate-500">Produto principal (o anuncio)</p>
+        <p className="mb-2 text-xs font-semibold uppercase" style={{ color: "var(--muted)" }}>Produto principal (o anuncio)</p>
         <div className="mb-2 grid gap-2 sm:grid-cols-4">
           <Input value={parent.sku} onChange={(e) => setParentField("sku", e.target.value)} placeholder="SKU do pai *" />
           <Input className="sm:col-span-3" value={parent.nome} onChange={(e) => setParentField("nome", e.target.value)} placeholder="Nome do produto (sem cor/tamanho) *" />
@@ -178,16 +186,27 @@ export function VariationBuilder({ onAppendRows, onClose }: { onAppendRows: (row
         />
 
         <div className="mb-2 flex flex-wrap items-center gap-2">
-          <p className="text-xs font-semibold uppercase text-slate-500">Atributos da variacao:</p>
+          <p className="text-xs font-semibold uppercase" style={{ color: "var(--muted)" }}>Atributos da variacao:</p>
           {attrKeys.map((key) => (
-            <span key={key} className="inline-flex items-center gap-1 rounded-full bg-slate-100 px-2.5 py-1 text-xs font-semibold text-slate-700">
+            <span
+              key={key}
+              className="inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-semibold"
+              style={{ background: "var(--line)", color: "var(--ink)" }}
+            >
               {key}
-              <button type="button" className="text-slate-400 hover:text-red-600" onClick={() => removeKey(key)} aria-label={`Remover ${key}`}>
+              <button
+                type="button"
+                style={{ color: "var(--muted)" }}
+                onMouseEnter={(event) => (event.currentTarget.style.color = "var(--danger)")}
+                onMouseLeave={(event) => (event.currentTarget.style.color = "var(--muted)")}
+                onClick={() => removeKey(key)}
+                aria-label={`Remover ${key}`}
+              >
                 <Trash2 size={11} />
               </button>
             </span>
           ))}
-          {attrKeys.length === 0 && <span className="text-xs text-slate-400">Escolha o atributo (ex.: Cor, Tamanho, Sabor, Voltagem)</span>}
+          {attrKeys.length === 0 && <span className="text-xs" style={{ color: "var(--muted)" }}>Escolha o atributo (ex.: Cor, Tamanho, Sabor, Voltagem)</span>}
           <Input
             className="h-8 w-36 text-xs"
             value={newKey}
@@ -203,8 +222,8 @@ export function VariationBuilder({ onAppendRows, onClose }: { onAppendRows: (row
           <Button variant="ghost" className="h-8 px-2 text-xs" onClick={addKey}><Plus size={13} /> Atributo</Button>
         </div>
 
-        <div className="mb-3 flex flex-wrap items-end gap-2 rounded-md border border-slate-200 bg-slate-50 p-3">
-          <p className="w-full text-xs text-slate-500">Gerar grade (opcional): liste os valores separados por virgula e gere as combinacoes — depois ajuste os SKUs.</p>
+        <div className="mb-3 flex flex-wrap items-end gap-2 rounded-md border p-3" style={{ borderColor: "var(--line)", background: "var(--bg)" }}>
+          <p className="w-full text-xs" style={{ color: "var(--muted)" }}>Gerar grade (opcional): liste os valores separados por virgula e gere as combinacoes — depois ajuste os SKUs.</p>
           {attrKeys.map((key) => (
             <Input
               key={key}
@@ -217,9 +236,9 @@ export function VariationBuilder({ onAppendRows, onClose }: { onAppendRows: (row
           <Button variant="secondary" className="h-9" onClick={generateGrid}><Wand2 size={14} /> Gerar combinacoes</Button>
         </div>
 
-        <div className="overflow-auto rounded-md border border-slate-200">
+        <div className="overflow-auto rounded-md border" style={{ borderColor: "var(--line)" }}>
           <table className="w-full min-w-[680px] text-left text-sm">
-            <thead className="bg-slate-100 text-xs uppercase text-slate-500">
+            <thead className="text-xs uppercase" style={{ background: "var(--bg)", color: "var(--muted)" }}>
               <tr>
                 <th className="px-2 py-2">SKU da variacao *</th>
                 {attrKeys.map((key) => <th key={key} className="px-2 py-2">{key}</th>)}
@@ -229,7 +248,7 @@ export function VariationBuilder({ onAppendRows, onClose }: { onAppendRows: (row
                 <th className="px-2 py-2" />
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-100">
+            <tbody className="divide-y divide-[color:var(--line)]">
               {rows.map((row, index) => (
                 <tr key={index}>
                   <td className="px-2 py-1.5"><Input className="h-8 text-xs" value={row.sku} onChange={(e) => setRowValue(index, { sku: e.target.value })} placeholder="SKU do cliente" /></td>
@@ -242,7 +261,14 @@ export function VariationBuilder({ onAppendRows, onClose }: { onAppendRows: (row
                   <td className="px-2 py-1.5"><FillCell show={index < rows.length - 1} onFill={() => fillDown(index, "preco")}><Input className="h-8 w-24 pr-5 text-xs" value={row.preco} onChange={(e) => setRowValue(index, { preco: e.target.value })} /></FillCell></td>
                   <td className="px-2 py-1.5"><FillCell show={index < rows.length - 1} onFill={() => fillDown(index, "gtin")}><Input className="h-8 w-32 pr-5 text-xs" value={row.gtin} onChange={(e) => setRowValue(index, { gtin: e.target.value })} /></FillCell></td>
                   <td className="px-2 py-1.5 text-right">
-                    <button type="button" className="text-slate-400 hover:text-red-600" onClick={() => setRows((prev) => prev.filter((_, i) => i !== index))} aria-label="Remover linha">
+                    <button
+                      type="button"
+                      style={{ color: "var(--muted)" }}
+                      onMouseEnter={(event) => (event.currentTarget.style.color = "var(--danger)")}
+                      onMouseLeave={(event) => (event.currentTarget.style.color = "var(--muted)")}
+                      onClick={() => setRows((prev) => prev.filter((_, i) => i !== index))}
+                      aria-label="Remover linha"
+                    >
                       <Trash2 size={14} />
                     </button>
                   </td>
@@ -256,10 +282,15 @@ export function VariationBuilder({ onAppendRows, onClose }: { onAppendRows: (row
           <Button variant="secondary" onClick={() => setRows((prev) => [...prev, emptyRowLocal()])}><Plus size={14} /> Adicionar variacao</Button>
           <Button onClick={appendToSheet}><Layers size={15} /> Adicionar a grade</Button>
           {message && (
-            <span className={message.type === "error" ? "text-sm font-medium text-red-700" : "text-sm font-medium text-emerald-700"}>{message.text}</span>
+            <span
+              className="text-sm font-medium"
+              style={{ color: message.type === "error" ? "var(--danger)" : "var(--ok)" }}
+            >
+              {message.text}
+            </span>
           )}
         </div>
-      </div>
+      </Panel>
     </div>
   );
 }
@@ -276,7 +307,8 @@ function FillCell({ show, onFill, children }: { show: boolean; onFill: () => voi
           onClick={onFill}
           title="Preencher para baixo com este valor"
           aria-label="Preencher para baixo"
-          className="absolute right-0.5 top-1/2 hidden -translate-y-1/2 rounded p-0.5 text-slate-400 hover:bg-slate-200 hover:text-slate-700 group-hover/cell:block"
+          className="absolute right-0.5 top-1/2 hidden -translate-y-1/2 rounded p-0.5 hover:bg-[color:var(--line)] group-hover/cell:block"
+          style={{ color: "var(--muted)" }}
         >
           <ArrowDown size={12} />
         </button>
