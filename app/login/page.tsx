@@ -3,6 +3,8 @@
 import { Suspense, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Rocket } from "lucide-react";
+import { GridBackdrop, Kicker, Panel } from "@/components/hud";
+import { Button, Input } from "@/components/ui";
 
 export default function LoginPage() {
   return (
@@ -44,44 +46,53 @@ function LoginForm() {
   }
 
   return (
-    <div className="flex min-h-screen items-center justify-center bg-slate-950 p-4">
-      <form onSubmit={submit} className="w-full max-w-sm rounded-xl bg-white p-8 shadow-xl">
+    <div className="relative flex min-h-screen items-center justify-center p-4" style={{ background: "var(--bg)" }}>
+      <GridBackdrop />
+      {/* halo verde no topo (glow some no tema claro via --glow) */}
+      <div
+        aria-hidden
+        className="pointer-events-none absolute inset-x-0 top-0 h-64"
+        style={{ background: "radial-gradient(60% 100% at 50% 0%, color-mix(in srgb, var(--neon) 18%, transparent), transparent 70%)" }}
+      />
+      <Panel variant="showcase" className="hud-rise relative z-10 w-full max-w-sm p-8">
         <div className="mb-6 flex items-center gap-3">
-          <div className="flex h-10 w-10 items-center justify-center rounded-[10px]" style={{ background: "#31DF48" }}>
+          <div
+            className="flex h-10 w-10 items-center justify-center rounded-[10px]"
+            style={{ background: "var(--neon)", boxShadow: "var(--glow)" }}
+          >
             <Rocket size={20} className="text-black" />
           </div>
           <div>
-            <p className="text-base font-bold leading-tight">Truth Commerce</p>
-            <p className="text-xs text-slate-500">AutomaTruth · Curadoria e Precificacao</p>
+            <p className="text-base font-bold leading-tight" style={{ color: "var(--ink)" }}>Truth Commerce</p>
+            <p className="text-xs" style={{ color: "var(--muted)" }}>AutomaTruth · Curadoria e Precificacao</p>
           </div>
         </div>
-        <label className="mb-1 block text-xs font-semibold uppercase text-slate-500">E-mail</label>
-        <input
-          className="mb-4 h-10 w-full rounded-md border border-slate-300 px-3 text-sm focus:border-slate-500 focus:outline-none"
-          type="email"
-          autoComplete="email"
-          value={email}
-          onChange={(event) => setEmail(event.target.value)}
-          required
-        />
-        <label className="mb-1 block text-xs font-semibold uppercase text-slate-500">Senha</label>
-        <input
-          className="mb-5 h-10 w-full rounded-md border border-slate-300 px-3 text-sm focus:border-slate-500 focus:outline-none"
-          type="password"
-          autoComplete="current-password"
-          value={password}
-          onChange={(event) => setPassword(event.target.value)}
-          required
-        />
-        <button
-          className="h-10 w-full rounded-md bg-slate-900 text-sm font-semibold text-white hover:bg-slate-800 disabled:opacity-60"
-          type="submit"
-          disabled={loading}
-        >
-          {loading ? "Entrando..." : "Entrar"}
-        </button>
-        {error && <p className="mt-3 text-sm font-medium text-red-600">{error}</p>}
-      </form>
+        <Kicker className="mb-4">ACESSO</Kicker>
+        <form onSubmit={submit}>
+          <label className="mb-1 block text-xs font-semibold uppercase" style={{ color: "var(--muted)" }}>E-mail</label>
+          <Input
+            className="mb-4"
+            type="email"
+            autoComplete="email"
+            value={email}
+            onChange={(event) => setEmail(event.target.value)}
+            required
+          />
+          <label className="mb-1 block text-xs font-semibold uppercase" style={{ color: "var(--muted)" }}>Senha</label>
+          <Input
+            className="mb-5"
+            type="password"
+            autoComplete="current-password"
+            value={password}
+            onChange={(event) => setPassword(event.target.value)}
+            required
+          />
+          <Button type="submit" disabled={loading} className="w-full">
+            {loading ? "Entrando..." : "Entrar"}
+          </Button>
+          {error && <p className="mt-3 text-sm font-medium" style={{ color: "var(--danger)" }}>{error}</p>}
+        </form>
+      </Panel>
     </div>
   );
 }
