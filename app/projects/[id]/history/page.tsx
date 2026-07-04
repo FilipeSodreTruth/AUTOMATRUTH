@@ -3,6 +3,7 @@ import Link from "next/link";
 import { ArrowLeft } from "lucide-react";
 import { AppShell } from "@/components/AppShell";
 import { ProjectHistory } from "@/components/ProjectHistory";
+import { Kicker } from "@/components/hud";
 import { canAccessProject } from "@/lib/project-context";
 import { prisma } from "@/lib/prisma";
 import { getSessionUser } from "@/lib/session";
@@ -18,11 +19,16 @@ export default async function ProjectHistoryPage({ params }: { params: Promise<{
   return (
     <AppShell>
       <div className="mb-6">
-        <Link href="/projects" className="mb-3 inline-flex items-center gap-1 text-sm text-slate-500 hover:text-slate-800">
+        <Link
+          href="/projects"
+          className="mb-3 inline-flex items-center gap-1 text-sm hover:underline"
+          style={{ color: "var(--muted)" }}
+        >
           <ArrowLeft size={15} /> Projetos
         </Link>
-        <h1 className="text-2xl font-bold">Historico - {project.name}</h1>
-        <p className="mt-1 text-sm text-slate-600">Importacoes e exportacoes deste projeto.</p>
+        <Kicker>HISTORICO</Kicker>
+        <h1 className="mt-1 text-2xl font-bold" style={{ color: "var(--ink)" }}>{project.name}</h1>
+        <p className="mt-1 text-sm" style={{ color: "var(--muted)" }}>Importacoes e exportacoes deste projeto.</p>
       </div>
       <ProjectHistory projectId={project.id} />
     </AppShell>
