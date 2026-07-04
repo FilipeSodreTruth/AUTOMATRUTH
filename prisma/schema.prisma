@@ -138,6 +138,10 @@ model ProductReview {
   // Para produto PAI com variacoes: define a coluna "Clonar dados do pai" do
   // export Bling das variacoes (false = "Nao" padrao, true = "Sim").
   cloneParentData    Boolean  @default(false)
+  // Para produto PAI que NAO clona ("Clonar dados do pai" = Nao): quando true, as
+  // variacoes herdam a DESCRICAO do pai no export Bling (em vez de gerar a propria).
+  // Assim so precisam de foto propria - a geracao de copy das variacoes e pulada.
+  shareParentDescription Boolean  @default(false)
   rawSpreadsheetData String?
   // Foto de referencia manual (produto SEM anuncio ML): upload/URL para o robo gerar imagens.
   manualPhotoUrl     String?
