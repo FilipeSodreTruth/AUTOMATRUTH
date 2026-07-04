@@ -9,7 +9,7 @@ import { RobotImagesPanel } from "@/components/RobotImagesPanel";
 import { WorkflowActions } from "@/components/dashboard/WorkflowActions";
 import { DashboardProductGrid } from "@/components/dashboard/DashboardProductGrid";
 import { UnblockProductButton } from "@/components/dashboard/UnblockProductButton";
-import { CountUp, Kicker, Panel, StatTile } from "@/components/hud";
+import { Chip, CountUp, Kicker, Panel, StatTile } from "@/components/hud";
 import { getCurrentProject } from "@/lib/project-context";
 import { prisma } from "@/lib/prisma";
 import { marketplaceLabel } from "@/lib/prohibited-products";
@@ -150,12 +150,9 @@ export default async function DashboardPage() {
               >
                 <span className="font-semibold" style={{ color: "var(--ink)" }}>{product.originalName}</span>
                 {product.sku && <span className="ml-2 text-xs" style={{ color: "var(--muted)" }}>SKU {product.sku}</span>}
-                <span
-                  className="ml-2 inline-flex rounded-full px-2 py-0.5 text-xs font-bold text-white"
-                  style={{ background: "var(--danger)" }}
-                >
+                <Chip tone="danger">
                   Proibido: {String(product.prohibitedMarketplaces ?? "").split(",").filter(Boolean).map(marketplaceLabel).join(" e ")}
-                </span>
+                </Chip>
                 <UnblockProductButton productId={product.id} productName={product.originalName} />
                 {product.prohibitedReason && <p className="mt-1 text-xs" style={{ color: "var(--danger)" }}>{product.prohibitedReason}</p>}
               </li>
