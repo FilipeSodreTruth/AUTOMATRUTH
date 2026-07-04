@@ -39,7 +39,7 @@ export function UnblockProductButton({ productId, productName }: { productId: st
       >
         {loading ? "Liberando..." : "Liberar (nao e proibido)"}
       </button>
-      {error && <span className="text-xs font-semibold text-red-700">{error}</span>}
+      {error && <span className="text-xs font-semibold" style={{ color: "var(--danger)" }}>{error}</span>}
     </span>
   );
 }
