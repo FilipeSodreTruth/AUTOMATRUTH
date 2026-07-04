@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { scoreTone, sparklinePoints, productStatusTone } from "@/lib/hud";
+import { scoreTone, sparklinePoints, productStatusTone, confidenceTone } from "@/lib/hud";
 
 describe("scoreTone", () => {
   it("faixas padrao: >=85 ok, >=65 warn, senao danger", () => {
@@ -52,5 +52,33 @@ describe("productStatusTone", () => {
   });
   it("status desconhecido -> muted (default)", () => {
     expect(productStatusTone("quinoa")).toBe("muted");
+  });
+});
+
+describe("confidenceTone", () => {
+  it("alta (pt-BR) -> ok (alta confianca)", () => {
+    expect(confidenceTone("alta")).toBe("ok");
+  });
+  it("high (en) -> ok (alta confianca)", () => {
+    expect(confidenceTone("high")).toBe("ok");
+  });
+  it("media (pt-BR) -> warn (media confianca)", () => {
+    expect(confidenceTone("media")).toBe("warn");
+  });
+  it("medium (en) -> warn (media confianca)", () => {
+    expect(confidenceTone("medium")).toBe("warn");
+  });
+  it("baixa (pt-BR) -> danger (baixa confianca)", () => {
+    expect(confidenceTone("baixa")).toBe("danger");
+  });
+  it("low (en) -> danger (baixa confianca)", () => {
+    expect(confidenceTone("low")).toBe("danger");
+  });
+  it("null/undefined -> muted (default)", () => {
+    expect(confidenceTone(null)).toBe("muted");
+    expect(confidenceTone(undefined)).toBe("muted");
+  });
+  it("valor desconhecido -> muted (default)", () => {
+    expect(confidenceTone("xyz")).toBe("muted");
   });
 });
