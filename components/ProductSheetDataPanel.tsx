@@ -3,12 +3,12 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { ProductReview } from "@prisma/client";
-import { ExternalLink, Link as LinkIcon, Loader2, Pencil, X } from "lucide-react";
+import { ExternalLink, Link as LinkIcon, Loader2, Pencil, ShoppingBag, X } from "lucide-react";
 import { Chip, Panel } from "@/components/hud";
 import { Button, Input, Textarea } from "@/components/ui";
 import { EnrichMissingPanel } from "@/components/EnrichMissingPanel";
 import { fromJsonString } from "@/lib/json";
-import { money } from "@/lib/utils";
+import { isShopeeUrl, money } from "@/lib/utils";
 
 export function ProductSheetDataPanel({ product }: { product: ProductReview }) {
   const router = useRouter();
@@ -30,6 +30,7 @@ export function ProductSheetDataPanel({ product }: { product: ProductReview }) {
   const profundidade = sheetVal("Profundidade", "Profundidade do produto Embalado(cm)");
   const informedLink = String(raw.LinkAnuncio ?? raw["Link do Anuncio"] ?? raw.product_link ?? raw.Link ?? "").trim();
   const linkInfo = formatLinkInfo(linkParse);
+  const isShopee = isShopeeUrl(informedLink);
 
   const [editing, setEditing] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -145,6 +146,10 @@ export function ProductSheetDataPanel({ product }: { product: ProductReview }) {
           <Chip tone="ok">
             <span className="inline-flex items-center gap-1"><LinkIcon size={11} /> {linkInfo}</span>
           </Chip>
+        ) : isShopee ? (
+          <Chip tone="warn">
+            <span className="inline-flex items-center gap-1"><ShoppingBag size={11} /> Link Shopee</span>
+          </Chip>
         ) : (
           <Chip tone="muted">Sem link ML</Chip>
         )}
@@ -171,7 +176,7 @@ export function ProductSheetDataPanel({ product }: { product: ProductReview }) {
             target="_blank"
             rel="noreferrer"
           >
-            <ExternalLink size={15} /> Abrir link informado
+            <ExternalLink size={15} /> {isShopee ? "Abrir link Shopee" : "Abrir link informado"}
           </a>
         )}
         <EnrichMissingPanel productId={product.id} compact />
