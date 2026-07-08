@@ -18,6 +18,23 @@ describe("statusHumano", () => {
     expect(statusHumano({ ...base, status: "exported" }).group).toBe("exportado");
   });
 
+  it("exportado so pro Olist", () => {
+    const r = statusHumano({ ...base, status: "ai_approved", olistExportedAt: "2026-07-08T00:00:00Z" });
+    expect(r).toEqual({ text: "Exportado pro Olist", tone: "info", group: "exportado" });
+  });
+
+  it("exportado pros dois ERPs (Bling + Olist)", () => {
+    const r = statusHumano({ ...base, status: "ai_approved", blingExportedAt: new Date(), olistExportedAt: new Date() });
+    expect(r).toEqual({ text: "Exportado ✓", tone: "info", group: "exportado" });
+    // status exported (planilha) conta como Bling: com olist junto vira "ambos".
+    expect(statusHumano({ ...base, status: "exported", olistExportedAt: new Date() }).text).toBe("Exportado ✓");
+  });
+
+  it("so Bling continua como antes (nao regressao)", () => {
+    const r = statusHumano({ ...base, status: "ai_approved", blingExportedAt: new Date() });
+    expect(r).toEqual({ text: "Exportado pro Bling", tone: "info", group: "exportado" });
+  });
+
   it("pendente de revisao", () => {
     expect(statusHumano({ ...base, status: "pending_review" })).toEqual({
       text: "Falta revisar", tone: "warn", group: "revisar"
@@ -113,6 +130,7 @@ describe("matchesFilter", () => {
     expect(matchesFilter(pendente, "prontos")).toBe(false);
     expect(matchesFilter(pronto, "prontos")).toBe(true);
     expect(matchesFilter(exportado, "exportados")).toBe(true);
+    expect(matchesFilter({ ...base, status: "ai_approved", olistExportedAt: new Date() }, "exportados")).toBe(true);
     expect(matchesFilter(exportado, "todos")).toBe(true);
     expect(matchesFilter(pendente, "qualquer_coisa")).toBe(true); // filtro invalido = todos
   });

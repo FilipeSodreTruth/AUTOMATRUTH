@@ -4,7 +4,7 @@
 // pelo componente HelpLink ("?") espalhado pelas telas.
 
 export type HelpSection = {
-  id: "fluxo" | "importar" | "revisar" | "textos" | "fotos" | "robo" | "bling" | "exportar" | "confianca";
+  id: "fluxo" | "importar" | "revisar" | "textos" | "fotos" | "robo" | "bling" | "olist" | "exportar" | "confianca";
   title: string;
   intro: string; // 1-2 frases
   steps?: string[]; // passo a passo numerado
@@ -102,6 +102,20 @@ export const HELP_SECTIONS: HelpSection[] = [
     ],
     note:
       "Na configuração normal, a conexão usa o aplicativo da empresa e você não precisa cadastrar nada. Só para administradores (avançado): dá para usar um app Bling próprio. Nesse caso, acesse developer.bling.com.br, crie um aplicativo do tipo Web, cole a URL de redirecionamento que o sistema mostra no campo do app, copie o Client ID e o Client Secret gerados e cole nos campos correspondentes. Depois clique em Salvar e em Conectar.",
+  },
+  {
+    id: "olist",
+    title: "Conectar o Olist ERP (Tiny)",
+    intro:
+      "O Olist ERP (antigo Tiny) é outro sistema de estoque, como o Bling. Conectando o Olist ao projeto, dá para enviar os produtos prontos direto para lá, sem baixar planilha.",
+    steps: [
+      "A configuração inicial é feita por um administrador: ele cadastra as credenciais (Client ID e Client Secret) do aplicativo criado na conta Tiny do cliente. Cada projeto tem as suas.",
+      'Depois de configurado, é um clique só: na tela do Olist, clique em "Conectar" e autorize o acesso na página do Tiny.',
+      'Se aparecer "Conexão expirada", clique em "Reconectar" e autorize de novo. Isso acontece quando a conexão fica mais de um dia sem uso.',
+      'Para enviar produtos: na lista de produtos, marque as caixinhas dos itens prontos e clique em "Enviar pro Olist".',
+    ],
+    note:
+      "Se a tela do Olist mostrar que falta configurar, peça a um administrador — só ele vê os campos de credenciais. O envio cria os produtos novos e atualiza os que já existem lá (pelo mesmo SKU).",
   },
   {
     id: "exportar",

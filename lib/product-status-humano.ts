@@ -8,6 +8,7 @@ export type StatusHumanoInput = {
   ownImages?: string | null; // JSON string de URLs (campo do Prisma)
   images?: Array<{ status: string }> | null;
   blingExportedAt?: Date | string | null;
+  olistExportedAt?: Date | string | null;
 };
 
 export type StatusGroup = "revisar" | "andamento" | "pronto" | "exportado" | "proibido";
@@ -52,7 +53,14 @@ const REVIEWED_NO_TEXT = new Set([
 // problema > exportado > acao humana pendente > maquina trabalhando > pronto.
 export function statusHumano(p: StatusHumanoInput): StatusHumanoResult {
   if (p.status === "prohibited") return { text: "Proibido em marketplace", tone: "danger", group: "proibido" };
-  if (p.blingExportedAt || p.status === "exported") return { text: "Exportado pro Bling", tone: "info", group: "exportado" };
+  // Exportado para QUALQUER ERP conta como exportado. O texto diz pra qual foi:
+  // so Bling, so Olist, ou os dois ("Exportado ✓"). Status "exported" (planilha)
+  // continua contando como Bling.
+  const viaBling = Boolean(p.blingExportedAt) || p.status === "exported";
+  const viaOlist = Boolean(p.olistExportedAt);
+  if (viaBling && viaOlist) return { text: "Exportado ✓", tone: "info", group: "exportado" };
+  if (viaBling) return { text: "Exportado pro Bling", tone: "info", group: "exportado" };
+  if (viaOlist) return { text: "Exportado pro Olist", tone: "info", group: "exportado" };
   if (p.status === "export_error") return { text: "Erro ao exportar", tone: "danger", group: "revisar" };
   if (p.status === "pending_review" || p.status === "reviewing") return { text: "Falta revisar", tone: "warn", group: "revisar" };
   if (p.status === "ai_pending") return { text: "Gerando texto...", tone: "info", group: "andamento" };

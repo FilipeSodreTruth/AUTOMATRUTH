@@ -94,10 +94,18 @@ export async function getQueueCounts(projectId: string): Promise<{
       orderBy: { createdAt: "desc" },
       select: { id: true, originalName: true, sku: true, prohibitedMarketplaces: true, prohibitedReason: true }
     }),
-    // Exportados: status "exported" OU ja enviados ao Bling (sem dupla contagem).
-    prisma.productReview.count({ where: { projectId, OR: [{ status: "exported" }, { blingExportedAt: { not: null } }] } }),
-    // Prontos que ja foram enviados ao Bling: descontados de readyToExport.
-    prisma.productReview.count({ where: { projectId, status: { in: ["ai_approved", "ready_to_export"] }, blingExportedAt: { not: null } } }),
+    // Exportados: status "exported" OU ja enviados a algum ERP (Bling/Olist), sem dupla contagem.
+    prisma.productReview.count({
+      where: { projectId, OR: [{ status: "exported" }, { blingExportedAt: { not: null } }, { olistExportedAt: { not: null } }] }
+    }),
+    // Prontos que ja foram enviados a algum ERP (Bling/Olist): descontados de readyToExport.
+    prisma.productReview.count({
+      where: {
+        projectId,
+        status: { in: ["ai_approved", "ready_to_export"] },
+        OR: [{ blingExportedAt: { not: null } }, { olistExportedAt: { not: null } }]
+      }
+    }),
     prisma.productReview.count({
       where: {
         projectId,
