@@ -1,0 +1,65 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import { X } from "lucide-react";
+import { Button, Input } from "@/components/ui";
+
+// Modal de confirmacao padrao do design system — substitui window.confirm/prompt.
+// requireText: confirmacao digitada (ex.: nome do projeto) para acoes destrutivas.
+export function ConfirmDialog({
+  open, title, description, confirmLabel = "Confirmar", cancelLabel = "Cancelar",
+  tone = "default", requireText, busy = false, onConfirm, onCancel
+}: {
+  open: boolean;
+  title: string;
+  description?: React.ReactNode;
+  confirmLabel?: string;
+  cancelLabel?: string;
+  tone?: "default" | "danger";
+  requireText?: string;
+  busy?: boolean;
+  onConfirm: () => void;
+  onCancel: () => void;
+}) {
+  const [typed, setTyped] = useState("");
+  useEffect(() => { if (open) setTyped(""); }, [open]);
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") onCancel(); };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [open, onCancel]);
+
+  if (!open) return null;
+  const blocked = Boolean(requireText) && typed.trim() !== requireText?.trim();
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4" style={{ background: "rgba(0,0,0,.6)" }} role="dialog" aria-modal="true" aria-label={title}>
+      <div className="w-full max-w-md rounded-[14px] border shadow-xl" style={{ borderColor: "var(--line)", background: "var(--panel)" }}>
+        <div className="flex items-center justify-between border-b px-5 py-4" style={{ borderColor: "var(--line)" }}>
+          <h3 className="text-base font-semibold" style={{ color: tone === "danger" ? "var(--danger)" : "var(--ink)" }}>{title}</h3>
+          <button className="inline-flex h-8 w-8 items-center justify-center rounded-md border hover:bg-[color:var(--line)]" style={{ borderColor: "var(--line)", color: "var(--muted)" }} onClick={onCancel} aria-label="Fechar">
+            <X size={16} />
+          </button>
+        </div>
+        <div className="px-5 py-4">
+          {description && <div className="text-sm" style={{ color: "var(--ink)" }}>{description}</div>}
+          {requireText && (
+            <div className="mt-3">
+              <p className="mb-1 text-xs" style={{ color: "var(--muted)" }}>
+                Digite <strong style={{ color: "var(--ink)" }}>{requireText}</strong> para confirmar:
+              </p>
+              <Input value={typed} onChange={(e) => setTyped(e.target.value)} autoFocus />
+            </div>
+          )}
+          <div className="mt-4 flex justify-end gap-2">
+            <Button variant="secondary" onClick={onCancel} disabled={busy}>{cancelLabel}</Button>
+            <Button variant={tone === "danger" ? "danger" : "primary"} onClick={onConfirm} disabled={busy || blocked}>
+              {busy ? "Aguarde..." : confirmLabel}
+            </Button>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
