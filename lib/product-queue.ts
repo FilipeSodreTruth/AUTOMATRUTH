@@ -72,8 +72,9 @@ export async function getQueueCounts(projectId: string): Promise<{
     return pending > 0 || approved > 0;
   }).length;
 
-  // Produtos da fila (nao "minhas fotos") com alguma imagem ainda sendo gerada.
+  // Produtos da fila (nao proibidos, nao "minhas fotos") com alguma imagem ainda sendo gerada.
   const photosGenerating = products.filter((p) => {
+    if (p.status === "prohibited") return false;
     if (p.useOwnImages) return false;
     return (p.images ?? []).some((i) => i.status === "generating");
   }).length;
