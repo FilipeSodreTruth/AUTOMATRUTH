@@ -47,7 +47,7 @@ export function MercadoLivreCandidateCard({ productId, candidate, linked = false
   // Ignorar: descarta o candidato sem vinculo.
   async function decide(decision: "confirmed" | "ignored") {
     setSaving(true);
-    setMessage(decision === "confirmed" ? "Confirmando e buscando descricao..." : "Ignorando candidato...");
+    setMessage(decision === "confirmed" ? "Confirmando e buscando descrição..." : "Ignorando candidato...");
     try {
       const response = await fetch(`/api/n8n/products/${productId}/decision`, {
         method: "POST",
@@ -60,11 +60,11 @@ export function MercadoLivreCandidateCard({ productId, candidate, linked = false
         })
       });
       const result = await response.json();
-      if (!response.ok || !result.ok) throw new Error(result.error || "Falha ao salvar decisao.");
-      setMessage(decision === "confirmed" ? "Confirmado. Atualizando pagina..." : "Ignorado. Atualizando pagina...");
+      if (!response.ok || !result.ok) throw new Error(result.error || "Falha ao salvar decisão.");
+      setMessage(decision === "confirmed" ? "Confirmado. Atualizando página..." : "Ignorado. Atualizando página...");
       window.location.reload();
     } catch (error) {
-      setMessage(error instanceof Error ? error.message : "Falha ao salvar decisao.");
+      setMessage(error instanceof Error ? error.message : "Falha ao salvar decisão.");
       setSaving(false);
     }
   }
@@ -76,14 +76,14 @@ export function MercadoLivreCandidateCard({ productId, candidate, linked = false
           className="flex items-center gap-2 border-b px-4 py-2 text-xs font-semibold"
           style={{ borderColor: "color-mix(in srgb, var(--info) 30%, transparent)", background: "color-mix(in srgb, var(--info) 12%, transparent)", color: "var(--info)" }}
         >
-          <LinkIcon size={14} /> Este anuncio veio do link informado na planilha — provavelmente e o seu produto.
+          <LinkIcon size={14} /> Este anúncio veio do link informado na planilha — provavelmente é o seu produto.
         </div>
       ) : gtinMatch ? (
         <div
           className="flex items-center gap-2 border-b px-4 py-2 text-xs font-semibold"
           style={{ borderColor: "color-mix(in srgb, var(--ok) 30%, transparent)", background: "color-mix(in srgb, var(--ok) 12%, transparent)", color: "var(--ok)" }}
         >
-          <LinkIcon size={14} /> GTIN igual ao do seu produto ({onlyDigits(candidate.gtin)}) — e o mesmo item.
+          <LinkIcon size={14} /> GTIN igual ao do seu produto ({onlyDigits(candidate.gtin)}) — é o mesmo item.
         </div>
       ) : null}
       <div className="grid gap-4 p-4 sm:grid-cols-[132px_1fr]">
@@ -112,11 +112,11 @@ export function MercadoLivreCandidateCard({ productId, candidate, linked = false
             </span>
             <Chip tone="muted">{sourceLabel(candidate.sourceType)}</Chip>
           </div>
-          <h3 className="line-clamp-2 font-semibold" style={{ color: "var(--ink)" }}>{candidate.title ?? candidate.name ?? "Candidato sem titulo"}</h3>
+          <h3 className="line-clamp-2 font-semibold" style={{ color: "var(--ink)" }}>{candidate.title ?? candidate.name ?? "Candidato sem título"}</h3>
           <p className="mt-1 text-sm font-mono" style={{ color: "var(--muted)" }}>{candidate.mlItemId ?? candidate.mlProductId ?? "Sem ID"} · {money(candidate.price)}</p>
           <div className="mt-3 grid gap-2 text-sm md:grid-cols-2" style={{ color: "var(--ink)" }}>
             <p><span style={{ color: "var(--muted)" }}>Categoria:</span> {candidate.categoryName ?? candidate.categoryId ?? "-"}</p>
-            <p><span style={{ color: "var(--muted)" }}>Dominio:</span> {candidate.domainName ?? candidate.domainId ?? "-"}</p>
+            <p><span style={{ color: "var(--muted)" }}>Domínio:</span> {candidate.domainName ?? candidate.domainId ?? "-"}</p>
             <p><span style={{ color: "var(--muted)" }}>Marca:</span> {candidate.brand ?? "-"}</p>
             <p className="font-mono"><span className="font-sans" style={{ color: "var(--muted)" }}>GTIN:</span> {candidate.gtin ?? "-"}</p>
           </div>
@@ -163,7 +163,7 @@ export function MercadoLivreCandidateCard({ productId, candidate, linked = false
             target="_blank"
             rel="noreferrer"
           >
-            <ExternalLink size={16} /> Abrir anuncio
+            <ExternalLink size={16} /> Abrir anúncio
           </a>
         )}
         <Button variant="secondary" onClick={() => setPhotosOpen(!photosOpen)}><Images size={16} /> Fotos ({photos.length})</Button>
@@ -207,7 +207,7 @@ export function MercadoLivreCandidateCard({ productId, candidate, linked = false
               </div>
             </div>
           ))}
-          {photos.length === 0 && <p className="text-sm" style={{ color: "var(--muted)" }}>Nenhuma foto disponivel para este candidato.</p>}
+          {photos.length === 0 && <p className="text-sm" style={{ color: "var(--muted)" }}>Nenhuma foto disponível para este candidato.</p>}
         </div>
       )}
     </Panel>
@@ -220,13 +220,13 @@ function onlyDigits(value?: string | null) {
 
 function sourceLabel(sourceType: string) {
   const labels: Record<string, string> = {
-    produto_do_link: "Link da planilha (catalogo)",
-    item_do_link: "Link da planilha (anuncio)",
-    produto_catalogo: "Catalogo ML",
+    produto_do_link: "Link da planilha (catálogo)",
+    item_do_link: "Link da planilha (anúncio)",
+    produto_catalogo: "Catálogo ML",
     busca_produto_por_nome: "Busca por nome",
     busca_produto_por_gtin: "Busca por GTIN",
-    extension: "Capturado pela extensao",
-    extension_search: "Busca pela extensao"
+    extension: "Capturado pela extensão",
+    extension_search: "Busca pela extensão"
   };
   return labels[sourceType] ?? sourceType;
 }

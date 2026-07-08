@@ -212,7 +212,7 @@ export function BlingProjectPanel({ collapsible = false, projectId, showOwnApp =
                 </>
               ) : (
                 <p className="text-xs" style={{ color: "var(--muted)" }}>
-                  Configure BLING_CLIENT_ID e BLING_CLIENT_SECRET no servidor para conectar pelo app da empresa (ou use seu proprio app abaixo).
+                  Configure BLING_CLIENT_ID e BLING_CLIENT_SECRET no servidor para conectar pelo app da empresa{showOwnApp ? " (ou use seu próprio app abaixo)" : ""}.
                 </p>
               )}
               {showOwnApp && (

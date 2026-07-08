@@ -22,7 +22,7 @@ export function RobotImagesPanel({ isAdmin, lastPhotoAt, generatingCount }: { is
       const res = await fetch("/api/images/robot-launcher");
       if (!res.ok) {
         const body = await res.json().catch(() => ({}));
-        throw new Error(body.error || "Falha ao gerar o robo.");
+        throw new Error(body.error || "Falha ao gerar o robô.");
       }
       const blob = await res.blob();
       const cd = res.headers.get("content-disposition") || "";
@@ -36,7 +36,7 @@ export function RobotImagesPanel({ isAdmin, lastPhotoAt, generatingCount }: { is
       a.remove();
       URL.revokeObjectURL(url);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Falha ao baixar o robo.");
+      setError(err instanceof Error ? err.message : "Falha ao baixar o robô.");
     } finally {
       setDownloading(false);
     }
@@ -87,7 +87,7 @@ export function RobotImagesPanel({ isAdmin, lastPhotoAt, generatingCount }: { is
       </p>
 
       <Button onClick={downloadRobot} disabled={downloading}>
-        <Download size={16} /> {downloading ? "Gerando..." : "Baixar robo de fotos (este projeto)"}
+        <Download size={16} /> {downloading ? "Gerando..." : "Baixar robô de fotos (este projeto)"}
       </Button>
 
       <ol className="mt-3 list-decimal space-y-1 rounded-md border p-3 pl-8 text-sm" style={{ borderColor: "var(--line)", background: "var(--bg)", color: "var(--ink)" }}>
@@ -110,13 +110,13 @@ export function RobotImagesPanel({ isAdmin, lastPhotoAt, generatingCount }: { is
             style={{ color: "var(--muted)" }}
           >
             <ChevronDown size={14} className={advancedOpen ? "rotate-180 transition" : "transition"} />
-            Modo avancado (linha de comando)
+            Modo avançado (linha de comando)
           </button>
 
           {advancedOpen && (
             <div className="mt-3 border-t pt-3" style={{ borderColor: "var(--line)" }}>
               <p className="mb-2 text-xs" style={{ color: "var(--muted)" }}>
-                Pra quem ja tem o repo clonado: gere o token e rode o comando na pasta do projeto.
+                Pra quem já tem o repo clonado: gere o token e rode o comando na pasta do projeto.
               </p>
               <Button onClick={generateCmd} disabled={loadingCmd}>
                 <Bot size={16} /> {loadingCmd ? "Gerando..." : "Gerar comando (este projeto)"}
@@ -125,16 +125,16 @@ export function RobotImagesPanel({ isAdmin, lastPhotoAt, generatingCount }: { is
               {data && (
                 <div className="mt-3 space-y-3">
                   <p className="text-xs" style={{ color: "var(--muted)" }}>
-                    Projeto <b>{data.projectName}</b>. Gera so as fotograficas 1/4 em modo vigia:
+                    Projeto <b>{data.projectName}</b>. Gera só as fotográficas 1/4 em modo vigia:
                   </p>
                   <CommandBlock
-                    label="Comando (modo vigia, so 1 e 4)"
+                    label="Comando (modo vigia, só 1 e 4)"
                     command={data.watchCmd}
                     copied={copied === "watch"}
                     onCopy={() => copy(data.watchCmd, "watch")}
                   />
                   <CommandBlock
-                    label="So o token (pra colar no iniciar.cmd)"
+                    label="Só o token (pra colar no iniciar.cmd)"
                     command={data.token}
                     copied={copied === "token"}
                     onCopy={() => copy(data.token, "token")}

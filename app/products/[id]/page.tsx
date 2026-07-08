@@ -143,8 +143,8 @@ export default async function ProductReviewPage({ params }: { params: Promise<{ 
   const canGenerate = decisionAllowsAi || Boolean(sourceDescription) || inheritedCanGenerate;
   const generateDisabledReason =
     product.relationType === "variation"
-      ? "Confirme um anuncio (ou texto manual) no produto PAI antes de gerar a descricao desta variacao."
-      : "Confirme um anuncio ou salve um texto manual antes de gerar a descricao.";
+      ? "Confirme um anúncio (ou texto manual) no produto PAI antes de gerar a descrição desta variação."
+      : "Confirme um anúncio ou salve um texto manual antes de gerar a descrição.";
   const latestAi = product.aiGenerations[0];
   const photoDescription = htmlToPlainText(latestAi?.descriptionHtml ?? "");
   const photoImageUrls = candidateImageUrls(linkedCandidate);
@@ -165,24 +165,24 @@ export default async function ProductReviewPage({ params }: { params: Promise<{ 
   const gptPhotoCount = photoImageUrls.length > 0 ? photoImageUrls.length : ownImages.length;
   const gptDisabledReason =
     gptPhotoCount === 0
-      ? "Vincule um anuncio ou adicione ao menos 1 foto propria (aba Imagens) antes de criar foto no GPT."
+      ? "Vincule um anúncio ou adicione ao menos 1 foto própria (aba Imagens) antes de criar foto no GPT."
       : !photoDescription
-        ? "Gere ou salve a descricao antes de criar foto no GPT."
+        ? "Gere ou salve a descrição antes de criar foto no GPT."
         : "";
   const sheetFields = ([
     ["Nome", product.originalName],
     ["SKU", product.sku],
     ["GTIN", product.gtin],
     ["Marca", product.brand],
-    ["Preco", product.price != null ? `R$ ${product.price}` : null],
+    ["Preço", product.price != null ? `R$ ${product.price}` : null],
     ["Estoque", product.stock],
     ["NCM", product.ncm],
-    ["Peso liquido", sheetRaw.PesoLiquido],
+    ["Peso líquido", sheetRaw.PesoLiquido],
     ["Peso bruto", sheetRaw.PesoBruto],
     ["Largura", sheetRaw.Largura],
     ["Altura", sheetRaw.Altura],
     ["Profundidade", sheetRaw.Profundidade],
-    ["Grupo/Familia", sheetRaw.Grupo]
+    ["Grupo/Família", sheetRaw.Grupo]
   ] as Array<[string, unknown]>)
     .map(([label, value]) => ({ label, value: value != null && String(value).trim() !== "" ? String(value) : "" }))
     .filter((field) => field.value);
@@ -243,7 +243,7 @@ export default async function ProductReviewPage({ params }: { params: Promise<{ 
   // Resumo do anuncio/fonte em uso (faixa fixa acima das abas). null = sem fonte.
   const sourceSummary = hasSource ? (
     <>
-      <h2 className="text-sm font-bold uppercase tracking-wide" style={{ color: "var(--ok)" }}>Anuncio em uso no cadastro</h2>
+      <h2 className="text-sm font-bold uppercase tracking-wide" style={{ color: "var(--ok)" }}>Anúncio em uso no cadastro</h2>
       {linkedCandidate ? (
         <div className="mt-3 flex items-center gap-3">
           <div
@@ -258,18 +258,18 @@ export default async function ProductReviewPage({ params }: { params: Promise<{ 
             )}
           </div>
           <div className="min-w-0">
-            <p className="truncate font-semibold" style={{ color: "var(--ink)" }}>{linkedCandidate.title ?? linkedCandidate.name ?? "Sem titulo"}</p>
+            <p className="truncate font-semibold" style={{ color: "var(--ink)" }}>{linkedCandidate.title ?? linkedCandidate.name ?? "Sem título"}</p>
             <p className="mt-0.5 text-xs" style={{ color: "var(--muted)" }}>{candidateSourceLabel(linkedCandidate.sourceType)}</p>
             {resolveCandidateMainLink(linkedCandidate) && (
               <a className="mt-1 inline-block text-xs font-medium hover:underline" style={{ color: "var(--info)" }} href={resolveCandidateMainLink(linkedCandidate)} target="_blank" rel="noreferrer">
-                Abrir anuncio
+                Abrir anúncio
               </a>
             )}
           </div>
         </div>
       ) : (
         <div className="mt-3 text-sm" style={{ color: "var(--ink)" }}>
-          <p>Sem anuncio vinculado; o cadastro usa apenas a descricao da fonte.</p>
+          <p>Sem anúncio vinculado; o cadastro usa apenas a descrição da fonte.</p>
           {sourceUrl && (
             <a className="mt-1 inline-block text-xs font-medium hover:underline" style={{ color: "var(--info)" }} href={sourceUrl} target="_blank" rel="noreferrer">
               Abrir fonte
@@ -279,8 +279,8 @@ export default async function ProductReviewPage({ params }: { params: Promise<{ 
       )}
       <p className="mt-3 text-xs" style={{ color: "var(--ok)" }}>
         {sourceDescription
-          ? `Descricao para a IA: ${descriptionOriginLabel(sourceOrigin)} (${sourceDescription.length} caracteres).`
-          : "Sem descricao de fonte: a IA usara apenas dados da planilha e atributos liberados."}
+          ? `Descrição para a IA: ${descriptionOriginLabel(sourceOrigin)} (${sourceDescription.length} caracteres).`
+          : "Sem descrição de fonte: a IA usará apenas dados da planilha e atributos liberados."}
       </p>
     </>
   ) : null;
@@ -315,12 +315,12 @@ export default async function ProductReviewPage({ params }: { params: Promise<{ 
               style={{ borderColor: "var(--line)", background: "var(--panel)", color: "var(--ink)" }}
               href={nextProductId ? `/products/${nextProductId}` : "#"}
               aria-disabled={!nextProductId}
-              title="Proximo produto na lista"
+              title="Próximo produto na lista"
             >
-              Proximo <ChevronRight size={16} />
+              Próximo <ChevronRight size={16} />
             </a>
           </div>
-          <p className="text-sm font-semibold" style={{ color: "var(--ink)" }}>Revisao {currentIndex + 1 > 0 ? currentIndex + 1 : "-"} de {allProducts.length}</p>
+          <p className="text-sm font-semibold" style={{ color: "var(--ink)" }}>Revisão {currentIndex + 1 > 0 ? currentIndex + 1 : "-"} de {allProducts.length}</p>
           <Chip tone={productStatusTone(product.status)}>{productStatusLabel(product.status)}</Chip>
           <p className="text-sm" style={{ color: "var(--muted)" }}>{pendingCount} pendente{pendingCount === 1 ? "" : "s"}</p>
           {isPendingProduct ? (
@@ -330,9 +330,9 @@ export default async function ProductReviewPage({ params }: { params: Promise<{ 
               className="inline-flex h-10 items-center gap-2 rounded-md border px-4 text-sm font-medium hover:bg-[color:var(--line)]"
               style={{ borderColor: "var(--line)", background: "var(--panel)", color: "var(--ink)" }}
               href={`/products/${nextPendingId}`}
-              title="Pular para o proximo produto que ainda precisa de revisao"
+              title="Pular para o próximo produto que ainda precisa de revisão"
             >
-              Proximo pendente
+              Próximo pendente
             </a>
           ) : null}
           <div className="h-2 min-w-48 flex-1 overflow-hidden rounded-full" style={{ background: "var(--line)" }}>
@@ -341,74 +341,74 @@ export default async function ProductReviewPage({ params }: { params: Promise<{ 
         </div>
       </Panel>
       <div className="space-y-4">
-          <ProductReviewTabs
-            summary={sourceSummary}
-            defaultStage={defaultStage}
-            status={{ source: hasSource, description: hasDescription, images: hasImages }}
-            question={{
-              anuncio: "Este é o anúncio certo do Mercado Livre?",
-              descricao: "O texto está bom?",
-              imagens: "Aprove as 4 fotos do produto."
-            }}
-            anuncio={
-              <>
-                {candidatesSection}
-                <ManualMlLinkPanel productId={product.id} productName={product.originalName} captureUrl={sheetLink} initialLink={manualLink} />
-              </>
-            }
-            descricao={
-              <>
-                {!linkedCandidate && (
-                  <OwnImagesPanel
-                    productId={product.id}
-                    endpoint="ai-reference-images"
-                    defaultOpen
-                    initial={aiReferenceImages}
-                    title="Fotos de referência (descrição + imagens)"
-                    description={
-                      <>
-                        Sem anúncio do ML vinculado. Suba ou cole o link de <strong>uma ou mais fotos</strong> do produto. Elas são <strong>referência pra IA</strong>:
-                        a IA <strong>olha</strong> pra escrever a descrição e <strong>gera as 4 imagens a partir delas</strong>. <strong>NÃO vão pro Bling</strong> — as fotos
-                        finais são as geradas/aprovadas na aba Imagens.
-                      </>
-                    }
-                    reorderHint={
-                      <>
-                        <strong>Arraste</strong> para ordenar. A <strong>1ª</strong> é a referência principal que a IA usa.
-                      </>
-                    }
-                  />
-                )}
-                <ProductAiPanel
+        <ProductReviewTabs
+          summary={sourceSummary}
+          defaultStage={defaultStage}
+          status={{ source: hasSource, description: hasDescription, images: hasImages }}
+          question={{
+            anuncio: "Este é o anúncio certo do Mercado Livre?",
+            descricao: "O texto está bom?",
+            imagens: "Aprove as 4 fotos do produto."
+          }}
+          anuncio={
+            <>
+              {candidatesSection}
+              <ManualMlLinkPanel productId={product.id} productName={product.originalName} captureUrl={sheetLink} initialLink={manualLink} />
+            </>
+          }
+          descricao={
+            <>
+              {!linkedCandidate && (
+                <OwnImagesPanel
                   productId={product.id}
-                  canGenerate={canGenerate}
-                  disabledReason={generateDisabledReason}
-                  initialTitleSeo={latestAi?.titleSeo ?? ""}
-                  initialDescriptionHtml={latestAi?.descriptionHtml ?? ""}
-                  initialStatus={product.status}
-                  sheetFields={sheetFields}
-                  sheetDescription={sheetDescription}
-                  announcementTitle={announcementTitle}
-                  announcementAttributes={usedAnnouncementAttributes}
-                  announcementDescription={sourceDescription}
-                  technicalMode={technicalMode}
+                  endpoint="ai-reference-images"
+                  defaultOpen
+                  initial={aiReferenceImages}
+                  title="Fotos de referência (descrição + imagens)"
+                  description={
+                    <>
+                      Sem anúncio do ML vinculado. Suba ou cole o link de <strong>uma ou mais fotos</strong> do produto. Elas são <strong>referência pra IA</strong>:
+                      a IA <strong>olha</strong> pra escrever a descrição e <strong>gera as 4 imagens a partir delas</strong>. <strong>NÃO vão pro Bling</strong> — as fotos
+                      finais são as geradas/aprovadas na aba Imagens.
+                    </>
+                  }
+                  reorderHint={
+                    <>
+                      <strong>Arraste</strong> para ordenar. A <strong>1ª</strong> é a referência principal que a IA usa.
+                    </>
+                  }
                 />
-                <ManualDescriptionPanel productId={product.id} sheetDescription={sheetProductDescription} initialDescription={manualDescription} initialLink={manualLink} />
-              </>
-            }
-            imagens={
-              <>
-                <ProductPhotoGptButton
-                  productTitle={latestAi?.titleSeo || product.originalName}
-                  description={photoDescription}
-                  candidateId={linkedCandidate?.id}
-                  imageUrls={photoImageUrls}
-                  marketplaceUrl={linkedCandidate ? resolveCandidateMainLink(linkedCandidate) : ""}
-                  ownImageProductId={product.id}
-                  ownImageUrls={ownImages}
-                  disabledReason={gptDisabledReason}
-                />
-                <ProductImagesSection
+              )}
+              <ProductAiPanel
+                productId={product.id}
+                canGenerate={canGenerate}
+                disabledReason={generateDisabledReason}
+                initialTitleSeo={latestAi?.titleSeo ?? ""}
+                initialDescriptionHtml={latestAi?.descriptionHtml ?? ""}
+                initialStatus={product.status}
+                sheetFields={sheetFields}
+                sheetDescription={sheetDescription}
+                announcementTitle={announcementTitle}
+                announcementAttributes={usedAnnouncementAttributes}
+                announcementDescription={sourceDescription}
+                technicalMode={technicalMode}
+              />
+              <ManualDescriptionPanel productId={product.id} sheetDescription={sheetProductDescription} initialDescription={manualDescription} initialLink={manualLink} />
+            </>
+          }
+          imagens={
+            <>
+              <ProductPhotoGptButton
+                productTitle={latestAi?.titleSeo || product.originalName}
+                description={photoDescription}
+                candidateId={linkedCandidate?.id}
+                imageUrls={photoImageUrls}
+                marketplaceUrl={linkedCandidate ? resolveCandidateMainLink(linkedCandidate) : ""}
+                ownImageProductId={product.id}
+                ownImageUrls={ownImages}
+                disabledReason={gptDisabledReason}
+              />
+              <ProductImagesSection
                 productId={product.id}
                 productName={product.originalName}
                 showReference={false}
@@ -430,15 +430,15 @@ export default async function ProductReviewPage({ params }: { params: Promise<{ 
                 imageGenError={product.imageGenError}
                 readyForImages={(Boolean(linkedCandidate) || Boolean(product.manualPhotoUrl) || aiReferenceImages.length > 0) && hasDescription}
               />
-              </>
-            }
-          />
-          <CollapsibleSection title="Detalhes técnicos" defaultOpen={admin}>
-            <ProductSheetDataPanel product={product} />
-            <ProductVariationsPanel variations={variations} />
-            <ScoreSafetyPanel product={product} candidate={selectedCandidate} />
-            <StatusTimeline decisions={product.decisions} ai={product.aiGenerations} exports={product.exports} bare />
-          </CollapsibleSection>
+            </>
+          }
+        />
+        <CollapsibleSection title="Detalhes técnicos" defaultOpen={admin}>
+          <ProductSheetDataPanel product={product} />
+          <ProductVariationsPanel variations={variations} />
+          <ScoreSafetyPanel product={product} candidate={selectedCandidate} />
+          <StatusTimeline decisions={product.decisions} ai={product.aiGenerations} exports={product.exports} bare />
+        </CollapsibleSection>
       </div>
     </AppShell>
   );
@@ -446,21 +446,21 @@ export default async function ProductReviewPage({ params }: { params: Promise<{ 
 
 function candidateSourceLabel(sourceType: string) {
   const labels: Record<string, string> = {
-    extension: "Capturado pela extensao Chrome",
-    extension_search: "Resultado da busca pela extensao",
-    produto_do_link: "Link da planilha (produto de catalogo)",
-    item_do_link: "Link da planilha (anuncio)",
-    busca_produto_por_gtin: "Catalogo via GTIN",
-    busca_produto_por_nome: "Catalogo via nome"
+    extension: "Capturado pela extensão Chrome",
+    extension_search: "Resultado da busca pela extensão",
+    produto_do_link: "Link da planilha (produto de catálogo)",
+    item_do_link: "Link da planilha (anúncio)",
+    busca_produto_por_gtin: "Catálogo via GTIN",
+    busca_produto_por_nome: "Catálogo via nome"
   };
   return labels[sourceType] ?? sourceType;
 }
 
 function descriptionOriginLabel(origin: string) {
   if (origin === "manual") return "colada manualmente";
-  if (origin === "extension") return "capturada do anuncio pela extensao";
+  if (origin === "extension") return "capturada do anúncio pela extensão";
   if (origin === "ml_api") return "obtida via API do Mercado Livre";
-  return "extraida do link da planilha";
+  return "extraída do link da planilha";
 }
 
 function htmlToPlainText(value: string) {

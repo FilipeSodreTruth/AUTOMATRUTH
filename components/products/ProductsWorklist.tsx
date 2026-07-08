@@ -62,9 +62,9 @@ function confidenceReason(product: QueueProduct) {
 
 function reasonLabel(code: string) {
   const labels: Record<string, string> = {
-    marca_conflitante: "marca da planilha diferente da marca do anuncio",
-    gtin_conflitante: "GTIN da planilha diferente do GTIN do anuncio",
-    nome_com_baixa_similaridade: "titulo do anuncio pouco parecido com o nome da planilha"
+    marca_conflitante: "marca da planilha diferente da marca do anúncio",
+    gtin_conflitante: "GTIN da planilha diferente do GTIN do anúncio",
+    nome_com_baixa_similaridade: "título do anúncio pouco parecido com o nome da planilha"
   };
   return labels[code] ?? code;
 }
@@ -348,7 +348,7 @@ export function ProductsWorklist({
                           <button
                             type="button"
                             onClick={() => toggleClone(product.id, !clone)}
-                            title="Define a coluna 'Clonar dados do pai' do export Bling para as variacoes deste produto"
+                            title="Define a coluna 'Clonar dados do pai' do export Bling para as variações deste produto"
                             className="inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-semibold"
                             style={
                               clone
@@ -429,7 +429,7 @@ export function ProductsWorklist({
         title="Enviar pro Bling"
         description={
           <span style={{ whiteSpace: "pre-line" }}>
-            {`Enviar ${sendState.eligible} produto(s) pro Bling? Cria os novos e ATUALIZA os existentes (mesmo SKU), com as imagens aprovadas.${sendState.ignored ? `\n\n${sendState.ignored} selecionado(s) ainda nao estao prontos e serao ignorados.` : ""}`}
+            {`Enviar ${sendState.eligible} produto(s) pro Bling? Cria os novos e ATUALIZA os existentes (mesmo SKU), com as imagens aprovadas.${sendState.ignored ? `\n\n${sendState.ignored} selecionado(s) ainda não estão prontos e serão ignorados.` : ""}`}
           </span>
         }
         confirmLabel="Enviar"

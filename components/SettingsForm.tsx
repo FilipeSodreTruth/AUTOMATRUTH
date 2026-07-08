@@ -41,10 +41,10 @@ export function SettingsForm({ setting }: { setting: Setting }) {
       <form onSubmit={submit} className="grid gap-4">
         {[
           ["mlLookupWebhookUrl", "Webhook n8n lookup Mercado Livre"],
-          ["decisionWebhookUrl", "Webhook de decisao"],
-          ["exportWebhookUrl", "Webhook de exportacao"],
-          ["pricingWebhookUrl", "Webhook de precificacao (fallback)"],
-          ["defaultExportTarget", "Destino padrao de exportacao"]
+          ["decisionWebhookUrl", "Webhook de decisão"],
+          ["exportWebhookUrl", "Webhook de exportação"],
+          ["pricingWebhookUrl", "Webhook de precificação (fallback)"],
+          ["defaultExportTarget", "Destino padrão de exportação"]
         ].map(([key, label]) => (
           <label key={key} className="text-sm font-medium" style={{ color: "var(--ink)" }}>{label}
             <Input className="mt-2" value={String(form[key as keyof typeof form])} onChange={(event) => update(key as keyof typeof form, event.target.value)} />
@@ -52,10 +52,10 @@ export function SettingsForm({ setting }: { setting: Setting }) {
         ))}
         <div className="grid gap-4 sm:grid-cols-4">
           {[
-            ["minTitleChars", "Titulo minimo"],
-            ["maxTitleChars", "Titulo maximo"],
+            ["minTitleChars", "Título mínimo"],
+            ["maxTitleChars", "Título máximo"],
             ["highScoreMin", "Score alta"],
-            ["mediumScoreMin", "Score media"]
+            ["mediumScoreMin", "Score média"]
           ].map(([key, label]) => (
             <label key={key} className="text-sm font-medium" style={{ color: "var(--ink)" }}>{label}
               <Input type="number" className="mt-2" value={String(form[key as keyof typeof form])} onChange={(event) => update(key as keyof typeof form, event.target.value)} />
@@ -63,8 +63,8 @@ export function SettingsForm({ setting }: { setting: Setting }) {
           ))}
         </div>
         <div className="flex items-center gap-3">
-          <Button>Salvar configuracoes</Button>
-          {saved && <span className="text-sm font-medium" style={{ color: "var(--ok)" }}>Configuracoes salvas.</span>}
+          <Button>Salvar configurações</Button>
+          {saved && <span className="text-sm font-medium" style={{ color: "var(--ok)" }}>Configurações salvas.</span>}
         </div>
       </form>
     </Panel>
