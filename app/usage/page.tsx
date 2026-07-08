@@ -47,6 +47,7 @@ function UsageGauge({ label, percent, resetsAt }: { label: string; percent: numb
 export default async function UsagePage() {
   const user = await getSessionUser();
   if (!user) redirect("/login");
+  if (!isAdmin(user)) redirect("/dashboard");
 
   // Snapshot de limites do proprio usuario (cada pessoa tem a conta Codex dela).
   const usage = await prisma.codexUsage.findUnique({ where: { id: user.id } });
