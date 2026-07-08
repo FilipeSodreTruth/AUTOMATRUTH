@@ -91,20 +91,37 @@ export function buildBlingCsv(products: ExportProduct[], tag?: string) {
   let parentPrice: unknown = "";
   let parentName = "";
   let parentClone = false;
+  // Descricao do pai + flag "herdar descricao": quando o pai nao clona mas tem
+  // shareParentDescription ligado, a variacao usa a descricao do pai (nao a propria).
+  let parentDescription = "";
+  let parentShareDescription = false;
   const rows = products.map((product) => {
     if (product.relationType !== "variation") {
       const sheet = fromJsonString<Record<string, any>>(product.rawSpreadsheetData, {});
       parentPrice = product.price ?? sheet.Pre\u00E7o ?? sheet["Pre\u00E7o"] ?? "";
       parentName = product.originalName ?? "";
       parentClone = Boolean(product.cloneParentData);
+      parentShareDescription = Boolean(product.shareParentDescription);
+      const parentAi = product.aiGenerations[0];
+      parentDescription = parentAi?.descriptionHtml ? normalizeDescriptionHtml(parentAi.descriptionHtml) : "";
     }
-    return buildBlingRow(product, parentPrice, parentName, parentClone, tag);
+    return buildBlingRow(product, parentPrice, parentName, parentClone, tag, {
+      description: parentDescription,
+      share: parentShareDescription,
+    });
   });
   const lines = [BLING_COLUMNS, ...rows].map((row) => row.map(csvCell).join(";"));
   return `\uFEFF${lines.join("\n")}`;
 }
 
-export function buildBlingRow(product: ExportProduct, parentPrice: unknown = "", parentName = "", parentClone = false, tag?: string) {
+export function buildBlingRow(
+  product: ExportProduct,
+  parentPrice: unknown = "",
+  parentName = "",
+  parentClone = false,
+  tag?: string,
+  parentInfo: { description: string; share: boolean } = { description: "", share: false }
+) {
   const sheet = fromJsonString<Record<string, any>>(product.rawSpreadsheetData, {});
   const ai = product.aiGenerations[0];
   const decision = product.decisions[0];
@@ -117,6 +134,9 @@ export function buildBlingRow(product: ExportProduct, parentPrice: unknown = "",
   const title = needsReview ? `REVISAR - ${product.originalName || "Produto"}` : ai?.titleSeo || product.originalName;
   const REVIEW_TEXT = "REVISAR: produto enviado sem titulo e descricao definidos. Preencher antes de publicar.";
   const description = ai?.descriptionHtml ? normalizeDescriptionHtml(ai.descriptionHtml) : needsReview ? REVIEW_TEXT : "";
+  // Descricao efetiva da VARIACAO no export: clonando o pai -> vazio (o Bling herda);
+  // pai com "herdar descricao" ligado -> a descricao do pai; senao -> a propria.
+  const variationDescription = parentClone ? "" : parentInfo.share ? parentInfo.description : description;
 
   const row: Record<string, string> = {
     ID: "",
@@ -157,16 +177,18 @@ export function buildBlingRow(product: ExportProduct, parentPrice: unknown = "",
     "Profundidade do produto": numericOnly(sheet.Profundidade || sheet["Profundidade do produto Embalado(cm)"] || ""),
     "Data Validade": "",
     "Descrição do Produto no Fornecedor": sheet.DescricaoCliente || sheet["Principais informações do produto"] || "",
-    // Variacao SEM clonar o pai usa a PROPRIA descricao gerada; clonando, herda do pai (vazio).
-    "Descrição Complementar": isVariation ? (parentClone ? "" : description) : description,
+    // Variacao: clonando -> vazio (herda no Bling); "herdar descricao" -> descricao do
+    // pai; senao -> a propria descricao gerada.
+    "Descrição Complementar": isVariation ? variationDescription : description,
     "Itens p/ caixa": "",
     "Produto Variação": isVariation ? "Sim" : "Não",
     "Tipo Produção": sheet.Produção || "Própria",
     "Classe de enquadramento do IPI": "",
     "Código na Lista de Serviços": "",
     "Tipo do item": "",
-    // Tag/grupo do produto (variacao herda do pai no Bling -> deixa em branco).
-    "Grupo de Tags/Tags": isVariation ? "" : blingTagCell(sheet, tag),
+    // Regra do cliente: nunca preencher o grupo de tags na planilha do Bling
+    // (a coluna sai sempre vazia, sem a tag "Truth Commerce").
+    "Grupo de Tags/Tags": "",
     Tributos: "",
     "Código Pai": sheet.CodigoPai || "",
     "Código Integração": "",
@@ -174,7 +196,7 @@ export function buildBlingRow(product: ExportProduct, parentPrice: unknown = "",
     Marca: product.brand || sheet.Marca || sheet["Marca do produto"] || "",
     CEST: "",
     Volumes: "",
-    "Descrição Curta": isVariation ? (parentClone ? "" : description) : description,
+    "Descrição Curta": isVariation ? variationDescription : description,
     "Cross-Docking": "",
     // Fotos do produto (Supabase) separadas por BARRA VERTICAL "|" (separador do
     // Bling; virgula NAO funciona). Prioriza fotos proprias ("Ja tenho minhas

@@ -125,22 +125,27 @@ export function ManualMlLinkPanel({
         </div>
         <div>
           <h2 className="text-base font-semibold" style={{ color: "var(--ink)" }}>Buscar fontes do produto</h2>
-          <p className="mt-1 text-sm" style={{ color: "var(--muted)" }}>Use a busca do Mercado Livre para candidatos. Se a API bloquear, capture o anúncio de um site pela extensão.</p>
+          <p className="mt-1 text-sm" style={{ color: "var(--muted)" }}>Capture o anúncio da Shopee (ou outro site) pela extensão, ou use a busca do Mercado Livre para candidatos.</p>
         </div>
       </div>
-      <div className="flex flex-col gap-2 sm:flex-row">
-        <Input value={link} onChange={(event) => setLink(event.target.value)} placeholder="Link do Mercado Livre" />
-        <Button onClick={submit} disabled={loading || !link.trim()}>
-          <Search size={16} /> {loading ? "Buscando..." : "Buscar"}
-        </Button>
-      </div>
-      <div className="mt-3 flex items-center gap-2">
-        <Button type="button" variant="secondary" onClick={startCapture} disabled={capturing}>
-          <Chrome size={15} /> {capturing ? "Abrindo..." : "Capturar de um site (extensão)"}
+      <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+        <Button type="button" onClick={startCapture} disabled={capturing}>
+          <Chrome size={15} /> {capturing ? "Abrindo..." : "Capturar da Shopee (ou outro site)"}
         </Button>
         <p className="text-xs" style={{ color: "var(--muted)" }}>
-          Abre o link do produto (planilha ou campo acima) em outra aba; na extensão, clique no bloco com a descrição e ela salva como fonte. Sem link, abre uma busca pelo nome.
+          Abre o link do produto (planilha ou campo abaixo) em outra aba; na extensão, clique no bloco com a descrição e ela salva como fonte. Sem link, abre uma busca pelo nome.
         </p>
+      </div>
+      <div className="mt-3 flex items-center gap-3">
+        <div className="h-px flex-1" style={{ background: "var(--line)" }} />
+        <span className="text-[10px] font-semibold uppercase tracking-wide" style={{ color: "var(--muted)" }}>ou pelo Mercado Livre</span>
+        <div className="h-px flex-1" style={{ background: "var(--line)" }} />
+      </div>
+      <div className="mt-3 flex flex-col gap-2 sm:flex-row">
+        <Input value={link} onChange={(event) => setLink(event.target.value)} placeholder="Link do Mercado Livre" />
+        <Button variant="secondary" onClick={submit} disabled={loading || !link.trim()}>
+          <Search size={16} /> {loading ? "Buscando..." : "Buscar"}
+        </Button>
       </div>
       {extInstalled === false && (
         <div className="mt-2 rounded-md border p-3" style={{ borderColor: "color-mix(in srgb, var(--warn) 35%, transparent)", background: "color-mix(in srgb, var(--warn) 10%, transparent)" }}>

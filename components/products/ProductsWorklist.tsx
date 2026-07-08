@@ -99,6 +99,7 @@ export function ProductsWorklist({
   const [statusSort, setStatusSort] = useState<"none" | "asc" | "desc">("none");
   const [statusOverrides, setStatusOverrides] = useState<Record<string, string>>({});
   const [cloneOverrides, setCloneOverrides] = useState<Record<string, boolean>>({});
+  const [shareDescOverrides, setShareDescOverrides] = useState<Record<string, boolean>>({});
   const [activeModalId, setActiveModalId] = useState<string | null>(null);
 
   const selection = useProductSelection();
@@ -151,6 +152,20 @@ export function ProductsWorklist({
       return;
     }
     // Re-renderiza a lista: clonar=Sim esconde as variacoes; Nao mostra de novo.
+    router.refresh();
+  }
+
+  async function toggleShareDescription(productId: string, next: boolean) {
+    setShareDescOverrides((prev) => ({ ...prev, [productId]: next }));
+    const res = await fetch(`/api/products/${productId}/share-parent-description`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ shareParentDescription: next })
+    });
+    if (!res.ok) {
+      setShareDescOverrides((prev) => ({ ...prev, [productId]: !next })); // reverte se falhar
+      return;
+    }
     router.refresh();
   }
 
@@ -344,21 +359,41 @@ export function ProductsWorklist({
                       )}
                       {isAdmin && product.relationType === "parent" && (() => {
                         const clone = cloneOverrides[product.id] ?? Boolean(product.cloneParentData);
+                        const shareDesc = shareDescOverrides[product.id] ?? Boolean(product.shareParentDescription);
                         return (
-                          <button
-                            type="button"
-                            onClick={() => toggleClone(product.id, !clone)}
-                            title="Define a coluna 'Clonar dados do pai' do export Bling para as variações deste produto"
-                            className="inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-semibold"
-                            style={
-                              clone
-                                ? { borderColor: "color-mix(in srgb, var(--neon) 40%, transparent)", background: "color-mix(in srgb, var(--neon) 12%, transparent)", color: "var(--green-text)" }
-                                : { borderColor: "var(--line)", background: "var(--panel)", color: "var(--muted)" }
-                            }
-                          >
-                            <span className="inline-block h-2 w-2 rounded-full" style={{ background: clone ? "var(--neon)" : "var(--muted)" }} />
-                            Clonar dados do pai: {clone ? "Sim" : "Não"}
-                          </button>
+                          <>
+                            <button
+                              type="button"
+                              onClick={() => toggleClone(product.id, !clone)}
+                              title="Define a coluna 'Clonar dados do pai' do export Bling para as variações deste produto"
+                              className="inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-semibold"
+                              style={
+                                clone
+                                  ? { borderColor: "color-mix(in srgb, var(--neon) 40%, transparent)", background: "color-mix(in srgb, var(--neon) 12%, transparent)", color: "var(--green-text)" }
+                                  : { borderColor: "var(--line)", background: "var(--panel)", color: "var(--muted)" }
+                              }
+                            >
+                              <span className="inline-block h-2 w-2 rounded-full" style={{ background: clone ? "var(--neon)" : "var(--muted)" }} />
+                              Clonar dados do pai: {clone ? "Sim" : "Não"}
+                            </button>
+                            {/* So faz sentido quando NAO clona (clonando, a variacao ja herda tudo do pai). */}
+                            {!clone && (
+                              <button
+                                type="button"
+                                onClick={() => toggleShareDescription(product.id, !shareDesc)}
+                                title="Variacoes usam a descricao do pai no export Bling - assim so precisam gerar foto (nao geram descricao propria)"
+                                className="inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-semibold"
+                                style={
+                                  shareDesc
+                                    ? { borderColor: "color-mix(in srgb, var(--neon) 40%, transparent)", background: "color-mix(in srgb, var(--neon) 12%, transparent)", color: "var(--green-text)" }
+                                    : { borderColor: "var(--line)", background: "var(--panel)", color: "var(--muted)" }
+                                }
+                              >
+                                <span className="inline-block h-2 w-2 rounded-full" style={{ background: shareDesc ? "var(--neon)" : "var(--muted)" }} />
+                                Usar descrição do pai nas variações: {shareDesc ? "Sim" : "Não"}
+                              </button>
+                            )}
+                          </>
                         );
                       })()}
                     </div>
