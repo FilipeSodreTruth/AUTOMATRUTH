@@ -155,10 +155,15 @@ export function buildBlingProductPayload(parent: ExportProduct, variations: Expo
 
   if (variations.length) {
     payload.variacoes = variations.map((child) => {
-      // Variacao sem clonar o pai leva a propria descricao gerada.
-      const childHtml = !parent.cloneParentData && child.aiGenerations[0]?.descriptionHtml
-        ? normalizeDescriptionHtml(child.aiGenerations[0].descriptionHtml)
-        : "";
+      // Descricao da variacao: clonando -> vazio (herda no Bling); pai com "herdar
+      // descricao" ligado -> a descricao do pai; senao -> a propria gerada.
+      const childHtml = parent.cloneParentData
+        ? ""
+        : parent.shareParentDescription
+          ? html
+          : child.aiGenerations[0]?.descriptionHtml
+            ? normalizeDescriptionHtml(child.aiGenerations[0].descriptionHtml)
+            : "";
       // Imagens da variacao: as proprias (fotos proprias > IA aprovadas); se a
       // variacao nao tiver foto, herda as do pai. Antes a variacao ia SEM imagem.
       const childOwn = fromJsonString<string[]>(child.ownImages, []).filter((u) => typeof u === "string" && u.trim());

@@ -30,7 +30,7 @@ export function ManualDescriptionPanel({
   async function saveDescription() {
     if (description.trim().length < 40) {
       setMessage("");
-      setError("Cole a descricao, ficha tecnica ou texto comercial da pagina antes de salvar a fonte externa.");
+      setError("Cole a descrição, ficha técnica ou texto comercial da página antes de salvar a fonte externa.");
       return;
     }
     setSaving(true);
@@ -43,11 +43,11 @@ export function ManualDescriptionPanel({
     });
     const data = await response.json();
     if (!response.ok || !data.ok) {
-      setError(data.error || "Nao foi possivel salvar a descricao.");
+      setError(data.error || "Não foi possível salvar a descrição.");
       setSaving(false);
       return;
     }
-    setMessage(`Texto manual salvo (${data.chars} caracteres). Agora e so gerar a descricao.`);
+    setMessage(`Texto manual salvo (${data.chars} caracteres). Agora é só gerar a descrição.`);
     setSaving(false);
     router.refresh();
   }
@@ -64,7 +64,7 @@ export function ManualDescriptionPanel({
         <div>
           <h2 className="text-base font-semibold" style={{ color: "var(--ink)" }}>Texto manual para a IA</h2>
           <p className="mt-1 text-sm leading-6" style={{ color: "var(--muted)" }}>
-            Cole a descricao visivel do anuncio, ficha tecnica ou caracteristicas. O texto salvo entra na IA como contexto, sem substituir a planilha.
+            Cole a descrição visível do anúncio, ficha técnica ou características. O texto salvo entra na IA como contexto, sem substituir a planilha.
           </p>
         </div>
       </div>
@@ -92,7 +92,7 @@ export function ManualDescriptionPanel({
                 }}
                 className="inline-flex items-center gap-1 rounded-md px-2.5 py-1 text-xs font-medium"
                 style={descSource === "sheet" ? { background: "var(--panel)", color: "var(--ink)" } : { color: "var(--muted)" }}
-                title="Usa a descricao que veio da planilha"
+                title="Usa a descrição que veio da planilha"
               >
                 <FileText size={13} /> Da planilha
               </button>
@@ -108,9 +108,9 @@ export function ManualDescriptionPanel({
         className="mt-2 min-h-56 w-full resize-y text-sm leading-6"
         value={description}
         onChange={(event) => setDescription(event.target.value)}
-        placeholder="Cole aqui a descricao, ficha tecnica, caracteristicas ou texto comercial encontrado no site..."
+        placeholder="Cole aqui a descrição, ficha técnica, características ou texto comercial encontrado no site..."
       />
-      <p className="mt-2 text-xs" style={{ color: "var(--muted)" }}>O texto acima e o que realmente sera usado pela IA como fonte/contexto.</p>
+      <p className="mt-2 text-xs" style={{ color: "var(--muted)" }}>O texto acima é o que realmente será usado pela IA como fonte/contexto.</p>
       {message && <p className="mt-3 text-sm font-medium" style={{ color: "var(--ok)" }}>{message}</p>}
       {error && <p className="mt-3 rounded-md px-3 py-2 text-sm font-medium" style={{ background: "color-mix(in srgb, var(--danger) 12%, transparent)", color: "var(--danger)" }}>{error}</p>}
     </Panel>

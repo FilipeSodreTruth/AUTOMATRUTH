@@ -14,6 +14,7 @@ export function ProductReviewTabs({
   summary,
   defaultStage,
   status,
+  question,
   anuncio,
   descricao,
   imagens
@@ -21,6 +22,7 @@ export function ProductReviewTabs({
   summary?: React.ReactNode;
   defaultStage: Stage;
   status: { source: boolean; description: boolean; images: boolean };
+  question?: Partial<Record<Stage, string>>;
   anuncio: React.ReactNode;
   descricao: React.ReactNode;
   imagens: React.ReactNode;
@@ -28,8 +30,8 @@ export function ProductReviewTabs({
   const [stage, setStage] = useState<Stage>(defaultStage);
 
   const tabs: Array<{ key: Stage; label: string; done: boolean }> = [
-    { key: "anuncio", label: "Anuncio", done: status.source },
-    { key: "descricao", label: "Descricao", done: status.description },
+    { key: "anuncio", label: "Anúncio", done: status.source },
+    { key: "descricao", label: "Descrição", done: status.description },
     { key: "imagens", label: "Imagens", done: status.images }
   ];
 
@@ -78,6 +80,11 @@ export function ProductReviewTabs({
           );
         })}
       </div>
+
+      {/* Pergunta clara da aba ativa (acima do conteudo). */}
+      {question?.[stage] && (
+        <h2 className="text-lg font-semibold" style={{ color: "var(--ink)" }}>{question[stage]}</h2>
+      )}
 
       {/* Conteudo das abas: tudo montado, inativo escondido via CSS. */}
       <div className={cn("space-y-6", stage !== "anuncio" && "hidden")}>{anuncio}</div>

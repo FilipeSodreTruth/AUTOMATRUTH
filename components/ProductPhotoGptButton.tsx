@@ -49,13 +49,13 @@ export function ProductPhotoGptButton({
       await navigator.clipboard.writeText(prompt);
       setMessage("Prompt copiado e fotos baixadas. Anexe as fotos no GPT aberto.");
     } catch {
-      setMessage("GPT aberto e fotos baixadas. Copie o prompt manualmente se o navegador bloquear a area de transferencia.");
+      setMessage("GPT aberto e fotos baixadas. Copie o prompt manualmente se o navegador bloquear a área de transferência.");
     }
   }
 
   return (
     <div className="inline-flex flex-col gap-1">
-      <Button variant="secondary" onClick={openGpt} disabled={!canUse} title={!canUse ? disabledReason || "Produto sem descricao ou fotos." : undefined}>
+      <Button variant="secondary" onClick={openGpt} disabled={!canUse} title={!canUse ? disabledReason || "Produto sem descrição ou fotos." : undefined}>
         <Images size={16} /> Abrir GPT e baixar fotos <ExternalLink size={14} />
       </Button>
       {message && <span className="text-xs font-medium" style={{ color: "var(--ok)" }}>{message}</span>}

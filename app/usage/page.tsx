@@ -52,6 +52,7 @@ export default async function UsagePage({
 }) {
   const user = await getSessionUser();
   if (!user) redirect("/login");
+  if (!isAdmin(user)) redirect("/dashboard");
 
   const sp = await searchParams;
   const view: "team" | "user" = sp.view === "user" ? "user" : "team";

@@ -55,7 +55,7 @@ export function ProductAiPanel({
 
   async function generate() {
     setGenerating(true);
-    setMessage({ type: "success", text: "Gerando titulo e descricao com IA..." });
+    setMessage({ type: "success", text: "Gerando título e descrição com IA..." });
     try {
       const response = await fetch(`/api/products/${productId}/generate-ai`, {
         method: "POST",
@@ -142,20 +142,20 @@ export function ProductAiPanel({
     <Panel variant="flat" className="p-5">
       <div className="flex flex-wrap items-center gap-3">
         <div className="mr-auto">
-          <h2 className="text-base font-semibold" style={{ color: "var(--ink)" }}>Descricao do produto</h2>
+          <h2 className="text-base font-semibold" style={{ color: "var(--ink)" }}>Descrição do produto</h2>
           <p className="mt-1 text-sm" style={{ color: "var(--muted)" }}>
             {status === "ai_approved"
               ? "Texto aprovado e pronto para exportar."
               : status === "ai_generated"
                 ? "Texto gerado. Revise e aprove."
                 : canGenerate
-                  ? "Fonte pronta. Gere a descricao com IA."
+                  ? "Fonte pronta. Gere a descrição com IA."
                   : disabledReason}
           </p>
         </div>
         <Button onClick={generate} disabled={!canGenerate || generating} title={!canGenerate ? disabledReason : undefined}>
           {generating ? <Loader2 size={16} className="animate-spin" /> : <Wand2 size={16} />}
-          {generating ? "Gerando..." : "Gerar descricao"}
+          {generating ? "Gerando..." : "Gerar descrição"}
         </Button>
         {hasText && (
           <Button variant="secondary" onClick={() => setModalOpen(true)}>
@@ -201,7 +201,7 @@ export function ProductAiPanel({
                 )}
                 {sheetDescription && (
                   <div className="mt-3 border-t pt-3" style={{ borderColor: "var(--line)" }}>
-                    <p className="mb-1 text-xs font-semibold" style={{ color: "var(--muted)" }}>Descricao enviada (cliente)</p>
+                    <p className="mb-1 text-xs font-semibold" style={{ color: "var(--muted)" }}>Descrição enviada (cliente)</p>
                     <p className="whitespace-pre-line text-sm leading-6" style={{ color: "var(--ink)" }}>{sheetDescription}</p>
                   </div>
                 )}
@@ -210,19 +210,19 @@ export function ProductAiPanel({
               {/* MEIO: descricao criada (editor) */}
               <div className="flex min-h-0 flex-col lg:overflow-auto">
                 <div className="mb-2 flex items-center justify-between gap-2">
-                  <p className="text-xs font-semibold uppercase" style={{ color: "var(--muted)" }}>Titulo SEO</p>
+                  <p className="text-xs font-semibold uppercase" style={{ color: "var(--muted)" }}>Título SEO</p>
                   <span className="text-xs font-semibold tabular-nums" style={{ color: titleCountColor(titleSeo.length) }}>
                     {titleSeo.length}/60 caracteres{titleSeo.length > 60 ? " · acima do limite do Mercado Livre" : titleSeo.length >= 50 && titleSeo.length <= 60 ? " · ideal" : ""}
                   </span>
                 </div>
                 <Textarea value={titleSeo} onChange={(event) => setTitleSeo(event.target.value)} className="mb-4 min-h-[80px] w-full text-base" />
-                <p className="mb-2 text-xs font-semibold uppercase" style={{ color: "var(--muted)" }}>Descricao em texto normal</p>
+                <p className="mb-2 text-xs font-semibold uppercase" style={{ color: "var(--muted)" }}>Descrição em texto normal</p>
                 <Textarea value={descriptionText} onChange={(event) => setDescriptionText(event.target.value)} className="min-h-[320px] w-full flex-1 text-sm" />
-                <p className="mb-2 mt-4 text-xs font-semibold uppercase" style={{ color: "var(--muted)" }}>Instrucao para ajuste com IA</p>
+                <p className="mb-2 mt-4 text-xs font-semibold uppercase" style={{ color: "var(--muted)" }}>Instrução para ajuste com IA</p>
                 <Textarea
                   value={instruction}
                   onChange={(event) => setInstruction(event.target.value)}
-                  placeholder="Ex.: encurtar titulo, deixar mais comercial, remover informacao sem confirmacao..."
+                  placeholder="Ex.: encurtar título, deixar mais comercial, remover informação sem confirmação..."
                   className="min-h-[80px] w-full text-sm"
                 />
                 <div className="mt-2 flex flex-wrap items-center gap-2">
@@ -269,15 +269,15 @@ export function ProductAiPanel({
 
               {/* DIREITA: dados do anuncio fornecidos como fonte para a IA */}
               <div className="rounded-lg border p-4 lg:overflow-auto" style={{ borderColor: "var(--line)", background: "color-mix(in srgb, var(--line) 20%, transparent)" }}>
-                <p className="text-xs font-semibold uppercase tracking-wide" style={{ color: "var(--muted)" }}>Dados do anuncio (fonte da IA)</p>
+                <p className="text-xs font-semibold uppercase tracking-wide" style={{ color: "var(--muted)" }}>Dados do anúncio (fonte da IA)</p>
                 <p className="mb-3 mt-1 text-[11px] leading-snug" style={{ color: "var(--muted)" }}>
-                  A IA recebe estes dados e usa so o que for relevante - sem inventar nem copiar conflito (ex.: cor diferente da planilha).
+                  A IA recebe estes dados e usa só o que for relevante - sem inventar nem copiar conflito (ex.: cor diferente da planilha).
                 </p>
                 {announcementTitle && <p className="mb-2 text-sm font-medium" style={{ color: "var(--ink)" }}>{announcementTitle}</p>}
                 {announcementAttributes.length > 0 ? (
                   <>
                     <p className="mb-1 text-xs font-semibold" style={{ color: "var(--muted)" }}>
-                      Ficha tecnica{technicalMode === "parcial" ? " (parcial - contexto)" : ""}
+                      Ficha técnica{technicalMode === "parcial" ? " (parcial - contexto)" : ""}
                     </p>
                     <dl className="space-y-1.5 text-sm">
                       {announcementAttributes.map((attr) => (
@@ -289,16 +289,16 @@ export function ProductAiPanel({
                     </dl>
                   </>
                 ) : (
-                  <p className="text-xs" style={{ color: "var(--muted)" }}>Ficha tecnica do anuncio nao foi autorizada para a IA (decisao: nao usar tecnica do ML).</p>
+                  <p className="text-xs" style={{ color: "var(--muted)" }}>Ficha técnica do anúncio não foi autorizada para a IA (decisão: não usar técnica do ML).</p>
                 )}
                 {announcementDescription && (
                   <div className="mt-3 border-t pt-3" style={{ borderColor: "var(--line)" }}>
-                    <p className="mb-1 text-xs font-semibold" style={{ color: "var(--muted)" }}>Descricao do anuncio</p>
+                    <p className="mb-1 text-xs font-semibold" style={{ color: "var(--muted)" }}>Descrição do anúncio</p>
                     <p className="whitespace-pre-line text-sm leading-6" style={{ color: "var(--ink)" }}>{announcementDescription}</p>
                   </div>
                 )}
                 {!announcementTitle && !announcementAttributes.length && !announcementDescription && (
-                  <p className="text-sm" style={{ color: "var(--muted)" }}>Sem anuncio vinculado.</p>
+                  <p className="text-sm" style={{ color: "var(--muted)" }}>Sem anúncio vinculado.</p>
                 )}
               </div>
             </div>

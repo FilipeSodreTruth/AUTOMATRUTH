@@ -1,0 +1,119 @@
+import { describe, expect, it } from "vitest";
+import { imageCategory, matchesFilter, statusHumano } from "@/lib/product-status-humano";
+
+const base = { status: "pending_review", images: [] as Array<{ status: string }> };
+
+describe("statusHumano", () => {
+  it("proibido tem prioridade maxima", () => {
+    const r = statusHumano({ ...base, status: "prohibited", blingExportedAt: new Date() });
+    expect(r).toEqual({ text: "Proibido em marketplace", tone: "danger", group: "proibido" });
+  });
+
+  it("exportado pro Bling vence os demais estados", () => {
+    const r = statusHumano({ ...base, status: "ai_approved", blingExportedAt: "2026-07-01T00:00:00Z" });
+    expect(r).toEqual({ text: "Exportado pro Bling", tone: "info", group: "exportado" });
+  });
+
+  it("status exported (planilha) tambem conta como exportado", () => {
+    expect(statusHumano({ ...base, status: "exported" }).group).toBe("exportado");
+  });
+
+  it("pendente de revisao", () => {
+    expect(statusHumano({ ...base, status: "pending_review" })).toEqual({
+      text: "Falta revisar", tone: "warn", group: "revisar"
+    });
+    expect(statusHumano({ ...base, status: "reviewing" }).text).toBe("Falta revisar");
+  });
+
+  it("gerando texto", () => {
+    expect(statusHumano({ ...base, status: "ai_pending" })).toEqual({
+      text: "Gerando texto...", tone: "info", group: "andamento"
+    });
+  });
+
+  it("gerando fotos mostra progresso x/4 (rejeitadas nao contam)", () => {
+    const r = statusHumano({
+      ...base,
+      status: "ai_approved",
+      images: [{ status: "generating" }, { status: "approved" }, { status: "rejected" }]
+    });
+    expect(r).toEqual({ text: "Gerando fotos (1/4)", tone: "info", group: "andamento" });
+  });
+
+  it("texto gerado aguarda aprovacao humana", () => {
+    expect(statusHumano({ ...base, status: "ai_generated" })).toEqual({
+      text: "Texto para aprovar", tone: "warn", group: "revisar"
+    });
+  });
+
+  it("fotos aguardando aprovacao humana", () => {
+    const r = statusHumano({
+      ...base,
+      status: "ai_approved",
+      images: [{ status: "pending_review" }, { status: "approved" }]
+    });
+    expect(r).toEqual({ text: "Fotos para aprovar (2/4)", tone: "warn", group: "revisar" });
+  });
+
+  it("pronto para exportar: texto aprovado e fotos resolvidas (4/4 ou fotos proprias)", () => {
+    const fourApproved = Array(4).fill({ status: "approved" });
+    expect(statusHumano({ ...base, status: "ai_approved", images: fourApproved })).toEqual({
+      text: "Pronto para exportar", tone: "ok", group: "pronto"
+    });
+    expect(statusHumano({ ...base, status: "ready_to_export", useOwnImages: true }).group).toBe("pronto");
+    expect(statusHumano({ ...base, status: "ai_approved", images: [] }).group).toBe("pronto");
+  });
+
+  it("revisado mas sem texto ainda", () => {
+    for (const status of ["confirmed", "partial_reference", "visual_reference", "manual_source", "ignored_ml", "variation_no_ml"]) {
+      expect(statusHumano({ ...base, status })).toEqual({
+        text: "Falta gerar o texto", tone: "muted", group: "revisar"
+      });
+    }
+  });
+
+  it("erros viram avisos acionaveis", () => {
+    expect(statusHumano({ ...base, status: "export_error" })).toEqual({
+      text: "Erro ao exportar", tone: "danger", group: "revisar"
+    });
+    expect(statusHumano({ ...base, status: "ai_rejected" })).toEqual({
+      text: "Texto reprovado", tone: "warn", group: "revisar"
+    });
+  });
+
+  it("status desconhecido cai no fallback sem quebrar", () => {
+    const r = statusHumano({ ...base, status: "algo_novo" });
+    expect(r.group).toBe("revisar");
+    expect(r.text).toBe("algo_novo");
+  });
+});
+
+describe("imageCategory", () => {
+  it("minhas fotos vence tudo", () => {
+    expect(imageCategory({ useOwnImages: true, images: [{ status: "generating" }] })).toBe("own");
+    expect(imageCategory({ ownImages: JSON.stringify(["http://x/1.jpg"]), images: [] })).toBe("own");
+  });
+  it("4 aprovadas = approved", () => {
+    expect(imageCategory({ images: Array(4).fill({ status: "approved" }) })).toBe("approved");
+  });
+  it("pendencia = review; gerando = generating; nada = none", () => {
+    expect(imageCategory({ images: [{ status: "pending_review" }] })).toBe("review");
+    expect(imageCategory({ images: [{ status: "generating" }] })).toBe("generating");
+    expect(imageCategory({ images: [] })).toBe("none");
+    expect(imageCategory({ images: [{ status: "rejected" }] })).toBe("none");
+  });
+});
+
+describe("matchesFilter", () => {
+  it("filtros do operador mapeiam por grupo", () => {
+    const pendente = { ...base, status: "pending_review" };
+    const pronto = { ...base, status: "ai_approved" };
+    const exportado = { ...base, status: "exported" };
+    expect(matchesFilter(pendente, "revisar")).toBe(true);
+    expect(matchesFilter(pendente, "prontos")).toBe(false);
+    expect(matchesFilter(pronto, "prontos")).toBe(true);
+    expect(matchesFilter(exportado, "exportados")).toBe(true);
+    expect(matchesFilter(exportado, "todos")).toBe(true);
+    expect(matchesFilter(pendente, "qualquer_coisa")).toBe(true); // filtro invalido = todos
+  });
+});

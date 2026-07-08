@@ -3,6 +3,7 @@
 import { useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Loader2, RefreshCw } from "lucide-react";
+import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { Button } from "@/components/ui";
 
 interface QueueItem {
@@ -21,18 +22,19 @@ export function RelookupButton({ products }: { products: QueueItem[] }) {
   const [current, setCurrent] = useState("");
   const [tally, setTally] = useState({ matched: 0, skipped: 0, failed: 0 });
   const [message, setMessage] = useState("");
+  const [confirmOpen, setConfirmOpen] = useState(false);
   const stopRef = useRef(false);
 
-  async function run() {
+  function askConfirm() {
     if (!products.length) {
       setMessage("Nenhum produto no projeto.");
       return;
     }
-    const ok = window.confirm(
-      `Re-rodar a busca do Mercado Livre em ${products.length} produto(s)? Atualiza os candidatos (inclui os links /up/ que antes nao casavam) e PRESERVA o que ja foi curado — produtos com anuncio confirmado sao pulados.`
-    );
-    if (!ok) return;
+    setConfirmOpen(true);
+  }
 
+  async function run() {
+    setConfirmOpen(false);
     stopRef.current = false;
     setRunning(true);
     setDone(0);
@@ -62,7 +64,7 @@ export function RelookupButton({ products }: { products: QueueItem[] }) {
     setRunning(false);
     setCurrent("");
     setMessage(
-      `${stopRef.current ? "Interrompido" : "Concluido"} — ${acc.matched} atualizado(s), ${acc.skipped} pulado(s) (confirmado/sem dados), ${acc.failed} com erro.`
+      `${stopRef.current ? "Interrompido" : "Concluído"} — ${acc.matched} atualizado(s), ${acc.skipped} pulado(s) (confirmado/sem dados), ${acc.failed} com erro.`
     );
     router.refresh();
   }
@@ -70,7 +72,7 @@ export function RelookupButton({ products }: { products: QueueItem[] }) {
   return (
     <div className="flex flex-col items-start gap-1">
       {!running ? (
-        <Button variant="secondary" onClick={run}>
+        <Button variant="secondary" onClick={askConfirm}>
           <RefreshCw size={16} /> Re-rodar busca do ML ({products.length})
         </Button>
       ) : (
@@ -84,8 +86,16 @@ export function RelookupButton({ products }: { products: QueueItem[] }) {
           </Button>
         </div>
       )}
-      <p className="text-xs" style={{ color: "var(--muted)" }}>Atualiza candidatos (inclui /up/); preserva a curadoria e pula os anuncios ja confirmados.</p>
+      <p className="text-xs" style={{ color: "var(--muted)" }}>Atualiza candidatos (inclui /up/); preserva a curadoria e pula os anúncios já confirmados.</p>
       {message && <p className="text-xs font-medium" style={{ color: "var(--ok)" }}>{message}</p>}
+      <ConfirmDialog
+        open={confirmOpen}
+        title="Re-rodar busca do ML"
+        description={`Re-rodar a busca do Mercado Livre em ${products.length} produto(s)? Atualiza os candidatos (inclui os links /up/ que antes não casavam) e PRESERVA o que já foi curado — produtos com anúncio confirmado são pulados.`}
+        confirmLabel="Re-rodar busca"
+        onConfirm={run}
+        onCancel={() => setConfirmOpen(false)}
+      />
     </div>
   );
 }

@@ -2,22 +2,73 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { BarChart3, Boxes, FileSpreadsheet, FolderKanban, Gauge, LogOut, Rocket, Search, Settings, Tags, LayoutDashboard } from "lucide-react";
+import { BarChart3, Bot, Boxes, FileSpreadsheet, FolderKanban, HelpCircle, LayoutDashboard, Link2, LogOut, Rocket, Search, Settings, Tags } from "lucide-react";
 import { ThemeToggle } from "@/components/ThemeToggle";
 
-const nav = [
-  { href: "/projects", label: "Projetos", icon: FolderKanban },
-  { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard },
-  { href: "/import", label: "Importar", icon: FileSpreadsheet },
-  { href: "/products", label: "Produtos", icon: Boxes },
-  { href: "/sourcing", label: "Analise de produtos", icon: Search },
-  { href: "/ranking", label: "Ranking", icon: BarChart3 },
-  { href: "/precificacao", label: "Precificacao", icon: Tags },
-  { href: "/usage", label: "Uso (Codex)", icon: Gauge }
+type NavItem = { href: string; label: string; icon: typeof FolderKanban };
+const navGroups: Array<{ title: string | null; items: NavItem[] }> = [
+  {
+    title: "Fluxo",
+    items: [
+      { href: "/projects", label: "Projetos", icon: FolderKanban },
+      { href: "/import", label: "Importar", icon: FileSpreadsheet },
+      { href: "/products", label: "Produtos", icon: Boxes },
+      { href: "/dashboard", label: "Progresso", icon: LayoutDashboard }
+    ]
+  },
+  {
+    title: "Conexões",
+    items: [
+      { href: "/robo", label: "Robô de fotos", icon: Bot },
+      { href: "/bling", label: "Bling", icon: Link2 }
+    ]
+  },
+  {
+    title: "Análises",
+    items: [
+      { href: "/sourcing", label: "Análise de produtos", icon: Search },
+      { href: "/ranking", label: "Ranking", icon: BarChart3 },
+      { href: "/precificacao", label: "Precificação", icon: Tags }
+    ]
+  }
+];
+// Itens do rodape (fora dos grupos): Como funciona + Configuracoes.
+const footerNav: NavItem[] = [
+  { href: "/ajuda", label: "Como funciona", icon: HelpCircle },
+  { href: "/settings", label: "Configurações", icon: Settings }
 ];
 
 function SidebarContent() {
   const pathname = usePathname();
+
+  const renderItem = (item: NavItem) => {
+    const active = pathname === item.href || pathname.startsWith(item.href + "/");
+    return (
+      <Link
+        key={item.href}
+        href={item.href}
+        className="flex items-center gap-3 rounded-[10px] px-3 py-2.5 text-sm font-medium transition-colors"
+        style={active
+          ? { background: "var(--sidebar-item-active)", color: "white" }
+          : { color: "var(--sidebar-text)" }
+        }
+      >
+        <item.icon
+          size={17}
+          style={{ color: active ? "var(--neon)" : "inherit" }}
+        />
+        {item.label}
+        {active && (
+          <span
+            className="ml-auto text-xs"
+            style={{ color: "var(--neon)" }}
+          >
+            ▸
+          </span>
+        )}
+      </Link>
+    );
+  };
 
   return (
     <div className="flex h-full flex-col">
@@ -36,53 +87,29 @@ function SidebarContent() {
       </div>
 
       {/* Nav */}
-      <nav className="flex-1 space-y-0.5 px-3">
-        {nav.map((item) => {
-          const active = pathname === item.href || pathname.startsWith(item.href + "/");
-          return (
-            <Link
-              key={item.href}
-              href={item.href}
-              className="flex items-center gap-3 rounded-[10px] px-3 py-2.5 text-sm font-medium transition-colors"
-              style={active
-                ? { background: "var(--sidebar-item-active)", color: "white" }
-                : { color: "var(--sidebar-text)" }
-              }
-            >
-              <item.icon
-                size={17}
-                style={{ color: active ? "var(--neon)" : "inherit" }}
-              />
-              {item.label}
-              {active && (
-                <span
-                  className="ml-auto text-xs"
-                  style={{ color: "var(--neon)" }}
-                >
-                  ▸
-                </span>
-              )}
-            </Link>
-          );
-        })}
+      <nav className="flex-1 space-y-4 overflow-y-auto px-3">
+        {navGroups.map((group) => (
+          <div key={group.title ?? "solo"}>
+            {group.title && (
+              <p
+                className="mb-1 px-3 font-mono text-[10px] font-bold uppercase tracking-[.18em]"
+                style={{ color: "var(--sidebar-muted)" }}
+              >
+                {group.title}
+              </p>
+            )}
+            <div className="space-y-0.5">
+              {group.items.map((item) => renderItem(item))}
+            </div>
+          </div>
+        ))}
       </nav>
 
       {/* Footer */}
       <div className="border-t px-3 pb-4 pt-3" style={{ borderColor: "var(--line-neutral)" }}>
-        <Link
-          href="/settings"
-          className="flex items-center gap-3 rounded-[10px] px-3 py-2.5 text-sm font-medium transition-colors"
-          style={pathname === "/settings"
-            ? { background: "var(--sidebar-item-active)", color: "white" }
-            : { color: "var(--sidebar-text)" }
-          }
-        >
-          <Settings
-            size={17}
-            style={{ color: pathname === "/settings" ? "var(--neon)" : "inherit" }}
-          />
-          Configuracoes
-        </Link>
+        <div className="space-y-0.5">
+          {footerNav.map((item) => renderItem(item))}
+        </div>
         <div className="mt-3 flex items-center gap-3 px-3">
           <div
             className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-xs font-bold text-black"
@@ -114,6 +141,7 @@ function SidebarContent() {
 
 export function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
+  const mobileNav = [...navGroups.flatMap((g) => g.items), ...footerNav];
   return (
     <div className="min-h-screen" style={{ background: "var(--bg)" }}>
       {/* Sidebar desktop */}
@@ -141,7 +169,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           {/* min-w-0 e obrigatorio para o item flex aceitar encolher; sem isso o overflow-x-auto
               nao tem efeito e as pills estouram a largura do header em vez de rolar internamente */}
           <div className="ml-auto flex min-w-0 gap-1 overflow-x-auto">
-            {nav.map((item) => {
+            {mobileNav.map((item) => {
               const active = pathname === item.href || pathname.startsWith(item.href + "/");
               return (
                 <Link
