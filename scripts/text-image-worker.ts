@@ -23,6 +23,7 @@ import { fromJsonString } from "../lib/json";
 import { claimSlotDirect, releaseSlotDirect } from "../lib/image-claim";
 import { renderInfoCard, finalizeAiCard } from "../lib/card-compositor";
 import { interleaveByOwner, runPool, withRateLimitRetry, isPermanentError, createRateLimiter, planTeamLanes } from "../lib/worker-scheduling";
+import { recordPaidImage } from "../lib/paid-image-log";
 // @ts-expect-error -- .mjs sem .d.mts no escopo do tsc; resolvido em runtime pelo tsx
 import { buildPrompt, IMAGE_SET } from "./image-prompt.mjs";
 
@@ -84,7 +85,7 @@ async function runCycle(): Promise<number> {
       decisions: { orderBy: { createdAt: "desc" }, take: 1 },
       aiGenerations: { orderBy: { createdAt: "desc" }, take: 1 },
       images: { select: { slot: true, status: true, updatedAt: true, rejectionReason: true } },
-      project: { select: { ownerId: true, owner: { select: { teamId: true } } } },
+      project: { select: { name: true, ownerId: true, owner: { select: { email: true, teamId: true } } } },
     },
     orderBy: { createdAt: "asc" },
   });
@@ -93,7 +94,7 @@ async function runCycle(): Promise<number> {
   // Processa os slots pendentes de UM produto. Devolve o custo somado ($).
   async function processProduct(
     product: P,
-    lane: { apiKey: string; rateLimit: () => Promise<void> }
+    lane: { apiKey: string; rateLimit: () => Promise<void>; team: { id: string; name: string; keyEnvVar: string } }
   ): Promise<{ usd: number }> {
     let usd = 0;
     if (fromJsonString<string[]>(product.ownImages, []).filter((u) => typeof u === "string" && u.trim()).length) return { usd };
@@ -191,6 +192,23 @@ async function runCycle(): Promise<number> {
         // null-guard, para nao perder a contabilidade se o card for pulado.
         const imgUsd = estimateImageUsd(model, quality, true);
         usd += imgUsd;
+        // Ledger de cobranca: 1 linha por chamada paga (inclui regeneracoes).
+        // recordPaidImage nunca lanca — falha de log nao pode causar retry pago.
+        await recordPaidImage({
+          productReviewId: product.id,
+          productName: product.originalName,
+          sku: product.sku,
+          slot,
+          projectId: product.projectId,
+          projectName: product.project?.name ?? null,
+          userId: product.project?.ownerId ?? null,
+          userEmail: product.project?.owner?.email ?? null,
+          team: lane.team,
+          model,
+          quality,
+          costUsd: imgUsd,
+          tokens: result.usage,
+        });
         // Modo "ai": a IA ja desenhou o card inteiro -> so normaliza p/ 1200².
         // Modo "composite": a IA gerou so a cena -> o codigo desenha o texto.
         const card = sceneOnly
@@ -306,7 +324,7 @@ async function runCycle(): Promise<number> {
       const ordered = interleaveByOwner(lane.items, (p) => p.project?.ownerId ?? "sem-dono");
       const limited = limit > 0 ? ordered.slice(0, limit) : ordered;
       const outcomes = await runPool(limited, concurrency, (p) =>
-        processProduct(p, { apiKey: lane.apiKey, rateLimit: laneRate })
+        processProduct(p, { apiKey: lane.apiKey, rateLimit: laneRate, team: lane.team })
       );
       const usd = outcomes.reduce((s, o) => s + (o?.usd ?? 0), 0);
       console.log(`[${stamp()}] [time ${lane.team.name}] ${limited.length} produto(s) processado(s) (~$${usd.toFixed(3)}).`);
