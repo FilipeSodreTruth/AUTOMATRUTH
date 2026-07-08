@@ -3,9 +3,18 @@ import { SESSION_COOKIE, verifyToken } from "@/lib/auth-token";
 
 // Rotas publicas (sem cookie de sessao):
 // - /login e /api/auth/login: fluxo de entrada;
-// - /api/ml/oauth/callback e /api/bling/oauth/callback: redirects de OAuth;
+// - /api/ml|bling|olist/oauth/callback: redirects de OAuth (chegam de fora do app);
+// - /api/cron/*: protegidas pela PROPRIA rota via Authorization: Bearer CRON_SECRET
+//   (o agendador nao tem cookie de sessao; sem excecao aqui o cron nunca roda);
 // - rotas de callback da extensao Chrome: validadas por token proprio na query.
-const PUBLIC_PATHS = new Set(["/login", "/api/auth/login", "/api/ml/oauth/callback", "/api/bling/oauth/callback"]);
+const PUBLIC_PATHS = new Set([
+  "/login",
+  "/api/auth/login",
+  "/api/ml/oauth/callback",
+  "/api/bling/oauth/callback",
+  "/api/olist/oauth/callback",
+  "/api/cron/olist-token-refresh"
+]);
 const EXTENSION_PATHS = new Set(["/api/pricing/competitors/browser-search", "/api/curation/browser-source"]);
 // Rotas do robo de imagens (roda no PC do cliente): token proprio na query, scope "robot".
 const ROBOT_PATHS = new Set(["/api/images/pending", "/api/images/upload", "/api/images/claim", "/api/images/art-direction", "/api/images/report-block"]);
