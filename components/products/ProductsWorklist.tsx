@@ -14,6 +14,7 @@ import { RelookupButton } from "@/components/RelookupButton";
 import { TextEditModal } from "@/components/products/TextEditModal";
 import { useProductSelection } from "@/components/products/useProductSelection";
 import { useBlingExport } from "@/components/products/useBlingExport";
+import { useOlistExport } from "@/components/products/useOlistExport";
 import { OPERATOR_FILTERS, imageCategory, matchesFilter, statusHumano } from "@/lib/product-status-humano";
 import type { QueueProduct } from "@/lib/product-queue";
 import { fromJsonString } from "@/lib/json";
@@ -104,21 +105,26 @@ export function ProductsWorklist({
 
   const selection = useProductSelection();
   const bling = useBlingExport(products.map((p) => ({ id: p.id, originalName: p.originalName })));
+  const olist = useOlistExport(products.map((p) => ({ id: p.id, originalName: p.originalName })));
 
   // Confirmacoes via ConfirmDialog (o hook delega a decisao ao caller).
   const [deleteState, setDeleteState] = useState<{ open: boolean; count: number; run: (() => void) | null }>({ open: false, count: 0, run: null });
   const [sendState, setSendState] = useState<{ open: boolean; eligible: number; ignored: number; resolve: ((v: boolean) => void) | null }>({ open: false, eligible: 0, ignored: 0, resolve: null });
   const [notConnectedOpen, setNotConnectedOpen] = useState(false);
+  const [sendOlistState, setSendOlistState] = useState<{ open: boolean; eligible: number; ignored: number; resolve: ((v: boolean) => void) | null }>({ open: false, eligible: 0, ignored: 0, resolve: null });
+  const [olistNotConnectedOpen, setOlistNotConnectedOpen] = useState(false);
 
   // Produto com status efetivo (override do modal) para o statusHumano refletir mudancas.
   function withEffectiveStatus(p: QueueProduct): QueueProduct {
     const override = statusOverrides[p.id];
     const exportedNow = bling.exportedNow.has(p.id);
-    if (!override && !exportedNow) return p;
+    const olistExportedNow = olist.exportedNow.has(p.id);
+    if (!override && !exportedNow && !olistExportedNow) return p;
     return {
       ...p,
       status: override ?? p.status,
-      blingExportedAt: exportedNow ? (p.blingExportedAt ?? new Date()) : p.blingExportedAt
+      blingExportedAt: exportedNow ? (p.blingExportedAt ?? new Date()) : p.blingExportedAt,
+      olistExportedAt: olistExportedNow ? (p.olistExportedAt ?? new Date()) : p.olistExportedAt
     };
   }
 
@@ -136,7 +142,7 @@ export function ProductsWorklist({
       return statusSort === "asc" ? ra - rb : rb - ra;
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [products, filter, imgFilter, statusSort, statusOverrides, bling.exportedNow]);
+  }, [products, filter, imgFilter, statusSort, statusOverrides, bling.exportedNow, olist.exportedNow]);
 
   const selectedIds = selection.selectedIds;
 
@@ -180,6 +186,14 @@ export function ProductsWorklist({
       confirm: ({ eligible, ignored }) =>
         new Promise<boolean>((resolve) => setSendState({ open: true, eligible, ignored, resolve })),
       onNotConnected: () => setNotConnectedOpen(true)
+    });
+  }
+
+  function onSendOlist() {
+    void olist.sendToOlist([...selectedIds], {
+      confirm: ({ eligible, ignored }) =>
+        new Promise<boolean>((resolve) => setSendOlistState({ open: true, eligible, ignored, resolve })),
+      onNotConnected: () => setOlistNotConnectedOpen(true)
     });
   }
 
@@ -231,8 +245,11 @@ export function ProductsWorklist({
             <Button variant="secondary" onClick={() => void bling.downloadSheet([...selectedIds])} disabled={bling.downloadingSheet || bling.exporting}>
               {bling.downloadingSheet ? <Loader2 size={14} className="animate-spin" /> : <Download size={14} />} Baixar planilha ({selectedIds.size})
             </Button>
-            <Button onClick={onSend} disabled={bling.exporting || bling.downloadingSheet}>
+            <Button onClick={onSend} disabled={bling.exporting || bling.downloadingSheet || olist.exporting}>
               {bling.exporting ? <Loader2 size={14} className="animate-spin" /> : <Send size={14} />} Enviar pro Bling ({selectedIds.size})
+            </Button>
+            <Button onClick={onSendOlist} disabled={olist.exporting || bling.exporting || bling.downloadingSheet}>
+              {olist.exporting ? <Loader2 size={14} className="animate-spin" /> : <Send size={14} />} Enviar pro Olist ({selectedIds.size})
             </Button>
             <Button variant="danger" onClick={onDelete} disabled={selection.deleting}>
               {selection.deleting ? <Loader2 size={14} className="animate-spin" /> : <Trash2 size={14} />} Excluir ({selectedIds.size})
@@ -272,6 +289,50 @@ export function ProductsWorklist({
           {bling.exportLog.length > 0 && (
             <ul className="mt-2 max-h-48 space-y-0.5 overflow-y-auto text-xs">
               {bling.exportLog.map((r, i) => (
+                <li key={i} style={{ color: r.ok ? "var(--ok)" : "var(--danger)" }}>
+                  {r.ok ? "✓" : "✗"} <span className="font-medium">{r.name}</span>
+                  {r.ok ? (
+                    <span style={{ color: "var(--muted)" }}> — {r.action === "created" ? "criado" : r.action === "updated" ? "atualizado" : "pulado"}</span>
+                  ) : (
+                    <span className="break-words"> — {r.error}</span>
+                  )}
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      )}
+      {/* Faixa de feedback do Olist (segunda faixa, mesmo padrao da do Bling) */}
+      {olist.bulkMsg && (
+        <p
+          className="border-b px-4 py-2 text-xs font-semibold"
+          style={{
+            borderColor: olist.bulkMsgType === "ok" ? "var(--ok)" : olist.bulkMsgType === "err" ? "var(--danger)" : "var(--line)",
+            background:
+              olist.bulkMsgType === "ok"
+                ? "color-mix(in srgb, var(--ok) 12%, transparent)"
+                : olist.bulkMsgType === "err"
+                  ? "color-mix(in srgb, var(--danger) 12%, transparent)"
+                  : "var(--panel)",
+            color: olist.bulkMsgType === "ok" ? "var(--ok)" : olist.bulkMsgType === "err" ? "var(--danger)" : "var(--ink)"
+          }}
+        >
+          {olist.bulkMsg}
+        </p>
+      )}
+      {/* Progresso + log ao vivo do Olist (mesmo markup da faixa do Bling) */}
+      {olist.exportProgress && (
+        <div className="border-b px-4 py-2" style={{ borderColor: "var(--line)", background: "var(--panel)" }}>
+          <div className="flex items-center justify-between text-xs font-semibold" style={{ color: "var(--ink)" }}>
+            <span>{olist.exporting ? "Enviando pro Olist..." : "Envio concluído"}</span>
+            <span>{olist.exportProgress.done}/{olist.exportProgress.total}</span>
+          </div>
+          <div className="mt-1 h-1.5 w-full overflow-hidden rounded-full" style={{ background: "var(--line)" }}>
+            <div className="h-full transition-all" style={{ width: `${olist.exportProgress.total ? (olist.exportProgress.done / olist.exportProgress.total) * 100 : 0}%`, background: "var(--neon)" }} />
+          </div>
+          {olist.exportLog.length > 0 && (
+            <ul className="mt-2 max-h-48 space-y-0.5 overflow-y-auto text-xs">
+              {olist.exportLog.map((r, i) => (
                 <li key={i} style={{ color: r.ok ? "var(--ok)" : "var(--danger)" }}>
                   {r.ok ? "✓" : "✗"} <span className="font-medium">{r.name}</span>
                   {r.ok ? (
@@ -480,6 +541,30 @@ export function ProductsWorklist({
         confirmLabel="Conectar"
         onConfirm={() => { setNotConnectedOpen(false); window.location.href = "/api/bling/oauth/start"; }}
         onCancel={() => setNotConnectedOpen(false)}
+      />
+
+      {/* Confirmacao de envio pro Olist */}
+      <ConfirmDialog
+        open={sendOlistState.open}
+        title="Enviar pro Olist"
+        description={
+          <span style={{ whiteSpace: "pre-line" }}>
+            {`Enviar ${sendOlistState.eligible} produto(s) pro Olist? Cria os novos e ATUALIZA os existentes (mesmo SKU), com as imagens aprovadas.${sendOlistState.ignored ? `\n\n${sendOlistState.ignored} selecionado(s) ainda não estão prontos e serão ignorados.` : ""}`}
+          </span>
+        }
+        confirmLabel="Enviar"
+        onConfirm={() => { sendOlistState.resolve?.(true); setSendOlistState({ open: false, eligible: 0, ignored: 0, resolve: null }); }}
+        onCancel={() => { sendOlistState.resolve?.(false); setSendOlistState({ open: false, eligible: 0, ignored: 0, resolve: null }); }}
+      />
+
+      {/* Olist nao conectado */}
+      <ConfirmDialog
+        open={olistNotConnectedOpen}
+        title="Conectar o Olist"
+        description="Olist não está conectado. Abrir a conexão agora?"
+        confirmLabel="Conectar"
+        onConfirm={() => { setOlistNotConnectedOpen(false); window.location.href = "/api/olist/oauth/start"; }}
+        onCancel={() => setOlistNotConnectedOpen(false)}
       />
     </div>
   );
