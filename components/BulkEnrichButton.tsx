@@ -3,6 +3,7 @@
 import { useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Loader2, Wand2 } from "lucide-react";
+import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { Button } from "@/components/ui";
 
 interface QueueItem {
@@ -20,18 +21,19 @@ export function BulkEnrichButton({ products }: { products: QueueItem[] }) {
   const [applied, setApplied] = useState(0);
   const [current, setCurrent] = useState("");
   const [message, setMessage] = useState("");
+  const [confirmOpen, setConfirmOpen] = useState(false);
   const stopRef = useRef(false);
 
-  async function run() {
+  function askConfirm() {
     if (!products.length) {
       setMessage("Nenhum produto no projeto.");
       return;
     }
-    const ok = window.confirm(
-      `Preencher dados faltantes de ${products.length} produto(s)? O que vier do anuncio entra direto; o que faltar a IA estima (marcado como estimado). Nao sobrescreve o que ja esta preenchido.`
-    );
-    if (!ok) return;
+    setConfirmOpen(true);
+  }
 
+  async function run() {
+    setConfirmOpen(false);
     stopRef.current = false;
     setRunning(true);
     setDone(0);
@@ -68,7 +70,7 @@ export function BulkEnrichButton({ products }: { products: QueueItem[] }) {
     setMessage(
       stopRef.current
         ? `Interrompido. ${total} campo(s) preenchido(s).`
-        : `Concluido ✔ ${total} campo(s) preenchido(s) em ${products.length} produto(s).`
+        : `Concluído ✔ ${total} campo(s) preenchido(s) em ${products.length} produto(s).`
     );
     router.refresh();
   }
@@ -76,7 +78,7 @@ export function BulkEnrichButton({ products }: { products: QueueItem[] }) {
   return (
     <div className="flex flex-col items-start gap-1">
       {!running ? (
-        <Button type="button" variant="secondary" onClick={run}>
+        <Button type="button" variant="secondary" onClick={askConfirm}>
           <Wand2 size={15} /> Preencher dados faltantes (lote)
         </Button>
       ) : (
@@ -92,6 +94,14 @@ export function BulkEnrichButton({ products }: { products: QueueItem[] }) {
       )}
       <p className="text-xs" style={{ color: "var(--muted)" }}>Completa peso, medidas, NCM, marca e GTIN vazios. Estimativas da IA entram marcadas; revise antes de exportar.</p>
       {message && <p className="text-xs font-medium" style={{ color: "var(--ok)" }}>{message}</p>}
+      <ConfirmDialog
+        open={confirmOpen}
+        title="Preencher dados faltantes"
+        description={`Preencher dados faltantes de ${products.length} produto(s)? O que vier do anúncio entra direto; o que faltar a IA estima (marcado como estimado). Não sobrescreve o que já está preenchido.`}
+        confirmLabel="Preencher"
+        onConfirm={run}
+        onCancel={() => setConfirmOpen(false)}
+      />
     </div>
   );
 }
