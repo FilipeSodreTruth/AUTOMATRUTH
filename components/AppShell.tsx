@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { BarChart3, Bot, Boxes, FileSpreadsheet, FolderKanban, HelpCircle, LayoutDashboard, Link2, LogOut, Rocket, Search, Settings, Tags } from "lucide-react";
+import { BarChart3, Bot, Boxes, Cable, FileSpreadsheet, FolderKanban, HelpCircle, LayoutDashboard, Link2, LogOut, Rocket, Search, Settings, Tags } from "lucide-react";
 import { ThemeToggle } from "@/components/ThemeToggle";
 
 type NavItem = { href: string; label: string; icon: typeof FolderKanban };
@@ -20,7 +20,8 @@ const navGroups: Array<{ title: string | null; items: NavItem[] }> = [
     title: "Conexões",
     items: [
       { href: "/robo", label: "Robô de fotos", icon: Bot },
-      { href: "/bling", label: "Bling", icon: Link2 }
+      { href: "/bling", label: "Bling", icon: Link2 },
+      { href: "/olist", label: "Olist", icon: Cable }
     ]
   },
   {

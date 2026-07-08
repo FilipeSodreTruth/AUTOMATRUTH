@@ -19,7 +19,10 @@ interface Status {
 // Painel de conexao do Olist (Tiny) por projeto. Ao contrario do Bling, NAO existe
 // app da empresa: o app OAuth e criado na conta Tiny de cada cliente, entao SEMPRE
 // exige clientId/secret proprios. Sem projectId -> projeto atual (cookie).
-export function OlistProjectPanel({ collapsible = false, projectId }: { collapsible?: boolean; projectId?: string }) {
+// showCredentials=false (operador comum): esconde o form/instrucoes de Client ID/Secret
+// (setup tecnico, so admin) e mostra apenas o status + Conectar/Reconectar quando ja
+// configurado — mesmo padrao do showOwnApp do BlingProjectPanel.
+export function OlistProjectPanel({ collapsible = false, projectId, showCredentials = true }: { collapsible?: boolean; projectId?: string; showCredentials?: boolean }) {
   const qs = projectId ? `?projectId=${encodeURIComponent(projectId)}` : "";
   const [open, setOpen] = useState(!collapsible);
   const [status, setStatus] = useState<Status | null>(null);
@@ -145,6 +148,34 @@ export function OlistProjectPanel({ collapsible = false, projectId }: { collapsi
             </div>
           )}
 
+          {!showCredentials ? (
+            <div className="mt-3">
+              {status?.configured ? (
+                <div className="flex flex-wrap items-center gap-2">
+                  <a
+                    href={`/api/olist/oauth/start${qs}`}
+                    className="focus-ring inline-flex h-10 items-center gap-2 rounded-md px-4 text-sm font-medium transition hover:brightness-110"
+                    style={{ background: "var(--neon)", color: "#000" }}
+                  >
+                    <Link2 size={15} /> {status.connected ? "Reconectar" : "Conectar"}
+                  </a>
+                  {status?.connected && (
+                    <Button variant="ghost" onClick={disconnect} disabled={busy}>
+                      Desconectar
+                    </Button>
+                  )}
+                </div>
+              ) : (
+                <p className="text-sm" style={{ color: "var(--muted)" }}>
+                  Peça a um administrador para configurar as credenciais do Olist.
+                </p>
+              )}
+              {message && (
+                <p className="mt-2 text-sm font-medium" style={{ color: message.type === "ok" ? "var(--ok)" : "var(--danger)" }}>{message.text}</p>
+              )}
+            </div>
+          ) : (
+            <>
           <ol className="mb-3 mt-3 list-decimal space-y-1 pl-5 text-sm" style={{ color: "var(--muted)" }}>
             <li>
               Na conta Tiny do cliente, acesse <strong>Configuracoes &gt; Aplicativos</strong> e crie um novo aplicativo.
@@ -196,6 +227,8 @@ export function OlistProjectPanel({ collapsible = false, projectId }: { collapsi
           <p className="mt-2 text-xs" style={{ color: "var(--muted)" }}>O token renova sozinho depois de conectar (o refresh expira em ~24h sem uso).</p>
           {message && (
             <p className="mt-2 text-sm font-medium" style={{ color: message.type === "ok" ? "var(--ok)" : "var(--danger)" }}>{message.text}</p>
+          )}
+            </>
           )}
         </>
       )}
