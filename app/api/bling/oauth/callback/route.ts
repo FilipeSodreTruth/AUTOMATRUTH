@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { verifyToken } from "@/lib/auth-token";
 import { exchangeBlingAuthorizationCode, fetchBlingAccountName } from "@/lib/bling-client";
 
 export const dynamic = "force-dynamic";
@@ -6,19 +7,23 @@ export const dynamic = "force-dynamic";
 export async function GET(request: Request) {
   const { searchParams } = new URL(request.url);
   const code = searchParams.get("code");
-  const state = searchParams.get("state") || ""; // projectId
+  const state = searchParams.get("state") || ""; // token assinado carregando o projectId
   const oauthError = searchParams.get("error");
 
   if (oauthError) {
     return htmlResponse(`<h2>Autorizacao negada pelo Bling</h2><p>${escapeHtml(oauthError)}</p>`, 400);
   }
-  if (!code || !state) {
-    return htmlResponse("<h2>Codigo/projeto ausente</h2><p>Abra /api/bling/oauth/start (logado, com um projeto aberto) para iniciar a conexao.</p>", 400);
+  // Rota publica: o projectId vem de um state ASSINADO (HMAC + expiracao) emitido
+  // no /start. State cru/forjado/expirado e rejeitado aqui.
+  const statePayload = await verifyToken(state);
+  const projectId = statePayload?.scope === "oauth_state" ? statePayload.projectId || "" : "";
+  if (!code || !projectId) {
+    return htmlResponse("<h2>Codigo/state invalido ou expirado</h2><p>Abra /api/bling/oauth/start (logado, com um projeto aberto) para iniciar a conexao.</p>", 400);
   }
 
   try {
-    await exchangeBlingAuthorizationCode(code, state);
-    const accountName = await fetchBlingAccountName(state);
+    await exchangeBlingAuthorizationCode(code, projectId);
+    const accountName = await fetchBlingAccountName(projectId);
     const conta = accountName ? `<p>Conta vinculada: <b>${escapeHtml(accountName)}</b></p>` : "";
     return htmlResponse(
       `<h2>Bling conectado com sucesso ✔</h2>

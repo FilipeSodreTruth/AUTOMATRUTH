@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { signToken } from "@/lib/auth-token";
 import { buildOlistAuthorizationUrl, getOlistCredentials } from "@/lib/olist-client";
 import { resolveAccessibleProject } from "@/lib/project-context";
 import { getSessionUser } from "@/lib/session";
@@ -19,5 +20,8 @@ export async function GET(request: Request) {
   } catch (e) {
     return NextResponse.json({ ok: false, error: e instanceof Error ? e.message : "App Olist nao configurado." }, { status: 400 });
   }
-  return NextResponse.redirect(buildOlistAuthorizationUrl(clientId, project.id));
+  // state ASSINADO (HMAC + expiracao de 10min): o callback e publico, entao um
+  // state forjado com projectId arbitrario gravaria tokens em projeto alheio.
+  const state = await signToken({ scope: "oauth_state", projectId: project.id, exp: Math.floor(Date.now() / 1000) + 600 });
+  return NextResponse.redirect(buildOlistAuthorizationUrl(clientId, state));
 }
