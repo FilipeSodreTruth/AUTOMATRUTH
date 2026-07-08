@@ -8,6 +8,10 @@
 //   npx tsx scripts/backfill-paid-image-log.ts --dry     (conferir antes)
 //   npx tsx scripts/backfill-paid-image-log.ts
 //   (opcional) --model gpt-image-1.5 --quality medium
+//   (recomendado) --before <ISO> : importa so o historico ANTERIOR ao deploy
+//     (ProductImage.createdAt < corte). Sem esse corte, slots gerados pelo worker
+//     novo entre o deploy e o backfill sao contados em DOBRO (linha do worker +
+//     linha do backfill vinda do ProductImage). Use o timestamp do deploy.
 import { prisma } from "../lib/prisma";
 import { estimateImageUsd } from "../lib/image-cost";
 import { TEXT_SLOTS } from "../lib/image-roles";
@@ -26,8 +30,26 @@ async function main() {
   const dry = process.argv.includes("--dry");
   const costUsd = estimateImageUsd(model, quality, true);
 
+  const beforeRaw = arg("before");
+  let beforeDate: Date | undefined;
+  if (beforeRaw !== undefined) {
+    beforeDate = new Date(beforeRaw);
+    if (isNaN(beforeDate.getTime())) {
+      console.error(`--before invalido: "${beforeRaw}". Use uma data ISO valida (ex: 2026-07-08T12:00:00Z).`);
+      process.exit(1);
+    }
+  } else {
+    console.warn(
+      "AVISO: sem --before, imagens geradas DEPOIS que o worker novo entrou no ar podem ser contadas em DOBRO (linha do worker + linha do backfill). Recomendado: --before <timestamp do deploy>."
+    );
+  }
+
   const images = await prisma.productImage.findMany({
-    where: { slot: { in: [...TEXT_SLOTS] }, status: { in: PAID_STATUS } },
+    where: {
+      slot: { in: [...TEXT_SLOTS] },
+      status: { in: PAID_STATUS },
+      ...(beforeDate ? { createdAt: { lt: beforeDate } } : {}),
+    },
     select: {
       id: true, slot: true, tokensTotal: true, tokensInput: true, tokensOutput: true, createdAt: true,
       productReview: {
@@ -65,7 +87,8 @@ async function main() {
     })
   );
 
-  console.log(`Imagens pagas encontradas no ProductImage: ${data.length} (custo estimado por img: $${costUsd.toFixed(3)})`);
+  const corte = beforeDate ? ` (corte --before ${beforeDate.toISOString()})` : " (sem corte --before)";
+  console.log(`Imagens pagas encontradas no ProductImage: ${data.length}${corte} (custo estimado por img: $${costUsd.toFixed(3)})`);
   if (dry) {
     console.log("(dry) nada gravado. Rode sem --dry para importar.");
     return;
