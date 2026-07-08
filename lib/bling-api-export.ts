@@ -1,68 +1,17 @@
-import { AiGeneration, MercadoLivreCandidate, ProductImage, ProductReview, ReviewDecision } from "@prisma/client";
 import { normalizeDescriptionHtml } from "@/lib/ai-copy";
 import { fromJsonString } from "@/lib/json";
+import {
+  ExportProduct,
+  approvedImageLinks,
+  firstFilled,
+  productFacts,
+  resolveImageLinks,
+  variationAttribute
+} from "@/lib/erp-export-shared";
 
-export type ExportProduct = ProductReview & {
-  aiGenerations: AiGeneration[];
-  decisions: ReviewDecision[];
-  candidates: MercadoLivreCandidate[];
-  images: ProductImage[];
-};
-
-// Ordem dos slots para a foto de capa ser sempre a de fundo branco.
-const SLOT_ORDER = ["1-fundo-branco", "2-especificacoes", "3-avaliacoes", "4-ambientada"];
-
-// Imagens APROVADAS do produto, como links externos para o Bling (capa primeiro).
-export function approvedImageLinks(images: ProductImage[]): string[] {
-  return [...(images || [])]
-    .filter((img) => img.status === "approved" && img.publicUrl)
-    .sort((a, b) => slotIndex(a.slot) - slotIndex(b.slot))
-    .map((img) => img.publicUrl as string);
-}
-
-function slotIndex(slot: string) {
-  const i = SLOT_ORDER.indexOf(slot);
-  return i === -1 ? 99 : i;
-}
-
-// "0,750 kg" / "1.234,56" / 12.5 -> numero. Vazio/zero -> undefined.
-function brNumber(value: unknown): number | undefined {
-  if (typeof value === "number") return Number.isFinite(value) && value > 0 ? value : undefined;
-  let text = String(value ?? "").replace(/[^\d.,-]/g, "").trim();
-  if (!text) return undefined;
-  if (text.includes(".") && text.includes(",")) text = text.replace(/\./g, "").replace(",", ".");
-  else if (text.includes(",")) text = text.replace(",", ".");
-  const n = Number(text);
-  return Number.isFinite(n) && n > 0 ? n : undefined;
-}
-
-function firstFilled(...values: unknown[]) {
-  for (const value of values) {
-    if (value !== null && value !== undefined && String(value).trim() !== "") return value;
-  }
-  return null;
-}
-
-// Nome ja no formato de atributos do Bling? Ex.: "Cor:Preto;Tamanho:P".
-function isAttributeFormat(value: unknown) {
-  return /^[^:;]{1,20}:[^:;]+(;[^:;]{1,20}:[^:;]+)*$/.test(String(value ?? "").trim());
-}
-
-function nameDiffFromParent(name: unknown, parentName: string) {
-  const variation = String(name ?? "").trim();
-  const parent = String(parentName ?? "").trim();
-  if (!variation || !parent) return variation;
-  let index = 0;
-  while (index < variation.length && index < parent.length && variation[index].toLowerCase() === parent[index].toLowerCase()) index++;
-  if (index < parent.length * 0.6) return variation;
-  const diff = variation.slice(index).replace(/^[\s\-–—:;,.]+/, "").trim();
-  return diff || variation;
-}
-
-function variationAttribute(name: unknown, parentName: string) {
-  const raw = isAttributeFormat(name) ? String(name).trim() : `Modelo:${nameDiffFromParent(name, parentName)}`;
-  return raw.replace(/\s+/g, " ").trim();
-}
+// Re-export para nao quebrar imports existentes (rotas/CSV) que apontam para este modulo.
+export { approvedImageLinks };
+export type { ExportProduct };
 
 interface SharedFields {
   preco?: number;
@@ -73,29 +22,20 @@ interface SharedFields {
   tributacao?: { ncm: string };
 }
 
-// Campos de medida/identificacao comuns ao produto e a cada variacao.
+// Campos de medida/identificacao comuns ao produto e a cada variacao, no formato
+// aninhado do Bling. Adaptador fino sobre productFacts (fatos neutros).
 function sharedFields(product: ExportProduct, fallbackPrice: unknown): SharedFields {
-  const sheet = fromJsonString<Record<string, any>>(product.rawSpreadsheetData, {});
+  const facts = productFacts(product, fallbackPrice);
   const out: SharedFields = {};
 
-  const preco = brNumber(firstFilled(product.price, sheet["Preço"], sheet.Preco, fallbackPrice));
-  if (preco) out.preco = preco;
-
-  const gtin = String(firstFilled(product.gtin, sheet["GTIN/EAN (Código de Barras)"], sheet.GTIN) ?? "").replace(/\D/g, "");
-  if (gtin) out.gtin = gtin;
-
-  const pl = brNumber(firstFilled(sheet["Peso líquido (Kg)"], sheet.PesoLiquido));
-  if (pl) out.pesoLiquido = pl;
-  const pb = brNumber(firstFilled(sheet["Peso bruto (Kg)"], sheet.PesoBruto, pl));
-  if (pb) out.pesoBruto = pb;
-
-  const largura = brNumber(firstFilled(sheet["Largura do Produto Embalado(cm)"], sheet.Largura));
-  const altura = brNumber(firstFilled(sheet["Altura do Produto Embalado(cm)"], sheet.Altura));
-  const profundidade = brNumber(firstFilled(sheet["Profundidade do produto Embalado(cm)"], sheet.Profundidade, sheet.Comprimento));
-  if (largura || altura || profundidade) out.dimensoes = { largura, altura, profundidade };
-
-  const ncm = String(firstFilled(product.ncm, sheet.NCM) ?? "").replace(/\D/g, "");
-  if (ncm.length >= 8) out.tributacao = { ncm: ncm.slice(0, 8) };
+  if (facts.preco !== undefined) out.preco = facts.preco;
+  if (facts.gtin !== undefined) out.gtin = facts.gtin;
+  if (facts.pesoLiquido !== undefined) out.pesoLiquido = facts.pesoLiquido;
+  if (facts.pesoBruto !== undefined) out.pesoBruto = facts.pesoBruto;
+  if (facts.largura || facts.altura || facts.profundidade) {
+    out.dimensoes = { largura: facts.largura, altura: facts.altura, profundidade: facts.profundidade };
+  }
+  if (facts.ncm !== undefined) out.tributacao = { ncm: facts.ncm };
 
   return out;
 }
@@ -135,8 +75,7 @@ export function buildBlingProductPayload(parent: ExportProduct, variations: Expo
   const html = ai?.descriptionHtml ? normalizeDescriptionHtml(ai.descriptionHtml) : needsReview ? REVIEW_HTML : "";
   const marca = String(firstFilled(parent.brand, sheet["Marca do produto"], sheet.Marca) ?? "").trim();
   // Fotos proprias ("Ja tenho minhas fotos") tem prioridade; senao, as aprovadas da IA.
-  const own = fromJsonString<string[]>(parent.ownImages, []).filter((u) => typeof u === "string" && u.trim());
-  const links = own.length ? own : approvedImageLinks(parent.images);
+  const links = resolveImageLinks(parent);
 
   const payload: BlingProductPayload = {
     nome: title,
@@ -161,8 +100,7 @@ export function buildBlingProductPayload(parent: ExportProduct, variations: Expo
         : "";
       // Imagens da variacao: as proprias (fotos proprias > IA aprovadas); se a
       // variacao nao tiver foto, herda as do pai. Antes a variacao ia SEM imagem.
-      const childOwn = fromJsonString<string[]>(child.ownImages, []).filter((u) => typeof u === "string" && u.trim());
-      const childLinks = childOwn.length ? childOwn : approvedImageLinks(child.images);
+      const childLinks = resolveImageLinks(child);
       const variationLinks = childLinks.length ? childLinks : links;
       return {
         nome: title,
