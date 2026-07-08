@@ -24,6 +24,7 @@ import { candidateImageUrls } from "@/lib/candidate-media";
 import { fromJsonString } from "@/lib/json";
 import { resolveCandidateMainLink } from "@/lib/ml-links";
 import { productStatusLabel } from "@/lib/utils";
+import { getProductQueue } from "@/lib/product-queue";
 import { prisma } from "@/lib/prisma";
 
 export default async function ProductReviewPage({ params }: { params: Promise<{ id: string }> }) {
@@ -67,32 +68,8 @@ export default async function ProductReviewPage({ params }: { params: Promise<{ 
   const selectedCandidate = linkedCandidate ?? product.candidates[0];
   // Navegacao prev/next: mesma regra do dashboard. Pais + simples, e as variacoes
   // SO dos pais que nao clonam ("Clonar dados do pai" = Nao), em ordem da planilha.
-  const navWhere = product.projectId ? { projectId: product.projectId } : {};
-  const navBase = await prisma.productReview.findMany({
-    where: { ...navWhere, relationType: { not: "variation" } },
-    orderBy: { createdAt: "asc" },
-    select: { id: true, status: true, sku: true, relationType: true, cloneParentData: true }
-  });
-  const navNonCloningSkus = navBase
-    .filter((p) => p.relationType === "parent" && !p.cloneParentData && p.sku)
-    .map((p) => p.sku as string);
-  const navVariations = navNonCloningSkus.length
-    ? await prisma.productReview.findMany({
-        where: { ...navWhere, relationType: "variation", parentSku: { in: navNonCloningSkus } },
-        orderBy: { createdAt: "asc" },
-        select: { id: true, status: true, parentSku: true }
-      })
-    : [];
-  const navVarsByParent = new Map<string, typeof navVariations>();
-  for (const v of navVariations) {
-    if (!v.parentSku) continue;
-    navVarsByParent.set(v.parentSku, [...(navVarsByParent.get(v.parentSku) ?? []), v]);
-  }
-  const allProducts = navBase.flatMap((p) =>
-    p.relationType === "parent" && p.sku && navVarsByParent.has(p.sku)
-      ? [{ id: p.id, status: p.status }, ...(navVarsByParent.get(p.sku) ?? []).map((v) => ({ id: v.id, status: v.status }))]
-      : [{ id: p.id, status: p.status }]
-  );
+  const queue = product.projectId ? await getProductQueue(product.projectId) : [];
+  const allProducts = queue.map((p) => ({ id: p.id, status: p.status }));
   const currentIndex = allProducts.findIndex((item) => item.id === product.id);
   const pendingCount = allProducts.filter((item) => item.status === "pending_review").length;
   const isPendingProduct = ["pending_review", "reviewing"].includes(product.status);
