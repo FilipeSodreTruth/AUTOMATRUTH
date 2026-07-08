@@ -4,9 +4,12 @@ import { AuditLogPanel } from "@/components/AuditLogPanel";
 import { BlingProjectPanel } from "@/components/BlingProjectPanel";
 import { IntegrationsPanel } from "@/components/IntegrationsPanel";
 import { Kicker } from "@/components/hud";
+import { ResetProductsButton } from "@/components/settings/ResetProductsButton";
 import { SettingsForm } from "@/components/SettingsForm";
 import { TeamsPanel } from "@/components/TeamsPanel";
+import { Card } from "@/components/ui";
 import { UsersPanel } from "@/components/UsersPanel";
+import { getCurrentProject } from "@/lib/project-context";
 import { prisma } from "@/lib/prisma";
 import { getSessionUser, isAdmin } from "@/lib/session";
 
@@ -15,6 +18,7 @@ export default async function SettingsPage() {
   if (!user) redirect("/login");
 
   const setting = await prisma.setting.upsert({ where: { id: "default" }, create: { id: "default" }, update: {} });
+  const project = await getCurrentProject(user);
   const users = isAdmin(user)
     ? await prisma.user.findMany({
         orderBy: { createdAt: "asc" },
@@ -77,6 +81,12 @@ export default async function SettingsPage() {
           />
         )}
         <SettingsForm setting={setting} />
+        {isAdmin(user) && project && (
+          <Card className="p-5">
+            <h2 className="mb-2 text-base font-semibold" style={{ color: "var(--ink)" }}>Zona de perigo</h2>
+            <ResetProductsButton projectName={project.name} />
+          </Card>
+        )}
       </div>
     </AppShell>
   );
