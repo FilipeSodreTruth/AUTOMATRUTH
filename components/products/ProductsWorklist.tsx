@@ -1,0 +1,437 @@
+"use client";
+
+import Link from "next/link";
+import { useMemo, useState } from "react";
+import { ArrowDownUp, Download, ImageOff, Loader2, Pencil, Send, Trash2, X } from "lucide-react";
+import { Chip } from "@/components/hud";
+import { Button, LinkButton, Select } from "@/components/ui";
+import { CollapsibleSection } from "@/components/CollapsibleSection";
+import { ConfirmDialog } from "@/components/ConfirmDialog";
+import { BlingTagInput } from "@/components/BlingTagInput";
+import { BulkEnrichButton } from "@/components/BulkEnrichButton";
+import { RelookupButton } from "@/components/RelookupButton";
+import { TextEditModal } from "@/components/products/TextEditModal";
+import { useProductSelection } from "@/components/products/useProductSelection";
+import { useBlingExport } from "@/components/products/useBlingExport";
+import { OPERATOR_FILTERS, imageCategory, matchesFilter, statusHumano } from "@/lib/product-status-humano";
+import type { QueueProduct } from "@/lib/product-queue";
+import { fromJsonString } from "@/lib/json";
+import { scorePercent } from "@/components/Badges";
+
+// Filtro por estado das imagens (só admin). Mesmas 6 opções do grid antigo.
+const IMG_FILTERS = ["all", "gerada", "review", "approved", "none", "own"] as const;
+
+function imageMatches(product: QueueProduct, filter: string) {
+  if (filter === "all") return true;
+  const c = imageCategory(product);
+  if (filter === "gerada") return c === "review" || c === "approved" || c === "generating";
+  if (filter === "review") return c === "review";
+  if (filter === "approved") return c === "approved";
+  if (filter === "none") return c === "none";
+  if (filter === "own") return c === "own";
+  return true;
+}
+
+// Ordem por status (só admin). Copiada de DashboardProductGrid.tsx:774-781.
+function statusOrderRank(status: string) {
+  if (["confirmed", "manual_source", "visual_reference", "partial_reference"].includes(status)) return 1;
+  if (["ai_pending", "ai_generated", "ai_approved", "ready_to_export", "exported", "ai_rejected"].includes(status)) return 2;
+  if (["ignored_ml", "variation_no_ml"].includes(status)) return 3;
+  if (["pending_review", "reviewing"].includes(status)) return 4;
+  if (status === "prohibited") return 5;
+  return 4;
+}
+
+// Tooltip do aviso de confianca. Copiada de DashboardProductGrid.tsx:784-807.
+function confidenceReason(product: QueueProduct) {
+  const candidate = product.decisions?.[0]?.candidate ?? product.candidates?.[0];
+  const conflicts = fromJsonString<string[]>(candidate?.conflicts, []);
+  const warnings = fromJsonString<string[]>(candidate?.warnings, []);
+  const lines: string[] = [];
+  if (product.scoreChosen !== null && product.scoreChosen !== undefined) {
+    lines.push(`Score de similaridade: ${scorePercent(product.scoreChosen)}%`);
+  }
+  for (const conflict of Array.isArray(conflicts) ? conflicts : []) lines.push(`Conflito: ${reasonLabel(conflict)}`);
+  for (const warning of Array.isArray(warnings) ? warnings : []) lines.push(`Alerta: ${reasonLabel(warning)}`);
+  if (lines.length <= 1 && scorePercent(product.scoreChosen) < 65) {
+    lines.push("Nenhum candidato suficientemente parecido com o nome da planilha.");
+  }
+  return lines.join("\n") || "Sem detalhes registrados.";
+}
+
+function reasonLabel(code: string) {
+  const labels: Record<string, string> = {
+    marca_conflitante: "marca da planilha diferente da marca do anuncio",
+    gtin_conflitante: "GTIN da planilha diferente do GTIN do anuncio",
+    nome_com_baixa_similaridade: "titulo do anuncio pouco parecido com o nome da planilha"
+  };
+  return labels[code] ?? code;
+}
+
+export function ProductsWorklist({
+  products,
+  isAdmin,
+  initialFilter,
+  initialImgFilter,
+  projectId,
+  blingTag
+}: {
+  products: QueueProduct[];
+  isAdmin: boolean;
+  initialFilter: string;
+  initialImgFilter: string;
+  projectId: string;
+  blingTag: string;
+}) {
+  const [filter, setFilter] = useState(initialFilter || "todos");
+  const [imgFilter, setImgFilter] = useState<string>(
+    (IMG_FILTERS as readonly string[]).includes(initialImgFilter) ? initialImgFilter : "all"
+  );
+  const [statusSort, setStatusSort] = useState<"none" | "asc" | "desc">("none");
+  const [statusOverrides, setStatusOverrides] = useState<Record<string, string>>({});
+  const [cloneOverrides, setCloneOverrides] = useState<Record<string, boolean>>({});
+  const [activeModalId, setActiveModalId] = useState<string | null>(null);
+
+  const selection = useProductSelection();
+  const bling = useBlingExport(products.map((p) => ({ id: p.id, originalName: p.originalName })));
+
+  // Confirmacoes via ConfirmDialog (o hook delega a decisao ao caller).
+  const [deleteState, setDeleteState] = useState<{ open: boolean; count: number; run: (() => void) | null }>({ open: false, count: 0, run: null });
+  const [sendState, setSendState] = useState<{ open: boolean; eligible: number; ignored: number; resolve: ((v: boolean) => void) | null }>({ open: false, eligible: 0, ignored: 0, resolve: null });
+  const [notConnectedOpen, setNotConnectedOpen] = useState(false);
+
+  // Produto com status efetivo (override do modal) para o statusHumano refletir mudancas.
+  function withEffectiveStatus(p: QueueProduct): QueueProduct {
+    const override = statusOverrides[p.id];
+    const exportedNow = bling.exportedNow.has(p.id);
+    if (!override && !exportedNow) return p;
+    return {
+      ...p,
+      status: override ?? p.status,
+      blingExportedAt: exportedNow ? (p.blingExportedAt ?? new Date()) : p.blingExportedAt
+    };
+  }
+
+  const visible = useMemo(() => {
+    const filtered = products.filter((p) => {
+      const eff = withEffectiveStatus(p);
+      if (!matchesFilter(eff, filter)) return false;
+      if (imgFilter !== "all" && !imageMatches(p, imgFilter)) return false;
+      return true;
+    });
+    if (statusSort === "none") return filtered;
+    return [...filtered].sort((a, b) => {
+      const ra = statusOrderRank(statusOverrides[a.id] ?? a.status);
+      const rb = statusOrderRank(statusOverrides[b.id] ?? b.status);
+      return statusSort === "asc" ? ra - rb : rb - ra;
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [products, filter, imgFilter, statusSort, statusOverrides, bling.exportedNow]);
+
+  const selectedIds = selection.selectedIds;
+
+  async function toggleClone(productId: string, next: boolean) {
+    setCloneOverrides((prev) => ({ ...prev, [productId]: next }));
+    const res = await fetch(`/api/products/${productId}/clone-parent`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ cloneParentData: next })
+    });
+    if (!res.ok) setCloneOverrides((prev) => ({ ...prev, [productId]: !next }));
+  }
+
+  function onDelete() {
+    void selection.deleteSelected({
+      onConfirmNeeded: (count, run) => setDeleteState({ open: true, count, run })
+    });
+  }
+
+  function onSend() {
+    void bling.sendToBling([...selectedIds], {
+      confirm: ({ eligible, ignored }) =>
+        new Promise<boolean>((resolve) => setSendState({ open: true, eligible, ignored, resolve })),
+      onNotConnected: () => setNotConnectedOpen(true)
+    });
+  }
+
+  const modalProduct = activeModalId ? products.find((p) => p.id === activeModalId) ?? null : null;
+
+  return (
+    <div className="overflow-hidden rounded-[14px] border shadow-soft" style={{ borderColor: "var(--line)", background: "var(--panel)" }}>
+      {/* Barra superior: filtro unico + contador (+ extras de admin) */}
+      <div className="flex flex-wrap items-center gap-2 border-b px-4 py-2.5" style={{ borderColor: "var(--line)" }}>
+        <Select value={filter} onChange={(e) => setFilter(e.target.value)} className="h-9 w-auto">
+          {OPERATOR_FILTERS.map(([value, label]) => (
+            <option key={value} value={value}>{label}</option>
+          ))}
+        </Select>
+        <span className="text-xs" style={{ color: "var(--muted)" }}>{visible.length} produto(s)</span>
+        {imgFilter === "review" && (
+          <span className="inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-xs font-semibold" style={{ borderColor: "color-mix(in srgb, var(--warn) 30%, transparent)", background: "color-mix(in srgb, var(--warn) 12%, transparent)", color: "var(--warn)" }}>
+            Fotos para aprovar
+            <button type="button" onClick={() => setImgFilter("all")} className="ml-0.5 hover:opacity-70" aria-label="Limpar filtro de fotos">
+              <X size={12} />
+            </button>
+          </span>
+        )}
+        {isAdmin && (
+          <>
+            <span className="ml-2 text-xs font-medium" style={{ color: "var(--muted)" }}>Imagens:</span>
+            <Select value={imgFilter} onChange={(e) => setImgFilter(e.target.value)} className="h-9 w-auto text-xs">
+              <option value="all">Todas</option>
+              <option value="gerada">Com IA gerada</option>
+              <option value="review">IA a revisar</option>
+              <option value="approved">IA aprovada (4/4)</option>
+              <option value="none">Sem imagem</option>
+              <option value="own">Minhas fotos</option>
+            </Select>
+            <button
+              type="button"
+              className={`inline-flex items-center gap-1 rounded-md px-1.5 py-1 text-xs uppercase ${statusSort !== "none" ? "text-[color:var(--green-text)]" : "text-[color:var(--muted)] hover:text-[color:var(--ink)]"}`}
+              title="Ordenar por status"
+              onClick={() => setStatusSort((v) => (v === "none" ? "asc" : v === "asc" ? "desc" : "none"))}
+            >
+              Status <ArrowDownUp size={13} />
+            </button>
+          </>
+        )}
+        {selectedIds.size > 0 && (
+          <div className="ml-auto flex flex-wrap items-center gap-2">
+            <span className="text-xs font-medium" style={{ color: "var(--muted)" }}>{selectedIds.size} selecionado(s)</span>
+            <button type="button" onClick={() => selection.clear()} className="text-xs hover:underline" style={{ color: "var(--muted)" }}>limpar</button>
+            <Button variant="secondary" onClick={() => void bling.downloadSheet([...selectedIds])} disabled={bling.downloadingSheet || bling.exporting}>
+              {bling.downloadingSheet ? <Loader2 size={14} className="animate-spin" /> : <Download size={14} />} Baixar planilha ({selectedIds.size})
+            </Button>
+            <Button onClick={onSend} disabled={bling.exporting || bling.downloadingSheet}>
+              {bling.exporting ? <Loader2 size={14} className="animate-spin" /> : <Send size={14} />} Enviar pro Bling ({selectedIds.size})
+            </Button>
+            <Button variant="danger" onClick={onDelete} disabled={selection.deleting}>
+              {selection.deleting ? <Loader2 size={14} className="animate-spin" /> : <Trash2 size={14} />} Excluir ({selectedIds.size})
+            </Button>
+          </div>
+        )}
+      </div>
+
+      {/* Faixa de feedback (bulkMsg) — copiada de DashboardProductGrid.tsx:437-453 */}
+      {bling.bulkMsg && (
+        <p
+          className="border-b px-4 py-2 text-xs font-semibold"
+          style={{
+            borderColor: bling.bulkMsgType === "ok" ? "var(--ok)" : bling.bulkMsgType === "err" ? "var(--danger)" : "var(--line)",
+            background:
+              bling.bulkMsgType === "ok"
+                ? "color-mix(in srgb, var(--ok) 12%, transparent)"
+                : bling.bulkMsgType === "err"
+                  ? "color-mix(in srgb, var(--danger) 12%, transparent)"
+                  : "var(--panel)",
+            color: bling.bulkMsgType === "ok" ? "var(--ok)" : bling.bulkMsgType === "err" ? "var(--danger)" : "var(--ink)"
+          }}
+        >
+          {bling.bulkMsg}
+        </p>
+      )}
+      {/* Progresso + log ao vivo — copiado de DashboardProductGrid.tsx:454-481 */}
+      {bling.exportProgress && (
+        <div className="border-b px-4 py-2" style={{ borderColor: "var(--line)", background: "var(--panel)" }}>
+          <div className="flex items-center justify-between text-xs font-semibold" style={{ color: "var(--ink)" }}>
+            <span>{bling.exporting ? "Enviando pro Bling..." : "Envio concluído"}</span>
+            <span>{bling.exportProgress.done}/{bling.exportProgress.total}</span>
+          </div>
+          <div className="mt-1 h-1.5 w-full overflow-hidden rounded-full" style={{ background: "var(--line)" }}>
+            <div className="h-full transition-all" style={{ width: `${bling.exportProgress.total ? (bling.exportProgress.done / bling.exportProgress.total) * 100 : 0}%`, background: "var(--neon)" }} />
+          </div>
+          {bling.exportLog.length > 0 && (
+            <ul className="mt-2 max-h-48 space-y-0.5 overflow-y-auto text-xs">
+              {bling.exportLog.map((r, i) => (
+                <li key={i} style={{ color: r.ok ? "var(--ok)" : "var(--danger)" }}>
+                  {r.ok ? "✓" : "✗"} <span className="font-medium">{r.name}</span>
+                  {r.ok ? (
+                    <span style={{ color: "var(--muted)" }}> — {r.action === "created" ? "criado" : r.action === "updated" ? "atualizado" : "pulado"}</span>
+                  ) : (
+                    <span className="break-words"> — {r.error}</span>
+                  )}
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      )}
+
+      {/* Tabela: checkbox + Produto + Status + Acao */}
+      <div className="overflow-auto">
+        <table className="w-full min-w-[640px] text-left text-sm">
+          <thead className="border-b text-xs uppercase" style={{ borderColor: "var(--line)", background: "var(--panel)", color: "var(--muted)" }}>
+            <tr>
+              <th className="w-10 px-3 py-3">
+                <input
+                  type="checkbox"
+                  aria-label="Selecionar todos"
+                  checked={visible.length > 0 && visible.every((p) => selectedIds.has(p.id))}
+                  ref={(el) => {
+                    if (el) el.indeterminate = selectedIds.size > 0 && !visible.every((p) => selectedIds.has(p.id));
+                  }}
+                  onChange={(e) => selection.setAll(visible.map((p) => p.id), e.target.checked)}
+                />
+              </th>
+              <th className="px-4 py-3">Produto</th>
+              <th className="px-4 py-3">Status</th>
+              <th className="px-4 py-3 text-right">Ação</th>
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-[color:var(--line)]">
+            {visible.map((product) => {
+              const eff = withEffectiveStatus(product);
+              const s = statusHumano(eff);
+              const ownPhotos = fromJsonString<string[]>(product.ownImages, []).filter((u) => typeof u === "string" && u.trim());
+              const myPhoto = product.manualPhotoUrl?.trim() ? product.manualPhotoUrl : ownPhotos[0] || "";
+              const ai = product.aiGenerations?.[0];
+              const hasAi = Boolean(ai?.titleSeo || ai?.descriptionHtml);
+              const showLowConfidence = product.confidenceLevel === "baixa" && s.group === "revisar";
+
+              return (
+                <tr
+                  key={product.id}
+                  className="group align-top hover:bg-[color:var(--line)]"
+                  style={selectedIds.has(product.id) ? { background: "color-mix(in srgb, var(--neon) 10%, transparent)" } : undefined}
+                >
+                  <td className="px-3 py-3">
+                    <input
+                      type="checkbox"
+                      aria-label={`Selecionar ${product.originalName}`}
+                      checked={selectedIds.has(product.id)}
+                      onChange={() => selection.toggleSelect(product.id)}
+                    />
+                  </td>
+                  <td className="px-4 py-3">
+                    <div className="flex items-start gap-2.5">
+                      {myPhoto ? (
+                        // eslint-disable-next-line @next/next/no-img-element
+                        <img src={myPhoto} alt="" title="Sua foto do produto" className="h-11 w-11 shrink-0 rounded-md border object-cover" style={{ borderColor: "var(--line)" }} />
+                      ) : (
+                        <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-md border border-dashed" style={{ borderColor: "var(--line)", color: "var(--muted)" }}>
+                          <ImageOff size={15} />
+                        </div>
+                      )}
+                      <div className="min-w-0">
+                        <Link className="font-semibold hover:underline" style={{ color: "var(--ink)" }} href={`/products/${product.id}`}>
+                          {product.originalName}
+                        </Link>
+                        <p className="mt-1 text-xs" style={{ color: "var(--muted)" }}>SKU {product.sku ?? "-"}</p>
+                      </div>
+                    </div>
+                  </td>
+                  <td className="px-4 py-3">
+                    <div className="flex flex-col items-start gap-1.5">
+                      <Chip tone={s.tone}>{s.text}</Chip>
+                      {showLowConfidence && (
+                        <span title={confidenceReason(product)}>
+                          <Chip tone="warn">Confiança baixa</Chip>
+                        </span>
+                      )}
+                      {isAdmin && product.relationType === "parent" && (() => {
+                        const clone = cloneOverrides[product.id] ?? Boolean(product.cloneParentData);
+                        return (
+                          <button
+                            type="button"
+                            onClick={() => toggleClone(product.id, !clone)}
+                            title="Define a coluna 'Clonar dados do pai' do export Bling para as variacoes deste produto"
+                            className="inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-semibold"
+                            style={
+                              clone
+                                ? { borderColor: "color-mix(in srgb, var(--neon) 40%, transparent)", background: "color-mix(in srgb, var(--neon) 12%, transparent)", color: "var(--green-text)" }
+                                : { borderColor: "var(--line)", background: "var(--panel)", color: "var(--muted)" }
+                            }
+                          >
+                            <span className="inline-block h-2 w-2 rounded-full" style={{ background: clone ? "var(--neon)" : "var(--muted)" }} />
+                            Clonar dados do pai: {clone ? "Sim" : "Não"}
+                          </button>
+                        );
+                      })()}
+                    </div>
+                  </td>
+                  <td className="px-4 py-3">
+                    <div className="flex items-center justify-end gap-2">
+                      {hasAi && (
+                        <button
+                          className="inline-flex items-center gap-1 rounded-md border px-2.5 py-1.5 text-xs font-medium hover:bg-[color:var(--line)]"
+                          style={{ borderColor: "var(--line)", color: "var(--ink)" }}
+                          onClick={() => setActiveModalId(product.id)}
+                        >
+                          <Pencil size={13} /> Texto
+                        </button>
+                      )}
+                      <LinkButton href={`/products/${product.id}`}>{s.group === "revisar" ? "Revisar" : "Ver"}</LinkButton>
+                    </div>
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+      {products.length === 0 ? (
+        <div className="p-8 text-center text-sm" style={{ color: "var(--muted)" }}>Nenhum produto encontrado.</div>
+      ) : visible.length === 0 ? (
+        <div className="p-8 text-center text-sm" style={{ color: "var(--muted)" }}>Nenhum produto com esse filtro.</div>
+      ) : null}
+
+      {/* Opcoes de exportacao */}
+      <div className="border-t p-4" style={{ borderColor: "var(--line)" }}>
+        <CollapsibleSection title="Opções de exportação" defaultOpen={false}>
+          <BlingTagInput projectId={projectId} initialTag={blingTag} />
+          <p className="text-xs" style={{ color: "var(--muted)" }}>A tag vale só para a exportação por planilha (CSV).</p>
+          {isAdmin && (
+            <div className="space-y-4 border-t pt-4" style={{ borderColor: "var(--line)" }}>
+              <BulkEnrichButton products={products.map((p) => ({ id: p.id, name: p.originalName }))} />
+              <RelookupButton products={products.map((p) => ({ id: p.id, name: p.originalName }))} />
+            </div>
+          )}
+        </CollapsibleSection>
+      </div>
+
+      {modalProduct && (
+        <TextEditModal
+          product={modalProduct}
+          onClose={() => setActiveModalId(null)}
+          onStatusChange={(productId, status) => setStatusOverrides((prev) => ({ ...prev, [productId]: status }))}
+        />
+      )}
+
+      {/* Confirmacao de exclusao (tone danger) */}
+      <ConfirmDialog
+        open={deleteState.open}
+        tone="danger"
+        title="Excluir produtos"
+        description={`Excluir ${deleteState.count} produto(s)? Candidatos, textos e imagens vão junto. Não tem como desfazer.`}
+        confirmLabel="Excluir"
+        busy={selection.deleting}
+        onConfirm={() => { deleteState.run?.(); setDeleteState({ open: false, count: 0, run: null }); }}
+        onCancel={() => setDeleteState({ open: false, count: 0, run: null })}
+      />
+
+      {/* Confirmacao de envio pro Bling */}
+      <ConfirmDialog
+        open={sendState.open}
+        title="Enviar pro Bling"
+        description={
+          <span style={{ whiteSpace: "pre-line" }}>
+            {`Enviar ${sendState.eligible} produto(s) pro Bling? Cria os novos e ATUALIZA os existentes (mesmo SKU), com as imagens aprovadas.${sendState.ignored ? `\n\n${sendState.ignored} selecionado(s) ainda nao estao prontos e serao ignorados.` : ""}`}
+          </span>
+        }
+        confirmLabel="Enviar"
+        onConfirm={() => { sendState.resolve?.(true); setSendState({ open: false, eligible: 0, ignored: 0, resolve: null }); }}
+        onCancel={() => { sendState.resolve?.(false); setSendState({ open: false, eligible: 0, ignored: 0, resolve: null }); }}
+      />
+
+      {/* Bling nao conectado */}
+      <ConfirmDialog
+        open={notConnectedOpen}
+        title="Conectar o Bling"
+        description="Bling não está conectado. Abrir a conexão agora?"
+        confirmLabel="Conectar"
+        onConfirm={() => { setNotConnectedOpen(false); window.location.href = "/api/bling/oauth/start"; }}
+        onCancel={() => setNotConnectedOpen(false)}
+      />
+    </div>
+  );
+}
