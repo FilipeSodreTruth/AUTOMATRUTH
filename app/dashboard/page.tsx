@@ -5,7 +5,6 @@ import { BlingProjectPanel } from "@/components/BlingProjectPanel";
 import { BlingTagInput } from "@/components/BlingTagInput";
 import { BulkEnrichButton } from "@/components/BulkEnrichButton";
 import { RelookupButton } from "@/components/RelookupButton";
-import { RobotImagesPanel } from "@/components/RobotImagesPanel";
 import { WorkflowActions } from "@/components/dashboard/WorkflowActions";
 import { DashboardProductGrid } from "@/components/dashboard/DashboardProductGrid";
 import { UnblockProductButton } from "@/components/dashboard/UnblockProductButton";
@@ -172,7 +171,6 @@ export default async function DashboardPage() {
         ))}
       </div>
       <WorkflowActions firstPendingId={firstPending?.id} readyForAi={totalReadyForAi} generatedCount={generatedCount} projectName={project.name} photosToReview={photosToReview} />
-      <RobotImagesPanel />
       <div className="mb-6">
         <BlingProjectPanel collapsible />
       </div>

@@ -4,7 +4,7 @@ import { useState } from "react";
 import { Bot, Check, Copy, Download, ChevronDown } from "lucide-react";
 import { Button, Card } from "@/components/ui";
 
-export function RobotImagesPanel() {
+export function RobotImagesPanel({ isAdmin, lastPhotoAt, generatingCount }: { isAdmin: boolean; lastPhotoAt: string | null; generatingCount: number }) {
   const [downloading, setDownloading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [advancedOpen, setAdvancedOpen] = useState(false);
@@ -76,73 +76,74 @@ export function RobotImagesPanel() {
     <Card className="mb-6 p-5">
       <div className="mb-1 flex items-center gap-2">
         <Bot size={18} style={{ color: "var(--muted)" }} />
-        <h2 className="text-base font-semibold">Robo de imagens (fotos 1 e 4, sem custo)</h2>
+        <h2 className="text-base font-semibold">Robô de fotos</h2>
       </div>
       <p className="mb-4 text-sm" style={{ color: "var(--muted)" }}>
-        Os cards <b>2 e 3</b> (texto) saem sozinhos no servidor. As fotos <b>1 (fundo branco)</b> e{" "}
-        <b>4 (ambientada)</b> sao geradas <b>no seu PC</b> pelo Codex, <b>sem custo</b>. Baixe o robo,
-        de dois cliques e pronto.
+        {generatingCount > 0
+          ? `O robô tem ${generatingCount} foto${generatingCount === 1 ? "" : "s"} na fila para gerar.`
+          : lastPhotoAt
+            ? `Última foto recebida em ${new Date(lastPhotoAt).toLocaleString("pt-BR")}.`
+            : "O robô ainda não gerou nenhuma foto neste projeto."}
       </p>
 
       <Button onClick={downloadRobot} disabled={downloading}>
         <Download size={16} /> {downloading ? "Gerando..." : "Baixar robo de fotos (este projeto)"}
       </Button>
 
-      <div className="mt-3 rounded-md bg-slate-50 p-3 text-sm text-slate-600">
-        <p className="font-medium text-slate-700">Como usar (so na 1a vez precisa instalar):</p>
-        <ol className="mt-1 list-decimal space-y-0.5 pl-5">
-          <li>
-            Instale o <b>Node.js</b> (nodejs.org) e o <b>Codex</b> logado (<code className="rounded bg-slate-200 px-1">codex login</code>).
-          </li>
-          <li>Baixe o robo aqui, <b>extraia</b> o .zip.</li>
-          <li>
-            De <b>dois cliques em "iniciar.cmd"</b>. Ele fica gerando as fotos. Pode minimizar.
-          </li>
-        </ol>
-        <p className="mt-1 text-xs text-slate-500">O token dentro do robo vale ~90 dias. Depois, e so baixar de novo.</p>
-      </div>
+      <ol className="mt-3 list-decimal space-y-1 rounded-md border p-3 pl-8 text-sm" style={{ borderColor: "var(--line)", background: "var(--bg)", color: "var(--ink)" }}>
+        <li>Baixe o robô no botão acima e <b>extraia</b> o .zip.</li>
+        <li>Dê <b>dois cliques em &quot;iniciar.cmd&quot;</b> (Mac: &quot;iniciar.command&quot;).</li>
+        <li>Deixe a janela aberta — as fotos aparecem sozinhas aqui no sistema.</li>
+      </ol>
+      <p className="mt-2 text-xs" style={{ color: "var(--muted)" }}>
+        Primeira vez? Veja o passo a passo completo em <a className="font-medium hover:underline" style={{ color: "var(--info)" }} href="/ajuda#robo">Como funciona</a>.
+      </p>
 
       {error && <p className="mt-3 text-sm font-medium" style={{ color: "var(--danger)" }}>{error}</p>}
 
-      {/* Modo avancado: linha de comando, pra quem ja tem o repo clonado. */}
-      <button
-        onClick={() => setAdvancedOpen((v) => !v)}
-        className="mt-4 inline-flex items-center gap-1 text-xs font-medium transition hover:opacity-80"
-        style={{ color: "var(--muted)" }}
-      >
-        <ChevronDown size={14} className={advancedOpen ? "rotate-180 transition" : "transition"} />
-        Modo avancado (linha de comando)
-      </button>
+      {/* Modo avancado: linha de comando, so para admins. */}
+      {isAdmin && (
+        <>
+          <button
+            onClick={() => setAdvancedOpen((v) => !v)}
+            className="mt-4 inline-flex items-center gap-1 text-xs font-medium transition hover:opacity-80"
+            style={{ color: "var(--muted)" }}
+          >
+            <ChevronDown size={14} className={advancedOpen ? "rotate-180 transition" : "transition"} />
+            Modo avancado (linha de comando)
+          </button>
 
-      {advancedOpen && (
-        <div className="mt-3 border-t pt-3" style={{ borderColor: "var(--line)" }}>
-          <p className="mb-2 text-xs" style={{ color: "var(--muted)" }}>
-            Pra quem ja tem o repo clonado: gere o token e rode o comando na pasta do projeto.
-          </p>
-          <Button onClick={generateCmd} disabled={loadingCmd}>
-            <Bot size={16} /> {loadingCmd ? "Gerando..." : "Gerar comando (este projeto)"}
-          </Button>
-
-          {data && (
-            <div className="mt-3 space-y-3">
-              <p className="text-xs" style={{ color: "var(--muted)" }}>
-                Projeto <b>{data.projectName}</b>. Gera so as fotograficas 1/4 em modo vigia:
+          {advancedOpen && (
+            <div className="mt-3 border-t pt-3" style={{ borderColor: "var(--line)" }}>
+              <p className="mb-2 text-xs" style={{ color: "var(--muted)" }}>
+                Pra quem ja tem o repo clonado: gere o token e rode o comando na pasta do projeto.
               </p>
-              <CommandBlock
-                label="Comando (modo vigia, so 1 e 4)"
-                command={data.watchCmd}
-                copied={copied === "watch"}
-                onCopy={() => copy(data.watchCmd, "watch")}
-              />
-              <CommandBlock
-                label="So o token (pra colar no iniciar.cmd)"
-                command={data.token}
-                copied={copied === "token"}
-                onCopy={() => copy(data.token, "token")}
-              />
+              <Button onClick={generateCmd} disabled={loadingCmd}>
+                <Bot size={16} /> {loadingCmd ? "Gerando..." : "Gerar comando (este projeto)"}
+              </Button>
+
+              {data && (
+                <div className="mt-3 space-y-3">
+                  <p className="text-xs" style={{ color: "var(--muted)" }}>
+                    Projeto <b>{data.projectName}</b>. Gera so as fotograficas 1/4 em modo vigia:
+                  </p>
+                  <CommandBlock
+                    label="Comando (modo vigia, so 1 e 4)"
+                    command={data.watchCmd}
+                    copied={copied === "watch"}
+                    onCopy={() => copy(data.watchCmd, "watch")}
+                  />
+                  <CommandBlock
+                    label="So o token (pra colar no iniciar.cmd)"
+                    command={data.token}
+                    copied={copied === "token"}
+                    onCopy={() => copy(data.token, "token")}
+                  />
+                </div>
+              )}
             </div>
           )}
-        </div>
+        </>
       )}
     </Card>
   );
@@ -161,7 +162,7 @@ function CommandBlock({ label, command, copied, onCopy }: { label: string; comma
           {copied ? <><Check size={13} /> Copiado</> : <><Copy size={13} /> Copiar</>}
         </button>
       </div>
-      <pre className="overflow-x-auto rounded-md bg-slate-900 px-3 py-2 text-xs text-slate-100">
+      <pre className="overflow-x-auto rounded-md px-3 py-2 text-xs" style={{ background: "var(--bg)", color: "var(--ink)", border: "1px solid var(--line)" }}>
         <code>{command}</code>
       </pre>
     </div>
