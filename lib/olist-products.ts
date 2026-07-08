@@ -1,0 +1,228 @@
+import { olistFetch } from "@/lib/olist-client";
+import type { OlistProductPayload, OlistVariationPayload } from "@/lib/olist-api-export";
+
+export type UpsertAction = "created" | "updated" | "skipped";
+
+export interface UpsertResult {
+  ok: boolean;
+  action: UpsertAction;
+  olistId?: number;
+  error?: string;
+  raw?: unknown; // resposta crua do Tiny (para log/diagnostico)
+}
+
+type OlistListItem = { id: number; sku?: string };
+type OlistVariationRaw = { id: number; sku?: string; grade?: Array<{ chave?: string; valor?: string }> };
+
+// Procura um produto no Tiny pelo codigo (SKU). A lista pode vir em `data` ou
+// `itens` (Tiny varia) - trata ambos. Retorna o id interno ou null.
+export async function findOlistProductIdByCode(sku: string, projectId: string): Promise<number | null> {
+  const res = await olistFetch<{ data?: OlistListItem[]; itens?: OlistListItem[] }>("/produtos", { query: { codigo: sku } }, projectId);
+  if (!res.ok) return null;
+  const list = res.body?.data || res.body?.itens || [];
+  const match = list.find((p) => String(p.sku || "") === String(sku)) || list[0];
+  return match?.id ?? null;
+}
+
+// Cache em memoria das marcas ja resolvidas por projeto (nome normalizado -> id).
+const brandCache = new Map<string, Map<string, number>>();
+
+// Normaliza texto p/ comparar sem depender de acentos/caixa/espacos.
+function normText(value: unknown): string {
+  return String(value ?? "")
+    .normalize("NFD")
+    .replace(/[̀-ͯ]/g, "")
+    .toLowerCase()
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+// Resolve o id da marca no Tiny pelo nome: procura na 1a pagina de /marcas
+// (filtro local, case/acentos-insensitive) e, se nao achar, CRIA via POST /marcas.
+// Best-effort: nunca lanca - devolve null se nao conseguir (produto sai sem marca).
+export async function resolveOlistBrandId(nome: string, projectId: string): Promise<number | null> {
+  const clean = String(nome ?? "").trim();
+  if (!clean) return null;
+  const key = normText(clean);
+
+  let cache = brandCache.get(projectId);
+  if (cache?.has(key)) return cache.get(key) ?? null;
+  if (!cache) {
+    cache = new Map();
+    brandCache.set(projectId, cache);
+  }
+
+  try {
+    const res = await olistFetch<{ data?: Array<{ id?: number; nome?: string }>; itens?: Array<{ id?: number; nome?: string }> }>(
+      "/marcas",
+      { query: { limit: 100 } },
+      projectId
+    );
+    const list = (res.ok && (res.body?.data || res.body?.itens)) || [];
+    const found = list.find((m) => normText(m?.nome) === key);
+    if (found?.id != null) {
+      cache.set(key, found.id);
+      return found.id;
+    }
+    const created = await olistFetch<{ data?: { id?: number }; id?: number }>("/marcas", { method: "POST", body: { nome: clean } }, projectId);
+    const id = created.body?.data?.id ?? created.body?.id ?? null;
+    if (id != null) {
+      cache.set(key, id);
+      return id;
+    }
+  } catch {
+    // best-effort: sem marca e melhor que derrubar a exportacao.
+  }
+  return null;
+}
+
+// Cria ou atualiza o produto. mode controla o que fazer quando o SKU ja existe.
+export async function upsertOlistProduct(
+  payload: OlistProductPayload,
+  mode: "update" | "skip" | "create",
+  projectId: string
+): Promise<UpsertResult> {
+  const sku = String(payload.sku || "").trim();
+
+  let existingId: number | null = null;
+  if (sku && mode !== "create") {
+    existingId = await findOlistProductIdByCode(sku, projectId);
+  }
+
+  if (existingId && mode === "skip") {
+    return { ok: true, action: "skipped", olistId: existingId };
+  }
+
+  if (existingId && mode === "update") {
+    // No PUT /produtos/{id} NAO vao `variacoes` (endpoints proprios) nem `estoque`
+    // (saldo via /estoque). Enviar aqui recriaria variacoes ou seria ignorado.
+    const { variacoes, estoque, ...body } = payload;
+    void estoque;
+    const res = await olistFetch<{ data?: { id?: number }; id?: number }>(`/produtos/${existingId}`, { method: "PUT", body }, projectId);
+    if (!res.ok) return { ok: false, action: "updated", olistId: existingId, error: olistError(res.body), raw: res.body };
+    // Reconcilia as variacoes best-effort: falhas individuais nao derrubam o produto.
+    const varError = variacoes?.length ? await syncOlistVariations(existingId, variacoes, projectId) : null;
+    return { ok: true, action: "updated", olistId: existingId, error: varError || undefined };
+  }
+
+  // CREATE: manda tudo inline (variacoes + estoque inicial no proprio corpo).
+  const res = await olistFetch<{ data?: { id?: number }; id?: number }>("/produtos", { method: "POST", body: payload }, projectId);
+  if (!res.ok) return { ok: false, action: "created", error: olistError(res.body), raw: res.body };
+  const id = res.body?.data?.id ?? res.body?.id;
+  return { ok: true, action: "created", olistId: id ?? undefined };
+}
+
+// Chave comparavel da grade de uma variacao (ordenada, sem acentos/caixa/espacos).
+function normGrade(grade: Array<{ chave?: string; valor?: string }> | undefined): string {
+  if (!Array.isArray(grade)) return "";
+  return grade
+    .map((g) => `${normText(g?.chave)}:${normText(g?.valor)}`)
+    .filter((s) => s !== ":")
+    .sort()
+    .join(";");
+}
+
+// Rotulo legivel da grade (para mensagens de erro).
+function gradeLabel(grade: Array<{ chave?: string; valor?: string }> | undefined): string {
+  if (!Array.isArray(grade) || !grade.length) return "";
+  return grade.map((g) => `${g?.chave ?? ""}:${g?.valor ?? ""}`).join(";");
+}
+
+// No UPDATE: pega as variacoes que ja existem no Tiny (GET /produtos/{id}), casa
+// cada uma do payload por SKU (senao pela grade normalizada) e faz PUT na existente
+// ou POST numa nova. Best-effort: acumula os erros de variacao e os devolve (o
+// produto ja foi atualizado; variacao furada nao derruba tudo).
+async function syncOlistVariations(
+  produtoId: number,
+  variacoes: OlistVariationPayload[],
+  projectId: string
+): Promise<string | null> {
+  const errors: string[] = [];
+  try {
+    const res = await olistFetch<{ data?: { variacoes?: OlistVariationRaw[] }; variacoes?: OlistVariationRaw[] }>(
+      `/produtos/${produtoId}`,
+      {},
+      projectId
+    );
+    const existing = res.body?.data?.variacoes || res.body?.variacoes || [];
+
+    const bySku = new Map<string, number>();
+    const byGrade = new Map<string, number>();
+    for (const v of existing) {
+      if (v?.sku) bySku.set(String(v.sku), v.id);
+      const g = normGrade(v?.grade);
+      if (g) byGrade.set(g, v.id);
+    }
+
+    for (let i = 0; i < variacoes.length; i++) {
+      const v = variacoes[i];
+      const id = (v.sku && bySku.get(String(v.sku))) || byGrade.get(normGrade(v.grade)) || null;
+      const label = gradeLabel(v.grade) || v.sku || `#${i + 1}`;
+      const r = id
+        ? await olistFetch(`/produtos/${produtoId}/variacoes/${id}`, { method: "PUT", body: v }, projectId)
+        : await olistFetch(`/produtos/${produtoId}/variacoes`, { method: "POST", body: v }, projectId);
+      if (!r.ok) errors.push(`variacao ${label}: ${olistError(r.body)}`);
+    }
+  } catch (e) {
+    errors.push(e instanceof Error ? e.message : "falha ao sincronizar variacoes");
+  }
+  return errors.length ? errors.join(" | ").slice(0, 1000) : null;
+}
+
+// Define o saldo do produto num deposito (best-effort: nao derruba a exportacao).
+// tipo "B" = balanco (ajusta o saldo para a quantidade informada).
+export async function setOlistStock(olistProductId: number, quantidade: number, projectId: string): Promise<boolean> {
+  if (!olistProductId || !Number.isFinite(quantidade)) return false;
+  try {
+    const deposits = await olistFetch<{ data?: Array<{ id: number; padrao?: boolean }>; itens?: Array<{ id: number; padrao?: boolean }> }>(
+      "/depositos",
+      {},
+      projectId
+    );
+    const list = deposits.body?.data || deposits.body?.itens || [];
+    const deposito = list.find((d) => d.padrao) || list[0];
+    if (!deposito?.id) return false;
+    const res = await olistFetch(`/estoque/${olistProductId}`, { method: "POST", body: { deposito: { id: deposito.id }, tipo: "B", quantidade } }, projectId);
+    return res.ok;
+  } catch {
+    return false;
+  }
+}
+
+// Formata os detalhes do erro do Tiny (ErrorDTO.detalhes pode ser array de objetos
+// ou de strings) de forma legivel.
+function formatDetalhes(detalhes: unknown): string {
+  if (!detalhes) return "";
+  const arr = Array.isArray(detalhes) ? detalhes : [detalhes];
+  return arr
+    .map((d) => {
+      if (typeof d === "string") return d;
+      if (d && typeof d === "object") {
+        const dd = d as any;
+        const campo = dd.campo || dd.field || dd.propriedade || "";
+        const msg = dd.mensagem || dd.message || dd.erro || dd.descricao || "";
+        return [campo, msg].filter(Boolean).join(": ") || JSON.stringify(dd);
+      }
+      return String(d ?? "");
+    })
+    .filter(Boolean)
+    .slice(0, 10)
+    .join("; ");
+}
+
+// Erro do Tiny v3: { mensagem, detalhes }. Monta uma linha legivel e SEMPRE anexa
+// o JSON cru truncado (as vezes so o cru revela o motivo; o WebhookLog guarda o
+// completo). Mesmo espirito do blingError.
+export function olistError(body: unknown): string {
+  const b = body as any;
+  if (!b || typeof b !== "object") return "Erro do Olist.";
+  const head = b?.mensagem || b?.message || (typeof b?.text === "string" ? b.text.slice(0, 300) : "") || "Erro do Olist.";
+  const detail = formatDetalhes(b?.detalhes);
+  let raw = "";
+  try {
+    raw = JSON.stringify(b).slice(0, 1500);
+  } catch {
+    raw = "";
+  }
+  return [head, detail, raw && `raw:${raw}`].filter(Boolean).join(" — ").slice(0, 2000) || "Erro do Olist.";
+}
