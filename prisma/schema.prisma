@@ -52,6 +52,7 @@ model Project {
   importBatches ImportBatch[]
   exportRecords ExportRecord[]
   blingApp      ProjectBlingApp?
+  olistApp      ProjectOlistApp?
 }
 
 // App Bling do projeto: OU o app proprio do cliente (clientId/secret preenchidos,
@@ -70,6 +71,26 @@ model ProjectBlingApp {
   createdAt    DateTime  @default(now())
   updatedAt    DateTime  @updatedAt
   project      Project   @relation(fields: [projectId], references: [id], onDelete: Cascade)
+}
+
+// App Olist (Tiny v3) do projeto: o app OAuth e criado NA CONTA TINY DO CLIENTE
+// (configuracoes > Aplicativos), entao nao existe modo "app da empresa" - as
+// credenciais sao sempre do proprio projeto. O refresh token ROTACIONA a cada
+// uso e expira em ~1 dia (refreshTokenExpiresAt); passou disso, reconectar.
+model ProjectOlistApp {
+  id                    String    @id @default(cuid())
+  projectId             String    @unique
+  clientId              String?
+  clientSecret          String?
+  accessToken           String?
+  refreshToken          String?
+  expiresAt             DateTime?
+  refreshTokenExpiresAt DateTime?
+  scope                 String?
+  accountName           String?
+  createdAt             DateTime  @default(now())
+  updatedAt             DateTime  @updatedAt
+  project               Project   @relation(fields: [projectId], references: [id], onDelete: Cascade)
 }
 
 // Log de cada importacao de planilha dentro de um projeto.
@@ -190,6 +211,9 @@ model ProductReview {
   blingExportedAt    DateTime?
   blingProductId     String?
   blingExportAction  String?
+  olistExportedAt    DateTime?
+  olistProductId     String?
+  olistExportAction  String?
   projectId          String?
   project            Project?                  @relation(fields: [projectId], references: [id], onDelete: SetNull)
   createdAt          DateTime                  @default(now())
