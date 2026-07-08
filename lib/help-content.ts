@@ -119,13 +119,13 @@ export const HELP_SECTIONS: HelpSection[] = [
   },
   {
     id: "exportar",
-    title: "Exportar (planilha ou Bling)",
+    title: "Exportar (planilha, Bling ou Olist)",
     intro:
-      "Quando os produtos estão prontos, você escolhe quais exportar e para onde: baixar uma planilha ou enviar direto para o Bling.",
+      "Quando os produtos estão prontos, você escolhe quais exportar e para onde: baixar uma planilha, enviar direto para o Bling ou para o Olist.",
     steps: [
       "Na lista de produtos, marque as caixinhas dos itens que quer exportar.",
       "Os botões de exportação aparecem assim que você seleciona pelo menos um produto.",
-      'Escolha "Baixar planilha" para salvar um arquivo no seu computador, ou "Enviar pro Bling" para mandar os produtos direto para a sua conta conectada.',
+      'Escolha "Baixar planilha" para salvar um arquivo no seu computador, ou "Enviar pro Bling" / "Enviar pro Olist" para mandar os produtos direto para a conta conectada.',
     ],
     note: 'A "Tag do Bling" (o grupo em que os produtos entram) só vale na exportação por planilha (CSV). O envio direto para o Bling (pela conexão direta com o Bling) não leva a tag.',
   },

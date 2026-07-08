@@ -242,7 +242,7 @@ export function ProductsWorklist({
           <div className="ml-auto flex flex-wrap items-center gap-2">
             <span className="text-xs font-medium" style={{ color: "var(--muted)" }}>{selectedIds.size} selecionado(s)</span>
             <button type="button" onClick={() => selection.clear()} className="text-xs hover:underline" style={{ color: "var(--muted)" }}>limpar</button>
-            <Button variant="secondary" onClick={() => void bling.downloadSheet([...selectedIds])} disabled={bling.downloadingSheet || bling.exporting}>
+            <Button variant="secondary" onClick={() => void bling.downloadSheet([...selectedIds])} disabled={bling.downloadingSheet || bling.exporting || olist.exporting}>
               {bling.downloadingSheet ? <Loader2 size={14} className="animate-spin" /> : <Download size={14} />} Baixar planilha ({selectedIds.size})
             </Button>
             <Button onClick={onSend} disabled={bling.exporting || bling.downloadingSheet || olist.exporting}>
