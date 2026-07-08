@@ -66,7 +66,7 @@ export default async function ProductsPage({ searchParams }: { searchParams: Pro
         </div>
         <HelpLink section="revisar" />
       </div>
-      <WorklistHeader stage={stage} isAdmin={admin} readyForAi={counts.readyForAi} />
+      <WorklistHeader stage={stage} isAdmin={admin} readyForAi={counts.readyForAi} photosToReview={counts.photosToReview} />
       <ProductsWorklist
         products={products}
         isAdmin={admin}

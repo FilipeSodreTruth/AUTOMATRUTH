@@ -1,7 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { useMemo, useState } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
+import { useEffect, useMemo, useState } from "react";
 import { ArrowDownUp, Download, ImageOff, Loader2, Pencil, Send, Trash2, X } from "lucide-react";
 import { Chip } from "@/components/hud";
 import { Button, LinkButton, Select } from "@/components/ui";
@@ -83,10 +84,18 @@ export function ProductsWorklist({
   projectId: string;
   blingTag: string;
 }) {
+  const router = useRouter();
   const [filter, setFilter] = useState(initialFilter || "todos");
   const [imgFilter, setImgFilter] = useState<string>(
     (IMG_FILTERS as readonly string[]).includes(initialImgFilter) ? initialImgFilter : "all"
   );
+  // Mantem sincronizado se o ?img= mudar (ex.: clicar "Revisar fotos" ja estando
+  // em /products) — mesmo padrao do grid velho (DashboardProductGrid.tsx:257-266).
+  const searchParams = useSearchParams();
+  const imgParam = searchParams.get("img");
+  useEffect(() => {
+    if (imgParam && (IMG_FILTERS as readonly string[]).includes(imgParam)) setImgFilter(imgParam);
+  }, [imgParam]);
   const [statusSort, setStatusSort] = useState<"none" | "asc" | "desc">("none");
   const [statusOverrides, setStatusOverrides] = useState<Record<string, string>>({});
   const [cloneOverrides, setCloneOverrides] = useState<Record<string, boolean>>({});
@@ -137,7 +146,12 @@ export function ProductsWorklist({
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ cloneParentData: next })
     });
-    if (!res.ok) setCloneOverrides((prev) => ({ ...prev, [productId]: !next }));
+    if (!res.ok) {
+      setCloneOverrides((prev) => ({ ...prev, [productId]: !next })); // reverte se falhar
+      return;
+    }
+    // Re-renderiza a lista: clonar=Sim esconde as variacoes; Nao mostra de novo.
+    router.refresh();
   }
 
   function onDelete() {

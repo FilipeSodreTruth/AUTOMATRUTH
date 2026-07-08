@@ -12,11 +12,13 @@ import type { WorkflowStageResult } from "@/lib/workflow-stage";
 export function WorklistHeader({
   stage,
   isAdmin,
-  readyForAi
+  readyForAi,
+  photosToReview
 }: {
   stage: WorkflowStageResult;
   isAdmin: boolean;
   readyForAi: number;
+  photosToReview: number;
 }) {
   const router = useRouter();
   const [loading, setLoading] = useState(false);
@@ -72,7 +74,7 @@ export function WorklistHeader({
         <div className="relative">
           <button
             type="button"
-            aria-label="Mais acoes"
+            aria-label="Mais ações"
             onClick={() => setMenuOpen((v) => !v)}
             className="inline-flex h-10 w-10 items-center justify-center rounded-[10px] border hover:bg-[color:var(--line)]"
             style={{ borderColor: "var(--line)", color: "var(--ink)" }}
@@ -86,10 +88,11 @@ export function WorklistHeader({
                 <Link
                   href="/products?img=review"
                   onClick={() => setMenuOpen(false)}
-                  className="flex items-center gap-2 rounded-md px-3 py-2 text-sm hover:bg-[color:var(--line)]"
+                  className={`flex items-center gap-2 rounded-md px-3 py-2 text-sm ${photosToReview > 0 ? "hover:bg-[color:var(--line)]" : "pointer-events-none opacity-40"}`}
                   style={{ color: "var(--ink)" }}
+                  aria-disabled={photosToReview === 0}
                 >
-                  <ImageIcon size={15} /> Revisar fotos
+                  <ImageIcon size={15} /> Revisar fotos ({photosToReview})
                 </Link>
                 <button
                   type="button"
