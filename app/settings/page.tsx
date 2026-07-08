@@ -46,7 +46,7 @@ export default async function SettingsPage() {
       </div>
       <div className="grid gap-6">
         <IntegrationsPanel />
-        <BlingProjectPanel />
+        <BlingProjectPanel showOwnApp={isAdmin(user)} />
         {isAdmin(user) && <TeamsPanel teams={teams} />}
         {isAdmin(user) && (
           <UsersPanel

@@ -18,7 +18,7 @@ interface Status {
 
 // Cada projeto pode usar o app Bling da empresa (padrao) ou o proprio app (legado/avancado).
 // Sem projectId -> usa o projeto atual (cookie); com projectId -> aquele projeto.
-export function BlingProjectPanel({ collapsible = false, projectId }: { collapsible?: boolean; projectId?: string }) {
+export function BlingProjectPanel({ collapsible = false, projectId, showOwnApp = true }: { collapsible?: boolean; projectId?: string; showOwnApp?: boolean }) {
   const qs = projectId ? `?projectId=${encodeURIComponent(projectId)}` : "";
   const [open, setOpen] = useState(!collapsible);
   const [status, setStatus] = useState<Status | null>(null);
@@ -172,7 +172,7 @@ export function BlingProjectPanel({ collapsible = false, projectId }: { collapsi
                   : "Conectado"
                 : status.configured
                 ? "Falta conectar"
-                : "Nao configurado"}
+                : "Não configurado"}
             </Chip>
           </span>
         )}
@@ -215,13 +215,19 @@ export function BlingProjectPanel({ collapsible = false, projectId }: { collapsi
                   Configure BLING_CLIENT_ID e BLING_CLIENT_SECRET no servidor para conectar pelo app da empresa (ou use seu proprio app abaixo).
                 </p>
               )}
-              <details className="mt-4">
-                <summary className="cursor-pointer text-xs font-medium" style={{ color: "var(--muted)" }}>Usar meu proprio app Bling (avancado)</summary>
-                <div className="mt-3">{renderOwnAppForm()}</div>
-              </details>
+              {showOwnApp && (
+                <details className="mt-4">
+                  <summary className="cursor-pointer text-xs font-medium" style={{ color: "var(--muted)" }}>Usar meu próprio app Bling (avançado)</summary>
+                  <div className="mt-3">{renderOwnAppForm()}</div>
+                </details>
+              )}
             </div>
-          ) : (
+          ) : showOwnApp ? (
             renderOwnAppForm()
+          ) : (
+            <p className="mt-3 text-sm" style={{ color: "var(--muted)" }}>
+              Este projeto usa um app Bling próprio. Peça a um administrador para configurar.
+            </p>
           )}
         </>
       )}

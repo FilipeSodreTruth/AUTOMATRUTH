@@ -1,7 +1,6 @@
 import { AlertTriangle } from "lucide-react";
 import { redirect } from "next/navigation";
 import { AppShell } from "@/components/AppShell";
-import { BlingProjectPanel } from "@/components/BlingProjectPanel";
 import { BlingTagInput } from "@/components/BlingTagInput";
 import { BulkEnrichButton } from "@/components/BulkEnrichButton";
 import { RelookupButton } from "@/components/RelookupButton";
@@ -171,9 +170,6 @@ export default async function DashboardPage() {
         ))}
       </div>
       <WorkflowActions firstPendingId={firstPending?.id} readyForAi={totalReadyForAi} generatedCount={generatedCount} projectName={project.name} photosToReview={photosToReview} />
-      <div className="mb-6">
-        <BlingProjectPanel collapsible />
-      </div>
       <div className="mb-6 flex flex-wrap items-start justify-between gap-6">
         <div className="flex flex-col gap-3">
           <BulkEnrichButton products={products.map((p) => ({ id: p.id, name: p.originalName }))} />
