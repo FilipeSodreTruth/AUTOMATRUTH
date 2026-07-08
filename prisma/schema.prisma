@@ -247,6 +247,39 @@ model CodexUsage {
   updatedAt          DateTime  @updatedAt
 }
 
+// Ledger APPEND-ONLY de chamadas PAGAS de geracao de imagem (OpenAI, chave por
+// time). Uma linha por chamada bem-sucedida — inclui REGENERACOES (ProductImage
+// guarda so a ULTIMA versao por slot via upsert, entao ela sozinha e um piso).
+// Tudo desnormalizado de proposito, como o AuditLog: a contabilidade precisa
+// sobreviver se produto/projeto/usuario/time forem apagados (por isso SEM FK).
+model PaidImageLog {
+  id              String   @id @default(cuid())
+  source          String   @default("worker") // worker | backfill
+  backfillKey     String?  @unique // ProductImage.id na importacao historica (idempotencia)
+  productReviewId String?
+  productName     String?
+  sku             String?
+  slot            String
+  projectId       String?
+  projectName     String?
+  userId          String?  // dono do projeto NO MOMENTO da geracao
+  userEmail       String?
+  teamId          String?
+  teamName        String?
+  keyEnvVar       String?  // env da chave OpenAI que pagou a chamada
+  model           String
+  quality         String
+  costUsd         Float    // estimateImageUsd no momento da chamada
+  tokensTotal     Int?
+  tokensInput     Int?
+  tokensOutput    Int?
+  createdAt       DateTime @default(now())
+
+  @@index([teamId, createdAt])
+  @@index([userId, createdAt])
+  @@index([createdAt])
+}
+
 model MercadoLivreCandidate {
   id                String          @id @default(cuid())
   productReviewId   String
