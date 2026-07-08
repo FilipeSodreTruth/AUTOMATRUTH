@@ -340,7 +340,12 @@ export default async function ProductReviewPage({ params }: { params: Promise<{ 
           </div>
         </div>
       </Panel>
-      <div className="space-y-4">
+      {/* Duas colunas no xl+: Detalhes tecnicos fixos a esquerda (scroll proprio) e a
+          revisao (abas/anuncios) a direita — confere a planilha sem rolar a lista toda.
+          No mobile empilha com as abas primeiro (o DOM poe as abas antes; a coluna
+          esquerda so vira "esquerda" via col-start no xl). */}
+      <div className="grid gap-6 xl:grid-cols-[420px_1fr]">
+        <div className="space-y-4 xl:col-start-2 xl:row-start-1">
         <ProductReviewTabs
           summary={sourceSummary}
           defaultStage={defaultStage}
@@ -433,12 +438,15 @@ export default async function ProductReviewPage({ params }: { params: Promise<{ 
             </>
           }
         />
-        <CollapsibleSection title="Detalhes técnicos" defaultOpen={admin}>
-          <ProductSheetDataPanel product={product} />
-          <ProductVariationsPanel variations={variations} />
-          <ScoreSafetyPanel product={product} candidate={selectedCandidate} />
-          <StatusTimeline decisions={product.decisions} ai={product.aiGenerations} exports={product.exports} bare />
-        </CollapsibleSection>
+        </div>
+        <div className="xl:col-start-1 xl:row-start-1 xl:sticky xl:top-6 xl:self-start xl:max-h-[calc(100vh-3rem)] xl:overflow-auto xl:pr-1">
+          <CollapsibleSection title="Detalhes técnicos" defaultOpen={admin}>
+            <ProductSheetDataPanel product={product} />
+            <ProductVariationsPanel variations={variations} />
+            <ScoreSafetyPanel product={product} candidate={selectedCandidate} />
+            <StatusTimeline decisions={product.decisions} ai={product.aiGenerations} exports={product.exports} bare />
+          </CollapsibleSection>
+        </div>
       </div>
     </AppShell>
   );
