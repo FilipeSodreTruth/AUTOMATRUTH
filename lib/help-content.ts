@@ -70,7 +70,7 @@ export const HELP_SECTIONS: HelpSection[] = [
     intro:
       "Cada produto ganha quatro imagens. Elas são geradas em dois lugares diferentes: algumas no servidor, sem você fazer nada, e outras no seu próprio computador.",
     steps: [
-      "Cards 2 e 3 (imagens com texto de propaganda): saem sozinhos no servidor, sem custo para você. É só aguardar.",
+      "Cards 2 e 3 (imagens com texto de propaganda): saem sozinhos no servidor. É só aguardar.",
       "Foto 1 (fundo branco) e foto 4 (ambientada, o produto numa cena): são geradas no seu computador por um programa chamado robô, também sem custo.",
       'Para gerar as fotos 1 e 4, baixe e ligue o robô no seu PC (veja a seção "Robô de fotos").',
     ],
@@ -113,7 +113,7 @@ export const HELP_SECTIONS: HelpSection[] = [
       "Os botões de exportação aparecem assim que você seleciona pelo menos um produto.",
       'Escolha "Baixar planilha" para salvar um arquivo no seu computador, ou "Enviar pro Bling" para mandar os produtos direto para a sua conta conectada.',
     ],
-    note: 'A "Tag do Bling" (o grupo em que os produtos entram) só vale na exportação por planilha (CSV). O envio direto para o Bling (pela conexão) não leva a tag.',
+    note: 'A "Tag do Bling" (o grupo em que os produtos entram) só vale na exportação por planilha (CSV). O envio direto para o Bling (pela conexão direta com o Bling) não leva a tag.',
   },
   {
     id: "confianca",
