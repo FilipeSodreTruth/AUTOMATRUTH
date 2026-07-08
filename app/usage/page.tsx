@@ -4,6 +4,7 @@ import { Chip, Kicker, Panel, StatTile } from "@/components/hud";
 import type { Tone } from "@/lib/hud";
 import { prisma } from "@/lib/prisma";
 import { getSessionUser, isAdmin } from "@/lib/session";
+import { PaidImagesSection } from "@/components/usage/PaidImagesSection";
 
 export const dynamic = "force-dynamic";
 
@@ -44,9 +45,18 @@ function UsageGauge({ label, percent, resetsAt }: { label: string; percent: numb
   );
 }
 
-export default async function UsagePage() {
+export default async function UsagePage({
+  searchParams,
+}: {
+  searchParams: Promise<{ view?: string; period?: string }>;
+}) {
   const user = await getSessionUser();
   if (!user) redirect("/login");
+  if (!isAdmin(user)) redirect("/dashboard");
+
+  const sp = await searchParams;
+  const view: "team" | "user" = sp.view === "user" ? "user" : "team";
+  const period: number | null = sp.period === "7" ? 7 : sp.period === "all" ? null : 30;
 
   // Snapshot de limites do proprio usuario (cada pessoa tem a conta Codex dela).
   const usage = await prisma.codexUsage.findUnique({ where: { id: user.id } });
@@ -84,13 +94,31 @@ export default async function UsagePage() {
   const projectRows = [...byProject.values()].sort((a, b) => b.tokens - a.tokens);
   const productRows = [...byProduct.values()].sort((a, b) => b.tokens - a.tokens).slice(0, 30);
 
+  // Ledger de imagens PAGAS (OpenAI). Admin ve tudo; operador so as proprias linhas
+  // (mesmo criterio de visibilidade do bloco Codex acima).
+  const paidWhere = {
+    ...(isAdmin(user) ? {} : { userId: user.id }),
+    ...(period ? { createdAt: { gte: new Date(Date.now() - period * 86400000) } } : {}),
+  };
+  const paidLogs = await prisma.paidImageLog.findMany({
+    where: paidWhere,
+    select: { teamId: true, teamName: true, userId: true, userEmail: true, costUsd: true },
+  });
+  const paidRecent = await prisma.paidImageLog.findMany({
+    where: paidWhere,
+    select: { id: true, createdAt: true, productName: true, slot: true, userEmail: true, teamName: true, costUsd: true },
+    orderBy: { createdAt: "desc" },
+    take: 30,
+  });
+  const rate = Number(process.env.BRL_PER_USD || 5.5);
+
   return (
     <AppShell>
       <div className="mb-6">
         <Kicker>CODEX</Kicker>
-        <h1 className="mt-1 text-2xl font-bold" style={{ color: "var(--ink)" }}>Uso do Codex (imagens)</h1>
+        <h1 className="mt-1 text-2xl font-bold" style={{ color: "var(--ink)" }}>Uso — Codex & OpenAI</h1>
         <p className="mt-1 text-sm" style={{ color: "var(--muted)" }}>
-          Geracao de imagens pela assinatura Codex - sem custo por imagem; o "gasto" e o % das janelas de limite.
+          Codex (assinatura, sem custo por imagem) na parte de cima; imagens PAGAS pela API OpenAI (uma chave por time) logo abaixo.
         </p>
       </div>
 
@@ -182,6 +210,15 @@ export default async function UsagePage() {
           <p className="text-sm" style={{ color: "var(--muted)" }}>Nenhuma imagem gerada ainda.</p>
         )}
       </Panel>
+
+      <PaidImagesSection
+        logs={paidLogs}
+        recent={paidRecent}
+        view={view}
+        period={period}
+        rate={rate}
+        admin={isAdmin(user)}
+      />
     </AppShell>
   );
 }

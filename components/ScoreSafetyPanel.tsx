@@ -48,7 +48,7 @@ function formatList(value: unknown) {
 }
 
 function recommendationFor(level?: string | null, score?: number | null) {
-  if (level === "alta" || (score ?? 0) >= 85) return "Produto com confianca alta. Pode usar atributos tecnicos do Mercado Livre apos aprovacao humana.";
-  if (level === "media" || (score ?? 0) >= 65) return "Produto com confianca media. Use preferencialmente como apoio contextual ou parcial.";
-  return "Produto sem prova forte de identidade. Nao usar atributos tecnicos do Mercado Livre sem revisao detalhada.";
+  if (level === "alta" || (score ?? 0) >= 85) return "Produto com confiança alta. Pode usar atributos técnicos do Mercado Livre após aprovação humana.";
+  if (level === "media" || (score ?? 0) >= 65) return "Produto com confiança média. Use preferencialmente como apoio contextual ou parcial.";
+  return "Produto sem prova forte de identidade. Não usar atributos técnicos do Mercado Livre sem revisão detalhada.";
 }

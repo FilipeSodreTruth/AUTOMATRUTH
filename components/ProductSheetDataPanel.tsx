@@ -3,12 +3,12 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { ProductReview } from "@prisma/client";
-import { ExternalLink, Link as LinkIcon, Loader2, Pencil, X } from "lucide-react";
+import { ExternalLink, Link as LinkIcon, Loader2, Pencil, ShoppingBag, X } from "lucide-react";
 import { Chip, Panel } from "@/components/hud";
 import { Button, Input, Textarea } from "@/components/ui";
 import { EnrichMissingPanel } from "@/components/EnrichMissingPanel";
 import { fromJsonString } from "@/lib/json";
-import { money } from "@/lib/utils";
+import { isShopeeUrl, money } from "@/lib/utils";
 
 export function ProductSheetDataPanel({ product }: { product: ProductReview }) {
   const router = useRouter();
@@ -30,6 +30,7 @@ export function ProductSheetDataPanel({ product }: { product: ProductReview }) {
   const profundidade = sheetVal("Profundidade", "Profundidade do produto Embalado(cm)");
   const informedLink = String(raw.LinkAnuncio ?? raw["Link do Anuncio"] ?? raw.product_link ?? raw.Link ?? "").trim();
   const linkInfo = formatLinkInfo(linkParse);
+  const isShopee = isShopeeUrl(informedLink);
 
   const [editing, setEditing] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -92,20 +93,20 @@ export function ProductSheetDataPanel({ product }: { product: ProductReview }) {
         <div className="grid gap-3 text-sm">
           <Field label="Nome do produto"><Input value={form.originalName} onChange={(e) => set("originalName", e.target.value)} /></Field>
           <div className="grid grid-cols-2 gap-3">
-            <Field label="Codigo/SKU"><Input className="font-mono" value={form.sku} onChange={(e) => set("sku", e.target.value)} /></Field>
+            <Field label="Código/SKU"><Input className="font-mono" value={form.sku} onChange={(e) => set("sku", e.target.value)} /></Field>
             <Field label="GTIN/EAN"><Input className="font-mono" value={form.gtin} onChange={(e) => set("gtin", e.target.value)} /></Field>
             <Field label="Marca"><Input value={form.brand} onChange={(e) => set("brand", e.target.value)} /></Field>
             <Field label="NCM"><Input className="font-mono" value={form.ncm} onChange={(e) => set("ncm", e.target.value)} /></Field>
-            <Field label="Preco (R$)"><Input className="font-mono" value={form.price} onChange={(e) => set("price", e.target.value)} placeholder="99,90" /></Field>
+            <Field label="Preço (R$)"><Input className="font-mono" value={form.price} onChange={(e) => set("price", e.target.value)} placeholder="99,90" /></Field>
             <Field label="Estoque"><Input className="font-mono" value={form.stock} onChange={(e) => set("stock", e.target.value)} /></Field>
-            <Field label="Peso liquido (Kg)"><Input value={form.pesoLiquido} onChange={(e) => set("pesoLiquido", e.target.value)} /></Field>
+            <Field label="Peso líquido (Kg)"><Input value={form.pesoLiquido} onChange={(e) => set("pesoLiquido", e.target.value)} /></Field>
             <Field label="Peso bruto (Kg)"><Input value={form.pesoBruto} onChange={(e) => set("pesoBruto", e.target.value)} /></Field>
             <Field label="Largura (cm)"><Input value={form.largura} onChange={(e) => set("largura", e.target.value)} /></Field>
             <Field label="Altura (cm)"><Input value={form.altura} onChange={(e) => set("altura", e.target.value)} /></Field>
             <Field label="Profundidade (cm)"><Input value={form.profundidade} onChange={(e) => set("profundidade", e.target.value)} /></Field>
-            <Field label="Grupo/Familia"><Input value={form.grupo} onChange={(e) => set("grupo", e.target.value)} /></Field>
+            <Field label="Grupo/Família"><Input value={form.grupo} onChange={(e) => set("grupo", e.target.value)} /></Field>
           </div>
-          <Field label="Descricao enviada (cliente)">
+          <Field label="Descrição enviada (cliente)">
             <Textarea className="min-h-28" value={form.descricaoCliente} onChange={(e) => set("descricaoCliente", e.target.value)} />
           </Field>
         </div>
@@ -114,26 +115,26 @@ export function ProductSheetDataPanel({ product }: { product: ProductReview }) {
           <Button onClick={save} disabled={saving}>{saving ? <Loader2 size={16} className="animate-spin" /> : null}{saving ? "Salvando..." : "Salvar"}</Button>
           <Button variant="secondary" onClick={() => setEditing(false)} disabled={saving}>Cancelar</Button>
         </div>
-        <p className="mt-3 text-xs" style={{ color: "var(--muted)" }}>Tipo e SKU pai nao sao editaveis aqui (definem a estrutura de variacoes na importacao).</p>
+        <p className="mt-3 text-xs" style={{ color: "var(--muted)" }}>Tipo e SKU pai não são editáveis aqui (definem a estrutura de variações na importação).</p>
       </Panel>
     );
   }
 
   const fields: Array<[string, unknown, boolean?]> = [
     ["Nome original", product.originalName],
-    ["Codigo/SKU", product.sku, true],
+    ["Código/SKU", product.sku, true],
     ["GTIN", product.gtin, true],
     ["Marca", product.brand],
-    ["Preco", money(product.price)],
+    ["Preço", money(product.price)],
     ["Estoque", product.stock],
     ["NCM", product.ncm, true],
-    ["Peso liquido", pesoLiquido],
+    ["Peso líquido", pesoLiquido],
     ["Peso bruto", pesoBruto],
     ["Largura", largura],
     ["Altura", altura],
     ["Profundidade", profundidade],
     ["Tipo", product.relationType ?? product.productType],
-    ["Grupo/Familia", raw.Grupo],
+    ["Grupo/Família", raw.Grupo],
     ["SKU pai", product.parentSku, true]
   ];
 
@@ -144,6 +145,10 @@ export function ProductSheetDataPanel({ product }: { product: ProductReview }) {
         {linkInfo ? (
           <Chip tone="ok">
             <span className="inline-flex items-center gap-1"><LinkIcon size={11} /> {linkInfo}</span>
+          </Chip>
+        ) : isShopee ? (
+          <Chip tone="warn">
+            <span className="inline-flex items-center gap-1"><ShoppingBag size={11} /> Link Shopee</span>
           </Chip>
         ) : (
           <Chip tone="muted">Sem link ML</Chip>
@@ -171,7 +176,7 @@ export function ProductSheetDataPanel({ product }: { product: ProductReview }) {
             target="_blank"
             rel="noreferrer"
           >
-            <ExternalLink size={15} /> Abrir link informado
+            <ExternalLink size={15} /> {isShopee ? "Abrir link Shopee" : "Abrir link informado"}
           </a>
         )}
         <EnrichMissingPanel productId={product.id} compact />

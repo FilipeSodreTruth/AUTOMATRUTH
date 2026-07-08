@@ -100,6 +100,9 @@ export async function POST() {
   // fonte do pai (so para pais que ja entraram acima = tem decisao confirmada).
   const inheritingParents = products.filter((p) => p.relationType === "parent" && !p.cloneParentData && p.sku);
   for (const parent of inheritingParents) {
+    // Pai com "herdar descricao" ligado: as variacoes usam a descricao do pai no
+    // export - nao geram copy propria (so precisam de foto). Pula a geracao.
+    if (parent.shareParentDescription) continue;
     const childVariations = await prisma.productReview.findMany({
       where: { parentSku: parent.sku!, relationType: "variation", projectId: project.id },
       include: {

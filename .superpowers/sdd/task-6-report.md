@@ -84,3 +84,37 @@ O conteúdo acima pertence a uma numeração de task anterior (plano diferente, 
 
 ### Commit desta task
 `feat(ui): AppShell Mission Control + toggle de tema na sidebar` (a ser criado — ver mensagem de retorno para o SHA).
+
+---
+
+## ADDENDUM 2026-07-08 — Task 6 (plano redesign-ui-leigos): Sidebar em grupos
+
+Branch `feat/redesign-ui-leigos`. Este addendum é o report da Task 6 do plano ATUAL (redesign UI para leigos). O conteúdo acima é de planos anteriores que reutilizaram o mesmo nome de arquivo.
+
+### Status: DONE
+
+### Arquivo modificado
+- `components/AppShell.tsx` (único)
+
+### Mudanças
+- Substituído o array `nav` plano por `navGroups` (Fluxo / Conexões / Análises) + `footerNav`, verbatim do brief.
+- `/usage` ("Uso (Codex)") removido da sidebar (página NÃO deletada); `/dashboard` relabelado "Progresso"; labels com acentos ("Análises", "Conexões", "Configurações", "Análise de produtos", "Precificação", "Robô de fotos").
+- Desktop `<nav>`: loop de grupos com título em `font-mono text-[10px] font-bold uppercase tracking-[.18em]` cor `var(--sidebar-muted)`; `space-y-4 overflow-y-auto`.
+- Helper `renderItem(item)` extraído para reutilizar o markup de item EXATO (active `pathname===href || startsWith(href+"/")`, ícone neon, marcador "▸") entre grupos e footer.
+- Footer: link único de `/settings` virou loop de `footerNav` (Como funciona `/ajuda` + Configurações `/settings`); avatar/ThemeToggle/logout preservados intactos.
+- Mobile topbar: lista achatada `[...navGroups.flatMap(g=>g.items), ...footerNav]`, sem títulos, mesma ordem, mesmo markup de pill.
+- Imports: adicionados Bot, HelpCircle, Link2; removido Gauge; Rocket/LogOut/ThemeToggle mantidos.
+
+### Self-review
+- 11 links: 4 (Fluxo) + 2 (Conexões) + 3 (Análises) + 2 (footer) = 11. OK.
+- Active state para paths aninhados preservado. Ordem mobile == desktop. Cores todas via `var(--*)`; sidebar continua escura nos dois temas; sem regressão.
+
+### Verificação
+- `npx tsc --noEmit`: limpo.
+- `npx vitest run`: 24 arquivos, 157/157 passando.
+
+### Concerns
+- `/robo` e `/bling` ainda 404 (Tasks 7-8) — esperado/aceito pelo plano.
+
+### Commit desta task
+`6955379` — `feat(ui): sidebar em grupos (Fluxo/Conexoes/Analises) + rotas novas + acentos`

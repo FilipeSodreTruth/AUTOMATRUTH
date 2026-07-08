@@ -108,11 +108,11 @@ export function ProductImagesSection({
               className="rounded-md border px-4 py-3 text-sm"
               style={{ borderColor: "color-mix(in srgb, var(--danger) 35%, transparent)", background: "color-mix(in srgb, var(--danger) 10%, transparent)", color: "var(--danger)" }}
             >
-              <p className="font-semibold">A IA nao conseguiu gerar as imagens deste produto.</p>
+              <p className="font-semibold">A IA não conseguiu gerar as imagens deste produto.</p>
               <p className="mt-0.5">{imageGenError}</p>
               <p className="mt-1.5">
-                Produtos licenciados (Harry Potter, Disney, etc.) sao bloqueados pela politica da OpenAI. Use o modo{" "}
-                <strong>“Ja tenho minhas fotos”</strong> (acima) e suba as fotos reais do produto.
+                Produtos licenciados (Harry Potter, Disney, etc.) são bloqueados pela política da OpenAI. Use o modo{" "}
+                <strong>“Já tenho minhas fotos”</strong> (acima) e suba as fotos reais do produto.
               </p>
             </div>
           )}

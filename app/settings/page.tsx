@@ -4,9 +4,12 @@ import { AuditLogPanel } from "@/components/AuditLogPanel";
 import { BlingProjectPanel } from "@/components/BlingProjectPanel";
 import { IntegrationsPanel } from "@/components/IntegrationsPanel";
 import { Kicker } from "@/components/hud";
+import { ResetProductsButton } from "@/components/settings/ResetProductsButton";
 import { SettingsForm } from "@/components/SettingsForm";
 import { TeamsPanel } from "@/components/TeamsPanel";
+import { Card, LinkButton } from "@/components/ui";
 import { UsersPanel } from "@/components/UsersPanel";
+import { getCurrentProject } from "@/lib/project-context";
 import { prisma } from "@/lib/prisma";
 import { getSessionUser, isAdmin } from "@/lib/session";
 
@@ -15,6 +18,7 @@ export default async function SettingsPage() {
   if (!user) redirect("/login");
 
   const setting = await prisma.setting.upsert({ where: { id: "default" }, create: { id: "default" }, update: {} });
+  const project = await getCurrentProject(user);
   const users = isAdmin(user)
     ? await prisma.user.findMany({
         orderBy: { createdAt: "asc" },
@@ -38,15 +42,15 @@ export default async function SettingsPage() {
   return (
     <AppShell>
       <div className="mb-6">
-        <Kicker>CONFIGURACOES</Kicker>
-        <h1 className="mt-1 text-2xl font-bold" style={{ color: "var(--ink)" }}>Configuracoes</h1>
+        <Kicker>CONFIGURAÇÕES</Kicker>
+        <h1 className="mt-1 text-2xl font-bold" style={{ color: "var(--ink)" }}>Configurações</h1>
         <p className="mt-1 text-sm" style={{ color: "var(--muted)" }}>
-          Configure integrações, limites de titulo e regras de score. (Os webhooks são fallback legado — o caminho principal é a API direta do Mercado Livre.)
+          Configure integrações, limites de título e regras de score. (Os webhooks são fallback legado — o caminho principal é a API direta do Mercado Livre.)
         </p>
       </div>
       <div className="grid gap-6">
         <IntegrationsPanel />
-        <BlingProjectPanel />
+        <BlingProjectPanel showOwnApp={isAdmin(user)} />
         {isAdmin(user) && <TeamsPanel teams={teams} />}
         {isAdmin(user) && (
           <UsersPanel
@@ -76,7 +80,22 @@ export default async function SettingsPage() {
             }))}
           />
         )}
+        {isAdmin(user) && (
+          <Card className="p-5">
+            <h2 className="mb-2 text-base font-semibold" style={{ color: "var(--ink)" }}>Uso do Codex</h2>
+            <p className="mb-3 text-sm" style={{ color: "var(--muted)" }}>
+              Consumo de imagens por projeto e limites da assinatura.
+            </p>
+            <LinkButton href="/usage">Abrir relatório de uso</LinkButton>
+          </Card>
+        )}
         <SettingsForm setting={setting} />
+        {isAdmin(user) && project && (
+          <Card className="p-5">
+            <h2 className="mb-2 text-base font-semibold" style={{ color: "var(--ink)" }}>Zona de perigo</h2>
+            <ResetProductsButton projectName={project.name} />
+          </Card>
+        )}
       </div>
     </AppShell>
   );

@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import JSZip from "jszip";
 import { Check, Download, ImageIcon, Loader2, Plus, RefreshCw, X } from "lucide-react";
+import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { Chip, Panel } from "@/components/hud";
 import { Button } from "@/components/ui";
 import type { Tone } from "@/lib/hud";
@@ -30,16 +31,16 @@ export type ProductImageItem = {
 // Slots canonicos (mesma ordem do robo / codex-image-lib).
 const SLOTS: { key: string; label: string }[] = [
   { key: "1-fundo-branco", label: "Fundo branco" },
-  { key: "2-especificacoes", label: "Especificacoes" },
-  { key: "3-avaliacoes", label: "Avaliacoes" },
+  { key: "2-especificacoes", label: "Especificações" },
+  { key: "3-avaliacoes", label: "Avaliações" },
   { key: "4-ambientada", label: "Ambientada" }
 ];
 
 const STATUS_BADGE: Record<string, { text: string; tone: Tone }> = {
   generating: { text: "Gerando...", tone: "info" },
-  pending_review: { text: "Aguardando revisao", tone: "warn" },
+  pending_review: { text: "Aguardando revisão", tone: "warn" },
   approved: { text: "Aprovada", tone: "ok" },
-  rejected: { text: "Rejeitada - sera refeita", tone: "danger" }
+  rejected: { text: "Rejeitada - será refeita", tone: "danger" }
 };
 
 // Galeria de revisao das imagens geradas pela IA (robo Codex). Mostra os 4 slots,
@@ -55,6 +56,8 @@ export function ProductImagesPanel({ productId, productName, images: initialImag
   const [rejectingSlot, setRejectingSlot] = useState<string | null>(null);
   const [reason, setReason] = useState("");
   const [uploading, setUploading] = useState(false);
+  // Slot da foto propria aguardando confirmacao de remocao (ConfirmDialog).
+  const [removingSlot, setRemovingSlot] = useState<string | null>(null);
 
   // Rejeitada nao aparece mais: o slot volta a "sera gerada pelo robo".
   const visible = images.filter((image) => image.status !== "rejected");
@@ -169,7 +172,7 @@ export function ProductImagesPanel({ productId, productName, images: initialImag
   }
 
   async function removeExtra(slot: string) {
-    if (!window.confirm("Remover esta foto propria?")) return;
+    setRemovingSlot(null);
     try {
       await fetch(`/api/products/${productId}/extra-images`, {
         method: "DELETE",
@@ -264,7 +267,7 @@ export function ProductImagesPanel({ productId, productName, images: initialImag
                         setRejectingSlot(rejectingSlot === slotDef.key ? null : slotDef.key);
                         setReason("");
                       }}
-                      title="Rejeitar - escreva o que corrigir e o robo refaz"
+                      title="Rejeitar - escreva o que corrigir e o robô refaz"
                     >
                       <X size={14} />
                     </Button>
@@ -310,9 +313,9 @@ export function ProductImagesPanel({ productId, productName, images: initialImag
                   )}
                 </>
               ) : image?.status === "generating" ? (
-                <Chip tone="info">Gerando no robo...</Chip>
+                <Chip tone="info">Gerando no robô...</Chip>
               ) : (
-                <span className="text-[11px]" style={{ color: "var(--muted)" }}>Sera gerada pelo robo</span>
+                <span className="text-[11px]" style={{ color: "var(--muted)" }}>Será gerada pelo robô</span>
               )}
             </div>
           );
@@ -324,7 +327,7 @@ export function ProductImagesPanel({ productId, productName, images: initialImag
       <div className="mt-5 border-t pt-4" style={{ borderColor: "var(--line)" }}>
         <div className="mb-3 flex flex-wrap items-center gap-2">
           <h3 className="mr-auto text-sm font-semibold" style={{ color: "var(--ink)" }}>
-            Minhas fotos extras <span className="font-normal" style={{ color: "var(--muted)" }}>— entram no anuncio junto das 4 da IA</span>
+            Minhas fotos extras <span className="font-normal" style={{ color: "var(--muted)" }}>— entram no anúncio junto das 4 da IA</span>
           </h3>
           <label
             className="inline-flex cursor-pointer items-center gap-1 rounded-md border px-2.5 py-1 text-xs font-medium hover:bg-[color:var(--line)]"
@@ -342,11 +345,11 @@ export function ProductImagesPanel({ productId, productName, images: initialImag
                 <div className="relative aspect-square overflow-hidden rounded-[10px] border" style={{ borderColor: "var(--line)", background: "color-mix(in srgb, var(--line) 30%, transparent)" }}>
                   {/* eslint-disable-next-line @next/next/no-img-element */}
                   <a href={image.publicUrl as string} target="_blank" rel="noreferrer">
-                    <img src={image.publicUrl as string} alt="Foto propria" className="h-full w-full object-cover" />
+                    <img src={image.publicUrl as string} alt="Foto própria" className="h-full w-full object-cover" />
                   </a>
                   <button
                     type="button"
-                    onClick={() => removeExtra(image.slot)}
+                    onClick={() => setRemovingSlot(image.slot)}
                     className="absolute right-1 top-1 rounded-full p-1 shadow hover:opacity-80"
                     style={{ background: "var(--panel)", color: "var(--danger)" }}
                     title="Remover foto"
@@ -354,20 +357,29 @@ export function ProductImagesPanel({ productId, productName, images: initialImag
                     <X size={13} />
                   </button>
                 </div>
-                <Chip tone="ok">Foto propria</Chip>
+                <Chip tone="ok">Foto própria</Chip>
               </div>
             ))}
           </div>
         ) : (
-          <p className="text-xs" style={{ color: "var(--muted)" }}>Nenhuma foto propria adicionada. Use “Adicionar foto” para somar fotos suas as 4 da IA.</p>
+          <p className="text-xs" style={{ color: "var(--muted)" }}>Nenhuma foto própria adicionada. Use “Adicionar foto” para somar fotos suas às 4 da IA.</p>
         )}
       </div>
 
       <p className="mt-4 text-xs" style={{ color: "var(--muted)" }}>
-        As imagens sao geradas pelo robo (Codex) na sua maquina. Slots <strong>pendentes</strong> ou{" "}
-        <strong>rejeitados</strong> entram automaticamente na proxima rodada do robo.
-        {generated === 0 && " Rode o robo de imagens para gerar as 4."}
+        As imagens são geradas pelo robô (Codex) na sua máquina. Slots <strong>pendentes</strong> ou{" "}
+        <strong>rejeitados</strong> entram automaticamente na próxima rodada do robô.
+        {generated === 0 && " Rode o robô de imagens para gerar as 4."}
       </p>
+      <ConfirmDialog
+        open={removingSlot !== null}
+        title="Remover foto própria"
+        tone="danger"
+        description="Remover esta foto própria?"
+        confirmLabel="Remover"
+        onConfirm={() => removingSlot && removeExtra(removingSlot)}
+        onCancel={() => setRemovingSlot(null)}
+      />
     </Panel>
   );
 }

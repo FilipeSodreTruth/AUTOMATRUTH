@@ -2,18 +2,18 @@
 
 import { useRouter } from "next/navigation";
 import { useState } from "react";
+import { ConfirmDialog } from "@/components/ConfirmDialog";
 
 // Botao "Liberar" no banner de proibidos: marca o falso positivo como liberado,
 // re-roda o lookup do ML e devolve o produto pra fila de curadoria.
 export function UnblockProductButton({ productId, productName }: { productId: string; productName: string }) {
   const router = useRouter();
   const [loading, setLoading] = useState(false);
+  const [confirmOpen, setConfirmOpen] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   async function liberar() {
-    if (!confirm(`Liberar "${productName}"? Ele sai dos proibidos, busca o anuncio no Mercado Livre e entra na fila de curadoria.`)) {
-      return;
-    }
+    setConfirmOpen(false);
     setLoading(true);
     setError(null);
     try {
@@ -33,13 +33,21 @@ export function UnblockProductButton({ productId, productName }: { productId: st
     <span className="ml-2 inline-flex items-center gap-2">
       <button
         type="button"
-        onClick={liberar}
+        onClick={() => setConfirmOpen(true)}
         disabled={loading}
         className="inline-flex rounded-full border border-emerald-600 bg-emerald-50 px-2.5 py-0.5 text-xs font-bold text-emerald-700 transition hover:bg-emerald-100 disabled:opacity-50"
       >
-        {loading ? "Liberando..." : "Liberar (nao e proibido)"}
+        {loading ? "Liberando..." : "Liberar (não é proibido)"}
       </button>
       {error && <span className="text-xs font-semibold" style={{ color: "var(--danger)" }}>{error}</span>}
+      <ConfirmDialog
+        open={confirmOpen}
+        title="Liberar produto"
+        description={<>Liberar <b>&quot;{productName}&quot;</b>? Ele sai dos proibidos, busca o anúncio no Mercado Livre e entra na fila de curadoria.</>}
+        confirmLabel="Liberar"
+        onConfirm={liberar}
+        onCancel={() => setConfirmOpen(false)}
+      />
     </span>
   );
 }

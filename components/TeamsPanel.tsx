@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { Trash2, Users2 } from "lucide-react";
+import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { Chip, Panel } from "@/components/hud";
 import { Button, Input } from "@/components/ui";
 
@@ -24,6 +25,8 @@ export function TeamsPanel({ teams }: { teams: TeamRow[] }) {
   const [creating, setCreating] = useState(false);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [message, setMessage] = useState<{ type: "success" | "error"; text: string } | null>(null);
+  // Time aguardando confirmacao de exclusao (ConfirmDialog).
+  const [teamToDelete, setTeamToDelete] = useState<TeamRow | null>(null);
 
   async function createTeam() {
     setCreating(true);
@@ -63,8 +66,8 @@ export function TeamsPanel({ teams }: { teams: TeamRow[] }) {
     router.refresh();
   }
 
-  async function deleteTeam(id: string, teamName: string) {
-    if (!window.confirm(`Excluir o time "${teamName}"? Os usuarios desse time ficarao sem time (nao serao gerados ate voce atribui-los a outro time).`)) return;
+  async function deleteTeam(id: string) {
+    setTeamToDelete(null);
     setBusyId(id);
     setMessage(null);
     const res = await fetch(`/api/teams/${id}`, { method: "DELETE" });
@@ -84,8 +87,8 @@ export function TeamsPanel({ teams }: { teams: TeamRow[] }) {
         <h2 className="text-base font-semibold" style={{ color: "var(--ink)" }}>Times e chaves OpenAI</h2>
       </div>
       <p className="mb-4 text-sm" style={{ color: "var(--muted)" }}>
-        Cada time usa uma conta OpenAI propria. A chave fica numa env do servidor (ex.: <code>TEAM_1_KEY</code>);
-        aqui voce cadastra so o NOME da env. O worker roda uma lane por time.
+        Cada time usa uma conta OpenAI própria. A chave fica numa env do servidor (ex.: <code>TEAM_1_KEY</code>);
+        aqui você cadastra só o NOME da env. O worker roda uma lane por time.
       </p>
 
       <div className="mb-5 grid gap-3 rounded-md border p-4 sm:grid-cols-[2fr_2fr_auto]" style={{ borderColor: "var(--line)", background: "var(--bg)" }}>
@@ -104,7 +107,7 @@ export function TeamsPanel({ teams }: { teams: TeamRow[] }) {
               <th className="py-2">Env da chave</th>
               <th className="py-2">Chave no servidor</th>
               <th className="py-2">Membros</th>
-              <th className="py-2 text-right">Acoes</th>
+              <th className="py-2 text-right">Ações</th>
             </tr>
           </thead>
           <tbody className="divide-y" style={{ borderColor: "var(--line)" }}>
@@ -125,7 +128,7 @@ export function TeamsPanel({ teams }: { teams: TeamRow[] }) {
                       {t.active ? "Desativar" : "Ativar"}
                     </Button>
                     <Button variant="ghost" className="h-8 px-3 text-xs" style={{ color: "var(--danger)" }} disabled={busyId === t.id}
-                      onClick={() => deleteTeam(t.id, t.name)}>
+                      onClick={() => setTeamToDelete(t)}>
                       <Trash2 size={13} /> Excluir
                     </Button>
                   </div>
@@ -141,6 +144,15 @@ export function TeamsPanel({ teams }: { teams: TeamRow[] }) {
       {message && (
         <p className="mt-3 text-sm font-medium" style={{ color: message.type === "error" ? "var(--danger)" : "var(--ok)" }}>{message.text}</p>
       )}
+      <ConfirmDialog
+        open={teamToDelete !== null}
+        title="Excluir time"
+        tone="danger"
+        description={<>Excluir o time <b>&quot;{teamToDelete?.name}&quot;</b>? Os usuários desse time ficarão sem time (não serão gerados até você atribuí-los a outro time).</>}
+        confirmLabel="Excluir time"
+        onConfirm={() => teamToDelete && deleteTeam(teamToDelete.id)}
+        onCancel={() => setTeamToDelete(null)}
+      />
     </Panel>
   );
 }

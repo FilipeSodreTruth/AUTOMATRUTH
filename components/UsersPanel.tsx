@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { KeyRound, UserPlus } from "lucide-react";
+import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { Chip, Panel } from "@/components/hud";
 import { Button, Input, Select } from "@/components/ui";
 
@@ -28,6 +29,9 @@ export function UsersPanel({
   const [creating, setCreating] = useState(false);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [message, setMessage] = useState<{ type: "success" | "error"; text: string } | null>(null);
+  // Usuario aguardando troca de senha (ConfirmDialog com campo de senha).
+  const [passwordTarget, setPasswordTarget] = useState<{ id: string; email: string } | null>(null);
+  const [newPassword, setNewPassword] = useState("");
 
   async function createUser() {
     setCreating(true);
@@ -39,23 +43,23 @@ export function UsersPanel({
         body: JSON.stringify({ email, name, password, role })
       });
       const data = await response.json().catch(() => ({}));
-      if (!response.ok || !data.ok) throw new Error(data.error || "Falha ao criar usuario.");
-      setMessage({ type: "success", text: `Usuario ${data.user.email} criado.` });
+      if (!response.ok || !data.ok) throw new Error(data.error || "Falha ao criar usuário.");
+      setMessage({ type: "success", text: `Usuário ${data.user.email} criado.` });
       setEmail("");
       setName("");
       setPassword("");
       setRole("operador");
       router.refresh();
     } catch (error) {
-      setMessage({ type: "error", text: error instanceof Error ? error.message : "Falha ao criar usuario." });
+      setMessage({ type: "error", text: error instanceof Error ? error.message : "Falha ao criar usuário." });
     } finally {
       setCreating(false);
     }
   }
 
   async function resetPassword(userId: string, userEmail: string) {
-    const newPassword = window.prompt(`Nova senha para ${userEmail} (minimo 8 caracteres):`);
-    if (!newPassword) return;
+    if (!newPassword.trim()) return;
+    setPasswordTarget(null);
     setBusyId(userId);
     setMessage(null);
     const response = await fetch(`/api/users/${userId}`, {
@@ -113,12 +117,12 @@ export function UsersPanel({
           className="mb-4 rounded-md border px-4 py-3 text-sm"
           style={{ borderColor: "color-mix(in srgb, var(--warn) 40%, transparent)", background: "color-mix(in srgb, var(--warn) 12%, transparent)", color: "var(--warn)" }}
         >
-          ⚠️ {users.filter((u) => !u.teamId).length} usuario(s) sem time — os produtos deles NAO serao gerados ate serem atribuidos a um time.
+          ⚠️ {users.filter((u) => !u.teamId).length} usuário(s) sem time — os produtos deles NÃO serão gerados até serem atribuídos a um time.
         </div>
       )}
       <div className="mb-4 flex items-center gap-2">
         <UserPlus size={18} style={{ color: "var(--muted)" }} />
-        <h2 className="text-base font-semibold" style={{ color: "var(--ink)" }}>Usuarios e acessos</h2>
+        <h2 className="text-base font-semibold" style={{ color: "var(--ink)" }}>Usuários e acessos</h2>
       </div>
 
       <div className="mb-5 grid gap-3 rounded-md border p-4 sm:grid-cols-[2fr_2fr_2fr_1fr_auto]" style={{ borderColor: "var(--line)", background: "var(--bg)" }}>
@@ -143,7 +147,7 @@ export function UsersPanel({
               <th className="py-2">Papel</th>
               <th className="py-2">Projetos</th>
               <th className="py-2">Time</th>
-              <th className="py-2 text-right">Acoes</th>
+              <th className="py-2 text-right">Ações</th>
             </tr>
           </thead>
           <tbody className="divide-y" style={{ borderColor: "var(--line)" }}>
@@ -151,7 +155,7 @@ export function UsersPanel({
               <tr key={row.id} className="border-t" style={{ borderColor: "var(--line)" }}>
                 <td className="py-2.5 font-medium" style={{ color: "var(--ink)" }}>
                   {row.email}
-                  {row.id === currentUserId && <span className="ml-2 text-xs" style={{ color: "var(--muted)" }}>(voce)</span>}
+                  {row.id === currentUserId && <span className="ml-2 text-xs" style={{ color: "var(--muted)" }}>(você)</span>}
                 </td>
                 <td className="py-2.5" style={{ color: "var(--muted)" }}>{row.name || "-"}</td>
                 <td className="py-2.5">
@@ -173,7 +177,7 @@ export function UsersPanel({
                 </td>
                 <td className="py-2.5 text-right">
                   <div className="inline-flex gap-2">
-                    <Button variant="secondary" className="h-8 px-3 text-xs" onClick={() => resetPassword(row.id, row.email)} disabled={busyId === row.id}>
+                    <Button variant="secondary" className="h-8 px-3 text-xs" onClick={() => { setNewPassword(""); setPasswordTarget({ id: row.id, email: row.email }); }} disabled={busyId === row.id}>
                       <KeyRound size={13} /> Trocar senha
                     </Button>
                     <Button variant="ghost" className="h-8 px-3 text-xs" onClick={() => toggleRole(row.id, row.role)} disabled={busyId === row.id || row.id === currentUserId}>
@@ -189,6 +193,19 @@ export function UsersPanel({
       {message && (
         <p className="mt-3 text-sm font-medium" style={{ color: message.type === "error" ? "var(--danger)" : "var(--ok)" }}>{message.text}</p>
       )}
+      <ConfirmDialog
+        open={passwordTarget !== null}
+        title="Trocar senha"
+        description={
+          <>
+            <p className="mb-2">Nova senha para <b>{passwordTarget?.email}</b> (mínimo 8 caracteres):</p>
+            <Input type="text" value={newPassword} onChange={(e) => setNewPassword(e.target.value)} placeholder="Nova senha" autoFocus />
+          </>
+        }
+        confirmLabel="Trocar senha"
+        onConfirm={() => passwordTarget && resetPassword(passwordTarget.id, passwordTarget.email)}
+        onCancel={() => setPasswordTarget(null)}
+      />
     </Panel>
   );
 }

@@ -23,7 +23,7 @@ export function IntegrationsPanel() {
       setMl({
         loading: false,
         connected: Boolean(data.connected),
-        detail: data.connected ? `Usuario ${data.apiCheck?.nickname || data.mlUserId || ""}`.trim() : undefined
+        detail: data.connected ? `Usuário ${data.apiCheck?.nickname || data.mlUserId || ""}`.trim() : undefined
       });
     } catch {
       setMl({ loading: false, connected: false });
@@ -38,10 +38,10 @@ export function IntegrationsPanel() {
     <Panel variant="flat" className="p-5">
       <div className="mb-1 flex items-center gap-2">
         <Link2 size={18} style={{ color: "var(--muted)" }} />
-        <h2 className="text-base font-semibold" style={{ color: "var(--ink)" }}>Integracoes</h2>
+        <h2 className="text-base font-semibold" style={{ color: "var(--ink)" }}>Integrações</h2>
       </div>
       <p className="mb-4 text-sm" style={{ color: "var(--muted)" }}>
-        Conecte a conta uma vez; o token renova sozinho. O Bling e configurado por projeto (painel abaixo).
+        Conecte a conta uma vez; o token renova sozinho. O Bling é configurado por projeto (painel abaixo).
       </p>
       <div className="grid gap-3 sm:grid-cols-2">
         <Row name="Mercado Livre" state={ml} startUrl="/api/ml/oauth/start" />
@@ -68,7 +68,7 @@ function Row({ name, state, startUrl }: { name: string; state: ConnState; startU
           ) : state.connected ? (
             <Chip tone="ok">Conectado</Chip>
           ) : (
-            <Chip tone="muted">Nao conectado</Chip>
+            <Chip tone="muted">Não conectado</Chip>
           )}
         </div>
         {state.detail && <p className="mt-0.5 text-xs" style={{ color: "var(--muted)" }}>{state.detail}</p>}

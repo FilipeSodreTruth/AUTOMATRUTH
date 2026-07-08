@@ -5,9 +5,9 @@ import { productStatusLabel, shortDate } from "@/lib/utils";
 // `bare`: sem o Card/titulo proprios (para usar dentro de uma secao recolhivel).
 export function StatusTimeline({ decisions, ai, exports, bare = false }: { decisions: ReviewDecision[]; ai: AiGeneration[]; exports: ExportStatus[]; bare?: boolean }) {
   const items = [
-    ...decisions.map((item) => ({ date: item.createdAt, title: `Decisao: ${item.decision}`, detail: `Tecnico ML: ${item.useTechnicalMl}` })),
-    ...ai.map((item) => ({ date: item.createdAt, title: productStatusLabel(item.status), detail: item.titleSeo ?? "Sem titulo" })),
-    ...exports.map((item) => ({ date: item.createdAt, title: `Exportacao: ${item.status}`, detail: item.target }))
+    ...decisions.map((item) => ({ date: item.createdAt, title: `Decisão: ${item.decision}`, detail: `Técnico ML: ${item.useTechnicalMl}` })),
+    ...ai.map((item) => ({ date: item.createdAt, title: productStatusLabel(item.status), detail: item.titleSeo ?? "Sem título" })),
+    ...exports.map((item) => ({ date: item.createdAt, title: `Exportação: ${item.status}`, detail: item.target }))
   ].sort((a, b) => Number(new Date(b.date)) - Number(new Date(a.date)));
 
   const content = (

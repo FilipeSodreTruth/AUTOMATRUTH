@@ -30,6 +30,12 @@ export function normalizeName(value: unknown): string | null {
   return value.trim().toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
 }
 
+// Detecta se um link e da Shopee (dominios shopee.* e encurtador shp.ee).
+export function isShopeeUrl(url: unknown): boolean {
+  if (typeof url !== "string" || !url.trim()) return false;
+  return /(?:^|\/\/|\.)shopee\.[a-z]|(?:^|\.)shp\.ee(?:\/|$)/i.test(url);
+}
+
 export function money(value?: number | null) {
   if (typeof value !== "number") return "Sem preco";
   return new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" }).format(value);
