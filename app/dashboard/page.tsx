@@ -76,7 +76,8 @@ export default async function DashboardPage() {
           <ul className="mt-3 space-y-1.5">
             {prohibited.map((p) => (
               <li key={p.id} className="flex flex-wrap items-center gap-2 text-sm" style={{ color: "var(--ink)" }}>
-                <span className="font-semibold">{p.originalName}</span>
+                <span className="font-semibold" title={p.prohibitedReason ?? undefined}>{p.originalName}</span>
+                {p.sku && <span className="text-xs" style={{ color: "var(--muted)" }}>SKU {p.sku}</span>}
                 <Chip tone="danger">
                   {String(p.prohibitedMarketplaces ?? "").split(",").filter(Boolean).map(marketplaceLabel).join(" e ")}
                 </Chip>

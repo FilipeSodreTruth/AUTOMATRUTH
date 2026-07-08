@@ -35,7 +35,7 @@ export function workflowStage(c: StageCounts, opts?: { firstPendingId?: string |
   let continueHref: string;
   let continueLabel: string;
 
-  const done = c.total - c.pendingReview;
+  const done = Math.max(0, c.total - c.pendingReview);
 
   if (c.total === 0) {
     current = "importar";
@@ -62,7 +62,7 @@ export function workflowStage(c: StageCounts, opts?: { firstPendingId?: string |
     phrase = c.photosToReview > 0
       ? `${c.photosToReview} produto${c.photosToReview === 1 ? "" : "s"} com fotos para aprovar.`
       : `Gerando fotos de ${c.photosGenerating} produto${c.photosGenerating === 1 ? "" : "s"}...`;
-    continueHref = "/products?img=review";
+    continueHref = c.photosToReview > 0 ? "/products?img=review" : "/products?img=gerada";
     continueLabel = c.photosToReview > 0 ? `Aprovar fotos (${c.photosToReview})` : "Acompanhar fotos";
   } else if (c.readyToExport > 0) {
     current = "exportar";

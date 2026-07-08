@@ -42,6 +42,18 @@ describe("workflowStage", () => {
     expect(workflowStage({ ...zero, total: 10, photosGenerating: 5 }).current).toBe("fotos");
   });
 
+  it("so gerando fotos -> Acompanhar fotos aponta pro filtro gerada (nao review)", () => {
+    const r = workflowStage({ ...zero, total: 10, photosGenerating: 5 });
+    expect(r.current).toBe("fotos");
+    expect(r.continueLabel).toBe("Acompanhar fotos");
+    expect(r.continueHref).toBe("/products?img=gerada");
+  });
+
+  it("pendingReview maior que total -> frase nao fica negativa (clamp em 0)", () => {
+    const r = workflowStage({ ...zero, total: 2, pendingReview: 5 });
+    expect(r.phrase).toContain("0 de 2 feitos");
+  });
+
   it("prontos -> etapa exportar", () => {
     const r = workflowStage({ ...zero, total: 10, readyToExport: 7 });
     expect(r.current).toBe("exportar");
