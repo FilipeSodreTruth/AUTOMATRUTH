@@ -74,6 +74,7 @@ export default async function ProductsPage({ searchParams }: { searchParams: Pro
         initialImgFilter={img ?? ""}
         projectId={project.id}
         blingTag={project.blingTag ?? ""}
+        projectErp={project.erp as "bling" | "olist"}
       />
     </AppShell>
   );

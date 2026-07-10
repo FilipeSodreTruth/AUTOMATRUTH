@@ -76,7 +76,8 @@ export function ProductsWorklist({
   initialFilter,
   initialImgFilter,
   projectId,
-  blingTag
+  blingTag,
+  projectErp
 }: {
   products: QueueProduct[];
   isAdmin: boolean;
@@ -84,6 +85,7 @@ export function ProductsWorklist({
   initialImgFilter: string;
   projectId: string;
   blingTag: string;
+  projectErp: "bling" | "olist";
 }) {
   const router = useRouter();
   const [filter, setFilter] = useState(initialFilter || "todos");
@@ -242,15 +244,21 @@ export function ProductsWorklist({
           <div className="ml-auto flex flex-wrap items-center gap-2">
             <span className="text-xs font-medium" style={{ color: "var(--muted)" }}>{selectedIds.size} selecionado(s)</span>
             <button type="button" onClick={() => selection.clear()} className="text-xs hover:underline" style={{ color: "var(--muted)" }}>limpar</button>
-            <Button variant="secondary" onClick={() => void bling.downloadSheet([...selectedIds])} disabled={bling.downloadingSheet || bling.exporting || olist.exporting}>
-              {bling.downloadingSheet ? <Loader2 size={14} className="animate-spin" /> : <Download size={14} />} Baixar planilha ({selectedIds.size})
-            </Button>
-            <Button onClick={onSend} disabled={bling.exporting || bling.downloadingSheet || olist.exporting}>
-              {bling.exporting ? <Loader2 size={14} className="animate-spin" /> : <Send size={14} />} Enviar pro Bling ({selectedIds.size})
-            </Button>
-            <Button onClick={onSendOlist} disabled={olist.exporting || bling.exporting || bling.downloadingSheet}>
-              {olist.exporting ? <Loader2 size={14} className="animate-spin" /> : <Send size={14} />} Enviar pro Olist ({selectedIds.size})
-            </Button>
+            {projectErp === "bling" && (
+              <>
+                <Button variant="secondary" onClick={() => void bling.downloadSheet([...selectedIds])} disabled={bling.downloadingSheet || bling.exporting}>
+                  {bling.downloadingSheet ? <Loader2 size={14} className="animate-spin" /> : <Download size={14} />} Baixar planilha ({selectedIds.size})
+                </Button>
+                <Button onClick={onSend} disabled={bling.exporting || bling.downloadingSheet}>
+                  {bling.exporting ? <Loader2 size={14} className="animate-spin" /> : <Send size={14} />} Enviar pro Bling ({selectedIds.size})
+                </Button>
+              </>
+            )}
+            {projectErp === "olist" && (
+              <Button onClick={onSendOlist} disabled={olist.exporting}>
+                {olist.exporting ? <Loader2 size={14} className="animate-spin" /> : <Send size={14} />} Enviar pro Olist ({selectedIds.size})
+              </Button>
+            )}
             <Button variant="danger" onClick={onDelete} disabled={selection.deleting}>
               {selection.deleting ? <Loader2 size={14} className="animate-spin" /> : <Trash2 size={14} />} Excluir ({selectedIds.size})
             </Button>
@@ -259,7 +267,7 @@ export function ProductsWorklist({
       </div>
 
       {/* Faixa de feedback (bulkMsg) — copiada de DashboardProductGrid.tsx:437-453 */}
-      {bling.bulkMsg && (
+      {projectErp === "bling" && bling.bulkMsg && (
         <p
           className="border-b px-4 py-2 text-xs font-semibold"
           style={{
@@ -277,7 +285,7 @@ export function ProductsWorklist({
         </p>
       )}
       {/* Progresso + log ao vivo — copiado de DashboardProductGrid.tsx:454-481 */}
-      {bling.exportProgress && (
+      {projectErp === "bling" && bling.exportProgress && (
         <div className="border-b px-4 py-2" style={{ borderColor: "var(--line)", background: "var(--panel)" }}>
           <div className="flex items-center justify-between text-xs font-semibold" style={{ color: "var(--ink)" }}>
             <span>{bling.exporting ? "Enviando pro Bling..." : "Envio concluído"}</span>
@@ -303,7 +311,7 @@ export function ProductsWorklist({
         </div>
       )}
       {/* Faixa de feedback do Olist (segunda faixa, mesmo padrao da do Bling) */}
-      {olist.bulkMsg && (
+      {projectErp === "olist" && olist.bulkMsg && (
         <p
           className="border-b px-4 py-2 text-xs font-semibold"
           style={{
@@ -321,7 +329,7 @@ export function ProductsWorklist({
         </p>
       )}
       {/* Progresso + log ao vivo do Olist (mesmo markup da faixa do Bling) */}
-      {olist.exportProgress && (
+      {projectErp === "olist" && olist.exportProgress && (
         <div className="border-b px-4 py-2" style={{ borderColor: "var(--line)", background: "var(--panel)" }}>
           <div className="flex items-center justify-between text-xs font-semibold" style={{ color: "var(--ink)" }}>
             <span>{olist.exporting ? "Enviando pro Olist..." : "Envio concluído"}</span>
@@ -520,52 +528,60 @@ export function ProductsWorklist({
       />
 
       {/* Confirmacao de envio pro Bling */}
-      <ConfirmDialog
-        open={sendState.open}
-        title="Enviar pro Bling"
-        description={
-          <span style={{ whiteSpace: "pre-line" }}>
-            {`Enviar ${sendState.eligible} produto(s) pro Bling? Cria os novos e ATUALIZA os existentes (mesmo SKU), com as imagens aprovadas.${sendState.ignored ? `\n\n${sendState.ignored} selecionado(s) ainda não estão prontos e serão ignorados.` : ""}`}
-          </span>
-        }
-        confirmLabel="Enviar"
-        onConfirm={() => { sendState.resolve?.(true); setSendState({ open: false, eligible: 0, ignored: 0, resolve: null }); }}
-        onCancel={() => { sendState.resolve?.(false); setSendState({ open: false, eligible: 0, ignored: 0, resolve: null }); }}
-      />
+      {projectErp === "bling" && (
+        <ConfirmDialog
+          open={sendState.open}
+          title="Enviar pro Bling"
+          description={
+            <span style={{ whiteSpace: "pre-line" }}>
+              {`Enviar ${sendState.eligible} produto(s) pro Bling? Cria os novos e ATUALIZA os existentes (mesmo SKU), com as imagens aprovadas.${sendState.ignored ? `\n\n${sendState.ignored} selecionado(s) ainda não estão prontos e serão ignorados.` : ""}`}
+            </span>
+          }
+          confirmLabel="Enviar"
+          onConfirm={() => { sendState.resolve?.(true); setSendState({ open: false, eligible: 0, ignored: 0, resolve: null }); }}
+          onCancel={() => { sendState.resolve?.(false); setSendState({ open: false, eligible: 0, ignored: 0, resolve: null }); }}
+        />
+      )}
 
       {/* Bling nao conectado */}
-      <ConfirmDialog
-        open={notConnectedOpen}
-        title="Conectar o Bling"
-        description="Bling não está conectado. Abrir a conexão agora?"
-        confirmLabel="Conectar"
-        onConfirm={() => { setNotConnectedOpen(false); window.location.href = "/api/bling/oauth/start"; }}
-        onCancel={() => setNotConnectedOpen(false)}
-      />
+      {projectErp === "bling" && (
+        <ConfirmDialog
+          open={notConnectedOpen}
+          title="Conectar o Bling"
+          description="Bling não está conectado. Abrir a conexão agora?"
+          confirmLabel="Conectar"
+          onConfirm={() => { setNotConnectedOpen(false); window.location.href = "/api/bling/oauth/start"; }}
+          onCancel={() => setNotConnectedOpen(false)}
+        />
+      )}
 
       {/* Confirmacao de envio pro Olist */}
-      <ConfirmDialog
-        open={sendOlistState.open}
-        title="Enviar pro Olist"
-        description={
-          <span style={{ whiteSpace: "pre-line" }}>
-            {`Enviar ${sendOlistState.eligible} produto(s) pro Olist? Cria os novos e ATUALIZA os existentes (mesmo SKU), com as imagens aprovadas.${sendOlistState.ignored ? `\n\n${sendOlistState.ignored} selecionado(s) ainda não estão prontos e serão ignorados.` : ""}`}
-          </span>
-        }
-        confirmLabel="Enviar"
-        onConfirm={() => { sendOlistState.resolve?.(true); setSendOlistState({ open: false, eligible: 0, ignored: 0, resolve: null }); }}
-        onCancel={() => { sendOlistState.resolve?.(false); setSendOlistState({ open: false, eligible: 0, ignored: 0, resolve: null }); }}
-      />
+      {projectErp === "olist" && (
+        <ConfirmDialog
+          open={sendOlistState.open}
+          title="Enviar pro Olist"
+          description={
+            <span style={{ whiteSpace: "pre-line" }}>
+              {`Enviar ${sendOlistState.eligible} produto(s) pro Olist? Cria os novos e ATUALIZA os existentes (mesmo SKU), com as imagens aprovadas.${sendOlistState.ignored ? `\n\n${sendOlistState.ignored} selecionado(s) ainda não estão prontos e serão ignorados.` : ""}`}
+            </span>
+          }
+          confirmLabel="Enviar"
+          onConfirm={() => { sendOlistState.resolve?.(true); setSendOlistState({ open: false, eligible: 0, ignored: 0, resolve: null }); }}
+          onCancel={() => { sendOlistState.resolve?.(false); setSendOlistState({ open: false, eligible: 0, ignored: 0, resolve: null }); }}
+        />
+      )}
 
       {/* Olist nao conectado */}
-      <ConfirmDialog
-        open={olistNotConnectedOpen}
-        title="Conectar o Olist"
-        description="Olist não está conectado. Abrir a conexão agora?"
-        confirmLabel="Conectar"
-        onConfirm={() => { setOlistNotConnectedOpen(false); window.location.href = "/api/olist/oauth/start"; }}
-        onCancel={() => setOlistNotConnectedOpen(false)}
-      />
+      {projectErp === "olist" && (
+        <ConfirmDialog
+          open={olistNotConnectedOpen}
+          title="Conectar o Olist"
+          description="Olist não está conectado. Abrir a conexão agora?"
+          confirmLabel="Conectar"
+          onConfirm={() => { setOlistNotConnectedOpen(false); window.location.href = "/api/olist/oauth/start"; }}
+          onCancel={() => setOlistNotConnectedOpen(false)}
+        />
+      )}
     </div>
   );
 }
