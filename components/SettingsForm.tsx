@@ -14,8 +14,7 @@ export function SettingsForm({ setting }: { setting: Setting }) {
     minTitleChars: setting.minTitleChars,
     maxTitleChars: setting.maxTitleChars,
     highScoreMin: setting.highScoreMin,
-    mediumScoreMin: setting.mediumScoreMin,
-    defaultExportTarget: setting.defaultExportTarget
+    mediumScoreMin: setting.mediumScoreMin
   });
   const [saved, setSaved] = useState(false);
 
@@ -43,8 +42,7 @@ export function SettingsForm({ setting }: { setting: Setting }) {
           ["mlLookupWebhookUrl", "Webhook n8n lookup Mercado Livre"],
           ["decisionWebhookUrl", "Webhook de decisão"],
           ["exportWebhookUrl", "Webhook de exportação"],
-          ["pricingWebhookUrl", "Webhook de precificação (fallback)"],
-          ["defaultExportTarget", "Destino padrão de exportação"]
+          ["pricingWebhookUrl", "Webhook de precificação (fallback)"]
         ].map(([key, label]) => (
           <label key={key} className="text-sm font-medium" style={{ color: "var(--ink)" }}>{label}
             <Input className="mt-2" value={String(form[key as keyof typeof form])} onChange={(event) => update(key as keyof typeof form, event.target.value)} />

@@ -7,9 +7,9 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
   const { id } = await context.params;
   const payload = await request.json();
   const setting = await getSetting();
-  const product = await prisma.productReview.findUniqueOrThrow({ where: { id } });
+  const product = await prisma.productReview.findUniqueOrThrow({ where: { id }, include: { project: { select: { erp: true } } } });
   const latestAi = await prisma.aiGeneration.findFirst({ where: { productReviewId: id }, orderBy: { createdAt: "desc" } });
-  const target = payload.target || setting.defaultExportTarget || "bling";
+  const target = payload.target || product.project?.erp || "bling";
 
   const exportStatus = await prisma.exportStatus.create({
     data: { productReviewId: id, aiGenerationId: latestAi?.id, target, status: "pending", response: toJsonString(payload) }
