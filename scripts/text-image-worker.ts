@@ -22,6 +22,7 @@ import { generateArtDirection } from "../lib/image-art-direction";
 import { fromJsonString } from "../lib/json";
 import { claimSlotDirect, releaseSlotDirect } from "../lib/image-claim";
 import { renderInfoCard, finalizeAiCard } from "../lib/card-compositor";
+import { imageBudget } from "../lib/image-budget";
 import { interleaveByOwner, runPool, withRateLimitRetry, isPermanentError, createRateLimiter, planTeamLanes } from "../lib/worker-scheduling";
 import { recordPaidImage } from "../lib/paid-image-log";
 // @ts-expect-error -- .mjs sem .d.mts no escopo do tsc; resolvido em runtime pelo tsx
@@ -85,7 +86,7 @@ async function runCycle(): Promise<number> {
       decisions: { orderBy: { createdAt: "desc" }, take: 1 },
       aiGenerations: { orderBy: { createdAt: "desc" }, take: 1 },
       images: { select: { slot: true, status: true, updatedAt: true, rejectionReason: true } },
-      project: { select: { name: true, ownerId: true, owner: { select: { email: true, teamId: true } } } },
+      project: { select: { name: true, ownerId: true, erp: true, owner: { select: { email: true, teamId: true } } } },
     },
     orderBy: { createdAt: "asc" },
   });
@@ -164,6 +165,7 @@ async function runCycle(): Promise<number> {
 
       const correction =
         product.images.find((i) => i.slot === slot && i.status === "rejected")?.rejectionReason || "";
+      const maxBytes = imageBudget(product.project?.erp);
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       const prompt: string = (buildPrompt as any)(img, {
         title,
@@ -212,8 +214,8 @@ async function runCycle(): Promise<number> {
         // Modo "ai": a IA ja desenhou o card inteiro -> so normaliza p/ 1200².
         // Modo "composite": a IA gerou so a cena -> o codigo desenha o texto.
         const card = sceneOnly
-          ? await renderInfoCard({ scene: result.pngBytes, artDirection: artDirection as import("@/lib/image-art-direction").ArtDirection, slot: slot as "2-especificacoes" | "3-avaliacoes" })
-          : await finalizeAiCard(result.pngBytes);
+          ? await renderInfoCard({ scene: result.pngBytes, artDirection: artDirection as import("@/lib/image-art-direction").ArtDirection, slot: slot as "2-especificacoes" | "3-avaliacoes", maxBytes })
+          : await finalizeAiCard(result.pngBytes, maxBytes);
         if (!card) {
           // Ex.: card 3 sem avaliacoes (so no modo composite) -> nao fabrica; libera e segue.
           console.log(`  - ${slot}: sem dados p/ o card (pulado)`);
