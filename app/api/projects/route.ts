@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getSessionUser, isAdmin } from "@/lib/session";
+import { normalizeErp } from "@/lib/erp";
 
 export const dynamic = "force-dynamic";
 
@@ -24,10 +25,11 @@ export async function POST(request: Request) {
   const payload = await request.json().catch(() => ({}));
   const name = String(payload.name ?? "").trim();
   const description = String(payload.description ?? "").trim();
+  const erp = normalizeErp(payload.erp);
   if (!name) return NextResponse.json({ ok: false, error: "Informe o nome do projeto." }, { status: 400 });
 
   const project = await prisma.project.create({
-    data: { name, description: description || null, ownerId: user.id }
+    data: { name, description: description || null, ownerId: user.id, erp }
   });
 
   return NextResponse.json({ ok: true, project });
