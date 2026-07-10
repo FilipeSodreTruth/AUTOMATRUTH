@@ -42,6 +42,7 @@ export default async function ProjectsPage() {
     const total = Object.values(byStatus).reduce((sum, value) => sum + value, 0);
     return {
       id: project.id,
+      erp: project.erp as "bling" | "olist",
       name: project.name,
       description: project.description,
       ownerLabel: project.owner.name || project.owner.email,

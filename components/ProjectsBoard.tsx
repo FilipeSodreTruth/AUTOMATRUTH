@@ -7,9 +7,11 @@ import { Archive, ArchiveRestore, FolderOpen, FolderPlus, History, Plug, Trash2,
 import { Chip, CountUp, Kicker, Panel } from "@/components/hud";
 import { Button, Input, Textarea } from "@/components/ui";
 import { BlingProjectPanel } from "@/components/BlingProjectPanel";
+import { OlistProjectPanel } from "@/components/OlistProjectPanel";
 
 type ProjectCard = {
   id: string;
+  erp: "bling" | "olist";
   name: string;
   description: string | null;
   ownerLabel: string;
@@ -39,7 +41,10 @@ export function ProjectsBoard({
   const [creating, setCreating] = useState(false);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [blingCardId, setBlingCardId] = useState<string | null>(null);
+  const [connCard, setConnCard] = useState<ProjectCard | null>(null);
+  // Aba ativa (lista) e ERP escolhido no form de criacao. Ambos default bling.
+  const [activeErp, setActiveErp] = useState<"bling" | "olist">("bling");
+  const [newErp, setNewErp] = useState<"bling" | "olist">("bling");
 
   async function createProject() {
     setCreating(true);
@@ -48,7 +53,7 @@ export function ProjectsBoard({
       const response = await fetch("/api/projects", {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ name, description })
+        body: JSON.stringify({ name, description, erp: newErp })
       });
       const data = await response.json().catch(() => ({}));
       if (!response.ok || !data.ok) throw new Error(data.error || "Falha ao criar projeto.");
@@ -158,6 +163,10 @@ export function ProjectsBoard({
           <FolderPlus size={18} style={{ color: "var(--muted)" }} />
           <Kicker>NOVO PROJETO</Kicker>
         </div>
+        <div className="mb-3 flex gap-2">
+          <Button variant={newErp === "bling" ? "primary" : "ghost"} className="px-3" onClick={() => setNewErp("bling")}>Bling</Button>
+          <Button variant={newErp === "olist" ? "primary" : "ghost"} className="px-3" onClick={() => setNewErp("olist")}>Olist</Button>
+        </div>
         <div className="grid gap-3 sm:grid-cols-[1fr_2fr_auto]">
           <Input value={name} onChange={(event) => setName(event.target.value)} placeholder="Nome do projeto" />
           <Textarea
@@ -173,8 +182,13 @@ export function ProjectsBoard({
         {error && <p className="mt-3 text-sm font-medium" style={{ color: "var(--danger)" }}>{error}</p>}
       </Panel>
 
+      <div className="flex gap-2">
+        <Button variant={activeErp === "bling" ? "primary" : "ghost"} className="px-3" onClick={() => setActiveErp("bling")}>Projetos Bling</Button>
+        <Button variant={activeErp === "olist" ? "primary" : "ghost"} className="px-3" onClick={() => setActiveErp("olist")}>Projetos Olist</Button>
+      </div>
+
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
-        {cards.map((card) => (
+        {cards.filter((card) => card.erp === activeErp).map((card) => (
           <Panel
             key={card.id}
             variant="showcase"
@@ -231,8 +245,8 @@ export function ProjectsBoard({
               >
                 <History size={15} /> Historico
               </Link>
-              <Button variant="ghost" className="px-3" onClick={() => setBlingCardId(card.id)} title="Configurar o Bling deste projeto">
-                <Plug size={15} /> Bling
+              <Button variant="ghost" className="px-3" onClick={() => setConnCard(card)} title={`Configurar o ${card.erp === "olist" ? "Olist" : "Bling"} deste projeto`}>
+                <Plug size={15} /> {card.erp === "olist" ? "Olist" : "Bling"}
               </Button>
               <Button variant="ghost" className="px-3" onClick={() => toggleArchive(card.id, card.archived)} disabled={busyId === card.id}>
                 {card.archived ? <ArchiveRestore size={15} /> : <Archive size={15} />}
@@ -251,13 +265,13 @@ export function ProjectsBoard({
             </div>
           </Panel>
         ))}
-        {cards.length === 0 && (
+        {cards.filter((card) => card.erp === activeErp).length === 0 && (
           <Panel
             variant="flat"
             className="p-8 text-center text-sm sm:col-span-2 xl:col-span-3"
             style={{ color: "var(--muted)" }}
           >
-            Nenhum projeto ainda. Crie o primeiro acima.
+            Nenhum projeto {activeErp === "olist" ? "Olist" : "Bling"} ainda. Crie o primeiro acima.
           </Panel>
         )}
       </div>
@@ -289,17 +303,17 @@ export function ProjectsBoard({
         </div>
       )}
 
-      {blingCardId && (
+      {connCard && (
         <div
           className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto p-4 sm:p-8"
           style={{ background: "rgba(0,0,0,.55)" }}
-          onClick={() => setBlingCardId(null)}
+          onClick={() => setConnCard(null)}
         >
           <div className="w-full max-w-2xl" onClick={(event) => event.stopPropagation()}>
             <div className="mb-2 flex justify-end">
               <button
                 type="button"
-                onClick={() => setBlingCardId(null)}
+                onClick={() => setConnCard(null)}
                 className="focus-ring inline-flex h-8 w-8 items-center justify-center rounded-md border shadow"
                 style={{ background: "var(--panel)", borderColor: "var(--line)", color: "var(--muted)" }}
                 aria-label="Fechar"
@@ -307,7 +321,9 @@ export function ProjectsBoard({
                 <X size={18} />
               </button>
             </div>
-            <BlingProjectPanel projectId={blingCardId} />
+            {connCard.erp === "olist"
+              ? <OlistProjectPanel projectId={connCard.id} />
+              : <BlingProjectPanel projectId={connCard.id} />}
           </div>
         </div>
       )}
