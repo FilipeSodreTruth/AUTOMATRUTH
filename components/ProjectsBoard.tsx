@@ -183,8 +183,8 @@ export function ProjectsBoard({
       </Panel>
 
       <div className="flex gap-2">
-        <Button variant={activeErp === "bling" ? "primary" : "ghost"} className="px-3" onClick={() => setActiveErp("bling")}>Projetos Bling</Button>
-        <Button variant={activeErp === "olist" ? "primary" : "ghost"} className="px-3" onClick={() => setActiveErp("olist")}>Projetos Olist</Button>
+        <Button variant={activeErp === "bling" ? "primary" : "ghost"} className="px-3" onClick={() => { setActiveErp("bling"); setNewErp("bling"); }}>Projetos Bling</Button>
+        <Button variant={activeErp === "olist" ? "primary" : "ghost"} className="px-3" onClick={() => { setActiveErp("olist"); setNewErp("olist"); }}>Projetos Olist</Button>
       </div>
 
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
@@ -199,12 +199,11 @@ export function ProjectsBoard({
                 <h3 className="truncate font-mono text-base font-bold" style={{ color: "var(--ink)" }}>
                   {card.name}
                 </h3>
-                {(card.id === currentProjectId || card.archived) && (
-                  <div className="mt-1.5 flex flex-wrap gap-1.5">
-                    {card.id === currentProjectId && <Chip tone="ok">Em uso</Chip>}
-                    {card.archived && <Chip tone="muted">Arquivado</Chip>}
-                  </div>
-                )}
+                <div className="mt-1.5 flex flex-wrap gap-1.5">
+                  <Chip tone={card.erp === "olist" ? "info" : "muted"}>{card.erp === "olist" ? "Olist" : "Bling"}</Chip>
+                  {card.id === currentProjectId && <Chip tone="ok">Em uso</Chip>}
+                  {card.archived && <Chip tone="muted">Arquivado</Chip>}
+                </div>
                 {showOwner && <p className="mt-1.5 text-xs" style={{ color: "var(--muted)" }}>Dono: {card.ownerLabel}</p>}
                 {card.description && <p className="mt-1 line-clamp-2 text-sm" style={{ color: "var(--muted)" }}>{card.description}</p>}
               </div>

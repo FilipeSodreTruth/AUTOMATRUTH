@@ -52,7 +52,13 @@ export async function POST(request: NextRequest) {
   }
 
   // Normaliza (1200x1200) e comprime ao teto do ERP do projeto antes de subir.
-  const enc = await normalizeUploadedImage(bytes, imageBudget(product.project?.erp));
+  // Bytes que o sharp nao consegue decodificar (corrompidos/nao-imagem) -> 422 limpo.
+  let enc: Awaited<ReturnType<typeof normalizeUploadedImage>>;
+  try {
+    enc = await normalizeUploadedImage(bytes, imageBudget(product.project?.erp));
+  } catch {
+    return NextResponse.json({ ok: false, error: "Imagem invalida (nao foi possivel processar)." }, { status: 422 });
+  }
   const { ext, contentType } = imageFormatMeta(enc.format);
   const storagePath = `${payload.projectId}/${productId}/${slot}.${ext}`;
   let publicUrl: string;
