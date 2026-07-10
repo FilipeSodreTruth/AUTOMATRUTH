@@ -9,6 +9,7 @@ import { resolve, dirname } from "node:path";
 import { generateOpenAiImage } from "../lib/openai-image";
 import { generateArtDirection } from "../lib/image-art-direction";
 import { renderInfoCard } from "../lib/card-compositor";
+import { imageBudget } from "../lib/image-budget";
 // @ts-expect-error .mjs sem .d.mts
 import { buildPrompt, IMAGE_SET } from "./image-prompt.mjs";
 
@@ -34,7 +35,7 @@ async function main() {
   const scene = await generateOpenAiImage({ apiKey: key, model: process.env.OPENAI_IMAGE_MODEL_TEXT || "gpt-image-1.5", quality: process.env.OPENAI_IMAGE_QUALITY_TEXT || "medium", prompt, referenceUrl: ref });
 
   console.log("Compondo o card...");
-  const card = await renderInfoCard({ scene: scene.pngBytes, artDirection, slot });
+  const card = await renderInfoCard({ scene: scene.pngBytes, artDirection, slot, maxBytes: imageBudget("bling") });
   if (!card) { console.error("Compositor retornou null (sem dados p/ o card)."); process.exit(2); }
 
   const out = resolve(`./_validacao/card-composto-${slot}.${card.format === "jpeg" ? "jpg" : "png"}`);

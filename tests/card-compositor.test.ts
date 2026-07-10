@@ -17,7 +17,7 @@ const ad = {
 
 describe("renderInfoCard", () => {
   it("card 2 -> imagem 1200x1200 <=2,9MB", async () => {
-    const out = await renderInfoCard({ scene, artDirection: ad, slot: "2-especificacoes" });
+    const out = await renderInfoCard({ scene, artDirection: ad, slot: "2-especificacoes", maxBytes: 2_900_000 });
     expect(out).not.toBeNull();
     expect(out!.width).toBe(1200);
     expect(out!.height).toBe(1200);
@@ -29,7 +29,7 @@ describe("renderInfoCard", () => {
   }, 30000);
 
   it("card 3 sem avaliações -> null", async () => {
-    const out = await renderInfoCard({ scene, artDirection: { ...ad, img3_avaliacoes: { cards: [] } }, slot: "3-avaliacoes" });
+    const out = await renderInfoCard({ scene, artDirection: { ...ad, img3_avaliacoes: { cards: [] } }, slot: "3-avaliacoes", maxBytes: 2_900_000 });
     expect(out).toBeNull();
   });
 });

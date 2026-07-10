@@ -6,9 +6,9 @@ import sharp from "sharp";
 import type { ArtDirection } from "@/lib/image-art-direction";
 import { buildCardModel, type CardModel, type SpecCardModel, type ReviewCardModel, type ReviewItem } from "@/lib/card-model";
 import { resolveIconSvg, FONT_REGULAR_PATH, FONT_BOLD_PATH } from "@/lib/card-icons";
+import { encodeWithinBudget, type EncodedImage } from "@/lib/image-budget";
 
 const SIZE = 1200;
-const MAX_BYTES = 2_900_000;
 
 const fonts = [
   { name: "Inter", data: readFileSync(FONT_REGULAR_PATH), weight: 400 as const, style: "normal" as const },
@@ -126,7 +126,7 @@ async function renderOverlayPng(model: CardModel): Promise<Buffer> {
 // cima -> a beleza da cena da IA + acento 100% correto. Retorna null quando deve
 // PULAR (ex.: card 3 sem avaliacoes).
 export async function renderInfoCard(opts: {
-  scene: Uint8Array; artDirection: ArtDirection; slot: "2-especificacoes" | "3-avaliacoes";
+  scene: Uint8Array; artDirection: ArtDirection; slot: "2-especificacoes" | "3-avaliacoes"; maxBytes: number;
 }): Promise<CardImage | null> {
   const model = buildCardModel(opts.artDirection, opts.slot);
   if (!model) return null;
@@ -136,28 +136,16 @@ export async function renderInfoCard(opts: {
     .resize(SIZE, SIZE, { fit: "cover" })
     .composite([{ input: overlay, top: 0, left: 0 }]);
 
-  return encodeWithinBudget(await composited.png({ compressionLevel: 9 }).toBuffer());
+  const enc = await encodeWithinBudget(await composited.png({ compressionLevel: 9 }).toBuffer(), opts.maxBytes);
+  return { ...enc, width: SIZE, height: SIZE };
 }
 
-type CardImage = { bytes: Uint8Array; format: "png" | "jpeg"; width: 1200; height: 1200 };
-
-// Encoda dentro do teto de tamanho: PNG por padrao; JPEG em degraus se estourar.
-async function encodeWithinBudget(png: Buffer): Promise<CardImage> {
-  if (png.byteLength <= MAX_BYTES) {
-    return { bytes: new Uint8Array(png), format: "png", width: SIZE, height: SIZE };
-  }
-  for (const quality of [92, 85, 80, 72, 65, 55]) {
-    const jpg = await sharp(png).jpeg({ quality }).toBuffer();
-    if (jpg.byteLength <= MAX_BYTES || quality === 55) {
-      return { bytes: new Uint8Array(jpg), format: "jpeg", width: SIZE, height: SIZE };
-    }
-  }
-  return { bytes: new Uint8Array(png), format: "png", width: SIZE, height: SIZE };
-}
+type CardImage = EncodedImage & { width: 1200; height: 1200 };
 
 // Modo "ai": a IA ja desenhou o card INTEIRO (com texto). Aqui so normalizamos
 // pra 1200x1200 e aplicamos o teto de tamanho. Nunca retorna null.
-export async function finalizeAiCard(imageBytes: Uint8Array): Promise<CardImage> {
+export async function finalizeAiCard(imageBytes: Uint8Array, maxBytes: number): Promise<CardImage> {
   const png = await sharp(Buffer.from(imageBytes)).resize(SIZE, SIZE, { fit: "cover" }).png({ compressionLevel: 9 }).toBuffer();
-  return encodeWithinBudget(png);
+  const enc = await encodeWithinBudget(png, maxBytes);
+  return { ...enc, width: SIZE, height: SIZE };
 }
