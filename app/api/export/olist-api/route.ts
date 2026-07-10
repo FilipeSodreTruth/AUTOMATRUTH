@@ -6,6 +6,7 @@ import { getCurrentProject } from "@/lib/project-context";
 import { prisma } from "@/lib/prisma";
 import { getSessionUser } from "@/lib/session";
 import { toJsonString } from "@/lib/json";
+import { normalizeErp } from "@/lib/erp";
 
 export const dynamic = "force-dynamic";
 
@@ -53,6 +54,9 @@ export async function POST(request: Request) {
   const user = await getSessionUser();
   const project = user ? await getCurrentProject(user) : null;
   if (!project) return NextResponse.json({ ok: false, error: "Selecione um projeto." }, { status: 400 });
+  if (normalizeErp(project.erp) !== "olist") {
+    return NextResponse.json({ ok: false, error: "Este projeto nao e um projeto Olist." }, { status: 409 });
+  }
 
   const body = await request.json().catch(() => ({}));
 
