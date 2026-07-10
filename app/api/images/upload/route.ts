@@ -1,7 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import { verifyToken } from "@/lib/auth-token";
 import { prisma } from "@/lib/prisma";
-import { uploadImage } from "@/lib/supabase-storage";
+import { uploadImage, deleteImage } from "@/lib/supabase-storage";
+import { imageBudget, normalizeUploadedImage, imageFormatMeta } from "@/lib/image-budget";
 
 export const dynamic = "force-dynamic";
 
@@ -35,7 +36,10 @@ export async function POST(request: NextRequest) {
   }
 
   // Garante que o produto existe e pertence ao projeto do token.
-  const product = await prisma.productReview.findUnique({ where: { id: productId }, select: { id: true, projectId: true } });
+  const product = await prisma.productReview.findUnique({
+    where: { id: productId },
+    select: { id: true, projectId: true, project: { select: { erp: true } } },
+  });
   if (!product || product.projectId !== payload.projectId) {
     return NextResponse.json({ ok: false, error: "Produto nao encontrado neste projeto." }, { status: 404 });
   }
@@ -47,13 +51,19 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ ok: false, error: "imageBase64 vazio ou invalido." }, { status: 400 });
   }
 
-  const storagePath = `${payload.projectId}/${productId}/${slot}.png`;
+  // Normaliza (1200x1200) e comprime ao teto do ERP do projeto antes de subir.
+  const enc = await normalizeUploadedImage(bytes, imageBudget(product.project?.erp));
+  const { ext, contentType } = imageFormatMeta(enc.format);
+  const storagePath = `${payload.projectId}/${productId}/${slot}.${ext}`;
   let publicUrl: string;
   try {
-    ({ publicUrl } = await uploadImage(storagePath, bytes, "image/png"));
+    ({ publicUrl } = await uploadImage(storagePath, enc.bytes, contentType));
   } catch (error: any) {
     return NextResponse.json({ ok: false, error: error?.message || "Falha no upload." }, { status: 502 });
   }
+  // Se este slot antes foi salvo com a outra extensao, remove o arquivo orfao.
+  const otherExt = ext === "png" ? "jpg" : "png";
+  await deleteImage(`${payload.projectId}/${productId}/${slot}.${otherExt}`);
 
   const tokens = body?.tokens || null;
   const data = {

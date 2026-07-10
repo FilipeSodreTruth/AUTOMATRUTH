@@ -49,6 +49,20 @@ export async function uploadImage(path: string, bytes: Uint8Array, contentType =
   return { path, publicUrl: publicUrl(path) };
 }
 
+// Remove um arquivo do bucket. Best-effort: nunca lanca (usado para limpar o
+// arquivo da extensao antiga quando um re-upload troca png<->jpg).
+export async function deleteImage(path: string): Promise<void> {
+  try {
+    const { url, key } = config();
+    await fetch(`${url}/storage/v1/object/${STORAGE_BUCKET}/${encodeURI(path)}`, {
+      method: "DELETE",
+      headers: { apikey: key, Authorization: `Bearer ${key}` },
+    });
+  } catch {
+    // silencioso de proposito
+  }
+}
+
 // Cria o bucket (publico) se ainda nao existir. Idempotente.
 export async function ensureBucket() {
   const { url, key } = config();
