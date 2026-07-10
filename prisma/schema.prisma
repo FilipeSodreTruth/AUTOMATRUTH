@@ -43,6 +43,9 @@ model Project {
   // Tag/grupo de tags usada na exportacao pro Bling (coluna "Grupo de Tags/Tags"
   // do CSV, formato "Grupo: <tag>"). Vazio = padrao "Truth Commerce".
   blingTag      String?
+  // ERP de destino do projeto (escolhido na criacao, imutavel). "bling" | "olist".
+  // Define aba, painel de conexao, botao de export e teto de peso das imagens.
+  erp           String        @default("bling")
   archivedAt    DateTime?
   deletedAt     DateTime?     // soft-delete (lixeira): some das listas mas produtos ficam, da pra restaurar
   createdAt     DateTime      @default(now())
