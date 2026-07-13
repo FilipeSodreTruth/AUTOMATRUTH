@@ -12,6 +12,7 @@ interface Status {
   clientId?: string;
   projectName?: string;
   expiresAt?: string;
+  redirectUri?: string;
   // Refresh do Keycloak expira em ~24h: passou, a conexao esta morta (reconectar).
   refreshExpired?: boolean;
 }
@@ -31,7 +32,9 @@ export function OlistProjectPanel({ collapsible = false, projectId, showCredenti
   const [busy, setBusy] = useState(false);
   const [copied, setCopied] = useState(false);
   const [message, setMessage] = useState<{ type: "ok" | "err"; text: string } | null>(null);
-  const redirectUri = typeof window !== "undefined" ? `${window.location.origin}/api/olist/oauth/callback` : "";
+  // Endereco de retorno REAL do servidor (vem do /status, respeita OLIST_REDIRECT_URI).
+  // Enquanto o status nao carrega, cai no dominio acessado como aproximacao.
+  const redirectUri = status?.redirectUri || (typeof window !== "undefined" ? `${window.location.origin}/api/olist/oauth/callback` : "");
 
   async function load() {
     try {

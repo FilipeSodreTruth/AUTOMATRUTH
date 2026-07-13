@@ -14,6 +14,7 @@ interface Status {
   clientId?: string;
   projectName?: string;
   expiresAt?: string;
+  redirectUri?: string;
 }
 
 // Cada projeto pode usar o app Bling da empresa (padrao) ou o proprio app (legado/avancado).
@@ -27,7 +28,9 @@ export function BlingProjectPanel({ collapsible = false, projectId, showOwnApp =
   const [busy, setBusy] = useState(false);
   const [copied, setCopied] = useState(false);
   const [message, setMessage] = useState<{ type: "ok" | "err"; text: string } | null>(null);
-  const redirectUri = typeof window !== "undefined" ? `${window.location.origin}/api/bling/oauth/callback` : "";
+  // Endereco de retorno REAL do servidor (vem do /status, respeita BLING_REDIRECT_URI).
+  // Enquanto o status nao carrega, cai no dominio acessado como aproximacao.
+  const redirectUri = status?.redirectUri || (typeof window !== "undefined" ? `${window.location.origin}/api/bling/oauth/callback` : "");
 
   async function load() {
     try {
