@@ -187,43 +187,52 @@ export function BlingProjectPanel({ collapsible = false, projectId, showOwnApp =
 
       {!open ? null : (
         <>
-          {status?.mode === "company" ? (
+          {showOwnApp ? (
             <div className="mt-3">
-              <p className="mb-3 text-sm" style={{ color: "var(--muted)" }}>
-                Vincula a conta Bling do cliente a este projeto pelo <b>app da empresa</b>. Sem cadastrar nada.
-              </p>
-              {status.companyAppAvailable ? (
-                <>
-                  <a
-                    href={`/api/bling/oauth/start${qs}`}
-                    className="focus-ring inline-flex h-10 items-center gap-2 rounded-md px-4 text-sm font-medium transition hover:brightness-110"
-                    style={{ background: "var(--neon)", color: "#000" }}
-                  >
-                    <Link2 size={15} /> {status.connected ? "Reconectar" : "Conectar Bling"}
-                  </a>
-                  {status?.connected && (
-                    <Button variant="ghost" onClick={disconnect} disabled={busy} className="ml-2">
-                      Desconectar
-                    </Button>
-                  )}
-                  {message && (
-                    <p className="mt-2 text-sm font-medium" style={{ color: message.type === "ok" ? "var(--ok)" : "var(--danger)" }}>{message.text}</p>
-                  )}
-                </>
-              ) : (
-                <p className="text-xs" style={{ color: "var(--muted)" }}>
-                  Configure BLING_CLIENT_ID e BLING_CLIENT_SECRET no servidor para conectar pelo app da empresa{showOwnApp ? " (ou use seu próprio app abaixo)" : ""}.
-                </p>
-              )}
-              {showOwnApp && (
-                <details className="mt-4">
-                  <summary className="cursor-pointer text-xs font-medium" style={{ color: "var(--muted)" }}>Usar meu próprio app Bling (avançado)</summary>
-                  <div className="mt-3">{renderOwnAppForm()}</div>
+              {/* 1a opcao (padrao): app do PROPRIO cliente — conecta a conta dele sem homologacao */}
+              {renderOwnAppForm()}
+              {/* 2a opcao: app UNICO da empresa — so conecta contas de terceiros se o app estiver homologado no Bling */}
+              {status?.companyAppAvailable && (
+                <details className="mt-5 border-t pt-4" style={{ borderColor: "var(--line)" }}>
+                  <summary className="cursor-pointer text-xs font-medium" style={{ color: "var(--muted)" }}>
+                    2ª opção: conectar pelo app único da empresa
+                  </summary>
+                  <div className="mt-3">
+                    <p className="mb-2 text-xs" style={{ color: "var(--muted)" }}>
+                      Conecta a conta do cliente pelo app da empresa, sem cadastrar Client ID/Secret. Só funciona quando o app da empresa está <b>homologado</b> no Bling para acessar contas de terceiros — caso contrário o Bling não mostra o botão de autorizar.
+                    </p>
+                    <a
+                      href={`/api/bling/oauth/start${qs}`}
+                      className="focus-ring inline-flex h-10 items-center gap-2 rounded-md px-4 text-sm font-medium transition hover:brightness-110"
+                      style={{ background: "var(--neon)", color: "#000" }}
+                    >
+                      <Link2 size={15} /> {status.connected ? "Reconectar" : "Conectar Bling (app da empresa)"}
+                    </a>
+                  </div>
                 </details>
               )}
             </div>
-          ) : showOwnApp ? (
-            renderOwnAppForm()
+          ) : status?.companyAppAvailable ? (
+            <div className="mt-3">
+              <p className="mb-3 text-sm" style={{ color: "var(--muted)" }}>
+                Vincula a conta Bling do cliente a este projeto pelo <b>app da empresa</b>.
+              </p>
+              <a
+                href={`/api/bling/oauth/start${qs}`}
+                className="focus-ring inline-flex h-10 items-center gap-2 rounded-md px-4 text-sm font-medium transition hover:brightness-110"
+                style={{ background: "var(--neon)", color: "#000" }}
+              >
+                <Link2 size={15} /> {status.connected ? "Reconectar" : "Conectar Bling"}
+              </a>
+              {status.connected && (
+                <Button variant="ghost" onClick={disconnect} disabled={busy} className="ml-2">
+                  Desconectar
+                </Button>
+              )}
+              {message && (
+                <p className="mt-2 text-sm font-medium" style={{ color: message.type === "ok" ? "var(--ok)" : "var(--danger)" }}>{message.text}</p>
+              )}
+            </div>
           ) : (
             <p className="mt-3 text-sm" style={{ color: "var(--muted)" }}>
               Este projeto usa um app Bling próprio. Peça a um administrador para configurar.
