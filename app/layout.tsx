@@ -7,8 +7,8 @@ const dmSans = DM_Sans({ subsets: ["latin"], variable: "--font-dm-sans" });
 const jetbrains = JetBrains_Mono({ subsets: ["latin"], variable: "--font-mono" });
 
 export const metadata: Metadata = {
-  title: "Truth Commerce",
-  description: "Plataforma de curadoria e precificacao para Mercado Livre."
+  title: "AutomaTruth",
+  description: "Plataforma de curadoria, precificacao, geracao de imagens e cadastro de produtos para marketplaces (Bling e Olist)."
 };
 
 // Aplica o tema salvo ANTES da hidratacao (evita flash). Padrao: escuro.
