@@ -4,7 +4,7 @@ import { BlingProjectPanel } from "@/components/BlingProjectPanel";
 import { HelpLink } from "@/components/HelpLink";
 import { Kicker } from "@/components/hud";
 import { getCurrentProject } from "@/lib/project-context";
-import { getSessionUser, isAdmin } from "@/lib/session";
+import { getSessionUser } from "@/lib/session";
 
 export default async function BlingPage() {
   const user = await getSessionUser();
@@ -25,7 +25,7 @@ export default async function BlingPage() {
         <HelpLink section="bling" />
       </div>
       <div className="max-w-2xl">
-        <BlingProjectPanel showOwnApp={isAdmin(user)} />
+        <BlingProjectPanel showOwnApp />
       </div>
     </AppShell>
   );
