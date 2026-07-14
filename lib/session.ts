@@ -7,6 +7,7 @@ export type SessionUser = {
   email: string;
   name: string | null;
   role: string;
+  theme: string | null;
 };
 
 // Usuario da sessao atual (server-side). O middleware ja garante que existe
@@ -18,7 +19,7 @@ export async function getSessionUser(): Promise<SessionUser | null> {
   if (payload?.scope !== "session" || !payload.sub) return null;
   const user = await prisma.user.findUnique({
     where: { id: payload.sub },
-    select: { id: true, email: true, name: true, role: true }
+    select: { id: true, email: true, name: true, role: true, theme: true }
   });
   return user;
 }

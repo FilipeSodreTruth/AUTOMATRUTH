@@ -11,6 +11,30 @@ type ProductWithRelations = ProductReview & {
 // Variacoes (filhas) do produto pai, para a descricao citar as opcoes.
 export type PromptVariation = { sku?: string | null; name: string };
 
+// Chaves que NUNCA vao para a IA no dump da planilha (o valor pode vazar pro
+// titulo/descricao). Codigo/SKU/RowId/CodigoPai/ParentSku sao codigos internos.
+const LINK_KEYS = new Set(["LinkAnuncio", "product_link", "Link", "Link do Anuncio", "srsltid"]);
+const COST_KEYS = new Set([
+  "Custo", "custo", "Custo (R$)", "Custo do produto", "Preço de Custo", "Preco de Custo",
+  "Margem", "Margem desejada %", "Imposto %", "Custo frete gratis", "Custo Frete Gratis"
+]);
+const CODE_KEYS = new Set([
+  "Codigo", "Código", "SKU", "sku", "Código SKU", "Codigo SKU", "Cod", "Cód",
+  "Ref", "Referencia", "Referência", "RowId", "CodigoPai", "Código Pai", "ParentSku"
+]);
+
+// Remove do dump da planilha o que nao deve chegar a IA: links (a IA minerava
+// slug), custo/margem, codigos internos (SKU) e qualquer valor que seja URL.
+export function sanitizeSheetForPrompt(sheet: Record<string, unknown>): Record<string, unknown> {
+  return Object.fromEntries(
+    Object.entries(sheet).filter(([key, value]) => {
+      if (LINK_KEYS.has(key) || COST_KEYS.has(key) || CODE_KEYS.has(key)) return false;
+      if (typeof value === "string" && /https?:\/\//i.test(value)) return false;
+      return true;
+    })
+  );
+}
+
 export function buildProductCopyPrompt(
   product: ProductWithRelations,
   instruction?: string | null,
@@ -35,23 +59,10 @@ export function buildProductCopyPrompt(
     : null;
   const inheritedFromName = inheritFrom ? inheritFrom.originalName : "";
   const sheet = fromJsonString<Record<string, unknown>>(product.rawSpreadsheetData, {});
-  // Nao enviar URLs (LinkAnuncio/product_link) pra IA: ela minerava o slug da URL
-  // e inventava "Modelo"/codigo a partir dele (as vezes transcrito errado, 0->O).
-  // O vinculo com o anuncio ja e feito por candidato, nao pela URL.
-  const LINK_KEYS = new Set(["LinkAnuncio", "product_link", "Link", "Link do Anuncio", "srsltid"]);
-  // Nao enviar custo/margem pra IA (a planilha agora pode ter coluna Custo, usada
-  // na precificacao): a IA nao deve citar custo nem usar isso como preco/argumento.
-  const COST_KEYS = new Set([
-    "Custo", "custo", "Custo (R$)", "Custo do produto", "Preço de Custo", "Preco de Custo",
-    "Margem", "Margem desejada %", "Imposto %", "Custo frete gratis", "Custo Frete Gratis"
-  ]);
-  const sheetForPrompt = Object.fromEntries(
-    Object.entries(sheet).filter(([key, value]) => {
-      if (LINK_KEYS.has(key) || COST_KEYS.has(key)) return false;
-      if (typeof value === "string" && /https?:\/\//i.test(value)) return false;
-      return true;
-    })
-  );
+  // Filtra o dump da planilha antes de mandar pra IA: tira URLs (a IA minerava o
+  // slug e inventava "Modelo"/codigo), custo/margem e codigos internos (SKU), que
+  // nao podem vazar pro titulo/descricao. Ver sanitizeSheetForPrompt.
+  const sheetForPrompt = sanitizeSheetForPrompt(sheet);
   const attrs = candidate ? fromJsonString<any[]>(candidate.attributes, []) : [];
   const allowedMlAttrs = decision?.useTechnicalMl === "sim" ? attrs : [];
   const partialMlAttrs = decision?.useTechnicalMl === "parcial" ? attrs.slice(0, 8) : [];
@@ -99,6 +110,7 @@ Regras obrigatorias:
 - Se nao souber para que o produto serve, descreva-o pelo que ele E FISICAMENTE (material, formato, partes visiveis), sem atribuir uso, veiculo ou sistema especifico.
 - Quando houver NCM, use-o SO internamente como pista da NATUREZA do produto (ex.: tubo plastico reforçado); NUNCA escreva o codigo NCM no titulo, na descricao nem na ficha.
 - NAO trate codigo de modelo, referencia ou SKU (ex.: "PCA20/16", "U4427") como MARCA. So inclua marca se a planilha/fonte trouxer um nome de marca real.
+- NUNCA inclua SKU, codigo interno, referencia ou codigo de linha (ex.: Codigo, RowId, ParentSku) no titulo nem na descricao: sao de uso interno e nao podem aparecer no texto do anuncio.
 - Priorize sempre os dados da planilha.
 - Em conflito entre planilha e Mercado Livre, use a planilha.
 - Dados tecnicos do Mercado Livre so podem ser usados quando "uso_tecnico_ml" for "sim".

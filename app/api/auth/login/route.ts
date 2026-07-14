@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { SESSION_MAX_AGE_SECONDS, hashPassword, verifyPassword } from "@/lib/auth";
 import { SESSION_COOKIE, signToken } from "@/lib/auth-token";
 import { prisma } from "@/lib/prisma";
+import { THEME_COOKIE } from "@/lib/theme";
 
 export async function POST(request: Request) {
   const payload = await request.json().catch(() => ({}));
@@ -51,5 +52,15 @@ export async function POST(request: Request) {
     path: "/",
     maxAge: SESSION_MAX_AGE_SECONDS
   });
+  // Semeia o tema da CONTA no dispositivo/navegador atual (cobre outro PC ou
+  // storage limpo): o script anti-flash e o layout leem este cookie.
+  if (user.theme === "dark" || user.theme === "light") {
+    response.cookies.set(THEME_COOKIE, user.theme, {
+      secure: process.env.NODE_ENV === "production",
+      sameSite: "lax",
+      path: "/",
+      maxAge: 60 * 60 * 24 * 365
+    });
+  }
   return response;
 }

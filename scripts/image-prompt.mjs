@@ -42,7 +42,9 @@ const COPY_KNOWLEDGE = readKnowledge("arquivo-6-copy-visual.md");
 export const FIDELITY = [
   "Fidelidade obrigatoria ao produto (o produto das fotos e a referencia ABSOLUTA):",
   "- Mantenha exatamente o mesmo produto da(s) foto(s): mesma cor, formato, proporcao, material, textura, acabamento, embalagem, rotulo, tampa, acessorios reais e a mesma quantidade de itens.",
-  "- Nao redesenhar, nao deformar, nao trocar cor, nao alterar rotulo, nao criar nova versao/variacao, nao criar logotipo falso e nao adicionar acessorios inexistentes.",
+  "- Reproduza o LOGOTIPO, a MARCA, o ROTULO e a EMBALAGEM exatamente como aparecem na foto de referencia anexada: mesmas letras, cores, simbolos e formas.",
+  "- E PROIBIDO criar, redesenhar, estilizar, completar, traduzir ou inventar qualquer logotipo, marca, rotulo ou embalagem. Nao troque a marca, nao gere uma embalagem diferente da referencia.",
+  "- Se algum texto ou logo nao estiver legivel na referencia, mantenha-o neutro ou levemente desfocado; NUNCA invente um novo logotipo, marca ou embalagem.",
   "- Nao inventar informacoes tecnicas, medidas, textos ou funcionalidades que nao estejam na descricao.",
 ].join("\n");
 
@@ -285,7 +287,7 @@ export function buildPrompt(img, { title = "Produto", desc = "", imageCount = 1,
     const header = isGraphics
       ? (sceneOnlyMode
         ? "Voce e um fotografo de produto profissional para marketplace. Gere uma cena fotorrealista do produto (o texto sera adicionado por fora) seguindo a direcao de arte ja decidida (abaixo) - a mesma das outras imagens do conjunto. NAO inclua tipografia, icone, card de texto, headline, badge nem nenhum elemento grafico."
-        : "Voce e um designer profissional de criativos para marketplace. A direcao de arte JA foi decidida (abaixo) e e a MESMA das outras 3 imagens do conjunto. NAO redecida cor, tema nem estilo: APLIQUE o brief fielmente nesta imagem, com layout de infografico nivel agencia. Use o proprio logo/marca do produto da embalagem; nao inventar marcas de terceiros.")
+        : "Voce e um designer profissional de criativos para marketplace. A direcao de arte JA foi decidida (abaixo) e e a MESMA das outras 3 imagens do conjunto. NAO redecida cor, tema nem estilo: APLIQUE o brief fielmente nesta imagem, com layout de infografico nivel agencia. Preserve o logo/marca EXATAMENTE como aparece na foto de referencia; nao crie, nao redesenhe e nao invente logotipos, marcas nem embalagens.")
       : "Voce e um fotografo de produto profissional para marketplace. Gere UMA foto fotorrealista do produto, 100% fiel a(s) foto(s) de referencia, seguindo a direcao de arte ja decidida (abaixo) - a mesma das outras imagens do conjunto.";
     return [
       ...(correctionBlock ? [correctionBlock] : []),
@@ -309,7 +311,7 @@ export function buildPrompt(img, { title = "Produto", desc = "", imageCount = 1,
       "Descricao / informacoes (unica fonte de dados reais):",
       desc || "Nao informada",
       "",
-      `Fotos de referencia anexadas: ${imageCount}. Use-as como referencia visual ABSOLUTA do produto (cor, formato, rotulo, quantidade).`,
+      `Fotos de referencia anexadas: ${imageCount}. Use-as como referencia visual ABSOLUTA do produto (cor, formato, rotulo, logotipo, marca, embalagem, quantidade) - copie o logotipo/marca/embalagem fielmente, nunca invente.`,
     ].join("\n");
   }
 
@@ -328,7 +330,7 @@ export function buildPrompt(img, { title = "Produto", desc = "", imageCount = 1,
     // Para codex ou outros targets: modo completo com base de conhecimento
     header = [
       "Voce e um Agente Profissional de Criativos para Marketplace, especialista em imagens de alta conversao para Mercado Livre/Shopee/Amazon.",
-      "Use a BASE DE CONHECIMENTO abaixo (a mesma do agente original) para ANALISAR este produto pela foto + descricao e DECIDIR a direcao de arte ESPECIFICA dele: tipo de compra, categoria, DNA visual, cor de destaque da marca, TEMA/mundo do produto, beneficios, objecoes, personas, cena/composicao e copy. A base e CONDICIONAL: aplique so o que combina com ESTE produto (um eletronico/ferramenta/cosmetico NAO leva estilo de brinquedo). Use o proprio logo/marca do produto da embalagem; nao inventar marcas de terceiros. Depois gere ESTA imagem aplicando a sua analise.",
+      "Use a BASE DE CONHECIMENTO abaixo (a mesma do agente original) para ANALISAR este produto pela foto + descricao e DECIDIR a direcao de arte ESPECIFICA dele: tipo de compra, categoria, DNA visual, cor de destaque da marca, TEMA/mundo do produto, beneficios, objecoes, personas, cena/composicao e copy. A base e CONDICIONAL: aplique so o que combina com ESTE produto (um eletronico/ferramenta/cosmetico NAO leva estilo de brinquedo). Preserve o logo/marca EXATAMENTE como aparece na foto de referencia; nao crie, nao redesenhe e nao invente logotipos, marcas nem embalagens. Depois gere ESTA imagem aplicando a sua analise.",
       "",
       "===== BASE DE CONHECIMENTO (use para decidir, nao copie literalmente) =====",
       KNOWLEDGE,
@@ -364,6 +366,6 @@ export function buildPrompt(img, { title = "Produto", desc = "", imageCount = 1,
     "Descricao / informacoes (unica fonte de dados reais):",
     desc || "Nao informada",
     "",
-    `Fotos de referencia anexadas: ${imageCount}. Use-as como referencia visual ABSOLUTA do produto.`,
+    `Fotos de referencia anexadas: ${imageCount}. Use-as como referencia visual ABSOLUTA do produto (cor, formato, rotulo, logotipo, marca, embalagem) - copie o logotipo/marca/embalagem fielmente, nunca invente.`,
   ].join("\n");
 }

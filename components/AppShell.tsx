@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { BarChart3, Bot, Boxes, Cable, FileSpreadsheet, FolderKanban, HelpCircle, LayoutDashboard, Link2, LogOut, Rocket, Search, Settings, Tags } from "lucide-react";
+import { BarChart3, Bot, Boxes, Cable, FileSpreadsheet, FolderKanban, HelpCircle, KeyRound, LayoutDashboard, Link2, LogOut, Rocket, Search, Settings, Tags } from "lucide-react";
 import { ThemeToggle } from "@/components/ThemeToggle";
 
 type NavItem = { href: string; label: string; icon: typeof FolderKanban };
@@ -35,6 +35,7 @@ const navGroups: Array<{ title: string | null; items: NavItem[] }> = [
 ];
 // Itens do rodape (fora dos grupos): Como funciona + Configuracoes.
 const footerNav: NavItem[] = [
+  { href: "/criar-apps", label: "Criar apps (Bling/Olist)", icon: KeyRound },
   { href: "/ajuda", label: "Como funciona", icon: HelpCircle },
   { href: "/settings", label: "Configurações", icon: Settings }
 ];
