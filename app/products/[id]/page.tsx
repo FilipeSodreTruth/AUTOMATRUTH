@@ -5,7 +5,7 @@ import { CaptureRefresh } from "@/components/CaptureRefresh";
 import { Chip, Panel } from "@/components/hud";
 import { canAccessProject } from "@/lib/project-context";
 import { productStatusTone } from "@/lib/hud";
-import { getSessionUser, isAdmin } from "@/lib/session";
+import { getSessionUser } from "@/lib/session";
 import { HelpLink } from "@/components/HelpLink";
 import { MercadoLivreCandidateCard } from "@/components/MercadoLivreCandidateCard";
 import { CollapsibleSection } from "@/components/CollapsibleSection";
@@ -45,7 +45,6 @@ export default async function ProductReviewPage({ params }: { params: Promise<{ 
 
   const user = await getSessionUser();
   if (!user) redirect("/login");
-  const admin = isAdmin(user);
   if (product.projectId) {
     const productProject = await prisma.project.findUnique({ where: { id: product.projectId } });
     if (productProject && !canAccessProject(user, productProject)) notFound();
@@ -440,7 +439,7 @@ export default async function ProductReviewPage({ params }: { params: Promise<{ 
         />
         </div>
         <div className="xl:col-start-1 xl:row-start-1 xl:sticky xl:top-6 xl:self-start xl:max-h-[calc(100vh-3rem)] xl:overflow-auto xl:pr-1">
-          <CollapsibleSection title="Detalhes técnicos" defaultOpen={admin}>
+          <CollapsibleSection title="Detalhes técnicos" defaultOpen>
             <ProductSheetDataPanel product={product} />
             <ProductVariationsPanel variations={variations} />
             <ScoreSafetyPanel product={product} candidate={selectedCandidate} />
