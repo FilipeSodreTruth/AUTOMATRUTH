@@ -14,6 +14,7 @@ model User {
   name          String?
   passwordHash  String
   role          String        @default("operador") // admin | operador
+  theme         String?       // preferencia de tema: "dark" | "light" | null
   createdAt     DateTime      @default(now())
   projects      Project[]
   importBatches ImportBatch[]

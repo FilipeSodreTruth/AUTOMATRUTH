@@ -13,6 +13,19 @@ function persist(theme: Theme) {
   } catch { /* storage indisponivel */ }
 }
 
+// Salva a escolha na CONTA (servidor) para persistir entre dispositivos. O
+// cookie+localStorage ja cobrem a sessao atual; se isto falhar, nao ha prejuizo.
+function syncToAccount(theme: Theme) {
+  try {
+    void fetch("/api/me/theme", {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ theme }),
+      keepalive: true
+    });
+  } catch { /* offline/sem sessao */ }
+}
+
 export function ThemeProvider({ children }: { children: React.ReactNode }) {
   const [theme, setThemeState] = useState<Theme>("dark");
 
@@ -26,6 +39,7 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
     setThemeState(t);
     document.documentElement.setAttribute("data-theme", t);
     persist(t);
+    syncToAccount(t);
   }, []);
 
   const toggle = useCallback(() => {
@@ -33,6 +47,7 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
       const next: Theme = prev === "dark" ? "light" : "dark";
       document.documentElement.setAttribute("data-theme", next);
       persist(next);
+      syncToAccount(next);
       return next;
     });
   }, []);
