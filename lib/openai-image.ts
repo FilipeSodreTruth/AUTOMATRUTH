@@ -1,10 +1,23 @@
 export type OpenAiImageUsage = { total: number | null; input: number | null; output: number | null };
-export type OpenAiImageResult = { pngBytes: Uint8Array; usage: OpenAiImageUsage };
+// referenceUrl = a foto que REALMENTE foi baixada (pode nao ser a primeira da lista).
+export type OpenAiImageResult = { pngBytes: Uint8Array; usage: OpenAiImageUsage; referenceUrl: string };
 
 const BROWSER_HEADERS: Record<string, string> = {
   "user-agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36",
   accept: "image/avif,image/webp,image/png,image/jpeg,image/*,*/*;q=0.8",
 };
+
+// Nenhuma das fotos de referencia pode ser baixada pelo servidor (ex.: host com
+// WAF anti-bot devolvendo 403/444 para o IP do datacenter). E deterministico:
+// re-tentar nao resolve, entao o chamador trata como erro permanente.
+export class ReferenceDownloadError extends Error {
+  readonly attempts: string[];
+  constructor(message: string, attempts: string[]) {
+    super(message);
+    this.name = "ReferenceDownloadError";
+    this.attempts = attempts;
+  }
+}
 
 async function fetchReference(url: string, doFetch: typeof fetch): Promise<Blob> {
   let referer = "";
@@ -16,6 +29,28 @@ async function fetchReference(url: string, doFetch: typeof fetch): Promise<Blob>
   return new Blob([buf], { type });
 }
 
+// Tenta as referencias EM ORDEM e usa a primeira que baixar. Sem isso, uma unica
+// foto num host bloqueado travava o produto para sempre, mesmo havendo outras.
+async function fetchFirstReference(urls: string[], doFetch: typeof fetch): Promise<{ blob: Blob; url: string }> {
+  const tried: string[] = [];
+  const motivos: string[] = [];
+  for (const url of urls) {
+    if (!url) continue;
+    tried.push(url);
+    try {
+      return { blob: await fetchReference(url, doFetch), url };
+    } catch (e: unknown) {
+      motivos.push(`${url.slice(0, 80)} -> ${e instanceof Error ? e.message : String(e)}`);
+    }
+  }
+  throw new ReferenceDownloadError(
+    tried.length
+      ? `Nenhuma das ${tried.length} foto(s) de referencia pode ser baixada. ${motivos.join(" | ")}`
+      : "Produto sem foto de referencia.",
+    tried
+  );
+}
+
 // Gera UMA imagem com a Images API. Envia SO 1 referencia (controle de custo).
 export async function generateOpenAiImage(opts: {
   apiKey: string;
@@ -24,7 +59,8 @@ export async function generateOpenAiImage(opts: {
   quality?: string;
   size?: string;
   prompt: string;
-  referenceUrl: string;
+  // Uma URL ou a lista em ordem de preferencia: usa a primeira que baixar.
+  referenceUrl: string | string[];
   fetchImpl?: typeof fetch;
 }): Promise<OpenAiImageResult> {
   const doFetch = opts.fetchImpl || fetch;
@@ -33,7 +69,10 @@ export async function generateOpenAiImage(opts: {
   const quality = opts.quality || "medium";
   const size = opts.size || "1024x1024";
 
-  const refBlob = await fetchReference(opts.referenceUrl, doFetch);
+  const ref = await fetchFirstReference(
+    Array.isArray(opts.referenceUrl) ? opts.referenceUrl : [opts.referenceUrl],
+    doFetch
+  );
 
   // NOTA: gpt-image-1 e variantes (gpt-image-1-mini, gpt-image-1.5, chatgpt-image-latest)
   // SEMPRE retornam data[].b64_json e NAO aceitam o parametro `response_format`.
@@ -46,7 +85,7 @@ export async function generateOpenAiImage(opts: {
   form.append("size", size);
   form.append("quality", quality);
   form.append("n", "1");
-  form.append("image", refBlob, "reference.png"); // EXATAMENTE 1
+  form.append("image", ref.blob, "reference.png"); // EXATAMENTE 1
 
   const res = await doFetch(`${baseUrl}/images/edits`, {
     method: "POST",
@@ -68,6 +107,7 @@ export async function generateOpenAiImage(opts: {
   const u = json?.usage || {};
   return {
     pngBytes,
+    referenceUrl: ref.url,
     usage: {
       total: Number.isFinite(u.total_tokens) ? u.total_tokens : null,
       input: Number.isFinite(u.input_tokens) ? u.input_tokens : null,

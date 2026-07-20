@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from "vitest";
-import { generateOpenAiImage } from "@/lib/openai-image";
+import { generateOpenAiImage, ReferenceDownloadError } from "@/lib/openai-image";
 
 const PNG_B64 = Buffer.from("fake-png-bytes").toString("base64");
 
@@ -50,6 +50,39 @@ describe("generateOpenAiImage", () => {
     expect(form.get("model")).toBe("gpt-image-1-mini");
     expect(form.get("quality")).toBe("medium");
     expect(form.get("size")).toBe("1024x1024");
+  });
+
+  it("pula a referencia bloqueada (444) e usa a proxima que baixar", async () => {
+    const fetchImpl = vi.fn(async (url: string, _init?: RequestInit) => {
+      const u = String(url);
+      if (u.includes("/images/edits")) {
+        return new Response(JSON.stringify({ data: [{ b64_json: PNG_B64 }], usage: {} }), { status: 200 });
+      }
+      // A 1a foto esta num host com WAF; a 2a baixa normal.
+      if (u.includes("bloqueada")) return new Response(null, { status: 444 });
+      return new Response(new Uint8Array([1, 2, 3]), { status: 200, headers: { "content-type": "image/jpeg" } });
+    });
+    const res = await generateOpenAiImage({
+      apiKey: "sk", prompt: "p",
+      referenceUrl: ["https://x/bloqueada.jpg", "https://x/ok.jpg"],
+      fetchImpl: fetchImpl as unknown as typeof fetch,
+    });
+    // Registra a foto REALMENTE usada, nao a primeira da lista.
+    expect(res.referenceUrl).toBe("https://x/ok.jpg");
+    expect(fetchImpl.mock.calls.filter((c) => !String(c[0]).includes("/images/edits"))).toHaveLength(2);
+  });
+
+  it("todas as referencias bloqueadas -> ReferenceDownloadError, sem chamar a API paga", async () => {
+    const fetchImpl = vi.fn(async (url: string, _init?: RequestInit) => {
+      if (String(url).includes("/images/edits")) throw new Error("nao deveria chamar a API paga");
+      return new Response(null, { status: 444 });
+    });
+    await expect(generateOpenAiImage({
+      apiKey: "sk", prompt: "p",
+      referenceUrl: ["https://x/a.jpg", "https://x/b.jpg"],
+      fetchImpl: fetchImpl as unknown as typeof fetch,
+    })).rejects.toBeInstanceOf(ReferenceDownloadError);
+    expect(fetchImpl.mock.calls.some((c) => String(c[0]).includes("/images/edits"))).toBe(false);
   });
 
   it("propaga erro de politica (status 400) com .status", async () => {

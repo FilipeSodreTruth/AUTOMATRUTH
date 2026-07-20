@@ -1,16 +1,16 @@
 "use client";
 
-import { useErpApiExport } from "@/components/products/useErpApiExport";
+import { useErpApiExport, type ErpExportProduct, type ErpSendBreakdown, type ErpSendChoice } from "@/components/products/useErpApiExport";
 
 // Exportacao pro Olist ERP (Tiny) via API, 1 produto por vez, com log ao vivo.
 // Mesmo motor do Bling (useErpApiExport): /api/export/olist-api tem o MESMO
 // contrato de /api/export/bling-api (GET elegiveis+connected; POST por produto;
 // POST finalize). Diferencas ficam so no endpoint e no nome exibido.
-export function useOlistExport(products: Array<{ id: string; originalName: string }>): {
+export function useOlistExport(products: ErpExportProduct[]): {
   sendToOlist: (
     ids: string[],
     opts: {
-      confirm: (msg: { eligible: number; ignored: number }) => Promise<boolean>;
+      confirm: (msg: ErpSendBreakdown) => Promise<ErpSendChoice>;
       onNotConnected: () => void;
     }
   ) => Promise<void>;

@@ -13,6 +13,7 @@ import { BulkEnrichButton } from "@/components/BulkEnrichButton";
 import { RelookupButton } from "@/components/RelookupButton";
 import { TextEditModal } from "@/components/products/TextEditModal";
 import { useProductSelection } from "@/components/products/useProductSelection";
+import type { ErpSendChoice } from "@/components/products/useErpApiExport";
 import { useBlingExport } from "@/components/products/useBlingExport";
 import { useOlistExport } from "@/components/products/useOlistExport";
 import { OPERATOR_FILTERS, imageCategory, matchesFilter, statusHumano } from "@/lib/product-status-humano";
@@ -70,6 +71,38 @@ function reasonLabel(code: string) {
   return labels[code] ?? code;
 }
 
+// Estado do dialogo "Enviar pro ERP": conta os 3 grupos e guarda o resolve da
+// escolha (so completos / todos / cancelar).
+type SendDialogState = {
+  open: boolean;
+  completos: number;
+  incompletos: number;
+  variacoes: number;
+  bloqueados: number;
+  resolve: ((v: ErpSendChoice) => void) | null;
+};
+const CLOSED_SEND: SendDialogState = { open: false, completos: 0, incompletos: 0, variacoes: 0, bloqueados: 0, resolve: null };
+
+// Texto do dialogo: separa o que vai, o que vai marcado "REVISAR" e as variacoes
+// (que NAO sao ignoradas — viajam dentro do payload do pai).
+function sendDescription(s: SendDialogState, erp: string) {
+  const linhas = [
+    `Enviar ${s.completos} produto(s) pro ${erp}? Cria os novos e ATUALIZA os existentes (mesmo SKU), com as imagens aprovadas.`
+  ];
+  if (s.variacoes) {
+    linhas.push(`${s.variacoes} variação(ões) selecionada(s) vão junto com o produto pai — não contam como envio separado.`);
+  }
+  if (s.incompletos) {
+    linhas.push(
+      `${s.incompletos} selecionado(s) ainda não têm descrição gerada. "Somente os completos" deixa esses de fora; "Publicar mesmo assim" envia todos, e os incompletos chegam no ${erp} com REVISAR no nome.`
+    );
+  }
+  if (s.bloqueados) {
+    linhas.push(`${s.bloqueados} produto(s) proibido(s) ficam de fora nos dois casos.`);
+  }
+  return linhas.join("\n\n");
+}
+
 export function ProductsWorklist({
   products,
   isAdmin,
@@ -106,14 +139,28 @@ export function ProductsWorklist({
   const [activeModalId, setActiveModalId] = useState<string | null>(null);
 
   const selection = useProductSelection();
-  const bling = useBlingExport(products.map((p) => ({ id: p.id, originalName: p.originalName })));
-  const olist = useOlistExport(products.map((p) => ({ id: p.id, originalName: p.originalName })));
+  const bling = useBlingExport(products.map((p) => ({
+    id: p.id,
+    originalName: p.originalName,
+    status: p.status,
+    relationType: p.relationType,
+    sku: p.sku,
+    parentSku: p.parentSku
+  })));
+  const olist = useOlistExport(products.map((p) => ({
+    id: p.id,
+    originalName: p.originalName,
+    status: p.status,
+    relationType: p.relationType,
+    sku: p.sku,
+    parentSku: p.parentSku
+  })));
 
   // Confirmacoes via ConfirmDialog (o hook delega a decisao ao caller).
   const [deleteState, setDeleteState] = useState<{ open: boolean; count: number; run: (() => void) | null }>({ open: false, count: 0, run: null });
-  const [sendState, setSendState] = useState<{ open: boolean; eligible: number; ignored: number; resolve: ((v: boolean) => void) | null }>({ open: false, eligible: 0, ignored: 0, resolve: null });
+  const [sendState, setSendState] = useState<SendDialogState>(CLOSED_SEND);
   const [notConnectedOpen, setNotConnectedOpen] = useState(false);
-  const [sendOlistState, setSendOlistState] = useState<{ open: boolean; eligible: number; ignored: number; resolve: ((v: boolean) => void) | null }>({ open: false, eligible: 0, ignored: 0, resolve: null });
+  const [sendOlistState, setSendOlistState] = useState<SendDialogState>(CLOSED_SEND);
   const [olistNotConnectedOpen, setOlistNotConnectedOpen] = useState(false);
 
   // Produto com status efetivo (override do modal) para o statusHumano refletir mudancas.
@@ -185,16 +232,16 @@ export function ProductsWorklist({
 
   function onSend() {
     void bling.sendToBling([...selectedIds], {
-      confirm: ({ eligible, ignored }) =>
-        new Promise<boolean>((resolve) => setSendState({ open: true, eligible, ignored, resolve })),
+      confirm: ({ completos, incompletos, variacoes, bloqueados }) =>
+        new Promise<ErpSendChoice>((resolve) => setSendState({ open: true, completos, incompletos, variacoes, bloqueados, resolve })),
       onNotConnected: () => setNotConnectedOpen(true)
     });
   }
 
   function onSendOlist() {
     void olist.sendToOlist([...selectedIds], {
-      confirm: ({ eligible, ignored }) =>
-        new Promise<boolean>((resolve) => setSendOlistState({ open: true, eligible, ignored, resolve })),
+      confirm: ({ completos, incompletos, variacoes, bloqueados }) =>
+        new Promise<ErpSendChoice>((resolve) => setSendOlistState({ open: true, completos, incompletos, variacoes, bloqueados, resolve })),
       onNotConnected: () => setOlistNotConnectedOpen(true)
     });
   }
@@ -532,14 +579,12 @@ export function ProductsWorklist({
         <ConfirmDialog
           open={sendState.open}
           title="Enviar pro Bling"
-          description={
-            <span style={{ whiteSpace: "pre-line" }}>
-              {`Enviar ${sendState.eligible} produto(s) pro Bling? Cria os novos e ATUALIZA os existentes (mesmo SKU), com as imagens aprovadas.${sendState.ignored ? `\n\n${sendState.ignored} selecionado(s) ainda não estão prontos e serão ignorados.` : ""}`}
-            </span>
-          }
-          confirmLabel="Enviar"
-          onConfirm={() => { sendState.resolve?.(true); setSendState({ open: false, eligible: 0, ignored: 0, resolve: null }); }}
-          onCancel={() => { sendState.resolve?.(false); setSendState({ open: false, eligible: 0, ignored: 0, resolve: null }); }}
+          description={<span style={{ whiteSpace: "pre-line" }}>{sendDescription(sendState, "Bling")}</span>}
+          confirmLabel={sendState.incompletos ? "Somente os completos" : "Enviar"}
+          secondaryLabel={sendState.incompletos ? `Publicar mesmo assim (${sendState.completos + sendState.incompletos})` : undefined}
+          onSecondary={() => { sendState.resolve?.("todos"); setSendState(CLOSED_SEND); }}
+          onConfirm={() => { sendState.resolve?.("completos"); setSendState(CLOSED_SEND); }}
+          onCancel={() => { sendState.resolve?.(false); setSendState(CLOSED_SEND); }}
         />
       )}
 
@@ -560,14 +605,12 @@ export function ProductsWorklist({
         <ConfirmDialog
           open={sendOlistState.open}
           title="Enviar pro Olist"
-          description={
-            <span style={{ whiteSpace: "pre-line" }}>
-              {`Enviar ${sendOlistState.eligible} produto(s) pro Olist? Cria os novos e ATUALIZA os existentes (mesmo SKU), com as imagens aprovadas.${sendOlistState.ignored ? `\n\n${sendOlistState.ignored} selecionado(s) ainda não estão prontos e serão ignorados.` : ""}`}
-            </span>
-          }
-          confirmLabel="Enviar"
-          onConfirm={() => { sendOlistState.resolve?.(true); setSendOlistState({ open: false, eligible: 0, ignored: 0, resolve: null }); }}
-          onCancel={() => { sendOlistState.resolve?.(false); setSendOlistState({ open: false, eligible: 0, ignored: 0, resolve: null }); }}
+          description={<span style={{ whiteSpace: "pre-line" }}>{sendDescription(sendOlistState, "Olist")}</span>}
+          confirmLabel={sendOlistState.incompletos ? "Somente os completos" : "Enviar"}
+          secondaryLabel={sendOlistState.incompletos ? `Publicar mesmo assim (${sendOlistState.completos + sendOlistState.incompletos})` : undefined}
+          onSecondary={() => { sendOlistState.resolve?.("todos"); setSendOlistState(CLOSED_SEND); }}
+          onConfirm={() => { sendOlistState.resolve?.("completos"); setSendOlistState(CLOSED_SEND); }}
+          onCancel={() => { sendOlistState.resolve?.(false); setSendOlistState(CLOSED_SEND); }}
         />
       )}
 

@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { useErpApiExport } from "@/components/products/useErpApiExport";
+import { useErpApiExport, type ErpExportProduct, type ErpSendBreakdown, type ErpSendChoice } from "@/components/products/useErpApiExport";
 
 // Exportacao pro Bling (planilha CSV + envio direto via API, 1 por vez, com log
 // ao vivo por produto). O envio via API mora no motor compartilhado
@@ -10,12 +10,12 @@ import { useErpApiExport } from "@/components/products/useErpApiExport";
 // - opts.confirm({ eligible, ignored }) substitui o window.confirm antigo;
 // - opts.onNotConnected() substitui o confirm + redirect (o caller decide
 //   abrir /api/bling/oauth/start).
-export function useBlingExport(products: Array<{ id: string; originalName: string }>): {
+export function useBlingExport(products: ErpExportProduct[]): {
   downloadSheet: (ids: string[]) => Promise<void>;
   sendToBling: (
     ids: string[],
     opts: {
-      confirm: (msg: { eligible: number; ignored: number }) => Promise<boolean>;
+      confirm: (msg: ErpSendBreakdown) => Promise<ErpSendChoice>;
       onNotConnected: () => void;
     }
   ) => Promise<void>;

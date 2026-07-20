@@ -15,9 +15,9 @@
 import { prisma } from "../lib/prisma";
 import { uploadImage } from "../lib/supabase-storage";
 import { resolveAiReferenceUrls } from "../lib/candidate-media";
-import { pendingTextSlots, pickPaidReference } from "../lib/text-image-eligibility";
+import { pendingTextSlots } from "../lib/text-image-eligibility";
 import { estimateImageUsd, usdToBrl } from "../lib/image-cost";
-import { generateOpenAiImage } from "../lib/openai-image";
+import { generateOpenAiImage, ReferenceDownloadError } from "../lib/openai-image";
 import { generateArtDirection } from "../lib/image-art-direction";
 import { fromJsonString } from "../lib/json";
 import { claimSlotDirect, releaseSlotDirect } from "../lib/image-claim";
@@ -112,14 +112,17 @@ async function runCycle(): Promise<number> {
     const linked = latestDecision?.candidateId
       ? (product.candidates.find((c) => c.id === latestDecision.candidateId) ?? null)
       : null;
-    const referenceUrl = pickPaidReference({
+    // TODAS as referencias, em ordem: se a primeira estiver num host que bloqueia
+    // o IP do servidor (403/444 de WAF), a geracao tenta a proxima em vez de
+    // travar o produto para sempre.
+    const referenceUrls = resolveAiReferenceUrls({
       aiReferenceSource: product.aiReferenceSource,
       aiReferenceImages: product.aiReferenceImages,
       referencePhotoUrls: product.referencePhotoUrls,
       manualPhotoUrl: product.manualPhotoUrl,
       candidate: linked,
-    });
-    if (!referenceUrl) return { usd };
+    }).slice(0, 6);
+    if (!referenceUrls.length) return { usd };
 
     const title = (ai?.titleSeo || product.originalName || "Produto").trim();
     const desc = (stripHtml(ai?.descriptionHtml) || [product.brand, product.sku].filter(Boolean).join(" ")).slice(0, 800);
@@ -128,14 +131,7 @@ async function runCycle(): Promise<number> {
     let artDirection: unknown = fromJsonString<unknown>(product.imageArtDirection, null);
     if (!artDirection) {
       try {
-        const allRefs = resolveAiReferenceUrls({
-          aiReferenceSource: product.aiReferenceSource,
-          aiReferenceImages: product.aiReferenceImages,
-          referencePhotoUrls: product.referencePhotoUrls,
-          manualPhotoUrl: product.manualPhotoUrl,
-          candidate: linked,
-        }).slice(0, 5);
-        const gen = await generateArtDirection({ title, desc, photoUrls: allRefs });
+        const gen = await generateArtDirection({ title, desc, photoUrls: referenceUrls.slice(0, 5) });
         artDirection = gen.artDirection;
         await prisma.productReview.update({
           where: { id: product.id },
@@ -189,7 +185,7 @@ async function runCycle(): Promise<number> {
           model,
           quality,
           prompt,
-          referenceUrl,
+          referenceUrl: referenceUrls,
         }));
         // Conta o custo IMEDIATAMENTE apos a chamada paga, antes de qualquer
         // null-guard, para nao perder a contabilidade se o card for pulado.
@@ -236,7 +232,7 @@ async function runCycle(): Promise<number> {
             status: "pending_review",
             storagePath,
             publicUrl,
-            refImageUrl: referenceUrl,
+            refImageUrl: result.referenceUrl,
             promptUsed: prompt.slice(0, 2000),
             tokensTotal: result.usage.total,
             tokensInput: result.usage.input,
@@ -249,7 +245,7 @@ async function runCycle(): Promise<number> {
             status: "pending_review",
             storagePath,
             publicUrl,
-            refImageUrl: referenceUrl,
+            refImageUrl: result.referenceUrl,
             promptUsed: prompt.slice(0, 2000),
             tokensTotal: result.usage.total,
             tokensInput: result.usage.input,
@@ -266,6 +262,20 @@ async function runCycle(): Promise<number> {
         const err = e as { status?: number; message?: string; code?: string };
         const status = Number(err?.status) || 0;
         const message = String(err?.message || "");
+        if (e instanceof ReferenceDownloadError) {
+          // Nenhuma foto de referencia baixa (host com WAF barrando o servidor).
+          // Re-tentar nunca resolve: pausa e AVISA no app, senao o produto ficaria
+          // preso em silencio para sempre.
+          console.error(`    ⛔ ${slot}: ${e.attempts.length} foto(s) de referencia sem download - pausando o produto.`);
+          await prisma.productReview.update({
+            where: { id: product.id },
+            data: {
+              imageGenApproved: false,
+              imageGenError: `Nao foi possivel baixar nenhuma das ${e.attempts.length} foto(s) de referencia (o site bloqueia o servidor). Escolha outra foto de referencia ou suba a sua em "Minhas fotos".`.slice(0, 300),
+            },
+          });
+          break; // proximo produto
+        }
         if (isPermanentError(status)) {
           // Erro determinístico: 4xx (exceto 429) nunca melhora com retry — pausamos
           // o produto para evitar re-cobranças desnecessárias na API paga. O 429 (rate

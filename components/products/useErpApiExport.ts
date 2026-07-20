@@ -2,6 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useState } from "react";
+import { buildSendPlan } from "@/lib/erp-send-plan";
 
 // Motor compartilhado de envio direto pra um ERP via API (1 produto por vez,
 // com log ao vivo). Logica extraida de useBlingExport (que por sua vez veio
@@ -13,11 +14,35 @@ import { useState } from "react";
 // - POST { productId, mode: "update" } -> { ok, name, action: "created"|"updated"|"skipped" }
 //                                         | { ok: false, name?, error }
 // - POST { finalize: true, applied }   -> { ok } (registra o lote no historico)
+// O que o usuario escolheu na confirmacao:
+// - "completos": so os que ja tem descricao gerada (comportamento antigo);
+// - "todos": inclui os incompletos, que vao pro ERP com "REVISAR" no nome;
+// - false: cancelou.
+export type ErpSendChoice = "completos" | "todos" | false;
+
+// Dados que o motor precisa de cada produto para separar pai/variacao.
+export type ErpExportProduct = {
+  id: string;
+  originalName: string;
+  status?: string | null;
+  relationType?: string | null;
+  sku?: string | null;
+  parentSku?: string | null;
+};
+
+// Divisao dos selecionados mostrada na confirmacao.
+export type ErpSendBreakdown = {
+  completos: number;   // pais/simples prontos (tem descricao)
+  incompletos: number; // pais/simples sem descricao -> vao marcados "REVISAR"
+  variacoes: number;   // variacoes que viajam DENTRO do payload do pai
+  bloqueados: number;  // proibidos: fora do envio nos DOIS modos
+};
+
 export type ErpExportApi = {
   sendToErp: (
     ids: string[],
     opts: {
-      confirm: (msg: { eligible: number; ignored: number }) => Promise<boolean>;
+      confirm: (msg: ErpSendBreakdown) => Promise<ErpSendChoice>;
       onNotConnected: () => void;
     }
   ) => Promise<void>;
@@ -31,7 +56,7 @@ export type ErpExportApi = {
 };
 
 export function useErpApiExport(
-  products: Array<{ id: string; originalName: string }>,
+  products: ErpExportProduct[],
   cfg: { endpoint: string; erpName: string }
 ): ErpExportApi {
   const router = useRouter();
@@ -52,7 +77,7 @@ export function useErpApiExport(
   async function sendToErp(
     ids: string[],
     opts: {
-      confirm: (msg: { eligible: number; ignored: number }) => Promise<boolean>;
+      confirm: (msg: ErpSendBreakdown) => Promise<ErpSendChoice>;
       onNotConnected: () => void;
     }
   ) {
@@ -74,19 +99,35 @@ export function useErpApiExport(
       return;
     }
     const exportable = new Set((info.products ?? []).map((p) => p.id));
-    const eligible = ids.filter((id) => exportable.has(id));
-    if (!eligible.length) {
-      notify("Nenhum dos selecionados esta pronto pra exportar (gere a descricao primeiro).", "err");
+    const { completos, incompletos, variacoes, bloqueados } = buildSendPlan(ids, products, exportable);
+    if (!completos.length && !incompletos.length) {
+      notify(
+        bloqueados.length
+          ? "Só produtos proibidos selecionados — esses não vão pro ERP."
+          : "Só variações selecionadas — elas vão junto quando você envia o produto pai.",
+        "err"
+      );
       return;
     }
-    const ignored = ids.length - eligible.length;
-    if (!(await opts.confirm({ eligible: eligible.length, ignored }))) return;
+
+    const choice = await opts.confirm({
+      completos: completos.length,
+      incompletos: incompletos.length,
+      variacoes: variacoes.length,
+      bloqueados: bloqueados.length
+    });
+    if (!choice) return;
+    const enviar = choice === "todos" ? [...completos, ...incompletos] : completos;
+    if (!enviar.length) {
+      notify("Nenhum produto completo pra enviar (gere a descricao primeiro).", "err");
+      return;
+    }
 
     setExporting(true);
     setExportLog([]);
-    setExportProgress({ done: 0, total: eligible.length });
+    setExportProgress({ done: 0, total: enviar.length });
     const tally = { created: 0, updated: 0, skipped: 0, failed: 0 };
-    for (const id of eligible) {
+    for (const id of enviar) {
       const fallbackName = products.find((p) => p.id === id)?.originalName || id;
       try {
         const res = await fetch(cfg.endpoint, {

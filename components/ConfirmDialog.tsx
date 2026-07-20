@@ -8,6 +8,7 @@ import { Button, Input } from "@/components/ui";
 // requireText: confirmacao digitada (ex.: nome do projeto) para acoes destrutivas.
 export function ConfirmDialog({
   open, title, description, confirmLabel = "Confirmar", cancelLabel = "Cancelar",
+  secondaryLabel, onSecondary,
   tone = "default", requireText, busy = false, onConfirm, onCancel
 }: {
   open: boolean;
@@ -15,6 +16,9 @@ export function ConfirmDialog({
   description?: React.ReactNode;
   confirmLabel?: string;
   cancelLabel?: string;
+  // Segunda acao (opcional), ao lado do confirmar: ex. "Publicar mesmo assim".
+  secondaryLabel?: string;
+  onSecondary?: () => void;
   tone?: "default" | "danger";
   requireText?: string;
   busy?: boolean;
@@ -52,8 +56,13 @@ export function ConfirmDialog({
               <Input value={typed} onChange={(e) => setTyped(e.target.value)} autoFocus />
             </div>
           )}
-          <div className="mt-4 flex justify-end gap-2">
+          <div className="mt-4 flex flex-wrap justify-end gap-2">
             <Button variant="secondary" onClick={onCancel} disabled={busy}>{cancelLabel}</Button>
+            {secondaryLabel && onSecondary && (
+              <Button variant="secondary" onClick={onSecondary} disabled={busy || blocked}>
+                {secondaryLabel}
+              </Button>
+            )}
             <Button variant={tone === "danger" ? "danger" : "primary"} onClick={onConfirm} disabled={busy || blocked}>
               {busy ? "Aguarde..." : confirmLabel}
             </Button>
