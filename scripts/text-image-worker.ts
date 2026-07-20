@@ -76,7 +76,8 @@ async function runCycle(): Promise<number> {
   const now = Date.now();
   const products = await prisma.productReview.findMany({
     where: {
-      relationType: { not: "variation" },
+      // Variacoes tambem geram: o portao e o imageGenApproved, confirmado
+      // pelo usuario na aba Imagens da propria variacao.
       imageGenApproved: true,
       useOwnImages: false,
       ...(projectFilter ? { projectId: projectFilter } : {}),

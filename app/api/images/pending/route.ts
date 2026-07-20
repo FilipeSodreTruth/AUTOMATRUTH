@@ -33,7 +33,9 @@ export async function GET(request: NextRequest) {
   const allowedSlots = new Set(requestedSlots(request.nextUrl.searchParams.get("roles"), request.nextUrl.searchParams.get("slots")));
 
   const products = await prisma.productReview.findMany({
-    where: { projectId: payload.projectId, relationType: { not: "variation" } },
+    // Variacoes entram na fila igual aos pais: quem decide e o portao
+    // imageGenApproved (o usuario confirma na aba Imagens daquela variacao).
+    where: { projectId: payload.projectId },
     include: {
       candidates: true,
       decisions: { orderBy: { createdAt: "desc" }, take: 1 },
