@@ -13,12 +13,22 @@ import {
 export { approvedImageLinks };
 export type { ExportProduct };
 
+// dimensoes.unidadeMedida do Bling v3: 0 = Metros, 1 = Centimetros, 2 = Milimetros.
+// A planilha ja vem em CM ("Largura do Produto Embalado(cm)") e o CSV manda
+// "Unidade de Medida: Centímetro" — a API estava indo SEM o campo, entao o Bling
+// aplicava o padrao dele e a medida chegava na unidade errada.
+export const BLING_UNIDADE_CENTIMETRO = 1;
+
+// condicao do Bling v3: 0 = Nao especificado, 1 = Novo, 2 = Usado. Sem o campo o
+// Bling grava "Nao especificado"; o CSV ja mandava "Novo" (bling-export.ts:215).
+export const BLING_CONDICAO_NOVO = 1;
+
 interface SharedFields {
   preco?: number;
   gtin?: string;
   pesoLiquido?: number;
   pesoBruto?: number;
-  dimensoes?: { largura?: number; altura?: number; profundidade?: number };
+  dimensoes?: { largura?: number; altura?: number; profundidade?: number; unidadeMedida: number };
   tributacao?: { ncm: string };
 }
 
@@ -33,7 +43,12 @@ function sharedFields(product: ExportProduct, fallbackPrice: unknown): SharedFie
   if (facts.pesoLiquido !== undefined) out.pesoLiquido = facts.pesoLiquido;
   if (facts.pesoBruto !== undefined) out.pesoBruto = facts.pesoBruto;
   if (facts.largura || facts.altura || facts.profundidade) {
-    out.dimensoes = { largura: facts.largura, altura: facts.altura, profundidade: facts.profundidade };
+    out.dimensoes = {
+      largura: facts.largura,
+      altura: facts.altura,
+      profundidade: facts.profundidade,
+      unidadeMedida: BLING_UNIDADE_CENTIMETRO
+    };
   }
   if (facts.ncm !== undefined) out.tributacao = { ncm: facts.ncm };
 
@@ -47,6 +62,8 @@ export interface BlingProductPayload {
   situacao: "A";
   formato: "S" | "V";
   unidade: "UN";
+  // Todo produto sai como NOVO (0 = nao especificado seria o default do Bling).
+  condicao: number;
   marca?: string;
   descricaoCurta?: string;
   descricaoComplementar?: string;
@@ -58,7 +75,7 @@ export interface BlingProductPayload {
   // (61 tipo / situacao invalida / formato obrigatorio). Formato da variacao = "S".
   // `id` so no UPDATE: o id da variacao no Bling, pra ele ATUALIZAR no lugar em vez
   // de tentar criar de novo ("variacao ja cadastrada"). Injetado por reconciliacao.
-  variacoes?: Array<{ id?: number; nome: string; codigo?: string; tipo: "P"; unidade: "UN"; situacao: "A"; formato: "S"; variacao: { nome: string }; descricaoCurta?: string; descricaoComplementar?: string; midia?: { imagens: { imagensURL: { link: string }[] } } } & SharedFields>;
+  variacoes?: Array<{ id?: number; nome: string; codigo?: string; tipo: "P"; unidade: "UN"; situacao: "A"; formato: "S"; condicao: number; variacao: { nome: string }; descricaoCurta?: string; descricaoComplementar?: string; midia?: { imagens: { imagensURL: { link: string }[] } } } & SharedFields>;
   [key: string]: unknown;
 }
 
@@ -84,6 +101,7 @@ export function buildBlingProductPayload(parent: ExportProduct, variations: Expo
     situacao: "A",
     formato: variations.length ? "V" : "S",
     unidade: "UN",
+    condicao: BLING_CONDICAO_NOVO,
     ...sharedFields(parent, ""),
     ...(marca ? { marca } : {}),
     // Descricao COMPLETA nos dois campos: "Descricao Curta (Principal)" e a
@@ -114,6 +132,7 @@ export function buildBlingProductPayload(parent: ExportProduct, variations: Expo
         unidade: "UN" as const,
         situacao: "A" as const,
         formato: "S" as const,
+        condicao: BLING_CONDICAO_NOVO,
         variacao: { nome: variationAttribute(child.originalName, parent.originalName) },
         ...(childHtml ? { descricaoCurta: childHtml, descricaoComplementar: childHtml } : {}),
         ...(variationLinks.length ? { midia: { imagens: { imagensURL: variationLinks.map((link) => ({ link })) } } } : {}),

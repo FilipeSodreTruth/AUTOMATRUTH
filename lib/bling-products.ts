@@ -52,7 +52,7 @@ export async function upsertBlingProduct(
 }
 
 // Normaliza o atributo da variacao pra casar ("Tamanho: 1kg" == "tamanho:1kg").
-function normAttr(value: unknown): string {
+export function normAttr(value: unknown): string {
   return String(value ?? "")
     .normalize("NFD")
     .replace(/[̀-ͯ]/g, "")
@@ -66,24 +66,39 @@ function normAttr(value: unknown): string {
 // existe (por SKU/codigo, senao pelo atributo), injetando o `id` dela. Assim o Bling
 // ATUALIZA a variacao no lugar em vez de tentar recriar ("variacao ja cadastrada").
 // Best-effort: se a busca falhar, devolve o payload original (comportamento antigo).
-async function attachVariationIds(payload: BlingProductPayload, existingId: number, projectId: string): Promise<BlingProductPayload> {
-  if (!payload.variacoes?.length) return payload;
+// Le as variacoes que o produto tem HOJE no Bling e devolve dois indices:
+// por codigo (SKU) e pelo atributo normalizado. Usado tanto pra reconciliar ids
+// no UPDATE quanto pra aplicar o estoque de cada variacao depois do envio.
+export async function getBlingVariationIndex(
+  blingProductId: number,
+  projectId: string
+): Promise<{ byCodigo: Map<string, number>; byAttr: Map<string, number> }> {
+  const byCodigo = new Map<string, number>();
+  const byAttr = new Map<string, number>();
   try {
     const res = await blingFetch<{ data?: { variacoes?: Array<{ id: number; codigo?: string; variacao?: { nome?: string } }> } }>(
-      `/produtos/${existingId}`,
+      `/produtos/${blingProductId}`,
       {},
       projectId
     );
     const existing = res.ok ? res.body?.data?.variacoes : null;
-    if (!Array.isArray(existing) || !existing.length) return payload;
-
-    const byCodigo = new Map<string, number>();
-    const byAttr = new Map<string, number>();
+    if (!Array.isArray(existing)) return { byCodigo, byAttr };
     for (const v of existing) {
       if (v?.codigo) byCodigo.set(String(v.codigo), v.id);
       const attr = v?.variacao?.nome;
       if (attr) byAttr.set(normAttr(attr), v.id);
     }
+  } catch {
+    /* best-effort: indices vazios */
+  }
+  return { byCodigo, byAttr };
+}
+
+async function attachVariationIds(payload: BlingProductPayload, existingId: number, projectId: string): Promise<BlingProductPayload> {
+  if (!payload.variacoes?.length) return payload;
+  try {
+    const { byCodigo, byAttr } = await getBlingVariationIndex(existingId, projectId);
+    if (!byCodigo.size && !byAttr.size) return payload;
 
     const variacoes = payload.variacoes.map((v) => {
       const id = (v.codigo && byCodigo.get(String(v.codigo))) || byAttr.get(normAttr(v.variacao?.nome)) || undefined;
@@ -95,22 +110,31 @@ async function attachVariationIds(payload: BlingProductPayload, existingId: numb
   }
 }
 
-// Define o saldo do produto num deposito (best-effort: nao derruba a exportacao).
-export async function setBlingStock(blingProductId: number, quantidade: number, projectId: string): Promise<boolean> {
-  if (!blingProductId || !Number.isFinite(quantidade)) return false;
+// Define o saldo do produto num deposito. Best-effort (nao derruba a exportacao),
+// mas AGORA devolve o motivo da falha: antes retornava um `false` mudo e o produto
+// ficava zerado no Bling sem nada aparecer no app.
+export async function setBlingStock(
+  blingProductId: number,
+  quantidade: number,
+  projectId: string
+): Promise<{ ok: boolean; error?: string }> {
+  if (!blingProductId) return { ok: false, error: "produto sem id no Bling" };
+  if (!Number.isFinite(quantidade)) return { ok: false, error: "quantidade invalida" };
   try {
     const deposits = await blingFetch<{ data?: Array<{ id: number; situacao?: number; padrao?: boolean }> }>("/depositos", {}, projectId);
+    if (!deposits.ok) return { ok: false, error: `nao foi possivel listar os depositos (${blingError(deposits.body) || "erro"})` };
     const list = deposits.body?.data || [];
     const deposito = list.find((d) => d.padrao) || list[0];
-    if (!deposito?.id) return false;
+    if (!deposito?.id) return { ok: false, error: "nenhum deposito cadastrado no Bling" };
     const res = await blingFetch(
       "/estoques",
       { method: "POST", body: { produto: { id: blingProductId }, deposito: { id: deposito.id }, operacao: "B", quantidade } },
       projectId
     );
-    return res.ok;
-  } catch {
-    return false;
+    if (!res.ok) return { ok: false, error: blingError(res.body) || "o Bling recusou o balanco de estoque" };
+    return { ok: true };
+  } catch (e) {
+    return { ok: false, error: e instanceof Error ? e.message : "falha de rede" };
   }
 }
 

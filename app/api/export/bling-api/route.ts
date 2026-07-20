@@ -1,7 +1,8 @@
 import { NextResponse } from "next/server";
 import { buildBlingProductPayload, type ExportProduct } from "@/lib/bling-api-export";
 import { getBlingConnectionStatus } from "@/lib/bling-client";
-import { setBlingStock, upsertBlingProduct } from "@/lib/bling-products";
+import { getBlingVariationIndex, normAttr, setBlingStock, upsertBlingProduct } from "@/lib/bling-products";
+import { planBlingStock } from "@/lib/bling-stock-plan";
 import { getCurrentProject } from "@/lib/project-context";
 import { prisma } from "@/lib/prisma";
 import { getSessionUser } from "@/lib/session";
@@ -121,10 +122,50 @@ export async function POST(request: Request) {
       return NextResponse.json({ ok: false, productId, name: parent.originalName, error });
     }
 
-    // Estoque do pai (best-effort, nao derruba a exportacao).
-    let stockSet = false;
-    if (result.blingId && result.action !== "skipped" && parent.stock != null) {
-      stockSet = await setBlingStock(result.blingId, parent.stock, project.id);
+    // Estoque (best-effort, nao derruba a exportacao). Com variacoes o saldo vai em
+    // CADA variacao — no Bling o pai "formato V" so soma. Antes so o pai recebia
+    // saldo, entao produto com variacao chegava zerado.
+    let stockSet = 0;
+    const stockErrors: string[] = [];
+    if (result.blingId && result.action !== "skipped") {
+      const index = variations.length ? await getBlingVariationIndex(result.blingId, project.id) : null;
+      const alvos = planBlingStock({
+        parentBlingId: result.blingId,
+        parentName: parent.originalName,
+        parentStock: parent.stock,
+        variations: variations.map((child, i) => ({
+          name: child.originalName,
+          sku: child.sku,
+          stock: child.stock,
+          blingId:
+            (child.sku ? index?.byCodigo.get(String(child.sku)) : undefined) ??
+            index?.byAttr.get(normAttr(payload.variacoes?.[i]?.variacao?.nome)) ??
+            null
+        }))
+      });
+      for (const alvo of alvos) {
+        const r = await setBlingStock(alvo.blingId, alvo.quantidade, project.id);
+        if (r.ok) stockSet += 1;
+        else stockErrors.push(`${alvo.label}: ${r.error}`);
+      }
+      // Estoque na planilha mas nenhum alvo: variacao que nao casou com o Bling.
+      if (!alvos.length && (parent.stock != null || variations.some((v) => v.stock != null))) {
+        stockErrors.push("nao foi possivel identificar onde aplicar o saldo (variacao sem SKU casando no Bling?)");
+      }
+    }
+    if (stockErrors.length) {
+      await prisma.webhookLog
+        .create({
+          data: {
+            productReviewId: productId,
+            projectId: project.id,
+            type: "bling_stock_error",
+            direction: "internal",
+            status: "error",
+            payload: toJsonString({ blingId: result.blingId, erros: stockErrors })
+          }
+        })
+        .catch(() => {});
     }
 
     // Marca o produto como exportado (status persistente no dashboard).
@@ -148,7 +189,10 @@ export async function POST(request: Request) {
       blingId: result.blingId,
       images: payload.midia?.imagens.imagensURL.length ?? 0,
       variations: variations.length,
-      stockSet
+      stockSet,
+      // O front mostra isso como aviso na linha do produto: exportou, mas o saldo
+      // nao foi aplicado (antes isso passava em branco e o produto ficava zerado).
+      stockWarning: stockErrors.length ? `estoque nao aplicado — ${stockErrors.join("; ")}`.slice(0, 300) : undefined
     });
   } catch (error) {
     return NextResponse.json({ ok: false, productId, name: parent.originalName, error: error instanceof Error ? error.message : "Falha ao exportar." });

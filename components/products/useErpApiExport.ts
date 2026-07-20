@@ -49,7 +49,7 @@ export type ErpExportApi = {
   exporting: boolean;
   bulkMsg: string;
   bulkMsgType: "ok" | "err" | "info";
-  exportLog: Array<{ name: string; ok: boolean; action?: string; error?: string }>;
+  exportLog: Array<{ name: string; ok: boolean; action?: string; error?: string; warn?: string }>;
   exportProgress: { done: number; total: number } | null;
   exportedNow: Set<string>;
   notify: (text: string, type?: "ok" | "err" | "info") => void;
@@ -140,7 +140,7 @@ export function useErpApiExport(
           if (data.action === "created") tally.created += 1;
           else if (data.action === "updated") tally.updated += 1;
           else tally.skipped += 1;
-          setExportLog((prev) => [...prev, { name: data.name || fallbackName, ok: true, action: data.action }]);
+          setExportLog((prev) => [...prev, { name: data.name || fallbackName, ok: true, action: data.action, warn: data.stockWarning }]);
           if (data.action !== "skipped") setExportedNow((prev) => new Set(prev).add(id));
         } else {
           tally.failed += 1;

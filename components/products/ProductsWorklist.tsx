@@ -351,6 +351,7 @@ export function ProductsWorklist({
                   ) : (
                     <span className="break-words"> — {r.error}</span>
                   )}
+                  {r.warn && <span className="break-words" style={{ color: "var(--warn, #b45309)" }}> ⚠ {r.warn}</span>}
                 </li>
               ))}
             </ul>
@@ -395,6 +396,7 @@ export function ProductsWorklist({
                   ) : (
                     <span className="break-words"> — {r.error}</span>
                   )}
+                  {r.warn && <span className="break-words" style={{ color: "var(--warn, #b45309)" }}> ⚠ {r.warn}</span>}
                 </li>
               ))}
             </ul>

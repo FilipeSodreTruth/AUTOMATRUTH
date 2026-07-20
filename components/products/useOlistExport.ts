@@ -17,7 +17,7 @@ export function useOlistExport(products: ErpExportProduct[]): {
   exporting: boolean;
   bulkMsg: string;
   bulkMsgType: "ok" | "err" | "info";
-  exportLog: Array<{ name: string; ok: boolean; action?: string; error?: string }>;
+  exportLog: Array<{ name: string; ok: boolean; action?: string; error?: string; warn?: string }>;
   exportProgress: { done: number; total: number } | null;
   exportedNow: Set<string>;
   notify: (text: string, type?: "ok" | "err" | "info") => void;
