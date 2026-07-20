@@ -1,5 +1,6 @@
 "use client";
 
+import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
 import { Check, Loader2, Wand2, X } from "lucide-react";
 import { AiGeneration, MercadoLivreCandidate, ProductReview, ReviewDecision } from "@prisma/client";
@@ -34,6 +35,7 @@ export function TextEditModal({
   onClose: () => void;
   onStatusChange: (productId: string, status: string) => void;
 }) {
+  const router = useRouter();
   const [saving, setSaving] = useState<Record<string, boolean>>({});
   const [aiAdjusting, setAiAdjusting] = useState<Record<string, boolean>>({});
   const [drafts, setDrafts] = useState<Record<string, { titleSeo: string; descriptionHtml: string }>>({});
@@ -81,14 +83,20 @@ export function TextEditModal({
     setSaving((prev) => ({ ...prev, [productId]: false }));
     onStatusChange(productId, "ai_generated");
     setMessages((prev) => ({ ...prev, [productId]: { type: "success", text: "Texto salvo." } }));
+    router.refresh();
   }
 
   async function approveText(productId: string) {
+    const draft = getDraft(productId);
     setMessages((prev) => ({ ...prev, [productId]: { type: "success", text: "Aprovando texto..." } }));
     const response = await fetch(`/api/products/${productId}/ai-approval`, {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ status: "ai_approved" })
+      body: JSON.stringify({
+        status: "ai_approved",
+        titleSeo: draft.titleSeo,
+        descriptionHtml: plainTextToHtml(draft.descriptionHtml)
+      })
     });
     if (!response.ok) {
       setMessages((prev) => ({ ...prev, [productId]: { type: "error", text: "Falha ao aprovar texto." } }));
@@ -96,6 +104,7 @@ export function TextEditModal({
     }
     onStatusChange(productId, "ai_approved");
     setMessages((prev) => ({ ...prev, [productId]: { type: "success", text: "Texto aprovado." } }));
+    router.refresh();
     onClose();
   }
 

@@ -126,7 +126,11 @@ export function ProductAiPanel({
     const response = await fetch(`/api/products/${productId}/ai-approval`, {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ status: "ai_approved" })
+      body: JSON.stringify({
+        status: "ai_approved",
+        titleSeo,
+        descriptionHtml: plainTextToHtml(descriptionText)
+      })
     });
     if (!response.ok) {
       setMessage({ type: "error", text: "Falha ao aprovar texto." });
