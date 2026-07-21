@@ -5,6 +5,7 @@
 // Helper puro: sem I/O, testado isoladamente (tests/image-error-humano.test.ts).
 
 export type ImageErrorTipo =
+  | "config"      // a API recusou um PARAMETRO nosso (falha global, nao do produto)
   | "sexual"      // moderacao marcou conteudo sensivel (moda intima, corpo)
   | "safety"      // moderacao recusou sem dizer a categoria
   | "referencia"  // nenhuma foto de referencia pode ser baixada
@@ -26,6 +27,18 @@ export function explicarImageGenError(raw: string | null | undefined): ImageErro
 
   // Ordem importa: do sinal mais especifico para o mais generico.
 
+  // ANTES de tudo: parametro recusado pela API. Mandamos um campo chamado
+  // `moderation`, entao a recusa DELE traz a palavra "moderation" na mensagem e
+  // cairia no ramo safety la embaixo - dizendo ao dono que o produto dele e
+  // licenciado quando na verdade a geracao esta quebrada para TODOS os produtos.
+  if (/unknown parameter|unsupported parameter|unrecognized (request )?argument|invalid_request_error.*parameter/i.test(texto)) {
+    return {
+      tipo: "config",
+      causa: "A API da OpenAI recusou um parâmetro que o sistema envia. Isso não tem nada a ver com este produto — afeta a geração de todos.",
+      oQueFazer: "Avise o administrador: é ajuste de configuração do worker, não adianta trocar foto nem tentar de novo.",
+    };
+  }
+
   // A OpenAI lista as categorias em safety_violations=[...]; pode vir mais de uma.
   if (/safety_violations\s*=\s*\[[^\]]*sexual/i.test(texto)) {
     return {
@@ -46,15 +59,11 @@ export function explicarImageGenError(raw: string | null | undefined): ImageErro
     };
   }
 
-  if (/\b(401|403)\b|incorrect api key|invalid api key|invalid_api_key|permission/i.test(texto)) {
-    return {
-      tipo: "credencial",
-      causa: "A chave da OpenAI deste time está inválida ou sem permissão para gerar imagens.",
-      oQueFazer: "Não é problema do produto: avise o administrador para conferir a chave do time no servidor.",
-    };
-  }
-
-  if (/refer[êe]ncia|nao foi possivel baixar|não foi possível baixar/i.test(texto)) {
+  // ANTES de credencial: o erro cru de download traz o status do SITE da foto
+  // ("Falha ao baixar a referencia (403)."), que nao tem relacao com a chave da
+  // OpenAI. Por isso o teste de referencia vem primeiro e o de credencial exige
+  // o status ancorado no prefixo "OpenAI <status>:" que o worker escreve.
+  if (/refer[êe]ncia|referencia|nao foi possivel baixar|não foi possível baixar/i.test(texto)) {
     return {
       tipo: "referencia",
       causa: "Nenhuma das fotos de referência pôde ser baixada — o site onde elas estão bloqueia o nosso servidor.",
@@ -62,7 +71,17 @@ export function explicarImageGenError(raw: string | null | undefined): ImageErro
     };
   }
 
-  if (/safety|moderation|content[\s_-]?policy|pol[íi]tica de conte[úu]do/i.test(texto)) {
+  if (/OpenAI (401|403)\b|incorrect api key|invalid api key|invalid_api_key|permission/i.test(texto)) {
+    return {
+      tipo: "credencial",
+      causa: "A chave da OpenAI deste time está inválida ou sem permissão para gerar imagens.",
+      oQueFazer: "Não é problema do produto: avise o administrador para conferir a chave do time no servidor.",
+    };
+  }
+
+  // `moderation_blocked` (o code da OpenAI) e nao `moderation` solto: solto ele
+  // casaria com a recusa do NOSSO parametro `moderation` — ver o ramo config.
+  if (/safety|moderation_blocked|content[\s_-]?(policy|filter)|pol[íi]tica de conte[úu]do/i.test(texto)) {
     return {
       tipo: "safety",
       causa:

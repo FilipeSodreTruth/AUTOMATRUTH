@@ -26,6 +26,30 @@ describe("explicarImageGenError", () => {
     expect(explicarImageGenError("OpenAI 400: rejected. safety_violations=[violence, sexual].")!.tipo).toBe("sexual");
   });
 
+  // A branch passou a enviar um campo chamado "moderation". Se a API recusar o
+  // campo, a mensagem CONTEM a palavra moderation - e nao pode virar "seu produto
+  // e licenciado": e falha de configuracao, atinge 100% dos produtos.
+  it("parametro recusado pela API -> config, nunca politica de conteudo", () => {
+    for (const raw of [
+      "OpenAI 400: Unknown parameter: 'moderation'.",
+      "OpenAI 400: Unsupported parameter: 'moderation' is not supported with this model.",
+    ]) {
+      const r = explicarImageGenError(raw)!;
+      expect(r.tipo).toBe("config");
+      expect(`${r.causa} ${r.oQueFazer}`).not.toMatch(/licenciad|Harry Potter|Disney|outra foto/i);
+      expect(r.oQueFazer).toMatch(/administrador|admin/i);
+    }
+  });
+
+  it("erro cru de download com (403) -> referencia, nao credencial", () => {
+    const r = explicarImageGenError("Falha ao baixar a referencia (403).")!;
+    expect(r.tipo).toBe("referencia");
+  });
+
+  it("content filters (sem a palavra policy) -> safety, nao desconhecido", () => {
+    expect(explicarImageGenError("OpenAI 400: This request has been blocked by our content filters.")!.tipo).toBe("safety");
+  });
+
   it("safety sem detalhe -> tipo safety, cita marca licenciada como possibilidade", () => {
     const r = explicarImageGenError("OpenAI 400: Your request was rejected by the safety system.")!;
     expect(r.tipo).toBe("safety");

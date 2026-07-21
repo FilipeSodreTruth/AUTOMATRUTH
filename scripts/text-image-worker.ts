@@ -57,7 +57,10 @@ const quality = process.env.OPENAI_IMAGE_QUALITY_TEXT || "medium";
 // Filtro de conteudo da OpenAI: "low" (padrao daqui) ou "auto" (default da API,
 // mais restritivo — barra moda intima como safety_violations=[sexual]). Env para
 // dar meia-volta sem redeploy de codigo, so reiniciando o worker.
-const moderation = process.env.OPENAI_IMAGE_MODERATION === "auto" ? "auto" : "low";
+// Comparacao tolerante (trim+lowercase): "Auto" ou " auto " digitado no painel do
+// EasyPanel tem que reverter de verdade — senao o operador acha que deu meia-volta
+// e o worker segue com o filtro afrouxado, em silencio.
+const moderation = String(process.env.OPENAI_IMAGE_MODERATION || "").trim().toLowerCase() === "auto" ? "auto" : "low";
 // Modo dos cards 2/3 de texto:
 //  - "ai" (padrao): a IA (gpt-image-1.5) desenha o card INTEIRO com texto.
 //  - "composite": a IA gera so a cena; o compositor por codigo desenha o texto
