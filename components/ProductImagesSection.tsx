@@ -9,6 +9,7 @@ import { ProductImagesPanel, type ProductImageItem } from "@/components/ProductI
 import { ProductReferencePhotoPanel } from "@/components/ProductReferencePhotoPanel";
 import { ReferencePhotoPicker } from "@/components/ReferencePhotoPicker";
 import { Button } from "@/components/ui";
+import { explicarImageGenError } from "@/lib/image-error-humano";
 
 // Uma seção só para as imagens, com TOGGLE entre "Gerar com IA" e "Já tenho
 // minhas fotos" — em vez de empilhar os dois painéis. Mostra só o modo ativo.
@@ -91,6 +92,9 @@ export function ProductImagesSection({
     }
   }
 
+  // Causa + acao em linguagem de leigo (o texto cru da OpenAI fica embaixo).
+  const erroExplicado = explicarImageGenError(imageGenError);
+
   return (
     <div className="space-y-4">
       <div className="inline-flex rounded-lg border p-1" style={{ borderColor: "var(--line)", background: "color-mix(in srgb, var(--line) 30%, transparent)" }}>
@@ -103,17 +107,16 @@ export function ProductImagesSection({
 
       {mode === "ia" ? (
         <>
-          {imageGenError && (
+          {erroExplicado && (
             <div
               className="rounded-md border px-4 py-3 text-sm"
               style={{ borderColor: "color-mix(in srgb, var(--danger) 35%, transparent)", background: "color-mix(in srgb, var(--danger) 10%, transparent)", color: "var(--danger)" }}
             >
               <p className="font-semibold">A IA não conseguiu gerar as imagens deste produto.</p>
-              <p className="mt-0.5">{imageGenError}</p>
-              <p className="mt-1.5">
-                Produtos licenciados (Harry Potter, Disney, etc.) são bloqueados pela política da OpenAI. Use o modo{" "}
-                <strong>“Já tenho minhas fotos”</strong> (acima) e suba as fotos reais do produto.
-              </p>
+              <p className="mt-1">{erroExplicado.causa}</p>
+              <p className="mt-1.5 font-medium">{erroExplicado.oQueFazer}</p>
+              {/* Texto tecnico cru: guarda o request ID que o suporte da OpenAI pede. */}
+              <p className="mt-2 text-xs opacity-70">{imageGenError}</p>
             </div>
           )}
 

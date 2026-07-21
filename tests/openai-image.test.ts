@@ -85,6 +85,44 @@ describe("generateOpenAiImage", () => {
     expect(fetchImpl.mock.calls.some((c) => String(c[0]).includes("/images/edits"))).toBe(false);
   });
 
+  // Moderacao: o default `auto` da OpenAI barra catalogo de moda intima com
+  // safety_violations=[sexual]. `low` e o nivel que a propria OpenAI oferece
+  // para uso comercial (a Ad Policy permite lingerie em contexto de varejo).
+  it("envia moderation=low por padrao nos modelos gpt-image", async () => {
+    const fetchImpl = makeFetch();
+    await generateOpenAiImage({
+      apiKey: "sk", prompt: "p", referenceUrl: "https://x/r.jpg",
+      model: "gpt-image-1.5", fetchImpl: fetchImpl as unknown as typeof fetch,
+    });
+    const editsCall = fetchImpl.mock.calls.find((c) => String(c[0]).includes("/images/edits"));
+    const form = (editsCall![1] as RequestInit).body as FormData;
+    expect(form.get("moderation")).toBe("low");
+  });
+
+  it("respeita moderation explicito", async () => {
+    const fetchImpl = makeFetch();
+    await generateOpenAiImage({
+      apiKey: "sk", prompt: "p", referenceUrl: "https://x/r.jpg",
+      model: "gpt-image-1.5", moderation: "auto", fetchImpl: fetchImpl as unknown as typeof fetch,
+    });
+    const editsCall = fetchImpl.mock.calls.find((c) => String(c[0]).includes("/images/edits"));
+    const form = (editsCall![1] as RequestInit).body as FormData;
+    expect(form.get("moderation")).toBe("auto");
+  });
+
+  // `moderation` so existe nos modelos gpt-image; mandar para dall-e devolve 400
+  // "Unknown parameter" (mesma armadilha do response_format).
+  it("NAO envia moderation em modelo dall-e", async () => {
+    const fetchImpl = makeFetch();
+    await generateOpenAiImage({
+      apiKey: "sk", prompt: "p", referenceUrl: "https://x/r.jpg",
+      model: "dall-e-2", fetchImpl: fetchImpl as unknown as typeof fetch,
+    });
+    const editsCall = fetchImpl.mock.calls.find((c) => String(c[0]).includes("/images/edits"));
+    const form = (editsCall![1] as RequestInit).body as FormData;
+    expect(form.get("moderation")).toBeNull();
+  });
+
   it("propaga erro de politica (status 400) com .status", async () => {
     const fetchImpl = vi.fn(async (url: string, _init?: RequestInit) => {
       if (String(url).includes("/images/edits")) {

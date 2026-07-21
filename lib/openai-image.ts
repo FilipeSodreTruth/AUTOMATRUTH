@@ -59,6 +59,8 @@ export async function generateOpenAiImage(opts: {
   quality?: string;
   size?: string;
   prompt: string;
+  // Nivel do filtro de conteudo. Default "low" (ver NOTA abaixo).
+  moderation?: "low" | "auto";
   // Uma URL ou a lista em ordem de preferencia: usa a primeira que baixar.
   referenceUrl: string | string[];
   fetchImpl?: typeof fetch;
@@ -68,6 +70,7 @@ export async function generateOpenAiImage(opts: {
   const model = opts.model || "gpt-image-1-mini";
   const quality = opts.quality || "medium";
   const size = opts.size || "1024x1024";
+  const moderation = opts.moderation || "low";
 
   const ref = await fetchFirstReference(
     Array.isArray(opts.referenceUrl) ? opts.referenceUrl : [opts.referenceUrl],
@@ -85,6 +88,16 @@ export async function generateOpenAiImage(opts: {
   form.append("size", size);
   form.append("quality", quality);
   form.append("n", "1");
+  // NOTA: `moderation` SO existe nos modelos gpt-image (gpt-image-1, -mini, 1.5,
+  // chatgpt-image-latest); em dall-e-* retorna 400 "Unknown parameter", igual ao
+  // response_format acima. O default da OpenAI e "auto", que barra catalogo de
+  // MODA INTIMA com safety_violations=[sexual] mesmo em foto de produto legitima
+  // (caso real 2026-07-21). "low" e o nivel menos restritivo que a propria API
+  // oferece — e a Ad Policy da OpenAI permite lingerie/swimwear em contexto de
+  // varejo. Nao libera nudez: o filtro continua ativo, so para de tratar peca
+  // intima como conteudo sexual. Fonte: developers.openai.com/api/reference
+  // /resources/images/methods/edit (consultado 2026-07-21).
+  if (/^(gpt-image|chatgpt-image)/i.test(model)) form.append("moderation", moderation);
   form.append("image", ref.blob, "reference.png"); // EXATAMENTE 1
 
   const res = await doFetch(`${baseUrl}/images/edits`, {
