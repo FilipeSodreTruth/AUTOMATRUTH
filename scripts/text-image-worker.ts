@@ -5,6 +5,7 @@
 //
 // Envs: OPENAI_BILLING_KEY (obrigatoria), OPENAI_BILLING_BASE_URL,
 //       OPENAI_IMAGE_MODEL_TEXT (gpt-image-1.5), OPENAI_IMAGE_QUALITY_TEXT (medium),
+//       OPENAI_IMAGE_MODERATION (low=padrao | auto=filtro cheio da OpenAI),
 //       TEXT_CARD_MODE (ai=IA desenha o card inteiro | composite=texto por codigo),
 //       WORKER_CONCURRENCY (5 = gerações em voo; 1 = serial),
 //       WORKER_IMAGES_PER_MIN (5 = ritmo/rate limit; 0 = sem ritmo),
@@ -53,6 +54,10 @@ const costCapBrl = Number(args["cost-cap-brl"] || process.env.IMAGE_COST_CAP_BRL
 const billingBaseUrl = process.env.OPENAI_BILLING_BASE_URL || "https://api.openai.com/v1";
 const model = process.env.OPENAI_IMAGE_MODEL_TEXT || "gpt-image-1.5";
 const quality = process.env.OPENAI_IMAGE_QUALITY_TEXT || "medium";
+// Filtro de conteudo da OpenAI: "low" (padrao daqui) ou "auto" (default da API,
+// mais restritivo — barra moda intima como safety_violations=[sexual]). Env para
+// dar meia-volta sem redeploy de codigo, so reiniciando o worker.
+const moderation = process.env.OPENAI_IMAGE_MODERATION === "auto" ? "auto" : "low";
 // Modo dos cards 2/3 de texto:
 //  - "ai" (padrao): a IA (gpt-image-1.5) desenha o card INTEIRO com texto.
 //  - "composite": a IA gera so a cena; o compositor por codigo desenha o texto
@@ -185,6 +190,7 @@ async function runCycle(): Promise<number> {
           model,
           quality,
           prompt,
+          moderation,
           referenceUrl: referenceUrls,
         }));
         // Conta o custo IMEDIATAMENTE apos a chamada paga, antes de qualquer
