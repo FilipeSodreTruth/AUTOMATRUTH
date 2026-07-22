@@ -1,12 +1,17 @@
 import type { Metadata } from "next";
-import { DM_Sans, JetBrains_Mono } from "next/font/google";
+import { Instrument_Serif, Inter } from "next/font/google";
 import { cookies } from "next/headers";
 import "./globals.css";
 import { ThemeProvider } from "@/components/ThemeProvider";
 import { THEME_COOKIE } from "@/lib/theme";
 
-const dmSans = DM_Sans({ subsets: ["latin"], variable: "--font-dm-sans" });
-const jetbrains = JetBrains_Mono({ subsets: ["latin"], variable: "--font-mono" });
+const inter = Inter({ subsets: ["latin"], variable: "--font-sans" });
+const instrumentSerif = Instrument_Serif({
+  subsets: ["latin"],
+  weight: "400",
+  style: ["normal", "italic"],
+  variable: "--font-serif"
+});
 
 export const metadata: Metadata = {
   title: "AutomaTruth",
@@ -22,7 +27,7 @@ export default async function RootLayout({ children }: Readonly<{ children: Reac
   const themeCookie = (await cookies()).get(THEME_COOKIE)?.value;
   const theme = themeCookie === "light" ? "light" : "dark";
   return (
-    <html lang="pt-BR" data-theme={theme} className={`${dmSans.variable} ${jetbrains.variable}`} suppressHydrationWarning>
+    <html lang="pt-BR" data-theme={theme} className={`${inter.variable} ${instrumentSerif.variable}`} suppressHydrationWarning>
       <head><script dangerouslySetInnerHTML={{ __html: themeScript }} /></head>
       <body>
         <ThemeProvider>{children}</ThemeProvider>

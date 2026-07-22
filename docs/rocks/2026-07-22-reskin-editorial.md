@@ -171,12 +171,12 @@ por design.
 - Classe de prova: não-regressão (estrutural)
 - Prova: `npx tsx docs/rocks/proofs/rock1.mts && npx tsc --noEmit`
 - Gate extra no L10 (fora do comando de prova, rodado pelo Visionary): `npm run build`
-- Estado pré-build: <preencher no dispatch>
+- Estado pré-build: `ROCK-1 NOT DONE — 86 falha(s): app/globals.css[light]: FALTA fundo papel claro #faf8f4` · exit 1
 - GWC:
   - Get: tabela de tokens completa; os 3 arquivos; regra do `--font-family`.
   - Want: substituição mecânica de valores; harness verifica por bloco de tema.
   - Capacity: 3 arquivos, prova <2min.
-- ROCK_BASE_SHA: <preencher no dispatch>
+- ROCK_BASE_SHA: 43dd8095cba419b0f4c3cbc654734b8650ac784e
 
 ### ROCK-2 — Primitivas: ui.tsx, hud/index.tsx, Badges, ThemeToggle
 - Dono: Codex

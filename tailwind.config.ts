@@ -5,8 +5,9 @@ const config: Config = {
   theme: {
     extend: {
       fontFamily: {
-        sans: ["var(--font-dm-sans)", "DM Sans", "sans-serif"],
-        mono: ["var(--font-mono)", "ui-monospace", "SFMono-Regular", "Menlo", "monospace"]
+        sans: ["var(--font-sans)", "Inter", "sans-serif"],
+        serif: ["var(--font-serif)", "Georgia", "serif"],
+        mono: ["ui-monospace", "SFMono-Regular", "Menlo", "monospace"]
       },
       colors: {
         border: "hsl(var(--border))",
@@ -14,7 +15,9 @@ const config: Config = {
         foreground: "hsl(var(--foreground))",
         bg: "var(--bg)",
         panel: "var(--panel)",
+        "panel-inset": "var(--panel-inset)",
         line: "var(--line)",
+        accent: "var(--accent)",
         neon: "var(--neon)",
         "green-text": "var(--green-text)",
         ink: "var(--ink)",
@@ -28,12 +31,13 @@ const config: Config = {
         }
       },
       borderRadius: {
-        card: "14px",
-        control: "10px"
+        card: "18px",
+        control: "14px"
       },
       boxShadow: {
-        soft: "0 8px 24px rgba(0,0,0,.25)",
-        card: "0 1px 2px rgba(0,0,0,.3)"
+        soft: "var(--shadow-soft)",
+        lift: "var(--shadow-lift)",
+        card: "var(--shadow-soft)"
       }
     }
   },

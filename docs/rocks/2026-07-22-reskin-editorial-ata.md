@@ -1,6 +1,7 @@
 # Ata — Reskin editorial (identidade Zeneagrama, accent verde)
 
-BASELINE_SHA do tema: df41098211a0dda054b8df23d4f066bcfee7289e (re-capturado no commit do plano, ver abaixo)
+BASELINE_SHA do tema: df41098211a0dda054b8df23d4f066bcfee7289e
+Re-capturado no commit do plano (fim do estagio 3): 43dd8095cba419b0f4c3cbc654734b8650ac784e
 
 ## Same Page
 
@@ -65,7 +66,24 @@ todos minor com desfecho estacionar (→ issues.md):
 
 ## Level 10
 
-(um bloco por Rock)
+### ROCK-1 — Fundacao: tokens, fontes e motion
+- ROCK_BASE_SHA: 43dd8095cba419b0f4c3cbc654734b8650ac784e · sessão: 019f89c9-a8f9-7761-978d-a1a8a3024754 · execução 6/20
+- Segue: paleta editorial dual-mode + Inter/Instrument Serif + morte de hudPulse/hudScan, prova verde.
+- Diff: 3 arquivos de escopo (globals.css 75+/52-, layout.tsx 9+/4-, tailwind.config.ts 10+/6-) + docs/rocks (edições do Visionary no dispatch) + `.gitignore` (sujeira allowlisted pré-existente, fora do commit)
+- Escopo: ok (interseção com protegidos = .gitignore allowlisted + docs/rocks do Visionary)
+- Padrões: ok (RISK-THEME-001 conferido manualmente: dois blocos planos, valores da tabela linha a linha; HSL de compatibilidade re-matizado — coerente, mesmo arquivo)
+- Prova (rodada por mim, nesta mensagem):
+  ```
+  $ npx tsx docs/rocks/proofs/rock1.mts && npx tsc --noEmit
+  ROCK-1 prova verde.
+  EXIT=0
+  ```
+- Gate extra (npm run build): verde, exit 0 (build de produção completo)
+- Veredito: DONE
+- Rocks restantes: ROCK-2..6 ON TRACK
+- Headlines: report do Codex veio DONE com proof_ran "verificação por leitura estática" — esperado nesta máquina (sandbox não spawna processo); prova oficial rodada pelo Visionary
+- To-dos: nenhum
+- Commit: <preencher>
 
 ## Conclude
 
