@@ -2,8 +2,7 @@
 
 import { Suspense, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
-import { Rocket } from "lucide-react";
-import { GridBackdrop, Kicker, Panel } from "@/components/hud";
+import { Panel } from "@/components/hud";
 import { Button, Input } from "@/components/ui";
 
 export default function LoginPage() {
@@ -46,28 +45,14 @@ function LoginForm() {
   }
 
   return (
-    <div className="relative flex min-h-screen items-center justify-center p-4" style={{ background: "var(--bg)" }}>
-      <GridBackdrop />
-      {/* halo verde no topo (glow some no tema claro via --glow) */}
-      <div
-        aria-hidden
-        className="pointer-events-none absolute inset-x-0 top-0 h-64"
-        style={{ background: "radial-gradient(60% 100% at 50% 0%, color-mix(in srgb, var(--neon) 18%, transparent), transparent 70%)" }}
-      />
-      <Panel variant="showcase" className="hud-rise relative z-10 w-full max-w-sm p-8">
-        <div className="mb-6 flex items-center gap-3">
-          <div
-            className="flex h-10 w-10 items-center justify-center rounded-[10px]"
-            style={{ background: "var(--neon)", boxShadow: "var(--glow)" }}
-          >
-            <Rocket size={20} className="text-black" />
-          </div>
-          <div>
-            <p className="text-base font-bold leading-tight" style={{ color: "var(--ink)" }}>Truth Commerce</p>
-            <p className="text-xs" style={{ color: "var(--muted)" }}>AutomaTruth · Curadoria e Precificacao</p>
-          </div>
-        </div>
-        <Kicker className="mb-4">ACESSO</Kicker>
+    <div className="flex min-h-screen items-center justify-center p-4" style={{ background: "var(--bg)" }}>
+      <Panel variant="showcase" className="hud-rise w-full max-w-sm p-8">
+        <h1 className="text-3xl font-serif leading-tight" style={{ color: "var(--ink)" }}>
+          Entre na sua conta
+        </h1>
+        <p className="mb-6 mt-2 text-sm" style={{ color: "var(--muted)" }}>
+          Acesse o AutomaTruth para continuar.
+        </p>
         <form onSubmit={submit}>
           <label className="mb-1 block text-xs font-semibold uppercase" style={{ color: "var(--muted)" }}>E-mail</label>
           <Input

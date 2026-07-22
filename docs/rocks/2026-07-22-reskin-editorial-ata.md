@@ -102,7 +102,25 @@ todos minor com desfecho estacionar (→ issues.md):
 - Rocks restantes: ROCK-3..6 ON TRACK
 - Headlines: proof_ran do report menciona tentativa de spawn (erro 1312) — limitação conhecida da máquina, sem impacto
 - To-dos: nenhum
-- Commit: <preencher-r2>
+- Commit: 5eee52bfc0ab500a913640b8b0c503ebb2ca030c
+
+### ROCK-3 — Moldura e login + morte do GridBackdrop
+- ROCK_BASE_SHA: 5eee52bfc0ab500a913640b8b0c503ebb2ca030c · sessão: 019f89d7-38ce-7c33-8ae2-ec1f5c8e94b0 · execução 8/20
+- Segue: AppShell editorial com --sidebar-accent, login sem halo/grid, GridBackdrop deletado, prova verde.
+- Diff: AppShell 26+/33-, login 9+/24-, hud/index.tsx 0+/15- (deleção declarada do GridBackdrop) + docs/rocks (Visionary) + .gitignore (allowlist, fora do commit)
+- Escopo: ok · Deleção: GridBackdrop, autorizada no Rock
+- Padrões: ok
+- Prova (rodada por mim, nesta mensagem):
+  ```
+  $ npx tsx docs/rocks/proofs/rock3.mts && npx tsc --noEmit
+  ROCK-3 prova verde.
+  EXIT=0
+  ```
+- Veredito: DONE
+- Rocks restantes: ROCK-4..6 ON TRACK
+- Headlines: nenhuma
+- To-dos: nenhum
+- Commit: <preencher-r3>
 
 ## Conclude
 

@@ -13,21 +13,6 @@ export function Kicker({ children, className }: { children: React.ReactNode; cla
   );
 }
 
-// GridBackdrop: fundo grid blueprint (absoluto, sutil). So em vitrines.
-export function GridBackdrop({ className }: { className?: string }) {
-  return (
-    <div
-      aria-hidden
-      className={cn("pointer-events-none absolute inset-0 opacity-50", className)}
-      style={{
-        backgroundImage:
-          "linear-gradient(var(--line) 1px,transparent 1px),linear-gradient(90deg,var(--line) 1px,transparent 1px)",
-        backgroundSize: "26px 26px"
-      }}
-    />
-  );
-}
-
 // Panel: cartao editorial. variant "flat" (bancada) | "showcase" (vitrine).
 export function Panel({
   className, variant = "flat", style, ...props

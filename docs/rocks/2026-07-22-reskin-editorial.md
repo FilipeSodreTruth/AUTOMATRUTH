@@ -222,13 +222,13 @@ por design.
 - Sandbox: workspace-write
 - Classe de prova: não-regressão
 - Prova: `npx tsx docs/rocks/proofs/rock3.mts && npx tsc --noEmit`
-- Estado pré-build: <preencher no dispatch>
+- Estado pré-build: `ROCK-3 NOT DONE — 19 falha(s): components/AppShell.tsx: FALTA texto ativo em var(--sidebar-accent)` · exit 1
 - GWC:
   - Get: primitivas já editoriais (ROCK-2); specs no "Pronto quando"; localização do halo
     (`app/login/page.tsx:52-56`).
   - Want: dois arquivos de apresentação + uma deleção pontual; grep + tsc verificam.
   - Capacity: 3 arquivos, prova <2min.
-- ROCK_BASE_SHA: <preencher no dispatch>
+- ROCK_BASE_SHA: 5eee52bfc0ab500a913640b8b0c503ebb2ca030c
 
 ### ROCK-4 — Cor fora-da-lei: classes diretas e literais de style
 - Dono: Codex
