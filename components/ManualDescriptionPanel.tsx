@@ -56,7 +56,7 @@ export function ManualDescriptionPanel({
     <Panel variant="flat" className="p-5">
       <div className="mb-4 flex items-start gap-3">
         <div
-          className="mt-0.5 inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-md"
+          className="mt-0.5 inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full"
           style={{ background: "color-mix(in srgb, var(--info) 14%, transparent)", color: "var(--info)" }}
         >
           <LinkIcon size={18} />
@@ -74,11 +74,11 @@ export function ManualDescriptionPanel({
             Fonte do texto
           </label>
           {sheetDescription.trim() && (
-            <div className="inline-flex rounded-lg border p-0.5" style={{ borderColor: "var(--line)", background: "color-mix(in srgb, var(--line) 30%, transparent)" }}>
+            <div className="inline-flex rounded-full border p-0.5" style={{ borderColor: "var(--line)", background: "color-mix(in srgb, var(--line) 30%, transparent)" }}>
               <button
                 type="button"
                 onClick={() => setDescSource("manual")}
-                className="rounded-md px-2.5 py-1 text-xs font-medium"
+                className="rounded-full px-2.5 py-1 text-xs font-medium"
                 style={descSource === "manual" ? { background: "var(--panel)", color: "var(--ink)" } : { color: "var(--muted)" }}
               >
                 Texto manual
@@ -90,7 +90,7 @@ export function ManualDescriptionPanel({
                   setDescription(sheetDescription.trim());
                   setError("");
                 }}
-                className="inline-flex items-center gap-1 rounded-md px-2.5 py-1 text-xs font-medium"
+                className="inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-medium"
                 style={descSource === "sheet" ? { background: "var(--panel)", color: "var(--ink)" } : { color: "var(--muted)" }}
                 title="Usa a descrição que veio da planilha"
               >
@@ -112,7 +112,7 @@ export function ManualDescriptionPanel({
       />
       <p className="mt-2 text-xs" style={{ color: "var(--muted)" }}>O texto acima é o que realmente será usado pela IA como fonte/contexto.</p>
       {message && <p className="mt-3 text-sm font-medium" style={{ color: "var(--ok)" }}>{message}</p>}
-      {error && <p className="mt-3 rounded-md px-3 py-2 text-sm font-medium" style={{ background: "color-mix(in srgb, var(--danger) 12%, transparent)", color: "var(--danger)" }}>{error}</p>}
+      {error && <p className="mt-3 rounded-card px-3 py-2 text-sm font-medium" style={{ background: "color-mix(in srgb, var(--danger) 12%, transparent)", color: "var(--danger)" }}>{error}</p>}
     </Panel>
   );
 }

@@ -91,7 +91,7 @@ export function AiPreviewPanel({ productId, ai }: { productId: string; ai?: AiGe
         <Button variant="secondary" onClick={() => navigator.clipboard.writeText(title)} disabled={!title}><Copy size={16} /> Copiar titulo</Button>
         <Button variant="secondary" onClick={() => navigator.clipboard.writeText(html)} disabled={!html}><Copy size={16} /> Copiar HTML</Button>
       </div>
-      <div className="rounded-md border border-[color:var(--line)] bg-[color:var(--panel-inset)] p-4">
+      <div className="rounded-card border border-[color:var(--line)] bg-[color:var(--panel-inset)] p-4">
         <label className="text-xs font-semibold uppercase text-[color:var(--muted)]" htmlFor="manual-ai-title">Titulo SEO</label>
         <Input
           id="manual-ai-title"
@@ -106,7 +106,7 @@ export function AiPreviewPanel({ productId, ai }: { productId: string; ai?: AiGe
         <Button variant={tab === "preview" ? "primary" : "secondary"} onClick={() => setTab("preview")}>Previa</Button>
         <Button variant={tab === "code" ? "primary" : "secondary"} onClick={() => setTab("code")}>HTML</Button>
       </div>
-      <div className="mt-3 rounded-md border border-[color:var(--line)] bg-[color:var(--panel)] p-4">
+      <div className="mt-3 rounded-card border border-[color:var(--line)] bg-[color:var(--panel)] p-4">
         {tab === "preview" ? (
           <Textarea
             className="min-h-[360px] w-full resize-y border-0 p-0 text-sm leading-6 shadow-none focus:ring-0"
@@ -147,12 +147,12 @@ export function AiPreviewPanel({ productId, ai }: { productId: string; ai?: AiGe
           </Button>
         </div>
         {message && (
-          <div className="flex items-center gap-2 rounded-md bg-[color:color-mix(in_srgb,var(--info)_12%,transparent)] px-3 py-2 text-sm font-medium text-[color:var(--info)]">
+          <div className="flex items-center gap-2 rounded-card bg-[color:color-mix(in_srgb,var(--info)_12%,transparent)] px-3 py-2 text-sm font-medium text-[color:var(--info)]">
             {loadingAction && <Loader2 size={15} className="animate-spin" />}
             {message}
           </div>
         )}
-        {error && <p className="rounded-md bg-[color:color-mix(in_srgb,var(--danger)_12%,transparent)] px-3 py-2 text-sm font-medium text-[color:var(--danger)]">{error}</p>}
+        {error && <p className="rounded-card bg-[color:color-mix(in_srgb,var(--danger)_12%,transparent)] px-3 py-2 text-sm font-medium text-[color:var(--danger)]">{error}</p>}
       </div>
     </Card>
   );

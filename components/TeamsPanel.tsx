@@ -91,7 +91,7 @@ export function TeamsPanel({ teams }: { teams: TeamRow[] }) {
         aqui você cadastra só o NOME da env. O worker roda uma lane por time.
       </p>
 
-      <div className="mb-5 grid gap-3 rounded-md border p-4 sm:grid-cols-[2fr_2fr_auto]" style={{ borderColor: "var(--line)", background: "var(--bg)" }}>
+      <div className="mb-5 grid gap-3 rounded-card border p-4 sm:grid-cols-[2fr_2fr_auto]" style={{ borderColor: "var(--line)", background: "var(--bg)" }}>
         <Input value={name} onChange={(e) => setName(e.target.value)} placeholder="Nome do time (ex.: Time 1)" />
         <Input value={keyEnvVar} onChange={(e) => setKeyEnvVar(e.target.value)} placeholder="Env da chave (ex.: TEAM_1_KEY)" />
         <Button onClick={createTeam} disabled={creating || !name.trim() || !keyEnvVar.trim()}>
@@ -114,7 +114,7 @@ export function TeamsPanel({ teams }: { teams: TeamRow[] }) {
             {teams.map((t) => (
               <tr key={t.id} className="border-t" style={{ borderColor: "var(--line)", opacity: t.active ? 1 : 0.5 }}>
                 <td className="py-2.5 font-medium" style={{ color: "var(--ink)" }}>{t.name}</td>
-                <td className="py-2.5 font-mono text-xs" style={{ color: "var(--muted)" }}>{t.keyEnvVar}</td>
+                <td className="py-2.5 text-xs" style={{ color: "var(--muted)" }}><code className="font-mono">{t.keyEnvVar}</code></td>
                 <td className="py-2.5">
                   {t.keyPresent
                     ? <Chip tone="ok">✓ presente</Chip>

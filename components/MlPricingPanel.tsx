@@ -47,11 +47,11 @@ export function MlPricingPanel({ projectId }: { projectId: string }) {
       <div className="flex flex-wrap items-end gap-3">
         <label className="text-xs font-medium" style={{ color: "var(--muted)" }}>
           Margem %
-          <Input className="mt-1 h-9 w-24 font-mono" value={marginPercent} onChange={(e) => setMarginPercent(e.target.value)} inputMode="decimal" />
+          <Input className="mt-1 h-9 w-24 tabular-nums" value={marginPercent} onChange={(e) => setMarginPercent(e.target.value)} inputMode="decimal" />
         </label>
         <label className="text-xs font-medium" style={{ color: "var(--muted)" }}>
           Imposto %
-          <Input className="mt-1 h-9 w-24 font-mono" value={taxPercent} onChange={(e) => setTaxPercent(e.target.value)} inputMode="decimal" />
+          <Input className="mt-1 h-9 w-24 tabular-nums" value={taxPercent} onChange={(e) => setTaxPercent(e.target.value)} inputMode="decimal" />
         </label>
         <label className="text-xs font-medium" style={{ color: "var(--muted)" }}>
           Reputacao
@@ -65,7 +65,7 @@ export function MlPricingPanel({ projectId }: { projectId: string }) {
           <Tags size={16} /> {loading ? "Gerando..." : "Gerar precos ML"}
         </Button>
         <a
-          className="inline-flex h-10 items-center gap-2 rounded-[10px] border px-4 text-sm font-medium transition-colors hover:bg-[color:var(--line)]"
+          className="inline-flex h-10 items-center gap-2 rounded-full border px-4 text-sm font-medium transition-colors hover:bg-[color:var(--line)]"
           style={{ borderColor: "var(--line)", color: "var(--ink)" }}
           href={`/api/projects/${projectId}/price-sheet`}
         >

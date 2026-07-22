@@ -84,12 +84,12 @@ export function ProjectHistory({ projectId }: { projectId: string }) {
   return (
     <div className="grid gap-4">
       <div
-        className="flex gap-1 rounded-[10px] border p-1 text-sm font-medium sm:w-fit"
+        className="flex gap-1 rounded-full border p-1 text-sm font-medium sm:w-fit"
         style={{ borderColor: "var(--line)", background: "var(--panel)" }}
       >
         <button
           onClick={() => setTab("imports")}
-          className={`flex items-center gap-2 rounded-[8px] px-4 py-2 transition ${
+          className={`flex items-center gap-2 rounded-full px-4 py-2 transition ${
             tab === "imports" ? "text-[color:var(--accent-ink)]" : "hover:bg-[color:var(--line)]"
           }`}
           style={tab === "imports" ? { background: "var(--neon)" } : { color: "var(--muted)" }}
@@ -98,7 +98,7 @@ export function ProjectHistory({ projectId }: { projectId: string }) {
         </button>
         <button
           onClick={() => setTab("exports")}
-          className={`flex items-center gap-2 rounded-[8px] px-4 py-2 transition ${
+          className={`flex items-center gap-2 rounded-full px-4 py-2 transition ${
             tab === "exports" ? "text-[color:var(--accent-ink)]" : "hover:bg-[color:var(--line)]"
           }`}
           style={tab === "exports" ? { background: "var(--neon)" } : { color: "var(--muted)" }}
@@ -191,18 +191,18 @@ function FragmentRow({ row, isOpen, onToggle }: { row: ImportBatchRow; isOpen: b
         <td className="px-3 py-2" style={{ color: "var(--muted)" }}>
           {hasDetail ? isOpen ? <ChevronDown size={15} /> : <ChevronRight size={15} /> : null}
         </td>
-        <td className="whitespace-nowrap px-3 py-2 font-mono" style={{ color: "var(--ink)" }}>{shortDate(row.createdAt)}</td>
+        <td className="whitespace-nowrap px-3 py-2 tabular-nums" style={{ color: "var(--ink)" }}>{shortDate(row.createdAt)}</td>
         <td className="px-3 py-2" style={{ color: "var(--ink)" }}>{userLabel(row.user)}</td>
         <td className="px-3 py-2" style={{ color: "var(--ink)" }}>{SOURCE_LABELS[row.source] ?? row.source}</td>
-        <td className="px-3 py-2 text-right font-mono font-semibold" style={{ color: "var(--ink)" }}>{row.totalRows}</td>
-        <td className="px-3 py-2 text-right font-mono font-semibold" style={{ color: "var(--ok)" }}>{row.imported}</td>
-        <td className="px-3 py-2 text-right font-mono font-semibold" style={{ color: row.failed ? "var(--danger)" : "var(--muted)" }}>{row.failed}</td>
-        <td className="px-3 py-2 text-right font-mono font-semibold" style={{ color: row.prohibited ? "var(--danger)" : "var(--muted)" }}>{row.prohibited}</td>
+        <td className="px-3 py-2 text-right tabular-nums font-semibold" style={{ color: "var(--ink)" }}>{row.totalRows}</td>
+        <td className="px-3 py-2 text-right tabular-nums font-semibold" style={{ color: "var(--ok)" }}>{row.imported}</td>
+        <td className="px-3 py-2 text-right tabular-nums font-semibold" style={{ color: row.failed ? "var(--danger)" : "var(--muted)" }}>{row.failed}</td>
+        <td className="px-3 py-2 text-right tabular-nums font-semibold" style={{ color: row.prohibited ? "var(--danger)" : "var(--muted)" }}>{row.prohibited}</td>
       </tr>
       {isOpen && hasDetail && (
         <tr>
           <td colSpan={8} className="px-3 py-3" style={{ background: "var(--bg)" }}>
-            <div className="max-h-72 overflow-auto rounded-[10px] border" style={{ borderColor: "var(--line)", background: "var(--panel)" }}>
+            <div className="max-h-72 overflow-auto rounded-card border" style={{ borderColor: "var(--line)", background: "var(--panel)" }}>
               <table className="w-full text-xs">
                 <thead className="sticky top-0 border-b text-left uppercase" style={{ borderColor: "var(--line)", background: "var(--panel)", color: "var(--muted)" }}>
                   <tr>
@@ -217,12 +217,12 @@ function FragmentRow({ row, isOpen, onToggle }: { row: ImportBatchRow; isOpen: b
                 <tbody className="divide-y divide-[color:var(--line)]">
                   {detail.map((item, index) => (
                     <tr key={index}>
-                      <td className="px-3 py-1.5 font-mono" style={{ color: "var(--muted)" }}>{item.rowIndex ?? "-"}</td>
-                      <td className="px-3 py-1.5 font-mono" style={{ color: "var(--ink)" }}>{item.sku || "-"}</td>
+                      <td className="px-3 py-1.5 tabular-nums" style={{ color: "var(--muted)" }}>{item.rowIndex ?? "-"}</td>
+                      <td className="px-3 py-1.5" style={{ color: "var(--ink)" }}><code className="font-mono">{item.sku || "-"}</code></td>
                       <td className="max-w-xs truncate px-3 py-1.5" style={{ color: "var(--ink)" }}>{item.name || "-"}</td>
                       <td className="px-3 py-1.5">{detailStatus(item)}</td>
-                      <td className="px-3 py-1.5 text-right font-mono" style={{ color: "var(--muted)" }}>{item.candidates ?? "-"}</td>
-                      <td className="px-3 py-1.5 text-right font-mono" style={{ color: "var(--muted)" }}>{item.score ?? "-"}</td>
+                      <td className="px-3 py-1.5 text-right tabular-nums" style={{ color: "var(--muted)" }}>{item.candidates ?? "-"}</td>
+                      <td className="px-3 py-1.5 text-right tabular-nums" style={{ color: "var(--muted)" }}>{item.score ?? "-"}</td>
                     </tr>
                   ))}
                 </tbody>
@@ -272,7 +272,7 @@ function ExportsTable({ projectId, rows }: { projectId: string; rows: ExportReco
           <tbody className="divide-y divide-[color:var(--line)]">
             {rows.map((row) => (
               <tr key={row.id} className="hover:bg-[color:var(--line)]">
-                <td className="whitespace-nowrap px-3 py-2 font-mono" style={{ color: "var(--ink)" }}>{shortDate(row.createdAt)}</td>
+                <td className="whitespace-nowrap px-3 py-2 tabular-nums" style={{ color: "var(--ink)" }}>{shortDate(row.createdAt)}</td>
                 <td className="px-3 py-2" style={{ color: "var(--ink)" }}>{userLabel(row.user)}</td>
                 <td className="px-3 py-2">
                   <span className="inline-flex items-center gap-1.5" style={{ color: "var(--ink)" }}>
@@ -280,12 +280,12 @@ function ExportsTable({ projectId, rows }: { projectId: string; rows: ExportReco
                     <span className="max-w-xs truncate">{row.fileName}</span>
                   </span>
                 </td>
-                <td className="px-3 py-2 text-right font-mono font-semibold" style={{ color: "var(--ink)" }}>{row.productCount}</td>
+                <td className="px-3 py-2 text-right tabular-nums font-semibold" style={{ color: "var(--ink)" }}>{row.productCount}</td>
                 <td className="px-3 py-2 text-right">
                   {row.filePath ? (
                     <a
                       href={`/api/projects/${projectId}/history/export/${row.id}`}
-                      className="inline-flex items-center gap-1 rounded-[8px] border px-2.5 py-1 text-xs font-medium hover:bg-[color:var(--line)]"
+                      className="inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-xs font-medium hover:bg-[color:var(--line)]"
                       style={{ borderColor: "var(--line)", color: "var(--ink)" }}
                     >
                       <Download size={13} /> Baixar

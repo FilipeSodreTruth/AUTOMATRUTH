@@ -39,10 +39,10 @@ export function ConfirmDialog({
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4" style={{ background: "var(--overlay)" }} role="dialog" aria-modal="true" aria-label={title}>
-      <div className="w-full max-w-md rounded-[14px] border shadow-xl" style={{ borderColor: "var(--line)", background: "var(--panel)" }}>
+      <div className="w-full max-w-md rounded-card border shadow-xl" style={{ borderColor: "var(--line)", background: "var(--panel)" }}>
         <div className="flex items-center justify-between border-b px-5 py-4" style={{ borderColor: "var(--line)" }}>
           <h3 className="text-base font-semibold" style={{ color: tone === "danger" ? "var(--danger)" : "var(--ink)" }}>{title}</h3>
-          <button className="inline-flex h-8 w-8 items-center justify-center rounded-md border hover:bg-[color:var(--line)]" style={{ borderColor: "var(--line)", color: "var(--muted)" }} onClick={onCancel} disabled={busy} aria-label="Fechar">
+          <button className="inline-flex h-8 w-8 items-center justify-center rounded-full border hover:bg-[color:var(--line)]" style={{ borderColor: "var(--line)", color: "var(--muted)" }} onClick={onCancel} disabled={busy} aria-label="Fechar">
             <X size={16} />
           </button>
         </div>

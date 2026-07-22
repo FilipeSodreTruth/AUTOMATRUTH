@@ -260,7 +260,7 @@ export function SourcingBatchPanel() {
 
         <PasteBox onPaste={handlePaste} disabled={running} />
 
-        <div className="mt-3 overflow-hidden rounded-lg border" style={{ borderColor: "var(--line)" }}>
+        <div className="mt-3 overflow-hidden rounded-card border" style={{ borderColor: "var(--line)" }}>
           <table className="w-full text-sm">
             <thead className="text-left text-xs uppercase" style={{ background: "var(--bg)", color: "var(--muted)" }}>
               <tr>
@@ -285,7 +285,7 @@ export function SourcingBatchPanel() {
                   </td>
                   <td className="px-2 py-1">
                     <input
-                      className="w-full rounded border-0 bg-transparent px-1 py-1 font-mono text-xs outline-none"
+                      className="w-full rounded border-0 bg-transparent px-1 py-1 tabular-nums text-xs outline-none"
                       style={{ color: "var(--ink)" }}
                       value={r.gtin}
                       onChange={(e) => setRow(i, { gtin: e.target.value.replace(/\D/g, "") })}
@@ -326,7 +326,7 @@ export function SourcingBatchPanel() {
 
         {error && (
           <p
-            className="mt-3 rounded-md px-3 py-2 text-sm font-medium"
+            className="mt-3 rounded-card px-3 py-2 text-sm font-medium"
             style={{ background: "color-mix(in srgb, var(--danger) 14%, transparent)", color: "var(--danger)" }}
           >
             {error}
@@ -367,7 +367,7 @@ function PasteBox({ onPaste, disabled }: { onPaste: (e: React.ClipboardEvent<HTM
       disabled={disabled}
       rows={2}
       placeholder="Cole aqui as linhas da planilha (Ctrl/Cmd+V) — Nome, Código de barras, Custo"
-      className="font-mono text-xs"
+      className="text-xs"
     />
   );
 }
@@ -406,7 +406,7 @@ function ResultsTable({
       </div>
       {sentMsg && (
         <p
-          className="mb-3 rounded-md px-3 py-2 text-sm font-medium"
+          className="mb-3 rounded-card px-3 py-2 text-sm font-medium"
           style={{ background: "color-mix(in srgb, var(--ok) 14%, transparent)", color: "var(--ok)" }}
         >
           {sentMsg}
@@ -442,7 +442,7 @@ function ResultItem({
 
   return (
     <div
-      className="rounded-lg border p-3"
+      className="rounded-card border p-3"
       style={
         needsAttention
           ? { borderColor: "color-mix(in srgb, var(--warn) 40%, transparent)", background: "color-mix(in srgb, var(--warn) 8%, transparent)" }
@@ -534,7 +534,7 @@ function ResultItem({
                     onChoose(row.id, opt);
                     setPicking(false);
                   }}
-                  className="flex items-center gap-2 rounded-md border px-2 py-1.5 text-left text-xs hover:border-[color:var(--info)]"
+                  className="flex items-center gap-2 rounded-full border px-2 py-1.5 text-left text-xs hover:border-[color:var(--info)]"
                   style={{ borderColor: "var(--line)", background: "var(--panel)" }}
                 >
                   <div className="flex h-8 w-8 shrink-0 items-center justify-center overflow-hidden rounded border" style={{ borderColor: "var(--line)", background: "var(--bg)" }}>

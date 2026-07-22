@@ -182,7 +182,7 @@ export function SpreadsheetGrid({ rows, onChange, onSourceChange, projectId }: {
       <div className="flex flex-wrap items-center gap-2">
         <Button variant="secondary" onClick={pasteFromClipboard}><ClipboardPaste size={16} /> Colar planilha</Button>
         <label
-          className="inline-flex h-10 cursor-pointer items-center justify-center gap-2 rounded-[10px] border px-4 text-sm font-medium hover:bg-[color:var(--line)]"
+          className="inline-flex h-10 cursor-pointer items-center justify-center gap-2 rounded-full border px-4 text-sm font-medium hover:bg-[color:var(--line)]"
           style={{ borderColor: "var(--line)", background: "var(--panel)", color: "var(--ink)" }}
         >
           <Upload size={16} /> Enviar CSV
@@ -239,7 +239,7 @@ export function SpreadsheetGrid({ rows, onChange, onSourceChange, projectId }: {
 
       {showText ? (
         <textarea
-          className="focus-ring min-h-[320px] w-full resize-y rounded-[10px] border px-3 py-2 font-mono text-sm"
+          className="focus-ring min-h-[320px] w-full resize-y rounded-control border px-3 py-2 font-mono text-sm"
           style={{ borderColor: "var(--line)", background: "var(--panel)", color: "var(--ink)" }}
           value={rowsToTsv(rows)}
           onChange={(event) => {
@@ -249,7 +249,7 @@ export function SpreadsheetGrid({ rows, onChange, onSourceChange, projectId }: {
           placeholder={REQUIRED_SPREADSHEET_COLUMNS.join("\t")}
         />
       ) : rows.length === 0 ? (
-        <div className="rounded-[10px] border-2 border-dashed px-6 py-12 text-center" style={{ borderColor: "var(--line)", background: "var(--bg)" }}>
+        <div className="rounded-control border-2 border-dashed px-6 py-12 text-center" style={{ borderColor: "var(--line)", background: "var(--bg)" }}>
           <Table2 className="mx-auto mb-2" size={28} style={{ color: "var(--muted)" }} />
           <p className="text-sm font-medium" style={{ color: "var(--ink)" }}>Cole, arraste ou envie um CSV</p>
           <p className="mt-1 text-sm" style={{ color: "var(--muted)" }}>Ou adicione uma linha em branco / gere variacoes para comecar.</p>
@@ -259,7 +259,7 @@ export function SpreadsheetGrid({ rows, onChange, onSourceChange, projectId }: {
           </div>
         </div>
       ) : (
-        <div className="max-h-[60vh] overflow-auto rounded-[10px] border" style={{ borderColor: "var(--line)" }}>
+        <div className="max-h-[60vh] overflow-auto rounded-card border" style={{ borderColor: "var(--line)" }}>
           <table className="border-collapse text-left text-sm">
             <thead className="sticky top-0 z-10 text-xs uppercase" style={{ background: "var(--bg)", color: "var(--muted)" }}>
               <tr>

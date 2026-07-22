@@ -25,7 +25,7 @@ export function ScoreSafetyPanel({ product, candidate }: { product: ProductRevie
         <Info title="Conflitos" value={formatList(fromJsonString(candidate?.conflicts, []))} />
         <Info title="Avisos" value={formatList(fromJsonString(candidate?.warnings, []))} />
       </div>
-      <div className="mt-4 rounded-md border p-3 text-sm font-medium" style={{ borderColor: "var(--line)", background: "color-mix(in srgb, var(--line) 30%, transparent)", color: "var(--ink)" }}>
+      <div className="mt-4 rounded-card border p-3 text-sm font-medium" style={{ borderColor: "var(--line)", background: "color-mix(in srgb, var(--line) 30%, transparent)", color: "var(--ink)" }}>
         {recommendation}
       </div>
     </Panel>

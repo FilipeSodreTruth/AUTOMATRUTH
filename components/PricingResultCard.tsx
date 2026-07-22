@@ -97,7 +97,7 @@ export function PricingResultCard({ result }: { result: Result }) {
 
       {result.error ? (
         <p
-          className="mt-3 rounded-md px-3 py-2 text-sm"
+          className="mt-3 rounded-card px-3 py-2 text-sm"
           style={{ background: "color-mix(in srgb, var(--danger) 12%, transparent)", color: "var(--danger)" }}
         >
           {result.error}
@@ -124,7 +124,7 @@ export function PricingResultCard({ result }: { result: Result }) {
                   />
                 )}
               </div>
-              <div className="mt-1 flex justify-between font-mono text-xs" style={{ color: "var(--muted)" }}>
+              <div className="mt-1 flex justify-between tabular-nums text-xs" style={{ color: "var(--muted)" }}>
                 <span>{money(min)}</span>
                 <span>mediana {money(result.competitorAverage)}</span>
                 <span>{money(max)}</span>
@@ -180,7 +180,7 @@ function MarketInsight({ result }: { result: Result }) {
     const tone = viable ? "var(--warn)" : "var(--danger)";
     return (
       <p
-        className="mt-2 rounded-md px-2 py-1.5 text-xs"
+        className="mt-2 rounded-card px-2 py-1.5 text-xs"
         style={{ background: `color-mix(in srgb, ${tone} 12%, transparent)`, color: tone }}
       >
         Seu preco de margem ({money(suggestedPrice)}) esta <b>acima da mediana</b> ({money(median)}).{" "}
@@ -192,7 +192,7 @@ function MarketInsight({ result }: { result: Result }) {
   }
   return (
     <p
-      className="mt-2 rounded-md px-2 py-1.5 text-xs"
+      className="mt-2 rounded-card px-2 py-1.5 text-xs"
       style={{ background: "color-mix(in srgb, var(--ok) 12%, transparent)", color: "var(--ok)" }}
     >
       Competitivo: da pra precificar ate a mediana ({money(median)}, margem ~{marginAtMedian.toFixed(0)}%)
@@ -205,7 +205,7 @@ function Cell({ label, value, strong, tone, sub }: { label: string; value: strin
   return (
     <div className="min-w-0">
       <p className="text-[10px] uppercase tracking-wide" style={{ color: "var(--muted)" }}>{label}</p>
-      <p className={`font-mono ${strong ? "text-base font-bold" : "font-medium"}`} style={{ color: tone ?? "var(--ink)" }}>{value}</p>
+      <p className={`tabular-nums ${strong ? "text-base font-bold" : "font-medium"}`} style={{ color: tone ?? "var(--ink)" }}>{value}</p>
       {sub && <p className="text-[10px]" style={{ color: "var(--muted)" }}>{sub}</p>}
     </div>
   );
@@ -214,7 +214,7 @@ function Cell({ label, value, strong, tone, sub }: { label: string; value: strin
 function Detail({ label, value }: { label: string; value: string }) {
   return (
     <p>
-      <span style={{ color: "var(--muted)" }}>{label}:</span> <span className="font-mono font-medium" style={{ color: "var(--ink)" }}>{value}</span>
+      <span style={{ color: "var(--muted)" }}>{label}:</span> <span className="tabular-nums font-medium" style={{ color: "var(--ink)" }}>{value}</span>
     </p>
   );
 }

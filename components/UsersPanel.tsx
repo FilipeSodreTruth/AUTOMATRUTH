@@ -114,7 +114,7 @@ export function UsersPanel({
     <Panel variant="flat" className="p-5">
       {users.filter((u) => !u.teamId).length > 0 && (
         <div
-          className="mb-4 rounded-md border px-4 py-3 text-sm"
+          className="mb-4 rounded-card border px-4 py-3 text-sm"
           style={{ borderColor: "color-mix(in srgb, var(--warn) 40%, transparent)", background: "color-mix(in srgb, var(--warn) 12%, transparent)", color: "var(--warn)" }}
         >
           ⚠️ {users.filter((u) => !u.teamId).length} usuário(s) sem time — os produtos deles NÃO serão gerados até serem atribuídos a um time.
@@ -125,7 +125,7 @@ export function UsersPanel({
         <h2 className="text-base font-semibold" style={{ color: "var(--ink)" }}>Usuários e acessos</h2>
       </div>
 
-      <div className="mb-5 grid gap-3 rounded-md border p-4 sm:grid-cols-[2fr_2fr_2fr_1fr_auto]" style={{ borderColor: "var(--line)", background: "var(--bg)" }}>
+      <div className="mb-5 grid gap-3 rounded-card border p-4 sm:grid-cols-[2fr_2fr_2fr_1fr_auto]" style={{ borderColor: "var(--line)", background: "var(--bg)" }}>
         <Input value={email} onChange={(event) => setEmail(event.target.value)} placeholder="email@empresa.com" type="email" />
         <Input value={name} onChange={(event) => setName(event.target.value)} placeholder="Nome (opcional)" />
         <Input value={password} onChange={(event) => setPassword(event.target.value)} placeholder="Senha (min. 8)" type="text" />

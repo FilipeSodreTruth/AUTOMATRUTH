@@ -11,7 +11,7 @@ export function StageTrack({ steps }: { steps: WorkflowStageResult["steps"] }) {
             className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-xs font-bold"
             style={
               s.state === "current"
-          ? { background: "var(--neon)", color: "var(--accent-ink)", boxShadow: "var(--glow)" }
+          ? { background: "var(--neon)", color: "var(--accent-ink)" }
                 : s.state === "done"
                   ? { background: "color-mix(in srgb, var(--ok) 18%, transparent)", color: "var(--ok)" }
                   : { background: "color-mix(in srgb, var(--line) 70%, transparent)", color: "var(--muted)" }

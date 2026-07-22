@@ -136,14 +136,14 @@ export function OlistProjectPanel({ collapsible = false, projectId, showCredenti
           {/* Conexao expirada: o refresh token do Keycloak passou de ~24h, precisa reconectar. */}
           {status?.refreshExpired && (
             <div
-              className="mt-3 flex flex-wrap items-center gap-2 rounded-md border px-3 py-2 text-sm"
+              className="mt-3 flex flex-wrap items-center gap-2 rounded-card border px-3 py-2 text-sm"
               style={{ borderColor: "var(--warn)", color: "var(--warn)" }}
             >
               <AlertTriangle size={15} />
               <span>Conexao expirada — reconectar.</span>
               <a
                 href={`/api/olist/oauth/start${qs}`}
-                className="focus-ring inline-flex h-8 items-center gap-1.5 rounded-md px-3 text-xs font-medium transition hover:brightness-110"
+                className="focus-ring inline-flex h-8 items-center gap-1.5 rounded-full px-3 text-xs font-medium transition hover:brightness-110"
               style={{ background: "var(--neon)", color: "var(--accent-ink)" }}
               >
                 <Link2 size={13} /> Reconectar
@@ -157,7 +157,7 @@ export function OlistProjectPanel({ collapsible = false, projectId, showCredenti
                 <div className="flex flex-wrap items-center gap-2">
                   <a
                     href={`/api/olist/oauth/start${qs}`}
-                    className="focus-ring inline-flex h-10 items-center gap-2 rounded-md px-4 text-sm font-medium transition hover:brightness-110"
+                    className="focus-ring inline-flex h-10 items-center gap-2 rounded-full px-4 text-sm font-medium transition hover:brightness-110"
               style={{ background: "var(--neon)", color: "var(--accent-ink)" }}
                   >
                     <Link2 size={15} /> {status.connected ? "Reconectar" : "Conectar"}
@@ -214,7 +214,7 @@ export function OlistProjectPanel({ collapsible = false, projectId, showCredenti
             {status?.configured && (
               <a
                 href={`/api/olist/oauth/start${qs}`}
-                className="focus-ring inline-flex h-10 items-center gap-2 rounded-md px-4 text-sm font-medium transition hover:brightness-110"
+                className="focus-ring inline-flex h-10 items-center gap-2 rounded-full px-4 text-sm font-medium transition hover:brightness-110"
                   style={{ background: "var(--neon)", color: "var(--accent-ink)" }}
               >
                 <Link2 size={15} /> {status.connected ? "Reconectar" : "Conectar"}

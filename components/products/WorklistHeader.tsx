@@ -45,7 +45,7 @@ export function WorklistHeader({
   const primaryIsGenerate = stage.current === "textos" && readyForAi > 0;
 
   return (
-    <div className="mb-6 rounded-[14px] border p-5 shadow-soft" style={{ borderColor: "var(--line)", background: "var(--panel)" }}>
+    <div className="mb-6 rounded-card border p-5 shadow-soft" style={{ borderColor: "var(--line)", background: "var(--panel)" }}>
       <div className="flex flex-wrap items-center gap-2">
         {stage.steps.map((s, i) => (
           <span key={s.id} className="flex items-center gap-2">
@@ -76,7 +76,7 @@ export function WorklistHeader({
             type="button"
             aria-label="Mais ações"
             onClick={() => setMenuOpen((v) => !v)}
-            className="inline-flex h-10 w-10 items-center justify-center rounded-[10px] border hover:bg-[color:var(--line)]"
+            className="inline-flex h-10 w-10 items-center justify-center rounded-full border hover:bg-[color:var(--line)]"
             style={{ borderColor: "var(--line)", color: "var(--ink)" }}
           >
             <MoreHorizontal size={18} />
@@ -84,11 +84,11 @@ export function WorklistHeader({
           {menuOpen && (
             <>
               <button className="fixed inset-0 z-20 cursor-default" aria-hidden onClick={() => setMenuOpen(false)} />
-              <div className="absolute right-0 top-full z-30 mt-1 w-56 rounded-[10px] border p-1 shadow-xl" style={{ borderColor: "var(--line)", background: "var(--panel)" }}>
+              <div className="absolute right-0 top-full z-30 mt-1 w-56 rounded-control border p-1 shadow-xl" style={{ borderColor: "var(--line)", background: "var(--panel)" }}>
                 <Link
                   href="/products?img=review"
                   onClick={() => setMenuOpen(false)}
-                  className={`flex items-center gap-2 rounded-md px-3 py-2 text-sm ${photosToReview > 0 ? "hover:bg-[color:var(--line)]" : "pointer-events-none opacity-40"}`}
+                  className={`flex items-center gap-2 rounded-card px-3 py-2 text-sm ${photosToReview > 0 ? "hover:bg-[color:var(--line)]" : "pointer-events-none opacity-40"}`}
                   style={{ color: "var(--ink)" }}
                   aria-disabled={photosToReview === 0}
                 >
@@ -98,7 +98,7 @@ export function WorklistHeader({
                   type="button"
                   onClick={() => { setMenuOpen(false); void generateAll(); }}
                   disabled={loading || readyForAi === 0}
-                  className="flex w-full items-center gap-2 rounded-md px-3 py-2 text-left text-sm hover:bg-[color:var(--line)] disabled:cursor-not-allowed disabled:opacity-50"
+                  className="flex w-full items-center gap-2 rounded-full px-3 py-2 text-left text-sm hover:bg-[color:var(--line)] disabled:cursor-not-allowed disabled:opacity-50"
                   style={{ color: "var(--ink)" }}
                 >
                   <Wand2 size={15} /> Gerar textos ({readyForAi})
@@ -107,7 +107,7 @@ export function WorklistHeader({
                   <Link
                     href="/products?view=sheet"
                     onClick={() => setMenuOpen(false)}
-                    className="flex items-center gap-2 rounded-md px-3 py-2 text-sm hover:bg-[color:var(--line)]"
+                    className="flex items-center gap-2 rounded-card px-3 py-2 text-sm hover:bg-[color:var(--line)]"
                     style={{ color: "var(--ink)" }}
                   >
                     <FileSpreadsheet size={15} /> Editar em planilha

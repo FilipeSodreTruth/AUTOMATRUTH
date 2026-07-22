@@ -196,7 +196,7 @@ export function OwnImagesPanel({
                       setDragIndex(null);
                       setOverIndex(null);
                     }}
-                    className="group relative aspect-square cursor-move overflow-hidden rounded-md border transition"
+                    className="group relative aspect-square cursor-move overflow-hidden rounded-control border transition"
                     style={{
                       background: "color-mix(in srgb, var(--line) 30%, transparent)",
                       borderColor: overIndex === index && dragIndex !== null && dragIndex !== index ? "var(--ok)" : "var(--line)",
@@ -251,7 +251,7 @@ export function OwnImagesPanel({
               setDragging(false);
               if (e.dataTransfer.files?.length) uploadFiles(e.dataTransfer.files);
             }}
-            className="flex cursor-pointer flex-col items-center justify-center gap-1 rounded-md border-2 border-dashed px-4 py-5 text-center transition-colors"
+            className="flex cursor-pointer flex-col items-center justify-center gap-1 rounded-control border-2 border-dashed px-4 py-5 text-center transition-colors"
             style={
               dragging
                 ? { borderColor: "var(--ok)", background: "color-mix(in srgb, var(--ok) 10%, transparent)" }
@@ -271,7 +271,7 @@ export function OwnImagesPanel({
                 if (e.key === "Enter") addUrl();
               }}
               placeholder="https://..."
-              className="h-9 min-w-0 flex-1 rounded-md border px-2 text-sm focus:outline-none"
+              className="h-9 min-w-0 flex-1 rounded-control border px-2 text-sm focus:outline-none"
               style={{ borderColor: "var(--line)", background: "var(--panel)", color: "var(--ink)" }}
             />
             <Button variant="secondary" onClick={addUrl} disabled={busy || !url.trim()}>Salvar link</Button>

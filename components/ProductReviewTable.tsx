@@ -41,8 +41,8 @@ export function ProductReviewTable({ products }: { products: ProductWithDecision
                     {product.originalName}
                   </Link>
                 </td>
-                <td className="px-4 py-3 font-mono" style={{ color: "var(--muted)" }}>{product.sku ?? "-"}</td>
-                <td className="px-4 py-3 font-mono" style={{ color: "var(--muted)" }}>{product.gtin ?? "-"}</td>
+              <td className="px-4 py-3" style={{ color: "var(--muted)" }}><code className="font-mono">{product.sku ?? "-"}</code></td>
+              <td className="px-4 py-3" style={{ color: "var(--muted)" }}><code className="font-mono">{product.gtin ?? "-"}</code></td>
                 <td className="px-4 py-3" style={{ color: "var(--muted)" }}>{product.relationType ?? product.productType ?? "-"}</td>
                 <td className="px-4 py-3"><Chip tone={productStatusTone(product.status)}>{productStatusLabel(product.status)}</Chip></td>
                 <td className="px-4 py-3">

@@ -97,7 +97,7 @@ export function ProductImagesSection({
 
   return (
     <div className="space-y-4">
-      <div className="inline-flex rounded-lg border p-1" style={{ borderColor: "var(--line)", background: "color-mix(in srgb, var(--line) 30%, transparent)" }}>
+      <div className="inline-flex rounded-full border p-1" style={{ borderColor: "var(--line)", background: "color-mix(in srgb, var(--line) 30%, transparent)" }}>
         <Toggle active={mode === "ia"} onClick={() => choose("ia")} icon={<Sparkles size={15} />} label="Gerar com IA" />
         <Toggle active={mode === "own"} onClick={() => choose("own")} icon={<Upload size={15} />} label="Já tenho minhas fotos" />
       </div>
@@ -109,7 +109,7 @@ export function ProductImagesSection({
         <>
           {erroExplicado && (
             <div
-              className="rounded-md border px-4 py-3 text-sm"
+              className="rounded-card border px-4 py-3 text-sm"
               style={{ borderColor: "color-mix(in srgb, var(--danger) 35%, transparent)", background: "color-mix(in srgb, var(--danger) 10%, transparent)", color: "var(--danger)" }}
             >
               <p className="font-semibold">A IA não conseguiu gerar as imagens deste produto.</p>
@@ -123,7 +123,7 @@ export function ProductImagesSection({
           {/* Fonte de referencia pra IA: fotos do anuncio OU minhas fotos. */}
           <div>
             <p className="mb-1.5 text-xs font-medium" style={{ color: "var(--muted)" }}>Referência para a IA gerar:</p>
-            <div className="inline-flex rounded-lg border p-1" style={{ borderColor: "var(--line)", background: "color-mix(in srgb, var(--line) 30%, transparent)" }}>
+            <div className="inline-flex rounded-full border p-1" style={{ borderColor: "var(--line)", background: "color-mix(in srgb, var(--line) 30%, transparent)" }}>
               <Toggle active={refSource === "announcement"} onClick={() => chooseRefSource("announcement")} icon={<Link2 size={15} />} label="Do anúncio" />
               <Toggle active={refSource === "own"} onClick={() => chooseRefSource("own")} icon={<ImageIcon size={15} />} label="Minhas fotos" />
             </div>
@@ -145,9 +145,9 @@ export function ProductImagesSection({
               ) : referenceInitialUrl ? (
                 // Foto definida na aba Descricao - mostra aqui (so leitura) pra confirmar
                 // que e a referencia da geracao. Trocar so na aba Descricao (1 foto so).
-                <div className="flex items-center gap-3 rounded-lg border p-3" style={{ borderColor: "var(--line)", background: "color-mix(in srgb, var(--line) 25%, transparent)" }}>
+                <div className="flex items-center gap-3 rounded-card border p-3" style={{ borderColor: "var(--line)", background: "color-mix(in srgb, var(--line) 25%, transparent)" }}>
                   {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img src={referenceInitialUrl} alt="referência" className="h-16 w-16 rounded-md border object-contain" style={{ borderColor: "var(--line)" }} />
+                  <img src={referenceInitialUrl} alt="referência" className="h-16 w-16 rounded-control border object-contain" style={{ borderColor: "var(--line)" }} />
                   <p className="text-xs" style={{ color: "var(--muted)" }}>
                     Foto definida na aba <strong>Descrição</strong>. A IA vai gerar as 4 imagens a partir dela. Para trocar, volte na aba Descrição.
                   </p>
@@ -182,7 +182,7 @@ export function ProductImagesSection({
             </Panel>
           ) : (
             <div
-              className="flex items-center justify-between gap-3 rounded-md border px-4 py-2.5"
+              className="flex items-center justify-between gap-3 rounded-card border px-4 py-2.5"
               style={{ borderColor: "color-mix(in srgb, var(--ok) 35%, transparent)", background: "color-mix(in srgb, var(--ok) 10%, transparent)" }}
             >
               <p className="text-sm font-medium" style={{ color: "var(--ok)" }}>
@@ -218,7 +218,7 @@ function Toggle({ active, onClick, icon, label }: { active: boolean; onClick: ()
     <button
       type="button"
       onClick={onClick}
-      className="inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-sm font-medium transition-colors"
+      className="inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-sm font-medium transition-colors"
       style={active ? { background: "var(--neon)", color: "var(--accent-ink)" } : { color: "var(--muted)" }}
     >
       {icon} {label}

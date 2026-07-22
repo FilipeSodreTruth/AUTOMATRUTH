@@ -39,7 +39,7 @@ export function ProductReviewTabs({
     <div className="space-y-4">
       {summary && (
         <div
-          className="rounded-[14px] border p-4"
+          className="rounded-card border p-4"
           style={{ borderColor: "color-mix(in srgb, var(--ok) 35%, transparent)", background: "color-mix(in srgb, var(--ok) 8%, var(--panel))" }}
         >
           {summary}
@@ -56,7 +56,7 @@ export function ProductReviewTabs({
               type="button"
               onClick={() => setStage(tab.key)}
               aria-current={active ? "page" : undefined}
-              className="inline-flex items-center gap-2 rounded-[10px] border px-4 py-2 text-sm font-medium transition-colors"
+              className="inline-flex items-center gap-2 rounded-full border px-4 py-2 text-sm font-medium transition-colors"
               style={
                 active
                   ? { borderColor: "var(--neon)", background: "var(--neon)", color: "var(--accent-ink)" }

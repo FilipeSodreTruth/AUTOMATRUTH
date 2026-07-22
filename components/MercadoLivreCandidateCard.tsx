@@ -87,10 +87,10 @@ export function MercadoLivreCandidateCard({ productId, candidate, linked = false
         </div>
       ) : null}
       <div className="grid gap-4 p-4 sm:grid-cols-[132px_1fr]">
-        <div className="flex aspect-square items-center justify-center rounded-md" style={{ background: "color-mix(in srgb, var(--line) 40%, transparent)" }}>
+        <div className="flex aspect-square items-center justify-center rounded-control" style={{ background: "color-mix(in srgb, var(--line) 40%, transparent)" }}>
           {mainImage && !imageBroken ? (
             // eslint-disable-next-line @next/next/no-img-element
-            <img src={mainImage} alt="" className="h-full w-full rounded-md object-contain" onError={() => setImageBroken(true)} />
+            <img src={mainImage} alt="" className="h-full w-full rounded-control object-contain" onError={() => setImageBroken(true)} />
           ) : (
             <ImageOff style={{ color: "var(--muted)" }} />
           )}
@@ -113,18 +113,18 @@ export function MercadoLivreCandidateCard({ productId, candidate, linked = false
             <Chip tone="muted">{sourceLabel(candidate.sourceType)}</Chip>
           </div>
           <h3 className="line-clamp-2 font-semibold" style={{ color: "var(--ink)" }}>{candidate.title ?? candidate.name ?? "Candidato sem título"}</h3>
-          <p className="mt-1 text-sm font-mono" style={{ color: "var(--muted)" }}>{candidate.mlItemId ?? candidate.mlProductId ?? "Sem ID"} · {money(candidate.price)}</p>
+          <p className="mt-1 text-sm" style={{ color: "var(--muted)" }}><code className="font-mono">{candidate.mlItemId ?? candidate.mlProductId ?? "Sem ID"}</code> · <span className="tabular-nums">{money(candidate.price)}</span></p>
           <div className="mt-3 grid gap-2 text-sm md:grid-cols-2" style={{ color: "var(--ink)" }}>
             <p><span style={{ color: "var(--muted)" }}>Categoria:</span> {candidate.categoryName ?? candidate.categoryId ?? "-"}</p>
             <p><span style={{ color: "var(--muted)" }}>Domínio:</span> {candidate.domainName ?? candidate.domainId ?? "-"}</p>
             <p><span style={{ color: "var(--muted)" }}>Marca:</span> {candidate.brand ?? "-"}</p>
-            <p className="font-mono"><span className="font-sans" style={{ color: "var(--muted)" }}>GTIN:</span> {candidate.gtin ?? "-"}</p>
+            <p><span style={{ color: "var(--muted)" }}>GTIN:</span> <code className="font-mono">{candidate.gtin ?? "-"}</code></p>
           </div>
           <div className="mt-3 flex flex-wrap gap-2">
             {attrs.map((attr: any, index) => (
               <span
                 key={`${attr.id ?? attr.name ?? index}`}
-                className="rounded-md px-2 py-1 text-xs"
+                className="rounded-card px-2 py-1 text-xs"
                 style={{ background: "color-mix(in srgb, var(--line) 40%, transparent)", color: "var(--ink)" }}
               >
                 {attr.name ?? attr.id}: {attr.value_name ?? attr.value ?? "-"}
@@ -146,7 +146,7 @@ export function MercadoLivreCandidateCard({ productId, candidate, linked = false
         )}
         {resolvedMainLink && (
           <a
-            className="inline-flex h-10 items-center gap-2 rounded-md border px-4 text-sm font-medium"
+            className="inline-flex h-10 items-center gap-2 rounded-full border px-4 text-sm font-medium"
             style={{ borderColor: "var(--line)", background: "var(--panel)", color: "var(--ink)" }}
             href={resolvedMainLink}
             target="_blank"
@@ -157,7 +157,7 @@ export function MercadoLivreCandidateCard({ productId, candidate, linked = false
         )}
         {itemLink && itemLink !== resolvedMainLink && (
           <a
-            className="inline-flex h-10 items-center gap-2 rounded-md border px-4 text-sm font-medium"
+            className="inline-flex h-10 items-center gap-2 rounded-full border px-4 text-sm font-medium"
             style={{ borderColor: "var(--line)", background: "var(--panel)", color: "var(--ink)" }}
             href={itemLink}
             target="_blank"
@@ -169,7 +169,7 @@ export function MercadoLivreCandidateCard({ productId, candidate, linked = false
         <Button variant="secondary" onClick={() => setPhotosOpen(!photosOpen)}><Images size={16} /> Fotos ({photos.length})</Button>
         {photos.length > 0 && (
           <a
-            className="inline-flex h-10 items-center gap-2 rounded-md border px-4 text-sm font-medium"
+            className="inline-flex h-10 items-center gap-2 rounded-full border px-4 text-sm font-medium"
             style={{ borderColor: "var(--line)", background: "var(--panel)", color: "var(--ink)" }}
             href={`/api/candidates/${candidate.id}/images/0`}
           >
@@ -182,14 +182,14 @@ export function MercadoLivreCandidateCard({ productId, candidate, linked = false
       {photosOpen && (
         <div className="grid gap-3 border-t p-4 sm:grid-cols-2 lg:grid-cols-4" style={{ borderColor: "var(--line)", background: "color-mix(in srgb, var(--line) 25%, transparent)" }}>
           {photos.map((photo, index) => (
-            <div key={`${photo}-${index}`} className="rounded-md border p-2" style={{ borderColor: "var(--line)", background: "var(--panel)" }}>
+            <div key={`${photo}-${index}`} className="rounded-card border p-2" style={{ borderColor: "var(--line)", background: "var(--panel)" }}>
               <div className="flex aspect-square items-center justify-center rounded" style={{ background: "color-mix(in srgb, var(--line) 40%, transparent)" }}>
                 {/* eslint-disable-next-line @next/next/no-img-element */}
                 <img src={photo} alt="" className="h-full w-full object-contain" />
               </div>
               <div className="mt-2 flex gap-2">
                 <a
-                  className="inline-flex h-8 flex-1 items-center justify-center gap-1 rounded-md border text-xs font-medium"
+                  className="inline-flex h-8 flex-1 items-center justify-center gap-1 rounded-full border text-xs font-medium"
                   style={{ borderColor: "var(--line)", color: "var(--ink)" }}
                   href={photo}
                   target="_blank"
@@ -198,7 +198,7 @@ export function MercadoLivreCandidateCard({ productId, candidate, linked = false
                   <ExternalLink size={13} /> Ver
                 </a>
                 <a
-                  className="inline-flex h-8 flex-1 items-center justify-center gap-1 rounded-md text-xs font-medium"
+                  className="inline-flex h-8 flex-1 items-center justify-center gap-1 rounded-full text-xs font-medium"
                 style={{ background: "var(--neon)", color: "var(--accent-ink)" }}
                   href={`/api/candidates/${candidate.id}/images/${index}`}
                 >

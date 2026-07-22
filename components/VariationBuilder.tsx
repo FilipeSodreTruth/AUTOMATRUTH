@@ -153,7 +153,7 @@ export function VariationBuilder({ onAppendRows, onClose }: { onAppendRows: (row
           <h2 className="mr-auto text-base font-semibold" style={{ color: "var(--ink)" }}>Gerar variacoes</h2>
           <button
             type="button"
-            className="rounded-md p-1 hover:bg-[color:var(--line)]"
+            className="rounded-full p-1 hover:bg-[color:var(--line)]"
             style={{ color: "var(--muted)" }}
             onClick={onClose}
             aria-label="Fechar"
@@ -222,7 +222,7 @@ export function VariationBuilder({ onAppendRows, onClose }: { onAppendRows: (row
           <Button variant="ghost" className="h-8 px-2 text-xs" onClick={addKey}><Plus size={13} /> Atributo</Button>
         </div>
 
-        <div className="mb-3 flex flex-wrap items-end gap-2 rounded-md border p-3" style={{ borderColor: "var(--line)", background: "var(--bg)" }}>
+        <div className="mb-3 flex flex-wrap items-end gap-2 rounded-card border p-3" style={{ borderColor: "var(--line)", background: "var(--bg)" }}>
           <p className="w-full text-xs" style={{ color: "var(--muted)" }}>Gerar grade (opcional): liste os valores separados por virgula e gere as combinacoes — depois ajuste os SKUs.</p>
           {attrKeys.map((key) => (
             <Input
@@ -236,7 +236,7 @@ export function VariationBuilder({ onAppendRows, onClose }: { onAppendRows: (row
           <Button variant="secondary" className="h-9" onClick={generateGrid}><Wand2 size={14} /> Gerar combinacoes</Button>
         </div>
 
-        <div className="overflow-auto rounded-md border" style={{ borderColor: "var(--line)" }}>
+        <div className="overflow-auto rounded-card border" style={{ borderColor: "var(--line)" }}>
           <table className="w-full min-w-[680px] text-left text-sm">
             <thead className="text-xs uppercase" style={{ background: "var(--bg)", color: "var(--muted)" }}>
               <tr>

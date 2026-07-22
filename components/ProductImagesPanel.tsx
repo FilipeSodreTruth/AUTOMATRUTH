@@ -194,7 +194,7 @@ export function ProductImagesPanel({ productId, productName, images: initialImag
         <button
           onClick={refresh}
           disabled={refreshing}
-          className="inline-flex items-center gap-1 rounded-md border px-2.5 py-1 text-xs font-medium hover:bg-[color:var(--line)]"
+          className="inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-xs font-medium hover:bg-[color:var(--line)]"
           style={{ borderColor: "var(--line)", color: "var(--ink)" }}
           title="Verificar se chegou imagem nova"
         >
@@ -203,7 +203,7 @@ export function ProductImagesPanel({ productId, productName, images: initialImag
         <button
           onClick={downloadAll}
           disabled={downloading || downloadable.length === 0}
-          className="inline-flex items-center gap-1 rounded-md border px-2.5 py-1 text-xs font-medium hover:bg-[color:var(--line)] disabled:opacity-50"
+          className="inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-xs font-medium hover:bg-[color:var(--line)] disabled:opacity-50"
           style={{ borderColor: "var(--line)", color: "var(--ink)" }}
           title="Baixar todas as imagens geradas"
         >
@@ -225,7 +225,7 @@ export function ProductImagesPanel({ productId, productName, images: initialImag
           const busy = busySlot === slotDef.key;
           return (
             <div key={slotDef.key} className="flex flex-col gap-2">
-              <div className="relative aspect-square overflow-hidden rounded-[10px] border" style={{ borderColor: "var(--line)", background: "color-mix(in srgb, var(--line) 30%, transparent)" }}>
+              <div className="relative aspect-square overflow-hidden rounded-control border" style={{ borderColor: "var(--line)", background: "color-mix(in srgb, var(--line) 30%, transparent)" }}>
                 {image?.publicUrl ? (
                   // eslint-disable-next-line @next/next/no-img-element
                   <a href={image.publicUrl} target="_blank" rel="noreferrer">
@@ -276,7 +276,7 @@ export function ProductImagesPanel({ productId, productName, images: initialImag
                   {/* Campo de motivo (mini-prompt de correcao) ao rejeitar. */}
                   {rejectingSlot === slotDef.key && (
                     <div
-                      className="mt-1 space-y-1.5 rounded-md border p-2"
+                      className="mt-1 space-y-1.5 rounded-card border p-2"
                       style={{ borderColor: "color-mix(in srgb, var(--danger) 35%, transparent)", background: "color-mix(in srgb, var(--danger) 8%, transparent)" }}
                     >
                       <textarea
@@ -285,7 +285,7 @@ export function ProductImagesPanel({ productId, productName, images: initialImag
                         rows={3}
                         autoFocus
                         placeholder="O que deu errado? Ex.: cor diferente do produto, faltou a embalagem, texto com erro... (opcional)"
-                        className="w-full resize-y rounded-md border p-2 text-xs leading-5 outline-none"
+                        className="w-full resize-y rounded-control border p-2 text-xs leading-5 outline-none"
                         style={{ borderColor: "var(--line)", background: "var(--panel)", color: "var(--ink)" }}
                       />
                       <div className="flex items-center gap-2">
@@ -330,7 +330,7 @@ export function ProductImagesPanel({ productId, productName, images: initialImag
             Minhas fotos extras <span className="font-normal" style={{ color: "var(--muted)" }}>— entram no anúncio junto das 4 da IA</span>
           </h3>
           <label
-            className="inline-flex cursor-pointer items-center gap-1 rounded-md border px-2.5 py-1 text-xs font-medium hover:bg-[color:var(--line)]"
+            className="inline-flex cursor-pointer items-center gap-1 rounded-full border px-2.5 py-1 text-xs font-medium hover:bg-[color:var(--line)]"
             style={{ borderColor: "var(--line)", color: "var(--ink)" }}
           >
             {uploading ? <Loader2 size={13} className="animate-spin" /> : <Plus size={13} />} Adicionar foto
@@ -342,7 +342,7 @@ export function ProductImagesPanel({ productId, productName, images: initialImag
           <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
             {extras.map((image) => (
               <div key={image.slot} className="flex flex-col gap-2">
-                <div className="relative aspect-square overflow-hidden rounded-[10px] border" style={{ borderColor: "var(--line)", background: "color-mix(in srgb, var(--line) 30%, transparent)" }}>
+                <div className="relative aspect-square overflow-hidden rounded-control border" style={{ borderColor: "var(--line)", background: "color-mix(in srgb, var(--line) 30%, transparent)" }}>
                   {/* eslint-disable-next-line @next/next/no-img-element */}
                   <a href={image.publicUrl as string} target="_blank" rel="noreferrer">
                     <img src={image.publicUrl as string} alt="Foto própria" className="h-full w-full object-cover" />

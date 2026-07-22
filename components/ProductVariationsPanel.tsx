@@ -30,9 +30,9 @@ export function ProductVariationsPanel({ variations }: { variations: VariationIt
               <span className="inline-block h-2.5 w-2.5 shrink-0 rounded-full" style={{ background: "var(--info)" }} />
               <Link href={`/products/${variation.id}`} className="min-w-0 flex-1">
                 <p className="truncate text-sm font-medium hover:underline" style={{ color: "var(--ink)" }}>{label}</p>
-                <p className="truncate text-xs font-mono" style={{ color: "var(--muted)" }}>SKU {variation.sku ?? "-"}</p>
+                <p className="truncate text-xs" style={{ color: "var(--muted)" }}>SKU <code className="font-mono">{variation.sku ?? "-"}</code></p>
               </Link>
-              <span className="shrink-0 text-xs font-mono" style={{ color: "var(--muted)" }}>
+              <span className="shrink-0 text-xs tabular-nums" style={{ color: "var(--muted)" }}>
                 {variation.stock === null || variation.stock === undefined ? "-" : `${variation.stock} un`}
               </span>
             </li>

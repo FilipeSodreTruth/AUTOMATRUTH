@@ -80,7 +80,7 @@ export function ReferencePhotoPicker({
               key={url}
               onClick={() => toggle(url)}
               title={isSelected ? "Selecionada (clique para remover)" : "Clique para usar de referencia"}
-              className="group relative aspect-square overflow-hidden rounded-md border-2 transition-colors"
+              className="group relative aspect-square overflow-hidden rounded-full border-2 transition-colors"
               style={isSelected ? { borderColor: "var(--ok)" } : { borderColor: "var(--line)", opacity: 0.5 }}
             >
               {/* eslint-disable-next-line @next/next/no-img-element */}

@@ -154,10 +154,10 @@ export function TextEditModal({
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4" style={{ background: "var(--overlay)" }}>
-      <div className="max-h-[92vh] w-full max-w-4xl overflow-hidden rounded-[14px] border shadow-xl" style={{ borderColor: "var(--line)", background: "var(--panel)" }}>
+      <div className="max-h-[92vh] w-full max-w-4xl overflow-hidden rounded-card border shadow-xl" style={{ borderColor: "var(--line)", background: "var(--panel)" }}>
         <div className="flex items-center justify-between border-b px-5 py-4" style={{ borderColor: "var(--line)" }}>
           <h3 className="text-lg font-semibold" style={{ color: "var(--ink)" }}>{product.originalName}</h3>
-          <button className="inline-flex h-9 w-9 items-center justify-center rounded-md border hover:bg-[color:var(--line)]" style={{ borderColor: "var(--line)" }} onClick={() => onClose()} aria-label="Fechar modal">
+          <button className="inline-flex h-9 w-9 items-center justify-center rounded-full border hover:bg-[color:var(--line)]" style={{ borderColor: "var(--line)" }} onClick={() => onClose()} aria-label="Fechar modal">
             <X size={18} />
           </button>
         </div>

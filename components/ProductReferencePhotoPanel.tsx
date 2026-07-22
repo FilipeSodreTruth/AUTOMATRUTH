@@ -108,7 +108,7 @@ export function ProductReferencePhotoPanel({
       {photo && (
         <div className="mb-3 flex items-center gap-3">
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src={photo} alt="referencia" className="h-20 w-20 rounded-md border object-contain" style={{ borderColor: "var(--line)" }} />
+          <img src={photo} alt="referencia" className="h-20 w-20 rounded-control border object-contain" style={{ borderColor: "var(--line)" }} />
           <button onClick={remove} disabled={busy} className="inline-flex items-center gap-1 text-xs font-medium hover:underline" style={{ color: "var(--danger)" }}>
             <Trash2 size={13} /> Remover
           </button>
@@ -130,7 +130,7 @@ export function ProductReferencePhotoPanel({
         }}
         onDragLeave={() => setDragging(false)}
         onDrop={onDrop}
-        className="mb-2 flex cursor-pointer flex-col items-center justify-center gap-1 rounded-md border-2 border-dashed px-4 py-6 text-center transition-colors"
+        className="mb-2 flex cursor-pointer flex-col items-center justify-center gap-1 rounded-control border-2 border-dashed px-4 py-6 text-center transition-colors"
         style={
           dragging
             ? { borderColor: "var(--ok)", background: "color-mix(in srgb, var(--ok) 10%, transparent)" }

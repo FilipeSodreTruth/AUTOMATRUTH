@@ -249,7 +249,7 @@ export function ProductsWorklist({
   const modalProduct = activeModalId ? products.find((p) => p.id === activeModalId) ?? null : null;
 
   return (
-    <div className="overflow-hidden rounded-[14px] border shadow-soft" style={{ borderColor: "var(--line)", background: "var(--panel)" }}>
+      <div className="overflow-hidden rounded-card border shadow-soft" style={{ borderColor: "var(--line)", background: "var(--panel)" }}>
       {/* Barra superior: filtro unico + contador (+ extras de admin) */}
       <div className="flex flex-wrap items-center gap-2 border-b px-4 py-2.5" style={{ borderColor: "var(--line)" }}>
         <Select value={filter} onChange={(e) => setFilter(e.target.value)} className="h-9 w-auto">
@@ -279,7 +279,7 @@ export function ProductsWorklist({
             </Select>
             <button
               type="button"
-              className={`inline-flex items-center gap-1 rounded-md px-1.5 py-1 text-xs uppercase ${statusSort !== "none" ? "text-[color:var(--green-text)]" : "text-[color:var(--muted)] hover:text-[color:var(--ink)]"}`}
+              className={`inline-flex items-center gap-1 rounded-full px-1.5 py-1 text-xs uppercase ${statusSort !== "none" ? "text-[color:var(--green-text)]" : "text-[color:var(--muted)] hover:text-[color:var(--ink)]"}`}
               title="Ordenar por status"
               onClick={() => setStatusSort((v) => (v === "none" ? "asc" : v === "asc" ? "desc" : "none"))}
             >
@@ -453,9 +453,9 @@ export function ProductsWorklist({
                     <div className="flex items-start gap-2.5">
                       {myPhoto ? (
                         // eslint-disable-next-line @next/next/no-img-element
-                        <img src={myPhoto} alt="" title="Sua foto do produto" className="h-11 w-11 shrink-0 rounded-md border object-cover" style={{ borderColor: "var(--line)" }} />
+                        <img src={myPhoto} alt="" title="Sua foto do produto" className="h-11 w-11 shrink-0 rounded-control border object-cover" style={{ borderColor: "var(--line)" }} />
                       ) : (
-                        <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-md border border-dashed" style={{ borderColor: "var(--line)", color: "var(--muted)" }}>
+                        <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-control border border-dashed" style={{ borderColor: "var(--line)", color: "var(--muted)" }}>
                           <ImageOff size={15} />
                         </div>
                       )}
@@ -520,7 +520,7 @@ export function ProductsWorklist({
                     <div className="flex items-center justify-end gap-2">
                       {hasAi && (
                         <button
-                          className="inline-flex items-center gap-1 rounded-md border px-2.5 py-1.5 text-xs font-medium hover:bg-[color:var(--line)]"
+                          className="inline-flex items-center gap-1 rounded-full border px-2.5 py-1.5 text-xs font-medium hover:bg-[color:var(--line)]"
                           style={{ borderColor: "var(--line)", color: "var(--ink)" }}
                           onClick={() => setActiveModalId(product.id)}
                         >

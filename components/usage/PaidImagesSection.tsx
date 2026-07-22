@@ -100,11 +100,11 @@ export function PaidImagesSection({
                   {groups.map((g) => (
                     <tr key={g.key}>
                       <td className="py-2 font-medium" style={{ color: "var(--ink)" }}>{g.label}</td>
-                      <td className="py-2 text-right font-mono" style={{ color: "var(--muted)" }}>{fmt(g.images)}</td>
-                      <td className="py-2 text-right font-mono" style={{ color: "var(--ink)" }}>
+                      <td className="py-2 text-right tabular-nums" style={{ color: "var(--muted)" }}>{fmt(g.images)}</td>
+                      <td className="py-2 text-right tabular-nums" style={{ color: "var(--ink)" }}>
                         {usd(g.costUsd)} <span style={{ color: "var(--muted)" }}>· {brl(usdToBrl(g.costUsd, rate))}</span>
                       </td>
-                      <td className="py-2 text-right font-mono" style={{ color: "var(--muted)" }}>{usd(g.avgUsd)}</td>
+                      <td className="py-2 text-right tabular-nums" style={{ color: "var(--muted)" }}>{usd(g.avgUsd)}</td>
                     </tr>
                   ))}
                 </tbody>
@@ -132,7 +132,7 @@ export function PaidImagesSection({
                 <tbody className="divide-y divide-[color:var(--line)]">
                   {recent.map((r) => (
                     <tr key={r.id}>
-                      <td className="py-2 font-mono text-xs" style={{ color: "var(--muted)" }}>
+                      <td className="py-2 tabular-nums text-xs" style={{ color: "var(--muted)" }}>
                         {new Date(r.createdAt).toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" })}
                       </td>
                       <td className="py-2 font-medium" style={{ color: "var(--ink)" }}>{r.productName || "-"}</td>
@@ -140,7 +140,7 @@ export function PaidImagesSection({
                       <td className="py-2 text-xs" style={{ color: "var(--muted)" }}>
                         {r.userEmail || "-"}{r.teamName ? ` · ${r.teamName}` : ""}
                       </td>
-                      <td className="py-2 text-right font-mono" style={{ color: "var(--ink)" }}>{usd(r.costUsd)}</td>
+                      <td className="py-2 text-right tabular-nums" style={{ color: "var(--ink)" }}>{usd(r.costUsd)}</td>
                     </tr>
                   ))}
                 </tbody>

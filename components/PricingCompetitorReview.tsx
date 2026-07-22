@@ -112,7 +112,7 @@ export function PricingCompetitorReview({
 
       {open && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4" style={{ background: "var(--overlay)" }}>
-          <div className="flex max-h-[88vh] w-full max-w-6xl flex-col rounded-lg border shadow-xl" style={{ borderColor: "var(--line)", background: "var(--panel)" }}>
+          <div className="flex max-h-[88vh] w-full max-w-6xl flex-col rounded-card border shadow-xl" style={{ borderColor: "var(--line)", background: "var(--panel)" }}>
             <div className="flex items-start gap-4 border-b p-4" style={{ borderColor: "var(--line)" }}>
               <div className="min-w-0 flex-1">
                 <h3 className="text-base font-semibold" style={{ color: "var(--ink)" }}>Revisar concorrentes</h3>
@@ -121,7 +121,7 @@ export function PricingCompetitorReview({
               </div>
               <button
                 type="button"
-                className="inline-flex h-9 w-9 items-center justify-center rounded-md border transition-colors hover:bg-[color:var(--line)]"
+                className="inline-flex h-9 w-9 items-center justify-center rounded-full border transition-colors hover:bg-[color:var(--line)]"
                 style={{ borderColor: "var(--line)", color: "var(--ink)" }}
                 onClick={() => setOpen(false)}
                 aria-label="Fechar"
@@ -137,7 +137,7 @@ export function PricingCompetitorReview({
           </Button>
           <button
             type="button"
-            className="inline-flex h-8 items-center gap-1 rounded-md border px-2 text-xs font-medium transition-colors hover:bg-[color:var(--line)]"
+            className="inline-flex h-8 items-center gap-1 rounded-full border px-2 text-xs font-medium transition-colors hover:bg-[color:var(--line)]"
             style={{ borderColor: "var(--line)", color: "var(--ink)" }}
             onClick={openMercadoLivreSearch}
           >
@@ -155,7 +155,7 @@ export function PricingCompetitorReview({
 
             {browserError && (
               <div
-                className="mx-4 mt-3 rounded-md border px-2 py-1 text-xs"
+                className="mx-4 mt-3 rounded-card border px-2 py-1 text-xs"
                 style={{ borderColor: "color-mix(in srgb, var(--warn) 35%, transparent)", background: "color-mix(in srgb, var(--warn) 12%, transparent)", color: "var(--warn)" }}
               >
                 {browserError}
@@ -175,7 +175,7 @@ export function PricingCompetitorReview({
             return (
               <label
                 key={`${competitor.mlItemId || index}`}
-                className="grid min-h-[132px] cursor-pointer grid-cols-[22px_72px_1fr] gap-3 rounded-md border p-3 text-xs"
+                className="grid min-h-[132px] cursor-pointer grid-cols-[22px_72px_1fr] gap-3 rounded-control border p-3 text-xs"
                 style={cardStyle}
               >
                 <input type="checkbox" checked={checked} onChange={() => toggle(competitor.id)} className="mt-6 h-4 w-4" />
@@ -188,11 +188,11 @@ export function PricingCompetitorReview({
                 </div>
                 <div className="min-w-0">
                   <div className="font-medium" style={{ color: "var(--ink)" }}>{competitor.title || competitor.mlItemId || "Concorrente sem titulo"}</div>
-                  <div className="mt-1 font-mono" style={{ color: "var(--muted)" }}>
+                  <div className="mt-1 tabular-nums" style={{ color: "var(--muted)" }}>
                     {money(competitor.price)} · {competitor.listingTypeId || "-"} · {competitor.freeShipping ? "Frete gratis" : "Sem frete gratis"}
                   </div>
                   <div className="mt-1 flex flex-wrap items-center gap-2" style={{ color: "var(--muted)" }}>
-                    {competitor.mlItemId && <span className="font-mono">Item: {competitor.mlItemId}</span>}
+                    {competitor.mlItemId && <span>Item: <code className="font-mono">{competitor.mlItemId}</code></span>}
                     {competitor.suspectReason && <Chip tone="warn">{competitor.suspectReason}</Chip>}
                     {competitor.reviewStatus === "pending" && <Chip tone="muted">Pendente</Chip>}
                     {competitor.reviewStatus === "valid" && <Chip tone="ok">Aprovado</Chip>}

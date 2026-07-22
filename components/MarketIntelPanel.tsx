@@ -162,7 +162,7 @@ function FeeBreakdown({
   return (
     <div className="space-y-3">
       {/* Controle de frete */}
-      <div className="rounded-md bg-[color:var(--panel-inset)] p-2.5">
+      <div className="rounded-card bg-[color:var(--panel-inset)] p-2.5">
         <div className="flex flex-wrap items-center gap-2 text-xs">
           <Truck size={14} className="text-[color:var(--muted)]" />
           {mandatory ? (
@@ -206,7 +206,7 @@ function FeeBreakdown({
 
 function FeeColumn({ label, sub, fee, net }: { label: string; sub: string; fee: Fee; net: number | null }) {
   return (
-    <div className="rounded-md border border-[color:var(--line)] p-2.5">
+    <div className="rounded-card border border-[color:var(--line)] p-2.5">
       <p className="text-xs font-bold text-[color:var(--ink)]">{label} <span className="font-normal text-[color:var(--muted)]">· {sub}</span></p>
       {fee ? (
         <>
@@ -226,7 +226,7 @@ function FeeColumn({ label, sub, fee, net }: { label: string; sub: string; fee: 
 
 function Shell({ children }: { children: React.ReactNode }) {
   return (
-    <section className="space-y-3 rounded-lg border border-[color:var(--line)] bg-[color:var(--panel)] p-4">
+    <section className="space-y-3 rounded-card border border-[color:var(--line)] bg-[color:var(--panel)] p-4">
       <h2 className="text-base font-semibold">Inteligencia de mercado (Mercado Livre)</h2>
       {children}
     </section>
@@ -235,7 +235,7 @@ function Shell({ children }: { children: React.ReactNode }) {
 
 function Stat({ label, value, tone = "text-[color:var(--ink)]" }: { label: string; value: string; tone?: string }) {
   return (
-    <div className="rounded-md bg-[color:var(--panel-inset)] py-2">
+    <div className="rounded-card bg-[color:var(--panel-inset)] py-2">
       <p className="text-[10px] uppercase tracking-wide text-[color:var(--muted)]">{label}</p>
       <p className={`text-sm font-bold ${tone}`}>{value}</p>
     </div>

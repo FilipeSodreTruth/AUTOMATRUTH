@@ -42,11 +42,11 @@ export function AuditLogPanel({ rows }: { rows: AuditRow[] }) {
         Quem excluiu, arquivou ou restaurou projetos. Use para rastrear projetos que sumiram.
       </p>
       {rows.length === 0 ? (
-        <p className="rounded-[10px] px-3 py-6 text-center text-sm" style={{ background: "var(--bg)", color: "var(--muted)" }}>
+        <p className="rounded-card px-3 py-6 text-center text-sm" style={{ background: "var(--bg)", color: "var(--muted)" }}>
           Nenhuma acao registrada ainda.
         </p>
       ) : (
-        <div className="overflow-hidden rounded-[10px] border" style={{ borderColor: "var(--line)" }}>
+        <div className="overflow-hidden rounded-card border" style={{ borderColor: "var(--line)" }}>
           <div className="overflow-x-auto">
             <table className="w-full text-sm">
               <thead className="border-b text-left text-xs uppercase" style={{ borderColor: "var(--line)", background: "var(--bg)", color: "var(--muted)" }}>

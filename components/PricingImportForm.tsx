@@ -165,7 +165,7 @@ export function PricingImportForm() {
             <p className="mt-1 text-sm" style={{ color: "var(--muted)" }}>Cole produtos e custos. A categoria vem do Mercado Livre; imposto, taxas e margem ficam nos campos abaixo.</p>
           </div>
           <label
-            className="inline-flex h-10 cursor-pointer items-center justify-center gap-2 rounded-md border px-4 text-sm font-medium transition-colors hover:bg-[color:var(--line)]"
+            className="inline-flex h-10 cursor-pointer items-center justify-center gap-2 rounded-full border px-4 text-sm font-medium transition-colors hover:bg-[color:var(--line)]"
             style={{ borderColor: "var(--line)", background: "var(--panel)", color: "var(--ink)" }}
           >
             <Upload size={16} /> Enviar CSV
@@ -174,7 +174,7 @@ export function PricingImportForm() {
           <Button variant="secondary" onClick={pasteFromClipboard}><ClipboardPaste size={16} /> Colar</Button>
         </div>
         <Textarea
-          className="min-h-[260px] w-full resize-y font-mono text-sm"
+          className="min-h-[260px] w-full resize-y text-sm"
           value={text}
           onChange={(event) => {
             setText(event.target.value);
@@ -235,11 +235,11 @@ export function PricingImportForm() {
             {loading ? "Precificando..." : `Precificar ${parsed.rows.length || 0} linhas`}
           </Button>
           <span className="text-sm" style={{ color: "var(--muted)" }}>{parsed.headers.length ? `${parsed.headers.length} colunas detectadas` : "Nenhuma planilha colada"}</span>
-          {runId && <span className="font-mono text-sm" style={{ color: "var(--muted)" }}>Rodada: {runId}</span>}
+          {runId && <span className="text-sm" style={{ color: "var(--muted)" }}>Rodada: <code className="font-mono">{runId}</code></span>}
         </div>
         {missingColumns.length > 0 && (
           <div
-            className="mt-4 rounded-md border p-3 text-sm"
+            className="mt-4 rounded-card border p-3 text-sm"
             style={{ borderColor: "color-mix(in srgb, var(--warn) 35%, transparent)", background: "color-mix(in srgb, var(--warn) 12%, transparent)", color: "var(--warn)" }}
           >
             <p className="font-semibold">Colunas obrigatorias ausentes:</p>
@@ -258,7 +258,7 @@ export function PricingImportForm() {
           </div>
           {activeIndex !== null && liveRows[activeIndex] && (
             <div
-              className="mb-3 rounded-md border px-3 py-2 text-sm"
+              className="mb-3 rounded-card border px-3 py-2 text-sm"
               style={{ borderColor: "color-mix(in srgb, var(--info) 30%, transparent)", background: "color-mix(in srgb, var(--info) 12%, transparent)", color: "var(--info)" }}
             >
               <span className="font-semibold">Processando agora:</span> linha {liveRows[activeIndex].rowNumber} · {liveRows[activeIndex].name || "-"} · SKU {liveRows[activeIndex].sku || "-"}
@@ -267,7 +267,7 @@ export function PricingImportForm() {
           <div className="mt-3 h-2 overflow-hidden rounded-full" style={{ background: "var(--line)" }}>
             <div
               className="h-full rounded-full transition-all"
-              style={{ width: `${progress.total ? (progress.done / progress.total) * 100 : 0}%`, background: "var(--neon)", boxShadow: "var(--glow)" }}
+              style={{ width: `${progress.total ? (progress.done / progress.total) * 100 : 0}%`, background: "var(--neon)" }}
             />
           </div>
         </Panel>
@@ -279,7 +279,7 @@ export function PricingImportForm() {
             <FileSpreadsheet size={18} style={{ color: "var(--muted)" }} />
             <h2 className="text-base font-semibold" style={{ color: "var(--ink)" }}>Resultado da rodada</h2>
           </div>
-          <div className="max-h-96 overflow-auto rounded-md border" style={{ borderColor: "var(--line)" }}>
+          <div className="max-h-96 overflow-auto rounded-card border" style={{ borderColor: "var(--line)" }}>
             <table className="w-full min-w-[980px] text-left text-sm">
               <thead className="text-xs uppercase" style={{ background: "var(--bg)", color: "var(--muted)" }}>
                 <tr>
@@ -297,13 +297,13 @@ export function PricingImportForm() {
               <tbody className="divide-y divide-[color:var(--line)]">
                 {liveRows.map((row) => (
                   <tr key={row.rowNumber}>
-                    <td className="px-3 py-2 font-mono" style={{ color: "var(--muted)" }}>{row.rowNumber}</td>
+                    <td className="px-3 py-2 tabular-nums" style={{ color: "var(--muted)" }}>{row.rowNumber}</td>
                     <td className="px-3 py-2" style={{ color: "var(--ink)" }}>{row.name || "-"}</td>
-                    <td className="px-3 py-2 font-mono" style={{ color: "var(--muted)" }}>{row.sku || "-"}</td>
+                    <td className="px-3 py-2" style={{ color: "var(--muted)" }}><code className="font-mono">{row.sku || "-"}</code></td>
                     <td className="px-3 py-2"><StatusPill status={row.status} /></td>
-                    <td className="px-3 py-2 font-mono font-semibold" style={{ color: "var(--ink)" }}>{money(row.suggestedPrice)}</td>
-                    <td className="px-3 py-2 font-mono" style={{ color: "var(--muted)" }}>{money(row.competitorAverage)}</td>
-                    <td className="px-3 py-2 font-mono" style={{ color: "var(--muted)" }}>{row.competitorCount ?? "-"}</td>
+                    <td className="px-3 py-2 tabular-nums font-semibold" style={{ color: "var(--ink)" }}>{money(row.suggestedPrice)}</td>
+                    <td className="px-3 py-2 tabular-nums" style={{ color: "var(--muted)" }}>{money(row.competitorAverage)}</td>
+                    <td className="px-3 py-2 tabular-nums" style={{ color: "var(--muted)" }}>{row.competitorCount ?? "-"}</td>
                     <td className="px-3 py-2" style={{ color: "var(--muted)" }}>{row.competitivenessStatus ?? "-"}</td>
                     <td className="px-3 py-2" style={{ color: "var(--danger)" }}>{row.error ?? "-"}</td>
                   </tr>
@@ -368,7 +368,7 @@ function LabeledInput({ label, value, onChange }: { label: string; value: string
   return (
     <label className="grid gap-1 text-sm">
       <span className="font-medium" style={{ color: "var(--muted)" }}>{label}</span>
-      <Input className="font-mono" value={value} onChange={(event) => onChange(event.target.value)} inputMode="decimal" />
+      <Input className="tabular-nums" value={value} onChange={(event) => onChange(event.target.value)} inputMode="decimal" />
     </label>
   );
 }

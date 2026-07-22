@@ -90,7 +90,7 @@ export function RobotImagesPanel({ isAdmin, lastPhotoAt, generatingCount }: { is
         <Download size={16} /> {downloading ? "Gerando..." : "Baixar robô de fotos (este projeto)"}
       </Button>
 
-      <ol className="mt-3 list-decimal space-y-1 rounded-md border p-3 pl-8 text-sm" style={{ borderColor: "var(--line)", background: "var(--bg)", color: "var(--ink)" }}>
+      <ol className="mt-3 list-decimal space-y-1 rounded-card border p-3 pl-8 text-sm" style={{ borderColor: "var(--line)", background: "var(--bg)", color: "var(--ink)" }}>
         <li>Baixe o robô no botão acima e <b>extraia</b> o .zip.</li>
         <li>Dê <b>dois cliques em &quot;iniciar.cmd&quot;</b> (Mac: &quot;iniciar.command&quot;).</li>
         <li>Deixe a janela aberta — as fotos aparecem sozinhas aqui no sistema.</li>
@@ -156,13 +156,13 @@ function CommandBlock({ label, command, copied, onCopy }: { label: string; comma
         <span className="text-xs font-medium" style={{ color: "var(--muted)" }}>{label}</span>
         <button
           onClick={onCopy}
-          className="inline-flex items-center gap-1 rounded-md border px-2 py-1 text-xs font-medium hover:bg-[color:var(--line)]"
+          className="inline-flex items-center gap-1 rounded-full border px-2 py-1 text-xs font-medium hover:bg-[color:var(--line)]"
           style={{ borderColor: "var(--line)", color: "var(--ink)" }}
         >
           {copied ? <><Check size={13} /> Copiado</> : <><Copy size={13} /> Copiar</>}
         </button>
       </div>
-      <pre className="overflow-x-auto rounded-md px-3 py-2 text-xs" style={{ background: "var(--bg)", color: "var(--ink)", border: "1px solid var(--line)" }}>
+      <pre className="overflow-x-auto rounded-control px-3 py-2 text-xs" style={{ background: "var(--bg)", color: "var(--ink)", border: "1px solid var(--line)" }}>
         <code>{command}</code>
       </pre>
     </div>

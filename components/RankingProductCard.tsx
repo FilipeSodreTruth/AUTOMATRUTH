@@ -102,10 +102,10 @@ export function RankingProductCard({ item, position }: { item: RankingItem; posi
       </div>
       <div className="p-4">
         <h3 className="line-clamp-2 text-sm font-semibold" style={{ color: "var(--ink)" }}>{name}</h3>
-        <p className="mt-2 font-mono text-sm font-bold" style={{ color: "var(--ink)" }}>
+        <p className="mt-2 tabular-nums text-sm font-bold" style={{ color: "var(--ink)" }}>
           {median != null ? money(median) : "Sem preco"}
           {min != null && max != null && (
-            <span className="ml-1 font-mono text-xs font-normal" style={{ color: "var(--muted)" }}>({money(min)}–{money(max)})</span>
+            <span className="ml-1 tabular-nums text-xs font-normal" style={{ color: "var(--muted)" }}>({money(min)}–{money(max)})</span>
           )}
         </p>
         <p className="mt-1 text-xs" style={{ color: "var(--muted)" }}>
@@ -121,7 +121,7 @@ export function RankingProductCard({ item, position }: { item: RankingItem; posi
           </Button>
           {item.permalink ? (
             <a
-              className="focus-ring inline-flex items-center gap-1 rounded-md border px-3 py-2 text-xs font-medium hover:bg-[var(--line)]"
+              className="focus-ring inline-flex items-center gap-1 rounded-full border px-3 py-2 text-xs font-medium hover:bg-[var(--line)]"
               style={{ borderColor: "var(--line)", color: "var(--ink)" }}
               href={item.permalink}
               target="_blank"
@@ -131,7 +131,7 @@ export function RankingProductCard({ item, position }: { item: RankingItem; posi
             </a>
           ) : (
             <a
-              className="focus-ring inline-flex items-center gap-1 rounded-md border px-3 py-2 text-xs font-medium hover:bg-[var(--line)]"
+              className="focus-ring inline-flex items-center gap-1 rounded-full border px-3 py-2 text-xs font-medium hover:bg-[var(--line)]"
               style={{ borderColor: "var(--line)", color: "var(--ink)" }}
               href={`https://lista.mercadolivre.com.br/${encodeURIComponent((name || "").trim().replace(/\s+/g, "-"))}`}
               target="_blank"
@@ -159,7 +159,7 @@ export function RankingProductCard({ item, position }: { item: RankingItem; posi
             {opp && (
               <div className="text-xs">
                 <p style={{ color: "var(--muted)" }}>Vendendo a {money(opp.price)}, depois da comissao do ML voce fica com:</p>
-                <div className="mt-1 flex gap-3 font-mono">
+                <div className="mt-1 flex gap-3 tabular-nums">
                   <span style={{ color: "var(--muted)" }}>Classico <b style={{ color: "var(--ok)" }}>{money(opp.classico?.net)}</b> <span>({opp.classico?.percentage}%)</span></span>
                   <span style={{ color: "var(--muted)" }}>Premium <b style={{ color: "var(--ok)" }}>{money(opp.premium?.net)}</b> <span>({opp.premium?.percentage}%)</span></span>
                 </div>
@@ -189,9 +189,9 @@ export function RankingProductCard({ item, position }: { item: RankingItem; posi
                       href={listing.permalink ?? "#"}
                       target="_blank"
                       rel="noreferrer"
-                      className="flex items-center gap-2 rounded-md px-2 py-1 text-xs hover:bg-[var(--line)]"
+                      className="flex items-center gap-2 rounded-full px-2 py-1 text-xs hover:bg-[var(--line)]"
                     >
-                      <span className="font-mono font-semibold" style={{ color: "var(--ink)" }}>{money(listing.price ?? null)}</span>
+                      <span className="tabular-nums font-semibold" style={{ color: "var(--ink)" }}>{money(listing.price ?? null)}</span>
                       {listing.freeShipping && <Truck size={12} style={{ color: "var(--ok)" }} />}
                       {listing.listingType && (
                         <span className="text-[10px]" style={{ color: "var(--muted)" }}>{LISTING_TYPE_LABELS[listing.listingType] ?? listing.listingType}</span>

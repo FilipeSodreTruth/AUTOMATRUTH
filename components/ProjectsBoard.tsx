@@ -196,7 +196,7 @@ export function ProjectsBoard({
           >
             <div className="flex items-start justify-between gap-2">
               <div className="min-w-0">
-                <h3 className="truncate font-mono text-base font-bold" style={{ color: "var(--ink)" }}>
+                <h3 className="truncate text-base font-bold" style={{ color: "var(--ink)" }}>
                   {card.name}
                 </h3>
                 <div className="mt-1.5 flex flex-wrap gap-1.5">
@@ -211,20 +211,20 @@ export function ProjectsBoard({
             <div className="mt-3 grid grid-cols-2 gap-2 text-sm">
               <p>
                 <span style={{ color: "var(--muted)" }}>Produtos:</span>{" "}
-                <span className="font-mono font-semibold" style={{ color: "var(--ink)" }}><CountUp value={card.total} /></span>
+                <span className="tabular-nums font-semibold" style={{ color: "var(--ink)" }}><CountUp value={card.total} /></span>
               </p>
               <p>
                 <span style={{ color: "var(--muted)" }}>Pendentes:</span>{" "}
-                <span className="font-mono font-semibold" style={{ color: "var(--ink)" }}><CountUp value={card.pending} /></span>
+                <span className="tabular-nums font-semibold" style={{ color: "var(--ink)" }}><CountUp value={card.pending} /></span>
               </p>
               <p>
                 <span style={{ color: "var(--muted)" }}>Com texto:</span>{" "}
-                <span className="font-mono font-semibold" style={{ color: "var(--ink)" }}><CountUp value={card.generated} /></span>
+                <span className="tabular-nums font-semibold" style={{ color: "var(--ink)" }}><CountUp value={card.generated} /></span>
               </p>
               <p>
                 <span style={{ color: "var(--muted)" }}>Proibidos:</span>{" "}
                 <span
-                  className="font-mono font-bold"
+                  className="tabular-nums font-bold"
                   style={{ color: card.prohibited ? "var(--danger)" : "var(--ink)" }}
                 >
                   <CountUp value={card.prohibited} />
@@ -239,7 +239,7 @@ export function ProjectsBoard({
               )}
               <Link
                 href={`/projects/${card.id}/history`}
-                className="focus-ring inline-flex h-10 items-center justify-center gap-2 rounded-[10px] px-3 text-sm font-medium transition hover:bg-[color:var(--line)]"
+                className="focus-ring inline-flex h-10 items-center justify-center gap-2 rounded-full px-3 text-sm font-medium transition hover:bg-[color:var(--line)]"
                 style={{ color: "var(--muted)" }}
               >
                 <History size={15} /> Historico
@@ -285,7 +285,7 @@ export function ProjectsBoard({
           <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
             {trash.map((card) => (
               <Panel key={card.id} variant="flat" className="border-dashed p-5">
-                <h3 className="truncate font-mono text-base font-semibold" style={{ color: "var(--ink)" }}>{card.name}</h3>
+                <h3 className="truncate text-base font-semibold" style={{ color: "var(--ink)" }}>{card.name}</h3>
                 {showOwner && <p className="mt-0.5 text-xs" style={{ color: "var(--muted)" }}>Dono: {card.ownerLabel}</p>}
                 <p className="mt-2 text-sm" style={{ color: "var(--muted)" }}>{card.total} produto(s) guardado(s)</p>
                 <div className="mt-4 flex gap-2">
@@ -313,7 +313,7 @@ export function ProjectsBoard({
               <button
                 type="button"
                 onClick={() => setConnCard(null)}
-                className="focus-ring inline-flex h-8 w-8 items-center justify-center rounded-md border shadow"
+                className="focus-ring inline-flex h-8 w-8 items-center justify-center rounded-full border shadow"
                 style={{ background: "var(--panel)", borderColor: "var(--line)", color: "var(--muted)" }}
                 aria-label="Fechar"
               >

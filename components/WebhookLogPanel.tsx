@@ -14,7 +14,7 @@ export function WebhookLogPanel({ logs }: { logs: WebhookLog[] }) {
           const response = fromJsonString<Record<string, any>>(log.response, {});
           const summary = summarizeWebhook(log, payload, response);
           return (
-            <details key={log.id} className="rounded-md border border-[color:var(--line)] bg-[color:var(--panel)] p-3">
+            <details key={log.id} className="rounded-card border border-[color:var(--line)] bg-[color:var(--panel)] p-3">
               <summary className="cursor-pointer list-none">
                 <div className="flex flex-wrap items-center gap-2 text-sm">
                   {summary.ok ? <CheckCircle2 size={16} className="text-[color:var(--ok)]" /> : <AlertCircle size={16} className="text-[color:var(--danger)]" />}
@@ -26,7 +26,7 @@ export function WebhookLogPanel({ logs }: { logs: WebhookLog[] }) {
                 {summary.items.length > 0 && (
                   <div className="mt-3 grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
                     {summary.items.map((item) => (
-                      <div key={item.label} className="rounded-md bg-[color:var(--panel-inset)] px-3 py-2">
+                      <div key={item.label} className="rounded-card bg-[color:var(--panel-inset)] px-3 py-2">
                         <p className="text-xs font-semibold uppercase text-[color:var(--muted)]">{item.label}</p>
                         <p className="mt-1 text-sm font-semibold text-[color:var(--ink)]">{item.value}</p>
                       </div>

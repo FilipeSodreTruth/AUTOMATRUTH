@@ -59,7 +59,7 @@ export function IntegrationsPanel() {
 
 function Row({ name, state, startUrl }: { name: string; state: ConnState; startUrl: string }) {
   return (
-    <div className="flex items-center justify-between rounded-md border px-4 py-3" style={{ borderColor: "var(--line)" }}>
+    <div className="flex items-center justify-between rounded-card border px-4 py-3" style={{ borderColor: "var(--line)" }}>
       <div>
         <div className="flex items-center gap-2">
           <span className="font-medium" style={{ color: "var(--ink)" }}>{name}</span>
@@ -75,7 +75,7 @@ function Row({ name, state, startUrl }: { name: string; state: ConnState; startU
       </div>
       <a
         href={startUrl}
-        className="focus-ring inline-flex h-9 items-center gap-1.5 rounded-md px-3 text-sm font-medium transition"
+        className="focus-ring inline-flex h-9 items-center gap-1.5 rounded-full px-3 text-sm font-medium transition"
         style={
           state.connected
             ? { border: "1px solid var(--line)", color: "var(--ink)" }

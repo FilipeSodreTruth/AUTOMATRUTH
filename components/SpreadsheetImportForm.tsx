@@ -246,7 +246,7 @@ export function SpreadsheetImportForm({ projectId }: { projectId?: string }) {
         </div>
         {result?.error && (
           <div
-            className="mt-4 rounded-md p-3 text-sm font-medium"
+            className="mt-4 rounded-card p-3 text-sm font-medium"
             style={{ background: "color-mix(in srgb, var(--danger) 14%, transparent)", color: "var(--danger)" }}
           >
             {result.error}
@@ -265,7 +265,7 @@ export function SpreadsheetImportForm({ projectId }: { projectId?: string }) {
           </div>
           {activeIndex !== null && liveRows[activeIndex] && (
             <div
-              className="mb-3 rounded-md px-3 py-2 text-sm"
+              className="mb-3 rounded-card px-3 py-2 text-sm"
               style={{ background: "color-mix(in srgb, var(--info) 12%, transparent)", color: "var(--ink)" }}
             >
               <span className="font-semibold">Processando agora:</span> linha {liveRows[activeIndex].rowNumber} · {liveRows[activeIndex].name || "-"} · SKU {liveRows[activeIndex].sku || "-"}
@@ -274,7 +274,7 @@ export function SpreadsheetImportForm({ projectId }: { projectId?: string }) {
           <div className="mt-3 h-2 overflow-hidden rounded-full" style={{ background: "var(--line)" }}>
             <div
               className="h-full rounded-full transition-all"
-              style={{ width: `${progress.total ? (progress.done / progress.total) * 100 : 0}%`, background: "var(--neon)", boxShadow: "var(--glow)" }}
+              style={{ width: `${progress.total ? (progress.done / progress.total) * 100 : 0}%`, background: "var(--neon)" }}
             />
           </div>
         </Panel>
@@ -295,7 +295,7 @@ export function SpreadsheetImportForm({ projectId }: { projectId?: string }) {
               )}
             </p>
           )}
-          <div className="max-h-80 overflow-auto rounded-md border" style={{ borderColor: "var(--line)" }}>
+          <div className="max-h-80 overflow-auto rounded-card border" style={{ borderColor: "var(--line)" }}>
             <table className="w-full min-w-[900px] text-left text-sm">
               <thead className="text-xs uppercase" style={{ background: "var(--bg)", color: "var(--muted)" }}>
                 <tr><th className="px-3 py-2">Linha</th><th className="px-3 py-2">Produto</th><th className="px-3 py-2">SKU</th><th className="px-3 py-2">Status</th><th className="px-3 py-2">Link ML</th><th className="px-3 py-2">Candidatos</th><th className="px-3 py-2">Score</th><th className="px-3 py-2">Erro</th></tr>

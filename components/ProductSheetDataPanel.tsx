@@ -82,7 +82,7 @@ export function ProductSheetDataPanel({ product }: { product: ProductReview }) {
         <div className="mb-4 flex items-center gap-2">
           <h2 className="mr-auto text-base font-semibold" style={{ color: "var(--ink)" }}>Editar dados da planilha</h2>
           <button
-            className="rounded-md p-1 hover:bg-[color:var(--line)]"
+            className="rounded-full p-1 hover:bg-[color:var(--line)]"
             style={{ color: "var(--muted)" }}
             onClick={() => setEditing(false)}
             aria-label="Cancelar"
@@ -93,12 +93,12 @@ export function ProductSheetDataPanel({ product }: { product: ProductReview }) {
         <div className="grid gap-3 text-sm">
           <Field label="Nome do produto"><Input value={form.originalName} onChange={(e) => set("originalName", e.target.value)} /></Field>
           <div className="grid grid-cols-2 gap-3">
-            <Field label="Código/SKU"><Input className="font-mono" value={form.sku} onChange={(e) => set("sku", e.target.value)} /></Field>
-            <Field label="GTIN/EAN"><Input className="font-mono" value={form.gtin} onChange={(e) => set("gtin", e.target.value)} /></Field>
+            <Field label="Código/SKU"><Input value={form.sku} onChange={(e) => set("sku", e.target.value)} /></Field>
+            <Field label="GTIN/EAN"><Input className="tabular-nums" value={form.gtin} onChange={(e) => set("gtin", e.target.value)} /></Field>
             <Field label="Marca"><Input value={form.brand} onChange={(e) => set("brand", e.target.value)} /></Field>
-            <Field label="NCM"><Input className="font-mono" value={form.ncm} onChange={(e) => set("ncm", e.target.value)} /></Field>
-            <Field label="Preço (R$)"><Input className="font-mono" value={form.price} onChange={(e) => set("price", e.target.value)} placeholder="99,90" /></Field>
-            <Field label="Estoque"><Input className="font-mono" value={form.stock} onChange={(e) => set("stock", e.target.value)} /></Field>
+            <Field label="NCM"><Input className="tabular-nums" value={form.ncm} onChange={(e) => set("ncm", e.target.value)} /></Field>
+            <Field label="Preço (R$)"><Input className="tabular-nums" value={form.price} onChange={(e) => set("price", e.target.value)} placeholder="99,90" /></Field>
+            <Field label="Estoque"><Input className="tabular-nums" value={form.stock} onChange={(e) => set("stock", e.target.value)} /></Field>
             <Field label="Peso líquido (Kg)"><Input value={form.pesoLiquido} onChange={(e) => set("pesoLiquido", e.target.value)} /></Field>
             <Field label="Peso bruto (Kg)"><Input value={form.pesoBruto} onChange={(e) => set("pesoBruto", e.target.value)} /></Field>
             <Field label="Largura (cm)"><Input value={form.largura} onChange={(e) => set("largura", e.target.value)} /></Field>
@@ -159,7 +159,7 @@ export function ProductSheetDataPanel({ product }: { product: ProductReview }) {
         {fields.map(([label, value, mono]) => (
           <div key={String(label)} className="grid grid-cols-[130px_1fr] gap-3">
             <dt style={{ color: "var(--muted)" }}>{label}</dt>
-            <dd className={mono ? "font-mono font-medium" : "font-medium"} style={{ color: "var(--ink)" }}>{value ? String(value) : "-"}</dd>
+            <dd className="font-medium" style={{ color: "var(--ink)" }}>{mono ? <code className="font-mono">{value ? String(value) : "-"}</code> : value ? String(value) : "-"}</dd>
           </div>
         ))}
       </dl>
@@ -170,7 +170,7 @@ export function ProductSheetDataPanel({ product }: { product: ProductReview }) {
       <div className="mt-4 flex flex-wrap items-start gap-2">
         {Boolean(informedLink) && (
           <a
-            className="inline-flex max-w-full items-center gap-2 truncate rounded-md border px-3 py-2 text-sm font-medium hover:bg-[color:var(--line)]"
+            className="inline-flex max-w-full items-center gap-2 truncate rounded-full border px-3 py-2 text-sm font-medium hover:bg-[color:var(--line)]"
             style={{ borderColor: "var(--line)", color: "var(--info)" }}
             href={informedLink}
             target="_blank"

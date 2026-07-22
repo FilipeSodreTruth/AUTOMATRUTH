@@ -266,12 +266,12 @@ por design.
 - Sandbox: workspace-write
 - Classe de prova: não-regressão (contagem → 0)
 - Prova: `npx tsx docs/rocks/proofs/rock5.mts && npx tsc --noEmit && npm test`
-- Estado pré-build: <preencher no dispatch>
+- Estado pré-build: `ROCK-5 NOT DONE — 208 ocorrencia(s): components\AiPreviewPanel.tsx:94: raio HUD` · exit 1
 - GWC:
   - Get: harness lista cada resto; regras de conversão no padrão 9 da checklist.
   - Want: substituições mecânicas de classe; contagem verificável.
   - Capacity: >5 arquivos, diffs unitários; prova <2min. Exceção declarada.
-- ROCK_BASE_SHA: <preencher no dispatch>
+- ROCK_BASE_SHA: 7540f84425dfa9e50aa59c52e1b8636e40b46b57
 
 ### ROCK-6 — Varredura editorial das páginas + títulos serif
 - Dono: Codex

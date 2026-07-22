@@ -86,7 +86,7 @@ export function EnrichMissingPanel({ productId, bare = false, compact = false }:
   const proposalsBlock = proposals && proposals.length > 0 && (
     <div className="space-y-2">
       {proposals.map((p) => (
-        <label key={p.key} className="flex items-center gap-3 rounded-md border px-3 py-2" style={{ borderColor: "var(--line)" }}>
+        <label key={p.key} className="flex items-center gap-3 rounded-control border px-3 py-2" style={{ borderColor: "var(--line)" }}>
           <input
             type="checkbox"
             checked={checked[p.key] ?? false}

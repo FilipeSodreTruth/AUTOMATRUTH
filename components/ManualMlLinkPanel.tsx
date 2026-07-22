@@ -118,7 +118,7 @@ export function ManualMlLinkPanel({
     <Panel variant="flat" className="p-5">
       <div className="mb-4 flex items-start gap-3">
         <div
-          className="mt-0.5 inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-md"
+          className="mt-0.5 inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full"
           style={{ background: "color-mix(in srgb, var(--info) 14%, transparent)", color: "var(--info)" }}
         >
           <LinkIcon size={18} />
@@ -148,12 +148,12 @@ export function ManualMlLinkPanel({
         </Button>
       </div>
       {extInstalled === false && (
-        <div className="mt-2 rounded-md border p-3" style={{ borderColor: "color-mix(in srgb, var(--warn) 35%, transparent)", background: "color-mix(in srgb, var(--warn) 10%, transparent)" }}>
+        <div className="mt-2 rounded-card border p-3" style={{ borderColor: "color-mix(in srgb, var(--warn) 35%, transparent)", background: "color-mix(in srgb, var(--warn) 10%, transparent)" }}>
           <p className="text-xs font-medium" style={{ color: "var(--warn)" }}>Extensão Truth Capture não detectada neste navegador.</p>
           <div className="mt-1.5 flex items-center gap-2">
             <a
               href="/api/extension/download"
-              className="inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1.5 text-xs font-semibold"
+              className="inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1.5 text-xs font-semibold"
               style={{ borderColor: "color-mix(in srgb, var(--warn) 45%, transparent)", background: "color-mix(in srgb, var(--warn) 16%, transparent)", color: "var(--warn)" }}
             >
               <Download size={14} /> Baixar extensão (.zip)
@@ -165,7 +165,7 @@ export function ManualMlLinkPanel({
         </div>
       )}
       {message && <p className="mt-3 text-sm font-medium" style={{ color: "var(--ok)" }}>{message}</p>}
-      {error && <p className="mt-3 rounded-md px-3 py-2 text-sm font-medium" style={{ background: "color-mix(in srgb, var(--danger) 12%, transparent)", color: "var(--danger)" }}>{error}</p>}
+      {error && <p className="mt-3 rounded-card px-3 py-2 text-sm font-medium" style={{ background: "color-mix(in srgb, var(--danger) 12%, transparent)", color: "var(--danger)" }}>{error}</p>}
     </Panel>
   );
 }

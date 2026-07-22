@@ -110,7 +110,7 @@ export function SourcingTester() {
         </div>
         <p className="mt-2 text-xs" style={{ color: "var(--muted)" }}>Dica: nome especifico (marca + modelo) casa melhor. Nomes genericos podem cair em acessorios.</p>
         {error && (
-          <p className="mt-3 rounded-md px-3 py-2 text-sm font-medium" style={{ background: "color-mix(in srgb, var(--danger) 14%, transparent)", color: "var(--danger)" }}>
+          <p className="mt-3 rounded-card px-3 py-2 text-sm font-medium" style={{ background: "color-mix(in srgb, var(--danger) 14%, transparent)", color: "var(--danger)" }}>
             {error}
           </p>
         )}
@@ -130,7 +130,7 @@ export function SourcingTester() {
         <Card className="p-5">
           {/* Produto casado (confira se e o certo) */}
           <div className="flex items-start gap-4">
-            <div className="flex h-20 w-20 shrink-0 items-center justify-center overflow-hidden rounded-lg border" style={{ borderColor: "var(--line)", background: "var(--bg)" }}>
+            <div className="flex h-20 w-20 shrink-0 items-center justify-center overflow-hidden rounded-control border" style={{ borderColor: "var(--line)", background: "var(--bg)" }}>
               {result.productImage ? (
                 // eslint-disable-next-line @next/next/no-img-element
                 <img src={result.productImage} alt="" className="h-full w-full object-contain" />
@@ -205,7 +205,7 @@ export function SourcingTester() {
             </>
           ) : (
             <div
-              className="mt-4 rounded-md border px-4 py-3 text-sm"
+              className="mt-4 rounded-card border px-4 py-3 text-sm"
               style={{ borderColor: "color-mix(in srgb, var(--warn) 40%, transparent)", background: "color-mix(in srgb, var(--warn) 10%, transparent)", color: "var(--warn)" }}
             >
               {result.notes[0] ?? "Sem concorrentes/preço no catálogo para avaliar."}
@@ -249,7 +249,7 @@ function SubScore({ label, value, hint }: { label: string; value: number; hint: 
   const tone = scoreTone(value);
   const color = TONE_COLOR[tone];
   return (
-    <div className="rounded-lg border p-3" style={{ borderColor: "var(--line)" }}>
+    <div className="rounded-card border p-3" style={{ borderColor: "var(--line)" }}>
       <div className="flex items-baseline justify-between">
         <span className="text-xs font-semibold uppercase" style={{ color: "var(--muted)" }}>{label}</span>
         <span className="text-lg font-bold" style={{ color: "var(--ink)" }}>{value}</span>

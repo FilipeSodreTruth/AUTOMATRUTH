@@ -141,6 +141,24 @@ todos minor com desfecho estacionar (→ issues.md):
 - To-dos: nenhum
 - Commit: <preencher-r4>
 
+### ROCK-5 — Varredura editorial dos componentes
+- ROCK_BASE_SHA: 7540f84425dfa9e50aa59c52e1b8636e40b46b57 · sessão: 019f89ea-c419-7703-b3b3-98addbd9b5df · execução 10/20
+- Segue: zero raio HUD/glow/mono fora da regra em components/, alvos positivos ancorados, prova verde.
+- Diff: 48 arquivos de escopo, +204/-203 (trocas 1:1 da work-list de 208 itens) + docs/rocks (Visionary) + .gitignore (allowlist, fora do commit). AuditLogPanel/SpreadsheetGrid tocados só em raio (allowlist é de mono, não de raio) — correto.
+- Escopo: ok · Padrões: ok (9 e 10 aplicados semanticamente; harness ancora abas pill e <code>/tabular-nums)
+- Prova (rodada por mim, nesta mensagem):
+  ```
+  $ npx tsx docs/rocks/proofs/rock5.mts && npx tsc --noEmit && npm test
+  ROCK-5 prova verde.
+  Tests 250 passed (250)
+  EXIT=0
+  ```
+- Veredito: DONE
+- Rocks restantes: ROCK-6 ON TRACK
+- Headlines: nenhuma
+- To-dos: nenhum
+- Commit: <preencher-r5>
+
 ## Conclude
 
 (passe de integracao + contadores)

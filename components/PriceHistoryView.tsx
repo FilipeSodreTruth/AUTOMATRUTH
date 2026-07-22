@@ -62,7 +62,7 @@ export function PriceHistoryView() {
           </div>
           <Sparkline points={product.points} />
           <div className="text-right">
-            <p className="font-mono text-sm font-bold" style={{ color: "var(--ink)" }}>{money(product.latestMedian)}</p>
+            <p className="tabular-nums text-sm font-bold" style={{ color: "var(--ink)" }}>{money(product.latestMedian)}</p>
             <Trend changePct={product.changePct} />
           </div>
         </Panel>
@@ -82,7 +82,7 @@ function Trend({ changePct }: { changePct: number | null }) {
   }
   const up = changePct > 0;
   return (
-    <p className="inline-flex items-center gap-1 font-mono text-xs font-medium" style={{ color: up ? "var(--danger)" : "var(--ok)" }}>
+    <p className="inline-flex items-center gap-1 tabular-nums text-xs font-medium" style={{ color: up ? "var(--danger)" : "var(--ok)" }}>
       {up ? <TrendingUp size={12} /> : <TrendingDown size={12} />}
       {up ? "+" : ""}{changePct}%
     </p>

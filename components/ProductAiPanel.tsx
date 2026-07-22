@@ -173,11 +173,11 @@ export function ProductAiPanel({
 
       {modalOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4" style={{ background: "var(--overlay)" }}>
-          <div className="flex h-[90vh] w-full max-w-[1400px] flex-col overflow-hidden rounded-lg shadow-xl" style={{ background: "var(--panel)" }}>
+          <div className="flex h-[90vh] w-full max-w-[1400px] flex-col overflow-hidden rounded-card shadow-xl" style={{ background: "var(--panel)" }}>
             <div className="flex items-center justify-between border-b px-5 py-4" style={{ borderColor: "var(--line)" }}>
               <h3 className="text-lg font-semibold" style={{ color: "var(--ink)" }}>Editar texto do produto</h3>
               <button
-                className="inline-flex h-9 w-9 items-center justify-center rounded-md border hover:bg-[color:var(--line)]"
+                className="inline-flex h-9 w-9 items-center justify-center rounded-full border hover:bg-[color:var(--line)]"
                 style={{ borderColor: "var(--line)", color: "var(--ink)" }}
                 onClick={() => setModalOpen(false)}
                 aria-label="Fechar modal"
@@ -189,7 +189,7 @@ export function ProductAiPanel({
             <div className="grid min-h-0 flex-1 gap-4 overflow-auto p-5 lg:grid-cols-[280px_minmax(0,1fr)_320px] lg:overflow-hidden">
 
               {/* ESQUERDA: dados da planilha */}
-              <div className="rounded-lg border p-4 lg:overflow-auto" style={{ borderColor: "var(--line)", background: "color-mix(in srgb, var(--line) 20%, transparent)" }}>
+              <div className="rounded-card border p-4 lg:overflow-auto" style={{ borderColor: "var(--line)", background: "color-mix(in srgb, var(--line) 20%, transparent)" }}>
                 <p className="mb-3 text-xs font-semibold uppercase tracking-wide" style={{ color: "var(--muted)" }}>Dados da planilha</p>
                 {sheetFields.length ? (
                   <dl className="space-y-1.5 text-sm">
@@ -272,7 +272,7 @@ export function ProductAiPanel({
               </div>
 
               {/* DIREITA: dados do anuncio fornecidos como fonte para a IA */}
-              <div className="rounded-lg border p-4 lg:overflow-auto" style={{ borderColor: "var(--line)", background: "color-mix(in srgb, var(--line) 20%, transparent)" }}>
+              <div className="rounded-card border p-4 lg:overflow-auto" style={{ borderColor: "var(--line)", background: "color-mix(in srgb, var(--line) 20%, transparent)" }}>
                 <p className="text-xs font-semibold uppercase tracking-wide" style={{ color: "var(--muted)" }}>Dados do anúncio (fonte da IA)</p>
                 <p className="mb-3 mt-1 text-[11px] leading-snug" style={{ color: "var(--muted)" }}>
                   A IA recebe estes dados e usa só o que for relevante - sem inventar nem copiar conflito (ex.: cor diferente da planilha).
