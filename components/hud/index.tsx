@@ -4,11 +4,11 @@ import { useEffect, useRef, useState } from "react";
 import { cn } from "@/lib/utils";
 import { scoreTone, sparklinePoints, type Tone } from "@/lib/hud";
 
-// Kicker: rotulo "◢ TEXTO" em mono verde.
+// Kicker: rotulo editorial com caixa alta e tracking amplo.
 export function Kicker({ children, className }: { children: React.ReactNode; className?: string }) {
   return (
-    <p className={cn("font-mono text-[10px] font-bold tracking-[.2em]", className)} style={{ color: "var(--green-text)" }}>
-      ◢ {children}
+    <p className={cn("font-sans text-[11px] font-bold uppercase tracking-[.25em]", className)} style={{ color: "var(--muted)" }}>
+      {children}
     </p>
   );
 }
@@ -28,15 +28,15 @@ export function GridBackdrop({ className }: { className?: string }) {
   );
 }
 
-// Panel: cartao base HUD. variant "flat" (bancada) | "showcase" (vitrine, com faixa).
+// Panel: cartao editorial. variant "flat" (bancada) | "showcase" (vitrine).
 export function Panel({
   className, variant = "flat", style, ...props
 }: React.HTMLAttributes<HTMLDivElement> & { variant?: "flat" | "showcase" }) {
   return (
     <div
       className={cn(
-        "relative overflow-hidden rounded-[14px] border",
-        variant === "showcase" && "before:absolute before:inset-x-0 before:top-0 before:h-px before:bg-[var(--neon)]",
+        "relative overflow-hidden rounded-card border",
+        variant === "showcase" && "shadow-soft",
         className
       )}
       style={{ borderColor: "var(--line)", background: "var(--panel)", ...style }}
@@ -71,7 +71,7 @@ export function Sparkline({ values, className, w = 100, h = 24 }: { values: numb
   if (!points) return null;
   return (
     <svg viewBox={`0 0 ${w} ${h}`} width={w} height={h} className={className} aria-hidden>
-      <polyline points={points} fill="none" stroke="var(--neon)" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" />
+      <polyline points={points} fill="none" stroke="var(--accent)" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" />
     </svg>
   );
 }
@@ -82,10 +82,10 @@ export function StatTile({
 }: { label: string; value: React.ReactNode; accent?: boolean; spark?: number[]; showcase?: boolean; className?: string }) {
   return (
     <Panel variant={showcase ? "showcase" : "flat"} className={cn("p-4", showcase && "hud-rise", className)}>
-      <p className="font-mono text-[9px] uppercase tracking-[.14em]" style={{ color: "var(--muted)" }}>{label}</p>
+      <p className="font-sans text-[11px] uppercase tracking-[.14em]" style={{ color: "var(--muted)" }}>{label}</p>
       <div
-        className="mt-1.5 font-mono text-[28px] font-extrabold leading-none"
-        style={{ color: accent ? "var(--green-text)" : "var(--ink)", textShadow: showcase ? "var(--glow)" : "none" }}
+        className="mt-1.5 font-serif text-3xl leading-none"
+        style={{ color: accent ? "var(--green-text)" : "var(--ink)" }}
       >
         {value}
       </div>
@@ -94,19 +94,19 @@ export function StatTile({
   );
 }
 
-// LaneBar: barra de fila que preenche (e brilha no dark).
+// LaneBar: barra de fila com trilha suave e preenchimento editorial.
 export function LaneBar({ label, pct, animate = false }: { label: string; pct: number; animate?: boolean }) {
   const clamped = Math.max(0, Math.min(100, pct));
   return (
     <div className="mt-2 flex items-center gap-2">
-      <span className="w-14 shrink-0 text-[10px]" style={{ color: "var(--muted)" }}>{label}</span>
-      <div className="h-[7px] flex-1 overflow-hidden rounded-[4px]" style={{ background: "var(--line)" }}>
+      <span className="w-14 shrink-0 font-sans text-[11px]" style={{ color: "var(--muted)" }}>{label}</span>
+      <div className="h-[7px] flex-1 overflow-hidden rounded-[4px]" style={{ background: "var(--panel-inset)" }}>
         <div
           className={cn("h-full rounded-[4px]", animate && "hud-fill")}
-          style={{ width: `${clamped}%`, background: "var(--neon)", boxShadow: "var(--glow)" }}
+          style={{ width: `${clamped}%`, background: "var(--accent)" }}
         />
       </div>
-      <span className="w-8 text-right font-mono text-[10px] font-bold" style={{ color: "var(--ink)" }}>{clamped}%</span>
+      <span className="w-8 text-right font-sans text-[11px] font-bold" style={{ color: "var(--ink)" }}>{clamped}%</span>
     </div>
   );
 }
@@ -125,7 +125,7 @@ export function Chip({ tone = "muted", children }: { tone?: Tone; children: Reac
   const isMuted = tone === "muted";
   return (
     <span
-      className="inline-flex items-center rounded-full px-2 py-0.5 text-[9px] font-bold tracking-[.04em]"
+      className="inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-bold tracking-[.04em]"
       style={{
         color: v,
         background: isMuted ? "transparent" : `color-mix(in srgb, ${v} 12%, transparent)`,
@@ -137,9 +137,9 @@ export function Chip({ tone = "muted", children }: { tone?: Tone; children: Reac
   );
 }
 
-// Score: numero mono colorido por faixa.
+// Score: numero semibold colorido por faixa.
 export function Score({ value, highMin, mediumMin }: { value: number; highMin?: number; mediumMin?: number }) {
   const tone = scoreTone(value, highMin, mediumMin);
   const color = tone === "ok" ? "var(--ok)" : tone === "warn" ? "var(--warn)" : "var(--danger)";
-  return <span className="font-mono font-extrabold" style={{ color }}>{value}</span>;
+  return <span className="font-sans font-semibold" style={{ color }}>{value}</span>;
 }

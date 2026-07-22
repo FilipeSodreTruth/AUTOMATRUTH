@@ -198,12 +198,12 @@ por design.
 - Sandbox: workspace-write
 - Classe de prova: não-regressão
 - Prova: `npx tsx docs/rocks/proofs/rock2.mts && npx tsc --noEmit && npm test`
-- Estado pré-build: <preencher no dispatch>
+- Estado pré-build: `ROCK-2 NOT DONE — 32 falha(s): components/ui.tsx: FALTA var(--accent-grad) na variante primary do Button` · exit 1
 - GWC:
   - Get: specs por componente no "Pronto quando"; tokens do ROCK-1 no repo.
   - Want: restyle interno com API congelada; harness por fatia de componente + tsc + suíte.
   - Capacity: 4 arquivos, prova <2min.
-- ROCK_BASE_SHA: <preencher no dispatch>
+- ROCK_BASE_SHA: bcf25055c405f6b872838f8fa905c59a1859b9c0
 
 ### ROCK-3 — Moldura e login: AppShell + tela de entrada + morte do GridBackdrop
 - Dono: Codex

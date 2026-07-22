@@ -83,7 +83,26 @@ todos minor com desfecho estacionar (→ issues.md):
 - Rocks restantes: ROCK-2..6 ON TRACK
 - Headlines: report do Codex veio DONE com proof_ran "verificação por leitura estática" — esperado nesta máquina (sandbox não spawna processo); prova oficial rodada pelo Visionary
 - To-dos: nenhum
-- Commit: <preencher>
+- Commit: bcf25055c405f6b872838f8fa905c59a1859b9c0
+
+### ROCK-2 — Primitivas: ui.tsx, hud, Badges, ThemeToggle
+- ROCK_BASE_SHA: bcf25055c405f6b872838f8fa905c59a1859b9c0 · sessão: 019f89d1-2052-71e0-8963-0c23c84712a1 · execução 7/20
+- Segue: primitivas editoriais com API congelada, prova verde.
+- Diff: 4 arquivos de escopo (ui 23+/23-, hud 18+/18-, Badges 1+/4-, ThemeToggle 2+/2-) + docs/rocks (Visionary) + .gitignore (allowlist, fora do commit)
+- Escopo: ok
+- Padrões: ok (RISK-VARIANT-001 conferido: diff do Button inspecionado — variantes semanticamente corretas; bônus compatível: prop style do consumidor agora mesclada em vez de descartada)
+- Prova (rodada por mim, nesta mensagem):
+  ```
+  $ npx tsx docs/rocks/proofs/rock2.mts && npx tsc --noEmit && npm test
+  ROCK-2 prova verde.
+  Test Files 41 passed (41) · Tests 250 passed (250)
+  EXIT=0
+  ```
+- Veredito: DONE
+- Rocks restantes: ROCK-3..6 ON TRACK
+- Headlines: proof_ran do report menciona tentativa de spawn (erro 1312) — limitação conhecida da máquina, sem impacto
+- To-dos: nenhum
+- Commit: <preencher-r2>
 
 ## Conclude
 
