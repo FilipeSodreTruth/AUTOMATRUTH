@@ -1,0 +1,72 @@
+# Ata — Reskin editorial (identidade Zeneagrama, accent verde)
+
+BASELINE_SHA do tema: df41098211a0dda054b8df23d4f066bcfee7289e (re-capturado no commit do plano, ver abaixo)
+
+## Same Page
+
+### Rodada 1 — NOT_ALIGNED — sessão 019f8998-b6ce-73c1-90a5-0db87bc2b01f
+Execução 1/20. Citações conferidas uma a uma no repo antes do IDS (todas reais).
+
+| id | ref | severidade | desfecho | razão |
+|---|---|---|---|---|
+| MORRE-001 | docs/superpowers/specs/2026-07-08-redesign-ui-leigos-design.md:22 | blocking | mudou o plano | Seção "Autoridade da decisão": pedido explícito do dono em 2026-07-22 supersede o "Manter Mission Control" da spec de 2026-07-08; Conclude registra no ESTADO.md |
+| MORRE-002 | components/hud/index.tsx:17; app/login/page.tsx:50 | minor | mudou o plano (parcial) | Coreografia morta: ROCK-1 deleta classes+keyframes hud-pulse/hud-scan (0 consumidores); ROCK-3 deleta GridBackdrop + único uso; ROCK-2 não toca nele. Grep de rede permanece no ROCK-6 (custo zero, pega regressão vinda de merge da main) |
+| ESCOPO-001 | app/dashboard/page.tsx:44; components/ProductReviewTabs.tsx:59; components/MarketIntelPanel.tsx:229; components/ProjectsBoard.tsx:199 | blocking | mudou o plano | Nasceram ROCK-5 (componentes) e ROCK-6 (páginas): raios HUD proibidos (padrão 9), glow inline zero, mono só na allowlist técnica, CTAs/abas pill, h1 serif |
+| FONTE-001 | app/globals.css:30; app/layout.tsx:25 | major | mudou o plano | ROCK-1 agora exige `--font-family: var(--font-sans)`; prova cobre (rock1.mts) |
+| PROVA-001 | docs/rocks/proofs/rock2.mts:22 | major | mudou o plano | Harnesses endurecidos: comentários removidos antes do grep, checagem por bloco de tema (rock1), fatias por componente (rock2), halo/pill explícitos (rock3), todo `<h1>` verificado (rock6). Mapa de delegação removido — os 17 h1 são locais (confirmado) |
+| COR-001 | components/BlingProjectPanel.tsx:138; components/products/TextEditModal.tsx:156 | major | mudou o plano | Token `--overlay` criado (ROCK-1); rock4.mts passa a detectar literais hex/rgb(a) em style e fallback de var(); sombras do tailwind viram var(--shadow-*); política unificada: zero literal em .tsx |
+| PROVA-002 | docs/rocks/2026-07-22-reskin-editorial.md:127 | major | mudou o plano (texto) | Alegação corrigida: harness é verificador estrutural; delta/escopo é o gate L10 do Visionary (diff vs ROCK_BASE_SHA + interseção protegidos). Sem tooling novo — é o desenho da skill |
+| CONTRASTE-001 | docs/rocks/2026-07-22-reskin-editorial.md:76 | major | mudou o plano | Paleta clara recalibrada: accent #15803d, grad #166534→#15803d, green-text separado #0e6b33, muted #6f6a5e, info #17637b; Chip ≥11px (ROCK-2). Sidebar mantida (12,4:1 / 5,9:1) |
+| GATE-001 | package.json:8 | major | mudou o plano | `npm run build` vira gate extra do L10 nos ROCK-1 e ROCK-6 e no passe de integração do Conclude (rodado pelo Visionary; fora do comando de prova por exceder 2min) |
+
+### Rodada 2 — NOT_ALIGNED — sessão 019f8998-b6ce-73c1-90a5-0db87bc2b01f (resume)
+Execução 2/20. Fechados pela rodada: MORRE-001, MORRE-002, FONTE-001, PROVA-002,
+CONTRASTE-001, GATE-001. Citações novas conferidas por amostragem no repo (reais).
+
+| id | ref | severidade | desfecho | razão |
+|---|---|---|---|---|
+| ESCOPO-001 (reaberto) | components/ProjectHistory.tsx:92; components/products/TextEditModal.tsx:157 | blocking | mudou o plano | Padrão 9 reescrito: proibidos também rounded-[8px]/[14px]; rounded-xl/2xl liberados (gramática da referência); alvos positivos no harness (Tabs/ProjectHistory→pill, Worklist/Modal→rounded-card, CTA dashboard→pill) |
+| MONO-001 | components/ProductReviewTable.tsx:44; components/MercadoLivreCandidateCard.tsx:116 | major | mudou o plano | Padrão 10 novo: mono é dado, não rótulo — números tabulares → `tabular-nums`, identificadores → `<code>` (cai na exceção de linha), rótulos → sans. Allowlist mantida; limitação da exceção por linha registrada e aceita |
+| PROVA-001 (reaberto) | docs/rocks/proofs/rock2.mts:30; components/AppShell.tsx:117 | major | mudou o plano | rock1 amarra a tabela inteira (panel/inset/overlay exatos, mustNot #0b0f0d/#F5F7F4); rock2 verifica por alvo (primary~grad, Button pill, Card raio+sombra, Input line-neutral); rock3 exige pill a ≤300 chars do token ativo e todo `<h1>` do login em serif |
+| COR-001 (reaberto) | components/AppShell.tsx:54; components/ui.tsx:18 | major | mudou o plano | rock4 detecta cores nomeadas em style, color-mix com white/black, hsl/oklch e prefixos ring/divide/from/etc.; exceção única: `rgb(var(--…))` tokenizado |
+| CONTRASTE-002 | components/AppShell.tsx:182 | major | mudou o plano | Token novo `--sidebar-accent: #59cf8a` constante (9,3:1 sobre #14110d); AppShell proibido de usar var(--accent) (harness); inputs com borda `--line-neutral` 1,5px + foco accent — desvio 3:1 não-textual aceito em paridade com a referência, registrado |
+| INTEG-001 | docs/rocks/proofs/rock6.mts:60 | minor | mudou o plano | ROCK-6 ganhou escopo corretivo condicional: componente denunciado pela rede de segurança pode ser corrigido ali, com registro na ata do L10 |
+
+### Rodada 3 — NOT_ALIGNED — sessão 019f8998-b6ce-73c1-90a5-0db87bc2b01f (resume)
+Execução 3/20. Fechados pela rodada: CONTRASTE-002, INTEG-001. Anchors conferidos no
+repo (aria-current em ProductReviewTabs, setTab em ProjectHistory, color-mix black em
+ui.tsx:18 — todos reais).
+
+| id | ref | severidade | desfecho | razão |
+|---|---|---|---|---|
+| ESCOPO-001 (reaberto 2x) | components/ProductReviewTabs.tsx:67 | blocking | mudou o plano | Alvo ancorado: rock5 exige rounded-full a ≤400 chars de aria-current (o marcador circular não tem aria-current por perto) e a ≤300 chars de cada setTab(" no ProjectHistory |
+| MONO-001 (reaberto) | components/ProductReviewTable.tsx:44 | major | mudou o plano | Alvos positivos do padrão 10 nos harnesses: ProductReviewTable `<code`, MercadoLivreCandidateCard e PricingImportForm `tabular-nums` (rock5); usage e products/[id] (rock6) |
+| PROVA-001 (reaberto 2x) | app/globals.css:10 | blocking | mudou o plano | rock1 amarra TODAS as linhas da tabela por tema (inclui line-neutral, grad escuro, tons, sidebar, danger-solid/ink) + mustNot #1c241e/#DDE7DD; rock2 fatia Input/Textarea/Select, exige 1,5px, foco accent e danger via --danger-solid |
+| COR-001 (reaberto) | components/ui.tsx:18 | major | mudou o plano | color-mix agora é checado por linha inteira (parênteses internos não escondem black/white); tokens novos --danger-solid/--danger-ink eliminam o uso legítimo que restava |
+
+### Rodada 4 — NOT_ALIGNED — sessão 019f8998-b6ce-73c1-90a5-0db87bc2b01f (resume)
+Execução 4/20. Fechados pela rodada: ESCOPO-001, MONO-001, COR-001.
+
+| id | ref | severidade | desfecho | razão |
+|---|---|---|---|---|
+| PROVA-001 (reaberto 3x) | docs/rocks/proofs/rock1.mts:53; rock2.mts:42 | blocking | mudou o plano | rock1: --accent-ink claro #ffffff exigido no bloco claro (não herdar o escuro), sombras soft/lift amarradas nos dois temas; rock2: 1,5px e foco accent por fatia de controle (Input/Textarea/Select), danger exige também --danger-ink |
+
+### Rodada 5 — ALIGNED — sessão 019f8998-b6ce-73c1-90a5-0db87bc2b01f (resume)
+Execução 5/20. Fechado: PROVA-001. Veredito acompanhado dos 3 pontos de maior risco,
+todos minor com desfecho estacionar (→ issues.md):
+
+| id | ref | severidade | desfecho | razão |
+|---|---|---|---|---|
+| RISK-THEME-001 | docs/rocks/proofs/rock1.mts:24 | minor | estacionado | Parser de blocos assume globals.css plano (1ª chave fecha o bloco light); conferir os dois blocos no L10 do ROCK-1 |
+| RISK-VARIANT-001 | docs/rocks/proofs/rock2.mts:42 | minor | estacionado | Checagem de variantes é lexical por proximidade; inspecionar o diff do Button no L10 do ROCK-2 |
+| RISK-VISUAL-001 | docs/rocks/2026-07-22-reskin-editorial.md:303 | minor | estacionado | Contraste computado/foco renderizado ficam para o QA visual + build do Conclude |
+
+**Same Page fechado: 5/5 rodadas, ALIGNED.**
+
+## Level 10
+
+(um bloco por Rock)
+
+## Conclude
+
+(passe de integracao + contadores)
