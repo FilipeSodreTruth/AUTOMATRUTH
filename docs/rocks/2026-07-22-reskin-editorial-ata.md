@@ -195,3 +195,19 @@ todos minor com desfecho estacionar (→ issues.md):
   variantes, contraste computado) — os dois primeiros foram cobertos manualmente nos L10
   dos ROCKs 1 e 2; o terceiro parcialmente pelo QA visual do login (telas internas: QA do dono).
 - ESTADO.md e STATUS.md do Cerebro atualizados nesta data.
+
+## Iteracao pos-entrega (2026-07-22, pedido do dono apos ver o resultado)
+
+Feita direto pelo Visionary (rota zero da skill — abaixo de 2 Rocks):
+- Paleta papel quente ("opaca") -> neutra cinza/preto, accent verde mais vivo no escuro
+  (#4ade80), tons de status modernizados. Tabela nova e a propria prova rock1.mts.
+- Sidebar deixou de ser sempre-escura: segue o tema (branca no claro, preta no escuro),
+  com borda var(--line). Motivo: a logo da marca troca por tema.
+- Logo Truth Commerce real no lugar do icone+nome (sidebar e topbar mobile):
+  public/logo-truth-preta.png (claro) e logo-truth-branca.png (escuro), trimadas com
+  sharp das originais do dono; troca por CSS (.logo-light/.logo-dark em globals.css).
+- Gates re-rodados: 6 provas (rock1/rock3 atualizadas para a spec nova) + tsc + 250
+  testes + npm run build verdes. QA visual do login nos dois temas ok.
+- Nota: o build reprovou 1x por EPERM na DLL do Prisma — causa: processos orfaos do
+  next dev do QA anterior segurando o arquivo; mortos (o robo de fotos do dono, que
+  roda nesta maquina, nao foi tocado).

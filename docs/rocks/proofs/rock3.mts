@@ -26,9 +26,11 @@ function* walk(dir: string): Generator<string> {
 const shell = strip(readFileSync("components/AppShell.tsx", "utf8"));
 const login = strip(readFileSync("app/login/page.tsx", "utf8"));
 
-// AppShell — sidebar editorial sempre-escura, item ativo pill, accent proprio da sidebar
+// AppShell — sidebar tokenizada (segue o tema), item ativo pill, accent proprio, logos por tema
 must("components/AppShell.tsx", shell, /--sidebar-bg/, "sidebar tokenizada");
 must("components/AppShell.tsx", shell, /--sidebar-accent/, "texto ativo em var(--sidebar-accent)");
+must("components/AppShell.tsx", shell, /logo-truth-preta\.png/, "logo preta (modo claro)");
+must("components/AppShell.tsx", shell, /logo-truth-branca\.png/, "logo branca (modo escuro)");
 // O pill tem que estar no item ativo: rounded-full a ate 300 chars de --sidebar-item-active
 let pillNoAtivo = false;
 for (let i = shell.indexOf("--sidebar-item-active"); i !== -1; i = shell.indexOf("--sidebar-item-active", i + 1)) {

@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { BarChart3, Bot, Boxes, Cable, FileSpreadsheet, FolderKanban, HelpCircle, KeyRound, LayoutDashboard, Link2, LogOut, Rocket, Search, Settings, Tags } from "lucide-react";
+import { BarChart3, Bot, Boxes, Cable, FileSpreadsheet, FolderKanban, HelpCircle, KeyRound, LayoutDashboard, Link2, LogOut, Search, Settings, Tags } from "lucide-react";
 import { ThemeToggle } from "@/components/ThemeToggle";
 
 type NavItem = { href: string; label: string; icon: typeof FolderKanban };
@@ -68,18 +68,11 @@ function SidebarContent() {
 
   return (
     <div className="flex h-full flex-col">
-      {/* Logo */}
-      <div className="mb-8 flex items-center gap-3 px-4 pt-6">
-        <div
-          className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full"
-          style={{ background: "var(--sidebar-accent)", color: "var(--sidebar-bg)" }}
-        >
-          <Rocket size={18} />
-        </div>
-        <div>
-          <p className="text-sm font-bold leading-tight" style={{ color: "var(--sidebar-text)" }}>Truth Commerce</p>
-          <p className="text-xs" style={{ color: "var(--sidebar-muted)" }}>Precificação ML</p>
-        </div>
+      {/* Marca — logo preta no claro, branca no escuro (classes logo-* em globals.css) */}
+      <div className="mb-8 px-4 pt-6">
+        <img src="/logo-truth-preta.png" alt="Truth Commerce" className="logo-light h-10 w-auto" />
+        <img src="/logo-truth-branca.png" alt="Truth Commerce" className="logo-dark h-10 w-auto" />
+        <p className="mt-2 text-xs" style={{ color: "var(--sidebar-muted)" }}>Precificação ML</p>
       </div>
 
       {/* Nav */}
@@ -102,7 +95,7 @@ function SidebarContent() {
       </nav>
 
       {/* Footer */}
-      <div className="border-t px-3 pb-4 pt-3" style={{ borderColor: "var(--sidebar-item-active)" }}>
+      <div className="border-t px-3 pb-4 pt-3" style={{ borderColor: "var(--line)" }}>
         <div className="space-y-0.5">
           {footerNav.map((item) => renderItem(item))}
         </div>
@@ -142,8 +135,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     <div className="min-h-screen" style={{ background: "var(--bg)" }}>
       {/* Sidebar desktop */}
       <aside
-        className="fixed inset-y-0 left-0 hidden w-56 lg:block"
-        style={{ background: "var(--sidebar-bg)" }}
+        className="fixed inset-y-0 left-0 hidden w-56 border-r lg:block"
+        style={{ background: "var(--sidebar-bg)", borderColor: "var(--line)" }}
       >
         <SidebarContent />
       </aside>
@@ -151,16 +144,11 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       {/* Mobile topbar */}
       <header
         className="sticky top-0 z-20 border-b px-4 py-3 lg:hidden"
-        style={{ background: "var(--sidebar-bg)", borderColor: "var(--sidebar-item-active)" }}
+        style={{ background: "var(--sidebar-bg)", borderColor: "var(--line)" }}
       >
         <div className="flex items-center gap-3">
-          <div
-            className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full"
-            style={{ background: "var(--sidebar-accent)", color: "var(--sidebar-bg)" }}
-          >
-            <Rocket size={14} />
-          </div>
-          <span className="shrink-0 text-sm font-bold" style={{ color: "var(--sidebar-text)" }}>Truth Commerce</span>
+          <img src="/logo-truth-preta.png" alt="Truth Commerce" className="logo-light h-7 w-auto shrink-0" />
+          <img src="/logo-truth-branca.png" alt="Truth Commerce" className="logo-dark h-7 w-auto shrink-0" />
           {/* min-w-0 é obrigatório para o item flex aceitar encolher; sem isso o overflow-x-auto
               não tem efeito e as pills estouram a largura do header em vez de rolar internamente */}
           <div className="ml-auto flex min-w-0 gap-1 overflow-x-auto">
