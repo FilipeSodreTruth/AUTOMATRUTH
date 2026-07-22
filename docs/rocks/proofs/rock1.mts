@@ -84,6 +84,9 @@ must("app/globals.css", globals, /--danger-ink:\s*#ffffff/i, "danger-ink #ffffff
 must("app/globals.css", globals, /--font-family:\s*var\(--font-sans\)/, "--font-family: var(--font-sans) (corpo em Inter)");
 must("app/globals.css", globals, /focus-ring[\s\S]{0,200}?var\(--accent\)/, ".focus-ring com cor var(--accent)");
 must("app/globals.css", globals, /\.logo-dark\s*\{\s*display:\s*none/, "classes .logo-* de troca de logo por tema");
+must("app/globals.css[light]", lightBlock, /color-scheme:\s*light/, "color-scheme light (controles nativos no tema)");
+must("app/globals.css[dark]", darkPart, /color-scheme:\s*dark/, "color-scheme dark (controles nativos no tema)");
+must("app/globals.css", globals, /accent-color:\s*var\(--accent\)/, "accent-color nos checkbox/radio nativos");
 must("app/globals.css", globals, /\[data-theme="dark"\]\s*\.logo-light\s*\{\s*display:\s*none/, "logo-light escondida no escuro");
 for (const m of globals.matchAll(/--glow:\s*([^;]+);/g)) {
   if (m[1].trim() !== "none") fails.push(`app/globals.css: --glow deve ser none, achou "${m[1].trim()}"`);

@@ -147,13 +147,13 @@ export function TextEditModal({
   const photoDisabledReason = !photoCandidate
     ? "Vincule um anuncio antes de criar foto no GPT."
     : photoImageUrls.length === 0
-      ? "O anuncio vinculado nao tem fotos disponiveis."
+      ? "O anúncio vinculado não tem fotos disponíveis."
       : !draft.descriptionHtml.trim()
-        ? "Gere ou salve a descricao antes de criar foto no GPT."
+        ? "Gere ou salve a descrição antes de criar foto no GPT."
         : "";
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4" style={{ background: "var(--overlay)" }}>
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4" style={{ background: "var(--overlay)" }} role="dialog" aria-modal="true" aria-label={product.originalName}>
       <div className="max-h-[92vh] w-full max-w-4xl overflow-hidden rounded-card border shadow-xl" style={{ borderColor: "var(--line)", background: "var(--panel)" }}>
         <div className="flex items-center justify-between border-b px-5 py-4" style={{ borderColor: "var(--line)" }}>
           <h3 className="text-lg font-semibold" style={{ color: "var(--ink)" }}>{product.originalName}</h3>

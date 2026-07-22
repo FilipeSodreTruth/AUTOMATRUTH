@@ -1,10 +1,12 @@
 "use client";
 
-import { useState } from "react";
+import { useCallback, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Check, Loader2, Pencil, Wand2, X } from "lucide-react";
 import { Panel } from "@/components/hud";
 import { Button, Textarea } from "@/components/ui";
+import { ConfirmDialog } from "@/components/ConfirmDialog";
+import { useDialogA11y } from "@/components/useDialogA11y";
 
 // Painel de geracao e edicao de texto dentro da pagina do produto.
 // "Gerar descricao" usa o mesmo prompt do lote, so para este produto, e marca
@@ -50,6 +52,15 @@ export function ProductAiPanel({
   const [saving, setSaving] = useState(false);
   const [adjusting, setAdjusting] = useState(false);
   const [message, setMessage] = useState<{ type: "success" | "error"; text: string } | null>(null);
+  // Baseline do texto salvo: fechar com edicao nao salva pede confirmacao.
+  const [baseline, setBaseline] = useState({ t: initialTitleSeo, d: htmlToPlainText(initialDescriptionHtml) });
+  const [discardOpen, setDiscardOpen] = useState(false);
+  const dirty = titleSeo !== baseline.t || descriptionText !== baseline.d || instruction.trim() !== "";
+  const requestClose = useCallback(() => {
+    if (dirty) setDiscardOpen(true);
+    else setModalOpen(false);
+  }, [dirty]);
+  const modalRef = useDialogA11y(modalOpen && !discardOpen, requestClose);
 
   const hasText = Boolean(titleSeo.trim() || descriptionText.trim());
 
@@ -92,6 +103,7 @@ export function ProductAiPanel({
     }
     setStatus("ai_generated");
     setMessage({ type: "success", text: "Texto salvo." });
+    setBaseline({ t: titleSeo, d: descriptionText });
     router.refresh();
   }
 
@@ -172,14 +184,14 @@ export function ProductAiPanel({
       )}
 
       {modalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4" style={{ background: "var(--overlay)" }}>
-          <div className="flex h-[90vh] w-full max-w-[1400px] flex-col overflow-hidden rounded-card shadow-xl" style={{ background: "var(--panel)" }}>
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4" style={{ background: "var(--overlay)" }} role="dialog" aria-modal="true" aria-label="Editar texto do produto">
+          <div ref={modalRef} className="flex h-[90vh] w-full max-w-[1400px] flex-col overflow-hidden rounded-card shadow-xl" style={{ background: "var(--panel)" }}>
             <div className="flex items-center justify-between border-b px-5 py-4" style={{ borderColor: "var(--line)" }}>
               <h3 className="text-lg font-semibold" style={{ color: "var(--ink)" }}>Editar texto do produto</h3>
               <button
-                className="inline-flex h-9 w-9 items-center justify-center rounded-full border hover:bg-[color:var(--line)]"
+                className="focus-ring inline-flex h-9 w-9 items-center justify-center rounded-full border hover:bg-[color:var(--line)]"
                 style={{ borderColor: "var(--line)", color: "var(--ink)" }}
-                onClick={() => setModalOpen(false)}
+                onClick={requestClose}
                 aria-label="Fechar modal"
               >
                 <X size={18} />
@@ -260,11 +272,11 @@ export function ProductAiPanel({
                     {adjusting ? "Ajustando..." : "Aplicar ajuste"}
                   </Button>
                   {hasText && (
-                    <Button variant="secondary" onClick={approve}>
+                    <Button variant="secondary" onClick={approve} data-hotkey="aprovar" title="Atalho: tecla A">
                       <Check size={16} /> Aprovar texto
                     </Button>
                   )}
-                  <Button variant="secondary" onClick={() => setModalOpen(false)}>Fechar</Button>
+                  <Button variant="secondary" onClick={requestClose}>Fechar</Button>
                 </div>
                 {message && (
                   <p className="mt-3 text-sm font-medium" style={{ color: message.type === "error" ? "var(--danger)" : "var(--ok)" }}>{message.text}</p>
@@ -309,6 +321,21 @@ export function ProductAiPanel({
           </div>
         </div>
       )}
+      <ConfirmDialog
+        open={discardOpen}
+        title="Descartar alterações não salvas?"
+        description="O título e a descrição voltam ao último texto salvo."
+        confirmLabel="Descartar alterações"
+        cancelLabel="Continuar editando"
+        onConfirm={() => {
+          setTitleSeo(baseline.t);
+          setDescriptionText(baseline.d);
+          setInstruction("");
+          setDiscardOpen(false);
+          setModalOpen(false);
+        }}
+        onCancel={() => setDiscardOpen(false)}
+      />
     </Panel>
   );
 }

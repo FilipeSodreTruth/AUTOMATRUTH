@@ -245,3 +245,32 @@ mantido como assinatura (decisao do dono):
 - Provas ajustadas junto com a semantica: rock5 ancora em aria-selected (era
   aria-current), rock6 aceita LinkButton como CTA pill. Gates: 7 provas + tsc +
   250 testes + npm run build verdes.
+
+## Rodada critique 2 (2026-07-22, score 28 -> 32/40, backlog fechado pelo dono)
+
+Snapshot: .impeccable/critique/2026-07-22T16-35-09Z__app.md. Decisoes do dono: corrigir
+tudo; KPI sai do serif (vai para Inter tabular); atalho A de aprovar. Entregue:
+
+- [P1] Modal de edicao de texto (ProductAiPanel): role=dialog + focus trap (hook novo
+  components/useDialogA11y.ts) + Esc; fechar com edicao nao salva pede confirmacao
+  (ConfirmDialog "Descartar alteracoes?") e restaura o baseline. Atalhos globais da
+  revisao agora IGNORAM teclas com qualquer [role=dialog] aberto (nao perde mais texto
+  navegando com as setas). TextEditModal ganhou role=dialog/aria-modal.
+- [P1] Ajuda aterrissa aberta: CollapsibleSection ganhou hashId (abre por location.hash
+  + hashchange); /ajuda passa hashId por secao.
+- [P2] color-scheme por tema + accent-color nos checkbox/radio nativos (globals.css) —
+  fim do checkbox azul default no escuro.
+- [P2] Lote de textos: mensagem com contagem e estimativa pelo rate limit (~2,5/min)
+  em vez de texto estatico.
+- [P2] KPI: StatTile em Inter semibold tabular-nums; CountUp virou render direto (API
+  preservada, animacao morta). Trilha de etapas unificada: WorklistHeader usa o mesmo
+  StageTrack do dashboard.
+- [P3] Login: autoFocus no e-mail + "Esqueceu a senha? Peca ao administrador" (fim do
+  dead-end) + aria-live no erro.
+- Atalho A aprova o texto da aba ativa (data-hotkey nos botoes Aprovar texto; guarda de
+  digitacao/dialog; documentado em /ajuda). R ficou de fora de proposito: rejeicao e
+  por-imagem e exige motivo digitado — atalho cego seria perigoso.
+- Acentos: +edicao/edicoes no codemod e no harness; strings de ternario do TextEditModal
+  corrigidas a mao (fora do alcance do harness, limitacao registrada).
+- Harnesses sincronizados: rock1 (color-scheme/accent-color), rock2 (StatTile
+  tabular-nums). Gates: 7 provas + tsc + 250 testes + build verdes.

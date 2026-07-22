@@ -3,8 +3,9 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
-import { Check, ChevronRight, FileSpreadsheet, Image as ImageIcon, MoreHorizontal, Wand2 } from "lucide-react";
+import { FileSpreadsheet, Image as ImageIcon, MoreHorizontal, Wand2 } from "lucide-react";
 import { Button, LinkButton } from "@/components/ui";
+import { StageTrack } from "@/components/dashboard/StageTrack";
 import type { WorkflowStageResult } from "@/lib/workflow-stage";
 
 // Cabecalho da worklist: barra de progresso + frase da etapa atual, botao
@@ -34,9 +35,15 @@ export function WorklistHeader({
   }, [menuOpen]);
 
   // Geracao de titulos/descricoes em lote — copiado de WorkflowActions.tsx:18-30.
+  // O rate limit da OpenAI da ~2,5 produtos/min: avisa a duracao esperada em vez
+  // de deixar o operador olhando uma mensagem estatica achando que travou.
   async function generateAll() {
     setLoading(true);
-    setMessage("Gerando títulos e descrições em lote...");
+    const minutos = Math.max(1, Math.ceil(readyForAi / 2.5));
+    setMessage(
+      `Gerando títulos e descrições de ${readyForAi} ${readyForAi === 1 ? "produto" : "produtos"}... ` +
+        `isso leva cerca de ${minutos} ${minutos === 1 ? "minuto" : "minutos"}. Você pode continuar navegando.`
+    );
     try {
       const response = await fetch("/api/products/generate-all", { method: "POST" });
       if (!response.ok) {
@@ -64,19 +71,8 @@ export function WorklistHeader({
 
   return (
     <div className="mb-6 rounded-card border p-5 shadow-soft" style={{ borderColor: "var(--line)", background: "var(--panel)" }}>
-      <div className="flex flex-wrap items-center gap-2">
-        {stage.steps.map((s, i) => (
-          <span key={s.id} className="flex items-center gap-2">
-            {i > 0 && <ChevronRight size={12} style={{ color: "var(--muted)" }} aria-hidden />}
-            <span
-              className="inline-flex items-center gap-1 text-xs font-semibold"
-              style={{ color: s.state === "current" ? "var(--green-text)" : s.state === "done" ? "var(--ok)" : "var(--muted)" }}
-            >
-              {s.state === "done" && <Check size={12} aria-hidden />}{s.label}
-            </span>
-          </span>
-        ))}
-      </div>
+      {/* Mesma trilha de etapas do dashboard: uma gramatica so para o fluxo. */}
+      <StageTrack steps={stage.steps} />
       <div className="mt-3 h-2 w-full overflow-hidden rounded-full" style={{ background: "var(--line)" }}>
         <div className="h-full rounded-full transition-all" style={{ width: `${pct}%`, background: "var(--neon)" }} />
       </div>

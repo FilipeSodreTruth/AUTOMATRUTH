@@ -46,7 +46,7 @@ export default async function AjudaPage() {
       <div className="space-y-3">
         {HELP_SECTIONS.map((s, i) => (
           <div key={s.id} id={s.id} className="scroll-mt-6">
-            <CollapsibleSection title={s.title} step={i + 1} defaultOpen={false}>
+            <CollapsibleSection title={s.title} step={i + 1} defaultOpen={false} hashId={s.id}>
               <p className="text-sm" style={{ color: "var(--ink)" }}>{s.intro}</p>
               {s.steps && (
                 <ol className="list-decimal space-y-1 pl-5 text-sm" style={{ color: "var(--ink)" }}>

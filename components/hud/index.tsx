@@ -1,6 +1,5 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
 import { cn } from "@/lib/utils";
 import { scoreTone, sparklinePoints, type Tone } from "@/lib/hud";
 
@@ -30,24 +29,11 @@ export function Panel({
   );
 }
 
-// CountUp: numero que sobe. Respeita reduced-motion (mostra o valor final direto).
-export function CountUp({ value, duration = 900, className }: { value: number; duration?: number; className?: string }) {
-  const [display, setDisplay] = useState(0);
-  const raf = useRef<number | null>(null);
-  useEffect(() => {
-    const reduce = typeof window !== "undefined" && window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
-    if (reduce) { setDisplay(value); return; }
-    const start = performance.now();
-    const from = 0;
-    const tick = (now: number) => {
-      const p = Math.min(1, (now - start) / duration);
-      setDisplay(Math.round(from + (value - from) * p));
-      if (p < 1) raf.current = requestAnimationFrame(tick);
-    };
-    raf.current = requestAnimationFrame(tick);
-    return () => { if (raf.current) cancelAnimationFrame(raf.current); };
-  }, [value, duration]);
-  return <span className={className}>{display.toLocaleString("pt-BR")}</span>;
+// CountUp: hoje renderiza o valor direto, formatado. A animacao de contagem
+// morreu (registro de produto: motion transmite estado, nao decoracao; e o
+// numero "dancava" de largura). API preservada para os consumidores.
+export function CountUp({ value, className }: { value: number; duration?: number; className?: string }) {
+  return <span className={className}>{value.toLocaleString("pt-BR")}</span>;
 }
 
 // Sparkline: mini grafico a partir de number[].
@@ -69,7 +55,7 @@ export function StatTile({
     <Panel variant={showcase ? "showcase" : "flat"} className={cn("p-4", showcase && "hud-rise", className)}>
       <p className="font-sans text-[11px] uppercase tracking-[.14em]" style={{ color: "var(--muted)" }}>{label}</p>
       <div
-        className="mt-1.5 font-serif text-3xl leading-none"
+        className="mt-1.5 text-3xl font-semibold leading-none tabular-nums"
         style={{ color: accent ? "var(--green-text)" : "var(--ink)" }}
       >
         {value}

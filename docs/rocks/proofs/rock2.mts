@@ -59,7 +59,7 @@ mustNot("components/hud/index.tsx", hud, /◢/, "prefixo do Kicker");
 mustNot("components/hud/index.tsx", hud, /var\(--glow\)|var\(--neon\)/, "token HUD");
 mustNot("components/hud/index.tsx", hud, /font-mono/, "tipografia mono HUD");
 mustNot("components/hud/index.tsx", hud, /textShadow/, "textShadow de glow");
-must("components/hud/index.tsx", slice(hud, "StatTile"), /font-serif/, "StatTile valor em serif");
+must("components/hud/index.tsx", slice(hud, "StatTile"), /tabular-nums/, "StatTile valor em Inter tabular (registro product: sem display font em dado)");
 must("components/hud/index.tsx", slice(hud, "Panel"), /rounded-(card|\[18px\])/, "Panel raio 18px");
 const chip = slice(hud, "Chip");
 must("components/hud/index.tsx", chip, /color-mix/, "Chip via color-mix");

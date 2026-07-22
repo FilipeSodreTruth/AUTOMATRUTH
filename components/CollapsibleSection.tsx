@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { ChevronDown } from "lucide-react";
 import { Panel } from "@/components/hud";
 import { cn } from "@/lib/utils";
@@ -19,6 +19,7 @@ export function CollapsibleSection({
   status,
   summary,
   defaultOpen = false,
+  hashId,
   children
 }: {
   title: string;
@@ -26,10 +27,23 @@ export function CollapsibleSection({
   status?: SectionStatus;
   summary?: React.ReactNode;
   defaultOpen?: boolean;
+  // Ancora de URL: quando location.hash === `#${hashId}`, a secao abre sozinha
+  // (o "?" contextual aponta para ca — ajuda que aterrissa fechada nao ajuda).
+  hashId?: string;
   children: React.ReactNode;
 }) {
   const [open, setOpen] = useState(defaultOpen);
   const bodyId = `sec-${title.replace(/\s+/g, "-").toLowerCase()}`;
+
+  useEffect(() => {
+    if (!hashId) return;
+    const abrirPeloHash = () => {
+      if (window.location.hash === `#${hashId}`) setOpen(true);
+    };
+    abrirPeloHash();
+    window.addEventListener("hashchange", abrirPeloHash);
+    return () => window.removeEventListener("hashchange", abrirPeloHash);
+  }, [hashId]);
 
   return (
     <Panel variant="flat" className="p-0">

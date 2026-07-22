@@ -53,13 +53,23 @@ export function ProductReviewTabs({
     { key: "imagens", label: "Imagens", done: status.images }
   ];
 
-  // Atalhos globais da revisao.
+  // Atalhos globais da revisao. Com QUALQUER dialog aberto, nenhum atalho vale —
+  // navegar com um modal de edicao aberto perderia texto nao salvo.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.ctrlKey || e.metaKey || e.altKey) return;
       if (isTypingTarget(e.target)) return;
+      if (document.querySelector('[role="dialog"]')) return;
       if (e.key === "1" || e.key === "2" || e.key === "3") {
         setStage(STAGES[Number(e.key) - 1]);
+        return;
+      }
+      // A: aprovar o texto da aba ativa (botao marcado com data-hotkey).
+      if (e.key === "a" || e.key === "A") {
+        const alvo = document
+          .getElementById(`painel-${stage}`)
+          ?.querySelector<HTMLElement>('[data-hotkey="aprovar"]');
+        if (alvo && alvo.offsetParent !== null && !alvo.hasAttribute("disabled")) alvo.click();
         return;
       }
       // Setas com foco dentro da tablist pertencem ao padrao ARIA (abaixo).
@@ -69,7 +79,7 @@ export function ProductReviewTabs({
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [prevHref, nextHref, router]);
+  }, [prevHref, nextHref, router, stage]);
 
   // Padrao ARIA tablist: setas circulam as abas quando o foco esta nelas.
   const onTablistKey = (e: React.KeyboardEvent) => {

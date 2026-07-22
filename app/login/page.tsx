@@ -62,6 +62,7 @@ function LoginForm() {
             className="mb-4"
             type="email"
             autoComplete="email"
+            autoFocus
             value={email}
             onChange={(event) => setEmail(event.target.value)}
             required
@@ -78,7 +79,10 @@ function LoginForm() {
           <Button type="submit" disabled={loading} className="w-full">
             {loading ? "Entrando..." : "Entrar"}
           </Button>
-          {error && <p className="mt-3 text-sm font-medium" style={{ color: "var(--danger)" }}>{error}</p>}
+          {error && <p role="status" aria-live="polite" className="mt-3 text-sm font-medium" style={{ color: "var(--danger)" }}>{error}</p>}
+          <p className="mt-4 text-xs" style={{ color: "var(--muted)" }}>
+            Esqueceu a senha? Peça ao administrador da sua equipe para redefinir.
+          </p>
         </form>
       </Panel>
     </div>

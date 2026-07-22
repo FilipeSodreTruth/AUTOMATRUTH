@@ -136,13 +136,13 @@ export function AiPreviewPanel({ productId, ai }: { productId: string; ai?: AiGe
         <div className="flex flex-wrap gap-2">
           <Button variant="secondary" onClick={saveManual} disabled={loadingAction !== null || !hasGeneratedText}>
             {loadingAction === "manual" ? <Loader2 size={16} className="animate-spin" /> : <Save size={16} />}
-            Salvar edicao manual
+            Salvar edição manual
           </Button>
           <Button onClick={generate} disabled={loadingAction !== null}>
             {loadingAction === "generate" ? <Loader2 size={16} className="animate-spin" /> : hasGeneratedText ? <Wand2 size={16} /> : <Send size={16} />}
             {loadingAction === "generate" ? "Processando..." : hasGeneratedText ? "Aplicar ajuste" : "Gerar texto"}
           </Button>
-          <Button variant="secondary" onClick={approve} disabled={!hasGeneratedText || loadingAction !== null}>
+          <Button variant="secondary" onClick={approve} disabled={!hasGeneratedText || loadingAction !== null} data-hotkey="aprovar" title="Atalho: tecla A">
             {loadingAction === "approve" ? <Loader2 size={16} className="animate-spin" /> : <Check size={16} />} Aprovar texto
           </Button>
         </div>
