@@ -91,22 +91,22 @@ export function AiPreviewPanel({ productId, ai }: { productId: string; ai?: AiGe
         <Button variant="secondary" onClick={() => navigator.clipboard.writeText(title)} disabled={!title}><Copy size={16} /> Copiar titulo</Button>
         <Button variant="secondary" onClick={() => navigator.clipboard.writeText(html)} disabled={!html}><Copy size={16} /> Copiar HTML</Button>
       </div>
-      <div className="rounded-md border border-slate-200 bg-slate-50 p-4">
-        <label className="text-xs font-semibold uppercase text-slate-500" htmlFor="manual-ai-title">Titulo SEO</label>
+      <div className="rounded-md border border-[color:var(--line)] bg-[color:var(--panel-inset)] p-4">
+        <label className="text-xs font-semibold uppercase text-[color:var(--muted)]" htmlFor="manual-ai-title">Titulo SEO</label>
         <Input
           id="manual-ai-title"
-          className="mt-2 h-11 bg-white text-base font-semibold"
+          className="mt-2 h-11 bg-[color:var(--panel)] text-base font-semibold"
           value={manualTitle}
           onChange={(event) => setManualTitle(event.target.value)}
           placeholder="Aguardando geracao"
         />
-        <p className={titleWarning ? "mt-2 text-sm font-medium text-amber-700" : "mt-2 text-sm text-slate-500"}>{charCount} caracteres {titleWarning ? "· fora da faixa recomendada de 55 a 60" : ""}</p>
+        <p className={titleWarning ? "mt-2 text-sm font-medium text-[color:var(--warn)]" : "mt-2 text-sm text-[color:var(--muted)]"}>{charCount} caracteres {titleWarning ? "· fora da faixa recomendada de 55 a 60" : ""}</p>
       </div>
       <div className="mt-4 flex gap-2">
         <Button variant={tab === "preview" ? "primary" : "secondary"} onClick={() => setTab("preview")}>Previa</Button>
         <Button variant={tab === "code" ? "primary" : "secondary"} onClick={() => setTab("code")}>HTML</Button>
       </div>
-      <div className="mt-3 rounded-md border border-slate-200 bg-white p-4">
+      <div className="mt-3 rounded-md border border-[color:var(--line)] bg-[color:var(--panel)] p-4">
         {tab === "preview" ? (
           <Textarea
             className="min-h-[360px] w-full resize-y border-0 p-0 text-sm leading-6 shadow-none focus:ring-0"
@@ -115,7 +115,7 @@ export function AiPreviewPanel({ productId, ai }: { productId: string; ai?: AiGe
             placeholder="Sem descricao gerada."
           />
         ) : (
-          <pre className="whitespace-pre-wrap text-xs text-slate-700">{html || "Sem HTML gerado."}</pre>
+          <pre className="whitespace-pre-wrap text-xs text-[color:var(--muted)]">{html || "Sem HTML gerado."}</pre>
         )}
       </div>
       <div className="mt-4 grid gap-3">
@@ -147,12 +147,12 @@ export function AiPreviewPanel({ productId, ai }: { productId: string; ai?: AiGe
           </Button>
         </div>
         {message && (
-          <div className="flex items-center gap-2 rounded-md bg-blue-50 px-3 py-2 text-sm font-medium text-blue-800">
+          <div className="flex items-center gap-2 rounded-md bg-[color:color-mix(in_srgb,var(--info)_12%,transparent)] px-3 py-2 text-sm font-medium text-[color:var(--info)]">
             {loadingAction && <Loader2 size={15} className="animate-spin" />}
             {message}
           </div>
         )}
-        {error && <p className="rounded-md bg-red-50 px-3 py-2 text-sm font-medium text-red-800">{error}</p>}
+        {error && <p className="rounded-md bg-[color:color-mix(in_srgb,var(--danger)_12%,transparent)] px-3 py-2 text-sm font-medium text-[color:var(--danger)]">{error}</p>}
       </div>
     </Card>
   );

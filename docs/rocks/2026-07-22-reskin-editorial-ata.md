@@ -120,7 +120,26 @@ todos minor com desfecho estacionar (→ issues.md):
 - Rocks restantes: ROCK-4..6 ON TRACK
 - Headlines: nenhuma
 - To-dos: nenhum
-- Commit: <preencher-r3>
+- Commit: fd0136ae72d37c6a178ac9dd9699463c14ba4868
+
+### ROCK-4 — Cor fora-da-lei
+- ROCK_BASE_SHA: fd0136ae72d37c6a178ac9dd9699463c14ba4868 · sessão: 019f89df-3075-75d3-86d4-2843dd0a9ae0 · execução 9/20
+- Segue: zero cor fora do sistema de tokens em app/ e components/, prova verde.
+- Diff: 29 arquivos, ~104+/102- (todos da work-list embutida no brief; leitura das linhas alteradas feita — trocas 1:1 semanticamente corretas) + docs/rocks (Visionary) + .gitignore (allowlist, fora do commit)
+- Escopo: ok (todos os 29 na work-list)
+- Padrões: ok (#000 sobre accent → --accent-ink; status → color-mix dos tons; overlay → --overlay)
+- Prova (rodada por mim, nesta mensagem):
+  ```
+  $ npx tsx docs/rocks/proofs/rock4.mts && npx tsc --noEmit && npm test
+  ROCK-4 prova verde.
+  Tests 250 passed (250)
+  EXIT=0
+  ```
+- Veredito: DONE
+- Rocks restantes: ROCK-5..6 ON TRACK
+- Headlines: nenhuma
+- To-dos: nenhum
+- Commit: <preencher-r4>
 
 ## Conclude
 

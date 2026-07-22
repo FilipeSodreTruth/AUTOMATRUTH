@@ -59,7 +59,7 @@ export function ProductReviewTabs({
               className="inline-flex items-center gap-2 rounded-[10px] border px-4 py-2 text-sm font-medium transition-colors"
               style={
                 active
-                  ? { borderColor: "var(--neon)", background: "var(--neon)", color: "#000" }
+                  ? { borderColor: "var(--neon)", background: "var(--neon)", color: "var(--accent-ink)" }
                   : { borderColor: "var(--line)", background: "var(--panel)", color: "var(--muted)" }
               }
             >
@@ -67,7 +67,7 @@ export function ProductReviewTabs({
                 className="flex h-5 w-5 items-center justify-center rounded-full text-xs font-bold"
                 style={
                   active
-                    ? { background: "#000", color: "var(--neon)" }
+                    ? { background: "var(--accent-ink)", color: "var(--accent)" }
                     : tab.done
                       ? { background: "color-mix(in srgb, var(--ok) 20%, transparent)", color: "var(--ok)" }
                       : { background: "color-mix(in srgb, var(--line) 70%, transparent)", color: "var(--muted)" }

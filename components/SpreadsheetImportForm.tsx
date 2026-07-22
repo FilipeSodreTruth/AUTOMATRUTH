@@ -210,11 +210,11 @@ export function SpreadsheetImportForm({ projectId }: { projectId?: string }) {
       onDrop={onDrop}
     >
       {dragActive && (
-        <div className="pointer-events-none fixed inset-0 z-50 flex items-center justify-center bg-black/60">
-          <div className="rounded-xl border-2 border-dashed border-white bg-black/80 px-10 py-8 text-center text-white">
+        <div className="pointer-events-none fixed inset-0 z-50 flex items-center justify-center" style={{ background: "var(--overlay)" }}>
+          <div className="rounded-xl border-2 border-dashed border-[color:var(--sidebar-text)] bg-[color:var(--sidebar-bg)] px-10 py-8 text-center text-[color:var(--sidebar-text)]">
             <Upload className="mx-auto mb-2" size={28} />
             <p className="text-lg font-semibold">Solte a planilha aqui</p>
-            <p className="mt-1 text-sm text-white/70">CSV ou texto separado por tabulacao</p>
+            <p className="mt-1 text-sm text-[color:var(--sidebar-muted)]">CSV ou texto separado por tabulacao</p>
           </div>
         </div>
       )}

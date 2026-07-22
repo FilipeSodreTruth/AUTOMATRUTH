@@ -34,24 +34,24 @@ export function SeoTitlePanel({ productId }: { productId: string }) {
     };
   }, [productId]);
 
-  if (loading) return <Shell><p className="text-sm text-slate-500">Carregando SEO do titulo...</p></Shell>;
-  if (error || !data) return <Shell><p className="text-sm text-amber-700">{error || "Sem dados."}</p></Shell>;
+  if (loading) return <Shell><p className="text-sm text-[color:var(--muted)]">Carregando SEO do titulo...</p></Shell>;
+  if (error || !data) return <Shell><p className="text-sm text-[color:var(--warn)]">{error || "Sem dados."}</p></Shell>;
   if (!data.hasCategory) {
-    return <Shell><p className="text-sm text-slate-500">Confirme um anuncio do Mercado Livre para ver as buscas da categoria.</p></Shell>;
+    return <Shell><p className="text-sm text-[color:var(--muted)]">Confirme um anuncio do Mercado Livre para ver as buscas da categoria.</p></Shell>;
   }
 
   const covered = data.trends.filter((t) => t.present).length;
 
   return (
     <Shell>
-      <div className="rounded-md bg-slate-50 px-3 py-2 text-xs">
-        <span className="text-slate-500">Titulo atual ({data.titleLength}/60):</span> <span className="font-medium text-slate-800">{data.currentTitle || "(sem titulo)"}</span>
+      <div className="rounded-md bg-[color:var(--panel-inset)] px-3 py-2 text-xs">
+        <span className="text-[color:var(--muted)]">Titulo atual ({data.titleLength}/60):</span> <span className="font-medium text-[color:var(--ink)]">{data.currentTitle || "(sem titulo)"}</span>
       </div>
 
       {data.keyAttributes.length > 0 && (
         <div>
-          <div className="mb-1.5 flex items-center gap-2 text-sm font-semibold text-slate-800">
-            <Tag size={14} className="text-slate-500" /> Atributos no titulo
+          <div className="mb-1.5 flex items-center gap-2 text-sm font-semibold text-[color:var(--ink)]">
+            <Tag size={14} className="text-[color:var(--muted)]" /> Atributos no titulo
           </div>
           <div className="flex flex-wrap gap-1.5">
             {data.keyAttributes.map((attr) => (
@@ -62,9 +62,9 @@ export function SeoTitlePanel({ productId }: { productId: string }) {
       )}
 
       <div>
-        <div className="mb-1.5 flex items-center gap-2 text-sm font-semibold text-slate-800">
-          <Search size={14} className="text-slate-500" /> Buscas em alta na categoria
-          <span className="font-normal text-slate-400">· {covered}/{data.trends.length} no seu titulo</span>
+        <div className="mb-1.5 flex items-center gap-2 text-sm font-semibold text-[color:var(--ink)]">
+          <Search size={14} className="text-[color:var(--muted)]" /> Buscas em alta na categoria
+          <span className="font-normal text-[color:var(--muted)]">· {covered}/{data.trends.length} no seu titulo</span>
         </div>
         {data.trends.length > 0 ? (
           <div className="flex flex-wrap gap-1.5">
@@ -73,12 +73,12 @@ export function SeoTitlePanel({ productId }: { productId: string }) {
             ))}
           </div>
         ) : (
-          <p className="text-xs text-slate-500">Sem termos em alta para esta categoria.</p>
+          <p className="text-xs text-[color:var(--muted)]">Sem termos em alta para esta categoria.</p>
         )}
       </div>
 
       {data.suggestions.length > 0 && (
-        <p className="rounded-md bg-emerald-50 px-3 py-2 text-xs text-emerald-800">
+        <p className="rounded-md bg-[color:color-mix(in_srgb,var(--ok)_12%,transparent)] px-3 py-2 text-xs text-[color:var(--ok)]">
           Considere incluir no titulo: <b>{data.suggestions.join(", ")}</b> (sem repetir nem ultrapassar 60 caracteres).
         </p>
       )}
@@ -88,7 +88,7 @@ export function SeoTitlePanel({ productId }: { productId: string }) {
 
 function Shell({ children }: { children: React.ReactNode }) {
   return (
-    <section className="space-y-3 rounded-lg border border-slate-200 bg-white p-4">
+    <section className="space-y-3 rounded-lg border border-[color:var(--line)] bg-[color:var(--panel)] p-4">
       <h2 className="text-base font-semibold">SEO do titulo (Mercado Livre)</h2>
       {children}
     </section>
@@ -99,7 +99,9 @@ function Chip({ label, present }: { label: string; present: boolean }) {
   return (
     <span
       className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-medium ${
-        present ? "bg-emerald-50 text-emerald-700" : "bg-slate-100 text-slate-500"
+        present
+          ? "bg-[color:color-mix(in_srgb,var(--ok)_12%,transparent)] text-[color:var(--ok)]"
+          : "bg-[color:var(--panel-inset)] text-[color:var(--muted)]"
       }`}
     >
       {present && <Check size={11} />}

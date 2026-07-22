@@ -43,7 +43,7 @@ export function CollapsibleSection({
         {step != null && (
           <span
             className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-xs font-bold"
-            style={{ background: "var(--neon)", color: "#000" }}
+          style={{ background: "var(--neon)", color: "var(--accent-ink)" }}
           >
             {step}
           </span>

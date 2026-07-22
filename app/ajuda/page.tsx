@@ -31,7 +31,7 @@ export default async function AjudaPage() {
             >
               <span
                 className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-xs font-bold"
-                style={{ background: "var(--neon)", color: "#000" }}
+              style={{ background: "var(--neon)", color: "var(--accent-ink)" }}
               >
                 {i + 1}
               </span>

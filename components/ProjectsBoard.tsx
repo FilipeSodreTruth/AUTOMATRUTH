@@ -305,7 +305,7 @@ export function ProjectsBoard({
       {connCard && (
         <div
           className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto p-4 sm:p-8"
-          style={{ background: "rgba(0,0,0,.55)" }}
+          style={{ background: "var(--overlay)" }}
           onClick={() => setConnCard(null)}
         >
           <div className="w-full max-w-2xl" onClick={(event) => event.stopPropagation()}>

@@ -172,7 +172,7 @@ export function ProductAiPanel({
       )}
 
       {modalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4" style={{ background: "rgba(0,0,0,.6)" }}>
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4" style={{ background: "var(--overlay)" }}>
           <div className="flex h-[90vh] w-full max-w-[1400px] flex-col overflow-hidden rounded-lg shadow-xl" style={{ background: "var(--panel)" }}>
             <div className="flex items-center justify-between border-b px-5 py-4" style={{ borderColor: "var(--line)" }}>
               <h3 className="text-lg font-semibold" style={{ color: "var(--ink)" }}>Editar texto do produto</h3>
@@ -243,7 +243,7 @@ export function ProductAiPanel({
                       className="rounded-full border px-3 py-1 text-xs font-medium transition"
                       style={
                         adjustScope === value
-                          ? { background: "var(--neon)", borderColor: "var(--neon)", color: "#000" }
+                          ? { background: "var(--neon)", borderColor: "var(--neon)", color: "var(--accent-ink)" }
                           : { borderColor: "var(--line)", color: "var(--muted)" }
                       }
                     >

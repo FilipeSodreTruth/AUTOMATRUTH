@@ -110,7 +110,7 @@ export function OlistApiExportButton() {
       <div className="flex flex-col items-end gap-1">
         <a
           href="/api/olist/oauth/start"
-          className="inline-flex h-10 items-center gap-2 rounded-md border border-amber-300 bg-amber-50 px-4 text-sm font-medium text-amber-900 hover:bg-amber-100"
+          className="inline-flex h-10 items-center gap-2 rounded-md border border-[color:var(--warn)] bg-[color:color-mix(in_srgb,var(--warn)_12%,transparent)] px-4 text-sm font-medium text-[color:var(--warn)] hover:bg-[color:color-mix(in_srgb,var(--warn)_18%,transparent)]"
         >
           <Send size={15} /> Conectar Olist para enviar direto
         </a>

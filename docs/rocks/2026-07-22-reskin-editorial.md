@@ -244,13 +244,13 @@ por design.
 - Sandbox: workspace-write
 - Classe de prova: não-regressão (contagem → 0)
 - Prova: `npx tsx docs/rocks/proofs/rock4.mts && npx tsc --noEmit && npm test`
-- Estado pré-build: <preencher no dispatch>
+- Estado pré-build: `ROCK-4 NOT DONE — 105 ocorrencia(s): app\ajuda\page.tsx:34: literal de cor -> style={{ background: "var(--neon)", color: "#000" }}` · exit 1
 - GWC:
   - Get: harness aponta cada ocorrência; equivalências: superfícies → tokens, status →
     tons de Chip/`color-mix`, overlay → `--overlay`.
   - Want: mapeamento mecânico cor→token; contagem verificável.
   - Capacity: >5 arquivos, diffs unitários; prova <2min. Exceção declarada.
-- ROCK_BASE_SHA: <preencher no dispatch>
+- ROCK_BASE_SHA: fd0136ae72d37c6a178ac9dd9699463c14ba4868
 
 ### ROCK-5 — Varredura editorial dos componentes
 - Dono: Codex

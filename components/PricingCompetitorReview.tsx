@@ -111,7 +111,7 @@ export function PricingCompetitorReview({
       </button>
 
       {open && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4" style={{ background: "var(--overlay)" }}>
           <div className="flex max-h-[88vh] w-full max-w-6xl flex-col rounded-lg border shadow-xl" style={{ borderColor: "var(--line)", background: "var(--panel)" }}>
             <div className="flex items-start gap-4 border-b p-4" style={{ borderColor: "var(--line)" }}>
               <div className="min-w-0 flex-1">

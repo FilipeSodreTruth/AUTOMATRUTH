@@ -38,7 +38,7 @@ export function ConfirmDialog({
   const blocked = Boolean(requireText) && typed.trim() !== requireText?.trim();
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4" style={{ background: "rgba(0,0,0,.6)" }} role="dialog" aria-modal="true" aria-label={title}>
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4" style={{ background: "var(--overlay)" }} role="dialog" aria-modal="true" aria-label={title}>
       <div className="w-full max-w-md rounded-[14px] border shadow-xl" style={{ borderColor: "var(--line)", background: "var(--panel)" }}>
         <div className="flex items-center justify-between border-b px-5 py-4" style={{ borderColor: "var(--line)" }}>
           <h3 className="text-base font-semibold" style={{ color: tone === "danger" ? "var(--danger)" : "var(--ink)" }}>{title}</h3>

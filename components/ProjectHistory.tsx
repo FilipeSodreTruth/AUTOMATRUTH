@@ -90,7 +90,7 @@ export function ProjectHistory({ projectId }: { projectId: string }) {
         <button
           onClick={() => setTab("imports")}
           className={`flex items-center gap-2 rounded-[8px] px-4 py-2 transition ${
-            tab === "imports" ? "text-black" : "hover:bg-[color:var(--line)]"
+            tab === "imports" ? "text-[color:var(--accent-ink)]" : "hover:bg-[color:var(--line)]"
           }`}
           style={tab === "imports" ? { background: "var(--neon)" } : { color: "var(--muted)" }}
         >
@@ -99,7 +99,7 @@ export function ProjectHistory({ projectId }: { projectId: string }) {
         <button
           onClick={() => setTab("exports")}
           className={`flex items-center gap-2 rounded-[8px] px-4 py-2 transition ${
-            tab === "exports" ? "text-black" : "hover:bg-[color:var(--line)]"
+            tab === "exports" ? "text-[color:var(--accent-ink)]" : "hover:bg-[color:var(--line)]"
           }`}
           style={tab === "exports" ? { background: "var(--neon)" } : { color: "var(--muted)" }}
         >

@@ -60,13 +60,13 @@ export function MarketIntelPanel({ productId }: { productId: string }) {
   }, [productId]);
 
   if (loading) {
-    return <Shell><p className="text-sm text-slate-500">Carregando dados do Mercado Livre...</p></Shell>;
+    return <Shell><p className="text-sm text-[color:var(--muted)]">Carregando dados do Mercado Livre...</p></Shell>;
   }
   if (error || !data) {
-    return <Shell><p className="text-sm text-amber-700">{error || "Sem dados."}</p></Shell>;
+    return <Shell><p className="text-sm text-[color:var(--warn)]">{error || "Sem dados."}</p></Shell>;
   }
   if (!data.hasMatch) {
-    return <Shell><p className="text-sm text-slate-500">Confirme um anuncio do Mercado Livre para ver preco de concorrentes, comissao e atributos.</p></Shell>;
+    return <Shell><p className="text-sm text-[color:var(--muted)]">Confirme um anuncio do Mercado Livre para ver preco de concorrentes, comissao e atributos.</p></Shell>;
   }
 
   const price = data.price ?? null;
@@ -74,28 +74,28 @@ export function MarketIntelPanel({ productId }: { productId: string }) {
   const position =
     price != null && median != null
       ? price > median * 1.02
-        ? { label: "acima da mediana", tone: "text-red-600" }
+        ? { label: "acima da mediana", tone: "text-[color:var(--danger)]" }
         : price < median * 0.98
-          ? { label: "abaixo da mediana", tone: "text-emerald-700" }
-          : { label: "na mediana", tone: "text-slate-600" }
+          ? { label: "abaixo da mediana", tone: "text-[color:var(--ok)]" }
+          : { label: "na mediana", tone: "text-[color:var(--muted)]" }
       : null;
 
   return (
     <Shell>
       {/* Preco de concorrentes */}
       <div>
-        <div className="mb-2 flex items-center gap-2 text-sm font-semibold text-slate-800">
-          <BarChart3 size={15} className="text-slate-500" /> Preco de concorrentes
-          {data.categoryName && <span className="font-normal text-slate-400">· {data.categoryName}</span>}
+        <div className="mb-2 flex items-center gap-2 text-sm font-semibold text-[color:var(--ink)]">
+          <BarChart3 size={15} className="text-[color:var(--muted)]" /> Preco de concorrentes
+          {data.categoryName && <span className="font-normal text-[color:var(--muted)]">· {data.categoryName}</span>}
         </div>
         {data.pricing && data.pricing.count > 0 ? (
           <>
             <div className="grid grid-cols-3 gap-2 text-center">
-              <Stat label="Menor" value={money(data.pricing.min)} tone="text-emerald-700" />
+              <Stat label="Menor" value={money(data.pricing.min)} tone="text-[color:var(--ok)]" />
               <Stat label="Mediana" value={money(data.pricing.median)} />
               <Stat label="Maior" value={money(data.pricing.max)} />
             </div>
-            <p className="mt-2 text-xs text-slate-500">
+            <p className="mt-2 text-xs text-[color:var(--muted)]">
               {data.pricing.count} anuncio(s){data.pricing.freeShippingCount > 0 ? ` · ${data.pricing.freeShippingCount} com frete gratis` : ""}
               {price != null && position && (
                 <> · seu preco {money(price)} <span className={position.tone}>({position.label})</span></>
@@ -103,14 +103,14 @@ export function MarketIntelPanel({ productId }: { productId: string }) {
             </p>
           </>
         ) : (
-          <p className="text-xs text-slate-500">Nenhum anuncio concorrente neste produto de catalogo.</p>
+          <p className="text-xs text-[color:var(--muted)]">Nenhum anuncio concorrente neste produto de catalogo.</p>
         )}
       </div>
 
       {/* Comissao + frete + valor a receber (Classico vs Premium) */}
-      <div className="border-t border-slate-100 pt-3">
-        <div className="mb-2 flex items-center gap-2 text-sm font-semibold text-slate-800">
-          <Percent size={15} className="text-slate-500" /> Comissao e valor a receber
+      <div className="border-t border-[color:var(--line)] pt-3">
+        <div className="mb-2 flex items-center gap-2 text-sm font-semibold text-[color:var(--ink)]">
+          <Percent size={15} className="text-[color:var(--muted)]" /> Comissao e valor a receber
         </div>
         {data.fees?.classico || data.fees?.premium ? (
           <FeeBreakdown
@@ -123,7 +123,7 @@ export function MarketIntelPanel({ productId }: { productId: string }) {
             onToggleFreeShipping={setOfferFreeShipping}
           />
         ) : (
-          <p className="text-xs text-slate-500">Sem preco ou categoria para calcular a comissao.</p>
+          <p className="text-xs text-[color:var(--muted)]">Sem preco ou categoria para calcular a comissao.</p>
         )}
       </div>
     </Shell>
@@ -162,20 +162,20 @@ function FeeBreakdown({
   return (
     <div className="space-y-3">
       {/* Controle de frete */}
-      <div className="rounded-md bg-slate-50 p-2.5">
+      <div className="rounded-md bg-[color:var(--panel-inset)] p-2.5">
         <div className="flex flex-wrap items-center gap-2 text-xs">
-          <Truck size={14} className="text-slate-500" />
+          <Truck size={14} className="text-[color:var(--muted)]" />
           {mandatory ? (
-            <span className="font-medium text-amber-700">Frete gratis OBRIGATORIO (preco ≥ R$ {shipping?.threshold}) - voce paga o custo de envio</span>
+            <span className="font-medium text-[color:var(--warn)]">Frete gratis OBRIGATORIO (preco ≥ R$ {shipping?.threshold}) - voce paga o custo de envio</span>
           ) : (
-            <label className="inline-flex items-center gap-1.5 font-medium text-slate-700">
+            <label className="inline-flex items-center gap-1.5 font-medium text-[color:var(--ink)]">
               <input type="checkbox" checked={offerFreeShipping} onChange={(event) => onToggleFreeShipping(event.target.checked)} />
               Oferecer frete gratis? (abaixo de R$ {shipping?.threshold} e opcional)
             </label>
           )}
         </div>
         <div className="mt-2 flex items-center gap-2">
-          <span className="text-xs text-slate-500">Custo de envio (voce paga) R$</span>
+          <span className="text-xs text-[color:var(--muted)]">Custo de envio (voce paga) R$</span>
           <Input
             value={shippingInput}
             onChange={(event) => onShippingInput(event.target.value)}
@@ -184,9 +184,9 @@ function FeeBreakdown({
             className="h-8 w-24 px-2 text-sm disabled:opacity-50"
           />
           {shipping?.hasWeight ? (
-            <span className="text-[11px] text-emerald-600">tabela ML · {shipping.chargeableKg} kg{shipping.weightKg != null && shipping.weightKg !== shipping.chargeableKg ? " (cubado)" : ""} · reputacao {shipping.reputation}</span>
+            <span className="text-[11px] text-[color:var(--ok)]">tabela ML · {shipping.chargeableKg} kg{shipping.weightKg != null && shipping.weightKg !== shipping.chargeableKg ? " (cubado)" : ""} · reputacao {shipping.reputation}</span>
           ) : (
-            <span className="text-[11px] text-amber-600">sem peso na planilha — informe o custo</span>
+            <span className="text-[11px] text-[color:var(--warn)]">sem peso na planilha — informe o custo</span>
           )}
         </div>
       </div>
@@ -197,7 +197,7 @@ function FeeBreakdown({
         <FeeColumn label="Premium" sub="12x sem juros" fee={fees.premium} net={net(fees.premium)} />
       </div>
 
-      <p className="text-[11px] text-slate-400">
+      <p className="text-[11px] text-[color:var(--muted)]">
         Comissao real da API do ML (varia por categoria). Custo de envio = TABELA oficial do ML de frete gratis (por peso x faixa de preco x reputacao), o que o VENDEDOR paga - nao e frete por CEP. Reputacao verde por padrao; ajustavel. Produto e impostos nao incluidos.
       </p>
     </div>
@@ -206,19 +206,19 @@ function FeeBreakdown({
 
 function FeeColumn({ label, sub, fee, net }: { label: string; sub: string; fee: Fee; net: number | null }) {
   return (
-    <div className="rounded-md border border-slate-200 p-2.5">
-      <p className="text-xs font-bold text-slate-900">{label} <span className="font-normal text-slate-400">· {sub}</span></p>
+    <div className="rounded-md border border-[color:var(--line)] p-2.5">
+      <p className="text-xs font-bold text-[color:var(--ink)]">{label} <span className="font-normal text-[color:var(--muted)]">· {sub}</span></p>
       {fee ? (
         <>
-          <p className="mt-1 text-xs text-slate-600">
+          <p className="mt-1 text-xs text-[color:var(--muted)]">
             Comissao {money(fee.commission)}{fee.percentage != null ? ` (${fee.percentage}%)` : ""}
           </p>
           <p className="mt-1 text-sm">
-            Recebe <span className="font-bold text-emerald-700">{money(net)}</span>
+            Recebe <span className="font-bold text-[color:var(--ok)]">{money(net)}</span>
           </p>
         </>
       ) : (
-        <p className="mt-1 text-xs text-slate-400">indisponivel</p>
+        <p className="mt-1 text-xs text-[color:var(--muted)]">indisponivel</p>
       )}
     </div>
   );
@@ -226,17 +226,17 @@ function FeeColumn({ label, sub, fee, net }: { label: string; sub: string; fee: 
 
 function Shell({ children }: { children: React.ReactNode }) {
   return (
-    <section className="space-y-3 rounded-lg border border-slate-200 bg-white p-4">
+    <section className="space-y-3 rounded-lg border border-[color:var(--line)] bg-[color:var(--panel)] p-4">
       <h2 className="text-base font-semibold">Inteligencia de mercado (Mercado Livre)</h2>
       {children}
     </section>
   );
 }
 
-function Stat({ label, value, tone = "text-slate-900" }: { label: string; value: string; tone?: string }) {
+function Stat({ label, value, tone = "text-[color:var(--ink)]" }: { label: string; value: string; tone?: string }) {
   return (
-    <div className="rounded-md bg-slate-50 py-2">
-      <p className="text-[10px] uppercase tracking-wide text-slate-400">{label}</p>
+    <div className="rounded-md bg-[color:var(--panel-inset)] py-2">
+      <p className="text-[10px] uppercase tracking-wide text-[color:var(--muted)]">{label}</p>
       <p className={`text-sm font-bold ${tone}`}>{value}</p>
     </div>
   );

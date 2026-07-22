@@ -41,7 +41,7 @@ export default async function DashboardPage() {
         <StageTrack steps={stage.steps} />
         <p className="mt-5 text-base font-medium" style={{ color: "var(--ink)" }}>{stage.phrase}</p>
         <Link
-          className="mt-4 inline-flex h-12 items-center gap-2 rounded-[10px] px-6 text-base font-semibold text-black hover:brightness-110"
+          className="mt-4 inline-flex h-12 items-center gap-2 rounded-[10px] px-6 text-base font-semibold text-[color:var(--accent-ink)] hover:brightness-110"
           style={{ background: "var(--neon)", boxShadow: "var(--glow)" }}
           href={stage.continueHref}
         >

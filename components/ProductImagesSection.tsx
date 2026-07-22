@@ -219,7 +219,7 @@ function Toggle({ active, onClick, icon, label }: { active: boolean; onClick: ()
       type="button"
       onClick={onClick}
       className="inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-sm font-medium transition-colors"
-      style={active ? { background: "var(--neon)", color: "#000" } : { color: "var(--muted)" }}
+      style={active ? { background: "var(--neon)", color: "var(--accent-ink)" } : { color: "var(--muted)" }}
     >
       {icon} {label}
     </button>

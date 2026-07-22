@@ -14,14 +14,14 @@ export function SourcingWorkbench() {
         <button
           onClick={() => setTab("lista")}
           className="inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 font-medium"
-          style={tab === "lista" ? { background: "var(--neon)", color: "#000" } : { color: "var(--muted)" }}
+          style={tab === "lista" ? { background: "var(--neon)", color: "var(--accent-ink)" } : { color: "var(--muted)" }}
         >
           <List size={15} /> Lista (planilha)
         </button>
         <button
           onClick={() => setTab("um")}
           className="inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 font-medium"
-          style={tab === "um" ? { background: "var(--neon)", color: "#000" } : { color: "var(--muted)" }}
+          style={tab === "um" ? { background: "var(--neon)", color: "var(--accent-ink)" } : { color: "var(--muted)" }}
         >
           <Search size={15} /> Testar 1 produto
         </button>

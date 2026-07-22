@@ -79,7 +79,7 @@ function Row({ name, state, startUrl }: { name: string; state: ConnState; startU
         style={
           state.connected
             ? { border: "1px solid var(--line)", color: "var(--ink)" }
-            : { background: "var(--neon)", color: "#000" }
+              : { background: "var(--neon)", color: "var(--accent-ink)" }
         }
       >
         <Link2 size={14} /> {state.connected ? "Reconectar" : "Conectar"}

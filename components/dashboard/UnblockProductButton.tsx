@@ -35,7 +35,7 @@ export function UnblockProductButton({ productId, productName }: { productId: st
         type="button"
         onClick={() => setConfirmOpen(true)}
         disabled={loading}
-        className="inline-flex rounded-full border border-emerald-600 bg-emerald-50 px-2.5 py-0.5 text-xs font-bold text-emerald-700 transition hover:bg-emerald-100 disabled:opacity-50"
+        className="inline-flex rounded-full border border-[color:var(--ok)] bg-[color:color-mix(in_srgb,var(--ok)_12%,transparent)] px-2.5 py-0.5 text-xs font-bold text-[color:var(--ok)] transition hover:bg-[color:color-mix(in_srgb,var(--ok)_18%,transparent)] disabled:opacity-50"
       >
         {loading ? "Liberando..." : "Liberar (não é proibido)"}
       </button>

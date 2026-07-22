@@ -144,7 +144,7 @@ export function OlistProjectPanel({ collapsible = false, projectId, showCredenti
               <a
                 href={`/api/olist/oauth/start${qs}`}
                 className="focus-ring inline-flex h-8 items-center gap-1.5 rounded-md px-3 text-xs font-medium transition hover:brightness-110"
-                style={{ background: "var(--neon)", color: "#000" }}
+              style={{ background: "var(--neon)", color: "var(--accent-ink)" }}
               >
                 <Link2 size={13} /> Reconectar
               </a>
@@ -158,7 +158,7 @@ export function OlistProjectPanel({ collapsible = false, projectId, showCredenti
                   <a
                     href={`/api/olist/oauth/start${qs}`}
                     className="focus-ring inline-flex h-10 items-center gap-2 rounded-md px-4 text-sm font-medium transition hover:brightness-110"
-                    style={{ background: "var(--neon)", color: "#000" }}
+              style={{ background: "var(--neon)", color: "var(--accent-ink)" }}
                   >
                     <Link2 size={15} /> {status.connected ? "Reconectar" : "Conectar"}
                   </a>
@@ -215,7 +215,7 @@ export function OlistProjectPanel({ collapsible = false, projectId, showCredenti
               <a
                 href={`/api/olist/oauth/start${qs}`}
                 className="focus-ring inline-flex h-10 items-center gap-2 rounded-md px-4 text-sm font-medium transition hover:brightness-110"
-                style={{ background: "var(--neon)", color: "#000" }}
+                  style={{ background: "var(--neon)", color: "var(--accent-ink)" }}
               >
                 <Link2 size={15} /> {status.connected ? "Reconectar" : "Conectar"}
               </a>

@@ -142,7 +142,7 @@ export function VariationBuilder({ onAppendRows, onClose }: { onAppendRows: (row
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-black/60 p-4 sm:p-8" onClick={onClose}>
+    <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto p-4 sm:p-8" style={{ background: "var(--overlay)" }} onClick={onClose}>
       <Panel
         variant="flat"
         className="w-full max-w-5xl p-5 shadow-xl"

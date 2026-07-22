@@ -84,7 +84,7 @@ export function ReferencePhotoPicker({
               style={isSelected ? { borderColor: "var(--ok)" } : { borderColor: "var(--line)", opacity: 0.5 }}
             >
               {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src={url} alt="" className="h-full w-full bg-white object-contain" />
+              <img src={url} alt="" className="h-full w-full bg-[color:var(--panel)] object-contain" />
               {isSelected && (
                 <span
                   className="absolute right-1 top-1 inline-flex h-5 w-5 items-center justify-center rounded-full shadow"

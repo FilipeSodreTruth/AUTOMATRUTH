@@ -215,7 +215,7 @@ export function OwnImagesPanel({
                         CAPA
                       </span>
                     )}
-                    <span className="absolute bottom-1 left-1 rounded bg-black/60 px-1 text-[9px] font-semibold text-white">{index + 1}</span>
+                    <span className="absolute bottom-1 left-1 rounded bg-[color:var(--overlay)] px-1 text-[9px] font-semibold text-[color:var(--sidebar-text)]">{index + 1}</span>
                     <button
                       onClick={() => remove(url)}
                       disabled={busy}

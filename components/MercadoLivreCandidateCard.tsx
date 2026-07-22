@@ -199,7 +199,7 @@ export function MercadoLivreCandidateCard({ productId, candidate, linked = false
                 </a>
                 <a
                   className="inline-flex h-8 flex-1 items-center justify-center gap-1 rounded-md text-xs font-medium"
-                  style={{ background: "var(--neon)", color: "#000" }}
+                style={{ background: "var(--neon)", color: "var(--accent-ink)" }}
                   href={`/api/candidates/${candidate.id}/images/${index}`}
                 >
                   <Download size={13} /> Baixar
