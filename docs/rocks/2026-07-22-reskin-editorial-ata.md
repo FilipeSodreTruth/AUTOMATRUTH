@@ -178,6 +178,20 @@ todos minor com desfecho estacionar (→ issues.md):
 - To-dos: nenhum
 - Commit: <preencher-r6>
 
-## Conclude
+## Conclude — 2026-07-22
 
-(passe de integracao + contadores)
+- Passe de integracao: 6 provas do tema verdes em sequencia + npx tsc --noEmit limpo +
+  npm test 250/250 + npm run build de producao verde (rodados no L10 do ROCK-6 e re-provas
+  no conclude).
+- QA visual (Visionary): login verificado nos DOIS temas via dev server + Chrome DevTools —
+  identidade editorial confirmada (papel, card 18px, Instrument Serif no titulo, botao pill
+  gradiente verde, foco accent no input). Telas autenticadas exigem credencial e ficam no
+  QA manual do dono (login e email+senha contra o banco de producao; nenhuma credencial foi
+  criada ou usada).
+- Execucoes: 11/20 · correcoes: 0/12 · rodadas Same Page: 5/5 (ALIGNED na 5a)
+- Commits do tema (todos locais, sem push): 43dd809 plano · bcf2505 R1 · 5eee52b R2 ·
+  fd0136a R3 · 7540f84 R4 · 64ae704 R5 · 648ca69 R6
+- issues.md: 3 itens estacionados do Same Page (parser de blocos, checagem lexical de
+  variantes, contraste computado) — os dois primeiros foram cobertos manualmente nos L10
+  dos ROCKs 1 e 2; o terceiro parcialmente pelo QA visual do login (telas internas: QA do dono).
+- ESTADO.md e STATUS.md do Cerebro atualizados nesta data.
