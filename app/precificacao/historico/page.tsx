@@ -21,7 +21,7 @@ export default async function PriceHistoryPage() {
           <ArrowLeft size={15} /> Precificacao
         </Link>
         <Kicker>HISTORICO</Kicker>
-        <h1 className="mt-1 text-2xl font-bold" style={{ color: "var(--ink)" }}>Historico de precos</h1>
+        <h1 className="mt-1 font-serif text-3xl" style={{ color: "var(--ink)" }}>Historico de precos</h1>
         <p className="mt-1 text-sm" style={{ color: "var(--muted)" }}>Tendencia do preco mediano dos concorrentes por produto, acumulada a cada rodada de precificacao.</p>
       </div>
       <PriceHistoryView />

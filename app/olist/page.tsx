@@ -17,7 +17,7 @@ export default async function OlistPage() {
       <div className="mb-6 flex items-start justify-between gap-4">
         <div>
           <Kicker>{project.name}</Kicker>
-          <h1 className="mt-1 text-2xl font-bold" style={{ color: "var(--ink)" }}>Olist</h1>
+          <h1 className="mt-1 font-serif text-3xl" style={{ color: "var(--ink)" }}>Olist</h1>
           <p className="mt-1 text-sm" style={{ color: "var(--muted)" }}>
             Conecte o Olist ERP (Tiny) deste projeto para enviar os produtos prontos.
           </p>

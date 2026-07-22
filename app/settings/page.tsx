@@ -43,7 +43,7 @@ export default async function SettingsPage() {
     <AppShell>
       <div className="mb-6">
         <Kicker>CONFIGURAÇÕES</Kicker>
-        <h1 className="mt-1 text-2xl font-bold" style={{ color: "var(--ink)" }}>Configurações</h1>
+        <h1 className="mt-1 font-serif text-3xl" style={{ color: "var(--ink)" }}>Configurações</h1>
         <p className="mt-1 text-sm" style={{ color: "var(--muted)" }}>
           Configure integrações, limites de título e regras de score. (Os webhooks são fallback legado — o caminho principal é a API direta do Mercado Livre.)
         </p>

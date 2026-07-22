@@ -32,7 +32,7 @@ export default async function DashboardPage() {
       <div className="mb-6 flex items-start justify-between gap-4">
         <div>
           <Kicker>{project.name}</Kicker>
-          <h1 className="mt-1 text-2xl font-bold" style={{ color: "var(--ink)" }}>Progresso</h1>
+          <h1 className="mt-1 font-serif text-3xl" style={{ color: "var(--ink)" }}>Progresso</h1>
         </div>
         <HelpLink section="fluxo" />
       </div>
@@ -41,8 +41,8 @@ export default async function DashboardPage() {
         <StageTrack steps={stage.steps} />
         <p className="mt-5 text-base font-medium" style={{ color: "var(--ink)" }}>{stage.phrase}</p>
         <Link
-          className="mt-4 inline-flex h-12 items-center gap-2 rounded-[10px] px-6 text-base font-semibold text-[color:var(--accent-ink)] hover:brightness-110"
-          style={{ background: "var(--neon)", boxShadow: "var(--glow)" }}
+          className="mt-4 inline-flex h-12 items-center gap-2 rounded-full px-6 text-base font-semibold text-[color:var(--accent-ink)] hover:brightness-110"
+          style={{ background: "var(--neon)" }}
           href={stage.continueHref}
         >
           {stage.continueLabel}

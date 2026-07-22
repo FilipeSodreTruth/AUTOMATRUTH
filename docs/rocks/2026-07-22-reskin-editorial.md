@@ -292,13 +292,13 @@ por design.
 - Classe de prova: não-regressão
 - Prova: `npx tsx docs/rocks/proofs/rock6.mts && npx tsc --noEmit && npm test`
 - Gate extra no L10 (fora do comando de prova, rodado pelo Visionary): `npm run build`
-- Estado pré-build: <preencher no dispatch>
+- Estado pré-build: `ROCK-6 NOT DONE — 38 falha(s): app\criar-apps\page.tsx:43: raio HUD` · exit 1
 - GWC:
   - Get: harness lista cada resto e cada `<h1>` sem serif; linhas dos 18 h1 confirmadas
     na rodada 1 do Same Page.
   - Want: substituições mecânicas; contagem verificável.
   - Capacity: >5 arquivos, diffs unitários; prova <2min. Exceção declarada.
-- ROCK_BASE_SHA: <preencher no dispatch>
+- ROCK_BASE_SHA: 64ae704f4c8eda09d91c24889e5361ec6dd709aa
 
 ## QA visual (Visionary, no Conclude)
 `npm run dev` + screenshots (Chrome DevTools) de: dashboard, products, products/[id],

@@ -31,7 +31,7 @@ export default async function RoboPage() {
       <div className="mb-6 flex items-start justify-between gap-4">
         <div>
           <Kicker>{project.name}</Kicker>
-          <h1 className="mt-1 text-2xl font-bold" style={{ color: "var(--ink)" }}>Robô de fotos</h1>
+          <h1 className="mt-1 font-serif text-3xl" style={{ color: "var(--ink)" }}>Robô de fotos</h1>
           <p className="mt-1 text-sm" style={{ color: "var(--muted)" }}>
             Gera as fotos 1 e 4 no seu computador, sem custo.
           </p>

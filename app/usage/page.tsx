@@ -36,10 +36,10 @@ function UsageGauge({ label, percent, resetsAt }: { label: string; percent: numb
         <div className="h-2.5 flex-1 overflow-hidden rounded-full" style={{ background: "var(--line)" }}>
           <div
             className="hud-fill h-full rounded-full"
-            style={{ width: `${pct}%`, background: color, boxShadow: pct > 0 ? "var(--glow)" : "none" }}
+            style={{ width: `${pct}%`, background: color }}
           />
         </div>
-        <span className="w-14 shrink-0 text-right font-mono text-xl font-extrabold" style={{ color }}>{pct}%</span>
+        <span className="w-14 shrink-0 text-right text-xl font-extrabold tabular-nums" style={{ color }}>{pct}%</span>
       </div>
     </div>
   );
@@ -116,7 +116,7 @@ export default async function UsagePage({
     <AppShell>
       <div className="mb-6">
         <Kicker>CODEX</Kicker>
-        <h1 className="mt-1 text-2xl font-bold" style={{ color: "var(--ink)" }}>Uso — Codex & OpenAI</h1>
+        <h1 className="mt-1 font-serif text-3xl" style={{ color: "var(--ink)" }}>Uso — Codex & OpenAI</h1>
         <p className="mt-1 text-sm" style={{ color: "var(--muted)" }}>
           Codex (assinatura, sem custo por imagem) na parte de cima; imagens PAGAS pela API OpenAI (uma chave por time) logo abaixo.
         </p>
@@ -145,7 +145,7 @@ export default async function UsagePage({
                 windowMin={usage.secondaryWindowMin}
                 resetsAt={usage.secondaryResetsAt}
               />
-              <p className="font-mono text-xs" style={{ color: "var(--muted)" }}>
+              <p className="text-xs" style={{ color: "var(--muted)" }}>
                 Plano: {usage.planType || "-"} · atualizado {new Date(usage.updatedAt).toLocaleString("pt-BR")}
               </p>
             </div>
@@ -170,8 +170,8 @@ export default async function UsagePage({
                   {projectRows.map((r) => (
                     <tr key={r.name}>
                       <td className="py-2 font-medium" style={{ color: "var(--ink)" }}>{r.name}</td>
-                      <td className="py-2 text-right font-mono" style={{ color: "var(--muted)" }}>{fmt(r.images)}</td>
-                      <td className="py-2 text-right font-mono" style={{ color: "var(--muted)" }}>{fmt(r.tokens)}</td>
+                      <td className="py-2 text-right tabular-nums" style={{ color: "var(--muted)" }}>{fmt(r.images)}</td>
+                      <td className="py-2 text-right tabular-nums" style={{ color: "var(--muted)" }}>{fmt(r.tokens)}</td>
                     </tr>
                   ))}
                 </tbody>
@@ -199,8 +199,8 @@ export default async function UsagePage({
                 {productRows.map((r, idx) => (
                   <tr key={idx}>
                     <td className="py-2 font-medium" style={{ color: "var(--ink)" }}>{r.name}</td>
-                    <td className="py-2 text-right font-mono" style={{ color: "var(--muted)" }}>{fmt(r.images)}</td>
-                    <td className="py-2 text-right font-mono" style={{ color: "var(--muted)" }}>{fmt(r.tokens)}</td>
+                    <td className="py-2 text-right tabular-nums" style={{ color: "var(--muted)" }}>{fmt(r.images)}</td>
+                    <td className="py-2 text-right tabular-nums" style={{ color: "var(--muted)" }}>{fmt(r.tokens)}</td>
                   </tr>
                 ))}
               </tbody>

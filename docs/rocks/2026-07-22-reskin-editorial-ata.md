@@ -157,7 +157,26 @@ todos minor com desfecho estacionar (→ issues.md):
 - Rocks restantes: ROCK-6 ON TRACK
 - Headlines: nenhuma
 - To-dos: nenhum
-- Commit: <preencher-r5>
+- Commit: 64ae704f4c8eda09d91c24889e5361ec6dd709aa
+
+### ROCK-6 — Varredura das paginas + titulos serif
+- ROCK_BASE_SHA: 64ae704f4c8eda09d91c24889e5361ec6dd709aa · sessão: 019f89fb-4c1b-7ce1-8381-c2e6adbd3a0c · execução 11/20
+- Segue: 17 páginas com todo h1 em serif, raios/mono/glow zerados, rede de segurança limpa, prova verde.
+- Diff: 17 páginas, +39/-38 (trocas 1:1) + docs/rocks (Visionary) + .gitignore (allowlist, fora do commit). Nenhum componente precisou do escopo corretivo condicional.
+- Escopo: ok · Padrões: ok
+- Prova (rodada por mim, nesta mensagem):
+  ```
+  $ npx tsx docs/rocks/proofs/rock6.mts && npx tsc --noEmit && npm test
+  ROCK-6 prova verde.
+  Tests 250 passed (250)
+  EXIT=0
+  ```
+- Gate extra (npm run build): verde, exit 0
+- Veredito: DONE
+- Rocks restantes: nenhum — tema completo
+- Headlines: nenhuma
+- To-dos: nenhum
+- Commit: <preencher-r6>
 
 ## Conclude
 

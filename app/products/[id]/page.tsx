@@ -246,7 +246,7 @@ export default async function ProductReviewPage({ params }: { params: Promise<{ 
       {linkedCandidate ? (
         <div className="mt-3 flex items-center gap-3">
           <div
-            className="flex h-16 w-16 shrink-0 items-center justify-center overflow-hidden rounded-md border"
+            className="flex h-16 w-16 shrink-0 items-center justify-center overflow-hidden rounded-card border"
             style={{ borderColor: "color-mix(in srgb, var(--ok) 35%, transparent)", background: "var(--panel)" }}
           >
             {linkedCandidate.imageUrl ? (
@@ -289,11 +289,11 @@ export default async function ProductReviewPage({ params }: { params: Promise<{ 
       <CaptureRefresh />
       <div className="mb-6">
         <div className="flex items-center gap-2">
-          <h1 className="text-2xl font-bold" style={{ color: "var(--ink)" }}>{product.originalName}</h1>
+          <h1 className="font-serif text-3xl" style={{ color: "var(--ink)" }}>{product.originalName}</h1>
           <HelpLink section="revisar" />
         </div>
         <p className="mt-1 text-sm" style={{ color: "var(--muted)" }}>
-          SKU <span className="font-mono">{product.sku ?? "-"}</span> · Row ID <span className="font-mono">{product.rowId}</span>
+          SKU <code className="font-mono">{product.sku ?? "-"}</code> · Row ID <code className="font-mono">{product.rowId}</code>
         </p>
       </div>
       <Panel variant="flat" className="mb-6 p-4">
@@ -301,7 +301,7 @@ export default async function ProductReviewPage({ params }: { params: Promise<{ 
           {/* Navegacao livre pela lista: anterior e proximo por indice (volta e avanca). */}
           <div className="flex items-center gap-1">
             <a
-              className={`inline-flex h-10 items-center gap-1 rounded-md border px-3 text-sm font-medium hover:bg-[color:var(--line)] ${prevProductId ? "" : "pointer-events-none opacity-40"}`}
+              className={`inline-flex h-10 items-center gap-1 rounded-full border px-3 text-sm font-medium hover:bg-[color:var(--line)] ${prevProductId ? "" : "pointer-events-none opacity-40"}`}
               style={{ borderColor: "var(--line)", background: "var(--panel)", color: "var(--ink)" }}
               href={prevProductId ? `/products/${prevProductId}` : "#"}
               aria-disabled={!prevProductId}
@@ -310,7 +310,7 @@ export default async function ProductReviewPage({ params }: { params: Promise<{ 
               <ChevronLeft size={16} /> Anterior
             </a>
             <a
-              className={`inline-flex h-10 items-center gap-1 rounded-md border px-3 text-sm font-medium hover:bg-[color:var(--line)] ${nextProductId ? "" : "pointer-events-none opacity-40"}`}
+              className={`inline-flex h-10 items-center gap-1 rounded-full border px-3 text-sm font-medium hover:bg-[color:var(--line)] ${nextProductId ? "" : "pointer-events-none opacity-40"}`}
               style={{ borderColor: "var(--line)", background: "var(--panel)", color: "var(--ink)" }}
               href={nextProductId ? `/products/${nextProductId}` : "#"}
               aria-disabled={!nextProductId}
@@ -326,7 +326,7 @@ export default async function ProductReviewPage({ params }: { params: Promise<{ 
             <SkipProductButton productId={product.id} />
           ) : nextPendingId ? (
             <a
-              className="inline-flex h-10 items-center gap-2 rounded-md border px-4 text-sm font-medium hover:bg-[color:var(--line)]"
+              className="inline-flex h-10 items-center gap-2 rounded-full border px-4 text-sm font-medium hover:bg-[color:var(--line)]"
               style={{ borderColor: "var(--line)", background: "var(--panel)", color: "var(--ink)" }}
               href={`/products/${nextPendingId}`}
               title="Pular para o próximo produto que ainda precisa de revisão"

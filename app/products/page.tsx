@@ -31,7 +31,7 @@ export default async function ProductsPage({ searchParams }: { searchParams: Pro
       <AppShell>
         <div className="mb-6">
           <Kicker>PRODUTOS</Kicker>
-          <h1 className="mt-1 text-2xl font-bold" style={{ color: "var(--ink)" }}>Produtos</h1>
+          <h1 className="mt-1 font-serif text-3xl" style={{ color: "var(--ink)" }}>Produtos</h1>
           <p className="mt-1 text-sm" style={{ color: "var(--muted)" }}>
             Edição rápida em planilha (SKU, GTIN, marca, NCM, preço, estoque). Salva ao sair da célula.
           </p>
@@ -62,7 +62,7 @@ export default async function ProductsPage({ searchParams }: { searchParams: Pro
       <div className="mb-6 flex items-center gap-2">
         <div>
           <Kicker>PRODUTOS</Kicker>
-          <h1 className="mt-1 text-2xl font-bold" style={{ color: "var(--ink)" }}>Produtos</h1>
+          <h1 className="mt-1 font-serif text-3xl" style={{ color: "var(--ink)" }}>Produtos</h1>
         </div>
         <HelpLink section="revisar" />
       </div>

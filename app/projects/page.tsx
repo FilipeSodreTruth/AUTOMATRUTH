@@ -60,7 +60,7 @@ export default async function ProjectsPage() {
     <AppShell>
       <div className="mb-6">
         <Kicker>PROJETOS</Kicker>
-        <h1 className="mt-1 text-2xl font-bold" style={{ color: "var(--ink)" }}>Projetos</h1>
+        <h1 className="mt-1 font-serif text-3xl" style={{ color: "var(--ink)" }}>Projetos</h1>
         <p className="mt-1 text-sm" style={{ color: "var(--muted)" }}>
           {isAdmin(user)
             ? "Pastas de trabalho de todos os usuarios. Abra um projeto para trabalhar nele."

@@ -16,7 +16,7 @@ export default async function AjudaPage() {
     <AppShell>
       <div className="mb-6">
         <Kicker>AJUDA</Kicker>
-        <h1 className="mt-1 text-2xl font-bold" style={{ color: "var(--ink)" }}>Como funciona</h1>
+        <h1 className="mt-1 font-serif text-3xl" style={{ color: "var(--ink)" }}>Como funciona</h1>
         <p className="mt-1 text-sm" style={{ color: "var(--muted)" }}>
           Um guia simples de cada etapa, do começo ao fim. Clique numa seção para abrir.
         </p>

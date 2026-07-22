@@ -20,7 +20,7 @@ export default async function CriarAppsPage() {
     <AppShell>
       <div className="mb-6">
         <Kicker>INTEGRACOES</Kicker>
-        <h1 className="mt-1 text-2xl font-bold" style={{ color: "var(--ink)" }}>
+        <h1 className="mt-1 font-serif text-3xl" style={{ color: "var(--ink)" }}>
           Como criar os apps (Bling e Olist)
         </h1>
         <p className="mt-1 text-sm" style={{ color: "var(--muted)" }}>
@@ -40,7 +40,7 @@ export default async function CriarAppsPage() {
                 ))}
               </ol>
               <div
-                className="rounded-[10px] border px-4 py-3"
+                className="rounded-card border px-4 py-3"
                 style={{ borderColor: "var(--neon)", background: "color-mix(in srgb, var(--neon) 8%, transparent)" }}
               >
                 <p className="mb-1 text-xs font-semibold" style={{ color: "var(--ink)" }}>

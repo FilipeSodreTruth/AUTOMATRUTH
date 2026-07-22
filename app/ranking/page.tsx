@@ -12,14 +12,14 @@ export default async function RankingPage() {
     <AppShell>
       <div className="mb-6">
         <Kicker>RANKING</Kicker>
-        <h1 className="mt-1 text-2xl font-bold" style={{ color: "var(--ink)" }}>Ranking visual por nicho</h1>
+        <h1 className="mt-1 font-serif text-3xl" style={{ color: "var(--ink)" }}>Ranking visual por nicho</h1>
         <p className="mt-1 text-sm" style={{ color: "var(--muted)" }}>Mais vendidos do Mercado Livre por nicho, com faixa de preco real dos concorrentes.</p>
       </div>
       <Panel variant="showcase" className="mb-6 p-5"><RankingSearch /></Panel>
       {latest && results.length > 0 && (
         <p className="mb-3 text-sm" style={{ color: "var(--muted)" }}>
           Mostrando <span className="font-semibold" style={{ color: "var(--ink)" }}>{latest.niche}</span> ·{" "}
-          <span className="font-mono font-semibold" style={{ color: "var(--green-text)" }}>{results.length}</span> mais vendidos
+          <span className="tabular-nums font-semibold" style={{ color: "var(--green-text)" }}>{results.length}</span> mais vendidos
         </p>
       )}
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">

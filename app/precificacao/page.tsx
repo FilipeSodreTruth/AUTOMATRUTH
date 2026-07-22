@@ -40,12 +40,12 @@ export default async function PricingPage() {
       <div className="mb-6 flex items-start justify-between gap-4">
         <div>
           <Kicker>PRECIFICACAO</Kicker>
-          <h1 className="mt-1 text-2xl font-bold" style={{ color: "var(--ink)" }}>Precificacao por planilha</h1>
+          <h1 className="mt-1 font-serif text-3xl" style={{ color: "var(--ink)" }}>Precificacao por planilha</h1>
           <p className="mt-1 text-sm" style={{ color: "var(--muted)" }}>Importe produtos e custos; a categoria e a taxa do Mercado Livre sao buscadas automaticamente, e as regras de imposto, taxa extra e margem sao aplicadas na tela.</p>
         </div>
         <Link
           href="/precificacao/historico"
-          className="inline-flex h-10 shrink-0 items-center gap-2 rounded-[10px] border px-3 text-sm font-medium transition-colors hover:bg-[color:var(--line)]"
+          className="inline-flex h-10 shrink-0 items-center gap-2 rounded-full border px-3 text-sm font-medium transition-colors hover:bg-[color:var(--line)]"
           style={{ borderColor: "var(--line)", color: "var(--ink)" }}
         >
           <LineChart size={16} /> Historico de precos

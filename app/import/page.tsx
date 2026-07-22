@@ -15,7 +15,7 @@ export default async function ImportPage() {
     <AppShell>
       <div className="mb-6">
         <Kicker>IMPORTAR</Kicker>
-        <h1 className="mt-1 text-2xl font-bold" style={{ color: "var(--ink)" }}>Importar planilha</h1>
+        <h1 className="mt-1 font-serif text-3xl" style={{ color: "var(--ink)" }}>Importar planilha</h1>
         <p className="mt-1 text-sm" style={{ color: "var(--muted)" }}>
           Importando para o projeto{" "}
           <a className="font-semibold hover:underline" style={{ color: "var(--ink)" }} href="/projects">{project.name}</a>. Cole os dados da planilha para buscar candidatos no Mercado Livre e criar a fila de revisao.
