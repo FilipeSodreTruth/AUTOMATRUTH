@@ -43,7 +43,7 @@ export function AuditLogPanel({ rows }: { rows: AuditRow[] }) {
       </p>
       {rows.length === 0 ? (
         <p className="rounded-card px-3 py-6 text-center text-sm" style={{ background: "var(--bg)", color: "var(--muted)" }}>
-          Nenhuma acao registrada ainda.
+          Nenhuma ação registrada ainda.
         </p>
       ) : (
         <div className="overflow-hidden rounded-card border" style={{ borderColor: "var(--line)" }}>
@@ -53,7 +53,7 @@ export function AuditLogPanel({ rows }: { rows: AuditRow[] }) {
                 <tr>
                   <th className="px-3 py-2">Quando</th>
                   <th className="px-3 py-2">Quem</th>
-                  <th className="px-3 py-2">Acao</th>
+                  <th className="px-3 py-2">Ação</th>
                   <th className="px-3 py-2">Projeto</th>
                   <th className="px-3 py-2">Detalhe</th>
                 </tr>

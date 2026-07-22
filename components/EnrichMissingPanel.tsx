@@ -97,7 +97,7 @@ export function EnrichMissingPanel({ productId, bare = false, compact = false }:
             <span className="font-medium" style={{ color: "var(--ink)" }}>{p.label}:</span> <span style={{ color: "var(--ink)" }}>{p.value}</span>
           </span>
           {p.source === "anuncio" ? (
-            <span className="rounded-full px-2 py-0.5 text-xs font-semibold" style={{ background: "color-mix(in srgb, var(--ok) 14%, transparent)", color: "var(--ok)" }}>do anuncio</span>
+            <span className="rounded-full px-2 py-0.5 text-xs font-semibold" style={{ background: "color-mix(in srgb, var(--ok) 14%, transparent)", color: "var(--ok)" }}>do anúncio</span>
           ) : (
             <span className="rounded-full px-2 py-0.5 text-xs font-semibold" style={{ background: "color-mix(in srgb, var(--warn) 14%, transparent)", color: "var(--warn)" }}>~ estimado (IA)</span>
           )}
@@ -144,7 +144,7 @@ export function EnrichMissingPanel({ productId, bare = false, compact = false }:
       )}
       <p className="mb-3 text-sm" style={{ color: "var(--muted)" }}>
         Completa campos vazios da planilha (peso, medidas, NCM, marca...) a partir da ficha do anuncio casado; o que faltar, a IA estima
-        (marcado como <span className="font-medium">estimado</span>). Nao sobrescreve o que ja esta preenchido.
+        (marcado como <span className="font-medium">estimado</span>). Não sobrescreve o que já esta preenchido.
       </p>
       {trigger}
       {proposalsBlock}

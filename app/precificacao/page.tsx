@@ -39,16 +39,16 @@ export default async function PricingPage() {
     <AppShell>
       <div className="mb-6 flex items-start justify-between gap-4">
         <div>
-          <Kicker>PRECIFICACAO</Kicker>
-          <h1 className="mt-1 font-serif text-3xl" style={{ color: "var(--ink)" }}>Precificacao por planilha</h1>
-          <p className="mt-1 text-sm" style={{ color: "var(--muted)" }}>Importe produtos e custos; a categoria e a taxa do Mercado Livre sao buscadas automaticamente, e as regras de imposto, taxa extra e margem sao aplicadas na tela.</p>
+          <Kicker>PRECIFICAÇÃO</Kicker>
+          <h1 className="mt-1 font-serif text-3xl" style={{ color: "var(--ink)" }}>Precificação por planilha</h1>
+          <p className="mt-1 text-sm" style={{ color: "var(--muted)" }}>Importe produtos e custos; a categoria e a taxa do Mercado Livre são buscadas automaticamente, e as regras de imposto, taxa extra e margem são aplicadas na tela.</p>
         </div>
         <Link
           href="/precificacao/historico"
           className="inline-flex h-10 shrink-0 items-center gap-2 rounded-full border px-3 text-sm font-medium transition-colors hover:bg-[color:var(--line)]"
           style={{ borderColor: "var(--line)", color: "var(--ink)" }}
         >
-          <LineChart size={16} /> Historico de precos
+          <LineChart size={16} /> Histórico de preços
         </Link>
       </div>
 
@@ -56,7 +56,7 @@ export default async function PricingPage() {
         <MlPricingPanel projectId={currentProject.id} />
       ) : (
         <Panel variant="flat" className="mb-6 p-5 text-sm" style={{ color: "var(--muted)" }}>
-          Abra um projeto para gerar os precos ML dos produtos dele (a partir da planilha com a coluna Custo).
+          Abra um projeto para gerar os preços ML dos produtos dele (a partir da planilha com a coluna Custo).
         </Panel>
       )}
 
@@ -65,7 +65,7 @@ export default async function PricingPage() {
       <div className="mt-8">
         <div className="mb-3 flex flex-wrap items-end gap-2">
           <div className="mr-auto">
-            <h2 className="text-lg font-semibold" style={{ color: "var(--ink)" }}>Ultima rodada</h2>
+            <h2 className="text-lg font-semibold" style={{ color: "var(--ink)" }}>Última rodada</h2>
             <p className="mt-1 text-sm" style={{ color: "var(--muted)" }}>
               {latestRun ? `${latestRun.name || "Rodada"} · ${shortDate(latestRun.createdAt)}` : "Nenhuma rodada processada ainda."}
             </p>
@@ -80,7 +80,7 @@ export default async function PricingPage() {
               <StatTile label="Produtos" value={results.length} />
               <StatTile label="OK" value={latestRun.okRows} accent />
               <StatTile label="Falhas" value={latestRun.errorRows} />
-              <StatTile label="Preco sugerido medio" value={money(average(suggestedPrices))} />
+              <StatTile label="Preço sugerido médio" value={money(average(suggestedPrices))} />
             </div>
 
             <div className="grid gap-3 xl:grid-cols-2">

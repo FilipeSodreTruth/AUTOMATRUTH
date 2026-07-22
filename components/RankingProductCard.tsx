@@ -113,11 +113,11 @@ export function RankingProductCard({ item, position }: { item: RankingItem; posi
           {item.sellers ? ` · ${item.sellers} anuncio(s)` : ""}
         </p>
         {item.kind === "seller" && (
-          <p className="mt-1 text-[11px]" style={{ color: "var(--muted)" }}>Produto de vendedor (sem pagina de catalogo) — o ML nao expoe preco/concorrentes/link deste tipo.</p>
+          <p className="mt-1 text-[11px]" style={{ color: "var(--muted)" }}>Produto de vendedor (sem página de catálogo) — o ML não expoe preço/concorrentes/link deste tipo.</p>
         )}
         <div className="mt-3 flex flex-wrap gap-2">
           <Button onClick={copyReference} variant="primary" className="h-8 px-3 text-xs">
-            {copied ? <><Check size={14} /> Copiado</> : <><Copy size={14} /> Copiar referencia</>}
+            {copied ? <><Check size={14} /> Copiado</> : <><Copy size={14} /> Copiar referência</>}
           </Button>
           {item.permalink ? (
             <a

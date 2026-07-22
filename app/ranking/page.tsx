@@ -13,7 +13,7 @@ export default async function RankingPage() {
       <div className="mb-6">
         <Kicker>RANKING</Kicker>
         <h1 className="mt-1 font-serif text-3xl" style={{ color: "var(--ink)" }}>Ranking visual por nicho</h1>
-        <p className="mt-1 text-sm" style={{ color: "var(--muted)" }}>Mais vendidos do Mercado Livre por nicho, com faixa de preco real dos concorrentes.</p>
+        <p className="mt-1 text-sm" style={{ color: "var(--muted)" }}>Mais vendidos do Mercado Livre por nicho, com faixa de preço real dos concorrentes.</p>
       </div>
       <Panel variant="showcase" className="mb-6 p-5"><RankingSearch /></Panel>
       {latest && results.length > 0 && (

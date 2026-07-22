@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
-import { ArrowDownUp, Download, ImageOff, Loader2, Pencil, Send, Trash2, X } from "lucide-react";
+import { AlertTriangle, ArrowDownUp, Check, Download, ImageOff, Loader2, Pencil, Send, Trash2, X } from "lucide-react";
 import { Chip } from "@/components/hud";
 import { Button, LinkButton, Select } from "@/components/ui";
 import { CollapsibleSection } from "@/components/CollapsibleSection";
@@ -195,33 +195,50 @@ export function ProductsWorklist({
 
   const selectedIds = selection.selectedIds;
 
+  // Falha de toggle nunca e silenciosa: reverte E avisa o porque.
+  const [toggleMsg, setToggleMsg] = useState("");
+
   async function toggleClone(productId: string, next: boolean) {
     setCloneOverrides((prev) => ({ ...prev, [productId]: next }));
-    const res = await fetch(`/api/products/${productId}/clone-parent`, {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ cloneParentData: next })
-    });
-    if (!res.ok) {
-      setCloneOverrides((prev) => ({ ...prev, [productId]: !next })); // reverte se falhar
-      return;
+    setToggleMsg("");
+    try {
+      const res = await fetch(`/api/products/${productId}/clone-parent`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ cloneParentData: next })
+      });
+      if (!res.ok) {
+        setCloneOverrides((prev) => ({ ...prev, [productId]: !next })); // reverte se falhar
+        setToggleMsg(`Não deu para salvar "Clonar dados do pai" (erro ${res.status}). O valor voltou ao que era.`);
+        return;
+      }
+      // Re-renderiza a lista: clonar=Sim esconde as variacoes; Nao mostra de novo.
+      router.refresh();
+    } catch {
+      setCloneOverrides((prev) => ({ ...prev, [productId]: !next }));
+      setToggleMsg('Sem conexão ao salvar "Clonar dados do pai". O valor voltou ao que era.');
     }
-    // Re-renderiza a lista: clonar=Sim esconde as variacoes; Nao mostra de novo.
-    router.refresh();
   }
 
   async function toggleShareDescription(productId: string, next: boolean) {
     setShareDescOverrides((prev) => ({ ...prev, [productId]: next }));
-    const res = await fetch(`/api/products/${productId}/share-parent-description`, {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ shareParentDescription: next })
-    });
-    if (!res.ok) {
-      setShareDescOverrides((prev) => ({ ...prev, [productId]: !next })); // reverte se falhar
-      return;
+    setToggleMsg("");
+    try {
+      const res = await fetch(`/api/products/${productId}/share-parent-description`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ shareParentDescription: next })
+      });
+      if (!res.ok) {
+        setShareDescOverrides((prev) => ({ ...prev, [productId]: !next })); // reverte se falhar
+        setToggleMsg(`Não deu para salvar "Usar descrição do pai" (erro ${res.status}). O valor voltou ao que era.`);
+        return;
+      }
+      router.refresh();
+    } catch {
+      setShareDescOverrides((prev) => ({ ...prev, [productId]: !next }));
+      setToggleMsg('Sem conexão ao salvar "Usar descrição do pai". O valor voltou ao que era.');
     }
-    router.refresh();
   }
 
   function onDelete() {
@@ -313,9 +330,22 @@ export function ProductsWorklist({
         )}
       </div>
 
+      {/* Erro de toggle (clonar/descricao do pai): reverteu e explica o porque. */}
+      {toggleMsg && (
+        <p
+          role="status"
+          aria-live="polite"
+          className="border-b px-4 py-2 text-xs font-semibold"
+          style={{ borderColor: "var(--danger)", background: "color-mix(in srgb, var(--danger) 12%, transparent)", color: "var(--danger)" }}
+        >
+          {toggleMsg}
+        </p>
+      )}
       {/* Faixa de feedback (bulkMsg) — copiada de DashboardProductGrid.tsx:437-453 */}
       {projectErp === "bling" && bling.bulkMsg && (
         <p
+          role="status"
+          aria-live="polite"
           className="border-b px-4 py-2 text-xs font-semibold"
           style={{
             borderColor: bling.bulkMsgType === "ok" ? "var(--ok)" : bling.bulkMsgType === "err" ? "var(--danger)" : "var(--line)",
@@ -334,24 +364,25 @@ export function ProductsWorklist({
       {/* Progresso + log ao vivo — copiado de DashboardProductGrid.tsx:454-481 */}
       {projectErp === "bling" && bling.exportProgress && (
         <div className="border-b px-4 py-2" style={{ borderColor: "var(--line)", background: "var(--panel)" }}>
-          <div className="flex items-center justify-between text-xs font-semibold" style={{ color: "var(--ink)" }}>
+          <div role="status" aria-live="polite" className="flex items-center justify-between text-xs font-semibold" style={{ color: "var(--ink)" }}>
             <span>{bling.exporting ? "Enviando pro Bling..." : "Envio concluído"}</span>
             <span>{bling.exportProgress.done}/{bling.exportProgress.total}</span>
           </div>
           <div className="mt-1 h-1.5 w-full overflow-hidden rounded-full" style={{ background: "var(--line)" }}>
             <div className="h-full transition-all" style={{ width: `${bling.exportProgress.total ? (bling.exportProgress.done / bling.exportProgress.total) * 100 : 0}%`, background: "var(--neon)" }} />
           </div>
+          {!bling.exporting && <ResumoEnvio log={bling.exportLog} />}
           {bling.exportLog.length > 0 && (
             <ul className="mt-2 max-h-48 space-y-0.5 overflow-y-auto text-xs">
               {bling.exportLog.map((r, i) => (
                 <li key={i} style={{ color: r.ok ? "var(--ok)" : "var(--danger)" }}>
-                  {r.ok ? "✓" : "✗"} <span className="font-medium">{r.name}</span>
+                  {r.ok ? <Check size={12} className="inline" aria-hidden /> : <X size={12} className="inline" aria-hidden />} <span className="font-medium">{r.name}</span>
                   {r.ok ? (
                     <span style={{ color: "var(--muted)" }}> — {r.action === "created" ? "criado" : r.action === "updated" ? "atualizado" : "pulado"}</span>
                   ) : (
                     <span className="break-words"> — {r.error}</span>
                   )}
-                          {r.warn && <span className="break-words" style={{ color: "var(--warn)" }}> ⚠ {r.warn}</span>}
+                          {r.warn && <span className="break-words" style={{ color: "var(--warn)" }}> <AlertTriangle size={12} className="inline" aria-hidden /> {r.warn}</span>}
                 </li>
               ))}
             </ul>
@@ -361,6 +392,8 @@ export function ProductsWorklist({
       {/* Faixa de feedback do Olist (segunda faixa, mesmo padrao da do Bling) */}
       {projectErp === "olist" && olist.bulkMsg && (
         <p
+          role="status"
+          aria-live="polite"
           className="border-b px-4 py-2 text-xs font-semibold"
           style={{
             borderColor: olist.bulkMsgType === "ok" ? "var(--ok)" : olist.bulkMsgType === "err" ? "var(--danger)" : "var(--line)",
@@ -379,24 +412,25 @@ export function ProductsWorklist({
       {/* Progresso + log ao vivo do Olist (mesmo markup da faixa do Bling) */}
       {projectErp === "olist" && olist.exportProgress && (
         <div className="border-b px-4 py-2" style={{ borderColor: "var(--line)", background: "var(--panel)" }}>
-          <div className="flex items-center justify-between text-xs font-semibold" style={{ color: "var(--ink)" }}>
+          <div role="status" aria-live="polite" className="flex items-center justify-between text-xs font-semibold" style={{ color: "var(--ink)" }}>
             <span>{olist.exporting ? "Enviando pro Olist..." : "Envio concluído"}</span>
             <span>{olist.exportProgress.done}/{olist.exportProgress.total}</span>
           </div>
           <div className="mt-1 h-1.5 w-full overflow-hidden rounded-full" style={{ background: "var(--line)" }}>
             <div className="h-full transition-all" style={{ width: `${olist.exportProgress.total ? (olist.exportProgress.done / olist.exportProgress.total) * 100 : 0}%`, background: "var(--neon)" }} />
           </div>
+          {!olist.exporting && <ResumoEnvio log={olist.exportLog} />}
           {olist.exportLog.length > 0 && (
             <ul className="mt-2 max-h-48 space-y-0.5 overflow-y-auto text-xs">
               {olist.exportLog.map((r, i) => (
                 <li key={i} style={{ color: r.ok ? "var(--ok)" : "var(--danger)" }}>
-                  {r.ok ? "✓" : "✗"} <span className="font-medium">{r.name}</span>
+                  {r.ok ? <Check size={12} className="inline" aria-hidden /> : <X size={12} className="inline" aria-hidden />} <span className="font-medium">{r.name}</span>
                   {r.ok ? (
                     <span style={{ color: "var(--muted)" }}> — {r.action === "created" ? "criado" : r.action === "updated" ? "atualizado" : "pulado"}</span>
                   ) : (
                     <span className="break-words"> — {r.error}</span>
                   )}
-                          {r.warn && <span className="break-words" style={{ color: "var(--warn)" }}> ⚠ {r.warn}</span>}
+                          {r.warn && <span className="break-words" style={{ color: "var(--warn)" }}> <AlertTriangle size={12} className="inline" aria-hidden /> {r.warn}</span>}
                 </li>
               ))}
             </ul>
@@ -499,7 +533,7 @@ export function ProductsWorklist({
                               <button
                                 type="button"
                                 onClick={() => toggleShareDescription(product.id, !shareDesc)}
-                                title="Variacoes usam a descricao do pai no export Bling - assim so precisam gerar foto (nao geram descricao propria)"
+                                title="Variações usam a descrição do pai no export Bling - assim só precisam gerar foto (não geram descrição propria)"
                                 className="inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-semibold"
                                 style={
                                   shareDesc
@@ -537,9 +571,13 @@ export function ProductsWorklist({
         </table>
       </div>
       {products.length === 0 ? (
-        <div className="p-8 text-center text-sm" style={{ color: "var(--muted)" }}>Nenhum produto encontrado.</div>
+        <div className="p-8 text-center">
+          <p className="text-sm font-medium" style={{ color: "var(--ink)" }}>Nenhum produto neste projeto ainda.</p>
+          <p className="mt-1 text-sm" style={{ color: "var(--muted)" }}>Importe uma planilha para criar a fila de revisão.</p>
+          <LinkButton className="mt-3" href="/import">Importar planilha</LinkButton>
+        </div>
       ) : visible.length === 0 ? (
-        <div className="p-8 text-center text-sm" style={{ color: "var(--muted)" }}>Nenhum produto com esse filtro.</div>
+        <div className="p-8 text-center text-sm" style={{ color: "var(--muted)" }}>Nenhum produto com esse filtro. Limpe o filtro para ver todos.</div>
       ) : null}
 
       {/* Opcoes de exportacao */}
@@ -628,5 +666,22 @@ export function ProductsWorklist({
         />
       )}
     </div>
+  );
+}
+
+// Momento "terminei": resumo inescapavel do envio, em vez de contar o log na mao.
+function ResumoEnvio({ log }: { log: Array<{ ok: boolean; action?: string }> }) {
+  if (!log.length) return null;
+  const criados = log.filter((r) => r.ok && r.action === "created").length;
+  const atualizados = log.filter((r) => r.ok && r.action === "updated").length;
+  const pulados = log.filter((r) => r.ok && r.action !== "created" && r.action !== "updated").length;
+  const falhas = log.filter((r) => !r.ok).length;
+  return (
+    <p role="status" aria-live="polite" className="mt-2 text-sm font-semibold" style={{ color: falhas ? "var(--danger)" : "var(--ok)" }}>
+      {falhas ? <AlertTriangle size={14} className="inline" aria-hidden /> : <Check size={14} className="inline" aria-hidden />}{" "}
+      {criados} criado{criados === 1 ? "" : "s"} · {atualizados} atualizado{atualizados === 1 ? "" : "s"}
+      {pulados ? ` · ${pulados} pulado${pulados === 1 ? "" : "s"}` : ""}
+      {falhas ? ` · ${falhas} falha${falhas === 1 ? "" : "s"} — veja o log abaixo` : " · tudo certo"}
+    </p>
   );
 }

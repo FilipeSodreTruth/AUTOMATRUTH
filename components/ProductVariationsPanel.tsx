@@ -19,7 +19,7 @@ export function ProductVariationsPanel({ variations }: { variations: VariationIt
     <Panel variant="flat" className="p-5">
       <div className="mb-4 flex items-center gap-2">
         <Layers size={18} style={{ color: "var(--info)" }} />
-        <h2 className="mr-auto text-base font-semibold" style={{ color: "var(--ink)" }}>Variacoes deste produto</h2>
+        <h2 className="mr-auto text-base font-semibold" style={{ color: "var(--ink)" }}>Variações deste produto</h2>
         <Chip tone="info">{variations.length}</Chip>
       </div>
       <ul className="divide-y divide-[color:var(--line)]">

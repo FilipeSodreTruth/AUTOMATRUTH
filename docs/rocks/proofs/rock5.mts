@@ -37,14 +37,14 @@ for (const file of walk("components")) {
 const alvo = (file: string, re: RegExp, desc: string) => {
   if (!re.test(strip(readFileSync(file, "utf8")))) fails.push(`${file}: FALTA ${desc}`);
 };
-// Aba do ProductReviewTabs: rounded-full a ate 400 chars de aria-current (o marcador
-// circular da linha 67 nao vale — ele nao tem aria-current por perto).
+// Aba do ProductReviewTabs: rounded-full a ate 400 chars de aria-selected (padrao
+// ARIA tablist; o marcador circular nao vale — nao tem aria-selected por perto).
 const tabs = strip(readFileSync(join("components", "ProductReviewTabs.tsx"), "utf8"));
 let tabPill = false;
-for (let i = tabs.indexOf("aria-current"); i !== -1; i = tabs.indexOf("aria-current", i + 1)) {
+for (let i = tabs.indexOf("aria-selected"); i !== -1; i = tabs.indexOf("aria-selected", i + 1)) {
   if (/rounded-full/.test(tabs.slice(i, i + 400))) { tabPill = true; break; }
 }
-if (!tabPill) fails.push("components/ProductReviewTabs.tsx: FALTA rounded-full na aba (ancora aria-current)");
+if (!tabPill) fails.push("components/ProductReviewTabs.tsx: FALTA rounded-full na aba (ancora aria-selected)");
 // Abas do ProjectHistory: rounded-full a ate 300 chars de cada setTab("
 const hist = strip(readFileSync(join("components", "ProjectHistory.tsx"), "utf8"));
 for (let i = hist.indexOf('setTab("'); i !== -1; i = hist.indexOf('setTab("', i + 1)) {

@@ -47,6 +47,9 @@ function LoginForm() {
   return (
     <div className="flex min-h-screen items-center justify-center p-4" style={{ background: "var(--bg)" }}>
       <Panel variant="showcase" className="hud-rise w-full max-w-sm p-8">
+        {/* Marca no primeiro contato: logo preta no claro, branca no escuro. */}
+        <img src="/logo-truth-preta.png" alt="Truth Commerce" className="logo-light mb-5 h-11 w-auto" />
+        <img src="/logo-truth-branca.png" alt="Truth Commerce" className="logo-dark mb-5 h-11 w-auto" />
         <h1 className="text-3xl font-serif leading-tight" style={{ color: "var(--ink)" }}>
           Entre na sua conta
         </h1>

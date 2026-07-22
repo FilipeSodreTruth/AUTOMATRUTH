@@ -34,10 +34,10 @@ export function SeoTitlePanel({ productId }: { productId: string }) {
     };
   }, [productId]);
 
-  if (loading) return <Shell><p className="text-sm text-[color:var(--muted)]">Carregando SEO do titulo...</p></Shell>;
+  if (loading) return <Shell><p className="text-sm text-[color:var(--muted)]">Carregando SEO do título...</p></Shell>;
   if (error || !data) return <Shell><p className="text-sm text-[color:var(--warn)]">{error || "Sem dados."}</p></Shell>;
   if (!data.hasCategory) {
-    return <Shell><p className="text-sm text-[color:var(--muted)]">Confirme um anuncio do Mercado Livre para ver as buscas da categoria.</p></Shell>;
+    return <Shell><p className="text-sm text-[color:var(--muted)]">Confirme um anúncio do Mercado Livre para ver as buscas da categoria.</p></Shell>;
   }
 
   const covered = data.trends.filter((t) => t.present).length;
@@ -51,7 +51,7 @@ export function SeoTitlePanel({ productId }: { productId: string }) {
       {data.keyAttributes.length > 0 && (
         <div>
           <div className="mb-1.5 flex items-center gap-2 text-sm font-semibold text-[color:var(--ink)]">
-            <Tag size={14} className="text-[color:var(--muted)]" /> Atributos no titulo
+            <Tag size={14} className="text-[color:var(--muted)]" /> Atributos no título
           </div>
           <div className="flex flex-wrap gap-1.5">
             {data.keyAttributes.map((attr) => (
@@ -79,7 +79,7 @@ export function SeoTitlePanel({ productId }: { productId: string }) {
 
       {data.suggestions.length > 0 && (
         <p className="rounded-card bg-[color:color-mix(in_srgb,var(--ok)_12%,transparent)] px-3 py-2 text-xs text-[color:var(--ok)]">
-          Considere incluir no titulo: <b>{data.suggestions.join(", ")}</b> (sem repetir nem ultrapassar 60 caracteres).
+          Considere incluir no título: <b>{data.suggestions.join(", ")}</b> (sem repetir nem ultrapassar 60 caracteres).
         </p>
       )}
     </Shell>
@@ -89,7 +89,7 @@ export function SeoTitlePanel({ productId }: { productId: string }) {
 function Shell({ children }: { children: React.ReactNode }) {
   return (
     <section className="space-y-3 rounded-card border border-[color:var(--line)] bg-[color:var(--panel)] p-4">
-      <h2 className="text-base font-semibold">SEO do titulo (Mercado Livre)</h2>
+      <h2 className="text-base font-semibold">SEO do título (Mercado Livre)</h2>
       {children}
     </section>
   );

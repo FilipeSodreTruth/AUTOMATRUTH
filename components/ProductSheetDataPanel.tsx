@@ -164,7 +164,7 @@ export function ProductSheetDataPanel({ product }: { product: ProductReview }) {
         ))}
       </dl>
       <div className="mt-5 border-t pt-4" style={{ borderColor: "var(--line)" }}>
-        <p className="mb-2 text-sm font-medium" style={{ color: "var(--ink)" }}>Descricao enviada</p>
+        <p className="mb-2 text-sm font-medium" style={{ color: "var(--ink)" }}>Descrição enviada</p>
         <p className="whitespace-pre-line text-sm leading-6" style={{ color: "var(--muted)" }}>{String(raw.DescricaoCliente ?? "Sem descricao do cliente.")}</p>
       </div>
       <div className="mt-4 flex flex-wrap items-start gap-2">

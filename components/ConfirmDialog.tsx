@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { X } from "lucide-react";
 import { Button, Input } from "@/components/ui";
 
@@ -26,6 +26,8 @@ export function ConfirmDialog({
   onCancel: () => void;
 }) {
   const [typed, setTyped] = useState("");
+  const boxRef = useRef<HTMLDivElement | null>(null);
+  const prevFocus = useRef<HTMLElement | null>(null);
   useEffect(() => { if (open) setTyped(""); }, [open]);
   useEffect(() => {
     if (!open) return;
@@ -33,13 +35,38 @@ export function ConfirmDialog({
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [open, onCancel, busy]);
+  // Focus trap: guarda o foco anterior, entra no dialog, Tab circula dentro,
+  // e ao fechar devolve o foco ao elemento que abriu.
+  useEffect(() => {
+    if (!open) return;
+    prevFocus.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    const focusables = () =>
+      Array.from(boxRef.current?.querySelectorAll<HTMLElement>("button, input, a[href], [tabindex]:not([tabindex='-1'])") ?? [])
+        .filter((el) => !el.hasAttribute("disabled"));
+    const alvo = boxRef.current?.querySelector<HTMLElement>("input") ?? focusables()[0];
+    alvo?.focus();
+    const onTab = (e: KeyboardEvent) => {
+      if (e.key !== "Tab") return;
+      const els = focusables();
+      if (!els.length) return;
+      const first = els[0];
+      const last = els[els.length - 1];
+      if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
+      else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+    };
+    window.addEventListener("keydown", onTab);
+    return () => {
+      window.removeEventListener("keydown", onTab);
+      prevFocus.current?.focus();
+    };
+  }, [open]);
 
   if (!open) return null;
   const blocked = Boolean(requireText) && typed.trim() !== requireText?.trim();
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4" style={{ background: "var(--overlay)" }} role="dialog" aria-modal="true" aria-label={title}>
-      <div className="w-full max-w-md rounded-card border shadow-xl" style={{ borderColor: "var(--line)", background: "var(--panel)" }}>
+      <div ref={boxRef} className="w-full max-w-md rounded-card border shadow-xl" style={{ borderColor: "var(--line)", background: "var(--panel)" }}>
         <div className="flex items-center justify-between border-b px-5 py-4" style={{ borderColor: "var(--line)" }}>
           <h3 className="text-base font-semibold" style={{ color: tone === "danger" ? "var(--danger)" : "var(--ink)" }}>{title}</h3>
           <button className="inline-flex h-8 w-8 items-center justify-center rounded-full border hover:bg-[color:var(--line)]" style={{ borderColor: "var(--line)", color: "var(--muted)" }} onClick={onCancel} disabled={busy} aria-label="Fechar">

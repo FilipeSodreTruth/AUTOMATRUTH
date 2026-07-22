@@ -26,7 +26,7 @@ export default async function ProjectHistoryPage({ params }: { params: Promise<{
         >
           <ArrowLeft size={15} /> Projetos
         </Link>
-        <Kicker>HISTORICO</Kicker>
+        <Kicker>HISTÓRICO</Kicker>
         <h1 className="mt-1 font-serif text-3xl" style={{ color: "var(--ink)" }}>{project.name}</h1>
         <p className="mt-1 text-sm" style={{ color: "var(--muted)" }}>Importacoes e exportacoes deste projeto.</p>
       </div>

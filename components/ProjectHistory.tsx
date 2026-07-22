@@ -130,7 +130,7 @@ function ImportsTable({ rows }: { rows: ImportBatchRow[] }) {
   if (rows.length === 0) {
     return (
       <Panel variant="flat" className="p-8 text-center text-sm" style={{ color: "var(--muted)" }}>
-        Nenhuma importacao registrada neste projeto.
+        Nenhuma importação registrada neste projeto.
       </Panel>
     );
   }
@@ -143,7 +143,7 @@ function ImportsTable({ rows }: { rows: ImportBatchRow[] }) {
             <tr>
               <th className="w-8 px-3 py-2"></th>
               <th className="px-3 py-2">Data</th>
-              <th className="px-3 py-2">Usuario</th>
+              <th className="px-3 py-2">Usuário</th>
               <th className="px-3 py-2">Origem</th>
               <th className="px-3 py-2 text-right">Total</th>
               <th className="px-3 py-2 text-right">Importados</th>
@@ -243,7 +243,7 @@ function detailStatus(item: DetailRow) {
         <Chip tone="danger">Falha</Chip>
       </span>
     );
-  if (item.skippedMlLookup) return <Chip tone="muted">Variacao</Chip>;
+  if (item.skippedMlLookup) return <Chip tone="muted">Variação</Chip>;
   return <Chip tone="ok">OK</Chip>;
 }
 
@@ -251,7 +251,7 @@ function ExportsTable({ projectId, rows }: { projectId: string; rows: ExportReco
   if (rows.length === 0) {
     return (
       <Panel variant="flat" className="p-8 text-center text-sm" style={{ color: "var(--muted)" }}>
-        Nenhuma exportacao registrada neste projeto.
+        Nenhuma exportação registrada neste projeto.
       </Panel>
     );
   }
@@ -263,10 +263,10 @@ function ExportsTable({ projectId, rows }: { projectId: string; rows: ExportReco
           <thead className="border-b text-left text-xs uppercase" style={{ borderColor: "var(--line)", background: "var(--panel)", color: "var(--muted)" }}>
             <tr>
               <th className="px-3 py-2">Data</th>
-              <th className="px-3 py-2">Usuario</th>
+              <th className="px-3 py-2">Usuário</th>
               <th className="px-3 py-2">Arquivo</th>
               <th className="px-3 py-2 text-right">Produtos</th>
-              <th className="px-3 py-2 text-right">Acao</th>
+              <th className="px-3 py-2 text-right">Ação</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-[color:var(--line)]">
@@ -291,7 +291,7 @@ function ExportsTable({ projectId, rows }: { projectId: string; rows: ExportReco
                       <Download size={13} /> Baixar
                     </a>
                   ) : (
-                    <span className="text-xs" style={{ color: "var(--muted)" }}>indisponivel</span>
+                    <span className="text-xs" style={{ color: "var(--muted)" }}>indisponível</span>
                   )}
                 </td>
               </tr>

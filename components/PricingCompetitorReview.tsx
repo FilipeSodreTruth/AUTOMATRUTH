@@ -196,7 +196,7 @@ export function PricingCompetitorReview({
                     {competitor.suspectReason && <Chip tone="warn">{competitor.suspectReason}</Chip>}
                     {competitor.reviewStatus === "pending" && <Chip tone="muted">Pendente</Chip>}
                     {competitor.reviewStatus === "valid" && <Chip tone="ok">Aprovado</Chip>}
-                    {competitor.reviewStatus === "invalid" && <Chip tone="danger">Nao usado</Chip>}
+                    {competitor.reviewStatus === "invalid" && <Chip tone="danger">Não usado</Chip>}
                     {competitor.permalink && (
                       <a
                         className="inline-flex items-center gap-1 hover:underline"

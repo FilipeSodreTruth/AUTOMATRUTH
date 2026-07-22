@@ -65,10 +65,10 @@ export function ReferencePhotoPicker({
     <Panel variant="flat" className="p-5">
       <div className="mb-1 flex items-center gap-2">
         <Images size={18} style={{ color: "var(--muted)" }} />
-        <h2 className="text-base font-semibold" style={{ color: "var(--ink)" }}>Fotos de referencia para a IA</h2>
+        <h2 className="text-base font-semibold" style={{ color: "var(--ink)" }}>Fotos de referência para a IA</h2>
       </div>
       <p className="mb-3 text-sm" style={{ color: "var(--muted)" }}>
-        Escolha quais fotos do anuncio a IA usa de referencia para gerar as imagens. Clique para marcar/desmarcar.
+        Escolha quais fotos do anúncio a IA usa de referência para gerar as imagens. Clique para marcar/desmarcar.
       </p>
 
       <div className="grid grid-cols-3 gap-2 sm:grid-cols-4 md:grid-cols-5">

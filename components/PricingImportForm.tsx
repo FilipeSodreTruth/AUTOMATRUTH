@@ -161,7 +161,7 @@ export function PricingImportForm() {
       <Panel variant="flat" className="p-5">
         <div className="mb-4 flex flex-wrap items-center gap-2">
           <div className="mr-auto">
-            <h2 className="text-base font-semibold" style={{ color: "var(--ink)" }}>Planilha de precificacao</h2>
+            <h2 className="text-base font-semibold" style={{ color: "var(--ink)" }}>Planilha de precificação</h2>
             <p className="mt-1 text-sm" style={{ color: "var(--muted)" }}>Cole produtos e custos. A categoria vem do Mercado Livre; imposto, taxas e margem ficam nos campos abaixo.</p>
           </div>
           <label
@@ -251,7 +251,7 @@ export function PricingImportForm() {
       {progress.total > 0 && (
         <Panel variant="flat" className="p-5">
           <div className="mb-4 flex flex-wrap items-center gap-3">
-            <h2 className="mr-auto text-base font-semibold" style={{ color: "var(--ink)" }}>Andamento da precificacao</h2>
+            <h2 className="mr-auto text-base font-semibold" style={{ color: "var(--ink)" }}>Andamento da precificação</h2>
             <ProgressPill label="Concluidos" value={`${progress.done}/${progress.total}`} />
             <ProgressPill label="OK" value={progress.ok} tone="ok" />
             <ProgressPill label="Falhas" value={progress.failed} tone={progress.failed ? "danger" : "muted"} />
@@ -287,8 +287,8 @@ export function PricingImportForm() {
                   <th className="px-3 py-2">Produto</th>
                   <th className="px-3 py-2">SKU</th>
                   <th className="px-3 py-2">Status</th>
-                  <th className="px-3 py-2">Preco sugerido</th>
-                  <th className="px-3 py-2">Media concorrente</th>
+                  <th className="px-3 py-2">Preço sugerido</th>
+                  <th className="px-3 py-2">Média concorrente</th>
                   <th className="px-3 py-2">Concorrentes</th>
                   <th className="px-3 py-2">Comparacao</th>
                   <th className="px-3 py-2">Erro</th>

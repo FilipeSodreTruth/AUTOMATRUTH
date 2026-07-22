@@ -25,7 +25,7 @@ export default async function CriarAppsPage() {
         </h1>
         <p className="mt-1 text-sm" style={{ color: "var(--muted)" }}>
           Passo a passo para criar o aplicativo OAuth do cliente em cada ERP. Depois de criar,
-          voce cola o Client ID e o Client Secret na tela do ERP dentro do projeto.
+          você cola o Client ID e o Client Secret na tela do ERP dentro do projeto.
         </p>
       </div>
 

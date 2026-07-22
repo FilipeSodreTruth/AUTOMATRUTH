@@ -18,11 +18,11 @@ export default async function PriceHistoryPage() {
           className="mb-3 inline-flex items-center gap-1 text-sm hover:underline"
           style={{ color: "var(--muted)" }}
         >
-          <ArrowLeft size={15} /> Precificacao
+          <ArrowLeft size={15} /> Precificação
         </Link>
-        <Kicker>HISTORICO</Kicker>
-        <h1 className="mt-1 font-serif text-3xl" style={{ color: "var(--ink)" }}>Historico de precos</h1>
-        <p className="mt-1 text-sm" style={{ color: "var(--muted)" }}>Tendencia do preco mediano dos concorrentes por produto, acumulada a cada rodada de precificacao.</p>
+        <Kicker>HISTÓRICO</Kicker>
+        <h1 className="mt-1 font-serif text-3xl" style={{ color: "var(--ink)" }}>Histórico de preços</h1>
+        <p className="mt-1 text-sm" style={{ color: "var(--muted)" }}>Tendência do preço mediano dos concorrentes por produto, acumulada a cada rodada de precificação.</p>
       </div>
       <PriceHistoryView />
     </AppShell>

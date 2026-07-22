@@ -46,12 +46,12 @@ export function BlingTagInput({ projectId, initialTag }: { projectId: string; in
           title='Grupo de tags exportado pro Bling. Vazio = "Truth Commerce".'
         />
       </div>
-      <span className="text-[11px] leading-3" style={{ color: "var(--warn)" }}>So vale na exportacao por planilha (CSV). O envio direto pro Bling (API) nao leva a tag.</span>
+      <span className="text-[11px] leading-3" style={{ color: "var(--warn)" }}>Só vale na exportação por planilha (CSV). O envio direto pro Bling (API) não leva a tag.</span>
       <span className="h-3 text-[11px] leading-3">
         {status === "saving" && <span style={{ color: "var(--muted)" }}>salvando…</span>}
         {status === "saved" && <span style={{ color: "var(--ok)" }}>salvo</span>}
         {status === "error" && <span style={{ color: "var(--danger)" }}>erro ao salvar</span>}
-        {status === "idle" && !tag && <span style={{ color: "var(--muted)" }}>padrao: Truth Commerce</span>}
+        {status === "idle" && !tag && <span style={{ color: "var(--muted)" }}>padrão: Truth Commerce</span>}
       </span>
     </div>
   );

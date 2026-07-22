@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { BarChart3, Bot, Boxes, Cable, FileSpreadsheet, FolderKanban, HelpCircle, KeyRound, LayoutDashboard, Link2, LogOut, Search, Settings, Tags } from "lucide-react";
+import { BarChart3, Bot, Boxes, Cable, ChevronRight, FileSpreadsheet, FolderKanban, HelpCircle, KeyRound, LayoutDashboard, Link2, LogOut, Search, Settings, Tags } from "lucide-react";
 import { ThemeToggle } from "@/components/ThemeToggle";
 
 type NavItem = { href: string; label: string; icon: typeof FolderKanban };
@@ -57,11 +57,7 @@ function SidebarContent() {
       >
         <item.icon size={17} />
         {item.label}
-        {active && (
-          <span className="ml-auto text-xs">
-            ▸
-          </span>
-        )}
+        {active && <ChevronRight size={14} className="ml-auto" aria-hidden />}
       </Link>
     );
   };
@@ -72,7 +68,7 @@ function SidebarContent() {
       <div className="mb-8 px-4 pt-6">
         <img src="/logo-truth-preta.png" alt="Truth Commerce" className="logo-light h-10 w-auto" />
         <img src="/logo-truth-branca.png" alt="Truth Commerce" className="logo-dark h-10 w-auto" />
-        <p className="mt-2 text-xs" style={{ color: "var(--sidebar-muted)" }}>Precificação ML</p>
+        <p className="mt-2 text-xs" style={{ color: "var(--sidebar-muted)" }}>AutomaTruth</p>
       </div>
 
       {/* Nav */}
@@ -109,7 +105,7 @@ function SidebarContent() {
           <span className="truncate text-xs" style={{ color: "var(--sidebar-muted)" }}>
             suporte@truthcommerce.com.br
           </span>
-          <ThemeToggle className="ml-auto !border-[color:var(--sidebar-muted)] !bg-[color:var(--sidebar-bg)] !text-[color:var(--sidebar-text)] hover:!bg-[color:var(--sidebar-item-active)] ![--tw-ring-color:var(--sidebar-accent)] ![--tw-ring-offset-color:var(--sidebar-bg)]" />
+          <ThemeToggle tone="sidebar" className="ml-auto" />
           <button
             type="button"
             title="Sair"

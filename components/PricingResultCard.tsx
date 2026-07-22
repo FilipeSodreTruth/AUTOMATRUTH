@@ -110,7 +110,7 @@ export function PricingResultCard({ result }: { result: Result }) {
             <ArrowRight size={15} className="mt-4 shrink-0" style={{ color: "var(--muted)" }} />
             <Cell label="Sugerido" value={money(result.suggestedPrice)} strong />
             <ArrowRight size={15} className="mt-4 shrink-0" style={{ color: "var(--muted)" }} />
-            <Cell label="Voce recebe" value={money(net)} tone="var(--ok)" sub={`margem ${pct(result.desiredMarginPercent)}`} />
+            <Cell label="Você recebe" value={money(net)} tone="var(--ok)" sub={`margem ${pct(result.desiredMarginPercent)}`} />
           </div>
 
           {/* Barra de mercado */}
@@ -132,7 +132,7 @@ export function PricingResultCard({ result }: { result: Result }) {
               <MarketInsight result={result} />
             </div>
           ) : (
-            <p className="mt-3 text-xs" style={{ color: "var(--muted)" }}>Sem concorrentes de catalogo.</p>
+            <p className="mt-3 text-xs" style={{ color: "var(--muted)" }}>Sem concorrentes de catálogo.</p>
           )}
         </>
       )}
@@ -148,7 +148,7 @@ export function PricingResultCard({ result }: { result: Result }) {
       {open && (
         <div className="mt-2 border-t pt-3" style={{ borderColor: "var(--line)" }}>
           <div className="grid grid-cols-2 gap-x-4 gap-y-1 text-xs sm:grid-cols-4" style={{ color: "var(--muted)" }}>
-            <Detail label="Preco atual" value={money(result.currentPrice)} />
+            <Detail label="Preço atual" value={money(result.currentPrice)} />
             <Detail label="Taxa ML" value={`${pct(result.marketplaceFeePercent)} (${money(result.marketplaceFeeAmount)})`} />
             <Detail label="Custo de envio" value={money(result.shippingCostAmount)} />
             <Detail label="Concorrentes" value={String(result.competitorCount)} />

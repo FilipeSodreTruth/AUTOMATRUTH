@@ -293,31 +293,47 @@ export default async function ProductReviewPage({ params }: { params: Promise<{ 
           <HelpLink section="revisar" />
         </div>
         <p className="mt-1 text-sm" style={{ color: "var(--muted)" }}>
-          SKU <code className="font-mono">{product.sku ?? "-"}</code> · Row ID <code className="font-mono">{product.rowId}</code>
+          SKU <code className="font-mono">{product.sku ?? "-"}</code> · Linha da planilha <code className="font-mono">{product.rowId}</code>
         </p>
       </div>
       <Panel variant="flat" className="mb-6 p-4">
         <div className="flex flex-wrap items-center gap-3">
           {/* Navegacao livre pela lista: anterior e proximo por indice (volta e avanca). */}
           <div className="flex items-center gap-1">
-            <a
-              className={`inline-flex h-10 items-center gap-1 rounded-full border px-3 text-sm font-medium hover:bg-[color:var(--line)] ${prevProductId ? "" : "pointer-events-none opacity-40"}`}
-              style={{ borderColor: "var(--line)", background: "var(--panel)", color: "var(--ink)" }}
-              href={prevProductId ? `/products/${prevProductId}` : "#"}
-              aria-disabled={!prevProductId}
-              title="Produto anterior na lista"
-            >
-              <ChevronLeft size={16} /> Anterior
-            </a>
-            <a
-              className={`inline-flex h-10 items-center gap-1 rounded-full border px-3 text-sm font-medium hover:bg-[color:var(--line)] ${nextProductId ? "" : "pointer-events-none opacity-40"}`}
-              style={{ borderColor: "var(--line)", background: "var(--panel)", color: "var(--ink)" }}
-              href={nextProductId ? `/products/${nextProductId}` : "#"}
-              aria-disabled={!nextProductId}
-              title="Próximo produto na lista"
-            >
-              Próximo <ChevronRight size={16} />
-            </a>
+            {prevProductId ? (
+              <a
+                className="focus-ring inline-flex h-10 items-center gap-1 rounded-full border px-3 text-sm font-medium hover:bg-[color:var(--line)]"
+                style={{ borderColor: "var(--line)", background: "var(--panel)", color: "var(--ink)" }}
+                href={`/products/${prevProductId}`}
+                title="Produto anterior na lista (atalho: seta esquerda)"
+              >
+                <ChevronLeft size={16} /> Anterior
+              </a>
+            ) : (
+              <span
+                className="inline-flex h-10 items-center gap-1 rounded-full border px-3 text-sm font-medium opacity-40"
+                style={{ borderColor: "var(--line)", background: "var(--panel)", color: "var(--ink)" }}
+              >
+                <ChevronLeft size={16} /> Anterior
+              </span>
+            )}
+            {nextProductId ? (
+              <a
+                className="focus-ring inline-flex h-10 items-center gap-1 rounded-full border px-3 text-sm font-medium hover:bg-[color:var(--line)]"
+                style={{ borderColor: "var(--line)", background: "var(--panel)", color: "var(--ink)" }}
+                href={`/products/${nextProductId}`}
+                title="Próximo produto na lista (atalho: seta direita)"
+              >
+                Próximo <ChevronRight size={16} />
+              </a>
+            ) : (
+              <span
+                className="inline-flex h-10 items-center gap-1 rounded-full border px-3 text-sm font-medium opacity-40"
+                style={{ borderColor: "var(--line)", background: "var(--panel)", color: "var(--ink)" }}
+              >
+                Próximo <ChevronRight size={16} />
+              </span>
+            )}
           </div>
           <p className="text-sm font-semibold" style={{ color: "var(--ink)" }}>Revisão {currentIndex + 1 > 0 ? currentIndex + 1 : "-"} de {allProducts.length}</p>
           <Chip tone={productStatusTone(product.status)}>{productStatusLabel(product.status)}</Chip>
@@ -348,6 +364,8 @@ export default async function ProductReviewPage({ params }: { params: Promise<{ 
         <ProductReviewTabs
           summary={sourceSummary}
           defaultStage={defaultStage}
+          prevHref={prevProductId ? `/products/${prevProductId}` : null}
+          nextHref={nextProductId ? `/products/${nextProductId}` : null}
           status={{ source: hasSource, description: hasDescription, images: hasImages }}
           question={{
             anuncio: "Este é o anúncio certo do Mercado Livre?",

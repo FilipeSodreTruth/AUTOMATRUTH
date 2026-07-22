@@ -224,7 +224,7 @@ export function SpreadsheetImportForm({ projectId }: { projectId?: string }) {
           <h2 className="text-base font-semibold" style={{ color: "var(--ink)" }}>Planilha</h2>
           <p className="mt-1 text-sm" style={{ color: "var(--muted)" }}>
             Cole do Google Sheets (com cabecalho), arraste um CSV ou edite direto na grade abaixo — como uma planilha.
-            Variacoes aceitam grade no nome (ex.: <code className="rounded px-1" style={{ background: "var(--line)", color: "var(--ink)" }}>Cor:Preto;Tamanho:P,M,G,GG</code> expande uma linha por tamanho na hora de importar).
+            Variações aceitam grade no nome (ex.: <code className="rounded px-1" style={{ background: "var(--line)", color: "var(--ink)" }}>Cor:Preto;Tamanho:P,M,G,GG</code> expande uma linha por tamanho na hora de importar).
           </p>
         </div>
 
@@ -257,7 +257,7 @@ export function SpreadsheetImportForm({ projectId }: { projectId?: string }) {
       {progress.total > 0 && (
         <Panel variant="flat" className="p-5">
           <div className="mb-4 flex flex-wrap items-center gap-3">
-            <h2 className="mr-auto text-base font-semibold" style={{ color: "var(--ink)" }}>Andamento da importacao</h2>
+            <h2 className="mr-auto text-base font-semibold" style={{ color: "var(--ink)" }}>Andamento da importação</h2>
             <ProgressPill label="Concluidos" value={`${progress.done}/${progress.total}`} tone="muted" />
             <ProgressPill label="OK" value={progress.ok} tone="ok" />
             <ProgressPill label="Falhas" value={progress.failed} tone={progress.failed ? "danger" : "muted"} />

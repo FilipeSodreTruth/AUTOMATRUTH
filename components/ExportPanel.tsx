@@ -14,7 +14,7 @@ export function ExportPanel({ productId, latestExportStatus }: { productId: stri
 
   return (
     <Card className="p-5">
-      <h2 className="text-base font-semibold">Exportacao</h2>
+      <h2 className="text-base font-semibold">Exportação</h2>
       <p className="mt-2 text-sm" style={{ color: "var(--muted)" }}>Status atual: <span className="font-medium" style={{ color: "var(--ink)" }}>{latestExportStatus ?? "pendente"}</span></p>
       <Button className="mt-4" onClick={exportProduct}>Marcar como pronto e enviar ao n8n</Button>
     </Card>

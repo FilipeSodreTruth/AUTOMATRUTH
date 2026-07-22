@@ -86,13 +86,13 @@ export function AiPreviewPanel({ productId, ai }: { productId: string; ai?: AiGe
       <div className="mb-4 flex flex-wrap items-center gap-2">
         <div className="mr-auto">
           <h2 className="text-base font-semibold">Texto da IA</h2>
-          <p className="mt-1 text-sm" style={{ color: "var(--muted)" }}>Revise o titulo e a descricao antes de aprovar para exportacao.</p>
+          <p className="mt-1 text-sm" style={{ color: "var(--muted)" }}>Revise o título e a descrição antes de aprovar para exportação.</p>
         </div>
-        <Button variant="secondary" onClick={() => navigator.clipboard.writeText(title)} disabled={!title}><Copy size={16} /> Copiar titulo</Button>
+        <Button variant="secondary" onClick={() => navigator.clipboard.writeText(title)} disabled={!title}><Copy size={16} /> Copiar título</Button>
         <Button variant="secondary" onClick={() => navigator.clipboard.writeText(html)} disabled={!html}><Copy size={16} /> Copiar HTML</Button>
       </div>
       <div className="rounded-card border border-[color:var(--line)] bg-[color:var(--panel-inset)] p-4">
-        <label className="text-xs font-semibold uppercase text-[color:var(--muted)]" htmlFor="manual-ai-title">Titulo SEO</label>
+        <label className="text-xs font-semibold uppercase text-[color:var(--muted)]" htmlFor="manual-ai-title">Título SEO</label>
         <Input
           id="manual-ai-title"
           className="mt-2 h-11 bg-[color:var(--panel)] text-base font-semibold"
@@ -112,7 +112,7 @@ export function AiPreviewPanel({ productId, ai }: { productId: string; ai?: AiGe
             className="min-h-[360px] w-full resize-y border-0 p-0 text-sm leading-6 shadow-none focus:ring-0"
             value={manualText}
             onChange={(event) => setManualText(event.target.value)}
-            placeholder="Sem descricao gerada."
+            placeholder="Sem descrição gerada."
           />
         ) : (
           <pre className="whitespace-pre-wrap text-xs text-[color:var(--muted)]">{html || "Sem HTML gerado."}</pre>

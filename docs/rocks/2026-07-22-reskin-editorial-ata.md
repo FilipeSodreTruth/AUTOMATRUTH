@@ -211,3 +211,37 @@ Feita direto pelo Visionary (rota zero da skill — abaixo de 2 Rocks):
 - Nota: o build reprovou 1x por EPERM na DLL do Prisma — causa: processos orfaos do
   next dev do QA anterior segurando o arquivo; mortos (o robo de fotos do dono, que
   roda nesta maquina, nao foi tocado).
+
+## Rodada impeccable (2026-07-22, pos-critique 28/40, autorizada pelo dono)
+
+Critique completo em .impeccable/critique/2026-07-22T14-36-05Z__app.md (Avaliacao A
+design review + Avaliacao B detector: 0 achados estaticos em 91 tsx). Executadas as 4
+frentes recomendadas (clarify -> shape -> harden -> polish), escopo P1+P2, glow verde
+mantido como assinatura (decisao do dono):
+
+- TEXTO (P1): codemod de acentuacao em texto de no JSX e props visiveis — 94 trechos
+  em ~35 arquivos (precificacao/decisao/titulo/nao/voce/...); enums crus da
+  StatusTimeline traduzidos (confirmed -> "Anuncio do ML confirmado" etc.); "Row ID"
+  -> "Linha da planilha"; subtitulo da sidebar "Precificacao ML" -> "AutomaTruth".
+  Prova permanente nova: docs/rocks/proofs/texto-ptbr.mts (texto visivel sem acento
+  = vermelho; comentarios de codigo ficam fora — convencao do repo).
+- TECLADO (P1, shape confirmado no plano de acao): na revisao, setas <-/-> navegam
+  produto anterior/proximo, 1/2/3 trocam as abas, Esc fecha o menu "..."; guardas
+  para inputs/textarea; abas com padrao ARIA completo (tablist/tab/tabpanel,
+  roving tabindex, setas dentro da tablist); documentado em /ajuda (secao revisar).
+- HARDEN (P2): toggles clone/descricao revertem COM mensagem (faixa propria,
+  aria-live); generateAll trata !ok e rede; ConfirmDialog com focus trap + retorno
+  de foco; faixas bulkMsg/progresso com role=status aria-live; links desabilitados
+  viraram spans (sem aria-disabled focavel); empty state da worklist ensina o
+  proximo passo (CTA Importar planilha).
+- POLISH (P2): CTA do dashboard -> LinkButton (focus-ring, pill do DS); reset de
+  precificacao -> ConfirmDialog tone=danger (morreu o window.confirm); glifos
+  soltos (seta, check, aviso) -> lucide em AppShell/WorklistHeader/ajuda/logs de
+  export; logo Truth Commerce no login (par claro/escuro; logo branca ganhou fundo
+  transparente por chroma-key — o PNG original tinha fundo cinza); ThemeToggle com
+  tone="sidebar" (morreram os 6 !important); resumo "terminei" no fim do export
+  (N criados/atualizados/pulados/falhas) nos dois ERPs; "?" de ajuda abre em nova
+  aba (nao arranca da tarefa).
+- Provas ajustadas junto com a semantica: rock5 ancora em aria-selected (era
+  aria-current), rock6 aceita LinkButton como CTA pill. Gates: 7 provas + tsc +
+  250 testes + npm run build verdes.

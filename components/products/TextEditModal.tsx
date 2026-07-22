@@ -162,13 +162,13 @@ export function TextEditModal({
           </button>
         </div>
         <div className="p-5">
-            <p className="mb-2 text-xs font-semibold uppercase" style={{ color: "var(--muted)" }}>Titulo SEO</p>
+            <p className="mb-2 text-xs font-semibold uppercase" style={{ color: "var(--muted)" }}>Título SEO</p>
             <Textarea
               value={draft.titleSeo}
               onChange={(event) => setDraft(product.id, { titleSeo: event.target.value })}
               className="mb-4 min-h-[90px] w-full text-base"
             />
-            <p className="mb-2 text-xs font-semibold uppercase" style={{ color: "var(--muted)" }}>Descricao em texto normal</p>
+            <p className="mb-2 text-xs font-semibold uppercase" style={{ color: "var(--muted)" }}>Descrição em texto normal</p>
             <Textarea
               value={draft.descriptionHtml}
               onChange={(event) => setDraft(product.id, { descriptionHtml: event.target.value })}
@@ -178,7 +178,7 @@ export function TextEditModal({
             <Textarea
               value={instructions[product.id] ?? ""}
               onChange={(event) => setInstruction(product.id, event.target.value)}
-              placeholder="Ex.: encurtar titulo, deixar mais comercial, remover informacao sem confirmacao..."
+              placeholder="Ex.: encurtar título, deixar mais comercial, remover informação sem confirmacao..."
               className="min-h-[96px] w-full text-sm"
             />
             <div className="mt-4 flex gap-2">

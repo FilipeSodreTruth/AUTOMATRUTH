@@ -108,7 +108,7 @@ export function ProductReferencePhotoPanel({
       {photo && (
         <div className="mb-3 flex items-center gap-3">
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src={photo} alt="referencia" className="h-20 w-20 rounded-control border object-contain" style={{ borderColor: "var(--line)" }} />
+          <img src={photo} alt="referência" className="h-20 w-20 rounded-control border object-contain" style={{ borderColor: "var(--line)" }} />
           <button onClick={remove} disabled={busy} className="inline-flex items-center gap-1 text-xs font-medium hover:underline" style={{ color: "var(--danger)" }}>
             <Trash2 size={13} /> Remover
           </button>
@@ -147,7 +147,7 @@ export function ProductReferencePhotoPanel({
         <Button variant="secondary" onClick={saveUrl} disabled={busy || !url.trim()}>Salvar link</Button>
       </div>
       {error && <p className="mt-2 text-sm font-medium" style={{ color: "var(--danger)" }}>{error}</p>}
-      {photo && <p className="mt-2 text-xs" style={{ color: "var(--ok)" }}>Foto definida. O robo vai gerar as imagens na proxima rodada (precisa ter descricao gerada).</p>}
+      {photo && <p className="mt-2 text-xs" style={{ color: "var(--ok)" }}>Foto definida. O robo vai gerar as imagens na próxima rodada (precisa ter descrição gerada).</p>}
     </Panel>
   );
 }

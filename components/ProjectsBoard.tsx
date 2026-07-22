@@ -172,7 +172,7 @@ export function ProjectsBoard({
           <Textarea
             value={description}
             onChange={(event) => setDescription(event.target.value)}
-            placeholder="Descricao (opcional)"
+            placeholder="Descrição (opcional)"
             className="min-h-10 resize-y"
           />
           <Button onClick={createProject} disabled={creating || !name.trim()}>
@@ -242,7 +242,7 @@ export function ProjectsBoard({
                 className="focus-ring inline-flex h-10 items-center justify-center gap-2 rounded-full px-3 text-sm font-medium transition hover:bg-[color:var(--line)]"
                 style={{ color: "var(--muted)" }}
               >
-                <History size={15} /> Historico
+                <History size={15} /> Histórico
               </Link>
               <Button variant="ghost" className="px-3" onClick={() => setConnCard(card)} title={`Configurar o ${card.erp === "olist" ? "Olist" : "Bling"} deste projeto`}>
                 <Plug size={15} /> {card.erp === "olist" ? "Olist" : "Bling"}

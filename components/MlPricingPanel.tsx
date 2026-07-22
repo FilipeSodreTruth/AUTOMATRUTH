@@ -38,11 +38,11 @@ export function MlPricingPanel({ projectId }: { projectId: string }) {
     <Panel variant="flat" className="mb-6 p-5">
       <div className="mb-3 flex items-center gap-2">
         <Tags size={18} style={{ color: "var(--muted)" }} />
-        <h2 className="text-base font-semibold" style={{ color: "var(--ink)" }}>Precos Mercado Livre</h2>
+        <h2 className="text-base font-semibold" style={{ color: "var(--ink)" }}>Preços Mercado Livre</h2>
       </div>
       <p className="mb-3 text-sm" style={{ color: "var(--muted)" }}>
-        Calcula o preco de venda ideal de cada produto (custo + margem + comissao do ML + custo de envio pela tabela oficial).
-        Precisa da coluna <b>Custo</b> e do <b>peso</b> na planilha. Baixe depois a planilha com a coluna <b>Preco ML</b>.
+        Calcula o preço de venda ideal de cada produto (custo + margem + comissão do ML + custo de envio pela tabela oficial).
+        Precisa da coluna <b>Custo</b> e do <b>peso</b> na planilha. Baixe depois a planilha com a coluna <b>Preço ML</b>.
       </p>
       <div className="flex flex-wrap items-end gap-3">
         <label className="text-xs font-medium" style={{ color: "var(--muted)" }}>
@@ -69,7 +69,7 @@ export function MlPricingPanel({ projectId }: { projectId: string }) {
           style={{ borderColor: "var(--line)", color: "var(--ink)" }}
           href={`/api/projects/${projectId}/price-sheet`}
         >
-          <Download size={16} /> Baixar planilha com Preco ML
+          <Download size={16} /> Baixar planilha com Preço ML
         </a>
       </div>
       {message && <p className="mt-3 text-sm font-medium" style={{ color: "var(--ink)" }}>{message}</p>}

@@ -48,6 +48,7 @@ export const HELP_SECTIONS: HelpSection[] = [
       "Olhe os anúncios sugeridos: compare foto, marca e nome com o seu produto.",
       "Se um deles for o certo, confirme esse anúncio. O sistema passa a usar as informações e fotos dele como base.",
       "Se nenhum anúncio corresponder, tudo bem: você pode seguir sem escolher e depois escrever o texto na mão e usar fotos próprias.",
+      "Atalhos do teclado na revisão: setas esquerda/direita vão para o produto anterior/próximo; as teclas 1, 2 e 3 trocam entre as abas Anúncio, Descrição e Imagens.",
     ],
     note: 'Em produtos com variações (cores, tamanhos), aparece o botão "Clonar dados do pai". Ligado ("Sim"), as variações herdam os dados do produto principal na exportação para o Bling, e não precisam ser revisadas uma a uma. Desligado ("Não"), cada variação vira um item separado para revisar.',
   },

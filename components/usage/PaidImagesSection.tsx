@@ -67,7 +67,7 @@ export function PaidImagesSection({
 
       <div className="mt-4 flex flex-wrap items-center gap-2">
         <FilterLink href={q("team", periodKey)} active={view === "team"}>Por time</FilterLink>
-        <FilterLink href={q("user", periodKey)} active={view === "user"}>Por usuario</FilterLink>
+        <FilterLink href={q("user", periodKey)} active={view === "user"}>Por usuário</FilterLink>
         <span className="mx-2 h-4 w-px" style={{ background: "var(--line)" }} />
         <FilterLink href={q(view, "7")} active={period === 7}>7 dias</FilterLink>
         <FilterLink href={q(view, "30")} active={period === 30}>30 dias</FilterLink>
@@ -77,7 +77,7 @@ export function PaidImagesSection({
       <div className="mt-4 grid gap-3 sm:grid-cols-3">
         <StatTile label="Imagens pagas" value={fmt(summary.images)} showcase />
         <StatTile label="Gasto total" value={`${usd(summary.costUsd)} · ${brl(usdToBrl(summary.costUsd, rate))}`} showcase accent />
-        <StatTile label="Custo medio / imagem" value={`${usd(summary.avgUsd)} · ${brl(usdToBrl(summary.avgUsd, rate))}`} showcase />
+        <StatTile label="Custo médio / imagem" value={`${usd(summary.avgUsd)} · ${brl(usdToBrl(summary.avgUsd, rate))}`} showcase />
       </div>
 
       <div className="mt-6 grid gap-6 lg:grid-cols-2">
@@ -93,7 +93,7 @@ export function PaidImagesSection({
                     <th className="pb-2">{view === "team" ? "Time" : "Usuario"}</th>
                     <th className="pb-2 text-right">Imagens</th>
                     <th className="pb-2 text-right">Gasto</th>
-                    <th className="pb-2 text-right">Media/img</th>
+                    <th className="pb-2 text-right">Média/img</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-[color:var(--line)]">

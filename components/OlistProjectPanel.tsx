@@ -140,7 +140,7 @@ export function OlistProjectPanel({ collapsible = false, projectId, showCredenti
               style={{ borderColor: "var(--warn)", color: "var(--warn)" }}
             >
               <AlertTriangle size={15} />
-              <span>Conexao expirada — reconectar.</span>
+              <span>Conexão expirada — reconectar.</span>
               <a
                 href={`/api/olist/oauth/start${qs}`}
                 className="focus-ring inline-flex h-8 items-center gap-1.5 rounded-full px-3 text-xs font-medium transition hover:brightness-110"

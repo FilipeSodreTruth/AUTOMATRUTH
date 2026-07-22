@@ -27,9 +27,10 @@ for (const file of walk("app")) {
   });
 }
 
-// 1b. Alvos positivos: CTA do dashboard pill; dados tecnicos conforme padrao 10
-if (!/rounded-full/.test(strip(readFileSync("app/dashboard/page.tsx", "utf8"))))
-  fails.push("app/dashboard/page.tsx: FALTA CTA pill (rounded-full)");
+// 1b. Alvos positivos: CTA do dashboard pill — via classe literal ou via LinkButton
+// do design system (pill por construcao, com focus-ring)
+if (!/rounded-full|<LinkButton/.test(strip(readFileSync("app/dashboard/page.tsx", "utf8"))))
+  fails.push("app/dashboard/page.tsx: FALTA CTA pill (rounded-full ou LinkButton)");
 if (!/tabular-nums/.test(strip(readFileSync("app/usage/page.tsx", "utf8"))))
   fails.push("app/usage/page.tsx: FALTA metricas em tabular-nums (padrao 10)");
 if (!/<code|tabular-nums/.test(strip(readFileSync("app/products/[id]/page.tsx", "utf8"))))

@@ -150,7 +150,7 @@ export function VariationBuilder({ onAppendRows, onClose }: { onAppendRows: (row
       >
         <div className="mb-4 flex items-center gap-2">
           <Layers size={18} style={{ color: "var(--muted)" }} />
-          <h2 className="mr-auto text-base font-semibold" style={{ color: "var(--ink)" }}>Gerar variacoes</h2>
+          <h2 className="mr-auto text-base font-semibold" style={{ color: "var(--ink)" }}>Gerar variações</h2>
           <button
             type="button"
             className="rounded-full p-1 hover:bg-[color:var(--line)]"
@@ -162,11 +162,11 @@ export function VariationBuilder({ onAppendRows, onClose }: { onAppendRows: (row
           </button>
         </div>
 
-        <p className="mb-2 text-xs font-semibold uppercase" style={{ color: "var(--muted)" }}>Produto principal (o anuncio)</p>
+        <p className="mb-2 text-xs font-semibold uppercase" style={{ color: "var(--muted)" }}>Produto principal (o anúncio)</p>
         <div className="mb-2 grid gap-2 sm:grid-cols-4">
           <Input value={parent.sku} onChange={(e) => setParentField("sku", e.target.value)} placeholder="SKU do pai *" />
           <Input className="sm:col-span-3" value={parent.nome} onChange={(e) => setParentField("nome", e.target.value)} placeholder="Nome do produto (sem cor/tamanho) *" />
-          <Input value={parent.preco} onChange={(e) => setParentField("preco", e.target.value)} placeholder="Preco (R$)" />
+          <Input value={parent.preco} onChange={(e) => setParentField("preco", e.target.value)} placeholder="Preço (R$)" />
           <Input value={parent.ncm} onChange={(e) => setParentField("ncm", e.target.value)} placeholder="NCM" />
           <Input value={parent.marca} onChange={(e) => setParentField("marca", e.target.value)} placeholder="Marca" />
           <Input value={parent.estoque} onChange={(e) => setParentField("estoque", e.target.value)} placeholder="Estoque do pai (vazio = abstrato)" />
@@ -182,11 +182,11 @@ export function VariationBuilder({ onAppendRows, onClose }: { onAppendRows: (row
           className="mb-4 min-h-20 w-full text-sm"
           value={parent.infos}
           onChange={(e) => setParentField("infos", e.target.value)}
-          placeholder="Principais informacoes do produto (medidas, material, texto comercial)..."
+          placeholder="Principais informações do produto (medidas, material, texto comercial)..."
         />
 
         <div className="mb-2 flex flex-wrap items-center gap-2">
-          <p className="text-xs font-semibold uppercase" style={{ color: "var(--muted)" }}>Atributos da variacao:</p>
+          <p className="text-xs font-semibold uppercase" style={{ color: "var(--muted)" }}>Atributos da variação:</p>
           {attrKeys.map((key) => (
             <span
               key={key}
@@ -240,10 +240,10 @@ export function VariationBuilder({ onAppendRows, onClose }: { onAppendRows: (row
           <table className="w-full min-w-[680px] text-left text-sm">
             <thead className="text-xs uppercase" style={{ background: "var(--bg)", color: "var(--muted)" }}>
               <tr>
-                <th className="px-2 py-2">SKU da variacao *</th>
+                <th className="px-2 py-2">SKU da variação *</th>
                 {attrKeys.map((key) => <th key={key} className="px-2 py-2">{key}</th>)}
                 <th className="px-2 py-2">Estoque</th>
-                <th className="px-2 py-2">Preco (vazio = herda)</th>
+                <th className="px-2 py-2">Preço (vazio = herda)</th>
                 <th className="px-2 py-2">GTIN</th>
                 <th className="px-2 py-2" />
               </tr>
@@ -279,7 +279,7 @@ export function VariationBuilder({ onAppendRows, onClose }: { onAppendRows: (row
         </div>
 
         <div className="mt-3 flex flex-wrap items-center gap-2">
-          <Button variant="secondary" onClick={() => setRows((prev) => [...prev, emptyRowLocal()])}><Plus size={14} /> Adicionar variacao</Button>
+          <Button variant="secondary" onClick={() => setRows((prev) => [...prev, emptyRowLocal()])}><Plus size={14} /> Adicionar variação</Button>
           <Button onClick={appendToSheet}><Layers size={15} /> Adicionar a grade</Button>
           {message && (
             <span

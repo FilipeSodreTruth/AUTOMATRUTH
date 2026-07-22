@@ -2,8 +2,8 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
-import { FileSpreadsheet, Image as ImageIcon, MoreHorizontal, Wand2 } from "lucide-react";
+import { useEffect, useState } from "react";
+import { Check, ChevronRight, FileSpreadsheet, Image as ImageIcon, MoreHorizontal, Wand2 } from "lucide-react";
 import { Button, LinkButton } from "@/components/ui";
 import type { WorkflowStageResult } from "@/lib/workflow-stage";
 
@@ -25,17 +25,35 @@ export function WorklistHeader({
   const [message, setMessage] = useState("");
   const [menuOpen, setMenuOpen] = useState(false);
 
+  // Fecha o menu "..." com Esc.
+  useEffect(() => {
+    if (!menuOpen) return;
+    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") setMenuOpen(false); };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [menuOpen]);
+
   // Geracao de titulos/descricoes em lote — copiado de WorkflowActions.tsx:18-30.
   async function generateAll() {
     setLoading(true);
-    setMessage("Gerando titulos e descricoes em lote...");
-    const response = await fetch("/api/products/generate-all", { method: "POST" });
-    const data = await response.json();
-    const generated = data.generated || 0;
-    const skipped = data.skipped || 0;
-    setMessage(`Gerados: ${generated}. Ignorados: ${skipped}. Falhas: ${data.failed || 0}. Atualizando painel...`);
-    setLoading(false);
-    router.refresh();
+    setMessage("Gerando títulos e descrições em lote...");
+    try {
+      const response = await fetch("/api/products/generate-all", { method: "POST" });
+      if (!response.ok) {
+        setMessage(`A geração em lote falhou (erro ${response.status}). Nada foi perdido — tente de novo.`);
+        setLoading(false);
+        return;
+      }
+      const data = await response.json();
+      const generated = data.generated || 0;
+      const skipped = data.skipped || 0;
+      setMessage(`Gerados: ${generated}. Ignorados: ${skipped}. Falhas: ${data.failed || 0}. Atualizando painel...`);
+      setLoading(false);
+      router.refresh();
+    } catch {
+      setMessage("Sem conexão com o servidor. Nada foi perdido — tente de novo.");
+      setLoading(false);
+    }
   }
 
   // Posicao ao longo do fluxo (importar -> ... -> exportar): 0% a 100%.
@@ -49,12 +67,12 @@ export function WorklistHeader({
       <div className="flex flex-wrap items-center gap-2">
         {stage.steps.map((s, i) => (
           <span key={s.id} className="flex items-center gap-2">
-            {i > 0 && <span style={{ color: "var(--muted)" }}>›</span>}
+            {i > 0 && <ChevronRight size={12} style={{ color: "var(--muted)" }} aria-hidden />}
             <span
-              className="text-xs font-semibold"
+              className="inline-flex items-center gap-1 text-xs font-semibold"
               style={{ color: s.state === "current" ? "var(--green-text)" : s.state === "done" ? "var(--ok)" : "var(--muted)" }}
             >
-              {s.state === "done" ? "✓ " : ""}{s.label}
+              {s.state === "done" && <Check size={12} aria-hidden />}{s.label}
             </span>
           </span>
         ))}
@@ -85,15 +103,20 @@ export function WorklistHeader({
             <>
               <button className="fixed inset-0 z-20 cursor-default" aria-hidden onClick={() => setMenuOpen(false)} />
               <div className="absolute right-0 top-full z-30 mt-1 w-56 rounded-control border p-1 shadow-xl" style={{ borderColor: "var(--line)", background: "var(--panel)" }}>
-                <Link
-                  href="/products?img=review"
-                  onClick={() => setMenuOpen(false)}
-                  className={`flex items-center gap-2 rounded-card px-3 py-2 text-sm ${photosToReview > 0 ? "hover:bg-[color:var(--line)]" : "pointer-events-none opacity-40"}`}
-                  style={{ color: "var(--ink)" }}
-                  aria-disabled={photosToReview === 0}
-                >
-                  <ImageIcon size={15} /> Revisar fotos ({photosToReview})
-                </Link>
+                {photosToReview > 0 ? (
+                  <Link
+                    href="/products?img=review"
+                    onClick={() => setMenuOpen(false)}
+                    className="flex items-center gap-2 rounded-card px-3 py-2 text-sm hover:bg-[color:var(--line)]"
+                    style={{ color: "var(--ink)" }}
+                  >
+                    <ImageIcon size={15} /> Revisar fotos ({photosToReview})
+                  </Link>
+                ) : (
+                  <span className="flex items-center gap-2 rounded-card px-3 py-2 text-sm opacity-40" style={{ color: "var(--ink)" }}>
+                    <ImageIcon size={15} /> Revisar fotos (0)
+                  </span>
+                )}
                 <button
                   type="button"
                   onClick={() => { setMenuOpen(false); void generateAll(); }}
@@ -118,7 +141,7 @@ export function WorklistHeader({
           )}
         </div>
       </div>
-      {message && <p className="mt-3 text-sm font-medium" style={{ color: "var(--ink)" }}>{message}</p>}
+      {message && <p role="status" aria-live="polite" className="mt-3 text-sm font-medium" style={{ color: "var(--ink)" }}>{message}</p>}
     </div>
   );
 }

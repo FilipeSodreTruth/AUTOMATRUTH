@@ -38,12 +38,12 @@ export function PriceHistoryView() {
     };
   }, []);
 
-  if (loading) return <Panel variant="flat" className="p-8 text-center text-sm" style={{ color: "var(--muted)" }}>Carregando historico...</Panel>;
+  if (loading) return <Panel variant="flat" className="p-8 text-center text-sm" style={{ color: "var(--muted)" }}>Carregando histórico...</Panel>;
   if (error) return <Panel variant="flat" className="p-6 text-center text-sm" style={{ color: "var(--danger)" }}>{error}</Panel>;
   if (!products.length) {
     return (
       <Panel variant="flat" className="p-8 text-center text-sm" style={{ color: "var(--muted)" }}>
-        Nenhum historico ainda. O preco dos concorrentes e gravado a cada rodada de precificacao - rode uma precificacao para comecar a acumular a tendencia.
+        Nenhum histórico ainda. O preço dos concorrentes e gravado a cada rodada de precificação - rode uma precificação para comecar a acumular a tendência.
       </Panel>
     );
   }
@@ -72,7 +72,7 @@ export function PriceHistoryView() {
 }
 
 function Trend({ changePct }: { changePct: number | null }) {
-  if (changePct == null) return <p className="text-xs" style={{ color: "var(--muted)" }}>sem variacao</p>;
+  if (changePct == null) return <p className="text-xs" style={{ color: "var(--muted)" }}>sem variação</p>;
   if (Math.abs(changePct) < 0.1) {
     return (
       <p className="inline-flex items-center gap-1 text-xs" style={{ color: "var(--muted)" }}>

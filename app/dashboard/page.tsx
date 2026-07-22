@@ -6,6 +6,7 @@ import { StageTrack } from "@/components/dashboard/StageTrack";
 import { UnblockProductButton } from "@/components/dashboard/UnblockProductButton";
 import { HelpLink } from "@/components/HelpLink";
 import { Chip, CountUp, Kicker, Panel, StatTile } from "@/components/hud";
+import { LinkButton } from "@/components/ui";
 import { getQueueCounts } from "@/lib/product-queue";
 import { getCurrentProject } from "@/lib/project-context";
 import { marketplaceLabel } from "@/lib/prohibited-products";
@@ -40,13 +41,9 @@ export default async function DashboardPage() {
       <Panel variant="showcase" className="mb-6 p-6">
         <StageTrack steps={stage.steps} />
         <p className="mt-5 text-base font-medium" style={{ color: "var(--ink)" }}>{stage.phrase}</p>
-        <Link
-          className="mt-4 inline-flex h-12 items-center gap-2 rounded-full px-6 text-base font-semibold text-[color:var(--accent-ink)] hover:brightness-110"
-          style={{ background: "var(--neon)" }}
-          href={stage.continueHref}
-        >
+        <LinkButton className="mt-4 h-12 gap-2 px-6 text-base font-semibold" href={stage.continueHref}>
           {stage.continueLabel}
-        </Link>
+        </LinkButton>
       </Panel>
 
       <div className="mb-6 grid gap-3 sm:grid-cols-3">

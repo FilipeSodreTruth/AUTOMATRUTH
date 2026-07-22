@@ -23,7 +23,7 @@ export function ProductReviewTable({ products }: { products: ProductWithDecision
               <th className="px-4 py-3">Tipo</th>
               <th className="px-4 py-3">Status</th>
               <th className="px-4 py-3">Score</th>
-              <th className="px-4 py-3">Anuncio vinculado</th>
+              <th className="px-4 py-3">Anúncio vinculado</th>
               <th className="px-4 py-3">Entrada</th>
               <th className="px-4 py-3"></th>
             </tr>
@@ -55,13 +55,13 @@ export function ProductReviewTable({ products }: { products: ProductWithDecision
                     <div className="space-y-1">
                       <p className="truncate font-medium" style={{ color: "var(--ink)" }}>{linkedTitle}</p>
                       {linkedUrl ? (
-                        <a className="text-xs font-medium hover:underline" style={{ color: "var(--green-text)" }} href={linkedUrl} target="_blank" rel="noreferrer">Abrir anuncio</a>
+                        <a className="text-xs font-medium hover:underline" style={{ color: "var(--green-text)" }} href={linkedUrl} target="_blank" rel="noreferrer">Abrir anúncio</a>
                       ) : (
                         <p className="text-xs" style={{ color: "var(--muted)" }}>Sem link</p>
                       )}
                     </div>
                   ) : (
-                    <span className="text-xs" style={{ color: "var(--muted)" }}>Nenhum anuncio confirmado</span>
+                    <span className="text-xs" style={{ color: "var(--muted)" }}>Nenhum anúncio confirmado</span>
                   )}
                 </td>
                 <td className="px-4 py-3" style={{ color: "var(--muted)" }}>{shortDate(product.createdAt)}</td>

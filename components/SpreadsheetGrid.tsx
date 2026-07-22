@@ -197,7 +197,7 @@ export function SpreadsheetGrid({ rows, onChange, onSourceChange, projectId }: {
             }}
           />
         </label>
-        <Button variant="secondary" onClick={() => setShowVariation(true)}><Layers size={16} /> Gerar variacoes</Button>
+        <Button variant="secondary" onClick={() => setShowVariation(true)}><Layers size={16} /> Gerar variações</Button>
         <div className="mx-1 h-6 w-px" style={{ background: "var(--line)" }} />
         <Button variant="ghost" onClick={addRow}><Plus size={16} /> Linha</Button>
         <Button variant="ghost" onClick={() => setShowText((value) => !value)}>
@@ -222,7 +222,7 @@ export function SpreadsheetGrid({ rows, onChange, onSourceChange, projectId }: {
       <div className="flex items-center gap-2 text-xs">
         {mappingHasMatch(savedMapping) ? (
           <>
-            <Chip tone="ok">✓ Ordem da planilha memorizada — pode colar so a linha do produto</Chip>
+            <Chip tone="ok">✓ Ordem da planilha memorizada — pode colar só a linha do produto</Chip>
             <button
               type="button"
               className="underline underline-offset-2"
@@ -252,10 +252,10 @@ export function SpreadsheetGrid({ rows, onChange, onSourceChange, projectId }: {
         <div className="rounded-control border-2 border-dashed px-6 py-12 text-center" style={{ borderColor: "var(--line)", background: "var(--bg)" }}>
           <Table2 className="mx-auto mb-2" size={28} style={{ color: "var(--muted)" }} />
           <p className="text-sm font-medium" style={{ color: "var(--ink)" }}>Cole, arraste ou envie um CSV</p>
-          <p className="mt-1 text-sm" style={{ color: "var(--muted)" }}>Ou adicione uma linha em branco / gere variacoes para comecar.</p>
+          <p className="mt-1 text-sm" style={{ color: "var(--muted)" }}>Ou adicione uma linha em branco / gere variações para comecar.</p>
           <div className="mt-4 flex flex-wrap justify-center gap-2">
             <Button variant="secondary" onClick={addRow}><Plus size={16} /> Adicionar linha</Button>
-            <Button variant="secondary" onClick={() => setShowVariation(true)}><Layers size={16} /> Gerar variacoes</Button>
+            <Button variant="secondary" onClick={() => setShowVariation(true)}><Layers size={16} /> Gerar variações</Button>
           </div>
         </div>
       ) : (
@@ -290,7 +290,7 @@ export function SpreadsheetGrid({ rows, onChange, onSourceChange, projectId }: {
                         background: isVariation ? "color-mix(in srgb, var(--info) 12%, var(--panel))" : "var(--panel)"
                       }}
                     >
-                      {isVariation ? <span title="Variacao" className="font-semibold" style={{ color: "var(--info)" }}>↳</span> : rowIndex + 1}
+                      {isVariation ? <span title="Variação" className="font-semibold" style={{ color: "var(--info)" }}>↳</span> : rowIndex + 1}
                     </td>
                     {REQUIRED_SPREADSHEET_COLUMNS.map((column, colIndex) => (
                       <td key={column} className="border-b border-r p-0" style={{ minWidth: columnWidth(column), borderColor: "var(--line)" }}>

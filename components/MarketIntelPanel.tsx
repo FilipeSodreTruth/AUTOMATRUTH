@@ -66,7 +66,7 @@ export function MarketIntelPanel({ productId }: { productId: string }) {
     return <Shell><p className="text-sm text-[color:var(--warn)]">{error || "Sem dados."}</p></Shell>;
   }
   if (!data.hasMatch) {
-    return <Shell><p className="text-sm text-[color:var(--muted)]">Confirme um anuncio do Mercado Livre para ver preco de concorrentes, comissao e atributos.</p></Shell>;
+    return <Shell><p className="text-sm text-[color:var(--muted)]">Confirme um anúncio do Mercado Livre para ver preço de concorrentes, comissão e atributos.</p></Shell>;
   }
 
   const price = data.price ?? null;
@@ -103,14 +103,14 @@ export function MarketIntelPanel({ productId }: { productId: string }) {
             </p>
           </>
         ) : (
-          <p className="text-xs text-[color:var(--muted)]">Nenhum anuncio concorrente neste produto de catalogo.</p>
+          <p className="text-xs text-[color:var(--muted)]">Nenhum anúncio concorrente neste produto de catálogo.</p>
         )}
       </div>
 
       {/* Comissao + frete + valor a receber (Classico vs Premium) */}
       <div className="border-t border-[color:var(--line)] pt-3">
         <div className="mb-2 flex items-center gap-2 text-sm font-semibold text-[color:var(--ink)]">
-          <Percent size={15} className="text-[color:var(--muted)]" /> Comissao e valor a receber
+          <Percent size={15} className="text-[color:var(--muted)]" /> Comissão e valor a receber
         </div>
         {data.fees?.classico || data.fees?.premium ? (
           <FeeBreakdown
@@ -123,7 +123,7 @@ export function MarketIntelPanel({ productId }: { productId: string }) {
             onToggleFreeShipping={setOfferFreeShipping}
           />
         ) : (
-          <p className="text-xs text-[color:var(--muted)]">Sem preco ou categoria para calcular a comissao.</p>
+          <p className="text-xs text-[color:var(--muted)]">Sem preço ou categoria para calcular a comissão.</p>
         )}
       </div>
     </Shell>
@@ -175,7 +175,7 @@ function FeeBreakdown({
           )}
         </div>
         <div className="mt-2 flex items-center gap-2">
-          <span className="text-xs text-[color:var(--muted)]">Custo de envio (voce paga) R$</span>
+          <span className="text-xs text-[color:var(--muted)]">Custo de envio (você paga) R$</span>
           <Input
             value={shippingInput}
             onChange={(event) => onShippingInput(event.target.value)}
@@ -218,7 +218,7 @@ function FeeColumn({ label, sub, fee, net }: { label: string; sub: string; fee: 
           </p>
         </>
       ) : (
-        <p className="mt-1 text-xs text-[color:var(--muted)]">indisponivel</p>
+        <p className="mt-1 text-xs text-[color:var(--muted)]">indisponível</p>
       )}
     </div>
   );

@@ -18,7 +18,7 @@ export default async function ImportPage() {
         <h1 className="mt-1 font-serif text-3xl" style={{ color: "var(--ink)" }}>Importar planilha</h1>
         <p className="mt-1 text-sm" style={{ color: "var(--muted)" }}>
           Importando para o projeto{" "}
-          <a className="font-semibold hover:underline" style={{ color: "var(--ink)" }} href="/projects">{project.name}</a>. Cole os dados da planilha para buscar candidatos no Mercado Livre e criar a fila de revisao.
+          <a className="font-semibold hover:underline" style={{ color: "var(--ink)" }} href="/projects">{project.name}</a>. Cole os dados da planilha para buscar candidatos no Mercado Livre e criar a fila de revisão.
         </p>
       </div>
       <SpreadsheetImportForm projectId={project.id} />

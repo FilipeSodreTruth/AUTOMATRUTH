@@ -1,18 +1,31 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { useRouter } from "next/navigation";
 import { Check } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 type Stage = "anuncio" | "descricao" | "imagens";
+const STAGES: Stage[] = ["anuncio", "descricao", "imagens"];
+
+// Nao dispara atalho global enquanto o usuario digita.
+function isTypingTarget(el: EventTarget | null): boolean {
+  if (!(el instanceof HTMLElement)) return false;
+  return el.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(el.tagName);
+}
 
 // Area principal da pagina do produto em ABAS (fluxo: anuncio -> descricao ->
 // imagens). Mostra so a etapa ativa; as inativas ficam montadas e escondidas via
 // CSS (`hidden`) para preservar o poll da galeria e qualquer texto nao salvo.
 // O resumo da fonte (faixa verde) fica sempre visivel acima das abas.
+// Atalhos globais: 1/2/3 trocam de aba; setas esquerda/direita navegam entre
+// produtos (prevHref/nextHref). Com foco na barra de abas, as setas seguem o
+// padrao ARIA de tablist (mudam a aba), nao a navegacao.
 export function ProductReviewTabs({
   summary,
   defaultStage,
+  prevHref,
+  nextHref,
   status,
   question,
   anuncio,
@@ -21,6 +34,8 @@ export function ProductReviewTabs({
 }: {
   summary?: React.ReactNode;
   defaultStage: Stage;
+  prevHref?: string | null;
+  nextHref?: string | null;
   status: { source: boolean; description: boolean; images: boolean };
   question?: Partial<Record<Stage, string>>;
   anuncio: React.ReactNode;
@@ -28,12 +43,43 @@ export function ProductReviewTabs({
   imagens: React.ReactNode;
 }) {
   const [stage, setStage] = useState<Stage>(defaultStage);
+  const router = useRouter();
+  const tablistRef = useRef<HTMLDivElement | null>(null);
+  const tabRefs = useRef<Record<Stage, HTMLButtonElement | null>>({ anuncio: null, descricao: null, imagens: null });
 
   const tabs: Array<{ key: Stage; label: string; done: boolean }> = [
     { key: "anuncio", label: "Anúncio", done: status.source },
     { key: "descricao", label: "Descrição", done: status.description },
     { key: "imagens", label: "Imagens", done: status.images }
   ];
+
+  // Atalhos globais da revisao.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
+      if (isTypingTarget(e.target)) return;
+      if (e.key === "1" || e.key === "2" || e.key === "3") {
+        setStage(STAGES[Number(e.key) - 1]);
+        return;
+      }
+      // Setas com foco dentro da tablist pertencem ao padrao ARIA (abaixo).
+      if (tablistRef.current?.contains(e.target as Node)) return;
+      if (e.key === "ArrowLeft" && prevHref) router.push(prevHref);
+      if (e.key === "ArrowRight" && nextHref) router.push(nextHref);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [prevHref, nextHref, router]);
+
+  // Padrao ARIA tablist: setas circulam as abas quando o foco esta nelas.
+  const onTablistKey = (e: React.KeyboardEvent) => {
+    if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
+    e.preventDefault();
+    const i = STAGES.indexOf(stage);
+    const next = e.key === "ArrowRight" ? STAGES[(i + 1) % STAGES.length] : STAGES[(i + STAGES.length - 1) % STAGES.length];
+    setStage(next);
+    tabRefs.current[next]?.focus();
+  };
 
   return (
     <div className="space-y-4">
@@ -47,16 +93,22 @@ export function ProductReviewTabs({
       )}
 
       {/* Barra de abas */}
-      <div className="flex flex-wrap gap-2">
+      <div ref={tablistRef} role="tablist" aria-label="Etapas da revisão" className="flex flex-wrap gap-2" onKeyDown={onTablistKey}>
         {tabs.map((tab, index) => {
           const active = stage === tab.key;
           return (
             <button
               key={tab.key}
+              ref={(el) => { tabRefs.current[tab.key] = el; }}
               type="button"
+              role="tab"
+              id={`tab-${tab.key}`}
+              aria-selected={active}
+              aria-controls={`painel-${tab.key}`}
+              tabIndex={active ? 0 : -1}
               onClick={() => setStage(tab.key)}
-              aria-current={active ? "page" : undefined}
-              className="inline-flex items-center gap-2 rounded-full border px-4 py-2 text-sm font-medium transition-colors"
+              title={`Atalho: tecla ${index + 1}`}
+              className="focus-ring inline-flex items-center gap-2 rounded-full border px-4 py-2 text-sm font-medium transition-colors"
               style={
                 active
                   ? { borderColor: "var(--neon)", background: "var(--neon)", color: "var(--accent-ink)" }
@@ -87,9 +139,9 @@ export function ProductReviewTabs({
       )}
 
       {/* Conteudo das abas: tudo montado, inativo escondido via CSS. */}
-      <div className={cn("space-y-6", stage !== "anuncio" && "hidden")}>{anuncio}</div>
-      <div className={cn("space-y-6", stage !== "descricao" && "hidden")}>{descricao}</div>
-      <div className={cn("space-y-6", stage !== "imagens" && "hidden")}>{imagens}</div>
+      <div role="tabpanel" id="painel-anuncio" aria-labelledby="tab-anuncio" className={cn("space-y-6", stage !== "anuncio" && "hidden")}>{anuncio}</div>
+      <div role="tabpanel" id="painel-descricao" aria-labelledby="tab-descricao" className={cn("space-y-6", stage !== "descricao" && "hidden")}>{descricao}</div>
+      <div role="tabpanel" id="painel-imagens" aria-labelledby="tab-imagens" className={cn("space-y-6", stage !== "imagens" && "hidden")}>{imagens}</div>
     </div>
   );
 }

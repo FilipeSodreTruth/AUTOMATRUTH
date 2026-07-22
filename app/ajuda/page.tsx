@@ -1,4 +1,5 @@
 import { redirect } from "next/navigation";
+import { ChevronRight } from "lucide-react";
 import { AppShell } from "@/components/AppShell";
 import { CollapsibleSection } from "@/components/CollapsibleSection";
 import { Kicker } from "@/components/hud";
@@ -37,7 +38,7 @@ export default async function AjudaPage() {
               </span>
               {etapa}
             </div>
-            {i < ETAPAS.length - 1 && <span style={{ color: "var(--muted)" }}>→</span>}
+            {i < ETAPAS.length - 1 && <ChevronRight size={14} style={{ color: "var(--muted)" }} aria-hidden />}
           </li>
         ))}
       </ol>

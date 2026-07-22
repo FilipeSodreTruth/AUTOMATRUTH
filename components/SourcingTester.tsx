@@ -119,7 +119,7 @@ export function SourcingTester() {
       {result && !result.matched && (
         <Card className="p-5">
           <div className="flex items-center gap-2">
-            <Chip tone="muted">Nao encontrado</Chip>
+            <Chip tone="muted">Não encontrado</Chip>
           </div>
           <p className="mt-3 text-sm" style={{ color: "var(--ink)" }}>{result.notes[0] ?? `Nao encontrei “${result.inputName}” no catalogo do Mercado Livre.`}</p>
           <CandidatesDebug list={result.candidates} />
