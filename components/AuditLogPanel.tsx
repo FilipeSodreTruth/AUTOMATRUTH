@@ -1,7 +1,13 @@
-import { ShieldAlert } from "lucide-react";
+"use client";
+
+import { useState } from "react";
+import { ChevronDown, ShieldAlert } from "lucide-react";
 import { Panel } from "@/components/hud";
 import { shortDate } from "@/lib/utils";
 import { fromJsonString } from "@/lib/json";
+
+// Quantas linhas aparecem antes de precisar clicar em "Ver mais".
+const COLLAPSED_ROWS = 8;
 
 type AuditRow = {
   id: string;
@@ -32,6 +38,9 @@ function describeDetail(action: string, detail: string | null) {
 }
 
 export function AuditLogPanel({ rows }: { rows: AuditRow[] }) {
+  const [expanded, setExpanded] = useState(false);
+  const hasMore = rows.length > COLLAPSED_ROWS;
+  const visible = expanded ? rows : rows.slice(0, COLLAPSED_ROWS);
   return (
     <Panel variant="flat" className="p-5">
       <div className="mb-1 flex items-center gap-2">
@@ -59,7 +68,7 @@ export function AuditLogPanel({ rows }: { rows: AuditRow[] }) {
                 </tr>
               </thead>
               <tbody className="divide-y" style={{ borderColor: "var(--line)" }}>
-                {rows.map((row) => {
+                {visible.map((row) => {
                   const meta = ACTION_LABELS[row.action] ?? { label: row.action, color: "var(--ink)" };
                   const detail = describeDetail(row.action, row.detail);
                   return (
@@ -75,6 +84,17 @@ export function AuditLogPanel({ rows }: { rows: AuditRow[] }) {
               </tbody>
             </table>
           </div>
+          {hasMore && (
+            <button
+              type="button"
+              onClick={() => setExpanded((v) => !v)}
+              className="focus-ring flex w-full items-center justify-center gap-1.5 border-t px-3 py-2.5 text-sm font-medium transition hover:bg-[color:var(--bg)]"
+              style={{ borderColor: "var(--line)", color: "var(--muted)" }}
+            >
+              <ChevronDown size={15} className={expanded ? "rotate-180 transition-transform" : "transition-transform"} />
+              {expanded ? "Ver menos" : `Ver mais ${rows.length - COLLAPSED_ROWS} registro(s)`}
+            </button>
+          )}
         </div>
       )}
     </Panel>

@@ -1,10 +1,17 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
+import { getSessionUser } from "@/lib/session";
 
 export async function POST(request: Request, context: { params: Promise<{ id: string }> }) {
   const { id } = await context.params;
   const payload = await request.json();
   const status = payload.status === "ai_approved" ? "ai_approved" : "ai_rejected";
+  // Quem aprovou o texto — credita o produto finalizado a este usuario no relatorio.
+  const user = await getSessionUser();
+  const approval =
+    status === "ai_approved"
+      ? { approvedById: user?.id ?? null, approvedByEmail: user?.email ?? null, approvedAt: new Date() }
+      : { approvedById: null, approvedByEmail: null, approvedAt: null };
 
   // O texto que esta na tela vem junto: aprovar tambem salva a ultima edicao,
   // senao a alteracao so vivia no estado do componente e sumia ao trocar de produto.
@@ -17,6 +24,7 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
       where: { id: latest.id },
       data: {
         status,
+        ...approval,
         ...(titleSeo !== undefined ? { titleSeo } : {}),
         ...(descriptionHtml !== undefined ? { descriptionHtml } : {})
       }
@@ -27,7 +35,8 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
         productReviewId: id,
         titleSeo: titleSeo ?? "",
         descriptionHtml: descriptionHtml ?? "",
-        status
+        status,
+        ...approval
       }
     });
   }

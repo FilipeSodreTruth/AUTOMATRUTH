@@ -1,11 +1,9 @@
 import { redirect } from "next/navigation";
 import { AppShell } from "@/components/AppShell";
 import { AuditLogPanel } from "@/components/AuditLogPanel";
-import { BlingProjectPanel } from "@/components/BlingProjectPanel";
 import { IntegrationsPanel } from "@/components/IntegrationsPanel";
 import { Kicker } from "@/components/hud";
 import { ResetProductsButton } from "@/components/settings/ResetProductsButton";
-import { SettingsForm } from "@/components/SettingsForm";
 import { TeamsPanel } from "@/components/TeamsPanel";
 import { Card, LinkButton } from "@/components/ui";
 import { UsersPanel } from "@/components/UsersPanel";
@@ -17,7 +15,6 @@ export default async function SettingsPage() {
   const user = await getSessionUser();
   if (!user) redirect("/login");
 
-  const setting = await prisma.setting.upsert({ where: { id: "default" }, create: { id: "default" }, update: {} });
   const project = await getCurrentProject(user);
   const users = isAdmin(user)
     ? await prisma.user.findMany({
@@ -45,12 +42,11 @@ export default async function SettingsPage() {
         <Kicker>CONFIGURAÇÕES</Kicker>
         <h1 className="mt-1 font-serif text-3xl" style={{ color: "var(--ink)" }}>Configurações</h1>
         <p className="mt-1 text-sm" style={{ color: "var(--muted)" }}>
-          Configure integrações, limites de título e regras de score. (Os webhooks são fallback legado — o caminho principal é a API direta do Mercado Livre.)
+          Conexão do Mercado Livre, times, usuários e trilha de auditoria. (O Bling é configurado na aba Bling do menu.)
         </p>
       </div>
       <div className="grid gap-6">
         <IntegrationsPanel />
-        <BlingProjectPanel showOwnApp />
         {isAdmin(user) && <TeamsPanel teams={teams} />}
         {isAdmin(user) && (
           <UsersPanel
@@ -89,7 +85,15 @@ export default async function SettingsPage() {
             <LinkButton href="/usage">Abrir relatório de uso</LinkButton>
           </Card>
         )}
-        <SettingsForm setting={setting} />
+        {isAdmin(user) && (
+          <Card className="p-5">
+            <h2 className="mb-2 text-base font-semibold" style={{ color: "var(--ink)" }}>Relatório de produtos</h2>
+            <p className="mb-3 text-sm" style={{ color: "var(--muted)" }}>
+              Produtos finalizados (texto + 4 fotos), por projeto e por usuário, com tempo e média.
+            </p>
+            <LinkButton href="/relatorios">Abrir relatório de produtos</LinkButton>
+          </Card>
+        )}
         {isAdmin(user) && project && (
           <Card className="p-5">
             <h2 className="mb-2 text-base font-semibold" style={{ color: "var(--ink)" }}>Zona de perigo</h2>
