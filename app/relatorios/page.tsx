@@ -85,7 +85,7 @@ export default async function RelatoriosPage({
         <Kicker>RELATÓRIO</Kicker>
         <h1 className="mt-1 font-serif text-3xl" style={{ color: "var(--ink)" }}>Relatório de produtos</h1>
         <p className="mt-1 text-sm" style={{ color: "var(--muted)" }}>
-          Finalizado = texto aprovado + 4 fotos aprovadas (ou 4+ fotos próprias). <strong>Importados</strong> = todos os produtos do projeto. <strong>Média/produto</strong> = tempo total ÷ nº (em média saiu um produto pronto a cada X). O crédito por usuário é de quem aprovou o texto e só conta a partir desta atualização — antes disso aparece como “(sem dono)”.
+          Finalizado = texto aprovado + 4 fotos. <strong>Importados</strong> = todos os produtos do projeto.
         </p>
       </div>
 
@@ -96,123 +96,118 @@ export default async function RelatoriosPage({
         <StatTile label="% finalizado" value={`${totalPct}%`} showcase />
       </div>
 
-      {/* Por projeto (all-time) */}
-      <Panel variant="flat" className="mb-6 p-5">
-        <h2 className="mb-4 text-base font-semibold" style={{ color: "var(--ink)" }}>Por projeto</h2>
-        {report.byProject.length ? (
-          <div className="overflow-auto">
-            <table className="w-full text-left text-sm">
-              <thead className="border-b text-xs uppercase" style={{ borderColor: "var(--line)", color: "var(--muted)" }}>
-                <tr>
-                  <th className="pb-2">Projeto</th>
-                  <th className="pb-2 text-right">Importados</th>
-                  <th className="pb-2 text-right">Finalizados</th>
-                  <th className="pb-2 text-right">%</th>
-                  <th className="pb-2 text-right">Tempo total</th>
-                  <th className="pb-2 text-right">Média/produto</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-[color:var(--line)]">
-                {report.byProject.map((r) => (
-                  <tr key={r.projectId ?? r.projectName}>
-                    <td className="py-2 font-medium" style={{ color: "var(--ink)" }}>{r.projectName}</td>
-                    <td className="py-2 text-right tabular-nums" style={{ color: "var(--ink)" }}>{fmt(r.imported)}</td>
-                    <td className="py-2 text-right tabular-nums" style={{ color: "var(--ink)" }}>{fmt(r.finalized)}</td>
-                    <td className="py-2 text-right tabular-nums" style={{ color: "var(--muted)" }}>{r.pct}%</td>
-                    <td className="py-2 text-right tabular-nums" style={{ color: "var(--muted)" }}>{formatDuration(r.spanMs)}</td>
-                    <td className="py-2 text-right tabular-nums" style={{ color: "var(--muted)" }}>{formatDuration(r.avgPerProductMs)}</td>
+      <div className="grid gap-6 lg:grid-cols-[1.6fr_1fr] lg:items-start">
+        {/* Por projeto (all-time) */}
+        <Panel variant="flat" className="p-5">
+          <div className="mb-4 flex items-baseline justify-between">
+            <h2 className="text-base font-semibold" style={{ color: "var(--ink)" }}>Por projeto</h2>
+            <span className="text-xs" style={{ color: "var(--muted)" }}>{report.byProject.length} projetos</span>
+          </div>
+          {report.byProject.length ? (
+            <div className="max-h-[68vh] overflow-auto">
+              <table className="w-full text-left text-sm">
+                <thead className="sticky top-0 border-b text-xs uppercase" style={{ borderColor: "var(--line)", background: "var(--panel)", color: "var(--muted)" }}>
+                  <tr>
+                    <th className="pb-2 pt-1">Projeto</th>
+                    <th className="pb-2 pt-1 text-right">Import.</th>
+                    <th className="pb-2 pt-1 text-right">Final.</th>
+                    <th className="pb-2 pt-1 pl-3">Progresso</th>
+                    <th className="pb-2 pt-1 text-right">Tempo</th>
+                    <th className="pb-2 pt-1 text-right">Média</th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        ) : (
-          <p className="text-sm" style={{ color: "var(--muted)" }}>Nenhum produto ainda.</p>
-        )}
-      </Panel>
-
-      {/* Produtividade no periodo */}
-      <Panel variant="flat" className="p-5">
-        <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-          <h2 className="text-base font-semibold" style={{ color: "var(--ink)" }}>Produtividade</h2>
-          <div className="inline-flex rounded-lg border p-1" style={{ borderColor: "var(--line)" }}>
-            {PERIODS.map((p) => (
-              <Link
-                key={p.key}
-                href={periodQS(p.key)}
-                className="rounded-md px-3 py-1 text-sm font-medium transition-colors"
-                style={p.key === period.key ? { background: "var(--neon)", color: "var(--accent-ink)" } : { color: "var(--muted)" }}
-              >
-                {p.label}
-              </Link>
-            ))}
-          </div>
-        </div>
-
-        <p className="mb-4 text-sm" style={{ color: "var(--muted)" }}>
-          Finalizados em <strong>{period.label.toLowerCase() === "tudo" ? "todo o período" : `${period.days} dias`}</strong> (toda a Truth):{" "}
-          <strong style={{ color: "var(--ink)" }}>{fmt(periodFinalized.length)}</strong>
-        </p>
-
-        {focusUser ? (
-          <>
-            <div className="mb-3 flex items-center gap-2 text-sm">
-              <span style={{ color: "var(--muted)" }}>Projetos de</span>
-              <strong style={{ color: "var(--ink)" }}>{focusUser}</strong>
-              <Link href={`?period=${period.key}`} className="text-xs underline" style={{ color: "var(--muted)" }}>
-                ← ver todos
-              </Link>
-            </div>
-            {focusByProject.length ? (
-              <div className="overflow-auto">
-                <table className="w-full text-left text-sm">
-                  <thead className="border-b text-xs uppercase" style={{ borderColor: "var(--line)", color: "var(--muted)" }}>
-                    <tr>
-                      <th className="pb-2">Projeto</th>
-                      <th className="pb-2 text-right">Finalizados</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-[color:var(--line)]">
-                    {focusByProject.map((r) => (
+                </thead>
+                <tbody className="divide-y divide-[color:var(--line)]">
+                  {report.byProject.map((r) => {
+                    const done = r.finalized > 0;
+                    return (
                       <tr key={r.projectId ?? r.projectName}>
-                        <td className="py-2 font-medium" style={{ color: "var(--ink)" }}>{r.projectName}</td>
-                        <td className="py-2 text-right tabular-nums" style={{ color: "var(--ink)" }}>{fmt(r.finalized)}</td>
+                        <td className="py-2 font-medium" style={{ color: done ? "var(--ink)" : "var(--muted)" }}>{r.projectName}</td>
+                        <td className="py-2 text-right tabular-nums" style={{ color: "var(--muted)" }}>{fmt(r.imported)}</td>
+                        <td className="py-2 text-right tabular-nums" style={{ color: done ? "var(--ink)" : "var(--muted)" }}>{fmt(r.finalized)}</td>
+                        <td className="py-2 pl-3">
+                          <div className="flex items-center gap-2">
+                            <div className="h-1.5 w-full min-w-[48px] overflow-hidden rounded-full" style={{ background: "var(--line)" }}>
+                              <div className="h-full rounded-full" style={{ width: `${r.pct}%`, background: r.pct >= 100 ? "var(--ok)" : "var(--neon)" }} />
+                            </div>
+                            <span className="w-9 shrink-0 text-right text-xs tabular-nums" style={{ color: "var(--muted)" }}>{r.pct}%</span>
+                          </div>
+                        </td>
+                        <td className="py-2 text-right tabular-nums" style={{ color: "var(--muted)" }}>{formatDuration(r.spanMs)}</td>
+                        <td className="py-2 text-right tabular-nums" style={{ color: "var(--muted)" }}>{formatDuration(r.avgPerProductMs)}</td>
                       </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            ) : (
-              <p className="text-sm" style={{ color: "var(--muted)" }}>Nenhum produto finalizado por este usuário no período.</p>
-            )}
-          </>
-        ) : byUserPeriod.length ? (
-          <div className="overflow-auto">
-            <table className="w-full text-left text-sm">
-              <thead className="border-b text-xs uppercase" style={{ borderColor: "var(--line)", color: "var(--muted)" }}>
-                <tr>
-                  <th className="pb-2">Usuário</th>
-                  <th className="pb-2 text-right">Finalizados</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-[color:var(--line)]">
-                {byUserPeriod.map((r) => (
-                  <tr key={r.email}>
-                    <td className="py-2 font-medium" style={{ color: "var(--ink)" }}>
-                      <Link href={`?period=${period.key}&user=${encodeURIComponent(r.email)}`} className="hover:underline">
-                        {r.email}
-                      </Link>
-                    </td>
-                    <td className="py-2 text-right tabular-nums" style={{ color: "var(--ink)" }}>{fmt(r.finalized)}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          ) : (
+            <p className="text-sm" style={{ color: "var(--muted)" }}>Nenhum produto ainda.</p>
+          )}
+        </Panel>
+
+        {/* Produtividade no periodo (coluna fixa) */}
+        <Panel variant="showcase" className="p-5 lg:sticky lg:top-4">
+          <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+            <h2 className="text-base font-semibold" style={{ color: "var(--ink)" }}>Produtividade</h2>
+            <div className="inline-flex rounded-lg border p-0.5" style={{ borderColor: "var(--line)" }}>
+              {PERIODS.map((p) => (
+                <Link
+                  key={p.key}
+                  href={periodQS(p.key)}
+                  className="rounded-md px-2.5 py-1 text-xs font-medium transition-colors"
+                  style={p.key === period.key ? { background: "var(--neon)", color: "var(--accent-ink)" } : { color: "var(--muted)" }}
+                >
+                  {p.label}
+                </Link>
+              ))}
+            </div>
           </div>
-        ) : (
-          <p className="text-sm" style={{ color: "var(--muted)" }}>Nenhum produto finalizado no período.</p>
-        )}
-      </Panel>
+
+          <div className="mb-4">
+            <div className="text-3xl font-bold tabular-nums" style={{ color: "var(--ink)" }}>{fmt(periodFinalized.length)}</div>
+            <div className="text-xs" style={{ color: "var(--muted)" }}>
+              finalizados {period.days ? `nos últimos ${period.days} dias` : "no total"} — toda a Truth
+            </div>
+          </div>
+
+          {focusUser ? (
+            <>
+              <div className="mb-2 flex items-center justify-between gap-2 text-sm">
+                <span className="truncate font-medium" style={{ color: "var(--ink)" }} title={focusUser}>{focusUser}</span>
+                <Link href={`?period=${period.key}`} className="shrink-0 text-xs underline" style={{ color: "var(--muted)" }}>← todos</Link>
+              </div>
+              {focusByProject.length ? (
+                <ul className="space-y-1">
+                  {focusByProject.map((r) => (
+                    <li key={r.projectId ?? r.projectName} className="flex items-center justify-between gap-2 border-b py-1.5 text-sm last:border-0" style={{ borderColor: "var(--line)" }}>
+                      <span className="truncate" style={{ color: "var(--ink)" }}>{r.projectName}</span>
+                      <span className="shrink-0 tabular-nums" style={{ color: "var(--ink)" }}>{fmt(r.finalized)}</span>
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <p className="text-sm" style={{ color: "var(--muted)" }}>Nada finalizado por este usuário no período.</p>
+              )}
+            </>
+          ) : byUserPeriod.length ? (
+            <>
+              <p className="mb-2 text-xs uppercase" style={{ color: "var(--muted)" }}>Por usuário</p>
+              <ul className="space-y-1">
+                {byUserPeriod.map((r) => (
+                  <li key={r.email} className="flex items-center justify-between gap-2 border-b py-1.5 text-sm last:border-0" style={{ borderColor: "var(--line)" }}>
+                    <Link href={`?period=${period.key}&user=${encodeURIComponent(r.email)}`} className="truncate hover:underline" style={{ color: "var(--ink)" }} title={r.email}>
+                      {r.email}
+                    </Link>
+                    <span className="shrink-0 tabular-nums" style={{ color: "var(--ink)" }}>{fmt(r.finalized)}</span>
+                  </li>
+                ))}
+              </ul>
+            </>
+          ) : (
+            <p className="text-sm" style={{ color: "var(--muted)" }}>Nada finalizado no período.</p>
+          )}
+        </Panel>
+      </div>
     </AppShell>
   );
 }
