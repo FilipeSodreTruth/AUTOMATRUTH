@@ -1,17 +1,27 @@
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi, beforeEach } from "vitest";
 
 // canAccessProject (lib/project-context.ts) tambem importa isAdmin deste
 // modulo; sem mocka-lo aqui o mock fica incompleto e a chamada quebra.
+const { findMany, findUnique } = vi.hoisted(() => ({
+  findMany: vi.fn(),
+  findUnique: vi.fn(),
+}));
+
 vi.mock("@/lib/session", () => ({ getSessionUser: vi.fn(), isAdmin: (user: any) => user?.role === "admin" }));
 vi.mock("@/lib/prisma", () => ({
-  prisma: { productReview: { findMany: vi.fn() }, project: { findUnique: vi.fn() } }
+  prisma: { productReview: { findMany }, project: { findUnique } }
 }));
 
 import { GET } from "@/app/api/products/route";
-import { prisma } from "@/lib/prisma";
 import { getSessionUser } from "@/lib/session";
 
 const usuario = { id: "u1", role: "operador", email: "robo@exemplo" };
+
+beforeEach(() => {
+  findMany.mockReset();
+  findUnique.mockReset();
+  vi.mocked(getSessionUser).mockReset();
+});
 
 describe("GET /api/products", () => {
   it("exige projectId", async () => {
@@ -22,15 +32,36 @@ describe("GET /api/products", () => {
 
   it("nega acesso a projeto de outro dono", async () => {
     vi.mocked(getSessionUser).mockResolvedValue(usuario as any);
-    vi.mocked(prisma.project.findUnique).mockResolvedValue({ id: "proj1", ownerId: "outro" } as any);
+    findUnique.mockResolvedValue({ id: "proj1", ownerId: "outro" } as any);
     const resposta = await GET(new Request("http://localhost/api/products?projectId=proj1"));
     expect(resposta.status).toBe(403);
   });
 
+  it("projeto inexistente: 404", async () => {
+    vi.mocked(getSessionUser).mockResolvedValue(usuario as any);
+    findUnique.mockResolvedValue(null);
+    const resposta = await GET(new Request("http://localhost/api/products?projectId=proj1"));
+    expect(resposta.status).toBe(404);
+  });
+
+  it("projeto na lixeira (deletedAt preenchido): mesmo status que projeto inexistente", async () => {
+    vi.mocked(getSessionUser).mockResolvedValue(usuario as any);
+    findUnique.mockResolvedValue({ id: "proj1", ownerId: "u1", deletedAt: new Date() } as any);
+    const resposta = await GET(new Request("http://localhost/api/products?projectId=proj1"));
+    expect(resposta.status).toBe(404);
+  });
+
+  it("projeto arquivado (archivedAt preenchido): mesmo status que projeto inexistente", async () => {
+    vi.mocked(getSessionUser).mockResolvedValue(usuario as any);
+    findUnique.mockResolvedValue({ id: "proj1", ownerId: "u1", archivedAt: new Date() } as any);
+    const resposta = await GET(new Request("http://localhost/api/products?projectId=proj1"));
+    expect(resposta.status).toBe(404);
+  });
+
   it("devolve os produtos com o texto mais recente achatado", async () => {
     vi.mocked(getSessionUser).mockResolvedValue(usuario as any);
-    vi.mocked(prisma.project.findUnique).mockResolvedValue({ id: "proj1", ownerId: "u1" } as any);
-    vi.mocked(prisma.productReview.findMany).mockResolvedValue([
+    findUnique.mockResolvedValue({ id: "proj1", ownerId: "u1" } as any);
+    findMany.mockResolvedValue([
       {
         id: "p1",
         rowId: "L1",
@@ -57,19 +88,34 @@ describe("GET /api/products", () => {
     });
   });
 
-  it("trava limit negativo/absurdo dentro de [1, 500]", async () => {
-    // Sem beforeEach/clearAllMocks neste arquivo: mock.calls acumula das
-    // its anteriores, entao pega os indices pelo tamanho, nao por posicao fixa.
-    vi.mocked(getSessionUser).mockResolvedValue(usuario as any);
-    vi.mocked(prisma.project.findUnique).mockResolvedValue({ id: "proj1", ownerId: "u1" } as any);
-    vi.mocked(prisma.productReview.findMany).mockResolvedValue([] as any);
+  describe("clamp de limit", () => {
+    it.each([
+      ["ausente", undefined, 50],
+      ["string vazia", "", 50],
+      ["zero", "0", 50],
+      ["negativo", "-5", 1],
+      ["nao numerico", "abc", 50],
+      ["acima do maximo", "999999", 500]
+    ])("limit=%s vira take=%i", async (_descricao, valor, esperado) => {
+      vi.mocked(getSessionUser).mockResolvedValue(usuario as any);
+      findUnique.mockResolvedValue({ id: "proj1", ownerId: "u1" } as any);
+      findMany.mockResolvedValue([]);
 
-    await GET(new Request("http://localhost/api/products?projectId=proj1&limit=-5"));
-    const chamadaNegativa = vi.mocked(prisma.productReview.findMany).mock.calls.at(-1)![0];
-    expect(chamadaNegativa).toMatchObject({ take: 1 });
+      const query = valor === undefined ? "" : `&limit=${valor}`;
+      await GET(new Request(`http://localhost/api/products?projectId=proj1${query}`));
 
-    await GET(new Request("http://localhost/api/products?projectId=proj1&limit=999999"));
-    const chamadaAbsurda = vi.mocked(prisma.productReview.findMany).mock.calls.at(-1)![0];
-    expect(chamadaAbsurda).toMatchObject({ take: 500 });
+      expect(findMany).toHaveBeenCalledWith(expect.objectContaining({ take: esperado }));
+    });
+
+    it("limit fracionario (1.5) chega inteiro ao prisma", async () => {
+      vi.mocked(getSessionUser).mockResolvedValue(usuario as any);
+      findUnique.mockResolvedValue({ id: "proj1", ownerId: "u1" } as any);
+      findMany.mockResolvedValue([]);
+
+      await GET(new Request("http://localhost/api/products?projectId=proj1&limit=1.5"));
+
+      const chamada = findMany.mock.calls[0][0];
+      expect(Number.isInteger(chamada.take)).toBe(true);
+    });
   });
 });

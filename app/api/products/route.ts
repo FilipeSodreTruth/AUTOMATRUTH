@@ -19,16 +19,25 @@ export async function GET(request: Request) {
   const projectId = url.searchParams.get("projectId") || "";
   if (!projectId) return NextResponse.json({ ok: false, error: "Informe projectId." }, { status: 400 });
 
-  const project = await prisma.project.findUnique({ where: { id: projectId }, select: { id: true, ownerId: true } });
-  if (!project) return NextResponse.json({ ok: false, error: "Projeto nao encontrado." }, { status: 404 });
+  const project = await prisma.project.findUnique({
+    where: { id: projectId },
+    select: { id: true, ownerId: true, deletedAt: true, archivedAt: true }
+  });
+  // Mesmo criterio de lib/project-context.ts (getCurrentProject): projeto na
+  // lixeira ou arquivado conta como nao encontrado.
+  if (!project || project.deletedAt || project.archivedAt) {
+    return NextResponse.json({ ok: false, error: "Projeto nao encontrado." }, { status: 404 });
+  }
   if (!canAccessProject(user, project)) {
     return NextResponse.json({ ok: false, error: "Sem acesso a este projeto." }, { status: 403 });
   }
 
   // Number(...) negativo e "truthy", entao passa direto pelo || acima; o
   // Math.max trava esse caso (limit negativo/zero vira LIMITE_PADRAO no minimo 1).
+  // Math.trunc no final garante Int para o Prisma mesmo com limit fracionario
+  // (ex.: "1.5"), que sem isso vira erro de validacao em runtime.
   const limitParam = Number(url.searchParams.get("limit") || LIMITE_PADRAO) || LIMITE_PADRAO;
-  const limit = Math.min(Math.max(limitParam, 1), LIMITE_MAX);
+  const limit = Math.trunc(Math.min(Math.max(limitParam, 1), LIMITE_MAX));
   const status = url.searchParams.get("status") || "";
 
   // "revisado" = tem decisao de revisao e ainda nao tem texto aprovado. Mesmo
