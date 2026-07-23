@@ -91,6 +91,9 @@ describe("buildProductReport", () => {
     expect(projA.finalized).toBe(2);
     // span: do 1o import (b, 09:00 dia 1) a ultima finalizacao (b, 09:00 dia 2) = 24h
     expect(projA.spanMs).toBe(24 * 3600 * 1000);
+    // media/produto = throughput = span / nº produtos = 24h / 2 = 12h.
+    // (NAO a media das latencias individuais, que daria (1.5h + 24h)/2 = 12.75h)
+    expect(projA.avgPerProductMs).toBe(12 * 3600 * 1000);
     expect(r.byProject.find((p) => p.projectName === "Projeto B")).toBeUndefined();
 
     expect(r.byUser).toEqual([

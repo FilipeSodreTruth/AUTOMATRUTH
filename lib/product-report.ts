@@ -96,36 +96,35 @@ export function buildProductReport(products: ReportProduct[]): ProductReport {
   const finalized = products.map(finalizeProduct).filter((f): f is FinalizedProduct => f !== null);
 
   // Por projeto: contagem, primeiro import, ultima finalizacao, span e media.
-  const proj = new Map<string, { s: ProjectStat; durSum: number }>();
+  const proj = new Map<string, ProjectStat>();
   for (const f of finalized) {
     const key = f.projectId ?? `name:${f.projectName}`;
     const cur = proj.get(key);
     if (!cur) {
       proj.set(key, {
-        s: {
-          projectId: f.projectId,
-          projectName: f.projectName,
-          finalized: 1,
-          firstCreatedAt: f.createdAt,
-          lastFinalizedAt: f.finalizedAt,
-          spanMs: 0,
-          avgPerProductMs: 0
-        },
-        durSum: f.durationMs
+        projectId: f.projectId,
+        projectName: f.projectName,
+        finalized: 1,
+        firstCreatedAt: f.createdAt,
+        lastFinalizedAt: f.finalizedAt,
+        spanMs: 0,
+        avgPerProductMs: 0
       });
     } else {
-      cur.s.finalized += 1;
-      if (f.createdAt < cur.s.firstCreatedAt) cur.s.firstCreatedAt = f.createdAt;
-      if (f.finalizedAt > cur.s.lastFinalizedAt) cur.s.lastFinalizedAt = f.finalizedAt;
-      cur.durSum += f.durationMs;
+      cur.finalized += 1;
+      if (f.createdAt < cur.firstCreatedAt) cur.firstCreatedAt = f.createdAt;
+      if (f.finalizedAt > cur.lastFinalizedAt) cur.lastFinalizedAt = f.finalizedAt;
     }
   }
   const byProject = [...proj.values()]
-    .map(({ s, durSum }) => ({
-      ...s,
-      spanMs: Math.max(0, s.lastFinalizedAt.getTime() - s.firstCreatedAt.getTime()),
-      avgPerProductMs: s.finalized ? Math.round(durSum / s.finalized) : 0
-    }))
+    .map((s) => {
+      // Tempo total = do 1o import a ultima finalizacao (relogio de parede).
+      const spanMs = Math.max(0, s.lastFinalizedAt.getTime() - s.firstCreatedAt.getTime());
+      // Media por produto = throughput: tempo total / nº de produtos. NAO e a
+      // media das latencias individuais — como o lote e importado junto, cada
+      // latencia ~ o span inteiro, e a media daria quase o tempo total (errado).
+      return { ...s, spanMs, avgPerProductMs: s.finalized ? Math.round(spanMs / s.finalized) : 0 };
+    })
     .sort((a, b) => b.finalized - a.finalized);
 
   // Por usuario (quem aprovou o texto).
