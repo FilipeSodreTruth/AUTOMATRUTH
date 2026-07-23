@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { buildProductReport, finalizeProduct, formatDuration, SEM_DONO, type ReportProduct } from "@/lib/product-report";
+import { buildProductReport, finalizeProduct, listFinalized, filterFinalized, tallyByUser, tallyByProject, formatDuration, SEM_DONO, type ReportProduct } from "@/lib/product-report";
 
 const t = (iso: string) => new Date(iso);
 
@@ -73,36 +73,67 @@ describe("finalizeProduct", () => {
   });
 });
 
+const B_PROD = {
+  id: "b",
+  projectName: "Projeto A",
+  createdAt: t("2026-07-01T09:00:00Z"),
+  aiGenerations: [{ ...APROVADO, approvedByEmail: "bia@x.com", approvedAt: t("2026-07-02T09:00:00Z"), createdAt: t("2026-07-02T08:00:00Z") }],
+  images: QUATRO_FOTOS.map((i) => ({ ...i, updatedAt: t("2026-07-02T09:00:00Z") }))
+};
+
 describe("buildProductReport", () => {
-  it("agrega por projeto e por usuario, conta nao-finalizados fora", () => {
+  it("por projeto: importados, finalizados, %, tempo e media", () => {
     const products = [
       prod({ id: "a", projectName: "Projeto A", aiGenerations: [APROVADO], images: QUATRO_FOTOS }),
-      prod({
-        id: "b",
-        projectName: "Projeto A",
-        createdAt: t("2026-07-01T09:00:00Z"), // import bem antes do trabalho
-        // descricao gerada 08:00 do dia 2, finalizada 09:00 -> esforco 1h
-        aiGenerations: [{ ...APROVADO, approvedByEmail: "bia@x.com", approvedAt: t("2026-07-02T09:00:00Z"), createdAt: t("2026-07-02T08:00:00Z") }],
-        images: QUATRO_FOTOS.map((i) => ({ ...i, updatedAt: t("2026-07-02T09:00:00Z") }))
-      }),
-      prod({ id: "c", projectName: "Projeto B", aiGenerations: [], images: [] }) // nao finalizado
+      prod(B_PROD),
+      prod({ id: "c", projectId: "proj2", projectName: "Projeto B", aiGenerations: [], images: [] }) // importado, nao finalizado
     ];
     const r = buildProductReport(products);
-    expect(r.totalProducts).toBe(3);
+    expect(r.totalImported).toBe(3);
     expect(r.totalFinalized).toBe(2);
 
     const projA = r.byProject.find((p) => p.projectName === "Projeto A")!;
+    expect(projA.imported).toBe(2);
     expect(projA.finalized).toBe(2);
+    expect(projA.pct).toBe(100);
     // tempo total (span): do 1o import (b, 09:00 dia 1) a ultima finalizacao (b, 09:00 dia 2) = 24h
     expect(projA.spanMs).toBe(24 * 3600 * 1000);
-    // media/produto = tempo total / nº = 24h / 2 = 12h ("1 produto a cada 12h").
+    // media/produto = tempo total / nº = 24h / 2 = 12h.
     expect(projA.avgPerProductMs).toBe(12 * 3600 * 1000);
-    expect(r.byProject.find((p) => p.projectName === "Projeto B")).toBeUndefined();
 
-    expect(r.byUser).toEqual([
+    // Projeto B aparece com importados=1, finalizados=0, 0%.
+    const projB = r.byProject.find((p) => p.projectName === "Projeto B")!;
+    expect(projB.imported).toBe(1);
+    expect(projB.finalized).toBe(0);
+    expect(projB.pct).toBe(0);
+  });
+});
+
+describe("produtividade por periodo/usuario", () => {
+  const products = [
+    prod({ id: "a", projectName: "Projeto A", aiGenerations: [APROVADO], images: QUATRO_FOTOS }), // ana, finalizado 07-01 11:30
+    prod(B_PROD) // bia, finalizado 07-02 09:00
+  ];
+  const finalized = listFinalized(products);
+
+  it("filtra por periodo (finalizedAt >= since)", () => {
+    // corte no dia 2 as 00:00 -> so o produto b (bia, finalizado dia 2) passa
+    const since = t("2026-07-02T00:00:00Z").getTime();
+    const f = filterFinalized(finalized, { sinceMs: since });
+    expect(f.map((x) => x.creditedEmail)).toEqual(["bia@x.com"]);
+  });
+
+  it("filtra por usuario", () => {
+    expect(filterFinalized(finalized, { email: "ana@x.com" }).length).toBe(1);
+  });
+
+  it("tallyByUser e tallyByProject", () => {
+    expect(tallyByUser(finalized)).toEqual([
       { email: "ana@x.com", finalized: 1 },
       { email: "bia@x.com", finalized: 1 }
     ]);
+    const bia = filterFinalized(finalized, { email: "bia@x.com" });
+    expect(tallyByProject(bia)).toEqual([{ projectId: "proj1", projectName: "Projeto A", finalized: 1 }]);
   });
 });
 

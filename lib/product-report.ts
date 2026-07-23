@@ -46,20 +46,20 @@ export type FinalizedProduct = {
 export type ProjectStat = {
   projectId: string | null;
   projectName: string;
+  imported: number; // TODOS os produtos base do projeto (nao so finalizados)
   finalized: number;
-  firstCreatedAt: Date;
-  lastFinalizedAt: Date;
+  pct: number; // finalizados / importados (%)
   spanMs: number; // tempo total: do 1o import a ultima finalizacao
   avgPerProductMs: number; // media/produto = tempo total / nº (1 produto a cada X)
 };
 
 export type UserStat = { email: string; finalized: number };
+export type ProjectCount = { projectId: string | null; projectName: string; finalized: number };
 
 export type ProductReport = {
-  totalProducts: number;
+  totalImported: number;
   totalFinalized: number;
   byProject: ProjectStat[];
-  byUser: UserStat[];
 };
 
 function ownImageCount(raw: string | null | undefined): number {
@@ -103,55 +103,86 @@ export function finalizeProduct(p: ReportProduct): FinalizedProduct | null {
   };
 }
 
-export function buildProductReport(products: ReportProduct[]): ProductReport {
-  const finalized = products.map(finalizeProduct).filter((f): f is FinalizedProduct => f !== null);
+// Lista os produtos finalizados (usada pelas visoes de produtividade por periodo).
+export function listFinalized(products: ReportProduct[]): FinalizedProduct[] {
+  return products.map(finalizeProduct).filter((f): f is FinalizedProduct => f !== null);
+}
 
-  // Por projeto: contagem, primeiro import, ultima finalizacao, span e media.
-  const proj = new Map<string, ProjectStat & { procSum: number }>();
+// Filtra os finalizados por periodo (finalizedAt >= sinceMs) e/ou por usuario.
+export function filterFinalized(
+  finalized: FinalizedProduct[],
+  opts: { sinceMs?: number; email?: string } = {}
+): FinalizedProduct[] {
+  return finalized.filter(
+    (f) =>
+      (opts.sinceMs === undefined || f.finalizedAt.getTime() >= opts.sinceMs) &&
+      (opts.email === undefined || f.creditedEmail === opts.email)
+  );
+}
+
+// Contagem por usuario (quem aprovou o texto), maior primeiro.
+export function tallyByUser(finalized: FinalizedProduct[]): UserStat[] {
+  const m = new Map<string, number>();
+  for (const f of finalized) m.set(f.creditedEmail, (m.get(f.creditedEmail) ?? 0) + 1);
+  return [...m.entries()].map(([email, n]) => ({ email, finalized: n })).sort((a, b) => b.finalized - a.finalized);
+}
+
+// Contagem por projeto (para o foco em 1 usuario: ver os projetos dele).
+export function tallyByProject(finalized: FinalizedProduct[]): ProjectCount[] {
+  const m = new Map<string, ProjectCount>();
   for (const f of finalized) {
     const key = f.projectId ?? `name:${f.projectName}`;
-    const cur = proj.get(key);
-    if (!cur) {
-      proj.set(key, {
-        projectId: f.projectId,
-        projectName: f.projectName,
-        finalized: 1,
-        firstCreatedAt: f.createdAt,
-        lastFinalizedAt: f.finalizedAt,
-        spanMs: 0,
-        avgPerProductMs: 0,
-        procSum: f.processingMs
-      });
-    } else {
-      cur.finalized += 1;
-      if (f.createdAt < cur.firstCreatedAt) cur.firstCreatedAt = f.createdAt;
-      if (f.finalizedAt > cur.lastFinalizedAt) cur.lastFinalizedAt = f.finalizedAt;
-      cur.procSum += f.processingMs;
-    }
+    const cur = m.get(key);
+    if (cur) cur.finalized += 1;
+    else m.set(key, { projectId: f.projectId, projectName: f.projectName, finalized: 1 });
   }
-  const byProject = [...proj.values()]
-    .map(({ procSum: _procSum, ...s }) => {
-      // Tempo total = do 1o import a ultima finalizacao (comeca a contar no import).
-      const spanMs = Math.max(0, s.lastFinalizedAt.getTime() - s.firstCreatedAt.getTime());
-      // Media/produto = tempo total / nº = "saiu 1 produto a cada X". NAO e a
-      // latencia por produto (descricao->fotos): aquela mede a FILA do robo (45
-      // produtos esperando a vez), nao o trabalho — dava ~1h e confundia.
-      return { ...s, spanMs, avgPerProductMs: s.finalized ? Math.round(spanMs / s.finalized) : 0 };
-    })
-    .sort((a, b) => b.finalized - a.finalized);
+  return [...m.values()].sort((a, b) => b.finalized - a.finalized);
+}
 
-  // Por usuario (quem aprovou o texto).
-  const usr = new Map<string, number>();
-  for (const f of finalized) usr.set(f.creditedEmail, (usr.get(f.creditedEmail) ?? 0) + 1);
-  const byUser = [...usr.entries()]
-    .map(([email, finalizedCount]) => ({ email, finalized: finalizedCount }))
-    .sort((a, b) => b.finalized - a.finalized);
+// Relatorio ALL-TIME por projeto: importados (todos os produtos base), finalizados,
+// %, tempo total e media/produto. Recebe TODOS os produtos base do projeto.
+export function buildProductReport(products: ReportProduct[]): ProductReport {
+  const proj = new Map<
+    string,
+    { projectId: string | null; projectName: string; imported: number; finalized: FinalizedProduct[] }
+  >();
+  for (const p of products) {
+    const projectName = p.projectName || "(sem projeto)";
+    const key = p.projectId ?? `name:${projectName}`;
+    let entry = proj.get(key);
+    if (!entry) {
+      entry = { projectId: p.projectId, projectName, imported: 0, finalized: [] };
+      proj.set(key, entry);
+    }
+    entry.imported += 1;
+    const f = finalizeProduct(p);
+    if (f) entry.finalized.push(f);
+  }
+
+  const byProject: ProjectStat[] = [...proj.values()]
+    .map((e) => {
+      const finalized = e.finalized.length;
+      // Tempo total = do 1o import (entre os finalizados) a ultima finalizacao.
+      const firstImport = e.finalized.reduce<number>((min, f) => Math.min(min, f.createdAt.getTime()), Infinity);
+      const lastFinal = e.finalized.reduce<number>((max, f) => Math.max(max, f.finalizedAt.getTime()), 0);
+      const spanMs = finalized ? Math.max(0, lastFinal - firstImport) : 0;
+      return {
+        projectId: e.projectId,
+        projectName: e.projectName,
+        imported: e.imported,
+        finalized,
+        pct: e.imported ? Math.round((finalized / e.imported) * 100) : 0,
+        spanMs,
+        // Media/produto = tempo total / nº = "saiu 1 produto a cada X".
+        avgPerProductMs: finalized ? Math.round(spanMs / finalized) : 0
+      };
+    })
+    .sort((a, b) => b.imported - a.imported);
 
   return {
-    totalProducts: products.length,
-    totalFinalized: finalized.length,
-    byProject,
-    byUser
+    totalImported: products.length,
+    totalFinalized: byProject.reduce((n, p) => n + p.finalized, 0),
+    byProject
   };
 }
 
