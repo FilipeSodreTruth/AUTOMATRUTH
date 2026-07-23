@@ -50,7 +50,8 @@ export type ProjectStat = {
   firstCreatedAt: Date;
   lastFinalizedAt: Date;
   spanMs: number; // tempo total: do 1o import a ultima finalizacao (inclui fila)
-  avgPerProductMs: number; // media do esforco por produto (gerar descricao -> finalizar)
+  paceMs: number; // ritmo: 1 produto a cada X = spanMs / nº (fecha com o total)
+  avgPerProductMs: number; // esteira: vida media de 1 produto (gerar descricao -> finalizar)
 };
 
 export type UserStat = { email: string; finalized: number };
@@ -119,6 +120,7 @@ export function buildProductReport(products: ReportProduct[]): ProductReport {
         firstCreatedAt: f.createdAt,
         lastFinalizedAt: f.finalizedAt,
         spanMs: 0,
+        paceMs: 0,
         avgPerProductMs: 0,
         procSum: f.processingMs
       });
@@ -130,13 +132,21 @@ export function buildProductReport(products: ReportProduct[]): ProductReport {
     }
   }
   const byProject = [...proj.values()]
-    .map(({ procSum, ...s }) => ({
-      ...s,
+    .map(({ procSum, ...s }) => {
       // Tempo total = do 1o import a ultima finalizacao (relogio de parede, inclui fila).
-      spanMs: Math.max(0, s.lastFinalizedAt.getTime() - s.firstCreatedAt.getTime()),
-      // Media por produto = esforco real: media de (finalizadoEm - descricaoGerada).
-      avgPerProductMs: s.finalized ? Math.round(procSum / s.finalized) : 0
-    }))
+      const spanMs = Math.max(0, s.lastFinalizedAt.getTime() - s.firstCreatedAt.getTime());
+      return {
+        ...s,
+        spanMs,
+        // Ritmo (1 a cada) = cadencia de saida: tempo total / nº. Fecha com o total
+        // (ritmo × nº = tempo total). Como o trabalho e PARALELO, isto NAO e a
+        // duracao de um produto — e a frequencia com que saem prontos.
+        paceMs: s.finalized ? Math.round(spanMs / s.finalized) : 0,
+        // Esteira = vida media de 1 produto: media de (finalizado - descricao gerada).
+        // Por ser paralelo, a soma das esteiras >> tempo total (elas se sobrepoem).
+        avgPerProductMs: s.finalized ? Math.round(procSum / s.finalized) : 0
+      };
+    })
     .sort((a, b) => b.finalized - a.finalized);
 
   // Por usuario (quem aprovou o texto).

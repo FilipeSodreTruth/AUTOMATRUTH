@@ -95,8 +95,9 @@ describe("buildProductReport", () => {
     expect(projA.finalized).toBe(2);
     // tempo total (span): do 1o import (b, 09:00 dia 1) a ultima finalizacao (b, 09:00 dia 2) = 24h
     expect(projA.spanMs).toBe(24 * 3600 * 1000);
-    // media/produto = esforco real: (1h do produto a + 1h do produto b) / 2 = 1h.
-    // NAO inclui o tempo parado na fila (span de 24h) nem e span/nº.
+    // ritmo (1 a cada) = span / nº = 24h / 2 = 12h. Fecha com o total (12h × 2 = 24h).
+    expect(projA.paceMs).toBe(12 * 3600 * 1000);
+    // esteira = vida media do produto: (1h de a + 1h de b) / 2 = 1h. Independe da fila.
     expect(projA.avgPerProductMs).toBe(3600 * 1000);
     expect(r.byProject.find((p) => p.projectName === "Projeto B")).toBeUndefined();
 

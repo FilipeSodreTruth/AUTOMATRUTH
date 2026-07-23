@@ -54,7 +54,7 @@ export default async function RelatoriosPage() {
         <Kicker>RELATÓRIO</Kicker>
         <h1 className="mt-1 font-serif text-3xl" style={{ color: "var(--ink)" }}>Relatório de produtos</h1>
         <p className="mt-1 text-sm" style={{ color: "var(--muted)" }}>
-          Finalizado = texto aprovado + 4 fotos aprovadas (ou 4+ fotos próprias). <strong>Tempo total</strong> = do 1º import à última finalização (inclui o tempo parado na fila). <strong>Média/produto</strong> = esforço real: de quando a descrição foi gerada até finalizar. O crédito por usuário é de quem aprovou o texto e só conta a partir de agora — produtos aprovados antes desta atualização aparecem como “(sem dono)”.
+          Finalizado = texto aprovado + 4 fotos aprovadas (ou 4+ fotos próprias). <strong>Tempo total</strong> = do 1º import à última finalização (inclui fila). <strong>Ritmo</strong> = cadência de saída (1 produto pronto a cada X); é o tempo total ÷ nº de produtos. <strong>Esteira/produto</strong> = vida média de 1 produto, de quando a descrição foi gerada até ele finalizar — como os produtos são feitos em paralelo, esse tempo é maior que o ritmo e não soma com o total. O crédito por usuário é de quem aprovou o texto e só conta a partir de agora — produtos aprovados antes desta atualização aparecem como “(sem dono)”.
         </p>
       </div>
 
@@ -75,7 +75,8 @@ export default async function RelatoriosPage() {
                     <th className="pb-2">Projeto</th>
                     <th className="pb-2 text-right">Finalizados</th>
                     <th className="pb-2 text-right">Tempo total</th>
-                    <th className="pb-2 text-right">Média/produto</th>
+                    <th className="pb-2 text-right">Ritmo (1 a cada)</th>
+                    <th className="pb-2 text-right">Esteira/produto</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-[color:var(--line)]">
@@ -84,6 +85,7 @@ export default async function RelatoriosPage() {
                       <td className="py-2 font-medium" style={{ color: "var(--ink)" }}>{r.projectName}</td>
                       <td className="py-2 text-right tabular-nums" style={{ color: "var(--ink)" }}>{fmt(r.finalized)}</td>
                       <td className="py-2 text-right tabular-nums" style={{ color: "var(--muted)" }}>{formatDuration(r.spanMs)}</td>
+                      <td className="py-2 text-right tabular-nums" style={{ color: "var(--muted)" }}>{formatDuration(r.paceMs)}</td>
                       <td className="py-2 text-right tabular-nums" style={{ color: "var(--muted)" }}>{formatDuration(r.avgPerProductMs)}</td>
                     </tr>
                   ))}
