@@ -40,7 +40,10 @@ export default async function RelatoriosPage({
   const sinceMs = period.days ? Date.now() - period.days * 86400000 : undefined;
 
   const rows = await prisma.productReview.findMany({
-    where: { relationType: { not: "variation" } },
+    // So produtos de projetos ATIVOS: exclui os da lixeira (project.deletedAt) e
+    // orfaos (projectId nulo, de projetos ja apagados de vez). Antes o relatorio
+    // contava produtos de projetos excluidos e eles apareciam cinza na tabela.
+    where: { relationType: { not: "variation" }, project: { deletedAt: null } },
     select: {
       id: true,
       projectId: true,
@@ -175,12 +178,11 @@ export default async function RelatoriosPage({
                   </thead>
                   <tbody className="divide-y divide-[color:var(--line)]">
                     {report.byProject.map((r) => {
-                      const done = r.finalized > 0;
                       return (
                         <tr key={r.projectId ?? r.projectName}>
-                          <td className="py-2 font-medium" style={{ color: done ? "var(--ink)" : "var(--muted)" }}>{r.projectName}</td>
+                          <td className="py-2 font-medium" style={{ color: "var(--ink)" }}>{r.projectName}</td>
                           <td className="py-2 text-right tabular-nums" style={{ color: "var(--muted)" }}>{fmt(r.imported)}</td>
-                          <td className="py-2 text-right tabular-nums" style={{ color: done ? "var(--ink)" : "var(--muted)" }}>{fmt(r.finalized)}</td>
+                          <td className="py-2 text-right tabular-nums" style={{ color: "var(--ink)" }}>{fmt(r.finalized)}</td>
                           <td className="py-2 pl-3">
                             <div className="flex items-center gap-2">
                               <div className="h-1.5 w-full overflow-hidden rounded-full" style={{ background: "var(--line)" }}>
