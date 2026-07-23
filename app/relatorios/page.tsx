@@ -54,7 +54,7 @@ export default async function RelatoriosPage() {
         <Kicker>RELATÓRIO</Kicker>
         <h1 className="mt-1 font-serif text-3xl" style={{ color: "var(--ink)" }}>Relatório de produtos</h1>
         <p className="mt-1 text-sm" style={{ color: "var(--muted)" }}>
-          Finalizado = texto aprovado + 4 fotos aprovadas (ou 4+ fotos próprias). <strong>Tempo total</strong> = do 1º import até todos os produtos finalizados. <strong>Média/produto</strong> = tempo médio de cada produto, de quando a descrição foi gerada até as 4 fotos dele serem aprovadas. O crédito por usuário é de quem aprovou o texto e só conta a partir de agora — produtos aprovados antes desta atualização aparecem como “(sem dono)”.
+          Finalizado = texto aprovado + 4 fotos aprovadas (ou 4+ fotos próprias). <strong>Tempo total</strong> = do 1º import até todos os produtos finalizados. <strong>Média/produto</strong> = tempo total ÷ nº de produtos, ou seja, em média saiu um produto pronto a cada X. O crédito por usuário é de quem aprovou o texto e só conta a partir de agora — produtos aprovados antes desta atualização aparecem como “(sem dono)”.
         </p>
       </div>
 

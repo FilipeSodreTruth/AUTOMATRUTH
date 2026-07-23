@@ -50,7 +50,7 @@ export type ProjectStat = {
   firstCreatedAt: Date;
   lastFinalizedAt: Date;
   spanMs: number; // tempo total: do 1o import a ultima finalizacao
-  avgPerProductMs: number; // media/produto: de gerar a descricao ate finalizar aquele produto
+  avgPerProductMs: number; // media/produto = tempo total / nº (1 produto a cada X)
 };
 
 export type UserStat = { email: string; finalized: number };
@@ -130,14 +130,14 @@ export function buildProductReport(products: ReportProduct[]): ProductReport {
     }
   }
   const byProject = [...proj.values()]
-    .map(({ procSum, ...s }) => ({
-      ...s,
+    .map(({ procSum: _procSum, ...s }) => {
       // Tempo total = do 1o import a ultima finalizacao (comeca a contar no import).
-      spanMs: Math.max(0, s.lastFinalizedAt.getTime() - s.firstCreatedAt.getTime()),
-      // Media/produto = media de (finalizado - descricao gerada) por produto: de
-      // gerar a descricao ate as 4 fotos daquele produto serem aprovadas.
-      avgPerProductMs: s.finalized ? Math.round(procSum / s.finalized) : 0
-    }))
+      const spanMs = Math.max(0, s.lastFinalizedAt.getTime() - s.firstCreatedAt.getTime());
+      // Media/produto = tempo total / nº = "saiu 1 produto a cada X". NAO e a
+      // latencia por produto (descricao->fotos): aquela mede a FILA do robo (45
+      // produtos esperando a vez), nao o trabalho — dava ~1h e confundia.
+      return { ...s, spanMs, avgPerProductMs: s.finalized ? Math.round(spanMs / s.finalized) : 0 };
+    })
     .sort((a, b) => b.finalized - a.finalized);
 
   // Por usuario (quem aprovou o texto).
