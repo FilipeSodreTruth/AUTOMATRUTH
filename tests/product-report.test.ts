@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { buildProductReport, finalizeProduct, listFinalized, filterFinalized, tallyByUser, tallyByProject, formatDuration, SEM_DONO, type ReportProduct } from "@/lib/product-report";
+import { buildProductReport, finalizeProduct, listFinalized, filterFinalized, tallyByUser, tallyByProject, projectTimeStats, formatDuration, SEM_DONO, type ReportProduct } from "@/lib/product-report";
 
 const t = (iso: string) => new Date(iso);
 
@@ -134,6 +134,17 @@ describe("produtividade por periodo/usuario", () => {
     ]);
     const bia = filterFinalized(finalized, { email: "bia@x.com" });
     expect(tallyByProject(bia)).toEqual([{ projectId: "proj1", projectName: "Projeto A", finalized: 1 }]);
+  });
+
+  it("projectTimeStats: contagem + tempo total + media por projeto do conjunto", () => {
+    // Os 2 finalizados sao do mesmo projeto (proj1). span = 1o import (b, 07-01 09:00)
+    // ate ultima finalizacao (b, 07-02 09:00) = 24h. media = 24h / 2 = 12h.
+    const stats = projectTimeStats(finalized);
+    expect(stats).toHaveLength(1);
+    expect(stats[0].projectName).toBe("Projeto A");
+    expect(stats[0].finalized).toBe(2);
+    expect(stats[0].spanMs).toBe(24 * 3600 * 1000);
+    expect(stats[0].avgPerProductMs).toBe(12 * 3600 * 1000);
   });
 });
 

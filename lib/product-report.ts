@@ -139,6 +139,37 @@ export function tallyByProject(finalized: FinalizedProduct[]): ProjectCount[] {
   return [...m.values()].sort((a, b) => b.finalized - a.finalized);
 }
 
+export type ProjectTimeStat = {
+  projectId: string | null;
+  projectName: string;
+  finalized: number;
+  spanMs: number; // tempo total: 1o import -> ultima finalizacao (deste conjunto)
+  avgPerProductMs: number; // media/produto = tempo total / nº
+};
+
+// Por projeto sobre UM conjunto de finalizados (ex.: os de um usuario): alem da
+// contagem, o tempo total e a media/produto — os mesmos numeros da tabela geral.
+export function projectTimeStats(finalized: FinalizedProduct[]): ProjectTimeStat[] {
+  const groups = new Map<string, FinalizedProduct[]>();
+  const meta = new Map<string, { projectId: string | null; projectName: string }>();
+  for (const f of finalized) {
+    const key = f.projectId ?? `name:${f.projectName}`;
+    if (!groups.has(key)) {
+      groups.set(key, []);
+      meta.set(key, { projectId: f.projectId, projectName: f.projectName });
+    }
+    groups.get(key)!.push(f);
+  }
+  return [...groups.entries()]
+    .map(([key, list]) => {
+      const firstImport = list.reduce((min, f) => Math.min(min, f.createdAt.getTime()), Infinity);
+      const lastFinal = list.reduce((max, f) => Math.max(max, f.finalizedAt.getTime()), 0);
+      const spanMs = Math.max(0, lastFinal - firstImport);
+      return { ...meta.get(key)!, finalized: list.length, spanMs, avgPerProductMs: list.length ? Math.round(spanMs / list.length) : 0 };
+    })
+    .sort((a, b) => b.finalized - a.finalized);
+}
+
 // Relatorio ALL-TIME por projeto: importados (todos os produtos base), finalizados,
 // %, tempo total e media/produto. Recebe TODOS os produtos base do projeto.
 export function buildProductReport(products: ReportProduct[]): ProductReport {

@@ -10,7 +10,7 @@ import {
   listFinalized,
   filterFinalized,
   tallyByUser,
-  tallyByProject,
+  projectTimeStats,
   formatDuration,
   type ReportProduct
 } from "@/lib/product-report";
@@ -80,7 +80,7 @@ export default async function RelatoriosPage({
 
   // Modo usuario focado.
   const userAll = focusUser ? filterFinalized(allFinalized, { email: focusUser }) : [];
-  const userProjects = focusUser ? tallyByProject(userAll) : [];
+  const userProjects = focusUser ? projectTimeStats(userAll) : [];
   const userPeriodCount = focusUser ? filterFinalized(userAll, { sinceMs }).length : 0;
   const userTopProject = userProjects[0]?.finalized ?? 1;
 
@@ -132,17 +132,32 @@ export default async function RelatoriosPage({
               <Link href={`?period=${period.key}`} className="text-xs underline" style={{ color: "var(--muted)" }}>← ver todos os usuários</Link>
             </div>
             {userProjects.length ? (
-              <ul className="space-y-2">
-                {userProjects.map((r) => (
-                  <li key={r.projectId ?? r.projectName} className="flex items-center gap-3">
-                    <span className="w-56 shrink-0 truncate text-sm font-medium" style={{ color: "var(--ink)" }} title={r.projectName}>{r.projectName}</span>
-                    <div className="h-2 flex-1 overflow-hidden rounded-full" style={{ background: "var(--line)" }}>
-                      <div className="h-full rounded-full" style={{ width: `${Math.round((r.finalized / userTopProject) * 100)}%`, background: "var(--neon)" }} />
-                    </div>
-                    <span className="w-12 shrink-0 text-right text-sm tabular-nums font-semibold" style={{ color: "var(--ink)" }}>{fmt(r.finalized)}</span>
-                  </li>
-                ))}
-              </ul>
+              <table className="w-full text-left text-sm">
+                <thead className="border-b text-xs uppercase" style={{ borderColor: "var(--line)", color: "var(--muted)" }}>
+                  <tr>
+                    <th className="pb-2">Projeto</th>
+                    <th className="pb-2 text-right">Finalizados</th>
+                    <th className="w-40 pb-2 pl-3">Volume</th>
+                    <th className="pb-2 text-right">Tempo total</th>
+                    <th className="pb-2 text-right">Média/produto</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[color:var(--line)]">
+                  {userProjects.map((r) => (
+                    <tr key={r.projectId ?? r.projectName}>
+                      <td className="py-2 font-medium" style={{ color: "var(--ink)" }}>{r.projectName}</td>
+                      <td className="py-2 text-right tabular-nums font-semibold" style={{ color: "var(--ink)" }}>{fmt(r.finalized)}</td>
+                      <td className="py-2 pl-3">
+                        <div className="h-1.5 w-full overflow-hidden rounded-full" style={{ background: "var(--line)" }}>
+                          <div className="h-full rounded-full" style={{ width: `${Math.round((r.finalized / userTopProject) * 100)}%`, background: "var(--neon)" }} />
+                        </div>
+                      </td>
+                      <td className="py-2 text-right tabular-nums" style={{ color: "var(--muted)" }}>{formatDuration(r.spanMs)}</td>
+                      <td className="py-2 text-right tabular-nums" style={{ color: "var(--muted)" }}>{formatDuration(r.avgPerProductMs)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
             ) : (
               <p className="text-sm" style={{ color: "var(--muted)" }}>Este usuário ainda não finalizou nenhum produto.</p>
             )}
