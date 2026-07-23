@@ -26,6 +26,7 @@ export type ReportProduct = {
     descriptionHtml: string | null;
     approvedByEmail: string | null;
     approvedAt: Date | null;
+    createdAt: Date; // quando a descricao foi GERADA (inicio do trabalho no produto)
     updatedAt: Date;
   }>;
   images: Array<{ status: string; updatedAt: Date }>;
@@ -35,9 +36,10 @@ export type FinalizedProduct = {
   id: string;
   projectId: string | null;
   projectName: string;
-  createdAt: Date;
+  createdAt: Date; // import (para o span "tempo total" do projeto)
+  workStartedAt: Date; // 1a descricao gerada (inicio do trabalho)
   finalizedAt: Date;
-  durationMs: number;
+  processingMs: number; // finalizadoEm - workStartedAt = esforco real no produto
   creditedEmail: string;
 };
 
@@ -47,8 +49,8 @@ export type ProjectStat = {
   finalized: number;
   firstCreatedAt: Date;
   lastFinalizedAt: Date;
-  spanMs: number; // do 1o produto importado a ultima finalizacao
-  avgPerProductMs: number; // media de (finalizadoEm - importadoEm)
+  spanMs: number; // tempo total: do 1o import a ultima finalizacao (inclui fila)
+  avgPerProductMs: number; // media do esforco por produto (gerar descricao -> finalizar)
 };
 
 export type UserStat = { email: string; finalized: number };
@@ -81,13 +83,22 @@ export function finalizeProduct(p: ReportProduct): FinalizedProduct | null {
   const photoStamp = approvedImages.reduce<Date | null>((max, i) => (!max || i.updatedAt > max ? i.updatedAt : max), null);
   const finalizedAt = photoStamp && photoStamp > textStamp ? photoStamp : textStamp;
 
+  // Inicio do trabalho = 1a descricao GERADA (menor createdAt das geracoes). NAO
+  // usamos o import: o produto fica parado na fila por dias antes de alguem mexer,
+  // e isso inflava a media (dava ~ o tempo total). O esforco real e daqui ate finalizar.
+  const workStartedAt = p.aiGenerations.reduce<Date>(
+    (min, g) => (g.createdAt < min ? g.createdAt : min),
+    p.aiGenerations[0]?.createdAt ?? finalizedAt
+  );
+
   return {
     id: p.id,
     projectId: p.projectId,
     projectName: p.projectName || "(sem projeto)",
     createdAt: p.createdAt,
+    workStartedAt,
     finalizedAt,
-    durationMs: Math.max(0, finalizedAt.getTime() - p.createdAt.getTime()),
+    processingMs: Math.max(0, finalizedAt.getTime() - workStartedAt.getTime()),
     creditedEmail: approvedGen.approvedByEmail?.trim() || SEM_DONO
   };
 }
@@ -96,7 +107,7 @@ export function buildProductReport(products: ReportProduct[]): ProductReport {
   const finalized = products.map(finalizeProduct).filter((f): f is FinalizedProduct => f !== null);
 
   // Por projeto: contagem, primeiro import, ultima finalizacao, span e media.
-  const proj = new Map<string, ProjectStat>();
+  const proj = new Map<string, ProjectStat & { procSum: number }>();
   for (const f of finalized) {
     const key = f.projectId ?? `name:${f.projectName}`;
     const cur = proj.get(key);
@@ -108,23 +119,24 @@ export function buildProductReport(products: ReportProduct[]): ProductReport {
         firstCreatedAt: f.createdAt,
         lastFinalizedAt: f.finalizedAt,
         spanMs: 0,
-        avgPerProductMs: 0
+        avgPerProductMs: 0,
+        procSum: f.processingMs
       });
     } else {
       cur.finalized += 1;
       if (f.createdAt < cur.firstCreatedAt) cur.firstCreatedAt = f.createdAt;
       if (f.finalizedAt > cur.lastFinalizedAt) cur.lastFinalizedAt = f.finalizedAt;
+      cur.procSum += f.processingMs;
     }
   }
   const byProject = [...proj.values()]
-    .map((s) => {
-      // Tempo total = do 1o import a ultima finalizacao (relogio de parede).
-      const spanMs = Math.max(0, s.lastFinalizedAt.getTime() - s.firstCreatedAt.getTime());
-      // Media por produto = throughput: tempo total / nº de produtos. NAO e a
-      // media das latencias individuais — como o lote e importado junto, cada
-      // latencia ~ o span inteiro, e a media daria quase o tempo total (errado).
-      return { ...s, spanMs, avgPerProductMs: s.finalized ? Math.round(spanMs / s.finalized) : 0 };
-    })
+    .map(({ procSum, ...s }) => ({
+      ...s,
+      // Tempo total = do 1o import a ultima finalizacao (relogio de parede, inclui fila).
+      spanMs: Math.max(0, s.lastFinalizedAt.getTime() - s.firstCreatedAt.getTime()),
+      // Media por produto = esforco real: media de (finalizadoEm - descricaoGerada).
+      avgPerProductMs: s.finalized ? Math.round(procSum / s.finalized) : 0
+    }))
     .sort((a, b) => b.finalized - a.finalized);
 
   // Por usuario (quem aprovou o texto).

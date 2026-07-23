@@ -28,7 +28,7 @@ export default async function RelatoriosPage() {
       project: { select: { name: true } },
       aiGenerations: {
         orderBy: { createdAt: "desc" },
-        select: { status: true, titleSeo: true, descriptionHtml: true, approvedByEmail: true, approvedAt: true, updatedAt: true }
+        select: { status: true, titleSeo: true, descriptionHtml: true, approvedByEmail: true, approvedAt: true, createdAt: true, updatedAt: true }
       },
       images: { select: { status: true, updatedAt: true } }
     }
@@ -54,7 +54,7 @@ export default async function RelatoriosPage() {
         <Kicker>RELATÓRIO</Kicker>
         <h1 className="mt-1 font-serif text-3xl" style={{ color: "var(--ink)" }}>Relatório de produtos</h1>
         <p className="mt-1 text-sm" style={{ color: "var(--muted)" }}>
-          Finalizado = texto aprovado + 4 fotos aprovadas (ou 4+ fotos próprias). O crédito por usuário é de quem aprovou o texto e só conta a partir de agora — produtos aprovados antes desta atualização aparecem como “(sem dono)”.
+          Finalizado = texto aprovado + 4 fotos aprovadas (ou 4+ fotos próprias). <strong>Tempo total</strong> = do 1º import à última finalização (inclui o tempo parado na fila). <strong>Média/produto</strong> = esforço real: de quando a descrição foi gerada até finalizar. O crédito por usuário é de quem aprovou o texto e só conta a partir de agora — produtos aprovados antes desta atualização aparecem como “(sem dono)”.
         </p>
       </div>
 

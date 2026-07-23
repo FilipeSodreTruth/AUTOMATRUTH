@@ -22,6 +22,7 @@ const APROVADO = {
   descriptionHtml: "<p>desc</p>",
   approvedByEmail: "ana@x.com",
   approvedAt: t("2026-07-01T11:00:00Z"),
+  createdAt: t("2026-07-01T10:30:00Z"), // descricao gerada 1h antes de finalizar (foto 11:30)
   updatedAt: t("2026-07-01T11:00:00Z")
 };
 const QUATRO_FOTOS = [
@@ -38,6 +39,8 @@ describe("finalizeProduct", () => {
     expect(f!.creditedEmail).toBe("ana@x.com");
     // finalizadoEm = foto mais recente (11:30) > texto (11:00)
     expect(f!.finalizedAt.toISOString()).toBe("2026-07-01T11:30:00.000Z");
+    // esforco = finalizadoEm (11:30) - descricao gerada (10:30) = 1h
+    expect(f!.processingMs).toBe(3600 * 1000);
   });
 
   it("NAO finaliza sem texto aprovado (so gerado)", () => {
@@ -77,8 +80,9 @@ describe("buildProductReport", () => {
       prod({
         id: "b",
         projectName: "Projeto A",
-        createdAt: t("2026-07-01T09:00:00Z"),
-        aiGenerations: [{ ...APROVADO, approvedByEmail: "bia@x.com", approvedAt: t("2026-07-02T09:00:00Z") }],
+        createdAt: t("2026-07-01T09:00:00Z"), // import bem antes do trabalho
+        // descricao gerada 08:00 do dia 2, finalizada 09:00 -> esforco 1h
+        aiGenerations: [{ ...APROVADO, approvedByEmail: "bia@x.com", approvedAt: t("2026-07-02T09:00:00Z"), createdAt: t("2026-07-02T08:00:00Z") }],
         images: QUATRO_FOTOS.map((i) => ({ ...i, updatedAt: t("2026-07-02T09:00:00Z") }))
       }),
       prod({ id: "c", projectName: "Projeto B", aiGenerations: [], images: [] }) // nao finalizado
@@ -89,11 +93,11 @@ describe("buildProductReport", () => {
 
     const projA = r.byProject.find((p) => p.projectName === "Projeto A")!;
     expect(projA.finalized).toBe(2);
-    // span: do 1o import (b, 09:00 dia 1) a ultima finalizacao (b, 09:00 dia 2) = 24h
+    // tempo total (span): do 1o import (b, 09:00 dia 1) a ultima finalizacao (b, 09:00 dia 2) = 24h
     expect(projA.spanMs).toBe(24 * 3600 * 1000);
-    // media/produto = throughput = span / nº produtos = 24h / 2 = 12h.
-    // (NAO a media das latencias individuais, que daria (1.5h + 24h)/2 = 12.75h)
-    expect(projA.avgPerProductMs).toBe(12 * 3600 * 1000);
+    // media/produto = esforco real: (1h do produto a + 1h do produto b) / 2 = 1h.
+    // NAO inclui o tempo parado na fila (span de 24h) nem e span/nº.
+    expect(projA.avgPerProductMs).toBe(3600 * 1000);
     expect(r.byProject.find((p) => p.projectName === "Projeto B")).toBeUndefined();
 
     expect(r.byUser).toEqual([
