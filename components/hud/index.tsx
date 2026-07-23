@@ -49,8 +49,8 @@ export function Sparkline({ values, className, w = 100, h = 24 }: { values: numb
 
 // StatTile: numero gigante + label + sparkline opcional. accent -> verde.
 export function StatTile({
-  label, value, accent = false, spark, showcase = false, className
-}: { label: string; value: React.ReactNode; accent?: boolean; spark?: number[]; showcase?: boolean; className?: string }) {
+  label, value, sub, accent = false, spark, showcase = false, className
+}: { label: string; value: React.ReactNode; sub?: React.ReactNode; accent?: boolean; spark?: number[]; showcase?: boolean; className?: string }) {
   return (
     <Panel variant={showcase ? "showcase" : "flat"} className={cn("p-4", showcase && "hud-rise", className)}>
       <p className="font-sans text-[11px] uppercase tracking-[.14em]" style={{ color: "var(--muted)" }}>{label}</p>
@@ -60,6 +60,7 @@ export function StatTile({
       >
         {value}
       </div>
+      {sub && <p className="mt-1.5 text-xs" style={{ color: "var(--muted)" }}>{sub}</p>}
       {spark && spark.length > 0 && <div className="mt-2"><Sparkline values={spark} /></div>}
     </Panel>
   );
