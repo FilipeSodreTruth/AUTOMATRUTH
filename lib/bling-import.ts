@@ -56,3 +56,55 @@ export async function getBlingProductDetail(blingId: number, projectId: string):
   if (!res.ok) return null;
   return res.body?.data ?? null;
 }
+
+export interface MappedVariation {
+  blingProductId: string;
+  sku?: string;
+  originalName: string;
+  price?: number;
+  cost?: number;
+  stock?: number;
+}
+
+export interface MappedProduct {
+  blingProductId: string;
+  sku?: string;
+  originalName: string;
+  price?: number;
+  cost?: number;
+  stock?: number;
+  gtin?: string;
+  ncm?: string;
+  brand?: string;
+  variations: MappedVariation[];
+}
+
+function stockOf(estoque?: { saldoFisicoTotal?: number; saldoVirtualTotal?: number }): number | undefined {
+  const value = estoque?.saldoFisicoTotal ?? estoque?.saldoVirtualTotal;
+  return typeof value === "number" ? Math.round(value) : undefined;
+}
+
+// Converte o detalhe cru do Bling pro shape que o ProductReview entende. Funcao
+// pura (sem I/O) - facil de testar e de ajustar se o schema real do Bling
+// divergir do documentado (ver nota de implementacao no plano).
+export function mapBlingProductToReview(detail: BlingProductDetail): MappedProduct {
+  return {
+    blingProductId: String(detail.id),
+    sku: detail.codigo || undefined,
+    originalName: detail.nome || detail.codigo || `Produto Bling ${detail.id}`,
+    price: typeof detail.preco === "number" ? detail.preco : undefined,
+    cost: typeof detail.precoCusto === "number" ? detail.precoCusto : undefined,
+    stock: stockOf(detail.estoque),
+    gtin: detail.gtin || undefined,
+    ncm: detail.tributacao?.ncm || undefined,
+    brand: detail.marca || undefined,
+    variations: (detail.variacoes || []).map((v) => ({
+      blingProductId: String(v.id),
+      sku: v.codigo || undefined,
+      originalName: v.variacao?.nome ? `${detail.nome || ""} - ${v.variacao.nome}`.trim() : v.nome || v.codigo || `Variacao ${v.id}`,
+      price: typeof v.preco === "number" ? v.preco : undefined,
+      cost: typeof v.precoCusto === "number" ? v.precoCusto : undefined,
+      stock: stockOf(v.estoque)
+    }))
+  };
+}
