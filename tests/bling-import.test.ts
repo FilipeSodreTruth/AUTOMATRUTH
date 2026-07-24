@@ -1,0 +1,239 @@
+import { describe, it, expect, vi, beforeEach } from "vitest";
+
+const { blingFetch } = vi.hoisted(() => ({ blingFetch: vi.fn() }));
+vi.mock("@/lib/bling-client", () => ({ blingFetch }));
+
+const { findFirst, update, create } = vi.hoisted(() => ({
+  findFirst: vi.fn(),
+  update: vi.fn(),
+  create: vi.fn()
+}));
+vi.mock("@/lib/prisma", () => ({ prisma: { productReview: { findFirst, update, create } } }));
+
+import { listBlingProducts, getBlingProductDetail, mapBlingProductToReview, importBlingProducts } from "@/lib/bling-import";
+
+beforeEach(() => {
+  blingFetch.mockReset();
+  findFirst.mockReset();
+  update.mockReset();
+  create.mockReset();
+});
+
+describe("listBlingProducts", () => {
+  it("pagina ate a pagina incompleta", async () => {
+    blingFetch
+      .mockResolvedValueOnce({ ok: true, status: 200, body: { data: Array.from({ length: 100 }, (_, i) => ({ id: i, codigo: `S${i}` })) } })
+      .mockResolvedValueOnce({ ok: true, status: 200, body: { data: [{ id: 100, codigo: "S100" }] } });
+
+    const products = await listBlingProducts("proj1");
+
+    expect(products).toHaveLength(101);
+    expect(blingFetch).toHaveBeenCalledTimes(2);
+    expect(blingFetch.mock.calls[0][1]).toMatchObject({ query: { pagina: 1, limite: 100 } });
+    expect(blingFetch.mock.calls[1][1]).toMatchObject({ query: { pagina: 2, limite: 100 } });
+  });
+
+  it("para na primeira pagina se ela ja vier incompleta", async () => {
+    blingFetch.mockResolvedValueOnce({ ok: true, status: 200, body: { data: [{ id: 1, codigo: "S1" }] } });
+    const products = await listBlingProducts("proj1");
+    expect(products).toHaveLength(1);
+    expect(blingFetch).toHaveBeenCalledTimes(1);
+  });
+
+  it("lanca erro se uma pagina falhar", async () => {
+    blingFetch.mockResolvedValueOnce({ ok: false, status: 500, body: {} });
+    await expect(listBlingProducts("proj1")).rejects.toThrow(/Falha ao listar/);
+  });
+});
+
+describe("getBlingProductDetail", () => {
+  it("retorna o corpo data em sucesso", async () => {
+    blingFetch.mockResolvedValueOnce({ ok: true, status: 200, body: { data: { id: 5, codigo: "X" } } });
+    const detail = await getBlingProductDetail(5, "proj1");
+    expect(detail).toMatchObject({ id: 5, codigo: "X" });
+    expect(blingFetch).toHaveBeenCalledWith("/produtos/5", {}, "proj1");
+  });
+
+  it("retorna null em falha", async () => {
+    blingFetch.mockResolvedValueOnce({ ok: false, status: 404, body: {} });
+    expect(await getBlingProductDetail(5, "proj1")).toBeNull();
+  });
+});
+
+describe("mapBlingProductToReview", () => {
+  it("mapeia campos basicos do produto", () => {
+    const mapped = mapBlingProductToReview({
+      id: 123,
+      codigo: "SKU1",
+      nome: "Produto Teste",
+      preco: 99.9,
+      precoCusto: 40,
+      gtin: "789",
+      marca: "MarcaX",
+      tributacao: { ncm: "1234.56.78" },
+      estoque: { saldoFisicoTotal: 10 }
+    });
+
+    expect(mapped).toMatchObject({
+      blingProductId: "123",
+      sku: "SKU1",
+      originalName: "Produto Teste",
+      price: 99.9,
+      cost: 40,
+      gtin: "789",
+      ncm: "1234.56.78",
+      brand: "MarcaX",
+      stock: 10
+    });
+    expect(mapped.variations).toEqual([]);
+  });
+
+  it("custo ausente mapeia cost=undefined (nao 0 nem null)", () => {
+    const mapped = mapBlingProductToReview({ id: 1, codigo: "S", nome: "N" });
+    expect(mapped.cost).toBeUndefined();
+  });
+
+  it("nome ausente cai pro codigo, depois pro id", () => {
+    expect(mapBlingProductToReview({ id: 1, codigo: "S1" }).originalName).toBe("S1");
+    expect(mapBlingProductToReview({ id: 7 }).originalName).toBe("Produto Bling 7");
+  });
+
+  it("mapeia variacoes com seu proprio blingProductId e nome combinado", () => {
+    const mapped = mapBlingProductToReview({
+      id: 1,
+      codigo: "PAI",
+      nome: "Camiseta",
+      variacoes: [
+        { id: 11, codigo: "PAI-P", precoCusto: 20, variacao: { nome: "P" } },
+        { id: 12, codigo: "PAI-M", precoCusto: 22, variacao: { nome: "M" } }
+      ]
+    });
+
+    expect(mapped.variations).toHaveLength(2);
+    expect(mapped.variations[0]).toMatchObject({ blingProductId: "11", sku: "PAI-P", originalName: "Camiseta - P", cost: 20 });
+    expect(mapped.variations[1]).toMatchObject({ blingProductId: "12", sku: "PAI-M", originalName: "Camiseta - M", cost: 22 });
+  });
+
+  it("estoque usa saldoVirtualTotal quando saldoFisicoTotal nao vem", () => {
+    const mapped = mapBlingProductToReview({ id: 1, codigo: "S", nome: "N", estoque: { saldoVirtualTotal: 5.7 } });
+    expect(mapped.stock).toBe(6);
+  });
+});
+
+describe("importBlingProducts", () => {
+  it("cria produto novo (sem match existente)", async () => {
+    blingFetch
+      .mockResolvedValueOnce({ ok: true, status: 200, body: { data: [{ id: 1, codigo: "NEW1", nome: "Novo" }] } })
+      .mockResolvedValueOnce({ ok: true, status: 200, body: { data: { id: 1, codigo: "NEW1", nome: "Novo", preco: 10, precoCusto: 5 } } });
+    findFirst.mockResolvedValue(null);
+    create.mockResolvedValue({});
+
+    const summary = await importBlingProducts("proj1");
+
+    expect(summary).toMatchObject({ created: 1, updated: 0, skipped: 0, errors: [] });
+    expect(create).toHaveBeenCalledTimes(1);
+    expect(create.mock.calls[0][0].data).toMatchObject({
+      sku: "NEW1",
+      cost: 5,
+      blingProductId: "1",
+      rowId: "bling-1",
+      status: "pending_review",
+      projectId: "proj1"
+    });
+  });
+
+  it("atualiza produto existente casado por blingProductId, preservando curadoria de IA", async () => {
+    blingFetch
+      .mockResolvedValueOnce({ ok: true, status: 200, body: { data: [{ id: 1, codigo: "SKU1", nome: "Existente" }] } })
+      .mockResolvedValueOnce({ ok: true, status: 200, body: { data: { id: 1, codigo: "SKU1", nome: "Existente", precoCusto: 33 } } });
+    findFirst.mockResolvedValueOnce({ id: "pr1", sku: "SKU1", blingProductId: "1", rawSpreadsheetData: JSON.stringify({ Outro: "valor" }) });
+    update.mockResolvedValue({});
+
+    const summary = await importBlingProducts("proj1");
+
+    expect(summary).toMatchObject({ created: 0, updated: 1, skipped: 0, errors: [] });
+    expect(update).toHaveBeenCalledTimes(1);
+    const [args] = update.mock.calls[0];
+    expect(args.where).toEqual({ id: "pr1" });
+    expect(args.data.cost).toBe(33);
+    expect(JSON.parse(args.data.rawSpreadsheetData)).toMatchObject({ Outro: "valor", Custo: 33 });
+    expect(args.data).not.toHaveProperty("status");
+    expect(args.data).not.toHaveProperty("aiGenerations");
+  });
+
+  it("casa por SKU quando ainda nao ha blingProductId gravado (produto veio de planilha)", async () => {
+    blingFetch
+      .mockResolvedValueOnce({ ok: true, status: 200, body: { data: [{ id: 9, codigo: "PLAN1", nome: "Da planilha" }] } })
+      .mockResolvedValueOnce({ ok: true, status: 200, body: { data: { id: 9, codigo: "PLAN1", nome: "Da planilha" } } });
+    findFirst
+      .mockResolvedValueOnce(null)
+      .mockResolvedValueOnce({ id: "pr2", sku: "PLAN1", blingProductId: null, rawSpreadsheetData: null });
+    update.mockResolvedValue({});
+
+    const summary = await importBlingProducts("proj1");
+
+    expect(summary.updated).toBe(1);
+    expect(findFirst).toHaveBeenNthCalledWith(1, expect.objectContaining({ where: { projectId: "proj1", blingProductId: "9" } }));
+    expect(findFirst).toHaveBeenNthCalledWith(2, expect.objectContaining({ where: { projectId: "proj1", sku: "PLAN1" } }));
+  });
+
+  it("pula produto sem codigo/SKU (nao busca detalhe, nao cria)", async () => {
+    blingFetch.mockResolvedValueOnce({ ok: true, status: 200, body: { data: [{ id: 1, codigo: "", nome: "Sem sku" }] } });
+
+    const summary = await importBlingProducts("proj1");
+
+    expect(summary).toMatchObject({ created: 0, updated: 0, skipped: 1, errors: [] });
+    expect(blingFetch).toHaveBeenCalledTimes(1);
+    expect(create).not.toHaveBeenCalled();
+  });
+
+  it("registra erro do item que falhou e continua os demais", async () => {
+    blingFetch
+      .mockResolvedValueOnce({ ok: true, status: 200, body: { data: [{ id: 1, codigo: "A", nome: "A" }, { id: 2, codigo: "B", nome: "B" }] } })
+      .mockResolvedValueOnce({ ok: false, status: 500, body: {} })
+      .mockResolvedValueOnce({ ok: true, status: 200, body: { data: { id: 2, codigo: "B", nome: "B" } } });
+    findFirst.mockResolvedValue(null);
+    create.mockResolvedValue({});
+
+    const summary = await importBlingProducts("proj1");
+
+    expect(summary.created).toBe(1);
+    expect(summary.errors).toHaveLength(1);
+    expect(summary.errors[0].name).toBe("A");
+  });
+
+  it("importa variacoes vinculadas ao SKU do pai, com rowId proprio", async () => {
+    blingFetch
+      .mockResolvedValueOnce({ ok: true, status: 200, body: { data: [{ id: 1, codigo: "PAI", nome: "Pai" }] } })
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        body: { data: { id: 1, codigo: "PAI", nome: "Pai", variacoes: [{ id: 11, codigo: "PAI-P", variacao: { nome: "P" } }] } }
+      });
+    findFirst.mockResolvedValue(null);
+    create.mockResolvedValue({});
+
+    const summary = await importBlingProducts("proj1");
+
+    expect(summary.created).toBe(2);
+    expect(create).toHaveBeenCalledTimes(2);
+    expect(create.mock.calls[1][0].data).toMatchObject({ sku: "PAI-P", relationType: "variation", parentSku: "PAI", rowId: "bling-11" });
+  });
+
+  it("pula variacao sem codigo/SKU mas importa o pai", async () => {
+    blingFetch
+      .mockResolvedValueOnce({ ok: true, status: 200, body: { data: [{ id: 1, codigo: "PAI", nome: "Pai" }] } })
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        body: { data: { id: 1, codigo: "PAI", nome: "Pai", variacoes: [{ id: 11, codigo: "", variacao: { nome: "P" } }] } }
+      });
+    findFirst.mockResolvedValue(null);
+    create.mockResolvedValue({});
+
+    const summary = await importBlingProducts("proj1");
+
+    expect(summary).toMatchObject({ created: 1, updated: 0, skipped: 1, errors: [] });
+    expect(create).toHaveBeenCalledTimes(1);
+  });
+});

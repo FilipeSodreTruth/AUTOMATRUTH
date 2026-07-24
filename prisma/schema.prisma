@@ -155,6 +155,7 @@ model ProductReview {
   gtin               String?
   brand              String?
   price              Float?
+  cost               Float?
   stock              Int?
   ncm                String?
   productType        String?

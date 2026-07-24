@@ -1,6 +1,7 @@
 import { redirect } from "next/navigation";
 import { AppShell } from "@/components/AppShell";
 import { BlingProjectPanel } from "@/components/BlingProjectPanel";
+import { BlingImportButton } from "@/components/BlingImportButton";
 import { HelpLink } from "@/components/HelpLink";
 import { Kicker } from "@/components/hud";
 import { getCurrentProject } from "@/lib/project-context";
@@ -24,8 +25,9 @@ export default async function BlingPage() {
         </div>
         <HelpLink section="bling" />
       </div>
-      <div className="max-w-2xl">
+      <div className="max-w-2xl space-y-4">
         <BlingProjectPanel showOwnApp />
+        <BlingImportButton />
       </div>
     </AppShell>
   );
