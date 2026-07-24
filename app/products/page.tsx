@@ -2,7 +2,10 @@ import { redirect } from "next/navigation";
 import { AppShell } from "@/components/AppShell";
 import { Kicker } from "@/components/hud";
 import { HelpLink } from "@/components/HelpLink";
+import Link from "next/link";
+import { FileSpreadsheet, List } from "lucide-react";
 import { ProductSheetEditor } from "@/components/ProductSheetEditor";
+import { SheetToolbar } from "@/components/products/SheetToolbar";
 import { ProductsWorklist } from "@/components/products/ProductsWorklist";
 import { WorklistHeader } from "@/components/products/WorklistHeader";
 import { getCurrentProject } from "@/lib/project-context";
@@ -20,6 +23,18 @@ export default async function ProductsPage({ searchParams }: { searchParams: Pro
   const { f, img, view } = await searchParams;
   const admin = isAdmin(user);
 
+  // Abas Lista | Planilha (planilha so admin). Renderizada nos dois modos.
+  const tabs = admin ? (
+    <div className="mb-5 inline-flex rounded-lg border p-0.5" style={{ borderColor: "var(--line)" }}>
+      <Link href="/products" className="inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-sm font-medium" style={view === "sheet" ? { color: "var(--muted)" } : { background: "var(--neon)", color: "var(--accent-ink)" }}>
+        <List size={15} /> Lista
+      </Link>
+      <Link href="/products?view=sheet" className="inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-sm font-medium" style={view === "sheet" ? { background: "var(--neon)", color: "var(--accent-ink)" } : { color: "var(--muted)" }}>
+        <FileSpreadsheet size={15} /> Planilha
+      </Link>
+    </div>
+  ) : null;
+
   // Edicao em planilha: SO admin (operador cai na worklist).
   if (view === "sheet" && admin) {
     const products = await prisma.productReview.findMany({
@@ -33,9 +48,11 @@ export default async function ProductsPage({ searchParams }: { searchParams: Pro
           <Kicker>PRODUTOS</Kicker>
           <h1 className="mt-1 font-serif text-3xl" style={{ color: "var(--ink)" }}>Produtos</h1>
           <p className="mt-1 text-sm" style={{ color: "var(--muted)" }}>
-            Edição rápida em planilha (SKU, GTIN, marca, NCM, preço, estoque). Salva ao sair da célula.
+            Edição rápida em planilha (SKU, GTIN, marca, NCM, preço, estoque). Salva ao sair da célula. Exporte o CSV, edite no Excel/Sheets e re-suba para atualizar em massa.
           </p>
         </div>
+        {tabs}
+        <SheetToolbar />
         <ProductSheetEditor
           products={products.map((p) => ({
             id: p.id,
@@ -66,6 +83,7 @@ export default async function ProductsPage({ searchParams }: { searchParams: Pro
         </div>
         <HelpLink section="revisar" />
       </div>
+      {tabs}
       <WorklistHeader stage={stage} isAdmin={admin} readyForAi={counts.readyForAi} photosToReview={counts.photosToReview} />
       <ProductsWorklist
         products={products}

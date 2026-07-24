@@ -1,0 +1,80 @@
+"use client";
+
+import { useRef, useState } from "react";
+import { useRouter } from "next/navigation";
+import { Download, Loader2, Upload } from "lucide-react";
+import { Button } from "@/components/ui";
+import { parseTableToCanonical } from "@/lib/spreadsheet-grid";
+
+type SyncResult = { ok: boolean; total?: number; updated?: number; created?: number; failed?: number; error?: string; missingColumns?: string[] };
+
+// Barra de acoes da planilha: EXPORTAR (baixa CSV das colunas oficiais) e
+// ATUALIZAR (sobe um CSV/planilha; casa por SKU e atualiza os existentes, cria os
+// novos). O CSV exportado pode ser editado e re-subido aqui.
+export function SheetToolbar() {
+  const router = useRouter();
+  const fileRef = useRef<HTMLInputElement>(null);
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState<{ type: "ok" | "err" | "info"; text: string } | null>(null);
+
+  async function onFile(file: File) {
+    setBusy(true);
+    setMsg({ type: "info", text: `Lendo "${file.name}"...` });
+    try {
+      const text = await file.text();
+      const { rows } = parseTableToCanonical(text);
+      if (!rows.length) {
+        setMsg({ type: "err", text: "Nenhuma linha lida do arquivo. Confira se é um CSV com cabeçalho." });
+        return;
+      }
+      setMsg({ type: "info", text: `Sincronizando ${rows.length} linha(s)... produtos novos passam pela busca no ML, pode levar um tempo.` });
+      const res = await fetch("/api/products/sheet-sync", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ rows })
+      });
+      const data: SyncResult = await res.json().catch(() => ({ ok: false }));
+      if (!res.ok || !data.ok) {
+        const extra = data.missingColumns?.length ? ` Faltam colunas: ${data.missingColumns.join(", ")}.` : "";
+        setMsg({ type: "err", text: (data.error || "Falha ao sincronizar.") + extra });
+        return;
+      }
+      setMsg({
+        type: "ok",
+        text: `Pronto: ${data.updated ?? 0} atualizado(s), ${data.created ?? 0} novo(s)${data.failed ? `, ${data.failed} com erro` : ""}.`
+      });
+      router.refresh();
+    } catch (e) {
+      setMsg({ type: "err", text: e instanceof Error ? e.message : "Falha ao ler o arquivo." });
+    } finally {
+      setBusy(false);
+      if (fileRef.current) fileRef.current.value = "";
+    }
+  }
+
+  return (
+    <div className="mb-3 flex flex-wrap items-center gap-2">
+      <a href="/api/products/sheet-export" className="focus-ring inline-flex h-9 items-center gap-1.5 rounded-full border px-3 text-sm font-medium" style={{ borderColor: "var(--line)", color: "var(--ink)" }}>
+        <Download size={15} /> Exportar CSV
+      </a>
+      <Button variant="secondary" onClick={() => fileRef.current?.click()} disabled={busy}>
+        {busy ? <Loader2 size={15} className="animate-spin" /> : <Upload size={15} />} Atualizar pela planilha
+      </Button>
+      <input
+        ref={fileRef}
+        type="file"
+        accept=".csv,.tsv,.txt,text/csv"
+        className="hidden"
+        onChange={(e) => { const f = e.target.files?.[0]; if (f) void onFile(f); }}
+      />
+      <span className="text-xs" style={{ color: "var(--muted)" }}>
+        Casa por <strong>SKU</strong>: atualiza os que já existem, cria os novos.
+      </span>
+      {msg && (
+        <span className="w-full text-sm font-medium" style={{ color: msg.type === "err" ? "var(--danger)" : msg.type === "ok" ? "var(--ok)" : "var(--muted)" }}>
+          {msg.text}
+        </span>
+      )}
+    </div>
+  );
+}
