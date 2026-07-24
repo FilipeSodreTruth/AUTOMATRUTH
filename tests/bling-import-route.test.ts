@@ -30,35 +30,24 @@ describe("GET /api/import/bling", () => {
     expect(res.status).toBe(400);
   });
 
-  it("nao conectado: count=0 sem consultar o Bling", async () => {
+  it("nao conectado: connected=false", async () => {
     vi.mocked(getSessionUser).mockResolvedValue(usuario as any);
     vi.mocked(getCurrentProject).mockResolvedValue(projetoBling as any);
     vi.mocked(getBlingConnectionStatus).mockResolvedValue({ connected: false } as any);
     const res = await GET();
     const data = await res.json();
-    expect(data).toMatchObject({ ok: true, connected: false, count: 0 });
+    expect(data).toMatchObject({ ok: true, connected: false });
     expect(listBlingProducts).not.toHaveBeenCalled();
   });
 
-  it("conectado: retorna a contagem de produtos do Bling", async () => {
+  it("conectado: connected=true, sem chamar o Bling", async () => {
     vi.mocked(getSessionUser).mockResolvedValue(usuario as any);
     vi.mocked(getCurrentProject).mockResolvedValue(projetoBling as any);
     vi.mocked(getBlingConnectionStatus).mockResolvedValue({ connected: true } as any);
-    vi.mocked(listBlingProducts).mockResolvedValue([{ id: 1 }, { id: 2 }] as any);
     const res = await GET();
     const data = await res.json();
-    expect(data).toMatchObject({ ok: true, connected: true, count: 2 });
-  });
-
-  it("conectado mas o Bling falha ao listar: count=null com o erro exposto", async () => {
-    vi.mocked(getSessionUser).mockResolvedValue(usuario as any);
-    vi.mocked(getCurrentProject).mockResolvedValue(projetoBling as any);
-    vi.mocked(getBlingConnectionStatus).mockResolvedValue({ connected: true } as any);
-    vi.mocked(listBlingProducts).mockRejectedValue(new Error("Falha ao listar produtos do Bling (HTTP 500)."));
-    const res = await GET();
-    const data = await res.json();
-    expect(data).toMatchObject({ ok: true, connected: true, count: null });
-    expect(data.error).toMatch(/Falha ao listar/);
+    expect(data).toMatchObject({ ok: true, connected: true });
+    expect(listBlingProducts).not.toHaveBeenCalled();
   });
 });
 

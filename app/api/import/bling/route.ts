@@ -1,28 +1,21 @@
 import { NextResponse } from "next/server";
 import { getBlingConnectionStatus } from "@/lib/bling-client";
-import { importBlingProducts, listBlingProducts } from "@/lib/bling-import";
+import { importBlingProducts } from "@/lib/bling-import";
 import { getCurrentProject } from "@/lib/project-context";
 import { getSessionUser } from "@/lib/session";
 import { normalizeErp } from "@/lib/erp";
 
 export const dynamic = "force-dynamic";
 
-// Status da conexao Bling do projeto + quantos produtos existem la para importar.
+// Status da conexao Bling do projeto. Nao consulta a API do Bling (evita
+// varrer o catalogo inteiro a cada visita da pagina) - so checagem de conexao.
 export async function GET() {
   const user = await getSessionUser();
   const project = user ? await getCurrentProject(user) : null;
   if (!project) return NextResponse.json({ ok: false, error: "Selecione um projeto." }, { status: 400 });
 
   const connection = await getBlingConnectionStatus(project.id);
-  if (!connection.connected) {
-    return NextResponse.json({ ok: true, connected: false, count: 0 });
-  }
-  try {
-    const products = await listBlingProducts(project.id);
-    return NextResponse.json({ ok: true, connected: true, count: products.length });
-  } catch (error) {
-    return NextResponse.json({ ok: true, connected: true, count: null, error: error instanceof Error ? error.message : "Falha ao consultar o Bling." });
-  }
+  return NextResponse.json({ ok: true, connected: connection.connected });
 }
 
 // Importa TODOS os produtos do Bling do projeto para ProductReview (upsert por

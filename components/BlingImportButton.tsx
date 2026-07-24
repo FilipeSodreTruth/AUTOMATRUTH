@@ -7,7 +7,6 @@ import { Button } from "@/components/ui";
 
 interface Status {
   connected: boolean;
-  count: number | null;
 }
 
 // Puxa os produtos da conta Bling conectada pra dentro do projeto: cria os
@@ -24,9 +23,9 @@ export function BlingImportButton() {
     try {
       const res = await fetch("/api/import/bling");
       const data = await res.json();
-      if (res.ok && data.ok) setStatus({ connected: Boolean(data.connected), count: data.count ?? null });
+      if (res.ok && data.ok) setStatus({ connected: Boolean(data.connected) });
     } catch {
-      setStatus({ connected: false, count: null });
+      setStatus({ connected: false });
     }
   }
 
@@ -37,9 +36,7 @@ export function BlingImportButton() {
   async function run() {
     if (!status?.connected) return;
     const ok = window.confirm(
-      status.count != null
-        ? `Importar ${status.count} produto(s) do Bling? Cria os novos e ATUALIZA os que ja existem (por SKU/vinculo Bling), inclusive o custo.`
-        : "Importar produtos do Bling? Cria os novos e ATUALIZA os que ja existem (por SKU/vinculo Bling), inclusive o custo."
+      "Importar produtos do Bling? Cria os novos e ATUALIZA os que ja existem (por SKU/vinculo Bling), inclusive o custo."
     );
     if (!ok) return;
 
@@ -69,7 +66,7 @@ export function BlingImportButton() {
     <div className="flex flex-col items-start gap-1">
       <Button type="button" variant="ghost" onClick={run} disabled={running}>
         {running ? <Loader2 size={15} className="animate-spin" /> : <Download size={15} />}
-        Importar do Bling {status.count != null ? `(${status.count})` : ""}
+        Importar do Bling
       </Button>
       <p className="text-xs" style={{ color: "var(--muted)" }}>Cria/atualiza produtos por SKU, inclusive o custo (alimenta a Precificação).</p>
       {message && (
