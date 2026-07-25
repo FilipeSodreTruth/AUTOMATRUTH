@@ -1,0 +1,145 @@
+import type { ProductReview } from "@prisma/client";
+
+import { prisma } from "@/lib/prisma";
+
+export type ProductIdentity = Pick<ProductReview, "id" | "projectId" | "sku" | "gtin" | "brand" | "originalName" | "parentSku" | "relationType">;
+
+export type BrowserCompetitorSelection = {
+  mlItemId: string;
+  sellerId?: string;
+  catalogProductId?: string;
+  title?: string;
+  permalink: string;
+  imageUrl?: string;
+  price?: number;
+  attributes?: string;
+  rawData?: string;
+};
+
+export type CuratedCompetitorSelection = {
+  id: string;
+  mlItemId: string;
+  sellerId?: string | null;
+  catalogProductId?: string | null;
+  title?: string | null;
+  permalink?: string | null;
+  imageUrl?: string | null;
+  lastCapturedPrice?: number | null;
+  lastCapturedAt?: Date | null;
+};
+
+export type UpsertCompetitorSelectionsInput = {
+  rootProductId: string;
+  actor: { id: string; email: string };
+  selections: BrowserCompetitorSelection[];
+};
+
+export async function resolvePricingRoot(product: ProductIdentity): Promise<ProductIdentity> {
+  if (product.relationType !== "variation") return product;
+
+  const parent = await prisma.productReview.findFirst({
+    where: {
+      projectId: product.projectId,
+      sku: product.parentSku,
+      relationType: { not: "variation" }
+    }
+  });
+
+  if (!parent) throw new Error("Produto pai da variacao nao encontrado.");
+  return parent;
+}
+
+export function fingerprintPricingIdentity(product: Pick<ProductReview, "sku" | "gtin" | "brand" | "originalName" | "parentSku" | "relationType">): string {
+  return JSON.stringify({
+    sku: normalizeIdentityValue(product.sku),
+    gtin: normalizeIdentityValue(product.gtin),
+    brand: normalizeIdentityValue(product.brand),
+    originalName: normalizeIdentityValue(product.originalName),
+    parentSku: normalizeIdentityValue(product.parentSku),
+    relationType: normalizeIdentityValue(product.relationType)
+  });
+}
+
+export async function getActiveCompetitorSelections(productId: string): Promise<CuratedCompetitorSelection[]> {
+  const selections = await prisma.productMlCompetitorSelection.findMany({
+    where: {
+      competitorSet: { rootProductReviewId: productId },
+      isActive: true,
+      lastCapturedPrice: { not: null }
+    },
+    select: {
+      id: true,
+      mlItemId: true,
+      sellerId: true,
+      catalogProductId: true,
+      title: true,
+      permalink: true,
+      imageUrl: true,
+      isActive: true,
+      lastCapturedPrice: true,
+      lastCapturedAt: true
+    }
+  });
+
+  return selections
+    .filter((selection) => selection.isActive && selection.lastCapturedPrice !== null)
+    .map(({ isActive: _isActive, ...selection }) => selection);
+}
+
+export async function upsertCuratedCompetitorSelections(input: UpsertCompetitorSelectionsInput): Promise<CuratedCompetitorSelection[]> {
+  return prisma.$transaction(async (tx) => {
+    const rootProduct = await tx.productReview.findUnique({ where: { id: input.rootProductId } });
+    if (!rootProduct) throw new Error("Produto raiz nao encontrado.");
+
+    const competitorSet = await tx.productMlCompetitorSet.upsert({
+      where: { rootProductReviewId: input.rootProductId },
+      create: {
+        rootProductReviewId: input.rootProductId,
+        identityFingerprint: fingerprintPricingIdentity(rootProduct)
+      },
+      update: { identityFingerprint: fingerprintPricingIdentity(rootProduct) }
+    });
+
+    return Promise.all(input.selections.map((selection) => {
+      const capturedAt = typeof selection.price === "number" ? new Date() : undefined;
+      const selectionData = {
+        sellerId: selection.sellerId,
+        catalogProductId: selection.catalogProductId,
+        title: selection.title,
+        permalink: selection.permalink,
+        imageUrl: selection.imageUrl,
+        attributes: selection.attributes,
+        rawData: selection.rawData,
+        isActive: true,
+        selectedById: input.actor.id,
+        selectedByEmail: input.actor.email,
+        selectedAt: new Date()
+      };
+      const captureData = capturedAt
+        ? { lastCapturedPrice: selection.price, lastCapturedAt: capturedAt, lastCaptureStatus: "captured" }
+        : {};
+
+      return tx.productMlCompetitorSelection.upsert({
+        where: {
+          competitorSetId_mlItemId: {
+            competitorSetId: competitorSet.id,
+            mlItemId: selection.mlItemId
+          }
+        },
+        create: {
+          competitorSetId: competitorSet.id,
+          mlItemId: selection.mlItemId,
+          ...selectionData,
+          ...captureData
+        },
+        update: { ...selectionData, ...captureData }
+      });
+    }));
+  });
+}
+
+function normalizeIdentityValue(value: string | null | undefined): string | null {
+  if (typeof value !== "string") return null;
+  const normalized = value.trim().replace(/\s+/g, " ").toLowerCase();
+  return normalized || null;
+}
