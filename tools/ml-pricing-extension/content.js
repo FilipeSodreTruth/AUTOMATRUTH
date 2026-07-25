@@ -111,9 +111,16 @@
     let selectedCards = Array.isArray(state.selectedCards) ? state.selectedCards.slice() : [];
     const selectedIds = new Set(selectedCards.map((item) => item.id).filter(Boolean));
     const panel = createMlCompetitorPanel(target, selectedCards.length);
+    let saving = false;
 
     const saveState = () => chrome.storage.local.set({ [stateKey]: { target, selectedCards } });
     const updatePanel = () => panel.update(selectedCards.length);
+    const setPickerFrozen = (frozen) => {
+      document.querySelectorAll("[data-truth-ml-competitor-pick]").forEach((button) => {
+        button.disabled = frozen;
+        button.style.cursor = frozen ? "wait" : "pointer";
+      });
+    };
     const clearButtons = () => {
       document.querySelectorAll("[data-truth-ml-competitor-pick]").forEach((button) => button.remove());
       document.querySelectorAll("[data-truth-ml-competitor-card]").forEach((card) => {
@@ -122,11 +129,12 @@
     };
 
     const injectButtons = () => {
+      if (saving) return;
       collectResultCards().forEach((card) => {
         if (card.dataset.truthMlCompetitorCard) return;
-        card.dataset.truthMlCompetitorCard = "1";
         const competitor = cardToCompetitor(card);
         if (!competitor.id || !competitor.permalink) return;
+        card.dataset.truthMlCompetitorCard = "1";
 
         const button = document.createElement("button");
         button.type = "button";
@@ -147,6 +155,7 @@
         button.addEventListener("click", async (event) => {
           event.preventDefault();
           event.stopPropagation();
+          if (saving) return;
           if (selectedIds.has(competitor.id)) {
             selectedIds.delete(competitor.id);
             selectedCards = selectedCards.filter((item) => item.id !== competitor.id);
@@ -171,6 +180,10 @@
     const observer = new MutationObserver(injectButtons);
 
     panel.save.addEventListener("click", async () => {
+      if (saving) return;
+      saving = true;
+      observer.disconnect();
+      setPickerFrozen(true);
       panel.save.disabled = true;
       panel.save.textContent = "Salvando...";
       const selections = selectedCards.filter((item) => item.id && item.permalink);
@@ -189,6 +202,10 @@
         clearButtons();
         panel.done(result.body?.imported || selections.length);
       } catch (error) {
+        saving = false;
+        setPickerFrozen(false);
+        observer.observe(document.body, { childList: true, subtree: true });
+        injectButtons();
         panel.save.disabled = false;
         panel.save.textContent = `Salvar ${selectedCards.length} concorrentes`;
         alert(error instanceof Error ? error.message : "Falha ao salvar concorrentes.");
