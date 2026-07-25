@@ -75,6 +75,30 @@ describe("pricing competitor sets", () => {
     } as any)).rejects.toThrow("Produto pai da variacao nao encontrado.");
   });
 
+  it("variacao sem projeto e rejeitada sem consultar outro projeto", async () => {
+    await expect(resolvePricingRoot({
+      id: "child",
+      projectId: null,
+      sku: "AZUL",
+      parentSku: "PAI",
+      relationType: "variation"
+    } as any)).rejects.toThrow("Produto pai da variacao nao encontrado.");
+
+    expect(productFindFirst).not.toHaveBeenCalled();
+  });
+
+  it("variacao sem SKU do pai e rejeitada sem consultar o banco", async () => {
+    await expect(resolvePricingRoot({
+      id: "child",
+      projectId: "p1",
+      sku: "AZUL",
+      parentSku: "   ",
+      relationType: "variation"
+    } as any)).rejects.toThrow("Produto pai da variacao nao encontrado.");
+
+    expect(productFindFirst).not.toHaveBeenCalled();
+  });
+
   it("fingerprint normaliza a identidade em JSON estavel", () => {
     expect(fingerprintPricingIdentity({
       sku: "  SKU-01 ",
@@ -109,6 +133,28 @@ describe("pricing competitor sets", () => {
     expect(selectionUpsert).toHaveBeenCalledWith(expect.objectContaining({
       where: { competitorSetId_mlItemId: { competitorSetId: "set-1", mlItemId: "MLB10" } }
     }));
+  });
+
+  it("nao persiste conjunto diretamente para uma variacao", async () => {
+    productFindUnique.mockResolvedValue({
+      id: "child",
+      projectId: "p1",
+      sku: "AZUL",
+      gtin: null,
+      brand: "Marca",
+      originalName: "Produto azul",
+      parentSku: "PAI",
+      relationType: "variation"
+    });
+
+    await expect(upsertCuratedCompetitorSelections({
+      rootProductId: "child",
+      actor: { id: "u1", email: "a@b" },
+      selections: [{ mlItemId: "MLB10", permalink: "https://ml/item" }]
+    })).rejects.toThrow("Conjunto de concorrentes deve pertencer ao produto pai.");
+
+    expect(competitorSetUpsert).not.toHaveBeenCalled();
+    expect(selectionUpsert).not.toHaveBeenCalled();
   });
 
   it("somente selecoes ativas com preco capturado sao retornadas para a rodada", async () => {

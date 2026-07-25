@@ -36,6 +36,9 @@ export type UpsertCompetitorSelectionsInput = {
 
 export async function resolvePricingRoot(product: ProductIdentity): Promise<ProductIdentity> {
   if (product.relationType !== "variation") return product;
+  if (!hasNonBlankText(product.projectId) || !hasNonBlankText(product.parentSku)) {
+    throw new Error("Produto pai da variacao nao encontrado.");
+  }
 
   const parent = await prisma.productReview.findFirst({
     where: {
@@ -90,6 +93,9 @@ export async function upsertCuratedCompetitorSelections(input: UpsertCompetitorS
   return prisma.$transaction(async (tx) => {
     const rootProduct = await tx.productReview.findUnique({ where: { id: input.rootProductId } });
     if (!rootProduct) throw new Error("Produto raiz nao encontrado.");
+    if (rootProduct.relationType === "variation") {
+      throw new Error("Conjunto de concorrentes deve pertencer ao produto pai.");
+    }
 
     const competitorSet = await tx.productMlCompetitorSet.upsert({
       where: { rootProductReviewId: input.rootProductId },
@@ -142,4 +148,8 @@ function normalizeIdentityValue(value: string | null | undefined): string | null
   if (typeof value !== "string") return null;
   const normalized = value.trim().replace(/\s+/g, " ").toLowerCase();
   return normalized || null;
+}
+
+function hasNonBlankText(value: string | null | undefined): value is string {
+  return typeof value === "string" && value.trim().length > 0;
 }
