@@ -139,7 +139,11 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
           });
           if (result.suggestedPrice != null) priced++;
           else failed++;
-        } catch {
+        } catch (error) {
+          console.error(
+            `[generate-ml-prices] falha ao precificar produto ${product.id}:`,
+            error instanceof Error ? error.message : error
+          );
           failed++;
         }
       })

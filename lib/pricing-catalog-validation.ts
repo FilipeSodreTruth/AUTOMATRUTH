@@ -22,7 +22,12 @@ export async function validateCatalogCandidates(
     if (!withId.length) return [];
 
     const apiKey = process.env.AI_API_KEY;
-    if (!apiKey) return [];
+    if (!apiKey) {
+      console.warn(
+        "[pricing-catalog-validation] AI_API_KEY nao configurada - validacao de candidatos desativada, concorrentes ficarao vazios."
+      );
+      return [];
+    }
 
     const baseUrl = (process.env.AI_BASE_URL || "https://openrouter.ai/api/v1").replace(/\/$/, "");
     const model = process.env.AI_MODEL || "google/gemini-3-flash-preview";
@@ -66,7 +71,11 @@ export async function validateCatalogCandidates(
     return indices
       .map((n) => withId[Number(n) - 1])
       .filter((c): c is CatalogCandidate => Boolean(c));
-  } catch {
+  } catch (error) {
+    console.warn(
+      "[pricing-catalog-validation] falha ao validar candidatos por IA (fail-safe: nenhum concorrente confirmado):",
+      error instanceof Error ? error.message : error
+    );
     return [];
   } finally {
     clearTimeout(timeout);
