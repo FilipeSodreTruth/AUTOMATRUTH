@@ -160,6 +160,12 @@ interface UpsertInput {
   gtin?: string;
   ncm?: string;
   brand?: string;
+  // "parent" | "simple" | "variation" - sempre explicito. NUNCA deixar
+  // null/ausente: getProductQueue e a pagina de produto filtram por
+  // `relationType: { not: "variation" }`, e no Postgres essa comparacao
+  // EXCLUI linhas com relationType NULL (semantica de 3 valores do SQL) -
+  // produto pai/simples sem isso preenchido some da Lista e da navegacao.
+  relationType: string;
 }
 
 // Cria ou atualiza UM ProductReview (produto pai ou variacao) a partir do
@@ -178,7 +184,8 @@ async function upsertOne(projectId: string, blingProductId: string, data: Upsert
     ncm: data.ncm ?? null,
     brand: data.brand ?? null,
     blingProductId,
-    ...(parentSku ? { relationType: "variation" as const, parentSku } : {})
+    relationType: data.relationType,
+    ...(parentSku ? { parentSku } : {})
   };
 
   if (existing) {
@@ -227,7 +234,10 @@ export async function importBlingProducts(projectId: string): Promise<ImportSumm
         continue;
       }
       const mapped = mapBlingProductToReview(detail);
-      const parentResult = await upsertOne(projectId, mapped.blingProductId, mapped);
+      const parentResult = await upsertOne(projectId, mapped.blingProductId, {
+        ...mapped,
+        relationType: mapped.variations.length ? "parent" : "simple"
+      });
       if (parentResult.action === "created") summary.created += 1;
       else summary.updated += 1;
 
@@ -236,7 +246,7 @@ export async function importBlingProducts(projectId: string): Promise<ImportSumm
           summary.skipped += 1;
           continue;
         }
-        const childResult = await upsertOne(projectId, variation.blingProductId, variation, mapped.sku);
+        const childResult = await upsertOne(projectId, variation.blingProductId, { ...variation, relationType: "variation" }, mapped.sku);
         if (childResult.action === "created") summary.created += 1;
         else summary.updated += 1;
       }

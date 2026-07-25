@@ -138,7 +138,8 @@ describe("importBlingProducts", () => {
       blingProductId: "1",
       rowId: "bling-1",
       status: "pending_review",
-      projectId: "proj1"
+      projectId: "proj1",
+      relationType: "simple"
     });
   });
 
@@ -217,6 +218,8 @@ describe("importBlingProducts", () => {
 
     expect(summary.created).toBe(2);
     expect(create).toHaveBeenCalledTimes(2);
+    // Pai com variacoes filhas vira "parent" (nunca fica null - ver comentario em UpsertInput.relationType).
+    expect(create.mock.calls[0][0].data).toMatchObject({ sku: "PAI", relationType: "parent" });
     expect(create.mock.calls[1][0].data).toMatchObject({ sku: "PAI-P", relationType: "variation", parentSku: "PAI", rowId: "bling-11" });
   });
 
