@@ -27,3 +27,4 @@ _validacao/
 # Artefatos do Playwright MCP (browser)
 .playwright-mcp/
 .superpowers/
+.worktrees/
