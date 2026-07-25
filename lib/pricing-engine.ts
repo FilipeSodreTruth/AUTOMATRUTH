@@ -3,6 +3,8 @@ import { getMlConnectionStatus, meliFetch, meliFetchCached } from "@/lib/meli-cl
 import { prisma } from "@/lib/prisma";
 import { lookupShippingCost, parseSellerReputation } from "@/lib/shipping-tables";
 import { parseBrazilianNumber } from "@/lib/utils";
+import { resolveCompetitorSource, type LinkedCompetitorSource } from "@/lib/pricing-competitor-source";
+import { validateCatalogCandidates, type CatalogCandidate } from "@/lib/pricing-catalog-validation";
 
 export type PricingInputRow = Record<string, unknown>;
 
@@ -64,7 +66,7 @@ type MlPricingResponse = {
   errors?: any[];
 };
 
-export async function calculatePricingForRow(row: PricingInputRow, webhookUrl: string | null): Promise<PricingCalculationResult> {
+export async function calculatePricingForRow(row: PricingInputRow, webhookUrl: string | null, productReviewId?: string): Promise<PricingCalculationResult> {
   const normalized = normalizePricingRow(row);
   if (!normalized.productName) {
     return errorResult(row, "Produto sem nome.");
@@ -119,7 +121,13 @@ export async function calculatePricingForRow(row: PricingInputRow, webhookUrl: s
     ? await fetchDomainCatalogLookup(webhookUrl, normalized, category.domain_id)
     : null;
   const lookupResponses = domainLookup ? [firstLookup, domainLookup] : [firstLookup];
-  const catalogProducts = rankCatalogProducts(normalized.productName, category?.domain_id, lookupResponses, normalized.brand).slice(0, 3);
+  const rankedCandidates = rankCatalogProducts(normalized.productName, category?.domain_id, lookupResponses, normalized.brand).slice(0, 3);
+  const catalogProducts = await resolveCatalogProducts({
+    productReviewId,
+    productName: normalized.productName,
+    brand: normalized.brand,
+    rankedCandidates
+  });
   const catalogProductId = catalogProducts[0]?.id || catalogProducts[0]?.catalog_product_id;
   const catalogCompetitors = await fetchCompetitors(webhookUrl, normalized, catalogProducts);
   const competitors = uniqueCompetitors(catalogCompetitors).slice(0, 30);
@@ -532,6 +540,59 @@ function selectListingPrice(listingPrices: any[], listingTypeId: string) {
     || listingPrices.find((item) => item?.listing_type_id === "gold_special")
     || listingPrices[0]
     || null;
+}
+
+// Decide a fonte de candidatos de catalogo usada pra buscar concorrentes:
+// 1. Sem productReviewId (fluxo avulso) -> comportamento atual, sem mudanca.
+// 2. Vinculo ja CONFIRMADO na curadoria -> usa direto, pula a validacao por IA.
+//    Se o vinculo estiver quebrado (item removido do ML), retorna vazio - NAO
+//    cai pra busca heuristica (o vinculo confirmado e a fonte de verdade).
+// 3. Vinculo fraco ou nenhum vinculo -> candidatos ranqueados (+ a semente do
+//    vinculo fraco, se houver) passam pela validacao por IA antes de virarem
+//    fonte de concorrentes.
+export async function resolveCatalogProducts(params: {
+  productReviewId?: string;
+  productName: string;
+  brand?: string;
+  rankedCandidates: CatalogCandidate[];
+}): Promise<CatalogCandidate[]> {
+  if (!params.productReviewId) return params.rankedCandidates;
+
+  const source = await resolveCompetitorSource(params.productReviewId);
+
+  if (source?.skipAiValidation) {
+    const confirmed = await resolveConfirmedCatalogEntry(source);
+    return confirmed ? [confirmed] : [];
+  }
+
+  const seed = source ? candidateFromLinkedSource(source) : null;
+  const candidates = dedupeCandidatesById(seed ? [seed, ...params.rankedCandidates] : params.rankedCandidates);
+  return validateCatalogCandidates(params.productName, params.brand, candidates);
+}
+
+async function resolveConfirmedCatalogEntry(source: LinkedCompetitorSource): Promise<CatalogCandidate | null> {
+  if (source.catalogProductId) {
+    return { id: source.catalogProductId, name: source.title, __pricingMatchStrict: true };
+  }
+  if (!source.mlItemId) return null;
+  const res = await meliFetch<{ catalog_product_id?: string; title?: string }>(`/items/${source.mlItemId}`);
+  if (!res.ok || !res.body?.catalog_product_id) return null;
+  return { id: res.body.catalog_product_id, name: res.body.title || source.title, __pricingMatchStrict: true };
+}
+
+function candidateFromLinkedSource(source: LinkedCompetitorSource): CatalogCandidate | null {
+  if (!source.catalogProductId) return null;
+  return { id: source.catalogProductId, name: source.title };
+}
+
+function dedupeCandidatesById(candidates: CatalogCandidate[]): CatalogCandidate[] {
+  const seen = new Set<string>();
+  return candidates.filter((c) => {
+    const id = c.id || c.catalog_product_id;
+    if (!id || seen.has(id)) return false;
+    seen.add(id);
+    return true;
+  });
 }
 
 function rankCatalogProducts(referenceTitle: string, preferredDomainId: string | undefined, responses: MlPricingResponse[], referenceBrand?: string) {
