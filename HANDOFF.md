@@ -2,11 +2,50 @@
 
 Data: 2026-06-15 - inclui migracao para Supabase/Postgres, grade editavel de importacao, o **pipeline de imagens IA (Codex) completo** (gerar em lote -> Supabase Storage -> galeria de revisao, multi-usuario) e melhorias de curadoria (modal de texto em 3 colunas, navegacao livre, sticky da planilha, dedup de candidatos, filtro de status no dashboard) + regras do export Bling (Unidade UN, sem categoria)
 
-## DEPLOY PENDENTE (atualizado 2026-06-27)
-1. **EasyPanel -> Implantar** o ultimo commit (`3b73f97`). As sessoes de jun/26-27 (Bling export, extensao, /up, re-lookup, mapa por projeto, **proibidos+Liberar**, **descricao com foto em 2 passos**) **NAO trouxeram migration nova** - a ultima foi `20260625120000_sourcing_row`. So implantar o codigo. (O Filipe implanta a cada push e espera o deploy subir - confirmado.)
-2. **Recarregar a EXTENSAO no PC** (`git pull` + `chrome://extensions` recarregar, OU re-baixar o .zip): esta na **v2.1.4** (auto-captura Shopee com galeria correta + multiplas fotos + auto-refresh). Sem recarregar, fica na versao velha.
-3. **`git pull` no PC do ROBO de imagens** - mudancas nos scripts `scripts/codex-image-*.mjs` (deteccao de bloqueio de IP, diretor de arte, fotos de referencia, mini-prompt de correcao).
-4. Repo ainda PUBLICO no GitHub (tornar privado - pendencia antiga).
+## DEPLOY PENDENTE (atualizado 2026-07-25)
+1. **EasyPanel -> Implantar** o ultimo commit em `main` (empurrado ate `f288ba0`). Traz DUAS features novas: **importacao de produtos do Bling** (fluxo inverso do export) e **confiabilidade de concorrentes na precificacao por projeto** - ver as duas secoes de sessao logo abaixo. **TEM migration nova** (2, aditivas): `20260724120000_add_product_review_cost` (`ProductReview.cost`) e `20260724180000_pricing_run_project_link` (`PricingRun.projectId` + `PricingProductResult.productReviewId`). `prisma migrate deploy` roda automatico no boot do container - so implantar.
+2. **BANCO SUPABASE TROCOU DE PROJETO (2026-07-24/25, critico)**: o projeto antigo (ref `dhukxyfbtdnzjyakkexj`, citado no resto deste doc) **morreu/ficou inacessivel** ("tenant/user not found" no pooler) durante esta sessao. O Filipe passou credenciais de um projeto Supabase NOVO: **ref `hdscprcplumxjfhbdnap`**. `.env` local ja atualizado (`DATABASE_URL`/`DIRECT_URL`/`SUPABASE_URL`/`SUPABASE_SERVICE_ROLE_KEY`). **CONFERIR se o EasyPanel ja esta apontando pro projeto novo** - se ainda estiver no ref antigo, o proximo deploy vai quebrar (banco inacessivel). Toda mencao a `dhukxyfbtdnzjyakkexj` neste arquivo (secao "Estado Atual", exemplos de env) esta DESATUALIZADA - o ref valido agora e `hdscprcplumxjfhbdnap`.
+3. Repo ainda PUBLICO no GitHub (tornar privado - pendencia antiga).
+4. Extensao/robo de imagens: sem mudanca nesta sessao, nada novo pra recarregar.
+
+## Sessao 2026-07-24/25 (Importacao de produtos do Bling - fluxo inverso do export)
+
+**Objetivo do Filipe:** puxar os produtos ja cadastrados no Bling do cliente pra dentro do AutomaTruth (continuar cadastro + alimentar a precificacao com o custo real). Ate esta sessao a integracao Bling era so de SAIDA (export); nao existia leitura.
+
+**Arquitetura** (spec: `docs/superpowers/specs/2026-07-24-importar-produtos-bling-design.md`; plano: `docs/superpowers/plans/2026-07-24-importar-produtos-bling.md`):
+- `lib/bling-import.ts` (novo): `listBlingProducts` (pagina `GET /produtos`), `getBlingProductDetail` (`GET /produtos/{id}` - so o detalhe traz custo/variacoes/peso/dimensoes), `mapBlingProductToReview` (funcao pura), `importBlingProducts` (orquestrador: lista -> detalha -> mapeia -> upsert).
+- `app/api/import/bling/route.ts` (novo): `GET` = status da conexao (sem contar produtos - ver bug #1 abaixo); `POST` = roda a importacao completa, devolve `{created, updated, skipped, errors}`.
+- `components/BlingImportButton.tsx` + botao "Importar do Bling" em `app/bling/page.tsx` (aparece so quando o projeto ja tem Bling conectado).
+- `ProductReview` ganhou coluna **`cost`** (Float?, migration `20260724120000_add_product_review_cost`) - custo gravado la E em `rawSpreadsheetData.Custo` (pra `lib/pricing-engine.ts` funcionar sem mudanca nele).
+
+**3 bugs reais encontrados testando AO VIVO contra producao (nao pegos pelas revisoes automaticas, so por teste manual com dados reais):**
+1. **Produtos importados sumiam da fila de revisao / navegacao prev-next quebrada.** Causa: o import nao gravava `relationType` nos produtos pai/simples (so nas variacoes). No Postgres, `relationType: { not: "variation" }` (usado por `lib/product-queue.ts` e pela pagina do produto) **EXCLUI linhas com valor NULL** (semantica de 3 valores do SQL) - produto sem `relationType` some da Lista mesmo existindo. Fix: import agora grava sempre `"parent"` (tem variacoes) ou `"simple"` (sem variacoes), nunca deixa null. Commit `3dce123`.
+2. **Peso, peso bruto e dimensoes nao eram capturados.** O `BlingProductDetail`/mapeamento so lia `preco`/`precoCusto`/`estoque` - `pesoLiquido`, `pesoBruto` e `dimensoes.{largura,altura,profundidade}` (que a API do Bling TAMBEM devolve no detalhe) nunca eram lidos. Fix: mapeados pra `rawSpreadsheetData` com as chaves curtas que `components/ProductSheetDataPanel.tsx` ja le (`PesoLiquido`, `PesoBruto`, `Largura`, `Altura`, `Profundidade`). Commit `2dd9c15`.
+3. **CUSTO vinha sempre zerado (o mais importante).** O campo `precoCusto` no NIVEL RAIZ do produto/variacao do Bling fica sempre 0/ausente na pratica. **O custo real que o cliente cadastra fica em `fornecedor.precoCusto`** (aba "Fornecedores" na tela do produto no Bling) - confirmado ao vivo: o Filipe cadastrou R$133,90 de custo la, reimportou, e o valor so apareceu depois do fix. `mapBlingProductToReview` agora le `detail.fornecedor?.precoCusto ?? detail.precoCusto` (raiz mantida so como fallback, nunca populada nos testes). Vale pra variacoes tambem (`variacao.fornecedor.precoCusto`). Commit `f288ba0` (o mais recente, **CONFERIR SE JA FOI IMPLANTADO** - foi corrigido DEPOIS do merge da feature, direto na `main`).
+
+**Todos os produtos ja importados no projeto de teste "HL Imports" precisaram ser REIMPORTADOS depois de cada fix** (o botao "Importar do Bling" e idempotente - upsert por `blingProductId`/`sku`, nunca por `rowId` - entao rodar de novo so atualiza, nao duplica). **Se o cliente ja importou produtos ANTES do deploy do commit `f288ba0`, oriente a rodar "Importar do Bling" de novo depois do deploy** pra trazer os custos certos (o botao existente ja resolve, nao precisa de script).
+
+**Testado ao vivo e validado**: import completo (76 upserts, 0 erros), Lista mostrando os 50 produtos certos, navegacao prev/next funcionando, peso/dimensoes/custo aparecendo na tela de detalhes do produto.
+
+## Sessao 2026-07-24/25 (Precificacao por projeto: confiabilidade de concorrentes)
+
+**Objetivo do Filipe:** o botao "Gerar precos ML" (por projeto, usado com os produtos do Bling) tinha achado de concorrentes fragil (heuristica de titulo erra ou nao acha nada) e nao tinha revisao nenhuma - so o fluxo avulso (planilha propria, `/precificacao`) tinha `PricingCompetitorReview`.
+
+**Decisao chave: NAO mexer na formula de preco sugerido** (continua custo+taxas+margem; concorrente e so comparacao). O que mudou foi SO a confiabilidade de achar os concorrentes certos, e o fluxo por projeto ganhou a MESMA revisao que o avulso ja tinha (reaproveitando os componentes, sem construir UI nova).
+
+**Arquitetura** (spec: `docs/superpowers/specs/2026-07-24-precificacao-concorrentes-confiabilidade-design.md`; plano: `docs/superpowers/plans/2026-07-24-precificacao-concorrentes-confiabilidade.md`):
+- **Escada de prioridade** pra achar a fonte de concorrentes, nova em `lib/pricing-engine.ts` (`resolveCatalogProducts`, so ativa quando `calculatePricingForRow` recebe um `productReviewId` - o fluxo avulso, que chama SEM esse 3o argumento, fica byte-a-byte igual a antes):
+  1. Produto ja tem anuncio **confirmado** na curadoria (`ReviewDecision.decision === "confirmed"`, via `lib/pricing-competitor-source.ts` -> `resolveCompetitorSource`)? Usa direto (resolve `catalog_product_id` via `mlProductId` ou, se so tiver `mlItemId`, busca `GET /items/{id}`), **pula a validacao por IA**. Vinculo quebrado (item/produto removido do ML) -> lista de concorrentes VAZIA, nao cai pra busca heuristica.
+  2. Vinculo fraco (`partial_reference`/`visual_reference`/`manual_source`) -> vira candidato-semente de alta prioridade, mas passa pela validacao por IA como os outros. **(Decisao parcial do Filipe: se o vinculo fraco so tem `mlItemId` sem `catalog_product_id`, HOJE nao semeia - se comporta como "sem vinculo". Filipe topou deixar assim por enquanto - ver ideia da extensao abaixo.)**
+  3. Sem vinculo -> GTIN (ja existia, sem mudanca) -> busca por dominio/titulo (heuristica existente, tambem sem mudanca no algoritmo em si).
+  4. Candidatos que vieram de (2) ou (3) sao filtrados por `lib/pricing-catalog-validation.ts` (`validateCatalogCandidates`) - uma chamada de IA (mesma infra de `lib/enrich-product.ts`, OpenRouter) que confirma se cada candidato E DE FATO o mesmo produto antes de aceitar como concorrente. **Fail-safe**: qualquer erro (rede, HTTP, parse, sem `AI_API_KEY`) -> lista vazia, NUNCA lanca excecao nem aceita um candidato por causa de falha.
+- **`app/api/projects/[id]/generate-ml-prices/route.ts` reescrito**: em vez de so gravar agregados no `ProductReview`, agora cria um `PricingRun` (com `projectId` preenchido - migration `20260724180000_pricing_run_project_link`) + um `PricingProductResult`/`PricingCompetitor` POR PRODUTO, reaproveitando 100% o modelo/UI que o fluxo avulso ja tinha. Os agregados continuam espelhados no `ProductReview` (mlSuggestedPrice etc, mantem CSV/paineis antigos funcionando).
+- **Acesso por PROJETO, nao por quem clicou**: `PricingRun.projectId` + `canAccessProject` (em vez de `userId` dono da rodada) - qualquer um com acesso ao projeto revisa. `app/precificacao/page.tsx`: com projeto aberto, mostra a ultima rodada DAQUELE projeto (nao mais a global do usuario). Sem projeto aberto, comportamento antigo intacto.
+- **Logging adicionado na revisao final** (achado real, ja se provou util no teste ao vivo - apontou na hora um `ML_CLIENT_SECRET` faltando local): `console.warn` em `pricing-catalog-validation.ts` quando falta `AI_API_KEY` ou a chamada de IA falha; `console.error` por produto em `generate-ml-prices/route.ts` quando a precificacao daquele produto falha.
+
+**Testado ao vivo E VALIDADO** (projeto "HL Imports", 24 produtos com custo real apos os fixes de import do Bling acima): 23 precificados/0 falhas; produto com anuncio confirmado achou **9 concorrentes reais** confirmados pela IA (mesma marca/modelo, precos R$155-R$319); produtos sem match confiavel mostraram corretamente "sem concorrente" em vez de chutar errado; tela "Revisar concorrentes" abriu normal (Salvar e recalcular / Buscar no navegador / Abrir ML).
+
+**Ideia futura registrada (nao implementada, Filipe quer conversar depois):** extensao de navegador que abre os anuncios do ML direto e deixa o usuario ESCOLHER manualmente os concorrentes (resolveria o caso do item 2 da escada acima - vinculo fraco sem catalog_product_id). Provavelmente reaproveita `tools/ml-pricing-extension/` (ja existe scraping de busca livre + `PricingBatchBrowserSearch`).
 
 ## Sessao 2026-06-27 (Proibidos: excecoes + botao Liberar; Descricao IA com FOTO em 2 passos)
 
@@ -188,7 +227,7 @@ Aplicacao Next.js/Prisma para curadoria, precificacao e cadastro de produtos usa
 - **URL**: https://automatruth-automatruth.wflubn.easypanel.host
 - **Infra**: EasyPanel no VPS 31.97.29.83, projeto `automatruth`, build via Dockerfile
 - **GitHub**: https://github.com/FilipeSodreTruth/AUTOMATRUTH (branch `main`) - **ainda publico, tornar privado e pendencia**
-- **Banco**: **Supabase (Postgres)** - projeto `automatruth` regiao sa-east-1 (ref `dhukxyfbtdnzjyakkexj`). Migrado de SQLite em 2026-06-13 porque o volume `/data` nao persistia e cada deploy "resetava" tudo. Agora o banco e externo: deploy nao encosta nos dados. Conexao via pooler (DATABASE_URL na 6543 com `pgbouncer=true`; DIRECT_URL na 5432 para migracoes). `prisma migrate deploy` roda no boot. O volume `/data` SQLite foi aposentado.
+- **Banco**: **Supabase (Postgres)** - projeto `automatruth` regiao sa-east-1, **ref `hdscprcplumxjfhbdnap`** (TROCOU em 2026-07-24/25 - o ref antigo `dhukxyfbtdnzjyakkexj` morreu, ver "DEPLOY PENDENTE" no topo; **confirmar que o EasyPanel ja foi atualizado pro ref novo**). Migrado de SQLite em 2026-06-13 porque o volume `/data` nao persistia e cada deploy "resetava" tudo. Agora o banco e externo: deploy nao encosta nos dados. Conexao via pooler (DATABASE_URL na 6543 com `pgbouncer=true`; DIRECT_URL na 5432 para migracoes). `prisma migrate deploy` roda no boot. O volume `/data` SQLite foi aposentado.
 - **OAuth ML**: conta vendedora MEGAAR (user 3260845918), refresh automatico
 - **App ML (DevCenter)**: ID 6759517410771026
 - **Login**: middleware global; tudo exige sessao exceto `/login`, `/api/auth/login`, `/api/ml/oauth/callback` e os callbacks da extensao (token HMAC proprio na query, gerado pelo app logado em `/api/auth/extension-token`)
@@ -204,9 +243,9 @@ git add -A && git commit -m "..." && git push
 ### Variaveis de ambiente (EasyPanel, aba Ambiente)
 
 ```env
-# Banco Supabase (senha precisa estar URL-encoded: # / ! ? viram %23 %2F %21 %3F):
-DATABASE_URL=postgresql://postgres.dhukxyfbtdnzjyakkexj:<senha-encoded>@aws-1-sa-east-1.pooler.supabase.com:6543/postgres?pgbouncer=true
-DIRECT_URL=postgresql://postgres.dhukxyfbtdnzjyakkexj:<senha-encoded>@aws-1-sa-east-1.pooler.supabase.com:5432/postgres
+# Banco Supabase (ref hdscprcplumxjfhbdnap - trocou em 2026-07-25, ver DEPLOY PENDENTE; senha precisa estar URL-encoded: # / ! ? viram %23 %2F %21 %3F):
+DATABASE_URL=postgresql://postgres.hdscprcplumxjfhbdnap:<senha-encoded>@aws-1-sa-east-1.pooler.supabase.com:6543/postgres?pgbouncer=true
+DIRECT_URL=postgresql://postgres.hdscprcplumxjfhbdnap:<senha-encoded>@aws-1-sa-east-1.pooler.supabase.com:5432/postgres
 APP_BASE_URL=https://automatruth-automatruth.wflubn.easypanel.host
 ML_CLIENT_ID=6759517410771026
 ML_CLIENT_SECRET=(DevCenter)
@@ -214,7 +253,7 @@ N8N_WEBHOOK_ML_LOOKUP_URL=https://n8n-n8n.wflubn.easypanel.host/webhook/ml-looku
 AI_API_KEY=... / AI_BASE_URL=https://openrouter.ai/api/v1 / AI_MODEL=google/gemini-3-flash-preview
 BLING_CLIENT_ID=... / BLING_CLIENT_SECRET=...   # API v3 do Bling (OAuth)
 # Supabase Storage (imagens geradas pela IA) - server-side, NUNCA expor no client:
-SUPABASE_URL=https://dhukxyfbtdnzjyakkexj.supabase.co
+SUPABASE_URL=https://hdscprcplumxjfhbdnap.supabase.co
 SUPABASE_SERVICE_ROLE_KEY=...   # Project Settings > API > service_role (secret)
 # Login (OBRIGATORIOS):
 AUTH_SECRET=21bd3a66f53ca52698241f4506494e8e79dcae487f8fc748475aeef808a333d5
@@ -276,6 +315,7 @@ Script read-only `scripts/diag-projects.ts` reaudita o estado (projetos vivos, i
 ## Integracao Bling (API v3) - `lib/bling-client.ts`
 
 - OAuth 2.0 (start/callback/status em `app/api/bling/oauth/*` e `app/api/bling/status`), token em `BlingCredential` (Supabase), refresh automatico. Espelha o `meli-client`. `blingFetch` para chamar a API. Redirect: `{APP_BASE_URL}/api/bling/oauth/callback`. Conectar em `/api/bling/oauth/start`.
+- **Fluxo INVERSO (importar do Bling pro AutomaTruth) - `lib/bling-import.ts`, implementado 2026-07-24/25.** Ver secao de sessao dedicada logo no topo do arquivo (3 bugs reais de mapeamento de campo do Bling documentados la - relationType null, peso/dimensoes faltando, e principalmente **custo fica em `fornecedor.precoCusto`, nao em `precoCusto` da raiz**). Botao "Importar do Bling" em `/bling`.
 - **ACHADO IMPORTANTE sobre imagens (2026-06-13):** a API v3 do Bling **so aceita imagem por URL externa** (`midia.imagens.externas[].link`) - confirmado na lib oficial e em teste ao vivo (externas/internas com link e internas com base64 retornam 200 mas NAO salvam). **Subir arquivo via API nao existe** (so pela tela). E imagem por URL exige a conta em modo "URLs de imagem" (parametro global que desativa upload de arquivo dos outros produtos) - o que o cliente NAO quer.
 - **Decisao de canal de imagem adiada.** Opcoes: (a) Bling em modo URL hospedando tudo no Supabase; (b) **Olist Tiny** - doc indica que aceita imagem como anexo/arquivo via API v3 (a investigar no Swagger/conta); (c) empurrar foto direto no ML (risco de conflito com sync do Bling). Tiny e o mais promissor para arquivo via API.
 - Conta Bling antiga foi inativada; rodando com conta nova (credenciais no EasyPanel/.env).
@@ -345,6 +385,7 @@ Unifica precificacao com a curadoria: a MESMA planilha base (a da descricao) gan
 - Validado: aquecedor (peso 1,69kg da planilha, custo R$90) -> Preco ML R$161,81, envio R$21,65, mercado R$253,44, comissao 11%.
 - **Custo NAO vaza pra IA**: `ai-copy` passou a excluir do prompt as colunas de custo/margem (`Custo`, `Custo (R$)`, `Margem`, `Imposto %`, `Custo frete gratis`...) - a IA de descricao nao ve nem cita custo.
 - **FUTURO**: seletor de reputacao no painel do produto (`MarketIntelPanel`) - hoje fixo em "verde" la (no dashboard de precos ja e configuravel). Avaliar tambem CEP/regiao se um dia voltar a usar frete real.
+- **ATUALIZADO 2026-07-24/25**: a descricao acima ("grava os campos ml*") ficou parcialmente desatualizada - a rota agora TAMBEM cria `PricingRun`/`PricingProductResult`/`PricingCompetitor` (revisao de concorrentes) e usa uma escada de prioridade pra achar concorrentes mais confiavel. Ver secao de sessao dedicada no topo do arquivo ("Precificacao por projeto: confiabilidade de concorrentes").
 
 ## Inteligencia de mercado (API ML direta) - 2026-06-17
 
@@ -443,6 +484,8 @@ Cabecalhos alternativos comuns mapeiam pras colunas canonicas, evitando perda de
 
 Para evoluir o schema: `npx prisma migrate dev --name x` (precisa DATABASE_URL/DIRECT_URL do Supabase no `.env`).
 
+**Ultimas 2 migrations (2026-07-24/25, ambas aditivas/nullable, ainda NAO implantadas em prod - ver DEPLOY PENDENTE)**: `20260724120000_add_product_review_cost` (`ProductReview.cost Float?`) e `20260724180000_pricing_run_project_link` (`PricingRun.projectId String?` + `PricingProductResult.productReviewId String?`, ambas com `onDelete: SetNull`).
+
 ## Pendencias
 
 1. **IA geradora de imagens (Codex) - IMPLEMENTADO, validado e multi-usuario.** Ver secao dedicada + `ROBO-IMAGENS.md`. Tem galeria de revisao, uso/custo (`/usage`), trava anti-duplicacao e snapshot de limites por usuario. Resta operacionalizar: rodar o robo em `--watch` de forma estavel (Mac mini). **(2026-06-21: Filipe deixou o `--watch` estavel para MUITO depois - baixa prioridade agora.)** (Ideias futuras: botao "regerar" por slot na UI; rotacionar 2 contas Codex via CODEX_HOME p/ dobrar a vazao.)
@@ -458,7 +501,9 @@ Para evoluir o schema: `npx prisma migrate dev --name x` (precisa DATABASE_URL/D
 11. Replicar o filtro de status (Notion) tambem na aba `/products` (`ProductReviewTable`); hoje so no dashboard.
 12. Ideias conversadas (nao feitas): card de candidato mostrar por quais caminhos foi achado (link/GTIN/nome); app detectar planilha com pai-cor-errado e sugerir correcao; preco por marketplace (colunas Mercado Livre/Magalu/Shopee/Amazon ja ficam guardadas no rawSpreadsheetData mas nao usadas).
 13. Antigas: estrategias de preco por media de concorrentes; frete gratis por tarifa real do ML. (Modo noturno foi testado e revertido - cliente nao gostou.)
-14. **Precificacao consciente do mercado (competitor-aware) - PENDENTE, analisado em 2026-06-17**. **Achado**: o engine (`lib/pricing-engine.ts`) JA roda na API direta (`executeMlLookup` checa `getMlConnectionStatus`; n8n e so fallback) e JA puxa concorrentes do catalogo via `/products/{id}/items` (`fetchCompetitors`, top 3 produtos, ate 30 concorrentes) - logo, pra produto casado com catalogo a precificacao NAO depende da extensao. A extensao so cobre produto SEM catalogo / busca ampla (limite do 403 em `/sites/MLB/search`, que a API nao deixa fazer - nao da pra substituir). **O gap real**: o **preco sugerido ignora os concorrentes** - e puro custo+margem+taxas (`(custo+taxas+frete)/(1-%taxas)`); os concorrentes so geram o rotulo de competitividade depois. **FEITO em 2026-06-17** no card (`MarketInsight` em `components/PricingResultCard.tsx`, client-side, sem mexer no engine): se o preco sugerido (custo+margem) fica acima da mediana, avisa (ambar) e mostra a margem que sobraria vendendo na mediana (ou alerta de PREJUIZO se negativa); se esta competitivo, mostra que da pra ir ate a mediana e ate o menor preco (margem em cada) pra ganhar a buy box. Usa `marginPctAt(price)` = (price - custo - comissao% - custo fixo - envio)/price. O preco sugerido do engine continua custo+margem (nao foi alterado) - o card so adiciona a leitura de mercado.
+14. **Precificacao consciente do mercado (competitor-aware) - PENDENTE, analisado em 2026-06-17**. **Achado**: o engine (`lib/pricing-engine.ts`) JA roda na API direta (`executeMlLookup` checa `getMlConnectionStatus`; n8n e so fallback) e JA puxa concorrentes do catalogo via `/products/{id}/items` (`fetchCompetitors`, top 3 produtos, ate 30 concorrentes) - logo, pra produto casado com catalogo a precificacao NAO depende da extensao. A extensao so cobre produto SEM catalogo / busca ampla (limite do 403 em `/sites/MLB/search`, que a API nao deixa fazer - nao da pra substituir). **O gap real**: o **preco sugerido ignora os concorrentes** - e puro custo+margem+taxas (`(custo+taxas+frete)/(1-%taxas)`); os concorrentes so geram o rotulo de competitividade depois. **FEITO em 2026-06-17** no card (`MarketInsight` em `components/PricingResultCard.tsx`, client-side, sem mexer no engine): se o preco sugerido (custo+margem) fica acima da mediana, avisa (ambar) e mostra a margem que sobraria vendendo na mediana (ou alerta de PREJUIZO se negativa); se esta competitivo, mostra que da pra ir ate a mediana e ate o menor preco (margem em cada) pra ganhar a buy box. Usa `marginPctAt(price)` = (price - custo - comissao% - custo fixo - envio)/price. O preco sugerido do engine continua custo+margem (nao foi alterado) - o card so adiciona a leitura de mercado. **ATUALIZADO 2026-07-24/25**: a CONFIABILIDADE de achar os concorrentes certos (nao a formula) melhorou bastante no fluxo por projeto - ver secao de sessao dedicada. O preco sugerido CONTINUA ignorando concorrentes na formula (decisao deliberada do Filipe, mantida).
+15. **[NOVO 2026-07-25] Deploy + reimport pendente.** Ver "DEPLOY PENDENTE" no topo do arquivo: implantar `f288ba0` no EasyPanel (2 migrations aditivas), conferir se o EasyPanel ja aponta pro Supabase novo (`hdscprcplumxjfhbdnap`), e orientar clientes que ja importaram do Bling ANTES desse deploy a clicar em "Importar do Bling" de novo (idempotente) pra trazer custo/peso/dimensoes corrigidos.
+16. **[NOVO 2026-07-25] Ideia: extensao pra escolher concorrentes manualmente.** O Filipe quer, no futuro, uma extensao que abre os anuncios do ML direto e deixa escolher manualmente quais sao os concorrentes (em vez de so confiar no match automatico). Resolveria o caso de vinculo fraco de curadoria sem `catalog_product_id` (item 2 da escada de prioridade, ver secao de sessao). Ainda so ideia, nao especificada.
 
 > Producao ja esta no Supabase e o login validado (admin criado). As envs DATABASE_URL/DIRECT_URL e de login estao no EasyPanel.
 
