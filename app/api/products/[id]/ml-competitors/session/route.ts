@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 
 import { signToken } from "@/lib/auth-token";
+import { isSafeMercadoLivrePermalink } from "@/lib/ml-competitor-url";
 import { resolvePricingRoot } from "@/lib/pricing-competitor-set";
 import { canAccessProject } from "@/lib/project-context";
 import { prisma } from "@/lib/prisma";
@@ -70,7 +71,9 @@ export async function POST(request: Request, context: RouteContext) {
       orderBy: { selectedAt: "asc" }
     });
     const selections = savedSelections
-      .filter((selection): selection is { mlItemId: string; permalink: string } => isHttpUrl(selection.permalink))
+      .filter((selection): selection is { mlItemId: string; permalink: string } =>
+        isSafeMercadoLivrePermalink(selection.permalink)
+      )
       .map(({ mlItemId, permalink }) => ({ mlItemId, permalink }));
     if (!selections.length) {
       return NextResponse.json(
@@ -116,14 +119,4 @@ function withExtensionHash(baseUrl: string, key: string, payload: unknown) {
   const url = new URL(baseUrl);
   url.hash = `${key}=${encodeURIComponent(JSON.stringify(payload))}`;
   return url.toString();
-}
-
-function isHttpUrl(value: string | null): value is string {
-  if (!value) return false;
-  try {
-    const url = new URL(value);
-    return url.protocol === "http:" || url.protocol === "https:";
-  } catch {
-    return false;
-  }
 }

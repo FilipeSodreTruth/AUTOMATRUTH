@@ -165,4 +165,23 @@ describe("POST /api/products/[id]/ml-competitors/session", () => {
       orderBy: { selectedAt: "asc" }
     });
   });
+
+  it("refresh omite permalinks externos ou HTTP e abre o primeiro Mercado Livre HTTPS", async () => {
+    selectionFindMany.mockResolvedValue([
+      { mlItemId: "MLB1", permalink: "https://mercadolivre.com.br.evil.example/MLB-1" },
+      { mlItemId: "MLB2", permalink: "http://produto.mercadolivre.com.br/MLB-2" },
+      { mlItemId: "MLB3", permalink: "https://mercadolivre.com.br/MLB-3" },
+      { mlItemId: "MLB4", permalink: "https://produto.mercadolivre.com.br/MLB-4" }
+    ]);
+
+    const response = await POST(request({ mode: "refresh" }), { params: Promise.resolve({ id: "child" }) });
+    const body = await response.json();
+
+    expect(response.status).toBe(200);
+    expect(body.searchUrl.startsWith("https://mercadolivre.com.br/MLB-3#tmMlCompetitorRefreshInit=")).toBe(true);
+    expect(hashPayload(body.searchUrl, "tmMlCompetitorRefreshInit").selections).toEqual([
+      { mlItemId: "MLB3", permalink: "https://mercadolivre.com.br/MLB-3" },
+      { mlItemId: "MLB4", permalink: "https://produto.mercadolivre.com.br/MLB-4" }
+    ]);
+  });
 });

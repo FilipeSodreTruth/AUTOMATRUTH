@@ -187,6 +187,23 @@ describe("POST /api/products/[id]/ml-competitors/browser-select", () => {
     });
   });
 
+  it("rejeita permalink HTTPS externo e permalink HTTP do Mercado Livre", async () => {
+    const response = await POST(request({
+      flowId: "f1",
+      selections: [
+        { id: "MLB1", permalink: "https://mercadolivre.com.br.evil.example/MLB-1" },
+        { id: "MLB2", permalink: "http://produto.mercadolivre.com.br/MLB-2" }
+      ]
+    }), context);
+    const body = await response.json();
+
+    expect(response.status).toBe(200);
+    expect(body).toEqual({ ok: true, imported: 0, rootProductId: "parent" });
+    expect(upsertCuratedCompetitorSelections).toHaveBeenCalledWith(expect.objectContaining({
+      selections: []
+    }));
+  });
+
   it("limita cada callback aos primeiros 30 ids MLB validos", async () => {
     const selections = Array.from({ length: 32 }, (_value, index) => ({
       id: `MLB${index + 1}`,

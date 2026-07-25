@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 
 import { verifyToken } from "@/lib/auth-token";
+import { isSafeMercadoLivrePermalink } from "@/lib/ml-competitor-url";
 import {
   type BrowserCompetitorSelection,
   upsertCuratedCompetitorSelections
@@ -103,7 +104,7 @@ function normalizeSelection(value: unknown): BrowserCompetitorSelection | null {
   if (!isRecord(value)) return null;
   const mlItemId = stringValue(value.id ?? value.item_id ?? value.mlItemId)?.toUpperCase();
   const permalink = stringValue(value.permalink);
-  if (!mlItemId || !/^MLB\d+$/.test(mlItemId) || !permalink || !isHttpUrl(permalink)) return null;
+  if (!mlItemId || !/^MLB\d+$/.test(mlItemId) || !isSafeMercadoLivrePermalink(permalink)) return null;
 
   const seller = isRecord(value.seller) ? value.seller : null;
   return {
@@ -139,13 +140,4 @@ function jsonValue(value: unknown) {
   if (value === null || value === undefined) return undefined;
   if (typeof value === "string") return value.trim() || undefined;
   return JSON.stringify(value);
-}
-
-function isHttpUrl(value: string) {
-  try {
-    const url = new URL(value);
-    return url.protocol === "http:" || url.protocol === "https:";
-  } catch {
-    return false;
-  }
 }
