@@ -23,14 +23,14 @@ export const APP_SETUP_GUIDES: AppSetupGuide[] = [
       'Escolha o tipo "Web" (aplicacao que roda em servidor).',
       "De um nome ao aplicativo (ex.: AutomaTruth) e uma descricao curta - servem so para identificar.",
       "No campo URL de redirecionamento (Redirect URI / URL de callback), cole EXATAMENTE a URL destacada no quadro abaixo. Tem que ser identica: sem espaco, sem barra a mais no fim, mesmo http/https.",
-      'Em Escopos (permissoes), marque pelo menos "Produtos" (leitura e gravacao) - e o que permite o AutomaTruth criar e atualizar produtos. Se for usar estoque/categorias, marque tambem.',
+      'Em Escopos (permissoes), marque "Produtos" (leitura e gravacao) E TAMBEM "Estoques" (ou "Depositos"). Produtos permite criar/atualizar; Estoques e o que permite gravar o SALDO. Sem o escopo de Estoques o produto sobe certinho mas o estoque fica ZERADO, com o erro insufficient_scope no log de envio.',
       "Salve o aplicativo. O Bling gera um Client ID e um Client Secret. A Secret costuma aparecer uma unica vez: copie e guarde antes de fechar.",
       "Volte ao AutomaTruth, abra o projeto do cliente, va na tela Bling, cole o Client ID e o Client Secret nos campos do app e clique em Salvar.",
       'Clique em "Conectar Bling" e autorize na tela do Bling. Pronto: o projeto fica ligado a conta do cliente e a conexao se renova sozinha.',
     ],
     redirectLabel: "URL de redirecionamento do Bling (cole isto no campo do portal):",
     note:
-      'A URL de redirecionamento precisa ser IDENTICA nos dois lados (portal do Bling e AutomaTruth). Se aparecer erro de "redirect_uri invalida" ao conectar, quase sempre e uma diferenca nessa URL (http x https, barra no fim, subdominio).',
+      'A URL de redirecionamento precisa ser IDENTICA nos dois lados (portal do Bling e AutomaTruth). Se aparecer erro de "redirect_uri invalida" ao conectar, quase sempre e uma diferenca nessa URL (http x https, barra no fim, subdominio). Outro ponto: mudar os escopos do aplicativo NAO vale para quem ja conectou - o token guardado mantem as permissoes antigas. Depois de marcar um escopo novo, volte na tela Bling do projeto e clique em "Conectar Bling" de novo para reautorizar.',
   },
   {
     id: "olist",

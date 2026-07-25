@@ -289,6 +289,8 @@ async function upsertOne(projectId: string, blingProductId: string, data: Upsert
 export interface ImportSummary {
   created: number;
   updated: number;
+  products: { created: number; updated: number };
+  variations: { created: number; updated: number };
   skipped: number;
   errors: Array<{ name: string; error: string }>;
 }
@@ -297,7 +299,14 @@ export interface ImportSummary {
 // mesmo se um item falhar (erro vai pro resumo); produto sem codigo/SKU e
 // pulado (mesma exigencia do export - ver lib/bling-api-export.ts).
 export async function importBlingProducts(projectId: string): Promise<ImportSummary> {
-  const summary: ImportSummary = { created: 0, updated: 0, skipped: 0, errors: [] };
+  const summary: ImportSummary = {
+    created: 0,
+    updated: 0,
+    products: { created: 0, updated: 0 },
+    variations: { created: 0, updated: 0 },
+    skipped: 0,
+    errors: []
+  };
   const products = await listBlingProducts(projectId);
 
   for (const item of products) {
@@ -316,8 +325,13 @@ export async function importBlingProducts(projectId: string): Promise<ImportSumm
         ...mapped,
         relationType: mapped.variations.length ? "parent" : "simple"
       });
-      if (parentResult.action === "created") summary.created += 1;
-      else summary.updated += 1;
+      if (parentResult.action === "created") {
+        summary.created += 1;
+        summary.products.created += 1;
+      } else {
+        summary.updated += 1;
+        summary.products.updated += 1;
+      }
 
       for (const variation of mapped.variations) {
         if (!variation.sku) {
@@ -325,8 +339,13 @@ export async function importBlingProducts(projectId: string): Promise<ImportSumm
           continue;
         }
         const childResult = await upsertOne(projectId, variation.blingProductId, { ...variation, relationType: "variation" }, mapped.sku);
-        if (childResult.action === "created") summary.created += 1;
-        else summary.updated += 1;
+        if (childResult.action === "created") {
+          summary.created += 1;
+          summary.variations.created += 1;
+        } else {
+          summary.updated += 1;
+          summary.variations.updated += 1;
+        }
       }
     } catch (error) {
       summary.errors.push({ name: item.nome || item.codigo || String(item.id), error: error instanceof Error ? error.message : "Falha desconhecida." });

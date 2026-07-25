@@ -80,10 +80,25 @@ describe("POST /api/import/bling", () => {
     vi.mocked(getSessionUser).mockResolvedValue(usuario as any);
     vi.mocked(getCurrentProject).mockResolvedValue(projetoBling as any);
     vi.mocked(getBlingConnectionStatus).mockResolvedValue({ connected: true } as any);
-    vi.mocked(importBlingProducts).mockResolvedValue({ created: 2, updated: 1, skipped: 0, errors: [] });
+    vi.mocked(importBlingProducts).mockResolvedValue({
+      created: 2,
+      updated: 1,
+      products: { created: 1, updated: 0 },
+      variations: { created: 1, updated: 1 },
+      skipped: 0,
+      errors: []
+    });
     const res = await POST();
     const data = await res.json();
-    expect(data).toMatchObject({ ok: true, created: 2, updated: 1, skipped: 0, errors: [] });
+    expect(data).toMatchObject({
+      ok: true,
+      created: 2,
+      updated: 1,
+      products: { created: 1, updated: 0 },
+      variations: { created: 1, updated: 1 },
+      skipped: 0,
+      errors: []
+    });
   });
 
   it("importBlingProducts lanca: 500 com a mensagem de erro", async () => {

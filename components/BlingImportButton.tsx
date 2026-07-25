@@ -9,6 +9,22 @@ interface Status {
   connected: boolean;
 }
 
+interface ImportBreakdown {
+  created: number;
+  updated: number;
+}
+
+interface ImportResponse {
+  ok?: boolean;
+  error?: string;
+  created?: number;
+  updated?: number;
+  skipped?: number;
+  errors?: unknown[];
+  products?: ImportBreakdown;
+  variations?: ImportBreakdown;
+}
+
 // Puxa os produtos da conta Bling conectada pra dentro do projeto: cria os
 // novos e ATUALIZA os existentes por blingProductId/SKU, inclusive o custo
 // (alimenta a aba de Precificacao). Uma unica chamada importa tudo - o
@@ -44,12 +60,19 @@ export function BlingImportButton() {
     setMessage(null);
     try {
       const res = await fetch("/api/import/bling", { method: "POST" });
-      const data = await res.json().catch(() => ({}));
+      const data = (await res.json().catch(() => ({}))) as ImportResponse;
       if (!res.ok || !data.ok) throw new Error(data.error || "Falha ao importar.");
       const errorNote = data.errors?.length ? ` · ${data.errors.length} com erro` : "";
+      const productNote = data.products
+        ? `produtos: ${data.products.created} criado(s), ${data.products.updated} atualizado(s)`
+        : `${data.created} criado(s), ${data.updated} atualizado(s)`;
+      const variationNote =
+        data.variations && (data.variations.created || data.variations.updated)
+          ? `; variacoes: ${data.variations.created} criada(s), ${data.variations.updated} atualizada(s)`
+          : "";
       setMessage({
         type: "ok",
-        text: `Importado ✔ — ${data.created} criado(s), ${data.updated} atualizado(s)${data.skipped ? `, ${data.skipped} pulado(s)` : ""}${errorNote}.`
+        text: `Importado ✔ — ${productNote}${variationNote}${data.skipped ? `, ${data.skipped} pulado(s)` : ""}${errorNote}.`
       });
       router.refresh();
       await refresh();

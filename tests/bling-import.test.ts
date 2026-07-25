@@ -300,6 +300,31 @@ describe("importBlingProducts", () => {
     expect(create.mock.calls[1][0].data).toMatchObject({ sku: "PAI-P", relationType: "variation", parentSku: "PAI", rowId: "bling-11" });
   });
 
+  it("separa no resumo produtos principais e variacoes", async () => {
+    blingFetch
+      .mockResolvedValueOnce({ ok: true, status: 200, body: { data: [{ id: 1, codigo: "PAI", nome: "Pai" }] } })
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        body: { data: { id: 1, codigo: "PAI", nome: "Pai", variacoes: [{ id: 11, codigo: "PAI-P", variacao: { nome: "P" } }] } }
+      });
+    findFirst
+      .mockResolvedValueOnce(null)
+      .mockResolvedValueOnce(null)
+      .mockResolvedValueOnce({ id: "var1", sku: "PAI-P", blingProductId: "11", rawSpreadsheetData: null });
+    create.mockResolvedValue({});
+    update.mockResolvedValue({});
+
+    const summary = await importBlingProducts("proj1");
+
+    expect(summary).toMatchObject({
+      created: 1,
+      updated: 1,
+      products: { created: 1, updated: 0 },
+      variations: { created: 0, updated: 1 }
+    });
+  });
+
   it("pula variacao sem codigo/SKU mas importa o pai", async () => {
     blingFetch
       .mockResolvedValueOnce({ ok: true, status: 200, body: { data: [{ id: 1, codigo: "PAI", nome: "Pai" }] } })
