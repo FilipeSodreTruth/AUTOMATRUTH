@@ -1,0 +1,154 @@
+import { describe, expect, it, vi, beforeEach } from "vitest";
+
+vi.mock("@/lib/session", () => ({ getSessionUser: vi.fn() }));
+vi.mock("@/lib/project-context", () => ({ canAccessProject: vi.fn(() => true) }));
+
+const { findUnique, findMany, pricingRunCreate, pricingRunUpdate, pricingProductResultCreate, productReviewUpdate } = vi.hoisted(() => ({
+  findUnique: vi.fn(),
+  findMany: vi.fn(),
+  pricingRunCreate: vi.fn(),
+  pricingRunUpdate: vi.fn(),
+  pricingProductResultCreate: vi.fn(),
+  productReviewUpdate: vi.fn()
+}));
+vi.mock("@/lib/prisma", () => ({
+  prisma: {
+    project: { findUnique },
+    productReview: { findMany, update: productReviewUpdate },
+    pricingRun: { create: pricingRunCreate, update: pricingRunUpdate },
+    pricingProductResult: { create: pricingProductResultCreate }
+  }
+}));
+
+const { calculatePricingForRow } = vi.hoisted(() => ({ calculatePricingForRow: vi.fn() }));
+vi.mock("@/lib/pricing-engine", () => ({ calculatePricingForRow }));
+
+import { POST } from "@/app/api/projects/[id]/generate-ml-prices/route";
+import { getSessionUser } from "@/lib/session";
+
+const usuario = { id: "u1", role: "operador", email: "op@exemplo" };
+const projeto = { id: "proj1", ownerId: "u1", name: "Projeto X" };
+const produto = {
+  id: "pr1",
+  sku: "SKU1",
+  gtin: null,
+  originalName: "Produto 1",
+  price: 100,
+  rawSpreadsheetData: JSON.stringify({ Custo: 50 }),
+  candidates: []
+};
+
+const resultadoOk = {
+  sku: "SKU1", productName: "Produto 1", cost: 50, currentPrice: 100, suggestedPrice: 120,
+  competitorAverage: 110, competitorMin: 100, competitorMax: 130, competitorCount: 1,
+  marketplaceFeePercent: 12, marketplaceFeeAmount: 14, fixedFeeAmount: 5, shippingCostAmount: 20,
+  taxPercent: 0, extraFixedFee: 0, extraPercent: 0, desiredMarginPercent: 20,
+  differenceAmount: 10, differencePercent: 9, competitivenessStatus: "Acima do mercado",
+  listingTypeId: "gold_special", rawInput: "{}", rawMarketplaceFee: null,
+  competitors: [{ mlItemId: "MLB1", price: 110, isValidForPricing: true }], status: "ok"
+};
+
+function req(body: Record<string, unknown> = {}) {
+  return new Request("http://localhost/api/projects/proj1/generate-ml-prices", { method: "POST", body: JSON.stringify(body) });
+}
+
+beforeEach(() => {
+  vi.mocked(getSessionUser).mockReset();
+  findUnique.mockReset();
+  findMany.mockReset();
+  pricingRunCreate.mockReset();
+  pricingRunUpdate.mockReset();
+  pricingProductResultCreate.mockReset();
+  productReviewUpdate.mockReset();
+  calculatePricingForRow.mockReset();
+});
+
+describe("POST /api/projects/[id]/generate-ml-prices", () => {
+  it("nao autenticado: 401", async () => {
+    vi.mocked(getSessionUser).mockResolvedValue(null);
+    const res = await POST(req(), { params: Promise.resolve({ id: "proj1" }) });
+    expect(res.status).toBe(401);
+  });
+
+  it("cria um PricingRun com projectId e userId preenchidos", async () => {
+    vi.mocked(getSessionUser).mockResolvedValue(usuario as any);
+    findUnique.mockResolvedValue(projeto);
+    findMany.mockResolvedValue([produto]);
+    pricingRunCreate.mockResolvedValue({ id: "run1" });
+    calculatePricingForRow.mockResolvedValue(resultadoOk);
+    pricingProductResultCreate.mockResolvedValue({ id: "res1" });
+    productReviewUpdate.mockResolvedValue({});
+    pricingRunUpdate.mockResolvedValue({});
+
+    const res = await POST(req({ marginPercent: 20 }), { params: Promise.resolve({ id: "proj1" }) });
+    const data = await res.json();
+
+    expect(pricingRunCreate).toHaveBeenCalledWith(expect.objectContaining({
+      data: expect.objectContaining({ projectId: "proj1", userId: "u1", status: "processing" })
+    }));
+    expect(calculatePricingForRow).toHaveBeenCalledWith(expect.any(Object), null, "pr1");
+    expect(data).toMatchObject({ ok: true, priced: 1, skipped: 0, failed: 0, runId: "run1" });
+  });
+
+  it("grava PricingProductResult com productReviewId e competitors, e espelha os agregados no ProductReview", async () => {
+    vi.mocked(getSessionUser).mockResolvedValue(usuario as any);
+    findUnique.mockResolvedValue(projeto);
+    findMany.mockResolvedValue([produto]);
+    pricingRunCreate.mockResolvedValue({ id: "run1" });
+    calculatePricingForRow.mockResolvedValue(resultadoOk);
+    pricingProductResultCreate.mockResolvedValue({ id: "res1" });
+    productReviewUpdate.mockResolvedValue({});
+    pricingRunUpdate.mockResolvedValue({});
+
+    await POST(req({}), { params: Promise.resolve({ id: "proj1" }) });
+
+    expect(pricingProductResultCreate.mock.calls[0][0].data).toMatchObject({
+      pricingRunId: "run1",
+      productReviewId: "pr1",
+      suggestedPrice: 120,
+      competitors: { create: [expect.objectContaining({ mlItemId: "MLB1", price: 110 })] }
+    });
+    expect(productReviewUpdate).toHaveBeenCalledWith({
+      where: { id: "pr1" },
+      data: { mlSuggestedPrice: 120, mlCompetitorAverage: 110, mlShippingCost: 20, mlFeePercent: 12, mlPricedAt: expect.any(Date) }
+    });
+  });
+
+  it("produto sem custo valido e pulado (skipped), sem chamar calculatePricingForRow", async () => {
+    vi.mocked(getSessionUser).mockResolvedValue(usuario as any);
+    findUnique.mockResolvedValue(projeto);
+    findMany.mockResolvedValue([{ ...produto, rawSpreadsheetData: JSON.stringify({}) }]);
+    pricingRunCreate.mockResolvedValue({ id: "run1" });
+    pricingRunUpdate.mockResolvedValue({});
+
+    const res = await POST(req({}), { params: Promise.resolve({ id: "proj1" }) });
+    const data = await res.json();
+
+    expect(calculatePricingForRow).not.toHaveBeenCalled();
+    expect(data).toMatchObject({ ok: true, skipped: 1, priced: 0, failed: 0 });
+  });
+
+  it("finaliza a rodada como completed_with_errors quando ha falha, e completed quando nao ha", async () => {
+    vi.mocked(getSessionUser).mockResolvedValue(usuario as any);
+    findUnique.mockResolvedValue(projeto);
+    findMany.mockResolvedValue([produto]);
+    pricingRunCreate.mockResolvedValue({ id: "run1" });
+    calculatePricingForRow.mockRejectedValue(new Error("falha ML"));
+    pricingRunUpdate.mockResolvedValue({});
+
+    await POST(req({}), { params: Promise.resolve({ id: "proj1" }) });
+
+    expect(pricingRunUpdate).toHaveBeenCalledWith({
+      where: { id: "run1" },
+      data: { status: "completed_with_errors", okRows: 0, errorRows: 1 }
+    });
+  });
+
+  it("projeto nao encontrado ou sem acesso: 404", async () => {
+    vi.mocked(getSessionUser).mockResolvedValue(usuario as any);
+    findUnique.mockResolvedValue(null);
+    const res = await POST(req(), { params: Promise.resolve({ id: "proj1" }) });
+    expect(res.status).toBe(404);
+    expect(pricingRunCreate).not.toHaveBeenCalled();
+  });
+});

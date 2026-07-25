@@ -14,7 +14,10 @@ function readCost(raw: Record<string, unknown>): number | null {
 }
 
 // Roda o engine de precificacao em TODOS os produtos do projeto que tenham custo,
-// usando peso/dados da planilha de curadoria. Grava o Preco ML sugerido por produto.
+// usando peso/dados da planilha de curadoria. Cria uma PricingRun (visivel para
+// quem tem acesso ao projeto, via projectId - nao so quem clicou) com um
+// PricingProductResult + PricingCompetitor por produto, e espelha os agregados
+// de volta no ProductReview (mantem o contrato do CSV/paineis existentes).
 export async function POST(request: Request, context: { params: Promise<{ id: string }> }) {
   const user = await getSessionUser();
   if (!user) return NextResponse.json({ ok: false, error: "Nao autenticado." }, { status: 401 });
@@ -35,6 +38,10 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
   const products = await prisma.productReview.findMany({
     where: { projectId: id, relationType: { not: "variation" }, status: { not: "prohibited" } },
     include: { candidates: { orderBy: [{ score: "desc" }, { createdAt: "desc" }], take: 1 } }
+  });
+
+  const run = await prisma.pricingRun.create({
+    data: { name: `Projeto ${project.name}`, userId: user.id, projectId: id, totalRows: products.length, status: "processing" }
   });
 
   let priced = 0;
@@ -69,7 +76,57 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
           "Categoria ML": categoryId
         };
         try {
-          const result = await calculatePricingForRow(row, null);
+          const result = await calculatePricingForRow(row, null, product.id);
+          await prisma.pricingProductResult.create({
+            data: {
+              pricingRunId: run.id,
+              productReviewId: product.id,
+              sku: result.sku,
+              productName: result.productName,
+              categoryId: result.categoryId,
+              categoryName: result.categoryName,
+              catalogProductId: result.catalogProductId,
+              cost: result.cost,
+              currentPrice: result.currentPrice,
+              suggestedPrice: result.suggestedPrice,
+              competitorAverage: result.competitorAverage,
+              competitorMin: result.competitorMin,
+              competitorMax: result.competitorMax,
+              competitorCount: result.competitorCount,
+              marketplaceFeePercent: result.marketplaceFeePercent,
+              marketplaceFeeAmount: result.marketplaceFeeAmount,
+              fixedFeeAmount: result.fixedFeeAmount,
+              shippingCostAmount: result.shippingCostAmount,
+              taxPercent: result.taxPercent,
+              extraFixedFee: result.extraFixedFee,
+              extraPercent: result.extraPercent,
+              desiredMarginPercent: result.desiredMarginPercent,
+              differenceAmount: result.differenceAmount,
+              differencePercent: result.differencePercent,
+              competitivenessStatus: result.competitivenessStatus,
+              listingTypeId: result.listingTypeId,
+              rawInput: result.rawInput,
+              rawMarketplaceFee: result.rawMarketplaceFee,
+              error: result.error,
+              status: result.status,
+              competitors: {
+                create: result.competitors.map((competitor) => ({
+                  mlItemId: competitor.mlItemId,
+                  sellerId: competitor.sellerId,
+                  title: competitor.title,
+                  price: competitor.price,
+                  permalink: competitor.permalink,
+                  imageUrl: competitor.imageUrl,
+                  freeShipping: Boolean(competitor.freeShipping),
+                  listingTypeId: competitor.listingTypeId,
+                  isValidForPricing: competitor.isValidForPricing !== false,
+                  reviewStatus: competitor.reviewStatus || "pending",
+                  suspectReason: competitor.suspectReason,
+                  rawData: competitor.rawData
+                }))
+              }
+            }
+          });
           await prisma.productReview.update({
             where: { id: product.id },
             data: {
@@ -89,5 +146,10 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
     );
   }
 
-  return NextResponse.json({ ok: true, total: products.length, priced, skipped, failed });
+  await prisma.pricingRun.update({
+    where: { id: run.id },
+    data: { status: failed > 0 ? "completed_with_errors" : "completed", okRows: priced, errorRows: failed }
+  });
+
+  return NextResponse.json({ ok: true, total: products.length, priced, skipped, failed, runId: run.id });
 }
