@@ -18,10 +18,13 @@ export default async function PricingPage() {
   if (!user) redirect("/login");
   const currentProject = await getCurrentProject(user);
 
-  // Precificacao e global, mas cada usuario ve apenas as proprias rodadas
-  // (admin ve a mais recente de qualquer usuario).
+  // Com um projeto aberto, mostra a ultima rodada DESSE PROJETO (visivel pra
+  // qualquer um com acesso a ele, nao so quem clicou "Gerar precos ML" -
+  // getCurrentProject ja valida o acesso). Sem projeto aberto, mantem o
+  // comportamento global de antes: cada usuario ve so as proprias rodadas
+  // avulsas (admin ve a mais recente de qualquer usuario).
   const latestRun = await prisma.pricingRun.findFirst({
-    where: isAdmin(user) ? {} : { userId: user.id },
+    where: currentProject ? { projectId: currentProject.id } : (isAdmin(user) ? {} : { userId: user.id }),
     orderBy: { createdAt: "desc" },
     include: {
       results: {
