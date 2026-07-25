@@ -15,27 +15,27 @@ export async function validateCatalogCandidates(
   referenceBrand: string | undefined,
   candidates: CatalogCandidate[]
 ): Promise<CatalogCandidate[]> {
-  const withId = candidates.filter((c) => c.id || c.catalog_product_id);
-  if (!withId.length) return [];
-
-  const apiKey = process.env.AI_API_KEY;
-  if (!apiKey) return [];
-
-  const baseUrl = (process.env.AI_BASE_URL || "https://openrouter.ai/api/v1").replace(/\/$/, "");
-  const model = process.env.AI_MODEL || "google/gemini-3-flash-preview";
-
-  const prompt = [
-    `Produto de referencia: "${referenceName}"${referenceBrand ? ` (marca: ${referenceBrand})` : ""}`,
-    "",
-    "Candidatos encontrados no catalogo do Mercado Livre:",
-    ...withId.map((c, i) => `${i + 1}. ${c.name || "(sem titulo)"}`),
-    "",
-    'Responda SOMENTE JSON: { "matches": [numeros dos candidatos que sao EXATAMENTE o mesmo produto de referencia - mesmo modelo/variacao, nao apenas parecido] }. Se nenhum for o mesmo produto, responda { "matches": [] }.'
-  ].join("\n");
-
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), 20_000);
   try {
+    const withId = candidates.filter((c) => c.id || c.catalog_product_id);
+    if (!withId.length) return [];
+
+    const apiKey = process.env.AI_API_KEY;
+    if (!apiKey) return [];
+
+    const baseUrl = (process.env.AI_BASE_URL || "https://openrouter.ai/api/v1").replace(/\/$/, "");
+    const model = process.env.AI_MODEL || "google/gemini-3-flash-preview";
+
+    const prompt = [
+      `Produto de referencia: "${referenceName}"${referenceBrand ? ` (marca: ${referenceBrand})` : ""}`,
+      "",
+      "Candidatos encontrados no catalogo do Mercado Livre:",
+      ...withId.map((c, i) => `${i + 1}. ${c.name || "(sem titulo)"}`),
+      "",
+      'Responda SOMENTE JSON: { "matches": [numeros dos candidatos que sao EXATAMENTE o mesmo produto de referencia - mesmo modelo/variacao, nao apenas parecido] }. Se nenhum for o mesmo produto, responda { "matches": [] }.'
+    ].join("\n");
+
     const response = await fetch(`${baseUrl}/chat/completions`, {
       method: "POST",
       headers: {

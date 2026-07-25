@@ -80,4 +80,18 @@ describe("validateCatalogCandidates", () => {
     // so 1 candidato valido foi enviado (o com id) -> indice 1 = "A"
     expect(result).toEqual([{ id: "A", name: "A" }]);
   });
+
+  it("candidates nao e um array: retorna vazio, nao lanca excecao", async () => {
+    global.fetch = vi.fn() as any;
+    const result = await validateCatalogCandidates("X", undefined, null as any);
+    expect(result).toEqual([]);
+    expect(global.fetch).not.toHaveBeenCalled();
+  });
+
+  it("candidates e undefined: retorna vazio, nao lanca excecao", async () => {
+    global.fetch = vi.fn() as any;
+    const result = await validateCatalogCandidates("X", undefined, undefined as any);
+    expect(result).toEqual([]);
+    expect(global.fetch).not.toHaveBeenCalled();
+  });
 });
