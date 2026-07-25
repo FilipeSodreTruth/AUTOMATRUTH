@@ -7,6 +7,11 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
       productResultId: message.productResultId,
       competitors: message.competitors || []
     };
+  } else if (message.type === "truth-ml-competitors-submit") {
+    body = {
+      flowId: message.flowId,
+      selections: message.selections || []
+    };
   } else if (message.type === "truth-curation-submit") {
     body = {
       productReviewId: message.productReviewId,

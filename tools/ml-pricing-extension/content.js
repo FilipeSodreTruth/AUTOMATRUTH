@@ -14,6 +14,25 @@
 
     const params = readHashParams();
 
+    // Modo de selecao de concorrentes: cada fluxo fica isolado na sua propria
+    // chave para nunca disputar estado com lote, descricao ou captura manual.
+    const competitorInit = params.get("tmMlCompetitorInit");
+    if (competitorInit) {
+      try {
+        const target = JSON.parse(competitorInit);
+        if (target && target.flowId && target.callbackUrl) {
+          const stateKey = `truthMlCompetitor:${target.flowId}`;
+          const stored = await chrome.storage.local.get(stateKey);
+          const state = stored[stateKey] || { target, selectedCards: [] };
+          await chrome.storage.local.set({ [stateKey]: state });
+          runMlCompetitorSelection(target, stateKey, state);
+          return;
+        }
+      } catch {
+        // hash invalido: ignora
+      }
+    }
+
     // Modo manual: botao "Enviar resultados" para um unico produto.
     const productResultId = params.get("tmPricingResultId");
     const callbackUrl = params.get("tmPricingCallback");
@@ -81,6 +100,157 @@
   // ---------------------------------------------------------------------------
 
   const UI_ID = "truth-capture-ui";
+
+  function runMlCompetitorSelection(target, stateKey, state) {
+    if (!onSearchPage()) return;
+    if (!document.body) {
+      window.addEventListener("DOMContentLoaded", () => runMlCompetitorSelection(target, stateKey, state), { once: true });
+      return;
+    }
+
+    let selectedCards = Array.isArray(state.selectedCards) ? state.selectedCards.slice() : [];
+    const selectedIds = new Set(selectedCards.map((item) => item.id).filter(Boolean));
+    const panel = createMlCompetitorPanel(target, selectedCards.length);
+
+    const saveState = () => chrome.storage.local.set({ [stateKey]: { target, selectedCards } });
+    const updatePanel = () => panel.update(selectedCards.length);
+    const clearButtons = () => {
+      document.querySelectorAll("[data-truth-ml-competitor-pick]").forEach((button) => button.remove());
+      document.querySelectorAll("[data-truth-ml-competitor-card]").forEach((card) => {
+        delete card.dataset.truthMlCompetitorCard;
+      });
+    };
+
+    const injectButtons = () => {
+      collectResultCards().forEach((card) => {
+        if (card.dataset.truthMlCompetitorCard) return;
+        card.dataset.truthMlCompetitorCard = "1";
+        const competitor = cardToCompetitor(card);
+        if (!competitor.id || !competitor.permalink) return;
+
+        const button = document.createElement("button");
+        button.type = "button";
+        button.dataset.truthMlCompetitorPick = "1";
+        button.textContent = selectedIds.has(competitor.id) ? "Selecionado" : "Selecionar";
+        button.style.position = "absolute";
+        button.style.top = "8px";
+        button.style.left = "8px";
+        button.style.zIndex = "2147483646";
+        button.style.border = "0";
+        button.style.borderRadius = "6px";
+        button.style.background = selectedIds.has(competitor.id) ? "#047857" : "#111827";
+        button.style.color = "#fff";
+        button.style.font = "700 12px Arial, sans-serif";
+        button.style.padding = "8px 10px";
+        button.style.cursor = "pointer";
+        button.style.boxShadow = "0 4px 12px rgba(15, 23, 42, 0.35)";
+        button.addEventListener("click", async (event) => {
+          event.preventDefault();
+          event.stopPropagation();
+          if (selectedIds.has(competitor.id)) {
+            selectedIds.delete(competitor.id);
+            selectedCards = selectedCards.filter((item) => item.id !== competitor.id);
+            button.textContent = "Selecionar";
+            button.style.background = "#111827";
+          } else {
+            selectedIds.add(competitor.id);
+            selectedCards.push(competitor);
+            button.textContent = "Selecionado";
+            button.style.background = "#047857";
+          }
+          await saveState();
+          updatePanel();
+        });
+
+        const computed = window.getComputedStyle(card).position;
+        if (computed === "static") card.style.position = "relative";
+        card.appendChild(button);
+      });
+    };
+
+    const observer = new MutationObserver(injectButtons);
+
+    panel.save.addEventListener("click", async () => {
+      panel.save.disabled = true;
+      panel.save.textContent = "Salvando...";
+      const selections = selectedCards.filter((item) => item.id && item.permalink);
+      try {
+        const result = await chrome.runtime.sendMessage({
+          type: "truth-ml-competitors-submit",
+          callbackUrl: target.callbackUrl,
+          flowId: target.flowId,
+          selections
+        });
+        if (!result || !result.ok) {
+          throw new Error(result?.error || "Falha ao salvar concorrentes.");
+        }
+        await chrome.storage.local.remove(stateKey);
+        observer.disconnect();
+        clearButtons();
+        panel.done(result.body?.imported || selections.length);
+      } catch (error) {
+        panel.save.disabled = false;
+        panel.save.textContent = `Salvar ${selectedCards.length} concorrentes`;
+        alert(error instanceof Error ? error.message : "Falha ao salvar concorrentes.");
+      }
+    });
+
+    panel.cancel.addEventListener("click", async () => {
+      await chrome.storage.local.remove(stateKey);
+      observer.disconnect();
+      clearButtons();
+      panel.root.remove();
+      history.replaceState(null, "", window.location.pathname + window.location.search);
+    });
+
+    injectButtons();
+    observer.observe(document.body, { childList: true, subtree: true });
+  }
+
+  function createMlCompetitorPanel(target, count) {
+    const root = document.createElement("div");
+    root.id = "truth-ml-competitor-panel";
+    root.style.cssText =
+      "position:fixed;right:18px;bottom:18px;z-index:2147483647;width:260px;background:#111827;color:#fff;" +
+      "border:1px solid #334155;border-radius:8px;box-shadow:0 10px 28px rgba(15,23,42,.35);padding:12px;";
+
+    const label = document.createElement("div");
+    label.style.cssText = "font:600 11px Arial,sans-serif;color:#94a3b8;margin-bottom:3px;";
+    label.textContent = "Selecionar concorrentes para:";
+    const product = document.createElement("div");
+    product.style.cssText = "font:700 13px Arial,sans-serif;line-height:1.3;margin-bottom:9px;";
+    product.textContent = target.productLabel || "Produto";
+    const status = document.createElement("div");
+    status.style.cssText = "font:600 12px Arial,sans-serif;color:#cbd5e1;margin-bottom:10px;";
+    const actions = document.createElement("div");
+    actions.style.cssText = "display:flex;gap:6px;";
+    const save = makeButton("", "#047857");
+    save.style.flex = "1";
+    const cancel = makeButton("Cancelar", "#475569");
+    actions.appendChild(save);
+    actions.appendChild(cancel);
+    root.append(label, product, status, actions);
+    document.body.appendChild(root);
+
+    const update = (nextCount) => {
+      status.textContent = `${nextCount} selecionados`;
+      save.textContent = `Salvar ${nextCount} concorrentes`;
+    };
+    update(count);
+
+    return {
+      root,
+      save,
+      cancel,
+      update,
+      done(imported) {
+        status.textContent = `${imported} concorrentes salvos`;
+        root.style.background = "#047857";
+        save.remove();
+        cancel.remove();
+      }
+    };
+  }
 
   function runUniversalCapture(target) {
     // Nao polui a propria pagina do app (origem do callback).
@@ -1098,6 +1268,12 @@
     const price = parsePriceFromCard(card);
     const reviews = parseReviewsFromCard(card);
     const highlight = cleanText(card.querySelector(".poly-component__highlight, .ui-search-item__highlight-label")?.textContent || "");
+    const sellerId = cleanText(card.getAttribute("data-seller-id") || link?.getAttribute("data-seller-id") || "");
+    const catalogProductId = cleanText(
+      card.getAttribute("data-catalog-product-id") || link?.getAttribute("data-catalog-product-id") || ""
+    );
+    const attributes = parseCardJsonData(card.getAttribute("data-attributes"));
+    const rawData = parseCardJsonData(card.getAttribute("data-raw-data") || card.getAttribute("data-item"));
 
     return {
       id: parseMlItemId(permalink),
@@ -1108,8 +1284,21 @@
       shipping: { free_shipping: /frete\s+gratis|frete\s+grátis/i.test(text) },
       rating: reviews.rating,
       reviewsCount: reviews.count,
-      bestSeller: /mais\s+vendido/i.test(highlight)
+      bestSeller: /mais\s+vendido/i.test(highlight),
+      ...(sellerId ? { sellerId } : {}),
+      ...(catalogProductId ? { catalogProductId } : {}),
+      ...(attributes ? { attributes } : {}),
+      ...(rawData ? { rawData } : {})
     };
+  }
+
+  function parseCardJsonData(value) {
+    if (!value) return null;
+    try {
+      return JSON.parse(value);
+    } catch {
+      return null;
+    }
   }
 
   function parseReviewsFromCard(card) {
