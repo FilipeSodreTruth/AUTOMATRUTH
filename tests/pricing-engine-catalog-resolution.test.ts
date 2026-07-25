@@ -1,0 +1,89 @@
+import { describe, it, expect, vi, beforeEach } from "vitest";
+
+const { resolveCompetitorSource } = vi.hoisted(() => ({ resolveCompetitorSource: vi.fn() }));
+vi.mock("@/lib/pricing-competitor-source", () => ({ resolveCompetitorSource }));
+
+const { validateCatalogCandidates } = vi.hoisted(() => ({ validateCatalogCandidates: vi.fn() }));
+vi.mock("@/lib/pricing-catalog-validation", () => ({ validateCatalogCandidates }));
+
+const { meliFetch, meliFetchCached, getMlConnectionStatus } = vi.hoisted(() => ({
+  meliFetch: vi.fn(),
+  meliFetchCached: vi.fn(),
+  getMlConnectionStatus: vi.fn()
+}));
+vi.mock("@/lib/meli-client", () => ({ meliFetch, meliFetchCached, getMlConnectionStatus }));
+
+import { resolveCatalogProducts } from "@/lib/pricing-engine";
+
+beforeEach(() => {
+  resolveCompetitorSource.mockReset();
+  validateCatalogCandidates.mockReset();
+  meliFetch.mockReset();
+});
+
+describe("resolveCatalogProducts", () => {
+  it("sem productReviewId: retorna os candidatos ranqueados sem mudanca (fluxo avulso intacto)", async () => {
+    const ranked = [{ id: "A", name: "A" }];
+    const result = await resolveCatalogProducts({ productName: "X", rankedCandidates: ranked });
+    expect(result).toBe(ranked);
+    expect(resolveCompetitorSource).not.toHaveBeenCalled();
+  });
+
+  it("vinculo confirmado com catalogProductId: usa direto, pula validacao por IA", async () => {
+    resolveCompetitorSource.mockResolvedValue({ catalogProductId: "MLB1", title: "Produto confirmado", skipAiValidation: true });
+    const result = await resolveCatalogProducts({ productReviewId: "pr1", productName: "X", rankedCandidates: [{ id: "OUTRO", name: "Outro" }] });
+    expect(result).toEqual([{ id: "MLB1", name: "Produto confirmado", __pricingMatchStrict: true }]);
+    expect(validateCatalogCandidates).not.toHaveBeenCalled();
+  });
+
+  it("vinculo confirmado so com mlItemId: resolve o catalog_product_id via GET /items/{id}", async () => {
+    resolveCompetitorSource.mockResolvedValue({ mlItemId: "MLB999", title: "Fallback", skipAiValidation: true });
+    meliFetch.mockResolvedValue({ ok: true, status: 200, body: { catalog_product_id: "MLB2", title: "Titulo do item" } });
+    const result = await resolveCatalogProducts({ productReviewId: "pr1", productName: "X", rankedCandidates: [] });
+    expect(meliFetch).toHaveBeenCalledWith("/items/MLB999");
+    expect(result).toEqual([{ id: "MLB2", name: "Titulo do item", __pricingMatchStrict: true }]);
+  });
+
+  it("vinculo confirmado quebrado (item nao existe mais no ML): retorna vazio, nao cai pra busca normal", async () => {
+    resolveCompetitorSource.mockResolvedValue({ mlItemId: "MLB999", skipAiValidation: true });
+    meliFetch.mockResolvedValue({ ok: false, status: 404, body: {} });
+    const result = await resolveCatalogProducts({ productReviewId: "pr1", productName: "X", rankedCandidates: [{ id: "A", name: "A" }] });
+    expect(result).toEqual([]);
+    expect(validateCatalogCandidates).not.toHaveBeenCalled();
+  });
+
+  it("vinculo fraco: semeia o candidato e passa TODOS (semente + ranqueados) pela validacao por IA", async () => {
+    resolveCompetitorSource.mockResolvedValue({ catalogProductId: "MLB3", title: "Semente fraca", skipAiValidation: false });
+    validateCatalogCandidates.mockResolvedValue([{ id: "MLB3", name: "Semente fraca" }]);
+    const ranked = [{ id: "A", name: "A" }];
+    const result = await resolveCatalogProducts({ productReviewId: "pr1", productName: "X", brand: "Marca", rankedCandidates: ranked });
+    expect(validateCatalogCandidates).toHaveBeenCalledWith("X", "Marca", [{ id: "MLB3", name: "Semente fraca" }, { id: "A", name: "A" }]);
+    expect(result).toEqual([{ id: "MLB3", name: "Semente fraca" }]);
+  });
+
+  it("sem vinculo algum: passa so os candidatos ranqueados pela validacao por IA", async () => {
+    resolveCompetitorSource.mockResolvedValue(null);
+    validateCatalogCandidates.mockResolvedValue([]);
+    const ranked = [{ id: "A", name: "A" }, { id: "B", name: "B" }];
+    const result = await resolveCatalogProducts({ productReviewId: "pr1", productName: "X", rankedCandidates: ranked });
+    expect(validateCatalogCandidates).toHaveBeenCalledWith("X", undefined, ranked);
+    expect(result).toEqual([]);
+  });
+
+  it("dedupe: candidato semente com mesmo id de um ja ranqueado nao duplica (semente ganha)", async () => {
+    resolveCompetitorSource.mockResolvedValue({ catalogProductId: "A", title: "Semente", skipAiValidation: false });
+    validateCatalogCandidates.mockResolvedValue([]);
+    const ranked = [{ id: "A", name: "Ranqueado" }];
+    await resolveCatalogProducts({ productReviewId: "pr1", productName: "X", rankedCandidates: ranked });
+    expect(validateCatalogCandidates).toHaveBeenCalledWith("X", undefined, [{ id: "A", name: "Semente" }]);
+  });
+
+  it("vinculo fraco sem catalogProductId (so mlItemId, ex: manual_source): nao semeia, so valida os ranqueados", async () => {
+    resolveCompetitorSource.mockResolvedValue({ mlItemId: "MLB999", skipAiValidation: false });
+    validateCatalogCandidates.mockResolvedValue([]);
+    const ranked = [{ id: "A", name: "A" }];
+    await resolveCatalogProducts({ productReviewId: "pr1", productName: "X", rankedCandidates: ranked });
+    expect(validateCatalogCandidates).toHaveBeenCalledWith("X", undefined, ranked);
+    expect(meliFetch).not.toHaveBeenCalled();
+  });
+});
