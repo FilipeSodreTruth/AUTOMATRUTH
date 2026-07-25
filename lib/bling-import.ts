@@ -27,6 +27,11 @@ export async function listBlingProducts(projectId: string): Promise<BlingProduct
   return all;
 }
 
+// pesoLiquido/pesoBruto/dimensoes: confirmados contra uma conta Bling real
+// (GET /produtos/{id}) - pesoLiquido/pesoBruto ficam no nivel raiz (kg),
+// dimensoes.{largura,altura,profundidade} em cm. estoque so tras
+// saldoVirtualTotal (nao ha saldoFisicoTotal na resposta real, apesar do
+// nome sugerir - o codigo aqui mantem os dois por seguranca/defensividade).
 export interface BlingVariationDetail {
   id: number;
   codigo?: string;
@@ -34,6 +39,9 @@ export interface BlingVariationDetail {
   preco?: number;
   precoCusto?: number;
   estoque?: { saldoFisicoTotal?: number; saldoVirtualTotal?: number };
+  pesoLiquido?: number;
+  pesoBruto?: number;
+  dimensoes?: { largura?: number; altura?: number; profundidade?: number };
   variacao?: { nome?: string };
 }
 
@@ -46,6 +54,9 @@ export interface BlingProductDetail {
   gtin?: string;
   marca?: string;
   estoque?: { saldoFisicoTotal?: number; saldoVirtualTotal?: number };
+  pesoLiquido?: number;
+  pesoBruto?: number;
+  dimensoes?: { largura?: number; altura?: number; profundidade?: number };
   tributacao?: { ncm?: string };
   variacoes?: BlingVariationDetail[];
 }
@@ -66,6 +77,11 @@ export interface MappedVariation {
   price?: number;
   cost?: number;
   stock?: number;
+  pesoLiquido?: number;
+  pesoBruto?: number;
+  largura?: number;
+  altura?: number;
+  profundidade?: number;
 }
 
 export interface MappedProduct {
@@ -78,12 +94,21 @@ export interface MappedProduct {
   gtin?: string;
   ncm?: string;
   brand?: string;
+  pesoLiquido?: number;
+  pesoBruto?: number;
+  largura?: number;
+  altura?: number;
+  profundidade?: number;
   variations: MappedVariation[];
 }
 
 function stockOf(estoque?: { saldoFisicoTotal?: number; saldoVirtualTotal?: number }): number | undefined {
   const value = estoque?.saldoFisicoTotal ?? estoque?.saldoVirtualTotal;
   return typeof value === "number" ? Math.round(value) : undefined;
+}
+
+function numOrUndefined(value: unknown): number | undefined {
+  return typeof value === "number" ? value : undefined;
 }
 
 // Converte o detalhe cru do Bling pro shape que o ProductReview entende. Funcao
@@ -100,13 +125,23 @@ export function mapBlingProductToReview(detail: BlingProductDetail): MappedProdu
     gtin: detail.gtin || undefined,
     ncm: detail.tributacao?.ncm || undefined,
     brand: detail.marca || undefined,
+    pesoLiquido: numOrUndefined(detail.pesoLiquido),
+    pesoBruto: numOrUndefined(detail.pesoBruto),
+    largura: numOrUndefined(detail.dimensoes?.largura),
+    altura: numOrUndefined(detail.dimensoes?.altura),
+    profundidade: numOrUndefined(detail.dimensoes?.profundidade),
     variations: (detail.variacoes || []).map((v) => ({
       blingProductId: String(v.id),
       sku: v.codigo || undefined,
       originalName: v.variacao?.nome ? `${detail.nome || ""} - ${v.variacao.nome}`.trim() : v.nome || v.codigo || `Variacao ${v.id}`,
       price: typeof v.preco === "number" ? v.preco : undefined,
       cost: typeof v.precoCusto === "number" ? v.precoCusto : undefined,
-      stock: stockOf(v.estoque)
+      stock: stockOf(v.estoque),
+      pesoLiquido: numOrUndefined(v.pesoLiquido),
+      pesoBruto: numOrUndefined(v.pesoBruto),
+      largura: numOrUndefined(v.dimensoes?.largura),
+      altura: numOrUndefined(v.dimensoes?.altura),
+      profundidade: numOrUndefined(v.dimensoes?.profundidade)
     }))
   };
 }
@@ -135,12 +170,35 @@ async function findMatchingProductReview(projectId: string, blingProductId: stri
   });
 }
 
-// Mescla o custo vindo do Bling na chave "Custo" do rawSpreadsheetData,
-// preservando as demais chaves (planilha original) - e a chave que
-// lib/pricing-engine.ts e generate-ml-prices/route.ts ja leem hoje.
-function mergeCostIntoRawSpreadsheetData(existingRaw: string | null, cost: number | undefined): string | null {
+// Campos que so existem dentro de rawSpreadsheetData (sem coluna propria no
+// ProductReview): custo (lido por lib/pricing-engine.ts e
+// generate-ml-prices/route.ts) e peso/dimensoes (lidos por
+// components/ProductSheetDataPanel.tsx via as chaves curtas abaixo).
+interface RawSheetFields {
+  cost?: number;
+  pesoLiquido?: number;
+  pesoBruto?: number;
+  largura?: number;
+  altura?: number;
+  profundidade?: number;
+}
+
+function rawSheetPatch(fields: RawSheetFields): Record<string, unknown> {
+  const patch: Record<string, unknown> = {};
+  if (fields.cost !== undefined) patch.Custo = fields.cost;
+  if (fields.pesoLiquido !== undefined) patch.PesoLiquido = fields.pesoLiquido;
+  if (fields.pesoBruto !== undefined) patch.PesoBruto = fields.pesoBruto;
+  if (fields.largura !== undefined) patch.Largura = fields.largura;
+  if (fields.altura !== undefined) patch.Altura = fields.altura;
+  if (fields.profundidade !== undefined) patch.Profundidade = fields.profundidade;
+  return patch;
+}
+
+// Mescla os campos vindos do Bling que so vivem em rawSpreadsheetData,
+// preservando as demais chaves (planilha original).
+function mergeIntoRawSpreadsheetData(existingRaw: string | null, fields: RawSheetFields): string | null {
   const data = fromJsonString<Record<string, unknown>>(existingRaw, {});
-  if (cost !== undefined) data.Custo = cost;
+  Object.assign(data, rawSheetPatch(fields));
   return Object.keys(data).length ? toJsonString(data) : existingRaw;
 }
 
@@ -160,6 +218,11 @@ interface UpsertInput {
   gtin?: string;
   ncm?: string;
   brand?: string;
+  pesoLiquido?: number;
+  pesoBruto?: number;
+  largura?: number;
+  altura?: number;
+  profundidade?: number;
   // "parent" | "simple" | "variation" - sempre explicito. NUNCA deixar
   // null/ausente: getProductQueue e a pagina de produto filtram por
   // `relationType: { not: "variation" }`, e no Postgres essa comparacao
@@ -188,21 +251,31 @@ async function upsertOne(projectId: string, blingProductId: string, data: Upsert
     ...(parentSku ? { parentSku } : {})
   };
 
+  const sheetFields: RawSheetFields = {
+    cost: data.cost,
+    pesoLiquido: data.pesoLiquido,
+    pesoBruto: data.pesoBruto,
+    largura: data.largura,
+    altura: data.altura,
+    profundidade: data.profundidade
+  };
+
   if (existing) {
     await prisma.productReview.update({
       where: { id: existing.id },
-      data: { ...shared, rawSpreadsheetData: mergeCostIntoRawSpreadsheetData(existing.rawSpreadsheetData, data.cost) }
+      data: { ...shared, rawSpreadsheetData: mergeIntoRawSpreadsheetData(existing.rawSpreadsheetData, sheetFields) }
     });
     return { action: "updated", name: data.originalName, sku: data.sku };
   }
 
+  const createPatch = rawSheetPatch(sheetFields);
   await prisma.productReview.create({
     data: {
       ...shared,
       rowId: `bling-${blingProductId}`,
       status: "pending_review",
       projectId,
-      rawSpreadsheetData: data.cost !== undefined ? toJsonString({ Custo: data.cost }) : null
+      rawSpreadsheetData: Object.keys(createPatch).length ? toJsonString(createPatch) : null
     }
   });
   return { action: "created", name: data.originalName, sku: data.sku };

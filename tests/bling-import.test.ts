@@ -118,6 +118,28 @@ describe("mapBlingProductToReview", () => {
     const mapped = mapBlingProductToReview({ id: 1, codigo: "S", nome: "N", estoque: { saldoVirtualTotal: 5.7 } });
     expect(mapped.stock).toBe(6);
   });
+
+  it("mapeia peso e dimensoes do produto e de cada variacao", () => {
+    const mapped = mapBlingProductToReview({
+      id: 1,
+      codigo: "PAI",
+      nome: "Pai",
+      pesoLiquido: 2.839,
+      pesoBruto: 2.9,
+      dimensoes: { largura: 37, altura: 33, profundidade: 11 },
+      variacoes: [{ id: 11, codigo: "PAI-P", pesoLiquido: 0.5, dimensoes: { largura: 10 } }]
+    });
+
+    expect(mapped).toMatchObject({ pesoLiquido: 2.839, pesoBruto: 2.9, largura: 37, altura: 33, profundidade: 11 });
+    expect(mapped.variations[0]).toMatchObject({ pesoLiquido: 0.5, largura: 10 });
+    expect(mapped.variations[0].altura).toBeUndefined();
+  });
+
+  it("peso/dimensoes ausentes mapeiam undefined (nao 0)", () => {
+    const mapped = mapBlingProductToReview({ id: 1, codigo: "S", nome: "N" });
+    expect(mapped.pesoLiquido).toBeUndefined();
+    expect(mapped.largura).toBeUndefined();
+  });
 });
 
 describe("importBlingProducts", () => {
@@ -160,6 +182,41 @@ describe("importBlingProducts", () => {
     expect(JSON.parse(args.data.rawSpreadsheetData)).toMatchObject({ Outro: "valor", Custo: 33 });
     expect(args.data).not.toHaveProperty("status");
     expect(args.data).not.toHaveProperty("aiGenerations");
+  });
+
+  it("grava peso/dimensoes em rawSpreadsheetData (create) e preserva o resto no update", async () => {
+    blingFetch
+      .mockResolvedValueOnce({ ok: true, status: 200, body: { data: [{ id: 1, codigo: "NOVO", nome: "Novo" }] } })
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        body: { data: { id: 1, codigo: "NOVO", nome: "Novo", pesoLiquido: 2.839, pesoBruto: 2.9, dimensoes: { largura: 37, altura: 33, profundidade: 11 } } }
+      });
+    findFirst.mockResolvedValueOnce(null);
+    create.mockResolvedValue({});
+
+    await importBlingProducts("proj1");
+
+    expect(JSON.parse(create.mock.calls[0][0].data.rawSpreadsheetData)).toMatchObject({
+      PesoLiquido: 2.839,
+      PesoBruto: 2.9,
+      Largura: 37,
+      Altura: 33,
+      Profundidade: 11
+    });
+  });
+
+  it("update: mescla peso/dimensoes sem apagar outras chaves ja existentes na planilha", async () => {
+    blingFetch
+      .mockResolvedValueOnce({ ok: true, status: 200, body: { data: [{ id: 1, codigo: "SKU1", nome: "Existente" }] } })
+      .mockResolvedValueOnce({ ok: true, status: 200, body: { data: { id: 1, codigo: "SKU1", nome: "Existente", pesoLiquido: 1.2, dimensoes: { largura: 5 } } } });
+    findFirst.mockResolvedValueOnce({ id: "pr1", sku: "SKU1", blingProductId: "1", rawSpreadsheetData: JSON.stringify({ Outro: "valor" }) });
+    update.mockResolvedValue({});
+
+    await importBlingProducts("proj1");
+
+    const parsed = JSON.parse(update.mock.calls[0][0].data.rawSpreadsheetData);
+    expect(parsed).toMatchObject({ Outro: "valor", PesoLiquido: 1.2, Largura: 5 });
   });
 
   it("casa por SKU quando ainda nao ha blingProductId gravado (produto veio de planilha)", async () => {
