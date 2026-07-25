@@ -93,6 +93,26 @@ describe("mapBlingProductToReview", () => {
     expect(mapped.cost).toBeUndefined();
   });
 
+  it("custo vem de fornecedor.precoCusto (onde o Bling realmente grava, aba Fornecedores)", () => {
+    const mapped = mapBlingProductToReview({ id: 1, codigo: "S", nome: "N", fornecedor: { precoCusto: 133.9 } });
+    expect(mapped.cost).toBe(133.9);
+  });
+
+  it("fornecedor.precoCusto tem prioridade sobre o precoCusto da raiz quando os dois vem preenchidos", () => {
+    const mapped = mapBlingProductToReview({ id: 1, codigo: "S", nome: "N", precoCusto: 999, fornecedor: { precoCusto: 133.9 } });
+    expect(mapped.cost).toBe(133.9);
+  });
+
+  it("variacao tambem le custo de fornecedor.precoCusto", () => {
+    const mapped = mapBlingProductToReview({
+      id: 1,
+      codigo: "PAI",
+      nome: "Pai",
+      variacoes: [{ id: 11, codigo: "PAI-P", fornecedor: { precoCusto: 239.5 } }]
+    });
+    expect(mapped.variations[0].cost).toBe(239.5);
+  });
+
   it("nome ausente cai pro codigo, depois pro id", () => {
     expect(mapBlingProductToReview({ id: 1, codigo: "S1" }).originalName).toBe("S1");
     expect(mapBlingProductToReview({ id: 7 }).originalName).toBe("Produto Bling 7");

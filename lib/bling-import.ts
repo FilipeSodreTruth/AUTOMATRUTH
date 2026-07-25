@@ -37,7 +37,11 @@ export interface BlingVariationDetail {
   codigo?: string;
   nome?: string;
   preco?: number;
+  // O custo REAL fica em fornecedor.precoCusto (aba "Fornecedores" no Bling) -
+  // confirmado contra uma conta real. O campo precoCusto no nivel raiz existe
+  // no schema mas fica sempre 0/ausente na pratica; mantido so como fallback.
   precoCusto?: number;
+  fornecedor?: { precoCusto?: number };
   estoque?: { saldoFisicoTotal?: number; saldoVirtualTotal?: number };
   pesoLiquido?: number;
   pesoBruto?: number;
@@ -51,6 +55,7 @@ export interface BlingProductDetail {
   nome?: string;
   preco?: number;
   precoCusto?: number;
+  fornecedor?: { precoCusto?: number };
   gtin?: string;
   marca?: string;
   estoque?: { saldoFisicoTotal?: number; saldoVirtualTotal?: number };
@@ -120,7 +125,7 @@ export function mapBlingProductToReview(detail: BlingProductDetail): MappedProdu
     sku: detail.codigo || undefined,
     originalName: detail.nome || detail.codigo || `Produto Bling ${detail.id}`,
     price: typeof detail.preco === "number" ? detail.preco : undefined,
-    cost: typeof detail.precoCusto === "number" ? detail.precoCusto : undefined,
+    cost: numOrUndefined(detail.fornecedor?.precoCusto ?? detail.precoCusto),
     stock: stockOf(detail.estoque),
     gtin: detail.gtin || undefined,
     ncm: detail.tributacao?.ncm || undefined,
@@ -135,7 +140,7 @@ export function mapBlingProductToReview(detail: BlingProductDetail): MappedProdu
       sku: v.codigo || undefined,
       originalName: v.variacao?.nome ? `${detail.nome || ""} - ${v.variacao.nome}`.trim() : v.nome || v.codigo || `Variacao ${v.id}`,
       price: typeof v.preco === "number" ? v.preco : undefined,
-      cost: typeof v.precoCusto === "number" ? v.precoCusto : undefined,
+      cost: numOrUndefined(v.fornecedor?.precoCusto ?? v.precoCusto),
       stock: stockOf(v.estoque),
       pesoLiquido: numOrUndefined(v.pesoLiquido),
       pesoBruto: numOrUndefined(v.pesoBruto),
