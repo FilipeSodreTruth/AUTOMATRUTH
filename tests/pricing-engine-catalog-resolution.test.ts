@@ -187,4 +187,19 @@ describe("calculatePricingForRow com concorrentes curados", () => {
     expect(result.suggestedPrice).toBeLessThan(79.9);
     expect(result.buyerFreeShipping).toBe(true);
   });
+
+  it("mantem o Custo dos Envios na recomendacao quando o comprador paga o frete", async () => {
+    mockPricingFeeLookup();
+
+    const result = await calculatePricingForRow({
+      ...row,
+      Custo: 20,
+      "Preço Atual": 50,
+      "Peso (g)": 300,
+      "Frete grátis": "automatic"
+    }, null, "pr1", { curatedCompetitors: [], suppressAutomaticCompetitors: true });
+
+    expect(result.buyerFreeShipping).toBe(false);
+    expect(result.shippingCostAmount).toBeGreaterThan(0);
+  });
 });

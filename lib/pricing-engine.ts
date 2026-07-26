@@ -310,16 +310,14 @@ async function resolveSuggestedPriceWithIteratedFee(input: {
     const marketplaceFeePercent = numberOrNull(selectedFee?.sale_fee_details?.percentage_fee ?? selectedFee?.percentage_fee);
     const marketplaceFeeAmountAtPrice = numberOrNull(selectedFee?.sale_fee_amount ?? selectedFee?.sale_fee_details?.gross_amount);
     const fixedFeeAmount = numberOrNull(selectedFee?.sale_fee_details?.fixed_fee ?? selectedFee?.listing_fee_details?.fixed_fee ?? 0) ?? 0;
-    // Custo de envio = TABELA oficial do ML (lib/shipping-tables), por peso x
-    // faixa de preco x reputacao. So incide quando o frete gratis e obrigatorio
-    // (preco >= R$79). Precisa do peso (coluna "Peso (g)" ou peso padrao do form);
-    // sem peso, cai no valor manual. NAO e frete/CEP.
+    // Custo dos Envios = matriz do ML por peso, faixa de preco e reputacao.
+    // Desde a mudanca de 2026 ele e um custo do vendedor em toda venda ME2;
+    // frete gratis altera o checkout, nao zera esta tarifa. Sem peso usamos o
+    // valor informado na importacao como contingencia.
     const buyerFreeShipping = resolveBuyerFreeShipping(input.normalized.freeShippingPreference, price);
-    const shippingCostAmount = buyerFreeShipping && input.normalized.productWeightG !== null
+    const shippingCostAmount = input.normalized.productWeightG !== null
       ? lookupShippingCost(input.normalized.productWeightG / 1000, price, input.normalized.sellerReputation)
-      : buyerFreeShipping
-        ? (input.normalized.shippingCostAmount ?? 0)
-        : 0;
+      : (input.normalized.shippingCostAmount ?? 0);
 
     const suggestedPrice = selectedFee ? calculateSuggestedPrice({
       cost: input.normalized.cost ?? 0,
