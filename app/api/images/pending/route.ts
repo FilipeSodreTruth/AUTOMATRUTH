@@ -35,10 +35,27 @@ export async function GET(request: NextRequest) {
   const products = await prisma.productReview.findMany({
     // Variacoes entram na fila igual aos pais: quem decide e o portao
     // imageGenApproved (o usuario confirma na aba Imagens daquela variacao).
-    where: { projectId: payload.projectId },
-    include: {
-      candidates: true,
-      decisions: { orderBy: { createdAt: "desc" }, take: 1 },
+    where: { projectId: payload.projectId, imageGenApproved: true, useOwnImages: false },
+    select: {
+      id: true,
+      sku: true,
+      brand: true,
+      originalName: true,
+      ownImages: true,
+      imageGenApproved: true,
+      useOwnImages: true,
+      aiReferenceSource: true,
+      aiReferenceImages: true,
+      referencePhotoUrls: true,
+      manualPhotoUrl: true,
+      decisions: {
+        orderBy: { createdAt: "desc" },
+        take: 1,
+        select: {
+          candidateId: true,
+          candidate: { select: { imageUrl: true, pictures: true } }
+        }
+      },
       aiGenerations: { orderBy: { createdAt: "desc" }, take: 1 },
       images: { select: { slot: true, status: true, updatedAt: true, rejectionReason: true } }
     },
@@ -72,9 +89,7 @@ export async function GET(request: NextRequest) {
     if (missingSlots.length === 0) continue; // todas as 4 ja existem -> nada a fazer
 
     const latestDecision = product.decisions[0];
-    const linked = latestDecision?.candidateId
-      ? product.candidates.find((c) => c.id === latestDecision.candidateId)
-      : null;
+    const linked = latestDecision?.candidateId ? latestDecision.candidate : null;
     // Fotos de referencia: proprias do usuario (se escolheu "minhas fotos") OU as
     // do anuncio vinculado (respeitando a selecao) OU a foto manual. Sem nenhuma -> pula.
     const refImageUrls = resolveAiReferenceUrls({

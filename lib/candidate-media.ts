@@ -49,7 +49,7 @@ export function toHttps(url?: string | null): string {
   return value.startsWith("http://") ? "https://" + value.slice("http://".length) : value;
 }
 
-export function candidateImageUrls(candidate?: MercadoLivreCandidate | null) {
+export function candidateImageUrls(candidate?: Pick<MercadoLivreCandidate, "imageUrl" | "pictures"> | null) {
   if (!candidate) return [];
 
   const parsed = fromJsonString<any[]>(candidate.pictures, []);
@@ -80,7 +80,7 @@ export function resolveAiReferenceUrls(opts: {
   aiReferenceImages?: string | null;
   referencePhotoUrls?: string | null;
   manualPhotoUrl?: string | null;
-  candidate?: MercadoLivreCandidate | null;
+  candidate?: Pick<MercadoLivreCandidate, "imageUrl" | "pictures"> | null;
 }): string[] {
   if (opts.aiReferenceSource === "own") {
     const own = fromJsonString<string[]>(opts.aiReferenceImages, []).filter((url) => typeof url === "string" && url.trim());
