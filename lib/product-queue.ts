@@ -57,7 +57,85 @@ export async function getQueueCounts(projectId: string): Promise<{
   prohibited: ProhibitedRow[];
   lowConfidence: number;
 }> {
-  const products = await getProductQueue(projectId);
+  // O dashboard so precisa de estados. Antes ele carregava a fila inteira com
+  // candidatos, prompts e imagens completas, o que estourava o timeout do
+  // Postgres em projetos maiores.
+  const queueSelect = {
+    id: true,
+    sku: true,
+    parentSku: true,
+    originalName: true,
+    relationType: true,
+    cloneParentData: true,
+    status: true,
+    useOwnImages: true,
+    confidenceLevel: true,
+    scoreChosen: true,
+    prohibitedMarketplaces: true,
+    prohibitedReason: true,
+    blingExportedAt: true,
+    olistExportedAt: true,
+    createdAt: true
+  } as const;
+  const parentsAndSingles = await prisma.productReview.findMany({
+    where: { projectId, relationType: { not: "variation" } },
+    orderBy: { createdAt: "asc" },
+    select: queueSelect
+  });
+  const nonCloningParentSkus = parentsAndSingles
+    .filter((product) => product.relationType === "parent" && !product.cloneParentData && product.sku)
+    .map((product) => product.sku as string);
+  const variations = nonCloningParentSkus.length
+    ? await prisma.productReview.findMany({
+        where: { projectId, relationType: "variation", parentSku: { in: nonCloningParentSkus } },
+        orderBy: { createdAt: "asc" },
+        select: queueSelect
+      })
+    : [];
+  const variationsByParentSku = new Map<string, typeof variations>();
+  for (const variation of variations) {
+    if (!variation.parentSku) continue;
+    variationsByParentSku.set(variation.parentSku, [...(variationsByParentSku.get(variation.parentSku) ?? []), variation]);
+  }
+  const products = parentsAndSingles.flatMap((product) =>
+    product.relationType === "parent" && product.sku && variationsByParentSku.has(product.sku)
+      ? [product, ...(variationsByParentSku.get(product.sku) ?? [])]
+      : [product]
+  );
+  const productIds = products.map((product) => product.id);
+  const decisions = productIds.length
+    ? await prisma.reviewDecision.findMany({
+        where: { productReviewId: { in: productIds } },
+        orderBy: { createdAt: "desc" },
+        select: { productReviewId: true, decision: true }
+      })
+    : [];
+  const generations = productIds.length
+    ? await prisma.aiGeneration.findMany({
+        where: { productReviewId: { in: productIds } },
+        orderBy: { createdAt: "desc" },
+        select: { productReviewId: true, status: true }
+      })
+    : [];
+  const images = productIds.length
+    ? await prisma.productImage.findMany({
+        where: { productReviewId: { in: productIds } },
+        select: { productReviewId: true, status: true }
+      })
+    : [];
+  const latestDecisionByProduct = new Map<string, string>();
+  for (const decision of decisions) {
+    if (!latestDecisionByProduct.has(decision.productReviewId)) latestDecisionByProduct.set(decision.productReviewId, decision.decision);
+  }
+  const latestGenerationByProduct = new Map<string, string>();
+  for (const generation of generations) {
+    if (!latestGenerationByProduct.has(generation.productReviewId)) latestGenerationByProduct.set(generation.productReviewId, generation.status);
+  }
+  const imagesByProduct = new Map<string, string[]>();
+  for (const image of images) {
+    imagesByProduct.set(image.productReviewId, [...(imagesByProduct.get(image.productReviewId) ?? []), image.status]);
+  }
+
   const baseProducts = products.filter((p) => p.relationType !== "variation");
   const shownVariations = products.filter((p) => p.relationType === "variation");
 
@@ -65,9 +143,9 @@ export async function getQueueCounts(projectId: string): Promise<{
   // de imagens do grid): tem imagem pending_review/aprovada parcial, e nao "minhas fotos".
   const photosToReview = products.filter((p) => {
     if (p.useOwnImages) return false;
-    const visible = (p.images ?? []).filter((i) => i.status !== "rejected");
-    const approved = visible.filter((i) => i.status === "approved").length;
-    const pending = visible.filter((i) => i.status === "pending_review").length;
+    const visible = (imagesByProduct.get(p.id) ?? []).filter((status) => status !== "rejected");
+    const approved = visible.filter((status) => status === "approved").length;
+    const pending = visible.filter((status) => status === "pending_review").length;
     if (approved >= 4) return false;
     return pending > 0 || approved > 0;
   }).length;
@@ -76,56 +154,33 @@ export async function getQueueCounts(projectId: string): Promise<{
   const photosGenerating = products.filter((p) => {
     if (p.status === "prohibited") return false;
     if (p.useOwnImages) return false;
-    return (p.images ?? []).some((i) => i.status === "generating");
+    return (imagesByProduct.get(p.id) ?? []).some((status) => status === "generating");
   }).length;
 
-  const [counts, firstPending, readyForAi, prohibited, exported, exportedReady, lowConfidence] = await Promise.all([
-    prisma.productReview.groupBy({ by: ["status"], _count: { _all: true }, where: { projectId } }),
-    prisma.productReview.findFirst({ where: { projectId, status: "pending_review" }, orderBy: { createdAt: "asc" }, select: { id: true } }),
-    prisma.productReview.count({
-      where: {
-        projectId,
-        decisions: { some: { decision: { in: ["confirmed", "partial_reference", "visual_reference", "manual_source"] } } },
-        NOT: { aiGenerations: { some: { status: { in: ["ai_generated", "ai_approved"] } } } }
-      }
-    }),
-    prisma.productReview.findMany({
-      where: { projectId, status: "prohibited" },
-      orderBy: { createdAt: "desc" },
-      select: { id: true, originalName: true, sku: true, prohibitedMarketplaces: true, prohibitedReason: true }
-    }),
-    // Exportados: status "exported" OU ja enviados a algum ERP (Bling/Olist), sem dupla contagem.
-    prisma.productReview.count({
-      where: { projectId, OR: [{ status: "exported" }, { blingExportedAt: { not: null } }, { olistExportedAt: { not: null } }] }
-    }),
-    // Prontos que ja foram enviados a algum ERP (Bling/Olist): descontados de readyToExport.
-    prisma.productReview.count({
-      where: {
-        projectId,
-        status: { in: ["ai_approved", "ready_to_export"] },
-        OR: [{ blingExportedAt: { not: null } }, { olistExportedAt: { not: null } }]
-      }
-    }),
-    prisma.productReview.count({
-      where: {
-        projectId,
-        relationType: { not: "variation" },
-        status: { not: "prohibited" },
-        OR: [{ confidenceLevel: "baixa" }, { scoreChosen: { lt: 65 } }]
-      }
-    })
-  ]);
-  const count = Object.fromEntries(counts.map((item) => [item.status, item._count._all]));
+  const count = products.reduce<Record<string, number>>((total, product) => {
+    total[product.status] = (total[product.status] ?? 0) + 1;
+    return total;
+  }, {});
+  const firstPendingId = products.find((product) => product.status === "pending_review")?.id ?? null;
+  const prohibited = products
+    .filter((product) => product.status === "prohibited")
+    .map((product) => ({ id: product.id, originalName: product.originalName, sku: product.sku, prohibitedMarketplaces: product.prohibitedMarketplaces, prohibitedReason: product.prohibitedReason }));
+  const exported = products.filter((product) => product.status === "exported" || product.blingExportedAt || product.olistExportedAt).length;
+  const exportedReady = products.filter((product) => ["ai_approved", "ready_to_export"].includes(product.status) && (product.blingExportedAt || product.olistExportedAt)).length;
+  const lowConfidence = baseProducts.filter((product) => product.status !== "prohibited" && (product.confidenceLevel === "baixa" || (product.scoreChosen ?? Infinity) < 65)).length;
 
   // Variacoes prontas para gerar (pai confirmado, nao clona, variacao sem texto):
   // entram no contador de "Gerar descricoes" para o botao nao ficar desabilitado.
   const qualifyingParentSkus = new Set(
     baseProducts
-      .filter((p) => p.relationType === "parent" && !p.cloneParentData && p.sku && QUALIFY_DECISIONS.includes(p.decisions[0]?.decision ?? ""))
+      .filter((p) => p.relationType === "parent" && !p.cloneParentData && p.sku && QUALIFY_DECISIONS.includes(latestDecisionByProduct.get(p.id) ?? ""))
       .map((p) => p.sku as string)
   );
   const variationsReadyForAi = shownVariations.filter(
-    (v) => v.parentSku && qualifyingParentSkus.has(v.parentSku) && !["ai_generated", "ai_approved"].includes(v.aiGenerations[0]?.status ?? "")
+    (v) => v.parentSku && qualifyingParentSkus.has(v.parentSku) && !["ai_generated", "ai_approved"].includes(latestGenerationByProduct.get(v.id) ?? "")
+  ).length;
+  const readyForAi = baseProducts.filter(
+    (product) => QUALIFY_DECISIONS.includes(latestDecisionByProduct.get(product.id) ?? "") && !["ai_generated", "ai_approved"].includes(latestGenerationByProduct.get(product.id) ?? "")
   ).length;
   const totalReadyForAi = readyForAi + variationsReadyForAi;
 
@@ -143,5 +198,5 @@ export async function getQueueCounts(projectId: string): Promise<{
     exported
   };
 
-  return { counts: stageCounts, firstPendingId: firstPending?.id ?? null, prohibited, lowConfidence };
+  return { counts: stageCounts, firstPendingId, prohibited, lowConfidence };
 }
