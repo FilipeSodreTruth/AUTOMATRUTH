@@ -1,4 +1,4 @@
-import { meliFetch } from "@/lib/meli-client";
+import { meliFetchCached } from "@/lib/meli-client";
 import { chargeableWeightKg } from "@/lib/ml-market";
 import { lookupShippingCost } from "@/lib/shipping-tables";
 
@@ -32,6 +32,13 @@ export type CalculatedMlPricingScenario = MlPricingScenarioQuote & {
   netReceivable: number | null;
   netProfit: number | null;
   netMarginPercent: number | null;
+};
+
+export type MlPricingScenarioInput = Omit<Parameters<typeof quoteMlPricingScenario>[0], "listingTypeId"> & {
+  cost: number;
+  taxPercent: number;
+  extraPercent: number;
+  extraFixedFee: number;
 };
 
 export async function calculateMlPricingScenario(input: {
@@ -100,6 +107,19 @@ export async function evaluateMlPriceScenario(input: {
   return { ...quote, suggestedPrice: input.price, taxAmount, extraFeeAmount, netReceivable, netProfit, netMarginPercent: roundMoney(netProfit / input.price * 100) };
 }
 
+/**
+ * The listing-prices endpoint returns both listing types in one response when
+ * listing_type_id is omitted. The simulator uses this so changing Classico /
+ * Premium is instant and never sends two serial quotes for the same price.
+ */
+export async function evaluateMlPriceScenarios(input: MlPricingScenarioInput): Promise<CalculatedMlPricingScenario[]> {
+  const feesResponse = await fetchListingPrices(input);
+  return (["gold_special", "gold_pro"] as const).map((listingTypeId) => {
+    const quote = quoteFromFee({ ...input, listingTypeId }, findFee(feesResponse.body, listingTypeId), feesResponse.ok);
+    return calculateScenarioFromQuote(quote, input);
+  });
+}
+
 export async function quoteMlPricingScenario(input: {
   categoryId: string;
   price: number;
@@ -108,25 +128,35 @@ export async function quoteMlPricingScenario(input: {
   dimensions: MlScenarioDimensions | null;
   logistics: MlScenarioLogistics;
 }): Promise<MlPricingScenarioQuote> {
-  const feesResponse = await meliFetch<any[]>("/sites/MLB/listing_prices", {
+  const feesResponse = await fetchListingPrices(input);
+  return quoteFromFee(input, findFee(feesResponse.body, input.listingTypeId), feesResponse.ok);
+}
+
+async function fetchListingPrices(input: Pick<Parameters<typeof quoteMlPricingScenario>[0], "categoryId" | "price" | "dimensions" | "logistics">) {
+  return meliFetchCached<any[]>("/sites/MLB/listing_prices", {
     query: {
       category_id: input.categoryId,
       price: input.price,
       currency_id: "BRL",
-      listing_type_id: input.listingTypeId,
       logistic_type: input.logistics.logisticType,
       shipping_mode: input.logistics.mode,
       billable_weight: input.dimensions?.weightG
     }
-  });
-  const fee = Array.isArray(feesResponse.body)
-    ? feesResponse.body.find((item) => item?.listing_type_id === input.listingTypeId) || feesResponse.body[0]
-    : feesResponse.body;
+  }, 5 * 60_000);
+}
+
+function findFee(body: any, listingTypeId: MlPricingScenarioQuote["listingTypeId"]) {
+  return Array.isArray(body)
+    ? body.find((item) => item?.listing_type_id === listingTypeId)
+    : body?.listing_type_id === listingTypeId ? body : null;
+}
+
+function quoteFromFee(input: Parameters<typeof quoteMlPricingScenario>[0], fee: any, feesAvailable: boolean): MlPricingScenarioQuote {
   const saleFeeAmount = numberOrNull(fee?.sale_fee_amount ?? fee?.sale_fee_details?.gross_amount);
   const percentageFee = numberOrNull(fee?.sale_fee_details?.percentage_fee);
   const fixedFeeAmount = numberOrNull(fee?.sale_fee_details?.fixed_fee) ?? 0;
 
-  if (!feesResponse.ok || saleFeeAmount === null) {
+  if (!feesAvailable || saleFeeAmount === null) {
     return unavailable(input, "taxa de venda indisponível");
   }
   if (!input.dimensions) {
@@ -142,6 +172,17 @@ export async function quoteMlPricingScenario(input: {
     : 0;
 
   return { listingTypeId: input.listingTypeId, saleFeeAmount, percentageFee, fixedFeeAmount, shippingCostAmount, buyerFreeShipping: input.buyerFreeShipping, quoteConfidence: "table", missingContext: null };
+}
+
+function calculateScenarioFromQuote(quote: MlPricingScenarioQuote, input: MlPricingScenarioInput): CalculatedMlPricingScenario {
+  if (quote.saleFeeAmount === null || quote.shippingCostAmount === null) {
+    return { ...quote, suggestedPrice: input.price, taxAmount: null, extraFeeAmount: null, netReceivable: null, netProfit: null, netMarginPercent: null };
+  }
+  const taxAmount = roundMoney(input.price * input.taxPercent / 100);
+  const extraFeeAmount = roundMoney(input.price * input.extraPercent / 100 + input.extraFixedFee);
+  const netReceivable = roundMoney(input.price - quote.saleFeeAmount - quote.shippingCostAmount);
+  const netProfit = roundMoney(netReceivable - input.cost - taxAmount - extraFeeAmount);
+  return { ...quote, suggestedPrice: input.price, taxAmount, extraFeeAmount, netReceivable, netProfit, netMarginPercent: roundMoney(netProfit / input.price * 100) };
 }
 
 function unavailable(input: Parameters<typeof quoteMlPricingScenario>[0], missingContext: string): MlPricingScenarioQuote {

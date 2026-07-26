@@ -1,7 +1,7 @@
 "use client";
 
 import { ChevronDown, ChevronRight, Search } from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 
 import { PricingCompetitorReview } from "@/components/PricingCompetitorReview";
 import { Chip, Panel } from "@/components/hud";
@@ -219,23 +219,29 @@ function ProductSimulator({ result }: { result: PricingDecisionResult }) {
   const [selectedType, setSelectedType] = useState("gold_special");
   const [scenarios, setScenarios] = useState<Array<{ listingTypeId: string; netReceivable: number | null; netProfit: number | null; netMarginPercent: number | null; saleFeeAmount: number | null; percentageFee: number | null; fixedFeeAmount: number | null; shippingCostAmount: number | null; buyerFreeShipping: boolean; quoteConfidence: string; missingContext: string | null }>>([]);
   const [isLoading, setIsLoading] = useState(false);
+  const requestId = useRef(0);
   const numericPrice = Number(price);
   const mandatory = numericPrice >= FREE_SHIPPING_THRESHOLD;
+  const effectiveFreeShipping = mandatory || freeShipping;
 
   useEffect(() => {
     if (!Number.isFinite(numericPrice) || numericPrice <= 0) return;
+    const controller = new AbortController();
+    const currentRequest = ++requestId.current;
     const timer = window.setTimeout(async () => {
       setIsLoading(true);
       try {
-        const response = await fetch(`/api/pricing/results/${result.id}/simulate`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ price: numericPrice, buyerFreeShipping: mandatory || freeShipping }) });
+        const response = await fetch(`/api/pricing/results/${result.id}/simulate`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ price: numericPrice, buyerFreeShipping: effectiveFreeShipping }), signal: controller.signal });
         const data = await response.json().catch(() => null);
-        if (response.ok && data?.scenarios) setScenarios(data.scenarios);
+        if (currentRequest === requestId.current && response.ok && data?.scenarios) setScenarios(data.scenarios);
+      } catch (error) {
+        if ((error as Error).name !== "AbortError") throw error;
       } finally {
-        setIsLoading(false);
+        if (currentRequest === requestId.current) setIsLoading(false);
       }
-    }, 350);
-    return () => window.clearTimeout(timer);
-  }, [freeShipping, mandatory, numericPrice, result.id]);
+    }, 550);
+    return () => { window.clearTimeout(timer); controller.abort(); };
+  }, [numericPrice, result.id]);
 
   const selectedScenario = scenarios.find((scenario) => scenario.listingTypeId === selectedType) || scenarios[0];
   const alternateScenario = scenarios.find((scenario) => scenario.listingTypeId !== selectedScenario?.listingTypeId);
@@ -245,12 +251,12 @@ function ProductSimulator({ result }: { result: PricingDecisionResult }) {
     <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
       <div className="rounded-md border px-3 py-2" style={{ borderColor: "var(--line)" }}><Value label="Seu custo" value={money(result.cost)} strong /></div>
       <label className="text-xs font-medium" style={{ color: "var(--muted)" }}>Preço de venda<Input className="mt-1 h-9 w-full tabular-nums" inputMode="decimal" value={price} onChange={(event) => setPrice(event.target.value)} /></label>
-      <label className="text-xs font-medium" style={{ color: "var(--muted)" }}>Frete para comprador<select className="mt-1 h-9 w-full rounded-md border bg-transparent px-2 text-sm" style={{ borderColor: "var(--line)", color: "var(--ink)" }} value={mandatory ? "free" : freeShipping ? "free" : "paid"} disabled={mandatory} onChange={(event) => setFreeShipping(event.target.value === "free")}><option value="paid">Pago pelo comprador</option><option value="free">Frete grátis</option></select>{mandatory && <span className="mt-1 block text-xs" style={{ color: "var(--warn)" }}>Obrigatório neste preço.</span>}</label>
+      <label className="text-xs font-medium" style={{ color: "var(--muted)" }}>Frete para comprador<select className="mt-1 h-9 w-full rounded-md border bg-transparent px-2 text-sm" style={{ borderColor: "var(--line)", color: "var(--ink)" }} value={mandatory ? "free" : freeShipping ? "free" : "paid"} disabled={mandatory} onChange={(event) => setFreeShipping(event.target.value === "free")}><option value="paid">Pago pelo comprador</option><option value="free">Frete grátis</option></select><span className="mt-1 block text-xs" style={{ color: mandatory ? "var(--warn)" : "var(--muted)" }}>{mandatory ? "Obrigatório neste preço." : "A tarifa de Envios é cobrada do vendedor nos dois casos."}</span></label>
     </div>
     <div className="mt-4"><p className="text-xs font-medium" style={{ color: "var(--muted)" }}>Tipo de anúncio</p><div className="mt-1 flex h-10 w-full max-w-sm rounded-md border p-0.5" style={{ borderColor: "var(--line)" }}><button type="button" onClick={() => setSelectedType("gold_special")} className="flex-1 rounded px-3 text-sm font-semibold" style={{ background: selectedType === "gold_special" ? "var(--ink)" : "transparent", color: selectedType === "gold_special" ? "var(--panel)" : "var(--muted)" }}>Clássico</button><button type="button" onClick={() => setSelectedType("gold_pro")} className="flex-1 rounded px-3 text-sm font-semibold" style={{ background: selectedType === "gold_pro" ? "var(--ink)" : "transparent", color: selectedType === "gold_pro" ? "var(--panel)" : "var(--muted)" }}>Premium</button></div></div>
-    {isLoading && <p className="mt-4 text-sm" style={{ color: "var(--muted)" }}>Cotando no Mercado Livre...</p>}
-    {selectedScenario && <div className="mt-4 border p-4" style={{ borderColor: "var(--ok)" }}><div className="flex flex-wrap items-center justify-between gap-2"><div className="flex items-center gap-2"><Chip tone={listingTypePresentation(selectedScenario.listingTypeId).tone}>{listingTypePresentation(selectedScenario.listingTypeId).label}</Chip><span className="text-sm" style={{ color: "var(--muted)" }}>{selectedScenario.buyerFreeShipping ? "Frete grátis" : "Frete pago pelo comprador"}</span></div><span className="text-xs" style={{ color: "var(--muted)" }}>{selectedScenario.quoteConfidence === "table" ? "Tabela ML" : selectedScenario.quoteConfidence === "official" ? "Cotação oficial" : "Cotação incompleta"}</span></div>{selectedScenario.netProfit != null ? <div className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-4"><Value label="Custo para vender no ML" value={feeLabel(selectedScenario.saleFeeAmount, selectedScenario.percentageFee)} /><Value label="Seu custo de envio" value={money(selectedScenario.shippingCostAmount)} /><Value label="Você recebe após ML" value={money(selectedScenario.netReceivable)} strong /><Value label="Lucro líquido / margem" value={`${money(selectedScenario.netProfit)} · ${percent(selectedScenario.netMarginPercent)}`} tone={profitTone(selectedScenario.netProfit)} strong /></div> : <p className="mt-3 text-sm" style={{ color: "var(--warn)" }}>{selectedScenario.missingContext || "Não foi possível cotar este anúncio."}</p>}</div>}
-    {alternateScenario?.netProfit != null && <button type="button" className="mt-3 flex w-full items-center justify-between rounded-md border px-3 py-2 text-left" style={{ borderColor: "var(--line)" }} onClick={() => setSelectedType(alternateScenario.listingTypeId)}><span className="text-sm" style={{ color: "var(--muted)" }}>Comparar com {listingTypePresentation(alternateScenario.listingTypeId).label}</span><span className="tabular-nums text-sm font-semibold" style={{ color: profitTone(alternateScenario.netProfit) }}>{money(alternateScenario.netProfit)} · {percent(alternateScenario.netMarginPercent)}</span></button>}
+    {isLoading && <p className="mt-4 text-sm" style={{ color: "var(--muted)" }}>Atualizando comissão para este preço...</p>}
+    {selectedScenario && <div className="mt-4 border p-4" style={{ borderColor: "var(--ok)" }}><div className="flex flex-wrap items-center justify-between gap-2"><div className="flex items-center gap-2"><Chip tone={listingTypePresentation(selectedScenario.listingTypeId).tone}>{listingTypePresentation(selectedScenario.listingTypeId).label}</Chip><span className="text-sm" style={{ color: "var(--muted)" }}>{effectiveFreeShipping ? "Frete grátis para o comprador" : "Frete pago pelo comprador"}</span></div><span className="text-xs" style={{ color: "var(--muted)" }}>{selectedScenario.quoteConfidence === "table" ? "Tabela de Envios ML" : selectedScenario.quoteConfidence === "official" ? "Cotação oficial" : "Cotação incompleta"}</span></div>{selectedScenario.netProfit != null ? <div className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-5"><Value label="Comissão ML" value={feeLabel(selectedScenario.saleFeeAmount, selectedScenario.percentageFee, selectedScenario.fixedFeeAmount)} /><Value label="Custo dos Envios ML" value={money(selectedScenario.shippingCostAmount)} /><Value label="Você recebe" value={money(selectedScenario.netReceivable)} strong /><Value label="Lucro líquido" value={money(selectedScenario.netProfit)} tone={profitTone(selectedScenario.netProfit)} strong /><Value label="Margem" value={percent(selectedScenario.netMarginPercent)} tone={profitTone(selectedScenario.netProfit)} strong /></div> : <p className="mt-3 text-sm" style={{ color: "var(--warn)" }}>{selectedScenario.missingContext || "Não foi possível cotar este anúncio."}</p>}</div>}
+    {alternateScenario?.netProfit != null && <button type="button" className="mt-3 flex w-full items-center justify-between rounded-md border px-3 py-2 text-left" style={{ borderColor: "var(--line)" }} onClick={() => setSelectedType(alternateScenario.listingTypeId)}><span className="text-sm" style={{ color: "var(--muted)" }}>Ver {listingTypePresentation(alternateScenario.listingTypeId).label}</span><span className="tabular-nums text-sm font-semibold" style={{ color: profitTone(alternateScenario.netProfit) }}>{money(alternateScenario.netProfit)} · {percent(alternateScenario.netMarginPercent)}</span></button>}
   </div>;
 }
 

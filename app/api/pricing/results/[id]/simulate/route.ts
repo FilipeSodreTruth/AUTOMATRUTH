@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { evaluateMlPriceScenario, type MlScenarioDimensions } from "@/lib/ml-pricing-scenarios";
+import { evaluateMlPriceScenarios, type MlScenarioDimensions } from "@/lib/ml-pricing-scenarios";
 import { fromJsonString } from "@/lib/json";
 import { parseBrazilianNumber } from "@/lib/utils";
 import { getSessionUser } from "@/lib/session";
@@ -15,11 +15,11 @@ function dimension(raw: Record<string, unknown>, keys: string[]) {
 }
 
 function dimensions(raw: Record<string, unknown>): MlScenarioDimensions | null {
-  const heightCm = dimension(raw, ["Altura", "Altura (cm)", "Altura cm"]);
-  const widthCm = dimension(raw, ["Largura", "Largura (cm)", "Largura cm"]);
-  const lengthCm = dimension(raw, ["Comprimento", "Comprimento (cm)", "Comprimento cm", "Profundidade", "Profundidade (cm)", "Profundidade cm"]);
-  const explicitWeightG = dimension(raw, ["Peso (g)", "Peso g"]);
-  const weightKg = dimension(raw, ["PesoBruto", "PesoLiquido", "Peso"]);
+  const heightCm = dimension(raw, ["Altura", "Altura (cm)", "Altura cm", "Altura do Produto Embalado(cm)", "Altura do Produto"]);
+  const widthCm = dimension(raw, ["Largura", "Largura (cm)", "Largura cm", "Largura do Produto Embalado(cm)", "Largura do produto"]);
+  const lengthCm = dimension(raw, ["Comprimento", "Comprimento (cm)", "Comprimento cm", "Profundidade", "Profundidade (cm)", "Profundidade cm", "Profundidade do produto Embalado(cm)", "Profundidade do produto"]);
+  const explicitWeightG = dimension(raw, ["Peso (g)", "Peso g", "Peso padrão (g)", "Peso padrao g"]);
+  const weightKg = dimension(raw, ["PesoBruto", "PesoLiquido", "Peso", "Peso bruto (Kg)", "Peso líquido (Kg)"]);
   const weightG = explicitWeightG || (weightKg ? Math.round(weightKg * 1000) : null);
   return heightCm && widthCm && lengthCm && weightG ? { heightCm, widthCm, lengthCm, weightG } : null;
 }
@@ -37,6 +37,6 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
   const raw = fromJsonString<Record<string, unknown>>(result.productReview?.rawSpreadsheetData || result.rawInput, {});
   const buyerFreeShipping = Boolean(body?.buyerFreeShipping) || price >= 79.9;
   const common = { categoryId: result.categoryId, price, cost: result.cost, taxPercent: result.taxPercent || 0, extraPercent: result.extraPercent || 0, extraFixedFee: result.extraFixedFee || 0, buyerFreeShipping, dimensions: dimensions(raw), logistics: { mode: "me2" as const, logisticType: "drop_off" } };
-  const scenarios = await Promise.all((["gold_special", "gold_pro"] as const).map((listingTypeId) => evaluateMlPriceScenario({ ...common, listingTypeId })));
+  const scenarios = await evaluateMlPriceScenarios(common);
   return NextResponse.json({ ok: true, scenarios });
 }

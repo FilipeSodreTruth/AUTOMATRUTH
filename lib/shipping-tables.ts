@@ -117,10 +117,10 @@ const REPUTATION_TABLE: Record<SellerReputation, readonly (readonly number[])[]>
 /**
  * Returns the shipping cost the seller pays to Mercado Livre (Mercado Envios).
  *
- * For products priced >= R$79, free shipping is mandatory for the buyer and
- * the seller absorbs this cost. For products < R$79, this cost applies only
- * when the seller chooses to offer free shipping. Pass productPrice = 0 to
- * force the cheapest column.
+ * This is the Mercado Livre "Custo dos Envios" charged to the seller for
+ * Coleta, Agencias and Full sales. It is charged even when the buyer pays
+ * the delivery at checkout; buyer free shipping changes the buyer experience,
+ * not this seller tariff. Products below R$19 are capped at half their price.
  */
 export function lookupShippingCost(
   weightKg: number,
@@ -132,7 +132,8 @@ export function lookupShippingCost(
   const priceIdx = PRICE_UPPER.findIndex((upper) => productPrice <= upper);
   const row = table[weightIdx === -1 ? table.length - 1 : weightIdx];
   if (!row) return 0;
-  return row[priceIdx === -1 ? row.length - 1 : priceIdx] ?? 0;
+  const tableCost = row[priceIdx === -1 ? row.length - 1 : priceIdx] ?? 0;
+  return productPrice < 19 ? Math.min(tableCost, productPrice / 2) : tableCost;
 }
 
 export function parseSellerReputation(value: unknown): SellerReputation {
