@@ -55,6 +55,25 @@ export async function POST(request: Request) {
     }
   });
 
+  if (result.productReviewId) {
+    await prisma.productReview.update({
+      where: { id: result.productReviewId },
+      data: {
+        ...(result.suggestedPrice !== null && result.suggestedPrice !== undefined
+          ? { mlSuggestedPrice: result.suggestedPrice }
+          : {}),
+        mlCompetitorAverage: competitorAverage,
+        ...(result.shippingCostAmount !== null && result.shippingCostAmount !== undefined
+          ? { mlShippingCost: result.shippingCostAmount }
+          : {}),
+        ...(result.marketplaceFeePercent !== null && result.marketplaceFeePercent !== undefined
+          ? { mlFeePercent: result.marketplaceFeePercent }
+          : {}),
+        mlPricedAt: now
+      }
+    });
+  }
+
   return NextResponse.json({ ok: true, result: updated });
 }
 
