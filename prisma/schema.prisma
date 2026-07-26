@@ -218,6 +218,8 @@ model ProductReview {
   mlShippingCost     Float?
   mlFeePercent       Float?
   mlPricedAt         DateTime?
+  // Tipo de anuncio escolhido para novas rodadas de precificacao ML.
+  pricingListingTypeId String?
   blingExportedAt    DateTime?
   blingProductId     String?
   blingExportAction  String?
@@ -483,6 +485,33 @@ model PricingProductResult {
   pricingRun            PricingRun            @relation(fields: [pricingRunId], references: [id], onDelete: Cascade)
   productReview         ProductReview?        @relation(fields: [productReviewId], references: [id], onDelete: SetNull)
   competitors           PricingCompetitor[]
+  scenarios             PricingListingScenario[]
+}
+
+model PricingListingScenario {
+  id                     String               @id @default(cuid())
+  pricingProductResultId String
+  listingTypeId          String
+  suggestedPrice         Float?
+  marketplaceFeePercent  Float?
+  marketplaceFeeAmount   Float?
+  fixedFeeAmount         Float?
+  shippingCostAmount     Float?
+  taxAmount              Float?
+  extraFeeAmount         Float?
+  netReceivable          Float?
+  netProfit              Float?
+  netMarginPercent       Float?
+  logisticType           String?
+  shippingMode           String?
+  buyerShippingStatus    String?
+  quoteConfidence        String
+  missingContext         String?
+  createdAt              DateTime             @default(now())
+  pricingProductResult   PricingProductResult @relation(fields: [pricingProductResultId], references: [id], onDelete: Cascade)
+
+  @@unique([pricingProductResultId, listingTypeId])
+  @@index([pricingProductResultId])
 }
 
 model PricingCompetitor {
