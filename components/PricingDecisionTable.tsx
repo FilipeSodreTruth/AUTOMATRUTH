@@ -76,9 +76,24 @@ export function filterPricingDecisions(
 ): PricingDecisionRow[] {
   const normalizedQuery = query.trim().toLocaleLowerCase();
   return results
-    .map((result) => ({ result, decision: toPricingDecision(result) }))
+    .map((result) => ({ result, decision: toPricingDecision(decisionInput(result)) }))
     .filter((row) => matchesFilter(row.decision, filter))
     .filter(({ result }) => !normalizedQuery || `${result.productName} ${result.sku || ""}`.toLocaleLowerCase().includes(normalizedQuery));
+}
+
+function decisionInput(result: PricingDecisionResult): PricingDecisionInput {
+  if (!hasUnsafeSavedScenario(result)) return result;
+  return {
+    ...result,
+    status: "error",
+    error: "Preço salvo abaixo da margem alvo; gere uma nova precificação."
+  };
+}
+
+function hasUnsafeSavedScenario(result: PricingDecisionResult) {
+  if (!result.scenarios?.length || result.suggestedPrice === null || result.desiredMarginPercent === null) return false;
+  const scenario = result.scenarios.find((item) => item.listingTypeId === result.listingTypeId && item.suggestedPrice === result.suggestedPrice);
+  return !scenario || scenario.quoteConfidence === "unavailable" || scenario.netMarginPercent === null || scenario.netMarginPercent < result.desiredMarginPercent;
 }
 
 export function PricingDecisionTable({ results }: { results: PricingDecisionResult[] }) {

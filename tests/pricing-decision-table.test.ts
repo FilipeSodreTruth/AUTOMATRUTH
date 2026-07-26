@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buyerFreeShipping, commissionAmount, filterPricingDecisions, listingTypePresentation } from "@/components/PricingDecisionTable";
+import { buyerFreeShipping, commissionAmount, filterPricingDecisions, listingTypePresentation, type PricingDecisionResult } from "@/components/PricingDecisionTable";
 
 const readyResult = {
   id: "ready",
@@ -14,8 +14,18 @@ const readyResult = {
   competitorAverage: 155,
   competitorCount: 3,
   desiredMarginPercent: 23,
-  competitivenessStatus: "competitivo"
-};
+  competitivenessStatus: "competitivo",
+  categoryName: null,
+  categoryId: "MLB123",
+  currentPrice: null,
+  competitorMin: null,
+  competitorMax: null,
+  marketplaceFeePercent: 12,
+  fixedFeeAmount: 0,
+  buyerFreeShipping: false,
+  listingTypeId: "gold_special",
+  competitors: []
+} satisfies PricingDecisionResult;
 
 const noCompetitorResult = {
   ...readyResult,
@@ -40,6 +50,33 @@ describe("filterPricingDecisions", () => {
     const rows = filterPricingDecisions([readyResult, noCompetitorResult], "all", "ban-02");
 
     expect(rows.map((row) => row.result.id)).toEqual(["missing-market"]);
+  });
+
+  it("marca como erro uma recomendacao antiga cujo cenario salvo ficou abaixo da margem alvo", () => {
+    const rows = filterPricingDecisions([{
+      ...readyResult,
+      id: "stale-negative-margin",
+      listingTypeId: "gold_special",
+      desiredMarginPercent: 10,
+      scenarios: [{
+        listingTypeId: "gold_special",
+        suggestedPrice: 150,
+        marketplaceFeePercent: 12,
+        marketplaceFeeAmount: 18,
+        fixedFeeAmount: 0,
+        shippingCostAmount: 10,
+        taxAmount: 0,
+        extraFeeAmount: 0,
+        netReceivable: 122,
+        netProfit: -1,
+        netMarginPercent: -0.67,
+        buyerShippingStatus: "paid_by_buyer",
+        quoteConfidence: "table",
+        missingContext: null
+      }]
+    }], "all", "");
+
+    expect(rows[0].decision.status).toBe("Erro");
   });
 });
 

@@ -160,7 +160,17 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
             shippingCostAmount: selectedScenario.shippingCostAmount,
             buyerFreeShipping: selectedScenario.buyerFreeShipping,
             listingTypeId: selectedScenario.listingTypeId
-          } : result;
+          } : {
+            ...result,
+            suggestedPrice: null,
+            marketplaceFeePercent: null,
+            marketplaceFeeAmount: null,
+            fixedFeeAmount: null,
+            shippingCostAmount: null,
+            buyerFreeShipping: false,
+            error: selectedScenario?.missingContext || "Cotação ML incompleta: não foi possível garantir a margem alvo.",
+            status: "error" as const
+          };
           await prisma.pricingProductResult.create({
             data: {
               pricingRunId: run.id,
@@ -192,8 +202,8 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
               listingTypeId: persistedResult.listingTypeId,
               rawInput: result.rawInput,
               rawMarketplaceFee: result.rawMarketplaceFee,
-              error: result.error,
-              status: result.status,
+              error: persistedResult.error,
+              status: persistedResult.status,
               scenarios: {
                 create: scenarioInputs.map((scenario) => ({
                   listingTypeId: scenario.listingTypeId,

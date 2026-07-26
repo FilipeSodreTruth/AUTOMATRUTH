@@ -23,6 +23,9 @@ vi.mock("@/lib/prisma", () => ({
 const { calculatePricingForRow } = vi.hoisted(() => ({ calculatePricingForRow: vi.fn() }));
 vi.mock("@/lib/pricing-engine", () => ({ calculatePricingForRow }));
 
+const { calculateMlPricingScenario } = vi.hoisted(() => ({ calculateMlPricingScenario: vi.fn() }));
+vi.mock("@/lib/ml-pricing-scenarios", () => ({ calculateMlPricingScenario }));
+
 const { getActiveCompetitorSelections } = vi.hoisted(() => ({ getActiveCompetitorSelections: vi.fn() }));
 vi.mock("@/lib/pricing-competitor-set", () => ({ getActiveCompetitorSelections }));
 
@@ -42,7 +45,7 @@ const produto = {
 };
 
 const resultadoOk = {
-  sku: "SKU1", productName: "Produto 1", cost: 50, currentPrice: 100, suggestedPrice: 120,
+  sku: "SKU1", productName: "Produto 1", categoryId: "MLB123", cost: 50, currentPrice: 100, suggestedPrice: 120,
   competitorAverage: 110, competitorMin: 100, competitorMax: 130, competitorCount: 1,
   marketplaceFeePercent: 12, marketplaceFeeAmount: 14, fixedFeeAmount: 5, shippingCostAmount: 20,
   taxPercent: 0, extraFixedFee: 0, extraPercent: 0, desiredMarginPercent: 20,
@@ -64,6 +67,23 @@ beforeEach(() => {
   pricingProductResultCreate.mockReset();
   productReviewUpdate.mockReset();
   calculatePricingForRow.mockReset();
+  calculateMlPricingScenario.mockReset();
+  calculateMlPricingScenario.mockImplementation(async (input: { listingTypeId: "gold_special" | "gold_pro" }) => ({
+    listingTypeId: input.listingTypeId,
+    suggestedPrice: input.listingTypeId === "gold_special" ? 120 : 130,
+    saleFeeAmount: input.listingTypeId === "gold_special" ? 14 : 20,
+    percentageFee: input.listingTypeId === "gold_special" ? 12 : 16,
+    fixedFeeAmount: 5,
+    shippingCostAmount: 20,
+    buyerFreeShipping: true,
+    quoteConfidence: "table",
+    missingContext: null,
+    taxAmount: 0,
+    extraFeeAmount: 0,
+    netReceivable: 86,
+    netProfit: 36,
+    netMarginPercent: 30
+  }));
   getActiveCompetitorSelections.mockReset();
   getActiveCompetitorSelections.mockResolvedValue([]);
 });
@@ -235,6 +255,28 @@ describe("POST /api/projects/[id]/generate-ml-prices", () => {
       where: { id: "pr1" },
       data: { mlSuggestedPrice: 120, mlCompetitorAverage: null, mlShippingCost: 20, mlFeePercent: 12, mlPricedAt: expect.any(Date) }
     });
+  });
+
+  it("nao salva o preco legado quando nao ha cotacao completa para garantir a margem", async () => {
+    vi.mocked(getSessionUser).mockResolvedValue(usuario as any);
+    findUnique.mockResolvedValue(projeto);
+    findMany.mockResolvedValue([produto]);
+    pricingRunCreate.mockResolvedValue({ id: "run1" });
+    calculatePricingForRow.mockResolvedValue({ ...resultadoOk, categoryId: undefined });
+    pricingProductResultCreate.mockResolvedValue({ id: "res1" });
+    productReviewUpdate.mockResolvedValue({});
+    pricingRunUpdate.mockResolvedValue({});
+
+    const res = await POST(req({ marginPercent: 10 }), { params: Promise.resolve({ id: "proj1" }) });
+    const data = await res.json();
+
+    expect(pricingProductResultCreate).toHaveBeenCalledWith(expect.objectContaining({
+      data: expect.objectContaining({ suggestedPrice: null, status: "error" })
+    }));
+    expect(productReviewUpdate).toHaveBeenCalledWith(expect.objectContaining({
+      data: expect.objectContaining({ mlSuggestedPrice: null, mlShippingCost: null, mlFeePercent: null })
+    }));
+    expect(data).toMatchObject({ priced: 0, failed: 1 });
   });
 
   it("produto sem custo valido e pulado (skipped), sem chamar calculatePricingForRow", async () => {
