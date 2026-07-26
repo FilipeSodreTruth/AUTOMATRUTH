@@ -15,4 +15,8 @@ describe("withProductionPoolDefaults", () => {
 
     expect(withProductionPoolDefaults(input, false)).toBe(input);
   });
+
+  it("nao cria uma URL quando o build ainda nao recebeu a configuracao do banco", () => {
+    expect(withProductionPoolDefaults(undefined, true)).toBeUndefined();
+  });
 });
