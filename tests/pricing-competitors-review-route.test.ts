@@ -89,4 +89,32 @@ describe("POST /api/pricing/competitors/review", () => {
     expect(response.status).toBe(200);
     expect(productReviewUpdate).not.toHaveBeenCalled();
   });
+
+  it.each([
+    {
+      suggestedPrice: null,
+      shippingCostAmount: null,
+      marketplaceFeePercent: null
+    },
+    {}
+  ])("revisao sem preco, frete ou taxa novos preserva esses campos no ProductReview", async (pricingFields) => {
+    pricingProductResultFindUnique.mockResolvedValue({
+      id: "r1",
+      productReviewId: "pr1",
+      currentPrice: 120,
+      competitors: [{ id: "c1", price: 100 }],
+      ...pricingFields
+    });
+
+    const response = await POST(request({ productResultId: "r1", validCompetitorIds: ["c1"] }));
+
+    expect(response.status).toBe(200);
+    expect(productReviewUpdate).toHaveBeenCalledWith({
+      where: { id: "pr1" },
+      data: {
+        mlCompetitorAverage: 100,
+        mlPricedAt: expect.any(Date)
+      }
+    });
+  });
 });
