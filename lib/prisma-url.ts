@@ -11,6 +11,9 @@ export function withProductionPoolDefaults(databaseUrl: string | undefined, isPr
   if (!url.searchParams.has("pool_timeout")) {
     url.searchParams.set("pool_timeout", String(DEFAULT_PRODUCTION_POOL_TIMEOUT_SECONDS));
   }
+  if (!url.searchParams.has("sslmode")) {
+    url.searchParams.set("sslmode", "require");
+  }
 
   return url.toString();
 }

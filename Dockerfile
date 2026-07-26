@@ -18,4 +18,4 @@ EXPOSE 3000
 # Aplica migrations antes de subir. O pooler do Supabase pode recusar uma
 # conexao durante restart/rollout; retentamos para nao derrubar o app por uma
 # falha transitória, sem iniciar com schema pendente.
-CMD ["sh", "-c", "attempt=1; until npx prisma migrate deploy; do if [ \"$attempt\" -ge 6 ]; then exit 1; fi; attempt=$((attempt + 1)); sleep 10; done; exec npm run start"]
+CMD ["sh", "-c", "case \"$DIRECT_URL\" in *sslmode=*) ;; *\\?*) DIRECT_URL=\"${DIRECT_URL}&sslmode=require\" ;; *) DIRECT_URL=\"${DIRECT_URL}?sslmode=require\" ;; esac; export DIRECT_URL; attempt=1; until npx prisma migrate deploy; do if [ \"$attempt\" -ge 6 ]; then exit 1; fi; attempt=$((attempt + 1)); sleep 10; done; exec npm run start"]

@@ -10,6 +10,7 @@ describe("withProductionPoolDefaults", () => {
 
     expect(result.searchParams.get("connection_limit")).toBe("1");
     expect(result.searchParams.get("pool_timeout")).toBe("30");
+    expect(result.searchParams.get("sslmode")).toBe("require");
   });
 
   it("preserva a URL fora de producao", () => {
