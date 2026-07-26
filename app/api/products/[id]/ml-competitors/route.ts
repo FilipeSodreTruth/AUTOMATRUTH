@@ -1,8 +1,8 @@
 import { NextResponse } from "next/server";
 
 import {
-  getActiveCompetitorSelections,
-  resolvePricingRoot
+  resolvePricingRoot,
+  summarizeCompetitorEligibility
 } from "@/lib/pricing-competitor-set";
 import { canAccessProject } from "@/lib/project-context";
 import { prisma } from "@/lib/prisma";
@@ -16,27 +16,17 @@ export async function GET(_request: Request, context: RouteContext) {
   const access = await loadAccessibleRoot(context);
   if (!access.ok) return access.response;
 
-  const [competitorSet, activeSelections] = await Promise.all([
-    prisma.productMlCompetitorSet.findUnique({
-      where: { rootProductReviewId: access.root.id },
-      include: {
-        selections: {
-          orderBy: [{ isActive: "desc" }, { selectedAt: "asc" }]
-        }
+  const competitorSet = await prisma.productMlCompetitorSet.findUnique({
+    where: { rootProductReviewId: access.root.id },
+    include: {
+      selections: {
+        orderBy: [{ isActive: "desc" }, { selectedAt: "asc" }]
       }
-    }),
-    getActiveCompetitorSelections(access.root.id)
-  ]);
-
-  const capturedPrices = activeSelections
-    .map((selection) => selection.lastCapturedPrice)
-    .filter((price): price is number => typeof price === "number");
-  const hasSuccessfulRefresh = Boolean(
-    competitorSet?.selections.some((selection) =>
-      selection.isActive &&
-      typeof selection.lastCapturedPrice === "number" &&
-      (selection.lastCaptureStatus === "updated" || selection.lastCaptureStatus === "captured")
-    )
+    }
+  });
+  const eligibility = summarizeCompetitorEligibility(
+    competitorSet,
+    competitorSet?.selections || []
   );
 
   return NextResponse.json({
@@ -46,9 +36,9 @@ export async function GET(_request: Request, context: RouteContext) {
     status: competitorSet?.status || "needs_review",
     lastRefreshedAt: competitorSet?.lastRefreshedAt || null,
     version: competitorSet ? latestVersion(competitorSet) : null,
-    hasSuccessfulRefresh,
+    hasSuccessfulRefresh: eligibility.hasSuccessfulRefresh,
     activeCount: competitorSet?.selections.filter((selection) => selection.isActive).length || 0,
-    capturedAverage: average(capturedPrices),
+    capturedAverage: eligibility.capturedAverage,
     selections: competitorSet?.selections || []
   });
 }
@@ -149,10 +139,6 @@ function hasExactKeys(value: Record<string, unknown>, keys: string[]) {
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-
-function average(values: number[]) {
-  return values.length ? values.reduce((sum, value) => sum + value, 0) / values.length : null;
 }
 
 function latestVersion(competitorSet: {

@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import {
   needsCompetitorReview,
+  prioritizeCompetitorProducts,
   updateCompetitorProduct,
   type PricingCompetitorProductSummary
 } from "@/components/PricingCompetitorSetQueue";
@@ -64,5 +65,17 @@ describe("needsCompetitorReview", () => {
 
     expect(updated.competitorSet).toBe(selectedSet);
     expect(needsCompetitorReview(updated)).toBe(false);
+  });
+
+  it("prioriza pendentes sem desmontar o painel persistente dos conjuntos saudaveis", () => {
+    const healthy = summary({ productId: "healthy", productName: "Saudavel" });
+    const pending = summary({
+      productId: "pending",
+      productName: "Pendente",
+      competitorSet: { status: "refreshing" }
+    });
+
+    expect(prioritizeCompetitorProducts([healthy, pending]).map((product) => product.productId))
+      .toEqual(["pending", "healthy"]);
   });
 });

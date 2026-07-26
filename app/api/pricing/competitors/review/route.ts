@@ -1,7 +1,14 @@
 import { NextResponse } from "next/server";
+import { canAccessProject } from "@/lib/project-context";
 import { prisma } from "@/lib/prisma";
+import { getSessionUser, isAdmin } from "@/lib/session";
 
 export async function POST(request: Request) {
+  const user = await getSessionUser();
+  if (!user) {
+    return NextResponse.json({ ok: false, error: "Nao autenticado." }, { status: 401 });
+  }
+
   const payload = await request.json();
   const productResultId = String(payload.productResultId || "");
   const validCompetitorIds = new Set<string>((Array.isArray(payload.validCompetitorIds) ? payload.validCompetitorIds : []).map(String));
@@ -12,9 +19,18 @@ export async function POST(request: Request) {
 
   const result = await prisma.pricingProductResult.findUnique({
     where: { id: productResultId },
-    include: { competitors: true }
+    include: {
+      competitors: true,
+      pricingRun: { include: { project: true } }
+    }
   });
   if (!result) {
+    return NextResponse.json({ ok: false, error: "Resultado de precificacao nao encontrado." }, { status: 404 });
+  }
+  const canReview = result.pricingRun.project
+    ? canAccessProject(user, result.pricingRun.project)
+    : isAdmin(user) || result.pricingRun.userId === user.id;
+  if (!canReview) {
     return NextResponse.json({ ok: false, error: "Resultado de precificacao nao encontrado." }, { status: 404 });
   }
 

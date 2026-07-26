@@ -4,6 +4,7 @@ const {
   productFindFirst,
   productFindUnique,
   competitorSetUpsert,
+  competitorSetFindUnique,
   selectionUpsert,
   selectionFindMany,
   transaction
@@ -11,6 +12,7 @@ const {
   productFindFirst: vi.fn(),
   productFindUnique: vi.fn(),
   competitorSetUpsert: vi.fn(),
+  competitorSetFindUnique: vi.fn(),
   selectionUpsert: vi.fn(),
   selectionFindMany: vi.fn(),
   transaction: vi.fn()
@@ -19,7 +21,10 @@ const {
 vi.mock("@/lib/prisma", () => ({
   prisma: {
     productReview: { findFirst: productFindFirst, findUnique: productFindUnique },
-    productMlCompetitorSet: { upsert: competitorSetUpsert },
+    productMlCompetitorSet: {
+      upsert: competitorSetUpsert,
+      findUnique: competitorSetFindUnique
+    },
     productMlCompetitorSelection: { upsert: selectionUpsert, findMany: selectionFindMany },
     $transaction: transaction
   }
@@ -29,6 +34,7 @@ import {
   fingerprintPricingIdentity,
   getActiveCompetitorSelections,
   resolvePricingRoot,
+  summarizeCompetitorEligibility,
   upsertCuratedCompetitorSelections
 } from "@/lib/pricing-competitor-set";
 
@@ -36,6 +42,7 @@ beforeEach(() => {
   productFindFirst.mockReset();
   productFindUnique.mockReset();
   competitorSetUpsert.mockReset();
+  competitorSetFindUnique.mockReset();
   selectionUpsert.mockReset();
   selectionFindMany.mockReset();
   transaction.mockReset();
@@ -44,6 +51,11 @@ beforeEach(() => {
     productMlCompetitorSet: { upsert: competitorSetUpsert },
     productMlCompetitorSelection: { upsert: selectionUpsert }
   }));
+  competitorSetFindUnique.mockResolvedValue({
+    id: "set-1",
+    status: "active",
+    refreshFlowId: "flow-current"
+  });
 });
 
 describe("pricing competitor sets", () => {
@@ -59,7 +71,14 @@ describe("pricing competitor sets", () => {
     } as any)).resolves.toMatchObject({ id: "parent" });
 
     expect(productFindFirst).toHaveBeenCalledWith({
-      where: { projectId: "p1", sku: "PAI", relationType: { not: "variation" } }
+      where: {
+        projectId: "p1",
+        sku: "PAI",
+        OR: [
+          { relationType: null },
+          { relationType: { not: "variation" } }
+        ]
+      }
     });
   });
 
@@ -159,26 +178,63 @@ describe("pricing competitor sets", () => {
 
   it("exclui precos historicos quando a captura falhou ou a identidade divergiu", async () => {
     selectionFindMany.mockResolvedValue([
-      { id: "s1", mlItemId: "MLB1", isActive: true, lastCapturedPrice: 100, lastCaptureStatus: "updated" },
-      { id: "s2", mlItemId: "MLB2", isActive: true, lastCapturedPrice: 110, lastCaptureStatus: "captured" },
-      { id: "s3", mlItemId: "MLB3", isActive: true, lastCapturedPrice: 120, lastCaptureStatus: "capture_failed" },
-      { id: "s4", mlItemId: "MLB4", isActive: true, lastCapturedPrice: 130, lastCaptureStatus: "identity_mismatch" },
-      { id: "s5", mlItemId: "MLB5", isActive: false, lastCapturedPrice: 140, lastCaptureStatus: "updated" },
-      { id: "s6", mlItemId: "MLB6", isActive: true, lastCapturedPrice: null, lastCaptureStatus: "unavailable" }
+      { id: "s1", mlItemId: "MLB1", isActive: true, lastCapturedPrice: 100, lastCaptureStatus: "updated", lastRefreshFlowId: "flow-current" },
+      { id: "s2", mlItemId: "MLB2", isActive: true, lastCapturedPrice: 110, lastCaptureStatus: "captured", lastRefreshFlowId: "flow-current" },
+      { id: "s3", mlItemId: "MLB3", isActive: true, lastCapturedPrice: 120, lastCaptureStatus: "capture_failed", lastRefreshFlowId: "flow-current" },
+      { id: "s4", mlItemId: "MLB4", isActive: true, lastCapturedPrice: 130, lastCaptureStatus: "updated", lastRefreshFlowId: "flow-old" },
+      { id: "s5", mlItemId: "MLB5", isActive: false, lastCapturedPrice: 140, lastCaptureStatus: "updated", lastRefreshFlowId: "flow-current" },
+      { id: "s6", mlItemId: "MLB6", isActive: true, lastCapturedPrice: null, lastCaptureStatus: "unavailable", lastRefreshFlowId: "flow-current" }
     ]);
 
     await expect(getActiveCompetitorSelections("parent")).resolves.toEqual([
-      expect.objectContaining({ mlItemId: "MLB1", lastCapturedPrice: 100 }),
-      expect.objectContaining({ mlItemId: "MLB2", lastCapturedPrice: 110 })
+      expect.objectContaining({ mlItemId: "MLB1", lastCapturedPrice: 100 })
     ]);
 
     expect(selectionFindMany).toHaveBeenCalledWith(expect.objectContaining({
       where: {
-        competitorSet: { rootProductReviewId: "parent", status: { not: "stale" } },
+        competitorSetId: "set-1",
         isActive: true,
         lastCapturedPrice: { not: null },
-        lastCaptureStatus: { in: ["updated", "captured"] }
+        lastCaptureStatus: "updated",
+        lastRefreshFlowId: "flow-current"
       }
     }));
+  });
+
+  it("nao reutiliza nenhum preco enquanto um refresh novo esta incompleto", async () => {
+    competitorSetFindUnique.mockResolvedValue({
+      id: "set-1",
+      status: "refreshing",
+      refreshFlowId: "flow-new"
+    });
+
+    await expect(getActiveCompetitorSelections("parent")).resolves.toEqual([]);
+    expect(selectionFindMany).not.toHaveBeenCalled();
+  });
+
+  it("agrega somente selecoes atualizadas no mesmo fluxo concluido", () => {
+    const selections = [
+      { id: "new", isActive: true, lastCapturedPrice: 125, lastCaptureStatus: "updated", lastRefreshFlowId: "flow-new" },
+      { id: "old", isActive: true, lastCapturedPrice: 999, lastCaptureStatus: "updated", lastRefreshFlowId: "flow-old" },
+      { id: "captured", isActive: true, lastCapturedPrice: 500, lastCaptureStatus: "captured", lastRefreshFlowId: "flow-new" },
+      { id: "inactive", isActive: false, lastCapturedPrice: 300, lastCaptureStatus: "updated", lastRefreshFlowId: "flow-new" }
+    ];
+
+    expect(summarizeCompetitorEligibility(
+      { status: "active", refreshFlowId: "flow-new" },
+      selections
+    )).toMatchObject({
+      hasSuccessfulRefresh: true,
+      capturedAverage: 125,
+      eligibleSelections: [expect.objectContaining({ id: "new" })]
+    });
+    expect(summarizeCompetitorEligibility(
+      { status: "refreshing", refreshFlowId: "flow-next" },
+      selections
+    )).toMatchObject({
+      hasSuccessfulRefresh: false,
+      capturedAverage: null,
+      eligibleSelections: []
+    });
   });
 });

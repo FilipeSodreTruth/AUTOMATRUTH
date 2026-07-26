@@ -91,6 +91,16 @@ describe("POST /api/projects/[id]/generate-ml-prices", () => {
     expect(pricingRunCreate).toHaveBeenCalledWith(expect.objectContaining({
       data: expect.objectContaining({ projectId: "proj1", userId: "u1", status: "processing" })
     }));
+    expect(findMany).toHaveBeenCalledWith(expect.objectContaining({
+      where: {
+        projectId: "proj1",
+        OR: [
+          { relationType: null },
+          { relationType: { not: "variation" } }
+        ],
+        status: { not: "prohibited" }
+      }
+    }));
     expect(calculatePricingForRow).toHaveBeenCalledWith(expect.any(Object), null, "pr1", {
       curatedCompetitors: [],
       suppressAutomaticCompetitors: true

@@ -7,7 +7,7 @@
   async function init() {
     // Marcador para o app detectar que a extensao esta instalada (e a versao).
     try {
-      document.documentElement.setAttribute("data-truth-capture", "2.1.7");
+      document.documentElement.setAttribute("data-truth-capture", "2.1.8");
     } catch {
       // documentElement indisponivel: ignora
     }
@@ -1513,9 +1513,12 @@
     );
     const attributes = parseCardJsonData(card.getAttribute("data-attributes"));
     const rawData = parseCardJsonData(card.getAttribute("data-raw-data") || card.getAttribute("data-item"));
+    const metadataMlItemId = metadataItemId(card, link, rawData);
+    const permalinkMlItemId = parseMlItemId(permalink);
 
     return {
-      id: parseMlItemId(permalink),
+      id: permalinkMlItemId || metadataMlItemId,
+      ...(metadataMlItemId ? { item_id: metadataMlItemId } : {}),
       title,
       price,
       permalink,
@@ -1575,8 +1578,32 @@
   }
 
   function parseMlItemId(value) {
-    const match = String(value || "").match(/MLB-?(\d+)/i);
+    const text = String(value || "").trim();
+    try {
+      const url = new URL(text);
+      if (/^\/p(?:\/|$)/i.test(url.pathname)) return "";
+      const match = url.pathname.match(/(?:^|\/)MLB-?(\d+)(?:\b|[-/])/i);
+      return match ? `MLB${match[1]}` : "";
+    } catch {
+      // Metadata carrega somente o identificador, nao uma URL.
+    }
+    const match = text.match(/^MLB-?(\d+)$/i);
     return match ? `MLB${match[1]}` : "";
+  }
+
+  function metadataItemId(card, link, rawData) {
+    const candidates = [
+      card.getAttribute("data-item-id"),
+      link?.getAttribute("data-item-id"),
+      rawData?.item_id,
+      rawData?.itemId,
+      rawData?.id
+    ];
+    for (const candidate of candidates) {
+      const itemId = parseMlItemId(candidate);
+      if (itemId) return itemId;
+    }
+    return "";
   }
 
   function cleanText(value) {

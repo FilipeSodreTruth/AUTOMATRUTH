@@ -231,6 +231,23 @@ describe("POST /api/products/[id]/ml-competitors/browser-select", () => {
     }));
   });
 
+  it("rejeita URL de catalogo sem item real e aceita o item vindo de metadata", async () => {
+    const catalogPermalink = "https://www.mercadolivre.com.br/p/MLB123456";
+    const response = await POST(request({
+      flowId: "f1",
+      selections: [
+        { id: "MLB123456", permalink: catalogPermalink },
+        { id: "MLB999", item_id: "MLB789", permalink: catalogPermalink }
+      ]
+    }), context);
+    const persisted = vi.mocked(upsertCuratedCompetitorSelections).mock.calls[0][0].selections;
+
+    expect(response.status).toBe(200);
+    expect(persisted).toEqual([
+      expect.objectContaining({ mlItemId: "MLB789", permalink: catalogPermalink })
+    ]);
+  });
+
   it("limita cada callback aos primeiros 30 ids MLB validos", async () => {
     const selections = Array.from({ length: 32 }, (_value, index) => ({
       id: `MLB${index + 1}`,

@@ -78,49 +78,102 @@ export async function POST(request: Request, context: RouteContext) {
     );
   }
 
-  const selection = await prisma.productMlCompetitorSelection.findFirst({
-    where: {
-      mlItemId: body.mlItemId,
-      isActive: true,
-      competitorSet: { rootProductReviewId: product.id }
-    },
-    select: { id: true, competitorSetId: true }
+  const capturedAt = new Date();
+  const refreshResult = await prisma.$transaction(async (tx) => {
+    const selection = await tx.productMlCompetitorSelection.findFirst({
+      where: {
+        mlItemId: body.mlItemId,
+        refreshFlowId: body.flowId,
+        competitorSet: {
+          rootProductReviewId: product.id,
+          refreshFlowId: body.flowId
+        }
+      },
+      select: {
+        id: true,
+        competitorSetId: true,
+        lastRefreshFlowId: true,
+        competitorSet: {
+          select: {
+            id: true,
+            refreshFlowId: true,
+            refreshExpectedCount: true,
+            refreshCompletedCount: true
+          }
+        }
+      }
+    });
+    if (!selection) return null;
+
+    const selectionData = {
+      lastCapturedAt: capturedAt,
+      lastCaptureStatus: body.captureStatus,
+      lastRefreshFlowId: body.flowId,
+      rawData: body.rawData,
+      ...(preservesExistingPrice(body.captureStatus)
+        ? {}
+        : { lastCapturedPrice: body.captureStatus === "updated" ? body.price : null })
+    };
+    const applied = await tx.productMlCompetitorSelection.updateMany({
+      where: {
+        id: selection.id,
+        refreshFlowId: body.flowId,
+        OR: [
+          { lastRefreshFlowId: null },
+          { lastRefreshFlowId: { not: body.flowId } }
+        ]
+      },
+      data: selectionData
+    });
+
+    if (!applied.count) {
+      return {
+        completed: selection.competitorSet.refreshCompletedCount >= selection.competitorSet.refreshExpectedCount
+      };
+    }
+
+    const progress = await tx.productMlCompetitorSet.update({
+      where: { id: selection.competitorSetId, refreshFlowId: body.flowId },
+      data: { refreshCompletedCount: { increment: 1 } }
+    });
+    const completed = (
+      progress.refreshExpectedCount > 0 &&
+      progress.refreshCompletedCount >= progress.refreshExpectedCount
+    );
+    if (!completed) return { completed: false };
+
+    const eligibleCount = await tx.productMlCompetitorSelection.count({
+      where: {
+        competitorSetId: selection.competitorSetId,
+        isActive: true,
+        lastCapturedPrice: { gt: 0 },
+        lastCaptureStatus: "updated",
+        lastRefreshFlowId: body.flowId
+      }
+    });
+    await tx.productMlCompetitorSet.update({
+      where: { id: selection.competitorSetId, refreshFlowId: body.flowId },
+      data: {
+        status: eligibleCount > 0 ? "active" : "stale",
+        lastRefreshedAt: capturedAt
+      }
+    });
+    return { completed: true };
   });
-  if (!selection) {
+
+  if (!refreshResult) {
     return NextResponse.json(
-      { ok: false, error: "Concorrente ativo nao encontrado neste conjunto." },
+      { ok: false, error: "Concorrente nao pertence ao refresh ativo deste conjunto." },
       { status: 404 }
     );
   }
-
-  const capturedAt = new Date();
-  const selectionData = {
-    lastCapturedAt: capturedAt,
-    lastCaptureStatus: body.captureStatus,
-    rawData: body.rawData,
-    ...(preservesExistingPrice(body.captureStatus)
-      ? {}
-      : { lastCapturedPrice: body.captureStatus === "updated" ? body.price : null })
-  };
-  const updates: Promise<unknown>[] = [
-    prisma.productMlCompetitorSelection.update({
-      where: { id: selection.id },
-      data: selectionData
-    })
-  ];
-  updates.push(prisma.productMlCompetitorSet.update({
-    where: { id: selection.competitorSetId },
-    data: body.captureStatus === "updated"
-      ? { lastRefreshedAt: capturedAt, status: "active" }
-      : { status: "stale" }
-  }));
-  await Promise.all(updates);
 
   return NextResponse.json({
     ok: true,
     rootProductId: product.id,
     mlItemId: body.mlItemId,
-    status: body.captureStatus
+    status: body.captureStatus,
+    completed: refreshResult.completed
   });
 }
 

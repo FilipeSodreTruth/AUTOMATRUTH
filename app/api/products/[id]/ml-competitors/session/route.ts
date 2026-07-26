@@ -69,20 +69,40 @@ export async function POST(request: Request, context: RouteContext) {
         isActive: true,
         permalink: { not: null }
       },
-      select: { mlItemId: true, permalink: true },
+      select: { id: true, competitorSetId: true, mlItemId: true, permalink: true },
       orderBy: { selectedAt: "asc" }
     });
-    const selections = savedSelections
-      .filter((selection): selection is { mlItemId: string; permalink: string } =>
+    const refreshSelections = savedSelections
+      .filter((selection): selection is typeof selection & { permalink: string } =>
         isSafeMercadoLivrePermalink(selection.permalink)
-      )
-      .map(({ mlItemId, permalink }) => ({ mlItemId, permalink }));
-    if (!selections.length) {
+      );
+    if (!refreshSelections.length) {
       return NextResponse.json(
         { ok: false, error: "Nenhum concorrente ativo para atualizar." },
         { status: 409 }
       );
     }
+    const competitorSetId = refreshSelections[0].competitorSetId;
+    const targetedSelections = refreshSelections.filter(
+      (selection) => selection.competitorSetId === competitorSetId
+    );
+    const targetedIds = targetedSelections.map((selection) => selection.id);
+    await prisma.$transaction([
+      prisma.productMlCompetitorSet.update({
+        where: { id: competitorSetId },
+        data: {
+          status: "refreshing",
+          refreshFlowId: flowId,
+          refreshExpectedCount: targetedSelections.length,
+          refreshCompletedCount: 0
+        }
+      }),
+      prisma.productMlCompetitorSelection.updateMany({
+        where: { id: { in: targetedIds } },
+        data: { refreshFlowId: flowId }
+      })
+    ]);
+    const selections = targetedSelections.map(({ mlItemId, permalink }) => ({ mlItemId, permalink }));
     searchUrl = withExtensionHash(selections[0].permalink, "tmMlCompetitorRefreshInit", {
       ...extensionState,
       selections

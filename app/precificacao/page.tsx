@@ -13,6 +13,7 @@ import { PricingResetButton } from "@/components/PricingResetButton";
 import { Kicker, Panel, StatTile } from "@/components/hud";
 import { redirect } from "next/navigation";
 import { getCurrentProject } from "@/lib/project-context";
+import { toCompetitorSummary } from "@/lib/pricing-competitor-view";
 import { money, shortDate } from "@/lib/utils";
 import { prisma } from "@/lib/prisma";
 import { getSessionUser, isAdmin } from "@/lib/session";
@@ -54,6 +55,9 @@ export default async function PricingPage() {
           competitorSetAsRoot: {
             select: {
               status: true,
+              refreshFlowId: true,
+              refreshExpectedCount: true,
+              refreshCompletedCount: true,
               lastRefreshedAt: true,
               updatedAt: true,
               selections: {
@@ -70,6 +74,8 @@ export default async function PricingPage() {
                   lastCapturedPrice: true,
                   lastCapturedAt: true,
                   lastCaptureStatus: true,
+                  refreshFlowId: true,
+                  lastRefreshFlowId: true,
                   updatedAt: true
                 }
               }
@@ -148,78 +154,6 @@ export default async function PricingPage() {
 
 function average(values: number[]) {
   return values.length ? values.reduce((sum, value) => sum + value, 0) / values.length : null;
-}
-
-type CompetitorQueueProduct = {
-  id: string;
-  originalName: string;
-  sku: string | null;
-  competitorSetAsRoot: {
-    status: string;
-    lastRefreshedAt: Date | null;
-    updatedAt: Date;
-    selections: Array<{
-      id: string;
-      mlItemId: string;
-      sellerId: string | null;
-      catalogProductId: string | null;
-      title: string | null;
-      permalink: string | null;
-      imageUrl: string | null;
-      isActive: boolean;
-      lastCapturedPrice: number | null;
-      lastCapturedAt: Date | null;
-      lastCaptureStatus: string;
-      updatedAt: Date;
-    }>;
-  } | null;
-};
-
-function toCompetitorSummary(product: CompetitorQueueProduct): PricingCompetitorProductSummary {
-  const competitorSet = product.competitorSetAsRoot;
-  const selections = competitorSet?.selections || [];
-  const activeSelections = selections.filter((selection) => selection.isActive);
-  const capturedPrices = activeSelections
-    .map((selection) => selection.lastCapturedPrice)
-    .filter((price): price is number => typeof price === "number");
-  const productName = product.originalName.trim() || product.sku?.trim() || "Produto";
-
-  return {
-    productId: product.id,
-    productName,
-    hasSuccessfulRefresh: Boolean(
-      activeSelections.some((selection) =>
-        (selection.lastCaptureStatus === "updated" || selection.lastCaptureStatus === "captured") &&
-        typeof selection.lastCapturedPrice === "number"
-      )
-    ),
-    competitorSet: {
-      rootProductId: product.id,
-      rootProductName: productName,
-      status: competitorSet?.status || "needs_review",
-      lastRefreshedAt: competitorSet?.lastRefreshedAt?.toISOString() || null,
-      version: competitorSet ? latestCompetitorVersion(competitorSet) : null,
-      hasSuccessfulRefresh: Boolean(
-        activeSelections.some((selection) =>
-          (selection.lastCaptureStatus === "updated" || selection.lastCaptureStatus === "captured") &&
-          typeof selection.lastCapturedPrice === "number"
-        )
-      ),
-      activeCount: activeSelections.length,
-      capturedAverage: average(capturedPrices),
-      selections: selections.map((selection) => ({
-        ...selection,
-        lastCapturedAt: selection.lastCapturedAt?.toISOString() || null
-      }))
-    }
-  };
-}
-
-function latestCompetitorVersion(competitorSet: NonNullable<CompetitorQueueProduct["competitorSetAsRoot"]>) {
-  return new Date(Math.max(
-    competitorSet.updatedAt.getTime(),
-    ...competitorSet.selections.map((selection) => selection.updatedAt.getTime())
-  )).toISOString();
 }
 
 export const dynamic = "force-dynamic";

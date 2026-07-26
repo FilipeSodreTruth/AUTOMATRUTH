@@ -27,9 +27,20 @@ export type CuratedCompetitorSelection = {
   lastCapturedPrice?: number | null;
   lastCapturedAt?: Date | null;
   lastCaptureStatus?: string | null;
+  lastRefreshFlowId?: string | null;
 };
 
-const CURRENT_CAPTURE_STATUSES = ["updated", "captured"] as const;
+export type CompetitorEligibilitySet = {
+  status: string;
+  refreshFlowId?: string | null;
+};
+
+export type CompetitorEligibilitySelection = {
+  isActive: boolean;
+  lastCapturedPrice?: number | null;
+  lastCaptureStatus?: string | null;
+  lastRefreshFlowId?: string | null;
+};
 
 export type UpsertCompetitorSelectionsInput = {
   rootProductId: string;
@@ -47,7 +58,10 @@ export async function resolvePricingRoot(product: ProductIdentity): Promise<Prod
     where: {
       projectId: product.projectId,
       sku: product.parentSku,
-      relationType: { not: "variation" }
+      OR: [
+        { relationType: null },
+        { relationType: { not: "variation" } }
+      ]
     }
   });
 
@@ -67,12 +81,25 @@ export function fingerprintPricingIdentity(product: Pick<ProductReview, "sku" | 
 }
 
 export async function getActiveCompetitorSelections(productId: string): Promise<CuratedCompetitorSelection[]> {
+  const competitorSet = await prisma.productMlCompetitorSet.findUnique({
+    where: { rootProductReviewId: productId },
+    select: { id: true, status: true, refreshFlowId: true }
+  });
+  if (
+    !competitorSet ||
+    competitorSet.status !== "active" ||
+    !hasNonBlankText(competitorSet.refreshFlowId)
+  ) {
+    return [];
+  }
+
   const selections = await prisma.productMlCompetitorSelection.findMany({
     where: {
-      competitorSet: { rootProductReviewId: productId, status: { not: "stale" } },
+      competitorSetId: competitorSet.id,
       isActive: true,
       lastCapturedPrice: { not: null },
-      lastCaptureStatus: { in: [...CURRENT_CAPTURE_STATUSES] }
+      lastCaptureStatus: "updated",
+      lastRefreshFlowId: competitorSet.refreshFlowId
     },
     select: {
       id: true,
@@ -85,17 +112,42 @@ export async function getActiveCompetitorSelections(productId: string): Promise<
       isActive: true,
       lastCapturedPrice: true,
       lastCapturedAt: true,
-      lastCaptureStatus: true
+      lastCaptureStatus: true,
+      lastRefreshFlowId: true
     }
   });
 
-  return selections
-    .filter((selection) => (
-      selection.isActive &&
-      selection.lastCapturedPrice !== null &&
-      CURRENT_CAPTURE_STATUSES.includes(selection.lastCaptureStatus as typeof CURRENT_CAPTURE_STATUSES[number])
-    ))
+  return summarizeCompetitorEligibility(competitorSet, selections)
+    .eligibleSelections
     .map(({ isActive: _isActive, ...selection }) => selection);
+}
+
+export function summarizeCompetitorEligibility<T extends CompetitorEligibilitySelection>(
+  competitorSet: CompetitorEligibilitySet | null | undefined,
+  selections: T[]
+) {
+  const activeFlowId = competitorSet?.status === "active" && hasNonBlankText(competitorSet.refreshFlowId)
+    ? competitorSet.refreshFlowId
+    : null;
+  const eligibleSelections = activeFlowId
+    ? selections.filter((selection) => (
+        selection.isActive &&
+        selection.lastCaptureStatus === "updated" &&
+        selection.lastRefreshFlowId === activeFlowId &&
+        typeof selection.lastCapturedPrice === "number" &&
+        Number.isFinite(selection.lastCapturedPrice) &&
+        selection.lastCapturedPrice > 0
+      ))
+    : [];
+  const prices = eligibleSelections.map((selection) => selection.lastCapturedPrice as number);
+
+  return {
+    eligibleSelections,
+    hasSuccessfulRefresh: eligibleSelections.length > 0,
+    capturedAverage: prices.length
+      ? prices.reduce((sum, price) => sum + price, 0) / prices.length
+      : null
+  };
 }
 
 export async function upsertCuratedCompetitorSelections(input: UpsertCompetitorSelectionsInput): Promise<CuratedCompetitorSelection[]> {
@@ -112,7 +164,13 @@ export async function upsertCuratedCompetitorSelections(input: UpsertCompetitorS
         rootProductReviewId: input.rootProductId,
         identityFingerprint: fingerprintPricingIdentity(rootProduct)
       },
-      update: { identityFingerprint: fingerprintPricingIdentity(rootProduct) }
+      update: {
+        identityFingerprint: fingerprintPricingIdentity(rootProduct),
+        status: "needs_review",
+        refreshFlowId: null,
+        refreshExpectedCount: 0,
+        refreshCompletedCount: 0
+      }
     });
 
     return Promise.all(input.selections.map((selection) => {
@@ -128,7 +186,8 @@ export async function upsertCuratedCompetitorSelections(input: UpsertCompetitorS
         isActive: true,
         selectedById: input.actor.id,
         selectedByEmail: input.actor.email,
-        selectedAt: new Date()
+        selectedAt: new Date(),
+        refreshFlowId: null
       };
       const captureData = capturedAt
         ? { lastCapturedPrice: selection.price, lastCapturedAt: capturedAt, lastCaptureStatus: "captured" }

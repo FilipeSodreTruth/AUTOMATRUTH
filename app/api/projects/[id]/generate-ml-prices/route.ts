@@ -45,7 +45,14 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
 
   // Produtos do projeto (sem variacoes - precifica o pai; sem proibidos).
   const products = await prisma.productReview.findMany({
-    where: { projectId: id, relationType: { not: "variation" }, status: { not: "prohibited" } },
+    where: {
+      projectId: id,
+      OR: [
+        { relationType: null },
+        { relationType: { not: "variation" } }
+      ],
+      status: { not: "prohibited" }
+    },
     include: { candidates: { orderBy: [{ score: "desc" }, { createdAt: "desc" }], take: 1 } }
   });
 

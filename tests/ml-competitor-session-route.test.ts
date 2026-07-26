@@ -3,15 +3,29 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 vi.mock("@/lib/session", () => ({ getSessionUser: vi.fn() }));
 vi.mock("@/lib/project-context", () => ({ canAccessProject: vi.fn() }));
 
-const { productFindUnique, selectionFindMany } = vi.hoisted(() => ({
+const {
+  competitorSetUpdate,
+  productFindUnique,
+  selectionFindMany,
+  selectionUpdateMany,
+  transaction
+} = vi.hoisted(() => ({
+  competitorSetUpdate: vi.fn(),
   productFindUnique: vi.fn(),
-  selectionFindMany: vi.fn()
+  selectionFindMany: vi.fn(),
+  selectionUpdateMany: vi.fn(),
+  transaction: vi.fn()
 }));
 
 vi.mock("@/lib/prisma", () => ({
   prisma: {
     productReview: { findUnique: productFindUnique },
-    productMlCompetitorSelection: { findMany: selectionFindMany }
+    productMlCompetitorSet: { update: competitorSetUpdate },
+    productMlCompetitorSelection: {
+      findMany: selectionFindMany,
+      updateMany: selectionUpdateMany
+    },
+    $transaction: transaction
   }
 }));
 
@@ -72,6 +86,9 @@ beforeEach(() => {
   vi.mocked(signToken).mockReset();
   productFindUnique.mockReset();
   selectionFindMany.mockReset();
+  competitorSetUpdate.mockReset();
+  selectionUpdateMany.mockReset();
+  transaction.mockReset();
 
   vi.mocked(getSessionUser).mockResolvedValue(user as any);
   vi.mocked(canAccessProject).mockReturnValue(true);
@@ -79,6 +96,9 @@ beforeEach(() => {
   vi.mocked(resolvePricingRoot).mockResolvedValue(root as any);
   vi.mocked(signToken).mockResolvedValue("signed-token");
   selectionFindMany.mockResolvedValue([]);
+  competitorSetUpdate.mockResolvedValue({});
+  selectionUpdateMany.mockResolvedValue({ count: 0 });
+  transaction.mockImplementation(async (operations: unknown[]) => Promise.all(operations));
 });
 
 describe("POST /api/products/[id]/ml-competitors/session", () => {
@@ -137,8 +157,8 @@ describe("POST /api/products/[id]/ml-competitors/session", () => {
 
   it("monta refresh com todas as selecoes ativas e abre o primeiro permalink", async () => {
     selectionFindMany.mockResolvedValue([
-      { mlItemId: "MLB1", permalink: "https://produto.mercadolivre.com.br/MLB-1" },
-      { mlItemId: "MLB2", permalink: "https://produto.mercadolivre.com.br/MLB-2" }
+      { id: "s1", competitorSetId: "set-1", mlItemId: "MLB1", permalink: "https://produto.mercadolivre.com.br/MLB-1" },
+      { id: "s2", competitorSetId: "set-1", mlItemId: "MLB2", permalink: "https://produto.mercadolivre.com.br/MLB-2" }
     ]);
 
     const response = await POST(request({ mode: "refresh" }), { params: Promise.resolve({ id: "child" }) });
@@ -169,17 +189,30 @@ describe("POST /api/products/[id]/ml-competitors/session", () => {
         isActive: true,
         permalink: { not: null }
       },
-      select: { mlItemId: true, permalink: true },
+      select: { id: true, competitorSetId: true, mlItemId: true, permalink: true },
       orderBy: { selectedAt: "asc" }
+    });
+    expect(competitorSetUpdate).toHaveBeenCalledWith({
+      where: { id: "set-1" },
+      data: {
+        status: "refreshing",
+        refreshFlowId: body.flowId,
+        refreshExpectedCount: 2,
+        refreshCompletedCount: 0
+      }
+    });
+    expect(selectionUpdateMany).toHaveBeenCalledWith({
+      where: { id: { in: ["s1", "s2"] } },
+      data: { refreshFlowId: body.flowId }
     });
   });
 
   it("refresh omite permalinks externos ou HTTP e abre o primeiro Mercado Livre HTTPS", async () => {
     selectionFindMany.mockResolvedValue([
-      { mlItemId: "MLB1", permalink: "https://mercadolivre.com.br.evil.example/MLB-1" },
-      { mlItemId: "MLB2", permalink: "http://produto.mercadolivre.com.br/MLB-2" },
-      { mlItemId: "MLB3", permalink: "https://mercadolivre.com.br/MLB-3" },
-      { mlItemId: "MLB4", permalink: "https://produto.mercadolivre.com.br/MLB-4" }
+      { id: "s1", competitorSetId: "set-1", mlItemId: "MLB1", permalink: "https://mercadolivre.com.br.evil.example/MLB-1" },
+      { id: "s2", competitorSetId: "set-1", mlItemId: "MLB2", permalink: "http://produto.mercadolivre.com.br/MLB-2" },
+      { id: "s3", competitorSetId: "set-1", mlItemId: "MLB3", permalink: "https://mercadolivre.com.br/MLB-3" },
+      { id: "s4", competitorSetId: "set-1", mlItemId: "MLB4", permalink: "https://produto.mercadolivre.com.br/MLB-4" }
     ]);
 
     const response = await POST(request({ mode: "refresh" }), { params: Promise.resolve({ id: "child" }) });

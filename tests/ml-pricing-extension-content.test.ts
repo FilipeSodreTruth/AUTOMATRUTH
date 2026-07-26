@@ -238,6 +238,22 @@ describe("modo de selecao de concorrentes ML", () => {
     expect(card.children.some((child) => child.dataset.truthMlCompetitorPick === "1")).toBe(true);
   });
 
+  it("nao trata o id de /p/ como anuncio e exige metadata de item no card de catalogo", async () => {
+    const target = competitorTarget();
+    const withoutItem = createCard("https://www.mercadolivre.com.br/p/MLB123456");
+    const withItem = createCard("https://www.mercadolivre.com.br/p/MLB654321");
+    withItem.card.setAttribute("data-item-id", "MLB789");
+    const harness = createContentHarness({
+      hash: competitorHash(target),
+      cards: [withoutItem.card, withItem.card]
+    });
+
+    await harness.run();
+
+    expect(withoutItem.card.children.some((child) => child.dataset.truthMlCompetitorPick === "1")).toBe(false);
+    expect(withItem.card.children.some((child) => child.dataset.truthMlCompetitorPick === "1")).toBe(true);
+  });
+
   it("congela o picker durante o envio e conserva a selecao quando o envio falha", async () => {
     const target = competitorTarget();
     const stateKey = "truthMlCompetitor:flow-1";

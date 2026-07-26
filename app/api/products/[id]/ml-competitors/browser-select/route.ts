@@ -1,7 +1,12 @@
 import { NextResponse } from "next/server";
 
 import { verifyToken } from "@/lib/auth-token";
-import { isSafeMercadoLivrePermalink } from "@/lib/ml-competitor-url";
+import {
+  extractMlListingIdFromPermalink,
+  isMercadoLivreCatalogPermalink,
+  isSafeMercadoLivrePermalink,
+  normalizeMlItemId
+} from "@/lib/ml-competitor-url";
 import {
   type BrowserCompetitorSelection,
   upsertCuratedCompetitorSelections
@@ -105,9 +110,16 @@ function normalizeSelections(input: unknown[]): BrowserCompetitorSelection[] {
 
 function normalizeSelection(value: unknown): BrowserCompetitorSelection | null {
   if (!isRecord(value)) return null;
-  const mlItemId = stringValue(value.id ?? value.item_id ?? value.mlItemId)?.toUpperCase();
   const permalink = stringValue(value.permalink);
-  if (!mlItemId || !/^MLB\d+$/.test(mlItemId) || !isSafeMercadoLivrePermalink(permalink)) return null;
+  if (!permalink || !isSafeMercadoLivrePermalink(permalink)) return null;
+
+  const directItemId = extractMlListingIdFromPermalink(permalink);
+  const metadataItemId = extractMetadataItemId(value);
+  const submittedItemId = normalizeMlItemId(value.id ?? value.mlItemId);
+  const mlItemId = isMercadoLivreCatalogPermalink(permalink)
+    ? metadataItemId
+    : directItemId || metadataItemId || submittedItemId;
+  if (!mlItemId || (directItemId && submittedItemId && directItemId !== submittedItemId)) return null;
 
   const seller = isRecord(value.seller) ? value.seller : null;
   return {
@@ -121,6 +133,30 @@ function normalizeSelection(value: unknown): BrowserCompetitorSelection | null {
     attributes: jsonValue(value.attributes),
     rawData: JSON.stringify(value)
   };
+}
+
+function extractMetadataItemId(value: Record<string, unknown>) {
+  const rawData = recordValue(value.rawData ?? value.raw_data);
+  const metadata = recordValue(value.metadata);
+  return normalizeMlItemId(
+    value.item_id ??
+    value.itemId ??
+    rawData?.item_id ??
+    rawData?.itemId ??
+    metadata?.item_id ??
+    metadata?.itemId
+  );
+}
+
+function recordValue(value: unknown): Record<string, unknown> | null {
+  if (isRecord(value)) return value;
+  if (typeof value !== "string") return null;
+  try {
+    const parsed = JSON.parse(value) as unknown;
+    return isRecord(parsed) ? parsed : null;
+  } catch {
+    return null;
+  }
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
