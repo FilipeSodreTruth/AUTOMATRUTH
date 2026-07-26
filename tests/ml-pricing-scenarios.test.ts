@@ -48,12 +48,12 @@ describe("quoteMlPricingScenario", () => {
     expect(quote.missingContext).toContain("dimensões");
   });
 
-  it("nao cobra envio do vendedor quando o comprador paga o frete", async () => {
+  it("mantem o custo de envio do vendedor mesmo quando o comprador paga o frete", async () => {
     meliFetch.mockResolvedValueOnce({ ok: true, status: 200, body: [{ listing_type_id: "gold_special", sale_fee_amount: 20, sale_fee_details: { percentage_fee: 10, fixed_fee: 0 } }] });
 
     const quote = await quoteMlPricingScenario({ categoryId: "MLB123", price: 50, listingTypeId: "gold_special", buyerFreeShipping: false, dimensions: { heightCm: 1, widthCm: 2, lengthCm: 3, weightG: 500 }, logistics: { mode: "me2", logisticType: "drop_off" } });
 
-    expect(quote).toMatchObject({ shippingCostAmount: 0, quoteConfidence: "table" });
+    expect(quote).toMatchObject({ shippingCostAmount: 7.85, quoteConfidence: "table" });
   });
 
   it("recalcula lucro para um preco digitado sem mudar o produto", async () => {

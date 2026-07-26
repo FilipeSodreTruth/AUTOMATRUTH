@@ -135,7 +135,9 @@ export async function quoteMlPricingScenario(input: {
 
   const { heightCm, widthCm, lengthCm, weightG } = input.dimensions;
   const chargeableWeight = chargeableWeightKg(weightG / 1000, heightCm, widthCm, lengthCm);
-  const shippingCostAmount = input.buyerFreeShipping && chargeableWeight != null
+  // A tabela geral do ML e aplicada ao vendedor pela faixa de preco e peso
+  // faturavel. O que o comprador ve no checkout nao zera esse custo do anuncio.
+  const shippingCostAmount = chargeableWeight != null
     ? lookupShippingCost(chargeableWeight, input.price, "verde")
     : 0;
 
