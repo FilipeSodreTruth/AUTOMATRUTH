@@ -1,0 +1,59 @@
+import { describe, expect, it } from "vitest";
+import { toPricingDecision } from "@/lib/pricing-decision-view";
+
+describe("toPricingDecision", () => {
+  it("calcula lucro liquido sem contar a taxa fixa duas vezes", () => {
+    const decision = toPricingDecision({
+      status: "ok",
+      error: null,
+      cost: 20,
+      suggestedPrice: 50,
+      marketplaceFeeAmount: 12,
+      shippingCostAmount: 5,
+      competitorAverage: 48,
+      competitorCount: 3,
+      desiredMarginPercent: 26,
+      competitivenessStatus: "acima do mercado"
+    });
+
+    expect(decision.profit).toBe(13);
+    expect(decision.status).toBe("Acima do mercado");
+    expect(decision.statusTone).toBe("warn");
+  });
+
+  it("nao inventa lucro quando o custo esta ausente", () => {
+    const decision = toPricingDecision({
+      status: "ok",
+      error: null,
+      cost: null,
+      suggestedPrice: 50,
+      marketplaceFeeAmount: 12,
+      shippingCostAmount: 5,
+      competitorAverage: null,
+      competitorCount: 0,
+      desiredMarginPercent: null,
+      competitivenessStatus: "sem concorrente"
+    });
+
+    expect(decision.profit).toBeNull();
+    expect(decision.status).toBe("Sem custo");
+  });
+
+  it("prioriza prejuizo na mediana quando a rodada identificou essa condicao", () => {
+    const decision = toPricingDecision({
+      status: "ok",
+      error: null,
+      cost: 50,
+      suggestedPrice: 80,
+      marketplaceFeeAmount: 16,
+      shippingCostAmount: 5,
+      competitorAverage: 60,
+      competitorCount: 2,
+      desiredMarginPercent: 11,
+      competitivenessStatus: "prejuizo na mediana"
+    });
+
+    expect(decision.status).toBe("Prejuizo na mediana");
+    expect(decision.statusTone).toBe("danger");
+  });
+});

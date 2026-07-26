@@ -25,7 +25,7 @@
 - Create: `lib/pricing-decision-view.ts` - modelo de decisao e calculo de lucro/situacao.
 - Create: `components/PricingDecisionTable.tsx` - filtros, tabela desktop e linhas expansivas/mobile.
 - Create: `tests/pricing-decision-view.test.ts` - calculo e classificacao sem React.
-- Create: `tests/pricing-decision-table.test.tsx` - filtros e leitura principal.
+- Create: `tests/pricing-decision-table.test.ts` - filtros puros e leitura principal.
 - Modify: `components/MlPricingPanel.tsx` - faixa compacta de regras, preservando geracao.
 - Modify: `components/PricingImportForm.tsx` - modo compacto para fluxo secundario.
 - Modify: `components/PricingExtensionInstall.tsx` - apoio de instalacao junto aos concorrentes.
@@ -105,27 +105,26 @@ git commit -m "feat(precificacao): modelar decisao de preco"
 
 **Files:**
 - Create: `components/PricingDecisionTable.tsx`
-- Create: `tests/pricing-decision-table.test.tsx`
+- Create: `tests/pricing-decision-table.test.ts`
 
 **Interfaces:**
 - Consumes: `PricingDecisionInput` e `toPricingDecision` de `lib/pricing-decision-view.ts`.
-- Produces: `<PricingDecisionTable results={results} />`, com filtros `all`, `ready`, `market`, `missing-competitors` e `errors`.
+- Produces: `<PricingDecisionTable results={results} />`, `filterPricingDecisions(rows, filter, query)` e filtros `all`, `ready`, `market`, `missing-competitors` e `errors`.
 
 - [ ] **Step 1: Write the failing test**
 
-```tsx
-it("filtra produtos sem concorrentes sem esconder o custo e o preco recomendado", async () => {
-  render(<PricingDecisionTable results={[readyResult, noCompetitorResult]} />);
-  await userEvent.click(screen.getByRole("button", { name: "Sem concorrente" }));
-  expect(screen.getByText(noCompetitorResult.productName)).toBeVisible();
-  expect(screen.queryByText(readyResult.productName)).not.toBeInTheDocument();
-  expect(screen.getByText("Lucro por venda")).toBeVisible();
+```ts
+it("filtra produtos sem concorrentes mantendo seus dados de decisao", () => {
+  const rows = filterPricingDecisions([readyResult, noCompetitorResult], "missing-competitors", "");
+  expect(rows).toHaveLength(1);
+  expect(rows[0].result.productName).toBe(noCompetitorResult.productName);
+  expect(rows[0].decision.profit).not.toBeNull();
 });
 ```
 
 - [ ] **Step 2: Run test to verify it fails**
 
-Run: `npx vitest run tests/pricing-decision-table.test.tsx`
+Run: `npx vitest run tests/pricing-decision-table.test.ts`
 
 Expected: FAIL because the component does not exist.
 
@@ -135,14 +134,14 @@ Implementar tabela desktop com `Produto`, `Custo`, `Mercado`, `Preco recomendado
 
 - [ ] **Step 4: Run test to verify it passes**
 
-Run: `npx vitest run tests/pricing-decision-table.test.tsx tests/pricing-decision-view.test.ts`
+Run: `npx vitest run tests/pricing-decision-table.test.ts tests/pricing-decision-view.test.ts`
 
 Expected: PASS.
 
 - [ ] **Step 5: Commit**
 
 ```bash
-git add components/PricingDecisionTable.tsx tests/pricing-decision-table.test.tsx
+git add components/PricingDecisionTable.tsx tests/pricing-decision-table.test.ts
 git commit -m "feat(precificacao): adicionar tabela de decisao"
 ```
 
@@ -223,7 +222,7 @@ Substituir a grade `PricingResultCard` por `PricingDecisionTable`. Derivar conta
 
 - [ ] **Step 4: Run test to verify it passes**
 
-Run: `npx vitest run tests/pricing-page-competitor-query.test.ts tests/pricing-decision-table.test.tsx`
+Run: `npx vitest run tests/pricing-page-competitor-query.test.ts tests/pricing-decision-table.test.ts`
 
 Expected: PASS.
 
@@ -241,7 +240,7 @@ git commit -m "feat(precificacao): reorganizar fluxo operacional"
 
 - [ ] **Step 1: Run automated verification**
 
-Run: `npx vitest run tests/pricing-decision-view.test.ts tests/pricing-decision-table.test.tsx tests/pricing-page-competitor-query.test.ts tests/pricing-competitor-set-queue.test.ts && npm run build`
+Run: `npx vitest run tests/pricing-decision-view.test.ts tests/pricing-decision-table.test.ts tests/pricing-page-competitor-query.test.ts tests/pricing-competitor-set-queue.test.ts && npm run build`
 
 Expected: all tests and the Next.js build PASS.
 
