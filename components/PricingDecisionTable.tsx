@@ -23,6 +23,16 @@ export type PricingDecisionResult = PricingDecisionInput & {
   marketplaceFeePercent: number | null;
   fixedFeeAmount: number | null;
   buyerFreeShipping: boolean;
+  scenarios?: Array<{
+    listingTypeId: string;
+    suggestedPrice: number | null;
+    netReceivable: number | null;
+    netProfit: number | null;
+    netMarginPercent: number | null;
+    buyerShippingStatus: string | null;
+    quoteConfidence: string;
+    missingContext: string | null;
+  }>;
   listingTypeId: string | null;
   competitors: any[];
 };
@@ -203,6 +213,7 @@ function DecisionDetails({ row }: { row: PricingDecisionRow }) {
         </div>
       )}
       <div className="mt-5 border-t pt-4" style={{ borderColor: "var(--line)" }}>
+        <ScenarioComparison scenarios={result.scenarios || []} />
         <div className="mb-3 flex flex-wrap items-center gap-x-4 gap-y-2 text-sm">
           <span style={{ color: "var(--muted)" }}>Referência de mercado</span>
           <span className="tabular-nums font-medium" style={{ color: "var(--ink)" }}>{rangeLabel(result)}</span>
@@ -212,6 +223,20 @@ function DecisionDetails({ row }: { row: PricingDecisionRow }) {
       </div>
     </div>
   );
+}
+
+function ScenarioComparison({ scenarios }: { scenarios: NonNullable<PricingDecisionResult["scenarios"]> }) {
+  if (!scenarios.length) return null;
+  return <div className="mb-5 grid gap-3 sm:grid-cols-2">
+    {scenarios.map((scenario) => {
+      const listing = listingTypePresentation(scenario.listingTypeId);
+      const available = scenario.quoteConfidence === "official" && scenario.suggestedPrice != null;
+      return <div key={scenario.listingTypeId} className="border p-3" style={{ borderColor: "var(--line)" }}>
+        <div className="flex items-center justify-between gap-2"><Chip tone={listing.tone}>{listing.label}</Chip><span className="text-xs" style={{ color: "var(--muted)" }}>{scenario.buyerShippingStatus === "free" ? "Frete grátis" : "Frete pago pelo comprador"}</span></div>
+        {available ? <div className="mt-3 grid grid-cols-3 gap-2"><Value label="Venda" value={money(scenario.suggestedPrice)} strong /><Value label="Lucro" value={money(scenario.netProfit)} tone={profitTone(scenario.netProfit)} strong /><Value label="Margem" value={percent(scenario.netMarginPercent)} align="right" /></div> : <p className="mt-3 text-sm" style={{ color: "var(--warn)" }}>Cotação incompleta: {scenario.missingContext || "verifique a conta ML"}.</p>}
+      </div>;
+    })}
+  </div>;
 }
 
 function ProductIdentity({ result }: { result: PricingDecisionResult }) {

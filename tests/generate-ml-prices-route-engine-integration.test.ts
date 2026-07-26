@@ -112,5 +112,8 @@ describe("POST /api/projects/[id]/generate-ml-prices com engine real", () => {
         price: 100
       })
     ]);
+    const scenarios = pricingProductResultCreate.mock.calls[0][0].data.scenarios.create;
+    expect(scenarios).toHaveLength(2);
+    expect(scenarios.map((scenario: any) => scenario.listingTypeId).sort()).toEqual(["gold_pro", "gold_special"]);
   });
 });

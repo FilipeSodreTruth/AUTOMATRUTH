@@ -34,7 +34,10 @@ export default async function PricingPage() {
     include: {
       results: {
         orderBy: [{ rowNumber: "asc" }, { createdAt: "asc" }],
-        include: { competitors: { orderBy: [{ isValidForPricing: "desc" }, { reviewStatus: "asc" }, { price: "asc" }], take: 30 } }
+        include: {
+          competitors: { orderBy: [{ isValidForPricing: "desc" }, { reviewStatus: "asc" }, { price: "asc" }], take: 30 },
+          scenarios: { orderBy: { listingTypeId: "asc" } }
+        }
       }
     }
   });

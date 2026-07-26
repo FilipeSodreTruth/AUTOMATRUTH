@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { fromJsonString } from "@/lib/json";
 import { parseWeightKg } from "@/lib/ml-market";
 import { calculatePricingForRow, type PricingCompetitorInput } from "@/lib/pricing-engine";
+import { calculateMlPricingScenario, type MlScenarioDimensions } from "@/lib/ml-pricing-scenarios";
 import { getActiveCompetitorSelections } from "@/lib/pricing-competitor-set";
 import { canAccessProject } from "@/lib/project-context";
 import { prisma } from "@/lib/prisma";
@@ -21,6 +22,22 @@ function averageCuratedCompetitorPrice(competitors: PricingCompetitorInput[]): n
     .filter((price): price is number => typeof price === "number" && Number.isFinite(price) && price > 0);
   if (!prices.length) return null;
   return prices.reduce((total, price) => total + price, 0) / prices.length;
+}
+
+function readDimension(raw: Record<string, unknown>, names: string[]) {
+  for (const name of names) {
+    const value = parseBrazilianNumber(raw[name] as any);
+    if (value !== null && value > 0) return value;
+  }
+  return null;
+}
+
+function productDimensions(raw: Record<string, unknown>, weightKg: number | null): MlScenarioDimensions | null {
+  const heightCm = readDimension(raw, ["Altura", "Altura (cm)", "Altura cm"]);
+  const widthCm = readDimension(raw, ["Largura", "Largura (cm)", "Largura cm"]);
+  const lengthCm = readDimension(raw, ["Comprimento", "Comprimento (cm)", "Comprimento cm"]);
+  const weightG = weightKg != null ? Math.round(weightKg * 1000) : null;
+  return heightCm && widthCm && lengthCm && weightG ? { heightCm, widthCm, lengthCm, weightG } : null;
 }
 
 // Roda o engine de precificacao em TODOS os produtos do projeto que tenham custo,
@@ -44,6 +61,9 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
   const reputation = String(config.reputation || "verde");
   const listingType = String(config.listingType || "Classico");
   const freeShippingPreference = normalizeFreeShippingPreference(config.freeShippingPreference);
+  const logisticType = ["drop_off", "cross_docking", "xd_drop_off", "fulfillment", "self_service"].includes(String(config.logisticType))
+    ? String(config.logisticType)
+    : "drop_off";
 
   // Produtos do projeto (sem variacoes - precifica o pai; sem proibidos).
   const products = await prisma.productReview.findMany({
@@ -113,6 +133,34 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
             curatedCompetitors,
             suppressAutomaticCompetitors: true
           });
+          const dimensions = productDimensions(raw, weightKg);
+          const scenarioInputs = result.categoryId
+            ? await Promise.all((["gold_special", "gold_pro"] as const).map((listingTypeId) => calculateMlPricingScenario({
+              categoryId: result.categoryId!,
+              listingTypeId,
+              initialPrice: result.currentPrice ?? result.suggestedPrice ?? Math.max(cost * 2, 10),
+              cost,
+              desiredMarginPercent: marginPercent,
+              taxPercent,
+              extraPercent: parseBrazilianNumber(raw["Taxa extra %"] as any) ?? 0,
+              extraFixedFee: parseBrazilianNumber(raw["Taxa extra fixa"] as any) ?? 0,
+              freeShippingPreference,
+              dimensions,
+              logistics: { mode: "me2", logisticType }
+            })))
+            : [];
+          const configuredListingType = listingType.toLowerCase().includes("premium") ? "gold_pro" : "gold_special";
+          const selectedScenario = scenarioInputs.find((scenario) => scenario.listingTypeId === configuredListingType);
+          const persistedResult = selectedScenario?.suggestedPrice != null ? {
+            ...result,
+            suggestedPrice: selectedScenario.suggestedPrice,
+            marketplaceFeePercent: selectedScenario.percentageFee,
+            marketplaceFeeAmount: selectedScenario.saleFeeAmount,
+            fixedFeeAmount: selectedScenario.fixedFeeAmount,
+            shippingCostAmount: selectedScenario.shippingCostAmount,
+            buyerFreeShipping: selectedScenario.buyerFreeShipping,
+            listingTypeId: selectedScenario.listingTypeId
+          } : result;
           await prisma.pricingProductResult.create({
             data: {
               pricingRunId: run.id,
@@ -124,16 +172,16 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
               catalogProductId: result.catalogProductId,
               cost: result.cost,
               currentPrice: result.currentPrice,
-              suggestedPrice: result.suggestedPrice,
+              suggestedPrice: persistedResult.suggestedPrice,
               competitorAverage: result.competitorAverage,
               competitorMin: result.competitorMin,
               competitorMax: result.competitorMax,
               competitorCount: result.competitorCount,
-              marketplaceFeePercent: result.marketplaceFeePercent,
-              marketplaceFeeAmount: result.marketplaceFeeAmount,
-              fixedFeeAmount: result.fixedFeeAmount,
-              shippingCostAmount: result.shippingCostAmount,
-              buyerFreeShipping: result.buyerFreeShipping,
+              marketplaceFeePercent: persistedResult.marketplaceFeePercent,
+              marketplaceFeeAmount: persistedResult.marketplaceFeeAmount,
+              fixedFeeAmount: persistedResult.fixedFeeAmount,
+              shippingCostAmount: persistedResult.shippingCostAmount,
+              buyerFreeShipping: persistedResult.buyerFreeShipping,
               taxPercent: result.taxPercent,
               extraFixedFee: result.extraFixedFee,
               extraPercent: result.extraPercent,
@@ -141,11 +189,31 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
               differenceAmount: result.differenceAmount,
               differencePercent: result.differencePercent,
               competitivenessStatus: result.competitivenessStatus,
-              listingTypeId: result.listingTypeId,
+              listingTypeId: persistedResult.listingTypeId,
               rawInput: result.rawInput,
               rawMarketplaceFee: result.rawMarketplaceFee,
               error: result.error,
               status: result.status,
+              scenarios: {
+                create: scenarioInputs.map((scenario) => ({
+                  listingTypeId: scenario.listingTypeId,
+                  suggestedPrice: scenario.suggestedPrice,
+                  marketplaceFeePercent: scenario.percentageFee,
+                  marketplaceFeeAmount: scenario.saleFeeAmount,
+                  fixedFeeAmount: scenario.fixedFeeAmount,
+                  shippingCostAmount: scenario.shippingCostAmount,
+                  taxAmount: scenario.taxAmount,
+                  extraFeeAmount: scenario.extraFeeAmount,
+                  netReceivable: scenario.netReceivable,
+                  netProfit: scenario.netProfit,
+                  netMarginPercent: scenario.netMarginPercent,
+                  logisticType,
+                  shippingMode: "me2",
+                  buyerShippingStatus: scenario.buyerFreeShipping ? "free" : "paid_by_buyer",
+                  quoteConfidence: scenario.quoteConfidence,
+                  missingContext: scenario.missingContext
+                }))
+              },
               competitors: {
                 create: result.competitors.map((competitor) => ({
                   competitorSelectionId: competitor.competitorSelectionId,
@@ -168,14 +236,14 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
           await prisma.productReview.update({
             where: { id: product.id },
             data: {
-              mlSuggestedPrice: result.suggestedPrice,
+              mlSuggestedPrice: persistedResult.suggestedPrice,
               mlCompetitorAverage: curatedCompetitorAverage,
-              mlShippingCost: result.shippingCostAmount ?? null,
-              mlFeePercent: result.marketplaceFeePercent,
+              mlShippingCost: persistedResult.shippingCostAmount ?? null,
+              mlFeePercent: persistedResult.marketplaceFeePercent,
               mlPricedAt: new Date()
             }
           });
-          if (result.suggestedPrice != null) priced++;
+          if (persistedResult.suggestedPrice != null) priced++;
           else failed++;
         } catch (error) {
           console.error(

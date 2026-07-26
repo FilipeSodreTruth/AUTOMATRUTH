@@ -12,6 +12,7 @@ export function MlPricingPanel({ projectId }: { projectId: string }) {
   const [reputation, setReputation] = useState("verde");
   const [listingType, setListingType] = useState("Classico");
   const [freeShippingPreference, setFreeShippingPreference] = useState("automatic");
+  const [logisticType, setLogisticType] = useState("drop_off");
   const [loading, setLoading] = useState(false);
   const [message, setMessage] = useState("");
 
@@ -22,7 +23,7 @@ export function MlPricingPanel({ projectId }: { projectId: string }) {
       const response = await fetch(`/api/projects/${projectId}/generate-ml-prices`, {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ marginPercent: Number(marginPercent), taxPercent: Number(taxPercent), reputation, listingType, freeShippingPreference })
+        body: JSON.stringify({ marginPercent: Number(marginPercent), taxPercent: Number(taxPercent), reputation, listingType, freeShippingPreference, logisticType })
       });
       const data = await response.json().catch(() => ({}));
       if (!response.ok || !data.ok) throw new Error(data.error || "Falha ao gerar precos.");
@@ -71,6 +72,16 @@ export function MlPricingPanel({ projectId }: { projectId: string }) {
           <Select className="mt-1 h-9 w-72" value={freeShippingPreference} onChange={(e) => setFreeShippingPreference(e.target.value)}>
             <option value="automatic">Obrigatório a partir de R$ 79,90</option>
             <option value="always">Frete grátis em todos os preços</option>
+          </Select>
+        </label>
+        <label className="text-xs font-medium" style={{ color: "var(--muted)" }}>
+          Logística ML
+          <Select className="mt-1 h-9 w-40" value={logisticType} onChange={(e) => setLogisticType(e.target.value)}>
+            <option value="drop_off">Agência (Drop Off)</option>
+            <option value="cross_docking">Coleta (Cross Docking)</option>
+            <option value="xd_drop_off">Agência XD</option>
+            <option value="fulfillment">Full</option>
+            <option value="self_service">Flex</option>
           </Select>
         </label>
         <Button onClick={generate} disabled={loading}>
