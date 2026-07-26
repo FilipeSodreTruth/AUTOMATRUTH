@@ -35,7 +35,7 @@ function readDimension(raw: Record<string, unknown>, names: string[]) {
 function productDimensions(raw: Record<string, unknown>, weightKg: number | null): MlScenarioDimensions | null {
   const heightCm = readDimension(raw, ["Altura", "Altura (cm)", "Altura cm"]);
   const widthCm = readDimension(raw, ["Largura", "Largura (cm)", "Largura cm"]);
-  const lengthCm = readDimension(raw, ["Comprimento", "Comprimento (cm)", "Comprimento cm"]);
+  const lengthCm = readDimension(raw, ["Comprimento", "Comprimento (cm)", "Comprimento cm", "Profundidade", "Profundidade (cm)", "Profundidade cm"]);
   const weightG = weightKg != null ? Math.round(weightKg * 1000) : null;
   return heightCm && widthCm && lengthCm && weightG ? { heightCm, widthCm, lengthCm, weightG } : null;
 }

@@ -17,7 +17,7 @@ function dimension(raw: Record<string, unknown>, keys: string[]) {
 function dimensions(raw: Record<string, unknown>): MlScenarioDimensions | null {
   const heightCm = dimension(raw, ["Altura", "Altura (cm)", "Altura cm"]);
   const widthCm = dimension(raw, ["Largura", "Largura (cm)", "Largura cm"]);
-  const lengthCm = dimension(raw, ["Comprimento", "Comprimento (cm)", "Comprimento cm"]);
+  const lengthCm = dimension(raw, ["Comprimento", "Comprimento (cm)", "Comprimento cm", "Profundidade", "Profundidade (cm)", "Profundidade cm"]);
   const explicitWeightG = dimension(raw, ["Peso (g)", "Peso g"]);
   const weightKg = dimension(raw, ["PesoBruto", "PesoLiquido", "Peso"]);
   const weightG = explicitWeightG || (weightKg ? Math.round(weightKg * 1000) : null);
