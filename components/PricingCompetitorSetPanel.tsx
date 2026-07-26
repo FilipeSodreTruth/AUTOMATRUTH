@@ -8,11 +8,12 @@ import {
   RefreshCw,
   RotateCcw
 } from "lucide-react";
-import { useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 import { Chip, Panel } from "@/components/hud";
 import { Button } from "@/components/ui";
 import { money, shortDate } from "@/lib/utils";
+import { subscribeToCompetitorWorkflowReturn } from "@/lib/pricing-competitor-panel-refresh";
 
 export type PricingCompetitorSelectionData = {
   id: string;
@@ -33,6 +34,8 @@ export type PricingCompetitorSetData = {
   rootProductName: string;
   status: string;
   lastRefreshedAt: string | null;
+  version: string | null;
+  hasSuccessfulRefresh: boolean;
   activeCount: number;
   capturedAverage: number | null;
   selections: PricingCompetitorSelectionData[];
@@ -42,16 +45,52 @@ type Props = {
   productId: string;
   productName: string;
   initialSet: PricingCompetitorSetData;
+  onSetChange?: (competitorSet: PricingCompetitorSetData) => void;
 };
 
 export function PricingCompetitorSetPanel({
   productId,
   productName,
-  initialSet
+  initialSet,
+  onSetChange
 }: Props) {
   const [competitorSet, setCompetitorSet] = useState(initialSet);
   const [busyAction, setBusyAction] = useState<string | null>(null);
   const [error, setError] = useState("");
+  const [awaitingWorkflow, setAwaitingWorkflow] = useState<"select" | "refresh" | null>(null);
+  const workflowVersion = useRef<string | null>(null);
+
+  const applySet = useCallback((nextSet: PricingCompetitorSetData) => {
+    setCompetitorSet(nextSet);
+    onSetChange?.(nextSet);
+  }, [onSetChange]);
+
+  const reloadSet = useCallback(async () => {
+    const response = await fetch(`/api/products/${encodeURIComponent(productId)}/ml-competitors`, {
+      cache: "no-store"
+    });
+    const nextSet = await response.json();
+    if (!response.ok) throw new Error(nextSet.error || "Nao foi possivel recarregar o conjunto.");
+    applySet(nextSet);
+    if (nextSet.version !== workflowVersion.current) setAwaitingWorkflow(null);
+    return nextSet as PricingCompetitorSetData;
+  }, [applySet, productId]);
+
+  useEffect(() => {
+    if (!awaitingWorkflow) return;
+    return subscribeToCompetitorWorkflowReturn({
+      windowTarget: window,
+      documentTarget: document,
+      getVisibilityState: () => document.visibilityState,
+      onReturn: async () => {
+        try {
+          await reloadSet();
+        } catch (caught) {
+          setError(caught instanceof Error ? caught.message : "Nao foi possivel recarregar o conjunto.");
+        }
+      }
+    });
+  }, [awaitingWorkflow, reloadSet]);
 
   async function openExtension(mode: "select" | "refresh") {
     setBusyAction(mode);
@@ -66,6 +105,8 @@ export function PricingCompetitorSetPanel({
       if (!response.ok || !data.searchUrl) {
         throw new Error(data.error || "Nao foi possivel abrir o Mercado Livre.");
       }
+      workflowVersion.current = competitorSet.version;
+      setAwaitingWorkflow(mode);
       window.open(data.searchUrl, "_blank", "noopener,noreferrer");
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : "Nao foi possivel abrir o Mercado Livre.");
@@ -86,12 +127,7 @@ export function PricingCompetitorSetPanel({
       const data = await response.json();
       if (!response.ok) throw new Error(data.error || "Nao foi possivel atualizar o concorrente.");
 
-      const refreshed = await fetch(`/api/products/${encodeURIComponent(productId)}/ml-competitors`, {
-        cache: "no-store"
-      });
-      const nextSet = await refreshed.json();
-      if (!refreshed.ok) throw new Error(nextSet.error || "Nao foi possivel recarregar o conjunto.");
-      setCompetitorSet(nextSet);
+      await reloadSet();
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : "Nao foi possivel atualizar o concorrente.");
     } finally {

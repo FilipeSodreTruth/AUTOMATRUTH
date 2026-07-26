@@ -41,7 +41,10 @@ export default async function PricingPage() {
     ? await prisma.productReview.findMany({
         where: {
           projectId: currentProject.id,
-          relationType: { not: "variation" }
+          OR: [
+            { relationType: null },
+            { relationType: { not: "variation" } }
+          ]
         },
         orderBy: [{ originalName: "asc" }, { createdAt: "asc" }],
         select: {
@@ -52,6 +55,7 @@ export default async function PricingPage() {
             select: {
               status: true,
               lastRefreshedAt: true,
+              updatedAt: true,
               selections: {
                 orderBy: [{ isActive: "desc" }, { selectedAt: "asc" }],
                 select: {
@@ -65,7 +69,8 @@ export default async function PricingPage() {
                   isActive: true,
                   lastCapturedPrice: true,
                   lastCapturedAt: true,
-                  lastCaptureStatus: true
+                  lastCaptureStatus: true,
+                  updatedAt: true
                 }
               }
             }
@@ -152,6 +157,7 @@ type CompetitorQueueProduct = {
   competitorSetAsRoot: {
     status: string;
     lastRefreshedAt: Date | null;
+    updatedAt: Date;
     selections: Array<{
       id: string;
       mlItemId: string;
@@ -164,6 +170,7 @@ type CompetitorQueueProduct = {
       lastCapturedPrice: number | null;
       lastCapturedAt: Date | null;
       lastCaptureStatus: string;
+      updatedAt: Date;
     }>;
   } | null;
 };
@@ -181,9 +188,8 @@ function toCompetitorSummary(product: CompetitorQueueProduct): PricingCompetitor
     productId: product.id,
     productName,
     hasSuccessfulRefresh: Boolean(
-      competitorSet?.lastRefreshedAt &&
       activeSelections.some((selection) =>
-        selection.lastCaptureStatus === "updated" &&
+        (selection.lastCaptureStatus === "updated" || selection.lastCaptureStatus === "captured") &&
         typeof selection.lastCapturedPrice === "number"
       )
     ),
@@ -192,6 +198,13 @@ function toCompetitorSummary(product: CompetitorQueueProduct): PricingCompetitor
       rootProductName: productName,
       status: competitorSet?.status || "needs_review",
       lastRefreshedAt: competitorSet?.lastRefreshedAt?.toISOString() || null,
+      version: competitorSet ? latestCompetitorVersion(competitorSet) : null,
+      hasSuccessfulRefresh: Boolean(
+        activeSelections.some((selection) =>
+          (selection.lastCaptureStatus === "updated" || selection.lastCaptureStatus === "captured") &&
+          typeof selection.lastCapturedPrice === "number"
+        )
+      ),
       activeCount: activeSelections.length,
       capturedAverage: average(capturedPrices),
       selections: selections.map((selection) => ({
@@ -200,6 +213,13 @@ function toCompetitorSummary(product: CompetitorQueueProduct): PricingCompetitor
       }))
     }
   };
+}
+
+function latestCompetitorVersion(competitorSet: NonNullable<CompetitorQueueProduct["competitorSetAsRoot"]>) {
+  return new Date(Math.max(
+    competitorSet.updatedAt.getTime(),
+    ...competitorSet.selections.map((selection) => selection.updatedAt.getTime())
+  )).toISOString();
 }
 
 export const dynamic = "force-dynamic";

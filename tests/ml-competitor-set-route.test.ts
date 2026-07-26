@@ -116,6 +116,7 @@ const refreshContext = { params: Promise.resolve({ id: "parent" }) };
 const future = Math.floor(Date.now() / 1000) + 600;
 const scopedToken = {
   scope: "extension_pricing_competitors",
+  competitorMode: "refresh",
   sub: "u1",
   projectId: "p1",
   productReviewId: "parent",
@@ -205,6 +206,26 @@ describe("GET /api/products/[id]/ml-competitors", () => {
     expect(response.status).toBe(404);
     expect(competitorSetFindUnique).not.toHaveBeenCalled();
   });
+
+  it("considera uma selecao capturada com preco como workflow concluido", async () => {
+    competitorSetFindUnique.mockResolvedValue({
+      ...competitorSet,
+      lastRefreshedAt: null,
+      selections: [{
+        ...competitorSet.selections[0],
+        lastCaptureStatus: "captured",
+        lastCapturedPrice: 100
+      }]
+    });
+
+    const response = await GET(
+      new Request("http://localhost/api/products/child/ml-competitors"),
+      routeContext
+    );
+    const body = await response.json();
+
+    expect(body.hasSuccessfulRefresh).toBe(true);
+  });
 });
 
 describe("PATCH /api/products/[id]/ml-competitors", () => {
@@ -267,6 +288,7 @@ describe("POST /api/products/[id]/ml-competitors/browser-refresh", () => {
         mlItemId: "MLB1",
         price: 99.9,
         available: true,
+        captureStatus: "updated",
         rawData: "{}"
       }),
       refreshContext
@@ -274,6 +296,44 @@ describe("POST /api/products/[id]/ml-competitors/browser-refresh", () => {
 
     expect(response.status).toBe(403);
     expect(selectionFindFirst).not.toHaveBeenCalled();
+    expect(selectionUpdate).not.toHaveBeenCalled();
+  });
+
+  it("rejeita token de selecao no callback de refresh", async () => {
+    vi.mocked(verifyToken).mockResolvedValue({ ...scopedToken, competitorMode: "select" } as any);
+
+    const response = await REFRESH_POST(
+      refreshRequest({
+        flowId: "f1",
+        mlItemId: "MLB1",
+        price: 99.9,
+        available: true,
+        captureStatus: "updated",
+        rawData: "{}"
+      }, "select-token"),
+      refreshContext
+    );
+
+    expect(response.status).toBe(401);
+    expect(selectionFindFirst).not.toHaveBeenCalled();
+    expect(selectionUpdate).not.toHaveBeenCalled();
+  });
+
+  it("rejeita estado de captura inconsistente antes de alterar dados", async () => {
+    const response = await REFRESH_POST(
+      refreshRequest({
+        flowId: "f1",
+        mlItemId: "MLB1",
+        price: null,
+        available: false,
+        captureStatus: "updated",
+        rawData: "{}"
+      }),
+      refreshContext
+    );
+
+    expect(response.status).toBe(400);
+    expect(productFindUnique).not.toHaveBeenCalled();
     expect(selectionUpdate).not.toHaveBeenCalled();
   });
 
@@ -286,6 +346,7 @@ describe("POST /api/products/[id]/ml-competitors/browser-refresh", () => {
         mlItemId: "MLB1",
         price: 99.9,
         available: true,
+        captureStatus: "updated",
         rawData: "{\"source\":\"pdp\"}"
       }),
       refreshContext
@@ -331,6 +392,7 @@ describe("POST /api/products/[id]/ml-competitors/browser-refresh", () => {
         mlItemId: "MLB1",
         price: null,
         available: false,
+        captureStatus: "unavailable",
         rawData: "{\"source\":\"pdp\"}"
       }),
       refreshContext
@@ -343,5 +405,59 @@ describe("POST /api/products/[id]/ml-competitors/browser-refresh", () => {
         lastCaptureStatus: "unavailable"
       })
     }));
+  });
+
+  it("preserva o preco anterior quando a captura falha sem confirmar indisponibilidade", async () => {
+    productFindUnique.mockResolvedValue({ ...root, project: child.project });
+
+    const response = await REFRESH_POST(
+      refreshRequest({
+        flowId: "f1",
+        mlItemId: "MLB1",
+        price: null,
+        available: false,
+        captureStatus: "capture_failed",
+        rawData: "{\"reason\":\"price_not_found\"}"
+      }),
+      refreshContext
+    );
+
+    expect(response.status).toBe(200);
+    expect(selectionUpdate).toHaveBeenCalledWith({
+      where: { id: "selection-1" },
+      data: {
+        lastCapturedAt: expect.any(Date),
+        lastCaptureStatus: "capture_failed",
+        rawData: "{\"reason\":\"price_not_found\"}"
+      }
+    });
+    expect(competitorSetUpdate).not.toHaveBeenCalled();
+  });
+
+  it("preserva o preco quando a identidade carregada diverge do MLB selecionado", async () => {
+    productFindUnique.mockResolvedValue({ ...root, project: child.project });
+
+    const response = await REFRESH_POST(
+      refreshRequest({
+        flowId: "f1",
+        mlItemId: "MLB1",
+        price: null,
+        available: false,
+        captureStatus: "identity_mismatch",
+        rawData: "{\"actualMlItemId\":\"MLB999\"}"
+      }),
+      refreshContext
+    );
+
+    expect(response.status).toBe(200);
+    expect(selectionUpdate).toHaveBeenCalledWith({
+      where: { id: "selection-1" },
+      data: {
+        lastCapturedAt: expect.any(Date),
+        lastCaptureStatus: "identity_mismatch",
+        rawData: "{\"actualMlItemId\":\"MLB999\"}"
+      }
+    });
+    expect(competitorSetUpdate).not.toHaveBeenCalled();
   });
 });

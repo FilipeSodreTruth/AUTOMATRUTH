@@ -44,6 +44,7 @@ export async function POST(request: Request, context: RouteContext) {
   const flowId = crypto.randomUUID();
   const token = await signToken({
     scope: "extension_pricing_competitors",
+    competitorMode: mode,
     sub: user.id,
     projectId: root.projectId,
     productReviewId: root.id,

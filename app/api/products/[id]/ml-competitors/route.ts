@@ -31,6 +31,13 @@ export async function GET(_request: Request, context: RouteContext) {
   const capturedPrices = activeSelections
     .map((selection) => selection.lastCapturedPrice)
     .filter((price): price is number => typeof price === "number");
+  const hasSuccessfulRefresh = Boolean(
+    competitorSet?.selections.some((selection) =>
+      selection.isActive &&
+      typeof selection.lastCapturedPrice === "number" &&
+      (selection.lastCaptureStatus === "updated" || selection.lastCaptureStatus === "captured")
+    )
+  );
 
   return NextResponse.json({
     ok: true,
@@ -38,6 +45,8 @@ export async function GET(_request: Request, context: RouteContext) {
     rootProductName: access.root.originalName.trim() || access.root.sku?.trim() || "Produto",
     status: competitorSet?.status || "needs_review",
     lastRefreshedAt: competitorSet?.lastRefreshedAt || null,
+    version: competitorSet ? latestVersion(competitorSet) : null,
+    hasSuccessfulRefresh,
     activeCount: competitorSet?.selections.filter((selection) => selection.isActive).length || 0,
     capturedAverage: average(capturedPrices),
     selections: competitorSet?.selections || []
@@ -144,4 +153,16 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 
 function average(values: number[]) {
   return values.length ? values.reduce((sum, value) => sum + value, 0) / values.length : null;
+}
+
+function latestVersion(competitorSet: {
+  updatedAt?: Date;
+  selections: Array<{ updatedAt?: Date }>;
+}) {
+  const timestamps = [
+    competitorSet.updatedAt?.getTime() || 0,
+    ...competitorSet.selections.map((selection) => selection.updatedAt?.getTime() || 0)
+  ];
+  const latest = Math.max(...timestamps);
+  return latest ? new Date(latest).toISOString() : null;
 }

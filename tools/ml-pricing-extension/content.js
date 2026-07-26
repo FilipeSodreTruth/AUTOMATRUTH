@@ -7,7 +7,7 @@
   async function init() {
     // Marcador para o app detectar que a extensao esta instalada (e a versao).
     try {
-      document.documentElement.setAttribute("data-truth-capture", "2.1.6");
+      document.documentElement.setAttribute("data-truth-capture", "2.1.7");
     } catch {
       // documentElement indisponivel: ignora
     }
@@ -141,13 +141,9 @@
     }
 
     const panel = createMlCompetitorRefreshPanel(target, state.index, selections.length);
-    const price = readCurrentMlPrice(current.mlItemId);
-    const available = typeof price === "number" && price > 0;
-    panel.update(
-      available
-        ? `${current.mlItemId} · ${formatBrazilianPrice(price)}`
-        : `${current.mlItemId} · indisponivel`
-    );
+    panel.update(`Lendo ${current.mlItemId}...`);
+    const capture = await captureCurrentMlListing(current.mlItemId);
+    panel.update(captureMessage(current.mlItemId, capture));
 
     try {
       const result = await chrome.runtime.sendMessage({
@@ -155,13 +151,16 @@
         callbackUrl: target.callbackUrl,
         flowId: target.flowId,
         mlItemId: current.mlItemId,
-        price: available ? price : null,
-        available,
+        price: capture.price,
+        available: capture.captureStatus === "updated",
+        captureStatus: capture.captureStatus,
         rawData: JSON.stringify({
           source: onSearchPage() ? "card" : "pdp",
           url: window.location.href,
           title: cleanText(document.title || ""),
-          capturedAt: new Date().toISOString()
+          capturedAt: new Date().toISOString(),
+          actualMlItemId: capture.actualMlItemId,
+          reason: capture.reason
         })
       });
       if (!result || !result.ok) {
@@ -172,9 +171,9 @@
       if (state.index >= selections.length) {
         await chrome.storage.local.remove(stateKey);
         panel.done(
-          available
+          capture.captureStatus === "updated"
             ? `Atualizacao concluida · ${current.mlItemId}`
-            : `Atualizacao concluida · ${current.mlItemId} indisponivel`
+            : captureMessage(current.mlItemId, capture)
         );
         return;
       }
@@ -186,6 +185,70 @@
     } catch (error) {
       panel.fail(error instanceof Error ? error.message : "Falha ao atualizar concorrente.");
     }
+  }
+
+  async function captureCurrentMlListing(expectedMlItemId) {
+    const attempts = 6;
+    for (let attempt = 0; attempt < attempts; attempt++) {
+      const actualMlItemId = currentMlItemId();
+      if (actualMlItemId && actualMlItemId !== expectedMlItemId) {
+        return {
+          captureStatus: "identity_mismatch",
+          price: null,
+          actualMlItemId,
+          reason: "loaded_item_mismatch"
+        };
+      }
+      if (actualMlItemId === expectedMlItemId && isConfirmedUnavailable()) {
+        return {
+          captureStatus: "unavailable",
+          price: null,
+          actualMlItemId,
+          reason: "listing_confirmed_unavailable"
+        };
+      }
+      if (actualMlItemId === expectedMlItemId) {
+        const price = readCurrentMlPrice(expectedMlItemId);
+        if (typeof price === "number" && price > 0) {
+          return { captureStatus: "updated", price, actualMlItemId, reason: "price_read" };
+        }
+      }
+      if (attempt < attempts - 1) await sleep(500);
+    }
+
+    return {
+      captureStatus: "capture_failed",
+      price: null,
+      actualMlItemId: currentMlItemId(),
+      reason: "price_not_found_after_retries"
+    };
+  }
+
+  function currentMlItemId() {
+    const direct = parseMlItemId(window.location.href);
+    if (direct) return direct;
+    const canonical = document.querySelector("link[rel='canonical'], meta[property='og:url']");
+    return parseMlItemId(canonical?.href || canonical?.getAttribute("content") || "");
+  }
+
+  function isConfirmedUnavailable() {
+    const node = document.querySelector(
+      ".ui-pdp-message, .ui-pdp-not-found, [data-testid='vip-state-message']"
+    );
+    const text = cleanText(node?.textContent || "")
+      .normalize("NFD")
+      .replace(/[\u0300-\u036f]/g, "")
+      .toLowerCase();
+    return /anuncio (?:esta )?(?:finalizado|pausado)|produto (?:nao )?disponivel|pagina nao encontrada/.test(text);
+  }
+
+  function captureMessage(mlItemId, capture) {
+    if (capture.captureStatus === "updated") {
+      return `${mlItemId} · ${formatBrazilianPrice(capture.price)}`;
+    }
+    if (capture.captureStatus === "unavailable") return `${mlItemId} · indisponivel`;
+    if (capture.captureStatus === "identity_mismatch") return `${mlItemId} · anuncio divergente`;
+    return `${mlItemId} · nao foi possivel ler o preco`;
   }
 
   function createMlCompetitorRefreshPanel(target, index, total) {

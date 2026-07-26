@@ -7,6 +7,7 @@ export type TokenPayload = {
   projectId?: string; // projeto alvo, usado pelo robo de imagens
   productReviewId?: string;
   flowId?: string;
+  competitorMode?: "select" | "refresh";
   exp: number; // epoch em segundos
 };
 

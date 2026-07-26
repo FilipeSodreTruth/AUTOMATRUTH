@@ -18,6 +18,7 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
       mlItemId: message.mlItemId,
       price: typeof message.price === "number" ? message.price : null,
       available: message.available === true,
+      captureStatus: message.captureStatus,
       rawData: message.rawData ?? null
     };
   } else if (message.type === "truth-curation-submit") {

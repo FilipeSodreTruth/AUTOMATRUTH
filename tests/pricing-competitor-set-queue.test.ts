@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import {
   needsCompetitorReview,
+  updateCompetitorProduct,
   type PricingCompetitorProductSummary
 } from "@/components/PricingCompetitorSetQueue";
 
@@ -20,6 +21,8 @@ function summary(
       rootProductName: "Produto",
       status: "active",
       lastRefreshedAt: "2026-07-25T12:00:00.000Z",
+      version: "2026-07-25T12:00:00.000Z",
+      hasSuccessfulRefresh: true,
       activeCount: 2,
       capturedAverage: 150,
       selections: [],
@@ -39,5 +42,27 @@ describe("needsCompetitorReview", () => {
 
   it("omite produto ativo com refresh bem-sucedido", () => {
     expect(needsCompetitorReview(summary())).toBe(false);
+  });
+
+  it("remove da fila o produto atualizado apos uma selecao bem-sucedida", () => {
+    const pending = summary({
+      hasSuccessfulRefresh: false,
+      competitorSet: {
+        activeCount: 0,
+        hasSuccessfulRefresh: false,
+        version: null
+      }
+    });
+    const selectedSet = {
+      ...pending.competitorSet,
+      activeCount: 1,
+      hasSuccessfulRefresh: true,
+      version: "2026-07-25T12:01:00.000Z"
+    };
+
+    const [updated] = updateCompetitorProduct([pending], pending.productId, selectedSet);
+
+    expect(updated.competitorSet).toBe(selectedSet);
+    expect(needsCompetitorReview(updated)).toBe(false);
   });
 });

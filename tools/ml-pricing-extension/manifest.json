@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Truth Capture",
-  "version": "2.1.6",
+  "version": "2.1.7",
   "description": "Captura produto de qualquer site (auto-deteccao de Shopee e Mercado Livre) para a curadoria, alem da busca de precos e descricoes no Mercado Livre.",
   "permissions": ["storage"],
   "host_permissions": [

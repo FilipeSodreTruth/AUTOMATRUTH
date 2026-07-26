@@ -87,6 +87,7 @@ function createContentHarness(options: {
   hash: string;
   cards?: FakeElement[];
   documentSelectors?: Record<string, FakeElement | null>;
+  documentSelectorSequences?: Record<string, Array<FakeElement | null>>;
   hostname?: string;
   pathname?: string;
   storage?: Record<string, unknown>;
@@ -108,6 +109,8 @@ function createContentHarness(options: {
     createElement: (tagName: string) => new FakeElement(tagName),
     getElementById: (id: string) => descendants(body).find((element) => element.id === id) || null,
     querySelector: (selector: string) => {
+      const sequence = options.documentSelectorSequences?.[selector];
+      if (sequence?.length) return sequence.length === 1 ? sequence[0] : sequence.shift() || null;
       if (Object.prototype.hasOwnProperty.call(options.documentSelectors || {}, selector)) {
         return options.documentSelectors?.[selector] || null;
       }
@@ -156,6 +159,10 @@ function createContentHarness(options: {
       disconnect() {
         observers.at(-1)!.connected = false;
       }
+    },
+    setTimeout: (callback: () => void) => {
+      callback();
+      return 1;
     },
     alert() {},
     chrome,
@@ -330,6 +337,7 @@ describe("modo de atualizacao de concorrentes ML", () => {
       mlItemId: "MLB1",
       price: 199.9,
       available: true,
+      captureStatus: "updated",
       rawData: expect.any(String)
     }]);
     expect(harness.storage["truthMlCompetitorRefresh:refresh-1"]).toEqual(expect.objectContaining({
@@ -339,7 +347,79 @@ describe("modo de atualizacao de concorrentes ML", () => {
     expect(harness.window.location.href).toContain("https://produto.mercadolivre.com.br/MLB-2#tmMlCompetitorRefreshInit=");
   });
 
-  it("envia indisponivel sem reaproveitar preco antigo", async () => {
+  it("rejeita o preco quando a pagina redireciona para outro MLB", async () => {
+    const price = new FakeElement("span");
+    price.textContent = "R$ 999,90";
+    const target = {
+      ...competitorTarget("refresh-mismatch"),
+      callbackUrl: "https://app.example/browser-refresh?token=scoped",
+      selections: [
+        { mlItemId: "MLB1", permalink: "https://produto.mercadolivre.com.br/MLB-1" }
+      ]
+    };
+    const messages: any[] = [];
+    const harness = createContentHarness({
+      hash: `#tmMlCompetitorRefreshInit=${encodeURIComponent(JSON.stringify(target))}`,
+      hostname: "produto.mercadolivre.com.br",
+      pathname: "/MLB-999-anuncio-substituto",
+      documentSelectors: {
+        ".ui-pdp-price__second-line .andes-money-amount, .ui-pdp-price__main-container .andes-money-amount, [itemprop='price']": price
+      },
+      sendMessage: async (message) => {
+        messages.push(message);
+        return { ok: true, body: { status: "identity_mismatch" } };
+      }
+    });
+
+    await harness.run();
+    await flush();
+
+    expect(messages).toEqual([expect.objectContaining({
+      mlItemId: "MLB1",
+      price: null,
+      available: false,
+      captureStatus: "identity_mismatch"
+    })]);
+  });
+
+  it("repete a leitura quando o preco hidrata depois e envia somente o valor confirmado", async () => {
+    const price = new FakeElement("span");
+    price.textContent = "R$ 245,50";
+    const target = {
+      ...competitorTarget("refresh-hydrated"),
+      callbackUrl: "https://app.example/browser-refresh?token=scoped",
+      selections: [
+        { mlItemId: "MLB8", permalink: "https://produto.mercadolivre.com.br/MLB-8" }
+      ]
+    };
+    const messages: any[] = [];
+    const priceSelector =
+      ".ui-pdp-price__second-line .andes-money-amount, .ui-pdp-price__main-container .andes-money-amount, [itemprop='price']";
+    const harness = createContentHarness({
+      hash: `#tmMlCompetitorRefreshInit=${encodeURIComponent(JSON.stringify(target))}`,
+      hostname: "produto.mercadolivre.com.br",
+      pathname: "/MLB-8",
+      documentSelectorSequences: {
+        [priceSelector]: [null, null, price]
+      },
+      sendMessage: async (message) => {
+        messages.push(message);
+        return { ok: true, body: { status: "updated" } };
+      }
+    });
+
+    await harness.run();
+    await flush();
+
+    expect(messages).toEqual([expect.objectContaining({
+      mlItemId: "MLB8",
+      price: 245.5,
+      available: true,
+      captureStatus: "updated"
+    })]);
+  });
+
+  it("envia indisponivel somente quando a pagina confirma o estado", async () => {
     const target = {
       ...competitorTarget("refresh-empty"),
       callbackUrl: "https://app.example/browser-refresh?token=scoped",
@@ -348,12 +428,15 @@ describe("modo de atualizacao de concorrentes ML", () => {
       ]
     };
     const messages: any[] = [];
+    const unavailable = new FakeElement("div");
+    unavailable.textContent = "Este anuncio esta finalizado";
     const harness = createContentHarness({
       hash: `#tmMlCompetitorRefreshInit=${encodeURIComponent(JSON.stringify(target))}`,
       hostname: "produto.mercadolivre.com.br",
       pathname: "/MLB-9",
       documentSelectors: {
-        ".ui-pdp-price__second-line .andes-money-amount, .ui-pdp-price__main-container .andes-money-amount, [itemprop='price']": null
+        ".ui-pdp-price__second-line .andes-money-amount, .ui-pdp-price__main-container .andes-money-amount, [itemprop='price']": null,
+        ".ui-pdp-message, .ui-pdp-not-found, [data-testid='vip-state-message']": unavailable
       },
       sendMessage: async (message) => {
         messages.push(message);
@@ -368,10 +451,42 @@ describe("modo de atualizacao de concorrentes ML", () => {
       type: "truth-ml-competitors-refresh",
       mlItemId: "MLB9",
       price: null,
-      available: false
+      available: false,
+      captureStatus: "unavailable"
     });
     expect(descendants(harness.body).some((element) => /indisponivel/i.test(element.textContent))).toBe(true);
     expect(harness.storage["truthMlCompetitorRefresh:refresh-empty"]).toBeUndefined();
+  });
+
+  it("reporta falha de captura apos as tentativas sem chamar o anuncio de indisponivel", async () => {
+    const target = {
+      ...competitorTarget("refresh-failed"),
+      callbackUrl: "https://app.example/browser-refresh?token=scoped",
+      selections: [
+        { mlItemId: "MLB7", permalink: "https://produto.mercadolivre.com.br/MLB-7" }
+      ]
+    };
+    const messages: any[] = [];
+    const harness = createContentHarness({
+      hash: `#tmMlCompetitorRefreshInit=${encodeURIComponent(JSON.stringify(target))}`,
+      hostname: "produto.mercadolivre.com.br",
+      pathname: "/MLB-7",
+      sendMessage: async (message) => {
+        messages.push(message);
+        return { ok: true, body: { status: "capture_failed" } };
+      }
+    });
+
+    await harness.run();
+    await flush();
+
+    expect(messages).toEqual([expect.objectContaining({
+      mlItemId: "MLB7",
+      price: null,
+      available: false,
+      captureStatus: "capture_failed"
+    })]);
+    expect(descendants(harness.body).some((element) => /nao foi possivel ler/i.test(element.textContent))).toBe(true);
   });
 });
 
@@ -394,6 +509,7 @@ describe("background da atualizacao de concorrentes ML", () => {
       mlItemId: "MLB1",
       price: 199.9,
       available: true,
+      captureStatus: "updated",
       rawData: "{\"source\":\"pdp\"}",
       ignored: "nao deve sair"
     }, null, () => {})).toBe(true);
@@ -408,6 +524,7 @@ describe("background da atualizacao de concorrentes ML", () => {
           mlItemId: "MLB1",
           price: 199.9,
           available: true,
+          captureStatus: "updated",
           rawData: "{\"source\":\"pdp\"}"
         })
       })

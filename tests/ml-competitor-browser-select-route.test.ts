@@ -33,6 +33,7 @@ import { middleware } from "@/middleware";
 const future = Math.floor(Date.now() / 1000) + 600;
 const scopedToken = {
   scope: "extension_pricing_competitors",
+  competitorMode: "select",
   sub: "u1",
   projectId: "p1",
   productReviewId: "parent",
@@ -102,13 +103,14 @@ describe("middleware da extensao de concorrentes", () => {
   });
 
   it("aceita somente o novo scope no callback dinamico de refresh", async () => {
+    vi.mocked(verifyToken).mockResolvedValue({ ...scopedToken, competitorMode: "refresh" } as any);
     const allowed = await middleware(new NextRequest(
       "http://localhost/api/products/parent/ml-competitors/browser-refresh?token=scoped-token"
     ));
 
-    vi.mocked(verifyToken).mockResolvedValue({ scope: "extension", exp: future });
+    vi.mocked(verifyToken).mockResolvedValue(scopedToken as any);
     const rejected = await middleware(new NextRequest(
-      "http://localhost/api/products/parent/ml-competitors/browser-refresh?token=old-token"
+      "http://localhost/api/products/parent/ml-competitors/browser-refresh?token=select-token"
     ));
 
     expect(allowed.status).toBe(200);
@@ -125,6 +127,16 @@ describe("POST /api/products/[id]/ml-competitors/browser-select", () => {
 
     expect(response.status).toBe(401);
     expect(productFindUnique).not.toHaveBeenCalled();
+  });
+
+  it("rejeita token de refresh no callback de selecao", async () => {
+    vi.mocked(verifyToken).mockResolvedValue({ ...scopedToken, competitorMode: "refresh" } as any);
+
+    const response = await POST(request({ flowId: "f1", selections: [] }, "refresh-token"), context);
+
+    expect(response.status).toBe(401);
+    expect(productFindUnique).not.toHaveBeenCalled();
+    expect(upsertCuratedCompetitorSelections).not.toHaveBeenCalled();
   });
 
   it.each([

@@ -16,7 +16,10 @@ type RouteContext = { params: Promise<{ id: string }> };
 export async function POST(request: Request, context: RouteContext) {
   const token = new URL(request.url).searchParams.get("token") || "";
   const tokenPayload = await verifyToken(token);
-  if (tokenPayload?.scope !== "extension_pricing_competitors") {
+  if (
+    tokenPayload?.scope !== "extension_pricing_competitors" ||
+    tokenPayload.competitorMode !== "select"
+  ) {
     return NextResponse.json({ ok: false, error: "Token da extensao invalido ou expirado." }, { status: 401 });
   }
 

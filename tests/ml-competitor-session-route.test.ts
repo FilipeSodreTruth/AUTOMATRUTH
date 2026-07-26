@@ -123,6 +123,7 @@ describe("POST /api/products/[id]/ml-competitors/session", () => {
     expect(resolvePricingRoot).toHaveBeenCalledWith(expect.objectContaining({ id: "child", projectId: "p1" }));
     expect(signToken).toHaveBeenCalledWith({
       scope: "extension_pricing_competitors",
+      competitorMode: "select",
       sub: "u1",
       projectId: "p1",
       productReviewId: "parent",
@@ -156,6 +157,12 @@ describe("POST /api/products/[id]/ml-competitors/session", () => {
         { mlItemId: "MLB2", permalink: "https://produto.mercadolivre.com.br/MLB-2" }
       ]
     });
+    expect(signToken).toHaveBeenCalledWith(expect.objectContaining({
+      scope: "extension_pricing_competitors",
+      competitorMode: "refresh",
+      productReviewId: "parent",
+      flowId: body.flowId
+    }));
     expect(selectionFindMany).toHaveBeenCalledWith({
       where: {
         competitorSet: { rootProductReviewId: "parent" },

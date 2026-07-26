@@ -17,9 +17,7 @@ const PUBLIC_PATHS = new Set([
 ]);
 const EXTENSION_PATHS = new Set([
   "/api/pricing/competitors/browser-search",
-  "/api/curation/browser-source",
-  "/api/products/[id]/ml-competitors/browser-select",
-  "/api/products/[id]/ml-competitors/browser-refresh"
+  "/api/curation/browser-source"
 ]);
 // Rotas do robo de imagens (roda no PC do cliente): token proprio na query, scope "robot".
 const ROBOT_PATHS = new Set(["/api/images/pending", "/api/images/upload", "/api/images/claim", "/api/images/art-direction", "/api/images/report-block"]);
@@ -29,11 +27,19 @@ export async function middleware(request: NextRequest) {
 
   if (PUBLIC_PATHS.has(pathname)) return NextResponse.next();
 
-  const extensionScope = extensionScopeForPath(pathname);
-  if (extensionScope) {
+  const extensionRequirement = extensionRequirementForPath(pathname);
+  if (extensionRequirement) {
     const token = request.nextUrl.searchParams.get("token") || "";
     const payload = await verifyToken(token);
-    if (payload?.scope === extensionScope) return NextResponse.next();
+    if (
+      payload?.scope === extensionRequirement.scope &&
+      (
+        !extensionRequirement.competitorMode ||
+        payload.competitorMode === extensionRequirement.competitorMode
+      )
+    ) {
+      return NextResponse.next();
+    }
     return NextResponse.json(
       { ok: false, error: "Token da extensao invalido ou expirado. Volte ao app e monte a fila novamente." },
       { status: 401 }
@@ -63,11 +69,14 @@ export async function middleware(request: NextRequest) {
   return NextResponse.redirect(loginUrl);
 }
 
-function extensionScopeForPath(pathname: string) {
-  if (/^\/api\/products\/[^/]+\/ml-competitors\/browser-(?:select|refresh)$/.test(pathname)) {
-    return "extension_pricing_competitors";
+function extensionRequirementForPath(pathname: string) {
+  if (/^\/api\/products\/[^/]+\/ml-competitors\/browser-select$/.test(pathname)) {
+    return { scope: "extension_pricing_competitors" as const, competitorMode: "select" as const };
   }
-  if (EXTENSION_PATHS.has(pathname)) return "extension";
+  if (/^\/api\/products\/[^/]+\/ml-competitors\/browser-refresh$/.test(pathname)) {
+    return { scope: "extension_pricing_competitors" as const, competitorMode: "refresh" as const };
+  }
+  if (EXTENSION_PATHS.has(pathname)) return { scope: "extension" as const };
   return null;
 }
 
