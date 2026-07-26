@@ -1,0 +1,211 @@
+"use client";
+
+import { ChevronDown, ChevronRight, Search } from "lucide-react";
+import { useMemo, useState } from "react";
+
+import { PricingCompetitorReview } from "@/components/PricingCompetitorReview";
+import { Chip, Panel } from "@/components/hud";
+import { Input } from "@/components/ui";
+import { toPricingDecision, type PricingDecision, type PricingDecisionInput } from "@/lib/pricing-decision-view";
+import { money } from "@/lib/utils";
+
+export type PricingDecisionResult = PricingDecisionInput & {
+  id: string;
+  productName: string;
+  sku: string | null;
+  categoryName: string | null;
+  categoryId: string | null;
+  currentPrice: number | null;
+  competitorMin: number | null;
+  competitorMax: number | null;
+  marketplaceFeePercent: number | null;
+  fixedFeeAmount: number | null;
+  competitors: any[];
+};
+
+export type PricingFilter = "all" | "ready" | "market" | "missing-competitors" | "errors";
+export type PricingDecisionRow = { result: PricingDecisionResult; decision: PricingDecision };
+
+const FILTERS: Array<{ value: PricingFilter; label: string }> = [
+  { value: "all", label: "Todos" },
+  { value: "ready", label: "Prontos" },
+  { value: "market", label: "Revisar mercado" },
+  { value: "missing-competitors", label: "Sem concorrente" },
+  { value: "errors", label: "Erros" }
+];
+
+export function filterPricingDecisions(
+  results: PricingDecisionResult[],
+  filter: PricingFilter,
+  query: string
+): PricingDecisionRow[] {
+  const normalizedQuery = query.trim().toLocaleLowerCase();
+  return results
+    .map((result) => ({ result, decision: toPricingDecision(result) }))
+    .filter((row) => matchesFilter(row.decision, filter))
+    .filter(({ result }) => !normalizedQuery || `${result.productName} ${result.sku || ""}`.toLocaleLowerCase().includes(normalizedQuery));
+}
+
+export function PricingDecisionTable({ results }: { results: PricingDecisionResult[] }) {
+  const [filter, setFilter] = useState<PricingFilter>("all");
+  const [query, setQuery] = useState("");
+  const visibleRows = useMemo(() => filterPricingDecisions(results, filter, query), [filter, query, results]);
+
+  return (
+    <section className="mt-7" aria-labelledby="pricing-decisions-title">
+      <div className="flex flex-wrap items-end gap-3">
+        <div className="mr-auto">
+          <h2 id="pricing-decisions-title" className="text-lg font-semibold" style={{ color: "var(--ink)" }}>Decisões de preço</h2>
+          <p className="mt-1 text-sm" style={{ color: "var(--muted)" }}>
+            Custo, mercado e retorno estimado por venda.
+          </p>
+        </div>
+        <label className="relative block w-full sm:w-64">
+          <Search className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2" size={16} style={{ color: "var(--muted)" }} />
+          <Input aria-label="Buscar produto ou SKU" className="h-10 w-full pl-9" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Buscar produto ou SKU" />
+        </label>
+      </div>
+
+      <div className="mt-4 flex gap-2 overflow-x-auto pb-1" aria-label="Filtros de precificacao">
+        {FILTERS.map((item) => (
+          <button
+            key={item.value}
+            type="button"
+            onClick={() => setFilter(item.value)}
+            className="h-8 shrink-0 rounded-md border px-3 text-sm font-medium transition-colors"
+            style={{
+              borderColor: filter === item.value ? "var(--ink)" : "var(--line)",
+              background: filter === item.value ? "var(--ink)" : "transparent",
+              color: filter === item.value ? "var(--panel)" : "var(--muted)"
+            }}
+          >
+            {item.label}
+          </button>
+        ))}
+      </div>
+
+      <Panel variant="flat" className="mt-4 overflow-hidden">
+        <div className="hidden overflow-x-auto lg:block">
+          <table className="w-full min-w-[1000px] text-left text-sm">
+            <thead className="border-b text-xs uppercase" style={{ borderColor: "var(--line)", color: "var(--muted)" }}>
+              <tr>
+                <th className="w-[28%] px-4 py-3 font-medium">Produto</th>
+                <th className="px-3 py-3 font-medium">Custo</th>
+                <th className="px-3 py-3 font-medium">Mercado</th>
+                <th className="px-3 py-3 font-medium">Preço recomendado</th>
+                <th className="px-3 py-3 font-medium">Lucro por venda</th>
+                <th className="px-3 py-3 font-medium">Margem</th>
+                <th className="px-4 py-3 text-right font-medium">Situação</th>
+              </tr>
+            </thead>
+            <tbody>
+              {visibleRows.map((row) => <DecisionDesktopRow key={row.result.id} row={row} />)}
+            </tbody>
+          </table>
+        </div>
+
+        <div className="divide-y lg:hidden" style={{ borderColor: "var(--line)" }}>
+          {visibleRows.map((row) => <DecisionMobileRow key={row.result.id} row={row} />)}
+        </div>
+
+        {!visibleRows.length && (
+          <p className="px-4 py-10 text-center text-sm" style={{ color: "var(--muted)" }}>
+            Nenhum produto encontrado neste filtro.
+          </p>
+        )}
+      </Panel>
+    </section>
+  );
+}
+
+function DecisionDesktopRow({ row }: { row: PricingDecisionRow }) {
+  const [open, setOpen] = useState(false);
+  const { result, decision } = row;
+  return (
+    <>
+      <tr className="border-b align-top" style={{ borderColor: "var(--line)" }}>
+        <td className="px-4 py-4"><ProductIdentity result={result} /></td>
+        <td className="px-3 py-4 tabular-nums" style={{ color: "var(--ink)" }}>{money(result.cost)}</td>
+        <td className="px-3 py-4"><MarketCell result={result} decision={decision} /></td>
+        <td className="px-3 py-4 tabular-nums font-semibold" style={{ color: "var(--ink)" }}>{money(result.suggestedPrice)}</td>
+        <td className="px-3 py-4 tabular-nums font-semibold" style={{ color: decision.profit != null && decision.profit <= 0 ? "var(--danger)" : "var(--ok)" }}>{money(decision.profit)}</td>
+        <td className="px-3 py-4 tabular-nums" style={{ color: "var(--ink)" }}>{percent(result.desiredMarginPercent)}</td>
+        <td className="px-4 py-4 text-right">
+          <div className="flex items-center justify-end gap-2">
+            <Chip tone={decision.statusTone}>{decision.status}</Chip>
+            <button type="button" className="focus-ring inline-flex h-8 w-8 items-center justify-center rounded-md hover:bg-[color:var(--panel-inset)]" onClick={() => setOpen((value) => !value)} aria-label={`Detalhes de ${result.productName}`}>
+              {open ? <ChevronDown size={16} /> : <ChevronRight size={16} />}
+            </button>
+          </div>
+        </td>
+      </tr>
+      {open && <tr className="border-b" style={{ borderColor: "var(--line)" }}><td colSpan={7} className="p-0"><DecisionDetails row={row} /></td></tr>}
+    </>
+  );
+}
+
+function DecisionMobileRow({ row }: { row: PricingDecisionRow }) {
+  const [open, setOpen] = useState(false);
+  const { result, decision } = row;
+  return (
+    <div className="p-4">
+      <button type="button" className="flex w-full items-start gap-3 text-left" onClick={() => setOpen((value) => !value)} aria-expanded={open}>
+        <div className="min-w-0 flex-1"><ProductIdentity result={result} /></div>
+        {open ? <ChevronDown className="mt-1 shrink-0" size={16} /> : <ChevronRight className="mt-1 shrink-0" size={16} />}
+      </button>
+      <div className="mt-4 grid grid-cols-2 gap-3">
+        <Value label="Preço recomendado" value={money(result.suggestedPrice)} strong />
+        <div className="text-right"><Chip tone={decision.statusTone}>{decision.status}</Chip></div>
+        <Value label="Lucro por venda" value={money(decision.profit)} tone={decision.profit != null && decision.profit <= 0 ? "var(--danger)" : "var(--ok)"} strong />
+        <Value label="Mercado" value={result.competitorAverage != null ? money(result.competitorAverage) : "--"} align="right" />
+      </div>
+      {open && <DecisionDetails row={row} />}
+    </div>
+  );
+}
+
+function DecisionDetails({ row }: { row: PricingDecisionRow }) {
+  const { result, decision } = row;
+  return (
+    <div className="border-t px-4 py-4" style={{ borderColor: "var(--line)", background: "var(--panel-inset)" }}>
+      {result.error ? <p className="text-sm font-medium" style={{ color: "var(--danger)" }}>{result.error}</p> : (
+        <div className="grid gap-3 sm:grid-cols-4">
+          <Value label="Faixa de mercado" value={rangeLabel(result)} />
+          <Value label="Comissão ML" value={money(result.marketplaceFeeAmount)} />
+          <Value label="Frete" value={money(result.shippingCostAmount)} />
+          <Value label="Lucro por venda" value={money(decision.profit)} tone={decision.profit != null && decision.profit <= 0 ? "var(--danger)" : "var(--ok)"} />
+        </div>
+      )}
+      <div className="mt-4"><PricingCompetitorReview productResultId={result.id} productName={result.productName} competitors={result.competitors} /></div>
+    </div>
+  );
+}
+
+function ProductIdentity({ result }: { result: PricingDecisionResult }) {
+  return <div className="min-w-0"><p className="line-clamp-2 font-semibold leading-snug" style={{ color: "var(--ink)" }}>{result.productName}</p><p className="mt-1 truncate text-xs" style={{ color: "var(--muted)" }}>{result.sku ? `SKU ${result.sku}` : result.categoryName || result.categoryId || "Sem categoria"}</p></div>;
+}
+
+function MarketCell({ result, decision }: { result: PricingDecisionResult; decision: PricingDecision }) {
+  return <div className="tabular-nums"><p style={{ color: "var(--ink)" }}>{result.competitorAverage != null ? money(result.competitorAverage) : "--"}</p><p className="mt-1 text-xs" style={{ color: "var(--muted)" }}>{decision.marketLabel}</p></div>;
+}
+
+function Value({ label, value, tone, strong, align }: { label: string; value: string; tone?: string; strong?: boolean; align?: "right" }) {
+  return <div className={align === "right" ? "text-right" : ""}><p className="text-[10px] uppercase tracking-wide" style={{ color: "var(--muted)" }}>{label}</p><p className={`mt-1 tabular-nums ${strong ? "font-semibold" : "font-medium"}`} style={{ color: tone || "var(--ink)" }}>{value}</p></div>;
+}
+
+function matchesFilter(decision: PricingDecision, filter: PricingFilter) {
+  if (filter === "all") return true;
+  if (filter === "ready") return decision.status === "Pronto";
+  if (filter === "market") return decision.status === "Acima do mercado" || decision.status === "Prejuizo na mediana";
+  if (filter === "missing-competitors") return decision.status === "Sem concorrente";
+  return decision.status === "Erro" || decision.status === "Sem custo";
+}
+
+function percent(value: number | null) {
+  return typeof value === "number" ? `${value.toFixed(0)}%` : "--";
+}
+
+function rangeLabel(result: PricingDecisionResult) {
+  if (result.competitorMin == null || result.competitorMax == null) return "--";
+  return `${money(result.competitorMin)} - ${money(result.competitorMax)}`;
+}

@@ -1,0 +1,44 @@
+import { describe, expect, it } from "vitest";
+import { filterPricingDecisions } from "@/components/PricingDecisionTable";
+
+const readyResult = {
+  id: "ready",
+  productName: "Caixa de som Xiaomi",
+  sku: "XIA-01",
+  status: "ok",
+  error: null,
+  cost: 80,
+  suggestedPrice: 150,
+  marketplaceFeeAmount: 25,
+  shippingCostAmount: 10,
+  competitorAverage: 155,
+  competitorCount: 3,
+  desiredMarginPercent: 23,
+  competitivenessStatus: "competitivo"
+};
+
+const noCompetitorResult = {
+  ...readyResult,
+  id: "missing-market",
+  productName: "Bandeja de silicone",
+  sku: "BAN-02",
+  competitorAverage: null,
+  competitorCount: 0,
+  competitivenessStatus: "sem concorrente"
+};
+
+describe("filterPricingDecisions", () => {
+  it("filtra produtos sem concorrentes mantendo seus dados de decisao", () => {
+    const rows = filterPricingDecisions([readyResult, noCompetitorResult], "missing-competitors", "");
+
+    expect(rows).toHaveLength(1);
+    expect(rows[0].result.productName).toBe("Bandeja de silicone");
+    expect(rows[0].decision.profit).toBe(35);
+  });
+
+  it("busca por SKU dentro do filtro atual", () => {
+    const rows = filterPricingDecisions([readyResult, noCompetitorResult], "all", "ban-02");
+
+    expect(rows.map((row) => row.result.id)).toEqual(["missing-market"]);
+  });
+});
