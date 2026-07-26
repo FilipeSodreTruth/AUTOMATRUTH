@@ -1,4 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { readFileSync } from "node:fs";
+import path from "node:path";
 import React from "react";
 
 vi.mock("@/lib/session", () => ({
@@ -40,6 +42,13 @@ beforeEach(() => {
 });
 
 describe("fila de concorrentes da pagina de precificacao", () => {
+  it("exibe o acesso de instalacao da extensao apenas com projeto aberto", () => {
+    const source = readFileSync(path.join(process.cwd(), "app/precificacao/page.tsx"), "utf8");
+
+    expect(source).toContain('import { PricingExtensionInstall } from "@/components/PricingExtensionInstall"');
+    expect(source).toContain("{currentProject && <PricingExtensionInstall />}");
+  });
+
   it("consulta pais explicitos e relationType nulo, excluindo somente variation", async () => {
     await PricingPage();
 

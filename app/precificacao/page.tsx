@@ -3,6 +3,7 @@ import { LineChart } from "lucide-react";
 import { AppShell } from "@/components/AppShell";
 import { MlPricingPanel } from "@/components/MlPricingPanel";
 import { PricingBatchBrowserSearch } from "@/components/PricingBatchBrowserSearch";
+import { PricingExtensionInstall } from "@/components/PricingExtensionInstall";
 import {
   PricingCompetitorSetQueue,
   type PricingCompetitorProductSummary
@@ -117,6 +118,7 @@ export default async function PricingPage() {
 
       <PricingImportForm />
 
+      {currentProject && <PricingExtensionInstall />}
       {currentProject && <PricingCompetitorSetQueue products={competitorQueue} />}
 
       <div className="mt-8">
