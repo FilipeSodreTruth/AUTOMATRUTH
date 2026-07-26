@@ -56,4 +56,27 @@ describe("toPricingDecision", () => {
     expect(decision.status).toBe("Prejuizo na mediana");
     expect(decision.statusTone).toBe("danger");
   });
+
+  it("desconta imposto e taxas extras do lucro exibido", () => {
+    const decision = toPricingDecision({
+      status: "ok",
+      error: null,
+      cost: 50,
+      suggestedPrice: 100,
+      marketplaceFeeAmount: 15,
+      shippingCostAmount: 10,
+      taxPercent: 6,
+      extraPercent: 2,
+      extraFixedFee: 3,
+      competitorAverage: null,
+      competitorCount: 0,
+      desiredMarginPercent: 16,
+      competitivenessStatus: "sem concorrente"
+    });
+
+    expect(decision.netReceivable).toBe(75);
+    expect(decision.taxAmount).toBe(6);
+    expect(decision.extraFeeAmount).toBe(5);
+    expect(decision.profit).toBe(14);
+  });
 });

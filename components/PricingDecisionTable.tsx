@@ -7,6 +7,7 @@ import { PricingCompetitorReview } from "@/components/PricingCompetitorReview";
 import { Chip, Panel } from "@/components/hud";
 import { Input } from "@/components/ui";
 import { toPricingDecision, type PricingDecision, type PricingDecisionInput } from "@/lib/pricing-decision-view";
+import type { Tone } from "@/lib/hud";
 import { money } from "@/lib/utils";
 
 export type PricingDecisionResult = PricingDecisionInput & {
@@ -20,8 +21,15 @@ export type PricingDecisionResult = PricingDecisionInput & {
   competitorMax: number | null;
   marketplaceFeePercent: number | null;
   fixedFeeAmount: number | null;
+  listingTypeId: string | null;
   competitors: any[];
 };
+
+export function listingTypePresentation(listingTypeId: string | null): { label: string; tone: Tone } {
+  if (listingTypeId === "gold_special") return { label: "Clássico", tone: "muted" };
+  if (listingTypeId === "gold_pro") return { label: "Premium", tone: "ok" };
+  return { label: "Tipo não confirmado", tone: "warn" };
+}
 
 export type PricingFilter = "all" | "ready" | "market" | "missing-competitors" | "errors";
 export type PricingDecisionRow = { result: PricingDecisionResult; decision: PricingDecision };
@@ -86,15 +94,16 @@ export function PricingDecisionTable({ results }: { results: PricingDecisionResu
 
       <Panel variant="flat" className="mt-4 overflow-hidden">
         <div className="hidden overflow-x-auto lg:block">
-          <table className="w-full min-w-[1000px] text-left text-sm">
+          <table className="w-full min-w-[1220px] text-left text-sm">
             <thead className="border-b text-xs uppercase" style={{ borderColor: "var(--line)", color: "var(--muted)" }}>
               <tr>
-                <th className="w-[28%] px-4 py-3 font-medium">Produto</th>
+                <th className="w-[25%] px-4 py-3 font-medium">Produto</th>
+                <th className="px-3 py-3 font-medium">Anúncio e frete</th>
                 <th className="px-3 py-3 font-medium">Custo</th>
+                <th className="px-3 py-3 font-medium">Venda</th>
+                <th className="px-3 py-3 font-medium">Recebível ML</th>
+                <th className="px-3 py-3 font-medium">Lucro líquido</th>
                 <th className="px-3 py-3 font-medium">Mercado</th>
-                <th className="px-3 py-3 font-medium">Preço recomendado</th>
-                <th className="px-3 py-3 font-medium">Lucro por venda</th>
-                <th className="px-3 py-3 font-medium">Margem</th>
                 <th className="px-4 py-3 text-right font-medium">Situação</th>
               </tr>
             </thead>
@@ -125,11 +134,12 @@ function DecisionDesktopRow({ row }: { row: PricingDecisionRow }) {
     <>
       <tr className="border-b align-top" style={{ borderColor: "var(--line)" }}>
         <td className="px-4 py-4"><ProductIdentity result={result} /></td>
+        <td className="px-3 py-4"><ListingCell result={result} /></td>
         <td className="px-3 py-4 tabular-nums" style={{ color: "var(--ink)" }}>{money(result.cost)}</td>
-        <td className="px-3 py-4"><MarketCell result={result} decision={decision} /></td>
         <td className="px-3 py-4 tabular-nums font-semibold" style={{ color: "var(--ink)" }}>{money(result.suggestedPrice)}</td>
-        <td className="px-3 py-4 tabular-nums font-semibold" style={{ color: decision.profit != null && decision.profit <= 0 ? "var(--danger)" : "var(--ok)" }}>{money(decision.profit)}</td>
-        <td className="px-3 py-4 tabular-nums" style={{ color: "var(--ink)" }}>{percent(result.desiredMarginPercent)}</td>
+        <td className="px-3 py-4 tabular-nums font-semibold" style={{ color: "var(--ink)" }}>{money(decision.netReceivable)}</td>
+        <td className="px-3 py-4"><ProfitCell result={result} decision={decision} /></td>
+        <td className="px-3 py-4"><MarketCell result={result} decision={decision} /></td>
         <td className="px-4 py-4 text-right">
           <div className="flex items-center justify-end gap-2">
             <Chip tone={decision.statusTone}>{decision.status}</Chip>
@@ -139,7 +149,7 @@ function DecisionDesktopRow({ row }: { row: PricingDecisionRow }) {
           </div>
         </td>
       </tr>
-      {open && <tr className="border-b" style={{ borderColor: "var(--line)" }}><td colSpan={7} className="p-0"><DecisionDetails row={row} /></td></tr>}
+      {open && <tr className="border-b" style={{ borderColor: "var(--line)" }}><td colSpan={8} className="p-0"><DecisionDetails row={row} /></td></tr>}
     </>
   );
 }
@@ -154,11 +164,12 @@ function DecisionMobileRow({ row }: { row: PricingDecisionRow }) {
         {open ? <ChevronDown className="mt-1 shrink-0" size={16} /> : <ChevronRight className="mt-1 shrink-0" size={16} />}
       </button>
       <div className="mt-4 grid grid-cols-2 gap-3">
-        <Value label="Preço recomendado" value={money(result.suggestedPrice)} strong />
+        <Value label="Venda recomendada" value={money(result.suggestedPrice)} strong />
         <div className="text-right"><Chip tone={decision.statusTone}>{decision.status}</Chip></div>
-        <Value label="Lucro por venda" value={money(decision.profit)} tone={decision.profit != null && decision.profit <= 0 ? "var(--danger)" : "var(--ok)"} strong />
-        <Value label="Mercado" value={result.competitorAverage != null ? money(result.competitorAverage) : "--"} align="right" />
+        <Value label="Recebível ML" value={money(decision.netReceivable)} />
+        <Value label="Lucro líquido" value={money(decision.profit)} tone={profitTone(decision.profit)} align="right" strong />
       </div>
+      <div className="mt-3 flex flex-wrap items-center gap-2"><ListingCell result={result} compact /></div>
       {open && <DecisionDetails row={row} />}
     </div>
   );
@@ -169,14 +180,25 @@ function DecisionDetails({ row }: { row: PricingDecisionRow }) {
   return (
     <div className="border-t px-4 py-4" style={{ borderColor: "var(--line)", background: "var(--panel-inset)" }}>
       {result.error ? <p className="text-sm font-medium" style={{ color: "var(--danger)" }}>{result.error}</p> : (
-        <div className="grid gap-3 sm:grid-cols-4">
-          <Value label="Faixa de mercado" value={rangeLabel(result)} />
-          <Value label="Comissão ML" value={money(result.marketplaceFeeAmount)} />
-          <Value label="Frete" value={money(result.shippingCostAmount)} />
-          <Value label="Lucro por venda" value={money(decision.profit)} tone={decision.profit != null && decision.profit <= 0 ? "var(--danger)" : "var(--ok)"} />
+        <div className="grid gap-x-5 gap-y-4 sm:grid-cols-2 lg:grid-cols-4">
+          <Value label="Preço de venda" value={money(result.suggestedPrice)} strong />
+          <Value label="Comissão ML" value={feeLabel(result.marketplaceFeeAmount, result.marketplaceFeePercent)} />
+          <Value label="Tarifa fixa ML" value={money(result.fixedFeeAmount)} />
+          <Value label="Custo de envio vendedor" value={money(result.shippingCostAmount)} />
+          <Value label="Imposto" value={feeLabel(decision.taxAmount, result.taxPercent)} />
+          <Value label="Taxas extras" value={feeLabel(decision.extraFeeAmount, result.extraPercent, result.extraFixedFee)} />
+          <Value label="Recebível após ML" value={money(decision.netReceivable)} strong />
+          <Value label="Lucro líquido" value={money(decision.profit)} tone={profitTone(decision.profit)} strong />
         </div>
       )}
-      <div className="mt-4"><PricingCompetitorReview productResultId={result.id} productName={result.productName} competitors={result.competitors} /></div>
+      <div className="mt-5 border-t pt-4" style={{ borderColor: "var(--line)" }}>
+        <div className="mb-3 flex flex-wrap items-center gap-x-4 gap-y-2 text-sm">
+          <span style={{ color: "var(--muted)" }}>Referência de mercado</span>
+          <span className="tabular-nums font-medium" style={{ color: "var(--ink)" }}>{rangeLabel(result)}</span>
+          <span style={{ color: "var(--muted)" }}>{decision.marketLabel}</span>
+        </div>
+        <PricingCompetitorReview productResultId={result.id} productName={result.productName} competitors={result.competitors} />
+      </div>
     </div>
   );
 }
@@ -187,6 +209,18 @@ function ProductIdentity({ result }: { result: PricingDecisionResult }) {
 
 function MarketCell({ result, decision }: { result: PricingDecisionResult; decision: PricingDecision }) {
   return <div className="tabular-nums"><p style={{ color: "var(--ink)" }}>{result.competitorAverage != null ? money(result.competitorAverage) : "--"}</p><p className="mt-1 text-xs" style={{ color: "var(--muted)" }}>{decision.marketLabel}</p></div>;
+}
+
+function ListingCell({ result, compact = false }: { result: PricingDecisionResult; compact?: boolean }) {
+  const listing = listingTypePresentation(result.listingTypeId);
+  return <div className={compact ? "flex items-center gap-2" : "space-y-1"}>
+    <Chip tone={listing.tone}>{listing.label}</Chip>
+    <p className="text-xs" style={{ color: "var(--muted)" }}>Frete do comprador: não confirmado</p>
+  </div>;
+}
+
+function ProfitCell({ result, decision }: { result: PricingDecisionResult; decision: PricingDecision }) {
+  return <div className="tabular-nums"><p className="font-semibold" style={{ color: profitTone(decision.profit) }}>{money(decision.profit)}</p><p className="mt-1 text-xs" style={{ color: "var(--muted)" }}>{percent(result.desiredMarginPercent)} alvo</p></div>;
 }
 
 function Value({ label, value, tone, strong, align }: { label: string; value: string; tone?: string; strong?: boolean; align?: "right" }) {
@@ -203,6 +237,17 @@ function matchesFilter(decision: PricingDecision, filter: PricingFilter) {
 
 function percent(value: number | null) {
   return typeof value === "number" ? `${value.toFixed(0)}%` : "--";
+}
+
+function feeLabel(amount: number | null, percentValue?: number | null, fixedAmount?: number | null) {
+  const parts = [money(amount)];
+  if (typeof percentValue === "number" && percentValue > 0) parts.push(percent(percentValue));
+  if (typeof fixedAmount === "number" && fixedAmount > 0) parts.push(`+ ${money(fixedAmount)}`);
+  return parts.join(" · ");
+}
+
+function profitTone(profit: number | null) {
+  return profit != null && profit <= 0 ? "var(--danger)" : "var(--ok)";
 }
 
 function rangeLabel(result: PricingDecisionResult) {

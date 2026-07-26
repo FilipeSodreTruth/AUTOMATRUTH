@@ -7,6 +7,9 @@ export type PricingDecisionInput = {
   suggestedPrice: number | null;
   marketplaceFeeAmount: number | null;
   shippingCostAmount: number | null;
+  taxPercent?: number | null;
+  extraPercent?: number | null;
+  extraFixedFee?: number | null;
   competitorAverage: number | null;
   competitorCount: number;
   desiredMarginPercent: number | null;
@@ -23,22 +26,41 @@ export type PricingDecisionStatus =
 
 export type PricingDecision = {
   profit: number | null;
+  netReceivable: number | null;
+  taxAmount: number | null;
+  extraFeeAmount: number | null;
   status: PricingDecisionStatus;
   statusTone: Tone;
   marketLabel: string;
 };
 
 export function toPricingDecision(input: PricingDecisionInput): PricingDecision {
-  const profit = input.cost != null && input.suggestedPrice != null
-    ? Number((input.suggestedPrice - input.cost - (input.marketplaceFeeAmount || 0) - (input.shippingCostAmount || 0)).toFixed(2))
+  const netReceivable = input.suggestedPrice != null
+    ? roundMoney(input.suggestedPrice - (input.marketplaceFeeAmount || 0) - (input.shippingCostAmount || 0))
+    : null;
+  const taxAmount = input.suggestedPrice != null
+    ? roundMoney(input.suggestedPrice * ((input.taxPercent || 0) / 100))
+    : null;
+  const extraFeeAmount = input.suggestedPrice != null
+    ? roundMoney(input.suggestedPrice * ((input.extraPercent || 0) / 100) + (input.extraFixedFee || 0))
+    : null;
+  const profit = input.cost != null && netReceivable != null && taxAmount != null && extraFeeAmount != null
+    ? roundMoney(netReceivable - input.cost - taxAmount - extraFeeAmount)
     : null;
 
   return {
     profit,
+    netReceivable,
+    taxAmount,
+    extraFeeAmount,
     status: classifyStatus(input),
     statusTone: toneFor(input),
     marketLabel: input.competitorCount > 0 ? `${input.competitorCount} anuncio${input.competitorCount === 1 ? "" : "s"}` : "Sem anuncios"
   };
+}
+
+function roundMoney(value: number) {
+  return Number(value.toFixed(2));
 }
 
 function classifyStatus(input: PricingDecisionInput): PricingDecisionStatus {

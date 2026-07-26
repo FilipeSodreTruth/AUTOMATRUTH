@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { filterPricingDecisions } from "@/components/PricingDecisionTable";
+import { filterPricingDecisions, listingTypePresentation } from "@/components/PricingDecisionTable";
 
 const readyResult = {
   id: "ready",
@@ -40,5 +40,16 @@ describe("filterPricingDecisions", () => {
     const rows = filterPricingDecisions([readyResult, noCompetitorResult], "all", "ban-02");
 
     expect(rows.map((row) => row.result.id)).toEqual(["missing-market"]);
+  });
+});
+
+describe("listingTypePresentation", () => {
+  it("nomeia os tipos de anuncio do Mercado Livre sem expor ids tecnicos", () => {
+    expect(listingTypePresentation("gold_special")).toMatchObject({ label: "Clássico", tone: "muted" });
+    expect(listingTypePresentation("gold_pro")).toMatchObject({ label: "Premium", tone: "ok" });
+  });
+
+  it("nao presume o tipo quando a rodada nao informou esse dado", () => {
+    expect(listingTypePresentation(null)).toMatchObject({ label: "Tipo não confirmado", tone: "warn" });
   });
 });
