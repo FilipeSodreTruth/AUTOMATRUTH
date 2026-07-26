@@ -45,6 +45,7 @@ export type CompetitorEligibilitySelection = {
 export type UpsertCompetitorSelectionsInput = {
   rootProductId: string;
   actor: { id: string; email: string };
+  flowId?: string;
   selections: BrowserCompetitorSelection[];
 };
 
@@ -165,15 +166,26 @@ export async function upsertCuratedCompetitorSelections(input: UpsertCompetitorS
         identityFingerprint: fingerprintPricingIdentity(rootProduct)
       },
       update: {
-        identityFingerprint: fingerprintPricingIdentity(rootProduct),
-        status: "needs_review",
-        refreshFlowId: null,
-        refreshExpectedCount: 0,
-        refreshCompletedCount: 0
+        identityFingerprint: fingerprintPricingIdentity(rootProduct)
       }
     });
 
-    return Promise.all(input.selections.map((selection) => {
+    const selectedItemIds = input.selections.map((selection) => selection.mlItemId);
+    const capturedAt = new Date();
+    const validCaptureCount = input.flowId
+      ? input.selections.filter((selection) => typeof selection.price === "number" && Number.isFinite(selection.price) && selection.price > 0).length
+      : 0;
+
+    await tx.productMlCompetitorSelection.updateMany({
+      where: {
+        competitorSetId: competitorSet.id,
+        isActive: true,
+        ...(selectedItemIds.length ? { mlItemId: { notIn: selectedItemIds } } : {})
+      },
+      data: { isActive: false }
+    });
+
+    const persisted = await Promise.all(input.selections.map((selection) => {
       const capturedAt = typeof selection.price === "number" ? new Date() : undefined;
       const selectionData = {
         sellerId: selection.sellerId,
@@ -189,8 +201,18 @@ export async function upsertCuratedCompetitorSelections(input: UpsertCompetitorS
         selectedAt: new Date(),
         refreshFlowId: null
       };
-      const captureData = capturedAt
-        ? { lastCapturedPrice: selection.price, lastCapturedAt: capturedAt, lastCaptureStatus: "captured" }
+      const initialCaptureIsUsable = Boolean(
+        input.flowId && capturedAt && typeof selection.price === "number" && Number.isFinite(selection.price) && selection.price > 0
+      );
+      const captureData = initialCaptureIsUsable
+        ? {
+            lastCapturedPrice: selection.price,
+            lastCapturedAt: capturedAt,
+            lastCaptureStatus: "updated",
+            lastRefreshFlowId: input.flowId
+          }
+        : capturedAt
+          ? { lastCapturedPrice: selection.price, lastCapturedAt: capturedAt, lastCaptureStatus: "captured", lastRefreshFlowId: null }
         : {};
 
       return tx.productMlCompetitorSelection.upsert({
@@ -209,6 +231,28 @@ export async function upsertCuratedCompetitorSelections(input: UpsertCompetitorS
         update: { ...selectionData, ...captureData }
       });
     }));
+
+    if (input.flowId) {
+      await tx.productMlCompetitorSet.update({
+        where: { id: competitorSet.id },
+        data: validCaptureCount > 0
+          ? {
+              status: "active",
+              refreshFlowId: input.flowId,
+              refreshExpectedCount: validCaptureCount,
+              refreshCompletedCount: validCaptureCount,
+              lastRefreshedAt: capturedAt
+            }
+          : {
+              status: "needs_review",
+              refreshFlowId: null,
+              refreshExpectedCount: 0,
+              refreshCompletedCount: 0
+            }
+      });
+    }
+
+    return persisted;
   });
 }
 

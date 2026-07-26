@@ -73,6 +73,7 @@ export async function POST(request: Request, context: RouteContext) {
   await upsertCuratedCompetitorSelections({
     rootProductId: product.id,
     actor: { id: user.id, email: user.email },
+    flowId: body.flowId,
     selections
   });
 

@@ -4,16 +4,20 @@ const {
   productFindFirst,
   productFindUnique,
   competitorSetUpsert,
+  competitorSetUpdate,
   competitorSetFindUnique,
   selectionUpsert,
+  selectionUpdateMany,
   selectionFindMany,
   transaction
 } = vi.hoisted(() => ({
   productFindFirst: vi.fn(),
   productFindUnique: vi.fn(),
   competitorSetUpsert: vi.fn(),
+  competitorSetUpdate: vi.fn(),
   competitorSetFindUnique: vi.fn(),
   selectionUpsert: vi.fn(),
+  selectionUpdateMany: vi.fn(),
   selectionFindMany: vi.fn(),
   transaction: vi.fn()
 }));
@@ -42,14 +46,16 @@ beforeEach(() => {
   productFindFirst.mockReset();
   productFindUnique.mockReset();
   competitorSetUpsert.mockReset();
+  competitorSetUpdate.mockReset();
   competitorSetFindUnique.mockReset();
   selectionUpsert.mockReset();
+  selectionUpdateMany.mockReset();
   selectionFindMany.mockReset();
   transaction.mockReset();
   transaction.mockImplementation(async (callback) => callback({
     productReview: { findUnique: productFindUnique },
-    productMlCompetitorSet: { upsert: competitorSetUpsert },
-    productMlCompetitorSelection: { upsert: selectionUpsert }
+    productMlCompetitorSet: { upsert: competitorSetUpsert, update: competitorSetUpdate },
+    productMlCompetitorSelection: { upsert: selectionUpsert, updateMany: selectionUpdateMany }
   }));
   competitorSetFindUnique.mockResolvedValue({
     id: "set-1",
@@ -152,6 +158,40 @@ describe("pricing competitor sets", () => {
     expect(selectionUpsert).toHaveBeenCalledWith(expect.objectContaining({
       where: { competitorSetId_mlItemId: { competitorSetId: "set-1", mlItemId: "MLB10" } }
     }));
+  });
+
+  it("ativa a selecao inicial com o preco enviado pela extensao", async () => {
+    productFindUnique.mockResolvedValue({
+      id: "parent", projectId: "p1", sku: "PAI", gtin: null, brand: "Marca",
+      originalName: "Produto", parentSku: null, relationType: null
+    });
+    competitorSetUpsert.mockResolvedValue({ id: "set-1" });
+    selectionUpsert.mockResolvedValue({ id: "s1", mlItemId: "MLB10", lastCapturedPrice: 42.9 });
+
+    await upsertCuratedCompetitorSelections({
+      rootProductId: "parent",
+      actor: { id: "u1", email: "a@b" },
+      flowId: "flow-1",
+      selections: [{ mlItemId: "MLB10", permalink: "https://ml/item", title: "Produto", price: 42.9 }]
+    });
+
+    expect(selectionUpsert).toHaveBeenCalledWith(expect.objectContaining({
+      create: expect.objectContaining({
+        lastCapturedPrice: 42.9,
+        lastCaptureStatus: "updated",
+        lastRefreshFlowId: "flow-1"
+      })
+    }));
+    expect(competitorSetUpdate).toHaveBeenCalledWith({
+      where: { id: "set-1" },
+      data: {
+        status: "active",
+        refreshFlowId: "flow-1",
+        refreshExpectedCount: 1,
+        refreshCompletedCount: 1,
+        lastRefreshedAt: expect.any(Date)
+      }
+    });
   });
 
   it("nao persiste conjunto diretamente para uma variacao", async () => {

@@ -200,6 +200,7 @@ describe("POST /api/products/[id]/ml-competitors/browser-select", () => {
     expect(upsertCuratedCompetitorSelections).toHaveBeenCalledWith({
       rootProductId: "parent",
       actor: { id: "u1", email: "u@x" },
+      flowId: "f1",
       selections: [{
         mlItemId: "MLB1",
         sellerId: "99",
