@@ -55,6 +55,18 @@ describe("quoteMlPricingScenario", () => {
     expect(quote.missingContext).toContain("dimensões");
   });
 
+  it("explica quando a conta nao tem Mercado Envios habilitado", async () => {
+    getMlConnectionStatus.mockResolvedValue({ connected: true, mlUserId: "123" });
+    meliFetch
+      .mockResolvedValueOnce({ ok: true, status: 200, body: [{ listing_type_id: "gold_special", sale_fee_amount: 20, sale_fee_details: { percentage_fee: 10, fixed_fee: 0 } }] })
+      .mockResolvedValueOnce({ ok: false, status: 400, body: { message: "user 123 does Not have me2 enabled" } });
+
+    const quote = await quoteMlPricingScenario({ categoryId: "MLB123", price: 200, listingTypeId: "gold_special", buyerFreeShipping: true, dimensions: { heightCm: 1, widthCm: 2, lengthCm: 3, weightG: 500 }, logistics: { mode: "me2", logisticType: "drop_off" } });
+
+    expect(quote.quoteConfidence).toBe("partial");
+    expect(quote.missingContext).toContain("Mercado Envios não está habilitado");
+  });
+
   it("recalcula lucro para um preco digitado sem mudar o produto", async () => {
     getMlConnectionStatus.mockResolvedValue({ connected: true, mlUserId: "123" });
     meliFetch

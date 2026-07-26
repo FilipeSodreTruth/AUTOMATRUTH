@@ -151,10 +151,18 @@ export async function quoteMlPricingScenario(input: {
   });
   const shippingCostAmount = numberOrNull(shippingResponse.body?.coverage?.all_country?.list_cost);
   if (!shippingResponse.ok || shippingCostAmount === null) {
-    return { listingTypeId: input.listingTypeId, saleFeeAmount, percentageFee, fixedFeeAmount, shippingCostAmount: null, buyerFreeShipping: input.buyerFreeShipping, quoteConfidence: "partial", missingContext: "cotação de frete indisponível" };
+    return { listingTypeId: input.listingTypeId, saleFeeAmount, percentageFee, fixedFeeAmount, shippingCostAmount: null, buyerFreeShipping: input.buyerFreeShipping, quoteConfidence: "partial", missingContext: shippingUnavailableReason(shippingResponse.body) };
   }
 
   return { listingTypeId: input.listingTypeId, saleFeeAmount, percentageFee, fixedFeeAmount, shippingCostAmount, buyerFreeShipping: input.buyerFreeShipping, quoteConfidence: "official", missingContext: null };
+}
+
+function shippingUnavailableReason(body: any) {
+  const message = typeof body?.message === "string" ? body.message.toLocaleLowerCase() : "";
+  if (message.includes("does not have me2 enabled")) {
+    return "Mercado Envios não está habilitado nesta conta do Mercado Livre.";
+  }
+  return "cotação de frete indisponível";
 }
 
 function unavailable(input: Parameters<typeof quoteMlPricingScenario>[0], missingContext: string): MlPricingScenarioQuote {
