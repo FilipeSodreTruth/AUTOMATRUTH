@@ -109,6 +109,7 @@ describe("POST /api/pricing/competitors/review", () => {
     const response = await POST(request({ productResultId: "r1", validCompetitorIds: ["c1"] }));
 
     expect(response.status).toBe(200);
+    expect(productReviewUpdate).toHaveBeenCalledTimes(1);
     expect(productReviewUpdate).toHaveBeenCalledWith({
       where: { id: "pr1" },
       data: {
