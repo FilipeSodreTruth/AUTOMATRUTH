@@ -75,7 +75,19 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
       ],
       status: { not: "prohibited" }
     },
-    include: { candidates: { orderBy: [{ score: "desc" }, { createdAt: "desc" }], take: 1 } }
+    select: {
+      id: true,
+      sku: true,
+      gtin: true,
+      originalName: true,
+      price: true,
+      rawSpreadsheetData: true,
+      candidates: {
+        orderBy: [{ score: "desc" }, { createdAt: "desc" }],
+        take: 1,
+        select: { categoryId: true }
+      }
+    }
   });
 
   const run = await prisma.pricingRun.create({

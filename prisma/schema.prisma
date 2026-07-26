@@ -240,6 +240,8 @@ model ProductReview {
   competitorSetAsRoot ProductMlCompetitorSet? @relation("CompetitorSetRoot")
 
   @@unique([projectId, rowId])
+  @@index([projectId, createdAt])
+  @@index([projectId, relationType, createdAt])
 }
 
 // Imagem de marketplace gerada pela IA (Codex) para um produto. Uma linha por
@@ -347,6 +349,8 @@ model MercadoLivreCandidate {
   createdAt         DateTime        @default(now())
   productReview     ProductReview   @relation(fields: [productReviewId], references: [id], onDelete: Cascade)
   decisions         ReviewDecision[]
+
+  @@index([productReviewId, score, createdAt])
 }
 
 model ReviewDecision {

@@ -119,6 +119,19 @@ describe("POST /api/projects/[id]/generate-ml-prices", () => {
           { relationType: { not: "variation" } }
         ],
         status: { not: "prohibited" }
+      },
+      select: {
+        id: true,
+        sku: true,
+        gtin: true,
+        originalName: true,
+        price: true,
+        rawSpreadsheetData: true,
+        candidates: {
+          orderBy: [{ score: "desc" }, { createdAt: "desc" }],
+          take: 1,
+          select: { categoryId: true }
+        }
       }
     }));
     expect(calculatePricingForRow).toHaveBeenCalledWith(expect.any(Object), null, "pr1", {
