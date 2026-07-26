@@ -75,6 +75,29 @@ export async function calculateMlPricingScenario(input: {
   return { ...latest, suggestedPrice: price, taxAmount, extraFeeAmount, netReceivable, netProfit, netMarginPercent: roundMoney(netProfit / price * 100) };
 }
 
+export async function evaluateMlPriceScenario(input: {
+  categoryId: string;
+  listingTypeId: "gold_special" | "gold_pro";
+  price: number;
+  cost: number;
+  taxPercent: number;
+  extraPercent: number;
+  extraFixedFee: number;
+  buyerFreeShipping: boolean;
+  dimensions: MlScenarioDimensions | null;
+  logistics: MlScenarioLogistics;
+}): Promise<CalculatedMlPricingScenario> {
+  const quote = await quoteMlPricingScenario(input);
+  if (quote.saleFeeAmount === null || quote.shippingCostAmount === null) {
+    return { ...quote, suggestedPrice: input.price, taxAmount: null, extraFeeAmount: null, netReceivable: null, netProfit: null, netMarginPercent: null };
+  }
+  const taxAmount = roundMoney(input.price * input.taxPercent / 100);
+  const extraFeeAmount = roundMoney(input.price * input.extraPercent / 100 + input.extraFixedFee);
+  const netReceivable = roundMoney(input.price - quote.saleFeeAmount - quote.shippingCostAmount);
+  const netProfit = roundMoney(netReceivable - input.cost - taxAmount - extraFeeAmount);
+  return { ...quote, suggestedPrice: input.price, taxAmount, extraFeeAmount, netReceivable, netProfit, netMarginPercent: roundMoney(netProfit / input.price * 100) };
+}
+
 export async function quoteMlPricingScenario(input: {
   categoryId: string;
   price: number;

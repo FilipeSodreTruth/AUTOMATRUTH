@@ -1,7 +1,7 @@
 "use client";
 
 import { ChevronDown, ChevronRight, Search } from "lucide-react";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 
 import { PricingCompetitorReview } from "@/components/PricingCompetitorReview";
 import { Chip, Panel } from "@/components/hud";
@@ -115,17 +115,17 @@ export function PricingDecisionTable({ results }: { results: PricingDecisionResu
 
       <Panel variant="flat" className="mt-4 overflow-hidden">
         <div className="hidden overflow-x-auto lg:block">
-          <table className="w-full min-w-[1220px] text-left text-sm">
+          <table className="w-full table-fixed text-left text-sm">
             <thead className="border-b text-xs uppercase" style={{ borderColor: "var(--line)", color: "var(--muted)" }}>
               <tr>
-                <th className="w-[25%] px-4 py-3 font-medium">Produto</th>
-                <th className="px-3 py-3 font-medium">Anúncio e frete</th>
-                <th className="px-3 py-3 font-medium">Custo</th>
-                <th className="px-3 py-3 font-medium">Venda</th>
-                <th className="px-3 py-3 font-medium">Recebível ML</th>
-                <th className="px-3 py-3 font-medium">Lucro líquido</th>
-                <th className="px-3 py-3 font-medium">Mercado</th>
-                <th className="px-4 py-3 text-right font-medium">Situação</th>
+                <th className="w-[26%] px-4 py-3 font-medium">Produto</th>
+                <th className="w-[14%] px-3 py-3 font-medium">Anúncio e frete</th>
+                <th className="w-[10%] px-3 py-3 font-medium">Custo</th>
+                <th className="w-[10%] px-3 py-3 font-medium">Venda</th>
+                <th className="w-[11%] px-3 py-3 font-medium">Recebível ML</th>
+                <th className="w-[10%] px-3 py-3 font-medium">Lucro líquido</th>
+                <th className="w-[9%] px-3 py-3 font-medium">Mercado</th>
+                <th className="w-[10%] px-3 py-3 text-right font-medium">Situação</th>
               </tr>
             </thead>
             <tbody>
@@ -213,6 +213,7 @@ function DecisionDetails({ row }: { row: PricingDecisionRow }) {
         </div>
       )}
       <div className="mt-5 border-t pt-4" style={{ borderColor: "var(--line)" }}>
+        <ProductSimulator result={result} />
         <ScenarioComparison scenarios={result.scenarios || []} />
         <div className="mb-3 flex flex-wrap items-center gap-x-4 gap-y-2 text-sm">
           <span style={{ color: "var(--muted)" }}>Referência de mercado</span>
@@ -223,6 +224,35 @@ function DecisionDetails({ row }: { row: PricingDecisionRow }) {
       </div>
     </div>
   );
+}
+
+function ProductSimulator({ result }: { result: PricingDecisionResult }) {
+  const [price, setPrice] = useState(String(result.suggestedPrice || ""));
+  const [freeShipping, setFreeShipping] = useState(buyerFreeShipping(result.buyerFreeShipping, result.suggestedPrice));
+  const [logisticType, setLogisticType] = useState("drop_off");
+  const [scenarios, setScenarios] = useState<Array<{ listingTypeId: string; netProfit: number | null; netMarginPercent: number | null; saleFeeAmount: number | null; shippingCostAmount: number | null; quoteConfidence: string; missingContext: string | null }>>([]);
+  const numericPrice = Number(price);
+  const mandatory = numericPrice >= FREE_SHIPPING_THRESHOLD;
+
+  useEffect(() => {
+    if (!Number.isFinite(numericPrice) || numericPrice <= 0) return;
+    const timer = window.setTimeout(async () => {
+      const response = await fetch(`/api/pricing/results/${result.id}/simulate`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ price: numericPrice, buyerFreeShipping: mandatory || freeShipping, logisticType }) });
+      const data = await response.json().catch(() => null);
+      if (response.ok && data?.scenarios) setScenarios(data.scenarios);
+    }, 350);
+    return () => window.clearTimeout(timer);
+  }, [freeShipping, logisticType, mandatory, numericPrice, result.id]);
+
+  return <div className="mb-5 border p-4" style={{ borderColor: "var(--line)" }}>
+    <div className="flex flex-wrap items-center justify-between gap-2"><p className="font-semibold" style={{ color: "var(--ink)" }}>Simular este anúncio</p><p className="text-xs" style={{ color: "var(--muted)" }}>Recalcula ao alterar o preço.</p></div>
+    <div className="mt-3 grid gap-3 md:grid-cols-3">
+      <label className="text-xs font-medium" style={{ color: "var(--muted)" }}>Preço de venda<Input className="mt-1 h-9 w-full tabular-nums" inputMode="decimal" value={price} onChange={(event) => setPrice(event.target.value)} /></label>
+      <label className="text-xs font-medium" style={{ color: "var(--muted)" }}>Frete para comprador<select className="mt-1 h-9 w-full rounded-md border bg-transparent px-2 text-sm" style={{ borderColor: "var(--line)", color: "var(--ink)" }} value={mandatory ? "free" : freeShipping ? "free" : "paid"} disabled={mandatory} onChange={(event) => setFreeShipping(event.target.value === "free")}><option value="paid">Pago pelo comprador</option><option value="free">Frete grátis</option></select>{mandatory && <span className="mt-1 block text-xs" style={{ color: "var(--warn)" }}>Obrigatório neste preço.</span>}</label>
+      <label className="text-xs font-medium" style={{ color: "var(--muted)" }}>Logística<select className="mt-1 h-9 w-full rounded-md border bg-transparent px-2 text-sm" style={{ borderColor: "var(--line)", color: "var(--ink)" }} value={logisticType} onChange={(event) => setLogisticType(event.target.value)}><option value="drop_off">Agência</option><option value="cross_docking">Coleta</option><option value="xd_drop_off">Agência XD</option><option value="fulfillment">Full</option><option value="self_service">Flex</option></select></label>
+    </div>
+    <div className="mt-4 grid gap-3 sm:grid-cols-2">{scenarios.map((scenario) => <div key={scenario.listingTypeId} className="border p-3" style={{ borderColor: "var(--line)" }}><div className="flex items-center justify-between"><Chip tone={listingTypePresentation(scenario.listingTypeId).tone}>{listingTypePresentation(scenario.listingTypeId).label}</Chip><span className="text-xs" style={{ color: "var(--muted)" }}>{scenario.quoteConfidence === "official" ? "Cotação oficial" : "Cotação incompleta"}</span></div>{scenario.netProfit != null ? <div className="mt-3 grid grid-cols-3 gap-2"><Value label="Taxa ML" value={money(scenario.saleFeeAmount)} /><Value label="Frete" value={money(scenario.shippingCostAmount)} /><Value label="Lucro" value={money(scenario.netProfit)} tone={profitTone(scenario.netProfit)} align="right" strong /></div> : <p className="mt-3 text-sm" style={{ color: "var(--warn)" }}>{scenario.missingContext || "Não foi possível cotar."}</p>}</div>)}</div>
+  </div>;
 }
 
 function ScenarioComparison({ scenarios }: { scenarios: NonNullable<PricingDecisionResult["scenarios"]> }) {

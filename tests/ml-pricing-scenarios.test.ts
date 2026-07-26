@@ -6,7 +6,7 @@ const { getMlConnectionStatus, meliFetch } = vi.hoisted(() => ({
 }));
 vi.mock("@/lib/meli-client", () => ({ getMlConnectionStatus, meliFetch }));
 
-import { quoteMlPricingScenario } from "@/lib/ml-pricing-scenarios";
+import { evaluateMlPriceScenario, quoteMlPricingScenario } from "@/lib/ml-pricing-scenarios";
 
 describe("quoteMlPricingScenario", () => {
   beforeEach(() => {
@@ -53,5 +53,14 @@ describe("quoteMlPricingScenario", () => {
     expect(quote.shippingCostAmount).toBeNull();
     expect(quote.quoteConfidence).toBe("partial");
     expect(quote.missingContext).toContain("dimensões");
+  });
+
+  it("recalcula lucro para um preco digitado sem mudar o produto", async () => {
+    getMlConnectionStatus.mockResolvedValue({ connected: true, mlUserId: "123" });
+    meliFetch
+      .mockResolvedValueOnce({ ok: true, status: 200, body: [{ listing_type_id: "gold_special", sale_fee_amount: 20, sale_fee_details: { percentage_fee: 10, fixed_fee: 0 } }] })
+      .mockResolvedValueOnce({ ok: true, status: 200, body: { coverage: { all_country: { list_cost: 15 } } } });
+    const scenario = await evaluateMlPriceScenario({ categoryId: "MLB123", listingTypeId: "gold_special", price: 200, cost: 100, taxPercent: 6, extraPercent: 2, extraFixedFee: 3, buyerFreeShipping: true, dimensions: { heightCm: 1, widthCm: 2, lengthCm: 3, weightG: 500 }, logistics: { mode: "me2", logisticType: "drop_off" } });
+    expect(scenario).toMatchObject({ netReceivable: 165, taxAmount: 12, extraFeeAmount: 7, netProfit: 46, netMarginPercent: 23 });
   });
 });
