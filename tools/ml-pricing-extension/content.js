@@ -1,6 +1,7 @@
 (function () {
   const BATCH_KEY = "truthBatchState";
   const CAPTURE_KEY = "truthCaptureTarget";
+  const COMPETITOR_ACTIVE_KEY = "truthMlCompetitorActiveFlow";
 
   init();
 
@@ -49,12 +50,29 @@
           const stateKey = `truthMlCompetitor:${target.flowId}`;
           const stored = await chrome.storage.local.get(stateKey);
           const state = stored[stateKey] || { target, selectedCards: [] };
-          await chrome.storage.local.set({ [stateKey]: state });
+          await chrome.storage.local.set({ [stateKey]: state, [COMPETITOR_ACTIVE_KEY]: target.flowId });
           runMlCompetitorSelection(target, stateKey, state);
           return;
         }
       } catch {
         // hash invalido: ignora
+      }
+    }
+
+    // A busca do Mercado Livre redireciona para uma URL amigavel e remove o
+    // hash. Retoma o picker salvo para que o painel sobreviva a esse redirect.
+    if (onSearchPage()) {
+      const active = await chrome.storage.local.get(COMPETITOR_ACTIVE_KEY);
+      const flowId = active[COMPETITOR_ACTIVE_KEY];
+      if (typeof flowId === "string" && flowId) {
+        const stateKey = `truthMlCompetitor:${flowId}`;
+        const stored = await chrome.storage.local.get(stateKey);
+        const state = stored[stateKey];
+        if (state?.target?.flowId === flowId && state.target.callbackUrl) {
+          runMlCompetitorSelection(state.target, stateKey, state);
+          return;
+        }
+        await chrome.storage.local.remove(COMPETITOR_ACTIVE_KEY);
       }
     }
 
@@ -170,6 +188,7 @@
       state.index += 1;
       if (state.index >= selections.length) {
         await chrome.storage.local.remove(stateKey);
+        await chrome.storage.local.remove(COMPETITOR_ACTIVE_KEY);
         panel.done(
           capture.captureStatus === "updated"
             ? `Atualizacao concluida · ${current.mlItemId}`
@@ -443,6 +462,7 @@
 
     panel.cancel.addEventListener("click", async () => {
       await chrome.storage.local.remove(stateKey);
+      await chrome.storage.local.remove(COMPETITOR_ACTIVE_KEY);
       observer.disconnect();
       clearButtons();
       panel.root.remove();

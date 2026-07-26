@@ -220,7 +220,29 @@ describe("modo de selecao de concorrentes ML", () => {
     await harness.run();
 
     expect(harness.getCalls).toEqual([stateKey]);
-    expect(harness.setCalls).toEqual([{ [stateKey]: { target, selectedCards: [] } }]);
+    expect(harness.setCalls).toEqual([{
+      [stateKey]: { target, selectedCards: [] },
+      truthMlCompetitorActiveFlow: "flow-isolado"
+    }]);
+  });
+
+  it("retoma o picker salvo quando o redirect do ML remove o hash", async () => {
+    const target = competitorTarget("flow-retomado");
+    const stateKey = "truthMlCompetitor:flow-retomado";
+    const { card } = createCard("https://produto.mercadolivre.com.br/MLB-123-concorrente");
+    const harness = createContentHarness({
+      cards: [card],
+      hash: "",
+      storage: {
+        truthMlCompetitorActiveFlow: "flow-retomado",
+        [stateKey]: { target, selectedCards: [] }
+      }
+    });
+
+    await harness.run();
+
+    expect(harness.getCalls).toEqual(["truthMlCompetitorActiveFlow", stateKey]);
+    expect(card.children.some((child) => child.dataset.truthMlCompetitorPick === "1")).toBe(true);
   });
 
   it("tenta novamente um card quando o permalink MLB hidrata depois", async () => {
