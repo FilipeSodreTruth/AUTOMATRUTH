@@ -26,7 +26,10 @@ export type CuratedCompetitorSelection = {
   imageUrl?: string | null;
   lastCapturedPrice?: number | null;
   lastCapturedAt?: Date | null;
+  lastCaptureStatus?: string | null;
 };
+
+const CURRENT_CAPTURE_STATUSES = ["updated", "captured"] as const;
 
 export type UpsertCompetitorSelectionsInput = {
   rootProductId: string;
@@ -66,9 +69,10 @@ export function fingerprintPricingIdentity(product: Pick<ProductReview, "sku" | 
 export async function getActiveCompetitorSelections(productId: string): Promise<CuratedCompetitorSelection[]> {
   const selections = await prisma.productMlCompetitorSelection.findMany({
     where: {
-      competitorSet: { rootProductReviewId: productId },
+      competitorSet: { rootProductReviewId: productId, status: { not: "stale" } },
       isActive: true,
-      lastCapturedPrice: { not: null }
+      lastCapturedPrice: { not: null },
+      lastCaptureStatus: { in: [...CURRENT_CAPTURE_STATUSES] }
     },
     select: {
       id: true,
@@ -80,12 +84,17 @@ export async function getActiveCompetitorSelections(productId: string): Promise<
       imageUrl: true,
       isActive: true,
       lastCapturedPrice: true,
-      lastCapturedAt: true
+      lastCapturedAt: true,
+      lastCaptureStatus: true
     }
   });
 
   return selections
-    .filter((selection) => selection.isActive && selection.lastCapturedPrice !== null)
+    .filter((selection) => (
+      selection.isActive &&
+      selection.lastCapturedPrice !== null &&
+      CURRENT_CAPTURE_STATUSES.includes(selection.lastCaptureStatus as typeof CURRENT_CAPTURE_STATUSES[number])
+    ))
     .map(({ isActive: _isActive, ...selection }) => selection);
 }
 

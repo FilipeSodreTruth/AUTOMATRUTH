@@ -108,12 +108,12 @@ export async function POST(request: Request, context: RouteContext) {
       data: selectionData
     })
   ];
-  if (!preservesExistingPrice(body.captureStatus)) {
-    updates.push(prisma.productMlCompetitorSet.update({
-      where: { id: selection.competitorSetId },
-      data: { lastRefreshedAt: capturedAt }
-    }));
-  }
+  updates.push(prisma.productMlCompetitorSet.update({
+    where: { id: selection.competitorSetId },
+    data: body.captureStatus === "updated"
+      ? { lastRefreshedAt: capturedAt, status: "active" }
+      : { status: "stale" }
+  }));
   await Promise.all(updates);
 
   return NextResponse.json({

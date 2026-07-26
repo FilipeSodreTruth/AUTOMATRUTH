@@ -137,6 +137,51 @@ describe("POST /api/projects/[id]/generate-ml-prices", () => {
     }));
   });
 
+  it("espelha e cria snapshots para todo o conjunto curado acima de 30 concorrentes", async () => {
+    const selections = Array.from({ length: 31 }, (_, index) => ({
+      id: `selection-${index + 1}`,
+      mlItemId: `MLB${index + 1}`,
+      sellerId: null,
+      title: `Concorrente ${index + 1}`,
+      permalink: `https://produto.mercadolivre.com.br/MLB-${index + 1}`,
+      imageUrl: null,
+      lastCapturedPrice: 100 + index,
+      lastCapturedAt: new Date("2026-07-25T12:00:00.000Z"),
+      lastCaptureStatus: "updated"
+    }));
+    vi.mocked(getSessionUser).mockResolvedValue(usuario as any);
+    findUnique.mockResolvedValue(projeto);
+    findMany.mockResolvedValue([produto]);
+    getActiveCompetitorSelections.mockResolvedValue(selections);
+    pricingRunCreate.mockResolvedValue({ id: "run1" });
+    calculatePricingForRow.mockResolvedValue({
+      ...resultadoOk,
+      competitorAverage: 115,
+      competitorCount: 31,
+      competitors: selections.map((selection) => ({
+        competitorSelectionId: selection.id,
+        mlItemId: selection.mlItemId,
+        price: selection.lastCapturedPrice,
+        isValidForPricing: true
+      }))
+    });
+    pricingProductResultCreate.mockResolvedValue({ id: "res1" });
+    productReviewUpdate.mockResolvedValue({});
+    pricingRunUpdate.mockResolvedValue({});
+
+    await POST(req({}), { params: Promise.resolve({ id: "proj1" }) });
+
+    const engineOptions = calculatePricingForRow.mock.calls[0][3];
+    const snapshots = pricingProductResultCreate.mock.calls[0][0].data.competitors.create;
+    expect(engineOptions.curatedCompetitors).toHaveLength(31);
+    expect(snapshots).toHaveLength(31);
+    expect(snapshots.map((snapshot: { competitorSelectionId?: string }) => snapshot.competitorSelectionId))
+      .toEqual(selections.map((selection) => selection.id));
+    expect(productReviewUpdate).toHaveBeenCalledWith(expect.objectContaining({
+      data: expect.objectContaining({ mlCompetitorAverage: 115 })
+    }));
+  });
+
   it("grava PricingProductResult com productReviewId e competitors, e espelha os agregados no ProductReview", async () => {
     vi.mocked(getSessionUser).mockResolvedValue(usuario as any);
     findUnique.mockResolvedValue(projeto);

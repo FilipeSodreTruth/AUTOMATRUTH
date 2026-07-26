@@ -149,7 +149,10 @@ export async function calculatePricingForRow(
     : suppressAutomaticCompetitors
       ? []
       : await fetchCompetitors(webhookUrl, normalized, catalogProducts);
-  const competitors = uniqueCompetitors(competitorSource).slice(0, 30);
+  const uniqueSourceCompetitors = uniqueCompetitors(competitorSource);
+  const competitors = hasCuratedCompetitors
+    ? uniqueSourceCompetitors
+    : uniqueSourceCompetitors.slice(0, 30);
   const categoryId = normalized.categoryId || category?.category_id || firstProduct(domainLookup || firstLookup)?.category_id || firstCompetitorCategoryId(competitors);
   const categoryName = normalized.categoryName || category?.category_name;
 

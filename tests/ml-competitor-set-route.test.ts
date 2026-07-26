@@ -379,7 +379,7 @@ describe("POST /api/products/[id]/ml-competitors/browser-refresh", () => {
     });
     expect(competitorSetUpdate).toHaveBeenCalledWith({
       where: { id: "set-1" },
-      data: { lastRefreshedAt: expect.any(Date) }
+      data: { lastRefreshedAt: expect.any(Date), status: "active" }
     });
   });
 
@@ -431,7 +431,10 @@ describe("POST /api/products/[id]/ml-competitors/browser-refresh", () => {
         rawData: "{\"reason\":\"price_not_found\"}"
       }
     });
-    expect(competitorSetUpdate).not.toHaveBeenCalled();
+    expect(competitorSetUpdate).toHaveBeenCalledWith({
+      where: { id: "set-1" },
+      data: { status: "stale" }
+    });
   });
 
   it("preserva o preco quando a identidade carregada diverge do MLB selecionado", async () => {
@@ -458,6 +461,9 @@ describe("POST /api/products/[id]/ml-competitors/browser-refresh", () => {
         rawData: "{\"actualMlItemId\":\"MLB999\"}"
       }
     });
-    expect(competitorSetUpdate).not.toHaveBeenCalled();
+    expect(competitorSetUpdate).toHaveBeenCalledWith({
+      where: { id: "set-1" },
+      data: { status: "stale" }
+    });
   });
 });

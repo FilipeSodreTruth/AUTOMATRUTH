@@ -157,22 +157,27 @@ describe("pricing competitor sets", () => {
     expect(selectionUpsert).not.toHaveBeenCalled();
   });
 
-  it("somente selecoes ativas com preco capturado sao retornadas para a rodada", async () => {
+  it("exclui precos historicos quando a captura falhou ou a identidade divergiu", async () => {
     selectionFindMany.mockResolvedValue([
-      { id: "s1", mlItemId: "MLB1", isActive: true, lastCapturedPrice: 100 },
-      { id: "s2", mlItemId: "MLB2", isActive: false, lastCapturedPrice: 120 },
-      { id: "s3", mlItemId: "MLB3", isActive: true, lastCapturedPrice: null }
+      { id: "s1", mlItemId: "MLB1", isActive: true, lastCapturedPrice: 100, lastCaptureStatus: "updated" },
+      { id: "s2", mlItemId: "MLB2", isActive: true, lastCapturedPrice: 110, lastCaptureStatus: "captured" },
+      { id: "s3", mlItemId: "MLB3", isActive: true, lastCapturedPrice: 120, lastCaptureStatus: "capture_failed" },
+      { id: "s4", mlItemId: "MLB4", isActive: true, lastCapturedPrice: 130, lastCaptureStatus: "identity_mismatch" },
+      { id: "s5", mlItemId: "MLB5", isActive: false, lastCapturedPrice: 140, lastCaptureStatus: "updated" },
+      { id: "s6", mlItemId: "MLB6", isActive: true, lastCapturedPrice: null, lastCaptureStatus: "unavailable" }
     ]);
 
     await expect(getActiveCompetitorSelections("parent")).resolves.toEqual([
-      expect.objectContaining({ mlItemId: "MLB1", lastCapturedPrice: 100 })
+      expect.objectContaining({ mlItemId: "MLB1", lastCapturedPrice: 100 }),
+      expect.objectContaining({ mlItemId: "MLB2", lastCapturedPrice: 110 })
     ]);
 
     expect(selectionFindMany).toHaveBeenCalledWith(expect.objectContaining({
       where: {
-        competitorSet: { rootProductReviewId: "parent" },
+        competitorSet: { rootProductReviewId: "parent", status: { not: "stale" } },
         isActive: true,
-        lastCapturedPrice: { not: null }
+        lastCapturedPrice: { not: null },
+        lastCaptureStatus: { in: ["updated", "captured"] }
       }
     }));
   });

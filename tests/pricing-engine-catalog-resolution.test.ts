@@ -138,4 +138,39 @@ describe("calculatePricingForRow com concorrentes curados", () => {
     expect(result.competitorCount).toBe(0);
     expect(result.competitivenessStatus).toBe("Sem concorrentes atualizados");
   });
+
+  it("preserva todos os concorrentes curados, sem aplicar o limite automatico de 30", async () => {
+    mockPricingFeeLookup();
+    const curatedCompetitors = Array.from({ length: 31 }, (_, index) => ({
+      mlItemId: `MLB${index + 1}`,
+      price: 100 + index,
+      isValidForPricing: true
+    }));
+
+    const result = await calculatePricingForRow(row, null, "pr1", {
+      curatedCompetitors,
+      suppressAutomaticCompetitors: true
+    });
+
+    expect(result.competitors).toHaveLength(31);
+    expect(result.competitorCount).toBe(31);
+    expect(result.competitorAverage).toBe(115);
+    expect(result.competitors.at(-1)).toEqual(expect.objectContaining({ mlItemId: "MLB31", price: 130 }));
+  });
+
+  it("sem opcoes preserva a busca automatica de concorrentes para planilha avulsa", async () => {
+    mockPricingFeeLookup();
+    meliFetch.mockReset();
+    meliFetch
+      .mockResolvedValueOnce({ ok: true, status: 200, body: { results: [{ id: "CAT1", name: "Produto de teste" }] } })
+      .mockResolvedValueOnce({ ok: true, status: 200, body: { results: [{ id: "MLB900", title: "Produto de teste", price: 99 }] } });
+
+    const result = await calculatePricingForRow(row, null);
+
+    expect(result.competitors).toEqual([expect.objectContaining({ mlItemId: "MLB900", price: 99 })]);
+    expect(meliFetch).toHaveBeenCalledWith(
+      "https://api.mercadolibre.com/products/CAT1/items",
+      expect.any(Object)
+    );
+  });
 });
