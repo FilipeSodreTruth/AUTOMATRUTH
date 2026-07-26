@@ -100,6 +100,21 @@ describe("middleware da extensao de concorrentes", () => {
     expect(allowed.headers.get("x-middleware-next")).toBe("1");
     expect(rejected.status).toBe(401);
   });
+
+  it("aceita somente o novo scope no callback dinamico de refresh", async () => {
+    const allowed = await middleware(new NextRequest(
+      "http://localhost/api/products/parent/ml-competitors/browser-refresh?token=scoped-token"
+    ));
+
+    vi.mocked(verifyToken).mockResolvedValue({ scope: "extension", exp: future });
+    const rejected = await middleware(new NextRequest(
+      "http://localhost/api/products/parent/ml-competitors/browser-refresh?token=old-token"
+    ));
+
+    expect(allowed.status).toBe(200);
+    expect(allowed.headers.get("x-middleware-next")).toBe("1");
+    expect(rejected.status).toBe(401);
+  });
 });
 
 describe("POST /api/products/[id]/ml-competitors/browser-select", () => {

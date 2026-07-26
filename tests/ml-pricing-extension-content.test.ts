@@ -86,6 +86,9 @@ function createCard(permalink: string) {
 function createContentHarness(options: {
   hash: string;
   cards?: FakeElement[];
+  documentSelectors?: Record<string, FakeElement | null>;
+  hostname?: string;
+  pathname?: string;
   storage?: Record<string, unknown>;
   sendMessage?: (message: any) => Promise<any>;
 }) {
@@ -104,7 +107,12 @@ function createContentHarness(options: {
     documentElement,
     createElement: (tagName: string) => new FakeElement(tagName),
     getElementById: (id: string) => descendants(body).find((element) => element.id === id) || null,
-    querySelector: (selector: string) => selector.includes("ui-search") ? searchRoot : null,
+    querySelector: (selector: string) => {
+      if (Object.prototype.hasOwnProperty.call(options.documentSelectors || {}, selector)) {
+        return options.documentSelectors?.[selector] || null;
+      }
+      return selector.includes("ui-search") ? searchRoot : null;
+    },
     querySelectorAll: (selector: string) => {
       if (selector.includes("ui-search-layout__item") || selector.includes(".poly-card")) return cards;
       const all = descendants(body);
@@ -158,9 +166,10 @@ function createContentHarness(options: {
       getComputedStyle: () => ({ position: "static" }),
       location: {
         hash: options.hash,
-        hostname: "lista.mercadolivre.com.br",
-        pathname: "/busca",
-        search: ""
+        hostname: options.hostname || "lista.mercadolivre.com.br",
+        pathname: options.pathname || "/busca",
+        search: "",
+        href: `https://${options.hostname || "lista.mercadolivre.com.br"}${options.pathname || "/busca"}${options.hash}`
       }
     }
   };
@@ -175,6 +184,7 @@ function createContentHarness(options: {
     },
     setCalls,
     storage,
+    window: context.window,
     triggerMutations: () => observers.filter((observer) => observer.connected).forEach((observer) => observer.callback())
   };
 }
@@ -279,5 +289,128 @@ describe("background da selecao de concorrentes ML", () => {
       })
     }]);
     expect(responses).toEqual([{ ok: true, body: { imported: 1 } }]);
+  });
+});
+
+describe("modo de atualizacao de concorrentes ML", () => {
+  it("isola o estado por flow, envia o preco do MLB atual e abre o proximo permalink", async () => {
+    const price = new FakeElement("span");
+    price.textContent = "R$ 199,90";
+    const target = {
+      ...competitorTarget("refresh-1"),
+      callbackUrl: "https://app.example/browser-refresh?token=scoped",
+      selections: [
+        { mlItemId: "MLB1", permalink: "https://produto.mercadolivre.com.br/MLB-1" },
+        { mlItemId: "MLB2", permalink: "https://produto.mercadolivre.com.br/MLB-2" }
+      ]
+    };
+    const messages: any[] = [];
+    const hash = `#tmMlCompetitorRefreshInit=${encodeURIComponent(JSON.stringify(target))}`;
+    const harness = createContentHarness({
+      hash,
+      hostname: "produto.mercadolivre.com.br",
+      pathname: "/MLB-1",
+      documentSelectors: {
+        ".ui-pdp-price__second-line .andes-money-amount, .ui-pdp-price__main-container .andes-money-amount, [itemprop='price']": price
+      },
+      sendMessage: async (message) => {
+        messages.push(message);
+        return { ok: true, body: { status: "updated" } };
+      }
+    });
+
+    await harness.run();
+    await flush();
+
+    expect(harness.getCalls).toEqual(["truthMlCompetitorRefresh:refresh-1"]);
+    expect(messages).toEqual([{
+      type: "truth-ml-competitors-refresh",
+      callbackUrl: target.callbackUrl,
+      flowId: "refresh-1",
+      mlItemId: "MLB1",
+      price: 199.9,
+      available: true,
+      rawData: expect.any(String)
+    }]);
+    expect(harness.storage["truthMlCompetitorRefresh:refresh-1"]).toEqual(expect.objectContaining({
+      index: 1,
+      target
+    }));
+    expect(harness.window.location.href).toContain("https://produto.mercadolivre.com.br/MLB-2#tmMlCompetitorRefreshInit=");
+  });
+
+  it("envia indisponivel sem reaproveitar preco antigo", async () => {
+    const target = {
+      ...competitorTarget("refresh-empty"),
+      callbackUrl: "https://app.example/browser-refresh?token=scoped",
+      selections: [
+        { mlItemId: "MLB9", permalink: "https://produto.mercadolivre.com.br/MLB-9" }
+      ]
+    };
+    const messages: any[] = [];
+    const harness = createContentHarness({
+      hash: `#tmMlCompetitorRefreshInit=${encodeURIComponent(JSON.stringify(target))}`,
+      hostname: "produto.mercadolivre.com.br",
+      pathname: "/MLB-9",
+      documentSelectors: {
+        ".ui-pdp-price__second-line .andes-money-amount, .ui-pdp-price__main-container .andes-money-amount, [itemprop='price']": null
+      },
+      sendMessage: async (message) => {
+        messages.push(message);
+        return { ok: true, body: { status: "unavailable" } };
+      }
+    });
+
+    await harness.run();
+    await flush();
+
+    expect(messages[0]).toMatchObject({
+      type: "truth-ml-competitors-refresh",
+      mlItemId: "MLB9",
+      price: null,
+      available: false
+    });
+    expect(descendants(harness.body).some((element) => /indisponivel/i.test(element.textContent))).toBe(true);
+    expect(harness.storage["truthMlCompetitorRefresh:refresh-empty"]).toBeUndefined();
+  });
+});
+
+describe("background da atualizacao de concorrentes ML", () => {
+  it("posta somente o payload de refresh no callback dedicado", async () => {
+    let listener: ((message: any, sender: unknown, sendResponse: (response: any) => void) => boolean) | undefined;
+    const fetchCalls: Array<{ url: string; init: RequestInit }> = [];
+    vm.runInNewContext(backgroundSource, {
+      chrome: { runtime: { onMessage: { addListener: (registered: typeof listener) => { listener = registered; } } } },
+      fetch: async (url: string, init: RequestInit) => {
+        fetchCalls.push({ url, init });
+        return { ok: true, json: async () => ({ status: "updated" }) };
+      }
+    });
+
+    expect(listener!({
+      type: "truth-ml-competitors-refresh",
+      callbackUrl: "https://app.example/browser-refresh?token=scoped",
+      flowId: "refresh-1",
+      mlItemId: "MLB1",
+      price: 199.9,
+      available: true,
+      rawData: "{\"source\":\"pdp\"}",
+      ignored: "nao deve sair"
+    }, null, () => {})).toBe(true);
+    await flush();
+
+    expect(fetchCalls).toEqual([{
+      url: "https://app.example/browser-refresh?token=scoped",
+      init: expect.objectContaining({
+        method: "POST",
+        body: JSON.stringify({
+          flowId: "refresh-1",
+          mlItemId: "MLB1",
+          price: 199.9,
+          available: true,
+          rawData: "{\"source\":\"pdp\"}"
+        })
+      })
+    }]);
   });
 });

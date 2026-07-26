@@ -3,6 +3,10 @@ import { LineChart } from "lucide-react";
 import { AppShell } from "@/components/AppShell";
 import { MlPricingPanel } from "@/components/MlPricingPanel";
 import { PricingBatchBrowserSearch } from "@/components/PricingBatchBrowserSearch";
+import {
+  PricingCompetitorSetQueue,
+  type PricingCompetitorProductSummary
+} from "@/components/PricingCompetitorSetQueue";
 import { PricingImportForm } from "@/components/PricingImportForm";
 import { PricingResultCard } from "@/components/PricingResultCard";
 import { PricingResetButton } from "@/components/PricingResetButton";
@@ -33,6 +37,43 @@ export default async function PricingPage() {
       }
     }
   });
+  const competitorProducts = currentProject
+    ? await prisma.productReview.findMany({
+        where: {
+          projectId: currentProject.id,
+          relationType: { not: "variation" }
+        },
+        orderBy: [{ originalName: "asc" }, { createdAt: "asc" }],
+        select: {
+          id: true,
+          originalName: true,
+          sku: true,
+          competitorSetAsRoot: {
+            select: {
+              status: true,
+              lastRefreshedAt: true,
+              selections: {
+                orderBy: [{ isActive: "desc" }, { selectedAt: "asc" }],
+                select: {
+                  id: true,
+                  mlItemId: true,
+                  sellerId: true,
+                  catalogProductId: true,
+                  title: true,
+                  permalink: true,
+                  imageUrl: true,
+                  isActive: true,
+                  lastCapturedPrice: true,
+                  lastCapturedAt: true,
+                  lastCaptureStatus: true
+                }
+              }
+            }
+          }
+        }
+      })
+    : [];
+  const competitorQueue = competitorProducts.map(toCompetitorSummary);
 
   const results = latestRun?.results ?? [];
   const okResults = results.filter((item) => item.status === "ok");
@@ -64,6 +105,8 @@ export default async function PricingPage() {
       )}
 
       <PricingImportForm />
+
+      {currentProject && <PricingCompetitorSetQueue products={competitorQueue} />}
 
       <div className="mt-8">
         <div className="mb-3 flex flex-wrap items-end gap-2">
@@ -100,6 +143,63 @@ export default async function PricingPage() {
 
 function average(values: number[]) {
   return values.length ? values.reduce((sum, value) => sum + value, 0) / values.length : null;
+}
+
+type CompetitorQueueProduct = {
+  id: string;
+  originalName: string;
+  sku: string | null;
+  competitorSetAsRoot: {
+    status: string;
+    lastRefreshedAt: Date | null;
+    selections: Array<{
+      id: string;
+      mlItemId: string;
+      sellerId: string | null;
+      catalogProductId: string | null;
+      title: string | null;
+      permalink: string | null;
+      imageUrl: string | null;
+      isActive: boolean;
+      lastCapturedPrice: number | null;
+      lastCapturedAt: Date | null;
+      lastCaptureStatus: string;
+    }>;
+  } | null;
+};
+
+function toCompetitorSummary(product: CompetitorQueueProduct): PricingCompetitorProductSummary {
+  const competitorSet = product.competitorSetAsRoot;
+  const selections = competitorSet?.selections || [];
+  const activeSelections = selections.filter((selection) => selection.isActive);
+  const capturedPrices = activeSelections
+    .map((selection) => selection.lastCapturedPrice)
+    .filter((price): price is number => typeof price === "number");
+  const productName = product.originalName.trim() || product.sku?.trim() || "Produto";
+
+  return {
+    productId: product.id,
+    productName,
+    hasSuccessfulRefresh: Boolean(
+      competitorSet?.lastRefreshedAt &&
+      activeSelections.some((selection) =>
+        selection.lastCaptureStatus === "updated" &&
+        typeof selection.lastCapturedPrice === "number"
+      )
+    ),
+    competitorSet: {
+      rootProductId: product.id,
+      rootProductName: productName,
+      status: competitorSet?.status || "needs_review",
+      lastRefreshedAt: competitorSet?.lastRefreshedAt?.toISOString() || null,
+      activeCount: activeSelections.length,
+      capturedAverage: average(capturedPrices),
+      selections: selections.map((selection) => ({
+        ...selection,
+        lastCapturedAt: selection.lastCapturedAt?.toISOString() || null
+      }))
+    }
+  };
 }
 
 export const dynamic = "force-dynamic";

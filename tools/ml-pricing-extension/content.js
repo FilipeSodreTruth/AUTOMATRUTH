@@ -7,12 +7,37 @@
   async function init() {
     // Marcador para o app detectar que a extensao esta instalada (e a versao).
     try {
-      document.documentElement.setAttribute("data-truth-capture", "2.0.0");
+      document.documentElement.setAttribute("data-truth-capture", "2.1.6");
     } catch {
       // documentElement indisponivel: ignora
     }
 
     const params = readHashParams();
+
+    // Atualizacao dos concorrentes ja escolhidos. O hash acompanha cada
+    // permalink, enquanto a posicao da fila fica isolada pelo flowId.
+    const competitorRefreshInit = params.get("tmMlCompetitorRefreshInit");
+    if (competitorRefreshInit) {
+      try {
+        const target = JSON.parse(competitorRefreshInit);
+        if (
+          target &&
+          target.flowId &&
+          target.callbackUrl &&
+          Array.isArray(target.selections) &&
+          target.selections.length
+        ) {
+          const stateKey = `truthMlCompetitorRefresh:${target.flowId}`;
+          const stored = await chrome.storage.local.get(stateKey);
+          const state = stored[stateKey] || { target, index: 0 };
+          await chrome.storage.local.set({ [stateKey]: state });
+          runMlCompetitorRefresh(stateKey, state);
+          return;
+        }
+      } catch {
+        // hash invalido: ignora
+      }
+    }
 
     // Modo de selecao de concorrentes: cada fluxo fica isolado na sua propria
     // chave para nunca disputar estado com lote, descricao ou captura manual.
@@ -100,6 +125,140 @@
   // ---------------------------------------------------------------------------
 
   const UI_ID = "truth-capture-ui";
+
+  async function runMlCompetitorRefresh(stateKey, state) {
+    if (!document.body) {
+      window.addEventListener("DOMContentLoaded", () => runMlCompetitorRefresh(stateKey, state), { once: true });
+      return;
+    }
+
+    const target = state.target;
+    const selections = Array.isArray(target.selections) ? target.selections : [];
+    const current = selections[state.index];
+    if (!current || !current.mlItemId) {
+      await chrome.storage.local.remove(stateKey);
+      return;
+    }
+
+    const panel = createMlCompetitorRefreshPanel(target, state.index, selections.length);
+    const price = readCurrentMlPrice(current.mlItemId);
+    const available = typeof price === "number" && price > 0;
+    panel.update(
+      available
+        ? `${current.mlItemId} · ${formatBrazilianPrice(price)}`
+        : `${current.mlItemId} · indisponivel`
+    );
+
+    try {
+      const result = await chrome.runtime.sendMessage({
+        type: "truth-ml-competitors-refresh",
+        callbackUrl: target.callbackUrl,
+        flowId: target.flowId,
+        mlItemId: current.mlItemId,
+        price: available ? price : null,
+        available,
+        rawData: JSON.stringify({
+          source: onSearchPage() ? "card" : "pdp",
+          url: window.location.href,
+          title: cleanText(document.title || ""),
+          capturedAt: new Date().toISOString()
+        })
+      });
+      if (!result || !result.ok) {
+        throw new Error(result?.error || "Falha ao atualizar concorrente.");
+      }
+
+      state.index += 1;
+      if (state.index >= selections.length) {
+        await chrome.storage.local.remove(stateKey);
+        panel.done(
+          available
+            ? `Atualizacao concluida · ${current.mlItemId}`
+            : `Atualizacao concluida · ${current.mlItemId} indisponivel`
+        );
+        return;
+      }
+
+      await chrome.storage.local.set({ [stateKey]: state });
+      const next = selections[state.index];
+      panel.update(`Abrindo ${next.mlItemId} (${state.index + 1}/${selections.length})`);
+      window.location.href = withMlCompetitorRefreshHash(next.permalink, target);
+    } catch (error) {
+      panel.fail(error instanceof Error ? error.message : "Falha ao atualizar concorrente.");
+    }
+  }
+
+  function createMlCompetitorRefreshPanel(target, index, total) {
+    const root = document.createElement("div");
+    root.id = "truth-ml-competitor-refresh-panel";
+    root.style.cssText =
+      "position:fixed;right:18px;bottom:18px;z-index:2147483647;width:280px;background:#111827;color:#fff;" +
+      "border:1px solid #334155;border-radius:8px;box-shadow:0 10px 28px rgba(15,23,42,.35);padding:12px;";
+
+    const label = document.createElement("div");
+    label.style.cssText = "font:600 11px Arial,sans-serif;color:#94a3b8;margin-bottom:3px;";
+    label.textContent = `Atualizando concorrentes ${index + 1}/${total}`;
+    const product = document.createElement("div");
+    product.style.cssText = "font:700 13px Arial,sans-serif;line-height:1.3;margin-bottom:9px;";
+    product.textContent = target.productLabel || "Produto";
+    const status = document.createElement("div");
+    status.style.cssText = "font:600 12px Arial,sans-serif;color:#cbd5e1;";
+    root.append(label, product, status);
+    document.body.appendChild(root);
+
+    return {
+      update(message) {
+        status.textContent = message;
+      },
+      done(message) {
+        root.style.background = "#047857";
+        status.textContent = message;
+      },
+      fail(message) {
+        root.style.background = "#991b1b";
+        status.textContent = message;
+      }
+    };
+  }
+
+  function readCurrentMlPrice(mlItemId) {
+    if (onSearchPage()) {
+      const matchingCard = collectResultCards()
+        .map((card) => ({ card, itemId: cardToCompetitor(card).id }))
+        .find((entry) => entry.itemId === mlItemId)?.card;
+      if (matchingCard) return parsePriceFromCard(matchingCard);
+    }
+
+    const priceNode = document.querySelector(
+      ".ui-pdp-price__second-line .andes-money-amount, .ui-pdp-price__main-container .andes-money-amount, [itemprop='price']"
+    );
+    if (!priceNode) return null;
+    const content = priceNode.getAttribute("content");
+    if (content) {
+      const numeric = Number(content);
+      if (Number.isFinite(numeric) && numeric > 0) return numeric;
+    }
+    return parsePriceElement(priceNode);
+  }
+
+  function parsePriceElement(element) {
+    const fraction = cleanText(element.querySelector(".andes-money-amount__fraction")?.textContent || "");
+    const cents = cleanText(element.querySelector(".andes-money-amount__cents")?.textContent || "");
+    if (fraction) return parseBrazilianPrice(cents ? `${fraction},${cents}` : fraction);
+    const text = cleanText(element.textContent || "");
+    const match = text.match(/R\$\s*[\d.]+(?:,\d{2})?|[\d.]+,\d{2}/);
+    return match ? parseBrazilianPrice(match[0]) : null;
+  }
+
+  function withMlCompetitorRefreshHash(permalink, target) {
+    const url = new URL(permalink);
+    url.hash = `tmMlCompetitorRefreshInit=${encodeURIComponent(JSON.stringify(target))}`;
+    return url.toString();
+  }
+
+  function formatBrazilianPrice(value) {
+    return `R$ ${Number(value).toFixed(2).replace(".", ",")}`;
+  }
 
   function runMlCompetitorSelection(target, stateKey, state) {
     if (!onSearchPage()) return;

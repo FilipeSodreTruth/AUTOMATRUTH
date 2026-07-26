@@ -18,7 +18,8 @@ const PUBLIC_PATHS = new Set([
 const EXTENSION_PATHS = new Set([
   "/api/pricing/competitors/browser-search",
   "/api/curation/browser-source",
-  "/api/products/[id]/ml-competitors/browser-select"
+  "/api/products/[id]/ml-competitors/browser-select",
+  "/api/products/[id]/ml-competitors/browser-refresh"
 ]);
 // Rotas do robo de imagens (roda no PC do cliente): token proprio na query, scope "robot".
 const ROBOT_PATHS = new Set(["/api/images/pending", "/api/images/upload", "/api/images/claim", "/api/images/art-direction", "/api/images/report-block"]);
@@ -63,7 +64,7 @@ export async function middleware(request: NextRequest) {
 }
 
 function extensionScopeForPath(pathname: string) {
-  if (/^\/api\/products\/[^/]+\/ml-competitors\/browser-select$/.test(pathname)) {
+  if (/^\/api\/products\/[^/]+\/ml-competitors\/browser-(?:select|refresh)$/.test(pathname)) {
     return "extension_pricing_competitors";
   }
   if (EXTENSION_PATHS.has(pathname)) return "extension";

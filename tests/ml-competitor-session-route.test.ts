@@ -145,11 +145,12 @@ describe("POST /api/products/[id]/ml-competitors/session", () => {
 
     expect(response.status).toBe(200);
     expect(body.searchUrl.startsWith("https://produto.mercadolivre.com.br/MLB-1#tmMlCompetitorRefreshInit=")).toBe(true);
+    expect(body.callbackUrl).toBe("http://localhost/api/products/parent/ml-competitors/browser-refresh?token=signed-token");
     expect(hashPayload(body.searchUrl, "tmMlCompetitorRefreshInit")).toEqual({
       rootProductId: "parent",
       flowId: body.flowId,
       productLabel: "Produto Pai",
-      callbackUrl: body.callbackUrl,
+      callbackUrl: "http://localhost/api/products/parent/ml-competitors/browser-refresh?token=signed-token",
       selections: [
         { mlItemId: "MLB1", permalink: "https://produto.mercadolivre.com.br/MLB-1" },
         { mlItemId: "MLB2", permalink: "https://produto.mercadolivre.com.br/MLB-2" }

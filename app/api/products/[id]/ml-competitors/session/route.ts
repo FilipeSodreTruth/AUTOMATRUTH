@@ -50,8 +50,9 @@ export async function POST(request: Request, context: RouteContext) {
     flowId,
     exp: Math.floor(Date.now() / 1000) + 600
   });
+  const callbackRoute = mode === "refresh" ? "browser-refresh" : "browser-select";
   const callback = new URL(
-    `/api/products/${encodeURIComponent(root.id)}/ml-competitors/browser-select`,
+    `/api/products/${encodeURIComponent(root.id)}/ml-competitors/${callbackRoute}`,
     request.url
   );
   callback.searchParams.set("token", token);

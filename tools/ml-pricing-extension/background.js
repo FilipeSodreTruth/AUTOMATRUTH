@@ -12,6 +12,14 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
       flowId: message.flowId,
       selections: message.selections || []
     };
+  } else if (message.type === "truth-ml-competitors-refresh") {
+    body = {
+      flowId: message.flowId,
+      mlItemId: message.mlItemId,
+      price: typeof message.price === "number" ? message.price : null,
+      available: message.available === true,
+      rawData: message.rawData ?? null
+    };
   } else if (message.type === "truth-curation-submit") {
     body = {
       productReviewId: message.productReviewId,
