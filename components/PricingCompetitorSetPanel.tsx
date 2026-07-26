@@ -159,7 +159,7 @@ export function PricingCompetitorSetPanel({
               onClick={() => openExtension("refresh")}
             >
               {busyAction === "refresh" ? <Loader2 size={16} className="animate-spin" /> : <RefreshCw size={16} />}
-              Atualizar precos
+              Atualizar cotações
             </Button>
           )}
           <Button
