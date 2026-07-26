@@ -1,4 +1,6 @@
-import { getMlConnectionStatus, meliFetch } from "@/lib/meli-client";
+import { meliFetch } from "@/lib/meli-client";
+import { chargeableWeightKg } from "@/lib/ml-market";
+import { lookupShippingCost } from "@/lib/shipping-tables";
 
 export type MlScenarioDimensions = {
   heightCm: number;
@@ -19,7 +21,7 @@ export type MlPricingScenarioQuote = {
   fixedFeeAmount: number | null;
   shippingCostAmount: number | null;
   buyerFreeShipping: boolean;
-  quoteConfidence: "official" | "partial" | "unavailable";
+  quoteConfidence: "official" | "table" | "partial" | "unavailable";
   missingContext: string | null;
 };
 
@@ -131,38 +133,13 @@ export async function quoteMlPricingScenario(input: {
     return { listingTypeId: input.listingTypeId, saleFeeAmount, percentageFee, fixedFeeAmount, shippingCostAmount: null, buyerFreeShipping: input.buyerFreeShipping, quoteConfidence: "partial", missingContext: "dimensões do produto ausentes" };
   }
 
-  const connection = await getMlConnectionStatus();
-  if (!connection.connected || !connection.mlUserId) {
-    return { listingTypeId: input.listingTypeId, saleFeeAmount, percentageFee, fixedFeeAmount, shippingCostAmount: null, buyerFreeShipping: input.buyerFreeShipping, quoteConfidence: "partial", missingContext: "conta do Mercado Livre não conectada" };
-  }
-
   const { heightCm, widthCm, lengthCm, weightG } = input.dimensions;
-  const shippingResponse = await meliFetch<any>(`/users/${connection.mlUserId}/shipping_options/free`, {
-    query: {
-      dimensions: `${heightCm}x${widthCm}x${lengthCm},${weightG}`,
-      verbose: true,
-      item_price: input.price,
-      listing_type_id: input.listingTypeId,
-      mode: input.logistics.mode,
-      condition: "new",
-      logistic_type: input.logistics.logisticType,
-      free_shipping: input.buyerFreeShipping
-    }
-  });
-  const shippingCostAmount = numberOrNull(shippingResponse.body?.coverage?.all_country?.list_cost);
-  if (!shippingResponse.ok || shippingCostAmount === null) {
-    return { listingTypeId: input.listingTypeId, saleFeeAmount, percentageFee, fixedFeeAmount, shippingCostAmount: null, buyerFreeShipping: input.buyerFreeShipping, quoteConfidence: "partial", missingContext: shippingUnavailableReason(shippingResponse.body) };
-  }
+  const chargeableWeight = chargeableWeightKg(weightG / 1000, heightCm, widthCm, lengthCm);
+  const shippingCostAmount = input.buyerFreeShipping && chargeableWeight != null
+    ? lookupShippingCost(chargeableWeight, input.price, "verde")
+    : 0;
 
-  return { listingTypeId: input.listingTypeId, saleFeeAmount, percentageFee, fixedFeeAmount, shippingCostAmount, buyerFreeShipping: input.buyerFreeShipping, quoteConfidence: "official", missingContext: null };
-}
-
-function shippingUnavailableReason(body: any) {
-  const message = typeof body?.message === "string" ? body.message.toLocaleLowerCase() : "";
-  if (message.includes("does not have me2 enabled")) {
-    return "Mercado Envios não está habilitado nesta conta do Mercado Livre.";
-  }
-  return "cotação de frete indisponível";
+  return { listingTypeId: input.listingTypeId, saleFeeAmount, percentageFee, fixedFeeAmount, shippingCostAmount, buyerFreeShipping: input.buyerFreeShipping, quoteConfidence: "table", missingContext: null };
 }
 
 function unavailable(input: Parameters<typeof quoteMlPricingScenario>[0], missingContext: string): MlPricingScenarioQuote {
