@@ -8,6 +8,7 @@ import { SESSION_COOKIE, verifyToken } from "@/lib/auth-token";
 //   (o agendador nao tem cookie de sessao; sem excecao aqui o cron nunca roda);
 // - rotas de callback da extensao Chrome: validadas por token proprio na query.
 const PUBLIC_PATHS = new Set([
+  "/api/health",
   "/login",
   "/api/auth/login",
   "/api/ml/oauth/callback",

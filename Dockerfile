@@ -19,4 +19,4 @@ EXPOSE 3000
 # do pooler não pode derrubar todas as réplicas mesmo quando o schema já está
 # atualizado. Execute `npx prisma migrate deploy` uma vez, como job controlado,
 # antes de implantar migrations futuras.
-CMD ["npm", "run", "start"]
+CMD ["./node_modules/.bin/next", "start", "-p", "3000"]
