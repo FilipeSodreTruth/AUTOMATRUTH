@@ -33,7 +33,6 @@ export async function POST(request: Request) {
         price: item.price,
         permalink: item.permalink,
         imageUrl: item.imageUrl,
-        categoryId: item.categoryId,
         freeShipping: item.freeShipping,
         listingTypeId: item.listingTypeId,
         isValidForPricing: false,

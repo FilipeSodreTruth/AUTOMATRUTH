@@ -15,7 +15,10 @@ const PUBLIC_PATHS = new Set([
   "/api/olist/oauth/callback",
   "/api/cron/olist-token-refresh"
 ]);
-const EXTENSION_PATHS = new Set(["/api/pricing/competitors/browser-search", "/api/curation/browser-source"]);
+const EXTENSION_PATHS = new Set([
+  "/api/pricing/competitors/browser-search",
+  "/api/curation/browser-source"
+]);
 // Rotas do robo de imagens (roda no PC do cliente): token proprio na query, scope "robot".
 const ROBOT_PATHS = new Set(["/api/images/pending", "/api/images/upload", "/api/images/claim", "/api/images/art-direction", "/api/images/report-block"]);
 
@@ -24,10 +27,19 @@ export async function middleware(request: NextRequest) {
 
   if (PUBLIC_PATHS.has(pathname)) return NextResponse.next();
 
-  if (EXTENSION_PATHS.has(pathname)) {
+  const extensionRequirement = extensionRequirementForPath(pathname);
+  if (extensionRequirement) {
     const token = request.nextUrl.searchParams.get("token") || "";
     const payload = await verifyToken(token);
-    if (payload?.scope === "extension") return NextResponse.next();
+    if (
+      payload?.scope === extensionRequirement.scope &&
+      (
+        !extensionRequirement.competitorMode ||
+        payload.competitorMode === extensionRequirement.competitorMode
+      )
+    ) {
+      return NextResponse.next();
+    }
     return NextResponse.json(
       { ok: false, error: "Token da extensao invalido ou expirado. Volte ao app e monte a fila novamente." },
       { status: 401 }
@@ -55,6 +67,17 @@ export async function middleware(request: NextRequest) {
   const loginUrl = new URL("/login", request.url);
   if (pathname !== "/") loginUrl.searchParams.set("next", pathname);
   return NextResponse.redirect(loginUrl);
+}
+
+function extensionRequirementForPath(pathname: string) {
+  if (/^\/api\/products\/[^/]+\/ml-competitors\/browser-select$/.test(pathname)) {
+    return { scope: "extension_pricing_competitors" as const, competitorMode: "select" as const };
+  }
+  if (/^\/api\/products\/[^/]+\/ml-competitors\/browser-refresh$/.test(pathname)) {
+    return { scope: "extension_pricing_competitors" as const, competitorMode: "refresh" as const };
+  }
+  if (EXTENSION_PATHS.has(pathname)) return { scope: "extension" as const };
+  return null;
 }
 
 export const config = {

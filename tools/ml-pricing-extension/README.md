@@ -20,6 +20,14 @@ Extensao local para capturar conteudo de produtos para o app: a **secao de qualq
 3. Na pagina do Mercado Livre, clique em `Enviar resultados para precificacao`.
 4. Volte para o app, revise os candidatos corretos e clique em `Salvar e recalcular`.
 
+## Selecao de varios concorrentes ML (v2.1.5)
+
+1. Recarregue a extensao em `chrome://extensions` apos publicar esta versao.
+2. No produto, abra a selecao de concorrentes no navegador. A busca do Mercado Livre mostra um botao `Selecionar` em cada card e um painel com o total marcado.
+3. Marque os anuncios desejados e clique em `Salvar N concorrentes`. A selecao fica guardada neste fluxo enquanto a pagina e recarregada.
+4. Para atualizar os concorrentes ja salvos, use a acao de atualizacao do app; ela abre os anuncios ativos para nova coleta.
+5. `Cancelar` descarta somente a selecao deste fluxo, sem afetar os modos de lote, descricao, captura manual ou precificacao existentes.
+
 ## Modo lote (v1.1.0)
 
 1. Recarregue a extensao em `chrome://extensions` (botao de atualizar) apos baixar a versao nova.

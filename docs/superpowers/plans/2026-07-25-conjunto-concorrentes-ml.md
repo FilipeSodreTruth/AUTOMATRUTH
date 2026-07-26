@@ -90,11 +90,10 @@ Expected: FAIL because `@/lib/pricing-competitor-set` does not exist.
 
 - [ ] **Step 3: Add the Prisma models and relations**
 
-Add these relations to `ProductReview`, `PricingProductResult`, and `PricingCompetitor` using names that do not collide with existing relations:
+Add the root relation to `ProductReview` and the snapshot relation to `PricingCompetitor` using names that do not collide with existing relations:
 
 ```prisma
 competitorSetAsRoot ProductMlCompetitorSet? @relation("CompetitorSetRoot")
-pricingCompetitorSelections PricingCompetitor[] @relation("CompetitorSelectionSnapshot")
 ```
 
 Create the models:
@@ -140,7 +139,7 @@ model ProductMlCompetitorSelection {
 }
 ```
 
-Add nullable `competitorSelectionId String?` and its relation to `PricingCompetitor`. Generate an additive migration with `npx prisma migrate dev --name add_product_ml_competitor_sets`; inspect the SQL and retain only additive tables, columns, FKs and indexes.
+Add nullable `competitorSelectionId String?` and `competitorSelection ProductMlCompetitorSelection? @relation("CompetitorSelectionSnapshot", fields: [competitorSelectionId], references: [id], onDelete: SetNull)` to `PricingCompetitor`. Generate an additive migration with `npx prisma migrate dev --name add_product_ml_competitor_sets`; inspect the SQL and retain only additive tables, columns, FKs and indexes.
 
 - [ ] **Step 4: Implement the repository module**
 

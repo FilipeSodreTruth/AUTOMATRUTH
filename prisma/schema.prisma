@@ -235,6 +235,7 @@ model ProductReview {
   webhookLogs        WebhookLog[]
   images             ProductImage[]
   pricingResults     PricingProductResult[]
+  competitorSetAsRoot ProductMlCompetitorSet? @relation("CompetitorSetRoot")
 
   @@unique([projectId, rowId])
 }
@@ -487,6 +488,7 @@ model PricingProductResult {
 model PricingCompetitor {
   id                     String               @id @default(cuid())
   pricingProductResultId String
+  competitorSelectionId  String?
   mlItemId               String?
   sellerId               String?
   title                  String?
@@ -503,6 +505,53 @@ model PricingCompetitor {
   rawData                String?
   createdAt              DateTime             @default(now())
   pricingProductResult   PricingProductResult @relation(fields: [pricingProductResultId], references: [id], onDelete: Cascade)
+  competitorSelection    ProductMlCompetitorSelection? @relation("CompetitorSelectionSnapshot", fields: [competitorSelectionId], references: [id], onDelete: SetNull)
+}
+
+model ProductMlCompetitorSet {
+  id                    String                         @id @default(cuid())
+  rootProductReviewId   String                         @unique
+  status                String                         @default("needs_review")
+  identityFingerprint   String
+  refreshFlowId         String?
+  refreshExpectedCount  Int                            @default(0)
+  refreshCompletedCount Int                            @default(0)
+  lastRefreshedAt       DateTime?
+  createdAt             DateTime                       @default(now())
+  updatedAt             DateTime                       @updatedAt
+  rootProduct           ProductReview                  @relation("CompetitorSetRoot", fields: [rootProductReviewId], references: [id], onDelete: Cascade)
+  selections            ProductMlCompetitorSelection[]
+}
+
+model ProductMlCompetitorSelection {
+  id                    String                @id @default(cuid())
+  competitorSetId       String
+  mlItemId              String
+  sellerId              String?
+  catalogProductId      String?
+  title                 String?
+  permalink             String?
+  imageUrl              String?
+  attributes            String?
+  rawData               String?
+  isActive              Boolean               @default(true)
+  lastCapturedPrice     Float?
+  lastCapturedAt        DateTime?
+  lastCaptureStatus     String                @default("selected")
+  refreshFlowId         String?
+  lastRefreshFlowId     String?
+  selectedById          String?
+  selectedByEmail       String?
+  selectedAt            DateTime              @default(now())
+  createdAt             DateTime              @default(now())
+  updatedAt             DateTime              @updatedAt
+  competitorSet         ProductMlCompetitorSet @relation(fields: [competitorSetId], references: [id], onDelete: Cascade)
+  snapshots             PricingCompetitor[]    @relation("CompetitorSelectionSnapshot")
+
+  @@unique([competitorSetId, mlItemId])
+  @@index([competitorSetId, isActive])
+  @@index([competitorSetId, refreshFlowId])
+  @@index([competitorSetId, lastRefreshFlowId])
 }
 
 model MlCredential {

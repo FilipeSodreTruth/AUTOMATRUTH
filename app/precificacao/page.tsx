@@ -3,12 +3,17 @@ import { LineChart } from "lucide-react";
 import { AppShell } from "@/components/AppShell";
 import { MlPricingPanel } from "@/components/MlPricingPanel";
 import { PricingBatchBrowserSearch } from "@/components/PricingBatchBrowserSearch";
+import {
+  PricingCompetitorSetQueue,
+  type PricingCompetitorProductSummary
+} from "@/components/PricingCompetitorSetQueue";
 import { PricingImportForm } from "@/components/PricingImportForm";
 import { PricingResultCard } from "@/components/PricingResultCard";
 import { PricingResetButton } from "@/components/PricingResetButton";
 import { Kicker, Panel, StatTile } from "@/components/hud";
 import { redirect } from "next/navigation";
 import { getCurrentProject } from "@/lib/project-context";
+import { toCompetitorSummary } from "@/lib/pricing-competitor-view";
 import { money, shortDate } from "@/lib/utils";
 import { prisma } from "@/lib/prisma";
 import { getSessionUser, isAdmin } from "@/lib/session";
@@ -33,6 +38,53 @@ export default async function PricingPage() {
       }
     }
   });
+  const competitorProducts = currentProject
+    ? await prisma.productReview.findMany({
+        where: {
+          projectId: currentProject.id,
+          OR: [
+            { relationType: null },
+            { relationType: { not: "variation" } }
+          ]
+        },
+        orderBy: [{ originalName: "asc" }, { createdAt: "asc" }],
+        select: {
+          id: true,
+          originalName: true,
+          sku: true,
+          competitorSetAsRoot: {
+            select: {
+              status: true,
+              refreshFlowId: true,
+              refreshExpectedCount: true,
+              refreshCompletedCount: true,
+              lastRefreshedAt: true,
+              updatedAt: true,
+              selections: {
+                orderBy: [{ isActive: "desc" }, { selectedAt: "asc" }],
+                select: {
+                  id: true,
+                  mlItemId: true,
+                  sellerId: true,
+                  catalogProductId: true,
+                  title: true,
+                  permalink: true,
+                  imageUrl: true,
+                  isActive: true,
+                  lastCapturedPrice: true,
+                  lastCapturedAt: true,
+                  lastCaptureStatus: true,
+                  refreshFlowId: true,
+                  lastRefreshFlowId: true,
+                  updatedAt: true
+                }
+              }
+            }
+          }
+        }
+      })
+    : [];
+  const competitorQueue = competitorProducts.map(toCompetitorSummary);
 
   const results = latestRun?.results ?? [];
   const okResults = results.filter((item) => item.status === "ok");
@@ -64,6 +116,8 @@ export default async function PricingPage() {
       )}
 
       <PricingImportForm />
+
+      {currentProject && <PricingCompetitorSetQueue products={competitorQueue} />}
 
       <div className="mt-8">
         <div className="mb-3 flex flex-wrap items-end gap-2">

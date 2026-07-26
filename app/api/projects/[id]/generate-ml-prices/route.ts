@@ -1,7 +1,8 @@
 import { NextResponse } from "next/server";
 import { fromJsonString } from "@/lib/json";
 import { parseWeightKg } from "@/lib/ml-market";
-import { calculatePricingForRow } from "@/lib/pricing-engine";
+import { calculatePricingForRow, type PricingCompetitorInput } from "@/lib/pricing-engine";
+import { getActiveCompetitorSelections } from "@/lib/pricing-competitor-set";
 import { canAccessProject } from "@/lib/project-context";
 import { prisma } from "@/lib/prisma";
 import { getSessionUser } from "@/lib/session";
@@ -11,6 +12,14 @@ function readCost(raw: Record<string, unknown>): number | null {
   return parseBrazilianNumber(
     (raw.Custo ?? raw.custo ?? raw["Custo (R$)"] ?? raw["Custo do produto"] ?? raw["Preço de Custo"] ?? raw["Preco de Custo"]) as any
   );
+}
+
+function averageCuratedCompetitorPrice(competitors: PricingCompetitorInput[]): number | null {
+  const prices = competitors
+    .map((competitor) => competitor.price)
+    .filter((price): price is number => typeof price === "number" && Number.isFinite(price) && price > 0);
+  if (!prices.length) return null;
+  return prices.reduce((total, price) => total + price, 0) / prices.length;
 }
 
 // Roda o engine de precificacao em TODOS os produtos do projeto que tenham custo,
@@ -36,7 +45,14 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
 
   // Produtos do projeto (sem variacoes - precifica o pai; sem proibidos).
   const products = await prisma.productReview.findMany({
-    where: { projectId: id, relationType: { not: "variation" }, status: { not: "prohibited" } },
+    where: {
+      projectId: id,
+      OR: [
+        { relationType: null },
+        { relationType: { not: "variation" } }
+      ],
+      status: { not: "prohibited" }
+    },
     include: { candidates: { orderBy: [{ score: "desc" }, { createdAt: "desc" }], take: 1 } }
   });
 
@@ -76,7 +92,24 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
           "Categoria ML": categoryId
         };
         try {
-          const result = await calculatePricingForRow(row, null, product.id);
+          const activeSelections = await getActiveCompetitorSelections(product.id);
+          const curatedCompetitors: PricingCompetitorInput[] = activeSelections
+            .filter((selection) => selection.lastCapturedPrice != null)
+            .map((selection) => ({
+              competitorSelectionId: selection.id,
+              mlItemId: selection.mlItemId,
+              sellerId: selection.sellerId ?? undefined,
+              title: selection.title ?? undefined,
+              permalink: selection.permalink ?? undefined,
+              imageUrl: selection.imageUrl ?? undefined,
+              price: selection.lastCapturedPrice,
+              isValidForPricing: true
+            }));
+          const curatedCompetitorAverage = averageCuratedCompetitorPrice(curatedCompetitors);
+          const result = await calculatePricingForRow(row, null, product.id, {
+            curatedCompetitors,
+            suppressAutomaticCompetitors: true
+          });
           await prisma.pricingProductResult.create({
             data: {
               pricingRunId: run.id,
@@ -111,6 +144,7 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
               status: result.status,
               competitors: {
                 create: result.competitors.map((competitor) => ({
+                  competitorSelectionId: competitor.competitorSelectionId,
                   mlItemId: competitor.mlItemId,
                   sellerId: competitor.sellerId,
                   title: competitor.title,
@@ -131,7 +165,7 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
             where: { id: product.id },
             data: {
               mlSuggestedPrice: result.suggestedPrice,
-              mlCompetitorAverage: result.competitorAverage,
+              mlCompetitorAverage: curatedCompetitorAverage,
               mlShippingCost: result.shippingCostAmount ?? null,
               mlFeePercent: result.marketplaceFeePercent,
               mlPricedAt: new Date()
