@@ -13,13 +13,31 @@ const { meliFetch, meliFetchCached, getMlConnectionStatus } = vi.hoisted(() => (
 }));
 vi.mock("@/lib/meli-client", () => ({ meliFetch, meliFetchCached, getMlConnectionStatus }));
 
-import { resolveCatalogProducts } from "@/lib/pricing-engine";
+import { calculatePricingForRow, resolveCatalogProducts } from "@/lib/pricing-engine";
 
 beforeEach(() => {
   resolveCompetitorSource.mockReset();
   validateCatalogCandidates.mockReset();
   meliFetch.mockReset();
+  meliFetchCached.mockReset();
+  getMlConnectionStatus.mockReset();
 });
+
+function mockPricingFeeLookup() {
+  getMlConnectionStatus.mockResolvedValue({ connected: true });
+  meliFetch.mockResolvedValue({ ok: true, status: 200, body: { results: [] } });
+  resolveCompetitorSource.mockResolvedValue(null);
+  validateCatalogCandidates.mockResolvedValue([]);
+  meliFetchCached.mockResolvedValue({
+    ok: true,
+    status: 200,
+    body: [{
+      listing_type_id: "gold_special",
+      sale_fee_amount: 12,
+      sale_fee_details: { percentage_fee: 12, fixed_fee: 0 }
+    }]
+  });
+}
 
 describe("resolveCatalogProducts", () => {
   it("sem productReviewId: retorna os candidatos ranqueados sem mudanca (fluxo avulso intacto)", async () => {
@@ -85,5 +103,39 @@ describe("resolveCatalogProducts", () => {
     await resolveCatalogProducts({ productReviewId: "pr1", productName: "X", rankedCandidates: ranked });
     expect(validateCatalogCandidates).toHaveBeenCalledWith("X", undefined, ranked);
     expect(meliFetch).not.toHaveBeenCalled();
+  });
+});
+
+describe("calculatePricingForRow com concorrentes curados", () => {
+  const row = {
+    "Nome do Produto": "Produto de teste",
+    Custo: 50,
+    "Preço Atual": 100,
+    "Categoria ML": "MLB123"
+  };
+
+  it("concorrentes curados substituem busca de catalogo e preservam os ML ids", async () => {
+    mockPricingFeeLookup();
+
+    const result = await calculatePricingForRow(row, null, "pr1", {
+      curatedCompetitors: [{ mlItemId: "MLB1", title: "Escolhido", price: 100, isValidForPricing: true }],
+      suppressAutomaticCompetitors: true
+    });
+
+    expect(result.competitors).toEqual([expect.objectContaining({ mlItemId: "MLB1", price: 100 })]);
+    expect(resolveCompetitorSource).not.toHaveBeenCalled();
+    expect(meliFetch).not.toHaveBeenCalledWith(expect.stringContaining("/items"), expect.anything());
+  });
+
+  it("produto de projeto sem conjunto suprime fallback e retorna zero concorrentes", async () => {
+    mockPricingFeeLookup();
+
+    const result = await calculatePricingForRow(row, null, "pr1", {
+      curatedCompetitors: [],
+      suppressAutomaticCompetitors: true
+    });
+
+    expect(result.competitorCount).toBe(0);
+    expect(result.competitivenessStatus).toBe("Sem concorrentes atualizados");
   });
 });

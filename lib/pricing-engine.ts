@@ -41,6 +41,7 @@ export type PricingCalculationResult = {
 };
 
 export type PricingCompetitorInput = {
+  competitorSelectionId?: string;
   mlItemId?: string;
   sellerId?: string;
   title?: string;
@@ -56,6 +57,11 @@ export type PricingCompetitorInput = {
   rawData?: string;
 };
 
+export type PricingCalculationOptions = {
+  curatedCompetitors?: PricingCompetitorInput[];
+  suppressAutomaticCompetitors?: boolean;
+};
+
 type MlPricingResponse = {
   categoryDiscovery?: any[];
   productByGtin?: { results?: any[] };
@@ -66,7 +72,12 @@ type MlPricingResponse = {
   errors?: any[];
 };
 
-export async function calculatePricingForRow(row: PricingInputRow, webhookUrl: string | null, productReviewId?: string): Promise<PricingCalculationResult> {
+export async function calculatePricingForRow(
+  row: PricingInputRow,
+  webhookUrl: string | null,
+  productReviewId?: string,
+  options?: PricingCalculationOptions
+): Promise<PricingCalculationResult> {
   const normalized = normalizePricingRow(row);
   if (!normalized.productName) {
     return errorResult(row, "Produto sem nome.");
@@ -122,15 +133,23 @@ export async function calculatePricingForRow(row: PricingInputRow, webhookUrl: s
     : null;
   const lookupResponses = domainLookup ? [firstLookup, domainLookup] : [firstLookup];
   const rankedCandidates = rankCatalogProducts(normalized.productName, category?.domain_id, lookupResponses, normalized.brand).slice(0, 3);
-  const catalogProducts = await resolveCatalogProducts({
-    productReviewId,
-    productName: normalized.productName,
-    brand: normalized.brand,
-    rankedCandidates
-  });
+  const hasCuratedCompetitors = options?.curatedCompetitors !== undefined;
+  const suppressAutomaticCompetitors = options?.suppressAutomaticCompetitors === true;
+  const catalogProducts = hasCuratedCompetitors || suppressAutomaticCompetitors
+    ? []
+    : await resolveCatalogProducts({
+      productReviewId,
+      productName: normalized.productName,
+      brand: normalized.brand,
+      rankedCandidates
+    });
   const catalogProductId = catalogProducts[0]?.id || catalogProducts[0]?.catalog_product_id;
-  const catalogCompetitors = await fetchCompetitors(webhookUrl, normalized, catalogProducts);
-  const competitors = uniqueCompetitors(catalogCompetitors).slice(0, 30);
+  const competitorSource = hasCuratedCompetitors
+    ? options!.curatedCompetitors!.map((competitor) => ({ ...competitor }))
+    : suppressAutomaticCompetitors
+      ? []
+      : await fetchCompetitors(webhookUrl, normalized, catalogProducts);
+  const competitors = uniqueCompetitors(competitorSource).slice(0, 30);
   const categoryId = normalized.categoryId || category?.category_id || firstProduct(domainLookup || firstLookup)?.category_id || firstCompetitorCategoryId(competitors);
   const categoryName = normalized.categoryName || category?.category_name;
 
@@ -203,7 +222,11 @@ export async function calculatePricingForRow(row: PricingInputRow, webhookUrl: s
     desiredMarginPercent: normalized.desiredMarginPercent,
     differenceAmount,
     differencePercent,
-    competitivenessStatus: missingMarketplaceFee ? "Taxa ML nao encontrada" : classifyCompetitiveness(differencePercent, competitorPrices.length),
+    competitivenessStatus: suppressAutomaticCompetitors && competitorPrices.length === 0
+      ? "Sem concorrentes atualizados"
+      : missingMarketplaceFee
+        ? "Taxa ML nao encontrada"
+        : classifyCompetitiveness(differencePercent, competitorPrices.length),
     listingTypeId: selectedFee?.listing_type_id || listingTypeId,
     rawInput: toJsonString(row) || "{}",
     rawMarketplaceFee: selectedFee ? toJsonString({ selectedFee, iterations: pricingFee.iterations }) : null,

@@ -23,6 +23,9 @@ vi.mock("@/lib/prisma", () => ({
 const { calculatePricingForRow } = vi.hoisted(() => ({ calculatePricingForRow: vi.fn() }));
 vi.mock("@/lib/pricing-engine", () => ({ calculatePricingForRow }));
 
+const { getActiveCompetitorSelections } = vi.hoisted(() => ({ getActiveCompetitorSelections: vi.fn() }));
+vi.mock("@/lib/pricing-competitor-set", () => ({ getActiveCompetitorSelections }));
+
 import { POST } from "@/app/api/projects/[id]/generate-ml-prices/route";
 import { getSessionUser } from "@/lib/session";
 
@@ -61,6 +64,8 @@ beforeEach(() => {
   pricingProductResultCreate.mockReset();
   productReviewUpdate.mockReset();
   calculatePricingForRow.mockReset();
+  getActiveCompetitorSelections.mockReset();
+  getActiveCompetitorSelections.mockResolvedValue([]);
 });
 
 describe("POST /api/projects/[id]/generate-ml-prices", () => {
@@ -86,8 +91,50 @@ describe("POST /api/projects/[id]/generate-ml-prices", () => {
     expect(pricingRunCreate).toHaveBeenCalledWith(expect.objectContaining({
       data: expect.objectContaining({ projectId: "proj1", userId: "u1", status: "processing" })
     }));
-    expect(calculatePricingForRow).toHaveBeenCalledWith(expect.any(Object), null, "pr1");
+    expect(calculatePricingForRow).toHaveBeenCalledWith(expect.any(Object), null, "pr1", {
+      curatedCompetitors: [],
+      suppressAutomaticCompetitors: true
+    });
     expect(data).toMatchObject({ ok: true, priced: 1, skipped: 0, failed: 0, runId: "run1" });
+  });
+
+  it("rota de projeto passa selecoes ativas como concorrentes curados", async () => {
+    vi.mocked(getSessionUser).mockResolvedValue(usuario as any);
+    findUnique.mockResolvedValue(projeto);
+    findMany.mockResolvedValue([produto]);
+    getActiveCompetitorSelections.mockResolvedValue([{
+      id: "selection-1",
+      mlItemId: "MLB1",
+      sellerId: "seller-1",
+      title: "Concorrente escolhido",
+      permalink: "https://produto.mercadolivre.com.br/MLB-1",
+      imageUrl: "https://http2.mlstatic.com/image.jpg",
+      lastCapturedPrice: 100,
+      lastCapturedAt: new Date("2026-07-25T12:00:00.000Z")
+    }]);
+    pricingRunCreate.mockResolvedValue({ id: "run1" });
+    calculatePricingForRow.mockResolvedValue({
+      ...resultadoOk,
+      competitors: [{ mlItemId: "MLB1", price: 100, isValidForPricing: true, competitorSelectionId: "selection-1" }]
+    });
+    pricingProductResultCreate.mockResolvedValue({ id: "res1" });
+    productReviewUpdate.mockResolvedValue({});
+    pricingRunUpdate.mockResolvedValue({});
+
+    await POST(req({}), { params: Promise.resolve({ id: "proj1" }) });
+
+    expect(calculatePricingForRow).toHaveBeenCalledWith(expect.any(Object), null, "pr1", expect.objectContaining({
+      suppressAutomaticCompetitors: true,
+      curatedCompetitors: [expect.objectContaining({ mlItemId: "MLB1", price: 100, competitorSelectionId: "selection-1" })]
+    }));
+    expect(pricingProductResultCreate).toHaveBeenCalledWith(expect.objectContaining({
+      data: expect.objectContaining({
+        competitors: { create: [expect.objectContaining({ competitorSelectionId: "selection-1", mlItemId: "MLB1", price: 100 })] }
+      })
+    }));
+    expect(productReviewUpdate).toHaveBeenCalledWith(expect.objectContaining({
+      data: expect.objectContaining({ mlCompetitorAverage: 100 })
+    }));
   });
 
   it("grava PricingProductResult com productReviewId e competitors, e espelha os agregados no ProductReview", async () => {
@@ -110,7 +157,7 @@ describe("POST /api/projects/[id]/generate-ml-prices", () => {
     });
     expect(productReviewUpdate).toHaveBeenCalledWith({
       where: { id: "pr1" },
-      data: { mlSuggestedPrice: 120, mlCompetitorAverage: 110, mlShippingCost: 20, mlFeePercent: 12, mlPricedAt: expect.any(Date) }
+      data: { mlSuggestedPrice: 120, mlCompetitorAverage: null, mlShippingCost: 20, mlFeePercent: 12, mlPricedAt: expect.any(Date) }
     });
   });
 
