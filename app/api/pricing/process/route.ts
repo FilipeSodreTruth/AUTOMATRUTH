@@ -84,6 +84,7 @@ export async function POST(request: Request) {
         marketplaceFeeAmount: result.marketplaceFeeAmount,
         fixedFeeAmount: result.fixedFeeAmount,
         shippingCostAmount: result.shippingCostAmount,
+        buyerFreeShipping: result.buyerFreeShipping,
         taxPercent: result.taxPercent,
         extraFixedFee: result.extraFixedFee,
         extraPercent: result.extraPercent,

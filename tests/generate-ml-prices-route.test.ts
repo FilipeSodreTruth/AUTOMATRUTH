@@ -47,7 +47,7 @@ const resultadoOk = {
   marketplaceFeePercent: 12, marketplaceFeeAmount: 14, fixedFeeAmount: 5, shippingCostAmount: 20,
   taxPercent: 0, extraFixedFee: 0, extraPercent: 0, desiredMarginPercent: 20,
   differenceAmount: 10, differencePercent: 9, competitivenessStatus: "Acima do mercado",
-  listingTypeId: "gold_special", rawInput: "{}", rawMarketplaceFee: null,
+  listingTypeId: "gold_special", buyerFreeShipping: true, rawInput: "{}", rawMarketplaceFee: null,
   competitors: [{ mlItemId: "MLB1", price: 110, isValidForPricing: true }], status: "ok"
 };
 
@@ -106,6 +106,27 @@ describe("POST /api/projects/[id]/generate-ml-prices", () => {
       suppressAutomaticCompetitors: true
     });
     expect(data).toMatchObject({ ok: true, priced: 1, skipped: 0, failed: 0, runId: "run1" });
+  });
+
+  it("passa tipo Premium e frete gratis escolhido para o calculo e persiste a condicao", async () => {
+    vi.mocked(getSessionUser).mockResolvedValue(usuario as any);
+    findUnique.mockResolvedValue(projeto);
+    findMany.mockResolvedValue([produto]);
+    pricingRunCreate.mockResolvedValue({ id: "run1" });
+    calculatePricingForRow.mockResolvedValue({ ...resultadoOk, listingTypeId: "gold_pro", buyerFreeShipping: true });
+    pricingProductResultCreate.mockResolvedValue({ id: "res1" });
+    productReviewUpdate.mockResolvedValue({});
+    pricingRunUpdate.mockResolvedValue({});
+
+    await POST(req({ listingType: "Premium", freeShippingPreference: "always" }), { params: Promise.resolve({ id: "proj1" }) });
+
+    expect(calculatePricingForRow).toHaveBeenCalledWith(expect.objectContaining({
+      "Tipo de Anúncio": "Premium",
+      "Frete grátis": "always"
+    }), null, "pr1", expect.any(Object));
+    expect(pricingProductResultCreate).toHaveBeenCalledWith(expect.objectContaining({
+      data: expect.objectContaining({ listingTypeId: "gold_pro", buyerFreeShipping: true })
+    }));
   });
 
   it("rota de projeto passa selecoes ativas como concorrentes curados", async () => {

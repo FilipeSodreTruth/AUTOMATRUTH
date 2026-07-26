@@ -2,6 +2,7 @@ import { toJsonString } from "@/lib/json";
 import { getMlConnectionStatus, meliFetch, meliFetchCached } from "@/lib/meli-client";
 import { prisma } from "@/lib/prisma";
 import { lookupShippingCost, parseSellerReputation } from "@/lib/shipping-tables";
+import { normalizeFreeShippingPreference, resolveBuyerFreeShipping, type FreeShippingPreference } from "@/lib/pricing-shipping-policy";
 import { parseBrazilianNumber } from "@/lib/utils";
 import { resolveCompetitorSource, type LinkedCompetitorSource } from "@/lib/pricing-competitor-source";
 import { validateCatalogCandidates, type CatalogCandidate } from "@/lib/pricing-catalog-validation";
@@ -25,6 +26,7 @@ export type PricingCalculationResult = {
   marketplaceFeeAmount: number | null;
   fixedFeeAmount: number | null;
   shippingCostAmount: number | null;
+  buyerFreeShipping: boolean;
   taxPercent: number | null;
   extraFixedFee: number | null;
   extraPercent: number | null;
@@ -219,6 +221,7 @@ export async function calculatePricingForRow(
     marketplaceFeeAmount: suggestedPrice !== null && marketplaceFeePercent !== null ? (suggestedPrice * marketplaceFeePercent) / 100 + fixedFeeAmount : marketplaceFeeAmountAtBase,
     fixedFeeAmount,
     shippingCostAmount: resolvedShippingCost,
+    buyerFreeShipping: pricingFee.buyerFreeShipping,
     taxPercent: normalized.taxPercent,
     extraFixedFee: normalized.extraFixedFee,
     extraPercent: normalized.extraPercent,
@@ -258,6 +261,7 @@ function normalizePricingRow(row: PricingInputRow) {
     shippingCostAmount: parseBrazilianNumber(row["Custo frete gratis"] ?? row["Custo Frete Gratis"] ?? row["Custo frete grátis"] ?? row["Custo Frete Grátis"] ?? row.shippingCostAmount) ?? 0,
     desiredMarginPercent: parsePercent(row["Margem desejada %"] ?? row["Margem Desejada %"] ?? row.Margem ?? row.margem),
     listingTypeId: listingTypeText.includes("premium") || listingTypeText.includes("gold_pro") ? "gold_pro" : "gold_special",
+    freeShippingPreference: normalizeFreeShippingPreference(row["Frete grátis"] ?? row["Frete gratis"] ?? row.freeShippingPreference),
     sellerReputation: parseSellerReputation(row["Reputacao vendedor"] ?? row["Reputação vendedor"] ?? row.sellerReputation),
     productWeightG: parseBrazilianNumber(row["Peso (g)"] ?? row["Peso g"] ?? row["Peso padrao g"] ?? row["Peso padrão (g)"] ?? row.productWeightG)
   };
@@ -282,6 +286,7 @@ async function resolveSuggestedPriceWithIteratedFee(input: {
     fixedFeeAmount: number | null;
     marketplaceFeeAmount: number | null;
     shippingCostAmount: number;
+    buyerFreeShipping: boolean;
     selectedFee: any;
   }> = [];
 
@@ -309,9 +314,12 @@ async function resolveSuggestedPriceWithIteratedFee(input: {
     // faixa de preco x reputacao. So incide quando o frete gratis e obrigatorio
     // (preco >= R$79). Precisa do peso (coluna "Peso (g)" ou peso padrao do form);
     // sem peso, cai no valor manual. NAO e frete/CEP.
-    const shippingCostAmount = (input.normalized.productWeightG !== null && price >= 79)
+    const buyerFreeShipping = resolveBuyerFreeShipping(input.normalized.freeShippingPreference, price);
+    const shippingCostAmount = buyerFreeShipping && input.normalized.productWeightG !== null
       ? lookupShippingCost(input.normalized.productWeightG / 1000, price, input.normalized.sellerReputation)
-      : (input.normalized.shippingCostAmount ?? 0);
+      : buyerFreeShipping
+        ? (input.normalized.shippingCostAmount ?? 0)
+        : 0;
 
     const suggestedPrice = selectedFee ? calculateSuggestedPrice({
       cost: input.normalized.cost ?? 0,
@@ -326,10 +334,10 @@ async function resolveSuggestedPriceWithIteratedFee(input: {
       shippingCostAmount
     }) : null;
 
-    iterations.push({ price, suggestedPrice, marketplaceFeePercent, fixedFeeAmount, marketplaceFeeAmount: marketplaceFeeAmountAtPrice, shippingCostAmount, selectedFee });
+    iterations.push({ price, suggestedPrice, marketplaceFeePercent, fixedFeeAmount, marketplaceFeeAmount: marketplaceFeeAmountAtPrice, shippingCostAmount, buyerFreeShipping, selectedFee });
 
     if (suggestedPrice === null || Math.abs(suggestedPrice - price) < 0.01) {
-      return { selectedFee, suggestedPrice, marketplaceFeeAmountAtPrice, shippingCostAmount, iterations };
+      return { selectedFee, suggestedPrice, marketplaceFeeAmountAtPrice, shippingCostAmount, buyerFreeShipping, iterations };
     }
 
     price = suggestedPrice;
@@ -345,6 +353,7 @@ async function resolveSuggestedPriceWithIteratedFee(input: {
     suggestedPrice: chosen?.suggestedPrice ?? null,
     marketplaceFeeAmountAtPrice: chosen?.marketplaceFeeAmount ?? null,
     shippingCostAmount: chosen?.shippingCostAmount ?? 0,
+    buyerFreeShipping: chosen?.buyerFreeShipping ?? false,
     iterations
   };
 }
@@ -875,6 +884,7 @@ function errorResult(row: PricingInputRow, message: string): PricingCalculationR
     marketplaceFeeAmount: null,
     fixedFeeAmount: null,
     shippingCostAmount: null,
+    buyerFreeShipping: false,
     taxPercent: null,
     extraFixedFee: null,
     extraPercent: null,

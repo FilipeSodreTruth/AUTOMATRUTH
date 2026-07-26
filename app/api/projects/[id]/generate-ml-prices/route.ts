@@ -7,6 +7,7 @@ import { canAccessProject } from "@/lib/project-context";
 import { prisma } from "@/lib/prisma";
 import { getSessionUser } from "@/lib/session";
 import { parseBrazilianNumber } from "@/lib/utils";
+import { normalizeFreeShippingPreference } from "@/lib/pricing-shipping-policy";
 
 function readCost(raw: Record<string, unknown>): number | null {
   return parseBrazilianNumber(
@@ -42,6 +43,7 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
   const taxPercent = Number(config.taxPercent) || 0;
   const reputation = String(config.reputation || "verde");
   const listingType = String(config.listingType || "Classico");
+  const freeShippingPreference = normalizeFreeShippingPreference(config.freeShippingPreference);
 
   // Produtos do projeto (sem variacoes - precifica o pai; sem proibidos).
   const products = await prisma.productReview.findMany({
@@ -89,6 +91,7 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
           "Imposto %": taxPercent,
           "Reputação vendedor": reputation,
           "Tipo de Anúncio": listingType,
+          "Frete grátis": freeShippingPreference,
           "Categoria ML": categoryId
         };
         try {
@@ -130,6 +133,7 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
               marketplaceFeeAmount: result.marketplaceFeeAmount,
               fixedFeeAmount: result.fixedFeeAmount,
               shippingCostAmount: result.shippingCostAmount,
+              buyerFreeShipping: result.buyerFreeShipping,
               taxPercent: result.taxPercent,
               extraFixedFee: result.extraFixedFee,
               extraPercent: result.extraPercent,

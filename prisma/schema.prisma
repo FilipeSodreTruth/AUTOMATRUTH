@@ -469,6 +469,7 @@ model PricingProductResult {
   marketplaceFeeAmount  Float?
   fixedFeeAmount        Float?
   shippingCostAmount    Float?
+  buyerFreeShipping     Boolean               @default(false)
   taxPercent            Float?
   extraFixedFee         Float?
   extraPercent          Float?

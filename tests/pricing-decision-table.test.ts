@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { filterPricingDecisions, listingTypePresentation } from "@/components/PricingDecisionTable";
+import { buyerFreeShipping, commissionAmount, filterPricingDecisions, listingTypePresentation } from "@/components/PricingDecisionTable";
 
 const readyResult = {
   id: "ready",
@@ -51,5 +51,18 @@ describe("listingTypePresentation", () => {
 
   it("nao presume o tipo quando a rodada nao informou esse dado", () => {
     expect(listingTypePresentation(null)).toMatchObject({ label: "Tipo não confirmado", tone: "warn" });
+  });
+});
+
+describe("commissionAmount", () => {
+  it("separa a comissao percentual da taxa fixa sem repetir a cobranca", () => {
+    expect(commissionAmount(17, 5)).toBe(12);
+  });
+});
+
+describe("buyerFreeShipping", () => {
+  it("mantem frete gratis em resultados antigos quando o preco ja atingiu o limite obrigatorio", () => {
+    expect(buyerFreeShipping(false, 79.9)).toBe(true);
+    expect(buyerFreeShipping(false, 79.89)).toBe(false);
   });
 });

@@ -173,4 +173,18 @@ describe("calculatePricingForRow com concorrentes curados", () => {
       expect.any(Object)
     );
   });
+
+  it("marca frete gratis quando o operador escolhe absorver o frete abaixo do limite", async () => {
+    mockPricingFeeLookup();
+
+    const result = await calculatePricingForRow({
+      ...row,
+      Custo: 20,
+      "Preço Atual": 50,
+      "Frete grátis": "always"
+    }, null, "pr1", { curatedCompetitors: [], suppressAutomaticCompetitors: true });
+
+    expect(result.suggestedPrice).toBeLessThan(79.9);
+    expect(result.buyerFreeShipping).toBe(true);
+  });
 });

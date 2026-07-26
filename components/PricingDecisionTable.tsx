@@ -8,6 +8,7 @@ import { Chip, Panel } from "@/components/hud";
 import { Input } from "@/components/ui";
 import { toPricingDecision, type PricingDecision, type PricingDecisionInput } from "@/lib/pricing-decision-view";
 import type { Tone } from "@/lib/hud";
+import { FREE_SHIPPING_THRESHOLD } from "@/lib/pricing-shipping-policy";
 import { money } from "@/lib/utils";
 
 export type PricingDecisionResult = PricingDecisionInput & {
@@ -21,6 +22,7 @@ export type PricingDecisionResult = PricingDecisionInput & {
   competitorMax: number | null;
   marketplaceFeePercent: number | null;
   fixedFeeAmount: number | null;
+  buyerFreeShipping: boolean;
   listingTypeId: string | null;
   competitors: any[];
 };
@@ -29,6 +31,15 @@ export function listingTypePresentation(listingTypeId: string | null): { label: 
   if (listingTypeId === "gold_special") return { label: "Clássico", tone: "muted" };
   if (listingTypeId === "gold_pro") return { label: "Premium", tone: "ok" };
   return { label: "Tipo não confirmado", tone: "warn" };
+}
+
+export function commissionAmount(totalFeeAmount: number | null, fixedFeeAmount: number | null) {
+  if (totalFeeAmount == null) return null;
+  return Math.max(0, Number((totalFeeAmount - (fixedFeeAmount || 0)).toFixed(2)));
+}
+
+export function buyerFreeShipping(storedValue: boolean, suggestedPrice: number | null) {
+  return storedValue || (suggestedPrice ?? 0) >= FREE_SHIPPING_THRESHOLD;
 }
 
 export type PricingFilter = "all" | "ready" | "market" | "missing-competitors" | "errors";
@@ -182,8 +193,8 @@ function DecisionDetails({ row }: { row: PricingDecisionRow }) {
       {result.error ? <p className="text-sm font-medium" style={{ color: "var(--danger)" }}>{result.error}</p> : (
         <div className="grid gap-x-5 gap-y-4 sm:grid-cols-2 lg:grid-cols-4">
           <Value label="Preço de venda" value={money(result.suggestedPrice)} strong />
-          <Value label="Comissão ML" value={feeLabel(result.marketplaceFeeAmount, result.marketplaceFeePercent)} />
-          <Value label="Tarifa fixa ML" value={money(result.fixedFeeAmount)} />
+          <Value label="Comissão ML" value={feeLabel(commissionAmount(result.marketplaceFeeAmount, result.fixedFeeAmount), result.marketplaceFeePercent)} />
+          {result.fixedFeeAmount && result.fixedFeeAmount > 0 ? <Value label="Taxa fixa ML" value={money(result.fixedFeeAmount)} /> : <Value label="Frete para comprador" value={buyerFreeShipping(result.buyerFreeShipping, result.suggestedPrice) ? "Frete grátis" : "Sem frete grátis"} />}
           <Value label="Custo de envio vendedor" value={money(result.shippingCostAmount)} />
           <Value label="Imposto" value={feeLabel(decision.taxAmount, result.taxPercent)} />
           <Value label="Taxas extras" value={feeLabel(decision.extraFeeAmount, result.extraPercent, result.extraFixedFee)} />
@@ -215,7 +226,7 @@ function ListingCell({ result, compact = false }: { result: PricingDecisionResul
   const listing = listingTypePresentation(result.listingTypeId);
   return <div className={compact ? "flex items-center gap-2" : "space-y-1"}>
     <Chip tone={listing.tone}>{listing.label}</Chip>
-    <p className="text-xs" style={{ color: "var(--muted)" }}>Frete do comprador: não confirmado</p>
+    <p className="text-xs" style={{ color: "var(--muted)" }}>Frete do comprador: {buyerFreeShipping(result.buyerFreeShipping, result.suggestedPrice) ? "grátis" : "não grátis"}</p>
   </div>;
 }
 

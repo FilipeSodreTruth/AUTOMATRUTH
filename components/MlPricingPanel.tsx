@@ -10,6 +10,8 @@ export function MlPricingPanel({ projectId }: { projectId: string }) {
   const [marginPercent, setMarginPercent] = useState("20");
   const [taxPercent, setTaxPercent] = useState("0");
   const [reputation, setReputation] = useState("verde");
+  const [listingType, setListingType] = useState("Classico");
+  const [freeShippingPreference, setFreeShippingPreference] = useState("automatic");
   const [loading, setLoading] = useState(false);
   const [message, setMessage] = useState("");
 
@@ -20,7 +22,7 @@ export function MlPricingPanel({ projectId }: { projectId: string }) {
       const response = await fetch(`/api/projects/${projectId}/generate-ml-prices`, {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ marginPercent: Number(marginPercent), taxPercent: Number(taxPercent), reputation })
+        body: JSON.stringify({ marginPercent: Number(marginPercent), taxPercent: Number(taxPercent), reputation, listingType, freeShippingPreference })
       });
       const data = await response.json().catch(() => ({}));
       if (!response.ok || !data.ok) throw new Error(data.error || "Falha ao gerar precos.");
@@ -55,6 +57,20 @@ export function MlPricingPanel({ projectId }: { projectId: string }) {
             <option value="verde">Verde / Sem reputacao</option>
             <option value="amarelo">Amarela</option>
             <option value="laranja_vermelho">Laranja / Vermelha</option>
+          </Select>
+        </label>
+        <label className="text-xs font-medium" style={{ color: "var(--muted)" }}>
+          Tipo de anúncio
+          <Select className="mt-1 h-9 w-36" value={listingType} onChange={(e) => setListingType(e.target.value)}>
+            <option value="Classico">Clássico</option>
+            <option value="Premium">Premium</option>
+          </Select>
+        </label>
+        <label className="text-xs font-medium" style={{ color: "var(--muted)" }}>
+          Frete para o comprador
+          <Select className="mt-1 h-9 w-72" value={freeShippingPreference} onChange={(e) => setFreeShippingPreference(e.target.value)}>
+            <option value="automatic">Obrigatório a partir de R$ 79,90</option>
+            <option value="always">Frete grátis em todos os preços</option>
           </Select>
         </label>
         <Button onClick={generate} disabled={loading}>
