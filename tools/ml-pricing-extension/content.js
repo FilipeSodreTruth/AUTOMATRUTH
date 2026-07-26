@@ -335,6 +335,13 @@
     const panel = createMlCompetitorPanel(target, selectedCards.length);
     let saving = false;
 
+    // O Mercado Livre pode substituir o body durante a hidratacao da busca.
+    // Mantemos o painel conectado e reinjetamos os controles na nova arvore.
+    const keepPanelMounted = () => {
+      if (!panel.root.isConnected && document.body) document.body.appendChild(panel.root);
+      if (!saving) injectButtons();
+    };
+
     const saveState = () => chrome.storage.local.set({ [stateKey]: { target, selectedCards } });
     const updatePanel = () => panel.update(selectedCards.length);
     const setPickerFrozen = (frozen) => {
@@ -399,7 +406,7 @@
       });
     };
 
-    const observer = new MutationObserver(injectButtons);
+    const observer = new MutationObserver(keepPanelMounted);
 
     panel.save.addEventListener("click", async () => {
       if (saving) return;
@@ -443,7 +450,7 @@
     });
 
     injectButtons();
-    observer.observe(document.body, { childList: true, subtree: true });
+    observer.observe(document.documentElement, { childList: true, subtree: true });
   }
 
   function createMlCompetitorPanel(target, count) {

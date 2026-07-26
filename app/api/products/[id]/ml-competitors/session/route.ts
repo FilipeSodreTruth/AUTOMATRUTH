@@ -54,7 +54,7 @@ export async function POST(request: Request, context: RouteContext) {
   const callbackRoute = mode === "refresh" ? "browser-refresh" : "browser-select";
   const callback = new URL(
     `/api/products/${encodeURIComponent(root.id)}/ml-competitors/${callbackRoute}`,
-    request.url
+    publicRequestOrigin(request)
   );
   callback.searchParams.set("token", token);
   const callbackUrl = callback.toString();
@@ -122,6 +122,13 @@ export async function POST(request: Request, context: RouteContext) {
     callbackUrl,
     searchUrl
   });
+}
+
+function publicRequestOrigin(request: Request) {
+  const forwardedHost = request.headers.get("x-forwarded-host")?.split(",")[0]?.trim();
+  if (!forwardedHost) return new URL(request.url).origin;
+  const forwardedProto = request.headers.get("x-forwarded-proto")?.split(",")[0]?.trim() || "https";
+  return `${forwardedProto}://${forwardedHost}`;
 }
 
 async function readMode(request: Request): Promise<"select" | "refresh" | null> {
