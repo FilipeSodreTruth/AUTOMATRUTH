@@ -29,7 +29,7 @@ const EXAMPLE_HEADER = [
   "GTIN"
 ].join("\t");
 
-export function PricingImportForm() {
+export function PricingImportForm({ compact = false }: { compact?: boolean }) {
   const [text, setText] = useState("");
   const [loading, setLoading] = useState(false);
   const [runId, setRunId] = useState<string | null>(null);
@@ -158,11 +158,11 @@ export function PricingImportForm() {
 
   return (
     <div className="grid gap-6">
-      <Panel variant="flat" className="p-5">
+      <Panel variant="flat" className={compact ? "p-4" : "p-5"}>
         <div className="mb-4 flex flex-wrap items-center gap-2">
           <div className="mr-auto">
             <h2 className="text-base font-semibold" style={{ color: "var(--ink)" }}>Planilha de precificação</h2>
-            <p className="mt-1 text-sm" style={{ color: "var(--muted)" }}>Cole produtos e custos. A categoria vem do Mercado Livre; imposto, taxas e margem ficam nos campos abaixo.</p>
+            {!compact && <p className="mt-1 text-sm" style={{ color: "var(--muted)" }}>Cole produtos e custos. A categoria vem do Mercado Livre; imposto, taxas e margem ficam nos campos abaixo.</p>}
           </div>
           <label
             className="inline-flex h-10 cursor-pointer items-center justify-center gap-2 rounded-full border px-4 text-sm font-medium transition-colors hover:bg-[color:var(--line)]"

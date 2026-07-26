@@ -2,20 +2,19 @@ import Link from "next/link";
 import { LineChart } from "lucide-react";
 import { AppShell } from "@/components/AppShell";
 import { MlPricingPanel } from "@/components/MlPricingPanel";
-import { PricingBatchBrowserSearch } from "@/components/PricingBatchBrowserSearch";
+import { PricingDecisionTable } from "@/components/PricingDecisionTable";
 import { PricingExtensionInstall } from "@/components/PricingExtensionInstall";
 import {
   PricingCompetitorSetQueue,
   type PricingCompetitorProductSummary
 } from "@/components/PricingCompetitorSetQueue";
 import { PricingImportForm } from "@/components/PricingImportForm";
-import { PricingResultCard } from "@/components/PricingResultCard";
-import { PricingResetButton } from "@/components/PricingResetButton";
-import { Kicker, Panel, StatTile } from "@/components/hud";
+import { Kicker, Panel } from "@/components/hud";
 import { redirect } from "next/navigation";
 import { getCurrentProject } from "@/lib/project-context";
+import { toPricingDecision } from "@/lib/pricing-decision-view";
 import { toCompetitorSummary } from "@/lib/pricing-competitor-view";
-import { money, shortDate } from "@/lib/utils";
+import { shortDate } from "@/lib/utils";
 import { prisma } from "@/lib/prisma";
 import { getSessionUser, isAdmin } from "@/lib/session";
 
@@ -88,16 +87,21 @@ export default async function PricingPage() {
   const competitorQueue = competitorProducts.map(toCompetitorSummary);
 
   const results = latestRun?.results ?? [];
-  const okResults = results.filter((item) => item.status === "ok");
-  const suggestedPrices = okResults.map((item) => item.suggestedPrice).filter((value): value is number => typeof value === "number");
+  const decisions = results.map((item) => toPricingDecision(item));
+  const summary = {
+    processed: results.length,
+    ready: decisions.filter((item) => item.status === "Pronto").length,
+    missingCompetitors: decisions.filter((item) => item.status === "Sem concorrente").length,
+    alerts: decisions.filter((item) => item.status === "Acima do mercado" || item.status === "Prejuizo na mediana" || item.status === "Erro").length
+  };
 
   return (
     <AppShell>
       <div className="mb-6 flex items-start justify-between gap-4">
         <div>
           <Kicker>PRECIFICAÇÃO</Kicker>
-          <h1 className="mt-1 font-serif text-3xl" style={{ color: "var(--ink)" }}>Precificação por planilha</h1>
-          <p className="mt-1 text-sm" style={{ color: "var(--muted)" }}>Importe produtos e custos; a categoria e a taxa do Mercado Livre são buscadas automaticamente, e as regras de imposto, taxa extra e margem são aplicadas na tela.</p>
+          <h1 className="mt-1 font-serif text-3xl" style={{ color: "var(--ink)" }}>Decisões de preço</h1>
+          <p className="mt-1 text-sm" style={{ color: "var(--muted)" }}>Veja o retorno esperado, a posição no mercado e o que precisa de revisão.</p>
         </div>
         <Link
           href="/precificacao/historico"
@@ -108,54 +112,42 @@ export default async function PricingPage() {
         </Link>
       </div>
 
-      {currentProject ? (
-        <MlPricingPanel projectId={currentProject.id} />
-      ) : (
+      {currentProject ? <MlPricingPanel projectId={currentProject.id} /> : (
         <Panel variant="flat" className="mb-6 p-5 text-sm" style={{ color: "var(--muted)" }}>
-          Abra um projeto para gerar os preços ML dos produtos dele (a partir da planilha com a coluna Custo).
+          Abra um projeto para gerar preços, acompanhar o mercado e manter concorrentes vinculados.
         </Panel>
       )}
 
-      <PricingImportForm />
+      {latestRun ? (
+        <>
+          <div className="mt-6 flex flex-wrap items-center gap-x-7 gap-y-3 border-y py-4 text-sm" style={{ borderColor: "var(--line)" }}>
+            <p className="mr-auto" style={{ color: "var(--muted)" }}>{latestRun.name || "Última rodada"} · {shortDate(latestRun.createdAt)}</p>
+            <Summary label="Processados" value={summary.processed} />
+            <Summary label="Prontos" value={summary.ready} tone="var(--ok)" />
+            <Summary label="Sem concorrente" value={summary.missingCompetitors} />
+            <Summary label="Alertas" value={summary.alerts} tone={summary.alerts ? "var(--danger)" : undefined} />
+          </div>
+          <PricingDecisionTable results={results} />
+        </>
+      ) : currentProject ? (
+        <Panel variant="flat" className="mt-7 p-5 text-sm" style={{ color: "var(--muted)" }}>
+          Ainda não há uma rodada. Defina as regras acima e gere a primeira precificação deste projeto.
+        </Panel>
+      ) : null}
 
       {currentProject && <PricingExtensionInstall />}
       {currentProject && <PricingCompetitorSetQueue products={competitorQueue} />}
 
-      <div className="mt-8">
-        <div className="mb-3 flex flex-wrap items-end gap-2">
-          <div className="mr-auto">
-            <h2 className="text-lg font-semibold" style={{ color: "var(--ink)" }}>Última rodada</h2>
-            <p className="mt-1 text-sm" style={{ color: "var(--muted)" }}>
-              {latestRun ? `${latestRun.name || "Rodada"} · ${shortDate(latestRun.createdAt)}` : "Nenhuma rodada processada ainda."}
-            </p>
-          </div>
-          {latestRun && <PricingBatchBrowserSearch />}
-          {latestRun && <PricingResetButton />}
-        </div>
-
-        {latestRun && (
-          <>
-            <div className="mb-6 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-              <StatTile label="Produtos" value={results.length} />
-              <StatTile label="OK" value={latestRun.okRows} accent />
-              <StatTile label="Falhas" value={latestRun.errorRows} />
-              <StatTile label="Preço sugerido médio" value={money(average(suggestedPrices))} />
-            </div>
-
-            <div className="grid gap-3 xl:grid-cols-2">
-              {results.map((item) => (
-                <PricingResultCard key={item.id} result={item} />
-              ))}
-            </div>
-          </>
-        )}
-      </div>
+      <details className="mt-8 border-t pt-4" style={{ borderColor: "var(--line)" }} open={!currentProject}>
+        <summary className="cursor-pointer text-sm font-semibold" style={{ color: "var(--ink)" }}>Precificar planilha avulsa</summary>
+        <div className="mt-4"><PricingImportForm compact={Boolean(currentProject)} /></div>
+      </details>
     </AppShell>
   );
 }
 
-function average(values: number[]) {
-  return values.length ? values.reduce((sum, value) => sum + value, 0) / values.length : null;
+function Summary({ label, value, tone }: { label: string; value: number; tone?: string }) {
+  return <p className="whitespace-nowrap"><span style={{ color: "var(--muted)" }}>{label}</span> <span className="ml-1 tabular-nums font-semibold" style={{ color: tone || "var(--ink)" }}>{value}</span></p>;
 }
 
 export const dynamic = "force-dynamic";

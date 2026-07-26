@@ -2,9 +2,8 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { Download, Tags } from "lucide-react";
+import { Download, SlidersHorizontal } from "lucide-react";
 import { Button, Input, Select } from "@/components/ui";
-import { Panel } from "@/components/hud";
 
 export function MlPricingPanel({ projectId }: { projectId: string }) {
   const router = useRouter();
@@ -35,16 +34,13 @@ export function MlPricingPanel({ projectId }: { projectId: string }) {
   }
 
   return (
-    <Panel variant="flat" className="mb-6 p-5">
-      <div className="mb-3 flex items-center gap-2">
-        <Tags size={18} style={{ color: "var(--muted)" }} />
-        <h2 className="text-base font-semibold" style={{ color: "var(--ink)" }}>Preços Mercado Livre</h2>
+    <section className="border-y py-4" style={{ borderColor: "var(--line)" }} aria-labelledby="pricing-rules-title">
+      <div className="flex flex-wrap items-center gap-2">
+        <SlidersHorizontal size={18} style={{ color: "var(--muted)" }} />
+        <h2 id="pricing-rules-title" className="text-base font-semibold" style={{ color: "var(--ink)" }}>Regras desta rodada</h2>
+        <p className="text-sm" style={{ color: "var(--muted)" }}>Aplique margem, imposto e custos oficiais do Mercado Livre.</p>
       </div>
-      <p className="mb-3 text-sm" style={{ color: "var(--muted)" }}>
-        Calcula o preço de venda ideal de cada produto (custo + margem + comissão do ML + custo de envio pela tabela oficial).
-        Precisa da coluna <b>Custo</b> e do <b>peso</b> na planilha. Baixe depois a planilha com a coluna <b>Preço ML</b>.
-      </p>
-      <div className="flex flex-wrap items-end gap-3">
+      <div className="mt-4 flex flex-wrap items-end gap-3">
         <label className="text-xs font-medium" style={{ color: "var(--muted)" }}>
           Margem %
           <Input className="mt-1 h-9 w-24 tabular-nums" value={marginPercent} onChange={(e) => setMarginPercent(e.target.value)} inputMode="decimal" />
@@ -62,7 +58,7 @@ export function MlPricingPanel({ projectId }: { projectId: string }) {
           </Select>
         </label>
         <Button onClick={generate} disabled={loading}>
-          <Tags size={16} /> {loading ? "Gerando..." : "Gerar precos ML"}
+          <SlidersHorizontal size={16} /> {loading ? "Gerando..." : "Gerar precificação"}
         </Button>
         <a
           className="inline-flex h-10 items-center gap-2 rounded-full border px-4 text-sm font-medium transition-colors hover:bg-[color:var(--line)]"
@@ -72,7 +68,7 @@ export function MlPricingPanel({ projectId }: { projectId: string }) {
           <Download size={16} /> Baixar planilha com Preço ML
         </a>
       </div>
-      {message && <p className="mt-3 text-sm font-medium" style={{ color: "var(--ink)" }}>{message}</p>}
-    </Panel>
+      {message && <p className="mt-3 text-sm font-medium" role="status" style={{ color: "var(--ink)" }}>{message}</p>}
+    </section>
   );
 }

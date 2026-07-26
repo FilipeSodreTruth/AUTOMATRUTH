@@ -42,6 +42,20 @@ beforeEach(() => {
 });
 
 describe("fila de concorrentes da pagina de precificacao", () => {
+  it("compoe a area de regras antes da tabela de decisao", () => {
+    const source = readFileSync(path.join(process.cwd(), "app/precificacao/page.tsx"), "utf8");
+
+    expect(source.indexOf("<MlPricingPanel")).toBeLessThan(source.indexOf("<PricingDecisionTable"));
+  });
+
+  it("mantem importacao avulsa fechada no projeto e concorrentes apos a tabela", () => {
+    const source = readFileSync(path.join(process.cwd(), "app/precificacao/page.tsx"), "utf8");
+
+    expect(source).toContain("<details");
+    expect(source.indexOf("<PricingDecisionTable")).toBeLessThan(source.indexOf("<PricingCompetitorSetQueue"));
+    expect(source.indexOf("<PricingCompetitorSetQueue")).toBeLessThan(source.indexOf("<PricingImportForm"));
+  });
+
   it("exibe o acesso de instalacao da extensao apenas com projeto aberto", () => {
     const source = readFileSync(path.join(process.cwd(), "app/precificacao/page.tsx"), "utf8");
 
