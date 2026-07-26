@@ -15,7 +15,8 @@ ENV NODE_ENV=production
 ENV NEXT_TELEMETRY_DISABLED=1
 COPY --from=builder /app ./
 EXPOSE 3000
-# Aplica migrations antes de subir. O pooler do Supabase pode recusar uma
-# conexao durante restart/rollout; retentamos para nao derrubar o app por uma
-# falha transitória, sem iniciar com schema pendente.
-CMD ["sh", "-c", "case \"$DIRECT_URL\" in *sslmode=*) ;; *\\?*) DIRECT_URL=\"${DIRECT_URL}&sslmode=require\" ;; *) DIRECT_URL=\"${DIRECT_URL}?sslmode=require\" ;; esac; export DIRECT_URL; attempt=1; until npx prisma migrate deploy; do if [ \"$attempt\" -ge 6 ]; then exit 1; fi; attempt=$((attempt + 1)); sleep 10; done; exec npm run start"]
+# O servidor web não executa migrations no boot: em um rollout, uma oscilação
+# do pooler não pode derrubar todas as réplicas mesmo quando o schema já está
+# atualizado. Execute `npx prisma migrate deploy` uma vez, como job controlado,
+# antes de implantar migrations futuras.
+CMD ["npm", "run", "start"]
