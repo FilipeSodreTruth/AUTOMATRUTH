@@ -6,7 +6,7 @@ const { getMlConnectionStatus, meliFetchCached } = vi.hoisted(() => ({
 }));
 vi.mock("@/lib/meli-client", () => ({ getMlConnectionStatus, meliFetchCached }));
 
-import { evaluateMlPriceScenario, evaluateMlPriceScenarios, quoteMlPricingScenario } from "@/lib/ml-pricing-scenarios";
+import { calculateMlPricingScenario, evaluateMlPriceScenario, evaluateMlPriceScenarios, quoteMlPricingScenario } from "@/lib/ml-pricing-scenarios";
 
 describe("quoteMlPricingScenario", () => {
   beforeEach(() => {
@@ -74,5 +74,32 @@ describe("quoteMlPricingScenario", () => {
     expect(scenarios).toHaveLength(2);
     expect(scenarios.map((scenario) => scenario.netProfit)).toEqual([57.45, 47.45]);
     expect(meliFetchCached).toHaveBeenCalledTimes(1);
+  });
+
+  it("nao devolve preco recomendado abaixo da margem alvo", async () => {
+    meliFetchCached.mockResolvedValue({ ok: true, status: 200, body: [{
+      listing_type_id: "gold_special",
+      sale_fee_amount: 1.67,
+      sale_fee_details: { percentage_fee: 12, fixed_fee: 0 }
+    }] });
+
+    const scenario = await calculateMlPricingScenario({
+      categoryId: "MLB123",
+      listingTypeId: "gold_special",
+      initialPrice: 14.51,
+      cost: 6.96,
+      desiredMarginPercent: 20,
+      taxPercent: 0,
+      extraPercent: 0,
+      extraFixedFee: 0,
+      freeShippingPreference: "automatic",
+      dimensions: { heightCm: 1, widthCm: 2, lengthCm: 3, weightG: 500 },
+      logistics: { mode: "me2", logisticType: "drop_off" }
+    });
+
+    expect(scenario, JSON.stringify(scenario)).toMatchObject({ quoteConfidence: "table", missingContext: null });
+    expect(scenario.suggestedPrice).not.toBeNull();
+    expect(scenario.suggestedPrice!).toBeGreaterThan(14.51);
+    expect(scenario.netMarginPercent!).toBeGreaterThanOrEqual(20);
   });
 });

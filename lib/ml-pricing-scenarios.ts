@@ -77,11 +77,48 @@ export async function calculateMlPricingScenario(input: {
   if (latest.saleFeeAmount === null || latest.shippingCostAmount === null) {
     return { ...latest, suggestedPrice: null, taxAmount: null, extraFeeAmount: null, netReceivable: null, netProfit: null, netMarginPercent: null };
   }
-  const taxAmount = roundMoney(price * input.taxPercent / 100);
-  const extraFeeAmount = roundMoney(price * input.extraPercent / 100 + input.extraFixedFee);
-  const netReceivable = roundMoney(price - latest.saleFeeAmount - latest.shippingCostAmount);
-  const netProfit = roundMoney(netReceivable - input.cost - taxAmount - extraFeeAmount);
-  return { ...latest, suggestedPrice: price, taxAmount, extraFeeAmount, netReceivable, netProfit, netMarginPercent: roundMoney(netProfit / price * 100) };
+  let result = calculateScenarioFromQuote(latest, {
+    categoryId: input.categoryId,
+    price,
+    cost: input.cost,
+    taxPercent: input.taxPercent,
+    extraPercent: input.extraPercent,
+    extraFixedFee: input.extraFixedFee,
+    buyerFreeShipping: input.freeShippingPreference === "always" || price >= 79.9,
+    dimensions: input.dimensions,
+    logistics: input.logistics
+  });
+
+  // A cotação e arredondada em cada componente. Recalcula acima do piso
+  // matemático para que o preço salvo nunca fique abaixo da margem alvo.
+  for (let index = 0; index < 4 && (result.netMarginPercent ?? -Infinity) < input.desiredMarginPercent; index++) {
+    const saleFeePercent = latest.percentageFee ?? (latest.saleFeeAmount / price * 100);
+    const variableRate = (saleFeePercent + input.taxPercent + input.extraPercent + input.desiredMarginPercent) / 100;
+    if (variableRate >= 1) break;
+
+    const fixedCosts = input.cost + latest.shippingCostAmount + (latest.percentageFee === null ? 0 : latest.fixedFeeAmount ?? 0) + input.extraFixedFee;
+    price = roundMoney(Math.max(price + 0.01, fixedCosts / (1 - variableRate)));
+    latest = await quoteMlPricingScenario({ categoryId: input.categoryId, price, listingTypeId: input.listingTypeId, buyerFreeShipping: input.freeShippingPreference === "always" || price >= 79.9, dimensions: input.dimensions, logistics: input.logistics });
+    if (latest.saleFeeAmount === null || latest.shippingCostAmount === null) {
+      return { ...latest, suggestedPrice: null, taxAmount: null, extraFeeAmount: null, netReceivable: null, netProfit: null, netMarginPercent: null };
+    }
+    result = calculateScenarioFromQuote(latest, {
+      categoryId: input.categoryId,
+      price,
+      cost: input.cost,
+      taxPercent: input.taxPercent,
+      extraPercent: input.extraPercent,
+      extraFixedFee: input.extraFixedFee,
+      buyerFreeShipping: input.freeShippingPreference === "always" || price >= 79.9,
+      dimensions: input.dimensions,
+      logistics: input.logistics
+    });
+  }
+
+  if ((result.netMarginPercent ?? -Infinity) < input.desiredMarginPercent) {
+    return { ...result, suggestedPrice: null, quoteConfidence: "partial", missingContext: "não foi possível atingir a margem alvo com as tarifas calculadas" };
+  }
+  return result;
 }
 
 export async function evaluateMlPriceScenario(input: {
