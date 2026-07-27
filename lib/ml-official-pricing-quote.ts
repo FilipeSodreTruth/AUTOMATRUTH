@@ -71,6 +71,11 @@ function finiteNumber(value: unknown): number | null {
   return Number.isFinite(number) ? number : null;
 }
 
+function positiveNumber(value: unknown): number | null {
+  const number = finiteNumber(value);
+  return number !== null && number > 0 ? number : null;
+}
+
 function cacheValue<T>(cache: Map<string, CacheEntry<T>>, key: string) {
   const cached = cache.get(key);
   if (!cached) return null;
@@ -133,14 +138,18 @@ export async function quoteOfficialMlScenario(
               input.buyerFreeShipping || mandatoryFreeShipping
                 ? promotedAmount ?? listCost
                 : listCost,
-            billableWeightG: finiteNumber(coverage.billable_weight),
+            billableWeightG: positiveNumber(coverage.billable_weight),
             shippingDiscountRate: finiteNumber(discount.rate),
             shippingDiscountType:
               typeof discount.type === "string" ? discount.type : null,
             shippingPromotedAmount: promotedAmount,
             mandatoryFreeShipping
           };
-          setCacheValue(shippingCache, shippingKey, shippingQuote);
+          if (shippingQuote.billableWeightG === null) {
+            missingContext.push(`${shippingPath}: billable_weight ausente ou invalido`);
+          } else {
+            setCacheValue(shippingCache, shippingKey, shippingQuote);
+          }
         } else {
           missingContext.push(`${shippingPath}: cobertura ausente`);
         }
@@ -152,44 +161,48 @@ export async function quoteOfficialMlScenario(
     }
   }
 
-  const billableWeightG =
-    shippingQuote?.billableWeightG ?? input.dimensions.weightG;
-  const feePath = "/sites/MLB/listing_prices";
-  const feeQuery = {
-    category_id: input.categoryId,
-    price: input.price,
-    listing_type_id: input.listingTypeId,
-    billable_weight: billableWeightG,
-    logistic_type: ML_STANDARD_LOGISTICS.logisticType,
-    shipping_mode: ML_STANDARD_LOGISTICS.mode
-  };
-  const feeKey = JSON.stringify(feeQuery);
-  let feeQuote = cacheValue(feeCache, feeKey);
-  const feeFromCache = feeQuote !== null;
+  const billableWeightG = shippingQuote?.billableWeightG ?? null;
+  let feeQuote: FeeQuote | null = null;
+  let feeFromCache = false;
 
-  if (!feeQuote) {
-    try {
-      const response = await meliFetch(feePath, { query: feeQuery });
-      if (response.ok) {
-        const rows = Array.isArray(response.body) ? response.body : [];
-        const row = rows.find(
-          (candidate) => candidate?.listing_type_id === input.listingTypeId
-        );
-        if (row) {
-          feeQuote = {
-            saleFeeAmount: finiteNumber(row.sale_fee_amount),
-            percentageFee: finiteNumber(row.sale_fee_details?.percentage_fee),
-            fixedFeeAmount: finiteNumber(row.sale_fee_details?.fixed_fee)
-          };
-          setCacheValue(feeCache, feeKey, feeQuote);
+  if (billableWeightG !== null) {
+    const feePath = "/sites/MLB/listing_prices";
+    const feeQuery = {
+      category_id: input.categoryId,
+      price: input.price,
+      listing_type_id: input.listingTypeId,
+      billable_weight: billableWeightG,
+      logistic_type: ML_STANDARD_LOGISTICS.logisticType,
+      shipping_mode: ML_STANDARD_LOGISTICS.mode
+    };
+    const feeKey = JSON.stringify(feeQuery);
+    feeQuote = cacheValue(feeCache, feeKey);
+    feeFromCache = feeQuote !== null;
+
+    if (!feeQuote) {
+      try {
+        const response = await meliFetch(feePath, { query: feeQuery });
+        if (response.ok) {
+          const rows = Array.isArray(response.body) ? response.body : [];
+          const row = rows.find(
+            (candidate) => candidate?.listing_type_id === input.listingTypeId
+          );
+          if (row) {
+            feeQuote = {
+              saleFeeAmount: finiteNumber(row.sale_fee_amount),
+              percentageFee: finiteNumber(row.sale_fee_details?.percentage_fee),
+              fixedFeeAmount: finiteNumber(row.sale_fee_details?.fixed_fee)
+            };
+            setCacheValue(feeCache, feeKey, feeQuote);
+          } else {
+            missingContext.push(`${feePath}: cotacao ausente`);
+          }
         } else {
-          missingContext.push(`${feePath}: cotacao ausente`);
+          missingContext.push(`${feePath}: HTTP ${response.status}`);
         }
-      } else {
-        missingContext.push(`${feePath}: HTTP ${response.status}`);
+      } catch {
+        missingContext.push(`${feePath}: indisponivel`);
       }
-    } catch {
-      missingContext.push(`${feePath}: indisponivel`);
     }
   }
 

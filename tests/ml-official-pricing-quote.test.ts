@@ -173,25 +173,43 @@ describe("quoteOfficialMlScenario", () => {
     expect(meliFetch).toHaveBeenCalledTimes(4);
   });
 
-  it("informa o endpoint indisponivel e ainda tenta cotar a comissao", async () => {
-    meliFetch
-      .mockResolvedValueOnce({
-        ok: false,
-        status: 503,
-        body: { message: "service unavailable" }
-      })
-      .mockResolvedValueOnce(feeResponse());
+  it("informa o endpoint indisponivel sem cotar com peso fisico inventado", async () => {
+    meliFetch.mockResolvedValueOnce({
+      ok: false,
+      status: 503,
+      body: { message: "service unavailable" }
+    });
 
     const unavailable = await quoteOfficialMlScenario(baseInput);
 
-    expect(meliFetch).toHaveBeenNthCalledWith(2, "/sites/MLB/listing_prices", {
-      query: expect.objectContaining({
-        billable_weight: 500
-      })
-    });
-    expect(unavailable.saleFeeAmount).toBe(4.31);
+    expect(meliFetch).toHaveBeenCalledTimes(1);
+    expect(unavailable.saleFeeAmount).toBeNull();
     expect(unavailable.shippingCostAmount).toBeNull();
     expect(unavailable.missingContext).toContain("shipping_options/free");
+  });
+
+  it("nao inventa peso faturavel nem cacheia uma resposta de envio incompleta", async () => {
+    meliFetch
+      .mockResolvedValueOnce(shippingResponse({ billable_weight: null }))
+      .mockResolvedValueOnce(shippingResponse({ billable_weight: null }));
+
+    const firstUnavailable = await quoteOfficialMlScenario(baseInput);
+    const secondUnavailable = await quoteOfficialMlScenario(baseInput);
+
+    expect(meliFetch).toHaveBeenCalledTimes(2);
+    expect(meliFetch).not.toHaveBeenCalledWith(
+      "/sites/MLB/listing_prices",
+      expect.anything()
+    );
+    expect(firstUnavailable).toMatchObject({
+      saleFeeAmount: null,
+      shippingCostAmount: 7.6,
+      billableWeightG: null,
+      quoteSource: "official_api"
+    });
+    expect(firstUnavailable.missingContext).toContain("billable_weight");
+    expect(secondUnavailable.missingContext).toContain("billable_weight");
+    expect(secondUnavailable.quoteSource).toBe("official_api");
   });
 
   it("preserva campos financeiros nulos sem converte-los em zero", async () => {
@@ -222,6 +240,8 @@ describe("quoteOfficialMlScenario", () => {
       shippingDiscountRate: null,
       shippingPromotedAmount: null
     });
+    expect(result.missingContext).toContain("billable_weight");
+    expect(meliFetch).toHaveBeenCalledTimes(1);
   });
 
   it("nao usa a comissao de outro tipo de anuncio", async () => {
