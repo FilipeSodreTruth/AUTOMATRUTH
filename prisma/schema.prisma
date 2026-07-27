@@ -587,6 +587,15 @@ model MarketplacePriceApproval {
   @@index([approvedById])
 }
 
+enum BlingPricePushBatchStatus {
+  preview
+  processing
+  partial
+  success
+  failed
+  expired
+}
+
 model BlingPricePushBatch {
   id            String   @id @default(cuid())
   projectId     String
@@ -594,7 +603,7 @@ model BlingPricePushBatch {
   blingStoreId  String
   blingStoreName String?
   requestedById String?
-  status        String   @default("preview") // preview | processing | partial | success | failed | expired
+  status        BlingPricePushBatchStatus @default(preview)
   totalItems    Int      @default(0)
   readyItems    Int      @default(0)
   successItems  Int      @default(0)

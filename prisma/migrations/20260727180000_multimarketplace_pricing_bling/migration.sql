@@ -5,6 +5,8 @@ ADD COLUMN "marketplace" TEXT NOT NULL DEFAULT 'mercado_livre',
 ADD COLUMN "policyVersion" TEXT,
 ADD COLUMN "sellerType" TEXT;
 
+CREATE TYPE "BlingPricePushBatchStatus" AS ENUM ('preview', 'processing', 'partial', 'success', 'failed', 'expired');
+
 CREATE TABLE "ProjectMarketplaceConfig" (
     "id" TEXT NOT NULL,
     "projectId" TEXT NOT NULL,
@@ -46,7 +48,7 @@ CREATE TABLE "BlingPricePushBatch" (
     "blingStoreId" TEXT NOT NULL,
     "blingStoreName" TEXT,
     "requestedById" TEXT,
-    "status" TEXT NOT NULL DEFAULT 'preview',
+    "status" "BlingPricePushBatchStatus" NOT NULL DEFAULT 'preview',
     "totalItems" INTEGER NOT NULL DEFAULT 0,
     "readyItems" INTEGER NOT NULL DEFAULT 0,
     "successItems" INTEGER NOT NULL DEFAULT 0,
