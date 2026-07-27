@@ -1,0 +1,217 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+vi.mock("@/lib/session", () => ({ getSessionUser: vi.fn() }));
+vi.mock("@/lib/project-context", () => ({ canAccessProject: vi.fn() }));
+
+const { pricingResultFindUnique } = vi.hoisted(() => ({
+  pricingResultFindUnique: vi.fn()
+}));
+vi.mock("@/lib/prisma", () => ({
+  prisma: {
+    pricingProductResult: { findUnique: pricingResultFindUnique }
+  }
+}));
+
+const { evaluateMlPriceScenarios } = vi.hoisted(() => ({
+  evaluateMlPriceScenarios: vi.fn()
+}));
+vi.mock("@/lib/ml-pricing-scenarios", () => ({ evaluateMlPriceScenarios }));
+
+import { POST } from "@/app/api/pricing/results/[id]/simulate/route";
+import { canAccessProject } from "@/lib/project-context";
+import { getSessionUser } from "@/lib/session";
+
+const user = { id: "u1", role: "operador", email: "op@exemplo.com" };
+const project = { id: "proj1", ownerId: "u1" };
+const savedResult = {
+  id: "result1",
+  categoryId: "MLB123",
+  cost: 50,
+  taxPercent: 0,
+  extraPercent: 0,
+  extraFixedFee: 0,
+  rawInput: "{}",
+  productReview: {
+    rawSpreadsheetData: JSON.stringify({
+      Altura: 10,
+      Largura: 20,
+      Profundidade: 30,
+      PesoBruto: 0.5
+    })
+  },
+  pricingRun: {
+    sellerReputation: "amarelo",
+    project
+  }
+};
+
+function request(body: unknown = { price: 35.9, buyerFreeShipping: true }) {
+  return new Request("http://localhost/api/pricing/results/result1/simulate", {
+    method: "POST",
+    body: JSON.stringify(body)
+  });
+}
+
+beforeEach(() => {
+  vi.mocked(getSessionUser).mockReset();
+  vi.mocked(canAccessProject).mockReset();
+  pricingResultFindUnique.mockReset();
+  evaluateMlPriceScenarios.mockReset();
+  vi.mocked(getSessionUser).mockResolvedValue(user as never);
+  vi.mocked(canAccessProject).mockReturnValue(true);
+  pricingResultFindUnique.mockResolvedValue(savedResult);
+  evaluateMlPriceScenarios.mockResolvedValue([]);
+});
+
+describe("POST /api/pricing/results/[id]/simulate", () => {
+  it("retorna 401 sem consultar o resultado quando nao ha sessao", async () => {
+    vi.mocked(getSessionUser).mockResolvedValue(null);
+
+    const response = await POST(request(), {
+      params: Promise.resolve({ id: "result1" })
+    });
+
+    expect(response.status).toBe(401);
+    expect(pricingResultFindUnique).not.toHaveBeenCalled();
+  });
+
+  it("retorna 404 quando o resultado nao existe ou o projeto nao e acessivel", async () => {
+    pricingResultFindUnique.mockResolvedValue(savedResult);
+    vi.mocked(canAccessProject).mockReturnValue(false);
+
+    const response = await POST(request(), {
+      params: Promise.resolve({ id: "result1" })
+    });
+
+    expect(response.status).toBe(404);
+    expect(evaluateMlPriceScenarios).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    { price: 0 },
+    { price: -1 },
+    { price: "nao-e-numero" },
+    {}
+  ])("retorna 400 para preco invalido: %j", async (body) => {
+    const response = await POST(request(body), {
+      params: Promise.resolve({ id: "result1" })
+    });
+
+    expect(response.status).toBe(400);
+    expect(pricingResultFindUnique).not.toHaveBeenCalled();
+  });
+
+  it("recota com a reputacao da rodada e ignora perfil da credencial", async () => {
+    await POST(request({ price: 35.9, buyerFreeShipping: true }), {
+      params: Promise.resolve({ id: "result1" })
+    });
+
+    expect(evaluateMlPriceScenarios).toHaveBeenCalledWith({
+      categoryId: "MLB123",
+      price: 35.9,
+      cost: 50,
+      taxPercent: 0,
+      extraPercent: 0,
+      extraFixedFee: 0,
+      buyerFreeShipping: true,
+      dimensions: { heightCm: 10, widthCm: 20, lengthCm: 30, weightG: 500 },
+      sellerReputation: "amarelo"
+    });
+  });
+
+  it("nao transforma preco alto em frete gratis antes da resposta oficial", async () => {
+    await POST(request({ price: 150, buyerFreeShipping: false }), {
+      params: Promise.resolve({ id: "result1" })
+    });
+
+    expect(evaluateMlPriceScenarios).toHaveBeenCalledWith(
+      expect.objectContaining({
+        price: 150,
+        buyerFreeShipping: false
+      })
+    );
+  });
+
+  it("repassa dimensoes ausentes para o motor produzir indisponibilidade explicita", async () => {
+    pricingResultFindUnique.mockResolvedValue({
+      ...savedResult,
+      productReview: {
+        rawSpreadsheetData: JSON.stringify({ Altura: 10, Largura: 20 })
+      }
+    });
+    evaluateMlPriceScenarios.mockResolvedValue([
+      {
+        listingTypeId: "gold_special",
+        quoteConfidence: "unavailable",
+        missingContext: "dimensões do produto ausentes"
+      },
+      {
+        listingTypeId: "gold_pro",
+        quoteConfidence: "unavailable",
+        missingContext: "dimensões do produto ausentes"
+      }
+    ]);
+
+    const response = await POST(request(), {
+      params: Promise.resolve({ id: "result1" })
+    });
+    const data = await response.json();
+
+    expect(evaluateMlPriceScenarios).toHaveBeenCalledWith(
+      expect.objectContaining({ dimensions: null })
+    );
+    expect(data.scenarios).toHaveLength(2);
+    expect(data.scenarios.every((scenario: any) =>
+      scenario.quoteConfidence === "unavailable" &&
+      scenario.missingContext === "dimensões do produto ausentes"
+    )).toBe(true);
+  });
+
+  it("preserva frete obrigatorio e metadados oficiais na resposta", async () => {
+    evaluateMlPriceScenarios.mockResolvedValue([
+      {
+        listingTypeId: "gold_special",
+        buyerFreeShipping: false,
+        mandatoryFreeShipping: true,
+        quoteConfidence: "unavailable",
+        quoteSource: "official_api",
+        billableWeightG: 500,
+        shippingDiscountType: "mandatory",
+        missingContext: "frete grátis obrigatório para o preço e contexto informados"
+      },
+      {
+        listingTypeId: "gold_pro",
+        buyerFreeShipping: false,
+        mandatoryFreeShipping: true,
+        quoteConfidence: "unavailable",
+        quoteSource: "official_api_cache",
+        billableWeightG: 500,
+        shippingDiscountType: "mandatory",
+        missingContext: "frete grátis obrigatório para o preço e contexto informados"
+      }
+    ]);
+
+    const response = await POST(request({ price: 150, buyerFreeShipping: false }), {
+      params: Promise.resolve({ id: "result1" })
+    });
+    const data = await response.json();
+
+    expect(data).toMatchObject({
+      ok: true,
+      scenarios: [
+        {
+          mandatoryFreeShipping: true,
+          quoteSource: "official_api",
+          billableWeightG: 500,
+          shippingDiscountType: "mandatory",
+          quoteConfidence: "unavailable"
+        },
+        {
+          mandatoryFreeShipping: true,
+          quoteSource: "official_api_cache",
+          quoteConfidence: "unavailable"
+        }
+      ]
+    });
+  });
+});

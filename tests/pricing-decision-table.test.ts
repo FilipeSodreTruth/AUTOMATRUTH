@@ -1,5 +1,13 @@
 import { describe, expect, it } from "vitest";
-import { buyerFreeShipping, commissionAmount, filterPricingDecisions, listingTypePresentation, type PricingDecisionResult } from "@/components/PricingDecisionTable";
+import {
+  commissionAmount,
+  filterPricingDecisions,
+  findScenario,
+  listingTypePresentation,
+  officialBuyerFreeShippingChoice,
+  scenarioRequiresFreeShipping,
+  type PricingDecisionResult
+} from "@/components/PricingDecisionTable";
 
 const readyResult = {
   id: "ready",
@@ -97,9 +105,41 @@ describe("commissionAmount", () => {
   });
 });
 
-describe("buyerFreeShipping", () => {
-  it("mantem frete gratis em resultados antigos quando o preco ja atingiu o limite obrigatorio", () => {
-    expect(buyerFreeShipping(false, 79.9)).toBe(true);
-    expect(buyerFreeShipping(false, 79.89)).toBe(false);
+describe("scenarioRequiresFreeShipping", () => {
+  it("usa somente a obrigatoriedade devolvida pela cotacao oficial", () => {
+    expect(scenarioRequiresFreeShipping({ mandatoryFreeShipping: true })).toBe(true);
+    expect(scenarioRequiresFreeShipping({ mandatoryFreeShipping: false })).toBe(false);
+    expect(scenarioRequiresFreeShipping(null)).toBe(false);
+  });
+
+  it("nao decide obrigatoriedade pelo preco", () => {
+    expect(scenarioRequiresFreeShipping({ suggestedPrice: 999 } as any)).toBe(false);
+  });
+});
+
+describe("findScenario", () => {
+  const scenarios = [
+    { listingTypeId: "gold_special", buyerFreeShipping: false, netReceivable: 80 },
+    { listingTypeId: "gold_special", buyerFreeShipping: true, netReceivable: 70 },
+    { listingTypeId: "gold_pro", buyerFreeShipping: false, netReceivable: 75 },
+    { listingTypeId: "gold_pro", buyerFreeShipping: true, netReceivable: 65 }
+  ];
+
+  it("seleciona pela combinacao de anuncio e escolha de frete", () => {
+    expect(findScenario(scenarios, "gold_special", false)?.netReceivable).toBe(80);
+    expect(findScenario(scenarios, "gold_special", true)?.netReceivable).toBe(70);
+    expect(findScenario(scenarios, "gold_pro", false)?.netReceivable).toBe(75);
+    expect(findScenario(scenarios, "gold_pro", true)?.netReceivable).toBe(65);
+  });
+});
+
+describe("officialBuyerFreeShippingChoice", () => {
+  it("promove a escolha paga somente quando a resposta oficial exige frete gratis", () => {
+    expect(officialBuyerFreeShippingChoice(false, [
+      { listingTypeId: "gold_special", buyerFreeShipping: false, mandatoryFreeShipping: true }
+    ], "gold_special")).toBe(true);
+    expect(officialBuyerFreeShippingChoice(false, [
+      { listingTypeId: "gold_special", buyerFreeShipping: false, mandatoryFreeShipping: false }
+    ], "gold_special")).toBe(false);
   });
 });
