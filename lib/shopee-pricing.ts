@@ -15,7 +15,7 @@ export type ShopeeSellerType =
 
 export type ShopeeFeeInput = {
   priceCents: number;
-  sellerType: ShopeeSellerType;
+  sellerType?: ShopeeSellerType;
 };
 
 export type ShopeeFeeBreakdown = {
@@ -30,7 +30,7 @@ export type ShopeeFeeBreakdown = {
 export type ShopeeScenarioInput = {
   priceCents: number;
   costCents: number;
-  sellerType: ShopeeSellerType;
+  sellerType?: ShopeeSellerType;
   taxBps?: number;
   extraPercentBps?: number;
   extraFixedCents?: number;
@@ -69,9 +69,10 @@ const SHOPEE_POLICY: ShopeePolicy = {
   }
 };
 
-const PRICE_BANDS = [
+const SEARCH_BANDS = [
   { minimum: 1, maximum: 799 },
-  { minimum: 800, maximum: 7_999 },
+  { minimum: 800, maximum: 1_197 },
+  { minimum: 1_198, maximum: 7_999 },
   { minimum: 8_000, maximum: 9_999 },
   { minimum: 10_000, maximum: 19_999 },
   { minimum: 20_000, maximum: MAX_MARKETPLACE_PRICE_CENTS }
@@ -81,7 +82,8 @@ export function calculateShopeeFees(
   input: ShopeeFeeInput
 ): ShopeeFeeBreakdown {
   assertPositivePrice(input.priceCents);
-  assertSellerType(input.sellerType);
+  const sellerType = input.sellerType ?? "cnpj";
+  assertSellerType(sellerType);
 
   const percentBps = input.priceCents < 8_000 ? 2_000 : 1_400;
   const percentFeeCents = roundBasisPointsAmount(
@@ -89,7 +91,7 @@ export function calculateShopeeFees(
     percentBps
   );
   const fixedFeeCents = fixedFeeForPrice(input.priceCents);
-  const cpfExtraCents = input.sellerType === "cpf_over_450"
+  const cpfExtraCents = sellerType === "cpf_over_450"
     ? SHOPEE_POLICY.cpfOver450ExtraCents(input.priceCents)
     : 0;
 
@@ -153,24 +155,33 @@ export function findMinimumShopeePrice(
 
   const minimumPriceCents = Math.max(input.minimumPriceCents ?? 1, 1);
   let upperBound = minimumPriceCents;
-  while (
-    upperBound < MAX_MARKETPLACE_PRICE_CENTS &&
-    !meetsTarget(evaluateTargetAt(input, upperBound), input)
-  ) {
+  while (true) {
+    const candidate = findFirstCandidateUpTo(
+      input,
+      minimumPriceCents,
+      upperBound
+    );
+    if (candidate) return candidate;
+
+    if (upperBound === MAX_MARKETPLACE_PRICE_CENTS) {
+      throw new RangeError(
+        `Margem de ${input.desiredMarginBps} bps inalcançável até ` +
+        `${MAX_MARKETPLACE_PRICE_CENTS} centavos`
+      );
+    }
     upperBound = Math.min(
       MAX_MARKETPLACE_PRICE_CENTS,
       upperBound * 2
     );
   }
+}
 
-  if (!meetsTarget(evaluateTargetAt(input, upperBound), input)) {
-    throw new RangeError(
-      `Margem de ${input.desiredMarginBps} bps inalcançável até ` +
-      `${MAX_MARKETPLACE_PRICE_CENTS} centavos`
-    );
-  }
-
-  for (const band of PRICE_BANDS) {
+function findFirstCandidateUpTo(
+  input: ShopeeTargetInput,
+  minimumPriceCents: number,
+  upperBound: number
+): ShopeeScenario | null {
+  for (const band of SEARCH_BANDS) {
     const low = Math.max(band.minimum, minimumPriceCents);
     const high = Math.min(band.maximum, upperBound);
     if (low > high) continue;
@@ -178,11 +189,7 @@ export function findMinimumShopeePrice(
     const candidate = findCandidateInBand(input, low, high);
     if (candidate) return candidate;
   }
-
-  throw new RangeError(
-    `Margem de ${input.desiredMarginBps} bps inalcançável até ` +
-    `${upperBound} centavos`
-  );
+  return null;
 }
 
 function fixedFeeForPrice(priceCents: number): number {
@@ -204,27 +211,107 @@ function findCandidateInBand(
   bandLow: number,
   bandHigh: number
 ): ShopeeScenario | null {
-  if (!meetsTarget(evaluateTargetAt(input, bandHigh), input)) {
-    return null;
+  const rates = proportionalRatesAt(input, bandLow);
+  const roundingTerms = rates.filter((rate) => rate !== 0).length;
+  const totalRateBps = rates.reduce((sum, rate) => sum + rate, 0);
+  const constantCents = constantDeductionsAt(input, bandLow);
+
+  // Math.round(margin) >= T equivale a:
+  // D*P >= 20000*(C + E), onde
+  // D = 20001 - 2*(R + T) e cada termo arredondado contribui
+  // erro E entre -1/2 e +1/2 centavo.
+  const slope =
+    20_001 - 2 * (totalRateBps + input.desiredMarginBps);
+  const necessaryNumerator =
+    20_000 * constantCents - 10_000 * roundingTerms;
+
+  if (slope > 0) {
+    const scanStart = Math.max(
+      bandLow,
+      Math.ceil(necessaryNumerator / slope)
+    );
+    if (scanStart > bandHigh) return null;
+
+    const sufficientPrice = Math.ceil(
+      (
+        20_000 * constantCents +
+        10_000 * roundingTerms
+      ) / slope
+    );
+    const scanEnd = Math.min(
+      bandHigh,
+      Math.max(scanStart, sufficientPrice)
+    );
+    return scanForCandidate(input, scanStart, scanEnd);
   }
 
-  let low = bandLow;
-  let high = bandHigh;
-  while (low < high) {
-    const middle = low + Math.floor((high - low) / 2);
-    if (meetsTarget(evaluateTargetAt(input, middle), input)) {
-      high = middle;
-    } else {
-      low = middle + 1;
-    }
+  if (slope === 0) {
+    if (necessaryNumerator > 0) return null;
+
+    // Os resíduos de round(P*r/10000) se repetem após 10.000
+    // centavos para todo r inteiro em bps. Um período completo prova
+    // existência ou ausência sem percorrer a faixa inteira.
+    const scanEnd = Math.min(bandHigh, bandLow + 9_999);
+    return scanForCandidate(input, bandLow, scanEnd);
   }
 
-  const scanStart = Math.max(bandLow, low - 32);
-  for (let priceCents = scanStart; priceCents <= low; priceCents++) {
+  if (necessaryNumerator >= 0) return null;
+  const lastNecessaryPrice = Math.floor(
+    necessaryNumerator / slope
+  );
+  const scanEnd = Math.min(bandHigh, lastNecessaryPrice);
+  if (scanEnd < bandLow) return null;
+  return scanForCandidate(input, bandLow, scanEnd);
+}
+
+function scanForCandidate(
+  input: ShopeeTargetInput,
+  scanStart: number,
+  scanEnd: number
+): ShopeeScenario | null {
+  for (
+    let priceCents = scanStart;
+    priceCents <= scanEnd;
+    priceCents++
+  ) {
     const scenario = evaluateTargetAt(input, priceCents);
     if (meetsTarget(scenario, input)) return scenario;
   }
   return null;
+}
+
+function proportionalRatesAt(
+  input: ShopeeTargetInput,
+  priceCents: number
+): number[] {
+  const sellerType = input.sellerType ?? "cnpj";
+  return [
+    priceCents < 8_000 ? 2_000 : 1_400,
+    input.taxBps ?? 0,
+    input.extraPercentBps ?? 0,
+    priceCents < 800 ? 5_000 : 0,
+    sellerType === "cpf_over_450" && priceCents < 1_198
+      ? 2_500
+      : 0
+  ];
+}
+
+function constantDeductionsAt(
+  input: ShopeeTargetInput,
+  priceCents: number
+): number {
+  const sellerType = input.sellerType ?? "cnpj";
+  return (
+    input.costCents +
+    (input.extraFixedCents ?? 0) +
+    (input.sellerShippingCostCents ?? 0) +
+    (priceCents < 800 ? 0 : fixedFeeForPrice(priceCents)) +
+    (
+      sellerType === "cpf_over_450" && priceCents >= 1_198
+        ? 300
+        : 0
+    )
+  );
 }
 
 function evaluateTargetAt(
@@ -252,7 +339,7 @@ function meetsTarget(
 function validateScenarioInput(input: ShopeeScenarioInput): void {
   assertPositivePrice(input.priceCents);
   assertNonNegativeCents(input.costCents, "costCents");
-  assertSellerType(input.sellerType);
+  assertSellerType(input.sellerType ?? "cnpj");
   assertNonNegativeBasisPoints(input.taxBps ?? 0, "taxBps");
   assertNonNegativeBasisPoints(
     input.extraPercentBps ?? 0,

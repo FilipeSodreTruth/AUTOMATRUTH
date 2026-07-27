@@ -142,6 +142,15 @@ describe("tarifas Shopee 2026", () => {
       }).cpfExtraCents
     ).toBe(0);
   });
+
+  it("usa CNPJ como tipo de vendedor padrão nas tarifas", () => {
+    expect(calculateShopeeFees({ priceCents: 10_000 })).toEqual(
+      calculateShopeeFees({
+        priceCents: 10_000,
+        sellerType: "cnpj"
+      })
+    );
+  });
 });
 
 describe("cenário Shopee", () => {
@@ -219,6 +228,20 @@ describe("cenário Shopee", () => {
     expect(scenario.marginBps).toBe(-16_000);
     expect(Number.isNaN(scenario.marginBps)).toBe(false);
   });
+
+  it("usa CNPJ como tipo de vendedor padrão no cenário", () => {
+    const withoutSellerType = evaluateShopeePrice({
+      priceCents: 10_000,
+      costCents: 4_000
+    });
+    const cnpj = evaluateShopeePrice({
+      priceCents: 10_000,
+      costCents: 4_000,
+      sellerType: "cnpj"
+    });
+
+    expect(withoutSellerType).toEqual(cnpj);
+  });
 });
 
 describe("preço mínimo Shopee", () => {
@@ -283,6 +306,43 @@ describe("preço mínimo Shopee", () => {
     ).toThrow(
       `Margem de 2000 bps inalcançável até ${MAX_MARKETPLACE_PRICE_CENTS} centavos`
     );
+  });
+
+  it("garante o menor centavo mesmo com oscilações de arredondamento maiores que 32 centavos", () => {
+    const input = {
+      costCents: 300,
+      sellerType: "cnpj" as const,
+      taxBps: 99,
+      extraPercentBps: 125,
+      desiredMarginBps: 8_000
+    };
+
+    const recommended = findMinimumShopeePrice(input);
+    const previous = evaluateShopeePrice({
+      priceCents: recommended.priceCents - 1,
+      costCents: input.costCents,
+      sellerType: input.sellerType,
+      taxBps: input.taxBps,
+      extraPercentBps: input.extraPercentBps
+    });
+
+    expect(recommended.priceCents).toBe(76_996);
+    expect(recommended.marginBps).toBe(8_000);
+    expect(previous.marginBps).toBe(7_999);
+  });
+
+  it("usa CNPJ como tipo de vendedor padrão na busca", () => {
+    const withoutSellerType = findMinimumShopeePrice({
+      costCents: 5_000,
+      desiredMarginBps: 2_000
+    });
+    const cnpj = findMinimumShopeePrice({
+      costCents: 5_000,
+      sellerType: "cnpj",
+      desiredMarginBps: 2_000
+    });
+
+    expect(withoutSellerType).toEqual(cnpj);
   });
 });
 
