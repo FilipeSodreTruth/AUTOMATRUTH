@@ -135,7 +135,7 @@ export async function quoteOfficialMlScenario(
           const requiresPromotedAmount =
             input.buyerFreeShipping || mandatoryFreeShipping;
           shippingQuote = {
-            shippingCostAmount: requiresPromotedAmount ? promotedAmount : listCost,
+            shippingCostAmount: requiresPromotedAmount ? promotedAmount ?? listCost : listCost,
             billableWeightG: positiveNumber(coverage.billable_weight),
             shippingDiscountRate: finiteNumber(discount.rate),
             shippingDiscountType:
@@ -148,11 +148,6 @@ export async function quoteOfficialMlScenario(
           }
           if (listCost === null) {
             missingContext.push(`${shippingPath}: list_cost ausente ou invalido`);
-          }
-          if (requiresPromotedAmount && promotedAmount === null) {
-            missingContext.push(
-              `${shippingPath}: discount.promoted_amount ausente ou invalido`
-            );
           }
           shippingReadyForFee =
             shippingQuote.billableWeightG !== null &&

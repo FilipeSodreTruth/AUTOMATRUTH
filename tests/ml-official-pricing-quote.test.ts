@@ -154,6 +154,27 @@ describe("quoteOfficialMlScenario", () => {
     expect(paidQuote.shippingCostAmount).toBe(7.6);
   });
 
+  it("usa o custo de lista no frete gratis quando nao existe valor promovido", async () => {
+    meliFetch
+      .mockResolvedValueOnce(shippingResponse({
+        discount: { rate: null, type: "none" }
+      }))
+      .mockResolvedValueOnce(feeResponse());
+
+    const freeQuote = await quoteOfficialMlScenario({
+      ...baseInput,
+      buyerFreeShipping: true
+    });
+
+    expect(freeQuote).toMatchObject({
+      shippingCostAmount: 7.6,
+      shippingPromotedAmount: null,
+      saleFeeAmount: 4.31,
+      missingContext: null
+    });
+    expect(meliFetch).toHaveBeenCalledTimes(2);
+  });
+
   it.each([
     [{ discount: { rate: 0.2, type: "mandatory", promoted_amount: 15.9 } }],
     [{ mandatory_free_shipping: true }]
