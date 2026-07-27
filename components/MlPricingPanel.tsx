@@ -15,7 +15,7 @@ export function MlPricingPanel({ projectId }: { projectId: string }) {
 
   async function generate() {
     setLoading(true);
-    setMessage("Gerando precos ML (consulta comissao + concorrentes + custo de envio por produto)... pode levar alguns minutos.");
+    setMessage("Gerando preços com comissão e custo de envio cotados na API oficial do Mercado Livre...");
     try {
       const response = await fetch(`/api/projects/${projectId}/generate-ml-prices`, {
         method: "POST",

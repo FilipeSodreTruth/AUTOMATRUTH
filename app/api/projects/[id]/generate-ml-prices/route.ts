@@ -2,13 +2,14 @@ import { NextResponse } from "next/server";
 import { fromJsonString } from "@/lib/json";
 import { parseWeightKg } from "@/lib/ml-market";
 import { calculatePricingForRow, type PricingCompetitorInput } from "@/lib/pricing-engine";
-import { calculateMlPricingScenario, type MlScenarioDimensions } from "@/lib/ml-pricing-scenarios";
+import { calculateMlPricingScenario } from "@/lib/ml-pricing-scenarios";
+import { readMlPackageDimensions } from "@/lib/ml-package-dimensions";
+import { ML_STANDARD_LOGISTICS, parseUiSellerReputation } from "@/lib/ml-pricing-context";
 import { getActiveCompetitorSelections } from "@/lib/pricing-competitor-set";
 import { canAccessProject } from "@/lib/project-context";
 import { prisma } from "@/lib/prisma";
 import { getSessionUser } from "@/lib/session";
 import { parseBrazilianNumber } from "@/lib/utils";
-import { normalizeFreeShippingPreference } from "@/lib/pricing-shipping-policy";
 
 function readCost(raw: Record<string, unknown>): number | null {
   return parseBrazilianNumber(
@@ -22,22 +23,6 @@ function averageCuratedCompetitorPrice(competitors: PricingCompetitorInput[]): n
     .filter((price): price is number => typeof price === "number" && Number.isFinite(price) && price > 0);
   if (!prices.length) return null;
   return prices.reduce((total, price) => total + price, 0) / prices.length;
-}
-
-function readDimension(raw: Record<string, unknown>, names: string[]) {
-  for (const name of names) {
-    const value = parseBrazilianNumber(raw[name] as any);
-    if (value !== null && value > 0) return value;
-  }
-  return null;
-}
-
-function productDimensions(raw: Record<string, unknown>, weightKg: number | null): MlScenarioDimensions | null {
-  const heightCm = readDimension(raw, ["Altura", "Altura (cm)", "Altura cm", "Altura do Produto Embalado(cm)", "Altura do Produto"]);
-  const widthCm = readDimension(raw, ["Largura", "Largura (cm)", "Largura cm", "Largura do Produto Embalado(cm)", "Largura do produto"]);
-  const lengthCm = readDimension(raw, ["Comprimento", "Comprimento (cm)", "Comprimento cm", "Profundidade", "Profundidade (cm)", "Profundidade cm", "Profundidade do produto Embalado(cm)", "Profundidade do produto"]);
-  const weightG = weightKg != null ? Math.round(weightKg * 1000) : null;
-  return heightCm && widthCm && lengthCm && weightG ? { heightCm, widthCm, lengthCm, weightG } : null;
 }
 
 // Roda o engine de precificacao em TODOS os produtos do projeto que tenham custo,
@@ -58,12 +43,7 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
   const config = await request.json().catch(() => ({}));
   const marginPercent = Number(config.marginPercent) || 20;
   const taxPercent = Number(config.taxPercent) || 0;
-  const reputation = String(config.reputation || "verde");
-  const listingType = String(config.listingType || "Classico");
-  const freeShippingPreference = normalizeFreeShippingPreference(config.freeShippingPreference);
-  const logisticType = ["drop_off", "cross_docking", "xd_drop_off", "fulfillment", "self_service"].includes(String(config.logisticType))
-    ? String(config.logisticType)
-    : "drop_off";
+  const sellerReputation = parseUiSellerReputation(config.reputation);
 
   // Produtos do projeto (sem variacoes - precifica o pai; sem proibidos).
   const products = await prisma.productReview.findMany({
@@ -82,6 +62,7 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
       originalName: true,
       price: true,
       rawSpreadsheetData: true,
+      pricingListingTypeId: true,
       candidates: {
         orderBy: [{ score: "desc" }, { createdAt: "desc" }],
         take: 1,
@@ -91,7 +72,14 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
   });
 
   const run = await prisma.pricingRun.create({
-    data: { name: `Projeto ${project.name}`, userId: user.id, projectId: id, totalRows: products.length, status: "processing" }
+    data: {
+      name: `Projeto ${project.name}`,
+      userId: user.id,
+      projectId: id,
+      totalRows: products.length,
+      status: "processing",
+      sellerReputation
+    }
   });
 
   let priced = 0;
@@ -112,6 +100,9 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
         }
         const weightKg = parseWeightKg(raw.PesoBruto ?? raw.PesoLiquido ?? raw.Peso);
         const categoryId = product.candidates[0]?.categoryId ?? "";
+        const selectedListingTypeId = product.pricingListingTypeId === "gold_pro"
+          ? "gold_pro"
+          : "gold_special";
         const row: Record<string, unknown> = {
           "Nome do Produto": product.originalName,
           "Código SKU": product.sku ?? "",
@@ -121,9 +112,9 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
           "Peso (g)": weightKg != null ? Math.round(weightKg * 1000) : (config.defaultWeightG ?? ""),
           "Margem desejada %": marginPercent,
           "Imposto %": taxPercent,
-          "Reputação vendedor": reputation,
-          "Tipo de Anúncio": listingType,
-          "Frete grátis": freeShippingPreference,
+          "Reputação vendedor": sellerReputation,
+          "Tipo de Anúncio": selectedListingTypeId === "gold_pro" ? "Premium" : "Classico",
+          "Frete grátis": "automatic",
           "Categoria ML": categoryId
         };
         try {
@@ -145,24 +136,39 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
             curatedCompetitors,
             suppressAutomaticCompetitors: true
           });
-          const dimensions = productDimensions(raw, weightKg);
+          const defaultWeightG = parseBrazilianNumber(config.defaultWeightG as any);
+          const dimensions = readMlPackageDimensions(
+            raw,
+            defaultWeightG != null && defaultWeightG > 0 ? { weightG: defaultWeightG } : {}
+          );
+          const combinations = (["gold_special", "gold_pro"] as const).flatMap((listingTypeId) =>
+            ([false, true] as const).map((buyerFreeShipping) => ({ listingTypeId, buyerFreeShipping }))
+          );
           const scenarioInputs = result.categoryId
-            ? await Promise.all((["gold_special", "gold_pro"] as const).map((listingTypeId) => calculateMlPricingScenario({
+            ? await Promise.all(combinations.map((combination) => calculateMlPricingScenario({
               categoryId: result.categoryId!,
-              listingTypeId,
+              ...combination,
               initialPrice: result.currentPrice ?? result.suggestedPrice ?? Math.max(cost * 2, 10),
               cost,
               desiredMarginPercent: marginPercent,
               taxPercent,
               extraPercent: parseBrazilianNumber(raw["Taxa extra %"] as any) ?? 0,
               extraFixedFee: parseBrazilianNumber(raw["Taxa extra fixa"] as any) ?? 0,
-              freeShippingPreference,
               dimensions,
-              logistics: { mode: "me2", logisticType }
+              sellerReputation
             })))
             : [];
-          const configuredListingType = listingType.toLowerCase().includes("premium") ? "gold_pro" : "gold_special";
-          const selectedScenario = scenarioInputs.find((scenario) => scenario.listingTypeId === configuredListingType);
+          const persistedScenarios = scenarioInputs.filter(
+            (scenario) => scenario.buyerFreeShipping || !scenario.mandatoryFreeShipping
+          );
+          const paidSelectedScenario = scenarioInputs.find(
+            (scenario) => scenario.listingTypeId === selectedListingTypeId && !scenario.buyerFreeShipping
+          );
+          const selectedScenario = scenarioInputs.find(
+            (scenario) =>
+              scenario.listingTypeId === selectedListingTypeId &&
+              scenario.buyerFreeShipping === Boolean(paidSelectedScenario?.mandatoryFreeShipping)
+          );
           const persistedResult = selectedScenario?.suggestedPrice != null ? {
             ...result,
             suggestedPrice: selectedScenario.suggestedPrice,
@@ -179,7 +185,8 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
             marketplaceFeeAmount: null,
             fixedFeeAmount: null,
             shippingCostAmount: null,
-            buyerFreeShipping: false,
+            buyerFreeShipping: selectedScenario?.buyerFreeShipping ?? false,
+            listingTypeId: selectedScenario?.listingTypeId ?? selectedListingTypeId,
             error: selectedScenario?.missingContext || "Cotação ML incompleta: não foi possível garantir a margem alvo.",
             status: "error" as const
           };
@@ -217,7 +224,7 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
               error: persistedResult.error,
               status: persistedResult.status,
               scenarios: {
-                create: scenarioInputs.map((scenario) => ({
+                create: persistedScenarios.map((scenario) => ({
                   listingTypeId: scenario.listingTypeId,
                   suggestedPrice: scenario.suggestedPrice,
                   marketplaceFeePercent: scenario.percentageFee,
@@ -229,9 +236,18 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
                   netReceivable: scenario.netReceivable,
                   netProfit: scenario.netProfit,
                   netMarginPercent: scenario.netMarginPercent,
-                  logisticType,
-                  shippingMode: "me2",
+                  logisticType: ML_STANDARD_LOGISTICS.logisticType,
+                  shippingMode: ML_STANDARD_LOGISTICS.mode,
                   buyerShippingStatus: scenario.buyerFreeShipping ? "free" : "paid_by_buyer",
+                  sellerReputation,
+                  mandatoryFreeShipping: scenario.mandatoryFreeShipping,
+                  quoteSource: scenario.quoteSource,
+                  quotedAt: new Date(scenario.quotedAt),
+                  billableWeightG: scenario.billableWeightG,
+                  shippingDiscountRate: scenario.shippingDiscountRate,
+                  shippingDiscountType: scenario.shippingDiscountType,
+                  shippingPromotedAmount: scenario.shippingPromotedAmount,
+                  quoteMetadata: scenario.quoteMetadata,
                   quoteConfidence: scenario.quoteConfidence,
                   missingContext: scenario.missingContext
                 }))

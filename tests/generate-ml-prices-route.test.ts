@@ -1,4 +1,5 @@
 import { describe, expect, it, vi, beforeEach } from "vitest";
+import { readFileSync } from "node:fs";
 
 vi.mock("@/lib/session", () => ({ getSessionUser: vi.fn() }));
 vi.mock("@/lib/project-context", () => ({ canAccessProject: vi.fn(() => true) }));
@@ -41,6 +42,7 @@ const produto = {
   originalName: "Produto 1",
   price: 100,
   rawSpreadsheetData: JSON.stringify({ Custo: 50 }),
+  pricingListingTypeId: null,
   candidates: []
 };
 
@@ -68,15 +70,28 @@ beforeEach(() => {
   productReviewUpdate.mockReset();
   calculatePricingForRow.mockReset();
   calculateMlPricingScenario.mockReset();
-  calculateMlPricingScenario.mockImplementation(async (input: { listingTypeId: "gold_special" | "gold_pro" }) => ({
+  calculateMlPricingScenario.mockImplementation(async (input: {
+    listingTypeId: "gold_special" | "gold_pro";
+    buyerFreeShipping: boolean;
+  }) => ({
     listingTypeId: input.listingTypeId,
-    suggestedPrice: input.listingTypeId === "gold_special" ? 120 : 130,
+    suggestedPrice: input.listingTypeId === "gold_special"
+      ? (input.buyerFreeShipping ? 125 : 120)
+      : (input.buyerFreeShipping ? 135 : 130),
     saleFeeAmount: input.listingTypeId === "gold_special" ? 14 : 20,
     percentageFee: input.listingTypeId === "gold_special" ? 12 : 16,
     fixedFeeAmount: 5,
-    shippingCostAmount: 20,
-    buyerFreeShipping: true,
-    quoteConfidence: "table",
+    shippingCostAmount: input.buyerFreeShipping ? 15 : 7,
+    buyerFreeShipping: input.buyerFreeShipping,
+    mandatoryFreeShipping: false,
+    billableWeightG: 500,
+    shippingDiscountRate: input.buyerFreeShipping ? 50 : 0,
+    shippingDiscountType: input.buyerFreeShipping ? "optional" : "none",
+    shippingPromotedAmount: input.buyerFreeShipping ? 15 : null,
+    quoteSource: "official_api",
+    quotedAt: "2026-07-26T12:00:00.000Z",
+    quoteMetadata: JSON.stringify({ source: "official" }),
+    quoteConfidence: "official",
     missingContext: null,
     taxAmount: 0,
     extraFeeAmount: 0,
@@ -127,6 +142,7 @@ describe("POST /api/projects/[id]/generate-ml-prices", () => {
         originalName: true,
         price: true,
         rawSpreadsheetData: true,
+        pricingListingTypeId: true,
         candidates: {
           orderBy: [{ score: "desc" }, { createdAt: "desc" }],
           take: 1,
@@ -141,24 +157,139 @@ describe("POST /api/projects/[id]/generate-ml-prices", () => {
     expect(data).toMatchObject({ ok: true, priced: 1, skipped: 0, failed: 0, runId: "run1" });
   });
 
-  it("passa tipo Premium e frete gratis escolhido para o calculo e persiste a condicao", async () => {
+  it("usa a reputacao selecionada na matriz, sem aceitar logistica configuravel, e audita a rodada", async () => {
     vi.mocked(getSessionUser).mockResolvedValue(usuario as any);
     findUnique.mockResolvedValue(projeto);
     findMany.mockResolvedValue([produto]);
     pricingRunCreate.mockResolvedValue({ id: "run1" });
-    calculatePricingForRow.mockResolvedValue({ ...resultadoOk, listingTypeId: "gold_pro", buyerFreeShipping: true });
+    calculatePricingForRow.mockResolvedValue(resultadoOk);
     pricingProductResultCreate.mockResolvedValue({ id: "res1" });
     productReviewUpdate.mockResolvedValue({});
     pricingRunUpdate.mockResolvedValue({});
 
-    await POST(req({ listingType: "Premium", freeShippingPreference: "always" }), { params: Promise.resolve({ id: "proj1" }) });
+    await POST(req({ reputation: "amarelo", logisticType: "fulfillment" }), { params: Promise.resolve({ id: "proj1" }) });
 
-    expect(calculatePricingForRow).toHaveBeenCalledWith(expect.objectContaining({
-      "Tipo de Anúncio": "Premium",
-      "Frete grátis": "always"
-    }), null, "pr1", expect.any(Object));
+    expect(calculateMlPricingScenario).toHaveBeenCalledWith(expect.objectContaining({
+      sellerReputation: "amarelo"
+    }));
+    expect(calculateMlPricingScenario).not.toHaveBeenCalledWith(expect.objectContaining({
+      logistics: expect.anything()
+    }));
+    expect(pricingRunCreate).toHaveBeenCalledWith(expect.objectContaining({
+      data: expect.objectContaining({ sellerReputation: "amarelo" })
+    }));
+  });
+
+  it("persiste a matriz Classico e Premium com frete pago e gratis e todos os campos de auditoria", async () => {
+    vi.mocked(getSessionUser).mockResolvedValue(usuario as any);
+    findUnique.mockResolvedValue(projeto);
+    findMany.mockResolvedValue([produto]);
+    pricingRunCreate.mockResolvedValue({ id: "run1" });
+    calculatePricingForRow.mockResolvedValue(resultadoOk);
+    pricingProductResultCreate.mockResolvedValue({ id: "res1" });
+    productReviewUpdate.mockResolvedValue({});
+    pricingRunUpdate.mockResolvedValue({});
+
+    await POST(req({ reputation: "amarelo", listingType: "Premium" }), { params: Promise.resolve({ id: "proj1" }) });
+
+    const scenarios = pricingProductResultCreate.mock.calls[0][0].data.scenarios.create;
+    expect(scenarios.map((item: any) => [item.listingTypeId, item.buyerShippingStatus])).toEqual([
+      ["gold_special", "paid_by_buyer"],
+      ["gold_special", "free"],
+      ["gold_pro", "paid_by_buyer"],
+      ["gold_pro", "free"]
+    ]);
+    expect(scenarios.every((item: any) => item.quoteSource === "official_api")).toBe(true);
+    expect(scenarios[0]).toMatchObject({
+      logisticType: "drop_off",
+      shippingMode: "me2",
+      sellerReputation: "amarelo",
+      mandatoryFreeShipping: false,
+      quotedAt: new Date("2026-07-26T12:00:00.000Z"),
+      billableWeightG: 500,
+      shippingDiscountRate: 0,
+      shippingDiscountType: "none",
+      shippingPromotedAmount: null,
+      quoteMetadata: JSON.stringify({ source: "official" }),
+      quoteConfidence: "official"
+    });
     expect(pricingProductResultCreate).toHaveBeenCalledWith(expect.objectContaining({
-      data: expect.objectContaining({ listingTypeId: "gold_pro", buyerFreeShipping: true })
+      data: expect.objectContaining({
+        listingTypeId: "gold_special",
+        buyerFreeShipping: false,
+        suggestedPrice: 120
+      })
+    }));
+  });
+
+  it("remove apenas o cenario pago tornado obrigatoriamente gratis e usa o Classico gratis nos campos legados", async () => {
+    vi.mocked(getSessionUser).mockResolvedValue(usuario as any);
+    findUnique.mockResolvedValue(projeto);
+    findMany.mockResolvedValue([produto]);
+    pricingRunCreate.mockResolvedValue({ id: "run1" });
+    calculatePricingForRow.mockResolvedValue(resultadoOk);
+    calculateMlPricingScenario.mockImplementation(async (input: any) => ({
+      listingTypeId: input.listingTypeId,
+      suggestedPrice: input.buyerFreeShipping ? (input.listingTypeId === "gold_special" ? 125 : 135) : null,
+      saleFeeAmount: input.buyerFreeShipping ? 14 : null,
+      percentageFee: input.buyerFreeShipping ? 12 : null,
+      fixedFeeAmount: input.buyerFreeShipping ? 5 : null,
+      shippingCostAmount: input.buyerFreeShipping ? 15 : null,
+      buyerFreeShipping: input.buyerFreeShipping,
+      mandatoryFreeShipping: true,
+      billableWeightG: 500,
+      shippingDiscountRate: 50,
+      shippingDiscountType: "mandatory",
+      shippingPromotedAmount: 15,
+      quoteSource: "official_api",
+      quotedAt: "2026-07-26T12:00:00.000Z",
+      quoteMetadata: "{}",
+      quoteConfidence: input.buyerFreeShipping ? "official" : "unavailable",
+      missingContext: input.buyerFreeShipping ? null : "frete grátis obrigatório",
+      taxAmount: input.buyerFreeShipping ? 0 : null,
+      extraFeeAmount: input.buyerFreeShipping ? 0 : null,
+      netReceivable: input.buyerFreeShipping ? 86 : null,
+      netProfit: input.buyerFreeShipping ? 36 : null,
+      netMarginPercent: input.buyerFreeShipping ? 30 : null
+    }));
+    pricingProductResultCreate.mockResolvedValue({ id: "res1" });
+    productReviewUpdate.mockResolvedValue({});
+    pricingRunUpdate.mockResolvedValue({});
+
+    await POST(req({}), { params: Promise.resolve({ id: "proj1" }) });
+
+    const scenarios = pricingProductResultCreate.mock.calls[0][0].data.scenarios.create;
+    expect(scenarios.map((item: any) => [item.listingTypeId, item.buyerShippingStatus])).toEqual([
+      ["gold_special", "free"],
+      ["gold_pro", "free"]
+    ]);
+    expect(pricingProductResultCreate).toHaveBeenCalledWith(expect.objectContaining({
+      data: expect.objectContaining({
+        listingTypeId: "gold_special",
+        buyerFreeShipping: true,
+        suggestedPrice: 125
+      })
+    }));
+  });
+
+  it("preserva Premium nos campos legados somente quando a escolha ja esta persistida no produto", async () => {
+    vi.mocked(getSessionUser).mockResolvedValue(usuario as any);
+    findUnique.mockResolvedValue(projeto);
+    findMany.mockResolvedValue([{ ...produto, pricingListingTypeId: "gold_pro" }]);
+    pricingRunCreate.mockResolvedValue({ id: "run1" });
+    calculatePricingForRow.mockResolvedValue(resultadoOk);
+    pricingProductResultCreate.mockResolvedValue({ id: "res1" });
+    productReviewUpdate.mockResolvedValue({});
+    pricingRunUpdate.mockResolvedValue({});
+
+    await POST(req({}), { params: Promise.resolve({ id: "proj1" }) });
+
+    expect(pricingProductResultCreate).toHaveBeenCalledWith(expect.objectContaining({
+      data: expect.objectContaining({
+        listingTypeId: "gold_pro",
+        buyerFreeShipping: false,
+        suggestedPrice: 130
+      })
     }));
   });
 
@@ -266,7 +397,7 @@ describe("POST /api/projects/[id]/generate-ml-prices", () => {
     });
     expect(productReviewUpdate).toHaveBeenCalledWith({
       where: { id: "pr1" },
-      data: { mlSuggestedPrice: 120, mlCompetitorAverage: null, mlShippingCost: 20, mlFeePercent: 12, mlPricedAt: expect.any(Date) }
+      data: { mlSuggestedPrice: 120, mlCompetitorAverage: null, mlShippingCost: 7, mlFeePercent: 12, mlPricedAt: expect.any(Date) }
     });
   });
 
@@ -329,4 +460,11 @@ describe("POST /api/projects/[id]/generate-ml-prices", () => {
     expect(res.status).toBe(404);
     expect(pricingRunCreate).not.toHaveBeenCalled();
   });
+});
+
+it("explica na interface que comissao e envio usam a API oficial", () => {
+  const source = readFileSync("components/MlPricingPanel.tsx", "utf8");
+  expect(source).toContain(
+    'setMessage("Gerando preços com comissão e custo de envio cotados na API oficial do Mercado Livre...");'
+  );
 });

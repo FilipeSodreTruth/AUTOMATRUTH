@@ -39,6 +39,7 @@ vi.mock("@/lib/meli-client", () => ({ getMlConnectionStatus, meliFetch, meliFetc
 
 import { POST } from "@/app/api/projects/[id]/generate-ml-prices/route";
 import { getSessionUser } from "@/lib/session";
+import { clearOfficialMlQuoteCache } from "@/lib/ml-official-pricing-quote";
 
 describe("POST /api/projects/[id]/generate-ml-prices com engine real", () => {
   beforeEach(() => {
@@ -53,6 +54,8 @@ describe("POST /api/projects/[id]/generate-ml-prices com engine real", () => {
     getMlConnectionStatus.mockReset();
     meliFetch.mockReset();
     meliFetchCached.mockReset();
+    vi.stubEnv("ML_QUOTE_USER_ID", "123456");
+    clearOfficialMlQuoteCache();
 
     vi.mocked(getSessionUser).mockResolvedValue({ id: "u1", role: "operador", email: "op@exemplo" } as any);
     projectFindUnique.mockResolvedValue({ id: "proj1", ownerId: "u1", name: "Projeto X" });
@@ -62,7 +65,14 @@ describe("POST /api/projects/[id]/generate-ml-prices com engine real", () => {
       gtin: null,
       originalName: "Produto 1",
       price: 100,
-      rawSpreadsheetData: JSON.stringify({ Custo: 50 }),
+      rawSpreadsheetData: JSON.stringify({
+        Custo: 50,
+        Altura: 10,
+        Largura: 20,
+        Comprimento: 30,
+        PesoBruto: 0.5
+      }),
+      pricingListingTypeId: null,
       candidates: []
     }]);
     getActiveCompetitorSelections.mockResolvedValue([{
@@ -77,7 +87,43 @@ describe("POST /api/projects/[id]/generate-ml-prices com engine real", () => {
       lastCaptureStatus: "updated"
     }]);
     getMlConnectionStatus.mockResolvedValue({ connected: true });
-    meliFetch.mockResolvedValue({ ok: true, status: 200, body: { results: [] } });
+    meliFetch.mockImplementation(async (path: string, options?: { query?: Record<string, unknown> }) => {
+      if (path.includes("shipping_options/free")) {
+        return {
+          ok: true,
+          status: 200,
+          body: {
+            coverage: {
+              all_country: {
+                billable_weight: 500,
+                list_cost: 20,
+                discount: {
+                  rate: options?.query?.free_shipping ? 50 : 0,
+                  type: options?.query?.free_shipping ? "optional" : "none",
+                  promoted_amount: options?.query?.free_shipping ? 10 : null
+                }
+              }
+            }
+          }
+        };
+      }
+      if (path.includes("listing_prices")) {
+        const listingTypeId = options?.query?.listing_type_id;
+        return {
+          ok: true,
+          status: 200,
+          body: [{
+            listing_type_id: listingTypeId,
+            sale_fee_amount: listingTypeId === "gold_pro" ? 16 : 12,
+            sale_fee_details: {
+              percentage_fee: listingTypeId === "gold_pro" ? 16 : 12,
+              fixed_fee: 0
+            }
+          }]
+        };
+      }
+      return { ok: true, status: 200, body: { results: [] } };
+    });
     meliFetchCached.mockImplementation(async (url: string) => {
       if (url.includes("domain_discovery")) {
         return { ok: true, status: 200, body: [{ category_id: "CAT1", category_name: "Categoria" }] };
@@ -113,7 +159,13 @@ describe("POST /api/projects/[id]/generate-ml-prices com engine real", () => {
       })
     ]);
     const scenarios = pricingProductResultCreate.mock.calls[0][0].data.scenarios.create;
-    expect(scenarios).toHaveLength(2);
-    expect(scenarios.map((scenario: any) => scenario.listingTypeId).sort()).toEqual(["gold_pro", "gold_special"]);
+    expect(scenarios.map((scenario: any) => [scenario.listingTypeId, scenario.buyerShippingStatus])).toEqual([
+      ["gold_special", "paid_by_buyer"],
+      ["gold_special", "free"],
+      ["gold_pro", "paid_by_buyer"],
+      ["gold_pro", "free"]
+    ]);
+    expect(scenarios.every((scenario: any) => scenario.quoteConfidence === "official")).toBe(true);
+    expect(scenarios.every((scenario: any) => scenario.quoteSource === "official_api")).toBe(true);
   });
 });
