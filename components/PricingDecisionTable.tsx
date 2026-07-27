@@ -601,9 +601,18 @@ function percent(value: number | null) {
   return typeof value === "number" ? `${value.toFixed(0)}%` : "--";
 }
 
-function feeLabel(amount: number | null, percentValue?: number | null, fixedAmount?: number | null) {
+export function formatCommissionPercent(value: number) {
+  return `${value.toLocaleString("pt-BR", {
+    minimumFractionDigits: 0,
+    maximumFractionDigits: 2
+  })}%`;
+}
+
+export function feeLabel(amount: number | null, percentValue?: number | null, fixedAmount?: number | null) {
   const parts = [money(amount)];
-  if (typeof percentValue === "number" && percentValue > 0) parts.push(percent(percentValue));
+  if (typeof percentValue === "number" && percentValue > 0) {
+    parts.push(formatCommissionPercent(percentValue));
+  }
   if (typeof fixedAmount === "number" && fixedAmount > 0) parts.push(`+ ${money(fixedAmount)}`);
   return parts.join(" · ");
 }

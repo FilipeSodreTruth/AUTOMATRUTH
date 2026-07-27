@@ -2,8 +2,10 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   commitSimulationFailure,
   commissionAmount,
+  feeLabel,
   filterPricingDecisions,
   findScenario,
+  formatCommissionPercent,
   listingTypePresentation,
   officialBuyerFreeShippingChoice,
   scenarioMetadataPresentation,
@@ -160,6 +162,23 @@ describe("listingTypePresentation", () => {
 describe("commissionAmount", () => {
   it("separa a comissao percentual da taxa fixa sem repetir a cobranca", () => {
     expect(commissionAmount(17, 5)).toBe(12);
+  });
+});
+
+describe("formatCommissionPercent", () => {
+  it("preserva a aliquota decimal oficial com separador brasileiro", () => {
+    expect(formatCommissionPercent(10.5)).toBe("10,5%");
+    expect(formatCommissionPercent(10.55)).toBe("10,55%");
+  });
+
+  it("nao acrescenta casas decimais a uma aliquota inteira", () => {
+    expect(formatCommissionPercent(12)).toBe("12%");
+  });
+});
+
+describe("feeLabel", () => {
+  it("combina valor, aliquota decimal e tarifa fixa sem arredondar a aliquota", () => {
+    expect(feeLabel(24.55, 10.5, 2)).toBe("R$ 24,55 · 10,5% · + R$ 2,00");
   });
 });
 
