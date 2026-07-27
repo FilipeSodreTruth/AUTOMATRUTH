@@ -62,25 +62,59 @@ describe("motor financeiro com cotacao oficial", () => {
     quoteOfficialMlScenario.mockReset();
   });
 
-  it("mudar frete altera recebivel lucro e margem quando a API altera o custo", async () => {
+  it("reproduz o delta financeiro do simulador oficial ao mudar o frete", async () => {
     quoteOfficialMlScenario
       .mockResolvedValueOnce(
-        quote({ shippingCostAmount: 6.65, buyerFreeShipping: false })
+        quote({
+          saleFeeAmount: 11.9,
+          percentageFee: 17,
+          shippingCostAmount: 7.85,
+          buyerFreeShipping: false
+        })
       )
       .mockResolvedValueOnce(
-        quote({ shippingCostAmount: 13.25, buyerFreeShipping: true })
+        quote({
+          saleFeeAmount: 11.9,
+          percentageFee: 17,
+          shippingCostAmount: 13.25,
+          buyerFreeShipping: true
+        })
       );
 
     const paid = await evaluateMlPriceScenario(
-      base({ buyerFreeShipping: false }) as never
+      base({
+        price: 70,
+        cost: 0,
+        taxPercent: 0,
+        extraPercent: 0,
+        extraFixedFee: 0,
+        buyerFreeShipping: false
+      }) as never
     );
     const free = await evaluateMlPriceScenario(
-      base({ buyerFreeShipping: true }) as never
+      base({
+        price: 70,
+        cost: 0,
+        taxPercent: 0,
+        extraPercent: 0,
+        extraFixedFee: 0,
+        buyerFreeShipping: true
+      }) as never
     );
 
-    expect(paid.netReceivable! - free.netReceivable!).toBeCloseTo(6.6, 2);
-    expect(paid.netProfit).toBeGreaterThan(free.netProfit!);
-    expect(paid.netMarginPercent).toBeGreaterThan(free.netMarginPercent!);
+    expect(paid).toMatchObject({
+      shippingCostAmount: 7.85,
+      netReceivable: 50.25,
+      netProfit: 50.25,
+      netMarginPercent: 71.79
+    });
+    expect(free).toMatchObject({
+      shippingCostAmount: 13.25,
+      netReceivable: 44.85,
+      netProfit: 44.85,
+      netMarginPercent: 64.07
+    });
+    expect(paid.netReceivable! - free.netReceivable!).toBeCloseTo(5.4, 2);
   });
 
   it("preserva valores iguais quando a API devolve o mesmo custo", async () => {

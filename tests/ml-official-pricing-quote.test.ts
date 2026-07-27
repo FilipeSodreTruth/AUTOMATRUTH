@@ -88,6 +88,7 @@ describe("quoteOfficialMlScenario", () => {
         listing_type_id: "gold_special",
         mode: "me2",
         logistic_type: "drop_off",
+        verbose: true,
         free_shipping: false,
         reputation: "yellow",
         seller_status: "normal",
@@ -137,11 +138,25 @@ describe("quoteOfficialMlScenario", () => {
     });
   });
 
-  it("usa o valor promovido para frete gratis e o custo de lista para frete pago", async () => {
+  it("usa o list_cost final nos dois estados e preserva o valor base como metadata", async () => {
     meliFetch
-      .mockResolvedValueOnce(shippingResponse())
+      .mockResolvedValueOnce(shippingResponse({
+        list_cost: 13.25,
+        discount: {
+          rate: 0.5,
+          type: "optional",
+          promoted_amount: 26.5
+        }
+      }))
       .mockResolvedValueOnce(feeResponse())
-      .mockResolvedValueOnce(shippingResponse())
+      .mockResolvedValueOnce(shippingResponse({
+        list_cost: 7.85,
+        discount: {
+          rate: 0.3,
+          type: "none",
+          promoted_amount: 11.21
+        }
+      }))
       .mockResolvedValueOnce(feeResponse());
 
     const freeQuote = await quoteOfficialMlScenario({
@@ -150,8 +165,18 @@ describe("quoteOfficialMlScenario", () => {
     });
     const paidQuote = await quoteOfficialMlScenario(baseInput);
 
-    expect(freeQuote.shippingCostAmount).toBe(15.9);
-    expect(paidQuote.shippingCostAmount).toBe(7.6);
+    expect(freeQuote).toMatchObject({
+      shippingCostAmount: 13.25,
+      shippingPromotedAmount: 26.5,
+      shippingDiscountRate: 0.5,
+      shippingDiscountType: "optional"
+    });
+    expect(paidQuote).toMatchObject({
+      shippingCostAmount: 7.85,
+      shippingPromotedAmount: 11.21,
+      shippingDiscountRate: 0.3,
+      shippingDiscountType: "none"
+    });
   });
 
   it("usa o custo de lista no frete gratis quando nao existe valor promovido", async () => {

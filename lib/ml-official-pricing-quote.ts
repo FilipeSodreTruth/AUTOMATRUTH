@@ -107,6 +107,7 @@ export async function quoteOfficialMlScenario(
     listing_type_id: input.listingTypeId,
     mode: ML_STANDARD_LOGISTICS.mode,
     logistic_type: ML_STANDARD_LOGISTICS.logisticType,
+    verbose: true,
     free_shipping: input.buyerFreeShipping,
     reputation: toMlApiReputation(input.sellerReputation),
     seller_status: ML_NEUTRAL_SELLER_CONTEXT.sellerStatus,
@@ -132,10 +133,8 @@ export async function quoteOfficialMlScenario(
             response.body?.mandatory_free_shipping === true;
           const promotedAmount = finiteNumber(discount.promoted_amount);
           const listCost = finiteNumber(coverage.list_cost);
-          const requiresPromotedAmount =
-            input.buyerFreeShipping || mandatoryFreeShipping;
           shippingQuote = {
-            shippingCostAmount: requiresPromotedAmount ? promotedAmount ?? listCost : listCost,
+            shippingCostAmount: listCost,
             billableWeightG: positiveNumber(coverage.billable_weight),
             shippingDiscountRate: finiteNumber(discount.rate),
             shippingDiscountType:

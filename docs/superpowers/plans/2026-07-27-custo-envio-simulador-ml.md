@@ -37,7 +37,7 @@
 - Consumes: `quoteOfficialMlScenario(input: OfficialMlScenarioQuoteInput)`.
 - Produces: `OfficialMlScenarioQuote.shippingCostAmount` igual ao `list_cost` da resposta correspondente e metadados de desconto separados.
 
-- [ ] **Step 1: Escrever os testes que falham**
+- [x] **Step 1: Escrever os testes que falham**
 
 Alterar o teste que hoje espera `promoted_amount` como custo e adicionar uma
 comparacao literal equivalente ao simulador:
@@ -65,7 +65,7 @@ expect.objectContaining({
 Mudancas de producao que esses testes capturam: remover `verbose=true`, voltar a
 usar `promoted_amount` como cobranca ou reutilizar o custo de uma escolha na outra.
 
-- [ ] **Step 2: Executar o RED**
+- [x] **Step 2: Executar o RED**
 
 Run:
 
@@ -76,7 +76,7 @@ npx vitest run tests/ml-official-pricing-quote.test.ts
 Expected: FAIL porque `verbose` nao e enviado e o frete gratis usa
 `promoted_amount`.
 
-- [ ] **Step 3: Implementar a mudanca minima**
+- [x] **Step 3: Implementar a mudanca minima**
 
 Em `shippingQuery`, adicionar:
 
@@ -94,7 +94,7 @@ shippingPromotedAmount: promotedAmount
 Manter a deteccao existente de `discount.type === "mandatory"` e dos campos
 `mandatory_free_shipping`.
 
-- [ ] **Step 4: Executar o GREEN e regressao do motor**
+- [x] **Step 4: Executar o GREEN e regressao do motor**
 
 Run:
 
@@ -125,7 +125,7 @@ git commit -m "fix(pricing): usar custo final oficial de envio"
 - Produces: apresentacao exclusiva da combinacao atual e seletor bloqueado para
   gratuidade oficial obrigatoria.
 
-- [ ] **Step 1: Confirmar a regressao financeira literal**
+- [x] **Step 1: Confirmar a regressao financeira literal**
 
 Adicionar somente se a cobertura atual nao exercer o comportamento:
 
@@ -138,7 +138,7 @@ expect(free.shippingCostAmount).toBe(13.25);
 O teste deve usar `evaluateMlPriceScenario` com tarifa de venda constante de
 R$ 11,90 e preco R$ 70, verificando tambem lucro e margem.
 
-- [ ] **Step 2: Confirmar a obrigatoriedade**
+- [x] **Step 2: Confirmar a obrigatoriedade**
 
 Executar os testes que garantem que uma resposta com
 `mandatoryFreeShipping: true` promove a escolha efetiva e que o cenario pago
@@ -152,7 +152,7 @@ npx vitest run tests/ml-pricing-scenarios.test.ts tests/pricing-decision-table.t
 
 Expected: PASS. Alterar o componente somente se esse contrato falhar.
 
-- [ ] **Step 3: Verificar TypeScript e conjunto focado**
+- [x] **Step 3: Verificar TypeScript e conjunto focado**
 
 Run:
 
