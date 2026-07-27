@@ -7,12 +7,51 @@ export type BlingSalesChannel = {
   situacao: 1 | 2;
 };
 
+export type BlingProductStore = {
+  id: string;
+  codigo: string;
+  preco: number;
+  precoPromocional: number;
+  produto: { id: number };
+  loja: { id: number };
+  [key: string]: unknown;
+};
+
+export type ProductStoreLookup =
+  | { status: "missing" }
+  | { status: "ambiguous"; ids: string[] }
+  | { status: "found"; binding: BlingProductStore };
+
+export type UpdateProductStorePriceInput = {
+  projectId: string;
+  binding: BlingProductStore;
+  approvedPriceCents: number;
+};
+
+export type UpdatedProductStore = {
+  bindingId: string;
+  priceCents: number;
+  promotionalPriceCents: 0;
+};
+
 type BlingSalesChannelResponse = {
   data?: Array<{
     id: string | number;
     descricao: string;
     tipo: string;
     situacao: 1 | 2;
+  }>;
+};
+
+type BlingProductStoreResponse = {
+  data?: Array<{
+    id: string | number;
+    codigo: string;
+    preco: number;
+    precoPromocional: number;
+    produto: { id: number };
+    loja: { id: number };
+    [key: string]: unknown;
   }>;
 };
 
@@ -41,4 +80,83 @@ export async function listBlingSalesChannels(projectId: string): Promise<BlingSa
 
     if (page.length < PAGE_SIZE) return channels;
   }
+}
+
+export async function findBlingProductStore(
+  projectId: string,
+  productId: number,
+  storeId: number
+): Promise<ProductStoreLookup> {
+  const response = await blingFetch<BlingProductStoreResponse>(
+    "/produtos/lojas",
+    { query: { idProduto: productId, idLoja: storeId } },
+    projectId
+  );
+  if (!response.ok) {
+    throw new Error(
+      `Erro ao buscar vinculo produto-loja do Bling (HTTP ${response.status})`
+    );
+  }
+
+  const bindings = Array.isArray(response.body?.data)
+    ? response.body.data.map((item) => ({ ...item, id: String(item.id) }))
+    : [];
+
+  if (bindings.length === 0) return { status: "missing" };
+  if (bindings.length > 1) {
+    return {
+      status: "ambiguous",
+      ids: bindings.map((item) => item.id)
+    };
+  }
+  return { status: "found", binding: bindings[0] };
+}
+
+export async function updateBlingProductStorePrice(
+  input: UpdateProductStorePriceInput
+): Promise<UpdatedProductStore> {
+  const { projectId, binding, approvedPriceCents } = input;
+  const response = await blingFetch(
+    `/produtos/lojas/${encodeURIComponent(binding.id)}`,
+    {
+      method: "PUT",
+      body: {
+        ...binding,
+        preco: approvedPriceCents / 100,
+        precoPromocional: 0
+      }
+    },
+    projectId
+  );
+  if (!response.ok) {
+    throw new Error(
+      `Erro ao atualizar vinculo produto-loja do Bling (HTTP ${response.status})`
+    );
+  }
+
+  const verification = await findBlingProductStore(
+    projectId,
+    binding.produto.id,
+    binding.loja.id
+  );
+  if (
+    verification.status !== "found" ||
+    verification.binding.id !== binding.id ||
+    toCents(verification.binding.preco) !== approvedPriceCents ||
+    toCents(verification.binding.precoPromocional) !== 0
+  ) {
+    throw new Error(
+      `Nao foi possivel confirmar a atualizacao do vinculo produto-loja ${binding.id}`
+    );
+  }
+
+  return {
+    bindingId: binding.id,
+    priceCents: approvedPriceCents,
+    promotionalPriceCents: 0
+  };
+}
+
+function toCents(value: number): number {
+  return Math.round(value * 100);
 }
