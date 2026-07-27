@@ -114,6 +114,29 @@ describe("quoteOfficialMlScenario", () => {
     });
   });
 
+  it("aceita a cotacao unica retornada como objeto por listing_prices", async () => {
+    meliFetch
+      .mockResolvedValueOnce(shippingResponse())
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        body: {
+          listing_type_id: "gold_special",
+          sale_fee_amount: 4.31,
+          sale_fee_details: { percentage_fee: 12, fixed_fee: 0 }
+        }
+      });
+
+    const result = await quoteOfficialMlScenario(baseInput);
+
+    expect(result).toMatchObject({
+      saleFeeAmount: 4.31,
+      percentageFee: 12,
+      fixedFeeAmount: 0,
+      missingContext: null
+    });
+  });
+
   it("usa o valor promovido para frete gratis e o custo de lista para frete pago", async () => {
     meliFetch
       .mockResolvedValueOnce(shippingResponse())

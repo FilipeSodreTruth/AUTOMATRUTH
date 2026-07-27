@@ -194,7 +194,11 @@ export async function quoteOfficialMlScenario(
       try {
         const response = await meliFetch(feePath, { query: feeQuery });
         if (response.ok) {
-          const rows = Array.isArray(response.body) ? response.body : [];
+          const rows = Array.isArray(response.body)
+            ? response.body
+            : response.body && typeof response.body === "object"
+              ? [response.body]
+              : [];
           const row = rows.find(
             (candidate) => candidate?.listing_type_id === input.listingTypeId
           );
