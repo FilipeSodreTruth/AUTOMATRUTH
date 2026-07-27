@@ -1,5 +1,6 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import {
+  commitSimulationFailure,
   commissionAmount,
   filterPricingDecisions,
   findScenario,
@@ -7,13 +8,20 @@ import {
   officialBuyerFreeShippingChoice,
   scenarioMetadataPresentation,
   scenarioRequiresFreeShipping,
+  scheduleSimulationRequest,
   settleSimulationLoading,
+  simulationQuoteKey,
+  simulationQuotePresentation,
   selectSimulatorScenario,
   startSimulationRequest,
   commitSimulationResponse,
   unavailableScenarioMessage,
   type PricingDecisionResult
 } from "@/components/PricingDecisionTable";
+
+afterEach(() => {
+  vi.useRealTimers();
+});
 
 const readyResult = {
   id: "ready",
@@ -242,6 +250,80 @@ describe("startSimulationRequest", () => {
 
     expect(scenarios).toEqual(["persistido"]);
     expect(loading).toBe(false);
+  });
+});
+
+describe("ProductSimulator quote lifecycle", () => {
+  it("marca a nova combinacao como atualizando durante o debounce e nao exibe a cotacao anterior", () => {
+    vi.useFakeTimers();
+    const requestQuote = vi.fn();
+    const previousScenarios = [{
+      listingTypeId: "gold_special",
+      buyerFreeShipping: false,
+      suggestedPrice: 150
+    }];
+    const previousKey = simulationQuoteKey(150, "gold_special", false);
+    const next = simulationQuotePresentation({
+      requestedKey: simulationQuoteKey(175, "gold_special", false),
+      quoteKey: previousKey,
+      status: "ready",
+      error: null,
+      scenarios: previousScenarios
+    });
+
+    const cancel = scheduleSimulationRequest(requestQuote);
+
+    expect(next).toMatchObject({
+      status: "updating",
+      error: null,
+      scenarios: []
+    });
+    expect(requestQuote).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(549);
+    expect(requestQuote).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(1);
+    expect(requestQuote).toHaveBeenCalledTimes(1);
+    cancel();
+  });
+
+  it("mantem a falha da requisicao atual e ignora uma rejeicao antiga que chega depois", async () => {
+    const generation = { current: 0 };
+    const older = startSimulationRequest(generation, 150);
+    const current = startSimulationRequest(generation, 175);
+    let quote: {
+      key: string;
+      status: "ready" | "unavailable";
+      error: string | null;
+      scenarios: string[];
+    } = {
+      key: simulationQuoteKey(150, "gold_special", false),
+      status: "ready",
+      error: null,
+      scenarios: ["cotacao-antiga"]
+    };
+
+    commitSimulationFailure(
+      generation,
+      current.requestId,
+      simulationQuoteKey(175, "gold_special", false),
+      "Falha ao atualizar a cotação oficial.",
+      (next) => { quote = next; }
+    );
+    await Promise.resolve();
+    commitSimulationFailure(
+      generation,
+      older.requestId,
+      simulationQuoteKey(150, "gold_special", false),
+      "Falha antiga.",
+      (next) => { quote = next; }
+    );
+
+    expect(quote).toEqual({
+      key: simulationQuoteKey(175, "gold_special", false),
+      status: "unavailable",
+      error: "Falha ao atualizar a cotação oficial.",
+      scenarios: []
+    });
   });
 });
 

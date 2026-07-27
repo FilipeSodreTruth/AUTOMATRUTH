@@ -175,7 +175,10 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
             fixedFeeAmount: selectedScenario.fixedFeeAmount,
             shippingCostAmount: selectedScenario.shippingCostAmount,
             buyerFreeShipping: selectedScenario.buyerFreeShipping,
-            listingTypeId: selectedScenario.listingTypeId
+            listingTypeId: selectedScenario.listingTypeId,
+            rawMarketplaceFee: selectedScenario.quoteMetadata,
+            error: null,
+            status: "ok" as const
           } : {
             ...result,
             suggestedPrice: null,
@@ -185,6 +188,7 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
             shippingCostAmount: null,
             buyerFreeShipping: selectedScenario?.buyerFreeShipping ?? false,
             listingTypeId: selectedScenario?.listingTypeId ?? selectedListingTypeId,
+            rawMarketplaceFee: selectedScenario?.quoteMetadata ?? result.rawMarketplaceFee,
             error: selectedScenario?.missingContext || "Cotação ML incompleta: não foi possível garantir a margem alvo.",
             status: "error" as const
           };
@@ -219,7 +223,7 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
               competitivenessStatus: result.competitivenessStatus,
               listingTypeId: persistedResult.listingTypeId,
               rawInput: result.rawInput,
-              rawMarketplaceFee: result.rawMarketplaceFee,
+              rawMarketplaceFee: persistedResult.rawMarketplaceFee,
               error: persistedResult.error,
               status: persistedResult.status,
               scenarios: {

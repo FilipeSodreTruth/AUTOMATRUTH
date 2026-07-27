@@ -175,5 +175,12 @@ describe("POST /api/projects/[id]/generate-ml-prices com engine real", () => {
     ]);
     expect(scenarios.every((scenario: any) => scenario.quoteConfidence === "official")).toBe(true);
     expect(scenarios.every((scenario: any) => scenario.quoteSource === "official_api")).toBe(true);
+    expect(pricingProductResultCreate.mock.calls[0][0].data).toMatchObject({
+      status: "ok",
+      error: null,
+      listingTypeId: "gold_special",
+      buyerFreeShipping: false,
+      rawMarketplaceFee: expect.stringContaining('"listingTypeId":"gold_special"')
+    });
   });
 });
