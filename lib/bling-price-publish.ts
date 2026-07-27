@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { Prisma } from "@prisma/client";
 import { findBlingProductStore } from "@/lib/bling-product-stores";
 import {
   loadApprovalState,
@@ -39,8 +40,14 @@ export type PreviewInput = {
 };
 
 type ApprovedSelection = {
+  id: string;
+  projectId: string;
+  marketplace: Marketplace;
   productReviewId: string;
   approvedPriceCents: number;
+  inputHash: string;
+  status: string;
+  updatedAt: Date;
 };
 
 type PreviewProduct = {
@@ -49,6 +56,9 @@ type PreviewProduct = {
   sku: string | null;
   blingProductId: string | null;
   relationType: string | null;
+  parentSku: string | null;
+  cost: number | null;
+  updatedAt: Date;
 };
 
 type DraftItem = PricePushPreviewItem & {
@@ -57,6 +67,8 @@ type DraftItem = PricePushPreviewItem & {
 };
 
 const PREVIEW_VALIDITY_MS = 10 * 60 * 1000;
+const CONFLICT_MESSAGE =
+  "Os dados mudaram durante a prévia. Refaça a prévia.";
 
 export class BlingPricePreviewError extends Error {
   constructor(
@@ -77,6 +89,7 @@ export async function createBlingPricePreview(
       400
     );
   }
+  const approvalIds = [...new Set(input.approvalIds)];
 
   const project = await prisma.project.findUnique({
     where: { id: input.projectId },
@@ -98,6 +111,14 @@ export async function createBlingPricePreview(
         projectId: input.projectId,
         marketplace: input.marketplace
       }
+    },
+    select: {
+      id: true,
+      projectId: true,
+      marketplace: true,
+      blingStoreId: true,
+      blingStoreName: true,
+      updatedAt: true
     }
   });
   const storeId = parseBlingId(config?.blingStoreId);
@@ -109,7 +130,7 @@ export async function createBlingPricePreview(
   }
 
   const approvals: ApprovedSelection[] = [];
-  for (const approvalId of input.approvalIds) {
+  for (const approvalId of approvalIds) {
     const state = await loadApprovalState(approvalId);
     if (state.status === "stale") {
       throw new BlingPricePreviewError(state.reason, 422);
@@ -122,6 +143,7 @@ export async function createBlingPricePreview(
     }
     const approval = state.approval;
     if (
+      approval.id !== approvalId ||
       approval.projectId !== input.projectId ||
       approval.marketplace !== input.marketplace
     ) {
@@ -140,15 +162,28 @@ export async function createBlingPricePreview(
         422
       );
     }
-    if (typeof approval.productReviewId !== "string") {
+    if (
+      typeof approval.id !== "string" ||
+      typeof approval.projectId !== "string" ||
+      typeof approval.productReviewId !== "string" ||
+      typeof approval.inputHash !== "string" ||
+      approval.status !== "approved" ||
+      !(approval.updatedAt instanceof Date)
+    ) {
       throw new BlingPricePreviewError(
-        "A aprovação não possui produto válido.",
+        "A aprovação não possui snapshot válido.",
         422
       );
     }
     approvals.push({
+      id: approval.id,
+      projectId: approval.projectId,
+      marketplace: input.marketplace,
       productReviewId: approval.productReviewId,
-      approvedPriceCents: approval.approvedPriceCents
+      approvedPriceCents: approval.approvedPriceCents,
+      inputHash: approval.inputHash,
+      status: approval.status,
+      updatedAt: approval.updatedAt
     });
   }
 
@@ -165,7 +200,10 @@ export async function createBlingPricePreview(
         projectId: true,
         sku: true,
         blingProductId: true,
-        relationType: true
+        relationType: true,
+        parentSku: true,
+        cost: true,
+        updatedAt: true
       }
     }) as PreviewProduct | null;
     if (
@@ -190,7 +228,10 @@ export async function createBlingPricePreview(
             projectId: true,
             sku: true,
             blingProductId: true,
-            relationType: true
+            relationType: true,
+            parentSku: true,
+            cost: true,
+            updatedAt: true
           },
           orderBy: { createdAt: "asc" }
         }) as PreviewProduct[]
@@ -217,37 +258,122 @@ export async function createBlingPricePreview(
     }
   }
 
-  const batch = await prisma.blingPricePushBatch.create({
-    data: {
-      projectId: input.projectId,
-      marketplace: input.marketplace,
-      blingStoreId: config.blingStoreId!,
-      blingStoreName: config.blingStoreName,
-      requestedById: input.requestedById,
-      status: "preview",
-      totalItems: items.length,
-      readyItems: items.filter((item) => item.status === "ready").length,
-      successItems: 0,
-      failedItems: 0,
-      previewedAt: now,
-      expiresAt,
-      items: {
-        create: items.map((item) => ({
-          id: item.id,
-          parentProductReviewId: item.parentProductReviewId,
-          productReviewId: item.productReviewId,
-          blingProductId: item.blingProductId,
-          blingProductStoreId: item.blingProductStoreId,
-          oldPriceCents: item.oldPriceCents,
-          oldPromotionalPriceCents: item.oldPromotionalPriceCents,
-          newPriceCents: item.newPriceCents,
-          newPromotionalPriceCents: item.newPromotionalPriceCents,
-          status: item.status,
-          errorMessage: item.message,
-          previewedAt: now
-        }))
+  const batch = await prisma.$transaction(async (tx) => {
+    const currentConfig = await tx.projectMarketplaceConfig.findUnique({
+      where: {
+        projectId_marketplace: {
+          projectId: input.projectId,
+          marketplace: input.marketplace
+        }
+      },
+      select: {
+        id: true,
+        projectId: true,
+        marketplace: true,
+        blingStoreId: true,
+        blingStoreName: true,
+        updatedAt: true
+      }
+    });
+    if (!sameConfig(config, currentConfig)) throw conflictError();
+
+    const currentApprovals =
+      await tx.marketplacePriceApproval.findMany({
+        where: { id: { in: approvals.map((approval) => approval.id) } },
+        select: {
+          id: true,
+          projectId: true,
+          productReviewId: true,
+          marketplace: true,
+          approvedPriceCents: true,
+          inputHash: true,
+          status: true,
+          updatedAt: true
+        }
+      });
+    if (!sameApprovals(approvals, currentApprovals)) {
+      throw conflictError();
+    }
+
+    for (const group of groups) {
+      const currentParent = await tx.productReview.findUnique({
+        where: { id: group.parent.id },
+        select: {
+          id: true,
+          projectId: true,
+          sku: true,
+          blingProductId: true,
+          relationType: true,
+          parentSku: true,
+          cost: true,
+          updatedAt: true
+        }
+      });
+      if (!sameParent(group.parent, currentParent)) {
+        throw conflictError();
+      }
+      const currentVariations = group.parent.sku
+        ? await tx.productReview.findMany({
+            where: {
+              projectId: input.projectId,
+              parentSku: group.parent.sku,
+              relationType: "variation"
+            },
+            select: {
+              id: true,
+              projectId: true,
+              sku: true,
+              blingProductId: true,
+              relationType: true,
+              parentSku: true,
+              cost: true,
+              updatedAt: true
+            },
+            orderBy: { createdAt: "asc" }
+          })
+        : [];
+      if (!sameVariations(group.products.slice(1), currentVariations)) {
+        throw conflictError();
       }
     }
+
+    return tx.blingPricePushBatch.create({
+      data: {
+        projectId: input.projectId,
+        marketplace: input.marketplace,
+        blingStoreId: config.blingStoreId!,
+        blingStoreName: config.blingStoreName,
+        requestedById: input.requestedById,
+        status: "preview",
+        totalItems: items.length,
+        readyItems: items.filter((item) => item.status === "ready").length,
+        successItems: 0,
+        failedItems: 0,
+        previewedAt: now,
+        expiresAt,
+        items: {
+          create: items.map((item) => ({
+            id: item.id,
+            parentProductReviewId: item.parentProductReviewId,
+            productReviewId: item.productReviewId,
+            blingProductId: item.blingProductId,
+            blingProductStoreId: item.blingProductStoreId,
+            oldPriceCents: item.oldPriceCents,
+            oldPromotionalPriceCents: item.oldPromotionalPriceCents,
+            newPriceCents: item.newPriceCents,
+            newPromotionalPriceCents: item.newPromotionalPriceCents,
+            status: item.status,
+            errorMessage: item.message,
+            previewedAt: now
+          }))
+        }
+      }
+    });
+  }, {
+    isolationLevel: Prisma.TransactionIsolationLevel.Serializable
+  }).catch((error: unknown) => {
+    if (isSerializableConflict(error)) throw conflictError();
+    throw error;
   });
 
   return {
@@ -351,4 +477,106 @@ function parseBlingId(value: string | null | undefined): number | null {
 
 function toCents(value: number): number {
   return Math.round(value * 100);
+}
+
+function sameConfig(
+  expected: {
+    id: string;
+    projectId: string;
+    marketplace: string;
+    blingStoreId: string | null;
+    blingStoreName: string | null;
+    updatedAt: Date;
+  },
+  current: typeof expected | null
+): boolean {
+  return current !== null &&
+    expected.id === current.id &&
+    expected.projectId === current.projectId &&
+    expected.marketplace === current.marketplace &&
+    expected.blingStoreId === current.blingStoreId &&
+    expected.blingStoreName === current.blingStoreName &&
+    sameDate(expected.updatedAt, current.updatedAt);
+}
+
+function sameApprovals(
+  expected: ApprovedSelection[],
+  current: Array<{
+    id: string;
+    projectId: string;
+    productReviewId: string;
+    marketplace: string;
+    approvedPriceCents: number;
+    inputHash: string;
+    status: string;
+    updatedAt: Date;
+  }>
+): boolean {
+  if (expected.length !== current.length) return false;
+  const currentById = new Map(current.map((approval) => [
+    approval.id,
+    approval
+  ]));
+  return expected.every((approval) => {
+    const candidate = currentById.get(approval.id);
+    return candidate !== undefined &&
+      approval.projectId === candidate.projectId &&
+      approval.productReviewId === candidate.productReviewId &&
+      approval.marketplace === candidate.marketplace &&
+      approval.approvedPriceCents === candidate.approvedPriceCents &&
+      approval.inputHash === candidate.inputHash &&
+      approval.status === candidate.status &&
+      sameDate(approval.updatedAt, candidate.updatedAt);
+  });
+}
+
+function sameParent(
+  expected: PreviewProduct,
+  current: PreviewProduct | null
+): boolean {
+  return current !== null &&
+    expected.id === current.id &&
+    expected.projectId === current.projectId &&
+    expected.sku === current.sku &&
+    expected.blingProductId === current.blingProductId &&
+    expected.relationType === current.relationType &&
+    expected.parentSku === current.parentSku &&
+    expected.cost === current.cost &&
+    sameDate(expected.updatedAt, current.updatedAt);
+}
+
+function sameVariations(
+  expected: PreviewProduct[],
+  current: PreviewProduct[]
+): boolean {
+  if (expected.length !== current.length) return false;
+  const currentById = new Map(current.map((variation) => [
+    variation.id,
+    variation
+  ]));
+  return expected.every((variation) => {
+    const candidate = currentById.get(variation.id);
+    return candidate !== undefined &&
+      variation.projectId === candidate.projectId &&
+      variation.sku === candidate.sku &&
+      variation.blingProductId === candidate.blingProductId &&
+      variation.relationType === candidate.relationType &&
+      variation.parentSku === candidate.parentSku &&
+      sameDate(variation.updatedAt, candidate.updatedAt);
+  });
+}
+
+function sameDate(left: Date, right: Date): boolean {
+  return left.getTime() === right.getTime();
+}
+
+function conflictError(): BlingPricePreviewError {
+  return new BlingPricePreviewError(CONFLICT_MESSAGE, 409);
+}
+
+function isSerializableConflict(error: unknown): boolean {
+  return typeof error === "object" &&
+    error !== null &&
+    "code" in error &&
+    error.code === "P2034";
 }

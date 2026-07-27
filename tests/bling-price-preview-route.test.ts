@@ -9,7 +9,12 @@ const {
   loadApprovalState,
   productFindMany,
   productFindUnique,
-  projectFindUnique
+  projectFindUnique,
+  transaction,
+  txApprovalFindMany,
+  txConfigFindUnique,
+  txProductFindMany,
+  txProductFindUnique
 } = vi.hoisted(() => ({
   batchCreate: vi.fn(),
   canAccessProject: vi.fn(),
@@ -19,7 +24,12 @@ const {
   loadApprovalState: vi.fn(),
   productFindMany: vi.fn(),
   productFindUnique: vi.fn(),
-  projectFindUnique: vi.fn()
+  projectFindUnique: vi.fn(),
+  transaction: vi.fn(),
+  txApprovalFindMany: vi.fn(),
+  txConfigFindUnique: vi.fn(),
+  txProductFindMany: vi.fn(),
+  txProductFindUnique: vi.fn()
 }));
 
 vi.mock("@/lib/session", () => ({ getSessionUser }));
@@ -43,7 +53,8 @@ vi.mock("@/lib/prisma", () => ({
       findUnique: productFindUnique,
       findMany: productFindMany
     },
-    blingPricePushBatch: { create: batchCreate }
+    blingPricePushBatch: { create: batchCreate },
+    $transaction: transaction
   }
 }));
 
@@ -54,6 +65,7 @@ import {
 } from "@/lib/bling-price-publish";
 
 const now = new Date("2026-07-27T15:00:00.000Z");
+const snapshotUpdatedAt = new Date("2026-07-27T14:55:00.000Z");
 const user = {
   id: "user-1",
   email: "user@example.com",
@@ -69,7 +81,10 @@ const parent = {
   projectId: "project-1",
   sku: "PAI-1",
   blingProductId: "100",
-  relationType: null
+  relationType: null,
+  parentSku: null,
+  cost: 50,
+  updatedAt: snapshotUpdatedAt
 };
 const variations = [
   {
@@ -77,16 +92,31 @@ const variations = [
     projectId: "project-1",
     sku: "VAR-1",
     blingProductId: "101",
-    relationType: "variation"
+    relationType: "variation",
+    parentSku: "PAI-1",
+    cost: 51,
+    updatedAt: snapshotUpdatedAt
   },
   {
     id: "variation-2",
     projectId: "project-1",
     sku: "VAR-2",
     blingProductId: "102",
-    relationType: "variation"
+    relationType: "variation",
+    parentSku: "PAI-1",
+    cost: 52,
+    updatedAt: snapshotUpdatedAt
   }
 ];
+
+const marketplaceConfig = {
+  id: "config-1",
+  projectId: "project-1",
+  marketplace: "shopee",
+  blingStoreId: "22",
+  blingStoreName: "Shopee",
+  updatedAt: snapshotUpdatedAt
+};
 
 function approvedState(
   patch: Record<string, unknown> = {}
@@ -102,6 +132,8 @@ function approvedState(
       pricingProductResultId: "result-1",
       pricingListingScenarioId: null,
       inputHash: "valid-hash",
+      status: "approved",
+      updatedAt: snapshotUpdatedAt,
       ...patch
     }
   };
@@ -164,16 +196,16 @@ beforeEach(() => {
   productFindMany.mockReset();
   productFindUnique.mockReset();
   projectFindUnique.mockReset();
+  transaction.mockReset();
+  txApprovalFindMany.mockReset();
+  txConfigFindUnique.mockReset();
+  txProductFindMany.mockReset();
+  txProductFindUnique.mockReset();
 
   getSessionUser.mockResolvedValue(user);
   canAccessProject.mockReturnValue(true);
   projectFindUnique.mockResolvedValue(project);
-  configFindUnique.mockResolvedValue({
-    projectId: "project-1",
-    marketplace: "shopee",
-    blingStoreId: "22",
-    blingStoreName: "Shopee"
-  });
+  configFindUnique.mockResolvedValue(marketplaceConfig);
   loadApprovalState.mockResolvedValue(approvedState());
   productFindUnique.mockResolvedValue(parent);
   productFindMany.mockResolvedValue(variations);
@@ -185,6 +217,23 @@ beforeEach(() => {
       id: "batch-1",
       expiresAt: data.expiresAt,
       items: data.items.create
+    })
+  );
+  txConfigFindUnique.mockResolvedValue(marketplaceConfig);
+  txApprovalFindMany.mockResolvedValue([approvedState().approval]);
+  txProductFindUnique.mockResolvedValue(parent);
+  txProductFindMany.mockResolvedValue(variations);
+  transaction.mockImplementation(
+    async (
+      callback: (tx: Record<string, any>) => Promise<unknown>
+    ) => callback({
+      projectMarketplaceConfig: { findUnique: txConfigFindUnique },
+      marketplacePriceApproval: { findMany: txApprovalFindMany },
+      productReview: {
+        findUnique: txProductFindUnique,
+        findMany: txProductFindMany
+      },
+      blingPricePushBatch: { create: batchCreate }
     })
   );
 });
@@ -199,6 +248,10 @@ describe("createBlingPricePreview", () => {
       ["project-1", 102, 22]
     ]);
     expect(batchCreate).toHaveBeenCalledOnce();
+    expect(transaction).toHaveBeenCalledWith(
+      expect.any(Function),
+      { isolationLevel: "Serializable" }
+    );
     const create = batchCreate.mock.calls[0][0];
     expect(create.data).toMatchObject({
       projectId: "project-1",
@@ -270,6 +323,23 @@ describe("createBlingPricePreview", () => {
     });
   });
 
+  it("deduplica approvalIds preservando a primeira ocorrencia", async () => {
+    const preview = await createBlingPricePreview(previewInput({
+      approvalIds: ["approval-1", "approval-1"]
+    }));
+
+    expect(loadApprovalState).toHaveBeenCalledTimes(1);
+    expect(loadApprovalState).toHaveBeenCalledWith("approval-1");
+    expect(findBlingProductStore).toHaveBeenCalledTimes(3);
+    expect(preview.items).toHaveLength(3);
+    expect(preview.items.map((item) => item.productReviewId)).toEqual([
+      "parent-1",
+      "variation-1",
+      "variation-2"
+    ]);
+    expect(batchCreate.mock.calls[0][0].data.totalItems).toBe(3);
+  });
+
   it("mantem missing_link individual sem impedir os itens validos", async () => {
     findBlingProductStore
       .mockResolvedValueOnce(binding(100))
@@ -298,10 +368,12 @@ describe("createBlingPricePreview", () => {
   });
 
   it("nao consulta o Bling para produto sem ID e registra missing_product_id", async () => {
-    productFindMany.mockResolvedValue([
+    const variationsWithMissingId = [
       variations[0],
       { ...variations[1], blingProductId: null }
-    ]);
+    ];
+    productFindMany.mockResolvedValue(variationsWithMissingId);
+    txProductFindMany.mockResolvedValue(variationsWithMissingId);
 
     const preview = await createBlingPricePreview(previewInput());
 
@@ -417,6 +489,71 @@ describe("createBlingPricePreview", () => {
     expect(productFindUnique).not.toHaveBeenCalled();
     expect(findBlingProductStore).not.toHaveBeenCalled();
     expect(batchCreate).not.toHaveBeenCalled();
+  });
+
+  it("aborta sem criar lote quando a aprovacao e revogada depois das consultas Bling", async () => {
+    txApprovalFindMany.mockResolvedValue([
+      { ...approvedState().approval, status: "revoked" }
+    ]);
+
+    await expect(
+      createBlingPricePreview(previewInput())
+    ).rejects.toMatchObject({
+      status: 409,
+      message: "Os dados mudaram durante a prévia. Refaça a prévia."
+    });
+    expect(findBlingProductStore).toHaveBeenCalledTimes(3);
+    expect(batchCreate).not.toHaveBeenCalled();
+  });
+
+  it("aborta sem criar lote quando a configuracao da loja muda depois das consultas Bling", async () => {
+    txConfigFindUnique.mockResolvedValue({
+      ...marketplaceConfig,
+      blingStoreId: "23",
+      updatedAt: new Date("2026-07-27T14:59:00.000Z")
+    });
+
+    await expect(
+      createBlingPricePreview(previewInput())
+    ).rejects.toMatchObject({ status: 409 });
+    expect(findBlingProductStore).toHaveBeenCalledTimes(3);
+    expect(batchCreate).not.toHaveBeenCalled();
+  });
+
+  it("aborta sem criar lote quando uma variacao e adicionada depois das consultas Bling", async () => {
+    txProductFindMany.mockResolvedValue([
+      ...variations,
+      {
+        id: "variation-3",
+        projectId: "project-1",
+        sku: "VAR-3",
+        blingProductId: "103",
+        relationType: "variation",
+        parentSku: "PAI-1",
+        cost: 53,
+        updatedAt: new Date("2026-07-27T14:59:00.000Z")
+      }
+    ]);
+
+    await expect(
+      createBlingPricePreview(previewInput())
+    ).rejects.toMatchObject({ status: 409 });
+    expect(findBlingProductStore).toHaveBeenCalledTimes(3);
+    expect(batchCreate).not.toHaveBeenCalled();
+  });
+
+  it("traduz conflito serializavel do Prisma para refazer a previa", async () => {
+    transaction.mockRejectedValue({
+      code: "P2034",
+      message: "Transaction failed due to a write conflict"
+    });
+
+    await expect(
+      createBlingPricePreview(previewInput())
+    ).rejects.toMatchObject({
+      status: 409,
+      message: "Os dados mudaram durante a prévia. Refaça a prévia."
+    });
   });
 });
 
