@@ -91,7 +91,12 @@ async function runCycle(): Promise<number> {
       ...(projectFilter ? { projectId: projectFilter } : {}),
     },
     include: {
-      candidates: true,
+      // So id/imageUrl/pictures: e o unico candidato usado (o da decisao) e so
+      // pra montar as referencias de imagem. candidates: true trazia rawData/
+      // attributes/pictures/matches/conflicts/warnings de TODOS os candidatos
+      // de TODOS os produtos aprovados a cada ciclo - grande o bastante pra
+      // estourar o statement_timeout do Postgres.
+      candidates: { select: { id: true, imageUrl: true, pictures: true } },
       decisions: { orderBy: { createdAt: "desc" }, take: 1 },
       aiGenerations: { orderBy: { createdAt: "desc" }, take: 1 },
       images: { select: { slot: true, status: true, updatedAt: true, rejectionReason: true } },
