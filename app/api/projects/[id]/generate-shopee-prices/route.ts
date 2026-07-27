@@ -134,19 +134,42 @@ function calculateProduct(
 
   const extraPercent = body.extraPercent ?? 0;
   const extraFixedFee = body.extraFixedFee ?? 0;
+  const costCents = moneyToCents(cost, "cost");
+  const currentPrice = product.price == null
+    ? null
+    : centsToMoney(moneyToCents(product.price, "currentPrice"));
+  const desiredMarginBps = percentToBasisPoints(
+    body.marginPercent,
+    "marginPercent"
+  );
+  const taxBps = percentToBasisPoints(
+    body.taxPercent,
+    "taxPercent"
+  );
+  const extraPercentBps = percentToBasisPoints(
+    extraPercent,
+    "extraPercent"
+  );
+  const extraFixedCents = moneyToCents(
+    extraFixedFee,
+    "extraFixedFee"
+  );
+  const normalizedCost = centsToMoney(costCents);
+  const normalizedMarginPercent = basisPointsToPercent(
+    desiredMarginBps
+  );
+  const normalizedTaxPercent = basisPointsToPercent(taxBps);
+  const normalizedExtraPercent = basisPointsToPercent(
+    extraPercentBps
+  );
+  const normalizedExtraFixedFee = centsToMoney(extraFixedCents);
   const scenario = findMinimumShopeePrice({
-    costCents: moneyToCents(cost, "cost"),
+    costCents,
     sellerType,
-    desiredMarginBps: percentToBasisPoints(
-      body.marginPercent,
-      "marginPercent"
-    ),
-    taxBps: percentToBasisPoints(body.taxPercent, "taxPercent"),
-    extraPercentBps: percentToBasisPoints(
-      extraPercent,
-      "extraPercent"
-    ),
-    extraFixedCents: moneyToCents(extraFixedFee, "extraFixedFee")
+    desiredMarginBps,
+    taxBps,
+    extraPercentBps,
+    extraFixedCents
   });
 
   return {
@@ -155,8 +178,8 @@ function calculateProduct(
       productReviewId: product.id,
       sku: product.sku,
       productName: product.originalName,
-      cost,
-      currentPrice: product.price,
+      cost: normalizedCost,
+      currentPrice,
       suggestedPrice: centsToMoney(scenario.priceCents),
       marketplaceFeePercent: basisPointsToPercent(
         scenario.fees.percentBps
@@ -169,17 +192,17 @@ function calculateProduct(
         scenario.sellerShippingCostCents
       ),
       buyerFreeShipping: false,
-      taxPercent: body.taxPercent,
-      extraFixedFee,
-      extraPercent,
-      desiredMarginPercent: body.marginPercent,
+      taxPercent: normalizedTaxPercent,
+      extraFixedFee: normalizedExtraFixedFee,
+      extraPercent: normalizedExtraPercent,
+      desiredMarginPercent: normalizedMarginPercent,
       rawInput: JSON.stringify({
-        cost,
-        currentPrice: product.price,
-        marginPercent: body.marginPercent,
-        taxPercent: body.taxPercent,
-        extraPercent,
-        extraFixedFee
+        cost: normalizedCost,
+        currentPrice,
+        marginPercent: normalizedMarginPercent,
+        taxPercent: normalizedTaxPercent,
+        extraPercent: normalizedExtraPercent,
+        extraFixedFee: normalizedExtraFixedFee
       }),
       rawMarketplaceFee: JSON.stringify(scenario.fees),
       status: "ok"

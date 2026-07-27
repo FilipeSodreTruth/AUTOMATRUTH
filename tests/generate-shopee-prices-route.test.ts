@@ -287,4 +287,55 @@ describe("POST /api/projects/[id]/generate-shopee-prices", () => {
     });
     consoleError.mockRestore();
   });
+
+  it("persiste custo e percentuais normalizados pelos inteiros usados no calculo", async () => {
+    vi.mocked(getSessionUser).mockResolvedValue(user as never);
+    vi.mocked(canAccessProject).mockReturnValue(true);
+    projectFindUnique.mockResolvedValue(project);
+    configFindUnique.mockResolvedValue({
+      projectId: "proj1",
+      marketplace: "shopee",
+      sellerType: "cnpj"
+    });
+    productFindMany.mockResolvedValue([{
+      ...parent,
+      price: 4.876,
+      rawSpreadsheetData: JSON.stringify({ Custo: 1.006 })
+    }]);
+    pricingRunCreate.mockResolvedValue({ id: "run1" });
+    pricingProductResultCreate.mockResolvedValue({ id: "result1" });
+    pricingRunUpdate.mockResolvedValue({});
+
+    await POST(request({
+      marginPercent: 1.236,
+      taxPercent: 2.345,
+      extraPercent: 3.456,
+      extraFixedFee: 0.105
+    }), {
+      params: Promise.resolve({ id: "proj1" })
+    });
+
+    expect(pricingProductResultCreate).toHaveBeenCalledWith({
+      data: expect.objectContaining({
+        cost: 1.01,
+        currentPrice: 4.88,
+        suggestedPrice: 4.92,
+        marketplaceFeePercent: 20,
+        marketplaceFeeAmount: 0.98,
+        fixedFeeAmount: 2.46,
+        taxPercent: 2.35,
+        extraPercent: 3.46,
+        extraFixedFee: 0.11,
+        desiredMarginPercent: 1.24,
+        rawInput: JSON.stringify({
+          cost: 1.01,
+          currentPrice: 4.88,
+          marginPercent: 1.24,
+          taxPercent: 2.35,
+          extraPercent: 3.46,
+          extraFixedFee: 0.11
+        })
+      })
+    });
+  });
 });
