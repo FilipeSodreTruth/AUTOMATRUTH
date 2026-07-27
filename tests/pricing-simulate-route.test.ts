@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-vi.mock("@/lib/session", () => ({ getSessionUser: vi.fn() }));
+vi.mock("@/lib/session", () => ({ getSessionUser: vi.fn(), isAdmin: vi.fn() }));
 vi.mock("@/lib/project-context", () => ({ canAccessProject: vi.fn() }));
 
 const { pricingResultFindUnique } = vi.hoisted(() => ({
@@ -19,7 +19,7 @@ vi.mock("@/lib/ml-pricing-scenarios", () => ({ evaluateMlPriceScenarios }));
 
 import { POST } from "@/app/api/pricing/results/[id]/simulate/route";
 import { canAccessProject } from "@/lib/project-context";
-import { getSessionUser } from "@/lib/session";
+import { getSessionUser, isAdmin } from "@/lib/session";
 
 const user = { id: "u1", role: "operador", email: "op@exemplo.com" };
 const project = { id: "proj1", ownerId: "u1" };
@@ -41,6 +41,7 @@ const savedResult = {
   },
   pricingRun: {
     sellerReputation: "amarelo",
+    userId: "u1",
     project
   }
 };
@@ -54,10 +55,12 @@ function request(body: unknown = { price: 35.9, buyerFreeShipping: true }) {
 
 beforeEach(() => {
   vi.mocked(getSessionUser).mockReset();
+  vi.mocked(isAdmin).mockReset();
   vi.mocked(canAccessProject).mockReset();
   pricingResultFindUnique.mockReset();
   evaluateMlPriceScenarios.mockReset();
   vi.mocked(getSessionUser).mockResolvedValue(user as never);
+  vi.mocked(isAdmin).mockReturnValue(false);
   vi.mocked(canAccessProject).mockReturnValue(true);
   pricingResultFindUnique.mockResolvedValue(savedResult);
   evaluateMlPriceScenarios.mockResolvedValue([]);
@@ -78,6 +81,60 @@ describe("POST /api/pricing/results/[id]/simulate", () => {
   it("retorna 404 quando o resultado nao existe ou o projeto nao e acessivel", async () => {
     pricingResultFindUnique.mockResolvedValue(savedResult);
     vi.mocked(canAccessProject).mockReturnValue(false);
+
+    const response = await POST(request(), {
+      params: Promise.resolve({ id: "result1" })
+    });
+
+    expect(response.status).toBe(404);
+    expect(evaluateMlPriceScenarios).not.toHaveBeenCalled();
+  });
+
+  it("permite ao dono simular uma rodada avulsa e executa a cotacao", async () => {
+    pricingResultFindUnique.mockResolvedValue({
+      ...savedResult,
+      pricingRun: {
+        ...savedResult.pricingRun,
+        project: null
+      }
+    });
+
+    const response = await POST(request(), {
+      params: Promise.resolve({ id: "result1" })
+    });
+
+    expect(response.status).toBe(200);
+    expect(evaluateMlPriceScenarios).toHaveBeenCalledOnce();
+  });
+
+  it("permite ao admin simular uma rodada avulsa de outro usuario", async () => {
+    pricingResultFindUnique.mockResolvedValue({
+      ...savedResult,
+      pricingRun: {
+        ...savedResult.pricingRun,
+        userId: "outro-usuario",
+        project: null
+      }
+    });
+    vi.mocked(isAdmin).mockReturnValue(true);
+
+    const response = await POST(request(), {
+      params: Promise.resolve({ id: "result1" })
+    });
+
+    expect(response.status).toBe(200);
+    expect(evaluateMlPriceScenarios).toHaveBeenCalledOnce();
+  });
+
+  it("oculta rodada avulsa de operador sem vinculo", async () => {
+    pricingResultFindUnique.mockResolvedValue({
+      ...savedResult,
+      pricingRun: {
+        ...savedResult.pricingRun,
+        userId: "outro-usuario",
+        project: null
+      }
+    });
 
     const response = await POST(request(), {
       params: Promise.resolve({ id: "result1" })
