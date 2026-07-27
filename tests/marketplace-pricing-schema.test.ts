@@ -13,6 +13,47 @@ function prismaBlock(kind: "model" | "enum", name: string): string {
   return match![1];
 }
 
+function expectForeignKeyDeleteAction(
+  sql: string,
+  constraint: string,
+  action: "CASCADE" | "SET NULL" | "RESTRICT"
+): void {
+  const statements = sql
+    .split(";")
+    .map((statement) => statement.trim())
+    .filter((statement) =>
+      statement.includes(`ADD CONSTRAINT "${constraint}"`)
+    );
+
+  expect(
+    statements,
+    `constraint ${constraint} deve ter um unico statement`
+  ).toHaveLength(1);
+  expect(statements[0]).toContain(`ON DELETE ${action}`);
+}
+
+it("rejeita acao de delecao errada mesmo quando a constraint seguinte usa a acao esperada", () => {
+  const misleadingSql = `
+ALTER TABLE "First"
+ADD CONSTRAINT "First_parentId_fkey"
+FOREIGN KEY ("parentId") REFERENCES "Parent"("id")
+ON DELETE SET NULL ON UPDATE CASCADE;
+
+ALTER TABLE "Second"
+ADD CONSTRAINT "Second_parentId_fkey"
+FOREIGN KEY ("parentId") REFERENCES "Parent"("id")
+ON DELETE CASCADE ON UPDATE CASCADE;
+`;
+
+  expect(() =>
+    expectForeignKeyDeleteAction(
+      misleadingSql,
+      "First_parentId_fkey",
+      "CASCADE"
+    )
+  ).toThrow();
+});
+
 it("persiste o contexto multicanal da rodada e a configuracao por projeto", () => {
   const config = prismaBlock("model", "ProjectMarketplaceConfig");
 
@@ -189,9 +230,7 @@ it("mantem a migration aditiva com tabelas, indices e acoes de FK corretas", () 
     "BlingPricePushBatch_projectId_fkey",
     "BlingPricePushItem_batchId_fkey",
   ]) {
-    expect(migration).toMatch(
-      new RegExp(`${constraint}"[\\s\\S]*?ON DELETE CASCADE`)
-    );
+    expectForeignKeyDeleteAction(migration, constraint, "CASCADE");
   }
   for (const constraint of [
     "MarketplacePriceApproval_pricingProductResultId_fkey",
@@ -200,12 +239,12 @@ it("mantem a migration aditiva com tabelas, indices e acoes de FK corretas", () 
     "BlingPricePushItem_parentProductReviewId_fkey",
     "BlingPricePushItem_productReviewId_fkey",
   ]) {
-    expect(migration).toMatch(
-      new RegExp(`${constraint}"[\\s\\S]*?ON DELETE SET NULL`)
-    );
+    expectForeignKeyDeleteAction(migration, constraint, "SET NULL");
   }
-  expect(migration).toMatch(
-    /MarketplacePriceApproval_approvedById_fkey"[\s\S]*?ON DELETE RESTRICT/
+  expectForeignKeyDeleteAction(
+    migration,
+    "MarketplacePriceApproval_approvedById_fkey",
+    "RESTRICT"
   );
 
   for (const column of [
