@@ -16,6 +16,10 @@ UPDATE "PricingListingScenario"
 SET "buyerShippingStatus" = 'unknown'
 WHERE "buyerShippingStatus" IS NULL;
 
+ALTER TABLE "PricingListingScenario"
+ALTER COLUMN "buyerShippingStatus" SET DEFAULT 'unknown',
+ALTER COLUMN "buyerShippingStatus" SET NOT NULL;
+
 DROP INDEX "PricingListingScenario_pricingProductResultId_listingTypeId_key";
 
 CREATE UNIQUE INDEX "PricingListingScenario_result_listing_shipping_key"

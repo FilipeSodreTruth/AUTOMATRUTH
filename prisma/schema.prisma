@@ -510,7 +510,7 @@ model PricingListingScenario {
   netMarginPercent       Float?
   logisticType           String?
   shippingMode           String?
-  buyerShippingStatus    String?
+  buyerShippingStatus    String               @default("unknown")
   sellerReputation       String?
   mandatoryFreeShipping  Boolean              @default(false)
   quoteSource            String?
@@ -525,7 +525,7 @@ model PricingListingScenario {
   createdAt              DateTime             @default(now())
   pricingProductResult   PricingProductResult @relation(fields: [pricingProductResultId], references: [id], onDelete: Cascade)
 
-  @@unique([pricingProductResultId, listingTypeId, buyerShippingStatus])
+  @@unique([pricingProductResultId, listingTypeId, buyerShippingStatus], map: "PricingListingScenario_result_listing_shipping_key")
   @@index([pricingProductResultId])
 }
 
