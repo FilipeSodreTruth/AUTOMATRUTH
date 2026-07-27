@@ -1,105 +1,354 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const { getMlConnectionStatus, meliFetchCached } = vi.hoisted(() => ({
-  getMlConnectionStatus: vi.fn(),
-  meliFetchCached: vi.fn()
+const { quoteOfficialMlScenario } = vi.hoisted(() => ({
+  quoteOfficialMlScenario: vi.fn()
 }));
-vi.mock("@/lib/meli-client", () => ({ getMlConnectionStatus, meliFetchCached }));
+vi.mock("@/lib/ml-official-pricing-quote", () => ({
+  quoteOfficialMlScenario
+}));
 
-import { calculateMlPricingScenario, evaluateMlPriceScenario, evaluateMlPriceScenarios, quoteMlPricingScenario } from "@/lib/ml-pricing-scenarios";
+import {
+  calculateMlPricingScenario,
+  evaluateMlPriceScenario,
+  evaluateMlPriceScenarios
+} from "@/lib/ml-pricing-scenarios";
 
-describe("quoteMlPricingScenario", () => {
+const dimensions = {
+  heightCm: 10,
+  widthCm: 20,
+  lengthCm: 30,
+  weightG: 500
+};
+
+function quote(overrides: Record<string, unknown> = {}) {
+  return {
+    listingTypeId: "gold_special",
+    buyerFreeShipping: false,
+    mandatoryFreeShipping: false,
+    saleFeeAmount: 20,
+    percentageFee: 10,
+    fixedFeeAmount: 0,
+    shippingCostAmount: 0,
+    billableWeightG: 500,
+    shippingDiscountRate: 0,
+    shippingDiscountType: "none",
+    shippingPromotedAmount: 0,
+    quoteSource: "official_api",
+    quotedAt: "2026-07-26T12:00:00.000Z",
+    missingContext: null,
+    quoteMetadata: JSON.stringify({ source: "fixture" }),
+    ...overrides
+  };
+}
+
+function base(overrides: Record<string, unknown> = {}) {
+  return {
+    categoryId: "MLB123",
+    listingTypeId: "gold_special",
+    price: 200,
+    cost: 100,
+    taxPercent: 6,
+    extraPercent: 2,
+    extraFixedFee: 3,
+    buyerFreeShipping: false,
+    dimensions,
+    sellerReputation: "verde",
+    ...overrides
+  };
+}
+
+describe("motor financeiro com cotacao oficial", () => {
   beforeEach(() => {
-    getMlConnectionStatus.mockReset();
-    meliFetchCached.mockReset();
+    quoteOfficialMlScenario.mockReset();
   });
 
-  it("usa sale_fee_amount e a tabela geral de frete para um cenario", async () => {
-    meliFetchCached
-      .mockResolvedValueOnce({ ok: true, status: 200, body: [{
-        listing_type_id: "gold_pro",
-        sale_fee_amount: 31.5,
-        sale_fee_details: { percentage_fee: 15, fixed_fee: 1.5 }
-      }] });
+  it("mudar frete altera recebivel lucro e margem quando a API altera o custo", async () => {
+    quoteOfficialMlScenario
+      .mockResolvedValueOnce(
+        quote({ shippingCostAmount: 6.65, buyerFreeShipping: false })
+      )
+      .mockResolvedValueOnce(
+        quote({ shippingCostAmount: 13.25, buyerFreeShipping: true })
+      );
 
-    const quote = await quoteMlPricingScenario({
+    const paid = await evaluateMlPriceScenario(
+      base({ buyerFreeShipping: false }) as never
+    );
+    const free = await evaluateMlPriceScenario(
+      base({ buyerFreeShipping: true }) as never
+    );
+
+    expect(paid.netReceivable! - free.netReceivable!).toBeCloseTo(6.6, 2);
+    expect(paid.netProfit).toBeGreaterThan(free.netProfit!);
+    expect(paid.netMarginPercent).toBeGreaterThan(free.netMarginPercent!);
+  });
+
+  it("preserva valores iguais quando a API devolve o mesmo custo", async () => {
+    quoteOfficialMlScenario.mockResolvedValue(
+      quote({ shippingCostAmount: 11.95 })
+    );
+
+    const paid = await evaluateMlPriceScenario(
+      base({ buyerFreeShipping: false }) as never
+    );
+    const free = await evaluateMlPriceScenario(
+      base({ buyerFreeShipping: true }) as never
+    );
+
+    expect(paid.shippingCostAmount).toBe(free.shippingCostAmount);
+    expect(paid.netReceivable).toBe(free.netReceivable);
+  });
+
+  it("cota Classico e Premium separadamente e usa suas taxas oficiais", async () => {
+    quoteOfficialMlScenario.mockImplementation(
+      async (input: { listingTypeId: "gold_special" | "gold_pro" }) =>
+        input.listingTypeId === "gold_special"
+          ? quote({ listingTypeId: "gold_special", saleFeeAmount: 20, shippingCostAmount: 10 })
+          : quote({ listingTypeId: "gold_pro", saleFeeAmount: 30, shippingCostAmount: 10 })
+    );
+
+    const scenarios = await evaluateMlPriceScenarios(
+      base({ taxPercent: 0, extraPercent: 0, extraFixedFee: 0 }) as never
+    );
+
+    expect(scenarios.map(({ listingTypeId, netProfit }) => ({ listingTypeId, netProfit })))
+      .toEqual([
+        { listingTypeId: "gold_special", netProfit: 70 },
+        { listingTypeId: "gold_pro", netProfit: 60 }
+      ]);
+  });
+
+  it("uma mudanca de preco gera uma nova cotacao oficial", async () => {
+    quoteOfficialMlScenario.mockImplementation(
+      async (input: { price: number }) =>
+        quote({ saleFeeAmount: input.price * 0.1, shippingCostAmount: 10 })
+    );
+
+    await evaluateMlPriceScenario(base({ price: 200 }) as never);
+    await evaluateMlPriceScenario(base({ price: 250 }) as never);
+
+    expect(quoteOfficialMlScenario).toHaveBeenNthCalledWith(
+      1,
+      expect.objectContaining({ price: 200, sellerReputation: "verde" })
+    );
+    expect(quoteOfficialMlScenario).toHaveBeenNthCalledWith(
+      2,
+      expect.objectContaining({ price: 250, sellerReputation: "verde" })
+    );
+  });
+
+  it("desconta imposto e extras somente do lucro", async () => {
+    quoteOfficialMlScenario.mockResolvedValue(
+      quote({ saleFeeAmount: 20, shippingCostAmount: 10 })
+    );
+
+    const withExpenses = await evaluateMlPriceScenario(base() as never);
+    const withoutExpenses = await evaluateMlPriceScenario(
+      base({ taxPercent: 0, extraPercent: 0, extraFixedFee: 0 }) as never
+    );
+
+    expect(withExpenses).toMatchObject({
+      netReceivable: 170,
+      taxAmount: 12,
+      extraFeeAmount: 7,
+      netProfit: 51,
+      netMarginPercent: 25.5
+    });
+    expect(withoutExpenses.netReceivable).toBe(170);
+    expect(withoutExpenses.netProfit).toBe(70);
+  });
+
+  it("nao soma novamente a taxa fixa ja incluida em sale_fee_amount", async () => {
+    quoteOfficialMlScenario.mockResolvedValue(
+      quote({
+        saleFeeAmount: 25,
+        percentageFee: 10,
+        fixedFeeAmount: 5,
+        shippingCostAmount: 10
+      })
+    );
+
+    const scenario = await evaluateMlPriceScenario(
+      base({ taxPercent: 0, extraPercent: 0, extraFixedFee: 0 }) as never
+    );
+
+    expect(scenario.netReceivable).toBe(165);
+    expect(scenario.netProfit).toBe(65);
+  });
+
+  it("marca como indisponivel o cenario pago que a API tornou gratuito obrigatorio", async () => {
+    quoteOfficialMlScenario.mockResolvedValue(
+      quote({
+        buyerFreeShipping: false,
+        mandatoryFreeShipping: true,
+        shippingCostAmount: 18.5,
+        shippingDiscountType: "mandatory"
+      })
+    );
+
+    const scenario = await evaluateMlPriceScenario(
+      base({ buyerFreeShipping: false }) as never
+    );
+
+    expect(scenario).toMatchObject({
+      mandatoryFreeShipping: true,
+      shippingCostAmount: 18.5,
+      quoteConfidence: "unavailable",
+      suggestedPrice: null,
+      taxAmount: null,
+      extraFeeAmount: null,
+      netReceivable: null,
+      netProfit: null,
+      netMarginPercent: null
+    });
+    expect(scenario.missingContext).toContain("frete grátis obrigatório");
+  });
+
+  it("nao chama a API nem inventa margem quando faltam dimensoes", async () => {
+    const scenario = await evaluateMlPriceScenario(
+      base({ dimensions: null, sellerReputation: "amarelo" }) as never
+    );
+
+    expect(quoteOfficialMlScenario).not.toHaveBeenCalled();
+    expect(scenario).toMatchObject({
+      quoteSource: "official_api",
+      quoteConfidence: "unavailable",
+      suggestedPrice: null,
+      saleFeeAmount: null,
+      shippingCostAmount: null,
+      netReceivable: null,
+      netProfit: null,
+      netMarginPercent: null
+    });
+    expect(scenario.missingContext).toContain("dimensões");
+    expect(JSON.parse(scenario.quoteMetadata).request).toMatchObject({
       categoryId: "MLB123",
       price: 200,
-      listingTypeId: "gold_pro",
-      buyerFreeShipping: true,
-      dimensions: { heightCm: 10, widthCm: 20, lengthCm: 30, weightG: 500 },
-      logistics: { mode: "me2", logisticType: "drop_off" }
+      sellerReputation: "amarelo",
+      dimensions: null
     });
-
-    expect(quote).toMatchObject({ saleFeeAmount: 31.5, shippingCostAmount: 23.65, quoteConfidence: "table" });
-    expect(meliFetchCached).toHaveBeenNthCalledWith(1, "/sites/MLB/listing_prices", expect.objectContaining({
-      query: expect.objectContaining({ category_id: "MLB123", price: 200, logistic_type: "drop_off", shipping_mode: "me2" })
-    }), expect.any(Number));
   });
 
-  it("nao inventa custo de frete quando faltam dimensoes", async () => {
-    getMlConnectionStatus.mockResolvedValue({ connected: true, mlUserId: "123" });
-    meliFetchCached.mockResolvedValueOnce({ ok: true, status: 200, body: [{ listing_type_id: "gold_special", sale_fee_amount: 20, sale_fee_details: { percentage_fee: 10, fixed_fee: 0 } }] });
-
-    const quote = await quoteMlPricingScenario({ categoryId: "MLB123", price: 200, listingTypeId: "gold_special", buyerFreeShipping: true, dimensions: null, logistics: { mode: "me2", logisticType: "drop_off" } });
-
-    expect(quote.shippingCostAmount).toBeNull();
-    expect(quote.quoteConfidence).toBe("partial");
-    expect(quote.missingContext).toContain("dimensões");
-  });
-
-  it("mantem o custo de envio do vendedor mesmo quando o comprador paga o frete", async () => {
-    meliFetchCached.mockResolvedValueOnce({ ok: true, status: 200, body: [{ listing_type_id: "gold_special", sale_fee_amount: 20, sale_fee_details: { percentage_fee: 10, fixed_fee: 0 } }] });
-
-    const quote = await quoteMlPricingScenario({ categoryId: "MLB123", price: 50, listingTypeId: "gold_special", buyerFreeShipping: false, dimensions: { heightCm: 1, widthCm: 2, lengthCm: 3, weightG: 500 }, logistics: { mode: "me2", logisticType: "drop_off" } });
-
-    expect(quote).toMatchObject({ shippingCostAmount: 7.85, quoteConfidence: "table" });
-  });
-
-  it("recalcula lucro para um preco digitado sem mudar o produto", async () => {
-    getMlConnectionStatus.mockResolvedValue({ connected: true, mlUserId: "123" });
-    meliFetchCached.mockResolvedValueOnce({ ok: true, status: 200, body: [{ listing_type_id: "gold_special", sale_fee_amount: 20, sale_fee_details: { percentage_fee: 10, fixed_fee: 0 } }] });
-    const scenario = await evaluateMlPriceScenario({ categoryId: "MLB123", listingTypeId: "gold_special", price: 200, cost: 100, taxPercent: 6, extraPercent: 2, extraFixedFee: 3, buyerFreeShipping: true, dimensions: { heightCm: 1, widthCm: 2, lengthCm: 3, weightG: 500 }, logistics: { mode: "me2", logisticType: "drop_off" } });
-    expect(scenario).toMatchObject({ netReceivable: 157.45, taxAmount: 12, extraFeeAmount: 7, netProfit: 38.45, netMarginPercent: 19.23 });
-  });
-
-  it("cota Classico e Premium com uma unica consulta de tabela de comissao", async () => {
-    meliFetchCached.mockResolvedValueOnce({ ok: true, status: 200, body: [
-      { listing_type_id: "gold_special", sale_fee_amount: 20, sale_fee_details: { percentage_fee: 10, fixed_fee: 0 } },
-      { listing_type_id: "gold_pro", sale_fee_amount: 30, sale_fee_details: { percentage_fee: 15, fixed_fee: 0 } }
-    ] });
-
-    const scenarios = await evaluateMlPriceScenarios({ categoryId: "MLB123", price: 200, cost: 100, taxPercent: 0, extraPercent: 0, extraFixedFee: 0, buyerFreeShipping: true, dimensions: { heightCm: 1, widthCm: 2, lengthCm: 3, weightG: 500 }, logistics: { mode: "me2", logisticType: "drop_off" } });
-
-    expect(scenarios).toHaveLength(2);
-    expect(scenarios.map((scenario) => scenario.netProfit)).toEqual([57.45, 47.45]);
-    expect(meliFetchCached).toHaveBeenCalledTimes(1);
-  });
-
-  it("nao devolve preco recomendado abaixo da margem alvo", async () => {
-    meliFetchCached.mockResolvedValue({ ok: true, status: 200, body: [{
-      listing_type_id: "gold_special",
-      sale_fee_amount: 1.67,
-      sale_fee_details: { percentage_fee: 12, fixed_fee: 0 }
-    }] });
+  it("repassa a reputacao em toda iteracao e converge abaixo de um centavo", async () => {
+    quoteOfficialMlScenario.mockImplementation(
+      async (input: { price: number; listingTypeId: string; buyerFreeShipping: boolean }) =>
+        quote({
+          listingTypeId: input.listingTypeId,
+          buyerFreeShipping: input.buyerFreeShipping,
+          saleFeeAmount: Number((input.price * 0.1).toFixed(2)),
+          shippingCostAmount: 10
+        })
+    );
 
     const scenario = await calculateMlPricingScenario({
-      categoryId: "MLB123",
-      listingTypeId: "gold_special",
-      initialPrice: 14.51,
-      cost: 6.96,
-      desiredMarginPercent: 20,
-      taxPercent: 0,
-      extraPercent: 0,
-      extraFixedFee: 0,
-      freeShippingPreference: "automatic",
-      dimensions: { heightCm: 1, widthCm: 2, lengthCm: 3, weightG: 500 },
-      logistics: { mode: "me2", logisticType: "drop_off" }
-    });
+      ...base({
+        sellerReputation: "laranja_vermelho",
+        taxPercent: 0,
+        extraPercent: 0,
+        extraFixedFee: 0,
+        buyerFreeShipping: true
+      }),
+      initialPrice: 200,
+      desiredMarginPercent: 20
+    } as never);
 
-    expect(scenario, JSON.stringify(scenario)).toMatchObject({ quoteConfidence: "table", missingContext: null });
+    expect(scenario).toMatchObject({
+      quoteConfidence: "official",
+      suggestedPrice: 157.15,
+      netMarginPercent: 20
+    });
+    expect(quoteOfficialMlScenario.mock.calls.length).toBeGreaterThan(1);
+    for (const [request] of quoteOfficialMlScenario.mock.calls) {
+      expect(request).toMatchObject({
+        sellerReputation: "laranja_vermelho",
+        buyerFreeShipping: true
+      });
+    }
+    const quotedPrices = quoteOfficialMlScenario.mock.calls.map(
+      ([request]) => request.price
+    );
+    expect(new Set(quotedPrices).size).toBeGreaterThan(1);
+    expect(quotedPrices.at(-1)).toBe(scenario.suggestedPrice);
+  });
+
+  it("nao recomenda o ponto arredondado quando ele fica abaixo da margem alvo", async () => {
+    quoteOfficialMlScenario.mockResolvedValue(
+      quote({ saleFeeAmount: 1.67, shippingCostAmount: 0 })
+    );
+
+    const scenario = await calculateMlPricingScenario({
+      ...base({
+        cost: 1.02,
+        taxPercent: 0,
+        extraPercent: 0,
+        extraFixedFee: 0
+      }),
+      initialPrice: 14.51,
+      desiredMarginPercent: 20
+    } as never);
+
     expect(scenario.suggestedPrice).not.toBeNull();
-    expect(scenario.suggestedPrice!).toBeGreaterThan(14.51);
-    expect(scenario.netMarginPercent!).toBeGreaterThanOrEqual(20);
+    expect(scenario.netMarginPercent).toBeGreaterThanOrEqual(20);
+  });
+
+  it("preserva fonte e diagnosticos sem criar margem quando a cotacao falha", async () => {
+    quoteOfficialMlScenario.mockResolvedValue(
+      quote({
+        saleFeeAmount: null,
+        shippingCostAmount: null,
+        billableWeightG: null,
+        quoteSource: "official_api_cache",
+        missingContext: "/sites/MLB/listing_prices: HTTP 503",
+        quoteMetadata: JSON.stringify({ request: { sellerReputation: "verde" } })
+      })
+    );
+
+    const scenario = await evaluateMlPriceScenario(base() as never);
+
+    expect(scenario).toMatchObject({
+      quoteSource: "official_api_cache",
+      quoteConfidence: "unavailable",
+      missingContext: "/sites/MLB/listing_prices: HTTP 503",
+      suggestedPrice: null,
+      netReceivable: null,
+      netProfit: null,
+      netMarginPercent: null
+    });
+    expect(JSON.parse(scenario.quoteMetadata)).toEqual({
+      request: { sellerReputation: "verde" }
+    });
+  });
+
+  it("encerra apos 10 iteracoes sem expor uma margem falsa", async () => {
+    quoteOfficialMlScenario.mockImplementation(
+      async (input: { price: number }) =>
+        quote({
+          saleFeeAmount: 20,
+          shippingCostAmount: input.price >= 200 ? 0 : 100
+        })
+    );
+
+    const scenario = await calculateMlPricingScenario({
+      ...base({
+        cost: 100,
+        taxPercent: 0,
+        extraPercent: 0,
+        extraFixedFee: 0
+      }),
+      initialPrice: 200,
+      desiredMarginPercent: 0
+    } as never);
+
+    expect(quoteOfficialMlScenario).toHaveBeenCalledTimes(10);
+    expect(scenario).toMatchObject({
+      quoteConfidence: "unavailable",
+      suggestedPrice: null,
+      taxAmount: null,
+      extraFeeAmount: null,
+      netReceivable: null,
+      netProfit: null,
+      netMarginPercent: null
+    });
+    expect(scenario.missingContext).toContain("10 iterações");
   });
 });
