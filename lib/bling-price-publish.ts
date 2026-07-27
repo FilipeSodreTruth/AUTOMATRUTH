@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { Prisma } from "@prisma/client";
 import {
+  BlingExternalError,
   findBlingProductStore,
   updateBlingProductStorePrice
 } from "@/lib/bling-product-stores";
@@ -64,7 +65,9 @@ export type PricePushResult = {
 };
 
 type PushResultItem = PricePushResult["items"][number] & {
-  externalError: boolean;
+  httpStatus: number | null;
+  globalUnavailable: boolean;
+  persistenceError: Error | null;
 };
 
 type ApprovedSelection = {
@@ -147,25 +150,7 @@ export async function executeBlingPricePush(
     throw pushConflict("A prévia expirou. Gere uma nova prévia.");
   }
 
-  const config = await prisma.projectMarketplaceConfig.findUnique({
-    where: {
-      projectId_marketplace: {
-        projectId: input.projectId,
-        marketplace: batch.marketplace
-      }
-    },
-    select: {
-      blingStoreId: true,
-      blingStoreName: true,
-      updatedAt: true
-    }
-  });
-  if (
-    !config ||
-    config.blingStoreId !== batch.blingStoreId ||
-    config.blingStoreName !== batch.blingStoreName ||
-    config.updatedAt.getTime() > batch.previewedAt.getTime()
-  ) {
+  if (!await pushConfigMatches(batch)) {
     throw pushConflict(
       "A configuração do canal mudou. Gere uma nova prévia."
     );
@@ -180,48 +165,113 @@ export async function executeBlingPricePush(
     },
     data: {
       status: "processing",
-      attemptedAt: now
+      attemptedAt: now,
+      requestedById: input.requestedById
     }
   });
   if (transition.count !== 1) {
     throw pushConflict("Este lote já foi iniciado ou expirou.");
   }
 
-  const storeId = parseBlingId(batch.blingStoreId);
-  if (storeId === null) {
-    return finishPushBatch(batch.id, batch.items.map((item) => ({
-      id: item.id,
-      status: "error" as const,
-      message: "ID da loja Bling inválido.",
-      externalError: false
-    })), now);
-  }
+  let results: PushResultItem[] | null = null;
+  try {
+    if (!await pushConfigMatches(batch)) {
+      results = await mapWithConcurrency(batch.items, 2, (item) =>
+        completePushItem(item.id, {
+          id: item.id,
+          status: "conflict",
+          message:
+            "A configuração do canal mudou depois do início do envio.",
+          httpStatus: null,
+          globalUnavailable: false
+        }, new Date())
+      );
+      const result = await finishPushBatch(batch.id, results, new Date());
+      throw new BlingPricePushError(
+        "A configuração do canal mudou. Gere uma nova prévia.",
+        409,
+        result
+      );
+    }
 
-  const results = await mapWithConcurrency(
-    batch.items,
-    2,
-    (item) => processPushItem({
-      projectId: input.projectId,
-      marketplace: batch.marketplace as Marketplace,
-      storeId,
-      item,
-      attemptedAt: now
-    })
-  );
-  const result = await finishPushBatch(batch.id, results, now);
-  const externalOutage =
-    results.length > 0 &&
-    results.every((item) =>
-      item.status === "error" && item.externalError
-    );
-  if (externalOutage) {
+    const storeId = parseBlingId(batch.blingStoreId);
+    if (storeId === null) {
+      results = await mapWithConcurrency(batch.items, 2, (item) =>
+        completePushItem(item.id, {
+          id: item.id,
+          status: "error",
+          message: "ID da loja Bling inválido.",
+          httpStatus: null,
+          globalUnavailable: false
+        }, new Date())
+      );
+    } else {
+      results = await mapWithConcurrency(
+        batch.items,
+        2,
+        (item) => processPushItem({
+          projectId: input.projectId,
+          marketplace: batch.marketplace as Marketplace,
+          storeId,
+          item
+        }).catch((error: unknown) =>
+          completePushItem(item.id, {
+            id: item.id,
+            status: "error",
+            message: errorMessage(
+              error,
+              "Erro inesperado ao processar o item."
+            ),
+            httpStatus: externalDetails(error).httpStatus,
+            globalUnavailable:
+              externalDetails(error).globalUnavailable
+          }, new Date())
+        )
+      );
+    }
+
+    const result = await finishPushBatch(batch.id, results, new Date());
+    if (results.some((item) => item.persistenceError !== null)) {
+      throw new BlingPricePushError(
+        "O lote foi processado, mas sua auditoria não pôde ser concluída.",
+        503,
+        result
+      );
+    }
+    const externalOutage =
+      results.length > 0 &&
+      results.every((item) =>
+        item.status === "error" && item.globalUnavailable
+      );
+    if (externalOutage) {
+      throw new BlingPricePushError(
+        "Bling indisponível para processar o lote.",
+        502,
+        result
+      );
+    }
+    return result;
+  } catch (error) {
+    if (error instanceof BlingPricePushError) throw error;
+    const recovery = results ??
+      batch.items.map((item) => ({
+        id: item.id,
+        status: item.status === "sent" ? "sent" as const : "error" as const,
+        message: item.status === "sent"
+          ? null
+          : errorMessage(error, "Falha inesperada no envio."),
+        httpStatus: null,
+        globalUnavailable: false,
+        persistenceError: null
+      }));
+    const result = buildPushResult(batch.id, "failed", recovery);
+    await bestEffortFailBatch(batch.id, recovery, new Date());
     throw new BlingPricePushError(
-      "Bling indisponível para processar o lote.",
-      502,
+      "Não foi possível concluir a auditoria do lote.",
+      503,
       result
     );
   }
-  return result;
 }
 
 export async function createBlingPricePreview(
@@ -740,84 +790,51 @@ async function processPushItem(input: {
     status: string;
     errorMessage: string | null;
   };
-  attemptedAt: Date;
 }): Promise<PushResultItem> {
   const { item } = input;
+  const attemptedAt = new Date();
   if (item.status === "sent") {
     return {
       id: item.id,
       status: "sent",
       message: null,
-      externalError: false
+      httpStatus: null,
+      globalUnavailable: false,
+      persistenceError: null
     };
-  }
-  if (item.status === "already_updated") {
-    return {
-      id: item.id,
-      status: "already_updated",
-      message: item.errorMessage,
-      externalError: false
-    };
-  }
-  if (
-    item.status === "missing_link" ||
-    item.status === "missing_product_id"
-  ) {
-    const result: PushResultItem = {
-      id: item.id,
-      status: "missing_link",
-      message: item.errorMessage ??
-        "Vínculo produto-loja não encontrado no Bling.",
-      externalError: false
-    };
-    await persistPushItem(item.id, result, input.attemptedAt);
-    return result;
-  }
-  if (item.status !== "ready") {
-    const result: PushResultItem = {
-      id: item.id,
-      status: "error",
-      message: item.errorMessage ?? "Item indisponível para envio.",
-      externalError: false
-    };
-    await persistPushItem(item.id, result, input.attemptedAt);
-    return result;
   }
 
   const productId = parseBlingId(item.blingProductId);
   if (!item.parentProductReviewId || productId === null) {
-    const result: PushResultItem = {
+    return completePushItem(item.id, {
       id: item.id,
       status: "missing_link",
       message: "Produto sem ID válido para publicação no Bling.",
-      externalError: false
-    };
-    await persistPushItem(item.id, result, input.attemptedAt);
-    return result;
-  }
-
-  const approval = await prisma.marketplacePriceApproval.findUnique({
-    where: {
-      projectId_productReviewId_marketplace: {
-        projectId: input.projectId,
-        productReviewId: item.parentProductReviewId,
-        marketplace: input.marketplace
-      }
-    },
-    select: { id: true }
-  });
-  if (!approval) {
-    const result: PushResultItem = {
-      id: item.id,
-      status: "error",
-      message: "Aprovação ausente ou revogada.",
-      externalError: false
-    };
-    await persistPushItem(item.id, result, input.attemptedAt);
-    return result;
+      httpStatus: null,
+      globalUnavailable: false
+    }, attemptedAt);
   }
 
   try {
+    const approval = await prisma.marketplacePriceApproval.findUnique({
+      where: {
+        projectId_productReviewId_marketplace: {
+          projectId: input.projectId,
+          productReviewId: item.parentProductReviewId,
+          marketplace: input.marketplace
+        }
+      },
+      select: { id: true }
+    });
+    if (!approval) {
+      return completePushItem(item.id, {
+        id: item.id,
+        status: "error",
+        message: "Aprovação ausente ou revogada.",
+        httpStatus: null,
+        globalUnavailable: false
+      }, attemptedAt);
+    }
     const state = await loadApprovalState(approval.id);
     if (
       state.status !== "approved" ||
@@ -827,26 +844,24 @@ async function processPushItem(input: {
       state.approval.approvedPriceCents !== item.newPriceCents ||
       state.approval.status !== "approved"
     ) {
-      const result: PushResultItem = {
+      return completePushItem(item.id, {
         id: item.id,
         status: "error",
         message: state.status === "stale"
           ? state.reason
           : "A aprovação não é mais válida para este item.",
-        externalError: false
-      };
-      await persistPushItem(item.id, result, input.attemptedAt);
-      return result;
+        httpStatus: null,
+        globalUnavailable: false
+      }, attemptedAt);
     }
   } catch (error) {
-    const result: PushResultItem = {
+    return completePushItem(item.id, {
       id: item.id,
       status: "error",
       message: errorMessage(error, "Não foi possível validar a aprovação."),
-      externalError: false
-    };
-    await persistPushItem(item.id, result, input.attemptedAt);
-    return result;
+      httpStatus: null,
+      globalUnavailable: false
+    }, attemptedAt);
   }
 
   let lookup;
@@ -857,38 +872,36 @@ async function processPushItem(input: {
       input.storeId
     );
   } catch (error) {
-    const result: PushResultItem = {
+    const details = externalDetails(error);
+    return completePushItem(item.id, {
       id: item.id,
       status: "error",
       message: errorMessage(
         error,
         "Erro ao consultar vínculo produto-loja no Bling."
       ),
-      externalError: true
-    };
-    await persistPushItem(item.id, result, input.attemptedAt);
-    return result;
+      httpStatus: details.httpStatus,
+      globalUnavailable: details.globalUnavailable
+    }, attemptedAt);
   }
 
   if (lookup.status === "missing") {
-    const result: PushResultItem = {
+    return completePushItem(item.id, {
       id: item.id,
       status: "missing_link",
       message: "Vínculo produto-loja não encontrado no Bling.",
-      externalError: false
-    };
-    await persistPushItem(item.id, result, input.attemptedAt);
-    return result;
+      httpStatus: null,
+      globalUnavailable: false
+    }, attemptedAt);
   }
   if (lookup.status === "ambiguous") {
-    const result: PushResultItem = {
+    return completePushItem(item.id, {
       id: item.id,
       status: "error",
       message: "Mais de um vínculo produto-loja encontrado no Bling.",
-      externalError: false
-    };
-    await persistPushItem(item.id, result, input.attemptedAt);
-    return result;
+      httpStatus: null,
+      globalUnavailable: false
+    }, attemptedAt);
   }
 
   const currentPriceCents = toCents(lookup.binding.preco);
@@ -899,33 +912,26 @@ async function processPushItem(input: {
     currentPriceCents === item.newPriceCents &&
     currentPromotionalPriceCents === 0
   ) {
-    const result: PushResultItem = {
+    return completePushItem(item.id, {
       id: item.id,
       status: "already_updated",
       message: null,
-      externalError: false
-    };
-    await persistPushItem(
-      item.id,
-      result,
-      input.attemptedAt,
-      input.attemptedAt
-    );
-    return result;
+      httpStatus: null,
+      globalUnavailable: false
+    }, attemptedAt, new Date());
   }
   if (
     lookup.binding.id !== item.blingProductStoreId ||
     currentPriceCents !== item.oldPriceCents ||
     currentPromotionalPriceCents !== item.oldPromotionalPriceCents
   ) {
-    const result: PushResultItem = {
+    return completePushItem(item.id, {
       id: item.id,
       status: "conflict",
       message: "O preço no Bling mudou desde a prévia.",
-      externalError: false
-    };
-    await persistPushItem(item.id, result, input.attemptedAt);
-    return result;
+      httpStatus: null,
+      globalUnavailable: false
+    }, attemptedAt);
   }
 
   try {
@@ -934,47 +940,78 @@ async function processPushItem(input: {
       binding: lookup.binding,
       approvedPriceCents: item.newPriceCents
     });
-    const result: PushResultItem = {
+    return completePushItem(item.id, {
       id: item.id,
       status: "sent",
       message: null,
-      externalError: false
-    };
-    await persistPushItem(
-      item.id,
-      result,
-      input.attemptedAt,
-      input.attemptedAt
-    );
-    return result;
+      httpStatus: null,
+      globalUnavailable: false
+    }, attemptedAt, new Date());
   } catch (error) {
-    const result: PushResultItem = {
+    const details = externalDetails(error);
+    return completePushItem(item.id, {
       id: item.id,
       status: "error",
       message: errorMessage(error, "Erro ao atualizar preço no Bling."),
-      externalError: true
-    };
-    await persistPushItem(item.id, result, input.attemptedAt);
-    return result;
+      httpStatus: details.httpStatus,
+      globalUnavailable: details.globalUnavailable
+    }, attemptedAt);
   }
 }
 
-async function persistPushItem(
+async function completePushItem(
   id: string,
-  result: PushResultItem,
+  result: Omit<PushResultItem, "persistenceError">,
   attemptedAt: Date,
   confirmedAt: Date | null = null
-): Promise<void> {
-  await prisma.blingPricePushItem.update({
-    where: { id },
-    data: {
-      status: result.status,
-      newPromotionalPriceCents: 0,
-      errorMessage: result.message,
-      attemptedAt,
-      confirmedAt
+): Promise<PushResultItem> {
+  try {
+    await prisma.blingPricePushItem.update({
+      where: { id },
+      data: {
+        status: result.status,
+        newPromotionalPriceCents: 0,
+        httpStatus: result.httpStatus,
+        errorMessage: result.message,
+        attemptedAt,
+        confirmedAt
+      }
+    });
+    return { ...result, persistenceError: null };
+  } catch (error) {
+    return {
+      ...result,
+      persistenceError: error instanceof Error
+        ? error
+        : new Error("Falha ao persistir auditoria do item.")
+    };
+  }
+}
+
+async function pushConfigMatches(batch: {
+  projectId: string;
+  marketplace: string;
+  blingStoreId: string;
+  blingStoreName: string | null;
+  previewedAt: Date;
+}): Promise<boolean> {
+  const config = await prisma.projectMarketplaceConfig.findUnique({
+    where: {
+      projectId_marketplace: {
+        projectId: batch.projectId,
+        marketplace: batch.marketplace
+      }
+    },
+    select: {
+      blingStoreId: true,
+      blingStoreName: true,
+      updatedAt: true
     }
   });
+  return config !== null &&
+    config.blingStoreId === batch.blingStoreId &&
+    config.blingStoreName === batch.blingStoreName &&
+    config.updatedAt.getTime() <= batch.previewedAt.getTime();
 }
 
 async function finishPushBatch(
@@ -1001,10 +1038,60 @@ async function finishPushBatch(
       confirmedAt
     }
   });
+  return buildPushResult(batchId, status, results);
+}
+
+function buildPushResult(
+  batchId: string,
+  status: PricePushResult["status"],
+  results: PushResultItem[]
+): PricePushResult {
   return {
     batchId,
     status,
-    items: results.map(({ externalError: _externalError, ...item }) => item)
+    items: results.map(({
+      httpStatus: _httpStatus,
+      globalUnavailable: _globalUnavailable,
+      persistenceError: _persistenceError,
+      ...item
+    }) => item)
+  };
+}
+
+async function bestEffortFailBatch(
+  batchId: string,
+  results: PushResultItem[],
+  confirmedAt: Date
+): Promise<void> {
+  const successItems = results.filter((item) =>
+    item.status === "sent" || item.status === "already_updated"
+  ).length;
+  try {
+    await prisma.blingPricePushBatch.update({
+      where: { id: batchId },
+      data: {
+        status: "failed",
+        successItems,
+        failedItems: results.length - successItems,
+        confirmedAt
+      }
+    });
+  } catch {
+    // O CAS já impede reenvio; a recuperação do banco pode exigir reconciliação.
+  }
+}
+
+function externalDetails(error: unknown): {
+  httpStatus: number | null;
+  globalUnavailable: boolean;
+} {
+  if (!(error instanceof BlingExternalError)) {
+    return { httpStatus: null, globalUnavailable: false };
+  }
+  return {
+    httpStatus: error.status,
+    globalUnavailable:
+      error.retryable && error.globalUnavailable
   };
 }
 

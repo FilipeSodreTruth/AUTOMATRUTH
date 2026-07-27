@@ -37,6 +37,37 @@ export type UpdatedProductStore = {
   promotionalPriceCents: 0;
 };
 
+export type BlingExternalOperation =
+  | "list_sales_channels"
+  | "find_product_store"
+  | "update_product_store"
+  | "confirm_product_store";
+
+export class BlingExternalError extends Error {
+  readonly status: number | null;
+  readonly operation: BlingExternalOperation;
+  readonly retryable: boolean;
+  readonly globalUnavailable: boolean;
+
+  constructor(input: {
+    message: string;
+    status: number | null;
+    operation: BlingExternalOperation;
+    retryable: boolean;
+    globalUnavailable: boolean;
+    cause?: unknown;
+  }) {
+    super(input.message, input.cause === undefined
+      ? undefined
+      : { cause: input.cause });
+    this.name = "BlingExternalError";
+    this.status = input.status;
+    this.operation = input.operation;
+    this.retryable = input.retryable;
+    this.globalUnavailable = input.globalUnavailable;
+  }
+}
+
 type BlingSalesChannelResponse = {
   data?: Array<{
     id: string | number;
@@ -73,7 +104,11 @@ export async function listBlingSalesChannels(projectId: string): Promise<BlingSa
       projectId
     );
     if (!response.ok) {
-      throw new Error(`Erro ao listar lojas do Bling (HTTP ${response.status})`);
+      throw externalHttpError(
+        "list_sales_channels",
+        response.status,
+        `Erro ao listar lojas do Bling (HTTP ${response.status})`
+      );
     }
 
     const page = Array.isArray(response.body?.data) ? response.body.data : [];
@@ -99,7 +134,9 @@ export async function findBlingProductStore(
     projectId
   );
   if (!response.ok) {
-    throw new Error(
+    throw externalHttpError(
+      "find_product_store",
+      response.status,
       `Erro ao buscar vinculo produto-loja do Bling (HTTP ${response.status})`
     );
   }
@@ -146,7 +183,9 @@ export async function updateBlingProductStorePrice(
     projectId
   );
   if (!response.ok) {
-    throw new Error(
+    throw externalHttpError(
+      "update_product_store",
+      response.status,
       `Erro ao atualizar vinculo produto-loja do Bling (HTTP ${response.status})`
     );
   }
@@ -162,9 +201,14 @@ export async function updateBlingProductStorePrice(
     toCents(verification.binding.preco) !== approvedPriceCents ||
     toCents(verification.binding.precoPromocional) !== 0
   ) {
-    throw new Error(
-      `Nao foi possivel confirmar a atualizacao do vinculo produto-loja ${binding.id}`
-    );
+    throw new BlingExternalError({
+      message:
+        `Nao foi possivel confirmar a atualizacao do vinculo produto-loja ${binding.id}`,
+      status: null,
+      operation: "confirm_product_store",
+      retryable: false,
+      globalUnavailable: false
+    });
   }
 
   return {
@@ -176,4 +220,21 @@ export async function updateBlingProductStorePrice(
 
 function toCents(value: number): number {
   return Math.round(value * 100);
+}
+
+function externalHttpError(
+  operation: BlingExternalOperation,
+  rawStatus: number,
+  message: string
+): BlingExternalError {
+  const status = rawStatus > 0 ? rawStatus : null;
+  const retryable =
+    status === null || status === 429 || status >= 500;
+  return new BlingExternalError({
+    message,
+    status,
+    operation,
+    retryable,
+    globalUnavailable: retryable
+  });
 }

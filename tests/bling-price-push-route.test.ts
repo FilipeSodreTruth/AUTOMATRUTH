@@ -12,7 +12,8 @@ const {
   itemUpdate,
   loadApprovalState,
   projectFindUnique,
-  updateBlingProductStorePrice
+  updateBlingProductStorePrice,
+  MockBlingExternalError
 } = vi.hoisted(() => ({
   approvalFindUnique: vi.fn(),
   batchFindUnique: vi.fn(),
@@ -25,7 +26,28 @@ const {
   itemUpdate: vi.fn(),
   loadApprovalState: vi.fn(),
   projectFindUnique: vi.fn(),
-  updateBlingProductStorePrice: vi.fn()
+  updateBlingProductStorePrice: vi.fn(),
+  MockBlingExternalError: class BlingExternalError extends Error {
+    readonly status: number | null;
+    readonly operation: string;
+    readonly retryable: boolean;
+    readonly globalUnavailable: boolean;
+
+    constructor(input: {
+      message: string;
+      status: number | null;
+      operation: string;
+      retryable: boolean;
+      globalUnavailable: boolean;
+    }) {
+      super(input.message);
+      this.name = "BlingExternalError";
+      this.status = input.status;
+      this.operation = input.operation;
+      this.retryable = input.retryable;
+      this.globalUnavailable = input.globalUnavailable;
+    }
+  }
 }));
 
 vi.mock("@/lib/session", () => ({ getSessionUser }));
@@ -36,6 +58,7 @@ vi.mock("@/lib/marketplace-pricing", async (importOriginal) => {
   return { ...original, loadApprovalState };
 });
 vi.mock("@/lib/bling-product-stores", () => ({
+  BlingExternalError: MockBlingExternalError,
   findBlingProductStore,
   updateBlingProductStorePrice
 }));
@@ -269,10 +292,42 @@ describe("executeBlingPricePush", () => {
       },
       data: {
         status: "processing",
-        attemptedAt: now
+        attemptedAt: now,
+        requestedById: "user-1"
       }
     });
     expect(updateBlingProductStorePrice).not.toHaveBeenCalled();
+  });
+
+  it("aborta e finaliza sem chamadas externas se a loja mudar logo depois do CAS", async () => {
+    configFindUnique
+      .mockResolvedValueOnce({
+        blingStoreId: "22",
+        blingStoreName: "Shopee",
+        updatedAt: previewedAt
+      })
+      .mockResolvedValueOnce({
+        blingStoreId: "99",
+        blingStoreName: "Outra loja",
+        updatedAt: new Date("2026-07-27T16:00:00Z")
+      });
+
+    await expect(executeBlingPricePush(executeInput())).rejects.toMatchObject({
+      status: 409,
+      result: { status: "failed" }
+    });
+    expect(batchUpdateMany).toHaveBeenCalledOnce();
+    expect(findBlingProductStore).not.toHaveBeenCalled();
+    expect(updateBlingProductStorePrice).not.toHaveBeenCalled();
+    expect(batchUpdate).toHaveBeenLastCalledWith({
+      where: { id: "batch-1" },
+      data: {
+        status: "failed",
+        successItems: 0,
+        failedItems: 3,
+        confirmedAt: now
+      }
+    });
   });
 
   it("marca conflito sem PUT quando preco normal ou promocional divergiu do snapshot", async () => {
@@ -313,6 +368,50 @@ describe("executeBlingPricePush", () => {
     ]);
     expect(updateBlingProductStorePrice).toHaveBeenCalledTimes(2);
     expect(result.status).toBe("partial");
+  });
+
+  it("não confia em already_updated da prévia e revalida aprovação e vínculo", async () => {
+    batchFindUnique.mockResolvedValue(batch({
+      items: [
+        pushItem("item-1", 100, {
+          status: "already_updated",
+          oldPriceCents: 9_490,
+          oldPromotionalPriceCents: 0
+        })
+      ]
+    }));
+    loadApprovalState.mockResolvedValueOnce({
+      status: "stale",
+      reason: "Os dados usados na aprovação mudaram."
+    });
+
+    const stale = await executeBlingPricePush(executeInput());
+    expect(stale.items).toEqual([expect.objectContaining({ status: "error" })]);
+    expect(loadApprovalState).toHaveBeenCalledOnce();
+    expect(findBlingProductStore).not.toHaveBeenCalled();
+    expect(updateBlingProductStorePrice).not.toHaveBeenCalled();
+
+    batchFindUnique.mockResolvedValue(batch({
+      items: [
+        pushItem("item-1", 100, {
+          status: "already_updated",
+          oldPriceCents: 9_490,
+          oldPromotionalPriceCents: 0
+        })
+      ]
+    }));
+    batchUpdateMany.mockResolvedValueOnce({ count: 1 });
+    loadApprovalState.mockResolvedValueOnce(approvedState());
+    findBlingProductStore.mockResolvedValueOnce(binding(100, {
+      preco: 95,
+      precoPromocional: 0
+    }));
+
+    const changed = await executeBlingPricePush(executeInput());
+    expect(changed.items).toEqual([
+      expect.objectContaining({ status: "conflict" })
+    ]);
+    expect(updateBlingProductStorePrice).not.toHaveBeenCalled();
   });
 
   it("publica pai e variacoes com concorrencia maxima dois e promocional sempre zero", async () => {
@@ -364,7 +463,11 @@ describe("executeBlingPricePush", () => {
     batchFindUnique.mockResolvedValue(batch({
       items: [
         pushItem("item-1", 100, { status: "sent" }),
-        pushItem("item-2", 101)
+        pushItem("item-2", 101, {
+          status: "already_updated",
+          oldPriceCents: 9_490,
+          oldPromotionalPriceCents: 0
+        })
       ]
     }));
     findBlingProductStore.mockResolvedValueOnce(binding(101, {
@@ -378,7 +481,77 @@ describe("executeBlingPricePush", () => {
       "sent",
       "already_updated"
     ]);
+    expect(loadApprovalState).toHaveBeenCalledOnce();
+    expect(findBlingProductStore).toHaveBeenCalledOnce();
     expect(updateBlingProductStorePrice).not.toHaveBeenCalled();
+  });
+
+  it("contém exceção inesperada ao buscar aprovação e finaliza o lote", async () => {
+    batchFindUnique.mockResolvedValue(batch({
+      items: [pushItem("item-1", 100)]
+    }));
+    approvalFindUnique.mockRejectedValueOnce(new Error("database down"));
+
+    const result = await executeBlingPricePush(executeInput());
+
+    expect(result).toMatchObject({
+      status: "failed",
+      items: [{ status: "error", message: "database down" }]
+    });
+    expect(updateBlingProductStorePrice).not.toHaveBeenCalled();
+    expect(batchUpdate).toHaveBeenLastCalledWith({
+      where: { id: "batch-1" },
+      data: {
+        status: "failed",
+        successItems: 0,
+        failedItems: 1,
+        confirmedAt: now
+      }
+    });
+  });
+
+  it("finaliza best-effort e retorna falha retryable se a auditoria do item falhar", async () => {
+    batchFindUnique.mockResolvedValue(batch({
+      items: [pushItem("item-1", 100)]
+    }));
+    itemUpdate.mockRejectedValueOnce(new Error("audit database down"));
+
+    await expect(executeBlingPricePush(executeInput())).rejects.toMatchObject({
+      status: 503,
+      result: {
+        items: [{ status: "sent" }]
+      }
+    });
+    expect(updateBlingProductStorePrice).toHaveBeenCalledOnce();
+    expect(batchUpdate).toHaveBeenLastCalledWith({
+      where: { id: "batch-1" },
+      data: expect.objectContaining({ status: "success" })
+    });
+  });
+
+  it("registra horários reais por item em vez do horário único do lote", async () => {
+    batchFindUnique.mockResolvedValue(batch({
+      items: [pushItem("item-1", 100)]
+    }));
+    const confirmed = new Date("2026-07-27T16:00:03.000Z");
+    updateBlingProductStorePrice.mockImplementationOnce(async () => {
+      vi.setSystemTime(confirmed);
+      return {
+        bindingId: "binding-100",
+        priceCents: 9_490,
+        promotionalPriceCents: 0
+      };
+    });
+
+    await executeBlingPricePush(executeInput());
+
+    expect(itemUpdate).toHaveBeenCalledWith({
+      where: { id: "item-1" },
+      data: expect.objectContaining({
+        attemptedAt: now,
+        confirmedAt: confirmed
+      })
+    });
   });
 
   it("isola falha individual, persiste cada resultado e finaliza lote parcial", async () => {
@@ -425,7 +598,7 @@ describe("executeBlingPricePush", () => {
         pushItem("item-2", 101)
       ]
     }));
-    findBlingProductStore.mockResolvedValueOnce({ status: "missing" });
+    findBlingProductStore.mockResolvedValue({ status: "missing" });
 
     const result = await executeBlingPricePush(executeInput());
 
@@ -478,7 +651,13 @@ describe("POST /api/projects/:id/bling-prices/push", () => {
 
   it("retorna 502 somente quando nenhum item pode ser processado por indisponibilidade externa global", async () => {
     findBlingProductStore.mockRejectedValue(
-      new Error("Erro ao buscar vinculo produto-loja do Bling (HTTP 503)")
+      new MockBlingExternalError({
+        message: "Erro ao buscar vinculo produto-loja do Bling (HTTP 503)",
+        status: 503,
+        operation: "find_product_store",
+        retryable: true,
+        globalUnavailable: true
+      })
     );
 
     const response = await POST(
@@ -497,6 +676,94 @@ describe("POST /api/projects/:id/bling-prices/push", () => {
           { status: "error" }
         ]
       }
+    });
+  });
+
+  it.each([400, 401, 404])(
+    "não converte HTTP %i do Bling em indisponibilidade global",
+    async (status) => {
+      batchFindUnique.mockResolvedValue(batch({
+        items: [pushItem("item-1", 100)]
+      }));
+      findBlingProductStore.mockRejectedValueOnce(
+        new MockBlingExternalError({
+          message: `Bling HTTP ${status}`,
+          status,
+          operation: "find_product_store",
+          retryable: false,
+          globalUnavailable: false
+        })
+      );
+
+      const response = await POST(
+        postRequest({ batchId: "batch-1" }),
+        routeContext
+      );
+
+      expect(response.status).toBe(200);
+      expect(itemUpdate).toHaveBeenCalledWith({
+        where: { id: "item-1" },
+        data: expect.objectContaining({ httpStatus: status })
+      });
+    }
+  );
+
+  it.each([
+    [null, "network"],
+    [429, "rate limit"],
+    [500, "server error"]
+  ])(
+    "retorna 502 para indisponibilidade global retryable %s (%s)",
+    async (status, label) => {
+      batchFindUnique.mockResolvedValue(batch({
+        items: [pushItem("item-1", 100)]
+      }));
+      findBlingProductStore.mockRejectedValueOnce(
+        new MockBlingExternalError({
+          message: String(label),
+          status,
+          operation: "find_product_store",
+          retryable: true,
+          globalUnavailable: true
+        })
+      );
+
+      const response = await POST(
+        postRequest({ batchId: "batch-1" }),
+        routeContext
+      );
+
+      expect(response.status).toBe(502);
+      expect(itemUpdate).toHaveBeenCalledWith({
+        where: { id: "item-1" },
+        data: expect.objectContaining({ httpStatus: status })
+      });
+    }
+  );
+
+  it("não converte falha de confirmação em indisponibilidade global", async () => {
+    batchFindUnique.mockResolvedValue(batch({
+      items: [pushItem("item-1", 100)]
+    }));
+    updateBlingProductStorePrice.mockRejectedValueOnce(
+      new MockBlingExternalError({
+        message: "Não foi possível confirmar",
+        status: null,
+        operation: "confirm_product_store",
+        retryable: false,
+        globalUnavailable: false
+      })
+    );
+
+    const response = await POST(
+      postRequest({ batchId: "batch-1" }),
+      routeContext
+    );
+
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({
+      ok: true,
+      result: { status: "failed" }
     });
   });
 

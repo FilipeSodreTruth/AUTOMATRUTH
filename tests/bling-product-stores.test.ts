@@ -4,6 +4,7 @@ const { blingFetch } = vi.hoisted(() => ({ blingFetch: vi.fn() }));
 vi.mock("@/lib/bling-client", () => ({ blingFetch }));
 
 import {
+  BlingExternalError,
   findBlingProductStore,
   updateBlingProductStorePrice,
   type BlingProductStore
@@ -84,7 +85,49 @@ describe("findBlingProductStore", () => {
     });
 
     await expect(findBlingProductStore("project-1", 11, 22))
-      .rejects.toThrow("Erro ao buscar vinculo produto-loja do Bling (HTTP 503)");
+      .rejects.toMatchObject({
+        name: "BlingExternalError",
+        status: 503,
+        operation: "find_product_store",
+        retryable: true,
+        globalUnavailable: true
+      });
+  });
+
+  it.each([
+    [400, false, false],
+    [401, false, false],
+    [404, false, false],
+    [429, true, true],
+    [500, true, true]
+  ])(
+    "classifica HTTP %i com retryable=%s e global=%s",
+    async (status, retryable, globalUnavailable) => {
+      blingFetch.mockResolvedValue({ ok: false, status, body: {} });
+
+      await expect(findBlingProductStore("project-1", 11, 22))
+        .rejects.toMatchObject({
+          status,
+          operation: "find_product_store",
+          retryable,
+          globalUnavailable
+        });
+    }
+  );
+
+  it("classifica falha de rede status zero como indisponibilidade global", async () => {
+    blingFetch.mockResolvedValue({
+      ok: false,
+      status: 0,
+      body: { error: "network down" }
+    });
+
+    await expect(findBlingProductStore("project-1", 11, 22))
+      .rejects.toMatchObject({
+        status: null,
+        retryable: true,
+        globalUnavailable: true
+      });
   });
 });
 
@@ -163,6 +206,26 @@ describe("updateBlingProductStorePrice", () => {
     expect(blingFetch.mock.calls[0][1].method).toBe("PUT");
   });
 
+  it("tipa falha HTTP de atualização com operação e status", async () => {
+    blingFetch.mockResolvedValue({
+      ok: false,
+      status: 400,
+      body: {}
+    });
+
+    await expect(updateBlingProductStorePrice({
+      projectId: "project-1",
+      binding,
+      approvedPriceCents: 9_490
+    })).rejects.toMatchObject({
+      name: "BlingExternalError",
+      status: 400,
+      operation: "update_product_store",
+      retryable: false,
+      globalUnavailable: false
+    });
+  });
+
   it.each([
     {
       name: "vinculo ausente",
@@ -209,6 +272,14 @@ describe("updateBlingProductStorePrice", () => {
       projectId: "project-1",
       binding,
       approvedPriceCents: 9_490
-    })).rejects.toThrow(/Nao foi possivel confirmar/);
+    })).rejects.toMatchObject({
+      name: "BlingExternalError",
+      status: null,
+      operation: "confirm_product_store",
+      retryable: false,
+      globalUnavailable: false
+    });
   });
 });
+
+void BlingExternalError;
