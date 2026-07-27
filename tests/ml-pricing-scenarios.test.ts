@@ -291,6 +291,75 @@ describe("motor financeiro com cotacao oficial", () => {
     expect(scenario.netMarginPercent).toBeGreaterThanOrEqual(20);
   });
 
+  it("compara a margem bruta antes de aceitar o percentual exibido arredondado", async () => {
+    quoteOfficialMlScenario.mockResolvedValue(
+      quote({ saleFeeAmount: 0, shippingCostAmount: 0 })
+    );
+
+    const scenario = await calculateMlPricingScenario({
+      ...base({
+        cost: 79.98,
+        taxPercent: 0,
+        extraPercent: 0,
+        extraFixedFee: 0
+      }),
+      initialPrice: 99.97,
+      desiredMarginPercent: 20
+    } as never);
+
+    expect(scenario).toMatchObject({
+      suggestedPrice: 99.98,
+      netProfit: 20,
+      netMarginPercent: 20
+    });
+    expect(scenario.netProfit! * 100).toBeGreaterThanOrEqual(
+      scenario.suggestedPrice! * 20
+    );
+  });
+
+  it("nao cota nem calcula margem ao avaliar uma categoria em branco", async () => {
+    quoteOfficialMlScenario.mockResolvedValue(
+      quote({ saleFeeAmount: 0, shippingCostAmount: 0 })
+    );
+
+    const scenario = await evaluateMlPriceScenario(
+      base({ categoryId: " \t " }) as never
+    );
+
+    expect(quoteOfficialMlScenario).not.toHaveBeenCalled();
+    expect(scenario).toMatchObject({
+      quoteConfidence: "unavailable",
+      suggestedPrice: null,
+      saleFeeAmount: null,
+      shippingCostAmount: null,
+      netReceivable: null,
+      netProfit: null,
+      netMarginPercent: null
+    });
+    expect(scenario.missingContext).toContain("categoria");
+  });
+
+  it("nao busca preco sugerido para uma categoria em branco", async () => {
+    quoteOfficialMlScenario.mockResolvedValue(
+      quote({ saleFeeAmount: 0, shippingCostAmount: 0 })
+    );
+
+    const scenario = await calculateMlPricingScenario({
+      ...base({ categoryId: "" }),
+      initialPrice: 200,
+      desiredMarginPercent: 20
+    } as never);
+
+    expect(quoteOfficialMlScenario).not.toHaveBeenCalled();
+    expect(scenario).toMatchObject({
+      quoteConfidence: "unavailable",
+      suggestedPrice: null,
+      netProfit: null,
+      netMarginPercent: null
+    });
+    expect(scenario.missingContext).toContain("categoria");
+  });
+
   it("preserva fonte e diagnosticos sem criar margem quando a cotacao falha", async () => {
     quoteOfficialMlScenario.mockResolvedValue(
       quote({

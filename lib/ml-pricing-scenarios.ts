@@ -40,8 +40,9 @@ export type CalculatedMlPricingScenario = OfficialMlScenarioQuote & {
 export async function evaluateMlPriceScenario(
   input: MlPriceEvaluationInput
 ): Promise<CalculatedMlPricingScenario> {
-  if (!input.dimensions) {
-    return unavailableWithoutQuote(input, input.price, "dimensões do produto ausentes");
+  const missingContext = missingInputContext(input);
+  if (missingContext) {
+    return unavailableWithoutQuote(input, input.price, missingContext);
   }
 
   const quote = await quoteOfficialMlScenario({
@@ -49,7 +50,7 @@ export async function evaluateMlPriceScenario(
     listingTypeId: input.listingTypeId,
     price: input.price,
     buyerFreeShipping: input.buyerFreeShipping,
-    dimensions: input.dimensions,
+    dimensions: input.dimensions!,
     sellerReputation: input.sellerReputation
   });
 
@@ -71,8 +72,9 @@ export async function calculateMlPricingScenario(
 ): Promise<CalculatedMlPricingScenario> {
   let price = roundMoney(Math.max(input.initialPrice, 0.01));
 
-  if (!input.dimensions) {
-    return unavailableWithoutQuote(input, price, "dimensões do produto ausentes");
+  const missingContext = missingInputContext(input);
+  if (missingContext) {
+    return unavailableWithoutQuote(input, price, missingContext);
   }
 
   let latest: OfficialMlScenarioQuote | null = null;
@@ -84,7 +86,7 @@ export async function calculateMlPricingScenario(
       listingTypeId: input.listingTypeId,
       price,
       buyerFreeShipping: input.buyerFreeShipping,
-      dimensions: input.dimensions,
+      dimensions: input.dimensions!,
       sellerReputation: input.sellerReputation
     });
 
@@ -94,7 +96,7 @@ export async function calculateMlPricingScenario(
     }
 
     if (checkingRoundedMarginFloor) {
-      if (evaluated.netMarginPercent! >= input.desiredMarginPercent) {
+      if (meetsDesiredMargin(evaluated, input.desiredMarginPercent)) {
         return evaluated;
       }
       price = roundMoney(price + 0.01);
@@ -111,7 +113,7 @@ export async function calculateMlPricingScenario(
     );
 
     if (toCents(nextPrice) === toCents(price)) {
-      if (evaluated.netMarginPercent! >= input.desiredMarginPercent) {
+      if (meetsDesiredMargin(evaluated, input.desiredMarginPercent)) {
         return evaluated;
       }
       checkingRoundedMarginFloor = true;
@@ -241,6 +243,24 @@ function unavailableFromQuote(
 
 function appendDiagnostic(current: string | null, diagnostic: string) {
   return current ? `${current}; ${diagnostic}` : diagnostic;
+}
+
+function missingInputContext(
+  input: Pick<MlPriceEvaluationInput, "categoryId" | "dimensions">
+) {
+  if (!input.categoryId.trim()) return "categoria do produto ausente";
+  if (!input.dimensions) return "dimensões do produto ausentes";
+  return null;
+}
+
+function meetsDesiredMargin(
+  scenario: Pick<CalculatedMlPricingScenario, "netProfit" | "suggestedPrice">,
+  desiredMarginPercent: number
+) {
+  return (
+    toCents(scenario.netProfit!) * 100 >=
+    toCents(scenario.suggestedPrice!) * desiredMarginPercent
+  );
 }
 
 function roundMoney(value: number) {
