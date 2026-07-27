@@ -219,8 +219,7 @@ export async function deriveMarketplaceApprovalSnapshot(input: {
     result.cost
   );
   const policyVersion = await readCurrentPolicyVersion(
-    marketplace,
-    result.pricingRun.policyVersion
+    marketplace
   );
   const calculation = marketplace === "shopee"
     ? await buildShopeeCalculation(
@@ -387,14 +386,15 @@ function readCurrentCostCents(
 }
 
 async function readCurrentPolicyVersion(
-  marketplace: Marketplace,
-  persistedVersion: string | null
+  marketplace: Marketplace
 ): Promise<string> {
   if (marketplace === "shopee") {
     const shopee = await import("@/lib/shopee-pricing");
-    return persistedVersion ?? shopee.SHOPEE_POLICY_VERSION;
+    return normalizePolicyVersion(shopee.SHOPEE_POLICY_VERSION);
   }
-  return persistedVersion ?? MERCADO_LIVRE_APPROVAL_POLICY_VERSION;
+  return normalizePolicyVersion(
+    MERCADO_LIVRE_APPROVAL_POLICY_VERSION
+  );
 }
 
 async function buildShopeeCalculation(
@@ -583,23 +583,25 @@ function nullableMoneyToCents(value: number | null): number | null {
 function readScenarioDimensions(
   quoteMetadata: string | null
 ): MlPackageDimensions | null {
-  const metadata = fromJsonString<Record<string, unknown>>(
+  const metadata = asRecord(fromJsonString<unknown>(
     quoteMetadata,
-    {}
-  );
-  const request = asRecord(metadata.request);
+    null
+  ));
+  const request = asRecord(metadata?.request);
   const dimensions = asRecord(request?.dimensions);
   if (!dimensions) return null;
 
   const heightCm = positiveFiniteNumber(dimensions.heightCm);
   const widthCm = positiveFiniteNumber(dimensions.widthCm);
   const lengthCm = positiveFiniteNumber(dimensions.lengthCm);
-  const weightG = positiveFiniteNumber(dimensions.weightG);
+  const rawWeightG = positiveFiniteNumber(dimensions.weightG);
+  const weightG = rawWeightG === null ? null : Math.round(rawWeightG);
   if (
     heightCm === null ||
     widthCm === null ||
     lengthCm === null ||
-    weightG === null
+    weightG === null ||
+    weightG <= 0
   ) {
     return null;
   }
@@ -607,8 +609,19 @@ function readScenarioDimensions(
     heightCm,
     widthCm,
     lengthCm,
-    weightG: Math.round(weightG)
+    weightG
   };
+}
+
+function normalizePolicyVersion(value: string): string {
+  const normalized = value.trim();
+  if (!normalized) {
+    throw new MarketplaceApprovalError(
+      "Versão da política de preços indisponível.",
+      422
+    );
+  }
+  return normalized;
 }
 
 function asRecord(value: unknown): Record<string, unknown> | null {

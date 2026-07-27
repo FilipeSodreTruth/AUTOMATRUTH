@@ -364,6 +364,29 @@ describe("POST /api/pricing/approvals", () => {
     });
   });
 
+  it("usa a politica Shopee corrente mesmo quando a rodada tem versao antiga", async () => {
+    resultFindUnique.mockResolvedValue({
+      ...shopeeResult,
+      pricingRun: {
+        ...shopeeResult.pricingRun,
+        policyVersion: "shopee-br-2025-legacy"
+      }
+    });
+
+    const response = await POST(postRequest({
+      pricingProductResultId: "result-1",
+      approvedPriceCents: 9490,
+      pricingListingScenarioId: null
+    }));
+
+    expect(response.status).toBe(200);
+    expect(approvalUpsert).toHaveBeenCalledWith(expect.objectContaining({
+      create: expect.objectContaining({
+        policyVersion: "shopee-br-2026-03"
+      })
+    }));
+  });
+
   it.each([0, -1, 94.9, Number.NaN, 100_000_001])(
     "rejeita approvedPriceCents invalido: %s",
     async (approvedPriceCents) => {
@@ -413,7 +436,13 @@ describe("POST /api/pricing/approvals", () => {
   });
 
   it("exige cenario ML pertencente ao resultado e recalcula o preco aprovado", async () => {
-    resultFindUnique.mockResolvedValue(mlResult);
+    resultFindUnique.mockResolvedValue({
+      ...mlResult,
+      pricingRun: {
+        ...mlResult.pricingRun,
+        policyVersion: "   "
+      }
+    });
     scenarioFindUnique.mockResolvedValue(mlScenario);
     configFindUnique.mockResolvedValue({
       projectId: "project-1",
@@ -450,6 +479,55 @@ describe("POST /api/pricing/approvals", () => {
     }));
     expect(MERCADO_LIVRE_APPROVAL_POLICY_VERSION)
       .toBe("mercado-livre-br-official-2026-07");
+  });
+
+  it("usa a politica ML corrente na aprovacao e revalidacao entre rodadas legadas", async () => {
+    resultFindUnique.mockResolvedValue({
+      ...mlResult,
+      pricingRun: {
+        ...mlResult.pricingRun,
+        policyVersion: "mercado-livre-legacy-a"
+      }
+    });
+    scenarioFindUnique.mockResolvedValue(mlScenario);
+    configFindUnique.mockResolvedValue({
+      projectId: "project-1",
+      marketplace: "mercado_livre",
+      blingStoreId: "store-ml",
+      sellerType: null
+    });
+    evaluateMlPriceScenario.mockResolvedValue(mlEvaluation());
+
+    const response = await POST(postRequest({
+      pricingProductResultId: "result-1",
+      approvedPriceCents: 9490,
+      pricingListingScenarioId: "scenario-1"
+    }));
+    expect(response.status).toBe(200);
+    const created = approvalUpsert.mock.calls[0][0].create;
+    expect(created.policyVersion)
+      .toBe(MERCADO_LIVRE_APPROVAL_POLICY_VERSION);
+
+    approvalFindUnique.mockResolvedValue({
+      id: "approval-ml",
+      status: "approved",
+      inputHash: created.inputHash,
+      approvedPriceCents: 9490,
+      pricingProductResultId: "result-1",
+      pricingListingScenarioId: "scenario-1"
+    });
+    resultFindUnique.mockResolvedValue({
+      ...mlResult,
+      pricingRun: {
+        ...mlResult.pricingRun,
+        policyVersion: "mercado-livre-legacy-b"
+      }
+    });
+
+    await expect(loadApprovalState("approval-ml")).resolves.toMatchObject({
+      status: "approved"
+    });
+    expect(approvalUpdate).not.toHaveBeenCalled();
   });
 
   it("recalcula ML com as dimensoes persistidas no metadata do cenario", async () => {
@@ -495,6 +573,81 @@ describe("POST /api/pricing/approvals", () => {
           widthCm: 13,
           lengthCm: 21,
           weightG: 750
+        }
+      })
+    );
+  });
+
+  it("faz fallback para a planilha quando quoteMetadata e JSON null", async () => {
+    resultFindUnique.mockResolvedValue(mlResult);
+    scenarioFindUnique.mockResolvedValue({
+      ...mlScenario,
+      quoteMetadata: "null"
+    });
+    configFindUnique.mockResolvedValue({
+      projectId: "project-1",
+      marketplace: "mercado_livre",
+      blingStoreId: "store-ml",
+      sellerType: null
+    });
+    evaluateMlPriceScenario.mockResolvedValue(mlEvaluation());
+
+    const response = await POST(postRequest({
+      pricingProductResultId: "result-1",
+      approvedPriceCents: 9490,
+      pricingListingScenarioId: "scenario-1"
+    }));
+
+    expect(response.status).toBe(200);
+    expect(evaluateMlPriceScenario).toHaveBeenCalledWith(
+      expect.objectContaining({
+        dimensions: {
+          heightCm: 10,
+          widthCm: 12,
+          lengthCm: 20,
+          weightG: 500
+        }
+      })
+    );
+  });
+
+  it("faz fallback para a planilha quando weightG do metadata arredonda para zero", async () => {
+    resultFindUnique.mockResolvedValue(mlResult);
+    scenarioFindUnique.mockResolvedValue({
+      ...mlScenario,
+      quoteMetadata: JSON.stringify({
+        request: {
+          dimensions: {
+            heightCm: 11,
+            widthCm: 13,
+            lengthCm: 21,
+            weightG: 0.4
+          }
+        }
+      })
+    });
+    configFindUnique.mockResolvedValue({
+      projectId: "project-1",
+      marketplace: "mercado_livre",
+      blingStoreId: "store-ml",
+      sellerType: null
+    });
+    evaluateMlPriceScenario.mockResolvedValue(mlEvaluation());
+
+    const response = await POST(postRequest({
+      pricingProductResultId: "result-1",
+      approvedPriceCents: 9490,
+      pricingListingScenarioId: "scenario-1"
+    }));
+
+    expect(response.status).toBe(200);
+    expect(evaluateMlPriceScenario).toHaveBeenCalledWith(
+      expect.objectContaining({
+        dimensions: {
+          heightCm: 10,
+          widthCm: 12,
+          lengthCm: 20,
+          weightG: 500
         }
       })
     );
