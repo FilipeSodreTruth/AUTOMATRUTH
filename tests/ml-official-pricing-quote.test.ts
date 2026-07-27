@@ -1,0 +1,268 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+const { meliFetch } = vi.hoisted(() => ({
+  meliFetch: vi.fn()
+}));
+
+vi.mock("@/lib/meli-client", () => ({
+  meliFetch
+}));
+
+import {
+  clearOfficialMlQuoteCache,
+  quoteOfficialMlScenario
+} from "@/lib/ml-official-pricing-quote";
+
+const baseInput = {
+  categoryId: "MLB58500",
+  price: 35.9,
+  listingTypeId: "gold_special" as const,
+  buyerFreeShipping: false,
+  dimensions: { heightCm: 10, widthCm: 10, lengthCm: 10, weightG: 500 },
+  sellerReputation: "amarelo" as const
+};
+
+function shippingResponse(overrides: Record<string, unknown> = {}) {
+  return {
+    ok: true,
+    status: 200,
+    body: {
+      coverage: {
+        all_country: {
+          list_cost: 7.6,
+          billable_weight: 500,
+          currency_id: "BRL",
+          discount: {
+            rate: 0.2,
+            type: "none",
+            promoted_amount: 15.9
+          },
+          ...overrides
+        }
+      }
+    }
+  };
+}
+
+function feeResponse() {
+  return {
+    ok: true,
+    status: 200,
+    body: [
+      {
+        listing_type_id: "gold_special",
+        sale_fee_amount: 4.31,
+        sale_fee_details: { percentage_fee: 12, fixed_fee: 0 }
+      }
+    ]
+  };
+}
+
+describe("quoteOfficialMlScenario", () => {
+  beforeEach(() => {
+    clearOfficialMlQuoteCache();
+    meliFetch.mockReset();
+    process.env.ML_QUOTE_USER_ID = "23825292";
+    process.env.ML_PRICING_QUOTE_TTL_MS = "300000";
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+    delete process.env.ML_QUOTE_USER_ID;
+    delete process.env.ML_PRICING_QUOTE_TTL_MS;
+    delete process.env.ML_CLIENT_SECRET;
+  });
+
+  it("envia reputacao e contexto neutro sem ler o perfil da credencial", async () => {
+    meliFetch
+      .mockResolvedValueOnce(shippingResponse())
+      .mockResolvedValueOnce(feeResponse());
+
+    const result = await quoteOfficialMlScenario(baseInput);
+
+    expect(meliFetch).toHaveBeenNthCalledWith(1, "/users/23825292/shipping_options/free", {
+      query: expect.objectContaining({
+        dimensions: "10x10x10,500",
+        item_price: 35.9,
+        category_id: "MLB58500",
+        listing_type_id: "gold_special",
+        mode: "me2",
+        logistic_type: "drop_off",
+        free_shipping: false,
+        reputation: "yellow",
+        seller_status: "normal",
+        seller_type: "normal"
+      })
+    });
+    expect(meliFetch).toHaveBeenNthCalledWith(2, "/sites/MLB/listing_prices", {
+      query: expect.objectContaining({
+        category_id: "MLB58500",
+        price: 35.9,
+        listing_type_id: "gold_special",
+        billable_weight: 500,
+        logistic_type: "drop_off",
+        shipping_mode: "me2"
+      })
+    });
+    expect(result).toMatchObject({
+      saleFeeAmount: 4.31,
+      percentageFee: 12,
+      fixedFeeAmount: 0,
+      shippingCostAmount: 7.6,
+      billableWeightG: 500,
+      quoteSource: "official_api"
+    });
+  });
+
+  it("usa o valor promovido para frete gratis e o custo de lista para frete pago", async () => {
+    meliFetch
+      .mockResolvedValueOnce(shippingResponse())
+      .mockResolvedValueOnce(feeResponse())
+      .mockResolvedValueOnce(shippingResponse())
+      .mockResolvedValueOnce(feeResponse());
+
+    const freeQuote = await quoteOfficialMlScenario({
+      ...baseInput,
+      buyerFreeShipping: true
+    });
+    const paidQuote = await quoteOfficialMlScenario(baseInput);
+
+    expect(freeQuote.shippingCostAmount).toBe(15.9);
+    expect(paidQuote.shippingCostAmount).toBe(7.6);
+  });
+
+  it.each([
+    [{ discount: { rate: 0.2, type: "mandatory", promoted_amount: 15.9 } }],
+    [{ mandatory_free_shipping: true }]
+  ])("marca frete gratis obrigatorio pela resposta oficial %#", async (shippingOverrides) => {
+    meliFetch
+      .mockResolvedValueOnce(shippingResponse(shippingOverrides))
+      .mockResolvedValueOnce(feeResponse());
+
+    const mandatoryQuote = await quoteOfficialMlScenario(baseInput);
+
+    expect(mandatoryQuote.mandatoryFreeShipping).toBe(true);
+  });
+
+  it("reutiliza cotacoes identicas dentro do TTL", async () => {
+    meliFetch
+      .mockResolvedValueOnce(shippingResponse())
+      .mockResolvedValueOnce(feeResponse());
+
+    await quoteOfficialMlScenario(baseInput);
+    const secondEqualRequest = await quoteOfficialMlScenario(baseInput);
+
+    expect(secondEqualRequest.quoteSource).toBe("official_api_cache");
+    expect(meliFetch).toHaveBeenCalledTimes(2);
+  });
+
+  it("usa o TTL padrao quando a configuracao e invalida", async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-07-26T12:00:00.000Z"));
+    process.env.ML_PRICING_QUOTE_TTL_MS = "abc";
+    meliFetch
+      .mockResolvedValueOnce(shippingResponse())
+      .mockResolvedValueOnce(feeResponse())
+      .mockResolvedValueOnce(shippingResponse())
+      .mockResolvedValueOnce(feeResponse());
+
+    await quoteOfficialMlScenario(baseInput);
+    vi.advanceTimersByTime(300001);
+    await quoteOfficialMlScenario(baseInput);
+
+    expect(meliFetch).toHaveBeenCalledTimes(4);
+  });
+
+  it("informa o endpoint indisponivel e ainda tenta cotar a comissao", async () => {
+    meliFetch
+      .mockResolvedValueOnce({
+        ok: false,
+        status: 503,
+        body: { message: "service unavailable" }
+      })
+      .mockResolvedValueOnce(feeResponse());
+
+    const unavailable = await quoteOfficialMlScenario(baseInput);
+
+    expect(meliFetch).toHaveBeenNthCalledWith(2, "/sites/MLB/listing_prices", {
+      query: expect.objectContaining({
+        billable_weight: 500
+      })
+    });
+    expect(unavailable.saleFeeAmount).toBe(4.31);
+    expect(unavailable.shippingCostAmount).toBeNull();
+    expect(unavailable.missingContext).toContain("shipping_options/free");
+  });
+
+  it("preserva campos financeiros nulos sem converte-los em zero", async () => {
+    meliFetch
+      .mockResolvedValueOnce(shippingResponse({
+        list_cost: null,
+        billable_weight: null,
+        discount: { rate: null, type: null, promoted_amount: null }
+      }))
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        body: [{
+          listing_type_id: "gold_special",
+          sale_fee_amount: null,
+          sale_fee_details: { percentage_fee: null, fixed_fee: null }
+        }]
+      });
+
+    const result = await quoteOfficialMlScenario(baseInput);
+
+    expect(result).toMatchObject({
+      saleFeeAmount: null,
+      percentageFee: null,
+      fixedFeeAmount: null,
+      shippingCostAmount: null,
+      billableWeightG: null,
+      shippingDiscountRate: null,
+      shippingPromotedAmount: null
+    });
+  });
+
+  it("nao usa a comissao de outro tipo de anuncio", async () => {
+    meliFetch
+      .mockResolvedValueOnce(shippingResponse())
+      .mockResolvedValueOnce(feeResponse());
+
+    const result = await quoteOfficialMlScenario({
+      ...baseInput,
+      listingTypeId: "gold_pro"
+    });
+
+    expect(result.saleFeeAmount).toBeNull();
+    expect(result.missingContext).toContain("listing_prices");
+  });
+
+  it("mantem a metadata restrita a parametros e campos financeiros seguros", async () => {
+    process.env.ML_CLIENT_SECRET = "segredo-que-nao-pode-vazar";
+    meliFetch
+      .mockResolvedValueOnce(shippingResponse())
+      .mockResolvedValueOnce(feeResponse());
+
+    const result = await quoteOfficialMlScenario(baseInput);
+    const metadata = JSON.parse(result.quoteMetadata);
+
+    expect(metadata).toMatchObject({
+      request: {
+        categoryId: "MLB58500",
+        price: 35.9,
+        listingTypeId: "gold_special",
+        buyerFreeShipping: false
+      },
+      quote: {
+        saleFeeAmount: 4.31,
+        shippingCostAmount: 7.6,
+        billableWeightG: 500
+      }
+    });
+    expect(result.quoteMetadata).not.toContain("segredo-que-nao-pode-vazar");
+    expect(result.quoteMetadata.toLowerCase()).not.toContain("authorization");
+    expect(result.quoteMetadata.toLowerCase()).not.toContain("token");
+    expect(result.quoteMetadata.toLowerCase()).not.toContain("secret");
+  });
+});
