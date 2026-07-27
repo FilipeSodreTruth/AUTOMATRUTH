@@ -41,7 +41,9 @@ export function PricingImportForm({ compact = false }: { compact?: boolean }) {
     extraFixedFee: "0",
     extraPercent: "0",
     desiredMarginPercent: "20",
-    shippingCostAmount: "0",
+    defaultHeightCm: "",
+    defaultWidthCm: "",
+    defaultLengthCm: "",
     defaultWeightG: "",
     sellerReputation: "Verde / Sem reputação",
     listingType: "Clássico"
@@ -89,15 +91,19 @@ export function PricingImportForm({ compact = false }: { compact?: boolean }) {
           body: JSON.stringify({
             runId: runData.runId,
             rowNumber: index + 2,
+            packageDefaults: {
+              heightCm: pricingRules.defaultHeightCm,
+              widthCm: pricingRules.defaultWidthCm,
+              lengthCm: pricingRules.defaultLengthCm,
+              weightG: pricingRules.defaultWeightG
+            },
             row: {
               ...parsed.rows[index],
               "Imposto %": pricingRules.taxPercent,
               "Taxa extra fixa": pricingRules.extraFixedFee,
               "Taxa extra %": pricingRules.extraPercent,
               "Margem desejada %": pricingRules.desiredMarginPercent,
-              "Custo frete grátis": pricingRules.shippingCostAmount,
               "Reputacao vendedor": pricingRules.sellerReputation,
-              "Peso padrao g": pricingRules.defaultWeightG,
               "Tipo de Anúncio": pricingRules.listingType,
               LinhaPlanilha: index + 2
             }
@@ -204,12 +210,26 @@ export function PricingImportForm({ compact = false }: { compact?: boolean }) {
             onChange={(value) => setPricingRules((prev) => ({ ...prev, desiredMarginPercent: value }))}
           />
           <LabeledInput
-            label="Custo frete grátis"
-            value={pricingRules.shippingCostAmount}
-            onChange={(value) => setPricingRules((prev) => ({ ...prev, shippingCostAmount: value }))}
+            label="Altura padrão da embalagem (cm)"
+            ariaLabel="Altura padrão da embalagem (cm)"
+            value={pricingRules.defaultHeightCm}
+            onChange={(value) => setPricingRules((prev) => ({ ...prev, defaultHeightCm: value }))}
+          />
+          <LabeledInput
+            label="Largura padrão da embalagem (cm)"
+            ariaLabel="Largura padrão da embalagem (cm)"
+            value={pricingRules.defaultWidthCm}
+            onChange={(value) => setPricingRules((prev) => ({ ...prev, defaultWidthCm: value }))}
+          />
+          <LabeledInput
+            label="Comprimento padrão da embalagem (cm)"
+            ariaLabel="Comprimento padrão da embalagem (cm)"
+            value={pricingRules.defaultLengthCm}
+            onChange={(value) => setPricingRules((prev) => ({ ...prev, defaultLengthCm: value }))}
           />
           <LabeledInput
             label="Peso padrão (g)"
+            ariaLabel="Peso padrão da embalagem (g)"
             value={pricingRules.defaultWeightG}
             onChange={(value) => setPricingRules((prev) => ({ ...prev, defaultWeightG: value }))}
           />
@@ -364,11 +384,11 @@ function validateHeaders(headers: string[]) {
   return ["Nome do Produto", "Custo"].filter((column) => !normalizedHeaders.has(normalizeHeader(column)));
 }
 
-function LabeledInput({ label, value, onChange }: { label: string; value: string; onChange: (value: string) => void }) {
+function LabeledInput({ label, ariaLabel, value, onChange }: { label: string; ariaLabel?: string; value: string; onChange: (value: string) => void }) {
   return (
     <label className="grid gap-1 text-sm">
       <span className="font-medium" style={{ color: "var(--muted)" }}>{label}</span>
-      <Input className="tabular-nums" value={value} onChange={(event) => onChange(event.target.value)} inputMode="decimal" />
+      <Input aria-label={ariaLabel} className="tabular-nums" value={value} onChange={(event) => onChange(event.target.value)} inputMode="decimal" />
     </label>
   );
 }

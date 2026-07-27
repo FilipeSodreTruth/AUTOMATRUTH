@@ -1,11 +1,15 @@
 import { toJsonString } from "@/lib/json";
 import { getMlConnectionStatus, meliFetch, meliFetchCached } from "@/lib/meli-client";
 import { prisma } from "@/lib/prisma";
-import { lookupShippingCost, parseSellerReputation } from "@/lib/shipping-tables";
-import { normalizeFreeShippingPreference, resolveBuyerFreeShipping, type FreeShippingPreference } from "@/lib/pricing-shipping-policy";
 import { parseBrazilianNumber } from "@/lib/utils";
 import { resolveCompetitorSource, type LinkedCompetitorSource } from "@/lib/pricing-competitor-source";
 import { validateCatalogCandidates, type CatalogCandidate } from "@/lib/pricing-catalog-validation";
+import { readMlPackageDimensions, type MlPackageDimensions } from "@/lib/ml-package-dimensions";
+import { parseUiSellerReputation } from "@/lib/ml-pricing-context";
+import {
+  calculateMlPricingScenario,
+  type CalculatedMlPricingScenario
+} from "@/lib/ml-pricing-scenarios";
 
 export type PricingInputRow = Record<string, unknown>;
 
@@ -38,6 +42,7 @@ export type PricingCalculationResult = {
   rawInput: string;
   rawMarketplaceFee: string | null;
   competitors: PricingCompetitorInput[];
+  scenarios: CalculatedMlPricingScenario[];
   error?: string;
   status: "ok" | "error";
 };
@@ -62,6 +67,7 @@ export type PricingCompetitorInput = {
 export type PricingCalculationOptions = {
   curatedCompetitors?: PricingCompetitorInput[];
   suppressAutomaticCompetitors?: boolean;
+  packageDefaults?: Partial<MlPackageDimensions>;
 };
 
 type MlPricingResponse = {
@@ -119,13 +125,7 @@ export async function calculatePricingForRow(
             query: { status: "active", site_id: "MLB", product_identifier: normalized.gtin }
           }
         : null,
-      listingPrices: normalized.categoryId
-        ? {
-            method: "GET",
-            url: "https://api.mercadolibre.com/sites/MLB/listing_prices",
-            query: { price: basePrice, category_id: normalized.categoryId }
-          }
-        : null
+      listingPrices: null
     }
   });
 
@@ -158,49 +158,38 @@ export async function calculatePricingForRow(
   const categoryId = normalized.categoryId || category?.category_id || firstProduct(domainLookup || firstLookup)?.category_id || firstCompetitorCategoryId(competitors);
   const categoryName = normalized.categoryName || category?.category_name;
 
-  let initialFeeLookup = firstLookup;
-  if (categoryId && !(Array.isArray(firstLookup.listingPrices) && firstLookup.listingPrices.length)) {
-    initialFeeLookup = await executeMlLookup(webhookUrl, {
-      action: "ml_pricing_lookup",
-      route: "pricing_fee",
-      input: { RowId: normalized.sku || normalized.productName, site_id: "MLB", price: basePrice, category_id: categoryId },
-      requests: {
-        listingPrices: {
-          method: "GET",
-          url: "https://api.mercadolibre.com/sites/MLB/listing_prices",
-          query: { price: basePrice, category_id: categoryId }
-        }
-      }
-    });
-  }
-
   const competitorPrices = competitors.filter((item) => item.isValidForPricing !== false).map((item) => item.price).filter((value): value is number => typeof value === "number" && Number.isFinite(value) && value > 0);
   const competitorAverage = average(competitorPrices);
   const competitorMin = competitorPrices.length ? Math.min(...competitorPrices) : null;
   const competitorMax = competitorPrices.length ? Math.max(...competitorPrices) : null;
 
-  const listingTypeId = normalized.listingTypeId;
-  const pricingFee = await resolveSuggestedPriceWithIteratedFee({
-    webhookUrl,
-    rowId: normalized.sku || normalized.productName,
-    categoryId,
-    basePrice,
-    normalized,
-    initialFeeLookup,
-    listingTypeId
+  const dimensions = readMlPackageDimensions(row, options?.packageDefaults);
+  const scenarioInput = {
+    categoryId: categoryId ?? "",
+    listingTypeId: normalized.listingTypeId,
+    initialPrice: basePrice,
+    cost: normalized.cost,
+    desiredMarginPercent: normalized.desiredMarginPercent ?? 0,
+    taxPercent: normalized.taxPercent ?? 0,
+    extraPercent: normalized.extraPercent ?? 0,
+    extraFixedFee: normalized.extraFixedFee ?? 0,
+    dimensions,
+    sellerReputation: normalized.sellerReputation
+  } as const;
+  let officialScenario = await calculateMlPricingScenario({
+    ...scenarioInput,
+    buyerFreeShipping: normalized.buyerFreeShipping
   });
-  const selectedFee = pricingFee.selectedFee;
-  const marketplaceFeePercent = numberOrNull(selectedFee?.sale_fee_details?.percentage_fee ?? selectedFee?.percentage_fee);
-  const marketplaceFeeAmountAtBase = pricingFee.marketplaceFeeAmountAtPrice;
-  const missingMarketplaceFee = !selectedFee || (marketplaceFeePercent === null && marketplaceFeeAmountAtBase === null);
-  const fixedFeeAmount = numberOrNull(selectedFee?.sale_fee_details?.fixed_fee ?? selectedFee?.listing_fee_details?.fixed_fee ?? 0) ?? 0;
-  const suggestedPrice = missingMarketplaceFee ? null : pricingFee.suggestedPrice;
-  // pricingFee.shippingCostAmount ja resolve real -> estimativa por peso -> manual,
-  // aplicando so quando o preco >= R$79. Antes isto so era usado se houvesse peso,
-  // ignorando o custo de envio real (bug do "envio R$0" em produtos >= R$79).
-  const resolvedShippingCost = pricingFee.shippingCostAmount;
+  if (!normalized.buyerFreeShipping && officialScenario.mandatoryFreeShipping) {
+    officialScenario = await calculateMlPricingScenario({
+      ...scenarioInput,
+      buyerFreeShipping: true
+    });
+  }
+  const quoteAvailable = officialScenario.quoteConfidence === "official"
+    && officialScenario.suggestedPrice !== null;
 
-  const referencePrice = normalized.currentPrice ?? suggestedPrice;
+  const referencePrice = normalized.currentPrice ?? officialScenario.suggestedPrice;
   const differenceAmount = referencePrice !== null && competitorAverage !== null ? referencePrice - competitorAverage : null;
   const differencePercent = differenceAmount !== null && competitorAverage ? (differenceAmount / competitorAverage) * 100 : null;
 
@@ -212,16 +201,16 @@ export async function calculatePricingForRow(
     catalogProductId,
     cost: normalized.cost,
     currentPrice: normalized.currentPrice,
-    suggestedPrice,
+    suggestedPrice: officialScenario.suggestedPrice,
     competitorAverage,
     competitorMin,
     competitorMax,
     competitorCount: competitorPrices.length,
-    marketplaceFeePercent,
-    marketplaceFeeAmount: suggestedPrice !== null && marketplaceFeePercent !== null ? (suggestedPrice * marketplaceFeePercent) / 100 + fixedFeeAmount : marketplaceFeeAmountAtBase,
-    fixedFeeAmount,
-    shippingCostAmount: resolvedShippingCost,
-    buyerFreeShipping: pricingFee.buyerFreeShipping,
+    marketplaceFeePercent: officialScenario.percentageFee,
+    marketplaceFeeAmount: officialScenario.saleFeeAmount,
+    fixedFeeAmount: officialScenario.fixedFeeAmount,
+    shippingCostAmount: officialScenario.shippingCostAmount,
+    buyerFreeShipping: officialScenario.buyerFreeShipping,
     taxPercent: normalized.taxPercent,
     extraFixedFee: normalized.extraFixedFee,
     extraPercent: normalized.extraPercent,
@@ -230,15 +219,16 @@ export async function calculatePricingForRow(
     differencePercent,
     competitivenessStatus: suppressAutomaticCompetitors && competitorPrices.length === 0
       ? "Sem concorrentes atualizados"
-      : missingMarketplaceFee
-        ? "Taxa ML nao encontrada"
+      : !quoteAvailable
+        ? "Cotação oficial indisponível"
         : classifyCompetitiveness(differencePercent, competitorPrices.length),
-    listingTypeId: selectedFee?.listing_type_id || listingTypeId,
+    listingTypeId: officialScenario.listingTypeId,
     rawInput: toJsonString(row) || "{}",
-    rawMarketplaceFee: selectedFee ? toJsonString({ selectedFee, iterations: pricingFee.iterations }) : null,
+    rawMarketplaceFee: officialScenario.quoteMetadata,
     competitors,
-    error: missingMarketplaceFee ? "Taxa do Mercado Livre nao encontrada para a categoria/tipo de anuncio. Preco sugerido nao calculado." : undefined,
-    status: missingMarketplaceFee ? "error" : "ok"
+    scenarios: [officialScenario],
+    error: quoteAvailable ? undefined : officialScenario.missingContext || "Cotação oficial do Mercado Livre indisponível.",
+    status: quoteAvailable ? "ok" : "error"
   };
 }
 
@@ -258,101 +248,16 @@ function normalizePricingRow(row: PricingInputRow) {
     taxPercent: parsePercent(row["Imposto %"] ?? row.Imposto ?? row.imposto),
     extraFixedFee: parseBrazilianNumber(row["Taxa extra fixa"] ?? row["Taxa Extra Fixa"] ?? row.extraFixedFee) ?? 0,
     extraPercent: parsePercent(row["Taxa extra %"] ?? row["Taxa Extra %"] ?? row.extraPercent),
-    shippingCostAmount: parseBrazilianNumber(row["Custo frete gratis"] ?? row["Custo Frete Gratis"] ?? row["Custo frete grátis"] ?? row["Custo Frete Grátis"] ?? row.shippingCostAmount) ?? 0,
     desiredMarginPercent: parsePercent(row["Margem desejada %"] ?? row["Margem Desejada %"] ?? row.Margem ?? row.margem),
-    listingTypeId: listingTypeText.includes("premium") || listingTypeText.includes("gold_pro") ? "gold_pro" : "gold_special",
-    freeShippingPreference: normalizeFreeShippingPreference(row["Frete grátis"] ?? row["Frete gratis"] ?? row.freeShippingPreference),
-    sellerReputation: parseSellerReputation(row["Reputacao vendedor"] ?? row["Reputação vendedor"] ?? row.sellerReputation),
-    productWeightG: parseBrazilianNumber(row["Peso (g)"] ?? row["Peso g"] ?? row["Peso padrao g"] ?? row["Peso padrão (g)"] ?? row.productWeightG)
-  };
-}
-
-async function resolveSuggestedPriceWithIteratedFee(input: {
-  webhookUrl: string | null;
-  rowId?: string;
-  categoryId?: string;
-  basePrice: number;
-  normalized: ReturnType<typeof normalizePricingRow>;
-  initialFeeLookup: MlPricingResponse;
-  listingTypeId: string;
-}) {
-  let price = input.basePrice;
-  let feeLookup = input.initialFeeLookup;
-  let selectedFee = selectListingPrice(feeLookup.listingPrices || feeLookup.marketplaceFees || [], input.listingTypeId);
-  const iterations: Array<{
-    price: number;
-    suggestedPrice: number | null;
-    marketplaceFeePercent: number | null;
-    fixedFeeAmount: number | null;
-    marketplaceFeeAmount: number | null;
-    shippingCostAmount: number;
-    buyerFreeShipping: boolean;
-    selectedFee: any;
-  }> = [];
-
-  for (let index = 0; index < 4; index++) {
-    if (index > 0 && input.categoryId) {
-      feeLookup = await executeMlLookup(input.webhookUrl, {
-        action: "ml_pricing_lookup",
-        route: "pricing_fee_iteration",
-        input: { RowId: input.rowId, site_id: "MLB", price, category_id: input.categoryId, iteration: index + 1 },
-        requests: {
-          listingPrices: {
-            method: "GET",
-            url: "https://api.mercadolibre.com/sites/MLB/listing_prices",
-            query: { price, category_id: input.categoryId }
-          }
-        }
-      });
-      selectedFee = selectListingPrice(feeLookup.listingPrices || feeLookup.marketplaceFees || [], input.listingTypeId);
-    }
-
-    const marketplaceFeePercent = numberOrNull(selectedFee?.sale_fee_details?.percentage_fee ?? selectedFee?.percentage_fee);
-    const marketplaceFeeAmountAtPrice = numberOrNull(selectedFee?.sale_fee_amount ?? selectedFee?.sale_fee_details?.gross_amount);
-    const fixedFeeAmount = numberOrNull(selectedFee?.sale_fee_details?.fixed_fee ?? selectedFee?.listing_fee_details?.fixed_fee ?? 0) ?? 0;
-    // Custo dos Envios = matriz do ML por peso, faixa de preco e reputacao.
-    // Desde a mudanca de 2026 ele e um custo do vendedor em toda venda ME2;
-    // frete gratis altera o checkout, nao zera esta tarifa. Sem peso usamos o
-    // valor informado na importacao como contingencia.
-    const buyerFreeShipping = resolveBuyerFreeShipping(input.normalized.freeShippingPreference, price);
-    const shippingCostAmount = input.normalized.productWeightG !== null
-      ? lookupShippingCost(input.normalized.productWeightG / 1000, price, input.normalized.sellerReputation)
-      : (input.normalized.shippingCostAmount ?? 0);
-
-    const suggestedPrice = selectedFee ? calculateSuggestedPrice({
-      cost: input.normalized.cost ?? 0,
-      taxPercent: input.normalized.taxPercent,
-      extraFixedFee: input.normalized.extraFixedFee,
-      extraPercent: input.normalized.extraPercent,
-      desiredMarginPercent: input.normalized.desiredMarginPercent,
-      marketplaceFeePercent,
-      marketplaceFeeAmountAtBase: marketplaceFeeAmountAtPrice,
-      basePrice: price,
-      fixedFeeAmount,
-      shippingCostAmount
-    }) : null;
-
-    iterations.push({ price, suggestedPrice, marketplaceFeePercent, fixedFeeAmount, marketplaceFeeAmount: marketplaceFeeAmountAtPrice, shippingCostAmount, buyerFreeShipping, selectedFee });
-
-    if (suggestedPrice === null || Math.abs(suggestedPrice - price) < 0.01) {
-      return { selectedFee, suggestedPrice, marketplaceFeeAmountAtPrice, shippingCostAmount, buyerFreeShipping, iterations };
-    }
-
-    price = suggestedPrice;
-  }
-
-  const validIterations = iterations.filter((iteration) => typeof iteration.suggestedPrice === "number");
-  const chosen = validIterations.length
-    ? validIterations.reduce((best, item) => (item.suggestedPrice! > best.suggestedPrice! ? item : best), validIterations[0])
-    : iterations[iterations.length - 1];
-
-  return {
-    selectedFee: chosen?.selectedFee ?? selectedFee,
-    suggestedPrice: chosen?.suggestedPrice ?? null,
-    marketplaceFeeAmountAtPrice: chosen?.marketplaceFeeAmount ?? null,
-    shippingCostAmount: chosen?.shippingCostAmount ?? 0,
-    buyerFreeShipping: chosen?.buyerFreeShipping ?? false,
-    iterations
+    listingTypeId: (
+      listingTypeText.includes("premium") || listingTypeText.includes("gold_pro")
+        ? "gold_pro"
+        : "gold_special"
+    ) as "gold_pro" | "gold_special",
+    buyerFreeShipping: row["Frete grátis"] === "always"
+      || row["Frete gratis"] === "always"
+      || row.freeShippingPreference === "always",
+    sellerReputation: parseUiSellerReputation(row["Reputacao vendedor"] ?? row["Reputação vendedor"] ?? row.sellerReputation)
   };
 }
 
@@ -547,33 +452,6 @@ async function logPricingWebhook(url: string, payload: unknown, response: unknow
   }
 }
 
-function calculateSuggestedPrice(input: {
-  cost: number;
-  taxPercent: number | null;
-  extraFixedFee: number | null;
-  extraPercent: number | null;
-  desiredMarginPercent: number | null;
-  marketplaceFeePercent: number | null;
-  marketplaceFeeAmountAtBase: number | null;
-  basePrice: number;
-  fixedFeeAmount: number | null;
-  shippingCostAmount: number | null;
-}) {
-  const marketplacePercent = input.marketplaceFeePercent ?? (
-    input.marketplaceFeeAmountAtBase !== null && input.basePrice > 0 ? (input.marketplaceFeeAmountAtBase / input.basePrice) * 100 : 0
-  );
-  const percentTotal = marketplacePercent + (input.taxPercent ?? 0) + (input.extraPercent ?? 0) + (input.desiredMarginPercent ?? 0);
-  const denominator = 1 - percentTotal / 100;
-  if (denominator <= 0) return null;
-  return roundMoney((input.cost + (input.extraFixedFee ?? 0) + (input.fixedFeeAmount ?? 0) + (input.shippingCostAmount ?? 0)) / denominator);
-}
-
-function selectListingPrice(listingPrices: any[], listingTypeId: string) {
-  return listingPrices.find((item) => item?.listing_type_id === listingTypeId)
-    || listingPrices.find((item) => item?.listing_type_id === "gold_special")
-    || listingPrices[0]
-    || null;
-}
 
 // Decide a fonte de candidatos de catalogo usada pra buscar concorrentes:
 // 1. Sem productReviewId (fluxo avulso) -> comportamento atual, sem mudanca.
@@ -894,6 +772,7 @@ function errorResult(row: PricingInputRow, message: string): PricingCalculationR
     rawInput: toJsonString(row) || "{}",
     rawMarketplaceFee: null,
     competitors: [],
+    scenarios: [],
     error: message,
     status: "error"
   };

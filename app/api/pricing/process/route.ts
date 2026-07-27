@@ -1,7 +1,9 @@
 import { NextResponse } from "next/server";
 import { calculatePricingForRow, type PricingCalculationResult } from "@/lib/pricing-engine";
+import { ML_STANDARD_LOGISTICS, parseUiSellerReputation } from "@/lib/ml-pricing-context";
 import { prisma } from "@/lib/prisma";
 import { getSetting } from "@/lib/webhooks";
+import { parseBrazilianNumber } from "@/lib/utils";
 
 // Historico de precos: vincula o SKU ao produto de catalogo encontrado e grava um
 // snapshot por concorrente valido a cada run.
@@ -51,6 +53,7 @@ async function savePriceSnapshots(result: PricingCalculationResult) {
 export async function POST(request: Request) {
   const payload = await request.json();
   const row = payload.row || {};
+  const packageDefaults = readPackageDefaults(payload.packageDefaults);
   const rowNumber = Number(payload.rowNumber || row.LinhaPlanilha || 0) || null;
   const runId = String(payload.runId || "");
 
@@ -63,7 +66,20 @@ export async function POST(request: Request) {
   const webhookUrl = setting.pricingWebhookUrl || process.env.N8N_WEBHOOK_PRICING_URL || null;
 
   try {
-    const result = await calculatePricingForRow(row, webhookUrl);
+    const result = await calculatePricingForRow(
+      row,
+      webhookUrl,
+      undefined,
+      packageDefaults ? { packageDefaults } : undefined
+    );
+    const sellerReputation = parseUiSellerReputation(
+      row["Reputacao vendedor"] ?? row["Reputação vendedor"] ?? row.sellerReputation
+    );
+    const scenarioSnapshots = result.scenarios.map((scenario) => ({
+      ...scenario,
+      buyerShippingStatus: scenario.buyerFreeShipping ? "free" : "paid_by_buyer",
+      sellerReputation
+    }));
     const created = await prisma.pricingProductResult.create({
       data: {
         pricingRunId: runId,
@@ -97,6 +113,35 @@ export async function POST(request: Request) {
         rawMarketplaceFee: result.rawMarketplaceFee,
         error: result.error,
         status: result.status,
+        scenarios: {
+          create: scenarioSnapshots.map((scenario) => ({
+            listingTypeId: scenario.listingTypeId,
+            suggestedPrice: scenario.suggestedPrice,
+            marketplaceFeePercent: scenario.percentageFee,
+            marketplaceFeeAmount: scenario.saleFeeAmount,
+            fixedFeeAmount: scenario.fixedFeeAmount,
+            shippingCostAmount: scenario.shippingCostAmount,
+            taxAmount: scenario.taxAmount,
+            extraFeeAmount: scenario.extraFeeAmount,
+            netReceivable: scenario.netReceivable,
+            netProfit: scenario.netProfit,
+            netMarginPercent: scenario.netMarginPercent,
+            logisticType: ML_STANDARD_LOGISTICS.logisticType,
+            shippingMode: ML_STANDARD_LOGISTICS.mode,
+            buyerShippingStatus: scenario.buyerShippingStatus,
+            sellerReputation: scenario.sellerReputation,
+            mandatoryFreeShipping: scenario.mandatoryFreeShipping,
+            quoteSource: scenario.quoteSource,
+            quotedAt: new Date(scenario.quotedAt),
+            billableWeightG: scenario.billableWeightG,
+            shippingDiscountRate: scenario.shippingDiscountRate,
+            shippingDiscountType: scenario.shippingDiscountType,
+            shippingPromotedAmount: scenario.shippingPromotedAmount,
+            quoteMetadata: scenario.quoteMetadata,
+            quoteConfidence: scenario.quoteConfidence,
+            missingContext: scenario.missingContext
+          }))
+        },
         competitors: {
           create: result.competitors.map((competitor) => ({
             mlItemId: competitor.mlItemId,
@@ -127,7 +172,11 @@ export async function POST(request: Request) {
 
     await savePriceSnapshots(result);
 
-    return NextResponse.json({ ok: result.status === "ok", resultId: created.id, result });
+    return NextResponse.json({
+      ok: result.status === "ok",
+      resultId: created.id,
+      result: { ...result, scenarios: scenarioSnapshots }
+    });
   } catch (error) {
     const message = error instanceof Error ? error.message : "Erro desconhecido";
     const created = await prisma.pricingProductResult.create({
@@ -148,4 +197,27 @@ export async function POST(request: Request) {
 
     return NextResponse.json({ ok: false, resultId: created.id, error: message }, { status: 500 });
   }
+}
+
+function readPackageDefaults(value: unknown) {
+  if (!value || typeof value !== "object") return null;
+  const raw = value as Record<string, unknown>;
+  const heightCm = positiveNumber(raw.heightCm);
+  const widthCm = positiveNumber(raw.widthCm);
+  const lengthCm = positiveNumber(raw.lengthCm);
+  const weightG = positiveNumber(raw.weightG);
+  if (heightCm === null && widthCm === null && lengthCm === null && weightG === null) {
+    return null;
+  }
+  return {
+    ...(heightCm === null ? {} : { heightCm }),
+    ...(widthCm === null ? {} : { widthCm }),
+    ...(lengthCm === null ? {} : { lengthCm }),
+    ...(weightG === null ? {} : { weightG })
+  };
+}
+
+function positiveNumber(value: unknown) {
+  const parsed = parseBrazilianNumber(value as never);
+  return parsed !== null && parsed > 0 ? parsed : null;
 }

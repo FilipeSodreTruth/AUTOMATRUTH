@@ -13,6 +13,9 @@ const { meliFetch, meliFetchCached, getMlConnectionStatus } = vi.hoisted(() => (
 }));
 vi.mock("@/lib/meli-client", () => ({ meliFetch, meliFetchCached, getMlConnectionStatus }));
 
+const { calculateMlPricingScenario } = vi.hoisted(() => ({ calculateMlPricingScenario: vi.fn() }));
+vi.mock("@/lib/ml-pricing-scenarios", () => ({ calculateMlPricingScenario }));
+
 import { calculatePricingForRow, resolveCatalogProducts } from "@/lib/pricing-engine";
 
 beforeEach(() => {
@@ -21,6 +24,7 @@ beforeEach(() => {
   meliFetch.mockReset();
   meliFetchCached.mockReset();
   getMlConnectionStatus.mockReset();
+  calculateMlPricingScenario.mockReset();
 });
 
 function mockPricingFeeLookup() {
@@ -31,12 +35,37 @@ function mockPricingFeeLookup() {
   meliFetchCached.mockResolvedValue({
     ok: true,
     status: 200,
-    body: [{
-      listing_type_id: "gold_special",
-      sale_fee_amount: 12,
-      sale_fee_details: { percentage_fee: 12, fixed_fee: 0 }
-    }]
+    body: []
   });
+  calculateMlPricingScenario.mockResolvedValue(officialScenario());
+}
+
+function officialScenario(overrides: Record<string, unknown> = {}) {
+  return {
+    listingTypeId: "gold_special",
+    suggestedPrice: 100,
+    saleFeeAmount: 12,
+    percentageFee: 12,
+    fixedFeeAmount: 0,
+    shippingCostAmount: 7.6,
+    buyerFreeShipping: false,
+    mandatoryFreeShipping: false,
+    quoteConfidence: "official",
+    quoteSource: "official_api",
+    quotedAt: "2026-07-26T12:00:00.000Z",
+    billableWeightG: 761,
+    shippingDiscountRate: 0.2,
+    shippingDiscountType: "none",
+    shippingPromotedAmount: 9.5,
+    quoteMetadata: "{}",
+    missingContext: null,
+    taxAmount: 0,
+    extraFeeAmount: 0,
+    netReceivable: 80.4,
+    netProfit: 30.4,
+    netMarginPercent: 30.4,
+    ...overrides
+  };
 }
 
 describe("resolveCatalogProducts", () => {
@@ -174,8 +203,12 @@ describe("calculatePricingForRow com concorrentes curados", () => {
     );
   });
 
-  it("marca frete gratis quando o operador escolhe absorver o frete abaixo do limite", async () => {
+  it("marca frete gratis quando o operador escolhe absorver o frete", async () => {
     mockPricingFeeLookup();
+    calculateMlPricingScenario.mockResolvedValue(officialScenario({
+      buyerFreeShipping: true,
+      shippingCostAmount: 6.4
+    }));
 
     const result = await calculatePricingForRow({
       ...row,
@@ -184,22 +217,74 @@ describe("calculatePricingForRow com concorrentes curados", () => {
       "Frete grátis": "always"
     }, null, "pr1", { curatedCompetitors: [], suppressAutomaticCompetitors: true });
 
-    expect(result.suggestedPrice).toBeLessThan(79.9);
+    expect(calculateMlPricingScenario).toHaveBeenCalledWith(expect.objectContaining({
+      buyerFreeShipping: true
+    }));
     expect(result.buyerFreeShipping).toBe(true);
   });
 
-  it("mantem o Custo dos Envios na recomendacao quando o comprador paga o frete", async () => {
+  it("usa o motor oficial depois de resolver categoria e embalagem", async () => {
     mockPricingFeeLookup();
 
     const result = await calculatePricingForRow({
-      ...row,
-      Custo: 20,
-      "Preço Atual": 50,
-      "Peso (g)": 300,
-      "Frete grátis": "automatic"
-    }, null, "pr1", { curatedCompetitors: [], suppressAutomaticCompetitors: true });
+      "Nome do Produto": "Produto",
+      Custo: 50,
+      "Categoria ML": "MLB123",
+      "Reputação vendedor": "Amarela",
+      "Altura do Produto Embalado(cm)": 10,
+      "Largura do Produto Embalado(cm)": 20,
+      "Profundidade do produto Embalado(cm)": 30,
+      PesoBruto: 0.761
+    }, null, undefined, { curatedCompetitors: [], suppressAutomaticCompetitors: true });
 
+    expect(calculateMlPricingScenario).toHaveBeenCalledWith(expect.objectContaining({
+      categoryId: "MLB123",
+      sellerReputation: "amarelo",
+      dimensions: { heightCm: 10, widthCm: 20, lengthCm: 30, weightG: 761 }
+    }));
+    expect(result.suggestedPrice).toBe(100);
+    expect(result.marketplaceFeeAmount).toBe(12);
     expect(result.buyerFreeShipping).toBe(false);
-    expect(result.shippingCostAmount).toBeGreaterThan(0);
+    expect(result.shippingCostAmount).toBe(7.6);
+    expect(result.scenarios).toEqual([officialScenario()]);
+  });
+
+  it("mantem cotacao indisponivel explicita sem inventar margem ou frete", async () => {
+    mockPricingFeeLookup();
+    calculateMlPricingScenario.mockResolvedValue(officialScenario({
+      suggestedPrice: null,
+      saleFeeAmount: null,
+      percentageFee: null,
+      fixedFeeAmount: null,
+      shippingCostAmount: null,
+      billableWeightG: null,
+      quoteConfidence: "unavailable",
+      missingContext: "dimensões do produto ausentes",
+      taxAmount: null,
+      extraFeeAmount: null,
+      netReceivable: null,
+      netProfit: null,
+      netMarginPercent: null
+    }));
+
+    const result = await calculatePricingForRow(row, null, "pr1", {
+      curatedCompetitors: [],
+      suppressAutomaticCompetitors: true
+    });
+
+    expect(result).toMatchObject({
+      suggestedPrice: null,
+      marketplaceFeePercent: null,
+      marketplaceFeeAmount: null,
+      fixedFeeAmount: null,
+      shippingCostAmount: null,
+      status: "error",
+      error: "dimensões do produto ausentes"
+    });
+    expect(result.scenarios[0]).toMatchObject({
+      quoteConfidence: "unavailable",
+      netProfit: null,
+      netMarginPercent: null
+    });
   });
 });
