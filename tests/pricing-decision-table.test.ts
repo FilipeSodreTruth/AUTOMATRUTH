@@ -5,7 +5,13 @@ import {
   findScenario,
   listingTypePresentation,
   officialBuyerFreeShippingChoice,
+  scenarioMetadataPresentation,
   scenarioRequiresFreeShipping,
+  settleSimulationLoading,
+  selectSimulatorScenario,
+  startSimulationRequest,
+  commitSimulationResponse,
+  unavailableScenarioMessage,
   type PricingDecisionResult
 } from "@/components/PricingDecisionTable";
 
@@ -86,6 +92,50 @@ describe("filterPricingDecisions", () => {
 
     expect(rows[0].decision.status).toBe("Erro");
   });
+
+  it("valida a margem salva pela combinacao exata de anuncio e frete", () => {
+    const rows = filterPricingDecisions([{
+      ...readyResult,
+      buyerFreeShipping: true,
+      desiredMarginPercent: 10,
+      scenarios: [
+        {
+          listingTypeId: "gold_special",
+          suggestedPrice: 150,
+          marketplaceFeePercent: 12,
+          marketplaceFeeAmount: 18,
+          fixedFeeAmount: 0,
+          shippingCostAmount: 10,
+          taxAmount: 0,
+          extraFeeAmount: 0,
+          netReceivable: 122,
+          netProfit: -7.5,
+          netMarginPercent: -5,
+          buyerShippingStatus: "paid_by_buyer",
+          quoteConfidence: "official",
+          missingContext: null
+        },
+        {
+          listingTypeId: "gold_special",
+          suggestedPrice: 150,
+          marketplaceFeePercent: 12,
+          marketplaceFeeAmount: 18,
+          fixedFeeAmount: 0,
+          shippingCostAmount: 2,
+          taxAmount: 0,
+          extraFeeAmount: 0,
+          netReceivable: 130,
+          netProfit: 30,
+          netMarginPercent: 20,
+          buyerShippingStatus: "free",
+          quoteConfidence: "official",
+          missingContext: null
+        }
+      ]
+    }], "all", "");
+
+    expect(rows[0].decision.status).toBe("Pronto");
+  });
 });
 
 describe("listingTypePresentation", () => {
@@ -141,5 +191,83 @@ describe("officialBuyerFreeShippingChoice", () => {
     expect(officialBuyerFreeShippingChoice(false, [
       { listingTypeId: "gold_special", buyerFreeShipping: false, mandatoryFreeShipping: false }
     ], "gold_special")).toBe(false);
+  });
+});
+
+describe("selectSimulatorScenario", () => {
+  it("nao reutiliza o cenario pago ao alternar para gratis antes da resposta", () => {
+    const paidScenario = {
+      listingTypeId: "gold_special",
+      buyerFreeShipping: false,
+      netMarginPercent: 15
+    };
+
+    expect(selectSimulatorScenario([paidScenario], "gold_special", false)).toBe(paidScenario);
+    expect(selectSimulatorScenario([paidScenario], "gold_special", true)).toBeUndefined();
+  });
+});
+
+describe("startSimulationRequest", () => {
+  it("invalida uma resposta antiga quando o preco seguinte fica invalido", () => {
+    const generation = { current: 0 };
+    const oldRequest = startSimulationRequest(generation, 150);
+    const invalidRequest = startSimulationRequest(generation, 0);
+
+    expect(oldRequest).toMatchObject({ requestId: 1, shouldRequest: true });
+    expect(invalidRequest).toMatchObject({ requestId: 2, shouldRequest: false });
+    expect(oldRequest.requestId).not.toBe(generation.current);
+  });
+
+  it("impede resposta e finally antigos de alterar cenarios ou loading apos preco invalido", async () => {
+    const generation = { current: 0 };
+    const oldRequest = startSimulationRequest(generation, 150);
+    let scenarios = ["persistido"];
+    let loading = true;
+    const oldResponse = Promise.resolve(["resposta-antiga"]);
+
+    startSimulationRequest(generation, Number.NaN);
+    loading = false;
+    const resolvedScenarios = await oldResponse;
+    commitSimulationResponse(
+      generation,
+      oldRequest.requestId,
+      resolvedScenarios,
+      (next) => { scenarios = next; }
+    );
+    settleSimulationLoading(
+      generation,
+      oldRequest.requestId,
+      (next) => { loading = next; }
+    );
+
+    expect(scenarios).toEqual(["persistido"]);
+    expect(loading).toBe(false);
+  });
+});
+
+describe("scenarioMetadataPresentation", () => {
+  it("preserva metadados oficiais no cenario obrigatorio indisponivel", () => {
+    expect(scenarioMetadataPresentation({
+      quoteSource: "official_api_cache",
+      quoteConfidence: "unavailable",
+      mandatoryFreeShipping: true,
+      billableWeightG: 1250,
+      shippingDiscountType: "mandatory",
+      shippingDiscountRate: 0.2,
+      shippingPromotedAmount: 15.9,
+      netProfit: null
+    })).toEqual({
+      source: "Cotação oficial em cache",
+      weight: "1.25 kg",
+      discount: "obrigatório · 20% · R$ 15,90"
+    });
+  });
+});
+
+describe("unavailableScenarioMessage", () => {
+  it("usa contexto neutro sem sugerir conexao de conta ML", () => {
+    expect(unavailableScenarioMessage(null)).toBe(
+      "contexto oficial insuficiente para esta cotação"
+    );
   });
 });

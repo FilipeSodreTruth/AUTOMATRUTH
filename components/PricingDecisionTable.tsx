@@ -79,6 +79,49 @@ export function findScenario<T extends {
   );
 }
 
+export function selectSimulatorScenario<T extends {
+  listingTypeId: string;
+  buyerFreeShipping: boolean;
+}>(
+  scenarios: T[],
+  listingTypeId: string,
+  buyerFreeShipping: boolean
+) {
+  return findScenario(scenarios, listingTypeId, buyerFreeShipping);
+}
+
+export function startSimulationRequest(
+  generation: { current: number },
+  price: number
+) {
+  const requestId = ++generation.current;
+  return {
+    requestId,
+    shouldRequest: Number.isFinite(price) && price > 0
+  };
+}
+
+export function commitSimulationResponse<T>(
+  generation: { current: number },
+  requestId: number,
+  scenarios: T,
+  commit: (scenarios: T) => void
+) {
+  if (requestId !== generation.current) return false;
+  commit(scenarios);
+  return true;
+}
+
+export function settleSimulationLoading(
+  generation: { current: number },
+  requestId: number,
+  setLoading: (loading: boolean) => void
+) {
+  if (requestId !== generation.current) return false;
+  setLoading(false);
+  return true;
+}
+
 export function officialBuyerFreeShippingChoice<T extends {
   listingTypeId: string;
   buyerFreeShipping: boolean;
@@ -130,7 +173,12 @@ function decisionInput(result: PricingDecisionResult): PricingDecisionInput {
 
 function hasUnsafeSavedScenario(result: PricingDecisionResult) {
   if (!result.scenarios?.length || result.suggestedPrice === null || result.desiredMarginPercent === null) return false;
-  const scenario = result.scenarios.find((item) => item.listingTypeId === result.listingTypeId && item.suggestedPrice === result.suggestedPrice);
+  const buyerShippingStatus = result.buyerFreeShipping ? "free" : "paid_by_buyer";
+  const scenario = result.scenarios.find((item) =>
+    item.listingTypeId === result.listingTypeId &&
+    item.buyerShippingStatus === buyerShippingStatus &&
+    item.suggestedPrice === result.suggestedPrice
+  );
   return !scenario || scenario.quoteConfidence === "unavailable" || scenario.netMarginPercent === null || scenario.netMarginPercent < result.desiredMarginPercent;
 }
 
@@ -310,33 +358,50 @@ function ProductSimulator({ result }: { result: PricingDecisionResult }) {
   }
 
   useEffect(() => {
-    if (!Number.isFinite(numericPrice) || numericPrice <= 0) return;
+    const request = startSimulationRequest(requestId, numericPrice);
+    if (!request.shouldRequest) {
+      setIsLoading(false);
+      return;
+    }
     const controller = new AbortController();
-    const currentRequest = ++requestId.current;
+    const currentRequest = request.requestId;
     const timer = window.setTimeout(async () => {
       setIsLoading(true);
       try {
         const response = await fetch(`/api/pricing/results/${result.id}/simulate`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ price: numericPrice, buyerFreeShipping: effectiveFreeShipping }), signal: controller.signal });
         const data = await response.json().catch(() => null);
-        if (currentRequest === requestId.current && response.ok && data?.scenarios) {
-          setScenarios(data.scenarios);
-          setFreeShipping((current) =>
-            officialBuyerFreeShippingChoice(current, data.scenarios, selectedType)
+        if (response.ok && data?.scenarios) {
+          commitSimulationResponse(
+            requestId,
+            currentRequest,
+            data.scenarios,
+            (nextScenarios) => {
+              setScenarios(nextScenarios);
+              setFreeShipping((current) =>
+                officialBuyerFreeShippingChoice(current, nextScenarios, selectedType)
+              );
+            }
           );
         }
       } catch (error) {
         if ((error as Error).name !== "AbortError") throw error;
       } finally {
-        if (currentRequest === requestId.current) setIsLoading(false);
+        settleSimulationLoading(requestId, currentRequest, setIsLoading);
       }
     }, 550);
     return () => { window.clearTimeout(timer); controller.abort(); };
   }, [effectiveFreeShipping, numericPrice, result.id, selectedType]);
 
-  const selectedScenario = findScenario(scenarios, selectedType, effectiveFreeShipping)
-    || scenarios.find((scenario) => scenario.listingTypeId === selectedType);
+  const selectedScenario = selectSimulatorScenario(
+    scenarios,
+    selectedType,
+    effectiveFreeShipping
+  );
   const alternateType = selectedType === "gold_special" ? "gold_pro" : "gold_special";
   const alternateScenario = findScenario(scenarios, alternateType, effectiveFreeShipping);
+  const selectedMetadata = selectedScenario
+    ? scenarioMetadataPresentation(selectedScenario)
+    : null;
 
   return <div className="mb-5 border p-4" style={{ borderColor: "var(--line)" }}>
     <div className="flex flex-wrap items-center justify-between gap-2"><div><p className="font-semibold" style={{ color: "var(--ink)" }}>Simular anúncio</p><p className="mt-0.5 text-xs" style={{ color: "var(--muted)" }}>Altere uma opção para recalcular este produto.</p></div><Chip tone="muted">SKU {result.sku || "sem SKU"}</Chip></div>
@@ -347,7 +412,8 @@ function ProductSimulator({ result }: { result: PricingDecisionResult }) {
     </div>
     <div className="mt-4"><p className="text-xs font-medium" style={{ color: "var(--muted)" }}>Tipo de anúncio</p><div className="mt-1 flex h-10 w-full max-w-sm rounded-md border p-0.5" style={{ borderColor: "var(--line)" }}><button type="button" onClick={() => selectListingType("gold_special")} className="flex-1 rounded px-3 text-sm font-semibold" style={{ background: selectedType === "gold_special" ? "var(--ink)" : "transparent", color: selectedType === "gold_special" ? "var(--panel)" : "var(--muted)" }}>Clássico</button><button type="button" onClick={() => selectListingType("gold_pro")} className="flex-1 rounded px-3 text-sm font-semibold" style={{ background: selectedType === "gold_pro" ? "var(--ink)" : "transparent", color: selectedType === "gold_pro" ? "var(--panel)" : "var(--muted)" }}>Premium</button></div></div>
     {isLoading && <p className="mt-4 text-sm" style={{ color: "var(--muted)" }}>Atualizando comissão para este preço...</p>}
-    {selectedScenario && <div className="mt-4 border p-4" style={{ borderColor: selectedScenario.quoteConfidence === "unavailable" ? "var(--warn)" : "var(--ok)" }}><div className="flex flex-wrap items-center justify-between gap-2"><div className="flex items-center gap-2"><Chip tone={listingTypePresentation(selectedScenario.listingTypeId).tone}>{listingTypePresentation(selectedScenario.listingTypeId).label}</Chip><span className="text-sm" style={{ color: "var(--muted)" }}>{effectiveFreeShipping ? "Frete grátis para o comprador" : "Frete pago pelo comprador"}</span></div><span className="text-xs" style={{ color: "var(--muted)" }}>{quoteSourceLabel(selectedScenario.quoteSource, selectedScenario.quoteConfidence)}</span></div>{selectedScenario.netProfit != null ? <><div className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-5"><Value label="Comissão ML" value={feeLabel(selectedScenario.saleFeeAmount, selectedScenario.percentageFee, selectedScenario.fixedFeeAmount)} /><Value label="Custo dos Envios ML" value={money(selectedScenario.shippingCostAmount)} /><Value label="Você recebe" value={money(selectedScenario.netReceivable)} strong /><Value label="Lucro líquido" value={money(selectedScenario.netProfit)} tone={profitTone(selectedScenario.netProfit)} strong /><Value label="Margem" value={percent(selectedScenario.netMarginPercent)} tone={profitTone(selectedScenario.netProfit)} strong /></div><p className="mt-3 text-xs" style={{ color: "var(--muted)" }}>Peso faturável: {weightLabel(selectedScenario.billableWeightG)} · Desconto de frete: {discountTypeLabel(selectedScenario.shippingDiscountType, selectedScenario.shippingDiscountRate, selectedScenario.shippingPromotedAmount)}</p></> : <p className="mt-3 text-sm" style={{ color: "var(--warn)" }}>Cotação indisponível: {selectedScenario.missingContext || "não foi possível cotar este anúncio."}</p>}</div>}
+    {selectedScenario && selectedMetadata && <div className="mt-4 border p-4" style={{ borderColor: selectedScenario.quoteConfidence === "unavailable" ? "var(--warn)" : "var(--ok)" }}><div className="flex flex-wrap items-center justify-between gap-2"><div className="flex items-center gap-2"><Chip tone={listingTypePresentation(selectedScenario.listingTypeId).tone}>{listingTypePresentation(selectedScenario.listingTypeId).label}</Chip><span className="text-sm" style={{ color: "var(--muted)" }}>{effectiveFreeShipping ? "Frete grátis para o comprador" : "Frete pago pelo comprador"}</span></div><span className="text-xs" style={{ color: "var(--muted)" }}>{selectedMetadata.source}</span></div>{selectedScenario.netProfit != null ? <div className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-5"><Value label="Comissão ML" value={feeLabel(selectedScenario.saleFeeAmount, selectedScenario.percentageFee, selectedScenario.fixedFeeAmount)} /><Value label="Custo dos Envios ML" value={money(selectedScenario.shippingCostAmount)} /><Value label="Você recebe" value={money(selectedScenario.netReceivable)} strong /><Value label="Lucro líquido" value={money(selectedScenario.netProfit)} tone={profitTone(selectedScenario.netProfit)} strong /><Value label="Margem" value={percent(selectedScenario.netMarginPercent)} tone={profitTone(selectedScenario.netProfit)} strong /></div> : <p className="mt-3 text-sm" style={{ color: "var(--warn)" }}>Cotação indisponível: {unavailableScenarioMessage(selectedScenario.missingContext)}</p>}<p className="mt-3 text-xs" style={{ color: "var(--muted)" }}>Peso faturável: {selectedMetadata.weight} · Desconto de frete: {selectedMetadata.discount}</p></div>}
+    {!selectedScenario && isLoading && <p className="mt-4 text-sm" style={{ color: "var(--muted)" }}>Aguardando a cotação exata para anúncio e frete selecionados.</p>}
     {alternateScenario?.netProfit != null && <button type="button" className="mt-3 flex w-full items-center justify-between rounded-md border px-3 py-2 text-left" style={{ borderColor: "var(--line)" }} onClick={() => selectListingType(alternateScenario.listingTypeId)}><span className="text-sm" style={{ color: "var(--muted)" }}>Ver {listingTypePresentation(alternateScenario.listingTypeId).label}</span><span className="tabular-nums text-sm font-semibold" style={{ color: profitTone(alternateScenario.netProfit) }}>{money(alternateScenario.netProfit)} · {percent(alternateScenario.netMarginPercent)}</span></button>}
   </div>;
 }
@@ -360,7 +426,7 @@ function ScenarioComparison({ scenarios }: { scenarios: NonNullable<PricingDecis
       const available = scenario.quoteConfidence === "official" && scenario.suggestedPrice != null;
       return <div key={`${scenario.listingTypeId}:${scenario.buyerShippingStatus}`} className="border p-3" style={{ borderColor: "var(--line)" }}>
         <div className="flex items-center justify-between gap-2"><Chip tone={listing.tone}>{listing.label}</Chip><span className="text-xs" style={{ color: "var(--muted)" }}>{scenario.buyerShippingStatus === "free" ? "Frete grátis" : "Frete pago pelo comprador"}</span></div>
-        {available ? <div className="mt-3 grid grid-cols-3 gap-2"><Value label="Venda" value={money(scenario.suggestedPrice)} strong /><Value label="Lucro" value={money(scenario.netProfit)} tone={profitTone(scenario.netProfit)} strong /><Value label="Margem" value={percent(scenario.netMarginPercent)} align="right" /></div> : <p className="mt-3 text-sm" style={{ color: "var(--warn)" }}>Cotação incompleta: {scenario.missingContext || "verifique a conta ML"}.</p>}
+        {available ? <div className="mt-3 grid grid-cols-3 gap-2"><Value label="Venda" value={money(scenario.suggestedPrice)} strong /><Value label="Lucro" value={money(scenario.netProfit)} tone={profitTone(scenario.netProfit)} strong /><Value label="Margem" value={percent(scenario.netMarginPercent)} align="right" /></div> : <p className="mt-3 text-sm" style={{ color: "var(--warn)" }}>Cotação incompleta: {unavailableScenarioMessage(scenario.missingContext)}.</p>}
       </div>;
     })}
   </div>;
@@ -413,6 +479,31 @@ function quoteSourceLabel(source: string | null, confidence: string) {
   if (source === "official_api_cache") return "Cotação oficial em cache";
   if (source === "official_api" || confidence === "official") return "Cotação oficial ML";
   return "Cotação oficial indisponível";
+}
+
+export function scenarioMetadataPresentation(scenario: {
+  quoteSource: string | null;
+  quoteConfidence: string;
+  mandatoryFreeShipping?: boolean;
+  billableWeightG: number | null;
+  shippingDiscountType: string | null;
+  shippingDiscountRate: number | null;
+  shippingPromotedAmount: number | null;
+  netProfit?: number | null;
+}) {
+  return {
+    source: quoteSourceLabel(scenario.quoteSource, scenario.quoteConfidence),
+    weight: weightLabel(scenario.billableWeightG),
+    discount: discountTypeLabel(
+      scenario.shippingDiscountType,
+      scenario.shippingDiscountRate,
+      scenario.shippingPromotedAmount
+    )
+  };
+}
+
+export function unavailableScenarioMessage(missingContext: string | null) {
+  return missingContext || "contexto oficial insuficiente para esta cotação";
 }
 
 function weightLabel(weightG: number | null) {
