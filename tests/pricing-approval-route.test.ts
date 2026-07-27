@@ -53,6 +53,7 @@ import { POST } from "@/app/api/pricing/approvals/route";
 import {
   buildMarketplaceApprovalHash,
   loadApprovalState,
+  MERCADO_LIVRE_APPROVAL_POLICY_VERSION,
   type ApprovalHashInput
 } from "@/lib/marketplace-pricing";
 import { canAccessProject } from "@/lib/project-context";
@@ -443,9 +444,60 @@ describe("POST /api/pricing/approvals", () => {
     expect(approvalUpsert).toHaveBeenCalledWith(expect.objectContaining({
       create: expect.objectContaining({
         marketplace: "mercado_livre",
-        pricingListingScenarioId: "scenario-1"
+        pricingListingScenarioId: "scenario-1",
+        policyVersion: "mercado-livre-br-official-2026-07"
       })
     }));
+    expect(MERCADO_LIVRE_APPROVAL_POLICY_VERSION)
+      .toBe("mercado-livre-br-official-2026-07");
+  });
+
+  it("recalcula ML com as dimensoes persistidas no metadata do cenario", async () => {
+    resultFindUnique.mockResolvedValue({
+      ...mlResult,
+      productReview: {
+        ...parent,
+        rawSpreadsheetData: JSON.stringify({ Custo: 50 })
+      }
+    });
+    scenarioFindUnique.mockResolvedValue({
+      ...mlScenario,
+      quoteMetadata: JSON.stringify({
+        request: {
+          dimensions: {
+            heightCm: 11,
+            widthCm: 13,
+            lengthCm: 21,
+            weightG: 750
+          }
+        }
+      })
+    });
+    configFindUnique.mockResolvedValue({
+      projectId: "project-1",
+      marketplace: "mercado_livre",
+      blingStoreId: "store-ml",
+      sellerType: null
+    });
+    evaluateMlPriceScenario.mockResolvedValue(mlEvaluation());
+
+    const response = await POST(postRequest({
+      pricingProductResultId: "result-1",
+      approvedPriceCents: 9490,
+      pricingListingScenarioId: "scenario-1"
+    }));
+
+    expect(response.status).toBe(200);
+    expect(evaluateMlPriceScenario).toHaveBeenCalledWith(
+      expect.objectContaining({
+        dimensions: {
+          heightCm: 11,
+          widthCm: 13,
+          lengthCm: 21,
+          weightG: 750
+        }
+      })
+    );
   });
 
   it("rejeita cenario de outro resultado", async () => {
@@ -547,6 +599,36 @@ describe("loadApprovalState", () => {
         invalidatedAt: expect.any(Date)
       }
     });
+  });
+
+  it("bloqueia em cotacao ML indisponivel sem invalidar a aprovacao", async () => {
+    approvalFindUnique.mockResolvedValue({
+      id: "approval-ml",
+      status: "approved",
+      inputHash: "hash-anterior",
+      approvedPriceCents: 9490,
+      pricingProductResultId: "result-1",
+      pricingListingScenarioId: "scenario-1"
+    });
+    resultFindUnique.mockResolvedValue(mlResult);
+    scenarioFindUnique.mockResolvedValue(mlScenario);
+    configFindUnique.mockResolvedValue({
+      projectId: "project-1",
+      marketplace: "mercado_livre",
+      blingStoreId: "store-ml",
+      sellerType: null
+    });
+    evaluateMlPriceScenario.mockResolvedValue({
+      ...mlEvaluation(),
+      suggestedPrice: null,
+      quoteConfidence: "unavailable",
+      missingContext: "/sites/MLB/listing_prices: HTTP 503"
+    });
+
+    await expect(loadApprovalState("approval-ml")).rejects.toThrow(
+      "HTTP 503"
+    );
+    expect(approvalUpdate).not.toHaveBeenCalled();
   });
 
   it("retorna missing para aprovacao ausente ou revogada", async () => {

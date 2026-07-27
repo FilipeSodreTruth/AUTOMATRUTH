@@ -1,11 +1,16 @@
 import { createHash } from "node:crypto";
 import { fromJsonString } from "@/lib/json";
-import { readMlPackageDimensions } from "@/lib/ml-package-dimensions";
+import {
+  readMlPackageDimensions,
+  type MlPackageDimensions
+} from "@/lib/ml-package-dimensions";
 import { prisma } from "@/lib/prisma";
 import { parseBrazilianNumber } from "@/lib/utils";
 
 export const BASIS_POINTS_SCALE = 10_000;
 export const MAX_MARKETPLACE_PRICE_CENTS = 100_000_000;
+export const MERCADO_LIVRE_APPROVAL_POLICY_VERSION =
+  "mercado-livre-br-official-2026-07";
 
 export type MoneyCents = number;
 export type BasisPoints = number;
@@ -107,6 +112,7 @@ type ApprovalScenario = {
   logisticType: string | null;
   shippingMode: string | null;
   sellerReputation: string | null;
+  quoteMetadata: string | null;
 };
 
 export function buildMarketplaceApprovalHash(
@@ -266,25 +272,19 @@ export async function loadApprovalState(
     };
   }
 
-  let currentHash: string | null = null;
-  if (approval.pricingProductResultId) {
-    try {
-      const current = await deriveMarketplaceApprovalSnapshot({
-        pricingProductResultId: approval.pricingProductResultId,
-        approvedPriceCents: approval.approvedPriceCents,
-        pricingListingScenarioId:
-          approval.pricingListingScenarioId ?? null
-      });
-      currentHash = current.inputHash;
-    } catch (error) {
-      if (!(error instanceof MarketplaceApprovalError)) {
-        return {
-          status: "stale",
-          reason: "Não foi possível validar a aprovação agora."
-        };
-      }
-    }
+  if (!approval.pricingProductResultId) {
+    throw new MarketplaceApprovalError(
+      "Não foi possível validar a aprovação.",
+      422
+    );
   }
+  const current = await deriveMarketplaceApprovalSnapshot({
+    pricingProductResultId: approval.pricingProductResultId,
+    approvedPriceCents: approval.approvedPriceCents,
+    pricingListingScenarioId:
+      approval.pricingListingScenarioId ?? null
+  });
+  const currentHash = current.inputHash;
   if (currentHash !== approval.inputHash) {
     await prisma.marketplacePriceApproval.update({
       where: { id: approval.id },
@@ -392,9 +392,9 @@ async function readCurrentPolicyVersion(
 ): Promise<string> {
   if (marketplace === "shopee") {
     const shopee = await import("@/lib/shopee-pricing");
-    return shopee.SHOPEE_POLICY_VERSION ?? persistedVersion ?? "";
+    return persistedVersion ?? shopee.SHOPEE_POLICY_VERSION;
   }
-  return persistedVersion ?? "";
+  return persistedVersion ?? MERCADO_LIVRE_APPROVAL_POLICY_VERSION;
 }
 
 async function buildShopeeCalculation(
@@ -465,7 +465,9 @@ async function buildMlCalculation(
     result.productReview?.rawSpreadsheetData,
     {}
   );
-  const dimensions = readMlPackageDimensions(raw);
+  const dimensions =
+    readScenarioDimensions(scenario.quoteMetadata) ??
+    readMlPackageDimensions(raw);
   const sellerReputation = parseSellerReputation(
     scenario.sellerReputation ?? result.pricingRun.sellerReputation
   );
@@ -576,6 +578,49 @@ function parseSellerReputation(
 
 function nullableMoneyToCents(value: number | null): number | null {
   return value === null ? null : moneyToCents(value, "value");
+}
+
+function readScenarioDimensions(
+  quoteMetadata: string | null
+): MlPackageDimensions | null {
+  const metadata = fromJsonString<Record<string, unknown>>(
+    quoteMetadata,
+    {}
+  );
+  const request = asRecord(metadata.request);
+  const dimensions = asRecord(request?.dimensions);
+  if (!dimensions) return null;
+
+  const heightCm = positiveFiniteNumber(dimensions.heightCm);
+  const widthCm = positiveFiniteNumber(dimensions.widthCm);
+  const lengthCm = positiveFiniteNumber(dimensions.lengthCm);
+  const weightG = positiveFiniteNumber(dimensions.weightG);
+  if (
+    heightCm === null ||
+    widthCm === null ||
+    lengthCm === null ||
+    weightG === null
+  ) {
+    return null;
+  }
+  return {
+    heightCm,
+    widthCm,
+    lengthCm,
+    weightG: Math.round(weightG)
+  };
+}
+
+function asRecord(value: unknown): Record<string, unknown> | null {
+  return value && typeof value === "object" && !Array.isArray(value)
+    ? value as Record<string, unknown>
+    : null;
+}
+
+function positiveFiniteNumber(value: unknown): number | null {
+  return typeof value === "number" && Number.isFinite(value) && value > 0
+    ? value
+    : null;
 }
 
 function nullableSignedMoneyToCents(
