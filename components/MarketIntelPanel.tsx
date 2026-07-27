@@ -1,8 +1,7 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import { BarChart3, Percent, Truck } from "lucide-react";
-import { Input } from "@/components/ui";
 import { money } from "@/lib/utils";
 
 type Fee = { commission: number; percentage: number | null } | null;
@@ -22,22 +21,21 @@ type Market = {
   } | null;
   fees?: { classico: Fee; premium: Fee } | null;
   shipping?: {
-    threshold: number;
-    mandatory: boolean;
-    weightKg: number | null;
-    chargeableKg: number | null;
-    reputation: string;
+    reputation: string | null;
     cost: number | null;
-    hasWeight: boolean;
+    billableWeightG: number | null;
+    buyerShippingStatus: string;
+    mandatory: boolean;
+    quoteSource: string | null;
+    quotedAt: string | null;
   } | null;
+  shippingMessage?: string | null;
 };
 
 export function MarketIntelPanel({ productId }: { productId: string }) {
   const [data, setData] = useState<Market | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [shippingInput, setShippingInput] = useState("");
-  const [offerFreeShipping, setOfferFreeShipping] = useState(false);
 
   useEffect(() => {
     let active = true;
@@ -48,8 +46,6 @@ export function MarketIntelPanel({ productId }: { productId: string }) {
         if (!response.ok || !body.ok) throw new Error(body.error || "Falha ao carregar inteligencia de mercado.");
         if (active) {
           setData(body);
-          if (body.shipping?.cost != null) setShippingInput(String(body.shipping.cost));
-          setOfferFreeShipping(Boolean(body.shipping?.mandatory));
         }
       })
       .catch((err) => active && setError(err instanceof Error ? err.message : "Falha ao carregar."))
@@ -112,19 +108,12 @@ export function MarketIntelPanel({ productId }: { productId: string }) {
         <div className="mb-2 flex items-center gap-2 text-sm font-semibold text-[color:var(--ink)]">
           <Percent size={15} className="text-[color:var(--muted)]" /> Comissão e valor a receber
         </div>
-        {data.fees?.classico || data.fees?.premium ? (
-          <FeeBreakdown
-            price={price}
-            fees={data.fees}
-            shipping={data.shipping ?? null}
-            shippingInput={shippingInput}
-            onShippingInput={setShippingInput}
-            offerFreeShipping={offerFreeShipping}
-            onToggleFreeShipping={setOfferFreeShipping}
-          />
-        ) : (
-          <p className="text-xs text-[color:var(--muted)]">Sem preço ou categoria para calcular a comissão.</p>
-        )}
+        <FeeBreakdown
+          price={price}
+          fees={data.fees ?? { classico: null, premium: null }}
+          shipping={data.shipping ?? null}
+          shippingMessage={data.shippingMessage ?? null}
+        />
       </div>
     </Shell>
   );
@@ -134,77 +123,52 @@ function FeeBreakdown({
   price,
   fees,
   shipping,
-  shippingInput,
-  onShippingInput,
-  offerFreeShipping,
-  onToggleFreeShipping
+  shippingMessage
 }: {
   price: number | null;
   fees: { classico: Fee; premium: Fee };
   shipping: NonNullable<Market["shipping"]> | null;
-  shippingInput: string;
-  onShippingInput: (value: string) => void;
-  offerFreeShipping: boolean;
-  onToggleFreeShipping: (value: boolean) => void;
+  shippingMessage: string | null;
 }) {
-  const mandatory = Boolean(shipping?.mandatory);
-  const applyShipping = mandatory || offerFreeShipping;
-  const shippingCost = useMemo(() => {
-    const value = Number(shippingInput.replace(",", "."));
-    return Number.isFinite(value) && value > 0 ? value : 0;
-  }, [shippingInput]);
-
-  const net = (fee: Fee) => {
-    if (!fee || price == null) return null;
-    return Number((price - fee.commission - (applyShipping ? shippingCost : 0)).toFixed(2));
-  };
-
   return (
     <div className="space-y-3">
-      {/* Controle de frete */}
+      {/* Snapshot oficial de envio */}
       <div className="rounded-card bg-[color:var(--panel-inset)] p-2.5">
-        <div className="flex flex-wrap items-center gap-2 text-xs">
+        <div className="flex items-center gap-2 text-xs font-medium text-[color:var(--ink)]">
           <Truck size={14} className="text-[color:var(--muted)]" />
-          {mandatory ? (
-            <span className="font-medium text-[color:var(--warn)]">Frete gratis OBRIGATORIO (preco ≥ R$ {shipping?.threshold}) - voce paga o custo de envio</span>
-          ) : (
-            <label className="inline-flex items-center gap-1.5 font-medium text-[color:var(--ink)]">
-              <input type="checkbox" checked={offerFreeShipping} onChange={(event) => onToggleFreeShipping(event.target.checked)} />
-              Oferecer frete gratis? (abaixo de R$ {shipping?.threshold} e opcional)
-            </label>
-          )}
+          Cotacao oficial de envio
         </div>
-        <div className="mt-2 flex items-center gap-2">
-          <span className="text-xs text-[color:var(--muted)]">Custo de envio (você paga) R$</span>
-          <Input
-            value={shippingInput}
-            onChange={(event) => onShippingInput(event.target.value)}
-            disabled={!applyShipping}
-            inputMode="decimal"
-            className="h-8 w-24 px-2 text-sm disabled:opacity-50"
-          />
-          {shipping?.hasWeight ? (
-            <span className="text-[11px] text-[color:var(--ok)]">tabela ML · {shipping.chargeableKg} kg{shipping.weightKg != null && shipping.weightKg !== shipping.chargeableKg ? " (cubado)" : ""} · reputacao {shipping.reputation}</span>
-          ) : (
-            <span className="text-[11px] text-[color:var(--warn)]">sem peso na planilha — informe o custo</span>
-          )}
-        </div>
+        {shipping ? (
+          <dl className="mt-2 grid grid-cols-2 gap-x-3 gap-y-2 text-xs sm:grid-cols-3">
+            <SnapshotValue label="Custo" value={money(shipping.cost)} />
+            <SnapshotValue label="Reputacao" value={reputationLabel(shipping.reputation)} />
+            <SnapshotValue label="Peso faturavel" value={shipping.billableWeightG == null ? "Indisponivel" : `${shipping.billableWeightG} g`} />
+            <SnapshotValue label="Frete do comprador" value={buyerShippingLabel(shipping.buyerShippingStatus, shipping.mandatory)} />
+            <SnapshotValue label="Fonte" value={quoteSourceLabel(shipping.quoteSource)} />
+            <SnapshotValue label="Cotado em" value={quoteTimeLabel(shipping.quotedAt)} />
+          </dl>
+        ) : (
+          <p className="mt-2 text-xs text-[color:var(--warn)]">
+            {shippingMessage || "Gere a precificacao do produto para obter uma cotacao oficial de envio."}
+          </p>
+        )}
       </div>
 
       {/* Classico vs Premium */}
       <div className="grid grid-cols-2 gap-2">
-        <FeeColumn label="Classico" sub="sem parcelamento" fee={fees.classico} net={net(fees.classico)} />
-        <FeeColumn label="Premium" sub="12x sem juros" fee={fees.premium} net={net(fees.premium)} />
+        <FeeColumn label="Classico" sub="sem parcelamento" fee={fees.classico} price={price} />
+        <FeeColumn label="Premium" sub="12x sem juros" fee={fees.premium} price={price} />
       </div>
 
       <p className="text-[11px] text-[color:var(--muted)]">
-        Comissao real da API do ML (varia por categoria). Custo de envio = TABELA oficial do ML de frete gratis (por peso x faixa de preco x reputacao), o que o VENDEDOR paga - nao e frete por CEP. Reputacao verde por padrao; ajustavel. Produto e impostos nao incluidos.
+        Comissao consultada na API do Mercado Livre. O custo de envio e somente leitura e vem do ultimo snapshot da precificacao oficial; dados indisponiveis nao sao estimados localmente.
       </p>
     </div>
   );
 }
 
-function FeeColumn({ label, sub, fee, net }: { label: string; sub: string; fee: Fee; net: number | null }) {
+function FeeColumn({ label, sub, fee, price }: { label: string; sub: string; fee: Fee; price: number | null }) {
+  const receivableBeforeShipping = fee && price != null ? Number((price - fee.commission).toFixed(2)) : null;
   return (
     <div className="rounded-card border border-[color:var(--line)] p-2.5">
       <p className="text-xs font-bold text-[color:var(--ink)]">{label} <span className="font-normal text-[color:var(--muted)]">· {sub}</span></p>
@@ -214,7 +178,7 @@ function FeeColumn({ label, sub, fee, net }: { label: string; sub: string; fee: 
             Comissao {money(fee.commission)}{fee.percentage != null ? ` (${fee.percentage}%)` : ""}
           </p>
           <p className="mt-1 text-sm">
-            Recebe <span className="font-bold text-[color:var(--ok)]">{money(net)}</span>
+            Antes do envio <span className="font-bold text-[color:var(--ok)]">{money(receivableBeforeShipping)}</span>
           </p>
         </>
       ) : (
@@ -222,6 +186,41 @@ function FeeColumn({ label, sub, fee, net }: { label: string; sub: string; fee: 
       )}
     </div>
   );
+}
+
+function SnapshotValue({ label, value }: { label: string; value: string }) {
+  return (
+    <div>
+      <dt className="text-[10px] uppercase tracking-wide text-[color:var(--muted)]">{label}</dt>
+      <dd className="mt-0.5 font-medium text-[color:var(--ink)]">{value}</dd>
+    </div>
+  );
+}
+
+function reputationLabel(value: string | null) {
+  if (value === "verde") return "Verde";
+  if (value === "amarelo") return "Amarela";
+  if (value === "laranja_vermelho") return "Laranja / vermelha";
+  return "Nao informada";
+}
+
+function buyerShippingLabel(status: string, mandatory: boolean) {
+  if (mandatory) return "Gratis obrigatorio";
+  if (status === "free") return "Gratis";
+  if (status === "paid_by_buyer") return "Pago pelo comprador";
+  return "Nao informado";
+}
+
+function quoteSourceLabel(source: string | null) {
+  if (source === "official_api") return "API oficial";
+  if (source === "official_api_cache") return "API oficial (cache)";
+  return source || "Indisponivel";
+}
+
+function quoteTimeLabel(value: string | null) {
+  if (!value) return "Indisponivel";
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? "Indisponivel" : date.toLocaleString("pt-BR");
 }
 
 function Shell({ children }: { children: React.ReactNode }) {

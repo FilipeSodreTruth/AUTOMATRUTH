@@ -36,9 +36,17 @@ APP_BASE_URL="http://localhost:3000"
 AI_API_KEY=
 AI_BASE_URL="https://openrouter.ai/api/v1"
 AI_MODEL="google/gemini-2.5-flash"
+ML_QUOTE_USER_ID=23825292
+ML_PRICING_QUOTE_TTL_MS=300000
 ```
 
 Tambem e possivel configurar as URLs pela pagina `/settings`. A configuracao salva no banco tem prioridade sobre o `.env`.
+
+### Cotacao oficial do Mercado Livre
+
+A reputacao usada na cotacao (`verde`, `amarelo` ou `laranja_vermelho`) vem da rodada/projeto. A credencial central do Mercado Livre apenas autentica as chamadas e nao fornece o contexto comercial do projeto.
+
+`ML_QUOTE_USER_ID=23825292` identifica o usuario tecnico ME2 usado no caminho da API de cotacao. As consultas fixam a logistica em `me2/drop_off`, e `ML_PRICING_QUOTE_TTL_MS=300000` mantem o cache de cotacoes por cinco minutos. Se a API falhar ou categoria, peso ou dimensoes estiverem incompletos, a cotacao fica indisponivel: nao existe tabela local como fallback.
 
 ## Testar importacao fake
 

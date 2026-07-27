@@ -1,14 +1,8 @@
 import { NextResponse } from "next/server";
-import { fromJsonString } from "@/lib/json";
 import {
-  FREE_SHIPPING_THRESHOLD,
-  chargeableWeightKg,
   fetchCompetitorPricing,
-  fetchListingFee,
-  parseDimCm,
-  parseWeightKg
+  fetchListingFee
 } from "@/lib/ml-market";
-import { lookupShippingCost } from "@/lib/shipping-tables";
 import { canAccessProject } from "@/lib/project-context";
 import { prisma } from "@/lib/prisma";
 import { getSessionUser } from "@/lib/session";
@@ -45,21 +39,20 @@ export async function GET(_request: Request, context: { params: Promise<{ id: st
   const categoryId = candidate.categoryId;
   const price = product.price ?? candidate.price ?? null;
 
-  // Peso/dimensoes da planilha -> peso considerado (real vs cubado).
-  const raw = fromJsonString<Record<string, unknown>>(product.rawSpreadsheetData, {});
-  const weightKg = parseWeightKg(raw.PesoBruto ?? raw.PesoLiquido ?? raw.Peso);
-  const chargeable = chargeableWeightKg(weightKg, parseDimCm(raw.Altura), parseDimCm(raw.Largura), parseDimCm(raw.Profundidade));
-
-  // Custo de envio = TABELA oficial do ML (peso x faixa de preco x reputacao).
-  // NAO e frete por CEP. Reputacao verde por padrao (a mais comum).
-  const reputation = "verde" as const;
-  const shippingCost = chargeable != null && price != null ? lookupShippingCost(chargeable, price, reputation) : null;
-
-  const [pricing, classico, premium] = await Promise.all([
+  const [pricing, classico, premium, latestPricingResult] = await Promise.all([
     mlProductId ? fetchCompetitorPricing(mlProductId) : Promise.resolve(null),
     categoryId && price ? fetchListingFee(categoryId, price, "gold_special") : Promise.resolve(null),
-    categoryId && price ? fetchListingFee(categoryId, price, "gold_pro") : Promise.resolve(null)
+    categoryId && price ? fetchListingFee(categoryId, price, "gold_pro") : Promise.resolve(null),
+    prisma.pricingProductResult.findFirst({
+      where: { productReviewId: id },
+      orderBy: { createdAt: "desc" },
+      include: {
+        pricingRun: { select: { sellerReputation: true } },
+        scenarios: { orderBy: { createdAt: "desc" }, take: 1 }
+      }
+    })
   ]);
+  const latestScenario = latestPricingResult?.scenarios[0] ?? null;
 
   return NextResponse.json({
     ok: true,
@@ -72,14 +65,15 @@ export async function GET(_request: Request, context: { params: Promise<{ id: st
       classico: classico ? { commission: classico.saleFeeAmount, percentage: classico.percentage } : null,
       premium: premium ? { commission: premium.saleFeeAmount, percentage: premium.percentage } : null
     },
-    shipping: {
-      threshold: FREE_SHIPPING_THRESHOLD,
-      mandatory: price != null && price >= FREE_SHIPPING_THRESHOLD,
-      weightKg: weightKg != null ? Number(weightKg.toFixed(2)) : null,
-      chargeableKg: chargeable != null ? Number(chargeable.toFixed(2)) : null,
-      reputation,
-      cost: shippingCost,
-      hasWeight: chargeable != null
-    }
+    shipping: latestScenario ? {
+      reputation: latestScenario.sellerReputation,
+      cost: latestScenario.shippingCostAmount,
+      billableWeightG: latestScenario.billableWeightG,
+      buyerShippingStatus: latestScenario.buyerShippingStatus,
+      mandatory: latestScenario.mandatoryFreeShipping,
+      quoteSource: latestScenario.quoteSource,
+      quotedAt: latestScenario.quotedAt
+    } : null,
+    shippingMessage: latestScenario ? null : "Gere a precificacao do produto para obter uma cotacao oficial de envio."
   });
 }
