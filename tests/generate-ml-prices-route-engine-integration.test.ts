@@ -9,21 +9,24 @@ const {
   productReviewUpdate,
   pricingRunCreate,
   pricingRunUpdate,
-  pricingProductResultCreate
+  pricingProductResultCreate,
+  transaction
 } = vi.hoisted(() => ({
   projectFindUnique: vi.fn(),
   productReviewFindMany: vi.fn(),
   productReviewUpdate: vi.fn(),
   pricingRunCreate: vi.fn(),
   pricingRunUpdate: vi.fn(),
-  pricingProductResultCreate: vi.fn()
+  pricingProductResultCreate: vi.fn(),
+  transaction: vi.fn()
 }));
 vi.mock("@/lib/prisma", () => ({
   prisma: {
     project: { findUnique: projectFindUnique },
     productReview: { findMany: productReviewFindMany, update: productReviewUpdate },
     pricingRun: { create: pricingRunCreate, update: pricingRunUpdate },
-    pricingProductResult: { create: pricingProductResultCreate }
+    pricingProductResult: { create: pricingProductResultCreate },
+    $transaction: transaction
   }
 }));
 
@@ -50,6 +53,11 @@ describe("POST /api/projects/[id]/generate-ml-prices com engine real", () => {
     pricingRunCreate.mockReset();
     pricingRunUpdate.mockReset();
     pricingProductResultCreate.mockReset();
+    transaction.mockReset();
+    transaction.mockImplementation(async (callback) => callback({
+      pricingProductResult: { create: pricingProductResultCreate },
+      productReview: { update: productReviewUpdate }
+    }));
     getActiveCompetitorSelections.mockReset();
     getMlConnectionStatus.mockReset();
     meliFetch.mockReset();

@@ -4,20 +4,22 @@ import { readFileSync } from "node:fs";
 vi.mock("@/lib/session", () => ({ getSessionUser: vi.fn() }));
 vi.mock("@/lib/project-context", () => ({ canAccessProject: vi.fn(() => true) }));
 
-const { findUnique, findMany, pricingRunCreate, pricingRunUpdate, pricingProductResultCreate, productReviewUpdate } = vi.hoisted(() => ({
+const { findUnique, findMany, pricingRunCreate, pricingRunUpdate, pricingProductResultCreate, productReviewUpdate, transaction } = vi.hoisted(() => ({
   findUnique: vi.fn(),
   findMany: vi.fn(),
   pricingRunCreate: vi.fn(),
   pricingRunUpdate: vi.fn(),
   pricingProductResultCreate: vi.fn(),
-  productReviewUpdate: vi.fn()
+  productReviewUpdate: vi.fn(),
+  transaction: vi.fn()
 }));
 vi.mock("@/lib/prisma", () => ({
   prisma: {
     project: { findUnique },
     productReview: { findMany, update: productReviewUpdate },
     pricingRun: { create: pricingRunCreate, update: pricingRunUpdate },
-    pricingProductResult: { create: pricingProductResultCreate }
+    pricingProductResult: { create: pricingProductResultCreate },
+    $transaction: transaction
   }
 }));
 
@@ -68,6 +70,11 @@ beforeEach(() => {
   pricingRunUpdate.mockReset();
   pricingProductResultCreate.mockReset();
   productReviewUpdate.mockReset();
+  transaction.mockReset();
+  transaction.mockImplementation(async (callback) => callback({
+    pricingProductResult: { create: pricingProductResultCreate },
+    productReview: { update: productReviewUpdate }
+  }));
   calculatePricingForRow.mockReset();
   calculateMlPricingScenario.mockReset();
   calculateMlPricingScenario.mockImplementation(async (input: {
@@ -200,6 +207,19 @@ describe("POST /api/projects/[id]/generate-ml-prices", () => {
       ["gold_pro", "free"]
     ]);
     expect(scenarios.every((item: any) => item.quoteSource === "official_api")).toBe(true);
+    expect(calculateMlPricingScenario).toHaveBeenCalledTimes(4);
+    expect(calculateMlPricingScenario.mock.calls.map(([input]: any[]) => [
+      input.listingTypeId,
+      input.buyerFreeShipping
+    ])).toEqual([
+      ["gold_special", false],
+      ["gold_special", true],
+      ["gold_pro", false],
+      ["gold_pro", true]
+    ]);
+    expect(new Set(calculateMlPricingScenario.mock.calls.map(([input]: any[]) =>
+      `${input.listingTypeId}:${input.buyerFreeShipping}`
+    )).size).toBe(4);
     expect(scenarios[0]).toMatchObject({
       logisticType: "drop_off",
       shippingMode: "me2",
@@ -407,6 +427,30 @@ describe("POST /api/projects/[id]/generate-ml-prices", () => {
     findMany.mockResolvedValue([produto]);
     pricingRunCreate.mockResolvedValue({ id: "run1" });
     calculatePricingForRow.mockResolvedValue({ ...resultadoOk, categoryId: undefined });
+    calculateMlPricingScenario.mockImplementation(async (input: any) => ({
+      listingTypeId: input.listingTypeId,
+      suggestedPrice: null,
+      saleFeeAmount: null,
+      percentageFee: null,
+      fixedFeeAmount: null,
+      shippingCostAmount: null,
+      buyerFreeShipping: input.buyerFreeShipping,
+      mandatoryFreeShipping: false,
+      billableWeightG: null,
+      shippingDiscountRate: null,
+      shippingDiscountType: null,
+      shippingPromotedAmount: null,
+      quoteSource: "official_api",
+      quotedAt: "2026-07-26T12:00:00.000Z",
+      quoteMetadata: JSON.stringify({ request: { categoryId: "" }, quote: null }),
+      quoteConfidence: "unavailable",
+      missingContext: "categoria do produto ausente",
+      taxAmount: null,
+      extraFeeAmount: null,
+      netReceivable: null,
+      netProfit: null,
+      netMarginPercent: null
+    }));
     pricingProductResultCreate.mockResolvedValue({ id: "res1" });
     productReviewUpdate.mockResolvedValue({});
     pricingRunUpdate.mockResolvedValue({});
@@ -417,6 +461,25 @@ describe("POST /api/projects/[id]/generate-ml-prices", () => {
     expect(pricingProductResultCreate).toHaveBeenCalledWith(expect.objectContaining({
       data: expect.objectContaining({ suggestedPrice: null, status: "error" })
     }));
+    const scenarios = pricingProductResultCreate.mock.calls[0][0].data.scenarios.create;
+    expect(scenarios.map((scenario: any) => [scenario.listingTypeId, scenario.buyerShippingStatus])).toEqual([
+      ["gold_special", "paid_by_buyer"],
+      ["gold_special", "free"],
+      ["gold_pro", "paid_by_buyer"],
+      ["gold_pro", "free"]
+    ]);
+    expect(new Set(scenarios.map((scenario: any) =>
+      `${scenario.listingTypeId}:${scenario.buyerShippingStatus}`
+    )).size).toBe(4);
+    expect(scenarios.every((scenario: any) =>
+      scenario.quoteConfidence === "unavailable" &&
+      scenario.suggestedPrice === null &&
+      scenario.marketplaceFeeAmount === null &&
+      scenario.shippingCostAmount === null &&
+      scenario.netProfit === null &&
+      scenario.netMarginPercent === null &&
+      scenario.missingContext === "categoria do produto ausente"
+    )).toBe(true);
     expect(productReviewUpdate).toHaveBeenCalledWith(expect.objectContaining({
       data: expect.objectContaining({ mlSuggestedPrice: null, mlShippingCost: null, mlFeePercent: null })
     }));
@@ -451,6 +514,47 @@ describe("POST /api/projects/[id]/generate-ml-prices", () => {
       where: { id: "run1" },
       data: { status: "completed_with_errors", okRows: 0, errorRows: 1 }
     });
+  });
+
+  it("reverte resultado e snapshots quando o espelhamento no produto falha dentro da transacao", async () => {
+    const committedResults: unknown[] = [];
+    const stagedCreate = vi.fn(async (args) => ({ id: "res-staged", args }));
+    const failingUpdate = vi.fn().mockRejectedValue(new Error("falha no espelhamento"));
+    transaction.mockImplementation(async (callback) => {
+      const stagedResults: unknown[] = [];
+      const value = await callback({
+        pricingProductResult: {
+          create: async (args: unknown) => {
+            stagedResults.push(args);
+            return stagedCreate(args);
+          }
+        },
+        productReview: { update: failingUpdate }
+      });
+      committedResults.push(...stagedResults);
+      return value;
+    });
+    vi.mocked(getSessionUser).mockResolvedValue(usuario as any);
+    findUnique.mockResolvedValue(projeto);
+    findMany.mockResolvedValue([produto]);
+    pricingRunCreate.mockResolvedValue({ id: "run1" });
+    calculatePricingForRow.mockResolvedValue(resultadoOk);
+    pricingRunUpdate.mockResolvedValue({});
+
+    const response = await POST(req({}), { params: Promise.resolve({ id: "proj1" }) });
+    const data = await response.json();
+
+    expect(transaction).toHaveBeenCalledTimes(1);
+    expect(stagedCreate).toHaveBeenCalledTimes(1);
+    expect(failingUpdate).toHaveBeenCalledTimes(1);
+    expect(committedResults).toEqual([]);
+    expect(pricingProductResultCreate).not.toHaveBeenCalled();
+    expect(productReviewUpdate).not.toHaveBeenCalled();
+    expect(pricingRunUpdate).toHaveBeenCalledWith({
+      where: { id: "run1" },
+      data: { status: "completed_with_errors", okRows: 0, errorRows: 1 }
+    });
+    expect(data).toMatchObject({ priced: 0, failed: 1 });
   });
 
   it("projeto nao encontrado ou sem acesso: 404", async () => {

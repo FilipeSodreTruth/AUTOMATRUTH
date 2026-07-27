@@ -144,9 +144,8 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
           const combinations = (["gold_special", "gold_pro"] as const).flatMap((listingTypeId) =>
             ([false, true] as const).map((buyerFreeShipping) => ({ listingTypeId, buyerFreeShipping }))
           );
-          const scenarioInputs = result.categoryId
-            ? await Promise.all(combinations.map((combination) => calculateMlPricingScenario({
-              categoryId: result.categoryId!,
+          const scenarioInputs = await Promise.all(combinations.map((combination) => calculateMlPricingScenario({
+              categoryId: result.categoryId ?? "",
               ...combination,
               initialPrice: result.currentPrice ?? result.suggestedPrice ?? Math.max(cost * 2, 10),
               cost,
@@ -156,8 +155,7 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
               extraFixedFee: parseBrazilianNumber(raw["Taxa extra fixa"] as any) ?? 0,
               dimensions,
               sellerReputation
-            })))
-            : [];
+            })));
           const persistedScenarios = scenarioInputs.filter(
             (scenario) => scenario.buyerFreeShipping || !scenario.mandatoryFreeShipping
           );
@@ -190,8 +188,9 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
             error: selectedScenario?.missingContext || "Cotação ML incompleta: não foi possível garantir a margem alvo.",
             status: "error" as const
           };
-          await prisma.pricingProductResult.create({
-            data: {
+          await prisma.$transaction(async (transaction) => {
+            await transaction.pricingProductResult.create({
+              data: {
               pricingRunId: run.id,
               productReviewId: product.id,
               sku: result.sku,
@@ -269,17 +268,18 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
                   rawData: competitor.rawData
                 }))
               }
-            }
-          });
-          await prisma.productReview.update({
-            where: { id: product.id },
-            data: {
-              mlSuggestedPrice: persistedResult.suggestedPrice,
-              mlCompetitorAverage: curatedCompetitorAverage,
-              mlShippingCost: persistedResult.shippingCostAmount ?? null,
-              mlFeePercent: persistedResult.marketplaceFeePercent,
-              mlPricedAt: new Date()
-            }
+              }
+            });
+            await transaction.productReview.update({
+              where: { id: product.id },
+              data: {
+                mlSuggestedPrice: persistedResult.suggestedPrice,
+                mlCompetitorAverage: curatedCompetitorAverage,
+                mlShippingCost: persistedResult.shippingCostAmount ?? null,
+                mlFeePercent: persistedResult.marketplaceFeePercent,
+                mlPricedAt: new Date()
+              }
+            });
           });
           if (persistedResult.suggestedPrice != null) priced++;
           else failed++;
