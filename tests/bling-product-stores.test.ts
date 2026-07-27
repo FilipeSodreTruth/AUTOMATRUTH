@@ -16,8 +16,10 @@ const binding: BlingProductStore = {
   precoPromocional: 79.9,
   produto: { id: 11 },
   loja: { id: 22 },
-  marca: { id: 31 },
-  categoriasProdutos: [{ id: 41 }, { id: 42 }]
+  fornecedorLoja: { id: 21 },
+  marcaLoja: { id: 31 },
+  categoriasProdutos: [{ id: 41 }, { id: 42 }],
+  metadataSomenteLeitura: "nao enviar"
 };
 
 beforeEach(() => {
@@ -87,7 +89,7 @@ describe("findBlingProductStore", () => {
 });
 
 describe("updateBlingProductStorePrice", () => {
-  it("usa PUT, preserva o vinculo, altera somente os precos e confirma com novo GET", async () => {
+  it("envia somente campos gravaveis no PUT e confirma com novo GET", async () => {
     blingFetch
       .mockResolvedValueOnce({
         ok: true,
@@ -123,9 +125,14 @@ describe("updateBlingProductStorePrice", () => {
       {
         method: "PUT",
         body: {
-          ...binding,
+          codigo: "SKU-11",
           preco: 94.9,
-          precoPromocional: 0
+          precoPromocional: 0,
+          produto: { id: 11 },
+          loja: { id: 22 },
+          fornecedorLoja: { id: 21 },
+          marcaLoja: { id: 31 },
+          categoriasProdutos: [{ id: 41 }, { id: 42 }]
         }
       },
       "project-1"

@@ -14,6 +14,9 @@ export type BlingProductStore = {
   precoPromocional: number;
   produto: { id: number };
   loja: { id: number };
+  fornecedorLoja?: { id: number };
+  marcaLoja?: { id: number };
+  categoriasProdutos?: Array<{ id: number }>;
   [key: string]: unknown;
 };
 
@@ -51,6 +54,9 @@ type BlingProductStoreResponse = {
     precoPromocional: number;
     produto: { id: number };
     loja: { id: number };
+    fornecedorLoja?: { id: number };
+    marcaLoja?: { id: number };
+    categoriasProdutos?: Array<{ id: number }>;
     [key: string]: unknown;
   }>;
 };
@@ -121,9 +127,20 @@ export async function updateBlingProductStorePrice(
     {
       method: "PUT",
       body: {
-        ...binding,
+        codigo: binding.codigo,
         preco: approvedPriceCents / 100,
-        precoPromocional: 0
+        precoPromocional: 0,
+        produto: binding.produto,
+        loja: binding.loja,
+        ...(binding.fornecedorLoja !== undefined
+          ? { fornecedorLoja: binding.fornecedorLoja }
+          : {}),
+        ...(binding.marcaLoja !== undefined
+          ? { marcaLoja: binding.marcaLoja }
+          : {}),
+        ...(binding.categoriasProdutos !== undefined
+          ? { categoriasProdutos: binding.categoriasProdutos }
+          : {})
       }
     },
     projectId
