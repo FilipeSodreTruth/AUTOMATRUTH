@@ -116,6 +116,7 @@ export async function quoteOfficialMlScenario(
   const shippingKey = JSON.stringify(shippingQuery);
   let shippingQuote = cacheValue(shippingCache, shippingKey);
   const shippingFromCache = shippingQuote !== null;
+  let shippingReadyForFee = shippingFromCache;
   const missingContext: string[] = [];
 
   if (!shippingQuote) {
@@ -131,11 +132,10 @@ export async function quoteOfficialMlScenario(
             response.body?.mandatory_free_shipping === true;
           const promotedAmount = finiteNumber(discount.promoted_amount);
           const listCost = finiteNumber(coverage.list_cost);
+          const requiresPromotedAmount =
+            input.buyerFreeShipping || mandatoryFreeShipping;
           shippingQuote = {
-            shippingCostAmount:
-              input.buyerFreeShipping || mandatoryFreeShipping
-                ? promotedAmount ?? listCost
-                : listCost,
+            shippingCostAmount: requiresPromotedAmount ? promotedAmount : listCost,
             billableWeightG: positiveNumber(coverage.billable_weight),
             shippingDiscountRate: finiteNumber(discount.rate),
             shippingDiscountType:
@@ -145,7 +145,20 @@ export async function quoteOfficialMlScenario(
           };
           if (shippingQuote.billableWeightG === null) {
             missingContext.push(`${shippingPath}: billable_weight ausente ou invalido`);
-          } else {
+          }
+          if (listCost === null) {
+            missingContext.push(`${shippingPath}: list_cost ausente ou invalido`);
+          }
+          if (requiresPromotedAmount && promotedAmount === null) {
+            missingContext.push(
+              `${shippingPath}: discount.promoted_amount ausente ou invalido`
+            );
+          }
+          shippingReadyForFee =
+            shippingQuote.billableWeightG !== null &&
+            listCost !== null &&
+            shippingQuote.shippingCostAmount !== null;
+          if (shippingReadyForFee) {
             setCacheValue(shippingCache, shippingKey, shippingQuote);
           }
         } else {
@@ -163,7 +176,7 @@ export async function quoteOfficialMlScenario(
   let feeQuote: FeeQuote | null = null;
   let feeFromCache = false;
 
-  if (billableWeightG !== null) {
+  if (shippingReadyForFee && billableWeightG !== null) {
     const feePath = "/sites/MLB/listing_prices";
     const feeQuery = {
       category_id: input.categoryId,
@@ -191,7 +204,13 @@ export async function quoteOfficialMlScenario(
               percentageFee: finiteNumber(row.sale_fee_details?.percentage_fee),
               fixedFeeAmount: finiteNumber(row.sale_fee_details?.fixed_fee)
             };
-            setCacheValue(feeCache, feeKey, feeQuote);
+            if (feeQuote.saleFeeAmount === null) {
+              missingContext.push(
+                `${feePath}: sale_fee_amount ausente ou invalido`
+              );
+            } else {
+              setCacheValue(feeCache, feeKey, feeQuote);
+            }
           } else {
             missingContext.push(`${feePath}: cotacao ausente`);
           }

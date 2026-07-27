@@ -264,6 +264,64 @@ describe("quoteOfficialMlScenario", () => {
     });
   });
 
+  it("refaz o envio e recupera depois de list_cost incompleto", async () => {
+    meliFetch
+      .mockResolvedValueOnce(shippingResponse({ list_cost: null }))
+      .mockResolvedValueOnce(shippingResponse())
+      .mockResolvedValueOnce(feeResponse());
+
+    const firstUnavailable = await quoteOfficialMlScenario(baseInput);
+
+    expect(meliFetch).toHaveBeenCalledTimes(1);
+    expect(firstUnavailable).toMatchObject({
+      shippingCostAmount: null,
+      saleFeeAmount: null,
+      quoteSource: "official_api"
+    });
+    expect(firstUnavailable.missingContext).toContain("list_cost");
+
+    const recovered = await quoteOfficialMlScenario(baseInput);
+
+    expect(meliFetch).toHaveBeenCalledTimes(3);
+    expect(recovered).toMatchObject({
+      shippingCostAmount: 7.6,
+      saleFeeAmount: 4.31,
+      quoteSource: "official_api",
+      missingContext: null
+    });
+  });
+
+  it("refaz a comissao e recupera depois de sale_fee_amount incompleto", async () => {
+    meliFetch
+      .mockResolvedValueOnce(shippingResponse())
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        body: [{
+          listing_type_id: "gold_special",
+          sale_fee_amount: null,
+          sale_fee_details: { percentage_fee: 12, fixed_fee: 0 }
+        }]
+      })
+      .mockResolvedValueOnce(feeResponse());
+
+    const firstUnavailable = await quoteOfficialMlScenario(baseInput);
+
+    expect(meliFetch).toHaveBeenCalledTimes(2);
+    expect(firstUnavailable.saleFeeAmount).toBeNull();
+    expect(firstUnavailable.missingContext ?? "").toContain("sale_fee_amount");
+
+    const recovered = await quoteOfficialMlScenario(baseInput);
+
+    expect(meliFetch).toHaveBeenCalledTimes(3);
+    expect(recovered).toMatchObject({
+      shippingCostAmount: 7.6,
+      saleFeeAmount: 4.31,
+      quoteSource: "official_api",
+      missingContext: null
+    });
+  });
+
   it("preserva campos financeiros nulos sem converte-los em zero", async () => {
     meliFetch
       .mockResolvedValueOnce(shippingResponse({
