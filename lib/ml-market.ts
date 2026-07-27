@@ -82,9 +82,6 @@ export type ListingFee = {
   fixedFee: number | null;
 };
 
-// Limite do frete gratis obrigatorio no ML Brasil (produto novo).
-export const FREE_SHIPPING_THRESHOLD = 79;
-
 // "1,690KG" / "1.69 kg" / "500 g" -> kg. null se nao der pra ler.
 export function parseWeightKg(value: unknown): number | null {
   if (value == null) return null;

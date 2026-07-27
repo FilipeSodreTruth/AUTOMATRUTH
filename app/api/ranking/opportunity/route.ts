@@ -1,11 +1,11 @@
 import { NextResponse } from "next/server";
-import { FREE_SHIPPING_THRESHOLD, fetchListingFee } from "@/lib/ml-market";
+import { fetchListingFee } from "@/lib/ml-market";
 import { getSessionUser } from "@/lib/session";
 
 // Oportunidade de um produto de catalogo (a partir do ranking): quanto SOBRA
 // depois da COMISSAO do ML - o espaco para custo do produto + custo de envio + lucro.
-// NAO inclui o custo de envio: ele vem da tabela do ML por PESO, e nao temos o peso
-// de um produto de catalogo que voce ainda nao vende (o ML nao expoe o peso).
+// Sem dimensoes, reputacao escolhida e um snapshot de precificacao, envio fica
+// explicitamente indisponivel e nao e inferido pelo preco.
 export async function POST(request: Request) {
   const user = await getSessionUser();
   if (!user) return NextResponse.json({ ok: false, error: "Nao autenticado." }, { status: 401 });
@@ -27,7 +27,8 @@ export async function POST(request: Request) {
   return NextResponse.json({
     ok: true,
     price,
-    freeShippingMandatory: price >= FREE_SHIPPING_THRESHOLD,
+    shipping: null,
+    shippingMessage: "Gere a precificacao com reputacao e embalagem para obter custo e obrigatoriedade oficiais de envio.",
     classico: classico ? { commission: classico.saleFeeAmount, percentage: classico.percentage, net: net(classico.saleFeeAmount) } : null,
     premium: premium ? { commission: premium.saleFeeAmount, percentage: premium.percentage, net: net(premium.saleFeeAmount) } : null
   });

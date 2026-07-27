@@ -34,7 +34,13 @@ type RankingItem = {
 };
 
 type FeeNet = { commission: number; percentage: number | null; net: number | null } | null;
-type Opportunity = { price: number; freeShippingMandatory: boolean; classico: FeeNet; premium: FeeNet };
+type Opportunity = {
+  price: number;
+  shipping: null;
+  shippingMessage: string;
+  classico: FeeNet;
+  premium: FeeNet;
+};
 
 const LISTING_TYPE_LABELS: Record<string, string> = { gold_pro: "Premium", gold_special: "Classico", gold: "Ouro" };
 
@@ -154,7 +160,7 @@ export function RankingProductCard({ item, position }: { item: RankingItem; posi
                 <PiggyBank size={14} /> Quanto sobra? (taxas do ML)
               </button>
             )}
-            {oppLoading && <p className="text-xs" style={{ color: "var(--muted)" }}>Calculando taxas e custo de envio...</p>}
+            {oppLoading && <p className="text-xs" style={{ color: "var(--muted)" }}>Calculando taxas...</p>}
             {oppError && <p className="text-xs" style={{ color: "var(--danger)" }}>{oppError}</p>}
             {opp && (
               <div className="text-xs">
@@ -164,7 +170,10 @@ export function RankingProductCard({ item, position }: { item: RankingItem; posi
                   <span style={{ color: "var(--muted)" }}>Premium <b style={{ color: "var(--ok)" }}>{money(opp.premium?.net)}</b> <span>({opp.premium?.percentage}%)</span></span>
                 </div>
                 <p className="mt-1 text-[11px]" style={{ color: "var(--muted)" }}>
-                  Espaco p/ seu CUSTO + envio + lucro. {opp.freeShippingMandatory ? "Frete gratis obrigatorio (≥R$79): desconte o custo de envio." : ""} {item.sellers ?? 0} concorrente(s).
+                  Espaco p/ seu CUSTO + envio + lucro. {item.sellers ?? 0} concorrente(s).
+                </p>
+                <p className="mt-1 text-[11px]" style={{ color: "var(--warn)" }}>
+                  {opp.shippingMessage || "Custo e obrigatoriedade de envio indisponiveis; gere a precificacao oficial."}
                 </p>
               </div>
             )}
