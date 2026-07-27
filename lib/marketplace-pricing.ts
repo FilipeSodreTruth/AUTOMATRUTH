@@ -53,3 +53,45 @@ export function calculateMarginBps(
   }
   return Math.round(profitCents * BASIS_POINTS_SCALE / priceCents);
 }
+
+export function moneyToCents(
+  value: number,
+  fieldName: string
+): MoneyCents {
+  assertNonNegativeNumber(value, fieldName);
+  const cents = Math.round(value * 100);
+  assertNonNegativeCents(cents, fieldName);
+  return cents;
+}
+
+export function centsToMoney(value: MoneyCents): number {
+  assertNonNegativeCents(value, "value");
+  return value / 100;
+}
+
+export function percentToBasisPoints(
+  value: number,
+  fieldName: string
+): BasisPoints {
+  assertNonNegativeNumber(value, fieldName);
+  const basisPoints = Math.round(value * 100);
+  assertNonNegativeBasisPoints(basisPoints, fieldName);
+  return basisPoints;
+}
+
+export function basisPointsToPercent(value: BasisPoints): number {
+  assertNonNegativeBasisPoints(value, "value");
+  return value / 100;
+}
+
+function assertNonNegativeNumber(
+  value: number,
+  fieldName: string
+): void {
+  if (!Number.isFinite(value)) {
+    throw new RangeError(`${fieldName} deve ser um número finito`);
+  }
+  if (value < 0) {
+    throw new RangeError(`${fieldName} não pode ser negativo`);
+  }
+}
