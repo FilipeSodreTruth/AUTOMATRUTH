@@ -1,17 +1,23 @@
 "use client";
 
-import { ChevronDown, ChevronRight, Search } from "lucide-react";
+import { ChevronDown, ChevronRight, Loader2, Search } from "lucide-react";
+import { useRouter } from "next/navigation";
 import React, { useEffect, useMemo, useRef, useState } from "react";
 
+import {
+  BlingPricePublisher,
+  type BlingPublisherSelection
+} from "@/components/BlingPricePublisher";
 import { PricingCompetitorReview } from "@/components/PricingCompetitorReview";
 import { Chip, Panel } from "@/components/hud";
-import { Input } from "@/components/ui";
+import { Button, Input } from "@/components/ui";
 import { toPricingDecision, type PricingDecision, type PricingDecisionInput } from "@/lib/pricing-decision-view";
 import type { Tone } from "@/lib/hud";
 import { money } from "@/lib/utils";
 
 export type PricingDecisionResult = PricingDecisionInput & {
   id: string;
+  productReviewId?: string | null;
   productName: string;
   sku: string | null;
   categoryName: string | null;
@@ -23,6 +29,7 @@ export type PricingDecisionResult = PricingDecisionInput & {
   fixedFeeAmount: number | null;
   buyerFreeShipping: boolean;
   scenarios?: Array<{
+    id?: string;
     listingTypeId: string;
     suggestedPrice: number | null;
     marketplaceFeePercent: number | null;
@@ -46,6 +53,16 @@ export type PricingDecisionResult = PricingDecisionInput & {
   }>;
   listingTypeId: string | null;
   competitors: any[];
+  productReview?: {
+    blingProductId: string | null;
+    marketplacePriceApprovals: MarketplaceApproval[];
+  } | null;
+};
+
+type MarketplaceApproval = {
+  id: string;
+  status: string;
+  approvedPriceCents: number;
 };
 
 export function listingTypePresentation(listingTypeId: string | null): { label: string; tone: Tone } {
@@ -233,6 +250,27 @@ function decisionInput(result: PricingDecisionResult): PricingDecisionInput {
   };
 }
 
+function mlApprovalsFromResults(
+  results: PricingDecisionResult[]
+): Record<string, MarketplaceApproval> {
+  return Object.fromEntries(results.flatMap((result) => {
+    const approval = result.productReview?.marketplacePriceApprovals[0];
+    return approval ? [[result.id, approval]] : [];
+  }));
+}
+
+function approvalScenario(result: PricingDecisionResult) {
+  const buyerShippingStatus = result.buyerFreeShipping
+    ? "free"
+    : "paid_by_buyer";
+  return result.scenarios?.find((scenario) =>
+    scenario.listingTypeId === result.listingTypeId &&
+    scenario.buyerShippingStatus === buyerShippingStatus &&
+    scenario.suggestedPrice === result.suggestedPrice &&
+    scenario.quoteConfidence !== "unavailable"
+  );
+}
+
 function hasUnsafeSavedScenario(result: PricingDecisionResult) {
   if (!result.scenarios?.length || result.suggestedPrice === null || result.desiredMarginPercent === null) return false;
   const buyerShippingStatus = result.buyerFreeShipping ? "free" : "paid_by_buyer";
@@ -244,10 +282,190 @@ function hasUnsafeSavedScenario(result: PricingDecisionResult) {
   return !scenario || scenario.quoteConfidence === "unavailable" || scenario.netMarginPercent === null || scenario.netMarginPercent < result.desiredMarginPercent;
 }
 
-export function PricingDecisionTable({ results }: { results: PricingDecisionResult[] }) {
+type PricingDecisionTableProps = {
+  projectId?: string;
+  runId?: string;
+  configuredStoreId?: string | null;
+  results: PricingDecisionResult[];
+};
+
+type ApprovalAction = "approve" | "revoke";
+
+export function PricingDecisionTable({
+  projectId,
+  runId,
+  configuredStoreId,
+  results
+}: PricingDecisionTableProps) {
+  const router = useRouter();
   const [filter, setFilter] = useState<PricingFilter>("all");
   const [query, setQuery] = useState("");
+  const approvalContext = `${projectId ?? ""}:${runId ?? ""}`;
+  const approvalContextRef = useRef(approvalContext);
+  approvalContextRef.current = approvalContext;
+  const approvalOperationsRef = useRef(new Map<string, {
+    token: number;
+    controller: AbortController;
+  }>());
+  const approvalTokenRef = useRef(0);
+  const [approvals, setApprovals] = useState<Record<string, MarketplaceApproval>>(
+    () => mlApprovalsFromResults(results)
+  );
+  const [selectedApprovalIds, setSelectedApprovalIds] = useState<Set<string>>(
+    () => new Set()
+  );
+  const [approvalActions, setApprovalActions] =
+    useState<Record<string, ApprovalAction>>({});
+  const [approvalErrors, setApprovalErrors] =
+    useState<Record<string, string>>({});
   const visibleRows = useMemo(() => filterPricingDecisions(results, filter, query), [filter, query, results]);
+
+  useEffect(() => {
+    for (const operation of approvalOperationsRef.current.values()) {
+      operation.controller.abort();
+    }
+    approvalOperationsRef.current.clear();
+    setSelectedApprovalIds(new Set());
+    setApprovalActions({});
+    setApprovalErrors({});
+  }, [approvalContext]);
+
+  useEffect(() => {
+    for (const operation of approvalOperationsRef.current.values()) {
+      operation.controller.abort();
+    }
+    approvalOperationsRef.current.clear();
+    const nextApprovals = mlApprovalsFromResults(results);
+    setApprovals(nextApprovals);
+    setApprovalActions({});
+    setApprovalErrors({});
+    setSelectedApprovalIds((current) => new Set(
+      [...current].filter((approvalId) =>
+        Object.values(nextApprovals).some((approval) =>
+          approval.id === approvalId && approval.status === "approved"
+        ))
+    ));
+  }, [results]);
+
+  async function approve(result: PricingDecisionResult) {
+    const scenario = approvalScenario(result);
+    if (!scenario?.id || scenario.suggestedPrice == null) return;
+    await runApprovalAction(result.id, "approve", async (signal) => {
+      const response = await fetch("/api/pricing/approvals", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          pricingProductResultId: result.id,
+          approvedPriceCents: Math.round(scenario.suggestedPrice! * 100),
+          pricingListingScenarioId: scenario.id
+        }),
+        signal
+      });
+      const data = await response.json().catch(() => null);
+      if (
+        !response.ok ||
+        !data?.ok ||
+        data.approval?.status !== "approved"
+      ) {
+        throw new Error(data?.error || "Não foi possível aprovar o preço.");
+      }
+      if (signal.aborted) return;
+      setApprovals((current) => ({
+        ...current,
+        [result.id]: {
+          id: data.approval.id,
+          status: data.approval.status,
+          approvedPriceCents: data.approval.approvedPriceCents
+        }
+      }));
+      router.refresh();
+    });
+  }
+
+  async function revoke(resultId: string, approval: MarketplaceApproval) {
+    await runApprovalAction(resultId, "revoke", async (signal) => {
+      const response = await fetch(`/api/pricing/approvals/${approval.id}`, {
+        method: "DELETE",
+        signal
+      });
+      const data = await response.json().catch(() => null);
+      if (!response.ok || !data?.ok) {
+        throw new Error(data?.error || "Não foi possível retirar a aprovação.");
+      }
+      if (signal.aborted) return;
+      setApprovals((current) => {
+        const next = { ...current };
+        delete next[resultId];
+        return next;
+      });
+      setSelectedApprovalIds((current) => {
+        const next = new Set(current);
+        next.delete(approval.id);
+        return next;
+      });
+      router.refresh();
+    });
+  }
+
+  async function runApprovalAction(
+    resultId: string,
+    action: ApprovalAction,
+    request: (signal: AbortSignal) => Promise<void>
+  ) {
+    if (approvalOperationsRef.current.has(resultId)) return;
+    const requestContext = approvalContext;
+    const controller = new AbortController();
+    const token = ++approvalTokenRef.current;
+    approvalOperationsRef.current.set(resultId, { token, controller });
+    setApprovalActions((current) => ({ ...current, [resultId]: action }));
+    setApprovalErrors((current) => ({ ...current, [resultId]: "" }));
+    try {
+      await request(controller.signal);
+    } catch (error) {
+      if (
+        !controller.signal.aborted &&
+        approvalContextRef.current === requestContext &&
+        approvalOperationsRef.current.get(resultId)?.token === token
+      ) {
+        setApprovalErrors((current) => ({
+          ...current,
+          [resultId]: error instanceof Error
+            ? error.message
+            : "Não foi possível atualizar a aprovação."
+        }));
+      }
+    } finally {
+      if (
+        approvalContextRef.current === requestContext &&
+        approvalOperationsRef.current.get(resultId)?.token === token
+      ) {
+        approvalOperationsRef.current.delete(resultId);
+        setApprovalActions((current) => {
+          const next = { ...current };
+          delete next[resultId];
+          return next;
+        });
+      }
+    }
+  }
+
+  const publisherSelections = useMemo(
+    () => results.flatMap((result): BlingPublisherSelection[] => {
+      const approval = approvals[result.id];
+      if (
+        !result.productReviewId ||
+        approval?.status !== "approved" ||
+        !selectedApprovalIds.has(approval.id)
+      ) {
+        return [];
+      }
+      return [{
+        approvalId: approval.id,
+        productReviewId: result.productReviewId
+      }];
+    }),
+    [approvals, results, selectedApprovalIds]
+  );
 
   return (
     <section className="mt-7" aria-labelledby="pricing-decisions-title">
@@ -281,6 +499,104 @@ export function PricingDecisionTable({ results }: { results: PricingDecisionResu
           </button>
         ))}
       </div>
+
+      {projectId && (
+        <div
+          className="mt-4 divide-y rounded-card border"
+          style={{ borderColor: "var(--line)" }}
+        >
+          {results.map((result) => {
+            const approval = approvals[result.id];
+            const approved = approval?.status === "approved";
+            const selectable = approved;
+            const selected = Boolean(
+              selectable && selectedApprovalIds.has(approval.id)
+            );
+            const action = approvalActions[result.id];
+            return (
+              <div
+                key={result.id}
+                className="flex flex-wrap items-center gap-3 px-4 py-3"
+              >
+                <input
+                  type="checkbox"
+                  aria-label={`Selecionar aprovação de ${result.productName}`}
+                  checked={selected}
+                  disabled={!selectable}
+                  onChange={() => {
+                    if (!approval || approval.status !== "approved") return;
+                    setSelectedApprovalIds((current) => {
+                      const next = new Set(current);
+                      if (next.has(approval.id)) next.delete(approval.id);
+                      else next.add(approval.id);
+                      return next;
+                    });
+                  }}
+                />
+                <div className="min-w-48 flex-1">
+                  <p className="text-sm font-medium" style={{ color: "var(--ink)" }}>
+                    {result.productName}
+                  </p>
+                  <p className="mt-0.5 text-xs" style={{
+                    color: approval?.status === "stale"
+                      ? "var(--danger)"
+                      : approved
+                        ? "var(--ok)"
+                        : "var(--muted)"
+                  }}>
+                    {approval?.status === "stale"
+                      ? "Aprovação desatualizada"
+                      : approved
+                        ? selected
+                          ? "Pronto para enviar"
+                          : result.productReview?.blingProductId
+                            ? "Aprovado"
+                            : "Não vinculado no Bling"
+                        : "Aguardando aprovação"}
+                  </p>
+                  {approvalErrors[result.id] && (
+                    <p className="mt-1 text-xs text-[color:var(--danger)]" role="alert">
+                      {approvalErrors[result.id]}
+                    </p>
+                  )}
+                </div>
+                {approved ? (
+                  <Button
+                    variant="secondary"
+                    className="h-9 px-3"
+                    disabled={Boolean(action)}
+                    onClick={() => void revoke(result.id, approval)}
+                  >
+                    {action === "revoke" && <Loader2 size={15} className="animate-spin" />}
+                    {action === "revoke" ? "Retirando..." : "Retirar aprovação"}
+                  </Button>
+                ) : (
+                  <Button
+                    className="h-9 px-3"
+                    disabled={!approvalScenario(result)?.id || Boolean(action)}
+                    onClick={() => void approve(result)}
+                  >
+                    {action === "approve" && <Loader2 size={15} className="animate-spin" />}
+                    {action === "approve" ? "Aprovando..." : "Aprovar preço"}
+                  </Button>
+                )}
+              </div>
+            );
+          })}
+        </div>
+      )}
+
+      {projectId && (
+        <BlingPricePublisher
+          projectId={projectId}
+          marketplace="mercado_livre"
+          selections={publisherSelections}
+          configuredStoreId={configuredStoreId}
+          contextToken={runId}
+          onRetainSelections={(approvalIds) =>
+            setSelectedApprovalIds(new Set(approvalIds))}
+        />
+      )}
 
       <Panel variant="flat" className="mt-4 overflow-hidden">
         <div className="hidden overflow-x-auto lg:block">

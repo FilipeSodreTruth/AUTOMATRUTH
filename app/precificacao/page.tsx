@@ -74,16 +74,19 @@ export default async function PricingPage({
       }
     }
   });
-  const currentShopeeConfig = currentProject && marketplace === "shopee"
-    ? await prisma.projectMarketplaceConfig.findUnique({
+  const currentMarketplaceConfig = currentProject
+    ? await prisma.projectMarketplaceConfig?.findUnique({
         where: {
           projectId_marketplace: {
             projectId: currentProject.id,
-            marketplace: "shopee"
+            marketplace
           }
         },
-        select: { sellerType: true }
-      })
+        select: {
+          sellerType: true,
+          blingStoreId: true
+        }
+      }) ?? null
     : null;
   const competitorProducts = currentProject && marketplace === "mercado_livre"
     ? await prisma.productReview.findMany({
@@ -205,13 +208,19 @@ export default async function PricingPage({
             )}
           </div>
           {marketplace === "mercado_livre" ? (
-            <PricingDecisionTable results={results} />
+            <PricingDecisionTable
+              projectId={currentProject?.id}
+              runId={latestRun.id}
+              configuredStoreId={currentMarketplaceConfig?.blingStoreId}
+              results={results}
+            />
           ) : currentProject ? (
             <ShopeePricingTable
               projectId={currentProject.id}
               runId={latestRun.id}
               sellerType={latestRun.sellerType}
-              currentSellerType={currentShopeeConfig?.sellerType ?? "cnpj"}
+              currentSellerType={currentMarketplaceConfig?.sellerType ?? "cnpj"}
+              configuredStoreId={currentMarketplaceConfig?.blingStoreId}
               results={results}
             />
           ) : null}

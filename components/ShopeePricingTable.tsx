@@ -5,6 +5,10 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Loader2 } from "lucide-react";
 import { Button, Input } from "@/components/ui";
 import {
+  BlingPricePublisher,
+  type BlingPublisherSelection
+} from "@/components/BlingPricePublisher";
+import {
   evaluateShopeePrice,
   type ShopeeScenario,
   type ShopeeSellerType
@@ -42,6 +46,7 @@ type ShopeePricingTableProps = {
   runId: string;
   sellerType: string | null;
   currentSellerType?: string | null;
+  configuredStoreId?: string | null;
   results: ShopeePricingTableResult[];
 };
 
@@ -65,6 +70,7 @@ export function ShopeePricingTable({
   runId,
   sellerType,
   currentSellerType,
+  configuredStoreId,
   results
 }: ShopeePricingTableProps) {
   const router = useRouter();
@@ -89,11 +95,28 @@ export function ShopeePricingTable({
     }
     operationsRef.current.clear();
     setEditedPrices({});
-    setApprovals(approvalsFromResults(results));
     setSelectedApprovalIds(new Set());
     setActions({});
     setErrors({});
-  }, [contextKey, results]);
+  }, [contextKey]);
+
+  useEffect(() => {
+    for (const operation of operationsRef.current.values()) {
+      operation.controller.abort();
+    }
+    operationsRef.current.clear();
+    const nextApprovals = approvalsFromResults(results);
+    setEditedPrices({});
+    setApprovals(nextApprovals);
+    setActions({});
+    setErrors({});
+    setSelectedApprovalIds((current) => new Set(
+      [...current].filter((approvalId) =>
+        Object.values(nextApprovals).some((approval) =>
+          approval.id === approvalId && approval.status === "approved"
+        ))
+    ));
+  }, [results]);
 
   const normalizedSellerType = normalizeSellerType(sellerType);
   const normalizedCurrentSellerType = normalizeSellerType(
@@ -224,6 +247,24 @@ export function ShopeePricingTable({
     });
   }
 
+  const publisherSelections = useMemo(
+    () => results.flatMap((result): BlingPublisherSelection[] => {
+      const approval = approvals[result.id];
+      if (
+        !result.productReviewId ||
+        approval?.status !== "approved" ||
+        !selectedApprovalIds.has(approval.id)
+      ) {
+        return [];
+      }
+      return [{
+        approvalId: approval.id,
+        productReviewId: result.productReviewId
+      }];
+    }),
+    [approvals, results, selectedApprovalIds]
+  );
+
   return (
     <section className="mt-7" aria-labelledby="shopee-pricing-results-title">
       <div className="mb-3">
@@ -290,6 +331,16 @@ export function ShopeePricingTable({
           </tbody>
         </table>
       </div>
+      <BlingPricePublisher
+        projectId={projectId}
+        marketplace="shopee"
+        selections={publisherSelections}
+        configuredStoreId={configuredStoreId}
+        sellerType={normalizedCurrentSellerType}
+        contextToken={runId}
+        onRetainSelections={(approvalIds) =>
+          setSelectedApprovalIds(new Set(approvalIds))}
+      />
     </section>
   );
 }
