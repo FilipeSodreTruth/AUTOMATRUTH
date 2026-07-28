@@ -1,7 +1,7 @@
 "use client";
 
 import { Loader2, X } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 
 import {
   ProductSimulator,
@@ -77,8 +77,14 @@ export function MlPricingReviewPanel({
   useEffect(() => {
     setSimulatedPrice(result.suggestedPrice);
     setCompetitorsOpen(false);
-    setCandidateContext(null);
   }, [result.id, result.suggestedPrice]);
+
+  const handleApprovalCandidate = useCallback((
+    candidate: MlApprovalCandidate
+  ) => {
+    setCandidateContext(currentCandidateContext);
+    onApprovalCandidate(candidate);
+  }, [currentCandidateContext, onApprovalCandidate]);
 
   return (
     <div aria-label={`Revisão de ${result.productName}`}>
@@ -111,10 +117,7 @@ export function MlPricingReviewPanel({
         <ProductSimulator
           key={`${result.id}:${result.categoryRevision}`}
           result={result}
-          onApprovalCandidate={(candidate) => {
-            setCandidateContext(currentCandidateContext);
-            onApprovalCandidate(candidate);
-          }}
+          onApprovalCandidate={handleApprovalCandidate}
           onSimulatedPrice={setSimulatedPrice}
         />
       </div>

@@ -413,6 +413,19 @@ describe("deriveMlMarketPosition", () => {
     expect(deriveMlMarketPosition(27.92, selections).comparison).toBe("above");
   });
 
+  it("aplica a tolerancia sobre a media bruta antes de arredondar a exibicao", () => {
+    const fractionalAverage = [
+      { ...selections[0], lastCapturedPrice: 27.9 },
+      { ...selections[1], lastCapturedPrice: 27.91 }
+    ];
+
+    expect(deriveMlMarketPosition(27.92, fractionalAverage)).toMatchObject({
+      average: 27.91,
+      difference: 0.02,
+      comparison: "above"
+    });
+  });
+
   it("ignora inativos e capturas ausentes e representa conjunto vazio", () => {
     expect(deriveMlMarketPosition(30, [
       { ...selections[0], isActive: false },

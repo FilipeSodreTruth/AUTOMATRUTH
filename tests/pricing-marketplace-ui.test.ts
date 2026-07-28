@@ -42,6 +42,7 @@ import { PricingExtensionInstall } from "@/components/PricingExtensionInstall";
 import { PricingMarketplaceTabs } from "@/components/PricingMarketplaceTabs";
 import {
   PricingDecisionTable,
+  type MlApprovalCandidate,
   type PricingDecisionResult
 } from "@/components/PricingDecisionTable";
 import {
@@ -1980,6 +1981,93 @@ describe("interface de precificacao por marketplace", () => {
       expect(container.textContent).toContain(label);
     }
     expect(container.textContent).toContain("Nenhum concorrente com preço capturado");
+  });
+
+  it("invalida sincronicamente a aprovacao ao alterar preco, anuncio ou frete", async () => {
+    const onApprovalCandidate = vi.fn();
+    let renderIndex = 0;
+    const readyCandidate = {
+      status: "ready",
+      source: "recommended",
+      approvedPriceCents: 15000,
+      pricingListingScenarioId: "scenario-ml-1"
+    } as const;
+    const harnessResult = workspaceResult();
+    const harnessCompetitorSet = competitorSet([]);
+
+    function ApprovalHarness() {
+      const [candidate, setCandidate] =
+        React.useState<typeof readyCandidate | MlApprovalCandidate>(
+          readyCandidate
+        );
+      const handleCandidate = React.useCallback((next: MlApprovalCandidate) => {
+        onApprovalCandidate(next);
+        setCandidate(next);
+      }, []);
+      return createElement(MlPricingReviewPanel, {
+        result: harnessResult,
+        competitorSet: harnessCompetitorSet,
+        approval: undefined,
+        approvalCandidate: candidate,
+        approvalSelected: false,
+        hasPrevious: false,
+        hasNext: false,
+        onResultUpdated: vi.fn(),
+        onCompetitorSetChange: vi.fn(),
+        onApprovalCandidate: handleCandidate,
+        onToggleApprovalSelection: vi.fn(),
+        onPrevious: vi.fn(),
+        onNext: vi.fn(),
+        onApprove: vi.fn(),
+        onRevoke: vi.fn()
+      });
+    }
+
+    async function renderSimulator() {
+      renderIndex += 1;
+      await act(async () => {
+        root.render(createElement(ApprovalHarness, {
+          key: String(renderIndex)
+        }));
+        await flushPromises();
+      });
+      await act(async () => {
+        await flushPromises();
+      });
+      onApprovalCandidate.mockClear();
+      const approve = Array.from(container.querySelectorAll("button"))
+        .find((button) => button.textContent === "Aprovar preço")!;
+      expect(approve.disabled).toBe(false);
+      return approve;
+    }
+
+    let approve = await renderSimulator();
+    const price = Array.from(container.querySelectorAll("input"))
+      .find((input) => input.inputMode === "decimal") as HTMLInputElement;
+    act(() => {
+      changeInput(price, "175");
+      expect(onApprovalCandidate).toHaveBeenLastCalledWith({ status: "updating" });
+    });
+    expect(approve.disabled).toBe(true);
+
+    approve = await renderSimulator();
+    act(() => {
+      Array.from(container.querySelectorAll("button"))
+        .find((button) => button.textContent === "Premium")
+        ?.click();
+      expect(onApprovalCandidate).toHaveBeenLastCalledWith({ status: "updating" });
+    });
+    expect(approve.disabled).toBe(true);
+
+    approve = await renderSimulator();
+    const shipping = Array.from(container.querySelectorAll("select"))
+      .find((select) => select.textContent?.includes("Pago pelo comprador"))!;
+    act(() => {
+      shipping.value = "free";
+      shipping.dispatchEvent(new Event("change", { bubbles: true }));
+      expect(onApprovalCandidate).toHaveBeenLastCalledWith({ status: "updating" });
+    });
+    expect(approve.disabled).toBe(true);
   });
 
   it("faz lock do push, registra resultado honesto e conserva somente falhos para retry", async () => {

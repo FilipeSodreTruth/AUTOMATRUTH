@@ -39,14 +39,15 @@ export function deriveMlMarketPosition(
       comparison: "unavailable"
     };
   }
-  const average = roundMoney(
-    prices.reduce((total, price) => total + price, 0) / prices.length
-  );
+  const rawAverage =
+    prices.reduce((total, price) => total + price, 0) / prices.length;
+  const average = roundMoney(rawAverage);
   const hasPrice = simulatedPrice != null && Number.isFinite(simulatedPrice);
-  const difference = hasPrice ? roundMoney(simulatedPrice - average) : null;
-  const differencePercent = difference == null || average === 0
+  const rawDifference = hasPrice ? simulatedPrice - rawAverage : null;
+  const difference = rawDifference == null ? null : roundMoney(rawDifference);
+  const differencePercent = rawDifference == null || rawAverage === 0
     ? null
-    : roundMoney(difference / average * 100);
+    : roundMoney(rawDifference / rawAverage * 100);
   return {
     count: prices.length,
     min: Math.min(...prices),
@@ -54,11 +55,11 @@ export function deriveMlMarketPosition(
     max: Math.max(...prices),
     difference,
     differencePercent,
-    comparison: difference == null
+    comparison: rawDifference == null
       ? "unavailable"
-      : Math.abs(difference) <= 0.01
+      : Math.abs(rawDifference) <= 0.01
         ? "equal"
-        : difference > 0
+        : rawDifference > 0
           ? "above"
           : "below"
   };

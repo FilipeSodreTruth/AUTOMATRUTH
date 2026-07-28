@@ -890,7 +890,12 @@ export function ProductSimulator({
   const mandatory = scenarioRequiresFreeShipping(requestedScenario);
   const effectiveFreeShipping = mandatory || freeShipping;
 
+  function invalidateApprovalCandidate() {
+    onApprovalCandidate?.({ status: "updating" });
+  }
+
   function selectListingType(listingTypeId: string) {
+    invalidateApprovalCandidate();
     setSelectedType(listingTypeId);
     const storedScenario = findScenario(quote.scenarios, listingTypeId, effectiveFreeShipping);
     if (storedScenario?.suggestedPrice != null) setPrice(String(storedScenario.suggestedPrice));
@@ -1010,8 +1015,8 @@ export function ProductSimulator({
     <div className="flex flex-wrap items-center justify-between gap-2"><div><p className="font-semibold" style={{ color: "var(--ink)" }}>Simular anúncio</p><p className="mt-0.5 text-xs" style={{ color: "var(--muted)" }}>Altere uma opção para recalcular este produto.</p></div><Chip tone="muted">SKU {result.sku || "sem SKU"}</Chip></div>
     <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
       <div className="rounded-md border px-3 py-2" style={{ borderColor: "var(--line)" }}><Value label="Seu custo" value={money(result.cost)} strong /></div>
-      <label className="text-xs font-medium" style={{ color: "var(--muted)" }}>Preço de venda<Input className="mt-1 h-9 w-full tabular-nums" inputMode="decimal" value={price} onChange={(event) => setPrice(event.target.value)} /></label>
-      <label className="text-xs font-medium" style={{ color: "var(--muted)" }}>Frete para comprador<select className="mt-1 h-9 w-full rounded-md border bg-transparent px-2 text-sm" style={{ borderColor: "var(--line)", color: "var(--ink)" }} value={mandatory ? "free" : freeShipping ? "free" : "paid"} disabled={mandatory} onChange={(event) => setFreeShipping(event.target.value === "free")}><option value="paid">Pago pelo comprador</option><option value="free">Frete grátis</option></select><span className="mt-1 block text-xs" style={{ color: mandatory ? "var(--warn)" : "var(--muted)" }}>{mandatory ? "Frete grátis obrigatório na cotação oficial." : "A cotação oficial recalcula o custo para cada escolha."}</span></label>
+      <label className="text-xs font-medium" style={{ color: "var(--muted)" }}>Preço de venda<Input className="mt-1 h-9 w-full tabular-nums" inputMode="decimal" value={price} onChange={(event) => { invalidateApprovalCandidate(); setPrice(event.target.value); }} /></label>
+      <label className="text-xs font-medium" style={{ color: "var(--muted)" }}>Frete para comprador<select className="mt-1 h-9 w-full rounded-md border bg-transparent px-2 text-sm" style={{ borderColor: "var(--line)", color: "var(--ink)" }} value={mandatory ? "free" : freeShipping ? "free" : "paid"} disabled={mandatory} onChange={(event) => { invalidateApprovalCandidate(); setFreeShipping(event.target.value === "free"); }}><option value="paid">Pago pelo comprador</option><option value="free">Frete grátis</option></select><span className="mt-1 block text-xs" style={{ color: mandatory ? "var(--warn)" : "var(--muted)" }}>{mandatory ? "Frete grátis obrigatório na cotação oficial." : "A cotação oficial recalcula o custo para cada escolha."}</span></label>
     </div>
     <div className="mt-4"><p className="text-xs font-medium" style={{ color: "var(--muted)" }}>Tipo de anúncio</p><div className="mt-1 flex h-10 w-full max-w-sm rounded-md border p-0.5" style={{ borderColor: "var(--line)" }}><button type="button" onClick={() => selectListingType("gold_special")} className="flex-1 rounded px-3 text-sm font-semibold" style={{ background: selectedType === "gold_special" ? "var(--ink)" : "transparent", color: selectedType === "gold_special" ? "var(--panel)" : "var(--muted)" }}>Clássico</button><button type="button" onClick={() => selectListingType("gold_pro")} className="flex-1 rounded px-3 text-sm font-semibold" style={{ background: selectedType === "gold_pro" ? "var(--ink)" : "transparent", color: selectedType === "gold_pro" ? "var(--panel)" : "var(--muted)" }}>Premium</button></div></div>
     <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
