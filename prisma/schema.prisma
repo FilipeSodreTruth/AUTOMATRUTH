@@ -19,6 +19,8 @@ model User {
   projects      Project[]
   importBatches ImportBatch[]
   exportRecords ExportRecord[]
+  marketplacePriceApprovals MarketplacePriceApproval[] @relation("MarketplacePriceApprovalApprover")
+  blingPricePushBatches     BlingPricePushBatch[]       @relation("BlingPricePushBatchRequestedBy")
   teamId        String?
   team          Team?         @relation(fields: [teamId], references: [id], onDelete: SetNull)
 }
@@ -58,6 +60,24 @@ model Project {
   exportRecords ExportRecord[]
   blingApp      ProjectBlingApp?
   olistApp      ProjectOlistApp?
+  marketplaceConfigs       ProjectMarketplaceConfig[]
+  marketplacePriceApprovals MarketplacePriceApproval[]
+  blingPricePushBatches     BlingPricePushBatch[]
+}
+
+model ProjectMarketplaceConfig {
+  id             String   @id @default(cuid())
+  projectId      String
+  marketplace    String
+  blingStoreId   String?
+  blingStoreName String?
+  sellerType     String?  @default("cnpj")
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+  project        Project  @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  @@unique([projectId, marketplace])
+  @@index([projectId])
 }
 
 // App Bling do projeto: OU o app proprio do cliente (clientId/secret preenchidos,
@@ -238,6 +258,9 @@ model ProductReview {
   images             ProductImage[]
   pricingResults     PricingProductResult[]
   competitorSetAsRoot ProductMlCompetitorSet? @relation("CompetitorSetRoot")
+  marketplacePriceApprovals MarketplacePriceApproval[] @relation("MarketplacePriceApprovalProduct")
+  blingPricePushItems       BlingPricePushItem[]         @relation("BlingPricePushItemProduct")
+  parentBlingPricePushItems BlingPricePushItem[]         @relation("BlingPricePushItemParent")
 
   @@unique([projectId, rowId])
   @@index([projectId, createdAt])
@@ -447,6 +470,9 @@ model PricingRun {
   okRows           Int                    @default(0)
   errorRows        Int                    @default(0)
   sellerReputation String?
+  marketplace String @default("mercado_livre")
+  policyVersion    String?
+  sellerType       String?
   createdAt        DateTime               @default(now())
   updatedAt        DateTime               @updatedAt
   project          Project?               @relation(fields: [projectId], references: [id], onDelete: SetNull)
@@ -492,6 +518,7 @@ model PricingProductResult {
   productReview         ProductReview?        @relation(fields: [productReviewId], references: [id], onDelete: SetNull)
   competitors           PricingCompetitor[]
   scenarios             PricingListingScenario[]
+  marketplacePriceApprovals MarketplacePriceApproval[]
 }
 
 model PricingListingScenario {
@@ -524,9 +551,104 @@ model PricingListingScenario {
   missingContext         String?
   createdAt              DateTime             @default(now())
   pricingProductResult   PricingProductResult @relation(fields: [pricingProductResultId], references: [id], onDelete: Cascade)
+  marketplacePriceApprovals MarketplacePriceApproval[]
 
   @@unique([pricingProductResultId, listingTypeId, buyerShippingStatus], map: "PricingListingScenario_result_listing_shipping_key")
   @@index([pricingProductResultId])
+}
+
+model MarketplacePriceApproval {
+  id                       String                  @id @default(cuid())
+  projectId                String
+  productReviewId          String
+  pricingProductResultId   String?
+  pricingListingScenarioId String?
+  marketplace              String
+  approvedPriceCents Int
+  inputHash                String
+  policyVersion            String
+  calculationSnapshot      String
+  status                   String                  @default("approved")
+  approvedById             String
+  approvedAt               DateTime                @default(now())
+  invalidatedAt            DateTime?
+  createdAt                DateTime                @default(now())
+  updatedAt                DateTime                @updatedAt
+  project                  Project                 @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  productReview            ProductReview           @relation("MarketplacePriceApprovalProduct", fields: [productReviewId], references: [id], onDelete: Cascade)
+  pricingProductResult     PricingProductResult?   @relation(fields: [pricingProductResultId], references: [id], onDelete: SetNull)
+  pricingListingScenario   PricingListingScenario? @relation(fields: [pricingListingScenarioId], references: [id], onDelete: SetNull)
+  approvedBy               User                    @relation("MarketplacePriceApprovalApprover", fields: [approvedById], references: [id])
+
+  @@unique([projectId, productReviewId, marketplace])
+  @@index([projectId, marketplace, status])
+  @@index([pricingProductResultId])
+  @@index([pricingListingScenarioId])
+  @@index([approvedById])
+}
+
+enum BlingPricePushBatchStatus {
+  preview
+  processing
+  partial
+  success
+  failed
+  expired
+}
+
+model BlingPricePushBatch {
+  id            String   @id @default(cuid())
+  projectId     String
+  marketplace   String
+  blingStoreId  String
+  blingStoreName String?
+  requestedById String?
+  status        BlingPricePushBatchStatus @default(preview)
+  totalItems    Int      @default(0)
+  readyItems    Int      @default(0)
+  successItems  Int      @default(0)
+  failedItems   Int      @default(0)
+  previewedAt   DateTime @default(now())
+  attemptedAt   DateTime?
+  confirmedAt   DateTime?
+  expiresAt     DateTime
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+  project       Project  @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  requestedBy   User?    @relation("BlingPricePushBatchRequestedBy", fields: [requestedById], references: [id], onDelete: SetNull)
+  items         BlingPricePushItem[]
+
+  @@index([projectId, marketplace, status])
+  @@index([requestedById])
+  @@index([expiresAt])
+}
+
+model BlingPricePushItem {
+  id                       String             @id @default(cuid())
+  batchId                  String
+  parentProductReviewId    String?
+  productReviewId          String?
+  blingProductId           String?
+  blingProductStoreId      String?
+  oldPriceCents            Int?
+  oldPromotionalPriceCents Int?
+  newPriceCents            Int
+  newPromotionalPriceCents Int                @default(0)
+  status                   String             @default("ready")
+  httpStatus               Int?
+  errorMessage             String?
+  previewedAt              DateTime           @default(now())
+  attemptedAt              DateTime?
+  confirmedAt              DateTime?
+  createdAt                DateTime           @default(now())
+  updatedAt                DateTime           @updatedAt
+  batch                    BlingPricePushBatch @relation(fields: [batchId], references: [id], onDelete: Cascade)
+  parentProductReview      ProductReview?     @relation("BlingPricePushItemParent", fields: [parentProductReviewId], references: [id], onDelete: SetNull)
+  productReview            ProductReview?     @relation("BlingPricePushItemProduct", fields: [productReviewId], references: [id], onDelete: SetNull)
+
+  @@index([batchId, status])
+  @@index([parentProductReviewId])
+  @@index([productReviewId])
 }
 
 model PricingCompetitor {

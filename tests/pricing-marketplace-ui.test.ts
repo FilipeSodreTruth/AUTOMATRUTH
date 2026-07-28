@@ -1,0 +1,1882 @@
+// @vitest-environment happy-dom
+
+import React, { act, createElement, type ReactNode } from "react";
+import { createRoot, type Root } from "react-dom/client";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+const {
+  pricingRunFindFirst,
+  productReviewFindMany,
+  marketplaceConfigFindUnique,
+  routerRefresh
+} = vi.hoisted(() => ({
+  pricingRunFindFirst: vi.fn(),
+  productReviewFindMany: vi.fn(),
+  marketplaceConfigFindUnique: vi.fn(),
+  routerRefresh: vi.fn()
+}));
+
+vi.mock("@/lib/session", () => ({
+  getSessionUser: vi.fn(),
+  isAdmin: vi.fn(() => false)
+}));
+vi.mock("@/lib/project-context", () => ({ getCurrentProject: vi.fn() }));
+vi.mock("next/navigation", () => ({
+  redirect: vi.fn(),
+  useRouter: () => ({ refresh: routerRefresh })
+}));
+
+vi.mock("@/lib/prisma", () => ({
+  prisma: {
+    pricingRun: { findFirst: pricingRunFindFirst },
+    productReview: { findMany: productReviewFindMany },
+    projectMarketplaceConfig: { findUnique: marketplaceConfigFindUnique }
+  }
+}));
+
+import PricingPage from "@/app/precificacao/page";
+import { BlingPricePublisher } from "@/components/BlingPricePublisher";
+import { MlPricingPanel } from "@/components/MlPricingPanel";
+import { PricingCompetitorSetQueue } from "@/components/PricingCompetitorSetQueue";
+import { PricingExtensionInstall } from "@/components/PricingExtensionInstall";
+import { PricingMarketplaceTabs } from "@/components/PricingMarketplaceTabs";
+import {
+  PricingDecisionTable,
+  type PricingDecisionResult
+} from "@/components/PricingDecisionTable";
+import { ShopeePricingPanel } from "@/components/ShopeePricingPanel";
+import {
+  ShopeePricingTable,
+  type ShopeePricingTableResult
+} from "@/components/ShopeePricingTable";
+import { getCurrentProject } from "@/lib/project-context";
+import { getSessionUser } from "@/lib/session";
+
+function hasComponent(node: ReactNode, component: unknown): boolean {
+  if (!React.isValidElement(node)) return false;
+  if (node.type === component) return true;
+  const props = node.props as { children?: ReactNode };
+  return React.Children.toArray(props.children).some((child) =>
+    hasComponent(child, component)
+  );
+}
+
+function findComponent(
+  node: ReactNode,
+  component: unknown
+): React.ReactElement | null {
+  if (!React.isValidElement(node)) return null;
+  if (node.type === component) return node;
+  const props = node.props as { children?: ReactNode };
+  for (const child of React.Children.toArray(props.children)) {
+    const found = findComponent(child, component);
+    if (found) return found;
+  }
+  return null;
+}
+
+type Deferred<T> = {
+  promise: Promise<T>;
+  resolve: (value: T) => void;
+  reject: (reason: unknown) => void;
+};
+
+function deferred<T>(): Deferred<T> {
+  let resolve!: (value: T) => void;
+  let reject!: (reason: unknown) => void;
+  const promise = new Promise<T>((onResolve, onReject) => {
+    resolve = onResolve;
+    reject = onReject;
+  });
+  return { promise, resolve, reject };
+}
+
+function jsonResponse(
+  data: Record<string, unknown>,
+  ok = true
+): Pick<Response, "ok" | "json"> {
+  return {
+    ok,
+    json: async () => data
+  };
+}
+
+function publisherSelection(
+  approvalId: string,
+  productReviewId: string
+) {
+  return { approvalId, productReviewId };
+}
+
+function generateButton(container: HTMLElement): HTMLButtonElement {
+  const button = Array.from(container.querySelectorAll("button"))
+    .find((candidate) =>
+      candidate.textContent?.includes("Gerar precificação Shopee")
+    );
+  if (!button) throw new Error("Botão de geração Shopee não encontrado.");
+  return button;
+}
+
+async function flushPromises() {
+  await Promise.resolve();
+  await Promise.resolve();
+  await Promise.resolve();
+}
+
+function changeInput(input: HTMLInputElement, value: string) {
+  const setter = Object.getOwnPropertyDescriptor(
+    HTMLInputElement.prototype,
+    "value"
+  )?.set;
+  setter?.call(input, value);
+  input.dispatchEvent(new Event("input", { bubbles: true }));
+}
+
+function shopeeResult(
+  patch: Partial<ShopeePricingTableResult> = {}
+): ShopeePricingTableResult {
+  return {
+    id: "result-1",
+    productReviewId: "product-1",
+    productName: "Produto Shopee",
+    sku: "SKU-1",
+    cost: 50,
+    suggestedPrice: 100,
+    marketplaceFeeAmount: 14,
+    fixedFeeAmount: 20,
+    shippingCostAmount: 0,
+    taxPercent: 5,
+    extraPercent: 1,
+    extraFixedFee: 2,
+    rawMarketplaceFee: JSON.stringify({
+      percentBps: 1400,
+      percentFeeCents: 1400,
+      fixedFeeCents: 2000,
+      cpfExtraCents: 100,
+      totalFeeCents: 3500,
+      pixSubsidyBps: 500
+    }),
+    productReview: {
+      blingProductId: "bling-1",
+      marketplacePriceApprovals: []
+    },
+    ...patch
+  };
+}
+
+function mlResult(
+  patch: Partial<PricingDecisionResult> = {}
+): PricingDecisionResult {
+  return {
+    id: "ml-result-1",
+    productReviewId: "ml-parent-1",
+    productName: "Produto ML",
+    sku: "ML-1",
+    status: "ok",
+    error: null,
+    cost: 50,
+    suggestedPrice: 150,
+    marketplaceFeeAmount: 20,
+    shippingCostAmount: 12,
+    competitorAverage: 155,
+    competitorCount: 1,
+    desiredMarginPercent: 20,
+    competitivenessStatus: "competitivo",
+    categoryName: "Categoria",
+    categoryId: "MLB123",
+    currentPrice: 150,
+    competitorMin: 140,
+    competitorMax: 160,
+    marketplaceFeePercent: 12,
+    fixedFeeAmount: 0,
+    buyerFreeShipping: false,
+    listingTypeId: "gold_special",
+    competitors: [],
+    productReview: {
+      blingProductId: "100",
+      marketplacePriceApprovals: []
+    },
+    scenarios: [{
+      id: "scenario-ml-1",
+      listingTypeId: "gold_special",
+      suggestedPrice: 150,
+      marketplaceFeePercent: 12,
+      marketplaceFeeAmount: 20,
+      fixedFeeAmount: 0,
+      shippingCostAmount: 12,
+      taxAmount: 0,
+      extraFeeAmount: 0,
+      netReceivable: 118,
+      netProfit: 68,
+      netMarginPercent: 45.33,
+      buyerShippingStatus: "paid_by_buyer",
+      quoteConfidence: "official",
+      missingContext: null
+    }],
+    ...patch
+  };
+}
+
+describe("interface de precificacao por marketplace", () => {
+  let container: HTMLDivElement;
+  let root: Root;
+
+  beforeEach(() => {
+    vi.stubGlobal("React", React);
+    (globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean })
+      .IS_REACT_ACT_ENVIRONMENT = true;
+    container = document.createElement("div");
+    document.body.appendChild(container);
+    root = createRoot(container);
+
+    vi.mocked(getSessionUser).mockResolvedValue({
+      id: "u1",
+      email: "u@example.com",
+      name: null,
+      role: "operador",
+      theme: null
+    });
+    vi.mocked(getCurrentProject).mockResolvedValue({ id: "project-1" } as never);
+    pricingRunFindFirst.mockReset();
+    pricingRunFindFirst.mockResolvedValue(null);
+    productReviewFindMany.mockReset();
+    productReviewFindMany.mockResolvedValue([]);
+    marketplaceConfigFindUnique.mockReset();
+    marketplaceConfigFindUnique.mockResolvedValue({
+      sellerType: "cnpj"
+    });
+    routerRefresh.mockReset();
+  });
+
+  afterEach(async () => {
+    await act(async () => root.unmount());
+    container.remove();
+    vi.unstubAllGlobals();
+  });
+
+  it("oferece links para Mercado Livre e Shopee e marca a aba ativa", async () => {
+    await act(async () => {
+      root.render(createElement(PricingMarketplaceTabs, { active: "shopee" }));
+    });
+
+    const links = Array.from(container.querySelectorAll("a"));
+    expect(links.map((link) => [link.textContent, link.getAttribute("href")]))
+      .toEqual([
+        ["Mercado Livre", "/precificacao?marketplace=mercado_livre"],
+        ["Shopee", "/precificacao?marketplace=shopee"]
+      ]);
+    expect(links[1].getAttribute("aria-current")).toBe("page");
+    expect(links[0].getAttribute("aria-current")).toBeNull();
+  });
+
+  it("carrega o tipo salvo, persiste sua mudanca e envia os encargos da rodada", async () => {
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({
+          ok: true,
+          configs: [{
+            marketplace: "shopee",
+            blingStoreId: "store-22",
+            blingStoreName: "Shopee",
+            sellerType: "cpf_under_450"
+          }]
+        })
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({ ok: true })
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({
+          ok: true,
+          priced: 7,
+          skipped: 2,
+          failed: 1
+        })
+      });
+    vi.stubGlobal("fetch", fetchMock);
+
+    await act(async () => {
+      root.render(createElement(ShopeePricingPanel, { projectId: "project-1" }));
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+
+    const labels = Array.from(container.querySelectorAll("label"))
+      .map((label) => label.textContent);
+    expect(labels.some((label) => label?.includes("Tipo de vendedor"))).toBe(true);
+    expect(labels.some((label) => label?.includes("Margem %"))).toBe(true);
+    expect(labels.some((label) => label?.includes("Imposto %"))).toBe(true);
+
+    const sellerType = container.querySelector("select") as HTMLSelectElement;
+    expect(sellerType.value).toBe("cpf_under_450");
+    await act(async () => {
+      sellerType.value = "cpf_over_450";
+      sellerType.dispatchEvent(new Event("change", { bubbles: true }));
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    expect(fetchMock).toHaveBeenNthCalledWith(
+      2,
+      "/api/projects/project-1/marketplace-config/shopee",
+      expect.objectContaining({
+        method: "PUT",
+        body: JSON.stringify({
+          blingStoreId: "store-22",
+          sellerType: "cpf_over_450"
+        })
+      })
+    );
+    expect(routerRefresh).toHaveBeenCalledTimes(1);
+
+    const generate = Array.from(container.querySelectorAll("button"))
+      .find((button) => button.textContent?.includes("Gerar precificação Shopee"));
+    expect(generate).toBeTruthy();
+    await act(async () => {
+      generate?.click();
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    expect(fetchMock).toHaveBeenNthCalledWith(
+      3,
+      "/api/projects/project-1/generate-shopee-prices",
+      expect.objectContaining({
+        method: "POST",
+        body: JSON.stringify({
+          marginPercent: 20,
+          taxPercent: 0,
+          extraPercent: 0,
+          extraFixedFee: 0
+        })
+      })
+    );
+    expect(container.textContent).toContain(
+      "Sucesso: 7. Pulados: 2. Falhas: 1."
+    );
+  });
+
+  it("nao permite gerar com o tipo padrao antes de carregar o CPF salvo", async () => {
+    const config = deferred<Pick<Response, "ok" | "json">>();
+    const fetchMock = vi.fn(() => config.promise);
+    vi.stubGlobal("fetch", fetchMock);
+
+    await act(async () => {
+      root.render(createElement(ShopeePricingPanel, { projectId: "project-1" }));
+      await flushPromises();
+    });
+
+    const generate = generateButton(container);
+    expect(generate.disabled).toBe(true);
+    generate.click();
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+
+    await act(async () => {
+      config.resolve(jsonResponse({
+        ok: true,
+        configs: [{
+          marketplace: "shopee",
+          blingStoreId: "store-22",
+          sellerType: "cpf_over_450"
+        }]
+      }));
+      await flushPromises();
+    });
+
+    expect((container.querySelector("select") as HTMLSelectElement).value)
+      .toBe("cpf_over_450");
+    expect(generate.disabled).toBe(false);
+  });
+
+  it("mantem o tipo efetivo e bloqueia a geracao enquanto o PUT esta pendente", async () => {
+    const saving = deferred<Pick<Response, "ok" | "json">>();
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce(jsonResponse({
+        ok: true,
+        configs: [{
+          marketplace: "shopee",
+          blingStoreId: "store-22",
+          sellerType: "cnpj"
+        }]
+      }))
+      .mockImplementationOnce(() => saving.promise);
+    vi.stubGlobal("fetch", fetchMock);
+
+    await act(async () => {
+      root.render(createElement(ShopeePricingPanel, { projectId: "project-1" }));
+      await flushPromises();
+    });
+
+    const select = container.querySelector("select") as HTMLSelectElement;
+    await act(async () => {
+      select.value = "cpf_under_450";
+      select.dispatchEvent(new Event("change", { bubbles: true }));
+      await flushPromises();
+    });
+
+    const generate = generateButton(container);
+    expect(select.value).toBe("cnpj");
+    expect(generate.disabled).toBe(true);
+    generate.click();
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it("bloqueia a troca do tipo enquanto a geracao esta pendente", async () => {
+    const generation = deferred<Pick<Response, "ok" | "json">>();
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce(jsonResponse({
+        ok: true,
+        configs: [{
+          marketplace: "shopee",
+          blingStoreId: "store-22",
+          sellerType: "cnpj"
+        }]
+      }))
+      .mockImplementationOnce(() => generation.promise);
+    vi.stubGlobal("fetch", fetchMock);
+
+    await act(async () => {
+      root.render(createElement(ShopeePricingPanel, { projectId: "project-1" }));
+      await flushPromises();
+    });
+
+    const select = container.querySelector("select") as HTMLSelectElement;
+    await act(async () => {
+      generateButton(container).click();
+      await flushPromises();
+    });
+
+    expect(select.disabled).toBe(true);
+    select.value = "cpf_under_450";
+    select.dispatchEvent(new Event("change", { bubbles: true }));
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it("mantem o tipo salvo e a falha de configuracao visivel apos erro do PUT", async () => {
+    const saving = deferred<Pick<Response, "ok" | "json">>();
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce(jsonResponse({
+        ok: true,
+        configs: [{
+          marketplace: "shopee",
+          blingStoreId: "store-22",
+          sellerType: "cpf_under_450"
+        }]
+      }))
+      .mockImplementationOnce(() => saving.promise)
+      .mockResolvedValueOnce(jsonResponse({
+        ok: true,
+        priced: 3,
+        skipped: 0,
+        failed: 0
+      }));
+    vi.stubGlobal("fetch", fetchMock);
+
+    await act(async () => {
+      root.render(createElement(ShopeePricingPanel, { projectId: "project-1" }));
+      await flushPromises();
+    });
+
+    const select = container.querySelector("select") as HTMLSelectElement;
+    await act(async () => {
+      select.value = "cpf_over_450";
+      select.dispatchEvent(new Event("change", { bubbles: true }));
+      await flushPromises();
+    });
+    await act(async () => {
+      saving.resolve(jsonResponse({
+        ok: false,
+        error: "Não foi possível salvar o tipo."
+      }, false));
+      await flushPromises();
+    });
+
+    expect(select.value).toBe("cpf_under_450");
+    expect(container.textContent).toContain("Não foi possível salvar o tipo.");
+
+    await act(async () => {
+      generateButton(container).click();
+      await flushPromises();
+    });
+    expect(container.textContent).toContain("Não foi possível salvar o tipo.");
+    expect(container.textContent).toContain(
+      "Sucesso: 3. Pulados: 0. Falhas: 0."
+    );
+  });
+
+  it("reseta a configuracao ao trocar projeto e ignora a resposta antiga tardia", async () => {
+    const projectA = deferred<Pick<Response, "ok" | "json">>();
+    const projectB = deferred<Pick<Response, "ok" | "json">>();
+    const fetchMock = vi.fn((url: string) => {
+      if (url.includes("/project-a/")) return projectA.promise;
+      if (url.includes("/project-b/")) return projectB.promise;
+      throw new Error(`URL inesperada: ${url}`);
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    await act(async () => {
+      root.render(createElement(ShopeePricingPanel, { projectId: "project-a" }));
+      await flushPromises();
+    });
+    await act(async () => {
+      root.render(createElement(ShopeePricingPanel, { projectId: "project-b" }));
+      await flushPromises();
+    });
+
+    const select = container.querySelector("select") as HTMLSelectElement;
+    expect(select.value).toBe("cnpj");
+    expect(generateButton(container).disabled).toBe(true);
+
+    await act(async () => {
+      projectB.resolve(jsonResponse({ ok: true, configs: [] }));
+      await flushPromises();
+    });
+    expect(select.value).toBe("cnpj");
+    expect(generateButton(container).disabled).toBe(false);
+
+    await act(async () => {
+      projectA.resolve(jsonResponse({
+        ok: true,
+        configs: [{
+          marketplace: "shopee",
+          blingStoreId: "store-a",
+          sellerType: "cpf_over_450"
+        }]
+      }));
+      await flushPromises();
+    });
+    expect(select.value).toBe("cnpj");
+
+    await act(async () => {
+      select.value = "cpf_under_450";
+      select.dispatchEvent(new Event("change", { bubbles: true }));
+      await flushPromises();
+    });
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(container.textContent).toContain(
+      "Configure a loja Shopee do projeto antes de salvar o tipo de vendedor."
+    );
+  });
+
+  it("normaliza marketplace desconhecido para ML sem renderizar o painel Shopee", async () => {
+    const page = await PricingPage({
+      searchParams: Promise.resolve({ marketplace: "amazon" })
+    });
+
+    expect(pricingRunFindFirst).toHaveBeenCalledWith(expect.objectContaining({
+      where: { projectId: "project-1", marketplace: "mercado_livre" }
+    }));
+    expect(productReviewFindMany).toHaveBeenCalledTimes(1);
+    expect(hasComponent(page, ShopeePricingPanel)).toBe(false);
+  });
+
+  it("consulta a rodada Shopee sem buscar nem renderizar recursos exclusivos do ML", async () => {
+    pricingRunFindFirst.mockResolvedValue({
+      id: "run-1",
+      name: "Rodada Shopee",
+      createdAt: new Date("2026-07-28T12:00:00.000Z"),
+      totalRows: 1,
+      okRows: 1,
+      errorRows: 0,
+      sellerType: "cnpj",
+      results: [shopeeResult()]
+    });
+    marketplaceConfigFindUnique.mockResolvedValue({
+      sellerType: "cpf_over_450"
+    });
+    const page = await PricingPage({
+      searchParams: Promise.resolve({ marketplace: "shopee" })
+    });
+
+    expect(pricingRunFindFirst).toHaveBeenCalledWith(expect.objectContaining({
+      where: { projectId: "project-1", marketplace: "shopee" }
+    }));
+    expect(productReviewFindMany).not.toHaveBeenCalled();
+    expect(hasComponent(page, ShopeePricingPanel)).toBe(true);
+    expect(hasComponent(page, MlPricingPanel)).toBe(false);
+    expect(hasComponent(page, PricingExtensionInstall)).toBe(false);
+    expect(hasComponent(page, PricingCompetitorSetQueue)).toBe(false);
+    expect(marketplaceConfigFindUnique).toHaveBeenCalledWith({
+      where: {
+        projectId_marketplace: {
+          projectId: "project-1",
+          marketplace: "shopee"
+        }
+      },
+      select: {
+        sellerType: true,
+        blingStoreId: true
+      }
+    });
+    const table = findComponent(page, ShopeePricingTable);
+    expect(table?.props).toMatchObject({
+      projectId: "project-1",
+      runId: "run-1",
+      sellerType: "cnpj",
+      currentSellerType: "cpf_over_450"
+    });
+  });
+
+  it("mostra o breakdown Shopee persistido e recalcula a simulacao ao editar o preco", async () => {
+    await act(async () => {
+      root.render(createElement(ShopeePricingTable, {
+        projectId: "project-1",
+        runId: "run-1",
+        sellerType: "cnpj",
+        results: [shopeeResult()]
+      }));
+    });
+
+    const headers = Array.from(container.querySelectorAll("th"))
+      .map((header) => header.textContent);
+    expect(headers).toEqual(expect.arrayContaining([
+      "Custo",
+      "Preço recomendado",
+      "Taxas",
+      "Você recebe",
+      "Lucro",
+      "Margem",
+      "Situação"
+    ]));
+    expect(container.textContent).toContain("R$ 43,00");
+    expect(container.textContent).toContain("R$ 57,00");
+    expect(container.textContent).toContain("R$ 7,00");
+    expect(container.textContent).toContain("7,00%");
+
+    const price = container.querySelector(
+      'input[aria-label="Preço de Produto Shopee"]'
+    ) as HTMLInputElement;
+    await act(async () => {
+      changeInput(price, "120,00");
+    });
+
+    expect(container.textContent).toContain("R$ 46,00");
+    expect(container.textContent).toContain("R$ 74,00");
+    expect(container.textContent).toContain("R$ 24,00");
+    expect(container.textContent).toContain("20,00%");
+  });
+
+  it("aprova o preco simulado no servidor e permite retirar a aprovacao", async () => {
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce(jsonResponse({
+        ok: true,
+        approval: {
+          id: "approval-1",
+          status: "approved",
+          approvedPriceCents: 12000
+        }
+      }))
+      .mockResolvedValueOnce(jsonResponse({
+        ok: true,
+        approval: {
+          id: "approval-1",
+          status: "revoked",
+          approvedPriceCents: 12000
+        }
+      }));
+    vi.stubGlobal("fetch", fetchMock);
+
+    await act(async () => {
+      root.render(createElement(ShopeePricingTable, {
+        projectId: "project-1",
+        runId: "run-1",
+        sellerType: "cnpj",
+        results: [shopeeResult()]
+      }));
+    });
+    const price = container.querySelector(
+      'input[aria-label="Preço de Produto Shopee"]'
+    ) as HTMLInputElement;
+    await act(async () => {
+      changeInput(price, "120,00");
+      await Promise.resolve();
+      Array.from(container.querySelectorAll("button"))
+        .find((button) => button.textContent === "Aprovar preço")
+        ?.click();
+      await flushPromises();
+    });
+
+    expect(fetchMock).toHaveBeenNthCalledWith(
+      1,
+      "/api/pricing/approvals",
+      expect.objectContaining({
+        method: "POST",
+        body: JSON.stringify({
+          pricingProductResultId: "result-1",
+          approvedPriceCents: 12000,
+          pricingListingScenarioId: null
+        })
+      })
+    );
+    const revoke = Array.from(container.querySelectorAll("button"))
+      .find((button) => button.textContent === "Retirar aprovação");
+    expect(revoke).toBeTruthy();
+
+    await act(async () => {
+      revoke?.click();
+      await flushPromises();
+    });
+    expect(fetchMock).toHaveBeenNthCalledWith(
+      2,
+      "/api/pricing/approvals/approval-1",
+      expect.objectContaining({ method: "DELETE" })
+    );
+    expect(container.textContent).toContain("Aprovar preço");
+  });
+
+  it("seleciona somente aprovados atuais e apresenta todos os estados Shopee", async () => {
+    const approved = {
+      id: "approval-approved",
+      status: "approved",
+      approvedPriceCents: 10000
+    };
+    await act(async () => {
+      root.render(createElement(ShopeePricingTable, {
+        projectId: "project-1",
+        runId: "run-1",
+        sellerType: "cnpj",
+        results: [
+          shopeeResult(),
+          shopeeResult({
+            id: "result-approved",
+            productName: "Produto aprovado",
+            productReview: {
+              blingProductId: "bling-2",
+              marketplacePriceApprovals: [approved]
+            }
+          }),
+          shopeeResult({
+            id: "result-stale",
+            productName: "Produto stale",
+            productReview: {
+              blingProductId: "bling-3",
+              marketplacePriceApprovals: [{
+                ...approved,
+                id: "approval-stale",
+                status: "stale"
+              }]
+            }
+          }),
+          shopeeResult({
+            id: "result-unlinked",
+            productName: "Produto sem vínculo",
+            productReview: {
+              blingProductId: null,
+              marketplacePriceApprovals: [{
+                ...approved,
+                id: "approval-unlinked"
+              }]
+            }
+          })
+        ]
+      }));
+    });
+
+    expect(container.textContent).toContain("Aguardando aprovação");
+    expect(container.textContent).toContain("Aprovado");
+    expect(container.textContent).toContain("Aprovação desatualizada");
+    expect(container.textContent).toContain("Não vinculado no Bling");
+
+    const selections = Array.from(
+      container.querySelectorAll('input[type="checkbox"]')
+    ) as HTMLInputElement[];
+    expect(selections.filter((selection) => !selection.disabled)).toHaveLength(2);
+    expect(selections.filter((selection) => selection.disabled)).toHaveLength(2);
+    const staleSelection = selections.find((selection) =>
+      selection.getAttribute("aria-label") ===
+        "Selecionar aprovação de Produto stale"
+    );
+    expect(staleSelection?.disabled).toBe(true);
+
+    await act(async () => {
+      selections.find((selection) => !selection.disabled)?.click();
+    });
+    expect(container.textContent).toContain("Pronto para enviar");
+  });
+
+  it("bloqueia aprovacao e selecao quando a configuracao mudou desde a rodada", async () => {
+    const approved = {
+      id: "approval-1",
+      status: "approved",
+      approvedPriceCents: 10000
+    };
+    await act(async () => {
+      root.render(createElement(ShopeePricingTable, {
+        projectId: "project-1",
+        runId: "run-1",
+        sellerType: "cnpj",
+        currentSellerType: "cpf_over_450",
+        results: [
+          shopeeResult(),
+          shopeeResult({
+            id: "result-approved",
+            productName: "Produto aprovado",
+            productReview: {
+              blingProductId: "bling-2",
+              marketplacePriceApprovals: [approved]
+            }
+          })
+        ]
+      }));
+    });
+
+    expect(container.textContent).toContain(
+      "Configuração alterada. Gere uma nova rodada Shopee antes de aprovar preços."
+    );
+    expect(container.textContent).toContain("Aprovação desatualizada");
+    const approve = Array.from(container.querySelectorAll("button"))
+      .find((button) => button.textContent === "Aprovar preço");
+    expect(approve?.disabled).toBe(true);
+    const selection = container.querySelector(
+      'input[aria-label="Selecionar aprovação de Produto aprovado"]'
+    ) as HTMLInputElement;
+    expect(selection.disabled).toBe(true);
+  });
+
+  it("remove selecao existente quando o seller type atual muda", async () => {
+    const results = [shopeeResult({
+      productReview: {
+        blingProductId: "bling-1",
+        marketplacePriceApprovals: [{
+          id: "approval-1",
+          status: "approved",
+          approvedPriceCents: 10000
+        }]
+      }
+    })];
+    await act(async () => {
+      root.render(createElement(ShopeePricingTable, {
+        projectId: "project-1",
+        runId: "run-1",
+        sellerType: "cnpj",
+        currentSellerType: "cnpj",
+        results
+      }));
+    });
+    const selection = container.querySelector(
+      'input[aria-label="Selecionar aprovação de Produto Shopee"]'
+    ) as HTMLInputElement;
+    await act(async () => selection.click());
+    expect(selection.checked).toBe(true);
+
+    await act(async () => {
+      root.render(createElement(ShopeePricingTable, {
+        projectId: "project-1",
+        runId: "run-1",
+        sellerType: "cnpj",
+        currentSellerType: "cpf_over_450",
+        results
+      }));
+      await flushPromises();
+    });
+
+    expect(selection.disabled).toBe(true);
+    expect(selection.checked).toBe(false);
+  });
+
+  it("inclui frete persistido na simulacao antes de enviar o preco ao servidor", async () => {
+    const fetchMock = vi.fn().mockResolvedValue(jsonResponse({
+      ok: true,
+      approval: {
+        id: "approval-1",
+        status: "approved",
+        approvedPriceCents: 12000
+      }
+    }));
+    vi.stubGlobal("fetch", fetchMock);
+    await act(async () => {
+      root.render(createElement(ShopeePricingTable, {
+        projectId: "project-1",
+        runId: "run-1",
+        sellerType: "cnpj",
+        currentSellerType: "cnpj",
+        results: [shopeeResult({ shippingCostAmount: 7.5 })]
+      }));
+    });
+
+    const price = container.querySelector(
+      'input[aria-label="Preço de Produto Shopee"]'
+    ) as HTMLInputElement;
+    await act(async () => {
+      changeInput(price, "120,00");
+    });
+    expect(container.textContent).toContain("R$ 53,50");
+    expect(container.textContent).toContain("R$ 66,50");
+    expect(container.textContent).toContain("R$ 16,50");
+    expect(container.textContent).toContain("13,75%");
+
+    await act(async () => {
+      Array.from(container.querySelectorAll("button"))
+        .find((button) => button.textContent === "Aprovar preço")
+        ?.click();
+      await flushPromises();
+    });
+    expect(fetchMock).toHaveBeenCalledWith(
+      "/api/pricing/approvals",
+      expect.objectContaining({
+        body: JSON.stringify({
+          pricingProductResultId: "result-1",
+          approvedPriceCents: 12000,
+          pricingListingScenarioId: null
+        })
+      })
+    );
+  });
+
+  it("faz lock atomico para clique duplo de aprovacao", async () => {
+    const pending = deferred<Pick<Response, "ok" | "json">>();
+    const fetchMock = vi.fn(() => pending.promise);
+    vi.stubGlobal("fetch", fetchMock);
+    await act(async () => {
+      root.render(createElement(ShopeePricingTable, {
+        projectId: "project-1",
+        runId: "run-1",
+        sellerType: "cnpj",
+        results: [shopeeResult()]
+      }));
+    });
+
+    const approve = Array.from(container.querySelectorAll("button"))
+      .find((button) => button.textContent === "Aprovar preço");
+    await act(async () => {
+      approve?.click();
+      approve?.click();
+      await flushPromises();
+    });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("finally antigo nao limpa a nova acao da mesma linha", async () => {
+    const oldApproval = deferred<Pick<Response, "ok" | "json">>();
+    const newApproval = deferred<Pick<Response, "ok" | "json">>();
+    const fetchMock = vi.fn()
+      .mockImplementationOnce(() => oldApproval.promise)
+      .mockImplementationOnce(() => newApproval.promise);
+    vi.stubGlobal("fetch", fetchMock);
+    const firstResults = [shopeeResult()];
+
+    await act(async () => {
+      root.render(createElement(ShopeePricingTable, {
+        projectId: "project-1",
+        runId: "run-1",
+        sellerType: "cnpj",
+        results: firstResults
+      }));
+    });
+    await act(async () => {
+      Array.from(container.querySelectorAll("button"))
+        .find((button) => button.textContent === "Aprovar preço")
+        ?.click();
+      await flushPromises();
+    });
+    await act(async () => {
+      root.render(createElement(ShopeePricingTable, {
+        projectId: "project-1",
+        runId: "run-1",
+        sellerType: "cnpj",
+        results: [shopeeResult()]
+      }));
+      await flushPromises();
+    });
+    await act(async () => {
+      Array.from(container.querySelectorAll("button"))
+        .find((button) => button.textContent === "Aprovar preço")
+        ?.click();
+      await flushPromises();
+    });
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+
+    await act(async () => {
+      oldApproval.resolve(jsonResponse({
+        ok: true,
+        approval: {
+          id: "approval-old",
+          status: "approved",
+          approvedPriceCents: 10000
+        }
+      }));
+      await flushPromises();
+    });
+    expect(container.textContent).toContain("Aprovando...");
+
+    await act(async () => {
+      newApproval.resolve(jsonResponse({
+        ok: true,
+        approval: {
+          id: "approval-new",
+          status: "approved",
+          approvedPriceCents: 10000
+        }
+      }));
+      await flushPromises();
+    });
+    expect(container.textContent).toContain("Retirar aprovação");
+  });
+
+  it("mantem aprovacao apos falha pendente ao retirar e libera nova tentativa", async () => {
+    const pending = deferred<Pick<Response, "ok" | "json">>();
+    vi.stubGlobal("fetch", vi.fn(() => pending.promise));
+    await act(async () => {
+      root.render(createElement(ShopeePricingTable, {
+        projectId: "project-1",
+        runId: "run-1",
+        sellerType: "cnpj",
+        results: [shopeeResult({
+          productReview: {
+            blingProductId: "bling-1",
+            marketplacePriceApprovals: [{
+              id: "approval-1",
+              status: "approved",
+              approvedPriceCents: 10000
+            }]
+          }
+        })]
+      }));
+    });
+
+    const revoke = Array.from(container.querySelectorAll("button"))
+      .find((button) => button.textContent === "Retirar aprovação");
+    await act(async () => {
+      revoke?.click();
+      revoke?.click();
+      await flushPromises();
+    });
+    expect(vi.mocked(fetch)).toHaveBeenCalledTimes(1);
+    const pendingButton = Array.from(container.querySelectorAll("button"))
+      .find((button) => button.textContent === "Retirando...");
+    expect(pendingButton?.disabled).toBe(true);
+
+    await act(async () => {
+      pending.resolve(jsonResponse({
+        ok: false,
+        error: "Falha ao retirar."
+      }, false));
+      await flushPromises();
+    });
+    expect(container.textContent).toContain("Falha ao retirar.");
+    const retry = Array.from(container.querySelectorAll("button"))
+      .find((button) => button.textContent === "Retirar aprovação");
+    expect(retry?.disabled).toBe(false);
+  });
+
+  it("ignora aprovacao tardia ao trocar projeto e rodada", async () => {
+    const oldApproval = deferred<Pick<Response, "ok" | "json">>();
+    vi.stubGlobal("fetch", vi.fn(() => oldApproval.promise));
+    const resultA = shopeeResult({ productName: "Produto antigo" });
+    const resultB = shopeeResult({
+      id: "result-2",
+      productName: "Produto novo"
+    });
+
+    await act(async () => {
+      root.render(createElement(ShopeePricingTable, {
+        projectId: "project-a",
+        runId: "run-a",
+        sellerType: "cnpj",
+        results: [resultA]
+      }));
+      await flushPromises();
+    });
+    await act(async () => {
+      Array.from(container.querySelectorAll("button"))
+        .find((button) => button.textContent === "Aprovar preço")
+        ?.click();
+      await flushPromises();
+    });
+    expect(container.textContent).toContain("Aprovando...");
+
+    await act(async () => {
+      root.render(createElement(ShopeePricingTable, {
+        projectId: "project-b",
+        runId: "run-b",
+        sellerType: "cnpj",
+        results: [resultB]
+      }));
+      await flushPromises();
+    });
+    expect(container.textContent).toContain("Produto novo");
+    expect(container.textContent).not.toContain("Aprovando...");
+
+    await act(async () => {
+      oldApproval.resolve(jsonResponse({
+        ok: true,
+        approval: {
+          id: "approval-old",
+          status: "approved",
+          approvedPriceCents: 10000
+        }
+      }));
+      await flushPromises();
+    });
+    expect(container.textContent).toContain("Aguardando aprovação");
+    expect(container.textContent).not.toContain("Retirar aprovação");
+    expect(routerRefresh).not.toHaveBeenCalled();
+  });
+
+  it("mostra erro do servidor e libera uma nova tentativa de aprovacao", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(jsonResponse({
+      ok: false,
+      error: "Os dados do produto mudaram."
+    }, false)));
+
+    await act(async () => {
+      root.render(createElement(ShopeePricingTable, {
+        projectId: "project-1",
+        runId: "run-1",
+        sellerType: "cnpj",
+        results: [shopeeResult()]
+      }));
+      await flushPromises();
+    });
+    await act(async () => {
+      Array.from(container.querySelectorAll("button"))
+        .find((button) => button.textContent === "Aprovar preço")
+        ?.click();
+      await flushPromises();
+    });
+
+    expect(container.textContent).toContain("Os dados do produto mudaram.");
+    const approve = Array.from(container.querySelectorAll("button"))
+      .find((button) => button.textContent === "Aprovar preço");
+    expect(approve?.disabled).toBe(false);
+  });
+
+  it("exige aprovados, mostra a previa pai e variacao e pede confirmacao explicita", async () => {
+    const fetchMock = vi.fn().mockResolvedValue({
+      ok: true,
+      status: 200,
+      json: async () => ({
+        ok: true,
+        preview: {
+          batchId: "batch-1",
+          expiresAt: "2026-07-28T20:00:00.000Z",
+          items: [
+            {
+              id: "item-parent",
+              parentProductReviewId: "parent-1",
+              productReviewId: "parent-1",
+              sku: "PAI-1",
+              oldPriceCents: 8990,
+              oldPromotionalPriceCents: 7990,
+              newPriceCents: 9490,
+              newPromotionalPriceCents: 0,
+              status: "ready",
+              message: null
+            },
+            {
+              id: "item-variation",
+              parentProductReviewId: "parent-1",
+              productReviewId: "variation-1",
+              sku: "VAR-1",
+              oldPriceCents: 8990,
+              oldPromotionalPriceCents: null,
+              newPriceCents: 9490,
+              newPromotionalPriceCents: 0,
+              status: "ready",
+              message: null
+            },
+            {
+              id: "item-error",
+              parentProductReviewId: "parent-1",
+              productReviewId: "variation-error",
+              sku: "VAR-ERRO",
+              oldPriceCents: null,
+              oldPromotionalPriceCents: null,
+              newPriceCents: 9490,
+              newPromotionalPriceCents: 0,
+              status: "error",
+              message: "Falha ao consultar o vínculo."
+            }
+          ]
+        }
+      })
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    await act(async () => {
+      root.render(createElement(BlingPricePublisher, {
+        projectId: "project-1",
+        marketplace: "shopee",
+        selections: [],
+        configuredStoreId: "22"
+      }));
+    });
+    const disabled = Array.from(container.querySelectorAll("button"))
+      .find((button) => button.textContent === "Enviar preços ao Bling");
+    expect(disabled?.disabled).toBe(true);
+
+    await act(async () => {
+      root.render(createElement(BlingPricePublisher, {
+        projectId: "project-1",
+        marketplace: "shopee",
+        selections: [publisherSelection("approval-1", "parent-1")],
+        configuredStoreId: "22"
+      }));
+    });
+    const preview = Array.from(container.querySelectorAll("button"))
+      .find((button) => button.textContent === "Enviar preços ao Bling");
+    await act(async () => {
+      preview?.click();
+      await flushPromises();
+    });
+
+    expect(fetchMock).toHaveBeenCalledWith(
+      "/api/projects/project-1/bling-prices/preview",
+      expect.objectContaining({
+        method: "POST",
+        body: JSON.stringify({
+          marketplace: "shopee",
+          approvalIds: ["approval-1"]
+        })
+      })
+    );
+    expect(container.textContent).toContain("Preço atual");
+    expect(container.textContent).toContain("Promocional atual");
+    expect(container.textContent).toContain("Novo preço");
+    expect(container.textContent).toContain("Novo promocional");
+    expect(container.textContent).toContain("PAI-1");
+    expect(container.textContent).toContain("VAR-1");
+    const errorRow = Array.from(container.querySelectorAll("tr"))
+      .find((row) => row.textContent?.includes("VAR-ERRO"));
+    expect(errorRow?.textContent).toContain("Falha");
+    expect(errorRow?.textContent).not.toContain("Conflito");
+    expect(container.textContent).toContain("R$ 0,00");
+    expect(container.textContent).toContain(
+      "A sincronização com o marketplace continua manual no Bling"
+    );
+    expect(container.textContent).toContain("Confirmar envio ao Bling");
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("aprova o cenário escolhido do Mercado Livre e oferece o mesmo publicador", async () => {
+    const fetchMock = vi.fn().mockResolvedValue({
+      ok: true,
+      status: 200,
+      json: async () => ({
+        ok: true,
+        approval: {
+          id: "approval-ml-1",
+          status: "approved",
+          approvedPriceCents: 15000
+        }
+      })
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    await act(async () => {
+      root.render(createElement(PricingDecisionTable, {
+        projectId: "project-1",
+        runId: "run-ml-1",
+        configuredStoreId: "22",
+        results: [mlResult()]
+      }));
+    });
+
+    await act(async () => {
+      Array.from(container.querySelectorAll("button"))
+        .find((button) => button.textContent === "Aprovar preço")
+        ?.click();
+      await flushPromises();
+    });
+    expect(fetchMock).toHaveBeenCalledWith(
+      "/api/pricing/approvals",
+      expect.objectContaining({
+        method: "POST",
+        body: JSON.stringify({
+          pricingProductResultId: "ml-result-1",
+          approvedPriceCents: 15000,
+          pricingListingScenarioId: "scenario-ml-1"
+        })
+      })
+    );
+    const selection = container.querySelector(
+      'input[aria-label="Selecionar aprovação de Produto ML"]'
+    ) as HTMLInputElement;
+    expect(selection.disabled).toBe(false);
+    await act(async () => selection.click());
+    const publisher = Array.from(container.querySelectorAll("button"))
+      .find((button) => button.textContent === "Enviar preços ao Bling");
+    expect(publisher?.disabled).toBe(false);
+  });
+
+  it("eleva a cotacao oficial digitada e aprova o preco simulado, nao o recomendado", async () => {
+    vi.useFakeTimers();
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce(jsonResponse({
+        ok: true,
+        scenarios: [{
+          listingTypeId: "gold_special",
+          suggestedPrice: 175,
+          netReceivable: 140,
+          netProfit: 90,
+          netMarginPercent: 51.43,
+          saleFeeAmount: 23,
+          percentageFee: 12,
+          fixedFeeAmount: 2,
+          shippingCostAmount: 12,
+          buyerFreeShipping: false,
+          mandatoryFreeShipping: false,
+          quoteSource: "official_api",
+          billableWeightG: 500,
+          shippingDiscountRate: 0,
+          shippingDiscountType: "none",
+          shippingPromotedAmount: 0,
+          quoteConfidence: "official",
+          missingContext: null
+        }]
+      }))
+      .mockResolvedValueOnce(jsonResponse({
+        ok: true,
+        approval: {
+          id: "approval-ml-simulated",
+          status: "approved",
+          approvedPriceCents: 17_500
+        }
+      }));
+    vi.stubGlobal("fetch", fetchMock);
+
+    await act(async () => {
+      root.render(createElement(PricingDecisionTable, {
+        projectId: "project-1",
+        runId: "run-ml-1",
+        configuredStoreId: "22",
+        results: [mlResult()]
+      }));
+    });
+    await act(async () => {
+      container.querySelector<HTMLButtonElement>(
+        'button[aria-label="Detalhes de Produto ML"]'
+      )?.click();
+    });
+    const simulatorPrice = Array.from(container.querySelectorAll("input"))
+      .find((input) => input.inputMode === "decimal") as HTMLInputElement;
+    await act(async () => {
+      changeInput(simulatorPrice, "175");
+      await vi.advanceTimersByTimeAsync(550);
+      await flushPromises();
+    });
+
+    const approve = Array.from(container.querySelectorAll("button"))
+      .find((button) => button.textContent === "Aprovar preço simulado");
+    expect(approve?.disabled).toBe(false);
+    await act(async () => {
+      approve?.click();
+      await flushPromises();
+    });
+
+    expect(fetchMock).toHaveBeenNthCalledWith(
+      2,
+      "/api/pricing/approvals",
+      expect.objectContaining({
+        method: "POST",
+        body: JSON.stringify({
+          pricingProductResultId: "ml-result-1",
+          approvedPriceCents: 17_500,
+          pricingListingScenarioId: "scenario-ml-1"
+        })
+      })
+    );
+    vi.useRealTimers();
+  });
+
+  it("desabilita a aprovacao enquanto a cotacao digitada atual ainda nao chegou", async () => {
+    vi.useFakeTimers();
+    const oldQuote = deferred<Pick<Response, "ok" | "json">>();
+    vi.stubGlobal("fetch", vi.fn().mockImplementation(() => oldQuote.promise));
+
+    await act(async () => {
+      root.render(createElement(PricingDecisionTable, {
+        projectId: "project-1",
+        runId: "run-ml-1",
+        configuredStoreId: "22",
+        results: [mlResult()]
+      }));
+    });
+    await act(async () => {
+      container.querySelector<HTMLButtonElement>(
+        'button[aria-label="Detalhes de Produto ML"]'
+      )?.click();
+    });
+    const simulatorPrice = Array.from(container.querySelectorAll("input"))
+      .find((input) => input.inputMode === "decimal") as HTMLInputElement;
+    await act(async () => {
+      changeInput(simulatorPrice, "175");
+    });
+
+    const approve = Array.from(container.querySelectorAll("button"))
+      .find((button) => button.textContent?.startsWith("Aprovar preço"));
+    expect(approve?.disabled).toBe(true);
+    vi.useRealTimers();
+  });
+
+  it("faz lock do push, registra resultado honesto e conserva somente falhos para retry", async () => {
+    const push = deferred<{
+      ok: boolean;
+      status: number;
+      json: () => Promise<Record<string, unknown>>;
+    }>();
+    const retained = vi.fn();
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        json: async () => ({
+          ok: true,
+          preview: {
+            batchId: "batch-1",
+            expiresAt: "2026-07-28T20:00:00.000Z",
+            items: [
+              {
+                id: "item-a",
+                parentProductReviewId: "parent-a",
+                productReviewId: "parent-a",
+                sku: "A",
+                oldPriceCents: 1000,
+                oldPromotionalPriceCents: 900,
+                newPriceCents: 1200,
+                newPromotionalPriceCents: 0,
+                status: "ready",
+                message: null
+              },
+              {
+                id: "item-b",
+                parentProductReviewId: "parent-b",
+                productReviewId: "parent-b",
+                sku: "B",
+                oldPriceCents: 2000,
+                oldPromotionalPriceCents: 1900,
+                newPriceCents: 2200,
+                newPromotionalPriceCents: 0,
+                status: "ready",
+                message: null
+              }
+            ]
+          }
+        })
+      })
+      .mockImplementationOnce(() => push.promise);
+    vi.stubGlobal("fetch", fetchMock);
+
+    await act(async () => {
+      root.render(createElement(BlingPricePublisher, {
+        projectId: "project-1",
+        marketplace: "shopee",
+        selections: [
+          publisherSelection("approval-a", "parent-a"),
+          publisherSelection("approval-b", "parent-b")
+        ],
+        configuredStoreId: "22",
+        onRetainSelections: retained
+      }));
+    });
+    await act(async () => {
+      Array.from(container.querySelectorAll("button"))
+        .find((button) => button.textContent === "Enviar preços ao Bling")
+        ?.click();
+      await flushPromises();
+    });
+    const confirm = Array.from(container.querySelectorAll("button"))
+      .find((button) => button.textContent === "Confirmar envio ao Bling");
+    await act(async () => {
+      confirm?.click();
+      confirm?.click();
+      await flushPromises();
+    });
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+
+    await act(async () => {
+      push.resolve({
+        ok: true,
+        status: 200,
+        json: async () => ({
+          ok: true,
+          result: {
+            batchId: "batch-1",
+            status: "partial",
+            items: [
+              { id: "item-a", status: "already_updated", message: null },
+              {
+                id: "item-b",
+                status: "conflict",
+                message: "Preço mudou."
+              }
+            ]
+          }
+        })
+      });
+      await flushPromises();
+    });
+
+    expect(container.textContent).toContain("Enviado parcialmente");
+    const alreadyUpdatedRow = Array.from(container.querySelectorAll("tr"))
+      .find((row) => row.textContent?.includes("Pai · A"));
+    expect(alreadyUpdatedRow?.textContent).toContain("Já atualizado");
+    expect(container.textContent).toContain("Conflito");
+    expect(retained).toHaveBeenCalledWith(["approval-b"]);
+    expect(routerRefresh).toHaveBeenCalledTimes(1);
+
+    fetchMock.mockResolvedValueOnce({
+      ok: true,
+      status: 200,
+      json: async () => ({
+        ok: true,
+        preview: {
+          batchId: "batch-retry",
+          expiresAt: "2026-07-28T20:05:00.000Z",
+          items: [{
+            id: "item-b-retry",
+            parentProductReviewId: "parent-b",
+            productReviewId: "parent-b",
+            sku: "B",
+            oldPriceCents: 2000,
+            oldPromotionalPriceCents: 1900,
+            newPriceCents: 2200,
+            newPromotionalPriceCents: 0,
+            status: "ready",
+            message: null
+          }]
+        }
+      })
+    });
+    await act(async () => {
+      root.render(createElement(BlingPricePublisher, {
+        projectId: "project-1",
+        marketplace: "shopee",
+        selections: [publisherSelection("approval-b", "parent-b")],
+        configuredStoreId: "22",
+        onRetainSelections: retained
+      }));
+      await flushPromises();
+    });
+    await act(async () => {
+      Array.from(container.querySelectorAll("button"))
+        .find((button) => button.textContent === "Enviar preços ao Bling")
+        ?.click();
+      await flushPromises();
+    });
+    expect(fetchMock).toHaveBeenNthCalledWith(
+      3,
+      "/api/projects/project-1/bling-prices/preview",
+      expect.objectContaining({
+        method: "POST",
+        body: JSON.stringify({
+          marketplace: "shopee",
+          approvalIds: ["approval-b"]
+        })
+      })
+    );
+  });
+
+  it("nao finge sucesso em indisponibilidade e orienta refazer preview em conflito", async () => {
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        json: async () => ({
+          ok: true,
+          preview: {
+            batchId: "batch-1",
+            expiresAt: "2026-07-28T20:00:00.000Z",
+            items: [{
+              id: "item-1",
+              parentProductReviewId: "parent-1",
+              productReviewId: "parent-1",
+              sku: "PAI",
+              oldPriceCents: null,
+              oldPromotionalPriceCents: null,
+              newPriceCents: 1200,
+              newPromotionalPriceCents: 0,
+              status: "missing_link",
+              message: "Sem vínculo."
+            }]
+          }
+        })
+      })
+      .mockResolvedValueOnce({
+        ok: false,
+        status: 409,
+        json: async () => ({
+          ok: false,
+          error: "A prévia expirou. Gere uma nova prévia."
+        })
+      });
+    vi.stubGlobal("fetch", fetchMock);
+
+    await act(async () => {
+      root.render(createElement(BlingPricePublisher, {
+        projectId: "project-1",
+        marketplace: "mercado_livre",
+        selections: [publisherSelection("approval-1", "parent-1")],
+        configuredStoreId: "22"
+      }));
+    });
+    await act(async () => {
+      Array.from(container.querySelectorAll("button"))
+        .find((button) => button.textContent === "Enviar preços ao Bling")
+        ?.click();
+      await flushPromises();
+    });
+    expect(container.textContent).toContain("Não vinculado");
+    await act(async () => {
+      Array.from(container.querySelectorAll("button"))
+        .find((button) => button.textContent === "Confirmar envio ao Bling")
+        ?.click();
+      await flushPromises();
+    });
+    expect(container.textContent).toContain("Refaça a prévia");
+    expect(container.textContent).not.toContain("Enviado");
+    expect(routerRefresh).not.toHaveBeenCalled();
+  });
+
+  it("faz refresh fail-safe quando a prévia descobre aprovação stale", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue({
+      ok: false,
+      status: 422,
+      json: async () => ({
+        ok: false,
+        error: "Os dados usados na aprovação mudaram."
+      })
+    }));
+
+    await act(async () => {
+      root.render(createElement(BlingPricePublisher, {
+        projectId: "project-1",
+        marketplace: "shopee",
+        selections: [publisherSelection("approval-stale", "parent-1")],
+        configuredStoreId: "22"
+      }));
+    });
+    await act(async () => {
+      Array.from(container.querySelectorAll("button"))
+        .find((button) => button.textContent === "Enviar preços ao Bling")
+        ?.click();
+      await flushPromises();
+    });
+
+    expect(container.textContent).toContain(
+      "Os dados usados na aprovação mudaram."
+    );
+    expect(routerRefresh).toHaveBeenCalledOnce();
+  });
+
+  it("mostra indisponibilidade 503 sem perder sucessos confirmados nem reenviá-los", async () => {
+    const retained = vi.fn();
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        json: async () => ({
+          ok: true,
+          preview: {
+            batchId: "batch-503",
+            expiresAt: "2026-07-28T20:00:00.000Z",
+            items: [
+              {
+                id: "item-ok",
+                parentProductReviewId: "parent-ok",
+                productReviewId: "parent-ok",
+                sku: "OK",
+                oldPriceCents: 1000,
+                oldPromotionalPriceCents: null,
+                newPriceCents: 1200,
+                newPromotionalPriceCents: 0,
+                status: "ready",
+                message: null
+              },
+              {
+                id: "item-failed",
+                parentProductReviewId: "parent-failed",
+                productReviewId: "parent-failed",
+                sku: "FALHA",
+                oldPriceCents: 1000,
+                oldPromotionalPriceCents: null,
+                newPriceCents: 1200,
+                newPromotionalPriceCents: 0,
+                status: "ready",
+                message: null
+              }
+            ]
+          }
+        })
+      })
+      .mockResolvedValueOnce({
+        ok: false,
+        status: 503,
+        json: async () => ({
+          ok: false,
+          error: "O lote foi processado, mas a auditoria falhou.",
+          result: {
+            batchId: "batch-503",
+            status: "partial",
+            items: [
+              { id: "item-ok", status: "sent", message: null },
+              {
+                id: "item-failed",
+                status: "error",
+                message: "Auditoria indisponível."
+              }
+            ]
+          }
+        })
+      });
+    vi.stubGlobal("fetch", fetchMock);
+    await act(async () => {
+      root.render(createElement(BlingPricePublisher, {
+        projectId: "project-1",
+        marketplace: "shopee",
+        selections: [
+          publisherSelection("approval-ok", "parent-ok"),
+          publisherSelection("approval-failed", "parent-failed")
+        ],
+        configuredStoreId: "22",
+        onRetainSelections: retained
+      }));
+    });
+    await act(async () => {
+      Array.from(container.querySelectorAll("button"))
+        .find((button) => button.textContent === "Enviar preços ao Bling")
+        ?.click();
+      await flushPromises();
+    });
+    await act(async () => {
+      Array.from(container.querySelectorAll("button"))
+        .find((button) => button.textContent === "Confirmar envio ao Bling")
+        ?.click();
+      await flushPromises();
+    });
+
+    expect(container.textContent).toContain(
+      "O lote foi processado, mas a auditoria falhou."
+    );
+    expect(container.textContent).toContain("Enviado parcialmente");
+    expect(retained).toHaveBeenCalledWith(["approval-failed"]);
+    expect(routerRefresh).toHaveBeenCalledTimes(1);
+  });
+
+  it("aborta e ignora preview tardia ao trocar projeto", async () => {
+    const oldPreview = deferred<{
+      ok: boolean;
+      status: number;
+      json: () => Promise<Record<string, unknown>>;
+    }>();
+    const fetchMock = vi.fn(
+      (_url: string, _init?: RequestInit) => oldPreview.promise
+    );
+    vi.stubGlobal("fetch", fetchMock);
+    await act(async () => {
+      root.render(createElement(BlingPricePublisher, {
+        projectId: "project-a",
+        marketplace: "shopee",
+        selections: [publisherSelection("approval-a", "parent-a")],
+        configuredStoreId: "22"
+      }));
+    });
+    await act(async () => {
+      Array.from(container.querySelectorAll("button"))
+        .find((button) => button.textContent === "Enviar preços ao Bling")
+        ?.click();
+      await flushPromises();
+    });
+    const signal = fetchMock.mock.calls[0]?.[1]?.signal as AbortSignal;
+
+    await act(async () => {
+      root.render(createElement(BlingPricePublisher, {
+        projectId: "project-b",
+        marketplace: "mercado_livre",
+        selections: [publisherSelection("approval-b", "parent-b")],
+        configuredStoreId: "33"
+      }));
+      await flushPromises();
+    });
+    expect(signal.aborted).toBe(true);
+
+    await act(async () => {
+      oldPreview.resolve({
+        ok: true,
+        status: 200,
+        json: async () => ({
+          ok: true,
+          preview: {
+            batchId: "old-batch",
+            expiresAt: "2026-07-28T20:00:00.000Z",
+            items: [{
+              id: "old-item",
+              parentProductReviewId: "parent-a",
+              productReviewId: "parent-a",
+              sku: "SKU ANTIGO",
+              oldPriceCents: 1000,
+              oldPromotionalPriceCents: null,
+              newPriceCents: 1200,
+              newPromotionalPriceCents: 0,
+              status: "ready",
+              message: null
+            }]
+          }
+        })
+      });
+      await flushPromises();
+    });
+    expect(container.textContent).not.toContain("SKU ANTIGO");
+    expect(container.textContent).not.toContain("Confirmar envio ao Bling");
+  });
+
+  it("salva somente canal retornado pela rota e invalida a selecao antes de continuar", async () => {
+    const retained = vi.fn();
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        json: async () => ({
+          ok: true,
+          stores: [
+            { id: "22", descricao: "Shopee habilitada" },
+            { id: "33", descricao: "Outra habilitada" }
+          ]
+        })
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        json: async () => ({ ok: true, config: { blingStoreId: "22" } })
+      });
+    vi.stubGlobal("fetch", fetchMock);
+    await act(async () => {
+      root.render(createElement(BlingPricePublisher, {
+        projectId: "project-1",
+        marketplace: "shopee",
+        selections: [publisherSelection("approval-1", "parent-1")],
+        configuredStoreId: null,
+        sellerType: "cnpj",
+        onRetainSelections: retained
+      }));
+    });
+    await act(async () => {
+      Array.from(container.querySelectorAll("button"))
+        .find((button) => button.textContent === "Enviar preços ao Bling")
+        ?.click();
+      await flushPromises();
+    });
+    expect(container.textContent).toContain("Shopee habilitada");
+    const select = container.querySelector("select") as HTMLSelectElement;
+    await act(async () => {
+      select.value = "22";
+      select.dispatchEvent(new Event("change", { bubbles: true }));
+      Array.from(container.querySelectorAll("button"))
+        .find((button) => button.textContent === "Salvar canal")
+        ?.click();
+      await flushPromises();
+    });
+    expect(fetchMock).toHaveBeenNthCalledWith(
+      2,
+      "/api/projects/project-1/marketplace-config/shopee",
+      expect.objectContaining({
+        method: "PUT",
+        body: JSON.stringify({ blingStoreId: "22", sellerType: "cnpj" })
+      })
+    );
+    expect(retained).toHaveBeenCalledWith([]);
+    expect(container.textContent).toContain("Aprove novamente");
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(routerRefresh).toHaveBeenCalledTimes(1);
+  });
+});

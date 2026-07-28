@@ -3,12 +3,33 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 const { blingFetch } = vi.hoisted(() => ({ blingFetch: vi.fn() }));
 vi.mock("@/lib/bling-client", () => ({ blingFetch }));
 
-const { findFirst, update, create } = vi.hoisted(() => ({
+const {
+  findFirst,
+  update,
+  create,
+  approvalFindMany,
+  approvalUpdateMany,
+  freshProductFindUnique,
+  transaction
+} = vi.hoisted(() => ({
   findFirst: vi.fn(),
   update: vi.fn(),
-  create: vi.fn()
+  create: vi.fn(),
+  approvalFindMany: vi.fn(),
+  approvalUpdateMany: vi.fn(),
+  freshProductFindUnique: vi.fn(),
+  transaction: vi.fn()
 }));
-vi.mock("@/lib/prisma", () => ({ prisma: { productReview: { findFirst, update, create } } }));
+vi.mock("@/lib/prisma", () => ({
+  prisma: {
+    productReview: { findFirst, update, create },
+    marketplacePriceApproval: {
+      findMany: approvalFindMany,
+      updateMany: approvalUpdateMany
+    },
+    $transaction: transaction
+  }
+}));
 
 import { listBlingProducts, getBlingProductDetail, mapBlingProductToReview, importBlingProducts } from "@/lib/bling-import";
 
@@ -17,6 +38,26 @@ beforeEach(() => {
   findFirst.mockReset();
   update.mockReset();
   create.mockReset();
+  approvalFindMany.mockReset();
+  approvalUpdateMany.mockReset();
+  freshProductFindUnique.mockReset();
+  transaction.mockReset();
+  approvalFindMany.mockResolvedValue([]);
+  approvalUpdateMany.mockResolvedValue({ count: 1 });
+  freshProductFindUnique.mockImplementation(async ({ where }: any) => ({
+    id: where.id,
+    cost: 33,
+    rawSpreadsheetData: JSON.stringify({ Outro: "valor", Custo: 33 })
+  }));
+  transaction.mockImplementation(async (
+    callback: (database: Record<string, unknown>) => Promise<unknown>
+  ) => callback({
+    productReview: { findUnique: freshProductFindUnique, update },
+    marketplacePriceApproval: {
+      findMany: approvalFindMany,
+      updateMany: approvalUpdateMany
+    }
+  }));
 });
 
 describe("listBlingProducts", () => {
@@ -202,6 +243,214 @@ describe("importBlingProducts", () => {
     expect(JSON.parse(args.data.rawSpreadsheetData)).toMatchObject({ Outro: "valor", Custo: 33 });
     expect(args.data).not.toHaveProperty("status");
     expect(args.data).not.toHaveProperty("aiGenerations");
+  });
+
+  it("mudança de custo invalida approval antigo com CAS sem atingir reaprovação", async () => {
+    const approvalUpdatedAt = new Date("2026-07-28T12:00:00.000Z");
+    blingFetch
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        body: { data: [{ id: 1, codigo: "SKU1", nome: "Existente" }] }
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        body: {
+          data: {
+            id: 1,
+            codigo: "SKU1",
+            nome: "Existente",
+            fornecedor: { precoCusto: 55 }
+          }
+        }
+      });
+    findFirst.mockResolvedValueOnce({
+      id: "pr1",
+      sku: "SKU1",
+      blingProductId: "1",
+      cost: 33,
+      rawSpreadsheetData: JSON.stringify({ Custo: 33 })
+    });
+    approvalFindMany.mockResolvedValueOnce([{
+      id: "approval-old",
+      status: "approved",
+      inputHash: "hash-old",
+      updatedAt: approvalUpdatedAt,
+      calculationSnapshot: JSON.stringify({ costCents: 3300 })
+    }]);
+
+    await importBlingProducts("proj1");
+
+    expect(approvalUpdateMany).toHaveBeenCalledWith({
+      where: {
+        id: "approval-old",
+        status: "approved",
+        inputHash: "hash-old",
+        updatedAt: approvalUpdatedAt
+      },
+      data: {
+        status: "stale",
+        invalidatedAt: expect.any(Date)
+      }
+    });
+    expect(transaction).toHaveBeenCalledWith(
+      expect.any(Function),
+      { isolationLevel: "Serializable" }
+    );
+  });
+
+  it("preserva custo quando o Bling omite o campo e invalida quando remove explicitamente", async () => {
+    const existing = {
+      id: "pr1",
+      sku: "SKU1",
+      blingProductId: "1",
+      cost: 33,
+      rawSpreadsheetData: JSON.stringify({ Custo: 33 })
+    };
+    blingFetch
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        body: { data: [{ id: 1, codigo: "SKU1", nome: "Existente" }] }
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        body: { data: { id: 1, codigo: "SKU1", nome: "Existente" } }
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        body: { data: [{ id: 1, codigo: "SKU1", nome: "Existente" }] }
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        body: {
+          data: {
+            id: 1,
+            codigo: "SKU1",
+            nome: "Existente",
+            fornecedor: { precoCusto: null }
+          }
+        }
+      });
+    findFirst.mockResolvedValue(existing);
+    freshProductFindUnique.mockResolvedValue({
+      id: "pr1",
+      cost: 33,
+      rawSpreadsheetData: JSON.stringify({ Custo: 33 })
+    });
+    approvalFindMany.mockResolvedValue([{
+      id: "approval-old",
+      inputHash: "hash-old",
+      updatedAt: new Date("2026-07-28T12:00:00.000Z"),
+      calculationSnapshot: JSON.stringify({ costCents: 3300 })
+    }]);
+
+    await importBlingProducts("proj1");
+    expect(update.mock.calls[0][0].data).not.toHaveProperty("cost");
+    expect(approvalUpdateMany).not.toHaveBeenCalled();
+
+    await importBlingProducts("proj1");
+    expect(update.mock.calls[1][0].data.cost).toBeNull();
+    expect(update.mock.calls[1][0].data.rawSpreadsheetData).toBeNull();
+    expect(approvalUpdateMany).toHaveBeenCalledOnce();
+  });
+
+  it("barrier: custo omitido relê e preserva edição concorrente dentro da Serializable", async () => {
+    blingFetch
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        body: { data: [{ id: 1, codigo: "SKU1", nome: "Existente" }] }
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        body: { data: { id: 1, codigo: "SKU1", nome: "Existente" } }
+      });
+    findFirst.mockResolvedValueOnce({
+      id: "pr1",
+      sku: "SKU1",
+      blingProductId: "1",
+      cost: 33,
+      rawSpreadsheetData: JSON.stringify({ Custo: 33 })
+    });
+    freshProductFindUnique.mockResolvedValueOnce({
+      id: "pr1",
+      cost: 44,
+      rawSpreadsheetData: JSON.stringify({
+        Custo: 44,
+        EdicaoConcorrente: true
+      })
+    });
+
+    await importBlingProducts("proj1");
+
+    const data = update.mock.calls[0][0].data;
+    expect(data).not.toHaveProperty("cost");
+    expect(JSON.parse(data.rawSpreadsheetData)).toMatchObject({
+      Custo: 44,
+      EdicaoConcorrente: true
+    });
+    expect(approvalUpdateMany).not.toHaveBeenCalled();
+  });
+
+  it("null explícito faz update e invalidação na mesma transação e ambos sofrem rollback", async () => {
+    blingFetch
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        body: { data: [{ id: 1, codigo: "SKU1", nome: "Existente" }] }
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        body: {
+          data: {
+            id: 1,
+            codigo: "SKU1",
+            nome: "Existente",
+            fornecedor: { precoCusto: null }
+          }
+        }
+      });
+    findFirst.mockResolvedValueOnce({
+      id: "pr1",
+      sku: "SKU1",
+      blingProductId: "1",
+      cost: 33,
+      rawSpreadsheetData: JSON.stringify({ Custo: 33 })
+    });
+    approvalFindMany.mockResolvedValueOnce([{
+      id: "approval-old",
+      inputHash: "hash-old",
+      updatedAt: new Date("2026-07-28T12:00:00.000Z"),
+      calculationSnapshot: JSON.stringify({ costCents: 3300 })
+    }]);
+    transaction.mockImplementationOnce(async (callback: any) => {
+      await callback({
+        productReview: {
+          findUnique: freshProductFindUnique,
+          update
+        },
+        marketplacePriceApproval: {
+          findMany: approvalFindMany,
+          updateMany: approvalUpdateMany
+        }
+      });
+      throw new Error("commit failed");
+    });
+
+    const summary = await importBlingProducts("proj1");
+
+    expect(update).toHaveBeenCalledOnce();
+    expect(approvalUpdateMany).toHaveBeenCalledOnce();
+    expect(summary.errors).toEqual([
+      expect.objectContaining({ error: "commit failed" })
+    ]);
   });
 
   it("grava peso/dimensoes em rawSpreadsheetData (create) e preserva o resto no update", async () => {
