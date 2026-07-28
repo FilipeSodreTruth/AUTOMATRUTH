@@ -660,6 +660,50 @@ describe("POST /api/pricing/approvals", () => {
       .toBe("mercado-livre-br-official-2026-07");
   });
 
+  it("faz a cotacao ML sem manter uma transacao aberta", async () => {
+    resultFindUnique.mockResolvedValue(mlResult);
+    scenarioFindUnique.mockResolvedValue(mlScenario);
+    configFindUnique.mockResolvedValue({
+      projectId: "project-1",
+      marketplace: "mercado_livre",
+      blingStoreId: "store-ml",
+      sellerType: null
+    });
+    let transactionOpen = false;
+    let transactionOpenDuringEvaluation: boolean | null = null;
+    transaction.mockImplementation(async (
+      callback: (database: Record<string, unknown>) => Promise<unknown>
+    ) => {
+      transactionOpen = true;
+      try {
+        return await callback({
+          marketplacePriceApproval: { upsert: approvalUpsert },
+          pricingProductResult: { findUnique: resultFindUnique },
+          pricingListingScenario: { findUnique: scenarioFindUnique },
+          projectMarketplaceConfig: { findUnique: configFindUnique },
+          productReview: { findMany: productFindMany }
+        });
+      } finally {
+        transactionOpen = false;
+      }
+    });
+    evaluateMlPriceScenario.mockImplementation(async () => {
+      transactionOpenDuringEvaluation = transactionOpen;
+      return mlEvaluation();
+    });
+
+    const response = await POST(postRequest({
+      pricingProductResultId: "result-1",
+      approvedPriceCents: 9490,
+      pricingListingScenarioId: "scenario-1"
+    }));
+
+    expect(response.status).toBe(200);
+    expect(transactionOpenDuringEvaluation).toBe(false);
+    expect(transaction).not.toHaveBeenCalled();
+    expect(approvalUpsert).toHaveBeenCalledTimes(1);
+  });
+
   it("usa a politica ML corrente na aprovacao e revalidacao entre rodadas legadas", async () => {
     resultFindUnique.mockResolvedValue({
       ...mlResult,

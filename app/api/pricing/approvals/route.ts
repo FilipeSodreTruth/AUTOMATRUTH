@@ -1,8 +1,11 @@
+import type { Prisma } from "@prisma/client";
 import { NextResponse } from "next/server";
 import {
   deriveMarketplaceApprovalSnapshot,
   MarketplaceApprovalError,
-  MAX_MARKETPLACE_PRICE_CENTS
+  MAX_MARKETPLACE_PRICE_CENTS,
+  type Marketplace,
+  type MarketplaceApprovalSnapshot
 } from "@/lib/marketplace-pricing";
 import { canAccessProject } from "@/lib/project-context";
 import { prisma } from "@/lib/prisma";
@@ -35,53 +38,29 @@ export async function POST(request: Request) {
   }
 
   try {
-    const approval = await prisma.$transaction(async (database) => {
+    const marketplace = await readApprovalMarketplace(
+      body.pricingProductResultId,
+      (project) => canAccessProject(user, project)
+    );
+    let approval;
+    if (marketplace === "shopee") {
+      approval = await prisma.$transaction(async (database) => {
+        const snapshot = await deriveMarketplaceApprovalSnapshot({
+          ...body,
+          mode: "strict-approval",
+          database,
+          authorizeProject: (project) => canAccessProject(user, project)
+        });
+        return persistApproval(database, snapshot, user.id);
+      }, { isolationLevel: "Serializable" });
+    } else {
       const snapshot = await deriveMarketplaceApprovalSnapshot({
         ...body,
         mode: "strict-approval",
-        database,
         authorizeProject: (project) => canAccessProject(user, project)
       });
-      const now = new Date();
-      const data = {
-        pricingProductResultId: snapshot.pricingProductResultId,
-        pricingListingScenarioId: snapshot.pricingListingScenarioId,
-        approvedPriceCents: snapshot.approvedPriceCents,
-        inputHash: snapshot.inputHash,
-        policyVersion: snapshot.policyVersion,
-        calculationSnapshot: JSON.stringify({
-          marketplace: snapshot.marketplace,
-          projectId: snapshot.projectId,
-          productReviewId: snapshot.productReviewId,
-          approvedPriceCents: snapshot.approvedPriceCents,
-          costCents: snapshot.costCents,
-          policyVersion: snapshot.policyVersion,
-          storeId: snapshot.storeId,
-          calculation: snapshot.calculation,
-          variations: snapshot.variations
-        }),
-        status: "approved",
-        approvedById: user.id,
-        approvedAt: now,
-        invalidatedAt: null
-      };
-      return database.marketplacePriceApproval.upsert({
-        where: {
-          projectId_productReviewId_marketplace: {
-            projectId: snapshot.projectId,
-            productReviewId: snapshot.productReviewId,
-            marketplace: snapshot.marketplace
-          }
-        },
-        create: {
-          projectId: snapshot.projectId,
-          productReviewId: snapshot.productReviewId,
-          marketplace: snapshot.marketplace,
-          ...data
-        },
-        update: data
-      });
-    }, { isolationLevel: "Serializable" });
+      approval = await persistApproval(prisma, snapshot, user.id);
+    }
     return NextResponse.json({ ok: true, approval });
   } catch (error) {
     if (error instanceof MarketplaceApprovalError) {
@@ -107,6 +86,84 @@ export async function POST(request: Request) {
     }
     throw error;
   }
+}
+
+async function readApprovalMarketplace(
+  pricingProductResultId: string,
+  authorizeProject: (project: { ownerId: string }) => boolean
+): Promise<Marketplace> {
+  const result = await prisma.pricingProductResult.findUnique({
+    where: { id: pricingProductResultId },
+    select: {
+      pricingRun: {
+        select: {
+          marketplace: true,
+          project: { select: { ownerId: true } }
+        }
+      }
+    }
+  });
+  const project = result?.pricingRun.project;
+  if (!project || !authorizeProject(project)) {
+    throw new MarketplaceApprovalError(
+      "Resultado não encontrado.",
+      404
+    );
+  }
+  const marketplace = result.pricingRun.marketplace;
+  if (marketplace !== "mercado_livre" && marketplace !== "shopee") {
+    throw new MarketplaceApprovalError(
+      "Marketplace da rodada inválido.",
+      422
+    );
+  }
+  return marketplace;
+}
+
+function persistApproval(
+  database: Pick<Prisma.TransactionClient, "marketplacePriceApproval">,
+  snapshot: MarketplaceApprovalSnapshot,
+  approvedById: string
+) {
+  const now = new Date();
+  const data = {
+    pricingProductResultId: snapshot.pricingProductResultId,
+    pricingListingScenarioId: snapshot.pricingListingScenarioId,
+    approvedPriceCents: snapshot.approvedPriceCents,
+    inputHash: snapshot.inputHash,
+    policyVersion: snapshot.policyVersion,
+    calculationSnapshot: JSON.stringify({
+      marketplace: snapshot.marketplace,
+      projectId: snapshot.projectId,
+      productReviewId: snapshot.productReviewId,
+      approvedPriceCents: snapshot.approvedPriceCents,
+      costCents: snapshot.costCents,
+      policyVersion: snapshot.policyVersion,
+      storeId: snapshot.storeId,
+      calculation: snapshot.calculation,
+      variations: snapshot.variations
+    }),
+    status: "approved",
+    approvedById,
+    approvedAt: now,
+    invalidatedAt: null
+  };
+  return database.marketplacePriceApproval.upsert({
+    where: {
+      projectId_productReviewId_marketplace: {
+        projectId: snapshot.projectId,
+        productReviewId: snapshot.productReviewId,
+        marketplace: snapshot.marketplace
+      }
+    },
+    create: {
+      projectId: snapshot.projectId,
+      productReviewId: snapshot.productReviewId,
+      marketplace: snapshot.marketplace,
+      ...data
+    },
+    update: data
+  });
 }
 
 function isSerializableConflict(
