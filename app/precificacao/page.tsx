@@ -2,8 +2,13 @@ import Link from "next/link";
 import { LineChart } from "lucide-react";
 import { AppShell } from "@/components/AppShell";
 import { MlPricingPanel } from "@/components/MlPricingPanel";
+import {
+  PricingMarketplaceTabs,
+  type PricingMarketplace
+} from "@/components/PricingMarketplaceTabs";
 import { PricingDecisionTable } from "@/components/PricingDecisionTable";
 import { PricingExtensionInstall } from "@/components/PricingExtensionInstall";
+import { ShopeePricingPanel } from "@/components/ShopeePricingPanel";
 import {
   PricingCompetitorSetQueue,
   type PricingCompetitorProductSummary
@@ -18,9 +23,19 @@ import { shortDate } from "@/lib/utils";
 import { prisma } from "@/lib/prisma";
 import { getSessionUser, isAdmin } from "@/lib/session";
 
-export default async function PricingPage() {
+type PricingPageProps = {
+  searchParams: Promise<{ marketplace?: string }>;
+};
+
+export default async function PricingPage({
+  searchParams
+}: PricingPageProps = { searchParams: Promise.resolve({}) }) {
   const user = await getSessionUser();
   if (!user) redirect("/login");
+  const params = await searchParams;
+  const marketplace: PricingMarketplace = params.marketplace === "shopee"
+    ? "shopee"
+    : "mercado_livre";
   const currentProject = await getCurrentProject(user);
 
   // Com um projeto aberto, mostra a ultima rodada DESSE PROJETO (visivel pra
@@ -29,7 +44,9 @@ export default async function PricingPage() {
   // comportamento global de antes: cada usuario ve so as proprias rodadas
   // avulsas (admin ve a mais recente de qualquer usuario).
   const latestRun = await prisma.pricingRun.findFirst({
-    where: currentProject ? { projectId: currentProject.id } : (isAdmin(user) ? {} : { userId: user.id }),
+    where: currentProject
+      ? { projectId: currentProject.id, marketplace }
+      : (isAdmin(user) ? { marketplace } : { userId: user.id, marketplace }),
     orderBy: { createdAt: "desc" },
     include: {
       results: {
@@ -41,7 +58,7 @@ export default async function PricingPage() {
       }
     }
   });
-  const competitorProducts = currentProject
+  const competitorProducts = currentProject && marketplace === "mercado_livre"
     ? await prisma.productReview.findMany({
         where: {
           projectId: currentProject.id,
@@ -90,12 +107,25 @@ export default async function PricingPage() {
   const competitorQueue = competitorProducts.map(toCompetitorSummary);
 
   const results = latestRun?.results ?? [];
-  const decisions = results.map((item) => toPricingDecision(item));
+  const decisions = marketplace === "mercado_livre"
+    ? results.map((item) => toPricingDecision(item))
+    : [];
   const summary = {
     processed: results.length,
     ready: decisions.filter((item) => item.status === "Pronto").length,
     missingCompetitors: decisions.filter((item) => item.status === "Sem concorrente").length,
     alerts: decisions.filter((item) => item.status === "Acima do mercado" || item.status === "Prejuizo na mediana" || item.status === "Erro").length
+  };
+  const shopeeSummary = {
+    processed: latestRun?.totalRows ?? 0,
+    ready: latestRun?.okRows ?? results.length,
+    skipped: Math.max(
+      0,
+      (latestRun?.totalRows ?? 0) -
+        (latestRun?.okRows ?? results.length) -
+        (latestRun?.errorRows ?? 0)
+    ),
+    failed: latestRun?.errorRows ?? 0
   };
 
   return (
@@ -115,7 +145,13 @@ export default async function PricingPage() {
         </Link>
       </div>
 
-      {currentProject ? <MlPricingPanel projectId={currentProject.id} /> : (
+      <PricingMarketplaceTabs active={marketplace} />
+
+      {currentProject ? (
+        marketplace === "mercado_livre"
+          ? <MlPricingPanel projectId={currentProject.id} />
+          : <ShopeePricingPanel projectId={currentProject.id} />
+      ) : (
         <Panel variant="flat" className="mb-6 p-5 text-sm" style={{ color: "var(--muted)" }}>
           Abra um projeto para gerar preços, acompanhar o mercado e manter concorrentes vinculados.
         </Panel>
@@ -125,21 +161,36 @@ export default async function PricingPage() {
         <>
           <div className="mt-6 flex flex-wrap items-center gap-x-7 gap-y-3 border-y py-4 text-sm" style={{ borderColor: "var(--line)" }}>
             <p className="mr-auto" style={{ color: "var(--muted)" }}>{latestRun.name || "Última rodada"} · {shortDate(latestRun.createdAt)}</p>
-            <Summary label="Processados" value={summary.processed} />
-            <Summary label="Prontos" value={summary.ready} tone="var(--ok)" />
-            <Summary label="Sem concorrente" value={summary.missingCompetitors} />
-            <Summary label="Alertas" value={summary.alerts} tone={summary.alerts ? "var(--danger)" : undefined} />
+            {marketplace === "mercado_livre" ? (
+              <>
+                <Summary label="Processados" value={summary.processed} />
+                <Summary label="Prontos" value={summary.ready} tone="var(--ok)" />
+                <Summary label="Sem concorrente" value={summary.missingCompetitors} />
+                <Summary label="Alertas" value={summary.alerts} tone={summary.alerts ? "var(--danger)" : undefined} />
+              </>
+            ) : (
+              <>
+                <Summary label="Processados" value={shopeeSummary.processed} />
+                <Summary label="Sucesso" value={shopeeSummary.ready} tone="var(--ok)" />
+                <Summary label="Pulados" value={shopeeSummary.skipped} />
+                <Summary label="Falhas" value={shopeeSummary.failed} tone={shopeeSummary.failed ? "var(--danger)" : undefined} />
+              </>
+            )}
           </div>
-          <PricingDecisionTable results={results} />
+          {marketplace === "mercado_livre" && <PricingDecisionTable results={results} />}
         </>
       ) : currentProject ? (
         <Panel variant="flat" className="mt-7 p-5 text-sm" style={{ color: "var(--muted)" }}>
-          Ainda não há uma rodada. Defina as regras acima e gere a primeira precificação deste projeto.
+          Ainda não há uma rodada {marketplace === "shopee" ? "Shopee" : "do Mercado Livre"}. Defina as regras acima e gere a primeira precificação deste projeto.
         </Panel>
       ) : null}
 
-      {currentProject && <PricingExtensionInstall />}
-      {currentProject && <PricingCompetitorSetQueue products={competitorQueue} />}
+      {marketplace === "mercado_livre" && (
+        <>
+          {currentProject && <PricingExtensionInstall />}
+          {currentProject && <PricingCompetitorSetQueue products={competitorQueue} />}
+        </>
+      )}
 
       <details className="mt-8 border-t pt-4" style={{ borderColor: "var(--line)" }} open={!currentProject}>
         <summary className="cursor-pointer text-sm font-semibold" style={{ color: "var(--ink)" }}>Precificar planilha avulsa</summary>
