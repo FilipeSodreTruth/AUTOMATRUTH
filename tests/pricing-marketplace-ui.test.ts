@@ -44,6 +44,11 @@ import {
   PricingDecisionTable,
   type PricingDecisionResult
 } from "@/components/PricingDecisionTable";
+import {
+  PricingWorkspace,
+  filterWorkspaceResults,
+  type PricingWorkspaceResult
+} from "@/components/pricing/PricingWorkspace";
 import { ShopeePricingPanel } from "@/components/ShopeePricingPanel";
 import {
   ShopeePricingTable,
@@ -213,6 +218,20 @@ function mlResult(
       quoteConfidence: "official",
       missingContext: null
     }],
+    ...patch
+  };
+}
+
+function workspaceResult(
+  patch: Partial<PricingWorkspaceResult> = {}
+): PricingWorkspaceResult {
+  return {
+    ...mlResult(),
+    categoryStatus: "confirmed_listing",
+    categorySuggestions: null,
+    categoryConfirmedAt: "2026-07-28T12:00:00.000Z",
+    categoryRevision: 1,
+    variationCount: 0,
     ...patch
   };
 }
@@ -1407,6 +1426,257 @@ describe("interface de precificacao por marketplace", () => {
       .find((button) => button.textContent?.startsWith("Aprovar preço"));
     expect(approve?.disabled).toBe(true);
     vi.useRealTimers();
+  });
+
+  it("seleciona o primeiro pendente e troca somente o painel de revisao", async () => {
+    const results = [
+      workspaceResult({
+        id: "workspace-a",
+        productName: "Cabo USB",
+        sku: "CAB-1",
+        productReview: {
+          blingProductId: "bling-a",
+          marketplacePriceApprovals: [{
+            id: "approval-a",
+            status: "approved",
+            approvedPriceCents: 15000
+          }]
+        }
+      }),
+      workspaceResult({
+        id: "workspace-b",
+        productName: "Fone Bluetooth",
+        sku: "FON-2"
+      }),
+      workspaceResult({
+        id: "workspace-c",
+        productName: "Mouse sem fio",
+        sku: "MOU-3"
+      })
+    ];
+
+    await act(async () => {
+      root.render(createElement(PricingWorkspace, {
+        projectId: "project-1",
+        runId: "run-workspace",
+        results,
+        competitorProducts: []
+      }));
+    });
+
+    const headset = container.querySelector(
+      'button[aria-label="Revisar Fone Bluetooth"]'
+    );
+    const mouse = container.querySelector(
+      'button[aria-label="Revisar Mouse sem fio"]'
+    );
+    expect(container.querySelector(
+      'button[aria-label="Revisar Cabo USB"]'
+    )).toBeNull();
+    expect(headset?.getAttribute("aria-current")).toBe("true");
+    expect(container.querySelectorAll('[aria-label^="Revisão de "]'))
+      .toHaveLength(1);
+    expect(container.querySelector('[aria-label="Revisão de Fone Bluetooth"]'))
+      .not.toBeNull();
+
+    await act(async () => mouse?.dispatchEvent(
+      new MouseEvent("click", { bubbles: true })
+    ));
+
+    expect(headset?.getAttribute("aria-current")).toBeNull();
+    expect(mouse?.getAttribute("aria-current")).toBe("true");
+    expect(container.querySelectorAll('[aria-label^="Revisão de "]'))
+      .toHaveLength(1);
+    expect(container.querySelector('[aria-label="Revisão de Mouse sem fio"]'))
+      .not.toBeNull();
+    expect(container.querySelectorAll('input[inputmode="decimal"]'))
+      .toHaveLength(1);
+  });
+
+  it("busca por nome e SKU e classifica aviso de categoria como alerta", async () => {
+    const results = [
+      workspaceResult({
+        id: "workspace-a",
+        productName: "Cabo USB",
+        sku: "CAB-1"
+      }),
+      workspaceResult({
+        id: "workspace-b",
+        productName: "Fone Bluetooth",
+        sku: "FON-ALERTA",
+        categoryStatus: "suggested"
+      }),
+      workspaceResult({
+        id: "workspace-c",
+        productName: "Mouse sem fio",
+        sku: "MOU-3"
+      })
+    ];
+
+    expect(filterWorkspaceResults(results, "all", "fone", {}))
+      .toEqual([results[1]]);
+    expect(filterWorkspaceResults(results, "all", "fon-alerta", {}))
+      .toEqual([results[1]]);
+    expect(filterWorkspaceResults(results, "alerts", "", {}))
+      .toEqual([results[1]]);
+
+    const unavailable = workspaceResult({
+      id: "workspace-unavailable",
+      scenarios: [{
+        ...workspaceResult().scenarios![0],
+        quoteConfidence: "unavailable"
+      }]
+    });
+    const negativeProfit = workspaceResult({
+      id: "workspace-negative",
+      cost: 200
+    });
+    const aboveMarket = workspaceResult({
+      id: "workspace-above",
+      competitivenessStatus: "acima do mercado"
+    });
+    expect(filterWorkspaceResults(
+      [unavailable, negativeProfit, aboveMarket],
+      "alerts",
+      "",
+      {}
+    ).map((result) => result.id)).toEqual([
+      "workspace-unavailable",
+      "workspace-negative",
+      "workspace-above"
+    ]);
+
+    const currentApproval = {
+      id: "approval-current",
+      status: "approved",
+      approvedPriceCents: 15000
+    };
+    expect(filterWorkspaceResults(
+      results,
+      "pending",
+      "",
+      { [results[0].id]: currentApproval }
+    )).toEqual([results[1], results[2]]);
+    expect(filterWorkspaceResults(
+      results,
+      "approved",
+      "",
+      { [results[0].id]: currentApproval }
+    )).toEqual([results[0]]);
+
+    await act(async () => {
+      root.render(createElement(PricingWorkspace, {
+        projectId: "project-1",
+        runId: "run-workspace",
+        results,
+        competitorProducts: []
+      }));
+    });
+    const search = container.querySelector(
+      'input[aria-label="Buscar produto ou SKU"]'
+    ) as HTMLInputElement;
+    await act(async () => changeInput(search, "MOU-3"));
+    expect(container.querySelector(
+      'button[aria-label="Revisar Mouse sem fio"]'
+    )).not.toBeNull();
+    expect(container.querySelector(
+      'button[aria-label="Revisar Cabo USB"]'
+    )).toBeNull();
+
+    await act(async () => {
+      changeInput(search, "");
+      Array.from(container.querySelectorAll("button"))
+        .find((button) => button.textContent === "Alertas")
+        ?.click();
+    });
+    expect(container.querySelector(
+      'button[aria-label="Revisar Fone Bluetooth"]'
+    )).not.toBeNull();
+    expect(container.querySelector(
+      'button[aria-label="Revisar Mouse sem fio"]'
+    )).toBeNull();
+  });
+
+  it("navega na ordem filtrada e conserva aprovacao e selecao por produto", async () => {
+    const approved = {
+      id: "approval-workspace-a",
+      status: "approved",
+      approvedPriceCents: 15000
+    };
+    const results = [
+      workspaceResult({
+        id: "workspace-a",
+        productReviewId: "review-a",
+        productName: "Cabo USB",
+        sku: "CAB-1",
+        productReview: {
+          blingProductId: "bling-a",
+          marketplacePriceApprovals: [approved]
+        }
+      }),
+      workspaceResult({
+        id: "workspace-b",
+        productName: "Fone Bluetooth",
+        sku: "FON-2",
+        categoryStatus: "suggested"
+      }),
+      workspaceResult({
+        id: "workspace-c",
+        productName: "Mouse sem fio",
+        sku: "MOU-3",
+        categoryStatus: "missing"
+      })
+    ];
+
+    await act(async () => {
+      root.render(createElement(PricingWorkspace, {
+        projectId: "project-1",
+        runId: "run-workspace",
+        configuredStoreId: "22",
+        results,
+        competitorProducts: []
+      }));
+    });
+    await act(async () => {
+      Array.from(container.querySelectorAll("button"))
+        .find((button) => button.textContent === "Todos")
+        ?.click();
+    });
+    await act(async () => container.querySelector<HTMLButtonElement>(
+      'button[aria-label="Revisar Cabo USB"]'
+    )?.click());
+    const selection = container.querySelector(
+      'input[aria-label="Selecionar aprovação de Cabo USB"]'
+    ) as HTMLInputElement;
+    await act(async () => selection.click());
+    expect(selection.checked).toBe(true);
+
+    await act(async () => Array.from(container.querySelectorAll("button"))
+      .find((button) => button.textContent === "Próximo")
+      ?.click());
+    expect(container.querySelector('[aria-label="Revisão de Fone Bluetooth"]'))
+      .not.toBeNull();
+    await act(async () => Array.from(container.querySelectorAll("button"))
+      .find((button) => button.textContent === "Anterior")
+      ?.click());
+    expect(container.querySelector('[aria-label="Revisão de Cabo USB"]'))
+      .not.toBeNull();
+    expect((container.querySelector(
+      'input[aria-label="Selecionar aprovação de Cabo USB"]'
+    ) as HTMLInputElement).checked).toBe(true);
+
+    await act(async () => {
+      Array.from(container.querySelectorAll("button"))
+        .find((button) => button.textContent === "Alertas")
+        ?.click();
+    });
+    expect(container.querySelector('[aria-label="Revisão de Fone Bluetooth"]'))
+      .not.toBeNull();
+    await act(async () => Array.from(container.querySelectorAll("button"))
+      .find((button) => button.textContent === "Próximo")
+      ?.click());
+    expect(container.querySelector('[aria-label="Revisão de Mouse sem fio"]'))
+      .not.toBeNull();
   });
 
   it("faz lock do push, registra resultado honesto e conserva somente falhos para retry", async () => {

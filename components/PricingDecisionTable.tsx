@@ -59,13 +59,13 @@ export type PricingDecisionResult = PricingDecisionInput & {
   } | null;
 };
 
-type MarketplaceApproval = {
+export type MarketplaceApproval = {
   id: string;
   status: string;
   approvedPriceCents: number;
 };
 
-type MlApprovalCandidate =
+export type MlApprovalCandidate =
   | { status: "updating" | "unavailable" }
   | {
       status: "ready";
