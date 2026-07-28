@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { SlidersHorizontal } from "lucide-react";
 import { Button, Input, Select } from "@/components/ui";
@@ -33,54 +33,100 @@ export function ShopeePricingPanel({ projectId }: { projectId: string }) {
   const [taxPercent, setTaxPercent] = useState("0");
   const [extraPercent, setExtraPercent] = useState("0");
   const [extraFixedFee, setExtraFixedFee] = useState("0");
-  const [loading, setLoading] = useState(false);
-  const [savingConfig, setSavingConfig] = useState(false);
-  const [message, setMessage] = useState("");
+  const [configLoading, setConfigLoading] = useState(true);
+  const [configSaving, setConfigSaving] = useState(false);
+  const [configReady, setConfigReady] = useState(false);
+  const [generationLoading, setGenerationLoading] = useState(false);
+  const [configMessage, setConfigMessage] = useState("");
+  const [generationMessage, setGenerationMessage] = useState("");
+  const configEpochRef = useRef(0);
+  const generationEpochRef = useRef(0);
 
   useEffect(() => {
-    let active = true;
+    const configEpoch = ++configEpochRef.current;
+    ++generationEpochRef.current;
+    const controller = new AbortController();
+
+    setSellerType("cnpj");
+    setBlingStoreId(null);
+    setConfigLoading(true);
+    setConfigSaving(false);
+    setConfigReady(false);
+    setGenerationLoading(false);
+    setConfigMessage("");
+    setGenerationMessage("");
+
     async function loadConfig() {
       try {
         const response = await fetch(
-          `/api/projects/${projectId}/marketplace-config`
+          `/api/projects/${projectId}/marketplace-config`,
+          { signal: controller.signal }
         );
         const data = await response.json().catch(() => ({}));
         if (!response.ok || !data.ok) {
           throw new Error(data.error || "Falha ao carregar a configuração Shopee.");
         }
+        if (
+          controller.signal.aborted ||
+          configEpoch !== configEpochRef.current
+        ) {
+          return;
+        }
         const config = (data.configs as MarketplaceConfig[] | undefined)
           ?.find((item) => item.marketplace === "shopee");
-        if (!active || !config) return;
-        setSellerType(normalizeSellerType(config.sellerType));
-        setBlingStoreId(config.blingStoreId);
+        if (config) {
+          setSellerType(normalizeSellerType(config.sellerType));
+          setBlingStoreId(config.blingStoreId);
+        }
+        setConfigReady(true);
       } catch (error) {
-        if (active) {
-          setMessage(
-            error instanceof Error
-              ? error.message
-              : "Falha ao carregar a configuração Shopee."
-          );
+        if (
+          controller.signal.aborted ||
+          configEpoch !== configEpochRef.current
+        ) {
+          return;
+        }
+        setConfigMessage(
+          error instanceof Error
+            ? error.message
+            : "Falha ao carregar a configuração Shopee."
+        );
+      } finally {
+        if (
+          !controller.signal.aborted &&
+          configEpoch === configEpochRef.current
+        ) {
+          setConfigLoading(false);
         }
       }
     }
     void loadConfig();
     return () => {
-      active = false;
+      controller.abort();
     };
   }, [projectId]);
 
   async function updateSellerType(next: ShopeeSellerType) {
-    const previous = sellerType;
-    setSellerType(next);
+    if (
+      configLoading ||
+      configSaving ||
+      !configReady ||
+      generationLoading ||
+      next === sellerType
+    ) {
+      return;
+    }
     if (!blingStoreId) {
-      setMessage(
+      setConfigMessage(
         "Configure a loja Shopee do projeto antes de salvar o tipo de vendedor."
       );
       return;
     }
 
-    setSavingConfig(true);
-    setMessage("");
+    const configEpoch = configEpochRef.current;
+    setConfigSaving(true);
+    setConfigReady(false);
+    setConfigMessage("");
     try {
       const response = await fetch(
         `/api/projects/${projectId}/marketplace-config/shopee`,
@@ -94,22 +140,37 @@ export function ShopeePricingPanel({ projectId }: { projectId: string }) {
       if (!response.ok || !data.ok) {
         throw new Error(data.error || "Falha ao salvar o tipo de vendedor.");
       }
-      setMessage("Tipo de vendedor salvo.");
+      if (configEpoch !== configEpochRef.current) return;
+      setSellerType(next);
+      setConfigMessage("Tipo de vendedor salvo.");
     } catch (error) {
-      setSellerType(previous);
-      setMessage(
+      if (configEpoch !== configEpochRef.current) return;
+      setConfigMessage(
         error instanceof Error
           ? error.message
           : "Falha ao salvar o tipo de vendedor."
       );
     } finally {
-      setSavingConfig(false);
+      if (configEpoch === configEpochRef.current) {
+        setConfigSaving(false);
+        setConfigReady(true);
+      }
     }
   }
 
   async function generate() {
-    setLoading(true);
-    setMessage("Gerando preços Shopee...");
+    if (
+      configLoading ||
+      configSaving ||
+      !configReady ||
+      generationLoading
+    ) {
+      return;
+    }
+    const configEpoch = configEpochRef.current;
+    const generationEpoch = ++generationEpochRef.current;
+    setGenerationLoading(true);
+    setGenerationMessage("Gerando preços Shopee...");
     try {
       const response = await fetch(
         `/api/projects/${projectId}/generate-shopee-prices`,
@@ -128,16 +189,33 @@ export function ShopeePricingPanel({ projectId }: { projectId: string }) {
       if (!response.ok || !data.ok) {
         throw new Error(data.error || "Falha ao gerar preços Shopee.");
       }
-      setMessage(
+      if (
+        configEpoch !== configEpochRef.current ||
+        generationEpoch !== generationEpochRef.current
+      ) {
+        return;
+      }
+      setGenerationMessage(
         `Sucesso: ${data.priced}. Pulados: ${data.skipped}. Falhas: ${data.failed}.`
       );
       router.refresh();
     } catch (error) {
-      setMessage(
+      if (
+        configEpoch !== configEpochRef.current ||
+        generationEpoch !== generationEpochRef.current
+      ) {
+        return;
+      }
+      setGenerationMessage(
         error instanceof Error ? error.message : "Falha ao gerar preços Shopee."
       );
     } finally {
-      setLoading(false);
+      if (
+        configEpoch === configEpochRef.current &&
+        generationEpoch === generationEpochRef.current
+      ) {
+        setGenerationLoading(false);
+      }
     }
   }
 
@@ -167,7 +245,12 @@ export function ShopeePricingPanel({ projectId }: { projectId: string }) {
           <Select
             className="mt-1 h-9 w-64"
             value={sellerType}
-            disabled={savingConfig}
+            disabled={
+              configLoading ||
+              configSaving ||
+              !configReady ||
+              generationLoading
+            }
             onChange={(event) => {
               void updateSellerType(event.target.value as ShopeeSellerType);
             }}
@@ -197,18 +280,35 @@ export function ShopeePricingPanel({ projectId }: { projectId: string }) {
           value={extraFixedFee}
           onChange={setExtraFixedFee}
         />
-        <Button onClick={generate} disabled={loading}>
+        <Button
+          onClick={generate}
+          disabled={
+            generationLoading ||
+            configLoading ||
+            configSaving ||
+            !configReady
+          }
+        >
           <SlidersHorizontal size={16} />
-          {loading ? "Gerando..." : "Gerar precificação Shopee"}
+          {generationLoading ? "Gerando..." : "Gerar precificação Shopee"}
         </Button>
       </div>
-      {message && (
+      {configMessage && (
         <p
           className="mt-3 text-sm font-medium"
           role="status"
           style={{ color: "var(--ink)" }}
         >
-          {message}
+          {configMessage}
+        </p>
+      )}
+      {generationMessage && (
+        <p
+          className="mt-3 text-sm font-medium"
+          role="status"
+          style={{ color: "var(--ink)" }}
+        >
+          {generationMessage}
         </p>
       )}
     </section>

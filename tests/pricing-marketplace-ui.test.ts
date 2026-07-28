@@ -27,6 +27,9 @@ vi.mock("@/lib/prisma", () => ({
 }));
 
 import PricingPage from "@/app/precificacao/page";
+import { MlPricingPanel } from "@/components/MlPricingPanel";
+import { PricingCompetitorSetQueue } from "@/components/PricingCompetitorSetQueue";
+import { PricingExtensionInstall } from "@/components/PricingExtensionInstall";
 import { PricingMarketplaceTabs } from "@/components/PricingMarketplaceTabs";
 import { ShopeePricingPanel } from "@/components/ShopeePricingPanel";
 import { getCurrentProject } from "@/lib/project-context";
@@ -39,6 +42,47 @@ function hasComponent(node: ReactNode, component: unknown): boolean {
   return React.Children.toArray(props.children).some((child) =>
     hasComponent(child, component)
   );
+}
+
+type Deferred<T> = {
+  promise: Promise<T>;
+  resolve: (value: T) => void;
+  reject: (reason: unknown) => void;
+};
+
+function deferred<T>(): Deferred<T> {
+  let resolve!: (value: T) => void;
+  let reject!: (reason: unknown) => void;
+  const promise = new Promise<T>((onResolve, onReject) => {
+    resolve = onResolve;
+    reject = onReject;
+  });
+  return { promise, resolve, reject };
+}
+
+function jsonResponse(
+  data: Record<string, unknown>,
+  ok = true
+): Pick<Response, "ok" | "json"> {
+  return {
+    ok,
+    json: async () => data
+  };
+}
+
+function generateButton(container: HTMLElement): HTMLButtonElement {
+  const button = Array.from(container.querySelectorAll("button"))
+    .find((candidate) =>
+      candidate.textContent?.includes("Gerar precificação Shopee")
+    );
+  if (!button) throw new Error("Botão de geração Shopee não encontrado.");
+  return button;
+}
+
+async function flushPromises() {
+  await Promise.resolve();
+  await Promise.resolve();
+  await Promise.resolve();
 }
 
 describe("interface de precificacao por marketplace", () => {
@@ -175,6 +219,208 @@ describe("interface de precificacao por marketplace", () => {
     );
   });
 
+  it("nao permite gerar com o tipo padrao antes de carregar o CPF salvo", async () => {
+    const config = deferred<Pick<Response, "ok" | "json">>();
+    const fetchMock = vi.fn(() => config.promise);
+    vi.stubGlobal("fetch", fetchMock);
+
+    await act(async () => {
+      root.render(createElement(ShopeePricingPanel, { projectId: "project-1" }));
+      await flushPromises();
+    });
+
+    const generate = generateButton(container);
+    expect(generate.disabled).toBe(true);
+    generate.click();
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+
+    await act(async () => {
+      config.resolve(jsonResponse({
+        ok: true,
+        configs: [{
+          marketplace: "shopee",
+          blingStoreId: "store-22",
+          sellerType: "cpf_over_450"
+        }]
+      }));
+      await flushPromises();
+    });
+
+    expect((container.querySelector("select") as HTMLSelectElement).value)
+      .toBe("cpf_over_450");
+    expect(generate.disabled).toBe(false);
+  });
+
+  it("mantem o tipo efetivo e bloqueia a geracao enquanto o PUT esta pendente", async () => {
+    const saving = deferred<Pick<Response, "ok" | "json">>();
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce(jsonResponse({
+        ok: true,
+        configs: [{
+          marketplace: "shopee",
+          blingStoreId: "store-22",
+          sellerType: "cnpj"
+        }]
+      }))
+      .mockImplementationOnce(() => saving.promise);
+    vi.stubGlobal("fetch", fetchMock);
+
+    await act(async () => {
+      root.render(createElement(ShopeePricingPanel, { projectId: "project-1" }));
+      await flushPromises();
+    });
+
+    const select = container.querySelector("select") as HTMLSelectElement;
+    await act(async () => {
+      select.value = "cpf_under_450";
+      select.dispatchEvent(new Event("change", { bubbles: true }));
+      await flushPromises();
+    });
+
+    const generate = generateButton(container);
+    expect(select.value).toBe("cnpj");
+    expect(generate.disabled).toBe(true);
+    generate.click();
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it("bloqueia a troca do tipo enquanto a geracao esta pendente", async () => {
+    const generation = deferred<Pick<Response, "ok" | "json">>();
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce(jsonResponse({
+        ok: true,
+        configs: [{
+          marketplace: "shopee",
+          blingStoreId: "store-22",
+          sellerType: "cnpj"
+        }]
+      }))
+      .mockImplementationOnce(() => generation.promise);
+    vi.stubGlobal("fetch", fetchMock);
+
+    await act(async () => {
+      root.render(createElement(ShopeePricingPanel, { projectId: "project-1" }));
+      await flushPromises();
+    });
+
+    const select = container.querySelector("select") as HTMLSelectElement;
+    await act(async () => {
+      generateButton(container).click();
+      await flushPromises();
+    });
+
+    expect(select.disabled).toBe(true);
+    select.value = "cpf_under_450";
+    select.dispatchEvent(new Event("change", { bubbles: true }));
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it("mantem o tipo salvo e a falha de configuracao visivel apos erro do PUT", async () => {
+    const saving = deferred<Pick<Response, "ok" | "json">>();
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce(jsonResponse({
+        ok: true,
+        configs: [{
+          marketplace: "shopee",
+          blingStoreId: "store-22",
+          sellerType: "cpf_under_450"
+        }]
+      }))
+      .mockImplementationOnce(() => saving.promise)
+      .mockResolvedValueOnce(jsonResponse({
+        ok: true,
+        priced: 3,
+        skipped: 0,
+        failed: 0
+      }));
+    vi.stubGlobal("fetch", fetchMock);
+
+    await act(async () => {
+      root.render(createElement(ShopeePricingPanel, { projectId: "project-1" }));
+      await flushPromises();
+    });
+
+    const select = container.querySelector("select") as HTMLSelectElement;
+    await act(async () => {
+      select.value = "cpf_over_450";
+      select.dispatchEvent(new Event("change", { bubbles: true }));
+      await flushPromises();
+    });
+    await act(async () => {
+      saving.resolve(jsonResponse({
+        ok: false,
+        error: "Não foi possível salvar o tipo."
+      }, false));
+      await flushPromises();
+    });
+
+    expect(select.value).toBe("cpf_under_450");
+    expect(container.textContent).toContain("Não foi possível salvar o tipo.");
+
+    await act(async () => {
+      generateButton(container).click();
+      await flushPromises();
+    });
+    expect(container.textContent).toContain("Não foi possível salvar o tipo.");
+    expect(container.textContent).toContain(
+      "Sucesso: 3. Pulados: 0. Falhas: 0."
+    );
+  });
+
+  it("reseta a configuracao ao trocar projeto e ignora a resposta antiga tardia", async () => {
+    const projectA = deferred<Pick<Response, "ok" | "json">>();
+    const projectB = deferred<Pick<Response, "ok" | "json">>();
+    const fetchMock = vi.fn((url: string) => {
+      if (url.includes("/project-a/")) return projectA.promise;
+      if (url.includes("/project-b/")) return projectB.promise;
+      throw new Error(`URL inesperada: ${url}`);
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    await act(async () => {
+      root.render(createElement(ShopeePricingPanel, { projectId: "project-a" }));
+      await flushPromises();
+    });
+    await act(async () => {
+      root.render(createElement(ShopeePricingPanel, { projectId: "project-b" }));
+      await flushPromises();
+    });
+
+    const select = container.querySelector("select") as HTMLSelectElement;
+    expect(select.value).toBe("cnpj");
+    expect(generateButton(container).disabled).toBe(true);
+
+    await act(async () => {
+      projectB.resolve(jsonResponse({ ok: true, configs: [] }));
+      await flushPromises();
+    });
+    expect(select.value).toBe("cnpj");
+    expect(generateButton(container).disabled).toBe(false);
+
+    await act(async () => {
+      projectA.resolve(jsonResponse({
+        ok: true,
+        configs: [{
+          marketplace: "shopee",
+          blingStoreId: "store-a",
+          sellerType: "cpf_over_450"
+        }]
+      }));
+      await flushPromises();
+    });
+    expect(select.value).toBe("cnpj");
+
+    await act(async () => {
+      select.value = "cpf_under_450";
+      select.dispatchEvent(new Event("change", { bubbles: true }));
+      await flushPromises();
+    });
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(container.textContent).toContain(
+      "Configure a loja Shopee do projeto antes de salvar o tipo de vendedor."
+    );
+  });
+
   it("normaliza marketplace desconhecido para ML sem renderizar o painel Shopee", async () => {
     const page = await PricingPage({
       searchParams: Promise.resolve({ marketplace: "amazon" })
@@ -197,5 +443,8 @@ describe("interface de precificacao por marketplace", () => {
     }));
     expect(productReviewFindMany).not.toHaveBeenCalled();
     expect(hasComponent(page, ShopeePricingPanel)).toBe(true);
+    expect(hasComponent(page, MlPricingPanel)).toBe(false);
+    expect(hasComponent(page, PricingExtensionInstall)).toBe(false);
+    expect(hasComponent(page, PricingCompetitorSetQueue)).toBe(false);
   });
 });
