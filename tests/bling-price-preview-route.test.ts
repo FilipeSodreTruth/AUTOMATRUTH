@@ -590,6 +590,28 @@ describe("POST /api/projects/[id]/bling-prices/preview", () => {
     expect(loadApprovalState).not.toHaveBeenCalled();
   });
 
+  it("traduz revalidacao stale para 422 sem responder 500", async () => {
+    loadApprovalState.mockResolvedValue({
+      status: "stale",
+      reason: "Os dados usados na aprovação mudaram."
+    });
+
+    const response = await POST(
+      postRequest({
+        marketplace: "shopee",
+        approvalIds: ["approval-1"]
+      }),
+      routeContext
+    );
+
+    expect(response.status).toBe(422);
+    expect(await response.json()).toEqual({
+      ok: false,
+      error: "Os dados usados na aprovação mudaram."
+    });
+    expect(batchCreate).not.toHaveBeenCalled();
+  });
+
   it("resolve loja e preco no servidor e devolve a previa persistida", async () => {
     const response = await POST(
       postRequest({

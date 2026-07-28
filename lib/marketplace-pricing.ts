@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import type { Prisma } from "@prisma/client";
 import { fromJsonString } from "@/lib/json";
 import {
   readMlPackageDimensions,
@@ -116,6 +117,14 @@ type ApprovalScenario = {
   quoteMetadata: string | null;
 };
 
+type ApprovalDatabase = Pick<
+  Prisma.TransactionClient,
+  | "pricingProductResult"
+  | "pricingListingScenario"
+  | "projectMarketplaceConfig"
+  | "productReview"
+>;
+
 export function buildMarketplaceApprovalHash(
   input: ApprovalHashInput
 ): string {
@@ -147,14 +156,18 @@ export async function deriveMarketplaceApprovalSnapshot(input: {
   pricingProductResultId: string;
   approvedPriceCents: number;
   pricingListingScenarioId: string | null;
+  mode?: "strict-approval" | "revalidation";
+  database?: ApprovalDatabase;
   authorizeProject?: (
     project: NonNullable<ApprovalResult["pricingRun"]["project"]>
   ) => boolean;
 }): Promise<MarketplaceApprovalSnapshot & {
   project: NonNullable<ApprovalResult["pricingRun"]["project"]>;
+  configurationMatches: boolean;
 }> {
   assertApprovalPrice(input.approvedPriceCents);
-  const result = await prisma.pricingProductResult.findUnique({
+  const database = input.database ?? prisma;
+  const result = await database.pricingProductResult.findUnique({
     where: { id: input.pricingProductResultId },
     include: {
       pricingRun: { include: { project: true } },
@@ -190,11 +203,12 @@ export async function deriveMarketplaceApprovalSnapshot(input: {
 
   const marketplace = parseMarketplace(result.pricingRun.marketplace);
   const scenario = await resolveApprovalScenario(
+    database,
     marketplace,
     result.id,
     input.pricingListingScenarioId
   );
-  const config = await prisma.projectMarketplaceConfig.findUnique({
+  const config = await database.projectMarketplaceConfig.findUnique({
     where: {
       projectId_marketplace: {
         projectId: project.id,
@@ -203,7 +217,7 @@ export async function deriveMarketplaceApprovalSnapshot(input: {
     }
   });
   const variations = canonicalVariations(result.productReview.sku
-    ? await prisma.productReview.findMany({
+    ? await database.productReview.findMany({
         where: {
           projectId: project.id,
           parentSku: result.productReview.sku,
@@ -222,6 +236,7 @@ export async function deriveMarketplaceApprovalSnapshot(input: {
   const policyVersion = await readCurrentPolicyVersion(
     marketplace
   );
+  let configurationMatches = true;
   if (marketplace === "shopee") {
     const runSellerType = parseShopeeSellerType(
       result.pricingRun.sellerType
@@ -230,10 +245,13 @@ export async function deriveMarketplaceApprovalSnapshot(input: {
       config?.sellerType
     );
     if (runSellerType !== currentSellerType) {
-      throw new MarketplaceApprovalError(
-        "O tipo de vendedor Shopee mudou. Gere uma nova rodada Shopee antes de aprovar.",
-        409
-      );
+      configurationMatches = false;
+      if ((input.mode ?? "strict-approval") === "strict-approval") {
+        throw new MarketplaceApprovalError(
+          "O tipo de vendedor Shopee mudou. Gere uma nova rodada Shopee antes de aprovar.",
+          409
+        );
+      }
     }
   }
   const calculation = marketplace === "shopee"
@@ -265,7 +283,8 @@ export async function deriveMarketplaceApprovalSnapshot(input: {
     pricingProductResultId: result.id,
     pricingListingScenarioId: scenario?.id ?? null,
     inputHash: buildMarketplaceApprovalHash(hashInput),
-    project
+    project,
+    configurationMatches
   };
 }
 
@@ -295,10 +314,14 @@ export async function loadApprovalState(
     pricingProductResultId: approval.pricingProductResultId,
     approvedPriceCents: approval.approvedPriceCents,
     pricingListingScenarioId:
-      approval.pricingListingScenarioId ?? null
+      approval.pricingListingScenarioId ?? null,
+    mode: "revalidation"
   });
   const currentHash = current.inputHash;
-  if (currentHash !== approval.inputHash) {
+  if (
+    !current.configurationMatches ||
+    currentHash !== approval.inputHash
+  ) {
     await prisma.marketplacePriceApproval.update({
       where: { id: approval.id },
       data: {
@@ -324,6 +347,7 @@ function parseMarketplace(value: string): Marketplace {
 }
 
 async function resolveApprovalScenario(
+  database: ApprovalDatabase,
   marketplace: Marketplace,
   resultId: string,
   scenarioId: string | null
@@ -343,7 +367,7 @@ async function resolveApprovalScenario(
       400
     );
   }
-  const scenario = await prisma.pricingListingScenario.findUnique({
+  const scenario = await database.pricingListingScenario.findUnique({
     where: { id: scenarioId }
   }) as ApprovalScenario | null;
   if (!scenario || scenario.pricingProductResultId !== resultId) {

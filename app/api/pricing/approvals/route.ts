@@ -35,49 +35,53 @@ export async function POST(request: Request) {
   }
 
   try {
-    const snapshot = await deriveMarketplaceApprovalSnapshot({
-      ...body,
-      authorizeProject: (project) => canAccessProject(user, project)
-    });
-    const now = new Date();
-    const data = {
-      pricingProductResultId: snapshot.pricingProductResultId,
-      pricingListingScenarioId: snapshot.pricingListingScenarioId,
-      approvedPriceCents: snapshot.approvedPriceCents,
-      inputHash: snapshot.inputHash,
-      policyVersion: snapshot.policyVersion,
-      calculationSnapshot: JSON.stringify({
-        marketplace: snapshot.marketplace,
-        projectId: snapshot.projectId,
-        productReviewId: snapshot.productReviewId,
+    const approval = await prisma.$transaction(async (database) => {
+      const snapshot = await deriveMarketplaceApprovalSnapshot({
+        ...body,
+        mode: "strict-approval",
+        database,
+        authorizeProject: (project) => canAccessProject(user, project)
+      });
+      const now = new Date();
+      const data = {
+        pricingProductResultId: snapshot.pricingProductResultId,
+        pricingListingScenarioId: snapshot.pricingListingScenarioId,
         approvedPriceCents: snapshot.approvedPriceCents,
-        costCents: snapshot.costCents,
+        inputHash: snapshot.inputHash,
         policyVersion: snapshot.policyVersion,
-        storeId: snapshot.storeId,
-        calculation: snapshot.calculation,
-        variations: snapshot.variations
-      }),
-      status: "approved",
-      approvedById: user.id,
-      approvedAt: now,
-      invalidatedAt: null
-    };
-    const approval = await prisma.marketplacePriceApproval.upsert({
-      where: {
-        projectId_productReviewId_marketplace: {
+        calculationSnapshot: JSON.stringify({
+          marketplace: snapshot.marketplace,
           projectId: snapshot.projectId,
           productReviewId: snapshot.productReviewId,
-          marketplace: snapshot.marketplace
-        }
-      },
-      create: {
-        projectId: snapshot.projectId,
-        productReviewId: snapshot.productReviewId,
-        marketplace: snapshot.marketplace,
-        ...data
-      },
-      update: data
-    });
+          approvedPriceCents: snapshot.approvedPriceCents,
+          costCents: snapshot.costCents,
+          policyVersion: snapshot.policyVersion,
+          storeId: snapshot.storeId,
+          calculation: snapshot.calculation,
+          variations: snapshot.variations
+        }),
+        status: "approved",
+        approvedById: user.id,
+        approvedAt: now,
+        invalidatedAt: null
+      };
+      return database.marketplacePriceApproval.upsert({
+        where: {
+          projectId_productReviewId_marketplace: {
+            projectId: snapshot.projectId,
+            productReviewId: snapshot.productReviewId,
+            marketplace: snapshot.marketplace
+          }
+        },
+        create: {
+          projectId: snapshot.projectId,
+          productReviewId: snapshot.productReviewId,
+          marketplace: snapshot.marketplace,
+          ...data
+        },
+        update: data
+      });
+    }, { isolationLevel: "Serializable" });
     return NextResponse.json({ ok: true, approval });
   } catch (error) {
     if (error instanceof MarketplaceApprovalError) {
@@ -92,8 +96,28 @@ export async function POST(request: Request) {
         { status: 400 }
       );
     }
+    if (isSerializableConflict(error)) {
+      return NextResponse.json(
+        {
+          ok: false,
+          error: "Os dados mudaram durante a aprovação. Tente novamente."
+        },
+        { status: 409 }
+      );
+    }
     throw error;
   }
+}
+
+function isSerializableConflict(
+  error: unknown
+): error is { code: "P2034" } {
+  return Boolean(
+    error &&
+    typeof error === "object" &&
+    "code" in error &&
+    error.code === "P2034"
+  );
 }
 
 function parseBody(value: unknown): ApprovalBody | null {

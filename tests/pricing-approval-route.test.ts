@@ -9,6 +9,7 @@ const {
   approvalUpsert,
   configFindUnique,
   productFindMany,
+  transaction,
   resultFindUnique,
   scenarioFindUnique
 } = vi.hoisted(() => ({
@@ -17,6 +18,7 @@ const {
   approvalUpsert: vi.fn(),
   configFindUnique: vi.fn(),
   productFindMany: vi.fn(),
+  transaction: vi.fn(),
   resultFindUnique: vi.fn(),
   scenarioFindUnique: vi.fn()
 }));
@@ -31,7 +33,8 @@ vi.mock("@/lib/prisma", () => ({
     pricingProductResult: { findUnique: resultFindUnique },
     pricingListingScenario: { findUnique: scenarioFindUnique },
     projectMarketplaceConfig: { findUnique: configFindUnique },
-    productReview: { findMany: productFindMany }
+    productReview: { findMany: productFindMany },
+    $transaction: transaction
   }
 }));
 
@@ -238,6 +241,7 @@ beforeEach(() => {
   approvalUpsert.mockReset();
   configFindUnique.mockReset();
   productFindMany.mockReset();
+  transaction.mockReset();
   resultFindUnique.mockReset();
   scenarioFindUnique.mockReset();
   evaluateMlPriceScenario.mockReset();
@@ -257,6 +261,19 @@ beforeEach(() => {
   evaluateShopeePrice.mockReturnValue(shopeeEvaluation());
   approvalUpsert.mockResolvedValue({ id: "approval-1", status: "approved" });
   approvalUpdate.mockResolvedValue({ id: "approval-1", status: "revoked" });
+  transaction.mockImplementation(async (
+    callback: (database: Record<string, unknown>) => Promise<unknown>
+  ) => callback({
+    marketplacePriceApproval: {
+      findUnique: approvalFindUnique,
+      update: approvalUpdate,
+      upsert: approvalUpsert
+    },
+    pricingProductResult: { findUnique: resultFindUnique },
+    pricingListingScenario: { findUnique: scenarioFindUnique },
+    projectMarketplaceConfig: { findUnique: configFindUnique },
+    productReview: { findMany: productFindMany }
+  }));
 });
 
 describe("buildMarketplaceApprovalHash", () => {
@@ -312,6 +329,10 @@ describe("POST /api/pricing/approvals", () => {
     }));
 
     expect(response.status).toBe(200);
+    expect(transaction).toHaveBeenCalledWith(
+      expect.any(Function),
+      { isolationLevel: "Serializable" }
+    );
     expect(evaluateShopeePrice).toHaveBeenCalledWith({
       priceCents: 9490,
       costCents: 5000,
@@ -469,6 +490,57 @@ describe("POST /api/pricing/approvals", () => {
     });
     expect(evaluateShopeePrice).not.toHaveBeenCalled();
     expect(approvalUpsert).not.toHaveBeenCalled();
+  });
+
+  it("mapeia conflito serializavel da aprovacao para 409 sem expor 500", async () => {
+    transaction.mockRejectedValue({
+      code: "P2034",
+      message: "Transaction failed due to a write conflict"
+    });
+
+    const response = await POST(postRequest({
+      pricingProductResultId: "result-1",
+      approvedPriceCents: 9490,
+      pricingListingScenarioId: null
+    }));
+
+    expect(response.status).toBe(409);
+    expect(await response.json()).toMatchObject({
+      ok: false,
+      error: expect.stringContaining("dados mudaram")
+    });
+    expect(approvalUpsert).not.toHaveBeenCalled();
+  });
+
+  it("nao confirma aprovacao quando a corrida e detectada no commit", async () => {
+    transaction.mockImplementationOnce(async (
+      callback: (database: Record<string, unknown>) => Promise<unknown>
+    ) => {
+      await callback({
+        marketplacePriceApproval: { upsert: approvalUpsert },
+        pricingProductResult: { findUnique: resultFindUnique },
+        pricingListingScenario: { findUnique: scenarioFindUnique },
+        projectMarketplaceConfig: { findUnique: configFindUnique },
+        productReview: { findMany: productFindMany }
+      });
+      throw {
+        code: "P2034",
+        message: "Serializable transaction failed at commit"
+      };
+    });
+
+    const response = await POST(postRequest({
+      pricingProductResultId: "result-1",
+      approvedPriceCents: 9490,
+      pricingListingScenarioId: null
+    }));
+
+    expect(approvalUpsert).toHaveBeenCalledTimes(1);
+    expect(response.status).toBe(409);
+    expect(await response.json()).toMatchObject({
+      ok: false,
+      error: expect.stringContaining("dados mudaram")
+    });
   });
 
   it("usa a politica Shopee corrente mesmo quando a rodada tem versao antiga", async () => {
@@ -844,6 +916,43 @@ describe("loadApprovalState", () => {
         ...parent,
         cost: 51
       }
+    });
+
+    const state = await loadApprovalState("approval-1");
+
+    expect(state).toEqual({
+      status: "stale",
+      reason: "Os dados usados na aprovação mudaram."
+    });
+    expect(approvalUpdate).toHaveBeenCalledWith({
+      where: { id: "approval-1" },
+      data: {
+        status: "stale",
+        invalidatedAt: expect.any(Date)
+      }
+    });
+  });
+
+  it("persiste stale em vez de lancar quando seller type atual difere da rodada", async () => {
+    const inputHash = buildMarketplaceApprovalHash(approvalInput({
+      calculation: currentShopeeCalculation(),
+      variations: [
+        { sku: "VAR-1", blingProductId: "101" }
+      ]
+    }));
+    approvalFindUnique.mockResolvedValue({
+      id: "approval-1",
+      status: "approved",
+      inputHash,
+      approvedPriceCents: 9490,
+      pricingProductResultId: "result-1",
+      pricingListingScenarioId: null
+    });
+    configFindUnique.mockResolvedValue({
+      projectId: "project-1",
+      marketplace: "shopee",
+      blingStoreId: "store-1",
+      sellerType: "cnpj"
     });
 
     const state = await loadApprovalState("approval-1");

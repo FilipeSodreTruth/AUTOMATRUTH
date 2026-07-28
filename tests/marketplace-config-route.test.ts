@@ -7,11 +7,17 @@ vi.mock("@/lib/bling-client", () => ({ blingFetch: vi.fn() }));
 const {
   projectFindUnique,
   marketplaceConfigFindMany,
-  marketplaceConfigUpsert
+  marketplaceConfigFindUnique,
+  marketplaceConfigUpsert,
+  approvalUpdateMany,
+  transaction
 } = vi.hoisted(() => ({
   projectFindUnique: vi.fn(),
   marketplaceConfigFindMany: vi.fn(),
-  marketplaceConfigUpsert: vi.fn()
+  marketplaceConfigFindUnique: vi.fn(),
+  marketplaceConfigUpsert: vi.fn(),
+  approvalUpdateMany: vi.fn(),
+  transaction: vi.fn()
 }));
 
 vi.mock("@/lib/prisma", () => ({
@@ -19,8 +25,11 @@ vi.mock("@/lib/prisma", () => ({
     project: { findUnique: projectFindUnique },
     projectMarketplaceConfig: {
       findMany: marketplaceConfigFindMany,
+      findUnique: marketplaceConfigFindUnique,
       upsert: marketplaceConfigUpsert
-    }
+    },
+    marketplacePriceApproval: { updateMany: approvalUpdateMany },
+    $transaction: transaction
   }
 }));
 
@@ -51,7 +60,10 @@ function putRequest(body: unknown) {
 beforeEach(() => {
   projectFindUnique.mockReset();
   marketplaceConfigFindMany.mockReset();
+  marketplaceConfigFindUnique.mockReset();
   marketplaceConfigUpsert.mockReset();
+  approvalUpdateMany.mockReset();
+  transaction.mockReset();
   vi.mocked(blingFetch).mockReset();
   vi.mocked(getSessionUser).mockReset();
   vi.mocked(canAccessProject).mockReset();
@@ -60,9 +72,20 @@ beforeEach(() => {
   vi.mocked(canAccessProject).mockReturnValue(true);
   projectFindUnique.mockResolvedValue(project);
   marketplaceConfigFindMany.mockResolvedValue([]);
+  marketplaceConfigFindUnique.mockResolvedValue(null);
   marketplaceConfigUpsert.mockImplementation(async ({ create }: { create: unknown }) => ({
     id: "config1",
     ...(create as object)
+  }));
+  approvalUpdateMany.mockResolvedValue({ count: 0 });
+  transaction.mockImplementation(async (
+    callback: (database: Record<string, unknown>) => Promise<unknown>
+  ) => callback({
+    projectMarketplaceConfig: {
+      findUnique: marketplaceConfigFindUnique,
+      upsert: marketplaceConfigUpsert
+    },
+    marketplacePriceApproval: { updateMany: approvalUpdateMany }
   }));
   vi.mocked(blingFetch).mockResolvedValue({
     ok: true,
@@ -163,6 +186,10 @@ describe("rotas de configuracao por marketplace", () => {
     );
 
     expect(response.status).toBe(200);
+    expect(transaction).toHaveBeenCalledWith(
+      expect.any(Function),
+      { isolationLevel: "Serializable" }
+    );
     expect(marketplaceConfigUpsert).toHaveBeenCalledWith({
       where: {
         projectId_marketplace: { projectId: "project1", marketplace: "shopee" }
@@ -188,6 +215,101 @@ describe("rotas de configuracao por marketplace", () => {
         blingStoreName: "Shopee",
         sellerType: "cnpj"
       }
+    });
+  });
+
+  it("invalida aprovacoes approved na mesma transacao quando a configuracao muda", async () => {
+    marketplaceConfigFindUnique.mockResolvedValue({
+      projectId: "project1",
+      marketplace: "shopee",
+      blingStoreId: "123",
+      blingStoreName: "Shopee",
+      sellerType: "cnpj"
+    });
+
+    const response = await putMarketplaceConfig(
+      putRequest({ blingStoreId: "123", sellerType: "cpf_over_450" }),
+      marketplaceContext("shopee")
+    );
+
+    expect(response.status).toBe(200);
+    expect(approvalUpdateMany).toHaveBeenCalledWith({
+      where: {
+        projectId: "project1",
+        marketplace: "shopee",
+        status: "approved"
+      },
+      data: {
+        status: "stale",
+        invalidatedAt: expect.any(Date)
+      }
+    });
+  });
+
+  it("nao invalida aprovacoes quando a configuracao efetiva permanece igual", async () => {
+    marketplaceConfigFindUnique.mockResolvedValue({
+      projectId: "project1",
+      marketplace: "shopee",
+      blingStoreId: "123",
+      blingStoreName: "Shopee",
+      sellerType: "cnpj"
+    });
+
+    const response = await putMarketplaceConfig(
+      putRequest({ blingStoreId: "123", sellerType: "cnpj" }),
+      marketplaceContext("shopee")
+    );
+
+    expect(response.status).toBe(200);
+    expect(approvalUpdateMany).not.toHaveBeenCalled();
+  });
+
+  it("mapeia P2034 da mudanca de configuracao para 409", async () => {
+    transaction.mockRejectedValue({
+      code: "P2034",
+      message: "Transaction failed due to a write conflict"
+    });
+
+    const response = await putMarketplaceConfig(
+      putRequest({ blingStoreId: "123", sellerType: "cpf_over_450" }),
+      marketplaceContext("shopee")
+    );
+
+    expect(response.status).toBe(409);
+    expect(await response.json()).toMatchObject({
+      ok: false,
+      error: expect.stringContaining("dados mudaram")
+    });
+  });
+
+  it("nao confirma configuracao quando a corrida e detectada no commit", async () => {
+    transaction.mockImplementationOnce(async (
+      callback: (database: Record<string, unknown>) => Promise<unknown>
+    ) => {
+      await callback({
+        projectMarketplaceConfig: {
+          findUnique: marketplaceConfigFindUnique,
+          upsert: marketplaceConfigUpsert
+        },
+        marketplacePriceApproval: { updateMany: approvalUpdateMany }
+      });
+      throw {
+        code: "P2034",
+        message: "Serializable transaction failed at commit"
+      };
+    });
+
+    const response = await putMarketplaceConfig(
+      putRequest({ blingStoreId: "123", sellerType: "cpf_over_450" }),
+      marketplaceContext("shopee")
+    );
+
+    expect(marketplaceConfigUpsert).toHaveBeenCalledTimes(1);
+    expect(approvalUpdateMany).toHaveBeenCalledTimes(1);
+    expect(response.status).toBe(409);
+    expect(await response.json()).toMatchObject({
+      ok: false,
+      error: expect.stringContaining("dados mudaram")
     });
   });
 

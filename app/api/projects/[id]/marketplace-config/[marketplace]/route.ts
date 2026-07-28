@@ -60,11 +60,65 @@ export async function PUT(
     blingStoreName: channel.descricao,
     sellerType
   };
-  const config = await prisma.projectMarketplaceConfig.upsert({
-    where: { projectId_marketplace: { projectId: id, marketplace } },
-    create: { projectId: id, marketplace, ...data },
-    update: data
-  });
+  try {
+    const config = await prisma.$transaction(async (database) => {
+      const where = {
+        projectId_marketplace: { projectId: id, marketplace }
+      };
+      const previous = await database.projectMarketplaceConfig.findUnique({
+        where,
+        select: {
+          blingStoreId: true,
+          sellerType: true
+        }
+      });
+      const saved = await database.projectMarketplaceConfig.upsert({
+        where,
+        create: { projectId: id, marketplace, ...data },
+        update: data
+      });
+      if (
+        !previous ||
+        previous.blingStoreId !== data.blingStoreId ||
+        previous.sellerType !== data.sellerType
+      ) {
+        await database.marketplacePriceApproval.updateMany({
+          where: {
+            projectId: id,
+            marketplace,
+            status: "approved"
+          },
+          data: {
+            status: "stale",
+            invalidatedAt: new Date()
+          }
+        });
+      }
+      return saved;
+    }, { isolationLevel: "Serializable" });
 
-  return NextResponse.json({ ok: true, config });
+    return NextResponse.json({ ok: true, config });
+  } catch (error) {
+    if (isSerializableConflict(error)) {
+      return NextResponse.json(
+        {
+          ok: false,
+          error: "Os dados mudaram durante a configuração. Tente novamente."
+        },
+        { status: 409 }
+      );
+    }
+    throw error;
+  }
+}
+
+function isSerializableConflict(
+  error: unknown
+): error is { code: "P2034" } {
+  return Boolean(
+    error &&
+    typeof error === "object" &&
+    "code" in error &&
+    error.code === "P2034"
+  );
 }
