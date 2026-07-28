@@ -2,10 +2,13 @@ import { NextResponse } from "next/server";
 import { fromJsonString } from "@/lib/json";
 import { parseWeightKg } from "@/lib/ml-market";
 import { calculatePricingForRow, type PricingCompetitorInput } from "@/lib/pricing-engine";
-import { calculateMlPricingScenario } from "@/lib/ml-pricing-scenarios";
 import { resolveMlPricingCategory } from "@/lib/ml-pricing-category";
 import { readMlPackageDimensions } from "@/lib/ml-package-dimensions";
-import { ML_STANDARD_LOGISTICS, parseUiSellerReputation } from "@/lib/ml-pricing-context";
+import { parseUiSellerReputation } from "@/lib/ml-pricing-context";
+import {
+  quoteMlPricingMatrix,
+  toMlPricingScenarioPersistence
+} from "@/lib/ml-pricing-result-matrix";
 import { getActiveCompetitorSelections } from "@/lib/pricing-competitor-set";
 import { canAccessProject } from "@/lib/project-context";
 import { prisma } from "@/lib/prisma";
@@ -155,12 +158,8 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
             raw,
             defaultWeightG != null && defaultWeightG > 0 ? { weightG: defaultWeightG } : {}
           );
-          const combinations = (["gold_special", "gold_pro"] as const).flatMap((listingTypeId) =>
-            ([false, true] as const).map((buyerFreeShipping) => ({ listingTypeId, buyerFreeShipping }))
-          );
-          const scenarioInputs = await Promise.all(combinations.map((combination) => calculateMlPricingScenario({
+          const matrix = await quoteMlPricingMatrix({
               categoryId: result.categoryId ?? "",
-              ...combination,
               initialPrice: result.currentPrice ?? result.suggestedPrice ?? Math.max(cost * 2, 10),
               cost,
               desiredMarginPercent: marginPercent,
@@ -168,19 +167,13 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
               extraPercent: parseBrazilianNumber(raw["Taxa extra %"] as any) ?? 0,
               extraFixedFee: parseBrazilianNumber(raw["Taxa extra fixa"] as any) ?? 0,
               dimensions,
-              sellerReputation
-            })));
-          const persistedScenarios = scenarioInputs.filter(
-            (scenario) => scenario.buyerFreeShipping || !scenario.mandatoryFreeShipping
+              sellerReputation,
+              selectedListingTypeId
+            });
+          const persistedScenarios = matrix.scenarios.flatMap((scenario) =>
+            toMlPricingScenarioPersistence(scenario, sellerReputation)
           );
-          const paidSelectedScenario = scenarioInputs.find(
-            (scenario) => scenario.listingTypeId === selectedListingTypeId && !scenario.buyerFreeShipping
-          );
-          const selectedScenario = scenarioInputs.find(
-            (scenario) =>
-              scenario.listingTypeId === selectedListingTypeId &&
-              scenario.buyerFreeShipping === Boolean(paidSelectedScenario?.mandatoryFreeShipping)
-          );
+          const selectedScenario = matrix.selected;
           const persistedResult = selectedScenario?.suggestedPrice != null ? {
             ...result,
             suggestedPrice: selectedScenario.suggestedPrice,
@@ -244,33 +237,7 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
               error: persistedResult.error,
               status: persistedResult.status,
               scenarios: {
-                create: persistedScenarios.map((scenario) => ({
-                  listingTypeId: scenario.listingTypeId,
-                  suggestedPrice: scenario.suggestedPrice,
-                  marketplaceFeePercent: scenario.percentageFee,
-                  marketplaceFeeAmount: scenario.saleFeeAmount,
-                  fixedFeeAmount: scenario.fixedFeeAmount,
-                  shippingCostAmount: scenario.shippingCostAmount,
-                  taxAmount: scenario.taxAmount,
-                  extraFeeAmount: scenario.extraFeeAmount,
-                  netReceivable: scenario.netReceivable,
-                  netProfit: scenario.netProfit,
-                  netMarginPercent: scenario.netMarginPercent,
-                  logisticType: ML_STANDARD_LOGISTICS.logisticType,
-                  shippingMode: ML_STANDARD_LOGISTICS.mode,
-                  buyerShippingStatus: scenario.buyerFreeShipping ? "free" : "paid_by_buyer",
-                  sellerReputation,
-                  mandatoryFreeShipping: scenario.mandatoryFreeShipping,
-                  quoteSource: scenario.quoteSource,
-                  quotedAt: new Date(scenario.quotedAt),
-                  billableWeightG: scenario.billableWeightG,
-                  shippingDiscountRate: scenario.shippingDiscountRate,
-                  shippingDiscountType: scenario.shippingDiscountType,
-                  shippingPromotedAmount: scenario.shippingPromotedAmount,
-                  quoteMetadata: scenario.quoteMetadata,
-                  quoteConfidence: scenario.quoteConfidence,
-                  missingContext: scenario.missingContext
-                }))
+                create: persistedScenarios
               },
               competitors: {
                 create: result.competitors.map((competitor) => ({
