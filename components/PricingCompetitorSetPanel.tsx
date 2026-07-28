@@ -46,13 +46,15 @@ type Props = {
   productName: string;
   initialSet: PricingCompetitorSetData;
   onSetChange?: (competitorSet: PricingCompetitorSetData) => void;
+  presentation?: "page" | "dialog";
 };
 
 export function PricingCompetitorSetPanel({
   productId,
   productName,
   initialSet,
-  onSetChange
+  onSetChange,
+  presentation = "page"
 }: Props) {
   const [competitorSet, setCompetitorSet] = useState(initialSet);
   const [busyAction, setBusyAction] = useState<string | null>(null);
@@ -136,7 +138,11 @@ export function PricingCompetitorSetPanel({
   }
 
   return (
-    <Panel className="overflow-visible">
+    <Panel className={
+      presentation === "dialog"
+        ? "overflow-visible rounded-none border-0"
+        : "overflow-visible"
+    }>
       <div className="flex flex-col gap-4 border-b p-4 lg:flex-row lg:items-center" style={{ borderColor: "var(--line)" }}>
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-2">

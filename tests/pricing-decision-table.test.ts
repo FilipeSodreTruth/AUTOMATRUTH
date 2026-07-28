@@ -20,6 +20,9 @@ import {
   unavailableScenarioMessage,
   type PricingDecisionResult
 } from "@/components/PricingDecisionTable";
+import {
+  deriveMlMarketPosition
+} from "@/components/pricing/MlMarketPosition";
 
 afterEach(() => {
   vi.useRealTimers();
@@ -370,5 +373,58 @@ describe("unavailableScenarioMessage", () => {
     expect(unavailableScenarioMessage(null)).toBe(
       "contexto oficial insuficiente para esta cotação"
     );
+  });
+});
+
+describe("deriveMlMarketPosition", () => {
+  const selections = [24.9, 25.9, 27.9, 27.9, 28.9, 31.9].map(
+    (lastCapturedPrice, index) => ({
+      id: `selection-${index}`,
+      mlItemId: `MLB${index}`,
+      sellerId: null,
+      catalogProductId: null,
+      title: null,
+      permalink: null,
+      imageUrl: null,
+      isActive: true,
+      lastCapturedPrice,
+      lastCapturedAt: null,
+      lastCaptureStatus: "success"
+    })
+  );
+
+  it("calcula diferenca acima e abaixo da media com base no preco simulado", () => {
+    expect(deriveMlMarketPosition(30, selections)).toMatchObject({
+      count: 6,
+      min: 24.9,
+      average: 27.9,
+      max: 31.9,
+      difference: 2.1,
+      comparison: "above"
+    });
+    expect(deriveMlMarketPosition(26, selections)).toMatchObject({
+      difference: -1.9,
+      comparison: "below"
+    });
+  });
+
+  it("considera diferenca de ate um centavo como igualdade", () => {
+    expect(deriveMlMarketPosition(27.91, selections).comparison).toBe("equal");
+    expect(deriveMlMarketPosition(27.92, selections).comparison).toBe("above");
+  });
+
+  it("ignora inativos e capturas ausentes e representa conjunto vazio", () => {
+    expect(deriveMlMarketPosition(30, [
+      { ...selections[0], isActive: false },
+      { ...selections[1], lastCapturedPrice: null }
+    ])).toEqual({
+      count: 0,
+      min: null,
+      average: null,
+      max: null,
+      difference: null,
+      differencePercent: null,
+      comparison: "unavailable"
+    });
   });
 });

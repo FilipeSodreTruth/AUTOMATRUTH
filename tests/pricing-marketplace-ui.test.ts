@@ -49,6 +49,10 @@ import {
   filterWorkspaceResults,
   type PricingWorkspaceResult
 } from "@/components/pricing/PricingWorkspace";
+import { MlCategoryConfirmation } from "@/components/pricing/MlCategoryConfirmation";
+import { MlMarketPosition } from "@/components/pricing/MlMarketPosition";
+import { MlPricingReviewPanel } from "@/components/pricing/MlPricingReviewPanel";
+import type { PricingCompetitorSetData } from "@/components/PricingCompetitorSetPanel";
 import { ShopeePricingPanel } from "@/components/ShopeePricingPanel";
 import {
   ShopeePricingTable,
@@ -233,6 +237,34 @@ function workspaceResult(
     categoryRevision: 1,
     variationCount: 0,
     ...patch
+  };
+}
+
+function competitorSet(
+  prices: Array<number | null> = [24.9, 25.9, 27.9, 27.9, 28.9, 31.9]
+): PricingCompetitorSetData {
+  return {
+    rootProductId: "ml-parent-1",
+    rootProductName: "Produto ML",
+    status: "active",
+    lastRefreshedAt: "2026-07-28T12:00:00.000Z",
+    version: "v1",
+    hasSuccessfulRefresh: true,
+    activeCount: prices.length,
+    capturedAverage: 27.9,
+    selections: prices.map((price, index) => ({
+      id: `selection-${index}`,
+      mlItemId: `MLB${index}`,
+      sellerId: null,
+      catalogProductId: null,
+      title: `Concorrente ${index}`,
+      permalink: `https://produto.mercadolivre.com.br/MLB-${index}`,
+      imageUrl: null,
+      isActive: true,
+      lastCapturedPrice: price,
+      lastCapturedAt: "2026-07-28T12:00:00.000Z",
+      lastCaptureStatus: price == null ? "failed" : "success"
+    }))
   };
 }
 
@@ -1694,6 +1726,260 @@ describe("interface de precificacao por marketplace", () => {
       ?.click());
     expect(container.querySelector('[aria-label="Revisão de Mouse sem fio"]'))
       .not.toBeNull();
+  });
+
+  it("apresenta categoria confirmada com id, nome e origem oficial", async () => {
+    const cases = [
+      ["confirmed_listing", "Anúncio confirmado"],
+      ["confirmed_catalog", "Catálogo confirmado"],
+      ["confirmed_manual", "Confirmação manual"]
+    ] as const;
+
+    for (const [categoryStatus, origin] of cases) {
+      await act(async () => {
+        root.render(createElement(MlCategoryConfirmation, {
+          result: workspaceResult({
+            categoryStatus,
+            categoryId: "MLB123",
+            categoryName: "Acessórios eletrônicos"
+          }),
+          busy: false,
+          onUpdated: vi.fn()
+        }));
+      });
+      expect(container.textContent).toContain("MLB123");
+      expect(container.textContent).toContain("Acessórios eletrônicos");
+      expect(container.textContent).toContain(origin);
+    }
+  });
+
+  it("limita sugestoes a tres, confirma a escolhida e entrega a matriz atualizada", async () => {
+    const updated = vi.fn();
+    const fetchMock = vi.fn().mockResolvedValue(jsonResponse({
+      ok: true,
+      result: {
+        categoryId: "MLB202",
+        categoryName: "Categoria escolhida",
+        categoryStatus: "confirmed_manual",
+        categoryConfirmedAt: "2026-07-28T15:00:00.000Z",
+        categoryRevision: 2,
+        suggestedPrice: 180,
+        marketplaceFeePercent: 13,
+        marketplaceFeeAmount: 23.4,
+        fixedFeeAmount: 2,
+        shippingCostAmount: 14,
+        buyerFreeShipping: true,
+        listingTypeId: "gold_pro",
+        scenarios: [{
+          id: "scenario-new",
+          listingTypeId: "gold_pro",
+          suggestedPrice: 180,
+          marketplaceFeePercent: 13,
+          marketplaceFeeAmount: 23.4,
+          fixedFeeAmount: 2,
+          shippingCostAmount: 14,
+          taxAmount: 9,
+          extraFeeAmount: 3,
+          netReceivable: 140.6,
+          netProfit: 75.6,
+          netMarginPercent: 42,
+          buyerShippingStatus: "free",
+          quoteConfidence: "official",
+          missingContext: null
+        }]
+      }
+    }));
+    vi.stubGlobal("fetch", fetchMock);
+    const suggested = workspaceResult({
+      categoryStatus: "suggested",
+      categorySuggestions: JSON.stringify([
+        { categoryId: "MLB201", categoryName: "Primeira" },
+        { categoryId: "MLB202", categoryName: "Segunda" },
+        { categoryId: "MLB203", categoryName: "Terceira" },
+        { categoryId: "MLB204", categoryName: "Quarta" }
+      ])
+    });
+
+    await act(async () => {
+      root.render(createElement(MlCategoryConfirmation, {
+        result: suggested,
+        busy: false,
+        onUpdated: updated
+      }));
+    });
+
+    expect(container.querySelectorAll('input[name="ml-category-ml-result-1"]'))
+      .toHaveLength(3);
+    const second = container.querySelector(
+      'input[value="MLB202"]'
+    ) as HTMLInputElement;
+    await act(async () => second.click());
+    await act(async () => {
+      Array.from(container.querySelectorAll("button"))
+        .find((button) => button.textContent === "Confirmar categoria")
+        ?.click();
+      await flushPromises();
+    });
+
+    expect(fetchMock).toHaveBeenCalledWith(
+      "/api/pricing/results/ml-result-1/category",
+      expect.objectContaining({
+        method: "PUT",
+        body: JSON.stringify({ categoryId: "MLB202" })
+      })
+    );
+    expect(updated).toHaveBeenCalledWith(expect.objectContaining({
+      categoryId: "MLB202",
+      suggestedPrice: 180,
+      listingTypeId: "gold_pro",
+      scenarios: [expect.objectContaining({ id: "scenario-new" })]
+    }));
+    expect(routerRefresh).toHaveBeenCalledTimes(1);
+    expect(updated.mock.invocationCallOrder[0])
+      .toBeLessThan(routerRefresh.mock.invocationCallOrder[0]);
+  });
+
+  it("mantem a categoria escolhida e mostra a mensagem em conflito", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(jsonResponse({
+      ok: false,
+      error: "A categoria mudou durante a confirmação."
+    }, false)));
+    await act(async () => {
+      root.render(createElement(MlCategoryConfirmation, {
+        result: workspaceResult({
+          categoryStatus: "suggested",
+          categorySuggestions: JSON.stringify([
+            { categoryId: "MLB201", categoryName: "Primeira" },
+            { categoryId: "MLB202", categoryName: "Segunda" }
+          ])
+        }),
+        busy: false,
+        onUpdated: vi.fn()
+      }));
+    });
+    const second = container.querySelector(
+      'input[value="MLB202"]'
+    ) as HTMLInputElement;
+    await act(async () => second.click());
+    await act(async () => {
+      Array.from(container.querySelectorAll("button"))
+        .find((button) => button.textContent === "Confirmar categoria")
+        ?.click();
+      await flushPromises();
+    });
+
+    expect(second.checked).toBe(true);
+    expect(container.textContent).toContain(
+      "A categoria mudou durante a confirmação."
+    );
+    expect(routerRefresh).not.toHaveBeenCalled();
+  });
+
+  it("recategoriza estado ausente e ignora resposta pertencente a outro produto", async () => {
+    const pending = deferred<Pick<Response, "ok" | "json">>();
+    const updated = vi.fn();
+    vi.stubGlobal("fetch", vi.fn(() => pending.promise));
+    await act(async () => {
+      root.render(createElement(MlCategoryConfirmation, {
+        result: workspaceResult({
+          id: "missing-a",
+          categoryStatus: "missing",
+          categoryId: null,
+          categoryName: null
+        }),
+        busy: false,
+        onUpdated: updated
+      }));
+    });
+    const retry = Array.from(container.querySelectorAll("button"))
+      .find((button) => button.textContent === "Tentar categorizar novamente");
+    expect(retry).toBeTruthy();
+    await act(async () => retry?.click());
+    await act(async () => {
+      root.render(createElement(MlCategoryConfirmation, {
+        result: workspaceResult({ id: "missing-b", categoryStatus: "missing" }),
+        busy: false,
+        onUpdated: updated
+      }));
+    });
+    await act(async () => {
+      pending.resolve(jsonResponse({
+        ok: true,
+        suggestions: [{ categoryId: "MLB999", categoryName: "Antiga" }]
+      }));
+      await flushPromises();
+    });
+
+    expect(updated).not.toHaveBeenCalled();
+    expect(container.textContent).not.toContain("Antiga");
+  });
+
+  it("resume posicao pelo conjunto persistente e abre a revisao detalhada", async () => {
+    const review = vi.fn();
+    await act(async () => {
+      root.render(createElement(MlMarketPosition, {
+        simulatedPrice: 30,
+        competitorSet: competitorSet(),
+        onReview: review
+      }));
+    });
+
+    expect(container.textContent).toContain("R$ 2,10 acima da média");
+    expect(container.textContent).toContain("R$ 24,90 — R$ 31,90");
+    const button = Array.from(container.querySelectorAll("button"))
+      .find((candidate) => candidate.textContent === "Ver concorrentes (6)");
+    await act(async () => button?.click());
+    expect(review).toHaveBeenCalledTimes(1);
+  });
+
+  it("bloqueia aprovacao sem categoria confirmada e mantem todos os controles do simulador", async () => {
+    const props = {
+      result: workspaceResult({
+        categoryStatus: "suggested",
+        categorySuggestions: JSON.stringify([
+          { categoryId: "MLB201", categoryName: "Primeira" }
+        ])
+      }),
+      competitorSet: competitorSet([]),
+      approval: undefined,
+      approvalCandidate: {
+        status: "ready",
+        source: "recommended",
+        approvedPriceCents: 15000,
+        pricingListingScenarioId: "scenario-ml-1"
+      } as const,
+      approvalSelected: false,
+      hasPrevious: false,
+      hasNext: false,
+      onResultUpdated: vi.fn(),
+      onCompetitorSetChange: vi.fn(),
+      onApprovalCandidate: vi.fn(),
+      onToggleApprovalSelection: vi.fn(),
+      onPrevious: vi.fn(),
+      onNext: vi.fn(),
+      onApprove: vi.fn(),
+      onRevoke: vi.fn()
+    };
+    await act(async () => {
+      root.render(createElement(MlPricingReviewPanel, props));
+    });
+
+    const approve = Array.from(container.querySelectorAll("button"))
+      .find((button) => button.textContent === "Aprovar preço");
+    expect(approve?.disabled).toBe(true);
+    for (const label of [
+      "Preço de venda",
+      "Clássico",
+      "Premium",
+      "Frete para comprador",
+      "Reputação",
+      "Imposto",
+      "Encargo extra %",
+      "Encargo extra R$"
+    ]) {
+      expect(container.textContent).toContain(label);
+    }
+    expect(container.textContent).toContain("Nenhum concorrente com preço capturado");
   });
 
   it("faz lock do push, registra resultado honesto e conserva somente falhos para retry", async () => {
