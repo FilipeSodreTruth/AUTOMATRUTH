@@ -106,7 +106,8 @@ function hasWorkspaceAlert(result: PricingWorkspaceResult) {
   );
   return (
     !isConfirmedMlPricingCategory(result.categoryStatus) ||
-    currentScenario?.quoteConfidence === "unavailable" ||
+    !currentScenario ||
+    currentScenario.quoteConfidence === "unavailable" ||
     (decision.profit != null && decision.profit < 0) ||
     decision.status === "Acima do mercado"
   );

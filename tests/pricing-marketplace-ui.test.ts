@@ -1597,6 +1597,23 @@ describe("interface de precificacao por marketplace", () => {
     )).toBeNull();
   });
 
+  it("classifica como alerta um produto sem cenário de cotação correspondente", () => {
+    const withoutCurrentQuote = workspaceResult({
+      id: "workspace-without-current-quote",
+      scenarios: [{
+        ...workspaceResult().scenarios![0],
+        listingTypeId: "gold_pro"
+      }]
+    });
+
+    expect(filterWorkspaceResults(
+      [withoutCurrentQuote],
+      "alerts",
+      "",
+      {}
+    )).toEqual([withoutCurrentQuote]);
+  });
+
   it("navega na ordem filtrada e conserva aprovacao e selecao por produto", async () => {
     const approved = {
       id: "approval-workspace-a",
