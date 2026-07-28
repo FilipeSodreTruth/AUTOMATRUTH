@@ -3,6 +3,7 @@ import { fromJsonString } from "@/lib/json";
 import { parseWeightKg } from "@/lib/ml-market";
 import { calculatePricingForRow, type PricingCompetitorInput } from "@/lib/pricing-engine";
 import { calculateMlPricingScenario } from "@/lib/ml-pricing-scenarios";
+import { resolveMlPricingCategory } from "@/lib/ml-pricing-category";
 import { readMlPackageDimensions } from "@/lib/ml-package-dimensions";
 import { ML_STANDARD_LOGISTICS, parseUiSellerReputation } from "@/lib/ml-pricing-context";
 import { getActiveCompetitorSelections } from "@/lib/pricing-competitor-set";
@@ -63,10 +64,15 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
       price: true,
       rawSpreadsheetData: true,
       pricingListingTypeId: true,
-      candidates: {
-        orderBy: [{ score: "desc" }, { createdAt: "desc" }],
+      decisions: {
+        where: { decision: "confirmed", candidateId: { not: null } },
+        orderBy: { createdAt: "desc" },
         take: 1,
-        select: { categoryId: true }
+        select: {
+          candidate: {
+            select: { mlItemId: true, mlProductId: true }
+          }
+        }
       }
     }
   });
@@ -99,10 +105,14 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
           return;
         }
         const weightKg = parseWeightKg(raw.PesoBruto ?? raw.PesoLiquido ?? raw.Peso);
-        const categoryId = product.candidates[0]?.categoryId ?? "";
         const selectedListingTypeId = product.pricingListingTypeId === "gold_pro"
           ? "gold_pro"
           : "gold_special";
+        const resolution = await resolveMlPricingCategory({
+          productName: product.originalName,
+          gtin: product.gtin,
+          confirmedCandidate: product.decisions?.[0]?.candidate ?? null
+        });
         const row: Record<string, unknown> = {
           "Nome do Produto": product.originalName,
           "Código SKU": product.sku ?? "",
@@ -115,7 +125,7 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
           "Reputação vendedor": sellerReputation,
           "Tipo de Anúncio": selectedListingTypeId === "gold_pro" ? "Premium" : "Classico",
           "Frete grátis": "automatic",
-          "Categoria ML": categoryId
+          "Categoria ML": resolution.categoryId ?? ""
         };
         try {
           const activeSelections = await getActiveCompetitorSelections(product.id);
@@ -134,7 +144,11 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
           const curatedCompetitorAverage = averageCuratedCompetitorPrice(curatedCompetitors);
           const result = await calculatePricingForRow(row, null, product.id, {
             curatedCompetitors,
-            suppressAutomaticCompetitors: true
+            suppressAutomaticCompetitors: true,
+            resolvedCategory: {
+              categoryId: resolution.categoryId,
+              categoryName: resolution.categoryName
+            }
           });
           const defaultWeightG = parseBrazilianNumber(config.defaultWeightG as any);
           const dimensions = readMlPackageDimensions(
@@ -201,6 +215,9 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
               productName: result.productName,
               categoryId: result.categoryId,
               categoryName: result.categoryName,
+              categoryStatus: resolution.categoryStatus,
+              categorySuggestions: JSON.stringify(resolution.categorySuggestions),
+              categoryConfirmedAt: resolution.categoryConfirmedAt,
               catalogProductId: result.catalogProductId,
               cost: result.cost,
               currentPrice: result.currentPrice,

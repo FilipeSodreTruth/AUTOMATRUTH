@@ -26,8 +26,22 @@ vi.mock("@/lib/prisma", () => ({
 const { calculatePricingForRow } = vi.hoisted(() => ({ calculatePricingForRow: vi.fn() }));
 vi.mock("@/lib/pricing-engine", () => ({ calculatePricingForRow }));
 
+const { resolveMlPricingCategory } = vi.hoisted(() => ({ resolveMlPricingCategory: vi.fn() }));
+vi.mock("@/lib/ml-pricing-category", () => ({ resolveMlPricingCategory }));
+
 const { calculateMlPricingScenario } = vi.hoisted(() => ({ calculateMlPricingScenario: vi.fn() }));
 vi.mock("@/lib/ml-pricing-scenarios", () => ({ calculateMlPricingScenario }));
+
+const { getMlConnectionStatus, meliFetch, meliFetchCached } = vi.hoisted(() => ({
+  getMlConnectionStatus: vi.fn(),
+  meliFetch: vi.fn(),
+  meliFetchCached: vi.fn()
+}));
+vi.mock("@/lib/meli-client", () => ({
+  getMlConnectionStatus,
+  meliFetch,
+  meliFetchCached
+}));
 
 const { getActiveCompetitorSelections } = vi.hoisted(() => ({ getActiveCompetitorSelections: vi.fn() }));
 vi.mock("@/lib/pricing-competitor-set", () => ({ getActiveCompetitorSelections }));
@@ -45,7 +59,12 @@ const produto = {
   price: 100,
   rawSpreadsheetData: JSON.stringify({ Custo: 50 }),
   pricingListingTypeId: null,
-  candidates: []
+  decisions: [{
+    candidate: {
+      mlItemId: "MLB-CONFIRMED",
+      mlProductId: null
+    }
+  }]
 };
 
 const resultadoOk = {
@@ -76,6 +95,14 @@ beforeEach(() => {
     productReview: { update: productReviewUpdate }
   }));
   calculatePricingForRow.mockReset();
+  resolveMlPricingCategory.mockReset();
+  resolveMlPricingCategory.mockResolvedValue({
+    categoryId: "MLB123",
+    categoryName: "Categoria oficial",
+    categoryStatus: "confirmed_listing",
+    categorySuggestions: [],
+    categoryConfirmedAt: new Date("2026-07-28T12:00:00.000Z")
+  });
   calculateMlPricingScenario.mockReset();
   calculateMlPricingScenario.mockImplementation(async (input: {
     listingTypeId: "gold_special" | "gold_pro";
@@ -150,16 +177,33 @@ describe("POST /api/projects/[id]/generate-ml-prices", () => {
         price: true,
         rawSpreadsheetData: true,
         pricingListingTypeId: true,
-        candidates: {
-          orderBy: [{ score: "desc" }, { createdAt: "desc" }],
+        decisions: {
+          where: { decision: "confirmed", candidateId: { not: null } },
+          orderBy: { createdAt: "desc" },
           take: 1,
-          select: { categoryId: true }
+          select: {
+            candidate: {
+              select: { mlItemId: true, mlProductId: true }
+            }
+          }
         }
       }
     }));
+    expect(resolveMlPricingCategory).toHaveBeenCalledWith({
+      productName: "Produto 1",
+      gtin: null,
+      confirmedCandidate: {
+        mlItemId: "MLB-CONFIRMED",
+        mlProductId: null
+      }
+    });
     expect(calculatePricingForRow).toHaveBeenCalledWith(expect.any(Object), null, "pr1", {
       curatedCompetitors: [],
-      suppressAutomaticCompetitors: true
+      suppressAutomaticCompetitors: true,
+      resolvedCategory: {
+        categoryId: "MLB123",
+        categoryName: "Categoria oficial"
+      }
     });
     expect(data).toMatchObject({ ok: true, priced: 1, skipped: 0, failed: 0, runId: "run1" });
   });
@@ -412,6 +456,9 @@ describe("POST /api/projects/[id]/generate-ml-prices", () => {
     expect(pricingProductResultCreate.mock.calls[0][0].data).toMatchObject({
       pricingRunId: "run1",
       productReviewId: "pr1",
+      categoryStatus: "confirmed_listing",
+      categorySuggestions: "[]",
+      categoryConfirmedAt: new Date("2026-07-28T12:00:00.000Z"),
       suggestedPrice: 120,
       competitors: { create: [expect.objectContaining({ mlItemId: "MLB1", price: 110 })] }
     });
@@ -419,6 +466,50 @@ describe("POST /api/projects/[id]/generate-ml-prices", () => {
       where: { id: "pr1" },
       data: { mlSuggestedPrice: 120, mlCompetitorAverage: null, mlShippingCost: 7, mlFeePercent: 12, mlPricedAt: expect.any(Date) }
     });
+  });
+
+  it("persiste categoria ausente sem permitir herdar fallback interno do engine", async () => {
+    vi.mocked(getSessionUser).mockResolvedValue(usuario as any);
+    findUnique.mockResolvedValue(projeto);
+    findMany.mockResolvedValue([produto]);
+    pricingRunCreate.mockResolvedValue({ id: "run1" });
+    resolveMlPricingCategory.mockResolvedValue({
+      categoryId: null,
+      categoryName: null,
+      categoryStatus: "missing",
+      categorySuggestions: [],
+      categoryConfirmedAt: null
+    });
+    calculatePricingForRow.mockResolvedValue({
+      ...resultadoOk,
+      categoryId: null,
+      categoryName: null
+    });
+    pricingProductResultCreate.mockResolvedValue({ id: "res1" });
+    productReviewUpdate.mockResolvedValue({});
+    pricingRunUpdate.mockResolvedValue({});
+
+    await POST(req({}), { params: Promise.resolve({ id: "proj1" }) });
+
+    expect(calculatePricingForRow).toHaveBeenCalledWith(
+      expect.any(Object),
+      null,
+      "pr1",
+      expect.objectContaining({
+        resolvedCategory: { categoryId: null, categoryName: null }
+      })
+    );
+    expect(pricingProductResultCreate).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          categoryId: null,
+          categoryName: null,
+          categoryStatus: "missing",
+          categorySuggestions: "[]",
+          categoryConfirmedAt: null
+        })
+      })
+    );
   });
 
   it("nao salva o preco legado quando nao ha cotacao completa para garantir a margem", async () => {
@@ -563,6 +654,73 @@ describe("POST /api/projects/[id]/generate-ml-prices", () => {
     const res = await POST(req(), { params: Promise.resolve({ id: "proj1" }) });
     expect(res.status).toBe(404);
     expect(pricingRunCreate).not.toHaveBeenCalled();
+  });
+});
+
+describe("calculatePricingForRow com categoria resolvida explicitamente", () => {
+  it("nao herda categoria da descoberta quando a resolucao explicita e missing", async () => {
+    getMlConnectionStatus.mockResolvedValue({ connected: true });
+    meliFetch.mockResolvedValue({
+      ok: true,
+      status: 200,
+      body: { results: [] }
+    });
+    meliFetchCached.mockImplementation(async (url: string) => ({
+      ok: true,
+      status: 200,
+      body: url.includes("domain_discovery")
+        ? [{
+            category_id: "MLB999",
+            category_name: "Fallback indevido",
+            domain_id: null
+          }]
+        : { results: [] }
+    }));
+    calculateMlPricingScenario.mockResolvedValue({
+      listingTypeId: "gold_special",
+      suggestedPrice: null,
+      saleFeeAmount: null,
+      percentageFee: null,
+      fixedFeeAmount: null,
+      shippingCostAmount: null,
+      buyerFreeShipping: false,
+      mandatoryFreeShipping: false,
+      quoteConfidence: "unavailable",
+      quoteSource: "official_api",
+      quotedAt: "2026-07-28T12:00:00.000Z",
+      billableWeightG: null,
+      shippingDiscountRate: null,
+      shippingDiscountType: null,
+      shippingPromotedAmount: null,
+      quoteMetadata: "{}",
+      missingContext: "categoria ausente",
+      taxAmount: null,
+      extraFeeAmount: null,
+      netReceivable: null,
+      netProfit: null,
+      netMarginPercent: null
+    });
+
+    const actualPricingEngine = await vi.importActual<
+      typeof import("@/lib/pricing-engine")
+    >("@/lib/pricing-engine");
+    const result = await actualPricingEngine.calculatePricingForRow({
+      "Nome do Produto": "Produto sem categoria",
+      Custo: 50
+    }, null, undefined, {
+      curatedCompetitors: [],
+      suppressAutomaticCompetitors: true,
+      resolvedCategory: {
+        categoryId: null,
+        categoryName: null
+      }
+    });
+
+    expect(result.categoryId).toBeNull();
+    expect(result.categoryName).toBeNull();
+    expect(calculateMlPricingScenario).toHaveBeenCalledWith(
+      expect.objectContaining({ categoryId: "" })
+    );
   });
 });
 

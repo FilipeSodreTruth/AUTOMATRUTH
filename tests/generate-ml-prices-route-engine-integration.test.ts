@@ -81,7 +81,12 @@ describe("POST /api/projects/[id]/generate-ml-prices com engine real", () => {
         PesoBruto: 0.5
       }),
       pricingListingTypeId: null,
-      candidates: []
+      decisions: [{
+        candidate: {
+          mlItemId: "MLB-CONFIRMED",
+          mlProductId: null
+        }
+      }]
     }]);
     getActiveCompetitorSelections.mockResolvedValue([{
       id: "selection-real-1",
@@ -96,6 +101,13 @@ describe("POST /api/projects/[id]/generate-ml-prices com engine real", () => {
     }]);
     getMlConnectionStatus.mockResolvedValue({ connected: true });
     meliFetch.mockImplementation(async (path: string, options?: { query?: Record<string, unknown> }) => {
+      if (path === "/items/MLB-CONFIRMED") {
+        return {
+          ok: true,
+          status: 200,
+          body: { id: "MLB-CONFIRMED", category_id: "MLB123" }
+        };
+      }
       if (path.includes("shipping_options/free")) {
         return {
           ok: true,

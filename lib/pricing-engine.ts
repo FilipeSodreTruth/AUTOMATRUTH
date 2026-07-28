@@ -16,8 +16,8 @@ export type PricingInputRow = Record<string, unknown>;
 export type PricingCalculationResult = {
   sku?: string;
   productName: string;
-  categoryId?: string;
-  categoryName?: string;
+  categoryId?: string | null;
+  categoryName?: string | null;
   catalogProductId?: string;
   cost: number | null;
   currentPrice: number | null;
@@ -68,6 +68,10 @@ export type PricingCalculationOptions = {
   curatedCompetitors?: PricingCompetitorInput[];
   suppressAutomaticCompetitors?: boolean;
   packageDefaults?: Partial<MlPackageDimensions>;
+  resolvedCategory?: {
+    categoryId: string | null;
+    categoryName: string | null;
+  };
 };
 
 type MlPricingResponse = {
@@ -155,8 +159,16 @@ export async function calculatePricingForRow(
   const competitors = hasCuratedCompetitors
     ? uniqueSourceCompetitors
     : uniqueSourceCompetitors.slice(0, 30);
-  const categoryId = normalized.categoryId || category?.category_id || firstProduct(domainLookup || firstLookup)?.category_id || firstCompetitorCategoryId(competitors);
-  const categoryName = normalized.categoryName || category?.category_name;
+  const hasResolvedCategory = options?.resolvedCategory !== undefined;
+  const categoryId = hasResolvedCategory
+    ? options.resolvedCategory!.categoryId
+    : normalized.categoryId
+      || category?.category_id
+      || firstProduct(domainLookup || firstLookup)?.category_id
+      || firstCompetitorCategoryId(competitors);
+  const categoryName = hasResolvedCategory
+    ? options.resolvedCategory!.categoryName
+    : normalized.categoryName || category?.category_name;
 
   const competitorPrices = competitors.filter((item) => item.isValidForPricing !== false).map((item) => item.price).filter((value): value is number => typeof value === "number" && Number.isFinite(value) && value > 0);
   const competitorAverage = average(competitorPrices);
