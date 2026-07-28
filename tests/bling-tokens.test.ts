@@ -1,13 +1,14 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 
-const { findUnique, upsert } = vi.hoisted(() => ({
+const { findUnique, upsert, webhookLogCreate } = vi.hoisted(() => ({
   findUnique: vi.fn(),
-  upsert: vi.fn()
+  upsert: vi.fn(),
+  webhookLogCreate: vi.fn()
 }));
 vi.mock("@/lib/prisma", () => ({
   prisma: {
     projectBlingApp: { findUnique, upsert },
-    webhookLog: { create: vi.fn() }
+    webhookLog: { create: webhookLogCreate }
   }
 }));
 
@@ -20,7 +21,60 @@ import {
 beforeEach(() => {
   findUnique.mockReset();
   upsert.mockReset();
+  webhookLogCreate.mockReset();
   vi.unstubAllGlobals();
+});
+
+describe("blingFetch para escrita incerta", () => {
+  const connectedApp = {
+    projectId: "project-write",
+    accessToken: "access-token",
+    refreshToken: "refresh-token",
+    expiresAt: new Date("2099-01-01T00:00:00.000Z")
+  };
+
+  it.each([
+    ["rede", () => Promise.reject(new TypeError("network down"))],
+    ["429", () => Promise.resolve(new Response("{}", { status: 429 }))],
+    ["5xx", () => Promise.resolve(new Response("{}", { status: 503 }))]
+  ])("faz exatamente uma tentativa de PUT em falha incerta: %s", async (
+    _case,
+    response
+  ) => {
+    findUnique.mockResolvedValue(connectedApp);
+    const fetchMock = vi.fn().mockImplementation(response);
+    vi.stubGlobal("fetch", fetchMock);
+
+    await blingFetch(
+      "/produtos/lojas/501",
+      {
+        method: "PUT",
+        body: { preco: 94.9, precoPromocional: 0, segredo: "nao-logar" },
+        retry: false,
+        auditPayload: {
+          operation: "update_product_store",
+          bindingId: "501",
+          productId: 11,
+          storeId: 22
+        }
+      },
+      "project-write"
+    );
+
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(webhookLogCreate).toHaveBeenCalledWith({
+      data: expect.objectContaining({
+        payload: JSON.stringify({
+          operation: "update_product_store",
+          bindingId: "501",
+          productId: 11,
+          storeId: 22
+        })
+      })
+    });
+    expect(webhookLogCreate.mock.calls[0][0].data.payload)
+      .not.toContain("segredo");
+  });
 });
 
 describe("saveBlingTokens (upsert)", () => {

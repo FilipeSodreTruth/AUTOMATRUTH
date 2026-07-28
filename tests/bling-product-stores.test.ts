@@ -175,6 +175,33 @@ describe("findBlingProductStore", () => {
   );
 });
 
+describe("listBlingSalesChannels", () => {
+  it("filtra localmente canais inativos mesmo que o Bling ignore o filtro", async () => {
+    blingFetch.mockResolvedValue({
+      ok: true,
+      status: 200,
+      body: {
+        data: [
+          { id: 1, descricao: "Ativo", tipo: "Marketplace", situacao: 1 },
+          { id: 2, descricao: "Inativo", tipo: "Marketplace", situacao: 2 }
+        ]
+      }
+    });
+
+    const { listBlingSalesChannels } = await import(
+      "@/lib/bling-product-stores"
+    );
+    await expect(listBlingSalesChannels("project-1")).resolves.toEqual([
+      {
+        id: "1",
+        descricao: "Ativo",
+        tipo: "Marketplace",
+        situacao: 1
+      }
+    ]);
+  });
+});
+
 describe("updateBlingProductStorePrice", () => {
   it("envia somente campos gravaveis no PUT e confirma com novo GET", async () => {
     blingFetch
@@ -212,6 +239,13 @@ describe("updateBlingProductStorePrice", () => {
       "/produtos/lojas/501",
       {
         method: "PUT",
+        retry: false,
+        auditPayload: {
+          operation: "update_product_store",
+          bindingId: "501",
+          productId: 11,
+          storeId: 22
+        },
         body: {
           codigo: "SKU-11",
           preco: 94.9,

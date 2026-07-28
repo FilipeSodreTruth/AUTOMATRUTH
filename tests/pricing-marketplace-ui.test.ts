@@ -1299,6 +1299,116 @@ describe("interface de precificacao por marketplace", () => {
     expect(publisher?.disabled).toBe(false);
   });
 
+  it("eleva a cotacao oficial digitada e aprova o preco simulado, nao o recomendado", async () => {
+    vi.useFakeTimers();
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce(jsonResponse({
+        ok: true,
+        scenarios: [{
+          listingTypeId: "gold_special",
+          suggestedPrice: 175,
+          netReceivable: 140,
+          netProfit: 90,
+          netMarginPercent: 51.43,
+          saleFeeAmount: 23,
+          percentageFee: 12,
+          fixedFeeAmount: 2,
+          shippingCostAmount: 12,
+          buyerFreeShipping: false,
+          mandatoryFreeShipping: false,
+          quoteSource: "official_api",
+          billableWeightG: 500,
+          shippingDiscountRate: 0,
+          shippingDiscountType: "none",
+          shippingPromotedAmount: 0,
+          quoteConfidence: "official",
+          missingContext: null
+        }]
+      }))
+      .mockResolvedValueOnce(jsonResponse({
+        ok: true,
+        approval: {
+          id: "approval-ml-simulated",
+          status: "approved",
+          approvedPriceCents: 17_500
+        }
+      }));
+    vi.stubGlobal("fetch", fetchMock);
+
+    await act(async () => {
+      root.render(createElement(PricingDecisionTable, {
+        projectId: "project-1",
+        runId: "run-ml-1",
+        configuredStoreId: "22",
+        results: [mlResult()]
+      }));
+    });
+    await act(async () => {
+      container.querySelector<HTMLButtonElement>(
+        'button[aria-label="Detalhes de Produto ML"]'
+      )?.click();
+    });
+    const simulatorPrice = Array.from(container.querySelectorAll("input"))
+      .find((input) => input.inputMode === "decimal") as HTMLInputElement;
+    await act(async () => {
+      changeInput(simulatorPrice, "175");
+      await vi.advanceTimersByTimeAsync(550);
+      await flushPromises();
+    });
+
+    const approve = Array.from(container.querySelectorAll("button"))
+      .find((button) => button.textContent === "Aprovar preço simulado");
+    expect(approve?.disabled).toBe(false);
+    await act(async () => {
+      approve?.click();
+      await flushPromises();
+    });
+
+    expect(fetchMock).toHaveBeenNthCalledWith(
+      2,
+      "/api/pricing/approvals",
+      expect.objectContaining({
+        method: "POST",
+        body: JSON.stringify({
+          pricingProductResultId: "ml-result-1",
+          approvedPriceCents: 17_500,
+          pricingListingScenarioId: "scenario-ml-1"
+        })
+      })
+    );
+    vi.useRealTimers();
+  });
+
+  it("desabilita a aprovacao enquanto a cotacao digitada atual ainda nao chegou", async () => {
+    vi.useFakeTimers();
+    const oldQuote = deferred<Pick<Response, "ok" | "json">>();
+    vi.stubGlobal("fetch", vi.fn().mockImplementation(() => oldQuote.promise));
+
+    await act(async () => {
+      root.render(createElement(PricingDecisionTable, {
+        projectId: "project-1",
+        runId: "run-ml-1",
+        configuredStoreId: "22",
+        results: [mlResult()]
+      }));
+    });
+    await act(async () => {
+      container.querySelector<HTMLButtonElement>(
+        'button[aria-label="Detalhes de Produto ML"]'
+      )?.click();
+    });
+    const simulatorPrice = Array.from(container.querySelectorAll("input"))
+      .find((input) => input.inputMode === "decimal") as HTMLInputElement;
+    await act(async () => {
+      changeInput(simulatorPrice, "175");
+    });
+
+    const approve = Array.from(container.querySelectorAll("button"))
+      .find((button) => button.textContent?.startsWith("Aprovar preço"));
+    expect(approve?.disabled).toBe(true);
+    vi.useRealTimers();
+  });
+
   it("faz lock do push, registra resultado honesto e conserva somente falhos para retry", async () => {
     const push = deferred<{
       ok: boolean;
@@ -1516,6 +1626,37 @@ describe("interface de precificacao por marketplace", () => {
     expect(container.textContent).toContain("Refaça a prévia");
     expect(container.textContent).not.toContain("Enviado");
     expect(routerRefresh).not.toHaveBeenCalled();
+  });
+
+  it("faz refresh fail-safe quando a prévia descobre aprovação stale", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue({
+      ok: false,
+      status: 422,
+      json: async () => ({
+        ok: false,
+        error: "Os dados usados na aprovação mudaram."
+      })
+    }));
+
+    await act(async () => {
+      root.render(createElement(BlingPricePublisher, {
+        projectId: "project-1",
+        marketplace: "shopee",
+        selections: [publisherSelection("approval-stale", "parent-1")],
+        configuredStoreId: "22"
+      }));
+    });
+    await act(async () => {
+      Array.from(container.querySelectorAll("button"))
+        .find((button) => button.textContent === "Enviar preços ao Bling")
+        ?.click();
+      await flushPromises();
+    });
+
+    expect(container.textContent).toContain(
+      "Os dados usados na aprovação mudaram."
+    );
+    expect(routerRefresh).toHaveBeenCalledOnce();
   });
 
   it("mostra indisponibilidade 503 sem perder sucessos confirmados nem reenviá-los", async () => {

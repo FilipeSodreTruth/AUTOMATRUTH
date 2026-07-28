@@ -6,6 +6,7 @@ vi.mock("@/lib/project-context", () => ({ canAccessProject: vi.fn() }));
 const {
   approvalFindUnique,
   approvalUpdate,
+  approvalUpdateMany,
   approvalUpsert,
   configFindUnique,
   productFindMany,
@@ -15,6 +16,7 @@ const {
 } = vi.hoisted(() => ({
   approvalFindUnique: vi.fn(),
   approvalUpdate: vi.fn(),
+  approvalUpdateMany: vi.fn(),
   approvalUpsert: vi.fn(),
   configFindUnique: vi.fn(),
   productFindMany: vi.fn(),
@@ -28,6 +30,7 @@ vi.mock("@/lib/prisma", () => ({
     marketplacePriceApproval: {
       findUnique: approvalFindUnique,
       update: approvalUpdate,
+      updateMany: approvalUpdateMany,
       upsert: approvalUpsert
     },
     pricingProductResult: { findUnique: resultFindUnique },
@@ -238,6 +241,7 @@ beforeEach(() => {
   vi.mocked(canAccessProject).mockReset();
   approvalFindUnique.mockReset();
   approvalUpdate.mockReset();
+  approvalUpdateMany.mockReset();
   approvalUpsert.mockReset();
   configFindUnique.mockReset();
   productFindMany.mockReset();
@@ -261,12 +265,14 @@ beforeEach(() => {
   evaluateShopeePrice.mockReturnValue(shopeeEvaluation());
   approvalUpsert.mockResolvedValue({ id: "approval-1", status: "approved" });
   approvalUpdate.mockResolvedValue({ id: "approval-1", status: "revoked" });
+  approvalUpdateMany.mockResolvedValue({ count: 1 });
   transaction.mockImplementation(async (
     callback: (database: Record<string, unknown>) => Promise<unknown>
   ) => callback({
     marketplacePriceApproval: {
       findUnique: approvalFindUnique,
       update: approvalUpdate,
+      updateMany: approvalUpdateMany,
       upsert: approvalUpsert
     },
     pricingProductResult: { findUnique: resultFindUnique },
@@ -660,7 +666,31 @@ describe("POST /api/pricing/approvals", () => {
       .toBe("mercado-livre-br-official-2026-07");
   });
 
-  it("faz a cotacao ML sem manter uma transacao aberta", async () => {
+  it("rejeita cotacao ML oficial que nao corresponde ao preco solicitado", async () => {
+    resultFindUnique.mockResolvedValue(mlResult);
+    scenarioFindUnique.mockResolvedValue(mlScenario);
+    configFindUnique.mockResolvedValue({
+      projectId: "project-1",
+      marketplace: "mercado_livre",
+      blingStoreId: "store-ml",
+      sellerType: null
+    });
+    evaluateMlPriceScenario.mockResolvedValue({
+      ...mlEvaluation(),
+      suggestedPrice: 95
+    });
+
+    const response = await POST(postRequest({
+      pricingProductResultId: "result-1",
+      approvedPriceCents: 9490,
+      pricingListingScenarioId: "scenario-1"
+    }));
+
+    expect(response.status).toBe(422);
+    expect(approvalUpsert).not.toHaveBeenCalled();
+  });
+
+  it("faz a cotacao ML fora da transacao e recheck DB-only antes do upsert", async () => {
     resultFindUnique.mockResolvedValue(mlResult);
     scenarioFindUnique.mockResolvedValue(mlScenario);
     configFindUnique.mockResolvedValue({
@@ -700,8 +730,41 @@ describe("POST /api/pricing/approvals", () => {
 
     expect(response.status).toBe(200);
     expect(transactionOpenDuringEvaluation).toBe(false);
-    expect(transaction).not.toHaveBeenCalled();
+    expect(transaction).toHaveBeenCalledWith(
+      expect.any(Function),
+      { isolationLevel: "Serializable" }
+    );
     expect(approvalUpsert).toHaveBeenCalledTimes(1);
+  });
+
+  it("aborta ML se o custo muda entre a cotacao oficial e o upsert", async () => {
+    const oldResult = { ...mlResult };
+    const changedResult = {
+      ...mlResult,
+      productReview: { ...parent, cost: 51 }
+    };
+    resultFindUnique
+      .mockResolvedValueOnce(oldResult)
+      .mockResolvedValueOnce(oldResult)
+      .mockResolvedValueOnce(changedResult);
+    scenarioFindUnique.mockResolvedValue(mlScenario);
+    configFindUnique.mockResolvedValue({
+      projectId: "project-1",
+      marketplace: "mercado_livre",
+      blingStoreId: "store-ml",
+      sellerType: null
+    });
+    evaluateMlPriceScenario.mockResolvedValue(mlEvaluation());
+
+    const response = await POST(postRequest({
+      pricingProductResultId: "result-1",
+      approvedPriceCents: 9490,
+      pricingListingScenarioId: "scenario-1"
+    }));
+
+    expect(response.status).toBe(409);
+    expect(evaluateMlPriceScenario).toHaveBeenCalledOnce();
+    expect(approvalUpsert).not.toHaveBeenCalled();
   });
 
   it("usa a politica ML corrente na aprovacao e revalidacao entre rodadas legadas", async () => {
@@ -914,6 +977,7 @@ describe("POST /api/pricing/approvals", () => {
 });
 
 describe("loadApprovalState", () => {
+  const approvalUpdatedAt = new Date("2026-07-28T12:00:00.000Z");
   it("mantem approved quando o hash recalculado ainda coincide", async () => {
     const inputHash = buildMarketplaceApprovalHash(approvalInput({
       calculation: currentShopeeCalculation(),
@@ -927,7 +991,8 @@ describe("loadApprovalState", () => {
       inputHash,
       approvedPriceCents: 9490,
       pricingProductResultId: "result-1",
-      pricingListingScenarioId: null
+      pricingListingScenarioId: null,
+      updatedAt: approvalUpdatedAt
     });
 
     const state = await loadApprovalState("approval-1");
@@ -936,7 +1001,7 @@ describe("loadApprovalState", () => {
       status: "approved",
       approval: { id: "approval-1", inputHash }
     });
-    expect(approvalUpdate).not.toHaveBeenCalled();
+    expect(approvalUpdateMany).not.toHaveBeenCalled();
   });
 
   it("persiste stale e invalidatedAt quando o custo atual muda", async () => {
@@ -952,7 +1017,8 @@ describe("loadApprovalState", () => {
       inputHash,
       approvedPriceCents: 9490,
       pricingProductResultId: "result-1",
-      pricingListingScenarioId: null
+      pricingListingScenarioId: null,
+      updatedAt: approvalUpdatedAt
     });
     resultFindUnique.mockResolvedValue({
       ...shopeeResult,
@@ -968,8 +1034,13 @@ describe("loadApprovalState", () => {
       status: "stale",
       reason: "Os dados usados na aprovação mudaram."
     });
-    expect(approvalUpdate).toHaveBeenCalledWith({
-      where: { id: "approval-1" },
+    expect(approvalUpdateMany).toHaveBeenCalledWith({
+      where: {
+        id: "approval-1",
+        status: "approved",
+        inputHash,
+        updatedAt: approvalUpdatedAt
+      },
       data: {
         status: "stale",
         invalidatedAt: expect.any(Date)
@@ -990,7 +1061,8 @@ describe("loadApprovalState", () => {
       inputHash,
       approvedPriceCents: 9490,
       pricingProductResultId: "result-1",
-      pricingListingScenarioId: null
+      pricingListingScenarioId: null,
+      updatedAt: approvalUpdatedAt
     });
     configFindUnique.mockResolvedValue({
       projectId: "project-1",
@@ -1005,12 +1077,54 @@ describe("loadApprovalState", () => {
       status: "stale",
       reason: "Os dados usados na aprovação mudaram."
     });
-    expect(approvalUpdate).toHaveBeenCalledWith({
-      where: { id: "approval-1" },
+    expect(approvalUpdateMany).toHaveBeenCalledWith({
+      where: {
+        id: "approval-1",
+        status: "approved",
+        inputHash,
+        updatedAt: approvalUpdatedAt
+      },
       data: {
         status: "stale",
         invalidatedAt: expect.any(Date)
       }
+    });
+  });
+
+  it("não marca stale uma reaprovação concorrente que venceu o CAS", async () => {
+    const oldHash = buildMarketplaceApprovalHash(approvalInput({
+      calculation: currentShopeeCalculation(),
+      variations: [{ sku: "VAR-1", blingProductId: "101" }]
+    }));
+    const newApproval = {
+      id: "approval-1",
+      status: "approved",
+      inputHash: "hash-da-reaprovacao",
+      approvedPriceCents: 10_500,
+      pricingProductResultId: "result-new",
+      pricingListingScenarioId: null,
+      updatedAt: new Date("2026-07-28T12:01:00.000Z")
+    };
+    approvalFindUnique
+      .mockResolvedValueOnce({
+        id: "approval-1",
+        status: "approved",
+        inputHash: oldHash,
+        approvedPriceCents: 9490,
+        pricingProductResultId: "result-1",
+        pricingListingScenarioId: null,
+        updatedAt: approvalUpdatedAt
+      })
+      .mockResolvedValueOnce(newApproval);
+    resultFindUnique.mockResolvedValue({
+      ...shopeeResult,
+      productReview: { ...parent, cost: 51 }
+    });
+    approvalUpdateMany.mockResolvedValueOnce({ count: 0 });
+
+    await expect(loadApprovalState("approval-1")).resolves.toEqual({
+      status: "approved",
+      approval: newApproval
     });
   });
 

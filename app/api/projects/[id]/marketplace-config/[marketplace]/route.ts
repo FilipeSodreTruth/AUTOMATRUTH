@@ -1,11 +1,16 @@
 import { NextResponse } from "next/server";
 import { listBlingSalesChannels } from "@/lib/bling-product-stores";
 import { canAccessProject } from "@/lib/project-context";
+import {
+  isBlingPricePushLeaseActive
+} from "@/lib/bling-price-lease";
 import { prisma } from "@/lib/prisma";
 import { getSessionUser } from "@/lib/session";
 
 const MARKETPLACES = new Set(["mercado_livre", "shopee"]);
 const SHOPEE_SELLER_TYPES = new Set(["cnpj", "cpf_under_450", "cpf_over_450"]);
+
+class MarketplaceConfigBusyError extends Error {}
 
 export async function PUT(
   request: Request,
@@ -62,6 +67,44 @@ export async function PUT(
   };
   try {
     const config = await prisma.$transaction(async (database) => {
+      for (;;) {
+        const processingBatch = await database.blingPricePushBatch.findFirst({
+          where: {
+            projectId: id,
+            marketplace,
+            status: "processing"
+          },
+          select: { id: true, updatedAt: true }
+        });
+        if (!processingBatch) break;
+        const staleObservedAt = new Date();
+        if (
+          isBlingPricePushLeaseActive(
+            processingBatch.updatedAt,
+            staleObservedAt
+          )
+        ) {
+          throw new MarketplaceConfigBusyError(
+            "Há um envio de preços em processamento para este canal."
+          );
+        }
+        const recovered = await database.blingPricePushBatch.updateMany({
+          where: {
+            id: processingBatch.id,
+            status: "processing",
+            updatedAt: processingBatch.updatedAt
+          },
+          data: {
+            status: "failed",
+            confirmedAt: staleObservedAt
+          }
+        });
+        if (recovered.count !== 1) {
+          throw new MarketplaceConfigBusyError(
+            "O envio de preços voltou a progredir. Tente novamente."
+          );
+        }
+      }
       const where = {
         projectId_marketplace: { projectId: id, marketplace }
       };
@@ -99,6 +142,12 @@ export async function PUT(
 
     return NextResponse.json({ ok: true, config });
   } catch (error) {
+    if (error instanceof MarketplaceConfigBusyError) {
+      return NextResponse.json(
+        { ok: false, error: error.message },
+        { status: 409 }
+      );
+    }
     if (isSerializableConflict(error)) {
       return NextResponse.json(
         {

@@ -116,7 +116,9 @@ export async function listBlingSalesChannels(projectId: string): Promise<BlingSa
     }
 
     const page = Array.isArray(response.body?.data) ? response.body.data : [];
-    channels.push(...page.map((channel) => ({
+    channels.push(...page
+      .filter((channel) => channel.situacao === 1)
+      .map((channel) => ({
       id: String(channel.id),
       descricao: channel.descricao,
       tipo: channel.tipo,
@@ -172,6 +174,13 @@ export async function updateBlingProductStorePrice(
       `/produtos/lojas/${encodeURIComponent(binding.id)}`,
       {
         method: "PUT",
+        retry: false,
+        auditPayload: {
+          operation: "update_product_store",
+          bindingId: binding.id,
+          productId: binding.produto.id,
+          storeId: binding.loja.id
+        },
         body: {
           codigo: binding.codigo,
           preco: approvedPriceCents / 100,

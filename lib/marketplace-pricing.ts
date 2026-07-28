@@ -45,6 +45,7 @@ export type MarketplaceApprovalSnapshot = {
   calculation: Record<string, string | number | boolean | null>;
   variations: ApprovalHashInput["variations"];
   inputHash: string;
+  sourceHash: string;
 };
 
 export type ValidApproval = {
@@ -53,6 +54,8 @@ export type ValidApproval = {
   approvedPriceCents: number;
   pricingProductResultId: string | null;
   pricingListingScenarioId: string | null;
+  status: string;
+  updatedAt: Date;
   [key: string]: unknown;
 };
 
@@ -161,6 +164,10 @@ export async function deriveMarketplaceApprovalSnapshot(input: {
   authorizeProject?: (
     project: NonNullable<ApprovalResult["pricingRun"]["project"]>
   ) => boolean;
+  authoritativeCalculation?: Record<
+    string,
+    string | number | boolean | null
+  >;
 }): Promise<MarketplaceApprovalSnapshot & {
   project: NonNullable<ApprovalResult["pricingRun"]["project"]>;
   configurationMatches: boolean;
@@ -254,7 +261,8 @@ export async function deriveMarketplaceApprovalSnapshot(input: {
       }
     }
   }
-  const calculation = marketplace === "shopee"
+  const calculation = input.authoritativeCalculation ?? (
+    marketplace === "shopee"
     ? await buildShopeeCalculation(
         result,
         input.approvedPriceCents,
@@ -265,7 +273,13 @@ export async function deriveMarketplaceApprovalSnapshot(input: {
         scenario!,
         input.approvedPriceCents,
         costCents
-      );
+      ));
+  if (input.authoritativeCalculation && marketplace !== "mercado_livre") {
+    throw new MarketplaceApprovalError(
+      "Cálculo autoritativo externo inválido para este marketplace.",
+      422
+    );
+  }
   const hashInput: ApprovalHashInput = {
     marketplace,
     projectId: project.id,
@@ -283,9 +297,57 @@ export async function deriveMarketplaceApprovalSnapshot(input: {
     pricingProductResultId: result.id,
     pricingListingScenarioId: scenario?.id ?? null,
     inputHash: buildMarketplaceApprovalHash(hashInput),
+    sourceHash: buildApprovalSourceHash({
+      result,
+      scenario,
+      config,
+      variations,
+      costCents,
+      policyVersion
+    }),
     project,
     configurationMatches
   };
+}
+
+function buildApprovalSourceHash(input: {
+  result: ApprovalResult;
+  scenario: ApprovalScenario | null;
+  config: {
+    blingStoreId?: string | null;
+    sellerType?: string | null;
+  } | null;
+  variations: ApprovalHashInput["variations"];
+  costCents: number;
+  policyVersion: string;
+}): string {
+  const result = input.result;
+  return createHash("sha256").update(JSON.stringify({
+    result: {
+      id: result.id,
+      productReviewId: result.productReviewId,
+      categoryId: result.categoryId,
+      cost: result.cost,
+      taxPercent: result.taxPercent,
+      extraPercent: result.extraPercent,
+      extraFixedFee: result.extraFixedFee,
+      shippingCostAmount: result.shippingCostAmount,
+      desiredMarginPercent: result.desiredMarginPercent
+    },
+    product: result.productReview,
+    run: {
+      projectId: result.pricingRun.projectId,
+      marketplace: result.pricingRun.marketplace,
+      policyVersion: result.pricingRun.policyVersion,
+      sellerType: result.pricingRun.sellerType,
+      sellerReputation: result.pricingRun.sellerReputation
+    },
+    scenario: input.scenario,
+    config: input.config,
+    variations: input.variations,
+    costCents: input.costCents,
+    policyVersion: input.policyVersion
+  })).digest("hex");
 }
 
 export async function loadApprovalState(
@@ -322,13 +384,29 @@ export async function loadApprovalState(
     !current.configurationMatches ||
     currentHash !== approval.inputHash
   ) {
-    await prisma.marketplacePriceApproval.update({
-      where: { id: approval.id },
+    const invalidated = await prisma.marketplacePriceApproval.updateMany({
+      where: {
+        id: approval.id,
+        status: "approved",
+        inputHash: approval.inputHash,
+        updatedAt: approval.updatedAt
+      },
       data: {
         status: "stale",
         invalidatedAt: new Date()
       }
     });
+    if (invalidated.count === 0) {
+      const concurrent = await prisma.marketplacePriceApproval.findUnique({
+        where: { id: approval.id }
+      }) as ValidApproval | null;
+      if (concurrent?.status === "approved") {
+        return { status: "approved", approval: concurrent };
+      }
+      if (!concurrent || concurrent.status === "revoked") {
+        return { status: "missing" };
+      }
+    }
     return {
       status: "stale",
       reason: "Os dados usados na aprovação mudaram."
@@ -530,7 +608,9 @@ async function buildMlCalculation(
   });
   if (
     evaluated.quoteConfidence !== "official" ||
-    evaluated.suggestedPrice === null
+    evaluated.suggestedPrice === null ||
+    moneyToCents(evaluated.suggestedPrice, "suggestedPrice") !==
+      approvedPriceCents
   ) {
     throw new MarketplaceApprovalError(
       evaluated.missingContext

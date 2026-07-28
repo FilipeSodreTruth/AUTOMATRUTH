@@ -1,3 +1,4 @@
+import type { Prisma } from "@prisma/client";
 import { blingFetch } from "@/lib/bling-client";
 import { prisma } from "@/lib/prisma";
 import { toJsonString, fromJsonString } from "@/lib/json";
@@ -40,8 +41,8 @@ export interface BlingVariationDetail {
   // O custo REAL fica em fornecedor.precoCusto (aba "Fornecedores" no Bling) -
   // confirmado contra uma conta real. O campo precoCusto no nivel raiz existe
   // no schema mas fica sempre 0/ausente na pratica; mantido so como fallback.
-  precoCusto?: number;
-  fornecedor?: { precoCusto?: number };
+  precoCusto?: number | null;
+  fornecedor?: { precoCusto?: number | null };
   estoque?: { saldoFisicoTotal?: number; saldoVirtualTotal?: number };
   pesoLiquido?: number;
   pesoBruto?: number;
@@ -54,8 +55,8 @@ export interface BlingProductDetail {
   codigo?: string;
   nome?: string;
   preco?: number;
-  precoCusto?: number;
-  fornecedor?: { precoCusto?: number };
+  precoCusto?: number | null;
+  fornecedor?: { precoCusto?: number | null };
   gtin?: string;
   marca?: string;
   estoque?: { saldoFisicoTotal?: number; saldoVirtualTotal?: number };
@@ -80,7 +81,8 @@ export interface MappedVariation {
   sku?: string;
   originalName: string;
   price?: number;
-  cost?: number;
+  cost?: number | null;
+  costProvided: boolean;
   stock?: number;
   pesoLiquido?: number;
   pesoBruto?: number;
@@ -94,7 +96,8 @@ export interface MappedProduct {
   sku?: string;
   originalName: string;
   price?: number;
-  cost?: number;
+  cost?: number | null;
+  costProvided: boolean;
   stock?: number;
   gtin?: string;
   ncm?: string;
@@ -116,16 +119,34 @@ function numOrUndefined(value: unknown): number | undefined {
   return typeof value === "number" ? value : undefined;
 }
 
+function readCostSource(input: {
+  precoCusto?: number | null;
+  fornecedor?: { precoCusto?: number | null };
+}): { provided: boolean; value: number | null | undefined } {
+  if (
+    input.fornecedor &&
+    Object.prototype.hasOwnProperty.call(input.fornecedor, "precoCusto")
+  ) {
+    return { provided: true, value: input.fornecedor.precoCusto };
+  }
+  if (Object.prototype.hasOwnProperty.call(input, "precoCusto")) {
+    return { provided: true, value: input.precoCusto };
+  }
+  return { provided: false, value: undefined };
+}
+
 // Converte o detalhe cru do Bling pro shape que o ProductReview entende. Funcao
 // pura (sem I/O) - facil de testar e de ajustar se o schema real do Bling
 // divergir do documentado (ver nota de implementacao no plano).
 export function mapBlingProductToReview(detail: BlingProductDetail): MappedProduct {
+  const cost = readCostSource(detail);
   return {
     blingProductId: String(detail.id),
     sku: detail.codigo || undefined,
     originalName: detail.nome || detail.codigo || `Produto Bling ${detail.id}`,
     price: typeof detail.preco === "number" ? detail.preco : undefined,
-    cost: numOrUndefined(detail.fornecedor?.precoCusto ?? detail.precoCusto),
+    cost: cost.value === null ? null : numOrUndefined(cost.value),
+    costProvided: cost.provided,
     stock: stockOf(detail.estoque),
     gtin: detail.gtin || undefined,
     ncm: detail.tributacao?.ncm || undefined,
@@ -135,19 +156,25 @@ export function mapBlingProductToReview(detail: BlingProductDetail): MappedProdu
     largura: numOrUndefined(detail.dimensoes?.largura),
     altura: numOrUndefined(detail.dimensoes?.altura),
     profundidade: numOrUndefined(detail.dimensoes?.profundidade),
-    variations: (detail.variacoes || []).map((v) => ({
+    variations: (detail.variacoes || []).map((v) => {
+      const variationCost = readCostSource(v);
+      return {
       blingProductId: String(v.id),
       sku: v.codigo || undefined,
       originalName: v.variacao?.nome ? `${detail.nome || ""} - ${v.variacao.nome}`.trim() : v.nome || v.codigo || `Variacao ${v.id}`,
       price: typeof v.preco === "number" ? v.preco : undefined,
-      cost: numOrUndefined(v.fornecedor?.precoCusto ?? v.precoCusto),
+      cost: variationCost.value === null
+        ? null
+        : numOrUndefined(variationCost.value),
+      costProvided: variationCost.provided,
       stock: stockOf(v.estoque),
       pesoLiquido: numOrUndefined(v.pesoLiquido),
       pesoBruto: numOrUndefined(v.pesoBruto),
       largura: numOrUndefined(v.dimensoes?.largura),
       altura: numOrUndefined(v.dimensoes?.altura),
       profundidade: numOrUndefined(v.dimensoes?.profundidade)
-    }))
+    };
+    })
   };
 }
 
@@ -156,6 +183,7 @@ interface ProductReviewMatch {
   sku: string | null;
   blingProductId: string | null;
   rawSpreadsheetData: string | null;
+  cost: number | null;
 }
 
 // Acha o ProductReview existente deste produto Bling no projeto: por
@@ -165,13 +193,13 @@ interface ProductReviewMatch {
 async function findMatchingProductReview(projectId: string, blingProductId: string, sku?: string): Promise<ProductReviewMatch | null> {
   const byBlingId = await prisma.productReview.findFirst({
     where: { projectId, blingProductId },
-    select: { id: true, sku: true, blingProductId: true, rawSpreadsheetData: true }
+    select: { id: true, sku: true, blingProductId: true, rawSpreadsheetData: true, cost: true }
   });
   if (byBlingId) return byBlingId;
   if (!sku) return null;
   return prisma.productReview.findFirst({
     where: { projectId, sku },
-    select: { id: true, sku: true, blingProductId: true, rawSpreadsheetData: true }
+    select: { id: true, sku: true, blingProductId: true, rawSpreadsheetData: true, cost: true }
   });
 }
 
@@ -180,7 +208,8 @@ async function findMatchingProductReview(projectId: string, blingProductId: stri
 // generate-ml-prices/route.ts) e peso/dimensoes (lidos por
 // components/ProductSheetDataPanel.tsx via as chaves curtas abaixo).
 interface RawSheetFields {
-  cost?: number;
+  cost?: number | null;
+  costProvided?: boolean;
   pesoLiquido?: number;
   pesoBruto?: number;
   largura?: number;
@@ -190,7 +219,7 @@ interface RawSheetFields {
 
 function rawSheetPatch(fields: RawSheetFields): Record<string, unknown> {
   const patch: Record<string, unknown> = {};
-  if (fields.cost !== undefined) patch.Custo = fields.cost;
+  if (fields.costProvided && fields.cost !== null) patch.Custo = fields.cost;
   if (fields.pesoLiquido !== undefined) patch.PesoLiquido = fields.pesoLiquido;
   if (fields.pesoBruto !== undefined) patch.PesoBruto = fields.pesoBruto;
   if (fields.largura !== undefined) patch.Largura = fields.largura;
@@ -203,8 +232,9 @@ function rawSheetPatch(fields: RawSheetFields): Record<string, unknown> {
 // preservando as demais chaves (planilha original).
 function mergeIntoRawSpreadsheetData(existingRaw: string | null, fields: RawSheetFields): string | null {
   const data = fromJsonString<Record<string, unknown>>(existingRaw, {});
+  if (fields.costProvided && fields.cost === null) delete data.Custo;
   Object.assign(data, rawSheetPatch(fields));
-  return Object.keys(data).length ? toJsonString(data) : existingRaw;
+  return Object.keys(data).length ? toJsonString(data) : null;
 }
 
 export type ImportAction = "created" | "updated";
@@ -218,7 +248,8 @@ interface UpsertInput {
   sku?: string;
   originalName: string;
   price?: number;
-  cost?: number;
+  cost?: number | null;
+  costProvided: boolean;
   stock?: number;
   gtin?: string;
   ncm?: string;
@@ -246,7 +277,6 @@ async function upsertOne(projectId: string, blingProductId: string, data: Upsert
     sku: data.sku ?? null,
     originalName: data.originalName,
     price: data.price ?? null,
-    cost: data.cost ?? null,
     stock: data.stock ?? null,
     gtin: data.gtin ?? null,
     ncm: data.ncm ?? null,
@@ -258,6 +288,7 @@ async function upsertOne(projectId: string, blingProductId: string, data: Upsert
 
   const sheetFields: RawSheetFields = {
     cost: data.cost,
+    costProvided: data.costProvided,
     pesoLiquido: data.pesoLiquido,
     pesoBruto: data.pesoBruto,
     largura: data.largura,
@@ -266,10 +297,37 @@ async function upsertOne(projectId: string, blingProductId: string, data: Upsert
   };
 
   if (existing) {
-    await prisma.productReview.update({
-      where: { id: existing.id },
-      data: { ...shared, rawSpreadsheetData: mergeIntoRawSpreadsheetData(existing.rawSpreadsheetData, sheetFields) }
-    });
+    await prisma.$transaction(async (database) => {
+      const current = await database.productReview.findUnique({
+        where: { id: existing.id },
+        select: { id: true, cost: true, rawSpreadsheetData: true }
+      });
+      if (!current) {
+        throw new Error("Produto existente não encontrado durante o update.");
+      }
+      await database.productReview.update({
+        where: { id: existing.id },
+        data: {
+          ...shared,
+          ...(data.costProvided ? { cost: data.cost ?? null } : {}),
+          rawSpreadsheetData: mergeIntoRawSpreadsheetData(
+            current.rawSpreadsheetData,
+            sheetFields
+          )
+        }
+      });
+      if (
+        data.relationType !== "variation" &&
+        data.costProvided &&
+        data.cost !== current.cost
+      ) {
+        await invalidateApprovalsWithDifferentCost(
+          database,
+          existing.id,
+          data.cost == null ? null : Math.round(data.cost * 100)
+        );
+      }
+    }, { isolationLevel: "Serializable" });
     return { action: "updated", name: data.originalName, sku: data.sku };
   }
 
@@ -277,6 +335,7 @@ async function upsertOne(projectId: string, blingProductId: string, data: Upsert
   await prisma.productReview.create({
     data: {
       ...shared,
+      cost: data.costProvided ? data.cost ?? null : null,
       rowId: `bling-${blingProductId}`,
       status: "pending_review",
       projectId,
@@ -284,6 +343,41 @@ async function upsertOne(projectId: string, blingProductId: string, data: Upsert
     }
   });
   return { action: "created", name: data.originalName, sku: data.sku };
+}
+
+async function invalidateApprovalsWithDifferentCost(
+  database: Pick<Prisma.TransactionClient, "marketplacePriceApproval">,
+  productReviewId: string,
+  costCents: number | null
+): Promise<void> {
+  const approvals = await database.marketplacePriceApproval.findMany({
+    where: { productReviewId, status: "approved" },
+    select: {
+      id: true,
+      inputHash: true,
+      calculationSnapshot: true,
+      updatedAt: true
+    }
+  });
+  for (const approval of approvals) {
+    const snapshot = fromJsonString<{ costCents?: unknown }>(
+      approval.calculationSnapshot,
+      {}
+    );
+    if (snapshot.costCents === costCents) continue;
+    await database.marketplacePriceApproval.updateMany({
+      where: {
+        id: approval.id,
+        status: "approved",
+        inputHash: approval.inputHash,
+        updatedAt: approval.updatedAt
+      },
+      data: {
+        status: "stale",
+        invalidatedAt: new Date()
+      }
+    });
+  }
 }
 
 export interface ImportSummary {

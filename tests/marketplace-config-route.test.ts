@@ -10,6 +10,8 @@ const {
   marketplaceConfigFindUnique,
   marketplaceConfigUpsert,
   approvalUpdateMany,
+  processingBatchFindFirst,
+  processingBatchUpdateMany,
   transaction
 } = vi.hoisted(() => ({
   projectFindUnique: vi.fn(),
@@ -17,6 +19,8 @@ const {
   marketplaceConfigFindUnique: vi.fn(),
   marketplaceConfigUpsert: vi.fn(),
   approvalUpdateMany: vi.fn(),
+  processingBatchFindFirst: vi.fn(),
+  processingBatchUpdateMany: vi.fn(),
   transaction: vi.fn()
 }));
 
@@ -29,6 +33,10 @@ vi.mock("@/lib/prisma", () => ({
       upsert: marketplaceConfigUpsert
     },
     marketplacePriceApproval: { updateMany: approvalUpdateMany },
+    blingPricePushBatch: {
+      findFirst: processingBatchFindFirst,
+      updateMany: processingBatchUpdateMany
+    },
     $transaction: transaction
   }
 }));
@@ -63,6 +71,8 @@ beforeEach(() => {
   marketplaceConfigFindUnique.mockReset();
   marketplaceConfigUpsert.mockReset();
   approvalUpdateMany.mockReset();
+  processingBatchFindFirst.mockReset();
+  processingBatchUpdateMany.mockReset();
   transaction.mockReset();
   vi.mocked(blingFetch).mockReset();
   vi.mocked(getSessionUser).mockReset();
@@ -78,6 +88,8 @@ beforeEach(() => {
     ...(create as object)
   }));
   approvalUpdateMany.mockResolvedValue({ count: 0 });
+  processingBatchFindFirst.mockResolvedValue(null);
+  processingBatchUpdateMany.mockResolvedValue({ count: 1 });
   transaction.mockImplementation(async (
     callback: (database: Record<string, unknown>) => Promise<unknown>
   ) => callback({
@@ -85,7 +97,11 @@ beforeEach(() => {
       findUnique: marketplaceConfigFindUnique,
       upsert: marketplaceConfigUpsert
     },
-    marketplacePriceApproval: { updateMany: approvalUpdateMany }
+    marketplacePriceApproval: { updateMany: approvalUpdateMany },
+    blingPricePushBatch: {
+      findFirst: processingBatchFindFirst,
+      updateMany: processingBatchUpdateMany
+    }
   }));
   vi.mocked(blingFetch).mockResolvedValue({
     ok: true,
@@ -246,6 +262,72 @@ describe("rotas de configuracao por marketplace", () => {
     });
   });
 
+  it("barrier ordem batch-primeiro: retorna 409 sem salvar enquanto processing", async () => {
+    processingBatchFindFirst.mockResolvedValue({
+      id: "batch-processing",
+      status: "processing",
+      updatedAt: new Date()
+    });
+
+    const response = await putMarketplaceConfig(
+      putRequest({ blingStoreId: "123", sellerType: "cpf_over_450" }),
+      marketplaceContext("shopee")
+    );
+
+    expect(response.status).toBe(409);
+    expect(marketplaceConfigUpsert).not.toHaveBeenCalled();
+    expect(approvalUpdateMany).not.toHaveBeenCalled();
+    expect(processingBatchUpdateMany).not.toHaveBeenCalled();
+  });
+
+  it("finaliza processing stale antes de permitir alteração da configuração", async () => {
+    const staleAt = new Date(Date.now() - 10 * 60 * 1000);
+    processingBatchFindFirst
+      .mockResolvedValueOnce({
+        id: "batch-stale",
+        status: "processing",
+        updatedAt: staleAt
+      })
+      .mockResolvedValueOnce(null);
+
+    const response = await putMarketplaceConfig(
+      putRequest({ blingStoreId: "123", sellerType: "cpf_over_450" }),
+      marketplaceContext("shopee")
+    );
+
+    expect(response.status).toBe(200);
+    expect(processingBatchUpdateMany).toHaveBeenCalledWith({
+      where: {
+        id: "batch-stale",
+        status: "processing",
+        updatedAt: staleAt
+      },
+      data: {
+        status: "failed",
+        confirmedAt: expect.any(Date)
+      }
+    });
+    expect(processingBatchUpdateMany.mock.invocationCallOrder[0])
+      .toBeLessThan(marketplaceConfigUpsert.mock.invocationCallOrder[0]);
+  });
+
+  it("não salva configuração se um heartbeat vencer o CAS do stale", async () => {
+    processingBatchFindFirst.mockResolvedValue({
+      id: "batch-stale",
+      status: "processing",
+      updatedAt: new Date(Date.now() - 10 * 60 * 1000)
+    });
+    processingBatchUpdateMany.mockResolvedValue({ count: 0 });
+
+    const response = await putMarketplaceConfig(
+      putRequest({ blingStoreId: "123", sellerType: "cpf_over_450" }),
+      marketplaceContext("shopee")
+    );
+
+    expect(response.status).toBe(409);
+    expect(marketplaceConfigUpsert).not.toHaveBeenCalled();
+  });
+
   it("nao invalida aprovacoes quando a configuracao efetiva permanece igual", async () => {
     marketplaceConfigFindUnique.mockResolvedValue({
       projectId: "project1",
@@ -287,6 +369,10 @@ describe("rotas de configuracao por marketplace", () => {
       callback: (database: Record<string, unknown>) => Promise<unknown>
     ) => {
       await callback({
+        blingPricePushBatch: {
+          findFirst: processingBatchFindFirst,
+          updateMany: processingBatchUpdateMany
+        },
         projectMarketplaceConfig: {
           findUnique: marketplaceConfigFindUnique,
           upsert: marketplaceConfigUpsert

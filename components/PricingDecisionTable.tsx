@@ -65,6 +65,26 @@ type MarketplaceApproval = {
   approvedPriceCents: number;
 };
 
+type MlApprovalCandidate =
+  | { status: "updating" | "unavailable" }
+  | {
+      status: "ready";
+      source: "recommended" | "simulated";
+      approvedPriceCents: number;
+      pricingListingScenarioId: string;
+    };
+
+function sameMlApprovalCandidate(
+  left: MlApprovalCandidate | undefined,
+  right: MlApprovalCandidate
+) {
+  if (!left || left.status !== right.status) return false;
+  if (left.status !== "ready" || right.status !== "ready") return true;
+  return left.source === right.source &&
+    left.approvedPriceCents === right.approvedPriceCents &&
+    left.pricingListingScenarioId === right.pricingListingScenarioId;
+}
+
 export function listingTypePresentation(listingTypeId: string | null): { label: string; tone: Tone } {
   if (listingTypeId === "gold_special") return { label: "Clássico", tone: "muted" };
   if (listingTypeId === "gold_pro") return { label: "Premium", tone: "ok" };
@@ -271,6 +291,19 @@ function approvalScenario(result: PricingDecisionResult) {
   );
 }
 
+function recommendedApprovalCandidate(
+  result: PricingDecisionResult
+): MlApprovalCandidate | null {
+  const scenario = approvalScenario(result);
+  if (!scenario?.id || scenario.suggestedPrice == null) return null;
+  return {
+    status: "ready",
+    source: "recommended",
+    approvedPriceCents: Math.round(scenario.suggestedPrice * 100),
+    pricingListingScenarioId: scenario.id
+  };
+}
+
 function hasUnsafeSavedScenario(result: PricingDecisionResult) {
   if (!result.scenarios?.length || result.suggestedPrice === null || result.desiredMarginPercent === null) return false;
   const buyerShippingStatus = result.buyerFreeShipping ? "free" : "paid_by_buyer";
@@ -318,6 +351,8 @@ export function PricingDecisionTable({
     useState<Record<string, ApprovalAction>>({});
   const [approvalErrors, setApprovalErrors] =
     useState<Record<string, string>>({});
+  const [simulationApprovals, setSimulationApprovals] =
+    useState<Record<string, MlApprovalCandidate>>({});
   const visibleRows = useMemo(() => filterPricingDecisions(results, filter, query), [filter, query, results]);
 
   useEffect(() => {
@@ -328,6 +363,7 @@ export function PricingDecisionTable({
     setSelectedApprovalIds(new Set());
     setApprovalActions({});
     setApprovalErrors({});
+    setSimulationApprovals({});
   }, [approvalContext]);
 
   useEffect(() => {
@@ -348,16 +384,18 @@ export function PricingDecisionTable({
   }, [results]);
 
   async function approve(result: PricingDecisionResult) {
-    const scenario = approvalScenario(result);
-    if (!scenario?.id || scenario.suggestedPrice == null) return;
+    const candidate =
+      simulationApprovals[result.id] ??
+      recommendedApprovalCandidate(result);
+    if (!candidate || candidate.status !== "ready") return;
     await runApprovalAction(result.id, "approve", async (signal) => {
       const response = await fetch("/api/pricing/approvals", {
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({
           pricingProductResultId: result.id,
-          approvedPriceCents: Math.round(scenario.suggestedPrice! * 100),
-          pricingListingScenarioId: scenario.id
+          approvedPriceCents: candidate.approvedPriceCents,
+          pricingListingScenarioId: candidate.pricingListingScenarioId
         }),
         signal
       });
@@ -513,6 +551,9 @@ export function PricingDecisionTable({
               selectable && selectedApprovalIds.has(approval.id)
             );
             const action = approvalActions[result.id];
+            const approvalCandidate =
+              simulationApprovals[result.id] ??
+              recommendedApprovalCandidate(result);
             return (
               <div
                 key={result.id}
@@ -573,11 +614,19 @@ export function PricingDecisionTable({
                 ) : (
                   <Button
                     className="h-9 px-3"
-                    disabled={!approvalScenario(result)?.id || Boolean(action)}
+                    disabled={
+                      approvalCandidate?.status !== "ready" ||
+                      Boolean(action)
+                    }
                     onClick={() => void approve(result)}
                   >
                     {action === "approve" && <Loader2 size={15} className="animate-spin" />}
-                    {action === "approve" ? "Aprovando..." : "Aprovar preço"}
+                    {action === "approve"
+                      ? "Aprovando..."
+                      : approvalCandidate?.status === "ready" &&
+                          approvalCandidate.source === "simulated"
+                        ? "Aprovar preço simulado"
+                        : "Aprovar preço"}
                   </Button>
                 )}
               </div>
@@ -614,13 +663,39 @@ export function PricingDecisionTable({
               </tr>
             </thead>
             <tbody>
-              {visibleRows.map((row) => <DecisionDesktopRow key={row.result.id} row={row} />)}
+              {visibleRows.map((row) => (
+                <DecisionDesktopRow
+                  key={row.result.id}
+                  row={row}
+                  onSimulationApproval={(candidate) =>
+                    setSimulationApprovals((current) =>
+                      sameMlApprovalCandidate(
+                        current[row.result.id],
+                        candidate
+                      )
+                        ? current
+                        : { ...current, [row.result.id]: candidate })}
+                />
+              ))}
             </tbody>
           </table>
         </div>
 
         <div className="divide-y lg:hidden" style={{ borderColor: "var(--line)" }}>
-          {visibleRows.map((row) => <DecisionMobileRow key={row.result.id} row={row} />)}
+          {visibleRows.map((row) => (
+            <DecisionMobileRow
+              key={row.result.id}
+              row={row}
+              onSimulationApproval={(candidate) =>
+                setSimulationApprovals((current) =>
+                  sameMlApprovalCandidate(
+                    current[row.result.id],
+                    candidate
+                  )
+                    ? current
+                    : { ...current, [row.result.id]: candidate })}
+            />
+          ))}
         </div>
 
         {!visibleRows.length && (
@@ -633,7 +708,13 @@ export function PricingDecisionTable({
   );
 }
 
-function DecisionDesktopRow({ row }: { row: PricingDecisionRow }) {
+function DecisionDesktopRow({
+  row,
+  onSimulationApproval
+}: {
+  row: PricingDecisionRow;
+  onSimulationApproval: (candidate: MlApprovalCandidate) => void;
+}) {
   const [open, setOpen] = useState(false);
   const { result, decision } = row;
   return (
@@ -655,12 +736,18 @@ function DecisionDesktopRow({ row }: { row: PricingDecisionRow }) {
           </div>
         </td>
       </tr>
-      {open && <tr className="border-b" style={{ borderColor: "var(--line)" }}><td colSpan={8} className="p-0"><DecisionDetails row={row} /></td></tr>}
+      {open && <tr className="border-b" style={{ borderColor: "var(--line)" }}><td colSpan={8} className="p-0"><DecisionDetails row={row} onSimulationApproval={onSimulationApproval} /></td></tr>}
     </>
   );
 }
 
-function DecisionMobileRow({ row }: { row: PricingDecisionRow }) {
+function DecisionMobileRow({
+  row,
+  onSimulationApproval
+}: {
+  row: PricingDecisionRow;
+  onSimulationApproval: (candidate: MlApprovalCandidate) => void;
+}) {
   const [open, setOpen] = useState(false);
   const { result, decision } = row;
   return (
@@ -676,16 +763,22 @@ function DecisionMobileRow({ row }: { row: PricingDecisionRow }) {
         <Value label="Lucro líquido" value={money(decision.profit)} tone={profitTone(decision.profit)} align="right" strong />
       </div>
       <div className="mt-3 flex flex-wrap items-center gap-2"><ListingCell result={result} compact /></div>
-      {open && <DecisionDetails row={row} />}
+      {open && <DecisionDetails row={row} onSimulationApproval={onSimulationApproval} />}
     </div>
   );
 }
 
-function DecisionDetails({ row }: { row: PricingDecisionRow }) {
+function DecisionDetails({
+  row,
+  onSimulationApproval
+}: {
+  row: PricingDecisionRow;
+  onSimulationApproval: (candidate: MlApprovalCandidate) => void;
+}) {
   const { result, decision } = row;
   return (
     <div className="border-t px-4 py-4" style={{ borderColor: "var(--line)", background: "var(--panel-inset)" }}>
-      {result.error ? <p className="text-sm font-medium" style={{ color: "var(--danger)" }}>{result.error}</p> : <ProductSimulator result={result} />}
+      {result.error ? <p className="text-sm font-medium" style={{ color: "var(--danger)" }}>{result.error}</p> : <ProductSimulator result={result} onApprovalCandidate={onSimulationApproval} />}
       <div className="border-t pt-4" style={{ borderColor: "var(--line)" }}>
         <div className="mb-3 flex flex-wrap items-center gap-x-4 gap-y-2 text-sm">
           <span style={{ color: "var(--muted)" }}>Referência de mercado</span>
@@ -698,7 +791,13 @@ function DecisionDetails({ row }: { row: PricingDecisionRow }) {
   );
 }
 
-export function ProductSimulator({ result }: { result: PricingDecisionResult }) {
+export function ProductSimulator({
+  result,
+  onApprovalCandidate
+}: {
+  result: PricingDecisionResult;
+  onApprovalCandidate?: (candidate: MlApprovalCandidate) => void;
+}) {
   type SimulatorScenario = {
     listingTypeId: string;
     suggestedPrice: number | null;
@@ -850,6 +949,54 @@ export function ProductSimulator({ result }: { result: PricingDecisionResult }) 
   const selectedMetadata = selectedScenario
     ? scenarioMetadataPresentation(selectedScenario)
     : null;
+  useEffect(() => {
+    if (!onApprovalCandidate) return;
+    if (quotePresentation.status !== "ready") {
+      onApprovalCandidate({ status: quotePresentation.status });
+      return;
+    }
+    const persistedScenario = result.scenarios?.find((scenario) =>
+      scenario.id &&
+      scenario.listingTypeId === selectedType &&
+      scenario.buyerShippingStatus === (
+        effectiveFreeShipping ? "free" : "paid_by_buyer"
+      )
+    );
+    if (
+      !persistedScenario?.id ||
+      !selectedScenario ||
+      selectedScenario.quoteConfidence !== "official" ||
+      selectedScenario.suggestedPrice == null ||
+      Math.round(selectedScenario.suggestedPrice * 100) !==
+        Math.round(numericPrice * 100)
+    ) {
+      onApprovalCandidate({ status: "unavailable" });
+      return;
+    }
+    const recommended =
+      result.suggestedPrice != null &&
+      Math.round(result.suggestedPrice * 100) ===
+        Math.round(numericPrice * 100) &&
+      result.listingTypeId === selectedType &&
+      result.buyerFreeShipping === effectiveFreeShipping;
+    onApprovalCandidate({
+      status: "ready",
+      source: recommended ? "recommended" : "simulated",
+      approvedPriceCents: Math.round(numericPrice * 100),
+      pricingListingScenarioId: persistedScenario.id
+    });
+  }, [
+    effectiveFreeShipping,
+    numericPrice,
+    onApprovalCandidate,
+    quotePresentation.status,
+    result.buyerFreeShipping,
+    result.listingTypeId,
+    result.scenarios,
+    result.suggestedPrice,
+    selectedScenario,
+    selectedType
+  ]);
 
   return <div className="mb-5 border p-4" style={{ borderColor: "var(--line)" }}>
     <div className="flex flex-wrap items-center justify-between gap-2"><div><p className="font-semibold" style={{ color: "var(--ink)" }}>Simular anúncio</p><p className="mt-0.5 text-xs" style={{ color: "var(--muted)" }}>Altere uma opção para recalcular este produto.</p></div><Chip tone="muted">SKU {result.sku || "sem SKU"}</Chip></div>

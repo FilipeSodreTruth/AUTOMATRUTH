@@ -10,6 +10,10 @@ import {
   MAX_MARKETPLACE_PRICE_CENTS,
   type Marketplace
 } from "@/lib/marketplace-pricing";
+import {
+  blingPricePushLeaseCutoff,
+  isBlingPricePushLeaseActive
+} from "@/lib/bling-price-lease";
 import { prisma } from "@/lib/prisma";
 
 export type PricePushPreviewItem = {
@@ -122,6 +126,8 @@ export class BlingPricePushError extends Error {
   }
 }
 
+class PushLeaseLostError extends Error {}
+
 export async function executeBlingPricePush(
   input: ExecutePushInput
 ): Promise<PricePushResult> {
@@ -137,12 +143,15 @@ export async function executeBlingPricePush(
   if (batch.projectId !== input.projectId) {
     throw pushConflict("O lote não pertence a este projeto.");
   }
-  if (batch.status !== "preview") {
+  const now = new Date();
+  const resumingStale =
+    batch.status === "processing" &&
+    !isBlingPricePushLeaseActive(batch.updatedAt, now);
+  if (batch.status !== "preview" && !resumingStale) {
     throw pushConflict("Este lote já foi iniciado ou concluído.");
   }
 
-  const now = new Date();
-  if (batch.expiresAt.getTime() <= now.getTime()) {
+  if (batch.status === "preview" && batch.expiresAt.getTime() <= now.getTime()) {
     await prisma.blingPricePushBatch.update({
       where: { id: batch.id },
       data: { status: "expired" }
@@ -150,83 +159,94 @@ export async function executeBlingPricePush(
     throw pushConflict("A prévia expirou. Gere uma nova prévia.");
   }
 
-  if (!await pushConfigMatches(batch)) {
-    throw pushConflict(
-      "A configuração do canal mudou. Gere uma nova prévia."
-    );
-  }
-
-  const transition = await prisma.blingPricePushBatch.updateMany({
-    where: {
-      id: batch.id,
-      projectId: input.projectId,
-      status: "preview",
-      expiresAt: { gt: now }
-    },
-    data: {
-      status: "processing",
-      attemptedAt: now,
-      requestedById: input.requestedById
+  try {
+    await prisma.$transaction(async (database) => {
+      const transition = await database.blingPricePushBatch.updateMany({
+        where: resumingStale
+          ? {
+              id: batch.id,
+              projectId: input.projectId,
+              status: "processing",
+              updatedAt: { lte: blingPricePushLeaseCutoff(now) }
+            }
+          : {
+              id: batch.id,
+              projectId: input.projectId,
+              status: "preview",
+              expiresAt: { gt: now }
+            },
+        data: {
+          status: "processing",
+          attemptedAt: now,
+          requestedById: input.requestedById
+        }
+      });
+      if (transition.count !== 1) {
+        throw pushConflict("Este lote já foi iniciado ou expirou.");
+      }
+      if (!await pushConfigMatches(batch, database)) {
+        throw pushConflict(
+          "A configuração do canal mudou. Gere uma nova prévia."
+        );
+      }
+    }, { isolationLevel: "Serializable" });
+  } catch (error) {
+    if (error instanceof BlingPricePushError) throw error;
+    if (isSerializableConflict(error)) {
+      throw pushConflict(
+        "A configuração ou o lote mudou durante o envio. Tente novamente."
+      );
     }
-  });
-  if (transition.count !== 1) {
-    throw pushConflict("Este lote já foi iniciado ou expirou.");
+    throw error;
   }
 
   let results: PushResultItem[] | null = null;
   try {
-    if (!await pushConfigMatches(batch)) {
-      results = await mapWithConcurrency(batch.items, 2, (item) =>
-        completePushItem(item.id, {
-          id: item.id,
-          status: "conflict",
-          message:
-            "A configuração do canal mudou depois do início do envio.",
-          httpStatus: null,
-          globalUnavailable: false
-        }, new Date())
-      );
-      const result = await finishPushBatch(batch.id, results, new Date());
-      throw new BlingPricePushError(
-        "A configuração do canal mudou. Gere uma nova prévia.",
-        409,
-        result
-      );
-    }
-
     const storeId = parseBlingId(batch.blingStoreId);
     if (storeId === null) {
       results = await mapWithConcurrency(batch.items, 2, (item) =>
-        completePushItem(item.id, {
-          id: item.id,
-          status: "error",
-          message: "ID da loja Bling inválido.",
-          httpStatus: null,
-          globalUnavailable: false
-        }, new Date())
+        assertPushLease(batch.id, now).then(() => completePushItem(
+          batch.id,
+          now,
+          item.id,
+          {
+            id: item.id,
+            status: "error",
+            message: "ID da loja Bling inválido.",
+            httpStatus: null,
+            globalUnavailable: false
+          },
+          new Date()
+        ))
       );
     } else {
       results = await mapWithConcurrency(
         batch.items,
         2,
-        (item) => processPushItem({
-          projectId: input.projectId,
-          marketplace: batch.marketplace as Marketplace,
-          storeId,
-          item
-        }).catch((error: unknown) =>
-          completePushItem(item.id, {
-            id: item.id,
-            status: "error",
-            message: errorMessage(
-              error,
-              "Erro inesperado ao processar o item."
-            ),
-            httpStatus: externalDetails(error).httpStatus,
-            globalUnavailable:
-              externalDetails(error).globalUnavailable
-          }, new Date())
-        )
+        async (item) => {
+          await assertPushLease(batch.id, now);
+          return processPushItem({
+            projectId: input.projectId,
+            marketplace: batch.marketplace as Marketplace,
+            storeId,
+            batchId: batch.id,
+            leaseToken: now,
+            item
+          }).catch((error: unknown) => {
+            if (error instanceof PushLeaseLostError) throw error;
+            return completePushItem(batch.id, now, item.id, {
+              id: item.id,
+              status: "error",
+              message: errorMessage(
+                error,
+                "Erro inesperado ao processar o item."
+              ),
+              httpStatus: externalDetails(error).httpStatus,
+              globalUnavailable:
+                externalDetails(error).globalUnavailable
+            }, new Date());
+          });
+        }
       );
     }
 
@@ -234,7 +254,8 @@ export async function executeBlingPricePush(
       const result = await finishPersistenceFailureBatch(
         batch.id,
         results,
-        new Date()
+        new Date(),
+        now
       );
       throw new BlingPricePushError(
         "O lote foi processado, mas sua auditoria não pôde ser concluída.",
@@ -242,7 +263,7 @@ export async function executeBlingPricePush(
         result
       );
     }
-    const result = await finishPushBatch(batch.id, results, new Date());
+    const result = await finishPushBatch(batch.id, results, new Date(), now);
     const externalOutage =
       results.length > 0 &&
       results.every((item) =>
@@ -258,6 +279,11 @@ export async function executeBlingPricePush(
     return result;
   } catch (error) {
     if (error instanceof BlingPricePushError) throw error;
+    if (error instanceof PushLeaseLostError) {
+      throw pushConflict(
+        "O lease deste envio foi perdido. Nenhuma nova escrita foi iniciada."
+      );
+    }
     const recovery = results ??
       batch.items.map((item) => ({
         id: item.id,
@@ -270,7 +296,7 @@ export async function executeBlingPricePush(
         persistenceError: null
       }));
     const result = buildPushResult(batch.id, "failed", recovery);
-    await bestEffortFailBatch(batch.id, recovery, new Date());
+    await bestEffortFailBatch(batch.id, recovery, new Date(), now);
     throw new BlingPricePushError(
       "Não foi possível concluir a auditoria do lote.",
       503,
@@ -784,6 +810,8 @@ async function processPushItem(input: {
   projectId: string;
   marketplace: Marketplace;
   storeId: number;
+  batchId: string;
+  leaseToken: Date;
   item: {
     id: string;
     parentProductReviewId: string | null;
@@ -798,6 +826,17 @@ async function processPushItem(input: {
 }): Promise<PushResultItem> {
   const { item } = input;
   const attemptedAt = new Date();
+  const complete = (
+    result: Omit<PushResultItem, "persistenceError">,
+    confirmedAt: Date | null = null
+  ) => completePushItem(
+    input.batchId,
+    input.leaseToken,
+    item.id,
+    result,
+    attemptedAt,
+    confirmedAt
+  );
   if (item.status === "sent") {
     return {
       id: item.id,
@@ -811,13 +850,13 @@ async function processPushItem(input: {
 
   const productId = parseBlingId(item.blingProductId);
   if (!item.parentProductReviewId || productId === null) {
-    return completePushItem(item.id, {
+    return complete({
       id: item.id,
       status: "missing_link",
       message: "Produto sem ID válido para publicação no Bling.",
       httpStatus: null,
       globalUnavailable: false
-    }, attemptedAt);
+    });
   }
 
   try {
@@ -832,13 +871,13 @@ async function processPushItem(input: {
       select: { id: true }
     });
     if (!approval) {
-      return completePushItem(item.id, {
+      return complete({
         id: item.id,
         status: "error",
         message: "Aprovação ausente ou revogada.",
         httpStatus: null,
         globalUnavailable: false
-      }, attemptedAt);
+      });
     }
     const state = await loadApprovalState(approval.id);
     if (
@@ -849,7 +888,7 @@ async function processPushItem(input: {
       state.approval.approvedPriceCents !== item.newPriceCents ||
       state.approval.status !== "approved"
     ) {
-      return completePushItem(item.id, {
+      return complete({
         id: item.id,
         status: "error",
         message: state.status === "stale"
@@ -857,16 +896,16 @@ async function processPushItem(input: {
           : "A aprovação não é mais válida para este item.",
         httpStatus: null,
         globalUnavailable: false
-      }, attemptedAt);
+      });
     }
   } catch (error) {
-    return completePushItem(item.id, {
+    return complete({
       id: item.id,
       status: "error",
       message: errorMessage(error, "Não foi possível validar a aprovação."),
       httpStatus: null,
       globalUnavailable: false
-    }, attemptedAt);
+    });
   }
 
   let lookup;
@@ -877,8 +916,9 @@ async function processPushItem(input: {
       input.storeId
     );
   } catch (error) {
+    await assertPushLease(input.batchId, input.leaseToken);
     const details = externalDetails(error);
-    return completePushItem(item.id, {
+    return complete({
       id: item.id,
       status: "error",
       message: errorMessage(
@@ -887,26 +927,27 @@ async function processPushItem(input: {
       ),
       httpStatus: details.httpStatus,
       globalUnavailable: details.globalUnavailable
-    }, attemptedAt);
+    });
   }
 
+  await assertPushLease(input.batchId, input.leaseToken);
   if (lookup.status === "missing") {
-    return completePushItem(item.id, {
+    return complete({
       id: item.id,
       status: "missing_link",
       message: "Vínculo produto-loja não encontrado no Bling.",
       httpStatus: null,
       globalUnavailable: false
-    }, attemptedAt);
+    });
   }
   if (lookup.status === "ambiguous") {
-    return completePushItem(item.id, {
+    return complete({
       id: item.id,
       status: "error",
       message: "Mais de um vínculo produto-loja encontrado no Bling.",
       httpStatus: null,
       globalUnavailable: false
-    }, attemptedAt);
+    });
   }
 
   const currentPriceCents = toCents(lookup.binding.preco);
@@ -914,100 +955,119 @@ async function processPushItem(input: {
     lookup.binding.precoPromocional
   );
   if (lookup.binding.id !== item.blingProductStoreId) {
-    return completePushItem(item.id, {
+    return complete({
       id: item.id,
       status: "conflict",
       message: "O vínculo no Bling mudou desde a prévia.",
       httpStatus: null,
       globalUnavailable: false
-    }, attemptedAt);
+    });
   }
   if (
     currentPriceCents === item.newPriceCents &&
     currentPromotionalPriceCents === 0
   ) {
-    return completePushItem(item.id, {
+    return complete({
       id: item.id,
       status: "already_updated",
       message: null,
       httpStatus: null,
       globalUnavailable: false
-    }, attemptedAt, new Date());
+    }, new Date());
   }
   if (
     currentPriceCents !== item.oldPriceCents ||
     currentPromotionalPriceCents !== item.oldPromotionalPriceCents
   ) {
-    return completePushItem(item.id, {
+    return complete({
       id: item.id,
       status: "conflict",
       message: "O preço no Bling mudou desde a prévia.",
       httpStatus: null,
       globalUnavailable: false
-    }, attemptedAt);
+    });
   }
 
+  await assertPushLease(input.batchId, input.leaseToken);
   try {
     const updated = await updateBlingProductStorePrice({
       projectId: input.projectId,
       binding: lookup.binding,
       approvedPriceCents: item.newPriceCents
     });
-    return completePushItem(item.id, {
+    return complete({
       id: item.id,
       status: "sent",
       message: null,
       httpStatus: updated.httpStatus ?? null,
       globalUnavailable: false
-    }, attemptedAt, new Date());
+    }, new Date());
   } catch (error) {
+    if (error instanceof PushLeaseLostError) throw error;
     const details = externalDetails(error);
-    return completePushItem(item.id, {
+    return complete({
       id: item.id,
       status: "error",
       message: errorMessage(error, "Erro ao atualizar preço no Bling."),
       httpStatus: details.httpStatus,
       globalUnavailable: details.globalUnavailable
-    }, attemptedAt);
+    });
   }
 }
 
 async function completePushItem(
+  batchId: string,
+  leaseToken: Date,
   id: string,
   result: Omit<PushResultItem, "persistenceError">,
   attemptedAt: Date,
   confirmedAt: Date | null = null
 ): Promise<PushResultItem> {
-  try {
-    await prisma.blingPricePushItem.update({
-      where: { id },
-      data: {
-        status: result.status,
-        newPromotionalPriceCents: 0,
-        httpStatus: result.httpStatus,
-        errorMessage: result.message,
-        attemptedAt,
-        confirmedAt
+  const persist = (data: Record<string, unknown>) =>
+    prisma.$transaction(async (database) => {
+      const lease = await database.blingPricePushBatch.updateMany({
+        where: {
+          id: batchId,
+          status: "processing",
+          attemptedAt: leaseToken
+        },
+        data: { attemptedAt: leaseToken }
+      });
+      if (lease.count !== 1) {
+        throw new PushLeaseLostError("Lease de publicação perdido.");
       }
+      await database.blingPricePushItem.update({
+        where: { id },
+        data
+      });
+    }, { isolationLevel: "Serializable" });
+
+  try {
+    await persist({
+      status: result.status,
+      newPromotionalPriceCents: 0,
+      httpStatus: result.httpStatus,
+      errorMessage: result.message,
+      attemptedAt,
+      confirmedAt
     });
     return { ...result, persistenceError: null };
   } catch (error) {
+    if (error instanceof PushLeaseLostError) throw error;
     const auditMessage = result.status === "sent"
       ? "Atualização confirmada no Bling, mas houve falha ao persistir a auditoria original do item."
       : `Resultado ${result.status} obtido, mas houve falha ao persistir a auditoria original do item.`;
     try {
-      await prisma.blingPricePushItem.update({
-        where: { id },
-        data: {
-          status: "error",
-          newPromotionalPriceCents: 0,
-          httpStatus: result.httpStatus,
-          errorMessage: auditMessage,
-          attemptedAt,
-          confirmedAt
-        }
+      await persist({
+        status: "error",
+        newPromotionalPriceCents: 0,
+        httpStatus: result.httpStatus,
+        errorMessage: auditMessage,
+        attemptedAt,
+        confirmedAt
       });
-    } catch {
+    } catch (fallbackError) {
+      if (fallbackError instanceof PushLeaseLostError) throw fallbackError;
       // O batch será finalizado sem success e continuará bloqueando reenvio.
     }
     return {
@@ -1025,8 +1085,11 @@ async function pushConfigMatches(batch: {
   blingStoreId: string;
   blingStoreName: string | null;
   previewedAt: Date;
-}): Promise<boolean> {
-  const config = await prisma.projectMarketplaceConfig.findUnique({
+}, database: Pick<
+  Prisma.TransactionClient,
+  "projectMarketplaceConfig"
+> = prisma): Promise<boolean> {
+  const config = await database.projectMarketplaceConfig.findUnique({
     where: {
       projectId_marketplace: {
         projectId: batch.projectId,
@@ -1048,7 +1111,8 @@ async function pushConfigMatches(batch: {
 async function finishPushBatch(
   batchId: string,
   results: PushResultItem[],
-  confirmedAt: Date
+  confirmedAt: Date,
+  leaseToken: Date
 ): Promise<PricePushResult> {
   const successItems = results.filter((item) =>
     item.status === "sent" || item.status === "already_updated"
@@ -1061,7 +1125,11 @@ async function finishPushBatch(
         ? "partial"
         : "failed";
   await prisma.blingPricePushBatch.update({
-    where: { id: batchId },
+    where: {
+      id: batchId,
+      status: "processing",
+      attemptedAt: leaseToken
+    },
     data: {
       status,
       successItems,
@@ -1072,10 +1140,28 @@ async function finishPushBatch(
   return buildPushResult(batchId, status, results);
 }
 
+async function assertPushLease(
+  batchId: string,
+  leaseToken: Date
+): Promise<void> {
+  const heartbeat = await prisma.blingPricePushBatch.updateMany({
+    where: {
+      id: batchId,
+      status: "processing",
+      attemptedAt: leaseToken
+    },
+    data: { attemptedAt: leaseToken }
+  });
+  if (heartbeat.count !== 1) {
+    throw new PushLeaseLostError("Lease de publicação perdido.");
+  }
+}
+
 async function finishPersistenceFailureBatch(
   batchId: string,
   results: PushResultItem[],
-  confirmedAt: Date
+  confirmedAt: Date,
+  leaseToken: Date
 ): Promise<PricePushResult> {
   const durableSuccessItems = results.filter((item) =>
     item.persistenceError === null &&
@@ -1085,7 +1171,11 @@ async function finishPersistenceFailureBatch(
   const status: PricePushResult["status"] =
     durableSuccessItems > 0 ? "partial" : "failed";
   await prisma.blingPricePushBatch.update({
-    where: { id: batchId },
+    where: {
+      id: batchId,
+      status: "processing",
+      attemptedAt: leaseToken
+    },
     data: {
       status,
       successItems: durableSuccessItems,
@@ -1127,14 +1217,19 @@ function buildPushResult(
 async function bestEffortFailBatch(
   batchId: string,
   results: PushResultItem[],
-  confirmedAt: Date
+  confirmedAt: Date,
+  leaseToken: Date
 ): Promise<void> {
   const successItems = results.filter((item) =>
     item.status === "sent" || item.status === "already_updated"
   ).length;
   try {
     await prisma.blingPricePushBatch.update({
-      where: { id: batchId },
+      where: {
+        id: batchId,
+        status: "processing",
+        attemptedAt: leaseToken
+      },
       data: {
         status: "failed",
         successItems,

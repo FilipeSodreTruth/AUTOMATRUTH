@@ -194,6 +194,9 @@ export type BlingFetchOptions = {
   query?: Record<string, string | number | boolean | undefined | null>;
   body?: unknown;
   headers?: Record<string, string>;
+  retry?: boolean;
+  timeoutMs?: number;
+  auditPayload?: unknown;
 };
 
 export async function blingFetch<T = any>(path: string, options: BlingFetchOptions, projectId: string): Promise<BlingResponse<T>> {
@@ -205,7 +208,11 @@ export async function blingFetch<T = any>(path: string, options: BlingFetchOptio
   }
 
   let lastResponse: BlingResponse<T> = { ok: false, status: 0, body: {} as T };
-  for (let attempt = 0; attempt <= MAX_RETRIES; attempt++) {
+  const maxRetries = options.retry === false ? 0 : MAX_RETRIES;
+  const auditPayload = options.auditPayload === undefined
+    ? options.body ?? null
+    : options.auditPayload;
+  for (let attempt = 0; attempt <= maxRetries; attempt++) {
     const headers: Record<string, string> = {
       accept: "application/json",
       authorization: `Bearer ${await getBlingAccessToken(projectId)}`,
@@ -219,14 +226,27 @@ export async function blingFetch<T = any>(path: string, options: BlingFetchOptio
 
     let response: Response;
     try {
-      response = await fetch(url.toString(), { method: options.method || "GET", headers, body: payload });
+      response = await fetch(url.toString(), {
+        method: options.method || "GET",
+        headers,
+        body: payload,
+        signal: AbortSignal.timeout(options.timeoutMs ?? 30_000)
+      });
     } catch (error) {
-      if (attempt < MAX_RETRIES) {
+      if (attempt < maxRetries) {
         await sleep(backoffMs(attempt));
         continue;
       }
       const message = error instanceof Error ? error.message : "Erro de rede";
-      await logBlingCall("bling_api", url.toString(), null, null, "error", null, message);
+      await logBlingCall(
+        "bling_api",
+        url.toString(),
+        auditPayload,
+        null,
+        "error",
+        null,
+        message
+      );
       return { ok: false, status: 0, body: { error: message } as T };
     }
 
@@ -235,14 +255,14 @@ export async function blingFetch<T = any>(path: string, options: BlingFetchOptio
     lastResponse = { ok: response.ok, status: response.status, body };
 
     if (response.status === 429 || response.status >= 500) {
-      if (attempt < MAX_RETRIES) {
+      if (attempt < maxRetries) {
         const retryAfter = Number(response.headers.get("retry-after"));
         await sleep(Number.isFinite(retryAfter) && retryAfter > 0 ? retryAfter * 1000 : backoffMs(attempt));
         continue;
       }
     }
 
-    await logBlingCall("bling_api", url.toString(), options.body ?? null, response.ok ? null : body, response.ok ? "success" : "error", response.status);
+    await logBlingCall("bling_api", url.toString(), auditPayload, response.ok ? null : body, response.ok ? "success" : "error", response.status);
     return lastResponse;
   }
   return lastResponse;

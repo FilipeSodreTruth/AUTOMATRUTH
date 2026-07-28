@@ -59,7 +59,22 @@ export async function POST(request: Request) {
         mode: "strict-approval",
         authorizeProject: (project) => canAccessProject(user, project)
       });
-      approval = await persistApproval(prisma, snapshot, user.id);
+      approval = await prisma.$transaction(async (database) => {
+        const current = await deriveMarketplaceApprovalSnapshot({
+          ...body,
+          mode: "strict-approval",
+          database,
+          authorizeProject: (project) => canAccessProject(user, project),
+          authoritativeCalculation: snapshot.calculation
+        });
+        if (current.sourceHash !== snapshot.sourceHash) {
+          throw new MarketplaceApprovalError(
+            "Os dados mudaram durante a cotação. Tente novamente.",
+            409
+          );
+        }
+        return persistApproval(database, current, user.id);
+      }, { isolationLevel: "Serializable" });
     }
     return NextResponse.json({ ok: true, approval });
   } catch (error) {

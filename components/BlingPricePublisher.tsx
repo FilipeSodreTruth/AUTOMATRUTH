@@ -207,6 +207,7 @@ export function BlingPricePublisher({
       );
       const data = await readJson(response);
       if (!response.ok || !data?.ok || !isPreview(data.preview)) {
+        if (isCurrent()) router.refresh();
         if (response.status === 409) {
           throw new Error("Os dados mudaram. Refaça a prévia antes de enviar.");
         }
