@@ -1,6 +1,6 @@
 "use client";
 
-import { Loader2, Search } from "lucide-react";
+import { Search } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 
@@ -11,14 +11,14 @@ import {
 import type { PricingCompetitorSetData } from "@/components/PricingCompetitorSetPanel";
 import type { PricingCompetitorProductSummary } from "@/components/PricingCompetitorSetQueue";
 import {
-  ProductSimulator,
   MarketplaceApproval,
   type MlApprovalCandidate,
   type PricingDecisionResult
 } from "@/components/PricingDecisionTable";
+import { MlPricingReviewPanel } from "@/components/pricing/MlPricingReviewPanel";
 import { PricingProductList } from "@/components/pricing/PricingProductList";
 import { Panel } from "@/components/hud";
-import { Button, Input } from "@/components/ui";
+import { Input } from "@/components/ui";
 import type { MlPricingCategoryStatus } from "@/lib/ml-pricing-category";
 import { isConfirmedMlPricingCategory } from "@/lib/ml-pricing-category";
 import { toPricingDecision } from "@/lib/pricing-decision-view";
@@ -146,6 +146,8 @@ export function PricingWorkspace({
   competitorProducts
 }: PricingWorkspaceProps) {
   const router = useRouter();
+  const [workspaceResults, setWorkspaceResults] =
+    useState<PricingWorkspaceResult[]>(results);
   const [selectedResultId, setSelectedResultId] = useState<string | null>(null);
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState<PricingWorkspaceFilter>("pending");
@@ -177,8 +179,8 @@ export function PricingWorkspace({
   const approvalTokenRef = useRef(0);
 
   const visibleResults = useMemo(
-    () => filterWorkspaceResults(results, filter, query, approvals),
-    [approvals, filter, query, results]
+    () => filterWorkspaceResults(workspaceResults, filter, query, approvals),
+    [approvals, filter, query, workspaceResults]
   );
   const selectedResult = visibleResults.find(
     (result) => result.id === selectedResultId
@@ -196,6 +198,7 @@ export function PricingWorkspace({
   }, [visibleResults]);
 
   useEffect(() => {
+    setWorkspaceResults(results);
     for (const operation of approvalOperationsRef.current.values()) {
       operation.controller.abort();
     }
@@ -335,7 +338,7 @@ export function PricingWorkspace({
   }
 
   const publisherSelections = useMemo(
-    () => results.flatMap((result): BlingPublisherSelection[] => {
+    () => workspaceResults.flatMap((result): BlingPublisherSelection[] => {
       const approval = approvals[result.id];
       if (
         !result.productReviewId ||
@@ -349,8 +352,10 @@ export function PricingWorkspace({
         productReviewId: result.productReviewId
       }];
     }),
-    [approvals, results, selectedApprovalIds]
+    [approvals, selectedApprovalIds, workspaceResults]
   );
+  const approvedCount = Object.values(approvals)
+    .filter((approval) => approval.status === "approved").length;
 
   const selectedApproval = selectedResult
     ? approvals[selectedResult.id]
@@ -415,119 +420,58 @@ export function PricingWorkspace({
         </Panel>
 
         {selectedResult ? (
-          <Panel
-            variant="flat"
-            className="min-w-0 p-4"
-            aria-label={`Revisão de ${selectedResult.productName}`}
-          >
-            <div className="flex flex-wrap items-start justify-between gap-3">
-              <div>
-                <h3 className="font-semibold" style={{ color: "var(--ink)" }}>
-                  {selectedResult.productName}
-                </h3>
-                <p className="mt-1 text-xs" style={{ color: "var(--muted)" }}>
-                  {selectedResult.sku ? `SKU ${selectedResult.sku}` : "Sem SKU"}
-                </p>
-              </div>
-              <div className="flex gap-2">
-                <Button
-                  variant="secondary"
-                  className="h-9 px-3"
-                  disabled={selectedIndex <= 0}
-                  onClick={() => setSelectedResultId(
-                    visibleResults[selectedIndex - 1]?.id ?? selectedResult.id
-                  )}
-                >
-                  Anterior
-                </Button>
-                <Button
-                  variant="secondary"
-                  className="h-9 px-3"
-                  disabled={selectedIndex >= visibleResults.length - 1}
-                  onClick={() => setSelectedResultId(
-                    visibleResults[selectedIndex + 1]?.id ?? selectedResult.id
-                  )}
-                >
-                  Próximo
-                </Button>
-              </div>
-            </div>
-
-            <div className="mt-4">
-              <ProductSimulator
-                key={selectedResult.id}
-                result={selectedResult}
-                onApprovalCandidate={(candidate) =>
-                  setSimulationApprovals((current) =>
-                    sameApprovalCandidate(
-                      current[selectedResult.id],
-                      candidate
-                    )
-                      ? current
-                      : {
-                          ...current,
-                          [selectedResult.id]: candidate
-                        })}
-              />
-            </div>
-
-            <div className="flex flex-wrap items-center gap-3 border-t pt-4" style={{ borderColor: "var(--line)" }}>
-              <input
-                type="checkbox"
-                aria-label={`Selecionar aprovação de ${selectedResult.productName}`}
-                checked={Boolean(
-                  selectedApproved &&
-                  selectedApprovalIds.has(selectedApproval.id)
-                )}
-                disabled={!selectedApproved}
-                onChange={() => {
-                  if (!selectedApproval || selectedApproval.status !== "approved") return;
-                  setSelectedApprovalIds((current) => {
-                    const next = new Set(current);
-                    if (next.has(selectedApproval.id)) next.delete(selectedApproval.id);
-                    else next.add(selectedApproval.id);
-                    return next;
-                  });
-                }}
-              />
-              <p className="min-w-48 flex-1 text-sm" style={{ color: "var(--muted)" }}>
-                {selectedApproved ? "Aprovado" : "Aguardando aprovação"}
-              </p>
-              {selectedApproved ? (
-                <Button
-                  variant="secondary"
-                  className="h-9 px-3"
-                  disabled={Boolean(selectedAction)}
-                  onClick={() => void revoke(selectedResult.id, selectedApproval)}
-                >
-                  {selectedAction === "revoke" && <Loader2 size={15} className="animate-spin" />}
-                  {selectedAction === "revoke" ? "Retirando..." : "Retirar aprovação"}
-                </Button>
-              ) : (
-                <Button
-                  className="h-9 px-3"
-                  disabled={
-                    selectedCandidate?.status !== "ready" ||
-                    Boolean(selectedAction)
-                  }
-                  onClick={() => void approve(selectedResult)}
-                >
-                  {selectedAction === "approve" && <Loader2 size={15} className="animate-spin" />}
-                  {selectedAction === "approve"
-                    ? "Aprovando..."
-                    : selectedCandidate?.status === "ready" &&
-                        selectedCandidate.source === "simulated"
-                      ? "Aprovar preço simulado"
-                      : "Aprovar preço"}
-                </Button>
+          <Panel variant="flat" className="min-w-0 p-4">
+            <MlPricingReviewPanel
+              result={selectedResult}
+              competitorSet={
+                competitorSets[selectedResult.productReviewId ?? ""] ??
+                emptyCompetitorSet(selectedResult)
+              }
+              approval={selectedApproval}
+              approvalCandidate={selectedCandidate}
+              approvalSelected={Boolean(
+                selectedApproved &&
+                selectedApprovalIds.has(selectedApproval.id)
               )}
-            </div>
-            {approvalErrors[selectedResult.id] && (
-              <p className="mt-2 text-xs text-[color:var(--danger)]" role="alert">
-                {approvalErrors[selectedResult.id]}
-              </p>
-            )}
-            {competitorSets[selectedResult.productReviewId ?? ""] && null}
+              approvalAction={selectedAction}
+              approvalError={approvalErrors[selectedResult.id]}
+              hasPrevious={selectedIndex > 0}
+              hasNext={selectedIndex < visibleResults.length - 1}
+              onResultUpdated={(next) =>
+                setWorkspaceResults((current) => current.map((result) =>
+                  result.id === next.id ? next : result))}
+              onCompetitorSetChange={(next) =>
+                setCompetitorSets((current) => ({
+                  ...current,
+                  [next.rootProductId]: next
+                }))}
+              onApprovalCandidate={(candidate) =>
+                setSimulationApprovals((current) =>
+                  sameApprovalCandidate(current[selectedResult.id], candidate)
+                    ? current
+                    : { ...current, [selectedResult.id]: candidate })}
+              onToggleApprovalSelection={() => {
+                if (!selectedApproval || selectedApproval.status !== "approved") return;
+                setSelectedApprovalIds((current) => {
+                  const next = new Set(current);
+                  if (next.has(selectedApproval.id)) next.delete(selectedApproval.id);
+                  else next.add(selectedApproval.id);
+                  return next;
+                });
+              }}
+              onPrevious={() => setSelectedResultId(
+                visibleResults[selectedIndex - 1]?.id ?? selectedResult.id
+              )}
+              onNext={() => setSelectedResultId(
+                visibleResults[selectedIndex + 1]?.id ?? selectedResult.id
+              )}
+              onApprove={() => void approve(selectedResult)}
+              onRevoke={() => {
+                if (selectedApproval) {
+                  void revoke(selectedResult.id, selectedApproval);
+                }
+              }}
+            />
           </Panel>
         ) : (
           <Panel variant="flat" className="p-8 text-center text-sm" style={{ color: "var(--muted)" }}>
@@ -542,9 +486,27 @@ export function PricingWorkspace({
         selections={publisherSelections}
         configuredStoreId={configuredStoreId}
         contextToken={runId}
+        presentation="sticky-bar"
+        approvedCount={approvedCount}
         onRetainSelections={(approvalIds) =>
           setSelectedApprovalIds(new Set(approvalIds))}
       />
     </section>
   );
+}
+
+function emptyCompetitorSet(
+  result: PricingWorkspaceResult
+): PricingCompetitorSetData {
+  return {
+    rootProductId: result.productReviewId ?? result.id,
+    rootProductName: result.productName,
+    status: "needs_review",
+    lastRefreshedAt: null,
+    version: null,
+    hasSuccessfulRefresh: false,
+    activeCount: 0,
+    capturedAverage: null,
+    selections: []
+  };
 }

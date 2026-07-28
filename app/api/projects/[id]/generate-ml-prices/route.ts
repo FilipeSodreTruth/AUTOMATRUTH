@@ -47,6 +47,8 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
   const config = await request.json().catch(() => ({}));
   const marginPercent = Number(config.marginPercent) || 20;
   const taxPercent = Number(config.taxPercent) || 0;
+  const extraPercent = Number(config.extraPercent) || 0;
+  const extraFixedFee = Number(config.extraFixedFee) || 0;
   const sellerReputation = parseUiSellerReputation(config.reputation);
 
   // Produtos do projeto (sem variacoes - precifica o pai; sem proibidos).
@@ -125,6 +127,8 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
           "Peso (g)": weightKg != null ? Math.round(weightKg * 1000) : (config.defaultWeightG ?? ""),
           "Margem desejada %": marginPercent,
           "Imposto %": taxPercent,
+          "Taxa extra %": extraPercent,
+          "Taxa extra fixa": extraFixedFee,
           "Reputação vendedor": sellerReputation,
           "Tipo de Anúncio": selectedListingTypeId === "gold_pro" ? "Premium" : "Classico",
           "Frete grátis": "automatic",
@@ -164,8 +168,8 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
               cost,
               desiredMarginPercent: marginPercent,
               taxPercent,
-              extraPercent: parseBrazilianNumber(raw["Taxa extra %"] as any) ?? 0,
-              extraFixedFee: parseBrazilianNumber(raw["Taxa extra fixa"] as any) ?? 0,
+              extraPercent,
+              extraFixedFee,
               dimensions,
               sellerReputation,
               selectedListingTypeId

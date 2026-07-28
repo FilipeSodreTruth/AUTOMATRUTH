@@ -1,7 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { readFileSync } from "node:fs";
-import path from "node:path";
-import React from "react";
+import React, { type ReactNode } from "react";
 
 vi.mock("@/lib/session", () => ({
   getSessionUser: vi.fn(),
@@ -10,19 +8,32 @@ vi.mock("@/lib/session", () => ({
 vi.mock("@/lib/project-context", () => ({ getCurrentProject: vi.fn() }));
 vi.mock("next/navigation", () => ({ redirect: vi.fn() }));
 
-const { pricingRunFindFirst, productReviewFindMany } = vi.hoisted(() => ({
+const {
+  pricingRunFindFirst,
+  productReviewFindMany,
+  productReviewGroupBy
+} = vi.hoisted(() => ({
   pricingRunFindFirst: vi.fn(),
-  productReviewFindMany: vi.fn()
+  productReviewFindMany: vi.fn(),
+  productReviewGroupBy: vi.fn()
 }));
 
 vi.mock("@/lib/prisma", () => ({
   prisma: {
     pricingRun: { findFirst: pricingRunFindFirst },
-    productReview: { findMany: productReviewFindMany }
+    productReview: {
+      findMany: productReviewFindMany,
+      groupBy: productReviewGroupBy
+    }
   }
 }));
 
 import PricingPage from "@/app/precificacao/page";
+import { MlPricingPanel } from "@/components/MlPricingPanel";
+import { PricingCompetitorSetQueue } from "@/components/PricingCompetitorSetQueue";
+import { PricingExtensionInstall } from "@/components/PricingExtensionInstall";
+import { PricingImportForm } from "@/components/PricingImportForm";
+import { PricingWorkspace } from "@/components/pricing/PricingWorkspace";
 import { getCurrentProject } from "@/lib/project-context";
 import { toCompetitorSummary } from "@/lib/pricing-competitor-view";
 import { getSessionUser } from "@/lib/session";
@@ -39,28 +50,38 @@ beforeEach(() => {
   vi.mocked(getCurrentProject).mockResolvedValue({ id: "project-1" } as any);
   pricingRunFindFirst.mockResolvedValue(null);
   productReviewFindMany.mockResolvedValue([]);
+  productReviewGroupBy.mockResolvedValue([]);
 });
 
 describe("fila de concorrentes da pagina de precificacao", () => {
-  it("compoe a area de regras antes da tabela de decisao", () => {
-    const source = readFileSync(path.join(process.cwd(), "app/precificacao/page.tsx"), "utf8");
+  it("compoe as regras antes do workspace unico", async () => {
+    pricingRunFindFirst.mockResolvedValue(latestRun());
+    const page = await PricingPage({ searchParams: Promise.resolve({}) });
+    const order = componentOrder(page);
 
-    expect(source.indexOf("<MlPricingPanel")).toBeLessThan(source.indexOf("<PricingDecisionTable"));
+    expect(order.indexOf(MlPricingPanel)).toBeLessThan(
+      order.indexOf(PricingWorkspace)
+    );
   });
 
-  it("mantem importacao avulsa fechada no projeto e concorrentes apos a tabela", () => {
-    const source = readFileSync(path.join(process.cwd(), "app/precificacao/page.tsx"), "utf8");
+  it("mantem importacao avulsa depois do workspace sem fila vertical", async () => {
+    pricingRunFindFirst.mockResolvedValue(latestRun());
+    const page = await PricingPage({ searchParams: Promise.resolve({}) });
+    const order = componentOrder(page);
 
-    expect(source).toContain("<details");
-    expect(source.indexOf("<PricingDecisionTable")).toBeLessThan(source.indexOf("<PricingCompetitorSetQueue"));
-    expect(source.indexOf("<PricingCompetitorSetQueue")).toBeLessThan(source.indexOf("<PricingImportForm"));
+    expect(order.indexOf(PricingWorkspace)).toBeLessThan(
+      order.indexOf(PricingImportForm)
+    );
+    expect(order).not.toContain(PricingCompetitorSetQueue);
   });
 
-  it("exibe o acesso de instalacao da extensao apenas com projeto aberto", () => {
-    const source = readFileSync(path.join(process.cwd(), "app/precificacao/page.tsx"), "utf8");
+  it("exibe o acesso de instalacao da extensao apenas com projeto aberto", async () => {
+    const withProject = await PricingPage({ searchParams: Promise.resolve({}) });
+    expect(componentOrder(withProject)).toContain(PricingExtensionInstall);
 
-    expect(source).toContain('import { PricingExtensionInstall } from "@/components/PricingExtensionInstall"');
-    expect(source).toContain("{currentProject && <PricingExtensionInstall />}");
+    vi.mocked(getCurrentProject).mockResolvedValue(null);
+    const withoutProject = await PricingPage({ searchParams: Promise.resolve({}) });
+    expect(componentOrder(withoutProject)).not.toContain(PricingExtensionInstall);
   });
 
   it("consulta pais explicitos e relationType nulo, excluindo somente variation", async () => {
@@ -130,3 +151,25 @@ describe("fila de concorrentes da pagina de precificacao", () => {
     expect(summary.competitorSet.hasSuccessfulRefresh).toBe(true);
   });
 });
+
+function latestRun() {
+  return {
+    id: "run-1",
+    name: "Rodada ML",
+    createdAt: new Date("2026-07-28T12:00:00.000Z"),
+    totalRows: 0,
+    okRows: 0,
+    errorRows: 0,
+    sellerType: null,
+    results: []
+  };
+}
+
+function componentOrder(node: ReactNode): unknown[] {
+  if (!React.isValidElement(node)) return [];
+  const props = node.props as { children?: ReactNode };
+  return [
+    node.type,
+    ...React.Children.toArray(props.children).flatMap(componentOrder)
+  ];
+}

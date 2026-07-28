@@ -9,6 +9,8 @@ export function MlPricingPanel({ projectId }: { projectId: string }) {
   const router = useRouter();
   const [marginPercent, setMarginPercent] = useState("20");
   const [taxPercent, setTaxPercent] = useState("0");
+  const [extraPercent, setExtraPercent] = useState("0");
+  const [extraFixedFee, setExtraFixedFee] = useState("0");
   const [reputation, setReputation] = useState("verde");
   const [loading, setLoading] = useState(false);
   const [message, setMessage] = useState("");
@@ -20,7 +22,13 @@ export function MlPricingPanel({ projectId }: { projectId: string }) {
       const response = await fetch(`/api/projects/${projectId}/generate-ml-prices`, {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ marginPercent: Number(marginPercent), taxPercent: Number(taxPercent), reputation })
+        body: JSON.stringify({
+          marginPercent: inputNumber(marginPercent),
+          taxPercent: inputNumber(taxPercent),
+          extraPercent: inputNumber(extraPercent),
+          extraFixedFee: inputNumber(extraFixedFee),
+          reputation
+        })
       });
       const data = await response.json().catch(() => ({}));
       if (!response.ok || !data.ok) throw new Error(data.error || "Falha ao gerar precos.");
@@ -50,7 +58,15 @@ export function MlPricingPanel({ projectId }: { projectId: string }) {
           <Input className="mt-1 h-9 w-24 tabular-nums" value={taxPercent} onChange={(e) => setTaxPercent(e.target.value)} inputMode="decimal" />
         </label>
         <label className="text-xs font-medium" style={{ color: "var(--muted)" }}>
-          Reputacao
+          Encargo extra %
+          <Input className="mt-1 h-9 w-28 tabular-nums" value={extraPercent} onChange={(e) => setExtraPercent(e.target.value)} inputMode="decimal" />
+        </label>
+        <label className="text-xs font-medium" style={{ color: "var(--muted)" }}>
+          Encargo extra R$
+          <Input className="mt-1 h-9 w-28 tabular-nums" value={extraFixedFee} onChange={(e) => setExtraFixedFee(e.target.value)} inputMode="decimal" />
+        </label>
+        <label className="text-xs font-medium" style={{ color: "var(--muted)" }}>
+          Reputação
           <Select className="mt-1 h-9 w-44" value={reputation} onChange={(e) => setReputation(e.target.value)}>
             <option value="verde">Verde / Sem reputacao</option>
             <option value="amarelo">Amarela</option>
@@ -71,4 +87,9 @@ export function MlPricingPanel({ projectId }: { projectId: string }) {
       {message && <p className="mt-3 text-sm font-medium" role="status" style={{ color: "var(--ink)" }}>{message}</p>}
     </section>
   );
+}
+
+function inputNumber(value: string) {
+  const parsed = Number(value.trim().replace(",", "."));
+  return Number.isFinite(parsed) ? parsed : 0;
 }

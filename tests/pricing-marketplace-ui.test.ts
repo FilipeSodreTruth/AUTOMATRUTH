@@ -7,11 +7,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 const {
   pricingRunFindFirst,
   productReviewFindMany,
+  productReviewGroupBy,
   marketplaceConfigFindUnique,
   routerRefresh
 } = vi.hoisted(() => ({
   pricingRunFindFirst: vi.fn(),
   productReviewFindMany: vi.fn(),
+  productReviewGroupBy: vi.fn(),
   marketplaceConfigFindUnique: vi.fn(),
   routerRefresh: vi.fn()
 }));
@@ -29,7 +31,10 @@ vi.mock("next/navigation", () => ({
 vi.mock("@/lib/prisma", () => ({
   prisma: {
     pricingRun: { findFirst: pricingRunFindFirst },
-    productReview: { findMany: productReviewFindMany },
+    productReview: {
+      findMany: productReviewFindMany,
+      groupBy: productReviewGroupBy
+    },
     projectMarketplaceConfig: { findUnique: marketplaceConfigFindUnique }
   }
 }));
@@ -48,6 +53,7 @@ import {
 import {
   PricingWorkspace,
   filterWorkspaceResults,
+  type PricingWorkspaceProps,
   type PricingWorkspaceResult
 } from "@/components/pricing/PricingWorkspace";
 import { MlCategoryConfirmation } from "@/components/pricing/MlCategoryConfirmation";
@@ -293,6 +299,8 @@ describe("interface de precificacao por marketplace", () => {
     pricingRunFindFirst.mockResolvedValue(null);
     productReviewFindMany.mockReset();
     productReviewFindMany.mockResolvedValue([]);
+    productReviewGroupBy.mockReset();
+    productReviewGroupBy.mockResolvedValue([]);
     marketplaceConfigFindUnique.mockReset();
     marketplaceConfigFindUnique.mockResolvedValue({
       sellerType: "cnpj"
@@ -319,6 +327,60 @@ describe("interface de precificacao por marketplace", () => {
       ]);
     expect(links[1].getAttribute("aria-current")).toBe("page");
     expect(links[0].getAttribute("aria-current")).toBeNull();
+  });
+
+  it("mantem reputacao imposto taxas extras e margem editaveis na rodada ML", async () => {
+    const fetchMock = vi.fn().mockResolvedValue(jsonResponse({
+      ok: true,
+      priced: 1,
+      skipped: 0,
+      failed: 0
+    }));
+    vi.stubGlobal("fetch", fetchMock);
+    await act(async () => {
+      root.render(createElement(MlPricingPanel, { projectId: "project-1" }));
+    });
+
+    function control(labelText: string) {
+      const label = Array.from(container.querySelectorAll("label"))
+        .find((candidate) => candidate.textContent?.includes(labelText));
+      return label?.querySelector("input, select") as
+        HTMLInputElement | HTMLSelectElement | null;
+    }
+    const margin = control("Margem %") as HTMLInputElement;
+    const tax = control("Imposto %") as HTMLInputElement;
+    const extraPercent = control("Encargo extra %") as HTMLInputElement;
+    const extraFixed = control("Encargo extra R$") as HTMLInputElement;
+    const reputation = control("Reputação") as HTMLSelectElement;
+    expect([margin, tax, extraPercent, extraFixed, reputation].every(Boolean))
+      .toBe(true);
+
+    await act(async () => {
+      changeInput(margin, "25");
+      changeInput(tax, "7");
+      changeInput(extraPercent, "1,5");
+      changeInput(extraFixed, "2,75");
+      reputation.value = "amarelo";
+      reputation.dispatchEvent(new Event("change", { bubbles: true }));
+      Array.from(container.querySelectorAll("button"))
+        .find((button) => button.textContent?.includes("Gerar precificação"))
+        ?.click();
+      await flushPromises();
+    });
+
+    expect(fetchMock).toHaveBeenCalledWith(
+      "/api/projects/project-1/generate-ml-prices",
+      expect.objectContaining({
+        method: "POST",
+        body: JSON.stringify({
+          marginPercent: 25,
+          taxPercent: 7,
+          extraPercent: 1.5,
+          extraFixedFee: 2.75,
+          reputation: "amarelo"
+        })
+      })
+    );
   });
 
   it("carrega o tipo salvo, persiste sua mudanca e envia os encargos da rodada", async () => {
@@ -620,7 +682,66 @@ describe("interface de precificacao por marketplace", () => {
       where: { projectId: "project-1", marketplace: "mercado_livre" }
     }));
     expect(productReviewFindMany).toHaveBeenCalledTimes(1);
+    expect(productReviewGroupBy).toHaveBeenCalledTimes(1);
     expect(hasComponent(page, ShopeePricingPanel)).toBe(false);
+  });
+
+  it("renderiza um unico workspace ML com concorrentes persistidos e contagem de variacoes", async () => {
+    pricingRunFindFirst.mockResolvedValue({
+      id: "run-ml",
+      name: "Rodada ML",
+      createdAt: new Date("2026-07-28T12:00:00.000Z"),
+      totalRows: 1,
+      okRows: 1,
+      errorRows: 0,
+      sellerType: null,
+      results: [workspaceResult({
+        productReviewId: "ml-parent-1",
+        variationCount: 0
+      })]
+    });
+    productReviewGroupBy.mockResolvedValue([{
+      parentSku: "ML-1",
+      _count: { _all: 2 }
+    }]);
+    productReviewFindMany.mockResolvedValue([{
+      id: "ml-parent-1",
+      originalName: "Produto ML",
+      sku: "ML-1",
+      competitorSetAsRoot: null
+    }]);
+
+    const page = await PricingPage({
+      searchParams: Promise.resolve({ marketplace: "mercado_livre" })
+    });
+
+    expect(productReviewGroupBy).toHaveBeenCalledWith({
+      by: ["parentSku"],
+      where: {
+        projectId: "project-1",
+        relationType: "variation",
+        parentSku: { not: null }
+      },
+      _count: { _all: true }
+    });
+    expect(hasComponent(page, MlPricingPanel)).toBe(true);
+    expect(hasComponent(page, PricingDecisionTable)).toBe(false);
+    expect(hasComponent(page, PricingCompetitorSetQueue)).toBe(false);
+    const workspace = findComponent(page, PricingWorkspace);
+    const workspaceProps = workspace?.props as
+      PricingWorkspaceProps | undefined;
+    expect(workspaceProps?.results).toEqual([
+      expect.objectContaining({
+        productReviewId: "ml-parent-1",
+        variationCount: 2
+      })
+    ]);
+    expect(workspaceProps?.competitorProducts).toEqual([
+      expect.objectContaining({
+        productId: "ml-parent-1",
+        productName: "Produto ML"
+      })
+    ]);
   });
 
   it("consulta a rodada Shopee sem buscar nem renderizar recursos exclusivos do ML", async () => {
@@ -645,10 +766,13 @@ describe("interface de precificacao por marketplace", () => {
       where: { projectId: "project-1", marketplace: "shopee" }
     }));
     expect(productReviewFindMany).not.toHaveBeenCalled();
+    expect(productReviewGroupBy).not.toHaveBeenCalled();
     expect(hasComponent(page, ShopeePricingPanel)).toBe(true);
     expect(hasComponent(page, MlPricingPanel)).toBe(false);
     expect(hasComponent(page, PricingExtensionInstall)).toBe(false);
     expect(hasComponent(page, PricingCompetitorSetQueue)).toBe(false);
+    expect(hasComponent(page, PricingWorkspace)).toBe(false);
+    expect(hasComponent(page, MlCategoryConfirmation)).toBe(false);
     expect(marketplaceConfigFindUnique).toHaveBeenCalledWith({
       where: {
         projectId_marketplace: {
@@ -1249,7 +1373,7 @@ describe("interface de precificacao por marketplace", () => {
     await act(async () => {
       root.render(createElement(BlingPricePublisher, {
         projectId: "project-1",
-        marketplace: "shopee",
+        marketplace: "mercado_livre",
         selections: [],
         configuredStoreId: "22"
       }));
@@ -1261,7 +1385,7 @@ describe("interface de precificacao por marketplace", () => {
     await act(async () => {
       root.render(createElement(BlingPricePublisher, {
         projectId: "project-1",
-        marketplace: "shopee",
+        marketplace: "mercado_livre",
         selections: [publisherSelection("approval-1", "parent-1")],
         configuredStoreId: "22"
       }));
@@ -1278,7 +1402,7 @@ describe("interface de precificacao por marketplace", () => {
       expect.objectContaining({
         method: "POST",
         body: JSON.stringify({
-          marketplace: "shopee",
+          marketplace: "mercado_livre",
           approvalIds: ["approval-1"]
         })
       })
@@ -1729,6 +1853,95 @@ describe("interface de precificacao por marketplace", () => {
       .not.toBeNull();
   });
 
+  it("abre os concorrentes persistidos do produto selecionado dentro do workspace", async () => {
+    const result = workspaceResult({
+      productReviewId: "ml-parent-1",
+      variationCount: 2
+    });
+    await act(async () => {
+      root.render(createElement(PricingWorkspace, {
+        projectId: "project-1",
+        runId: "run-workspace",
+        results: [result],
+        competitorProducts: [{
+          productId: "ml-parent-1",
+          productName: "Produto ML",
+          hasSuccessfulRefresh: true,
+          competitorSet: competitorSet()
+        }]
+      }));
+    });
+
+    expect(container.textContent).toContain("2 variações");
+    const review = Array.from(container.querySelectorAll("button"))
+      .find((button) => button.textContent === "Ver concorrentes (6)");
+    await act(async () => review?.click());
+
+    expect(container.querySelector(
+      '[role="dialog"][aria-label="Concorrentes de Produto ML"]'
+    )).not.toBeNull();
+    expect(container.textContent).toContain("Concorrente 0");
+  });
+
+  it("mantem controles editaveis da rodada ML e publica por uma unica barra sticky", async () => {
+    const approved = {
+      id: "approval-workspace-a",
+      status: "approved",
+      approvedPriceCents: 15000
+    };
+    await act(async () => {
+      root.render(createElement(PricingWorkspace, {
+        projectId: "project-1",
+        runId: "run-workspace",
+        configuredStoreId: "22",
+        results: [
+          workspaceResult({
+            id: "workspace-a",
+            productReviewId: "review-a",
+            productReview: {
+              blingProductId: "bling-a",
+              marketplacePriceApprovals: [approved]
+            }
+          }),
+          workspaceResult({
+            id: "workspace-b",
+            productReviewId: "review-b",
+            productName: "Outro produto"
+          })
+        ],
+        competitorProducts: []
+      }));
+    });
+
+    expect(container.querySelectorAll(
+      '[data-presentation="sticky-bar"]'
+    )).toHaveLength(1);
+    expect(container.textContent).toContain("1 aprovado");
+    expect(container.textContent).toContain("0 selecionados");
+    await act(async () => {
+      Array.from(container.querySelectorAll("button"))
+        .find((button) => button.textContent === "Todos")
+        ?.click();
+    });
+    await act(async () => {
+      container.querySelector<HTMLButtonElement>(
+        'button[aria-label="Revisar Produto ML"]'
+      )?.click();
+    });
+    await act(async () => container.querySelector<HTMLInputElement>(
+      'input[aria-label="Selecionar aprovação de Produto ML"]'
+    )?.click());
+    expect(container.textContent).toContain("1 selecionado");
+
+    await act(async () => container.querySelector<HTMLButtonElement>(
+      'button[aria-label="Revisar Outro produto"]'
+    )?.click());
+    expect(container.textContent).toContain("1 selecionado");
+    expect(container.querySelectorAll(
+      '[data-presentation="sticky-bar"]'
+    )).toHaveLength(1);
+  });
+
   it("apresenta categoria confirmada com id, nome e origem oficial", async () => {
     const cases = [
       ["confirmed_listing", "Anúncio confirmado"],
@@ -2121,7 +2334,7 @@ describe("interface de precificacao por marketplace", () => {
     await act(async () => {
       root.render(createElement(BlingPricePublisher, {
         projectId: "project-1",
-        marketplace: "shopee",
+        marketplace: "mercado_livre",
         selections: [
           publisherSelection("approval-a", "parent-a"),
           publisherSelection("approval-b", "parent-b")
@@ -2144,6 +2357,14 @@ describe("interface de precificacao por marketplace", () => {
       await flushPromises();
     });
     expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(fetchMock).toHaveBeenNthCalledWith(
+      2,
+      "/api/projects/project-1/bling-prices/push",
+      expect.objectContaining({
+        method: "POST",
+        body: JSON.stringify({ batchId: "batch-1" })
+      })
+    );
 
     await act(async () => {
       push.resolve({

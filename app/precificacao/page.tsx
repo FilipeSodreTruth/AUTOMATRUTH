@@ -6,14 +6,13 @@ import {
   PricingMarketplaceTabs,
   type PricingMarketplace
 } from "@/components/PricingMarketplaceTabs";
-import { PricingDecisionTable } from "@/components/PricingDecisionTable";
 import { PricingExtensionInstall } from "@/components/PricingExtensionInstall";
 import { ShopeePricingPanel } from "@/components/ShopeePricingPanel";
 import { ShopeePricingTable } from "@/components/ShopeePricingTable";
 import {
-  PricingCompetitorSetQueue,
-  type PricingCompetitorProductSummary
-} from "@/components/PricingCompetitorSetQueue";
+  PricingWorkspace,
+  type PricingWorkspaceResult
+} from "@/components/pricing/PricingWorkspace";
 import { PricingImportForm } from "@/components/PricingImportForm";
 import { Kicker, Panel } from "@/components/hud";
 import { redirect } from "next/navigation";
@@ -135,8 +134,31 @@ export default async function PricingPage({
       })
     : [];
   const competitorQueue = competitorProducts.map(toCompetitorSummary);
+  const variationCounts = currentProject && marketplace === "mercado_livre"
+    ? await prisma.productReview.groupBy({
+        by: ["parentSku"],
+        where: {
+          projectId: currentProject.id,
+          relationType: "variation",
+          parentSku: { not: null }
+        },
+        _count: { _all: true }
+      })
+    : [];
+  const variationCountByParentSku = new Map(
+    variationCounts.flatMap((group) =>
+      group.parentSku == null
+        ? []
+        : [[group.parentSku, group._count._all] as const])
+  );
 
   const results = latestRun?.results ?? [];
+  const workspaceResults = results.map((result) => ({
+    ...result,
+    variationCount: result.sku
+      ? variationCountByParentSku.get(result.sku) ?? 0
+      : 0
+  })) as PricingWorkspaceResult[];
   const decisions = marketplace === "mercado_livre"
     ? results.map((item) => toPricingDecision(item))
     : [];
@@ -208,12 +230,13 @@ export default async function PricingPage({
             )}
           </div>
           {marketplace === "mercado_livre" ? (
-            <PricingDecisionTable
-              projectId={currentProject?.id}
+            currentProject ? <PricingWorkspace
+              projectId={currentProject.id}
               runId={latestRun.id}
               configuredStoreId={currentMarketplaceConfig?.blingStoreId}
-              results={results}
-            />
+              results={workspaceResults}
+              competitorProducts={competitorQueue}
+            /> : null
           ) : currentProject ? (
             <ShopeePricingTable
               projectId={currentProject.id}
@@ -234,7 +257,6 @@ export default async function PricingPage({
       {marketplace === "mercado_livre" && (
         <>
           {currentProject && <PricingExtensionInstall />}
-          {currentProject && <PricingCompetitorSetQueue products={competitorQueue} />}
         </>
       )}
 

@@ -68,6 +68,8 @@ type Props = {
   sellerType?: string | null;
   contextToken?: string;
   onRetainSelections?: (approvalIds: string[]) => void;
+  presentation?: "panel" | "sticky-bar";
+  approvedCount?: number;
 };
 
 type Operation = "stores" | "save-store" | "preview" | "push";
@@ -79,7 +81,9 @@ export function BlingPricePublisher({
   configuredStoreId,
   sellerType,
   contextToken,
-  onRetainSelections
+  onRetainSelections,
+  presentation = "panel",
+  approvedCount = selections.length
 }: Props) {
   const router = useRouter();
   const contextKey =
@@ -323,7 +327,13 @@ export function BlingPricePublisher({
   );
 
   return (
-    <Panel variant="flat" className="mt-4 p-4">
+    <Panel
+      variant="flat"
+      data-presentation={presentation}
+      className={presentation === "sticky-bar"
+        ? "sticky top-16 z-30 mt-4 max-h-[calc(100vh-5rem)] overflow-auto p-4 shadow-lg"
+        : "mt-4 p-4"}
+    >
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <p className="font-semibold" style={{ color: "var(--ink)" }}>
@@ -332,6 +342,15 @@ export function BlingPricePublisher({
           <p className="mt-1 text-xs" style={{ color: "var(--muted)" }}>
             A sincronização com o marketplace continua manual no Bling
           </p>
+          {presentation === "sticky-bar" && (
+            <p className="mt-1 text-xs" style={{ color: "var(--muted)" }}>
+              {countLabel(approvedCount, "aprovado", "aprovados")}
+              {" · "}
+              {countLabel(selections.length, "selecionado", "selecionados")}
+              {" · "}
+              {configuredStoreId ? "Canal configurado" : "Canal não configurado"}
+            </p>
+          )}
         </div>
         <Button
           disabled={selections.length === 0 || operation !== null}
@@ -472,6 +491,14 @@ export function BlingPricePublisher({
       )}
     </Panel>
   );
+}
+
+function countLabel(
+  count: number,
+  singular: string,
+  plural: string
+) {
+  return `${count} ${count === 1 ? singular : plural}`;
 }
 
 function selectionIdentity(selections: BlingPublisherSelection[]) {

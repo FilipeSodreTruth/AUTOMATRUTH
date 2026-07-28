@@ -231,6 +231,44 @@ describe("POST /api/projects/[id]/generate-ml-prices", () => {
     }));
   });
 
+  it("aplica os encargos extras editados na rodada a todos os produtos", async () => {
+    vi.mocked(getSessionUser).mockResolvedValue(usuario as any);
+    findUnique.mockResolvedValue(projeto);
+    findMany.mockResolvedValue([produto]);
+    pricingRunCreate.mockResolvedValue({ id: "run1" });
+    calculatePricingForRow.mockResolvedValue(resultadoOk);
+    pricingProductResultCreate.mockResolvedValue({ id: "res1" });
+    productReviewUpdate.mockResolvedValue({});
+    pricingRunUpdate.mockResolvedValue({});
+
+    await POST(req({
+      marginPercent: 25,
+      taxPercent: 7,
+      extraPercent: 1.5,
+      extraFixedFee: 2.75
+    }), { params: Promise.resolve({ id: "proj1" }) });
+
+    expect(calculatePricingForRow).toHaveBeenCalledWith(
+      expect.objectContaining({
+        "Margem desejada %": 25,
+        "Imposto %": 7,
+        "Taxa extra %": 1.5,
+        "Taxa extra fixa": 2.75
+      }),
+      null,
+      "pr1",
+      expect.any(Object)
+    );
+    expect(calculateMlPricingScenario).toHaveBeenCalledWith(
+      expect.objectContaining({
+        desiredMarginPercent: 25,
+        taxPercent: 7,
+        extraPercent: 1.5,
+        extraFixedFee: 2.75
+      })
+    );
+  });
+
   it("persiste a matriz Classico e Premium com frete pago e gratis e todos os campos de auditoria", async () => {
     vi.mocked(getSessionUser).mockResolvedValue(usuario as any);
     findUnique.mockResolvedValue(projeto);
