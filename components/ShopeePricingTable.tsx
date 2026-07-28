@@ -1,0 +1,587 @@
+"use client";
+
+import { useRouter } from "next/navigation";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { Loader2 } from "lucide-react";
+import { Button, Input } from "@/components/ui";
+import {
+  evaluateShopeePrice,
+  type ShopeeScenario,
+  type ShopeeSellerType
+} from "@/lib/shopee-pricing";
+import { money } from "@/lib/utils";
+
+type ShopeeApproval = {
+  id: string;
+  status: string;
+  approvedPriceCents: number;
+};
+
+export type ShopeePricingTableResult = {
+  id: string;
+  productReviewId: string | null;
+  productName: string;
+  sku: string | null;
+  cost: number | null;
+  suggestedPrice: number | null;
+  marketplaceFeeAmount: number | null;
+  fixedFeeAmount: number | null;
+  shippingCostAmount: number | null;
+  taxPercent: number | null;
+  extraPercent: number | null;
+  extraFixedFee: number | null;
+  rawMarketplaceFee: string | null;
+  productReview: {
+    blingProductId: string | null;
+    marketplacePriceApprovals: ShopeeApproval[];
+  } | null;
+};
+
+type ShopeePricingTableProps = {
+  projectId: string;
+  runId: string;
+  sellerType: string | null;
+  results: ShopeePricingTableResult[];
+};
+
+type Presentation = {
+  priceCents: number;
+  totalFeeCents: number;
+  netReceivableCents: number;
+  profitCents: number;
+  marginBps: number;
+  scenario: ShopeeScenario | null;
+};
+
+type ApprovalAction = "approve" | "revoke";
+
+export function ShopeePricingTable({
+  projectId,
+  runId,
+  sellerType,
+  results
+}: ShopeePricingTableProps) {
+  const router = useRouter();
+  const contextKey = `${projectId}:${runId}`;
+  const contextRef = useRef(contextKey);
+  contextRef.current = contextKey;
+  const controllersRef = useRef(new Set<AbortController>());
+  const [editedPrices, setEditedPrices] = useState<Record<string, string>>({});
+  const [approvals, setApprovals] = useState<Record<string, ShopeeApproval>>(
+    () => approvalsFromResults(results)
+  );
+  const [selectedApprovalIds, setSelectedApprovalIds] = useState<Set<string>>(
+    () => new Set()
+  );
+  const [actions, setActions] = useState<Record<string, ApprovalAction>>({});
+  const [errors, setErrors] = useState<Record<string, string>>({});
+
+  useEffect(() => {
+    for (const controller of controllersRef.current) controller.abort();
+    controllersRef.current.clear();
+    setEditedPrices({});
+    setApprovals(approvalsFromResults(results));
+    setSelectedApprovalIds(new Set());
+    setActions({});
+    setErrors({});
+  }, [contextKey, results]);
+
+  const normalizedSellerType = normalizeSellerType(sellerType);
+
+  async function approve(result: ShopeePricingTableResult) {
+    const presentation = presentationFor(
+      result,
+      editedPrices[result.id],
+      normalizedSellerType
+    );
+    if (!presentation || actions[result.id]) return;
+    await runApprovalAction(result.id, "approve", async (signal) => {
+      const response = await fetch("/api/pricing/approvals", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          pricingProductResultId: result.id,
+          approvedPriceCents: presentation.priceCents,
+          pricingListingScenarioId: null
+        }),
+        signal
+      });
+      const data = await response.json();
+      if (
+        !response.ok ||
+        !data.ok ||
+        !data.approval ||
+        data.approval.status !== "approved"
+      ) {
+        throw new Error(data.error || "Não foi possível aprovar o preço.");
+      }
+      if (signal.aborted) return;
+      setApprovals((current) => ({
+        ...current,
+        [result.id]: {
+          id: data.approval.id,
+          status: "approved",
+          approvedPriceCents: data.approval.approvedPriceCents
+        }
+      }));
+      router.refresh();
+    });
+  }
+
+  async function revoke(resultId: string, approval: ShopeeApproval) {
+    if (actions[resultId]) return;
+    await runApprovalAction(resultId, "revoke", async (signal) => {
+      const response = await fetch(
+        `/api/pricing/approvals/${approval.id}`,
+        { method: "DELETE", signal }
+      );
+      const data = await response.json();
+      if (!response.ok || !data.ok) {
+        throw new Error(data.error || "Não foi possível retirar a aprovação.");
+      }
+      if (signal.aborted) return;
+      setApprovals((current) => {
+        const next = { ...current };
+        delete next[resultId];
+        return next;
+      });
+      setSelectedApprovalIds((current) => {
+        const next = new Set(current);
+        next.delete(approval.id);
+        return next;
+      });
+      router.refresh();
+    });
+  }
+
+  async function runApprovalAction(
+    resultId: string,
+    action: ApprovalAction,
+    request: (signal: AbortSignal) => Promise<void>
+  ) {
+    const operationContext = contextKey;
+    const controller = new AbortController();
+    controllersRef.current.add(controller);
+    setActions((current) => ({ ...current, [resultId]: action }));
+    setErrors((current) => ({ ...current, [resultId]: "" }));
+    try {
+      await request(controller.signal);
+    } catch (error) {
+      if (
+        !controller.signal.aborted &&
+        contextRef.current === operationContext
+      ) {
+        setErrors((current) => ({
+          ...current,
+          [resultId]: error instanceof Error
+            ? error.message
+            : "Não foi possível atualizar a aprovação."
+        }));
+      }
+    } finally {
+      controllersRef.current.delete(controller);
+      if (contextRef.current === operationContext) {
+        setActions((current) => {
+          const next = { ...current };
+          delete next[resultId];
+          return next;
+        });
+      }
+    }
+  }
+
+  function toggleSelection(approval: ShopeeApproval) {
+    if (approval.status !== "approved") return;
+    setSelectedApprovalIds((current) => {
+      const next = new Set(current);
+      if (next.has(approval.id)) next.delete(approval.id);
+      else next.add(approval.id);
+      return next;
+    });
+  }
+
+  return (
+    <section className="mt-7" aria-labelledby="shopee-pricing-results-title">
+      <div className="mb-3">
+        <h2
+          id="shopee-pricing-results-title"
+          className="text-lg font-semibold"
+          style={{ color: "var(--ink)" }}
+        >
+          Preços Shopee
+        </h2>
+        <p className="mt-1 text-sm" style={{ color: "var(--muted)" }}>
+          Simule o preço por produto-pai e aprove somente após revisar o retorno.
+        </p>
+      </div>
+
+      <div
+        className="overflow-x-auto rounded-card border"
+        style={{ borderColor: "var(--line)", background: "var(--panel)" }}
+      >
+        <table className="w-full min-w-[1040px] text-left text-sm">
+          <thead style={{ background: "var(--panel-inset)" }}>
+            <tr>
+              <Header className="w-12">Selecionar</Header>
+              <Header>Produto / SKU</Header>
+              <Header>Custo</Header>
+              <Header>Preço recomendado</Header>
+              <Header>Taxas</Header>
+              <Header>Você recebe</Header>
+              <Header>Lucro</Header>
+              <Header>Margem</Header>
+              <Header>Situação</Header>
+              <Header>Ação</Header>
+            </tr>
+          </thead>
+          <tbody>
+            {results.map((result) => (
+              <ShopeeRow
+                key={result.id}
+                result={result}
+                sellerType={normalizedSellerType}
+                editedPrice={editedPrices[result.id]}
+                approval={approvals[result.id]}
+                selectedApprovalIds={selectedApprovalIds}
+                action={actions[result.id]}
+                error={errors[result.id]}
+                onEdit={(value) => {
+                  setEditedPrices((current) => ({
+                    ...current,
+                    [result.id]: value
+                  }));
+                  setErrors((current) => ({ ...current, [result.id]: "" }));
+                }}
+                onApprove={() => void approve(result)}
+                onRevoke={(approval) => void revoke(result.id, approval)}
+                onToggleSelection={toggleSelection}
+              />
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </section>
+  );
+}
+
+function ShopeeRow({
+  result,
+  sellerType,
+  editedPrice,
+  approval,
+  selectedApprovalIds,
+  action,
+  error,
+  onEdit,
+  onApprove,
+  onRevoke,
+  onToggleSelection
+}: {
+  result: ShopeePricingTableResult;
+  sellerType: ShopeeSellerType;
+  editedPrice: string | undefined;
+  approval: ShopeeApproval | undefined;
+  selectedApprovalIds: Set<string>;
+  action: ApprovalAction | undefined;
+  error: string | undefined;
+  onEdit: (value: string) => void;
+  onApprove: () => void;
+  onRevoke: (approval: ShopeeApproval) => void;
+  onToggleSelection: (approval: ShopeeApproval) => void;
+}) {
+  const presentation = useMemo(
+    () => presentationFor(result, editedPrice, sellerType),
+    [editedPrice, result, sellerType]
+  );
+  const approved = approval?.status === "approved";
+  const selectable = approved;
+  const selected = approved && selectedApprovalIds.has(approval.id);
+  const situation = approvalSituation({
+    approval,
+    selected,
+    linked: Boolean(result.productReview?.blingProductId)
+  });
+  const initialPrice = result.suggestedPrice == null
+    ? ""
+    : formatDecimal(result.suggestedPrice);
+
+  return (
+    <tr className="border-t align-top" style={{ borderColor: "var(--line)" }}>
+      <Cell>
+        <input
+          type="checkbox"
+          aria-label={`Selecionar aprovação de ${result.productName}`}
+          checked={selected}
+          disabled={!selectable}
+          onChange={() => approval && onToggleSelection(approval)}
+        />
+      </Cell>
+      <Cell>
+        <p className="font-medium" style={{ color: "var(--ink)" }}>
+          {result.productName}
+        </p>
+        <p className="mt-1 text-xs" style={{ color: "var(--muted)" }}>
+          Produto-pai · {result.sku || "Sem SKU"}
+        </p>
+      </Cell>
+      <Cell>{money(result.cost)}</Cell>
+      <Cell>
+        <Input
+          className="h-9 w-32 tabular-nums"
+          aria-label={`Preço de ${result.productName}`}
+          value={editedPrice ?? initialPrice}
+          onChange={(event) => onEdit(event.target.value)}
+          inputMode="decimal"
+          disabled={Boolean(action)}
+        />
+      </Cell>
+      <Cell>
+        {presentation ? moneyFromCents(presentation.totalFeeCents) : "Preço inválido"}
+      </Cell>
+      <Cell>
+        {presentation ? moneyFromCents(presentation.netReceivableCents) : "—"}
+      </Cell>
+      <Cell>
+        {presentation ? moneyFromCents(presentation.profitCents) : "—"}
+      </Cell>
+      <Cell>
+        {presentation ? percentFromBps(presentation.marginBps) : "—"}
+      </Cell>
+      <Cell>
+        <p className="font-medium" style={{ color: situation.color }}>
+          {situation.label}
+        </p>
+        {error && (
+          <p className="mt-1 max-w-52 text-xs text-[color:var(--danger)]" role="alert">
+            {error}
+          </p>
+        )}
+      </Cell>
+      <Cell>
+        {approved ? (
+          <Button
+            variant="secondary"
+            className="h-9 whitespace-nowrap px-3"
+            disabled={Boolean(action)}
+            onClick={() => onRevoke(approval)}
+          >
+            {action === "revoke" && <Loader2 size={15} className="animate-spin" />}
+            {action === "revoke" ? "Retirando..." : "Retirar aprovação"}
+          </Button>
+        ) : (
+          <Button
+            className="h-9 whitespace-nowrap px-3"
+            disabled={!presentation || Boolean(action)}
+            onClick={onApprove}
+          >
+            {action === "approve" && <Loader2 size={15} className="animate-spin" />}
+            {action === "approve" ? "Aprovando..." : "Aprovar preço"}
+          </Button>
+        )}
+      </Cell>
+    </tr>
+  );
+}
+
+function presentationFor(
+  result: ShopeePricingTableResult,
+  editedPrice: string | undefined,
+  sellerType: ShopeeSellerType
+): Presentation | null {
+  if (editedPrice !== undefined) {
+    const priceCents = parseMoneyCents(editedPrice);
+    const costCents = toCents(result.cost);
+    if (priceCents == null || priceCents <= 0 || costCents == null) return null;
+    try {
+      const scenario = evaluateShopeePrice({
+        priceCents,
+        costCents,
+        sellerType,
+        taxBps: percentToBps(result.taxPercent),
+        extraPercentBps: percentToBps(result.extraPercent),
+        extraFixedCents: toCents(result.extraFixedFee) ?? 0,
+        sellerShippingCostCents: toCents(result.shippingCostAmount) ?? 0
+      });
+      return {
+        priceCents,
+        totalFeeCents: scenario.totalDeductionsCents,
+        netReceivableCents: scenario.netReceivableCents,
+        profitCents: scenario.profitCents,
+        marginBps: scenario.marginBps,
+        scenario
+      };
+    } catch {
+      return null;
+    }
+  }
+  return persistedPresentation(result);
+}
+
+function persistedPresentation(
+  result: ShopeePricingTableResult
+): Presentation | null {
+  const priceCents = toCents(result.suggestedPrice);
+  const costCents = toCents(result.cost);
+  if (priceCents == null || priceCents <= 0 || costCents == null) return null;
+  const feeBreakdown = parseFeeBreakdown(result.rawMarketplaceFee);
+  const marketplaceFeeCents = feeBreakdown?.totalFeeCents ??
+    (toCents(result.marketplaceFeeAmount) ?? 0) +
+      (toCents(result.fixedFeeAmount) ?? 0);
+  const totalFeeCents =
+    marketplaceFeeCents +
+    roundedPercentAmount(priceCents, result.taxPercent) +
+    roundedPercentAmount(priceCents, result.extraPercent) +
+    (toCents(result.extraFixedFee) ?? 0) +
+    (toCents(result.shippingCostAmount) ?? 0);
+  const netReceivableCents = priceCents - totalFeeCents;
+  const profitCents = netReceivableCents - costCents;
+  return {
+    priceCents,
+    totalFeeCents,
+    netReceivableCents,
+    profitCents,
+    marginBps: Math.round(profitCents * 10_000 / priceCents),
+    scenario: null
+  };
+}
+
+function approvalsFromResults(
+  results: ShopeePricingTableResult[]
+): Record<string, ShopeeApproval> {
+  return Object.fromEntries(results.flatMap((result) => {
+    const approval = result.productReview?.marketplacePriceApprovals[0];
+    return approval ? [[result.id, approval]] : [];
+  }));
+}
+
+function approvalSituation({
+  approval,
+  selected,
+  linked
+}: {
+  approval: ShopeeApproval | undefined;
+  selected: boolean;
+  linked: boolean;
+}) {
+  if (approval?.status === "stale") {
+    return {
+      label: "Aprovação desatualizada",
+      color: "var(--danger)"
+    };
+  }
+  if (!approval || approval.status !== "approved") {
+    return {
+      label: "Aguardando aprovação",
+      color: "var(--muted)"
+    };
+  }
+  if (!linked) {
+    return {
+      label: "Não vinculado no Bling",
+      color: "var(--warn)"
+    };
+  }
+  if (selected) {
+    return {
+      label: "Pronto para enviar",
+      color: "var(--ok)"
+    };
+  }
+  return { label: "Aprovado", color: "var(--ok)" };
+}
+
+function parseFeeBreakdown(
+  value: string | null
+): { totalFeeCents: number } | null {
+  if (!value) return null;
+  try {
+    const parsed = JSON.parse(value) as Record<string, unknown>;
+    return Number.isSafeInteger(parsed.totalFeeCents) &&
+      (parsed.totalFeeCents as number) >= 0
+      ? { totalFeeCents: parsed.totalFeeCents as number }
+      : null;
+  } catch {
+    return null;
+  }
+}
+
+function parseMoneyCents(value: string): number | null {
+  const compact = value.trim().replace(/\s/g, "").replace(/[^\d,.-]/g, "");
+  if (!compact) return null;
+  const normalized = compact.includes(",")
+    ? compact.replace(/\./g, "").replace(",", ".")
+    : compact;
+  const parsed = Number(normalized);
+  if (!Number.isFinite(parsed)) return null;
+  const cents = Math.round(parsed * 100);
+  return Number.isSafeInteger(cents) ? cents : null;
+}
+
+function toCents(value: number | null): number | null {
+  if (typeof value !== "number" || !Number.isFinite(value)) return null;
+  const cents = Math.round(value * 100);
+  return Number.isSafeInteger(cents) ? cents : null;
+}
+
+function percentToBps(value: number | null): number {
+  if (typeof value !== "number" || !Number.isFinite(value) || value < 0) return 0;
+  return Math.round(value * 100);
+}
+
+function roundedPercentAmount(priceCents: number, percent: number | null) {
+  return Math.round(priceCents * percentToBps(percent) / 10_000);
+}
+
+function normalizeSellerType(value: string | null): ShopeeSellerType {
+  if (
+    value === "cpf_under_450" ||
+    value === "cpf_over_450"
+  ) {
+    return value;
+  }
+  return "cnpj";
+}
+
+function formatDecimal(value: number) {
+  return new Intl.NumberFormat("pt-BR", {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2
+  }).format(value);
+}
+
+function moneyFromCents(value: number) {
+  return money(value / 100);
+}
+
+function percentFromBps(value: number) {
+  return new Intl.NumberFormat("pt-BR", {
+    style: "percent",
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2
+  }).format(value / 10_000);
+}
+
+function Header({
+  children,
+  className = ""
+}: {
+  children: React.ReactNode;
+  className?: string;
+}) {
+  return (
+    <th
+      className={`whitespace-nowrap px-3 py-3 text-xs font-semibold ${className}`}
+      style={{ color: "var(--muted)" }}
+    >
+      {children}
+    </th>
+  );
+}
+
+function Cell({ children }: { children: React.ReactNode }) {
+  return (
+    <td className="px-3 py-4 tabular-nums" style={{ color: "var(--ink)" }}>
+      {children}
+    </td>
+  );
+}

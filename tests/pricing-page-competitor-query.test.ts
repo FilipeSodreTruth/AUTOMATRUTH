@@ -64,7 +64,7 @@ describe("fila de concorrentes da pagina de precificacao", () => {
   });
 
   it("consulta pais explicitos e relationType nulo, excluindo somente variation", async () => {
-    await PricingPage();
+    await PricingPage({ searchParams: Promise.resolve({}) });
 
     expect(productReviewFindMany).toHaveBeenCalledWith(expect.objectContaining({
       where: {

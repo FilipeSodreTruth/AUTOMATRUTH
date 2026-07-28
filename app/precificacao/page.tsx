@@ -9,6 +9,7 @@ import {
 import { PricingDecisionTable } from "@/components/PricingDecisionTable";
 import { PricingExtensionInstall } from "@/components/PricingExtensionInstall";
 import { ShopeePricingPanel } from "@/components/ShopeePricingPanel";
+import { ShopeePricingTable } from "@/components/ShopeePricingTable";
 import {
   PricingCompetitorSetQueue,
   type PricingCompetitorProductSummary
@@ -29,7 +30,7 @@ type PricingPageProps = {
 
 export default async function PricingPage({
   searchParams
-}: PricingPageProps = { searchParams: Promise.resolve({}) }) {
+}: PricingPageProps) {
   const user = await getSessionUser();
   if (!user) redirect("/login");
   const params = await searchParams;
@@ -53,7 +54,22 @@ export default async function PricingPage({
         orderBy: [{ rowNumber: "asc" }, { createdAt: "asc" }],
         include: {
           competitors: { orderBy: [{ isValidForPricing: "desc" }, { reviewStatus: "asc" }, { price: "asc" }], take: 30 },
-          scenarios: { orderBy: { listingTypeId: "asc" } }
+          scenarios: { orderBy: { listingTypeId: "asc" } },
+          productReview: {
+            select: {
+              blingProductId: true,
+              marketplacePriceApprovals: {
+                where: { marketplace },
+                orderBy: { updatedAt: "desc" },
+                take: 1,
+                select: {
+                  id: true,
+                  status: true,
+                  approvedPriceCents: true
+                }
+              }
+            }
+          }
         }
       }
     }
@@ -177,7 +193,16 @@ export default async function PricingPage({
               </>
             )}
           </div>
-          {marketplace === "mercado_livre" && <PricingDecisionTable results={results} />}
+          {marketplace === "mercado_livre" ? (
+            <PricingDecisionTable results={results} />
+          ) : currentProject ? (
+            <ShopeePricingTable
+              projectId={currentProject.id}
+              runId={latestRun.id}
+              sellerType={latestRun.sellerType}
+              results={results}
+            />
+          ) : null}
         </>
       ) : currentProject ? (
         <Panel variant="flat" className="mt-7 p-5 text-sm" style={{ color: "var(--muted)" }}>

@@ -1,12 +1,6 @@
-import {
-  MAX_MARKETPLACE_PRICE_CENTS,
-  assertNonNegativeBasisPoints,
-  assertNonNegativeCents,
-  calculateMarginBps,
-  roundBasisPointsAmount
-} from "@/lib/marketplace-pricing";
-
 export const SHOPEE_POLICY_VERSION = "shopee-br-2026-03";
+const BASIS_POINTS_SCALE = 10_000;
+const MAX_MARKETPLACE_PRICE_CENTS = 100_000_000;
 
 export type ShopeeSellerType =
   | "cnpj"
@@ -393,4 +387,51 @@ function assertSellerType(
   ) {
     throw new RangeError(`sellerType inválido: ${String(sellerType)}`);
   }
+}
+
+function assertSafeInteger(value: number, fieldName: string): void {
+  if (!Number.isSafeInteger(value)) {
+    throw new RangeError(`${fieldName} deve ser um inteiro seguro`);
+  }
+}
+
+function assertNonNegativeCents(
+  value: number,
+  fieldName: string
+): void {
+  assertSafeInteger(value, fieldName);
+  if (value < 0) {
+    throw new RangeError(`${fieldName} não pode ser negativo`);
+  }
+}
+
+function assertNonNegativeBasisPoints(
+  value: number,
+  fieldName: string
+): void {
+  assertSafeInteger(value, fieldName);
+  if (value < 0) {
+    throw new RangeError(`${fieldName} não pode ser negativo`);
+  }
+}
+
+function roundBasisPointsAmount(
+  amountCents: number,
+  basisPoints: number
+): number {
+  assertNonNegativeCents(amountCents, "amountCents");
+  assertNonNegativeBasisPoints(basisPoints, "basisPoints");
+  return Math.round(amountCents * basisPoints / BASIS_POINTS_SCALE);
+}
+
+function calculateMarginBps(
+  profitCents: number,
+  priceCents: number
+): number {
+  assertSafeInteger(profitCents, "profitCents");
+  assertNonNegativeCents(priceCents, "priceCents");
+  if (priceCents === 0) {
+    throw new RangeError("priceCents deve ser maior que zero");
+  }
+  return Math.round(profitCents * BASIS_POINTS_SCALE / priceCents);
 }
