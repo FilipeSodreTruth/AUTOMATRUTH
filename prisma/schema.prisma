@@ -488,6 +488,10 @@ model PricingProductResult {
   productName           String
   categoryId            String?
   categoryName          String?
+  categoryStatus        String                @default("suggested")
+  categorySuggestions   String?
+  categoryConfirmedAt   DateTime?
+  categoryRevision      Int                   @default(0)
   catalogProductId      String?
   cost                  Float?
   currentPrice          Float?

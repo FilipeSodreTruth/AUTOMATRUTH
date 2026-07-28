@@ -72,6 +72,17 @@ it("persiste o contexto multicanal da rodada e a configuracao por projeto", () =
   expect(config).toContain("@@index([projectId])");
 });
 
+it("persiste o estado de confianca da categoria no resultado de precificacao", () => {
+  const result = prismaBlock("model", "PricingProductResult");
+
+  expect(result).toMatch(
+    /categoryStatus\s+String\s+@default\("suggested"\)/
+  );
+  expect(result).toMatch(/categorySuggestions\s+String\?/);
+  expect(result).toMatch(/categoryConfirmedAt\s+DateTime\?/);
+  expect(result).toMatch(/categoryRevision\s+Int\s+@default\(0\)/);
+});
+
 it("persiste aprovacao por pai com autoria e referencias historicas", () => {
   const approval = prismaBlock("model", "MarketplacePriceApproval");
 
