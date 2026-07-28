@@ -88,6 +88,7 @@ type ApprovalResult = {
   taxPercent: number | null;
   extraPercent: number | null;
   extraFixedFee: number | null;
+  shippingCostAmount: number | null;
   desiredMarginPercent: number | null;
   productReview: ApprovalProduct | null;
   pricingRun: {
@@ -221,12 +222,25 @@ export async function deriveMarketplaceApprovalSnapshot(input: {
   const policyVersion = await readCurrentPolicyVersion(
     marketplace
   );
+  if (marketplace === "shopee") {
+    const runSellerType = parseShopeeSellerType(
+      result.pricingRun.sellerType
+    );
+    const currentSellerType = parseShopeeSellerType(
+      config?.sellerType
+    );
+    if (runSellerType !== currentSellerType) {
+      throw new MarketplaceApprovalError(
+        "O tipo de vendedor Shopee mudou. Gere uma nova rodada Shopee antes de aprovar.",
+        409
+      );
+    }
+  }
   const calculation = marketplace === "shopee"
     ? await buildShopeeCalculation(
         result,
         input.approvedPriceCents,
-        costCents,
-        config?.sellerType
+        costCents
       )
     : await buildMlCalculation(
         result,
@@ -400,11 +414,10 @@ async function readCurrentPolicyVersion(
 async function buildShopeeCalculation(
   result: ApprovalResult,
   approvedPriceCents: number,
-  costCents: number,
-  configuredSellerType: string | null | undefined
+  costCents: number
 ): Promise<Record<string, string | number | boolean | null>> {
   const sellerType = parseShopeeSellerType(
-    configuredSellerType ?? result.pricingRun.sellerType
+    result.pricingRun.sellerType
   );
   const desiredMarginBps = percentToBasisPoints(
     result.desiredMarginPercent ?? 0,
@@ -422,6 +435,10 @@ async function buildShopeeCalculation(
     result.extraFixedFee ?? 0,
     "extraFixedFee"
   );
+  const sellerShippingCostCents = moneyToCents(
+    result.shippingCostAmount ?? 0,
+    "shippingCostAmount"
+  );
   const { evaluateShopeePrice } = await import("@/lib/shopee-pricing");
   const scenario = evaluateShopeePrice({
     priceCents: approvedPriceCents,
@@ -429,7 +446,8 @@ async function buildShopeeCalculation(
     sellerType,
     taxBps,
     extraPercentBps,
-    extraFixedCents
+    extraFixedCents,
+    sellerShippingCostCents
   });
 
   return {

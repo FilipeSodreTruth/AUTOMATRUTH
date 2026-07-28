@@ -143,6 +143,7 @@ export function ShopeePricingPanel({ projectId }: { projectId: string }) {
       if (configEpoch !== configEpochRef.current) return;
       setSellerType(next);
       setConfigMessage("Tipo de vendedor salvo.");
+      router.refresh();
     } catch (error) {
       if (configEpoch !== configEpochRef.current) return;
       setConfigMessage(

@@ -91,6 +91,7 @@ const shopeeResult = {
   taxPercent: 5,
   extraPercent: 1,
   extraFixedFee: 2,
+  shippingCostAmount: 0,
   desiredMarginPercent: 20,
   pricingRun: {
     projectId: "project-1",
@@ -274,6 +275,14 @@ describe("buildMarketplaceApprovalHash", () => {
     ["preco", { approvedPriceCents: 9491 }],
     ["margem", { calculation: { desiredMarginBps: 2001, sellerType: "cnpj", taxBps: 500 } }],
     ["seller type", { calculation: { desiredMarginBps: 2000, sellerType: "cpf_over_450", taxBps: 500 } }],
+    ["frete do vendedor", {
+      calculation: {
+        desiredMarginBps: 2000,
+        sellerType: "cnpj",
+        taxBps: 500,
+        sellerShippingCostCents: 750
+      }
+    }],
     ["politica", { policyVersion: "shopee-br-2026-04" }],
     ["loja", { storeId: "store-2" }],
     ["sku da variacao", { variations: [{ sku: "VAR-X", blingProductId: "101" }, { sku: "VAR-B", blingProductId: "102" }] }],
@@ -309,7 +318,8 @@ describe("POST /api/pricing/approvals", () => {
       sellerType: "cpf_over_450",
       taxBps: 500,
       extraPercentBps: 100,
-      extraFixedCents: 200
+      extraFixedCents: 200,
+      sellerShippingCostCents: 0
     });
     expect(approvalUpsert).toHaveBeenCalledWith({
       where: {
@@ -362,6 +372,103 @@ describe("POST /api/pricing/approvals", () => {
         { sku: "VAR-1", blingProductId: "101" }
       ]
     });
+  });
+
+  it("usa seller type e frete persistidos na rodada ao aprovar", async () => {
+    resultFindUnique.mockResolvedValue({
+      ...shopeeResult,
+      shippingCostAmount: 7.5,
+      pricingRun: {
+        ...shopeeResult.pricingRun,
+        sellerType: "cnpj"
+      }
+    });
+    configFindUnique.mockResolvedValue({
+      projectId: "project-1",
+      marketplace: "shopee",
+      blingStoreId: "store-1",
+      sellerType: "cnpj"
+    });
+    evaluateShopeePrice.mockReturnValue({
+      priceCents: 12000,
+      fees: {
+        percentBps: 1400,
+        percentFeeCents: 1680,
+        fixedFeeCents: 2000,
+        cpfExtraCents: 0,
+        totalFeeCents: 3680,
+        pixSubsidyBps: 500
+      },
+      taxCents: 600,
+      extraPercentCents: 120,
+      extraFixedCents: 200,
+      sellerShippingCostCents: 750,
+      totalDeductionsCents: 5350,
+      netReceivableCents: 6650,
+      profitCents: 1650,
+      marginBps: 1375
+    });
+
+    const response = await POST(postRequest({
+      pricingProductResultId: "result-1",
+      approvedPriceCents: 12000,
+      pricingListingScenarioId: null
+    }));
+
+    expect(response.status).toBe(200);
+    expect(evaluateShopeePrice).toHaveBeenCalledWith({
+      priceCents: 12000,
+      costCents: 5000,
+      sellerType: "cnpj",
+      taxBps: 500,
+      extraPercentBps: 100,
+      extraFixedCents: 200,
+      sellerShippingCostCents: 750
+    });
+    const persisted = approvalUpsert.mock.calls[0][0].create;
+    expect(persisted.approvedPriceCents).toBe(12000);
+    expect(JSON.parse(persisted.calculationSnapshot)).toMatchObject({
+      approvedPriceCents: 12000,
+      calculation: {
+        sellerType: "cnpj",
+        sellerShippingCostCents: 750,
+        totalDeductionsCents: 5350,
+        netReceivableCents: 6650,
+        profitCents: 1650,
+        marginBps: 1375
+      }
+    });
+    expect(persisted.inputHash).toMatch(/^[a-f0-9]{64}$/);
+  });
+
+  it("rejeita aprovacao quando o seller type atual difere da rodada", async () => {
+    resultFindUnique.mockResolvedValue({
+      ...shopeeResult,
+      pricingRun: {
+        ...shopeeResult.pricingRun,
+        sellerType: "cnpj"
+      }
+    });
+    configFindUnique.mockResolvedValue({
+      projectId: "project-1",
+      marketplace: "shopee",
+      blingStoreId: "store-1",
+      sellerType: "cpf_over_450"
+    });
+
+    const response = await POST(postRequest({
+      pricingProductResultId: "result-1",
+      approvedPriceCents: 9490,
+      pricingListingScenarioId: null
+    }));
+
+    expect(response.status).toBe(409);
+    expect(await response.json()).toMatchObject({
+      ok: false,
+      error: expect.stringContaining("Gere uma nova rodada")
+    });
+    expect(evaluateShopeePrice).not.toHaveBeenCalled();
+    expect(approvalUpsert).not.toHaveBeenCalled();
   });
 
   it("usa a politica Shopee corrente mesmo quando a rodada tem versao antiga", async () => {

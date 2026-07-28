@@ -74,6 +74,17 @@ export default async function PricingPage({
       }
     }
   });
+  const currentShopeeConfig = currentProject && marketplace === "shopee"
+    ? await prisma.projectMarketplaceConfig.findUnique({
+        where: {
+          projectId_marketplace: {
+            projectId: currentProject.id,
+            marketplace: "shopee"
+          }
+        },
+        select: { sellerType: true }
+      })
+    : null;
   const competitorProducts = currentProject && marketplace === "mercado_livre"
     ? await prisma.productReview.findMany({
         where: {
@@ -200,6 +211,7 @@ export default async function PricingPage({
               projectId={currentProject.id}
               runId={latestRun.id}
               sellerType={latestRun.sellerType}
+              currentSellerType={currentShopeeConfig?.sellerType ?? "cnpj"}
               results={results}
             />
           ) : null}

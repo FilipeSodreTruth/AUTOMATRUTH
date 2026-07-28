@@ -41,6 +41,7 @@ type ShopeePricingTableProps = {
   projectId: string;
   runId: string;
   sellerType: string | null;
+  currentSellerType?: string | null;
   results: ShopeePricingTableResult[];
 };
 
@@ -54,18 +55,24 @@ type Presentation = {
 };
 
 type ApprovalAction = "approve" | "revoke";
+type ActiveOperation = {
+  token: number;
+  controller: AbortController;
+};
 
 export function ShopeePricingTable({
   projectId,
   runId,
   sellerType,
+  currentSellerType,
   results
 }: ShopeePricingTableProps) {
   const router = useRouter();
   const contextKey = `${projectId}:${runId}`;
   const contextRef = useRef(contextKey);
   contextRef.current = contextKey;
-  const controllersRef = useRef(new Set<AbortController>());
+  const operationsRef = useRef(new Map<string, ActiveOperation>());
+  const operationTokenRef = useRef(0);
   const [editedPrices, setEditedPrices] = useState<Record<string, string>>({});
   const [approvals, setApprovals] = useState<Record<string, ShopeeApproval>>(
     () => approvalsFromResults(results)
@@ -77,8 +84,10 @@ export function ShopeePricingTable({
   const [errors, setErrors] = useState<Record<string, string>>({});
 
   useEffect(() => {
-    for (const controller of controllersRef.current) controller.abort();
-    controllersRef.current.clear();
+    for (const operation of operationsRef.current.values()) {
+      operation.controller.abort();
+    }
+    operationsRef.current.clear();
     setEditedPrices({});
     setApprovals(approvalsFromResults(results));
     setSelectedApprovalIds(new Set());
@@ -87,6 +96,15 @@ export function ShopeePricingTable({
   }, [contextKey, results]);
 
   const normalizedSellerType = normalizeSellerType(sellerType);
+  const normalizedCurrentSellerType = normalizeSellerType(
+    currentSellerType === undefined ? sellerType : currentSellerType
+  );
+  const sellerTypeMismatch =
+    normalizedSellerType !== normalizedCurrentSellerType;
+
+  useEffect(() => {
+    if (sellerTypeMismatch) setSelectedApprovalIds(new Set());
+  }, [sellerTypeMismatch]);
 
   async function approve(result: ShopeePricingTableResult) {
     const presentation = presentationFor(
@@ -94,7 +112,7 @@ export function ShopeePricingTable({
       editedPrices[result.id],
       normalizedSellerType
     );
-    if (!presentation || actions[result.id]) return;
+    if (!presentation || sellerTypeMismatch) return;
     await runApprovalAction(result.id, "approve", async (signal) => {
       const response = await fetch("/api/pricing/approvals", {
         method: "POST",
@@ -129,7 +147,6 @@ export function ShopeePricingTable({
   }
 
   async function revoke(resultId: string, approval: ShopeeApproval) {
-    if (actions[resultId]) return;
     await runApprovalAction(resultId, "revoke", async (signal) => {
       const response = await fetch(
         `/api/pricing/approvals/${approval.id}`,
@@ -159,9 +176,11 @@ export function ShopeePricingTable({
     action: ApprovalAction,
     request: (signal: AbortSignal) => Promise<void>
   ) {
+    if (operationsRef.current.has(resultId)) return;
     const operationContext = contextKey;
     const controller = new AbortController();
-    controllersRef.current.add(controller);
+    const token = ++operationTokenRef.current;
+    operationsRef.current.set(resultId, { token, controller });
     setActions((current) => ({ ...current, [resultId]: action }));
     setErrors((current) => ({ ...current, [resultId]: "" }));
     try {
@@ -169,7 +188,8 @@ export function ShopeePricingTable({
     } catch (error) {
       if (
         !controller.signal.aborted &&
-        contextRef.current === operationContext
+        contextRef.current === operationContext &&
+        operationsRef.current.get(resultId)?.token === token
       ) {
         setErrors((current) => ({
           ...current,
@@ -179,8 +199,12 @@ export function ShopeePricingTable({
         }));
       }
     } finally {
-      controllersRef.current.delete(controller);
-      if (contextRef.current === operationContext) {
+      const currentOperation = operationsRef.current.get(resultId);
+      if (
+        contextRef.current === operationContext &&
+        currentOperation?.token === token
+      ) {
+        operationsRef.current.delete(resultId);
         setActions((current) => {
           const next = { ...current };
           delete next[resultId];
@@ -213,6 +237,11 @@ export function ShopeePricingTable({
         <p className="mt-1 text-sm" style={{ color: "var(--muted)" }}>
           Simule o preço por produto-pai e aprove somente após revisar o retorno.
         </p>
+        {sellerTypeMismatch && (
+          <p className="mt-2 text-sm font-medium text-[color:var(--danger)]" role="alert">
+            Configuração alterada. Gere uma nova rodada Shopee antes de aprovar preços.
+          </p>
+        )}
       </div>
 
       <div
@@ -242,6 +271,7 @@ export function ShopeePricingTable({
                 sellerType={normalizedSellerType}
                 editedPrice={editedPrices[result.id]}
                 approval={approvals[result.id]}
+                sellerTypeMismatch={sellerTypeMismatch}
                 selectedApprovalIds={selectedApprovalIds}
                 action={actions[result.id]}
                 error={errors[result.id]}
@@ -269,6 +299,7 @@ function ShopeeRow({
   sellerType,
   editedPrice,
   approval,
+  sellerTypeMismatch,
   selectedApprovalIds,
   action,
   error,
@@ -281,6 +312,7 @@ function ShopeeRow({
   sellerType: ShopeeSellerType;
   editedPrice: string | undefined;
   approval: ShopeeApproval | undefined;
+  sellerTypeMismatch: boolean;
   selectedApprovalIds: Set<string>;
   action: ApprovalAction | undefined;
   error: string | undefined;
@@ -294,10 +326,11 @@ function ShopeeRow({
     [editedPrice, result, sellerType]
   );
   const approved = approval?.status === "approved";
-  const selectable = approved;
-  const selected = approved && selectedApprovalIds.has(approval.id);
+  const selectable = approved && !sellerTypeMismatch;
+  const selected = selectable && selectedApprovalIds.has(approval.id);
   const situation = approvalSituation({
     approval,
+    sellerTypeMismatch,
     selected,
     linked: Boolean(result.productReview?.blingProductId)
   });
@@ -371,7 +404,12 @@ function ShopeeRow({
         ) : (
           <Button
             className="h-9 whitespace-nowrap px-3"
-            disabled={!presentation || Boolean(action)}
+            disabled={
+              !presentation ||
+              Boolean(action) ||
+              sellerTypeMismatch
+            }
+            aria-disabled={sellerTypeMismatch || undefined}
             onClick={onApprove}
           >
             {action === "approve" && <Loader2 size={15} className="animate-spin" />}
@@ -456,14 +494,16 @@ function approvalsFromResults(
 
 function approvalSituation({
   approval,
+  sellerTypeMismatch,
   selected,
   linked
 }: {
   approval: ShopeeApproval | undefined;
+  sellerTypeMismatch: boolean;
   selected: boolean;
   linked: boolean;
 }) {
-  if (approval?.status === "stale") {
+  if (sellerTypeMismatch || approval?.status === "stale") {
     return {
       label: "Aprovação desatualizada",
       color: "var(--danger)"
