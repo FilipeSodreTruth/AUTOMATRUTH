@@ -557,11 +557,12 @@ function previewStatusLabel(status: PreviewStatus) {
   if (status === "already_updated") return "Já atualizado";
   if (status === "missing_link") return "Não vinculado";
   if (status === "missing_product_id") return "Sem ID no Bling";
-  return "Conflito";
+  return "Falha";
 }
 
 function pushStatusLabel(status: ResultStatus) {
-  if (status === "sent" || status === "already_updated") return "Enviado";
+  if (status === "sent") return "Enviado";
+  if (status === "already_updated") return "Já atualizado";
   if (status === "missing_link") return "Não vinculado";
   if (status === "conflict") return "Conflito";
   return "Falha";

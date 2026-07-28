@@ -1175,6 +1175,18 @@ describe("interface de precificacao por marketplace", () => {
               newPromotionalPriceCents: 0,
               status: "ready",
               message: null
+            },
+            {
+              id: "item-error",
+              parentProductReviewId: "parent-1",
+              productReviewId: "variation-error",
+              sku: "VAR-ERRO",
+              oldPriceCents: null,
+              oldPromotionalPriceCents: null,
+              newPriceCents: 9490,
+              newPromotionalPriceCents: 0,
+              status: "error",
+              message: "Falha ao consultar o vínculo."
             }
           ]
         }
@@ -1225,6 +1237,10 @@ describe("interface de precificacao por marketplace", () => {
     expect(container.textContent).toContain("Novo promocional");
     expect(container.textContent).toContain("PAI-1");
     expect(container.textContent).toContain("VAR-1");
+    const errorRow = Array.from(container.querySelectorAll("tr"))
+      .find((row) => row.textContent?.includes("VAR-ERRO"));
+    expect(errorRow?.textContent).toContain("Falha");
+    expect(errorRow?.textContent).not.toContain("Conflito");
     expect(container.textContent).toContain("R$ 0,00");
     expect(container.textContent).toContain(
       "A sincronização com o marketplace continua manual no Bling"
@@ -1368,7 +1384,7 @@ describe("interface de precificacao por marketplace", () => {
             batchId: "batch-1",
             status: "partial",
             items: [
-              { id: "item-a", status: "sent", message: null },
+              { id: "item-a", status: "already_updated", message: null },
               {
                 id: "item-b",
                 status: "conflict",
@@ -1382,10 +1398,63 @@ describe("interface de precificacao por marketplace", () => {
     });
 
     expect(container.textContent).toContain("Enviado parcialmente");
-    expect(container.textContent).toContain("Enviado");
+    const alreadyUpdatedRow = Array.from(container.querySelectorAll("tr"))
+      .find((row) => row.textContent?.includes("Pai · A"));
+    expect(alreadyUpdatedRow?.textContent).toContain("Já atualizado");
     expect(container.textContent).toContain("Conflito");
     expect(retained).toHaveBeenCalledWith(["approval-b"]);
     expect(routerRefresh).toHaveBeenCalledTimes(1);
+
+    fetchMock.mockResolvedValueOnce({
+      ok: true,
+      status: 200,
+      json: async () => ({
+        ok: true,
+        preview: {
+          batchId: "batch-retry",
+          expiresAt: "2026-07-28T20:05:00.000Z",
+          items: [{
+            id: "item-b-retry",
+            parentProductReviewId: "parent-b",
+            productReviewId: "parent-b",
+            sku: "B",
+            oldPriceCents: 2000,
+            oldPromotionalPriceCents: 1900,
+            newPriceCents: 2200,
+            newPromotionalPriceCents: 0,
+            status: "ready",
+            message: null
+          }]
+        }
+      })
+    });
+    await act(async () => {
+      root.render(createElement(BlingPricePublisher, {
+        projectId: "project-1",
+        marketplace: "shopee",
+        selections: [publisherSelection("approval-b", "parent-b")],
+        configuredStoreId: "22",
+        onRetainSelections: retained
+      }));
+      await flushPromises();
+    });
+    await act(async () => {
+      Array.from(container.querySelectorAll("button"))
+        .find((button) => button.textContent === "Enviar preços ao Bling")
+        ?.click();
+      await flushPromises();
+    });
+    expect(fetchMock).toHaveBeenNthCalledWith(
+      3,
+      "/api/projects/project-1/bling-prices/preview",
+      expect.objectContaining({
+        method: "POST",
+        body: JSON.stringify({
+          marketplace: "shopee",
+          approvalIds: ["approval-b"]
+        })
+      })
+    );
   });
 
   it("nao finge sucesso em indisponibilidade e orienta refazer preview em conflito", async () => {
