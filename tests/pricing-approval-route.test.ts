@@ -58,6 +58,7 @@ import { DELETE } from "@/app/api/pricing/approvals/[id]/route";
 import { POST } from "@/app/api/pricing/approvals/route";
 import {
   buildMarketplaceApprovalHash,
+  deriveMarketplaceApprovalSnapshot,
   loadApprovalState,
   MERCADO_LIVRE_APPROVAL_POLICY_VERSION,
   type ApprovalHashInput
@@ -111,6 +112,9 @@ const shopeeResult = {
 const mlResult = {
   ...shopeeResult,
   categoryId: "MLB123",
+  categoryStatus: "confirmed_listing",
+  categoryRevision: 2,
+  categoryConfirmedAt: new Date("2026-07-27T10:00:00.000Z"),
   taxPercent: 4,
   extraPercent: 1.5,
   extraFixedFee: 1,
@@ -662,8 +666,73 @@ describe("POST /api/pricing/approvals", () => {
         policyVersion: "mercado-livre-br-official-2026-07"
       })
     }));
+    expect(JSON.parse(
+      approvalUpsert.mock.calls[0][0].create.calculationSnapshot
+    )).toMatchObject({
+      calculation: {
+        categoryId: "MLB123",
+        categoryStatus: "confirmed_listing",
+        categoryRevision: 2,
+        categoryConfirmedAt: "2026-07-27T10:00:00.000Z"
+      }
+    });
     expect(MERCADO_LIVRE_APPROVAL_POLICY_VERSION)
       .toBe("mercado-livre-br-official-2026-07");
+  });
+
+  it.each(["suggested", "missing"])(
+    "bloqueia categoria ML %s antes da cotacao externa",
+    async (categoryStatus) => {
+      resultFindUnique.mockResolvedValue({
+        ...mlResult,
+        categoryStatus,
+        categoryConfirmedAt: null
+      });
+      scenarioFindUnique.mockResolvedValue(mlScenario);
+
+      const response = await POST(postRequest({
+        pricingProductResultId: "result-1",
+        approvedPriceCents: 9490,
+        pricingListingScenarioId: "scenario-1"
+      }));
+
+      expect(response.status).toBe(422);
+      expect(await response.json()).toEqual({
+        ok: false,
+        error: "Confirme a categoria do Mercado Livre antes de aprovar."
+      });
+      expect(evaluateMlPriceScenario).not.toHaveBeenCalled();
+      expect(approvalUpsert).not.toHaveBeenCalled();
+    }
+  );
+
+  it.each([
+    "confirmed_listing",
+    "confirmed_catalog",
+    "confirmed_manual"
+  ])("permite aprovar categoria ML %s", async (categoryStatus) => {
+    resultFindUnique.mockResolvedValue({
+      ...mlResult,
+      categoryStatus
+    });
+    scenarioFindUnique.mockResolvedValue(mlScenario);
+    configFindUnique.mockResolvedValue({
+      projectId: "project-1",
+      marketplace: "mercado_livre",
+      blingStoreId: "store-ml",
+      sellerType: null
+    });
+    evaluateMlPriceScenario.mockResolvedValue(mlEvaluation());
+
+    const response = await POST(postRequest({
+      pricingProductResultId: "result-1",
+      approvedPriceCents: 9490,
+      pricingListingScenarioId: "scenario-1"
+    }));
+
+    expect(response.status).toBe(200);
+    expect(evaluateMlPriceScenario).toHaveBeenCalled();
+    expect(approvalUpsert).toHaveBeenCalled();
   });
 
   it("rejeita cotacao ML oficial que nao corresponde ao preco solicitado", async () => {
@@ -978,6 +1047,66 @@ describe("POST /api/pricing/approvals", () => {
 
 describe("loadApprovalState", () => {
   const approvalUpdatedAt = new Date("2026-07-28T12:00:00.000Z");
+
+  it("muda sourceHash e torna aprovacao ML stale ao incrementar categoryRevision", async () => {
+    scenarioFindUnique.mockResolvedValue(mlScenario);
+    configFindUnique.mockResolvedValue({
+      projectId: "project-1",
+      marketplace: "mercado_livre",
+      blingStoreId: "store-ml",
+      sellerType: null
+    });
+    evaluateMlPriceScenario.mockResolvedValue(mlEvaluation());
+    resultFindUnique.mockResolvedValue({
+      ...mlResult,
+      categoryRevision: 2
+    });
+
+    const previous = await deriveMarketplaceApprovalSnapshot({
+      pricingProductResultId: "result-1",
+      approvedPriceCents: 9490,
+      pricingListingScenarioId: "scenario-1"
+    });
+
+    resultFindUnique.mockResolvedValue({
+      ...mlResult,
+      categoryRevision: 3
+    });
+    const current = await deriveMarketplaceApprovalSnapshot({
+      pricingProductResultId: "result-1",
+      approvedPriceCents: 9490,
+      pricingListingScenarioId: "scenario-1"
+    });
+    expect(current.sourceHash).not.toBe(previous.sourceHash);
+
+    approvalFindUnique.mockResolvedValue({
+      id: "approval-ml",
+      status: "approved",
+      inputHash: previous.inputHash,
+      approvedPriceCents: 9490,
+      pricingProductResultId: "result-1",
+      pricingListingScenarioId: "scenario-1",
+      updatedAt: approvalUpdatedAt
+    });
+
+    await expect(loadApprovalState("approval-ml")).resolves.toEqual({
+      status: "stale",
+      reason: "Os dados usados na aprovação mudaram."
+    });
+    expect(approvalUpdateMany).toHaveBeenCalledWith({
+      where: {
+        id: "approval-ml",
+        status: "approved",
+        inputHash: previous.inputHash,
+        updatedAt: approvalUpdatedAt
+      },
+      data: {
+        status: "stale",
+        invalidatedAt: expect.any(Date)
+      }
+    });
+  });
+
   it("mantem approved quando o hash recalculado ainda coincide", async () => {
     const inputHash = buildMarketplaceApprovalHash(approvalInput({
       calculation: currentShopeeCalculation(),

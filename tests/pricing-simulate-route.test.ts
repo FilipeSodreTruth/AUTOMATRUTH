@@ -26,6 +26,7 @@ const project = { id: "proj1", ownerId: "u1" };
 const savedResult = {
   id: "result1",
   categoryId: "MLB123",
+  categoryStatus: "confirmed_listing",
   cost: 50,
   taxPercent: 0,
   extraPercent: 0,
@@ -67,6 +68,79 @@ beforeEach(() => {
 });
 
 describe("POST /api/pricing/results/[id]/simulate", () => {
+  it("so permite estimativa com categoria sugerida mediante opt-in explicito", async () => {
+    pricingResultFindUnique.mockResolvedValue({
+      ...savedResult,
+      categoryStatus: "suggested"
+    });
+    evaluateMlPriceScenarios.mockResolvedValue([
+      { listingTypeId: "gold_special", quoteConfidence: "official" }
+    ]);
+
+    const blocked = await POST(request(), {
+      params: Promise.resolve({ id: "result1" })
+    });
+    expect(blocked.status).toBe(422);
+    expect(evaluateMlPriceScenarios).not.toHaveBeenCalled();
+
+    const estimate = await POST(request({
+      price: 35.9,
+      buyerFreeShipping: true,
+      allowUnconfirmedCategory: true
+    }), {
+      params: Promise.resolve({ id: "result1" })
+    });
+    expect(estimate.status).toBe(200);
+    expect(await estimate.json()).toEqual({
+      ok: true,
+      approvalEligible: false,
+      scenarios: [
+        { listingTypeId: "gold_special", quoteConfidence: "official" }
+      ]
+    });
+  });
+
+  it.each([false, "true", 1])(
+    "nao trata %j como opt-in para categoria sugerida",
+    async (allowUnconfirmedCategory) => {
+      pricingResultFindUnique.mockResolvedValue({
+        ...savedResult,
+        categoryStatus: "suggested"
+      });
+
+      const response = await POST(request({
+        price: 35.9,
+        allowUnconfirmedCategory
+      }), {
+        params: Promise.resolve({ id: "result1" })
+      });
+
+      expect(response.status).toBe(422);
+      expect(evaluateMlPriceScenarios).not.toHaveBeenCalled();
+    }
+  );
+
+  it.each([null, ""])(
+    "mantem 422 para categoryId ausente mesmo com opt-in: %j",
+    async (categoryId) => {
+      pricingResultFindUnique.mockResolvedValue({
+        ...savedResult,
+        categoryId,
+        categoryStatus: "missing"
+      });
+
+      const response = await POST(request({
+        price: 35.9,
+        allowUnconfirmedCategory: true
+      }), {
+        params: Promise.resolve({ id: "result1" })
+      });
+
+      expect(response.status).toBe(422);
+      expect(evaluateMlPriceScenarios).not.toHaveBeenCalled();
+    }
+  );
+
   it("retorna 401 sem consultar o resultado quando nao ha sessao", async () => {
     vi.mocked(getSessionUser).mockResolvedValue(null);
 
@@ -255,6 +329,7 @@ describe("POST /api/pricing/results/[id]/simulate", () => {
 
     expect(data).toMatchObject({
       ok: true,
+      approvalEligible: true,
       scenarios: [
         {
           mandatoryFreeShipping: true,

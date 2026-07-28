@@ -5,6 +5,7 @@ import {
   readMlPackageDimensions,
   type MlPackageDimensions
 } from "@/lib/ml-package-dimensions";
+import { isConfirmedMlPricingCategory } from "@/lib/ml-pricing-category";
 import { prisma } from "@/lib/prisma";
 import { parseBrazilianNumber } from "@/lib/utils";
 
@@ -88,6 +89,9 @@ type ApprovalResult = {
   id: string;
   productReviewId: string | null;
   categoryId: string | null;
+  categoryStatus: string | null;
+  categoryRevision: number;
+  categoryConfirmedAt: Date | null;
   cost: number | null;
   taxPercent: number | null;
   extraPercent: number | null;
@@ -209,6 +213,15 @@ export async function deriveMarketplaceApprovalSnapshot(input: {
   }
 
   const marketplace = parseMarketplace(result.pricingRun.marketplace);
+  if (
+    marketplace === "mercado_livre" &&
+    !isConfirmedMlPricingCategory(result.categoryStatus)
+  ) {
+    throw new MarketplaceApprovalError(
+      "Confirme a categoria do Mercado Livre antes de aprovar.",
+      422
+    );
+  }
   const scenario = await resolveApprovalScenario(
     database,
     marketplace,
@@ -327,6 +340,9 @@ function buildApprovalSourceHash(input: {
       id: result.id,
       productReviewId: result.productReviewId,
       categoryId: result.categoryId,
+      categoryStatus: result.categoryStatus,
+      categoryRevision: result.categoryRevision,
+      categoryConfirmedAt: result.categoryConfirmedAt,
       cost: result.cost,
       taxPercent: result.taxPercent,
       extraPercent: result.extraPercent,
@@ -627,6 +643,9 @@ async function buildMlCalculation(
     shippingMode: scenario.shippingMode,
     sellerReputation,
     categoryId: result.categoryId,
+    categoryStatus: result.categoryStatus,
+    categoryRevision: result.categoryRevision,
+    categoryConfirmedAt: result.categoryConfirmedAt?.toISOString() ?? null,
     desiredMarginBps: percentToBasisPoints(
       result.desiredMarginPercent ?? 0,
       "desiredMarginPercent"
