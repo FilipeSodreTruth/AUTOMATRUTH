@@ -1,7 +1,23 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const { blingFetch } = vi.hoisted(() => ({ blingFetch: vi.fn() }));
-vi.mock("@/lib/bling-client", () => ({ blingFetch }));
+const { blingFetch, MockBlingClientError } = vi.hoisted(() => ({
+  blingFetch: vi.fn(),
+  MockBlingClientError: class BlingClientError extends Error {
+    constructor(
+      message: string,
+      readonly status: number | null,
+      readonly retryable: boolean,
+      readonly globalUnavailable: boolean
+    ) {
+      super(message);
+      this.name = "BlingClientError";
+    }
+  }
+}));
+vi.mock("@/lib/bling-client", () => ({
+  blingFetch,
+  BlingClientError: MockBlingClientError
+}));
 
 import {
   BlingExternalError,
@@ -129,6 +145,34 @@ describe("findBlingProductStore", () => {
         globalUnavailable: true
       });
   });
+
+  it.each([
+    [null, true, true],
+    [429, true, true],
+    [500, true, true],
+    [400, false, false],
+    [401, false, false],
+    [404, false, false]
+  ])(
+    "converte exceção pré-Response HTTP %s em erro externo da operação",
+    async (status, retryable, globalUnavailable) => {
+      blingFetch.mockRejectedValueOnce(new MockBlingClientError(
+        "Falha antes da resposta",
+        status,
+        retryable,
+        globalUnavailable
+      ));
+
+      await expect(findBlingProductStore("project-1", 11, 22))
+        .rejects.toMatchObject({
+          name: "BlingExternalError",
+          status,
+          operation: "find_product_store",
+          retryable,
+          globalUnavailable
+        });
+    }
+  );
 });
 
 describe("updateBlingProductStorePrice", () => {
@@ -159,7 +203,8 @@ describe("updateBlingProductStorePrice", () => {
     })).resolves.toEqual({
       bindingId: "501",
       priceCents: 9_490,
-      promotionalPriceCents: 0
+      promotionalPriceCents: 0,
+      httpStatus: 200
     });
 
     expect(blingFetch).toHaveBeenNthCalledWith(

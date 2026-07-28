@@ -16,6 +16,19 @@ export type BlingResponse<T = any> = {
   body: T;
 };
 
+export class BlingClientError extends Error {
+  constructor(
+    message: string,
+    readonly status: number | null,
+    readonly retryable: boolean,
+    readonly globalUnavailable: boolean,
+    options?: { cause?: unknown }
+  ) {
+    super(message, options);
+    this.name = "BlingClientError";
+  }
+}
+
 type TokenResponse = {
   access_token: string;
   refresh_token: string;
@@ -123,20 +136,40 @@ async function refreshAccessToken(projectId: string, refreshToken: string) {
 // Bling usa HTTP Basic com base64(client_id:client_secret) e corpo form-urlencoded.
 async function requestToken(params: Record<string, string>, clientId: string, clientSecret: string): Promise<TokenResponse> {
   const basic = Buffer.from(`${clientId}:${clientSecret}`).toString("base64");
-  const response = await fetch(BLING_TOKEN_URL, {
-    method: "POST",
-    headers: {
-      "content-type": "application/x-www-form-urlencoded",
-      accept: "application/json",
-      authorization: `Basic ${basic}`
-    },
-    body: new URLSearchParams(params)
-  });
+  let response: Response;
+  try {
+    response = await fetch(BLING_TOKEN_URL, {
+      method: "POST",
+      headers: {
+        "content-type": "application/x-www-form-urlencoded",
+        accept: "application/json",
+        authorization: `Basic ${basic}`
+      },
+      body: new URLSearchParams(params)
+    });
+  } catch (error) {
+    throw new BlingClientError(
+      error instanceof Error
+        ? `OAuth Bling falhou antes da resposta: ${error.message}`
+        : "OAuth Bling falhou antes da resposta.",
+      null,
+      true,
+      true,
+      { cause: error }
+    );
+  }
   const text = await response.text();
   const data = safeJson(text);
   await logBlingCall("bling_oauth", BLING_TOKEN_URL, { grant_type: params.grant_type }, redactTokens(data), response.ok ? "success" : "error", response.status);
   if (!response.ok) {
-    throw new Error(`OAuth Bling falhou (HTTP ${response.status}): ${data?.error?.description || data?.error || text.slice(0, 200)}`);
+    const retryable =
+      response.status === 429 || response.status >= 500;
+    throw new BlingClientError(
+      `OAuth Bling falhou (HTTP ${response.status}): ${data?.error?.description || data?.error || text.slice(0, 200)}`,
+      response.status,
+      retryable,
+      retryable
+    );
   }
   return data as TokenResponse;
 }

@@ -35,6 +35,7 @@ export type UpdatedProductStore = {
   bindingId: string;
   priceCents: number;
   promotionalPriceCents: 0;
+  httpStatus: number;
 };
 
 export type BlingExternalOperation =
@@ -98,10 +99,13 @@ export async function listBlingSalesChannels(projectId: string): Promise<BlingSa
   const channels: BlingSalesChannel[] = [];
 
   for (let pagina = 1; ; pagina += 1) {
-    const response = await blingFetch<BlingSalesChannelResponse>(
-      "/canais-venda",
-      { query: { pagina, limite: PAGE_SIZE, situacao: 1 } },
-      projectId
+    const response = await callBling(
+      "list_sales_channels",
+      () => blingFetch<BlingSalesChannelResponse>(
+        "/canais-venda",
+        { query: { pagina, limite: PAGE_SIZE, situacao: 1 } },
+        projectId
+      )
     );
     if (!response.ok) {
       throw externalHttpError(
@@ -128,10 +132,13 @@ export async function findBlingProductStore(
   productId: number,
   storeId: number
 ): Promise<ProductStoreLookup> {
-  const response = await blingFetch<BlingProductStoreResponse>(
-    "/produtos/lojas",
-    { query: { idProduto: productId, idLoja: storeId } },
-    projectId
+  const response = await callBling(
+    "find_product_store",
+    () => blingFetch<BlingProductStoreResponse>(
+      "/produtos/lojas",
+      { query: { idProduto: productId, idLoja: storeId } },
+      projectId
+    )
   );
   if (!response.ok) {
     throw externalHttpError(
@@ -159,28 +166,31 @@ export async function updateBlingProductStorePrice(
   input: UpdateProductStorePriceInput
 ): Promise<UpdatedProductStore> {
   const { projectId, binding, approvedPriceCents } = input;
-  const response = await blingFetch(
-    `/produtos/lojas/${encodeURIComponent(binding.id)}`,
-    {
-      method: "PUT",
-      body: {
-        codigo: binding.codigo,
-        preco: approvedPriceCents / 100,
-        precoPromocional: 0,
-        produto: binding.produto,
-        loja: binding.loja,
-        ...(binding.fornecedorLoja !== undefined
-          ? { fornecedorLoja: binding.fornecedorLoja }
-          : {}),
-        ...(binding.marcaLoja !== undefined
-          ? { marcaLoja: binding.marcaLoja }
-          : {}),
-        ...(binding.categoriasProdutos !== undefined
-          ? { categoriasProdutos: binding.categoriasProdutos }
-          : {})
-      }
-    },
-    projectId
+  const response = await callBling(
+    "update_product_store",
+    () => blingFetch(
+      `/produtos/lojas/${encodeURIComponent(binding.id)}`,
+      {
+        method: "PUT",
+        body: {
+          codigo: binding.codigo,
+          preco: approvedPriceCents / 100,
+          precoPromocional: 0,
+          produto: binding.produto,
+          loja: binding.loja,
+          ...(binding.fornecedorLoja !== undefined
+            ? { fornecedorLoja: binding.fornecedorLoja }
+            : {}),
+          ...(binding.marcaLoja !== undefined
+            ? { marcaLoja: binding.marcaLoja }
+            : {}),
+          ...(binding.categoriasProdutos !== undefined
+            ? { categoriasProdutos: binding.categoriasProdutos }
+            : {})
+        }
+      },
+      projectId
+    )
   );
   if (!response.ok) {
     throw externalHttpError(
@@ -214,7 +224,8 @@ export async function updateBlingProductStorePrice(
   return {
     bindingId: binding.id,
     priceCents: approvedPriceCents,
-    promotionalPriceCents: 0
+    promotionalPriceCents: 0,
+    httpStatus: response.status
   };
 }
 
@@ -237,4 +248,48 @@ function externalHttpError(
     retryable,
     globalUnavailable: retryable
   });
+}
+
+async function callBling<T>(
+  operation: BlingExternalOperation,
+  call: () => Promise<T>
+): Promise<T> {
+  try {
+    return await call();
+  } catch (error) {
+    if (error instanceof BlingExternalError) throw error;
+    const client = readClientError(error);
+    throw new BlingExternalError({
+      message: error instanceof Error
+        ? error.message
+        : "Falha antes da resposta do Bling.",
+      status: client.status,
+      operation,
+      retryable: client.retryable,
+      globalUnavailable: client.globalUnavailable,
+      cause: error
+    });
+  }
+}
+
+function readClientError(error: unknown): {
+  status: number | null;
+  retryable: boolean;
+  globalUnavailable: boolean;
+} {
+  if (!error || typeof error !== "object") {
+    return {
+      status: null,
+      retryable: false,
+      globalUnavailable: false
+    };
+  }
+  const candidate = error as Record<string, unknown>;
+  return {
+    status: typeof candidate.status === "number"
+      ? candidate.status
+      : null,
+    retryable: candidate.retryable === true,
+    globalUnavailable: candidate.globalUnavailable === true
+  };
 }

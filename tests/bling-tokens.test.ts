@@ -1,11 +1,27 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 
-const { upsert } = vi.hoisted(() => ({ upsert: vi.fn() }));
-vi.mock("@/lib/prisma", () => ({ prisma: { projectBlingApp: { upsert } } }));
+const { findUnique, upsert } = vi.hoisted(() => ({
+  findUnique: vi.fn(),
+  upsert: vi.fn()
+}));
+vi.mock("@/lib/prisma", () => ({
+  prisma: {
+    projectBlingApp: { findUnique, upsert },
+    webhookLog: { create: vi.fn() }
+  }
+}));
 
-import { saveBlingTokens } from "@/lib/bling-client";
+import {
+  BlingClientError,
+  blingFetch,
+  saveBlingTokens
+} from "@/lib/bling-client";
 
-beforeEach(() => upsert.mockReset());
+beforeEach(() => {
+  findUnique.mockReset();
+  upsert.mockReset();
+  vi.unstubAllGlobals();
+});
 
 describe("saveBlingTokens (upsert)", () => {
   it("chama upsert com create e update contendo os tokens", async () => {
@@ -22,3 +38,67 @@ describe("saveBlingTokens (upsert)", () => {
     expect(arg.create.clientId).toBeUndefined();
   });
 });
+
+describe("refresh OAuth antes da resposta da API", () => {
+  function expiredApp() {
+    return {
+      projectId: "project-refresh",
+      clientId: "client-id",
+      clientSecret: "client-secret",
+      accessToken: "expired",
+      refreshToken: "refresh-token",
+      expiresAt: new Date("2026-07-28T10:00:00.000Z")
+    };
+  }
+
+  it("tipa falha de rede no refresh como indisponibilidade global retryable", async () => {
+    findUnique.mockResolvedValue(expiredApp());
+    vi.stubGlobal("fetch", vi.fn().mockRejectedValue(
+      new TypeError("network down")
+    ));
+
+    await expect(blingFetch(
+      "/produtos/lojas",
+      { query: { idProduto: 11, idLoja: 22 } },
+      "project-refresh-network"
+    )).rejects.toMatchObject({
+      name: "BlingClientError",
+      status: null,
+      retryable: true,
+      globalUnavailable: true
+    });
+  });
+
+  it.each([
+    [500, true, true],
+    [429, true, true],
+    [400, false, false],
+    [401, false, false],
+    [404, false, false]
+  ])(
+    "classifica refresh OAuth HTTP %i sem transformar erro do cliente em outage",
+    async (status, retryable, globalUnavailable) => {
+      findUnique.mockResolvedValue(expiredApp());
+      vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(
+        JSON.stringify({ error: "oauth_error" }),
+        {
+          status,
+          headers: { "content-type": "application/json" }
+        }
+      )));
+
+      await expect(blingFetch(
+        "/produtos/lojas",
+        { query: { idProduto: 11, idLoja: 22 } },
+        `project-refresh-${status}`
+      )).rejects.toMatchObject({
+        name: "BlingClientError",
+        status,
+        retryable,
+        globalUnavailable
+      });
+    }
+  );
+});
+
+void BlingClientError;

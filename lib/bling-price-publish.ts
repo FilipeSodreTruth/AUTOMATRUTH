@@ -230,14 +230,19 @@ export async function executeBlingPricePush(
       );
     }
 
-    const result = await finishPushBatch(batch.id, results, new Date());
     if (results.some((item) => item.persistenceError !== null)) {
+      const result = await finishPersistenceFailureBatch(
+        batch.id,
+        results,
+        new Date()
+      );
       throw new BlingPricePushError(
         "O lote foi processado, mas sua auditoria não pôde ser concluída.",
         503,
         result
       );
     }
+    const result = await finishPushBatch(batch.id, results, new Date());
     const externalOutage =
       results.length > 0 &&
       results.every((item) =>
@@ -908,6 +913,15 @@ async function processPushItem(input: {
   const currentPromotionalPriceCents = toCents(
     lookup.binding.precoPromocional
   );
+  if (lookup.binding.id !== item.blingProductStoreId) {
+    return completePushItem(item.id, {
+      id: item.id,
+      status: "conflict",
+      message: "O vínculo no Bling mudou desde a prévia.",
+      httpStatus: null,
+      globalUnavailable: false
+    }, attemptedAt);
+  }
   if (
     currentPriceCents === item.newPriceCents &&
     currentPromotionalPriceCents === 0
@@ -921,7 +935,6 @@ async function processPushItem(input: {
     }, attemptedAt, new Date());
   }
   if (
-    lookup.binding.id !== item.blingProductStoreId ||
     currentPriceCents !== item.oldPriceCents ||
     currentPromotionalPriceCents !== item.oldPromotionalPriceCents
   ) {
@@ -935,7 +948,7 @@ async function processPushItem(input: {
   }
 
   try {
-    await updateBlingProductStorePrice({
+    const updated = await updateBlingProductStorePrice({
       projectId: input.projectId,
       binding: lookup.binding,
       approvedPriceCents: item.newPriceCents
@@ -944,7 +957,7 @@ async function processPushItem(input: {
       id: item.id,
       status: "sent",
       message: null,
-      httpStatus: null,
+      httpStatus: updated.httpStatus ?? null,
       globalUnavailable: false
     }, attemptedAt, new Date());
   } catch (error) {
@@ -979,6 +992,24 @@ async function completePushItem(
     });
     return { ...result, persistenceError: null };
   } catch (error) {
+    const auditMessage = result.status === "sent"
+      ? "Atualização confirmada no Bling, mas houve falha ao persistir a auditoria original do item."
+      : `Resultado ${result.status} obtido, mas houve falha ao persistir a auditoria original do item.`;
+    try {
+      await prisma.blingPricePushItem.update({
+        where: { id },
+        data: {
+          status: "error",
+          newPromotionalPriceCents: 0,
+          httpStatus: result.httpStatus,
+          errorMessage: auditMessage,
+          attemptedAt,
+          confirmedAt
+        }
+      });
+    } catch {
+      // O batch será finalizado sem success e continuará bloqueando reenvio.
+    }
     return {
       ...result,
       persistenceError: error instanceof Error
@@ -1039,6 +1070,41 @@ async function finishPushBatch(
     }
   });
   return buildPushResult(batchId, status, results);
+}
+
+async function finishPersistenceFailureBatch(
+  batchId: string,
+  results: PushResultItem[],
+  confirmedAt: Date
+): Promise<PricePushResult> {
+  const durableSuccessItems = results.filter((item) =>
+    item.persistenceError === null &&
+    (item.status === "sent" || item.status === "already_updated")
+  ).length;
+  const failedItems = results.length - durableSuccessItems;
+  const status: PricePushResult["status"] =
+    durableSuccessItems > 0 ? "partial" : "failed";
+  await prisma.blingPricePushBatch.update({
+    where: { id: batchId },
+    data: {
+      status,
+      successItems: durableSuccessItems,
+      failedItems,
+      confirmedAt
+    }
+  });
+  return buildPushResult(
+    batchId,
+    status,
+    results.map((item) => item.persistenceError === null
+      ? item
+      : {
+          ...item,
+          message: item.message
+            ? `${item.message} Falha ao persistir a auditoria do item.`
+            : "Atualização confirmada, mas houve falha ao persistir a auditoria do item."
+        })
+  );
 }
 
 function buildPushResult(

@@ -514,19 +514,97 @@ describe("executeBlingPricePush", () => {
     batchFindUnique.mockResolvedValue(batch({
       items: [pushItem("item-1", 100)]
     }));
-    itemUpdate.mockRejectedValueOnce(new Error("audit database down"));
+    let durableItem: Record<string, unknown> | null = null;
+    let durableBatch: Record<string, unknown> | null = null;
+    batchUpdate.mockImplementationOnce(
+      async ({ data }: { data: Record<string, unknown> }) => {
+        durableBatch = data;
+        return data;
+      }
+    );
+    itemUpdate
+      .mockRejectedValueOnce(new Error("audit database down"))
+      .mockImplementationOnce(
+        async ({ data }: { data: Record<string, unknown> }) => {
+          durableItem = data;
+          return data;
+        }
+      );
 
     await expect(executeBlingPricePush(executeInput())).rejects.toMatchObject({
       status: 503,
       result: {
-        items: [{ status: "sent" }]
+        status: "failed",
+        items: [{
+          status: "sent",
+          message: expect.stringContaining("auditoria")
+        }]
       }
     });
     expect(updateBlingProductStorePrice).toHaveBeenCalledOnce();
-    expect(batchUpdate).toHaveBeenLastCalledWith({
+    expect(batchUpdate).toHaveBeenCalledOnce();
+    expect(batchUpdate).toHaveBeenCalledWith({
       where: { id: "batch-1" },
-      data: expect.objectContaining({ status: "success" })
+      data: {
+        status: "failed",
+        successItems: 0,
+        failedItems: 1,
+        confirmedAt: now
+      }
     });
+    expect(durableBatch).not.toBeNull();
+    expect(durableItem).not.toBeNull();
+    const persistedBatch = durableBatch as unknown as Record<string, unknown>;
+    const persistedItem = durableItem as unknown as Record<string, unknown>;
+    expect(persistedBatch.status).not.toBe("success");
+    expect(persistedBatch).toMatchObject({
+      status: "failed",
+      failedItems: 1
+    });
+    expect(itemUpdate).toHaveBeenCalledTimes(2);
+    expect(persistedItem).toMatchObject({
+      status: "error",
+      httpStatus: null,
+      errorMessage: expect.stringContaining("auditoria")
+    });
+
+    batchFindUnique.mockResolvedValueOnce(batch({
+      status: persistedBatch.status,
+      items: [
+        pushItem("item-1", 100, {
+          status: persistedItem.status,
+          errorMessage: persistedItem.errorMessage
+        })
+      ]
+    }));
+    await expect(executeBlingPricePush(executeInput())).rejects.toMatchObject({
+      status: 409
+    });
+    expect(updateBlingProductStorePrice).toHaveBeenCalledOnce();
+  });
+
+  it("marca conflito se o vínculo foi substituído mesmo já estando no preço alvo", async () => {
+    batchFindUnique.mockResolvedValue(batch({
+      items: [
+        pushItem("item-1", 100, {
+          status: "already_updated",
+          oldPriceCents: 9_490,
+          oldPromotionalPriceCents: 0
+        })
+      ]
+    }));
+    findBlingProductStore.mockResolvedValueOnce(binding(100, {
+      id: "binding-replacement",
+      preco: 94.9,
+      precoPromocional: 0
+    }));
+
+    const result = await executeBlingPricePush(executeInput());
+
+    expect(result.items).toEqual([
+      expect.objectContaining({ status: "conflict" })
+    ]);
+    expect(updateBlingProductStorePrice).not.toHaveBeenCalled();
   });
 
   it("registra horários reais por item em vez do horário único do lote", async () => {
@@ -539,7 +617,8 @@ describe("executeBlingPricePush", () => {
       return {
         bindingId: "binding-100",
         priceCents: 9_490,
-        promotionalPriceCents: 0
+        promotionalPriceCents: 0,
+        httpStatus: 200
       };
     });
 
@@ -549,7 +628,8 @@ describe("executeBlingPricePush", () => {
       where: { id: "item-1" },
       data: expect.objectContaining({
         attemptedAt: now,
-        confirmedAt: confirmed
+        confirmedAt: confirmed,
+        httpStatus: 200
       })
     });
   });
