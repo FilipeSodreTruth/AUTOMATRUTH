@@ -410,6 +410,18 @@ export function PricingWorkspace({
         ))}
       </div>
 
+      <BlingPricePublisher
+        projectId={projectId}
+        marketplace="mercado_livre"
+        selections={publisherSelections}
+        configuredStoreId={configuredStoreId}
+        contextToken={runId}
+        presentation="sticky-bar"
+        approvedCount={approvedCount}
+        onRetainSelections={(approvalIds) =>
+          setSelectedApprovalIds(new Set(approvalIds))}
+      />
+
       <div className="mt-4 grid gap-4 lg:grid-cols-[minmax(260px,32%)_minmax(0,1fr)]">
         <Panel variant="flat" className="overflow-hidden">
           <PricingProductList
@@ -480,17 +492,6 @@ export function PricingWorkspace({
         )}
       </div>
 
-      <BlingPricePublisher
-        projectId={projectId}
-        marketplace="mercado_livre"
-        selections={publisherSelections}
-        configuredStoreId={configuredStoreId}
-        contextToken={runId}
-        presentation="sticky-bar"
-        approvedCount={approvedCount}
-        onRetainSelections={(approvalIds) =>
-          setSelectedApprovalIds(new Set(approvalIds))}
-      />
     </section>
   );
 }

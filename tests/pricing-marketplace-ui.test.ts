@@ -1913,9 +1913,18 @@ describe("interface de precificacao por marketplace", () => {
       }));
     });
 
-    expect(container.querySelectorAll(
+    const stickyPublishers = container.querySelectorAll(
       '[data-presentation="sticky-bar"]'
-    )).toHaveLength(1);
+    );
+    expect(stickyPublishers).toHaveLength(1);
+    const reviewContent = container.querySelector(
+      '[aria-label^="Revisão de "]'
+    );
+    expect(reviewContent).not.toBeNull();
+    expect(
+      stickyPublishers[0].compareDocumentPosition(reviewContent!) &
+        Node.DOCUMENT_POSITION_FOLLOWING
+    ).toBeTruthy();
     expect(container.textContent).toContain("1 aprovado");
     expect(container.textContent).toContain("0 selecionados");
     await act(async () => {
