@@ -54,6 +54,14 @@ vi.mock("@/lib/shopee-pricing", () => ({
   SHOPEE_POLICY_VERSION: "shopee-br-2026-03"
 }));
 
+const { evaluateTikTokPrice } = vi.hoisted(() => ({
+  evaluateTikTokPrice: vi.fn()
+}));
+vi.mock("@/lib/tiktok-pricing", () => ({
+  evaluateTikTokPrice,
+  TIKTOK_POLICY_VERSION: "tiktok-br-2026-07"
+}));
+
 import { DELETE } from "@/app/api/pricing/approvals/[id]/route";
 import { POST } from "@/app/api/pricing/approvals/route";
 import {
@@ -1325,5 +1333,112 @@ describe("DELETE /api/pricing/approvals/[id]", () => {
         invalidatedAt: expect.any(Date)
       }
     });
+  });
+});
+
+describe("aprovacao TikTok Shop", () => {
+  const tiktokResult = {
+    id: "result-tiktok-1",
+    productReviewId: "parent-1",
+    categoryId: null,
+    categoryStatus: null,
+    categoryRevision: 0,
+    categoryConfirmedAt: null,
+    cost: 50,
+    taxPercent: 5,
+    extraPercent: 0,
+    extraFixedFee: 0,
+    shippingCostAmount: null,
+    desiredMarginPercent: 20,
+    productReview: parent,
+    pricingRun: {
+      projectId: "project-1",
+      marketplace: "tiktok",
+      policyVersion: "tiktok-br-2026-07",
+      sellerType: null,
+      sellerReputation: null,
+      project
+    }
+  };
+
+  beforeEach(() => {
+    resultFindUnique.mockResolvedValue(tiktokResult);
+    configFindUnique.mockResolvedValue(null);
+    productFindMany.mockResolvedValue([]);
+    evaluateTikTokPrice.mockReturnValue({
+      priceCents: 8_000,
+      costCents: 5_000,
+      fees: { percentBps: 600, percentFeeCents: 480, fixedFeeCents: 600, totalFeeCents: 1_080 },
+      shippingServiceFeeCents: 480,
+      taxCents: 400,
+      extraPercentCents: 0,
+      extraFixedCents: 0,
+      totalDeductionsCents: 1_960,
+      netReceivableCents: 6_040,
+      profitCents: 1_040,
+      marginBps: 1_300,
+      policyVersion: "tiktok-br-2026-07"
+    });
+    approvalUpsert.mockResolvedValue({
+      id: "approval-tiktok-1",
+      status: "approved",
+      approvedPriceCents: 8_000
+    });
+    transaction.mockImplementation(async (callback: any) => callback({
+      pricingProductResult: { findUnique: resultFindUnique },
+      pricingListingScenario: { findUnique: scenarioFindUnique },
+      projectMarketplaceConfig: { findUnique: configFindUnique },
+      productReview: { findMany: productFindMany },
+      marketplacePriceApproval: { upsert: approvalUpsert }
+    }));
+  });
+
+  it("aprova preco TikTok usando evaluateTikTokPrice, sem exigir cenario de anuncio", async () => {
+    vi.mocked(getSessionUser).mockResolvedValue(user as never);
+    vi.mocked(canAccessProject).mockReturnValue(true);
+
+    const response = await POST(new Request("http://localhost/api/pricing/approvals", {
+      method: "POST",
+      body: JSON.stringify({
+        pricingProductResultId: "result-tiktok-1",
+        approvedPriceCents: 8_000,
+        pricingListingScenarioId: null
+      })
+    }));
+    const payload = await response.json();
+
+    expect(response.status).toBe(200);
+    expect(payload.ok).toBe(true);
+    expect(evaluateTikTokPrice).toHaveBeenCalledWith({
+      priceCents: 8_000,
+      costCents: 5_000,
+      taxBps: 500,
+      extraPercentBps: 0,
+      extraFixedCents: 0
+    });
+    expect(scenarioFindUnique).not.toHaveBeenCalled();
+    expect(approvalUpsert).toHaveBeenCalledWith(
+      expect.objectContaining({
+        create: expect.objectContaining({ marketplace: "tiktok" })
+      })
+    );
+  });
+
+  it("rejeita pricingListingScenarioId informado pro TikTok (igual a Shopee)", async () => {
+    vi.mocked(getSessionUser).mockResolvedValue(user as never);
+    vi.mocked(canAccessProject).mockReturnValue(true);
+
+    const response = await POST(new Request("http://localhost/api/pricing/approvals", {
+      method: "POST",
+      body: JSON.stringify({
+        pricingProductResultId: "result-tiktok-1",
+        approvedPriceCents: 8_000,
+        pricingListingScenarioId: "algum-cenario"
+      })
+    }));
+
+    expect(response.status).toBe(400);
+    const payload = await response.json();
+    expect(payload.error).toMatch(/não aceita cenário/i);
   });
 });

@@ -16,7 +16,7 @@ export const MERCADO_LIVRE_APPROVAL_POLICY_VERSION =
 
 export type MoneyCents = number;
 export type BasisPoints = number;
-export type Marketplace = "mercado_livre" | "shopee";
+export type Marketplace = "mercado_livre" | "shopee" | "tiktok";
 
 export type ApprovalHashInput = {
   marketplace: Marketplace;
@@ -281,6 +281,12 @@ export async function deriveMarketplaceApprovalSnapshot(input: {
         input.approvedPriceCents,
         costCents
       )
+    : marketplace === "tiktok"
+    ? await buildTikTokCalculation(
+        result,
+        input.approvedPriceCents,
+        costCents
+      )
     : await buildMlCalculation(
         result,
         scenario!,
@@ -433,7 +439,9 @@ export async function loadApprovalState(
 }
 
 function parseMarketplace(value: string): Marketplace {
-  if (value === "mercado_livre" || value === "shopee") return value;
+  if (value === "mercado_livre" || value === "shopee" || value === "tiktok") {
+    return value;
+  }
   throw new MarketplaceApprovalError(
     "Marketplace da rodada inválido.",
     422
@@ -446,10 +454,10 @@ async function resolveApprovalScenario(
   resultId: string,
   scenarioId: string | null
 ): Promise<ApprovalScenario | null> {
-  if (marketplace === "shopee") {
+  if (marketplace === "shopee" || marketplace === "tiktok") {
     if (scenarioId !== null) {
       throw new MarketplaceApprovalError(
-        "Shopee não aceita cenário de anúncio.",
+        `${marketplace === "shopee" ? "Shopee" : "TikTok Shop"} não aceita cenário de anúncio.`,
         400
       );
     }
@@ -524,6 +532,10 @@ async function readCurrentPolicyVersion(
     const shopee = await import("@/lib/shopee-pricing");
     return normalizePolicyVersion(shopee.SHOPEE_POLICY_VERSION);
   }
+  if (marketplace === "tiktok") {
+    const tiktok = await import("@/lib/tiktok-pricing");
+    return normalizePolicyVersion(tiktok.TIKTOK_POLICY_VERSION);
+  }
   return normalizePolicyVersion(
     MERCADO_LIVRE_APPROVAL_POLICY_VERSION
   );
@@ -581,6 +593,51 @@ async function buildShopeeCalculation(
     totalFeeCents: scenario.fees.totalFeeCents,
     pixSubsidyBps: scenario.fees.pixSubsidyBps,
     sellerShippingCostCents: scenario.sellerShippingCostCents,
+    taxCents: scenario.taxCents,
+    extraPercentCents: scenario.extraPercentCents,
+    calculatedExtraFixedCents: scenario.extraFixedCents,
+    totalDeductionsCents: scenario.totalDeductionsCents,
+    netReceivableCents: scenario.netReceivableCents,
+    profitCents: scenario.profitCents,
+    marginBps: scenario.marginBps
+  };
+}
+
+async function buildTikTokCalculation(
+  result: ApprovalResult,
+  approvedPriceCents: number,
+  costCents: number
+): Promise<Record<string, string | number | boolean | null>> {
+  const taxBps = percentToBasisPoints(
+    result.taxPercent ?? 0,
+    "taxPercent"
+  );
+  const extraPercentBps = percentToBasisPoints(
+    result.extraPercent ?? 0,
+    "extraPercent"
+  );
+  const extraFixedCents = moneyToCents(
+    result.extraFixedFee ?? 0,
+    "extraFixedFee"
+  );
+  const { evaluateTikTokPrice } = await import("@/lib/tiktok-pricing");
+  const scenario = evaluateTikTokPrice({
+    priceCents: approvedPriceCents,
+    costCents,
+    taxBps,
+    extraPercentBps,
+    extraFixedCents
+  });
+
+  return {
+    taxBps,
+    extraPercentBps,
+    extraFixedCents,
+    percentBps: scenario.fees.percentBps,
+    percentFeeCents: scenario.fees.percentFeeCents,
+    fixedFeeCents: scenario.fees.fixedFeeCents,
+    shippingServiceFeeCents: scenario.shippingServiceFeeCents,
+    totalFeeCents: scenario.fees.totalFeeCents,
     taxCents: scenario.taxCents,
     extraPercentCents: scenario.extraPercentCents,
     calculatedExtraFixedCents: scenario.extraFixedCents,
