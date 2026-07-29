@@ -75,3 +75,43 @@ describe("evaluateTikTokPrice", () => {
     expect(scenario.totalDeductionsCents).toBe(1_080 + 480 + 480 + 160 + 150);
   });
 });
+
+describe("findMinimumTikTokPrice", () => {
+  it("resolve dentro da faixa abaixo de R$50 (comissao 10%+R$4)", () => {
+    const scenario = findMinimumTikTokPrice({
+      costCents: 1_000,
+      desiredMarginBps: 1_000
+    });
+    expect(scenario.priceCents).toBe(1_893);
+    expect(scenario.marginBps).toBeGreaterThanOrEqual(1_000);
+    // preco-1 nao deve atingir a meta - confirma que 1893 e o minimo, nao so "um" preco valido
+    const oneCentLess = evaluateTikTokPrice({ priceCents: 1_892, costCents: 1_000 });
+    expect(oneCentLess.marginBps).toBeLessThan(1_000);
+  });
+
+  it("resolve cruzando pra faixa >= R$50 (comissao cai pra 6%+R$6)", () => {
+    const scenario = findMinimumTikTokPrice({
+      costCents: 3_000,
+      desiredMarginBps: 2_000
+    });
+    expect(scenario.priceCents).toBe(5_295);
+    expect(scenario.marginBps).toBe(2_000);
+    const oneCentLess = evaluateTikTokPrice({ priceCents: 5_294, costCents: 3_000 });
+    expect(oneCentLess.marginBps).toBeLessThan(2_000);
+  });
+
+  it("respeita minimumPriceCents quando informado", () => {
+    const scenario = findMinimumTikTokPrice({
+      costCents: 1_000,
+      desiredMarginBps: 0,
+      minimumPriceCents: 10_000
+    });
+    expect(scenario.priceCents).toBe(10_000);
+  });
+
+  it("lanca RangeError quando a margem e inalcancavel", () => {
+    expect(() =>
+      findMinimumTikTokPrice({ costCents: 1_000, desiredMarginBps: 9_900 })
+    ).toThrow(RangeError);
+  });
+});

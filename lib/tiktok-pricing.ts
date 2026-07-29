@@ -125,6 +125,81 @@ function validateScenarioInput(input: TikTokScenarioInput): void {
   assertNonNegativeCents(input.extraFixedCents ?? 0, "extraFixedCents");
 }
 
+export function findMinimumTikTokPrice(input: TikTokTargetInput): TikTokScenario {
+  validateTargetInput(input);
+
+  const minimumPriceCents = Math.max(input.minimumPriceCents ?? 1, 1);
+  for (const band of SEARCH_BANDS) {
+    const low = Math.max(band.minimum, minimumPriceCents);
+    const high = band.maximum;
+    if (low > high) continue;
+
+    const candidate = searchBand(input, low, high);
+    if (candidate) return candidate;
+  }
+
+  throw new RangeError(
+    `Margem de ${input.desiredMarginBps} bps inalcançável até ` +
+    `${MAX_MARKETPLACE_PRICE_CENTS} centavos`
+  );
+}
+
+// Dentro de uma faixa de comissao fixa, a margem cresce de forma
+// monotonica com o preco (taxa proporcional constante, custo fixo diluido
+// por um preco maior) - inclusive atravessando o teto da taxa de envio,
+// que so passa a ficar constante (nunca reduz a margem). Isso garante que
+// a busca binaria encontra o menor preco que atinge a meta.
+function searchBand(
+  input: TikTokTargetInput,
+  low: number,
+  high: number
+): TikTokScenario | null {
+  const highScenario = evaluateAt(input, high);
+  if (!meetsTarget(highScenario, input)) return null;
+
+  const lowScenario = evaluateAt(input, low);
+  if (meetsTarget(lowScenario, input)) return lowScenario;
+
+  let lo = low;
+  let hi = high;
+  while (lo < hi) {
+    const mid = lo + Math.floor((hi - lo) / 2);
+    if (meetsTarget(evaluateAt(input, mid), input)) {
+      hi = mid;
+    } else {
+      lo = mid + 1;
+    }
+  }
+  return evaluateAt(input, lo);
+}
+
+function evaluateAt(input: TikTokTargetInput, priceCents: number): TikTokScenario {
+  return evaluateTikTokPrice({
+    priceCents,
+    costCents: input.costCents,
+    taxBps: input.taxBps,
+    extraPercentBps: input.extraPercentBps,
+    extraFixedCents: input.extraFixedCents
+  });
+}
+
+function meetsTarget(scenario: TikTokScenario, input: TikTokTargetInput): boolean {
+  return scenario.marginBps >= input.desiredMarginBps;
+}
+
+function validateTargetInput(input: TikTokTargetInput): void {
+  validateScenarioInput({ ...input, priceCents: 1 });
+  assertNonNegativeBasisPoints(input.desiredMarginBps, "desiredMarginBps");
+  if (input.minimumPriceCents !== undefined) {
+    assertPositivePrice(input.minimumPriceCents);
+    if (input.minimumPriceCents > MAX_MARKETPLACE_PRICE_CENTS) {
+      throw new RangeError(
+        `minimumPriceCents não pode exceder ${MAX_MARKETPLACE_PRICE_CENTS}`
+      );
+    }
+  }
+}
+
 function assertPositivePrice(priceCents: number): void {
   assertNonNegativeCents(priceCents, "priceCents");
   if (priceCents === 0) {
