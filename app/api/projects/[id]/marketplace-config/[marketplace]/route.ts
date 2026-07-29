@@ -7,7 +7,7 @@ import {
 import { prisma } from "@/lib/prisma";
 import { getSessionUser } from "@/lib/session";
 
-const MARKETPLACES = new Set(["mercado_livre", "shopee"]);
+const MARKETPLACES = new Set(["mercado_livre", "shopee", "tiktok"]);
 const SHOPEE_SELLER_TYPES = new Set(["cnpj", "cpf_under_450", "cpf_over_450"]);
 
 class MarketplaceConfigBusyError extends Error {}
