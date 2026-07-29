@@ -3,7 +3,8 @@ import { fromJsonString } from "@/lib/json";
 import { meliFetch } from "@/lib/meli-client";
 import {
   parseMlCategorySuggestions,
-  resolveMlPricingCategory
+  resolveMlPricingCategory,
+  searchMlCategorySuggestions
 } from "@/lib/ml-pricing-category";
 import { readMlPackageDimensions } from "@/lib/ml-package-dimensions";
 import { parseUiSellerReputation } from "@/lib/ml-pricing-context";
@@ -30,6 +31,7 @@ export async function POST(request: Request, context: RouteContext) {
   }
   const body = await request.json().catch(() => null) as {
     action?: unknown;
+    query?: unknown;
   } | null;
   if (body?.action !== "refresh") {
     return NextResponse.json(
@@ -37,18 +39,21 @@ export async function POST(request: Request, context: RouteContext) {
       { status: 400 }
     );
   }
+  const manualQuery = typeof body.query === "string" ? body.query.trim() : "";
 
   const loaded = await loadAccessibleMlResult(context, user);
   if (loaded.response) return loaded.response;
   const result = loaded.result!;
-  const resolution = await resolveMlPricingCategory({
-    productName: result.productName,
-    gtin: null,
-    confirmedCandidate: null
-  });
-  const suggestions = parseMlCategorySuggestions(
-    JSON.stringify(resolution.categorySuggestions)
-  );
+  // Com "query" (busca manual, tipo o seletor de categoria do Bling): usa o
+  // termo digitado direto, sem passar pela resolucao automatica por
+  // anuncio/GTIN. Sem "query": comportamento automatico de sempre.
+  const suggestions = manualQuery
+    ? await searchMlCategorySuggestions(manualQuery)
+    : parseMlCategorySuggestions(JSON.stringify((await resolveMlPricingCategory({
+        productName: result.productName,
+        gtin: null,
+        confirmedCandidate: null
+      })).categorySuggestions));
   await prisma.pricingProductResult.update({
     where: { id: result.id },
     data: { categorySuggestions: JSON.stringify(suggestions) }
@@ -81,14 +86,10 @@ export async function PUT(request: Request, context: RouteContext) {
   const loaded = await loadAccessibleMlResult(context, user);
   if (loaded.response) return loaded.response;
   const result = loaded.result!;
-  const suggestions = parseMlCategorySuggestions(result.categorySuggestions);
-  if (!suggestions.some((suggestion) => suggestion.categoryId === categoryId)) {
-    return NextResponse.json(
-      { ok: false, error: "Categoria fora das sugestões disponíveis." },
-      { status: 422 }
-    );
-  }
-
+  // Qualquer categoria valida no Mercado Livre pode ser confirmada aqui -
+  // nao so as 3 sugestoes automaticas (busca manual, tipo o seletor de
+  // categoria do Bling na exportacao). A validacao de verdade e a chamada
+  // oficial /categories/{id} logo abaixo, nao a lista de sugestoes.
   const officialCategory = await validateOfficialCategory(categoryId);
   if (!officialCategory) {
     return NextResponse.json(
@@ -151,6 +152,7 @@ export async function PUT(request: Request, context: RouteContext) {
         data: {
           categoryId,
           categoryName: officialCategory.name,
+          categoryPath: JSON.stringify(officialCategory.path),
           categoryStatus: "confirmed_manual",
           categoryConfirmedAt: now,
           categoryRevision: { increment: 1 },
@@ -204,6 +206,7 @@ export async function PUT(request: Request, context: RouteContext) {
       result: {
         categoryId,
         categoryName: officialCategory.name,
+        categoryPath: JSON.stringify(officialCategory.path),
         categoryStatus: "confirmed_manual",
         categoryConfirmedAt: now,
         categoryRevision: observedRevision + 1,
@@ -275,7 +278,17 @@ async function validateOfficialCategory(categoryId: string) {
     const body = response.body as Record<string, unknown>;
     const id = typeof body.id === "string" ? body.id.trim() : "";
     const name = typeof body.name === "string" ? body.name.trim() : "";
-    return id === categoryId && name ? { id, name } : null;
+    const path = Array.isArray(body.path_from_root)
+      ? body.path_from_root.flatMap((entry) => {
+          if (!entry || typeof entry !== "object") return [];
+          const entryId = (entry as Record<string, unknown>).id;
+          const entryName = (entry as Record<string, unknown>).name;
+          return typeof entryId === "string" && typeof entryName === "string"
+            ? [{ id: entryId.trim(), name: entryName.trim() }]
+            : [];
+        })
+      : [];
+    return id === categoryId && name ? { id, name, path } : null;
   } catch {
     return null;
   }

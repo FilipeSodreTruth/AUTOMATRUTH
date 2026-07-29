@@ -239,6 +239,7 @@ function workspaceResult(
   return {
     ...mlResult(),
     categoryStatus: "confirmed_listing",
+    categoryPath: null,
     categorySuggestions: null,
     categoryConfirmedAt: "2026-07-28T12:00:00.000Z",
     categoryRevision: 1,

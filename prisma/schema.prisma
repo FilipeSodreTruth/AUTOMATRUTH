@@ -488,6 +488,9 @@ model PricingProductResult {
   productName           String
   categoryId            String?
   categoryName          String?
+  // Caminho completo da categoria (raiz -> folha), JSON de {id,name}[]. Vem de
+  // path_from_root da API do ML - so a folha nao basta pra revisao humana.
+  categoryPath          String?
   categoryStatus        String                @default("suggested")
   categorySuggestions   String?
   categoryConfirmedAt   DateTime?

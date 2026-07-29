@@ -74,12 +74,14 @@ const suggestions = [
   {
     categoryId: "MLB123",
     categoryName: "Categoria sugerida",
+    categoryPath: [],
     domainId: "MLB-TEST",
     domainName: "Teste"
   },
   {
     categoryId: "MLB456",
     categoryName: "Segunda categoria",
+    categoryPath: [],
     domainId: null,
     domainName: null
   }
@@ -339,15 +341,25 @@ describe("/api/pricing/results/[id]/category", () => {
     expect(body).toEqual({ ok: true, suggestions });
   });
 
-  it("rejeita confirmação fora das sugestões armazenadas", async () => {
+  it("aceita categoria fora das sugestões armazenadas quando validada pelo Mercado Livre (busca manual)", async () => {
+    meliFetch.mockResolvedValue({
+      ok: true,
+      status: 200,
+      body: { id: "MLB777", name: "Categoria buscada manualmente" }
+    });
+
     const response = await PUT(
       request("PUT", { categoryId: "MLB777" }),
       context
     );
+    const body = await response.json();
 
-    expect(response.status).toBe(422);
-    expect(meliFetch).not.toHaveBeenCalled();
-    expect(transaction).not.toHaveBeenCalled();
+    expect(meliFetch).toHaveBeenCalledWith("/categories/MLB777", {});
+    expect(response.status).toBe(200);
+    expect(body).toMatchObject({
+      ok: true,
+      result: { categoryId: "MLB777", categoryName: "Categoria buscada manualmente" }
+    });
   });
 
   it("retorna 422 quando a categoria não é validada pelo endpoint oficial", async () => {

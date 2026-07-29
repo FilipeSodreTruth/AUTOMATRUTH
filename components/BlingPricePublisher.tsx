@@ -331,7 +331,7 @@ export function BlingPricePublisher({
       variant="flat"
       data-presentation={presentation}
       className={presentation === "sticky-bar"
-        ? "sticky top-16 z-30 mt-4 max-h-[calc(100vh-5rem)] overflow-auto p-4 shadow-lg"
+        ? "mt-4 max-h-[calc(100vh-5rem)] overflow-auto p-4 shadow-lg"
         : "mt-4 p-4"}
     >
       <div className="flex flex-wrap items-center justify-between gap-3">

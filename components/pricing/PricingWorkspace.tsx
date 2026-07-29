@@ -31,6 +31,7 @@ export type PricingWorkspaceFilter =
 
 export type PricingWorkspaceResult = PricingDecisionResult & {
   categoryStatus: MlPricingCategoryStatus;
+  categoryPath: string | null;
   categorySuggestions: string | null;
   categoryConfirmedAt: string | Date | null;
   categoryRevision: number;

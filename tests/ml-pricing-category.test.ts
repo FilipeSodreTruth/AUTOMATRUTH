@@ -83,18 +83,21 @@ describe("parseMlCategorySuggestions", () => {
       {
         categoryId: "MLB123",
         categoryName: "Celulares",
+        categoryPath: [],
         domainId: "MLB-CELLPHONES",
         domainName: "Telefonia",
       },
       {
         categoryId: "MLB456",
         categoryName: "Acessorios",
+        categoryPath: [],
         domainId: null,
         domainName: null,
       },
       {
         categoryId: "MLB789",
         categoryName: "Informatica",
+        categoryPath: [],
         domainId: null,
         domainName: "Computadores",
       },
@@ -132,6 +135,7 @@ describe("resolveMlPricingCategory", () => {
     expect(result).toEqual({
       categoryId: "MLB1055",
       categoryName: "Celulares e Smartphones",
+      categoryPath: [],
       categoryStatus: "confirmed_listing",
       categorySuggestions: [],
       categoryConfirmedAt: expect.any(Date),
@@ -146,15 +150,25 @@ describe("resolveMlPricingCategory", () => {
   });
 
   it("usa o produto confirmado quando nao existe item confirmado", async () => {
-    meliFetch.mockResolvedValueOnce({
-      ok: true,
-      status: 200,
-      body: {
-        id: "MLB-PRODUCT",
-        category_id: "MLB1648",
-        category_name: "Informatica",
-      },
-    });
+    meliFetch
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        body: {
+          id: "MLB-PRODUCT",
+          category_id: "MLB1648",
+          category_name: "Informatica",
+        },
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        body: {
+          id: "MLB1648",
+          name: "Informatica",
+          path_from_root: [{ id: "MLB1000", name: "Eletronicos" }, { id: "MLB1648", name: "Informatica" }],
+        },
+      });
 
     const result = await resolveMlPricingCategory({
       productName: "Notebook",
@@ -168,26 +182,34 @@ describe("resolveMlPricingCategory", () => {
     expect(result).toMatchObject({
       categoryId: "MLB1648",
       categoryName: "Informatica",
+      categoryPath: [{ id: "MLB1000", name: "Eletronicos" }, { id: "MLB1648", name: "Informatica" }],
       categoryStatus: "confirmed_listing",
       categorySuggestions: [],
     });
     expect(result.categoryConfirmedAt).toBeInstanceOf(Date);
-    expect(meliFetch).toHaveBeenCalledTimes(1);
-    expect(meliFetch).toHaveBeenCalledWith("/products/MLB-PRODUCT", {});
+    expect(meliFetch).toHaveBeenCalledTimes(2);
+    expect(meliFetch).toHaveBeenNthCalledWith(1, "/products/MLB-PRODUCT", {});
+    expect(meliFetch).toHaveBeenNthCalledWith(2, "/categories/MLB1648", {});
   });
 
   it("usa a busca exata por GTIN antes do preditor", async () => {
-    meliFetch.mockResolvedValueOnce({
-      ok: true,
-      status: 200,
-      body: {
-        results: [{
-          id: "MLB-CATALOG",
-          category_id: "MLB1676",
-          category_name: "Audio",
-        }],
-      },
-    });
+    meliFetch
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        body: {
+          results: [{
+            id: "MLB-CATALOG",
+            category_id: "MLB1676",
+            category_name: "Audio",
+          }],
+        },
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        body: { id: "MLB1676", name: "Audio", path_from_root: [{ id: "MLB1676", name: "Audio" }] },
+      });
 
     const result = await resolveMlPricingCategory({
       productName: "Fone de ouvido",
@@ -198,18 +220,20 @@ describe("resolveMlPricingCategory", () => {
     expect(result).toMatchObject({
       categoryId: "MLB1676",
       categoryName: "Audio",
+      categoryPath: [{ id: "MLB1676", name: "Audio" }],
       categoryStatus: "confirmed_catalog",
       categorySuggestions: [],
     });
     expect(result.categoryConfirmedAt).toBeInstanceOf(Date);
-    expect(meliFetch).toHaveBeenCalledTimes(1);
-    expect(meliFetch).toHaveBeenCalledWith("/products/search", {
+    expect(meliFetch).toHaveBeenCalledTimes(2);
+    expect(meliFetch).toHaveBeenNthCalledWith(1, "/products/search", {
       query: {
         status: "active",
         site_id: "MLB",
         product_identifier: "7891234567890",
       },
     });
+    expect(meliFetch).toHaveBeenNthCalledWith(2, "/categories/MLB1676", {});
   });
 
   it("usa o preditor com limite tres e devolve sugestoes sem confirmar", async () => {
@@ -247,23 +271,27 @@ describe("resolveMlPricingCategory", () => {
     expect(result).toEqual({
       categoryId: "MLB1000",
       categoryName: "Primeira",
+      categoryPath: [],
       categoryStatus: "suggested",
       categorySuggestions: [
         {
           categoryId: "MLB1000",
           categoryName: "Primeira",
+          categoryPath: [],
           domainId: "MLB-DOMAIN_A",
           domainName: "Dominio A",
         },
         {
           categoryId: "MLB2000",
           categoryName: "Segunda",
+          categoryPath: [],
           domainId: "MLB-DOMAIN_B",
           domainName: "Dominio B",
         },
         {
           categoryId: "MLB3000",
           categoryName: "Terceira",
+          categoryPath: [],
           domainId: null,
           domainName: null,
         },
@@ -335,6 +363,7 @@ describe("resolveMlPricingCategory", () => {
     })).resolves.toEqual({
       categoryId: null,
       categoryName: null,
+      categoryPath: [],
       categoryStatus: "missing",
       categorySuggestions: [],
       categoryConfirmedAt: null,

@@ -107,6 +107,21 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
         const cost = readCost(raw);
         if (cost == null || cost <= 0) {
           skipped++;
+          // Sem custo nao pode ser precificado, mas ainda precisa aparecer na
+          // revisao (como erro) - senao o produto some da lista sem
+          // explicacao, parecendo que so produtos-pai foram processados.
+          await prisma.pricingProductResult.create({
+            data: {
+              pricingRunId: run.id,
+              productReviewId: product.id,
+              sku: product.sku,
+              productName: product.originalName,
+              cost,
+              currentPrice: product.price,
+              error: "Sem custo valido. Defina o custo do produto no Bling antes de gerar o preco.",
+              status: "error"
+            }
+          });
           return;
         }
         const weightKg = parseWeightKg(raw.PesoBruto ?? raw.PesoLiquido ?? raw.Peso);
@@ -212,6 +227,7 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
               productName: result.productName,
               categoryId: result.categoryId,
               categoryName: result.categoryName,
+              categoryPath: JSON.stringify(resolution.categoryPath),
               categoryStatus: resolution.categoryStatus,
               categorySuggestions: JSON.stringify(resolution.categorySuggestions),
               categoryConfirmedAt: resolution.categoryConfirmedAt,

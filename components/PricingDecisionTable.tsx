@@ -13,7 +13,7 @@ import { Chip, Panel } from "@/components/hud";
 import { Button, Input } from "@/components/ui";
 import { toPricingDecision, type PricingDecision, type PricingDecisionInput } from "@/lib/pricing-decision-view";
 import type { Tone } from "@/lib/hud";
-import { money } from "@/lib/utils";
+import { money, parseBrazilianNumber } from "@/lib/utils";
 
 export type PricingDecisionResult = PricingDecisionInput & {
   id: string;
@@ -864,7 +864,8 @@ export function ProductSimulator({
     };
   });
   const requestId = useRef(0);
-  const numericPrice = Number(price);
+  // Aceita "78,87" (padrao BR) e "78.87": mesmo parser usado no custo/Shopee.
+  const numericPrice = parseBrazilianNumber(price) ?? NaN;
   useEffect(() => {
     onSimulatedPrice?.(
       Number.isFinite(numericPrice) && numericPrice > 0 ? numericPrice : null

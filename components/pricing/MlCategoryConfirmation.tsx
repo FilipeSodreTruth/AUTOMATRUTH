@@ -1,13 +1,13 @@
 "use client";
 
-import { Loader2, RefreshCw } from "lucide-react";
+import { Loader2, RefreshCw, Search } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 
 import type { PricingWorkspaceResult } from "@/components/pricing/PricingWorkspace";
 import { Chip } from "@/components/hud";
-import { Button } from "@/components/ui";
+import { Button, Input } from "@/components/ui";
 import {
   isConfirmedMlPricingCategory,
   parseMlCategorySuggestions,
@@ -20,6 +20,26 @@ type Props = {
   onUpdated(next: PricingWorkspaceResult): void;
 };
 
+function parseCategoryPath(value: string | null): Array<{ id: string; name: string }> {
+  if (!value) return [];
+  try {
+    const parsed = JSON.parse(value);
+    if (!Array.isArray(parsed)) return [];
+    return parsed.flatMap((entry) =>
+      entry && typeof entry.id === "string" && typeof entry.name === "string"
+        ? [{ id: entry.id, name: entry.name }]
+        : []);
+  } catch {
+    return [];
+  }
+}
+
+function categoryBreadcrumb(suggestion: MlCategorySuggestion) {
+  return suggestion.categoryPath.length > 0
+    ? suggestion.categoryPath.map((entry) => entry.name).join(" > ")
+    : suggestion.categoryName || "Categoria sem nome";
+}
+
 export function MlCategoryConfirmation({
   result,
   busy,
@@ -29,6 +49,8 @@ export function MlCategoryConfirmation({
   const [selectedCategoryId, setSelectedCategoryId] = useState(
     result.categoryId || ""
   );
+  const [changingCategory, setChangingCategory] = useState(false);
+  const [manualQuery, setManualQuery] = useState("");
   const [activeOperation, setActiveOperation] =
     useState<"refresh" | "confirm" | null>(null);
   const [error, setError] = useState("");
@@ -39,11 +61,14 @@ export function MlCategoryConfirmation({
     generation.current += 1;
   }
   const suggestions = parseMlCategorySuggestions(result.categorySuggestions);
+  const confirmedCategoryPath = parseCategoryPath(result.categoryPath);
   const confirmed = isConfirmedMlPricingCategory(result.categoryStatus);
   const controlsBusy = busy || activeOperation !== null;
 
   useEffect(() => {
     setSelectedCategoryId(result.categoryId || "");
+    setChangingCategory(false);
+    setManualQuery("");
     setError("");
   }, [result.id]);
 
@@ -51,7 +76,7 @@ export function MlCategoryConfirmation({
     generation.current += 1;
   }, []);
 
-  async function refreshSuggestions() {
+  async function refreshSuggestions(query?: string) {
     const requestGeneration = ++generation.current;
     setActiveOperation("refresh");
     setError("");
@@ -61,7 +86,7 @@ export function MlCategoryConfirmation({
         {
           method: "POST",
           headers: { "content-type": "application/json" },
-          body: JSON.stringify({ action: "refresh" })
+          body: JSON.stringify(query ? { action: "refresh", query } : { action: "refresh" })
         }
       );
       const data = await response.json().catch(() => null);
@@ -73,13 +98,17 @@ export function MlCategoryConfirmation({
         ? data.suggestions.slice(0, 3) as MlCategorySuggestion[]
         : [];
       const first = nextSuggestions[0];
-      const next = {
-        ...result,
-        categoryId: first?.categoryId ?? null,
-        categoryName: first?.categoryName || null,
-        categoryStatus: first ? "suggested" as const : "missing" as const,
-        categorySuggestions: JSON.stringify(nextSuggestions)
-      };
+      const next = query
+        // Busca manual: so troca as opcoes na tela, nao mexe na categoria ja
+        // confirmada ate o usuario escolher e clicar em "Confirmar categoria".
+        ? { ...result, categorySuggestions: JSON.stringify(nextSuggestions) }
+        : {
+          ...result,
+          categoryId: first?.categoryId ?? null,
+          categoryName: first?.categoryName || null,
+          categoryStatus: first ? "suggested" as const : "missing" as const,
+          categorySuggestions: JSON.stringify(nextSuggestions)
+        };
       setSelectedCategoryId(first?.categoryId ?? "");
       flushSync(() => onUpdated(next));
       router.refresh();
@@ -129,6 +158,8 @@ export function MlCategoryConfirmation({
         ...data.result,
         scenarios: nextScenarios
       }));
+      setChangingCategory(false);
+      setManualQuery("");
       router.refresh();
     } catch (caught) {
       if (requestGeneration === generation.current) {
@@ -140,6 +171,8 @@ export function MlCategoryConfirmation({
       if (requestGeneration === generation.current) setActiveOperation(null);
     }
   }
+
+  const showPicker = !confirmed || changingCategory;
 
   return (
     <section
@@ -156,12 +189,24 @@ export function MlCategoryConfirmation({
             <div className="mt-2 flex flex-wrap items-center gap-2">
               <Chip tone="ok">{categoryOrigin(result.categoryStatus)}</Chip>
               <span className="text-sm font-medium" style={{ color: "var(--ink)" }}>
-                {result.categoryName || "Categoria sem nome"} · {result.categoryId}
+                {confirmedCategoryPath.length > 0
+                  ? confirmedCategoryPath.map((entry) => entry.name).join(" > ")
+                  : result.categoryName || "Categoria sem nome"}
+                {" "}· {result.categoryId}
               </span>
             </div>
           )}
         </div>
-        {!confirmed && suggestions.length === 0 && (
+        {confirmed && !changingCategory ? (
+          <Button
+            variant="secondary"
+            className="h-9 px-3"
+            disabled={controlsBusy}
+            onClick={() => setChangingCategory(true)}
+          >
+            Alterar categoria
+          </Button>
+        ) : !confirmed && suggestions.length === 0 && (
           <Button
             variant="secondary"
             className="h-9 px-3"
@@ -176,37 +221,87 @@ export function MlCategoryConfirmation({
         )}
       </div>
 
-      {!confirmed && suggestions.length > 0 && (
+      {showPicker && (
         <div className="mt-3">
           <p className="text-xs" style={{ color: "var(--muted)" }}>
-            Escolha a categoria correta para liberar a aprovação.
+            {confirmed
+              ? "Busque outra categoria ou escolha entre as sugestões abaixo."
+              : "Escolha a categoria correta para liberar a aprovação."}
           </p>
-          <div className="mt-2 grid gap-2">
-            {suggestions.slice(0, 3).map((suggestion) => (
-              <label
-                key={suggestion.categoryId}
-                className="flex cursor-pointer items-start gap-3 rounded-control border px-3 py-2 text-sm"
-                style={{ borderColor: "var(--line)" }}
+
+          <form
+            className="mt-2 flex flex-wrap items-center gap-2"
+            onSubmit={(event) => {
+              event.preventDefault();
+              if (manualQuery.trim()) void refreshSuggestions(manualQuery);
+            }}
+          >
+            <label className="relative min-w-48 flex-1">
+              <Search className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2" size={14} style={{ color: "var(--muted)" }} />
+              <Input
+                aria-label="Buscar categoria no Mercado Livre"
+                className="h-9 w-full pl-8 text-sm"
+                placeholder="Buscar categoria (ex.: blusa térmica feminina)"
+                value={manualQuery}
+                disabled={controlsBusy}
+                onChange={(event) => setManualQuery(event.target.value)}
+              />
+            </label>
+            <Button
+              type="submit"
+              variant="secondary"
+              className="h-9 px-3"
+              disabled={controlsBusy || !manualQuery.trim()}
+            >
+              {activeOperation === "refresh"
+                ? <Loader2 size={15} className="animate-spin" />
+                : "Buscar"}
+            </Button>
+            {changingCategory && (
+              <Button
+                type="button"
+                variant="secondary"
+                className="h-9 px-3"
+                disabled={controlsBusy}
+                onClick={() => {
+                  setChangingCategory(false);
+                  setManualQuery("");
+                  setSelectedCategoryId(result.categoryId || "");
+                }}
               >
-                <input
-                  type="radio"
-                  name={`ml-category-${result.id}`}
-                  value={suggestion.categoryId}
-                  checked={selectedCategoryId === suggestion.categoryId}
-                  disabled={controlsBusy}
-                  onChange={() => setSelectedCategoryId(suggestion.categoryId)}
-                />
-                <span>
-                  <span className="font-medium" style={{ color: "var(--ink)" }}>
-                    {suggestion.categoryName || "Categoria sem nome"}
+                Cancelar
+              </Button>
+            )}
+          </form>
+
+          {suggestions.length > 0 && (
+            <div className="mt-2 grid gap-2">
+              {suggestions.slice(0, 3).map((suggestion) => (
+                <label
+                  key={suggestion.categoryId}
+                  className="flex cursor-pointer items-start gap-3 rounded-control border px-3 py-2 text-sm"
+                  style={{ borderColor: "var(--line)" }}
+                >
+                  <input
+                    type="radio"
+                    name={`ml-category-${result.id}`}
+                    value={suggestion.categoryId}
+                    checked={selectedCategoryId === suggestion.categoryId}
+                    disabled={controlsBusy}
+                    onChange={() => setSelectedCategoryId(suggestion.categoryId)}
+                  />
+                  <span>
+                    <span className="font-medium" style={{ color: "var(--ink)" }}>
+                      {categoryBreadcrumb(suggestion)}
+                    </span>
+                    <span className="ml-2 text-xs" style={{ color: "var(--muted)" }}>
+                      {suggestion.categoryId}
+                    </span>
                   </span>
-                  <span className="ml-2 text-xs" style={{ color: "var(--muted)" }}>
-                    {suggestion.categoryId}
-                  </span>
-                </span>
-              </label>
-            ))}
-          </div>
+                </label>
+              ))}
+            </div>
+          )}
           <Button
             className="mt-3 h-9 px-3"
             disabled={controlsBusy || !selectedCategoryId}
