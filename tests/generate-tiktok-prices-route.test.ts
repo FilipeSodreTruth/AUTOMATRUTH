@@ -1,0 +1,263 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+vi.mock("@/lib/session", () => ({ getSessionUser: vi.fn() }));
+vi.mock("@/lib/project-context", () => ({ canAccessProject: vi.fn() }));
+
+const {
+  projectFindUnique,
+  productFindMany,
+  pricingRunCreate,
+  pricingRunUpdate,
+  pricingProductResultCreate,
+  transaction
+} = vi.hoisted(() => ({
+  projectFindUnique: vi.fn(),
+  productFindMany: vi.fn(),
+  pricingRunCreate: vi.fn(),
+  pricingRunUpdate: vi.fn(),
+  pricingProductResultCreate: vi.fn(),
+  transaction: vi.fn()
+}));
+
+vi.mock("@/lib/prisma", () => ({
+  prisma: {
+    project: { findUnique: projectFindUnique },
+    productReview: { findMany: productFindMany },
+    pricingRun: {
+      create: pricingRunCreate,
+      update: pricingRunUpdate
+    },
+    pricingProductResult: { create: pricingProductResultCreate },
+    $transaction: transaction
+  }
+}));
+
+import { POST } from "@/app/api/projects/[id]/generate-tiktok-prices/route";
+import { canAccessProject } from "@/lib/project-context";
+import { getSessionUser } from "@/lib/session";
+import { TIKTOK_POLICY_VERSION } from "@/lib/tiktok-pricing";
+
+const user = { id: "u1", role: "operador", email: "op@exemplo.com" };
+const project = { id: "proj1", ownerId: "u1", name: "TikTok" };
+const parent = {
+  id: "parent1",
+  sku: "SKU-PAI",
+  originalName: "Produto pai",
+  price: 100,
+  rawSpreadsheetData: JSON.stringify({
+    Custo: "50,00",
+    tokenPrivado: "nao-persistir"
+  })
+};
+const withoutCost = {
+  id: "parent2",
+  sku: "SEM-CUSTO",
+  originalName: "Produto sem custo",
+  price: 80,
+  rawSpreadsheetData: JSON.stringify({ Custo: "" })
+};
+
+function request(body: Record<string, unknown> = {}) {
+  return new Request(
+    "http://localhost/api/projects/proj1/generate-tiktok-prices",
+    { method: "POST", body: JSON.stringify(body) }
+  );
+}
+
+beforeEach(() => {
+  vi.mocked(getSessionUser).mockReset();
+  vi.mocked(canAccessProject).mockReset();
+  projectFindUnique.mockReset();
+  productFindMany.mockReset();
+  pricingRunCreate.mockReset();
+  pricingRunUpdate.mockReset();
+  pricingProductResultCreate.mockReset();
+  transaction.mockReset();
+  transaction.mockImplementation(async (callback) => callback({
+    pricingProductResult: { create: pricingProductResultCreate }
+  }));
+});
+
+describe("POST /api/projects/[id]/generate-tiktok-prices", () => {
+  it("sem autorizacao nao cria rodada", async () => {
+    vi.mocked(getSessionUser).mockResolvedValue(null);
+
+    const response = await POST(request(), {
+      params: Promise.resolve({ id: "proj1" })
+    });
+
+    expect(response.status).toBe(401);
+    expect(pricingRunCreate).not.toHaveBeenCalled();
+    expect(productFindMany).not.toHaveBeenCalled();
+  });
+
+  it("nega projeto sem acesso antes de criar rodada", async () => {
+    vi.mocked(getSessionUser).mockResolvedValue(user as never);
+    vi.mocked(canAccessProject).mockReturnValue(false);
+    projectFindUnique.mockResolvedValue(project);
+
+    const response = await POST(request(), {
+      params: Promise.resolve({ id: "proj1" })
+    });
+
+    expect(response.status).toBe(404);
+    expect(pricingRunCreate).not.toHaveBeenCalled();
+  });
+
+  it("rejeita parametros financeiros invalidos sem criar rodada", async () => {
+    vi.mocked(getSessionUser).mockResolvedValue(user as never);
+    vi.mocked(canAccessProject).mockReturnValue(true);
+    projectFindUnique.mockResolvedValue(project);
+
+    const response = await POST(request({
+      marginPercent: "vinte",
+      taxPercent: 5
+    }), {
+      params: Promise.resolve({ id: "proj1" })
+    });
+
+    expect(response.status).toBe(400);
+    expect(pricingRunCreate).not.toHaveBeenCalled();
+  });
+
+  it("consulta somente pais, registra erro pra produto sem custo e persiste a rodada TikTok", async () => {
+    vi.mocked(getSessionUser).mockResolvedValue(user as never);
+    vi.mocked(canAccessProject).mockReturnValue(true);
+    projectFindUnique.mockResolvedValue(project);
+    productFindMany.mockResolvedValue([parent, withoutCost]);
+    pricingRunCreate.mockResolvedValue({ id: "run1" });
+    pricingProductResultCreate.mockResolvedValue({ id: "result1" });
+    pricingRunUpdate.mockResolvedValue({});
+
+    const response = await POST(request({
+      marginPercent: 20,
+      taxPercent: 5,
+      extraPercent: 1.5,
+      extraFixedFee: 2
+    }), {
+      params: Promise.resolve({ id: "proj1" })
+    });
+    const payload = await response.json();
+
+    expect(productFindMany).toHaveBeenCalledWith({
+      where: {
+        projectId: "proj1",
+        OR: [
+          { relationType: null },
+          { relationType: { not: "variation" } }
+        ],
+        status: { not: "prohibited" }
+      },
+      select: {
+        id: true,
+        sku: true,
+        originalName: true,
+        price: true,
+        rawSpreadsheetData: true
+      }
+    });
+    expect(pricingRunCreate).toHaveBeenCalledWith({
+      data: {
+        name: "Projeto TikTok",
+        userId: "u1",
+        projectId: "proj1",
+        marketplace: "tiktok",
+        policyVersion: TIKTOK_POLICY_VERSION,
+        totalRows: 2,
+        status: "processing"
+      }
+    });
+    expect(pricingProductResultCreate).toHaveBeenCalledTimes(2);
+    expect(pricingProductResultCreate).toHaveBeenCalledWith({
+      data: {
+        pricingRunId: "run1",
+        productReviewId: "parent2",
+        sku: "SEM-CUSTO",
+        productName: "Produto sem custo",
+        cost: null,
+        currentPrice: 80,
+        error: "Sem custo valido. Defina o custo do produto no Bling antes de gerar o preco.",
+        status: "error"
+      }
+    });
+    const [okCall] = pricingProductResultCreate.mock.calls.filter(
+      ([args]) => args.data.productReviewId === "parent1"
+    );
+    expect(okCall[0].data).toEqual(expect.objectContaining({
+      pricingRunId: "run1",
+      productReviewId: "parent1",
+      sku: "SKU-PAI",
+      productName: "Produto pai",
+      cost: 50,
+      currentPrice: 100,
+      taxPercent: 5,
+      extraPercent: 1.5,
+      extraFixedFee: 2,
+      desiredMarginPercent: 20,
+      status: "ok"
+    }));
+    expect(okCall[0].data.rawInput).not.toContain("tokenPrivado");
+    expect(payload).toEqual({
+      ok: true,
+      total: 2,
+      priced: 1,
+      skipped: 1,
+      failed: 0,
+      runId: "run1"
+    });
+    expect(pricingRunUpdate).toHaveBeenCalledWith({
+      where: { id: "run1" },
+      data: {
+        status: "completed",
+        okRows: 1,
+        errorRows: 0
+      }
+    });
+  });
+
+  it("mantem a contagem de precificados quando outro pai falha no calculo", async () => {
+    const consoleError = vi
+      .spyOn(console, "error")
+      .mockImplementation(() => undefined);
+    vi.mocked(getSessionUser).mockResolvedValue(user as never);
+    vi.mocked(canAccessProject).mockReturnValue(true);
+    projectFindUnique.mockResolvedValue(project);
+    productFindMany.mockResolvedValue([
+      parent,
+      {
+        ...parent,
+        id: "parent-inviavel",
+        sku: "INVIAVEL",
+        rawSpreadsheetData: JSON.stringify({ Custo: 2_000_000 })
+      }
+    ]);
+    pricingRunCreate.mockResolvedValue({ id: "run1" });
+    pricingProductResultCreate.mockResolvedValue({ id: "result1" });
+    pricingRunUpdate.mockResolvedValue({});
+
+    const response = await POST(request({
+      marginPercent: 20,
+      taxPercent: 0
+    }), {
+      params: Promise.resolve({ id: "proj1" })
+    });
+
+    expect(await response.json()).toEqual({
+      ok: true,
+      total: 2,
+      priced: 1,
+      skipped: 0,
+      failed: 1,
+      runId: "run1"
+    });
+    expect(pricingRunUpdate).toHaveBeenCalledWith({
+      where: { id: "run1" },
+      data: {
+        status: "completed_with_errors",
+        okRows: 1,
+        errorRows: 1
+      }
+    });
+    consoleError.mockRestore();
+  });
+});
