@@ -82,12 +82,7 @@ export function TikTokPricingPanel({ projectId }: { projectId: string }) {
   }, [projectId]);
 
   async function generate() {
-    if (configLoading || generationLoading || !blingStoreId) {
-      if (!configLoading && !blingStoreId) {
-        setGenerationMessage(
-          "Configure o canal do Bling pra este projeto antes de gerar preços TikTok Shop."
-        );
-      }
+    if (configLoading || generationLoading) {
       return;
     }
     const generationEpoch = ++generationEpochRef.current;
