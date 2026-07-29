@@ -641,4 +641,36 @@ describe("POST /api/projects/[id]/bling-prices/preview", () => {
       blingStoreId: "22"
     });
   });
+
+  it("aceita marketplace tiktok e devolve a previa persistida", async () => {
+    loadApprovalState.mockResolvedValue(
+      approvedState({ marketplace: "tiktok" })
+    );
+    configFindUnique.mockResolvedValue({
+      ...marketplaceConfig,
+      marketplace: "tiktok"
+    });
+    txConfigFindUnique.mockResolvedValue({
+      ...marketplaceConfig,
+      marketplace: "tiktok"
+    });
+    txApprovalFindMany.mockResolvedValue([
+      approvedState({ marketplace: "tiktok" }).approval
+    ]);
+
+    const response = await POST(
+      postRequest({
+        marketplace: "tiktok",
+        approvalIds: ["approval-1"]
+      }),
+      routeContext
+    );
+
+    expect(response.status).toBe(200);
+    expect(loadApprovalState).toHaveBeenCalledWith("approval-1");
+    expect(batchCreate.mock.calls[0][0].data).toMatchObject({
+      marketplace: "tiktok",
+      blingStoreId: "22"
+    });
+  });
 });

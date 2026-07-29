@@ -3,12 +3,13 @@ import {
   BlingPricePreviewError,
   createBlingPricePreview
 } from "@/lib/bling-price-publish";
+import { type Marketplace } from "@/lib/marketplace-pricing";
 import { canAccessProject } from "@/lib/project-context";
 import { prisma } from "@/lib/prisma";
 import { getSessionUser } from "@/lib/session";
 
 type PreviewBody = {
-  marketplace: "mercado_livre" | "shopee";
+  marketplace: Marketplace;
   approvalIds: string[];
 };
 
@@ -78,7 +79,8 @@ function parseBody(value: unknown): PreviewBody | null {
   const marketplace = body.marketplace;
   if (
     marketplace !== "mercado_livre" &&
-    marketplace !== "shopee"
+    marketplace !== "shopee" &&
+    marketplace !== "tiktok"
   ) {
     return null;
   }

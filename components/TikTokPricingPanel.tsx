@@ -1,88 +1,22 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { SlidersHorizontal } from "lucide-react";
 import { Button, Input } from "@/components/ui";
 
-type MarketplaceConfig = {
-  marketplace: string;
-  blingStoreId: string | null;
-};
-
 export function TikTokPricingPanel({ projectId }: { projectId: string }) {
   const router = useRouter();
-  const [blingStoreId, setBlingStoreId] = useState<string | null>(null);
   const [marginPercent, setMarginPercent] = useState("20");
   const [taxPercent, setTaxPercent] = useState("0");
   const [extraPercent, setExtraPercent] = useState("0");
   const [extraFixedFee, setExtraFixedFee] = useState("0");
-  const [configLoading, setConfigLoading] = useState(true);
   const [generationLoading, setGenerationLoading] = useState(false);
-  const [configMessage, setConfigMessage] = useState("");
   const [generationMessage, setGenerationMessage] = useState("");
-  const configEpochRef = useRef(0);
   const generationEpochRef = useRef(0);
 
-  useEffect(() => {
-    const configEpoch = ++configEpochRef.current;
-    ++generationEpochRef.current;
-    const controller = new AbortController();
-
-    setBlingStoreId(null);
-    setConfigLoading(true);
-    setGenerationLoading(false);
-    setConfigMessage("");
-    setGenerationMessage("");
-
-    async function loadConfig() {
-      try {
-        const response = await fetch(
-          `/api/projects/${projectId}/marketplace-config`,
-          { signal: controller.signal }
-        );
-        const data = await response.json().catch(() => ({}));
-        if (!response.ok || !data.ok) {
-          throw new Error(data.error || "Falha ao carregar a configuração TikTok Shop.");
-        }
-        if (
-          controller.signal.aborted ||
-          configEpoch !== configEpochRef.current
-        ) {
-          return;
-        }
-        const config = (data.configs as MarketplaceConfig[] | undefined)
-          ?.find((item) => item.marketplace === "tiktok");
-        if (config) setBlingStoreId(config.blingStoreId);
-      } catch (error) {
-        if (
-          controller.signal.aborted ||
-          configEpoch !== configEpochRef.current
-        ) {
-          return;
-        }
-        setConfigMessage(
-          error instanceof Error
-            ? error.message
-            : "Falha ao carregar a configuração TikTok Shop."
-        );
-      } finally {
-        if (
-          !controller.signal.aborted &&
-          configEpoch === configEpochRef.current
-        ) {
-          setConfigLoading(false);
-        }
-      }
-    }
-    void loadConfig();
-    return () => {
-      controller.abort();
-    };
-  }, [projectId]);
-
   async function generate() {
-    if (configLoading || generationLoading) {
+    if (generationLoading) {
       return;
     }
     const generationEpoch = ++generationEpochRef.current;
@@ -166,21 +100,12 @@ export function TikTokPricingPanel({ projectId }: { projectId: string }) {
         />
         <Button
           onClick={generate}
-          disabled={generationLoading || configLoading}
+          disabled={generationLoading}
         >
           <SlidersHorizontal size={16} />
           {generationLoading ? "Gerando..." : "Gerar precificação TikTok Shop"}
         </Button>
       </div>
-      {configMessage && (
-        <p
-          className="mt-3 text-sm font-medium"
-          role="status"
-          style={{ color: "var(--ink)" }}
-        >
-          {configMessage}
-        </p>
-      )}
       {generationMessage && (
         <p
           className="mt-3 text-sm font-medium"

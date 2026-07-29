@@ -10,10 +10,7 @@ import { PricingExtensionInstall } from "@/components/PricingExtensionInstall";
 import { ShopeePricingPanel } from "@/components/ShopeePricingPanel";
 import { ShopeePricingTable } from "@/components/ShopeePricingTable";
 import { TikTokPricingPanel } from "@/components/TikTokPricingPanel";
-import {
-  TikTokPricingTable,
-  type TikTokPricingTableResult
-} from "@/components/TikTokPricingTable";
+import { TikTokPricingTable } from "@/components/TikTokPricingTable";
 import {
   PricingWorkspace,
   type PricingWorkspaceResult
@@ -263,7 +260,7 @@ export default async function PricingPage({
               projectId={currentProject.id}
               runId={latestRun.id}
               configuredStoreId={currentMarketplaceConfig?.blingStoreId}
-              results={results as unknown as TikTokPricingTableResult[]}
+              results={results}
             />
           )}
         </>
