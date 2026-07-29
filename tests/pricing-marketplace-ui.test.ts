@@ -1525,8 +1525,9 @@ describe("interface de precificacao por marketplace", () => {
         'button[aria-label="Detalhes de Produto ML"]'
       )?.click();
     });
-    const simulatorPrice = Array.from(container.querySelectorAll("input"))
-      .find((input) => input.inputMode === "decimal") as HTMLInputElement;
+    const simulatorPrice = container.querySelector(
+      'input[aria-label="Preço de venda"]'
+    ) as HTMLInputElement;
     await act(async () => {
       changeInput(simulatorPrice, "175");
       await vi.advanceTimersByTimeAsync(550);
@@ -1574,8 +1575,9 @@ describe("interface de precificacao por marketplace", () => {
         'button[aria-label="Detalhes de Produto ML"]'
       )?.click();
     });
-    const simulatorPrice = Array.from(container.querySelectorAll("input"))
-      .find((input) => input.inputMode === "decimal") as HTMLInputElement;
+    const simulatorPrice = container.querySelector(
+      'input[aria-label="Preço de venda"]'
+    ) as HTMLInputElement;
     await act(async () => {
       changeInput(simulatorPrice, "175");
     });
@@ -1647,8 +1649,10 @@ describe("interface de precificacao por marketplace", () => {
       .toHaveLength(1);
     expect(container.querySelector('[aria-label="Revisão de Mouse sem fio"]'))
       .not.toBeNull();
+    // Seu custo + Preço de venda - confirma que so um painel de simulacao
+    // esta montado (nao duplicou ao trocar de produto).
     expect(container.querySelectorAll('input[inputmode="decimal"]'))
-      .toHaveLength(1);
+      .toHaveLength(2);
   });
 
   it("busca por nome e SKU e classifica aviso de categoria como alerta", async () => {
@@ -2265,8 +2269,9 @@ describe("interface de precificacao por marketplace", () => {
     }
 
     let approve = await renderSimulator();
-    const price = Array.from(container.querySelectorAll("input"))
-      .find((input) => input.inputMode === "decimal") as HTMLInputElement;
+    const price = container.querySelector(
+      'input[aria-label="Preço de venda"]'
+    ) as HTMLInputElement;
     act(() => {
       changeInput(price, "175");
       expect(onApprovalCandidate).toHaveBeenLastCalledWith({ status: "updating" });

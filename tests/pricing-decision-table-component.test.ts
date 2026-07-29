@@ -4,6 +4,8 @@ import React, { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn() }) }));
+
 import {
   ProductSimulator,
   type PricingDecisionResult
@@ -97,7 +99,8 @@ function scenario(price: number, netReceivable: number) {
 }
 
 function changePrice(container: HTMLElement, value: string) {
-  const input = container.querySelector("input") as HTMLInputElement;
+  // [0] = Seu custo, [1] = Preço de venda.
+  const input = container.querySelectorAll("input")[1] as HTMLInputElement;
   const setter = Object.getOwnPropertyDescriptor(
     HTMLInputElement.prototype,
     "value"

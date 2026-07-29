@@ -82,6 +82,7 @@ export function ShopeePricingTable({
   const operationsRef = useRef(new Map<string, ActiveOperation>());
   const operationTokenRef = useRef(0);
   const [editedPrices, setEditedPrices] = useState<Record<string, string>>({});
+  const [editedCosts, setEditedCosts] = useState<Record<string, string>>({});
   const [approvals, setApprovals] = useState<Record<string, ShopeeApproval>>(
     () => approvalsFromResults(results)
   );
@@ -97,6 +98,7 @@ export function ShopeePricingTable({
     }
     operationsRef.current.clear();
     setEditedPrices({});
+    setEditedCosts({});
     setSelectedApprovalIds(new Set());
     setActions({});
     setErrors({});
@@ -109,6 +111,7 @@ export function ShopeePricingTable({
     operationsRef.current.clear();
     const nextApprovals = approvalsFromResults(results);
     setEditedPrices({});
+    setEditedCosts({});
     setApprovals(nextApprovals);
     setActions({});
     setErrors({});
@@ -135,6 +138,7 @@ export function ShopeePricingTable({
     const presentation = presentationFor(
       result,
       editedPrices[result.id],
+      editedCosts[result.id],
       normalizedSellerType
     );
     if (!presentation || sellerTypeMismatch) return;
@@ -169,6 +173,23 @@ export function ShopeePricingTable({
       }));
       router.refresh();
     });
+  }
+
+  async function saveCost(resultId: string) {
+    const raw = editedCosts[resultId];
+    if (raw === undefined) return;
+    const cents = parseMoneyCents(raw);
+    if (cents == null || cents <= 0) return;
+    try {
+      const response = await fetch(`/api/pricing/results/${resultId}/cost`, {
+        method: "PUT",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ cost: cents / 100 })
+      });
+      if (response.ok) router.refresh();
+    } catch {
+      // silencioso - o campo mantem o valor digitado, o usuario pode tentar de novo saindo do campo outra vez
+    }
   }
 
   async function revoke(resultId: string, approval: ShopeeApproval) {
@@ -313,6 +334,7 @@ export function ShopeePricingTable({
                 result={result}
                 sellerType={normalizedSellerType}
                 editedPrice={editedPrices[result.id]}
+                editedCost={editedCosts[result.id]}
                 approval={approvals[result.id]}
                 sellerTypeMismatch={sellerTypeMismatch}
                 selectedApprovalIds={selectedApprovalIds}
@@ -325,6 +347,13 @@ export function ShopeePricingTable({
                   }));
                   setErrors((current) => ({ ...current, [result.id]: "" }));
                 }}
+                onEditCost={(value) => {
+                  setEditedCosts((current) => ({
+                    ...current,
+                    [result.id]: value
+                  }));
+                }}
+                onCommitCost={() => void saveCost(result.id)}
                 onApprove={() => void approve(result)}
                 onRevoke={(approval) => void revoke(result.id, approval)}
                 onToggleSelection={toggleSelection}
@@ -351,12 +380,15 @@ function ShopeeRow({
   result,
   sellerType,
   editedPrice,
+  editedCost,
   approval,
   sellerTypeMismatch,
   selectedApprovalIds,
   action,
   error,
   onEdit,
+  onEditCost,
+  onCommitCost,
   onApprove,
   onRevoke,
   onToggleSelection
@@ -364,19 +396,22 @@ function ShopeeRow({
   result: ShopeePricingTableResult;
   sellerType: ShopeeSellerType;
   editedPrice: string | undefined;
+  editedCost: string | undefined;
   approval: ShopeeApproval | undefined;
   sellerTypeMismatch: boolean;
   selectedApprovalIds: Set<string>;
   action: ApprovalAction | undefined;
   error: string | undefined;
   onEdit: (value: string) => void;
+  onEditCost: (value: string) => void;
+  onCommitCost: () => void;
   onApprove: () => void;
   onRevoke: (approval: ShopeeApproval) => void;
   onToggleSelection: (approval: ShopeeApproval) => void;
 }) {
   const presentation = useMemo(
-    () => presentationFor(result, editedPrice, sellerType),
-    [editedPrice, result, sellerType]
+    () => presentationFor(result, editedPrice, editedCost, sellerType),
+    [editedPrice, editedCost, result, sellerType]
   );
   const approved = approval?.status === "approved";
   const selectable = approved && !sellerTypeMismatch;
@@ -390,6 +425,7 @@ function ShopeeRow({
   const initialPrice = result.suggestedPrice == null
     ? ""
     : formatDecimal(result.suggestedPrice);
+  const initialCost = result.cost == null ? "" : formatDecimal(result.cost);
   const thumbnail = fromJsonString<string[]>(result.productReview?.ownImages ?? null, [])[0];
 
   return (
@@ -423,7 +459,17 @@ function ShopeeRow({
           </div>
         </div>
       </Cell>
-      <Cell>{money(result.cost)}</Cell>
+      <Cell>
+        <Input
+          className="h-9 w-28 tabular-nums"
+          aria-label={`Custo de ${result.productName}`}
+          value={editedCost ?? initialCost}
+          onChange={(event) => onEditCost(event.target.value)}
+          onBlur={onCommitCost}
+          inputMode="decimal"
+          disabled={Boolean(action)}
+        />
+      </Cell>
       <Cell>
         <Input
           className="h-9 w-32 tabular-nums"
@@ -490,11 +536,14 @@ function ShopeeRow({
 function presentationFor(
   result: ShopeePricingTableResult,
   editedPrice: string | undefined,
+  editedCost: string | undefined,
   sellerType: ShopeeSellerType
 ): Presentation | null {
+  const costCents = editedCost !== undefined
+    ? parseMoneyCents(editedCost)
+    : toCents(result.cost);
   if (editedPrice !== undefined) {
     const priceCents = parseMoneyCents(editedPrice);
-    const costCents = toCents(result.cost);
     if (priceCents == null || priceCents <= 0 || costCents == null) return null;
     try {
       const scenario = evaluateShopeePrice({
@@ -518,14 +567,15 @@ function presentationFor(
       return null;
     }
   }
-  return persistedPresentation(result);
+  return persistedPresentation(result, costCents);
 }
 
 function persistedPresentation(
-  result: ShopeePricingTableResult
+  result: ShopeePricingTableResult,
+  costCentsOverride?: number | null
 ): Presentation | null {
   const priceCents = toCents(result.suggestedPrice);
-  const costCents = toCents(result.cost);
+  const costCents = costCentsOverride !== undefined ? costCentsOverride : toCents(result.cost);
   if (priceCents == null || priceCents <= 0 || costCents == null) return null;
   const feeBreakdown = parseFeeBreakdown(result.rawMarketplaceFee);
   const marketplaceFeeCents = feeBreakdown?.totalFeeCents ??
