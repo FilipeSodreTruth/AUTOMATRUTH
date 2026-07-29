@@ -1,9 +1,11 @@
 "use client";
 
+import { ImageOff } from "lucide-react";
 import type { KeyboardEvent } from "react";
 
 import { Chip } from "@/components/hud";
 import type { PricingWorkspaceResult } from "@/components/pricing/PricingWorkspace";
+import { fromJsonString } from "@/lib/json";
 import { money } from "@/lib/utils";
 
 type PricingProductListProps = {
@@ -53,6 +55,7 @@ export function PricingProductList({
     >
       {results.map((result) => {
         const selected = result.id === selectedResultId;
+        const thumbnail = fromJsonString<string[]>(result.productReview?.ownImages ?? null, [])[0];
         return (
           <button
             key={result.id}
@@ -65,6 +68,14 @@ export function PricingProductList({
               background: selected ? "var(--panel-inset)" : "transparent"
             }}
           >
+            <span className="h-10 w-10 shrink-0 overflow-hidden rounded-md" style={{ background: "var(--line)" }}>
+              {thumbnail ? (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img src={thumbnail} alt="" className="h-full w-full object-cover" />
+              ) : (
+                <span className="flex h-full items-center justify-center"><ImageOff size={16} style={{ color: "var(--muted)" }} /></span>
+              )}
+            </span>
             <span className="min-w-0 flex-1">
               <span className="line-clamp-2 text-sm font-semibold" style={{ color: "var(--ink)" }}>
                 {result.productName}
