@@ -43,7 +43,7 @@ export async function POST(request: Request) {
       (project) => canAccessProject(user, project)
     );
     let approval;
-    if (marketplace === "shopee") {
+    if (marketplace === "shopee" || marketplace === "tiktok") {
       approval = await prisma.$transaction(async (database) => {
         const snapshot = await deriveMarketplaceApprovalSnapshot({
           ...body,
@@ -126,7 +126,11 @@ async function readApprovalMarketplace(
     );
   }
   const marketplace = result.pricingRun.marketplace;
-  if (marketplace !== "mercado_livre" && marketplace !== "shopee") {
+  if (
+    marketplace !== "mercado_livre" &&
+    marketplace !== "shopee" &&
+    marketplace !== "tiktok"
+  ) {
     throw new MarketplaceApprovalError(
       "Marketplace da rodada inválido.",
       422
