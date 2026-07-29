@@ -82,6 +82,49 @@ function calculateShippingServiceFeeCents(priceCents: number): number {
   return Math.min(raw, SHIPPING_SERVICE_FEE_CAP_CENTS);
 }
 
+export function evaluateTikTokPrice(input: TikTokScenarioInput): TikTokScenario {
+  validateScenarioInput(input);
+
+  const taxBps = input.taxBps ?? 0;
+  const extraPercentBps = input.extraPercentBps ?? 0;
+  const extraFixedCents = input.extraFixedCents ?? 0;
+  const fees = calculateTikTokFees(input);
+  const shippingServiceFeeCents = calculateShippingServiceFeeCents(input.priceCents);
+  const taxCents = roundBasisPointsAmount(input.priceCents, taxBps);
+  const extraPercentCents = roundBasisPointsAmount(input.priceCents, extraPercentBps);
+  const totalDeductionsCents =
+    fees.totalFeeCents +
+    shippingServiceFeeCents +
+    taxCents +
+    extraPercentCents +
+    extraFixedCents;
+  const netReceivableCents = input.priceCents - totalDeductionsCents;
+  const profitCents = netReceivableCents - input.costCents;
+
+  return {
+    priceCents: input.priceCents,
+    costCents: input.costCents,
+    fees,
+    shippingServiceFeeCents,
+    taxCents,
+    extraPercentCents,
+    extraFixedCents,
+    totalDeductionsCents,
+    netReceivableCents,
+    profitCents,
+    marginBps: calculateMarginBps(profitCents, input.priceCents),
+    policyVersion: TIKTOK_POLICY_VERSION
+  };
+}
+
+function validateScenarioInput(input: TikTokScenarioInput): void {
+  assertPositivePrice(input.priceCents);
+  assertNonNegativeCents(input.costCents, "costCents");
+  assertNonNegativeBasisPoints(input.taxBps ?? 0, "taxBps");
+  assertNonNegativeBasisPoints(input.extraPercentBps ?? 0, "extraPercentBps");
+  assertNonNegativeCents(input.extraFixedCents ?? 0, "extraFixedCents");
+}
+
 function assertPositivePrice(priceCents: number): void {
   assertNonNegativeCents(priceCents, "priceCents");
   if (priceCents === 0) {
