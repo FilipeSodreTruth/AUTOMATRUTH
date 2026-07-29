@@ -9,6 +9,11 @@ import {
 import { PricingExtensionInstall } from "@/components/PricingExtensionInstall";
 import { ShopeePricingPanel } from "@/components/ShopeePricingPanel";
 import { ShopeePricingTable } from "@/components/ShopeePricingTable";
+import { TikTokPricingPanel } from "@/components/TikTokPricingPanel";
+import {
+  TikTokPricingTable,
+  type TikTokPricingTableResult
+} from "@/components/TikTokPricingTable";
 import {
   PricingWorkspace,
   type PricingWorkspaceResult
@@ -35,6 +40,8 @@ export default async function PricingPage({
   const params = await searchParams;
   const marketplace: PricingMarketplace = params.marketplace === "shopee"
     ? "shopee"
+    : params.marketplace === "tiktok"
+    ? "tiktok"
     : "mercado_livre";
   const currentProject = await getCurrentProject(user);
 
@@ -169,7 +176,7 @@ export default async function PricingPage({
     missingCompetitors: decisions.filter((item) => item.status === "Sem concorrente").length,
     alerts: decisions.filter((item) => item.status === "Acima do mercado" || item.status === "Prejuizo na mediana" || item.status === "Erro").length
   };
-  const shopeeSummary = {
+  const flatMarketplaceSummary = {
     processed: latestRun?.totalRows ?? 0,
     ready: latestRun?.okRows ?? results.length,
     skipped: Math.max(
@@ -201,9 +208,13 @@ export default async function PricingPage({
       <PricingMarketplaceTabs active={marketplace} />
 
       {currentProject ? (
-        marketplace === "mercado_livre"
-          ? <MlPricingPanel projectId={currentProject.id} />
-          : <ShopeePricingPanel projectId={currentProject.id} />
+        marketplace === "mercado_livre" ? (
+          <MlPricingPanel projectId={currentProject.id} />
+        ) : marketplace === "shopee" ? (
+          <ShopeePricingPanel projectId={currentProject.id} />
+        ) : (
+          <TikTokPricingPanel projectId={currentProject.id} />
+        )
       ) : (
         <Panel variant="flat" className="mb-6 p-5 text-sm" style={{ color: "var(--muted)" }}>
           Abra um projeto para gerar preços, acompanhar o mercado e manter concorrentes vinculados.
@@ -223,22 +234,22 @@ export default async function PricingPage({
               </>
             ) : (
               <>
-                <Summary label="Processados" value={shopeeSummary.processed} />
-                <Summary label="Sucesso" value={shopeeSummary.ready} tone="var(--ok)" />
-                <Summary label="Pulados" value={shopeeSummary.skipped} />
-                <Summary label="Falhas" value={shopeeSummary.failed} tone={shopeeSummary.failed ? "var(--danger)" : undefined} />
+                <Summary label="Processados" value={flatMarketplaceSummary.processed} />
+                <Summary label="Sucesso" value={flatMarketplaceSummary.ready} tone="var(--ok)" />
+                <Summary label="Pulados" value={flatMarketplaceSummary.skipped} />
+                <Summary label="Falhas" value={flatMarketplaceSummary.failed} tone={flatMarketplaceSummary.failed ? "var(--danger)" : undefined} />
               </>
             )}
           </div>
-          {marketplace === "mercado_livre" ? (
-            currentProject ? <PricingWorkspace
+          {!currentProject ? null : marketplace === "mercado_livre" ? (
+            <PricingWorkspace
               projectId={currentProject.id}
               runId={latestRun.id}
               configuredStoreId={currentMarketplaceConfig?.blingStoreId}
               results={workspaceResults}
               competitorProducts={competitorQueue}
-            /> : null
-          ) : currentProject ? (
+            />
+          ) : marketplace === "shopee" ? (
             <ShopeePricingTable
               projectId={currentProject.id}
               runId={latestRun.id}
@@ -247,11 +258,18 @@ export default async function PricingPage({
               configuredStoreId={currentMarketplaceConfig?.blingStoreId}
               results={results}
             />
-          ) : null}
+          ) : (
+            <TikTokPricingTable
+              projectId={currentProject.id}
+              runId={latestRun.id}
+              configuredStoreId={currentMarketplaceConfig?.blingStoreId}
+              results={results as unknown as TikTokPricingTableResult[]}
+            />
+          )}
         </>
       ) : currentProject ? (
         <Panel variant="flat" className="mt-7 p-5 text-sm" style={{ color: "var(--muted)" }}>
-          Ainda não há uma rodada {marketplace === "shopee" ? "Shopee" : "do Mercado Livre"}. Defina as regras acima e gere a primeira precificação deste projeto.
+          Ainda não há uma rodada {marketplace === "shopee" ? "Shopee" : marketplace === "tiktok" ? "TikTok Shop" : "do Mercado Livre"}. Defina as regras acima e gere a primeira precificação deste projeto.
         </Panel>
       ) : null}
 

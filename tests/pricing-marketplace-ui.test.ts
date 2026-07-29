@@ -315,7 +315,7 @@ describe("interface de precificacao por marketplace", () => {
     vi.unstubAllGlobals();
   });
 
-  it("oferece links para Mercado Livre e Shopee e marca a aba ativa", async () => {
+  it("oferece links para Mercado Livre, Shopee e TikTok Shop e marca a aba ativa", async () => {
     await act(async () => {
       root.render(createElement(PricingMarketplaceTabs, { active: "shopee" }));
     });
@@ -324,10 +324,12 @@ describe("interface de precificacao por marketplace", () => {
     expect(links.map((link) => [link.textContent, link.getAttribute("href")]))
       .toEqual([
         ["Mercado Livre", "/precificacao?marketplace=mercado_livre"],
-        ["Shopee", "/precificacao?marketplace=shopee"]
+        ["Shopee", "/precificacao?marketplace=shopee"],
+        ["TikTok Shop", "/precificacao?marketplace=tiktok"]
       ]);
     expect(links[1].getAttribute("aria-current")).toBe("page");
     expect(links[0].getAttribute("aria-current")).toBeNull();
+    expect(links[2].getAttribute("aria-current")).toBeNull();
   });
 
   it("mantem reputacao imposto taxas extras e margem editaveis na rodada ML", async () => {

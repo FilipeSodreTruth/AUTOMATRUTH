@@ -1,10 +1,11 @@
 import Link from "next/link";
 
-export type PricingMarketplace = "mercado_livre" | "shopee";
+export type PricingMarketplace = "mercado_livre" | "shopee" | "tiktok";
 
 const tabs: Array<{ marketplace: PricingMarketplace; label: string }> = [
   { marketplace: "mercado_livre", label: "Mercado Livre" },
-  { marketplace: "shopee", label: "Shopee" }
+  { marketplace: "shopee", label: "Shopee" },
+  { marketplace: "tiktok", label: "TikTok Shop" }
 ];
 
 export function PricingMarketplaceTabs({
