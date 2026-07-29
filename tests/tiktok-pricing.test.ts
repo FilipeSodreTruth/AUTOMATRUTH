@@ -115,3 +115,25 @@ describe("findMinimumTikTokPrice", () => {
     ).toThrow(RangeError);
   });
 });
+
+describe("findMinimumTikTokPrice - varredura de regressao contra forca bruta", () => {
+  it("bate com uma varredura linear (forca bruta) em uma amostra ampla de custo x margem alvo", () => {
+    const costsCents = [0, 500, 1_000, 3_000, 4_999, 5_000, 10_000, 50_000, 83_000, 83_342, 100_000];
+    const targets = [0, 500, 1_000, 1_500, 2_000, 3_000, 5_000, 9_000];
+    for (const costCents of costsCents) {
+      for (const desiredMarginBps of targets) {
+        let bruteForce: number | null = null;
+        for (let priceCents = 1; priceCents <= 200_000; priceCents++) {
+          const scenario = evaluateTikTokPrice({ priceCents, costCents });
+          if (scenario.marginBps >= desiredMarginBps) {
+            bruteForce = priceCents;
+            break;
+          }
+        }
+        if (bruteForce === null) continue; // meta inalcancavel nessa faixa varrida, pula
+        const found = findMinimumTikTokPrice({ costCents, desiredMarginBps });
+        expect(found.priceCents).toBe(bruteForce);
+      }
+    }
+  });
+});
