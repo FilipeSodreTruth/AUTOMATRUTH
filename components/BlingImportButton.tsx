@@ -20,6 +20,7 @@ interface ImportResponse {
   created?: number;
   updated?: number;
   skipped?: number;
+  imagesImported?: number;
   errors?: unknown[];
   products?: ImportBreakdown;
   variations?: ImportBreakdown;
@@ -70,9 +71,10 @@ export function BlingImportButton() {
         data.variations && (data.variations.created || data.variations.updated)
           ? `; variacoes: ${data.variations.created} criada(s), ${data.variations.updated} atualizada(s)`
           : "";
+      const imagesNote = data.imagesImported ? `; ${data.imagesImported} com foto do Bling` : "";
       setMessage({
         type: "ok",
-        text: `Importado ✔ — ${productNote}${variationNote}${data.skipped ? `, ${data.skipped} pulado(s)` : ""}${errorNote}.`
+        text: `Importado ✔ — ${productNote}${variationNote}${imagesNote}${data.skipped ? `, ${data.skipped} pulado(s)` : ""}${errorNote}.`
       });
       router.refresh();
       await refresh();

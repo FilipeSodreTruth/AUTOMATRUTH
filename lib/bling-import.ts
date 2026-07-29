@@ -1,6 +1,8 @@
 import type { Prisma } from "@prisma/client";
 import { blingFetch } from "@/lib/bling-client";
+import { fetchImageBytes } from "@/lib/image-rehost";
 import { prisma } from "@/lib/prisma";
+import { uploadImage } from "@/lib/supabase-storage";
 import { toJsonString, fromJsonString } from "@/lib/json";
 
 const PAGE_SIZE = 100;
@@ -9,6 +11,13 @@ export interface BlingProductSummary {
   id: number;
   codigo?: string;
   nome?: string;
+  // Confirmado contra uma conta real: GET /produtos lista TAMBEM as variacoes
+  // como itens proprios (alem de virem embutidas em detail.variacoes do pai).
+  // Uma variacao listada assim traz idProdutoPai preenchido - so os produtos
+  // pai/simples de verdade vem sem esse campo. Usado pra nao buscar foto de
+  // variacao (ela tem seu proprio midia quando consultada direto, entao sem
+  // esse filtro a importacao baixaria foto de TODAS as 112 variacoes tambem).
+  idProdutoPai?: number;
 }
 
 // Lista TODOS os produtos ativos do Bling do projeto, paginando ate a ultima
@@ -65,6 +74,11 @@ export interface BlingProductDetail {
   dimensoes?: { largura?: number; altura?: number; profundidade?: number };
   tributacao?: { ncm?: string };
   variacoes?: BlingVariationDetail[];
+  // Confirmado contra uma conta real (GET /produtos/{id}): os links em
+  // internas[].link sao URLs assinadas da S3 do Bling com validade curta
+  // (~10 dias) - NUNCA persistir direto, sempre baixar e re-hospedar no
+  // nosso Storage (ver rehostReviewImage).
+  midia?: { imagens?: { internas?: { link?: string }[] } };
 }
 
 // So o detalhe (GET /produtos/{id}) traz precoCusto e variacoes - a listagem
@@ -107,6 +121,10 @@ export interface MappedProduct {
   largura?: number;
   altura?: number;
   profundidade?: number;
+  // So a foto do produto pai/simples - o suficiente pra identificar o produto
+  // na tela de precificacao (variacoes nao aparecem la, entao nao tem pq
+  // buscar foto delas).
+  imageLink?: string;
   variations: MappedVariation[];
 }
 
@@ -117,6 +135,11 @@ function stockOf(estoque?: { saldoFisicoTotal?: number; saldoVirtualTotal?: numb
 
 function numOrUndefined(value: unknown): number | undefined {
   return typeof value === "number" ? value : undefined;
+}
+
+function parentImageLink(midia?: BlingProductDetail["midia"]): string | undefined {
+  const link = midia?.imagens?.internas?.[0]?.link;
+  return typeof link === "string" && link.trim() ? link.trim() : undefined;
 }
 
 function readCostSource(input: {
@@ -156,6 +179,7 @@ export function mapBlingProductToReview(detail: BlingProductDetail): MappedProdu
     largura: numOrUndefined(detail.dimensoes?.largura),
     altura: numOrUndefined(detail.dimensoes?.altura),
     profundidade: numOrUndefined(detail.dimensoes?.profundidade),
+    imageLink: parentImageLink(detail.midia),
     variations: (detail.variacoes || []).map((v) => {
       const variationCost = readCostSource(v);
       return {
@@ -237,11 +261,18 @@ function mergeIntoRawSpreadsheetData(existingRaw: string | null, fields: RawShee
   return Object.keys(data).length ? toJsonString(data) : null;
 }
 
+function hasOwnImages(raw: string | null | undefined): boolean {
+  return fromJsonString<string[]>(raw ?? null, []).some((u) => typeof u === "string" && u.trim());
+}
+
 export type ImportAction = "created" | "updated";
 export interface ImportItemResult {
   action: ImportAction;
   name: string;
   sku?: string;
+  id: string;
+  // false quando o produto ja tem fotos proprias (nunca sobrescreve curadoria).
+  shouldPopulateImages: boolean;
 }
 
 interface UpsertInput {
@@ -297,14 +328,16 @@ async function upsertOne(projectId: string, blingProductId: string, data: Upsert
   };
 
   if (existing) {
+    let shouldPopulateImages = false;
     await prisma.$transaction(async (database) => {
       const current = await database.productReview.findUnique({
         where: { id: existing.id },
-        select: { id: true, cost: true, rawSpreadsheetData: true }
+        select: { id: true, cost: true, rawSpreadsheetData: true, ownImages: true }
       });
       if (!current) {
         throw new Error("Produto existente não encontrado durante o update.");
       }
+      shouldPopulateImages = !hasOwnImages(current.ownImages);
       await database.productReview.update({
         where: { id: existing.id },
         data: {
@@ -328,11 +361,11 @@ async function upsertOne(projectId: string, blingProductId: string, data: Upsert
         );
       }
     }, { isolationLevel: "Serializable" });
-    return { action: "updated", name: data.originalName, sku: data.sku };
+    return { action: "updated", name: data.originalName, sku: data.sku, id: existing.id, shouldPopulateImages };
   }
 
   const createPatch = rawSheetPatch(sheetFields);
-  await prisma.productReview.create({
+  const created = await prisma.productReview.create({
     data: {
       ...shared,
       cost: data.costProvided ? data.cost ?? null : null,
@@ -342,7 +375,7 @@ async function upsertOne(projectId: string, blingProductId: string, data: Upsert
       rawSpreadsheetData: Object.keys(createPatch).length ? toJsonString(createPatch) : null
     }
   });
-  return { action: "created", name: data.originalName, sku: data.sku };
+  return { action: "created", name: data.originalName, sku: data.sku, id: created.id, shouldPopulateImages: true };
 }
 
 async function invalidateApprovalsWithDifferentCost(
@@ -380,12 +413,49 @@ async function invalidateApprovalsWithDifferentCost(
   }
 }
 
+// Baixa a foto do Bling (URL assinada, curta duracao) e re-hospeda no nosso
+// Storage - nunca persistimos a URL crua do Bling, ela expira em dias.
+async function rehostReviewImage(projectId: string, productReviewId: string, link: string): Promise<string | null> {
+  const fetched = await fetchImageBytes(link);
+  if (!fetched) return null;
+  const path = `${projectId}/${productReviewId}/bling.${fetched.ext}`;
+  const up = await uploadImage(path, fetched.bytes, fetched.contentType);
+  return up.publicUrl;
+}
+
+// Se o produto ainda nao tem foto propria, baixa a foto do Bling e liga o
+// modo "minhas fotos" (mesmo contrato de app/api/products/[id]/own-images) -
+// so pra identificar o produto na tela de precificacao, nao pra curadoria
+// completa de imagens (por isso so 1 foto, do produto pai/simples). Falha
+// aqui vira log, nunca erro de importacao (o produto ja foi salvo).
+async function importReviewImage(
+  projectId: string,
+  result: ImportItemResult,
+  imageLink: string | undefined,
+  productName: string
+): Promise<boolean> {
+  if (!result.shouldPopulateImages || !imageLink) return false;
+  try {
+    const publicUrl = await rehostReviewImage(projectId, result.id, imageLink);
+    if (!publicUrl) return false;
+    await prisma.productReview.update({
+      where: { id: result.id },
+      data: { ownImages: toJsonString([publicUrl]), useOwnImages: true }
+    });
+    return true;
+  } catch (error) {
+    console.error(`[bling-import] falha ao importar foto de ${productName}:`, error instanceof Error ? error.message : error);
+    return false;
+  }
+}
+
 export interface ImportSummary {
   created: number;
   updated: number;
   products: { created: number; updated: number };
   variations: { created: number; updated: number };
   skipped: number;
+  imagesImported: number;
   errors: Array<{ name: string; error: string }>;
 }
 
@@ -399,6 +469,7 @@ export async function importBlingProducts(projectId: string): Promise<ImportSumm
     products: { created: 0, updated: 0 },
     variations: { created: 0, updated: 0 },
     skipped: 0,
+    imagesImported: 0,
     errors: []
   };
   const products = await listBlingProducts(projectId);
@@ -426,7 +497,14 @@ export async function importBlingProducts(projectId: string): Promise<ImportSumm
         summary.updated += 1;
         summary.products.updated += 1;
       }
+      // So busca foto se este item NAO for, ele mesmo, uma variacao listada
+      // separadamente pelo Bling (ver comentario em BlingProductSummary).
+      if (!item.idProdutoPai && await importReviewImage(projectId, parentResult, mapped.imageLink, mapped.originalName)) {
+        summary.imagesImported += 1;
+      }
 
+      // Variacoes nao aparecem na tela de precificacao (so pai/simples) -
+      // nao ha pq buscar foto delas.
       for (const variation of mapped.variations) {
         if (!variation.sku) {
           summary.skipped += 1;

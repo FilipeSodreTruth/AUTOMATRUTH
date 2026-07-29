@@ -86,6 +86,7 @@ describe("POST /api/import/bling", () => {
       products: { created: 1, updated: 0 },
       variations: { created: 1, updated: 1 },
       skipped: 0,
+      imagesImported: 0,
       errors: []
     });
     const res = await POST();

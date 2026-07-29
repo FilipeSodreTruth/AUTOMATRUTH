@@ -180,7 +180,19 @@ describe("POST /api/projects/[id]/generate-shopee-prices", () => {
         status: "processing"
       }
     });
-    expect(pricingProductResultCreate).toHaveBeenCalledTimes(1);
+    expect(pricingProductResultCreate).toHaveBeenCalledTimes(2);
+    expect(pricingProductResultCreate).toHaveBeenCalledWith({
+      data: {
+        pricingRunId: "run1",
+        productReviewId: "parent2",
+        sku: "SEM-CUSTO",
+        productName: "Produto sem custo",
+        cost: null,
+        currentPrice: 80,
+        error: "Sem custo valido. Defina o custo do produto no Bling antes de gerar o preco.",
+        status: "error"
+      }
+    });
     expect(pricingProductResultCreate).toHaveBeenCalledWith({
       data: expect.objectContaining({
         pricingRunId: "run1",
@@ -209,7 +221,7 @@ describe("POST /api/projects/[id]/generate-shopee-prices", () => {
         status: "ok"
       })
     });
-    const persisted = pricingProductResultCreate.mock.calls[0][0].data;
+    const persisted = pricingProductResultCreate.mock.calls[1][0].data;
     expect(JSON.parse(persisted.rawMarketplaceFee)).toEqual({
       percentBps: 1400,
       percentFeeCents: 1764,

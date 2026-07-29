@@ -2,12 +2,13 @@
 
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Loader2 } from "lucide-react";
+import { ImageOff, Loader2 } from "lucide-react";
 import { Button, Input } from "@/components/ui";
 import {
   BlingPricePublisher,
   type BlingPublisherSelection
 } from "@/components/BlingPricePublisher";
+import { fromJsonString } from "@/lib/json";
 import {
   evaluateShopeePrice,
   type ShopeeScenario,
@@ -37,6 +38,7 @@ export type ShopeePricingTableResult = {
   rawMarketplaceFee: string | null;
   productReview: {
     blingProductId: string | null;
+    ownImages?: string | null;
     marketplacePriceApprovals: ShopeeApproval[];
   } | null;
 };
@@ -388,6 +390,7 @@ function ShopeeRow({
   const initialPrice = result.suggestedPrice == null
     ? ""
     : formatDecimal(result.suggestedPrice);
+  const thumbnail = fromJsonString<string[]>(result.productReview?.ownImages ?? null, [])[0];
 
   return (
     <tr className="border-t align-top" style={{ borderColor: "var(--line)" }}>
@@ -401,12 +404,24 @@ function ShopeeRow({
         />
       </Cell>
       <Cell>
-        <p className="font-medium" style={{ color: "var(--ink)" }}>
-          {result.productName}
-        </p>
-        <p className="mt-1 text-xs" style={{ color: "var(--muted)" }}>
-          Produto-pai · {result.sku || "Sem SKU"}
-        </p>
+        <div className="flex min-w-0 items-center gap-3">
+          <div className="h-10 w-10 shrink-0 overflow-hidden rounded-md" style={{ background: "var(--line)" }}>
+            {thumbnail ? (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img src={thumbnail} alt="" className="h-full w-full object-cover" />
+            ) : (
+              <div className="flex h-full items-center justify-center"><ImageOff size={16} style={{ color: "var(--muted)" }} /></div>
+            )}
+          </div>
+          <div className="min-w-0">
+            <p className="font-medium" style={{ color: "var(--ink)" }}>
+              {result.productName}
+            </p>
+            <p className="mt-1 text-xs" style={{ color: "var(--muted)" }}>
+              Produto-pai · {result.sku || "Sem SKU"}
+            </p>
+          </div>
+        </div>
       </Cell>
       <Cell>{money(result.cost)}</Cell>
       <Cell>

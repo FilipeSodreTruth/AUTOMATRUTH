@@ -284,6 +284,29 @@ export async function POST(
   let persistenceFailed = 0;
   const results: PersistedShopeeResult[] = [];
   for (const product of products) {
+    const raw = fromJsonString<Record<string, unknown>>(
+      product.rawSpreadsheetData,
+      {}
+    );
+    const cost = readCost(raw);
+    if (cost == null || cost <= 0) {
+      skipped++;
+      // Sem custo nao pode ser precificado, mas ainda precisa aparecer na
+      // revisao (como erro) - senao o produto some da lista sem explicacao.
+      await prisma.pricingProductResult.create({
+        data: {
+          pricingRunId: run.id,
+          productReviewId: product.id,
+          sku: product.sku,
+          productName: product.originalName,
+          cost,
+          currentPrice: product.price,
+          error: "Sem custo valido. Defina o custo do produto no Bling antes de gerar o preco.",
+          status: "error"
+        }
+      });
+      continue;
+    }
     try {
       const result = calculateProduct(
         product,

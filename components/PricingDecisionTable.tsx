@@ -1,6 +1,6 @@
 "use client";
 
-import { ChevronDown, ChevronRight, Loader2, Search } from "lucide-react";
+import { ChevronDown, ChevronRight, ImageOff, Loader2, Search } from "lucide-react";
 import { useRouter } from "next/navigation";
 import React, { useEffect, useMemo, useRef, useState } from "react";
 
@@ -11,6 +11,7 @@ import {
 import { PricingCompetitorReview } from "@/components/PricingCompetitorReview";
 import { Chip, Panel } from "@/components/hud";
 import { Button, Input } from "@/components/ui";
+import { fromJsonString } from "@/lib/json";
 import { toPricingDecision, type PricingDecision, type PricingDecisionInput } from "@/lib/pricing-decision-view";
 import type { Tone } from "@/lib/hud";
 import { money, parseBrazilianNumber } from "@/lib/utils";
@@ -56,6 +57,7 @@ export type PricingDecisionResult = PricingDecisionInput & {
   competitors: any[];
   productReview?: {
     blingProductId: string | null;
+    ownImages?: string | null;
     marketplacePriceApprovals: MarketplaceApproval[];
   } | null;
 };
@@ -1064,7 +1066,23 @@ function ScenarioComparison({ scenarios }: { scenarios: NonNullable<PricingDecis
 }
 
 function ProductIdentity({ result }: { result: PricingDecisionResult }) {
-  return <div className="min-w-0"><p className="line-clamp-2 font-semibold leading-snug" style={{ color: "var(--ink)" }}>{result.productName}</p><p className="mt-1 truncate text-xs" style={{ color: "var(--muted)" }}>{result.sku ? `SKU ${result.sku}` : result.categoryName || result.categoryId || "Sem categoria"}</p></div>;
+  const thumbnail = fromJsonString<string[]>(result.productReview?.ownImages ?? null, [])[0];
+  return (
+    <div className="flex min-w-0 items-center gap-3">
+      <div className="h-10 w-10 shrink-0 overflow-hidden rounded-md" style={{ background: "var(--line)" }}>
+        {thumbnail ? (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img src={thumbnail} alt="" className="h-full w-full object-cover" />
+        ) : (
+          <div className="flex h-full items-center justify-center"><ImageOff size={16} style={{ color: "var(--muted)" }} /></div>
+        )}
+      </div>
+      <div className="min-w-0">
+        <p className="line-clamp-2 font-semibold leading-snug" style={{ color: "var(--ink)" }}>{result.productName}</p>
+        <p className="mt-1 truncate text-xs" style={{ color: "var(--muted)" }}>{result.sku ? `SKU ${result.sku}` : result.categoryName || result.categoryId || "Sem categoria"}</p>
+      </div>
+    </div>
+  );
 }
 
 function MarketCell({ result, decision }: { result: PricingDecisionResult; decision: PricingDecision }) {

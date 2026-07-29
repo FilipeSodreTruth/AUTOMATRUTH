@@ -57,6 +57,7 @@ export default async function PricingPage({
           productReview: {
             select: {
               blingProductId: true,
+              ownImages: true,
               marketplacePriceApprovals: {
                 where: { marketplace },
                 orderBy: { updatedAt: "desc" },
