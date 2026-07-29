@@ -12,7 +12,7 @@ export type BlingPublisherSelection = {
   productReviewId: string;
 };
 
-type Marketplace = "mercado_livre" | "shopee";
+type Marketplace = "mercado_livre" | "shopee" | "tiktok";
 type PreviewStatus =
   | "ready"
   | "already_updated"
