@@ -169,7 +169,8 @@ function matrixInput(
     extraFixedFee: 2,
     dimensions: { heightCm: 10, widthCm: 12, lengthCm: 20, weightG: 500 },
     sellerReputation: "verde" as const,
-    selectedListingTypeId
+    selectedListingTypeId,
+    selectedBuyerFreeShipping: false
   };
 }
 
@@ -288,6 +289,50 @@ describe("quoteMlPricingMatrix", () => {
       buyerFreeShipping: true,
       suggestedPrice: 125
     });
+  });
+
+  it("seleciona o cenario de frete gratis quando essa e a preferencia da rodada", async () => {
+    const quoted = await quoteMlPricingMatrix({
+      ...matrixInput("gold_pro"),
+      selectedBuyerFreeShipping: true
+    });
+
+    expect(quoted.selected).toMatchObject({
+      listingTypeId: "gold_pro",
+      buyerFreeShipping: true,
+      suggestedPrice: 135
+    });
+  });
+
+  it("repassa a cotacao de frete fixada da combinacao certa pro calculo do cenario", async () => {
+    const pinned = {
+      shippingCostAmount: 3.5,
+      billableWeightG: 400,
+      shippingDiscountRate: 0,
+      shippingDiscountType: "none",
+      shippingPromotedAmount: null,
+      mandatoryFreeShipping: false
+    };
+    const recentShippingQuotes = new Map([
+      ["gold_pro:paid_by_buyer", pinned]
+    ]);
+
+    await quoteMlPricingMatrix({
+      ...matrixInput("gold_pro"),
+      recentShippingQuotes
+    });
+
+    const calls = calculateMlPricingScenario.mock.calls.map(([input]) => [
+      input.listingTypeId,
+      input.buyerFreeShipping,
+      input.pinnedShipping
+    ]);
+    expect(calls).toEqual([
+      ["gold_special", false, undefined],
+      ["gold_special", true, undefined],
+      ["gold_pro", false, pinned],
+      ["gold_pro", true, undefined]
+    ]);
   });
 });
 

@@ -10,6 +10,7 @@ import {
   toMlPricingScenarioPersistence
 } from "@/lib/ml-pricing-result-matrix";
 import { getActiveCompetitorSelections } from "@/lib/pricing-competitor-set";
+import { findRecentShippingQuotes } from "@/lib/ml-shipping-quote-cache";
 import { canAccessProject } from "@/lib/project-context";
 import { prisma } from "@/lib/prisma";
 import { getSessionUser } from "@/lib/session";
@@ -50,6 +51,7 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
   const extraPercent = Number(config.extraPercent) || 0;
   const extraFixedFee = Number(config.extraFixedFee) || 0;
   const sellerReputation = parseUiSellerReputation(config.reputation);
+  const buyerFreeShippingDefault = Boolean(config.buyerFreeShipping);
 
   // Produtos do projeto (sem variacoes - precifica o pai; sem proibidos).
   const products = await prisma.productReview.findMany({
@@ -69,6 +71,7 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
       price: true,
       rawSpreadsheetData: true,
       pricingListingTypeId: true,
+      pricingBuyerFreeShipping: true,
       decisions: {
         where: { decision: "confirmed", candidateId: { not: null } },
         orderBy: { createdAt: "desc" },
@@ -93,6 +96,64 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
     }
   });
 
+  // A rodada demora 3-6min (varias chamadas ML por produto) - roda em segundo
+  // plano (o processo Node fica de pe entre requests, nao e serverless) e
+  // devolve o runId na hora pro cliente acompanhar via poll em
+  // /api/pricing/runs?id=. Erro inesperado fora do try/catch por produto
+  // ainda marca a rodada como encerrada, senao o poll fica girando pra sempre.
+  processRun(run.id, products, {
+    buyerFreeShippingDefault,
+    marginPercent,
+    taxPercent,
+    extraPercent,
+    extraFixedFee,
+    sellerReputation,
+    defaultWeightG: config.defaultWeightG
+  }).catch(async (error) => {
+    console.error(
+      `[generate-ml-prices] falha inesperada na rodada ${run.id}:`,
+      error instanceof Error ? error.message : error
+    );
+    await prisma.pricingRun.update({
+      where: { id: run.id },
+      data: { status: "completed_with_errors" }
+    }).catch(() => {});
+  });
+
+  return NextResponse.json({ ok: true, total: products.length, runId: run.id });
+}
+
+async function processRun(
+  runId: string,
+  products: Array<{
+    id: string;
+    sku: string | null;
+    gtin: string | null;
+    originalName: string;
+    price: number | null;
+    rawSpreadsheetData: string | null;
+    pricingListingTypeId: string | null;
+    pricingBuyerFreeShipping: boolean | null;
+    decisions: Array<{ candidate: { mlItemId: string | null; mlProductId: string | null } | null }>;
+  }>,
+  config: {
+    buyerFreeShippingDefault: boolean;
+    marginPercent: number;
+    taxPercent: number;
+    extraPercent: number;
+    extraFixedFee: number;
+    sellerReputation: ReturnType<typeof parseUiSellerReputation>;
+    defaultWeightG: unknown;
+  }
+) {
+  const {
+    buyerFreeShippingDefault,
+    marginPercent,
+    taxPercent,
+    extraPercent,
+    extraFixedFee,
+    sellerReputation
+  } = config;
   let priced = 0;
   let skipped = 0;
   let failed = 0;
@@ -112,7 +173,7 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
           // explicacao, parecendo que so produtos-pai foram processados.
           await prisma.pricingProductResult.create({
             data: {
-              pricingRunId: run.id,
+              pricingRunId: runId,
               productReviewId: product.id,
               sku: product.sku,
               productName: product.originalName,
@@ -125,9 +186,14 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
           return;
         }
         const weightKg = parseWeightKg(raw.PesoBruto ?? raw.PesoLiquido ?? raw.Peso);
-        const selectedListingTypeId = product.pricingListingTypeId === "gold_pro"
-          ? "gold_pro"
-          : "gold_special";
+        // Premium (gold_pro) e o padrao da margem/preco calculado - so usa
+        // Classico se o produto tiver essa escolha explicita salva.
+        const selectedListingTypeId = product.pricingListingTypeId === "gold_special"
+          ? "gold_special"
+          : "gold_pro";
+        // Preferencia de frete da rodada e o padrao - so usa a escolha do
+        // produto se ele tiver uma salva explicitamente.
+        const selectedBuyerFreeShipping = product.pricingBuyerFreeShipping ?? buyerFreeShippingDefault;
         const resolution = await resolveMlPricingCategory({
           productName: product.originalName,
           gtin: product.gtin,
@@ -146,7 +212,7 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
           "Taxa extra fixa": extraFixedFee,
           "Reputação vendedor": sellerReputation,
           "Tipo de Anúncio": selectedListingTypeId === "gold_pro" ? "Premium" : "Classico",
-          "Frete grátis": "automatic",
+          "Frete grátis": selectedBuyerFreeShipping ? "always" : "never",
           "Categoria ML": resolution.categoryId ?? ""
         };
         try {
@@ -177,6 +243,9 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
             raw,
             defaultWeightG != null && defaultWeightG > 0 ? { weightG: defaultWeightG } : {}
           );
+          const recentShippingQuotes = dimensions
+            ? await findRecentShippingQuotes(product.id, dimensions)
+            : undefined;
           const matrix = await quoteMlPricingMatrix({
               categoryId: result.categoryId ?? "",
               initialPrice: result.currentPrice ?? result.suggestedPrice ?? Math.max(cost * 2, 10),
@@ -187,7 +256,9 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
               extraFixedFee,
               dimensions,
               sellerReputation,
-              selectedListingTypeId
+              selectedListingTypeId,
+              selectedBuyerFreeShipping,
+              recentShippingQuotes
             });
           const persistedScenarios = matrix.scenarios.flatMap((scenario) =>
             toMlPricingScenarioPersistence(scenario, sellerReputation)
@@ -221,7 +292,7 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
           await prisma.$transaction(async (transaction) => {
             await transaction.pricingProductResult.create({
               data: {
-              pricingRunId: run.id,
+              pricingRunId: runId,
               productReviewId: product.id,
               sku: result.sku,
               productName: result.productName,
@@ -300,12 +371,21 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
         }
       })
     );
+    // Atualiza o progresso por lote (nao por produto) - o loading visual so
+    // precisa de "X de Y processados", nao granularidade por item.
+    await prisma.pricingRun.update({
+      where: { id: runId },
+      data: { processedRows: { increment: slice.length } }
+    });
   }
 
   await prisma.pricingRun.update({
-    where: { id: run.id },
-    data: { status: failed > 0 ? "completed_with_errors" : "completed", okRows: priced, errorRows: failed }
+    where: { id: runId },
+    data: {
+      status: failed > 0 ? "completed_with_errors" : "completed",
+      okRows: priced,
+      errorRows: failed,
+      skippedRows: skipped
+    }
   });
-
-  return NextResponse.json({ ok: true, total: products.length, priced, skipped, failed, runId: run.id });
 }

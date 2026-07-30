@@ -828,7 +828,7 @@ export function ProductSimulator({
   const [cost, setCost] = useState(String(result.cost ?? ""));
   const [costRevision, setCostRevision] = useState(0);
   const [freeShipping, setFreeShipping] = useState(result.buyerFreeShipping);
-  const [selectedType, setSelectedType] = useState(result.listingTypeId || "gold_special");
+  const [selectedType, setSelectedType] = useState(result.listingTypeId || "gold_pro");
   const [quote, setQuote] = useState<{
     key: string | null;
     status: "ready" | "unavailable";
@@ -860,7 +860,7 @@ export function ProductSimulator({
         ? null
         : simulationQuoteKey(
           result.suggestedPrice,
-          result.listingTypeId || "gold_special",
+          result.listingTypeId || "gold_pro",
           result.buyerFreeShipping
         ),
       status: "ready",

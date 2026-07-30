@@ -104,9 +104,14 @@ export async function PUT(request: Request, context: RouteContext) {
     );
   }
 
-  const selectedListingTypeId = result.listingTypeId === "gold_pro"
-    ? "gold_pro"
-    : "gold_special";
+  // Premium (gold_pro) e o padrao da margem/preco calculado - so usa
+  // Classico se o resultado ja tiver essa escolha explicita salva.
+  const selectedListingTypeId = result.listingTypeId === "gold_special"
+    ? "gold_special"
+    : "gold_pro";
+  // Mantem a preferencia de frete ja usada nesse resultado - reconfirmar a
+  // categoria nao deve trocar a escolha de frete por baixo dos panos.
+  const selectedBuyerFreeShipping = Boolean(result.buyerFreeShipping);
   const raw = fromJsonString<Record<string, unknown>>(
     result.productReview?.rawSpreadsheetData || result.rawInput,
     {}
@@ -127,7 +132,8 @@ export async function PUT(request: Request, context: RouteContext) {
     extraFixedFee: result.extraFixedFee ?? 0,
     dimensions: readMlPackageDimensions(raw),
     sellerReputation,
-    selectedListingTypeId
+    selectedListingTypeId,
+    selectedBuyerFreeShipping
   });
   const selected = matrix.selected;
   if (

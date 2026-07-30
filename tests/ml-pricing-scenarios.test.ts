@@ -422,7 +422,10 @@ describe("motor financeiro com cotacao oficial", () => {
     });
   });
 
-  it("encerra apos 10 iteracoes sem expor uma margem falsa", async () => {
+  it("detecta ciclo de preco (degrau de frete) e para sem expor uma margem falsa", async () => {
+    // shippingCostAmount tem um degrau exatamente em R$200: isso faz o
+    // preco alternar pra sempre entre R$120 e R$220, sem nunca convergir -
+    // um ciclo genuino, nao so uma convergencia lenta.
     quoteOfficialMlScenario.mockImplementation(
       async (input: { price: number }) =>
         quote({
@@ -442,7 +445,9 @@ describe("motor financeiro com cotacao oficial", () => {
       desiredMarginPercent: 0
     } as never);
 
-    expect(quoteOfficialMlScenario).toHaveBeenCalledTimes(10);
+    // Detecta o ciclo na 3a chamada (R$200->R$120->R$220->repete R$120) -
+    // bem antes do teto de iteracoes, sem desperdicar chamadas.
+    expect(quoteOfficialMlScenario).toHaveBeenCalledTimes(3);
     expect(scenario).toMatchObject({
       quoteConfidence: "unavailable",
       suggestedPrice: null,
@@ -452,6 +457,62 @@ describe("motor financeiro com cotacao oficial", () => {
       netProfit: null,
       netMarginPercent: null
     });
-    expect(scenario.missingContext).toContain("10 iterações");
+    expect(scenario.missingContext).toContain("ciclo de preco");
+  });
+
+  it("aguenta convergencia lenta que precisa de mais de 10 chamadas (regressao Premium/ML)", async () => {
+    // Reproduz o caso real: Kit 2 Blusas Termicas (Mega10) com listing_type
+    // Premium convergia so na 11a chamada, mas o teto antigo de 10
+    // cortava a busca um passo antes de fechar a margem no centavo certo.
+    let calls = 0;
+    quoteOfficialMlScenario.mockImplementation(async () => {
+      calls += 1;
+      // Aproxima devagar de saleFeeAmount=12.65 - precisa de 11 chamadas
+      // pra estabilizar no centavo, como no caso real observado.
+      const saleFeeAmount = Math.min(12.65, 10 + calls * 0.3);
+      return quote({ saleFeeAmount, shippingCostAmount: 8.05 });
+    });
+
+    const scenario = await calculateMlPricingScenario({
+      ...base({
+        cost: 33.5,
+        taxPercent: 3,
+        extraPercent: 0,
+        extraFixedFee: 0
+      }),
+      initialPrice: 59.9,
+      desiredMarginPercent: 22
+    } as never);
+
+    expect(quoteOfficialMlScenario.mock.calls.length).toBeGreaterThan(10);
+    expect(scenario.quoteConfidence).toBe("official");
+    expect(scenario.suggestedPrice).not.toBeNull();
+    expect(scenario.netMarginPercent).toBeGreaterThanOrEqual(22);
+  });
+
+  it("encerra apos o teto de iteracoes sem expor uma margem falsa quando nunca converge nem cicla", async () => {
+    // saleFeeAmount cresce um pouco a cada chamada pra sempre, sem nunca
+    // estabilizar nem repetir um preco ja visto - garante que o teto
+    // continua sendo o limite final de seguranca.
+    let calls = 0;
+    quoteOfficialMlScenario.mockImplementation(async () => {
+      calls += 1;
+      return quote({ saleFeeAmount: 10 + calls, shippingCostAmount: 0 });
+    });
+
+    const scenario = await calculateMlPricingScenario({
+      ...base({
+        cost: 100,
+        taxPercent: 0,
+        extraPercent: 0,
+        extraFixedFee: 0
+      }),
+      initialPrice: 200,
+      desiredMarginPercent: 0
+    } as never);
+
+    expect(scenario.quoteConfidence).toBe("unavailable");
+    expect(scenario.suggestedPrice).toBeNull();
+    expect(scenario.missingContext).toContain("iterações");
   });
 });

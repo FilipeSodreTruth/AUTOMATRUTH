@@ -4,6 +4,7 @@ import {
 } from "@/lib/ml-official-pricing-quote";
 import type { MlPackageDimensions } from "@/lib/ml-package-dimensions";
 import type { UiSellerReputation } from "@/lib/ml-pricing-context";
+import type { CachedShippingQuote } from "@/lib/ml-shipping-quote-cache";
 
 type ListingTypeId = "gold_special" | "gold_pro";
 
@@ -20,6 +21,9 @@ export type MlPriceEvaluationInput = {
   buyerFreeShipping: boolean;
   dimensions: MlPackageDimensions | null;
   sellerReputation: UiSellerReputation;
+  // Cotacao de frete reaproveitada (dimensoes iguais a rodada anterior, <24h)
+  // - pula shipping_options/free em toda iteracao da convergencia.
+  pinnedShipping?: CachedShippingQuote | null;
 };
 
 export type MlSuggestedPriceInput = Omit<MlPriceEvaluationInput, "price"> & {
@@ -51,7 +55,8 @@ export async function evaluateMlPriceScenario(
     price: input.price,
     buyerFreeShipping: input.buyerFreeShipping,
     dimensions: input.dimensions!,
-    sellerReputation: input.sellerReputation
+    sellerReputation: input.sellerReputation,
+    pinnedShipping: input.pinnedShipping
   });
 
   return evaluateQuote(quote, input, input.price);
@@ -67,6 +72,16 @@ export async function evaluateMlPriceScenarios(
   );
 }
 
+// O ponto fixo (price = custo + taxas(price) + margem%*price) converge por
+// contracao, mas devagar perto do centavo final - em produtos reais (ML
+// Premium, comissao mais alta que o Classico) medimos casos legitimos
+// precisando de 11 chamadas pra fechar a margem no centavo certo. Um teto
+// generoso evita cortar essas convergencias lentas por um triz; a deteccao
+// de ciclo abaixo continua sendo a garantia real contra looping infinito
+// (taxas com degrau podem fazer o preco alternar entre dois valores pra
+// sempre, sem nunca convergir por mais iteracoes que se dê).
+const MAX_CONVERGENCE_ITERATIONS = 24;
+
 export async function calculateMlPricingScenario(
   input: MlSuggestedPriceInput
 ): Promise<CalculatedMlPricingScenario> {
@@ -79,15 +94,19 @@ export async function calculateMlPricingScenario(
 
   let latest: OfficialMlScenarioQuote | null = null;
   let checkingRoundedMarginFloor = false;
+  // So rastreia ciclo na fase de busca do ponto fixo - a fase de subida por
+  // centavo so soma, nunca repete um preco, entao nao pode ciclar.
+  const seenPriceCents = new Map<number, number>();
 
-  for (let iteration = 0; iteration < 10; iteration++) {
+  for (let iteration = 0; iteration < MAX_CONVERGENCE_ITERATIONS; iteration++) {
     latest = await quoteOfficialMlScenario({
       categoryId: input.categoryId,
       listingTypeId: input.listingTypeId,
       price,
       buyerFreeShipping: input.buyerFreeShipping,
       dimensions: input.dimensions!,
-      sellerReputation: input.sellerReputation
+      sellerReputation: input.sellerReputation,
+      pinnedShipping: input.pinnedShipping
     });
 
     const evaluated = evaluateQuote(latest, input, price);
@@ -121,12 +140,21 @@ export async function calculateMlPricingScenario(
       continue;
     }
 
+    const nextPriceCents = toCents(nextPrice);
+    if (seenPriceCents.has(nextPriceCents)) {
+      return unavailableFromQuote(
+        latest,
+        `ciclo de preco detectado (R$ ${nextPrice.toFixed(2)} se repete) - ` +
+          "a margem desejada nao converge para este produto"
+      );
+    }
+    seenPriceCents.set(toCents(price), iteration);
     price = Math.max(nextPrice, 0.01);
   }
 
   return unavailableFromQuote(
     latest!,
-    "não houve convergência após 10 iterações"
+    `não houve convergência após ${MAX_CONVERGENCE_ITERATIONS} iterações`
   );
 }
 

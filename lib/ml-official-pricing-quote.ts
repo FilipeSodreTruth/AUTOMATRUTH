@@ -63,6 +63,9 @@ export type OfficialMlScenarioQuoteInput = {
   dimensions: MlPackageDimensions;
   sellerReputation: UiSellerReputation;
   condition?: string;
+  // Cotacao de frete reaproveitada de uma rodada anterior (dimensoes iguais,
+  // <24h) - pula a chamada shipping_options/free e so recota a taxa.
+  pinnedShipping?: ShippingQuote | null;
 };
 
 type CacheEntry<T> = { expiresAt: number; value: T };
@@ -143,7 +146,7 @@ export async function quoteOfficialMlScenario(
     condition
   };
   const shippingKey = JSON.stringify(shippingQuery);
-  let shippingQuote = cacheValue(shippingCache, shippingKey);
+  let shippingQuote = input.pinnedShipping ?? cacheValue(shippingCache, shippingKey);
   const shippingFromCache = shippingQuote !== null;
   let shippingReadyForFee = shippingFromCache;
   const missingContext: string[] = [];

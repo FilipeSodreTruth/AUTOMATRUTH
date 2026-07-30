@@ -184,6 +184,19 @@ export default async function PricingPage({
     ),
     failed: latestRun?.errorRows ?? 0
   };
+  // Reaproveita margem/imposto/encargos da ultima rodada como valor inicial
+  // do painel - sem isso os campos sempre resetavam pro hardcoded 20%/0%.
+  const mlRoundDefaultsSource = results.find(
+    (result) => result.desiredMarginPercent != null
+  );
+  const mlRoundDefaults = {
+    marginPercent: mlRoundDefaultsSource?.desiredMarginPercent,
+    taxPercent: mlRoundDefaultsSource?.taxPercent,
+    extraPercent: mlRoundDefaultsSource?.extraPercent,
+    extraFixedFee: mlRoundDefaultsSource?.extraFixedFee,
+    reputation: latestRun?.sellerReputation,
+    buyerFreeShipping: mlRoundDefaultsSource?.buyerFreeShipping
+  };
 
   return (
     <AppShell>
@@ -206,7 +219,7 @@ export default async function PricingPage({
 
       {currentProject ? (
         marketplace === "mercado_livre" ? (
-          <MlPricingPanel projectId={currentProject.id} />
+          <MlPricingPanel projectId={currentProject.id} defaults={mlRoundDefaults} />
         ) : marketplace === "shopee" ? (
           <ShopeePricingPanel projectId={currentProject.id} />
         ) : (

@@ -1,22 +1,86 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Download, SlidersHorizontal } from "lucide-react";
 import { Button, Input, Select } from "@/components/ui";
 
-export function MlPricingPanel({ projectId }: { projectId: string }) {
+export type MlPricingPanelDefaults = {
+  marginPercent?: number | null;
+  taxPercent?: number | null;
+  extraPercent?: number | null;
+  extraFixedFee?: number | null;
+  reputation?: string | null;
+  buyerFreeShipping?: boolean | null;
+};
+
+function formatDefault(value: number | null | undefined, fallback: string) {
+  return value != null && Number.isFinite(value) ? String(value) : fallback;
+}
+
+export function MlPricingPanel({
+  projectId,
+  defaults
+}: {
+  projectId: string;
+  defaults?: MlPricingPanelDefaults;
+}) {
   const router = useRouter();
-  const [marginPercent, setMarginPercent] = useState("20");
-  const [taxPercent, setTaxPercent] = useState("0");
-  const [extraPercent, setExtraPercent] = useState("0");
-  const [extraFixedFee, setExtraFixedFee] = useState("0");
-  const [reputation, setReputation] = useState("verde");
+  const [marginPercent, setMarginPercent] = useState(
+    () => formatDefault(defaults?.marginPercent, "20")
+  );
+  const [taxPercent, setTaxPercent] = useState(
+    () => formatDefault(defaults?.taxPercent, "0")
+  );
+  const [extraPercent, setExtraPercent] = useState(
+    () => formatDefault(defaults?.extraPercent, "0")
+  );
+  const [extraFixedFee, setExtraFixedFee] = useState(
+    () => formatDefault(defaults?.extraFixedFee, "0")
+  );
+  const [reputation, setReputation] = useState(defaults?.reputation || "verde");
+  const [shippingType, setShippingType] = useState(
+    defaults?.buyerFreeShipping ? "gratis" : "pago"
+  );
   const [loading, setLoading] = useState(false);
   const [message, setMessage] = useState("");
+  const [progress, setProgress] = useState<{ processed: number; total: number } | null>(null);
+  const pollRef = useRef<ReturnType<typeof setInterval> | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (pollRef.current) clearInterval(pollRef.current);
+    };
+  }, []);
+
+  // A rodada roda em segundo plano no servidor - o POST devolve na hora com o
+  // runId e o poll aqui e que acompanha "X de Y processados" ate terminar.
+  // Sem isso, uma rodada de 3-6min parecia travada sem nenhum feedback.
+  async function pollRun(runId: string) {
+    try {
+      const response = await fetch(`/api/pricing/runs?id=${runId}`);
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok || !data.ok) return;
+      setProgress({ processed: data.processedRows, total: data.totalRows });
+      if (data.status === "processing") return;
+      if (pollRef.current) {
+        clearInterval(pollRef.current);
+        pollRef.current = null;
+      }
+      setMessage(
+        `Preços gerados: ${data.okRows}. Sem custo (pulados): ${data.skippedRows}. Falhas: ${data.errorRows}.`
+      );
+      setProgress(null);
+      setLoading(false);
+      router.refresh();
+    } catch {
+      /* silencioso - e um poll, tenta de novo no proximo tick */
+    }
+  }
 
   async function generate() {
     setLoading(true);
+    setProgress(null);
     setMessage("Gerando preços com comissão e custo de envio cotados na API oficial do Mercado Livre...");
     try {
       const response = await fetch(`/api/projects/${projectId}/generate-ml-prices`, {
@@ -27,16 +91,17 @@ export function MlPricingPanel({ projectId }: { projectId: string }) {
           taxPercent: inputNumber(taxPercent),
           extraPercent: inputNumber(extraPercent),
           extraFixedFee: inputNumber(extraFixedFee),
-          reputation
+          reputation,
+          buyerFreeShipping: shippingType === "gratis"
         })
       });
       const data = await response.json().catch(() => ({}));
       if (!response.ok || !data.ok) throw new Error(data.error || "Falha ao gerar precos.");
-      setMessage(`Precos gerados: ${data.priced}. Sem custo (pulados): ${data.skipped}. Falhas: ${data.failed}.`);
-      router.refresh();
+      setProgress({ processed: 0, total: data.total });
+      if (pollRef.current) clearInterval(pollRef.current);
+      pollRef.current = setInterval(() => pollRun(data.runId), 2000);
     } catch (err) {
       setMessage(err instanceof Error ? err.message : "Falha ao gerar precos.");
-    } finally {
       setLoading(false);
     }
   }
@@ -73,6 +138,13 @@ export function MlPricingPanel({ projectId }: { projectId: string }) {
             <option value="laranja_vermelho">Laranja / Vermelha</option>
           </Select>
         </label>
+        <label className="text-xs font-medium" style={{ color: "var(--muted)" }}>
+          Tipo de envio
+          <Select className="mt-1 h-9 w-48" value={shippingType} onChange={(e) => setShippingType(e.target.value)}>
+            <option value="pago">Pago pelo comprador</option>
+            <option value="gratis">Frete grátis</option>
+          </Select>
+        </label>
         <Button onClick={generate} disabled={loading}>
           <SlidersHorizontal size={16} /> {loading ? "Gerando..." : "Gerar precificação"}
         </Button>
@@ -84,6 +156,22 @@ export function MlPricingPanel({ projectId }: { projectId: string }) {
           <Download size={16} /> Baixar planilha com Preço ML
         </a>
       </div>
+      {progress && (
+        <div className="mt-3" role="status">
+          <p className="text-sm font-medium tabular-nums" style={{ color: "var(--ink)" }}>
+            {progress.processed} de {progress.total} produtos processados
+          </p>
+          <div className="mt-1 h-2 w-full max-w-md overflow-hidden rounded-full" style={{ background: "var(--line)" }}>
+            <div
+              className="h-full rounded-full transition-[width]"
+              style={{
+                width: `${progress.total ? Math.min(100, (progress.processed / progress.total) * 100) : 0}%`,
+                background: "var(--neon)"
+              }}
+            />
+          </div>
+        </div>
+      )}
       {message && <p className="mt-3 text-sm font-medium" role="status" style={{ color: "var(--ink)" }}>{message}</p>}
     </section>
   );

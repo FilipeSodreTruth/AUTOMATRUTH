@@ -10,6 +10,7 @@ const {
   pricingRunCreate,
   pricingRunUpdate,
   pricingProductResultCreate,
+  pricingListingScenarioFindMany,
   transaction
 } = vi.hoisted(() => ({
   projectFindUnique: vi.fn(),
@@ -18,6 +19,7 @@ const {
   pricingRunCreate: vi.fn(),
   pricingRunUpdate: vi.fn(),
   pricingProductResultCreate: vi.fn(),
+  pricingListingScenarioFindMany: vi.fn(),
   transaction: vi.fn()
 }));
 vi.mock("@/lib/prisma", () => ({
@@ -26,6 +28,7 @@ vi.mock("@/lib/prisma", () => ({
     productReview: { findMany: productReviewFindMany, update: productReviewUpdate },
     pricingRun: { create: pricingRunCreate, update: pricingRunUpdate },
     pricingProductResult: { create: pricingProductResultCreate },
+    pricingListingScenario: { findMany: pricingListingScenarioFindMany },
     $transaction: transaction
   }
 }));
@@ -44,6 +47,18 @@ import { POST } from "@/app/api/projects/[id]/generate-ml-prices/route";
 import { getSessionUser } from "@/lib/session";
 import { clearOfficialMlQuoteCache } from "@/lib/ml-official-pricing-quote";
 
+// A rodada roda em segundo plano - o POST devolve o runId antes do
+// processamento terminar, entao os testes esperam o pricingRun.update final
+// (status completed/completed_with_errors) antes de checar efeitos colaterais.
+async function waitForRunCompletion() {
+  await vi.waitFor(() => {
+    const finished = pricingRunUpdate.mock.calls.some(([args]) =>
+      /^completed/.test(args?.data?.status ?? "")
+    );
+    if (!finished) throw new Error("rodada ainda nao terminou");
+  });
+}
+
 describe("POST /api/projects/[id]/generate-ml-prices com engine real", () => {
   beforeEach(() => {
     vi.mocked(getSessionUser).mockReset();
@@ -53,6 +68,8 @@ describe("POST /api/projects/[id]/generate-ml-prices com engine real", () => {
     pricingRunCreate.mockReset();
     pricingRunUpdate.mockReset();
     pricingProductResultCreate.mockReset();
+    pricingListingScenarioFindMany.mockReset();
+    pricingListingScenarioFindMany.mockResolvedValue([]);
     transaction.mockReset();
     transaction.mockImplementation(async (callback) => callback({
       pricingProductResult: { create: pricingProductResultCreate },
@@ -169,6 +186,7 @@ describe("POST /api/projects/[id]/generate-ml-prices com engine real", () => {
       new Request("http://localhost/api/projects/proj1/generate-ml-prices", { method: "POST", body: "{}" }),
       { params: Promise.resolve({ id: "proj1" }) }
     );
+    await waitForRunCompletion();
 
     const snapshots = pricingProductResultCreate.mock.calls[0][0].data.competitors.create;
     expect(snapshots).toEqual([
@@ -190,9 +208,9 @@ describe("POST /api/projects/[id]/generate-ml-prices com engine real", () => {
     expect(pricingProductResultCreate.mock.calls[0][0].data).toMatchObject({
       status: "ok",
       error: null,
-      listingTypeId: "gold_special",
+      listingTypeId: "gold_pro",
       buyerFreeShipping: false,
-      rawMarketplaceFee: expect.stringContaining('"listingTypeId":"gold_special"')
+      rawMarketplaceFee: expect.stringContaining('"listingTypeId":"gold_pro"')
     });
   });
 });

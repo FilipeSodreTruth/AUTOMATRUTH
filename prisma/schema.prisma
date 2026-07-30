@@ -240,6 +240,8 @@ model ProductReview {
   mlPricedAt         DateTime?
   // Tipo de anuncio escolhido para novas rodadas de precificacao ML.
   pricingListingTypeId String?
+  // Preferencia de frete escolhida para novas rodadas de precificacao ML.
+  pricingBuyerFreeShipping Boolean?
   blingExportedAt    DateTime?
   blingProductId     String?
   blingExportAction  String?
@@ -467,8 +469,10 @@ model PricingRun {
   projectId        String?                // rodada disparada por "Gerar precos ML" num projeto - visivel para quem tem acesso ao projeto, nao so quem clicou
   status           String                 @default("processing")
   totalRows        Int                    @default(0)
+  processedRows    Int                    @default(0)
   okRows           Int                    @default(0)
   errorRows        Int                    @default(0)
+  skippedRows      Int                    @default(0)
   sellerReputation String?
   marketplace String @default("mercado_livre")
   policyVersion    String?

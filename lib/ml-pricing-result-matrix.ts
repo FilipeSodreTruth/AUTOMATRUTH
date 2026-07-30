@@ -7,6 +7,7 @@ import {
   calculateMlPricingScenario,
   type CalculatedMlPricingScenario
 } from "@/lib/ml-pricing-scenarios";
+import { pinnedShippingKey, type CachedShippingQuote } from "@/lib/ml-shipping-quote-cache";
 
 export type MlPricingMatrixInput = {
   categoryId: string;
@@ -19,6 +20,11 @@ export type MlPricingMatrixInput = {
   dimensions: MlPackageDimensions | null;
   sellerReputation: UiSellerReputation;
   selectedListingTypeId: "gold_special" | "gold_pro";
+  selectedBuyerFreeShipping: boolean;
+  // Cotacoes de frete das ultimas 24h com as mesmas dimensoes (uma por
+  // combinacao tipo de anuncio x frete) - pula shipping_options/free pra
+  // quem ja tem cotacao valida, ver lib/ml-shipping-quote-cache.ts.
+  recentShippingQuotes?: Map<string, CachedShippingQuote>;
 };
 
 export type MlPricingScenarioPersistence = {
@@ -62,21 +68,38 @@ export async function quoteMlPricingMatrix(
   scenarios: CalculatedMlPricingScenario[];
   selected: CalculatedMlPricingScenario | null;
 }> {
-  const { selectedListingTypeId, ...scenarioInput } = input;
+  const {
+    selectedListingTypeId,
+    selectedBuyerFreeShipping,
+    recentShippingQuotes,
+    ...scenarioInput
+  } = input;
   const scenarios = await Promise.all(
     COMBINATIONS.map((combination) =>
-      calculateMlPricingScenario({ ...scenarioInput, ...combination })
+      calculateMlPricingScenario({
+        ...scenarioInput,
+        ...combination,
+        pinnedShipping: recentShippingQuotes?.get(
+          pinnedShippingKey(combination.listingTypeId, combination.buyerFreeShipping)
+        )
+      })
     )
   );
-  const paid = scenarios.find(
+  // O ML pode exigir frete gratis mesmo quando o usuario preferiu "pago pelo
+  // comprador" (preco/categoria empurram pra cima do limiar). Nesse caso o
+  // cenario "pago" fica indisponivel (evaluateQuote rejeita), entao caimos
+  // pro cenario gratis do mesmo tipo de anuncio.
+  const preferred = scenarios.find(
     (scenario) =>
       scenario.listingTypeId === selectedListingTypeId &&
-      !scenario.buyerFreeShipping
+      scenario.buyerFreeShipping === selectedBuyerFreeShipping
   );
+  const effectiveFreeShipping =
+    selectedBuyerFreeShipping || Boolean(preferred?.mandatoryFreeShipping);
   const selected = scenarios.find(
     (scenario) =>
       scenario.listingTypeId === selectedListingTypeId &&
-      scenario.buyerFreeShipping === Boolean(paid?.mandatoryFreeShipping)
+      scenario.buyerFreeShipping === effectiveFreeShipping
   ) ?? null;
 
   return { scenarios, selected };

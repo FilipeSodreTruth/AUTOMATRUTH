@@ -353,8 +353,10 @@ describe("interface de precificacao por marketplace", () => {
     const extraPercent = control("Encargo extra %") as HTMLInputElement;
     const extraFixed = control("Encargo extra R$") as HTMLInputElement;
     const reputation = control("Reputação") as HTMLSelectElement;
-    expect([margin, tax, extraPercent, extraFixed, reputation].every(Boolean))
+    const shippingType = control("Tipo de envio") as HTMLSelectElement;
+    expect([margin, tax, extraPercent, extraFixed, reputation, shippingType].every(Boolean))
       .toBe(true);
+    expect(shippingType.value).toBe("pago");
 
     await act(async () => {
       changeInput(margin, "25");
@@ -363,6 +365,8 @@ describe("interface de precificacao por marketplace", () => {
       changeInput(extraFixed, "2,75");
       reputation.value = "amarelo";
       reputation.dispatchEvent(new Event("change", { bubbles: true }));
+      shippingType.value = "gratis";
+      shippingType.dispatchEvent(new Event("change", { bubbles: true }));
       Array.from(container.querySelectorAll("button"))
         .find((button) => button.textContent?.includes("Gerar precificação"))
         ?.click();
@@ -378,10 +382,112 @@ describe("interface de precificacao por marketplace", () => {
           taxPercent: 7,
           extraPercent: 1.5,
           extraFixedFee: 2.75,
-          reputation: "amarelo"
+          reputation: "amarelo",
+          buyerFreeShipping: true
         })
       })
     );
+  });
+
+  it("preenche margem, imposto, encargos e reputacao com os valores da ultima rodada", async () => {
+    await act(async () => {
+      root.render(createElement(MlPricingPanel, {
+        projectId: "project-1",
+        defaults: {
+          marginPercent: 25,
+          taxPercent: 7,
+          extraPercent: 1.5,
+          extraFixedFee: 2.75,
+          reputation: "amarelo",
+          buyerFreeShipping: true
+        }
+      }));
+    });
+
+    function control(labelText: string) {
+      const label = Array.from(container.querySelectorAll("label"))
+        .find((candidate) => candidate.textContent?.includes(labelText));
+      return label?.querySelector("input, select") as
+        HTMLInputElement | HTMLSelectElement | null;
+    }
+    expect((control("Margem %") as HTMLInputElement).value).toBe("25");
+    expect((control("Imposto %") as HTMLInputElement).value).toBe("7");
+    expect((control("Encargo extra %") as HTMLInputElement).value).toBe("1.5");
+    expect((control("Encargo extra R$") as HTMLInputElement).value).toBe("2.75");
+    expect((control("Reputação") as HTMLSelectElement).value).toBe("amarelo");
+    expect((control("Tipo de envio") as HTMLSelectElement).value).toBe("gratis");
+  });
+
+  it("volta pro padrao 20%/0%/pago pelo comprador sem uma rodada anterior", async () => {
+    await act(async () => {
+      root.render(createElement(MlPricingPanel, { projectId: "project-1" }));
+    });
+
+    function control(labelText: string) {
+      const label = Array.from(container.querySelectorAll("label"))
+        .find((candidate) => candidate.textContent?.includes(labelText));
+      return label?.querySelector("input, select") as
+        HTMLInputElement | HTMLSelectElement | null;
+    }
+    expect((control("Margem %") as HTMLInputElement).value).toBe("20");
+    expect((control("Imposto %") as HTMLInputElement).value).toBe("0");
+    expect((control("Reputação") as HTMLSelectElement).value).toBe("verde");
+    expect((control("Tipo de envio") as HTMLSelectElement).value).toBe("pago");
+  });
+
+  it("acompanha o progresso da rodada ML via poll ate a mensagem final", async () => {
+    vi.useFakeTimers();
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce(jsonResponse({ ok: true, total: 3, runId: "run-poll-1" }))
+      .mockResolvedValueOnce(jsonResponse({
+        ok: true,
+        status: "processing",
+        totalRows: 3,
+        processedRows: 0,
+        okRows: 0,
+        errorRows: 0
+      }))
+      .mockResolvedValueOnce(jsonResponse({
+        ok: true,
+        status: "completed",
+        totalRows: 3,
+        processedRows: 3,
+        okRows: 2,
+        errorRows: 0,
+        skippedRows: 1
+      }));
+    vi.stubGlobal("fetch", fetchMock);
+
+    await act(async () => {
+      root.render(createElement(MlPricingPanel, { projectId: "project-1" }));
+    });
+    await act(async () => {
+      Array.from(container.querySelectorAll("button"))
+        .find((button) => button.textContent?.includes("Gerar precificação"))
+        ?.click();
+      await flushPromises();
+    });
+
+    expect(container.textContent).toContain("0 de 3 produtos processados");
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(2000);
+      await flushPromises();
+    });
+    expect(fetchMock).toHaveBeenNthCalledWith(2, "/api/pricing/runs?id=run-poll-1");
+    expect(container.textContent).toContain("0 de 3 produtos processados");
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(2000);
+      await flushPromises();
+    });
+
+    expect(container.textContent).toContain(
+      "Preços gerados: 2. Sem custo (pulados): 1. Falhas: 0."
+    );
+    expect(container.textContent).not.toContain("produtos processados");
+    expect(routerRefresh).toHaveBeenCalled();
+    vi.useRealTimers();
   });
 
   it("carrega o tipo salvo, persiste sua mudanca e envia os encargos da rodada", async () => {

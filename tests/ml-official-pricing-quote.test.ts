@@ -225,6 +225,33 @@ describe("quoteOfficialMlScenario", () => {
     expect(meliFetch).toHaveBeenCalledTimes(2);
   });
 
+  it("pula shipping_options/free quando ha uma cotacao de frete fixada (memoria de 24h)", async () => {
+    meliFetch.mockResolvedValueOnce(feeResponse());
+
+    const result = await quoteOfficialMlScenario({
+      ...baseInput,
+      pinnedShipping: {
+        shippingCostAmount: 9.99,
+        billableWeightG: 700,
+        shippingDiscountRate: 0,
+        shippingDiscountType: "none",
+        shippingPromotedAmount: null,
+        mandatoryFreeShipping: false
+      }
+    });
+
+    expect(meliFetch).toHaveBeenCalledTimes(1);
+    expect(meliFetch).toHaveBeenCalledWith("/sites/MLB/listing_prices", expect.objectContaining({
+      query: expect.objectContaining({ billable_weight: 700 })
+    }));
+    expect(result).toMatchObject({
+      shippingCostAmount: 9.99,
+      billableWeightG: 700,
+      saleFeeAmount: 4.31,
+      missingContext: null
+    });
+  });
+
   it("usa o TTL padrao quando a configuracao e invalida", async () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date("2026-07-26T12:00:00.000Z"));

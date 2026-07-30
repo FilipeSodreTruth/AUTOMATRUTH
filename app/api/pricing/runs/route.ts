@@ -1,6 +1,42 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
+import { canAccessProject } from "@/lib/project-context";
 import { getSessionUser, isAdmin } from "@/lib/session";
+
+export const dynamic = "force-dynamic";
+
+// Progresso de uma rodada em andamento (polling do "Gerar precificação" -
+// generate-ml-prices/shopee-prices/tiktok-prices atualizam processedRows por
+// lote). So os campos necessarios pro loading visual, nada de dados do produto.
+export async function GET(request: Request) {
+  const user = await getSessionUser();
+  if (!user) return NextResponse.json({ ok: false, error: "Nao autenticado." }, { status: 401 });
+
+  const runId = new URL(request.url).searchParams.get("id");
+  if (!runId) return NextResponse.json({ ok: false, error: "id obrigatorio." }, { status: 400 });
+
+  const run = await prisma.pricingRun.findUnique({
+    where: { id: runId },
+    include: { project: true }
+  });
+  const accessible = run && (
+    run.project ? canAccessProject(user, run.project) : (isAdmin(user) || run.userId === user.id)
+  );
+  if (!accessible) {
+    return NextResponse.json({ ok: false, error: "Rodada nao encontrada." }, { status: 404 });
+  }
+
+  return NextResponse.json({
+    ok: true,
+    id: run.id,
+    status: run.status,
+    totalRows: run.totalRows,
+    processedRows: run.processedRows,
+    okRows: run.okRows,
+    errorRows: run.errorRows,
+    skippedRows: run.skippedRows
+  });
+}
 
 export async function POST(request: Request) {
   const user = await getSessionUser();
