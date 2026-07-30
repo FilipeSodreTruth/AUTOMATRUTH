@@ -47,7 +47,6 @@ import { PricingExtensionInstall } from "@/components/PricingExtensionInstall";
 import { PricingMarketplaceTabs } from "@/components/PricingMarketplaceTabs";
 import {
   PricingDecisionTable,
-  type MlApprovalCandidate,
   type PricingDecisionResult
 } from "@/components/PricingDecisionTable";
 import {
@@ -58,7 +57,6 @@ import {
 } from "@/components/pricing/PricingWorkspace";
 import { MlCategoryConfirmation } from "@/components/pricing/MlCategoryConfirmation";
 import { MlMarketPosition } from "@/components/pricing/MlMarketPosition";
-import { MlPricingReviewPanel } from "@/components/pricing/MlPricingReviewPanel";
 import type { PricingCompetitorSetData } from "@/components/PricingCompetitorSetPanel";
 import { ShopeePricingPanel } from "@/components/ShopeePricingPanel";
 import {
@@ -1590,7 +1588,7 @@ describe("interface de precificacao por marketplace", () => {
     vi.useRealTimers();
   });
 
-  it("seleciona o primeiro pendente e troca somente o painel de revisao", async () => {
+  it("expande e recolhe cada linha de forma independente, sem duplicar o simulador", async () => {
     const results = [
       workspaceResult({
         id: "workspace-a",
@@ -1626,33 +1624,37 @@ describe("interface de precificacao por marketplace", () => {
       }));
     });
 
-    const headset = container.querySelector(
-      'button[aria-label="Revisar Fone Bluetooth"]'
-    );
-    const mouse = container.querySelector(
-      'button[aria-label="Revisar Mouse sem fio"]'
-    );
-    expect(container.querySelector(
-      'button[aria-label="Revisar Cabo USB"]'
-    )).toBeNull();
-    expect(headset?.getAttribute("aria-current")).toBe("true");
-    expect(container.querySelectorAll('[aria-label^="Revisão de "]'))
-      .toHaveLength(1);
-    expect(container.querySelector('[aria-label="Revisão de Fone Bluetooth"]'))
-      .not.toBeNull();
+    // O filtro padrao ("Pendentes") ja exclui o Cabo USB, que ja esta
+    // aprovado - as duas linhas pendentes ficam visiveis ao mesmo tempo,
+    // sem "produto selecionado" nenhum.
+    expect(container.textContent).not.toContain("Cabo USB");
+    expect(container.textContent).toContain("Fone Bluetooth");
+    expect(container.textContent).toContain("Mouse sem fio");
+    expect(container.querySelectorAll('input[inputmode="decimal"]'))
+      .toHaveLength(0);
 
-    await act(async () => mouse?.dispatchEvent(
-      new MouseEvent("click", { bubbles: true })
-    ));
+    const headsetToggle = container.querySelector(
+      'button[aria-label="Detalhes de Fone Bluetooth"]'
+    ) as HTMLButtonElement;
+    await act(async () => headsetToggle.click());
+    expect(headsetToggle.getAttribute("aria-expanded")).toBe("true");
+    // Seu custo + Preço de venda do simulador de Fone Bluetooth - so essa
+    // linha esta expandida.
+    expect(container.querySelectorAll('input[inputmode="decimal"]'))
+      .toHaveLength(2);
 
-    expect(headset?.getAttribute("aria-current")).toBeNull();
-    expect(mouse?.getAttribute("aria-current")).toBe("true");
-    expect(container.querySelectorAll('[aria-label^="Revisão de "]'))
-      .toHaveLength(1);
-    expect(container.querySelector('[aria-label="Revisão de Mouse sem fio"]'))
-      .not.toBeNull();
-    // Seu custo + Preço de venda - confirma que so um painel de simulacao
-    // esta montado (nao duplicou ao trocar de produto).
+    const mouseToggle = container.querySelector(
+      'button[aria-label="Detalhes de Mouse sem fio"]'
+    ) as HTMLButtonElement;
+    await act(async () => mouseToggle.click());
+    // Diferente do painel unico de antes: as duas linhas ficam abertas
+    // simultaneamente, cada uma com seu proprio simulador.
+    expect(container.querySelectorAll('input[inputmode="decimal"]'))
+      .toHaveLength(4);
+    expect(headsetToggle.getAttribute("aria-expanded")).toBe("true");
+
+    await act(async () => headsetToggle.click());
+    expect(headsetToggle.getAttribute("aria-expanded")).toBe("false");
     expect(container.querySelectorAll('input[inputmode="decimal"]'))
       .toHaveLength(2);
   });
@@ -1741,10 +1743,10 @@ describe("interface de precificacao por marketplace", () => {
     ) as HTMLInputElement;
     await act(async () => changeInput(search, "MOU-3"));
     expect(container.querySelector(
-      'button[aria-label="Revisar Mouse sem fio"]'
+      'button[aria-label="Detalhes de Mouse sem fio"]'
     )).not.toBeNull();
     expect(container.querySelector(
-      'button[aria-label="Revisar Cabo USB"]'
+      'button[aria-label="Detalhes de Cabo USB"]'
     )).toBeNull();
 
     await act(async () => {
@@ -1754,10 +1756,10 @@ describe("interface de precificacao por marketplace", () => {
         ?.click();
     });
     expect(container.querySelector(
-      'button[aria-label="Revisar Fone Bluetooth"]'
+      'button[aria-label="Detalhes de Fone Bluetooth"]'
     )).not.toBeNull();
     expect(container.querySelector(
-      'button[aria-label="Revisar Mouse sem fio"]'
+      'button[aria-label="Detalhes de Mouse sem fio"]'
     )).toBeNull();
   });
 
@@ -1778,7 +1780,7 @@ describe("interface de precificacao por marketplace", () => {
     )).toEqual([withoutCurrentQuote]);
   });
 
-  it("navega na ordem filtrada e conserva aprovacao e selecao por produto", async () => {
+  it("mantem selecao e todas as linhas visiveis ao trocar de filtro, sem navegacao", async () => {
     const approved = {
       id: "approval-workspace-a",
       status: "approved",
@@ -1823,25 +1825,22 @@ describe("interface de precificacao por marketplace", () => {
         .find((button) => button.textContent === "Todos")
         ?.click();
     });
-    await act(async () => container.querySelector<HTMLButtonElement>(
-      'button[aria-label="Revisar Cabo USB"]'
-    )?.click());
+
+    // Todas as linhas ficam visiveis de uma vez - nao ha "navegacao" entre produtos.
+    expect(container.textContent).toContain("Cabo USB");
+    expect(container.textContent).toContain("Fone Bluetooth");
+    expect(container.textContent).toContain("Mouse sem fio");
+
     const selection = container.querySelector(
       'input[aria-label="Selecionar aprovação de Cabo USB"]'
     ) as HTMLInputElement;
     await act(async () => selection.click());
     expect(selection.checked).toBe(true);
 
-    await act(async () => Array.from(container.querySelectorAll("button"))
-      .find((button) => button.textContent === "Próximo")
-      ?.click());
-    expect(container.querySelector('[aria-label="Revisão de Fone Bluetooth"]'))
-      .not.toBeNull();
-    await act(async () => Array.from(container.querySelectorAll("button"))
-      .find((button) => button.textContent === "Anterior")
-      ?.click());
-    expect(container.querySelector('[aria-label="Revisão de Cabo USB"]'))
-      .not.toBeNull();
+    await act(async () => container.querySelector<HTMLButtonElement>(
+      'button[aria-label="Detalhes de Fone Bluetooth"]'
+    )?.click());
+    // Expandir outra linha nao mexe na selecao/aprovacao de Cabo USB.
     expect((container.querySelector(
       'input[aria-label="Selecionar aprovação de Cabo USB"]'
     ) as HTMLInputElement).checked).toBe(true);
@@ -1851,16 +1850,11 @@ describe("interface de precificacao por marketplace", () => {
         .find((button) => button.textContent === "Alertas")
         ?.click();
     });
-    expect(container.querySelector('[aria-label="Revisão de Fone Bluetooth"]'))
-      .not.toBeNull();
-    await act(async () => Array.from(container.querySelectorAll("button"))
-      .find((button) => button.textContent === "Próximo")
-      ?.click());
-    expect(container.querySelector('[aria-label="Revisão de Mouse sem fio"]'))
-      .not.toBeNull();
+    expect(container.textContent).toContain("Fone Bluetooth");
+    expect(container.textContent).not.toContain("Cabo USB");
   });
 
-  it("abre os concorrentes persistidos do produto selecionado dentro do workspace", async () => {
+  it("abre os concorrentes persistidos do produto expandido dentro do workspace", async () => {
     const result = workspaceResult({
       productReviewId: "ml-parent-1",
       variationCount: 2
@@ -1880,6 +1874,10 @@ describe("interface de precificacao por marketplace", () => {
     });
 
     expect(container.textContent).toContain("2 variações");
+    await act(async () => container.querySelector<HTMLButtonElement>(
+      'button[aria-label="Detalhes de Produto ML"]'
+    )?.click());
+
     const review = Array.from(container.querySelectorAll("button"))
       .find((button) => button.textContent === "Ver concorrentes (6)");
     await act(async () => review?.click());
@@ -1890,7 +1888,7 @@ describe("interface de precificacao por marketplace", () => {
     expect(container.textContent).toContain("Concorrente 0");
   });
 
-  it("mantem controles editaveis da rodada ML e publica por uma unica barra sticky", async () => {
+  it("mantem controles editaveis por linha e publica numa unica barra no rodape", async () => {
     const approved = {
       id: "approval-workspace-a",
       status: "approved",
@@ -1920,42 +1918,36 @@ describe("interface de precificacao por marketplace", () => {
       }));
     });
 
-    const stickyPublishers = container.querySelectorAll(
-      '[data-presentation="sticky-bar"]'
-    );
-    expect(stickyPublishers).toHaveLength(1);
-    const reviewContent = container.querySelector(
-      '[aria-label^="Revisão de "]'
-    );
-    expect(reviewContent).not.toBeNull();
+    // Uma unica barra de publicacao, no rodape - igual Shopee/TikTok, sem
+    // ser sticky (o layout mestre-detalhe que precisava dela sumiu).
+    const publishers = container.querySelectorAll('[data-presentation="panel"]');
+    expect(publishers).toHaveLength(1);
+    const table = container.querySelector("table");
+    expect(table).not.toBeNull();
     expect(
-      stickyPublishers[0].compareDocumentPosition(reviewContent!) &
+      table!.compareDocumentPosition(publishers[0]) &
         Node.DOCUMENT_POSITION_FOLLOWING
     ).toBeTruthy();
-    expect(container.textContent).toContain("1 aprovado");
-    expect(container.textContent).toContain("0 selecionados");
+
     await act(async () => {
       Array.from(container.querySelectorAll("button"))
         .find((button) => button.textContent === "Todos")
         ?.click();
     });
-    await act(async () => {
-      container.querySelector<HTMLButtonElement>(
-        'button[aria-label="Revisar Produto ML"]'
-      )?.click();
-    });
-    await act(async () => container.querySelector<HTMLInputElement>(
+    // As duas linhas ficam visiveis e editaveis ao mesmo tempo.
+    expect(container.querySelectorAll('input[type="checkbox"]')).toHaveLength(2);
+    const selection = container.querySelector(
       'input[aria-label="Selecionar aprovação de Produto ML"]'
-    )?.click());
-    expect(container.textContent).toContain("1 selecionado");
-
-    await act(async () => container.querySelector<HTMLButtonElement>(
-      'button[aria-label="Revisar Outro produto"]'
-    )?.click());
-    expect(container.textContent).toContain("1 selecionado");
-    expect(container.querySelectorAll(
-      '[data-presentation="sticky-bar"]'
-    )).toHaveLength(1);
+    ) as HTMLInputElement;
+    await act(async () => selection.click());
+    expect(selection.checked).toBe(true);
+    // "Outro produto" nao esta aprovado - seu checkbox continua desabilitado
+    // e a selecao do primeiro produto nao muda.
+    const otherSelection = container.querySelector(
+      'input[aria-label="Selecionar aprovação de Outro produto"]'
+    ) as HTMLInputElement;
+    expect(otherSelection.disabled).toBe(true);
+    expect(selection.checked).toBe(true);
   });
 
   it("apresenta categoria confirmada com id, nome e origem oficial", async () => {
@@ -2163,35 +2155,25 @@ describe("interface de precificacao por marketplace", () => {
   });
 
   it("bloqueia aprovacao sem categoria confirmada e mantem todos os controles do simulador", async () => {
-    const props = {
-      result: workspaceResult({
-        categoryStatus: "suggested",
-        categorySuggestions: JSON.stringify([
-          { categoryId: "MLB201", categoryName: "Primeira" }
-        ])
-      }),
-      competitorSet: competitorSet([]),
-      approval: undefined,
-      approvalCandidate: {
-        status: "ready",
-        source: "recommended",
-        approvedPriceCents: 15000,
-        pricingListingScenarioId: "scenario-ml-1"
-      } as const,
-      approvalSelected: false,
-      hasPrevious: false,
-      hasNext: false,
-      onResultUpdated: vi.fn(),
-      onCompetitorSetChange: vi.fn(),
-      onApprovalCandidate: vi.fn(),
-      onToggleApprovalSelection: vi.fn(),
-      onPrevious: vi.fn(),
-      onNext: vi.fn(),
-      onApprove: vi.fn(),
-      onRevoke: vi.fn()
-    };
+    const result = workspaceResult({
+      categoryStatus: "suggested",
+      categorySuggestions: JSON.stringify([
+        { categoryId: "MLB201", categoryName: "Primeira" }
+      ])
+    });
     await act(async () => {
-      root.render(createElement(MlPricingReviewPanel, props));
+      root.render(createElement(PricingWorkspace, {
+        projectId: "project-1",
+        runId: "run-workspace",
+        results: [result],
+        competitorProducts: []
+      }));
+    });
+    await act(async () => {
+      container.querySelector<HTMLButtonElement>(
+        `button[aria-label="Detalhes de ${result.productName}"]`
+      )?.click();
+      await flushPromises();
     });
 
     const approve = Array.from(container.querySelectorAll("button"))
@@ -2213,89 +2195,58 @@ describe("interface de precificacao por marketplace", () => {
   });
 
   it("invalida sincronicamente a aprovacao ao alterar preco, anuncio ou frete", async () => {
-    const onApprovalCandidate = vi.fn();
-    let renderIndex = 0;
-    const readyCandidate = {
-      status: "ready",
-      source: "recommended",
-      approvedPriceCents: 15000,
-      pricingListingScenarioId: "scenario-ml-1"
-    } as const;
     const harnessResult = workspaceResult();
-    const harnessCompetitorSet = competitorSet([]);
+    let renderIndex = 0;
 
-    function ApprovalHarness() {
-      const [candidate, setCandidate] =
-        React.useState<typeof readyCandidate | MlApprovalCandidate>(
-          readyCandidate
-        );
-      const handleCandidate = React.useCallback((next: MlApprovalCandidate) => {
-        onApprovalCandidate(next);
-        setCandidate(next);
-      }, []);
-      return createElement(MlPricingReviewPanel, {
-        result: harnessResult,
-        competitorSet: harnessCompetitorSet,
-        approval: undefined,
-        approvalCandidate: candidate,
-        approvalSelected: false,
-        hasPrevious: false,
-        hasNext: false,
-        onResultUpdated: vi.fn(),
-        onCompetitorSetChange: vi.fn(),
-        onApprovalCandidate: handleCandidate,
-        onToggleApprovalSelection: vi.fn(),
-        onPrevious: vi.fn(),
-        onNext: vi.fn(),
-        onApprove: vi.fn(),
-        onRevoke: vi.fn()
-      });
-    }
-
-    async function renderSimulator() {
+    async function renderExpandedRow() {
       renderIndex += 1;
       await act(async () => {
-        root.render(createElement(ApprovalHarness, {
-          key: String(renderIndex)
+        root.render(createElement(PricingWorkspace, {
+          key: String(renderIndex),
+          projectId: "project-1",
+          runId: "run-workspace",
+          results: [harnessResult],
+          competitorProducts: []
         }));
+      });
+      await act(async () => {
+        container.querySelector<HTMLButtonElement>(
+          `button[aria-label="Detalhes de ${harnessResult.productName}"]`
+        )?.click();
         await flushPromises();
       });
       await act(async () => {
         await flushPromises();
       });
-      onApprovalCandidate.mockClear();
       const approve = Array.from(container.querySelectorAll("button"))
         .find((button) => button.textContent === "Aprovar preço")!;
       expect(approve.disabled).toBe(false);
       return approve;
     }
 
-    let approve = await renderSimulator();
+    let approve = await renderExpandedRow();
     const price = container.querySelector(
       'input[aria-label="Preço de venda"]'
     ) as HTMLInputElement;
     act(() => {
       changeInput(price, "175");
-      expect(onApprovalCandidate).toHaveBeenLastCalledWith({ status: "updating" });
     });
     expect(approve.disabled).toBe(true);
 
-    approve = await renderSimulator();
+    approve = await renderExpandedRow();
     act(() => {
       Array.from(container.querySelectorAll("button"))
         .find((button) => button.textContent === "Premium")
         ?.click();
-      expect(onApprovalCandidate).toHaveBeenLastCalledWith({ status: "updating" });
     });
     expect(approve.disabled).toBe(true);
 
-    approve = await renderSimulator();
+    approve = await renderExpandedRow();
     const shipping = Array.from(container.querySelectorAll("select"))
       .find((select) => select.textContent?.includes("Pago pelo comprador"))!;
     act(() => {
       shipping.value = "free";
       shipping.dispatchEvent(new Event("change", { bubbles: true }));
-      expect(onApprovalCandidate).toHaveBeenLastCalledWith({ status: "updating" });
     });
     expect(approve.disabled).toBe(true);
   });
