@@ -411,6 +411,51 @@ describe("rotas de configuracao por marketplace", () => {
       update: expect.objectContaining({ sellerType: null })
     }));
   });
+
+  it("salva TikTok Shop por projeto e marketplace com seller type nulo", async () => {
+    const tiktokRequest = new Request("http://localhost/api/projects/project1/marketplace-config/tiktok", {
+      method: "PUT",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ blingStoreId: "123", blingStoreName: "Shopee" })
+    });
+
+    const response = await putMarketplaceConfig(
+      tiktokRequest,
+      marketplaceContext("tiktok")
+    );
+
+    expect(response.status).toBe(200);
+    expect(transaction).toHaveBeenCalledWith(
+      expect.any(Function),
+      { isolationLevel: "Serializable" }
+    );
+    expect(marketplaceConfigUpsert).toHaveBeenCalledWith({
+      where: {
+        projectId_marketplace: { projectId: "project1", marketplace: "tiktok" }
+      },
+      create: {
+        projectId: "project1",
+        marketplace: "tiktok",
+        blingStoreId: "123",
+        blingStoreName: "Shopee",
+        sellerType: null
+      },
+      update: {
+        blingStoreId: "123",
+        blingStoreName: "Shopee",
+        sellerType: null
+      }
+    });
+    expect(await response.json()).toMatchObject({
+      ok: true,
+      config: {
+        marketplace: "tiktok",
+        blingStoreId: "123",
+        blingStoreName: "Shopee",
+        sellerType: null
+      }
+    });
+  });
 });
 
 describe("listBlingSalesChannels", () => {

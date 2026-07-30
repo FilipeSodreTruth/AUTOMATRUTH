@@ -328,10 +328,11 @@ export function ShopeePricingTable({
             </tr>
           </thead>
           <tbody>
-            {results.map((result) => (
+            {results.map((result, index) => (
               <ShopeeRow
                 key={result.id}
                 result={result}
+                zebra={index % 2 === 1}
                 sellerType={normalizedSellerType}
                 editedPrice={editedPrices[result.id]}
                 editedCost={editedCosts[result.id]}
@@ -384,6 +385,7 @@ function ShopeeRow({
   approval,
   sellerTypeMismatch,
   selectedApprovalIds,
+  zebra,
   action,
   error,
   onEdit,
@@ -400,6 +402,7 @@ function ShopeeRow({
   approval: ShopeeApproval | undefined;
   sellerTypeMismatch: boolean;
   selectedApprovalIds: Set<string>;
+  zebra: boolean;
   action: ApprovalAction | undefined;
   error: string | undefined;
   onEdit: (value: string) => void;
@@ -429,7 +432,13 @@ function ShopeeRow({
   const thumbnail = fromJsonString<string[]>(result.productReview?.ownImages ?? null, [])[0];
 
   return (
-    <tr className="border-t align-top" style={{ borderColor: "var(--line)" }}>
+    <tr
+      className="border-t align-top"
+      style={{
+        borderColor: "var(--line)",
+        background: zebra ? "var(--panel-inset)" : "transparent"
+      }}
+    >
       <Cell>
         <input
           type="checkbox"
