@@ -54,36 +54,36 @@ function MarketplaceLogo({ marketplace }: { marketplace: PricingMarketplace }) {
   }
   if (marketplace === "shopee") {
     return (
-      <>
+      <span className="h-5 w-5 shrink-0 overflow-hidden">
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img
           src="/logo-shopee-preta.png"
           alt=""
-          className="logo-light h-5 w-5 shrink-0 object-contain"
+          className="logo-light h-full w-full object-cover object-left"
         />
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img
           src="/logo-shopee-branca.png"
           alt=""
-          className="logo-dark h-5 w-5 shrink-0 object-contain"
+          className="logo-dark h-full w-full object-cover object-left"
         />
-      </>
+      </span>
     );
   }
   return (
-    <>
+    <span className="h-5 w-5 shrink-0 overflow-hidden">
       {/* eslint-disable-next-line @next/next/no-img-element */}
       <img
         src="/logo-tiktok-preta.svg"
         alt=""
-        className="logo-light h-5 w-5 shrink-0 object-contain"
+        className="logo-light h-full w-full object-cover object-left"
       />
       {/* eslint-disable-next-line @next/next/no-img-element */}
       <img
         src="/logo-tiktok-branca.svg"
         alt=""
-        className="logo-dark h-5 w-5 shrink-0 object-contain"
+        className="logo-dark h-full w-full object-cover object-left"
       />
-    </>
+    </span>
   );
 }
