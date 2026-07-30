@@ -83,6 +83,8 @@ export function TikTokPricingTable({
   );
   const [actions, setActions] = useState<Record<string, ApprovalAction>>({});
   const [errors, setErrors] = useState<Record<string, string>>({});
+  const [affiliatePercent, setAffiliatePercent] = useState("0");
+  const affiliateBps = percentToBps(parsePercentValue(affiliatePercent));
 
   useEffect(() => {
     for (const operation of operationsRef.current.values()) {
@@ -281,13 +283,30 @@ export function TikTokPricingTable({
         <p className="mt-1 text-sm" style={{ color: "var(--muted)" }}>
           Simule o preço por produto-pai e aprove somente após revisar o retorno.
         </p>
+        <div className="mt-3 flex flex-wrap items-end gap-3">
+          <label className="text-xs font-medium" style={{ color: "var(--muted)" }}>
+            Comissão de afiliado %
+            <Input
+              className="mt-1 h-9 w-28 tabular-nums"
+              aria-label="Comissão de afiliado %"
+              value={affiliatePercent}
+              onChange={(event) => setAffiliatePercent(event.target.value)}
+              inputMode="decimal"
+            />
+          </label>
+          <p className="max-w-sm text-xs" style={{ color: "var(--muted)" }}>
+            Simulação ao vivo — mostra quanto sobra e qual margem fica se a
+            venda vier de um afiliado que cobra essa comissão. Não afeta o
+            preço gerado nem é salvo.
+          </p>
+        </div>
       </div>
 
       <div
         className="overflow-x-auto rounded-card border"
         style={{ borderColor: "var(--line)", background: "var(--panel)" }}
       >
-        <table className="w-full min-w-[1040px] text-left text-sm">
+        <table className="w-full min-w-[1240px] text-left text-sm">
           <thead style={{ background: "var(--panel-inset)" }}>
             <tr>
               <Header className="w-12">Selecionar</Header>
@@ -298,6 +317,8 @@ export function TikTokPricingTable({
               <Header>Você recebe</Header>
               <Header>Lucro</Header>
               <Header>Margem</Header>
+              <Header>Você recebe (afiliado)</Header>
+              <Header>Margem (afiliado)</Header>
               <Header>Situação</Header>
               <Header>Ação</Header>
             </tr>
@@ -311,6 +332,7 @@ export function TikTokPricingTable({
                 editedCost={editedCosts[result.id]}
                 approval={approvals[result.id]}
                 selectedApprovalIds={selectedApprovalIds}
+                affiliateBps={affiliateBps}
                 action={actions[result.id]}
                 error={errors[result.id]}
                 onEdit={(value) => {
@@ -354,6 +376,7 @@ function TikTokRow({
   editedCost,
   approval,
   selectedApprovalIds,
+  affiliateBps,
   action,
   error,
   onEdit,
@@ -368,6 +391,7 @@ function TikTokRow({
   editedCost: string | undefined;
   approval: TikTokApproval | undefined;
   selectedApprovalIds: Set<string>;
+  affiliateBps: number;
   action: ApprovalAction | undefined;
   error: string | undefined;
   onEdit: (value: string) => void;
@@ -458,6 +482,16 @@ function TikTokRow({
       </Cell>
       <Cell>
         {presentation ? percentFromBps(presentation.marginBps) : "—"}
+      </Cell>
+      <Cell>
+        {presentation
+          ? moneyFromCents(affiliateNetReceivableCents(presentation, affiliateBps))
+          : "—"}
+      </Cell>
+      <Cell>
+        {presentation
+          ? percentFromBps(affiliateMarginBps(presentation, affiliateBps))
+          : "—"}
       </Cell>
       <Cell>
         <p className="font-medium" style={{ color: situation.color }}>
@@ -558,6 +592,24 @@ function persistedPresentation(
   };
 }
 
+function affiliateFeeCentsFor(priceCents: number, affiliateBps: number) {
+  return Math.round(priceCents * affiliateBps / 10_000);
+}
+
+function affiliateNetReceivableCents(
+  presentation: Presentation,
+  affiliateBps: number
+) {
+  return presentation.netReceivableCents -
+    affiliateFeeCentsFor(presentation.priceCents, affiliateBps);
+}
+
+function affiliateMarginBps(presentation: Presentation, affiliateBps: number) {
+  const profitCents = presentation.profitCents -
+    affiliateFeeCentsFor(presentation.priceCents, affiliateBps);
+  return Math.round(profitCents * 10_000 / presentation.priceCents);
+}
+
 function approvalsFromResults(
   results: TikTokPricingTableResult[]
 ): Record<string, TikTokApproval> {
@@ -634,6 +686,16 @@ function toCents(value: number | null): number | null {
   if (typeof value !== "number" || !Number.isFinite(value)) return null;
   const cents = Math.round(value * 100);
   return Number.isSafeInteger(cents) ? cents : null;
+}
+
+function parsePercentValue(value: string): number {
+  const compact = value.trim().replace(/\s/g, "").replace(/[^\d,.-]/g, "");
+  if (!compact) return 0;
+  const normalized = compact.includes(",")
+    ? compact.replace(/\./g, "").replace(",", ".")
+    : compact;
+  const parsed = Number(normalized);
+  return Number.isFinite(parsed) && parsed >= 0 ? parsed : 0;
 }
 
 function percentToBps(value: number | null): number {
