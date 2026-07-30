@@ -9,6 +9,34 @@ import {
 
 type ListingTypeId = "gold_special" | "gold_pro";
 
+function describeMlErrorBody(body: unknown): string | null {
+  if (!body || typeof body !== "object") return null;
+  const record = body as Record<string, unknown>;
+  const parts: string[] = [];
+  if (typeof record.message === "string" && record.message.trim()) {
+    parts.push(record.message.trim());
+  }
+  if (typeof record.error === "string" && record.error.trim()) {
+    parts.push(record.error.trim());
+  }
+  if (Array.isArray(record.cause)) {
+    for (const entry of record.cause) {
+      if (entry && typeof entry === "object") {
+        const description = (entry as Record<string, unknown>).description;
+        const code = (entry as Record<string, unknown>).code;
+        if (typeof description === "string" && description.trim()) {
+          parts.push(
+            typeof code === "string" && code.trim()
+              ? `${code.trim()}: ${description.trim()}`
+              : description.trim()
+          );
+        }
+      }
+    }
+  }
+  return parts.length > 0 ? parts.join(" | ") : null;
+}
+
 export type OfficialMlScenarioQuote = {
   listingTypeId: ListingTypeId;
   buyerFreeShipping: boolean;
@@ -159,7 +187,12 @@ export async function quoteOfficialMlScenario(
           missingContext.push(`${shippingPath}: cobertura ausente`);
         }
       } else {
-        missingContext.push(`${shippingPath}: HTTP ${response.status}`);
+        const reason = describeMlErrorBody(response.body);
+        missingContext.push(
+          reason
+            ? `${shippingPath}: HTTP ${response.status} (${reason})`
+            : `${shippingPath}: HTTP ${response.status}`
+        );
       }
     } catch {
       missingContext.push(`${shippingPath}: indisponivel`);
@@ -213,7 +246,12 @@ export async function quoteOfficialMlScenario(
             missingContext.push(`${feePath}: cotacao ausente`);
           }
         } else {
-          missingContext.push(`${feePath}: HTTP ${response.status}`);
+          const reason = describeMlErrorBody(response.body);
+          missingContext.push(
+            reason
+              ? `${feePath}: HTTP ${response.status} (${reason})`
+              : `${feePath}: HTTP ${response.status}`
+          );
         }
       } catch {
         missingContext.push(`${feePath}: indisponivel`);

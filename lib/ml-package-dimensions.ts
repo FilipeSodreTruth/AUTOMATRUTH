@@ -24,7 +24,16 @@ export function readMlPackageDimensions(
   const explicitWeightG = read(["Peso (g)", "Peso g", "Peso padrao g", "Peso padrão (g)"]);
   const weightKg = read(["PesoBruto", "PesoLiquido", "Peso", "Peso bruto (Kg)"]);
   const weightG = explicitWeightG ?? (weightKg ? Math.round(weightKg * 1000) : defaults.weightG ?? null);
+  // A API de frete do ML exige centimetros inteiros no formato
+  // "AlturaxLarguraxComprimento,Peso" - arredonda pra cima (nunca
+  // subestima a embalagem) pra nao inflar a margem com frete mais barato
+  // do que o real.
   return heightCm && widthCm && lengthCm && weightG
-    ? { heightCm, widthCm, lengthCm, weightG: Math.round(weightG) }
+    ? {
+      heightCm: Math.ceil(heightCm),
+      widthCm: Math.ceil(widthCm),
+      lengthCm: Math.ceil(lengthCm),
+      weightG: Math.round(weightG)
+    }
     : null;
 }

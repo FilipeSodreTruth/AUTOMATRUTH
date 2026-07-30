@@ -257,6 +257,43 @@ describe("quoteOfficialMlScenario", () => {
     expect(unavailable.missingContext).toContain("shipping_options/free");
   });
 
+  it("inclui a mensagem de erro do Mercado Livre no missingContext, nao so o HTTP status", async () => {
+    meliFetch.mockResolvedValueOnce({
+      ok: false,
+      status: 400,
+      body: {
+        message: "invalid category_id",
+        error: "bad_request",
+        cause: [
+          { code: "shipping.free.invalid_category", description: "category does not support free shipping" }
+        ]
+      }
+    });
+
+    const rejected = await quoteOfficialMlScenario(baseInput);
+
+    expect(rejected.missingContext).toContain("shipping_options/free");
+    expect(rejected.missingContext).toContain("HTTP 400");
+    expect(rejected.missingContext).toContain("invalid category_id");
+    expect(rejected.missingContext).toContain("bad_request");
+    expect(rejected.missingContext).toContain(
+      "shipping.free.invalid_category: category does not support free shipping"
+    );
+  });
+
+  it("cai no HTTP status puro quando o corpo de erro nao tem message, error nem cause", async () => {
+    meliFetch.mockResolvedValueOnce({
+      ok: false,
+      status: 400,
+      body: {}
+    });
+
+    const rejected = await quoteOfficialMlScenario(baseInput);
+
+    expect(rejected.missingContext).toContain("shipping_options/free: HTTP 400");
+    expect(rejected.missingContext).not.toContain("(");
+  });
+
   it("nao inventa peso faturavel nem cacheia uma resposta de envio incompleta", async () => {
     meliFetch
       .mockResolvedValueOnce(shippingResponse({ billable_weight: null }))
