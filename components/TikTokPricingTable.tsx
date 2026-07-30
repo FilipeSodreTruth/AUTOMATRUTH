@@ -324,10 +324,11 @@ export function TikTokPricingTable({
             </tr>
           </thead>
           <tbody>
-            {results.map((result) => (
+            {results.map((result, index) => (
               <TikTokRow
                 key={result.id}
                 result={result}
+                zebra={index % 2 === 1}
                 editedPrice={editedPrices[result.id]}
                 editedCost={editedCosts[result.id]}
                 approval={approvals[result.id]}
@@ -377,6 +378,7 @@ function TikTokRow({
   approval,
   selectedApprovalIds,
   affiliateBps,
+  zebra,
   action,
   error,
   onEdit,
@@ -392,6 +394,7 @@ function TikTokRow({
   approval: TikTokApproval | undefined;
   selectedApprovalIds: Set<string>;
   affiliateBps: number;
+  zebra: boolean;
   action: ApprovalAction | undefined;
   error: string | undefined;
   onEdit: (value: string) => void;
@@ -420,7 +423,13 @@ function TikTokRow({
   const thumbnail = fromJsonString<string[]>(result.productReview?.ownImages ?? null, [])[0];
 
   return (
-    <tr className="border-t align-top" style={{ borderColor: "var(--line)" }}>
+    <tr
+      className="border-t align-top"
+      style={{
+        borderColor: "var(--line)",
+        background: zebra ? "var(--panel-inset)" : "transparent"
+      }}
+    >
       <Cell>
         <input
           type="checkbox"
