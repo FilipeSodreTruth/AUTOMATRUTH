@@ -1,15 +1,23 @@
 import { MercadoLivreCandidate } from "@prisma/client";
-import { TEXT_SLOTS } from "@/lib/image-roles";
+import { ALL_SLOTS, TEXT_SLOTS } from "@/lib/image-roles";
 import { resolveAiReferenceUrls } from "@/lib/candidate-media";
 
 const DEFAULT_STALE_MS = 10 * 60 * 1000;
 
 export type ImageRow = { slot: string; status: string; updatedAt: Date; rejectionReason?: string | null };
 
-// Quais slots de TEXTO ainda faltam. Mesma regra do /pending: aprovado /
-// pending_review / generating recente bloqueiam; rejeitado e generating
-// abandonado (stale) voltam a faltar.
-export function pendingTextSlots(images: ImageRow[], now: number, staleMs = DEFAULT_STALE_MS): string[] {
+// Quais slots o WORKER pago ainda precisa gerar. Mesma regra do /pending:
+// aprovado / pending_review / generating recente bloqueiam; rejeitado e
+// generating abandonado (stale) voltam a faltar.
+// `allSlots` = conta cliente: o worker gera as 4 (o robo Codex local nao entra).
+// Sem `allSlots` (conta interna): so os 2 cards de texto, como sempre foi.
+export function pendingWorkerSlots(
+  images: ImageRow[],
+  now: number,
+  opts: { allSlots?: boolean; staleMs?: number } = {}
+): string[] {
+  const staleMs = opts.staleMs ?? DEFAULT_STALE_MS;
+  const universe: readonly string[] = opts.allSlots ? ALL_SLOTS : TEXT_SLOTS;
   const blocked = new Set(
     images
       .filter((i) => {
@@ -19,7 +27,12 @@ export function pendingTextSlots(images: ImageRow[], now: number, staleMs = DEFA
       })
       .map((i) => i.slot)
   );
-  return TEXT_SLOTS.filter((s) => !blocked.has(s));
+  return universe.filter((s) => !blocked.has(s));
+}
+
+// Compat: so os slots de TEXTO (comportamento historico do worker).
+export function pendingTextSlots(images: ImageRow[], now: number, staleMs = DEFAULT_STALE_MS): string[] {
+  return pendingWorkerSlots(images, now, { staleMs });
 }
 
 // A 1 referencia do lado pago: a foto principal (primeira por prioridade).

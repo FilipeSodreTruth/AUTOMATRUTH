@@ -3,8 +3,13 @@
 // SO no env do servidor). Varre produtos aprovados com slots de texto pendentes,
 // reivindica, gera (1 referencia) e sobe pro Supabase. Roda via: tsx scripts/text-image-worker.ts
 //
+// Contas CLIENTE (project.owner.clientAccountId): o robo Codex local nao se
+// aplica, entao este worker gera as 4 fotos (1/4 fotograficas + 2/3 de texto),
+// cada slot com o seu modelo/qualidade (ver modelForSlot em lib/image-roles).
+//
 // Envs: OPENAI_BILLING_KEY (obrigatoria), OPENAI_BILLING_BASE_URL,
 //       OPENAI_IMAGE_MODEL_TEXT (gpt-image-1.5), OPENAI_IMAGE_QUALITY_TEXT (medium),
+//       OPENAI_IMAGE_MODEL_PHOTO (gpt-image-2), OPENAI_IMAGE_QUALITY_PHOTO (medium),
 //       OPENAI_IMAGE_MODERATION (low=padrao | auto=filtro cheio da OpenAI),
 //       TEXT_CARD_MODE (ai=IA desenha o card inteiro | composite=texto por codigo),
 //       WORKER_CONCURRENCY (5 = gerações em voo; 1 = serial),
@@ -16,7 +21,8 @@
 import { prisma } from "../lib/prisma";
 import { uploadImage } from "../lib/supabase-storage";
 import { resolveAiReferenceUrls } from "../lib/candidate-media";
-import { pendingTextSlots } from "../lib/text-image-eligibility";
+import { pendingWorkerSlots } from "../lib/text-image-eligibility";
+import { modelForSlot, slotRole } from "../lib/image-roles";
 import { estimateImageUsd, usdToBrl } from "../lib/image-cost";
 import { generateOpenAiImage, ReferenceDownloadError } from "../lib/openai-image";
 import { generateArtDirection } from "../lib/image-art-direction";
@@ -100,7 +106,7 @@ async function runCycle(): Promise<number> {
       decisions: { orderBy: { createdAt: "desc" }, take: 1 },
       aiGenerations: { orderBy: { createdAt: "desc" }, take: 1 },
       images: { select: { slot: true, status: true, updatedAt: true, rejectionReason: true } },
-      project: { select: { name: true, ownerId: true, erp: true, owner: { select: { email: true, teamId: true } } } },
+      project: { select: { name: true, ownerId: true, erp: true, owner: { select: { email: true, teamId: true, clientAccountId: true } } } },
     },
     orderBy: { createdAt: "asc" },
   });
@@ -114,7 +120,10 @@ async function runCycle(): Promise<number> {
     let usd = 0;
     if (fromJsonString<string[]>(product.ownImages, []).filter((u) => typeof u === "string" && u.trim()).length) return { usd };
 
-    const slots = pendingTextSlots(product.images, now);
+    // Conta cliente: o robo Codex local nao se aplica, entao o worker pago gera
+    // as 4 fotos (1/4 fotograficas + 2/3 de texto). Conta interna: so 2/3.
+    const isClient = Boolean(product.project?.owner?.clientAccountId);
+    const slots = pendingWorkerSlots(product.images, now, { allSlots: isClient });
     if (!slots.length) return { usd };
 
     const ai = product.aiGenerations[0];
@@ -163,8 +172,15 @@ async function runCycle(): Promise<number> {
       const img = (IMAGE_SET as any[]).find((i: any) => i.key === slot);
       if (!img) continue;
 
+      // Modelo/qualidade POR SLOT: foto (1/4) e texto (2/3) tem envs proprias.
+      const { model: slotModel, quality: slotQuality } = modelForSlot(slot);
+      // Fotografico (1/4) NUNCA passa pelo compositor de texto: o TEXT_CARD_MODE
+      // (sceneOnly) so faz sentido para os cards de texto.
+      const isTextSlot = slotRole(slot) === "text";
+      const slotSceneOnly = sceneOnly && isTextSlot;
+
       if (dry) {
-        console.log(`  - ${slot}: (dry) geraria com ${model}/${quality} (modo ${textCardMode}), 1 ref`);
+        console.log(`  - ${slot}: (dry) geraria com ${slotModel}/${slotQuality} (modo ${isTextSlot ? textCardMode : "foto"}), 1 ref`);
         continue;
       }
       const claim = await claimSlotDirect(product.id, slot);
@@ -184,7 +200,7 @@ async function runCycle(): Promise<number> {
         artDirection,
         correction,
         target: "openai",
-        sceneOnly,
+        sceneOnly: slotSceneOnly,
       });
       try {
         const t0 = Date.now();
@@ -195,15 +211,15 @@ async function runCycle(): Promise<number> {
         const result = await withRateLimitRetry(() => generateOpenAiImage({
           apiKey: lane.apiKey,
           baseUrl: billingBaseUrl,
-          model,
-          quality,
+          model: slotModel,
+          quality: slotQuality,
           prompt,
           moderation,
           referenceUrl: referenceUrls,
         }));
         // Conta o custo IMEDIATAMENTE apos a chamada paga, antes de qualquer
         // null-guard, para nao perder a contabilidade se o card for pulado.
-        const imgUsd = estimateImageUsd(model, quality, true);
+        const imgUsd = estimateImageUsd(slotModel, slotQuality, true);
         usd += imgUsd;
         // Ledger de cobranca: 1 linha por chamada paga (inclui regeneracoes).
         // recordPaidImage nunca lanca — falha de log nao pode causar retry pago.
@@ -217,14 +233,15 @@ async function runCycle(): Promise<number> {
           userId: product.project?.ownerId ?? null,
           userEmail: product.project?.owner?.email ?? null,
           team: lane.team,
-          model,
-          quality,
+          model: slotModel,
+          quality: slotQuality,
           costUsd: imgUsd,
           tokens: result.usage,
         });
         // Modo "ai": a IA ja desenhou o card inteiro -> so normaliza p/ 1200².
         // Modo "composite": a IA gerou so a cena -> o codigo desenha o texto.
-        const card = sceneOnly
+        // Slots fotograficos (1/4) nunca compoem texto: sempre finalizeAiCard.
+        const card = slotSceneOnly
           ? await renderInfoCard({ scene: result.pngBytes, artDirection: artDirection as import("@/lib/image-art-direction").ArtDirection, slot: slot as "2-especificacoes" | "3-avaliacoes", maxBytes })
           : await finalizeAiCard(result.pngBytes, maxBytes);
         if (!card) {
@@ -321,7 +338,8 @@ async function runCycle(): Promise<number> {
   // Elegibilidade (checagem barata, igual a de hoje).
   const eligible = products.filter((p) => {
     if (fromJsonString<string[]>(p.ownImages, []).some((u) => typeof u === "string" && u.trim())) return false;
-    return pendingTextSlots(p.images, now).length > 0;
+    const isClient = Boolean(p.project?.owner?.clientAccountId);
+    return pendingWorkerSlots(p.images, now, { allSlots: isClient }).length > 0;
   });
 
   // Uma lane por TIME (cada time = uma conta OpenAI, chave via env do servidor).
@@ -372,7 +390,8 @@ async function runCycle(): Promise<number> {
 
 async function main() {
   if (watch) {
-    console.log(`Worker de texto ligado: a cada ${interval}s. Modelo ${model}/${quality} (modo ${textCardMode}), concorrência ${concurrency}, ritmo ${imagesPerMin || "off"}/min. Ctrl+C para parar.`);
+    const photo = modelForSlot("1-fundo-branco");
+    console.log(`Worker de texto ligado: a cada ${interval}s. Texto ${model}/${quality} (modo ${textCardMode}), foto ${photo.model}/${photo.quality} (so contas cliente), concorrência ${concurrency}, ritmo ${imagesPerMin || "off"}/min. Ctrl+C para parar.`);
     // eslint-disable-next-line no-constant-condition
     while (true) {
       try {
