@@ -1,5 +1,5 @@
 // Cliente minimo do Supabase Storage usando apenas fetch (sem SDK), no mesmo
-// estilo dos clients meli/bling. Usado para guardar as imagens geradas pela IA.
+// estilo dos clients meli/bling. Usado para guardar objetos gerados pela app.
 //
 // Envs necessarias (server-side, NUNCA expor no client):
 //   SUPABASE_URL=https://<ref>.supabase.co
@@ -31,7 +31,7 @@ export function publicUrl(path: string) {
 }
 
 // Sobe (ou sobrescreve) um arquivo no bucket e devolve a URL publica.
-export async function uploadImage(path: string, bytes: Uint8Array, contentType = "image/png") {
+export async function uploadObject(path: string, bytes: Uint8Array, contentType: string) {
   const { url, key } = config();
   const res = await fetch(`${url}/storage/v1/object/${STORAGE_BUCKET}/${encodeURI(path)}`, {
     method: "POST",
@@ -47,6 +47,10 @@ export async function uploadImage(path: string, bytes: Uint8Array, contentType =
     throw new Error(`Upload no Storage falhou (${res.status}): ${await res.text()}`);
   }
   return { path, publicUrl: publicUrl(path) };
+}
+
+export async function uploadImage(path: string, bytes: Uint8Array, contentType = "image/png") {
+  return uploadObject(path, bytes, contentType);
 }
 
 // Remove um arquivo do bucket. Best-effort: nunca lanca (usado para limpar o
