@@ -8,6 +8,8 @@ import { ProductSheetEditor } from "@/components/ProductSheetEditor";
 import { SheetToolbar } from "@/components/products/SheetToolbar";
 import { ProductsWorklist } from "@/components/products/ProductsWorklist";
 import { WorklistHeader } from "@/components/products/WorklistHeader";
+import { PlanBanner } from "@/components/clientes/PlanBanner";
+import { getUsageForUser } from "@/lib/client-account-db";
 import { getCurrentProject } from "@/lib/project-context";
 import { getProductQueue, getQueueCounts } from "@/lib/product-queue";
 import { prisma } from "@/lib/prisma";
@@ -73,9 +75,13 @@ export default async function ProductsPage({ searchParams }: { searchParams: Pro
   const products = await getProductQueue(project.id);
   const { counts, firstPendingId } = await getQueueCounts(project.id);
   const stage = workflowStage(counts, { firstPendingId });
+  // null p/ operador/admin: nada muda na pagina (a aba planilha acima e so admin).
+  const usage = await getUsageForUser(user);
 
   return (
     <AppShell role={user.role}>
+      {usage && <PlanBanner usage={usage} />}
+
       <div className="mb-6 flex items-center gap-2">
         <div>
           <Kicker>PRODUTOS</Kicker>
