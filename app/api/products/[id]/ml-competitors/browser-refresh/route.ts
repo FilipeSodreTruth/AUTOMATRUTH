@@ -59,7 +59,7 @@ export async function POST(request: Request, context: RouteContext) {
     }),
     prisma.user.findUnique({
       where: { id: tokenPayload.sub },
-      select: { id: true, email: true, name: true, role: true, theme: true }
+      select: { id: true, email: true, name: true, role: true, theme: true, clientAccountId: true }
     })
   ]);
   if (

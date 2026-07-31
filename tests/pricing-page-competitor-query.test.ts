@@ -45,7 +45,8 @@ beforeEach(() => {
     email: "u@x",
     name: null,
     role: "operador",
-    theme: null
+    theme: null,
+    clientAccountId: null
   });
   vi.mocked(getCurrentProject).mockResolvedValue({ id: "project-1" } as any);
   pricingRunFindFirst.mockResolvedValue(null);

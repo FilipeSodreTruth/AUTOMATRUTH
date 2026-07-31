@@ -291,7 +291,8 @@ describe("interface de precificacao por marketplace", () => {
       email: "u@example.com",
       name: null,
       role: "operador",
-      theme: null
+      theme: null,
+      clientAccountId: null
     });
     vi.mocked(getCurrentProject).mockResolvedValue({ id: "project-1" } as never);
     pricingRunFindFirst.mockReset();

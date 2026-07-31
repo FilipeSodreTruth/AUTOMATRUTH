@@ -8,6 +8,7 @@ export type SessionUser = {
   name: string | null;
   role: string;
   theme: string | null;
+  clientAccountId: string | null;
 };
 
 // Usuario da sessao atual (server-side). O middleware ja garante que existe
@@ -19,11 +20,15 @@ export async function getSessionUser(): Promise<SessionUser | null> {
   if (payload?.scope !== "session" || !payload.sub) return null;
   const user = await prisma.user.findUnique({
     where: { id: payload.sub },
-    select: { id: true, email: true, name: true, role: true, theme: true }
+    select: { id: true, email: true, name: true, role: true, theme: true, clientAccountId: true }
   });
   return user;
 }
 
 export function isAdmin(user: SessionUser | null) {
   return user?.role === "admin";
+}
+
+export function isCliente(user: SessionUser | null) {
+  return user?.role === "cliente";
 }
