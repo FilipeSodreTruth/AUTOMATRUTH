@@ -126,7 +126,8 @@ describe("POST /api/import/bling", () => {
       skipped: 0,
       imagesImported: 0,
       errors: [],
-      notImported: 0
+      notImported: 0,
+      notFoundCodes: []
     });
     const res = await POST();
     const data = await res.json();
@@ -150,7 +151,8 @@ describe("POST /api/import/bling", () => {
     vi.mocked(importBlingProducts).mockResolvedValue({
       created: 7, updated: 0, products: { created: 7, updated: 0 }, variations: { created: 0, updated: 0 },
       skipped: 0, imagesImported: 0, errors: [], notImported: 12,
-      limitMessage: "Importação parada no limite do plano: 7 cadastro(s) disponível(is)."
+      limitMessage: "Importação parada no limite do plano: 7 cadastro(s) disponível(is).",
+      notFoundCodes: []
     });
     const res = await POST();
     const data = await res.json();
@@ -165,7 +167,7 @@ describe("POST /api/import/bling", () => {
     vi.mocked(getBlingConnectionStatus).mockResolvedValue({ connected: true } as any);
     vi.mocked(importBlingProducts).mockResolvedValue({
       created: 1, updated: 0, products: { created: 1, updated: 0 }, variations: { created: 0, updated: 0 },
-      skipped: 0, imagesImported: 0, errors: [], notImported: 0
+      skipped: 0, imagesImported: 0, errors: [], notImported: 0, notFoundCodes: []
     });
     await POST();
     expect(importBlingProducts).toHaveBeenCalledWith("proj1", { maxNewProducts: null });
