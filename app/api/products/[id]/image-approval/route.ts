@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { gateProjectMutation } from "@/lib/client-gate";
 import { canAccessProject } from "@/lib/project-context";
 import { prisma } from "@/lib/prisma";
 import { getSessionUser } from "@/lib/session";
@@ -19,6 +20,9 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
       return NextResponse.json({ ok: false, error: "Sem acesso a este produto." }, { status: 403 });
     }
   }
+
+  const gate = await gateProjectMutation(product.projectId);
+  if (gate) return gate;
 
   const body = await request.json().catch(() => ({}));
   const approved = Boolean(body?.approved);

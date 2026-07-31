@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { SESSION_MAX_AGE_SECONDS, hashPassword, verifyPassword } from "@/lib/auth";
 import { SESSION_COOKIE, signToken } from "@/lib/auth-token";
+import { loginBlockMessage } from "@/lib/client-gate";
 import { prisma } from "@/lib/prisma";
 import { THEME_COOKIE } from "@/lib/theme";
 
@@ -37,6 +38,10 @@ export async function POST(request: Request) {
     await new Promise((resolve) => setTimeout(resolve, 600));
     return NextResponse.json({ ok: false, error: "E-mail ou senha incorretos." }, { status: 401 });
   }
+
+  // Conta cliente bloqueada (plano encerrou ha tempo / suspensa): nem loga.
+  const blockMsg = await loginBlockMessage(user.clientAccountId);
+  if (blockMsg) return NextResponse.json({ ok: false, error: blockMsg }, { status: 403 });
 
   const token = await signToken({
     scope: "session",

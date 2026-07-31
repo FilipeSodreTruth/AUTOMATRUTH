@@ -1,15 +1,20 @@
 import { describe, expect, it, vi, beforeEach } from "vitest";
+import { NextResponse } from "next/server";
 
 vi.mock("@/lib/session", () => ({ getSessionUser: vi.fn(), isAdmin: (user: any) => user?.role === "admin" }));
 vi.mock("@/lib/project-context", () => ({ getCurrentProject: vi.fn() }));
 vi.mock("@/lib/bling-client", () => ({ getBlingConnectionStatus: vi.fn() }));
 vi.mock("@/lib/bling-import", () => ({ listBlingProducts: vi.fn(), importBlingProducts: vi.fn() }));
+vi.mock("@/lib/client-gate", () => ({ gateProjectMutation: vi.fn() }));
+vi.mock("@/lib/client-account-db", () => ({ checkImportAllowance: vi.fn() }));
 
 import { GET, POST } from "@/app/api/import/bling/route";
 import { getSessionUser } from "@/lib/session";
 import { getCurrentProject } from "@/lib/project-context";
 import { getBlingConnectionStatus } from "@/lib/bling-client";
 import { listBlingProducts, importBlingProducts } from "@/lib/bling-import";
+import { gateProjectMutation } from "@/lib/client-gate";
+import { checkImportAllowance } from "@/lib/client-account-db";
 
 const usuario = { id: "u1", role: "operador", email: "robo@exemplo" };
 const projetoBling = { id: "proj1", ownerId: "u1", erp: "bling" };
@@ -20,6 +25,9 @@ beforeEach(() => {
   vi.mocked(getBlingConnectionStatus).mockReset();
   vi.mocked(listBlingProducts).mockReset();
   vi.mocked(importBlingProducts).mockReset();
+  // Por padrao o projeto e interno / conta ativa: gate e disponibilidade liberam.
+  vi.mocked(gateProjectMutation).mockReset().mockResolvedValue(null);
+  vi.mocked(checkImportAllowance).mockReset().mockResolvedValue({ allowed: true });
 });
 
 describe("GET /api/import/bling", () => {
@@ -73,6 +81,30 @@ describe("POST /api/import/bling", () => {
     vi.mocked(getBlingConnectionStatus).mockResolvedValue({ connected: false } as any);
     const res = await POST();
     expect(res.status).toBe(409);
+    expect(importBlingProducts).not.toHaveBeenCalled();
+  });
+
+  it("conta cliente fora de ativa: devolve o 403 do gate sem importar", async () => {
+    vi.mocked(getSessionUser).mockResolvedValue(usuario as any);
+    vi.mocked(getCurrentProject).mockResolvedValue(projetoBling as any);
+    vi.mocked(getBlingConnectionStatus).mockResolvedValue({ connected: true } as any);
+    vi.mocked(gateProjectMutation).mockResolvedValue(
+      NextResponse.json({ ok: false, error: "Plano encerrado." }, { status: 403 })
+    );
+    const res = await POST();
+    expect(res.status).toBe(403);
+    expect(importBlingProducts).not.toHaveBeenCalled();
+  });
+
+  it("sem cadastro disponivel: 403 com o erro da disponibilidade", async () => {
+    vi.mocked(getSessionUser).mockResolvedValue(usuario as any);
+    vi.mocked(getCurrentProject).mockResolvedValue(projetoBling as any);
+    vi.mocked(getBlingConnectionStatus).mockResolvedValue({ connected: true } as any);
+    vi.mocked(checkImportAllowance).mockResolvedValue({ allowed: false, error: "Sem cadastros suficientes" });
+    const res = await POST();
+    expect(res.status).toBe(403);
+    expect(await res.json()).toMatchObject({ ok: false, error: "Sem cadastros suficientes" });
+    expect(checkImportAllowance).toHaveBeenCalledWith("proj1", 1);
     expect(importBlingProducts).not.toHaveBeenCalled();
   });
 

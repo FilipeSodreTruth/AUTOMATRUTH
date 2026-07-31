@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { gateProjectMutation } from "@/lib/client-gate";
 import { canAccessProject } from "@/lib/project-context";
 import { prisma } from "@/lib/prisma";
 import { getSessionUser } from "@/lib/session";
@@ -37,6 +38,9 @@ export async function PATCH(request: Request, context: { params: Promise<{ id: s
   const { id } = await context.params;
   const access = await ensureAccess(id);
   if (access.error) return access.error;
+
+  const gate = await gateProjectMutation(access.product?.projectId);
+  if (gate) return gate;
 
   const body = await request.json().catch(() => ({}));
   const slot = String(body?.slot || "");

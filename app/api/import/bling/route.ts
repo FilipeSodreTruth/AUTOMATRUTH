@@ -1,6 +1,8 @@
 import { NextResponse } from "next/server";
 import { getBlingConnectionStatus } from "@/lib/bling-client";
 import { importBlingProducts } from "@/lib/bling-import";
+import { checkImportAllowance } from "@/lib/client-account-db";
+import { gateProjectMutation } from "@/lib/client-gate";
 import { getCurrentProject } from "@/lib/project-context";
 import { getSessionUser } from "@/lib/session";
 import { normalizeErp } from "@/lib/erp";
@@ -31,6 +33,13 @@ export async function POST() {
   if (!connection.connected) {
     return NextResponse.json({ ok: false, error: "Conecte o Bling antes de importar." }, { status: 409 });
   }
+
+  const gate = await gateProjectMutation(project.id);
+  if (gate) return gate;
+  // O import do Bling nao sabe o total antes de varrer o catalogo: exigir ao
+  // menos 1 cadastro disponivel impede comecar a importacao ja estourado.
+  const allowance = await checkImportAllowance(project.id, 1);
+  if (!allowance.allowed) return NextResponse.json({ ok: false, error: allowance.error }, { status: 403 });
 
   try {
     const summary = await importBlingProducts(project.id);
