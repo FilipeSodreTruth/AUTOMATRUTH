@@ -2,11 +2,122 @@
 
 Data: 2026-06-15 - inclui migracao para Supabase/Postgres, grade editavel de importacao, o **pipeline de imagens IA (Codex) completo** (gerar em lote -> Supabase Storage -> galeria de revisao, multi-usuario) e melhorias de curadoria (modal de texto em 3 colunas, navegacao livre, sticky da planilha, dedup de candidatos, filtro de status no dashboard) + regras do export Bling (Unidade UN, sem categoria)
 
-## DEPLOY PENDENTE (atualizado 2026-07-25)
-1. **EasyPanel -> Implantar** o ultimo commit em `main` (empurrado ate `f288ba0`). Traz DUAS features novas: **importacao de produtos do Bling** (fluxo inverso do export) e **confiabilidade de concorrentes na precificacao por projeto** - ver as duas secoes de sessao logo abaixo. **TEM migration nova** (2, aditivas): `20260724120000_add_product_review_cost` (`ProductReview.cost`) e `20260724180000_pricing_run_project_link` (`PricingRun.projectId` + `PricingProductResult.productReviewId`). `prisma migrate deploy` roda automatico no boot do container - so implantar.
-2. **BANCO SUPABASE TROCOU DE PROJETO (2026-07-24/25, critico)**: o projeto antigo (ref `dhukxyfbtdnzjyakkexj`, citado no resto deste doc) **morreu/ficou inacessivel** ("tenant/user not found" no pooler) durante esta sessao. O Filipe passou credenciais de um projeto Supabase NOVO: **ref `hdscprcplumxjfhbdnap`**. `.env` local ja atualizado (`DATABASE_URL`/`DIRECT_URL`/`SUPABASE_URL`/`SUPABASE_SERVICE_ROLE_KEY`). **CONFERIR se o EasyPanel ja esta apontando pro projeto novo** - se ainda estiver no ref antigo, o proximo deploy vai quebrar (banco inacessivel). Toda mencao a `dhukxyfbtdnzjyakkexj` neste arquivo (secao "Estado Atual", exemplos de env) esta DESATUALIZADA - o ref valido agora e `hdscprcplumxjfhbdnap`.
+## PROXIMAS IMPLEMENTACOES (registrado 2026-07-30, TODAS IMPLEMENTADAS na sessao 2026-07-31)
+
+Os tres pedidos abaixo (registrados em 2026-07-30) foram implementados na sessao seguinte
+(2026-07-31) - ver "Sessao 2026-07-31" logo abaixo pra detalhe de arquitetura, testes e
+commits. Texto original mantido so como referencia do pedido original.
+
+1. ~~Mercado Livre: calculadora de cupom (preco/margem alvo pos-desconto)~~ **FEITO.**
+2. ~~TikTok Shop: coluna "Lucro (afiliado)"~~ **FEITO.**
+3. ~~Segunda opcao de geracao por PRECO manual (nao so margem)~~ **FEITO, nos 3 marketplaces.**
+
+## DEPLOY PENDENTE (atualizado 2026-07-31)
+1. **EasyPanel -> Implantar** o ultimo commit em `main` (empurrado ate `787b148`). O Filipe confirmou por print que o EasyPanel ja tinha implantado ate `c18c429` (aba "Clientes" e toggle "Por preco manual" ja visiveis em producao) - falta implantar so os 3 commits SEGUINTES: `7c4b300` (fix: calculadora de cupom ML estava no componente errado, invisivel em producao), `0a78ada` (fix: paineis "Descricao enviada" nao mostravam descricao importada do Bling) e `787b148` (feat: filtro por lista de codigos/SKUs no import do Bling - ver "Sessao 2026-07-31"). **SEM migration nova nesses 3** - nenhum toca `prisma/schema.prisma`.
+2. **Migration de contas-cliente (`20260731120000_client_accounts`) JA FOI APLICADA MANUALMENTE em producao** durante a sessao 2026-07-31 (ver detalhe abaixo) - nao precisa rodar `prisma migrate deploy` de novo por causa dela. **Lembrete geral**: este Dockerfile **NAO roda migrations sozinho no boot** (decisao deliberada, ver comentario em `Dockerfile:20-23` - evita que uma oscilacao do pooler derrube todas as replicas num rollout) - toda migration nova precisa de `npx prisma migrate deploy` manual, como job controlado, ANTES ou logo apos implantar o commit que a introduziu. Isso diverge do que este doc dizia antes (`prisma migrate deploy roda automatico no boot` - **essa frase esta DESATUALIZADA em todas as secoes antigas abaixo**, o Dockerfile mudou depois).
 3. Repo ainda PUBLICO no GitHub (tornar privado - pendencia antiga).
 4. Extensao/robo de imagens: sem mudanca nesta sessao, nada novo pra recarregar.
+
+## Sessao 2026-07-31 (cupom ML, preco manual nos 3 marketplaces, incidente de producao, import Bling melhorado)
+
+Sessao longa, varios ciclos completos de brainstorm -> spec -> plano -> implementacao via
+subagentes (SDD), cada um com worktree isolado, revisao por task + revisao final de branch +
+merge local. Specs/planos em `docs/superpowers/specs/2026-07-31-*` e
+`docs/superpowers/plans/2026-07-31-*`.
+
+### 1. Calculadora de cupom ML (preco/margem alvo pos-desconto)
+Novo bloco "Calculadora de cupom" na tabela de decisao ML (por produto, expandir a linha),
+toggle "Preco alvo"/"Margem alvo". **Premissa de negocio adotada** (nao confirmada 100% contra
+doc oficial do Bling/ML, decisao do Filipe): a comissao ML incide sobre o preco JA COM o
+desconto do cupom aplicado - ou seja, "preco final pos-cupom" se comporta como um preco normal
+pro motor de calculo, sem regra nova nenhuma. `cupom = precoDeTabelaAtual - precoFinalResolvido`.
+Modo "preco alvo" e conta pura no client (sem chamada); modo "margem alvo" chama uma rota nova
+(`POST /api/pricing/results/[id]/coupon`) que reusa `calculateMlPricingScenario` (motor ja
+existente, sem alteracao). **Sem persistencia** - simulacao ao vivo, igual ao simulador de
+afiliado do TikTok.
+- **Bug real achado DEPOIS do deploy** (o Filipe reportou "cade a calculadora de cupom?"):
+  o componente `MlCouponCalculator` tinha sido integrado em `components/PricingDecisionTable.tsx`,
+  que **nao e usado por nenhuma pagina** (dead code). A tela real de ML (`/precificacao`) usa
+  `components/pricing/PricingWorkspace.tsx`. Fix: `MlCouponCalculator` movido pro lugar certo
+  (logo apos `ProductSimulator` em `PricingWorkspace.tsx`), commit `7c4b300`.
+- Arquivos: `app/api/pricing/results/[id]/coupon/route.ts` (novo), `components/MlCouponCalculator.tsx` (novo).
+
+### 2. TikTok Shop: coluna "Lucro (afiliado)"
+Pequeno - extraiu `affiliateProfitCentsFor(presentation, affiliateBps)` de dentro de
+`affiliateMarginBps` (calculo ja existia, so nao tinha coluna propria) e adicionou
+`<Header>`/`<Cell>` em `components/TikTokPricingTable.tsx`. A pedido do Filipe, sem teste novo
+("demoramos mt com eles" - preferencia registrada pra sessoes futuras: testes leves nesta app).
+
+### 3. Segunda opcao de geracao por PRECO manual (nos 3 marketplaces)
+Toggle "Por margem" / "Por preco manual" em "Regras desta rodada" (ML, TikTok, Shopee). No modo
+manual, uma grade nova (`components/ManualPriceGrid.tsx`) pre-preenchida com o preco
+atual/sugerido de cada produto aparece antes de gerar; a rota de geracao de cada marketplace
+passa a AVALIAR o preco digitado (funcoes que ja existiam - `evaluateMlPriceScenario`/
+`evaluateTikTokPrice`/`evaluateShopeePrice` - nenhum motor de calculo novo) em vez de resolver
+a partir da margem. `desiredMarginPercent` fica `null` no resultado quando gerado por preco
+manual (**cuidado**: o parsing padrao de margem ausente no resto do app resolve pra `0`, nao
+`null` - teve que sobrescrever explicito nas 3 rotas, senao a UI trata diferente). Sem migration.
+**Bug achado na revisao final de branch, corrigido antes do merge**: confirmar categoria ML
+num resultado de modo manual reconvergia via `quoteMlPricingMatrix` com `desiredMarginPercent ?? 0`,
+sobrescrevendo o preco digitado por um preco de margem ZERO - fix usa `evaluateMlPricingMatrix`
+(nova, so avalia no preco existente) quando o resultado veio do modo manual
+(`app/api/pricing/results/[id]/category/route.ts`).
+- Arquivos: `lib/manual-pricing.ts`, `lib/product-cost.ts` (novos, helpers compartilhados),
+  `lib/ml-pricing-result-matrix.ts` (`evaluateMlPricingMatrix`), os 3 paineis de regras e as
+  3 rotas `generate-*-prices`.
+
+### Incidente de producao: coluna `User.clientAccountId` nao existe
+Durante a sessao, o Filipe reportou erros em producao (`prisma:error ... The column
+User.clientAccountId does not exist`, mais deadlocks em `blingPricePushBatch` e um blip de
+"Can't reach database server"). **Nao tinha nada a ver com o trabalho desta sessao** - outra
+sessao/pessoa tinha mergeado em paralelo uma feature grande de "contas cliente" (branch
+`feat/comercializacao-cliente`, ~20 commits, ja no `origin/main`) com uma migration nova
+(`20260731120000_client_accounts`, aditiva: `User.clientAccountId` + tabelas `ClientAccount`/
+`CreditGrant`/`CreditConsumption`) que **nunca foi aplicada no banco** (confirma o ponto 2 do
+DEPLOY PENDENTE acima - este Dockerfile nao roda migration sozinho). Fix: `npx prisma migrate
+deploy` rodado manualmente contra producao (via worktree temporario checkado no `origin/main`,
+pra ter a migration que a `main` local ainda nao tinha) - `prisma migrate status` confirmou
+"Database schema is up to date!" depois. A `main` local (que estava atrasada em relacao ao
+origin) foi trazida em dia com `git pull` (merge, nao ff - tinha 2 commits so-locais de docs
+de outra sessao) antes de mergear o trabalho desta sessao em cima.
+
+### 4. Import do Bling: foto vira referencia de IA + descricao + filtro por lista de codigos
+Tres melhorias no import do Bling (`lib/bling-import.ts`), pedidas em sequencia:
+- **Foto do Bling deixa de ser "minhas fotos"**: antes gravava em `ownImages`+`useOwnImages:true`
+  (fazia o robo PULAR a geracao de imagem por IA). Agora grava em `aiReferenceImages`+
+  `aiReferenceSource:"own"` (mesmo campo que a tela de produto ja usa pra referencia manual) -
+  a IA gera as 4 fotos usando ela como base. **Guarda nova**: so entra se o produto NAO tiver
+  nenhum candidato ML CONFIRMADO vinculado (decisao do Filipe apos a revisao final apontar que
+  a foto do Bling podia sobrescrever silenciosamente a referencia de um anuncio ja confirmado) -
+  e reseta `imageArtDirection`/`imageArtDirectionAt` (outro achado da revisao final: os outros
+  5 pontos de escrita desses 2 campos ja faziam isso, o import nao fazia).
+- **Descricao do Bling** (`descricaoCurta`/`descricaoComplementar` - **nomes de campo NAO
+  confirmados contra uma resposta real da API, hipotese documentada no codigo** - confirmar
+  antes de confiar 100%) passa a alimentar a coluna "Principais informacoes do produto" em
+  `rawSpreadsheetData` (mesma coluna que o import manual por planilha ja usa, com HTML
+  removido - `descricaoComplementar` no Bling e rich-text). So grava se a coluna estiver vazia,
+  nunca sobrescreve. **Dois paineis "Descricao enviada" (`ProductSheetDataPanel.tsx` e o modal
+  de edicao de texto) foram corrigidos separadamente** (`0a78ada`) - liam so a chave antiga
+  `DescricaoCliente`, nunca a coluna nova, entao mostravam "Sem descricao" mesmo com a
+  descricao do Bling ja gravada.
+- **Script de backfill** (`scripts/backfill-bling-reference-photos-and-descriptions.ts`,
+  `--dry` disponivel) corrige produtos ja importados ANTES dessas mudancas - so mexe quando o
+  estado bate exatamente com "ainda e so o que o Bling trouxe" (nunca desfaz curadoria manual).
+  **Ainda nao rodado em producao** - rodar com `--dry` primeiro.
+- **Filtro por lista de codigos/SKUs** (pedido: conta com 3k+ SKUs, Filipe so precisava de 259):
+  campo de texto opcional no botao "Importar do Bling" (`components/BlingImportButton.tsx`,
+  um codigo por linha ou separado por virgula/ponto-e-virgula/tab). **Tag do Bling NAO e
+  filtro suportado pela API de listagem** (pesquisado, so filtro por lista de codigos/IDs e
+  documentado) - o filtro acontece do NOSSO lado, sobre a listagem de resumos (que ja e barata),
+  antes de qualquer chamada cara de detalhe/foto. Variacoes de um pai que bateu entram
+  automaticamente. Codigos colados sem correspondencia aparecem truncados (max 10 + "e mais N")
+  na mensagem final, com dica de causa provavel (codigo de variacao em vez do pai / produto
+  inativo no Bling).
+
+**Testado**: suite completa (109 arquivos / 1040 testes) e `tsc --noEmit` limpos apos cada
+merge. **Nao testado ao vivo contra uma conta Bling real** nesta sessao (sandbox sem
+credenciais) - o nome exato do campo de descricao do Bling e o comportamento do filtro por
+codigo/da grade "por preco manual" merecem uma passada manual na proxima sessao.
 
 ## Sessao 2026-07-24/25 (Importacao de produtos do Bling - fluxo inverso do export)
 
