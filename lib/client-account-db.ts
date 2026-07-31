@@ -1,6 +1,9 @@
 import { prisma } from "@/lib/prisma";
 import { AccountStatus, computeAccountStatus } from "@/lib/client-credits";
-import { SessionUser, isCliente } from "@/lib/session";
+// TYPE-ONLY de proposito: lib/session importa este modulo em runtime (para
+// matar a sessao de conta bloqueada). Um import de valor aqui fecharia o ciclo
+// - e arrastaria next/headers para o worker, que tambem usa getAccountUsage.
+import type { SessionUser } from "@/lib/session";
 
 export type ClientUsage = AccountStatus & {
   accountId: string;
@@ -56,7 +59,8 @@ export async function getAccountUsage(accountId: string): Promise<ClientUsage | 
 }
 
 export async function getUsageForUser(user: SessionUser): Promise<ClientUsage | null> {
-  if (!isCliente(user) || !user.clientAccountId) return null;
+  // Mesma regra de lib/session.isCliente, inline para nao importar valor de la.
+  if (user.role !== "cliente" || !user.clientAccountId) return null;
   return getAccountUsage(user.clientAccountId);
 }
 
