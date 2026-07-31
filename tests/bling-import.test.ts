@@ -1062,3 +1062,72 @@ describe("importBlingProducts com maxNewProducts (conta cliente)", () => {
     expect(summary.notImported).toBe(0);
   });
 });
+
+describe("importBlingProducts com filtro de codigos", () => {
+  function listaComTres() {
+    blingFetch.mockResolvedValueOnce({
+      ok: true,
+      status: 200,
+      body: {
+        data: [
+          { id: 1, codigo: "ABC-1", nome: "Produto A" },
+          { id: 2, codigo: "abc-2", nome: "Produto B" },
+          { id: 3, codigo: "XYZ-3", nome: "Produto C" }
+        ]
+      }
+    });
+  }
+
+  it("so busca detalhe dos produtos cujo codigo bate com a lista (sem diferenciar maiusculas)", async () => {
+    listaComTres();
+    blingFetch.mockResolvedValueOnce({
+      ok: true,
+      status: 200,
+      body: { data: { id: 1, codigo: "ABC-1", nome: "Produto A" } }
+    });
+    findFirst.mockResolvedValue(null);
+    create.mockResolvedValue({ id: "novo" });
+
+    const summary = await importBlingProducts("proj1", { codes: ["abc-1"] });
+
+    expect(summary.created).toBe(1);
+    expect(summary.notFoundCodes).toEqual([]);
+    // So 2 chamadas ao Bling no total: a listagem + o detalhe do unico produto
+    // que bateu - Produto B e Produto C nunca tem detalhe buscado.
+    expect(blingFetch).toHaveBeenCalledTimes(2);
+  });
+
+  it("codigo colado sem correspondencia entra em notFoundCodes, sem travar os demais", async () => {
+    listaComTres();
+    blingFetch.mockResolvedValueOnce({
+      ok: true,
+      status: 200,
+      body: { data: { id: 2, codigo: "ABC-2", nome: "Produto B" } }
+    });
+    findFirst.mockResolvedValue(null);
+    create.mockResolvedValue({ id: "novo" });
+
+    const summary = await importBlingProducts("proj1", { codes: ["ABC-2", "NAO-EXISTE"] });
+
+    expect(summary.created).toBe(1);
+    expect(summary.notFoundCodes).toEqual(["NAO-EXISTE"]);
+  });
+
+  it("sem filtro (codes ausente): importa tudo, notFoundCodes vazio", async () => {
+    listaComTres();
+    for (const id of [1, 2, 3]) {
+      blingFetch.mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        body: { data: { id, codigo: `COD-${id}`, nome: `Produto ${id}` } }
+      });
+    }
+    findFirst.mockResolvedValue(null);
+    create.mockResolvedValue({ id: "novo" });
+
+    const summary = await importBlingProducts("proj1");
+
+    expect(summary.created).toBe(3);
+    expect(summary.notFoundCodes).toEqual([]);
+  });
+});

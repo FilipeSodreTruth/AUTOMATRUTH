@@ -539,12 +539,33 @@ export interface ImportSummary {
   // do plano acabou (0 quando nao ha teto ou quando coube tudo).
   notImported: number;
   limitMessage?: string;
+  // Codigos colados no filtro que nao bateram com nenhum produto pai/simples
+  // da conta Bling. Vazio quando o filtro nao esta ativo ou quando todos bateram.
+  notFoundCodes: string[];
 }
 
 export interface ImportOptions {
   // Teto de ProductReview NOVOS neste import (conta cliente: importAvailable).
   // undefined/null = sem teto (projeto interno).
   maxNewProducts?: number | null;
+  // Lista de codigos/SKUs pra importar so esses produtos pai/simples (com
+  // variacoes incluidas automaticamente, ja que vem embutidas no detalhe do
+  // pai). undefined/null/vazio = importa a conta inteira (comportamento atual).
+  codes?: string[] | null;
+}
+
+// Mapa "codigo normalizado (maiusculo, sem espaco nas pontas)" -> "codigo
+// original digitado" - preserva a grafia original pra reportar em
+// notFoundCodes, mas compara sem diferenciar maiusculas/minusculas.
+function normalizeCodesFilter(codes: string[] | null | undefined): Map<string, string> | null {
+  if (!codes || !codes.length) return null;
+  const map = new Map<string, string>();
+  for (const raw of codes) {
+    const trimmed = String(raw ?? "").trim();
+    if (!trimmed) continue;
+    map.set(trimmed.toUpperCase(), trimmed);
+  }
+  return map.size ? map : null;
 }
 
 // Importa os produtos do Bling do projeto para ProductReview. Continua
@@ -561,13 +582,29 @@ export async function importBlingProducts(projectId: string, options: ImportOpti
     skipped: 0,
     imagesImported: 0,
     errors: [],
-    notImported: 0
+    notImported: 0,
+    notFoundCodes: []
   };
   const maxNew = typeof options.maxNewProducts === "number" && Number.isFinite(options.maxNewProducts)
     ? Math.max(0, Math.trunc(options.maxNewProducts))
     : null;
   const atLimit = () => maxNew !== null && summary.created >= maxNew;
-  const products = await listBlingProducts(projectId);
+  let products = await listBlingProducts(projectId);
+
+  const codesFilter = normalizeCodesFilter(options.codes);
+  if (codesFilter) {
+    const matchedKeys = new Set<string>();
+    products = products.filter((item) => {
+      if (item.idProdutoPai || !item.codigo) return false;
+      const key = item.codigo.trim().toUpperCase();
+      if (!codesFilter.has(key)) return false;
+      matchedKeys.add(key);
+      return true;
+    });
+    summary.notFoundCodes = [...codesFilter.entries()]
+      .filter(([key]) => !matchedKeys.has(key))
+      .map(([, original]) => original);
+  }
 
   for (const [index, item] of products.entries()) {
     if (atLimit()) {

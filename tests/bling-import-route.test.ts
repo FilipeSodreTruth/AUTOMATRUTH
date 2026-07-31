@@ -65,18 +65,24 @@ describe("GET /api/import/bling", () => {
   });
 });
 
+const mockRequest = (body: any = {}): Request => {
+  return {
+    json: async () => body,
+  } as unknown as Request;
+};
+
 describe("POST /api/import/bling", () => {
   it("sem projeto selecionado: 400", async () => {
     vi.mocked(getSessionUser).mockResolvedValue(usuario as any);
     vi.mocked(getCurrentProject).mockResolvedValue(null);
-    const res = await POST();
+    const res = await POST(mockRequest());
     expect(res.status).toBe(400);
   });
 
   it("projeto nao-Bling: 409", async () => {
     vi.mocked(getSessionUser).mockResolvedValue(usuario as any);
     vi.mocked(getCurrentProject).mockResolvedValue({ ...projetoBling, erp: "olist" } as any);
-    const res = await POST();
+    const res = await POST(mockRequest());
     expect(res.status).toBe(409);
     expect(importBlingProducts).not.toHaveBeenCalled();
   });
@@ -85,7 +91,7 @@ describe("POST /api/import/bling", () => {
     vi.mocked(getSessionUser).mockResolvedValue(usuario as any);
     vi.mocked(getCurrentProject).mockResolvedValue(projetoBling as any);
     vi.mocked(getBlingConnectionStatus).mockResolvedValue({ connected: false } as any);
-    const res = await POST();
+    const res = await POST(mockRequest());
     expect(res.status).toBe(409);
     expect(importBlingProducts).not.toHaveBeenCalled();
   });
@@ -97,7 +103,7 @@ describe("POST /api/import/bling", () => {
     vi.mocked(gateProjectMutation).mockResolvedValue(
       NextResponse.json({ ok: false, error: "Plano encerrado." }, { status: 403 })
     );
-    const res = await POST();
+    const res = await POST(mockRequest());
     expect(res.status).toBe(403);
     expect(importBlingProducts).not.toHaveBeenCalled();
   });
@@ -107,7 +113,7 @@ describe("POST /api/import/bling", () => {
     vi.mocked(getCurrentProject).mockResolvedValue(projetoBling as any);
     vi.mocked(getBlingConnectionStatus).mockResolvedValue({ connected: true } as any);
     vi.mocked(checkImportAllowance).mockResolvedValue({ allowed: false, error: "Sem cadastros suficientes" });
-    const res = await POST();
+    const res = await POST(mockRequest());
     expect(res.status).toBe(403);
     expect(await res.json()).toMatchObject({ ok: false, error: "Sem cadastros suficientes" });
     expect(checkImportAllowance).toHaveBeenCalledWith("proj1", 1);
@@ -126,9 +132,10 @@ describe("POST /api/import/bling", () => {
       skipped: 0,
       imagesImported: 0,
       errors: [],
-      notImported: 0
+      notImported: 0,
+      notFoundCodes: []
     });
-    const res = await POST();
+    const res = await POST(mockRequest());
     const data = await res.json();
     expect(data).toMatchObject({
       ok: true,
@@ -150,11 +157,12 @@ describe("POST /api/import/bling", () => {
     vi.mocked(importBlingProducts).mockResolvedValue({
       created: 7, updated: 0, products: { created: 7, updated: 0 }, variations: { created: 0, updated: 0 },
       skipped: 0, imagesImported: 0, errors: [], notImported: 12,
-      limitMessage: "Importação parada no limite do plano: 7 cadastro(s) disponível(is)."
+      limitMessage: "Importação parada no limite do plano: 7 cadastro(s) disponível(is).",
+      notFoundCodes: []
     });
-    const res = await POST();
+    const res = await POST(mockRequest());
     const data = await res.json();
-    expect(importBlingProducts).toHaveBeenCalledWith("proj1", { maxNewProducts: 7 });
+    expect(importBlingProducts).toHaveBeenCalledWith("proj1", { maxNewProducts: 7, codes: undefined });
     expect(data).toMatchObject({ ok: true, notImported: 12 });
     expect(data.limitMessage).toMatch(/limite do plano/);
   });
@@ -165,11 +173,43 @@ describe("POST /api/import/bling", () => {
     vi.mocked(getBlingConnectionStatus).mockResolvedValue({ connected: true } as any);
     vi.mocked(importBlingProducts).mockResolvedValue({
       created: 1, updated: 0, products: { created: 1, updated: 0 }, variations: { created: 0, updated: 0 },
-      skipped: 0, imagesImported: 0, errors: [], notImported: 0
+      skipped: 0, imagesImported: 0, errors: [], notImported: 0, notFoundCodes: []
     });
-    await POST();
-    expect(importBlingProducts).toHaveBeenCalledWith("proj1", { maxNewProducts: null });
+    await POST(mockRequest());
+    expect(importBlingProducts).toHaveBeenCalledWith("proj1", { maxNewProducts: null, codes: undefined });
     expect(getAccountUsage).not.toHaveBeenCalled();
+  });
+
+  it("codes com numeros em vez de strings: 400 sem importar (nao cai pra importacao cheia)", async () => {
+    vi.mocked(getSessionUser).mockResolvedValue(usuario as any);
+    vi.mocked(getCurrentProject).mockResolvedValue(projetoBling as any);
+    vi.mocked(getBlingConnectionStatus).mockResolvedValue({ connected: true } as any);
+    const res = await POST(mockRequest({ codes: [1234, 5678] }));
+    expect(res.status).toBe(400);
+    expect(await res.json()).toMatchObject({ ok: false });
+    expect(importBlingProducts).not.toHaveBeenCalled();
+  });
+
+  it("codes como string (nao array): 400 sem importar", async () => {
+    vi.mocked(getSessionUser).mockResolvedValue(usuario as any);
+    vi.mocked(getCurrentProject).mockResolvedValue(projetoBling as any);
+    vi.mocked(getBlingConnectionStatus).mockResolvedValue({ connected: true } as any);
+    const res = await POST(mockRequest({ codes: "ABC-1" }));
+    expect(res.status).toBe(400);
+    expect(importBlingProducts).not.toHaveBeenCalled();
+  });
+
+  it("codes: null explicito preserva o comportamento atual (importa tudo, sem 400)", async () => {
+    vi.mocked(getSessionUser).mockResolvedValue(usuario as any);
+    vi.mocked(getCurrentProject).mockResolvedValue(projetoBling as any);
+    vi.mocked(getBlingConnectionStatus).mockResolvedValue({ connected: true } as any);
+    vi.mocked(importBlingProducts).mockResolvedValue({
+      created: 1, updated: 0, products: { created: 1, updated: 0 }, variations: { created: 0, updated: 0 },
+      skipped: 0, imagesImported: 0, errors: [], notImported: 0, notFoundCodes: []
+    });
+    const res = await POST(mockRequest({ codes: null }));
+    expect(res.status).toBe(200);
+    expect(importBlingProducts).toHaveBeenCalledWith("proj1", { maxNewProducts: null, codes: undefined });
   });
 
   it("importBlingProducts lanca: 500 com a mensagem de erro", async () => {
@@ -177,7 +217,7 @@ describe("POST /api/import/bling", () => {
     vi.mocked(getCurrentProject).mockResolvedValue(projetoBling as any);
     vi.mocked(getBlingConnectionStatus).mockResolvedValue({ connected: true } as any);
     vi.mocked(importBlingProducts).mockRejectedValue(new Error("boom"));
-    const res = await POST();
+    const res = await POST(mockRequest());
     expect(res.status).toBe(500);
     const data = await res.json();
     expect(data).toMatchObject({ ok: false, error: "boom" });
