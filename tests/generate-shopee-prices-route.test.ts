@@ -374,7 +374,7 @@ describe("POST /api/projects/[id]/generate-shopee-prices", () => {
 
   it("modo manual usa o preco informado em vez de resolver pela margem", async () => {
     vi.mocked(getSessionUser).mockResolvedValue(user as never);
-    vi.mocked(canAccessProject).mockReturnValue(true);
+    vi.mocked(ensureProjectAccess).mockResolvedValue(true);
     projectFindUnique.mockResolvedValue(project);
     configFindUnique.mockResolvedValue({ sellerType: "cnpj" });
     productFindMany.mockResolvedValue([parent]);
@@ -397,7 +397,7 @@ describe("POST /api/projects/[id]/generate-shopee-prices", () => {
 
   it("modo manual sem preco informado grava erro claro, sem chamar o motor de precificacao", async () => {
     vi.mocked(getSessionUser).mockResolvedValue(user as never);
-    vi.mocked(canAccessProject).mockReturnValue(true);
+    vi.mocked(ensureProjectAccess).mockResolvedValue(true);
     projectFindUnique.mockResolvedValue(project);
     configFindUnique.mockResolvedValue({ sellerType: "cnpj" });
     productFindMany.mockResolvedValue([parent]);

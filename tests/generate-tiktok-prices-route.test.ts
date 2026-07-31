@@ -284,7 +284,7 @@ describe("POST /api/projects/[id]/generate-tiktok-prices", () => {
 
   it("modo manual usa o preco informado em vez de resolver pela margem", async () => {
     vi.mocked(getSessionUser).mockResolvedValue(user as never);
-    vi.mocked(canAccessProject).mockReturnValue(true);
+    vi.mocked(ensureProjectAccess).mockResolvedValue(true);
     projectFindUnique.mockResolvedValue(project);
     productFindMany.mockResolvedValue([parent]);
     pricingRunCreate.mockResolvedValue({ id: "run1" });
@@ -306,7 +306,7 @@ describe("POST /api/projects/[id]/generate-tiktok-prices", () => {
 
   it("modo manual sem preco informado grava erro claro, sem chamar o motor de precificacao", async () => {
     vi.mocked(getSessionUser).mockResolvedValue(user as never);
-    vi.mocked(canAccessProject).mockReturnValue(true);
+    vi.mocked(ensureProjectAccess).mockResolvedValue(true);
     projectFindUnique.mockResolvedValue(project);
     productFindMany.mockResolvedValue([parent]);
     pricingRunCreate.mockResolvedValue({ id: "run1" });

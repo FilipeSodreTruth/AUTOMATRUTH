@@ -1,7 +1,12 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-vi.mock("@/lib/session", () => ({ getSessionUser: vi.fn(), isAdmin: vi.fn() }));
-vi.mock("@/lib/project-context", () => ({ canAccessProject: vi.fn() }));
+vi.mock("@/lib/session", () => ({
+  getSessionUser: vi.fn(),
+  isAdmin: vi.fn(),
+  // Semantica real, como nos demais testes de rota: cliente e detectado pela role.
+  isCliente: (u: { role?: string } | null) => u?.role === "cliente"
+}));
+vi.mock("@/lib/project-context", () => ({ ensureProjectAccess: vi.fn() }));
 
 const { pricingResultFindUnique } = vi.hoisted(() => ({
   pricingResultFindUnique: vi.fn()
@@ -16,7 +21,7 @@ const { calculateMlPricingScenario } = vi.hoisted(() => ({
 vi.mock("@/lib/ml-pricing-scenarios", () => ({ calculateMlPricingScenario }));
 
 import { POST } from "@/app/api/pricing/results/[id]/coupon/route";
-import { canAccessProject } from "@/lib/project-context";
+import { ensureProjectAccess } from "@/lib/project-context";
 import { getSessionUser, isAdmin } from "@/lib/session";
 
 const user = { id: "u1", role: "operador", email: "op@exemplo.com" };
@@ -46,12 +51,12 @@ function request(body: unknown = { desiredMarginPercent: 20 }) {
 beforeEach(() => {
   vi.mocked(getSessionUser).mockReset();
   vi.mocked(isAdmin).mockReset();
-  vi.mocked(canAccessProject).mockReset();
+  vi.mocked(ensureProjectAccess).mockReset();
   pricingResultFindUnique.mockReset();
   calculateMlPricingScenario.mockReset();
   vi.mocked(getSessionUser).mockResolvedValue(user as never);
   vi.mocked(isAdmin).mockReturnValue(false);
-  vi.mocked(canAccessProject).mockReturnValue(true);
+  vi.mocked(ensureProjectAccess).mockResolvedValue(true);
   pricingResultFindUnique.mockResolvedValue(savedResult);
   calculateMlPricingScenario.mockResolvedValue({
     suggestedPrice: 85,
@@ -78,6 +83,16 @@ describe("POST /api/pricing/results/[id]/coupon", () => {
       { params: Promise.resolve({ id: "result1" }) }
     );
     expect(response.status).toBe(400);
+    expect(calculateMlPricingScenario).not.toHaveBeenCalled();
+  });
+
+  it("conta cliente recebe 403 sem tocar no banco", async () => {
+    vi.mocked(getSessionUser).mockResolvedValue({ ...user, role: "cliente" } as never);
+    const response = await POST(request(), { params: Promise.resolve({ id: "result1" }) });
+    expect(response.status).toBe(403);
+    const data = await response.json();
+    expect(data.error).toBe("Recurso indisponível para contas cliente.");
+    expect(pricingResultFindUnique).not.toHaveBeenCalled();
     expect(calculateMlPricingScenario).not.toHaveBeenCalled();
   });
 });
