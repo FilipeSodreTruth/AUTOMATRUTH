@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getSessionUser } from "@/lib/session";
+import { maybeConsumeCredit } from "@/lib/client-consume";
 
 export async function POST(request: Request, context: { params: Promise<{ id: string }> }) {
   const { id } = await context.params;
@@ -42,5 +43,7 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
   }
 
   await prisma.productReview.update({ where: { id }, data: { status } });
+  // Conta cliente: se esta aprovacao FINALIZOU o produto, debita 1 cadastro (idempotente).
+  if (status === "ai_approved") await maybeConsumeCredit(id, user?.email ?? null);
   return NextResponse.json({ ok: true, status });
 }

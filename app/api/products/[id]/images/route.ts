@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { canAccessProject } from "@/lib/project-context";
 import { prisma } from "@/lib/prisma";
 import { getSessionUser } from "@/lib/session";
+import { maybeConsumeCredit } from "@/lib/client-consume";
 
 export const dynamic = "force-dynamic";
 
@@ -19,7 +20,7 @@ async function ensureAccess(productId: string) {
       return { error: NextResponse.json({ ok: false, error: "Sem acesso a este produto." }, { status: 403 }) };
     }
   }
-  return { product };
+  return { product, user };
 }
 
 // Lista as imagens geradas do produto (para refresh apos uma acao).
@@ -54,5 +55,7 @@ export async function PATCH(request: Request, context: { params: Promise<{ id: s
   // Ao rejeitar, guarda o motivo; em outros status, limpa.
   const rejectionReason = status === "rejected" ? (reason || null) : null;
   const updated = await prisma.productImage.update({ where: { id: existing.id }, data: { status, rejectionReason } });
+  // Conta cliente: se esta aprovacao FINALIZOU o produto, debita 1 cadastro (idempotente).
+  if (status === "approved") await maybeConsumeCredit(id, access.user?.email ?? null);
   return NextResponse.json({ ok: true, image: { id: updated.id, slot, status: updated.status } });
 }
