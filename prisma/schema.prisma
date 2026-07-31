@@ -785,36 +785,144 @@ model PriceSnapshot {
 // Sourcing: lista de produtos do cliente para analisar no marketplace e escolher
 // os melhores para vender. (Fase 1: analise por produto; persistencia entra na fase 2.)
 model SourcingBatch {
-  id          String         @id @default(cuid())
-  projectId   String?
-  userId      String?
-  name        String
-  targetCount Int            @default(20)
-  status      String         @default("draft") // draft | analyzing | done
-  createdAt   DateTime       @default(now())
-  updatedAt   DateTime       @updatedAt
-  items       SourcingItem[]
+  id                  String                   @id @default(cuid())
+  projectId           String?
+  userId              String?
+  name                String
+  targetCount         Int                      @default(20)
+  status              String                   @default("draft") // draft | analyzing | done
+  marketplace         String                   @default("mercado_livre")
+  studyType           String                   @default("legacy")
+  sampleSeed          String?
+  sampleStrategy      String?
+  sampleManifest      String?
+  sourceFileName      String?
+  sourceHash          String?
+  sourcePdfUrl        String?
+  snapshotStartedAt   DateTime?
+  snapshotCompletedAt DateTime?
+  createdAt           DateTime                 @default(now())
+  updatedAt           DateTime                 @updatedAt
+  items               SourcingItem[]
+  evidences           SourcingEvidence[]
 }
 
 model SourcingItem {
-  id         String        @id @default(cuid())
-  batchId    String
-  batch      SourcingBatch @relation(fields: [batchId], references: [id], onDelete: Cascade)
-  inputName  String
-  gtin       String? // codigo de barras da planilha (match confiavel)
-  rawRow     String? // JSON da linha canonica (normalizeSpreadsheetRow) para re-rodar o match
-  cost       Float?
-  matched    Boolean       @default(false)
-  matchVia   String? // "gtin" | "nome" | "link" | null
-  confidence String? // "alta" | "media" | "baixa" | null
-  chosenCatalogId String? // catalogo escolhido manualmente no desempate (pick-list)
-  score      Int?
-  analysis   String? // JSON da SourcingAnalysis
-  chosen     Boolean       @default(false)
-  analyzedAt DateTime?
-  createdAt  DateTime      @default(now())
+  id                     String                   @id @default(cuid())
+  batchId                String
+  batch                  SourcingBatch            @relation(fields: [batchId], references: [id], onDelete: Cascade)
+  inputName              String
+  gtin                   String? // codigo de barras da planilha (match confiavel)
+  rawRow                 String? // JSON da linha canonica (normalizeSpreadsheetRow) para re-rodar o match
+  cost                   Float?
+  matched                Boolean                  @default(false)
+  matchVia               String? // "gtin" | "nome" | "link" | null
+  confidence             String? // "alta" | "media" | "baixa" | null
+  chosenCatalogId        String? // catalogo escolhido manualmente no desempate (pick-list)
+  score                  Int?
+  analysis               String? // JSON da SourcingAnalysis
+  chosen                 Boolean                  @default(false)
+  analyzedAt             DateTime?
+  sourceCode             String?
+  brand                  String?
+  segment                String?
+  garmentType            String?
+  fabricLine             String?
+  sizesJson              String?
+  colorsJson             String?
+  sourcePhotoRef         String?
+  sourcePage             Int?
+  photoStatus            String?
+  photoUrl               String?
+  profileJson            String?
+  categoryId             String?
+  categoryStatus         String?
+  demandLevel            String?
+  competitionLevel       String?
+  priceEvidenceJson      String?
+  evidenceConfidence     String?
+  conclusion             String?
+  conclusionReasons      String?
+  researchStatus         String?
+  researchError          String?
+  finalistProductReviewId String?
+  createdAt              DateTime                 @default(now())
+  researchQueries        SourcingResearchQuery[]
+  comparables            SourcingComparable[]
+  evidences              SourcingEvidence[]
 
   @@index([batchId])
+}
+
+model SourcingResearchQuery {
+  id          String   @id @default(cuid())
+  itemId      String
+  queryText   String
+  purpose     String
+  categoryId  String?
+  status      String   @default("pending")
+  attempt     Int      @default(0)
+  error       String?
+  startedAt   DateTime?
+  completedAt DateTime?
+  createdAt   DateTime @default(now())
+  item        SourcingItem @relation(fields: [itemId], references: [id], onDelete: Cascade)
+  comparables SourcingComparable[]
+  evidences   SourcingEvidence[]
+
+  @@unique([itemId, queryText])
+  @@index([itemId, status])
+}
+
+model SourcingComparable {
+  id                   String   @id @default(cuid())
+  itemId               String
+  queryId              String?
+  mlItemId             String?
+  mlProductId          String?
+  permalink            String
+  title                String
+  price                Float?
+  sellerId             String?
+  position             Int?
+  sponsored            Boolean?
+  catalogListing       Boolean?
+  fullShipping         Boolean?
+  freeShipping         Boolean?
+  included             Boolean?
+  inclusionReasons     String?
+  exclusionReasons     String?
+  comparisonConfidence String?
+  reviewedByEmail      String?
+  reviewedAt           DateTime?
+  rawData              String?
+  capturedAt           DateTime
+  item                 SourcingItem @relation(fields: [itemId], references: [id], onDelete: Cascade)
+  query                SourcingResearchQuery? @relation(fields: [queryId], references: [id], onDelete: SetNull)
+
+  @@unique([itemId, permalink])
+  @@index([itemId, included])
+}
+
+model SourcingEvidence {
+  id          String   @id @default(cuid())
+  batchId     String
+  itemId      String?
+  queryId     String?
+  source      String
+  evidenceKey String
+  url         String?
+  rawPayload  String?
+  visualUrl   String?
+  contentHash String
+  capturedAt  DateTime
+  staleAt     DateTime?
+  batch       SourcingBatch @relation(fields: [batchId], references: [id], onDelete: Cascade)
+  item        SourcingItem? @relation(fields: [itemId], references: [id], onDelete: Cascade)
+  query       SourcingResearchQuery? @relation(fields: [queryId], references: [id], onDelete: SetNull)
+
+  @@unique([batchId, evidenceKey, contentHash])
+  @@index([itemId, source, capturedAt])
 }
 
 model Setting {
