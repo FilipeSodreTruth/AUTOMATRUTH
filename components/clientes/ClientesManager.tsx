@@ -6,7 +6,7 @@ import { Building2, PackagePlus, UserPlus } from "lucide-react";
 import { Chip, Panel, StatTile } from "@/components/hud";
 import { Button, Input, Select, Textarea } from "@/components/ui";
 import type { Tone } from "@/lib/hud";
-import { money, shortDate } from "@/lib/utils";
+import { money, parseBrazilianNumber, shortDate } from "@/lib/utils";
 
 export type ClienteUsage = {
   state: "ativa" | "grace" | "bloqueada";
@@ -167,14 +167,21 @@ export function ClientesManager({ accounts }: { accounts: ClienteRow[] }) {
     setConcedendo(true);
     setMsgPacote(null);
     try {
-      const valor = Number(pacote.amountBrl.replace(",", "."));
+      // Valor em pt-BR: "1.497" e mil e quatrocentos e noventa e sete, e
+      // "1.234,56" tem centavos. Number() cru transformava o primeiro em 1,497
+      // e o segundo em null silencioso - receita corrompida no relatorio.
+      const valorDigitado = pacote.amountBrl.trim();
+      const valor = valorDigitado ? parseBrazilianNumber(valorDigitado) : null;
+      if (valorDigitado && (valor === null || !/\d/.test(valorDigitado))) {
+        throw new Error("Valor R$ inválido — use, por exemplo, 1.497 ou 1.234,56. Deixe em branco para não registrar valor.");
+      }
       const res = await fetch(`/api/clientes/${accountId}/grants`, {
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({
           credits: Number(pacote.credits),
           accessDays: Number(pacote.accessDays),
-          amountBrl: pacote.amountBrl.trim() && Number.isFinite(valor) ? valor : null,
+          amountBrl: valor,
           note: pacote.note,
         }),
       });
@@ -343,7 +350,8 @@ export function ClientesManager({ accounts }: { accounts: ClienteRow[] }) {
           </div>
           {selected.usage?.state === "grace" && selected.usage.graceUntil && (
             <p className="mt-3 text-sm" style={{ color: "var(--warn)" }}>
-              Em carência: pode finalizar o que está em andamento até {shortDate(selected.usage.graceUntil)}.
+              Em carência até {shortDate(selected.usage.graceUntil)}: o cliente ainda entra, revisa e exporta o que já
+              está pronto — importar, gerar e aprovar seguem bloqueados. Renovar o plano reativa tudo.
             </p>
           )}
           <Feedback message={msgEstado} />
