@@ -4,7 +4,7 @@ import {
   resolvePricingRoot,
   summarizeCompetitorEligibility
 } from "@/lib/pricing-competitor-set";
-import { canAccessProject } from "@/lib/project-context";
+import { ensureProjectAccess } from "@/lib/project-context";
 import { prisma } from "@/lib/prisma";
 import { getSessionUser } from "@/lib/session";
 
@@ -89,7 +89,7 @@ async function loadAccessibleRoot(context: RouteContext) {
     where: { id },
     include: { project: true }
   });
-  if (!product || !product.project || !canAccessProject(user, product.project)) {
+  if (!product || !product.project || !(await ensureProjectAccess(user, product.project))) {
     return {
       ok: false as const,
       response: NextResponse.json({ ok: false, error: "Produto nao encontrado." }, { status: 404 })

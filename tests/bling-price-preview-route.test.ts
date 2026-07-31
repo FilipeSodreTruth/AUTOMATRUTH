@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const {
   batchCreate,
-  canAccessProject,
+  ensureProjectAccess,
   configFindUnique,
   findBlingProductStore,
   getSessionUser,
@@ -17,7 +17,7 @@ const {
   txProductFindUnique
 } = vi.hoisted(() => ({
   batchCreate: vi.fn(),
-  canAccessProject: vi.fn(),
+  ensureProjectAccess: vi.fn(),
   configFindUnique: vi.fn(),
   findBlingProductStore: vi.fn(),
   getSessionUser: vi.fn(),
@@ -33,7 +33,7 @@ const {
 }));
 
 vi.mock("@/lib/session", () => ({ getSessionUser }));
-vi.mock("@/lib/project-context", () => ({ canAccessProject }));
+vi.mock("@/lib/project-context", () => ({ ensureProjectAccess }));
 vi.mock("@/lib/marketplace-pricing", async (importOriginal) => {
   const original =
     await importOriginal<typeof import("@/lib/marketplace-pricing")>();
@@ -188,7 +188,7 @@ beforeEach(() => {
   vi.useFakeTimers();
   vi.setSystemTime(now);
   batchCreate.mockReset();
-  canAccessProject.mockReset();
+  ensureProjectAccess.mockReset();
   configFindUnique.mockReset();
   findBlingProductStore.mockReset();
   getSessionUser.mockReset();
@@ -203,7 +203,7 @@ beforeEach(() => {
   txProductFindUnique.mockReset();
 
   getSessionUser.mockResolvedValue(user);
-  canAccessProject.mockReturnValue(true);
+  ensureProjectAccess.mockResolvedValue(true);
   projectFindUnique.mockResolvedValue(project);
   configFindUnique.mockResolvedValue(marketplaceConfig);
   loadApprovalState.mockResolvedValue(approvedState());
@@ -566,7 +566,7 @@ describe("POST /api/projects/[id]/bling-prices/preview", () => {
     );
     expect(unauthenticated.status).toBe(401);
 
-    canAccessProject.mockReturnValueOnce(false);
+    ensureProjectAccess.mockResolvedValueOnce(false);
     const forbidden = await POST(
       postRequest({ marketplace: "shopee", approvalIds: ["approval-1"] }),
       routeContext

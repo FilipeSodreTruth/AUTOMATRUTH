@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { listBlingSalesChannels } from "@/lib/bling-product-stores";
-import { canAccessProject } from "@/lib/project-context";
+import { ensureProjectAccess } from "@/lib/project-context";
 import { prisma } from "@/lib/prisma";
 import { getSessionUser } from "@/lib/session";
 
@@ -18,7 +18,7 @@ export async function GET(_request: Request, context: { params: Promise<{ id: st
   if (!project) {
     return NextResponse.json({ ok: false, error: "Projeto nao encontrado." }, { status: 404 });
   }
-  if (!canAccessProject(user, project)) {
+  if (!(await ensureProjectAccess(user, project))) {
     return NextResponse.json({ ok: false, error: "Sem acesso a este projeto." }, { status: 403 });
   }
 

@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { canAccessProject } from "@/lib/project-context";
+import { ensureProjectAccess } from "@/lib/project-context";
 import { getSessionUser, isAdmin } from "@/lib/session";
 
 export const dynamic = "force-dynamic";
@@ -20,7 +20,7 @@ export async function GET(request: Request) {
     include: { project: true }
   });
   const accessible = run && (
-    run.project ? canAccessProject(user, run.project) : (isAdmin(user) || run.userId === user.id)
+    run.project ? (await ensureProjectAccess(user, run.project)) : (isAdmin(user) || run.userId === user.id)
   );
   if (!accessible) {
     return NextResponse.json({ ok: false, error: "Rodada nao encontrada." }, { status: 404 });

@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { PROJECT_COOKIE, canAccessProject } from "@/lib/project-context";
+import { PROJECT_COOKIE, ensureProjectAccess } from "@/lib/project-context";
 import { prisma } from "@/lib/prisma";
 import { getSessionUser } from "@/lib/session";
 
@@ -11,7 +11,7 @@ export async function POST(request: Request) {
   const payload = await request.json().catch(() => ({}));
   const projectId = String(payload.projectId ?? "");
   const project = await prisma.project.findUnique({ where: { id: projectId } });
-  if (!project || !canAccessProject(user, project)) {
+  if (!project || !(await ensureProjectAccess(user, project))) {
     return NextResponse.json({ ok: false, error: "Projeto nao encontrado." }, { status: 404 });
   }
 

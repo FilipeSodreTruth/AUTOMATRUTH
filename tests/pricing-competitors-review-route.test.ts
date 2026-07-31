@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("@/lib/session", () => ({ getSessionUser: vi.fn(), isAdmin: vi.fn(() => false) }));
-vi.mock("@/lib/project-context", () => ({ canAccessProject: vi.fn() }));
+vi.mock("@/lib/project-context", () => ({ ensureProjectAccess: vi.fn() }));
 
 const {
   pricingCompetitorUpdateMany,
@@ -30,7 +30,7 @@ vi.mock("@/lib/prisma", () => ({
 }));
 
 import { POST } from "@/app/api/pricing/competitors/review/route";
-import { canAccessProject } from "@/lib/project-context";
+import { ensureProjectAccess } from "@/lib/project-context";
 import { getSessionUser } from "@/lib/session";
 
 const user = { id: "u1", email: "u@x", role: "operador" };
@@ -47,7 +47,7 @@ function request(body: Record<string, unknown>) {
 
 beforeEach(() => {
   vi.mocked(getSessionUser).mockReset();
-  vi.mocked(canAccessProject).mockReset();
+  vi.mocked(ensureProjectAccess).mockReset();
   pricingCompetitorUpdateMany.mockReset();
   pricingProductResultFindUnique.mockReset();
   pricingProductResultUpdate.mockReset();
@@ -55,7 +55,7 @@ beforeEach(() => {
   transaction.mockReset();
 
   vi.mocked(getSessionUser).mockResolvedValue(user as any);
-  vi.mocked(canAccessProject).mockReturnValue(true);
+  vi.mocked(ensureProjectAccess).mockResolvedValue(true);
   transaction.mockResolvedValue([]);
   pricingProductResultUpdate.mockResolvedValue({ id: "r1" });
   productReviewUpdate.mockResolvedValue({ id: "pr1" });
@@ -136,7 +136,7 @@ describe("POST /api/pricing/competitors/review", () => {
   });
 
   it("nega resultado de outro projeto antes de qualquer escrita", async () => {
-    vi.mocked(canAccessProject).mockReturnValue(false);
+    vi.mocked(ensureProjectAccess).mockResolvedValue(false);
     pricingProductResultFindUnique.mockResolvedValue({
       id: "r1",
       productReviewId: "pr1",

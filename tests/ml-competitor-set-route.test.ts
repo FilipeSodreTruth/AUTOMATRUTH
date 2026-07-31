@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("@/lib/session", () => ({ getSessionUser: vi.fn() }));
-vi.mock("@/lib/project-context", () => ({ canAccessProject: vi.fn() }));
+vi.mock("@/lib/project-context", () => ({ ensureProjectAccess: vi.fn() }));
 vi.mock("@/lib/auth-token", () => ({ verifyToken: vi.fn() }));
 
 const {
@@ -57,7 +57,7 @@ import { verifyToken } from "@/lib/auth-token";
 import {
   resolvePricingRoot
 } from "@/lib/pricing-competitor-set";
-import { canAccessProject } from "@/lib/project-context";
+import { ensureProjectAccess } from "@/lib/project-context";
 import { getSessionUser } from "@/lib/session";
 
 const user = { id: "u1", email: "u@x", name: null, role: "operador", theme: null };
@@ -148,7 +148,7 @@ function jsonRequest(
 
 beforeEach(() => {
   vi.mocked(getSessionUser).mockReset();
-  vi.mocked(canAccessProject).mockReset();
+  vi.mocked(ensureProjectAccess).mockReset();
   vi.mocked(verifyToken).mockReset();
   vi.mocked(resolvePricingRoot).mockReset();
   productFindUnique.mockReset();
@@ -161,7 +161,7 @@ beforeEach(() => {
   userFindUnique.mockReset();
 
   vi.mocked(getSessionUser).mockResolvedValue(user as any);
-  vi.mocked(canAccessProject).mockReturnValue(true);
+  vi.mocked(ensureProjectAccess).mockResolvedValue(true);
   vi.mocked(verifyToken).mockResolvedValue(scopedToken as any);
   vi.mocked(resolvePricingRoot).mockResolvedValue(root as any);
   productFindUnique.mockResolvedValue(child);
@@ -214,7 +214,7 @@ describe("GET /api/products/[id]/ml-competitors", () => {
   });
 
   it("nao revela conjunto de produto sem acesso ao projeto", async () => {
-    vi.mocked(canAccessProject).mockReturnValue(false);
+    vi.mocked(ensureProjectAccess).mockResolvedValue(false);
 
     const response = await GET(
       new Request("http://localhost/api/products/child/ml-competitors"),

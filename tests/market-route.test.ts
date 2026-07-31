@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("@/lib/session", () => ({ getSessionUser: vi.fn() }));
-vi.mock("@/lib/project-context", () => ({ canAccessProject: vi.fn() }));
+vi.mock("@/lib/project-context", () => ({ ensureProjectAccess: vi.fn() }));
 vi.mock("@/lib/ml-market", () => ({
   fetchCompetitorPricing: vi.fn(),
   fetchListingFee: vi.fn()
@@ -20,7 +20,7 @@ vi.mock("@/lib/prisma", () => ({
 }));
 
 import { GET } from "@/app/api/products/[id]/market/route";
-import { canAccessProject } from "@/lib/project-context";
+import { ensureProjectAccess } from "@/lib/project-context";
 import { fetchCompetitorPricing, fetchListingFee } from "@/lib/ml-market";
 import { getSessionUser } from "@/lib/session";
 
@@ -43,14 +43,14 @@ const product = {
 
 beforeEach(() => {
   vi.mocked(getSessionUser).mockReset();
-  vi.mocked(canAccessProject).mockReset();
+  vi.mocked(ensureProjectAccess).mockReset();
   vi.mocked(fetchCompetitorPricing).mockReset();
   vi.mocked(fetchListingFee).mockReset();
   productFindUnique.mockReset();
   pricingResultFindFirst.mockReset();
 
   vi.mocked(getSessionUser).mockResolvedValue(user as never);
-  vi.mocked(canAccessProject).mockReturnValue(true);
+  vi.mocked(ensureProjectAccess).mockResolvedValue(true);
   productFindUnique.mockResolvedValue(product);
   vi.mocked(fetchCompetitorPricing).mockResolvedValue(null);
   vi.mocked(fetchListingFee).mockResolvedValue(null);

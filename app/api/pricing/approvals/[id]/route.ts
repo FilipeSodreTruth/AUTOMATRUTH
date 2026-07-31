@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { canAccessProject } from "@/lib/project-context";
+import { ensureProjectAccess } from "@/lib/project-context";
 import { prisma } from "@/lib/prisma";
 import { getSessionUser } from "@/lib/session";
 
@@ -19,7 +19,7 @@ export async function DELETE(
     where: { id },
     include: { project: true }
   });
-  if (!approval || !canAccessProject(user, approval.project)) {
+  if (!approval || !(await ensureProjectAccess(user, approval.project))) {
     return NextResponse.json(
       { ok: false, error: "Aprovação não encontrada." },
       { status: 404 }

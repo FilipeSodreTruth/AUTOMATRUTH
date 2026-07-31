@@ -4,7 +4,7 @@ import { ArrowLeft } from "lucide-react";
 import { AppShell } from "@/components/AppShell";
 import { ProjectHistory } from "@/components/ProjectHistory";
 import { Kicker } from "@/components/hud";
-import { canAccessProject } from "@/lib/project-context";
+import { ensureProjectAccess } from "@/lib/project-context";
 import { prisma } from "@/lib/prisma";
 import { getSessionUser } from "@/lib/session";
 
@@ -14,7 +14,7 @@ export default async function ProjectHistoryPage({ params }: { params: Promise<{
 
   const { id } = await params;
   const project = await prisma.project.findUnique({ where: { id } });
-  if (!project || !canAccessProject(user, project)) redirect("/projects");
+  if (!project || !(await ensureProjectAccess(user, project))) redirect("/projects");
 
   return (
     <AppShell>

@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { logAudit } from "@/lib/audit";
-import { canAccessProject } from "@/lib/project-context";
+import { ensureProjectAccess } from "@/lib/project-context";
 import { prisma } from "@/lib/prisma";
 import { getSessionUser } from "@/lib/session";
 
@@ -11,7 +11,7 @@ export async function PATCH(request: Request, context: { params: Promise<{ id: s
 
   const { id } = await context.params;
   const project = await prisma.project.findUnique({ where: { id } });
-  if (!project || !canAccessProject(user, project)) {
+  if (!project || !(await ensureProjectAccess(user, project))) {
     return NextResponse.json({ ok: false, error: "Projeto nao encontrado." }, { status: 404 });
   }
 
@@ -49,7 +49,7 @@ export async function DELETE(request: Request, context: { params: Promise<{ id: 
 
   const { id } = await context.params;
   const project = await prisma.project.findUnique({ where: { id } });
-  if (!project || !canAccessProject(user, project)) {
+  if (!project || !(await ensureProjectAccess(user, project))) {
     return NextResponse.json({ ok: false, error: "Projeto nao encontrado." }, { status: 404 });
   }
 

@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { fromJsonString } from "@/lib/json";
-import { canAccessProject } from "@/lib/project-context";
+import { ensureProjectAccess } from "@/lib/project-context";
 import { prisma } from "@/lib/prisma";
 import { getSessionUser } from "@/lib/session";
 
@@ -28,7 +28,7 @@ export async function GET(request: Request) {
   if (!project || project.deletedAt || project.archivedAt) {
     return NextResponse.json({ ok: false, error: "Projeto nao encontrado." }, { status: 404 });
   }
-  if (!canAccessProject(user, project)) {
+  if (!(await ensureProjectAccess(user, project))) {
     return NextResponse.json({ ok: false, error: "Sem acesso a este projeto." }, { status: 403 });
   }
 

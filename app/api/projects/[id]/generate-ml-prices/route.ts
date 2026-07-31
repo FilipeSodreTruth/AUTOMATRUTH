@@ -11,7 +11,7 @@ import {
 } from "@/lib/ml-pricing-result-matrix";
 import { getActiveCompetitorSelections } from "@/lib/pricing-competitor-set";
 import { findRecentShippingQuotes } from "@/lib/ml-shipping-quote-cache";
-import { canAccessProject } from "@/lib/project-context";
+import { ensureProjectAccess } from "@/lib/project-context";
 import { prisma } from "@/lib/prisma";
 import { getSessionUser } from "@/lib/session";
 import { parseBrazilianNumber } from "@/lib/utils";
@@ -41,7 +41,7 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
 
   const { id } = await context.params;
   const project = await prisma.project.findUnique({ where: { id } });
-  if (!project || !canAccessProject(user, project)) {
+  if (!project || !(await ensureProjectAccess(user, project))) {
     return NextResponse.json({ ok: false, error: "Projeto nao encontrado." }, { status: 404 });
   }
 

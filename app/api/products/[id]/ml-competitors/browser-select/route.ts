@@ -11,7 +11,7 @@ import {
   type BrowserCompetitorSelection,
   upsertCuratedCompetitorSelections
 } from "@/lib/pricing-competitor-set";
-import { canAccessProject } from "@/lib/project-context";
+import { ensureProjectAccess } from "@/lib/project-context";
 import { prisma } from "@/lib/prisma";
 
 export const dynamic = "force-dynamic";
@@ -64,7 +64,7 @@ export async function POST(request: Request, context: RouteContext) {
     product.project.id !== tokenPayload.projectId ||
     product.relationType === "variation" ||
     user.id !== tokenPayload.sub ||
-    !canAccessProject(user, product.project)
+    !(await ensureProjectAccess(user, product.project))
   ) {
     return NextResponse.json({ ok: false, error: "Sessao sem acesso ao produto informado." }, { status: 403 });
   }

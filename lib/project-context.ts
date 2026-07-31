@@ -5,8 +5,23 @@ import { SessionUser, isAdmin } from "@/lib/session";
 
 export const PROJECT_COOKIE = "automatruth_project";
 
-export function canAccessProject(user: SessionUser, project: Pick<Project, "ownerId">) {
-  return isAdmin(user) || project.ownerId === user.id;
+// Acesso a projeto: admin ve tudo; dono ve o seu; usuarios CLIENTE da mesma
+// conta compartilham os projetos entre si (a conta e a empresa). Async porque
+// o caso cliente consulta a conta do dono. NAO exporte versao sync - call site
+// esquecido tem que quebrar a compilacao, nao passar em silencio.
+export async function ensureProjectAccess(
+  user: SessionUser,
+  project: Pick<Project, "ownerId">
+): Promise<boolean> {
+  if (isAdmin(user) || project.ownerId === user.id) return true;
+  if (user.role === "cliente" && user.clientAccountId) {
+    const owner = await prisma.user.findUnique({
+      where: { id: project.ownerId },
+      select: { clientAccountId: true }
+    });
+    return owner?.clientAccountId === user.clientAccountId;
+  }
+  return false;
 }
 
 // Projeto selecionado (cookie), validando que o usuario pode acessa-lo.
@@ -15,7 +30,8 @@ export async function getCurrentProject(user: SessionUser): Promise<Project | nu
   const projectId = store.get(PROJECT_COOKIE)?.value || "";
   if (!projectId) return null;
   const project = await prisma.project.findUnique({ where: { id: projectId } });
-  if (!project || project.archivedAt || project.deletedAt || !canAccessProject(user, project)) return null;
+  if (!project || project.archivedAt || project.deletedAt) return null;
+  if (!(await ensureProjectAccess(user, project))) return null;
   return project;
 }
 
@@ -25,7 +41,7 @@ export async function getCurrentProject(user: SessionUser): Promise<Project | nu
 export async function resolveAccessibleProject(user: SessionUser, requestedId?: string | null): Promise<Project | null> {
   if (requestedId) {
     const project = await prisma.project.findUnique({ where: { id: requestedId } });
-    if (!project || !canAccessProject(user, project)) return null;
+    if (!project || !(await ensureProjectAccess(user, project))) return null;
     return project;
   }
   return getCurrentProject(user);

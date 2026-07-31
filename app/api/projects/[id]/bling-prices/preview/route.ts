@@ -4,7 +4,7 @@ import {
   createBlingPricePreview
 } from "@/lib/bling-price-publish";
 import { type Marketplace } from "@/lib/marketplace-pricing";
-import { canAccessProject } from "@/lib/project-context";
+import { ensureProjectAccess } from "@/lib/project-context";
 import { prisma } from "@/lib/prisma";
 import { getSessionUser } from "@/lib/session";
 
@@ -36,7 +36,7 @@ export async function POST(
       { status: 404 }
     );
   }
-  if (!canAccessProject(user, project)) {
+  if (!(await ensureProjectAccess(user, project))) {
     return NextResponse.json(
       { ok: false, error: "Sem acesso a este projeto." },
       { status: 403 }

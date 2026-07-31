@@ -6,7 +6,7 @@ import {
   moneyToCents,
   percentToBasisPoints
 } from "@/lib/marketplace-pricing";
-import { canAccessProject } from "@/lib/project-context";
+import { ensureProjectAccess } from "@/lib/project-context";
 import { prisma } from "@/lib/prisma";
 import { getSessionUser } from "@/lib/session";
 import { findMinimumTikTokPrice, TIKTOK_POLICY_VERSION } from "@/lib/tiktok-pricing";
@@ -187,7 +187,7 @@ export async function POST(
 
   const { id } = await context.params;
   const project = await prisma.project.findUnique({ where: { id } });
-  if (!project || !canAccessProject(user, project)) {
+  if (!project || !(await ensureProjectAccess(user, project))) {
     return NextResponse.json(
       { ok: false, error: "Projeto nao encontrado." },
       { status: 404 }

@@ -1,5 +1,5 @@
 import { fromJsonString } from "@/lib/json";
-import { canAccessProject } from "@/lib/project-context";
+import { ensureProjectAccess } from "@/lib/project-context";
 import { prisma } from "@/lib/prisma";
 import { getSessionUser } from "@/lib/session";
 
@@ -19,7 +19,7 @@ export async function GET(_request: Request, context: { params: Promise<{ id: st
 
   const { id } = await context.params;
   const project = await prisma.project.findUnique({ where: { id } });
-  if (!project || !canAccessProject(user, project)) return new Response("Projeto nao encontrado.", { status: 404 });
+  if (!project || !(await ensureProjectAccess(user, project))) return new Response("Projeto nao encontrado.", { status: 404 });
 
   const products = await prisma.productReview.findMany({
     where: { projectId: id, relationType: { not: "variation" } },

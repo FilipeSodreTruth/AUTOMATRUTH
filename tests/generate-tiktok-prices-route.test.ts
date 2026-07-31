@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("@/lib/session", () => ({ getSessionUser: vi.fn() }));
-vi.mock("@/lib/project-context", () => ({ canAccessProject: vi.fn() }));
+vi.mock("@/lib/project-context", () => ({ ensureProjectAccess: vi.fn() }));
 
 const {
   projectFindUnique,
@@ -33,7 +33,7 @@ vi.mock("@/lib/prisma", () => ({
 }));
 
 import { POST } from "@/app/api/projects/[id]/generate-tiktok-prices/route";
-import { canAccessProject } from "@/lib/project-context";
+import { ensureProjectAccess } from "@/lib/project-context";
 import { getSessionUser } from "@/lib/session";
 import { TIKTOK_POLICY_VERSION } from "@/lib/tiktok-pricing";
 
@@ -66,7 +66,7 @@ function request(body: Record<string, unknown> = {}) {
 
 beforeEach(() => {
   vi.mocked(getSessionUser).mockReset();
-  vi.mocked(canAccessProject).mockReset();
+  vi.mocked(ensureProjectAccess).mockReset();
   projectFindUnique.mockReset();
   productFindMany.mockReset();
   pricingRunCreate.mockReset();
@@ -93,7 +93,7 @@ describe("POST /api/projects/[id]/generate-tiktok-prices", () => {
 
   it("nega projeto sem acesso antes de criar rodada", async () => {
     vi.mocked(getSessionUser).mockResolvedValue(user as never);
-    vi.mocked(canAccessProject).mockReturnValue(false);
+    vi.mocked(ensureProjectAccess).mockResolvedValue(false);
     projectFindUnique.mockResolvedValue(project);
 
     const response = await POST(request(), {
@@ -106,7 +106,7 @@ describe("POST /api/projects/[id]/generate-tiktok-prices", () => {
 
   it("rejeita parametros financeiros invalidos sem criar rodada", async () => {
     vi.mocked(getSessionUser).mockResolvedValue(user as never);
-    vi.mocked(canAccessProject).mockReturnValue(true);
+    vi.mocked(ensureProjectAccess).mockResolvedValue(true);
     projectFindUnique.mockResolvedValue(project);
 
     const response = await POST(request({
@@ -122,7 +122,7 @@ describe("POST /api/projects/[id]/generate-tiktok-prices", () => {
 
   it("consulta somente pais, registra erro pra produto sem custo e persiste a rodada TikTok", async () => {
     vi.mocked(getSessionUser).mockResolvedValue(user as never);
-    vi.mocked(canAccessProject).mockReturnValue(true);
+    vi.mocked(ensureProjectAccess).mockResolvedValue(true);
     projectFindUnique.mockResolvedValue(project);
     productFindMany.mockResolvedValue([parent, withoutCost]);
     pricingRunCreate.mockResolvedValue({ id: "run1" });
@@ -220,7 +220,7 @@ describe("POST /api/projects/[id]/generate-tiktok-prices", () => {
       .spyOn(console, "error")
       .mockImplementation(() => undefined);
     vi.mocked(getSessionUser).mockResolvedValue(user as never);
-    vi.mocked(canAccessProject).mockReturnValue(true);
+    vi.mocked(ensureProjectAccess).mockResolvedValue(true);
     projectFindUnique.mockResolvedValue(project);
     productFindMany.mockResolvedValue([
       parent,

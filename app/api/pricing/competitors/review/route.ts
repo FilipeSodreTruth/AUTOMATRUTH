@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { canAccessProject } from "@/lib/project-context";
+import { ensureProjectAccess } from "@/lib/project-context";
 import { prisma } from "@/lib/prisma";
 import { getSessionUser, isAdmin } from "@/lib/session";
 
@@ -28,7 +28,7 @@ export async function POST(request: Request) {
     return NextResponse.json({ ok: false, error: "Resultado de precificacao nao encontrado." }, { status: 404 });
   }
   const canReview = result.pricingRun.project
-    ? canAccessProject(user, result.pricingRun.project)
+    ? (await ensureProjectAccess(user, result.pricingRun.project))
     : isAdmin(user) || result.pricingRun.userId === user.id;
   if (!canReview) {
     return NextResponse.json({ ok: false, error: "Resultado de precificacao nao encontrado." }, { status: 404 });

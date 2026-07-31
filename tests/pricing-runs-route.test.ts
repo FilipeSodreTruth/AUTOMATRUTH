@@ -4,7 +4,7 @@ vi.mock("@/lib/session", () => ({
   getSessionUser: vi.fn(),
   isAdmin: vi.fn(() => false)
 }));
-vi.mock("@/lib/project-context", () => ({ canAccessProject: vi.fn() }));
+vi.mock("@/lib/project-context", () => ({ ensureProjectAccess: vi.fn() }));
 
 const { findUnique } = vi.hoisted(() => ({ findUnique: vi.fn() }));
 vi.mock("@/lib/prisma", () => ({
@@ -12,7 +12,7 @@ vi.mock("@/lib/prisma", () => ({
 }));
 
 import { GET } from "@/app/api/pricing/runs/route";
-import { canAccessProject } from "@/lib/project-context";
+import { ensureProjectAccess } from "@/lib/project-context";
 import { getSessionUser, isAdmin } from "@/lib/session";
 
 const usuario = { id: "u1", role: "operador", email: "op@exemplo" };
@@ -28,7 +28,7 @@ beforeEach(() => {
   vi.mocked(getSessionUser).mockReset();
   vi.mocked(isAdmin).mockReset();
   vi.mocked(isAdmin).mockReturnValue(false);
-  vi.mocked(canAccessProject).mockReset();
+  vi.mocked(ensureProjectAccess).mockReset();
   findUnique.mockReset();
 });
 
@@ -52,9 +52,9 @@ describe("GET /api/pricing/runs", () => {
     expect(res.status).toBe(404);
   });
 
-  it("rodada com projeto: usa canAccessProject e nega quando o usuario nao acessa o projeto", async () => {
+  it("rodada com projeto: usa ensureProjectAccess e nega quando o usuario nao acessa o projeto", async () => {
     vi.mocked(getSessionUser).mockResolvedValue(usuario as any);
-    vi.mocked(canAccessProject).mockReturnValue(false);
+    vi.mocked(ensureProjectAccess).mockResolvedValue(false);
     findUnique.mockResolvedValue({
       id: "run1",
       status: "processing",
@@ -69,7 +69,7 @@ describe("GET /api/pricing/runs", () => {
 
     const res = await GET(req("run1"));
 
-    expect(canAccessProject).toHaveBeenCalledWith(usuario, { id: "proj1", ownerId: "outro-usuario" });
+    expect(ensureProjectAccess).toHaveBeenCalledWith(usuario, { id: "proj1", ownerId: "outro-usuario" });
     expect(res.status).toBe(404);
   });
 
@@ -90,7 +90,7 @@ describe("GET /api/pricing/runs", () => {
     const res = await GET(req("run1"));
     const body = await res.json();
 
-    expect(canAccessProject).not.toHaveBeenCalled();
+    expect(ensureProjectAccess).not.toHaveBeenCalled();
     expect(res.status).toBe(200);
     expect(body).toEqual({
       ok: true,
@@ -106,7 +106,7 @@ describe("GET /api/pricing/runs", () => {
 
   it("rodada com projeto acessivel: devolve o progresso completo", async () => {
     vi.mocked(getSessionUser).mockResolvedValue(usuario as any);
-    vi.mocked(canAccessProject).mockReturnValue(true);
+    vi.mocked(ensureProjectAccess).mockResolvedValue(true);
     findUnique.mockResolvedValue({
       id: "run1",
       status: "completed_with_errors",

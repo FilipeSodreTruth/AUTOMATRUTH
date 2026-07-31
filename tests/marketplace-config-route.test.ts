@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("@/lib/session", () => ({ getSessionUser: vi.fn() }));
-vi.mock("@/lib/project-context", () => ({ canAccessProject: vi.fn() }));
+vi.mock("@/lib/project-context", () => ({ ensureProjectAccess: vi.fn() }));
 vi.mock("@/lib/bling-client", () => ({ blingFetch: vi.fn() }));
 
 const {
@@ -46,7 +46,7 @@ import { PUT as putMarketplaceConfig } from "@/app/api/projects/[id]/marketplace
 import { GET as getBlingStores } from "@/app/api/projects/[id]/bling-stores/route";
 import { blingFetch } from "@/lib/bling-client";
 import { listBlingSalesChannels } from "@/lib/bling-product-stores";
-import { canAccessProject } from "@/lib/project-context";
+import { ensureProjectAccess } from "@/lib/project-context";
 import { getSessionUser } from "@/lib/session";
 
 const user = { id: "u1", email: "u@example.com", name: null, role: "operador", theme: null };
@@ -76,10 +76,10 @@ beforeEach(() => {
   transaction.mockReset();
   vi.mocked(blingFetch).mockReset();
   vi.mocked(getSessionUser).mockReset();
-  vi.mocked(canAccessProject).mockReset();
+  vi.mocked(ensureProjectAccess).mockReset();
 
   vi.mocked(getSessionUser).mockResolvedValue(user as never);
-  vi.mocked(canAccessProject).mockReturnValue(true);
+  vi.mocked(ensureProjectAccess).mockResolvedValue(true);
   projectFindUnique.mockResolvedValue(project);
   marketplaceConfigFindMany.mockResolvedValue([]);
   marketplaceConfigFindUnique.mockResolvedValue(null);
@@ -126,7 +126,7 @@ describe("rotas de configuracao por marketplace", () => {
   });
 
   it("retorna 403 quando o usuario nao pode acessar o projeto", async () => {
-    vi.mocked(canAccessProject).mockReturnValue(false);
+    vi.mocked(ensureProjectAccess).mockResolvedValue(false);
 
     const response = await getBlingStores(
       new Request("http://localhost/api/projects/project1/bling-stores"),
