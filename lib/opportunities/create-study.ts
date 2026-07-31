@@ -25,7 +25,17 @@ export async function createOpportunityStudy(
     throw new OpportunityStudyInputError(`O CSV precisa ter pelo menos ${input.targetCount} produtos.`);
   }
 
-  const selected = selectStratifiedSample(products, input.targetCount, input.seed);
+  const uniqueProducts = new Map<string, (typeof products)[number]>();
+  for (const product of products) {
+    if (product.code && !uniqueProducts.has(product.code)) uniqueProducts.set(product.code, product);
+  }
+  if (uniqueProducts.size < input.targetCount) {
+    throw new OpportunityStudyInputError(
+      `O CSV precisa ter pelo menos ${input.targetCount} codigos de produto unicos e preenchidos.`
+    );
+  }
+
+  const selected = selectStratifiedSample([...uniqueProducts.values()], input.targetCount, input.seed);
   const manifest = selected.map(({ code, sampleOrder, stratum, sampleReason }) => ({
     sourceCode: code,
     sampleOrder,
@@ -49,6 +59,8 @@ export async function createOpportunityStudy(
         sampleManifest: JSON.stringify(manifest),
         sourceFileName: input.sourceFileName,
         sourceHash: input.sourceHash,
+        // Compatibilidade com o schema legado: este campo armazena o caminho
+        // opaco no bucket privado, e nunca uma URL publica.
         sourcePdfUrl: input.sourcePdfUrl,
         items: {
           create: selected.map((product) => ({

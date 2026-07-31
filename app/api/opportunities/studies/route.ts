@@ -3,7 +3,11 @@ import { NextResponse } from "next/server";
 import { createOpportunityStudy, OpportunityStudyInputError } from "@/lib/opportunities/create-study";
 import { getCurrentProject } from "@/lib/project-context";
 import { getSessionUser, isAdmin } from "@/lib/session";
-import { deleteImage, uploadObject } from "@/lib/supabase-storage";
+import {
+  deleteObject,
+  OPPORTUNITY_STORAGE_BUCKET,
+  uploadPrivateObject
+} from "@/lib/supabase-storage";
 
 export const dynamic = "force-dynamic";
 
@@ -60,9 +64,14 @@ export async function POST(request: Request) {
   const seed = (typeof seedValue === "string" ? seedValue.trim() : "") || randomUUID();
   const name = (typeof nameValue === "string" ? nameValue.trim() : "") || "Estudo de oportunidades";
 
-  let sourcePdfUrl: string;
+  let sourcePdfPath: string;
   try {
-    ({ publicUrl: sourcePdfUrl } = await uploadObject(storagePath, pdfBytes, PDF_CONTENT_TYPE));
+    ({ path: sourcePdfPath } = await uploadPrivateObject(
+      OPPORTUNITY_STORAGE_BUCKET,
+      storagePath,
+      pdfBytes,
+      PDF_CONTENT_TYPE
+    ));
   } catch {
     return jsonError("Falha ao armazenar o PDF de origem.", 502);
   }
@@ -74,16 +83,17 @@ export async function POST(request: Request) {
       userId: user.id,
       name,
       csvText,
-      sourceFileName: pdf.name,
+      sourceFileName: csv.name,
       sourceHash,
-      sourcePdfUrl,
+      // O nome do campo no schema e legado; o valor e um caminho privado.
+      sourcePdfUrl: sourcePdfPath,
       seed,
       targetCount: 30
     });
     return NextResponse.json({ ok: true, ...study }, { status: 201 });
   } catch (error) {
     try {
-      await deleteImage(storagePath);
+      await deleteObject(storagePath, OPPORTUNITY_STORAGE_BUCKET);
     } catch (cleanupError) {
       console.error("Falha ao limpar PDF apos erro na criacao do estudo.", cleanupError);
     }

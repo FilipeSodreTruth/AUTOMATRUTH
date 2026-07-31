@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const { sourcingBatchCreate, transaction, uploadObject, deleteImage } = vi.hoisted(() => {
+const { sourcingBatchCreate, transaction, uploadPrivateObject, deleteObject } = vi.hoisted(() => {
   const sourcingBatchCreate = vi.fn();
   const transaction = vi.fn(async (operation: (client: unknown) => Promise<unknown>) =>
     operation({ sourcingBatch: { create: sourcingBatchCreate } })
@@ -8,15 +8,19 @@ const { sourcingBatchCreate, transaction, uploadObject, deleteImage } = vi.hoist
   return {
     sourcingBatchCreate,
     transaction,
-    uploadObject: vi.fn(),
-    deleteImage: vi.fn()
+    uploadPrivateObject: vi.fn(),
+    deleteObject: vi.fn()
   };
 });
 
 vi.mock("@/lib/session", () => ({ getSessionUser: vi.fn(), isAdmin: vi.fn() }));
 vi.mock("@/lib/project-context", () => ({ getCurrentProject: vi.fn() }));
 vi.mock("@/lib/prisma", () => ({ prisma: { $transaction: transaction } }));
-vi.mock("@/lib/supabase-storage", () => ({ uploadObject, deleteImage }));
+vi.mock("@/lib/supabase-storage", () => ({
+  OPPORTUNITY_STORAGE_BUCKET: "opportunity-catalogs",
+  uploadPrivateObject,
+  deleteObject
+}));
 
 import { POST } from "@/app/api/opportunities/studies/route";
 import { getCurrentProject } from "@/lib/project-context";
@@ -37,6 +41,15 @@ const catalogText = [
     return `COD-${String(number).padStart(3, "0")},Produto ${number},${brand},${segment},${type},Malha,P|M,Preto,${number}.jpg,${number},Nota ${number}`;
   })
 ].join("\n");
+
+function catalogWithCodes(codes: string[]) {
+  return [
+    "Codigo,Nome,Marca,Segmento,Tipo,Tecido / Linha,Tamanhos,Cores,Referencia da Foto,Pagina do PDF,Observacoes",
+    ...codes.map((code, index) =>
+      `${code},Produto ${index + 1},Marca A,Adulto,Camiseta,Malha,P|M,Preto,${index + 1}.jpg,${index + 1},Nota`
+    )
+  ].join("\n");
+}
 
 type RequestOptions = {
   targetCount?: string | number | null;
@@ -71,13 +84,13 @@ beforeEach(() => {
   vi.mocked(getCurrentProject).mockReset();
   sourcingBatchCreate.mockReset();
   transaction.mockClear();
-  uploadObject.mockReset();
-  deleteImage.mockReset();
+  uploadPrivateObject.mockReset();
+  deleteObject.mockReset();
 
   vi.mocked(getSessionUser).mockResolvedValue(admin as never);
   vi.mocked(isAdmin).mockImplementation((user) => user?.role === "admin");
   vi.mocked(getCurrentProject).mockResolvedValue(project as never);
-  uploadObject.mockResolvedValue({ path: "ignored", publicUrl: "https://storage.example/source.pdf" });
+  uploadPrivateObject.mockImplementation(async (_bucket: string, path: string) => ({ path }));
   sourcingBatchCreate.mockImplementation(async ({ data }: { data: { id: string } }) => ({ id: data.id }));
 });
 
@@ -89,7 +102,7 @@ describe("POST /api/opportunities/studies", () => {
 
     expect(response.status).toBe(401);
     expect(await response.json()).toEqual({ ok: false, error: "Nao autenticado." });
-    expect(uploadObject).not.toHaveBeenCalled();
+    expect(uploadPrivateObject).not.toHaveBeenCalled();
     expect(transaction).not.toHaveBeenCalled();
   });
 
@@ -100,7 +113,7 @@ describe("POST /api/opportunities/studies", () => {
 
     expect(response.status).toBe(403);
     expect(await response.json()).toEqual({ ok: false, error: "Apenas administradores podem criar estudos." });
-    expect(uploadObject).not.toHaveBeenCalled();
+    expect(uploadPrivateObject).not.toHaveBeenCalled();
     expect(transaction).not.toHaveBeenCalled();
   });
 
@@ -111,7 +124,7 @@ describe("POST /api/opportunities/studies", () => {
 
     expect(response.status).toBe(400);
     expect(await response.json()).toEqual({ ok: false, error: "Selecione um projeto." });
-    expect(uploadObject).not.toHaveBeenCalled();
+    expect(uploadPrivateObject).not.toHaveBeenCalled();
     expect(transaction).not.toHaveBeenCalled();
   });
 
@@ -128,7 +141,7 @@ describe("POST /api/opportunities/studies", () => {
 
     expect(response.status).toBe(400);
     expect(await response.json()).toMatchObject({ ok: false, error: expect.any(String) });
-    expect(uploadObject).not.toHaveBeenCalled();
+    expect(uploadPrivateObject).not.toHaveBeenCalled();
     expect(transaction).not.toHaveBeenCalled();
   });
 
@@ -139,7 +152,7 @@ describe("POST /api/opportunities/studies", () => {
 
     expect(response.status).toBe(400);
     expect(await response.json()).toEqual({ ok: false, error: "O arquivo PDF deve usar application/pdf." });
-    expect(uploadObject).not.toHaveBeenCalled();
+    expect(uploadPrivateObject).not.toHaveBeenCalled();
     expect(transaction).not.toHaveBeenCalled();
   });
 
@@ -150,7 +163,7 @@ describe("POST /api/opportunities/studies", () => {
 
     expect(response.status).toBe(400);
     expect(await response.json()).toEqual({ ok: false, error: "O arquivo PDF esta vazio." });
-    expect(uploadObject).not.toHaveBeenCalled();
+    expect(uploadPrivateObject).not.toHaveBeenCalled();
     expect(transaction).not.toHaveBeenCalled();
   });
 
@@ -161,7 +174,7 @@ describe("POST /api/opportunities/studies", () => {
 
     expect(response.status).toBe(400);
     expect(await response.json()).toEqual({ ok: false, error: "O arquivo enviado nao possui cabecalho PDF valido." });
-    expect(uploadObject).not.toHaveBeenCalled();
+    expect(uploadPrivateObject).not.toHaveBeenCalled();
     expect(transaction).not.toHaveBeenCalled();
   });
 
@@ -172,7 +185,8 @@ describe("POST /api/opportunities/studies", () => {
     }));
 
     expect(response.status).toBe(201);
-    expect(uploadObject).toHaveBeenCalledWith(
+    expect(uploadPrivateObject).toHaveBeenCalledWith(
+      "opportunity-catalogs",
       expect.stringMatching(/^opportunities\/project-1\/.+\/source\.pdf$/),
       expect.objectContaining({ byteLength: PDF_MAX_BYTES }),
       "application/pdf"
@@ -187,8 +201,28 @@ describe("POST /api/opportunities/studies", () => {
 
     expect(response.status).toBe(413);
     expect(await response.json()).toEqual({ ok: false, error: "O arquivo PDF excede o limite de 50 MiB." });
-    expect(uploadObject).not.toHaveBeenCalled();
+    expect(uploadPrivateObject).not.toHaveBeenCalled();
     expect(transaction).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["codigo em branco", [...Array.from({ length: 29 }, (_, index) => `COD-${index + 1}`), ""]],
+    ["codigo duplicado", [...Array.from({ length: 29 }, (_, index) => `COD-${index + 1}`), "COD-1"]]
+  ])("recusa catalogo sem 30 codigos unicos e preenchidos: %s", async (_label, codes) => {
+    const response = await POST(requestWithCatalog({
+      csv: new Blob([catalogWithCodes(codes)], { type: "text/csv" })
+    }));
+
+    expect(response.status).toBe(400);
+    expect(await response.json()).toEqual({
+      ok: false,
+      error: "O CSV precisa ter pelo menos 30 codigos de produto unicos e preenchidos."
+    });
+    expect(transaction).not.toHaveBeenCalled();
+    expect(deleteObject).toHaveBeenCalledWith(
+      uploadPrivateObject.mock.calls[0][1],
+      "opportunity-catalogs"
+    );
   });
 
   it("cria exatamente 30 itens sem score e persiste hash, seed e manifesto ordenado", async () => {
@@ -200,8 +234,9 @@ describe("POST /api/opportunities/studies", () => {
     expect(body.selectedCodes).toHaveLength(30);
     expect(new Set(body.selectedCodes)).toHaveLength(30);
 
-    expect(uploadObject).toHaveBeenCalledTimes(1);
-    const [storagePath, pdfBytes, contentType] = uploadObject.mock.calls[0];
+    expect(uploadPrivateObject).toHaveBeenCalledTimes(1);
+    const [bucket, storagePath, pdfBytes, contentType] = uploadPrivateObject.mock.calls[0];
+    expect(bucket).toBe("opportunity-catalogs");
     expect(storagePath).toBe(`opportunities/project-1/${body.batchId}/source.pdf`);
     expect(pdfBytes).toBeInstanceOf(Uint8Array);
     expect(contentType).toBe("application/pdf");
@@ -221,9 +256,9 @@ describe("POST /api/opportunities/studies", () => {
         targetCount: 30,
         sampleSeed: "seed-1",
         sampleStrategy: "stratified_brand_segment_v1",
-        sourceFileName: "catalogo.pdf",
+        sourceFileName: "catalogo.csv",
         sourceHash: "b3eb72804e15d22b7d2f2c9ec11627a534fa58210aa116306fafb035fde5ee84",
-        sourcePdfUrl: "https://storage.example/source.pdf"
+        sourcePdfUrl: storagePath
       }
     });
     expect(createInput.data.items.create).toHaveLength(30);
@@ -269,14 +304,14 @@ describe("POST /api/opportunities/studies", () => {
   });
 
   it("nao cria estudo quando o upload falha", async () => {
-    uploadObject.mockRejectedValueOnce(new Error("Storage indisponivel"));
+    uploadPrivateObject.mockRejectedValueOnce(new Error("Storage indisponivel"));
 
     const response = await POST(requestWithCatalog());
 
     expect(response.status).toBe(502);
     expect(await response.json()).toEqual({ ok: false, error: "Falha ao armazenar o PDF de origem." });
     expect(transaction).not.toHaveBeenCalled();
-    expect(deleteImage).not.toHaveBeenCalled();
+    expect(deleteObject).not.toHaveBeenCalled();
   });
 
   it("limpa o PDF em best-effort quando a transacao falha sem deixar estudo parcial", async () => {
@@ -286,22 +321,32 @@ describe("POST /api/opportunities/studies", () => {
 
     expect(response.status).toBe(500);
     expect(await response.json()).toEqual({ ok: false, error: "Falha ao criar o estudo." });
-    expect(uploadObject).toHaveBeenCalledTimes(1);
-    expect(deleteImage).toHaveBeenCalledWith(uploadObject.mock.calls[0][0]);
+    expect(uploadPrivateObject).toHaveBeenCalledTimes(1);
+    expect(deleteObject).toHaveBeenCalledWith(
+      uploadPrivateObject.mock.calls[0][1],
+      "opportunity-catalogs"
+    );
     expect(sourcingBatchCreate).not.toHaveBeenCalled();
   });
 
   it("preserva a resposta da falha de banco quando a limpeza best-effort tambem falha", async () => {
     const consoleError = vi.spyOn(console, "error").mockImplementation(() => undefined);
     transaction.mockRejectedValueOnce(new Error("database offline"));
-    deleteImage.mockRejectedValueOnce(new Error("cleanup offline"));
+    deleteObject.mockRejectedValueOnce(new Error("cleanup offline"));
 
     try {
       const response = await POST(requestWithCatalog());
 
       expect(response.status).toBe(500);
       expect(await response.json()).toEqual({ ok: false, error: "Falha ao criar o estudo." });
-      expect(deleteImage).toHaveBeenCalledWith(uploadObject.mock.calls[0][0]);
+      expect(deleteObject).toHaveBeenCalledWith(
+        uploadPrivateObject.mock.calls[0][1],
+        "opportunity-catalogs"
+      );
+      expect(consoleError).toHaveBeenCalledWith(
+        "Falha ao limpar PDF apos erro na criacao do estudo.",
+        expect.objectContaining({ message: "cleanup offline" })
+      );
     } finally {
       consoleError.mockRestore();
     }
