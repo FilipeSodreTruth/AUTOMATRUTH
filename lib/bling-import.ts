@@ -79,6 +79,11 @@ export interface BlingProductDetail {
   // (~10 dias) - NUNCA persistir direto, sempre baixar e re-hospedar no
   // nosso Storage (ver rehostReviewImage).
   midia?: { imagens?: { internas?: { link?: string }[] } };
+  // Confirmar contra uma resposta real do GET /produtos/{id} antes de subir
+  // pra producao - o(s) nome(s) exato(s) de campo pode divergir do
+  // documentado (ver Step 3 do plano).
+  descricaoCurta?: string;
+  descricaoComplementar?: string;
 }
 
 // So o detalhe (GET /produtos/{id}) traz precoCusto e variacoes - a listagem
@@ -125,6 +130,9 @@ export interface MappedProduct {
   // na tela de precificacao (variacoes nao aparecem la, entao nao tem pq
   // buscar foto delas).
   imageLink?: string;
+  // Idem foto: so o produto pai/simples. A tela de precificacao le esta
+  // chave dentro de rawSpreadsheetData (ver mergeBlingDescriptionIntoRawSpreadsheetData).
+  description?: string;
   variations: MappedVariation[];
 }
 
@@ -140,6 +148,15 @@ function numOrUndefined(value: unknown): number | undefined {
 function parentImageLink(midia?: BlingProductDetail["midia"]): string | undefined {
   const link = midia?.imagens?.internas?.[0]?.link;
   return typeof link === "string" && link.trim() ? link.trim() : undefined;
+}
+
+// Prefere descricaoComplementar (texto mais completo) sobre descricaoCurta
+// quando os dois vierem preenchidos.
+export function extractBlingDescription(detail: BlingProductDetail): string | undefined {
+  const complementar = detail.descricaoComplementar?.trim();
+  if (complementar) return complementar;
+  const curta = detail.descricaoCurta?.trim();
+  return curta || undefined;
 }
 
 function readCostSource(input: {
@@ -180,6 +197,7 @@ export function mapBlingProductToReview(detail: BlingProductDetail): MappedProdu
     altura: numOrUndefined(detail.dimensoes?.altura),
     profundidade: numOrUndefined(detail.dimensoes?.profundidade),
     imageLink: parentImageLink(detail.midia),
+    description: extractBlingDescription(detail),
     variations: (detail.variacoes || []).map((v) => {
       const variationCost = readCostSource(v);
       return {
@@ -239,6 +257,30 @@ interface RawSheetFields {
   largura?: number;
   altura?: number;
   profundidade?: number;
+  description?: string;
+}
+
+const DESCRIPTION_KEYS = [
+  "Principais informações do produto",
+  "Principais informacoes do produto"
+] as const;
+
+function hasDescriptionValue(data: Record<string, unknown>): boolean {
+  return DESCRIPTION_KEYS.some((key) => typeof data[key] === "string" && (data[key] as string).trim());
+}
+
+// So grava se a coluna estiver vazia - nunca sobrescreve descricao ja
+// escrita manualmente ou gerada por IA. Exportada para reuso pelo script
+// de backfill (scripts/backfill-bling-reference-photos-and-descriptions.ts).
+export function mergeBlingDescriptionIntoRawSpreadsheetData(
+  existingRaw: string | null,
+  description: string | undefined
+): string | null {
+  if (!description) return existingRaw;
+  const data = fromJsonString<Record<string, unknown>>(existingRaw, {});
+  if (hasDescriptionValue(data)) return existingRaw;
+  data["Principais informações do produto"] = description;
+  return toJsonString(data);
 }
 
 function rawSheetPatch(fields: RawSheetFields): Record<string, unknown> {
@@ -258,6 +300,9 @@ function mergeIntoRawSpreadsheetData(existingRaw: string | null, fields: RawShee
   const data = fromJsonString<Record<string, unknown>>(existingRaw, {});
   if (fields.costProvided && fields.cost === null) delete data.Custo;
   Object.assign(data, rawSheetPatch(fields));
+  if (fields.description && !hasDescriptionValue(data)) {
+    data["Principais informações do produto"] = fields.description;
+  }
   return Object.keys(data).length ? toJsonString(data) : null;
 }
 
@@ -290,6 +335,7 @@ interface UpsertInput {
   largura?: number;
   altura?: number;
   profundidade?: number;
+  description?: string;
   // "parent" | "simple" | "variation" - sempre explicito. NUNCA deixar
   // null/ausente: getProductQueue e a pagina de produto filtram por
   // `relationType: { not: "variation" }`, e no Postgres essa comparacao
@@ -324,7 +370,8 @@ async function upsertOne(projectId: string, blingProductId: string, data: Upsert
     pesoBruto: data.pesoBruto,
     largura: data.largura,
     altura: data.altura,
-    profundidade: data.profundidade
+    profundidade: data.profundidade,
+    description: data.description
   };
 
   if (existing) {
@@ -365,6 +412,9 @@ async function upsertOne(projectId: string, blingProductId: string, data: Upsert
   }
 
   const createPatch = rawSheetPatch(sheetFields);
+  if (sheetFields.description) {
+    createPatch["Principais informações do produto"] = sheetFields.description;
+  }
   const created = await prisma.productReview.create({
     data: {
       ...shared,

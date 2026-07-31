@@ -243,6 +243,22 @@ describe("mapBlingProductToReview", () => {
     });
     expect(withVariation.variations[0]).not.toHaveProperty("imageLink");
   });
+
+  it("descricao: prefere descricaoComplementar sobre descricaoCurta quando os dois vem preenchidos", () => {
+    const mapped = mapBlingProductToReview({
+      id: 1,
+      codigo: "X",
+      nome: "Produto",
+      descricaoCurta: "curta",
+      descricaoComplementar: "completa"
+    });
+    expect(mapped.description).toBe("completa");
+  });
+
+  it("descricao: sem nenhum campo de descricao mapeia undefined", () => {
+    const mapped = mapBlingProductToReview({ id: 1, codigo: "X", nome: "Produto" });
+    expect(mapped.description).toBeUndefined();
+  });
 });
 
 describe("importBlingProducts", () => {
@@ -528,6 +544,75 @@ describe("importBlingProducts", () => {
 
     const parsed = JSON.parse(update.mock.calls[0][0].data.rawSpreadsheetData);
     expect(parsed).toMatchObject({ Outro: "valor", PesoLiquido: 1.2, Largura: 5 });
+  });
+
+  it("grava a descricao do Bling na coluna Principais informacoes do produto (create)", async () => {
+    blingFetch
+      .mockResolvedValueOnce({ ok: true, status: 200, body: { data: [{ id: 1, codigo: "NOVO", nome: "Novo" }] } })
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        body: { data: { id: 1, codigo: "NOVO", nome: "Novo", descricaoComplementar: "Descricao completa do Bling" } }
+      });
+    findFirst.mockResolvedValueOnce(null);
+    create.mockResolvedValue({});
+
+    await importBlingProducts("proj1");
+
+    expect(JSON.parse(create.mock.calls[0][0].data.rawSpreadsheetData)).toMatchObject({
+      "Principais informações do produto": "Descricao completa do Bling"
+    });
+  });
+
+  it("update: preenche a descricao quando a coluna ainda esta vazia", async () => {
+    blingFetch
+      .mockResolvedValueOnce({ ok: true, status: 200, body: { data: [{ id: 1, codigo: "SKU1", nome: "Existente" }] } })
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        body: { data: { id: 1, codigo: "SKU1", nome: "Existente", descricaoCurta: "Descricao curta do Bling" } }
+      });
+    findFirst.mockResolvedValueOnce({ id: "pr1", sku: "SKU1", blingProductId: "1", rawSpreadsheetData: JSON.stringify({ Outro: "valor" }) });
+    freshProductFindUnique.mockResolvedValueOnce({
+      id: "pr1",
+      cost: 33,
+      rawSpreadsheetData: JSON.stringify({ Outro: "valor" }),
+      aiReferenceImages: null
+    });
+    update.mockResolvedValue({});
+
+    await importBlingProducts("proj1");
+
+    const parsed = JSON.parse(update.mock.calls[0][0].data.rawSpreadsheetData);
+    expect(parsed).toMatchObject({ Outro: "valor", "Principais informações do produto": "Descricao curta do Bling" });
+  });
+
+  it("update: nunca sobrescreve descricao ja preenchida na planilha", async () => {
+    blingFetch
+      .mockResolvedValueOnce({ ok: true, status: 200, body: { data: [{ id: 1, codigo: "SKU1", nome: "Existente" }] } })
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        body: { data: { id: 1, codigo: "SKU1", nome: "Existente", descricaoComplementar: "Descricao nova do Bling" } }
+      });
+    findFirst.mockResolvedValueOnce({
+      id: "pr1",
+      sku: "SKU1",
+      blingProductId: "1",
+      rawSpreadsheetData: JSON.stringify({ "Principais informações do produto": "Descricao ja escrita pelo usuario" })
+    });
+    freshProductFindUnique.mockResolvedValueOnce({
+      id: "pr1",
+      cost: 33,
+      rawSpreadsheetData: JSON.stringify({ "Principais informações do produto": "Descricao ja escrita pelo usuario" }),
+      aiReferenceImages: null
+    });
+    update.mockResolvedValue({});
+
+    await importBlingProducts("proj1");
+
+    const parsed = JSON.parse(update.mock.calls[0][0].data.rawSpreadsheetData);
+    expect(parsed).toMatchObject({ "Principais informações do produto": "Descricao ja escrita pelo usuario" });
   });
 
   it("casa por SKU quando ainda nao ha blingProductId gravado (produto veio de planilha)", async () => {
