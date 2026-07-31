@@ -1,0 +1,107 @@
+import { describe, it, expect, vi, beforeEach } from "vitest";
+import { NextResponse } from "next/server";
+
+// Fotos proprias (ownImages) e fotos extras (ProductImage "extra-N" ja approved)
+// tambem FINALIZAM o produto - logo as duas rotas precisam do gate de estado
+// (antes da escrita) e do debito de cadastro (depois da escrita).
+const { productFindUnique, productUpdate, projectFindUnique, imageFindMany, imageCreate } = vi.hoisted(() => ({
+  productFindUnique: vi.fn(),
+  productUpdate: vi.fn(),
+  projectFindUnique: vi.fn(),
+  imageFindMany: vi.fn(),
+  imageCreate: vi.fn(),
+}));
+vi.mock("@/lib/prisma", () => ({
+  prisma: {
+    productReview: { findUnique: productFindUnique, update: productUpdate },
+    project: { findUnique: projectFindUnique },
+    productImage: { findMany: imageFindMany, create: imageCreate },
+  },
+}));
+vi.mock("@/lib/session", () => ({ getSessionUser: vi.fn() }));
+vi.mock("@/lib/project-context", () => ({ ensureProjectAccess: vi.fn() }));
+vi.mock("@/lib/supabase-storage", () => ({ uploadImage: vi.fn() }));
+vi.mock("@/lib/image-rehost", () => ({
+  fetchImageBytes: vi.fn(),
+  normalizeImageUrl: (u: string) => u,
+}));
+vi.mock("@/lib/client-gate", () => ({ gateProjectMutation: vi.fn() }));
+vi.mock("@/lib/client-consume", () => ({ maybeConsumeCredit: vi.fn() }));
+
+import { POST as ownImagesPOST } from "@/app/api/products/[id]/own-images/route";
+import { POST as extraImagesPOST } from "@/app/api/products/[id]/extra-images/route";
+import { getSessionUser } from "@/lib/session";
+import { ensureProjectAccess } from "@/lib/project-context";
+import { fetchImageBytes } from "@/lib/image-rehost";
+import { gateProjectMutation } from "@/lib/client-gate";
+import { maybeConsumeCredit } from "@/lib/client-consume";
+
+const params = { params: Promise.resolve({ id: "p1" }) };
+const jsonRequest = (url: string) =>
+  new Request("http://localhost/api", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ url }),
+  });
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  vi.mocked(getSessionUser).mockResolvedValue({ id: "u1", email: "cliente@x.com", role: "cliente" } as never);
+  productFindUnique.mockResolvedValue({ id: "p1", projectId: "proj1", ownImages: null });
+  productUpdate.mockResolvedValue({ id: "p1" });
+  projectFindUnique.mockResolvedValue({ ownerId: "u1" });
+  imageFindMany.mockResolvedValue([]);
+  imageCreate.mockResolvedValue({ id: "img1" });
+  vi.mocked(ensureProjectAccess).mockResolvedValue(true);
+  vi.mocked(fetchImageBytes).mockResolvedValue(null);
+  vi.mocked(gateProjectMutation).mockResolvedValue(null);
+  vi.mocked(maybeConsumeCredit).mockResolvedValue({ consumed: true });
+});
+
+describe("POST /api/products/[id]/own-images", () => {
+  it("conta cliente fora de ativa: devolve o 403 do gate sem escrever nem debitar", async () => {
+    vi.mocked(gateProjectMutation).mockResolvedValue(
+      NextResponse.json({ ok: false, error: "Plano encerrado." }, { status: 403 })
+    );
+    const res = await ownImagesPOST(jsonRequest("https://cdn/x.png"), params);
+    expect(res.status).toBe(403);
+    expect(productUpdate).not.toHaveBeenCalled();
+    expect(maybeConsumeCredit).not.toHaveBeenCalled();
+  });
+
+  it("salva a foto e debita o cadastro DEPOIS da escrita", async () => {
+    const res = await ownImagesPOST(jsonRequest("https://cdn/x.png"), params);
+    expect(res.status).toBe(200);
+    expect(gateProjectMutation).toHaveBeenCalledWith("proj1");
+    expect(maybeConsumeCredit).toHaveBeenCalledWith("p1", "cliente@x.com");
+    // ordem: gate -> update -> consumo
+    expect(vi.mocked(gateProjectMutation).mock.invocationCallOrder[0]).toBeLessThan(
+      productUpdate.mock.invocationCallOrder[0]
+    );
+    expect(productUpdate.mock.invocationCallOrder[0]).toBeLessThan(
+      vi.mocked(maybeConsumeCredit).mock.invocationCallOrder[0]
+    );
+  });
+});
+
+describe("POST /api/products/[id]/extra-images", () => {
+  it("conta cliente fora de ativa: devolve o 403 do gate sem criar imagem nem debitar", async () => {
+    vi.mocked(gateProjectMutation).mockResolvedValue(
+      NextResponse.json({ ok: false, error: "Plano encerrado." }, { status: 403 })
+    );
+    const res = await extraImagesPOST(jsonRequest("https://cdn/x.png"), params);
+    expect(res.status).toBe(403);
+    expect(imageCreate).not.toHaveBeenCalled();
+    expect(maybeConsumeCredit).not.toHaveBeenCalled();
+  });
+
+  it("cria a foto extra aprovada e debita o cadastro DEPOIS da escrita", async () => {
+    const res = await extraImagesPOST(jsonRequest("https://cdn/x.png"), params);
+    expect(res.status).toBe(200);
+    expect(gateProjectMutation).toHaveBeenCalledWith("proj1");
+    expect(maybeConsumeCredit).toHaveBeenCalledWith("p1", "cliente@x.com");
+    expect(imageCreate.mock.invocationCallOrder[0]).toBeLessThan(
+      vi.mocked(maybeConsumeCredit).mock.invocationCallOrder[0]
+    );
+  });
+});

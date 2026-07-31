@@ -55,6 +55,29 @@ describe("maybeConsumeCredit", () => {
     expect(create).toHaveBeenCalledTimes(1);
   });
 
+  // Ordem real das rotas own-images/extra-images: a copy e aprovada ANTES
+  // (nao consome, faltam fotos) e as fotos entram DEPOIS - e o consumo tem que
+  // acontecer na segunda chamada, feita pela rota de fotos.
+  it("copy aprovada antes, fotos proprias depois: consome na chamada das fotos", async () => {
+    findUnique.mockResolvedValueOnce(produto({ images: [], ownImages: null }));
+    expect(await maybeConsumeCredit("p1", "c@x.com")).toEqual({ consumed: false });
+    expect(create).not.toHaveBeenCalled();
+
+    findUnique.mockResolvedValueOnce(produto({ images: [], ownImages: JSON.stringify(["a", "b", "c", "d"]) }));
+    create.mockResolvedValue({ id: "c3" });
+    expect(await maybeConsumeCredit("p1", "c@x.com")).toEqual({ consumed: true });
+    expect(create).toHaveBeenCalledTimes(1);
+  });
+
+  it("copy aprovada antes, 4 fotos extras aprovadas depois: consome", async () => {
+    findUnique.mockResolvedValue(produto({
+      images: ["extra-1", "extra-2", "extra-3", "extra-4"].map((s) => foto(s)),
+    }));
+    create.mockResolvedValue({ id: "c4" });
+    expect(await maybeConsumeCredit("p1", "c@x.com")).toEqual({ consumed: true });
+    expect(create).toHaveBeenCalledTimes(1);
+  });
+
   it("ja consumido (P2002): retorna consumed false sem lancar", async () => {
     findUnique.mockResolvedValue(produto());
     create.mockRejectedValue({ code: "P2002" });

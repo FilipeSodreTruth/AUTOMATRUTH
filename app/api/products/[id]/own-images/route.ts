@@ -5,6 +5,8 @@ import { prisma } from "@/lib/prisma";
 import { getSessionUser } from "@/lib/session";
 import { uploadImage } from "@/lib/supabase-storage";
 import { fetchImageBytes, normalizeImageUrl } from "@/lib/image-rehost";
+import { gateProjectMutation } from "@/lib/client-gate";
+import { maybeConsumeCredit } from "@/lib/client-consume";
 
 async function ensureAccess(productId: string) {
   const user = await getSessionUser();
@@ -17,7 +19,7 @@ async function ensureAccess(productId: string) {
       return { error: NextResponse.json({ ok: false, error: "Sem acesso a este produto." }, { status: 403 }) };
     }
   }
-  return { product };
+  return { product, user };
 }
 
 const EXT_BY_TYPE: Record<string, string> = { "image/png": "png", "image/jpeg": "jpg", "image/webp": "webp", "image/gif": "gif" };
@@ -31,6 +33,10 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
   const { id } = await context.params;
   const access = await ensureAccess(id);
   if (access.error) return access.error;
+  // 4+ fotos proprias FINALIZAM o produto (mesma regra do relatorio): conta
+  // cliente fora de "ativa" nao pode subir foto propria.
+  const gate = await gateProjectMutation(access.product!.projectId);
+  if (gate) return gate;
   const projectId = access.product!.projectId || "sem-projeto";
   const images = current(access.product!);
 
@@ -65,6 +71,8 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
 
     // Subir fotos proprias garante o modo "minhas fotos" ligado (robo pula).
     await prisma.productReview.update({ where: { id }, data: { ownImages: toJsonString(images), useOwnImages: true } });
+    // Conta cliente: se estas fotos FINALIZARAM o produto, debita 1 cadastro (idempotente).
+    await maybeConsumeCredit(id, access.user?.email ?? null);
     return NextResponse.json({ ok: true, images });
   } catch (error) {
     return NextResponse.json({ ok: false, error: error instanceof Error ? error.message : "Falha ao salvar as fotos." }, { status: 500 });
