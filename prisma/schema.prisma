@@ -13,7 +13,9 @@ model User {
   email         String        @unique
   name          String?
   passwordHash  String
-  role          String        @default("operador") // admin | operador
+  role          String        @default("operador") // admin | operador | cliente
+  clientAccountId String?
+  clientAccount   ClientAccount? @relation(fields: [clientAccountId], references: [id], onDelete: SetNull)
   theme         String?       // preferencia de tema: "dark" | "light" | null
   createdAt     DateTime      @default(now())
   projects      Project[]
@@ -36,6 +38,52 @@ model Team {
   createdAt  DateTime @default(now())
   updatedAt  DateTime @updatedAt
   members    User[]
+}
+
+// Conta comercial de CLIENTE (empresa). Varios logins (User.role "cliente")
+// dividem o MESMO pacote de cadastros. Saldo, validade e estado NUNCA sao
+// armazenados - sao derivados dos ledgers (lib/client-credits.ts).
+model ClientAccount {
+  id          String        @id @default(cuid())
+  name        String
+  notes       String?
+  suspendedAt DateTime?     // bloqueio manual do admin (independe de saldo/prazo)
+  createdAt   DateTime      @default(now())
+  updatedAt   DateTime      @updatedAt
+  users       User[]
+  grants      CreditGrant[]
+}
+
+// Ledger APPEND-ONLY de vendas/renovacoes de pacote. Renovar = inserir linha.
+model CreditGrant {
+  id              String        @id @default(cuid())
+  clientAccountId String
+  credits         Int           // qtd de cadastros vendidos
+  accessDays      Int           // prazo de acesso a partir DESTE grant
+  amountBrl       Float?        // valor cobrado (relatorio de receita/margem)
+  grantedByEmail  String
+  note            String?
+  createdAt       DateTime      @default(now())
+  clientAccount   ClientAccount @relation(fields: [clientAccountId], references: [id], onDelete: Cascade)
+
+  @@index([clientAccountId, createdAt])
+}
+
+// Ledger APPEND-ONLY de consumo: 1 linha por produto FINALIZADO (copy aprovada
+// + 4 fotos). SEM FK de produto/projeto (como PaidImageLog): a contabilidade
+// sobrevive se produto/projeto/usuario forem apagados. productReviewId @unique
+// = idempotencia (reaprovar nao debita 2x).
+model CreditConsumption {
+  id              String   @id @default(cuid())
+  clientAccountId String
+  productReviewId String   @unique
+  productName     String?
+  projectId       String?
+  projectName     String?
+  userEmail       String?  // quem completou a aprovacao
+  createdAt       DateTime @default(now())
+
+  @@index([clientAccountId, createdAt])
 }
 
 model Project {
