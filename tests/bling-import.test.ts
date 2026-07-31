@@ -823,3 +823,81 @@ describe("importBlingProducts", () => {
     consoleError.mockRestore();
   });
 });
+
+// Teto de cadastros (conta cliente): o catalogo do Bling pode ser muito maior
+// que o plano - o loop tem que parar no teto e dizer quantos ficaram de fora.
+describe("importBlingProducts com maxNewProducts (conta cliente)", () => {
+  const listaDeTres = () => {
+    blingFetch.mockResolvedValueOnce({
+      ok: true,
+      status: 200,
+      body: { data: [{ id: 1, codigo: "A" }, { id: 2, codigo: "B" }, { id: 3, codigo: "C" }] }
+    });
+    for (const id of [1, 2, 3]) {
+      blingFetch.mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        body: { data: { id, codigo: String.fromCharCode(64 + id), nome: `Produto ${id}` } }
+      });
+    }
+  };
+
+  it("para no teto e reporta quantos ficaram de fora", async () => {
+    listaDeTres();
+    findFirst.mockResolvedValue(null);
+    create.mockResolvedValue({ id: "novo" });
+
+    const summary = await importBlingProducts("proj1", { maxNewProducts: 2 });
+
+    expect(summary.created).toBe(2);
+    expect(summary.notImported).toBe(1);
+    expect(summary.limitMessage).toMatch(/1 produto/);
+    expect(create).toHaveBeenCalledTimes(2);
+  });
+
+  it("teto maior que o catalogo: importa tudo, sem aviso", async () => {
+    listaDeTres();
+    findFirst.mockResolvedValue(null);
+    create.mockResolvedValue({ id: "novo" });
+
+    const summary = await importBlingProducts("proj1", { maxNewProducts: 10 });
+
+    expect(summary.created).toBe(3);
+    expect(summary.notImported).toBe(0);
+    expect(summary.limitMessage).toBeUndefined();
+  });
+
+  it("teto zero: nao importa nada e reporta o catalogo inteiro de fora", async () => {
+    listaDeTres();
+    findFirst.mockResolvedValue(null);
+
+    const summary = await importBlingProducts("proj1", { maxNewProducts: 0 });
+
+    expect(summary.created).toBe(0);
+    expect(summary.notImported).toBe(3);
+    expect(create).not.toHaveBeenCalled();
+  });
+
+  it("produto ja existente (update) nao gasta o teto", async () => {
+    listaDeTres();
+    findFirst.mockResolvedValue({ id: "pr1", sku: "A", blingProductId: "1", cost: null, rawSpreadsheetData: null });
+    update.mockResolvedValue({});
+
+    const summary = await importBlingProducts("proj1", { maxNewProducts: 1 });
+
+    expect(summary.created).toBe(0);
+    expect(summary.updated).toBe(3);
+    expect(summary.notImported).toBe(0);
+  });
+
+  it("projeto interno (sem teto): importa o catalogo inteiro", async () => {
+    listaDeTres();
+    findFirst.mockResolvedValue(null);
+    create.mockResolvedValue({ id: "novo" });
+
+    const summary = await importBlingProducts("proj1");
+
+    expect(summary.created).toBe(3);
+    expect(summary.notImported).toBe(0);
+  });
+});

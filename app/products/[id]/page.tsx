@@ -3,7 +3,7 @@ import { ChevronLeft, ChevronRight } from "lucide-react";
 import { AppShell } from "@/components/AppShell";
 import { CaptureRefresh } from "@/components/CaptureRefresh";
 import { Chip, Panel } from "@/components/hud";
-import { canAccessProject } from "@/lib/project-context";
+import { ensureProjectAccess } from "@/lib/project-context";
 import { productStatusTone } from "@/lib/hud";
 import { getSessionUser } from "@/lib/session";
 import { HelpLink } from "@/components/HelpLink";
@@ -47,7 +47,7 @@ export default async function ProductReviewPage({ params }: { params: Promise<{ 
   if (!user) redirect("/login");
   if (product.projectId) {
     const productProject = await prisma.project.findUnique({ where: { id: product.projectId } });
-    if (productProject && !canAccessProject(user, productProject)) notFound();
+    if (productProject && !(await ensureProjectAccess(user, productProject))) notFound();
   }
 
   // Variacoes deste produto (quando for um pai): listadas no painel da esquerda.
@@ -285,7 +285,7 @@ export default async function ProductReviewPage({ params }: { params: Promise<{ 
   ) : null;
 
   return (
-    <AppShell>
+    <AppShell role={user.role}>
       <CaptureRefresh />
       <div className="mb-6">
         <div className="flex items-center gap-2">

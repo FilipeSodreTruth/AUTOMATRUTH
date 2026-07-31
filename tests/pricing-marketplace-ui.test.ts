@@ -20,7 +20,8 @@ const {
 
 vi.mock("@/lib/session", () => ({
   getSessionUser: vi.fn(),
-  isAdmin: vi.fn(() => false)
+  isAdmin: vi.fn(() => false),
+  isCliente: (user: any) => user?.role === "cliente"
 }));
 vi.mock("@/lib/project-context", () => ({ getCurrentProject: vi.fn() }));
 vi.mock("next/navigation", () => ({
@@ -292,7 +293,8 @@ describe("interface de precificacao por marketplace", () => {
       email: "u@example.com",
       name: null,
       role: "operador",
-      theme: null
+      theme: null,
+      clientAccountId: null
     });
     vi.mocked(getCurrentProject).mockResolvedValue({ id: "project-1" } as never);
     pricingRunFindFirst.mockReset();

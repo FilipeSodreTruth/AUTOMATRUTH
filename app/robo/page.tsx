@@ -5,11 +5,12 @@ import { Kicker } from "@/components/hud";
 import { RobotImagesPanel } from "@/components/RobotImagesPanel";
 import { getCurrentProject } from "@/lib/project-context";
 import { prisma } from "@/lib/prisma";
-import { getSessionUser, isAdmin } from "@/lib/session";
+import { getSessionUser, isAdmin, isCliente } from "@/lib/session";
 
 export default async function RoboPage() {
   const user = await getSessionUser();
   if (!user) redirect("/login");
+  if (isCliente(user)) redirect("/dashboard");
   const project = await getCurrentProject(user);
   if (!project) redirect("/projects");
 
@@ -27,7 +28,7 @@ export default async function RoboPage() {
   ]);
 
   return (
-    <AppShell>
+    <AppShell role={user.role}>
       <div className="mb-6 flex items-start justify-between gap-4">
         <div>
           <Kicker>{project.name}</Kicker>

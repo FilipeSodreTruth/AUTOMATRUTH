@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("@/lib/session", () => ({ getSessionUser: vi.fn(), isAdmin: vi.fn() }));
-vi.mock("@/lib/project-context", () => ({ canAccessProject: vi.fn() }));
+vi.mock("@/lib/project-context", () => ({ ensureProjectAccess: vi.fn() }));
 
 const { pricingResultFindUnique } = vi.hoisted(() => ({
   pricingResultFindUnique: vi.fn()
@@ -18,7 +18,7 @@ const { evaluateMlPriceScenarios } = vi.hoisted(() => ({
 vi.mock("@/lib/ml-pricing-scenarios", () => ({ evaluateMlPriceScenarios }));
 
 import { POST } from "@/app/api/pricing/results/[id]/simulate/route";
-import { canAccessProject } from "@/lib/project-context";
+import { ensureProjectAccess } from "@/lib/project-context";
 import { getSessionUser, isAdmin } from "@/lib/session";
 
 const user = { id: "u1", role: "operador", email: "op@exemplo.com" };
@@ -57,12 +57,12 @@ function request(body: unknown = { price: 35.9, buyerFreeShipping: true }) {
 beforeEach(() => {
   vi.mocked(getSessionUser).mockReset();
   vi.mocked(isAdmin).mockReset();
-  vi.mocked(canAccessProject).mockReset();
+  vi.mocked(ensureProjectAccess).mockReset();
   pricingResultFindUnique.mockReset();
   evaluateMlPriceScenarios.mockReset();
   vi.mocked(getSessionUser).mockResolvedValue(user as never);
   vi.mocked(isAdmin).mockReturnValue(false);
-  vi.mocked(canAccessProject).mockReturnValue(true);
+  vi.mocked(ensureProjectAccess).mockResolvedValue(true);
   pricingResultFindUnique.mockResolvedValue(savedResult);
   evaluateMlPriceScenarios.mockResolvedValue([]);
 });
@@ -154,7 +154,7 @@ describe("POST /api/pricing/results/[id]/simulate", () => {
 
   it("retorna 404 quando o resultado nao existe ou o projeto nao e acessivel", async () => {
     pricingResultFindUnique.mockResolvedValue(savedResult);
-    vi.mocked(canAccessProject).mockReturnValue(false);
+    vi.mocked(ensureProjectAccess).mockResolvedValue(false);
 
     const response = await POST(request(), {
       params: Promise.resolve({ id: "result1" })

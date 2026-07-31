@@ -5,7 +5,7 @@ import { readMlPackageDimensions } from "@/lib/ml-package-dimensions";
 import { isConfirmedMlPricingCategory } from "@/lib/ml-pricing-category";
 import { parseUiSellerReputation } from "@/lib/ml-pricing-context";
 import { getSessionUser, isAdmin } from "@/lib/session";
-import { canAccessProject } from "@/lib/project-context";
+import { ensureProjectAccess } from "@/lib/project-context";
 import { prisma } from "@/lib/prisma";
 
 export async function POST(request: Request, context: { params: Promise<{ id: string }> }) {
@@ -21,7 +21,7 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
   if (!Number.isFinite(price) || price <= 0) return NextResponse.json({ ok: false, error: "Preço inválido." }, { status: 400 });
   const result = await prisma.pricingProductResult.findUnique({ include: { pricingRun: { include: { project: true } }, productReview: true }, where: { id } });
   const canSimulate = result && (result.pricingRun.project
-    ? canAccessProject(user, result.pricingRun.project)
+    ? (await ensureProjectAccess(user, result.pricingRun.project))
     : isAdmin(user) || result.pricingRun.userId === user.id);
   if (!result || !canSimulate) return NextResponse.json({ ok: false, error: "Resultado não encontrado." }, { status: 404 });
   if (!result.categoryId || result.cost == null) return NextResponse.json({ ok: false, error: "Produto sem categoria ou custo." }, { status: 422 });

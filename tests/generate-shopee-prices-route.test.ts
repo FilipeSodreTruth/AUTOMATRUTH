@@ -1,7 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-vi.mock("@/lib/session", () => ({ getSessionUser: vi.fn() }));
-vi.mock("@/lib/project-context", () => ({ canAccessProject: vi.fn() }));
+vi.mock("@/lib/session", () => ({
+  getSessionUser: vi.fn(),
+  isCliente: (u: any) => u?.role === "cliente"
+}));
+vi.mock("@/lib/project-context", () => ({ ensureProjectAccess: vi.fn() }));
 
 const {
   projectFindUnique,
@@ -36,7 +39,7 @@ vi.mock("@/lib/prisma", () => ({
 }));
 
 import { POST } from "@/app/api/projects/[id]/generate-shopee-prices/route";
-import { canAccessProject } from "@/lib/project-context";
+import { ensureProjectAccess } from "@/lib/project-context";
 import { getSessionUser } from "@/lib/session";
 import { SHOPEE_POLICY_VERSION } from "@/lib/shopee-pricing";
 
@@ -69,7 +72,7 @@ function request(body: Record<string, unknown> = {}) {
 
 beforeEach(() => {
   vi.mocked(getSessionUser).mockReset();
-  vi.mocked(canAccessProject).mockReset();
+  vi.mocked(ensureProjectAccess).mockReset();
   projectFindUnique.mockReset();
   configFindUnique.mockReset();
   productFindMany.mockReset();
@@ -95,9 +98,27 @@ describe("POST /api/projects/[id]/generate-shopee-prices", () => {
     expect(productFindMany).not.toHaveBeenCalled();
   });
 
+  it("conta cliente recebe 403 antes de qualquer efeito colateral", async () => {
+    vi.mocked(getSessionUser).mockResolvedValue({ ...user, role: "cliente" } as never);
+    projectFindUnique.mockResolvedValue(project);
+
+    const response = await POST(request(), {
+      params: Promise.resolve({ id: "proj1" })
+    });
+
+    expect(response.status).toBe(403);
+    await expect(response.json()).resolves.toMatchObject({
+      ok: false,
+      error: "Recurso indisponível para contas cliente."
+    });
+    expect(projectFindUnique).not.toHaveBeenCalled();
+    expect(pricingRunCreate).not.toHaveBeenCalled();
+    expect(productFindMany).not.toHaveBeenCalled();
+  });
+
   it("nega projeto sem acesso antes de criar rodada", async () => {
     vi.mocked(getSessionUser).mockResolvedValue(user as never);
-    vi.mocked(canAccessProject).mockReturnValue(false);
+    vi.mocked(ensureProjectAccess).mockResolvedValue(false);
     projectFindUnique.mockResolvedValue(project);
 
     const response = await POST(request(), {
@@ -111,7 +132,7 @@ describe("POST /api/projects/[id]/generate-shopee-prices", () => {
 
   it("rejeita parametros financeiros invalidos sem criar rodada", async () => {
     vi.mocked(getSessionUser).mockResolvedValue(user as never);
-    vi.mocked(canAccessProject).mockReturnValue(true);
+    vi.mocked(ensureProjectAccess).mockResolvedValue(true);
     projectFindUnique.mockResolvedValue(project);
 
     const response = await POST(request({
@@ -128,7 +149,7 @@ describe("POST /api/projects/[id]/generate-shopee-prices", () => {
 
   it("consulta somente pais, pula sem custo e persiste a rodada Shopee", async () => {
     vi.mocked(getSessionUser).mockResolvedValue(user as never);
-    vi.mocked(canAccessProject).mockReturnValue(true);
+    vi.mocked(ensureProjectAccess).mockResolvedValue(true);
     projectFindUnique.mockResolvedValue(project);
     configFindUnique.mockResolvedValue({
       projectId: "proj1",
@@ -254,7 +275,7 @@ describe("POST /api/projects/[id]/generate-shopee-prices", () => {
       .spyOn(console, "error")
       .mockImplementation(() => undefined);
     vi.mocked(getSessionUser).mockResolvedValue(user as never);
-    vi.mocked(canAccessProject).mockReturnValue(true);
+    vi.mocked(ensureProjectAccess).mockResolvedValue(true);
     projectFindUnique.mockResolvedValue(project);
     configFindUnique.mockResolvedValue({
       projectId: "proj1",
@@ -302,7 +323,7 @@ describe("POST /api/projects/[id]/generate-shopee-prices", () => {
 
   it("persiste custo e percentuais normalizados pelos inteiros usados no calculo", async () => {
     vi.mocked(getSessionUser).mockResolvedValue(user as never);
-    vi.mocked(canAccessProject).mockReturnValue(true);
+    vi.mocked(ensureProjectAccess).mockResolvedValue(true);
     projectFindUnique.mockResolvedValue(project);
     configFindUnique.mockResolvedValue({
       projectId: "proj1",
@@ -353,7 +374,7 @@ describe("POST /api/projects/[id]/generate-shopee-prices", () => {
 
   it("modo manual usa o preco informado em vez de resolver pela margem", async () => {
     vi.mocked(getSessionUser).mockResolvedValue(user as never);
-    vi.mocked(canAccessProject).mockReturnValue(true);
+    vi.mocked(ensureProjectAccess).mockResolvedValue(true);
     projectFindUnique.mockResolvedValue(project);
     configFindUnique.mockResolvedValue({ sellerType: "cnpj" });
     productFindMany.mockResolvedValue([parent]);
@@ -376,7 +397,7 @@ describe("POST /api/projects/[id]/generate-shopee-prices", () => {
 
   it("modo manual sem preco informado grava erro claro, sem chamar o motor de precificacao", async () => {
     vi.mocked(getSessionUser).mockResolvedValue(user as never);
-    vi.mocked(canAccessProject).mockReturnValue(true);
+    vi.mocked(ensureProjectAccess).mockResolvedValue(true);
     projectFindUnique.mockResolvedValue(project);
     configFindUnique.mockResolvedValue({ sellerType: "cnpj" });
     productFindMany.mockResolvedValue([parent]);

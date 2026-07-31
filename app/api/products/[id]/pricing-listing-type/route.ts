@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 
-import { canAccessProject } from "@/lib/project-context";
+import { ensureProjectAccess } from "@/lib/project-context";
 import { prisma } from "@/lib/prisma";
 import { getSessionUser } from "@/lib/session";
 
@@ -18,7 +18,7 @@ export async function PATCH(request: Request, context: RouteContext) {
 
   const { id } = await context.params;
   const product = await prisma.productReview.findUnique({ where: { id }, include: { project: true } });
-  if (!product || !product.project || !canAccessProject(user, product.project)) {
+  if (!product || !product.project || !(await ensureProjectAccess(user, product.project))) {
     return NextResponse.json({ ok: false, error: "Produto nao encontrado." }, { status: 404 });
   }
 

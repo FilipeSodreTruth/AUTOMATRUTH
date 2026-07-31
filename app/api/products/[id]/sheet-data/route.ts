@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { fromJsonString, toJsonString } from "@/lib/json";
-import { canAccessProject } from "@/lib/project-context";
+import { ensureProjectAccess } from "@/lib/project-context";
 import { prisma } from "@/lib/prisma";
 import { getSessionUser } from "@/lib/session";
 import { normalizeName, parseBrazilianNumber, parseInteger } from "@/lib/utils";
@@ -17,7 +17,7 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
   if (!product) return NextResponse.json({ ok: false, error: "Produto nao encontrado." }, { status: 404 });
   if (product.projectId) {
     const project = await prisma.project.findUnique({ where: { id: product.projectId } });
-    if (project && !canAccessProject(user, project)) {
+    if (project && !(await ensureProjectAccess(user, project))) {
       return NextResponse.json({ ok: false, error: "Sem acesso a este projeto." }, { status: 403 });
     }
   }

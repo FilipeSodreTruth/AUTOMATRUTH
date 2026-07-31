@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { canAccessProject } from "@/lib/project-context";
+import { ensureProjectAccess } from "@/lib/project-context";
 import { prisma } from "@/lib/prisma";
 import { getSessionUser } from "@/lib/session";
 import { uploadImage } from "@/lib/supabase-storage";
@@ -12,7 +12,7 @@ async function ensureAccess(productId: string) {
   if (!product) return { error: NextResponse.json({ ok: false, error: "Produto nao encontrado." }, { status: 404 }) };
   if (product.projectId) {
     const project = await prisma.project.findUnique({ where: { id: product.projectId }, select: { ownerId: true } });
-    if (project && !canAccessProject(user, project)) {
+    if (project && !(await ensureProjectAccess(user, project))) {
       return { error: NextResponse.json({ ok: false, error: "Sem acesso a este produto." }, { status: 403 }) };
     }
   }

@@ -1,15 +1,21 @@
+import { redirect } from "next/navigation";
 import { AppShell } from "@/components/AppShell";
 import { RankingProductCard } from "@/components/RankingProductCard";
 import { RankingSearch } from "@/components/RankingSearch";
 import { Kicker, Panel } from "@/components/hud";
 import { fromJsonString } from "@/lib/json";
 import { prisma } from "@/lib/prisma";
+import { getSessionUser, isCliente } from "@/lib/session";
 
 export default async function RankingPage() {
+  const user = await getSessionUser();
+  if (!user) redirect("/login");
+  if (isCliente(user)) redirect("/dashboard");
+
   const latest = await prisma.rankingResult.findFirst({ orderBy: { createdAt: "desc" } });
   const results = fromJsonString<any[]>(latest?.results, []);
   return (
-    <AppShell>
+    <AppShell role={user.role}>
       <div className="mb-6">
         <Kicker>RANKING</Kicker>
         <h1 className="mt-1 font-serif text-3xl" style={{ color: "var(--ink)" }}>Ranking visual por nicho</h1>

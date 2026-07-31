@@ -4,14 +4,15 @@ import { ArrowLeft } from "lucide-react";
 import { AppShell } from "@/components/AppShell";
 import { PriceHistoryView } from "@/components/PriceHistoryView";
 import { Kicker } from "@/components/hud";
-import { getSessionUser } from "@/lib/session";
+import { getSessionUser, isCliente } from "@/lib/session";
 
 export default async function PriceHistoryPage() {
   const user = await getSessionUser();
   if (!user) redirect("/login");
+  if (isCliente(user)) redirect("/dashboard");
 
   return (
-    <AppShell>
+    <AppShell role={user.role}>
       <div className="mb-6">
         <Link
           href="/precificacao"

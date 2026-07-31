@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { fromJsonString, toJsonString } from "@/lib/json";
-import { canAccessProject } from "@/lib/project-context";
+import { ensureProjectAccess } from "@/lib/project-context";
 import { prisma } from "@/lib/prisma";
 import { getSessionUser } from "@/lib/session";
 import { parseBrazilianNumber } from "@/lib/utils";
@@ -26,7 +26,7 @@ export async function PUT(request: Request, context: { params: Promise<{ id: str
     include: { pricingRun: { include: { project: true } }, productReview: true }
   });
   const project = result?.pricingRun.project;
-  if (!result || !project || !canAccessProject(user, project)) {
+  if (!result || !project || !(await ensureProjectAccess(user, project))) {
     return NextResponse.json({ ok: false, error: "Resultado não encontrado." }, { status: 404 });
   }
 

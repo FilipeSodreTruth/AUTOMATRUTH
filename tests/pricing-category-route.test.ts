@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("@/lib/session", () => ({ getSessionUser: vi.fn() }));
-vi.mock("@/lib/project-context", () => ({ canAccessProject: vi.fn() }));
+vi.mock("@/lib/project-context", () => ({ ensureProjectAccess: vi.fn() }));
 
 const {
   approvalUpdateMany,
@@ -66,7 +66,7 @@ import {
   quoteMlPricingMatrix,
   toMlPricingScenarioPersistence
 } from "@/lib/ml-pricing-result-matrix";
-import { canAccessProject } from "@/lib/project-context";
+import { ensureProjectAccess } from "@/lib/project-context";
 import { getSessionUser } from "@/lib/session";
 
 const user = { id: "user-1", email: "user@example.com", role: "operador" };
@@ -186,7 +186,7 @@ const context = { params: Promise.resolve({ id: "result-1" }) };
 
 beforeEach(() => {
   vi.mocked(getSessionUser).mockReset();
-  vi.mocked(canAccessProject).mockReset();
+  vi.mocked(ensureProjectAccess).mockReset();
   resultFindUnique.mockReset();
   resultUpdate.mockReset();
   resultUpdateMany.mockReset();
@@ -200,7 +200,7 @@ beforeEach(() => {
   meliFetch.mockReset();
 
   vi.mocked(getSessionUser).mockResolvedValue(user as never);
-  vi.mocked(canAccessProject).mockReturnValue(true);
+  vi.mocked(ensureProjectAccess).mockResolvedValue(true);
   resultFindUnique.mockResolvedValue(result);
   resultUpdate.mockResolvedValue({});
   resultUpdateMany.mockResolvedValue({ count: 1 });
@@ -348,7 +348,7 @@ describe("/api/pricing/results/[id]/category", () => {
   });
 
   it("retorna 404 quando o resultado não existe ou não é acessível", async () => {
-    vi.mocked(canAccessProject).mockReturnValue(false);
+    vi.mocked(ensureProjectAccess).mockResolvedValue(false);
 
     expect((await PUT(request("PUT", { categoryId: "MLB123" }), context)).status)
       .toBe(404);

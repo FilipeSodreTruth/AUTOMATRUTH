@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("@/lib/session", () => ({ getSessionUser: vi.fn() }));
-vi.mock("@/lib/project-context", () => ({ canAccessProject: vi.fn() }));
+vi.mock("@/lib/project-context", () => ({ ensureProjectAccess: vi.fn() }));
 
 const { productFindUnique, productUpdate } = vi.hoisted(() => ({
   productFindUnique: vi.fn(),
@@ -13,7 +13,7 @@ vi.mock("@/lib/prisma", () => ({
 }));
 
 import { PATCH } from "@/app/api/products/[id]/pricing-listing-type/route";
-import { canAccessProject } from "@/lib/project-context";
+import { ensureProjectAccess } from "@/lib/project-context";
 import { getSessionUser } from "@/lib/session";
 
 const context = { params: Promise.resolve({ id: "p1" }) };
@@ -31,7 +31,7 @@ beforeEach(() => {
   productFindUnique.mockReset();
   productUpdate.mockReset();
   vi.mocked(getSessionUser).mockResolvedValue(user as any);
-  vi.mocked(canAccessProject).mockReturnValue(true);
+  vi.mocked(ensureProjectAccess).mockResolvedValue(true);
   productFindUnique.mockResolvedValue({ id: "p1", project: { ownerId: "u1" } });
   productUpdate.mockResolvedValue({ id: "p1", pricingListingTypeId: "gold_pro" });
 });

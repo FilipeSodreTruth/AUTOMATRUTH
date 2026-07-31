@@ -1,5 +1,5 @@
 import { readFile } from "node:fs/promises";
-import { canAccessProject } from "@/lib/project-context";
+import { ensureProjectAccess } from "@/lib/project-context";
 import { prisma } from "@/lib/prisma";
 import { getSessionUser } from "@/lib/session";
 
@@ -10,7 +10,7 @@ export async function GET(_request: Request, context: { params: Promise<{ id: st
 
   const { id, exportId } = await context.params;
   const project = await prisma.project.findUnique({ where: { id } });
-  if (!project || !canAccessProject(user, project)) {
+  if (!project || !(await ensureProjectAccess(user, project))) {
     return new Response("Projeto nao encontrado.", { status: 404 });
   }
 

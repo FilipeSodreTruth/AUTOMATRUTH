@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { buildMlLookupRequest, buildPersistenceFromResolvedPayload, resolveMlLookupToImportPayload } from "@/lib/curation-engine";
 import { executeMlLookup } from "@/lib/ml-lookup";
 import { fromJsonString, toJsonString } from "@/lib/json";
-import { canAccessProject } from "@/lib/project-context";
+import { ensureProjectAccess } from "@/lib/project-context";
 import { prisma } from "@/lib/prisma";
 import { getSessionUser } from "@/lib/session";
 import { logAudit } from "@/lib/audit";
@@ -23,7 +23,7 @@ export async function POST(_request: Request, context: { params: Promise<{ id: s
   if (!product) return NextResponse.json({ ok: false, error: "Produto nao encontrado." }, { status: 404 });
   if (product.projectId) {
     const project = await prisma.project.findUnique({ where: { id: product.projectId }, select: { ownerId: true } });
-    if (project && !canAccessProject(user, project)) {
+    if (project && !(await ensureProjectAccess(user, project))) {
       return NextResponse.json({ ok: false, error: "Sem acesso a este produto." }, { status: 403 });
     }
   }

@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("@/lib/session", () => ({ getSessionUser: vi.fn() }));
-vi.mock("@/lib/project-context", () => ({ canAccessProject: vi.fn() }));
+vi.mock("@/lib/project-context", () => ({ ensureProjectAccess: vi.fn() }));
 
 const {
   approvalFindUnique,
@@ -71,7 +71,7 @@ import {
   MERCADO_LIVRE_APPROVAL_POLICY_VERSION,
   type ApprovalHashInput
 } from "@/lib/marketplace-pricing";
-import { canAccessProject } from "@/lib/project-context";
+import { ensureProjectAccess } from "@/lib/project-context";
 import { getSessionUser } from "@/lib/session";
 
 const user = { id: "user-1", email: "user@example.com", role: "operador" };
@@ -250,7 +250,7 @@ function currentShopeeCalculation() {
 
 beforeEach(() => {
   vi.mocked(getSessionUser).mockReset();
-  vi.mocked(canAccessProject).mockReset();
+  vi.mocked(ensureProjectAccess).mockReset();
   approvalFindUnique.mockReset();
   approvalUpdate.mockReset();
   approvalUpdateMany.mockReset();
@@ -264,7 +264,7 @@ beforeEach(() => {
   evaluateShopeePrice.mockReset();
 
   vi.mocked(getSessionUser).mockResolvedValue(user as never);
-  vi.mocked(canAccessProject).mockReturnValue(true);
+  vi.mocked(ensureProjectAccess).mockResolvedValue(true);
   resultFindUnique.mockResolvedValue(shopeeResult);
   scenarioFindUnique.mockResolvedValue(null);
   configFindUnique.mockResolvedValue({
@@ -599,7 +599,7 @@ describe("POST /api/pricing/approvals", () => {
   );
 
   it("rejeita resultado sem acesso sem revelar sua existencia", async () => {
-    vi.mocked(canAccessProject).mockReturnValue(false);
+    vi.mocked(ensureProjectAccess).mockResolvedValue(false);
 
     const response = await POST(postRequest({
       pricingProductResultId: "result-1",
@@ -1395,7 +1395,7 @@ describe("aprovacao TikTok Shop", () => {
 
   it("aprova preco TikTok usando evaluateTikTokPrice, sem exigir cenario de anuncio", async () => {
     vi.mocked(getSessionUser).mockResolvedValue(user as never);
-    vi.mocked(canAccessProject).mockReturnValue(true);
+    vi.mocked(ensureProjectAccess).mockResolvedValue(true);
 
     const response = await POST(new Request("http://localhost/api/pricing/approvals", {
       method: "POST",
@@ -1426,7 +1426,7 @@ describe("aprovacao TikTok Shop", () => {
 
   it("rejeita pricingListingScenarioId informado pro TikTok (igual a Shopee)", async () => {
     vi.mocked(getSessionUser).mockResolvedValue(user as never);
-    vi.mocked(canAccessProject).mockReturnValue(true);
+    vi.mocked(ensureProjectAccess).mockResolvedValue(true);
 
     const response = await POST(new Request("http://localhost/api/pricing/approvals", {
       method: "POST",

@@ -5,6 +5,9 @@ import type { Tone } from "@/lib/hud";
 import { prisma } from "@/lib/prisma";
 import { getSessionUser, isAdmin } from "@/lib/session";
 import { PaidImagesSection } from "@/components/usage/PaidImagesSection";
+import { ClientAccountsSection } from "@/components/usage/ClientAccountsSection";
+import { getAccountUsage } from "@/lib/client-account-db";
+import { buildClientReportRow, type ClientReportRow } from "@/lib/client-report";
 
 export const dynamic = "force-dynamic";
 
@@ -112,13 +115,46 @@ export default async function UsagePage({
   });
   const rate = Number(process.env.BRL_PER_USD || 5.5);
 
+  // Relatorio comercial por conta cliente. Custo e receita sao ACUMULADOS (vida
+  // toda da conta), de proposito: o filtro de periodo acima e do ledger de
+  // imagens pagas — comparar custo de 7 dias com a receita de um pacote anual
+  // daria uma margem fantasiosa.
+  const clientAccounts = await prisma.clientAccount.findMany({
+    orderBy: { createdAt: "asc" },
+    select: { id: true, users: { select: { id: true } } },
+  });
+  const clientRows: ClientReportRow[] = (
+    await Promise.all(
+      clientAccounts.map(async (account) => {
+        const ownerIds = account.users.map((u) => u.id);
+        const [accountUsage, cost, revenue] = await Promise.all([
+          getAccountUsage(account.id),
+          ownerIds.length
+            ? prisma.paidImageLog.aggregate({ _sum: { costUsd: true }, where: { userId: { in: ownerIds } } })
+            : Promise.resolve({ _sum: { costUsd: null as number | null } }),
+          prisma.creditGrant.aggregate({ _sum: { amountBrl: true }, where: { clientAccountId: account.id } }),
+        ]);
+        if (!accountUsage) return null;
+        return buildClientReportRow({
+          usage: accountUsage,
+          costUsd: cost._sum.costUsd ?? 0,
+          revenueBrl: revenue._sum.amountBrl ?? 0,
+          brlPerUsd: rate,
+        });
+      })
+    )
+  )
+    .filter((row): row is ClientReportRow => row !== null)
+    .sort((a, b) => b.revenueBrl - a.revenueBrl);
+
   return (
-    <AppShell>
+    <AppShell role={user.role}>
       <div className="mb-6">
         <Kicker>CODEX</Kicker>
         <h1 className="mt-1 font-serif text-3xl" style={{ color: "var(--ink)" }}>Uso — Codex & OpenAI</h1>
         <p className="mt-1 text-sm" style={{ color: "var(--muted)" }}>
-          Codex (assinatura, sem custo por imagem) na parte de cima; imagens PAGAS pela API OpenAI (uma chave por time) logo abaixo.
+          Codex (assinatura, sem custo por imagem) na parte de cima; imagens PAGAS pela API OpenAI (uma chave por time) no meio;
+          margem por conta cliente no fim.
         </p>
       </div>
 
@@ -219,6 +255,8 @@ export default async function UsagePage({
         rate={rate}
         admin={isAdmin(user)}
       />
+
+      <ClientAccountsSection rows={clientRows} rate={rate} />
     </AppShell>
   );
 }

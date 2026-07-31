@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { getSessionUser, isAdmin } from "@/lib/session";
+import { getSessionUser, isAdmin, isCliente } from "@/lib/session";
 import { getCurrentProject } from "@/lib/project-context";
 import { parseCost } from "@/lib/sourcing-store";
 
@@ -10,6 +10,7 @@ export const dynamic = "force-dynamic";
 export async function GET() {
   const user = await getSessionUser();
   if (!user) return NextResponse.json({ ok: false, error: "Nao autenticado." }, { status: 401 });
+  if (isCliente(user)) return NextResponse.json({ ok: false, error: "Recurso indisponível para contas cliente." }, { status: 403 });
   const project = await getCurrentProject(user);
   if (!project) return NextResponse.json({ ok: false, error: "Selecione um projeto." }, { status: 400 });
 
@@ -32,6 +33,7 @@ export async function GET() {
 export async function POST(request: Request) {
   const user = await getSessionUser();
   if (!user) return NextResponse.json({ ok: false, error: "Nao autenticado." }, { status: 401 });
+  if (isCliente(user)) return NextResponse.json({ ok: false, error: "Recurso indisponível para contas cliente." }, { status: 403 });
   const project = await getCurrentProject(user);
   if (!project) return NextResponse.json({ ok: false, error: "Selecione um projeto." }, { status: 400 });
 

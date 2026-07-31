@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { pendingTextSlots, pickPaidReference } from "@/lib/text-image-eligibility";
+import { pendingTextSlots, pendingWorkerSlots, pickPaidReference } from "@/lib/text-image-eligibility";
 
 const now = 1_000_000_000_000;
 const STALE = 10 * 60 * 1000;
@@ -28,6 +28,45 @@ describe("pendingTextSlots", () => {
   it("ignora slots fotograficos", () => {
     const images = [{ slot: "1-fundo-branco", status: "approved", updatedAt: new Date(now) }];
     expect(pendingTextSlots(images, now)).toEqual(["2-especificacoes", "3-avaliacoes"]);
+  });
+});
+
+describe("pendingWorkerSlots", () => {
+  const img = (slot: string, status: string) => ({ slot, status, updatedAt: new Date(now) });
+
+  it("com allSlots: devolve os 4 slots faltantes na ordem canonica", () => {
+    expect(pendingWorkerSlots([], now, { allSlots: true })).toEqual([
+      "1-fundo-branco",
+      "2-especificacoes",
+      "3-avaliacoes",
+      "4-ambientada",
+    ]);
+  });
+
+  it("sem allSlots: identico a pendingTextSlots", () => {
+    const images = [img("2-especificacoes", "approved")];
+    expect(pendingWorkerSlots(images, now)).toEqual(pendingTextSlots(images, now));
+  });
+
+  it("com allSlots: aprovado nao volta; rejeitado volta", () => {
+    const images = [img("1-fundo-branco", "approved"), img("4-ambientada", "rejected")];
+    expect(pendingWorkerSlots(images, now, { allSlots: true })).toEqual([
+      "2-especificacoes",
+      "3-avaliacoes",
+      "4-ambientada",
+    ]);
+  });
+
+  it("com allSlots: generating recente bloqueia; abandonado volta a faltar", () => {
+    const images = [
+      { slot: "1-fundo-branco", status: "generating", updatedAt: new Date(now - 1000) },
+      { slot: "4-ambientada", status: "generating", updatedAt: new Date(now - STALE - 1) },
+    ];
+    expect(pendingWorkerSlots(images, now, { allSlots: true, staleMs: STALE })).toEqual([
+      "2-especificacoes",
+      "3-avaliacoes",
+      "4-ambientada",
+    ]);
   });
 });
 

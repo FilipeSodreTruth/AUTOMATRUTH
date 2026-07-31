@@ -30,6 +30,19 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({ ok: false, error: "Token do robo invalido." }, { status: 401 });
   }
 
+  // Conta cliente: as 4 fotos saem do worker pago no servidor. O robo local nao
+  // se aplica - responde 403 para ele nao ficar varrendo a fila em vao.
+  const project = await prisma.project.findUnique({
+    where: { id: payload.projectId },
+    select: { owner: { select: { clientAccountId: true } } },
+  });
+  if (project?.owner?.clientAccountId) {
+    return NextResponse.json(
+      { ok: false, error: "Projetos de contas cliente geram as 4 fotos no servidor - o robô local não se aplica." },
+      { status: 403 }
+    );
+  }
+
   const allowedSlots = new Set(requestedSlots(request.nextUrl.searchParams.get("roles"), request.nextUrl.searchParams.get("slots")));
 
   const products = await prisma.productReview.findMany({

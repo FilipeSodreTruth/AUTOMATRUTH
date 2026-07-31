@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("@/lib/session", () => ({ getSessionUser: vi.fn() }));
-vi.mock("@/lib/project-context", () => ({ canAccessProject: vi.fn() }));
+vi.mock("@/lib/project-context", () => ({ ensureProjectAccess: vi.fn() }));
 
 const {
   resultFindUnique,
@@ -25,7 +25,7 @@ vi.mock("@/lib/prisma", () => ({
 }));
 
 import { PUT } from "@/app/api/pricing/results/[id]/cost/route";
-import { canAccessProject } from "@/lib/project-context";
+import { ensureProjectAccess } from "@/lib/project-context";
 import { getSessionUser } from "@/lib/session";
 
 const user = { id: "user-1", email: "user@example.com", role: "operador" };
@@ -50,7 +50,7 @@ function request(body: Record<string, unknown>) {
 
 beforeEach(() => {
   vi.mocked(getSessionUser).mockReset();
-  vi.mocked(canAccessProject).mockReset();
+  vi.mocked(ensureProjectAccess).mockReset();
   resultFindUnique.mockReset();
   resultUpdate.mockReset();
   productReviewUpdate.mockReset();
@@ -91,7 +91,7 @@ describe("PUT /api/pricing/results/[id]/cost", () => {
 
   it("404 quando o resultado nao existe ou o usuario nao tem acesso ao projeto", async () => {
     vi.mocked(getSessionUser).mockResolvedValue(user as never);
-    vi.mocked(canAccessProject).mockReturnValue(false);
+    vi.mocked(ensureProjectAccess).mockResolvedValue(false);
     resultFindUnique.mockResolvedValue(baseResult);
 
     const response = await PUT(request({ cost: 50 }), {
@@ -104,7 +104,7 @@ describe("PUT /api/pricing/results/[id]/cost", () => {
 
   it("aceita custo em formato BR, grava no resultado e no produto (coluna + rawSpreadsheetData)", async () => {
     vi.mocked(getSessionUser).mockResolvedValue(user as never);
-    vi.mocked(canAccessProject).mockReturnValue(true);
+    vi.mocked(ensureProjectAccess).mockResolvedValue(true);
     resultFindUnique.mockResolvedValue(baseResult);
 
     const response = await PUT(request({ cost: "48,50" }), {
@@ -129,7 +129,7 @@ describe("PUT /api/pricing/results/[id]/cost", () => {
 
   it("custo mudou -> invalida aprovacoes aprovadas do produto (qualquer marketplace)", async () => {
     vi.mocked(getSessionUser).mockResolvedValue(user as never);
-    vi.mocked(canAccessProject).mockReturnValue(true);
+    vi.mocked(ensureProjectAccess).mockResolvedValue(true);
     resultFindUnique.mockResolvedValue(baseResult);
 
     await PUT(request({ cost: 48.5 }), {
@@ -144,7 +144,7 @@ describe("PUT /api/pricing/results/[id]/cost", () => {
 
   it("custo igual ao atual -> nao invalida aprovacoes (evita ruido em salvar sem mudar nada)", async () => {
     vi.mocked(getSessionUser).mockResolvedValue(user as never);
-    vi.mocked(canAccessProject).mockReturnValue(true);
+    vi.mocked(ensureProjectAccess).mockResolvedValue(true);
     resultFindUnique.mockResolvedValue(baseResult);
 
     await PUT(request({ cost: 45.79 }), {
@@ -157,7 +157,7 @@ describe("PUT /api/pricing/results/[id]/cost", () => {
 
   it("resultado sem productReviewId: atualiza so o resultado, nao tenta atualizar produto nem aprovacoes", async () => {
     vi.mocked(getSessionUser).mockResolvedValue(user as never);
-    vi.mocked(canAccessProject).mockReturnValue(true);
+    vi.mocked(ensureProjectAccess).mockResolvedValue(true);
     resultFindUnique.mockResolvedValue({
       ...baseResult,
       productReviewId: null,

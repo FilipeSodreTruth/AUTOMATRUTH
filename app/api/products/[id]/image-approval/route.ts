@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
-import { canAccessProject } from "@/lib/project-context";
+import { gateProjectMutation } from "@/lib/client-gate";
+import { ensureProjectAccess } from "@/lib/project-context";
 import { prisma } from "@/lib/prisma";
 import { getSessionUser } from "@/lib/session";
 
@@ -15,10 +16,13 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
   if (!product) return NextResponse.json({ ok: false, error: "Produto nao encontrado." }, { status: 404 });
   if (product.projectId) {
     const project = await prisma.project.findUnique({ where: { id: product.projectId }, select: { ownerId: true } });
-    if (project && !canAccessProject(user, project)) {
+    if (project && !(await ensureProjectAccess(user, project))) {
       return NextResponse.json({ ok: false, error: "Sem acesso a este produto." }, { status: 403 });
     }
   }
+
+  const gate = await gateProjectMutation(product.projectId);
+  if (gate) return gate;
 
   const body = await request.json().catch(() => ({}));
   const approved = Boolean(body?.approved);

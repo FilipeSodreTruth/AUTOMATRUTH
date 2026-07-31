@@ -7,7 +7,7 @@ import {
   type Marketplace,
   type MarketplaceApprovalSnapshot
 } from "@/lib/marketplace-pricing";
-import { canAccessProject } from "@/lib/project-context";
+import { ensureProjectAccess } from "@/lib/project-context";
 import { prisma } from "@/lib/prisma";
 import { getSessionUser } from "@/lib/session";
 
@@ -40,7 +40,7 @@ export async function POST(request: Request) {
   try {
     const marketplace = await readApprovalMarketplace(
       body.pricingProductResultId,
-      (project) => canAccessProject(user, project)
+      (project) => ensureProjectAccess(user, project)
     );
     let approval;
     if (marketplace === "shopee" || marketplace === "tiktok") {
@@ -49,7 +49,7 @@ export async function POST(request: Request) {
           ...body,
           mode: "strict-approval",
           database,
-          authorizeProject: (project) => canAccessProject(user, project)
+          authorizeProject: (project) => ensureProjectAccess(user, project)
         });
         return persistApproval(database, snapshot, user.id);
       }, { isolationLevel: "Serializable" });
@@ -57,14 +57,14 @@ export async function POST(request: Request) {
       const snapshot = await deriveMarketplaceApprovalSnapshot({
         ...body,
         mode: "strict-approval",
-        authorizeProject: (project) => canAccessProject(user, project)
+        authorizeProject: (project) => ensureProjectAccess(user, project)
       });
       approval = await prisma.$transaction(async (database) => {
         const current = await deriveMarketplaceApprovalSnapshot({
           ...body,
           mode: "strict-approval",
           database,
-          authorizeProject: (project) => canAccessProject(user, project),
+          authorizeProject: (project) => ensureProjectAccess(user, project),
           authoritativeCalculation: snapshot.calculation
         });
         if (current.sourceHash !== snapshot.sourceHash) {
@@ -105,7 +105,7 @@ export async function POST(request: Request) {
 
 async function readApprovalMarketplace(
   pricingProductResultId: string,
-  authorizeProject: (project: { ownerId: string }) => boolean
+  authorizeProject: (project: { ownerId: string }) => boolean | Promise<boolean>
 ): Promise<Marketplace> {
   const result = await prisma.pricingProductResult.findUnique({
     where: { id: pricingProductResultId },
@@ -119,7 +119,7 @@ async function readApprovalMarketplace(
     }
   });
   const project = result?.pricingRun.project;
-  if (!project || !authorizeProject(project)) {
+  if (!project || !(await authorizeProject(project))) {
     throw new MarketplaceApprovalError(
       "Resultado não encontrado.",
       404

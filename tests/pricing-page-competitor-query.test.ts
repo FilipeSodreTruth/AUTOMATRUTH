@@ -3,7 +3,8 @@ import React, { type ReactNode } from "react";
 
 vi.mock("@/lib/session", () => ({
   getSessionUser: vi.fn(),
-  isAdmin: vi.fn(() => false)
+  isAdmin: vi.fn(() => false),
+  isCliente: (user: any) => user?.role === "cliente"
 }));
 vi.mock("@/lib/project-context", () => ({ getCurrentProject: vi.fn() }));
 vi.mock("next/navigation", () => ({ redirect: vi.fn() }));
@@ -45,7 +46,8 @@ beforeEach(() => {
     email: "u@x",
     name: null,
     role: "operador",
-    theme: null
+    theme: null,
+    clientAccountId: null
   });
   vi.mocked(getCurrentProject).mockResolvedValue({ id: "project-1" } as any);
   pricingRunFindFirst.mockResolvedValue(null);

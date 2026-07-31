@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
 
-vi.mock("@/lib/project-context", () => ({ canAccessProject: vi.fn() }));
+vi.mock("@/lib/project-context", () => ({ ensureProjectAccess: vi.fn() }));
 
 const { productFindUnique, userFindUnique } = vi.hoisted(() => ({
   productFindUnique: vi.fn(),
@@ -27,7 +27,7 @@ vi.mock("@/lib/pricing-competitor-set", () => ({
 import { POST } from "@/app/api/products/[id]/ml-competitors/browser-select/route";
 import { verifyToken } from "@/lib/auth-token";
 import { upsertCuratedCompetitorSelections } from "@/lib/pricing-competitor-set";
-import { canAccessProject } from "@/lib/project-context";
+import { ensureProjectAccess } from "@/lib/project-context";
 import { middleware } from "@/middleware";
 
 const future = Math.floor(Date.now() / 1000) + 600;
@@ -59,13 +59,13 @@ function request(body: Record<string, unknown>, token = "scoped-token") {
 
 beforeEach(() => {
   vi.mocked(verifyToken).mockReset();
-  vi.mocked(canAccessProject).mockReset();
+  vi.mocked(ensureProjectAccess).mockReset();
   vi.mocked(upsertCuratedCompetitorSelections).mockReset();
   productFindUnique.mockReset();
   userFindUnique.mockReset();
 
   vi.mocked(verifyToken).mockResolvedValue(scopedToken as any);
-  vi.mocked(canAccessProject).mockReturnValue(true);
+  vi.mocked(ensureProjectAccess).mockResolvedValue(true);
   productFindUnique.mockResolvedValue(product);
   userFindUnique.mockResolvedValue(user);
   vi.mocked(upsertCuratedCompetitorSelections).mockResolvedValue([]);
@@ -164,7 +164,7 @@ describe("POST /api/products/[id]/ml-competitors/browser-select", () => {
     const missingUser = await POST(request({ flowId: "f1", selections: [] }), context);
 
     userFindUnique.mockResolvedValue(user);
-    vi.mocked(canAccessProject).mockReturnValue(false);
+    vi.mocked(ensureProjectAccess).mockResolvedValue(false);
     const denied = await POST(request({ flowId: "f1", selections: [] }), context);
 
     expect([wrongProject.status, variation.status, missingUser.status, denied.status]).toEqual([403, 403, 403, 403]);

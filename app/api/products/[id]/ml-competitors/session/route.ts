@@ -3,7 +3,7 @@ import { NextResponse } from "next/server";
 import { signToken } from "@/lib/auth-token";
 import { isSafeMercadoLivrePermalink } from "@/lib/ml-competitor-url";
 import { resolvePricingRoot } from "@/lib/pricing-competitor-set";
-import { canAccessProject } from "@/lib/project-context";
+import { ensureProjectAccess } from "@/lib/project-context";
 import { prisma } from "@/lib/prisma";
 import { getSessionUser } from "@/lib/session";
 
@@ -27,7 +27,7 @@ export async function POST(request: Request, context: RouteContext) {
     where: { id },
     include: { project: true }
   });
-  if (!product || !product.project || !canAccessProject(user, product.project)) {
+  if (!product || !product.project || !(await ensureProjectAccess(user, product.project))) {
     return NextResponse.json({ ok: false, error: "Produto nao encontrado." }, { status: 404 });
   }
 

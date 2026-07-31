@@ -14,7 +14,7 @@ export default async function AjudaPage() {
   if (!user) redirect("/login");
 
   return (
-    <AppShell>
+    <AppShell role={user.role}>
       <div className="mb-6">
         <Kicker>AJUDA</Kicker>
         <h1 className="mt-1 font-serif text-3xl" style={{ color: "var(--ink)" }}>Como funciona</h1>

@@ -1,12 +1,15 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { getSessionUser, isAdmin } from "@/lib/session";
+import { getSessionUser, isAdmin, isCliente } from "@/lib/session";
 
 export const dynamic = "force-dynamic";
 
 async function loadBatch(id: string) {
   const user = await getSessionUser();
   if (!user) return { error: NextResponse.json({ ok: false, error: "Nao autenticado." }, { status: 401 }) };
+  if (isCliente(user)) {
+    return { error: NextResponse.json({ ok: false, error: "Recurso indisponível para contas cliente." }, { status: 403 }) };
+  }
   const batch = await prisma.sourcingBatch.findUnique({ where: { id } });
   if (!batch) return { error: NextResponse.json({ ok: false, error: "Lote nao encontrado." }, { status: 404 }) };
   if (!isAdmin(user) && batch.userId !== user.id) {

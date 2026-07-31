@@ -1,7 +1,9 @@
 import { redirect } from "next/navigation";
 import { AppShell } from "@/components/AppShell";
 import { ProjectsBoard } from "@/components/ProjectsBoard";
+import { PlanBanner } from "@/components/clientes/PlanBanner";
 import { Kicker } from "@/components/hud";
+import { getUsageForUser } from "@/lib/client-account-db";
 import { PROJECT_COOKIE, adoptLegacyProducts } from "@/lib/project-context";
 import { prisma } from "@/lib/prisma";
 import { getSessionUser, isAdmin } from "@/lib/session";
@@ -34,6 +36,7 @@ export default async function ProjectsPage() {
 
   const store = await cookies();
   const currentProjectId = store.get(PROJECT_COOKIE)?.value || "";
+  const usage = await getUsageForUser(user); // null p/ operador/admin: nada muda na pagina
 
   const toCard = (project: (typeof allProjects)[number]) => {
     const byStatus = Object.fromEntries(
@@ -57,7 +60,9 @@ export default async function ProjectsPage() {
   };
 
   return (
-    <AppShell>
+    <AppShell role={user.role}>
+      {usage && <PlanBanner usage={usage} />}
+
       <div className="mb-6">
         <Kicker>PROJETOS</Kicker>
         <h1 className="mt-1 font-serif text-3xl" style={{ color: "var(--ink)" }}>Projetos</h1>

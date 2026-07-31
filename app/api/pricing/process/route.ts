@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { calculatePricingForRow, type PricingCalculationResult } from "@/lib/pricing-engine";
 import { ML_STANDARD_LOGISTICS, parseUiSellerReputation } from "@/lib/ml-pricing-context";
 import { prisma } from "@/lib/prisma";
+import { getSessionUser, isCliente } from "@/lib/session";
 import { getSetting } from "@/lib/webhooks";
 import { parseBrazilianNumber } from "@/lib/utils";
 
@@ -51,6 +52,9 @@ async function savePriceSnapshots(result: PricingCalculationResult) {
 }
 
 export async function POST(request: Request) {
+  const user = await getSessionUser();
+  if (isCliente(user)) return NextResponse.json({ ok: false, error: "Recurso indisponível para contas cliente." }, { status: 403 });
+
   const payload = await request.json();
   const row = payload.row || {};
   const packageDefaults = readPackageDefaults(payload.packageDefaults);

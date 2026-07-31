@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { fromJsonString } from "@/lib/json";
 import { fetchCategoryTrends } from "@/lib/ml-market";
-import { canAccessProject } from "@/lib/project-context";
+import { ensureProjectAccess } from "@/lib/project-context";
 import { prisma } from "@/lib/prisma";
 import { getSessionUser } from "@/lib/session";
 
@@ -31,7 +31,7 @@ export async function GET(_request: Request, context: { params: Promise<{ id: st
       aiGenerations: { orderBy: { createdAt: "desc" }, take: 1 }
     }
   });
-  if (!product || !product.project || !canAccessProject(user, product.project)) {
+  if (!product || !product.project || !(await ensureProjectAccess(user, product.project))) {
     return NextResponse.json({ ok: false, error: "Produto nao encontrado." }, { status: 404 });
   }
 

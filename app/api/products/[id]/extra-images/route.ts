@@ -1,8 +1,10 @@
 import { NextResponse } from "next/server";
-import { canAccessProject } from "@/lib/project-context";
+import { ensureProjectAccess } from "@/lib/project-context";
 import { prisma } from "@/lib/prisma";
 import { getSessionUser } from "@/lib/session";
 import { uploadImage } from "@/lib/supabase-storage";
+import { gateProjectMutation } from "@/lib/client-gate";
+import { maybeConsumeCredit } from "@/lib/client-consume";
 
 // Fotos PROPRIAS EXTRAS na galeria da IA: a IA gera as 4, e o usuario pode somar
 // fotos suas (slots "extra-N", status "approved"). Como o export (approvedImageLinks)
@@ -16,11 +18,11 @@ async function ensureAccess(productId: string) {
   if (!product) return { error: NextResponse.json({ ok: false, error: "Produto nao encontrado." }, { status: 404 }) };
   if (product.projectId) {
     const project = await prisma.project.findUnique({ where: { id: product.projectId }, select: { ownerId: true } });
-    if (project && !canAccessProject(user, project)) {
+    if (project && !(await ensureProjectAccess(user, project))) {
       return { error: NextResponse.json({ ok: false, error: "Sem acesso a este produto." }, { status: 403 }) };
     }
   }
-  return { product };
+  return { product, user };
 }
 
 const EXT_BY_TYPE: Record<string, string> = { "image/png": "png", "image/jpeg": "jpg", "image/webp": "webp", "image/gif": "gif" };
@@ -40,6 +42,10 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
   const { id } = await context.params;
   const access = await ensureAccess(id);
   if (access.error) return access.error;
+  // Fotos extras nascem "approved" e contam para o total de 4 que FINALIZA o
+  // produto: conta cliente fora de "ativa" nao pode adicionar.
+  const gate = await gateProjectMutation(access.product!.projectId);
+  if (gate) return gate;
   const projectId = access.product!.projectId || "sem-projeto";
 
   try {
@@ -74,6 +80,8 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
       created.push({ slot, publicUrl: url });
     }
 
+    // Conta cliente: se estas fotos FINALIZARAM o produto, debita 1 cadastro (idempotente).
+    await maybeConsumeCredit(id, access.user?.email ?? null);
     return NextResponse.json({ ok: true, created });
   } catch (error) {
     return NextResponse.json({ ok: false, error: error instanceof Error ? error.message : "Falha ao salvar as fotos." }, { status: 500 });

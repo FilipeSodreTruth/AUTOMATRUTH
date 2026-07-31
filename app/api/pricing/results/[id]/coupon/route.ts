@@ -4,8 +4,8 @@ import { fromJsonString } from "@/lib/json";
 import { readMlPackageDimensions } from "@/lib/ml-package-dimensions";
 import { isConfirmedMlPricingCategory } from "@/lib/ml-pricing-category";
 import { parseUiSellerReputation } from "@/lib/ml-pricing-context";
-import { getSessionUser, isAdmin } from "@/lib/session";
-import { canAccessProject } from "@/lib/project-context";
+import { getSessionUser, isAdmin, isCliente } from "@/lib/session";
+import { ensureProjectAccess } from "@/lib/project-context";
 import { prisma } from "@/lib/prisma";
 
 export async function POST(
@@ -15,6 +15,12 @@ export async function POST(
   const user = await getSessionUser();
   if (!user) {
     return NextResponse.json({ ok: false, error: "Não autenticado." }, { status: 401 });
+  }
+  if (isCliente(user)) {
+    return NextResponse.json(
+      { ok: false, error: "Recurso indisponível para contas cliente." },
+      { status: 403 }
+    );
   }
 
   const { id } = await context.params;
@@ -35,7 +41,7 @@ export async function POST(
     where: { id }
   });
   const canSimulate = result && (result.pricingRun.project
-    ? canAccessProject(user, result.pricingRun.project)
+    ? await ensureProjectAccess(user, result.pricingRun.project)
     : isAdmin(user) || result.pricingRun.userId === user.id);
   if (!result || !canSimulate) {
     return NextResponse.json({ ok: false, error: "Resultado não encontrado." }, { status: 404 });

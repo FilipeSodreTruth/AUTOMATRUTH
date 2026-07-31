@@ -22,6 +22,22 @@ export function slotRole(slot: string): ImageRole | null {
   return IMAGE_ROLES[slot] ?? null;
 }
 
+// Modelo/qualidade por slot: cards de texto e fotos usam contas de env
+// separadas porque erram coisas diferentes (texto: acento; foto: fidelidade).
+export function modelForSlot(slot: string): { model: string; quality: string } {
+  const role = slotRole(slot) ?? "text";
+  if (role === "photographic") {
+    return {
+      model: process.env.OPENAI_IMAGE_MODEL_PHOTO || ROLE_DEFAULTS.photographic.model,
+      quality: process.env.OPENAI_IMAGE_QUALITY_PHOTO || ROLE_DEFAULTS.photographic.quality,
+    };
+  }
+  return {
+    model: process.env.OPENAI_IMAGE_MODEL_TEXT || ROLE_DEFAULTS.text.model,
+    quality: process.env.OPENAI_IMAGE_QUALITY_TEXT || ROLE_DEFAULTS.text.quality,
+  };
+}
+
 // Resolve o filtro de slots do /pending. Sem filtro = os 4 (compat). Por papeis
 // (csv de "photographic"/"text") ou por slots explicitos (csv). Sempre devolve na
 // ordem canonica e sem invalidos.

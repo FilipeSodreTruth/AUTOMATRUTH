@@ -1,7 +1,9 @@
 import { NextResponse } from "next/server";
-import { canAccessProject } from "@/lib/project-context";
+import { gateProjectMutation } from "@/lib/client-gate";
+import { ensureProjectAccess } from "@/lib/project-context";
 import { prisma } from "@/lib/prisma";
 import { getSessionUser } from "@/lib/session";
+import { maybeConsumeCredit } from "@/lib/client-consume";
 
 export const dynamic = "force-dynamic";
 
@@ -15,11 +17,11 @@ async function ensureAccess(productId: string) {
   if (!product) return { error: NextResponse.json({ ok: false, error: "Produto nao encontrado." }, { status: 404 }) };
   if (product.projectId) {
     const project = await prisma.project.findUnique({ where: { id: product.projectId }, select: { ownerId: true } });
-    if (project && !canAccessProject(user, project)) {
+    if (project && !(await ensureProjectAccess(user, project))) {
       return { error: NextResponse.json({ ok: false, error: "Sem acesso a este produto." }, { status: 403 }) };
     }
   }
-  return { product };
+  return { product, user };
 }
 
 // Lista as imagens geradas do produto (para refresh apos uma acao).
@@ -36,6 +38,9 @@ export async function PATCH(request: Request, context: { params: Promise<{ id: s
   const { id } = await context.params;
   const access = await ensureAccess(id);
   if (access.error) return access.error;
+
+  const gate = await gateProjectMutation(access.product?.projectId);
+  if (gate) return gate;
 
   const body = await request.json().catch(() => ({}));
   const slot = String(body?.slot || "");
@@ -54,5 +59,7 @@ export async function PATCH(request: Request, context: { params: Promise<{ id: s
   // Ao rejeitar, guarda o motivo; em outros status, limpa.
   const rejectionReason = status === "rejected" ? (reason || null) : null;
   const updated = await prisma.productImage.update({ where: { id: existing.id }, data: { status, rejectionReason } });
+  // Conta cliente: se esta aprovacao FINALIZOU o produto, debita 1 cadastro (idempotente).
+  if (status === "approved") await maybeConsumeCredit(id, access.user?.email ?? null);
   return NextResponse.json({ ok: true, image: { id: updated.id, slot, status: updated.status } });
 }

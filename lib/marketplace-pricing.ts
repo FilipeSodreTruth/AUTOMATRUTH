@@ -167,7 +167,7 @@ export async function deriveMarketplaceApprovalSnapshot(input: {
   database?: ApprovalDatabase;
   authorizeProject?: (
     project: NonNullable<ApprovalResult["pricingRun"]["project"]>
-  ) => boolean;
+  ) => boolean | Promise<boolean>;
   authoritativeCalculation?: Record<
     string,
     string | number | boolean | null
@@ -199,7 +199,7 @@ export async function deriveMarketplaceApprovalSnapshot(input: {
       404
     );
   }
-  if (input.authorizeProject && !input.authorizeProject(project)) {
+  if (input.authorizeProject && !(await input.authorizeProject(project))) {
     throw new MarketplaceApprovalError(
       "Resultado não encontrado.",
       404

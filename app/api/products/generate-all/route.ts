@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { buildProductCopyPrompt, generateCopyWithAi, observeProductPhotos } from "@/lib/ai-copy";
 import { resolveCopyPhotoUrls } from "@/lib/candidate-media";
+import { gateProjectMutation } from "@/lib/client-gate";
 import { getCurrentProject } from "@/lib/project-context";
 import { prisma } from "@/lib/prisma";
 import { getSessionUser } from "@/lib/session";
@@ -11,6 +12,9 @@ export async function POST() {
   if (!project) {
     return NextResponse.json({ ok: false, error: "Selecione um projeto antes de gerar." }, { status: 400 });
   }
+
+  const gate = await gateProjectMutation(project.id);
+  if (gate) return gate;
 
   const products = await prisma.productReview.findMany({
     where: {

@@ -1,4 +1,6 @@
 import { NextResponse } from "next/server";
+import { checkImportAllowance } from "@/lib/client-account-db";
+import { gateProjectMutation } from "@/lib/client-gate";
 import { importRow } from "@/lib/import-row";
 import { getCurrentProject } from "@/lib/project-context";
 import { getSessionUser } from "@/lib/session";
@@ -20,6 +22,11 @@ export async function POST(request: Request) {
   if (missingColumns.length) {
     return NextResponse.json({ ok: false, error: "Colunas obrigatorias ausentes", missingColumns }, { status: 400 });
   }
+
+  const gate = await gateProjectMutation(project.id);
+  if (gate) return gate;
+  const allowance = await checkImportAllowance(project.id, rows.length);
+  if (!allowance.allowed) return NextResponse.json({ ok: false, error: allowance.error }, { status: 403 });
 
   const results = [];
   for (let index = 0; index < rows.length; index++) {

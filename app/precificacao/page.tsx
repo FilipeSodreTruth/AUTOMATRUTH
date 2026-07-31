@@ -23,7 +23,7 @@ import { toPricingDecision } from "@/lib/pricing-decision-view";
 import { toCompetitorSummary } from "@/lib/pricing-competitor-view";
 import { shortDate } from "@/lib/utils";
 import { prisma } from "@/lib/prisma";
-import { getSessionUser, isAdmin } from "@/lib/session";
+import { getSessionUser, isAdmin, isCliente } from "@/lib/session";
 import { readProductCost } from "@/lib/product-cost";
 import { fromJsonString } from "@/lib/json";
 
@@ -36,6 +36,7 @@ export default async function PricingPage({
 }: PricingPageProps) {
   const user = await getSessionUser();
   if (!user) redirect("/login");
+  if (isCliente(user)) redirect("/dashboard");
   const params = await searchParams;
   const marketplace: PricingMarketplace = params.marketplace === "shopee"
     ? "shopee"
@@ -248,7 +249,7 @@ export default async function PricingPage({
   };
 
   return (
-    <AppShell>
+    <AppShell role={user.role}>
       <div className="mb-6 flex items-start justify-between gap-4">
         <div>
           <Kicker>PRECIFICAÇÃO</Kicker>

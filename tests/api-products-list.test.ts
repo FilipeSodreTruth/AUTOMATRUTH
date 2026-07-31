@@ -1,6 +1,6 @@
 import { describe, expect, it, vi, beforeEach } from "vitest";
 
-// canAccessProject (lib/project-context.ts) tambem importa isAdmin deste
+// ensureProjectAccess (lib/project-context.ts) tambem importa isAdmin deste
 // modulo; sem mocka-lo aqui o mock fica incompleto e a chamada quebra.
 const { findMany, findUnique } = vi.hoisted(() => ({
   findMany: vi.fn(),

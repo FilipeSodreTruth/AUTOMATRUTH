@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("@/lib/session", () => ({ getSessionUser: vi.fn() }));
-vi.mock("@/lib/project-context", () => ({ canAccessProject: vi.fn() }));
+vi.mock("@/lib/project-context", () => ({ ensureProjectAccess: vi.fn() }));
 
 const {
   competitorSetUpdate,
@@ -40,7 +40,7 @@ vi.mock("@/lib/auth-token", () => ({
 import { POST } from "@/app/api/products/[id]/ml-competitors/session/route";
 import { signToken } from "@/lib/auth-token";
 import { resolvePricingRoot } from "@/lib/pricing-competitor-set";
-import { canAccessProject } from "@/lib/project-context";
+import { ensureProjectAccess } from "@/lib/project-context";
 import { getSessionUser } from "@/lib/session";
 
 const user = { id: "u1", email: "u@x", name: null, role: "operador", theme: null };
@@ -81,7 +81,7 @@ function hashPayload(url: string, key: string) {
 
 beforeEach(() => {
   vi.mocked(getSessionUser).mockReset();
-  vi.mocked(canAccessProject).mockReset();
+  vi.mocked(ensureProjectAccess).mockReset();
   vi.mocked(resolvePricingRoot).mockReset();
   vi.mocked(signToken).mockReset();
   productFindUnique.mockReset();
@@ -91,7 +91,7 @@ beforeEach(() => {
   transaction.mockReset();
 
   vi.mocked(getSessionUser).mockResolvedValue(user as any);
-  vi.mocked(canAccessProject).mockReturnValue(true);
+  vi.mocked(ensureProjectAccess).mockResolvedValue(true);
   productFindUnique.mockResolvedValue(child);
   vi.mocked(resolvePricingRoot).mockResolvedValue(root as any);
   vi.mocked(signToken).mockResolvedValue("signed-token");
@@ -112,7 +112,7 @@ describe("POST /api/products/[id]/ml-competitors/session", () => {
   });
 
   it("nao cria sessao para produto de projeto sem acesso", async () => {
-    vi.mocked(canAccessProject).mockReturnValue(false);
+    vi.mocked(ensureProjectAccess).mockResolvedValue(false);
 
     const response = await POST(request(), { params: Promise.resolve({ id: "child" }) });
 
@@ -139,7 +139,7 @@ describe("POST /api/products/[id]/ml-competitors/session", () => {
       productLabel: "Produto Pai",
       callbackUrl: body.callbackUrl
     });
-    expect(canAccessProject).toHaveBeenCalledWith(user, child.project);
+    expect(ensureProjectAccess).toHaveBeenCalledWith(user, child.project);
     expect(resolvePricingRoot).toHaveBeenCalledWith(expect.objectContaining({ id: "child", projectId: "p1" }));
     expect(signToken).toHaveBeenCalledWith({
       scope: "extension_pricing_competitors",

@@ -1,9 +1,16 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getSessionUser } from "@/lib/session";
+import { maybeConsumeCredit } from "@/lib/client-consume";
+import { gateProjectMutation } from "@/lib/client-gate";
 
 export async function POST(request: Request, context: { params: Promise<{ id: string }> }) {
   const { id } = await context.params;
+  // Conta cliente fora de "ativa": nao pode aprovar (a aprovacao debita cadastro).
+  const owner = await prisma.productReview.findUnique({ where: { id }, select: { projectId: true } });
+  const gate = await gateProjectMutation(owner?.projectId);
+  if (gate) return gate;
+
   const payload = await request.json();
   const status = payload.status === "ai_approved" ? "ai_approved" : "ai_rejected";
   // Quem aprovou o texto — credita o produto finalizado a este usuario no relatorio.
@@ -42,5 +49,7 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
   }
 
   await prisma.productReview.update({ where: { id }, data: { status } });
+  // Conta cliente: se esta aprovacao FINALIZOU o produto, debita 1 cadastro (idempotente).
+  if (status === "ai_approved") await maybeConsumeCredit(id, user?.email ?? null);
   return NextResponse.json({ ok: true, status });
 }

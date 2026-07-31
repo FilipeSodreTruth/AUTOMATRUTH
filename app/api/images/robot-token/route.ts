@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { signToken } from "@/lib/auth-token";
 import { getCurrentProject } from "@/lib/project-context";
-import { getSessionUser } from "@/lib/session";
+import { getSessionUser, isCliente } from "@/lib/session";
 
 export const dynamic = "force-dynamic";
 
@@ -15,6 +15,10 @@ const ROBOT_TOKEN_MAX_AGE_SECONDS = 90 * 24 * 60 * 60;
 export async function GET() {
   const user = await getSessionUser();
   if (!user) return NextResponse.json({ ok: false, error: "Nao autenticado." }, { status: 401 });
+  // Conta cliente: as 4 fotos saem do worker pago no servidor.
+  if (isCliente(user)) {
+    return NextResponse.json({ ok: false, error: "Contas cliente não usam o robô de fotos." }, { status: 403 });
+  }
 
   const project = await getCurrentProject(user);
   if (!project) {

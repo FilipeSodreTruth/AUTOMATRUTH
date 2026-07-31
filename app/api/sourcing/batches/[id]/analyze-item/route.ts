@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { getSessionUser, isAdmin } from "@/lib/session";
+import { getSessionUser, isAdmin, isCliente } from "@/lib/session";
 import { getMlConnectionStatus } from "@/lib/meli-client";
 import { analyzeSourcingRow } from "@/lib/sourcing-analyze";
 import { analysisToItemUpdate } from "@/lib/sourcing-store";
@@ -13,6 +13,7 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
   const { id } = await context.params;
   const user = await getSessionUser();
   if (!user) return NextResponse.json({ ok: false, error: "Nao autenticado." }, { status: 401 });
+  if (isCliente(user)) return NextResponse.json({ ok: false, error: "Recurso indisponível para contas cliente." }, { status: 403 });
 
   const status = await getMlConnectionStatus();
   if (!status.connected) {

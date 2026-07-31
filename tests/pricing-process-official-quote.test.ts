@@ -14,6 +14,10 @@ const {
   trackedProductUpsert: vi.fn()
 }));
 
+vi.mock("@/lib/session", () => ({
+  getSessionUser: vi.fn(async () => ({ id: "user-1", role: "operador" })),
+  isCliente: (user: any) => user?.role === "cliente"
+}));
 vi.mock("@/lib/pricing-engine", () => ({ calculatePricingForRow }));
 vi.mock("@/lib/webhooks", () => ({ getSetting }));
 vi.mock("@/lib/prisma", () => ({

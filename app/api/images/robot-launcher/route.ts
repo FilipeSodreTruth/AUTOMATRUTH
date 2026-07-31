@@ -4,7 +4,7 @@ import { join } from "node:path";
 import JSZip from "jszip";
 import { signToken } from "@/lib/auth-token";
 import { getCurrentProject } from "@/lib/project-context";
-import { getSessionUser } from "@/lib/session";
+import { getSessionUser, isCliente } from "@/lib/session";
 import { ROBOT_RUNTIME_FILES, buildLauncherCmd, buildStartupCmd, buildReadme, buildReadmeMac } from "@/lib/robot-launcher";
 
 export const dynamic = "force-dynamic";
@@ -29,6 +29,10 @@ function safeName(name: string) {
 export async function GET() {
   const user = await getSessionUser();
   if (!user) return NextResponse.json({ ok: false, error: "Nao autenticado." }, { status: 401 });
+  // Conta cliente: as 4 fotos saem do worker pago no servidor.
+  if (isCliente(user)) {
+    return NextResponse.json({ ok: false, error: "Contas cliente não usam o robô de fotos." }, { status: 403 });
+  }
 
   const project = await getCurrentProject(user);
   if (!project) {

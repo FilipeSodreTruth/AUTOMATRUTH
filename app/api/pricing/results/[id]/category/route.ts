@@ -14,7 +14,7 @@ import {
   toMlPricingScenarioPersistence,
   type MlPricingScenarioPersistence
 } from "@/lib/ml-pricing-result-matrix";
-import { canAccessProject } from "@/lib/project-context";
+import { ensureProjectAccess } from "@/lib/project-context";
 import { prisma } from "@/lib/prisma";
 import { getSessionUser } from "@/lib/session";
 
@@ -263,7 +263,7 @@ export async function PUT(request: Request, context: RouteContext) {
 
 async function loadAccessibleMlResult(
   context: RouteContext,
-  user: Parameters<typeof canAccessProject>[0]
+  user: Parameters<typeof ensureProjectAccess>[0]
 ) {
   const { id } = await context.params;
   const result = await prisma.pricingProductResult.findUnique({
@@ -274,7 +274,7 @@ async function loadAccessibleMlResult(
     }
   });
   const project = result?.pricingRun.project;
-  if (!result || !project || !canAccessProject(user, project)) {
+  if (!result || !project || !(await ensureProjectAccess(user, project))) {
     return {
       result: null,
       response: NextResponse.json(

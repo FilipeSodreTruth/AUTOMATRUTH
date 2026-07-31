@@ -5,7 +5,7 @@ const {
   batchFindUnique,
   batchUpdate,
   batchUpdateMany,
-  canAccessProject,
+  ensureProjectAccess,
   configFindUnique,
   findBlingProductStore,
   getSessionUser,
@@ -20,7 +20,7 @@ const {
   batchFindUnique: vi.fn(),
   batchUpdate: vi.fn(),
   batchUpdateMany: vi.fn(),
-  canAccessProject: vi.fn(),
+  ensureProjectAccess: vi.fn(),
   configFindUnique: vi.fn(),
   findBlingProductStore: vi.fn(),
   getSessionUser: vi.fn(),
@@ -53,7 +53,7 @@ const {
 }));
 
 vi.mock("@/lib/session", () => ({ getSessionUser }));
-vi.mock("@/lib/project-context", () => ({ canAccessProject }));
+vi.mock("@/lib/project-context", () => ({ ensureProjectAccess }));
 vi.mock("@/lib/marketplace-pricing", async (importOriginal) => {
   const original =
     await importOriginal<typeof import("@/lib/marketplace-pricing")>();
@@ -197,7 +197,7 @@ beforeEach(() => {
     batchFindUnique,
     batchUpdate,
     batchUpdateMany,
-    canAccessProject,
+    ensureProjectAccess,
     configFindUnique,
     findBlingProductStore,
     getSessionUser,
@@ -211,7 +211,7 @@ beforeEach(() => {
   }
 
   getSessionUser.mockResolvedValue(user);
-  canAccessProject.mockReturnValue(true);
+  ensureProjectAccess.mockResolvedValue(true);
   projectFindUnique.mockResolvedValue(project);
   batchFindUnique.mockResolvedValue(batch());
   configFindUnique.mockResolvedValue({
@@ -916,7 +916,7 @@ describe("POST /api/projects/:id/bling-prices/push", () => {
 
     getSessionUser.mockResolvedValueOnce(user);
     projectFindUnique.mockResolvedValueOnce(project);
-    canAccessProject.mockReturnValueOnce(false);
+    ensureProjectAccess.mockResolvedValueOnce(false);
     expect((await POST(postRequest({ batchId: "batch-1" }), routeContext)).status)
       .toBe(403);
 

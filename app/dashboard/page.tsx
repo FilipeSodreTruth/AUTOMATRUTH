@@ -5,8 +5,11 @@ import { AppShell } from "@/components/AppShell";
 import { StageTrack } from "@/components/dashboard/StageTrack";
 import { UnblockProductButton } from "@/components/dashboard/UnblockProductButton";
 import { HelpLink } from "@/components/HelpLink";
+import { PlanBanner } from "@/components/clientes/PlanBanner";
+import { PlanCard } from "@/components/clientes/PlanCard";
 import { Chip, CountUp, Kicker, Panel, StatTile } from "@/components/hud";
 import { LinkButton } from "@/components/ui";
+import { getUsageForUser } from "@/lib/client-account-db";
 import { getQueueCounts } from "@/lib/product-queue";
 import { getCurrentProject } from "@/lib/project-context";
 import { marketplaceLabel } from "@/lib/prohibited-products";
@@ -21,6 +24,7 @@ export default async function DashboardPage() {
 
   const { counts, firstPendingId, prohibited, lowConfidence } = await getQueueCounts(project.id);
   const stage = workflowStage(counts, { firstPendingId });
+  const usage = await getUsageForUser(user); // null p/ operador/admin: nada muda na pagina
 
   const tiles: Array<[string, number]> = [
     ["A revisar", counts.pendingReview],
@@ -29,7 +33,9 @@ export default async function DashboardPage() {
   ];
 
   return (
-    <AppShell>
+    <AppShell role={user.role}>
+      {usage && <PlanBanner usage={usage} />}
+
       <div className="mb-6 flex items-start justify-between gap-4">
         <div>
           <Kicker>{project.name}</Kicker>
@@ -45,6 +51,8 @@ export default async function DashboardPage() {
           {stage.continueLabel}
         </LinkButton>
       </Panel>
+
+      {usage && <PlanCard usage={usage} />}
 
       <div className="mb-6 grid gap-3 sm:grid-cols-3">
         {tiles.map(([label, value]) => (
