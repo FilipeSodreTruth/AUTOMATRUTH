@@ -227,8 +227,16 @@ export default async function PricingPage({
   };
   // Reaproveita margem/imposto/encargos da ultima rodada como valor inicial
   // do painel - sem isso os campos sempre resetavam pro hardcoded 20%/0%.
+  // Imposto/encargo extra/frete sao preenchidos igual nos dois modos (margem
+  // e manual), entao qualquer resultado "ok" da rodada serve de fonte - se a
+  // busca exigisse desiredMarginPercent != null, uma rodada 100% manual (onde
+  // esse campo e null de proposito) resetaria esses campos pro hardcoded
+  // 0%/pago sem o usuario perceber. So a margem em si nao tem o que
+  // reaproveitar quando a rodada foi manual, e formatDefault ja trata
+  // null/undefined da mesma forma, entao usar a mesma fonte pra margem e
+  // seguro.
   const mlRoundDefaultsSource = results.find(
-    (result) => result.desiredMarginPercent != null
+    (result) => result.status === "ok"
   );
   const mlRoundDefaults = {
     marginPercent: mlRoundDefaultsSource?.desiredMarginPercent,
