@@ -261,7 +261,7 @@ function mergeIntoRawSpreadsheetData(existingRaw: string | null, fields: RawShee
   return Object.keys(data).length ? toJsonString(data) : null;
 }
 
-function hasOwnImages(raw: string | null | undefined): boolean {
+function hasAiReferenceImages(raw: string | null | undefined): boolean {
   return fromJsonString<string[]>(raw ?? null, []).some((u) => typeof u === "string" && u.trim());
 }
 
@@ -271,7 +271,7 @@ export interface ImportItemResult {
   name: string;
   sku?: string;
   id: string;
-  // false quando o produto ja tem fotos proprias (nunca sobrescreve curadoria).
+  // false quando o produto ja tem referencia de IA propria (nunca sobrescreve curadoria).
   shouldPopulateImages: boolean;
 }
 
@@ -332,12 +332,12 @@ async function upsertOne(projectId: string, blingProductId: string, data: Upsert
     await prisma.$transaction(async (database) => {
       const current = await database.productReview.findUnique({
         where: { id: existing.id },
-        select: { id: true, cost: true, rawSpreadsheetData: true, ownImages: true }
+        select: { id: true, cost: true, rawSpreadsheetData: true, aiReferenceImages: true }
       });
       if (!current) {
         throw new Error("Produto existente não encontrado durante o update.");
       }
-      shouldPopulateImages = !hasOwnImages(current.ownImages);
+      shouldPopulateImages = !hasAiReferenceImages(current.aiReferenceImages);
       await database.productReview.update({
         where: { id: existing.id },
         data: {
@@ -423,11 +423,12 @@ async function rehostReviewImage(projectId: string, productReviewId: string, lin
   return up.publicUrl;
 }
 
-// Se o produto ainda nao tem foto propria, baixa a foto do Bling e liga o
-// modo "minhas fotos" (mesmo contrato de app/api/products/[id]/own-images) -
-// so pra identificar o produto na tela de precificacao, nao pra curadoria
-// completa de imagens (por isso so 1 foto, do produto pai/simples). Falha
-// aqui vira log, nunca erro de importacao (o produto ja foi salvo).
+// Se o produto ainda nao tem referencia de IA propria, baixa a foto do
+// Bling e grava como referencia (mesmo contrato de
+// app/api/products/[id]/ai-reference-images) - a IA gera as 4 fotos
+// normalmente usando essa como base (por isso so 1 foto, do produto
+// pai/simples). Falha aqui vira log, nunca erro de importacao (o produto
+// ja foi salvo).
 async function importReviewImage(
   projectId: string,
   result: ImportItemResult,
@@ -440,7 +441,7 @@ async function importReviewImage(
     if (!publicUrl) return false;
     await prisma.productReview.update({
       where: { id: result.id },
-      data: { ownImages: toJsonString([publicUrl]), useOwnImages: true }
+      data: { aiReferenceImages: toJsonString([publicUrl]), aiReferenceSource: "own" }
     });
     return true;
   } catch (error) {

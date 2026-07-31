@@ -633,7 +633,7 @@ describe("importBlingProducts", () => {
     expect(create).toHaveBeenCalledTimes(1);
   });
 
-  it("baixa e re-hospeda so a primeira foto do produto novo, salva em ownImages e liga useOwnImages", async () => {
+  it("baixa e re-hospeda so a primeira foto do produto novo, salva em aiReferenceImages com source own", async () => {
     blingFetch
       .mockResolvedValueOnce({ ok: true, status: 200, body: { data: [{ id: 1, codigo: "NEW1", nome: "Novo" }] } })
       .mockResolvedValueOnce({
@@ -663,11 +663,11 @@ describe("importBlingProducts", () => {
     expect(uploadImage).toHaveBeenCalledWith("proj1/new-id/bling.jpg", expect.any(Uint8Array), "image/jpeg");
     expect(update).toHaveBeenCalledWith({
       where: { id: "new-id" },
-      data: { ownImages: JSON.stringify(["https://storage/foto1.jpg"]), useOwnImages: true }
+      data: { aiReferenceImages: JSON.stringify(["https://storage/foto1.jpg"]), aiReferenceSource: "own" }
     });
   });
 
-  it("nao sobrescreve fotos quando o produto atualizado ja tem fotos proprias", async () => {
+  it("nao sobrescreve fotos quando o produto atualizado ja tem referencia de IA propria", async () => {
     blingFetch
       .mockResolvedValueOnce({ ok: true, status: 200, body: { data: [{ id: 1, codigo: "SKU1", nome: "Existente" }] } })
       .mockResolvedValueOnce({
@@ -680,7 +680,7 @@ describe("importBlingProducts", () => {
       id: "pr1",
       cost: 33,
       rawSpreadsheetData: JSON.stringify({ Outro: "valor" }),
-      ownImages: JSON.stringify(["https://ja-tenho.com/foto.jpg"])
+      aiReferenceImages: JSON.stringify(["https://ja-tenho.com/foto.jpg"])
     });
     update.mockResolvedValue({});
 
@@ -691,7 +691,7 @@ describe("importBlingProducts", () => {
     expect(update).toHaveBeenCalledTimes(1); // so a sincronizacao de campos Bling
   });
 
-  it("preenche fotos do Bling no update quando o produto existente ainda nao tem foto propria", async () => {
+  it("preenche fotos do Bling no update quando o produto existente ainda nao tem referencia de IA", async () => {
     blingFetch
       .mockResolvedValueOnce({ ok: true, status: 200, body: { data: [{ id: 1, codigo: "SKU1", nome: "Existente" }] } })
       .mockResolvedValueOnce({
@@ -700,7 +700,7 @@ describe("importBlingProducts", () => {
         body: { data: { id: 1, codigo: "SKU1", nome: "Existente", midia: { imagens: { internas: [{ link: "https://bling.s3/foto.jpg" }] } } } }
       });
     findFirst.mockResolvedValueOnce({ id: "pr1", sku: "SKU1", blingProductId: "1", rawSpreadsheetData: null });
-    freshProductFindUnique.mockResolvedValueOnce({ id: "pr1", cost: 33, rawSpreadsheetData: null, ownImages: null });
+    freshProductFindUnique.mockResolvedValueOnce({ id: "pr1", cost: 33, rawSpreadsheetData: null, aiReferenceImages: null });
     update.mockResolvedValue({});
     fetchImageBytes.mockResolvedValueOnce({ bytes: new Uint8Array([9]), contentType: "image/png", ext: "png" });
     uploadImage.mockResolvedValueOnce({ path: "proj1/pr1/bling.png", publicUrl: "https://storage/pr1-0.png" });
@@ -711,7 +711,7 @@ describe("importBlingProducts", () => {
     expect(update).toHaveBeenCalledTimes(2);
     expect(update).toHaveBeenLastCalledWith({
       where: { id: "pr1" },
-      data: { ownImages: JSON.stringify(["https://storage/pr1-0.png"]), useOwnImages: true }
+      data: { aiReferenceImages: JSON.stringify(["https://storage/pr1-0.png"]), aiReferenceSource: "own" }
     });
   });
 
@@ -745,7 +745,7 @@ describe("importBlingProducts", () => {
     expect(fetchImageBytes).toHaveBeenCalledWith("https://bling.s3/foto-pai.jpg");
     expect(update).toHaveBeenCalledWith({
       where: { id: "parent-id" },
-      data: { ownImages: JSON.stringify(["https://storage/pai.jpg"]), useOwnImages: true }
+      data: { aiReferenceImages: JSON.stringify(["https://storage/pai.jpg"]), aiReferenceSource: "own" }
     });
   });
 
