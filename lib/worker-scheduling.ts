@@ -118,6 +118,25 @@ export function partitionByTeam<T>(
   return { byTeam, semTime };
 }
 
+// A foto do worker e PAGA: produto de conta cliente fora de "ativa" (grace ou
+// bloqueada) nao pode gerar. Separa os dois grupos com o estado ja resolvido
+// (1 lookup por CONTA por ciclo, feito pelo chamador). Projeto interno (sem
+// conta) nunca e bloqueado aqui.
+export function splitByClientAccountState<T>(
+  items: T[],
+  accountOf: (t: T) => string | null | undefined,
+  isActive: (accountId: string) => boolean
+): { generatable: T[]; blocked: T[] } {
+  const generatable: T[] = [];
+  const blocked: T[] = [];
+  for (const item of items) {
+    const accountId = accountOf(item);
+    if (!accountId || isActive(accountId)) generatable.push(item);
+    else blocked.push(item);
+  }
+  return { generatable, blocked };
+}
+
 export type TeamLite = { id: string; name: string; keyEnvVar: string; active: boolean };
 export type TeamLane<T> = { team: TeamLite; apiKey: string; items: T[] };
 

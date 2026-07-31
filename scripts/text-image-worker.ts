@@ -30,7 +30,8 @@ import { fromJsonString } from "../lib/json";
 import { claimSlotDirect, releaseSlotDirect } from "../lib/image-claim";
 import { renderInfoCard, finalizeAiCard } from "../lib/card-compositor";
 import { imageBudget } from "../lib/image-budget";
-import { interleaveByOwner, runPool, withRateLimitRetry, isPermanentError, createRateLimiter, planTeamLanes } from "../lib/worker-scheduling";
+import { interleaveByOwner, runPool, withRateLimitRetry, isPermanentError, createRateLimiter, planTeamLanes, splitByClientAccountState } from "../lib/worker-scheduling";
+import { getAccountUsage } from "../lib/client-account-db";
 import { recordPaidImage } from "../lib/paid-image-log";
 // @ts-expect-error -- .mjs sem .d.mts no escopo do tsc; resolvido em runtime pelo tsx
 import { buildPrompt, IMAGE_SET } from "./image-prompt.mjs";
@@ -342,13 +343,32 @@ async function runCycle(): Promise<number> {
     return pendingWorkerSlots(p.images, now, { allSlots: isClient }).length > 0;
   });
 
+  // Conta cliente fora de "ativa" (grace/bloqueada) nao gera foto paga: 1
+  // lookup por CONTA por ciclo (nao por produto). Projeto interno: intocado.
+  const clientAccountIds = [...new Set(
+    eligible.map((p) => p.project?.owner?.clientAccountId).filter((id): id is string => Boolean(id))
+  )];
+  const activeAccounts = new Set<string>();
+  for (const accountId of clientAccountIds) {
+    const usage = await getAccountUsage(accountId);
+    if (usage?.state === "ativa") activeAccounts.add(accountId);
+  }
+  const { generatable, blocked } = splitByClientAccountState(
+    eligible,
+    (p) => p.project?.owner?.clientAccountId,
+    (accountId) => activeAccounts.has(accountId)
+  );
+  if (blocked.length) {
+    console.warn(`[${stamp()}] ${blocked.length} produto(s) de conta cliente fora de ativa - pulados.`);
+  }
+
   // Uma lane por TIME (cada time = uma conta OpenAI, chave via env do servidor).
   const teams = await prisma.team.findMany({
     where: { active: true },
     select: { id: true, name: true, keyEnvVar: true, active: true },
   });
   const { lanes, notGenerated, skippedNoKey } = planTeamLanes(
-    eligible,
+    generatable,
     teams,
     (p) => p.project?.owner?.teamId ?? null,
     (envVar) => process.env[envVar]

@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { interleaveByOwner, isPermanentError, runPool, withRateLimitRetry, createRateLimiter, partitionByTeam, planTeamLanes } from "@/lib/worker-scheduling";
+import { interleaveByOwner, isPermanentError, runPool, withRateLimitRetry, createRateLimiter, partitionByTeam, planTeamLanes, splitByClientAccountState } from "@/lib/worker-scheduling";
 import type { TeamLite } from "@/lib/worker-scheduling";
 
 describe("interleaveByOwner", () => {
@@ -186,5 +186,37 @@ describe("planTeamLanes", () => {
     const { lanes, notGenerated } = planTeamLanes(items, teams, (x) => x.team, keyOf);
     expect(lanes).toEqual([]);
     expect(notGenerated.map((x) => x.id).sort()).toEqual(["x", "y", "z"]);
+  });
+});
+
+// Foto do worker e paga: produto de conta cliente fora de "ativa" nao pode
+// gerar. Projeto interno (sem conta) nunca e afetado.
+describe("splitByClientAccountState", () => {
+  const items = [
+    { id: "interno1", acc: null },
+    { id: "ativa1", acc: "A" },
+    { id: "grace1", acc: "G" },
+    { id: "bloqueada1", acc: "B" },
+    { id: "ativa2", acc: "A" },
+  ];
+  const ativas = new Set(["A"]);
+
+  it("separa produtos de conta fora de ativa, mantendo internos e ativos", () => {
+    const { generatable, blocked } = splitByClientAccountState(items, (x) => x.acc, (id) => ativas.has(id));
+    expect(generatable.map((x) => x.id)).toEqual(["interno1", "ativa1", "ativa2"]);
+    expect(blocked.map((x) => x.id)).toEqual(["grace1", "bloqueada1"]);
+  });
+
+  it("sem conta cliente nenhuma: nada e bloqueado", () => {
+    const internos = [{ id: "a", acc: null }, { id: "b", acc: undefined }];
+    const { generatable, blocked } = splitByClientAccountState(internos, (x) => x.acc, () => false);
+    expect(generatable.map((x) => x.id)).toEqual(["a", "b"]);
+    expect(blocked).toEqual([]);
+  });
+
+  it("lista vazia -> listas vazias", () => {
+    const { generatable, blocked } = splitByClientAccountState([], (x: { acc: string | null }) => x.acc, () => true);
+    expect(generatable).toEqual([]);
+    expect(blocked).toEqual([]);
   });
 });
