@@ -22,7 +22,7 @@ export async function GET() {
 
 // Importa TODOS os produtos do Bling do projeto para ProductReview (upsert por
 // blingProductId/sku - ver lib/bling-import.ts).
-export async function POST() {
+export async function POST(request: Request) {
   const user = await getSessionUser();
   const project = user ? await getCurrentProject(user) : null;
   if (!project) return NextResponse.json({ ok: false, error: "Selecione um projeto." }, { status: 400 });
@@ -46,8 +46,16 @@ export async function POST() {
   const accountId = await accountIdForProject(project.id);
   const usage = accountId ? await getAccountUsage(accountId) : null;
 
+  const body = await request.json().catch(() => ({})) as { codes?: unknown };
+  const codes = Array.isArray(body.codes)
+    ? body.codes.filter((c): c is string => typeof c === "string")
+    : undefined;
+
   try {
-    const summary = await importBlingProducts(project.id, { maxNewProducts: usage ? usage.importAvailable : null });
+    const summary = await importBlingProducts(project.id, {
+      maxNewProducts: usage ? usage.importAvailable : null,
+      codes
+    });
     return NextResponse.json({ ok: true, ...summary });
   } catch (error) {
     return NextResponse.json({ ok: false, error: error instanceof Error ? error.message : "Falha ao importar do Bling." }, { status: 500 });
