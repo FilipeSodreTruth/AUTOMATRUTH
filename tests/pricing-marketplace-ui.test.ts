@@ -63,6 +63,7 @@ import {
   ShopeePricingTable,
   type ShopeePricingTableResult
 } from "@/components/ShopeePricingTable";
+import { TikTokPricingPanel } from "@/components/TikTokPricingPanel";
 import { getCurrentProject } from "@/lib/project-context";
 import { getSessionUser } from "@/lib/session";
 
@@ -446,6 +447,89 @@ describe("interface de precificacao por marketplace", () => {
     vi.stubGlobal("fetch", fetchMock);
     await act(async () => {
       root.render(createElement(MlPricingPanel, {
+        projectId: "project-1",
+        manualPricingProducts: [
+          { id: "p1", sku: "SKU1", name: "Produto 1", cost: 50, defaultPrice: null }
+        ]
+      }));
+    });
+
+    await act(async () => {
+      Array.from(container.querySelectorAll("button"))
+        .find((button) => button.textContent?.includes("Por preço manual"))
+        ?.click();
+    });
+
+    await act(async () => {
+      Array.from(container.querySelectorAll("button"))
+        .find((button) => button.textContent?.includes("Gerar precificação"))
+        ?.click();
+      await flushPromises();
+    });
+
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(container.textContent).toContain("Nenhum preço manual válido informado.");
+  });
+
+  it("TikTok Shop: modo manual usa o preco padrao pre-preenchido pra linhas nao editadas", async () => {
+    // Mesmo bug do ML corrigido aqui: a grade ja mostra o preco padrao
+    // (atual/sugerido) no input, entao nao mexer na linha precisa enviar
+    // esse mesmo preco, nao descartar o produto do payload.
+    const fetchMock = vi.fn().mockResolvedValue(jsonResponse({
+      ok: true,
+      priced: 2,
+      skipped: 0,
+      failed: 0,
+      runId: "run-manual-tiktok-1"
+    }));
+    vi.stubGlobal("fetch", fetchMock);
+    await act(async () => {
+      root.render(createElement(TikTokPricingPanel, {
+        projectId: "project-1",
+        manualPricingProducts: [
+          { id: "p1", sku: "SKU1", name: "Produto 1", cost: 50, defaultPrice: 79.9 },
+          { id: "p2", sku: "SKU2", name: "Produto 2", cost: 30, defaultPrice: 49.9 }
+        ]
+      }));
+    });
+
+    await act(async () => {
+      Array.from(container.querySelectorAll("button"))
+        .find((button) => button.textContent?.includes("Por preço manual"))
+        ?.click();
+    });
+
+    const price1Input = document.querySelector(
+      '[aria-label="Preço manual de Produto 1"]'
+    ) as HTMLInputElement;
+    expect(price1Input.value).toBe("79.9");
+
+    await act(async () => {
+      Array.from(container.querySelectorAll("button"))
+        .find((button) => button.textContent?.includes("Gerar precificação"))
+        ?.click();
+      await flushPromises();
+    });
+
+    expect(fetchMock).toHaveBeenCalledWith(
+      "/api/projects/project-1/generate-tiktok-prices",
+      expect.objectContaining({
+        method: "POST",
+        body: expect.any(String)
+      })
+    );
+    const body = JSON.parse(fetchMock.mock.calls[0][1].body);
+    expect(body).toMatchObject({
+      mode: "manual",
+      manualPrices: { p1: 79.9, p2: 49.9 }
+    });
+  });
+
+  it("TikTok Shop: modo manual sem nenhum preco valido (nem digitado nem padrao) bloqueia o envio", async () => {
+    const fetchMock = vi.fn();
+    vi.stubGlobal("fetch", fetchMock);
+    await act(async () => {
+      root.render(createElement(TikTokPricingPanel, {
         projectId: "project-1",
         manualPricingProducts: [
           { id: "p1", sku: "SKU1", name: "Produto 1", cost: 50, defaultPrice: null }
@@ -982,6 +1066,53 @@ describe("interface de precificacao por marketplace", () => {
       runId: "run-1",
       sellerType: "cnpj",
       currentSellerType: "cpf_over_450"
+    });
+  });
+
+  it("consulta a rodada TikTok Shop e alimenta a grade de preco manual do painel", async () => {
+    // A busca de produtos pra grade manual (pricingProducts/manualPricingProducts)
+    // precisa rodar tambem na aba TikTok - senao o painel recebe a lista vazia
+    // e o modo manual nunca mostra nenhum produto (bug corrigido na Task 4).
+    pricingRunFindFirst.mockResolvedValue({
+      id: "run-1",
+      name: "Rodada TikTok",
+      createdAt: new Date("2026-07-28T12:00:00.000Z"),
+      totalRows: 1,
+      okRows: 1,
+      errorRows: 0,
+      sellerType: null,
+      results: [shopeeResult({ productReviewId: "tiktok-parent-1" })]
+    });
+    productReviewFindMany.mockResolvedValue([{
+      id: "tiktok-parent-1",
+      sku: "SKU-1",
+      originalName: "Produto TikTok",
+      price: 90,
+      rawSpreadsheetData: JSON.stringify({ Custo: "40,00" })
+    }]);
+    const page = await PricingPage({
+      searchParams: Promise.resolve({ marketplace: "tiktok" })
+    });
+
+    expect(pricingRunFindFirst).toHaveBeenCalledWith(expect.objectContaining({
+      where: { projectId: "project-1", marketplace: "tiktok" }
+    }));
+    expect(productReviewFindMany).toHaveBeenCalledTimes(1);
+    expect(hasComponent(page, TikTokPricingPanel)).toBe(true);
+    expect(hasComponent(page, ShopeePricingPanel)).toBe(false);
+    expect(hasComponent(page, MlPricingPanel)).toBe(false);
+    const panel = findComponent(page, TikTokPricingPanel);
+    expect(panel?.props).toMatchObject({
+      projectId: "project-1",
+      manualPricingProducts: [
+        expect.objectContaining({
+          id: "tiktok-parent-1",
+          sku: "SKU-1",
+          name: "Produto TikTok",
+          cost: 40,
+          defaultPrice: 100
+        })
+      ]
     });
   });
 

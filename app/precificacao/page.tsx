@@ -159,7 +159,12 @@ export default async function PricingPage({
         : [[group.parentSku, group._count._all] as const])
   );
 
-  const pricingProducts = currentProject && marketplace === "mercado_livre"
+  // A grade de preco manual (ManualPriceGrid) e reaproveitada pelo ML e pelo
+  // TikTok Shop - por isso essa busca nao pode ficar restrita so ao ML,
+  // senao a aba TikTok recebe manualPricingProducts=[] e o modo manual la
+  // fica com a grade sempre vazia.
+  const pricingProducts = currentProject &&
+    (marketplace === "mercado_livre" || marketplace === "tiktok")
     ? await prisma.productReview.findMany({
         where: {
           projectId: currentProject.id,
@@ -262,7 +267,10 @@ export default async function PricingPage({
         ) : marketplace === "shopee" ? (
           <ShopeePricingPanel projectId={currentProject.id} />
         ) : (
-          <TikTokPricingPanel projectId={currentProject.id} />
+          <TikTokPricingPanel
+            projectId={currentProject.id}
+            manualPricingProducts={manualPricingProducts}
+          />
         )
       ) : (
         <Panel variant="flat" className="mb-6 p-5 text-sm" style={{ color: "var(--muted)" }}>

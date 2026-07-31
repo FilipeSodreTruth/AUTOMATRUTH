@@ -4,10 +4,20 @@ import { useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { SlidersHorizontal } from "lucide-react";
 import { Button, Input } from "@/components/ui";
+import { ManualPriceGrid, type ManualPriceGridProduct } from "@/components/ManualPriceGrid";
+import { parseBrazilianNumber } from "@/lib/utils";
 
-export function TikTokPricingPanel({ projectId }: { projectId: string }) {
+export function TikTokPricingPanel({
+  projectId,
+  manualPricingProducts
+}: {
+  projectId: string;
+  manualPricingProducts: ManualPriceGridProduct[];
+}) {
   const router = useRouter();
+  const [mode, setMode] = useState<"margin" | "manual">("margin");
   const [marginPercent, setMarginPercent] = useState("20");
+  const [manualPrices, setManualPrices] = useState<Record<string, string>>({});
   const [taxPercent, setTaxPercent] = useState("0");
   const [extraPercent, setExtraPercent] = useState("0");
   const [extraFixedFee, setExtraFixedFee] = useState("0");
@@ -15,10 +25,52 @@ export function TikTokPricingPanel({ projectId }: { projectId: string }) {
   const [generationMessage, setGenerationMessage] = useState("");
   const generationEpochRef = useRef(0);
 
+  function buildManualPricesPayload(): Record<string, number> | null {
+    const payload: Record<string, number> = {};
+    for (const product of manualPricingProducts) {
+      const raw = manualPrices[product.id];
+      // Linha nao editada pelo usuario: a grade ja mostra o preco padrao
+      // (atual/sugerido) pre-preenchido no input, entao "nao mexi" tem que
+      // valer esse preco - senao todo produto que o usuario nao retocou vira
+      // "sem preco manual" mesmo com um preco visivel na tela.
+      if (raw == null || raw.trim() === "") {
+        if (product.defaultPrice != null && Number.isFinite(product.defaultPrice) && product.defaultPrice > 0) {
+          payload[product.id] = product.defaultPrice;
+        }
+        continue;
+      }
+      const parsed = parseBrazilianNumber(raw);
+      if (parsed == null || parsed <= 0) {
+        setGenerationMessage(`Preço manual inválido para "${product.name}".`);
+        return null;
+      }
+      payload[product.id] = parsed;
+    }
+    if (Object.keys(payload).length === 0) {
+      setGenerationMessage("Nenhum preço manual válido informado.");
+      return null;
+    }
+    return payload;
+  }
+
   async function generate() {
     if (generationLoading) {
       return;
     }
+    const body: Record<string, unknown> = {
+      taxPercent: Number(taxPercent),
+      extraPercent: Number(extraPercent),
+      extraFixedFee: Number(extraFixedFee)
+    };
+    if (mode === "manual") {
+      const manualPricesPayload = buildManualPricesPayload();
+      if (!manualPricesPayload) return;
+      body.mode = "manual";
+      body.manualPrices = manualPricesPayload;
+    } else {
+      body.marginPercent = Number(marginPercent);
+    }
+
     const generationEpoch = ++generationEpochRef.current;
     setGenerationLoading(true);
     setGenerationMessage("Gerando preços TikTok Shop...");
@@ -28,12 +80,7 @@ export function TikTokPricingPanel({ projectId }: { projectId: string }) {
         {
           method: "POST",
           headers: { "content-type": "application/json" },
-          body: JSON.stringify({
-            marginPercent: Number(marginPercent),
-            taxPercent: Number(taxPercent),
-            extraPercent: Number(extraPercent),
-            extraFixedFee: Number(extraFixedFee)
-          })
+          body: JSON.stringify(body)
         }
       );
       const data = await response.json().catch(() => ({}));
@@ -77,12 +124,33 @@ export function TikTokPricingPanel({ projectId }: { projectId: string }) {
         </p>
       </div>
 
+      <div className="mt-4 flex h-10 w-full max-w-xs rounded-md border p-0.5" style={{ borderColor: "var(--line)" }}>
+        <button
+          type="button"
+          onClick={() => setMode("margin")}
+          className="flex-1 rounded px-3 text-sm font-semibold"
+          style={{ background: mode === "margin" ? "var(--ink)" : "transparent", color: mode === "margin" ? "var(--panel)" : "var(--muted)" }}
+        >
+          Por margem
+        </button>
+        <button
+          type="button"
+          onClick={() => setMode("manual")}
+          className="flex-1 rounded px-3 text-sm font-semibold"
+          style={{ background: mode === "manual" ? "var(--ink)" : "transparent", color: mode === "manual" ? "var(--panel)" : "var(--muted)" }}
+        >
+          Por preço manual
+        </button>
+      </div>
+
       <div className="mt-4 flex flex-wrap items-end gap-3">
-        <NumberField
-          label="Margem %"
-          value={marginPercent}
-          onChange={setMarginPercent}
-        />
+        {mode === "margin" && (
+          <NumberField
+            label="Margem %"
+            value={marginPercent}
+            onChange={setMarginPercent}
+          />
+        )}
         <NumberField
           label="Imposto %"
           value={taxPercent}
@@ -106,6 +174,13 @@ export function TikTokPricingPanel({ projectId }: { projectId: string }) {
           {generationLoading ? "Gerando..." : "Gerar precificação TikTok Shop"}
         </Button>
       </div>
+      {mode === "manual" && (
+        <ManualPriceGrid
+          products={manualPricingProducts}
+          prices={manualPrices}
+          onChange={(productId, value) => setManualPrices((current) => ({ ...current, [productId]: value }))}
+        />
+      )}
       {generationMessage && (
         <p
           className="mt-3 text-sm font-medium"
