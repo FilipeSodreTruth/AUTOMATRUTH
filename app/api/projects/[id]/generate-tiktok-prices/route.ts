@@ -8,7 +8,7 @@ import {
 } from "@/lib/marketplace-pricing";
 import { ensureProjectAccess } from "@/lib/project-context";
 import { prisma } from "@/lib/prisma";
-import { getSessionUser } from "@/lib/session";
+import { getSessionUser, isCliente } from "@/lib/session";
 import { findMinimumTikTokPrice, TIKTOK_POLICY_VERSION } from "@/lib/tiktok-pricing";
 import { parseBrazilianNumber } from "@/lib/utils";
 
@@ -182,6 +182,12 @@ export async function POST(
     return NextResponse.json(
       { ok: false, error: "Nao autenticado." },
       { status: 401 }
+    );
+  }
+  if (isCliente(user)) {
+    return NextResponse.json(
+      { ok: false, error: "Recurso indisponível para contas cliente." },
+      { status: 403 }
     );
   }
 

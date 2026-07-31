@@ -1,6 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-vi.mock("@/lib/session", () => ({ getSessionUser: vi.fn() }));
+vi.mock("@/lib/session", () => ({
+  getSessionUser: vi.fn(),
+  isCliente: (u: any) => u?.role === "cliente"
+}));
 vi.mock("@/lib/project-context", () => ({ ensureProjectAccess: vi.fn() }));
 
 const {
@@ -91,6 +94,24 @@ describe("POST /api/projects/[id]/generate-shopee-prices", () => {
     });
 
     expect(response.status).toBe(401);
+    expect(pricingRunCreate).not.toHaveBeenCalled();
+    expect(productFindMany).not.toHaveBeenCalled();
+  });
+
+  it("conta cliente recebe 403 antes de qualquer efeito colateral", async () => {
+    vi.mocked(getSessionUser).mockResolvedValue({ ...user, role: "cliente" } as never);
+    projectFindUnique.mockResolvedValue(project);
+
+    const response = await POST(request(), {
+      params: Promise.resolve({ id: "proj1" })
+    });
+
+    expect(response.status).toBe(403);
+    await expect(response.json()).resolves.toMatchObject({
+      ok: false,
+      error: "Recurso indisponível para contas cliente."
+    });
+    expect(projectFindUnique).not.toHaveBeenCalled();
     expect(pricingRunCreate).not.toHaveBeenCalled();
     expect(productFindMany).not.toHaveBeenCalled();
   });
