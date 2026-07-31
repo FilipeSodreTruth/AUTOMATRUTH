@@ -12,8 +12,8 @@ export type TokenPayload = {
 };
 
 function secret() {
-  const value = process.env.AUTH_SECRET || process.env.ML_CLIENT_SECRET || "";
-  if (!value) throw new Error("Defina AUTH_SECRET (ou ML_CLIENT_SECRET) no ambiente.");
+  const value = process.env.AUTH_SECRET || "";
+  if (!value) throw new Error("Defina AUTH_SECRET no ambiente (segredo proprio de sessao - nao reuse chaves de API).");
   return value;
 }
 
