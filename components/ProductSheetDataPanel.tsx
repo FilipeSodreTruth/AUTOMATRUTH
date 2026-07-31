@@ -29,6 +29,15 @@ export function ProductSheetDataPanel({ product }: { product: ProductReview }) {
   const altura = sheetVal("Altura", "Altura do Produto Embalado(cm)");
   const profundidade = sheetVal("Profundidade", "Profundidade do produto Embalado(cm)");
   const informedLink = String(raw.LinkAnuncio ?? raw["Link do Anuncio"] ?? raw.product_link ?? raw.Link ?? "").trim();
+  // Mesma fonte de verdade do botao "Usar descricao da planilha" (app/products/[id]/page.tsx):
+  // coluna principal primeiro, com fallback pra DescricaoCliente de imports antigos - um
+  // produto importado do Bling so preenche a coluna principal, nunca DescricaoCliente.
+  const sentDescription = String(
+    raw["Principais informações do produto"] ??
+      raw["Principais informacoes do produto"] ??
+      raw.DescricaoCliente ??
+      ""
+  ).trim();
   const linkInfo = formatLinkInfo(linkParse);
   const isShopee = isShopeeUrl(informedLink);
 
@@ -165,7 +174,7 @@ export function ProductSheetDataPanel({ product }: { product: ProductReview }) {
       </dl>
       <div className="mt-5 border-t pt-4" style={{ borderColor: "var(--line)" }}>
         <p className="mb-2 text-sm font-medium" style={{ color: "var(--ink)" }}>Descrição enviada</p>
-        <p className="whitespace-pre-line text-sm leading-6" style={{ color: "var(--muted)" }}>{String(raw.DescricaoCliente ?? "Sem descricao do cliente.")}</p>
+        <p className="whitespace-pre-line text-sm leading-6" style={{ color: "var(--muted)" }}>{sentDescription || "Sem descricao do cliente."}</p>
       </div>
       <div className="mt-4 flex flex-wrap items-start gap-2">
         {Boolean(informedLink) && (

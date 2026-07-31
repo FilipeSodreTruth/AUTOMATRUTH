@@ -185,14 +185,18 @@ export default async function ProductReviewPage({ params }: { params: Promise<{ 
   ] as Array<[string, unknown]>)
     .map(([label, value]) => ({ label, value: value != null && String(value).trim() !== "" ? String(value) : "" }))
     .filter((field) => field.value);
-  const sheetDescription = String(sheetRaw.DescricaoCliente ?? "").trim();
-  // Descricao da planilha (coluna principal) para o botao "Usar descricao da planilha".
+  // Descricao da planilha (coluna principal, com fallback pra DescricaoCliente
+  // de imports antigos) - usada tanto no botao "Usar descricao da planilha"
+  // quanto no painel "Descricao enviada" (sao a mesma fonte de verdade; um
+  // produto importado do Bling so preenche a coluna principal, nunca
+  // DescricaoCliente, entao o fallback e o que faz ela aparecer aqui).
   const sheetProductDescription = String(
     sheetRaw["Principais informações do produto"] ??
       sheetRaw["Principais informacoes do produto"] ??
       sheetRaw.DescricaoCliente ??
       ""
   ).trim();
+  const sheetDescription = sheetProductDescription;
   const announcementAttributes = (fromJsonString<any[]>(linkedCandidate?.attributes, []) || [])
     .map((attr) => ({
       name: String(attr?.name ?? attr?.id ?? "").trim(),
