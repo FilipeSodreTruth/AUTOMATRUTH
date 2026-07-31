@@ -24,6 +24,8 @@ import { toCompetitorSummary } from "@/lib/pricing-competitor-view";
 import { shortDate } from "@/lib/utils";
 import { prisma } from "@/lib/prisma";
 import { getSessionUser, isAdmin, isCliente } from "@/lib/session";
+import { readProductCost } from "@/lib/product-cost";
+import { fromJsonString } from "@/lib/json";
 
 type PricingPageProps = {
   searchParams: Promise<{ marketplace?: string }>;
@@ -158,7 +160,46 @@ export default async function PricingPage({
         : [[group.parentSku, group._count._all] as const])
   );
 
+  // A grade de preco manual (ManualPriceGrid) e reaproveitada pelo ML, pelo
+  // TikTok Shop e pela Shopee - por isso essa busca nao pode ficar restrita
+  // a nenhum subconjunto desses marketplaces, senao a aba correspondente
+  // recebe manualPricingProducts=[] e o modo manual la fica com a grade
+  // sempre vazia.
+  const pricingProducts = currentProject &&
+    (marketplace === "mercado_livre" || marketplace === "tiktok" || marketplace === "shopee")
+    ? await prisma.productReview.findMany({
+        where: {
+          projectId: currentProject.id,
+          OR: [
+            { relationType: null },
+            { relationType: { not: "variation" } }
+          ],
+          status: { not: "prohibited" }
+        },
+        orderBy: [{ originalName: "asc" }, { createdAt: "asc" }],
+        select: {
+          id: true,
+          sku: true,
+          originalName: true,
+          price: true,
+          rawSpreadsheetData: true
+        }
+      })
+    : [];
+
   const results = latestRun?.results ?? [];
+  const suggestedPriceByProductReviewId = new Map(
+    results
+      .filter((result) => result.productReviewId)
+      .map((result) => [result.productReviewId as string, result.suggestedPrice])
+  );
+  const manualPricingProducts = pricingProducts.map((product) => ({
+    id: product.id,
+    sku: product.sku,
+    name: product.originalName,
+    cost: readProductCost(fromJsonString<Record<string, unknown>>(product.rawSpreadsheetData, {})),
+    defaultPrice: suggestedPriceByProductReviewId.get(product.id) ?? product.price ?? null
+  }));
   const workspaceResults = results.map((result) => ({
     ...result,
     variationCount: result.sku
@@ -187,8 +228,16 @@ export default async function PricingPage({
   };
   // Reaproveita margem/imposto/encargos da ultima rodada como valor inicial
   // do painel - sem isso os campos sempre resetavam pro hardcoded 20%/0%.
+  // Imposto/encargo extra/frete sao preenchidos igual nos dois modos (margem
+  // e manual), entao qualquer resultado "ok" da rodada serve de fonte - se a
+  // busca exigisse desiredMarginPercent != null, uma rodada 100% manual (onde
+  // esse campo e null de proposito) resetaria esses campos pro hardcoded
+  // 0%/pago sem o usuario perceber. So a margem em si nao tem o que
+  // reaproveitar quando a rodada foi manual, e formatDefault ja trata
+  // null/undefined da mesma forma, entao usar a mesma fonte pra margem e
+  // seguro.
   const mlRoundDefaultsSource = results.find(
-    (result) => result.desiredMarginPercent != null
+    (result) => result.status === "ok"
   );
   const mlRoundDefaults = {
     marginPercent: mlRoundDefaultsSource?.desiredMarginPercent,
@@ -220,11 +269,21 @@ export default async function PricingPage({
 
       {currentProject ? (
         marketplace === "mercado_livre" ? (
-          <MlPricingPanel projectId={currentProject.id} defaults={mlRoundDefaults} />
+          <MlPricingPanel
+            projectId={currentProject.id}
+            defaults={mlRoundDefaults}
+            manualPricingProducts={manualPricingProducts}
+          />
         ) : marketplace === "shopee" ? (
-          <ShopeePricingPanel projectId={currentProject.id} />
+          <ShopeePricingPanel
+            projectId={currentProject.id}
+            manualPricingProducts={manualPricingProducts}
+          />
         ) : (
-          <TikTokPricingPanel projectId={currentProject.id} />
+          <TikTokPricingPanel
+            projectId={currentProject.id}
+            manualPricingProducts={manualPricingProducts}
+          />
         )
       ) : (
         <Panel variant="flat" className="mb-6 p-5 text-sm" style={{ color: "var(--muted)" }}>

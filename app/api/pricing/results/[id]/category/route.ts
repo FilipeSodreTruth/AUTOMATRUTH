@@ -9,6 +9,7 @@ import {
 import { readMlPackageDimensions } from "@/lib/ml-package-dimensions";
 import { parseUiSellerReputation } from "@/lib/ml-pricing-context";
 import {
+  evaluateMlPricingMatrix,
   quoteMlPricingMatrix,
   toMlPricingScenarioPersistence,
   type MlPricingScenarioPersistence
@@ -119,22 +120,44 @@ export async function PUT(request: Request, context: RouteContext) {
   const sellerReputation = parseUiSellerReputation(
     result.pricingRun.sellerReputation
   );
-  const matrix = await quoteMlPricingMatrix({
-    categoryId,
-    initialPrice:
-      result.currentPrice ??
-      result.suggestedPrice ??
-      Math.max(result.cost * 2, 10),
-    cost: result.cost,
-    desiredMarginPercent: result.desiredMarginPercent ?? 0,
-    taxPercent: result.taxPercent ?? 0,
-    extraPercent: result.extraPercent ?? 0,
-    extraFixedFee: result.extraFixedFee ?? 0,
-    dimensions: readMlPackageDimensions(raw),
-    sellerReputation,
-    selectedListingTypeId,
-    selectedBuyerFreeShipping
-  });
+  // Resultado de modo manual (sem margem alvo, so preco digitado): reconfirmar
+  // categoria nao pode reconvergir um preco novo a partir de uma margem que
+  // nao existe (o "?? 0" faria isso convergir pro preco de margem zero,
+  // sobrescrevendo silenciosamente o preco que o usuario digitou). Em vez
+  // disso, recalcula so as taxas/frete pra nova categoria mantendo o preco
+  // atual - mesma logica usada na geracao em modo manual
+  // (generate-ml-prices/route.ts).
+  const isManualPriceResult =
+    result.desiredMarginPercent == null && result.suggestedPrice != null;
+  const matrix = isManualPriceResult
+    ? await evaluateMlPricingMatrix({
+        categoryId,
+        price: result.suggestedPrice!,
+        cost: result.cost,
+        taxPercent: result.taxPercent ?? 0,
+        extraPercent: result.extraPercent ?? 0,
+        extraFixedFee: result.extraFixedFee ?? 0,
+        dimensions: readMlPackageDimensions(raw),
+        sellerReputation,
+        selectedListingTypeId,
+        selectedBuyerFreeShipping
+      })
+    : await quoteMlPricingMatrix({
+        categoryId,
+        initialPrice:
+          result.currentPrice ??
+          result.suggestedPrice ??
+          Math.max(result.cost * 2, 10),
+        cost: result.cost,
+        desiredMarginPercent: result.desiredMarginPercent ?? 0,
+        taxPercent: result.taxPercent ?? 0,
+        extraPercent: result.extraPercent ?? 0,
+        extraFixedFee: result.extraFixedFee ?? 0,
+        dimensions: readMlPackageDimensions(raw),
+        sellerReputation,
+        selectedListingTypeId,
+        selectedBuyerFreeShipping
+      });
   const selected = matrix.selected;
   if (
     selected?.suggestedPrice == null ||

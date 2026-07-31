@@ -10,17 +10,21 @@ import { ensureProjectAccess } from "@/lib/project-context";
 import { prisma } from "@/lib/prisma";
 import { getSessionUser, isCliente } from "@/lib/session";
 import {
+  evaluateShopeePrice,
   findMinimumShopeePrice,
   SHOPEE_POLICY_VERSION,
   type ShopeeSellerType
 } from "@/lib/shopee-pricing";
-import { parseBrazilianNumber } from "@/lib/utils";
+import { parseManualPrices } from "@/lib/manual-pricing";
+import { readProductCost } from "@/lib/product-cost";
 
 type GenerateShopeeBody = {
+  mode: "margin" | "manual";
   marginPercent: number;
   taxPercent: number;
   extraPercent?: number;
   extraFixedFee?: number;
+  manualPrices: Map<string, number>;
 };
 
 type ShopeeProduct = {
@@ -48,7 +52,7 @@ type PersistedShopeeResult = {
     taxPercent: number;
     extraFixedFee: number;
     extraPercent: number;
-    desiredMarginPercent: number;
+    desiredMarginPercent: number | null;
     rawInput: string;
     rawMarketplaceFee: string;
     status: "ok";
@@ -63,23 +67,11 @@ const SHOPEE_SELLER_TYPES = new Set<ShopeeSellerType>([
 
 const PERSISTENCE_BATCH_SIZE = 20;
 
-function readCost(raw: Record<string, unknown>): number | null {
-  return parseBrazilianNumber(
-    (
-      raw.Custo ??
-      raw.custo ??
-      raw["Custo (R$)"] ??
-      raw["Custo do produto"] ??
-      raw["Preço de Custo"] ??
-      raw["Preco de Custo"]
-    ) as never
-  );
-}
-
 function parseBody(value: unknown): GenerateShopeeBody | null {
   if (!value || typeof value !== "object") return null;
   const body = value as Record<string, unknown>;
-  const marginPercent = readNonNegativeNumber(body.marginPercent);
+  const mode = body.mode === "manual" ? "manual" : "margin";
+  const marginPercent = mode === "manual" ? 0 : readNonNegativeNumber(body.marginPercent);
   const taxPercent = readNonNegativeNumber(body.taxPercent);
   const extraPercent = readOptionalNonNegativeNumber(body.extraPercent);
   const extraFixedFee = readOptionalNonNegativeNumber(body.extraFixedFee);
@@ -94,8 +86,10 @@ function parseBody(value: unknown): GenerateShopeeBody | null {
   }
 
   return {
+    mode,
     marginPercent,
     taxPercent,
+    manualPrices: parseManualPrices(body.manualPrices),
     ...(extraPercent === undefined ? {} : { extraPercent }),
     ...(extraFixedFee === undefined ? {} : { extraFixedFee })
   };
@@ -123,13 +117,14 @@ function calculateProduct(
   product: ShopeeProduct,
   runId: string,
   sellerType: ShopeeSellerType,
-  body: GenerateShopeeBody
+  body: GenerateShopeeBody,
+  manualPrice: number | undefined
 ): PersistedShopeeResult | null {
   const raw = fromJsonString<Record<string, unknown>>(
     product.rawSpreadsheetData,
     {}
   );
-  const cost = readCost(raw);
+  const cost = readProductCost(raw);
   if (cost == null || cost <= 0) return null;
 
   const extraPercent = body.extraPercent ?? 0;
@@ -138,10 +133,6 @@ function calculateProduct(
   const currentPrice = product.price == null
     ? null
     : centsToMoney(moneyToCents(product.price, "currentPrice"));
-  const desiredMarginBps = percentToBasisPoints(
-    body.marginPercent,
-    "marginPercent"
-  );
   const taxBps = percentToBasisPoints(
     body.taxPercent,
     "taxPercent"
@@ -155,22 +146,29 @@ function calculateProduct(
     "extraFixedFee"
   );
   const normalizedCost = centsToMoney(costCents);
-  const normalizedMarginPercent = basisPointsToPercent(
-    desiredMarginBps
-  );
   const normalizedTaxPercent = basisPointsToPercent(taxBps);
   const normalizedExtraPercent = basisPointsToPercent(
     extraPercentBps
   );
   const normalizedExtraFixedFee = centsToMoney(extraFixedCents);
-  const scenario = findMinimumShopeePrice({
-    costCents,
-    sellerType,
-    desiredMarginBps,
-    taxBps,
-    extraPercentBps,
-    extraFixedCents
-  });
+
+  const scenario = body.mode === "manual"
+    ? evaluateShopeePrice({
+        priceCents: moneyToCents(manualPrice!, "manualPrice"),
+        costCents,
+        sellerType,
+        taxBps,
+        extraPercentBps,
+        extraFixedCents
+      })
+    : findMinimumShopeePrice({
+        costCents,
+        sellerType,
+        desiredMarginBps: percentToBasisPoints(body.marginPercent, "marginPercent"),
+        taxBps,
+        extraPercentBps,
+        extraFixedCents
+      });
 
   return {
     data: {
@@ -195,11 +193,11 @@ function calculateProduct(
       taxPercent: normalizedTaxPercent,
       extraFixedFee: normalizedExtraFixedFee,
       extraPercent: normalizedExtraPercent,
-      desiredMarginPercent: normalizedMarginPercent,
+      desiredMarginPercent: body.mode === "manual" ? null : basisPointsToPercent(percentToBasisPoints(body.marginPercent, "marginPercent")),
       rawInput: JSON.stringify({
         cost: normalizedCost,
         currentPrice,
-        marginPercent: normalizedMarginPercent,
+        mode: body.mode,
         taxPercent: normalizedTaxPercent,
         extraPercent: normalizedExtraPercent,
         extraFixedFee: normalizedExtraFixedFee
@@ -294,7 +292,7 @@ export async function POST(
       product.rawSpreadsheetData,
       {}
     );
-    const cost = readCost(raw);
+    const cost = readProductCost(raw);
     if (cost == null || cost <= 0) {
       skipped++;
       // Sem custo nao pode ser precificado, mas ainda precisa aparecer na
@@ -313,12 +311,30 @@ export async function POST(
       });
       continue;
     }
+    const manualPrice = body.mode === "manual" ? body.manualPrices.get(product.id) : undefined;
+    if (body.mode === "manual" && (manualPrice == null || manualPrice <= 0)) {
+      skipped++;
+      await prisma.pricingProductResult.create({
+        data: {
+          pricingRunId: run.id,
+          productReviewId: product.id,
+          sku: product.sku,
+          productName: product.originalName,
+          cost,
+          currentPrice: product.price,
+          error: "Preço manual não informado para este produto.",
+          status: "error"
+        }
+      });
+      continue;
+    }
     try {
       const result = calculateProduct(
         product,
         run.id,
         sellerType,
-        body
+        body,
+        manualPrice
       );
       if (!result) {
         skipped++;

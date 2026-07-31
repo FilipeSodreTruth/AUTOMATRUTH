@@ -64,6 +64,7 @@ import {
   ShopeePricingTable,
   type ShopeePricingTableResult
 } from "@/components/ShopeePricingTable";
+import { TikTokPricingPanel } from "@/components/TikTokPricingPanel";
 import { getCurrentProject } from "@/lib/project-context";
 import { getSessionUser } from "@/lib/session";
 
@@ -341,7 +342,7 @@ describe("interface de precificacao por marketplace", () => {
     }));
     vi.stubGlobal("fetch", fetchMock);
     await act(async () => {
-      root.render(createElement(MlPricingPanel, { projectId: "project-1" }));
+      root.render(createElement(MlPricingPanel, { projectId: "project-1", manualPricingProducts: [] }));
     });
 
     function control(labelText: string) {
@@ -380,15 +381,179 @@ describe("interface de precificacao por marketplace", () => {
       expect.objectContaining({
         method: "POST",
         body: JSON.stringify({
-          marginPercent: 25,
           taxPercent: 7,
           extraPercent: 1.5,
           extraFixedFee: 2.75,
           reputation: "amarelo",
-          buyerFreeShipping: true
+          buyerFreeShipping: true,
+          marginPercent: 25
         })
       })
     );
+  });
+
+  it("modo manual usa o preco padrao pre-preenchido pra linhas nao editadas", async () => {
+    // A grade mostra o preco padrao (atual/sugerido) ja preenchido no input
+    // de cada produto - se o usuario nao mexer na linha, o envio precisa
+    // usar esse mesmo preco visivel na tela, nao descartar o produto.
+    const fetchMock = vi.fn().mockResolvedValue(jsonResponse({
+      ok: true,
+      total: 2,
+      runId: "run-manual-1"
+    }));
+    vi.stubGlobal("fetch", fetchMock);
+    await act(async () => {
+      root.render(createElement(MlPricingPanel, {
+        projectId: "project-1",
+        manualPricingProducts: [
+          { id: "p1", sku: "SKU1", name: "Produto 1", cost: 50, defaultPrice: 79.9 },
+          { id: "p2", sku: "SKU2", name: "Produto 2", cost: 30, defaultPrice: 49.9 }
+        ]
+      }));
+    });
+
+    await act(async () => {
+      Array.from(container.querySelectorAll("button"))
+        .find((button) => button.textContent?.includes("Por preço manual"))
+        ?.click();
+    });
+
+    const price1Input = document.querySelector(
+      '[aria-label="Preço manual de Produto 1"]'
+    ) as HTMLInputElement;
+    expect(price1Input.value).toBe("79.9");
+
+    await act(async () => {
+      Array.from(container.querySelectorAll("button"))
+        .find((button) => button.textContent?.includes("Gerar precificação"))
+        ?.click();
+      await flushPromises();
+    });
+
+    expect(fetchMock).toHaveBeenCalledWith(
+      "/api/projects/project-1/generate-ml-prices",
+      expect.objectContaining({
+        method: "POST",
+        body: expect.any(String)
+      })
+    );
+    const body = JSON.parse(fetchMock.mock.calls[0][1].body);
+    expect(body).toMatchObject({
+      mode: "manual",
+      manualPrices: { p1: 79.9, p2: 49.9 }
+    });
+  });
+
+  it("modo manual sem nenhum preco valido (nem digitado nem padrao) bloqueia o envio", async () => {
+    const fetchMock = vi.fn();
+    vi.stubGlobal("fetch", fetchMock);
+    await act(async () => {
+      root.render(createElement(MlPricingPanel, {
+        projectId: "project-1",
+        manualPricingProducts: [
+          { id: "p1", sku: "SKU1", name: "Produto 1", cost: 50, defaultPrice: null }
+        ]
+      }));
+    });
+
+    await act(async () => {
+      Array.from(container.querySelectorAll("button"))
+        .find((button) => button.textContent?.includes("Por preço manual"))
+        ?.click();
+    });
+
+    await act(async () => {
+      Array.from(container.querySelectorAll("button"))
+        .find((button) => button.textContent?.includes("Gerar precificação"))
+        ?.click();
+      await flushPromises();
+    });
+
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(container.textContent).toContain("Nenhum preço manual válido informado.");
+  });
+
+  it("TikTok Shop: modo manual usa o preco padrao pre-preenchido pra linhas nao editadas", async () => {
+    // Mesmo bug do ML corrigido aqui: a grade ja mostra o preco padrao
+    // (atual/sugerido) no input, entao nao mexer na linha precisa enviar
+    // esse mesmo preco, nao descartar o produto do payload.
+    const fetchMock = vi.fn().mockResolvedValue(jsonResponse({
+      ok: true,
+      priced: 2,
+      skipped: 0,
+      failed: 0,
+      runId: "run-manual-tiktok-1"
+    }));
+    vi.stubGlobal("fetch", fetchMock);
+    await act(async () => {
+      root.render(createElement(TikTokPricingPanel, {
+        projectId: "project-1",
+        manualPricingProducts: [
+          { id: "p1", sku: "SKU1", name: "Produto 1", cost: 50, defaultPrice: 79.9 },
+          { id: "p2", sku: "SKU2", name: "Produto 2", cost: 30, defaultPrice: 49.9 }
+        ]
+      }));
+    });
+
+    await act(async () => {
+      Array.from(container.querySelectorAll("button"))
+        .find((button) => button.textContent?.includes("Por preço manual"))
+        ?.click();
+    });
+
+    const price1Input = document.querySelector(
+      '[aria-label="Preço manual de Produto 1"]'
+    ) as HTMLInputElement;
+    expect(price1Input.value).toBe("79.9");
+
+    await act(async () => {
+      Array.from(container.querySelectorAll("button"))
+        .find((button) => button.textContent?.includes("Gerar precificação"))
+        ?.click();
+      await flushPromises();
+    });
+
+    expect(fetchMock).toHaveBeenCalledWith(
+      "/api/projects/project-1/generate-tiktok-prices",
+      expect.objectContaining({
+        method: "POST",
+        body: expect.any(String)
+      })
+    );
+    const body = JSON.parse(fetchMock.mock.calls[0][1].body);
+    expect(body).toMatchObject({
+      mode: "manual",
+      manualPrices: { p1: 79.9, p2: 49.9 }
+    });
+  });
+
+  it("TikTok Shop: modo manual sem nenhum preco valido (nem digitado nem padrao) bloqueia o envio", async () => {
+    const fetchMock = vi.fn();
+    vi.stubGlobal("fetch", fetchMock);
+    await act(async () => {
+      root.render(createElement(TikTokPricingPanel, {
+        projectId: "project-1",
+        manualPricingProducts: [
+          { id: "p1", sku: "SKU1", name: "Produto 1", cost: 50, defaultPrice: null }
+        ]
+      }));
+    });
+
+    await act(async () => {
+      Array.from(container.querySelectorAll("button"))
+        .find((button) => button.textContent?.includes("Por preço manual"))
+        ?.click();
+    });
+
+    await act(async () => {
+      Array.from(container.querySelectorAll("button"))
+        .find((button) => button.textContent?.includes("Gerar precificação"))
+        ?.click();
+      await flushPromises();
+    });
+
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(container.textContent).toContain("Nenhum preço manual válido informado.");
   });
 
   it("preenche margem, imposto, encargos e reputacao com os valores da ultima rodada", async () => {
@@ -402,7 +567,8 @@ describe("interface de precificacao por marketplace", () => {
           extraFixedFee: 2.75,
           reputation: "amarelo",
           buyerFreeShipping: true
-        }
+        },
+        manualPricingProducts: []
       }));
     });
 
@@ -422,7 +588,7 @@ describe("interface de precificacao por marketplace", () => {
 
   it("volta pro padrao 20%/0%/pago pelo comprador sem uma rodada anterior", async () => {
     await act(async () => {
-      root.render(createElement(MlPricingPanel, { projectId: "project-1" }));
+      root.render(createElement(MlPricingPanel, { projectId: "project-1", manualPricingProducts: [] }));
     });
 
     function control(labelText: string) {
@@ -461,7 +627,7 @@ describe("interface de precificacao por marketplace", () => {
     vi.stubGlobal("fetch", fetchMock);
 
     await act(async () => {
-      root.render(createElement(MlPricingPanel, { projectId: "project-1" }));
+      root.render(createElement(MlPricingPanel, { projectId: "project-1", manualPricingProducts: [] }));
     });
     await act(async () => {
       Array.from(container.querySelectorAll("button"))
@@ -522,7 +688,7 @@ describe("interface de precificacao por marketplace", () => {
     vi.stubGlobal("fetch", fetchMock);
 
     await act(async () => {
-      root.render(createElement(ShopeePricingPanel, { projectId: "project-1" }));
+      root.render(createElement(ShopeePricingPanel, { projectId: "project-1", manualPricingProducts: [] }));
       await Promise.resolve();
       await Promise.resolve();
     });
@@ -567,14 +733,15 @@ describe("interface de precificacao por marketplace", () => {
       "/api/projects/project-1/generate-shopee-prices",
       expect.objectContaining({
         method: "POST",
-        body: JSON.stringify({
-          marginPercent: 20,
-          taxPercent: 0,
-          extraPercent: 0,
-          extraFixedFee: 0
-        })
+        body: expect.any(String)
       })
     );
+    expect(JSON.parse(fetchMock.mock.calls[2][1].body)).toEqual({
+      marginPercent: 20,
+      taxPercent: 0,
+      extraPercent: 0,
+      extraFixedFee: 0
+    });
     expect(container.textContent).toContain(
       "Sucesso: 7. Pulados: 2. Falhas: 1."
     );
@@ -586,7 +753,7 @@ describe("interface de precificacao por marketplace", () => {
     vi.stubGlobal("fetch", fetchMock);
 
     await act(async () => {
-      root.render(createElement(ShopeePricingPanel, { projectId: "project-1" }));
+      root.render(createElement(ShopeePricingPanel, { projectId: "project-1", manualPricingProducts: [] }));
       await flushPromises();
     });
 
@@ -627,7 +794,7 @@ describe("interface de precificacao por marketplace", () => {
     vi.stubGlobal("fetch", fetchMock);
 
     await act(async () => {
-      root.render(createElement(ShopeePricingPanel, { projectId: "project-1" }));
+      root.render(createElement(ShopeePricingPanel, { projectId: "project-1", manualPricingProducts: [] }));
       await flushPromises();
     });
 
@@ -660,7 +827,7 @@ describe("interface de precificacao por marketplace", () => {
     vi.stubGlobal("fetch", fetchMock);
 
     await act(async () => {
-      root.render(createElement(ShopeePricingPanel, { projectId: "project-1" }));
+      root.render(createElement(ShopeePricingPanel, { projectId: "project-1", manualPricingProducts: [] }));
       await flushPromises();
     });
 
@@ -697,7 +864,7 @@ describe("interface de precificacao por marketplace", () => {
     vi.stubGlobal("fetch", fetchMock);
 
     await act(async () => {
-      root.render(createElement(ShopeePricingPanel, { projectId: "project-1" }));
+      root.render(createElement(ShopeePricingPanel, { projectId: "project-1", manualPricingProducts: [] }));
       await flushPromises();
     });
 
@@ -739,11 +906,11 @@ describe("interface de precificacao por marketplace", () => {
     vi.stubGlobal("fetch", fetchMock);
 
     await act(async () => {
-      root.render(createElement(ShopeePricingPanel, { projectId: "project-a" }));
+      root.render(createElement(ShopeePricingPanel, { projectId: "project-a", manualPricingProducts: [] }));
       await flushPromises();
     });
     await act(async () => {
-      root.render(createElement(ShopeePricingPanel, { projectId: "project-b" }));
+      root.render(createElement(ShopeePricingPanel, { projectId: "project-b", manualPricingProducts: [] }));
       await flushPromises();
     });
 
@@ -782,6 +949,91 @@ describe("interface de precificacao por marketplace", () => {
     );
   });
 
+  it("Shopee: modo manual usa o preco padrao pre-preenchido pra linhas nao editadas", async () => {
+    // Mesmo bug do ML/TikTok corrigido aqui: a grade ja mostra o preco
+    // padrao (atual/sugerido) no input, entao nao mexer na linha precisa
+    // enviar esse mesmo preco, nao descartar o produto do payload.
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce(jsonResponse({ ok: true, configs: [] }))
+      .mockResolvedValueOnce(jsonResponse({
+        ok: true,
+        priced: 2,
+        skipped: 0,
+        failed: 0,
+        runId: "run-manual-shopee-1"
+      }));
+    vi.stubGlobal("fetch", fetchMock);
+    await act(async () => {
+      root.render(createElement(ShopeePricingPanel, {
+        projectId: "project-1",
+        manualPricingProducts: [
+          { id: "p1", sku: "SKU1", name: "Produto 1", cost: 50, defaultPrice: 79.9 },
+          { id: "p2", sku: "SKU2", name: "Produto 2", cost: 30, defaultPrice: 49.9 }
+        ]
+      }));
+      await flushPromises();
+    });
+
+    await act(async () => {
+      Array.from(container.querySelectorAll("button"))
+        .find((button) => button.textContent?.includes("Por preço manual"))
+        ?.click();
+    });
+
+    const price1Input = document.querySelector(
+      '[aria-label="Preço manual de Produto 1"]'
+    ) as HTMLInputElement;
+    expect(price1Input.value).toBe("79.9");
+
+    await act(async () => {
+      generateButton(container).click();
+      await flushPromises();
+    });
+
+    expect(fetchMock).toHaveBeenNthCalledWith(
+      2,
+      "/api/projects/project-1/generate-shopee-prices",
+      expect.objectContaining({
+        method: "POST",
+        body: expect.any(String)
+      })
+    );
+    const body = JSON.parse(fetchMock.mock.calls[1][1].body);
+    expect(body).toMatchObject({
+      mode: "manual",
+      manualPrices: { p1: 79.9, p2: 49.9 }
+    });
+  });
+
+  it("Shopee: modo manual sem nenhum preco valido (nem digitado nem padrao) bloqueia o envio", async () => {
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce(jsonResponse({ ok: true, configs: [] }));
+    vi.stubGlobal("fetch", fetchMock);
+    await act(async () => {
+      root.render(createElement(ShopeePricingPanel, {
+        projectId: "project-1",
+        manualPricingProducts: [
+          { id: "p1", sku: "SKU1", name: "Produto 1", cost: 50, defaultPrice: null }
+        ]
+      }));
+      await flushPromises();
+    });
+
+    await act(async () => {
+      Array.from(container.querySelectorAll("button"))
+        .find((button) => button.textContent?.includes("Por preço manual"))
+        ?.click();
+    });
+
+    await act(async () => {
+      generateButton(container).click();
+      await flushPromises();
+    });
+
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(container.textContent).toContain("Nenhum preço manual válido informado.");
+  });
+
   it("normaliza marketplace desconhecido para ML sem renderizar o painel Shopee", async () => {
     const page = await PricingPage({
       searchParams: Promise.resolve({ marketplace: "amazon" })
@@ -790,7 +1042,9 @@ describe("interface de precificacao por marketplace", () => {
     expect(pricingRunFindFirst).toHaveBeenCalledWith(expect.objectContaining({
       where: { projectId: "project-1", marketplace: "mercado_livre" }
     }));
-    expect(productReviewFindMany).toHaveBeenCalledTimes(1);
+    // 2 chamadas: fila de concorrentes (competitorProducts) e grade de preco
+    // manual do painel ML (pricingProducts) - ambas exclusivas do ML.
+    expect(productReviewFindMany).toHaveBeenCalledTimes(2);
     expect(productReviewGroupBy).toHaveBeenCalledTimes(1);
     expect(hasComponent(page, ShopeePricingPanel)).toBe(false);
   });
@@ -874,7 +1128,9 @@ describe("interface de precificacao por marketplace", () => {
     expect(pricingRunFindFirst).toHaveBeenCalledWith(expect.objectContaining({
       where: { projectId: "project-1", marketplace: "shopee" }
     }));
-    expect(productReviewFindMany).not.toHaveBeenCalled();
+    // A grade de preco manual (ManualPriceGrid) e reaproveitada pela Shopee
+    // tambem - por isso essa consulta agora roda na aba Shopee (Task 5).
+    expect(productReviewFindMany).toHaveBeenCalledTimes(1);
     expect(productReviewGroupBy).not.toHaveBeenCalled();
     expect(hasComponent(page, ShopeePricingPanel)).toBe(true);
     expect(hasComponent(page, MlPricingPanel)).toBe(false);
@@ -900,6 +1156,99 @@ describe("interface de precificacao por marketplace", () => {
       runId: "run-1",
       sellerType: "cnpj",
       currentSellerType: "cpf_over_450"
+    });
+  });
+
+  it("consulta a rodada Shopee e alimenta a grade de preco manual do painel", async () => {
+    // Mesma checagem feita pro TikTok na Task 4: a busca de produtos pra
+    // grade manual (pricingProducts/manualPricingProducts) precisa rodar
+    // tambem na aba Shopee - senao o painel recebe a lista vazia e o modo
+    // manual la nunca mostra nenhum produto (Task 5).
+    pricingRunFindFirst.mockResolvedValue({
+      id: "run-1",
+      name: "Rodada Shopee",
+      createdAt: new Date("2026-07-28T12:00:00.000Z"),
+      totalRows: 1,
+      okRows: 1,
+      errorRows: 0,
+      sellerType: "cnpj",
+      results: [shopeeResult({ productReviewId: "shopee-parent-1" })]
+    });
+    productReviewFindMany.mockResolvedValue([{
+      id: "shopee-parent-1",
+      sku: "SKU-1",
+      originalName: "Produto Shopee",
+      price: 90,
+      rawSpreadsheetData: JSON.stringify({ Custo: "40,00" })
+    }]);
+    const page = await PricingPage({
+      searchParams: Promise.resolve({ marketplace: "shopee" })
+    });
+
+    expect(pricingRunFindFirst).toHaveBeenCalledWith(expect.objectContaining({
+      where: { projectId: "project-1", marketplace: "shopee" }
+    }));
+    expect(productReviewFindMany).toHaveBeenCalledTimes(1);
+    expect(hasComponent(page, ShopeePricingPanel)).toBe(true);
+    const panel = findComponent(page, ShopeePricingPanel);
+    expect(panel?.props).toMatchObject({
+      projectId: "project-1",
+      manualPricingProducts: [
+        expect.objectContaining({
+          id: "shopee-parent-1",
+          sku: "SKU-1",
+          name: "Produto Shopee",
+          cost: 40,
+          defaultPrice: 100
+        })
+      ]
+    });
+  });
+
+  it("consulta a rodada TikTok Shop e alimenta a grade de preco manual do painel", async () => {
+    // A busca de produtos pra grade manual (pricingProducts/manualPricingProducts)
+    // precisa rodar tambem na aba TikTok - senao o painel recebe a lista vazia
+    // e o modo manual nunca mostra nenhum produto (bug corrigido na Task 4).
+    pricingRunFindFirst.mockResolvedValue({
+      id: "run-1",
+      name: "Rodada TikTok",
+      createdAt: new Date("2026-07-28T12:00:00.000Z"),
+      totalRows: 1,
+      okRows: 1,
+      errorRows: 0,
+      sellerType: null,
+      results: [shopeeResult({ productReviewId: "tiktok-parent-1" })]
+    });
+    productReviewFindMany.mockResolvedValue([{
+      id: "tiktok-parent-1",
+      sku: "SKU-1",
+      originalName: "Produto TikTok",
+      price: 90,
+      rawSpreadsheetData: JSON.stringify({ Custo: "40,00" })
+    }]);
+    const page = await PricingPage({
+      searchParams: Promise.resolve({ marketplace: "tiktok" })
+    });
+
+    expect(pricingRunFindFirst).toHaveBeenCalledWith(expect.objectContaining({
+      where: { projectId: "project-1", marketplace: "tiktok" }
+    }));
+    expect(productReviewFindMany).toHaveBeenCalledTimes(1);
+    expect(hasComponent(page, TikTokPricingPanel)).toBe(true);
+    expect(hasComponent(page, ShopeePricingPanel)).toBe(false);
+    expect(hasComponent(page, MlPricingPanel)).toBe(false);
+    const panel = findComponent(page, TikTokPricingPanel);
+    expect(panel?.props).toMatchObject({
+      projectId: "project-1",
+      manualPricingProducts: [
+        expect.objectContaining({
+          id: "tiktok-parent-1",
+          sku: "SKU-1",
+          name: "Produto TikTok",
+          cost: 40,
+          defaultPrice: 100
+        })
+      ]
     });
   });
 

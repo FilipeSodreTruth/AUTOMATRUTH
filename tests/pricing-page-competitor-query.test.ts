@@ -100,6 +100,33 @@ describe("fila de concorrentes da pagina de precificacao", () => {
     }));
   });
 
+  it("nao reseta imposto/encargo extra/frete pro hardcoded quando a ultima rodada foi 100% manual (desiredMarginPercent null em todos os resultados)", async () => {
+    pricingRunFindFirst.mockResolvedValue({
+      ...latestRun(),
+      sellerReputation: "amarelo",
+      results: [manualModeResult()]
+    });
+
+    const page = await PricingPage({ searchParams: Promise.resolve({}) });
+    const panel = findElement(page, MlPricingPanel) as React.ReactElement<{
+      defaults?: Record<string, unknown>;
+    }>;
+
+    // Modo manual persiste desiredMarginPercent null de proposito (nao ha
+    // margem alvo pra reaproveitar), mas taxPercent/extraPercent/
+    // extraFixedFee/buyerFreeShipping sao preenchidos igual ao modo margem -
+    // uma rodada 100% manual nao pode fazer esses campos silenciosamente
+    // voltar pro hardcoded 0%/pago.
+    expect(panel?.props.defaults).toMatchObject({
+      marginPercent: null,
+      taxPercent: 8,
+      extraPercent: 2,
+      extraFixedFee: 3,
+      buyerFreeShipping: true,
+      reputation: "amarelo"
+    });
+  });
+
   it("monta a media SSR com a mesma elegibilidade do fluxo concluido", () => {
     const summary = toCompetitorSummary({
       id: "product-1",
@@ -167,6 +194,49 @@ function latestRun() {
   };
 }
 
+// Formato de um resultado gerado em modo preco manual: desiredMarginPercent
+// e null de proposito (sem margem alvo), mas taxPercent/extraPercent/
+// extraFixedFee/buyerFreeShipping sao preenchidos igual ao modo margem.
+function manualModeResult() {
+  return {
+    id: "result-1",
+    rowNumber: 1,
+    createdAt: new Date("2026-07-28T12:00:00.000Z"),
+    productReviewId: "product-1",
+    productName: "Produto manual",
+    sku: "SKU-1",
+    status: "ok",
+    error: null,
+    cost: 50,
+    suggestedPrice: 120,
+    desiredMarginPercent: null,
+    taxPercent: 8,
+    extraPercent: 2,
+    extraFixedFee: 3,
+    buyerFreeShipping: true,
+    marketplaceFeeAmount: 20,
+    shippingCostAmount: 0,
+    competitorAverage: null,
+    competitorCount: 0,
+    competitivenessStatus: null,
+    categoryId: "MLB123",
+    categoryName: "Categoria",
+    currentPrice: null,
+    competitorMin: null,
+    competitorMax: null,
+    marketplaceFeePercent: 12,
+    fixedFeeAmount: 0,
+    listingTypeId: "gold_special",
+    competitors: [],
+    scenarios: [],
+    productReview: {
+      blingProductId: "100",
+      ownImages: null,
+      marketplacePriceApprovals: []
+    }
+  };
+}
+
 function componentOrder(node: ReactNode): unknown[] {
   if (!React.isValidElement(node)) return [];
   const props = node.props as { children?: ReactNode };
@@ -174,4 +244,15 @@ function componentOrder(node: ReactNode): unknown[] {
     node.type,
     ...React.Children.toArray(props.children).flatMap(componentOrder)
   ];
+}
+
+function findElement(node: ReactNode, type: unknown): ReactNode | undefined {
+  if (!React.isValidElement(node)) return undefined;
+  if (node.type === type) return node;
+  const props = node.props as { children?: ReactNode };
+  for (const child of React.Children.toArray(props.children)) {
+    const found = findElement(child, type);
+    if (found) return found;
+  }
+  return undefined;
 }

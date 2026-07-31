@@ -5,6 +5,7 @@ import {
 } from "@/lib/ml-pricing-context";
 import {
   calculateMlPricingScenario,
+  evaluateMlPriceScenario,
   type CalculatedMlPricingScenario
 } from "@/lib/ml-pricing-scenarios";
 import { pinnedShippingKey, type CachedShippingQuote } from "@/lib/ml-shipping-quote-cache";
@@ -62,6 +63,29 @@ const COMBINATIONS = [
   { listingTypeId: "gold_pro", buyerFreeShipping: true }
 ] as const;
 
+function selectPreferredScenario(
+  scenarios: CalculatedMlPricingScenario[],
+  selectedListingTypeId: "gold_special" | "gold_pro",
+  selectedBuyerFreeShipping: boolean
+): CalculatedMlPricingScenario | null {
+  // O ML pode exigir frete gratis mesmo quando o usuario preferiu "pago pelo
+  // comprador" (preco/categoria empurram pra cima do limiar). Nesse caso o
+  // cenario "pago" fica indisponivel (evaluateQuote rejeita), entao caimos
+  // pro cenario gratis do mesmo tipo de anuncio.
+  const preferred = scenarios.find(
+    (scenario) =>
+      scenario.listingTypeId === selectedListingTypeId &&
+      scenario.buyerFreeShipping === selectedBuyerFreeShipping
+  );
+  const effectiveFreeShipping =
+    selectedBuyerFreeShipping || Boolean(preferred?.mandatoryFreeShipping);
+  return scenarios.find(
+    (scenario) =>
+      scenario.listingTypeId === selectedListingTypeId &&
+      scenario.buyerFreeShipping === effectiveFreeShipping
+  ) ?? null;
+}
+
 export async function quoteMlPricingMatrix(
   input: MlPricingMatrixInput
 ): Promise<{
@@ -85,24 +109,55 @@ export async function quoteMlPricingMatrix(
       })
     )
   );
-  // O ML pode exigir frete gratis mesmo quando o usuario preferiu "pago pelo
-  // comprador" (preco/categoria empurram pra cima do limiar). Nesse caso o
-  // cenario "pago" fica indisponivel (evaluateQuote rejeita), entao caimos
-  // pro cenario gratis do mesmo tipo de anuncio.
-  const preferred = scenarios.find(
-    (scenario) =>
-      scenario.listingTypeId === selectedListingTypeId &&
-      scenario.buyerFreeShipping === selectedBuyerFreeShipping
-  );
-  const effectiveFreeShipping =
-    selectedBuyerFreeShipping || Boolean(preferred?.mandatoryFreeShipping);
-  const selected = scenarios.find(
-    (scenario) =>
-      scenario.listingTypeId === selectedListingTypeId &&
-      scenario.buyerFreeShipping === effectiveFreeShipping
-  ) ?? null;
+  return {
+    scenarios,
+    selected: selectPreferredScenario(scenarios, selectedListingTypeId, selectedBuyerFreeShipping)
+  };
+}
 
-  return { scenarios, selected };
+export type MlPricingEvaluationMatrixInput = {
+  categoryId: string;
+  price: number;
+  cost: number;
+  taxPercent: number;
+  extraPercent: number;
+  extraFixedFee: number;
+  dimensions: MlPackageDimensions | null;
+  sellerReputation: UiSellerReputation;
+  selectedListingTypeId: "gold_special" | "gold_pro";
+  selectedBuyerFreeShipping: boolean;
+  recentShippingQuotes?: Map<string, CachedShippingQuote>;
+};
+
+export async function evaluateMlPricingMatrix(
+  input: MlPricingEvaluationMatrixInput
+): Promise<{
+  scenarios: CalculatedMlPricingScenario[];
+  selected: CalculatedMlPricingScenario | null;
+}> {
+  const {
+    selectedListingTypeId,
+    selectedBuyerFreeShipping,
+    recentShippingQuotes,
+    price,
+    ...scenarioInput
+  } = input;
+  const scenarios = await Promise.all(
+    COMBINATIONS.map((combination) =>
+      evaluateMlPriceScenario({
+        ...scenarioInput,
+        price,
+        ...combination,
+        pinnedShipping: recentShippingQuotes?.get(
+          pinnedShippingKey(combination.listingTypeId, combination.buyerFreeShipping)
+        )
+      })
+    )
+  );
+  return {
+    scenarios,
+    selected: selectPreferredScenario(scenarios, selectedListingTypeId, selectedBuyerFreeShipping)
+  };
 }
 
 export function toMlPricingScenarioPersistence(

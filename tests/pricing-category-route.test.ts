@@ -37,14 +37,15 @@ vi.mock("@/lib/prisma", () => ({
   }
 }));
 
-const { calculateMlPricingScenario } = vi.hoisted(() => ({
-  calculateMlPricingScenario: vi.fn()
+const { calculateMlPricingScenario, evaluateMlPriceScenario } = vi.hoisted(() => ({
+  calculateMlPricingScenario: vi.fn(),
+  evaluateMlPriceScenario: vi.fn()
 }));
 vi.mock("@/lib/ml-pricing-scenarios", async () => {
   const actual = await vi.importActual<typeof import("@/lib/ml-pricing-scenarios")>(
     "@/lib/ml-pricing-scenarios"
   );
-  return { ...actual, calculateMlPricingScenario };
+  return { ...actual, calculateMlPricingScenario, evaluateMlPriceScenario };
 });
 
 const { resolveMlPricingCategory } = vi.hoisted(() => ({
@@ -194,6 +195,7 @@ beforeEach(() => {
   approvalUpdateMany.mockReset();
   transaction.mockReset();
   calculateMlPricingScenario.mockReset();
+  evaluateMlPriceScenario.mockReset();
   resolveMlPricingCategory.mockReset();
   meliFetch.mockReset();
 
@@ -579,6 +581,41 @@ describe("/api/pricing/results/[id]/category", () => {
     expect(response.status).toBe(422);
     expect(transaction).not.toHaveBeenCalled();
     expect(resultUpdateMany).not.toHaveBeenCalled();
+  });
+
+  it("resultado de preço manual (desiredMarginPercent null): reconfirma categoria reavaliando o preço existente, sem convergir margem zero", async () => {
+    resultFindUnique.mockResolvedValue({
+      ...result,
+      desiredMarginPercent: null,
+      suggestedPrice: 120
+    });
+    evaluateMlPriceScenario.mockImplementation(async (input) =>
+      scenario(input.listingTypeId, input.buyerFreeShipping, {
+        suggestedPrice: input.price
+      }) as never
+    );
+
+    const response = await PUT(
+      request("PUT", { categoryId: "MLB123" }),
+      context
+    );
+    const body = await response.json();
+
+    // Nao deve convergir preco novo a partir de margem (calculateMlPricingScenario)
+    // - so reavaliar taxas/frete no preco ja existente (evaluateMlPriceScenario).
+    expect(calculateMlPricingScenario).not.toHaveBeenCalled();
+    expect(evaluateMlPriceScenario).toHaveBeenCalledTimes(4);
+    for (const [input] of evaluateMlPriceScenario.mock.calls) {
+      expect(input.price).toBe(120);
+    }
+
+    expect(response.status).toBe(200);
+    // O preco persistido continua o preco manual digitado (120), nao um
+    // preco de margem zero (break-even).
+    expect(resultUpdateMany).toHaveBeenCalledWith(expect.objectContaining({
+      data: expect.objectContaining({ suggestedPrice: 120 })
+    }));
+    expect(body.result.suggestedPrice).toBe(120);
   });
 
   it("confirma pelo cenário grátis válido quando o pago é omitido por obrigatoriedade", async () => {

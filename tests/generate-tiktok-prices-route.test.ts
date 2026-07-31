@@ -281,4 +281,52 @@ describe("POST /api/projects/[id]/generate-tiktok-prices", () => {
     });
     consoleError.mockRestore();
   });
+
+  it("modo manual usa o preco informado em vez de resolver pela margem", async () => {
+    vi.mocked(getSessionUser).mockResolvedValue(user as never);
+    vi.mocked(canAccessProject).mockReturnValue(true);
+    projectFindUnique.mockResolvedValue(project);
+    productFindMany.mockResolvedValue([parent]);
+    pricingRunCreate.mockResolvedValue({ id: "run1" });
+    pricingProductResultCreate.mockResolvedValue({ id: "result1" });
+    pricingRunUpdate.mockResolvedValue({});
+
+    const response = await POST(
+      request({ mode: "manual", manualPrices: { parent1: 79.9 }, taxPercent: 0 }),
+      { params: Promise.resolve({ id: "proj1" }) }
+    );
+
+    expect(response.status).toBe(200);
+    expect(pricingProductResultCreate).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({ suggestedPrice: 79.9, desiredMarginPercent: null })
+      })
+    );
+  });
+
+  it("modo manual sem preco informado grava erro claro, sem chamar o motor de precificacao", async () => {
+    vi.mocked(getSessionUser).mockResolvedValue(user as never);
+    vi.mocked(canAccessProject).mockReturnValue(true);
+    projectFindUnique.mockResolvedValue(project);
+    productFindMany.mockResolvedValue([parent]);
+    pricingRunCreate.mockResolvedValue({ id: "run1" });
+    pricingProductResultCreate.mockResolvedValue({ id: "result1" });
+    pricingRunUpdate.mockResolvedValue({});
+
+    const response = await POST(
+      request({ mode: "manual", manualPrices: {}, taxPercent: 0 }),
+      { params: Promise.resolve({ id: "proj1" }) }
+    );
+
+    expect(response.status).toBe(200);
+    expect(pricingProductResultCreate).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          productReviewId: "parent1",
+          error: "Preço manual não informado para este produto.",
+          status: "error"
+        })
+      })
+    );
+  });
 });
