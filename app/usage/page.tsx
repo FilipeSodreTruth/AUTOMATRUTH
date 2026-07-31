@@ -113,7 +113,7 @@ export default async function UsagePage({
   const rate = Number(process.env.BRL_PER_USD || 5.5);
 
   return (
-    <AppShell>
+    <AppShell role={user.role}>
       <div className="mb-6">
         <Kicker>CODEX</Kicker>
         <h1 className="mt-1 font-serif text-3xl" style={{ color: "var(--ink)" }}>Uso — Codex & OpenAI</h1>

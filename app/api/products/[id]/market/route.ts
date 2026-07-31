@@ -5,13 +5,14 @@ import {
 } from "@/lib/ml-market";
 import { ensureProjectAccess } from "@/lib/project-context";
 import { prisma } from "@/lib/prisma";
-import { getSessionUser } from "@/lib/session";
+import { getSessionUser, isCliente } from "@/lib/session";
 
 // Inteligencia de mercado de um produto casado: preco de concorrentes (catalogo),
 // comissao real do ML e atributos obrigatorios da categoria. Tudo via meliFetch.
 export async function GET(_request: Request, context: { params: Promise<{ id: string }> }) {
   const user = await getSessionUser();
   if (!user) return NextResponse.json({ ok: false, error: "Nao autenticado." }, { status: 401 });
+  if (isCliente(user)) return NextResponse.json({ ok: false, error: "Recurso indisponível para contas cliente." }, { status: 403 });
 
   const { id } = await context.params;
   const product = await prisma.productReview.findUnique({

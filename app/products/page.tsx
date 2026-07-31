@@ -43,7 +43,7 @@ export default async function ProductsPage({ searchParams }: { searchParams: Pro
       include: { aiGenerations: { orderBy: { createdAt: "desc" as const }, take: 1 } }
     });
     return (
-      <AppShell>
+      <AppShell role={user.role}>
         <div className="mb-6">
           <Kicker>PRODUTOS</Kicker>
           <h1 className="mt-1 font-serif text-3xl" style={{ color: "var(--ink)" }}>Produtos</h1>
@@ -75,7 +75,7 @@ export default async function ProductsPage({ searchParams }: { searchParams: Pro
   const stage = workflowStage(counts, { firstPendingId });
 
   return (
-    <AppShell>
+    <AppShell role={user.role}>
       <div className="mb-6 flex items-center gap-2">
         <div>
           <Kicker>PRODUTOS</Kicker>

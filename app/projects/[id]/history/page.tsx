@@ -17,7 +17,7 @@ export default async function ProjectHistoryPage({ params }: { params: Promise<{
   if (!project || !(await ensureProjectAccess(user, project))) redirect("/projects");
 
   return (
-    <AppShell>
+    <AppShell role={user.role}>
       <div className="mb-6">
         <Link
           href="/projects"

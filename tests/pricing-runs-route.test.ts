@@ -2,7 +2,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("@/lib/session", () => ({
   getSessionUser: vi.fn(),
-  isAdmin: vi.fn(() => false)
+  isAdmin: vi.fn(() => false),
+  isCliente: (user: any) => user?.role === "cliente"
 }));
 vi.mock("@/lib/project-context", () => ({ ensureProjectAccess: vi.fn() }));
 

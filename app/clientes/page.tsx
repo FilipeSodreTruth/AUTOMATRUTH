@@ -85,7 +85,7 @@ export default async function ClientesPage() {
   );
 
   return (
-    <AppShell>
+    <AppShell role={user.role}>
       <div className="mb-6">
         <Kicker>COMERCIAL</Kicker>
         <h1 className="mt-1 font-serif text-3xl" style={{ color: "var(--ink)" }}>Clientes</h1>

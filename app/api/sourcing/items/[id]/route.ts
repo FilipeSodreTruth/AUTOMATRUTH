@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { getSessionUser, isAdmin } from "@/lib/session";
+import { getSessionUser, isAdmin, isCliente } from "@/lib/session";
 import { getMlConnectionStatus } from "@/lib/meli-client";
 import { analyzeSourcingRow } from "@/lib/sourcing-analyze";
 import { analysisToItemUpdate } from "@/lib/sourcing-store";
@@ -10,6 +10,9 @@ export const dynamic = "force-dynamic";
 async function loadItem(id: string) {
   const user = await getSessionUser();
   if (!user) return { error: NextResponse.json({ ok: false, error: "Nao autenticado." }, { status: 401 }) };
+  if (isCliente(user)) {
+    return { error: NextResponse.json({ ok: false, error: "Recurso indisponível para contas cliente." }, { status: 403 }) };
+  }
   const item = await prisma.sourcingItem.findUnique({ where: { id }, include: { batch: true } });
   if (!item) return { error: NextResponse.json({ ok: false, error: "Item nao encontrado." }, { status: 404 }) };
   if (!isAdmin(user) && item.batch.userId !== user.id) {

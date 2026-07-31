@@ -12,7 +12,7 @@ export default async function ImportPage() {
   if (!project) redirect("/projects");
 
   return (
-    <AppShell>
+    <AppShell role={user.role}>
       <div className="mb-6">
         <Kicker>IMPORTAR</Kicker>
         <h1 className="mt-1 font-serif text-3xl" style={{ color: "var(--ink)" }}>Importar planilha</h1>

@@ -145,7 +145,7 @@ export default async function RelatoriosPage({
   const focusLabel = focusUser ?? focusGroup ?? "";
 
   return (
-    <AppShell>
+    <AppShell role={user.role}>
       <div className="mb-5 flex flex-wrap items-end justify-between gap-4">
         <div>
           <Kicker>RELATÓRIO</Kicker>

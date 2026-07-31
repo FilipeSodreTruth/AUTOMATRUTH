@@ -13,7 +13,7 @@ export default async function OlistPage() {
   if (!project) redirect("/projects");
 
   return (
-    <AppShell>
+    <AppShell role={user.role}>
       <div className="mb-6 flex items-start justify-between gap-4">
         <div>
           <Kicker>{project.name}</Kicker>

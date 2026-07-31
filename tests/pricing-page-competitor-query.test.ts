@@ -3,7 +3,8 @@ import React, { type ReactNode } from "react";
 
 vi.mock("@/lib/session", () => ({
   getSessionUser: vi.fn(),
-  isAdmin: vi.fn(() => false)
+  isAdmin: vi.fn(() => false),
+  isCliente: (user: any) => user?.role === "cliente"
 }));
 vi.mock("@/lib/project-context", () => ({ getCurrentProject: vi.fn() }));
 vi.mock("next/navigation", () => ({ redirect: vi.fn() }));

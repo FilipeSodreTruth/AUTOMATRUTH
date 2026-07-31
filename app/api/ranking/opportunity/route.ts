@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { fetchListingFee } from "@/lib/ml-market";
-import { getSessionUser } from "@/lib/session";
+import { getSessionUser, isCliente } from "@/lib/session";
 
 // Oportunidade de um produto de catalogo (a partir do ranking): quanto SOBRA
 // depois da COMISSAO do ML - o espaco para custo do produto + custo de envio + lucro.
@@ -9,6 +9,7 @@ import { getSessionUser } from "@/lib/session";
 export async function POST(request: Request) {
   const user = await getSessionUser();
   if (!user) return NextResponse.json({ ok: false, error: "Nao autenticado." }, { status: 401 });
+  if (isCliente(user)) return NextResponse.json({ ok: false, error: "Recurso indisponível para contas cliente." }, { status: 403 });
 
   const payload = await request.json().catch(() => ({}));
   const categoryId = String(payload.categoryId ?? "").trim();

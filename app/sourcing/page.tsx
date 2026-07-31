@@ -1,6 +1,6 @@
 import { redirect } from "next/navigation";
 import { AppShell } from "@/components/AppShell";
-import { getSessionUser } from "@/lib/session";
+import { getSessionUser, isCliente } from "@/lib/session";
 import { SourcingWorkbench } from "@/components/SourcingWorkbench";
 import { Kicker } from "@/components/hud";
 
@@ -9,9 +9,10 @@ export const dynamic = "force-dynamic";
 export default async function SourcingPage() {
   const user = await getSessionUser();
   if (!user) redirect("/login");
+  if (isCliente(user)) redirect("/dashboard");
 
   return (
-    <AppShell>
+    <AppShell role={user.role}>
       <div className="mb-6">
         <Kicker>SOURCING</Kicker>
         <h1 className="mt-1 font-serif text-3xl" style={{ color: "var(--ink)" }}>Análise de produtos (sourcing)</h1>

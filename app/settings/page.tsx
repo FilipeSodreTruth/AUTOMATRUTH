@@ -9,7 +9,7 @@ import { Card, LinkButton } from "@/components/ui";
 import { UsersPanel } from "@/components/UsersPanel";
 import { getCurrentProject } from "@/lib/project-context";
 import { prisma } from "@/lib/prisma";
-import { getSessionUser, isAdmin } from "@/lib/session";
+import { getSessionUser, isAdmin, isCliente } from "@/lib/session";
 
 export default async function SettingsPage() {
   const user = await getSessionUser();
@@ -37,16 +37,20 @@ export default async function SettingsPage() {
   }));
 
   return (
-    <AppShell>
+    <AppShell role={user.role}>
       <div className="mb-6">
         <Kicker>CONFIGURAÇÕES</Kicker>
         <h1 className="mt-1 font-serif text-3xl" style={{ color: "var(--ink)" }}>Configurações</h1>
         <p className="mt-1 text-sm" style={{ color: "var(--muted)" }}>
-          Conexão do Mercado Livre, times, usuários e trilha de auditoria. (O Bling é configurado na aba Bling do menu.)
+          {isCliente(user)
+            ? "Preferências da sua conta. (O Bling e o Olist são configurados nas abas do menu.)"
+            : "Conexão do Mercado Livre, times, usuários e trilha de auditoria. (O Bling é configurado na aba Bling do menu.)"}
         </p>
       </div>
       <div className="grid gap-6">
-        <IntegrationsPanel />
+        {/* A credencial do Mercado Livre e unica da plataforma (mlCredential id "default"):
+            conectar por aqui sobrescreve a conexao de todo mundo. Conta cliente nao ve o painel. */}
+        {!isCliente(user) && <IntegrationsPanel />}
         {isAdmin(user) && <TeamsPanel teams={teams} />}
         {isAdmin(user) && (
           <UsersPanel

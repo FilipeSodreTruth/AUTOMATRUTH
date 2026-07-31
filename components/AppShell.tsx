@@ -2,11 +2,12 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { BarChart3, Bot, Boxes, Cable, ChevronRight, FileSpreadsheet, FolderKanban, HelpCircle, KeyRound, LayoutDashboard, Link2, LogOut, Search, Settings, Tags } from "lucide-react";
+import { BarChart3, Bot, Boxes, Cable, ChevronRight, FileSpreadsheet, FolderKanban, HelpCircle, KeyRound, LayoutDashboard, Link2, LogOut, Search, Settings, Tags, Users } from "lucide-react";
 import { ThemeToggle } from "@/components/ThemeToggle";
 
 type NavItem = { href: string; label: string; icon: typeof FolderKanban };
-const navGroups: Array<{ title: string | null; items: NavItem[] }> = [
+type NavGroup = { title: string | null; items: NavItem[] };
+const navGroups: NavGroup[] = [
   {
     title: "Fluxo",
     items: [
@@ -31,6 +32,12 @@ const navGroups: Array<{ title: string | null; items: NavItem[] }> = [
       { href: "/ranking", label: "Ranking", icon: BarChart3 },
       { href: "/precificacao", label: "Precificação", icon: Tags }
     ]
+  },
+  {
+    title: "Administração",
+    items: [
+      { href: "/clientes", label: "Clientes", icon: Users }
+    ]
   }
 ];
 // Itens do rodapé (fora dos grupos): Como funciona + Configurações.
@@ -40,7 +47,24 @@ const footerNav: NavItem[] = [
   { href: "/settings", label: "Configurações", icon: Settings }
 ];
 
-function SidebarContent() {
+// Menu por role. Esconder item NAO e seguranca: as paginas redirecionam e as
+// APIs devolvem 403; isto so evita oferecer o que a conta nao pode usar.
+export function navGroupsForRole(role?: string): NavGroup[] {
+  return navGroups
+    .map((group) => {
+      if (role === "cliente" && group.title === "Análises") return null;
+      const items = group.items.filter((item) => {
+        if (item.href === "/robo" && role === "cliente") return false;
+        if (item.href === "/clientes" && role !== "admin") return false;
+        return true;
+      });
+      return items.length ? { ...group, items } : null;
+    })
+    .filter((group): group is NavGroup => group !== null);
+}
+
+function SidebarContent({ role }: { role?: string }) {
+  const groups = navGroupsForRole(role);
   const pathname = usePathname();
 
   const renderItem = (item: NavItem) => {
@@ -73,7 +97,7 @@ function SidebarContent() {
 
       {/* Nav */}
       <nav className="flex-1 space-y-4 overflow-y-auto px-3">
-        {navGroups.map((group) => (
+        {groups.map((group) => (
           <div key={group.title ?? "solo"}>
             {group.title && (
               <p
@@ -124,9 +148,9 @@ function SidebarContent() {
   );
 }
 
-export function AppShell({ children }: { children: React.ReactNode }) {
+export function AppShell({ children, role }: { children: React.ReactNode; role?: string }) {
   const pathname = usePathname();
-  const mobileNav = [...navGroups.flatMap((g) => g.items), ...footerNav];
+  const mobileNav = [...navGroupsForRole(role).flatMap((g) => g.items), ...footerNav];
   return (
     <div className="min-h-screen" style={{ background: "var(--bg)" }}>
       {/* Sidebar desktop */}
@@ -134,7 +158,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         className="fixed inset-y-0 left-0 hidden w-56 border-r lg:block"
         style={{ background: "var(--sidebar-bg)", borderColor: "var(--line)" }}
       >
-        <SidebarContent />
+        <SidebarContent role={role} />
       </aside>
 
       {/* Mobile topbar */}

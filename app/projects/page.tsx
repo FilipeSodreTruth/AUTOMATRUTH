@@ -57,7 +57,7 @@ export default async function ProjectsPage() {
   };
 
   return (
-    <AppShell>
+    <AppShell role={user.role}>
       <div className="mb-6">
         <Kicker>PROJETOS</Kicker>
         <h1 className="mt-1 font-serif text-3xl" style={{ color: "var(--ink)" }}>Projetos</h1>

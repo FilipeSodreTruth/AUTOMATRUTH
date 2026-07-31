@@ -285,7 +285,7 @@ export default async function ProductReviewPage({ params }: { params: Promise<{ 
   ) : null;
 
   return (
-    <AppShell>
+    <AppShell role={user.role}>
       <CaptureRefresh />
       <div className="mb-6">
         <div className="flex items-center gap-2">

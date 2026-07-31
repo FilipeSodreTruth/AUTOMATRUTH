@@ -17,7 +17,7 @@ export default async function CriarAppsPage() {
   };
 
   return (
-    <AppShell>
+    <AppShell role={user.role}>
       <div className="mb-6">
         <Kicker>INTEGRACOES</Kicker>
         <h1 className="mt-1 font-serif text-3xl" style={{ color: "var(--ink)" }}>
