@@ -98,26 +98,31 @@ async function main() {
       descriptionSkipped += 1;
       continue;
     }
-    const detail = await getBlingProductDetail(Number(product.blingProductId), product.projectId);
-    if (!detail) {
+    try {
+      const detail = await getBlingProductDetail(Number(product.blingProductId), product.projectId);
+      if (!detail) {
+        descriptionFetchFailed += 1;
+        console.error(`[descricao] falha ao buscar detalhe do produto ${product.originalName} (${product.id}) no Bling - pulando.`);
+        continue;
+      }
+      const description = extractBlingDescription(detail);
+      if (!description) {
+        descriptionSkipped += 1;
+        continue;
+      }
+      descriptionFixed += 1;
+      console.log(`[descricao] ${dry ? "(dry) " : ""}${product.originalName} (${product.id}): preenche a coluna de informacoes`);
+      if (!dry) {
+        await prisma.productReview.update({
+          where: { id: product.id },
+          data: {
+            rawSpreadsheetData: mergeBlingDescriptionIntoRawSpreadsheetData(product.rawSpreadsheetData, description)
+          }
+        });
+      }
+    } catch (error) {
       descriptionFetchFailed += 1;
-      console.error(`[descricao] falha ao buscar detalhe do produto ${product.originalName} (${product.id}) no Bling - pulando.`);
-      continue;
-    }
-    const description = extractBlingDescription(detail);
-    if (!description) {
-      descriptionSkipped += 1;
-      continue;
-    }
-    descriptionFixed += 1;
-    console.log(`[descricao] ${dry ? "(dry) " : ""}${product.originalName} (${product.id}): preenche a coluna de informacoes`);
-    if (!dry) {
-      await prisma.productReview.update({
-        where: { id: product.id },
-        data: {
-          rawSpreadsheetData: mergeBlingDescriptionIntoRawSpreadsheetData(product.rawSpreadsheetData, description)
-        }
-      });
+      console.error(`[descricao] erro ao processar descricao do produto ${product.originalName} (${product.id}): ${error instanceof Error ? error.message : error} - pulando.`);
     }
   }
 
