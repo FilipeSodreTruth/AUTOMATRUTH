@@ -389,6 +389,87 @@ describe("interface de precificacao por marketplace", () => {
     );
   });
 
+  it("modo manual usa o preco padrao pre-preenchido pra linhas nao editadas", async () => {
+    // A grade mostra o preco padrao (atual/sugerido) ja preenchido no input
+    // de cada produto - se o usuario nao mexer na linha, o envio precisa
+    // usar esse mesmo preco visivel na tela, nao descartar o produto.
+    const fetchMock = vi.fn().mockResolvedValue(jsonResponse({
+      ok: true,
+      total: 2,
+      runId: "run-manual-1"
+    }));
+    vi.stubGlobal("fetch", fetchMock);
+    await act(async () => {
+      root.render(createElement(MlPricingPanel, {
+        projectId: "project-1",
+        manualPricingProducts: [
+          { id: "p1", sku: "SKU1", name: "Produto 1", cost: 50, defaultPrice: 79.9 },
+          { id: "p2", sku: "SKU2", name: "Produto 2", cost: 30, defaultPrice: 49.9 }
+        ]
+      }));
+    });
+
+    await act(async () => {
+      Array.from(container.querySelectorAll("button"))
+        .find((button) => button.textContent?.includes("Por preço manual"))
+        ?.click();
+    });
+
+    const price1Input = document.querySelector(
+      '[aria-label="Preço manual de Produto 1"]'
+    ) as HTMLInputElement;
+    expect(price1Input.value).toBe("79.9");
+
+    await act(async () => {
+      Array.from(container.querySelectorAll("button"))
+        .find((button) => button.textContent?.includes("Gerar precificação"))
+        ?.click();
+      await flushPromises();
+    });
+
+    expect(fetchMock).toHaveBeenCalledWith(
+      "/api/projects/project-1/generate-ml-prices",
+      expect.objectContaining({
+        method: "POST",
+        body: expect.any(String)
+      })
+    );
+    const body = JSON.parse(fetchMock.mock.calls[0][1].body);
+    expect(body).toMatchObject({
+      mode: "manual",
+      manualPrices: { p1: 79.9, p2: 49.9 }
+    });
+  });
+
+  it("modo manual sem nenhum preco valido (nem digitado nem padrao) bloqueia o envio", async () => {
+    const fetchMock = vi.fn();
+    vi.stubGlobal("fetch", fetchMock);
+    await act(async () => {
+      root.render(createElement(MlPricingPanel, {
+        projectId: "project-1",
+        manualPricingProducts: [
+          { id: "p1", sku: "SKU1", name: "Produto 1", cost: 50, defaultPrice: null }
+        ]
+      }));
+    });
+
+    await act(async () => {
+      Array.from(container.querySelectorAll("button"))
+        .find((button) => button.textContent?.includes("Por preço manual"))
+        ?.click();
+    });
+
+    await act(async () => {
+      Array.from(container.querySelectorAll("button"))
+        .find((button) => button.textContent?.includes("Gerar precificação"))
+        ?.click();
+      await flushPromises();
+    });
+
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(container.textContent).toContain("Nenhum preço manual válido informado.");
+  });
+
   it("preenche margem, imposto, encargos e reputacao com os valores da ultima rodada", async () => {
     await act(async () => {
       root.render(createElement(MlPricingPanel, {

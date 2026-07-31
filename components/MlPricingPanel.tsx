@@ -88,13 +88,26 @@ export function MlPricingPanel({
     const payload: Record<string, number> = {};
     for (const product of manualPricingProducts) {
       const raw = manualPrices[product.id];
-      if (raw == null || raw.trim() === "") continue;
+      // Linha nao editada pelo usuario: a grade ja mostra o preco padrao
+      // (atual/sugerido) pre-preenchido no input, entao "nao mexi" tem que
+      // valer esse preco - senao todo produto que o usuario nao retocou vira
+      // "sem preco manual" mesmo com um preco visivel na tela.
+      if (raw == null || raw.trim() === "") {
+        if (product.defaultPrice != null && Number.isFinite(product.defaultPrice) && product.defaultPrice > 0) {
+          payload[product.id] = product.defaultPrice;
+        }
+        continue;
+      }
       const parsed = parseBrazilianNumber(raw);
       if (parsed == null || parsed <= 0) {
         setMessage(`Preço manual inválido para "${product.name}".`);
         return null;
       }
       payload[product.id] = parsed;
+    }
+    if (Object.keys(payload).length === 0) {
+      setMessage("Nenhum preço manual válido informado.");
+      return null;
     }
     return payload;
   }
