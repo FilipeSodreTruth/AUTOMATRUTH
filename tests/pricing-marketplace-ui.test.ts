@@ -2095,25 +2095,26 @@ describe("interface de precificacao por marketplace", () => {
     ) as HTMLButtonElement;
     await act(async () => headsetToggle.click());
     expect(headsetToggle.getAttribute("aria-expanded")).toBe("true");
-    // Seu custo + Preço de venda do simulador de Fone Bluetooth - so essa
-    // linha esta expandida.
+    // Seu custo + Preço de venda do simulador, mais o campo alvo da
+    // calculadora de cupom (modo "Preço alvo" por padrao) do Fone Bluetooth -
+    // so essa linha esta expandida.
     expect(container.querySelectorAll('input[inputmode="decimal"]'))
-      .toHaveLength(2);
+      .toHaveLength(3);
 
     const mouseToggle = container.querySelector(
       'button[aria-label="Detalhes de Mouse sem fio"]'
     ) as HTMLButtonElement;
     await act(async () => mouseToggle.click());
     // Diferente do painel unico de antes: as duas linhas ficam abertas
-    // simultaneamente, cada uma com seu proprio simulador.
+    // simultaneamente, cada uma com seu proprio simulador + calculadora de cupom.
     expect(container.querySelectorAll('input[inputmode="decimal"]'))
-      .toHaveLength(4);
+      .toHaveLength(6);
     expect(headsetToggle.getAttribute("aria-expanded")).toBe("true");
 
     await act(async () => headsetToggle.click());
     expect(headsetToggle.getAttribute("aria-expanded")).toBe("false");
     expect(container.querySelectorAll('input[inputmode="decimal"]'))
-      .toHaveLength(2);
+      .toHaveLength(3);
   });
 
   it("busca por nome e SKU e classifica aviso de categoria como alerta", async () => {

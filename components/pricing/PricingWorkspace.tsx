@@ -21,6 +21,7 @@ import {
   type PricingDecisionResult
 } from "@/components/PricingDecisionTable";
 import { MlCategoryConfirmation } from "@/components/pricing/MlCategoryConfirmation";
+import { MlCouponCalculator } from "@/components/MlCouponCalculator";
 import { MlMarketPosition } from "@/components/pricing/MlMarketPosition";
 import { Input, Button } from "@/components/ui";
 import { fromJsonString } from "@/lib/json";
@@ -729,6 +730,7 @@ function WorkspaceRow({
                     onApprovalCandidate={handleApprovalCandidate}
                     onSimulatedPrice={setSimulatedPrice}
                   />
+                  <MlCouponCalculator result={result} />
                 </div>
               )}
             </div>
