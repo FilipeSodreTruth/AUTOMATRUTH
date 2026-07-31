@@ -15,12 +15,7 @@ import { canAccessProject } from "@/lib/project-context";
 import { prisma } from "@/lib/prisma";
 import { getSessionUser } from "@/lib/session";
 import { parseBrazilianNumber } from "@/lib/utils";
-
-function readCost(raw: Record<string, unknown>): number | null {
-  return parseBrazilianNumber(
-    (raw.Custo ?? raw.custo ?? raw["Custo (R$)"] ?? raw["Custo do produto"] ?? raw["Preço de Custo"] ?? raw["Preco de Custo"]) as any
-  );
-}
+import { readProductCost } from "@/lib/product-cost";
 
 function averageCuratedCompetitorPrice(competitors: PricingCompetitorInput[]): number | null {
   const prices = competitors
@@ -165,7 +160,7 @@ async function processRun(
     await Promise.all(
       slice.map(async (product) => {
         const raw = fromJsonString<Record<string, unknown>>(product.rawSpreadsheetData, {});
-        const cost = readCost(raw);
+        const cost = readProductCost(raw);
         if (cost == null || cost <= 0) {
           skipped++;
           // Sem custo nao pode ser precificado, mas ainda precisa aparecer na

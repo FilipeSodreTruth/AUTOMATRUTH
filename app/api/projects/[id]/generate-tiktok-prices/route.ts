@@ -11,6 +11,7 @@ import { prisma } from "@/lib/prisma";
 import { getSessionUser } from "@/lib/session";
 import { findMinimumTikTokPrice, TIKTOK_POLICY_VERSION } from "@/lib/tiktok-pricing";
 import { parseBrazilianNumber } from "@/lib/utils";
+import { readProductCost } from "@/lib/product-cost";
 
 type GenerateTikTokBody = {
   marginPercent: number;
@@ -52,19 +53,6 @@ type PersistedTikTokResult = {
 };
 
 const PERSISTENCE_BATCH_SIZE = 20;
-
-function readCost(raw: Record<string, unknown>): number | null {
-  return parseBrazilianNumber(
-    (
-      raw.Custo ??
-      raw.custo ??
-      raw["Custo (R$)"] ??
-      raw["Custo do produto"] ??
-      raw["Preço de Custo"] ??
-      raw["Preco de Custo"]
-    ) as never
-  );
-}
 
 function parseBody(value: unknown): GenerateTikTokBody | null {
   if (!value || typeof value !== "object") return null;
@@ -112,7 +100,7 @@ function calculateProduct(
     product.rawSpreadsheetData,
     {}
   );
-  const cost = readCost(raw);
+  const cost = readProductCost(raw);
   if (cost == null || cost <= 0) return null;
 
   const extraPercent = body.extraPercent ?? 0;
@@ -241,7 +229,7 @@ export async function POST(
       product.rawSpreadsheetData,
       {}
     );
-    const cost = readCost(raw);
+    const cost = readProductCost(raw);
     if (cost == null || cost <= 0) {
       skipped++;
       // Sem custo nao pode ser precificado, mas ainda precisa aparecer na
