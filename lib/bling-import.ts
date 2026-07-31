@@ -150,12 +150,21 @@ function parentImageLink(midia?: BlingProductDetail["midia"]): string | undefine
   return typeof link === "string" && link.trim() ? link.trim() : undefined;
 }
 
+// descricaoComplementar e documentado pelo Bling como campo rico/HTML - nunca
+// persistir a marcacao crua (ela alimenta direto o textarea de descricao e a
+// geracao de IA). Mesma implementacao de lib/enrich-product.ts,
+// app/api/images/pending/route.ts e app/api/images/art-direction/route.ts
+// (copia local proposital - ver comentario nesses arquivos).
+function stripHtml(html: string | null | undefined) {
+  return String(html || "").replace(/<[^>]+>/g, " ").replace(/&nbsp;/g, " ").replace(/\s+/g, " ").trim();
+}
+
 // Prefere descricaoComplementar (texto mais completo) sobre descricaoCurta
 // quando os dois vierem preenchidos.
 export function extractBlingDescription(detail: BlingProductDetail): string | undefined {
-  const complementar = detail.descricaoComplementar?.trim();
+  const complementar = stripHtml(detail.descricaoComplementar);
   if (complementar) return complementar;
-  const curta = detail.descricaoCurta?.trim();
+  const curta = stripHtml(detail.descricaoCurta);
   return curta || undefined;
 }
 
@@ -379,12 +388,25 @@ async function upsertOne(projectId: string, blingProductId: string, data: Upsert
     await prisma.$transaction(async (database) => {
       const current = await database.productReview.findUnique({
         where: { id: existing.id },
-        select: { id: true, cost: true, rawSpreadsheetData: true, aiReferenceImages: true }
+        select: {
+          id: true,
+          cost: true,
+          rawSpreadsheetData: true,
+          aiReferenceImages: true,
+          // So populamos a foto do Bling quando NAO ha candidato ML confirmado
+          // vinculado - se houver, deixamos pro fluxo de anuncio cuidar da
+          // referencia (decisao do dono do produto, ver Finding 2 da review).
+          decisions: {
+            where: { decision: "confirmed", candidateId: { not: null } },
+            take: 1,
+            select: { id: true }
+          }
+        }
       });
       if (!current) {
         throw new Error("Produto existente não encontrado durante o update.");
       }
-      shouldPopulateImages = !hasAiReferenceImages(current.aiReferenceImages);
+      shouldPopulateImages = !hasAiReferenceImages(current.aiReferenceImages) && current.decisions.length === 0;
       await database.productReview.update({
         where: { id: existing.id },
         data: {
@@ -491,7 +513,12 @@ async function importReviewImage(
     if (!publicUrl) return false;
     await prisma.productReview.update({
       where: { id: result.id },
-      data: { aiReferenceImages: toJsonString([publicUrl]), aiReferenceSource: "own" }
+      data: {
+        aiReferenceImages: toJsonString([publicUrl]),
+        aiReferenceSource: "own",
+        imageArtDirection: null,
+        imageArtDirectionAt: null
+      }
     });
     return true;
   } catch (error) {

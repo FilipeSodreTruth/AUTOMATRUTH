@@ -59,7 +59,15 @@ async function main() {
       ownImages: true,
       useOwnImages: true,
       aiReferenceImages: true,
-      rawSpreadsheetData: true
+      rawSpreadsheetData: true,
+      // So corrigimos a foto quando NAO ha candidato ML confirmado vinculado -
+      // se houver, o dono decidiu que a referencia deve vir do fluxo de
+      // anuncio, nao do Bling (mesma regra de lib/bling-import.ts upsertOne).
+      decisions: {
+        where: { decision: "confirmed", candidateId: { not: null } },
+        take: 1,
+        select: { id: true }
+      }
     }
   });
 
@@ -71,7 +79,8 @@ async function main() {
 
   for (const product of products) {
     const photoUrl = singleBlingPhotoUrl(product.ownImages, product.useOwnImages);
-    const needsPhotoFix = photoUrl != null && !hasAiReferenceImages(product.aiReferenceImages);
+    const hasConfirmedCandidate = product.decisions.length > 0;
+    const needsPhotoFix = photoUrl != null && !hasAiReferenceImages(product.aiReferenceImages) && !hasConfirmedCandidate;
     if (needsPhotoFix) {
       photoFixed += 1;
       console.log(`[foto] ${dry ? "(dry) " : ""}${product.originalName} (${product.id}): move ${photoUrl} pra aiReferenceImages/own`);
@@ -82,7 +91,9 @@ async function main() {
             aiReferenceImages: toJsonString([photoUrl as string]),
             aiReferenceSource: "own",
             ownImages: null,
-            useOwnImages: false
+            useOwnImages: false,
+            imageArtDirection: null,
+            imageArtDirectionAt: null
           }
         });
       }
