@@ -6,21 +6,18 @@ import { resolveMlPricingCategory } from "@/lib/ml-pricing-category";
 import { readMlPackageDimensions } from "@/lib/ml-package-dimensions";
 import { parseUiSellerReputation } from "@/lib/ml-pricing-context";
 import {
+  evaluateMlPricingMatrix,
   quoteMlPricingMatrix,
   toMlPricingScenarioPersistence
 } from "@/lib/ml-pricing-result-matrix";
+import { parseManualPrices } from "@/lib/manual-pricing";
 import { getActiveCompetitorSelections } from "@/lib/pricing-competitor-set";
 import { findRecentShippingQuotes } from "@/lib/ml-shipping-quote-cache";
 import { canAccessProject } from "@/lib/project-context";
 import { prisma } from "@/lib/prisma";
 import { getSessionUser } from "@/lib/session";
 import { parseBrazilianNumber } from "@/lib/utils";
-
-function readCost(raw: Record<string, unknown>): number | null {
-  return parseBrazilianNumber(
-    (raw.Custo ?? raw.custo ?? raw["Custo (R$)"] ?? raw["Custo do produto"] ?? raw["Preço de Custo"] ?? raw["Preco de Custo"]) as any
-  );
-}
+import { readProductCost } from "@/lib/product-cost";
 
 function averageCuratedCompetitorPrice(competitors: PricingCompetitorInput[]): number | null {
   const prices = competitors
@@ -46,6 +43,8 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
   }
 
   const config = await request.json().catch(() => ({}));
+  const mode: "margin" | "manual" = config.mode === "manual" ? "manual" : "margin";
+  const manualPrices = mode === "manual" ? parseManualPrices(config.manualPrices) : new Map<string, number>();
   const marginPercent = Number(config.marginPercent) || 20;
   const taxPercent = Number(config.taxPercent) || 0;
   const extraPercent = Number(config.extraPercent) || 0;
@@ -103,6 +102,8 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
   // ainda marca a rodada como encerrada, senao o poll fica girando pra sempre.
   processRun(run.id, products, {
     buyerFreeShippingDefault,
+    mode,
+    manualPrices,
     marginPercent,
     taxPercent,
     extraPercent,
@@ -138,6 +139,8 @@ async function processRun(
   }>,
   config: {
     buyerFreeShippingDefault: boolean;
+    mode: "margin" | "manual";
+    manualPrices: Map<string, number>;
     marginPercent: number;
     taxPercent: number;
     extraPercent: number;
@@ -148,6 +151,8 @@ async function processRun(
 ) {
   const {
     buyerFreeShippingDefault,
+    mode,
+    manualPrices,
     marginPercent,
     taxPercent,
     extraPercent,
@@ -165,7 +170,7 @@ async function processRun(
     await Promise.all(
       slice.map(async (product) => {
         const raw = fromJsonString<Record<string, unknown>>(product.rawSpreadsheetData, {});
-        const cost = readCost(raw);
+        const cost = readProductCost(raw);
         if (cost == null || cost <= 0) {
           skipped++;
           // Sem custo nao pode ser precificado, mas ainda precisa aparecer na
@@ -180,6 +185,23 @@ async function processRun(
               cost,
               currentPrice: product.price,
               error: "Sem custo valido. Defina o custo do produto no Bling antes de gerar o preco.",
+              status: "error"
+            }
+          });
+          return;
+        }
+        const manualPrice = mode === "manual" ? manualPrices.get(product.id) : undefined;
+        if (mode === "manual" && (manualPrice == null || manualPrice <= 0)) {
+          skipped++;
+          await prisma.pricingProductResult.create({
+            data: {
+              pricingRunId: runId,
+              productReviewId: product.id,
+              sku: product.sku,
+              productName: product.originalName,
+              cost,
+              currentPrice: product.price,
+              error: "Preço manual não informado para este produto.",
               status: "error"
             }
           });
@@ -246,26 +268,41 @@ async function processRun(
           const recentShippingQuotes = dimensions
             ? await findRecentShippingQuotes(product.id, dimensions)
             : undefined;
-          const matrix = await quoteMlPricingMatrix({
-              categoryId: result.categoryId ?? "",
-              initialPrice: result.currentPrice ?? result.suggestedPrice ?? Math.max(cost * 2, 10),
-              cost,
-              desiredMarginPercent: marginPercent,
-              taxPercent,
-              extraPercent,
-              extraFixedFee,
-              dimensions,
-              sellerReputation,
-              selectedListingTypeId,
-              selectedBuyerFreeShipping,
-              recentShippingQuotes
-            });
+          const matrix = mode === "manual"
+            ? await evaluateMlPricingMatrix({
+                categoryId: result.categoryId ?? "",
+                price: manualPrice!,
+                cost,
+                taxPercent,
+                extraPercent,
+                extraFixedFee,
+                dimensions,
+                sellerReputation,
+                selectedListingTypeId,
+                selectedBuyerFreeShipping,
+                recentShippingQuotes
+              })
+            : await quoteMlPricingMatrix({
+                categoryId: result.categoryId ?? "",
+                initialPrice: result.currentPrice ?? result.suggestedPrice ?? Math.max(cost * 2, 10),
+                cost,
+                desiredMarginPercent: marginPercent,
+                taxPercent,
+                extraPercent,
+                extraFixedFee,
+                dimensions,
+                sellerReputation,
+                selectedListingTypeId,
+                selectedBuyerFreeShipping,
+                recentShippingQuotes
+              });
           const persistedScenarios = matrix.scenarios.flatMap((scenario) =>
             toMlPricingScenarioPersistence(scenario, sellerReputation)
           );
           const selectedScenario = matrix.selected;
           const persistedResult = selectedScenario?.suggestedPrice != null ? {
             ...result,
+            desiredMarginPercent: mode === "manual" ? null : result.desiredMarginPercent,
             suggestedPrice: selectedScenario.suggestedPrice,
             marketplaceFeePercent: selectedScenario.percentageFee,
             marketplaceFeeAmount: selectedScenario.saleFeeAmount,
@@ -278,6 +315,7 @@ async function processRun(
             status: "ok" as const
           } : {
             ...result,
+            desiredMarginPercent: mode === "manual" ? null : result.desiredMarginPercent,
             suggestedPrice: null,
             marketplaceFeePercent: null,
             marketplaceFeeAmount: null,
@@ -286,7 +324,9 @@ async function processRun(
             buyerFreeShipping: selectedScenario?.buyerFreeShipping ?? false,
             listingTypeId: selectedScenario?.listingTypeId ?? selectedListingTypeId,
             rawMarketplaceFee: selectedScenario?.quoteMetadata ?? result.rawMarketplaceFee,
-            error: selectedScenario?.missingContext || "Cotação ML incompleta: não foi possível garantir a margem alvo.",
+            error: selectedScenario?.missingContext || (mode === "manual"
+              ? "Cotação ML incompleta para o preço informado."
+              : "Cotação ML incompleta: não foi possível garantir a margem alvo."),
             status: "error" as const
           };
           await prisma.$transaction(async (transaction) => {
@@ -318,7 +358,7 @@ async function processRun(
               taxPercent: result.taxPercent,
               extraFixedFee: result.extraFixedFee,
               extraPercent: result.extraPercent,
-              desiredMarginPercent: result.desiredMarginPercent,
+              desiredMarginPercent: persistedResult.desiredMarginPercent,
               differenceAmount: result.differenceAmount,
               differencePercent: result.differencePercent,
               competitivenessStatus: result.competitivenessStatus,
