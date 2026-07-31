@@ -24,6 +24,10 @@ interface ImportResponse {
   errors?: unknown[];
   products?: ImportBreakdown;
   variations?: ImportBreakdown;
+  // Conta cliente: quantos itens do Bling ficaram de fora por falta de
+  // cadastros no plano, com a explicacao pronta vinda do servidor.
+  notImported?: number;
+  limitMessage?: string;
 }
 
 // Puxa os produtos da conta Bling conectada pra dentro do projeto: cria os
@@ -72,9 +76,10 @@ export function BlingImportButton() {
           ? `; variacoes: ${data.variations.created} criada(s), ${data.variations.updated} atualizada(s)`
           : "";
       const imagesNote = data.imagesImported ? `; ${data.imagesImported} com foto do Bling` : "";
+      const limitNote = data.limitMessage ? ` ${data.limitMessage}` : "";
       setMessage({
         type: "ok",
-        text: `Importado ✔ — ${productNote}${variationNote}${imagesNote}${data.skipped ? `, ${data.skipped} pulado(s)` : ""}${errorNote}.`
+        text: `Importado ✔ — ${productNote}${variationNote}${imagesNote}${data.skipped ? `, ${data.skipped} pulado(s)` : ""}${errorNote}.${limitNote}`
       });
       router.refresh();
       await refresh();

@@ -457,12 +457,24 @@ export interface ImportSummary {
   skipped: number;
   imagesImported: number;
   errors: Array<{ name: string; error: string }>;
+  // Conta cliente: itens do Bling que nao entraram porque o teto de cadastros
+  // do plano acabou (0 quando nao ha teto ou quando coube tudo).
+  notImported: number;
+  limitMessage?: string;
 }
 
-// Importa TODOS os produtos do Bling do projeto para ProductReview. Continua
+export interface ImportOptions {
+  // Teto de ProductReview NOVOS neste import (conta cliente: importAvailable).
+  // undefined/null = sem teto (projeto interno).
+  maxNewProducts?: number | null;
+}
+
+// Importa os produtos do Bling do projeto para ProductReview. Continua
 // mesmo se um item falhar (erro vai pro resumo); produto sem codigo/SKU e
-// pulado (mesma exigencia do export - ver lib/bling-api-export.ts).
-export async function importBlingProducts(projectId: string): Promise<ImportSummary> {
+// pulado (mesma exigencia do export - ver lib/bling-api-export.ts). Com
+// maxNewProducts, para de CRIAR ao atingir o teto (updates nao gastam teto,
+// pois nao criam reserva nova) e reporta quantos ficaram de fora.
+export async function importBlingProducts(projectId: string, options: ImportOptions = {}): Promise<ImportSummary> {
   const summary: ImportSummary = {
     created: 0,
     updated: 0,
@@ -470,11 +482,20 @@ export async function importBlingProducts(projectId: string): Promise<ImportSumm
     variations: { created: 0, updated: 0 },
     skipped: 0,
     imagesImported: 0,
-    errors: []
+    errors: [],
+    notImported: 0
   };
+  const maxNew = typeof options.maxNewProducts === "number" && Number.isFinite(options.maxNewProducts)
+    ? Math.max(0, Math.trunc(options.maxNewProducts))
+    : null;
+  const atLimit = () => maxNew !== null && summary.created >= maxNew;
   const products = await listBlingProducts(projectId);
 
-  for (const item of products) {
+  for (const [index, item] of products.entries()) {
+    if (atLimit()) {
+      summary.notImported += products.length - index;
+      break;
+    }
     if (!item.codigo) {
       summary.skipped += 1;
       continue;
@@ -506,6 +527,10 @@ export async function importBlingProducts(projectId: string): Promise<ImportSumm
       // Variacoes nao aparecem na tela de precificacao (so pai/simples) -
       // nao ha pq buscar foto delas.
       for (const variation of mapped.variations) {
+        if (atLimit()) {
+          summary.notImported += 1;
+          continue;
+        }
         if (!variation.sku) {
           summary.skipped += 1;
           continue;
@@ -524,5 +549,8 @@ export async function importBlingProducts(projectId: string): Promise<ImportSumm
     }
   }
 
+  if (maxNew !== null && summary.notImported > 0) {
+    summary.limitMessage = `Importação parada no limite do plano: ${maxNew} cadastro(s) disponível(is). ${summary.notImported} produto(s) do Bling ficaram de fora — finalize os que estão em andamento ou adquira mais cadastros para importar o restante.`;
+  }
   return summary;
 }
