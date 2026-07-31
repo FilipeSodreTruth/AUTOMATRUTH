@@ -4,6 +4,8 @@ import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Download, SlidersHorizontal } from "lucide-react";
 import { Button, Input, Select } from "@/components/ui";
+import { ManualPriceGrid, type ManualPriceGridProduct } from "@/components/ManualPriceGrid";
+import { parseBrazilianNumber } from "@/lib/utils";
 
 export type MlPricingPanelDefaults = {
   marginPercent?: number | null;
@@ -20,15 +22,19 @@ function formatDefault(value: number | null | undefined, fallback: string) {
 
 export function MlPricingPanel({
   projectId,
-  defaults
+  defaults,
+  manualPricingProducts
 }: {
   projectId: string;
   defaults?: MlPricingPanelDefaults;
+  manualPricingProducts: ManualPriceGridProduct[];
 }) {
   const router = useRouter();
+  const [mode, setMode] = useState<"margin" | "manual">("margin");
   const [marginPercent, setMarginPercent] = useState(
     () => formatDefault(defaults?.marginPercent, "20")
   );
+  const [manualPrices, setManualPrices] = useState<Record<string, string>>({});
   const [taxPercent, setTaxPercent] = useState(
     () => formatDefault(defaults?.taxPercent, "0")
   );
@@ -78,7 +84,38 @@ export function MlPricingPanel({
     }
   }
 
+  function buildManualPricesPayload(): Record<string, number> | null {
+    const payload: Record<string, number> = {};
+    for (const product of manualPricingProducts) {
+      const raw = manualPrices[product.id];
+      if (raw == null || raw.trim() === "") continue;
+      const parsed = parseBrazilianNumber(raw);
+      if (parsed == null || parsed <= 0) {
+        setMessage(`Preço manual inválido para "${product.name}".`);
+        return null;
+      }
+      payload[product.id] = parsed;
+    }
+    return payload;
+  }
+
   async function generate() {
+    const body: Record<string, unknown> = {
+      taxPercent: inputNumber(taxPercent),
+      extraPercent: inputNumber(extraPercent),
+      extraFixedFee: inputNumber(extraFixedFee),
+      reputation,
+      buyerFreeShipping: shippingType === "gratis"
+    };
+    if (mode === "manual") {
+      const manualPricesPayload = buildManualPricesPayload();
+      if (!manualPricesPayload) return;
+      body.mode = "manual";
+      body.manualPrices = manualPricesPayload;
+    } else {
+      body.marginPercent = inputNumber(marginPercent);
+    }
+
     setLoading(true);
     setProgress(null);
     setMessage("Gerando preços com comissão e custo de envio cotados na API oficial do Mercado Livre...");
@@ -86,14 +123,7 @@ export function MlPricingPanel({
       const response = await fetch(`/api/projects/${projectId}/generate-ml-prices`, {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({
-          marginPercent: inputNumber(marginPercent),
-          taxPercent: inputNumber(taxPercent),
-          extraPercent: inputNumber(extraPercent),
-          extraFixedFee: inputNumber(extraFixedFee),
-          reputation,
-          buyerFreeShipping: shippingType === "gratis"
-        })
+        body: JSON.stringify(body)
       });
       const data = await response.json().catch(() => ({}));
       if (!response.ok || !data.ok) throw new Error(data.error || "Falha ao gerar precos.");
@@ -113,11 +143,31 @@ export function MlPricingPanel({
         <h2 id="pricing-rules-title" className="text-base font-semibold" style={{ color: "var(--ink)" }}>Regras desta rodada</h2>
         <p className="text-sm" style={{ color: "var(--muted)" }}>Aplique margem, imposto e custos oficiais do Mercado Livre.</p>
       </div>
+      <div className="mt-4 flex h-10 w-full max-w-xs rounded-md border p-0.5" style={{ borderColor: "var(--line)" }}>
+        <button
+          type="button"
+          onClick={() => setMode("margin")}
+          className="flex-1 rounded px-3 text-sm font-semibold"
+          style={{ background: mode === "margin" ? "var(--ink)" : "transparent", color: mode === "margin" ? "var(--panel)" : "var(--muted)" }}
+        >
+          Por margem
+        </button>
+        <button
+          type="button"
+          onClick={() => setMode("manual")}
+          className="flex-1 rounded px-3 text-sm font-semibold"
+          style={{ background: mode === "manual" ? "var(--ink)" : "transparent", color: mode === "manual" ? "var(--panel)" : "var(--muted)" }}
+        >
+          Por preço manual
+        </button>
+      </div>
       <div className="mt-4 flex flex-wrap items-end gap-3">
-        <label className="text-xs font-medium" style={{ color: "var(--muted)" }}>
-          Margem %
-          <Input className="mt-1 h-9 w-24 tabular-nums" value={marginPercent} onChange={(e) => setMarginPercent(e.target.value)} inputMode="decimal" />
-        </label>
+        {mode === "margin" && (
+          <label className="text-xs font-medium" style={{ color: "var(--muted)" }}>
+            Margem %
+            <Input className="mt-1 h-9 w-24 tabular-nums" value={marginPercent} onChange={(e) => setMarginPercent(e.target.value)} inputMode="decimal" />
+          </label>
+        )}
         <label className="text-xs font-medium" style={{ color: "var(--muted)" }}>
           Imposto %
           <Input className="mt-1 h-9 w-24 tabular-nums" value={taxPercent} onChange={(e) => setTaxPercent(e.target.value)} inputMode="decimal" />
@@ -156,6 +206,13 @@ export function MlPricingPanel({
           <Download size={16} /> Baixar planilha com Preço ML
         </a>
       </div>
+      {mode === "manual" && (
+        <ManualPriceGrid
+          products={manualPricingProducts}
+          prices={manualPrices}
+          onChange={(productId, value) => setManualPrices((current) => ({ ...current, [productId]: value }))}
+        />
+      )}
       {progress && (
         <div className="mt-3" role="status">
           <p className="text-sm font-medium tabular-nums" style={{ color: "var(--ink)" }}>

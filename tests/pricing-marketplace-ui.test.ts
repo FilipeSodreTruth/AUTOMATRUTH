@@ -339,7 +339,7 @@ describe("interface de precificacao por marketplace", () => {
     }));
     vi.stubGlobal("fetch", fetchMock);
     await act(async () => {
-      root.render(createElement(MlPricingPanel, { projectId: "project-1" }));
+      root.render(createElement(MlPricingPanel, { projectId: "project-1", manualPricingProducts: [] }));
     });
 
     function control(labelText: string) {
@@ -378,12 +378,12 @@ describe("interface de precificacao por marketplace", () => {
       expect.objectContaining({
         method: "POST",
         body: JSON.stringify({
-          marginPercent: 25,
           taxPercent: 7,
           extraPercent: 1.5,
           extraFixedFee: 2.75,
           reputation: "amarelo",
-          buyerFreeShipping: true
+          buyerFreeShipping: true,
+          marginPercent: 25
         })
       })
     );
@@ -400,7 +400,8 @@ describe("interface de precificacao por marketplace", () => {
           extraFixedFee: 2.75,
           reputation: "amarelo",
           buyerFreeShipping: true
-        }
+        },
+        manualPricingProducts: []
       }));
     });
 
@@ -420,7 +421,7 @@ describe("interface de precificacao por marketplace", () => {
 
   it("volta pro padrao 20%/0%/pago pelo comprador sem uma rodada anterior", async () => {
     await act(async () => {
-      root.render(createElement(MlPricingPanel, { projectId: "project-1" }));
+      root.render(createElement(MlPricingPanel, { projectId: "project-1", manualPricingProducts: [] }));
     });
 
     function control(labelText: string) {
@@ -459,7 +460,7 @@ describe("interface de precificacao por marketplace", () => {
     vi.stubGlobal("fetch", fetchMock);
 
     await act(async () => {
-      root.render(createElement(MlPricingPanel, { projectId: "project-1" }));
+      root.render(createElement(MlPricingPanel, { projectId: "project-1", manualPricingProducts: [] }));
     });
     await act(async () => {
       Array.from(container.querySelectorAll("button"))
@@ -788,7 +789,9 @@ describe("interface de precificacao por marketplace", () => {
     expect(pricingRunFindFirst).toHaveBeenCalledWith(expect.objectContaining({
       where: { projectId: "project-1", marketplace: "mercado_livre" }
     }));
-    expect(productReviewFindMany).toHaveBeenCalledTimes(1);
+    // 2 chamadas: fila de concorrentes (competitorProducts) e grade de preco
+    // manual do painel ML (pricingProducts) - ambas exclusivas do ML.
+    expect(productReviewFindMany).toHaveBeenCalledTimes(2);
     expect(productReviewGroupBy).toHaveBeenCalledTimes(1);
     expect(hasComponent(page, ShopeePricingPanel)).toBe(false);
   });

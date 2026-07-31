@@ -24,6 +24,8 @@ import { toCompetitorSummary } from "@/lib/pricing-competitor-view";
 import { shortDate } from "@/lib/utils";
 import { prisma } from "@/lib/prisma";
 import { getSessionUser, isAdmin } from "@/lib/session";
+import { readProductCost } from "@/lib/product-cost";
+import { fromJsonString } from "@/lib/json";
 
 type PricingPageProps = {
   searchParams: Promise<{ marketplace?: string }>;
@@ -157,7 +159,40 @@ export default async function PricingPage({
         : [[group.parentSku, group._count._all] as const])
   );
 
+  const pricingProducts = currentProject && marketplace === "mercado_livre"
+    ? await prisma.productReview.findMany({
+        where: {
+          projectId: currentProject.id,
+          OR: [
+            { relationType: null },
+            { relationType: { not: "variation" } }
+          ],
+          status: { not: "prohibited" }
+        },
+        orderBy: [{ originalName: "asc" }, { createdAt: "asc" }],
+        select: {
+          id: true,
+          sku: true,
+          originalName: true,
+          price: true,
+          rawSpreadsheetData: true
+        }
+      })
+    : [];
+
   const results = latestRun?.results ?? [];
+  const suggestedPriceByProductReviewId = new Map(
+    results
+      .filter((result) => result.productReviewId)
+      .map((result) => [result.productReviewId as string, result.suggestedPrice])
+  );
+  const manualPricingProducts = pricingProducts.map((product) => ({
+    id: product.id,
+    sku: product.sku,
+    name: product.originalName,
+    cost: readProductCost(fromJsonString<Record<string, unknown>>(product.rawSpreadsheetData, {})),
+    defaultPrice: suggestedPriceByProductReviewId.get(product.id) ?? product.price ?? null
+  }));
   const workspaceResults = results.map((result) => ({
     ...result,
     variationCount: result.sku
@@ -219,7 +254,11 @@ export default async function PricingPage({
 
       {currentProject ? (
         marketplace === "mercado_livre" ? (
-          <MlPricingPanel projectId={currentProject.id} defaults={mlRoundDefaults} />
+          <MlPricingPanel
+            projectId={currentProject.id}
+            defaults={mlRoundDefaults}
+            manualPricingProducts={manualPricingProducts}
+          />
         ) : marketplace === "shopee" ? (
           <ShopeePricingPanel projectId={currentProject.id} />
         ) : (
