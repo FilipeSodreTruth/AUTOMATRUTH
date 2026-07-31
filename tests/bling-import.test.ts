@@ -38,7 +38,7 @@ vi.mock("@/lib/prisma", () => ({
   }
 }));
 
-import { listBlingProducts, getBlingProductDetail, mapBlingProductToReview, importBlingProducts } from "@/lib/bling-import";
+import { listBlingProducts, getBlingProductDetail, mapBlingProductToReview, importBlingProducts, extractBlingDescription } from "@/lib/bling-import";
 
 beforeEach(() => {
   blingFetch.mockReset();
@@ -57,7 +57,8 @@ beforeEach(() => {
   freshProductFindUnique.mockImplementation(async ({ where }: any) => ({
     id: where.id,
     cost: 33,
-    rawSpreadsheetData: JSON.stringify({ Outro: "valor", Custo: 33 })
+    rawSpreadsheetData: JSON.stringify({ Outro: "valor", Custo: 33 }),
+    decisions: []
   }));
   transaction.mockImplementation(async (
     callback: (database: Record<string, unknown>) => Promise<unknown>
@@ -243,6 +244,42 @@ describe("mapBlingProductToReview", () => {
     });
     expect(withVariation.variations[0]).not.toHaveProperty("imageLink");
   });
+
+  it("descricao: prefere descricaoComplementar sobre descricaoCurta quando os dois vem preenchidos", () => {
+    const mapped = mapBlingProductToReview({
+      id: 1,
+      codigo: "X",
+      nome: "Produto",
+      descricaoCurta: "curta",
+      descricaoComplementar: "completa"
+    });
+    expect(mapped.description).toBe("completa");
+  });
+
+  it("descricao: sem nenhum campo de descricao mapeia undefined", () => {
+    const mapped = mapBlingProductToReview({ id: 1, codigo: "X", nome: "Produto" });
+    expect(mapped.description).toBeUndefined();
+  });
+});
+
+describe("extractBlingDescription", () => {
+  it("remove tags HTML de descricaoComplementar (campo rico/HTML documentado do Bling)", () => {
+    const description = extractBlingDescription({
+      id: 1,
+      codigo: "X",
+      descricaoComplementar: "<p>Produto <b>incrivel</b>&nbsp;com detalhes.</p>"
+    });
+    expect(description).toBe("Produto incrivel com detalhes.");
+  });
+
+  it("remove tags HTML de descricaoCurta quando so ela vem preenchida", () => {
+    const description = extractBlingDescription({
+      id: 1,
+      codigo: "X",
+      descricaoCurta: "<div>Resumo curto</div>"
+    });
+    expect(description).toBe("Resumo curto");
+  });
 });
 
 describe("importBlingProducts", () => {
@@ -382,7 +419,8 @@ describe("importBlingProducts", () => {
     freshProductFindUnique.mockResolvedValue({
       id: "pr1",
       cost: 33,
-      rawSpreadsheetData: JSON.stringify({ Custo: 33 })
+      rawSpreadsheetData: JSON.stringify({ Custo: 33 }),
+      decisions: []
     });
     approvalFindMany.mockResolvedValue([{
       id: "approval-old",
@@ -423,6 +461,7 @@ describe("importBlingProducts", () => {
     freshProductFindUnique.mockResolvedValueOnce({
       id: "pr1",
       cost: 44,
+      decisions: [],
       rawSpreadsheetData: JSON.stringify({
         Custo: 44,
         EdicaoConcorrente: true
@@ -530,6 +569,77 @@ describe("importBlingProducts", () => {
     expect(parsed).toMatchObject({ Outro: "valor", PesoLiquido: 1.2, Largura: 5 });
   });
 
+  it("grava a descricao do Bling na coluna Principais informacoes do produto (create)", async () => {
+    blingFetch
+      .mockResolvedValueOnce({ ok: true, status: 200, body: { data: [{ id: 1, codigo: "NOVO", nome: "Novo" }] } })
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        body: { data: { id: 1, codigo: "NOVO", nome: "Novo", descricaoComplementar: "Descricao completa do Bling" } }
+      });
+    findFirst.mockResolvedValueOnce(null);
+    create.mockResolvedValue({});
+
+    await importBlingProducts("proj1");
+
+    expect(JSON.parse(create.mock.calls[0][0].data.rawSpreadsheetData)).toMatchObject({
+      "Principais informações do produto": "Descricao completa do Bling"
+    });
+  });
+
+  it("update: preenche a descricao quando a coluna ainda esta vazia", async () => {
+    blingFetch
+      .mockResolvedValueOnce({ ok: true, status: 200, body: { data: [{ id: 1, codigo: "SKU1", nome: "Existente" }] } })
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        body: { data: { id: 1, codigo: "SKU1", nome: "Existente", descricaoCurta: "Descricao curta do Bling" } }
+      });
+    findFirst.mockResolvedValueOnce({ id: "pr1", sku: "SKU1", blingProductId: "1", rawSpreadsheetData: JSON.stringify({ Outro: "valor" }) });
+    freshProductFindUnique.mockResolvedValueOnce({
+      id: "pr1",
+      cost: 33,
+      rawSpreadsheetData: JSON.stringify({ Outro: "valor" }),
+      aiReferenceImages: null,
+      decisions: []
+    });
+    update.mockResolvedValue({});
+
+    await importBlingProducts("proj1");
+
+    const parsed = JSON.parse(update.mock.calls[0][0].data.rawSpreadsheetData);
+    expect(parsed).toMatchObject({ Outro: "valor", "Principais informações do produto": "Descricao curta do Bling" });
+  });
+
+  it("update: nunca sobrescreve descricao ja preenchida na planilha", async () => {
+    blingFetch
+      .mockResolvedValueOnce({ ok: true, status: 200, body: { data: [{ id: 1, codigo: "SKU1", nome: "Existente" }] } })
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        body: { data: { id: 1, codigo: "SKU1", nome: "Existente", descricaoComplementar: "Descricao nova do Bling" } }
+      });
+    findFirst.mockResolvedValueOnce({
+      id: "pr1",
+      sku: "SKU1",
+      blingProductId: "1",
+      rawSpreadsheetData: JSON.stringify({ "Principais informações do produto": "Descricao ja escrita pelo usuario" })
+    });
+    freshProductFindUnique.mockResolvedValueOnce({
+      id: "pr1",
+      cost: 33,
+      rawSpreadsheetData: JSON.stringify({ "Principais informações do produto": "Descricao ja escrita pelo usuario" }),
+      aiReferenceImages: null,
+      decisions: []
+    });
+    update.mockResolvedValue({});
+
+    await importBlingProducts("proj1");
+
+    const parsed = JSON.parse(update.mock.calls[0][0].data.rawSpreadsheetData);
+    expect(parsed).toMatchObject({ "Principais informações do produto": "Descricao ja escrita pelo usuario" });
+  });
+
   it("casa por SKU quando ainda nao ha blingProductId gravado (produto veio de planilha)", async () => {
     blingFetch
       .mockResolvedValueOnce({ ok: true, status: 200, body: { data: [{ id: 9, codigo: "PLAN1", nome: "Da planilha" }] } })
@@ -633,7 +743,7 @@ describe("importBlingProducts", () => {
     expect(create).toHaveBeenCalledTimes(1);
   });
 
-  it("baixa e re-hospeda so a primeira foto do produto novo, salva em ownImages e liga useOwnImages", async () => {
+  it("baixa e re-hospeda so a primeira foto do produto novo, salva em aiReferenceImages com source own", async () => {
     blingFetch
       .mockResolvedValueOnce({ ok: true, status: 200, body: { data: [{ id: 1, codigo: "NEW1", nome: "Novo" }] } })
       .mockResolvedValueOnce({
@@ -663,11 +773,11 @@ describe("importBlingProducts", () => {
     expect(uploadImage).toHaveBeenCalledWith("proj1/new-id/bling.jpg", expect.any(Uint8Array), "image/jpeg");
     expect(update).toHaveBeenCalledWith({
       where: { id: "new-id" },
-      data: { ownImages: JSON.stringify(["https://storage/foto1.jpg"]), useOwnImages: true }
+      data: { aiReferenceImages: JSON.stringify(["https://storage/foto1.jpg"]), aiReferenceSource: "own", imageArtDirection: null, imageArtDirectionAt: null }
     });
   });
 
-  it("nao sobrescreve fotos quando o produto atualizado ja tem fotos proprias", async () => {
+  it("nao sobrescreve fotos quando o produto atualizado ja tem referencia de IA propria", async () => {
     blingFetch
       .mockResolvedValueOnce({ ok: true, status: 200, body: { data: [{ id: 1, codigo: "SKU1", nome: "Existente" }] } })
       .mockResolvedValueOnce({
@@ -680,7 +790,8 @@ describe("importBlingProducts", () => {
       id: "pr1",
       cost: 33,
       rawSpreadsheetData: JSON.stringify({ Outro: "valor" }),
-      ownImages: JSON.stringify(["https://ja-tenho.com/foto.jpg"])
+      aiReferenceImages: JSON.stringify(["https://ja-tenho.com/foto.jpg"]),
+      decisions: []
     });
     update.mockResolvedValue({});
 
@@ -691,7 +802,7 @@ describe("importBlingProducts", () => {
     expect(update).toHaveBeenCalledTimes(1); // so a sincronizacao de campos Bling
   });
 
-  it("preenche fotos do Bling no update quando o produto existente ainda nao tem foto propria", async () => {
+  it("preenche fotos do Bling no update quando o produto existente ainda nao tem referencia de IA", async () => {
     blingFetch
       .mockResolvedValueOnce({ ok: true, status: 200, body: { data: [{ id: 1, codigo: "SKU1", nome: "Existente" }] } })
       .mockResolvedValueOnce({
@@ -700,7 +811,7 @@ describe("importBlingProducts", () => {
         body: { data: { id: 1, codigo: "SKU1", nome: "Existente", midia: { imagens: { internas: [{ link: "https://bling.s3/foto.jpg" }] } } } }
       });
     findFirst.mockResolvedValueOnce({ id: "pr1", sku: "SKU1", blingProductId: "1", rawSpreadsheetData: null });
-    freshProductFindUnique.mockResolvedValueOnce({ id: "pr1", cost: 33, rawSpreadsheetData: null, ownImages: null });
+    freshProductFindUnique.mockResolvedValueOnce({ id: "pr1", cost: 33, rawSpreadsheetData: null, aiReferenceImages: null, decisions: [] });
     update.mockResolvedValue({});
     fetchImageBytes.mockResolvedValueOnce({ bytes: new Uint8Array([9]), contentType: "image/png", ext: "png" });
     uploadImage.mockResolvedValueOnce({ path: "proj1/pr1/bling.png", publicUrl: "https://storage/pr1-0.png" });
@@ -711,7 +822,57 @@ describe("importBlingProducts", () => {
     expect(update).toHaveBeenCalledTimes(2);
     expect(update).toHaveBeenLastCalledWith({
       where: { id: "pr1" },
-      data: { ownImages: JSON.stringify(["https://storage/pr1-0.png"]), useOwnImages: true }
+      data: { aiReferenceImages: JSON.stringify(["https://storage/pr1-0.png"]), aiReferenceSource: "own", imageArtDirection: null, imageArtDirectionAt: null }
+    });
+  });
+
+  it("nao popula foto do Bling no update quando ja existe candidato ML confirmado vinculado (decisao do produto: Finding 2)", async () => {
+    blingFetch
+      .mockResolvedValueOnce({ ok: true, status: 200, body: { data: [{ id: 1, codigo: "SKU1", nome: "Existente" }] } })
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        body: { data: { id: 1, codigo: "SKU1", nome: "Existente", midia: { imagens: { internas: [{ link: "https://bling.s3/foto.jpg" }] } } } }
+      });
+    findFirst.mockResolvedValueOnce({ id: "pr1", sku: "SKU1", blingProductId: "1", rawSpreadsheetData: null });
+    // Sem aiReferenceImages, mas COM decisao confirmada - o candidato ML deve
+    // ganhar prioridade sobre a foto do Bling (produto owner decision).
+    freshProductFindUnique.mockResolvedValueOnce({
+      id: "pr1",
+      cost: 33,
+      rawSpreadsheetData: null,
+      aiReferenceImages: null,
+      decisions: [{ id: "decision-1" }]
+    });
+    update.mockResolvedValue({});
+
+    const summary = await importBlingProducts("proj1");
+
+    expect(summary.imagesImported).toBe(0);
+    expect(fetchImageBytes).not.toHaveBeenCalled();
+    expect(update).toHaveBeenCalledTimes(1); // so a sincronizacao de campos Bling, nunca aiReferenceImages
+    expect(update.mock.calls[0][0].data).not.toHaveProperty("aiReferenceImages");
+  });
+
+  it("candidato ML confirmado NAO afeta o path de CREATE - produto novo continua populando a foto do Bling", async () => {
+    blingFetch
+      .mockResolvedValueOnce({ ok: true, status: 200, body: { data: [{ id: 1, codigo: "NEW1", nome: "Novo" }] } })
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        body: { data: { id: 1, codigo: "NEW1", nome: "Novo", midia: { imagens: { internas: [{ link: "https://bling.s3/foto1.jpg" }] } } } }
+      });
+    findFirst.mockResolvedValue(null);
+    create.mockResolvedValue({ id: "new-id" });
+    fetchImageBytes.mockResolvedValueOnce({ bytes: new Uint8Array([1]), contentType: "image/jpeg", ext: "jpg" });
+    uploadImage.mockResolvedValueOnce({ path: "proj1/new-id/bling.jpg", publicUrl: "https://storage/foto1.jpg" });
+
+    const summary = await importBlingProducts("proj1");
+
+    expect(summary.imagesImported).toBe(1);
+    expect(update).toHaveBeenCalledWith({
+      where: { id: "new-id" },
+      data: { aiReferenceImages: JSON.stringify(["https://storage/foto1.jpg"]), aiReferenceSource: "own", imageArtDirection: null, imageArtDirectionAt: null }
     });
   });
 
@@ -745,7 +906,7 @@ describe("importBlingProducts", () => {
     expect(fetchImageBytes).toHaveBeenCalledWith("https://bling.s3/foto-pai.jpg");
     expect(update).toHaveBeenCalledWith({
       where: { id: "parent-id" },
-      data: { ownImages: JSON.stringify(["https://storage/pai.jpg"]), useOwnImages: true }
+      data: { aiReferenceImages: JSON.stringify(["https://storage/pai.jpg"]), aiReferenceSource: "own", imageArtDirection: null, imageArtDirectionAt: null }
     });
   });
 

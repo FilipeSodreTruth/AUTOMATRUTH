@@ -79,6 +79,11 @@ export interface BlingProductDetail {
   // (~10 dias) - NUNCA persistir direto, sempre baixar e re-hospedar no
   // nosso Storage (ver rehostReviewImage).
   midia?: { imagens?: { internas?: { link?: string }[] } };
+  // Confirmar contra uma resposta real do GET /produtos/{id} antes de subir
+  // pra producao - o(s) nome(s) exato(s) de campo pode divergir do
+  // documentado (ver Step 3 do plano).
+  descricaoCurta?: string;
+  descricaoComplementar?: string;
 }
 
 // So o detalhe (GET /produtos/{id}) traz precoCusto e variacoes - a listagem
@@ -125,6 +130,9 @@ export interface MappedProduct {
   // na tela de precificacao (variacoes nao aparecem la, entao nao tem pq
   // buscar foto delas).
   imageLink?: string;
+  // Idem foto: so o produto pai/simples. A tela de precificacao le esta
+  // chave dentro de rawSpreadsheetData (ver mergeBlingDescriptionIntoRawSpreadsheetData).
+  description?: string;
   variations: MappedVariation[];
 }
 
@@ -140,6 +148,24 @@ function numOrUndefined(value: unknown): number | undefined {
 function parentImageLink(midia?: BlingProductDetail["midia"]): string | undefined {
   const link = midia?.imagens?.internas?.[0]?.link;
   return typeof link === "string" && link.trim() ? link.trim() : undefined;
+}
+
+// descricaoComplementar e documentado pelo Bling como campo rico/HTML - nunca
+// persistir a marcacao crua (ela alimenta direto o textarea de descricao e a
+// geracao de IA). Mesma implementacao de lib/enrich-product.ts,
+// app/api/images/pending/route.ts e app/api/images/art-direction/route.ts
+// (copia local proposital - ver comentario nesses arquivos).
+function stripHtml(html: string | null | undefined) {
+  return String(html || "").replace(/<[^>]+>/g, " ").replace(/&nbsp;/g, " ").replace(/\s+/g, " ").trim();
+}
+
+// Prefere descricaoComplementar (texto mais completo) sobre descricaoCurta
+// quando os dois vierem preenchidos.
+export function extractBlingDescription(detail: BlingProductDetail): string | undefined {
+  const complementar = stripHtml(detail.descricaoComplementar);
+  if (complementar) return complementar;
+  const curta = stripHtml(detail.descricaoCurta);
+  return curta || undefined;
 }
 
 function readCostSource(input: {
@@ -180,6 +206,7 @@ export function mapBlingProductToReview(detail: BlingProductDetail): MappedProdu
     altura: numOrUndefined(detail.dimensoes?.altura),
     profundidade: numOrUndefined(detail.dimensoes?.profundidade),
     imageLink: parentImageLink(detail.midia),
+    description: extractBlingDescription(detail),
     variations: (detail.variacoes || []).map((v) => {
       const variationCost = readCostSource(v);
       return {
@@ -239,6 +266,30 @@ interface RawSheetFields {
   largura?: number;
   altura?: number;
   profundidade?: number;
+  description?: string;
+}
+
+const DESCRIPTION_KEYS = [
+  "Principais informações do produto",
+  "Principais informacoes do produto"
+] as const;
+
+function hasDescriptionValue(data: Record<string, unknown>): boolean {
+  return DESCRIPTION_KEYS.some((key) => typeof data[key] === "string" && (data[key] as string).trim());
+}
+
+// So grava se a coluna estiver vazia - nunca sobrescreve descricao ja
+// escrita manualmente ou gerada por IA. Exportada para reuso pelo script
+// de backfill (scripts/backfill-bling-reference-photos-and-descriptions.ts).
+export function mergeBlingDescriptionIntoRawSpreadsheetData(
+  existingRaw: string | null,
+  description: string | undefined
+): string | null {
+  if (!description) return existingRaw;
+  const data = fromJsonString<Record<string, unknown>>(existingRaw, {});
+  if (hasDescriptionValue(data)) return existingRaw;
+  data["Principais informações do produto"] = description;
+  return toJsonString(data);
 }
 
 function rawSheetPatch(fields: RawSheetFields): Record<string, unknown> {
@@ -258,10 +309,13 @@ function mergeIntoRawSpreadsheetData(existingRaw: string | null, fields: RawShee
   const data = fromJsonString<Record<string, unknown>>(existingRaw, {});
   if (fields.costProvided && fields.cost === null) delete data.Custo;
   Object.assign(data, rawSheetPatch(fields));
+  if (fields.description && !hasDescriptionValue(data)) {
+    data["Principais informações do produto"] = fields.description;
+  }
   return Object.keys(data).length ? toJsonString(data) : null;
 }
 
-function hasOwnImages(raw: string | null | undefined): boolean {
+function hasAiReferenceImages(raw: string | null | undefined): boolean {
   return fromJsonString<string[]>(raw ?? null, []).some((u) => typeof u === "string" && u.trim());
 }
 
@@ -271,7 +325,7 @@ export interface ImportItemResult {
   name: string;
   sku?: string;
   id: string;
-  // false quando o produto ja tem fotos proprias (nunca sobrescreve curadoria).
+  // false quando o produto ja tem referencia de IA propria (nunca sobrescreve curadoria).
   shouldPopulateImages: boolean;
 }
 
@@ -290,6 +344,7 @@ interface UpsertInput {
   largura?: number;
   altura?: number;
   profundidade?: number;
+  description?: string;
   // "parent" | "simple" | "variation" - sempre explicito. NUNCA deixar
   // null/ausente: getProductQueue e a pagina de produto filtram por
   // `relationType: { not: "variation" }`, e no Postgres essa comparacao
@@ -324,7 +379,8 @@ async function upsertOne(projectId: string, blingProductId: string, data: Upsert
     pesoBruto: data.pesoBruto,
     largura: data.largura,
     altura: data.altura,
-    profundidade: data.profundidade
+    profundidade: data.profundidade,
+    description: data.description
   };
 
   if (existing) {
@@ -332,12 +388,25 @@ async function upsertOne(projectId: string, blingProductId: string, data: Upsert
     await prisma.$transaction(async (database) => {
       const current = await database.productReview.findUnique({
         where: { id: existing.id },
-        select: { id: true, cost: true, rawSpreadsheetData: true, ownImages: true }
+        select: {
+          id: true,
+          cost: true,
+          rawSpreadsheetData: true,
+          aiReferenceImages: true,
+          // So populamos a foto do Bling quando NAO ha candidato ML confirmado
+          // vinculado - se houver, deixamos pro fluxo de anuncio cuidar da
+          // referencia (decisao do dono do produto, ver Finding 2 da review).
+          decisions: {
+            where: { decision: "confirmed", candidateId: { not: null } },
+            take: 1,
+            select: { id: true }
+          }
+        }
       });
       if (!current) {
         throw new Error("Produto existente não encontrado durante o update.");
       }
-      shouldPopulateImages = !hasOwnImages(current.ownImages);
+      shouldPopulateImages = !hasAiReferenceImages(current.aiReferenceImages) && current.decisions.length === 0;
       await database.productReview.update({
         where: { id: existing.id },
         data: {
@@ -365,6 +434,9 @@ async function upsertOne(projectId: string, blingProductId: string, data: Upsert
   }
 
   const createPatch = rawSheetPatch(sheetFields);
+  if (sheetFields.description) {
+    createPatch["Principais informações do produto"] = sheetFields.description;
+  }
   const created = await prisma.productReview.create({
     data: {
       ...shared,
@@ -423,11 +495,12 @@ async function rehostReviewImage(projectId: string, productReviewId: string, lin
   return up.publicUrl;
 }
 
-// Se o produto ainda nao tem foto propria, baixa a foto do Bling e liga o
-// modo "minhas fotos" (mesmo contrato de app/api/products/[id]/own-images) -
-// so pra identificar o produto na tela de precificacao, nao pra curadoria
-// completa de imagens (por isso so 1 foto, do produto pai/simples). Falha
-// aqui vira log, nunca erro de importacao (o produto ja foi salvo).
+// Se o produto ainda nao tem referencia de IA propria, baixa a foto do
+// Bling e grava como referencia (mesmo contrato de
+// app/api/products/[id]/ai-reference-images) - a IA gera as 4 fotos
+// normalmente usando essa como base (por isso so 1 foto, do produto
+// pai/simples). Falha aqui vira log, nunca erro de importacao (o produto
+// ja foi salvo).
 async function importReviewImage(
   projectId: string,
   result: ImportItemResult,
@@ -440,7 +513,12 @@ async function importReviewImage(
     if (!publicUrl) return false;
     await prisma.productReview.update({
       where: { id: result.id },
-      data: { ownImages: toJsonString([publicUrl]), useOwnImages: true }
+      data: {
+        aiReferenceImages: toJsonString([publicUrl]),
+        aiReferenceSource: "own",
+        imageArtDirection: null,
+        imageArtDirectionAt: null
+      }
     });
     return true;
   } catch (error) {
