@@ -8,6 +8,7 @@ import {
   BlingPricePublisher,
   type BlingPublisherSelection
 } from "@/components/BlingPricePublisher";
+import { MlCouponCalculator } from "@/components/MlCouponCalculator";
 import { PricingCompetitorReview } from "@/components/PricingCompetitorReview";
 import { Chip, Panel } from "@/components/hud";
 import { Button, Input } from "@/components/ui";
@@ -781,7 +782,14 @@ function DecisionDetails({
   const { result, decision } = row;
   return (
     <div className="border-t px-4 py-4" style={{ borderColor: "var(--line)", background: "var(--panel-inset)" }}>
-      {result.error ? <p className="text-sm font-medium" style={{ color: "var(--danger)" }}>{result.error}</p> : <ProductSimulator result={result} onApprovalCandidate={onSimulationApproval} />}
+      {result.error ? (
+        <p className="text-sm font-medium" style={{ color: "var(--danger)" }}>{result.error}</p>
+      ) : (
+        <>
+          <ProductSimulator result={result} onApprovalCandidate={onSimulationApproval} />
+          <MlCouponCalculator result={result} />
+        </>
+      )}
       <div className="border-t pt-4" style={{ borderColor: "var(--line)" }}>
         <div className="mb-3 flex flex-wrap items-center gap-x-4 gap-y-2 text-sm">
           <span style={{ color: "var(--muted)" }}>Referência de mercado</span>
