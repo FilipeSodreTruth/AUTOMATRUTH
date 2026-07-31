@@ -318,6 +318,7 @@ export function TikTokPricingTable({
               <Header>Lucro</Header>
               <Header>Margem</Header>
               <Header>Você recebe (afiliado)</Header>
+              <Header>Lucro (afiliado)</Header>
               <Header>Margem (afiliado)</Header>
               <Header>Situação</Header>
               <Header>Ação</Header>
@@ -499,6 +500,11 @@ function TikTokRow({
       </Cell>
       <Cell>
         {presentation
+          ? moneyFromCents(affiliateProfitCentsFor(presentation, affiliateBps))
+          : "—"}
+      </Cell>
+      <Cell>
+        {presentation
           ? percentFromBps(affiliateMarginBps(presentation, affiliateBps))
           : "—"}
       </Cell>
@@ -613,9 +619,13 @@ function affiliateNetReceivableCents(
     affiliateFeeCentsFor(presentation.priceCents, affiliateBps);
 }
 
-function affiliateMarginBps(presentation: Presentation, affiliateBps: number) {
-  const profitCents = presentation.profitCents -
+function affiliateProfitCentsFor(presentation: Presentation, affiliateBps: number) {
+  return presentation.profitCents -
     affiliateFeeCentsFor(presentation.priceCents, affiliateBps);
+}
+
+function affiliateMarginBps(presentation: Presentation, affiliateBps: number) {
+  const profitCents = affiliateProfitCentsFor(presentation, affiliateBps);
   return Math.round(profitCents * 10_000 / presentation.priceCents);
 }
 
