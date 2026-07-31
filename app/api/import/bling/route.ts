@@ -47,9 +47,22 @@ export async function POST(request: Request) {
   const usage = accountId ? await getAccountUsage(accountId) : null;
 
   const body = await request.json().catch(() => ({})) as { codes?: unknown };
-  const codes = Array.isArray(body.codes)
-    ? body.codes.filter((c): c is string => typeof c === "string")
-    : undefined;
+  // "codes" ausente ou explicitamente null = comportamento atual (importa
+  // tudo). "codes" presente mas sem nenhuma string usavel apos validacao
+  // (tipo errado, array vazio, so numeros) e um pedido de filtro que nao da
+  // pra atender - melhor 400 do que cair silenciosamente pra importacao
+  // cheia (cara, e pode estourar o teto de cadastros de conta cliente).
+  const codesProvided = "codes" in body && body.codes !== undefined && body.codes !== null;
+  let codes: string[] | undefined;
+  if (codesProvided) {
+    const filtered = Array.isArray(body.codes)
+      ? body.codes.filter((c): c is string => typeof c === "string" && c.trim() !== "")
+      : [];
+    if (filtered.length === 0) {
+      return NextResponse.json({ ok: false, error: "codes precisa ser uma lista de strings não vazia." }, { status: 400 });
+    }
+    codes = filtered;
+  }
 
   try {
     const summary = await importBlingProducts(project.id, {

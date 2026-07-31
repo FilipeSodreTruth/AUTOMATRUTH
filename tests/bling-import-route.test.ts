@@ -180,6 +180,38 @@ describe("POST /api/import/bling", () => {
     expect(getAccountUsage).not.toHaveBeenCalled();
   });
 
+  it("codes com numeros em vez de strings: 400 sem importar (nao cai pra importacao cheia)", async () => {
+    vi.mocked(getSessionUser).mockResolvedValue(usuario as any);
+    vi.mocked(getCurrentProject).mockResolvedValue(projetoBling as any);
+    vi.mocked(getBlingConnectionStatus).mockResolvedValue({ connected: true } as any);
+    const res = await POST(mockRequest({ codes: [1234, 5678] }));
+    expect(res.status).toBe(400);
+    expect(await res.json()).toMatchObject({ ok: false });
+    expect(importBlingProducts).not.toHaveBeenCalled();
+  });
+
+  it("codes como string (nao array): 400 sem importar", async () => {
+    vi.mocked(getSessionUser).mockResolvedValue(usuario as any);
+    vi.mocked(getCurrentProject).mockResolvedValue(projetoBling as any);
+    vi.mocked(getBlingConnectionStatus).mockResolvedValue({ connected: true } as any);
+    const res = await POST(mockRequest({ codes: "ABC-1" }));
+    expect(res.status).toBe(400);
+    expect(importBlingProducts).not.toHaveBeenCalled();
+  });
+
+  it("codes: null explicito preserva o comportamento atual (importa tudo, sem 400)", async () => {
+    vi.mocked(getSessionUser).mockResolvedValue(usuario as any);
+    vi.mocked(getCurrentProject).mockResolvedValue(projetoBling as any);
+    vi.mocked(getBlingConnectionStatus).mockResolvedValue({ connected: true } as any);
+    vi.mocked(importBlingProducts).mockResolvedValue({
+      created: 1, updated: 0, products: { created: 1, updated: 0 }, variations: { created: 0, updated: 0 },
+      skipped: 0, imagesImported: 0, errors: [], notImported: 0, notFoundCodes: []
+    });
+    const res = await POST(mockRequest({ codes: null }));
+    expect(res.status).toBe(200);
+    expect(importBlingProducts).toHaveBeenCalledWith("proj1", { maxNewProducts: null, codes: undefined });
+  });
+
   it("importBlingProducts lanca: 500 com a mensagem de erro", async () => {
     vi.mocked(getSessionUser).mockResolvedValue(usuario as any);
     vi.mocked(getCurrentProject).mockResolvedValue(projetoBling as any);

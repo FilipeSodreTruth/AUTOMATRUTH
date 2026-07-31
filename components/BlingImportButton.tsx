@@ -31,9 +31,18 @@ interface ImportResponse {
 
 function parseCodesInput(value: string): string[] {
   return value
-    .split(/[\n,]+/)
+    .split(/[\r\n,;\t]+/)
     .map((v) => v.trim())
     .filter(Boolean);
+}
+
+// Lista truncada pra nao estourar a mensagem quando muitos codigos nao batem
+// (ex.: quase todos os 259 colados por engano com delimitador errado).
+const NOT_FOUND_PREVIEW_LIMIT = 10;
+function formatNotFoundList(codes: string[]): string {
+  if (codes.length <= NOT_FOUND_PREVIEW_LIMIT) return codes.join(", ");
+  const preview = codes.slice(0, NOT_FOUND_PREVIEW_LIMIT).join(", ");
+  return `${preview} e mais ${codes.length - NOT_FOUND_PREVIEW_LIMIT}`;
 }
 
 // Puxa os produtos da conta Bling conectada pra dentro do projeto: cria os
@@ -93,7 +102,7 @@ export function BlingImportButton() {
       const imagesNote = data.imagesImported ? `; ${data.imagesImported} com foto do Bling` : "";
       const limitNote = data.limitMessage ? ` ${data.limitMessage}` : "";
       const notFoundNote = data.notFoundCodes?.length
-        ? `; ${data.notFoundCodes.length} código(s) não encontrado(s): ${data.notFoundCodes.join(", ")}`
+        ? `; ${data.notFoundCodes.length} código(s) não encontrado(s) (confira se são de produto pai, não de variação, e se o produto está ativo no Bling): ${formatNotFoundList(data.notFoundCodes)}`
         : "";
       setMessage({
         type: "ok",
@@ -126,7 +135,7 @@ export function BlingImportButton() {
         {running ? <Loader2 size={15} className="animate-spin" /> : <Download size={15} />}
         Importar do Bling
       </Button>
-      <p className="text-xs" style={{ color: "var(--muted)" }}>Cria/atualiza produtos por SKU, inclusive o custo (alimenta a Precificação). Campo de códigos vazio importa a conta inteira.</p>
+      <p className="text-xs" style={{ color: "var(--muted)" }}>Cria/atualiza produtos por SKU, inclusive o custo (alimenta a Precificação). Campo de códigos vazio importa a conta inteira. Cole o código do produto pai — as variações entram junto automaticamente; o código de uma variação, sozinho, não é encontrado. Produtos inativos no Bling também não são encontrados.</p>
       {message && (
         <p className="text-xs font-medium" style={{ color: message.type === "ok" ? "var(--ok)" : "var(--danger)" }}>{message.text}</p>
       )}
