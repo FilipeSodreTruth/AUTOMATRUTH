@@ -108,6 +108,16 @@ export type CollectOfficialEvidenceInput = {
   capturedAt?: string | Date;
   timeoutMs?: number;
   maxBodyBytes?: number;
+  lookupEvidence?: (identity: OfficialEndpointIdentity) => Promise<OfficialEvidenceRecord | null>;
+  beforeEndpoint?: (identity: OfficialEndpointIdentity) => Promise<void>;
+  checkpointEvidence?: (evidence: OfficialEvidenceRecord, identity: OfficialEndpointIdentity) => Promise<void>;
+};
+
+export type OfficialEndpointIdentity = {
+  kind: OfficialEvidenceRecord["kind"];
+  evidenceKey: string;
+  url: string;
+  queryIndex: number | null;
 };
 
 type EndpointContext = {
@@ -115,6 +125,10 @@ type EndpointContext = {
   capturedAt: string;
   timeoutMs: number;
   maxBodyBytes: number;
+  lookupEvidence?: CollectOfficialEvidenceInput["lookupEvidence"];
+  beforeEndpoint?: CollectOfficialEvidenceInput["beforeEndpoint"];
+  checkpointEvidence?: CollectOfficialEvidenceInput["checkpointEvidence"];
+  replayed: WeakSet<object>;
 };
 
 type DiscoveryCandidate = { id: string; name: string };
@@ -215,13 +229,26 @@ async function callEndpoint(
     path: string;
     query?: Record<string, string | number | boolean | undefined | null>;
     staleAt?: string | null;
+    queryIndex?: number | null;
   }
 ): Promise<OfficialEvidenceRecord> {
+  const identity: OfficialEndpointIdentity = {
+    kind: input.kind,
+    evidenceKey: input.evidenceKey,
+    url: sourceUrl(input.path, input.query),
+    queryIndex: input.queryIndex ?? null
+  };
+  const replay = await context.lookupEvidence?.(identity);
+  if (replay) {
+    context.replayed.add(replay);
+    return replay;
+  }
+  await context.beforeEndpoint?.(identity);
   const base = {
     kind: input.kind,
     evidenceKey: input.evidenceKey,
     sourceEndpoint: input.path,
-    url: sourceUrl(input.path, input.query),
+    url: identity.url,
     capturedAt: context.capturedAt,
     staleAt: input.staleAt ?? null,
     refreshPolicy: input.kind === "trends" ? "seven_days" as const : "next_run" as const,
@@ -303,6 +330,20 @@ async function callEndpoint(
       rawPayload: null
     };
   }
+}
+
+async function checkpoint(
+  context: EndpointContext,
+  evidence: OfficialEvidenceRecord,
+  queryIndex: number | null = null
+): Promise<void> {
+  if (context.replayed.has(evidence)) return;
+  await context.checkpointEvidence?.(evidence, {
+    kind: evidence.kind,
+    evidenceKey: evidence.evidenceKey,
+    url: evidence.url,
+    queryIndex
+  });
 }
 
 function markEvidence(
@@ -562,7 +603,11 @@ export async function collectOfficialEvidence(
     fetchMl: input.fetchMl,
     capturedAt,
     timeoutMs: boundedLimit(input.timeoutMs, DEFAULT_TIMEOUT_MS, HARD_MAX_TIMEOUT_MS, "Timeout"),
-    maxBodyBytes: boundedLimit(input.maxBodyBytes, DEFAULT_MAX_BODY_BYTES, HARD_MAX_BODY_BYTES, "Limite de corpo")
+    maxBodyBytes: boundedLimit(input.maxBodyBytes, DEFAULT_MAX_BODY_BYTES, HARD_MAX_BODY_BYTES, "Limite de corpo"),
+    lookupEvidence: input.lookupEvidence,
+    beforeEndpoint: input.beforeEndpoint,
+    checkpointEvidence: input.checkpointEvidence,
+    replayed: new WeakSet<object>()
   };
   const plannedQueries = input.queries
     .filter((query) => cleanString(query.text, 180) !== null)
@@ -575,7 +620,8 @@ export async function collectOfficialEvidence(
       kind: "category_discovery",
       evidenceKey: `ml:category-discovery:${index}`,
       path: "/sites/MLB/domain_discovery/search",
-      query: { q: query.text, limit: 3 }
+      query: { q: query.text, limit: 3 },
+      queryIndex: index
     });
     const candidate = discoveryCandidate(evidence);
     if (evidence.availability === "available" && Array.isArray(evidence.rawPayload) && evidence.rawPayload.length === 0) {
@@ -583,6 +629,7 @@ export async function collectOfficialEvidence(
     } else if (evidence.availability === "available" && !candidate) {
       evidence = markEvidence(evidence, "schema_drift");
     }
+    await checkpoint(context, evidence, index);
     discoveryEvidence.push(evidence);
     if (candidate) candidates.push(candidate);
   }
@@ -610,6 +657,7 @@ export async function collectOfficialEvidence(
   if (categoryResult.availability === "schema_drift" || categoryResult.availability === "invalid_category") {
     categoryEvidence = markEvidence(categoryEvidence, categoryResult.availability, categoryResult.diagnostics);
   }
+  await checkpoint(context, categoryEvidence);
   if (!categoryResult.category) {
     return {
       siteId: "MLB",
@@ -667,6 +715,10 @@ export async function collectOfficialEvidence(
       trendsEvidence = { ...trendsEvidence, availability: "empty", errorCode: null };
     }
   }
+  await Promise.all([
+    checkpoint(context, highlightsEvidence),
+    checkpoint(context, trendsEvidence)
+  ]);
   const detailResults = await mapWithConcurrency(highlightNormalization.rows, DETAIL_CONCURRENCY, async (highlight) => {
     if (highlight.type === "ITEM") {
       return {
@@ -684,6 +736,7 @@ export async function collectOfficialEvidence(
     const finalEvidence = detailEvidence.availability === "available" && !normalizedDetail.detail
       ? markEvidence(detailEvidence, "schema_drift", normalizedDetail.diagnostics)
       : detailEvidence;
+    await checkpoint(context, finalEvidence);
     return {
       highlight: {
         ...highlight,

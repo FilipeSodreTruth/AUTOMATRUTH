@@ -140,6 +140,58 @@ function successFake(overrides: Record<string, MlReply> = {}) {
 }
 
 describe("collectOfficialEvidence", () => {
+  it("checkpoint duravel interrompe crash e retry pula exatamente o endpoint salvo", async () => {
+    const { fetchMl, calls } = successFake();
+    let saved: import("@/lib/opportunities/ml-official").OfficialEvidenceRecord | null = null;
+
+    await expect(collectOfficialEvidence({
+      profile, queries: queries.slice(0, 1), fetchMl, capturedAt,
+      checkpointEvidence: async (evidence) => {
+        saved = evidence;
+        throw new Error("process_crash");
+      }
+    })).rejects.toThrow("process_crash");
+
+    const result = await collectOfficialEvidence({
+      profile, queries: queries.slice(0, 1), fetchMl, capturedAt,
+      lookupEvidence: async (identity) => saved && identity.evidenceKey === (saved as { evidenceKey: string }).evidenceKey
+        ? saved
+        : null
+    });
+
+    expect(result.categoryStatus).toBe("confirmed");
+    expect(calls.filter((call) => call.path === "/sites/MLB/domain_discovery/search")).toHaveLength(1);
+  });
+
+  it("replay terminal schema_drift preserva o registro exato sem parser HTTP", async () => {
+    const terminal = {
+      kind: "category_discovery" as const,
+      evidenceKey: "ml:category-discovery:0",
+      sourceEndpoint: "/sites/MLB/domain_discovery/search",
+      url: "https://api.mercadolibre.com/sites/MLB/domain_discovery/search?q=legging+feminina+plus+size&limit=3",
+      availability: "schema_drift" as const,
+      httpStatus: 200,
+      errorCode: "provider_schema_drift",
+      capturedAt,
+      staleAt: null,
+      refreshPolicy: "next_run" as const,
+      rawPayload: { unexpected: true },
+      diagnostics: ["exact:terminal"]
+    };
+    const fetchMl = vi.fn();
+    const checkpointEvidence = vi.fn();
+
+    const result = await collectOfficialEvidence({
+      profile, queries: queries.slice(0, 1), fetchMl, capturedAt,
+      lookupEvidence: async () => terminal,
+      checkpointEvidence
+    });
+
+    expect(result.evidence[0]).toBe(terminal);
+    expect(fetchMl).not.toHaveBeenCalled();
+    expect(checkpointEvidence).not.toHaveBeenCalled();
+  });
+
   it("coleta categoria MLB folha, ranking misto, detalhes resolviveis e trends sem metricas de venda", async () => {
     const { fetchMl, calls } = successFake();
 

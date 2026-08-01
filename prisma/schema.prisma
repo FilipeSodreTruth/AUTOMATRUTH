@@ -845,6 +845,9 @@ model SourcingItem {
   conclusionReasons      String?
   researchStatus         String?
   researchError          String?
+  researchLeaseGeneration Int                      @default(0)
+  researchLeaseStartedAt  DateTime?
+  researchPrerequisiteHash String?
   finalistProductReviewId String?
   createdAt              DateTime                 @default(now())
   researchQueries        SourcingResearchQuery[]

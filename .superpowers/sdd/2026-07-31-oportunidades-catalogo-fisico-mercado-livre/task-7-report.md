@@ -112,3 +112,62 @@ snapshot lifecycle updates. Official completion stops at `review` with public ca
 - The 15-minute lease is deliberately conservative. A provider call lasting beyond it may be
   duplicated by a recovery caller, but the old generation cannot persist evidence or state after
   the reclaim.
+
+## Official review fix — round 1/5
+
+### Schema and fencing corrections
+
+- Added the strictly additive `SourcingItem.researchLeaseGeneration`,
+  `researchLeaseStartedAt`, and `researchPrerequisiteHash` fields in migration
+  `20260801120000_opportunity_runner_lease`; no table or row is dropped or rewritten.
+- Photo and profile confirmation now invalidate an active runner atomically by incrementing the
+  dedicated generation and clearing lease/hash state. Exact photo content and exact profile/audit
+  retries remain idempotent and do not advance the generation.
+- The serializable claim conditionally acquires the item row and increments the dedicated
+  generation before re-reading immutable photo/profile evidence and ordered queries. It hashes the
+  exact photo evidence content hash, profile-confirmation audit content hash, and ordered query
+  IDs/text/purpose, then persists that SHA-256 as the lease prerequisite revision.
+- Heartbeat, per-endpoint checkpoint, finalization, and failure transitions all require item ID,
+  generation, exact lease timestamp, and prerequisite hash. Query `attempt` is no longer lease
+  state; every discovery row increments only immediately before its real outbound endpoint call.
+
+### Durable collector checkpoints
+
+- `collectOfficialEvidence` now accepts awaited `lookupEvidence`, `beforeEndpoint`, and
+  `checkpointEvidence` hooks. Exact terminal records are replayed directly, without constructing a
+  pseudo HTTP response or reclassifying schema/auth diagnostics.
+- Every newly normalized discovery/category/highlight/trend/detail evidence record is checkpointed
+  before dependent work continues. The runner checkpoint uses a short serializable transaction,
+  verifies the full fence, persists through the immutable evidence store, and updates the exact
+  discovery query progress.
+- Replay identity includes the current batch/item scope from the claim, exact nullable query ID,
+  evidence key, URL, and fixed snapshot capture boundary. Replaced query rows cannot consume old
+  evidence even when their text/URL is identical.
+- A lost fence rejects the checkpoint and aborts the collector before its next endpoint. Terminal
+  review idempotency now revalidates the current prerequisite hash rather than trusting status.
+
+### Round-1 TDD and verification evidence
+
+1. Initial schema/invalidation RED: 3 failures / 81 passes across schema, photo, and profile suites.
+   Failures proved missing additive fields and missing Task 4/5 generation invalidation.
+2. Checkpoint/crash tests cover immediate first-record durability, retry skipping exactly that
+   endpoint, and byte/semantic identity preservation for terminal `schema_drift` replay.
+3. Runner tests cover mutation-driven fence loss before the next endpoint, no final transition after
+   checkpoint rejection, exact query identity cache lookup, and no query attempt for replayed work.
+4. `DATABASE_URL=postgresql://user:pass@localhost:5432/db DIRECT_URL=postgresql://user:pass@localhost:5432/db npx prisma validate`
+   — exit 0; schema valid.
+5. Focused six-file run — exit 0; 183/183 passed, including the final same-URL/different-query-ID
+   cache regression and concurrent heartbeat/checkpoint serialization; `npx tsc --noEmit` exited 0.
+6. Opportunity regression run — exit 0; 11/11 files and 221/221 tests passed.
+7. `npm test` — exit 0; 109/109 files and 1137/1137 tests passed. Existing expected fail-safe
+   pricing stderr remained unchanged.
+
+### Round-1 concerns
+
+- The checkpoint contract is intentionally limited to official evidence endpoints. Shared
+  category/highlight/trend/detail calls carry `queryId=null`; only discovery endpoints mutate a
+  research query attempt/status.
+- Concurrent detail endpoints serialize their heartbeat and checkpoint database operations on one
+  local lease queue, preventing a mutable lease timestamp from racing another endpoint's fence.
+- The fixed lease remains 15 minutes. Recovery may repeat an endpoint whose remote response was
+  produced but whose fenced checkpoint never committed; committed checkpoints are never repeated.

@@ -220,7 +220,14 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
 
       await tx.sourcingItem.update({
         where: { id: item.id },
-        data: { profileJson, researchStatus: "pending", researchError: null }
+        data: {
+          profileJson,
+          researchLeaseGeneration: { increment: 1 },
+          researchLeaseStartedAt: null,
+          researchPrerequisiteHash: null,
+          researchStatus: "pending",
+          researchError: null
+        }
       });
       await tx.sourcingResearchQuery.deleteMany({ where: { itemId: item.id } });
       await tx.sourcingResearchQuery.createMany({

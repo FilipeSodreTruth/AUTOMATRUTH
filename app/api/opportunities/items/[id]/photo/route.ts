@@ -347,9 +347,29 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
 
   try {
     await prisma.$transaction(async (tx) => {
+      const existing = await tx.sourcingEvidence.findUnique({
+        where: {
+          batchId_evidenceKey_contentHash: {
+            batchId: item.batchId,
+            evidenceKey: `catalog-photo:${item.id}`,
+            contentHash
+          }
+        },
+        select: { id: true }
+      });
       await tx.sourcingItem.update({
         where: { id: item.id },
-        data: { photoUrl, photoStatus: "confirmed" }
+        data: existing
+          ? { photoUrl, photoStatus: "confirmed" }
+          : {
+            photoUrl,
+            photoStatus: "confirmed",
+            researchLeaseGeneration: { increment: 1 },
+            researchLeaseStartedAt: null,
+            researchPrerequisiteHash: null,
+            researchStatus: "pending",
+            researchError: null
+          }
       });
       await tx.sourcingEvidence.upsert({
         where: {

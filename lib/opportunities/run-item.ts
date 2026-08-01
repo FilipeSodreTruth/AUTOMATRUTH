@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import type { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import {
@@ -44,6 +45,9 @@ export type RunItemScopedItem = {
   photoStatus: string | null;
   profileJson: string | null;
   researchStatus: string | null;
+  researchLeaseGeneration: number;
+  researchLeaseStartedAt: Date | null;
+  researchPrerequisiteHash: string | null;
   sourceCode: string | null;
   brand: string | null;
   segment: string | null;
@@ -56,6 +60,7 @@ export type RunItemScopedItem = {
   hasProfileConfirmation: boolean;
   photoEvidenceHash: string | null;
   profileConfirmationPayload: string | null;
+  profileConfirmationHash: string | null;
   queries: RunItemQuery[];
 };
 
@@ -69,8 +74,8 @@ export type RunItemSnapshot = {
   item: RunItemScopedItem;
   snapshotStartedAt: Date;
   leaseToken: Date;
-  leaseAttempt: number;
-  leaseQueryId: string;
+  leaseGeneration: number;
+  prerequisiteHash: string;
   priorOfficialEvidence: StoredOfficialEvidence[];
 };
 
@@ -118,6 +123,12 @@ export type RunItemRepository = {
     queryId: string | null;
     at: Date;
   }): Promise<boolean>;
+  checkpoint(input: {
+    snapshot: RunItemSnapshot;
+    evidence: OfficialEvidenceRecord;
+    queryId: string | null;
+    at: Date;
+  }, persist: EvidenceStore): Promise<boolean>;
   finalize(input: FinalizeRunInput, persist: EvidenceStore): Promise<boolean>;
   fail(input: {
     snapshot: RunItemSnapshot;
@@ -305,15 +316,17 @@ export async function runItemStudy(
 ): Promise<RunItemHttpResult> {
   const item = await dependencies.repository.loadScopedItem(input);
   if (!item) return safeError("item_not_found", "Item nao encontrado neste estudo.", 404);
+  const prerequisite = validatePrerequisites(item);
+  if ("result" in prerequisite) return prerequisite.result;
   if (item.researchStatus === "review" || item.researchStatus === "completed") {
+    if (item.researchPrerequisiteHash !== prerequisiteHash(item)) {
+      return safeError("prerequisite_changed", "Os pre-requisitos mudaram; confirme o perfil antes de pesquisar.");
+    }
     return {
       status: 200,
       body: { ok: true, state: item.researchStatus, idempotent: true, publicCaptureStatus: "pending" }
     };
   }
-  const prerequisite = validatePrerequisites(item);
-  if ("result" in prerequisite) return prerequisite.result;
-
   const claimedAt = dependencies.now();
   const claim = await dependencies.repository.claim({
     ...input,
@@ -338,39 +351,37 @@ export async function runItemStudy(
 
   const snapshot = claim.snapshot;
   const cached = new Map<string, OfficialEvidenceRecord>();
+  const cacheKey = (queryId: string | null, evidenceKey: string, url: string) =>
+    `${queryId ?? "shared"}\0${evidenceKey}\0${url}`;
   for (const stored of snapshot.priorOfficialEvidence.sort((left, right) =>
     right.capturedAt.getTime() - left.capturedAt.getTime()
   )) {
     const evidence = parseStoredEvidence(stored);
-    if (evidence && !isTransientEvidence(evidence) && !cached.has(evidence.url)) {
-      cached.set(evidence.url, evidence);
+    if (
+      evidence && evidence.capturedAt === snapshot.snapshotStartedAt.toISOString() &&
+      !isTransientEvidence(evidence)
+    ) {
+      const key = cacheKey(stored.queryId, evidence.evidenceKey, evidence.url);
+      if (!cached.has(key)) cached.set(key, evidence);
     }
   }
 
-  let discoveryIndex = 0;
   let providerRetryAfter: number | null = null;
-  let heartbeatQueue = Promise.resolve();
+  let leaseOperationQueue = Promise.resolve();
+  const enqueueLeaseOperation = <T>(operation: () => Promise<T>) => {
+    const queued = leaseOperationQueue.then(operation);
+    leaseOperationQueue = queued.then(() => undefined, () => undefined);
+    return queued;
+  };
   const heartbeat = (queryId: string | null) => {
-    const operation = heartbeatQueue.then(async () => {
+    return enqueueLeaseOperation(async () => {
       const at = dependencies.now();
       const renewed = await dependencies.repository.heartbeat({ snapshot, queryId, at });
       if (!renewed) throw new Error("lease_lost");
       snapshot.leaseToken = at;
     });
-    heartbeatQueue = operation.catch(() => undefined);
-    return operation;
   };
-  const resumableFetch: MlEvidenceFetch = async (path, options) => {
-    const url = requestUrl(path, options.query);
-    const queryId = path === "/sites/MLB/domain_discovery/search"
-      ? snapshot.item.queries[discoveryIndex++]?.id ?? null
-      : null;
-    const previous = cached.get(url);
-    if (previous) {
-      const ok = previous.availability === "available" || previous.availability === "partial" || previous.availability === "empty";
-      return { ok, status: previous.httpStatus ?? (ok ? 200 : 503), body: previous.rawPayload };
-    }
-    await heartbeat(queryId);
+  const trackedFetch: MlEvidenceFetch = async (path, options) => {
     const response = await dependencies.fetchMl(path, options);
     if (response.status === 429) providerRetryAfter = retryHint(response.body) ?? providerRetryAfter;
     return response;
@@ -383,10 +394,33 @@ export async function runItemStudy(
         text: query.queryText,
         purpose: query.purpose as PlannedQuery["purpose"]
       })),
-      fetchMl: resumableFetch,
-      capturedAt: snapshot.snapshotStartedAt
+      fetchMl: trackedFetch,
+      capturedAt: snapshot.snapshotStartedAt,
+      lookupEvidence: async (identity) => {
+        const queryId = identity.queryIndex === null
+          ? null
+          : snapshot.item.queries[identity.queryIndex]?.id ?? null;
+        return cached.get(cacheKey(queryId, identity.evidenceKey, identity.url)) ?? null;
+      },
+      beforeEndpoint: async (identity) => {
+        const queryId = identity.queryIndex === null
+          ? null
+          : snapshot.item.queries[identity.queryIndex]?.id ?? null;
+        await heartbeat(queryId);
+      },
+      checkpointEvidence: async (evidence, identity) => {
+        const queryId = identity.queryIndex === null
+          ? null
+          : snapshot.item.queries[identity.queryIndex]?.id ?? null;
+        await enqueueLeaseOperation(async () => {
+          const saved = await dependencies.repository.checkpoint({
+            snapshot, evidence, queryId, at: dependencies.now()
+          }, dependencies.store);
+          if (!saved) throw new Error("lease_lost");
+        });
+      }
     });
-    await heartbeatQueue;
+    await leaseOperationQueue;
     const retryable = hasTransientEvidence(result);
     const completedAt = dependencies.now();
     const finalized = await dependencies.repository.finalize({
@@ -459,6 +493,9 @@ function mapScopedItem(record: {
   photoStatus: string | null;
   profileJson: string | null;
   researchStatus: string | null;
+  researchLeaseGeneration: number;
+  researchLeaseStartedAt: Date | null;
+  researchPrerequisiteHash: string | null;
   sourceCode: string | null;
   brand: string | null;
   segment: string | null;
@@ -482,8 +519,17 @@ function mapScopedItem(record: {
     hasProfileConfirmation: Boolean(profileConfirmation),
     photoEvidenceHash: photoEvidence?.contentHash ?? null,
     profileConfirmationPayload: profileConfirmation?.rawPayload ?? null,
+    profileConfirmationHash: profileConfirmation?.contentHash ?? null,
     queries: record.researchQueries
   };
+}
+
+function prerequisiteHash(item: RunItemScopedItem): string {
+  return createHash("sha256").update(JSON.stringify({
+    photoEvidenceHash: item.photoEvidenceHash,
+    profileConfirmationHash: item.profileConfirmationHash,
+    queries: item.queries.map(({ id, queryText, purpose }) => ({ id, queryText, purpose }))
+  })).digest("hex");
 }
 
 function samePersistedQueries(current: RunItemQuery[], expected: RunItemQuery[]): boolean {
@@ -506,6 +552,9 @@ const scopedSelect = {
   photoStatus: true,
   profileJson: true,
   researchStatus: true,
+  researchLeaseGeneration: true,
+  researchLeaseStartedAt: true,
+  researchPrerequisiteHash: true,
   sourceCode: true,
   brand: true,
   segment: true,
@@ -547,49 +596,10 @@ export function createPrismaRunItemRepository(database: typeof prisma): RunItemR
   },
 
   async claim(input) {
-    return database.$transaction(async (tx) => {
-      const anchor = input.item.queries[0];
-      if (!anchor) return { state: "conflict" as const };
-      const current = await tx.sourcingItem.findUnique({
-        where: { id: input.itemId },
-        select: {
-          photoStatus: true,
-          profileJson: true,
-          researchQueries: {
-            orderBy: [{ createdAt: "asc" }, { id: "asc" }],
-            select: {
-              id: true, queryText: true, purpose: true, status: true, attempt: true,
-              startedAt: true, completedAt: true
-            }
-          },
-          evidences: {
-            where: { OR: [{ source: "catalog" }, { evidenceKey: { startsWith: "profile-confirmation:" } }] },
-            orderBy: [{ capturedAt: "desc" }, { id: "desc" }],
-            select: { source: true, evidenceKey: true, contentHash: true, rawPayload: true }
-          }
-        }
-      });
-      const hasPhotoEvidence = current?.evidences.some((entry) =>
-        entry.source === "catalog" && entry.evidenceKey === `catalog-photo:${input.itemId}`
-      ) ?? false;
-      const hasProfileConfirmation = current?.evidences.some((entry) =>
-        entry.evidenceKey === `profile-confirmation:${input.itemId}`
-      ) ?? false;
-      const currentPhoto = current?.evidences.find((entry) =>
-        entry.source === "catalog" && entry.evidenceKey === `catalog-photo:${input.itemId}`
-      );
-      const currentConfirmation = current?.evidences.find((entry) =>
-        entry.evidenceKey === `profile-confirmation:${input.itemId}`
-      );
-      if (
-        !current || current.photoStatus !== "confirmed" ||
-        current.profileJson !== input.item.profileJson ||
-        !hasPhotoEvidence || !hasProfileConfirmation ||
-        currentPhoto?.contentHash !== input.item.photoEvidenceHash ||
-        currentConfirmation?.rawPayload !== input.item.profileConfirmationPayload ||
-        !samePersistedQueries(current.researchQueries, input.item.queries)
-      ) return { state: "conflict" as const };
-      const claimed = await tx.sourcingItem.updateMany({
+    class PrerequisiteChanged extends Error {}
+    try {
+      return await database.$transaction(async (tx) => {
+        const claimed = await tx.sourcingItem.updateMany({
         where: {
           id: input.itemId,
           batchId: input.batchId,
@@ -605,36 +615,50 @@ export function createPrismaRunItemRepository(database: typeof prisma): RunItemR
             { researchStatus: { in: ["pending", "error", "retryable"] } },
             {
               researchStatus: "running",
-              researchQueries: { none: { startedAt: { gt: input.staleBefore } } }
+              OR: [
+                { researchLeaseStartedAt: null },
+                { researchLeaseStartedAt: { lte: input.staleBefore } }
+              ]
             }
           ]
         },
-        data: { researchStatus: "running", researchError: null }
+        data: {
+          researchStatus: "running",
+          researchError: null,
+          researchLeaseGeneration: { increment: 1 },
+          researchLeaseStartedAt: input.at,
+          researchPrerequisiteHash: null
+        }
       });
       if (claimed.count !== 1) {
         const current = await tx.sourcingItem.findUnique({
           where: { id: input.itemId },
-          select: {
-            researchStatus: true,
-            researchQueries: { orderBy: { startedAt: "desc" }, take: 1, select: { startedAt: true } }
-          }
+          select: { researchStatus: true, researchLeaseStartedAt: true }
         });
         if (current?.researchStatus === "running") {
-          const leaseAt = current.researchQueries[0]?.startedAt?.getTime() ?? input.at.getTime();
+          const leaseAt = current.researchLeaseStartedAt?.getTime() ?? input.at.getTime();
           const seconds = Math.max(1, Math.ceil((leaseAt + LEASE_MS - input.at.getTime()) / 1000));
           return { state: "already_running" as const, retryAfterSeconds: seconds };
         }
         return { state: "conflict" as const };
       }
-      const anchored = await tx.sourcingResearchQuery.updateMany({
-        where: { id: anchor.id, itemId: input.itemId },
-        data: { startedAt: input.at, attempt: { increment: 1 } }
+      const currentRecord = await tx.sourcingItem.findUnique({
+        where: { id: input.itemId }, select: scopedSelect
       });
-      if (anchored.count !== 1) throw new Error("Falha ao registrar lease da pesquisa.");
-      const lease = await tx.sourcingResearchQuery.findUnique({
-        where: { id: anchor.id }, select: { attempt: true }
+      if (!currentRecord) throw new PrerequisiteChanged();
+      const current = mapScopedItem(currentRecord);
+      if ("result" in validatePrerequisites(current)) throw new PrerequisiteChanged();
+      const hash = prerequisiteHash(current);
+      const fenced = await tx.sourcingItem.updateMany({
+        where: {
+          id: input.itemId,
+          researchStatus: "running",
+          researchLeaseGeneration: current.researchLeaseGeneration,
+          researchLeaseStartedAt: input.at
+        },
+        data: { researchPrerequisiteHash: hash }
       });
-      if (!lease) throw new Error("Falha ao registrar geracao da pesquisa.");
+      if (fenced.count !== 1) throw new PrerequisiteChanged();
       await tx.sourcingBatch.updateMany({
         where: { id: input.batchId, snapshotStartedAt: null },
         data: { snapshotStartedAt: input.at }
@@ -654,28 +678,32 @@ export function createPrismaRunItemRepository(database: typeof prisma): RunItemR
       return {
         state: "claimed" as const,
         snapshot: {
-          item: input.item,
+          item: current,
           snapshotStartedAt: batch?.snapshotStartedAt ?? input.at,
           leaseToken: input.at,
-          leaseAttempt: lease.attempt,
-          leaseQueryId: anchor.id,
+          leaseGeneration: current.researchLeaseGeneration,
+          prerequisiteHash: hash,
           priorOfficialEvidence
         }
       };
-    });
+      }, { isolationLevel: "Serializable" });
+    } catch (error) {
+      if (error instanceof PrerequisiteChanged) return { state: "conflict" as const };
+      throw error;
+    }
   },
 
   async heartbeat(input) {
     return database.$transaction(async (tx) => {
-      const renewed = await tx.sourcingResearchQuery.updateMany({
+      const renewed = await tx.sourcingItem.updateMany({
         where: {
-          id: input.snapshot.leaseQueryId,
-          itemId: input.snapshot.item.id,
-          startedAt: input.snapshot.leaseToken,
-          attempt: input.snapshot.leaseAttempt,
-          item: { researchStatus: "running" }
+          id: input.snapshot.item.id,
+          researchStatus: "running",
+          researchLeaseGeneration: input.snapshot.leaseGeneration,
+          researchLeaseStartedAt: input.snapshot.leaseToken,
+          researchPrerequisiteHash: input.snapshot.prerequisiteHash
         },
-        data: { startedAt: input.at }
+        data: { researchLeaseStartedAt: input.at }
       });
       if (renewed.count !== 1) return false;
       if (input.queryId) {
@@ -683,10 +711,49 @@ export function createPrismaRunItemRepository(database: typeof prisma): RunItemR
           where: { id: input.queryId, itemId: input.snapshot.item.id, status: { not: "completed" } },
           data: {
             status: "running",
-            ...(input.queryId === input.snapshot.leaseQueryId ? {} : { attempt: { increment: 1 } }),
+            attempt: { increment: 1 },
             error: null,
             startedAt: input.at,
             completedAt: null
+          }
+        });
+      }
+      return true;
+    }, { isolationLevel: "Serializable" });
+  },
+
+  async checkpoint(input, persist) {
+    return database.$transaction(async (tx) => {
+      const fenced = await tx.sourcingItem.updateMany({
+        where: {
+          id: input.snapshot.item.id,
+          researchStatus: "running",
+          researchLeaseGeneration: input.snapshot.leaseGeneration,
+          researchLeaseStartedAt: input.snapshot.leaseToken,
+          researchPrerequisiteHash: input.snapshot.prerequisiteHash
+        },
+        data: { researchStatus: "running" }
+      });
+      if (fenced.count !== 1) return false;
+      await persist(tx, {
+        batchId: input.snapshot.item.batchId,
+        itemId: input.snapshot.item.id,
+        queryId: input.queryId,
+        source: "ml_official",
+        evidenceKey: input.evidence.evidenceKey,
+        url: input.evidence.url,
+        rawPayload: input.evidence,
+        capturedAt: input.evidence.capturedAt,
+        staleAt: input.evidence.staleAt
+      });
+      if (input.queryId) {
+        const retryable = isTransientEvidence(input.evidence);
+        await tx.sourcingResearchQuery.updateMany({
+          where: { id: input.queryId, itemId: input.snapshot.item.id, status: { not: "completed" } },
+          data: {
+            status: retryable ? "retryable" : "completed",
+            error: retryable ? "provider_retryable" : null,
+            completedAt: retryable ? null : input.at
           }
         });
       }
@@ -700,13 +767,9 @@ export function createPrismaRunItemRepository(database: typeof prisma): RunItemR
         where: {
           id: input.snapshot.item.id,
           researchStatus: "running",
-          researchQueries: {
-            some: {
-              id: input.snapshot.leaseQueryId,
-              startedAt: input.snapshot.leaseToken,
-              attempt: input.snapshot.leaseAttempt
-            }
-          }
+          researchLeaseGeneration: input.snapshot.leaseGeneration,
+          researchLeaseStartedAt: input.snapshot.leaseToken,
+          researchPrerequisiteHash: input.snapshot.prerequisiteHash
         },
         data: { researchStatus: "running" }
       });
@@ -735,13 +798,9 @@ export function createPrismaRunItemRepository(database: typeof prisma): RunItemR
           id: input.snapshot.item.id,
           batchId: input.snapshot.item.batchId,
           researchStatus: "running",
-          researchQueries: {
-            some: {
-              id: input.snapshot.leaseQueryId,
-              startedAt: input.snapshot.leaseToken,
-              attempt: input.snapshot.leaseAttempt
-            }
-          }
+          researchLeaseGeneration: input.snapshot.leaseGeneration,
+          researchLeaseStartedAt: input.snapshot.leaseToken,
+          researchPrerequisiteHash: input.snapshot.prerequisiteHash
         },
         data: {
           researchStatus: input.state,
@@ -792,13 +851,9 @@ export function createPrismaRunItemRepository(database: typeof prisma): RunItemR
         where: {
           id: input.snapshot.item.id,
           researchStatus: "running",
-          researchQueries: {
-            some: {
-              id: input.snapshot.leaseQueryId,
-              startedAt: input.snapshot.leaseToken,
-              attempt: input.snapshot.leaseAttempt
-            }
-          }
+          researchLeaseGeneration: input.snapshot.leaseGeneration,
+          researchLeaseStartedAt: input.snapshot.leaseToken,
+          researchPrerequisiteHash: input.snapshot.prerequisiteHash
         },
         data: { researchStatus: "running" }
       });

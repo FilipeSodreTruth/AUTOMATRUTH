@@ -336,7 +336,14 @@ describe("POST /api/opportunities/items/:id/profile", () => {
     expect(transaction.mock.calls[0][1]).toEqual({ isolationLevel: "Serializable" });
     expect(itemUpdate).toHaveBeenCalledWith({
       where: { id: item.id },
-      data: { profileJson: JSON.stringify(confirmed), researchStatus: "pending", researchError: null }
+      data: {
+        profileJson: JSON.stringify(confirmed),
+        researchLeaseGeneration: { increment: 1 },
+        researchLeaseStartedAt: null,
+        researchPrerequisiteHash: null,
+        researchStatus: "pending",
+        researchError: null
+      }
     });
     expect(queryDeleteMany).toHaveBeenCalledWith({ where: { itemId: item.id } });
     expect(queryCreateMany).toHaveBeenCalledWith({

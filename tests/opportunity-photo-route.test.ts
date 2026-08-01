@@ -11,6 +11,7 @@ const {
   sourcingItemFindFirst,
   sourcingItemUpdate,
   sourcingEvidenceFindFirst,
+  sourcingEvidenceFindUnique,
   sourcingEvidenceUpsert,
   transaction,
   downloadPrivateObject,
@@ -23,11 +24,12 @@ const {
   const sourcingItemFindFirst = vi.fn();
   const sourcingItemUpdate = vi.fn();
   const sourcingEvidenceFindFirst = vi.fn();
+  const sourcingEvidenceFindUnique = vi.fn();
   const sourcingEvidenceUpsert = vi.fn();
   const transaction = vi.fn(async (operation: (client: unknown) => Promise<unknown>) =>
     operation({
       sourcingItem: { update: sourcingItemUpdate },
-      sourcingEvidence: { upsert: sourcingEvidenceUpsert }
+      sourcingEvidence: { findUnique: sourcingEvidenceFindUnique, upsert: sourcingEvidenceUpsert }
     })
   );
   return {
@@ -35,6 +37,7 @@ const {
     sourcingItemFindFirst,
     sourcingItemUpdate,
     sourcingEvidenceFindFirst,
+    sourcingEvidenceFindUnique,
     sourcingEvidenceUpsert,
     transaction,
     downloadPrivateObject: vi.fn(),
@@ -203,6 +206,7 @@ beforeEach(() => {
   sourcingBatchFindFirst.mockResolvedValue(batch);
   sourcingItemFindFirst.mockResolvedValue(item);
   sourcingEvidenceFindFirst.mockResolvedValue({ id: "evidence-1", contentHash: "a".repeat(64) });
+  sourcingEvidenceFindUnique.mockResolvedValue(null);
   downloadPrivateObject.mockResolvedValue({ bytes: pngBytes, contentType: "image/png" });
   streamPrivateObject.mockImplementation(async () => privateStream(pngBytes, "image/png"));
   uploadPrivateObject.mockImplementation(async (_bucket: string, path: string) => ({ path }));
@@ -423,7 +427,12 @@ describe("POST /api/opportunities/items/:id/photo", () => {
       where: { id: item.id },
       data: {
         photoUrl: "/api/opportunities/items/item-1/photo",
-        photoStatus: "confirmed"
+        photoStatus: "confirmed",
+        researchLeaseGeneration: { increment: 1 },
+        researchLeaseStartedAt: null,
+        researchPrerequisiteHash: null,
+        researchStatus: "pending",
+        researchError: null
       }
     });
     const evidence = sourcingEvidenceUpsert.mock.calls[0][0];
@@ -480,6 +489,18 @@ describe("POST /api/opportunities/items/:id/photo", () => {
     expect(transaction.mock.invocationCallOrder[0]).toBeLessThan(uploadPrivateObject.mock.invocationCallOrder[1]);
   });
 
+  it("retry do mesmo recorte nao invalida a geracao de pesquisa", async () => {
+    sourcingEvidenceFindUnique.mockResolvedValueOnce({ id: "same-photo" });
+
+    const response = await confirmPhoto(photoRequest(), ctx(item.id));
+
+    expect(response.status).toBe(200);
+    expect(sourcingItemUpdate).toHaveBeenCalledWith({
+      where: { id: item.id },
+      data: { photoUrl: "/api/opportunities/items/item-1/photo", photoStatus: "confirmed" }
+    });
+  });
+
   it("repetir a mesma confirmacao reutiliza a chave unica da evidencia", async () => {
     await confirmPhoto(photoRequest(), ctx(item.id));
     await confirmPhoto(photoRequest(), ctx(item.id));
@@ -524,6 +545,15 @@ describe("POST /api/opportunities/items/:id/photo", () => {
 
       expect(response.status).toBe(200);
       expect(transaction).toHaveBeenCalledTimes(1);
+      expect(sourcingItemUpdate).toHaveBeenCalledWith(expect.objectContaining({
+        data: expect.objectContaining({
+          researchLeaseGeneration: { increment: 1 },
+          researchLeaseStartedAt: null,
+          researchPrerequisiteHash: null,
+          researchStatus: "pending",
+          researchError: null
+        })
+      }));
       expect(consoleError).toHaveBeenCalledWith(
         "Falha ao promover alias atual do recorte.",
         expect.objectContaining({ message: "alias offline" })
@@ -538,7 +568,7 @@ describe("POST /api/opportunities/items/:id/photo", () => {
       .mockRejectedValueOnce(new Error("database offline"))
       .mockImplementationOnce(async (operation: (client: unknown) => Promise<unknown>) => operation({
         sourcingItem: { update: sourcingItemUpdate },
-        sourcingEvidence: { upsert: sourcingEvidenceUpsert }
+        sourcingEvidence: { findUnique: sourcingEvidenceFindUnique, upsert: sourcingEvidenceUpsert }
       }));
 
     const responses = await Promise.all([

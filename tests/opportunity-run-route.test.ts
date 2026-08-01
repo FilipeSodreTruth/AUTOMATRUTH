@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { describe, expect, it, vi } from "vitest";
 import {
   createPrismaRunItemRepository,
@@ -32,6 +33,11 @@ const confirmationPayload = JSON.stringify({
   queries: queries.map((query) => ({ text: query.queryText, purpose: query.purpose })),
   photoEvidenceHash: null
 });
+const currentPrerequisiteHash = createHash("sha256").update(JSON.stringify({
+  photoEvidenceHash: photoHash,
+  profileConfirmationHash: "b".repeat(64),
+  queries: queries.map(({ id, queryText, purpose }) => ({ id, queryText, purpose }))
+})).digest("hex");
 
 function scopedItem(overrides: Partial<RunItemScopedItem> = {}): RunItemScopedItem {
   return {
@@ -40,6 +46,9 @@ function scopedItem(overrides: Partial<RunItemScopedItem> = {}): RunItemScopedIt
     photoStatus: "confirmed",
     profileJson: JSON.stringify(profile),
     researchStatus: "pending",
+    researchLeaseGeneration: 0,
+    researchLeaseStartedAt: null,
+    researchPrerequisiteHash: currentPrerequisiteHash,
     sourceCode: "6385",
     brand: "Marca A",
     segment: "feminino plus size",
@@ -52,6 +61,7 @@ function scopedItem(overrides: Partial<RunItemScopedItem> = {}): RunItemScopedIt
     hasProfileConfirmation: true,
     photoEvidenceHash: photoHash,
     profileConfirmationPayload: confirmationPayload,
+    profileConfirmationHash: "b".repeat(64),
     queries: queries.map((query) => ({ ...query })),
     ...overrides
   };
@@ -88,8 +98,8 @@ function repository(item = scopedItem()) {
     item,
     snapshotStartedAt: now,
     leaseToken: now,
-    leaseAttempt: 1,
-    leaseQueryId: "q1",
+    leaseGeneration: 1,
+    prerequisiteHash: "c".repeat(64),
     priorOfficialEvidence: []
   };
   const repo: RunItemRepository = {
@@ -99,6 +109,7 @@ function repository(item = scopedItem()) {
       snapshot.leaseToken = at;
       return true;
     }),
+    checkpoint: vi.fn().mockResolvedValue(true),
     finalize: vi.fn(async (input, persist) => {
       for (const evidence of input.evidence) {
         await persist({} as never, { ...evidence, batchId: "b1", itemId: "i1" });
@@ -201,13 +212,27 @@ describe("runItemStudy", () => {
       rawPayload: JSON.stringify(cachedEvidence(index)),
       capturedAt: now
     }));
+    snapshot.priorOfficialEvidence.push({
+      queryId: "old-q2",
+      rawPayload: JSON.stringify(cachedEvidence(1)),
+      capturedAt: now
+    });
     const fetchMl = vi.fn().mockResolvedValue({ ok: true, status: 200, body: [{ category_id: "MLB123", category_name: "Leggings" }] });
     const collector = vi.fn(async (input) => {
-      for (const query of input.queries) {
-        await input.fetchMl("/sites/MLB/domain_discovery/search", {
-          query: { q: query.text, limit: 3 }, auth: true,
-          signal: new AbortController().signal, maxResponseBytes: 512 * 1024
+      for (const [index, query] of input.queries.entries()) {
+        const url = `https://api.mercadolibre.com/sites/MLB/domain_discovery/search?q=${encodeURIComponent(query.text).replace(/%20/g, "+")}&limit=3`;
+        const replay = await input.lookupEvidence?.({
+          kind: "category_discovery", evidenceKey: `ml:category-discovery:${index}`, url, queryIndex: index
         });
+        if (!replay) {
+          await input.beforeEndpoint?.({
+            kind: "category_discovery", evidenceKey: `ml:category-discovery:${index}`, url, queryIndex: index
+          });
+          await input.fetchMl("/sites/MLB/domain_discovery/search", {
+            query: { q: query.text, limit: 3 }, auth: true,
+            signal: new AbortController().signal, maxResponseBytes: 512 * 1024
+          });
+        }
       }
       return officialResult();
     });
@@ -272,25 +297,92 @@ describe("runItemStudy", () => {
       state: "review", categoryId: null, demandLevel: null, conclusion: null
     }), expect.any(Function));
   });
+
+  it("mutacao durante coleta perde fence antes do proximo endpoint", async () => {
+    const { repo } = repository();
+    vi.mocked(repo.checkpoint).mockResolvedValue(false);
+    const fetchMl = vi.fn().mockResolvedValue({ ok: true, status: 200, body: [] });
+    const collector = vi.fn(async (input) => {
+      const identity = {
+        kind: "category_discovery" as const,
+        evidenceKey: "ml:category-discovery:0",
+        url: "https://api.mercadolibre.com/sites/MLB/domain_discovery/search?q=legging&limit=3",
+        queryIndex: 0
+      };
+      await input.beforeEndpoint?.(identity);
+      await input.fetchMl("/sites/MLB/domain_discovery/search", {
+        query: { q: "legging", limit: 3 }, auth: true,
+        signal: new AbortController().signal, maxResponseBytes: 512 * 1024
+      });
+      await input.checkpointEvidence?.(officialResult().evidence[0], identity);
+      await input.fetchMl("/categories/MLB123", {
+        auth: true, signal: new AbortController().signal, maxResponseBytes: 512 * 1024
+      });
+      return officialResult();
+    });
+
+    const result = await runItemStudy(runInput(), {
+      repository: repo, collector, store: vi.fn(), fetchMl, now: () => now
+    });
+
+    expect(result).toMatchObject({ status: 409, body: { code: "lease_lost" } });
+    expect(fetchMl).toHaveBeenCalledTimes(1);
+    expect(repo.finalize).not.toHaveBeenCalled();
+  });
+
+  it("serializa heartbeat e checkpoint de endpoints concorrentes na mesma lease", async () => {
+    const { repo } = repository();
+    let activeLeaseOperations = 0;
+    let overlapped = false;
+    const guardedLeaseOperation = vi.fn(async () => {
+      activeLeaseOperations += 1;
+      if (activeLeaseOperations > 1) overlapped = true;
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      activeLeaseOperations -= 1;
+      return true;
+    });
+    repo.heartbeat = guardedLeaseOperation;
+    repo.checkpoint = guardedLeaseOperation;
+    const collector = vi.fn(async (input) => {
+      await Promise.all([0, 1].map(async (index) => {
+        const identity = {
+          kind: "category_discovery" as const,
+          evidenceKey: `ml:category-discovery:${index}`,
+          url: officialResult().evidence[index].url,
+          queryIndex: index
+        };
+        await input.beforeEndpoint?.(identity);
+        await input.checkpointEvidence?.(officialResult().evidence[index], identity);
+      }));
+      return officialResult();
+    });
+
+    const result = await runItemStudy(runInput(), {
+      repository: repo, collector, store: vi.fn(), fetchMl: vi.fn(), now: () => now
+    });
+
+    expect(result.status).toBe(200);
+    expect(overlapped).toBe(false);
+  });
 });
 
 describe("lease fencing", () => {
   it("heartbeat renova a query ancora usando IDs distintos de item e query", async () => {
-    const queryUpdate = vi.fn().mockResolvedValue({ count: 1 });
+    const itemUpdate = vi.fn().mockResolvedValue({ count: 1 });
     const transaction = vi.fn(async (operation: (tx: unknown) => Promise<unknown>) => operation({
-      sourcingResearchQuery: { updateMany: queryUpdate }
+      sourcingItem: { updateMany: itemUpdate }
     }));
     const repo = createPrismaRunItemRepository({ $transaction: transaction } as never);
     const snapshot: RunItemSnapshot = {
       item: scopedItem(), snapshotStartedAt: now, leaseToken: now,
-      leaseAttempt: 1, leaseQueryId: "q1", priorOfficialEvidence: []
+      leaseGeneration: 1, prerequisiteHash: "c".repeat(64), priorOfficialEvidence: []
     };
 
     const renewed = await repo.heartbeat({ snapshot, queryId: null, at: new Date(now.getTime() + 1_000) });
 
     expect(renewed).toBe(true);
-    expect(queryUpdate).toHaveBeenCalledWith(expect.objectContaining({
-      where: expect.objectContaining({ id: "q1", itemId: "i1" })
+    expect(itemUpdate).toHaveBeenCalledWith(expect.objectContaining({
+      where: expect.objectContaining({ id: "i1", researchLeaseGeneration: 1 })
     }));
   });
 
@@ -322,7 +414,9 @@ describe("lease fencing", () => {
     const result = await repo.claim({ ...runInput(), item, at: now, staleBefore: new Date(now.getTime() - 900_000) });
 
     expect(result).toEqual({ state: "conflict" });
-    expect(itemUpdate).not.toHaveBeenCalled();
+    expect(itemUpdate).toHaveBeenCalledWith(expect.objectContaining({
+      data: expect.objectContaining({ researchLeaseGeneration: { increment: 1 } })
+    }));
   });
 
   it("reabre o batch ao reclamar trabalho reintroduzido sem trocar snapshotStartedAt", async () => {
@@ -331,7 +425,7 @@ describe("lease fencing", () => {
     const transaction = vi.fn(async (operation: (tx: unknown) => Promise<unknown>) => operation({
       sourcingItem: {
         findUnique: vi.fn().mockResolvedValue({
-          photoStatus: "confirmed", profileJson: item.profileJson,
+          ...item,
           researchQueries: item.queries,
           evidences: [
             { source: "catalog", evidenceKey: "catalog-photo:i1", contentHash: photoHash, rawPayload: null },
@@ -370,8 +464,8 @@ describe("lease fencing", () => {
       item,
       snapshotStartedAt: now,
       leaseToken: new Date("2026-08-01T12:00:00.000Z"),
-      leaseAttempt: 1,
-      leaseQueryId: "q1",
+      leaseGeneration: 1,
+      prerequisiteHash: "c".repeat(64),
       priorOfficialEvidence: []
     };
     const findLease = vi.fn().mockResolvedValue({ id: "q1" });
@@ -409,7 +503,9 @@ describe("lease fencing", () => {
     expect(fenceItem).toHaveBeenCalledWith(expect.objectContaining({
       where: expect.objectContaining({
         id: "i1",
-        researchQueries: { some: expect.objectContaining({ attempt: 1, startedAt: leaseA.leaseToken }) }
+        researchLeaseGeneration: 1,
+        researchLeaseStartedAt: leaseA.leaseToken,
+        researchPrerequisiteHash: leaseA.prerequisiteHash
       })
     }));
     expect(store).not.toHaveBeenCalled();

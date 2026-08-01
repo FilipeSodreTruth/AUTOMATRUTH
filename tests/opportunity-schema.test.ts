@@ -1,4 +1,4 @@
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 
 const schema = readFileSync("prisma/schema.prisma", "utf8");
@@ -12,5 +12,16 @@ describe("opportunity study schema", () => {
     expect(schema).toContain("sampleManifest");
     expect(schema).toContain("finalistProductReviewId");
     expect(schema).toContain("conclusionReasons");
+  });
+
+  it("adiciona lease e revisao de pre-requisitos sem alterar dados existentes", () => {
+    expect(schema).toContain("researchLeaseGeneration Int");
+    expect(schema).toContain("researchLeaseStartedAt  DateTime?");
+    expect(schema).toContain("researchPrerequisiteHash String?");
+    const migration = "prisma/migrations/20260801120000_opportunity_runner_lease/migration.sql";
+    expect(existsSync(migration)).toBe(true);
+    const sql = readFileSync(migration, "utf8");
+    expect(sql).toContain('ADD COLUMN "researchLeaseGeneration" INTEGER NOT NULL DEFAULT 0');
+    expect(sql).not.toMatch(/DROP|DELETE|TRUNCATE/i);
   });
 });
