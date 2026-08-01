@@ -30,7 +30,9 @@ export async function middleware(request: NextRequest) {
 
   const extensionRequirement = extensionRequirementForPath(pathname);
   if (extensionRequirement) {
-    const token = request.nextUrl.searchParams.get("token") || "";
+    const token = extensionRequirement.bearer
+      ? bearerToken(request.headers.get("authorization"))
+      : request.nextUrl.searchParams.get("token") || "";
     const payload = await verifyToken(token);
     if (
       payload?.scope === extensionRequirement.scope &&
@@ -77,8 +79,16 @@ function extensionRequirementForPath(pathname: string) {
   if (/^\/api\/products\/[^/]+\/ml-competitors\/browser-refresh$/.test(pathname)) {
     return { scope: "extension_pricing_competitors" as const, competitorMode: "refresh" as const };
   }
+  if (/^\/api\/opportunities\/items\/[^/]+\/browser-capture$/.test(pathname)) {
+    return { scope: "extension_opportunity_research" as const, bearer: true as const };
+  }
   if (EXTENSION_PATHS.has(pathname)) return { scope: "extension" as const };
   return null;
+}
+
+function bearerToken(value: string | null) {
+  const match = /^Bearer ([^\s]+)$/.exec(value || "");
+  return match?.[1] || "";
 }
 
 export const config = {

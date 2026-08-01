@@ -2,6 +2,14 @@
 
 Extensao local para capturar conteudo de produtos para o app: a **secao de qualquer site** (produtos sem anuncio no Mercado Livre), os resultados de busca do ML para precificacao, e as descricoes de anuncios do ML para a curadoria.
 
+## Pesquisa publica de oportunidades (v2.2.0)
+
+O app abre de 3 a 5 consultas planejadas, uma por vez. A extensao registra apenas os cards visiveis na pagina (titulo, preco, posicao, permalink e selos observados), envia cada pagina ao callback confiavel e so entao abre a proxima consulta. O fluxo pode retomar apos um reload e e removido ao concluir, expirar ou falhar.
+
+Esta captura nao consulta JSON oculto nem APIs do Mercado Livre e nao declara vendas, demanda ou desempenho. Ausencia de selo aparece como informacao indeterminada quando a pagina nao permite observar o contrario. A revisao humana continua obrigatoria.
+
+O pacote baixado pelo app recebe uma unica origem confiavel baseada em `APP_BASE_URL`. O codigo-fonte cru permanece fechado para callbacks de oportunidade ate ser empacotado pelo app.
+
 > A partir da v2.0.0 a extensao roda em qualquer site (`http/https`), nao so no Mercado Livre. Em paginas comuns ela fica inerte: so aparece quando ha uma captura armada pelo app.
 
 > **v2.1.0 — Captura automatica (Shopee e Mercado Livre):** quando a captura esta armada e voce esta numa pagina de produto reconhecida, o painel "TRUTH CAPTURE" mostra o botao **"Capturar produto automatico"** (ou "...da Shopee"), que le titulo, preco, descricao, imagem e atributos sozinho — sem precisar selecionar o bloco na mao. Shopee usa a API interna (`/api/v4/item/get`) e traz tambem o numero de vendidos. Em site nao reconhecido (ou se o automatico falhar), continua o seletor manual "Selecionar secao".

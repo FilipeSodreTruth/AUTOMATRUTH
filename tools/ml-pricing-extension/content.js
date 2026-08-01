@@ -2,18 +2,40 @@
   const BATCH_KEY = "truthBatchState";
   const CAPTURE_KEY = "truthCaptureTarget";
   const COMPETITOR_ACTIVE_KEY = "truthMlCompetitorActiveFlow";
+  const OPPORTUNITY_ACTIVE_KEY = "truthOpportunityActiveFlow";
 
   init();
 
   async function init() {
     // Marcador para o app detectar que a extensao esta instalada (e a versao).
     try {
-      document.documentElement.setAttribute("data-truth-capture", "2.1.8");
+      document.documentElement.setAttribute("data-truth-capture", "2.2.0");
     } catch {
       // documentElement indisponivel: ignora
     }
 
     const params = readHashParams();
+
+    // Pesquisa publica complementar: o segredo e o plano chegam somente no
+    // fragmento, que e removido antes de qualquer leitura ou renderizacao.
+    const opportunityInit = params.get("tmOpportunityInit");
+    if (opportunityInit) {
+      history.replaceState(null, "", window.location.pathname + window.location.search);
+      try {
+        const target = JSON.parse(opportunityInit);
+        if (validOpportunityTarget(target)) {
+          const stateKey = `truthOpportunity:${target.flowId}`;
+          const stored = await chrome.storage.local.get(stateKey);
+          const saved = stored[stateKey];
+          const state = saved?.target?.flowId === target.flowId ? saved : { target, index: 0 };
+          await chrome.storage.local.set({ [stateKey]: state, [OPPORTUNITY_ACTIVE_KEY]: target.flowId });
+          runOpportunityCapture(stateKey, state);
+          return;
+        }
+      } catch {
+        // fragmento invalido: ja removido; nenhum segredo vai para a pagina
+      }
+    }
 
     // Atualizacao dos concorrentes ja escolhidos. O hash acompanha cada
     // permalink, enquanto a posicao da fila fica isolada pelo flowId.
@@ -73,6 +95,19 @@
           return;
         }
         await chrome.storage.local.remove(COMPETITOR_ACTIVE_KEY);
+      }
+
+      const activeOpportunity = await chrome.storage.local.get(OPPORTUNITY_ACTIVE_KEY);
+      const opportunityFlowId = activeOpportunity[OPPORTUNITY_ACTIVE_KEY];
+      if (typeof opportunityFlowId === "string" && opportunityFlowId) {
+        const stateKey = `truthOpportunity:${opportunityFlowId}`;
+        const stored = await chrome.storage.local.get(stateKey);
+        const state = stored[stateKey];
+        if (state?.target?.flowId === opportunityFlowId && validOpportunityTarget(state.target)) {
+          runOpportunityCapture(stateKey, state);
+          return;
+        }
+        await clearOpportunityState(stateKey);
       }
     }
 
@@ -143,6 +178,119 @@
   // ---------------------------------------------------------------------------
 
   const UI_ID = "truth-capture-ui";
+
+  async function runOpportunityCapture(stateKey, state) {
+    const target = state.target;
+    if (target.expiresAt <= Math.floor(Date.now() / 1000)) {
+      await clearOpportunityState(stateKey);
+      return;
+    }
+    const query = target.queries[state.index];
+    if (!query || query.index !== state.index || !onSearchPage()) {
+      await clearOpportunityState(stateKey);
+      return;
+    }
+    try {
+      const cards = collectResultCards()
+        .filter(isVisibleResultCard)
+        .map((card, index) => cardToOpportunity(card, index + 1))
+        .filter(Boolean)
+        .slice(0, 60);
+      const current = new URL(window.location.href);
+      current.search = "";
+      current.hash = "";
+      const result = await chrome.runtime.sendMessage({
+        type: "truth-opportunity-submit",
+        callbackUrl: target.callbackUrl,
+        token: target.token,
+        flowId: target.flowId,
+        itemId: target.itemId,
+        batchId: target.batchId,
+        projectId: target.projectId,
+        userId: target.userId,
+        queryIndex: query.index,
+        queryText: query.text,
+        sourceUrl: current.toString().replace(/\/$/, ""),
+        capturedAt: new Date().toISOString(),
+        cards
+      });
+      if (!result?.ok) throw new Error("capture_failed");
+
+      state.index += 1;
+      if (state.index >= target.queries.length) {
+        await clearOpportunityState(stateKey);
+        return;
+      }
+      await chrome.storage.local.set({ [stateKey]: state });
+      window.location.href = withOpportunityHash(searchUrlFor(target.queries[state.index].text), target);
+    } catch {
+      await clearOpportunityState(stateKey);
+      alert("Nao foi possivel registrar esta pagina de pesquisa. Inicie uma nova captura no app.");
+    }
+  }
+
+  function validOpportunityTarget(target) {
+    if (!target || typeof target !== "object" || !Array.isArray(target.queries)) return false;
+    if (
+      !safeOpportunityId(target.flowId) || !safeOpportunityId(target.itemId) ||
+      !safeOpportunityId(target.batchId) || !safeOpportunityId(target.projectId) ||
+      !safeOpportunityId(target.userId) || typeof target.token !== "string" ||
+      !target.token || /\s/.test(target.token) || typeof target.callbackUrl !== "string" ||
+      !Number.isInteger(target.expiresAt) || target.queries.length < 3 || target.queries.length > 5
+    ) return false;
+    return target.queries.every((query, index) =>
+      query && query.index === index && typeof query.text === "string" && query.text.length > 0 && query.text.length <= 200
+    );
+  }
+
+  function safeOpportunityId(value) {
+    return typeof value === "string" && /^[A-Za-z0-9_-]{1,191}$/.test(value);
+  }
+
+  async function clearOpportunityState(stateKey) {
+    await chrome.storage.local.remove(stateKey);
+    await chrome.storage.local.remove(OPPORTUNITY_ACTIVE_KEY);
+  }
+
+  function withOpportunityHash(baseUrl, target) {
+    const url = new URL(baseUrl);
+    url.hash = `tmOpportunityInit=${encodeURIComponent(JSON.stringify(target))}`;
+    return url.toString();
+  }
+
+  function isVisibleResultCard(card) {
+    if (card.hidden || card.getAttribute("aria-hidden") === "true") return false;
+    const rect = card.getBoundingClientRect();
+    if (!rect || rect.width <= 0 || rect.height <= 0) return false;
+    const style = window.getComputedStyle(card);
+    return style.display !== "none" && style.visibility !== "hidden" && style.opacity !== "0";
+  }
+
+  function cardToOpportunity(card, position) {
+    const link = card.querySelector('a[href*="MLB-"], a[href*="/p/"], a[href*="mercadolivre.com.br"]');
+    const permalink = link?.href || "";
+    const titleNode = card.querySelector(".poly-component__title, .ui-search-item__title, h2, h3") || link;
+    const title = cleanText(titleNode?.textContent || titleNode?.getAttribute("title") || "");
+    const rawText = cleanText(card.textContent || "").slice(0, 2000);
+    const id = parseMlItemId(permalink) || metadataItemId(card, link, null);
+    const price = parsePriceFromCard(card);
+    if (!id || !permalink || !title || typeof price !== "number" || price < 0) return null;
+    const sellerId = cleanText(card.getAttribute("data-seller-id") || link?.getAttribute("data-seller-id") || "");
+    const catalogListing = /^\/p(?:\/|$)/i.test(new URL(permalink).pathname);
+    return {
+      id,
+      permalink,
+      title: title.slice(0, 300),
+      price,
+      position,
+      sponsored: /\bpatrocinado\b/i.test(rawText) ? true : null,
+      catalogListing,
+      fullShipping: /\bfull\b/i.test(rawText) ? true : null,
+      freeShipping: /frete\s+gr[aá]tis/i.test(rawText) ? true : null,
+      sellerId: /^\d{1,30}$/.test(sellerId) ? sellerId : null,
+      rawText
+    };
+  }
 
   async function runMlCompetitorRefresh(stateKey, state) {
     if (!document.body) {

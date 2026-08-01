@@ -1,10 +1,15 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import vm from "node:vm";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 const contentSource = readFileSync(resolve(process.cwd(), "tools/ml-pricing-extension/content.js"), "utf8");
 const backgroundSource = readFileSync(resolve(process.cwd(), "tools/ml-pricing-extension/background.js"), "utf8");
+const configuredBackgroundSource = backgroundSource.replace(
+  "__TRUTH_OPPORTUNITY_TRUSTED_ORIGIN__",
+  "https://app.example"
+);
+const manifest = JSON.parse(readFileSync(resolve(process.cwd(), "tools/ml-pricing-extension/manifest.json"), "utf8"));
 
 class FakeElement {
   readonly attributes = new Map<string, string>();
@@ -18,6 +23,7 @@ class FakeElement {
   id = "";
   type = "";
   disabled = false;
+  hidden = false;
   href = "";
   currentSrc = "";
   src = "";
@@ -54,6 +60,10 @@ class FakeElement {
 
   querySelector(selector: string) {
     return this.selectors.get(selector) || null;
+  }
+
+  getBoundingClientRect() {
+    return { width: this.hidden ? 0 : 200, height: this.hidden ? 0 : 100, top: 0, left: 0 };
   }
 
   remove() {
@@ -100,6 +110,8 @@ function createContentHarness(options: {
   cards.forEach((card) => body.appendChild(card));
   const getCalls: string[] = [];
   const setCalls: Record<string, unknown>[] = [];
+  const removeCalls: string[] = [];
+  const replaceStateCalls: unknown[][] = [];
   const storage = { ...(options.storage || {}) };
   const observers: Array<{ callback: () => void; connected: boolean }> = [];
 
@@ -140,6 +152,7 @@ function createContentHarness(options: {
           Object.assign(storage, value);
         },
         remove: async (key: string) => {
+          removeCalls.push(key);
           delete storage[key];
         }
       }
@@ -167,7 +180,7 @@ function createContentHarness(options: {
     alert() {},
     chrome,
     document,
-    history: { replaceState() {} },
+    history: { replaceState: (...args: unknown[]) => { replaceStateCalls.push(args); } },
     window: {
       addEventListener() {},
       getComputedStyle: () => ({ position: "static" }),
@@ -185,6 +198,8 @@ function createContentHarness(options: {
     body,
     chrome,
     getCalls,
+    removeCalls,
+    replaceStateCalls,
     run: async () => {
       vm.runInNewContext(contentSource, context);
       await flush();
@@ -195,6 +210,220 @@ function createContentHarness(options: {
     triggerMutations: () => observers.filter((observer) => observer.connected).forEach((observer) => observer.callback())
   };
 }
+
+function opportunityTarget(flowId = "op-flow") {
+  return {
+    token: "opportunity-secret",
+    flowId,
+    itemId: "item-1",
+    batchId: "batch-1",
+    projectId: "p1",
+    userId: "u1",
+    callbackUrl: "https://app.example/api/opportunities/items/item-1/browser-capture",
+    expiresAt: Math.floor(Date.now() / 1000) + 300,
+    queries: [
+      { index: 0, text: "legging feminina" },
+      { index: 1, text: "legging suplex" },
+      { index: 2, text: "legging academia" }
+    ]
+  };
+}
+
+function opportunityHash(target: ReturnType<typeof opportunityTarget>) {
+  return `#tmOpportunityInit=${encodeURIComponent(JSON.stringify(target))}`;
+}
+
+describe("modo de pesquisa publica de oportunidades", () => {
+  it("remove o fragmento imediatamente, coleta somente cards visiveis e avanca apos sucesso", async () => {
+    const target = opportunityTarget();
+    const visible = createCard("https://produto.mercadolivre.com.br/MLB-123-legging").card;
+    const price = new FakeElement("span");
+    price.textContent = "R$ 129,90";
+    visible.selectors.set(".andes-money-amount, .price-tag, [class*='price']", price);
+    visible.textContent = "Patrocinado Legging feminina R$ 129,90 Frete gratis FULL";
+    const hidden = createCard("https://produto.mercadolivre.com.br/MLB-999-hidden").card;
+    hidden.hidden = true;
+    const messages: any[] = [];
+    const harness = createContentHarness({
+      hash: opportunityHash(target),
+      cards: [visible, hidden],
+      sendMessage: async (message) => {
+        messages.push(message);
+        return { ok: true, body: { captured: 1 } };
+      }
+    });
+
+    await harness.run();
+    await flush();
+
+    expect(harness.replaceStateCalls).toHaveLength(1);
+    expect(messages).toEqual([{
+      type: "truth-opportunity-submit",
+      callbackUrl: target.callbackUrl,
+      token: "opportunity-secret",
+      flowId: "op-flow",
+      itemId: "item-1",
+      batchId: "batch-1",
+      projectId: "p1",
+      userId: "u1",
+      queryIndex: 0,
+      queryText: "legging feminina",
+      sourceUrl: "https://lista.mercadolivre.com.br/busca",
+      capturedAt: expect.any(String),
+      cards: [expect.objectContaining({
+        id: "MLB123",
+        permalink: "https://produto.mercadolivre.com.br/MLB-123-legging",
+        title: "Concorrente",
+        price: 129.9,
+        position: 1,
+        sponsored: true,
+        fullShipping: true,
+        freeShipping: true,
+        sellerId: null,
+        rawText: visible.textContent
+      })]
+    }]);
+    expect(JSON.stringify(messages[0])).not.toMatch(/sales|sold_quantity|demand/i);
+    expect(harness.storage["truthOpportunity:op-flow"]).toEqual(expect.objectContaining({ index: 1 }));
+    expect(harness.window.location.href).toContain("https://lista.mercadolivre.com.br/legging-suplex#tmOpportunityInit=");
+  });
+
+  it("limpa o fluxo expirado sem enviar", async () => {
+    const target = { ...opportunityTarget("expired"), expiresAt: Math.floor(Date.now() / 1000) - 1 };
+    const messages: any[] = [];
+    const harness = createContentHarness({
+      hash: opportunityHash(target),
+      sendMessage: async (message) => { messages.push(message); return { ok: true }; }
+    });
+
+    await harness.run();
+
+    expect(messages).toEqual([]);
+    expect(harness.storage["truthOpportunity:expired"]).toBeUndefined();
+  });
+
+  it("nao usa JSON oculto para inventar o id de um card de catalogo", async () => {
+    const target = opportunityTarget("no-hidden-json");
+    const { card } = createCard("https://www.mercadolivre.com.br/p/MLB123456");
+    card.setAttribute("data-raw-data", JSON.stringify({ item_id: "MLB999" }));
+    const messages: any[] = [];
+    const harness = createContentHarness({
+      hash: opportunityHash(target),
+      cards: [card],
+      sendMessage: async (message) => {
+        messages.push(message);
+        return { ok: true, body: { captured: 0 } };
+      }
+    });
+
+    await harness.run();
+    await flush();
+
+    expect(messages).toHaveLength(1);
+    expect(messages[0].cards).toEqual([]);
+  });
+});
+
+describe("background da pesquisa publica de oportunidades", () => {
+  it("aceita somente origem e callback exatos e envia o token no header", async () => {
+    let listener: ((message: any, sender: unknown, sendResponse: (response: any) => void) => boolean) | undefined;
+    const fetchCalls: Array<{ url: string; init: RequestInit }> = [];
+    const responses: any[] = [];
+    vm.runInNewContext(configuredBackgroundSource, {
+      URL,
+      chrome: { runtime: { onMessage: { addListener: (registered: typeof listener) => { listener = registered; } } } },
+      fetch: async (url: string, init: RequestInit) => {
+        fetchCalls.push({ url, init });
+        return { ok: true, json: async () => ({ captured: 1 }) };
+      }
+    });
+    const submittedCard = {
+      id: "MLB123",
+      permalink: "https://produto.mercadolivre.com.br/MLB-123-legging",
+      title: "Legging feminina",
+      price: 129.9,
+      position: 1,
+      sponsored: false,
+      catalogListing: false,
+      fullShipping: true,
+      freeShipping: true,
+      sellerId: null,
+      rawText: "Legging feminina R$ 129,90"
+    };
+    const base = {
+      type: "truth-opportunity-submit",
+      callbackUrl: "https://app.example/api/opportunities/items/item-1/browser-capture",
+      token: "opportunity-secret",
+      flowId: "op-flow",
+      itemId: "item-1",
+      batchId: "batch-1",
+      projectId: "p1",
+      userId: "u1",
+      queryIndex: 0,
+      queryText: "legging feminina",
+      sourceUrl: "https://lista.mercadolivre.com.br/legging-feminina",
+      capturedAt: new Date().toISOString(),
+      cards: [submittedCard]
+    };
+
+    expect(listener!(base, null, (response) => responses.push(response))).toBe(true);
+    expect(listener!({ ...base, callbackUrl: "https://evil.example/api/opportunities/items/item-1/browser-capture" }, null, (response) => responses.push(response))).toBe(false);
+    expect(listener!({ ...base, callbackUrl: "https://app.example/api/opportunities/items/other/browser-capture" }, null, (response) => responses.push(response))).toBe(false);
+    expect(listener!({ ...base, cards: [{ ...submittedCard, sales: 10 }] }, null, (response) => responses.push(response))).toBe(false);
+    expect(listener!({ ...base, cards: [{ ...submittedCard, permalink: "https://evil.example/MLB-123" }] }, null, (response) => responses.push(response))).toBe(false);
+    await flush();
+
+    expect(fetchCalls).toEqual([{
+      url: base.callbackUrl,
+      init: expect.objectContaining({
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          authorization: "Bearer opportunity-secret"
+        },
+        body: JSON.stringify({
+          flowId: base.flowId,
+          itemId: base.itemId,
+          batchId: base.batchId,
+          projectId: base.projectId,
+          userId: base.userId,
+          queryIndex: base.queryIndex,
+          queryText: base.queryText,
+          sourceUrl: base.sourceUrl,
+          capturedAt: base.capturedAt,
+          cards: base.cards
+        })
+      })
+    }]);
+  });
+
+  it("raw source fechado nao encaminha callback de oportunidade", () => {
+    let listener: ((message: any, sender: unknown, sendResponse: (response: any) => void) => boolean) | undefined;
+    vm.runInNewContext(backgroundSource, {
+      URL,
+      chrome: { runtime: { onMessage: { addListener: (registered: typeof listener) => { listener = registered; } } } },
+      fetch: vi.fn()
+    });
+
+    expect(listener!({
+      type: "truth-opportunity-submit",
+      callbackUrl: "https://app.example/api/opportunities/items/item-1/browser-capture",
+      itemId: "item-1",
+      token: "secret"
+    }, null, () => {})).toBe(false);
+  });
+});
+
+it("declara a versao exata do modo de oportunidades", () => {
+  expect(contentSource).toContain("tmOpportunityInit");
+  expect(contentSource).toContain("truth-opportunity-submit");
+  expect(backgroundSource).toContain('message.type === "truth-opportunity-submit"');
+  expect(manifest.version).toBe("2.2.0");
+  expect(manifest.host_permissions).toEqual(expect.arrayContaining([
+    "http://localhost:3000/*",
+    "http://127.0.0.1:3000/*"
+  ]));
+});
 
 function competitorTarget(flowId = "flow-1") {
   return {
