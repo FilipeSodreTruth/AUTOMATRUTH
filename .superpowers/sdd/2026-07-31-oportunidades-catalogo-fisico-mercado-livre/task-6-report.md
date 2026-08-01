@@ -1,0 +1,104 @@
+# Task 6 Report — Official Mercado Livre evidence collector
+
+## Status
+
+Implemented an injected, MLB-only official evidence collector and immutable evidence snapshot
+store. The collector records category discovery and leaf validation, mixed highlights, resolvable
+PRODUCT/USER_PRODUCT details, ITEM rows without invented detail, and weekly trends. HTTP/auth/rate
+limit/schema/timeout/body-format failures remain explicit evidence availability states; partial
+results are retained and never converted to zero demand. The normalized contract and persistence
+boundary remove/reject forbidden sales-estimate fields and authentication material.
+
+## Official documentation verified on 2026-08-01
+
+- Category predictor and category detail:
+  https://developers.mercadolivre.com.br/pt_br/categorizacao-de-produtos
+  (updated 2025-12-29). Documents `GET /sites/{SITE_ID}/domain_discovery/search?q=...`, recommends
+  `limit=3`, says the first suggestion is highest probability, and documents
+  `GET /categories/{CATEGORY_ID}`. Examples send `Authorization: Bearer $ACCESS_TOKEN`.
+- Domain/category tree:
+  https://developers.mercadolivre.com.br/pt_br/categorias-e-publicacoes
+  (updated 2025-12-30). Confirms site/category identifiers and bearer-authenticated category reads.
+- Highlights:
+  https://developers.mercadolivre.com.br/pt_br/gerenciamento-perguntas-respostas/mais-vendidos-no-mercado-livre
+  (updated 2026-06-22). Documents `GET /highlights/{SITE_ID}/category/{CATEGORY_ID}`, up to 20 rows,
+  bearer auth, 401 without a valid token, and the mixed `ITEM | PRODUCT | USER_PRODUCT` contract.
+- Trends:
+  https://developers.mercadolivre.com.br/pt_br/relatorios-de-faturamento/tendencias
+  (updated 2025-05-27). Documents `GET /trends/{SITE_ID}/{CATEGORY_ID}`, bearer auth, weekly updates,
+  and 50 positions split as first 10 growing, next 20 desired, last 20 popular.
+- Catalog product detail:
+  https://developers.mercadolivre.com.br/buscador-de-produtos
+  (updated 2025-12-29). Documents bearer-authenticated `GET /products/{PRODUCT_ID}` and its product
+  detail fields.
+- User Products:
+  https://developers.mercadolivre.com.br/pt_br/envio-personalizado/user-products
+  (updated 2026-06-17). Defines User Product and references `GET /user-products/{USER_PRODUCT_ID}`
+  to obtain its family.
+
+### Endpoint/auth matrix
+
+| Adapter | Official endpoint | Auth used | Notes |
+| --- | --- | --- | --- |
+| Discovery/predictor | `/sites/MLB/domain_discovery/search?q=...&limit=3` | Bearer | At most five planned queries |
+| Leaf detail | `/categories/{MLB_CATEGORY_ID}` | Bearer | Rejects cross-site, path mismatch, and provided non-empty children |
+| Highlights | `/highlights/MLB/category/{MLB_CATEGORY_ID}` | Bearer | At most 20 mixed rows |
+| Trends | `/trends/MLB/{MLB_CATEGORY_ID}` | Bearer | At most 50; explicit rank/index wins over array order |
+| Product detail | `/products/{PRODUCT_ID}` | Bearer | Only PRODUCT highlight rows |
+| User Product detail | `/user-products/{USER_PRODUCT_ID}` | Bearer | Only USER_PRODUCT rows; unavailable detail preserves highlight |
+
+No endpoint/type contradiction with the brief was found. One documentation nuance: the current User
+Products FAQ names the GET resource but does not repeat a curl/auth example on that page. The adapter
+uses the existing authenticated `meliFetch` convention (`auth: true`) consistently with the other
+official evidence endpoints. No credentialed or mutating live call was made.
+
+## TDD evidence
+
+1. Initial RED:
+   `npx vitest run tests/opportunity-ml-official.test.ts` — exit 1; suite could not resolve the two
+   missing Task 6 modules, exactly the intended missing-feature failure.
+2. First implementation run — 7/9 passed; two failures correctly exposed an evidence-key validator
+   that rejected uppercase official MLB identifiers. Minimal validator fix produced 9/9 plus clean
+   typecheck.
+3. Self-review RED — 5 failed / 9 passed after adding malformed-success trends and direct forbidden
+   sales-field persistence cases. Minimal fixes marked schema drift and rejected forbidden fields.
+4. Cross-item identity RED:
+   `npx vitest run tests/opportunity-ml-official.test.ts -t "nao colapsa"` — exit 1; identical payload
+   for item 2 incorrectly reused item 1's ID. The canonical identity now includes item/query linkage.
+5. Required focused GREEN:
+   `npx vitest run tests/opportunity-ml-official.test.ts tests/ranking-opportunity-route.test.ts && npx tsc --noEmit && git diff --check`
+   — exit 0; 2 files, 16/16 tests, typecheck and diff check clean.
+6. Full suite once after final fixes: `npm test` — exit 0; 108 files and 1074/1074 tests passed.
+
+## Files
+
+- `lib/opportunities/ml-official.ts` — explicit bounded endpoint adapters, validation, normalization,
+  freshness and availability metadata.
+- `lib/opportunities/evidence-store.ts` — canonical JSON, credential/sales-field rejection, official
+  URL/key/source validation, SHA-256 identity and atomic no-update upsert.
+- `tests/opportunity-ml-official.test.ts` — official fixtures and success, partial failure, schema
+  drift, bounds, timeout, rank mapping, safety and immutability/idempotency coverage.
+
+## Self-review
+
+- Only MLB category IDs and a matching leaf path are accepted when official fields are present;
+  divergent predictors remain `ambiguous` and stop dependent calls.
+- Every provider record carries source endpoint/URL, capture time, stale time, refresh policy,
+  availability, status and a bounded scrubbed raw payload. Trends use exactly 0–9/10–29/30–49 and
+  expire seven days after capture; other evidence declares `next_run` refresh.
+- Success bodies are recursively stripped of credentials and forbidden sales fields. Error bodies
+  expose only safe provider error identifiers, never provider messages or HTML. Persistence rejects
+  credentials/auth headers and forbidden sales fields even if called outside the collector.
+- Fan-out is capped at five predictor calls, twenty highlights/details, fifty trends and four
+  concurrent detail calls. Calls have a bounded wait and parsed bodies have a 512 KiB default cap.
+- Persistence hashes canonical source/key/item/query/URL/payload identity. Exact retries preserve the
+  first immutable row; changed payload or a different item/query creates a new row; `update` is empty.
+
+## Concerns
+
+- The injected `meliFetch` contract returns an already parsed body, so the collector enforces its
+  byte cap after parsing and its timeout bounds the collector wait but cannot abort an underlying
+  legacy `meliFetch` request. Transport retries/concurrency/auth remain owned by the existing
+  `meli-client`; changing that legacy behavior was outside Task 6.
+- USER_PRODUCT detail availability can depend on technical-account access. A 403/404 is recorded on
+  that detail while the official highlight row remains usable and auditable.
