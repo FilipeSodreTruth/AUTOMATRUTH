@@ -1,0 +1,114 @@
+# Task 7 Report — Resumable study runner
+
+## Outcome
+
+Implemented a one-item-per-POST official-study runner with strict route/scoping validation,
+precondition checks before mutation, a recoverable database-backed lease, generation fencing,
+immutable official-evidence persistence, resumable provider calls, partial 429 handling and batch
+snapshot lifecycle updates. Official completion stops at `review` with public capture explicitly
+`pending`; it does not produce demand, sales or recommendation fields.
+
+## State table
+
+| Starting state | Condition | Network | Durable result | HTTP |
+| --- | --- | --- | --- | --- |
+| any pre-official | photo/profile/evidence/query prerequisite missing | none | no mutation | 409 + safe actionable code |
+| `pending`, `error`, `retryable` | claim wins | official calls not already durable in snapshot | `running` during execution | continues |
+| `running` | lease newer than fixed 15-minute cutoff | none | unchanged | 409 `already_running` + retry seconds |
+| stale `running` | claim wins next persisted generation | only incomplete/non-durable calls | `running` under new fence | continues |
+| `running` | returned evidence contains 429/timeout/provider/network transient | as needed | evidence + per-query progress, item `retryable`, batch `partial` | 429 bounded `retryAfterSeconds` |
+| `running` | category/auth/schema result is fatal or inconclusive | as needed | evidence, item `review`, no demand/conclusion | 200 |
+| `running` | official result is complete | as needed | evidence, item `review`, public `pending` | 200 |
+| `review`, `completed` | exact retry | none | unchanged | 200 idempotent |
+| any claimed run | lease tuple changed before durable result | none after detection | late result rejected | 409 |
+
+## Concurrency, lease and resumability design
+
+- Scope is enforced in the Prisma lookup and again in the conditional claim: exact batch ID,
+  current project, creator user, and `catalog_opportunity` study type.
+- The claim uses a conditional `SourcingItem.updateMany` inside a short transaction. It accepts
+  retryable starting states or a `running` state whose query timestamps are all older than the
+  fixed 15-minute cutoff. It never keeps a transaction or row lock open across ML calls.
+- Before the claim mutation, confirmed photo/profile evidences and the exact ordered 3–5 query plan
+  are re-read in the same transaction to close the preflight/claim race.
+- The first research query is the persisted lease anchor. A claim increments its `attempt` as a
+  generation and records `startedAt`; `(attempt, startedAt)` is the fencing tuple. Every real
+  provider call heartbeats `startedAt`, and non-anchor research-query calls increment their own
+  attempt exactly once at the outbound-call boundary.
+- Heartbeats are serialized locally so the collector may still make its supported concurrent
+  detail calls without racing the mutable lease token.
+- Finalization first performs a conditional no-op item update whose relation filter requires the
+  exact persisted fencing tuple. This acquires the item row lock for the evidence/final-state
+  transaction. A reclaimed generation therefore rejects a late predecessor before its first
+  evidence write. The final state update repeats the same fence.
+- Returned evidence records are persisted through `persistEvidenceSnapshot`, with category
+  discovery evidence mapped to the corresponding ordered query ID and shared category/ranking/
+  trends/detail evidence retaining `queryId=null`.
+- The immutable payload is the complete sanitized `OfficialEvidenceRecord`, not an analysis-only
+  summary. Durable terminal records are reconstructed as a same-snapshot fetch cache, so completed
+  query/end-point calls are not repeated. Transient records are deliberately not cached.
+- `snapshotStartedAt` is set only when null. `snapshotCompletedAt` is set only when every sampled
+  item is in `review`/`completed`; any retryable item keeps the batch explicitly `partial`.
+
+## TDD evidence
+
+1. Initial RED: `npx vitest run tests/opportunity-run-route.test.ts` — exit 1 because
+   `@/lib/opportunities/run-item` did not exist.
+2. First GREEN cycle: focused suite reached 15/15 after the minimal runner/route implementation.
+3. Fencing RED: focused suite 15 passed / 1 failed because
+   `createPrismaRunItemRepository` and persisted generation fencing were absent. GREEN added the
+   claim generation and `(attempt, startedAt)` checks: 16/16.
+4. Claim race RED: focused suite 18 passed / 1 failed because confirmed evidences were not re-read
+   inside the claim. GREEN added same-transaction prerequisite/query revalidation: 19/19.
+5. Atomic late-result RED: focused suite 18 passed / 1 failed because the old lease was checked by
+   a read rather than a locking conditional write. GREEN moved the fence before persistence and
+   repeated it on transition: 19/19.
+6. Review ID-regression RED: focused suite 18 passed / 2 failed after assertions distinguished the
+   item ID from the anchor-query ID in heartbeat and final fencing. Correcting both predicates made
+   the focused runner suite 20/20.
+7. Batch-reopen RED: focused suite 20 passed / 1 failed because a newly claimed item did not clear
+   an older completion timestamp. GREEN reopens batch status/completion while preserving the
+   existing `snapshotStartedAt`.
+8. Profile-evidence integrity review added a regression for a historical confirmation payload;
+   the runner now requires the persisted confirmed profile/query plan and, when visual observations
+   exist, its photo hash to match the latest immutable crop.
+9. Additional behavior coverage verifies exact body/admin scope, no mutation/network on missing
+   prerequisites, active-lease refusal, review idempotency, same-snapshot cache reuse, query/evidence
+   identity, bounded provider retry hints, partial persistence and ambiguous-category review.
+
+## Verification
+
+- `npx vitest run tests/opportunity-run-route.test.ts tests/opportunity-study-route.test.ts && npx tsc --noEmit`
+  — exit 0; 44/44 tests passed and typecheck clean.
+- `npm test` — exit 0; 109/109 test files and 1131/1131 tests passed.
+- Expected existing stderr from fail-safe pricing tests remained present; no Task 7 failure or new
+  warning was emitted.
+
+## Files
+
+- `lib/opportunities/run-item.ts`
+- `app/api/opportunities/studies/[id]/run/route.ts`
+- `tests/opportunity-run-route.test.ts`
+- `.superpowers/sdd/2026-07-31-oportunidades-catalogo-fisico-mercado-livre/task-7-report.md`
+
+## Self-review
+
+- No raw SQL, schema migration, long network transaction, public evidence URL, provider body,
+  credential, `sold_quantity`, demand estimate or final recommendation was introduced.
+- 401/403/404/schema/category ambiguity are review/inconclusive outcomes; 429, timeout, 5xx and
+  network-unavailable results are retryable without erasing earlier evidence.
+- The real route adapter passes the collector-required abort signal and response-byte ceiling to
+  `meliFetch`; missing/failed ML authorization is normalized to a safe 401 evidence response.
+- Mutation check: removing exact body keys, ownership scope, claim predicate, lease attempt/time,
+  pre-persistence fence, evidence/query mapping, transient classification or review idempotency is
+  covered by a behavioral test.
+
+## Remaining concerns
+
+- `attempt` on the anchor row doubles as the runner-generation fence because the existing schema
+  has no dedicated lease-generation column. This is intentional and documented; all other query
+  attempts increment only at an actual outbound discovery boundary. The exact timestamp plus
+  generation tuple prevents ABA reuse and late writes.
+- The 15-minute lease is deliberately conservative. A provider call lasting beyond it may be
+  duplicated by a recovery caller, but the old generation cannot persist evidence or state after
+  the reclaim.
