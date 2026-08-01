@@ -375,6 +375,18 @@ function validOfficialPermalink(value: unknown): string | null {
   }
 }
 
+function hasMeaningfulAttribute(value: unknown): boolean {
+  if (!Array.isArray(value)) return false;
+  return value.some((attribute) => {
+    if (!isRecord(attribute)) return false;
+    return ["id", "name", "value", "value_id", "value_name"].some((field) => {
+      const candidate = attribute[field];
+      return cleanString(candidate, 300) !== null ||
+        (typeof candidate === "number" && Number.isFinite(candidate));
+    });
+  });
+}
+
 function normalizeProductDetail(
   evidence: OfficialEvidenceRecord,
   expectedId: string,
@@ -391,7 +403,7 @@ function normalizeProductDetail(
   const name = cleanString(body.name, 300);
   const familyName = cleanString(body.family_name, 300);
   const domainId = cleanString(body.domain_id, 160);
-  if (!name && !familyName && !domainId && !Array.isArray(body.attributes)) {
+  if (!name && !familyName && !domainId && !hasMeaningfulAttribute(body.attributes)) {
     return { detail: null, diagnostics: ["detail:missing_semantic_fields"] };
   }
   return {
@@ -441,7 +453,7 @@ function normalizeHighlights(evidence: OfficialEvidenceRecord): {
       diagnostics.push(`content[${index}]:${type === "PRODUCT" ? "invalid_product_id" : type === "USER_PRODUCT" ? "invalid_user_product_id" : "invalid_item_id"}`);
       continue;
     }
-    if (!Number.isInteger(position) || (position as number) < 1) {
+    if (!Number.isInteger(position) || (position as number) < 1 || (position as number) > MAX_HIGHLIGHTS) {
       diagnostics.push(`content[${index}]:invalid_position`);
       continue;
     }

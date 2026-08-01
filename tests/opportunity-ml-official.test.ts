@@ -8,6 +8,22 @@ import {
 import { persistEvidenceSnapshot } from "@/lib/opportunities/evidence-store";
 import { meliFetch } from "@/lib/meli-client";
 
+const prismaMocks = vi.hoisted(() => ({
+  mlCredentialFindUnique: vi.fn(),
+  mlCredentialUpsert: vi.fn().mockResolvedValue({}),
+  webhookLogCreate: vi.fn().mockResolvedValue({})
+}));
+
+vi.mock("@/lib/prisma", () => ({
+  prisma: {
+    mlCredential: {
+      findUnique: prismaMocks.mlCredentialFindUnique,
+      upsert: prismaMocks.mlCredentialUpsert
+    },
+    webhookLog: { create: prismaMocks.webhookLogCreate }
+  }
+}));
+
 const capturedAt = "2026-08-01T12:00:00.000Z";
 const profile: ApparelOpportunityProfile = {
   productCode: "6385",
@@ -29,6 +45,8 @@ type MlReply = Awaited<ReturnType<MlEvidenceFetch>>;
 
 afterEach(() => {
   vi.unstubAllGlobals();
+  vi.unstubAllEnvs();
+  vi.clearAllMocks();
 });
 
 function categoryDiscovery() {
@@ -85,7 +103,11 @@ function successFake(overrides: Record<string, MlReply> = {}) {
           apiKey: "collector-secret",
           id_token: "collector-secret",
           clientAssertion: "collector-secret",
-          request: { headers: { Authorization: "Bearer collector-secret" } }
+          oauth_token: "collector-secret",
+          bearer_token: "collector-secret",
+          session_token: "collector-secret",
+          request: { headers: { Authorization: "Bearer collector-secret", "X-Auth-Token": "collector-secret" } },
+          query: { key: "category-query-key" }
         }
       }
     },
@@ -341,6 +363,81 @@ describe("collectOfficialEvidence", () => {
         expect.objectContaining({ availability: "schema_drift", diagnostics: ["detail:missing_semantic_fields"] })
       ])
     );
+  });
+
+  it("nao trata arrays de atributos vazios ou sem conteudo como detalhe semantico", async () => {
+    const { fetchMl } = successFake({
+      "/products/MLB1001": { ok: true, status: 200, body: { id: "MLB1001", attributes: [] } },
+      "/user-products/MLBU123": { ok: true, status: 200, body: { id: "MLBU123", attributes: [{}] } }
+    });
+
+    const result = await collectOfficialEvidence({ profile, queries: queries.slice(0, 1), fetchMl, capturedAt });
+
+    expect(result.highlights.slice(0, 2).map((entry) => entry.detailAvailability)).toEqual([
+      "schema_drift",
+      "schema_drift"
+    ]);
+    expect(result.evidence.filter((entry) => entry.kind.endsWith("product_detail"))).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ diagnostics: ["detail:missing_semantic_fields"] })
+      ])
+    );
+  });
+
+  it("aceita atributo semantico validado e campos de detalhe realmente retidos", async () => {
+    const { fetchMl } = successFake({
+      "/products/MLB1001": {
+        ok: true,
+        status: 200,
+        body: { id: "MLB1001", attributes: [{ id: "COLOR", value_name: "Preto" }] }
+      },
+      "/user-products/MLBU123": {
+        ok: true,
+        status: 200,
+        body: { id: "MLBU123", family_name: "Legging fitness" }
+      }
+    });
+
+    const result = await collectOfficialEvidence({ profile, queries: queries.slice(0, 1), fetchMl, capturedAt });
+
+    expect(result.highlights.slice(0, 2).map((entry) => entry.detailAvailability)).toEqual([
+      "available",
+      "available"
+    ]);
+    expect(result.highlights[1].detail?.familyName).toBe("Legging fitness");
+  });
+
+  it("aceita somente posicoes oficiais de highlight entre 1 e 20", async () => {
+    const { fetchMl } = successFake({
+      "/highlights/MLB/category/MLB123": {
+        ok: true,
+        status: 200,
+        body: {
+          content: [
+            { id: "MLB3000", position: 0, type: "ITEM" },
+            { id: "MLB3001", position: 1, type: "ITEM" },
+            { id: "MLB3020", position: 20, type: "ITEM" },
+            { id: "MLB3021", position: 21, type: "ITEM" },
+            { id: "MLB3999", position: 999_999, type: "ITEM" }
+          ]
+        }
+      }
+    });
+
+    const result = await collectOfficialEvidence({ profile, queries: queries.slice(0, 1), fetchMl, capturedAt });
+
+    expect(result.highlights.map(({ id, position }) => ({ id, position }))).toEqual([
+      { id: "MLB3001", position: 1 },
+      { id: "MLB3020", position: 20 }
+    ]);
+    expect(result.evidence.find((entry) => entry.kind === "highlights")).toMatchObject({
+      availability: "partial",
+      diagnostics: expect.arrayContaining([
+        "content[0]:invalid_position",
+        "content[3]:invalid_position",
+        "content[4]:invalid_position"
+      ])
+    });
   });
 
   it("preserva highlights parciais e representa 403, 404 e 429 como indisponibilidade, nunca zero", async () => {
@@ -612,7 +709,13 @@ describe("persistEvidenceSnapshot", () => {
     ["generic secret", { nested: { secret: "secret" } }],
     ["generic key", { nested: { key: "secret" } }],
     ["nested auth headers", { request: { headers: { "Proxy-Authorization": "Bearer secret" } } }],
-    ["prefixed API key header", { request: { headers: { "X-API-Key": "secret" } } }]
+    ["prefixed API key header", { request: { headers: { "X-API-Key": "secret" } } }],
+    ["X-Auth-Token header", { request: { headers: { "X-Auth-Token": "secret" } } }],
+    ["OAuth token", { nested: { oauth_token: "secret" } }],
+    ["bearer token", { nested: { bearer_token: "secret" } }],
+    ["session token", { nested: { session_token: "secret" } }],
+    ["auth token", { nested: { auth_token: "secret" } }],
+    ["authentication container", { request: { authentication: { scheme: "Bearer", value: "secret" } } }]
   ])("recusa variante de credencial %s em persistencia direta", async (_label, rawPayload) => {
     const { tx, rows } = memoryTx();
     await expect(persistEvidenceSnapshot(tx, {
@@ -633,7 +736,13 @@ describe("persistEvidenceSnapshot", () => {
       source: "ml_official",
       evidenceKey: "ml:product:MLB123",
       url: "https://api.mercadolibre.com/products/MLB123",
-      rawPayload: { evidenceKey: "ml:source:1", contentHash: "abc", keyboardLayout: "ABNT2" },
+      rawPayload: {
+        evidenceKey: "ml:source:1",
+        contentHash: "abc",
+        keyboardLayout: "ABNT2",
+        query: { key: "category-query-key" },
+        category: { key: "leggings" }
+      },
       capturedAt
     })).resolves.toBe("evidence-1");
     expect(rows).toHaveLength(1);
@@ -705,5 +814,90 @@ describe("meliFetch bounded response adapter", () => {
     });
 
     expect(result).toMatchObject({ ok: false, status: 200, errorType: "body_too_large" });
+  });
+
+  it("aborta backoff de rede sem iniciar nova tentativa", async () => {
+    const controller = new AbortController();
+    const fetchSpy = vi.fn().mockRejectedValue(new Error("network down"));
+    vi.stubGlobal("fetch", fetchSpy);
+
+    const pending = meliFetch("/categories/MLB123", {
+      auth: false,
+      signal: controller.signal,
+      maxResponseBytes: 1_000
+    });
+    await vi.waitFor(() => expect(fetchSpy).toHaveBeenCalledTimes(1));
+    controller.abort();
+
+    await expect(pending).resolves.toMatchObject({ ok: false, status: 0, errorType: "aborted" });
+    expect(fetchSpy).toHaveBeenCalledTimes(1);
+  });
+
+  it("aborta Retry-After, libera slot e deixa chamada enfileirada prosseguir", async () => {
+    const firstController = new AbortController();
+    const secondController = new AbortController();
+    const fetchSpy = vi.fn(async (url: string) => {
+      if (url.includes("queued")) {
+        return new Response("{}", {
+          status: 200,
+          headers: { "content-type": "application/json", "content-length": "2" }
+        });
+      }
+      return new Response('{"error":"rate_limited"}', {
+        status: 429,
+        headers: { "content-type": "application/json", "retry-after": "3600" }
+      });
+    });
+    vi.stubGlobal("fetch", fetchSpy);
+
+    const first = meliFetch("/retry-first", { auth: false, signal: firstController.signal });
+    const second = meliFetch("/retry-second", { auth: false, signal: secondController.signal });
+    await vi.waitFor(() => expect(fetchSpy).toHaveBeenCalledTimes(2));
+    const queued = meliFetch("/queued", { auth: false, maxResponseBytes: 1 });
+    expect(fetchSpy).toHaveBeenCalledTimes(2);
+
+    firstController.abort();
+
+    await expect(first).resolves.toMatchObject({ ok: false, errorType: "aborted" });
+    await expect(queued).resolves.toMatchObject({ status: 200, errorType: "body_too_large" });
+    expect(fetchSpy.mock.calls.some(([url]) => String(url).includes("queued"))).toBe(true);
+    secondController.abort();
+    await expect(second).resolves.toMatchObject({ ok: false, errorType: "aborted" });
+  });
+
+  it("libera a chamada ao abortar enquanto aguarda refresh do token", async () => {
+    vi.stubEnv("ML_CLIENT_ID", "test-client");
+    vi.stubEnv("ML_CLIENT_SECRET", "test-secret");
+    let resolveRefresh!: (response: Response) => void;
+    const refreshResponse = new Promise<Response>((resolve) => {
+      resolveRefresh = resolve;
+    });
+    prismaMocks.mlCredentialFindUnique.mockResolvedValueOnce({
+      accessToken: "expired-access",
+      refreshToken: "single-use-refresh",
+      expiresAt: new Date(0)
+    });
+    const fetchSpy = vi.fn().mockReturnValue(refreshResponse);
+    vi.stubGlobal("fetch", fetchSpy);
+    const controller = new AbortController();
+
+    const pending = meliFetch("/categories/MLB123", {
+      signal: controller.signal,
+      maxResponseBytes: 1_000
+    });
+    await vi.waitFor(() => expect(fetchSpy).toHaveBeenCalledTimes(1));
+    expect(String(fetchSpy.mock.calls[0][0])).toContain("/oauth/token");
+    controller.abort();
+
+    await expect(pending).resolves.toMatchObject({ ok: false, status: 0, errorType: "aborted" });
+    expect(fetchSpy).toHaveBeenCalledTimes(1);
+
+    resolveRefresh(new Response(JSON.stringify({
+      access_token: "new-access",
+      refresh_token: "new-refresh",
+      expires_in: 21600
+    }), { status: 200, headers: { "content-type": "application/json" } }));
+    await vi.waitFor(() => expect(prismaMocks.mlCredentialUpsert).toHaveBeenCalledTimes(1));
+    expect(fetchSpy).toHaveBeenCalledTimes(1);
   });
 });

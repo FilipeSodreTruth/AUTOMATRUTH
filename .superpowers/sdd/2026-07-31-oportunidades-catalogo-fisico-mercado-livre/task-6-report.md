@@ -79,7 +79,10 @@ official evidence endpoints. No credentialed or mutating live call was made.
 - `tests/opportunity-ml-official.test.ts` — official fixtures and success, partial failure, schema
   drift, bounds, timeout, rank mapping, safety and immutability/idempotency coverage.
 
-## Self-review
+## Initial self-review (historical; superseded where review-fix sections differ)
+
+This section records the state of the initial Task 6 commit. The review-fix sections below are the
+authoritative current behavior.
 
 - Only MLB category IDs and a matching leaf path are accepted when official fields are present;
   divergent predictors remain `ambiguous` and stop dependent calls.
@@ -94,7 +97,10 @@ official evidence endpoints. No credentialed or mutating live call was made.
 - Persistence hashes canonical source/key/item/query/URL/payload identity. Exact retries preserve the
   first immutable row; changed payload or a different item/query creates a new row; `update` is empty.
 
-## Concerns
+## Initial concerns (historical; resolved/superseded by review round 1)
+
+The transport limitation below described the initial `7092d88` implementation and no longer
+applies to the current adapter. The USER_PRODUCT access caveat remains applicable.
 
 - The injected `meliFetch` contract returns an already parsed body, so the collector enforces its
   byte cap after parsing and its timeout bounds the collector wait but cannot abort an underlying
@@ -104,6 +110,9 @@ official evidence endpoints. No credentialed or mutating live call was made.
   that detail while the official highlight row remains usable and auditable.
 
 ## Official review fix — round 1/5
+
+Historical review record: round 2 below supersedes the round-1 claims about semantic attributes,
+credential-alias completeness and abortable retry waits.
 
 ### Findings addressed
 
@@ -149,3 +158,47 @@ official evidence endpoints. No credentialed or mutating live call was made.
 - PRODUCT and USER_PRODUCT semantic detail fields remain deliberately minimal and fail closed.
   Provider access failures still preserve the independently valid highlight row and its explicit
   detail availability.
+
+## Official review fix — round 2/5
+
+### Findings addressed
+
+- PRODUCT and USER_PRODUCT detail now accepts `attributes` as semantic evidence only when at least
+  one attribute object contains a meaningful `id`, `name`, `value`, `value_id` or `value_name`.
+  Empty arrays and arrays of empty objects are `schema_drift`; retained name/family/domain fields
+  and validated non-empty attributes remain available.
+- Highlight positions are restricted to the documented 1–20 range. Values 0, 21 and arbitrarily
+  large positions produce indexed `invalid_position` diagnostics while positions 1 and 20 remain.
+- Credential safety is path-aware. Common auth aliases (`X-Auth-Token`, `oauth_token`,
+  `bearer_token`, `session_token`, `auth_token`), proxy authorization and non-empty authentication
+  containers are rejected/scrubbed. Legitimate `evidenceKey`, `contentHash`, and `key` fields inside
+  category/query domain objects are preserved.
+- All network-error backoff and `Retry-After` waits are abortable and clear their timers. Signal
+  checks cover queue acquisition, token lookup/refresh waiting, retries, response reads and audit
+  waiting. An aborted retry releases its global concurrency slot immediately and does not start the
+  next provider attempt; a canceled caller waiting on the single-flight refresh also releases its
+  slot and never starts its data request.
+
+### Review TDD and verification evidence
+
+1. Round-2 RED: `npx vitest run tests/opportunity-ml-official.test.ts --testTimeout=1500` — exit 1;
+   11 failed / 38 passed. Failures reproduced both malformed attribute cases, out-of-range
+   positions, six credential aliases/containers, the false positive for legitimate query/category
+   keys, a second fetch after aborting backoff, and a timed-out Retry-After queue.
+2. Item-level GREEN runs: semantic/position 3/3; collector/credential path safety 8/8; retry,
+   Retry-After queue release and token-refresh waiting 3/3.
+3. Focused GREEN: `npx vitest run tests/opportunity-ml-official.test.ts --testTimeout=3000` — exit 0;
+   50/50 passed.
+4. Typecheck: `npx tsc --noEmit --pretty false` — exit 0.
+5. Relevant Mercado Livre/opportunity regressions: nine test files covering pricing integration,
+   category/pricing consumers, opportunity study/storage and ranking — exit 0; 126/126 passed.
+6. Full regression: `npm test -- --run` — exit 0; 108/108 test files and 1109/1109 tests passed.
+
+### Remaining concerns
+
+- OAuth refresh remains intentionally single-flight because the Mercado Livre refresh token is
+  single-use. An individual canceled consumer stops waiting and releases its ML concurrency slot;
+  the shared refresh operation is allowed to finish for other/current consumers instead of being
+  canceled out from under them.
+- The collector still records provider 403/404 detail availability without discarding an otherwise
+  valid official highlight row.
