@@ -1,4 +1,10 @@
 import { createHash } from "node:crypto";
+import {
+  assertNoSensitiveFields,
+  isForbiddenSalesField,
+  isSensitiveCredentialField,
+  normalizeEvidenceFieldKey
+} from "./evidence-safety";
 
 const MAX_PAYLOAD_BYTES = 512 * 1024;
 const EVIDENCE_KEY = /^ml:[a-z0-9][a-z0-9:_-]{0,159}$/i;
@@ -10,27 +16,6 @@ const ALLOWED_PATHS = [
   /^\/products\/MLB[A-Z0-9_-]+$/,
   /^\/user-products\/MLBU[A-Z0-9_-]+$/
 ];
-const SENSITIVE_KEYS = new Set([
-  "authorization",
-  "proxy_authorization",
-  "headers",
-  "access_token",
-  "refresh_token",
-  "client_secret",
-  "password",
-  "cookie",
-  "set_cookie"
-]);
-const FORBIDDEN_SALES_KEYS = new Set([
-  "sold_quantity",
-  "soldquantity",
-  "monthly_sales",
-  "monthlysales",
-  "sales_estimate",
-  "salesestimate",
-  "sales_estimates",
-  "salesestimates"
-]);
 
 export type EvidenceSnapshotInput = {
   batchId: string;
@@ -61,10 +46,6 @@ type EvidenceTransaction = {
   };
 };
 
-function canonicalKey(key: string): string {
-  return key.replace(/([a-z])([A-Z])/g, "$1_$2").replace(/[-\s]+/g, "_").toLowerCase();
-}
-
 function canonicalValue(value: unknown, seen = new WeakSet<object>()): unknown {
   if (value === null || typeof value === "string" || typeof value === "boolean") return value;
   if (typeof value === "number") {
@@ -81,11 +62,7 @@ function canonicalValue(value: unknown, seen = new WeakSet<object>()): unknown {
   }
   const output: Record<string, unknown> = {};
   for (const key of Object.keys(value).sort()) {
-    const normalizedKey = canonicalKey(key);
-    if (SENSITIVE_KEYS.has(normalizedKey)) {
-      throw new Error("Payload de evidencia contem credencial ou header de autenticacao.");
-    }
-    if (FORBIDDEN_SALES_KEYS.has(normalizedKey)) {
+    if (isForbiddenSalesField(key)) {
       throw new Error("Payload de evidencia contem metrica de venda proibida.");
     }
     output[key] = canonicalValue((value as Record<string, unknown>)[key], seen);
@@ -127,7 +104,8 @@ function officialApiUrl(raw: string | null | undefined): string | null {
     throw new Error("URL de evidencia invalida.");
   }
   const hasSensitiveQuery = [...url.searchParams.keys()].some((key) =>
-    SENSITIVE_KEYS.has(canonicalKey(key)) || canonicalKey(key).includes("token")
+    isSensitiveCredentialField(key, url.searchParams.get(key)) ||
+    /(?:token|secret|password|authorization|api_key)/.test(normalizeEvidenceFieldKey(key))
   );
   const allowedPath = ALLOWED_PATHS.some((pattern) => pattern.test(url.pathname));
   if (url.protocol !== "https:") throw new Error("URL de evidencia invalida.");
@@ -144,6 +122,7 @@ export async function persistEvidenceSnapshot(
   evidence: EvidenceSnapshotInput
 ): Promise<string> {
   if (evidence.source !== "ml_official") throw new Error("Fonte de evidencia invalida.");
+  assertNoSensitiveFields(evidence.rawPayload);
   const batchId = requiredId(evidence.batchId, "Batch");
   const itemId = optionalId(evidence.itemId, "Item");
   const queryId = optionalId(evidence.queryId, "Query");

@@ -102,3 +102,50 @@ official evidence endpoints. No credentialed or mutating live call was made.
   `meli-client`; changing that legacy behavior was outside Task 6.
 - USER_PRODUCT detail availability can depend on technical-account access. A 403/404 is recorded on
   that detail while the official highlight row remains usable and auditable.
+
+## Official review fix — round 1/5
+
+### Findings addressed
+
+- Category confirmation now requires both official leaf fields. Missing or malformed
+  `path_from_root` / `children_categories` is `schema_drift`; a mismatched terminal path or any
+  child is `invalid_category`. Dependent calls stop in either case.
+- Successful nested payloads are semantically validated. Type-specific highlight IDs, positions,
+  trend URLs/ranks/keywords and detail IDs/meaningful fields are checked. Mixed arrays retain valid
+  rows as `partial` with indexed diagnostics; wholly malformed non-empty arrays and ID-only product
+  details are `schema_drift`.
+- Collector and direct persistence now share recursive credential detection/sanitization in
+  `evidence-safety.ts`. It covers normalized compound variants such as `api_key`, `id_token`,
+  `client_assertion`, prefixed `X-API-Key`, nested auth headers and value-bearing generic
+  `token`/`secret`/`key`, without rejecting domain fields such as `evidenceKey` or `contentHash`.
+- Timeout and body limits are transport-aware. Every injected call receives an abort signal and a
+  pre-parse byte ceiling; the collector aborts at timeout, rejects overrides above 30 seconds / 1
+  MiB, and the backwards-compatible `meliFetch` adapter refuses oversized `Content-Length` before
+  reading and cancels chunked bodies once actual bytes cross the ceiling.
+
+### Review TDD and verification evidence
+
+1. Review RED: `npx vitest run tests/opportunity-ml-official.test.ts` — exit 1; 20 failed / 15
+   passed. Failures covered all four findings: incomplete leaf fields, mixed/wholly malformed nested
+   successes, ID-only details, credential variants, absent abort/adapter limits and pre-parse body
+   enforcement.
+2. Additional credential RED: focused `prefixed API key header|bytes reais` run — prefixed
+   `X-API-Key` incorrectly persisted while the chunked-byte limit already passed. Strong normalized
+   credential suffix detection fixed the remaining case.
+3. Queue-cancellation RED: focused `sinal ja foi cancelado` run failed because a pre-aborted request
+   still reached the adapter. The shared concurrency queue now removes canceled waiters and a
+   pre-aborted request returns without touching the network.
+4. Focused GREEN plus static checks:
+   `npx vitest run tests/opportunity-ml-official.test.ts && npx tsc --noEmit --pretty false && git diff --check`
+   — exit 0; 38/38 tests passed, typecheck and diff check clean.
+5. Final full regression: `npm test -- --run` — exit 0; 108/108 test files and 1097/1097 tests
+   passed.
+
+### Remaining concerns
+
+- `meliFetch` keeps its existing retry/concurrency behavior for callers that omit the new optional
+  `signal` and `maxResponseBytes` fields. Task 6 supplies both, so queued requests, in-flight fetches
+  and body streams are cancellable, and response bytes are bounded before parsing.
+- PRODUCT and USER_PRODUCT semantic detail fields remain deliberately minimal and fail closed.
+  Provider access failures still preserve the independently valid highlight row and its explicit
+  detail availability.

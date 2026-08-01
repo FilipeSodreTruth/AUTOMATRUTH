@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import type { ApparelOpportunityProfile } from "@/lib/opportunities/profile";
 import type { PlannedQuery } from "@/lib/opportunities/query-planner";
 import {
@@ -6,6 +6,7 @@ import {
   type MlEvidenceFetch
 } from "@/lib/opportunities/ml-official";
 import { persistEvidenceSnapshot } from "@/lib/opportunities/evidence-store";
+import { meliFetch } from "@/lib/meli-client";
 
 const capturedAt = "2026-08-01T12:00:00.000Z";
 const profile: ApparelOpportunityProfile = {
@@ -25,6 +26,10 @@ const queries: PlannedQuery[] = [
 ];
 
 type MlReply = Awaited<ReturnType<MlEvidenceFetch>>;
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
 
 function categoryDiscovery() {
   return [{
@@ -59,23 +64,29 @@ function successFake(overrides: Record<string, MlReply> = {}) {
       body: {
         query_data: { highlight_type: "BEST_SELLER", criteria: "CATEGORY", id: "MLB123" },
         content: [
-          { id: "MLBPROD1", position: 6, type: "PRODUCT" },
+          { id: "MLB1001", position: 6, type: "PRODUCT" },
           { id: "MLBU123", position: 7, type: "USER_PRODUCT" },
-          { id: "MLBITEM1", position: 8, type: "ITEM" }
+          { id: "MLB2001", position: 8, type: "ITEM" }
         ]
       }
     },
-    "/products/MLBPROD1": {
+    "/products/MLB1001": {
       ok: true,
       status: 200,
       body: {
-        id: "MLBPROD1",
+        id: "MLB1001",
         name: "Legging feminina plus size",
         status: "active",
         domain_id: "MLB-LEGGINGS",
-        permalink: "https://www.mercadolivre.com.br/p/MLBPROD1",
+        permalink: "https://www.mercadolivre.com.br/p/MLB1001",
         sold_quantity: 999,
-        nested: { monthlySales: 100 }
+        nested: {
+          monthlySales: 100,
+          apiKey: "collector-secret",
+          id_token: "collector-secret",
+          clientAssertion: "collector-secret",
+          request: { headers: { Authorization: "Bearer collector-secret" } }
+        }
       }
     },
     "/user-products/MLBU123": {
@@ -115,11 +126,11 @@ describe("collectOfficialEvidence", () => {
     expect(result.category).toEqual({ id: "MLB123", name: "Leggings Femininas" });
     expect(result.categoryStatus).toBe("confirmed");
     expect(result.highlights[0]).toMatchObject({
-      id: "MLBPROD1",
+      id: "MLB1001",
       position: 6,
       type: "PRODUCT",
       detailAvailability: "available",
-      detail: { id: "MLBPROD1", name: "Legging feminina plus size" }
+      detail: { id: "MLB1001", name: "Legging feminina plus size" }
     });
     expect(result.highlights[1]).toMatchObject({
       id: "MLBU123",
@@ -128,7 +139,7 @@ describe("collectOfficialEvidence", () => {
       detailAvailability: "available"
     });
     expect(result.highlights[2]).toEqual({
-      id: "MLBITEM1",
+      id: "MLB2001",
       position: 8,
       type: "ITEM",
       detail: null,
@@ -149,6 +160,7 @@ describe("collectOfficialEvidence", () => {
     expect(calls.filter((call) => call.path.startsWith("/products/") || call.path.startsWith("/user-products/"))).toHaveLength(2);
     expect(calls.some((call) => call.path.startsWith("/items/"))).toBe(false);
     expect(JSON.stringify(result)).not.toMatch(/sold[_-]?quantity|monthlySales|monthly_sales|salesEstimate/i);
+    expect(JSON.stringify(result)).not.toContain("collector-secret");
     expect(result).not.toHaveProperty("monthlySales");
   });
 
@@ -231,9 +243,109 @@ describe("collectOfficialEvidence", () => {
     expect(calls.some((call) => call.path.startsWith("/highlights/") || call.path.startsWith("/trends/"))).toBe(false);
   });
 
+  it.each([
+    ["path ausente", { id: "MLB123", name: "Leggings", children_categories: [] }],
+    ["filhos ausentes", { id: "MLB123", name: "Leggings", path_from_root: [{ id: "MLB123", name: "Leggings" }] }],
+    ["path malformado", { id: "MLB123", name: "Leggings", path_from_root: {}, children_categories: [] }],
+    ["filhos malformados", { id: "MLB123", name: "Leggings", path_from_root: [{ id: "MLB123", name: "Leggings" }], children_categories: {} }]
+  ])("nao confirma folha com campos oficiais incompletos: %s", async (_label, body) => {
+    const { fetchMl, calls } = successFake({
+      "/categories/MLB123": { ok: true, status: 200, body }
+    });
+
+    const result = await collectOfficialEvidence({ profile, queries: queries.slice(0, 1), fetchMl, capturedAt });
+
+    expect(result.category).toBeNull();
+    expect(result.categoryStatus).toBe("invalid");
+    expect(result.evidence.find((entry) => entry.kind === "category_detail")).toMatchObject({
+      availability: "schema_drift",
+      diagnostics: expect.arrayContaining([expect.stringMatching(/path_from_root|children_categories/)])
+    });
+    expect(calls.some((call) => call.path.startsWith("/highlights/") || call.path.startsWith("/trends/"))).toBe(false);
+  });
+
+  it("preserva linhas validas e marca arrays mistos como parciais com diagnosticos", async () => {
+    const { fetchMl, calls } = successFake({
+      "/highlights/MLB/category/MLB123": {
+        ok: true,
+        status: 200,
+        body: {
+          content: [
+            { id: "MLB1001", position: 6, type: "PRODUCT" },
+            { id: "MLBU999", position: 7, type: "PRODUCT" },
+            { id: "MLB2001", type: "ITEM" },
+            { id: "MLB3001", position: 8, type: "ITEM" }
+          ]
+        }
+      },
+      "/trends/MLB/MLB123": {
+        ok: true,
+        status: 200,
+        body: [
+          { keyword: "legging valida", url: "https://lista.mercadolivre.com.br/legging-valida#trend", rank: 0 },
+          { keyword: "sem url", rank: 1 },
+          { keyword: "rank invalido", url: "https://lista.mercadolivre.com.br/rank-invalido#trend", rank: 70 }
+        ]
+      }
+    });
+
+    const result = await collectOfficialEvidence({ profile, queries: queries.slice(0, 1), fetchMl, capturedAt });
+
+    expect(result.highlights.map((entry) => entry.id)).toEqual(["MLB1001", "MLB3001"]);
+    expect(result.trends.map((entry) => entry.keyword)).toEqual(["legging valida"]);
+    expect(result.evidence.find((entry) => entry.kind === "highlights")).toMatchObject({
+      availability: "partial",
+      diagnostics: expect.arrayContaining(["content[1]:invalid_product_id", "content[2]:invalid_position"])
+    });
+    expect(result.evidence.find((entry) => entry.kind === "trends")).toMatchObject({
+      availability: "partial",
+      diagnostics: expect.arrayContaining(["trends[1]:invalid_url", "trends[2]:invalid_rank"])
+    });
+    expect(calls.some((call) => call.path === "/products/MLBU999")).toBe(false);
+  });
+
+  it("marca arrays inteiramente malformados como schema drift, nao como demanda vazia disponivel", async () => {
+    const { fetchMl } = successFake({
+      "/highlights/MLB/category/MLB123": {
+        ok: true,
+        status: 200,
+        body: { content: [{ id: "MLBU1", position: 1, type: "PRODUCT" }, null] }
+      },
+      "/trends/MLB/MLB123": {
+        ok: true,
+        status: 200,
+        body: [{ keyword: "sem url" }, { url: "https://evil.example/trend" }]
+      }
+    });
+
+    const result = await collectOfficialEvidence({ profile, queries: queries.slice(0, 1), fetchMl, capturedAt });
+
+    expect(result.highlights).toEqual([]);
+    expect(result.trends).toEqual([]);
+    expect(result.evidence.find((entry) => entry.kind === "highlights")?.availability).toBe("schema_drift");
+    expect(result.evidence.find((entry) => entry.kind === "trends")?.availability).toBe("schema_drift");
+  });
+
+  it("exige detalhe semantico e marca resposta somente com id como schema drift", async () => {
+    const { fetchMl } = successFake({
+      "/products/MLB1001": { ok: true, status: 200, body: { id: "MLB1001" } },
+      "/user-products/MLBU123": { ok: true, status: 200, body: { id: "MLBU123" } }
+    });
+
+    const result = await collectOfficialEvidence({ profile, queries: queries.slice(0, 1), fetchMl, capturedAt });
+
+    expect(result.highlights.slice(0, 2).map((entry) => entry.detailAvailability)).toEqual(["schema_drift", "schema_drift"]);
+    expect(result.highlights.slice(0, 2).every((entry) => entry.detail === null)).toBe(true);
+    expect(result.evidence.filter((entry) => entry.kind.endsWith("product_detail"))).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ availability: "schema_drift", diagnostics: ["detail:missing_semantic_fields"] })
+      ])
+    );
+  });
+
   it("preserva highlights parciais e representa 403, 404 e 429 como indisponibilidade, nunca zero", async () => {
     const { fetchMl } = successFake({
-      "/products/MLBPROD1": {
+      "/products/MLB1001": {
         ok: false,
         status: 403,
         body: { error: "forbidden", authorization: "Bearer secret-value" }
@@ -287,14 +399,47 @@ describe("collectOfficialEvidence", () => {
     expect(oversized.evidence[0]).toMatchObject({ availability: "body_too_large", errorCode: "provider_body_too_large" });
     expect(oversized.evidence[0].rawPayload).toBeNull();
 
+    let observedSignal: AbortSignal | null = null;
     const timeout = await collectOfficialEvidence({
       profile,
       queries: queries.slice(0, 1),
       capturedAt,
       timeoutMs: 5,
-      fetchMl: async () => new Promise<MlReply>(() => undefined)
+      fetchMl: async (_path, options) => {
+        observedSignal = options.signal;
+        return new Promise<MlReply>((_resolve, reject) => {
+          options.signal.addEventListener("abort", () => reject(new DOMException("aborted", "AbortError")), { once: true });
+        });
+      }
     });
     expect(timeout.evidence[0]).toMatchObject({ availability: "timeout", errorCode: "provider_timeout" });
+    expect((observedSignal as AbortSignal | null)?.aborted).toBe(true);
+  });
+
+  it("rejeita overrides acima dos tetos absolutos e transmite o limite pre-parse ao adapter", async () => {
+    const { fetchMl, calls } = successFake();
+
+    await expect(collectOfficialEvidence({
+      profile,
+      queries: queries.slice(0, 1),
+      fetchMl,
+      capturedAt,
+      timeoutMs: 30_001
+    })).rejects.toThrow("Timeout excede o limite");
+    await expect(collectOfficialEvidence({
+      profile,
+      queries: queries.slice(0, 1),
+      fetchMl,
+      capturedAt,
+      maxBodyBytes: 1_048_577
+    })).rejects.toThrow("Limite de corpo excede o limite");
+
+    await collectOfficialEvidence({ profile, queries: queries.slice(0, 1), fetchMl, capturedAt, maxBodyBytes: 1234 });
+    expect(calls.every((call) =>
+      typeof call.options === "object" &&
+      call.options !== null &&
+      (call.options as { maxResponseBytes?: unknown }).maxResponseBytes === 1234
+    )).toBe(true);
   });
 
   it("marca schema drift de trends bem-sucedido sem converter a ausencia em demanda vazia", async () => {
@@ -321,7 +466,7 @@ describe("collectOfficialEvidence", () => {
       purpose: "tipo_publico"
     }));
     const highlights = Array.from({ length: 25 }, (_, index) => ({
-      id: `MLBPROD${index}`,
+      id: `MLB${1000 + index}`,
       position: index + 1,
       type: "PRODUCT"
     }));
@@ -456,6 +601,44 @@ describe("persistEvidenceSnapshot", () => {
     expect(rows).toEqual([]);
   });
 
+  it.each([
+    ["api_key", { api_key: "secret" }],
+    ["apiKey", { apiKey: "secret" }],
+    ["id-token", { "id-token": "secret" }],
+    ["clientAssertion", { clientAssertion: "secret" }],
+    ["private key", { private_key: "secret" }],
+    ["sessionSecret", { sessionSecret: "secret" }],
+    ["generic token", { nested: { token: "secret" } }],
+    ["generic secret", { nested: { secret: "secret" } }],
+    ["generic key", { nested: { key: "secret" } }],
+    ["nested auth headers", { request: { headers: { "Proxy-Authorization": "Bearer secret" } } }],
+    ["prefixed API key header", { request: { headers: { "X-API-Key": "secret" } } }]
+  ])("recusa variante de credencial %s em persistencia direta", async (_label, rawPayload) => {
+    const { tx, rows } = memoryTx();
+    await expect(persistEvidenceSnapshot(tx, {
+      batchId: "batch-1",
+      source: "ml_official",
+      evidenceKey: "ml:product:MLB123",
+      url: "https://api.mercadolibre.com/products/MLB123",
+      rawPayload,
+      capturedAt
+    })).rejects.toThrow("credencial");
+    expect(rows).toEqual([]);
+  });
+
+  it("aceita chaves de dominio legitimas que apenas terminam em key/hash", async () => {
+    const { tx, rows } = memoryTx();
+    await expect(persistEvidenceSnapshot(tx, {
+      batchId: "batch-1",
+      source: "ml_official",
+      evidenceKey: "ml:product:MLB123",
+      url: "https://api.mercadolibre.com/products/MLB123",
+      rawPayload: { evidenceKey: "ml:source:1", contentHash: "abc", keyboardLayout: "ABNT2" },
+      capturedAt
+    })).resolves.toBe("evidence-1");
+    expect(rows).toHaveLength(1);
+  });
+
   it.each(["sold_quantity", "soldQuantity", "monthlySales", "sales_estimate"])(
     "recusa o campo proibido %s mesmo quando persistencia e chamada diretamente",
     async (field) => {
@@ -471,4 +654,56 @@ describe("persistEvidenceSnapshot", () => {
       expect(rows).toEqual([]);
     }
   );
+});
+
+describe("meliFetch bounded response adapter", () => {
+  it("nao toca a rede quando o sinal ja foi cancelado", async () => {
+    const controller = new AbortController();
+    controller.abort();
+    const fetchSpy = vi.fn();
+    vi.stubGlobal("fetch", fetchSpy);
+
+    const result = await meliFetch("/categories/MLB123", {
+      auth: false,
+      signal: controller.signal,
+      maxResponseBytes: 100
+    });
+
+    expect(result).toMatchObject({ ok: false, status: 0, errorType: "aborted" });
+    expect(fetchSpy).not.toHaveBeenCalled();
+  });
+
+  it("recusa Content-Length excessivo antes de ler ou parsear o corpo", async () => {
+    const response = new Response('{"padding":"' + "x".repeat(200) + '"}', {
+      status: 200,
+      headers: { "content-type": "application/json", "content-length": "214" }
+    });
+    const text = vi.spyOn(response, "text");
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(response));
+
+    const result = await meliFetch("/categories/MLB123", {
+      auth: false,
+      signal: new AbortController().signal,
+      maxResponseBytes: 100
+    });
+
+    expect(result).toMatchObject({ ok: false, status: 200, errorType: "body_too_large" });
+    expect(text).not.toHaveBeenCalled();
+  });
+
+  it("interrompe corpo chunked quando os bytes reais excedem o limite", async () => {
+    const response = new Response('{' + '"padding":"' + "x".repeat(200) + '"}', {
+      status: 200,
+      headers: { "content-type": "application/json" }
+    });
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(response));
+
+    const result = await meliFetch("/categories/MLB123", {
+      auth: false,
+      signal: new AbortController().signal,
+      maxResponseBytes: 100
+    });
+
+    expect(result).toMatchObject({ ok: false, status: 200, errorType: "body_too_large" });
+  });
 });
