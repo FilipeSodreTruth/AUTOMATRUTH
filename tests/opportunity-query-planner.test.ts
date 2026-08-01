@@ -74,6 +74,27 @@ describe("planResearchQueries", () => {
     expect(queries.filter((query) => query.text.includes("bolso")).every((query) => query.text.includes("sem bolso"))).toBe(true);
   });
 
+  it.each([
+    ["positiva depois negativa", ["bolso lateral", "sem bolso"]],
+    ["negativa depois positiva", ["sem bolso", "bolso lateral"]]
+  ])("faz evidencia negativa de bolso prevalecer defensivamente: %s", (_label, values) => {
+    const queries = planResearchQueries({
+      ...leggingProfile,
+      garmentType: "LEGGING",
+      features: [
+        { value: "zero transparência", source: "catalog", confidence: "high" },
+        ...values.map((value) => ({ key: "pocket" as const, value, source: "photo_observation" as const, confidence: "high" as const }))
+      ]
+    });
+
+    expect(queries).toEqual([
+      { text: "legging feminina plus size", purpose: "tipo_publico" },
+      { text: "legging academia plus size sem bolso", purpose: "segmento_diferencial" },
+      { text: "calça legging suplex feminina sem bolso", purpose: "tecido_linha" },
+      { text: "legging zero transparência plus size", purpose: "diferencial_confirmado" }
+    ]);
+  });
+
   it("remove a marca normalizada de todos os campos antes de planejar buscas gerais", () => {
     const queries = planResearchQueries({
       ...leggingProfile,
@@ -88,6 +109,26 @@ describe("planResearchQueries", () => {
     expect(queries.length).toBeGreaterThanOrEqual(3);
   });
 
+  it("canonicaliza apostrofos, aspas, tracos e espacos Unicode ao remover marca de todos os componentes", () => {
+    const queries = planResearchQueries({
+      ...leggingProfile,
+      brand: "Sango's Fitness",
+      garmentType: "LEGGING Sango’s—Fitness COM BOLSO",
+      audience: "PLUS SIZE Sango‛s–Fitness",
+      fabricLine: "SUPLEX Sangoʼs‑Fitness",
+      features: [
+        { value: "logo Sango‘s−Fitness", source: "catalog", confidence: "high" },
+        { key: "pocket", value: "bolso lateral", source: "photo_observation", confidence: "high" }
+      ]
+    });
+
+    expect(queries).toEqual([
+      { text: "legging feminina plus size", purpose: "tipo_publico" },
+      { text: "legging academia plus size bolso", purpose: "segmento_diferencial" },
+      { text: "calça legging suplex feminina bolso", purpose: "tecido_linha" }
+    ]);
+  });
+
   it.each([
     ["garmentType", { garmentType: "LEGGING ESTIMATIVA 1000 VENDAS" }],
     ["audience", { audience: "PLUS SIZE PREVISÃO DE VENDAS" }],
@@ -98,6 +139,26 @@ describe("planResearchQueries", () => {
     expect(queries.length).toBeGreaterThanOrEqual(3);
     expect(queries.length).toBeLessThanOrEqual(5);
     expect(queries.every((query) => !/(estimativa|previs[aã]o|vendas?|vendidas?|unidades?)/i.test(query.text))).toBe(true);
+  });
+
+  it.each([
+    ["faturamento mensal 10 mil", { fabricLine: "SUPLEX faturamento mensal 10 mil" }],
+    ["10k vendas", { fabricLine: "SUPLEX 10k vendas" }],
+    ["R$ 50 mil faturamento", { fabricLine: "SUPLEX R$ 50 mil faturamento" }],
+    ["100 unidades/mês", { fabricLine: "SUPLEX 100 unidades/mês" }],
+    ["Unicode spacing/punctuation", { fabricLine: "SUPLEX faturamento\u00a0mensal — R$\u202f50\u00a0mil" }]
+  ])("remove frase metrica completa sem deixar fragmentos: %s", (_label, override) => {
+    const queries = planResearchQueries({
+      ...leggingProfile,
+      ...override,
+      features: [{ key: "pocket", value: "bolso lateral", source: "photo_observation", confidence: "high" }]
+    });
+
+    expect(queries).toEqual([
+      { text: "legging feminina plus size", purpose: "tipo_publico" },
+      { text: "legging academia plus size bolso", purpose: "segmento_diferencial" },
+      { text: "calça legging suplex feminina bolso", purpose: "tecido_linha" }
+    ]);
   });
 
   it("nao deixa a marca vazar por diferenciais fora da busca de marca", () => {

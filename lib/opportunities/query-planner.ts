@@ -8,6 +8,9 @@ export type PlannedQuery = {
 function normalized(value: string | null | undefined): string {
   return (value ?? "")
     .normalize("NFC")
+    .replace(/[‘’‚‛′‵ʼʻ`´]/g, "'")
+    .replace(/[-‐‑‒–—―−﹘﹣－]/g, " ")
+    .replace(/[“”„‟″‶]/g, " ")
     .toLocaleLowerCase("pt-BR")
     .replace(/[^\p{L}\p{N}'-]+/gu, " ")
     .trim()
@@ -18,10 +21,18 @@ function folded(value: string): string {
   return value.normalize("NFD").replace(/\p{Diacritic}/gu, "").toLowerCase();
 }
 
-const SALES_LANGUAGE = new Set([
+const CORE_METRIC_LANGUAGE = new Set([
   "estimativa", "estimativas", "estimado", "estimada", "previsao", "previsoes",
-  "venda", "vendas", "vendido", "vendida", "vendidos", "vendidas", "unidade", "unidades"
+  "venda", "vendas", "vendido", "vendida", "vendidos", "vendidas", "unidade", "unidades",
+  "faturamento", "faturamentos", "faturou", "receita", "receitas", "volume", "volumes",
+  "pedido", "pedidos", "comercializado", "comercializada", "comercializados", "comercializadas"
 ]);
+const ASSOCIATED_METRIC_LANGUAGE = new Set([
+  "r", "rs", "brl", "real", "reais", "k", "mil", "milhao", "milhoes", "mi",
+  "mensal", "mensais", "mes", "meses", "diario", "diaria", "diarios", "diarias",
+  "dia", "dias", "semanal", "semanais", "semana", "semanas", "anual", "anuais", "ano", "anos", "por"
+]);
+const FORMATTED_METRIC = /^\d+(?:[.,]\d+)?(?:k|m|mi)?$/;
 
 function removeTokenSequence(tokens: string[], forbidden: string[]): string[] {
   if (!forbidden.length || forbidden.length > tokens.length) return tokens;
@@ -36,8 +47,18 @@ function removeTokenSequence(tokens: string[], forbidden: string[]): string[] {
 
 function safeSearchText(value: string | null | undefined, brand: string | null, allowBrand: boolean): string {
   let tokens = normalized(value).split(" ").filter(Boolean);
-  const containsSalesLanguage = tokens.some((token) => SALES_LANGUAGE.has(folded(token)));
-  tokens = tokens.filter((token) => !SALES_LANGUAGE.has(folded(token)) && !(containsSalesLanguage && /^\d+$/.test(token)));
+  const foldedTokens = tokens.map(folded);
+  const containsCoreMetric = foldedTokens.some((token) => CORE_METRIC_LANGUAGE.has(token));
+  const containsImplicitMetric = foldedTokens.some((token) => FORMATTED_METRIC.test(token)) &&
+    foldedTokens.some((token) => ASSOCIATED_METRIC_LANGUAGE.has(token));
+  if (containsCoreMetric || containsImplicitMetric) {
+    tokens = tokens.filter((token) => {
+      const canonical = folded(token);
+      return !CORE_METRIC_LANGUAGE.has(canonical) &&
+        !ASSOCIATED_METRIC_LANGUAGE.has(canonical) &&
+        !FORMATTED_METRIC.test(canonical);
+    });
+  }
   if (!allowBrand && brand) {
     const brandTokens = normalized(brand).split(" ").filter(Boolean).map(folded);
     tokens = removeTokenSequence(tokens, brandTokens);
@@ -66,11 +87,14 @@ function audienceTerms(profile: ApparelOpportunityProfile, garment: string): { f
 
 function featureTerms(profile: ApparelOpportunityProfile): { pocket: string; central: string } {
   const garment = safeSearchText(profile.garmentType, profile.brand, profile.brandDemandSelected);
-  const pocketFeature = profile.features.find((feature) => "key" in feature && feature.key === "pocket");
-  const pocketValue = normalized(pocketFeature?.value);
-  const withoutPocket = garment.includes("sem bolso") || pocketValue.startsWith("sem bolso");
-  const pocket = !withoutPocket && (garment.includes("com bolso") || Boolean(pocketFeature)) ? "bolso" : "";
+  const pocketFeatures = profile.features.filter((feature) => "key" in feature && feature.key === "pocket");
+  const withoutPocket = garment.includes("sem bolso") ||
+    pocketFeatures.some((feature) => normalized(feature.value).startsWith("sem bolso"));
+  const hasPositivePocket = garment.includes("com bolso") ||
+    pocketFeatures.some((feature) => !normalized(feature.value).startsWith("sem bolso"));
+  const pocket = !withoutPocket && hasPositivePocket ? "bolso" : "";
   const central = profile.features.find((feature) => {
+    if (!profile.brandDemandSelected && /\b(?:logo|marca)\b/.test(normalized(feature.value))) return false;
     const value = safeSearchText(feature.value, profile.brand, profile.brandDemandSelected);
     if (!value || value.includes("bolso")) return false;
     if (feature.source === "catalog") return true;
@@ -91,7 +115,11 @@ function addQuery(
   allowBrand = false
 ): void {
   const clean = safeSearchText(text, profile.brand, allowBrand).split(" ").filter(Boolean).slice(0, 8).join(" ");
-  if (!clean || seen.has(clean) || target.length >= 5) return;
+  const finalTokens = clean.split(" ").map(folded);
+  const hasResidualMetric = finalTokens.some((token) => CORE_METRIC_LANGUAGE.has(token)) ||
+    (finalTokens.some((token) => FORMATTED_METRIC.test(token)) &&
+      finalTokens.some((token) => ASSOCIATED_METRIC_LANGUAGE.has(token)));
+  if (!clean || hasResidualMetric || seen.has(clean) || target.length >= 5) return;
   target.push({ text: clean, purpose });
   seen.add(clean);
 }

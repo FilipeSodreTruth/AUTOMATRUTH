@@ -153,3 +153,44 @@ without schema expansion:
   automatic transaction retry policy was not added outside the review scope.
 - Tests cover Prisma/storage/provider boundaries with behavioral doubles; no live private object or
   production database was mutated.
+
+## Official review fix — round 2/5
+
+The three remaining Important planner/profile findings were fixed without broadening route or
+schema scope:
+
+- Profile merge/confirmation now tracks pocket polarity and rejects contradictory positive/negative
+  observations in either order. The planner remains defensive for externally constructed profiles:
+  it scans every pocket feature, makes any `sem bolso` evidence dominant, emits that literal phrase,
+  and never emits a standalone positive `bolso` query for a negative profile.
+- Search normalization canonicalizes curly/modifier apostrophes, quotes, hyphens, non-breaking
+  hyphens, en/em dashes and Unicode minus signs before tokenization. Brand suppression therefore
+  matches straight/curly apostrophe and dash/space variants across garment, audience, fabric,
+  features and final queries.
+- Metric sanitization now treats estimate, sales, revenue, billing, volume, order and unit vocabulary
+  as fail-closed. When detected it removes the associated formatted counts (`10k`, numbers),
+  magnitudes (`mil`, `milhao`), currency and monthly/daily/weekly/annual tokens. `addQuery` also has a
+  final prohibited-metric postcondition and drops any residual unsafe candidate.
+
+### Round-2 TDD evidence
+
+1. The first focused RED exposed 7 failures / 53 passes, but two metric fixtures were hidden by the
+   audience short path and did not prove sanitization. They were moved to `fabricLine` before any
+   production edit.
+2. Valid focused RED:
+   `npx vitest run tests/opportunity-profile.test.ts tests/opportunity-query-planner.test.ts`
+   — exit 1, 9 failed / 51 passed. Failures covered both pocket orders, contradictory confirmation,
+   Unicode apostrophe/dash brand leakage, and every required complete metric phrase.
+3. Focused GREEN, same command — exit 0, 2 files and 60/60 tests passed.
+4. Typecheck and relevant regressions:
+   `npx tsc --noEmit && npx vitest run tests/opportunity-profile.test.ts tests/opportunity-query-planner.test.ts tests/opportunity-photo-route.test.ts tests/opportunity-storage.test.ts tests/opportunity-study-route.test.ts tests/opportunity-catalog.test.ts tests/opportunity-sampler.test.ts && git diff --check`
+   — exit 0; typecheck/diff clean, 7 files and 141/141 tests passed.
+
+### Round-2 files and concerns
+
+- Changed only `lib/opportunities/profile.ts`, `lib/opportunities/query-planner.ts`, their two tests,
+  and this required report.
+- The safety vocabulary intentionally favors dropping a suspicious research fragment over emitting
+  revenue/sales semantics. Expanding safe search language should remain test-driven.
+- Full suite was not rerun in this round because the 141-test opportunity regression set covers the
+  amended profile/planner and all adjacent catalog/photo/storage/study boundaries.

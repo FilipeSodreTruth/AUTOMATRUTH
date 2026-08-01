@@ -65,7 +65,8 @@ import {
   allowedPhotoFeature,
   buildCatalogProfile,
   mergeProfile,
-  suggestPhotoFeatures
+  suggestPhotoFeatures,
+  validateConfirmedProfile
 } from "@/lib/opportunities/profile";
 import { POST } from "@/app/api/opportunities/items/[id]/profile/route";
 import { getCurrentProject } from "@/lib/project-context";
@@ -217,6 +218,22 @@ describe("apparel opportunity profile", () => {
     expect(() => mergeProfile(buildCatalogProfile(item), [
       { key: "waist", value: "logo Sango's Fitness", source: "photo_observation", confidence: "high" }
     ])).toThrow(ProfileValidationError);
+  });
+
+  it.each([
+    ["positiva depois negativa", ["bolso lateral", "sem bolso"]],
+    ["negativa depois positiva", ["sem bolso", "bolso lateral"]]
+  ])("recusa confirmacao com observacoes contraditorias de bolso: %s", (_label, values) => {
+    const base = buildCatalogProfile(item);
+    const submitted = {
+      ...base,
+      features: [
+        ...base.features,
+        ...values.map((value) => ({ key: "pocket", value, source: "photo_observation", confidence: "high" }))
+      ]
+    };
+
+    expect(() => validateConfirmedProfile(base, submitted)).toThrow(ProfileValidationError);
   });
 
   it("envia apenas data URL privada ao provedor e aceita JSON estrito seguro", async () => {

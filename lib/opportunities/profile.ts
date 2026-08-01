@@ -184,8 +184,21 @@ export function mergeProfile(
 ): ApparelOpportunityProfile {
   const features = [...catalogProfile.features];
   const seen = new Set(features.map((feature) => `${"key" in feature ? feature.key : "catalog"}\0${feature.value.toLowerCase()}`));
+  let pocketPolarity: "positive" | "negative" | null = null;
+  for (const feature of features) {
+    if ("key" in feature && feature.key === "pocket") {
+      pocketPolarity = normalizedForComparison(feature.value).startsWith("sem bolso") ? "negative" : "positive";
+    }
+  }
   for (const observation of observations) {
     const validated = validatePhotoFeature(observation, catalogProfile);
+    if (validated.key === "pocket") {
+      const nextPolarity = normalizedForComparison(validated.value).startsWith("sem bolso") ? "negative" : "positive";
+      if (pocketPolarity && pocketPolarity !== nextPolarity) {
+        throw new ProfileValidationError("Observacoes de bolso possuem polaridades contraditorias.");
+      }
+      pocketPolarity = nextPolarity;
+    }
     const identity = `${validated.key}\0${validated.value.toLowerCase()}`;
     if (!seen.has(identity)) {
       features.push(validated);
