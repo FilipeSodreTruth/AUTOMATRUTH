@@ -107,10 +107,10 @@ export async function uploadPrivateObject(
   return { path };
 }
 
-export async function downloadPrivateObject(
+export async function streamPrivateObject(
   bucket: string,
   path: string
-): Promise<{ bytes: Uint8Array; contentType: string }> {
+): Promise<{ body: ReadableStream<Uint8Array>; contentType: string; contentLength: number | null }> {
   const { url, key } = config();
   const res = await fetch(
     `${url}/storage/v1/object/authenticated/${encodeURIComponent(bucket)}/${encodeURI(path)}`,
@@ -122,10 +122,56 @@ export async function downloadPrivateObject(
   if (!res.ok) {
     throw new Error(`Download privado falhou (${res.status}).`);
   }
+  if (!res.body) {
+    throw new Error("Download privado falhou (corpo ausente).");
+  }
+  const rawLength = res.headers.get("content-length");
+  const parsedLength = rawLength === null ? null : Number(rawLength);
   return {
-    bytes: new Uint8Array(await res.arrayBuffer()),
-    contentType: res.headers.get("content-type") || "application/octet-stream"
+    body: res.body,
+    contentType: res.headers.get("content-type") || "application/octet-stream",
+    contentLength: parsedLength !== null && Number.isSafeInteger(parsedLength) && parsedLength >= 0
+      ? parsedLength
+      : null
   };
+}
+
+export async function downloadPrivateObject(
+  bucket: string,
+  path: string,
+  maxBytes: number
+): Promise<{ bytes: Uint8Array; contentType: string }> {
+  const streamed = await streamPrivateObject(bucket, path);
+  if (streamed.contentLength !== null && streamed.contentLength > maxBytes) {
+    await streamed.body.cancel();
+    throw new Error(`Objeto privado excede o limite de ${maxBytes} bytes.`);
+  }
+
+  const reader = streamed.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      total += value.byteLength;
+      if (total > maxBytes) {
+        await reader.cancel();
+        throw new Error(`Objeto privado excede o limite de ${maxBytes} bytes.`);
+      }
+      chunks.push(value);
+    }
+  } finally {
+    reader.releaseLock();
+  }
+
+  const bytes = new Uint8Array(total);
+  let offset = 0;
+  for (const chunk of chunks) {
+    bytes.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  return { bytes, contentType: streamed.contentType };
 }
 
 // Remocao observavel para fluxos que precisam saber se a compensacao falhou.

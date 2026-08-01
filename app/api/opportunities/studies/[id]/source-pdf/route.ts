@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getCurrentProject } from "@/lib/project-context";
 import { getSessionUser, isAdmin } from "@/lib/session";
-import { downloadPrivateObject, OPPORTUNITY_STORAGE_BUCKET } from "@/lib/supabase-storage";
+import { OPPORTUNITY_STORAGE_BUCKET, streamPrivateObject } from "@/lib/supabase-storage";
 
 export const dynamic = "force-dynamic";
 
@@ -38,17 +38,23 @@ export async function GET(_request: Request, context: { params: Promise<{ id: st
   if (!study?.sourcePdfUrl) return jsonError("Estudo nao encontrado.", 404);
 
   try {
-    const { bytes } = await downloadPrivateObject(OPPORTUNITY_STORAGE_BUCKET, study.sourcePdfUrl);
-    return new Response(bytes as unknown as BodyInit, {
+    const streamed = await streamPrivateObject(OPPORTUNITY_STORAGE_BUCKET, study.sourcePdfUrl);
+    const headers: Record<string, string> = {
+      "Content-Type": "application/pdf",
+      "Cache-Control": "private, no-store",
+      "Content-Disposition": `inline; filename="${safePdfFilename(study.sourceFileName)}"`,
+      "Content-Security-Policy": "sandbox; default-src 'none'; base-uri 'none'; frame-ancestors 'self'",
+      "Cross-Origin-Resource-Policy": "same-origin",
+      "Referrer-Policy": "no-referrer",
+      "X-Content-Type-Options": "nosniff"
+    };
+    if (streamed.contentLength !== null) headers["Content-Length"] = String(streamed.contentLength);
+    return new Response(streamed.body, {
       status: 200,
-      headers: {
-        "Content-Type": "application/pdf",
-        "Cache-Control": "private, no-store",
-        "Content-Disposition": `inline; filename="${safePdfFilename(study.sourceFileName)}"`,
-        "Content-Length": String(bytes.byteLength)
-      }
+      headers
     });
-  } catch {
+  } catch (error) {
+    console.error("Falha tecnica ao carregar PDF privado do estudo.", error);
     return jsonError("Falha ao carregar o PDF de origem.", 502);
   }
 }

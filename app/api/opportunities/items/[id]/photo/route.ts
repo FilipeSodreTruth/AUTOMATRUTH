@@ -3,22 +3,39 @@ import sharp from "sharp";
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getCurrentProject } from "@/lib/project-context";
+import { getPrivatePdfPageSize } from "@/lib/opportunities/pdf-page";
 import { getSessionUser, isAdmin } from "@/lib/session";
 import {
-  deleteObject,
-  downloadPrivateObject,
   OPPORTUNITY_STORAGE_BUCKET,
+  streamPrivateObject,
   uploadPrivateObject
 } from "@/lib/supabase-storage";
 
 export const dynamic = "force-dynamic";
 
 const PHOTO_MAX_BYTES = 12_582_912;
+const FORM_MAX_BYTES = PHOTO_MAX_BYTES + 65_536;
+const FORM_TEXT_MAX_BYTES = 64;
+const IMAGE_DIMENSION_TOLERANCE = 1;
+const PAGE_DIMENSION_TOLERANCE = 1;
 const PHOTO_URL_PREFIX = "/api/opportunities/items";
 const PNG_MAGIC = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
 const JPEG_MAGIC = new Uint8Array([0xff, 0xd8, 0xff]);
 
-type ConfirmedCrop = { page: number; x: number; y: number; width: number; height: number };
+const FORM_FIELDS = new Set([
+  "confirm", "image", "page", "x", "y", "width", "height", "pageWidth", "pageHeight", "renderScale"
+]);
+
+type ConfirmedCrop = {
+  page: number;
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  pageWidth: number;
+  pageHeight: number;
+  renderScale: number;
+};
 
 function jsonError(error: string, status: number) {
   return NextResponse.json({ ok: false, error }, { status });
@@ -38,12 +55,21 @@ function parsePositiveFinite(value: FormDataEntryValue | null): number | null {
   return Number.isFinite(parsed) && parsed > 0 ? parsed : null;
 }
 
+function parseNonNegativeFinite(value: FormDataEntryValue | null): number | null {
+  if (typeof value !== "string" || !value.trim()) return null;
+  const parsed = Number(value);
+  return Number.isFinite(parsed) && parsed >= 0 ? parsed : null;
+}
+
 function parseCrop(form: FormData, sourcePage: number | null): ConfirmedCrop | null {
   const page = parsePositiveFinite(form.get("page"));
-  const x = parsePositiveFinite(form.get("x"));
-  const y = parsePositiveFinite(form.get("y"));
+  const x = parseNonNegativeFinite(form.get("x"));
+  const y = parseNonNegativeFinite(form.get("y"));
   const width = parsePositiveFinite(form.get("width"));
   const height = parsePositiveFinite(form.get("height"));
+  const pageWidth = parsePositiveFinite(form.get("pageWidth"));
+  const pageHeight = parsePositiveFinite(form.get("pageHeight"));
+  const renderScale = parsePositiveFinite(form.get("renderScale"));
   if (
     sourcePage === null ||
     !Number.isInteger(sourcePage) ||
@@ -54,19 +80,89 @@ function parseCrop(form: FormData, sourcePage: number | null): ConfirmedCrop | n
     x === null ||
     y === null ||
     width === null ||
-    height === null
+    height === null ||
+    pageWidth === null ||
+    pageHeight === null ||
+    renderScale === null ||
+    renderScale < 0.25 ||
+    renderScale > 4
   ) {
     return null;
   }
-  return { page, x, y, width, height };
+  return { page, x, y, width, height, pageWidth, pageHeight, renderScale };
 }
 
-function privatePath(projectId: string, batchId: string, itemId: string): string {
+function currentPrivatePath(projectId: string, batchId: string, itemId: string): string {
   return `opportunities/${projectId}/${batchId}/items/${itemId}.png`;
+}
+
+function immutablePrivatePath(projectId: string, batchId: string, itemId: string, contentHash: string): string {
+  return `opportunities/${projectId}/${batchId}/items/${itemId}/evidence/${contentHash}.png`;
 }
 
 function authorizedPhotoUrl(itemId: string): string {
   return `${PHOTO_URL_PREFIX}/${encodeURIComponent(itemId)}/photo`;
+}
+
+function evidencePhotoUrl(itemId: string, contentHash: string): string {
+  return `${authorizedPhotoUrl(itemId)}?evidence=${contentHash}`;
+}
+
+function validateFormEnvelope(form: FormData): "invalid" | "too-large" | null {
+  let total = 0;
+  const seen = new Map<string, number>();
+  for (const [key, value] of form.entries()) {
+    if (!FORM_FIELDS.has(key)) return "invalid";
+    seen.set(key, (seen.get(key) || 0) + 1);
+    if (typeof value === "string") {
+      const byteLength = new TextEncoder().encode(value).byteLength;
+      if (byteLength > FORM_TEXT_MAX_BYTES) return "invalid";
+      total += byteLength;
+    } else {
+      total += value.size;
+    }
+    if (total > FORM_MAX_BYTES) return "too-large";
+  }
+  if ([...seen.values()].some((count) => count !== 1)) return "invalid";
+  return null;
+}
+
+async function parseBoundedFormData(
+  request: Request
+): Promise<{ form: FormData | null; tooLarge: boolean }> {
+  if (!request.body) return { form: null, tooLarge: false };
+  const reader = request.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      total += value.byteLength;
+      if (total > FORM_MAX_BYTES) {
+        await reader.cancel();
+        return { form: null, tooLarge: true };
+      }
+      chunks.push(value);
+    }
+  } catch {
+    return { form: null, tooLarge: false };
+  } finally {
+    reader.releaseLock();
+  }
+
+  const bytes = new Uint8Array(total);
+  let offset = 0;
+  for (const chunk of chunks) {
+    bytes.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  const contentType = request.headers.get("content-type");
+  if (!contentType) return { form: null, tooLarge: false };
+  const form = await new Response(bytes as unknown as BodyInit, {
+    headers: { "Content-Type": contentType }
+  }).formData().catch(() => null);
+  return { form, tooLarge: false };
 }
 
 async function loadScopedItem(itemId: string, requireConfirmed = false) {
@@ -93,24 +189,47 @@ async function loadScopedItem(itemId: string, requireConfirmed = false) {
   return { item, project };
 }
 
-export async function GET(_request: Request, context: { params: Promise<{ id: string }> }) {
+export async function GET(request: Request, context: { params: Promise<{ id: string }> }) {
   const { id } = await context.params;
   const loaded = await loadScopedItem(id, true);
   if (loaded.error) return loaded.error;
   const item = loaded.item!;
-  const storagePath = privatePath(loaded.project!.id, item.batchId, item.id);
+  const requestedHash = new URL(request.url).searchParams.get("evidence");
+  if (requestedHash !== null && !/^[a-f0-9]{64}$/.test(requestedHash)) {
+    return jsonError("Evidencia de recorte invalida.", 400);
+  }
+
+  const evidence = await prisma.sourcingEvidence.findFirst({
+    where: {
+      batchId: item.batchId,
+      itemId: item.id,
+      source: "catalog",
+      evidenceKey: `catalog-photo:${item.id}`,
+      ...(requestedHash ? { contentHash: requestedHash } : {})
+    },
+    orderBy: requestedHash ? undefined : [{ capturedAt: "desc" }, { id: "desc" }],
+    select: { contentHash: true }
+  });
+  if (requestedHash && !evidence) return jsonError("Evidencia de recorte nao encontrada.", 404);
+  const storagePath = evidence
+    ? immutablePrivatePath(loaded.project!.id, item.batchId, item.id, evidence.contentHash)
+    : currentPrivatePath(loaded.project!.id, item.batchId, item.id);
 
   try {
-    const { bytes, contentType } = await downloadPrivateObject(OPPORTUNITY_STORAGE_BUCKET, storagePath);
-    const safeContentType = contentType === "image/jpeg" ? "image/jpeg" : "image/png";
-    return new Response(bytes as unknown as BodyInit, {
+    const streamed = await streamPrivateObject(OPPORTUNITY_STORAGE_BUCKET, storagePath);
+    const headers: Record<string, string> = {
+      "Content-Type": "image/png",
+      "Cache-Control": "private, no-store",
+      "Content-Disposition": `inline; filename="recorte-${item.id.replace(/[^a-zA-Z0-9_-]/g, "_")}.png"`,
+      "Content-Security-Policy": "sandbox; default-src 'none'; base-uri 'none'; frame-ancestors 'self'",
+      "Cross-Origin-Resource-Policy": "same-origin",
+      "Referrer-Policy": "no-referrer",
+      "X-Content-Type-Options": "nosniff"
+    };
+    if (streamed.contentLength !== null) headers["Content-Length"] = String(streamed.contentLength);
+    return new Response(streamed.body, {
       status: 200,
-      headers: {
-        "Content-Type": safeContentType,
-        "Cache-Control": "private, no-store",
-        "Content-Disposition": `inline; filename="recorte-${item.id.replace(/[^a-zA-Z0-9_-]/g, "_")}.png"`,
-        "Content-Length": String(bytes.byteLength)
-      }
+      headers
     });
   } catch {
     return jsonError("Falha ao carregar o recorte.", 502);
@@ -124,8 +243,22 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
   const item = loaded.item!;
   const project = loaded.project!;
 
-  const form = await request.formData().catch(() => null);
+  const rawContentLength = request.headers.get("content-length");
+  if (rawContentLength !== null) {
+    const contentLength = Number(rawContentLength);
+    if (!Number.isSafeInteger(contentLength) || contentLength < 0) {
+      return jsonError("Content-Length invalido.", 400);
+    }
+    if (contentLength > FORM_MAX_BYTES) return jsonError("O formulario excede o limite permitido.", 413);
+  }
+
+  const parsedForm = await parseBoundedFormData(request);
+  if (parsedForm.tooLarge) return jsonError("O formulario excede o limite permitido.", 413);
+  const form = parsedForm.form;
   if (!form) return jsonError("Envie o recorte em multipart/form-data.", 400);
+  const envelope = validateFormEnvelope(form);
+  if (envelope === "too-large") return jsonError("O formulario excede o limite permitido.", 413);
+  if (envelope === "invalid") return jsonError("O formulario contem campos invalidos.", 400);
   if (form.get("confirm") !== "true") return jsonError("Confirme explicitamente o recorte.", 400);
 
   const image = form.get("image");
@@ -139,6 +272,31 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
   const crop = parseCrop(form, item.sourcePage);
   if (!crop) return jsonError("Metadados de recorte invalidos para a pagina de origem.", 400);
 
+  if (!item.batch.sourcePdfUrl) return jsonError("O estudo nao possui PDF de origem.", 409);
+  let sourcePageSize: { width: number; height: number };
+  try {
+    sourcePageSize = await getPrivatePdfPageSize(
+      OPPORTUNITY_STORAGE_BUCKET,
+      item.batch.sourcePdfUrl,
+      crop.page
+    );
+  } catch (error) {
+    console.error("Falha tecnica ao validar pagina do PDF para o recorte.", error);
+    return jsonError("Falha ao validar a pagina do PDF de origem.", 502);
+  }
+  const authoritativePageWidth = Math.ceil(sourcePageSize.width * crop.renderScale);
+  const authoritativePageHeight = Math.ceil(sourcePageSize.height * crop.renderScale);
+  if (
+    Math.abs(crop.pageWidth - authoritativePageWidth) > PAGE_DIMENSION_TOLERANCE ||
+    Math.abs(crop.pageHeight - authoritativePageHeight) > PAGE_DIMENSION_TOLERANCE ||
+    crop.x + crop.width > authoritativePageWidth ||
+    crop.y + crop.height > authoritativePageHeight
+  ) {
+    return jsonError("Metadados de recorte invalidos para os limites da pagina.", 400);
+  }
+  crop.pageWidth = authoritativePageWidth;
+  crop.pageHeight = authoritativePageHeight;
+
   const inputBytes = new Uint8Array(await image.arrayBuffer());
   const validMagic = image.type === "image/png"
     ? hasMagic(inputBytes, PNG_MAGIC)
@@ -146,30 +304,45 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
   if (!validMagic) return jsonError("O conteudo do recorte nao corresponde ao tipo informado.", 400);
 
   let storedBytes: Uint8Array;
+  let decodedImage: { width: number; height: number };
   try {
-    storedBytes = new Uint8Array(await sharp(inputBytes, {
+    const normalized = await sharp(inputBytes, {
       failOn: "warning",
       limitInputPixels: 40_000_000
-    }).png().toBuffer());
+    }).png().toBuffer({ resolveWithObject: true });
+    storedBytes = new Uint8Array(normalized.data);
+    decodedImage = { width: normalized.info.width, height: normalized.info.height };
   } catch {
     return jsonError("O arquivo de imagem enviado e invalido.", 400);
   }
+  if (
+    Math.abs(decodedImage.width - Math.round(crop.width)) > IMAGE_DIMENSION_TOLERANCE ||
+    Math.abs(decodedImage.height - Math.round(crop.height)) > IMAGE_DIMENSION_TOLERANCE
+  ) {
+    return jsonError("As dimensoes da imagem nao correspondem ao recorte.", 400);
+  }
+  if (storedBytes.byteLength > PHOTO_MAX_BYTES) {
+    return jsonError("O recorte normalizado excede o limite de 12 MiB.", 413);
+  }
 
-  const storagePath = privatePath(project.id, item.batchId, item.id);
   const photoUrl = authorizedPhotoUrl(item.id);
   const cropJson = JSON.stringify(crop);
   const contentHash = createHash("sha256").update(storedBytes).update("\0").update(cropJson).digest("hex");
+  const currentStoragePath = currentPrivatePath(project.id, item.batchId, item.id);
+  const immutableStoragePath = immutablePrivatePath(project.id, item.batchId, item.id, contentHash);
   const rawPayload = JSON.stringify({
     crop,
-    storagePath,
+    decodedImage,
+    immutableStoragePath,
+    currentStoragePath,
     photoUrl,
     contentType: "image/png"
   });
 
   try {
-    await uploadPrivateObject(OPPORTUNITY_STORAGE_BUCKET, storagePath, storedBytes, "image/png");
+    await uploadPrivateObject(OPPORTUNITY_STORAGE_BUCKET, immutableStoragePath, storedBytes, "image/png");
   } catch {
-    return jsonError("Falha ao armazenar o recorte.", 502);
+    return jsonError("Falha ao armazenar a versao imutavel do recorte.", 502);
   }
 
   try {
@@ -192,7 +365,7 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
           itemId: item.id,
           source: "catalog",
           evidenceKey: `catalog-photo:${item.id}`,
-          visualUrl: photoUrl,
+          visualUrl: evidencePhotoUrl(item.id, contentHash),
           rawPayload,
           contentHash,
           capturedAt: new Date()
@@ -200,12 +373,13 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
       });
     });
   } catch {
-    try {
-      await deleteObject(storagePath, OPPORTUNITY_STORAGE_BUCKET);
-    } catch (cleanupError) {
-      console.error("Falha ao limpar recorte apos erro na confirmacao.", cleanupError);
-    }
     return jsonError("Falha ao confirmar o recorte.", 500);
+  }
+
+  try {
+    await uploadPrivateObject(OPPORTUNITY_STORAGE_BUCKET, currentStoragePath, storedBytes, "image/png");
+  } catch (error) {
+    console.error("Falha ao promover alias atual do recorte.", error);
   }
 
   return NextResponse.json({ ok: true, photoUrl, photoStatus: "confirmed" });

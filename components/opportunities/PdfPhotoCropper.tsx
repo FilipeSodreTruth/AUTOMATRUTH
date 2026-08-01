@@ -6,6 +6,7 @@ import { Button } from "@/components/ui";
 
 type Point = { x: number; y: number };
 type CropSelection = { x: number; y: number; width: number; height: number };
+const RENDER_SCALE = 1.5;
 
 export function normalizeCropSelection(start: Point, end: Point): CropSelection {
   return {
@@ -31,11 +32,24 @@ export function PdfPhotoCropper({
 }) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const dragStartRef = useRef<Point | null>(null);
+  const identity = JSON.stringify([studyId, itemId, sourcePage, initialPhotoUrl]);
+  const identityRef = useRef(identity);
   const [selection, setSelection] = useState<CropSelection | null>(null);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [confirmedPhoto, setConfirmedPhoto] = useState(initialPhotoUrl);
+  const [previewRevision, setPreviewRevision] = useState(0);
+
+  useEffect(() => {
+    identityRef.current = identity;
+    dragStartRef.current = null;
+    setSelection(null);
+    setSaving(false);
+    setConfirmedPhoto(initialPhotoUrl);
+    setPreviewRevision((revision) => revision + 1);
+    setError(null);
+  }, [identity, initialPhotoUrl]);
 
   useEffect(() => {
     let cancelled = false;
@@ -58,16 +72,17 @@ export function PdfPhotoCropper({
         const page = await document.getPage(sourcePage);
         if (cancelled) return;
 
-        const viewport = page.getViewport({ scale: 1.5 });
+        const viewport = page.getViewport({ scale: RENDER_SCALE });
         const canvas = canvasRef.current;
         const context = canvas?.getContext("2d");
         if (!canvas || !context) throw new Error("Canvas indisponivel.");
         canvas.width = Math.ceil(viewport.width);
         canvas.height = Math.ceil(viewport.height);
-        await page.render({ canvas, canvasContext: context, viewport }).promise;
+        await page.render({ canvasContext: context, viewport }).promise;
       } catch (renderError) {
         if (!cancelled) {
-          setError(renderError instanceof Error ? renderError.message : "Falha ao abrir o PDF.");
+          console.error("Falha tecnica ao renderizar pagina do PDF.", renderError);
+          setError("Nao foi possivel carregar a pagina do PDF.");
         }
       } finally {
         if (!cancelled) setLoading(false);
@@ -87,8 +102,8 @@ export function PdfPhotoCropper({
     const x = ((event.clientX - rect.left) * canvas.width) / rect.width;
     const y = ((event.clientY - rect.top) * canvas.height) / rect.height;
     return {
-      x: Math.max(0.01, Math.min(canvas.width, x)),
-      y: Math.max(0.01, Math.min(canvas.height, y))
+      x: Math.max(0, Math.min(canvas.width, x)),
+      y: Math.max(0, Math.min(canvas.height, y))
     };
   }
 
@@ -119,6 +134,7 @@ export function PdfPhotoCropper({
   async function confirmSelection() {
     const source = canvasRef.current;
     if (!source || !selection) return;
+    const submittedIdentity = identity;
     setSaving(true);
     setError(null);
     try {
@@ -150,6 +166,9 @@ export function PdfPhotoCropper({
       form.append("y", String(selection.y));
       form.append("width", String(selection.width));
       form.append("height", String(selection.height));
+      form.append("pageWidth", String(source.width));
+      form.append("pageHeight", String(source.height));
+      form.append("renderScale", String(RENDER_SCALE));
 
       const response = await fetch(`/api/opportunities/items/${encodeURIComponent(itemId)}/photo`, {
         method: "POST",
@@ -157,12 +176,16 @@ export function PdfPhotoCropper({
       });
       const body = await response.json().catch(() => ({}));
       if (!response.ok || !body.ok) throw new Error(body.error || "Falha ao confirmar o recorte.");
+      if (identityRef.current !== submittedIdentity) return;
       setConfirmedPhoto(body.photoUrl);
+      setPreviewRevision((revision) => revision + 1);
       onConfirmed?.(body.photoUrl);
     } catch (saveError) {
-      setError(saveError instanceof Error ? saveError.message : "Falha ao confirmar o recorte.");
+      if (identityRef.current === submittedIdentity) {
+        setError(saveError instanceof Error ? saveError.message : "Falha ao confirmar o recorte.");
+      }
     } finally {
-      setSaving(false);
+      if (identityRef.current === submittedIdentity) setSaving(false);
     }
   }
 
@@ -173,6 +196,9 @@ export function PdfPhotoCropper({
         width: `${(selection.width / canvasRef.current.width) * 100}%`,
         height: `${(selection.height / canvasRef.current.height) * 100}%`
       }
+    : null;
+  const previewUrl = confirmedPhoto
+    ? `${confirmedPhoto}${confirmedPhoto.includes("?") ? "&" : "?"}rev=${previewRevision}`
     : null;
 
   return (
@@ -225,11 +251,11 @@ export function PdfPhotoCropper({
       </div>
 
       {error && <p className="mt-3 text-sm font-medium" style={{ color: "var(--danger)" }}>{error}</p>}
-      {confirmedPhoto && (
+      {previewUrl && (
         <div className="mt-3 flex items-center gap-3">
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img
-            src={confirmedPhoto}
+            src={previewUrl}
             alt="Recorte confirmado"
             className="h-20 w-20 rounded-control border object-contain"
             style={{ borderColor: "var(--line)" }}
