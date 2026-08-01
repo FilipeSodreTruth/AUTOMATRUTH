@@ -44,6 +44,7 @@ function scopedItem(overrides: Partial<RunItemScopedItem> = {}): RunItemScopedIt
     id: "i1",
     batchId: "b1",
     photoStatus: "confirmed",
+    currentPhotoEvidenceHash: photoHash,
     profileJson: JSON.stringify(profile),
     researchStatus: "pending",
     researchLeaseGeneration: 0,
@@ -140,6 +141,26 @@ describe("runItemStudy", () => {
     const result = await runItemStudy(runInput(), { repository: repo, collector, store: vi.fn(), fetchMl: vi.fn(), now: () => now });
 
     expect(result).toMatchObject({ status: 409, body: { ok: false, code } });
+    expect(repo.claim).not.toHaveBeenCalled();
+    expect(collector).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["ponteiro ausente", null, photoHash],
+    ["ponteiro sem evidencia correspondente", "d".repeat(64), photoHash]
+  ])("recusa foto confirmada com %s", async (_label, currentPhotoEvidenceHash, evidenceHash) => {
+    const itemWithPointer = Object.assign(scopedItem(), {
+      currentPhotoEvidenceHash,
+      photoEvidenceHash: evidenceHash
+    });
+    const { repo } = repository(itemWithPointer);
+    const collector = vi.fn();
+
+    const result = await runItemStudy(runInput(), {
+      repository: repo, collector, store: vi.fn(), fetchMl: vi.fn(), now: () => now
+    });
+
+    expect(result).toMatchObject({ status: 409, body: { code: "photo_not_confirmed" } });
     expect(repo.claim).not.toHaveBeenCalled();
     expect(collector).not.toHaveBeenCalled();
   });

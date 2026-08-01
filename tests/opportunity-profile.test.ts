@@ -93,6 +93,7 @@ const item = {
   colorsJson: '["PRETO","ROXO"]',
   rawRow: JSON.stringify({ notes: "zero transparência" }),
   photoStatus: "confirmed",
+  currentPhotoEvidenceHash: "a".repeat(64),
   profileJson: null,
   batch
 };
@@ -119,7 +120,13 @@ beforeEach(() => {
   vi.mocked(isAdmin).mockImplementation((user) => user?.role === "admin");
   vi.mocked(getCurrentProject).mockResolvedValue(project as never);
   itemFindFirst.mockResolvedValue(item);
-  itemFindUnique.mockResolvedValue({ id: item.id, batchId: item.batchId, profileJson: null, photoStatus: "confirmed" });
+  itemFindUnique.mockResolvedValue({
+    id: item.id,
+    batchId: item.batchId,
+    profileJson: null,
+    photoStatus: "confirmed",
+    currentPhotoEvidenceHash: photoHash
+  });
   evidenceFindFirst.mockResolvedValue({ contentHash: photoHash, visualUrl: `/photo?evidence=${photoHash}` });
   txEvidenceFindFirst.mockResolvedValue({ contentHash: photoHash, visualUrl: `/photo?evidence=${photoHash}` });
   evidenceFindUnique.mockResolvedValue(null);
@@ -315,6 +322,18 @@ describe("POST /api/opportunities/items/:id/profile", () => {
     expect(downloadPrivateObject).not.toHaveBeenCalled();
   });
 
+  it.each([
+    ["ponteiro ausente", null],
+    ["evidencia diferente do ponteiro", "d".repeat(64)]
+  ])("recusa sugestao com %s", async (_label, currentPhotoEvidenceHash) => {
+    itemFindFirst.mockResolvedValueOnce({ ...item, currentPhotoEvidenceHash });
+
+    const response = await POST(profileRequest({ action: "suggest" }), context());
+
+    expect(response.status).toBe(409);
+    expect(downloadPrivateObject).not.toHaveBeenCalled();
+  });
+
   it("recusa hash de evidencia corrompido antes de formar caminho privado", async () => {
     evidenceFindFirst.mockResolvedValueOnce({ contentHash: "../private/secret", visualUrl: null });
 
@@ -466,6 +485,26 @@ describe("POST /api/opportunities/items/:id/profile", () => {
 
     txEvidenceFindFirst.mockResolvedValueOnce(null);
     expect((await POST(profileRequest({ action: "confirm", profile: confirmed, photoEvidenceHash: photoHash }), context())).status).toBe(409);
+    expect(itemUpdate).not.toHaveBeenCalled();
+  });
+
+  it("recusa confirmacao visual quando a evidencia nao corresponde ao ponteiro atual", async () => {
+    const confirmed = mergeProfile(buildCatalogProfile(item), [
+      { key: "pocket", value: "bolso lateral", source: "photo_observation", confidence: "high" }
+    ]);
+    itemFindUnique.mockResolvedValueOnce({
+      id: item.id,
+      batchId: item.batchId,
+      profileJson: null,
+      photoStatus: "confirmed",
+      currentPhotoEvidenceHash: "d".repeat(64)
+    });
+
+    const response = await POST(profileRequest({
+      action: "confirm", profile: confirmed, photoEvidenceHash: photoHash
+    }), context());
+
+    expect(response.status).toBe(409);
     expect(itemUpdate).not.toHaveBeenCalled();
   });
 

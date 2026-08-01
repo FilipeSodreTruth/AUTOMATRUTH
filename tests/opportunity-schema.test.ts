@@ -18,10 +18,12 @@ describe("opportunity study schema", () => {
     expect(schema).toContain("researchLeaseGeneration Int");
     expect(schema).toContain("researchLeaseStartedAt  DateTime?");
     expect(schema).toContain("researchPrerequisiteHash String?");
+    expect(schema).toContain("currentPhotoEvidenceHash String?");
     const migration = "prisma/migrations/20260801120000_opportunity_runner_lease/migration.sql";
     expect(existsSync(migration)).toBe(true);
     const sql = readFileSync(migration, "utf8");
     expect(sql).toContain('ADD COLUMN "researchLeaseGeneration" INTEGER NOT NULL DEFAULT 0');
+    expect(sql).toContain('ADD COLUMN "currentPhotoEvidenceHash" TEXT');
     expect(sql).not.toMatch(/DROP|DELETE|TRUNCATE/i);
   });
 });

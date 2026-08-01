@@ -140,6 +140,56 @@ function successFake(overrides: Record<string, MlReply> = {}) {
 }
 
 describe("collectOfficialEvidence", () => {
+  it.each([
+    ["highlights", "/highlights/MLB/category/MLB123", "/trends/MLB/MLB123"],
+    ["trends", "/trends/MLB/MLB123", "/highlights/MLB/category/MLB123"]
+  ] as const)("checkpointa %s antes do endpoint concorrente resolver e o retry o reutiliza", async (
+    completedKind,
+    completedPath,
+    pendingPath
+  ) => {
+    const firstBase = successFake();
+    let resolveCompleted: ((reply: MlReply) => void) | undefined;
+    let resolvePending: ((reply: MlReply) => void) | undefined;
+    const completedReply = await firstBase.fetchMl(completedPath, {} as never);
+    const pendingReply = await firstBase.fetchMl(pendingPath, {} as never);
+    firstBase.calls.length = 0;
+    const firstFetch: MlEvidenceFetch = async (path, options) => {
+      if (path === completedPath) return new Promise((resolve) => { resolveCompleted = resolve; });
+      if (path === pendingPath) return new Promise((resolve) => { resolvePending = resolve; });
+      return firstBase.fetchMl(path, options);
+    };
+    const saved = new Map<string, import("@/lib/opportunities/ml-official").OfficialEvidenceRecord>();
+    const firstRun = collectOfficialEvidence({
+      profile, queries: queries.slice(0, 1), fetchMl: firstFetch, capturedAt,
+      checkpointEvidence: async (evidence) => {
+        saved.set(evidence.evidenceKey, evidence);
+        if (evidence.kind === completedKind) throw new Error(`crash_after_${completedKind}`);
+      }
+    });
+    await vi.waitFor(() => {
+      expect(resolveCompleted).toBeTypeOf("function");
+      expect(resolvePending).toBeTypeOf("function");
+    });
+
+    resolveCompleted!(completedReply);
+    await expect(firstRun).rejects.toThrow(`crash_after_${completedKind}`);
+    expect(saved.has(`ml:${completedKind}:MLB123`)).toBe(true);
+    expect(firstBase.calls.some((call) =>
+      call.path.startsWith("/products/") || call.path.startsWith("/user-products/")
+    )).toBe(false);
+
+    const retryBase = successFake();
+    await collectOfficialEvidence({
+      profile, queries: queries.slice(0, 1), fetchMl: retryBase.fetchMl, capturedAt,
+      lookupEvidence: async (identity) => saved.get(identity.evidenceKey) ?? null
+    });
+
+    expect(retryBase.calls.filter((call) => call.path === completedPath)).toHaveLength(0);
+    expect(retryBase.calls.filter((call) => call.path === pendingPath)).toHaveLength(1);
+    resolvePending!(pendingReply);
+  });
+
   it("checkpoint duravel interrompe crash e retry pula exatamente o endpoint salvo", async () => {
     const { fetchMl, calls } = successFake();
     let saved: import("@/lib/opportunities/ml-official").OfficialEvidenceRecord | null = null;

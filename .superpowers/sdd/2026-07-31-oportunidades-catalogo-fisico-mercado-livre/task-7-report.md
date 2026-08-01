@@ -27,18 +27,17 @@ snapshot lifecycle updates. Official completion stops at `review` with public ca
 - Scope is enforced in the Prisma lookup and again in the conditional claim: exact batch ID,
   current project, creator user, and `catalog_opportunity` study type.
 - The claim uses a conditional `SourcingItem.updateMany` inside a short transaction. It accepts
-  retryable starting states or a `running` state whose query timestamps are all older than the
+  retryable starting states or a `running` state whose dedicated lease timestamp is older than the
   fixed 15-minute cutoff. It never keeps a transaction or row lock open across ML calls.
-- Before the claim mutation, confirmed photo/profile evidences and the exact ordered 3–5 query plan
-  are re-read in the same transaction to close the preflight/claim race.
-- The first research query is the persisted lease anchor. A claim increments its `attempt` as a
-  generation and records `startedAt`; `(attempt, startedAt)` is the fencing tuple. Every real
-  provider call heartbeats `startedAt`, and non-anchor research-query calls increment their own
-  attempt exactly once at the outbound-call boundary.
-- Heartbeats are serialized locally so the collector may still make its supported concurrent
-  detail calls without racing the mutable lease token.
+- After the conditional item-row claim, confirmed pointer-bound photo/profile evidences and the
+  exact ordered 3–5 query plan are re-read in the same serializable transaction.
+- `researchLeaseGeneration`, `researchLeaseStartedAt`, and `researchPrerequisiteHash` form the
+  dedicated fencing tuple. Research-query `attempt` is only incremented at a real outbound
+  discovery call boundary and is never lease state.
+- Heartbeats and checkpoints are serialized locally so concurrent detail calls cannot race the
+  mutable lease timestamp.
 - Finalization first performs a conditional no-op item update whose relation filter requires the
-  exact persisted fencing tuple. This acquires the item row lock for the evidence/final-state
+  exact dedicated fencing tuple. This acquires the item row lock for the evidence/final-state
   transaction. A reclaimed generation therefore rejects a late predecessor before its first
   evidence write. The final state update repeats the same fence.
 - Returned evidence records are persisted through `persistEvidenceSnapshot`, with category
@@ -55,7 +54,7 @@ snapshot lifecycle updates. Official completion stops at `review` with public ca
 1. Initial RED: `npx vitest run tests/opportunity-run-route.test.ts` — exit 1 because
    `@/lib/opportunities/run-item` did not exist.
 2. First GREEN cycle: focused suite reached 15/15 after the minimal runner/route implementation.
-3. Fencing RED: focused suite 15 passed / 1 failed because
+3. Historical intermediate (superseded by round 1) fencing RED: focused suite 15 passed / 1 failed because
    `createPrismaRunItemRepository` and persisted generation fencing were absent. GREEN added the
    claim generation and `(attempt, startedAt)` checks: 16/16.
 4. Claim race RED: focused suite 18 passed / 1 failed because confirmed evidences were not re-read
@@ -63,7 +62,7 @@ snapshot lifecycle updates. Official completion stops at `review` with public ca
 5. Atomic late-result RED: focused suite 18 passed / 1 failed because the old lease was checked by
    a read rather than a locking conditional write. GREEN moved the fence before persistence and
    repeated it on transition: 19/19.
-6. Review ID-regression RED: focused suite 18 passed / 2 failed after assertions distinguished the
+6. Historical intermediate (superseded by round 1) ID-regression RED: focused suite 18 passed / 2 failed after assertions distinguished the
    item ID from the anchor-query ID in heartbeat and final fencing. Correcting both predicates made
    the focused runner suite 20/20.
 7. Batch-reopen RED: focused suite 20 passed / 1 failed because a newly claimed item did not clear
@@ -71,12 +70,12 @@ snapshot lifecycle updates. Official completion stops at `review` with public ca
    existing `snapshotStartedAt`.
 8. Profile-evidence integrity review added a regression for a historical confirmation payload;
    the runner now requires the persisted confirmed profile/query plan and, when visual observations
-   exist, its photo hash to match the latest immutable crop.
+   exist, its photo hash to match the explicitly selected immutable crop.
 9. Additional behavior coverage verifies exact body/admin scope, no mutation/network on missing
    prerequisites, active-lease refusal, review idempotency, same-snapshot cache reuse, query/evidence
    identity, bounded provider retry hints, partial persistence and ambiguous-category review.
 
-## Verification
+## Initial verification (historical; superseded by review rounds below)
 
 - `npx vitest run tests/opportunity-run-route.test.ts tests/opportunity-study-route.test.ts && npx tsc --noEmit`
   — exit 0; 44/44 tests passed and typecheck clean.
@@ -93,22 +92,21 @@ snapshot lifecycle updates. Official completion stops at `review` with public ca
 
 ## Self-review
 
-- No raw SQL, schema migration, long network transaction, public evidence URL, provider body,
+- Only the strictly additive Task 7 schema migration was introduced; no destructive SQL, long
+  network transaction, public evidence URL, provider body,
   credential, `sold_quantity`, demand estimate or final recommendation was introduced.
 - 401/403/404/schema/category ambiguity are review/inconclusive outcomes; 429, timeout, 5xx and
   network-unavailable results are retryable without erasing earlier evidence.
 - The real route adapter passes the collector-required abort signal and response-byte ceiling to
   `meliFetch`; missing/failed ML authorization is normalized to a safe 401 evidence response.
-- Mutation check: removing exact body keys, ownership scope, claim predicate, lease attempt/time,
+- Mutation check: removing exact body keys, ownership scope, claim predicate, dedicated lease fence,
   pre-persistence fence, evidence/query mapping, transient classification or review idempotency is
   covered by a behavioral test.
 
 ## Remaining concerns
 
-- `attempt` on the anchor row doubles as the runner-generation fence because the existing schema
-  has no dedicated lease-generation column. This is intentional and documented; all other query
-  attempts increment only at an actual outbound discovery boundary. The exact timestamp plus
-  generation tuple prevents ABA reuse and late writes.
+- Legacy confirmed photos with a null explicit current pointer intentionally fail closed and require
+  administrator reconfirmation; the pilot performs no latest-evidence heuristic migration.
 - The 15-minute lease is deliberately conservative. A provider call lasting beyond it may be
   duplicated by a recovery caller, but the old generation cannot persist evidence or state after
   the reclaim.
@@ -171,3 +169,60 @@ snapshot lifecycle updates. Official completion stops at `review` with public ca
   local lease queue, preventing a mutable lease timestamp from racing another endpoint's fence.
 - The fixed lease remains 15 minutes. Recovery may repeat an endpoint whose remote response was
   produced but whose fenced checkpoint never committed; committed checkpoints are never repeated.
+
+## Official review fix — round 2/5
+
+### Independent concurrent checkpoints
+
+- Highlights and trends still start concurrently, but each promise now performs its own
+  normalization and awaited durable checkpoint immediately after its response. One slow peer can
+  no longer delay persistence of the completed endpoint.
+- Highlight detail fanout begins only after the normalized highlights record has crossed its
+  checkpoint. Retry lookup replays either independently completed highlights or trends record with
+  exact semantic identity.
+
+### Explicit current-photo activation
+
+- The same undeployed additive migration now includes nullable
+  `SourcingItem.currentPhotoEvidenceHash`. Null legacy pointers fail closed and require explicit
+  reconfirmation; no captured-at fallback selects a photo.
+- Photo confirmation first uploads the immutable object, then acquires the item row with a short
+  no-op conditional update. While holding that row lock it compares the submitted hash to the
+  persisted current pointer. Only an exact active-pointer retry is idempotent.
+- A different hash, including reactivation of historical evidence, atomically upserts the immutable
+  photo record, changes the pointer, increments the dedicated lease generation, clears lease and
+  prerequisite state, and adds a separate immutable `catalog-photo-activation:*` audit record.
+- The mutable storage alias was removed. Stable GET resolves only the current pointer's immutable
+  object; historical GET resolves only its requested immutable hash. Concurrent old/new requests
+  therefore cannot make stable bytes disagree with the database pointer.
+- Profile suggestion/confirmation and the runner resolve the exact evidence row named by
+  `currentPhotoEvidenceHash`. Null or mismatched pointers are rejected before visual inference,
+  claim, or provider network work.
+
+### Round-2 RED evidence
+
+1. `npx vitest run tests/opportunity-ml-official.test.ts -t "checkpointa"` — exit 1; 2/2 selected
+   tests timed out at 5 seconds (10.008 seconds total), proving both completion orders waited for
+   the unresolved peer before checkpoint.
+2. `npx vitest run tests/opportunity-schema.test.ts tests/opportunity-run-route.test.ts -t "currentPhotoEvidenceHash|ponteiro|lease e revisao"`
+   — exit 1; 3 failures / 25 skipped. The field was absent and the runner continued into collection
+   for both null and mismatched pointers.
+3. `npx vitest run tests/opportunity-photo-route.test.ts -t "retry do mesmo|reativar|duas primeiras|rota estavel somente|ainda nao possui ponteiro"`
+   — exit 1; 5 failures / 41 skipped. Historical evidence was treated as active, two identical
+   confirmations advanced generation twice, and stable GET ignored the pointer.
+4. `npx vitest run tests/opportunity-profile.test.ts -t "recusa sugestao com|nao corresponde ao ponteiro"`
+   — exit 1; 3 failures / 40 skipped. Suggestion and confirmation accepted absent/mismatched
+   pointers.
+
+### Round-2 GREEN and verification evidence
+
+1. The same four targeted commands exited 0 after their minimal production changes: collector
+   2/2, schema/runner 3/3, photo 5/5, and profile 3/3.
+2. `npx vitest run tests/opportunity-schema.test.ts tests/opportunity-photo-route.test.ts tests/opportunity-profile.test.ts tests/opportunity-run-route.test.ts tests/opportunity-ml-official.test.ts && npx tsc --noEmit`
+   — exit 0; 5/5 files and 172/172 tests passed; typecheck clean.
+3. `DATABASE_URL=postgresql://user:pass@localhost:5432/db DIRECT_URL=postgresql://user:pass@localhost:5432/db npx prisma validate`
+   — exit 0; schema valid.
+4. `npx vitest run tests/opportunity-catalog.test.ts tests/opportunity-sampler.test.ts tests/opportunity-query-planner.test.ts tests/opportunity-profile.test.ts tests/opportunity-photo-route.test.ts tests/opportunity-ml-official.test.ts tests/opportunity-storage.test.ts tests/opportunity-study-route.test.ts tests/opportunity-run-route.test.ts tests/opportunity-schema.test.ts tests/ranking-opportunity-route.test.ts`
+   — exit 0; 11/11 files and 232/232 tests passed.
+5. `npm test` — exit 0; 109/109 files and 1148/1148 tests passed. Existing expected
+   fail-safe pricing stderr remained unchanged.

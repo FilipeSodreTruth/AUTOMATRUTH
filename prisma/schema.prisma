@@ -834,6 +834,7 @@ model SourcingItem {
   sourcePage             Int?
   photoStatus            String?
   photoUrl               String?
+  currentPhotoEvidenceHash String?
   profileJson            String?
   categoryId             String?
   categoryStatus         String?

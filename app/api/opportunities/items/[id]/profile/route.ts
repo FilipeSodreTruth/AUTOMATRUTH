@@ -99,18 +99,21 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
   if (body.action === "suggest") {
     if (!exactKeys(body, ["action"])) return jsonError("A sugestao contem campos desconhecidos.", 400);
     if (item.photoStatus !== "confirmed") return jsonError("Confirme o recorte antes da sugestao visual.", 409);
+    if (!item.currentPhotoEvidenceHash || !CONTENT_HASH_PATTERN.test(item.currentPhotoEvidenceHash)) {
+      return jsonError("Reconforme o recorte para definir a evidencia visual atual.", 409);
+    }
     const evidence = await prisma.sourcingEvidence.findFirst({
       where: {
         batchId: item.batchId,
         itemId: item.id,
         source: "catalog",
-        evidenceKey: `catalog-photo:${item.id}`
+        evidenceKey: `catalog-photo:${item.id}`,
+        contentHash: item.currentPhotoEvidenceHash
       },
-      orderBy: [{ capturedAt: "desc" }, { id: "desc" }],
       select: { contentHash: true, visualUrl: true }
     });
     if (!evidence) return jsonError("O recorte confirmado nao possui evidencia imutavel.", 409);
-    if (!CONTENT_HASH_PATTERN.test(evidence.contentHash)) {
+    if (evidence.contentHash !== item.currentPhotoEvidenceHash || !CONTENT_HASH_PATTERN.test(evidence.contentHash)) {
       return jsonError("A evidencia imutavel do recorte possui hash invalido.", 409);
     }
     try {
@@ -170,7 +173,13 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
     const result = await prisma.$transaction(async (tx) => {
       const currentItem = await tx.sourcingItem.findUnique({
         where: { id: item.id },
-        select: { id: true, batchId: true, profileJson: true, photoStatus: true }
+        select: {
+          id: true,
+          batchId: true,
+          profileJson: true,
+          photoStatus: true,
+          currentPhotoEvidenceHash: true
+        }
       });
       if (!currentItem || currentItem.batchId !== item.batchId) return { state: "conflict" as const };
 
@@ -180,17 +189,19 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
             batchId: currentItem.batchId,
             itemId: currentItem.id,
             source: "catalog",
-            evidenceKey: `catalog-photo:${currentItem.id}`
+            evidenceKey: `catalog-photo:${currentItem.id}`,
+            contentHash: currentItem.currentPhotoEvidenceHash ?? ""
           },
-          orderBy: [{ capturedAt: "desc" }, { id: "desc" }],
           select: { contentHash: true, visualUrl: true }
         })
         : null;
       if (hasPhotoObservations && (
         currentItem.photoStatus !== "confirmed" ||
+        !currentItem.currentPhotoEvidenceHash ||
+        currentItem.currentPhotoEvidenceHash !== requestedPhotoHash ||
         !photoEvidence ||
         !CONTENT_HASH_PATTERN.test(photoEvidence.contentHash) ||
-        photoEvidence.contentHash !== requestedPhotoHash
+        photoEvidence.contentHash !== currentItem.currentPhotoEvidenceHash
       )) {
         return { state: "photo_conflict" as const };
       }

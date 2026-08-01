@@ -92,10 +92,6 @@ function parseCrop(form: FormData, sourcePage: number | null): ConfirmedCrop | n
   return { page, x, y, width, height, pageWidth, pageHeight, renderScale };
 }
 
-function currentPrivatePath(projectId: string, batchId: string, itemId: string): string {
-  return `opportunities/${projectId}/${batchId}/items/${itemId}.png`;
-}
-
 function immutablePrivatePath(projectId: string, batchId: string, itemId: string, contentHash: string): string {
   return `opportunities/${projectId}/${batchId}/items/${itemId}/evidence/${contentHash}.png`;
 }
@@ -198,6 +194,8 @@ export async function GET(request: Request, context: { params: Promise<{ id: str
   if (requestedHash !== null && !/^[a-f0-9]{64}$/.test(requestedHash)) {
     return jsonError("Evidencia de recorte invalida.", 400);
   }
+  const selectedHash = requestedHash ?? item.currentPhotoEvidenceHash;
+  if (!selectedHash) return jsonError("Reconforme o recorte para definir a evidencia atual.", 409);
 
   const evidence = await prisma.sourcingEvidence.findFirst({
     where: {
@@ -205,15 +203,16 @@ export async function GET(request: Request, context: { params: Promise<{ id: str
       itemId: item.id,
       source: "catalog",
       evidenceKey: `catalog-photo:${item.id}`,
-      ...(requestedHash ? { contentHash: requestedHash } : {})
+      contentHash: selectedHash
     },
-    orderBy: requestedHash ? undefined : [{ capturedAt: "desc" }, { id: "desc" }],
     select: { contentHash: true }
   });
-  if (requestedHash && !evidence) return jsonError("Evidencia de recorte nao encontrada.", 404);
-  const storagePath = evidence
-    ? immutablePrivatePath(loaded.project!.id, item.batchId, item.id, evidence.contentHash)
-    : currentPrivatePath(loaded.project!.id, item.batchId, item.id);
+  if (!evidence) {
+    return requestedHash
+      ? jsonError("Evidencia de recorte nao encontrada.", 404)
+      : jsonError("A evidencia atual do recorte nao foi encontrada; reconfirme-o.", 409);
+  }
+  const storagePath = immutablePrivatePath(loaded.project!.id, item.batchId, item.id, evidence.contentHash);
 
   try {
     const streamed = await streamPrivateObject(OPPORTUNITY_STORAGE_BUCKET, storagePath);
@@ -328,13 +327,11 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
   const photoUrl = authorizedPhotoUrl(item.id);
   const cropJson = JSON.stringify(crop);
   const contentHash = createHash("sha256").update(storedBytes).update("\0").update(cropJson).digest("hex");
-  const currentStoragePath = currentPrivatePath(project.id, item.batchId, item.id);
   const immutableStoragePath = immutablePrivatePath(project.id, item.batchId, item.id, contentHash);
   const rawPayload = JSON.stringify({
     crop,
     decodedImage,
     immutableStoragePath,
-    currentStoragePath,
     photoUrl,
     contentType: "image/png"
   });
@@ -346,31 +343,19 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
   }
 
   try {
-    await prisma.$transaction(async (tx) => {
-      const existing = await tx.sourcingEvidence.findUnique({
-        where: {
-          batchId_evidenceKey_contentHash: {
-            batchId: item.batchId,
-            evidenceKey: `catalog-photo:${item.id}`,
-            contentHash
-          }
-        },
-        select: { id: true }
+    const activation = await prisma.$transaction(async (tx) => {
+      const locked = await tx.sourcingItem.updateMany({
+        where: { id: item.id, batchId: item.batchId },
+        data: { researchLeaseGeneration: { increment: 0 } }
       });
-      await tx.sourcingItem.update({
+      if (locked.count !== 1) return { state: "conflict" as const };
+      const current = await tx.sourcingItem.findUnique({
         where: { id: item.id },
-        data: existing
-          ? { photoUrl, photoStatus: "confirmed" }
-          : {
-            photoUrl,
-            photoStatus: "confirmed",
-            researchLeaseGeneration: { increment: 1 },
-            researchLeaseStartedAt: null,
-            researchPrerequisiteHash: null,
-            researchStatus: "pending",
-            researchError: null
-          }
+        select: { batchId: true, currentPhotoEvidenceHash: true }
       });
+      if (!current || current.batchId !== item.batchId) return { state: "conflict" as const };
+      if (current.currentPhotoEvidenceHash === contentHash) return { state: "idempotent" as const };
+
       await tx.sourcingEvidence.upsert({
         where: {
           batchId_evidenceKey_contentHash: {
@@ -391,15 +376,54 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
           capturedAt: new Date()
         }
       });
+      const activated = await tx.sourcingItem.update({
+        where: { id: item.id },
+        data: {
+          photoUrl,
+          photoStatus: "confirmed",
+          currentPhotoEvidenceHash: contentHash,
+          researchLeaseGeneration: { increment: 1 },
+          researchLeaseStartedAt: null,
+          researchPrerequisiteHash: null,
+          researchStatus: "pending",
+          researchError: null
+        },
+        select: { researchLeaseGeneration: true }
+      });
+      const activatedAt = new Date();
+      const activationPayload = JSON.stringify({
+        itemId: item.id,
+        previousPhotoEvidenceHash: current.currentPhotoEvidenceHash,
+        currentPhotoEvidenceHash: contentHash,
+        researchLeaseGeneration: activated.researchLeaseGeneration,
+        activatedAt: activatedAt.toISOString()
+      });
+      const activationHash = createHash("sha256").update(activationPayload).digest("hex");
+      await tx.sourcingEvidence.upsert({
+        where: {
+          batchId_evidenceKey_contentHash: {
+            batchId: item.batchId,
+            evidenceKey: `catalog-photo-activation:${item.id}`,
+            contentHash: activationHash
+          }
+        },
+        update: {},
+        create: {
+          batchId: item.batchId,
+          itemId: item.id,
+          source: "catalog_activation",
+          evidenceKey: `catalog-photo-activation:${item.id}`,
+          visualUrl: evidencePhotoUrl(item.id, contentHash),
+          rawPayload: activationPayload,
+          contentHash: activationHash,
+          capturedAt: activatedAt
+        }
+      });
+      return { state: "activated" as const };
     });
+    if (activation.state === "conflict") return jsonError("O item mudou durante a confirmacao do recorte.", 409);
   } catch {
     return jsonError("Falha ao confirmar o recorte.", 500);
-  }
-
-  try {
-    await uploadPrivateObject(OPPORTUNITY_STORAGE_BUCKET, currentStoragePath, storedBytes, "image/png");
-  } catch (error) {
-    console.error("Falha ao promover alias atual do recorte.", error);
   }
 
   return NextResponse.json({ ok: true, photoUrl, photoStatus: "confirmed" });

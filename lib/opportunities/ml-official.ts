@@ -672,53 +672,58 @@ export async function collectOfficialEvidence(
     };
   }
 
-  const [rawHighlightsEvidence, rawTrendsEvidence] = await Promise.all([
-    callEndpoint(context, {
-      kind: "highlights",
-      evidenceKey: `ml:highlights:${categoryId}`,
-      path: `/highlights/MLB/category/${categoryId}`
-    }),
-    callEndpoint(context, {
-      kind: "trends",
-      evidenceKey: `ml:trends:${categoryId}`,
-      path: `/trends/MLB/${categoryId}`,
-      staleAt
-    })
+  const [highlightResult, trendResult] = await Promise.all([
+    (async () => {
+      let evidence = await callEndpoint(context, {
+        kind: "highlights",
+        evidenceKey: `ml:highlights:${categoryId}`,
+        path: `/highlights/MLB/category/${categoryId}`
+      });
+      const normalization = normalizeHighlights(evidence);
+      if (evidence.availability === "available") {
+        if (
+          !isRecord(evidence.rawPayload) ||
+          !Array.isArray(evidence.rawPayload.content) ||
+          (normalization.inspected > 0 && normalization.rows.length === 0)
+        ) {
+          evidence = markEvidence(evidence, "schema_drift", normalization.diagnostics);
+        } else if (normalization.diagnostics.length > 0) {
+          evidence = markEvidence(evidence, "partial", normalization.diagnostics);
+        } else if (normalization.inspected === 0) {
+          evidence = { ...evidence, availability: "empty", errorCode: null };
+        }
+      }
+      await checkpoint(context, evidence);
+      return { evidence, normalization };
+    })(),
+    (async () => {
+      let evidence = await callEndpoint(context, {
+        kind: "trends",
+        evidenceKey: `ml:trends:${categoryId}`,
+        path: `/trends/MLB/${categoryId}`,
+        staleAt
+      });
+      const normalization = normalizeTrends(evidence, capturedAt, staleAt);
+      if (evidence.availability === "available") {
+        if (
+          !Array.isArray(evidence.rawPayload) ||
+          (normalization.inspected > 0 && normalization.rows.length === 0)
+        ) {
+          evidence = markEvidence(evidence, "schema_drift", normalization.diagnostics);
+        } else if (normalization.diagnostics.length > 0) {
+          evidence = markEvidence(evidence, "partial", normalization.diagnostics);
+        } else if (normalization.inspected === 0) {
+          evidence = { ...evidence, availability: "empty", errorCode: null };
+        }
+      }
+      await checkpoint(context, evidence);
+      return { evidence, normalization };
+    })()
   ]);
-
-  let highlightsEvidence = rawHighlightsEvidence;
-  const highlightNormalization = normalizeHighlights(highlightsEvidence);
-  if (highlightsEvidence.availability === "available") {
-    if (
-      !isRecord(highlightsEvidence.rawPayload) ||
-      !Array.isArray(highlightsEvidence.rawPayload.content) ||
-      (highlightNormalization.inspected > 0 && highlightNormalization.rows.length === 0)
-    ) {
-      highlightsEvidence = markEvidence(highlightsEvidence, "schema_drift", highlightNormalization.diagnostics);
-    } else if (highlightNormalization.diagnostics.length > 0) {
-      highlightsEvidence = markEvidence(highlightsEvidence, "partial", highlightNormalization.diagnostics);
-    } else if (highlightNormalization.inspected === 0) {
-      highlightsEvidence = { ...highlightsEvidence, availability: "empty", errorCode: null };
-    }
-  }
-  const trendNormalization = normalizeTrends(rawTrendsEvidence, capturedAt, staleAt);
-  let trendsEvidence = rawTrendsEvidence;
-  if (trendsEvidence.availability === "available") {
-    if (
-      !Array.isArray(trendsEvidence.rawPayload) ||
-      (trendNormalization.inspected > 0 && trendNormalization.rows.length === 0)
-    ) {
-      trendsEvidence = markEvidence(trendsEvidence, "schema_drift", trendNormalization.diagnostics);
-    } else if (trendNormalization.diagnostics.length > 0) {
-      trendsEvidence = markEvidence(trendsEvidence, "partial", trendNormalization.diagnostics);
-    } else if (trendNormalization.inspected === 0) {
-      trendsEvidence = { ...trendsEvidence, availability: "empty", errorCode: null };
-    }
-  }
-  await Promise.all([
-    checkpoint(context, highlightsEvidence),
-    checkpoint(context, trendsEvidence)
-  ]);
+  const highlightsEvidence = highlightResult.evidence;
+  const highlightNormalization = highlightResult.normalization;
+  const trendsEvidence = trendResult.evidence;
+  const trendNormalization = trendResult.normalization;
   const detailResults = await mapWithConcurrency(highlightNormalization.rows, DETAIL_CONCURRENCY, async (highlight) => {
     if (highlight.type === "ITEM") {
       return {

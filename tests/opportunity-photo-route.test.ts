@@ -10,6 +10,8 @@ const {
   sourcingBatchFindFirst,
   sourcingItemFindFirst,
   sourcingItemUpdate,
+  sourcingItemUpdateMany,
+  sourcingItemFindUnique,
   sourcingEvidenceFindFirst,
   sourcingEvidenceFindUnique,
   sourcingEvidenceUpsert,
@@ -23,12 +25,18 @@ const {
   const sourcingBatchFindFirst = vi.fn();
   const sourcingItemFindFirst = vi.fn();
   const sourcingItemUpdate = vi.fn();
+  const sourcingItemUpdateMany = vi.fn();
+  const sourcingItemFindUnique = vi.fn();
   const sourcingEvidenceFindFirst = vi.fn();
   const sourcingEvidenceFindUnique = vi.fn();
   const sourcingEvidenceUpsert = vi.fn();
   const transaction = vi.fn(async (operation: (client: unknown) => Promise<unknown>) =>
     operation({
-      sourcingItem: { update: sourcingItemUpdate },
+      sourcingItem: {
+        update: sourcingItemUpdate,
+        updateMany: sourcingItemUpdateMany,
+        findUnique: sourcingItemFindUnique
+      },
       sourcingEvidence: { findUnique: sourcingEvidenceFindUnique, upsert: sourcingEvidenceUpsert }
     })
   );
@@ -36,6 +44,8 @@ const {
     sourcingBatchFindFirst,
     sourcingItemFindFirst,
     sourcingItemUpdate,
+    sourcingItemUpdateMany,
+    sourcingItemFindUnique,
     sourcingEvidenceFindFirst,
     sourcingEvidenceFindUnique,
     sourcingEvidenceUpsert,
@@ -207,10 +217,16 @@ beforeEach(() => {
   sourcingItemFindFirst.mockResolvedValue(item);
   sourcingEvidenceFindFirst.mockResolvedValue({ id: "evidence-1", contentHash: "a".repeat(64) });
   sourcingEvidenceFindUnique.mockResolvedValue(null);
+  sourcingItemUpdateMany.mockResolvedValue({ count: 1 });
+  sourcingItemFindUnique.mockResolvedValue({
+    id: item.id,
+    batchId: item.batchId,
+    currentPhotoEvidenceHash: null
+  });
   downloadPrivateObject.mockResolvedValue({ bytes: pngBytes, contentType: "image/png" });
   streamPrivateObject.mockImplementation(async () => privateStream(pngBytes, "image/png"));
   uploadPrivateObject.mockImplementation(async (_bucket: string, path: string) => ({ path }));
-  sourcingItemUpdate.mockResolvedValue({ ...item, photoStatus: "confirmed" });
+  sourcingItemUpdate.mockResolvedValue({ ...item, photoStatus: "confirmed", researchLeaseGeneration: 1 });
   sourcingEvidenceUpsert.mockResolvedValue({ id: "evidence-1" });
   getPrivatePdfPageSize.mockResolvedValue({ width: 400, height: 300 });
 });
@@ -423,21 +439,22 @@ describe("POST /api/opportunities/items/:id/photo", () => {
       photoUrl: "/api/opportunities/items/item-1/photo",
       photoStatus: "confirmed"
     });
+    const evidence = sourcingEvidenceUpsert.mock.calls[0][0];
+    const contentHash = evidence.where.batchId_evidenceKey_contentHash.contentHash;
     expect(sourcingItemUpdate).toHaveBeenCalledWith({
       where: { id: item.id },
       data: {
         photoUrl: "/api/opportunities/items/item-1/photo",
         photoStatus: "confirmed",
+        currentPhotoEvidenceHash: contentHash,
         researchLeaseGeneration: { increment: 1 },
         researchLeaseStartedAt: null,
         researchPrerequisiteHash: null,
         researchStatus: "pending",
         researchError: null
-      }
+      },
+      select: { researchLeaseGeneration: true }
     });
-    const evidence = sourcingEvidenceUpsert.mock.calls[0][0];
-    const contentHash = evidence.where.batchId_evidenceKey_contentHash.contentHash;
-    const currentStoragePath = "opportunities/project-1/batch-1/items/item-1.png";
     const immutableStoragePath = `opportunities/project-1/batch-1/items/item-1/evidence/${contentHash}.png`;
     expect(uploadPrivateObject).toHaveBeenNthCalledWith(
       1,
@@ -446,13 +463,7 @@ describe("POST /api/opportunities/items/:id/photo", () => {
       expect.any(Uint8Array),
       "image/png"
     );
-    expect(uploadPrivateObject).toHaveBeenNthCalledWith(
-      2,
-      "opportunity-catalogs",
-      currentStoragePath,
-      expect.any(Uint8Array),
-      "image/png"
-    );
+    expect(uploadPrivateObject).toHaveBeenCalledTimes(1);
     expect(evidence.where.batchId_evidenceKey_contentHash).toEqual({
       batchId: batch.id,
       evidenceKey: "catalog-photo:item-1",
@@ -481,34 +492,71 @@ describe("POST /api/opportunities/items/:id/photo", () => {
       },
       decodedImage: { width: 120, height: 80 },
       immutableStoragePath,
-      currentStoragePath,
       photoUrl: "/api/opportunities/items/item-1/photo",
       contentType: "image/png"
     });
     expect(uploadPrivateObject.mock.invocationCallOrder[0]).toBeLessThan(transaction.mock.invocationCallOrder[0]);
-    expect(transaction.mock.invocationCallOrder[0]).toBeLessThan(uploadPrivateObject.mock.invocationCallOrder[1]);
   });
 
   it("retry do mesmo recorte nao invalida a geracao de pesquisa", async () => {
-    sourcingEvidenceFindUnique.mockResolvedValueOnce({ id: "same-photo" });
+    await confirmPhoto(photoRequest(), ctx(item.id));
+    const contentHash = sourcingEvidenceUpsert.mock.calls[0][0].create.contentHash;
+    sourcingItemUpdate.mockClear();
+    sourcingItemFindUnique.mockResolvedValueOnce({
+      id: item.id, batchId: item.batchId, currentPhotoEvidenceHash: contentHash
+    });
+    sourcingEvidenceFindUnique.mockResolvedValue({ id: "same-photo" });
 
     const response = await confirmPhoto(photoRequest(), ctx(item.id));
 
     expect(response.status).toBe(200);
-    expect(sourcingItemUpdate).toHaveBeenCalledWith({
-      where: { id: item.id },
-      data: { photoUrl: "/api/opportunities/items/item-1/photo", photoStatus: "confirmed" }
+    expect(sourcingItemUpdate).not.toHaveBeenCalled();
+  });
+
+  it("reativar recorte historico troca o ponteiro e invalida a pesquisa", async () => {
+    await confirmPhoto(photoRequest(), ctx(item.id));
+    const historicalHash = sourcingEvidenceUpsert.mock.calls[0][0].create.contentHash;
+    sourcingItemUpdate.mockClear();
+    sourcingEvidenceUpsert.mockClear();
+    sourcingItemFindUnique.mockResolvedValueOnce({
+      id: item.id, batchId: item.batchId, currentPhotoEvidenceHash: "d".repeat(64)
     });
+    sourcingEvidenceFindUnique.mockResolvedValue({ id: "historical-photo" });
+
+    const response = await confirmPhoto(photoRequest(), ctx(item.id));
+
+    expect(response.status).toBe(200);
+    expect(sourcingItemUpdate).toHaveBeenCalledWith(expect.objectContaining({
+      data: expect.objectContaining({
+        currentPhotoEvidenceHash: historicalHash,
+        researchLeaseGeneration: { increment: 1 },
+        researchPrerequisiteHash: null
+      })
+    }));
+    expect(sourcingEvidenceUpsert).toHaveBeenCalledWith(expect.objectContaining({
+      create: expect.objectContaining({
+        source: "catalog_activation",
+        evidenceKey: `catalog-photo-activation:${item.id}`
+      })
+    }));
   });
 
   it("repetir a mesma confirmacao reutiliza a chave unica da evidencia", async () => {
     await confirmPhoto(photoRequest(), ctx(item.id));
+    const first = sourcingEvidenceUpsert.mock.calls.find((call) =>
+      call[0].create.evidenceKey === `catalog-photo:${item.id}`
+    )![0];
+    sourcingItemFindUnique.mockResolvedValueOnce({
+      id: item.id,
+      batchId: item.batchId,
+      currentPhotoEvidenceHash: first.create.contentHash
+    });
     await confirmPhoto(photoRequest(), ctx(item.id));
 
-    const first = sourcingEvidenceUpsert.mock.calls[0][0];
-    const second = sourcingEvidenceUpsert.mock.calls[1][0];
-    expect(second.where).toEqual(first.where);
-    expect(second.create.rawPayload).toBe(first.create.rawPayload);
+    const catalogCalls = sourcingEvidenceUpsert.mock.calls.filter((call) =>
+      call[0].create.evidenceKey === `catalog-photo:${item.id}`
+    );
+    expect(catalogCalls).toHaveLength(1);
   });
 
   it("nao persiste quando o upload privado falha", async () => {
@@ -534,11 +582,8 @@ describe("POST /api/opportunities/items/:id/photo", () => {
       .toBe(false);
   });
 
-  it("confirmacao continua duravel se a promocao do alias atual falhar", async () => {
+  it("confirmacao duravel nao depende de alias mutavel", async () => {
     const consoleError = vi.spyOn(console, "error").mockImplementation(() => undefined);
-    uploadPrivateObject
-      .mockImplementationOnce(async (_bucket: string, path: string) => ({ path }))
-      .mockRejectedValueOnce(new Error("alias offline"));
 
     try {
       const response = await confirmPhoto(photoRequest(), ctx(item.id));
@@ -554,10 +599,8 @@ describe("POST /api/opportunities/items/:id/photo", () => {
           researchError: null
         })
       }));
-      expect(consoleError).toHaveBeenCalledWith(
-        "Falha ao promover alias atual do recorte.",
-        expect.objectContaining({ message: "alias offline" })
-      );
+      expect(uploadPrivateObject).toHaveBeenCalledTimes(1);
+      expect(consoleError).not.toHaveBeenCalled();
     } finally {
       consoleError.mockRestore();
     }
@@ -567,7 +610,11 @@ describe("POST /api/opportunities/items/:id/photo", () => {
     transaction
       .mockRejectedValueOnce(new Error("database offline"))
       .mockImplementationOnce(async (operation: (client: unknown) => Promise<unknown>) => operation({
-        sourcingItem: { update: sourcingItemUpdate },
+        sourcingItem: {
+          update: sourcingItemUpdate,
+          updateMany: sourcingItemUpdateMany,
+          findUnique: sourcingItemFindUnique
+        },
         sourcingEvidence: { findUnique: sourcingEvidenceFindUnique, upsert: sourcingEvidenceUpsert }
       }));
 
@@ -583,13 +630,132 @@ describe("POST /api/opportunities/items/:id/photo", () => {
     expect(new Set(immutablePaths).size).toBe(2);
     expect(deleteObject).not.toHaveBeenCalled();
   });
+
+  it("duas primeiras confirmacoes identicas invalidam a geracao exatamente uma vez", async () => {
+    let currentPhotoEvidenceHash: string | null = null;
+    let researchLeaseGeneration = 0;
+    let transactionTail = Promise.resolve();
+    transaction.mockImplementation(async (operation: (client: unknown) => Promise<unknown>) => {
+      const previous = transactionTail;
+      let release!: () => void;
+      transactionTail = new Promise<void>((resolve) => { release = resolve; });
+      await previous;
+      try {
+        return await operation({
+          sourcingItem: {
+            updateMany: sourcingItemUpdateMany,
+            findUnique: vi.fn(async () => ({
+              id: item.id, batchId: item.batchId, currentPhotoEvidenceHash
+            })),
+            update: vi.fn(async (args) => {
+              await sourcingItemUpdate(args);
+              if (args.data.currentPhotoEvidenceHash) currentPhotoEvidenceHash = args.data.currentPhotoEvidenceHash;
+              if (args.data.researchLeaseGeneration?.increment === 1) researchLeaseGeneration += 1;
+              return { researchLeaseGeneration };
+            })
+          },
+          sourcingEvidence: {
+            findUnique: sourcingEvidenceFindUnique,
+            upsert: sourcingEvidenceUpsert
+          }
+        });
+      } finally {
+        release();
+      }
+    });
+
+    const responses = await Promise.all([
+      confirmPhoto(photoRequest(), ctx(item.id)),
+      confirmPhoto(photoRequest(), ctx(item.id))
+    ]);
+
+    expect(responses.map((response) => response.status)).toEqual([200, 200]);
+    expect(researchLeaseGeneration).toBe(1);
+    expect(currentPhotoEvidenceHash).toMatch(/^[a-f0-9]{64}$/);
+    expect(uploadPrivateObject.mock.calls.filter((call) => String(call[1]).endsWith(`/items/${item.id}.png`)))
+      .toHaveLength(0);
+  });
+
+  it("confirmacoes antiga e nova intercaladas mantem bytes da rota estavel alinhados ao ponteiro", async () => {
+    let currentPhotoEvidenceHash: string | null = null;
+    let researchLeaseGeneration = 0;
+    let transactionTail = Promise.resolve();
+    const stored = new Map<string, Uint8Array>();
+    uploadPrivateObject.mockImplementation(async (_bucket: string, path: string, bytes: Uint8Array) => {
+      stored.set(path, new Uint8Array(bytes));
+      return { path };
+    });
+    transaction.mockImplementation(async (operation: (client: unknown) => Promise<unknown>) => {
+      const previous = transactionTail;
+      let release!: () => void;
+      transactionTail = new Promise<void>((resolve) => { release = resolve; });
+      await previous;
+      try {
+        return await operation({
+          sourcingItem: {
+            updateMany: sourcingItemUpdateMany,
+            findUnique: vi.fn(async () => ({
+              id: item.id, batchId: item.batchId, currentPhotoEvidenceHash
+            })),
+            update: vi.fn(async (args) => {
+              currentPhotoEvidenceHash = args.data.currentPhotoEvidenceHash;
+              researchLeaseGeneration += 1;
+              return { researchLeaseGeneration };
+            })
+          },
+          sourcingEvidence: { upsert: sourcingEvidenceUpsert }
+        });
+      } finally {
+        release();
+      }
+    });
+
+    await confirmPhoto(photoRequest(), ctx(item.id));
+    await confirmPhoto(photoRequest({ image: new Blob([blobPart(secondPngBytes)], { type: "image/png" }) }), ctx(item.id));
+    const catalogHashes = sourcingEvidenceUpsert.mock.calls
+      .filter((call) => call[0].create.evidenceKey === `catalog-photo:${item.id}`)
+      .map((call) => call[0].create.contentHash);
+    expect(new Set(catalogHashes).size).toBe(2);
+
+    const responses = await Promise.all([
+      confirmPhoto(photoRequest(), ctx(item.id)),
+      confirmPhoto(photoRequest({ image: new Blob([blobPart(secondPngBytes)], { type: "image/png" }) }), ctx(item.id))
+    ]);
+    expect(responses.map((response) => response.status)).toEqual([200, 200]);
+    expect(currentPhotoEvidenceHash).toMatch(/^[a-f0-9]{64}$/);
+
+    sourcingItemFindFirst.mockResolvedValueOnce({
+      ...item, photoStatus: "confirmed", currentPhotoEvidenceHash
+    });
+    sourcingEvidenceFindFirst.mockImplementationOnce(async (args) => ({
+      id: "active", contentHash: args.where.contentHash
+    }));
+    streamPrivateObject.mockImplementationOnce(async (_bucket: string, path: string) => {
+      const bytes = stored.get(path);
+      if (!bytes) throw new Error("active bytes missing");
+      return privateStream(bytes, "image/png");
+    });
+
+    const stable = await getPhoto(new Request("http://localhost"), ctx(item.id));
+    expect(stable.status).toBe(200);
+    expect(new Uint8Array(await stable.arrayBuffer())).toEqual(stored.get(
+      `opportunities/project-1/batch-1/items/item-1/evidence/${currentPhotoEvidenceHash}.png`
+    ));
+    expect(uploadPrivateObject.mock.calls.some((call) => String(call[1]).endsWith(`/items/${item.id}.png`)))
+      .toBe(false);
+  });
 });
 
 describe("GET /api/opportunities/items/:id/photo", () => {
-  it("serve a evidencia duravel mais recente pela rota estavel", async () => {
-    const latestHash = "b".repeat(64);
-    sourcingItemFindFirst.mockResolvedValueOnce({ ...item, photoStatus: "confirmed", photoUrl: "/api/opportunities/items/item-1/photo" });
-    sourcingEvidenceFindFirst.mockResolvedValueOnce({ id: "latest", contentHash: latestHash });
+  it("serve pela rota estavel somente a evidencia apontada no item", async () => {
+    const currentHash = "b".repeat(64);
+    sourcingItemFindFirst.mockResolvedValueOnce({
+      ...item,
+      photoStatus: "confirmed",
+      photoUrl: "/api/opportunities/items/item-1/photo",
+      currentPhotoEvidenceHash: currentHash
+    });
+    sourcingEvidenceFindFirst.mockResolvedValueOnce({ id: "current", contentHash: currentHash });
 
     const response = await getPhoto(new Request("http://localhost"), ctx(item.id));
 
@@ -601,8 +767,22 @@ describe("GET /api/opportunities/items/:id/photo", () => {
     expect(response.headers.get("content-security-policy")).toContain("sandbox");
     expect(streamPrivateObject).toHaveBeenCalledWith(
       "opportunity-catalogs",
-      `opportunities/project-1/batch-1/items/item-1/evidence/${latestHash}.png`
+      `opportunities/project-1/batch-1/items/item-1/evidence/${currentHash}.png`
     );
+    expect(sourcingEvidenceFindFirst).toHaveBeenCalledWith(expect.objectContaining({
+      where: expect.objectContaining({ contentHash: currentHash })
+    }));
+  });
+
+  it("falha fechado quando o item confirmado ainda nao possui ponteiro de foto", async () => {
+    sourcingItemFindFirst.mockResolvedValueOnce({
+      ...item, photoStatus: "confirmed", currentPhotoEvidenceHash: null
+    });
+
+    const response = await getPhoto(new Request("http://localhost"), ctx(item.id));
+
+    expect(response.status).toBe(409);
+    expect(streamPrivateObject).not.toHaveBeenCalled();
   });
 
   it("preserva bytes historicos depois de uma reconfirmacao", async () => {
@@ -649,7 +829,9 @@ describe("GET /api/opportunities/items/:id/photo", () => {
   });
 
   it("falha sem expor detalhe quando o download privado do crop falha", async () => {
-    sourcingItemFindFirst.mockResolvedValueOnce({ ...item, photoStatus: "confirmed" });
+    sourcingItemFindFirst.mockResolvedValueOnce({
+      ...item, photoStatus: "confirmed", currentPhotoEvidenceHash: "a".repeat(64)
+    });
     streamPrivateObject.mockRejectedValueOnce(new Error("service-secret: detalhe interno"));
 
     const response = await getPhoto(new Request("http://localhost"), ctx(item.id));

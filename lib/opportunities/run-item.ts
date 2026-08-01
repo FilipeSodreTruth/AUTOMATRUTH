@@ -43,6 +43,7 @@ export type RunItemScopedItem = {
   id: string;
   batchId: string;
   photoStatus: string | null;
+  currentPhotoEvidenceHash: string | null;
   profileJson: string | null;
   researchStatus: string | null;
   researchLeaseGeneration: number;
@@ -177,6 +178,9 @@ function validatePrerequisites(item: RunItemScopedItem):
   | { result: RunItemHttpResult } {
   if (item.photoStatus !== "confirmed" || !item.hasPhotoEvidence) {
     return { result: safeError("photo_not_confirmed", "Confirme o recorte e sua evidencia antes de pesquisar.") };
+  }
+  if (!item.currentPhotoEvidenceHash || item.currentPhotoEvidenceHash !== item.photoEvidenceHash) {
+    return { result: safeError("photo_not_confirmed", "Reconforme o recorte fotografico atual antes de pesquisar.") };
   }
   if (!item.profileJson || !item.hasProfileConfirmation) {
     return { result: safeError("profile_not_confirmed", "Confirme o perfil do produto antes de pesquisar.") };
@@ -491,6 +495,7 @@ function mapScopedItem(record: {
   id: string;
   batchId: string;
   photoStatus: string | null;
+  currentPhotoEvidenceHash: string | null;
   profileJson: string | null;
   researchStatus: string | null;
   researchLeaseGeneration: number;
@@ -508,7 +513,8 @@ function mapScopedItem(record: {
   evidences: Array<{ source: string; evidenceKey: string; contentHash: string; rawPayload: string | null }>;
 }): RunItemScopedItem {
   const photoEvidence = record.evidences.find((entry) =>
-    entry.source === "catalog" && entry.evidenceKey === `catalog-photo:${record.id}`
+    entry.source === "catalog" && entry.evidenceKey === `catalog-photo:${record.id}` &&
+    entry.contentHash === record.currentPhotoEvidenceHash
   );
   const profileConfirmation = record.evidences.find((entry) =>
     entry.evidenceKey === `profile-confirmation:${record.id}`
@@ -526,7 +532,7 @@ function mapScopedItem(record: {
 
 function prerequisiteHash(item: RunItemScopedItem): string {
   return createHash("sha256").update(JSON.stringify({
-    photoEvidenceHash: item.photoEvidenceHash,
+    photoEvidenceHash: item.currentPhotoEvidenceHash,
     profileConfirmationHash: item.profileConfirmationHash,
     queries: item.queries.map(({ id, queryText, purpose }) => ({ id, queryText, purpose }))
   })).digest("hex");
@@ -550,6 +556,7 @@ const scopedSelect = {
   id: true,
   batchId: true,
   photoStatus: true,
+  currentPhotoEvidenceHash: true,
   profileJson: true,
   researchStatus: true,
   researchLeaseGeneration: true,
