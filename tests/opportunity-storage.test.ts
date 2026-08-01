@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { deleteImage, deleteObject, uploadPrivateObject } from "@/lib/supabase-storage";
+import { deleteImage, deleteObject, downloadPrivateObject, uploadPrivateObject } from "@/lib/supabase-storage";
 
 const bucket = "opportunity-catalogs";
 const path = "opportunities/project-1/batch-1/source.pdf";
@@ -16,6 +16,36 @@ afterEach(() => {
 });
 
 describe("private opportunity storage", () => {
+  it("baixa objeto privado autenticado e devolve bytes e content type", async () => {
+    const objectBytes = new Uint8Array([0x25, 0x50, 0x44, 0x46]);
+    const fetchMock = vi.fn().mockResolvedValue(new Response(objectBytes, {
+      status: 200,
+      headers: { "content-type": "application/pdf" }
+    }));
+    vi.stubGlobal("fetch", fetchMock);
+
+    const result = await downloadPrivateObject(bucket, path);
+
+    expect(result).toEqual({ bytes: objectBytes, contentType: "application/pdf" });
+    expect(fetchMock).toHaveBeenCalledWith(
+      `https://project.supabase.co/storage/v1/object/authenticated/${bucket}/${path}`,
+      {
+        method: "GET",
+        headers: {
+          apikey: "service-secret",
+          Authorization: "Bearer service-secret"
+        }
+      }
+    );
+  });
+
+  it("rejeita download privado sem vazar credenciais ou corpo remoto", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response("service-secret: detalhe interno", { status: 503 })));
+
+    await expect(downloadPrivateObject(bucket, path)).rejects.toThrow("Download privado falhou (503).");
+    await expect(downloadPrivateObject(bucket, path)).rejects.not.toThrow("service-secret");
+  });
+
   it("cria bucket privado e devolve somente o caminho opaco do objeto", async () => {
     const fetchMock = vi.fn()
       .mockResolvedValueOnce(new Response("", { status: 201 }))

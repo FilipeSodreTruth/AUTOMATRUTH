@@ -107,6 +107,27 @@ export async function uploadPrivateObject(
   return { path };
 }
 
+export async function downloadPrivateObject(
+  bucket: string,
+  path: string
+): Promise<{ bytes: Uint8Array; contentType: string }> {
+  const { url, key } = config();
+  const res = await fetch(
+    `${url}/storage/v1/object/authenticated/${encodeURIComponent(bucket)}/${encodeURI(path)}`,
+    {
+      method: "GET",
+      headers: { apikey: key, Authorization: `Bearer ${key}` }
+    }
+  );
+  if (!res.ok) {
+    throw new Error(`Download privado falhou (${res.status}).`);
+  }
+  return {
+    bytes: new Uint8Array(await res.arrayBuffer()),
+    contentType: res.headers.get("content-type") || "application/octet-stream"
+  };
+}
+
 // Remocao observavel para fluxos que precisam saber se a compensacao falhou.
 export async function deleteObject(path: string, bucket = STORAGE_BUCKET): Promise<void> {
   const { url, key } = config();
