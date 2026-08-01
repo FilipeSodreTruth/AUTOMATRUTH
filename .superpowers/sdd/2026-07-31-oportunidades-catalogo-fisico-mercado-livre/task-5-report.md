@@ -98,3 +98,58 @@ behavioral tests first (focused RED: 12 failed / 27 passed), then fixed (focused
   outage therefore returns a fixed 502 from the suggestion action and leaves the profile untouched.
 - The key-specific photo vocabulary is intentionally conservative. New safe visual phrasings should
   be added through a failing behavioral test instead of weakening the validation boundary.
+
+## Official review fix — round 1/5
+
+All seven Important findings and the deferred hash-validation Minor were reproduced and fixed
+without schema expansion:
+
+- `silhouette` is now the only canonical public/persisted observation key. Legacy provider-only
+  `modeling` JSON is migrated at the parsing boundary and never returned or persisted.
+- Suggestion returns the exact immutable `photoEvidenceHash`. Confirmation with photo observations
+  requires that hash; a serializable transaction re-reads the latest confirmed evidence and returns
+  409 without writes if crop A was superseded by crop B.
+- Retry/history decisions no longer use the pre-transaction item. The Prisma interactive transaction
+  runs with `isolationLevel: "Serializable"`, re-reads the current item, latest relevant evidence and
+  current query rows, then compares the complete profile/query/photo identity before any mutation.
+- Negative pocket evidence emits `sem bolso` literally in at least one query and never emits a
+  standalone positive `bolso` term.
+- Accent/Unicode-normalized catalog-brand token sequences are removed from garment, audience,
+  fabric, features and the final query unless brand demand is explicitly selected.
+- Sales/estimate/unit language and associated counts are stripped from every input-derived query
+  component and the final normalized query path; catalog notes are not trusted implicitly.
+- A known-brand logo observation is accepted only for `visible_detail`; it cannot bypass the
+  key-specific allowlist for silhouette/length/neckline/waist/pocket.
+- Catalog photo hashes must match lowercase SHA-256 before private-path interpolation, confirmation
+  comparison or audit binding; malformed/traversal-shaped hashes fail closed.
+
+### Review-fix TDD evidence
+
+1. Focused review RED:
+   `npx vitest run tests/opportunity-profile.test.ts tests/opportunity-query-planner.test.ts`
+   — exit 1, 14 failed / 36 passed. Failures covered all eight findings, including provider legacy
+   migration, stale crop, in-transaction interleaving, current-query drift, Unicode brand fields,
+   sales variants, wrong logo key and corrupt hashes.
+2. Focused GREEN after minimal production fixes: the same command — exit 0, 2 files, 50/50 passed.
+3. The first typecheck exposed only an incomplete test-double signature for Prisma transaction
+   options (`TS2493`); the double was corrected to mirror the real two-argument API.
+4. Typecheck and related regressions:
+   `npx tsc --noEmit && npx vitest run tests/opportunity-profile.test.ts tests/opportunity-query-planner.test.ts tests/opportunity-photo-route.test.ts tests/opportunity-storage.test.ts tests/opportunity-study-route.test.ts tests/opportunity-catalog.test.ts tests/opportunity-sampler.test.ts && git diff --check`
+   — exit 0, typecheck/diff clean, 7 files and 131/131 tests passed.
+5. Fresh full suite: `npm test` — exit 0, 107 files and 1049/1049 tests passed.
+
+### Review-fix files
+
+- `lib/opportunities/profile.ts`
+- `lib/opportunities/query-planner.ts`
+- `app/api/opportunities/items/[id]/profile/route.ts`
+- `tests/opportunity-profile.test.ts`
+- `tests/opportunity-query-planner.test.ts`
+
+### Remaining concerns
+
+- PostgreSQL serialization contention fails closed through the route's fixed 500 response; no stale
+  profile/query state is reported as successful. The pilot is admin-only and low-contention, so an
+  automatic transaction retry policy was not added outside the review scope.
+- Tests cover Prisma/storage/provider boundaries with behavioral doubles; no live private object or
+  production database was mutated.

@@ -3,33 +3,42 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const {
   itemFindFirst,
+  itemFindUnique,
   itemUpdate,
   evidenceFindFirst,
+  txEvidenceFindFirst,
   evidenceFindUnique,
   evidenceUpsert,
+  queryFindMany,
   queryDeleteMany,
   queryCreateMany,
   transaction,
   downloadPrivateObject
 } = vi.hoisted(() => {
+  const itemFindUnique = vi.fn();
   const itemUpdate = vi.fn();
+  const txEvidenceFindFirst = vi.fn();
   const evidenceFindUnique = vi.fn();
   const evidenceUpsert = vi.fn();
+  const queryFindMany = vi.fn();
   const queryDeleteMany = vi.fn();
   const queryCreateMany = vi.fn();
-  const transaction = vi.fn(async (operation: (client: unknown) => Promise<unknown>) =>
+  const transaction = vi.fn(async (operation: (client: unknown) => Promise<unknown>, _options?: unknown) =>
     operation({
-      sourcingItem: { update: itemUpdate },
-      sourcingEvidence: { findUnique: evidenceFindUnique, upsert: evidenceUpsert },
-      sourcingResearchQuery: { deleteMany: queryDeleteMany, createMany: queryCreateMany }
+      sourcingItem: { findUnique: itemFindUnique, update: itemUpdate },
+      sourcingEvidence: { findFirst: txEvidenceFindFirst, findUnique: evidenceFindUnique, upsert: evidenceUpsert },
+      sourcingResearchQuery: { findMany: queryFindMany, deleteMany: queryDeleteMany, createMany: queryCreateMany }
     })
   );
   return {
     itemFindFirst: vi.fn(),
+    itemFindUnique,
     itemUpdate,
     evidenceFindFirst: vi.fn(),
+    txEvidenceFindFirst,
     evidenceFindUnique,
     evidenceUpsert,
+    queryFindMany,
     queryDeleteMany,
     queryCreateMany,
     transaction,
@@ -109,12 +118,15 @@ beforeEach(() => {
   vi.mocked(isAdmin).mockImplementation((user) => user?.role === "admin");
   vi.mocked(getCurrentProject).mockResolvedValue(project as never);
   itemFindFirst.mockResolvedValue(item);
+  itemFindUnique.mockResolvedValue({ id: item.id, batchId: item.batchId, profileJson: null, photoStatus: "confirmed" });
   evidenceFindFirst.mockResolvedValue({ contentHash: photoHash, visualUrl: `/photo?evidence=${photoHash}` });
+  txEvidenceFindFirst.mockResolvedValue({ contentHash: photoHash, visualUrl: `/photo?evidence=${photoHash}` });
   evidenceFindUnique.mockResolvedValue(null);
   evidenceUpsert.mockResolvedValue({ id: "profile-evidence-1" });
   itemUpdate.mockResolvedValue(item);
   queryDeleteMany.mockResolvedValue({ count: 0 });
   queryCreateMany.mockResolvedValue({ count: 4 });
+  queryFindMany.mockResolvedValue([]);
   downloadPrivateObject.mockResolvedValue({ bytes: pngBytes, contentType: "image/png" });
   vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({
     choices: [{ message: { content: JSON.stringify([
@@ -177,11 +189,33 @@ describe("apparel opportunity profile", () => {
 
   it("valida cada observacao por um vocabulario visual proprio da chave", () => {
     expect(() => mergeProfile(buildCatalogProfile(item), [
+      { key: "silhouette", value: "ajustada", source: "photo_observation", confidence: "high" },
       { key: "waist", value: "cintura alta", source: "photo_observation", confidence: "high" },
       { key: "neckline", value: "decote em V", source: "photo_observation", confidence: "medium" }
     ])).not.toThrow();
     expect(() => mergeProfile(buildCatalogProfile(item), [
       { key: "waist", value: "decote em V", source: "photo_observation", confidence: "high" }
+    ])).toThrow(ProfileValidationError);
+  });
+
+  it("mantem silhouette como chave canonica e converte modeling apenas na fronteira do provedor", async () => {
+    vi.mocked(fetch).mockResolvedValueOnce(new Response(JSON.stringify({
+      choices: [{ message: { content: JSON.stringify([
+        { key: "modeling", value: "ajustada", source: "photo_observation", confidence: "high" }
+      ]) } }]
+    }), { status: 200 }));
+
+    const features = await suggestPhotoFeatures(buildCatalogProfile(item), "data:image/png;base64,eA==");
+
+    expect(features).toEqual([
+      { key: "silhouette", value: "ajustada", source: "photo_observation", confidence: "high" }
+    ]);
+    expect(JSON.stringify(features)).not.toContain("modeling");
+  });
+
+  it("nao permite branding conhecido fora de visible_detail", () => {
+    expect(() => mergeProfile(buildCatalogProfile(item), [
+      { key: "waist", value: "logo Sango's Fitness", source: "photo_observation", confidence: "high" }
     ])).toThrow(ProfileValidationError);
   });
 
@@ -245,9 +279,11 @@ describe("POST /api/opportunities/items/:id/profile", () => {
       `opportunities/project-1/batch-1/items/item-1/evidence/${photoHash}.png`,
       12_582_912
     );
-    expect((await response.json()).suggestions).toEqual([
+    const responseBody = await response.json();
+    expect(responseBody.suggestions).toEqual([
       { key: "pocket", value: "bolso lateral", source: "photo_observation", confidence: "high" }
     ]);
+    expect(responseBody.photoEvidenceHash).toBe(photoHash);
     expect(transaction).not.toHaveBeenCalled();
     expect(itemUpdate).not.toHaveBeenCalled();
     expect(queryCreateMany).not.toHaveBeenCalled();
@@ -262,15 +298,25 @@ describe("POST /api/opportunities/items/:id/profile", () => {
     expect(downloadPrivateObject).not.toHaveBeenCalled();
   });
 
+  it("recusa hash de evidencia corrompido antes de formar caminho privado", async () => {
+    evidenceFindFirst.mockResolvedValueOnce({ contentHash: "../private/secret", visualUrl: null });
+
+    const response = await POST(profileRequest({ action: "suggest" }), context());
+
+    expect(response.status).toBe(409);
+    expect(downloadPrivateObject).not.toHaveBeenCalled();
+  });
+
   it("confirma perfil seguro e substitui as consultas junto com auditoria imutavel em uma transacao", async () => {
     const confirmed = mergeProfile(buildCatalogProfile(item), [
       { key: "pocket", value: "bolso lateral", source: "photo_observation", confidence: "high" }
     ]);
 
-    const response = await POST(profileRequest({ action: "confirm", profile: confirmed }), context());
+    const response = await POST(profileRequest({ action: "confirm", profile: confirmed, photoEvidenceHash: photoHash }), context());
 
-    expect(response.status).toBe(200);
+    expect(response.status, JSON.stringify(await response.clone().json())).toBe(200);
     expect(transaction).toHaveBeenCalledTimes(1);
+    expect(transaction.mock.calls[0][1]).toEqual({ isolationLevel: "Serializable" });
     expect(itemUpdate).toHaveBeenCalledWith({
       where: { id: item.id },
       data: { profileJson: JSON.stringify(confirmed), researchStatus: "pending", researchError: null }
@@ -308,7 +354,13 @@ describe("POST /api/opportunities/items/:id/profile", () => {
 
   it("torna retry identico idempotente sem regravar perfil, consultas ou evidencia", async () => {
     const confirmed = buildCatalogProfile(item);
-    itemFindFirst.mockResolvedValueOnce({ ...item, profileJson: JSON.stringify(confirmed) });
+    itemFindUnique.mockResolvedValueOnce({ id: item.id, batchId: item.batchId, profileJson: JSON.stringify(confirmed), photoStatus: "confirmed" });
+    queryFindMany.mockResolvedValueOnce([
+      { queryText: "legging feminina plus size", purpose: "tipo_publico" },
+      { queryText: "legging academia plus size bolso", purpose: "segmento_diferencial" },
+      { queryText: "calça legging suplex feminina bolso", purpose: "tecido_linha" },
+      { queryText: "legging zero transparência plus size", purpose: "diferencial_confirmado" }
+    ]);
     evidenceFindUnique.mockResolvedValueOnce({ id: "existing" });
 
     const response = await POST(profileRequest({ action: "confirm", profile: confirmed }), context());
@@ -324,7 +376,8 @@ describe("POST /api/opportunities/items/:id/profile", () => {
   it("retorna conflito quando um snapshot historico nao e o estado atual P1 -> P2 -> P1", async () => {
     const p1 = buildCatalogProfile(item);
     const p2 = { ...p1, brandDemandSelected: true };
-    itemFindFirst.mockResolvedValueOnce({ ...item, profileJson: JSON.stringify(p2) });
+    itemFindFirst.mockResolvedValueOnce({ ...item, profileJson: JSON.stringify(p1) });
+    itemFindUnique.mockResolvedValueOnce({ id: item.id, batchId: item.batchId, profileJson: JSON.stringify(p2), photoStatus: "confirmed" });
     evidenceFindUnique.mockResolvedValueOnce({ id: "historical-p1" });
 
     const response = await POST(profileRequest({ action: "confirm", profile: p1 }), context());
@@ -332,6 +385,35 @@ describe("POST /api/opportunities/items/:id/profile", () => {
     expect(response.status).toBe(409);
     expect(itemUpdate).not.toHaveBeenCalled();
     expect(queryDeleteMany).not.toHaveBeenCalled();
+  });
+
+  it("nao aceita retry quando as consultas atuais divergiram dentro da transacao", async () => {
+    const confirmed = buildCatalogProfile(item);
+    itemFindUnique.mockResolvedValueOnce({ id: item.id, batchId: item.batchId, profileJson: JSON.stringify(confirmed), photoStatus: "confirmed" });
+    queryFindMany.mockResolvedValueOnce([{ queryText: "consulta adulterada", purpose: "tipo_publico" }]);
+    evidenceFindUnique.mockResolvedValueOnce({ id: "existing" });
+
+    const response = await POST(profileRequest({ action: "confirm", profile: confirmed }), context());
+
+    expect(response.status).toBe(409);
+    expect(itemUpdate).not.toHaveBeenCalled();
+  });
+
+  it("recusa confirmar sugestoes do recorte A quando B virou a evidencia atual", async () => {
+    const suggestion = await POST(profileRequest({ action: "suggest" }), context());
+    const suggested = await suggestion.json();
+    const hashB = "b".repeat(64);
+    txEvidenceFindFirst.mockResolvedValueOnce({ contentHash: hashB, visualUrl: `/photo?evidence=${hashB}` });
+
+    const response = await POST(profileRequest({
+      action: "confirm",
+      profile: suggested.profile,
+      photoEvidenceHash: suggested.photoEvidenceHash
+    }), context());
+
+    expect(response.status).toBe(409);
+    expect(itemUpdate).not.toHaveBeenCalled();
+    expect(queryCreateMany).not.toHaveBeenCalled();
   });
 
   it("inclui consultas canonicas na identidade do snapshot", async () => {
@@ -346,7 +428,7 @@ describe("POST /api/opportunities/items/:id/profile", () => {
       profile: confirmed,
       queries: plannedQueries,
       reviewer: { id: admin.id, email: admin.email },
-      photoEvidenceHash: photoHash
+      photoEvidenceHash: null
     })).digest("hex");
     expect(evidenceUpsert.mock.calls[0][0].create.contentHash).toBe(expected);
   });
@@ -355,11 +437,25 @@ describe("POST /api/opportunities/items/:id/profile", () => {
     const confirmed = mergeProfile(buildCatalogProfile(item), [
       { key: "pocket", value: "bolso lateral", source: "photo_observation", confidence: "high" }
     ]);
-    itemFindFirst.mockResolvedValueOnce({ ...item, photoStatus: null });
-    expect((await POST(profileRequest({ action: "confirm", profile: confirmed }), context())).status).toBe(409);
+    itemFindUnique.mockResolvedValueOnce({ id: item.id, batchId: item.batchId, profileJson: null, photoStatus: null });
+    expect((await POST(profileRequest({ action: "confirm", profile: confirmed, photoEvidenceHash: photoHash }), context())).status).toBe(409);
 
-    evidenceFindFirst.mockResolvedValueOnce(null);
-    expect((await POST(profileRequest({ action: "confirm", profile: confirmed }), context())).status).toBe(409);
+    txEvidenceFindFirst.mockResolvedValueOnce(null);
+    expect((await POST(profileRequest({ action: "confirm", profile: confirmed, photoEvidenceHash: photoHash }), context())).status).toBe(409);
+    expect(itemUpdate).not.toHaveBeenCalled();
+  });
+
+  it("recusa hash informado malformado antes de abrir transacao", async () => {
+    const confirmed = mergeProfile(buildCatalogProfile(item), [
+      { key: "pocket", value: "bolso lateral", source: "photo_observation", confidence: "high" }
+    ]);
+    const response = await POST(profileRequest({
+      action: "confirm",
+      profile: confirmed,
+      photoEvidenceHash: "../../etc/passwd"
+    }), context());
+
+    expect(response.status).toBe(400);
     expect(transaction).not.toHaveBeenCalled();
   });
 

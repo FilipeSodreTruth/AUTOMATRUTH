@@ -18,6 +18,7 @@ export const dynamic = "force-dynamic";
 const JSON_MAX_BYTES = 65_536;
 const PHOTO_MAX_BYTES = 12_582_912;
 const PNG_MAGIC = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+const CONTENT_HASH_PATTERN = /^[a-f0-9]{64}$/;
 
 function jsonError(error: string, status: number) {
   return NextResponse.json({ ok: false, error }, { status });
@@ -72,6 +73,16 @@ function isPng(bytes: Uint8Array): boolean {
   return bytes.length > PNG_MAGIC.length && PNG_MAGIC.every((value, index) => bytes[index] === value);
 }
 
+function sameQueries(
+  current: Array<{ queryText: string; purpose: string }>,
+  planned: Array<{ text: string; purpose: string }>
+): boolean {
+  const currentIdentity = current.map((query) => `${query.queryText}\0${query.purpose}`).sort();
+  const plannedIdentity = planned.map((query) => `${query.text}\0${query.purpose}`).sort();
+  return currentIdentity.length === plannedIdentity.length &&
+    currentIdentity.every((identity, index) => identity === plannedIdentity[index]);
+}
+
 export async function POST(request: Request, context: { params: Promise<{ id: string }> }) {
   const { id } = await context.params;
   const loaded = await loadScopedItem(id);
@@ -99,6 +110,9 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
       select: { contentHash: true, visualUrl: true }
     });
     if (!evidence) return jsonError("O recorte confirmado nao possui evidencia imutavel.", 409);
+    if (!CONTENT_HASH_PATTERN.test(evidence.contentHash)) {
+      return jsonError("A evidencia imutavel do recorte possui hash invalido.", 409);
+    }
     try {
       const downloaded = await downloadPrivateObject(
         OPPORTUNITY_STORAGE_BUCKET,
@@ -110,7 +124,12 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
       }
       const dataUrl = `data:image/png;base64,${Buffer.from(downloaded.bytes).toString("base64")}`;
       const suggestions = await suggestPhotoFeatures(baseProfile, dataUrl);
-      return NextResponse.json({ ok: true, profile: mergeProfile(baseProfile, suggestions), suggestions });
+      return NextResponse.json({
+        ok: true,
+        profile: mergeProfile(baseProfile, suggestions),
+        suggestions,
+        photoEvidenceHash: evidence.contentHash
+      });
     } catch (error) {
       if (error instanceof ProfileValidationError) {
         return jsonError("O provedor visual retornou uma sugestao insegura ou invalida.", 502);
@@ -119,7 +138,9 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
     }
   }
 
-  if (!exactKeys(body, ["action", "profile"])) return jsonError("A confirmacao contem campos desconhecidos.", 400);
+  if (Object.keys(body).some((key) => !["action", "profile", "photoEvidenceHash"].includes(key)) || !("profile" in body)) {
+    return jsonError("A confirmacao contem campos desconhecidos.", 400);
+  }
   let profile;
   try {
     profile = validateConfirmedProfile(baseProfile, body.profile);
@@ -134,33 +155,53 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
   const profileJson = JSON.stringify(profile);
   const reviewer = { id: user.id, email: user.email };
   const hasPhotoObservations = profile.features.some((feature) => feature.source === "photo_observation");
-  if (hasPhotoObservations && item.photoStatus !== "confirmed") {
-    return jsonError("Confirme o recorte antes de confirmar observacoes visuais.", 409);
+  const requestedPhotoHash = body.photoEvidenceHash;
+  if (hasPhotoObservations) {
+    if (!exactKeys(body, ["action", "profile", "photoEvidenceHash"]) ||
+      typeof requestedPhotoHash !== "string" || !CONTENT_HASH_PATTERN.test(requestedPhotoHash)) {
+      return jsonError("Informe o hash valido da evidencia usada na sugestao.", 400);
+    }
+  } else if (!exactKeys(body, ["action", "profile"])) {
+    return jsonError("A confirmacao sem observacao visual nao aceita hash de foto.", 400);
   }
-  const photoEvidence = await prisma.sourcingEvidence.findFirst({
-    where: {
-      batchId: item.batchId,
-      itemId: item.id,
-      source: "catalog",
-      evidenceKey: `catalog-photo:${item.id}`
-    },
-    orderBy: [{ capturedAt: "desc" }, { id: "desc" }],
-    select: { contentHash: true, visualUrl: true }
-  });
-  if (hasPhotoObservations && !photoEvidence) {
-    return jsonError("Observacoes visuais exigem evidencia fotografica imutavel.", 409);
-  }
-  const contentHash = createHash("sha256").update(JSON.stringify({
-    profile,
-    queries,
-    reviewer,
-    photoEvidenceHash: photoEvidence?.contentHash ?? null
-  })).digest("hex");
-  const confirmedAt = new Date();
   const evidenceKey = `profile-confirmation:${item.id}`;
 
   try {
     const result = await prisma.$transaction(async (tx) => {
+      const currentItem = await tx.sourcingItem.findUnique({
+        where: { id: item.id },
+        select: { id: true, batchId: true, profileJson: true, photoStatus: true }
+      });
+      if (!currentItem || currentItem.batchId !== item.batchId) return { state: "conflict" as const };
+
+      const photoEvidence = hasPhotoObservations
+        ? await tx.sourcingEvidence.findFirst({
+          where: {
+            batchId: currentItem.batchId,
+            itemId: currentItem.id,
+            source: "catalog",
+            evidenceKey: `catalog-photo:${currentItem.id}`
+          },
+          orderBy: [{ capturedAt: "desc" }, { id: "desc" }],
+          select: { contentHash: true, visualUrl: true }
+        })
+        : null;
+      if (hasPhotoObservations && (
+        currentItem.photoStatus !== "confirmed" ||
+        !photoEvidence ||
+        !CONTENT_HASH_PATTERN.test(photoEvidence.contentHash) ||
+        photoEvidence.contentHash !== requestedPhotoHash
+      )) {
+        return { state: "photo_conflict" as const };
+      }
+
+      const photoEvidenceHash = photoEvidence?.contentHash ?? null;
+      const contentHash = createHash("sha256").update(JSON.stringify({
+        profile,
+        queries,
+        reviewer,
+        photoEvidenceHash
+      })).digest("hex");
       const existing = await tx.sourcingEvidence.findUnique({
         where: {
           batchId_evidenceKey_contentHash: { batchId: item.batchId, evidenceKey, contentHash }
@@ -168,9 +209,13 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
         select: { id: true }
       });
       if (existing) {
-        return item.profileJson === profileJson
-          ? { idempotent: true, conflict: false }
-          : { idempotent: false, conflict: true };
+        const currentQueries = await tx.sourcingResearchQuery.findMany({
+          where: { itemId: currentItem.id },
+          select: { queryText: true, purpose: true }
+        });
+        return currentItem.profileJson === profileJson && sameQueries(currentQueries, queries)
+          ? { state: "idempotent" as const }
+          : { state: "conflict" as const };
       }
 
       await tx.sourcingItem.update({
@@ -186,6 +231,7 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
           status: "pending"
         }))
       });
+      const confirmedAt = new Date();
       const rawPayload = JSON.stringify({
         profile,
         queries,
@@ -193,7 +239,7 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
         reviewedByEmail: user.email,
         reviewedAt: confirmedAt.toISOString(),
         profileContentHash: contentHash,
-        photoEvidenceHash: photoEvidence?.contentHash ?? null
+        photoEvidenceHash
       });
       await tx.sourcingEvidence.upsert({
         where: {
@@ -213,12 +259,15 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
           capturedAt: confirmedAt
         }
       });
-      return { idempotent: false, conflict: false };
-    });
-    if (result.conflict) {
+      return { state: "confirmed" as const };
+    }, { isolationLevel: "Serializable" });
+    if (result.state === "conflict") {
       return jsonError("Este snapshot e historico e nao corresponde ao perfil atual.", 409);
     }
-    return NextResponse.json({ ok: true, profile, queries, idempotent: result.idempotent });
+    if (result.state === "photo_conflict") {
+      return jsonError("A evidencia fotografica mudou; gere uma nova sugestao antes de confirmar.", 409);
+    }
+    return NextResponse.json({ ok: true, profile, queries, idempotent: result.state === "idempotent" });
   } catch {
     return jsonError("Falha ao confirmar o perfil e as consultas.", 500);
   }

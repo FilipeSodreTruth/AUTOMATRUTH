@@ -1,5 +1,5 @@
 export const PHOTO_FEATURE_KEYS = [
-  "modeling",
+  "silhouette",
   "length",
   "neckline",
   "waist",
@@ -70,7 +70,7 @@ const FORBIDDEN_VISUAL_CLAIMS = [
 ];
 const BRANDING_CLAIM = /\b(marca|logo|logotipo|branding|etiqueta\s+de\s+marca)\b/i;
 const PHOTO_VALUE_ALLOWLIST: Record<PhotoFeatureKey, RegExp> = {
-  modeling: /^(?:modelagem\s+)?(?:reta|justa|ajustada|solta|ampla|slim|oversized|evas[eê]|acinturada)$/i,
+  silhouette: /^(?:modelagem\s+)?(?:reta|justa|ajustada|solta|ampla|slim|oversized|evas[eê]|acinturada)$/i,
   length: /^(?:comprimento\s+)?(?:curt[oa]|m[eé]di[oa]|midi|long[oa]|cropped|at[eé]\s+o\s+joelho|acima\s+do\s+joelho|abaixo\s+do\s+joelho|3\/4)$/i,
   neckline: /^(?:(?:decote|gola)\s+)?(?:em\s+)?(?:v|redond[oa]|quadrad[oa]|alt[oa]|canoa|polo|ombro\s+a\s+ombro)$/i,
   waist: /^(?:(?:cintura|c[oó]s)\s+)(?:alta|m[eé]dia|baixa|alto|m[eé]dio|baixo|largo|estreito)$/i,
@@ -140,6 +140,7 @@ export function allowedPhotoFeature(
     return false;
   }
   if (BRANDING_CLAIM.test(cleaned)) {
+    if (key !== "visible_detail") return false;
     const brand = cleanText(profile?.brand);
     if (!brand || !normalizedForComparison(cleaned).includes(normalizedForComparison(brand))) return false;
     return normalizedForComparison(cleaned) === `logo ${normalizedForComparison(brand)}`;
@@ -255,7 +256,7 @@ export function validateConfirmedProfile(
   };
 }
 
-const PROFILE_VISION_INSTRUCTION = `Analise somente elementos visiveis da roupa. Responda apenas um array JSON, sem markdown. Cada item deve ter exatamente {"key":"modeling|length|neckline|waist|pocket|visible_detail","value":"texto curto em pt-BR","source":"photo_observation","confidence":"high|medium|low"}. Nao declare material, tecido, composicao, tecnologia, desempenho, protecao UV, transparencia, marca nao informada, lavagem ou certificacao. Se nada for seguro, responda [].`;
+const PROFILE_VISION_INSTRUCTION = `Analise somente elementos visiveis da roupa. Responda apenas um array JSON, sem markdown. Cada item deve ter exatamente {"key":"silhouette|length|neckline|waist|pocket|visible_detail","value":"texto curto em pt-BR","source":"photo_observation","confidence":"high|medium|low"}. Nao declare material, tecido, composicao, tecnologia, desempenho, protecao UV, transparencia, marca nao informada, lavagem ou certificacao. Se nada for seguro, responda [].`;
 
 export async function suggestPhotoFeatures(
   profile: ApparelOpportunityProfile,
@@ -311,5 +312,10 @@ export async function suggestPhotoFeatures(
     throw new ProfileValidationError("O provedor visual retornou JSON invalido.");
   }
   if (!Array.isArray(parsed)) throw new ProfileValidationError("O provedor visual retornou formato invalido.");
-  return mergeProfile({ ...profile, features: [] }, parsed).features as ProfileFeature[];
+  const migratedProviderFeatures = parsed.map((feature) => {
+    if (!feature || typeof feature !== "object" || Array.isArray(feature)) return feature;
+    const record = feature as Record<string, unknown>;
+    return record.key === "modeling" ? { ...record, key: "silhouette" } : feature;
+  });
+  return mergeProfile({ ...profile, features: [] }, migratedProviderFeatures).features as ProfileFeature[];
 }

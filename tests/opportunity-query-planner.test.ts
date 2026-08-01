@@ -70,7 +70,34 @@ describe("planResearchQueries", () => {
       garmentType: "LEGGING SEM BOLSO",
       features: [{ key: "pocket", value: "sem bolso", source: "photo_observation", confidence: "high" }]
     });
-    expect(queries.every((query) => !/(^| )bolso($| )/.test(query.text))).toBe(true);
+    expect(queries.some((query) => query.text.includes("sem bolso"))).toBe(true);
+    expect(queries.filter((query) => query.text.includes("bolso")).every((query) => query.text.includes("sem bolso"))).toBe(true);
+  });
+
+  it("remove a marca normalizada de todos os campos antes de planejar buscas gerais", () => {
+    const queries = planResearchQueries({
+      ...leggingProfile,
+      brand: "Sangó's Fitness",
+      garmentType: "LEGGING SANGO\u0301'S FITNESS COM BOLSO",
+      audience: "PLUS SIZE SANGÓ'S FITNESS",
+      fabricLine: "SUPLEX SANGO\u0301'S FITNESS",
+      features: [{ value: "logo Sangó's Fitness", source: "catalog", confidence: "high" }]
+    });
+    const normalized = queries.map((query) => query.text.normalize("NFD").replace(/\p{Diacritic}/gu, "").toLowerCase());
+    expect(normalized.every((query) => !query.includes("sango's fitness"))).toBe(true);
+    expect(queries.length).toBeGreaterThanOrEqual(3);
+  });
+
+  it.each([
+    ["garmentType", { garmentType: "LEGGING ESTIMATIVA 1000 VENDAS" }],
+    ["audience", { audience: "PLUS SIZE PREVISÃO DE VENDAS" }],
+    ["fabricLine", { fabricLine: "SUPLEX 500 UNIDADES VENDIDAS" }],
+    ["catalog feature", { features: [{ value: "estimativa 1000 vendas", source: "catalog", confidence: "high" }] }]
+  ])("remove linguagem de estimativa/vendas vinda de %s", (_source, override) => {
+    const queries = planResearchQueries({ ...leggingProfile, ...override } as ApparelOpportunityProfile);
+    expect(queries.length).toBeGreaterThanOrEqual(3);
+    expect(queries.length).toBeLessThanOrEqual(5);
+    expect(queries.every((query) => !/(estimativa|previs[aã]o|vendas?|vendidas?|unidades?)/i.test(query.text))).toBe(true);
   });
 
   it("nao deixa a marca vazar por diferenciais fora da busca de marca", () => {
