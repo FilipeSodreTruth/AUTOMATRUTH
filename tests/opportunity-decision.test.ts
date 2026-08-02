@@ -294,8 +294,28 @@ describe("evaluateOpportunity", () => {
       }))
     })).toMatchObject({
       competitionLevel: "high",
+      confidence: "low",
+      conclusion: "inconclusive",
+      reasons: expect.arrayContaining([
+        "competition:fewer_than_three_indicators",
+        "confidence:low_due_to_competition_indicator_coverage",
+        "matrix:low_confidence_blocks_automatic_recommendation",
+        "matrix:fewer_than_three_competition_indicators"
+      ]),
+      conclusionReasons: {
+        reasons: expect.arrayContaining(["confidence:low_due_to_competition_indicator_coverage"])
+      }
+    });
+  });
+
+  it("preserva pedido de informacoes com atributos ambiguos e cobertura competitiva suficiente", () => {
+    expect(evaluateOpportunity({
+      ...strongDemandMediumCompetition,
+      profileStatus: { ...strongDemandMediumCompetition.profileStatus, attributesAmbiguous: true }
+    })).toMatchObject({
       confidence: "high",
-      conclusion: "inconclusive"
+      conclusion: "request_information",
+      conclusionReasons: { inputs: { competitionIndicators: { availableIndicators: 5 } } }
     });
   });
 

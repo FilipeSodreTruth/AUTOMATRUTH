@@ -394,7 +394,7 @@ export function evaluateOpportunity(input: OpportunityEvaluationInput): Opportun
   const price = priceSummary(prices);
   const demandLevel = evaluateDemand(input.officialEvidence);
   const competition = evaluateCompetition(competitionFromComparables(approved));
-  const confidence = evaluateConfidence({
+  const baseConfidence = evaluateConfidence({
     validComparables: approved.length,
     categoryConfirmed: input.profileStatus.categoryStatus === "confirmed",
     photoConfirmed: input.profileStatus.photoStatus === "confirmed",
@@ -402,6 +402,9 @@ export function evaluateOpportunity(input: OpportunityEvaluationInput): Opportun
     limitedDivergence: input.profileStatus.queryConsistency === "limited_divergence",
     mixedResults: input.profileStatus.queryConsistency === "mixed"
   });
+  const confidence: EvidenceConfidence = competition.automaticRecommendationAllowed
+    ? baseConfidence
+    : "low";
   const sourcesComplete = input.officialEvidence.highlightsStatus === "available" &&
     input.officialEvidence.trendsStatus === "available";
   const blockers: string[] = [];
@@ -445,7 +448,12 @@ export function evaluateOpportunity(input: OpportunityEvaluationInput): Opportun
     competition.automaticRecommendationAllowed
       ? "competition:at_least_three_indicators"
       : "competition:fewer_than_three_indicators",
-    confidenceReason(confidence),
+    ...(competition.automaticRecommendationAllowed
+      ? [confidenceReason(confidence)]
+      : [
+          ...(baseConfidence === "low" ? [confidenceReason(baseConfidence)] : []),
+          "confidence:low_due_to_competition_indicator_coverage"
+        ]),
     ...blockers,
     conclusionReason
   ];
