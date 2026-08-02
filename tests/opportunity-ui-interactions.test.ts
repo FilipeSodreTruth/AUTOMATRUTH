@@ -5,7 +5,8 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const routerRefresh = vi.fn();
-vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: routerRefresh }) }));
+const routerPush = vi.fn();
+vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: routerRefresh, push: routerPush }) }));
 
 import { OpportunityItemDetail } from "@/components/opportunities/OpportunityItemDetail";
 import {
@@ -96,6 +97,7 @@ describe("interações da interface de oportunidades", () => {
     container.remove();
     vi.unstubAllGlobals();
     routerRefresh.mockReset();
+    routerPush.mockReset();
   });
 
   it("renderiza concorrência e confiança com tones próprios da métrica", async () => {
@@ -170,5 +172,83 @@ describe("interações da interface de oportunidades", () => {
     await act(async () => button?.click());
 
     expect(container.textContent).toContain("Nenhum comparável pendente para revisar.");
+  });
+
+  it("explica o handoff financeiro e envia os campos de promocao", async () => {
+    const fetchMock = vi.fn().mockResolvedValue(new Response(JSON.stringify({
+      ok: true,
+      productReviewId: "review-1",
+      pricingUrl: "/precificacao?project=project-1&product=review-1"
+    }), { status: 200, headers: { "content-type": "application/json" } }));
+    vi.stubGlobal("fetch", fetchMock);
+    await act(async () => root.render(createElement(OpportunityItemDetail, { item: detailItem([]) as never })));
+
+    expect(container.textContent).toContain("não é uma aprovação financeira");
+    const field = (name: string) => container.querySelector<HTMLInputElement>(`input[name="${name}"]`)!;
+    await act(async () => {
+      field("cost").value = "42.50";
+      field("cost").dispatchEvent(new Event("input", { bubbles: true }));
+      field("minimumPrice").value = "79.90";
+      field("minimumPrice").dispatchEvent(new Event("input", { bubbles: true }));
+      field("initialStock").value = "6";
+      field("initialStock").dispatchEvent(new Event("input", { bubbles: true }));
+      field("weight").value = "0.45";
+      field("weight").dispatchEvent(new Event("input", { bubbles: true }));
+      field("height").value = "8";
+      field("height").dispatchEvent(new Event("input", { bubbles: true }));
+      field("width").value = "18";
+      field("width").dispatchEvent(new Event("input", { bubbles: true }));
+      field("length").value = "24";
+      field("length").dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    const form = container.querySelector<HTMLFormElement>('form[aria-busy="false"]')!;
+
+    await act(async () => form.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true })));
+
+    expect(fetchMock).toHaveBeenCalledWith("/api/opportunities/items/item-1/finalist", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        cost: 42.5,
+        minimumPrice: 79.9,
+        initialStock: 6,
+        weight: 0.45,
+        dimensions: { height: 8, width: 18, length: 24 }
+      })
+    });
+    expect(routerPush).toHaveBeenCalledWith("/precificacao?project=project-1&product=review-1");
+  });
+
+  it("mantem erro da promocao acessivel e nao navega", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(JSON.stringify({
+      ok: false,
+      error: "Dados financeiros ou de embalagem invalidos."
+    }), { status: 400, headers: { "content-type": "application/json" } })));
+    await act(async () => root.render(createElement(OpportunityItemDetail, { item: detailItem([]) as never })));
+    const field = (name: string) => container.querySelector<HTMLInputElement>(`input[name="${name}"]`)!;
+    await act(async () => {
+      field("cost").value = "42";
+      field("cost").dispatchEvent(new Event("input", { bubbles: true }));
+      field("initialStock").value = "1";
+      field("initialStock").dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    const form = container.querySelector<HTMLFormElement>('form[aria-busy="false"]')!;
+
+    await act(async () => form.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true })));
+
+    const alert = container.querySelector('[role="alert"]');
+    expect(alert?.textContent).toContain("Dados financeiros ou de embalagem invalidos.");
+    expect(routerPush).not.toHaveBeenCalled();
+  });
+
+  it("explica e bloqueia promocao antes da confirmacao do perfil", async () => {
+    await act(async () => root.render(createElement(OpportunityItemDetail, {
+      item: { ...detailItem([]), profileConfirmed: false } as never
+    })));
+
+    expect(container.textContent).toContain("Confirme o perfil antes de promover");
+    const submit = Array.from(container.querySelectorAll<HTMLButtonElement>("button"))
+      .find((candidate) => candidate.textContent === "Promover para precificação");
+    expect(submit?.disabled).toBe(true);
   });
 });

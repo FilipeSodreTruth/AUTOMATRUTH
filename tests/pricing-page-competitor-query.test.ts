@@ -6,7 +6,10 @@ vi.mock("@/lib/session", () => ({
   isAdmin: vi.fn(() => false)
 }));
 vi.mock("@/lib/project-context", () => ({ getCurrentProject: vi.fn() }));
-vi.mock("next/navigation", () => ({ redirect: vi.fn() }));
+vi.mock("next/navigation", () => ({
+  redirect: vi.fn(),
+  notFound: vi.fn(() => { throw new Error("NEXT_NOT_FOUND"); })
+}));
 
 const {
   pricingRunFindFirst,
@@ -96,6 +99,63 @@ describe("fila de concorrentes da pagina de precificacao", () => {
         ]
       }
     }));
+  });
+
+  it("valida o handoff e seleciona no painel ML o produto do projeto atual", async () => {
+    productReviewFindMany
+      .mockResolvedValueOnce([])
+      .mockResolvedValueOnce([{
+        id: "review-1",
+        sku: "SKU-1",
+        originalName: "Finalista",
+        price: 79.9,
+        rawSpreadsheetData: JSON.stringify({ Custo: 42.5 })
+      }]);
+
+    const page = await PricingPage({
+      searchParams: Promise.resolve({ project: "project-1", product: "review-1" })
+    });
+    const panel = findElement(page, MlPricingPanel) as React.ReactElement<{
+      focusedProductId?: string;
+    }>;
+
+    expect(panel.props.focusedProductId).toBe("review-1");
+  });
+
+  it("rejeita handoff de outro projeto ou produto fora do escopo", async () => {
+    await expect(PricingPage({
+      searchParams: Promise.resolve({ project: "project-2", product: "review-1" })
+    })).rejects.toThrow("NEXT_NOT_FOUND");
+
+    productReviewFindMany
+      .mockResolvedValueOnce([])
+      .mockResolvedValueOnce([]);
+    await expect(PricingPage({
+      searchParams: Promise.resolve({ project: "project-1", product: "review-de-outro-projeto" })
+    })).rejects.toThrow("NEXT_NOT_FOUND");
+  });
+
+  it("rejeita handoff parcial ou desviado para outro marketplace", async () => {
+    await expect(PricingPage({
+      searchParams: Promise.resolve({ project: "project-1" })
+    })).rejects.toThrow("NEXT_NOT_FOUND");
+    await expect(PricingPage({
+      searchParams: Promise.resolve({ product: "review-1" })
+    })).rejects.toThrow("NEXT_NOT_FOUND");
+    productReviewFindMany.mockResolvedValueOnce([{
+      id: "review-1",
+      sku: "SKU-1",
+      originalName: "Finalista",
+      price: 79.9,
+      rawSpreadsheetData: JSON.stringify({ Custo: 42.5 })
+    }]);
+    await expect(PricingPage({
+      searchParams: Promise.resolve({
+        marketplace: "shopee",
+        project: "project-1",
+        product: "review-1"
+      })
+    })).rejects.toThrow("NEXT_NOT_FOUND");
   });
 
   it("nao reseta imposto/encargo extra/frete pro hardcoded quando a ultima rodada foi 100% manual (desiredMarginPercent null em todos os resultados)", async () => {

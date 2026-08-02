@@ -390,6 +390,25 @@ describe("interface de precificacao por marketplace", () => {
     );
   });
 
+  it("handoff abre a grade manual e foca o finalista validado", async () => {
+    await act(async () => {
+      root.render(createElement(MlPricingPanel, {
+        projectId: "project-1",
+        focusedProductId: "p2",
+        manualPricingProducts: [
+          { id: "p1", sku: "SKU1", name: "Produto 1", cost: 50, defaultPrice: 79.9 },
+          { id: "p2", sku: "SKU2", name: "Finalista", cost: 30, defaultPrice: 49.9 }
+        ]
+      }));
+      await flushPromises();
+    });
+
+    const focused = container.querySelector<HTMLInputElement>('[aria-label="Preço manual de Finalista"]');
+    expect(focused).not.toBeNull();
+    expect(document.activeElement).toBe(focused);
+    expect(focused?.closest("tr")?.getAttribute("aria-current")).toBe("true");
+  });
+
   it("modo manual usa o preco padrao pre-preenchido pra linhas nao editadas", async () => {
     // A grade mostra o preco padrao (atual/sugerido) ja preenchido no input
     // de cada produto - se o usuario nao mexer na linha, o envio precisa

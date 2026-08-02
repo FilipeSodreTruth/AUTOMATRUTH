@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useMemo, useRef, useState, type Ref } from "react";
+import { useMemo, useRef, useState, type FormEvent, type Ref } from "react";
 import { useRouter } from "next/navigation";
 import { ExternalLink } from "lucide-react";
 import { Button, Input } from "@/components/ui";
@@ -194,6 +194,8 @@ export function OpportunityItemDetail({ item }: { item: OpportunityDetail }) {
   const [rawData, setRawData] = useState<Record<string, unknown> | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
+  const [finalistError, setFinalistError] = useState<string | null>(null);
+  const finalistDisabled = busy !== null || !item.profileConfirmed;
   const catalogFacts = profile.features.filter((feature) => feature.source === "catalog");
   const photoObservations = profile.features.filter((feature): feature is ProfileFeature => feature.source === "photo_observation");
   const grouped = useMemo(() => ({
@@ -273,6 +275,61 @@ export function OpportunityItemDetail({ item }: { item: OpportunityDetail }) {
     finally { setBusy(null); }
   }
 
+  async function promoteFinalist(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!item.profileConfirmed) {
+      setFinalistError("Confirme o perfil antes de promover o produto.");
+      return;
+    }
+    const form = new FormData(event.currentTarget);
+    const value = (name: string) => String(form.get(name) ?? "").trim();
+    const cost = Number(value("cost"));
+    const minimumPrice = value("minimumPrice");
+    const initialStock = Number(value("initialStock"));
+    const weight = value("weight");
+    const dimensionValues = {
+      height: value("height"),
+      width: value("width"),
+      length: value("length")
+    };
+    const hasAnyDimension = Object.values(dimensionValues).some(Boolean);
+    const hasEveryDimension = Object.values(dimensionValues).every(Boolean);
+    if (hasAnyDimension && !hasEveryDimension) {
+      setFinalistError("Preencha as três dimensões da embalagem ou deixe todas vazias.");
+      return;
+    }
+    const payload = {
+      cost,
+      ...(minimumPrice ? { minimumPrice: Number(minimumPrice) } : {}),
+      initialStock,
+      ...(weight ? { weight: Number(weight) } : {}),
+      ...(hasEveryDimension ? {
+        dimensions: {
+          height: Number(dimensionValues.height),
+          width: Number(dimensionValues.width),
+          length: Number(dimensionValues.length)
+        }
+      } : {})
+    };
+    setBusy("finalist");
+    setFinalistError(null);
+    try {
+      const body = await request(`/api/opportunities/items/${item.id}/finalist`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(payload)
+      });
+      if (typeof body.pricingUrl !== "string" || !body.pricingUrl.startsWith("/precificacao?")) {
+        throw new Error("A promoção não retornou o destino oficial de precificação.");
+      }
+      router.push(body.pricingUrl);
+    } catch (error) {
+      setFinalistError(error instanceof Error ? error.message : "Falha ao promover o finalista.");
+    } finally {
+      setBusy(null);
+    }
+  }
+
   function focusFirstPending() {
     const firstPending = firstPendingRef.current;
     if (!firstPending) {
@@ -297,6 +354,35 @@ export function OpportunityItemDetail({ item }: { item: OpportunityDetail }) {
       <Panel className="p-5"><div className="flex flex-wrap items-center justify-between gap-3"><div><h2 className="text-lg font-semibold">Perfil pesquisado</h2><p className="mt-1 text-sm" style={{ color: "var(--muted)" }}>Fatos do catálogo são imutáveis; observações visuais permanecem identificadas pela fonte.</p></div><Button type="button" onClick={() => void confirmProfile()} disabled={busy !== null}>Confirmar perfil</Button></div><div className="mt-4"><Facts profile={profile} /></div><div className="mt-4"><p className="text-xs font-bold uppercase tracking-wide" style={{ color: "var(--muted)" }}>Consultas</p>{item.queries.length ? <ul className="mt-2 space-y-2">{item.queries.map((query) => <li key={query.id} className="text-sm"><Chip tone={query.status === "completed" ? "ok" : query.status === "error" ? "danger" : "muted"}>{display(query.status)}</Chip> <span className="ml-2">{query.queryText}</span><span className="ml-2 text-xs" style={{ color: "var(--muted)" }}>({query.purpose})</span>{query.error && <span className="ml-2 text-xs" style={{ color: "var(--danger)" }}>{query.error}</span>}</li>)}</ul> : <p className="mt-2 text-sm" style={{ color: "var(--muted)" }}>Pendente — confirme o perfil para gerar de 3 a 5 consultas.</p>}</div></Panel>
 
       <Panel className="p-5"><div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-4"><div><p className="text-xs font-bold uppercase" style={{ color: "var(--muted)" }}>Demanda</p><p className="mt-1 font-semibold">{display(item.demandLevel)}</p></div><div><p className="text-xs font-bold uppercase" style={{ color: "var(--muted)" }}>Concorrência</p><p className="mt-1 font-semibold">{display(item.competitionLevel)}</p></div><div><p className="text-xs font-bold uppercase" style={{ color: "var(--muted)" }}>Preço observado</p><p className="mt-1 font-semibold">{priceSummary(item.priceEvidenceJson)}</p></div><div><p className="text-xs font-bold uppercase" style={{ color: "var(--muted)" }}>Decisão</p><p className="mt-1 font-semibold">{item.conclusion ? conclusionLabels[item.conclusion] ?? item.conclusion : "Análise inconclusiva"}</p></div></div><div className="mt-5"><h2 className="text-lg font-semibold">Justificativas</h2>{safeReasons(item.conclusionReasons).length ? <ul className="mt-2 list-disc space-y-1 pl-5 text-sm">{safeReasons(item.conclusionReasons).map((reason) => <li key={reason}>{reason}</li>)}</ul> : <p className="mt-2 text-sm" style={{ color: "var(--muted)" }}>Pendente — a pesquisa ainda não registrou justificativas.</p>}</div></Panel>
+
+      <Panel className="p-5">
+        <div>
+          <h2 className="text-lg font-semibold">Promover para precificação oficial</h2>
+          <p className="mt-1 text-sm" style={{ color: "var(--muted)" }}>
+            Esta promoção registra o produto como finalista, mas não é uma aprovação financeira. Custos, frete, taxas e preço final serão revisados na etapa oficial de precificação.
+          </p>
+        </div>
+        <form className="mt-5 space-y-4" onSubmit={(event) => void promoteFinalist(event)} aria-busy={busy === "finalist"}>
+          {!item.profileConfirmed && <p role="status" className="text-sm" style={{ color: "var(--warn)" }}>Confirme o perfil antes de promover o produto.</p>}
+          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+            <label className="text-sm font-semibold">Custo (R$)<Input className="mt-1" name="cost" type="number" min="0.01" max="100000000" step="0.01" required disabled={finalistDisabled} /></label>
+            <label className="text-sm font-semibold">Preço mínimo (R$), opcional<Input className="mt-1" name="minimumPrice" type="number" min="0.01" max="100000000" step="0.01" disabled={finalistDisabled} /></label>
+            <label className="text-sm font-semibold">Estoque inicial<Input className="mt-1" name="initialStock" type="number" min="1" max="1000000" step="1" required disabled={finalistDisabled} /></label>
+            <label className="text-sm font-semibold">Peso bruto (kg), opcional<Input className="mt-1" name="weight" type="number" min="0.001" max="1000" step="0.001" disabled={finalistDisabled} /></label>
+          </div>
+          <fieldset>
+            <legend className="text-sm font-semibold">Dimensões da embalagem em cm (opcionais; preencha as três)</legend>
+            <div className="mt-2 grid gap-4 sm:grid-cols-3">
+              <label className="text-sm">Altura<Input className="mt-1" name="height" type="number" min="0.01" max="1000" step="0.01" disabled={finalistDisabled} /></label>
+              <label className="text-sm">Largura<Input className="mt-1" name="width" type="number" min="0.01" max="1000" step="0.01" disabled={finalistDisabled} /></label>
+              <label className="text-sm">Comprimento<Input className="mt-1" name="length" type="number" min="0.01" max="1000" step="0.01" disabled={finalistDisabled} /></label>
+            </div>
+          </fieldset>
+          {busy === "finalist" && <p role="status" className="text-sm" style={{ color: "var(--muted)" }}>Promovendo finalista…</p>}
+          {finalistError && <p role="alert" className="text-sm" style={{ color: "var(--danger)" }}>{finalistError}</p>}
+          <Button type="submit" disabled={finalistDisabled}>{busy === "finalist" ? "Promovendo…" : "Promover para precificação"}</Button>
+        </form>
+      </Panel>
 
       <Panel className="p-5"><div className="flex flex-wrap items-center justify-between gap-3"><div><h2 className="text-lg font-semibold">Evidência oficial e capturas</h2><p className="mt-1 text-sm" style={{ color: "var(--muted)" }}>Metadados de proveniência; payloads brutos não são carregados por padrão.</p></div><div className="flex flex-wrap gap-2"><Button type="button" onClick={() => void runResearch()} disabled={busy !== null}>Executar pesquisa</Button><Button type="button" variant="secondary" onClick={() => void openCapture()} disabled={busy !== null}>Abrir captura</Button></div></div><div className="mt-4 overflow-x-auto"><table className="w-full min-w-[720px] text-left text-sm"><thead style={{ color: "var(--muted)" }}><tr><th className="pb-2">Fonte</th><th className="pb-2">Evidência</th><th className="pb-2">Capturada em</th><th className="pb-2">Validade</th></tr></thead><tbody>{item.evidences.map((evidence) => <tr key={evidence.id} className="border-t" style={{ borderColor: "var(--line)" }}><td className="py-2">{evidence.source}</td><td className="py-2">{evidence.url ? <a href={evidence.url} target="_blank" rel="noreferrer" className="focus-ring rounded hover:underline">{evidence.evidenceKey} <ExternalLink size={12} className="inline" aria-hidden /></a> : evidence.evidenceKey}</td><td className="py-2">{new Date(evidence.capturedAt).toLocaleString("pt-BR")}</td><td className="py-2">{evidence.staleAt ? `Expira em ${new Date(evidence.staleAt).toLocaleString("pt-BR")}` : "Sem expiração informada"}</td></tr>)}</tbody></table>{item.evidences.length === 0 && <p className="py-5 text-sm" style={{ color: "var(--muted)" }}>Pendente — nenhuma evidência oficial ou captura registrada.</p>}</div></Panel>
 
