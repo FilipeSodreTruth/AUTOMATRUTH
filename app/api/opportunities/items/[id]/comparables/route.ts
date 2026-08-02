@@ -275,7 +275,7 @@ export async function PATCH(request: Request, context: { params: Promise<{ id: s
           reviewedAt: reviewedAt.toISOString()
         }
       });
-      const evidenceKey = `manual_comparable_review:${current.id}`;
+      const evidenceKey = `comparable-review:${current.id}`;
       const contentHash = createHash("sha256").update(rawPayload).digest("hex");
       await tx.sourcingEvidence.upsert({
         where: {

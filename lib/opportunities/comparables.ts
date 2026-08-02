@@ -397,13 +397,13 @@ export function classifyComparable(
   if (expectedPocket.polarity) {
     const actualPocket = pocketPolarity(title);
     if (!actualPocket) return assessment(null, "ambiguous_differentiator");
-    if (actualPocket !== expectedPocket.polarity) return assessment(null, "conflicting_differentiator");
+    if (actualPocket !== expectedPocket.polarity) return assessment(false, "conflicting_differentiator");
   }
   if (expectedSilhouette.kind) {
     const actualKinds = silhouetteKinds(title);
     if (actualKinds.length === 0) return assessment(null, "ambiguous_differentiator");
     if (actualKinds.length > 1 || actualKinds[0] !== expectedSilhouette.kind) {
-      return assessment(null, "conflicting_differentiator");
+      return assessment(false, "conflicting_differentiator");
     }
   }
   for (const fact of expectedCentralFacts.facts) {
@@ -413,7 +413,7 @@ export function classifyComparable(
     }
     const actual = axisValue(fact.axis, title);
     if (!actual) return assessment(null, "ambiguous_differentiator");
-    if (actual !== fact.value) return assessment(null, "conflicting_differentiator");
+    if (actual !== fact.value) return assessment(false, "conflicting_differentiator");
   }
 
   return assessment(true, "matching_garment");

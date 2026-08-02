@@ -2,7 +2,7 @@
 
 ## Status
 
-Implemented with table-driven TDD. The classifier fails closed: only explicit hard exclusions become `false`, only clear matches become `true`, and every unresolved or conflicting non-hard signal remains `null` with low confidence and a stable reason code.
+Implemented with table-driven TDD. The classifier fails closed: explicit hard exclusions and unequivocal central-differentiator mismatches become `false`, only clear matches become `true`, and omitted or genuinely ambiguous evidence remains `null` with low confidence and a stable reason code.
 
 ## Rule table
 
@@ -15,8 +15,9 @@ Implemented with table-driven TDD. The classifier fails closed: only explicit ha
 | One explicit incompatible garment family | `false` | `wrong_garment_type` |
 | Explicit incompatible adult/child/baby or gender audience | `false` | `wrong_audience` |
 | Explicit plus-versus-regular mismatch | `false` | `plus_size_mismatch` |
+| Explicit opposite pocket/modeling/length/waist/neckline fact | `false` | `conflicting_differentiator` |
 | Missing garment, audience, plus/regular, confirmed fabric, modeling or differentiator | `null` | specific `ambiguous_*` reason |
-| Multiple garment families, simultaneous plus/regular, conflicting fabric/modeling or opposite central differentiator | `null` | specific `conflicting_*` reason |
+| Multiple garment families, simultaneous plus/regular or conflicting weak fabric signals | `null` | specific `conflicting_*` reason |
 | Contradictory/missing confirmed profile facts | `null` | `invalid_confirmed_profile` |
 | Explicit matching garment, audience, size context and all confirmed central facts | `true` | `matching_garment` |
 
@@ -30,7 +31,7 @@ Catalog garment/features are authoritative over photo observations for the same 
 - GET returns candidate source/capture time, automatic decision, current manual decision and effective decision. Manual wins. Raw data is omitted by default and only returned for `?includeRawData=true`, after size bounding, JSON parsing and sensitive/sales-field sanitization.
 - PATCH accepts exactly `{ comparableId, included, reason }`; `included` must be boolean and the normalized pt-BR reason must be bounded and contain at least three meaningful words. Unknown keys are rejected.
 - The server owns reviewer email and timestamp. The update runs at `Serializable` isolation and uses a compare-and-swap `updateMany` over the exact prior review fields, so a concurrent change returns `409` instead of losing a review.
-- Each real transition records immutable `SourcingEvidence` with `source="catalog"` only for schema compatibility, while `evidenceKey="manual_comparable_review:<id>"` and `evidenceType="manual_comparable_review"` make its audit meaning explicit. The payload preserves exact raw candidate identity plus complete prior/new decision, confidence, reason, reviewer and time.
+- Each real transition records immutable `SourcingEvidence` with `source="catalog"` only for schema compatibility, the exact contract key `evidenceKey="comparable-review:<id>"`, and `evidenceType="manual_comparable_review"` to make its audit meaning explicit. The payload preserves exact raw candidate identity plus complete prior/new decision, confidence, reason, reviewer and time.
 - `contentHash` hashes the transition payload, including authoritative review time. Existing `(batchId,evidenceKey,contentHash)` uniqueness therefore permits change/revert history without a schema change. A sequential exact retry is detected from the complete current manual row and creates neither an update nor another event.
 - PATCH changes decision fields only. It cannot overwrite candidate identity, `rawData`, source capture or `capturedAt`; Task 8 capture already leaves every row with `reviewedAt` untouched.
 
@@ -45,6 +46,9 @@ Catalog garment/features are authoritative over photo observations for the same 
 7. Garment-boundary RED: same focused command — 1 expected failure distinguishing adjacent `calca legging` from two separate garments `calca e legging`.
 8. Final focused integration + typecheck: `npx vitest run tests/opportunity-comparables.test.ts tests/opportunity-browser-capture.test.ts && npx tsc --noEmit` — 72/72 passed; TypeScript exited 0.
 9. Full suite: `npx vitest run` — 113 files, 1,253 tests passed.
+10. Official review fix RED: `npx vitest run tests/opportunity-comparables.test.ts` — 6 expected failures: five explicit central-differentiator conflicts still returned `null`, and the audit key still used `manual_comparable_review:c1`.
+11. Official review fix GREEN: same focused command — 43/43 passed.
+12. Official review relevant regression + typecheck: `npx vitest run tests/opportunity-comparables.test.ts tests/opportunity-browser-capture.test.ts && npx tsc --noEmit` — 75/75 passed; TypeScript exited 0.
 
 The only emitted warning was Vite's existing CJS Node API deprecation warning. Existing tests intentionally log handled failure-path diagnostics to stderr.
 
@@ -52,7 +56,7 @@ The only emitted warning was Vite's existing CJS Node API deprecation warning. E
 
 - `lib/opportunities/comparables.ts` — deterministic conservative classifier and structured reason contract.
 - `app/api/opportunities/items/[id]/comparables/route.ts` — scoped GET/PATCH, safe response shaping, concurrency control and immutable audit history.
-- `tests/opportunity-comparables.test.ts` — 40 real-behavior classifier/API/audit tests.
+- `tests/opportunity-comparables.test.ts` — 43 real-behavior classifier/API/audit tests.
 - `.superpowers/sdd/2026-07-31-oportunidades-catalogo-fisico-mercado-livre/task-9-report.md` — this report.
 
 ## Self-review

@@ -206,7 +206,7 @@ describe("classifyComparable", () => {
     expect(classifyComparable(withoutPocket, comparable("Legging feminina plus size sem bolso"))).toMatchObject({ included: true });
     expect(classifyComparable(withoutPocket, comparable("Legging feminina plus size não possui bolso"))).toMatchObject({ included: true });
     expect(classifyComparable(withoutPocket, comparable("Legging feminina plus size com bolso"))).toMatchObject({
-      included: null,
+      included: false,
       primaryReason: "conflicting_differentiator"
     });
 
@@ -244,7 +244,7 @@ describe("classifyComparable", () => {
 
   it.each([
     ["Legging feminina plus size com bolso", null, "ambiguous_differentiator"],
-    ["Legging feminina plus size com bolso modelagem solta", null, "conflicting_differentiator"],
+    ["Legging feminina plus size com bolso modelagem solta", false, "conflicting_differentiator"],
     ["Legging feminina plus size com bolso modelagem ajustada", true, "matching_garment"]
   ])("mantem modelagem confirmada explicita: %s", (title, included, primaryReason) => {
     expect(classifyComparable({
@@ -265,17 +265,28 @@ describe("classifyComparable", () => {
     expect(classifyComparable(catalogFirst as never, comparable("Legging feminina plus size cintura alta com bolso")))
       .toMatchObject({ included: true, primaryReason: "matching_garment" });
     expect(classifyComparable(catalogFirst as never, comparable("Legging feminina plus size cintura baixa com bolso")))
-      .toMatchObject({ included: null, primaryReason: "conflicting_differentiator" });
+      .toMatchObject({ included: false, primaryReason: "conflicting_differentiator" });
   });
 
   it.each([
     ["Legging feminina plus size com bolso", null, "ambiguous_differentiator"],
-    ["Legging feminina plus size curta com bolso", null, "conflicting_differentiator"],
+    ["Legging feminina plus size curta com bolso", false, "conflicting_differentiator"],
     ["Legging feminina plus size longa com bolso", true, "matching_garment"]
   ])("explicita comprimento confirmado antes de incluir: %s", (title, included, primaryReason) => {
     expect(classifyComparable({
       ...profile,
       features: [{ key: "length", value: "longa", source: "photo_observation", confidence: "high" }]
+    }, comparable(title))).toMatchObject({ included, primaryReason });
+  });
+
+  it.each([
+    ["Legging feminina plus size com bolso", null, "ambiguous_differentiator"],
+    ["Legging feminina plus size decote quadrado com bolso", false, "conflicting_differentiator"],
+    ["Legging feminina plus size decote V com bolso", true, "matching_garment"]
+  ])("separa decote omitido de decote explicitamente incompativel: %s", (title, included, primaryReason) => {
+    expect(classifyComparable({
+      ...profile,
+      features: [{ key: "neckline", value: "decote V", source: "photo_observation", confidence: "high" }]
     }, comparable(title))).toMatchObject({ included, primaryReason });
   });
 
@@ -440,7 +451,7 @@ describe("PATCH /api/opportunities/items/:id/comparables", () => {
       batchId: "batch-1",
       itemId: "item-1",
       source: "catalog",
-      evidenceKey: "manual_comparable_review:c1",
+      evidenceKey: "comparable-review:c1",
       contentHash: expect.stringMatching(/^[a-f0-9]{64}$/),
       capturedAt: expect.any(Date)
     });
