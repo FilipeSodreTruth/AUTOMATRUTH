@@ -11,6 +11,7 @@ export async function invalidateOpportunityDependents(
     expected?: Prisma.SourcingItemWhereInput;
     data?: Prisma.SourcingItemUpdateManyMutationInput;
     preserveProfileConfirmation?: boolean;
+    staleAllOfficialEvidence?: boolean;
     at: Date;
   }
 ): Promise<boolean> {
@@ -48,8 +49,16 @@ export async function invalidateOpportunityDependents(
       reviewedAt: null
     }
   });
+  if (input.staleAllOfficialEvidence) {
+    await tx.sourcingEvidence.updateMany({
+      where: { itemId: input.itemId, source: "ml_official" },
+      data: { staleAt: input.at }
+    });
+  }
   const staleEvidence: Prisma.SourcingEvidenceWhereInput[] = [
-    { source: { in: ["ml_official", "public_page", "ml_official_category_validation"] } },
+    { source: { in: input.staleAllOfficialEvidence
+      ? ["public_page", "ml_official_category_validation"]
+      : ["ml_official", "public_page", "ml_official_category_validation"] } },
     { evidenceKey: { startsWith: `category-confirmation:${input.itemId}` } },
     { evidenceKey: { startsWith: `category-correction:${input.itemId}` } }
   ];

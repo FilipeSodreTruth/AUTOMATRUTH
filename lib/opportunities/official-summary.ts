@@ -23,6 +23,7 @@ export type PersistedOfficialTrend = {
 
 export type PersistedOfficialSummary = {
   schemaVersion: "official-normalized-v1";
+  prerequisiteHash: string;
   capturedAt: string;
   evidenceCount: number;
   highlightsStatus: PersistedOfficialSourceStatus;
@@ -43,11 +44,15 @@ function boundedText(value: string | null, maximum: number): string | null {
   return clean ? clean.slice(0, maximum) : null;
 }
 
-export function buildPersistedOfficialSummary(result: OfficialResearchResult): PersistedOfficialSummary {
+export function buildPersistedOfficialSummary(
+  result: OfficialResearchResult,
+  prerequisiteHash: string
+): PersistedOfficialSummary {
   const highlightsEvidence = result.evidence.find((evidence) => evidence.kind === "highlights");
   const trendsEvidence = result.evidence.find((evidence) => evidence.kind === "trends");
   return {
     schemaVersion: "official-normalized-v1",
+    prerequisiteHash,
     capturedAt: result.capturedAt,
     evidenceCount: result.evidence.length,
     highlightsStatus: sourceStatus(highlightsEvidence?.availability),

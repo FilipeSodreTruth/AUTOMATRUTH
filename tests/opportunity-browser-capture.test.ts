@@ -386,6 +386,7 @@ describe("POST /api/opportunities/items/:id/browser-capture", () => {
       queryId: "q1",
       source: "ml_official",
       evidenceKey: "ml:official-items:item-1:q1",
+      prerequisiteHash: token.prerequisiteHash,
       url: "https://api.mercadolibre.com/items"
     });
     expect(JSON.parse(officialEvidence.rawPayload)).toMatchObject({

@@ -248,6 +248,10 @@ describe("POST /api/opportunities/items/:id/category", () => {
     });
     const staleWhere = evidenceUpdateMany.mock.calls[0][0].where;
     expect(JSON.stringify(staleWhere)).not.toContain(`profile-confirmation:${item.id}`);
+    expect(evidenceUpdateMany).toHaveBeenCalledWith({
+      where: { itemId: item.id, source: "ml_official" },
+      data: { staleAt: expect.any(Date) }
+    });
     expect(comparableUpdateMany).toHaveBeenCalledWith({
       where: { itemId: item.id },
       data: {

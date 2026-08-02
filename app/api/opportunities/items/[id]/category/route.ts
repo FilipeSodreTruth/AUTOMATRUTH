@@ -330,6 +330,7 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
         expected: { categoryId: current.categoryId },
         data: { categoryId: body.categoryId, categoryStatus: "confirmed" },
         preserveProfileConfirmation: true,
+        staleAllOfficialEvidence: true,
         at: reviewedAt
       });
       if (!invalidated) return { state: "conflict" as const };

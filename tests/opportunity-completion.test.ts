@@ -71,11 +71,15 @@ function profile(code: string) {
   };
 }
 
-function normalizedAnalysis(overrides: Record<string, unknown> = {}) {
+function normalizedAnalysis(
+  overrides: Record<string, unknown> = {},
+  summaryPrerequisiteHash = prerequisiteHash(categoryEvidences("item-1").contentHash)
+) {
   return JSON.stringify({
     official: {
       categoryStatus: "confirmed",
       schemaVersion: "official-normalized-v1",
+      prerequisiteHash: summaryPrerequisiteHash,
       capturedAt: "2026-08-01T12:00:00.000Z",
       evidenceCount: 8,
       highlightsStatus: "available",
@@ -139,7 +143,7 @@ function item(index: number, overrides: Record<string, unknown> = {}) {
     categoryStatus: "confirmed",
     researchStatus: "review",
     researchPrerequisiteHash: prerequisiteHash(category.contentHash),
-    analysis: normalizedAnalysis(),
+    analysis: normalizedAnalysis({}, prerequisiteHash(category.contentHash)),
     demandLevel: null,
     competitionLevel: null,
     priceEvidenceJson: null,
@@ -376,6 +380,11 @@ describe("completeOpportunityStudy", () => {
     ["summary oficial ausente", () => {
       const value = study();
       (value.items[0] as { analysis: string | null }).analysis = null;
+      return value;
+    }, "official_summary_invalid"],
+    ["summary oficial de outro pre-requisito", () => {
+      const value = study();
+      value.items[0].analysis = normalizedAnalysis({ prerequisiteHash: "e".repeat(64) });
       return value;
     }, "official_summary_invalid"],
     ["categoria fora do contrato", () => {

@@ -713,6 +713,9 @@ describe("collectOfficialEvidence", () => {
 });
 
 describe("persistEvidenceSnapshot", () => {
+  const prerequisiteA = "a".repeat(64);
+  const prerequisiteB = "b".repeat(64);
+
   function memoryTx() {
     const rows: Array<Record<string, unknown>> = [];
     let nextId = 1;
@@ -748,6 +751,7 @@ describe("persistEvidenceSnapshot", () => {
       batchId: "batch-1",
       itemId: "item-1",
       queryId: null,
+      prerequisiteHash: prerequisiteA,
       source: "ml_official" as const,
       evidenceKey: "ml:trends:MLB123",
       url: "https://api.mercadolibre.com/trends/MLB/MLB123",
@@ -774,12 +778,38 @@ describe("persistEvidenceSnapshot", () => {
     expect(rows[0].rawPayload).toBe('{"a":{"x":1,"y":2},"b":2}');
     expect(rows[0].capturedAt).toEqual(new Date(capturedAt));
     expect(rows[0].contentHash).toMatch(/^[a-f0-9]{64}$/);
+    expect(rows[0].prerequisiteHash).toBe(prerequisiteA);
+  });
+
+  it("cria snapshot distinto para o mesmo payload sob novo pre-requisito", async () => {
+    const { tx, rows } = memoryTx();
+    const evidence = {
+      batchId: "batch-1",
+      itemId: "item-1",
+      queryId: null,
+      source: "ml_official" as const,
+      evidenceKey: "ml:trends:MLB123",
+      url: "https://api.mercadolibre.com/trends/MLB/MLB123",
+      rawPayload: { keyword: "legging" },
+      capturedAt,
+      staleAt: "2026-08-08T12:00:00.000Z"
+    };
+
+    const first = await persistEvidenceSnapshot(tx, { ...evidence, prerequisiteHash: prerequisiteA });
+    const nextGeneration = await persistEvidenceSnapshot(tx, { ...evidence, prerequisiteHash: prerequisiteB });
+
+    expect(first).toBe("evidence-1");
+    expect(nextGeneration).toBe("evidence-2");
+    expect(rows).toHaveLength(2);
+    expect(rows.map((row) => row.prerequisiteHash)).toEqual([prerequisiteA, prerequisiteB]);
+    expect(rows[0].contentHash).not.toBe(rows[1].contentHash);
   });
 
   it("nao colapsa o mesmo payload de dois itens do mesmo lote", async () => {
     const { tx, rows } = memoryTx();
     const evidence = {
       batchId: "batch-1",
+      prerequisiteHash: prerequisiteA,
       source: "ml_official" as const,
       evidenceKey: "ml:trends:MLB123",
       url: "https://api.mercadolibre.com/trends/MLB/MLB123",
@@ -800,6 +830,7 @@ describe("persistEvidenceSnapshot", () => {
     const { tx, rows } = memoryTx();
     const valid = {
       batchId: "batch-1",
+      prerequisiteHash: prerequisiteA,
       source: "ml_official" as const,
       evidenceKey: "ml:highlights:MLB123",
       url: "https://api.mercadolibre.com/highlights/MLB/category/MLB123",
@@ -846,6 +877,7 @@ describe("persistEvidenceSnapshot", () => {
     const { tx, rows } = memoryTx();
     await expect(persistEvidenceSnapshot(tx, {
       batchId: "batch-1",
+      prerequisiteHash: prerequisiteA,
       source: "ml_official",
       evidenceKey: "ml:product:MLB123",
       url: "https://api.mercadolibre.com/products/MLB123",
@@ -859,6 +891,7 @@ describe("persistEvidenceSnapshot", () => {
     const { tx, rows } = memoryTx();
     await expect(persistEvidenceSnapshot(tx, {
       batchId: "batch-1",
+      prerequisiteHash: prerequisiteA,
       source: "ml_official",
       evidenceKey: "ml:product:MLB123",
       url: "https://api.mercadolibre.com/products/MLB123",
@@ -880,6 +913,7 @@ describe("persistEvidenceSnapshot", () => {
       const { tx, rows } = memoryTx();
       await expect(persistEvidenceSnapshot(tx, {
         batchId: "batch-1",
+        prerequisiteHash: prerequisiteA,
         source: "ml_official",
         evidenceKey: "ml:product:MLB123",
         url: "https://api.mercadolibre.com/products/MLB123",

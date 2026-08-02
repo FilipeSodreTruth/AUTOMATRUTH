@@ -21,6 +21,7 @@ export type EvidenceSnapshotInput = {
   batchId: string;
   itemId?: string | null;
   queryId?: string | null;
+  prerequisiteHash: string;
   source: "ml_official";
   evidenceKey: string;
   url?: string | null;
@@ -89,6 +90,13 @@ function optionalId(value: unknown, label: string): string | null {
   return value === null || value === undefined ? null : requiredId(value, label);
 }
 
+function requiredHash(value: unknown, label: string): string {
+  if (typeof value !== "string" || !/^[a-f0-9]{64}$/.test(value)) {
+    throw new Error(`${label} invalido.`);
+  }
+  return value;
+}
+
 function validDate(value: string | Date, label: string): Date {
   const date = value instanceof Date ? new Date(value.getTime()) : new Date(value);
   if (!Number.isFinite(date.getTime())) throw new Error(`${label} invalida.`);
@@ -126,6 +134,7 @@ export async function persistEvidenceSnapshot(
   const batchId = requiredId(evidence.batchId, "Batch");
   const itemId = optionalId(evidence.itemId, "Item");
   const queryId = optionalId(evidence.queryId, "Query");
+  const prerequisiteHash = requiredHash(evidence.prerequisiteHash, "Hash de pre-requisito");
   if (!EVIDENCE_KEY.test(evidence.evidenceKey)) throw new Error("Chave de evidencia invalida.");
   const url = officialApiUrl(evidence.url);
   const rawPayload = stableSerialize(evidence.rawPayload);
@@ -139,6 +148,7 @@ export async function persistEvidenceSnapshot(
     evidenceKey: evidence.evidenceKey,
     itemId,
     queryId,
+    prerequisiteHash,
     url,
     rawPayload: canonicalValue(evidence.rawPayload)
   });
@@ -160,6 +170,7 @@ export async function persistEvidenceSnapshot(
       url,
       rawPayload,
       contentHash,
+      prerequisiteHash,
       capturedAt,
       staleAt
     },

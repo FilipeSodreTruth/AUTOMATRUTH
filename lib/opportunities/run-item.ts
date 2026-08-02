@@ -75,8 +75,11 @@ export type RunItemScopedItem = {
 
 export type StoredOfficialEvidence = {
   queryId: string | null;
+  evidenceKey: string;
+  prerequisiteHash: string | null;
   rawPayload: string | null;
   capturedAt: Date;
+  staleAt: Date | null;
 };
 
 export type RunItemSnapshot = {
@@ -304,6 +307,7 @@ function evidenceInputs(
     batchId: snapshot.item.batchId,
     itemId: snapshot.item.id,
     queryId: evidenceQueryId(evidence, snapshot.item.queries),
+    prerequisiteHash: snapshot.prerequisiteHash,
     source: "ml_official",
     evidenceKey: evidence.evidenceKey,
     url: evidence.url,
@@ -365,7 +369,9 @@ export async function runItemStudy(
   )) {
     const evidence = parseStoredEvidence(stored);
     if (
-      evidence && evidence.capturedAt === snapshot.snapshotStartedAt.toISOString() &&
+      evidence && stored.prerequisiteHash === snapshot.prerequisiteHash &&
+      (stored.staleAt === null || stored.staleAt > snapshot.leaseToken) &&
+      stored.evidenceKey === evidence.evidenceKey &&
       !isTransientEvidence(evidence)
     ) {
       const key = cacheKey(stored.queryId, evidence.evidenceKey, evidence.url);
@@ -449,7 +455,7 @@ export async function runItemStudy(
       demandLevel: null,
       conclusion: null,
       publicCaptureStatus: "pending",
-      officialSummary: buildPersistedOfficialSummary(result),
+      officialSummary: buildPersistedOfficialSummary(result, snapshot.prerequisiteHash),
       completedAt
     }, dependencies.store);
     if (!finalized) return safeError("retry_state_changed", "A lease da pesquisa expirou; tente novamente.");
@@ -707,9 +713,22 @@ export function createPrismaRunItemRepository(database: typeof prisma): RunItemR
         where: { id: input.batchId }, select: { snapshotStartedAt: true }
       });
       const priorOfficialEvidence = await tx.sourcingEvidence.findMany({
-        where: { batchId: input.batchId, itemId: input.itemId, source: "ml_official" },
+        where: {
+          batchId: input.batchId,
+          itemId: input.itemId,
+          source: "ml_official",
+          prerequisiteHash: hash,
+          OR: [{ staleAt: null }, { staleAt: { gt: input.at } }]
+        },
         orderBy: [{ capturedAt: "desc" }, { id: "desc" }],
-        select: { queryId: true, rawPayload: true, capturedAt: true }
+        select: {
+          queryId: true,
+          evidenceKey: true,
+          prerequisiteHash: true,
+          rawPayload: true,
+          capturedAt: true,
+          staleAt: true
+        }
       });
       return {
         state: "claimed" as const,
@@ -777,6 +796,7 @@ export function createPrismaRunItemRepository(database: typeof prisma): RunItemR
         batchId: input.snapshot.item.batchId,
         itemId: input.snapshot.item.id,
         queryId: input.queryId,
+        prerequisiteHash: input.snapshot.prerequisiteHash,
         source: "ml_official",
         evidenceKey: input.evidence.evidenceKey,
         url: input.evidence.url,

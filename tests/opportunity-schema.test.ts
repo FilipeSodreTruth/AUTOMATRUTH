@@ -38,4 +38,15 @@ describe("opportunity study schema", () => {
     expect(sql).toContain('WHERE "queryId" IS NOT NULL');
     expect(sql).not.toMatch(/(^|\n)\s*(DROP|DELETE|TRUNCATE)\b/i);
   });
+
+  it("vincula evidencia oficial a geracao de pre-requisitos com migracao aditiva", () => {
+    expect(schema).toMatch(/prerequisiteHash\s+String\?/);
+    expect(schema).toContain('@@index([itemId, queryId, source, prerequisiteHash, evidenceKey, staleAt], map: "SourcingEvidence_cache_prerequisite_idx")');
+    const migration = "prisma/migrations/20260802180000_opportunity_evidence_prerequisite/migration.sql";
+    expect(existsSync(migration)).toBe(true);
+    const sql = readFileSync(migration, "utf8");
+    expect(sql).toContain('ADD COLUMN "prerequisiteHash" TEXT');
+    expect(sql).toContain('CREATE INDEX "SourcingEvidence_cache_prerequisite_idx"');
+    expect(sql).not.toMatch(/(^|\n)\s*(DROP|DELETE|TRUNCATE)\b/i);
+  });
 });

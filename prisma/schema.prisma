@@ -932,6 +932,7 @@ model SourcingEvidence {
   rawPayload  String?
   visualUrl   String?
   contentHash String
+  prerequisiteHash String?
   capturedAt  DateTime
   staleAt     DateTime?
   batch       SourcingBatch @relation(fields: [batchId], references: [id], onDelete: Cascade)
@@ -940,6 +941,7 @@ model SourcingEvidence {
 
   @@unique([batchId, evidenceKey, contentHash])
   @@index([itemId, source, capturedAt])
+  @@index([itemId, queryId, source, prerequisiteHash, evidenceKey, staleAt], map: "SourcingEvidence_cache_prerequisite_idx")
 }
 
 model Setting {

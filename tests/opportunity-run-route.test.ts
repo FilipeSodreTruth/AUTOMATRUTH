@@ -222,7 +222,8 @@ describe("runItemStudy", () => {
     });
     expect(store).toHaveBeenCalledTimes(3);
     expect(store).toHaveBeenNthCalledWith(1, expect.anything(), expect.objectContaining({
-      batchId: "b1", itemId: "i1", queryId: "q1", source: "ml_official", evidenceKey: "ml:category-discovery:0"
+      batchId: "b1", itemId: "i1", queryId: "q1", source: "ml_official", evidenceKey: "ml:category-discovery:0",
+      prerequisiteHash: "c".repeat(64)
     }));
     expect(repo.finalize).toHaveBeenCalledWith(expect.objectContaining({
       state: "review",
@@ -302,6 +303,7 @@ describe("runItemStudy", () => {
     const finalizeInput = vi.mocked(repo.finalize).mock.calls[0][0];
     expect(finalizeInput.officialSummary).toEqual({
       schemaVersion: "official-normalized-v1",
+      prerequisiteHash: "c".repeat(64),
       capturedAt: now.toISOString(),
       evidenceCount: 5,
       highlightsStatus: "available",
@@ -349,13 +351,19 @@ describe("runItemStudy", () => {
     });
     snapshot.priorOfficialEvidence = [0, 2].map((index) => ({
       queryId: item.queries[index].id,
+      evidenceKey: `ml:category-discovery:${index}`,
+      prerequisiteHash: snapshot.prerequisiteHash,
       rawPayload: JSON.stringify(cachedEvidence(index)),
-      capturedAt: now
+      capturedAt: now,
+      staleAt: null
     }));
     snapshot.priorOfficialEvidence.push({
       queryId: "old-q2",
+      evidenceKey: "ml:category-discovery:1",
+      prerequisiteHash: snapshot.prerequisiteHash,
       rawPayload: JSON.stringify(cachedEvidence(1)),
-      capturedAt: now
+      capturedAt: now,
+      staleAt: null
     });
     const fetchMl = vi.fn().mockResolvedValue({ ok: true, status: 200, body: [{ category_id: "MLB123", category_name: "Leggings" }] });
     const collector = vi.fn(async (input) => {
@@ -385,6 +393,46 @@ describe("runItemStudy", () => {
     expect(fetchMl).toHaveBeenCalledTimes(1);
     expect(repo.heartbeat).toHaveBeenCalledTimes(1);
     expect(repo.heartbeat).toHaveBeenCalledWith(expect.objectContaining({ queryId: "q2" }));
+  });
+
+  it.each([
+    ["trend future-valid de pre-requisito antigo", "d".repeat(64), "2026-08-08T12:00:00.000Z"],
+    ["evidencia legada sem pre-requisito", null, "2026-08-08T12:00:00.000Z"],
+    ["A corrigida para B e depois A com snapshot A obsoleto", "c".repeat(64), "2026-07-31T12:00:00.000Z"]
+  ])("nao reproduz %s", async (_label, prerequisiteHash, staleAt) => {
+    const { repo, snapshot } = repository();
+    const evidence = officialResult().evidence[0];
+    snapshot.priorOfficialEvidence = [{
+      queryId: "q1",
+      evidenceKey: evidence.evidenceKey,
+      prerequisiteHash,
+      rawPayload: JSON.stringify(evidence),
+      capturedAt: now,
+      staleAt: new Date(staleAt)
+    }];
+    const fetchMl = vi.fn().mockResolvedValue({ ok: true, status: 200, body: [] });
+    const collector = vi.fn(async (input) => {
+      const replay = await input.lookupEvidence?.({
+        kind: "category_discovery",
+        evidenceKey: evidence.evidenceKey,
+        url: evidence.url,
+        queryIndex: 0
+      });
+      if (!replay) {
+        await input.fetchMl("/sites/MLB/domain_discovery/search", {
+          query: { q: "legging", limit: 3 }, auth: true,
+          signal: new AbortController().signal, maxResponseBytes: 512 * 1024
+        });
+      }
+      return officialResult();
+    });
+
+    const result = await runItemStudy(runInput(), {
+      repository: repo, collector, store: vi.fn(), fetchMl, now: () => now
+    });
+
+    expect(result.status).toBe(200);
+    expect(fetchMl).toHaveBeenCalledTimes(1);
   });
 
   it("limita o retry-after informado pelo provedor", async () => {
@@ -588,6 +636,7 @@ describe("lease fencing", () => {
   it("reabre o batch ao reclamar trabalho reintroduzido sem trocar snapshotStartedAt", async () => {
     const item = scopedItem();
     const batchUpdateMany = vi.fn().mockImplementation(async ({ data }) => ({ count: data.status ? 1 : 0 }));
+    const evidenceFindMany = vi.fn().mockResolvedValue([]);
     const transaction = vi.fn(async (operation: (tx: unknown) => Promise<unknown>) => operation({
       sourcingItem: {
         findUnique: vi.fn().mockResolvedValue({
@@ -608,7 +657,7 @@ describe("lease fencing", () => {
         updateMany: batchUpdateMany,
         findUnique: vi.fn().mockResolvedValue({ snapshotStartedAt: new Date("2026-07-31T12:00:00.000Z") })
       },
-      sourcingEvidence: { findMany: vi.fn().mockResolvedValue([]) }
+      sourcingEvidence: { findMany: evidenceFindMany }
     }));
     const repo = createPrismaRunItemRepository({ $transaction: transaction } as never);
 
@@ -618,6 +667,15 @@ describe("lease fencing", () => {
     expect(batchUpdateMany).toHaveBeenCalledWith({
       where: { id: "b1", status: { not: "completed" } }, data: { status: "analyzing", snapshotCompletedAt: null }
     });
+    expect(evidenceFindMany).toHaveBeenCalledWith(expect.objectContaining({
+      where: {
+        batchId: "b1",
+        itemId: "i1",
+        source: "ml_official",
+        prerequisiteHash: currentPrerequisiteHash,
+        OR: [{ staleAt: null }, { staleAt: { gt: now } }]
+      }
+    }));
     if (result.state === "claimed") {
       expect(result.snapshot.snapshotStartedAt).toEqual(new Date("2026-07-31T12:00:00.000Z"));
     }
@@ -649,6 +707,7 @@ describe("lease fencing", () => {
       state: "review",
       evidence: [{
         batchId: "b1", itemId: "i1", queryId: "q1", source: "ml_official",
+        prerequisiteHash: "c".repeat(64),
         evidenceKey: "ml:category-discovery:0",
         url: "https://api.mercadolibre.com/sites/MLB/domain_discovery/search?q=legging&limit=3",
         rawPayload: officialResult().evidence[0], capturedAt: now
@@ -662,6 +721,7 @@ describe("lease fencing", () => {
       publicCaptureStatus: "pending",
       officialSummary: {
         schemaVersion: "official-normalized-v1",
+        prerequisiteHash: "c".repeat(64),
         capturedAt: now.toISOString(),
         evidenceCount: 1,
         highlightsStatus: "unavailable",

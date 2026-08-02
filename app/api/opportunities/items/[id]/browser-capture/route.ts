@@ -147,6 +147,7 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
   const officialContentHash = createHash("sha256").update(JSON.stringify({
     source: "ml_official",
     evidenceKey: officialEvidenceKey,
+    prerequisiteHash: body.prerequisiteHash,
     url: official.snapshot.endpoint,
     snapshot: officialSnapshot
   })).digest("hex");
@@ -220,6 +221,7 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
           url: body.sourceUrl,
           rawPayload,
           contentHash,
+          prerequisiteHash: body.prerequisiteHash,
           capturedAt: serverCapturedAt,
           staleAt: null
         },
@@ -243,6 +245,7 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
           url: official.snapshot.endpoint,
           rawPayload: officialRawPayload,
           contentHash: officialContentHash,
+          prerequisiteHash: body.prerequisiteHash,
           capturedAt: serverCapturedAt,
           staleAt: null
         },

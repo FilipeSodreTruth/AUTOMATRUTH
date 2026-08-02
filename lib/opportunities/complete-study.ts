@@ -173,7 +173,11 @@ function parsedTrend(value: unknown): PersistedOfficialTrend | null {
   return value as PersistedOfficialTrend;
 }
 
-function parseOfficialSummary(raw: string | null, categoryStatus: string | null): PersistedOfficialSummary | null {
+function parseOfficialSummary(
+  raw: string | null,
+  categoryStatus: string | null,
+  prerequisiteHash: string | null
+): PersistedOfficialSummary | null {
   let parsed: unknown;
   try {
     parsed = JSON.parse(raw ?? "null");
@@ -184,6 +188,8 @@ function parseOfficialSummary(raw: string | null, categoryStatus: string | null)
   const official = parsed.official;
   if (typeof categoryStatus !== "string" || !CATEGORY_STATUSES.has(categoryStatus) ||
     official.categoryStatus !== categoryStatus || official.schemaVersion !== "official-normalized-v1" ||
+    typeof prerequisiteHash !== "string" || !/^[a-f0-9]{64}$/.test(prerequisiteHash) ||
+    official.prerequisiteHash !== prerequisiteHash ||
     typeof official.capturedAt !== "string" || !Number.isFinite(new Date(official.capturedAt).getTime()) ||
     !Number.isInteger(official.evidenceCount) || (official.evidenceCount as number) < 0 || (official.evidenceCount as number) > 100 ||
     typeof official.highlightsStatus !== "string" || !SOURCE_STATUSES.has(official.highlightsStatus as PersistedOfficialSourceStatus) ||
@@ -195,6 +201,7 @@ function parseOfficialSummary(raw: string | null, categoryStatus: string | null)
   if (highlights.some((entry) => entry === null) || trends.some((entry) => entry === null)) return null;
   return {
     schemaVersion: "official-normalized-v1",
+    prerequisiteHash,
     capturedAt: official.capturedAt,
     evidenceCount: official.evidenceCount as number,
     highlightsStatus: official.highlightsStatus as PersistedOfficialSourceStatus,
@@ -330,7 +337,7 @@ export function deriveOpportunityDecisionForCompletion(item: CompletionItemRecor
   ].some((queryId) => queryId !== null && !item.researchQueries.some((query) => query.id === queryId)))) {
     return { ok: false, code: "comparables_pending", issue: `${item.sourceCode ?? item.id}: comparável ligado a consulta desatualizada.` };
   }
-  const summary = parseOfficialSummary(item.analysis, item.categoryStatus);
+  const summary = parseOfficialSummary(item.analysis, item.categoryStatus, item.researchPrerequisiteHash);
   if (!summary) {
     return { ok: false, code: "official_summary_invalid", issue: `${item.sourceCode ?? item.id}: resumo oficial normalizado ausente ou inválido.` };
   }
