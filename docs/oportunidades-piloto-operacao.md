@@ -185,8 +185,11 @@ Para recuperar:
 2. aguarde o intervalo indicado, recarregue o item e execute novamente;
 3. o runner reutiliza evidencia nao transitoria do mesmo snapshot e retoma as consultas
    pendentes; uma lease antiga pode ser retomada depois de expirar;
-4. reabra `Abrir captura` para o mesmo item se a etapa publica falhou; a extensao v2.2.0
-   preserva o fluxo durante reload e o remove somente ao concluir, expirar ou falhar;
+4. se o callback da captura publica falhou, registre o erro, mantenha a aba na mesma consulta
+   e recarregue-a: a extensao libera somente `inFlight`, preserva lock e estado e tenta
+   novamente o mesmo indice. Use `Abrir captura` outra vez apenas para iniciar
+   intencionalmente um novo fluxo, pois o novo substitui o anterior. O estado do fluxo
+   preservado e removido depois que todas as consultas terminam;
 5. confirme que o estado retornou a revisao e que todas as evidencias mantiveram a data do
    snapshot esperado antes de continuar.
 

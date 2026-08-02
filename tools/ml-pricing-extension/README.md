@@ -4,7 +4,7 @@ Extensao local para capturar conteudo de produtos para o app: a **secao de qualq
 
 ## Pesquisa publica de oportunidades (v2.2.0)
 
-O app abre de 3 a 5 consultas planejadas, uma por vez. A extensao registra apenas os cards visiveis na pagina (titulo, preco, posicao, permalink e selos observados), envia cada pagina ao callback confiavel e so entao abre a proxima consulta. O fluxo pode retomar apos um reload e e removido ao concluir, expirar ou falhar.
+O app abre de 3 a 5 consultas planejadas, uma por vez. A extensao registra apenas os cards visiveis na pagina (titulo, preco, posicao, permalink e selos observados), envia cada pagina ao callback confiavel e so entao abre a proxima consulta. O fluxo pode retomar apos um reload. Uma falha do callback libera somente `inFlight` e preserva o lock e o estado no mesmo indice para retry; o estado e removido depois de concluir todas as consultas. Iniciar outro fluxo substitui o anterior.
 
 Esta captura nao consulta JSON oculto nem APIs do Mercado Livre e nao declara vendas, demanda ou desempenho. Ausencia de selo aparece como informacao indeterminada quando a pagina nao permite observar o contrario. A revisao humana continua obrigatoria.
 
@@ -22,11 +22,13 @@ Esta captura e complementar. `ml_official` identifica dados obtidos pelas APIs o
 extensao produz evidencias de pagina publica observada. Ela nao consulta volume de vendas,
 nao usa AvantPro e nao transforma posicao, patrocinio ou ausencia de selo em prova de demanda.
 
-Se uma pagina ou callback falhar, nao reinicie o estudo nem crie outra seed. Reabra a captura
-do mesmo item: o estado v2.2.0 sobrevive a reload durante o fluxo, e o servidor preserva o
-snapshot/checkpoints aceitos. No app, estados `retryable`, `partial_failure`, `partial` ou
-pendencias tecnicas continuam visiveis e o CSV permanece bloqueado; tente novamente somente
-depois de registrar o erro observado.
+Se o callback falhar, nao reinicie o estudo nem crie outra seed. Registre o erro e mantenha a
+aba na mesma consulta: um reload retoma o lock/estado preservado e repete o envio no mesmo
+indice, pois apenas `inFlight` foi liberado. Use `Abrir captura` novamente somente para
+iniciar intencionalmente outro fluxo, sabendo que ele substitui o anterior. O servidor
+preserva o snapshot/checkpoints que ja aceitou. No app, estados `retryable`,
+`partial_failure`, `partial` ou pendencias tecnicas continuam visiveis e o CSV permanece
+bloqueado.
 
 > A partir da v2.0.0 a extensao roda em qualquer site (`http/https`), nao so no Mercado Livre. Em paginas comuns ela fica inerte: so aparece quando ha uma captura armada pelo app.
 
