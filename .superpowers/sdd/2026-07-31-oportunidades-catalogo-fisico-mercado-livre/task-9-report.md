@@ -17,7 +17,7 @@ Implemented with table-driven TDD. The classifier fails closed: explicit hard ex
 | Explicit plus-versus-regular mismatch | `false` | `plus_size_mismatch` |
 | Explicit opposite pocket/modeling/length/waist/neckline fact | `false` | `conflicting_differentiator` |
 | Missing garment, audience, plus/regular, confirmed fabric, modeling or differentiator | `null` | specific `ambiguous_*` reason |
-| Multiple garment families, simultaneous plus/regular or conflicting weak fabric signals | `null` | specific `conflicting_*` reason |
+| Multiple garment families, simultaneous plus/regular, multiple modeling signals or conflicting weak fabric signals | `null` | specific `conflicting_*` reason |
 | Contradictory/missing confirmed profile facts | `null` | `invalid_confirmed_profile` |
 | Explicit matching garment, audience, size context and all confirmed central facts | `true` | `matching_garment` |
 
@@ -49,6 +49,9 @@ Catalog garment/features are authoritative over photo observations for the same 
 10. Official review fix RED: `npx vitest run tests/opportunity-comparables.test.ts` — 6 expected failures: five explicit central-differentiator conflicts still returned `null`, and the audit key still used `manual_comparable_review:c1`.
 11. Official review fix GREEN: same focused command — 43/43 passed.
 12. Official review relevant regression + typecheck: `npx vitest run tests/opportunity-comparables.test.ts tests/opportunity-browser-capture.test.ts && npx tsc --noEmit` — 75/75 passed; TypeScript exited 0.
+13. Official review round 2 RED: `npx vitest run tests/opportunity-comparables.test.ts` — 1 expected failure: simultaneous `modelagem ajustada e solta` returned `false/high` instead of pending `null/low`.
+14. Official review round 2 GREEN: same focused command — 44/44 passed.
+15. Official review round 2 relevant regression + typecheck: `npx vitest run tests/opportunity-comparables.test.ts tests/opportunity-browser-capture.test.ts && npx tsc --noEmit` — 76/76 passed; TypeScript exited 0.
 
 The only emitted warning was Vite's existing CJS Node API deprecation warning. Existing tests intentionally log handled failure-path diagnostics to stderr.
 
@@ -56,7 +59,7 @@ The only emitted warning was Vite's existing CJS Node API deprecation warning. E
 
 - `lib/opportunities/comparables.ts` — deterministic conservative classifier and structured reason contract.
 - `app/api/opportunities/items/[id]/comparables/route.ts` — scoped GET/PATCH, safe response shaping, concurrency control and immutable audit history.
-- `tests/opportunity-comparables.test.ts` — 43 real-behavior classifier/API/audit tests.
+- `tests/opportunity-comparables.test.ts` — 44 real-behavior classifier/API/audit tests.
 - `.superpowers/sdd/2026-07-31-oportunidades-catalogo-fisico-mercado-livre/task-9-report.md` — this report.
 
 ## Self-review

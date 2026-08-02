@@ -243,14 +243,15 @@ describe("classifyComparable", () => {
   });
 
   it.each([
-    ["Legging feminina plus size com bolso", null, "ambiguous_differentiator"],
-    ["Legging feminina plus size com bolso modelagem solta", false, "conflicting_differentiator"],
-    ["Legging feminina plus size com bolso modelagem ajustada", true, "matching_garment"]
-  ])("mantem modelagem confirmada explicita: %s", (title, included, primaryReason) => {
+    ["Legging feminina plus size com bolso", null, "ambiguous_differentiator", "low"],
+    ["Legging feminina plus size com bolso modelagem solta", false, "conflicting_differentiator", "high"],
+    ["Legging feminina plus size com bolso modelagem ajustada e solta", null, "conflicting_differentiator", "low"],
+    ["Legging feminina plus size com bolso modelagem ajustada", true, "matching_garment", "high"]
+  ])("mantem modelagem confirmada explicita: %s", (title, included, primaryReason, comparisonConfidence) => {
     expect(classifyComparable({
       ...profile,
       features: [{ key: "silhouette", value: "ajustada", source: "photo_observation", confidence: "high" }]
-    }, comparable(title))).toMatchObject({ included, primaryReason });
+    }, comparable(title))).toMatchObject({ included, primaryReason, comparisonConfidence });
   });
 
   it("faz o fato de catalogo prevalecer sobre observacao fotografica do mesmo eixo", () => {

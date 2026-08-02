@@ -402,9 +402,8 @@ export function classifyComparable(
   if (expectedSilhouette.kind) {
     const actualKinds = silhouetteKinds(title);
     if (actualKinds.length === 0) return assessment(null, "ambiguous_differentiator");
-    if (actualKinds.length > 1 || actualKinds[0] !== expectedSilhouette.kind) {
-      return assessment(false, "conflicting_differentiator");
-    }
+    if (actualKinds.length > 1) return assessment(null, "conflicting_differentiator");
+    if (actualKinds[0] !== expectedSilhouette.kind) return assessment(false, "conflicting_differentiator");
   }
   for (const fact of expectedCentralFacts.facts) {
     if (fact.axis === "exact") {
