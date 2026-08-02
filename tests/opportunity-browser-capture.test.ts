@@ -10,6 +10,7 @@ vi.mock("@/lib/auth-token", () => ({
 const {
   comparableCreate,
   comparableFindUnique,
+  comparableQueryUpsert,
   comparableUpdate,
   evidenceFindUnique,
   evidenceUpsert,
@@ -19,6 +20,7 @@ const {
 } = vi.hoisted(() => ({
   comparableCreate: vi.fn(),
   comparableFindUnique: vi.fn(),
+  comparableQueryUpsert: vi.fn(),
   comparableUpdate: vi.fn(),
   evidenceFindUnique: vi.fn(),
   evidenceUpsert: vi.fn(),
@@ -99,6 +101,16 @@ const card = {
   sellerId: null,
   rawText: "Legging feminina R$ 129,90 Frete gratis FULL"
 };
+const officialItem = {
+  code: 200,
+  body: {
+    id: "MLB123",
+    seller_id: 456,
+    catalog_listing: true,
+    shipping: { logistic_type: "fulfillment", free_shipping: true },
+    sold_quantity: 999
+  }
+};
 
 function validBody(overrides: Record<string, unknown> = {}) {
   return {
@@ -140,14 +152,20 @@ beforeEach(() => {
   evidenceFindUnique.mockReset().mockResolvedValue(null);
   comparableFindUnique.mockReset().mockResolvedValue(null);
   comparableCreate.mockReset().mockResolvedValue({ id: "comparable-1" });
+  comparableQueryUpsert.mockReset().mockResolvedValue({ comparableId: "comparable-1", queryId: "q1" });
   comparableUpdate.mockReset().mockResolvedValue({ id: "comparable-1" });
+  vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify([officialItem]), {
+    status: 200,
+    headers: { "content-type": "application/json" }
+  })));
   transaction.mockReset().mockImplementation(async (callback) => callback({
     sourcingEvidence: { findUnique: evidenceFindUnique, upsert: evidenceUpsert },
     sourcingComparable: {
       findUnique: comparableFindUnique,
       create: comparableCreate,
       update: comparableUpdate
-    }
+    },
+    sourcingComparableQuery: { upsert: comparableQueryUpsert }
   }));
 });
 
@@ -260,6 +278,19 @@ describe("POST /api/opportunities/items/:id/browser-capture", () => {
     expect(transaction).not.toHaveBeenCalled();
   });
 
+  it("rejeita captura sem cards visiveis como incompleta e nao grava evidencia", async () => {
+    const response = await POST(request(validBody({ cards: [] })), context);
+
+    expect(response.status).toBe(422);
+    expect(await response.json()).toEqual({
+      ok: false,
+      code: "no_visible_cards",
+      error: "Nenhum anuncio visivel foi capturado. Tente novamente nesta mesma busca."
+    });
+    expect(transaction).not.toHaveBeenCalled();
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
   it("aceita os limites inclusivos de posicao e preco", async () => {
     const response = await POST(request(validBody({ cards: [{ ...card, position: 60, price: 1_000_000 }] })), context);
 
@@ -274,7 +305,13 @@ describe("POST /api/opportunities/items/:id/browser-capture", () => {
     const after = Date.now();
 
     expect(response.status).toBe(200);
-    expect(body).toEqual({ ok: true, queryIndex: 0, captured: 1, evidenceId: "evidence-1" });
+    expect(body).toEqual({
+      ok: true,
+      queryIndex: 0,
+      captured: 1,
+      evidenceId: "evidence-1",
+      officialStatus: "available"
+    });
     const evidenceCreate = evidenceUpsert.mock.calls[0][0].create;
     expect(evidenceCreate).toMatchObject({
       batchId: "batch-1",
@@ -296,7 +333,7 @@ describe("POST /api/opportunities/items/:id/browser-capture", () => {
       clientCapturedAt,
       cards: [card]
     });
-    expect(comparableCreate).toHaveBeenCalledWith({
+    expect(comparableCreate).toHaveBeenCalledWith(expect.objectContaining({
       data: expect.objectContaining({
         itemId: "item-1",
         queryId: "q1",
@@ -304,9 +341,96 @@ describe("POST /api/opportunities/items/:id/browser-capture", () => {
         permalink: card.permalink,
         title: card.title,
         price: 129.9,
+        sellerId: "456",
         position: 1,
+        sponsored: false,
+        catalogListing: true,
+        fullShipping: true,
+        freeShipping: true,
         capturedAt: evidenceCreate.capturedAt
       })
+    }));
+    expect(fetch).toHaveBeenCalledWith(
+      "https://api.mercadolibre.com/items?ids=MLB123&attributes=id%2Cseller_id%2Ccatalog_listing%2Cshipping",
+      expect.objectContaining({ method: "GET", signal: expect.any(AbortSignal) })
+    );
+    const officialEvidence = evidenceUpsert.mock.calls.find(([call]) => call.create.source === "ml_official")?.[0].create;
+    expect(officialEvidence).toMatchObject({
+      batchId: "batch-1",
+      itemId: "item-1",
+      queryId: "q1",
+      source: "ml_official",
+      evidenceKey: "ml:official-items:item-1:q1",
+      url: "https://api.mercadolibre.com/items"
+    });
+    expect(JSON.parse(officialEvidence.rawPayload)).toMatchObject({
+      schemaVersion: "ml-official-items-v1",
+      status: "available",
+      requestedIds: ["MLB123"],
+      results: [{
+        code: 200,
+        body: {
+          id: "MLB123",
+          seller_id: "456",
+          catalog_listing: true,
+          shipping: { logistic_type: "fulfillment", free_shipping: true }
+        }
+      }],
+      missingIds: [],
+      errors: []
+    });
+    expect(officialEvidence.rawPayload).not.toContain("sold_quantity");
+    expect(comparableQueryUpsert).toHaveBeenCalledWith({
+      where: { comparableId_queryId: { comparableId: "comparable-1", queryId: "q1" } },
+      create: {
+        comparableId: "comparable-1",
+        queryId: "q1",
+        firstCapturedAt: evidenceCreate.capturedAt
+      },
+      update: {}
+    });
+  });
+
+  it("salva a captura com campos oficiais unknown quando o multiget falha", async () => {
+    vi.mocked(fetch).mockRejectedValueOnce(new Error("network unavailable"));
+
+    const response = await POST(request(validBody()), context);
+    const body = await response.json();
+
+    expect(response.status).toBe(200);
+    expect(body).toMatchObject({ ok: true, captured: 1, officialStatus: "unavailable" });
+    expect(comparableCreate).toHaveBeenCalledWith(expect.objectContaining({
+      data: expect.objectContaining({
+        sellerId: null,
+        sponsored: false,
+        catalogListing: null,
+        fullShipping: null,
+        freeShipping: null
+      })
+    }));
+    const officialEvidence = evidenceUpsert.mock.calls.find(([call]) => call.create.source === "ml_official")?.[0].create;
+    expect(JSON.parse(officialEvidence.rawPayload)).toMatchObject({
+      status: "unavailable",
+      missingIds: ["MLB123"],
+      errors: [{ batchIndex: 0, code: "request_failed" }]
+    });
+  });
+
+  it("recaptura preserva a origem legada e acrescenta a nova query sem apagar as anteriores", async () => {
+    comparableFindUnique.mockResolvedValue({ id: "c1", reviewedAt: null });
+
+    const response = await POST(request(validBody({
+      queryIndex: 1,
+      queryText: "legging suplex",
+      sourceUrl: "https://lista.mercadolivre.com.br/legging-suplex"
+    })), context);
+
+    expect(response.status).toBe(200);
+    expect(comparableUpdate.mock.calls[0][0].data).not.toHaveProperty("queryId");
+    expect(comparableQueryUpsert).toHaveBeenCalledWith({
+      where: { comparableId_queryId: { comparableId: "c1", queryId: "q2" } },
+      create: { comparableId: "c1", queryId: "q2", firstCapturedAt: expect.any(Date) },
+      update: {}
     });
   });
 

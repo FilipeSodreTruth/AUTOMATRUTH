@@ -6,6 +6,7 @@ import {
   opportunityPrerequisiteSelect,
   verifyOpportunityBrowserPrerequisites
 } from "@/lib/opportunities/browser-prerequisites";
+import { fetchMlOfficialItemEnrichment } from "@/lib/opportunities/ml-item-enrichment";
 
 export const dynamic = "force-dynamic";
 
@@ -124,8 +125,38 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
   if (body.sourceUrl !== expectedSearchUrl(query.queryText)) {
     return jsonError("URL de pesquisa invalida.", 400);
   }
+  if (body.cards.length === 0) {
+    return NextResponse.json({
+      ok: false,
+      code: "no_visible_cards",
+      error: "Nenhum anuncio visivel foi capturado. Tente novamente nesta mesma busca."
+    }, { status: 422 });
+  }
 
   const serverCapturedAt = new Date();
+  const official = await fetchMlOfficialItemEnrichment(body.cards.map((card) => card.id));
+  const officialSnapshot = {
+    ...official.snapshot,
+    capturedAt: serverCapturedAt.toISOString()
+  };
+  const officialRawPayload = JSON.stringify(officialSnapshot);
+  const officialEvidenceKey = `ml:official-items:${item.id}:${query.id}`;
+  const officialContentHash = createHash("sha256").update(JSON.stringify({
+    source: "ml_official",
+    evidenceKey: officialEvidenceKey,
+    url: official.snapshot.endpoint,
+    snapshot: officialSnapshot
+  })).digest("hex");
+  const enrichedCards = body.cards.map((card) => {
+    const fields = official.fieldsById.get(card.id);
+    return {
+      ...card,
+      sellerId: fields?.sellerId ?? null,
+      catalogListing: fields?.catalogListing ?? null,
+      fullShipping: fields?.fullShipping ?? null,
+      freeShipping: fields?.freeShipping ?? null
+    };
+  });
   const rawSnapshot = {
     flowId: body.flowId,
     queryIndex: body.queryIndex,
@@ -181,17 +212,50 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
         update: {},
         select: { id: true }
       });
-      for (const card of body.cards) {
+      await tx.sourcingEvidence.upsert({
+        where: {
+          batchId_evidenceKey_contentHash: {
+            batchId: item.batchId,
+            evidenceKey: officialEvidenceKey,
+            contentHash: officialContentHash
+          }
+        },
+        create: {
+          batchId: item.batchId,
+          itemId: item.id,
+          queryId: query.id,
+          source: "ml_official",
+          evidenceKey: officialEvidenceKey,
+          url: official.snapshot.endpoint,
+          rawPayload: officialRawPayload,
+          contentHash: officialContentHash,
+          capturedAt: serverCapturedAt,
+          staleAt: null
+        },
+        update: {}
+      });
+      for (const card of enrichedCards) {
         const existing = await tx.sourcingComparable.findUnique({
           where: { itemId_permalink: { itemId: item.id, permalink: card.permalink } },
           select: { id: true, reviewedAt: true }
         });
         const data = comparableData(item.id, query.id, card, serverCapturedAt);
+        let comparableId: string;
         if (!existing) {
-          await tx.sourcingComparable.create({ data });
+          const created = await tx.sourcingComparable.create({ data, select: { id: true } });
+          comparableId = created.id;
         } else if (!existing.reviewedAt) {
-          await tx.sourcingComparable.update({ where: { id: existing.id }, data });
+          const { itemId: _itemId, queryId: _queryId, permalink: _permalink, ...refreshData } = data;
+          await tx.sourcingComparable.update({ where: { id: existing.id }, data: refreshData });
+          comparableId = existing.id;
+        } else {
+          comparableId = existing.id;
         }
+        await tx.sourcingComparableQuery.upsert({
+          where: { comparableId_queryId: { comparableId, queryId: query.id } },
+          create: { comparableId, queryId: query.id, firstCapturedAt: serverCapturedAt },
+          update: {}
+        });
       }
       return saved;
     }, { isolationLevel: "Serializable" });
@@ -200,7 +264,8 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
       ok: true,
       queryIndex: body.queryIndex,
       captured: body.cards.length,
-      evidenceId: evidence.id
+      evidenceId: evidence.id,
+      officialStatus: official.snapshot.status
     });
   } catch {
     return jsonError("Falha ao registrar a captura publica.", 500);

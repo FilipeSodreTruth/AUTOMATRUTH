@@ -182,11 +182,11 @@
       return;
     }
     try {
-      const cards = collectResultCards()
-        .filter(isVisibleResultCard)
-        .map((card, index) => cardToOpportunity(card, index + 1))
-        .filter(Boolean)
-        .slice(0, 60);
+      const cards = await waitForVisibleOpportunityCards();
+      if (cards.length === 0) {
+        alert("Nenhum anuncio visivel foi encontrado. Aguarde a pagina carregar e tente novamente nesta mesma busca.");
+        return;
+      }
       const current = new URL(window.location.href);
       current.search = "";
       current.hash = "";
@@ -208,14 +208,30 @@
         capturedAt: new Date().toISOString(),
         cards
       });
-      if (!result?.ok) throw new Error("capture_failed");
+      if (!result?.ok) throw new Error(result?.error || "Falha ao registrar a captura.");
       if (result.body?.completed) return;
       const nextIndex = result.body?.nextIndex;
       if (!Number.isInteger(nextIndex) || nextIndex <= state.index || !target.queries[nextIndex]) return;
       window.location.href = withOpportunityHash(searchUrlFor(target.queries[nextIndex].text), target);
-    } catch {
-      alert("Nao foi possivel registrar esta pagina de pesquisa. Inicie uma nova captura no app.");
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "Nao foi possivel registrar esta pagina de pesquisa.";
+      const retry = "Tente novamente nesta mesma busca.";
+      alert(message.includes(retry) ? message : `${message} ${retry}`);
     }
+  }
+
+  async function waitForVisibleOpportunityCards() {
+    const attempts = 8;
+    for (let attempt = 0; attempt < attempts; attempt++) {
+      const cards = collectResultCards()
+        .filter(isVisibleResultCard)
+        .map((card, index) => cardToOpportunity(card, index + 1))
+        .filter(Boolean)
+        .slice(0, 60);
+      if (cards.length > 0) return cards;
+      if (attempt < attempts - 1) await sleep(250);
+    }
+    return [];
   }
 
   function validOpportunityTarget(target) {
@@ -309,9 +325,9 @@
       price,
       position,
       sponsored: /\bpatrocinado\b/i.test(sponsoredText) ? true : null,
-      catalogListing: /\bcat[aá]logo\b/i.test(catalogText) ? true : null,
-      fullShipping: /\bfull\b/i.test(shippingText) ? true : null,
-      freeShipping: /frete\s+gr[aá]tis/i.test(shippingText) ? true : null,
+      catalogListing: null,
+      fullShipping: null,
+      freeShipping: null,
       sellerId: null,
       rawText
     };

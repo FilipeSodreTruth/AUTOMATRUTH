@@ -125,6 +125,19 @@ describe("evaluateCompetition", () => {
     });
   });
 
+  it("ignora contagem declarada que nao corresponde aos indicadores realmente presentes", () => {
+    expect(evaluateCompetition({
+      sponsoredShare: 0.8,
+      catalogShare: 0.8,
+      availableIndicators: 5
+    })).toMatchObject({
+      availableIndicators: 2,
+      indicatorConfidence: "low",
+      automaticRecommendationAllowed: false,
+      missingIndicators: ["top3SellerShare", "priceIqrMedianRatio", "fullOrFreeShippingShare"]
+    });
+  });
+
   it("mantem IQR/mediana acima de 100% como indicador calculavel sem alerta", () => {
     expect(evaluateCompetition({ priceIqrMedianRatio: 1.2, validPriceCount: 15 })).toMatchObject({
       level: "low",
@@ -303,7 +316,17 @@ describe("evaluateOpportunity", () => {
         "matrix:fewer_than_three_competition_indicators"
       ]),
       conclusionReasons: {
-        reasons: expect.arrayContaining(["confidence:low_due_to_competition_indicator_coverage"])
+        inputs: {
+          competitionIndicators: {
+            missingIndicators: ["top3SellerShare", "priceIqrMedianRatio", "fullOrFreeShippingShare"]
+          }
+        },
+        reasons: expect.arrayContaining([
+          "confidence:low_due_to_competition_indicator_coverage",
+          "competition:missing_indicator:top3SellerShare",
+          "competition:missing_indicator:priceIqrMedianRatio",
+          "competition:missing_indicator:fullOrFreeShippingShare"
+        ])
       }
     });
   });

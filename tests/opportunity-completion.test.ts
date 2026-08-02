@@ -67,6 +67,7 @@ function comparable(index: number) {
   return {
     id: `c-${index}`,
     queryId: queries[index % queries.length].id,
+    queryLinks: [],
     price: 100 + index,
     sellerId: `seller-${index}`,
     sponsored: false,
@@ -217,6 +218,53 @@ describe("deriveOpportunityDecisionForCompletion", () => {
       expect(result.decision.conclusionReasons.inputs.highlights).toEqual([{ position: 1, match: "not_comparable", comparabilityConfirmed: false }]);
       expect(result.decision.conclusionReasons.inputs.trends).toEqual([{ specificTerm: false, match: "not_comparable", comparabilityConfirmed: false }]);
     }
+  });
+
+  it("calcula consistencia pela uniao das origens muitos-para-muitos e queryId legado", () => {
+    const record = item(0, {
+      comparables: Array.from({ length: 15 }, (_, index) => ({
+        ...comparable(index),
+        queryId: "q1",
+        queryLinks: index === 0 ? queries.map(({ id }) => ({ queryId: id })) : [{ queryId: "q1" }]
+      }))
+    });
+
+    const result = deriveOpportunityDecisionForCompletion(record as never);
+
+    expect(result).toMatchObject({
+      ok: true,
+      decision: {
+        confidence: "high",
+        conclusionReasons: { inputs: { queryConsistency: "consistent" } }
+      }
+    });
+  });
+
+  it("mantem demanda moderada alcancavel sem transformar diferenca de mercado em atributo ambiguo", () => {
+    const record = item(0, {
+      analysis: normalizedAnalysis({
+        highlights: [{
+          id: "MLB123",
+          position: 3,
+          type: "ITEM",
+          name: "Legging plus size com bolso",
+          familyName: null,
+          domainId: "MLB-LEGGINGS",
+          detailAvailability: "available"
+        }]
+      })
+    });
+
+    const result = deriveOpportunityDecisionForCompletion(record as never);
+
+    expect(result).toMatchObject({
+      ok: true,
+      decision: {
+        demandLevel: "moderate",
+        conclusion: "small_batch_test",
+        conclusionReasons: { inputs: { attributesAmbiguous: false } }
+      }
+    });
   });
 });
 

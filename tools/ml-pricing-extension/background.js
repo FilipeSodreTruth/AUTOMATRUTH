@@ -119,7 +119,7 @@ function opportunityRequest(message) {
     !Number.isInteger(message.queryIndex) || message.queryIndex < 0 || message.queryIndex > 4 ||
     typeof message.queryText !== "string" || !message.queryText || message.queryText.length > 200 ||
     typeof message.capturedAt !== "string" || !Number.isFinite(Date.parse(message.capturedAt)) ||
-    !Array.isArray(message.cards) || message.cards.length > 60 || !message.cards.every(validOpportunityCard) ||
+    !Array.isArray(message.cards) || message.cards.length === 0 || message.cards.length > 60 || !message.cards.every(validOpportunityCard) ||
     !validOpportunityCallback(message.callbackUrl, message.itemId) ||
     !validMlSearchUrl(message.sourceUrl)
   ) return null;
@@ -386,7 +386,7 @@ async function submitOpportunity(request, context, sendResponse) {
   if (completion.stale) {
     sendResponse(opportunityFailure("O fluxo foi substituido antes da conclusao."));
   } else if (completion.failed) {
-    sendResponse(opportunityFailure("Falha ao enviar a captura."));
+    sendResponse(opportunityFailure("Falha ao enviar a captura. Tente novamente nesta mesma busca."));
   } else {
     sendResponse({ ok: true, body: { ...callbackBody, nextIndex: completion.nextIndex, completed: completion.completed } });
   }

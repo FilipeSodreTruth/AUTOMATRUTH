@@ -51,6 +51,7 @@ type CompletionComparable = {
   included: boolean | null;
   reviewedAt: Date | null;
   reviewedByEmail: string | null;
+  queryLinks?: Array<{ queryId: string }>;
 };
 
 export type CompletionItemRecord = {
@@ -279,8 +280,12 @@ function demandInputs(profile: ApparelOpportunityProfile, summary: PersistedOffi
 function queryConsistency(item: CompletionItemRecord): OpportunityEvaluationInput["profileStatus"]["queryConsistency"] {
   const queryIds = new Set(item.researchQueries.map((query) => query.id));
   const covered = new Set(item.comparables
-    .filter((comparable) => comparable.included === true && comparable.queryId && queryIds.has(comparable.queryId))
-    .map((comparable) => comparable.queryId));
+    .filter((comparable) => comparable.included === true)
+    .flatMap((comparable) => [
+      comparable.queryId,
+      ...(comparable.queryLinks ?? []).map((link) => link.queryId)
+    ])
+    .filter((queryId): queryId is string => Boolean(queryId) && queryIds.has(queryId!)));
   if (covered.size === item.researchQueries.length && covered.size > 0) return "consistent";
   if (covered.size >= 2 && covered.size * 2 >= item.researchQueries.length) return "limited_divergence";
   return "mixed";
@@ -303,7 +308,10 @@ export function deriveOpportunityDecisionForCompletion(item: CompletionItemRecor
   )) {
     return { ok: false, code: "comparables_pending", issue: `${item.sourceCode ?? item.id}: há comparáveis pendentes.` };
   }
-  if (item.comparables.some((comparable) => comparable.queryId !== null && !item.researchQueries.some((query) => query.id === comparable.queryId))) {
+  if (item.comparables.some((comparable) => [
+    comparable.queryId,
+    ...(comparable.queryLinks ?? []).map((link) => link.queryId)
+  ].some((queryId) => queryId !== null && !item.researchQueries.some((query) => query.id === queryId)))) {
     return { ok: false, code: "comparables_pending", issue: `${item.sourceCode ?? item.id}: comparável ligado a consulta desatualizada.` };
   }
   const summary = parseOfficialSummary(item.analysis, item.categoryStatus);
@@ -311,7 +319,7 @@ export function deriveOpportunityDecisionForCompletion(item: CompletionItemRecor
     return { ok: false, code: "official_summary_invalid", issue: `${item.sourceCode ?? item.id}: resumo oficial normalizado ausente ou inválido.` };
   }
   const official = demandInputs(confirmed.profile, summary);
-  const attributesAmbiguous = official.relatedSignal || confirmed.profile.features.some((feature) =>
+  const attributesAmbiguous = confirmed.profile.features.some((feature) =>
     feature.source === "photo_observation" && feature.confidence !== "high"
   );
   const decision = evaluateOpportunity({
@@ -398,7 +406,8 @@ const completionSelect = {
         select: {
           id: true, queryId: true, price: true, sellerId: true, sponsored: true,
           catalogListing: true, fullShipping: true, freeShipping: true, included: true,
-          reviewedAt: true, reviewedByEmail: true
+          reviewedAt: true, reviewedByEmail: true,
+          queryLinks: { select: { queryId: true } }
         }
       }
     }

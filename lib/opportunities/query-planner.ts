@@ -85,13 +85,34 @@ function audienceTerms(profile: ApparelOpportunityProfile, garment: string): { f
   return { full: [gender, segment].filter(Boolean).join(" ") || audience, segment, gender };
 }
 
+type PocketPolarity = "with" | "without";
+
+function pocketPolarity(value: string): PocketPolarity | null {
+  const canonical = ` ${folded(normalized(value))} `;
+  if (/\b(?:sem bolso|sem bolsos|nao possui bolso|nao possui bolsos|nao tem bolso|nao tem bolsos)\b/.test(canonical)) {
+    return "without";
+  }
+  return /\bbolsos?\b/.test(canonical) ? "with" : null;
+}
+
 function featureTerms(profile: ApparelOpportunityProfile): { pocket: string; central: string } {
   const garment = safeSearchText(profile.garmentType, profile.brand, profile.brandDemandSelected);
+  const catalogPocketValues = [
+    garment,
+    ...profile.features.filter((feature) => feature.source === "catalog")
+      .map((feature) => safeSearchText(feature.value, profile.brand, profile.brandDemandSelected))
+  ];
   const pocketFeatures = profile.features.filter((feature) => "key" in feature && feature.key === "pocket");
-  const withoutPocket = garment.includes("sem bolso") ||
-    pocketFeatures.some((feature) => normalized(feature.value).startsWith("sem bolso"));
-  const hasPositivePocket = garment.includes("com bolso") ||
-    pocketFeatures.some((feature) => !normalized(feature.value).startsWith("sem bolso"));
+  const catalogPolarities = new Set(catalogPocketValues
+    .map(pocketPolarity)
+    .filter((polarity): polarity is PocketPolarity => polarity !== null));
+  const photoPolarities = new Set(pocketFeatures
+    .map((feature) => pocketPolarity(feature.value))
+    .filter((polarity): polarity is PocketPolarity => polarity !== null));
+  const catalogPolarity = catalogPolarities.size === 1 ? [...catalogPolarities][0] : null;
+  const withoutPocket = catalogPolarity === "without" || (catalogPolarities.size === 0 && photoPolarities.has("without"));
+  const hasPositivePocket = catalogPolarity === "with" ||
+    (catalogPolarities.size === 0 && !photoPolarities.has("without") && photoPolarities.has("with"));
   const pocket = !withoutPocket && hasPositivePocket ? "bolso" : "";
   const central = profile.features.find((feature) => {
     if (!profile.brandDemandSelected && /\b(?:logo|marca)\b/.test(normalized(feature.value))) return false;

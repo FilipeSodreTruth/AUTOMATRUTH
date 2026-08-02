@@ -169,6 +169,31 @@ describe("apparel opportunity profile", () => {
     expect(merged.features.at(-1)).toMatchObject({ value: "recorte lateral", source: "photo_observation" });
   });
 
+  it("nao incorpora foto sem bolso quando garmentType do catalogo confirma com bolso", () => {
+    const catalogProfile = buildCatalogProfile(item);
+
+    const merged = mergeProfile(catalogProfile, [
+      { key: "pocket", value: "sem bolso", source: "photo_observation", confidence: "high" }
+    ]);
+
+    expect(merged.garmentType).toBe("LEGGING COM BOLSO");
+    expect(merged.features).toEqual(catalogProfile.features);
+  });
+
+  it("nao incorpora foto sem bolso quando um fato do catalogo confirma bolso lateral", () => {
+    const catalogProfile: ReturnType<typeof buildCatalogProfile> = {
+      ...buildCatalogProfile(item),
+      garmentType: "LEGGING",
+      features: [{ value: "bolso lateral", source: "catalog", confidence: "high" }]
+    };
+
+    const merged = mergeProfile(catalogProfile, [
+      { key: "pocket", value: "sem bolso", source: "photo_observation", confidence: "high" }
+    ]);
+
+    expect(merged.features).toEqual(catalogProfile.features);
+  });
+
   it.each([
     "",
     "algodão com elastano",
@@ -231,7 +256,7 @@ describe("apparel opportunity profile", () => {
     ["positiva depois negativa", ["bolso lateral", "sem bolso"]],
     ["negativa depois positiva", ["sem bolso", "bolso lateral"]]
   ])("recusa confirmacao com observacoes contraditorias de bolso: %s", (_label, values) => {
-    const base = buildCatalogProfile(item);
+    const base = { ...buildCatalogProfile(item), garmentType: "LEGGING" };
     const submitted = {
       ...base,
       features: [

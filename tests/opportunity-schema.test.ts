@@ -26,4 +26,16 @@ describe("opportunity study schema", () => {
     expect(sql).toContain('ADD COLUMN "currentPhotoEvidenceHash" TEXT');
     expect(sql).not.toMatch(/DROP|DELETE|TRUNCATE/i);
   });
+
+  it("adiciona proveniencia muitos-para-muitos e faz backfill aditivo do queryId legado", () => {
+    expect(schema).toContain("model SourcingComparableQuery");
+    expect(schema).toContain("@@id([comparableId, queryId])");
+    const migration = "prisma/migrations/20260802150000_opportunity_comparable_queries/migration.sql";
+    expect(existsSync(migration)).toBe(true);
+    const sql = readFileSync(migration, "utf8");
+    expect(sql).toContain('CREATE TABLE "SourcingComparableQuery"');
+    expect(sql).toContain('SELECT "id", "queryId", "capturedAt"');
+    expect(sql).toContain('WHERE "queryId" IS NOT NULL');
+    expect(sql).not.toMatch(/(^|\n)\s*(DROP|DELETE|TRUNCATE)\b/i);
+  });
 });

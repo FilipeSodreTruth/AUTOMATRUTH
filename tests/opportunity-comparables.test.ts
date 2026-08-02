@@ -89,6 +89,7 @@ function comparable(title: string, overrides: Record<string, unknown> = {}) {
     reviewedAt: null,
     rawData: JSON.stringify({ source: "public_page", id: "MLB123", title, rawText: title }),
     capturedAt: new Date("2026-08-01T10:00:00Z"),
+    queryLinks: [{ queryId: "q1" }],
     ...overrides
   };
 }
@@ -176,9 +177,55 @@ describe("classifyComparable", () => {
 
   it("interpreta G1 como plus somente dentro do contexto explicito da peca", () => {
     expect(classifyComparable(profile, comparable("Legging feminina G1 com bolso"))).toMatchObject({ included: true });
+    expect(classifyComparable(profile, comparable("Legging feminina G1+ com bolso"))).toMatchObject({ included: true });
     expect(classifyComparable(profile, comparable("Produto G1 feminino com bolso"))).toMatchObject({
       included: null,
       primaryReason: "ambiguous_garment_type"
+    });
+  });
+
+  it("separa grade regular adulta de plus sem adivinhar quando a grade do anuncio falta", () => {
+    const regularAdult = {
+      ...profile,
+      audience: "Feminino Adulto",
+      sizes: ["P", "M", "G", "GG"]
+    };
+
+    expect(classifyComparable(regularAdult, comparable("Legging feminina plus size com bolso"))).toMatchObject({
+      included: false,
+      primaryReason: "plus_size_mismatch"
+    });
+    expect(classifyComparable(regularAdult, comparable("Legging feminina com bolso"))).toMatchObject({
+      included: null,
+      primaryReason: "ambiguous_plus_size"
+    });
+    expect(classifyComparable(profile, comparable("Legging feminina grade P M G GG com bolso"))).toMatchObject({
+      included: false,
+      primaryReason: "plus_size_mismatch"
+    });
+    expect(classifyComparable(profile, comparable("Legging feminina tamanho 44 com bolso"))).toMatchObject({
+      included: false,
+      primaryReason: "plus_size_mismatch"
+    });
+  });
+
+  it.each([
+    ["adulto", { ...profile, audience: "Feminino Adulto", sizes: [] }, "Legging feminina juvenil com bolso"],
+    ["juvenil", { ...profile, audience: "Feminino Juvenil", sizes: [] }, "Legging feminina infantil com bolso"],
+    ["infantil", { ...profile, audience: "Feminino Infantil", sizes: [] }, "Legging feminina bebê com bolso"],
+    ["bebê", { ...profile, audience: "Feminino Bebê", sizes: [] }, "Legging feminina infantil com bolso"]
+  ])("hard-exclui faixa etaria explicitamente incompativel com perfil %s", (_label, expectedProfile, title) => {
+    expect(classifyComparable(expectedProfile, comparable(title))).toMatchObject({
+      included: false,
+      primaryReason: "wrong_audience"
+    });
+  });
+
+  it("mantem faixa etaria ausente como incerta em vez de converter juvenil em infantil", () => {
+    const juvenile = { ...profile, audience: "Feminino Juvenil", sizes: [] };
+    expect(classifyComparable(juvenile, comparable("Legging com bolso"))).toMatchObject({
+      included: null,
+      primaryReason: "ambiguous_audience"
     });
   });
 
@@ -392,7 +439,9 @@ describe("GET /api/opportunities/items/:id/comparables", () => {
 
   it("lista decisao automatica, manual e efetiva sem expor rawData por padrao", async () => {
     itemFindFirst.mockResolvedValueOnce(scopedItem([
-      comparable("Legging feminina plus size com bolso"),
+      comparable("Legging feminina plus size com bolso", {
+        queryLinks: [{ queryId: "q3" }, { queryId: "q2" }, { queryId: "q1" }]
+      }),
       comparable("Legging feminina plus size", {
         id: "c2",
         permalink: "https://produto.mercadolivre.com.br/MLB-456-legging",
@@ -412,6 +461,7 @@ describe("GET /api/opportunities/items/:id/comparables", () => {
       id: "c1",
       source: "public_page",
       capturedAt: "2026-08-01T10:00:00.000Z",
+      queryIds: ["q1", "q2", "q3"],
       autoDecision: { included: true, comparisonConfidence: "high", primaryReason: "matching_garment" },
       manualDecision: null,
       effectiveDecision: { included: true, decisionSource: "automatic" }

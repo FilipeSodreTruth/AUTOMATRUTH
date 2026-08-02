@@ -89,12 +89,15 @@ const FABRICS = new Set([
 ]);
 const FEMALE = new Set(["feminina", "feminino", "mulher", "mulheres"]);
 const MALE = new Set(["masculina", "masculino", "homem", "homens"]);
-const CHILD = new Set(["infantil", "crianca", "criancas", "menina", "menino", "juvenil", "kids", "kid"]);
+const ADULT = new Set(["adulto", "adulta", "adultos", "adultas"]);
+const JUVENILE = new Set(["juvenil", "juvenis", "adolescente", "adolescentes"]);
+const CHILD = new Set(["infantil", "crianca", "criancas", "menina", "menino", "kids", "kid"]);
 const BABY = new Set(["bebe", "baby", "recem", "nascido", "nascida"]);
 const USED = new Set(["usado", "usada", "usados", "usadas", "seminovo", "seminova", "recondicionado", "recondicionada", "refurbished"]);
 const KIT = new Set(["kit", "kits", "atacado", "wholesale", "lote", "fardo", "pack", "combo"]);
 const PLUS = new Set(["plus", "plussize", "curvy", "curve"]);
 const PLUS_SIZES = new Set(["g1", "g2", "g3", "g4", "g5", "xg", "xgg", "xxg", "xxgg"]);
+const REGULAR_SIZES = new Set(["pp", "p", "m", "g", "gg"]);
 const SILHOUETTES: Record<string, ReadonlySet<string>> = {
   fitted: new Set(["justa", "justo", "ajustada", "ajustado", "slim", "acinturada", "acinturado"]),
   loose: new Set(["solta", "solto", "ampla", "amplo", "oversized"]),
@@ -103,7 +106,7 @@ const SILHOUETTES: Record<string, ReadonlySet<string>> = {
 };
 
 type Tokenized = { text: string; tokens: string[]; set: Set<string> };
-type Audience = { age: "adult" | "child" | "baby" | "unknown"; gender: "female" | "male" | "unknown" };
+type Audience = { age: "adult" | "juvenile" | "child" | "baby" | "unknown"; gender: "female" | "male" | "unknown" };
 
 function normalizedText(value: unknown): string {
   if (typeof value !== "string") return "";
@@ -149,11 +152,17 @@ function audience(value: Tokenized): Audience {
     : hasAny(value.set, MALE) && !hasAny(value.set, FEMALE)
       ? "male"
       : "unknown";
-  const age = hasAny(value.set, BABY)
-    ? "baby"
-    : hasAny(value.set, CHILD)
-      ? "child"
-      : gender !== "unknown" || value.set.has("adulto") || value.set.has("adulta") || explicitPlus(value, true)
+  const explicitAges = [
+    hasAny(value.set, BABY) ? "baby" as const : null,
+    hasAny(value.set, CHILD) ? "child" as const : null,
+    hasAny(value.set, JUVENILE) ? "juvenile" as const : null,
+    hasAny(value.set, ADULT) ? "adult" as const : null
+  ].filter((age): age is Exclude<Audience["age"], "unknown"> => age !== null);
+  const age = explicitAges.length === 1
+    ? explicitAges[0]
+    : explicitAges.length > 1
+      ? "unknown"
+      : gender !== "unknown" || explicitPlus(value, true) || explicitRegular(value, true)
         ? "adult"
         : "unknown";
   return { age, gender };
@@ -162,13 +171,21 @@ function audience(value: Tokenized): Audience {
 function explicitPlus(value: Tokenized, apparelContext: boolean): boolean {
   if (containsPhrase(value, "plus size") || containsPhrase(value, "moda plus") || hasAny(value.set, PLUS)) return true;
   if (!apparelContext) return false;
-  if (hasAny(value.set, PLUS_SIZES)) return true;
+  if (hasAny(value.set, PLUS_SIZES) || value.tokens.some((token) => /^g[1-9]\+?$/.test(token))) return true;
   return containsPhrase(value, "tamanho grande") || containsPhrase(value, "grade grande");
 }
 
-function explicitRegular(value: Tokenized): boolean {
-  return containsPhrase(value, "tamanho regular") || containsPhrase(value, "grade regular") ||
+function explicitRegular(value: Tokenized, apparelContext = true): boolean {
+  const labeled = containsPhrase(value, "tamanho regular") || containsPhrase(value, "grade regular") ||
     containsPhrase(value, "tamanho padrao") || containsPhrase(value, "grade padrao");
+  if (labeled) return true;
+  if (!apparelContext || explicitPlus(value, apparelContext)) return false;
+  if (hasAny(value.set, REGULAR_SIZES)) return true;
+  return value.tokens.some((token) => {
+    if (!/^\d{2}$/.test(token)) return false;
+    const size = Number(token);
+    return size >= 34 && size <= 60 && size % 2 === 0;
+  });
 }
 
 function pocketPolarities(value: Tokenized): Array<"with" | "without"> {
@@ -331,7 +348,7 @@ function profileAudience(profile: ApparelOpportunityProfile, garmentKnown: boole
     age: parsed.age === "unknown" && plus ? "adult" : parsed.age,
     gender: parsed.gender,
     plus,
-    regular: explicitRegular(value)
+    regular: explicitRegular(value, garmentKnown)
   };
 }
 
@@ -375,16 +392,16 @@ function classifyComparableSemantic(
     (expectedAudience.age !== "unknown" && candidateAudience.age !== "unknown" && expectedAudience.age !== candidateAudience.age) ||
     (expectedAudience.gender !== "unknown" && candidateAudience.gender !== "unknown" && expectedAudience.gender !== candidateAudience.gender)
   ) return assessment(false, "wrong_audience");
-  if ((expectedAudience.age !== "unknown" && candidateAudience.age === "unknown") ||
-    (expectedAudience.gender !== "unknown" && candidateAudience.gender === "unknown")) {
-    return assessment(null, "ambiguous_audience");
-  }
 
   const candidatePlus = explicitPlus(title, true);
-  const candidateRegular = explicitRegular(title);
+  const candidateRegular = explicitRegular(title, true);
   if (candidatePlus && candidateRegular) return assessment(null, "conflicting_size_signals");
   if ((expectedAudience.plus && candidateRegular) || (expectedAudience.regular && candidatePlus)) {
     return assessment(false, "plus_size_mismatch");
+  }
+  if ((expectedAudience.age !== "unknown" && candidateAudience.age === "unknown") ||
+    (expectedAudience.gender !== "unknown" && candidateAudience.gender === "unknown")) {
+    return assessment(null, "ambiguous_audience");
   }
   if (expectedAudience.plus && !candidatePlus) return assessment(null, "ambiguous_plus_size");
   if (expectedAudience.regular && !candidateRegular) return assessment(null, "ambiguous_plus_size");

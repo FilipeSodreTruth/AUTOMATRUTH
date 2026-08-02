@@ -872,6 +872,7 @@ model SourcingResearchQuery {
   createdAt   DateTime @default(now())
   item        SourcingItem @relation(fields: [itemId], references: [id], onDelete: Cascade)
   comparables SourcingComparable[]
+  comparableLinks SourcingComparableQuery[]
   evidences   SourcingEvidence[]
 
   @@unique([itemId, queryText])
@@ -903,9 +904,21 @@ model SourcingComparable {
   capturedAt           DateTime
   item                 SourcingItem @relation(fields: [itemId], references: [id], onDelete: Cascade)
   query                SourcingResearchQuery? @relation(fields: [queryId], references: [id], onDelete: SetNull)
+  queryLinks           SourcingComparableQuery[]
 
   @@unique([itemId, permalink])
   @@index([itemId, included])
+}
+
+model SourcingComparableQuery {
+  comparableId   String
+  queryId        String
+  firstCapturedAt DateTime
+  comparable     SourcingComparable @relation(fields: [comparableId], references: [id], onDelete: Cascade)
+  query          SourcingResearchQuery @relation(fields: [queryId], references: [id], onDelete: Cascade)
+
+  @@id([comparableId, queryId])
+  @@index([queryId])
 }
 
 model SourcingEvidence {

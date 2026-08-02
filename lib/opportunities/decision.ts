@@ -44,12 +44,20 @@ export type CompetitionAlert =
   | "compressed_prices"
   | "full_or_free_shipping_share";
 
+export type CompetitionIndicatorKey =
+  | "top3SellerShare"
+  | "sponsoredShare"
+  | "catalogShare"
+  | "priceIqrMedianRatio"
+  | "fullOrFreeShippingShare";
+
 export type CompetitionEvaluation = {
   level: CompetitionLevel;
   alerts: CompetitionAlert[];
   availableIndicators: number;
   indicatorConfidence: "high" | "low";
   automaticRecommendationAllowed: boolean;
+  missingIndicators: CompetitionIndicatorKey[];
   indicators: {
     top3SellerShare: number | null;
     sponsoredShare: number | null;
@@ -121,7 +129,10 @@ export type OpportunityDecisionInputs = {
   trendsStatus: OfficialSourceStatus;
   highlights: DemandHighlight[];
   trends: DemandTrend[];
-  competitionIndicators: CompetitionEvaluation["indicators"] & { availableIndicators: number };
+  competitionIndicators: CompetitionEvaluation["indicators"] & {
+    availableIndicators: number;
+    missingIndicators: CompetitionIndicatorKey[];
+  };
 };
 
 export type OpportunityDecision = {
@@ -214,9 +225,6 @@ function validRatio(value: number | null | undefined): value is number {
 }
 
 function normalizedIndicatorCount(input: CompetitionInput): number {
-  if (Number.isInteger(input.availableIndicators) && input.availableIndicators! >= 0 && input.availableIndicators! <= 5) {
-    return input.availableIndicators!;
-  }
   return [
     validShare(input.top3SellerShare),
     validShare(input.sponsoredShare),
@@ -238,6 +246,13 @@ export function evaluateCompetition(input: CompetitionInput): CompetitionEvaluat
     alerts.push("full_or_free_shipping_share");
   }
   const availableIndicators = normalizedIndicatorCount(input);
+  const missingIndicators: CompetitionIndicatorKey[] = [
+    !validShare(input.top3SellerShare) ? "top3SellerShare" : null,
+    !validShare(input.sponsoredShare) ? "sponsoredShare" : null,
+    !validShare(input.catalogShare) ? "catalogShare" : null,
+    !(validRatio(input.priceIqrMedianRatio) && (input.validPriceCount ?? 0) >= 15) ? "priceIqrMedianRatio" : null,
+    !validShare(input.fullOrFreeShippingShare) ? "fullOrFreeShippingShare" : null
+  ].filter((indicator): indicator is CompetitionIndicatorKey => indicator !== null);
   const level: CompetitionLevel = availableIndicators === 0
     ? "unavailable"
     : alerts.length >= 2
@@ -251,6 +266,7 @@ export function evaluateCompetition(input: CompetitionInput): CompetitionEvaluat
     availableIndicators,
     indicatorConfidence: availableIndicators >= 3 ? "high" : "low",
     automaticRecommendationAllowed: availableIndicators >= 3,
+    missingIndicators,
     indicators: {
       top3SellerShare: validShare(input.top3SellerShare) ? input.top3SellerShare : null,
       sponsoredShare: validShare(input.sponsoredShare) ? input.sponsoredShare : null,
@@ -448,6 +464,7 @@ export function evaluateOpportunity(input: OpportunityEvaluationInput): Opportun
     competition.automaticRecommendationAllowed
       ? "competition:at_least_three_indicators"
       : "competition:fewer_than_three_indicators",
+    ...competition.missingIndicators.map((indicator) => `competition:missing_indicator:${indicator}`),
     ...(competition.automaticRecommendationAllowed
       ? [confidenceReason(confidence)]
       : [
@@ -473,7 +490,8 @@ export function evaluateOpportunity(input: OpportunityEvaluationInput): Opportun
     trends: [...sortedDemand.trends],
     competitionIndicators: {
       ...competition.indicators,
-      availableIndicators: competition.availableIndicators
+      availableIndicators: competition.availableIndicators,
+      missingIndicators: [...competition.missingIndicators]
     }
   };
   return {

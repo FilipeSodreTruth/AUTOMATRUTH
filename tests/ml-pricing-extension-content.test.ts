@@ -138,6 +138,7 @@ function createContentHarness(options: {
   cards?: FakeElement[];
   documentSelectors?: Record<string, FakeElement | null>;
   documentSelectorSequences?: Record<string, Array<FakeElement | null>>;
+  cardSequences?: FakeElement[][];
   hostname?: string;
   pathname?: string;
   storage?: Record<string, unknown>;
@@ -154,6 +155,9 @@ function createContentHarness(options: {
   const replaceStateCalls: unknown[][] = [];
   const storage = { ...(options.storage || {}) };
   const observers: Array<{ callback: () => void; connected: boolean }> = [];
+  let cardSequenceIndex = 0;
+  let timerCalls = 0;
+  const alerts: string[] = [];
 
   const document = {
     body,
@@ -169,7 +173,13 @@ function createContentHarness(options: {
       return selector.includes("ui-search") ? searchRoot : null;
     },
     querySelectorAll: (selector: string) => {
-      if (selector.includes("ui-search-layout__item") || selector.includes(".poly-card")) return cards;
+      if (selector.includes("ui-search-layout__item") || selector.includes(".poly-card")) {
+        const sequence = options.cardSequences;
+        if (!sequence?.length) return cards;
+        const selected = sequence[Math.min(cardSequenceIndex, sequence.length - 1)];
+        cardSequenceIndex += 1;
+        return selected;
+      }
       const all = descendants(body);
       if (selector === "[data-truth-ml-competitor-pick]") {
         return all.filter((element) => element.dataset.truthMlCompetitorPick);
@@ -214,10 +224,11 @@ function createContentHarness(options: {
       }
     },
     setTimeout: (callback: () => void) => {
+      timerCalls += 1;
       callback();
       return 1;
     },
-    alert() {},
+    alert(message: string) { alerts.push(message); },
     chrome,
     document,
     history: { replaceState: (...args: unknown[]) => { replaceStateCalls.push(args); } },
@@ -241,6 +252,7 @@ function createContentHarness(options: {
 
   return {
     body,
+    alerts,
     chrome,
     getCalls,
     removeCalls,
@@ -251,6 +263,7 @@ function createContentHarness(options: {
     },
     setCalls,
     storage,
+    get timerCalls() { return timerCalls; },
     window: context.window,
     triggerMutations: () => observers.filter((observer) => observer.connected).forEach((observer) => observer.callback())
   };
@@ -339,8 +352,9 @@ describe("modo de pesquisa publica de oportunidades", () => {
         price: 129.9,
         position: 1,
         sponsored: true,
-        fullShipping: true,
-        freeShipping: true,
+        catalogListing: null,
+        fullShipping: null,
+        freeShipping: null,
         sellerId: null,
         rawText: "Concorrente R$ 129,90 Patrocinado Frete gratis FULL"
       })]
@@ -365,7 +379,7 @@ describe("modo de pesquisa publica de oportunidades", () => {
     expect(harness.removeCalls).toEqual([]);
   });
 
-  it("nao usa JSON oculto para inventar o id de um card de catalogo", async () => {
+  it("nao envia captura vazia quando um card de catalogo nao revela id de anuncio", async () => {
     const target = opportunityTarget("no-hidden-json");
     const { card } = createCard("https://www.mercadolivre.com.br/p/MLB123456");
     card.setAttribute("data-raw-data", JSON.stringify({ item_id: "MLB999" }));
@@ -384,8 +398,41 @@ describe("modo de pesquisa publica de oportunidades", () => {
     await harness.run();
     await flush();
 
-    expect(messages).toHaveLength(2);
-    expect(messages[1].cards).toEqual([]);
+    expect(messages).toHaveLength(1);
+    expect(harness.alerts).toEqual(["Nenhum anuncio visivel foi encontrado. Aguarde a pagina carregar e tente novamente nesta mesma busca."]);
+    expect(harness.timerCalls).toBeGreaterThan(0);
+    expect(harness.timerCalls).toBeLessThanOrEqual(8);
+  });
+
+  it("aguarda hidratacao por tempo delimitado antes de capturar cards visiveis", async () => {
+    const target = opportunityTarget("wait-visible");
+    const { card } = createCard("https://produto.mercadolivre.com.br/MLB-123-legging");
+    const price = new FakeElement("span");
+    price.textContent = "R$ 129,90";
+    card.selectors.set(".andes-money-amount, .price-tag, [class*='price']", price);
+    const messages: any[] = [];
+    const harness = createContentHarness({
+      hash: opportunityHash(target),
+      pathname: "/legging-feminina",
+      // collectResultCards consulta dois seletores cobertos pelo harness por tentativa.
+      cardSequences: [[], [], [], [], [card]],
+      sendMessage: async (message) => {
+        messages.push(message);
+        return message.type === "truth-opportunity-register"
+          ? { ok: true, body: { index: 0 } }
+          : { ok: true, body: { captured: 1, nextIndex: 1, completed: false } };
+      }
+    });
+
+    await harness.run();
+    await flush();
+
+    expect(messages.map((message) => message.type)).toEqual([
+      "truth-opportunity-register",
+      "truth-opportunity-submit"
+    ]);
+    expect(messages[1].cards).toHaveLength(1);
+    expect(harness.timerCalls).toBe(2);
   });
 
   it("ignora texto, atributos e descendentes ocultos ao montar o card", async () => {
@@ -589,9 +636,9 @@ describe("modo de pesquisa publica de oportunidades", () => {
       title: "Legging Premium",
       price: 199.9,
       sponsored: true,
-      catalogListing: true,
-      fullShipping: true,
-      freeShipping: true,
+      catalogListing: null,
+      fullShipping: null,
+      freeShipping: null,
       rawText: "Legging Premium R$ 199,90 Patrocinado Frete gratis FULL Catalogo"
     });
   });
@@ -696,7 +743,7 @@ describe("modo de pesquisa publica de oportunidades", () => {
       title: "Titulo seguro",
       price: 249.9,
       sponsored: null,
-      catalogListing: true,
+      catalogListing: null,
       fullShipping: null,
       freeShipping: null,
       rawText: "Titulo seguro R$ 249,90 Catalogo"
@@ -705,10 +752,15 @@ describe("modo de pesquisa publica de oportunidades", () => {
 
   it("retoma pelo background sem ler ou gravar estado local de oportunidade", async () => {
     const target = opportunityTarget("resume-flow");
+    const { card } = createCard("https://produto.mercadolivre.com.br/MLB-123-legging");
+    const price = new FakeElement("span");
+    price.textContent = "R$ 129,90";
+    card.selectors.set(".andes-money-amount, .price-tag, [class*='price']", price);
     const messages: any[] = [];
     const harness = createContentHarness({
       hash: "",
       pathname: "/legging-suplex",
+      cards: [card],
       sendMessage: async (message) => {
         messages.push(message);
         if (message.type === "truth-opportunity-resume") return { ok: true, body: { target, index: 1 } };
@@ -730,12 +782,17 @@ describe("modo de pesquisa publica de oportunidades", () => {
 
   it("mantem o fluxo no background quando o callback falha para permitir retry", async () => {
     const target = opportunityTarget("retry-flow");
+    const { card } = createCard("https://produto.mercadolivre.com.br/MLB-123-legging");
+    const price = new FakeElement("span");
+    price.textContent = "R$ 129,90";
+    card.selectors.set(".andes-money-amount, .price-tag, [class*='price']", price);
     const harness = createContentHarness({
       hash: opportunityHash(target),
       pathname: "/legging-feminina",
+      cards: [card],
       sendMessage: async (message) => message.type === "truth-opportunity-register"
         ? { ok: true, body: { index: 0 } }
-        : { ok: false, error: "Falha segura" }
+        : { ok: false, error: "Falha segura. Tente novamente nesta mesma busca." }
     });
 
     await harness.run();
@@ -744,6 +801,7 @@ describe("modo de pesquisa publica de oportunidades", () => {
     expect(harness.setCalls).toEqual([]);
     expect(harness.removeCalls).toEqual([]);
     expect(harness.window.location.href).toContain("/legging-feminina");
+    expect(harness.alerts).toEqual(["Falha segura. Tente novamente nesta mesma busca."]);
   });
 });
 
@@ -962,6 +1020,7 @@ describe("background da pesquisa publica de oportunidades", () => {
   it("rejeita callback, card e limites numericos invalidos", async () => {
     const invalidMessages = [
       submit(undefined, { callbackUrl: "https://evil.example/callback" }),
+      submit(undefined, { cards: [] }),
       submit(undefined, { cards: [{ ...submittedCard, sales: 10 }] }),
       submit(undefined, { cards: [{ ...submittedCard, permalink: "https://evil.example/MLB-123" }] }),
       submit(undefined, { cards: [{ ...submittedCard, position: 0 }] }),
@@ -976,6 +1035,7 @@ describe("background da pesquisa publica de oportunidades", () => {
       await flush();
       expect(result.accepted).toBe(false);
       expect(harness.fetchCalls).toEqual([]);
+      expect(harness.storage.truthOpportunityActiveLock).toMatchObject({ queryIndex: 0, inFlight: false });
     }
   });
 

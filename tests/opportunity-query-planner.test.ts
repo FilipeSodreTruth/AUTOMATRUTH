@@ -74,6 +74,35 @@ describe("planResearchQueries", () => {
     expect(queries.filter((query) => query.text.includes("bolso")).every((query) => query.text.includes("sem bolso"))).toBe(true);
   });
 
+  it("mantem COM BOLSO do catalogo quando a foto sugere o oposto", () => {
+    const profileWithConflict = {
+      ...leggingProfile,
+      features: [
+        ...leggingProfile.features,
+        { key: "pocket", value: "sem bolso", source: "photo_observation", confidence: "high" }
+      ]
+    } as ApparelOpportunityProfile;
+
+    const queries = planResearchQueries(profileWithConflict);
+
+    expect(queries.some((query) => query.text.includes(" bolso"))).toBe(true);
+    expect(queries.every((query) => !query.text.includes("sem bolso"))).toBe(true);
+  });
+
+  it("mantem fato de catalogo BOLSO LATERAL quando a foto sugere sem bolso", () => {
+    const queries = planResearchQueries({
+      ...leggingProfile,
+      garmentType: "LEGGING",
+      features: [
+        { value: "bolso lateral", source: "catalog", confidence: "high" },
+        { key: "pocket", value: "sem bolso", source: "photo_observation", confidence: "high" }
+      ]
+    });
+
+    expect(queries.some((query) => query.text.includes(" bolso"))).toBe(true);
+    expect(queries.every((query) => !query.text.includes("sem bolso"))).toBe(true);
+  });
+
   it.each([
     ["positiva depois negativa", ["bolso lateral", "sem bolso"]],
     ["negativa depois positiva", ["sem bolso", "bolso lateral"]]

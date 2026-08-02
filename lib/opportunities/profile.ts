@@ -130,6 +130,16 @@ function normalizedForComparison(value: string): string {
   return value.normalize("NFD").replace(/\p{Diacritic}/gu, "").toLowerCase();
 }
 
+type PocketPolarity = "positive" | "negative";
+
+function pocketPolarity(value: string): PocketPolarity | null {
+  const normalized = ` ${normalizedForComparison(value).replace(/[^a-z0-9]+/g, " ").trim()} `;
+  if (/\b(?:sem bolso|sem bolsos|nao possui bolso|nao possui bolsos|nao tem bolso|nao tem bolsos)\b/.test(normalized)) {
+    return "negative";
+  }
+  return /\bbolsos?\b/.test(normalized) ? "positive" : null;
+}
+
 export function allowedPhotoFeature(
   value: unknown,
   profile?: ApparelOpportunityProfile,
@@ -184,20 +194,25 @@ export function mergeProfile(
 ): ApparelOpportunityProfile {
   const features = [...catalogProfile.features];
   const seen = new Set(features.map((feature) => `${"key" in feature ? feature.key : "catalog"}\0${feature.value.toLowerCase()}`));
-  let pocketPolarity: "positive" | "negative" | null = null;
-  for (const feature of features) {
-    if ("key" in feature && feature.key === "pocket") {
-      pocketPolarity = normalizedForComparison(feature.value).startsWith("sem bolso") ? "negative" : "positive";
-    }
+  const catalogPocketPolarities = new Set([
+    pocketPolarity(catalogProfile.garmentType ?? ""),
+    ...features.filter((feature) => feature.source === "catalog").map((feature) => pocketPolarity(feature.value))
+  ].filter((polarity): polarity is PocketPolarity => polarity !== null));
+  if (catalogPocketPolarities.size > 1) {
+    throw new ProfileValidationError("Fatos de bolso do catalogo possuem polaridades contraditorias.");
   }
+  const catalogPocketPolarity = [...catalogPocketPolarities][0] ?? null;
+  let observedPocketPolarity: PocketPolarity | null = null;
   for (const observation of observations) {
     const validated = validatePhotoFeature(observation, catalogProfile);
     if (validated.key === "pocket") {
-      const nextPolarity = normalizedForComparison(validated.value).startsWith("sem bolso") ? "negative" : "positive";
-      if (pocketPolarity && pocketPolarity !== nextPolarity) {
+      const nextPolarity = pocketPolarity(validated.value);
+      if (!nextPolarity) throw new ProfileValidationError("Observacao de bolso invalida.");
+      if (catalogPocketPolarity && catalogPocketPolarity !== nextPolarity) continue;
+      if (observedPocketPolarity && observedPocketPolarity !== nextPolarity) {
         throw new ProfileValidationError("Observacoes de bolso possuem polaridades contraditorias.");
       }
-      pocketPolarity = nextPolarity;
+      observedPocketPolarity = nextPolarity;
     }
     const identity = `${validated.key}\0${validated.value.toLowerCase()}`;
     if (!seen.has(identity)) {

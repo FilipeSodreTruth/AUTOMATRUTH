@@ -73,7 +73,10 @@ async function loadScopedItem(itemId: string) {
     select: {
       ...opportunityPrerequisiteSelect,
       batch: { select: { id: true, projectId: true, userId: true, studyType: true, status: true } },
-      comparables: { orderBy: [{ capturedAt: "asc" }, { id: "asc" }] }
+      comparables: {
+        orderBy: [{ capturedAt: "asc" }, { id: "asc" }],
+        include: { queryLinks: { select: { queryId: true } } }
+      }
     }
   });
   if (!item) return { error: jsonError("Item nao encontrado.", 404) };
@@ -159,6 +162,10 @@ export async function GET(request: Request, context: { params: Promise<{ id: str
       catalogListing: card.catalogListing,
       fullShipping: card.fullShipping,
       freeShipping: card.freeShipping,
+      queryIds: [...new Set([
+        card.queryId,
+        ...(card.queryLinks ?? []).map((link: { queryId: string }) => link.queryId)
+      ].filter((queryId): queryId is string => typeof queryId === "string"))].sort(),
       source: candidateSource(card),
       capturedAt: card.capturedAt.toISOString(),
       autoDecision,
