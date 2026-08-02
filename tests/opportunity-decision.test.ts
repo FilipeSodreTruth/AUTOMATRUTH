@@ -384,6 +384,19 @@ describe("evaluateOpportunity", () => {
     });
   });
 
+  it("nao aumenta cobertura quando patrocinio visual foi normalizado para unknown", () => {
+    const decision = evaluateOpportunity({
+      ...strongDemandMediumCompetition,
+      comparables: comparables(15, () => ({ sponsored: null }))
+    });
+
+    expect(decision.conclusionReasons.inputs.competitionIndicators).toMatchObject({
+      sponsoredShare: null,
+      availableIndicators: 4,
+      missingIndicators: ["sponsoredShare"]
+    });
+  });
+
   it("registra policy, entradas, regras e razoes em ordem deterministica sem score financeiro", () => {
     const first = evaluateOpportunity(strongDemandMediumCompetition);
     const second = evaluateOpportunity({

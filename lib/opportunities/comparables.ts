@@ -160,11 +160,7 @@ function audience(value: Tokenized): Audience {
   ].filter((age): age is Exclude<Audience["age"], "unknown"> => age !== null);
   const age = explicitAges.length === 1
     ? explicitAges[0]
-    : explicitAges.length > 1
-      ? "unknown"
-      : gender !== "unknown" || explicitPlus(value, true) || explicitRegular(value, true)
-        ? "adult"
-        : "unknown";
+    : "unknown";
   return { age, gender };
 }
 
@@ -180,12 +176,7 @@ function explicitRegular(value: Tokenized, apparelContext = true): boolean {
     containsPhrase(value, "tamanho padrao") || containsPhrase(value, "grade padrao");
   if (labeled) return true;
   if (!apparelContext || explicitPlus(value, apparelContext)) return false;
-  if (hasAny(value.set, REGULAR_SIZES)) return true;
-  return value.tokens.some((token) => {
-    if (!/^\d{2}$/.test(token)) return false;
-    const size = Number(token);
-    return size >= 34 && size <= 60 && size % 2 === 0;
-  });
+  return hasAny(value.set, REGULAR_SIZES);
 }
 
 function pocketPolarities(value: Tokenized): Array<"with" | "without"> {
@@ -345,7 +336,7 @@ function profileAudience(profile: ApparelOpportunityProfile, garmentKnown: boole
   const parsed = audience(value);
   const plus = explicitPlus(value, garmentKnown);
   return {
-    age: parsed.age === "unknown" && plus ? "adult" : parsed.age,
+    age: parsed.age,
     gender: parsed.gender,
     plus,
     regular: explicitRegular(value, garmentKnown)

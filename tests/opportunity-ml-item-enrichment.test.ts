@@ -77,4 +77,40 @@ describe("enriquecimento oficial de itens do Mercado Livre", () => {
     expect(enrichment.snapshot.status).toBe("unavailable");
     expect(enrichment.snapshot.errors).toEqual([{ batchIndex: 0, code: "timeout" }]);
   });
+
+  it("descarta ID nao solicitado e registra schema drift", async () => {
+    const fetcher = vi.fn(async () => new Response(JSON.stringify([officialResult("MLB999")]), {
+      status: 200
+    })) as unknown as typeof fetch;
+
+    const enrichment = await fetchMlOfficialItemEnrichment(["MLB123"], fetcher);
+
+    expect(enrichment.snapshot.status).toBe("unavailable");
+    expect(enrichment.snapshot.results).toEqual([]);
+    expect(enrichment.snapshot.errors).toEqual([{ batchIndex: 0, code: "schema_drift" }]);
+    expect(enrichment.snapshot.missingIds).toEqual(["MLB123"]);
+    expect(enrichment.fieldsById.has("MLB999")).toBe(false);
+  });
+
+  it("mantem a primeira ocorrencia de ID duplicado sem sobrescrever campos nem declarar available", async () => {
+    const duplicate = officialResult("MLB123");
+    duplicate.body.catalog_listing = true;
+    duplicate.body.shipping = { logistic_type: "fulfillment", free_shipping: false };
+    const fetcher = vi.fn(async () => new Response(JSON.stringify([
+      officialResult("MLB123"),
+      duplicate
+    ]), { status: 200 })) as unknown as typeof fetch;
+
+    const enrichment = await fetchMlOfficialItemEnrichment(["MLB123"], fetcher);
+
+    expect(enrichment.snapshot.status).toBe("partial");
+    expect(enrichment.snapshot.results).toHaveLength(1);
+    expect(enrichment.snapshot.errors).toEqual([{ batchIndex: 0, code: "schema_drift" }]);
+    expect(enrichment.fieldsById.get("MLB123")).toEqual({
+      sellerId: "123",
+      catalogListing: false,
+      fullShipping: false,
+      freeShipping: true
+    });
+  });
 });

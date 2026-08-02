@@ -343,7 +343,7 @@ function normalizeCard(value: unknown): PublicCard | null {
     title: value.title,
     price: value.price,
     position: value.position as number,
-    sponsored: value.sponsored as boolean | null,
+    sponsored: value.sponsored === true ? true : null,
     catalogListing: value.catalogListing as boolean | null,
     fullShipping: value.fullShipping as boolean | null,
     freeShipping: value.freeShipping as boolean | null,

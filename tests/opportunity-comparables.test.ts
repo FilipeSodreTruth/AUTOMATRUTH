@@ -146,7 +146,7 @@ beforeEach(() => {
 describe("classifyComparable", () => {
   it.each([
     ["kit 3 leggings plus size", false, "kit_or_wholesale"],
-    ["legging infantil com bolso", false, "wrong_audience"],
+    ["legging infantil com bolso", null, "ambiguous_audience"],
     ["legging feminina plus size com bolso", true, "matching_garment"],
     ["bermuda feminina suplex", false, "wrong_garment_type"]
   ])("classifica %s conservadoramente", (title, included, primaryReason) => {
@@ -191,11 +191,11 @@ describe("classifyComparable", () => {
       sizes: ["P", "M", "G", "GG"]
     };
 
-    expect(classifyComparable(regularAdult, comparable("Legging feminina plus size com bolso"))).toMatchObject({
+    expect(classifyComparable(regularAdult, comparable("Legging feminina adulta plus size com bolso"))).toMatchObject({
       included: false,
       primaryReason: "plus_size_mismatch"
     });
-    expect(classifyComparable(regularAdult, comparable("Legging feminina com bolso"))).toMatchObject({
+    expect(classifyComparable(regularAdult, comparable("Legging feminina adulta com bolso"))).toMatchObject({
       included: null,
       primaryReason: "ambiguous_plus_size"
     });
@@ -203,9 +203,9 @@ describe("classifyComparable", () => {
       included: false,
       primaryReason: "plus_size_mismatch"
     });
-    expect(classifyComparable(profile, comparable("Legging feminina tamanho 44 com bolso"))).toMatchObject({
-      included: false,
-      primaryReason: "plus_size_mismatch"
+    expect(classifyComparable(regularAdult, comparable("Legging feminina adulta tamanho 60 com bolso"))).toMatchObject({
+      included: null,
+      primaryReason: "ambiguous_plus_size"
     });
   });
 
@@ -222,10 +222,19 @@ describe("classifyComparable", () => {
   });
 
   it("mantem faixa etaria ausente como incerta em vez de converter juvenil em infantil", () => {
-    const juvenile = { ...profile, audience: "Feminino Juvenil", sizes: [] };
-    expect(classifyComparable(juvenile, comparable("Legging com bolso"))).toMatchObject({
+    const juvenile = { ...profile, audience: "Feminino Juvenil", sizes: ["P", "M", "G"] };
+    expect(classifyComparable(juvenile, comparable("Legging feminina tamanho P com bolso"))).toMatchObject({
       included: null,
+      comparisonConfidence: "low",
       primaryReason: "ambiguous_audience"
+    });
+    expect(classifyComparable(juvenile, comparable("Legging feminina adulta tamanho P com bolso"))).toMatchObject({
+      included: false,
+      primaryReason: "wrong_audience"
+    });
+    expect(classifyComparable(juvenile, comparable("Legging feminina juvenil plus size com bolso"))).toMatchObject({
+      included: false,
+      primaryReason: "plus_size_mismatch"
     });
   });
 

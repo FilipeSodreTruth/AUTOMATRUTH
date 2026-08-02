@@ -138,10 +138,22 @@ async function fetchBatch(
     const parsed = await boundedResponseJson(response);
     if (!parsed.ok) return { results: [], error: { batchIndex, code: parsed.code } };
     if (!Array.isArray(parsed.value)) return { results: [], error: { batchIndex, code: "schema_drift" } };
-    const results = parsed.value.map(sanitizeResult).filter((entry): entry is SnapshotResult => entry !== null);
+    const requestedIds = new Set(ids);
+    const seenIds = new Set<string>();
+    const results: SnapshotResult[] = [];
+    let schemaDrift = false;
+    for (const value of parsed.value) {
+      const result = sanitizeResult(value);
+      if (!result || !requestedIds.has(result.body.id) || seenIds.has(result.body.id)) {
+        schemaDrift = true;
+        continue;
+      }
+      seenIds.add(result.body.id);
+      results.push(result);
+    }
     return {
       results,
-      error: results.length === parsed.value.length ? null : { batchIndex, code: "schema_drift" }
+      error: schemaDrift ? { batchIndex, code: "schema_drift" } : null
     };
   } catch {
     return {

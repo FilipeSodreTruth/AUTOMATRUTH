@@ -331,7 +331,7 @@ describe("POST /api/opportunities/items/:id/browser-capture", () => {
       profileConfirmationHash: token.profileConfirmationHash,
       prerequisiteHash: token.prerequisiteHash,
       clientCapturedAt,
-      cards: [card]
+      cards: [{ ...card, sponsored: null }]
     });
     expect(comparableCreate).toHaveBeenCalledWith(expect.objectContaining({
       data: expect.objectContaining({
@@ -343,7 +343,7 @@ describe("POST /api/opportunities/items/:id/browser-capture", () => {
         price: 129.9,
         sellerId: "456",
         position: 1,
-        sponsored: false,
+        sponsored: null,
         catalogListing: true,
         fullShipping: true,
         freeShipping: true,
@@ -402,7 +402,7 @@ describe("POST /api/opportunities/items/:id/browser-capture", () => {
     expect(comparableCreate).toHaveBeenCalledWith(expect.objectContaining({
       data: expect.objectContaining({
         sellerId: null,
-        sponsored: false,
+        sponsored: null,
         catalogListing: null,
         fullShipping: null,
         freeShipping: null
@@ -414,6 +414,14 @@ describe("POST /api/opportunities/items/:id/browser-capture", () => {
       missingIds: ["MLB123"],
       errors: [{ batchIndex: 0, code: "request_failed" }]
     });
+  });
+
+  it("preserva somente patrocinio visual positivo explicito", async () => {
+    const response = await POST(request(validBody({ cards: [{ ...card, sponsored: true }] })), context);
+
+    expect(response.status).toBe(200);
+    expect(JSON.parse(evidenceUpsert.mock.calls[0][0].create.rawPayload).cards[0].sponsored).toBe(true);
+    expect(comparableCreate.mock.calls[0][0].data.sponsored).toBe(true);
   });
 
   it("recaptura preserva a origem legada e acrescenta a nova query sem apagar as anteriores", async () => {
