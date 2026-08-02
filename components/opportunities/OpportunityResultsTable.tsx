@@ -32,11 +32,33 @@ const demandLabels: Record<string, string> = { strong: "Forte", moderate: "Moder
 const competitionLabels: Record<string, string> = { low: "Baixa", medium: "Média", high: "Alta", unavailable: "Ausente" };
 const confidenceLabels: Record<string, string> = { high: "Alta", medium: "Média", low: "Baixa" };
 
-function tone(value: string | null): "ok" | "warn" | "danger" | "info" | "muted" {
-  if (value === "investigate_first" || value === "strong" || value === "high") return "ok";
-  if (value === "small_batch_test" || value === "moderate" || value === "medium") return "warn";
+type Tone = "ok" | "warn" | "danger" | "info" | "muted";
+
+function demandTone(value: string | null): Tone {
+  if (value === "strong") return "ok";
+  if (value === "moderate") return "warn";
+  return "muted";
+}
+
+function competitionTone(value: string | null): Tone {
+  if (value === "low") return "ok";
+  if (value === "medium") return "warn";
+  if (value === "high") return "danger";
+  return "muted";
+}
+
+function confidenceTone(value: string | null): Tone {
+  if (value === "high") return "ok";
+  if (value === "medium") return "warn";
+  if (value === "low") return "danger";
+  return "muted";
+}
+
+function conclusionTone(value: string | null): Tone {
+  if (value === "investigate_first") return "ok";
+  if (value === "small_batch_test") return "warn";
   if (value === "do_not_prioritize") return "danger";
-  if (value === "request_information" || value === "running") return "info";
+  if (value === "request_information") return "info";
   return "muted";
 }
 
@@ -58,12 +80,13 @@ export function OpportunityResultsTable({ rows }: { rows: OpportunityResultRow[]
 
   return (
     <Panel className="overflow-hidden">
-      <div className="flex flex-wrap gap-2 border-b p-3" style={{ borderColor: "var(--line)" }} aria-label="Filtrar por decisão">
+      <fieldset className="flex flex-wrap gap-2 border-b p-3" style={{ borderColor: "var(--line)" }}>
+        <legend className="sr-only">Filtrar por decisão</legend>
         <button type="button" onClick={() => setFilter("all")} className="focus-ring rounded-full px-3 py-1.5 text-xs font-semibold" aria-pressed={filter === "all"} style={{ background: filter === "all" ? "var(--panel-inset)" : "transparent", color: "var(--ink)" }}>Todos</button>
         {CONCLUSIONS.map(([value, label]) => (
           <button key={value} type="button" onClick={() => setFilter(value)} className="focus-ring rounded-full px-3 py-1.5 text-xs font-semibold" aria-pressed={filter === value} style={{ background: filter === value ? "var(--panel-inset)" : "transparent", color: "var(--ink)" }}>{label}</button>
         ))}
-      </div>
+      </fieldset>
       <div className="overflow-x-auto">
         <table className="min-w-[1080px] w-full border-collapse text-left text-sm">
           <thead style={{ background: "var(--panel-inset)", color: "var(--muted)" }}>
@@ -73,11 +96,11 @@ export function OpportunityResultsTable({ rows }: { rows: OpportunityResultRow[]
             {visible.map((row) => (
               <tr key={row.id} className="border-t" style={{ borderColor: "var(--line)" }}>
                 <td className="px-4 py-3"><Link href={`/oportunidades/${row.id}`} className="focus-ring rounded font-semibold hover:underline">{row.product}</Link><p className="mt-0.5 text-xs" style={{ color: "var(--muted)" }}>{row.sourceCode ? `Código ${row.sourceCode}` : "Código ausente"}</p></td>
-                <td className="px-4 py-3"><Chip tone={tone(row.demandLevel)}>{row.demandLevel ? demandLabels[row.demandLevel] ?? row.demandLevel : "Pendente"}</Chip></td>
-                <td className="px-4 py-3"><Chip tone={tone(row.competitionLevel)}>{row.competitionLevel ? competitionLabels[row.competitionLevel] ?? row.competitionLevel : "Pendente"}</Chip></td>
+                <td className="px-4 py-3"><Chip tone={demandTone(row.demandLevel)}>{row.demandLevel ? demandLabels[row.demandLevel] ?? row.demandLevel : "Pendente"}</Chip></td>
+                <td className="px-4 py-3"><Chip tone={competitionTone(row.competitionLevel)}>{row.competitionLevel ? competitionLabels[row.competitionLevel] ?? row.competitionLevel : "Pendente"}</Chip></td>
                 <td className="px-4 py-3 tabular-nums">{row.priceObserved ?? "Ausente"}</td>
-                <td className="px-4 py-3"><Chip tone={tone(row.confidence)}>{row.confidence ? confidenceLabels[row.confidence] ?? row.confidence : "Pendente"}</Chip></td>
-                <td className="px-4 py-3"><Chip tone={tone(row.conclusion)}>{row.conclusion ? conclusionLabel.get(row.conclusion) ?? row.conclusion : "Análise inconclusiva"}</Chip></td>
+                <td className="px-4 py-3"><Chip tone={confidenceTone(row.confidence)}>{row.confidence ? confidenceLabels[row.confidence] ?? row.confidence : "Pendente"}</Chip></td>
+                <td className="px-4 py-3"><Chip tone={conclusionTone(row.conclusion)}>{row.conclusion ? conclusionLabel.get(row.conclusion) ?? row.conclusion : "Análise inconclusiva"}</Chip></td>
                 <td className="px-4 py-3"><Link href={`/oportunidades/${row.id}`} className="focus-ring rounded text-sm font-medium hover:underline" style={{ color: "var(--green-text)" }}>{pendingLabel(row)}</Link></td>
               </tr>
             ))}

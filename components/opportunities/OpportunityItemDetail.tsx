@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState, type Ref } from "react";
 import { useRouter } from "next/navigation";
 import { ExternalLink } from "lucide-react";
 import { Button, Input } from "@/components/ui";
@@ -122,6 +122,8 @@ function ComparableColumn({
   busy,
   reasons,
   rawData,
+  firstRowRef,
+  emptyLabel = "Nenhum comparável.",
   onReason,
   onReview
 }: {
@@ -131,6 +133,8 @@ function ComparableColumn({
   busy: string | null;
   reasons: Record<string, string>;
   rawData: Record<string, unknown> | null;
+  firstRowRef?: Ref<HTMLElement>;
+  emptyLabel?: string;
   onReason: (id: string, reason: string) => void;
   onReview: (id: string, included: boolean) => void;
 }) {
@@ -141,9 +145,9 @@ function ComparableColumn({
         <Chip tone={tone}>{rows.length}</Chip>
       </div>
       <div className="space-y-3">
-        {rows.length === 0 && <p className="text-sm" style={{ color: "var(--muted)" }}>Nenhum comparável.</p>}
-        {rows.map((row) => (
-          <article key={row.id} className="rounded-control border p-3" style={{ borderColor: "var(--line)", background: "var(--panel-inset)" }}>
+        {rows.length === 0 && <p className="text-sm" style={{ color: "var(--muted)" }}>{emptyLabel}</p>}
+        {rows.map((row, index) => (
+          <article key={row.id} ref={index === 0 ? firstRowRef : undefined} tabIndex={index === 0 && firstRowRef ? -1 : undefined} className="focus-ring rounded-control border p-3" style={{ borderColor: "var(--line)", background: "var(--panel-inset)" }}>
             <div className="flex flex-wrap items-start justify-between gap-2">
               <div className="min-w-0">
                 <a href={row.permalink} target="_blank" rel="noreferrer" className="focus-ring rounded font-medium hover:underline">
@@ -181,6 +185,7 @@ function ComparableColumn({
 
 export function OpportunityItemDetail({ item }: { item: OpportunityDetail }) {
   const router = useRouter();
+  const firstPendingRef = useRef<HTMLElement>(null);
   const [profile, setProfile] = useState(item.profile);
   const [photoConfirmed, setPhotoConfirmed] = useState(item.photoStatus === "confirmed");
   const [photoEvidenceHash, setPhotoEvidenceHash] = useState(item.currentPhotoEvidenceHash);
@@ -268,6 +273,16 @@ export function OpportunityItemDetail({ item }: { item: OpportunityDetail }) {
     finally { setBusy(null); }
   }
 
+  function focusFirstPending() {
+    const firstPending = firstPendingRef.current;
+    if (!firstPending) {
+      setMessage("Nenhum comparável pendente para revisar.");
+      return;
+    }
+    firstPending.scrollIntoView({ behavior: "smooth", block: "center" });
+    firstPending.focus({ preventScroll: true });
+  }
+
   return (
     <div className="space-y-6">
       <header className="flex flex-wrap items-start justify-between gap-4"><div><Link href="/oportunidades" className="focus-ring rounded text-sm hover:underline" style={{ color: "var(--green-text)" }}>← Voltar para oportunidades</Link><Kicker className="mt-4">{item.batchName}</Kicker><h1 className="mt-1 font-serif text-3xl">{item.product}</h1><p className="mt-1 text-sm" style={{ color: "var(--muted)" }}>{item.sourceCode ? `Código ${item.sourceCode}` : "Código ausente"} · {item.sourcePage ? `Página ${item.sourcePage}` : "Página ausente"}</p></div><div className="flex flex-wrap gap-2"><Chip tone="info">Pesquisa {display(item.researchStatus)}</Chip><Chip tone={item.evidenceConfidence === "high" ? "ok" : item.evidenceConfidence === "medium" ? "warn" : "muted"}>Confiança {display(item.evidenceConfidence)}</Chip></div></header>
@@ -285,10 +300,10 @@ export function OpportunityItemDetail({ item }: { item: OpportunityDetail }) {
 
       <Panel className="p-5"><div className="flex flex-wrap items-center justify-between gap-3"><div><h2 className="text-lg font-semibold">Evidência oficial e capturas</h2><p className="mt-1 text-sm" style={{ color: "var(--muted)" }}>Metadados de proveniência; payloads brutos não são carregados por padrão.</p></div><div className="flex flex-wrap gap-2"><Button type="button" onClick={() => void runResearch()} disabled={busy !== null}>Executar pesquisa</Button><Button type="button" variant="secondary" onClick={() => void openCapture()} disabled={busy !== null}>Abrir captura</Button></div></div><div className="mt-4 overflow-x-auto"><table className="w-full min-w-[720px] text-left text-sm"><thead style={{ color: "var(--muted)" }}><tr><th className="pb-2">Fonte</th><th className="pb-2">Evidência</th><th className="pb-2">Capturada em</th><th className="pb-2">Validade</th></tr></thead><tbody>{item.evidences.map((evidence) => <tr key={evidence.id} className="border-t" style={{ borderColor: "var(--line)" }}><td className="py-2">{evidence.source}</td><td className="py-2">{evidence.url ? <a href={evidence.url} target="_blank" rel="noreferrer" className="focus-ring rounded hover:underline">{evidence.evidenceKey} <ExternalLink size={12} className="inline" aria-hidden /></a> : evidence.evidenceKey}</td><td className="py-2">{new Date(evidence.capturedAt).toLocaleString("pt-BR")}</td><td className="py-2">{evidence.staleAt ? `Expira em ${new Date(evidence.staleAt).toLocaleString("pt-BR")}` : "Sem expiração informada"}</td></tr>)}</tbody></table>{item.evidences.length === 0 && <p className="py-5 text-sm" style={{ color: "var(--muted)" }}>Pendente — nenhuma evidência oficial ou captura registrada.</p>}</div></Panel>
 
-      <Panel className="p-5" id="comparaveis"><div className="flex flex-wrap items-center justify-between gap-3"><div><h2 className="text-lg font-semibold">Revisar comparáveis</h2><p className="mt-1 text-sm" style={{ color: "var(--muted)" }}>Inclua ou exclua anúncios com um motivo auditável.</p></div><div className="flex flex-wrap gap-2"><Button type="button" variant="secondary" onClick={() => document.getElementById("comparaveis")?.scrollIntoView({ behavior: "smooth" })}>Revisar comparáveis</Button><Button type="button" variant="ghost" onClick={() => void loadRawData()} disabled={busy !== null}>Dados brutos</Button></div></div><div className="mt-5 grid gap-6 xl:grid-cols-3">
+      <Panel className="p-5" id="comparaveis"><div className="flex flex-wrap items-center justify-between gap-3"><div><h2 className="text-lg font-semibold">Revisar comparáveis</h2><p className="mt-1 text-sm" style={{ color: "var(--muted)" }}>Inclua ou exclua anúncios com um motivo auditável.</p></div><div className="flex flex-wrap gap-2"><Button type="button" variant="secondary" onClick={focusFirstPending}>Revisar comparáveis</Button><Button type="button" variant="ghost" onClick={() => void loadRawData()} disabled={busy !== null}>Dados brutos</Button></div></div><div className="mt-5 grid gap-6 xl:grid-cols-3">
         <ComparableColumn title="Incluídos" rows={grouped.included} tone="ok" busy={busy} reasons={reasons} rawData={rawData} onReason={(id, reason) => setReasons((current) => ({ ...current, [id]: reason }))} onReview={(id, included) => void review(id, included)} />
         <ComparableColumn title="Excluídos" rows={grouped.excluded} tone="danger" busy={busy} reasons={reasons} rawData={rawData} onReason={(id, reason) => setReasons((current) => ({ ...current, [id]: reason }))} onReview={(id, included) => void review(id, included)} />
-        <ComparableColumn title="Pendentes" rows={grouped.pending} tone="muted" busy={busy} reasons={reasons} rawData={rawData} onReason={(id, reason) => setReasons((current) => ({ ...current, [id]: reason }))} onReview={(id, included) => void review(id, included)} />
+        <ComparableColumn title="Pendentes" rows={grouped.pending} tone="muted" busy={busy} reasons={reasons} rawData={rawData} firstRowRef={firstPendingRef} emptyLabel="Nenhum comparável pendente." onReason={(id, reason) => setReasons((current) => ({ ...current, [id]: reason }))} onReview={(id, included) => void review(id, included)} />
       </div></Panel>
 
       <Panel variant="showcase" className="p-5"><Kicker>Próxima ação</Kicker><p className="mt-2 text-lg font-semibold">{nextAction(item)}</p>{item.researchError && <p className="mt-2 text-sm" style={{ color: "var(--danger)" }}>Pendência técnica: {item.researchError}</p>}<p className="mt-2 text-xs" style={{ color: "var(--muted)" }}>{item.analyzedAt ? `Snapshot analisado em ${new Date(item.analyzedAt).toLocaleString("pt-BR")}.` : "Snapshot ainda não analisado."}</p></Panel>

@@ -16,6 +16,7 @@ Implementada a bancada administrativa completa em `/oportunidades`, conectada à
 - `lib/opportunities/run-route.ts` — factory testável do handler de execução.
 - `app/api/opportunities/studies/[id]/run/route.ts` — route reduzida a exports aceitos pelo Next.
 - `tests/opportunity-ui.test.ts` — contrato estático da UI, escopo, segurança e acessibilidade adjacente.
+- `tests/opportunity-ui-interactions.test.ts` — comportamento de foco, estado vazio, tones por métrica e agrupamento semântico.
 - `tests/opportunity-run-route.test.ts` — regressão de exports permitidos e import da factory fora da route.
 
 ## Decisões
@@ -71,3 +72,25 @@ Implementada a bancada administrativa completa em `/oportunidades`, conectada à
 
 - O build mantém um warning preexistente do Next sobre múltiplos `package-lock.json` e inferência do workspace root; não bloqueia a compilação e não foi alterado por esta tarefa.
 - A pesquisa/captura depende das credenciais, extensão e serviços externos já exigidos pelas APIs existentes; esta tarefa não adiciona fallback nem dados simulados.
+
+## Fix round 1/5 — revisão de acessibilidade e semântica
+
+### Correções
+
+- `Revisar comparáveis` agora rola e move o foco programaticamente para o primeiro cartão com `included=null`. O cartão recebe `tabIndex=-1` e `.focus-ring`, sem entrar na ordem natural de tabulação. Sem pendências, a ação publica `Nenhum comparável pendente para revisar.` no status acessível existente.
+- Os tones da tabela foram separados por domínio: concorrência `high=danger`, `medium=warn`, `low=ok`; confiança `high=ok`, `medium=warn`, `low=danger`; ausente/desconhecido usa `muted`.
+- Os filtros por decisão agora usam `fieldset` com `legend` visualmente oculta, preservando os botões e seus estados `aria-pressed`.
+
+### TDD — RED/GREEN
+
+- RED: `npx vitest run tests/opportunity-ui-interactions.test.ts`
+  - Exit 1; 4/4 testes falharam pelos comportamentos reportados: tones incorretos, `fieldset` ausente, foco no `body` e ausência de mensagem vazia específica.
+- GREEN: `npx vitest run tests/opportunity-ui-interactions.test.ts`
+  - Exit 0; 4/4 testes aprovados.
+- Focados: `npx vitest run tests/opportunity-ui.test.ts tests/opportunity-ui-interactions.test.ts tests/theme.test.ts tests/hud.test.ts tests/opportunity-run-route.test.ts`
+  - Exit 0; 5 arquivos, 60 testes aprovados.
+- `npx tsc --noEmit`
+  - Exit 0; sem saída.
+- `npm run build`
+  - Exit 0; compilação, typecheck, geração das 32 páginas e traces concluídos.
+  - Warning preexistente de múltiplos lockfiles permanece sem impacto no resultado.
