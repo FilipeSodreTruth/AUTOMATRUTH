@@ -1,14 +1,33 @@
 const OPPORTUNITY_TRUSTED_ORIGIN = "__TRUTH_OPPORTUNITY_TRUSTED_ORIGIN__";
+const OPPORTUNITY_LOCK_KEY = "truthOpportunityActiveLock";
+let opportunityMutex = Promise.resolve();
 
-chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
+chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   if (!message) return false;
+
+  if (message.type === "truth-opportunity-register") {
+    const registration = opportunityRegistration(message, sender);
+    if (!registration) return false;
+    withOpportunityMutex(() => registerOpportunityFlow(registration))
+      .then((response) => sendResponse(response))
+      .catch(() => sendResponse(opportunityFailure("Nao foi possivel registrar o fluxo.")));
+    return true;
+  }
+
+  if (message.type === "truth-opportunity-resume") {
+    const context = opportunitySender(sender);
+    if (!context || Object.keys(message).length !== 1) return false;
+    withOpportunityMutex(() => resumeOpportunityFlow(context))
+      .then((response) => sendResponse(response))
+      .catch(() => sendResponse(opportunityFailure("Nao foi possivel retomar o fluxo.")));
+    return true;
+  }
 
   if (message.type === "truth-opportunity-submit") {
     const request = opportunityRequest(message);
-    if (!request) return false;
-    postCallback(request.callbackUrl, request.body, sendResponse, {
-      authorization: `Bearer ${message.token}`
-    });
+    const context = opportunitySender(sender, message.sourceUrl);
+    if (!request || !context) return false;
+    submitOpportunity(request, context, sendResponse);
     return true;
   }
 
@@ -87,12 +106,15 @@ function opportunityRequest(message) {
   const keys = Object.keys(message).sort();
   const expected = [
     "batchId", "callbackUrl", "capturedAt", "cards", "flowId", "itemId",
-    "projectId", "queryIndex", "queryText", "sourceUrl", "token", "type", "userId"
+    "photoEvidenceHash", "prerequisiteHash", "profileConfirmationHash", "projectId",
+    "queryIndex", "queryText", "sourceUrl", "token", "type", "userId"
   ].sort();
   if (keys.length !== expected.length || keys.some((key, index) => key !== expected[index])) return null;
   if (
     !safeId(message.flowId) || !safeId(message.itemId) || !safeId(message.batchId) ||
     !safeId(message.projectId) || !safeId(message.userId) ||
+    !contentHash(message.photoEvidenceHash) || !contentHash(message.profileConfirmationHash) ||
+    !contentHash(message.prerequisiteHash) ||
     typeof message.token !== "string" || !message.token || /\s/.test(message.token) ||
     !Number.isInteger(message.queryIndex) || message.queryIndex < 0 || message.queryIndex > 4 ||
     typeof message.queryText !== "string" || !message.queryText || message.queryText.length > 200 ||
@@ -102,6 +124,7 @@ function opportunityRequest(message) {
     !validMlSearchUrl(message.sourceUrl)
   ) return null;
   return {
+    token: message.token,
     callbackUrl: message.callbackUrl,
     body: {
       flowId: message.flowId,
@@ -109,6 +132,9 @@ function opportunityRequest(message) {
       batchId: message.batchId,
       projectId: message.projectId,
       userId: message.userId,
+      photoEvidenceHash: message.photoEvidenceHash,
+      profileConfirmationHash: message.profileConfirmationHash,
+      prerequisiteHash: message.prerequisiteHash,
       queryIndex: message.queryIndex,
       queryText: message.queryText,
       sourceUrl: message.sourceUrl,
@@ -129,7 +155,8 @@ function validOpportunityCard(card) {
   if (
     !/^MLB\d{1,20}$/.test(card.id) || typeof card.title !== "string" ||
     !card.title || card.title.length > 300 || typeof card.price !== "number" ||
-    !Number.isFinite(card.price) || card.price < 0 || !Number.isInteger(card.position) || card.position <= 0 ||
+    !Number.isFinite(card.price) || card.price < 0 || card.price > 1000000 ||
+    !Number.isInteger(card.position) || card.position <= 0 || card.position > 60 ||
     !opportunityTriState(card.sponsored) || !opportunityTriState(card.catalogListing) ||
     !opportunityTriState(card.fullShipping) || !opportunityTriState(card.freeShipping) ||
     !(card.sellerId === null || /^\d{1,30}$/.test(card.sellerId)) ||
@@ -174,4 +201,211 @@ function validMlSearchUrl(value) {
 
 function safeId(value) {
   return typeof value === "string" && /^[A-Za-z0-9_-]{1,191}$/.test(value);
+}
+
+function contentHash(value) {
+  return typeof value === "string" && /^[a-f0-9]{64}$/.test(value);
+}
+
+function opportunityRegistration(message, sender) {
+  if (Object.keys(message).sort().join("\0") !== ["target", "type"].sort().join("\0")) return null;
+  const target = validOpportunityTarget(message.target);
+  const context = opportunitySender(sender);
+  if (!target || !context) return null;
+  return { target, context };
+}
+
+function validOpportunityTarget(target) {
+  if (!target || typeof target !== "object" || Array.isArray(target)) return null;
+  const keys = Object.keys(target).sort();
+  const expected = [
+    "batchId", "callbackUrl", "expiresAt", "flowId", "itemId", "photoEvidenceHash",
+    "prerequisiteHash", "profileConfirmationHash", "projectId", "queries", "token", "userId"
+  ].sort();
+  if (keys.length !== expected.length || keys.some((key, index) => key !== expected[index])) return null;
+  if (
+    !safeId(target.flowId) || !safeId(target.itemId) || !safeId(target.batchId) ||
+    !safeId(target.projectId) || !safeId(target.userId) ||
+    !contentHash(target.photoEvidenceHash) || !contentHash(target.profileConfirmationHash) ||
+    !contentHash(target.prerequisiteHash) || typeof target.token !== "string" ||
+    !target.token || /\s/.test(target.token) || !Number.isInteger(target.expiresAt) ||
+    !validOpportunityCallback(target.callbackUrl, target.itemId) ||
+    !Array.isArray(target.queries) || target.queries.length < 3 || target.queries.length > 5
+  ) return null;
+  if (!target.queries.every((query, index) =>
+    query && typeof query === "object" && !Array.isArray(query) &&
+    Object.keys(query).sort().join("\0") === ["index", "text"].sort().join("\0") &&
+    query.index === index && typeof query.text === "string" && query.text.length > 0 && query.text.length <= 200
+  )) return null;
+  return target;
+}
+
+function opportunitySender(sender, submittedSourceUrl) {
+  if (
+    !sender || sender.id !== chrome.runtime.id || sender.frameId !== 0 ||
+    !sender.tab || !Number.isInteger(sender.tab.id) || typeof sender.tab.url !== "string" ||
+    typeof sender.url !== "string"
+  ) return null;
+  const tabUrl = canonicalMlSearchUrl(sender.tab.url);
+  const frameUrl = canonicalMlSearchUrl(sender.url);
+  if (!tabUrl || frameUrl !== tabUrl) return null;
+  if (submittedSourceUrl !== undefined && canonicalMlSearchUrl(submittedSourceUrl) !== tabUrl) return null;
+  return { tabId: sender.tab.id, sourceUrl: tabUrl };
+}
+
+function canonicalMlSearchUrl(value) {
+  try {
+    const url = new URL(value);
+    if (
+      url.protocol !== "https:" || url.hostname !== "lista.mercadolivre.com.br" ||
+      url.username || url.password || url.pathname.length <= 1
+    ) return null;
+    const decodedPath = decodeURIComponent(url.pathname).normalize("NFC").replace(/\/+$/, "");
+    return `${url.origin}${decodedPath || "/"}`;
+  } catch {
+    return null;
+  }
+}
+
+function expectedOpportunitySearchUrl(queryText) {
+  return canonicalMlSearchUrl(
+    `https://lista.mercadolivre.com.br/${encodeURIComponent(queryText.trim()).replace(/%20/g, "-")}`
+  );
+}
+
+function withOpportunityMutex(operation) {
+  const result = opportunityMutex.then(operation, operation);
+  opportunityMutex = result.then(() => undefined, () => undefined);
+  return result;
+}
+
+async function registerOpportunityFlow({ target, context }) {
+  const active = (await chrome.storage.local.get(OPPORTUNITY_LOCK_KEY))[OPPORTUNITY_LOCK_KEY];
+  const now = Math.floor(Date.now() / 1000);
+  if (target.expiresAt <= now) return opportunityFailure("O fluxo expirou.");
+  if (active?.flowId === target.flowId) {
+    const stateKey = `truthOpportunity:${target.flowId}`;
+    const state = (await chrome.storage.local.get(stateKey))[stateKey];
+    if (
+      active.tabId !== context.tabId || active.expiresAt <= now || !state ||
+      JSON.stringify(state.target) !== JSON.stringify(target) ||
+      expectedOpportunitySearchUrl(target.queries[active.queryIndex]?.text || "") !== context.sourceUrl
+    ) return opportunityFailure("Este fluxo ja pertence a outra aba.");
+    return { ok: true, body: { index: active.queryIndex } };
+  }
+  if (expectedOpportunitySearchUrl(target.queries[0].text) !== context.sourceUrl) {
+    return opportunityFailure("A pagina nao corresponde a primeira consulta.");
+  }
+  if (active?.flowId) await chrome.storage.local.remove(`truthOpportunity:${active.flowId}`);
+  const lock = {
+    flowId: target.flowId,
+    tabId: context.tabId,
+    queryIndex: 0,
+    expiresAt: target.expiresAt,
+    inFlight: false
+  };
+  await chrome.storage.local.set({
+    [OPPORTUNITY_LOCK_KEY]: lock,
+    [`truthOpportunity:${target.flowId}`]: { target, index: 0 }
+  });
+  return { ok: true, body: { index: 0 } };
+}
+
+async function resumeOpportunityFlow(context) {
+  const active = (await chrome.storage.local.get(OPPORTUNITY_LOCK_KEY))[OPPORTUNITY_LOCK_KEY];
+  if (!active?.flowId || active.tabId !== context.tabId || active.expiresAt <= Math.floor(Date.now() / 1000)) {
+    return opportunityFailure("Nenhum fluxo ativo nesta aba.");
+  }
+  const stateKey = `truthOpportunity:${active.flowId}`;
+  const state = (await chrome.storage.local.get(stateKey))[stateKey];
+  if (!state?.target || expectedOpportunitySearchUrl(state.target.queries[active.queryIndex]?.text || "") !== context.sourceUrl) {
+    return opportunityFailure("A pagina nao corresponde ao fluxo ativo.");
+  }
+  return { ok: true, body: { target: state.target, index: active.queryIndex } };
+}
+
+async function submitOpportunity(request, context, sendResponse) {
+  const claim = await withOpportunityMutex(async () => {
+    const active = (await chrome.storage.local.get(OPPORTUNITY_LOCK_KEY))[OPPORTUNITY_LOCK_KEY];
+    if (!active?.flowId || active.flowId !== request.body.flowId || active.tabId !== context.tabId ||
+      active.queryIndex !== request.body.queryIndex || active.inFlight ||
+      active.expiresAt <= Math.floor(Date.now() / 1000)) return null;
+    const stateKey = `truthOpportunity:${active.flowId}`;
+    const state = (await chrome.storage.local.get(stateKey))[stateKey];
+    const target = state?.target;
+    const query = target?.queries?.[active.queryIndex];
+    if (!target || !query || query.text !== request.body.queryText ||
+      expectedOpportunitySearchUrl(query.text) !== context.sourceUrl ||
+      target.callbackUrl !== request.callbackUrl || target.token !== request.token ||
+      !sameOpportunityIdentity(target, request.body)) return null;
+    const locked = { ...active, inFlight: true };
+    await chrome.storage.local.set({ [OPPORTUNITY_LOCK_KEY]: locked });
+    return { lock: locked, stateKey, target };
+  });
+  if (!claim) {
+    sendResponse(opportunityFailure("Fluxo inativo, duplicado ou divergente."));
+    return;
+  }
+
+  let callbackBody = {};
+  let succeeded = false;
+  try {
+    const response = await fetch(request.callbackUrl, {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        authorization: `Bearer ${request.token}`
+      },
+      body: JSON.stringify(request.body)
+    });
+    callbackBody = await response.json().catch(() => ({}));
+    succeeded = response.ok;
+  } catch {
+    succeeded = false;
+  }
+
+  const completion = await withOpportunityMutex(async () => {
+    const current = (await chrome.storage.local.get(OPPORTUNITY_LOCK_KEY))[OPPORTUNITY_LOCK_KEY];
+    if (!sameOpportunityLease(current, claim.lock)) return { stale: true };
+    if (!succeeded) {
+      await chrome.storage.local.set({ [OPPORTUNITY_LOCK_KEY]: { ...current, inFlight: false } });
+      return { failed: true };
+    }
+    const nextIndex = current.queryIndex + 1;
+    const completed = nextIndex >= claim.target.queries.length;
+    if (completed) {
+      await chrome.storage.local.remove([OPPORTUNITY_LOCK_KEY, claim.stateKey]);
+    } else {
+      await chrome.storage.local.set({
+        [OPPORTUNITY_LOCK_KEY]: { ...current, queryIndex: nextIndex, inFlight: false },
+        [claim.stateKey]: { target: claim.target, index: nextIndex }
+      });
+    }
+    return { nextIndex, completed };
+  });
+  if (completion.stale) {
+    sendResponse(opportunityFailure("O fluxo foi substituido antes da conclusao."));
+  } else if (completion.failed) {
+    sendResponse(opportunityFailure("Falha ao enviar a captura."));
+  } else {
+    sendResponse({ ok: true, body: { ...callbackBody, nextIndex: completion.nextIndex, completed: completion.completed } });
+  }
+}
+
+function sameOpportunityIdentity(target, body) {
+  return target.flowId === body.flowId && target.itemId === body.itemId &&
+    target.batchId === body.batchId && target.projectId === body.projectId &&
+    target.userId === body.userId && target.photoEvidenceHash === body.photoEvidenceHash &&
+    target.profileConfirmationHash === body.profileConfirmationHash &&
+    target.prerequisiteHash === body.prerequisiteHash;
+}
+
+function sameOpportunityLease(current, expected) {
+  return current && current.flowId === expected.flowId && current.tabId === expected.tabId &&
+    current.queryIndex === expected.queryIndex && current.expiresAt === expected.expiresAt &&
+    current.inFlight === true;
+}
+
+function opportunityFailure(error) {
+  return { ok: false, error };
 }

@@ -47,8 +47,12 @@ const token = {
   batchId: "batch-1",
   itemId: "item-1",
   flowId: "flow-1",
+  photoEvidenceHash: "a".repeat(64),
+  profileConfirmationHash: "b".repeat(64),
+  prerequisiteHash: "ee199ddb0d06af37970a6fb9df31077246cf4b9f6dd71e62d734fa6f77696b81",
   exp: Math.floor(Date.now() / 1000) + 300
 };
+const profile = { productCode: "6385", garmentType: "legging", features: [] };
 const queries = [
   { id: "q1", queryText: "legging feminina", purpose: "tipo_publico" },
   { id: "q2", queryText: "legging suplex", purpose: "tecido_linha" },
@@ -57,8 +61,30 @@ const queries = [
 const item = {
   id: "item-1",
   batchId: "batch-1",
+  photoStatus: "confirmed",
+  currentPhotoEvidenceHash: token.photoEvidenceHash,
+  profileJson: JSON.stringify(profile),
   batch: { id: "batch-1", projectId: "p1", userId: "u1", studyType: "catalog_opportunity" },
-  researchQueries: queries
+  researchQueries: queries,
+  evidences: [
+    {
+      source: "catalog",
+      evidenceKey: "catalog-photo:item-1",
+      contentHash: token.photoEvidenceHash,
+      rawPayload: null
+    },
+    {
+      source: "catalog",
+      evidenceKey: "profile-confirmation:item-1",
+      contentHash: token.profileConfirmationHash,
+      rawPayload: JSON.stringify({
+        profile,
+        queries: queries.map((query) => ({ text: query.queryText, purpose: query.purpose })),
+        photoEvidenceHash: token.photoEvidenceHash,
+        profileContentHash: token.profileConfirmationHash
+      })
+    }
+  ]
 };
 const card = {
   id: "MLB123",
@@ -81,6 +107,9 @@ function validBody(overrides: Record<string, unknown> = {}) {
     batchId: "batch-1",
     projectId: "p1",
     userId: "u1",
+    photoEvidenceHash: token.photoEvidenceHash,
+    profileConfirmationHash: token.profileConfirmationHash,
+    prerequisiteHash: token.prerequisiteHash,
     queryIndex: 0,
     queryText: "legging feminina",
     sourceUrl: "https://lista.mercadolivre.com.br/legging-feminina",
@@ -153,17 +182,53 @@ describe("POST /api/opportunities/items/:id/browser-capture", () => {
   });
 
   it.each([
+    ["photoEvidenceHash ausente", { photoEvidenceHash: undefined }],
+    ["profileConfirmationHash divergente", { profileConfirmationHash: "c".repeat(64) }],
+    ["prerequisiteHash divergente", { prerequisiteHash: "d".repeat(64) }]
+  ])("rejeita claim de identidade %s", async (_label, override) => {
+    vi.mocked(verifyToken).mockResolvedValue({ ...token, ...override } as any);
+
+    const response = await POST(request(validBody()), context);
+
+    expect(response.status).toBe(403);
+    expect(itemFindFirst).not.toHaveBeenCalled();
+    expect(transaction).not.toHaveBeenCalled();
+  });
+
+  it.each([
     ["item", { itemId: "other" }],
     ["batch", { batchId: "other" }],
     ["project", { projectId: "other" }],
     ["user", { userId: "other" }],
     ["flow", { flowId: "other" }],
+    ["photo evidence", { photoEvidenceHash: "c".repeat(64) }],
+    ["profile confirmation", { profileConfirmationHash: "c".repeat(64) }],
+    ["prerequisite", { prerequisiteHash: "c".repeat(64) }],
     ["query index", { queryIndex: 1 }],
     ["query text", { queryText: "outra consulta" }]
   ])("rejeita divergencia exata de %s", async (_label, override) => {
     const response = await POST(request(validBody(override)), context);
 
     expect(response.status).toBe(403);
+    expect(transaction).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["foto", { currentPhotoEvidenceHash: "c".repeat(64) }],
+    ["perfil", { profileJson: JSON.stringify({ ...profile, garmentType: "short" }) }],
+    ["consultas", { researchQueries: [{ ...queries[0], queryText: "consulta nova" }, ...queries.slice(1)] }]
+  ])("recusa sessao stale quando a identidade atual de %s muda", async (_label, override) => {
+    itemFindFirst.mockResolvedValue({ ...item, ...override });
+
+    const response = await POST(request(validBody()), context);
+    const body = await response.json();
+
+    expect(response.status).toBe(409);
+    expect(body).toEqual({
+      ok: false,
+      code: "stale_session",
+      error: "A foto, o perfil ou as consultas mudaram. Inicie uma nova captura."
+    });
     expect(transaction).not.toHaveBeenCalled();
   });
 
@@ -183,13 +248,22 @@ describe("POST /api/opportunities/items/:id/browser-capture", () => {
     ["URL externa", { sourceUrl: "https://evil.example/legging-feminina" }],
     ["URL HTTP", { sourceUrl: "http://lista.mercadolivre.com.br/legging-feminina" }],
     ["posicao duplicada", { cards: [card, { ...card, id: "MLB124", permalink: "https://produto.mercadolivre.com.br/MLB-124", position: 1 }] }],
+    ["posicao zero", { cards: [{ ...card, position: 0 }] }],
+    ["posicao acima do maximo", { cards: [{ ...card, position: 61 }] }],
     ["preco negativo", { cards: [{ ...card, price: -1 }] }],
+    ["preco acima do maximo", { cards: [{ ...card, price: 1_000_000.01 }] }],
     ["campo de vendas", { cards: [{ ...card, sales: 10 }] }]
   ])("rejeita payload %s", async (_label, override) => {
     const response = await POST(request(validBody(override)), context);
 
     expect(response.status).toBe(400);
     expect(transaction).not.toHaveBeenCalled();
+  });
+
+  it("aceita os limites inclusivos de posicao e preco", async () => {
+    const response = await POST(request(validBody({ cards: [{ ...card, position: 60, price: 1_000_000 }] })), context);
+
+    expect(response.status).toBe(200);
   });
 
   it("persiste snapshot public_page imutavel com horario do servidor e comparable deduplicado", async () => {
@@ -216,6 +290,9 @@ describe("POST /api/opportunities/items/:id/browser-capture", () => {
       flowId: "flow-1",
       queryIndex: 0,
       queryText: "legging feminina",
+      photoEvidenceHash: token.photoEvidenceHash,
+      profileConfirmationHash: token.profileConfirmationHash,
+      prerequisiteHash: token.prerequisiteHash,
       clientCapturedAt,
       cards: [card]
     });

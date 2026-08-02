@@ -10,6 +10,9 @@ export type TokenPayload = {
   flowId?: string;
   batchId?: string;
   itemId?: string;
+  photoEvidenceHash?: string;
+  profileConfirmationHash?: string;
+  prerequisiteHash?: string;
   competitorMode?: "select" | "refresh";
   exp: number; // epoch em segundos
 };

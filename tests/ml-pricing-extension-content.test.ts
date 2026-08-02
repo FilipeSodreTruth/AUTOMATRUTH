@@ -17,6 +17,7 @@ class FakeElement {
   readonly dataset: Record<string, string> = {};
   readonly listeners = new Map<string, Array<(event: any) => unknown>>();
   readonly selectors = new Map<string, FakeElement | null>();
+  readonly selectorLists = new Map<string, FakeElement[]>();
   readonly style: Record<string, string> = {};
   parentElement: FakeElement | null = null;
   textContent = "";
@@ -59,7 +60,16 @@ class FakeElement {
   }
 
   querySelector(selector: string) {
+    const listed = this.selectorLists.get(selector);
+    if (listed) return listed[0] || null;
     return this.selectors.get(selector) || null;
+  }
+
+  querySelectorAll(selector: string) {
+    const listed = this.selectorLists.get(selector);
+    if (listed) return listed;
+    const selected = this.selectors.get(selector);
+    return selected ? [selected] : [];
   }
 
   getBoundingClientRect() {
@@ -219,6 +229,9 @@ function opportunityTarget(flowId = "op-flow") {
     batchId: "batch-1",
     projectId: "p1",
     userId: "u1",
+    photoEvidenceHash: "a".repeat(64),
+    profileConfirmationHash: "b".repeat(64),
+    prerequisiteHash: "c".repeat(64),
     callbackUrl: "https://app.example/api/opportunities/items/item-1/browser-capture",
     expiresAt: Math.floor(Date.now() / 1000) + 300,
     queries: [
@@ -240,16 +253,24 @@ describe("modo de pesquisa publica de oportunidades", () => {
     const price = new FakeElement("span");
     price.textContent = "R$ 129,90";
     visible.selectors.set(".andes-money-amount, .price-tag, [class*='price']", price);
-    visible.textContent = "Patrocinado Legging feminina R$ 129,90 Frete gratis FULL";
+    const sponsored = new FakeElement("span");
+    sponsored.textContent = "Patrocinado";
+    const shipping = new FakeElement("span");
+    shipping.textContent = "Frete gratis FULL";
+    visible.selectors.set(".poly-component__ads-promotions, .ui-search-item__highlight-label, [class*='sponsor']", sponsored);
+    visible.selectors.set(".poly-component__shipping, .ui-search-item__shipping, [class*='shipping']", shipping);
+    visible.textContent = "CONTEUDO EXTERNO DO CARD NAO CONFIAVEL";
     const hidden = createCard("https://produto.mercadolivre.com.br/MLB-999-hidden").card;
     hidden.hidden = true;
     const messages: any[] = [];
     const harness = createContentHarness({
       hash: opportunityHash(target),
+      pathname: "/legging-feminina",
       cards: [visible, hidden],
       sendMessage: async (message) => {
         messages.push(message);
-        return { ok: true, body: { captured: 1 } };
+        if (message.type === "truth-opportunity-register") return { ok: true, body: { index: 0 } };
+        return { ok: true, body: { captured: 1, nextIndex: 1, completed: false } };
       }
     });
 
@@ -258,6 +279,9 @@ describe("modo de pesquisa publica de oportunidades", () => {
 
     expect(harness.replaceStateCalls).toHaveLength(1);
     expect(messages).toEqual([{
+      type: "truth-opportunity-register",
+      target
+    }, {
       type: "truth-opportunity-submit",
       callbackUrl: target.callbackUrl,
       token: "opportunity-secret",
@@ -266,9 +290,12 @@ describe("modo de pesquisa publica de oportunidades", () => {
       batchId: "batch-1",
       projectId: "p1",
       userId: "u1",
+      photoEvidenceHash: "a".repeat(64),
+      profileConfirmationHash: "b".repeat(64),
+      prerequisiteHash: "c".repeat(64),
       queryIndex: 0,
       queryText: "legging feminina",
-      sourceUrl: "https://lista.mercadolivre.com.br/busca",
+      sourceUrl: "https://lista.mercadolivre.com.br/legging-feminina",
       capturedAt: expect.any(String),
       cards: [expect.objectContaining({
         id: "MLB123",
@@ -280,11 +307,11 @@ describe("modo de pesquisa publica de oportunidades", () => {
         fullShipping: true,
         freeShipping: true,
         sellerId: null,
-        rawText: visible.textContent
+        rawText: "Concorrente R$ 129,90 Patrocinado Frete gratis FULL"
       })]
     }]);
-    expect(JSON.stringify(messages[0])).not.toMatch(/sales|sold_quantity|demand/i);
-    expect(harness.storage["truthOpportunity:op-flow"]).toEqual(expect.objectContaining({ index: 1 }));
+    expect(JSON.stringify(messages[1])).not.toMatch(/sales|sold_quantity|demand/i);
+    expect(harness.setCalls).toEqual([]);
     expect(harness.window.location.href).toContain("https://lista.mercadolivre.com.br/legging-suplex#tmOpportunityInit=");
   });
 
@@ -299,7 +326,8 @@ describe("modo de pesquisa publica de oportunidades", () => {
     await harness.run();
 
     expect(messages).toEqual([]);
-    expect(harness.storage["truthOpportunity:expired"]).toBeUndefined();
+    expect(harness.setCalls).toEqual([]);
+    expect(harness.removeCalls).toEqual([]);
   });
 
   it("nao usa JSON oculto para inventar o id de um card de catalogo", async () => {
@@ -309,92 +337,345 @@ describe("modo de pesquisa publica de oportunidades", () => {
     const messages: any[] = [];
     const harness = createContentHarness({
       hash: opportunityHash(target),
+      pathname: "/legging-feminina",
       cards: [card],
       sendMessage: async (message) => {
         messages.push(message);
-        return { ok: true, body: { captured: 0 } };
+        if (message.type === "truth-opportunity-register") return { ok: true, body: { index: 0 } };
+        return { ok: true, body: { captured: 0, nextIndex: 1, completed: false } };
       }
     });
 
     await harness.run();
     await flush();
 
-    expect(messages).toHaveLength(1);
-    expect(messages[0].cards).toEqual([]);
+    expect(messages).toHaveLength(2);
+    expect(messages[1].cards).toEqual([]);
+  });
+
+  it("ignora texto, atributos e descendentes ocultos ao montar o card", async () => {
+    const target = opportunityTarget("visible-only");
+    const { card, link } = createCard("https://produto.mercadolivre.com.br/MLB-123-legging");
+    card.textContent = "Patrocinado Frete gratis FULL R$ 1,00 vendedor 999";
+    card.setAttribute("data-seller-id", "999");
+    link.setAttribute("data-seller-id", "888");
+    const hiddenTitle = new FakeElement("h2");
+    hiddenTitle.textContent = "Titulo oculto";
+    hiddenTitle.hidden = true;
+    const visibleTitle = new FakeElement("h2");
+    visibleTitle.textContent = "Titulo visivel";
+    const hiddenPrice = new FakeElement("span");
+    hiddenPrice.textContent = "R$ 1,00";
+    hiddenPrice.hidden = true;
+    const visiblePrice = new FakeElement("span");
+    visiblePrice.textContent = "R$ 149,90";
+    const hiddenShipping = new FakeElement("span");
+    hiddenShipping.textContent = "Frete gratis FULL";
+    hiddenShipping.hidden = true;
+    card.selectorLists.set(".poly-component__title, .ui-search-item__title, h2, h3", [hiddenTitle, visibleTitle]);
+    card.selectorLists.set(".andes-money-amount, .price-tag, [class*='price']", [hiddenPrice, visiblePrice]);
+    card.selectorLists.set(".poly-component__shipping, .ui-search-item__shipping, [class*='shipping']", [hiddenShipping]);
+    const messages: any[] = [];
+    const harness = createContentHarness({
+      hash: opportunityHash(target),
+      pathname: "/legging-feminina",
+      cards: [card],
+      sendMessage: async (message) => {
+        messages.push(message);
+        return message.type === "truth-opportunity-register"
+          ? { ok: true, body: { index: 0 } }
+          : { ok: true, body: { captured: 1, nextIndex: 1, completed: false } };
+      }
+    });
+
+    await harness.run();
+    await flush();
+
+    expect(messages[1].cards[0]).toMatchObject({
+      title: "Titulo visivel",
+      price: 149.9,
+      sponsored: null,
+      fullShipping: null,
+      freeShipping: null,
+      sellerId: null,
+      rawText: "Titulo visivel R$ 149,90"
+    });
+  });
+
+  it("retoma pelo background sem ler ou gravar estado local de oportunidade", async () => {
+    const target = opportunityTarget("resume-flow");
+    const messages: any[] = [];
+    const harness = createContentHarness({
+      hash: "",
+      pathname: "/legging-suplex",
+      sendMessage: async (message) => {
+        messages.push(message);
+        if (message.type === "truth-opportunity-resume") return { ok: true, body: { target, index: 1 } };
+        return { ok: true, body: { captured: 0, nextIndex: 2, completed: false } };
+      }
+    });
+
+    await harness.run();
+    await flush();
+
+    expect(messages.map((message) => message.type)).toEqual([
+      "truth-opportunity-resume",
+      "truth-opportunity-submit"
+    ]);
+    expect(messages[1]).toMatchObject({ queryIndex: 1, queryText: "legging suplex" });
+    expect(harness.setCalls).toEqual([]);
+    expect(harness.getCalls).not.toContain("truthOpportunityActiveFlow");
+  });
+
+  it("mantem o fluxo no background quando o callback falha para permitir retry", async () => {
+    const target = opportunityTarget("retry-flow");
+    const harness = createContentHarness({
+      hash: opportunityHash(target),
+      pathname: "/legging-feminina",
+      sendMessage: async (message) => message.type === "truth-opportunity-register"
+        ? { ok: true, body: { index: 0 } }
+        : { ok: false, error: "Falha segura" }
+    });
+
+    await harness.run();
+    await flush();
+
+    expect(harness.setCalls).toEqual([]);
+    expect(harness.removeCalls).toEqual([]);
+    expect(harness.window.location.href).toContain("/legging-feminina");
   });
 });
 
 describe("background da pesquisa publica de oportunidades", () => {
-  it("aceita somente origem e callback exatos e envia o token no header", async () => {
-    let listener: ((message: any, sender: unknown, sendResponse: (response: any) => void) => boolean) | undefined;
-    const fetchCalls: Array<{ url: string; init: RequestInit }> = [];
-    const responses: any[] = [];
-    vm.runInNewContext(configuredBackgroundSource, {
-      URL,
-      chrome: { runtime: { onMessage: { addListener: (registered: typeof listener) => { listener = registered; } } } },
-      fetch: async (url: string, init: RequestInit) => {
-        fetchCalls.push({ url, init });
-        return { ok: true, json: async () => ({ captured: 1 }) };
-      }
-    });
-    const submittedCard = {
-      id: "MLB123",
-      permalink: "https://produto.mercadolivre.com.br/MLB-123-legging",
-      title: "Legging feminina",
-      price: 129.9,
-      position: 1,
-      sponsored: false,
-      catalogListing: false,
-      fullShipping: true,
-      freeShipping: true,
-      sellerId: null,
-      rawText: "Legging feminina R$ 129,90"
-    };
-    const base = {
+  const submittedCard = {
+    id: "MLB123",
+    permalink: "https://produto.mercadolivre.com.br/MLB-123-legging",
+    title: "Legging feminina",
+    price: 129.9,
+    position: 1,
+    sponsored: false,
+    catalogListing: false,
+    fullShipping: true,
+    freeShipping: true,
+    sellerId: null,
+    rawText: "Legging feminina R$ 129,90"
+  };
+
+  function sender(url = "https://lista.mercadolivre.com.br/legging-feminina", tabId = 7) {
+    return { id: "truth-extension", frameId: 0, url, tab: { id: tabId, url } };
+  }
+
+  function submit(target = opportunityTarget(), overrides: Record<string, unknown> = {}) {
+    return {
       type: "truth-opportunity-submit",
-      callbackUrl: "https://app.example/api/opportunities/items/item-1/browser-capture",
-      token: "opportunity-secret",
-      flowId: "op-flow",
-      itemId: "item-1",
-      batchId: "batch-1",
-      projectId: "p1",
-      userId: "u1",
+      callbackUrl: target.callbackUrl,
+      token: target.token,
+      flowId: target.flowId,
+      itemId: target.itemId,
+      batchId: target.batchId,
+      projectId: target.projectId,
+      userId: target.userId,
+      photoEvidenceHash: target.photoEvidenceHash,
+      profileConfirmationHash: target.profileConfirmationHash,
+      prerequisiteHash: target.prerequisiteHash,
       queryIndex: 0,
-      queryText: "legging feminina",
+      queryText: target.queries[0].text,
       sourceUrl: "https://lista.mercadolivre.com.br/legging-feminina",
       capturedAt: new Date().toISOString(),
-      cards: [submittedCard]
+      cards: [submittedCard],
+      ...overrides
     };
+  }
 
-    expect(listener!(base, null, (response) => responses.push(response))).toBe(true);
-    expect(listener!({ ...base, callbackUrl: "https://evil.example/api/opportunities/items/item-1/browser-capture" }, null, (response) => responses.push(response))).toBe(false);
-    expect(listener!({ ...base, callbackUrl: "https://app.example/api/opportunities/items/other/browser-capture" }, null, (response) => responses.push(response))).toBe(false);
-    expect(listener!({ ...base, cards: [{ ...submittedCard, sales: 10 }] }, null, (response) => responses.push(response))).toBe(false);
-    expect(listener!({ ...base, cards: [{ ...submittedCard, permalink: "https://evil.example/MLB-123" }] }, null, (response) => responses.push(response))).toBe(false);
+  function backgroundHarness(fetchImpl?: (url: string, init: RequestInit) => Promise<any>) {
+    let listener: ((message: any, sender: any, sendResponse: (response: any) => void) => boolean) | undefined;
+    const fetchCalls: Array<{ url: string; init: RequestInit }> = [];
+    const storage: Record<string, any> = {};
+    const fetcher = async (url: string, init: RequestInit) => {
+      fetchCalls.push({ url, init });
+      return fetchImpl ? fetchImpl(url, init) : { ok: true, json: async () => ({ captured: 1 }) };
+    };
+    vm.runInNewContext(configuredBackgroundSource, {
+      URL,
+      Date,
+      chrome: {
+        runtime: {
+          id: "truth-extension",
+          onMessage: { addListener: (registered: typeof listener) => { listener = registered; } }
+        },
+        storage: {
+          local: {
+            get: async (key: string | string[]) => {
+              const keys = Array.isArray(key) ? key : [key];
+              return Object.fromEntries(keys.map((entry) => [entry, storage[entry]]));
+            },
+            set: async (value: Record<string, unknown>) => { Object.assign(storage, value); },
+            remove: async (key: string | string[]) => {
+              for (const entry of Array.isArray(key) ? key : [key]) delete storage[entry];
+            }
+          }
+        }
+      },
+      fetch: fetcher
+    });
+    const dispatch = (message: any, from: any) => {
+      const responses: any[] = [];
+      const accepted = listener!(message, from, (response) => responses.push(response));
+      return { accepted, responses };
+    };
+    return { dispatch, fetchCalls, storage };
+  }
+
+  async function register(harness: ReturnType<typeof backgroundHarness>, target = opportunityTarget(), from = sender()) {
+    const result = harness.dispatch({ type: "truth-opportunity-register", target }, from);
+    await flush();
+    await flush();
+    return result;
+  }
+
+  it("rejeita sender ausente, externo, subframe e URL divergente antes do fetch", async () => {
+    const cases = [
+      null,
+      { ...sender(), id: "outra-extensao" },
+      { ...sender(), frameId: 1 },
+      sender("https://evil.example/legging-feminina"),
+      sender("https://lista.mercadolivre.com.br/outra-consulta"),
+      { ...sender(), url: "https://lista.mercadolivre.com.br/outra-consulta" }
+    ];
+    for (const invalidSender of cases) {
+      const harness = backgroundHarness();
+      const result = harness.dispatch({ type: "truth-opportunity-register", target: opportunityTarget() }, invalidSender);
+      await flush();
+      if (result.accepted) {
+        expect(result.responses[0]).toMatchObject({ ok: false });
+      }
+      expect(harness.fetchCalls).toEqual([]);
+    }
+  });
+
+  it("aceita URL canonica equivalente e envia bearer somente apos registrar o fluxo", async () => {
+    const harness = backgroundHarness();
+    const canonicalSender = sender("https://lista.mercadolivre.com.br/legging-feminina/?tracking=1#fragment");
+    const registration = await register(harness, opportunityTarget(), canonicalSender);
+    const delivery = harness.dispatch(submit(), canonicalSender);
+    await flush();
     await flush();
 
-    expect(fetchCalls).toEqual([{
-      url: base.callbackUrl,
-      init: expect.objectContaining({
+    expect(registration.accepted).toBe(true);
+    expect(registration.responses).toEqual([{ ok: true, body: { index: 0 } }]);
+    expect(delivery.accepted).toBe(true);
+    expect(delivery.responses).toEqual([{ ok: true, body: { captured: 1, nextIndex: 1, completed: false } }]);
+    expect(harness.fetchCalls).toHaveLength(1);
+    expect(harness.fetchCalls[0]).toMatchObject({
+      url: "https://app.example/api/opportunities/items/item-1/browser-capture",
+      init: {
         method: "POST",
         headers: {
           "content-type": "application/json",
           authorization: "Bearer opportunity-secret"
-        },
-        body: JSON.stringify({
-          flowId: base.flowId,
-          itemId: base.itemId,
-          batchId: base.batchId,
-          projectId: base.projectId,
-          userId: base.userId,
-          queryIndex: base.queryIndex,
-          queryText: base.queryText,
-          sourceUrl: base.sourceUrl,
-          capturedAt: base.capturedAt,
-          cards: base.cards
-        })
-      })
-    }]);
+        }
+      }
+    });
+    expect(JSON.parse(String(harness.fetchCalls[0].init.body))).toMatchObject({
+      flowId: "op-flow",
+      queryIndex: 0,
+      photoEvidenceHash: "a".repeat(64),
+      profileConfirmationHash: "b".repeat(64),
+      prerequisiteHash: "c".repeat(64),
+      cards: [submittedCard]
+    });
+  });
+
+  it("rejeita duas abas no mesmo fluxo e apos sucesso retoma a mesma aba no indice salvo", async () => {
+    const harness = backgroundHarness();
+    await register(harness);
+    const otherTab = await register(harness, opportunityTarget(), sender(undefined, 8));
+    const delivery = harness.dispatch(submit(), sender());
+    await flush();
+    await flush();
+    const reloadUrl = "https://lista.mercadolivre.com.br/legging-suplex";
+    const resumed = await register(harness, opportunityTarget(), sender(reloadUrl));
+
+    expect(otherTab.responses[0]).toMatchObject({ ok: false });
+    expect(delivery.responses[0]).toMatchObject({ ok: true, body: { nextIndex: 1 } });
+    expect(resumed.responses).toEqual([{ ok: true, body: { index: 1 } }]);
+  });
+
+  it("bloqueia submit duplicado enquanto o callback esta em voo", async () => {
+    let resolveFetch!: (value: any) => void;
+    const harness = backgroundHarness(() => new Promise((resolvePromise) => { resolveFetch = resolvePromise; }));
+    await register(harness);
+    const first = harness.dispatch(submit(), sender());
+    await flush();
+    const duplicate = harness.dispatch(submit(), sender());
+    await flush();
+
+    expect(harness.fetchCalls).toHaveLength(1);
+    expect(duplicate.responses[0]).toMatchObject({ ok: false });
+    resolveFetch({ ok: true, json: async () => ({ captured: 1 }) });
+    await flush();
+    await flush();
+    expect(first.responses[0]).toMatchObject({ ok: true });
+  });
+
+  it("novo fluxo aposenta o anterior e conclusao antiga nao altera o novo lock", async () => {
+    let resolveOld!: (value: any) => void;
+    const harness = backgroundHarness(() => new Promise((resolvePromise) => { resolveOld = resolvePromise; }));
+    const oldTarget = opportunityTarget("old-flow");
+    await register(harness, oldTarget);
+    const oldDelivery = harness.dispatch(submit(oldTarget), sender());
+    await flush();
+    const nextTarget = opportunityTarget("new-flow");
+    const nextRegistration = await register(harness, nextTarget, sender(undefined, 8));
+
+    expect(nextRegistration.responses).toEqual([{ ok: true, body: { index: 0 } }]);
+    expect(harness.storage["truthOpportunity:old-flow"]).toBeUndefined();
+    resolveOld({ ok: true, json: async () => ({ captured: 1 }) });
+    await flush();
+    await flush();
+    expect(oldDelivery.responses[0]).toMatchObject({ ok: false });
+    expect(harness.storage.truthOpportunityActiveLock).toMatchObject({ flowId: "new-flow", tabId: 8, queryIndex: 0 });
+  });
+
+  it("libera inFlight apos falha para permitir retry no mesmo indice", async () => {
+    let attempt = 0;
+    const harness = backgroundHarness(async () => {
+      attempt += 1;
+      return attempt === 1
+        ? { ok: false, status: 503, json: async () => ({ error: "indisponivel" }) }
+        : { ok: true, json: async () => ({ captured: 1 }) };
+    });
+    await register(harness);
+    const failed = harness.dispatch(submit(), sender());
+    await flush();
+    await flush();
+    const retried = harness.dispatch(submit(), sender());
+    await flush();
+    await flush();
+
+    expect(failed.responses[0]).toMatchObject({ ok: false });
+    expect(retried.responses[0]).toMatchObject({ ok: true, body: { nextIndex: 1 } });
+    expect(harness.fetchCalls).toHaveLength(2);
+  });
+
+  it("rejeita callback, card e limites numericos invalidos", async () => {
+    const invalidMessages = [
+      submit(undefined, { callbackUrl: "https://evil.example/callback" }),
+      submit(undefined, { cards: [{ ...submittedCard, sales: 10 }] }),
+      submit(undefined, { cards: [{ ...submittedCard, permalink: "https://evil.example/MLB-123" }] }),
+      submit(undefined, { cards: [{ ...submittedCard, position: 0 }] }),
+      submit(undefined, { cards: [{ ...submittedCard, position: 61 }] }),
+      submit(undefined, { cards: [{ ...submittedCard, price: -1 }] }),
+      submit(undefined, { cards: [{ ...submittedCard, price: 1_000_000.01 }] })
+    ];
+    for (const message of invalidMessages) {
+      const harness = backgroundHarness();
+      await register(harness);
+      const result = harness.dispatch(message, sender());
+      await flush();
+      expect(result.accepted).toBe(false);
+      expect(harness.fetchCalls).toEqual([]);
+    }
   });
 
   it("raw source fechado nao encaminha callback de oportunidade", () => {

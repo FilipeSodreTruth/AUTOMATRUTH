@@ -2,6 +2,10 @@ import { createHash } from "node:crypto";
 import { NextResponse } from "next/server";
 import { AUTH_TOKEN_VERSION, verifyToken } from "@/lib/auth-token";
 import { prisma } from "@/lib/prisma";
+import {
+  opportunityPrerequisiteSelect,
+  verifyOpportunityBrowserPrerequisites
+} from "@/lib/opportunities/browser-prerequisites";
 
 export const dynamic = "force-dynamic";
 
@@ -10,7 +14,8 @@ const MAX_CARDS = 60;
 const MAX_CLOCK_SKEW_MS = 15 * 60 * 1000;
 const BODY_KEYS = [
   "flowId", "itemId", "batchId", "projectId", "userId", "queryIndex",
-  "queryText", "sourceUrl", "capturedAt", "cards"
+  "queryText", "sourceUrl", "capturedAt", "photoEvidenceHash",
+  "profileConfirmationHash", "prerequisiteHash", "cards"
 ];
 const CARD_KEYS = [
   "id", "permalink", "title", "price", "position", "sponsored", "catalogListing",
@@ -37,6 +42,9 @@ type CaptureBody = {
   batchId: string;
   projectId: string;
   userId: string;
+  photoEvidenceHash: string;
+  profileConfirmationHash: string;
+  prerequisiteHash: string;
   queryIndex: number;
   queryText: string;
   sourceUrl: string;
@@ -60,8 +68,13 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
   const { id } = await context.params;
   if (
     !token.sub || !token.projectId || !token.batchId || !token.itemId || !token.flowId ||
+    !validHash(token.photoEvidenceHash) || !validHash(token.profileConfirmationHash) ||
+    !validHash(token.prerequisiteHash) ||
     id !== token.itemId || body.itemId !== token.itemId || body.batchId !== token.batchId ||
-    body.projectId !== token.projectId || body.userId !== token.sub || body.flowId !== token.flowId
+    body.projectId !== token.projectId || body.userId !== token.sub || body.flowId !== token.flowId ||
+    body.photoEvidenceHash !== token.photoEvidenceHash ||
+    body.profileConfirmationHash !== token.profileConfirmationHash ||
+    body.prerequisiteHash !== token.prerequisiteHash
   ) {
     return jsonError("Sessao da extensao nao corresponde ao fluxo.", 403);
   }
@@ -79,13 +92,8 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
         }
       },
       select: {
-        id: true,
-        batchId: true,
+        ...opportunityPrerequisiteSelect,
         batch: { select: { id: true, projectId: true, userId: true, studyType: true } },
-        researchQueries: {
-          orderBy: [{ createdAt: "asc" }, { id: "asc" }],
-          select: { id: true, queryText: true, purpose: true }
-        }
       }
     })
   ]);
@@ -97,7 +105,19 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
   ) {
     return jsonError("Sessao sem acesso ao estudo informado.", 403);
   }
-  const query = item.researchQueries[body.queryIndex];
+  const prerequisite = verifyOpportunityBrowserPrerequisites(item);
+  if (!prerequisite ||
+    prerequisite.photoEvidenceHash !== token.photoEvidenceHash ||
+    prerequisite.profileConfirmationHash !== token.profileConfirmationHash ||
+    prerequisite.prerequisiteHash !== token.prerequisiteHash
+  ) {
+    return NextResponse.json({
+      ok: false,
+      code: "stale_session",
+      error: "A foto, o perfil ou as consultas mudaram. Inicie uma nova captura."
+    }, { status: 409 });
+  }
+  const query = prerequisite.queries[body.queryIndex];
   if (!query || query.queryText !== body.queryText) {
     return jsonError("Sessao da extensao nao corresponde ao fluxo.", 403);
   }
@@ -110,6 +130,9 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
     flowId: body.flowId,
     queryIndex: body.queryIndex,
     queryText: body.queryText,
+    photoEvidenceHash: body.photoEvidenceHash,
+    profileConfirmationHash: body.profileConfirmationHash,
+    prerequisiteHash: body.prerequisiteHash,
     clientCapturedAt: body.capturedAt.toISOString(),
     cards: body.cards
   };
@@ -204,6 +227,8 @@ async function parseBody(request: Request): Promise<CaptureBody | null> {
   if (
     !boundedId(value.flowId) || !boundedId(value.itemId) || !boundedId(value.batchId) ||
     !boundedId(value.projectId) || !boundedId(value.userId) ||
+    !validHash(value.photoEvidenceHash) || !validHash(value.profileConfirmationHash) ||
+    !validHash(value.prerequisiteHash) ||
     !Number.isInteger(value.queryIndex) || (value.queryIndex as number) < 0 || (value.queryIndex as number) > 4 ||
     !boundedText(value.queryText, 1, 200) || !boundedText(value.sourceUrl, 1, 2048) ||
     !Array.isArray(value.cards) || value.cards.length > MAX_CARDS
@@ -224,6 +249,9 @@ async function parseBody(request: Request): Promise<CaptureBody | null> {
     batchId: value.batchId,
     projectId: value.projectId,
     userId: value.userId,
+    photoEvidenceHash: value.photoEvidenceHash,
+    profileConfirmationHash: value.profileConfirmationHash,
+    prerequisiteHash: value.prerequisiteHash,
     queryIndex: value.queryIndex as number,
     queryText: value.queryText,
     sourceUrl: value.sourceUrl,
@@ -235,8 +263,8 @@ async function parseBody(request: Request): Promise<CaptureBody | null> {
 function normalizeCard(value: unknown): PublicCard | null {
   if (!isRecord(value) || !exactKeys(value, CARD_KEYS)) return null;
   if (!/^MLB\d{1,20}$/.test(String(value.id)) || !boundedText(value.title, 1, 300) ||
-    typeof value.price !== "number" || !Number.isFinite(value.price) || value.price < 0 ||
-    !Number.isInteger(value.position) || (value.position as number) <= 0 ||
+    typeof value.price !== "number" || !Number.isFinite(value.price) || value.price < 0 || value.price > 1_000_000 ||
+    !Number.isInteger(value.position) || (value.position as number) <= 0 || (value.position as number) > 60 ||
     !triState(value.sponsored) || !triState(value.catalogListing) ||
     !triState(value.fullShipping) || !triState(value.freeShipping) ||
     !(value.sellerId === null || /^\d{1,30}$/.test(String(value.sellerId))) ||
@@ -318,4 +346,8 @@ function boundedText(value: unknown, min: number, max: number): value is string 
 
 function triState(value: unknown) {
   return value === null || typeof value === "boolean";
+}
+
+function validHash(value: unknown): value is string {
+  return typeof value === "string" && /^[a-f0-9]{64}$/.test(value);
 }

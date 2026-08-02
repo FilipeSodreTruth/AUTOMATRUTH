@@ -2,7 +2,6 @@
   const BATCH_KEY = "truthBatchState";
   const CAPTURE_KEY = "truthCaptureTarget";
   const COMPETITOR_ACTIVE_KEY = "truthMlCompetitorActiveFlow";
-  const OPPORTUNITY_ACTIVE_KEY = "truthOpportunityActiveFlow";
 
   init();
 
@@ -23,15 +22,13 @@
       history.replaceState(null, "", window.location.pathname + window.location.search);
       try {
         const target = JSON.parse(opportunityInit);
-        if (validOpportunityTarget(target)) {
-          const stateKey = `truthOpportunity:${target.flowId}`;
-          const stored = await chrome.storage.local.get(stateKey);
-          const saved = stored[stateKey];
-          const state = saved?.target?.flowId === target.flowId ? saved : { target, index: 0 };
-          await chrome.storage.local.set({ [stateKey]: state, [OPPORTUNITY_ACTIVE_KEY]: target.flowId });
-          runOpportunityCapture(stateKey, state);
-          return;
+        if (validOpportunityTarget(target) && target.expiresAt > Math.floor(Date.now() / 1000)) {
+          const registration = await chrome.runtime.sendMessage({ type: "truth-opportunity-register", target });
+          if (registration?.ok && Number.isInteger(registration.body?.index)) {
+            runOpportunityCapture({ target, index: registration.body.index });
+          }
         }
+        return;
       } catch {
         // fragmento invalido: ja removido; nenhum segredo vai para a pagina
       }
@@ -97,17 +94,13 @@
         await chrome.storage.local.remove(COMPETITOR_ACTIVE_KEY);
       }
 
-      const activeOpportunity = await chrome.storage.local.get(OPPORTUNITY_ACTIVE_KEY);
-      const opportunityFlowId = activeOpportunity[OPPORTUNITY_ACTIVE_KEY];
-      if (typeof opportunityFlowId === "string" && opportunityFlowId) {
-        const stateKey = `truthOpportunity:${opportunityFlowId}`;
-        const stored = await chrome.storage.local.get(stateKey);
-        const state = stored[stateKey];
-        if (state?.target?.flowId === opportunityFlowId && validOpportunityTarget(state.target)) {
-          runOpportunityCapture(stateKey, state);
-          return;
-        }
-        await clearOpportunityState(stateKey);
+      const resumed = await chrome.runtime.sendMessage({ type: "truth-opportunity-resume" });
+      if (
+        resumed?.ok && validOpportunityTarget(resumed.body?.target) &&
+        Number.isInteger(resumed.body?.index)
+      ) {
+        runOpportunityCapture({ target: resumed.body.target, index: resumed.body.index });
+        return;
       }
     }
 
@@ -179,15 +172,13 @@
 
   const UI_ID = "truth-capture-ui";
 
-  async function runOpportunityCapture(stateKey, state) {
+  async function runOpportunityCapture(state) {
     const target = state.target;
     if (target.expiresAt <= Math.floor(Date.now() / 1000)) {
-      await clearOpportunityState(stateKey);
       return;
     }
     const query = target.queries[state.index];
     if (!query || query.index !== state.index || !onSearchPage()) {
-      await clearOpportunityState(stateKey);
       return;
     }
     try {
@@ -208,6 +199,9 @@
         batchId: target.batchId,
         projectId: target.projectId,
         userId: target.userId,
+        photoEvidenceHash: target.photoEvidenceHash,
+        profileConfirmationHash: target.profileConfirmationHash,
+        prerequisiteHash: target.prerequisiteHash,
         queryIndex: query.index,
         queryText: query.text,
         sourceUrl: current.toString().replace(/\/$/, ""),
@@ -215,16 +209,11 @@
         cards
       });
       if (!result?.ok) throw new Error("capture_failed");
-
-      state.index += 1;
-      if (state.index >= target.queries.length) {
-        await clearOpportunityState(stateKey);
-        return;
-      }
-      await chrome.storage.local.set({ [stateKey]: state });
-      window.location.href = withOpportunityHash(searchUrlFor(target.queries[state.index].text), target);
+      if (result.body?.completed) return;
+      const nextIndex = result.body?.nextIndex;
+      if (!Number.isInteger(nextIndex) || nextIndex <= state.index || !target.queries[nextIndex]) return;
+      window.location.href = withOpportunityHash(searchUrlFor(target.queries[nextIndex].text), target);
     } catch {
-      await clearOpportunityState(stateKey);
       alert("Nao foi possivel registrar esta pagina de pesquisa. Inicie uma nova captura no app.");
     }
   }
@@ -236,6 +225,8 @@
       !safeOpportunityId(target.batchId) || !safeOpportunityId(target.projectId) ||
       !safeOpportunityId(target.userId) || typeof target.token !== "string" ||
       !target.token || /\s/.test(target.token) || typeof target.callbackUrl !== "string" ||
+      !opportunityHash(target.photoEvidenceHash) || !opportunityHash(target.profileConfirmationHash) ||
+      !opportunityHash(target.prerequisiteHash) ||
       !Number.isInteger(target.expiresAt) || target.queries.length < 3 || target.queries.length > 5
     ) return false;
     return target.queries.every((query, index) =>
@@ -247,9 +238,8 @@
     return typeof value === "string" && /^[A-Za-z0-9_-]{1,191}$/.test(value);
   }
 
-  async function clearOpportunityState(stateKey) {
-    await chrome.storage.local.remove(stateKey);
-    await chrome.storage.local.remove(OPPORTUNITY_ACTIVE_KEY);
+  function opportunityHash(value) {
+    return typeof value === "string" && /^[a-f0-9]{64}$/.test(value);
   }
 
   function withOpportunityHash(baseUrl, target) {
@@ -267,15 +257,20 @@
   }
 
   function cardToOpportunity(card, position) {
-    const link = card.querySelector('a[href*="MLB-"], a[href*="/p/"], a[href*="mercadolivre.com.br"]');
+    const link = firstRenderedDescendant(card, 'a[href*="MLB-"], a[href*="/p/"], a[href*="mercadolivre.com.br"]');
     const permalink = link?.href || "";
-    const titleNode = card.querySelector(".poly-component__title, .ui-search-item__title, h2, h3") || link;
-    const title = cleanText(titleNode?.textContent || titleNode?.getAttribute("title") || "");
-    const rawText = cleanText(card.textContent || "").slice(0, 2000);
-    const id = parseMlItemId(permalink) || metadataItemId(card, link, null);
-    const price = parsePriceFromCard(card);
-    if (!id || !permalink || !title || typeof price !== "number" || price < 0) return null;
-    const sellerId = cleanText(card.getAttribute("data-seller-id") || link?.getAttribute("data-seller-id") || "");
+    const titleNode = firstRenderedDescendant(card, ".poly-component__title, .ui-search-item__title, h2, h3") || link;
+    const priceNode = firstRenderedDescendant(card, ".andes-money-amount, .price-tag, [class*='price']");
+    const sponsoredNode = firstRenderedDescendant(card, ".poly-component__ads-promotions, .ui-search-item__highlight-label, [class*='sponsor']");
+    const shippingNode = firstRenderedDescendant(card, ".poly-component__shipping, .ui-search-item__shipping, [class*='shipping']");
+    const title = visibleOpportunityText(titleNode);
+    const priceText = visibleOpportunityText(priceNode);
+    const sponsoredText = visibleOpportunityText(sponsoredNode);
+    const shippingText = visibleOpportunityText(shippingNode);
+    const id = parseMlItemId(permalink);
+    const price = priceNode ? parsePriceElement(priceNode) : null;
+    if (!id || !permalink || !title || typeof price !== "number" || price < 0 || price > 1000000) return null;
+    const rawText = cleanText([title, priceText, sponsoredText, shippingText].filter(Boolean).join(" ")).slice(0, 2000);
     const catalogListing = /^\/p(?:\/|$)/i.test(new URL(permalink).pathname);
     return {
       id,
@@ -283,13 +278,21 @@
       title: title.slice(0, 300),
       price,
       position,
-      sponsored: /\bpatrocinado\b/i.test(rawText) ? true : null,
+      sponsored: /\bpatrocinado\b/i.test(sponsoredText) ? true : null,
       catalogListing,
-      fullShipping: /\bfull\b/i.test(rawText) ? true : null,
-      freeShipping: /frete\s+gr[aá]tis/i.test(rawText) ? true : null,
-      sellerId: /^\d{1,30}$/.test(sellerId) ? sellerId : null,
+      fullShipping: /\bfull\b/i.test(shippingText) ? true : null,
+      freeShipping: /frete\s+gr[aá]tis/i.test(shippingText) ? true : null,
+      sellerId: null,
       rawText
     };
+  }
+
+  function firstRenderedDescendant(card, selector) {
+    return Array.from(card.querySelectorAll(selector)).find(isVisibleResultCard) || null;
+  }
+
+  function visibleOpportunityText(element) {
+    return element && isVisibleResultCard(element) ? cleanText(element.textContent || "") : "";
   }
 
   async function runMlCompetitorRefresh(stateKey, state) {

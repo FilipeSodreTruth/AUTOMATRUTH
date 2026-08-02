@@ -15,10 +15,13 @@ vi.mock("@/lib/prisma", () => ({
 import { POST } from "@/app/api/opportunities/items/[id]/browser-session/route";
 import { signToken } from "@/lib/auth-token";
 import { getCurrentProject } from "@/lib/project-context";
+import { verifyOpportunityBrowserPrerequisites } from "@/lib/opportunities/browser-prerequisites";
 import { getSessionUser, isAdmin } from "@/lib/session";
 
 const profile = { productCode: "6385", garmentType: "legging", features: [] };
 const photoHash = "a".repeat(64);
+const profileConfirmationHash = "b".repeat(64);
+const prerequisiteHash = "ee199ddb0d06af37970a6fb9df31077246cf4b9f6dd71e62d734fa6f77696b81";
 const queries = [
   { id: "q1", queryText: "legging feminina", purpose: "tipo_publico", createdAt: new Date("2026-08-01T10:00:00Z") },
   { id: "q2", queryText: "legging suplex", purpose: "tecido_linha", createdAt: new Date("2026-08-01T10:01:00Z") },
@@ -39,11 +42,12 @@ const item = {
     {
       source: "catalog",
       evidenceKey: "profile-confirmation:item-1",
-      contentHash: "b".repeat(64),
+      contentHash: profileConfirmationHash,
       rawPayload: JSON.stringify({
         profile,
         queries: queries.map((query) => ({ text: query.queryText, purpose: query.purpose })),
-        photoEvidenceHash: photoHash
+        photoEvidenceHash: photoHash,
+        profileContentHash: profileConfirmationHash
       })
     }
   ]
@@ -70,6 +74,27 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllEnvs());
 
 describe("POST /api/opportunities/items/:id/browser-session", () => {
+  it("gera hash canonico independente da ordem das chaves do perfil", () => {
+    const reorderedProfile = { features: [], garmentType: "legging", productCode: "6385" };
+    const reordered = {
+      ...item,
+      profileJson: JSON.stringify(reorderedProfile),
+      evidences: item.evidences.map((evidence) => evidence.evidenceKey.startsWith("profile-confirmation:")
+        ? {
+            ...evidence,
+            rawPayload: JSON.stringify({
+              profile: reorderedProfile,
+              queries: queries.map((query) => ({ text: query.queryText, purpose: query.purpose })),
+              photoEvidenceHash: photoHash,
+              profileContentHash: profileConfirmationHash
+            })
+          }
+        : evidence)
+    };
+
+    expect(verifyOpportunityBrowserPrerequisites(reordered)?.prerequisiteHash).toBe(prerequisiteHash);
+  });
+
   it("cria fluxo curto ligado ao criador, projeto, item e lote sem segredo na querystring", async () => {
     const response = await POST(new Request("https://evil.example/api/opportunities/items/item-1/browser-session", {
       method: "POST",
@@ -96,6 +121,9 @@ describe("POST /api/opportunities/items/:id/browser-session", () => {
       userId: "u1",
       callbackUrl: body.callbackUrl,
       expiresAt: expect.any(Number),
+      photoEvidenceHash: photoHash,
+      profileConfirmationHash,
+      prerequisiteHash,
       queries: queries.map((query, index) => ({ index, text: query.queryText }))
     });
     expect(body.callbackUrl).not.toContain("signed-secret");
@@ -108,6 +136,9 @@ describe("POST /api/opportunities/items/:id/browser-session", () => {
       batchId: "batch-1",
       itemId: "item-1",
       flowId: body.flowId,
+      photoEvidenceHash: photoHash,
+      profileConfirmationHash,
+      prerequisiteHash,
       exp: expect.any(Number)
     });
     const expiration = vi.mocked(signToken).mock.calls[0][0].exp;
@@ -135,6 +166,26 @@ describe("POST /api/opportunities/items/:id/browser-session", () => {
     ["foto pendente", { photoStatus: "pending" }],
     ["foto historica", { currentPhotoEvidenceHash: "c".repeat(64) }],
     ["perfil historico", { profileJson: JSON.stringify({ ...profile, productCode: "old" }) }],
+    ["confirmacao ligada a outra foto", {
+      evidences: item.evidences.map((evidence) => evidence.evidenceKey.startsWith("profile-confirmation:")
+        ? { ...evidence, rawPayload: JSON.stringify({
+          profile,
+          queries: queries.map((query) => ({ text: query.queryText, purpose: query.purpose })),
+          photoEvidenceHash: "c".repeat(64),
+          profileContentHash: profileConfirmationHash
+        }) }
+        : evidence)
+    }],
+    ["hash de auditoria divergente", {
+      evidences: item.evidences.map((evidence) => evidence.evidenceKey.startsWith("profile-confirmation:")
+        ? { ...evidence, rawPayload: JSON.stringify({
+          profile,
+          queries: queries.map((query) => ({ text: query.queryText, purpose: query.purpose })),
+          photoEvidenceHash: photoHash,
+          profileContentHash: "c".repeat(64)
+        }) }
+        : evidence)
+    }],
     ["duas consultas", { researchQueries: queries.slice(0, 2) }]
   ])("recusa %s antes de assinar o fluxo", async (_label, override) => {
     sourcingItemFindFirst.mockResolvedValue({ ...item, ...override });
