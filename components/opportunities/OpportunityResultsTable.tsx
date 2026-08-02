@@ -71,7 +71,15 @@ function pendingLabel(row: OpportunityResultRow) {
   return "Concluído";
 }
 
-export function OpportunityResultsTable({ rows }: { rows: OpportunityResultRow[] }) {
+export function OpportunityResultsTable({
+  rows,
+  studyId,
+  studyStatus
+}: {
+  rows: OpportunityResultRow[];
+  studyId?: string;
+  studyStatus?: string;
+}) {
   const [filter, setFilter] = useState<string>("all");
   const visible = useMemo(
     () => filter === "all" ? rows : rows.filter((row) => row.conclusion === filter),
@@ -80,13 +88,31 @@ export function OpportunityResultsTable({ rows }: { rows: OpportunityResultRow[]
 
   return (
     <Panel className="overflow-hidden">
-      <fieldset className="flex flex-wrap gap-2 border-b p-3" style={{ borderColor: "var(--line)" }}>
-        <legend className="sr-only">Filtrar por decisão</legend>
-        <button type="button" onClick={() => setFilter("all")} className="focus-ring rounded-full px-3 py-1.5 text-xs font-semibold" aria-pressed={filter === "all"} style={{ background: filter === "all" ? "var(--panel-inset)" : "transparent", color: "var(--ink)" }}>Todos</button>
-        {CONCLUSIONS.map(([value, label]) => (
-          <button key={value} type="button" onClick={() => setFilter(value)} className="focus-ring rounded-full px-3 py-1.5 text-xs font-semibold" aria-pressed={filter === value} style={{ background: filter === value ? "var(--panel-inset)" : "transparent", color: "var(--ink)" }}>{label}</button>
-        ))}
-      </fieldset>
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b p-3" style={{ borderColor: "var(--line)" }}>
+        <fieldset className="flex flex-wrap gap-2">
+          <legend className="sr-only">Filtrar por decisão</legend>
+          <button type="button" onClick={() => setFilter("all")} className="focus-ring rounded-full px-3 py-1.5 text-xs font-semibold" aria-pressed={filter === "all"} style={{ background: filter === "all" ? "var(--panel-inset)" : "transparent", color: "var(--ink)" }}>Todos</button>
+          {CONCLUSIONS.map(([value, label]) => (
+            <button key={value} type="button" onClick={() => setFilter(value)} className="focus-ring rounded-full px-3 py-1.5 text-xs font-semibold" aria-pressed={filter === value} style={{ background: filter === value ? "var(--panel-inset)" : "transparent", color: "var(--ink)" }}>{label}</button>
+          ))}
+        </fieldset>
+        {studyId && studyStatus === "completed" ? (
+          <a
+            href={`/api/opportunities/studies/${studyId}/report`}
+            download
+            className="focus-ring inline-flex h-10 items-center justify-center rounded-full border-[1.5px] px-4 text-sm font-medium transition hover:bg-[color:var(--panel-inset)]"
+            style={{ borderColor: "var(--ink)", color: "var(--ink)" }}
+          >
+            Baixar relatório CSV
+          </a>
+        ) : studyId ? (
+          <p role="status" className="text-xs" style={{ color: "var(--muted)" }}>
+            {studyStatus === "partial_failure" || studyStatus === "partial"
+              ? "Relatório indisponível porque o estudo tem falhas parciais."
+              : "Relatório disponível após a conclusão do estudo."}
+          </p>
+        ) : null}
+      </div>
       <div className="overflow-x-auto">
         <table className="min-w-[1080px] w-full border-collapse text-left text-sm">
           <thead style={{ background: "var(--panel-inset)", color: "var(--muted)" }}>

@@ -105,7 +105,7 @@ export function OpportunityWorkbench({ studies }: { studies: OpportunityStudyVie
           <div className="mt-4 max-h-72 overflow-auto"><table className="w-full min-w-[680px] text-left text-sm"><thead style={{ color: "var(--muted)" }}><tr><th className="pb-2">Ordem</th><th className="pb-2">Código</th><th className="pb-2">Estrato</th><th className="pb-2">Motivo</th></tr></thead><tbody>{selected.manifest.map((entry) => <tr key={`${entry.sampleOrder}-${entry.sourceCode}`} className="border-t" style={{ borderColor: "var(--line)" }}><td className="py-2 tabular-nums">{entry.sampleOrder}</td><td className="py-2 font-medium">{entry.sourceCode || "Ausente"}</td><td className="py-2">{entry.stratum || "Ausente"}</td><td className="py-2">{reasonLabel(entry.sampleReason) || "Ausente"}</td></tr>)}</tbody></table></div>
         </Panel>
 
-        <OpportunityResultsTable rows={selected.items} />
+        <OpportunityResultsTable rows={selected.items} studyId={selected.id} studyStatus={selected.status} />
       </> : <Panel className="p-8 text-center"><p className="font-medium">Nenhum estudo de oportunidades neste projeto.</p><p className="mt-1 text-sm" style={{ color: "var(--muted)" }}>Envie o CSV e o PDF para criar a primeira amostra de 30.</p></Panel>}
     </div>
   );
