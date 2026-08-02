@@ -85,14 +85,19 @@ class FakeElement {
 
   querySelector(selector: string) {
     const listed = this.selectorLists.get(selector);
-    if (listed) return listed[0] || null;
-    return this.selectors.get(selector) || null;
+    const selected = listed ? listed[0] || null : this.selectors.get(selector) || null;
+    if (selected && !selected.parentElement) selected.parentElement = this;
+    return selected;
   }
 
   querySelectorAll(selector: string) {
     const listed = this.selectorLists.get(selector);
-    if (listed) return listed;
+    if (listed) {
+      listed.forEach((selected) => { if (!selected.parentElement) selected.parentElement = this; });
+      return listed;
+    }
     const selected = this.selectors.get(selector);
+    if (selected && !selected.parentElement) selected.parentElement = this;
     return selected ? [selected] : [];
   }
 
@@ -588,6 +593,113 @@ describe("modo de pesquisa publica de oportunidades", () => {
       fullShipping: true,
       freeShipping: true,
       rawText: "Legging Premium R$ 199,90 Patrocinado Frete gratis FULL Catalogo"
+    });
+  });
+
+  it("rejeita candidatos sob wrappers ocultos e aceita a cadeia aninhada visivel", async () => {
+    const target = opportunityTarget("hidden-wrapper-chain");
+    const { card } = createCard("https://produto.mercadolivre.com.br/MLB-123-legging");
+
+    const hiddenTitleWrapper = new FakeElement("div");
+    hiddenTitleWrapper.setAttribute("aria-hidden", "true");
+    const hiddenTitle = new FakeElement("h2");
+    hiddenTitle.textContent = "Titulo oculto";
+    hiddenTitleWrapper.append(hiddenTitle);
+    const visibleTitleOuter = new FakeElement("div");
+    const visibleTitleInner = new FakeElement("div");
+    const visibleTitle = new FakeElement("h2");
+    visibleTitle.textContent = "Titulo seguro";
+    visibleTitleInner.append(visibleTitle);
+    visibleTitleOuter.append(visibleTitleInner);
+    card.append(hiddenTitleWrapper, visibleTitleOuter);
+    card.selectorLists.set(".poly-component__title, .ui-search-item__title, h2, h3", [hiddenTitle, visibleTitle]);
+
+    const price = new FakeElement("span");
+    const currency = new FakeElement("span");
+    currency.textContent = "R$ ";
+    const hiddenFractionWrapper = new FakeElement("span");
+    hiddenFractionWrapper.style.opacity = "0";
+    const hiddenFraction = new FakeElement("span");
+    hiddenFraction.textContent = "1";
+    hiddenFractionWrapper.append(hiddenFraction);
+    const visibleFractionOuter = new FakeElement("span");
+    const visibleFractionInner = new FakeElement("span");
+    const visibleFraction = new FakeElement("span");
+    visibleFraction.textContent = "249";
+    visibleFractionInner.append(visibleFraction);
+    visibleFractionOuter.append(visibleFractionInner);
+    const separator = new FakeText(",");
+    const hiddenCentsWrapper = new FakeElement("span");
+    hiddenCentsWrapper.style.display = "none";
+    const hiddenCents = new FakeElement("span");
+    hiddenCents.textContent = "01";
+    hiddenCentsWrapper.append(hiddenCents);
+    const visibleCentsOuter = new FakeElement("span");
+    const visibleCents = new FakeElement("span");
+    visibleCents.textContent = "90";
+    visibleCentsOuter.append(visibleCents);
+    price.append(currency, hiddenFractionWrapper, visibleFractionOuter);
+    price.appendChild(separator);
+    price.append(hiddenCentsWrapper, visibleCentsOuter);
+    price.selectorLists.set(".andes-money-amount__fraction, .price-tag-fraction", [hiddenFraction, visibleFraction]);
+    price.selectorLists.set(".andes-money-amount__cents, .price-tag-cents", [hiddenCents, visibleCents]);
+    card.append(price);
+    card.selectors.set(".andes-money-amount, .price-tag, [class*='price']", price);
+
+    const hiddenSponsoredWrapper = new FakeElement("div");
+    hiddenSponsoredWrapper.setAttribute("hidden", "");
+    const hiddenSponsored = new FakeElement("span");
+    hiddenSponsored.textContent = "Patrocinado";
+    hiddenSponsoredWrapper.append(hiddenSponsored);
+    const hiddenShippingWrapper = new FakeElement("div");
+    hiddenShippingWrapper.style.display = "none";
+    const hiddenShipping = new FakeElement("span");
+    hiddenShipping.textContent = "Frete gratis FULL";
+    hiddenShippingWrapper.append(hiddenShipping);
+    const visibleCatalogOuter = new FakeElement("div");
+    const visibleCatalogInner = new FakeElement("div");
+    const visibleCatalog = new FakeElement("span");
+    visibleCatalog.textContent = "Catalogo";
+    visibleCatalogInner.append(visibleCatalog);
+    visibleCatalogOuter.append(visibleCatalogInner);
+    card.append(hiddenSponsoredWrapper, hiddenShippingWrapper, visibleCatalogOuter);
+    card.selectors.set(
+      ".poly-component__ads-promotions, .ui-search-item__highlight-label, [class*='sponsor']",
+      hiddenSponsored
+    );
+    card.selectors.set(
+      ".poly-component__shipping, .ui-search-item__shipping, [class*='shipping']",
+      hiddenShipping
+    );
+    card.selectors.set(
+      ".poly-component__catalog, .ui-search-item__catalog, [class*='catalog']",
+      visibleCatalog
+    );
+
+    const messages: any[] = [];
+    const harness = createContentHarness({
+      hash: opportunityHash(target),
+      pathname: "/legging-feminina",
+      cards: [card],
+      sendMessage: async (message) => {
+        messages.push(message);
+        return message.type === "truth-opportunity-register"
+          ? { ok: true, body: { index: 0 } }
+          : { ok: true, body: { captured: 1, nextIndex: 1, completed: false } };
+      }
+    });
+
+    await harness.run();
+    await flush();
+
+    expect(messages[1].cards[0]).toMatchObject({
+      title: "Titulo seguro",
+      price: 249.9,
+      sponsored: null,
+      catalogListing: true,
+      fullShipping: null,
+      freeShipping: null,
+      rawText: "Titulo seguro R$ 249,90 Catalogo"
     });
   });
 

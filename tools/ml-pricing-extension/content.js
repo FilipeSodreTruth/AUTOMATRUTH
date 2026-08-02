@@ -253,12 +253,36 @@
       card.hidden || card.hasAttribute?.("hidden") ||
       String(card.getAttribute("aria-hidden") || "").toLowerCase() === "true"
     ) return false;
-    const rect = card.getBoundingClientRect();
-    if (!rect || rect.width <= 0 || rect.height <= 0) return false;
+    if (["script", "style", "noscript", "template"].includes(String(card.tagName || "").toLowerCase())) return false;
     const style = window.getComputedStyle(card);
     const opacity = String(style.opacity || "").trim();
-    return style.display !== "none" && style.visibility !== "hidden" && style.visibility !== "collapse" &&
-      !(opacity && Number(opacity) === 0);
+    if (
+      style.display === "none" || style.visibility === "hidden" || style.visibility === "collapse" ||
+      (opacity && Number(opacity) === 0)
+    ) return false;
+    if (reliableOpportunityGeometry(card)) {
+      const rects = Array.from(card.getClientRects());
+      if (!rects.length || rects.every((rect) => rect.width <= 0 || rect.height <= 0)) return false;
+    }
+    return true;
+  }
+
+  function reliableOpportunityGeometry(element) {
+    const view = element?.ownerDocument?.defaultView;
+    return typeof element?.getClientRects === "function" && Boolean(view) &&
+      typeof view.document?.elementFromPoint === "function" &&
+      !/jsdom/i.test(String(view.navigator?.userAgent || ""));
+  }
+
+  function isRenderedWithin(candidate, boundary) {
+    if (!candidate || !boundary) return false;
+    let current = candidate;
+    while (current) {
+      if (!isVisibleResultCard(current)) return false;
+      if (current === boundary) return true;
+      current = current.parentElement;
+    }
+    return false;
   }
 
   function cardToOpportunity(card, position) {
@@ -269,13 +293,13 @@
     const sponsoredNode = firstRenderedDescendant(card, ".poly-component__ads-promotions, .ui-search-item__highlight-label, [class*='sponsor']");
     const shippingNode = firstRenderedDescendant(card, ".poly-component__shipping, .ui-search-item__shipping, [class*='shipping']");
     const catalogNode = firstRenderedDescendant(card, ".poly-component__catalog, .ui-search-item__catalog, [class*='catalog']");
-    const title = renderedText(titleNode, 300);
-    const priceText = renderedText(priceNode, 200);
-    const sponsoredText = renderedText(sponsoredNode, 300);
-    const shippingText = renderedText(shippingNode, 300);
-    const catalogText = renderedText(catalogNode, 300);
+    const title = renderedText(titleNode, card, 300);
+    const priceText = renderedText(priceNode, card, 200);
+    const sponsoredText = renderedText(sponsoredNode, card, 300);
+    const shippingText = renderedText(shippingNode, card, 300);
+    const catalogText = renderedText(catalogNode, card, 300);
     const id = parseMlItemId(permalink);
-    const price = parseOpportunityPrice(priceNode);
+    const price = parseOpportunityPrice(priceNode, card);
     if (!id || !permalink || !title || typeof price !== "number" || price < 0 || price > 1000000) return null;
     const rawText = cleanText([title, priceText, sponsoredText, shippingText, catalogText].filter(Boolean).join(" ")).slice(0, 2000);
     return {
@@ -294,34 +318,32 @@
   }
 
   function firstRenderedDescendant(card, selector) {
-    return Array.from(card.querySelectorAll(selector)).find(isVisibleResultCard) || null;
+    return Array.from(card.querySelectorAll(selector)).find((candidate) => isRenderedWithin(candidate, card)) || null;
   }
 
-  function renderedText(root, maxLength) {
-    if (!root || !isVisibleResultCard(root)) return "";
+  function renderedText(root, boundary, maxLength) {
+    if (!isRenderedWithin(root, boundary)) return "";
     const parts = [];
-    const excludedTags = new Set(["script", "style", "noscript", "template"]);
     const visit = (node) => {
       if (node.nodeType === 3) {
-        if (typeof node.nodeValue === "string") parts.push(node.nodeValue);
+        if (isRenderedWithin(node.parentElement, root) && typeof node.nodeValue === "string") parts.push(node.nodeValue);
         return;
       }
-      if (node.nodeType !== 1 || excludedTags.has(String(node.tagName || "").toLowerCase())) return;
-      if (node !== root && !isVisibleResultCard(node)) return;
+      if (node.nodeType !== 1 || !isRenderedWithin(node, root)) return;
       Array.from(node.childNodes || []).forEach(visit);
     };
     visit(root);
     return cleanText(parts.join("")).slice(0, maxLength);
   }
 
-  function parseOpportunityPrice(element) {
-    if (!element || !isVisibleResultCard(element)) return null;
+  function parseOpportunityPrice(element, boundary) {
+    if (!isRenderedWithin(element, boundary)) return null;
     const fractionNode = firstRenderedDescendant(element, ".andes-money-amount__fraction, .price-tag-fraction");
     const centsNode = firstRenderedDescendant(element, ".andes-money-amount__cents, .price-tag-cents");
-    const fraction = renderedText(fractionNode, 50);
-    const cents = renderedText(centsNode, 2);
+    const fraction = renderedText(fractionNode, element, 50);
+    const cents = renderedText(centsNode, element, 2);
     if (fraction) return parseBrazilianPrice(cents ? `${fraction},${cents}` : fraction);
-    const match = renderedText(element, 200).match(/R\$\s*[\d.]+(?:,\d{2})?|[\d.]+,\d{2}/);
+    const match = renderedText(element, boundary, 200).match(/R\$\s*[\d.]+(?:,\d{2})?|[\d.]+,\d{2}/);
     return match ? parseBrazilianPrice(match[0]) : null;
   }
 
