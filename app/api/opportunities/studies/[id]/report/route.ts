@@ -5,6 +5,7 @@ import {
   buildOpportunityReport,
   opportunityReportFilename
 } from "@/lib/opportunities/report";
+import { completeOpportunityStudy } from "@/lib/opportunities/complete-study";
 import { getSessionUser, isAdmin } from "@/lib/session";
 
 export const dynamic = "force-dynamic";
@@ -75,4 +76,27 @@ export async function GET(_request: Request, context: { params: Promise<{ id: st
       "X-Content-Type-Options": "nosniff"
     }
   });
+}
+
+export async function POST(_request: Request, context: { params: Promise<{ id: string }> }) {
+  const user = await getSessionUser();
+  if (!user) return jsonError("Nao autenticado.", 401);
+  if (!isAdmin(user)) return jsonError("Apenas administradores podem concluir estudos.", 403);
+
+  const project = await getCurrentProject(user);
+  if (!project) return jsonError("Selecione um projeto.", 400);
+
+  const { id } = await context.params;
+  try {
+    const result = await completeOpportunityStudy({
+      batchId: id,
+      projectId: project.id,
+      userId: user.id
+    });
+    if (result.ok) return NextResponse.json(result);
+    return NextResponse.json(result, { status: result.code === "study_not_found" ? 404 : 409 });
+  } catch (error) {
+    console.error("Falha técnica ao concluir estudo de oportunidades.", error);
+    return jsonError("Falha ao concluir o estudo.", 500);
+  }
 }

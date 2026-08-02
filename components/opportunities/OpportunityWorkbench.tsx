@@ -32,6 +32,7 @@ export function OpportunityWorkbench({ studies }: { studies: OpportunityStudyVie
   const [selectedId, setSelectedId] = useState(studies[0]?.id ?? "");
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
   const selected = studies.find((study) => study.id === selectedId) ?? studies[0] ?? null;
   const confirmedPhotos = selected?.items.filter((item) => item.photoStatus === "confirmed").length ?? 0;
   const nextRunnable = useMemo(() => selected?.items.find((item) =>
@@ -41,6 +42,7 @@ export function OpportunityWorkbench({ studies }: { studies: OpportunityStudyVie
   async function upload(form: FormData) {
     setBusy(true);
     setMessage(null);
+    setError(null);
     form.set("targetCount", "30");
     try {
       const response = await fetch("/api/opportunities/studies", { method: "POST", body: form });
@@ -50,7 +52,7 @@ export function OpportunityWorkbench({ studies }: { studies: OpportunityStudyVie
       setMessage("Estudo criado com amostra fixa de 30 produtos.");
       router.refresh();
     } catch (error) {
-      setMessage(error instanceof Error ? error.message : "Falha ao criar estudo.");
+      setError(error instanceof Error ? error.message : "Falha ao criar estudo.");
     } finally {
       setBusy(false);
     }
@@ -60,6 +62,7 @@ export function OpportunityWorkbench({ studies }: { studies: OpportunityStudyVie
     if (!selected || !nextRunnable) return;
     setBusy(true);
     setMessage(null);
+    setError(null);
     try {
       const response = await fetch(`/api/opportunities/studies/${selected.id}/run`, {
         method: "POST",
@@ -71,7 +74,30 @@ export function OpportunityWorkbench({ studies }: { studies: OpportunityStudyVie
       setMessage(`Pesquisa de ${nextRunnable.product} enviada para revisão.`);
       router.refresh();
     } catch (error) {
-      setMessage(error instanceof Error ? error.message : "Falha ao executar pesquisa.");
+      setError(error instanceof Error ? error.message : "Falha ao executar pesquisa.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function completeStudy() {
+    if (!selected || selected.status !== "review") return;
+    setBusy(true);
+    setMessage(null);
+    setError(null);
+    try {
+      const response = await fetch(`/api/opportunities/studies/${selected.id}/report`, { method: "POST" });
+      const body = await response.json().catch(() => ({}));
+      if (!response.ok) {
+        const issues = Array.isArray(body.issues)
+          ? body.issues.filter((issue: unknown): issue is string => typeof issue === "string").slice(0, 30)
+          : [];
+        throw new Error([body.error || "Falha ao concluir análise.", ...issues].join(" "));
+      }
+      setMessage("Análise concluída. O relatório CSV está disponível para download.");
+      router.refresh();
+    } catch (completionError) {
+      setError(completionError instanceof Error ? completionError.message : "Falha ao concluir análise.");
     } finally {
       setBusy(false);
     }
@@ -89,13 +115,14 @@ export function OpportunityWorkbench({ studies }: { studies: OpportunityStudyVie
         </form>
         <p className="mt-3 text-xs" style={{ color: "var(--muted)" }}>Os arquivos são enviados ao armazenamento privado; a interface mostra somente dados derivados e evidências autorizadas.</p>
         {message && <p role="status" className="mt-3 text-sm" style={{ color: "var(--green-text)" }}>{message}</p>}
+        {error && <p role="alert" className="mt-3 text-sm" style={{ color: "var(--danger)" }}>{error}</p>}
       </Panel>
 
       {selected ? <>
         <Panel className="p-5">
           <div className="flex flex-wrap items-end justify-between gap-4">
             <label className="min-w-64 text-sm font-medium">Estudo<Select value={selected.id} onChange={(event) => setSelectedId(event.target.value)} className="mt-1">{studies.map((study) => <option key={study.id} value={study.id}>{study.name} · {new Date(study.createdAt).toLocaleDateString("pt-BR")}</option>)}</Select></label>
-            <div className="flex flex-wrap items-center gap-2"><Chip tone="info">{selected.status}</Chip><Chip tone="muted">{selected.sourceFileName ?? "Arquivo ausente"}</Chip><Button type="button" onClick={() => void runNext()} disabled={busy || !nextRunnable}>Executar pesquisa</Button></div>
+            <div className="flex flex-wrap items-center gap-2"><Chip tone="info">{selected.status}</Chip><Chip tone="muted">{selected.sourceFileName ?? "Arquivo ausente"}</Chip><Button type="button" onClick={() => void runNext()} disabled={busy || !nextRunnable}>Executar pesquisa</Button>{selected.status === "review" && <Button type="button" variant="secondary" onClick={() => void completeStudy()} disabled={busy}>Concluir análise</Button>}</div>
           </div>
           <div className="mt-4"><LaneBar label="Fotos" pct={Math.round((confirmedPhotos / Math.max(selected.targetCount, 1)) * 100)} /><p className="mt-2 text-xs" style={{ color: "var(--muted)" }}><strong style={{ color: "var(--ink)" }}>Fotos confirmadas:</strong> {confirmedPhotos} de {selected.targetCount}. {nextRunnable ? `Próximo item pronto: ${nextRunnable.product}.` : "Nenhum item pronto para pesquisa; confira as pendências abaixo."}</p></div>
         </Panel>

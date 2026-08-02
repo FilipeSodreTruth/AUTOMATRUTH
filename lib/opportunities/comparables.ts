@@ -335,9 +335,10 @@ function profileAudience(profile: ApparelOpportunityProfile, garmentKnown: boole
   };
 }
 
-export function classifyComparable(
+function classifyComparableSemantic(
   profile: ApparelOpportunityProfile,
-  card: ComparableCard
+  card: ComparableCard,
+  requireMarketplaceFields: boolean
 ): ComparableAssessment {
   const profileGarment = tokenize(profile.garmentType);
   const expectedFamilies = garmentFamilies(profileGarment);
@@ -350,9 +351,11 @@ export function classifyComparable(
     (expectedAudience.plus && expectedAudience.regular)) {
     return assessment(null, "invalid_confirmed_profile");
   }
-  if (!validCandidateIdentity(card)) return assessment(false, "invalid_candidate_identity");
-  if (typeof card.price !== "number" || !Number.isFinite(card.price) || card.price <= 0) {
-    return assessment(false, "invalid_price");
+  if (requireMarketplaceFields) {
+    if (!validCandidateIdentity(card)) return assessment(false, "invalid_candidate_identity");
+    if (typeof card.price !== "number" || !Number.isFinite(card.price) || card.price <= 0) {
+      return assessment(false, "invalid_price");
+    }
   }
 
   const title = tokenize(card.title);
@@ -425,4 +428,18 @@ export function classifyComparable(
   }
 
   return assessment(true, "matching_garment");
+}
+
+export function classifyComparable(
+  profile: ApparelOpportunityProfile,
+  card: ComparableCard
+): ComparableAssessment {
+  return classifyComparableSemantic(profile, card, true);
+}
+
+export function classifyComparableSignal(
+  profile: ApparelOpportunityProfile,
+  title: string
+): ComparableAssessment {
+  return classifyComparableSemantic(profile, { title }, false);
 }

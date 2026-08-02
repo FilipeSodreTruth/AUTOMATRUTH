@@ -72,7 +72,7 @@ async function loadScopedItem(itemId: string) {
     },
     select: {
       ...opportunityPrerequisiteSelect,
-      batch: { select: { id: true, projectId: true, userId: true, studyType: true } },
+      batch: { select: { id: true, projectId: true, userId: true, studyType: true, status: true } },
       comparables: { orderBy: [{ capturedAt: "asc" }, { id: "asc" }] }
     }
   });
@@ -214,9 +214,23 @@ export async function PATCH(request: Request, context: { params: Promise<{ id: s
   if (!body) return jsonError("Envie comparableId, included booleano e motivo significativo em pt-BR.", 400);
   const user = loaded.user!;
   const item = loaded.item!;
+  if (item.batch.status !== "review") {
+    return jsonError("A revisão de comparáveis só pode mudar enquanto o estudo estiver em revisão.", 409);
+  }
 
   try {
     const result = await prisma.$transaction(async (tx) => {
+      const reviewableBatch = await tx.sourcingBatch.findFirst({
+        where: {
+          id: item.batch.id,
+          projectId: item.batch.projectId,
+          userId: item.batch.userId,
+          studyType: "catalog_opportunity",
+          status: "review"
+        },
+        select: { id: true }
+      });
+      if (!reviewableBatch) return { state: "study_changed" as const };
       const current = await tx.sourcingComparable.findFirst({
         where: { id: body.comparableId, itemId: item.id }
       }) as ReviewableComparable | null;
@@ -301,6 +315,7 @@ export async function PATCH(request: Request, context: { params: Promise<{ id: s
       return { state: "reviewed" as const, reviewedAt };
     }, { isolationLevel: "Serializable" });
 
+    if (result.state === "study_changed") return jsonError("O estudo mudou ou já foi concluído; recarregue antes de revisar.", 409);
     if (result.state === "not_found") return jsonError("Comparavel nao encontrado neste item.", 404);
     if (result.state === "conflict") return jsonError("A revisao mudou durante a atualizacao; recarregue os comparaveis.", 409);
     return NextResponse.json({

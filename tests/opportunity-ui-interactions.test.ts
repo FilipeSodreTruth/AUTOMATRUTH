@@ -13,6 +13,10 @@ import {
   OpportunityResultsTable,
   type OpportunityResultRow
 } from "@/components/opportunities/OpportunityResultsTable";
+import {
+  OpportunityWorkbench,
+  type OpportunityStudyView
+} from "@/components/opportunities/OpportunityWorkbench";
 
 function row(
   id: string,
@@ -76,6 +80,19 @@ function detailItem(comparables: Array<Record<string, unknown>>) {
   };
 }
 
+function studyView(status = "review"): OpportunityStudyView {
+  return {
+    id: "study-1",
+    name: "Piloto",
+    status,
+    sourceFileName: "catalogo.csv",
+    createdAt: "2026-08-01T12:00:00.000Z",
+    targetCount: 30,
+    manifest: [],
+    items: []
+  };
+}
+
 describe("interações da interface de oportunidades", () => {
   let container: HTMLDivElement;
   let root: Root;
@@ -133,6 +150,50 @@ describe("interações da interface de oportunidades", () => {
     const fieldset = container.querySelector("fieldset");
     expect(fieldset).not.toBeNull();
     expect(fieldset?.querySelector("legend")?.textContent).toBe("Filtrar por decisão");
+  });
+
+  it("conclui explicitamente o estudo em review e mostra pré-requisitos retornados", async () => {
+    const fetchMock = vi.fn().mockResolvedValue(new Response(JSON.stringify({
+      ok: false,
+      code: "comparables_pending",
+      error: "Todos os comparáveis precisam ser revisados.",
+      issues: ["P-001: há comparáveis pendentes."]
+    }), { status: 409, headers: { "content-type": "application/json" } }));
+    vi.stubGlobal("fetch", fetchMock);
+    await act(async () => root.render(createElement(OpportunityWorkbench, { studies: [studyView()] })));
+    const button = Array.from(container.querySelectorAll("button"))
+      .find((candidate) => candidate.textContent === "Concluir análise");
+
+    await act(async () => {
+      button?.click();
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+
+    expect(button).toBeDefined();
+    expect(fetchMock).toHaveBeenCalledWith("/api/opportunities/studies/study-1/report", { method: "POST" });
+    expect(container.querySelector('[role="alert"]')?.textContent).toContain("Todos os comparáveis precisam ser revisados.");
+    expect(container.querySelector('[role="alert"]')?.textContent).toContain("P-001: há comparáveis pendentes.");
+    expect(routerRefresh).not.toHaveBeenCalled();
+  });
+
+  it("recarrega a UI somente depois da conclusão autoritativa", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(JSON.stringify({
+      ok: true,
+      status: "completed",
+      idempotent: false,
+      updatedItems: 30
+    }), { status: 200, headers: { "content-type": "application/json" } })));
+    await act(async () => root.render(createElement(OpportunityWorkbench, { studies: [studyView()] })));
+    const button = Array.from(container.querySelectorAll("button"))
+      .find((candidate) => candidate.textContent === "Concluir análise");
+
+    await act(async () => {
+      button?.click();
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+
+    expect(container.querySelector('[role="status"]')?.textContent).toContain("Análise concluída");
+    expect(routerRefresh).toHaveBeenCalledTimes(1);
   });
 
   it("leva o foco ao primeiro comparável pendente", async () => {

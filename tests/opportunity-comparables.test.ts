@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const {
   comparableFindFirst,
   comparableUpdateMany,
+  batchFindFirst,
   evidenceUpsert,
   itemFindFirst,
   transaction
@@ -13,12 +14,14 @@ const {
   return {
     comparableFindFirst,
     comparableUpdateMany,
+    batchFindFirst: vi.fn(),
     evidenceUpsert,
     itemFindFirst: vi.fn(),
     transaction: vi.fn(async (operation: (client: unknown) => Promise<unknown>, _options?: unknown) =>
       operation({
         sourcingComparable: { findFirst: comparableFindFirst, updateMany: comparableUpdateMany },
-        sourcingEvidence: { upsert: evidenceUpsert }
+        sourcingEvidence: { upsert: evidenceUpsert },
+        sourcingBatch: { findFirst: batchFindFirst }
       })
     )
   };
@@ -33,7 +36,10 @@ vi.mock("@/lib/prisma", () => ({
   }
 }));
 
-import { classifyComparable } from "@/lib/opportunities/comparables";
+import {
+  classifyComparable,
+  classifyComparableSignal
+} from "@/lib/opportunities/comparables";
 import { GET, PATCH } from "@/app/api/opportunities/items/[id]/comparables/route";
 import { getCurrentProject } from "@/lib/project-context";
 import { getSessionUser, isAdmin } from "@/lib/session";
@@ -110,7 +116,7 @@ function scopedItem(comparables = [comparable("Legging feminina plus size com bo
       }
     ],
     comparables,
-    batch: { id: "batch-1", projectId: project.id, userId: admin.id, studyType: "catalog_opportunity" }
+    batch: { id: "batch-1", projectId: project.id, userId: admin.id, studyType: "catalog_opportunity", status: "review" }
   };
 }
 
@@ -132,6 +138,7 @@ beforeEach(() => {
   itemFindFirst.mockResolvedValue(scopedItem());
   comparableFindFirst.mockResolvedValue(comparable("Legging feminina plus size com bolso"));
   comparableUpdateMany.mockResolvedValue({ count: 1 });
+  batchFindFirst.mockResolvedValue({ id: "batch-1" });
   evidenceUpsert.mockResolvedValue({ id: "e1" });
 });
 
@@ -345,6 +352,23 @@ describe("classifyComparable", () => {
   });
 });
 
+describe("classifyComparableSignal", () => {
+  it("reusa as regras semânticas sem inventar identidade ou preço para o sinal oficial", () => {
+    expect(classifyComparableSignal(profile, "Legging feminina plus size com bolso")).toMatchObject({
+      included: true,
+      primaryReason: "matching_garment"
+    });
+    expect(classifyComparableSignal(profile, "Legging plus size com bolso")).toMatchObject({
+      included: null,
+      primaryReason: "ambiguous_audience"
+    });
+    expect(classifyComparableSignal(profile, "Bermuda feminina plus size com bolso")).toMatchObject({
+      included: false,
+      primaryReason: "wrong_garment_type"
+    });
+  });
+});
+
 describe("GET /api/opportunities/items/:id/comparables", () => {
   it("exige admin, projeto atual, criador e estudo catalog_opportunity", async () => {
     vi.mocked(getSessionUser).mockResolvedValueOnce(null);
@@ -424,6 +448,44 @@ describe("GET /api/opportunities/items/:id/comparables", () => {
     const response = await GET(apiRequest("GET"), context);
 
     expect(response.status).toBe(409);
+  });
+});
+
+describe("fence do status do estudo na revisão", () => {
+  it("bloqueia revisão depois de completed e revalida review dentro da transação", async () => {
+    itemFindFirst.mockResolvedValueOnce({
+      ...scopedItem(),
+      batch: { ...scopedItem().batch, status: "completed" }
+    });
+
+    const completed = await PATCH(apiRequest("PATCH", {
+      comparableId: "c1",
+      included: true,
+      reason: "Produto comparável confirmado manualmente."
+    }), context);
+
+    expect(completed.status).toBe(409);
+    expect(transaction).not.toHaveBeenCalled();
+
+    batchFindFirst.mockResolvedValueOnce(null);
+    const raced = await PATCH(apiRequest("PATCH", {
+      comparableId: "c1",
+      included: true,
+      reason: "Produto comparável confirmado manualmente."
+    }), context);
+
+    expect(raced.status).toBe(409);
+    expect(batchFindFirst).toHaveBeenCalledWith({
+      where: {
+        id: "batch-1",
+        projectId: project.id,
+        userId: admin.id,
+        studyType: "catalog_opportunity",
+        status: "review"
+      },
+      select: { id: true }
+    });
+    expect(comparableUpdateMany).not.toHaveBeenCalled();
   });
 });
 

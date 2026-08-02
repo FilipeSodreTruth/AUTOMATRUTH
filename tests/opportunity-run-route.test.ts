@@ -202,6 +202,95 @@ describe("runItemStudy", () => {
     }), store);
   });
 
+  it("persiste sinais oficiais normalizados e limitados sem URL ou payload bruto", async () => {
+    const { repo } = repository();
+    const base = officialResult();
+    const collector = vi.fn().mockResolvedValue(officialResult({
+      highlights: [{
+        id: "MLB123",
+        position: 1,
+        type: "PRODUCT",
+        detail: {
+          id: "MLB123",
+          name: "Legging feminina plus size com bolso",
+          familyName: "Legging",
+          status: "active",
+          domainId: "MLB-LEGGINGS",
+          permalink: "https://www.mercadolivre.com.br/produto/MLB123"
+        },
+        detailAvailability: "available"
+      }],
+      trends: [{
+        keyword: "legging feminina plus size com bolso",
+        url: "https://www.mercadolivre.com.br/tendencias/legging",
+        rank: 3,
+        group: "growing",
+        capturedAt: now.toISOString(),
+        staleAt: "2026-08-08T12:00:00.000Z"
+      }],
+      evidence: [
+        ...base.evidence,
+        {
+          kind: "highlights",
+          evidenceKey: "ml:highlights:MLB123",
+          sourceEndpoint: "/highlights/MLB/category/MLB123",
+          url: "https://api.mercadolibre.com/highlights/MLB/category/MLB123",
+          availability: "available",
+          httpStatus: 200,
+          errorCode: null,
+          capturedAt: now.toISOString(),
+          staleAt: null,
+          refreshPolicy: "next_run",
+          rawPayload: { content: [] },
+          diagnostics: []
+        },
+        {
+          kind: "trends",
+          evidenceKey: "ml:trends:MLB123",
+          sourceEndpoint: "/trends/MLB/MLB123",
+          url: "https://api.mercadolibre.com/trends/MLB/MLB123",
+          availability: "available",
+          httpStatus: 200,
+          errorCode: null,
+          capturedAt: now.toISOString(),
+          staleAt: "2026-08-08T12:00:00.000Z",
+          refreshPolicy: "seven_days",
+          rawPayload: [],
+          diagnostics: []
+        }
+      ]
+    }));
+
+    const result = await runItemStudy(runInput(), {
+      repository: repo,
+      collector,
+      store: vi.fn(),
+      fetchMl: vi.fn(),
+      now: () => now
+    });
+
+    expect(result.status).toBe(200);
+    const finalizeInput = vi.mocked(repo.finalize).mock.calls[0][0];
+    expect(finalizeInput.officialSummary).toEqual({
+      schemaVersion: "official-normalized-v1",
+      capturedAt: now.toISOString(),
+      evidenceCount: 5,
+      highlightsStatus: "available",
+      trendsStatus: "available",
+      highlights: [{
+        id: "MLB123",
+        position: 1,
+        type: "PRODUCT",
+        name: "Legging feminina plus size com bolso",
+        familyName: "Legging",
+        domainId: "MLB-LEGGINGS",
+        detailAvailability: "available"
+      }],
+      trends: [{ keyword: "legging feminina plus size com bolso", rank: 3, group: "growing" }]
+    });
+    expect(JSON.stringify(finalizeInput.officialSummary)).not.toMatch(/url|permalink|rawPayload|https?:/i);
+  });
+
   it("retry depois de review nao repete rede nem duplica evidencia", async () => {
     const item = scopedItem({ researchStatus: "review" });
     const { repo } = repository(item);
@@ -517,7 +606,15 @@ describe("lease fencing", () => {
       demandLevel: null,
       conclusion: null,
       publicCaptureStatus: "pending",
-      officialSummary: { capturedAt: now.toISOString(), evidenceCount: 1, highlightsCount: 0, trendsCount: 0 },
+      officialSummary: {
+        schemaVersion: "official-normalized-v1",
+        capturedAt: now.toISOString(),
+        evidenceCount: 1,
+        highlightsStatus: "unavailable",
+        trendsStatus: "unavailable",
+        highlights: [],
+        trends: []
+      },
       completedAt: now
     }, store);
 

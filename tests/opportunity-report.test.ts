@@ -6,8 +6,9 @@ import {
   type OpportunityReportStudy
 } from "@/lib/opportunities/report";
 
-const { sourcingBatchFindFirst } = vi.hoisted(() => ({
-  sourcingBatchFindFirst: vi.fn()
+const { sourcingBatchFindFirst, completeOpportunityStudy } = vi.hoisted(() => ({
+  sourcingBatchFindFirst: vi.fn(),
+  completeOpportunityStudy: vi.fn()
 }));
 
 vi.mock("@/lib/session", () => ({ getSessionUser: vi.fn(), isAdmin: vi.fn() }));
@@ -15,8 +16,10 @@ vi.mock("@/lib/project-context", () => ({ getCurrentProject: vi.fn() }));
 vi.mock("@/lib/prisma", () => ({
   prisma: { sourcingBatch: { findFirst: sourcingBatchFindFirst } }
 }));
+vi.mock("@/lib/opportunities/complete-study", () => ({ completeOpportunityStudy }));
 
-import { GET } from "@/app/api/opportunities/studies/[id]/report/route";
+import * as opportunityReportRoute from "@/app/api/opportunities/studies/[id]/report/route";
+import { GET, POST } from "@/app/api/opportunities/studies/[id]/report/route";
 import { getCurrentProject } from "@/lib/project-context";
 import { getSessionUser, isAdmin } from "@/lib/session";
 import { OpportunityResultsTable } from "@/components/opportunities/OpportunityResultsTable";
@@ -160,6 +163,7 @@ describe("GET /api/opportunities/studies/:id/report", () => {
       id: "study-1",
       status: "completed"
     });
+    completeOpportunityStudy.mockResolvedValue({ ok: true, status: "completed", idempotent: false, updatedItems: 30 });
   });
 
   it("exige sessão, administrador e projeto atual antes de consultar o estudo", async () => {
@@ -248,6 +252,68 @@ describe("GET /api/opportunities/studies/:id/report", () => {
       }
     });
     expect(JSON.stringify(query)).not.toMatch(/rawPayload|rawData|url|permalink|score/i);
+  });
+
+  it("expõe somente GET, POST e configuração aceitos pelo Next", () => {
+    expect(Object.keys(opportunityReportRoute).sort()).toEqual(["GET", "POST", "dynamic"]);
+  });
+});
+
+describe("POST /api/opportunities/studies/:id/report", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    vi.mocked(getSessionUser).mockResolvedValue(admin as never);
+    vi.mocked(isAdmin).mockImplementation((user) => user?.role === "admin");
+    vi.mocked(getCurrentProject).mockResolvedValue(project as never);
+    completeOpportunityStudy.mockResolvedValue({ ok: true, status: "completed", idempotent: false, updatedItems: 30 });
+  });
+
+  it("exige sessão, admin e projeto antes de tentar concluir", async () => {
+    vi.mocked(getSessionUser).mockResolvedValueOnce(null);
+    expect((await POST(new Request("http://localhost/report", { method: "POST" }), reportContext())).status).toBe(401);
+
+    vi.mocked(getSessionUser).mockResolvedValueOnce(operator as never);
+    expect((await POST(new Request("http://localhost/report", { method: "POST" }), reportContext())).status).toBe(403);
+
+    vi.mocked(getCurrentProject).mockResolvedValueOnce(null);
+    expect((await POST(new Request("http://localhost/report", { method: "POST" }), reportContext())).status).toBe(400);
+    expect(completeOpportunityStudy).not.toHaveBeenCalled();
+  });
+
+  it("repassa estudo, projeto e criador ao completion autoritativo", async () => {
+    const response = await POST(new Request("http://localhost/report", { method: "POST" }), reportContext("study-2"));
+
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({ ok: true, status: "completed", idempotent: false, updatedItems: 30 });
+    expect(completeOpportunityStudy).toHaveBeenCalledWith({
+      batchId: "study-2",
+      projectId: project.id,
+      userId: admin.id
+    });
+  });
+
+  it.each([
+    ["study_not_found", 404],
+    ["study_not_ready", 409],
+    ["comparables_pending", 409],
+    ["concurrent_change", 409]
+  ])("preserva falha conservadora %s", async (code, status) => {
+    completeOpportunityStudy.mockResolvedValueOnce({
+      ok: false,
+      code,
+      error: "Não foi possível concluir.",
+      issues: ["P-001: pendência explicada."]
+    });
+
+    const response = await POST(new Request("http://localhost/report", { method: "POST" }), reportContext());
+
+    expect(response.status).toBe(status);
+    expect(await response.json()).toEqual({
+      ok: false,
+      code,
+      error: "Não foi possível concluir.",
+      issues: ["P-001: pendência explicada."]
+    });
   });
 });
 

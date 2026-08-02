@@ -1,4 +1,3 @@
-import { createHash } from "node:crypto";
 import type { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import {
@@ -17,7 +16,12 @@ import {
   validateConfirmedProfile,
   type ApparelOpportunityProfile
 } from "./profile";
+import {
+  buildPersistedOfficialSummary,
+  type PersistedOfficialSummary
+} from "./official-summary";
 import { planResearchQueries, type PlannedQuery } from "./query-planner";
+import { opportunityPrerequisiteHash } from "./prerequisite-hash";
 
 const LEASE_MS = 15 * 60 * 1000;
 const DEFAULT_RETRY_AFTER_SECONDS = 30;
@@ -102,12 +106,7 @@ export type FinalizeRunInput = {
   demandLevel: null;
   conclusion: null;
   publicCaptureStatus: "pending";
-  officialSummary: {
-    capturedAt: string;
-    evidenceCount: number;
-    highlightsCount: number;
-    trendsCount: number;
-  };
+  officialSummary: PersistedOfficialSummary;
   completedAt: Date;
 };
 
@@ -440,12 +439,7 @@ export async function runItemStudy(
       demandLevel: null,
       conclusion: null,
       publicCaptureStatus: "pending",
-      officialSummary: {
-        capturedAt: result.capturedAt,
-        evidenceCount: result.evidence.length,
-        highlightsCount: result.highlights.length,
-        trendsCount: result.trends.length
-      },
+      officialSummary: buildPersistedOfficialSummary(result),
       completedAt
     }, dependencies.store);
     if (!finalized) return safeError("retry_state_changed", "A lease da pesquisa expirou; tente novamente.");
@@ -531,11 +525,11 @@ function mapScopedItem(record: {
 }
 
 function prerequisiteHash(item: RunItemScopedItem): string {
-  return createHash("sha256").update(JSON.stringify({
-    photoEvidenceHash: item.currentPhotoEvidenceHash,
+  return opportunityPrerequisiteHash({
+    currentPhotoEvidenceHash: item.currentPhotoEvidenceHash,
     profileConfirmationHash: item.profileConfirmationHash,
-    queries: item.queries.map(({ id, queryText, purpose }) => ({ id, queryText, purpose }))
-  })).digest("hex");
+    queries: item.queries
+  });
 }
 
 function samePersistedQueries(current: RunItemQuery[], expected: RunItemQuery[]): boolean {
