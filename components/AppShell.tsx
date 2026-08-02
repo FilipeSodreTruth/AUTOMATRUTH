@@ -27,7 +27,7 @@ const navGroups: Array<{ title: string | null; items: NavItem[] }> = [
   {
     title: "Análises",
     items: [
-      { href: "/sourcing", label: "Análise de produtos", icon: Search },
+      { href: "/oportunidades", label: "Oportunidades", icon: Search },
       { href: "/ranking", label: "Ranking", icon: BarChart3 },
       { href: "/precificacao", label: "Precificação", icon: Tags }
     ]

@@ -7,7 +7,8 @@ import {
   type RunItemScopedItem,
   type RunItemSnapshot
 } from "@/lib/opportunities/run-item";
-import { createOpportunityRunPost } from "@/app/api/opportunities/studies/[id]/run/route";
+import { createOpportunityRunPost } from "@/lib/opportunities/run-route";
+import * as opportunityRunRoute from "@/app/api/opportunities/studies/[id]/run/route";
 import type { OfficialResearchResult } from "@/lib/opportunities/ml-official";
 
 const now = new Date("2026-08-01T12:00:00.000Z");
@@ -585,5 +586,11 @@ describe("POST /api/opportunities/studies/[id]/run", () => {
 
     expect(response.status).toBe(200);
     expect(run).toHaveBeenCalledWith({ batchId: "b1", itemId: "i1", projectId: "p1", userId: "u1" });
+  });
+});
+
+describe("contrato de exports da route de pesquisa", () => {
+  it("expoe somente handler e configuracao aceitos pelo Next", () => {
+    expect(Object.keys(opportunityRunRoute).sort()).toEqual(["POST", "dynamic"]);
   });
 });
