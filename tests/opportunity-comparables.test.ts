@@ -254,6 +254,35 @@ describe("classifyComparable", () => {
     }, comparable(title))).toMatchObject({ included, primaryReason, comparisonConfidence });
   });
 
+  it.each([
+    {
+      label: "bolso",
+      confirmed: { ...profile, garmentType: "legging sem bolso" },
+      title: "Legging feminina plus size com bolso e sem bolso"
+    },
+    {
+      label: "cintura",
+      confirmed: { ...profile, features: [{ key: "waist", value: "cintura alta", source: "photo_observation", confidence: "high" }] },
+      title: "Legging feminina plus size cintura alta e baixa com bolso"
+    },
+    {
+      label: "comprimento",
+      confirmed: { ...profile, features: [{ key: "length", value: "longa", source: "photo_observation", confidence: "high" }] },
+      title: "Legging feminina plus size longa e curta com bolso"
+    },
+    {
+      label: "decote",
+      confirmed: { ...profile, features: [{ key: "neckline", value: "decote V", source: "photo_observation", confidence: "high" }] },
+      title: "Legging feminina plus size decote V e quadrado com bolso"
+    }
+  ])("mantem sinais internos contraditorios de $label pendentes", ({ confirmed, title }) => {
+    expect(classifyComparable(confirmed as never, comparable(title))).toMatchObject({
+      included: null,
+      comparisonConfidence: "low",
+      primaryReason: "conflicting_differentiator"
+    });
+  });
+
   it("faz o fato de catalogo prevalecer sobre observacao fotografica do mesmo eixo", () => {
     const catalogFirst = {
       ...profile,

@@ -171,13 +171,16 @@ function explicitRegular(value: Tokenized): boolean {
     containsPhrase(value, "tamanho padrao") || containsPhrase(value, "grade padrao");
 }
 
-function pocketPolarity(value: Tokenized): "with" | "without" | null {
-  if (!value.set.has("bolso") && !value.set.has("bolsos")) return null;
-  if (containsPhrase(value, "sem bolso") || containsPhrase(value, "sem bolsos") ||
+function pocketPolarities(value: Tokenized): Array<"with" | "without"> {
+  if (!value.set.has("bolso") && !value.set.has("bolsos")) return [];
+  const negative = containsPhrase(value, "sem bolso") || containsPhrase(value, "sem bolsos") ||
     containsPhrase(value, "nao possui bolso") || containsPhrase(value, "nao possui bolsos") ||
-    containsPhrase(value, "nao tem bolso") || containsPhrase(value, "nao tem bolsos")) return "without";
-  if (containsPhrase(value, "com bolso") || containsPhrase(value, "com bolsos") || value.set.has("bolso") || value.set.has("bolsos")) return "with";
-  return null;
+    containsPhrase(value, "nao tem bolso") || containsPhrase(value, "nao tem bolsos");
+  const positive = containsPhrase(value, "com bolso") || containsPhrase(value, "com bolsos");
+  const polarities: Array<"with" | "without"> = [];
+  if (positive || !negative) polarities.push("with");
+  if (negative) polarities.push("without");
+  return polarities;
 }
 
 function silhouetteKinds(value: Tokenized): string[] {
@@ -227,13 +230,13 @@ function profilePocket(profile: ApparelOpportunityProfile): { polarity: "with" |
   const catalogValues = [profile.garmentType ?? "", ...profile.features
     .filter((feature) => feature.source === "catalog")
     .map((feature) => feature.value)];
-  const catalogPolarities = new Set(catalogValues.map((value) => pocketPolarity(tokenize(value))).filter(Boolean));
+  const catalogPolarities = new Set(catalogValues.flatMap((value) => pocketPolarities(tokenize(value))));
   if (catalogPolarities.size > 1) return { polarity: null, invalid: true };
   const catalogPolarity = [...catalogPolarities][0] as "with" | "without" | undefined;
   if (catalogPolarity) return { polarity: catalogPolarity, invalid: false };
   const observedPolarities = new Set(profile.features
     .filter((feature) => feature.source === "photo_observation" && feature.key === "pocket")
-    .map((feature) => pocketPolarity(tokenize(feature.value))).filter(Boolean));
+    .flatMap((feature) => pocketPolarities(tokenize(feature.value))));
   if (observedPolarities.size > 1) return { polarity: null, invalid: true };
   const observedPolarity = [...observedPolarities][0] as "with" | "without" | undefined;
   return { polarity: observedPolarity ?? null, invalid: false };
@@ -242,31 +245,36 @@ function profilePocket(profile: ApparelOpportunityProfile): { polarity: "with" |
 type CentralAxis = "waist" | "length" | "neckline";
 type CentralFact = { axis: CentralAxis | "exact"; value: string };
 
-function axisValue(axis: CentralAxis, value: Tokenized): string | null {
+function axisValues(axis: CentralAxis, value: Tokenized): string[] {
+  const values: string[] = [];
   if (axis === "waist") {
-    if (!value.set.has("cintura") && !value.set.has("cos")) return null;
-    if (value.set.has("alta") || value.set.has("alto")) return "high";
-    if (value.set.has("media") || value.set.has("medio")) return "medium";
-    if (value.set.has("baixa") || value.set.has("baixo")) return "low";
-    if (value.set.has("larga") || value.set.has("largo")) return "wide";
-    if (value.set.has("estreita") || value.set.has("estreito")) return "narrow";
-    return null;
+    if (!value.set.has("cintura") && !value.set.has("cos")) return [];
+    if (value.set.has("alta") || value.set.has("alto")) values.push("high");
+    if (value.set.has("media") || value.set.has("medio")) values.push("medium");
+    if (value.set.has("baixa") || value.set.has("baixo")) values.push("low");
+    if (value.set.has("larga") || value.set.has("largo")) values.push("wide");
+    if (value.set.has("estreita") || value.set.has("estreito")) values.push("narrow");
+    return values;
   }
   if (axis === "length") {
-    if (value.set.has("curta") || value.set.has("curto") || value.set.has("cropped")) return "short";
-    if (value.set.has("media") || value.set.has("medio") || value.set.has("midi")) return "medium";
-    if (value.set.has("longa") || value.set.has("longo")) return "long";
-    if (value.set.has("joelho")) return value.set.has("acima") ? "above_knee" : value.set.has("abaixo") ? "below_knee" : "knee";
-    return null;
+    if (value.set.has("curta") || value.set.has("curto") || value.set.has("cropped")) values.push("short");
+    if (value.set.has("media") || value.set.has("medio") || value.set.has("midi")) values.push("medium");
+    if (value.set.has("longa") || value.set.has("longo")) values.push("long");
+    if (value.set.has("joelho")) {
+      if (value.set.has("acima")) values.push("above_knee");
+      if (value.set.has("abaixo")) values.push("below_knee");
+      if (!value.set.has("acima") && !value.set.has("abaixo")) values.push("knee");
+    }
+    return values;
   }
-  if (!value.set.has("decote") && !value.set.has("gola")) return null;
-  if (value.set.has("v")) return "v";
-  if (value.set.has("redonda") || value.set.has("redondo")) return "round";
-  if (value.set.has("quadrada") || value.set.has("quadrado")) return "square";
-  if (value.set.has("alta") || value.set.has("alto")) return "high";
-  if (value.set.has("canoa")) return "boat";
-  if (value.set.has("polo")) return "polo";
-  return null;
+  if (!value.set.has("decote") && !value.set.has("gola")) return [];
+  if (value.set.has("v")) values.push("v");
+  if (value.set.has("redonda") || value.set.has("redondo")) values.push("round");
+  if (value.set.has("quadrada") || value.set.has("quadrado")) values.push("square");
+  if (value.set.has("alta") || value.set.has("alto")) values.push("high");
+  if (value.set.has("canoa")) values.push("boat");
+  if (value.set.has("polo")) values.push("polo");
+  return values;
 }
 
 function centralFacts(profile: ApparelOpportunityProfile): { facts: CentralFact[]; invalid: boolean } {
@@ -283,10 +291,9 @@ function centralFacts(profile: ApparelOpportunityProfile): { facts: CentralFact[
   for (const entry of catalogValues) {
     const value = tokenize(entry.value);
     for (const axis of axes) {
-      const kind = axisValue(axis, value);
-      if (!kind) continue;
       const values = catalogByAxis.get(axis) ?? new Set<string>();
-      values.add(kind);
+      for (const kind of axisValues(axis, value)) values.add(kind);
+      if (values.size === 0) continue;
       catalogByAxis.set(axis, values);
     }
     if (entry.exactFallback && value.text) exact.push({ axis: "exact", value: value.text });
@@ -295,10 +302,10 @@ function centralFacts(profile: ApparelOpportunityProfile): { facts: CentralFact[
     if (feature.source !== "photo_observation" || feature.key === "pocket" || feature.key === "silhouette") continue;
     const value = tokenize(feature.value);
     if (feature.key === "waist" || feature.key === "length" || feature.key === "neckline") {
-      const kind = axisValue(feature.key, value);
-      if (kind) {
+      const kinds = axisValues(feature.key, value);
+      if (kinds.length > 0) {
         const values = photoByAxis.get(feature.key) ?? new Set<string>();
-        values.add(kind);
+        for (const kind of kinds) values.add(kind);
         photoByAxis.set(feature.key, values);
       } else if (value.text) exact.push({ axis: "exact", value: value.text });
     } else if (value.text) {
@@ -395,9 +402,10 @@ export function classifyComparable(
   }
 
   if (expectedPocket.polarity) {
-    const actualPocket = pocketPolarity(title);
-    if (!actualPocket) return assessment(null, "ambiguous_differentiator");
-    if (actualPocket !== expectedPocket.polarity) return assessment(false, "conflicting_differentiator");
+    const actualPocket = pocketPolarities(title);
+    if (actualPocket.length === 0) return assessment(null, "ambiguous_differentiator");
+    if (actualPocket.length > 1) return assessment(null, "conflicting_differentiator");
+    if (actualPocket[0] !== expectedPocket.polarity) return assessment(false, "conflicting_differentiator");
   }
   if (expectedSilhouette.kind) {
     const actualKinds = silhouetteKinds(title);
@@ -410,9 +418,10 @@ export function classifyComparable(
       if (!containsPhrase(title, fact.value)) return assessment(null, "ambiguous_differentiator");
       continue;
     }
-    const actual = axisValue(fact.axis, title);
-    if (!actual) return assessment(null, "ambiguous_differentiator");
-    if (actual !== fact.value) return assessment(false, "conflicting_differentiator");
+    const actual = axisValues(fact.axis, title);
+    if (actual.length === 0) return assessment(null, "ambiguous_differentiator");
+    if (actual.length > 1) return assessment(null, "conflicting_differentiator");
+    if (actual[0] !== fact.value) return assessment(false, "conflicting_differentiator");
   }
 
   return assessment(true, "matching_garment");
