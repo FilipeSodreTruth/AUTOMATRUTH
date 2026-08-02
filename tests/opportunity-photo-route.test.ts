@@ -8,6 +8,7 @@ import sharp from "sharp";
 
 const {
   sourcingBatchFindFirst,
+  sourcingBatchTxFindFirst,
   sourcingItemFindFirst,
   sourcingItemUpdate,
   sourcingItemUpdateMany,
@@ -15,6 +16,9 @@ const {
   sourcingEvidenceFindFirst,
   sourcingEvidenceFindUnique,
   sourcingEvidenceUpsert,
+  sourcingEvidenceUpdateMany,
+  sourcingResearchQueryDeleteMany,
+  sourcingComparableUpdateMany,
   transaction,
   downloadPrivateObject,
   streamPrivateObject,
@@ -23,6 +27,7 @@ const {
   getPrivatePdfPageSize
 } = vi.hoisted(() => {
   const sourcingBatchFindFirst = vi.fn();
+  const sourcingBatchTxFindFirst = vi.fn();
   const sourcingItemFindFirst = vi.fn();
   const sourcingItemUpdate = vi.fn();
   const sourcingItemUpdateMany = vi.fn();
@@ -30,6 +35,9 @@ const {
   const sourcingEvidenceFindFirst = vi.fn();
   const sourcingEvidenceFindUnique = vi.fn();
   const sourcingEvidenceUpsert = vi.fn();
+  const sourcingEvidenceUpdateMany = vi.fn();
+  const sourcingResearchQueryDeleteMany = vi.fn();
+  const sourcingComparableUpdateMany = vi.fn();
   const transaction = vi.fn(async (operation: (client: unknown) => Promise<unknown>) =>
     operation({
       sourcingItem: {
@@ -37,11 +45,15 @@ const {
         updateMany: sourcingItemUpdateMany,
         findUnique: sourcingItemFindUnique
       },
-      sourcingEvidence: { findUnique: sourcingEvidenceFindUnique, upsert: sourcingEvidenceUpsert }
+      sourcingBatch: { findFirst: sourcingBatchTxFindFirst },
+      sourcingEvidence: { findUnique: sourcingEvidenceFindUnique, upsert: sourcingEvidenceUpsert, updateMany: sourcingEvidenceUpdateMany },
+      sourcingResearchQuery: { deleteMany: sourcingResearchQueryDeleteMany },
+      sourcingComparable: { updateMany: sourcingComparableUpdateMany }
     })
   );
   return {
     sourcingBatchFindFirst,
+    sourcingBatchTxFindFirst,
     sourcingItemFindFirst,
     sourcingItemUpdate,
     sourcingItemUpdateMany,
@@ -49,6 +61,9 @@ const {
     sourcingEvidenceFindFirst,
     sourcingEvidenceFindUnique,
     sourcingEvidenceUpsert,
+    sourcingEvidenceUpdateMany,
+    sourcingResearchQueryDeleteMany,
+    sourcingComparableUpdateMany,
     transaction,
     downloadPrivateObject: vi.fn(),
     streamPrivateObject: vi.fn(),
@@ -64,7 +79,7 @@ vi.mock("@/lib/prisma", () => ({
   prisma: {
     sourcingBatch: { findFirst: sourcingBatchFindFirst },
     sourcingItem: { findFirst: sourcingItemFindFirst },
-    sourcingEvidence: { findFirst: sourcingEvidenceFindFirst },
+    sourcingEvidence: { findFirst: sourcingEvidenceFindFirst, findUnique: sourcingEvidenceFindUnique },
     $transaction: transaction
   }
 }));
@@ -92,7 +107,8 @@ const batch = {
   userId: admin.id,
   studyType: "catalog_opportunity",
   sourcePdfUrl: "opportunities/project-1/batch-1/source.pdf",
-  sourceFileName: "catalogo\r\nX-Evil: yes.csv"
+  sourceFileName: "catalogo\r\nX-Evil: yes.csv",
+  status: "review"
 };
 const item = {
   id: "item-1",
@@ -214,6 +230,7 @@ beforeEach(() => {
   vi.mocked(isAdmin).mockImplementation((user) => user?.role === "admin");
   vi.mocked(getCurrentProject).mockResolvedValue(project as never);
   sourcingBatchFindFirst.mockResolvedValue(batch);
+  sourcingBatchTxFindFirst.mockResolvedValue({ id: batch.id, status: "review" });
   sourcingItemFindFirst.mockResolvedValue(item);
   sourcingEvidenceFindFirst.mockResolvedValue({ id: "evidence-1", contentHash: "a".repeat(64) });
   sourcingEvidenceFindUnique.mockResolvedValue(null);
@@ -228,6 +245,9 @@ beforeEach(() => {
   uploadPrivateObject.mockImplementation(async (_bucket: string, path: string) => ({ path }));
   sourcingItemUpdate.mockResolvedValue({ ...item, photoStatus: "confirmed", researchLeaseGeneration: 1 });
   sourcingEvidenceUpsert.mockResolvedValue({ id: "evidence-1" });
+  sourcingEvidenceUpdateMany.mockResolvedValue({ count: 4 });
+  sourcingResearchQueryDeleteMany.mockResolvedValue({ count: 3 });
+  sourcingComparableUpdateMany.mockResolvedValue({ count: 12 });
   getPrivatePdfPageSize.mockResolvedValue({ width: 400, height: 300 });
 });
 
@@ -294,6 +314,30 @@ describe("GET /api/opportunities/studies/:id/source-pdf", () => {
 });
 
 describe("POST /api/opportunities/items/:id/photo", () => {
+  it("revalida completed dentro da tx quando o status muda após a leitura externa e compensa upload novo", async () => {
+    sourcingBatchTxFindFirst.mockResolvedValueOnce({ id: batch.id, status: "completed" });
+
+    const response = await confirmPhoto(photoRequest(), ctx(item.id));
+
+    expect(response.status).toBe(409);
+    expect(sourcingItemUpdate).not.toHaveBeenCalled();
+    expect(sourcingEvidenceUpsert).not.toHaveBeenCalled();
+    expect(deleteObject).toHaveBeenCalledWith(
+      expect.stringMatching(/^opportunities\/project-1\/batch-1\/items\/item-1\/evidence\/[a-f0-9]{64}\.png$/),
+      "opportunity-catalogs"
+    );
+  });
+
+  it("recusa completed no preflight antes de ler PDF ou escrever storage", async () => {
+    sourcingItemFindFirst.mockResolvedValueOnce({ ...item, batch: { ...batch, status: "completed" } });
+
+    const response = await confirmPhoto(photoRequest(), ctx(item.id));
+
+    expect(response.status).toBe(409);
+    expect(getPrivatePdfPageSize).not.toHaveBeenCalled();
+    expect(uploadPrivateObject).not.toHaveBeenCalled();
+    expect(transaction).not.toHaveBeenCalled();
+  });
   it("nao confirma foto de item fora do projeto", async () => {
     sourcingItemFindFirst.mockResolvedValueOnce(null);
 
@@ -441,9 +485,9 @@ describe("POST /api/opportunities/items/:id/photo", () => {
     });
     const evidence = sourcingEvidenceUpsert.mock.calls[0][0];
     const contentHash = evidence.where.batchId_evidenceKey_contentHash.contentHash;
-    expect(sourcingItemUpdate).toHaveBeenCalledWith({
-      where: { id: item.id },
-      data: {
+    expect(sourcingItemUpdateMany).toHaveBeenCalledWith({
+      where: { id: item.id, batchId: item.batchId, currentPhotoEvidenceHash: null },
+      data: expect.objectContaining({
         photoUrl: "/api/opportunities/items/item-1/photo",
         photoStatus: "confirmed",
         currentPhotoEvidenceHash: contentHash,
@@ -451,9 +495,11 @@ describe("POST /api/opportunities/items/:id/photo", () => {
         researchLeaseStartedAt: null,
         researchPrerequisiteHash: null,
         researchStatus: "pending",
-        researchError: null
-      },
-      select: { researchLeaseGeneration: true }
+        researchError: null,
+        profileJson: null,
+        categoryId: null,
+        categoryStatus: null
+      })
     });
     const immutableStoragePath = `opportunities/project-1/batch-1/items/item-1/evidence/${contentHash}.png`;
     expect(uploadPrivateObject).toHaveBeenNthCalledWith(
@@ -526,7 +572,7 @@ describe("POST /api/opportunities/items/:id/photo", () => {
     const response = await confirmPhoto(photoRequest(), ctx(item.id));
 
     expect(response.status).toBe(200);
-    expect(sourcingItemUpdate).toHaveBeenCalledWith(expect.objectContaining({
+    expect(sourcingItemUpdateMany).toHaveBeenCalledWith(expect.objectContaining({
       data: expect.objectContaining({
         currentPhotoEvidenceHash: historicalHash,
         researchLeaseGeneration: { increment: 1 },
@@ -538,6 +584,36 @@ describe("POST /api/opportunities/items/:id/photo", () => {
         source: "catalog_activation",
         evidenceKey: `catalog-photo-activation:${item.id}`
       })
+    }));
+  });
+
+  it("substituir recorte invalida perfil, categoria, pesquisa e decisões sem apagar comparáveis", async () => {
+    const response = await confirmPhoto(photoRequest(), ctx(item.id));
+
+    expect(response.status).toBe(200);
+    expect(sourcingItemUpdateMany).toHaveBeenCalledWith({
+      where: { id: item.id, batchId: item.batchId, currentPhotoEvidenceHash: null },
+      data: expect.objectContaining({
+        photoStatus: "confirmed",
+        currentPhotoEvidenceHash: expect.stringMatching(/^[a-f0-9]{64}$/),
+        profileJson: null,
+        categoryId: null,
+        categoryStatus: null,
+        analysis: null,
+        demandLevel: null,
+        competitionLevel: null,
+        priceEvidenceJson: null,
+        evidenceConfidence: null,
+        conclusion: null,
+        conclusionReasons: null,
+        score: null,
+        researchLeaseGeneration: { increment: 1 }
+      })
+    });
+    expect(sourcingResearchQueryDeleteMany).toHaveBeenCalledWith({ where: { itemId: item.id } });
+    expect(sourcingComparableUpdateMany).toHaveBeenCalledWith(expect.objectContaining({
+      where: { itemId: item.id },
+      data: expect.objectContaining({ included: null, reviewedAt: null })
     }));
   });
 
@@ -590,7 +666,7 @@ describe("POST /api/opportunities/items/:id/photo", () => {
 
       expect(response.status).toBe(200);
       expect(transaction).toHaveBeenCalledTimes(1);
-      expect(sourcingItemUpdate).toHaveBeenCalledWith(expect.objectContaining({
+      expect(sourcingItemUpdateMany).toHaveBeenCalledWith(expect.objectContaining({
         data: expect.objectContaining({
           researchLeaseGeneration: { increment: 1 },
           researchLeaseStartedAt: null,
@@ -610,12 +686,15 @@ describe("POST /api/opportunities/items/:id/photo", () => {
     transaction
       .mockRejectedValueOnce(new Error("database offline"))
       .mockImplementationOnce(async (operation: (client: unknown) => Promise<unknown>) => operation({
+        sourcingBatch: { findFirst: sourcingBatchTxFindFirst },
         sourcingItem: {
           update: sourcingItemUpdate,
           updateMany: sourcingItemUpdateMany,
           findUnique: sourcingItemFindUnique
         },
-        sourcingEvidence: { findUnique: sourcingEvidenceFindUnique, upsert: sourcingEvidenceUpsert }
+        sourcingEvidence: { findUnique: sourcingEvidenceFindUnique, upsert: sourcingEvidenceUpsert, updateMany: sourcingEvidenceUpdateMany },
+        sourcingResearchQuery: { deleteMany: sourcingResearchQueryDeleteMany },
+        sourcingComparable: { updateMany: sourcingComparableUpdateMany }
       }));
 
     const responses = await Promise.all([
@@ -642,22 +721,26 @@ describe("POST /api/opportunities/items/:id/photo", () => {
       await previous;
       try {
         return await operation({
+          sourcingBatch: { findFirst: sourcingBatchTxFindFirst },
           sourcingItem: {
-            updateMany: sourcingItemUpdateMany,
-            findUnique: vi.fn(async () => ({
-              id: item.id, batchId: item.batchId, currentPhotoEvidenceHash
-            })),
-            update: vi.fn(async (args) => {
-              await sourcingItemUpdate(args);
-              if (args.data.currentPhotoEvidenceHash) currentPhotoEvidenceHash = args.data.currentPhotoEvidenceHash;
+            updateMany: vi.fn(async (args) => {
+              await sourcingItemUpdateMany(args);
+              if (args.where.currentPhotoEvidenceHash !== currentPhotoEvidenceHash) return { count: 0 };
+              currentPhotoEvidenceHash = args.data.currentPhotoEvidenceHash;
               if (args.data.researchLeaseGeneration?.increment === 1) researchLeaseGeneration += 1;
-              return { researchLeaseGeneration };
-            })
+              return { count: 1 };
+            }),
+            findUnique: vi.fn(async () => ({
+              id: item.id, batchId: item.batchId, currentPhotoEvidenceHash, researchLeaseGeneration
+            }))
           },
           sourcingEvidence: {
             findUnique: sourcingEvidenceFindUnique,
-            upsert: sourcingEvidenceUpsert
-          }
+            upsert: sourcingEvidenceUpsert,
+            updateMany: sourcingEvidenceUpdateMany
+          },
+          sourcingResearchQuery: { deleteMany: sourcingResearchQueryDeleteMany },
+          sourcingComparable: { updateMany: sourcingComparableUpdateMany }
         });
       } finally {
         release();
@@ -692,18 +775,22 @@ describe("POST /api/opportunities/items/:id/photo", () => {
       await previous;
       try {
         return await operation({
+          sourcingBatch: { findFirst: sourcingBatchTxFindFirst },
           sourcingItem: {
-            updateMany: sourcingItemUpdateMany,
-            findUnique: vi.fn(async () => ({
-              id: item.id, batchId: item.batchId, currentPhotoEvidenceHash
-            })),
-            update: vi.fn(async (args) => {
+            updateMany: vi.fn(async (args) => {
+              await sourcingItemUpdateMany(args);
+              if (args.where.currentPhotoEvidenceHash !== currentPhotoEvidenceHash) return { count: 0 };
               currentPhotoEvidenceHash = args.data.currentPhotoEvidenceHash;
-              researchLeaseGeneration += 1;
-              return { researchLeaseGeneration };
-            })
+              if (args.data.researchLeaseGeneration?.increment === 1) researchLeaseGeneration += 1;
+              return { count: 1 };
+            }),
+            findUnique: vi.fn(async () => ({
+              id: item.id, batchId: item.batchId, currentPhotoEvidenceHash, researchLeaseGeneration
+            }))
           },
-          sourcingEvidence: { upsert: sourcingEvidenceUpsert }
+          sourcingEvidence: { upsert: sourcingEvidenceUpsert, updateMany: sourcingEvidenceUpdateMany },
+          sourcingResearchQuery: { deleteMany: sourcingResearchQueryDeleteMany },
+          sourcingComparable: { updateMany: sourcingComparableUpdateMany }
         });
       } finally {
         release();

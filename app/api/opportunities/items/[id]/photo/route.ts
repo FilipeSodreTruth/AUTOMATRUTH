@@ -4,9 +4,11 @@ import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getCurrentProject } from "@/lib/project-context";
 import { getPrivatePdfPageSize } from "@/lib/opportunities/pdf-page";
+import { invalidateOpportunityDependents } from "@/lib/opportunities/invalidate-dependent-state";
 import { getSessionUser, isAdmin } from "@/lib/session";
 import {
   OPPORTUNITY_STORAGE_BUCKET,
+  deleteObject,
   streamPrivateObject,
   uploadPrivateObject
 } from "@/lib/supabase-storage";
@@ -241,6 +243,9 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
   if (loaded.error) return loaded.error;
   const item = loaded.item!;
   const project = loaded.project!;
+  if (item.batch.status === "completed") {
+    return jsonError("O estudo concluido precisa ser reaberto antes de alterar o recorte.", 409);
+  }
 
   const rawContentLength = request.headers.get("content-length");
   if (rawContentLength !== null) {
@@ -336,6 +341,17 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
     contentType: "image/png"
   });
 
+  const priorEvidence = await prisma.sourcingEvidence.findUnique({
+    where: {
+      batchId_evidenceKey_contentHash: {
+        batchId: item.batchId,
+        evidenceKey: `catalog-photo:${item.id}`,
+        contentHash
+      }
+    },
+    select: { id: true }
+  });
+
   try {
     await uploadPrivateObject(OPPORTUNITY_STORAGE_BUCKET, immutableStoragePath, storedBytes, "image/png");
   } catch {
@@ -344,14 +360,20 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
 
   try {
     const activation = await prisma.$transaction(async (tx) => {
-      const locked = await tx.sourcingItem.updateMany({
-        where: { id: item.id, batchId: item.batchId },
-        data: { researchLeaseGeneration: { increment: 0 } }
+      const mutableBatch = await tx.sourcingBatch.findFirst({
+        where: {
+          id: item.batchId,
+          projectId: project.id,
+          userId: item.batch.userId,
+          studyType: "catalog_opportunity"
+        },
+        select: { id: true, status: true }
       });
-      if (locked.count !== 1) return { state: "conflict" as const };
+      if (!mutableBatch) return { state: "conflict" as const };
+      if (mutableBatch.status === "completed") return { state: "completed" as const };
       const current = await tx.sourcingItem.findUnique({
         where: { id: item.id },
-        select: { batchId: true, currentPhotoEvidenceHash: true }
+        select: { batchId: true, currentPhotoEvidenceHash: true, researchLeaseGeneration: true }
       });
       if (!current || current.batchId !== item.batchId) return { state: "conflict" as const };
       if (current.currentPhotoEvidenceHash === contentHash) return { state: "idempotent" as const };
@@ -376,26 +398,27 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
           capturedAt: new Date()
         }
       });
-      const activated = await tx.sourcingItem.update({
-        where: { id: item.id },
+      const activatedAt = new Date();
+      const activated = await invalidateOpportunityDependents(tx, {
+        itemId: item.id,
+        batchId: item.batchId,
+        expected: { currentPhotoEvidenceHash: current.currentPhotoEvidenceHash },
         data: {
           photoUrl,
           photoStatus: "confirmed",
           currentPhotoEvidenceHash: contentHash,
-          researchLeaseGeneration: { increment: 1 },
-          researchLeaseStartedAt: null,
-          researchPrerequisiteHash: null,
-          researchStatus: "pending",
-          researchError: null
+          profileJson: null,
+          categoryId: null,
+          categoryStatus: null
         },
-        select: { researchLeaseGeneration: true }
+        at: activatedAt
       });
-      const activatedAt = new Date();
+      if (!activated) return { state: "conflict" as const };
       const activationPayload = JSON.stringify({
         itemId: item.id,
         previousPhotoEvidenceHash: current.currentPhotoEvidenceHash,
         currentPhotoEvidenceHash: contentHash,
-        researchLeaseGeneration: activated.researchLeaseGeneration,
+        researchLeaseGeneration: current.researchLeaseGeneration + 1,
         activatedAt: activatedAt.toISOString()
       });
       const activationHash = createHash("sha256").update(activationPayload).digest("hex");
@@ -420,7 +443,28 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
         }
       });
       return { state: "activated" as const };
-    });
+    }, { isolationLevel: "Serializable" });
+    if (activation.state === "completed") {
+      if (!priorEvidence) {
+        try {
+          const adopted = await prisma.sourcingEvidence.findUnique({
+            where: {
+              batchId_evidenceKey_contentHash: {
+                batchId: item.batchId,
+                evidenceKey: `catalog-photo:${item.id}`,
+                contentHash
+              }
+            },
+            select: { id: true }
+          });
+          if (!adopted) await deleteObject(immutableStoragePath, OPPORTUNITY_STORAGE_BUCKET);
+        } catch (error) {
+          console.error("Falha ao compensar recorte rejeitado por estudo concluido.", error);
+          return jsonError("O estudo foi concluido e o recorte rejeitado nao pôde ser compensado.", 500);
+        }
+      }
+      return jsonError("O estudo foi concluido durante a confirmacao; reabra-o antes de alterar o recorte.", 409);
+    }
     if (activation.state === "conflict") return jsonError("O item mudou durante a confirmacao do recorte.", 409);
   } catch {
     return jsonError("Falha ao confirmar o recorte.", 500);

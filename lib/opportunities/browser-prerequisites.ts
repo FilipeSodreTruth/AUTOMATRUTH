@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import type { Prisma } from "@prisma/client";
+import { prisma } from "@/lib/prisma";
 
 const CONTENT_HASH = /^[a-f0-9]{64}$/;
 
@@ -86,6 +87,25 @@ export function verifyOpportunityBrowserPrerequisites(
   } catch {
     return null;
   }
+}
+
+export async function loadOpportunityProfileConfirmationHash(
+  item: Omit<PrerequisiteRecord, "evidences">,
+  database: Pick<typeof prisma, "sourcingEvidence"> = prisma
+): Promise<string | null> {
+  const evidences = await database.sourcingEvidence.findMany({
+    where: {
+      batchId: item.batchId,
+      itemId: item.id,
+      OR: [
+        { source: "catalog", evidenceKey: `catalog-photo:${item.id}` },
+        { evidenceKey: `profile-confirmation:${item.id}` }
+      ]
+    },
+    orderBy: [{ capturedAt: "desc" }, { id: "desc" }],
+    select: { source: true, evidenceKey: true, contentHash: true, rawPayload: true }
+  });
+  return verifyOpportunityBrowserPrerequisites({ ...item, evidences })?.profileConfirmationHash ?? null;
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {

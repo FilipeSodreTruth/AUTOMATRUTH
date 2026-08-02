@@ -609,7 +609,8 @@ export function createPrismaRunItemRepository(database: typeof prisma): RunItemR
           batch: {
             projectId: input.projectId,
             userId: input.userId,
-            studyType: "catalog_opportunity"
+            studyType: "catalog_opportunity",
+            status: { not: "completed" }
           },
           OR: [
             { researchStatus: null },
@@ -653,6 +654,7 @@ export function createPrismaRunItemRepository(database: typeof prisma): RunItemR
       const fenced = await tx.sourcingItem.updateMany({
         where: {
           id: input.itemId,
+          batch: { status: { not: "completed" } },
           researchStatus: "running",
           researchLeaseGeneration: current.researchLeaseGeneration,
           researchLeaseStartedAt: input.at
@@ -661,13 +663,14 @@ export function createPrismaRunItemRepository(database: typeof prisma): RunItemR
       });
       if (fenced.count !== 1) throw new PrerequisiteChanged();
       await tx.sourcingBatch.updateMany({
-        where: { id: input.batchId, snapshotStartedAt: null },
+        where: { id: input.batchId, status: { not: "completed" }, snapshotStartedAt: null },
         data: { snapshotStartedAt: input.at }
       });
-      await tx.sourcingBatch.update({
-        where: { id: input.batchId },
+      const activatedBatch = await tx.sourcingBatch.updateMany({
+        where: { id: input.batchId, status: { not: "completed" } },
         data: { status: "analyzing", snapshotCompletedAt: null }
       });
+      if (activatedBatch.count !== 1) throw new PrerequisiteChanged();
       const batch = await tx.sourcingBatch.findUnique({
         where: { id: input.batchId }, select: { snapshotStartedAt: true }
       });
@@ -699,6 +702,7 @@ export function createPrismaRunItemRepository(database: typeof prisma): RunItemR
       const renewed = await tx.sourcingItem.updateMany({
         where: {
           id: input.snapshot.item.id,
+          batch: { status: { not: "completed" } },
           researchStatus: "running",
           researchLeaseGeneration: input.snapshot.leaseGeneration,
           researchLeaseStartedAt: input.snapshot.leaseToken,
@@ -728,6 +732,7 @@ export function createPrismaRunItemRepository(database: typeof prisma): RunItemR
       const fenced = await tx.sourcingItem.updateMany({
         where: {
           id: input.snapshot.item.id,
+          batch: { status: { not: "completed" } },
           researchStatus: "running",
           researchLeaseGeneration: input.snapshot.leaseGeneration,
           researchLeaseStartedAt: input.snapshot.leaseToken,
@@ -767,6 +772,7 @@ export function createPrismaRunItemRepository(database: typeof prisma): RunItemR
       const fenced = await tx.sourcingItem.updateMany({
         where: {
           id: input.snapshot.item.id,
+          batch: { status: { not: "completed" } },
           researchStatus: "running",
           researchLeaseGeneration: input.snapshot.leaseGeneration,
           researchLeaseStartedAt: input.snapshot.leaseToken,
@@ -798,6 +804,7 @@ export function createPrismaRunItemRepository(database: typeof prisma): RunItemR
         where: {
           id: input.snapshot.item.id,
           batchId: input.snapshot.item.batchId,
+          batch: { status: { not: "completed" } },
           researchStatus: "running",
           researchLeaseGeneration: input.snapshot.leaseGeneration,
           researchLeaseStartedAt: input.snapshot.leaseToken,
@@ -851,6 +858,7 @@ export function createPrismaRunItemRepository(database: typeof prisma): RunItemR
       const fenced = await tx.sourcingItem.updateMany({
         where: {
           id: input.snapshot.item.id,
+          batch: { status: { not: "completed" } },
           researchStatus: "running",
           researchLeaseGeneration: input.snapshot.leaseGeneration,
           researchLeaseStartedAt: input.snapshot.leaseToken,

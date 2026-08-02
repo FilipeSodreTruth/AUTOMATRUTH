@@ -5,6 +5,9 @@ const {
   itemFindFirst,
   itemFindUnique,
   itemUpdate,
+  itemUpdateMany,
+  batchFindFirst,
+  batchStatusFindFirst,
   evidenceFindFirst,
   txEvidenceFindFirst,
   evidenceFindUnique,
@@ -12,28 +15,40 @@ const {
   queryFindMany,
   queryDeleteMany,
   queryCreateMany,
+  comparableUpdateMany,
+  evidenceUpdateMany,
   transaction,
   downloadPrivateObject
 } = vi.hoisted(() => {
   const itemFindUnique = vi.fn();
   const itemUpdate = vi.fn();
+  const itemUpdateMany = vi.fn();
+  const batchFindFirst = vi.fn();
+  const batchStatusFindFirst = vi.fn();
   const txEvidenceFindFirst = vi.fn();
   const evidenceFindUnique = vi.fn();
   const evidenceUpsert = vi.fn();
   const queryFindMany = vi.fn();
   const queryDeleteMany = vi.fn();
   const queryCreateMany = vi.fn();
+  const comparableUpdateMany = vi.fn();
+  const evidenceUpdateMany = vi.fn();
   const transaction = vi.fn(async (operation: (client: unknown) => Promise<unknown>, _options?: unknown) =>
     operation({
-      sourcingItem: { findUnique: itemFindUnique, update: itemUpdate },
-      sourcingEvidence: { findFirst: txEvidenceFindFirst, findUnique: evidenceFindUnique, upsert: evidenceUpsert },
-      sourcingResearchQuery: { findMany: queryFindMany, deleteMany: queryDeleteMany, createMany: queryCreateMany }
+      sourcingItem: { findUnique: itemFindUnique, update: itemUpdate, updateMany: itemUpdateMany },
+      sourcingBatch: { findFirst: batchFindFirst },
+      sourcingEvidence: { findFirst: txEvidenceFindFirst, findUnique: evidenceFindUnique, upsert: evidenceUpsert, updateMany: evidenceUpdateMany },
+      sourcingResearchQuery: { findMany: queryFindMany, deleteMany: queryDeleteMany, createMany: queryCreateMany },
+      sourcingComparable: { updateMany: comparableUpdateMany }
     })
   );
   return {
     itemFindFirst: vi.fn(),
     itemFindUnique,
     itemUpdate,
+    itemUpdateMany,
+    batchFindFirst,
+    batchStatusFindFirst,
     evidenceFindFirst: vi.fn(),
     txEvidenceFindFirst,
     evidenceFindUnique,
@@ -41,6 +56,8 @@ const {
     queryFindMany,
     queryDeleteMany,
     queryCreateMany,
+    comparableUpdateMany,
+    evidenceUpdateMany,
     transaction,
     downloadPrivateObject: vi.fn()
   };
@@ -51,6 +68,7 @@ vi.mock("@/lib/project-context", () => ({ getCurrentProject: vi.fn() }));
 vi.mock("@/lib/prisma", () => ({
   prisma: {
     sourcingItem: { findFirst: itemFindFirst },
+    sourcingBatch: { findFirst: batchStatusFindFirst },
     sourcingEvidence: { findFirst: evidenceFindFirst },
     $transaction: transaction
   }
@@ -79,7 +97,8 @@ const batch = {
   id: "batch-1",
   projectId: project.id,
   userId: admin.id,
-  studyType: "catalog_opportunity"
+  studyType: "catalog_opportunity",
+  status: "review"
 };
 const item = {
   id: "item-1",
@@ -120,6 +139,8 @@ beforeEach(() => {
   vi.mocked(isAdmin).mockImplementation((user) => user?.role === "admin");
   vi.mocked(getCurrentProject).mockResolvedValue(project as never);
   itemFindFirst.mockResolvedValue(item);
+  batchFindFirst.mockResolvedValue({ id: batch.id, status: "review" });
+  batchStatusFindFirst.mockResolvedValue({ id: batch.id, status: "review" });
   itemFindUnique.mockResolvedValue({
     id: item.id,
     batchId: item.batchId,
@@ -132,9 +153,12 @@ beforeEach(() => {
   evidenceFindUnique.mockResolvedValue(null);
   evidenceUpsert.mockResolvedValue({ id: "profile-evidence-1" });
   itemUpdate.mockResolvedValue(item);
+  itemUpdateMany.mockResolvedValue({ count: 1 });
   queryDeleteMany.mockResolvedValue({ count: 0 });
   queryCreateMany.mockResolvedValue({ count: 4 });
   queryFindMany.mockResolvedValue([]);
+  comparableUpdateMany.mockResolvedValue({ count: 2 });
+  evidenceUpdateMany.mockResolvedValue({ count: 4 });
   downloadPrivateObject.mockResolvedValue({ bytes: pngBytes, contentType: "image/png" });
   vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({
     choices: [{ message: { content: JSON.stringify([
@@ -298,6 +322,40 @@ describe("apparel opportunity profile", () => {
   });
 });
 
+describe("imutabilidade do perfil após conclusão", () => {
+  it("recusa sugestão completed antes de storage e provedor visual", async () => {
+    itemFindFirst.mockResolvedValueOnce({ ...item, batch: { ...batch, status: "completed" } });
+
+    const response = await POST(profileRequest({ action: "suggest" }), context());
+
+    expect(response.status).toBe(409);
+    expect(downloadPrivateObject).not.toHaveBeenCalled();
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
+  it("revalida status após outer read e evita storage/provedor quando completed vence o preflight", async () => {
+    batchStatusFindFirst.mockResolvedValueOnce({ id: batch.id, status: "completed" });
+
+    const response = await POST(profileRequest({ action: "suggest" }), context());
+
+    expect(response.status).toBe(409);
+    expect(downloadPrivateObject).not.toHaveBeenCalled();
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
+  it("revalida completed dentro da mesma tx da confirmação após outer read review", async () => {
+    const confirmed = mergeProfile(buildCatalogProfile(item), []);
+    batchFindFirst.mockResolvedValueOnce({ id: batch.id, status: "completed" });
+
+    const response = await POST(profileRequest({ action: "confirm", profile: confirmed }), context());
+
+    expect(response.status).toBe(409);
+    expect(itemUpdate).not.toHaveBeenCalled();
+    expect(queryDeleteMany).not.toHaveBeenCalled();
+    expect(evidenceUpsert).not.toHaveBeenCalled();
+  });
+});
+
 describe("POST /api/opportunities/items/:id/profile", () => {
   it("exige admin, projeto atual e item pertencente ao lote de oportunidades", async () => {
     vi.mocked(getSessionUser).mockResolvedValueOnce(null);
@@ -378,16 +436,18 @@ describe("POST /api/opportunities/items/:id/profile", () => {
     expect(response.status, JSON.stringify(await response.clone().json())).toBe(200);
     expect(transaction).toHaveBeenCalledTimes(1);
     expect(transaction.mock.calls[0][1]).toEqual({ isolationLevel: "Serializable" });
-    expect(itemUpdate).toHaveBeenCalledWith({
-      where: { id: item.id },
-      data: {
+    expect(itemUpdateMany).toHaveBeenCalledWith({
+      where: { id: item.id, batchId: item.batchId },
+      data: expect.objectContaining({
         profileJson: JSON.stringify(confirmed),
         researchLeaseGeneration: { increment: 1 },
         researchLeaseStartedAt: null,
         researchPrerequisiteHash: null,
         researchStatus: "pending",
-        researchError: null
-      }
+        researchError: null,
+        conclusion: null,
+        score: null
+      })
     });
     expect(queryDeleteMany).toHaveBeenCalledWith({ where: { itemId: item.id } });
     expect(queryCreateMany).toHaveBeenCalledWith({
@@ -417,6 +477,40 @@ describe("POST /api/opportunities/items/:id/profile", () => {
         capturedAt: expect.any(Date)
       }),
       update: {}
+    }));
+  });
+
+  it("mudança de perfil invalida pesquisa, decisões e revisões de comparáveis na mesma tx", async () => {
+    const confirmed = mergeProfile(buildCatalogProfile(item), []);
+
+    const response = await POST(profileRequest({ action: "confirm", profile: confirmed }), context());
+
+    expect(response.status).toBe(200);
+    expect(itemUpdateMany).toHaveBeenCalledWith({
+      where: { id: item.id, batchId: item.batchId },
+      data: expect.objectContaining({
+        profileJson: JSON.stringify(confirmed),
+        categoryId: null,
+        categoryStatus: null,
+        researchStatus: "pending",
+        researchLeaseGeneration: { increment: 1 },
+        analysis: null,
+        demandLevel: null,
+        competitionLevel: null,
+        priceEvidenceJson: null,
+        evidenceConfidence: null,
+        conclusion: null,
+        conclusionReasons: null,
+        score: null,
+        analyzedAt: null
+      })
+    });
+    expect(comparableUpdateMany).toHaveBeenCalledWith(expect.objectContaining({
+      where: { itemId: item.id },
+      data: expect.objectContaining({ included: null, reviewedAt: null, reviewedByEmail: null })
+    }));
+    expect(evidenceUpdateMany).toHaveBeenCalledWith(expect.objectContaining({
+      where: expect.objectContaining({ itemId: item.id, staleAt: null })
     }));
   });
 

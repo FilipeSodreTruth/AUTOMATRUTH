@@ -37,6 +37,7 @@ type CompletionEvidence = {
   evidenceKey: string;
   contentHash: string;
   rawPayload: string | null;
+  staleAt: Date | null;
 };
 
 type CompletionComparable = {
@@ -70,6 +71,7 @@ export type CompletionItemRecord = {
   photoStatus: string | null;
   currentPhotoEvidenceHash: string | null;
   profileJson: string | null;
+  categoryId: string | null;
   categoryStatus: string | null;
   researchStatus: string | null;
   researchPrerequisiteHash: string | null;
@@ -291,6 +293,25 @@ function queryConsistency(item: CompletionItemRecord): OpportunityEvaluationInpu
   return "mixed";
 }
 
+function hasAuditedCategoryConfirmation(item: CompletionItemRecord): boolean {
+  if (item.categoryStatus !== "confirmed") return true;
+  if (!item.categoryId || !/^MLB\d+$/.test(item.categoryId)) return false;
+  return item.evidences.some((evidence) => {
+    if (evidence.staleAt !== null) return false;
+    if (evidence.evidenceKey !== `category-confirmation:${item.id}` &&
+      evidence.evidenceKey !== `category-correction:${item.id}`) return false;
+    try {
+      const parsed: unknown = JSON.parse(evidence.rawPayload ?? "null");
+      if (!isRecord(parsed)) return false;
+      return parsed.categoryId === item.categoryId &&
+        typeof parsed.reviewedByEmail === "string" && parsed.reviewedByEmail.trim().length > 0 &&
+        typeof parsed.reviewedAt === "string" && Number.isFinite(new Date(parsed.reviewedAt).getTime());
+    } catch {
+      return false;
+    }
+  });
+}
+
 export function deriveOpportunityDecisionForCompletion(item: CompletionItemRecord): DerivedDecisionResult {
   if (item.researchStatus !== "review") {
     return { ok: false, code: "prerequisite_incomplete", issue: `${item.sourceCode ?? item.id}: pesquisa fora de revisão.` };
@@ -298,6 +319,9 @@ export function deriveOpportunityDecisionForCompletion(item: CompletionItemRecor
   const confirmed = parsedProfile(item);
   if (!confirmed) {
     return { ok: false, code: "prerequisite_incomplete", issue: `${item.sourceCode ?? item.id}: foto, perfil, consultas ou hash desatualizado.` };
+  }
+  if (!hasAuditedCategoryConfirmation(item)) {
+    return { ok: false, code: "prerequisite_incomplete", issue: `${item.sourceCode ?? item.id}: categoria sem confirmacao humana auditada.` };
   }
   if (item.comparables.some((comparable) =>
     comparable.included === null ||
@@ -390,16 +414,21 @@ const completionSelect = {
       id: true, batchId: true, createdAt: true, inputName: true, sourceCode: true,
       brand: true, segment: true, garmentType: true, fabricLine: true, sizesJson: true,
       colorsJson: true, rawRow: true, photoStatus: true, currentPhotoEvidenceHash: true,
-      profileJson: true, categoryStatus: true, researchStatus: true, researchPrerequisiteHash: true,
+      profileJson: true, categoryId: true, categoryStatus: true, researchStatus: true, researchPrerequisiteHash: true,
       analysis: true,
       researchQueries: {
         orderBy: [{ createdAt: "asc" as const }, { id: "asc" as const }],
         select: { id: true, queryText: true, purpose: true, status: true }
       },
       evidences: {
-        where: { OR: [{ source: "catalog" }, { evidenceKey: { startsWith: "profile-confirmation:" } }] },
+        where: { OR: [
+          { source: "catalog" },
+          { evidenceKey: { startsWith: "profile-confirmation:" } },
+          { evidenceKey: { startsWith: "category-confirmation:" } },
+          { evidenceKey: { startsWith: "category-correction:" } }
+        ] },
         orderBy: [{ capturedAt: "desc" as const }, { id: "desc" as const }],
-        select: { source: true, evidenceKey: true, contentHash: true, rawPayload: true }
+        select: { source: true, evidenceKey: true, contentHash: true, rawPayload: true, staleAt: true }
       },
       comparables: {
         orderBy: [{ capturedAt: "asc" as const }, { id: "asc" as const }],

@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useMemo, useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import { Button, Input, Select } from "@/components/ui";
 import { Chip, Kicker, LaneBar, Panel } from "@/components/hud";
@@ -33,6 +33,9 @@ export function OpportunityWorkbench({ studies }: { studies: OpportunityStudyVie
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [showReopen, setShowReopen] = useState(false);
+  const [reopenReason, setReopenReason] = useState("");
+  const [reopenConfirmed, setReopenConfirmed] = useState(false);
   const selected = studies.find((study) => study.id === selectedId) ?? studies[0] ?? null;
   const confirmedPhotos = selected?.items.filter((item) => item.photoStatus === "confirmed").length ?? 0;
   const nextRunnable = useMemo(() => selected?.items.find((item) =>
@@ -103,6 +106,33 @@ export function OpportunityWorkbench({ studies }: { studies: OpportunityStudyVie
     }
   }
 
+  async function reopenStudy(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const reason = reopenReason.trim().replace(/\s+/g, " ");
+    if (!selected || selected.status !== "completed" || !reopenConfirmed || reason.length < 10 || reason.length > 500) return;
+    setBusy(true);
+    setMessage(null);
+    setError(null);
+    try {
+      const response = await fetch(`/api/opportunities/studies/${selected.id}/reopen`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ reason })
+      });
+      const body = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(body.error || "Falha ao reabrir análise.");
+      setMessage("Análise reaberta. As decisões derivadas foram invalidadas para nova revisão.");
+      setShowReopen(false);
+      setReopenReason("");
+      setReopenConfirmed(false);
+      router.refresh();
+    } catch (reopenError) {
+      setError(reopenError instanceof Error ? reopenError.message : "Falha ao reabrir análise.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
   return (
     <div className="space-y-6">
       <Panel variant="showcase" className="p-5">
@@ -122,8 +152,17 @@ export function OpportunityWorkbench({ studies }: { studies: OpportunityStudyVie
         <Panel className="p-5">
           <div className="flex flex-wrap items-end justify-between gap-4">
             <label className="min-w-64 text-sm font-medium">Estudo<Select value={selected.id} onChange={(event) => setSelectedId(event.target.value)} className="mt-1">{studies.map((study) => <option key={study.id} value={study.id}>{study.name} · {new Date(study.createdAt).toLocaleDateString("pt-BR")}</option>)}</Select></label>
-            <div className="flex flex-wrap items-center gap-2"><Chip tone="info">{selected.status}</Chip><Chip tone="muted">{selected.sourceFileName ?? "Arquivo ausente"}</Chip><Button type="button" onClick={() => void runNext()} disabled={busy || !nextRunnable}>Executar pesquisa</Button>{selected.status === "review" && <Button type="button" variant="secondary" onClick={() => void completeStudy()} disabled={busy}>Concluir análise</Button>}</div>
+            <div className="flex flex-wrap items-center gap-2"><Chip tone="info">{selected.status}</Chip><Chip tone="muted">{selected.sourceFileName ?? "Arquivo ausente"}</Chip><Button type="button" onClick={() => void runNext()} disabled={busy || !nextRunnable || selected.status === "completed"}>Executar pesquisa</Button>{selected.status === "review" && <Button type="button" variant="secondary" onClick={() => void completeStudy()} disabled={busy}>Concluir análise</Button>}{selected.status === "completed" && <Button type="button" variant="secondary" onClick={() => setShowReopen((visible) => !visible)} disabled={busy}>{showReopen ? "Cancelar reabertura" : "Reabrir análise"}</Button>}</div>
           </div>
+          {selected.status === "completed" && showReopen && (
+            <form className="mt-4 space-y-3 rounded-control border p-4" style={{ borderColor: "var(--line)" }} onSubmit={(event) => void reopenStudy(event)}>
+              <label className="block text-sm font-semibold">Motivo da reabertura
+                <textarea name="reopenReason" minLength={10} maxLength={500} required value={reopenReason} onChange={(event) => setReopenReason(event.target.value)} className="focus-ring mt-1 min-h-24 w-full rounded-control border px-3 py-2 text-sm" style={{ borderColor: "var(--line)", background: "var(--panel-inset)" }} />
+              </label>
+              <label className="flex items-start gap-2 text-sm"><input name="reopenConfirmed" type="checkbox" checked={reopenConfirmed} onChange={(event) => setReopenConfirmed(event.target.checked)} /> <span>Confirmo que a reabertura revoga o CSV atual e limpa as decisões derivadas.</span></label>
+              <Button type="submit" disabled={busy || !reopenConfirmed || reopenReason.trim().length < 10 || reopenReason.trim().length > 500}>Confirmar reabertura</Button>
+            </form>
+          )}
           <div className="mt-4"><LaneBar label="Fotos" pct={Math.round((confirmedPhotos / Math.max(selected.targetCount, 1)) * 100)} /><p className="mt-2 text-xs" style={{ color: "var(--muted)" }}><strong style={{ color: "var(--ink)" }}>Fotos confirmadas:</strong> {confirmedPhotos} de {selected.targetCount}. {nextRunnable ? `Próximo item pronto: ${nextRunnable.product}.` : "Nenhum item pronto para pesquisa; confira as pendências abaixo."}</p></div>
         </Panel>
 

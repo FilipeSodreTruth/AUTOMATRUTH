@@ -12,6 +12,7 @@ const {
   comparableFindUnique,
   comparableQueryUpsert,
   comparableUpdate,
+  batchFindFirst,
   evidenceFindUnique,
   evidenceUpsert,
   itemFindFirst,
@@ -22,6 +23,7 @@ const {
   comparableFindUnique: vi.fn(),
   comparableQueryUpsert: vi.fn(),
   comparableUpdate: vi.fn(),
+  batchFindFirst: vi.fn(),
   evidenceFindUnique: vi.fn(),
   evidenceUpsert: vi.fn(),
   itemFindFirst: vi.fn(),
@@ -66,7 +68,7 @@ const item = {
   photoStatus: "confirmed",
   currentPhotoEvidenceHash: token.photoEvidenceHash,
   profileJson: JSON.stringify(profile),
-  batch: { id: "batch-1", projectId: "p1", userId: "u1", studyType: "catalog_opportunity" },
+  batch: { id: "batch-1", projectId: "p1", userId: "u1", studyType: "catalog_opportunity", status: "review" },
   researchQueries: queries,
   evidences: [
     {
@@ -154,11 +156,13 @@ beforeEach(() => {
   comparableCreate.mockReset().mockResolvedValue({ id: "comparable-1" });
   comparableQueryUpsert.mockReset().mockResolvedValue({ comparableId: "comparable-1", queryId: "q1" });
   comparableUpdate.mockReset().mockResolvedValue({ id: "comparable-1" });
+  batchFindFirst.mockReset().mockResolvedValue({ id: "batch-1", status: "review" });
   vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify([officialItem]), {
     status: 200,
     headers: { "content-type": "application/json" }
   })));
   transaction.mockReset().mockImplementation(async (callback) => callback({
+    sourcingBatch: { findFirst: batchFindFirst },
     sourcingEvidence: { findUnique: evidenceFindUnique, upsert: evidenceUpsert },
     sourcingComparable: {
       findUnique: comparableFindUnique,
@@ -187,6 +191,27 @@ describe("middleware do callback de oportunidade", () => {
 });
 
 describe("POST /api/opportunities/items/:id/browser-capture", () => {
+  it("recusa completed no preflight antes do multiget oficial", async () => {
+    itemFindFirst.mockResolvedValueOnce({ ...item, batch: { ...item.batch, status: "completed" } });
+
+    const response = await POST(request(validBody()), context);
+
+    expect(response.status).toBe(409);
+    expect(fetch).not.toHaveBeenCalled();
+    expect(transaction).not.toHaveBeenCalled();
+  });
+
+  it("descarta fetch bounded quando o estudo muda para completed antes da tx de persistência", async () => {
+    batchFindFirst.mockResolvedValueOnce({ id: "batch-1", status: "completed" });
+
+    const response = await POST(request(validBody()), context);
+
+    expect(response.status).toBe(409);
+    expect(fetch).toHaveBeenCalledTimes(1);
+    expect(evidenceUpsert).not.toHaveBeenCalled();
+    expect(comparableCreate).not.toHaveBeenCalled();
+    expect(comparableUpdate).not.toHaveBeenCalled();
+  });
   it("rejeita token expirado, versao antiga e scope antigo", async () => {
     vi.mocked(verifyToken).mockResolvedValueOnce(null);
     const expired = await POST(request(validBody()), context);

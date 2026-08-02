@@ -55,6 +55,7 @@ function detailItem(comparables: Array<Record<string, unknown>>) {
     id: "item-1",
     batchId: "batch-1",
     batchName: "Piloto",
+    batchStatus: "review",
     product: "Produto em revisão",
     sourceCode: "P-1",
     sourcePage: 1,
@@ -62,7 +63,7 @@ function detailItem(comparables: Array<Record<string, unknown>>) {
     currentPhotoEvidenceHash: "a".repeat(64),
     catalogProfile: profile,
     profile,
-    profileConfirmed: true,
+    profileConfirmationHash: "b".repeat(64),
     categoryId: "MLB123",
     categoryStatus: "confirmed",
     demandLevel: "moderate",
@@ -91,6 +92,12 @@ function studyView(status = "review"): OpportunityStudyView {
     manifest: [],
     items: []
   };
+}
+
+function setControlValue(control: HTMLInputElement | HTMLTextAreaElement, value: string) {
+  const prototype = control instanceof HTMLTextAreaElement ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
+  Object.getOwnPropertyDescriptor(prototype, "value")?.set?.call(control, value);
+  control.dispatchEvent(new Event("input", { bubbles: true }));
 }
 
 describe("interações da interface de oportunidades", () => {
@@ -196,6 +203,43 @@ describe("interações da interface de oportunidades", () => {
     expect(routerRefresh).toHaveBeenCalledTimes(1);
   });
 
+  it("reabre estudo completed somente com motivo e confirmação explícita", async () => {
+    const fetchMock = vi.fn().mockResolvedValue(new Response(JSON.stringify({
+      ok: true,
+      status: "review",
+      resetItems: 30,
+      evidenceKey: "study-reopen:study-1:0123456789abcdef"
+    }), { status: 200, headers: { "content-type": "application/json" } }));
+    vi.stubGlobal("fetch", fetchMock);
+    await act(async () => root.render(createElement(OpportunityWorkbench, { studies: [studyView("completed")] })));
+    const reveal = Array.from(container.querySelectorAll("button"))
+      .find((candidate) => candidate.textContent === "Reabrir análise");
+
+    await act(async () => reveal?.click());
+    const reason = container.querySelector<HTMLTextAreaElement>('textarea[name="reopenReason"]')!;
+    const confirmation = container.querySelector<HTMLInputElement>('input[name="reopenConfirmed"]')!;
+    expect(reason).not.toBeNull();
+    expect(confirmation).not.toBeNull();
+    expect(reason.closest("form")?.querySelector<HTMLButtonElement>('button[type="submit"]')?.disabled).toBe(true);
+
+    await act(async () => {
+      setControlValue(reason, "Corrigir categoria confirmada");
+      confirmation.click();
+    });
+    const form = reason.closest("form")!;
+    await act(async () => {
+      form.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+
+    expect(fetchMock).toHaveBeenCalledWith("/api/opportunities/studies/study-1/reopen", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ reason: "Corrigir categoria confirmada" })
+    });
+    expect(routerRefresh).toHaveBeenCalledTimes(1);
+  });
+
   it("leva o foco ao primeiro comparável pendente", async () => {
     await act(async () => root.render(createElement(OpportunityItemDetail, {
       item: detailItem([{
@@ -233,6 +277,89 @@ describe("interações da interface de oportunidades", () => {
     await act(async () => button?.click());
 
     expect(container.textContent).toContain("Nenhum comparável pendente para revisar.");
+  });
+
+  it("oferece substituição explícita do recorte confirmado", async () => {
+    await act(async () => root.render(createElement(OpportunityItemDetail, { item: detailItem([]) as never })));
+    const replace = Array.from(container.querySelectorAll("button"))
+      .find((candidate) => candidate.textContent === "Substituir recorte");
+
+    expect(replace).toBeDefined();
+    await act(async () => replace?.click());
+    expect(container.textContent).toContain("Arraste sobre a foto do produto");
+    expect(container.textContent).toContain("Cancelar substituição");
+  });
+
+  it("edita observações photo_observation em controles estruturados antes de confirmar", async () => {
+    const current = detailItem([]);
+    current.profile = {
+      ...current.profile,
+      features: [{ key: "pocket", value: "bolso lateral", source: "photo_observation", confidence: "high" }]
+    } as never;
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(JSON.stringify({ ok: true }), {
+      status: 200,
+      headers: { "content-type": "application/json" }
+    })));
+    await act(async () => root.render(createElement(OpportunityItemDetail, { item: current as never })));
+    const value = container.querySelector<HTMLInputElement>('input[aria-label="Valor da observação 1"]')!;
+
+    expect(container.querySelector('select[aria-label="Tipo da observação 1"]')).not.toBeNull();
+    expect(container.querySelector('select[aria-label="Confiança da observação 1"]')).not.toBeNull();
+    await act(async () => {
+      setControlValue(value, "dois bolsos laterais");
+    });
+    const confirm = Array.from(container.querySelectorAll("button"))
+      .find((candidate) => candidate.textContent === "Confirmar perfil");
+    await act(async () => {
+      confirm?.click();
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+
+    const call = vi.mocked(fetch).mock.calls.find(([url]) => String(url).endsWith("/profile"));
+    expect(JSON.parse(String(call?.[1]?.body)).profile.features).toContainEqual({
+      key: "pocket",
+      value: "dois bolsos laterais",
+      source: "photo_observation",
+      confidence: "high"
+    });
+  });
+
+  it("confirma a categoria atual e permite correção MLB validada", async () => {
+    const fetchMock = vi.fn().mockResolvedValue(new Response(JSON.stringify({
+      ok: true,
+      categoryId: "MLB123",
+      categoryStatus: "confirmed"
+    }), { status: 200, headers: { "content-type": "application/json" } }));
+    vi.stubGlobal("fetch", fetchMock);
+    await act(async () => root.render(createElement(OpportunityItemDetail, { item: detailItem([]) as never })));
+
+    const confirm = Array.from(container.querySelectorAll("button"))
+      .find((candidate) => candidate.textContent === "Confirmar categoria atual");
+    await act(async () => {
+      confirm?.click();
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+    expect(fetchMock).toHaveBeenCalledWith("/api/opportunities/items/item-1/category", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ action: "confirm", categoryId: "MLB123" })
+    });
+
+    const correction = container.querySelector<HTMLInputElement>('input[name="categoryId"]')!;
+    await act(async () => {
+      setControlValue(correction, "MLB456");
+    });
+    const correct = Array.from(container.querySelectorAll("button"))
+      .find((candidate) => candidate.textContent === "Corrigir categoria");
+    await act(async () => {
+      correct?.click();
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+    expect(fetchMock).toHaveBeenLastCalledWith("/api/opportunities/items/item-1/category", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ action: "correct", categoryId: "MLB456" })
+    });
   });
 
   it("explica o handoff financeiro e envia os campos de promocao", async () => {
@@ -304,7 +431,7 @@ describe("interações da interface de oportunidades", () => {
 
   it("explica e bloqueia promocao antes da confirmacao do perfil", async () => {
     await act(async () => root.render(createElement(OpportunityItemDetail, {
-      item: { ...detailItem([]), profileConfirmed: false } as never
+      item: { ...detailItem([]), profileConfirmationHash: null } as never
     })));
 
     expect(container.textContent).toContain("Confirme o perfil antes de promover");

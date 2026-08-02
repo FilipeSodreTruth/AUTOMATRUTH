@@ -7,15 +7,24 @@ vi.mock("@/lib/auth-token", () => ({
   signToken: vi.fn()
 }));
 
-const { sourcingItemFindFirst } = vi.hoisted(() => ({ sourcingItemFindFirst: vi.fn() }));
+const { sourcingItemFindFirst, txItemFindFirst, transaction } = vi.hoisted(() => {
+  const txItemFindFirst = vi.fn();
+  return {
+    sourcingItemFindFirst: vi.fn(),
+    txItemFindFirst,
+    transaction: vi.fn(async (operation: (tx: unknown) => Promise<unknown>) => operation({
+      sourcingItem: { findFirst: txItemFindFirst }
+    }))
+  };
+});
 vi.mock("@/lib/prisma", () => ({
-  prisma: { sourcingItem: { findFirst: sourcingItemFindFirst } }
+  prisma: { sourcingItem: { findFirst: sourcingItemFindFirst }, $transaction: transaction }
 }));
 
 import { POST } from "@/app/api/opportunities/items/[id]/browser-session/route";
 import { signToken } from "@/lib/auth-token";
 import { getCurrentProject } from "@/lib/project-context";
-import { verifyOpportunityBrowserPrerequisites } from "@/lib/opportunities/browser-prerequisites";
+import { loadOpportunityProfileConfirmationHash, verifyOpportunityBrowserPrerequisites } from "@/lib/opportunities/browser-prerequisites";
 import { getSessionUser, isAdmin } from "@/lib/session";
 
 const profile = { productCode: "6385", garmentType: "legging", features: [] };
@@ -35,7 +44,7 @@ const item = {
   photoStatus: "confirmed",
   currentPhotoEvidenceHash: photoHash,
   profileJson: JSON.stringify(profile),
-  batch: { id: "batch-1", projectId: "p1", userId: "u1", studyType: "catalog_opportunity" },
+  batch: { id: "batch-1", projectId: "p1", userId: "u1", studyType: "catalog_opportunity", status: "review" },
   researchQueries: queries,
   evidences: [
     { source: "catalog", evidenceKey: "catalog-photo:item-1", contentHash: photoHash, rawPayload: null },
@@ -69,11 +78,43 @@ beforeEach(() => {
   vi.mocked(getCurrentProject).mockReset().mockResolvedValue(project as any);
   vi.mocked(signToken).mockReset().mockResolvedValue("signed-secret");
   sourcingItemFindFirst.mockReset().mockResolvedValue(item);
+  txItemFindFirst.mockReset().mockResolvedValue(item);
+  transaction.mockClear();
 });
 
 afterEach(() => vi.unstubAllEnvs());
 
 describe("POST /api/opportunities/items/:id/browser-session", () => {
+  it("carrega a confirmação auditada no servidor sem repassar rawPayload ao componente", async () => {
+    const findMany = vi.fn().mockResolvedValue(item.evidences);
+
+    const hash = await loadOpportunityProfileConfirmationHash({
+      id: item.id,
+      batchId: item.batchId,
+      photoStatus: item.photoStatus,
+      currentPhotoEvidenceHash: item.currentPhotoEvidenceHash,
+      profileJson: item.profileJson,
+      researchQueries: item.researchQueries
+    }, { sourcingEvidence: { findMany } } as never);
+
+    expect(hash).toBe(profileConfirmationHash);
+    expect(findMany).toHaveBeenCalledWith(expect.objectContaining({
+      where: expect.objectContaining({ batchId: item.batchId, itemId: item.id }),
+      select: { source: true, evidenceKey: true, contentHash: true, rawPayload: true }
+    }));
+  });
+
+  it("recusa completed no preflight e no fence transacional antes de assinar", async () => {
+    sourcingItemFindFirst.mockResolvedValueOnce({ ...item, batch: { ...item.batch, status: "completed" } });
+    const alreadyCompleted = await POST(new Request("http://localhost/session", { method: "POST" }), context());
+
+    sourcingItemFindFirst.mockResolvedValueOnce(item);
+    txItemFindFirst.mockResolvedValueOnce({ ...item, batch: { ...item.batch, status: "completed" } });
+    const racedToCompleted = await POST(new Request("http://localhost/session", { method: "POST" }), context());
+
+    expect([alreadyCompleted.status, racedToCompleted.status]).toEqual([409, 409]);
+    expect(signToken).not.toHaveBeenCalled();
+  });
   it("gera hash canonico independente da ordem das chaves do perfil", () => {
     const reorderedProfile = { features: [], garmentType: "legging", productCode: "6385" };
     const reordered = {

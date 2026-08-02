@@ -10,6 +10,7 @@ import {
   validateConfirmedProfile
 } from "@/lib/opportunities/profile";
 import { planResearchQueries } from "@/lib/opportunities/query-planner";
+import { invalidateOpportunityDependents } from "@/lib/opportunities/invalidate-dependent-state";
 import { getSessionUser, isAdmin } from "@/lib/session";
 import { downloadPrivateObject, OPPORTUNITY_STORAGE_BUCKET } from "@/lib/supabase-storage";
 
@@ -83,6 +84,18 @@ function sameQueries(
     currentIdentity.every((identity, index) => identity === plannedIdentity[index]);
 }
 
+async function mutableBatchStatus(input: { batchId: string; projectId: string; userId: string }) {
+  return prisma.sourcingBatch.findFirst({
+    where: {
+      id: input.batchId,
+      projectId: input.projectId,
+      userId: input.userId,
+      studyType: "catalog_opportunity"
+    },
+    select: { id: true, status: true }
+  });
+}
+
 export async function POST(request: Request, context: { params: Promise<{ id: string }> }) {
   const { id } = await context.params;
   const loaded = await loadScopedItem(id);
@@ -90,6 +103,9 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
   const item = loaded.item!;
   const project = loaded.project!;
   const user = loaded.user!;
+  if (item.batch.status === "completed") {
+    return jsonError("O estudo concluido precisa ser reaberto antes de alterar o perfil.", 409);
+  }
   const body = await parseBody(request);
   if (!body || (body.action !== "suggest" && body.action !== "confirm")) {
     return jsonError("Envie uma acao de perfil valida em JSON.", 400);
@@ -101,6 +117,10 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
     if (item.photoStatus !== "confirmed") return jsonError("Confirme o recorte antes da sugestao visual.", 409);
     if (!item.currentPhotoEvidenceHash || !CONTENT_HASH_PATTERN.test(item.currentPhotoEvidenceHash)) {
       return jsonError("Reconforme o recorte para definir a evidencia visual atual.", 409);
+    }
+    const preflight = await mutableBatchStatus({ batchId: item.batchId, projectId: project.id, userId: user.id });
+    if (!preflight || preflight.status === "completed") {
+      return jsonError("O estudo mudou ou foi concluido; reabra-o antes de sugerir observacoes.", 409);
     }
     const evidence = await prisma.sourcingEvidence.findFirst({
       where: {
@@ -125,8 +145,16 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
       if (downloaded.contentType.split(";")[0].trim() !== "image/png" || !isPng(downloaded.bytes)) {
         return jsonError("A evidencia privada da foto e invalida.", 502);
       }
+      const beforeProvider = await mutableBatchStatus({ batchId: item.batchId, projectId: project.id, userId: user.id });
+      if (!beforeProvider || beforeProvider.status === "completed") {
+        return jsonError("O estudo foi concluido durante a leitura do recorte; reabra-o antes de sugerir observacoes.", 409);
+      }
       const dataUrl = `data:image/png;base64,${Buffer.from(downloaded.bytes).toString("base64")}`;
       const suggestions = await suggestPhotoFeatures(baseProfile, dataUrl);
+      const afterProvider = await mutableBatchStatus({ batchId: item.batchId, projectId: project.id, userId: user.id });
+      if (!afterProvider || afterProvider.status === "completed") {
+        return jsonError("O estudo foi concluido durante a sugestao; o resultado foi descartado.", 409);
+      }
       return NextResponse.json({
         ok: true,
         profile: mergeProfile(baseProfile, suggestions),
@@ -171,6 +199,17 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
 
   try {
     const result = await prisma.$transaction(async (tx) => {
+      const mutableBatch = await tx.sourcingBatch.findFirst({
+        where: {
+          id: item.batchId,
+          projectId: project.id,
+          userId: user.id,
+          studyType: "catalog_opportunity"
+        },
+        select: { id: true, status: true }
+      });
+      if (!mutableBatch) return { state: "conflict" as const };
+      if (mutableBatch.status === "completed") return { state: "completed" as const };
       const currentItem = await tx.sourcingItem.findUnique({
         where: { id: item.id },
         select: {
@@ -229,18 +268,14 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
           : { state: "conflict" as const };
       }
 
-      await tx.sourcingItem.update({
-        where: { id: item.id },
-        data: {
-          profileJson,
-          researchLeaseGeneration: { increment: 1 },
-          researchLeaseStartedAt: null,
-          researchPrerequisiteHash: null,
-          researchStatus: "pending",
-          researchError: null
-        }
+      const confirmedAt = new Date();
+      const invalidated = await invalidateOpportunityDependents(tx, {
+        itemId: item.id,
+        batchId: item.batchId,
+        data: { profileJson, categoryId: null, categoryStatus: null },
+        at: confirmedAt
       });
-      await tx.sourcingResearchQuery.deleteMany({ where: { itemId: item.id } });
+      if (!invalidated) return { state: "conflict" as const };
       await tx.sourcingResearchQuery.createMany({
         data: queries.map((query) => ({
           itemId: item.id,
@@ -249,7 +284,6 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
           status: "pending"
         }))
       });
-      const confirmedAt = new Date();
       const rawPayload = JSON.stringify({
         profile,
         queries,
@@ -279,6 +313,9 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
       });
       return { state: "confirmed" as const };
     }, { isolationLevel: "Serializable" });
+    if (result.state === "completed") {
+      return jsonError("O estudo foi concluido durante a confirmacao; reabra-o antes de alterar o perfil.", 409);
+    }
     if (result.state === "conflict") {
       return jsonError("Este snapshot e historico e nao corresponde ao perfil atual.", 409);
     }

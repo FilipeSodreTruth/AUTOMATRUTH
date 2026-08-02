@@ -99,6 +99,7 @@ function item(index: number, overrides: Record<string, unknown> = {}) {
     photoStatus: "confirmed",
     currentPhotoEvidenceHash: photoHash,
     profileJson: JSON.stringify(confirmed),
+    categoryId: "MLB123",
     categoryStatus: "confirmed",
     researchStatus: "review",
     researchPrerequisiteHash: prerequisiteHash(),
@@ -112,7 +113,7 @@ function item(index: number, overrides: Record<string, unknown> = {}) {
     score: null,
     researchQueries: queries.map((query) => ({ ...query })),
     evidences: [
-      { source: "catalog", evidenceKey: `catalog-photo:item-${index + 1}`, contentHash: photoHash, rawPayload: null },
+      { source: "catalog", evidenceKey: `catalog-photo:item-${index + 1}`, contentHash: photoHash, rawPayload: null, staleAt: null },
       {
         source: "photo_observation",
         evidenceKey: `profile-confirmation:item-${index + 1}`,
@@ -121,7 +122,19 @@ function item(index: number, overrides: Record<string, unknown> = {}) {
           profile: confirmed,
           queries: queries.map(({ queryText, purpose }) => ({ text: queryText, purpose })),
           photoEvidenceHash: photoHash
-        })
+        }),
+        staleAt: null
+      },
+      {
+        source: "human_correction",
+        evidenceKey: `category-confirmation:item-${index + 1}`,
+        contentHash: "c".repeat(64),
+        rawPayload: JSON.stringify({
+          categoryId: "MLB123",
+          reviewedByEmail: "admin@example.com",
+          reviewedAt: "2026-08-02T11:00:00.000Z"
+        }),
+        staleAt: null
       }
     ],
     comparables: Array.from({ length: 15 }, (_, comparableIndex) => comparable(comparableIndex)),
@@ -281,7 +294,12 @@ describe("completeOpportunityStudy", () => {
         items: expect.objectContaining({
           select: expect.objectContaining({
             evidences: expect.objectContaining({
-              where: { OR: [{ source: "catalog" }, { evidenceKey: { startsWith: "profile-confirmation:" } }] }
+              where: { OR: [
+                { source: "catalog" },
+                { evidenceKey: { startsWith: "profile-confirmation:" } },
+                { evidenceKey: { startsWith: "category-confirmation:" } },
+                { evidenceKey: { startsWith: "category-correction:" } }
+              ] }
             })
           })
         })
@@ -337,7 +355,18 @@ describe("completeOpportunityStudy", () => {
       value.items[0].categoryStatus = "bogus";
       value.items[0].analysis = normalizedAnalysis({ categoryStatus: "bogus" });
       return value;
-    }, "official_summary_invalid"]
+    }, "official_summary_invalid"],
+    ["categoria confirmada sem revisão humana auditada", () => {
+      const value = study();
+      value.items[0].evidences = value.items[0].evidences.filter((evidence) => !evidence.evidenceKey.startsWith("category-"));
+      return value;
+    }, "prerequisite_incomplete"],
+    ["categoria confirmada somente por revisão humana obsoleta", () => {
+      const value = study();
+      const audit = value.items[0].evidences.find((evidence) => evidence.evidenceKey.startsWith("category-"));
+      if (audit) (audit as { staleAt: Date | null }).staleAt = new Date("2026-08-02T12:00:00.000Z");
+      return value;
+    }, "prerequisite_incomplete"]
   ])("bloqueia %s sem persistir decisões", async (_label, buildStudy, code) => {
     const fixture = completionDatabase(buildStudy() as ReturnType<typeof study>);
 

@@ -2,6 +2,7 @@ import { notFound, redirect } from "next/navigation";
 import { AppShell } from "@/components/AppShell";
 import { OpportunityItemDetail } from "@/components/opportunities/OpportunityItemDetail";
 import { buildCatalogProfile, type ApparelOpportunityProfile } from "@/lib/opportunities/profile";
+import { loadOpportunityProfileConfirmationHash } from "@/lib/opportunities/browser-prerequisites";
 import { getCurrentProject } from "@/lib/project-context";
 import { prisma } from "@/lib/prisma";
 import { getSessionUser, isAdmin } from "@/lib/session";
@@ -39,7 +40,7 @@ export default async function OpportunityDetailPage({ params }: { params: Promis
       conclusionReasons: true, researchStatus: true, researchError: true,
       analyzedAt: true,
       batch: { select: { id: true, name: true, status: true } },
-      researchQueries: { orderBy: [{ createdAt: "asc" }, { id: "asc" }], select: { id: true, queryText: true, purpose: true, status: true, error: true } },
+      researchQueries: { orderBy: [{ createdAt: "asc" }, { id: "asc" }], select: { id: true, queryText: true, purpose: true, status: true, error: true, createdAt: true } },
       comparables: { orderBy: [{ included: "desc" }, { capturedAt: "desc" }, { id: "asc" }], select: { id: true, permalink: true, title: true, price: true, included: true, inclusionReasons: true, exclusionReasons: true, comparisonConfidence: true, reviewedByEmail: true, reviewedAt: true, capturedAt: true } },
       evidences: { orderBy: [{ capturedAt: "desc" }, { id: "asc" }], select: { id: true, source: true, evidenceKey: true, url: true, capturedAt: true, staleAt: true } }
     }
@@ -47,11 +48,20 @@ export default async function OpportunityDetailPage({ params }: { params: Promis
   if (!item) notFound();
   const catalogProfile = buildCatalogProfile(item);
   const profile = savedProfile(item.profileJson, catalogProfile);
+  const profileConfirmationHash = await loadOpportunityProfileConfirmationHash({
+    id: item.id,
+    batchId: item.batchId,
+    photoStatus: item.photoStatus,
+    currentPhotoEvidenceHash: item.currentPhotoEvidenceHash,
+    profileJson: item.profileJson,
+    researchQueries: item.researchQueries
+  });
 
   return <AppShell><OpportunityItemDetail item={{
     id: item.id,
     batchId: item.batchId,
     batchName: item.batch.name,
+    batchStatus: item.batch.status,
     product: item.inputName,
     sourceCode: item.sourceCode,
     sourcePage: item.sourcePage,
@@ -59,7 +69,7 @@ export default async function OpportunityDetailPage({ params }: { params: Promis
     currentPhotoEvidenceHash: item.currentPhotoEvidenceHash,
     catalogProfile,
     profile,
-    profileConfirmed: Boolean(item.profileJson),
+    profileConfirmationHash,
     categoryId: item.categoryId,
     categoryStatus: item.categoryStatus,
     demandLevel: item.demandLevel,

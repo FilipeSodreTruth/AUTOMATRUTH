@@ -94,7 +94,7 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
       },
       select: {
         ...opportunityPrerequisiteSelect,
-        batch: { select: { id: true, projectId: true, userId: true, studyType: true } },
+        batch: { select: { id: true, projectId: true, userId: true, studyType: true, status: true } },
       }
     })
   ]);
@@ -105,6 +105,9 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
     item.batch.studyType !== "catalog_opportunity"
   ) {
     return jsonError("Sessao sem acesso ao estudo informado.", 403);
+  }
+  if (item.batch.status === "completed") {
+    return jsonError("O estudo concluido precisa ser reaberto antes de registrar capturas.", 409);
   }
   const prerequisite = verifyOpportunityBrowserPrerequisites(item);
   if (!prerequisite ||
@@ -178,6 +181,17 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
 
   try {
     const evidence = await prisma.$transaction(async (tx) => {
+      const mutableBatch = await tx.sourcingBatch.findFirst({
+        where: {
+          id: item.batchId,
+          projectId: token.projectId,
+          userId: token.sub,
+          studyType: "catalog_opportunity"
+        },
+        select: { id: true, status: true }
+      });
+      if (!mutableBatch) return { state: "conflict" as const };
+      if (mutableBatch.status === "completed") return { state: "completed" as const };
       const existingEvidence = await tx.sourcingEvidence.findUnique({
         where: {
           batchId_evidenceKey_contentHash: {
@@ -260,6 +274,14 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
       return saved;
     }, { isolationLevel: "Serializable" });
 
+    if ("state" in evidence) {
+      return jsonError(
+        evidence.state === "completed"
+          ? "O estudo foi concluido durante a captura; reabra-o antes de registrar novos dados."
+          : "O estudo mudou durante a captura; recarregue e tente novamente.",
+        409
+      );
+    }
     return NextResponse.json({
       ok: true,
       queryIndex: body.queryIndex,

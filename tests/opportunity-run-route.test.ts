@@ -478,6 +478,32 @@ describe("runItemStudy", () => {
 });
 
 describe("lease fencing", () => {
+  it("inclui status do batch no CAS do claim para bloquear completed antes de qualquer rede", async () => {
+    const item = scopedItem();
+    const claimUpdate = vi.fn().mockResolvedValue({ count: 0 });
+    const transaction = vi.fn(async (operation: (tx: unknown) => Promise<unknown>) => operation({
+      sourcingItem: {
+        updateMany: claimUpdate,
+        findUnique: vi.fn().mockResolvedValue({ researchStatus: "completed", researchLeaseStartedAt: null })
+      }
+    }));
+    const repo = createPrismaRunItemRepository({ $transaction: transaction } as never);
+
+    const result = await repo.claim({ ...runInput(), item, at: now, staleBefore: new Date(now.getTime() - 900_000) });
+
+    expect(result).toEqual({ state: "conflict" });
+    expect(claimUpdate).toHaveBeenCalledWith(expect.objectContaining({
+      where: expect.objectContaining({
+        batch: {
+          projectId: "p1",
+          userId: "u1",
+          studyType: "catalog_opportunity",
+          status: { not: "completed" }
+        }
+      })
+    }));
+  });
+
   it("heartbeat renova a query ancora usando IDs distintos de item e query", async () => {
     const itemUpdate = vi.fn().mockResolvedValue({ count: 1 });
     const transaction = vi.fn(async (operation: (tx: unknown) => Promise<unknown>) => operation({
@@ -532,7 +558,7 @@ describe("lease fencing", () => {
 
   it("reabre o batch ao reclamar trabalho reintroduzido sem trocar snapshotStartedAt", async () => {
     const item = scopedItem();
-    const batchUpdate = vi.fn().mockResolvedValue({});
+    const batchUpdateMany = vi.fn().mockImplementation(async ({ data }) => ({ count: data.status ? 1 : 0 }));
     const transaction = vi.fn(async (operation: (tx: unknown) => Promise<unknown>) => operation({
       sourcingItem: {
         findUnique: vi.fn().mockResolvedValue({
@@ -550,8 +576,7 @@ describe("lease fencing", () => {
         findUnique: vi.fn().mockResolvedValue({ attempt: 1 })
       },
       sourcingBatch: {
-        updateMany: vi.fn().mockResolvedValue({ count: 0 }),
-        update: batchUpdate,
+        updateMany: batchUpdateMany,
         findUnique: vi.fn().mockResolvedValue({ snapshotStartedAt: new Date("2026-07-31T12:00:00.000Z") })
       },
       sourcingEvidence: { findMany: vi.fn().mockResolvedValue([]) }
@@ -561,8 +586,8 @@ describe("lease fencing", () => {
     const result = await repo.claim({ ...runInput(), item, at: now, staleBefore: new Date(now.getTime() - 900_000) });
 
     expect(result.state).toBe("claimed");
-    expect(batchUpdate).toHaveBeenCalledWith({
-      where: { id: "b1" }, data: { status: "analyzing", snapshotCompletedAt: null }
+    expect(batchUpdateMany).toHaveBeenCalledWith({
+      where: { id: "b1", status: { not: "completed" } }, data: { status: "analyzing", snapshotCompletedAt: null }
     });
     if (result.state === "claimed") {
       expect(result.snapshot.snapshotStartedAt).toEqual(new Date("2026-07-31T12:00:00.000Z"));
