@@ -218,6 +218,24 @@ Para o n8n Cloud acessar a Central local, use uma URL publica como ngrok, Cloudf
 - A previa de IA mostra titulo, contador de caracteres, alerta de 55-60 caracteres, HTML renderizado e codigo HTML.
 - Exportacao registra status e payload/retorno do webhook.
 
+## Piloto de oportunidades do catalogo fisico
+
+A rota administrativa `/oportunidades` conduz uma amostra estratificada e reproduzivel de
+exatamente 30 produtos. O fluxo separa fatos do catalogo, evidencias oficiais do Mercado
+Livre, cards observados em paginas publicas e inferencias do sistema. A pesquisa nao estima
+vendas e nao calcula margem antes de um produto ser promovido como finalista.
+
+O relatorio CSV nao e um rascunho: ele so fica disponivel depois de clicar em
+`Concluir análise` e de o servidor validar atomicamente o manifesto de 30 codigos, fotos e
+perfis confirmados, consultas concluidas, resumo oficial reproduzivel e revisao humana de
+todos os comparaveis. Promover um finalista para `/precificacao` tambem nao equivale a uma
+aprovacao financeira; custo, frete, taxas, margem e preco final continuam sujeitos a revisao
+na etapa oficial de precificacao.
+
+O procedimento completo, os bloqueios esperados, a retomada de falhas parciais e o
+checklist humano ainda nao executado estao em
+[`docs/oportunidades-piloto-operacao.md`](docs/oportunidades-piloto-operacao.md).
+
 ## Rotas de interface
 
 - `/dashboard`

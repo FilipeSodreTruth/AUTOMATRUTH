@@ -8,6 +8,37 @@ Data: 2026-06-15 - inclui migracao para Supabase/Postgres, grade editavel de imp
 3. Repo ainda PUBLICO no GitHub (tornar privado - pendencia antiga).
 4. Extensao/robo de imagens: sem mudanca nesta sessao, nada novo pra recarregar.
 
+## Sessao 2026-08-02 (Oportunidades do catalogo fisico — operacao do piloto)
+
+Foi documentado o fluxo real da rota administrativa `/oportunidades` em
+`docs/oportunidades-piloto-operacao.md`. O piloto exige uma amostra persistida de 30 codigos
+unicos, confirmacao manual das 30 fotos, confirmacao de perfil e consultas, coleta oficial,
+captura publica pela Truth Capture v2.2.0, revisao motivada de todos os comparaveis e a acao
+`Concluir análise` antes de liberar o CSV.
+
+Pontos de operacao que nao devem ser abreviados:
+
+- Evidencia `ml_official` vem das APIs oficiais; captura publica registra somente os cards
+  visiveis na pagina, com URL/data, e nao prova vendas.
+- Ausencia, conflito ou falha parcial permanece pendente/inconclusiva; nunca vira demanda ou
+  score zero. A retomada reaproveita checkpoints do mesmo snapshot e tenta novamente apenas
+  o que ficou transitorio.
+- O projeto nao usa AvantPro nem outro fornecedor pago e nao estima unidades vendidas.
+- Nao ha margem na analise de mercado. Somente finalistas recebem custo/estoque/embalagem e
+  seguem para `/precificacao`; promover nao significa aprovar financeiramente.
+- A seed e persistida em `SourcingBatch.sampleSeed`, mas a interface ainda nao a exibe. O
+  operador deve registra-la por acesso administrativo autorizado, sem copiar credenciais ou
+  caminhos privados para o relatorio.
+- A Truth Capture deve ser baixada pelo app em `/api/extension/download`, carregada sem
+  compactacao e explicitamente recarregada no navegador. O pacote e o manifesto locais estao
+  em v2.2.0.
+
+O piloto humano de 30 itens **nao foi executado nesta sessao**. Todas as caixas de aceitacao
+live permanecem desmarcadas e os campos de contagem/erro estao vazios no runbook. Tambem nao
+houve deploy nem consulta de rede. A migracao de oportunidades foi inspecionada localmente
+como aditiva; confirmar migrations aplicadas e o projeto Supabase efetivamente selecionado
+pelo EasyPanel continua sendo um gate operacional externo.
+
 ## Sessao 2026-07-24/25 (Importacao de produtos do Bling - fluxo inverso do export)
 
 **Objetivo do Filipe:** puxar os produtos ja cadastrados no Bling do cliente pra dentro do AutomaTruth (continuar cadastro + alimentar a precificacao com o custo real). Ate esta sessao a integracao Bling era so de SAIDA (export); nao existia leitura.

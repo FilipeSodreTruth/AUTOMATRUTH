@@ -10,6 +10,24 @@ Esta captura nao consulta JSON oculto nem APIs do Mercado Livre e nao declara ve
 
 O pacote baixado pelo app recebe uma unica origem confiavel baseada em `APP_BASE_URL`. O codigo-fonte cru permanece fechado para callbacks de oportunidade ate ser empacotado pelo app.
 
+### Operar a v2.2.0 no piloto
+
+1. Baixe o pacote autenticado pelo app em `/api/extension/download`; nao distribua a pasta fonte nem edite a origem confiavel manualmente.
+2. Descompacte o arquivo, abra `chrome://extensions`, ative o modo do desenvolvedor e use `Carregar sem compactacao` na pasta `truth-capture-extension`.
+3. Confira se a versao exibida e `2.2.0`. Depois de um novo download, substitua a pasta e clique explicitamente em `Recarregar`; uma aba ja aberta pode continuar executando o codigo anterior ate ser recarregada.
+4. Em cada item de `/oportunidades`, use `Abrir captura`. A extensao percorre as 3 a 5 consultas planejadas e so avanca depois de o callback confiavel aceitar a pagina atual.
+5. Volte ao app e revise os cards. Todo comparavel, inclusive o inicialmente auto-incluido, precisa de decisao humana e motivo antes de `Concluir análise`.
+
+Esta captura e complementar. `ml_official` identifica dados obtidos pelas APIs oficiais; a
+extensao produz evidencias de pagina publica observada. Ela nao consulta volume de vendas,
+nao usa AvantPro e nao transforma posicao, patrocinio ou ausencia de selo em prova de demanda.
+
+Se uma pagina ou callback falhar, nao reinicie o estudo nem crie outra seed. Reabra a captura
+do mesmo item: o estado v2.2.0 sobrevive a reload durante o fluxo, e o servidor preserva o
+snapshot/checkpoints aceitos. No app, estados `retryable`, `partial_failure`, `partial` ou
+pendencias tecnicas continuam visiveis e o CSV permanece bloqueado; tente novamente somente
+depois de registrar o erro observado.
+
 > A partir da v2.0.0 a extensao roda em qualquer site (`http/https`), nao so no Mercado Livre. Em paginas comuns ela fica inerte: so aparece quando ha uma captura armada pelo app.
 
 > **v2.1.0 — Captura automatica (Shopee e Mercado Livre):** quando a captura esta armada e voce esta numa pagina de produto reconhecida, o painel "TRUTH CAPTURE" mostra o botao **"Capturar produto automatico"** (ou "...da Shopee"), que le titulo, preco, descricao, imagem e atributos sozinho — sem precisar selecionar o bloco na mao. Shopee usa a API interna (`/api/v4/item/get`) e traz tambem o numero de vendidos. Em site nao reconhecido (ou se o automatico falhar), continua o seletor manual "Selecionar secao".
