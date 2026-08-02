@@ -76,3 +76,39 @@ Implementação concluída e aprovada no recheck independente, sem achados crít
 ## Concerns
 
 - A garantia concorrente em produção depende da constraint já existente `@@unique([projectId, rowId])` e do upsert nativo do PostgreSQL/Prisma. O fake transacional cobre contenção lógica, commit/rollback e contagem persistida, mas a suíte não sobe uma instância PostgreSQL real.
+
+## Fix round 1 — confirmação persistida do perfil
+
+### Causa raiz
+
+- A primeira versão considerava `profileJson` estruturalmente válido suficiente para promoção. No domínio de oportunidades, confirmação não é um boolean/coluna: ela é comprovada pela evidência persistida `profile-confirmation:<itemId>`.
+- A semântica autoritativa já usada por `validatePrerequisites` em `lib/opportunities/run-item.ts` exige `rawPayload` JSON objeto cujo campo `profile`, após serialização, seja exatamente o snapshot parseado de `profileJson`.
+
+### RED
+
+- `npx vitest run tests/opportunity-finalist.test.ts`
+  - 5 falhas esperadas: a rota não selecionava confirmação e ainda respondia 200 para evidência ausente, JSON inválido, payload não objeto e perfil stale.
+  - Todos os casos verificaram que nenhum upsert/vínculo deveria ocorrer em conflito.
+
+### GREEN
+
+- `npx vitest run tests/opportunity-finalist.test.ts && npx tsc --noEmit`
+  - 25/25 testes passaram e TypeScript ficou sem erros na primeira implementação.
+- Regressões relacionadas: 8 arquivos e 191/191 testes passaram, com TypeScript e diff limpos.
+- Suíte completa: 117 arquivos e 1.347/1.347 testes passaram.
+
+### Decisões
+
+- A mesma busca transacional escopada do item inclui somente evidência com `batchId` atual e `evidenceKey=profile-confirmation:<itemId>`.
+- A evidência relevante é escolhida deterministicamente por `capturedAt desc, id desc`, com `take: 1`.
+- Ausência, `rawPayload` inválido/não objeto ou divergência exata de perfil retornam 409 antes de `ProductReview.upsert` e antes do vínculo.
+- Nenhuma coluna ou flag `profileConfirmed` foi criada; idempotência, anti-IDOR e handoff oficial permanecem inalterados.
+
+### Recheck TOCTOU de batch
+
+- O revisor identificou que o filtro de evidência usava o `batchId` da leitura pré-transacional. Um item movido entre dois batches válidos poderia carregar uma evidência antiga ligada ao mesmo `itemId`.
+- RED `npx vitest run tests/opportunity-finalist.test.ts -t 'mudou de batch'`: a rota ainda respondia 200 para outer batch A, snapshot transacional B e evidência antiga A.
+- GREEN `npx vitest run tests/opportunity-finalist.test.ts && npx tsc --noEmit`: 26/26 testes passaram e TypeScript ficou sem erros.
+- A leitura transacional agora inclui o `batchId` original no `where` e rejeita explicitamente qualquer `current.batchId` divergente antes de interpretar evidência ou escrever produto/vínculo.
+- Verificação relevante final: 8 arquivos e 192/192 testes passaram; `npx tsc --noEmit` e `git diff --check` passaram.
+- Recheck independente final: nenhum achado crítico ou importante; verdict `Ready to merge — Yes`.

@@ -99,6 +99,15 @@ function parseConfirmedProfile(raw: string | null): ConfirmedProfile | null {
   return parsed as ConfirmedProfile;
 }
 
+function matchesProfileConfirmation(rawPayload: string | null, profile: ConfirmedProfile): boolean {
+  try {
+    const parsed: unknown = JSON.parse(rawPayload ?? "null");
+    return isRecord(parsed) && JSON.stringify(parsed.profile) === JSON.stringify(profile);
+  } catch {
+    return false;
+  }
+}
+
 function isRetryableTransactionError(error: unknown) {
   return isRecord(error) && error.code === "P2034";
 }
@@ -127,7 +136,7 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
   };
   const item = await prisma.sourcingItem.findFirst({
     where: scope,
-    select: { id: true }
+    select: { id: true, batchId: true }
   });
   if (!item) return jsonError("Item nao encontrado.", 404);
   const input = await parseInput(request);
@@ -136,7 +145,7 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
   try {
     const result = await serializable(() => prisma.$transaction(async (tx) => {
       const current = await tx.sourcingItem.findFirst({
-        where: scope,
+        where: { ...scope, batchId: item.batchId },
         select: {
           id: true,
           batchId: true,
@@ -145,12 +154,24 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
           profileJson: true,
           conclusion: true,
           finalistProductReviewId: true,
-          batch: { select: { id: true, projectId: true, userId: true, studyType: true } }
+          batch: { select: { id: true, projectId: true, userId: true, studyType: true } },
+          evidences: {
+            where: {
+              batchId: item.batchId,
+              evidenceKey: `profile-confirmation:${id}`
+            },
+            orderBy: [{ capturedAt: "desc" }, { id: "desc" }],
+            take: 1,
+            select: { id: true, evidenceKey: true, rawPayload: true }
+          }
         }
       });
-      if (!current) return { state: "scope_conflict" as const };
+      if (!current || current.batchId !== item.batchId) return { state: "scope_conflict" as const };
       const profile = parseConfirmedProfile(current.profileJson);
       if (!profile) return { state: "profile_conflict" as const };
+      if (!matchesProfileConfirmation(current.evidences[0]?.rawPayload ?? null, profile)) {
+        return { state: "profile_confirmation_conflict" as const };
+      }
 
       const promotedAt = new Date().toISOString();
       const rawSpreadsheetData = JSON.stringify({
@@ -210,6 +231,9 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
     }
     if (result.state === "profile_conflict") {
       return jsonError("Confirme um perfil valido antes de promover o finalista.", 409);
+    }
+    if (result.state === "profile_confirmation_conflict") {
+      return jsonError("Confirme novamente o perfil atual antes de promover o finalista.", 409);
     }
     return NextResponse.json({
       ok: true,

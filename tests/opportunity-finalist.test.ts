@@ -42,6 +42,13 @@ const profile = {
   colors: ["Preto", "Roxo"],
   features: [{ value: "zero transparência", source: "catalog", confidence: "high" }]
 };
+function profileConfirmation(confirmedProfile: unknown = profile) {
+  return {
+    id: "confirmation-1",
+    evidenceKey: "profile-confirmation:item-1",
+    rawPayload: JSON.stringify({ profile: confirmedProfile })
+  };
+}
 const item = {
   id: "item-1",
   batchId: batch.id,
@@ -50,6 +57,7 @@ const item = {
   profileJson: JSON.stringify(profile),
   conclusion: "investigate_first",
   finalistProductReviewId: null,
+  evidences: [profileConfirmation()],
   batch
 };
 const validInput = {
@@ -214,11 +222,67 @@ describe("POST /api/opportunities/items/:id/finalist", () => {
       data: { finalistProductReviewId: "review-1" }
     });
     expect(transaction).toHaveBeenCalledWith(expect.any(Function), { isolationLevel: "Serializable" });
+    expect(txScopedFindFirst).toHaveBeenCalledWith(expect.objectContaining({
+      select: expect.objectContaining({
+        evidences: {
+          where: {
+            batchId: batch.id,
+            evidenceKey: `profile-confirmation:${item.id}`
+          },
+          orderBy: [{ capturedAt: "desc" }, { id: "desc" }],
+          take: 1,
+          select: { id: true, evidenceKey: true, rawPayload: true }
+        }
+      })
+    }));
+  });
+
+  it("rejeita profileJson estruturalmente valido sem evidencia de confirmacao", async () => {
+    txScopedFindFirst.mockResolvedValueOnce({ ...item, evidences: [] });
+
+    const response = await POST(finalistRequest(validInput), context());
+
+    expect(response.status).toBe(409);
+    expect(productReviewUpsert).not.toHaveBeenCalled();
+    expect(itemUpdate).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["JSON invalido", "{"],
+    ["payload nao objeto", "[]"],
+    ["perfil stale", JSON.stringify({ profile: { ...profile, audience: "Infantil" } })]
+  ])("rejeita evidencia de confirmacao com %s", async (_label, rawPayload) => {
+    txScopedFindFirst.mockResolvedValueOnce({
+      ...item,
+      evidences: [{ ...profileConfirmation(), rawPayload }]
+    });
+
+    const response = await POST(finalistRequest(validInput), context());
+
+    expect(response.status).toBe(409);
+    expect(productReviewUpsert).not.toHaveBeenCalled();
+    expect(itemUpdate).not.toHaveBeenCalled();
+  });
+
+  it("aceita a evidencia mais recente deterministica quando ela corresponde ao profileJson atual", async () => {
+    txScopedFindFirst.mockResolvedValueOnce({
+      ...item,
+      evidences: [profileConfirmation()]
+    });
+
+    const response = await POST(finalistRequest(validInput), context());
+
+    expect(response.status).toBe(200);
+    expect(productReviewUpsert).toHaveBeenCalledTimes(1);
   });
 
   it("promove perfil confirmado valido sem marca ou tecido inventados", async () => {
     const sparseProfile = { ...profile, brand: null, fabricLine: null };
-    const sparseItem = { ...item, profileJson: JSON.stringify(sparseProfile) };
+    const sparseItem = {
+      ...item,
+      profileJson: JSON.stringify(sparseProfile),
+      evidences: [profileConfirmation(sparseProfile)]
+    };
     scopedFindFirst.mockResolvedValueOnce(sparseItem);
     txScopedFindFirst.mockResolvedValueOnce(sparseItem);
 
@@ -297,6 +361,21 @@ describe("POST /api/opportunities/items/:id/finalist", () => {
 
   it("rejeita mudanca de escopo detectada dentro da transacao", async () => {
     txScopedFindFirst.mockResolvedValueOnce(null);
+
+    const response = await POST(finalistRequest(validInput), context());
+
+    expect(response.status).toBe(409);
+    expect(productReviewUpsert).not.toHaveBeenCalled();
+    expect(itemUpdate).not.toHaveBeenCalled();
+  });
+
+  it("rejeita evidencia antiga se o item mudou de batch antes da transacao", async () => {
+    txScopedFindFirst.mockResolvedValueOnce({
+      ...item,
+      batchId: "batch-2",
+      batch: { ...batch, id: "batch-2" },
+      evidences: [profileConfirmation()]
+    });
 
     const response = await POST(finalistRequest(validInput), context());
 
