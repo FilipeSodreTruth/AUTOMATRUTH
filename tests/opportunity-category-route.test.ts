@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const {
@@ -9,7 +10,9 @@ const {
   itemFindUnique,
   itemUpdateMany,
   queryDeleteMany,
+  queryCreateMany,
   comparableUpdateMany,
+  outerEvidenceFindMany,
   transaction
 } = vi.hoisted(() => {
   const batchFindFirst = vi.fn();
@@ -19,7 +22,9 @@ const {
   const itemFindUnique = vi.fn();
   const itemUpdateMany = vi.fn();
   const queryDeleteMany = vi.fn();
+  const queryCreateMany = vi.fn();
   const comparableUpdateMany = vi.fn();
+  const outerEvidenceFindMany = vi.fn();
   return {
     batchFindFirst,
     evidenceFindFirst,
@@ -29,11 +34,13 @@ const {
     itemFindUnique,
     itemUpdateMany,
     queryDeleteMany,
+    queryCreateMany,
     comparableUpdateMany,
+    outerEvidenceFindMany,
     transaction: vi.fn(async (operation: (tx: unknown) => Promise<unknown>) => operation({
       sourcingBatch: { findFirst: batchFindFirst },
       sourcingItem: { findUnique: itemFindUnique, updateMany: itemUpdateMany },
-      sourcingResearchQuery: { deleteMany: queryDeleteMany },
+      sourcingResearchQuery: { deleteMany: queryDeleteMany, createMany: queryCreateMany },
       sourcingComparable: { updateMany: comparableUpdateMany },
       sourcingEvidence: { findFirst: evidenceFindFirst, upsert: evidenceUpsert, updateMany: evidenceUpdateMany }
     }))
@@ -43,7 +50,11 @@ const {
 vi.mock("@/lib/session", () => ({ getSessionUser: vi.fn(), isAdmin: vi.fn() }));
 vi.mock("@/lib/project-context", () => ({ getCurrentProject: vi.fn() }));
 vi.mock("@/lib/prisma", () => ({
-  prisma: { sourcingItem: { findFirst: itemFindFirst }, $transaction: transaction }
+  prisma: {
+    sourcingItem: { findFirst: itemFindFirst },
+    sourcingEvidence: { findMany: outerEvidenceFindMany },
+    $transaction: transaction
+  }
 }));
 
 import { POST } from "@/app/api/opportunities/items/[id]/category/route";
@@ -62,6 +73,34 @@ const batch = {
 const item = {
   id: "item-1",
   batchId: batch.id,
+  sourceCode: "6385",
+  brand: "Marca A",
+  segment: "feminino plus size",
+  garmentType: "legging",
+  fabricLine: "suplex",
+  sizesJson: '["G"]',
+  colorsJson: '["preto"]',
+  rawRow: null,
+  profileJson: JSON.stringify({
+    productCode: "6385",
+    brand: "Marca A",
+    brandDemandSelected: false,
+    garmentType: "legging",
+    audience: "feminino plus size",
+    fabricLine: "suplex",
+    sizes: ["G"],
+    colors: ["preto"],
+    features: []
+  }),
+  photoStatus: "confirmed",
+  currentPhotoEvidenceHash: "f".repeat(64),
+  researchStatus: "review",
+  researchPrerequisiteHash: "old-prerequisite",
+  researchQueries: [
+    { id: "q1", queryText: "legging feminina plus size", purpose: "tipo_publico" },
+    { id: "q2", queryText: "legging academia plus size", purpose: "segmento_diferencial" },
+    { id: "q3", queryText: "calça legging suplex feminina", purpose: "tecido_linha" }
+  ],
   categoryId: "MLB123",
   categoryStatus: "suggested",
   batch
@@ -87,9 +126,11 @@ beforeEach(() => {
   evidenceFindFirst.mockResolvedValue({ id: "official-1", contentHash: "a".repeat(64) });
   itemUpdateMany.mockResolvedValue({ count: 1 });
   queryDeleteMany.mockResolvedValue({ count: 3 });
+  queryCreateMany.mockResolvedValue({ count: 3 });
   comparableUpdateMany.mockResolvedValue({ count: 12 });
   evidenceUpdateMany.mockResolvedValue({ count: 5 });
   evidenceUpsert.mockResolvedValue({ id: "audit-1" });
+  outerEvidenceFindMany.mockResolvedValue([]);
   vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({
     id: "MLB456",
     name: "Calças femininas",
@@ -126,10 +167,6 @@ describe("POST /api/opportunities/items/:id/category", () => {
         staleAt: null
       })
     }));
-    expect(itemUpdateMany).toHaveBeenCalledWith({
-      where: { id: item.id, batchId: batch.id, categoryId: "MLB123" },
-      data: { categoryStatus: "confirmed" }
-    });
     expect(evidenceUpsert).toHaveBeenCalledWith(expect.objectContaining({
       create: expect.objectContaining({
         source: "human_correction",
@@ -138,6 +175,17 @@ describe("POST /api/opportunities/items/:id/category", () => {
       }),
       update: {}
     }));
+    const audit = evidenceUpsert.mock.calls[0][0].create;
+    const promotedHash = createHash("sha256").update(JSON.stringify({
+      photoEvidenceHash: item.currentPhotoEvidenceHash,
+      profileConfirmationHash: "a".repeat(64),
+      categoryConfirmationHash: audit.contentHash,
+      queries: item.researchQueries
+    })).digest("hex");
+    expect(itemUpdateMany).toHaveBeenCalledWith({
+      where: { id: item.id, batchId: batch.id, categoryId: "MLB123" },
+      data: { categoryStatus: "confirmed", researchPrerequisiteHash: promotedHash }
+    });
     expect(queryDeleteMany).not.toHaveBeenCalled();
   });
 
@@ -191,6 +239,15 @@ describe("POST /api/opportunities/items/:id/category", () => {
       })
     });
     expect(queryDeleteMany).toHaveBeenCalledWith({ where: { itemId: item.id } });
+    expect(queryCreateMany).toHaveBeenCalledWith({
+      data: [
+        { itemId: item.id, queryText: "legging feminina plus size", purpose: "tipo_publico", status: "pending" },
+        { itemId: item.id, queryText: "legging academia plus size", purpose: "segmento_diferencial", status: "pending" },
+        { itemId: item.id, queryText: "calça legging suplex feminina", purpose: "tecido_linha", status: "pending" }
+      ]
+    });
+    const staleWhere = evidenceUpdateMany.mock.calls[0][0].where;
+    expect(JSON.stringify(staleWhere)).not.toContain(`profile-confirmation:${item.id}`);
     expect(comparableUpdateMany).toHaveBeenCalledWith({
       where: { itemId: item.id },
       data: {
@@ -216,6 +273,41 @@ describe("POST /api/opportunities/items/:id/category", () => {
       validatedAt: expect.any(String)
     });
     expect(official.rawPayload).not.toContain("secret_field");
+  });
+
+  it("trata retry da mesma correção como idempotente sem rede nem nova invalidação", async () => {
+    const rawPayload = JSON.stringify({
+      evidenceType: "category_correction",
+      itemId: item.id,
+      categoryId: "MLB456",
+      officialValidationHash: "a".repeat(64),
+      reviewedByEmail: admin.email,
+      reviewedAt: "2026-08-02T12:00:00.000Z"
+    });
+    itemFindFirst.mockResolvedValueOnce({ ...item, categoryId: "MLB456", categoryStatus: "confirmed" });
+    outerEvidenceFindMany.mockResolvedValueOnce([
+      {
+        source: "human_correction",
+        evidenceKey: `category-correction:${item.id}`,
+        rawPayload,
+        contentHash: await import("node:crypto").then(({ createHash }) => createHash("sha256").update(rawPayload).digest("hex")),
+        staleAt: null
+      },
+      {
+        source: "ml_official_category_validation",
+        evidenceKey: "ml:category-validation:MLB456",
+        rawPayload: "{}",
+        contentHash: "a".repeat(64),
+        staleAt: null
+      }
+    ]);
+
+    const response = await POST(request({ action: "correct", categoryId: "MLB456" }), context);
+
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({ ok: true, idempotent: true, categoryId: "MLB456" });
+    expect(fetch).not.toHaveBeenCalled();
+    expect(transaction).not.toHaveBeenCalled();
   });
 
   it("descarta validação oficial quando o batch muda para completed antes da tx", async () => {

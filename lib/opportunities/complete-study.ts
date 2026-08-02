@@ -24,6 +24,7 @@ import {
 } from "./profile";
 import { opportunityPrerequisiteHash } from "./prerequisite-hash";
 import { planResearchQueries } from "./query-planner";
+import { verifyCategoryConfirmation } from "./category-confirmation";
 
 type CompletionQuery = {
   id: string;
@@ -238,6 +239,7 @@ function parsedProfile(item: CompletionItemRecord): { profile: ApparelOpportunit
   const currentHash = opportunityPrerequisiteHash({
     currentPhotoEvidenceHash: item.currentPhotoEvidenceHash,
     profileConfirmationHash: confirmation.contentHash,
+    categoryConfirmationHash: verifiedCategoryConfirmation(item)?.confirmationHash ?? null,
     queries: item.researchQueries
   });
   if (item.researchPrerequisiteHash !== currentHash) return null;
@@ -293,22 +295,12 @@ function queryConsistency(item: CompletionItemRecord): OpportunityEvaluationInpu
   return "mixed";
 }
 
-function hasAuditedCategoryConfirmation(item: CompletionItemRecord): boolean {
-  if (item.categoryStatus !== "confirmed") return true;
-  if (!item.categoryId || !/^MLB\d+$/.test(item.categoryId)) return false;
-  return item.evidences.some((evidence) => {
-    if (evidence.staleAt !== null) return false;
-    if (evidence.evidenceKey !== `category-confirmation:${item.id}` &&
-      evidence.evidenceKey !== `category-correction:${item.id}`) return false;
-    try {
-      const parsed: unknown = JSON.parse(evidence.rawPayload ?? "null");
-      if (!isRecord(parsed)) return false;
-      return parsed.categoryId === item.categoryId &&
-        typeof parsed.reviewedByEmail === "string" && parsed.reviewedByEmail.trim().length > 0 &&
-        typeof parsed.reviewedAt === "string" && Number.isFinite(new Date(parsed.reviewedAt).getTime());
-    } catch {
-      return false;
-    }
+function verifiedCategoryConfirmation(item: CompletionItemRecord) {
+  return verifyCategoryConfirmation({
+    itemId: item.id,
+    categoryId: item.categoryId,
+    categoryStatus: item.categoryStatus,
+    evidences: item.evidences
   });
 }
 
@@ -320,7 +312,7 @@ export function deriveOpportunityDecisionForCompletion(item: CompletionItemRecor
   if (!confirmed) {
     return { ok: false, code: "prerequisite_incomplete", issue: `${item.sourceCode ?? item.id}: foto, perfil, consultas ou hash desatualizado.` };
   }
-  if (!hasAuditedCategoryConfirmation(item)) {
+  if (item.categoryStatus === "confirmed" && !verifiedCategoryConfirmation(item)) {
     return { ok: false, code: "prerequisite_incomplete", issue: `${item.sourceCode ?? item.id}: categoria sem confirmacao humana auditada.` };
   }
   if (item.comparables.some((comparable) =>
@@ -425,7 +417,9 @@ const completionSelect = {
           { source: "catalog" },
           { evidenceKey: { startsWith: "profile-confirmation:" } },
           { evidenceKey: { startsWith: "category-confirmation:" } },
-          { evidenceKey: { startsWith: "category-correction:" } }
+          { evidenceKey: { startsWith: "category-correction:" } },
+          { source: "ml_official_category_validation" },
+          { source: "ml_official", evidenceKey: { startsWith: "ml:category:" } }
         ] },
         orderBy: [{ capturedAt: "desc" as const }, { id: "desc" as const }],
         select: { source: true, evidenceKey: true, contentHash: true, rawPayload: true, staleAt: true }

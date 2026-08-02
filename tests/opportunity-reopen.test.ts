@@ -38,25 +38,45 @@ function completedStudy() {
   };
 }
 
-function database(options: { status?: string; casCount?: number } = {}) {
-  const study = { ...completedStudy(), status: options.status ?? "completed" };
-  const batchUpdateMany = vi.fn().mockResolvedValue({ count: options.casCount ?? 1 });
+function database(options: { status?: string; casCount?: number; transactionErrors?: unknown[] } = {}) {
+  const study = completedStudy();
+  let status = options.status ?? "completed";
+  const evidences: Array<Record<string, unknown>> = [];
+  const batchUpdateMany = vi.fn().mockImplementation(async () => {
+    const count = options.casCount ?? (status === "completed" ? 1 : 0);
+    if (count === 1) status = "review";
+    return { count };
+  });
   const itemUpdateMany = vi.fn().mockResolvedValue({ count: study.items.length });
-  const evidenceCreate = vi.fn().mockImplementation(async ({ data }) => ({ id: "audit-1", ...data }));
-  const transaction = vi.fn(async (operation: (tx: unknown) => Promise<unknown>, txOptions?: unknown) => operation({
-    sourcingBatch: {
-      findFirst: vi.fn().mockResolvedValue(study),
-      updateMany: batchUpdateMany
-    },
-    sourcingItem: { updateMany: itemUpdateMany },
-    sourcingEvidence: { create: evidenceCreate }
-  }));
+  const evidenceCreate = vi.fn().mockImplementation(async ({ data }) => {
+    const row = { id: `audit-${evidences.length + 1}`, ...data };
+    evidences.push(row);
+    return row;
+  });
+  const evidenceFindFirst = vi.fn().mockImplementation(async ({ where }) =>
+    evidences.find((evidence) => evidence.batchId === where.batchId && evidence.evidenceKey === where.evidenceKey) ?? null
+  );
+  const errors = [...(options.transactionErrors ?? [])];
+  const transaction = vi.fn(async (operation: (tx: unknown) => Promise<unknown>, txOptions?: unknown) => {
+    const error = errors.shift();
+    if (error) throw error;
+    return operation({
+      sourcingBatch: {
+        findFirst: vi.fn().mockImplementation(async () => ({ ...study, status })),
+        updateMany: batchUpdateMany
+      },
+      sourcingItem: { updateMany: itemUpdateMany },
+      sourcingEvidence: { findFirst: evidenceFindFirst, create: evidenceCreate }
+    });
+  });
   return {
-    database: { $transaction: transaction } as never,
+    database: { sourcingEvidence: { findFirst: evidenceFindFirst }, $transaction: transaction } as never,
     transaction,
     batchUpdateMany,
     itemUpdateMany,
-    evidenceCreate
+    evidenceCreate,
+    evidenceFindFirst,
+    evidences
   };
 }
 
@@ -65,6 +85,7 @@ const input = {
   projectId: "project-1",
   userId: "admin-1",
   actor: { id: "admin-1", email: "admin@example.com" },
+  operationId: "550e8400-e29b-41d4-a716-446655440000",
   reason: "Corrigir a categoria confirmada",
   now
 };
@@ -75,7 +96,12 @@ describe("reopenOpportunityStudy", () => {
 
     const result = await reopenOpportunityStudy(input, fixture.database);
 
-    expect(result).toMatchObject({ ok: true, status: "review", resetItems: 2, evidenceKey: expect.stringMatching(/^study-reopen:study-1:/) });
+    expect(result).toMatchObject({
+      ok: true,
+      status: "review",
+      resetItems: 2,
+      evidenceKey: "study-reopen:study-1:550e8400-e29b-41d4-a716-446655440000"
+    });
     expect(fixture.transaction).toHaveBeenCalledWith(expect.any(Function), { isolationLevel: "Serializable" });
     expect(fixture.batchUpdateMany).toHaveBeenCalledWith({
       where: {
@@ -115,6 +141,7 @@ describe("reopenOpportunityStudy", () => {
     const payload = JSON.parse(create.rawPayload);
     expect(payload).toEqual({
       evidenceType: "study_reopen",
+      operationId: input.operationId,
       batchId: "study-1",
       previousStatus: "completed",
       previousSnapshotCompletedAt: "2026-08-02T17:00:00.000Z",
@@ -131,7 +158,7 @@ describe("reopenOpportunityStudy", () => {
       itemId: null,
       queryId: null,
       source: "human_correction",
-      evidenceKey: expect.stringMatching(/^study-reopen:study-1:[a-f0-9]{16}$/),
+      evidenceKey: `study-reopen:study-1:${input.operationId}`,
       contentHash: expect.stringMatching(/^[a-f0-9]{64}$/),
       capturedAt: now,
       staleAt: null
@@ -163,5 +190,65 @@ describe("reopenOpportunityStudy", () => {
     expect(result).toMatchObject({ ok: false, code: "concurrent_change" });
     expect(fixture.itemUpdateMany).not.toHaveBeenCalled();
     expect(fixture.evidenceCreate).not.toHaveBeenCalled();
+  });
+
+  it("retry da mesma operationId retorna o audit original e preserva o primeiro motivo", async () => {
+    const fixture = database();
+    const first = await reopenOpportunityStudy(input, fixture.database);
+    const second = await reopenOpportunityStudy({
+      ...input,
+      reason: "Motivo diferente enviado no retry",
+      now: new Date("2026-08-02T19:00:00.000Z")
+    }, fixture.database);
+
+    expect(second).toEqual(first);
+    expect(fixture.batchUpdateMany).toHaveBeenCalledTimes(1);
+    expect(fixture.itemUpdateMany).toHaveBeenCalledTimes(1);
+    expect(fixture.evidenceCreate).toHaveBeenCalledTimes(1);
+    expect(JSON.parse(String(fixture.evidences[0].rawPayload)).reason).toBe("Corrigir a categoria confirmada");
+  });
+
+  it("após P2034 reencontra a operation evidence vencedora e não repete reset", async () => {
+    const winner = database();
+    const winnerResult = await reopenOpportunityStudy(input, winner.database);
+    const audit = winner.evidences[0];
+    const evidenceFindFirst = vi.fn()
+      .mockResolvedValueOnce(null)
+      .mockResolvedValue(audit);
+    const transaction = vi.fn().mockRejectedValue(Object.assign(new Error("write conflict"), { code: "P2034" }));
+    const databaseWithConflict = {
+      sourcingEvidence: { findFirst: evidenceFindFirst },
+      $transaction: transaction
+    } as never;
+
+    const result = await reopenOpportunityStudy(input, databaseWithConflict);
+
+    expect(result).toEqual(winnerResult);
+    expect(transaction).toHaveBeenCalledTimes(1);
+  });
+
+  it("P2034 sem audit visível faz retry bounded e conclui uma única operação", async () => {
+    const fixture = database({
+      transactionErrors: [Object.assign(new Error("write conflict"), { code: "P2034" })]
+    });
+
+    const result = await reopenOpportunityStudy(input, fixture.database);
+
+    expect(result).toMatchObject({ ok: true, evidenceKey: `study-reopen:study-1:${input.operationId}` });
+    expect(fixture.transaction).toHaveBeenCalledTimes(2);
+    expect(fixture.evidenceCreate).toHaveBeenCalledTimes(1);
+  });
+
+  it("operationIds diferentes têm um único vencedor e a segunda recebe conflito", async () => {
+    const fixture = database();
+    const winner = await reopenOpportunityStudy(input, fixture.database);
+    const loser = await reopenOpportunityStudy({
+      ...input,
+      operationId: "550e8400-e29b-41d4-a716-446655440001"
+    }, fixture.database);
+
+    expect(winner.ok).toBe(true);
+    expect(loser).toMatchObject({ ok: false, code: "study_not_completed" });
+    expect(fixture.evidenceCreate).toHaveBeenCalledTimes(1);
   });
 });

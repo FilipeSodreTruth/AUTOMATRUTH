@@ -22,6 +22,7 @@ import {
 } from "./official-summary";
 import { planResearchQueries, type PlannedQuery } from "./query-planner";
 import { opportunityPrerequisiteHash } from "./prerequisite-hash";
+import { verifyCategoryConfirmation } from "./category-confirmation";
 
 const LEASE_MS = 15 * 60 * 1000;
 const DEFAULT_RETRY_AFTER_SECONDS = 30;
@@ -66,6 +67,9 @@ export type RunItemScopedItem = {
   photoEvidenceHash: string | null;
   profileConfirmationPayload: string | null;
   profileConfirmationHash: string | null;
+  categoryId: string | null;
+  categoryStatus: string | null;
+  categoryConfirmationHash: string | null;
   queries: RunItemQuery[];
 };
 
@@ -399,6 +403,12 @@ export async function runItemStudy(
       })),
       fetchMl: trackedFetch,
       capturedAt: snapshot.snapshotStartedAt,
+      ...(snapshot.item.categoryId && snapshot.item.categoryConfirmationHash ? {
+        categoryOverride: {
+          id: snapshot.item.categoryId,
+          confirmationHash: snapshot.item.categoryConfirmationHash
+        }
+      } : {}),
       lookupEvidence: async (identity) => {
         const queryId = identity.queryIndex === null
           ? null
@@ -503,8 +513,10 @@ function mapScopedItem(record: {
   sizesJson: string | null;
   colorsJson: string | null;
   rawRow: string | null;
+  categoryId: string | null;
+  categoryStatus: string | null;
   researchQueries: RunItemQuery[];
-  evidences: Array<{ source: string; evidenceKey: string; contentHash: string; rawPayload: string | null }>;
+  evidences: Array<{ source: string; evidenceKey: string; contentHash: string; rawPayload: string | null; staleAt: Date | null }>;
 }): RunItemScopedItem {
   const photoEvidence = record.evidences.find((entry) =>
     entry.source === "catalog" && entry.evidenceKey === `catalog-photo:${record.id}` &&
@@ -513,6 +525,12 @@ function mapScopedItem(record: {
   const profileConfirmation = record.evidences.find((entry) =>
     entry.evidenceKey === `profile-confirmation:${record.id}`
   );
+  const categoryConfirmation = verifyCategoryConfirmation({
+    itemId: record.id,
+    categoryId: record.categoryId,
+    categoryStatus: record.categoryStatus,
+    evidences: record.evidences
+  });
   return {
     ...record,
     hasPhotoEvidence: Boolean(photoEvidence),
@@ -520,6 +538,7 @@ function mapScopedItem(record: {
     photoEvidenceHash: photoEvidence?.contentHash ?? null,
     profileConfirmationPayload: profileConfirmation?.rawPayload ?? null,
     profileConfirmationHash: profileConfirmation?.contentHash ?? null,
+    categoryConfirmationHash: categoryConfirmation?.confirmationHash ?? null,
     queries: record.researchQueries
   };
 }
@@ -528,6 +547,7 @@ function prerequisiteHash(item: RunItemScopedItem): string {
   return opportunityPrerequisiteHash({
     currentPhotoEvidenceHash: item.currentPhotoEvidenceHash,
     profileConfirmationHash: item.profileConfirmationHash,
+    categoryConfirmationHash: item.categoryConfirmationHash,
     queries: item.queries
   });
 }
@@ -564,6 +584,8 @@ const scopedSelect = {
   sizesJson: true,
   colorsJson: true,
   rawRow: true,
+  categoryId: true,
+  categoryStatus: true,
   researchQueries: {
     orderBy: [{ createdAt: "asc" as const }, { id: "asc" as const }],
     select: {
@@ -572,9 +594,19 @@ const scopedSelect = {
     }
   },
   evidences: {
-    where: { OR: [{ source: "catalog" }, { evidenceKey: { startsWith: "profile-confirmation:" } }] },
+    where: {
+      staleAt: null,
+      OR: [
+        { source: "catalog" },
+        { evidenceKey: { startsWith: "profile-confirmation:" } },
+        { evidenceKey: { startsWith: "category-confirmation:" } },
+        { evidenceKey: { startsWith: "category-correction:" } },
+        { source: "ml_official_category_validation" },
+        { source: "ml_official", evidenceKey: { startsWith: "ml:category:" } }
+      ]
+    },
     orderBy: [{ capturedAt: "desc" as const }, { id: "desc" as const }],
-    select: { source: true, evidenceKey: true, contentHash: true, rawPayload: true }
+    select: { source: true, evidenceKey: true, contentHash: true, rawPayload: true, staleAt: true }
   }
 };
 

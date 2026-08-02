@@ -288,6 +288,30 @@ describe("collectOfficialEvidence", () => {
     expect(result).not.toHaveProperty("monthlySales");
   });
 
+  it("usa categoria humana como override mesmo quando discovery sugere outra categoria", async () => {
+    const fixture = successFake();
+    const fetchMl: MlEvidenceFetch = async (path, options) => {
+      if (path === "/sites/MLB/domain_discovery/search") {
+        return { ok: true, status: 200, body: [{ category_id: "MLB999", category_name: "Sugestão divergente" }] };
+      }
+      return fixture.fetchMl(path, options);
+    };
+
+    const result = await collectOfficialEvidence({
+      profile,
+      queries: queries.slice(0, 1),
+      fetchMl,
+      capturedAt,
+      categoryOverride: { id: "MLB123", confirmationHash: "d".repeat(64) }
+    } as never);
+
+    expect(result.category).toEqual({ id: "MLB123", name: "Leggings Femininas" });
+    expect(result.evidence).toEqual(expect.arrayContaining([
+      expect.objectContaining({ evidenceKey: "ml:highlights:MLB123" }),
+      expect.objectContaining({ evidenceKey: "ml:trends:MLB123" })
+    ]));
+  });
+
   it("usa rank/index explicito, nao a ordem do array, para os grupos de trends", async () => {
     const { fetchMl } = successFake({
       "/trends/MLB/MLB123": {

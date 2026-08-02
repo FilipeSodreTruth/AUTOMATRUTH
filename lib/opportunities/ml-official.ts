@@ -108,6 +108,7 @@ export type CollectOfficialEvidenceInput = {
   capturedAt?: string | Date;
   timeoutMs?: number;
   maxBodyBytes?: number;
+  categoryOverride?: { id: string; confirmationHash: string };
   lookupEvidence?: (identity: OfficialEndpointIdentity) => Promise<OfficialEvidenceRecord | null>;
   beforeEndpoint?: (identity: OfficialEndpointIdentity) => Promise<void>;
   checkpointEvidence?: (evidence: OfficialEvidenceRecord, identity: OfficialEndpointIdentity) => Promise<void>;
@@ -597,6 +598,10 @@ export async function collectOfficialEvidence(
   input: CollectOfficialEvidenceInput
 ): Promise<OfficialResearchResult> {
   if ((input.siteId ?? "MLB") !== "MLB") throw new Error("Somente o site MLB e permitido nesta pesquisa.");
+  if (input.categoryOverride && (!/^MLB\d+$/.test(input.categoryOverride.id) ||
+    !/^[a-f0-9]{64}$/.test(input.categoryOverride.confirmationHash))) {
+    throw new Error("Override humano de categoria invalido.");
+  }
   const capturedAt = parsedCapturedAt(input.capturedAt);
   const staleAt = new Date(new Date(capturedAt).getTime() + 7 * 24 * 60 * 60 * 1000).toISOString();
   const context: EndpointContext = {
@@ -635,7 +640,7 @@ export async function collectOfficialEvidence(
   }
 
   const distinctCategoryIds = [...new Set(candidates.map((candidate) => candidate.id))];
-  if (distinctCategoryIds.length !== 1) {
+  if (!input.categoryOverride && distinctCategoryIds.length !== 1) {
     return {
       siteId: "MLB",
       category: null,
@@ -647,7 +652,7 @@ export async function collectOfficialEvidence(
     };
   }
 
-  const categoryId = distinctCategoryIds[0];
+  const categoryId = input.categoryOverride?.id ?? distinctCategoryIds[0];
   let categoryEvidence = await callEndpoint(context, {
     kind: "category_detail",
     evidenceKey: `ml:category:${categoryId}`,

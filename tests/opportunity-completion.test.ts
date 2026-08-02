@@ -9,18 +9,52 @@ import { buildOpportunityReport } from "@/lib/opportunities/report";
 const now = new Date("2026-08-03T12:00:00.000Z");
 const photoHash = "a".repeat(64);
 const confirmationHash = "b".repeat(64);
+const categoryProofHash = "d".repeat(64);
 const queries = [
   { id: "q1", queryText: "legging feminina plus size", purpose: "tipo_publico", status: "completed" },
   { id: "q2", queryText: "legging academia plus size", purpose: "segmento_diferencial", status: "completed" },
   { id: "q3", queryText: "calça legging feminina", purpose: "tecido_linha", status: "completed" }
 ];
 
-function prerequisiteHash() {
+function prerequisiteHash(categoryConfirmationHash: string | null) {
   return createHash("sha256").update(JSON.stringify({
     photoEvidenceHash: photoHash,
     profileConfirmationHash: confirmationHash,
+    categoryConfirmationHash,
     queries: queries.map(({ id, queryText, purpose }) => ({ id, queryText, purpose }))
   })).digest("hex");
+}
+
+function categoryEvidences(itemId: string) {
+  const rawPayload = JSON.stringify({
+    evidenceType: "category_confirmation",
+    itemId,
+    categoryId: "MLB123",
+    officialValidationHash: categoryProofHash,
+    reviewedByEmail: "admin@example.com",
+    reviewedAt: "2026-08-02T11:00:00.000Z"
+  });
+  const contentHash = createHash("sha256").update(rawPayload).digest("hex");
+  return {
+    contentHash,
+    rows: [
+      {
+        source: "human_correction",
+        evidenceKey: `category-confirmation:${itemId}`,
+        contentHash,
+        rawPayload,
+        staleAt: null
+      },
+      {
+        source: "ml_official",
+        evidenceKey: "ml:category:MLB123",
+        contentHash: categoryProofHash,
+        rawPayload: "{}",
+        staleAt: null,
+        capturedAt: new Date("2026-08-02T10:00:00.000Z")
+      }
+    ]
+  };
 }
 
 function profile(code: string) {
@@ -82,9 +116,11 @@ function comparable(index: number) {
 
 function item(index: number, overrides: Record<string, unknown> = {}) {
   const code = `P-${String(index + 1).padStart(3, "0")}`;
+  const itemId = `item-${index + 1}`;
   const confirmed = profile(code);
+  const category = categoryEvidences(itemId);
   return {
-    id: `item-${index + 1}`,
+    id: itemId,
     batchId: "study-1",
     createdAt: new Date(1_700_000_000_000 + index),
     inputName: `Produto ${index + 1}`,
@@ -102,7 +138,7 @@ function item(index: number, overrides: Record<string, unknown> = {}) {
     categoryId: "MLB123",
     categoryStatus: "confirmed",
     researchStatus: "review",
-    researchPrerequisiteHash: prerequisiteHash(),
+    researchPrerequisiteHash: prerequisiteHash(category.contentHash),
     analysis: normalizedAnalysis(),
     demandLevel: null,
     competitionLevel: null,
@@ -125,17 +161,7 @@ function item(index: number, overrides: Record<string, unknown> = {}) {
         }),
         staleAt: null
       },
-      {
-        source: "human_correction",
-        evidenceKey: `category-confirmation:item-${index + 1}`,
-        contentHash: "c".repeat(64),
-        rawPayload: JSON.stringify({
-          categoryId: "MLB123",
-          reviewedByEmail: "admin@example.com",
-          reviewedAt: "2026-08-02T11:00:00.000Z"
-        }),
-        staleAt: null
-      }
+      ...category.rows
     ],
     comparables: Array.from({ length: 15 }, (_, comparableIndex) => comparable(comparableIndex)),
     ...overrides
@@ -298,7 +324,9 @@ describe("completeOpportunityStudy", () => {
                 { source: "catalog" },
                 { evidenceKey: { startsWith: "profile-confirmation:" } },
                 { evidenceKey: { startsWith: "category-confirmation:" } },
-                { evidenceKey: { startsWith: "category-correction:" } }
+                { evidenceKey: { startsWith: "category-correction:" } },
+                { source: "ml_official_category_validation" },
+                { source: "ml_official", evidenceKey: { startsWith: "ml:category:" } }
               ] }
             })
           })
@@ -354,6 +382,7 @@ describe("completeOpportunityStudy", () => {
       const value = study();
       value.items[0].categoryStatus = "bogus";
       value.items[0].analysis = normalizedAnalysis({ categoryStatus: "bogus" });
+      value.items[0].researchPrerequisiteHash = prerequisiteHash(null);
       return value;
     }, "official_summary_invalid"],
     ["categoria confirmada sem revisão humana auditada", () => {

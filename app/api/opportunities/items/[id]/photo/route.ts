@@ -8,9 +8,9 @@ import { invalidateOpportunityDependents } from "@/lib/opportunities/invalidate-
 import { getSessionUser, isAdmin } from "@/lib/session";
 import {
   OPPORTUNITY_STORAGE_BUCKET,
+  createPrivateObjectIfAbsent,
   deleteObject,
-  streamPrivateObject,
-  uploadPrivateObject
+  streamPrivateObject
 } from "@/lib/supabase-storage";
 
 export const dynamic = "force-dynamic";
@@ -341,19 +341,14 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
     contentType: "image/png"
   });
 
-  const priorEvidence = await prisma.sourcingEvidence.findUnique({
-    where: {
-      batchId_evidenceKey_contentHash: {
-        batchId: item.batchId,
-        evidenceKey: `catalog-photo:${item.id}`,
-        contentHash
-      }
-    },
-    select: { id: true }
-  });
-
+  let storageOwnership: { path: string; created: boolean };
   try {
-    await uploadPrivateObject(OPPORTUNITY_STORAGE_BUCKET, immutableStoragePath, storedBytes, "image/png");
+    storageOwnership = await createPrivateObjectIfAbsent(
+      OPPORTUNITY_STORAGE_BUCKET,
+      immutableStoragePath,
+      storedBytes,
+      "image/png"
+    );
   } catch {
     return jsonError("Falha ao armazenar a versao imutavel do recorte.", 502);
   }
@@ -444,8 +439,8 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
       });
       return { state: "activated" as const };
     }, { isolationLevel: "Serializable" });
-    if (activation.state === "completed") {
-      if (!priorEvidence) {
+    if (activation.state === "completed" || activation.state === "conflict") {
+      if (storageOwnership.created) {
         try {
           const adopted = await prisma.sourcingEvidence.findUnique({
             where: {
@@ -463,9 +458,10 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
           return jsonError("O estudo foi concluido e o recorte rejeitado nao pôde ser compensado.", 500);
         }
       }
-      return jsonError("O estudo foi concluido durante a confirmacao; reabra-o antes de alterar o recorte.", 409);
+      return activation.state === "completed"
+        ? jsonError("O estudo foi concluido durante a confirmacao; reabra-o antes de alterar o recorte.", 409)
+        : jsonError("O item mudou durante a confirmacao do recorte.", 409);
     }
-    if (activation.state === "conflict") return jsonError("O item mudou durante a confirmacao do recorte.", 409);
   } catch {
     return jsonError("Falha ao confirmar o recorte.", 500);
   }

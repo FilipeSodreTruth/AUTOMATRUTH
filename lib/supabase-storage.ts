@@ -107,6 +107,31 @@ export async function uploadPrivateObject(
   return { path };
 }
 
+export async function createPrivateObjectIfAbsent(
+  bucket: string,
+  path: string,
+  bytes: Uint8Array,
+  contentType: string
+): Promise<{ path: string; created: boolean }> {
+  await ensurePrivateBucket(bucket);
+  const { url, key } = config();
+  const res = await fetch(`${url}/storage/v1/object/${encodeURIComponent(bucket)}/${encodeURI(path)}`, {
+    method: "POST",
+    headers: {
+      apikey: key,
+      Authorization: `Bearer ${key}`,
+      "Content-Type": contentType,
+      "x-upsert": "false"
+    },
+    body: bytes as unknown as BodyInit
+  });
+  if (res.status === 409) return { path, created: false };
+  if (!res.ok) {
+    throw new Error(`Criacao privada no Storage falhou (${res.status}): ${await res.text()}`);
+  }
+  return { path, created: true };
+}
+
 export async function streamPrivateObject(
   bucket: string,
   path: string

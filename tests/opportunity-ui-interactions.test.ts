@@ -120,6 +120,7 @@ describe("interações da interface de oportunidades", () => {
     await act(async () => root.unmount());
     container.remove();
     vi.unstubAllGlobals();
+    vi.restoreAllMocks();
     routerRefresh.mockReset();
     routerPush.mockReset();
   });
@@ -204,6 +205,8 @@ describe("interações da interface de oportunidades", () => {
   });
 
   it("reabre estudo completed somente com motivo e confirmação explícita", async () => {
+    const operationId = "550e8400-e29b-41d4-a716-446655440000";
+    vi.spyOn(globalThis.crypto, "randomUUID").mockReturnValue(operationId);
     const fetchMock = vi.fn().mockResolvedValue(new Response(JSON.stringify({
       ok: true,
       status: "review",
@@ -235,9 +238,51 @@ describe("interações da interface de oportunidades", () => {
     expect(fetchMock).toHaveBeenCalledWith("/api/opportunities/studies/study-1/reopen", {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ reason: "Corrigir categoria confirmada" })
+      body: JSON.stringify({ reason: "Corrigir categoria confirmada", operationId })
     });
     expect(routerRefresh).toHaveBeenCalledTimes(1);
+  });
+
+  it("reutiliza a mesma operationId quando o usuário repete a reabertura após erro", async () => {
+    const operationId = "550e8400-e29b-41d4-a716-446655440000";
+    const randomUUID = vi.spyOn(globalThis.crypto, "randomUUID").mockReturnValue(operationId);
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce(new Response(JSON.stringify({ error: "Conflito transitório" }), {
+        status: 409,
+        headers: { "content-type": "application/json" }
+      }))
+      .mockResolvedValueOnce(new Response(JSON.stringify({
+        ok: true,
+        status: "review",
+        resetItems: 30,
+        evidenceKey: `study-reopen:study-1:${operationId}`
+      }), { status: 200, headers: { "content-type": "application/json" } }));
+    vi.stubGlobal("fetch", fetchMock);
+    await act(async () => root.render(createElement(OpportunityWorkbench, { studies: [studyView("completed")] })));
+    const reveal = Array.from(container.querySelectorAll("button"))
+      .find((candidate) => candidate.textContent === "Reabrir análise");
+    await act(async () => reveal?.click());
+    const reason = container.querySelector<HTMLTextAreaElement>('textarea[name="reopenReason"]')!;
+    const confirmation = container.querySelector<HTMLInputElement>('input[name="reopenConfirmed"]')!;
+    await act(async () => {
+      setControlValue(reason, "Corrigir categoria confirmada");
+      confirmation.click();
+    });
+    const form = reason.closest("form")!;
+
+    for (let attempt = 0; attempt < 2; attempt += 1) {
+      await act(async () => {
+        form.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
+        await new Promise((resolve) => setTimeout(resolve, 0));
+      });
+    }
+
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(fetchMock.mock.calls.map((call) => (call[1] as RequestInit).body)).toEqual([
+      JSON.stringify({ reason: "Corrigir categoria confirmada", operationId }),
+      JSON.stringify({ reason: "Corrigir categoria confirmada", operationId })
+    ]);
+    expect(randomUUID).toHaveBeenCalledTimes(1);
   });
 
   it("leva o foco ao primeiro comparável pendente", async () => {

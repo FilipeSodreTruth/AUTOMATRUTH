@@ -11,7 +11,7 @@ function jsonError(error: string, status: number, code?: string) {
   return NextResponse.json({ ok: false, ...(code ? { code } : {}), error }, { status });
 }
 
-async function parseBody(request: Request): Promise<{ reason: string } | null> {
+async function parseBody(request: Request): Promise<{ reason: string; operationId: string } | null> {
   if (!(request.headers.get("content-type") || "").toLowerCase().startsWith("application/json")) return null;
   const declared = request.headers.get("content-length");
   if (declared !== null) {
@@ -24,10 +24,11 @@ async function parseBody(request: Request): Promise<{ reason: string } | null> {
     const parsed: unknown = JSON.parse(text);
     if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return null;
     const record = parsed as Record<string, unknown>;
-    if (Object.keys(record).length !== 1 || typeof record.reason !== "string") return null;
+    if (Object.keys(record).length !== 2 || typeof record.reason !== "string" ||
+      typeof record.operationId !== "string" || !/^[A-Za-z0-9_-]{16,80}$/.test(record.operationId)) return null;
     const reason = record.reason.trim().replace(/\s+/g, " ");
     if (reason.length < 10 || reason.length > 500 || /[\u0000-\u001f\u007f]/u.test(reason)) return null;
-    return { reason };
+    return { reason, operationId: record.operationId };
   } catch {
     return null;
   }
@@ -49,6 +50,7 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
       projectId: project.id,
       userId: user.id,
       actor: { id: user.id, email: user.email },
+      operationId: body.operationId,
       reason: body.reason
     });
     if (result.ok) return NextResponse.json(result);

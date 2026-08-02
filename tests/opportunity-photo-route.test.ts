@@ -22,7 +22,7 @@ const {
   transaction,
   downloadPrivateObject,
   streamPrivateObject,
-  uploadPrivateObject,
+  createPrivateObjectIfAbsent,
   deleteObject,
   getPrivatePdfPageSize
 } = vi.hoisted(() => {
@@ -67,7 +67,7 @@ const {
     transaction,
     downloadPrivateObject: vi.fn(),
     streamPrivateObject: vi.fn(),
-    uploadPrivateObject: vi.fn(),
+    createPrivateObjectIfAbsent: vi.fn(),
     deleteObject: vi.fn(),
     getPrivatePdfPageSize: vi.fn()
   };
@@ -87,7 +87,8 @@ vi.mock("@/lib/supabase-storage", () => ({
   OPPORTUNITY_STORAGE_BUCKET: "opportunity-catalogs",
   downloadPrivateObject,
   streamPrivateObject,
-  uploadPrivateObject,
+  uploadPrivateObject: createPrivateObjectIfAbsent,
+  createPrivateObjectIfAbsent,
   deleteObject
 }));
 vi.mock("@/lib/opportunities/pdf-page", () => ({ getPrivatePdfPageSize }));
@@ -242,7 +243,7 @@ beforeEach(() => {
   });
   downloadPrivateObject.mockResolvedValue({ bytes: pngBytes, contentType: "image/png" });
   streamPrivateObject.mockImplementation(async () => privateStream(pngBytes, "image/png"));
-  uploadPrivateObject.mockImplementation(async (_bucket: string, path: string) => ({ path }));
+  createPrivateObjectIfAbsent.mockImplementation(async (_bucket: string, path: string) => ({ path, created: true }));
   sourcingItemUpdate.mockResolvedValue({ ...item, photoStatus: "confirmed", researchLeaseGeneration: 1 });
   sourcingEvidenceUpsert.mockResolvedValue({ id: "evidence-1" });
   sourcingEvidenceUpdateMany.mockResolvedValue({ count: 4 });
@@ -328,6 +329,27 @@ describe("POST /api/opportunities/items/:id/photo", () => {
     );
   });
 
+  it("nunca remove objeto hash-addressed preexistente quando perde o fence", async () => {
+    createPrivateObjectIfAbsent.mockResolvedValueOnce({ path: "immutable.png", created: false });
+    sourcingBatchTxFindFirst.mockResolvedValueOnce({ id: batch.id, status: "completed" });
+
+    const response = await confirmPhoto(photoRequest(), ctx(item.id));
+
+    expect(response.status).toBe(409);
+    expect(deleteObject).not.toHaveBeenCalled();
+  });
+
+  it("não remove objeto criado por esta chamada quando concorrente já adotou o mesmo hash", async () => {
+    createPrivateObjectIfAbsent.mockResolvedValueOnce({ path: "immutable.png", created: true });
+    sourcingBatchTxFindFirst.mockResolvedValueOnce({ id: batch.id, status: "completed" });
+    sourcingEvidenceFindUnique.mockResolvedValueOnce({ id: "concurrent-evidence" });
+
+    const response = await confirmPhoto(photoRequest(), ctx(item.id));
+
+    expect(response.status).toBe(409);
+    expect(deleteObject).not.toHaveBeenCalled();
+  });
+
   it("recusa completed no preflight antes de ler PDF ou escrever storage", async () => {
     sourcingItemFindFirst.mockResolvedValueOnce({ ...item, batch: { ...batch, status: "completed" } });
 
@@ -335,7 +357,7 @@ describe("POST /api/opportunities/items/:id/photo", () => {
 
     expect(response.status).toBe(409);
     expect(getPrivatePdfPageSize).not.toHaveBeenCalled();
-    expect(uploadPrivateObject).not.toHaveBeenCalled();
+    expect(createPrivateObjectIfAbsent).not.toHaveBeenCalled();
     expect(transaction).not.toHaveBeenCalled();
   });
   it("nao confirma foto de item fora do projeto", async () => {
@@ -344,7 +366,7 @@ describe("POST /api/opportunities/items/:id/photo", () => {
     const response = await confirmPhoto(photoRequest(), ctx("other"));
 
     expect(response.status).toBe(404);
-    expect(uploadPrivateObject).not.toHaveBeenCalled();
+    expect(createPrivateObjectIfAbsent).not.toHaveBeenCalled();
     expect(transaction).not.toHaveBeenCalled();
   });
 
@@ -353,7 +375,7 @@ describe("POST /api/opportunities/items/:id/photo", () => {
 
     expect(response.status).toBe(400);
     expect(await response.json()).toEqual({ ok: false, error: "Confirme explicitamente o recorte." });
-    expect(uploadPrivateObject).not.toHaveBeenCalled();
+    expect(createPrivateObjectIfAbsent).not.toHaveBeenCalled();
     expect(transaction).not.toHaveBeenCalled();
   });
 
@@ -365,7 +387,7 @@ describe("POST /api/opportunities/items/:id/photo", () => {
 
     expect(response.status).toBe(413);
     expect(formData).not.toHaveBeenCalled();
-    expect(uploadPrivateObject).not.toHaveBeenCalled();
+    expect(createPrivateObjectIfAbsent).not.toHaveBeenCalled();
   });
 
   it("interrompe multipart chunked acima do limite antes de materializa-lo", async () => {
@@ -389,14 +411,14 @@ describe("POST /api/opportunities/items/:id/photo", () => {
 
     expect(response.status).toBe(413);
     expect(sent).toBe(2);
-    expect(uploadPrivateObject).not.toHaveBeenCalled();
+    expect(createPrivateObjectIfAbsent).not.toHaveBeenCalled();
   });
 
   it("rejeita campos multipart inesperados em vez de ignora-los", async () => {
     const response = await confirmPhoto(photoRequest({ extra: "conteudo inesperado" }), ctx(item.id));
 
     expect(response.status).toBe(400);
-    expect(uploadPrivateObject).not.toHaveBeenCalled();
+    expect(createPrivateObjectIfAbsent).not.toHaveBeenCalled();
   });
 
   it.each([
@@ -416,7 +438,7 @@ describe("POST /api/opportunities/items/:id/photo", () => {
     const response = await confirmPhoto(photoRequest(options), ctx(item.id));
 
     expect(response.status).toBe(status);
-    expect(uploadPrivateObject).not.toHaveBeenCalled();
+    expect(createPrivateObjectIfAbsent).not.toHaveBeenCalled();
     expect(transaction).not.toHaveBeenCalled();
   });
 
@@ -435,7 +457,7 @@ describe("POST /api/opportunities/items/:id/photo", () => {
     const response = await confirmPhoto(photoRequest(options), ctx(item.id));
 
     expect(response.status).toBe(400);
-    expect(uploadPrivateObject).not.toHaveBeenCalled();
+    expect(createPrivateObjectIfAbsent).not.toHaveBeenCalled();
     expect(transaction).not.toHaveBeenCalled();
   });
 
@@ -452,7 +474,7 @@ describe("POST /api/opportunities/items/:id/photo", () => {
 
     expect(response.status).toBe(400);
     expect(await response.json()).toEqual({ ok: false, error: "As dimensoes da imagem nao correspondem ao recorte." });
-    expect(uploadPrivateObject).not.toHaveBeenCalled();
+    expect(createPrivateObjectIfAbsent).not.toHaveBeenCalled();
   });
 
   it("rejeita PNG normalizado acima de 12 MiB mesmo com entrada menor", async () => {
@@ -471,7 +493,7 @@ describe("POST /api/opportunities/items/:id/photo", () => {
 
     expect(response.status).toBe(413);
     expect(await response.json()).toEqual({ ok: false, error: "O recorte normalizado excede o limite de 12 MiB." });
-    expect(uploadPrivateObject).not.toHaveBeenCalled();
+    expect(createPrivateObjectIfAbsent).not.toHaveBeenCalled();
   });
 
   it("salva recorte privado e evidencia imutavel somente com confirm=true", async () => {
@@ -502,14 +524,14 @@ describe("POST /api/opportunities/items/:id/photo", () => {
       })
     });
     const immutableStoragePath = `opportunities/project-1/batch-1/items/item-1/evidence/${contentHash}.png`;
-    expect(uploadPrivateObject).toHaveBeenNthCalledWith(
+    expect(createPrivateObjectIfAbsent).toHaveBeenNthCalledWith(
       1,
       "opportunity-catalogs",
       immutableStoragePath,
       expect.any(Uint8Array),
       "image/png"
     );
-    expect(uploadPrivateObject).toHaveBeenCalledTimes(1);
+    expect(createPrivateObjectIfAbsent).toHaveBeenCalledTimes(1);
     expect(evidence.where.batchId_evidenceKey_contentHash).toEqual({
       batchId: batch.id,
       evidenceKey: "catalog-photo:item-1",
@@ -541,7 +563,7 @@ describe("POST /api/opportunities/items/:id/photo", () => {
       photoUrl: "/api/opportunities/items/item-1/photo",
       contentType: "image/png"
     });
-    expect(uploadPrivateObject.mock.invocationCallOrder[0]).toBeLessThan(transaction.mock.invocationCallOrder[0]);
+    expect(createPrivateObjectIfAbsent.mock.invocationCallOrder[0]).toBeLessThan(transaction.mock.invocationCallOrder[0]);
   });
 
   it("retry do mesmo recorte nao invalida a geracao de pesquisa", async () => {
@@ -636,7 +658,7 @@ describe("POST /api/opportunities/items/:id/photo", () => {
   });
 
   it("nao persiste quando o upload privado falha", async () => {
-    uploadPrivateObject.mockRejectedValueOnce(new Error("storage offline"));
+    createPrivateObjectIfAbsent.mockRejectedValueOnce(new Error("storage offline"));
 
     const response = await confirmPhoto(photoRequest(), ctx(item.id));
 
@@ -651,10 +673,10 @@ describe("POST /api/opportunities/items/:id/photo", () => {
     const response = await confirmPhoto(photoRequest(), ctx(item.id));
 
     expect(response.status).toBe(500);
-    expect(uploadPrivateObject).toHaveBeenCalledTimes(1);
-    expect(uploadPrivateObject.mock.calls[0][1]).toMatch(/\/evidence\/[a-f0-9]{64}\.png$/);
+    expect(createPrivateObjectIfAbsent).toHaveBeenCalledTimes(1);
+    expect(createPrivateObjectIfAbsent.mock.calls[0][1]).toMatch(/\/evidence\/[a-f0-9]{64}\.png$/);
     expect(deleteObject).not.toHaveBeenCalled();
-    expect(uploadPrivateObject.mock.calls.some((call) => call[1] === "opportunities/project-1/batch-1/items/item-1.png"))
+    expect(createPrivateObjectIfAbsent.mock.calls.some((call) => call[1] === "opportunities/project-1/batch-1/items/item-1.png"))
       .toBe(false);
   });
 
@@ -675,7 +697,7 @@ describe("POST /api/opportunities/items/:id/photo", () => {
           researchError: null
         })
       }));
-      expect(uploadPrivateObject).toHaveBeenCalledTimes(1);
+      expect(createPrivateObjectIfAbsent).toHaveBeenCalledTimes(1);
       expect(consoleError).not.toHaveBeenCalled();
     } finally {
       consoleError.mockRestore();
@@ -703,7 +725,7 @@ describe("POST /api/opportunities/items/:id/photo", () => {
     ]);
 
     expect(responses.map((response) => response.status).sort()).toEqual([200, 500]);
-    const immutablePaths = uploadPrivateObject.mock.calls
+    const immutablePaths = createPrivateObjectIfAbsent.mock.calls
       .map((call) => String(call[1]))
       .filter((path) => path.includes("/evidence/"));
     expect(new Set(immutablePaths).size).toBe(2);
@@ -755,7 +777,7 @@ describe("POST /api/opportunities/items/:id/photo", () => {
     expect(responses.map((response) => response.status)).toEqual([200, 200]);
     expect(researchLeaseGeneration).toBe(1);
     expect(currentPhotoEvidenceHash).toMatch(/^[a-f0-9]{64}$/);
-    expect(uploadPrivateObject.mock.calls.filter((call) => String(call[1]).endsWith(`/items/${item.id}.png`)))
+    expect(createPrivateObjectIfAbsent.mock.calls.filter((call) => String(call[1]).endsWith(`/items/${item.id}.png`)))
       .toHaveLength(0);
   });
 
@@ -764,7 +786,7 @@ describe("POST /api/opportunities/items/:id/photo", () => {
     let researchLeaseGeneration = 0;
     let transactionTail = Promise.resolve();
     const stored = new Map<string, Uint8Array>();
-    uploadPrivateObject.mockImplementation(async (_bucket: string, path: string, bytes: Uint8Array) => {
+    createPrivateObjectIfAbsent.mockImplementation(async (_bucket: string, path: string, bytes: Uint8Array) => {
       stored.set(path, new Uint8Array(bytes));
       return { path };
     });
@@ -828,7 +850,7 @@ describe("POST /api/opportunities/items/:id/photo", () => {
     expect(new Uint8Array(await stable.arrayBuffer())).toEqual(stored.get(
       `opportunities/project-1/batch-1/items/item-1/evidence/${currentPhotoEvidenceHash}.png`
     ));
-    expect(uploadPrivateObject.mock.calls.some((call) => String(call[1]).endsWith(`/items/${item.id}.png`)))
+    expect(createPrivateObjectIfAbsent.mock.calls.some((call) => String(call[1]).endsWith(`/items/${item.id}.png`)))
       .toBe(false);
   });
 });
@@ -874,7 +896,7 @@ describe("GET /api/opportunities/items/:id/photo", () => {
 
   it("preserva bytes historicos depois de uma reconfirmacao", async () => {
     const stored = new Map<string, Uint8Array>();
-    uploadPrivateObject.mockImplementation(async (_bucket: string, path: string, bytes: Uint8Array) => {
+    createPrivateObjectIfAbsent.mockImplementation(async (_bucket: string, path: string, bytes: Uint8Array) => {
       stored.set(path, new Uint8Array(bytes));
       return { path };
     });

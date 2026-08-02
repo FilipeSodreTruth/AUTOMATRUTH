@@ -37,6 +37,7 @@ const confirmationPayload = JSON.stringify({
 const currentPrerequisiteHash = createHash("sha256").update(JSON.stringify({
   photoEvidenceHash: photoHash,
   profileConfirmationHash: "b".repeat(64),
+  categoryConfirmationHash: null,
   queries: queries.map(({ id, queryText, purpose }) => ({ id, queryText, purpose }))
 })).digest("hex");
 
@@ -64,6 +65,9 @@ function scopedItem(overrides: Partial<RunItemScopedItem> = {}): RunItemScopedIt
     photoEvidenceHash: photoHash,
     profileConfirmationPayload: confirmationPayload,
     profileConfirmationHash: "b".repeat(64),
+    categoryId: null,
+    categoryStatus: null,
+    categoryConfirmationHash: null,
     queries: queries.map((query) => ({ ...query })),
     ...overrides
   };
@@ -129,6 +133,31 @@ function runInput() {
 }
 
 describe("runItemStudy", () => {
+  it("passa a categoria humana vigente ao coletor e preserva o override na finalização", async () => {
+    const item = Object.assign(scopedItem(), {
+      categoryId: "MLB456",
+      categoryStatus: "confirmed",
+      categoryConfirmationHash: "d".repeat(64)
+    });
+    const { repo } = repository(item);
+    const collector = vi.fn().mockResolvedValue(officialResult({
+      category: { id: "MLB456", name: "Calças femininas" }
+    }));
+
+    const result = await runItemStudy(runInput(), {
+      repository: repo, collector, store: vi.fn(), fetchMl: vi.fn(), now: () => now
+    });
+
+    expect(result.status).toBe(200);
+    expect(collector).toHaveBeenCalledWith(expect.objectContaining({
+      categoryOverride: { id: "MLB456", confirmationHash: "d".repeat(64) }
+    }));
+    expect(repo.finalize).toHaveBeenCalledWith(expect.objectContaining({
+      categoryId: "MLB456",
+      categoryStatus: "confirmed"
+    }), expect.any(Function));
+  });
+
   it.each([
     ["photo_not_confirmed", { photoStatus: "pending" }],
     ["profile_not_confirmed", { hasProfileConfirmation: false }],

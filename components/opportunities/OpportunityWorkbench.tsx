@@ -36,6 +36,7 @@ export function OpportunityWorkbench({ studies }: { studies: OpportunityStudyVie
   const [showReopen, setShowReopen] = useState(false);
   const [reopenReason, setReopenReason] = useState("");
   const [reopenConfirmed, setReopenConfirmed] = useState(false);
+  const [reopenOperationId, setReopenOperationId] = useState<string | null>(null);
   const selected = studies.find((study) => study.id === selectedId) ?? studies[0] ?? null;
   const confirmedPhotos = selected?.items.filter((item) => item.photoStatus === "confirmed").length ?? 0;
   const nextRunnable = useMemo(() => selected?.items.find((item) =>
@@ -109,7 +110,8 @@ export function OpportunityWorkbench({ studies }: { studies: OpportunityStudyVie
   async function reopenStudy(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const reason = reopenReason.trim().replace(/\s+/g, " ");
-    if (!selected || selected.status !== "completed" || !reopenConfirmed || reason.length < 10 || reason.length > 500) return;
+    if (!selected || selected.status !== "completed" || !reopenConfirmed || !reopenOperationId ||
+      reason.length < 10 || reason.length > 500) return;
     setBusy(true);
     setMessage(null);
     setError(null);
@@ -117,7 +119,7 @@ export function OpportunityWorkbench({ studies }: { studies: OpportunityStudyVie
       const response = await fetch(`/api/opportunities/studies/${selected.id}/reopen`, {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ reason })
+        body: JSON.stringify({ reason, operationId: reopenOperationId })
       });
       const body = await response.json().catch(() => ({}));
       if (!response.ok) throw new Error(body.error || "Falha ao reabrir análise.");
@@ -125,6 +127,7 @@ export function OpportunityWorkbench({ studies }: { studies: OpportunityStudyVie
       setShowReopen(false);
       setReopenReason("");
       setReopenConfirmed(false);
+      setReopenOperationId(null);
       router.refresh();
     } catch (reopenError) {
       setError(reopenError instanceof Error ? reopenError.message : "Falha ao reabrir análise.");
@@ -151,8 +154,8 @@ export function OpportunityWorkbench({ studies }: { studies: OpportunityStudyVie
       {selected ? <>
         <Panel className="p-5">
           <div className="flex flex-wrap items-end justify-between gap-4">
-            <label className="min-w-64 text-sm font-medium">Estudo<Select value={selected.id} onChange={(event) => setSelectedId(event.target.value)} className="mt-1">{studies.map((study) => <option key={study.id} value={study.id}>{study.name} · {new Date(study.createdAt).toLocaleDateString("pt-BR")}</option>)}</Select></label>
-            <div className="flex flex-wrap items-center gap-2"><Chip tone="info">{selected.status}</Chip><Chip tone="muted">{selected.sourceFileName ?? "Arquivo ausente"}</Chip><Button type="button" onClick={() => void runNext()} disabled={busy || !nextRunnable || selected.status === "completed"}>Executar pesquisa</Button>{selected.status === "review" && <Button type="button" variant="secondary" onClick={() => void completeStudy()} disabled={busy}>Concluir análise</Button>}{selected.status === "completed" && <Button type="button" variant="secondary" onClick={() => setShowReopen((visible) => !visible)} disabled={busy}>{showReopen ? "Cancelar reabertura" : "Reabrir análise"}</Button>}</div>
+            <label className="min-w-64 text-sm font-medium">Estudo<Select value={selected.id} onChange={(event) => { setSelectedId(event.target.value); setShowReopen(false); setReopenOperationId(null); }} className="mt-1">{studies.map((study) => <option key={study.id} value={study.id}>{study.name} · {new Date(study.createdAt).toLocaleDateString("pt-BR")}</option>)}</Select></label>
+            <div className="flex flex-wrap items-center gap-2"><Chip tone="info">{selected.status}</Chip><Chip tone="muted">{selected.sourceFileName ?? "Arquivo ausente"}</Chip><Button type="button" onClick={() => void runNext()} disabled={busy || !nextRunnable || selected.status === "completed"}>Executar pesquisa</Button>{selected.status === "review" && <Button type="button" variant="secondary" onClick={() => void completeStudy()} disabled={busy}>Concluir análise</Button>}{selected.status === "completed" && <Button type="button" variant="secondary" onClick={() => { setShowReopen((visible) => { const next = !visible; setReopenOperationId(next ? crypto.randomUUID() : null); return next; }); }} disabled={busy}>{showReopen ? "Cancelar reabertura" : "Reabrir análise"}</Button>}</div>
           </div>
           {selected.status === "completed" && showReopen && (
             <form className="mt-4 space-y-3 rounded-control border p-4" style={{ borderColor: "var(--line)" }} onSubmit={(event) => void reopenStudy(event)}>

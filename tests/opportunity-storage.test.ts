@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   deleteImage,
   deleteObject,
+  createPrivateObjectIfAbsent,
   downloadPrivateObject,
   streamPrivateObject,
   uploadPrivateObject
@@ -22,6 +23,31 @@ afterEach(() => {
 });
 
 describe("private opportunity storage", () => {
+  it("cria objeto imutável somente se ausente e informa ownership da chamada", async () => {
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce(new Response("", { status: 201 }))
+      .mockResolvedValueOnce(new Response("", { status: 200 }));
+    vi.stubGlobal("fetch", fetchMock);
+
+    const result = await createPrivateObjectIfAbsent(bucket, path, bytes, "application/pdf");
+
+    expect(result).toEqual({ path, created: true });
+    expect(fetchMock.mock.calls[1][1]).toEqual(expect.objectContaining({
+      method: "POST",
+      headers: expect.objectContaining({ "x-upsert": "false" })
+    }));
+  });
+
+  it("trata conflict do objeto imutável como preexistente sem sobrescrever", async () => {
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce(new Response("", { status: 201 }))
+      .mockResolvedValueOnce(new Response("already exists", { status: 409 }));
+    vi.stubGlobal("fetch", fetchMock);
+
+    await expect(createPrivateObjectIfAbsent(bucket, path, bytes, "application/pdf"))
+      .resolves.toEqual({ path, created: false });
+  });
+
   it("expoe o ReadableStream privado sem materializar o corpo", async () => {
     const upstream = new ReadableStream<Uint8Array>({
       start(controller) {
