@@ -249,11 +249,16 @@
   }
 
   function isVisibleResultCard(card) {
-    if (card.hidden || card.getAttribute("aria-hidden") === "true") return false;
+    if (
+      card.hidden || card.hasAttribute?.("hidden") ||
+      String(card.getAttribute("aria-hidden") || "").toLowerCase() === "true"
+    ) return false;
     const rect = card.getBoundingClientRect();
     if (!rect || rect.width <= 0 || rect.height <= 0) return false;
     const style = window.getComputedStyle(card);
-    return style.display !== "none" && style.visibility !== "hidden" && style.opacity !== "0";
+    const opacity = String(style.opacity || "").trim();
+    return style.display !== "none" && style.visibility !== "hidden" && style.visibility !== "collapse" &&
+      !(opacity && Number(opacity) === 0);
   }
 
   function cardToOpportunity(card, position) {
@@ -263,15 +268,16 @@
     const priceNode = firstRenderedDescendant(card, ".andes-money-amount, .price-tag, [class*='price']");
     const sponsoredNode = firstRenderedDescendant(card, ".poly-component__ads-promotions, .ui-search-item__highlight-label, [class*='sponsor']");
     const shippingNode = firstRenderedDescendant(card, ".poly-component__shipping, .ui-search-item__shipping, [class*='shipping']");
-    const title = visibleOpportunityText(titleNode);
-    const priceText = visibleOpportunityText(priceNode);
-    const sponsoredText = visibleOpportunityText(sponsoredNode);
-    const shippingText = visibleOpportunityText(shippingNode);
+    const catalogNode = firstRenderedDescendant(card, ".poly-component__catalog, .ui-search-item__catalog, [class*='catalog']");
+    const title = renderedText(titleNode, 300);
+    const priceText = renderedText(priceNode, 200);
+    const sponsoredText = renderedText(sponsoredNode, 300);
+    const shippingText = renderedText(shippingNode, 300);
+    const catalogText = renderedText(catalogNode, 300);
     const id = parseMlItemId(permalink);
-    const price = priceNode ? parsePriceElement(priceNode) : null;
+    const price = parseOpportunityPrice(priceNode);
     if (!id || !permalink || !title || typeof price !== "number" || price < 0 || price > 1000000) return null;
-    const rawText = cleanText([title, priceText, sponsoredText, shippingText].filter(Boolean).join(" ")).slice(0, 2000);
-    const catalogListing = /^\/p(?:\/|$)/i.test(new URL(permalink).pathname);
+    const rawText = cleanText([title, priceText, sponsoredText, shippingText, catalogText].filter(Boolean).join(" ")).slice(0, 2000);
     return {
       id,
       permalink,
@@ -279,7 +285,7 @@
       price,
       position,
       sponsored: /\bpatrocinado\b/i.test(sponsoredText) ? true : null,
-      catalogListing,
+      catalogListing: /\bcat[aá]logo\b/i.test(catalogText) ? true : null,
       fullShipping: /\bfull\b/i.test(shippingText) ? true : null,
       freeShipping: /frete\s+gr[aá]tis/i.test(shippingText) ? true : null,
       sellerId: null,
@@ -291,8 +297,32 @@
     return Array.from(card.querySelectorAll(selector)).find(isVisibleResultCard) || null;
   }
 
-  function visibleOpportunityText(element) {
-    return element && isVisibleResultCard(element) ? cleanText(element.textContent || "") : "";
+  function renderedText(root, maxLength) {
+    if (!root || !isVisibleResultCard(root)) return "";
+    const parts = [];
+    const excludedTags = new Set(["script", "style", "noscript", "template"]);
+    const visit = (node) => {
+      if (node.nodeType === 3) {
+        if (typeof node.nodeValue === "string") parts.push(node.nodeValue);
+        return;
+      }
+      if (node.nodeType !== 1 || excludedTags.has(String(node.tagName || "").toLowerCase())) return;
+      if (node !== root && !isVisibleResultCard(node)) return;
+      Array.from(node.childNodes || []).forEach(visit);
+    };
+    visit(root);
+    return cleanText(parts.join("")).slice(0, maxLength);
+  }
+
+  function parseOpportunityPrice(element) {
+    if (!element || !isVisibleResultCard(element)) return null;
+    const fractionNode = firstRenderedDescendant(element, ".andes-money-amount__fraction, .price-tag-fraction");
+    const centsNode = firstRenderedDescendant(element, ".andes-money-amount__cents, .price-tag-cents");
+    const fraction = renderedText(fractionNode, 50);
+    const cents = renderedText(centsNode, 2);
+    if (fraction) return parseBrazilianPrice(cents ? `${fraction},${cents}` : fraction);
+    const match = renderedText(element, 200).match(/R\$\s*[\d.]+(?:,\d{2})?|[\d.]+,\d{2}/);
+    return match ? parseBrazilianPrice(match[0]) : null;
   }
 
   async function runMlCompetitorRefresh(stateKey, state) {
