@@ -150,6 +150,22 @@ describe("buildOpportunityReport", () => {
     expect(csv.toLowerCase()).not.toContain("score");
     expect(csv.toLowerCase()).not.toContain("vendas estimadas");
   });
+
+  it("descreve concentração de anúncios sem alegar vendas e não oculta códigos desconhecidos", () => {
+    const study = reportStudy();
+    study.items[1].conclusionReasons = JSON.stringify({
+      reasons: [
+        "competition:alert:top3_seller_share",
+        "future:reason_not_mapped"
+      ]
+    });
+
+    const csv = buildOpportunityReport(study);
+
+    expect(csv).toContain("Os três vendedores mais recorrentes concentram os anúncios da amostra");
+    expect(csv).toContain("Código não reconhecido: future:reason_not_mapped");
+    expect(csv).not.toMatch(/vendas concentradas/i);
+  });
 });
 
 describe("GET /api/opportunities/studies/:id/report", () => {

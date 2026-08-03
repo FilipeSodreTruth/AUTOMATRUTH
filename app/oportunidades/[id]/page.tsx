@@ -1,6 +1,7 @@
 import { notFound, redirect } from "next/navigation";
 import { AppShell } from "@/components/AppShell";
 import { OpportunityItemDetail } from "@/components/opportunities/OpportunityItemDetail";
+import { classifyComparable } from "@/lib/opportunities/comparables";
 import { buildCatalogProfile, type ApparelOpportunityProfile } from "@/lib/opportunities/profile";
 import { loadOpportunityProfileConfirmationHash } from "@/lib/opportunities/browser-prerequisites";
 import { getCurrentProject } from "@/lib/project-context";
@@ -41,8 +42,8 @@ export default async function OpportunityDetailPage({ params }: { params: Promis
       analyzedAt: true,
       batch: { select: { id: true, name: true, status: true } },
       researchQueries: { orderBy: [{ createdAt: "asc" }, { id: "asc" }], select: { id: true, queryText: true, purpose: true, status: true, error: true, createdAt: true } },
-      comparables: { orderBy: [{ included: "desc" }, { capturedAt: "desc" }, { id: "asc" }], select: { id: true, permalink: true, title: true, price: true, included: true, inclusionReasons: true, exclusionReasons: true, comparisonConfidence: true, reviewedByEmail: true, reviewedAt: true, capturedAt: true } },
-      evidences: { orderBy: [{ capturedAt: "desc" }, { id: "asc" }], select: { id: true, source: true, evidenceKey: true, url: true, capturedAt: true, staleAt: true } }
+      comparables: { orderBy: [{ included: "desc" }, { capturedAt: "desc" }, { id: "asc" }], select: { id: true, mlItemId: true, mlProductId: true, permalink: true, title: true, price: true, included: true, inclusionReasons: true, exclusionReasons: true, comparisonConfidence: true, reviewedByEmail: true, reviewedAt: true, capturedAt: true } },
+      evidences: { orderBy: [{ capturedAt: "desc" }, { id: "asc" }], select: { id: true, source: true, evidenceKey: true, capturedAt: true, staleAt: true } }
     }
   });
   if (!item) notFound();
@@ -82,7 +83,20 @@ export default async function OpportunityDetailPage({ params }: { params: Promis
     researchError: item.researchError,
     analyzedAt: item.analyzedAt?.toISOString() ?? null,
     queries: item.researchQueries,
-    comparables: item.comparables.map((row) => ({ ...row, capturedAt: row.capturedAt.toISOString(), reviewedAt: row.reviewedAt?.toISOString() ?? null })),
+    comparables: item.comparables.map((row) => ({
+      ...row,
+      capturedAt: row.capturedAt.toISOString(),
+      reviewedAt: row.reviewedAt?.toISOString() ?? null,
+      autoDecision: classifyComparable(profile, row),
+      manualDecision: typeof row.included === "boolean" && row.reviewedByEmail && row.reviewedAt
+        ? {
+          included: row.included,
+          reason: row.included ? row.inclusionReasons : row.exclusionReasons,
+          reviewedByEmail: row.reviewedByEmail,
+          reviewedAt: row.reviewedAt.toISOString()
+        }
+        : null
+    })),
     evidences: item.evidences.map((row) => ({ ...row, capturedAt: row.capturedAt.toISOString(), staleAt: row.staleAt?.toISOString() ?? null }))
   }} /></AppShell>;
 }

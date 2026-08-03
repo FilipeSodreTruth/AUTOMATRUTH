@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const {
@@ -5,13 +6,17 @@ const {
   transaction,
   txScopedFindFirst,
   productReviewUpsert,
-  itemUpdate
+  itemUpdate,
+  evidenceFindFirst,
+  evidenceCreate
 } = vi.hoisted(() => ({
   scopedFindFirst: vi.fn(),
   transaction: vi.fn(),
   txScopedFindFirst: vi.fn(),
   productReviewUpsert: vi.fn(),
-  itemUpdate: vi.fn()
+  itemUpdate: vi.fn(),
+  evidenceFindFirst: vi.fn(),
+  evidenceCreate: vi.fn()
 }));
 
 vi.mock("@/lib/session", () => ({ getSessionUser: vi.fn(), isAdmin: vi.fn() }));
@@ -31,6 +36,13 @@ const admin = { id: "admin-1", email: "admin@example.com", name: "Admin", role: 
 const operator = { ...admin, id: "operator-1", role: "operador" };
 const project = { id: "project-1", ownerId: admin.id };
 const batch = { id: "batch-1", projectId: project.id, userId: admin.id, studyType: "catalog_opportunity" };
+const photoEvidenceHash = "a".repeat(64);
+const profileConfirmationHash = "b".repeat(64);
+const queries = [
+  { id: "query-1", queryText: "legging feminina", purpose: "tipo_publico", status: "completed" },
+  { id: "query-2", queryText: "legging suplex", purpose: "tecido_linha", status: "completed" },
+  { id: "query-3", queryText: "legging academia", purpose: "segmento_diferencial", status: "completed" }
+];
 const profile = {
   productCode: "SKU-6385",
   brand: "Sango's Fitness",
@@ -46,22 +58,48 @@ function profileConfirmation(confirmedProfile: unknown = profile) {
   return {
     id: "confirmation-1",
     evidenceKey: "profile-confirmation:item-1",
-    rawPayload: JSON.stringify({ profile: confirmedProfile })
+    contentHash: profileConfirmationHash,
+    rawPayload: JSON.stringify({
+      profile: confirmedProfile,
+      queries: queries.map((query) => ({ text: query.queryText, purpose: query.purpose })),
+      photoEvidenceHash,
+      profileContentHash: profileConfirmationHash
+    })
   };
 }
+const conclusionReasons = JSON.stringify({
+  policyVersion: "pilot-v1",
+  inputs: { approvedComparableCount: 15 },
+  rules: ["matrix:pilot_v1"],
+  reasons: ["conclusion:strong_demand_with_competitive_space"]
+});
 const item = {
   id: "item-1",
   batchId: batch.id,
   inputName: "Legging feminina",
   sourceCode: "6385",
   profileJson: JSON.stringify(profile),
+  photoStatus: "confirmed",
+  currentPhotoEvidenceHash: photoEvidenceHash,
+  researchQueries: queries,
   conclusion: "investigate_first",
+  conclusionReasons,
   finalistProductReviewId: null,
-  evidences: [profileConfirmation()],
-  batch
+  evidences: [
+    profileConfirmation(),
+    {
+      id: "photo-1",
+      source: "catalog",
+      evidenceKey: "catalog-photo:item-1",
+      contentHash: photoEvidenceHash,
+      rawPayload: null
+    }
+  ],
+  batch: { ...batch, status: "completed" }
 };
 const validInput = {
   cost: 42.5,
+  operationId: "550e8400-e29b-41d4-a716-446655440000",
   minimumPrice: 79.9,
   initialStock: 6,
   weight: 0.45,
@@ -83,7 +121,8 @@ function finalistRequest(body: unknown, contentType = "application/json") {
 function txClient() {
   return {
     sourcingItem: { findFirst: txScopedFindFirst, updateMany: itemUpdate },
-    productReview: { upsert: productReviewUpsert }
+    productReview: { upsert: productReviewUpsert },
+    sourcingEvidence: { findFirst: evidenceFindFirst, create: evidenceCreate }
   };
 }
 
@@ -96,6 +135,8 @@ beforeEach(() => {
   txScopedFindFirst.mockResolvedValue(item);
   productReviewUpsert.mockResolvedValue({ id: "review-1" });
   itemUpdate.mockResolvedValue({ count: 1 });
+  evidenceFindFirst.mockResolvedValue(null);
+  evidenceCreate.mockResolvedValue({ id: "finalist-audit-1" });
   transaction.mockImplementation(async (operation: (tx: ReturnType<typeof txClient>) => Promise<unknown>) => operation(txClient()));
 });
 
@@ -156,11 +197,140 @@ describe("POST /api/opportunities/items/:id/finalist", () => {
     }));
   });
 
-  it("promove uma escolha manual sem fingir aprovacao financeira", async () => {
-    scopedFindFirst.mockResolvedValueOnce({ ...item, conclusion: "request_information" });
-    txScopedFindFirst.mockResolvedValueOnce({ ...item, conclusion: "request_information" });
+  it("recusa promoção quando o batch ainda não está completed", async () => {
+    txScopedFindFirst.mockResolvedValueOnce({
+      ...item,
+      batch: { ...item.batch, status: "review" }
+    });
 
-    const response = await POST(finalistRequest(validInput), context());
+    const response = await POST(finalistRequest({
+      ...validInput,
+      operationId: "550e8400-e29b-41d4-a716-446655440020"
+    }), context());
+
+    expect(response.status).toBe(409);
+    expect(productReviewUpsert).not.toHaveBeenCalled();
+  });
+
+  it("recusa conclusão ou conclusionReasons que não representam uma decisão pilot-v1 atual", async () => {
+    txScopedFindFirst.mockResolvedValueOnce({
+      ...item,
+      conclusionReasons: JSON.stringify({
+        policyVersion: "pilot-v0",
+        inputs: {},
+        rules: ["matrix:pilot_v1"],
+        reasons: ["conclusion:strong_demand_with_competitive_space"]
+      })
+    });
+
+    const response = await POST(finalistRequest({
+      ...validInput,
+      operationId: "550e8400-e29b-41d4-a716-446655440021"
+    }), context());
+
+    expect(response.status).toBe(409);
+    expect(productReviewUpsert).not.toHaveBeenCalled();
+  });
+
+  it("promove investigate_first sem motivo manual e grava audit imutável da decisão", async () => {
+    const operationId = "550e8400-e29b-41d4-a716-446655440022";
+
+    const response = await POST(finalistRequest({ ...validInput, operationId }), context());
+
+    expect(response.status).toBe(200);
+    expect(evidenceCreate).toHaveBeenCalledTimes(1);
+    const audit = JSON.parse(evidenceCreate.mock.calls[0][0].data.rawPayload);
+    expect(audit).toMatchObject({
+      evidenceType: "finalist_promotion",
+      operationId,
+      itemId: item.id,
+      batchId: item.batchId,
+      previousConclusion: "investigate_first",
+      manualReason: null,
+      actor: { id: admin.id, email: admin.email },
+      productReviewId: "review-1"
+    });
+    expect(audit.decisionHash).toMatch(/^[a-f0-9]{64}$/);
+    expect(audit.conclusionReasonsHash).toMatch(/^[a-f0-9]{64}$/);
+    expect(audit.requestHash).toMatch(/^[a-f0-9]{64}$/);
+    expect(audit.promotedAt).toMatch(/^\d{4}-\d{2}-\d{2}T/);
+    expect(evidenceCreate.mock.calls[0][0].data).toMatchObject({
+      batchId: item.batchId,
+      itemId: item.id,
+      source: "human_decision",
+      evidenceKey: `finalist-promotion:${item.id}:${operationId}`,
+      staleAt: null
+    });
+  });
+
+  it("exige motivo de 10 a 500 caracteres para qualquer conclusão fora de investigate_first", async () => {
+    txScopedFindFirst.mockResolvedValueOnce({
+      ...item,
+      conclusion: "small_batch_test",
+      conclusionReasons: JSON.stringify({
+        policyVersion: "pilot-v1",
+        inputs: {},
+        rules: ["matrix:pilot_v1"],
+        reasons: ["conclusion:small_test_matrix_match"]
+      })
+    });
+
+    const response = await POST(finalistRequest({
+      ...validInput,
+      operationId: "550e8400-e29b-41d4-a716-446655440023"
+    }), context());
+
+    expect(response.status).toBe(400);
+    expect(await response.json()).toMatchObject({ ok: false, code: "manual_reason_required" });
+    expect(productReviewUpsert).not.toHaveBeenCalled();
+  });
+
+  it("aceita escolha manual motivada e inclui o motivo no audit", async () => {
+    const manualItem = {
+      ...item,
+      conclusion: "small_batch_test",
+      conclusionReasons: JSON.stringify({
+        policyVersion: "pilot-v1",
+        inputs: {},
+        rules: ["matrix:pilot_v1"],
+        reasons: ["conclusion:small_test_matrix_match"]
+      })
+    };
+    txScopedFindFirst.mockResolvedValueOnce(manualItem);
+
+    const response = await POST(finalistRequest({
+      ...validInput,
+      operationId: "550e8400-e29b-41d4-a716-446655440024",
+      manualReason: "Estoque estratégico para validar procura"
+    }), context());
+
+    expect(response.status).toBe(200);
+    const audit = JSON.parse(evidenceCreate.mock.calls[0][0].data.rawPayload);
+    expect(audit).toMatchObject({
+      previousConclusion: "small_batch_test",
+      manualReason: "Estoque estratégico para validar procura"
+    });
+  });
+
+  it("promove uma escolha manual sem fingir aprovacao financeira", async () => {
+    const manualItem = {
+      ...item,
+      conclusion: "request_information",
+      conclusionReasons: JSON.stringify({
+        policyVersion: "pilot-v1",
+        inputs: {},
+        rules: ["matrix:pilot_v1"],
+        reasons: ["conclusion:interesting_market_with_ambiguous_product_attributes"]
+      })
+    };
+    scopedFindFirst.mockResolvedValueOnce(manualItem);
+    txScopedFindFirst.mockResolvedValueOnce(manualItem);
+
+    const response = await POST(finalistRequest({
+      ...validInput,
+      operationId: "550e8400-e29b-41d4-a716-446655440030",
+      manualReason: "Atributos confirmados por revisão humana"
+    }), context());
     const body = await response.json();
 
     expect(response.status).toBe(200);
@@ -217,7 +387,11 @@ describe("POST /api/opportunities/items/:id/finalist", () => {
       where: {
         id: item.id,
         batchId: batch.id,
-        batch: { projectId: project.id, userId: admin.id, studyType: "catalog_opportunity" }
+        conclusion: "request_information",
+        conclusionReasons: manualItem.conclusionReasons,
+        profileJson: item.profileJson,
+        currentPhotoEvidenceHash: item.currentPhotoEvidenceHash,
+        batch: { projectId: project.id, userId: admin.id, studyType: "catalog_opportunity", status: "completed" }
       },
       data: { finalistProductReviewId: "review-1" }
     });
@@ -227,11 +401,13 @@ describe("POST /api/opportunities/items/:id/finalist", () => {
         evidences: {
           where: {
             batchId: batch.id,
-            evidenceKey: `profile-confirmation:${item.id}`
+            OR: [
+              { source: "catalog", evidenceKey: `catalog-photo:${item.id}` },
+              { evidenceKey: `profile-confirmation:${item.id}` }
+            ]
           },
           orderBy: [{ capturedAt: "desc" }, { id: "desc" }],
-          take: 1,
-          select: { id: true, evidenceKey: true, rawPayload: true }
+          select: { source: true, evidenceKey: true, contentHash: true, rawPayload: true }
         }
       })
     }));
@@ -267,7 +443,7 @@ describe("POST /api/opportunities/items/:id/finalist", () => {
   it("aceita a evidencia mais recente deterministica quando ela corresponde ao profileJson atual", async () => {
     txScopedFindFirst.mockResolvedValueOnce({
       ...item,
-      evidences: [profileConfirmation()]
+      evidences: item.evidences
     });
 
     const response = await POST(finalistRequest(validInput), context());
@@ -281,7 +457,7 @@ describe("POST /api/opportunities/items/:id/finalist", () => {
     const sparseItem = {
       ...item,
       profileJson: JSON.stringify(sparseProfile),
-      evidences: [profileConfirmation(sparseProfile)]
+      evidences: [profileConfirmation(sparseProfile), item.evidences[1]]
     };
     scopedFindFirst.mockResolvedValueOnce(sparseItem);
     txScopedFindFirst.mockResolvedValueOnce(sparseItem);
@@ -332,7 +508,8 @@ describe("POST /api/opportunities/items/:id/finalist", () => {
             products.set(key, saved);
             return saved;
           })
-        }
+        },
+        sourcingEvidence: { findFirst: evidenceFindFirst, create: evidenceCreate }
       });
       committed = { products, finalistProductReviewId };
       return result;
@@ -357,6 +534,107 @@ describe("POST /api/opportunities/items/:id/finalist", () => {
     expect(response.status).toBe(200);
     expect(transaction).toHaveBeenCalledTimes(2);
     expect(itemUpdate).toHaveBeenCalledTimes(1);
+  });
+
+  it("repetir a mesma operationId retorna o audit original sem regravar produto, vinculo ou evidencia", async () => {
+    const operationId = "550e8400-e29b-41d4-a716-446655440040";
+    const first = await POST(finalistRequest({ ...validInput, operationId }), context());
+    const persisted = evidenceCreate.mock.calls[0][0].data;
+    evidenceFindFirst.mockResolvedValueOnce({
+      rawPayload: persisted.rawPayload,
+      contentHash: persisted.contentHash
+    });
+
+    const replay = await POST(finalistRequest({ ...validInput, operationId }), context());
+    evidenceFindFirst.mockResolvedValueOnce({
+      rawPayload: persisted.rawPayload,
+      contentHash: persisted.contentHash
+    });
+    const conflictingReplay = await POST(finalistRequest({ ...validInput, operationId, cost: 99 }), context());
+
+    expect(first.status).toBe(200);
+    expect(replay.status).toBe(200);
+    expect(await replay.json()).toMatchObject({ ok: true, productReviewId: "review-1", idempotent: true });
+    expect(conflictingReplay.status).toBe(409);
+    expect(await conflictingReplay.json()).toMatchObject({ ok: false, code: "operation_conflict" });
+    expect(productReviewUpsert).toHaveBeenCalledTimes(1);
+    expect(itemUpdate).toHaveBeenCalledTimes(1);
+    expect(evidenceCreate).toHaveBeenCalledTimes(1);
+  });
+
+  it.each(["P2034", "P2002"])("após conflito %s da mesma operação, lê o audit vencedor e não duplica a promoção", async (errorCode) => {
+    const operationId = "550e8400-e29b-41d4-a716-446655440041";
+    const rawPayload = JSON.stringify({
+      evidenceType: "finalist_promotion",
+      operationId,
+      itemId: item.id,
+      batchId: item.batchId,
+      productReviewId: "review-winner",
+      decisionHash: "d".repeat(64),
+      requestHash: createHash("sha256").update(JSON.stringify({
+        cost: validInput.cost,
+        minimumPrice: validInput.minimumPrice,
+        initialStock: validInput.initialStock,
+        weight: validInput.weight,
+        dimensions: validInput.dimensions,
+        manualReason: null
+      })).digest("hex")
+    });
+    transaction.mockRejectedValueOnce(Object.assign(new Error("write conflict"), { code: errorCode }));
+    evidenceFindFirst.mockResolvedValueOnce({
+      rawPayload,
+      contentHash: createHash("sha256").update(rawPayload).digest("hex")
+    });
+
+    const response = await POST(finalistRequest({ ...validInput, operationId }), context());
+
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({ ok: true, productReviewId: "review-winner", idempotent: true });
+    expect(transaction).toHaveBeenCalledTimes(2);
+    expect(productReviewUpsert).not.toHaveBeenCalled();
+    expect(evidenceCreate).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["curto", "motivo 9"],
+    ["longo", "x".repeat(501)],
+    ["com controle", "motivo valido\u0000"]
+  ])("recusa motivo manual %s fora do limite auditável", async (_label, manualReason) => {
+    txScopedFindFirst.mockResolvedValueOnce({
+      ...item,
+      conclusion: "small_batch_test",
+      conclusionReasons: JSON.stringify({
+        policyVersion: "pilot-v1",
+        inputs: {},
+        rules: ["matrix:pilot_v1"],
+        reasons: ["conclusion:small_test_matrix_match"]
+      })
+    });
+
+    const response = await POST(finalistRequest({ ...validInput, manualReason }), context());
+
+    expect(response.status).toBe(400);
+    expect(await response.json()).toMatchObject({ code: "manual_reason_required" });
+    expect(productReviewUpsert).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["foto não confirmada", { photoStatus: "pending" }],
+    ["hash visual mudou", { currentPhotoEvidenceHash: "c".repeat(64) }],
+    ["consulta ainda pendente", { researchQueries: queries.map((query, index) => index === 0 ? { ...query, status: "pending" } : query) }],
+    ["hash da confirmação não confere", {
+      evidences: item.evidences.map((evidence) => evidence.evidenceKey.startsWith("profile-confirmation:")
+        ? { ...evidence, contentHash: "c".repeat(64) }
+        : evidence)
+    }]
+  ])("recusa promoção quando a prova atual do perfil tem %s", async (_label, patch) => {
+    txScopedFindFirst.mockResolvedValueOnce({ ...item, ...patch });
+
+    const response = await POST(finalistRequest(validInput), context());
+
+    expect(response.status).toBe(409);
+    expect(productReviewUpsert).not.toHaveBeenCalled();
+    expect(evidenceCreate).not.toHaveBeenCalled();
   });
 
   it("rejeita mudanca de escopo detectada dentro da transacao", async () => {
@@ -418,7 +696,8 @@ describe("POST /api/opportunities/items/:id/finalist", () => {
             products.set(key, saved);
             return saved;
           })
-        }
+        },
+        sourcingEvidence: { findFirst: evidenceFindFirst, create: evidenceCreate }
       };
       const result = await operation(tx);
       committed = { products, finalistProductReviewId };

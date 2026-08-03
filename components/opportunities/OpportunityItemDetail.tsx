@@ -4,10 +4,12 @@ import Link from "next/link";
 import { useMemo, useRef, useState, type FormEvent, type Ref } from "react";
 import { useRouter } from "next/navigation";
 import { ExternalLink } from "lucide-react";
-import { Button, Input, Select } from "@/components/ui";
+import { Button, Input, Select, Textarea } from "@/components/ui";
 import { Chip, Kicker, Panel } from "@/components/hud";
 import { PdfPhotoCropper } from "./PdfPhotoCropper";
+import { parseCurrentOpportunityDecisionAudit } from "@/lib/opportunities/decision-audit";
 import type { ApparelOpportunityProfile, ProfileFeature } from "@/lib/opportunities/profile";
+import { opportunityReasonLabel, parseOpportunityReasonCodes } from "@/lib/opportunities/reason-labels";
 
 type Comparable = {
   id: string;
@@ -21,6 +23,18 @@ type Comparable = {
   reviewedByEmail: string | null;
   reviewedAt: string | null;
   capturedAt: string;
+  autoDecision?: {
+    included: boolean | null;
+    comparisonConfidence: string;
+    primaryReason: string;
+    reasons: Array<{ code: string; message: string }>;
+  };
+  manualDecision?: {
+    included: boolean;
+    reason: string | null;
+    reviewedByEmail: string;
+    reviewedAt: string;
+  } | null;
 };
 
 type OpportunityDetail = {
@@ -49,8 +63,23 @@ type OpportunityDetail = {
   analyzedAt: string | null;
   queries: Array<{ id: string; queryText: string; purpose: string; status: string; error: string | null }>;
   comparables: Comparable[];
-  evidences: Array<{ id: string; source: string; evidenceKey: string; url: string | null; capturedAt: string; staleAt: string | null }>;
+  evidences: Array<{ id: string; source: string; evidenceKey: string; capturedAt: string; staleAt: string | null }>;
 };
+
+type EvidenceDetailState =
+  | { status: "loading" }
+  | { status: "error"; error: string }
+  | {
+    status: "loaded";
+    detail: {
+      source: string;
+      url: string | null;
+      capturedAt: string;
+      staleAt: string | null;
+      contentHash: string;
+      payload: unknown;
+    };
+  };
 
 const conclusionLabels: Record<string, string> = {
   investigate_first: "Investigar primeiro",
@@ -71,18 +100,24 @@ function display(value: string | null) {
   return value ? valueLabels[value] ?? value : "Pendente";
 }
 
-function safeReasons(raw: string | null): string[] {
-  try {
-    const parsed: unknown = JSON.parse(raw ?? "null");
-    if (Array.isArray(parsed)) return parsed.filter((entry): entry is string => typeof entry === "string");
-    if (parsed && typeof parsed === "object") {
-      const record = parsed as { reasons?: unknown };
-      return Array.isArray(record.reasons) ? record.reasons.filter((entry): entry is string => typeof entry === "string") : [];
-    }
-  } catch {
-    return [];
-  }
-  return [];
+function translatedReasons(raw: string | null): string[] {
+  return parseOpportunityReasonCodes(raw).map(opportunityReasonLabel);
+}
+
+function decisionLabel(included: boolean | null) {
+  return included === true ? "Incluir" : included === false ? "Excluir" : "Revisão necessária";
+}
+
+function evidenceSourceLabel(source: string) {
+  const labels: Readonly<Record<string, string>> = {
+    ml_official: "Mercado Livre oficial",
+    public_page: "Página pública capturada",
+    catalog: "Catálogo",
+    photo_observation: "Observação da foto",
+    human_decision: "Decisão humana",
+    human_correction: "Correção humana"
+  };
+  return labels[source] ?? `Fonte registrada: ${source}`;
 }
 
 function priceSummary(raw: string | null) {
@@ -162,12 +197,16 @@ function ComparableColumn({
               </div>
               <Chip tone={tone}>{row.included === true ? "Incluído" : row.included === false ? "Excluído" : "Pendente"}</Chip>
             </div>
-            <p className="mt-2 text-xs">{row.inclusionReasons ?? row.exclusionReasons ?? "Justificativa pendente"}</p>
-            {row.reviewedByEmail && (
-              <p className="mt-1 text-xs" style={{ color: "var(--muted)" }}>
-                Revisado por {row.reviewedByEmail}{row.reviewedAt ? ` em ${new Date(row.reviewedAt).toLocaleString("pt-BR")}` : ""}
-              </p>
-            )}
+            <div className="mt-3 space-y-2 rounded-control border p-2 text-xs" style={{ borderColor: "var(--line)" }}>
+              <p><strong>Decisão automática:</strong> {row.autoDecision ? decisionLabel(row.autoDecision.included) : "Indisponível"}</p>
+              {row.autoDecision?.reasons.map((reason) => <p key={reason.code} style={{ color: "var(--muted)" }}>{reason.message}</p>)}
+              <p><strong>Decisão manual:</strong> {row.manualDecision ? decisionLabel(row.manualDecision.included) : "Não registrada"}</p>
+              {row.manualDecision && (
+                <p style={{ color: "var(--muted)" }}>
+                  {row.manualDecision.reason ?? "Motivo ausente"} · Revisado por {row.manualDecision.reviewedByEmail} em {new Date(row.manualDecision.reviewedAt).toLocaleString("pt-BR")}
+                </p>
+              )}
+            </div>
             <div className="mt-3 flex flex-wrap gap-2">
               <Input aria-label={`Motivo da revisão de ${row.title}`} value={reasons[row.id] ?? ""} disabled={!editable} onChange={(event) => onReason(row.id, event.target.value)} placeholder="Motivo da inclusão ou exclusão" className="min-w-64 flex-1" />
               <Button type="button" variant="secondary" disabled={!editable || busy === row.id} onClick={() => onReview(row.id, true)}>Incluir</Button>
@@ -189,6 +228,7 @@ function ComparableColumn({
 export function OpportunityItemDetail({ item }: { item: OpportunityDetail }) {
   const router = useRouter();
   const firstPendingRef = useRef<HTMLElement>(null);
+  const finalistOperationIdRef = useRef<string | null>(null);
   const [profile, setProfile] = useState(item.profile);
   const [photoConfirmed, setPhotoConfirmed] = useState(item.photoStatus === "confirmed");
   const [replacingPhoto, setReplacingPhoto] = useState(false);
@@ -196,6 +236,7 @@ export function OpportunityItemDetail({ item }: { item: OpportunityDetail }) {
   const [comparables, setComparables] = useState(item.comparables);
   const [reasons, setReasons] = useState<Record<string, string>>({});
   const [rawData, setRawData] = useState<Record<string, unknown> | null>(null);
+  const [evidenceDetails, setEvidenceDetails] = useState<Record<string, EvidenceDetailState>>({});
   const [busy, setBusy] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   const [finalistError, setFinalistError] = useState<string | null>(null);
@@ -204,7 +245,9 @@ export function OpportunityItemDetail({ item }: { item: OpportunityDetail }) {
   const [categoryCorrection, setCategoryCorrection] = useState("");
   const editable = item.batchStatus !== "completed";
   const hasProfileConfirmation = Boolean(item.profileConfirmationHash);
-  const finalistDisabled = busy !== null || !hasProfileConfirmation;
+  const currentDecision = parseCurrentOpportunityDecisionAudit(item.conclusion, item.conclusionReasons);
+  const finalistReady = item.batchStatus === "completed" && hasProfileConfirmation && Boolean(currentDecision);
+  const finalistDisabled = busy !== null || !finalistReady;
   const catalogFacts = profile.features.filter((feature) => feature.source === "catalog");
   const photoObservations = profile.features.filter((feature): feature is ProfileFeature => feature.source === "photo_observation");
   const grouped = useMemo(() => ({
@@ -320,7 +363,20 @@ export function OpportunityItemDetail({ item }: { item: OpportunityDetail }) {
     setBusy(comparableId); setMessage(null);
     try {
       const body = await request(`/api/opportunities/items/${item.id}/comparables`, { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify({ comparableId, included, reason }) });
-      setComparables((rows) => rows.map((row) => row.id === comparableId ? { ...row, included, inclusionReasons: included ? reason : null, exclusionReasons: included ? null : reason, reviewedByEmail: body.comparable.reviewedByEmail, reviewedAt: body.comparable.reviewedAt } : row));
+      setComparables((rows) => rows.map((row) => row.id === comparableId ? {
+        ...row,
+        included,
+        inclusionReasons: included ? reason : null,
+        exclusionReasons: included ? null : reason,
+        reviewedByEmail: body.comparable.reviewedByEmail,
+        reviewedAt: body.comparable.reviewedAt,
+        manualDecision: {
+          included,
+          reason,
+          reviewedByEmail: body.comparable.reviewedByEmail,
+          reviewedAt: body.comparable.reviewedAt
+        }
+      } : row));
       setMessage("Revisão registrada na trilha de evidências.");
     } catch (error) { setMessage(error instanceof Error ? error.message : "Falha ao revisar comparável."); }
     finally { setBusy(null); }
@@ -335,10 +391,31 @@ export function OpportunityItemDetail({ item }: { item: OpportunityDetail }) {
     finally { setBusy(null); }
   }
 
+  async function loadEvidenceDetail(evidenceId: string) {
+    setEvidenceDetails((current) => ({ ...current, [evidenceId]: { status: "loading" } }));
+    try {
+      const body = await request(`/api/opportunities/items/${item.id}/evidence/${evidenceId}`, { method: "GET" });
+      setEvidenceDetails((current) => ({
+        ...current,
+        [evidenceId]: { status: "loaded", detail: body.evidence }
+      }));
+    } catch (error) {
+      setEvidenceDetails((current) => ({
+        ...current,
+        [evidenceId]: {
+          status: "error",
+          error: error instanceof Error ? error.message : "Falha ao carregar os dados brutos sanitizados."
+        }
+      }));
+    }
+  }
+
   async function promoteFinalist(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!hasProfileConfirmation) {
-      setFinalistError("Confirme o perfil antes de promover o produto.");
+    if (!finalistReady) {
+      setFinalistError(hasProfileConfirmation
+        ? "Conclua o estudo com uma decisão pilot-v1 atual antes de promover o produto."
+        : "Confirme o perfil antes de promover o produto.");
       return;
     }
     const form = new FormData(event.currentTarget);
@@ -347,6 +424,12 @@ export function OpportunityItemDetail({ item }: { item: OpportunityDetail }) {
     const minimumPrice = value("minimumPrice");
     const initialStock = Number(value("initialStock"));
     const weight = value("weight");
+    const manualReason = value("manualReason").replace(/\s+/gu, " ");
+    const manualSelection = item.conclusion !== "investigate_first";
+    if (manualSelection && (manualReason.length < 10 || manualReason.length > 500)) {
+      setFinalistError("Explique a escolha manual em um motivo entre 10 e 500 caracteres.");
+      return;
+    }
     const dimensionValues = {
       height: value("height"),
       width: value("width"),
@@ -358,8 +441,12 @@ export function OpportunityItemDetail({ item }: { item: OpportunityDetail }) {
       setFinalistError("Preencha as três dimensões da embalagem ou deixe todas vazias.");
       return;
     }
+    const operationId = finalistOperationIdRef.current ?? crypto.randomUUID();
+    finalistOperationIdRef.current = operationId;
     const payload = {
       cost,
+      operationId,
+      ...(manualSelection ? { manualReason } : {}),
       ...(minimumPrice ? { minimumPrice: Number(minimumPrice) } : {}),
       initialStock,
       ...(weight ? { weight: Number(weight) } : {}),
@@ -415,7 +502,7 @@ export function OpportunityItemDetail({ item }: { item: OpportunityDetail }) {
 
       <Panel className="p-5"><div className="flex flex-wrap items-start justify-between gap-3"><div><h2 className="text-lg font-semibold">Categoria Mercado Livre</h2><p className="mt-1 text-sm" style={{ color: "var(--muted)" }}>Sugestão atual: <strong>{categoryId ?? "Ausente"}</strong> · {display(categoryStatus)}</p><p className="mt-1 text-xs" style={{ color: "var(--muted)" }}>Correções são aceitas somente após validação no endpoint oficial de categorias e exigem nova pesquisa.</p></div><Button type="button" variant="secondary" disabled={busy !== null || !editable || !categoryId} onClick={() => void submitCategory("confirm")}>Confirmar categoria atual</Button></div><div className="mt-4 flex flex-wrap items-end gap-3"><label className="min-w-64 flex-1 text-sm font-semibold">ID corrigido<Input name="categoryId" className="mt-1" pattern="MLB[0-9]+" placeholder="MLB123456" value={categoryCorrection} disabled={!editable} onChange={(event) => setCategoryCorrection(event.target.value.toUpperCase())} /></label><Button type="button" disabled={busy !== null || !editable} onClick={() => void submitCategory("correct")}>Corrigir categoria</Button></div></Panel>
 
-      <Panel className="p-5"><div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-4"><div><p className="text-xs font-bold uppercase" style={{ color: "var(--muted)" }}>Demanda</p><p className="mt-1 font-semibold">{display(item.demandLevel)}</p></div><div><p className="text-xs font-bold uppercase" style={{ color: "var(--muted)" }}>Concorrência</p><p className="mt-1 font-semibold">{display(item.competitionLevel)}</p></div><div><p className="text-xs font-bold uppercase" style={{ color: "var(--muted)" }}>Preço observado</p><p className="mt-1 font-semibold">{priceSummary(item.priceEvidenceJson)}</p></div><div><p className="text-xs font-bold uppercase" style={{ color: "var(--muted)" }}>Decisão</p><p className="mt-1 font-semibold">{item.conclusion ? conclusionLabels[item.conclusion] ?? item.conclusion : "Análise inconclusiva"}</p></div></div><div className="mt-5"><h2 className="text-lg font-semibold">Justificativas</h2>{safeReasons(item.conclusionReasons).length ? <ul className="mt-2 list-disc space-y-1 pl-5 text-sm">{safeReasons(item.conclusionReasons).map((reason) => <li key={reason}>{reason}</li>)}</ul> : <p className="mt-2 text-sm" style={{ color: "var(--muted)" }}>Pendente — a pesquisa ainda não registrou justificativas.</p>}</div></Panel>
+      <Panel className="p-5"><div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-4"><div><p className="text-xs font-bold uppercase" style={{ color: "var(--muted)" }}>Demanda</p><p className="mt-1 font-semibold">{display(item.demandLevel)}</p></div><div><p className="text-xs font-bold uppercase" style={{ color: "var(--muted)" }}>Concorrência</p><p className="mt-1 font-semibold">{display(item.competitionLevel)}</p></div><div><p className="text-xs font-bold uppercase" style={{ color: "var(--muted)" }}>Preço observado</p><p className="mt-1 font-semibold">{priceSummary(item.priceEvidenceJson)}</p></div><div><p className="text-xs font-bold uppercase" style={{ color: "var(--muted)" }}>Decisão</p><p className="mt-1 font-semibold">{item.conclusion ? conclusionLabels[item.conclusion] ?? item.conclusion : "Análise inconclusiva"}</p></div></div><div className="mt-5"><h2 className="text-lg font-semibold">Justificativas</h2>{translatedReasons(item.conclusionReasons).length ? <ul className="mt-2 list-disc space-y-1 pl-5 text-sm">{translatedReasons(item.conclusionReasons).map((reason) => <li key={reason}>{reason}</li>)}</ul> : <p className="mt-2 text-sm" style={{ color: "var(--muted)" }}>Pendente — a pesquisa ainda não registrou justificativas.</p>}</div></Panel>
 
       <Panel className="p-5">
         <div>
@@ -426,6 +513,13 @@ export function OpportunityItemDetail({ item }: { item: OpportunityDetail }) {
         </div>
         <form className="mt-5 space-y-4" onSubmit={(event) => void promoteFinalist(event)} aria-busy={busy === "finalist"}>
           {!hasProfileConfirmation && <p role="status" className="text-sm" style={{ color: "var(--warn)" }}>Confirme o perfil antes de promover o produto.</p>}
+          {hasProfileConfirmation && !finalistReady && <p role="status" className="text-sm" style={{ color: "var(--warn)" }}>Conclua o estudo com uma decisão pilot-v1 atual antes de promover o produto.</p>}
+          {item.conclusion && item.conclusion !== "investigate_first" && (
+            <label className="block text-sm font-semibold">
+              Motivo da escolha manual
+              <Textarea className="mt-1" name="manualReason" minLength={10} maxLength={500} required disabled={finalistDisabled} />
+            </label>
+          )}
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
             <label className="text-sm font-semibold">Custo (R$)<Input className="mt-1" name="cost" type="number" min="0.01" max="100000000" step="0.01" required disabled={finalistDisabled} /></label>
             <label className="text-sm font-semibold">Preço mínimo (R$), opcional<Input className="mt-1" name="minimumPrice" type="number" min="0.01" max="100000000" step="0.01" disabled={finalistDisabled} /></label>
@@ -446,7 +540,39 @@ export function OpportunityItemDetail({ item }: { item: OpportunityDetail }) {
         </form>
       </Panel>
 
-      <Panel className="p-5"><div className="flex flex-wrap items-center justify-between gap-3"><div><h2 className="text-lg font-semibold">Evidência oficial e capturas</h2><p className="mt-1 text-sm" style={{ color: "var(--muted)" }}>Metadados de proveniência; payloads brutos não são carregados por padrão.</p></div><div className="flex flex-wrap gap-2"><Button type="button" onClick={() => void runResearch()} disabled={busy !== null || !editable}>Executar pesquisa</Button><Button type="button" variant="secondary" onClick={() => void openCapture()} disabled={busy !== null || !editable}>Abrir captura</Button></div></div><div className="mt-4 overflow-x-auto"><table className="w-full min-w-[720px] text-left text-sm"><thead style={{ color: "var(--muted)" }}><tr><th className="pb-2">Fonte</th><th className="pb-2">Evidência</th><th className="pb-2">Capturada em</th><th className="pb-2">Validade</th></tr></thead><tbody>{item.evidences.map((evidence) => <tr key={evidence.id} className="border-t" style={{ borderColor: "var(--line)" }}><td className="py-2">{evidence.source}</td><td className="py-2">{evidence.url ? <a href={evidence.url} target="_blank" rel="noreferrer" className="focus-ring rounded hover:underline">{evidence.evidenceKey} <ExternalLink size={12} className="inline" aria-hidden /></a> : evidence.evidenceKey}</td><td className="py-2">{new Date(evidence.capturedAt).toLocaleString("pt-BR")}</td><td className="py-2">{evidence.staleAt ? `Expira em ${new Date(evidence.staleAt).toLocaleString("pt-BR")}` : "Sem expiração informada"}</td></tr>)}</tbody></table>{item.evidences.length === 0 && <p className="py-5 text-sm" style={{ color: "var(--muted)" }}>Pendente — nenhuma evidência oficial ou captura registrada.</p>}</div></Panel>
+      <Panel className="p-5">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div><h2 className="text-lg font-semibold">Evidência oficial e capturas</h2><p className="mt-1 text-sm" style={{ color: "var(--muted)" }}>Metadados de proveniência; payloads brutos não são carregados por padrão.</p></div>
+          <div className="flex flex-wrap gap-2"><Button type="button" onClick={() => void runResearch()} disabled={busy !== null || !editable}>Executar pesquisa</Button><Button type="button" variant="secondary" onClick={() => void openCapture()} disabled={busy !== null || !editable}>Abrir captura</Button></div>
+        </div>
+        <div className="mt-4 overflow-x-auto">
+          <table className="w-full min-w-[780px] text-left text-sm">
+            <thead style={{ color: "var(--muted)" }}><tr><th className="pb-2">Fonte</th><th className="pb-2">Evidência</th><th className="pb-2">Capturada em</th><th className="pb-2">Validade</th><th className="pb-2">Inspeção</th></tr></thead>
+            <tbody>{item.evidences.map((evidence) => {
+              const detail = evidenceDetails[evidence.id];
+              const panelId = `evidence-detail-${evidence.id}`;
+              return <tr key={evidence.id} className="border-t align-top" style={{ borderColor: "var(--line)" }}>
+                <td className="py-2">{evidenceSourceLabel(evidence.source)}</td>
+                <td className="py-2">{evidence.evidenceKey}</td>
+                <td className="py-2">{new Date(evidence.capturedAt).toLocaleString("pt-BR")}</td>
+                <td className="py-2">{evidence.staleAt ? `Expira em ${new Date(evidence.staleAt).toLocaleString("pt-BR")}` : "Sem expiração informada"}</td>
+                <td className="py-2">
+                  <Button type="button" variant="ghost" aria-label={`Dados brutos de ${evidence.evidenceKey}`} aria-expanded={detail?.status === "loaded"} aria-controls={panelId} disabled={detail?.status === "loading"} onClick={() => void loadEvidenceDetail(evidence.id)}>{detail?.status === "loading" ? "Carregando…" : "Dados brutos"}</Button>
+                  <div id={panelId} className="mt-2 max-w-xl">
+                    {detail?.status === "loading" && <p role="status" className="text-xs">Carregando dados sanitizados…</p>}
+                    {detail?.status === "error" && <p role="alert" className="text-xs" style={{ color: "var(--danger)" }}>{detail.error}</p>}
+                    {detail?.status === "loaded" && <div className="space-y-2">
+                      {detail.detail.url && <a href={detail.detail.url} target="_blank" rel="noreferrer" className="focus-ring rounded text-xs hover:underline">Abrir fonte canônica <ExternalLink size={12} className="inline" aria-hidden /></a>}
+                      <pre className="max-h-72 overflow-auto whitespace-pre-wrap text-xs" style={{ color: "var(--muted)" }}>{JSON.stringify(detail.detail.payload, null, 2)}</pre>
+                    </div>}
+                  </div>
+                </td>
+              </tr>;
+            })}</tbody>
+          </table>
+          {item.evidences.length === 0 && <p className="py-5 text-sm" style={{ color: "var(--muted)" }}>Pendente — nenhuma evidência oficial ou captura registrada.</p>}
+        </div>
+      </Panel>
 
       <Panel className="p-5" id="comparaveis"><div className="flex flex-wrap items-center justify-between gap-3"><div><h2 className="text-lg font-semibold">Revisar comparáveis</h2><p className="mt-1 text-sm" style={{ color: "var(--muted)" }}>Inclua ou exclua anúncios com um motivo auditável.</p></div><div className="flex flex-wrap gap-2"><Button type="button" variant="secondary" onClick={focusFirstPending}>Revisar comparáveis</Button><Button type="button" variant="ghost" onClick={() => void loadRawData()} disabled={busy !== null}>Dados brutos</Button></div></div><div className="mt-5 grid gap-6 xl:grid-cols-3">
         <ComparableColumn title="Incluídos" rows={grouped.included} tone="ok" busy={busy} reasons={reasons} rawData={rawData} editable={editable} onReason={(id, reason) => setReasons((current) => ({ ...current, [id]: reason }))} onReview={(id, included) => void review(id, included)} />

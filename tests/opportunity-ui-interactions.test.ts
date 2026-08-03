@@ -81,6 +81,15 @@ function detailItem(comparables: Array<Record<string, unknown>>) {
   };
 }
 
+function currentDecisionReasons(conclusionReason = "conclusion:strong_demand_with_competitive_space") {
+  return JSON.stringify({
+    policyVersion: "pilot-v1",
+    inputs: { approvedComparableCount: 15 },
+    rules: ["matrix:pilot_v1"],
+    reasons: ["competition:alert:top3_seller_share", conclusionReason]
+  });
+}
+
 function studyView(status = "review"): OpportunityStudyView {
   return {
     id: "study-1",
@@ -324,6 +333,105 @@ describe("interações da interface de oportunidades", () => {
     expect(container.textContent).toContain("Nenhum comparável pendente para revisar.");
   });
 
+  it("mostra decisão automática e decisão manual auditável de cada comparável", async () => {
+    await act(async () => root.render(createElement(OpportunityItemDetail, {
+      item: detailItem([{
+        id: "reviewed-1",
+        permalink: "https://produto.mercadolivre.com.br/MLB-1",
+        title: "Legging revisada",
+        price: 99.9,
+        included: false,
+        inclusionReasons: null,
+        exclusionReasons: "Público incompatível com o perfil",
+        comparisonConfidence: "high",
+        reviewedByEmail: "revisor@example.com",
+        reviewedAt: "2026-08-02T12:00:00.000Z",
+        capturedAt: "2026-08-02T11:00:00.000Z",
+        autoDecision: {
+          included: true,
+          comparisonConfidence: "high",
+          primaryReason: "matching_garment",
+          reasons: [{ code: "matching_garment", message: "Peça comparável confirmada automaticamente." }]
+        },
+        manualDecision: {
+          included: false,
+          reason: "Público incompatível com o perfil",
+          reviewedByEmail: "revisor@example.com",
+          reviewedAt: "2026-08-02T12:00:00.000Z"
+        }
+      }]) as never
+    })));
+
+    expect(container.textContent).toContain("Decisão automática: Incluir");
+    expect(container.textContent).toContain("Peça comparável confirmada automaticamente.");
+    expect(container.textContent).toContain("Decisão manual: Excluir");
+    expect(container.textContent).toContain("Público incompatível com o perfil");
+    expect(container.textContent).toContain("revisor@example.com");
+  });
+
+  it("traduz integralmente razões da conclusão e mantém código desconhecido visível", async () => {
+    await act(async () => root.render(createElement(OpportunityItemDetail, {
+      item: {
+        ...detailItem([]),
+        conclusionReasons: JSON.stringify({
+          reasons: ["competition:alert:top3_seller_share", "future:ui_reason"]
+        })
+      } as never
+    })));
+
+    expect(container.textContent).toContain("Os três vendedores mais recorrentes concentram os anúncios da amostra");
+    expect(container.textContent).toContain("Código não reconhecido: future:ui_reason");
+    expect(container.textContent).not.toMatch(/vendas concentradas/i);
+  });
+
+  it("busca dados brutos sanitizados de uma evidência somente após ação explícita", async () => {
+    const fetchMock = vi.fn().mockResolvedValue(new Response(JSON.stringify({
+      ok: true,
+      evidence: {
+        source: "ml_official",
+        url: "https://api.mercadolibre.com/categories/MLB123",
+        capturedAt: "2026-08-02T10:00:00.000Z",
+        staleAt: null,
+        contentHash: "a".repeat(64),
+        payload: { id: "MLB123", name: "Leggings" }
+      }
+    }), { status: 200, headers: { "content-type": "application/json" } }));
+    vi.stubGlobal("fetch", fetchMock);
+    await act(async () => root.render(createElement(OpportunityItemDetail, {
+      item: {
+        ...detailItem([]),
+        evidences: [{
+          id: "evidence-1",
+          source: "ml_official",
+          evidenceKey: "ml:category:MLB123",
+          capturedAt: "2026-08-02T10:00:00.000Z",
+          staleAt: null
+        }]
+      } as never
+    })));
+
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(container.textContent).not.toContain('"name": "Leggings"');
+    expect(container.textContent).toContain("Mercado Livre oficial");
+    expect(container.textContent).toContain("02/08/2026");
+    expect(container.textContent).not.toContain("ml_official");
+    const button = container.querySelector<HTMLButtonElement>('[aria-label="Dados brutos de ml:category:MLB123"]');
+    expect(button).not.toBeNull();
+
+    await act(async () => {
+      button?.click();
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+
+    expect(fetchMock).toHaveBeenCalledWith(
+      "/api/opportunities/items/item-1/evidence/evidence-1",
+      { method: "GET" }
+    );
+    expect(container.textContent).toContain('"name": "Leggings"');
+    expect(container.querySelector('a[href="https://api.mercadolibre.com/categories/MLB123"]')).not.toBeNull();
+    expect(button?.getAttribute("aria-expanded")).toBe("true");
+  });
+
   it("oferece substituição explícita do recorte confirmado", async () => {
     await act(async () => root.render(createElement(OpportunityItemDetail, { item: detailItem([]) as never })));
     const replace = Array.from(container.querySelectorAll("button"))
@@ -408,13 +516,20 @@ describe("interações da interface de oportunidades", () => {
   });
 
   it("explica o handoff financeiro e envia os campos de promocao", async () => {
+    const operationId = "550e8400-e29b-41d4-a716-446655440011";
+    vi.spyOn(globalThis.crypto, "randomUUID").mockReturnValue(operationId);
     const fetchMock = vi.fn().mockResolvedValue(new Response(JSON.stringify({
       ok: true,
       productReviewId: "review-1",
       pricingUrl: "/precificacao?project=project-1&product=review-1"
     }), { status: 200, headers: { "content-type": "application/json" } }));
     vi.stubGlobal("fetch", fetchMock);
-    await act(async () => root.render(createElement(OpportunityItemDetail, { item: detailItem([]) as never })));
+    await act(async () => root.render(createElement(OpportunityItemDetail, { item: {
+      ...detailItem([]),
+      batchStatus: "completed",
+      conclusion: "investigate_first",
+      conclusionReasons: currentDecisionReasons()
+    } as never })));
 
     expect(container.textContent).toContain("não é uma aprovação financeira");
     const field = (name: string) => container.querySelector<HTMLInputElement>(`input[name="${name}"]`)!;
@@ -443,6 +558,7 @@ describe("interações da interface de oportunidades", () => {
       headers: { "content-type": "application/json" },
       body: JSON.stringify({
         cost: 42.5,
+        operationId,
         minimumPrice: 79.9,
         initialStock: 6,
         weight: 0.45,
@@ -453,11 +569,17 @@ describe("interações da interface de oportunidades", () => {
   });
 
   it("mantem erro da promocao acessivel e nao navega", async () => {
+    vi.spyOn(globalThis.crypto, "randomUUID").mockReturnValue("550e8400-e29b-41d4-a716-446655440012");
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(JSON.stringify({
       ok: false,
       error: "Dados financeiros ou de embalagem invalidos."
     }), { status: 400, headers: { "content-type": "application/json" } })));
-    await act(async () => root.render(createElement(OpportunityItemDetail, { item: detailItem([]) as never })));
+    await act(async () => root.render(createElement(OpportunityItemDetail, { item: {
+      ...detailItem([]),
+      batchStatus: "completed",
+      conclusion: "investigate_first",
+      conclusionReasons: currentDecisionReasons()
+    } as never })));
     const field = (name: string) => container.querySelector<HTMLInputElement>(`input[name="${name}"]`)!;
     await act(async () => {
       field("cost").value = "42";
@@ -483,5 +605,66 @@ describe("interações da interface de oportunidades", () => {
     const submit = Array.from(container.querySelectorAll<HTMLButtonElement>("button"))
       .find((candidate) => candidate.textContent === "Promover para precificação");
     expect(submit?.disabled).toBe(true);
+  });
+
+  it("habilita finalista somente após completed com decisão pilot-v1 atual", async () => {
+    await act(async () => root.render(createElement(OpportunityItemDetail, {
+      item: { ...detailItem([]), conclusionReasons: currentDecisionReasons() } as never
+    })));
+    let submit = Array.from(container.querySelectorAll<HTMLButtonElement>("button"))
+      .find((candidate) => candidate.textContent === "Promover para precificação");
+    expect(submit?.disabled).toBe(true);
+    expect(container.textContent).toContain("Conclua o estudo com uma decisão pilot-v1 atual");
+
+    await act(async () => root.render(createElement(OpportunityItemDetail, {
+      item: {
+        ...detailItem([]),
+        batchStatus: "completed",
+        conclusion: "investigate_first",
+        conclusionReasons: currentDecisionReasons()
+      } as never
+    })));
+    submit = Array.from(container.querySelectorAll<HTMLButtonElement>("button"))
+      .find((candidate) => candidate.textContent === "Promover para precificação");
+    expect(submit?.disabled).toBe(false);
+  });
+
+  it("coleta motivo e operationId estável para escolha manual fora de investigate_first", async () => {
+    const operationId = "550e8400-e29b-41d4-a716-446655440010";
+    vi.spyOn(globalThis.crypto, "randomUUID").mockReturnValue(operationId);
+    const fetchMock = vi.fn().mockResolvedValue(new Response(JSON.stringify({
+      ok: false,
+      error: "Conflito transitório"
+    }), { status: 409, headers: { "content-type": "application/json" } }));
+    vi.stubGlobal("fetch", fetchMock);
+    await act(async () => root.render(createElement(OpportunityItemDetail, {
+      item: {
+        ...detailItem([]),
+        batchStatus: "completed",
+        conclusion: "small_batch_test",
+        conclusionReasons: currentDecisionReasons("conclusion:small_test_matrix_match")
+      } as never
+    })));
+    const reason = container.querySelector<HTMLTextAreaElement>('textarea[name="manualReason"]');
+    expect(reason).not.toBeNull();
+    await act(async () => setControlValue(reason!, "Estoque estratégico para validar procura"));
+    const field = (name: string) => container.querySelector<HTMLInputElement>(`input[name="${name}"]`)!;
+    await act(async () => {
+      setControlValue(field("cost"), "42");
+      setControlValue(field("initialStock"), "2");
+    });
+    const form = reason?.closest("form")!;
+
+    for (let attempt = 0; attempt < 2; attempt += 1) {
+      await act(async () => {
+        form.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
+        await new Promise((resolve) => setTimeout(resolve, 0));
+      });
+    }
+
+    expect(fetchMock.mock.calls.map((call) => JSON.parse(String(call[1]?.body)))).toEqual([
+      expect.objectContaining({ manualReason: "Estoque estratégico para validar procura", operationId }),
+      expect.objectContaining({ manualReason: "Estoque estratégico para validar procura", operationId })
+    ]);
   });
 });
