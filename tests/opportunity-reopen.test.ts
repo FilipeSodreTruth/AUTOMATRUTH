@@ -22,7 +22,8 @@ function completedStudy() {
         evidenceConfidence: "high",
         conclusion: "investigate_first",
         conclusionReasons: '{"policyVersion":"pilot-v1","reasons":["x"]}',
-        score: 92
+        score: 92,
+        finalistProductReviewId: "review-1"
       },
       {
         id: "item-2",
@@ -32,7 +33,8 @@ function completedStudy() {
         evidenceConfidence: "medium",
         conclusion: "small_batch_test",
         conclusionReasons: '{"policyVersion":"pilot-v1","reasons":["y"]}',
-        score: null
+        score: null,
+        finalistProductReviewId: null
       }
     ]
   };
@@ -48,6 +50,8 @@ function database(options: { status?: string; casCount?: number; transactionErro
     return { count };
   });
   const itemUpdateMany = vi.fn().mockResolvedValue({ count: study.items.length });
+  const productReviewUpdateMany = vi.fn().mockResolvedValue({ count: 1 });
+  const marketplacePriceApprovalUpdateMany = vi.fn().mockResolvedValue({ count: 1 });
   const evidenceCreate = vi.fn().mockImplementation(async ({ data }) => {
     const row = { id: `audit-${evidences.length + 1}`, ...data };
     evidences.push(row);
@@ -66,6 +70,8 @@ function database(options: { status?: string; casCount?: number; transactionErro
         updateMany: batchUpdateMany
       },
       sourcingItem: { updateMany: itemUpdateMany },
+      productReview: { updateMany: productReviewUpdateMany },
+      marketplacePriceApproval: { updateMany: marketplacePriceApprovalUpdateMany },
       sourcingEvidence: { findFirst: evidenceFindFirst, create: evidenceCreate }
     });
   });
@@ -74,6 +80,8 @@ function database(options: { status?: string; casCount?: number; transactionErro
     transaction,
     batchUpdateMany,
     itemUpdateMany,
+    productReviewUpdateMany,
+    marketplacePriceApprovalUpdateMany,
     evidenceCreate,
     evidenceFindFirst,
     evidences
@@ -126,8 +134,25 @@ describe("reopenOpportunityStudy", () => {
         score: null,
         researchStatus: "review",
         researchLeaseGeneration: { increment: 1 },
-        researchLeaseStartedAt: null
+        researchLeaseStartedAt: null,
+        finalistProductReviewId: null
       }
+    });
+    expect(fixture.productReviewUpdateMany).toHaveBeenCalledWith({
+      where: {
+        id: "review-1",
+        projectId: "project-1",
+        rowId: "opportunity-item-1"
+      },
+      data: { status: "stale" }
+    });
+    expect(fixture.marketplacePriceApprovalUpdateMany).toHaveBeenCalledWith({
+      where: {
+        projectId: "project-1",
+        productReviewId: { in: ["review-1"] },
+        status: "approved"
+      },
+      data: { status: "stale", invalidatedAt: now }
     });
   });
 
@@ -150,7 +175,8 @@ describe("reopenOpportunityStudy", () => {
       reopenedAt: now.toISOString(),
       priorDecisionDigest: expect.stringMatching(/^[a-f0-9]{64}$/),
       priorPolicyVersions: ["pilot-v1"],
-      resetItemCount: 2
+      resetItemCount: 2,
+      revokedFinalistProductReviewIds: ["review-1"]
     });
     expect(payload.priorDecisionDigest).toBe(createHash("sha256").update(JSON.stringify(completedStudy().items)).digest("hex"));
     expect(create).toMatchObject({

@@ -23,6 +23,7 @@ export async function GET(_request: Request, context: { params: Promise<{ id: st
   if (!project) return jsonError("Selecione um projeto.", 400);
 
   const { id } = await context.params;
+  const reportTime = new Date();
   const study = await prisma.sourcingBatch.findFirst({
     where: {
       id,
@@ -51,8 +52,20 @@ export async function GET(_request: Request, context: { params: Promise<{ id: st
           evidenceConfidence: true,
           conclusion: true,
           conclusionReasons: true,
+          researchPrerequisiteHash: true,
           finalistProductReviewId: true,
-          evidences: { select: { source: true, capturedAt: true } },
+          evidences: {
+            where: {
+              source: { in: ["ml_official", "public_page"] },
+              OR: [{ staleAt: null }, { staleAt: { gt: reportTime } }]
+            },
+            select: {
+              source: true,
+              capturedAt: true,
+              prerequisiteHash: true,
+              staleAt: true
+            }
+          },
           comparables: { select: { included: true } }
         }
       }
@@ -63,7 +76,7 @@ export async function GET(_request: Request, context: { params: Promise<{ id: st
     return jsonError("O relatório só pode ser exportado quando o estudo estiver concluído.", 409);
   }
 
-  const csv = buildOpportunityReport(study);
+  const csv = buildOpportunityReport(study, reportTime);
   return new Response(csv, {
     status: 200,
     headers: {

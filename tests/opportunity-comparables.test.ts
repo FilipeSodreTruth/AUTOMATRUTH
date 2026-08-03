@@ -601,7 +601,7 @@ describe("PATCH /api/opportunities/items/:id/comparables", () => {
     expect(evidenceCreate).toMatchObject({
       batchId: "batch-1",
       itemId: "item-1",
-      source: "catalog",
+      source: "human_decision",
       evidenceKey: "comparable-review:c1",
       contentHash: expect.stringMatching(/^[a-f0-9]{64}$/),
       capturedAt: expect.any(Date)
@@ -625,6 +625,7 @@ describe("PATCH /api/opportunities/items/:id/comparables", () => {
         included: true,
         comparisonConfidence: "high",
         reason: review.reason,
+        reviewedByUserId: admin.id,
         reviewedByEmail: admin.email,
         reviewedAt: expect.any(String)
       }

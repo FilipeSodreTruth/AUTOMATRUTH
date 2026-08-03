@@ -10,6 +10,7 @@ type ReopenDecisionSnapshot = {
   conclusion: string | null;
   conclusionReasons: string | null;
   score: number | null;
+  finalistProductReviewId: string | null;
 };
 
 type ReopenFailureCode =
@@ -163,7 +164,8 @@ export async function reopenOpportunityStudy(
                 evidenceConfidence: true,
                 conclusion: true,
                 conclusionReasons: true,
-                score: true
+                score: true,
+                finalistProductReviewId: true
               }
             }
           }
@@ -188,6 +190,34 @@ export async function reopenOpportunityStudy(
           return failure("concurrent_change", "O estudo mudou durante a reabertura; recarregue e tente novamente.");
         }
 
+        const linkedFinalists = study.items.flatMap((item) => item.finalistProductReviewId
+          ? [{ itemId: item.id, productReviewId: item.finalistProductReviewId }]
+          : []);
+        for (const finalist of linkedFinalists) {
+          const revoked = await tx.productReview.updateMany({
+            where: {
+              id: finalist.productReviewId,
+              projectId: input.projectId,
+              rowId: `opportunity-${finalist.itemId}`
+            },
+            data: { status: "stale" }
+          });
+          if (revoked.count !== 1) throw new Error("study_reopen_finalist_changed");
+        }
+        const revokedFinalistProductReviewIds = [...new Set(
+          linkedFinalists.map((finalist) => finalist.productReviewId)
+        )].sort();
+        if (revokedFinalistProductReviewIds.length > 0) {
+          await tx.marketplacePriceApproval.updateMany({
+            where: {
+              projectId: input.projectId,
+              productReviewId: { in: revokedFinalistProductReviewIds },
+              status: "approved"
+            },
+            data: { status: "stale", invalidatedAt: reopenedAt }
+          });
+        }
+
         const reset = await tx.sourcingItem.updateMany({
           where: { batchId: study.id },
           data: {
@@ -200,7 +230,8 @@ export async function reopenOpportunityStudy(
             score: null,
             researchStatus: "review",
             researchLeaseGeneration: { increment: 1 },
-            researchLeaseStartedAt: null
+            researchLeaseStartedAt: null,
+            finalistProductReviewId: null
           }
         });
         if (reset.count !== study.items.length) {
@@ -219,7 +250,8 @@ export async function reopenOpportunityStudy(
           reopenedAt: reopenedAt.toISOString(),
           priorDecisionDigest,
           priorPolicyVersions: policyVersions(study.items),
-          resetItemCount: reset.count
+          resetItemCount: reset.count,
+          revokedFinalistProductReviewIds
         };
         const rawPayload = JSON.stringify(payload);
         const contentHash = createHash("sha256").update(rawPayload).digest("hex");

@@ -292,6 +292,7 @@ export async function PATCH(request: Request, context: { params: Promise<{ id: s
           included: body.included,
           comparisonConfidence: "high",
           reason: body.reason,
+          reviewedByUserId: user.id,
           reviewedByEmail: user.email,
           reviewedAt: reviewedAt.toISOString()
         }
@@ -310,7 +311,7 @@ export async function PATCH(request: Request, context: { params: Promise<{ id: s
           batchId: item.batchId,
           itemId: item.id,
           queryId: current.queryId,
-          source: "catalog",
+          source: "human_decision",
           evidenceKey,
           rawPayload,
           contentHash,

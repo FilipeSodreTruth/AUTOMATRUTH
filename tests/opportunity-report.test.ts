@@ -27,6 +27,9 @@ import { OpportunityResultsTable } from "@/components/opportunities/OpportunityR
 const admin = { id: "admin-1", email: "admin@example.com", name: "Admin", role: "admin", theme: null };
 const operator = { ...admin, id: "operator-1", role: "operador" };
 const project = { id: "project-1", ownerId: admin.id };
+const firstPrerequisiteHash = "a".repeat(64);
+const secondPrerequisiteHash = "b".repeat(64);
+const reportTime = new Date("2026-08-02T12:00:00.000Z");
 
 function reportContext(id = "study-1") {
   return { params: Promise.resolve({ id }) };
@@ -55,6 +58,7 @@ function reportStudy(): OpportunityReportStudy {
         evidenceConfidence: "medium",
         conclusion: "small_batch_test",
         conclusionReasons: JSON.stringify({ reasons: ["conclusion:small_test_matrix_match"] }),
+        researchPrerequisiteHash: secondPrerequisiteHash,
         finalistProductReviewId: null,
         evidences: [],
         comparables: [{ included: true }, { included: null }]
@@ -78,12 +82,13 @@ function reportStudy(): OpportunityReportStudy {
             "conclusion:strong_demand_with_competitive_space"
           ]
         }),
+        researchPrerequisiteHash: firstPrerequisiteHash,
         finalistProductReviewId: "review-6385",
         evidences: [
-          { source: "catalog", capturedAt: new Date("2026-07-30T08:00:00.000Z") },
-          { source: "ml_official", capturedAt: new Date("2026-08-01T10:00:00.000Z") },
-          { source: "ml_official", capturedAt: new Date("2026-08-01T10:05:00.000Z") },
-          { source: "public_page", capturedAt: new Date("2026-08-01T10:10:00.000Z") }
+          { source: "catalog", capturedAt: new Date("2026-07-30T08:00:00.000Z"), prerequisiteHash: firstPrerequisiteHash, staleAt: null },
+          { source: "ml_official", capturedAt: new Date("2026-08-01T10:00:00.000Z"), prerequisiteHash: firstPrerequisiteHash, staleAt: null },
+          { source: "ml_official", capturedAt: new Date("2026-08-01T10:05:00.000Z"), prerequisiteHash: firstPrerequisiteHash, staleAt: null },
+          { source: "public_page", capturedAt: new Date("2026-08-01T10:10:00.000Z"), prerequisiteHash: firstPrerequisiteHash, staleAt: null }
         ],
         comparables: [{ included: false }, { included: false }, { included: true }, { included: null }]
       }
@@ -115,6 +120,36 @@ describe("buildOpportunityReport", () => {
 
     const secondRow = buildOpportunityReport(reportStudy()).slice(1).split("\r\n")[2];
     expect(secondRow).toContain(",0,0,0,Ausente,Ausente");
+  });
+
+  it("inclui validade futura e ignora evidências expiradas ou de pré-requisito superseded", () => {
+    const study = reportStudy();
+    study.items[1].evidences.push(
+      {
+        source: "ml_official",
+        capturedAt: new Date("2026-07-01T09:00:00.000Z"),
+        prerequisiteHash: firstPrerequisiteHash,
+        staleAt: new Date("2026-07-02T09:00:00.000Z")
+      },
+      {
+        source: "public_page",
+        capturedAt: new Date("2026-08-02T11:00:00.000Z"),
+        prerequisiteHash: "c".repeat(64),
+        staleAt: null
+      },
+      {
+        source: "ml_official",
+        capturedAt: new Date("2026-08-01T10:15:00.000Z"),
+        prerequisiteHash: firstPrerequisiteHash,
+        staleAt: new Date("2026-08-03T12:00:00.000Z")
+      }
+    );
+
+    const firstRow = buildOpportunityReport(study, reportTime).slice(1).split("\r\n")[1];
+
+    expect(firstRow).toContain(",3,1,2,2026-08-01T10:00:00.000Z — 2026-08-01T10:15:00.000Z,review-6385");
+    expect(firstRow).not.toContain("2026-07-01T09:00:00.000Z");
+    expect(firstRow).not.toContain("2026-08-02T11:00:00.000Z");
   });
 
   it("escapa RFC4180 e neutraliza fórmulas em texto sem alterar números", () => {
@@ -261,8 +296,15 @@ describe("GET /api/opportunities/studies/:id/report", () => {
         select: expect.objectContaining({
           sourceCode: true,
           conclusionReasons: true,
+          researchPrerequisiteHash: true,
           finalistProductReviewId: true,
-          evidences: { select: { source: true, capturedAt: true } },
+          evidences: {
+            where: {
+              source: { in: ["ml_official", "public_page"] },
+              OR: [{ staleAt: null }, { staleAt: { gt: expect.any(Date) } }]
+            },
+            select: { source: true, capturedAt: true, prerequisiteHash: true, staleAt: true }
+          },
           comparables: { select: { included: true } }
         })
       }

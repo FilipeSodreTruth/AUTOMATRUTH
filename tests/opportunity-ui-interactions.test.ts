@@ -432,6 +432,24 @@ describe("interações da interface de oportunidades", () => {
     expect(button?.getAttribute("aria-expanded")).toBe("true");
   });
 
+  it("identifica revisão manual de comparável como decisão humana", async () => {
+    await act(async () => root.render(createElement(OpportunityItemDetail, {
+      item: {
+        ...detailItem([]),
+        evidences: [{
+          id: "evidence-human-1",
+          source: "human_decision",
+          evidenceKey: "comparable-review:c1",
+          capturedAt: "2026-08-02T10:00:00.000Z",
+          staleAt: null
+        }]
+      } as never
+    })));
+
+    expect(container.textContent).toContain("Decisão humana");
+    expect(container.textContent).not.toContain("human_decision");
+  });
+
   it("oferece substituição explícita do recorte confirmado", async () => {
     await act(async () => root.render(createElement(OpportunityItemDetail, { item: detailItem([]) as never })));
     const replace = Array.from(container.querySelectorAll("button"))

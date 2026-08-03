@@ -29,6 +29,8 @@ export const OPPORTUNITY_REPORT_COLUMNS = [
 type ReportEvidence = {
   source: string;
   capturedAt: Date;
+  prerequisiteHash: string | null;
+  staleAt: Date | null;
 };
 
 type ReportComparable = {
@@ -49,6 +51,7 @@ export type OpportunityReportItem = {
   evidenceConfidence: string | null;
   conclusion: string | null;
   conclusionReasons: string | null;
+  researchPrerequisiteHash: string | null;
   finalistProductReviewId: string | null;
   evidences: ReportEvidence[];
   comparables: ReportComparable[];
@@ -141,12 +144,21 @@ function parseReasons(raw: string | null): string {
 
 function captureRange(evidences: readonly ReportEvidence[]): string {
   const timestamps = evidences
-    .filter((evidence) => evidence.source === "ml_official" || evidence.source === "public_page")
     .map((evidence) => evidence.capturedAt)
     .filter((capturedAt) => Number.isFinite(capturedAt.getTime()))
     .sort((left, right) => left.getTime() - right.getTime());
   if (timestamps.length === 0) return EMPTY;
   return `${timestamps[0].toISOString()} — ${timestamps[timestamps.length - 1].toISOString()}`;
+}
+
+function currentDecisionEvidence(item: OpportunityReportItem, reportTime: Date): ReportEvidence[] {
+  const prerequisiteHash = item.researchPrerequisiteHash;
+  if (!prerequisiteHash || !/^[a-f0-9]{64}$/u.test(prerequisiteHash)) return [];
+  return item.evidences.filter((evidence) =>
+    (evidence.staleAt === null || evidence.staleAt > reportTime) &&
+    evidence.prerequisiteHash === prerequisiteHash &&
+    (evidence.source === "ml_official" || evidence.source === "public_page")
+  );
 }
 
 function manifestOrder(raw: string | null): Map<string, number> {
@@ -195,10 +207,11 @@ function csvCell(value: CsvCell): string {
   return /[",\r\n]/u.test(safe) ? `"${safe.replaceAll('"', '""')}"` : safe;
 }
 
-function reportRow(item: OpportunityReportItem): CsvCell[] {
+function reportRow(item: OpportunityReportItem, reportTime: Date): CsvCell[] {
   const prices = parsePrices(item.priceEvidenceJson);
-  const officialEvidenceCount = item.evidences.filter((evidence) => evidence.source === "ml_official").length;
-  const publicCaptureCount = item.evidences.filter((evidence) => evidence.source === "public_page").length;
+  const currentEvidence = currentDecisionEvidence(item, reportTime);
+  const officialEvidenceCount = currentEvidence.filter((evidence) => evidence.source === "ml_official").length;
+  const publicCaptureCount = currentEvidence.filter((evidence) => evidence.source === "public_page").length;
   const excludedComparableCount = item.comparables.filter((comparable) => comparable.included === false).length;
   return [
     textOrEmpty(item.sourceCode),
@@ -219,15 +232,15 @@ function reportRow(item: OpportunityReportItem): CsvCell[] {
     officialEvidenceCount,
     publicCaptureCount,
     excludedComparableCount,
-    captureRange(item.evidences),
+    captureRange(currentEvidence),
     textOrEmpty(item.finalistProductReviewId)
   ];
 }
 
-export function buildOpportunityReport(study: OpportunityReportStudy): string {
+export function buildOpportunityReport(study: OpportunityReportStudy, reportTime: Date = new Date()): string {
   const rows: CsvCell[][] = [
     [...OPPORTUNITY_REPORT_COLUMNS],
-    ...orderedItems(study).map(reportRow)
+    ...orderedItems(study).map((item) => reportRow(item, reportTime))
   ];
   return `\uFEFF${rows.map((row) => row.map(csvCell).join(",")).join("\r\n")}\r\n`;
 }
