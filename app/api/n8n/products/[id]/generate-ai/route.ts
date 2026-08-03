@@ -42,9 +42,14 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
       : null;
 
   // Fotos reais do produto pra IA "ver" o que e (anuncio vinculado, foto manual
-  // ou fotos proprias). Para variacao, herda a fonte do pai.
-  const photoSource = inheritFrom ?? product;
-  const photoUrls = resolveCopyPhotoUrls(photoSource);
+  // ou fotos proprias). Para variacao, prioriza a foto DELA MESMA (pode ser cor/
+  // modelo diferente do pai) - so herda a fonte do pai quando ela nao tem foto.
+  const ownPhotoUrls = resolveCopyPhotoUrls(product);
+  const photoUrls = ownPhotoUrls.length
+    ? ownPhotoUrls
+    : inheritFrom
+      ? resolveCopyPhotoUrls(inheritFrom)
+      : [];
   // Passo 1 (visao): "olha" a foto antes de escrever (best-effort).
   const visualObservation = photoUrls.length ? await observeProductPhotos(product.originalName, photoUrls) : "";
   // Se ha foto mas a visao falhou (vazio), NAO escreve as cegas: manda a imagem

@@ -122,8 +122,12 @@ export async function POST() {
         results.push({ productReviewId: variation.id, rowId: variation.rowId, skipped: true, reason: "Ja gerado" });
         continue;
       }
-      // Variacao herda as fotos da fonte do pai (anuncio/foto manual do pai).
-      const variationPhotoUrls = resolveCopyPhotoUrls(parent);
+      // Foto da PROPRIA variacao primeiro (ela pode ter cor/modelo diferente do
+      // pai) - so herda a fonte do pai quando a variacao nao tem foto nenhuma.
+      const ownVariationPhotoUrls = resolveCopyPhotoUrls(variation);
+      const variationPhotoUrls = ownVariationPhotoUrls.length
+        ? ownVariationPhotoUrls
+        : resolveCopyPhotoUrls(parent);
       const variationObservation = variationPhotoUrls.length ? await observeProductPhotos(variation.originalName, variationPhotoUrls) : "";
       const variationFallbackPhotos = variationPhotoUrls.length && !variationObservation ? variationPhotoUrls : [];
       const prompt = buildProductCopyPrompt(
