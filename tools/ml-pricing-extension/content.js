@@ -8,12 +8,31 @@
   async function init() {
     // Marcador para o app detectar que a extensao esta instalada (e a versao).
     try {
-      document.documentElement.setAttribute("data-truth-capture", "2.1.8");
+      document.documentElement.setAttribute("data-truth-capture", "2.2.0");
     } catch {
       // documentElement indisponivel: ignora
     }
 
     const params = readHashParams();
+
+    // Pesquisa publica complementar: o segredo e o plano chegam somente no
+    // fragmento, que e removido antes de qualquer leitura ou renderizacao.
+    const opportunityInit = params.get("tmOpportunityInit");
+    if (opportunityInit) {
+      history.replaceState(null, "", window.location.pathname + window.location.search);
+      try {
+        const target = JSON.parse(opportunityInit);
+        if (validOpportunityTarget(target) && target.expiresAt > Math.floor(Date.now() / 1000)) {
+          const registration = await chrome.runtime.sendMessage({ type: "truth-opportunity-register", target });
+          if (registration?.ok && Number.isInteger(registration.body?.index)) {
+            runOpportunityCapture({ target, index: registration.body.index });
+          }
+        }
+        return;
+      } catch {
+        // fragmento invalido: ja removido; nenhum segredo vai para a pagina
+      }
+    }
 
     // Atualizacao dos concorrentes ja escolhidos. O hash acompanha cada
     // permalink, enquanto a posicao da fila fica isolada pelo flowId.
@@ -73,6 +92,15 @@
           return;
         }
         await chrome.storage.local.remove(COMPETITOR_ACTIVE_KEY);
+      }
+
+      const resumed = await chrome.runtime.sendMessage({ type: "truth-opportunity-resume" });
+      if (
+        resumed?.ok && validOpportunityTarget(resumed.body?.target) &&
+        Number.isInteger(resumed.body?.index)
+      ) {
+        runOpportunityCapture({ target: resumed.body.target, index: resumed.body.index });
+        return;
       }
     }
 
@@ -143,6 +171,197 @@
   // ---------------------------------------------------------------------------
 
   const UI_ID = "truth-capture-ui";
+
+  async function runOpportunityCapture(state) {
+    const target = state.target;
+    if (target.expiresAt <= Math.floor(Date.now() / 1000)) {
+      return;
+    }
+    const query = target.queries[state.index];
+    if (!query || query.index !== state.index || !onSearchPage()) {
+      return;
+    }
+    try {
+      const cards = await waitForVisibleOpportunityCards();
+      if (cards.length === 0) {
+        alert("Nenhum anuncio visivel foi encontrado. Aguarde a pagina carregar e tente novamente nesta mesma busca.");
+        return;
+      }
+      const current = new URL(window.location.href);
+      current.search = "";
+      current.hash = "";
+      const result = await chrome.runtime.sendMessage({
+        type: "truth-opportunity-submit",
+        callbackUrl: target.callbackUrl,
+        token: target.token,
+        flowId: target.flowId,
+        itemId: target.itemId,
+        batchId: target.batchId,
+        projectId: target.projectId,
+        userId: target.userId,
+        photoEvidenceHash: target.photoEvidenceHash,
+        profileConfirmationHash: target.profileConfirmationHash,
+        prerequisiteHash: target.prerequisiteHash,
+        queryIndex: query.index,
+        queryText: query.text,
+        sourceUrl: current.toString().replace(/\/$/, ""),
+        capturedAt: new Date().toISOString(),
+        cards
+      });
+      if (!result?.ok) throw new Error(result?.error || "Falha ao registrar a captura.");
+      if (result.body?.completed) return;
+      const nextIndex = result.body?.nextIndex;
+      if (!Number.isInteger(nextIndex) || nextIndex <= state.index || !target.queries[nextIndex]) return;
+      window.location.href = withOpportunityHash(searchUrlFor(target.queries[nextIndex].text), target);
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "Nao foi possivel registrar esta pagina de pesquisa.";
+      const retry = "Tente novamente nesta mesma busca.";
+      alert(message.includes(retry) ? message : `${message} ${retry}`);
+    }
+  }
+
+  async function waitForVisibleOpportunityCards() {
+    const attempts = 8;
+    for (let attempt = 0; attempt < attempts; attempt++) {
+      const cards = collectResultCards()
+        .filter(isVisibleResultCard)
+        .map((card, index) => cardToOpportunity(card, index + 1))
+        .filter(Boolean)
+        .slice(0, 60);
+      if (cards.length > 0) return cards;
+      if (attempt < attempts - 1) await sleep(250);
+    }
+    return [];
+  }
+
+  function validOpportunityTarget(target) {
+    if (!target || typeof target !== "object" || !Array.isArray(target.queries)) return false;
+    if (
+      !safeOpportunityId(target.flowId) || !safeOpportunityId(target.itemId) ||
+      !safeOpportunityId(target.batchId) || !safeOpportunityId(target.projectId) ||
+      !safeOpportunityId(target.userId) || typeof target.token !== "string" ||
+      !target.token || /\s/.test(target.token) || typeof target.callbackUrl !== "string" ||
+      !opportunityHash(target.photoEvidenceHash) || !opportunityHash(target.profileConfirmationHash) ||
+      !opportunityHash(target.prerequisiteHash) ||
+      !Number.isInteger(target.expiresAt) || target.queries.length < 3 || target.queries.length > 5
+    ) return false;
+    return target.queries.every((query, index) =>
+      query && query.index === index && typeof query.text === "string" && query.text.length > 0 && query.text.length <= 200
+    );
+  }
+
+  function safeOpportunityId(value) {
+    return typeof value === "string" && /^[A-Za-z0-9_-]{1,191}$/.test(value);
+  }
+
+  function opportunityHash(value) {
+    return typeof value === "string" && /^[a-f0-9]{64}$/.test(value);
+  }
+
+  function withOpportunityHash(baseUrl, target) {
+    const url = new URL(baseUrl);
+    url.hash = `tmOpportunityInit=${encodeURIComponent(JSON.stringify(target))}`;
+    return url.toString();
+  }
+
+  function isVisibleResultCard(card) {
+    if (
+      card.hidden || card.hasAttribute?.("hidden") ||
+      String(card.getAttribute("aria-hidden") || "").toLowerCase() === "true"
+    ) return false;
+    if (["script", "style", "noscript", "template"].includes(String(card.tagName || "").toLowerCase())) return false;
+    const style = window.getComputedStyle(card);
+    const opacity = String(style.opacity || "").trim();
+    if (
+      style.display === "none" || style.visibility === "hidden" || style.visibility === "collapse" ||
+      (opacity && Number(opacity) === 0)
+    ) return false;
+    if (reliableOpportunityGeometry(card)) {
+      const rects = Array.from(card.getClientRects());
+      if (!rects.length || rects.every((rect) => rect.width <= 0 || rect.height <= 0)) return false;
+    }
+    return true;
+  }
+
+  function reliableOpportunityGeometry(element) {
+    const view = element?.ownerDocument?.defaultView;
+    return typeof element?.getClientRects === "function" && Boolean(view) &&
+      typeof view.document?.elementFromPoint === "function" &&
+      !/jsdom/i.test(String(view.navigator?.userAgent || ""));
+  }
+
+  function isRenderedWithin(candidate, boundary) {
+    if (!candidate || !boundary) return false;
+    let current = candidate;
+    while (current) {
+      if (!isVisibleResultCard(current)) return false;
+      if (current === boundary) return true;
+      current = current.parentElement;
+    }
+    return false;
+  }
+
+  function cardToOpportunity(card, position) {
+    const link = firstRenderedDescendant(card, 'a[href*="MLB-"], a[href*="/p/"], a[href*="mercadolivre.com.br"]');
+    const permalink = link?.href || "";
+    const titleNode = firstRenderedDescendant(card, ".poly-component__title, .ui-search-item__title, h2, h3") || link;
+    const priceNode = firstRenderedDescendant(card, ".andes-money-amount, .price-tag, [class*='price']");
+    const sponsoredNode = firstRenderedDescendant(card, ".poly-component__ads-promotions, .ui-search-item__highlight-label, [class*='sponsor']");
+    const shippingNode = firstRenderedDescendant(card, ".poly-component__shipping, .ui-search-item__shipping, [class*='shipping']");
+    const catalogNode = firstRenderedDescendant(card, ".poly-component__catalog, .ui-search-item__catalog, [class*='catalog']");
+    const title = renderedText(titleNode, card, 300);
+    const priceText = renderedText(priceNode, card, 200);
+    const sponsoredText = renderedText(sponsoredNode, card, 300);
+    const shippingText = renderedText(shippingNode, card, 300);
+    const catalogText = renderedText(catalogNode, card, 300);
+    const id = parseMlItemId(permalink);
+    const price = parseOpportunityPrice(priceNode, card);
+    if (!id || !permalink || !title || typeof price !== "number" || price < 0 || price > 1000000) return null;
+    const rawText = cleanText([title, priceText, sponsoredText, shippingText, catalogText].filter(Boolean).join(" ")).slice(0, 2000);
+    return {
+      id,
+      permalink,
+      title: title.slice(0, 300),
+      price,
+      position,
+      sponsored: /\bpatrocinado\b/i.test(sponsoredText) ? true : null,
+      catalogListing: null,
+      fullShipping: null,
+      freeShipping: null,
+      sellerId: null,
+      rawText
+    };
+  }
+
+  function firstRenderedDescendant(card, selector) {
+    return Array.from(card.querySelectorAll(selector)).find((candidate) => isRenderedWithin(candidate, card)) || null;
+  }
+
+  function renderedText(root, boundary, maxLength) {
+    if (!isRenderedWithin(root, boundary)) return "";
+    const parts = [];
+    const visit = (node) => {
+      if (node.nodeType === 3) {
+        if (isRenderedWithin(node.parentElement, root) && typeof node.nodeValue === "string") parts.push(node.nodeValue);
+        return;
+      }
+      if (node.nodeType !== 1 || !isRenderedWithin(node, root)) return;
+      Array.from(node.childNodes || []).forEach(visit);
+    };
+    visit(root);
+    return cleanText(parts.join("")).slice(0, maxLength);
+  }
+
+  function parseOpportunityPrice(element, boundary) {
+    if (!isRenderedWithin(element, boundary)) return null;
+    const fractionNode = firstRenderedDescendant(element, ".andes-money-amount__fraction, .price-tag-fraction");
+    const centsNode = firstRenderedDescendant(element, ".andes-money-amount__cents, .price-tag-cents");
+    const fraction = renderedText(fractionNode, element, 50);
+    const cents = renderedText(centsNode, element, 2);
+    if (fraction) return parseBrazilianPrice(cents ? `${fraction},${cents}` : fraction);
+    const match = renderedText(element, boundary, 200).match(/R\$\s*[\d.]+(?:,\d{2})?|[\d.]+,\d{2}/);
+    return match ? parseBrazilianPrice(match[0]) : null;
+  }
 
   async function runMlCompetitorRefresh(stateKey, state) {
     if (!document.body) {

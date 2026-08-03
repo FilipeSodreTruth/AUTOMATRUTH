@@ -1,11 +1,13 @@
 // Cliente minimo do Supabase Storage usando apenas fetch (sem SDK), no mesmo
-// estilo dos clients meli/bling. Usado para guardar as imagens geradas pela IA.
+// estilo dos clients meli/bling. Usado para guardar objetos gerados pela app.
 //
 // Envs necessarias (server-side, NUNCA expor no client):
 //   SUPABASE_URL=https://<ref>.supabase.co
 //   SUPABASE_SERVICE_ROLE_KEY=<service role secret>
+//   SUPABASE_OPPORTUNITY_STORAGE_BUCKET=opportunity-catalogs (opcional)
 
 export const STORAGE_BUCKET = process.env.SUPABASE_STORAGE_BUCKET || "product-images";
+export const OPPORTUNITY_STORAGE_BUCKET = process.env.SUPABASE_OPPORTUNITY_STORAGE_BUCKET || "opportunity-catalogs";
 
 function config() {
   const raw = (process.env.SUPABASE_URL || "").trim();
@@ -31,7 +33,7 @@ export function publicUrl(path: string) {
 }
 
 // Sobe (ou sobrescreve) um arquivo no bucket e devolve a URL publica.
-export async function uploadImage(path: string, bytes: Uint8Array, contentType = "image/png") {
+export async function uploadObject(path: string, bytes: Uint8Array, contentType: string) {
   const { url, key } = config();
   const res = await fetch(`${url}/storage/v1/object/${STORAGE_BUCKET}/${encodeURI(path)}`, {
     method: "POST",
@@ -49,15 +51,171 @@ export async function uploadImage(path: string, bytes: Uint8Array, contentType =
   return { path, publicUrl: publicUrl(path) };
 }
 
+export async function uploadImage(path: string, bytes: Uint8Array, contentType = "image/png") {
+  return uploadObject(path, bytes, contentType);
+}
+
+async function ensurePrivateBucket(bucket: string): Promise<void> {
+  const { url, key } = config();
+  const headers = { apikey: key, Authorization: `Bearer ${key}`, "Content-Type": "application/json" };
+  const create = await fetch(`${url}/storage/v1/bucket`, {
+    method: "POST",
+    headers,
+    body: JSON.stringify({ id: bucket, name: bucket, public: false })
+  });
+  if (create.status === 200 || create.status === 201) return;
+
+  const text = await create.text();
+  if (create.status !== 409 && !/already exists/i.test(text)) {
+    throw new Error(`Falha ao criar bucket privado "${bucket}" (${create.status}): ${text}`);
+  }
+
+  // Um bucket preexistente pode ter sido criado como publico. Reaplica a
+  // configuracao privada antes de permitir qualquer upload de catalogo.
+  const update = await fetch(`${url}/storage/v1/bucket/${encodeURIComponent(bucket)}`, {
+    method: "PUT",
+    headers,
+    body: JSON.stringify({ public: false })
+  });
+  if (!update.ok) {
+    throw new Error(`Falha ao tornar bucket "${bucket}" privado (${update.status}): ${await update.text()}`);
+  }
+}
+
+// Upload privado: retorna somente o caminho opaco. Nunca constroi URL publica.
+export async function uploadPrivateObject(
+  bucket: string,
+  path: string,
+  bytes: Uint8Array,
+  contentType: string
+): Promise<{ path: string }> {
+  await ensurePrivateBucket(bucket);
+  const { url, key } = config();
+  const res = await fetch(`${url}/storage/v1/object/${encodeURIComponent(bucket)}/${encodeURI(path)}`, {
+    method: "POST",
+    headers: {
+      apikey: key,
+      Authorization: `Bearer ${key}`,
+      "Content-Type": contentType,
+      "x-upsert": "true"
+    },
+    body: bytes as unknown as BodyInit
+  });
+  if (!res.ok) {
+    throw new Error(`Upload privado no Storage falhou (${res.status}): ${await res.text()}`);
+  }
+  return { path };
+}
+
+export async function createPrivateObjectIfAbsent(
+  bucket: string,
+  path: string,
+  bytes: Uint8Array,
+  contentType: string
+): Promise<{ path: string; created: boolean }> {
+  await ensurePrivateBucket(bucket);
+  const { url, key } = config();
+  const res = await fetch(`${url}/storage/v1/object/${encodeURIComponent(bucket)}/${encodeURI(path)}`, {
+    method: "POST",
+    headers: {
+      apikey: key,
+      Authorization: `Bearer ${key}`,
+      "Content-Type": contentType,
+      "x-upsert": "false"
+    },
+    body: bytes as unknown as BodyInit
+  });
+  if (res.status === 409) return { path, created: false };
+  if (!res.ok) {
+    throw new Error(`Criacao privada no Storage falhou (${res.status}): ${await res.text()}`);
+  }
+  return { path, created: true };
+}
+
+export async function streamPrivateObject(
+  bucket: string,
+  path: string
+): Promise<{ body: ReadableStream<Uint8Array>; contentType: string; contentLength: number | null }> {
+  const { url, key } = config();
+  const res = await fetch(
+    `${url}/storage/v1/object/authenticated/${encodeURIComponent(bucket)}/${encodeURI(path)}`,
+    {
+      method: "GET",
+      headers: { apikey: key, Authorization: `Bearer ${key}` }
+    }
+  );
+  if (!res.ok) {
+    throw new Error(`Download privado falhou (${res.status}).`);
+  }
+  if (!res.body) {
+    throw new Error("Download privado falhou (corpo ausente).");
+  }
+  const rawLength = res.headers.get("content-length");
+  const parsedLength = rawLength === null ? null : Number(rawLength);
+  return {
+    body: res.body,
+    contentType: res.headers.get("content-type") || "application/octet-stream",
+    contentLength: parsedLength !== null && Number.isSafeInteger(parsedLength) && parsedLength >= 0
+      ? parsedLength
+      : null
+  };
+}
+
+export async function downloadPrivateObject(
+  bucket: string,
+  path: string,
+  maxBytes: number
+): Promise<{ bytes: Uint8Array; contentType: string }> {
+  const streamed = await streamPrivateObject(bucket, path);
+  if (streamed.contentLength !== null && streamed.contentLength > maxBytes) {
+    await streamed.body.cancel();
+    throw new Error(`Objeto privado excede o limite de ${maxBytes} bytes.`);
+  }
+
+  const reader = streamed.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      total += value.byteLength;
+      if (total > maxBytes) {
+        await reader.cancel();
+        throw new Error(`Objeto privado excede o limite de ${maxBytes} bytes.`);
+      }
+      chunks.push(value);
+    }
+  } finally {
+    reader.releaseLock();
+  }
+
+  const bytes = new Uint8Array(total);
+  let offset = 0;
+  for (const chunk of chunks) {
+    bytes.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  return { bytes, contentType: streamed.contentType };
+}
+
+// Remocao observavel para fluxos que precisam saber se a compensacao falhou.
+export async function deleteObject(path: string, bucket = STORAGE_BUCKET): Promise<void> {
+  const { url, key } = config();
+  const res = await fetch(`${url}/storage/v1/object/${encodeURIComponent(bucket)}/${encodeURI(path)}`, {
+    method: "DELETE",
+    headers: { apikey: key, Authorization: `Bearer ${key}` }
+  });
+  if (!res.ok) {
+    throw new Error(`Delete no Storage falhou (${res.status}): ${await res.text()}`);
+  }
+}
+
 // Remove um arquivo do bucket. Best-effort: nunca lanca (usado para limpar o
 // arquivo da extensao antiga quando um re-upload troca png<->jpg).
 export async function deleteImage(path: string): Promise<void> {
   try {
-    const { url, key } = config();
-    await fetch(`${url}/storage/v1/object/${STORAGE_BUCKET}/${encodeURI(path)}`, {
-      method: "DELETE",
-      headers: { apikey: key, Authorization: `Bearer ${key}` },
-    });
+    await deleteObject(path, STORAGE_BUCKET);
   } catch {
     // silencioso de proposito
   }

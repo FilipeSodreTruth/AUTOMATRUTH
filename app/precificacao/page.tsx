@@ -17,7 +17,7 @@ import {
 } from "@/components/pricing/PricingWorkspace";
 import { PricingImportForm } from "@/components/PricingImportForm";
 import { Kicker, Panel } from "@/components/hud";
-import { redirect } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { getCurrentProject } from "@/lib/project-context";
 import { toPricingDecision } from "@/lib/pricing-decision-view";
 import { toCompetitorSummary } from "@/lib/pricing-competitor-view";
@@ -28,7 +28,7 @@ import { readProductCost } from "@/lib/product-cost";
 import { fromJsonString } from "@/lib/json";
 
 type PricingPageProps = {
-  searchParams: Promise<{ marketplace?: string }>;
+  searchParams: Promise<{ marketplace?: string; project?: string; product?: string }>;
 };
 
 export default async function PricingPage({
@@ -44,6 +44,16 @@ export default async function PricingPage({
     ? "tiktok"
     : "mercado_livre";
   const currentProject = await getCurrentProject(user);
+  const hasProjectHandoff = params.project !== undefined;
+  const hasProductHandoff = params.product !== undefined;
+  if (hasProjectHandoff !== hasProductHandoff ||
+    (hasProjectHandoff && (
+      !currentProject ||
+      params.project !== currentProject.id ||
+      (params.marketplace !== undefined && params.marketplace !== "mercado_livre")
+    ))) {
+    notFound();
+  }
 
   // Com um projeto aberto, mostra a ultima rodada DESSE PROJETO (visivel pra
   // qualquer um com acesso a ele, nao so quem clicou "Gerar precos ML" -
@@ -200,6 +210,10 @@ export default async function PricingPage({
     cost: readProductCost(fromJsonString<Record<string, unknown>>(product.rawSpreadsheetData, {})),
     defaultPrice: suggestedPriceByProductReviewId.get(product.id) ?? product.price ?? null
   }));
+  const focusedProductId = hasProductHandoff ? params.product! : null;
+  if (focusedProductId && !manualPricingProducts.some((product) => product.id === focusedProductId)) {
+    notFound();
+  }
   const workspaceResults = results.map((result) => ({
     ...result,
     variationCount: result.sku
@@ -273,6 +287,7 @@ export default async function PricingPage({
             projectId={currentProject.id}
             defaults={mlRoundDefaults}
             manualPricingProducts={manualPricingProducts}
+            focusedProductId={focusedProductId}
           />
         ) : marketplace === "shopee" ? (
           <ShopeePricingPanel

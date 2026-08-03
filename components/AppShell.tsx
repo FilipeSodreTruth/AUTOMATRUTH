@@ -29,6 +29,7 @@ const navGroups: NavGroup[] = [
     title: "Análises",
     items: [
       { href: "/sourcing", label: "Análise de produtos", icon: Search },
+      { href: "/oportunidades", label: "Oportunidades", icon: Search },
       { href: "/ranking", label: "Ranking", icon: BarChart3 },
       { href: "/precificacao", label: "Precificação", icon: Tags }
     ]
@@ -55,6 +56,7 @@ export function navGroupsForRole(role?: string): NavGroup[] {
       if (role === "cliente" && group.title === "Análises") return null;
       const items = group.items.filter((item) => {
         if (item.href === "/robo" && role === "cliente") return false;
+        if (item.href === "/oportunidades" && role !== "admin") return false;
         if (item.href === "/clientes" && role !== "admin") return false;
         return true;
       });

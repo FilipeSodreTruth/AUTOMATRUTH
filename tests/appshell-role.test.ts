@@ -13,10 +13,12 @@ describe("navGroupsForRole", () => {
     const labels = navGroupsForRole("admin").flatMap((g) => g.items.map((i) => i.label));
     expect(labels).toContain("Clientes");
     expect(labels).toContain("Robô de fotos");
+    expect(labels).toContain("Oportunidades");
   });
   it("operador: ve tudo menos Clientes", () => {
     const labels = navGroupsForRole("operador").flatMap((g) => g.items.map((i) => i.label));
     expect(labels).not.toContain("Clientes");
     expect(labels).toContain("Análise de produtos");
+    expect(labels).not.toContain("Oportunidades");
   });
 });

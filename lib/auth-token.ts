@@ -2,14 +2,22 @@
 // middleware edge e no runtime Node). Formato: base64url(json).base64url(hmac).
 
 export type TokenPayload = {
-  scope: "session" | "extension" | "extension_pricing_competitors" | "robot" | "oauth_state";
+  scope: "session" | "extension" | "extension_pricing_competitors" | "extension_opportunity_research" | "robot" | "oauth_state";
+  version?: number;
   sub?: string; // userId (dono), usado pelo robo de imagens
   projectId?: string; // projeto alvo, usado pelo robo de imagens
   productReviewId?: string;
   flowId?: string;
+  batchId?: string;
+  itemId?: string;
+  photoEvidenceHash?: string;
+  profileConfirmationHash?: string;
+  prerequisiteHash?: string;
   competitorMode?: "select" | "refresh";
   exp: number; // epoch em segundos
 };
+
+export const AUTH_TOKEN_VERSION = 1;
 
 function secret() {
   const value = process.env.AUTH_SECRET || "";

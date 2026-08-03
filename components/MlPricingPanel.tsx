@@ -23,14 +23,16 @@ function formatDefault(value: number | null | undefined, fallback: string) {
 export function MlPricingPanel({
   projectId,
   defaults,
-  manualPricingProducts
+  manualPricingProducts,
+  focusedProductId = null
 }: {
   projectId: string;
   defaults?: MlPricingPanelDefaults;
   manualPricingProducts: ManualPriceGridProduct[];
+  focusedProductId?: string | null;
 }) {
   const router = useRouter();
-  const [mode, setMode] = useState<"margin" | "manual">("margin");
+  const [mode, setMode] = useState<"margin" | "manual">(() => focusedProductId ? "manual" : "margin");
   const [marginPercent, setMarginPercent] = useState(
     () => formatDefault(defaults?.marginPercent, "20")
   );
@@ -223,6 +225,7 @@ export function MlPricingPanel({
         <ManualPriceGrid
           products={manualPricingProducts}
           prices={manualPrices}
+          focusedProductId={focusedProductId}
           onChange={(productId, value) => setManualPrices((current) => ({ ...current, [productId]: value }))}
         />
       )}
