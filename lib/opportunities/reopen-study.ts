@@ -18,6 +18,7 @@ type ReopenFailureCode =
   | "operation_invalid"
   | "study_not_found"
   | "study_not_completed"
+  | "finalist_link_conflict"
   | "concurrent_change";
 
 export type ReopenOpportunityStudyResult =
@@ -103,6 +104,17 @@ function policyVersions(items: ReopenDecisionSnapshot[]): string[] {
   return [...versions].sort();
 }
 
+function hasConflictingFinalistLinks(items: ReopenDecisionSnapshot[]): boolean {
+  const linkedProductReviewIds = new Set<string>();
+  for (const item of items) {
+    const productReviewId = item.finalistProductReviewId;
+    if (productReviewId === null) continue;
+    if (linkedProductReviewIds.has(productReviewId)) return true;
+    linkedProductReviewIds.add(productReviewId);
+  }
+  return false;
+}
+
 export async function reopenOpportunityStudy(
   input: {
     batchId: string;
@@ -174,6 +186,12 @@ export async function reopenOpportunityStudy(
         if (study.status !== "completed") {
           return failure("study_not_completed", "Somente um estudo concluido pode ser reaberto.");
         }
+        if (hasConflictingFinalistLinks(study.items)) {
+          return failure(
+            "finalist_link_conflict",
+            "O estudo possui vinculos finalistas conflitantes e nao pode ser reaberto automaticamente."
+          );
+        }
 
         const reopened = await tx.sourcingBatch.updateMany({
           where: {
@@ -190,7 +208,7 @@ export async function reopenOpportunityStudy(
           return failure("concurrent_change", "O estudo mudou durante a reabertura; recarregue e tente novamente.");
         }
 
-        const linkedFinalists = study.items.flatMap((item) => item.finalistProductReviewId
+        const linkedFinalists = study.items.flatMap((item) => item.finalistProductReviewId !== null
           ? [{ itemId: item.id, productReviewId: item.finalistProductReviewId }]
           : []);
         const linkedFinalistProductReviewIds = [...new Set(

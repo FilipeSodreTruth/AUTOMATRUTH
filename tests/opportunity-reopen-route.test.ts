@@ -81,6 +81,7 @@ describe("POST /api/opportunities/studies/:id/reopen", () => {
   it.each([
     ["study_not_found", 404],
     ["study_not_completed", 409],
+    ["finalist_link_conflict", 409],
     ["concurrent_change", 409]
   ])("mapeia %s sem expor detalhes", async (code, status) => {
     reopenOpportunityStudy.mockResolvedValueOnce({ ok: false, code, error: "Estado inválido." });

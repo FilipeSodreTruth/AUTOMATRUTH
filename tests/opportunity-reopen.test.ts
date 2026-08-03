@@ -44,9 +44,10 @@ function database(options: {
   status?: string;
   casCount?: number;
   productReviewCount?: number;
+  study?: ReturnType<typeof completedStudy>;
   transactionErrors?: unknown[];
 } = {}) {
-  const study = completedStudy();
+  const study = options.study ?? completedStudy();
   let status = options.status ?? "completed";
   const evidences: Array<Record<string, unknown>> = [];
   const batchUpdateMany = vi.fn().mockImplementation(async () => {
@@ -216,6 +217,22 @@ describe("reopenOpportunityStudy", () => {
       revokedFinalistProductReviewIds: [],
       missingFinalistProductReviewIds: ["review-1"]
     });
+  });
+
+  it.each(["review-1", ""])("recusa vínculo finalista duplicado %j antes de qualquer write", async (duplicateId) => {
+    const conflictingStudy = completedStudy();
+    conflictingStudy.items[0].finalistProductReviewId = duplicateId;
+    conflictingStudy.items[1].finalistProductReviewId = duplicateId;
+    const fixture = database({ study: conflictingStudy });
+
+    const result = await reopenOpportunityStudy(input, fixture.database);
+
+    expect(result).toMatchObject({ ok: false, code: "finalist_link_conflict" });
+    expect(fixture.batchUpdateMany).not.toHaveBeenCalled();
+    expect(fixture.productReviewUpdateMany).not.toHaveBeenCalled();
+    expect(fixture.marketplacePriceApprovalUpdateMany).not.toHaveBeenCalled();
+    expect(fixture.itemUpdateMany).not.toHaveBeenCalled();
+    expect(fixture.evidenceCreate).not.toHaveBeenCalled();
   });
 
   it.each([
