@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import JSZip from "jszip";
-import { Check, Download, ImageIcon, Loader2, Plus, RefreshCw, X } from "lucide-react";
+import { Check, CheckCheck, Download, ImageIcon, Loader2, Plus, RefreshCw, X } from "lucide-react";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { Chip, Panel } from "@/components/hud";
 import { Button } from "@/components/ui";
@@ -56,6 +56,7 @@ export function ProductImagesPanel({ productId, productName, images: initialImag
   const [rejectingSlot, setRejectingSlot] = useState<string | null>(null);
   const [reason, setReason] = useState("");
   const [uploading, setUploading] = useState(false);
+  const [bulkApproving, setBulkApproving] = useState(false);
   // Slot da foto propria aguardando confirmacao de remocao (ConfirmDialog).
   const [removingSlot, setRemovingSlot] = useState<string | null>(null);
 
@@ -72,6 +73,11 @@ export function ProductImagesPanel({ productId, productName, images: initialImag
   const downloadable = visible.filter((image) => image.publicUrl);
   // Completo = 4 imagens da IA e nenhuma ainda gerando -> para de atualizar sozinho.
   const complete = generated >= 4 && aiVisible.every((image) => image.status !== "generating");
+  // Slots com imagem pronta (tem foto) mas ainda nao aprovada - alvo do botao "Aprovar todas".
+  const approvableSlots = SLOTS.filter((s) => {
+    const image = bySlot.get(s.key);
+    return Boolean(image?.publicUrl) && image?.status !== "approved";
+  });
 
   const refresh = useCallback(async () => {
     setRefreshing(true);
@@ -117,6 +123,36 @@ export function ProductImagesPanel({ productId, productName, images: initialImag
       setMessage({ type: "error", text: error instanceof Error ? error.message : "Falha ao atualizar a imagem." });
     } finally {
       setBusySlot(null);
+    }
+  }
+
+  // Aprova de uma vez todo slot com foto pronta ainda nao aprovado (1 PATCH por
+  // slot, em paralelo, so 1 refresh no final - evita 4 polls redundantes).
+  async function approveAll() {
+    if (!approvableSlots.length) return;
+    setBulkApproving(true);
+    setMessage(null);
+    try {
+      const results = await Promise.all(
+        approvableSlots.map((s) =>
+          fetch(`/api/products/${productId}/images`, {
+            method: "PATCH",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify({ slot: s.key, status: "approved" })
+          })
+            .then((response) => response.json().catch(() => ({})).then((data) => ({ ok: response.ok && Boolean(data.ok) })))
+            .catch(() => ({ ok: false }))
+        )
+      );
+      await refresh();
+      const failed = results.filter((r) => !r.ok).length;
+      if (failed > 0) {
+        setMessage({ type: "error", text: `Falha ao aprovar ${failed} de ${approvableSlots.length} imagem(ns).` });
+      } else {
+        setMessage({ type: "success", text: "Todas as imagens foram aprovadas." });
+      }
+    } finally {
+      setBulkApproving(false);
     }
   }
 
@@ -209,6 +245,15 @@ export function ProductImagesPanel({ productId, productName, images: initialImag
         >
           {downloading ? <Loader2 size={13} className="animate-spin" /> : <Download size={13} />} Baixar todas (.zip)
         </button>
+        <button
+          onClick={approveAll}
+          disabled={bulkApproving || approvableSlots.length === 0}
+          className="inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-xs font-medium hover:bg-[color:var(--line)] disabled:opacity-50"
+          style={{ borderColor: "var(--line)", color: "var(--ink)" }}
+          title="Aprovar todas as imagens prontas de uma vez"
+        >
+          {bulkApproving ? <Loader2 size={13} className="animate-spin" /> : <CheckCheck size={13} />} Aprovar todas
+        </button>
       </div>
 
       {!complete && (
@@ -253,7 +298,7 @@ export function ProductImagesPanel({ productId, productName, images: initialImag
                     <Button
                       variant="primary"
                       className="h-8 flex-1 px-2 text-xs"
-                      disabled={busy || image.status === "approved"}
+                      disabled={busy || bulkApproving || image.status === "approved"}
                       onClick={() => setStatus(slotDef.key, "approved")}
                     >
                       {busy ? <Loader2 size={14} className="animate-spin" /> : <Check size={14} />}
@@ -262,7 +307,7 @@ export function ProductImagesPanel({ productId, productName, images: initialImag
                     <Button
                       variant="secondary"
                       className="h-8 px-2 text-xs"
-                      disabled={busy || image.status === "rejected"}
+                      disabled={busy || bulkApproving || image.status === "rejected"}
                       onClick={() => {
                         setRejectingSlot(rejectingSlot === slotDef.key ? null : slotDef.key);
                         setReason("");
