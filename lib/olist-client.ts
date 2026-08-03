@@ -64,6 +64,12 @@ export function buildOlistAuthorizationUrl(clientId: string, state: string) {
   url.searchParams.set("redirect_uri", olistRedirectUri());
   url.searchParams.set("scope", "openid");
   url.searchParams.set("state", state);
+  // prompt=login forca LOGIN novo mesmo com sessao SSO viva no accounts.tiny.
+  // As permissoes do app sao salvas "no momento do login" (doc oficial): sem
+  // isso, reconectar com SSO ativo reaproveita o consentimento VELHO e mudanca
+  // de permissao no painel nunca chega ao token (caso real 2026-08-03: escrita
+  // seguia 403 apos habilitar incluir/editar, ate logar em janela anonima).
+  url.searchParams.set("prompt", "login");
   return url.toString();
 }
 

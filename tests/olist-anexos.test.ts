@@ -101,3 +101,13 @@ describe("upsertOlistProduct + anexos", () => {
     expect(anexoCalls()).toHaveLength(0);
   });
 });
+
+describe("buildOlistAuthorizationUrl", () => {
+  it("inclui prompt=login para forcar consentimento fresco na reconexao", async () => {
+    const { buildOlistAuthorizationUrl } = await vi.importActual<typeof import("@/lib/olist-client")>("@/lib/olist-client");
+    const url = new URL(buildOlistAuthorizationUrl("client-x", "state-y"));
+    expect(url.searchParams.get("prompt")).toBe("login");
+    expect(url.searchParams.get("client_id")).toBe("client-x");
+    expect(url.searchParams.get("scope")).toBe("openid");
+  });
+});
