@@ -1,0 +1,103 @@
+import { describe, it, expect, vi, beforeEach } from "vitest";
+
+// upsertOlistProduct + sincronizacao de anexos: o Tiny IGNORA `anexos` no corpo
+// do PUT /produtos/{id} (caso real: 4 URLs validas enviadas, produto ficou com
+// anexos:[]) - imagens exigem o endpoint proprio PUT /produtos/{id}/anexos.
+
+const { olistFetch } = vi.hoisted(() => ({ olistFetch: vi.fn() }));
+vi.mock("@/lib/olist-client", () => ({ olistFetch }));
+
+import { upsertOlistProduct, syncOlistAttachments } from "@/lib/olist-products";
+
+beforeEach(() => { olistFetch.mockReset(); });
+
+const payload = {
+  descricao: "Fita Isolante",
+  sku: "1047",
+  tipo: "S" as const,
+  unidade: "UN" as const,
+  anexos: [
+    { url: "https://cdn.exemplo/a.png", externo: false },
+    { url: "https://cdn.exemplo/b.jpg", externo: false }
+  ]
+};
+
+function anexoCalls() {
+  return olistFetch.mock.calls.filter((call) => /\/anexos$/.test(String(call[0])));
+}
+
+describe("syncOlistAttachments", () => {
+  it("PUT /produtos/{id}/anexos com o array inteiro (substitui o conjunto)", async () => {
+    olistFetch.mockResolvedValue({ ok: true, status: 200, body: [] });
+    const err = await syncOlistAttachments(77, ["https://cdn.exemplo/a.png"], "proj1");
+    expect(err).toBeNull();
+    expect(olistFetch).toHaveBeenCalledWith(
+      "/produtos/77/anexos",
+      { method: "PUT", body: [{ url: "https://cdn.exemplo/a.png", externo: false }] },
+      "proj1"
+    );
+  });
+
+  it("sem links ou sem id: nao chama a API", async () => {
+    expect(await syncOlistAttachments(77, [], "proj1")).toBeNull();
+    expect(await syncOlistAttachments(0, ["x"], "proj1")).toBeNull();
+    expect(olistFetch).not.toHaveBeenCalled();
+  });
+
+  it("falha vira mensagem legivel com o status (best-effort, nao lanca)", async () => {
+    olistFetch.mockResolvedValue({ ok: false, status: 403, body: {} });
+    const err = await syncOlistAttachments(77, ["https://cdn.exemplo/a.png"], "proj1");
+    expect(err).toContain("anexos");
+    expect(err).toContain("HTTP 403");
+  });
+});
+
+describe("upsertOlistProduct + anexos", () => {
+  it("CREATE ok: sincroniza os anexos do payload via endpoint proprio", async () => {
+    olistFetch.mockImplementation(async (path: string, opts: { method?: string }) => {
+      if (path === "/produtos" && opts.method === "POST") return { ok: true, status: 200, body: { data: { id: 55 } } };
+      if (path === "/produtos/55/anexos") return { ok: true, status: 200, body: [] };
+      throw new Error(`chamada inesperada: ${opts.method} ${path}`);
+    });
+    const result = await upsertOlistProduct(payload as never, "create", "proj1");
+    expect(result).toMatchObject({ ok: true, action: "created", olistId: 55 });
+    expect(anexoCalls()).toHaveLength(1);
+    expect(anexoCalls()[0][1].body).toEqual(payload.anexos);
+  });
+
+  it("UPDATE ok: sincroniza os anexos (o corpo do PUT /produtos e ignorado pelo Tiny)", async () => {
+    olistFetch.mockImplementation(async (path: string, opts: { method?: string }) => {
+      if (path === "/produtos" && !opts.method) return { ok: true, status: 200, body: { data: [{ id: 88, sku: "1047" }] } };
+      if (path === "/produtos/88" && opts.method === "PUT") return { ok: true, status: 200, body: {} };
+      if (path === "/produtos/88/anexos") return { ok: true, status: 200, body: [] };
+      throw new Error(`chamada inesperada: ${opts.method} ${path}`);
+    });
+    const result = await upsertOlistProduct(payload as never, "update", "proj1");
+    expect(result).toMatchObject({ ok: true, action: "updated", olistId: 88 });
+    expect(anexoCalls()).toHaveLength(1);
+  });
+
+  it("falha nos anexos NAO derruba o produto: ok true com error informativo", async () => {
+    olistFetch.mockImplementation(async (path: string, opts: { method?: string }) => {
+      if (path === "/produtos" && opts.method === "POST") return { ok: true, status: 200, body: { id: 55 } };
+      if (path === "/produtos/55/anexos") return { ok: false, status: 500, body: {} };
+      throw new Error(`chamada inesperada: ${opts.method} ${path}`);
+    });
+    const result = await upsertOlistProduct(payload as never, "create", "proj1");
+    expect(result.ok).toBe(true);
+    expect(result.error).toContain("anexos");
+    expect(result.error).toContain("HTTP 500");
+  });
+
+  it("payload sem anexos: endpoint de anexos nao e chamado", async () => {
+    olistFetch.mockImplementation(async (path: string, opts: { method?: string }) => {
+      if (path === "/produtos" && opts.method === "POST") return { ok: true, status: 200, body: { id: 55 } };
+      throw new Error(`chamada inesperada: ${opts.method} ${path}`);
+    });
+    const { anexos, ...semAnexos } = payload;
+    void anexos;
+    const result = await upsertOlistProduct(semAnexos as never, "create", "proj1");
+    expect(result.ok).toBe(true);
+    expect(anexoCalls()).toHaveLength(0);
+  });
+});
