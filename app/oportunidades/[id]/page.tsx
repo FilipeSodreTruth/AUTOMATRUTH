@@ -24,7 +24,7 @@ export default async function OpportunityDetailPage({ params }: { params: Promis
   if (!user) redirect("/login");
   if (!isAdmin(user)) notFound();
   const project = await getCurrentProject(user);
-  if (!project) notFound();
+  if (!project) redirect("/projects");
   const { id } = await params;
   const item = await prisma.sourcingItem.findFirst({
     where: {

@@ -41,7 +41,7 @@ export default async function OpportunitiesPage() {
   if (!user) redirect("/login");
   if (!isAdmin(user)) notFound();
   const project = await getCurrentProject(user);
-  if (!project) notFound();
+  if (!project) redirect("/projects");
 
   const records = await prisma.sourcingBatch.findMany({
     where: { projectId: project.id, userId: user.id, studyType: "catalog_opportunity" },

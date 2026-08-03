@@ -66,6 +66,7 @@ describe("interface administrativa de oportunidades", () => {
       expect(page).toContain("<AppShell role={user.role}>");
       expect(page).toContain("notFound()");
       expect(page).toContain("getCurrentProject(user)");
+      expect(page).toContain('if (!project) redirect("/projects")');
       expect(page).toContain("projectId: project.id");
       expect(page).toContain("userId: user.id");
       expect(page).not.toContain("rawPayload: true");
