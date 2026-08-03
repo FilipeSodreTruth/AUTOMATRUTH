@@ -99,7 +99,7 @@ export async function upsertOlistProduct(
     const { variacoes, estoque, ...body } = payload;
     void estoque;
     const res = await olistFetch<{ data?: { id?: number }; id?: number }>(`/produtos/${existingId}`, { method: "PUT", body }, projectId);
-    if (!res.ok) return { ok: false, action: "updated", olistId: existingId, error: olistError(res.body), raw: res.body };
+    if (!res.ok) return { ok: false, action: "updated", olistId: existingId, error: olistError(res.body, res.status), raw: res.body };
     // Reconcilia as variacoes best-effort: falhas individuais nao derrubam o produto.
     const varError = variacoes?.length ? await syncOlistVariations(existingId, variacoes, projectId) : null;
     return { ok: true, action: "updated", olistId: existingId, error: varError || undefined };
@@ -107,7 +107,7 @@ export async function upsertOlistProduct(
 
   // CREATE: manda tudo inline (variacoes + estoque inicial no proprio corpo).
   const res = await olistFetch<{ data?: { id?: number }; id?: number }>("/produtos", { method: "POST", body: payload }, projectId);
-  if (!res.ok) return { ok: false, action: "created", error: olistError(res.body), raw: res.body };
+  if (!res.ok) return { ok: false, action: "created", error: olistError(res.body, res.status), raw: res.body };
   const id = res.body?.data?.id ?? res.body?.id;
   return { ok: true, action: "created", olistId: id ?? undefined };
 }
@@ -161,7 +161,7 @@ async function syncOlistVariations(
       const r = id
         ? await olistFetch(`/produtos/${produtoId}/variacoes/${id}`, { method: "PUT", body: v }, projectId)
         : await olistFetch(`/produtos/${produtoId}/variacoes`, { method: "POST", body: v }, projectId);
-      if (!r.ok) errors.push(`variacao ${label}: ${olistError(r.body)}`);
+      if (!r.ok) errors.push(`variacao ${label}: ${olistError(r.body, r.status)}`);
     }
   } catch (e) {
     errors.push(e instanceof Error ? e.message : "falha ao sincronizar variacoes");
@@ -210,19 +210,40 @@ function formatDetalhes(detalhes: unknown): string {
     .join("; ");
 }
 
-// Erro do Tiny v3: { mensagem, detalhes }. Monta uma linha legivel e SEMPRE anexa
-// o JSON cru truncado (as vezes so o cru revela o motivo; o WebhookLog guarda o
-// completo). Mesmo espirito do blingError.
-export function olistError(body: unknown): string {
+// Explicacao humana para status HTTP que o Tiny devolve com corpo VAZIO (sem
+// ErrorDTO). Caso real de producao (2026-08-03): leitura funcionava e toda
+// escrita dava 403 corpo vazio = usuario que autorizou o app sem permissao de
+// escrita na conta Tiny. Sem isso a UI mostrava o inutil "Erro do Olist. — raw:{}".
+function statusHint(status: number | undefined): string | null {
+  if (!status) return null;
+  if (status === 401) return "Olist recusou o acesso (HTTP 401): token inválido. Reconecte o Olist em Configurações.";
+  if (status === 403) {
+    return "Olist negou a operação (HTTP 403): a conta Tiny conectada não tem permissão de escrita via API. Confira o perfil do usuário que autorizou o app (Produtos: incluir/alterar; Cadastros) ou o plano da conta Tiny, e reconecte.";
+  }
+  if (status === 404) return "Olist não encontrou o recurso (HTTP 404).";
+  if (status === 429) return "Olist limitou as chamadas (HTTP 429). Tente de novo em instantes.";
+  return `Erro do Olist (HTTP ${status}).`;
+}
+
+// Erro do Tiny v3: { mensagem, detalhes }. Monta uma linha legivel e anexa o
+// JSON cru truncado quando ele tem conteudo (as vezes so o cru revela o motivo;
+// o WebhookLog guarda o completo). Corpo vazio (o Tiny faz isso em 401/403):
+// usa a explicacao do status HTTP em vez de "raw:{}". Mesmo espirito do blingError.
+export function olistError(body: unknown, status?: number): string {
   const b = body as any;
-  if (!b || typeof b !== "object") return "Erro do Olist.";
-  const head = b?.mensagem || b?.message || (typeof b?.text === "string" ? b.text.slice(0, 300) : "") || "Erro do Olist.";
+  const isEmptyObject = b && typeof b === "object" && Object.keys(b).length === 0;
+  if (!b || typeof b !== "object" || isEmptyObject) {
+    return statusHint(status) ?? "Erro do Olist.";
+  }
+  const head = b?.mensagem || b?.message || (typeof b?.text === "string" ? b.text.slice(0, 300) : "") || statusHint(status) || "Erro do Olist.";
   const detail = formatDetalhes(b?.detalhes);
+  // Status sempre visivel, mesmo quando o corpo trouxe mensagem propria.
+  const httpTag = status && !String(head).includes(`HTTP ${status}`) ? `(HTTP ${status})` : "";
   let raw = "";
   try {
     raw = JSON.stringify(b).slice(0, 1500);
   } catch {
     raw = "";
   }
-  return [head, detail, raw && `raw:${raw}`].filter(Boolean).join(" — ").slice(0, 2000) || "Erro do Olist.";
+  return [head, httpTag, detail, raw && `raw:${raw}`].filter(Boolean).join(" — ").slice(0, 2000) || "Erro do Olist.";
 }
