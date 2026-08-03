@@ -14,9 +14,11 @@ export interface BlingProductSummary {
   // Confirmado contra uma conta real: GET /produtos lista TAMBEM as variacoes
   // como itens proprios (alem de virem embutidas em detail.variacoes do pai).
   // Uma variacao listada assim traz idProdutoPai preenchido - so os produtos
-  // pai/simples de verdade vem sem esse campo. Usado pra nao buscar foto de
-  // variacao (ela tem seu proprio midia quando consultada direto, entao sem
-  // esse filtro a importacao baixaria foto de TODAS as 112 variacoes tambem).
+  // pai/simples de verdade vem sem esse campo. importBlingProducts filtra
+  // esses itens fora da listagem principal (ja sao tratados via
+  // mapped.variations, dentro do processamento do pai) - sem o filtro, cada
+  // variacao seria reprocessada como se fosse um produto solto, sobrescrevendo
+  // seu proprio relationType de volta pra "simple".
   idProdutoPai?: number;
 }
 
@@ -145,7 +147,7 @@ function numOrUndefined(value: unknown): number | undefined {
   return typeof value === "number" ? value : undefined;
 }
 
-function parentImageLink(midia?: BlingProductDetail["midia"]): string | undefined {
+function firstImageLink(midia?: BlingProductDetail["midia"]): string | undefined {
   const link = midia?.imagens?.internas?.[0]?.link;
   return typeof link === "string" && link.trim() ? link.trim() : undefined;
 }
@@ -205,7 +207,7 @@ export function mapBlingProductToReview(detail: BlingProductDetail): MappedProdu
     largura: numOrUndefined(detail.dimensoes?.largura),
     altura: numOrUndefined(detail.dimensoes?.altura),
     profundidade: numOrUndefined(detail.dimensoes?.profundidade),
-    imageLink: parentImageLink(detail.midia),
+    imageLink: firstImageLink(detail.midia),
     description: extractBlingDescription(detail),
     variations: (detail.variacoes || []).map((v) => {
       const variationCost = readCostSource(v);
@@ -498,8 +500,8 @@ async function rehostReviewImage(projectId: string, productReviewId: string, lin
 // Se o produto ainda nao tem referencia de IA propria, baixa a foto do
 // Bling e grava como referencia (mesmo contrato de
 // app/api/products/[id]/ai-reference-images) - a IA gera as 4 fotos
-// normalmente usando essa como base (por isso so 1 foto, do produto
-// pai/simples). Falha aqui vira log, nunca erro de importacao (o produto
+// normalmente usando essa como base (por isso so 1 foto, do produto/
+// variacao). Falha aqui vira log, nunca erro de importacao (o produto
 // ja foi salvo).
 async function importReviewImage(
   projectId: string,
@@ -525,6 +527,29 @@ async function importReviewImage(
     console.error(`[bling-import] falha ao importar foto de ${productName}:`, error instanceof Error ? error.message : error);
     return false;
   }
+}
+
+// A midia de uma variacao NAO vem embutida em detail.variacoes do pai -
+// confirmado contra uma conta real, so aparece consultando GET /produtos/{id}
+// direto no id da propria variacao. Por isso este e um fetch A MAIS (so
+// disparado quando ainda falta referencia, via shouldPopulateImages, pra nao
+// gastar chamada a toa). Falha na busca do detalhe tambem vira log, nunca
+// erro de importacao (mesma filosofia de importReviewImage).
+async function importVariationReviewImage(
+  projectId: string,
+  result: ImportItemResult,
+  variationBlingId: string,
+  productName: string
+): Promise<boolean> {
+  if (!result.shouldPopulateImages) return false;
+  let detail: BlingProductDetail | null;
+  try {
+    detail = await getBlingProductDetail(Number(variationBlingId), projectId);
+  } catch (error) {
+    console.error(`[bling-import] falha ao buscar detalhe da variacao de ${productName}:`, error instanceof Error ? error.message : error);
+    return false;
+  }
+  return importReviewImage(projectId, result, firstImageLink(detail?.midia), productName);
 }
 
 export interface ImportSummary {
@@ -589,13 +614,17 @@ export async function importBlingProducts(projectId: string, options: ImportOpti
     ? Math.max(0, Math.trunc(options.maxNewProducts))
     : null;
   const atLimit = () => maxNew !== null && summary.created >= maxNew;
-  let products = await listBlingProducts(projectId);
+  // Variacoes listadas soltas (idProdutoPai preenchido) ja sao tratadas via
+  // mapped.variations dentro do processamento do proprio pai - sem este
+  // filtro elas seriam reprocessadas aqui como se fossem produtos novos,
+  // sobrescrevendo o relationType de volta pra "simple".
+  let products = (await listBlingProducts(projectId)).filter((item) => !item.idProdutoPai);
 
   const codesFilter = normalizeCodesFilter(options.codes);
   if (codesFilter) {
     const matchedKeys = new Set<string>();
     products = products.filter((item) => {
-      if (item.idProdutoPai || !item.codigo) return false;
+      if (!item.codigo) return false;
       const key = item.codigo.trim().toUpperCase();
       if (!codesFilter.has(key)) return false;
       matchedKeys.add(key);
@@ -633,14 +662,10 @@ export async function importBlingProducts(projectId: string, options: ImportOpti
         summary.updated += 1;
         summary.products.updated += 1;
       }
-      // So busca foto se este item NAO for, ele mesmo, uma variacao listada
-      // separadamente pelo Bling (ver comentario em BlingProductSummary).
-      if (!item.idProdutoPai && await importReviewImage(projectId, parentResult, mapped.imageLink, mapped.originalName)) {
+      if (await importReviewImage(projectId, parentResult, mapped.imageLink, mapped.originalName)) {
         summary.imagesImported += 1;
       }
 
-      // Variacoes nao aparecem na tela de precificacao (so pai/simples) -
-      // nao ha pq buscar foto delas.
       for (const variation of mapped.variations) {
         if (atLimit()) {
           summary.notImported += 1;
@@ -657,6 +682,9 @@ export async function importBlingProducts(projectId: string, options: ImportOpti
         } else {
           summary.updated += 1;
           summary.variations.updated += 1;
+        }
+        if (await importVariationReviewImage(projectId, childResult, variation.blingProductId, childResult.name)) {
+          summary.imagesImported += 1;
         }
       }
     } catch (error) {

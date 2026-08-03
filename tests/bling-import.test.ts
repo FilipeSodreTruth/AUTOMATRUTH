@@ -910,15 +910,33 @@ describe("importBlingProducts", () => {
     });
   });
 
-  it("nao busca foto quando o item listado e uma variacao (tem idProdutoPai), mesmo com midia propria", async () => {
+  it("filtra fora o item de variacao listado solto (idProdutoPai), nunca reprocessa como produto", async () => {
     // Confirmado contra uma conta real: GET /produtos tambem lista variacoes
-    // como itens proprios (com idProdutoPai preenchido), cada uma com seu
-    // proprio midia.imagens.internas ao consultar /produtos/{id} direto.
+    // como itens proprios (com idProdutoPai preenchido). Sem o filtro em
+    // importBlingProducts, esse item seria buscado/detalhado e reupsertado
+    // aqui como se fosse um produto solto - sobrescrevendo o relationType
+    // "variation" (gravado no processamento do pai) de volta pra "simple".
+    blingFetch.mockResolvedValueOnce({
+      ok: true,
+      status: 200,
+      body: { data: [{ id: 11, codigo: "PAI-P", nome: "Pai - P", idProdutoPai: 1 }] }
+    });
+
+    const summary = await importBlingProducts("proj1");
+
+    expect(summary).toMatchObject({ created: 0, updated: 0, skipped: 0, errors: [] });
+    expect(blingFetch).toHaveBeenCalledTimes(1);
+    expect(create).not.toHaveBeenCalled();
+    expect(update).not.toHaveBeenCalled();
+  });
+
+  it("busca e importa a foto da propria variacao via GET /produtos/{id} direto (nao vem embutida no detalhe do pai)", async () => {
     blingFetch
+      .mockResolvedValueOnce({ ok: true, status: 200, body: { data: [{ id: 1, codigo: "PAI", nome: "Pai" }] } })
       .mockResolvedValueOnce({
         ok: true,
         status: 200,
-        body: { data: [{ id: 11, codigo: "PAI-P", nome: "Pai - P", idProdutoPai: 1 }] }
+        body: { data: { id: 1, codigo: "PAI", nome: "Pai", variacoes: [{ id: 11, codigo: "PAI-P", variacao: { nome: "P" } }] } }
       })
       .mockResolvedValueOnce({
         ok: true,
@@ -928,18 +946,25 @@ describe("importBlingProducts", () => {
             id: 11,
             codigo: "PAI-P",
             nome: "Pai - P",
-            midia: { imagens: { internas: [{ link: "https://bling.s3/foto-variacao-solta.jpg" }] } }
+            midia: { imagens: { internas: [{ link: "https://bling.s3/foto-variacao.jpg" }] } }
           }
         }
       });
     findFirst.mockResolvedValue(null);
-    create.mockResolvedValue({ id: "var-como-top-level" });
+    create
+      .mockResolvedValueOnce({ id: "parent-id" })
+      .mockResolvedValueOnce({ id: "var-id" });
+    fetchImageBytes.mockResolvedValueOnce({ bytes: new Uint8Array([1]), contentType: "image/jpeg", ext: "jpg" });
+    uploadImage.mockResolvedValueOnce({ path: "proj1/var-id/bling.jpg", publicUrl: "https://storage/var.jpg" });
 
     const summary = await importBlingProducts("proj1");
 
-    expect(summary.imagesImported).toBe(0);
-    expect(fetchImageBytes).not.toHaveBeenCalled();
-    expect(update).not.toHaveBeenCalled();
+    expect(summary.imagesImported).toBe(1);
+    expect(fetchImageBytes).toHaveBeenCalledWith("https://bling.s3/foto-variacao.jpg");
+    expect(update).toHaveBeenCalledWith({
+      where: { id: "var-id" },
+      data: { aiReferenceImages: JSON.stringify(["https://storage/var.jpg"]), aiReferenceSource: "own", imageArtDirection: null, imageArtDirectionAt: null }
+    });
   });
 
   it("falha ao baixar a foto nao impede a importacao do produto", async () => {
