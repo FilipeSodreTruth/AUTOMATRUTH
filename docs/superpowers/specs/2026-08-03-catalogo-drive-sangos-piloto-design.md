@@ -75,6 +75,7 @@ Regras:
 - Arquivos com vários SKUs são referenciados pelas linhas de todos os SKUs exibidos.
 - A planilha anterior fornece os fatos já disponíveis dos 235 SKUs.
 - Os quatro SKUs novos usam o tipo explícito no nome do arquivo quando existir e completam os demais campos por regras simuladas.
+- Os quatro SKUs novos têm estes fatos visuais fixos: `5631` = vestido plus size preto de manga curta; `5632` = vestido plus size bordô sem manga; `9459` = regata plus size verde; `9461` = blusa plus size pink de manga curta. Marca e linha vêm da subpasta (`BELLA SANGO'S` ou `SANGO'S NOBRE`); tecido, composição, tamanhos e valores comerciais permanecem simulados e marcados.
 - Nenhuma das 22 colunas pode ficar vazia. Quando um campo não possuir valor real, será preenchido por simulação e citado em `campos_simulados`.
 - `campos_simulados` contém os nomes das colunas simuladas separados por `|`; quando não houver simulação, contém `nenhum`.
 - Valores monetários usam duas casas decimais e ponto decimal no CSV.
