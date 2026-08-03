@@ -10,7 +10,12 @@ export async function getPrivatePdfPageSize(
   pageNumber: number
 ): Promise<PdfPageSize> {
   const { bytes } = await downloadPrivateObject(bucket, path, SOURCE_PDF_MAX_BYTES);
-  const pdfjs = await import("pdfjs-dist/legacy/build/pdf.mjs");
+  const [pdfjs, pdfjsWorker] = await Promise.all([
+    import("pdfjs-dist/legacy/build/pdf.mjs"),
+    import("pdfjs-dist/legacy/build/pdf.worker.mjs")
+  ]);
+  const serverGlobal = globalThis as typeof globalThis & { pdfjsWorker?: typeof pdfjsWorker };
+  serverGlobal.pdfjsWorker = pdfjsWorker;
   const loadingTask = pdfjs.getDocument({ data: bytes });
   try {
     const document = await loadingTask.promise;

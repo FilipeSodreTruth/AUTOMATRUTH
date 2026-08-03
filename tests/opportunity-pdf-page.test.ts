@@ -33,6 +33,22 @@ beforeEach(() => {
 });
 
 describe("private PDF page metadata", () => {
+  it("carrega o worker PDF pelo pacote mesmo quando o bundle aponta para um chunk inexistente", async () => {
+    const pdfjs = await import("pdfjs-dist/legacy/build/pdf.mjs");
+    const originalWorkerSrc = pdfjs.GlobalWorkerOptions.workerSrc;
+    pdfjs.GlobalWorkerOptions.workerSrc = "file:///bundle-sem-worker/pdf.worker.mjs";
+
+    try {
+      await expect(getPrivatePdfPageSize(
+        "opportunity-catalogs",
+        "opportunities/project-1/batch-1/source.pdf",
+        1
+      )).resolves.toEqual({ width: 400, height: 300 });
+    } finally {
+      pdfjs.GlobalWorkerOptions.workerSrc = originalWorkerSrc;
+    }
+  });
+
   it("extrai dimensoes autoritativas da pagina privada no servidor", async () => {
     await expect(getPrivatePdfPageSize(
       "opportunity-catalogs",
