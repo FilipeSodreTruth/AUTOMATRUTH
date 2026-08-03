@@ -40,7 +40,12 @@ function completedStudy() {
   };
 }
 
-function database(options: { status?: string; casCount?: number; transactionErrors?: unknown[] } = {}) {
+function database(options: {
+  status?: string;
+  casCount?: number;
+  productReviewCount?: number;
+  transactionErrors?: unknown[];
+} = {}) {
   const study = completedStudy();
   let status = options.status ?? "completed";
   const evidences: Array<Record<string, unknown>> = [];
@@ -50,7 +55,7 @@ function database(options: { status?: string; casCount?: number; transactionErro
     return { count };
   });
   const itemUpdateMany = vi.fn().mockResolvedValue({ count: study.items.length });
-  const productReviewUpdateMany = vi.fn().mockResolvedValue({ count: 1 });
+  const productReviewUpdateMany = vi.fn().mockResolvedValue({ count: options.productReviewCount ?? 1 });
   const marketplacePriceApprovalUpdateMany = vi.fn().mockResolvedValue({ count: 1 });
   const evidenceCreate = vi.fn().mockImplementation(async ({ data }) => {
     const row = { id: `audit-${evidences.length + 1}`, ...data };
@@ -176,7 +181,9 @@ describe("reopenOpportunityStudy", () => {
       priorDecisionDigest: expect.stringMatching(/^[a-f0-9]{64}$/),
       priorPolicyVersions: ["pilot-v1"],
       resetItemCount: 2,
-      revokedFinalistProductReviewIds: ["review-1"]
+      linkedFinalistProductReviewIds: ["review-1"],
+      revokedFinalistProductReviewIds: ["review-1"],
+      missingFinalistProductReviewIds: []
     });
     expect(payload.priorDecisionDigest).toBe(createHash("sha256").update(JSON.stringify(completedStudy().items)).digest("hex"));
     expect(create).toMatchObject({
@@ -191,6 +198,24 @@ describe("reopenOpportunityStudy", () => {
     });
     expect(create.contentHash).toBe(createHash("sha256").update(create.rawPayload).digest("hex"));
     expect(create.rawPayload).not.toMatch(/token|password|secret|authorization/i);
+  });
+
+  it("desanexa finalista já ausente ou movido e audita sem invalidar aprovações de outro produto", async () => {
+    const fixture = database({ productReviewCount: 0 });
+
+    const result = await reopenOpportunityStudy(input, fixture.database);
+
+    expect(result).toMatchObject({ ok: true, status: "review", resetItems: 2 });
+    expect(fixture.itemUpdateMany).toHaveBeenCalledWith(expect.objectContaining({
+      data: expect.objectContaining({ finalistProductReviewId: null })
+    }));
+    expect(fixture.marketplacePriceApprovalUpdateMany).not.toHaveBeenCalled();
+    const payload = JSON.parse(fixture.evidenceCreate.mock.calls[0][0].data.rawPayload);
+    expect(payload).toMatchObject({
+      linkedFinalistProductReviewIds: ["review-1"],
+      revokedFinalistProductReviewIds: [],
+      missingFinalistProductReviewIds: ["review-1"]
+    });
   });
 
   it.each([

@@ -193,6 +193,11 @@ export async function reopenOpportunityStudy(
         const linkedFinalists = study.items.flatMap((item) => item.finalistProductReviewId
           ? [{ itemId: item.id, productReviewId: item.finalistProductReviewId }]
           : []);
+        const linkedFinalistProductReviewIds = [...new Set(
+          linkedFinalists.map((finalist) => finalist.productReviewId)
+        )].sort();
+        const revokedProductReviewIds: string[] = [];
+        const missingProductReviewIds: string[] = [];
         for (const finalist of linkedFinalists) {
           const revoked = await tx.productReview.updateMany({
             where: {
@@ -202,11 +207,12 @@ export async function reopenOpportunityStudy(
             },
             data: { status: "stale" }
           });
-          if (revoked.count !== 1) throw new Error("study_reopen_finalist_changed");
+          if (revoked.count === 1) revokedProductReviewIds.push(finalist.productReviewId);
+          else if (revoked.count === 0) missingProductReviewIds.push(finalist.productReviewId);
+          else throw new Error("study_reopen_finalist_count_invalid");
         }
-        const revokedFinalistProductReviewIds = [...new Set(
-          linkedFinalists.map((finalist) => finalist.productReviewId)
-        )].sort();
+        const revokedFinalistProductReviewIds = [...new Set(revokedProductReviewIds)].sort();
+        const missingFinalistProductReviewIds = [...new Set(missingProductReviewIds)].sort();
         if (revokedFinalistProductReviewIds.length > 0) {
           await tx.marketplacePriceApproval.updateMany({
             where: {
@@ -251,7 +257,9 @@ export async function reopenOpportunityStudy(
           priorDecisionDigest,
           priorPolicyVersions: policyVersions(study.items),
           resetItemCount: reset.count,
-          revokedFinalistProductReviewIds
+          linkedFinalistProductReviewIds,
+          revokedFinalistProductReviewIds,
+          missingFinalistProductReviewIds
         };
         const rawPayload = JSON.stringify(payload);
         const contentHash = createHash("sha256").update(rawPayload).digest("hex");
