@@ -76,6 +76,23 @@ export async function resolveOlistBrandId(nome: string, projectId: string): Prom
   return null;
 }
 
+// Imagens do produto: o Tiny IGNORA `anexos` no corpo do POST/PUT /produtos
+// (caso real 2026-08-03: 4 URLs validas enviadas inline, produto criado com
+// anexos:[]) - como variacoes/estoque, anexos tem endpoint proprio. Este PUT
+// SUBSTITUI o conjunto inteiro (idempotente). Best-effort: nunca lanca.
+export async function syncOlistAttachments(
+  produtoId: number | undefined,
+  links: string[],
+  projectId: string
+): Promise<string | null> {
+  if (!produtoId || !links.length) return null;
+  // externo:false = o Tiny baixa a imagem da URL e hospeda internamente.
+  const body = links.map((url) => ({ url, externo: false }));
+  const res = await olistFetch(`/produtos/${produtoId}/anexos`, { method: "PUT", body }, projectId);
+  if (!res.ok) return `anexos: ${olistError(res.body, res.status)}`;
+  return null;
+}
+
 // Cria ou atualiza o produto. mode controla o que fazer quando o SKU ja existe.
 export async function upsertOlistProduct(
   payload: OlistProductPayload,
@@ -83,6 +100,7 @@ export async function upsertOlistProduct(
   projectId: string
 ): Promise<UpsertResult> {
   const sku = String(payload.sku || "").trim();
+  const anexoLinks = (payload.anexos ?? []).map((a) => a.url).filter(Boolean);
 
   let existingId: number | null = null;
   if (sku && mode !== "create") {
@@ -100,16 +118,20 @@ export async function upsertOlistProduct(
     void estoque;
     const res = await olistFetch<{ data?: { id?: number }; id?: number }>(`/produtos/${existingId}`, { method: "PUT", body }, projectId);
     if (!res.ok) return { ok: false, action: "updated", olistId: existingId, error: olistError(res.body, res.status), raw: res.body };
-    // Reconcilia as variacoes best-effort: falhas individuais nao derrubam o produto.
+    // Reconcilia variacoes e anexos best-effort: falha individual nao derruba o produto.
     const varError = variacoes?.length ? await syncOlistVariations(existingId, variacoes, projectId) : null;
-    return { ok: true, action: "updated", olistId: existingId, error: varError || undefined };
+    const anexoError = await syncOlistAttachments(existingId, anexoLinks, projectId);
+    const error = [varError, anexoError].filter(Boolean).join(" | ") || undefined;
+    return { ok: true, action: "updated", olistId: existingId, error };
   }
 
   // CREATE: manda tudo inline (variacoes + estoque inicial no proprio corpo).
   const res = await olistFetch<{ data?: { id?: number }; id?: number }>("/produtos", { method: "POST", body: payload }, projectId);
   if (!res.ok) return { ok: false, action: "created", error: olistError(res.body, res.status), raw: res.body };
   const id = res.body?.data?.id ?? res.body?.id;
-  return { ok: true, action: "created", olistId: id ?? undefined };
+  // Mesmo no create os anexos inline nao "pegam" - sincroniza pelo endpoint proprio.
+  const anexoError = await syncOlistAttachments(id ?? undefined, anexoLinks, projectId);
+  return { ok: true, action: "created", olistId: id ?? undefined, error: anexoError || undefined };
 }
 
 // Chave comparavel da grade de uma variacao (ordenada, sem acentos/caixa/espacos).
