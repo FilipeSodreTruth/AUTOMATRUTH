@@ -1,12 +1,14 @@
 import { redirect } from "next/navigation";
 import { AppShell } from "@/components/AppShell";
+import { PatchNotesPanel } from "@/components/PatchNotesPanel";
 import { ProjectsBoard } from "@/components/ProjectsBoard";
 import { PlanBanner } from "@/components/clientes/PlanBanner";
 import { Kicker } from "@/components/hud";
 import { getUsageForUser } from "@/lib/client-account-db";
+import { PATCH_NOTES } from "@/lib/patch-notes";
 import { PROJECT_COOKIE, adoptLegacyProducts } from "@/lib/project-context";
 import { prisma } from "@/lib/prisma";
-import { getSessionUser, isAdmin } from "@/lib/session";
+import { getSessionUser, isAdmin, isCliente } from "@/lib/session";
 import { cookies } from "next/headers";
 
 export default async function ProjectsPage() {
@@ -72,6 +74,7 @@ export default async function ProjectsPage() {
             : "Suas pastas de trabalho. Abra um projeto para importar e revisar produtos nele."}
         </p>
       </div>
+      {!isCliente(user) && <PatchNotesPanel notes={PATCH_NOTES.slice(0, 5)} />}
       <ProjectsBoard
         cards={projects.map(toCard)}
         trash={trashed.map(toCard)}
