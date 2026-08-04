@@ -18,7 +18,7 @@ Formato de cada entrada:
 
 ```ts
 {
-  date: "YYYY-MM-DD",   // data em que a feature foi implantada
+  date: "YYYY-MM-DD",   // data do commit da feature
   title: "...",          // curto, orientado ao usuário (não ao código)
   description: "..."     // 1-2 frases explicando o que mudou e por que importa pra ele
 }
