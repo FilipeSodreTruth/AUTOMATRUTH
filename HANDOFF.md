@@ -2,6 +2,35 @@
 
 Data: 2026-06-15 - inclui migracao para Supabase/Postgres, grade editavel de importacao, o **pipeline de imagens IA (Codex) completo** (gerar em lote -> Supabase Storage -> galeria de revisao, multi-usuario) e melhorias de curadoria (modal de texto em 3 colunas, navegacao livre, sticky da planilha, dedup de candidatos, filtro de status no dashboard) + regras do export Bling (Unidade UN, sem categoria)
 
+## Sessao 2026-08-04 (validacao ao vivo do padrao de titulo + trava de tamanho maximo)
+
+Continuacao direta da sessao anterior (2026-08-03), depois do merge/push. Testei a feature AO VIVO
+contra producao pela primeira vez, a pedido do Filipe.
+
+- **Regeracao em massa no projeto MegaAr**: identifiquei os 223 de 259 produtos do projeto que tem
+  >=1 parecido (familia) e regerei o titulo/descricao de todos, um por um, via script pontual
+  reusando o pipeline real (`buildProductCopyPrompt`/`generateCopyWithAi`/`findTitlePatternExamples`).
+  223/223 OK, 0 erro. Resultado confirmado manualmente: familias inteiras (Curvas de Cobre, Uniao
+  Regular Flare, Valvula de Servico Reta Split, Tampao Valvula Schrader, Capacitores, Dutos
+  Flexiveis etc.) saíram com a MESMA estrutura de titulo, so a medida/valor mudando. **Efeito
+  colateral esperado**: os 223 produtos voltaram de `ai_approved` pra `ai_generated` (precisam de
+  re-revisao humana - e o comportamento normal de regerar, nao bug).
+- **Bug achado na validacao (nao pego pelas revisoes automaticas, so testando com dado real)**: o
+  limite de "55-60 caracteres" no prompt de `lib/ai-copy.ts` e so INSTRUCAO pra IA, nunca foi uma
+  trava de verdade. 3 dos 259 titulos gerados no MegaAr sairam com 61 caracteres. Fix:
+  `clampTitleSeo` (nova funcao exportada em `lib/ai-copy.ts`), aplicada dentro de
+  `generateCopyWithAi` - unico lugar por onde toda geracao de copy passa (`generate-all`,
+  `generate-ai`, e tambem `browser-source`, que ganha a trava de graca). Corta na ultima PALAVRA
+  INTEIRA que caiba (nunca no meio de uma palavra), tira pontuacao solta no final e, se sobrar uma
+  conjuncao/preposicao pendurada (ex.: "...Refrigeracao e"), tira ela tambem - achado numa segunda
+  olhada nos 2 primeiros títulos corrigidos, que sem essa parte ficavam com um "e" solto no final.
+  Os 3 titulos ja gravados no banco foram corrigidos direto (sem gastar chamada de IA de novo,
+  so reaplicando a mesma funcao). Confirmado: 259/259 produtos do MegaAr com titulo <=60
+  caracteres apos o fix.
+- **Testado**: suite completa (141 arquivos / 1675 testes) e `tsc --noEmit` limpos. Scripts
+  pontuais usados pra regeracao/validacao/fix NAO foram comitados (rodados e apagados na mesma
+  sessao).
+
 ## Sessao 2026-08-03 (Padrao de titulo entre produtos parecidos na geracao de copy)
 
 **Problema (relatado pelo Filipe com exemplo real do projeto MegaAr):** ao gerar titulo/descricao
