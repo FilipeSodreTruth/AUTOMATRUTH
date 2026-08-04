@@ -1,4 +1,5 @@
 import { normalizeName } from "@/lib/utils";
+import { prisma } from "@/lib/prisma";
 
 export type TitlePatternCandidate = { originalName: string; titleSeo: string };
 
@@ -45,4 +46,42 @@ export function pickTitlePatternExamples(
     .sort((a, b) => b.score - a.score)
     .slice(0, max)
     .map((entry) => entry.candidate);
+}
+
+const USABLE_STATUSES = new Set(["ai_generated", "ai_approved"]);
+
+// Busca ate 50 produtos mais recentes do MESMO projeto (exclui o proprio
+// produto e variacoes - titulo de variacao cita cor/medida dela, nao e um
+// bom "padrao de familia" pra outro produto, ver spec) cuja geracao mais
+// recente tem titulo utilizavel (gerado ou aprovado, NUNCA rejeitado - nao
+// propaga um padrao ja identificado como ruim). Aplica a similaridade
+// lexical (pickTitlePatternExamples) sobre esse conjunto.
+export async function findTitlePatternExamples(
+  projectId: string | null | undefined,
+  targetName: string,
+  excludeProductReviewId: string
+): Promise<TitlePatternCandidate[]> {
+  if (!projectId) return [];
+  const rows = await prisma.productReview.findMany({
+    where: {
+      projectId,
+      id: { not: excludeProductReviewId },
+      relationType: { not: "variation" }
+    },
+    select: {
+      originalName: true,
+      aiGenerations: { orderBy: { createdAt: "desc" }, take: 1, select: { status: true, titleSeo: true } }
+    },
+    orderBy: { createdAt: "desc" },
+    take: 50
+  });
+
+  const usable: TitlePatternCandidate[] = [];
+  for (const row of rows) {
+    const generation = row.aiGenerations[0];
+    if (!generation || !USABLE_STATUSES.has(generation.status)) continue;
+    if (!generation.titleSeo || !generation.titleSeo.trim()) continue;
+    usable.push({ originalName: row.originalName, titleSeo: generation.titleSeo });
+  }
+  return pickTitlePatternExamples(targetName, usable);
 }

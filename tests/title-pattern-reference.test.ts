@@ -1,4 +1,4 @@
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, beforeEach, vi } from "vitest";
 import { pickTitlePatternExamples } from "@/lib/title-pattern-reference";
 
 describe("pickTitlePatternExamples", () => {
@@ -56,5 +56,47 @@ describe("pickTitlePatternExamples", () => {
     const result = pickTitlePatternExamples(target, [candVerde, candRosa], 2);
 
     expect(result).toEqual([candVerde, candRosa]);
+  });
+});
+
+const { findMany } = vi.hoisted(() => ({ findMany: vi.fn() }));
+vi.mock("@/lib/prisma", () => ({ prisma: { productReview: { findMany } } }));
+
+// Import feito DEPOIS do vi.mock acima (hoisted garante a ordem certa mesmo
+// com o import no topo do arquivo, mas o findTitlePatternExamples so pode
+// ser importado apos declarar o mock - ver mesmo padrao em bling-import.test.ts).
+const { findTitlePatternExamples } = await import("@/lib/title-pattern-reference");
+
+describe("findTitlePatternExamples", () => {
+  beforeEach(() => {
+    findMany.mockReset();
+  });
+
+  it("sem projectId devolve lista vazia sem consultar o banco", async () => {
+    const result = await findTitlePatternExamples(null, "Qualquer Produto", "self-id");
+    expect(result).toEqual([]);
+    expect(findMany).not.toHaveBeenCalled();
+  });
+
+  it("busca produtos do projeto excluindo variacoes e o proprio produto, filtra por titulo utilizavel", async () => {
+    findMany.mockResolvedValue([
+      { originalName: "União Regular Flare 3/4 SAE Latão", aiGenerations: [{ status: "ai_approved", titleSeo: "União Flare 3/4 SAE Latão" }] },
+      { originalName: "União Regular Flare 5/8 SAE Latão", aiGenerations: [{ status: "ai_rejected", titleSeo: "Titulo Rejeitado" }] },
+      { originalName: "União Regular Flare 1/4 SAE Latão", aiGenerations: [{ status: "ai_generated", titleSeo: "" }] },
+      { originalName: "União Regular Flare 3/8 SAE Latão", aiGenerations: [] }
+    ]);
+
+    const result = await findTitlePatternExamples("proj1", "União Regular Flare 7/8 SAE Latão", "self-id");
+
+    expect(findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: expect.objectContaining({ projectId: "proj1", id: { not: "self-id" }, relationType: { not: "variation" } }),
+        take: 50
+      })
+    );
+    // So o primeiro (aprovado, com titulo) qualifica como candidato utilizavel;
+    // os outros 3 sao filtrados (rejeitado / titulo vazio / sem geracao) antes
+    // mesmo de entrar na comparacao de similaridade.
+    expect(result).toEqual([{ originalName: "União Regular Flare 3/4 SAE Latão", titleSeo: "União Flare 3/4 SAE Latão" }]);
   });
 });
