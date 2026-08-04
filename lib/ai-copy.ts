@@ -349,10 +349,40 @@ export async function generateCopyWithAi(prompt: string, photoUrls: string[] = [
   const content = raw.choices?.[0]?.message?.content ?? "";
   const parsed = parseAiJson(content);
   return {
-    titleSeo: String(parsed.titulo_seo ?? parsed.titleSeo ?? "").trim(),
+    titleSeo: clampTitleSeo(String(parsed.titulo_seo ?? parsed.titleSeo ?? "").trim()),
     descriptionHtml: normalizeDescriptionHtml(String(parsed.descricao_html ?? parsed.descriptionHtml ?? "").trim()),
     rawResponse: toJsonString(raw)
   };
+}
+
+const TITLE_MAX_LENGTH = 60;
+
+// Conjuncoes/preposicoes curtas que ficam feias como ULTIMA palavra de um
+// titulo cortado (ex.: "...Refrigeracao e" - a proxima palavra que nao
+// coube era "Hidraulica"). Corta essas tambem, nao so a palavra parcial.
+const DANGLING_TRAILING_WORDS = new Set([
+  "e", "de", "da", "do", "das", "dos", "para", "com", "em",
+  "a", "o", "as", "os", "um", "uma"
+]);
+
+// O prompt pede "entre 55 e 60 caracteres" mas isso e so INSTRUCAO pra IA -
+// nao e garantia. Confirmado ao vivo (3 de 259 titulos gerados no MegaAr
+// saíram com 61) que o modelo as vezes passa por 1-2 caracteres. Trava aqui,
+// no unico lugar por onde toda geracao de copy passa (generate-all,
+// generate-ai, browser-source): corta na ultima palavra INTEIRA que caiba
+// (nunca no meio de uma palavra), tira pontuacao solta e, se sobrar uma
+// conjuncao/preposicao pendurada no final, tira ela tambem.
+export function clampTitleSeo(title: string, maxLength = TITLE_MAX_LENGTH): string {
+  if (title.length <= maxLength) return title;
+  const cut = title.slice(0, maxLength);
+  const lastSpace = cut.lastIndexOf(" ");
+  let trimmed = (lastSpace > 0 ? cut.slice(0, lastSpace) : cut).trim().replace(/[,;:-]+$/, "").trim();
+  const words = trimmed.split(" ");
+  const lastWord = words[words.length - 1]?.toLowerCase();
+  if (words.length > 1 && lastWord && DANGLING_TRAILING_WORDS.has(lastWord)) {
+    trimmed = words.slice(0, -1).join(" ");
+  }
+  return trimmed.trim().replace(/[,;:-]+$/, "");
 }
 
 function parseAiJson(content: string) {
