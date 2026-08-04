@@ -50,12 +50,22 @@ export function pickTitlePatternExamples(
 
 const USABLE_STATUSES = new Set(["ai_generated", "ai_approved"]);
 
-// Busca ate 50 produtos mais recentes do MESMO projeto (exclui o proprio
+// Busca ate 500 produtos mais recentes do MESMO projeto (exclui o proprio
 // produto e variacoes - titulo de variacao cita cor/medida dela, nao e um
 // bom "padrao de familia" pra outro produto, ver spec) cuja geracao mais
 // recente tem titulo utilizavel (gerado ou aprovado, NUNCA rejeitado - nao
 // propaga um padrao ja identificado como ruim). Aplica a similaridade
 // lexical (pickTitlePatternExamples) sobre esse conjunto.
+//
+// Por que 500 (nao 50): confirmado ao vivo contra producao (projeto MegaAr,
+// 259 produtos com titulo ja gerado) que 50 era curto demais - um lote
+// grande importado de uma vez tem, ele mesmo, mais de 50 produtos criados
+// DEPOIS da familia que a gente queria achar, entao a janela de "50 mais
+// recentes" ficava cheia de produtos SEM RELACAO NENHUMA e a familia
+// nunca aparecia como candidata. 500 cobre folgado o caso real observado;
+// pra projetos MUITO maiores que isso, a mesma limitacao pode reaparecer -
+// nesse ponto vale migrar pra abordagem B do spec (embeddings) em vez de
+// so aumentar o numero de novo.
 export async function findTitlePatternExamples(
   projectId: string | null | undefined,
   targetName: string,
@@ -77,7 +87,7 @@ export async function findTitlePatternExamples(
       aiGenerations: { orderBy: { createdAt: "desc" }, take: 1, select: { status: true, titleSeo: true } }
     },
     orderBy: { createdAt: "desc" },
-    take: 50
+    take: 500
   });
 
   const usable: TitlePatternCandidate[] = [];

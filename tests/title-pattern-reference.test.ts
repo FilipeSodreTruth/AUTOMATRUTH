@@ -99,7 +99,7 @@ describe("findTitlePatternExamples", () => {
           ],
           aiGenerations: { some: { status: { in: ["ai_generated", "ai_approved"] } } }
         }),
-        take: 50
+        take: 500
       })
     );
     // So o primeiro (aprovado, com titulo) qualifica como candidato utilizavel;

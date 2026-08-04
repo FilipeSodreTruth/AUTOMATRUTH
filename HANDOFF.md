@@ -20,8 +20,8 @@ reinventar. **So o TITULO e afetado, a estrutura da descricao continua igual.**
 
 - **`lib/title-pattern-reference.ts`** (novo): `pickTitlePatternExamples` (funcao pura - tokeniza,
   Jaccard, top 2) + `findTitlePatternExamples` (consulta Prisma - mesmo projeto, exclui o proprio
-  produto e variacoes, exclui produtos cuja ultima geracao foi REJEITADA, limitado aos 50 produtos
-  mais recentes do projeto antes de aplicar a similaridade).
+  produto e variacoes, exclui produtos cuja ultima geracao foi REJEITADA, limitado aos 500 produtos
+  mais recentes do projeto antes de aplicar a similaridade - ver bug real abaixo sobre esse numero).
 - **`lib/ai-copy.ts`**: `buildProductCopyPrompt` ganhou `opts.titlePatternExamples` (campo opcional,
   puramente aditivo - prompt sem esse campo fica byte-a-byte igual a antes).
 - **`app/api/products/generate-all/route.ts`** (geracao em lote) e
@@ -49,9 +49,25 @@ reinventar. **So o TITULO e afetado, a estrutura da descricao continua igual.**
 **Ressalva importante**: isso so vale pra geracoes NOVAS a partir de agora - **nao reprocessa nem
 corrige titulos que ja foram gerados antes desta mudanca** (sem script de backfill nesta sessao).
 
-**Testado**: suite completa (140 arquivos / 1670 testes) e `tsc --noEmit` limpos na verificacao
-final da Task 6. Sem teste ao vivo contra producao nesta sessao (feature e so lexical/determinista,
-sem infra nova pra validar).
+**Bug real achado DEPOIS do merge, testando ao vivo contra producao (janela de 50 era curta
+DEMAIS na pratica)**: regerando ao vivo os 12 produtos da familia "Uniao Regular Flare"/"Valvula
+de Servico Reta Split" do projeto MegaAr (real, ja tinham titulo aprovado antes), NENHUM usou
+exemplo de padrao - o fix da revisao final (filtrar so quem ja tem geracao) ajuda mas nao e
+suficiente: o MegaAr tem 259 produtos com titulo gerado, e 212 deles foram criados DEPOIS da
+familia (mesmo dia, mais tarde) - a janela de "50 mais recentes" ficava cheia desses 212 produtos
+sem relacao nenhuma e a familia nunca entrava como candidata. Fix: `take: 50` -> `take: 500` em
+`lib/title-pattern-reference.ts` (mesma query, so a janela maior - sem schema/migration).
+Confirmado ao vivo depois do fix: os 5 produtos "Valvula de Servico Reta" saem todos no formato
+"Valvula de Servico Reta [medida] para Ar Condicionado Split", e os 7 "Uniao Regular Flare" saem
+todos "Uniao Regular Latao SAE [medida] Polegadas Rosca Flare" - mesma estrutura, so a medida
+muda. **Se um projeto crescer alem de ~500 produtos com titulo gerado, essa mesma limitacao pode
+voltar** - nesse ponto vale a abordagem B do spec (embeddings) em vez de so aumentar o numero de
+novo.
+
+**Testado**: suite completa (140 arquivos / 1670 testes) e `tsc --noEmit` limpos apos o fix da
+janela. Teste AO VIVO contra producao (projeto MegaAr, 12 produtos reais regenerados, resultado
+comparado antes/depois manualmente) - unico teste real desta sessao, feito via script pontual
+(nao commitado, so pra validacao).
 
 ## PROXIMAS IMPLEMENTACOES (registrado 2026-07-30, TODAS IMPLEMENTADAS na sessao 2026-07-31)
 
