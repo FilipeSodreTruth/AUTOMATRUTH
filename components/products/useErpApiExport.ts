@@ -140,7 +140,7 @@ export function useErpApiExport(
           if (data.action === "created") tally.created += 1;
           else if (data.action === "updated") tally.updated += 1;
           else tally.skipped += 1;
-          setExportLog((prev) => [...prev, { name: data.name || fallbackName, ok: true, action: data.action, warn: data.stockWarning }]);
+          setExportLog((prev) => [...prev, { name: data.name || fallbackName, ok: true, action: data.action, warn: data.stockWarning || data.warning }]);
           if (data.action !== "skipped") setExportedNow((prev) => new Set(prev).add(id));
         } else {
           tally.failed += 1;

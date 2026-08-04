@@ -157,7 +157,10 @@ export async function POST(request: Request) {
       olistId: result.olistId,
       images: payload.anexos?.length ?? 0,
       variations: variations.length,
-      stockSet
+      stockSet,
+      // Avisos nao-fatais do envio (gtin removido, variacao/anexo com falha):
+      // aparecem na linha do produto com o icone de alerta.
+      warning: result.error || undefined
     });
   } catch (error) {
     return NextResponse.json({ ok: false, productId, name: parent.originalName, error: error instanceof Error ? error.message : "Falha ao exportar." });
