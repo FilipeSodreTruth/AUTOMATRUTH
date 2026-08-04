@@ -2,6 +2,46 @@
 
 Data: 2026-06-15 - inclui migracao para Supabase/Postgres, grade editavel de importacao, o **pipeline de imagens IA (Codex) completo** (gerar em lote -> Supabase Storage -> galeria de revisao, multi-usuario) e melhorias de curadoria (modal de texto em 3 colunas, navegacao livre, sticky da planilha, dedup de candidatos, filtro de status no dashboard) + regras do export Bling (Unidade UN, sem categoria)
 
+## Sessao 2026-08-04 (fix: export Bling nao atualizava fotos no re-export)
+
+**Problema (relatado pelo Filipe):** ao exportar de novo um produto que JA EXISTE no
+Bling, titulo e descricao atualizavam normal, mas as fotos ficavam as mesmas de antes -
+mesmo com fotos novas aprovadas no app.
+
+**Investigacao (testada AO VIVO contra producao, produto real: Smartwatch Haylou,
+projeto HL Imports, blingProductId 16680193046 - documentacao oficial do Bling bloqueia
+scraping/fetch automatizado, Cloudflare 403 mesmo via curl):**
+- Confirmado que `PUT /produtos/{id}` com `midia.imagens.imagensURL` preenchido retorna
+  200 OK mas **nao muda nada** quando o produto ja tem imagem - comparado hash interno
+  do arquivo no S3 do Bling antes/depois, identico.
+- Tentado `PATCH` (update parcial) - mesmo resultado, ignorado silenciosamente.
+- Tentado endpoint separado de imagem (`/produtos/{id}/imagens`, `/midias`, `/anexos` -
+  mesmo padrao que resolveu isso no Olist/Tiny, `lib/olist-products.ts`
+  `syncOlistAttachments`) - todos 404, nao existem no Bling.
+- Tentado o campo `midia.imagens.externas` (achado numa lib TS de terceiros que
+  documenta o schema real do Bling, `AlexandreBellas/bling-erp-api-js`) - **CUIDADO:
+  isso APAGOU as fotos do produto de teste por alguns minutos** (o Bling aceitou,
+  validou o payload inteiro dessa vez, mas zerou `internas`/`externas` sem repor -
+  restaurado na mesma sessao mandando `imagensURL` de novo).
+- **Causa raiz confirmada:** o Bling SO baixa a imagem de `imagensURL` quando o campo
+  esta VAZIO antes (funciona na criacao, que comeca vazia). Num produto que ja tem
+  imagem, o UPDATE e silenciosamente ignorado. Confirmado reproduzindo de proposito:
+  mandar `imagensURL: []` (limpar) e DEPOIS mandar `imagensURL` preenchido de novo faz
+  o Bling baixar as fotos atuais corretamente.
+
+**Fix (`lib/bling-products.ts`, `upsertBlingProduct`):** no modo `update`, quando o
+payload tem `midia` (produto e/ou alguma variacao), manda um PUT extra ANTES do update
+real so pra ZERAR `imagensURL` (mesmo payload completo, so a midia trocada por vazio) -
+o PUT seguinte (o de verdade, com a foto nova) ai sim e tratado como "campo vazio,
+preenche". Best-effort: se o PUT de limpar falhar, segue pro update normal mesmo assim
+(pior caso e a foto continuar como estava, igual comportamento de hoje - nunca pior).
+Confirmado ao vivo com o codigo final (sem nada manual): fotos do Haylou renovaram
+sozinhas rodando `upsertBlingProduct` normal.
+
+**Testado**: `tests/bling-products-upsert.test.ts` (5 casos novos - PUT extra so quando
+ha midia, variacao tambem zerada, falha no limpar nao trava o update, create sem PUT
+extra). Suite completa (142 arquivos / 1680 testes) e `tsc --noEmit` limpos.
+
 ## Sessao 2026-08-04 (validacao ao vivo do padrao de titulo + trava de tamanho maximo)
 
 Continuacao direta da sessao anterior (2026-08-03), depois do merge/push. Testei a feature AO VIVO

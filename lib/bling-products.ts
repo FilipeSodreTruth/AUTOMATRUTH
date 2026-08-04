@@ -41,6 +41,16 @@ export async function upsertBlingProduct(
     // Reconcilia as variacoes: pega o id de cada uma que ja existe no Bling e injeta
     // no payload, senao o Bling tenta CRIAR de novo e da "variacao ja cadastrada".
     const body = await attachVariationIds(payload, existingId, projectId);
+    // O Bling SO baixa midia.imagens.imagensURL quando o campo esta VAZIO antes -
+    // um produto que ja tem imagem ignora silenciosamente foto nova no UPDATE
+    // (sem erro, sem trocar nada; confirmado ao vivo contra producao). Fix:
+    // limpa (imagensURL:[]) num PUT a parte ANTES do update real - so entao o
+    // proximo PUT (com a foto nova) e tratado como "campo vazio -> preenche" de
+    // novo. Best-effort: se o passo de limpar falhar, segue pro update normal
+    // mesmo assim (pior caso e a foto continuar como estava antes, igual hoje).
+    if (hasImages(body)) {
+      await blingFetch(`/produtos/${existingId}`, { method: "PUT", body: withImagesCleared(body) }, projectId).catch(() => null);
+    }
     const res = await blingFetch<{ data?: { id: number } }>(`/produtos/${existingId}`, { method: "PUT", body }, projectId);
     if (!res.ok) return { ok: false, action: "updated", blingId: existingId, error: blingError(res.body), raw: res.body };
     return { ok: true, action: "updated", blingId: existingId };
@@ -49,6 +59,24 @@ export async function upsertBlingProduct(
   const res = await blingFetch<{ data?: { id: number } }>("/produtos", { method: "POST", body: payload }, projectId);
   if (!res.ok) return { ok: false, action: "created", error: blingError(res.body), raw: res.body };
   return { ok: true, action: "created", blingId: res.body?.data?.id };
+}
+
+function hasImages(payload: BlingProductPayload): boolean {
+  return Boolean(payload.midia) || Boolean(payload.variacoes?.some((v) => v.midia));
+}
+
+// Mesmo payload, mas com midia.imagens.imagensURL ZERADO (produto e cada
+// variacao que tinha midia) - usado so pro PUT de "limpar antes" no UPDATE,
+// ver comentario em upsertBlingProduct.
+function withImagesCleared(payload: BlingProductPayload): BlingProductPayload {
+  const emptyMidia = { imagens: { imagensURL: [] } };
+  return {
+    ...payload,
+    ...(payload.midia ? { midia: emptyMidia } : {}),
+    ...(payload.variacoes
+      ? { variacoes: payload.variacoes.map((v) => (v.midia ? { ...v, midia: emptyMidia } : v)) }
+      : {})
+  };
 }
 
 // Normaliza o atributo da variacao pra casar ("Tamanho: 1kg" == "tamanho:1kg").
