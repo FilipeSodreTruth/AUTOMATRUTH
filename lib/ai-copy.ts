@@ -47,7 +47,13 @@ export function buildProductCopyPrompt(
   // observeProductPhotos): a IA escreve usando isso como verdade fisica do
   // produto, sem precisar reanalisar a imagem (que ela sub-presta atencao no
   // prompt grande). hasPhotos = modo antigo (imagem anexada direto), fallback.
-  opts: { hasPhotos?: boolean; visualObservation?: string | null } = {}
+  // titlePatternExamples = titulos de produtos PARECIDOS ja gerados neste
+  // projeto (ver lib/title-pattern-reference.ts) - so influencia o TITULO.
+  opts: {
+    hasPhotos?: boolean;
+    visualObservation?: string | null;
+    titlePatternExamples?: { originalName: string; titleSeo: string }[];
+  } = {}
 ) {
   const sourceProduct = inheritFrom ?? product;
   const decision = sourceProduct.decisions[0];
@@ -77,6 +83,12 @@ export function buildProductCopyPrompt(
     .filter(Boolean)
     .filter((label, index, list) => list.indexOf(label) === index);
   const hasVariations = variationLabels.length > 0;
+
+  // So entra no prompt quando ha exemplo (ver findTitlePatternExamples) - sem
+  // isso, prompt igual ao de hoje. So afeta o TITULO, nunca a descricao.
+  const titlePatternBlock = opts.titlePatternExamples?.length
+    ? `\nPadrao de titulo usado em produtos PARECIDOS deste mesmo projeto - siga a MESMA estrutura/ordem de palavras para o titulo deste produto, adaptando para os dados especificos DELE (nao copie medidas/cores/specs que sejam de outro produto):\n${opts.titlePatternExamples.map((example) => `- "${example.originalName}" -> "${example.titleSeo}"`).join("\n")}\n`
+    : "";
 
   return `Voce e especialista em cadastro de produtos para marketplaces brasileiros.
 Responda somente JSON valido, sem markdown, no formato:
@@ -198,7 +210,7 @@ ${sourceDescription || "Nao recebido."}
 
 Texto atual para ajuste:
 ${currentCopy?.titleSeo || currentCopy?.descriptionHtml ? JSON.stringify(currentCopy, null, 2) : "Nao ha texto atual informado."}
-
+${titlePatternBlock}
 Instrucao do operador para esta geracao:
 ${instruction || "Sem instrucao adicional."}`;
 }
