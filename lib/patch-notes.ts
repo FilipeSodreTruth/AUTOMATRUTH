@@ -1,0 +1,22 @@
+export type PatchNote = {
+  date: string; // "YYYY-MM-DD"
+  title: string;
+  description: string;
+};
+
+// Mais recente PRIMEIRO - toda entrada nova entra no TOPO do array (ver
+// CLAUDE.md na raiz do repo pra convencao de quando adicionar uma entrada).
+export const PATCH_NOTES: PatchNote[] = [
+  {
+    date: "2026-08-04",
+    title: "Título padronizado entre produtos parecidos",
+    description:
+      "Ao gerar o título de um produto, o sistema agora olha outros produtos parecidos já gerados no mesmo projeto e reaproveita o mesmo padrão de estrutura (ex.: mesma linha de produto com medidas diferentes saem com o título no mesmo formato)."
+  },
+  {
+    date: "2026-08-03",
+    title: "Aprovar todas as fotos de uma vez",
+    description:
+      "Na galeria de imagens geradas por IA, um botão novo aprova de uma vez todas as fotos prontas, sem precisar clicar produto a produto."
+  }
+];
