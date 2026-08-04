@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { buildProductCopyPrompt, generateCopyWithAi, observeProductPhotos } from "@/lib/ai-copy";
 import { resolveCopyPhotoUrls } from "@/lib/candidate-media";
 import { prisma } from "@/lib/prisma";
+import { findTitlePatternExamples } from "@/lib/title-pattern-reference";
 
 export async function POST(request: Request, context: { params: Promise<{ id: string }> }) {
   const { id } = await context.params;
@@ -78,6 +79,8 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
         : "";
   const instruction = [scopeHint, payload.operatorInstruction].filter(Boolean).join(" ") || undefined;
 
+  const titlePatternExamples = await findTitlePatternExamples(product.projectId, product.originalName, product.id);
+
   const prompt = buildProductCopyPrompt(
     product,
     instruction,
@@ -87,7 +90,7 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
     },
     variations.map((variation) => ({ sku: variation.sku, name: variation.originalName })),
     inheritFrom,
-    { visualObservation, hasPhotos: fallbackPhotos.length > 0 }
+    { visualObservation, hasPhotos: fallbackPhotos.length > 0, titlePatternExamples }
   );
 
   const aiGeneration = await prisma.aiGeneration.create({
