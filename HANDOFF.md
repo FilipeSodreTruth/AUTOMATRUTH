@@ -9,8 +9,9 @@ por IA produto a produto, dois produtos da MESMA familia (ex. "Uniao Regular Fla
 e "...3/4 SAE Latao...") saiam com titulos estruturados de jeitos diferentes - a IA reinventava a
 ordem das palavras a cada geracao em vez de manter um padrao consistente dentro do mesmo projeto.
 
-**Solucao adotada (spec/plano em `docs/superpowers/sdd/2026-08-03-padrao-titulo-produtos-parecidos/`,
-via SDD com worktree isolado, 6 tasks):** SEM chamada de IA extra e SEM schema/migration novo -
+**Solucao adotada (spec em `docs/superpowers/specs/2026-08-03-padrao-titulo-produtos-parecidos-design.md`,
+plano em `docs/superpowers/plans/2026-08-03-padrao-titulo-produtos-parecidos.md`, via SDD com
+worktree isolado, 6 tasks):** SEM chamada de IA extra e SEM schema/migration novo -
 comparacao lexical pura antes do prompt de copy. Quando a IA vai gerar/regerar o titulo de um
 produto, o app busca ate 2 outros produtos JA GERADOS no MESMO projeto que sejam parecidos pelo
 nome (tokeniza, Jaccard >= 0.5 com >= 2 palavras significativas em comum) e injeta os titulos deles
@@ -31,6 +32,19 @@ reinventar. **So o TITULO e afetado, a estrutura da descricao continua igual.**
   linhas com `relationType` NULL** tambem (mesma pegadinha de NULL do SQL ja documentada acima, na
   sessao de import do Bling, item 1). Fix: `OR: [{ relationType: null }, { relationType: { not:
   "variation" } }]`, no mesmo padrao ja usado em varias rotas de precificacao.
+- **Escopo conhecido, decisao do Filipe**: a revisao final da branch achou um TERCEIRO lugar que
+  gera titulo/descricao automaticamente (`app/api/curation/browser-source/route.ts`, disparado
+  apos capturar um anuncio pela extensao) que NAO foi ligado ao padrao de titulo - o spec original
+  so cobria as 2 rotas acima (lote e individual). Decisao: deixar de fora por enquanto, documentado
+  aqui como lacuna conhecida (nao e bug, e escopo nao coberto).
+- **Achados da revisao final de branch, corrigidos nesta mesma sessao antes do merge**: (1) a janela
+  de 50 candidatos buscava os produtos mais recentes do projeto SEM filtrar por "ja tem geracao
+  utilizavel" - num projeto com mais de 50 produtos, o `generate-all` processa do mais antigo pro
+  mais novo, entao a janela ficava cheia de produtos novos ainda sem titulo, e o padrao nao pegava
+  pra boa parte do lote; fix: filtro `aiGenerations: { some: { status: { in: [...] } } }` direto na
+  query. (2) a busca de padrao de titulo podia derrubar o lote inteiro num erro transitorio de
+  banco; fix: `.catch(() => [])` nos 3 pontos de chamada, mesma filosofia de degradacao graciosa
+  ja usada em `observeProductPhotos`.
 
 **Ressalva importante**: isso so vale pra geracoes NOVAS a partir de agora - **nao reprocessa nem
 corrige titulos que ja foram gerados antes desta mudanca** (sem script de backfill nesta sessao).

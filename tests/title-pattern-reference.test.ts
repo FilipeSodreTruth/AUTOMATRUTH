@@ -62,9 +62,9 @@ describe("pickTitlePatternExamples", () => {
 const { findMany } = vi.hoisted(() => ({ findMany: vi.fn() }));
 vi.mock("@/lib/prisma", () => ({ prisma: { productReview: { findMany } } }));
 
-// Import feito DEPOIS do vi.mock acima (hoisted garante a ordem certa mesmo
-// com o import no topo do arquivo, mas o findTitlePatternExamples so pode
-// ser importado apos declarar o mock - ver mesmo padrao em bling-import.test.ts).
+// vi.mock e hoisted pelo Vitest acima de qualquer import (estatico ou dinamico)
+// neste arquivo, entao o mock ja vale pro modulo abaixo de qualquer forma -
+// import dinamico aqui e so pra manter o mesmo padrao usado em bling-import.test.ts.
 const { findTitlePatternExamples } = await import("@/lib/title-pattern-reference");
 
 describe("findTitlePatternExamples", () => {
@@ -96,7 +96,8 @@ describe("findTitlePatternExamples", () => {
           OR: [
             { relationType: null },
             { relationType: { not: "variation" } }
-          ]
+          ],
+          aiGenerations: { some: { status: { in: ["ai_generated", "ai_approved"] } } }
         }),
         take: 50
       })
@@ -122,7 +123,8 @@ describe("findTitlePatternExamples", () => {
           OR: [
             { relationType: null },
             { relationType: { not: "variation" } }
-          ]
+          ],
+          aiGenerations: { some: { status: { in: ["ai_generated", "ai_approved"] } } }
         })
       })
     );

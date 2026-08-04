@@ -1,6 +1,7 @@
 import { AiGeneration, MercadoLivreCandidate, ProductReview, ReviewDecision } from "@prisma/client";
 import { fromJsonString, toJsonString } from "@/lib/json";
 import { variationLabel } from "@/lib/variation-display";
+import type { TitlePatternCandidate } from "@/lib/title-pattern-reference";
 
 type ProductWithRelations = ProductReview & {
   decisions: ReviewDecision[];
@@ -52,7 +53,7 @@ export function buildProductCopyPrompt(
   opts: {
     hasPhotos?: boolean;
     visualObservation?: string | null;
-    titlePatternExamples?: { originalName: string; titleSeo: string }[];
+    titlePatternExamples?: TitlePatternCandidate[];
   } = {}
 ) {
   const sourceProduct = inheritFrom ?? product;

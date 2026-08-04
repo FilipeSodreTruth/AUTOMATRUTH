@@ -57,7 +57,7 @@ export async function POST() {
     const photoUrls = resolveCopyPhotoUrls(product);
     const visualObservation = photoUrls.length ? await observeProductPhotos(product.originalName, photoUrls) : "";
     const fallbackPhotos = photoUrls.length && !visualObservation ? photoUrls : [];
-    const titlePatternExamples = await findTitlePatternExamples(project.id, product.originalName, product.id);
+    const titlePatternExamples = await findTitlePatternExamples(project.id, product.originalName, product.id).catch(() => []);
     const prompt = buildProductCopyPrompt(
       product,
       "Gerar titulo SEO e descricao HTML para exportacao Bling apos revisao humana em lote.",
@@ -132,7 +132,7 @@ export async function POST() {
         : resolveCopyPhotoUrls(parent);
       const variationObservation = variationPhotoUrls.length ? await observeProductPhotos(variation.originalName, variationPhotoUrls) : "";
       const variationFallbackPhotos = variationPhotoUrls.length && !variationObservation ? variationPhotoUrls : [];
-      const variationTitlePatternExamples = await findTitlePatternExamples(project.id, variation.originalName, variation.id);
+      const variationTitlePatternExamples = await findTitlePatternExamples(project.id, variation.originalName, variation.id).catch(() => []);
       const prompt = buildProductCopyPrompt(
         variation,
         "Gerar titulo SEO e descricao HTML da VARIACAO, herdando a fonte do produto pai.",

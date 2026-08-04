@@ -79,7 +79,7 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
         : "";
   const instruction = [scopeHint, payload.operatorInstruction].filter(Boolean).join(" ") || undefined;
 
-  const titlePatternExamples = await findTitlePatternExamples(product.projectId, product.originalName, product.id);
+  const titlePatternExamples = await findTitlePatternExamples(product.projectId, product.originalName, product.id).catch(() => []);
 
   const prompt = buildProductCopyPrompt(
     product,

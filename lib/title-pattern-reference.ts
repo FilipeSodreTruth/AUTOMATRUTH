@@ -69,7 +69,8 @@ export async function findTitlePatternExamples(
       OR: [
         { relationType: null },
         { relationType: { not: "variation" } }
-      ]
+      ],
+      aiGenerations: { some: { status: { in: ["ai_generated", "ai_approved"] } } }
     },
     select: {
       originalName: true,
