@@ -93,6 +93,34 @@ export async function syncOlistAttachments(
   return null;
 }
 
+// O Tiny valida o DIGITO VERIFICADOR do gtin e recusa o produto inteiro com
+// 400 {campo:"gtin"}. Decisao do dono (2026-08-03): o produto vai MESMO ASSIM -
+// na recusa por gtin re-tentamos UMA vez sem o campo (produto entra "sem GTIN")
+// e avisamos na tela. Outros 400 nao re-tentam.
+function isGtinDigitError(body: unknown): boolean {
+  const detalhes = (body as { detalhes?: Array<{ campo?: string }> })?.detalhes;
+  return Array.isArray(detalhes) && detalhes.some((d) => d?.campo === "gtin");
+}
+
+const SEM_GTIN_AVISO = "enviado sem GTIN (dígito verificador inválido — corrija o código de barras no cadastro quando puder)";
+
+// Remove gtin do produto e de todas as variacoes (o Tiny valida ambos).
+function stripGtin(payload: OlistProductPayload): OlistProductPayload {
+  const { gtin, ...rest } = payload;
+  void gtin;
+  const variacoes = rest.variacoes?.map((v) => {
+    const { gtin: vg, ...vr } = v as { gtin?: string } & OlistVariationPayload;
+    void vg;
+    return vr as OlistVariationPayload;
+  });
+  return { ...rest, ...(variacoes ? { variacoes } : {}) } as OlistProductPayload;
+}
+
+function hasAnyGtin(payload: OlistProductPayload): boolean {
+  if (payload.gtin) return true;
+  return Boolean(payload.variacoes?.some((v) => (v as { gtin?: string }).gtin));
+}
+
 // Cria ou atualiza o produto. mode controla o que fazer quando o SKU ja existe.
 export async function upsertOlistProduct(
   payload: OlistProductPayload,
@@ -116,22 +144,35 @@ export async function upsertOlistProduct(
     // (saldo via /estoque). Enviar aqui recriaria variacoes ou seria ignorado.
     const { variacoes, estoque, ...body } = payload;
     void estoque;
-    const res = await olistFetch<{ data?: { id?: number }; id?: number }>(`/produtos/${existingId}`, { method: "PUT", body }, projectId);
+    let gtinAviso: string | null = null;
+    let res = await olistFetch<{ data?: { id?: number }; id?: number }>(`/produtos/${existingId}`, { method: "PUT", body }, projectId);
+    if (!res.ok && isGtinDigitError(res.body) && body.gtin) {
+      const { gtin, ...semGtin } = body;
+      void gtin;
+      res = await olistFetch<{ data?: { id?: number }; id?: number }>(`/produtos/${existingId}`, { method: "PUT", body: semGtin }, projectId);
+      if (res.ok) gtinAviso = SEM_GTIN_AVISO;
+    }
     if (!res.ok) return { ok: false, action: "updated", olistId: existingId, error: olistError(res.body, res.status), raw: res.body };
     // Reconcilia variacoes e anexos best-effort: falha individual nao derruba o produto.
     const varError = variacoes?.length ? await syncOlistVariations(existingId, variacoes, projectId) : null;
     const anexoError = await syncOlistAttachments(existingId, anexoLinks, projectId);
-    const error = [varError, anexoError].filter(Boolean).join(" | ") || undefined;
+    const error = [gtinAviso, varError, anexoError].filter(Boolean).join(" | ") || undefined;
     return { ok: true, action: "updated", olistId: existingId, error };
   }
 
   // CREATE: manda tudo inline (variacoes + estoque inicial no proprio corpo).
-  const res = await olistFetch<{ data?: { id?: number }; id?: number }>("/produtos", { method: "POST", body: payload }, projectId);
+  let gtinAviso: string | null = null;
+  let res = await olistFetch<{ data?: { id?: number }; id?: number }>("/produtos", { method: "POST", body: payload }, projectId);
+  if (!res.ok && isGtinDigitError(res.body) && hasAnyGtin(payload)) {
+    res = await olistFetch<{ data?: { id?: number }; id?: number }>("/produtos", { method: "POST", body: stripGtin(payload) }, projectId);
+    if (res.ok) gtinAviso = SEM_GTIN_AVISO;
+  }
   if (!res.ok) return { ok: false, action: "created", error: olistError(res.body, res.status), raw: res.body };
   const id = res.body?.data?.id ?? res.body?.id;
   // Mesmo no create os anexos inline nao "pegam" - sincroniza pelo endpoint proprio.
   const anexoError = await syncOlistAttachments(id ?? undefined, anexoLinks, projectId);
-  return { ok: true, action: "created", olistId: id ?? undefined, error: anexoError || undefined };
+  const error = [gtinAviso, anexoError].filter(Boolean).join(" | ") || undefined;
+  return { ok: true, action: "created", olistId: id ?? undefined, error };
 }
 
 // Chave comparavel da grade de uma variacao (ordenada, sem acentos/caixa/espacos).
@@ -180,9 +221,18 @@ async function syncOlistVariations(
       const v = variacoes[i];
       const id = (v.sku && bySku.get(String(v.sku))) || byGrade.get(normGrade(v.grade)) || null;
       const label = gradeLabel(v.grade) || v.sku || `#${i + 1}`;
-      const r = id
-        ? await olistFetch(`/produtos/${produtoId}/variacoes/${id}`, { method: "PUT", body: v }, projectId)
-        : await olistFetch(`/produtos/${produtoId}/variacoes`, { method: "POST", body: v }, projectId);
+      const send = (body: OlistVariationPayload) =>
+        id
+          ? olistFetch(`/produtos/${produtoId}/variacoes/${id}`, { method: "PUT", body }, projectId)
+          : olistFetch(`/produtos/${produtoId}/variacoes`, { method: "POST", body }, projectId);
+      let r = await send(v);
+      // Mesmo fallback de gtin invalido do produto pai: re-tenta UMA vez sem o campo.
+      if (!r.ok && isGtinDigitError(r.body) && (v as { gtin?: string }).gtin) {
+        const { gtin, ...semGtin } = v as { gtin?: string } & OlistVariationPayload;
+        void gtin;
+        r = await send(semGtin as OlistVariationPayload);
+        if (r.ok) errors.push(`variacao ${label}: ${SEM_GTIN_AVISO}`);
+      }
       if (!r.ok) errors.push(`variacao ${label}: ${olistError(r.body, r.status)}`);
     }
   } catch (e) {
