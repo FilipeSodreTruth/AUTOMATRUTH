@@ -2,6 +2,43 @@
 
 Data: 2026-06-15 - inclui migracao para Supabase/Postgres, grade editavel de importacao, o **pipeline de imagens IA (Codex) completo** (gerar em lote -> Supabase Storage -> galeria de revisao, multi-usuario) e melhorias de curadoria (modal de texto em 3 colunas, navegacao livre, sticky da planilha, dedup de candidatos, filtro de status no dashboard) + regras do export Bling (Unidade UN, sem categoria)
 
+## Sessao 2026-08-03 (Padrao de titulo entre produtos parecidos na geracao de copy)
+
+**Problema (relatado pelo Filipe com exemplo real do projeto MegaAr):** ao gerar titulo/descricao
+por IA produto a produto, dois produtos da MESMA familia (ex. "Uniao Regular Flare 7/8 SAE Latao..."
+e "...3/4 SAE Latao...") saiam com titulos estruturados de jeitos diferentes - a IA reinventava a
+ordem das palavras a cada geracao em vez de manter um padrao consistente dentro do mesmo projeto.
+
+**Solucao adotada (spec/plano em `docs/superpowers/sdd/2026-08-03-padrao-titulo-produtos-parecidos/`,
+via SDD com worktree isolado, 6 tasks):** SEM chamada de IA extra e SEM schema/migration novo -
+comparacao lexical pura antes do prompt de copy. Quando a IA vai gerar/regerar o titulo de um
+produto, o app busca ate 2 outros produtos JA GERADOS no MESMO projeto que sejam parecidos pelo
+nome (tokeniza, Jaccard >= 0.5 com >= 2 palavras significativas em comum) e injeta os titulos deles
+no prompt como referencia de ESTILO - a IA reusa a mesma estrutura/ordem de palavras em vez de
+reinventar. **So o TITULO e afetado, a estrutura da descricao continua igual.**
+
+- **`lib/title-pattern-reference.ts`** (novo): `pickTitlePatternExamples` (funcao pura - tokeniza,
+  Jaccard, top 2) + `findTitlePatternExamples` (consulta Prisma - mesmo projeto, exclui o proprio
+  produto e variacoes, exclui produtos cuja ultima geracao foi REJEITADA, limitado aos 50 produtos
+  mais recentes do projeto antes de aplicar a similaridade).
+- **`lib/ai-copy.ts`**: `buildProductCopyPrompt` ganhou `opts.titlePatternExamples` (campo opcional,
+  puramente aditivo - prompt sem esse campo fica byte-a-byte igual a antes).
+- **`app/api/products/generate-all/route.ts`** (geracao em lote) e
+  **`app/api/n8n/products/[id]/generate-ai/route.ts`** (geracao individual/regeneracao): as duas
+  rotas passam a chamar `findTitlePatternExamples` antes de montar o prompt.
+- **Bug real achado na revisao da Task 2, corrigido antes do merge**: o filtro inicial de
+  candidatos usava `relationType: { not: "variation" }`, que no Postgres **exclui silenciosamente
+  linhas com `relationType` NULL** tambem (mesma pegadinha de NULL do SQL ja documentada acima, na
+  sessao de import do Bling, item 1). Fix: `OR: [{ relationType: null }, { relationType: { not:
+  "variation" } }]`, no mesmo padrao ja usado em varias rotas de precificacao.
+
+**Ressalva importante**: isso so vale pra geracoes NOVAS a partir de agora - **nao reprocessa nem
+corrige titulos que ja foram gerados antes desta mudanca** (sem script de backfill nesta sessao).
+
+**Testado**: suite completa (140 arquivos / 1670 testes) e `tsc --noEmit` limpos na verificacao
+final da Task 6. Sem teste ao vivo contra producao nesta sessao (feature e so lexical/determinista,
+sem infra nova pra validar).
+
 ## PROXIMAS IMPLEMENTACOES (registrado 2026-07-30, TODAS IMPLEMENTADAS na sessao 2026-07-31)
 
 Os tres pedidos abaixo (registrados em 2026-07-30) foram implementados na sessao seguinte
