@@ -5,6 +5,7 @@ import { gateProjectMutation } from "@/lib/client-gate";
 import { getCurrentProject } from "@/lib/project-context";
 import { prisma } from "@/lib/prisma";
 import { getSessionUser } from "@/lib/session";
+import { findTitlePatternExamples } from "@/lib/title-pattern-reference";
 
 export async function POST() {
   const user = await getSessionUser();
@@ -56,13 +57,14 @@ export async function POST() {
     const photoUrls = resolveCopyPhotoUrls(product);
     const visualObservation = photoUrls.length ? await observeProductPhotos(product.originalName, photoUrls) : "";
     const fallbackPhotos = photoUrls.length && !visualObservation ? photoUrls : [];
+    const titlePatternExamples = await findTitlePatternExamples(project.id, product.originalName, product.id);
     const prompt = buildProductCopyPrompt(
       product,
       "Gerar titulo SEO e descricao HTML para exportacao Bling apos revisao humana em lote.",
       undefined,
       variations.map((variation) => ({ sku: variation.sku, name: variation.originalName })),
       null,
-      { visualObservation, hasPhotos: fallbackPhotos.length > 0 }
+      { visualObservation, hasPhotos: fallbackPhotos.length > 0, titlePatternExamples }
     );
     const aiGeneration = await prisma.aiGeneration.create({
       data: {
@@ -130,13 +132,14 @@ export async function POST() {
         : resolveCopyPhotoUrls(parent);
       const variationObservation = variationPhotoUrls.length ? await observeProductPhotos(variation.originalName, variationPhotoUrls) : "";
       const variationFallbackPhotos = variationPhotoUrls.length && !variationObservation ? variationPhotoUrls : [];
+      const variationTitlePatternExamples = await findTitlePatternExamples(project.id, variation.originalName, variation.id);
       const prompt = buildProductCopyPrompt(
         variation,
         "Gerar titulo SEO e descricao HTML da VARIACAO, herdando a fonte do produto pai.",
         undefined,
         [],
         parent,
-        { visualObservation: variationObservation, hasPhotos: variationFallbackPhotos.length > 0 }
+        { visualObservation: variationObservation, hasPhotos: variationFallbackPhotos.length > 0, titlePatternExamples: variationTitlePatternExamples }
       );
       const aiGeneration = await prisma.aiGeneration.create({
         data: { productReviewId: variation.id, decisionId: parent.decisions[0]?.id || null, promptUsed: prompt, status: "ai_pending" }
