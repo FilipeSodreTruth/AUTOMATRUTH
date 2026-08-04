@@ -90,7 +90,14 @@ describe("findTitlePatternExamples", () => {
 
     expect(findMany).toHaveBeenCalledWith(
       expect.objectContaining({
-        where: expect.objectContaining({ projectId: "proj1", id: { not: "self-id" }, relationType: { not: "variation" } }),
+        where: expect.objectContaining({
+          projectId: "proj1",
+          id: { not: "self-id" },
+          OR: [
+            { relationType: null },
+            { relationType: { not: "variation" } }
+          ]
+        }),
         take: 50
       })
     );
@@ -98,5 +105,26 @@ describe("findTitlePatternExamples", () => {
     // os outros 3 sao filtrados (rejeitado / titulo vazio / sem geracao) antes
     // mesmo de entrar na comparacao de similaridade.
     expect(result).toEqual([{ originalName: "União Regular Flare 3/4 SAE Latão", titleSeo: "União Flare 3/4 SAE Latão" }]);
+  });
+
+  it("inclui candidatos com relationType nulo (nao apenas nao-variacao)", async () => {
+    findMany.mockResolvedValue([
+      { originalName: "União Regular Flare 3/4 SAE Latão", aiGenerations: [{ status: "ai_approved", titleSeo: "União Flare 3/4 SAE Latão" }] }
+    ]);
+
+    await findTitlePatternExamples("proj1", "União Regular Flare 7/8 SAE Latão", "self-id");
+
+    // Verifica que a clausula where inclui OR com relationType: null, garantindo
+    // que produtos com relationType nulo nao sao silenciosamente excluidos
+    expect(findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: expect.objectContaining({
+          OR: [
+            { relationType: null },
+            { relationType: { not: "variation" } }
+          ]
+        })
+      })
+    );
   });
 });

@@ -66,7 +66,10 @@ export async function findTitlePatternExamples(
     where: {
       projectId,
       id: { not: excludeProductReviewId },
-      relationType: { not: "variation" }
+      OR: [
+        { relationType: null },
+        { relationType: { not: "variation" } }
+      ]
     },
     select: {
       originalName: true,
