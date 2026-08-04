@@ -29,9 +29,17 @@ export function listPngs(dir, sinceMs, acc = []) {
   return acc;
 }
 
-// Le a sessao do Codex mais nova (criada pela ultima geracao) e extrai os tokens
-// gastos e o estado dos limites de taxa. Cada `codex exec` cria sua propria
-// sessao, entao o total_token_usage dela e o custo daquela geracao.
+// Acima disso numa unica imagem so pode ser sessao errada (ex.: uma sessao
+// interativa do Codex aberta na mesma janela) - descartamos em vez de gravar lixo.
+const TOKENS_SANIDADE_MAX = 10_000_000;
+
+// Le a sessao do Codex CRIADA por esta geracao e extrai os tokens gastos e o
+// estado dos limites de taxa. Cada `codex exec` cria sua propria sessao (arquivo
+// novo), entao filtramos por birthtime (criacao), NAO mtime (modificacao): uma
+// sessao interativa antiga que por coincidencia recebe uma resposta na mesma
+// janela de tempo teria mtime recente mas birthtime antigo, e não deve ser
+// confundida com a sessao desta imagem (bug real ja visto: token_count de uma
+// sessao interativa de dezenas/centenas de milhoes sendo creditado a 1 imagem).
 export function latestSessionUsage(sinceMs) {
   const dir = join(process.env.CODEX_HOME || join(homedir(), ".codex"), "sessions");
   if (!existsSync(dir)) return null;
@@ -44,8 +52,9 @@ export function latestSessionUsage(sinceMs) {
       if (e.isDirectory()) walk(p);
       else if (e.name.endsWith(".jsonl")) {
         try {
-          const m = statSync(p).mtimeMs;
-          if (m >= sinceMs && (!newest || m > newest.m)) newest = { p, m };
+          const st = statSync(p);
+          const criada = st.birthtimeMs || st.mtimeMs;
+          if (criada >= sinceMs && (!newest || criada > newest.criada)) newest = { p, criada };
         } catch { /* ignora */ }
       }
     }
@@ -66,6 +75,10 @@ export function latestSessionUsage(sinceMs) {
     }
   } catch { /* ignora */ }
   if (!usage) return null;
+  // Sanidade: mesmo com o filtro de birthtime acima, nao confiamos cegamente -
+  // um total implausivel pra 1 imagem vira null (o chamador trata como "sem dado
+  // de tokens") em vez de poluir ProductImage/PaidImageLog com lixo.
+  if ((usage.total_tokens || 0) > TOKENS_SANIDADE_MAX) return null;
   return {
     tokens: {
       total: usage.total_tokens || 0,
