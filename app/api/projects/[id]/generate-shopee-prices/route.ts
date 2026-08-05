@@ -41,7 +41,7 @@ type PersistedShopeeResult = {
     productReviewId: string;
     sku: string | null;
     productName: string;
-    cost: number;
+    cost: number | null;
     currentPrice: number | null;
     suggestedPrice: number;
     marketplaceFeePercent: number;
@@ -125,11 +125,11 @@ function calculateProduct(
     {}
   );
   const cost = readProductCost(raw);
-  if (cost == null || cost <= 0) return null;
+  if (body.mode !== "manual" && (cost == null || cost <= 0)) return null;
 
   const extraPercent = body.extraPercent ?? 0;
   const extraFixedFee = body.extraFixedFee ?? 0;
-  const costCents = moneyToCents(cost, "cost");
+  const costCents = moneyToCents(cost ?? 0, "cost");
   const currentPrice = product.price == null
     ? null
     : centsToMoney(moneyToCents(product.price, "currentPrice"));
@@ -176,7 +176,7 @@ function calculateProduct(
       productReviewId: product.id,
       sku: product.sku,
       productName: product.originalName,
-      cost: normalizedCost,
+      cost: cost ?? null,
       currentPrice,
       suggestedPrice: centsToMoney(scenario.priceCents),
       marketplaceFeePercent: basisPointsToPercent(
@@ -293,10 +293,11 @@ export async function POST(
       {}
     );
     const cost = readProductCost(raw);
-    if (cost == null || cost <= 0) {
+    if (body.mode !== "manual" && (cost == null || cost <= 0)) {
       skipped++;
-      // Sem custo nao pode ser precificado, mas ainda precisa aparecer na
-      // revisao (como erro) - senao o produto some da lista sem explicacao.
+      // Sem custo nao pode ser precificado no modo margem, mas ainda precisa
+      // aparecer na revisao (como erro) - senao o produto some da lista sem
+      // explicacao.
       await prisma.pricingProductResult.create({
         data: {
           pricingRunId: run.id,

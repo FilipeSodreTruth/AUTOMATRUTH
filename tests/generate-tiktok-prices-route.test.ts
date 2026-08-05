@@ -329,4 +329,64 @@ describe("POST /api/projects/[id]/generate-tiktok-prices", () => {
       })
     );
   });
+
+  it("modo manual: produto sem custo NAO e mais bloqueado, desde que tenha preco manual valido", async () => {
+    vi.mocked(getSessionUser).mockResolvedValue(user as never);
+    vi.mocked(ensureProjectAccess).mockResolvedValue(true);
+    projectFindUnique.mockResolvedValue(project);
+    productFindMany.mockResolvedValue([withoutCost]);
+    pricingRunCreate.mockResolvedValue({ id: "run1" });
+    pricingProductResultCreate.mockResolvedValue({ id: "result1" });
+    pricingRunUpdate.mockResolvedValue({});
+
+    const response = await POST(
+      request({ mode: "manual", manualPrices: { parent2: 79.9 }, taxPercent: 0 }),
+      { params: Promise.resolve({ id: "proj1" }) }
+    );
+    const payload = await response.json();
+
+    expect(payload).toEqual({
+      ok: true,
+      total: 1,
+      priced: 1,
+      skipped: 0,
+      failed: 0,
+      runId: "run1"
+    });
+    expect(pricingProductResultCreate).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          productReviewId: "parent2",
+          cost: null,
+          suggestedPrice: 79.9,
+          status: "ok"
+        })
+      })
+    );
+  });
+
+  it("modo margem: custo ausente continua bloqueando (regressao)", async () => {
+    vi.mocked(getSessionUser).mockResolvedValue(user as never);
+    vi.mocked(ensureProjectAccess).mockResolvedValue(true);
+    projectFindUnique.mockResolvedValue(project);
+    productFindMany.mockResolvedValue([withoutCost]);
+    pricingRunCreate.mockResolvedValue({ id: "run1" });
+    pricingProductResultCreate.mockResolvedValue({ id: "result1" });
+    pricingRunUpdate.mockResolvedValue({});
+
+    await POST(
+      request({ mode: "margin", marginPercent: 20, taxPercent: 0 }),
+      { params: Promise.resolve({ id: "proj1" }) }
+    );
+
+    expect(pricingProductResultCreate).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          productReviewId: "parent2",
+          error: "Sem custo valido. Defina o custo do produto no Bling antes de gerar o preco.",
+          status: "error"
+        })
+      })
+    );
+  });
 });
