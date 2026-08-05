@@ -1,8 +1,8 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
+import { useRouter } from "next/navigation";
 import { Input } from "@/components/ui";
-import { money } from "@/lib/utils";
 
 export type ManualPriceGridProduct = {
   id: string;
@@ -23,13 +23,50 @@ export function ManualPriceGrid({
   focusedProductId?: string | null;
   onChange: (productId: string, value: string) => void;
 }) {
+  const router = useRouter();
   const focusedRowRef = useRef<HTMLTableRowElement>(null);
+  const [editedCosts, setEditedCosts] = useState<Record<string, string>>({});
+  const [costErrors, setCostErrors] = useState<Record<string, string>>({});
 
   useEffect(() => {
     if (!focusedProductId || !focusedRowRef.current) return;
     focusedRowRef.current.scrollIntoView?.({ behavior: "smooth", block: "center" });
-    focusedRowRef.current.querySelector<HTMLInputElement>("input")?.focus({ preventScroll: true });
+    // Foca especificamente o input de "Preço manual" (nao o de "Custo", que
+    // agora tambem e um <input> na mesma linha) - o handoff de finalista e
+    // sobre confirmar o preco, nao o custo.
+    focusedRowRef.current
+      .querySelector<HTMLInputElement>('input[aria-label^="Preço manual de "]')
+      ?.focus({ preventScroll: true });
   }, [focusedProductId]);
+
+  async function saveCost(productId: string) {
+    const raw = editedCosts[productId];
+    if (raw === undefined) return;
+    const cost = parseBrazilianCost(raw);
+    if (cost == null || cost <= 0) {
+      setCostErrors((current) => ({ ...current, [productId]: "Custo inválido." }));
+      return;
+    }
+    try {
+      const response = await fetch(`/api/products/${productId}/cost`, {
+        method: "PUT",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ cost })
+      });
+      if (!response.ok) {
+        setCostErrors((current) => ({ ...current, [productId]: "Não foi possível salvar o custo." }));
+        return;
+      }
+      setCostErrors((current) => {
+        const next = { ...current };
+        delete next[productId];
+        return next;
+      });
+      router.refresh();
+    } catch {
+      setCostErrors((current) => ({ ...current, [productId]: "Não foi possível salvar o custo." }));
+    }
+  }
 
   return (
     <div
@@ -62,8 +99,26 @@ export function ManualPriceGrid({
                 <p className="font-medium" style={{ color: "var(--ink)" }}>{product.name}</p>
                 <p className="text-xs" style={{ color: "var(--muted)" }}>{product.sku || "Sem SKU"}</p>
               </td>
-              <td className="px-3 py-2 tabular-nums">
-                {product.cost != null ? money(product.cost) : "—"}
+              <td className="px-3 py-2">
+                <Input
+                  aria-label={`Custo de ${product.name}`}
+                  className="h-9 w-28 tabular-nums"
+                  inputMode="decimal"
+                  value={
+                    editedCosts[product.id] ??
+                    (product.cost != null ? String(product.cost) : "")
+                  }
+                  onChange={(event) => setEditedCosts((current) => ({
+                    ...current,
+                    [product.id]: event.target.value
+                  }))}
+                  onBlur={() => void saveCost(product.id)}
+                />
+                {costErrors[product.id] && (
+                  <p className="mt-1 text-xs text-[color:var(--danger)]" role="alert">
+                    {costErrors[product.id]}
+                  </p>
+                )}
               </td>
               <td className="px-3 py-2">
                 <Input
@@ -83,4 +138,14 @@ export function ManualPriceGrid({
       </table>
     </div>
   );
+}
+
+function parseBrazilianCost(value: string): number | null {
+  const compact = value.trim().replace(/[^\d,.-]/g, "");
+  if (!compact) return null;
+  const normalized = compact.includes(",")
+    ? compact.replace(/\./g, "").replace(",", ".")
+    : compact;
+  const parsed = Number(normalized);
+  return Number.isFinite(parsed) ? parsed : null;
 }
