@@ -172,11 +172,11 @@ async function processRun(
       slice.map(async (product) => {
         const raw = fromJsonString<Record<string, unknown>>(product.rawSpreadsheetData, {});
         const cost = readProductCost(raw);
-        if (cost == null || cost <= 0) {
+        if (mode !== "manual" && (cost == null || cost <= 0)) {
           skipped++;
-          // Sem custo nao pode ser precificado, mas ainda precisa aparecer na
-          // revisao (como erro) - senao o produto some da lista sem
-          // explicacao, parecendo que so produtos-pai foram processados.
+          // Sem custo nao pode ser precificado no modo margem (ele calcula o
+          // preco a partir do custo), mas ainda precisa aparecer na revisao
+          // (como erro) - senao o produto some da lista sem explicacao.
           await prisma.pricingProductResult.create({
             data: {
               pricingRunId: runId,
@@ -259,7 +259,12 @@ async function processRun(
             resolvedCategory: {
               categoryId: resolution.categoryId,
               categoryName: resolution.categoryName
-            }
+            },
+            // So inclui a flag quando realmente necessaria (modo manual) -
+            // omitir no modo margem preserva byte a byte o objeto de opcoes
+            // que ja existia antes desta mudanca (testes de regressao fazem
+            // comparacao exata deste objeto, nao objectContaining).
+            ...(mode === "manual" ? { allowMissingCost: true } : {})
           });
           const defaultWeightG = parseBrazilianNumber(config.defaultWeightG as any);
           const dimensions = readMlPackageDimensions(
@@ -273,7 +278,7 @@ async function processRun(
             ? await evaluateMlPricingMatrix({
                 categoryId: result.categoryId ?? "",
                 price: manualPrice!,
-                cost,
+                cost: cost ?? 0,
                 taxPercent,
                 extraPercent,
                 extraFixedFee,
@@ -285,8 +290,12 @@ async function processRun(
               })
             : await quoteMlPricingMatrix({
                 categoryId: result.categoryId ?? "",
-                initialPrice: result.currentPrice ?? result.suggestedPrice ?? Math.max(cost * 2, 10),
-                cost,
+                // cost so chega null aqui no modo manual - o gate no topo do
+                // slice.map ja retornou antes de chegar neste branch (so
+                // roda quando mode !== "manual") quando o modo e margem e
+                // custo ausente/invalido.
+                initialPrice: result.currentPrice ?? result.suggestedPrice ?? Math.max(cost! * 2, 10),
+                cost: cost!,
                 desiredMarginPercent: marginPercent,
                 taxPercent,
                 extraPercent,
@@ -299,6 +308,9 @@ async function processRun(
               });
           const persistedScenarios = matrix.scenarios.flatMap((scenario) =>
             toMlPricingScenarioPersistence(scenario, sellerReputation)
+          ).map((scenario) => cost == null
+            ? { ...scenario, netProfit: null, netMarginPercent: null }
+            : scenario
           );
           const selectedScenario = matrix.selected;
           const persistedResult = selectedScenario?.suggestedPrice != null ? {

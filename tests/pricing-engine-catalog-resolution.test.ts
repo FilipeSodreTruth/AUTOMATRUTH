@@ -288,3 +288,39 @@ describe("calculatePricingForRow com concorrentes curados", () => {
     });
   });
 });
+
+describe("calculatePricingForRow com allowMissingCost (preco manual sem custo)", () => {
+  const rowSemCusto = {
+    "Nome do Produto": "Produto sem custo",
+    Custo: "",
+    "Preço Atual": 100,
+    "Categoria ML": "MLB123"
+  };
+
+  it("sem allowMissingCost: custo ausente continua retornando erro (regressao)", async () => {
+    mockPricingFeeLookup();
+
+    const result = await calculatePricingForRow(rowSemCusto, null, "pr1", {
+      curatedCompetitors: [],
+      suppressAutomaticCompetitors: true
+    });
+
+    expect(result.status).toBe("error");
+    expect(result.error).toContain("sem custo valido");
+    expect(calculateMlPricingScenario).not.toHaveBeenCalled();
+  });
+
+  it("com allowMissingCost: custo ausente NAO bloqueia - resolve categoria/concorrentes normalmente", async () => {
+    mockPricingFeeLookup();
+
+    const result = await calculatePricingForRow(rowSemCusto, null, "pr1", {
+      curatedCompetitors: [{ mlItemId: "MLB1", title: "Concorrente", price: 90, isValidForPricing: true }],
+      suppressAutomaticCompetitors: true,
+      allowMissingCost: true
+    });
+
+    expect(result.cost).toBeNull();
+    expect(result.competitors).toEqual([expect.objectContaining({ mlItemId: "MLB1", price: 90 })]);
+    expect(calculateMlPricingScenario).toHaveBeenCalledWith(expect.objectContaining({ cost: 0 }));
+  });
+});

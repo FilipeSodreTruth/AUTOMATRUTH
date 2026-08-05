@@ -904,6 +904,113 @@ describe("POST /api/projects/[id]/generate-ml-prices", () => {
       })
     }));
   });
+
+  it("modo manual: produto sem custo NAO e mais bloqueado, desde que tenha preco manual valido", async () => {
+    vi.mocked(getSessionUser).mockResolvedValue(usuario as never);
+    findUnique.mockResolvedValue(projeto);
+    findMany.mockResolvedValue([{
+      id: "sem-custo-manual",
+      sku: "SEM-CUSTO-MANUAL",
+      gtin: null,
+      originalName: "Produto sem custo, preco manual",
+      price: 90,
+      rawSpreadsheetData: JSON.stringify({ Custo: "" }),
+      pricingListingTypeId: null,
+      pricingBuyerFreeShipping: null,
+      decisions: []
+    }]);
+    pricingRunCreate.mockResolvedValue({ id: "run1" });
+    calculatePricingForRow.mockResolvedValue(resultadoOk);
+    pricingProductResultCreate.mockResolvedValue({ id: "result1" });
+    productReviewUpdate.mockResolvedValue({});
+    pricingRunUpdate.mockResolvedValue({});
+
+    await POST(
+      req({ mode: "manual", manualPrices: { "sem-custo-manual": 79.9 } }),
+      { params: Promise.resolve({ id: "proj1" }) }
+    );
+    await waitForRunCompletion();
+
+    expect(pricingProductResultCreate).not.toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          error: "Sem custo valido. Defina o custo do produto no Bling antes de gerar o preco."
+        })
+      })
+    );
+  });
+
+  it("modo margem: custo ausente continua bloqueando (regressao)", async () => {
+    vi.mocked(getSessionUser).mockResolvedValue(usuario as never);
+    findUnique.mockResolvedValue(projeto);
+    findMany.mockResolvedValue([{
+      id: "sem-custo-margem",
+      sku: "SEM-CUSTO-MARGEM",
+      gtin: null,
+      originalName: "Produto sem custo, modo margem",
+      price: 90,
+      rawSpreadsheetData: JSON.stringify({ Custo: "" }),
+      pricingListingTypeId: null,
+      pricingBuyerFreeShipping: null,
+      decisions: []
+    }]);
+    pricingRunCreate.mockResolvedValue({ id: "run1" });
+    pricingProductResultCreate.mockResolvedValue({ id: "result1" });
+    pricingRunUpdate.mockResolvedValue({});
+
+    await POST(
+      req({ mode: "margin", marginPercent: 20 }),
+      { params: Promise.resolve({ id: "proj1" }) }
+    );
+    await waitForRunCompletion();
+
+    expect(pricingProductResultCreate).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          productReviewId: "sem-custo-margem",
+          error: "Sem custo valido. Defina o custo do produto no Bling antes de gerar o preco.",
+          status: "error"
+        })
+      })
+    );
+  });
+
+  it("modo manual sem custo: cenarios persistidos nao tem lucro/margem inventados a partir de custo zero", async () => {
+    vi.mocked(getSessionUser).mockResolvedValue(usuario as never);
+    findUnique.mockResolvedValue(projeto);
+    findMany.mockResolvedValue([{
+      id: "sem-custo-manual-2",
+      sku: "SEM-CUSTO-MANUAL-2",
+      gtin: null,
+      originalName: "Produto sem custo, preco manual 2",
+      price: 90,
+      rawSpreadsheetData: JSON.stringify({ Custo: "" }),
+      pricingListingTypeId: null,
+      pricingBuyerFreeShipping: null,
+      decisions: []
+    }]);
+    pricingRunCreate.mockResolvedValue({ id: "run1" });
+    calculatePricingForRow.mockResolvedValue(resultadoOk);
+    pricingProductResultCreate.mockResolvedValue({ id: "result1" });
+    productReviewUpdate.mockResolvedValue({});
+    pricingRunUpdate.mockResolvedValue({});
+
+    await POST(
+      req({ mode: "manual", manualPrices: { "sem-custo-manual-2": 79.9 } }),
+      { params: Promise.resolve({ id: "proj1" }) }
+    );
+    await waitForRunCompletion();
+
+    const [call] = pricingProductResultCreate.mock.calls.filter(
+      ([args]) => args.data.productReviewId === "sem-custo-manual-2"
+    );
+    const scenarios = call[0].data.scenarios?.create ?? [];
+    expect(scenarios.length).toBeGreaterThan(0);
+    for (const scenario of scenarios) {
+      expect(scenario.netProfit).toBeNull();
+      expect(scenario.netMarginPercent).toBeNull();
+    }
+  });
 });
 
 describe("calculatePricingForRow com categoria resolvida explicitamente", () => {

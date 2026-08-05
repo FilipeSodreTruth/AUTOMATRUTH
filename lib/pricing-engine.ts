@@ -72,6 +72,12 @@ export type PricingCalculationOptions = {
     categoryId: string | null;
     categoryName: string | null;
   };
+  // Preco manual: o preco final vem digitado (nao calculado a partir de
+  // custo/margem), entao custo ausente nao deve impedir a resolucao de
+  // categoria/concorrentes. So pula a validacao de custo obrigatorio - a
+  // cotacao oficial de preco desta funcao roda com cost=0 so como valor
+  // tecnico (ver abaixo), nunca persistido como custo real.
+  allowMissingCost?: boolean;
 };
 
 type MlPricingResponse = {
@@ -94,11 +100,12 @@ export async function calculatePricingForRow(
   if (!normalized.productName) {
     return errorResult(row, "Produto sem nome.");
   }
-  if (normalized.cost === null) {
+  if (normalized.cost === null && !options?.allowMissingCost) {
     return errorResult(row, `Produto "${normalized.productName}" sem custo valido.`);
   }
 
-  const basePrice = normalized.currentPrice ?? Math.max(normalized.cost * 2, 10);
+  const basePrice = normalized.currentPrice ??
+    (normalized.cost != null ? Math.max(normalized.cost * 2, 10) : 10);
   const firstLookup = await executeMlLookup(webhookUrl, {
     action: "ml_pricing_lookup",
     route: "pricing_catalog_and_fee",
@@ -180,7 +187,13 @@ export async function calculatePricingForRow(
     categoryId: categoryId ?? "",
     listingTypeId: normalized.listingTypeId,
     initialPrice: basePrice,
-    cost: normalized.cost,
+    // calculateMlPricingScenario exige cost:number - com allowMissingCost e
+    // custo ausente, usa 0 so pra rodar a cotacao oficial de preco/frete
+    // (que este calculo interno faz, mas o modo manual da rota substitui
+    // pelo resultado de evaluateMlPricingMatrix de qualquer forma - ver
+    // Task 1 Step 9). O custo REAL (possivelmente null) e o que retorna em
+    // `cost: normalized.cost` no fim desta funcao, intocado.
+    cost: normalized.cost ?? 0,
     desiredMarginPercent: normalized.desiredMarginPercent ?? 0,
     taxPercent: normalized.taxPercent ?? 0,
     extraPercent: normalized.extraPercent ?? 0,
