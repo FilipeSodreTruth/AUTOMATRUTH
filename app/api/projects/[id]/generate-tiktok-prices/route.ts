@@ -150,7 +150,7 @@ function calculateProduct(
       productReviewId: product.id,
       sku: product.sku,
       productName: product.originalName,
-      cost: cost ?? null,
+      cost: cost != null ? normalizedCost : null,
       currentPrice,
       suggestedPrice: centsToMoney(scenario.priceCents),
       marketplaceFeePercent: basisPointsToPercent(scenario.fees.percentBps),

@@ -350,7 +350,7 @@ describe("POST /api/projects/[id]/generate-shopee-prices", () => {
 
     expect(pricingProductResultCreate).toHaveBeenCalledWith({
       data: expect.objectContaining({
-        cost: 1.006,
+        cost: 1.01,
         currentPrice: 4.88,
         suggestedPrice: 4.92,
         marketplaceFeePercent: 20,
