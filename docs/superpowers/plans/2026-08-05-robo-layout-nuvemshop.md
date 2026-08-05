@@ -14,7 +14,9 @@ command blocks), one new sidebar nav entry in `components/AppShell.tsx`, and one
 
 **Tech Stack:** Next.js App Router (server component page), React client component, lucide-react
 icons, existing `components/ui.tsx` (`Card`) and `components/hud` (`Kicker`) primitives, vitest
-for the one pure-function nav test.
+(`happy-dom` environment + `react-dom/client` for component/page tests, `node` environment for
+the pure-function nav test) following the pattern already established in
+`tests/pricing-marketplace-ui.test.ts`.
 
 ## Global Constraints
 
@@ -28,9 +30,12 @@ for the one pure-function nav test.
   no terminal do usuário.
 - Não replicar o guia inteiro do repositório externo nesta tela — só os passos de instalação
   (Parte 1) + um link pro guia completo. Isso evita duas fontes de verdade divergindo.
-- Sem teste automatizado para JSX/render (o repo não tem infra de `@testing-library` e não é
-  convenção aqui) — a única lógica pura testável é o filtro de nav por role, que já tem
-  suíte própria (`tests/appshell-role.test.ts`) a estender.
+- Testes de JSX seguem o padrão já usado em `tests/pricing-marketplace-ui.test.ts`: ambiente
+  `happy-dom` (`// @vitest-environment happy-dom` no topo do arquivo) + `react-dom/client`
+  para client components; para o server component (page), chamar a função da página
+  diretamente com `@/lib/session` e `next/navigation` mockados via `vi.mock`, igual ao teste
+  de `app/precificacao/page.tsx`. O repo não usa `@testing-library` — não introduzir essa
+  dependência; o padrão acima já resolve render + interação.
 
 ### Os dois comandos exatos (copiados de `COMECE-AQUI.md`, repo `robo-de-fotos-truthcommerce`)
 
@@ -162,19 +167,93 @@ git commit -m "feat(nav): adiciona item Robô de layout (Nuvemshop) na sidebar"
 
 **Files:**
 - Create: `components/LayoutRoboInstallPanel.tsx`
+- Test: `tests/robo-layout-install-panel.test.ts`
 
 **Interfaces:**
 - Consumes: `Card` from `@/components/ui` (signature: `Card({ className, ...props }: React.HTMLAttributes<HTMLDivElement>)`).
 - Produces: `export function LayoutRoboInstallPanel()` — no props, self-contained, rendered
-  directly by the Task 3 page.
+  directly by the Task 3 page. Also produces the module-private `MAC_COMMAND` /
+  `WINDOWS_COMMAND` string constants the test asserts against verbatim (not exported — the
+  test duplicates the literal strings, same as the Global Constraints block does).
 
-No test for this task: it's static JSX with no business logic (no API calls, no conditional
-data-driven branching) — the repo has no component-render test infra (`@testing-library` is
-not installed/used anywhere in `tests/`), and inventing one for a single static panel would be
-the kind of large net-new test investment the project avoids by convention. Verify visually in
-Task 5.
+- [ ] **Step 1: Write the failing test**
 
-- [ ] **Step 1: Write the component**
+```typescript
+// @vitest-environment happy-dom
+import React, { act, createElement } from "react";
+import { createRoot, type Root } from "react-dom/client";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { LayoutRoboInstallPanel } from "@/components/LayoutRoboInstallPanel";
+
+const MAC_COMMAND =
+  'curl -fsSL https://raw.githubusercontent.com/FilipeSodreTruth/robo-de-fotos-truthcommerce/main/nova-loja.command -o ~/Desktop/nova-loja.command && chmod +x ~/Desktop/nova-loja.command';
+
+const WINDOWS_COMMAND =
+  'curl.exe -fsSL https://raw.githubusercontent.com/FilipeSodreTruth/robo-de-fotos-truthcommerce/main/nova-loja.bat -o "$([Environment]::GetFolderPath(\'Desktop\'))\\nova-loja.bat"';
+
+describe("LayoutRoboInstallPanel", () => {
+  let container: HTMLDivElement;
+  let root: Root;
+  const writeText = vi.fn().mockResolvedValue(undefined);
+
+  beforeEach(() => {
+    (globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean })
+      .IS_REACT_ACT_ENVIRONMENT = true;
+    container = document.createElement("div");
+    document.body.appendChild(container);
+    root = createRoot(container);
+    writeText.mockClear();
+    Object.defineProperty(navigator, "clipboard", {
+      value: { writeText },
+      configurable: true
+    });
+  });
+
+  afterEach(async () => {
+    await act(async () => root.unmount());
+    container.remove();
+  });
+
+  it("mostra os dois comandos exatos e o aviso do Codex", () => {
+    act(() => {
+      root.render(createElement(LayoutRoboInstallPanel));
+    });
+    const code = Array.from(container.querySelectorAll("pre code")).map((n) => n.textContent);
+    expect(code).toEqual([MAC_COMMAND, WINDOWS_COMMAND]);
+    expect(container.textContent).toContain("Codex");
+    expect(container.textContent).toContain("Vídeo de uso em breve");
+  });
+
+  it("copia o comando do Mac ao clicar em Copiar e mostra 'Copiado'", async () => {
+    vi.useFakeTimers();
+    act(() => {
+      root.render(createElement(LayoutRoboInstallPanel));
+    });
+    const macButton = Array.from(container.querySelectorAll("button"))[0];
+
+    await act(async () => {
+      macButton.click();
+      await Promise.resolve();
+    });
+    expect(writeText).toHaveBeenCalledWith(MAC_COMMAND);
+    expect(macButton.textContent).toContain("Copiado");
+
+    await act(async () => {
+      vi.advanceTimersByTime(1800);
+    });
+    expect(macButton.textContent).toContain("Copiar");
+    vi.useRealTimers();
+  });
+});
+```
+
+- [ ] **Step 2: Run test to verify it fails**
+
+Run: `npx vitest run tests/robo-layout-install-panel.test.ts`
+Expected: FAIL with a module-not-found error for `@/components/LayoutRoboInstallPanel` (it
+doesn't exist yet).
+
+- [ ] **Step 3: Write the component**
 
 ```tsx
 "use client";
@@ -338,15 +417,20 @@ function CommandBlock({
 }
 ```
 
-- [ ] **Step 2: Typecheck**
+- [ ] **Step 4: Run test to verify it passes**
+
+Run: `npx vitest run tests/robo-layout-install-panel.test.ts`
+Expected: PASS (both tests)
+
+- [ ] **Step 5: Typecheck**
 
 Run: `npx tsc --noEmit`
 Expected: no new errors referencing `LayoutRoboInstallPanel.tsx`
 
-- [ ] **Step 3: Commit**
+- [ ] **Step 6: Commit**
 
 ```bash
-git add components/LayoutRoboInstallPanel.tsx
+git add components/LayoutRoboInstallPanel.tsx tests/robo-layout-install-panel.test.ts
 git commit -m "feat(robo-layout): cria painel de instalação do robô de layout Nuvemshop"
 ```
 
@@ -356,19 +440,85 @@ git commit -m "feat(robo-layout): cria painel de instalação do robô de layout
 
 **Files:**
 - Create: `app/robo-layout/page.tsx`
+- Test: `tests/robo-layout-page.test.ts`
 
 **Interfaces:**
 - Consumes: `getSessionUser()` and `isCliente()` from `@/lib/session` (already used identically
   in `app/robo/page.tsx`); `AppShell` from `@/components/AppShell`; `Kicker` from
   `@/components/hud`; `LayoutRoboInstallPanel` from Task 2 (no props).
-- Produces: route `/robo-layout`, matching the href added to the sidebar in Task 1.
+- Produces: route `/robo-layout`, matching the href added to the sidebar in Task 1. Default
+  export `RoboLayoutPage` (async function, no arguments) — the test imports this exact name.
 
-No test for this task: it's a server component with only a redirect branch identical in shape
-to the existing, untested `app/robo/page.tsx` — role-gating behavior itself is what Task 1's
-`navGroupsForRole` test covers; this route just mirrors an established, already-trusted pattern.
-Verify manually in Task 5 (as admin, as operador, as cliente).
+- [ ] **Step 1: Write the failing test**
 
-- [ ] **Step 1: Write the page**
+```typescript
+import React, { type ReactNode } from "react";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+const { redirect } = vi.hoisted(() => ({
+  redirect: vi.fn((url: string) => {
+    throw new Error(`REDIRECT:${url}`);
+  })
+}));
+vi.mock("next/navigation", () => ({ redirect }));
+
+const { getSessionUser, isCliente } = vi.hoisted(() => ({
+  getSessionUser: vi.fn(),
+  isCliente: vi.fn((user: { role?: string } | null) => user?.role === "cliente")
+}));
+vi.mock("@/lib/session", () => ({ getSessionUser, isCliente }));
+
+import RoboLayoutPage from "@/app/robo-layout/page";
+import { LayoutRoboInstallPanel } from "@/components/LayoutRoboInstallPanel";
+
+function hasComponent(node: ReactNode, component: unknown): boolean {
+  if (!React.isValidElement(node)) return false;
+  if (node.type === component) return true;
+  const props = node.props as { children?: ReactNode };
+  return React.Children.toArray(props.children).some((child) =>
+    hasComponent(child, component)
+  );
+}
+
+describe("RoboLayoutPage", () => {
+  beforeEach(() => {
+    redirect.mockClear();
+    getSessionUser.mockReset();
+    isCliente.mockClear();
+  });
+
+  it("redireciona para /login sem sessao", async () => {
+    getSessionUser.mockResolvedValue(null);
+    await expect(RoboLayoutPage()).rejects.toThrow("REDIRECT:/login");
+  });
+
+  it("redireciona cliente para /dashboard", async () => {
+    getSessionUser.mockResolvedValue({ id: "u1", role: "cliente" });
+    await expect(RoboLayoutPage()).rejects.toThrow("REDIRECT:/dashboard");
+  });
+
+  it("admin ve o painel de instalacao, sem redirecionar", async () => {
+    getSessionUser.mockResolvedValue({ id: "u1", role: "admin" });
+    const page = await RoboLayoutPage();
+    expect(hasComponent(page, LayoutRoboInstallPanel)).toBe(true);
+    expect(redirect).not.toHaveBeenCalled();
+  });
+
+  it("operador ve o painel de instalacao", async () => {
+    getSessionUser.mockResolvedValue({ id: "u2", role: "operador" });
+    const page = await RoboLayoutPage();
+    expect(hasComponent(page, LayoutRoboInstallPanel)).toBe(true);
+  });
+});
+```
+
+- [ ] **Step 2: Run test to verify it fails**
+
+Run: `npx vitest run tests/robo-layout-page.test.ts`
+Expected: FAIL with a module-not-found error for `@/app/robo-layout/page` (it doesn't exist
+yet).
+
+- [ ] **Step 3: Write the page**
 
 ```tsx
 import { redirect } from "next/navigation";
@@ -401,15 +551,20 @@ export default async function RoboLayoutPage() {
 export const dynamic = "force-dynamic";
 ```
 
-- [ ] **Step 2: Typecheck**
+- [ ] **Step 4: Run test to verify it passes**
+
+Run: `npx vitest run tests/robo-layout-page.test.ts`
+Expected: PASS (all 4 tests)
+
+- [ ] **Step 5: Typecheck**
 
 Run: `npx tsc --noEmit`
 Expected: no new errors
 
-- [ ] **Step 3: Commit**
+- [ ] **Step 6: Commit**
 
 ```bash
-git add app/robo-layout/page.tsx
+git add app/robo-layout/page.tsx tests/robo-layout-page.test.ts
 git commit -m "feat(robo-layout): cria a rota /robo-layout"
 ```
 
@@ -478,7 +633,9 @@ git commit -m "docs(patch-notes): anuncia a tela do robô de layout Nuvemshop"
 - [ ] **Step 1: Run the full test suite**
 
 Run: `npm test`
-Expected: all tests pass, including the 3 in `tests/appshell-role.test.ts` from Task 1
+Expected: all tests pass, including the 3 in `tests/appshell-role.test.ts` (Task 1), the 2 in
+`tests/robo-layout-install-panel.test.ts` (Task 2), and the 4 in `tests/robo-layout-page.test.ts`
+(Task 3)
 
 - [ ] **Step 2: Full typecheck**
 
