@@ -52,12 +52,12 @@ type ShopeePricingTableProps = {
   results: ShopeePricingTableResult[];
 };
 
-type Presentation = {
+export type Presentation = {
   priceCents: number;
   totalFeeCents: number;
   netReceivableCents: number;
-  profitCents: number;
-  marginBps: number;
+  profitCents: number | null;
+  marginBps: number | null;
   scenario: ShopeeScenario | null;
 };
 
@@ -496,10 +496,10 @@ function ShopeeRow({
         {presentation ? moneyFromCents(presentation.netReceivableCents) : "—"}
       </Cell>
       <Cell>
-        {presentation ? moneyFromCents(presentation.profitCents) : "—"}
+        {presentation?.profitCents != null ? moneyFromCents(presentation.profitCents) : "—"}
       </Cell>
       <Cell>
-        {presentation ? percentFromBps(presentation.marginBps) : "—"}
+        {presentation?.marginBps != null ? percentFromBps(presentation.marginBps) : "—"}
       </Cell>
       <Cell>
         <p className="font-medium" style={{ color: situation.color }}>
@@ -542,7 +542,7 @@ function ShopeeRow({
   );
 }
 
-function presentationFor(
+export function presentationFor(
   result: ShopeePricingTableResult,
   editedPrice: string | undefined,
   editedCost: string | undefined,
@@ -553,11 +553,15 @@ function presentationFor(
     : toCents(result.cost);
   if (editedPrice !== undefined) {
     const priceCents = parseMoneyCents(editedPrice);
-    if (priceCents == null || priceCents <= 0 || costCents == null) return null;
+    if (priceCents == null || priceCents <= 0) return null;
     try {
+      // costCents so e obrigatorio pro motor calcular fees/net-receivable -
+      // esses NAO dependem do valor de custo em si (so lucro/margem dependem).
+      // Quando falta custo, passa 0 so pro motor rodar e depois sobrescreve
+      // lucro/margem pra null - nunca usa esse 0 como custo real.
       const scenario = evaluateShopeePrice({
         priceCents,
-        costCents,
+        costCents: costCents ?? 0,
         sellerType,
         taxBps: percentToBps(result.taxPercent),
         extraPercentBps: percentToBps(result.extraPercent),
@@ -568,8 +572,8 @@ function presentationFor(
         priceCents,
         totalFeeCents: scenario.totalDeductionsCents,
         netReceivableCents: scenario.netReceivableCents,
-        profitCents: scenario.profitCents,
-        marginBps: scenario.marginBps,
+        profitCents: costCents != null ? scenario.profitCents : null,
+        marginBps: costCents != null ? scenario.marginBps : null,
         scenario
       };
     } catch {
@@ -579,13 +583,13 @@ function presentationFor(
   return persistedPresentation(result, costCents);
 }
 
-function persistedPresentation(
+export function persistedPresentation(
   result: ShopeePricingTableResult,
   costCentsOverride?: number | null
 ): Presentation | null {
   const priceCents = toCents(result.suggestedPrice);
   const costCents = costCentsOverride !== undefined ? costCentsOverride : toCents(result.cost);
-  if (priceCents == null || priceCents <= 0 || costCents == null) return null;
+  if (priceCents == null || priceCents <= 0) return null;
   const feeBreakdown = parseFeeBreakdown(result.rawMarketplaceFee);
   const marketplaceFeeCents = feeBreakdown?.totalFeeCents ??
     (toCents(result.marketplaceFeeAmount) ?? 0) +
@@ -597,13 +601,13 @@ function persistedPresentation(
     (toCents(result.extraFixedFee) ?? 0) +
     (toCents(result.shippingCostAmount) ?? 0);
   const netReceivableCents = priceCents - totalFeeCents;
-  const profitCents = netReceivableCents - costCents;
+  const profitCents = costCents != null ? netReceivableCents - costCents : null;
   return {
     priceCents,
     totalFeeCents,
     netReceivableCents,
     profitCents,
-    marginBps: Math.round(profitCents * 10_000 / priceCents),
+    marginBps: profitCents != null ? Math.round(profitCents * 10_000 / priceCents) : null,
     scenario: null
   };
 }
