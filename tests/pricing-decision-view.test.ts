@@ -21,7 +21,7 @@ describe("toPricingDecision", () => {
     expect(decision.statusTone).toBe("warn");
   });
 
-  it("nao inventa lucro quando o custo esta ausente", () => {
+  it("nao inventa lucro quando o custo esta ausente, mas preco/taxas continuam calculados", () => {
     const decision = toPricingDecision({
       status: "ok",
       error: null,
@@ -29,6 +29,9 @@ describe("toPricingDecision", () => {
       suggestedPrice: 50,
       marketplaceFeeAmount: 12,
       shippingCostAmount: 5,
+      taxPercent: 6,
+      extraPercent: 2,
+      extraFixedFee: 1,
       competitorAverage: null,
       competitorCount: 0,
       desiredMarginPercent: null,
@@ -37,6 +40,11 @@ describe("toPricingDecision", () => {
 
     expect(decision.profit).toBeNull();
     expect(decision.status).toBe("Sem custo");
+    // Preco/taxas/"voce recebe" NAO dependem de custo - so lucro/margem ficam
+    // indisponiveis. Trava esse comportamento contra regressao futura.
+    expect(decision.netReceivable).toBe(33);
+    expect(decision.taxAmount).toBe(3);
+    expect(decision.extraFeeAmount).toBe(2);
   });
 
   it("prioriza prejuizo na mediana quando a rodada identificou essa condicao", () => {
