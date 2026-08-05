@@ -2,6 +2,28 @@
 
 Data: 2026-06-15 - inclui migracao para Supabase/Postgres, grade editavel de importacao, o **pipeline de imagens IA (Codex) completo** (gerar em lote -> Supabase Storage -> galeria de revisao, multi-usuario) e melhorias de curadoria (modal de texto em 3 colunas, navegacao livre, sticky da planilha, dedup de candidatos, filtro de status no dashboard) + regras do export Bling (Unidade UN, sem categoria)
 
+## Sessao 2026-08-05 (feat: tela do robo de layout Nuvemshop)
+
+Nova pagina interna `/robo-layout` (item "Robo de layout (Nuvemshop)" na sidebar, grupo
+"Conexoes", escondido pra `role === "cliente"`) ensinando o time a instalar o agente separado
+que ajusta CSS/JS/HTML de temas Nuvemshop (`github.com/FilipeSodreTruth/robo-de-fotos-truthcommerce`).
+Entrega via comando `curl` copiavel (Mac/Windows) em vez de link de download direto - o guia do
+proprio repositorio externo (`COMECE-AQUI.md`) avisa que um arquivo baixado pelo navegador vem
+bloqueado (Gatekeeper/Windows) e da erro de permissao; o comando ja baixa liberado. Painel avisa
+pra sempre escolher Codex (nao Claude) quando o instalador perguntar, e reserva um espaco pro
+video de uso (ainda sem video real). Entrada nova em `PATCH_NOTES` (`lib/patch-notes.ts`).
+
+**Testado**: 3 arquivos de teste novos/estendidos (`tests/appshell-role.test.ts` +3 casos,
+`tests/robo-layout-install-panel.test.ts` 2 casos, `tests/robo-layout-page.test.ts` 4 casos).
+Suite completa (145 arquivos / 1691 testes) e `tsc --noEmit` limpos.
+
+**Pendencia notada, nao bloqueante**: `npm run lint` disparou o assistente interativo de setup
+do ESLint (nenhum `eslint.config.*`/`.eslintrc*` foi commitado nesse repo em nenhum momento do
+historico - nao e algo introduzido por esta sessao). Nao rodei a verificacao manual no navegador
+com login real porque o worktree isolado nao tem `.env` (credenciais de banco) - a cobertura de
+teste automatizado acima exercita a mesma logica de redirect/renderizacao que o clique manual
+verificaria.
+
 ## Sessao 2026-08-04 (fix: export Bling nao atualizava fotos no re-export)
 
 **Problema (relatado pelo Filipe):** ao exportar de novo um produto que JA EXISTE no
