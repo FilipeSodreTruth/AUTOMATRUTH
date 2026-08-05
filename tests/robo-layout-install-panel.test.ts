@@ -29,6 +29,7 @@ describe("LayoutRoboInstallPanel", () => {
   });
 
   afterEach(async () => {
+    vi.useRealTimers();
     await act(async () => root.unmount());
     container.remove();
   });
@@ -61,6 +62,5 @@ describe("LayoutRoboInstallPanel", () => {
       vi.advanceTimersByTime(1800);
     });
     expect(macButton.textContent).toContain("Copiar");
-    vi.useRealTimers();
   });
 });

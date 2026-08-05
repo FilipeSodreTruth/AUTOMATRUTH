@@ -10,7 +10,8 @@ que ajusta CSS/JS/HTML de temas Nuvemshop (`github.com/FilipeSodreTruth/robo-de-
 Entrega via comando `curl` copiavel (Mac/Windows) em vez de link de download direto - o guia do
 proprio repositorio externo (`COMECE-AQUI.md`) avisa que um arquivo baixado pelo navegador vem
 bloqueado (Gatekeeper/Windows) e da erro de permissao; o comando ja baixa liberado. Painel avisa
-pra sempre escolher Codex (nao Claude) quando o instalador perguntar, e reserva um espaco pro
+pra sempre escolher Codex (nao Claude) quando o `nova-loja` perguntar qual agente usar na
+primeira vez que for aberto (uso do dia a dia, nao durante a instalacao), e reserva um espaco pro
 video de uso (ainda sem video real). Entrada nova em `PATCH_NOTES` (`lib/patch-notes.ts`).
 
 **Testado**: 3 arquivos de teste novos/estendidos (`tests/appshell-role.test.ts` +3 casos,

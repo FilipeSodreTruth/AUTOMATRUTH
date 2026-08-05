@@ -30,8 +30,8 @@ describe("RoboLayoutPage", () => {
   beforeEach(() => {
     // Vite compila o JSX deste repo para o runtime classico
     // (React.createElement) sem injetar o import de "react" automaticamente.
-    // O mesmo ajuste ja existe no teste precedente (tests/pricing-marketplace-ui.test.ts)
-    // que chama uma page.tsx diretamente e monta a arvore React.
+    // O mesmo ajuste ja existe nos testes precedentes (tests/clientes-manager-ui.test.ts
+    // e tests/opportunity-ui-interactions.test.ts) que montam arvore React em teste.
     vi.stubGlobal("React", React);
     redirect.mockClear();
     getSessionUser.mockReset();

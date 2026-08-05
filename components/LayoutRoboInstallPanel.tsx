@@ -4,6 +4,7 @@ import React, { useState } from "react";
 import { AlertTriangle, Bot, Check, Copy, ExternalLink, Video } from "lucide-react";
 import { Card } from "@/components/ui";
 
+// Copiados literalmente do COMECE-AQUI.md do repo robo-de-fotos-truthcommerce - nao parafrasear se o guia mudar.
 const MAC_COMMAND =
   'curl -fsSL https://raw.githubusercontent.com/FilipeSodreTruth/robo-de-fotos-truthcommerce/main/nova-loja.command -o ~/Desktop/nova-loja.command && chmod +x ~/Desktop/nova-loja.command';
 
@@ -40,12 +41,16 @@ export function LayoutRoboInstallPanel() {
 
       <div
         className="mb-5 flex items-start gap-2 rounded-card border p-3"
-        style={{ borderColor: "var(--warn)", background: "var(--panel)" }}
+        style={{
+          borderColor: "var(--warn)",
+          background: "color-mix(in srgb, var(--warn) 15%, transparent)"
+        }}
       >
         <AlertTriangle size={16} className="mt-0.5 shrink-0" style={{ color: "var(--warn)" }} />
         <p className="text-sm" style={{ color: "var(--ink)" }}>
-          Quando ele perguntar qual agente usar, escolha sempre <b>Codex</b> (aperte Enter). Não
-          escolha Claude para essa ferramenta.
+          Ao abrir o <code>nova-loja</code> (duplo clique) pela primeira vez, ele pergunta qual
+          agente usar — escolha sempre <b>Codex</b> (aperte Enter). Não escolha Claude para essa
+          ferramenta.
         </p>
       </div>
 
@@ -103,6 +108,10 @@ export function LayoutRoboInstallPanel() {
               copied={copied === "windows"}
               onCopy={() => copy(WINDOWS_COMMAND, "windows")}
             />
+            <p className="mt-1 text-xs" style={{ color: "var(--muted)" }}>
+              Copie exatamente como está, incluindo o <code>.exe</code> — sem ele o PowerShell
+              reclama de &quot;parâmetro fsSL&quot;.
+            </p>
           </div>
         </li>
       </ol>
