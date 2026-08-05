@@ -8,6 +8,12 @@ export type PatchNote = {
 // CLAUDE.md na raiz do repo pra convencao de quando adicionar uma entrada).
 export const PATCH_NOTES: PatchNote[] = [
   {
+    date: "2026-08-05",
+    title: "Robô de layout Nuvemshop",
+    description:
+      "Nova tela (\"Robô de layout (Nuvemshop)\" na barra lateral) com o passo a passo pra instalar o agente que ajusta CSS/JS/HTML das lojas Nuvemshop dos clientes, incluindo o comando pronto pra copiar no Mac e no Windows."
+  },
+  {
     date: "2026-08-04",
     title: "Título padronizado entre produtos parecidos",
     description:
