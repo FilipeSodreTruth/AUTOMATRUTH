@@ -98,13 +98,6 @@ export async function PUT(request: Request, context: RouteContext) {
       { status: 422 }
     );
   }
-  if (result.cost == null || result.cost <= 0) {
-    return NextResponse.json(
-      { ok: false, error: "Resultado sem custo válido." },
-      { status: 422 }
-    );
-  }
-
   // Premium (gold_pro) e o padrao da margem/preco calculado - so usa
   // Classico se o resultado ja tiver essa escolha explicita salva.
   const selectedListingTypeId = result.listingTypeId === "gold_special"
@@ -133,7 +126,10 @@ export async function PUT(request: Request, context: RouteContext) {
     ? await evaluateMlPricingMatrix({
         categoryId,
         price: result.suggestedPrice!,
-        cost: result.cost,
+        // cost pode ser null aqui (resultado de modo valor desejado sem
+        // custo cadastrado) - so entra pra calcular lucro/margem
+        // informativos, nunca pro preco/categoria em si.
+        cost: result.cost ?? 0,
         taxPercent: result.taxPercent ?? 0,
         extraPercent: result.extraPercent ?? 0,
         extraFixedFee: result.extraFixedFee ?? 0,
@@ -147,8 +143,8 @@ export async function PUT(request: Request, context: RouteContext) {
         initialPrice:
           result.currentPrice ??
           result.suggestedPrice ??
-          Math.max(result.cost * 2, 10),
-        cost: result.cost,
+          Math.max((result.cost ?? 0) * 2, 10),
+        cost: result.cost ?? 0,
         desiredMarginPercent: result.desiredMarginPercent ?? 0,
         taxPercent: result.taxPercent ?? 0,
         extraPercent: result.extraPercent ?? 0,

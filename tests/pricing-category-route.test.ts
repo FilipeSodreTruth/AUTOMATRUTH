@@ -618,6 +618,33 @@ describe("/api/pricing/results/[id]/category", () => {
     expect(body.result.suggestedPrice).toBe(120);
   });
 
+  it("resultado de preco manual SEM custo: confirma categoria normalmente (nao trava mais em 'Resultado sem custo valido')", async () => {
+    resultFindUnique.mockResolvedValue({
+      ...result,
+      cost: null,
+      desiredMarginPercent: null,
+      suggestedPrice: 120
+    });
+    evaluateMlPriceScenario.mockImplementation(async (input) =>
+      scenario(input.listingTypeId, input.buyerFreeShipping, {
+        suggestedPrice: input.price,
+        netProfit: null,
+        netMarginPercent: null
+      }) as never
+    );
+
+    const response = await PUT(
+      request("PUT", { categoryId: "MLB123" }),
+      context
+    );
+    const body = await response.json();
+
+    expect(response.status).not.toBe(422);
+    expect(body.error).not.toBe("Resultado sem custo válido.");
+    expect(response.status).toBe(200);
+    expect(body.result.suggestedPrice).toBe(120);
+  });
+
   it("confirma pelo cenário grátis válido quando o pago é omitido por obrigatoriedade", async () => {
     calculateMlPricingScenario.mockImplementation(async (input) => {
       if (!input.buyerFreeShipping) {
