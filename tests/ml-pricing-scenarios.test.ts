@@ -547,7 +547,17 @@ describe("motor financeiro com cotacao oficial", () => {
     expect(quoteOfficialMlScenario.mock.calls.length).toBeGreaterThan(1);
   });
 
-  it("nao inventa recebivel menor que o alvo por causa de arredondamento (protege o piso)", async () => {
+  it("no modo recebivel, o ponto de convergencia sempre bate exato (nunca precisa da fase de ajuste de 1 centavo)", async () => {
+    // Diferente do modo margem (onde o termo price*margem%/100 nao e
+    // pre-arredondado, exigindo a fase de ajuste de 1 centavo pra corrigir
+    // residuo fracionario), o modo recebivel nunca tem esse residuo: dentro
+    // de uma iteracao, nextPrice = alvo + taxas e netReceivable = preco -
+    // taxas usam as MESMAS taxas da mesma cotacao - quando o ponto fixo
+    // estabiliza (nextPrice == price), o recebivel sempre bate exatamente
+    // no alvo por construcao algebrica, nunca fica abaixo. A fase
+    // compartilhada de ajuste (checkingRoundedFloor) continua existindo no
+    // nucleo (usada pelo modo margem) mas e estruturalmente inalcancavel
+    // pelo modo recebivel - nao e um bug, e nunca precisa ser.
     quoteOfficialMlScenario.mockResolvedValue(
       quote({ saleFeeAmount: 1.67, shippingCostAmount: 0 })
     );
@@ -563,7 +573,8 @@ describe("motor financeiro com cotacao oficial", () => {
     } as never);
 
     expect(scenario.suggestedPrice).not.toBeNull();
-    expect(scenario.netReceivable).toBeGreaterThanOrEqual(12.84);
+    expect(scenario.netReceivable).toBe(12.84);
+    expect(quoteOfficialMlScenario).toHaveBeenCalledTimes(1);
   });
 
   it("detecta ciclo de preco e para sem expor um recebivel falso", async () => {
