@@ -36,11 +36,13 @@ export function PricingImportForm({ compact = false }: { compact?: boolean }) {
   const [liveRows, setLiveRows] = useState<LiveRow[]>([]);
   const [activeIndex, setActiveIndex] = useState<number | null>(null);
   const [progress, setProgress] = useState({ done: 0, ok: 0, failed: 0, total: 0 });
+  const [mode, setMode] = useState<"margin" | "manual">("margin");
   const [pricingRules, setPricingRules] = useState({
     taxPercent: "0",
     extraFixedFee: "0",
     extraPercent: "0",
     desiredMarginPercent: "20",
+    desiredNetReceivable: "",
     defaultHeightCm: "",
     defaultWidthCm: "",
     defaultLengthCm: "",
@@ -102,7 +104,9 @@ export function PricingImportForm({ compact = false }: { compact?: boolean }) {
               "Imposto %": pricingRules.taxPercent,
               "Taxa extra fixa": pricingRules.extraFixedFee,
               "Taxa extra %": pricingRules.extraPercent,
-              "Margem desejada %": pricingRules.desiredMarginPercent,
+              ...(mode === "margin"
+                ? { "Margem desejada %": pricingRules.desiredMarginPercent }
+                : { "Valor Líquido Desejado": pricingRules.desiredNetReceivable }),
               "Reputacao vendedor": pricingRules.sellerReputation,
               "Tipo de Anúncio": pricingRules.listingType,
               LinhaPlanilha: index + 2
@@ -188,6 +192,24 @@ export function PricingImportForm({ compact = false }: { compact?: boolean }) {
           }}
           placeholder={EXAMPLE_HEADER}
         />
+        <div className="mt-4 flex gap-2">
+          <button
+            type="button"
+            onClick={() => setMode("margin")}
+            className="h-9 rounded-full px-4 text-sm font-medium transition-colors"
+            style={{ background: mode === "margin" ? "var(--ink)" : "transparent", color: mode === "margin" ? "var(--panel)" : "var(--muted)", border: "1px solid var(--line)" }}
+          >
+            Por margem
+          </button>
+          <button
+            type="button"
+            onClick={() => setMode("manual")}
+            className="h-9 rounded-full px-4 text-sm font-medium transition-colors"
+            style={{ background: mode === "manual" ? "var(--ink)" : "transparent", color: mode === "manual" ? "var(--panel)" : "var(--muted)", border: "1px solid var(--line)" }}
+          >
+            Por valor desejado
+          </button>
+        </div>
         <div className="mt-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
           <LabeledInput
             label="Imposto %"
@@ -204,11 +226,19 @@ export function PricingImportForm({ compact = false }: { compact?: boolean }) {
             value={pricingRules.extraPercent}
             onChange={(value) => setPricingRules((prev) => ({ ...prev, extraPercent: value }))}
           />
-          <LabeledInput
-            label="Margem desejada %"
-            value={pricingRules.desiredMarginPercent}
-            onChange={(value) => setPricingRules((prev) => ({ ...prev, desiredMarginPercent: value }))}
-          />
+          {mode === "margin" ? (
+            <LabeledInput
+              label="Margem desejada %"
+              value={pricingRules.desiredMarginPercent}
+              onChange={(value) => setPricingRules((prev) => ({ ...prev, desiredMarginPercent: value }))}
+            />
+          ) : (
+            <LabeledInput
+              label="Valor desejado (líquido)"
+              value={pricingRules.desiredNetReceivable}
+              onChange={(value) => setPricingRules((prev) => ({ ...prev, desiredNetReceivable: value }))}
+            />
+          )}
           <LabeledInput
             label="Altura padrão da embalagem (cm)"
             ariaLabel="Altura padrão da embalagem (cm)"
