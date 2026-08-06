@@ -186,6 +186,152 @@ function findFirstCandidateUpTo(
   return null;
 }
 
+export type ShopeeReceivableTargetInput = Omit<ShopeeScenarioInput, "priceCents"> & {
+  desiredNetReceivableCents: number;
+  minimumPriceCents?: number;
+};
+
+// Mesma folga de seguranca e mesmo raciocinio de lib/tiktok-pricing.ts -
+// protege a janela de busca contra erro de arredondamento combinado entre
+// multiplos termos, sem nunca comprometer a correcao (scan sempre confirma
+// via evaluateShopeePrice).
+const RECEIVABLE_SEARCH_SAFETY_MARGIN_CENTS = 5;
+
+// Preco minimo tal que netReceivableCents >= desiredNetReceivableCents.
+// Mesma tecnica de lib/tiktok-pricing.ts:findTikTokPriceForReceivable -
+// recebivel e linear no preco dentro de cada faixa, resolve por janela com
+// cota de erro de arredondamento + scan exato.
+export function findShopeePriceForReceivable(
+  input: ShopeeReceivableTargetInput
+): ShopeeScenario {
+  validateReceivableTargetInput(input);
+
+  const minimumPriceCents = Math.max(input.minimumPriceCents ?? 1, 1);
+  let upperBound = minimumPriceCents;
+  while (true) {
+    const candidate = findFirstReceivableCandidateUpTo(
+      input,
+      minimumPriceCents,
+      upperBound
+    );
+    if (candidate) return candidate;
+
+    if (upperBound === MAX_MARKETPLACE_PRICE_CENTS) {
+      throw new RangeError(
+        `Valor liquido desejado de ${input.desiredNetReceivableCents} centavos ` +
+        `inalcancavel ate ${MAX_MARKETPLACE_PRICE_CENTS} centavos`
+      );
+    }
+    upperBound = Math.min(MAX_MARKETPLACE_PRICE_CENTS, upperBound * 2);
+  }
+}
+
+function findFirstReceivableCandidateUpTo(
+  input: ShopeeReceivableTargetInput,
+  minimumPriceCents: number,
+  upperBound: number
+): ShopeeScenario | null {
+  for (const band of SEARCH_BANDS) {
+    const low = Math.max(band.minimum, minimumPriceCents);
+    const high = Math.min(band.maximum, upperBound);
+    if (low > high) continue;
+
+    const candidate = findCandidateInBandForReceivable(input, low, high);
+    if (candidate) return candidate;
+  }
+  return null;
+}
+
+function findCandidateInBandForReceivable(
+  input: ShopeeReceivableTargetInput,
+  bandLow: number,
+  bandHigh: number
+): ShopeeScenario | null {
+  const rates = proportionalRatesAt(input, bandLow);
+  const roundingTerms = rates.filter((rate) => rate !== 0).length;
+  const totalRateBps = rates.reduce((sum, rate) => sum + rate, 0);
+  const constantCentsWithoutCost = constantDeductionsAt(input, bandLow) - input.costCents;
+  const denominator = BASIS_POINTS_SCALE - totalRateBps;
+
+  if (denominator <= 0) return null;
+
+  const numeratorBase = 2 * BASIS_POINTS_SCALE *
+    (input.desiredNetReceivableCents + constantCentsWithoutCost);
+  const roundingSpread = BASIS_POINTS_SCALE * roundingTerms;
+  const doubleDenominator = 2 * denominator;
+
+  const rawStart = Math.ceil((numeratorBase - roundingSpread) / doubleDenominator);
+  const rawSufficient = Math.ceil((numeratorBase + roundingSpread) / doubleDenominator);
+
+  const scanStart = Math.max(bandLow, rawStart - RECEIVABLE_SEARCH_SAFETY_MARGIN_CENTS);
+  // Usa scanStart (ja com o piso de bandLow/minimumPriceCents aplicado), nao
+  // rawStart cru - senao, quando minimumPriceCents (ou o proprio dobro
+  // crescente de upperBound) empurra o piso pra acima da janela natural (o
+  // alvo ja e alcancado antes do piso), scanEnd cai abaixo de scanStart e a
+  // busca erra "nao encontrado" num caso onde a resposta certa e
+  // trivialmente bandLow. Mesmo padrao que findMinimumShopeePrice/
+  // findTikTokPriceForReceivable ja usam.
+  const scanEnd = Math.min(
+    bandHigh,
+    Math.max(scanStart, rawSufficient) + RECEIVABLE_SEARCH_SAFETY_MARGIN_CENTS
+  );
+  if (scanStart > scanEnd) return null;
+
+  return scanForCandidateReceivable(input, scanStart, scanEnd);
+}
+
+function scanForCandidateReceivable(
+  input: ShopeeReceivableTargetInput,
+  scanStart: number,
+  scanEnd: number
+): ShopeeScenario | null {
+  for (let priceCents = scanStart; priceCents <= scanEnd; priceCents++) {
+    const scenario = evaluateReceivableAt(input, priceCents);
+    if (meetsReceivableTarget(scenario, input)) return scenario;
+  }
+  return null;
+}
+
+function evaluateReceivableAt(
+  input: ShopeeReceivableTargetInput,
+  priceCents: number
+): ShopeeScenario {
+  return evaluateShopeePrice({
+    priceCents,
+    costCents: input.costCents,
+    sellerType: input.sellerType,
+    taxBps: input.taxBps,
+    extraPercentBps: input.extraPercentBps,
+    extraFixedCents: input.extraFixedCents,
+    sellerShippingCostCents: input.sellerShippingCostCents
+  });
+}
+
+function meetsReceivableTarget(
+  scenario: ShopeeScenario,
+  input: ShopeeReceivableTargetInput
+): boolean {
+  return scenario.netReceivableCents >= input.desiredNetReceivableCents;
+}
+
+function validateReceivableTargetInput(input: ShopeeReceivableTargetInput): void {
+  validateScenarioInput({ ...input, priceCents: 1 });
+  if (
+    !Number.isSafeInteger(input.desiredNetReceivableCents) ||
+    input.desiredNetReceivableCents <= 0
+  ) {
+    throw new RangeError("desiredNetReceivableCents deve ser um inteiro positivo");
+  }
+  if (input.minimumPriceCents !== undefined) {
+    assertPositivePrice(input.minimumPriceCents);
+    if (input.minimumPriceCents > MAX_MARKETPLACE_PRICE_CENTS) {
+      throw new RangeError(
+        `minimumPriceCents não pode exceder ${MAX_MARKETPLACE_PRICE_CENTS}`
+      );
+    }
+  }
+}
+
 function fixedFeeForPrice(priceCents: number): number {
   if (priceCents < 800) return Math.round(priceCents / 2);
   if (priceCents < 8_000) return 400;
@@ -275,7 +421,7 @@ function scanForCandidate(
 }
 
 function proportionalRatesAt(
-  input: ShopeeTargetInput,
+  input: Omit<ShopeeScenarioInput, "priceCents">,
   priceCents: number
 ): number[] {
   const sellerType = input.sellerType ?? "cnpj";
@@ -291,7 +437,7 @@ function proportionalRatesAt(
 }
 
 function constantDeductionsAt(
-  input: ShopeeTargetInput,
+  input: Omit<ShopeeScenarioInput, "priceCents">,
   priceCents: number
 ): number {
   const sellerType = input.sellerType ?? "cnpj";

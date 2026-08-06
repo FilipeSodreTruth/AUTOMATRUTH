@@ -9,7 +9,8 @@ import {
   SHOPEE_POLICY_VERSION,
   calculateShopeeFees,
   evaluateShopeePrice,
-  findMinimumShopeePrice
+  findMinimumShopeePrice,
+  findShopeePriceForReceivable
 } from "@/lib/shopee-pricing";
 
 describe("tarifas Shopee 2026", () => {
@@ -350,5 +351,70 @@ describe("helpers monetários comuns", () => {
   it("arredonda valores por basis points sem usar reais fracionários", () => {
     expect(roundBasisPointsAmount(7_999, 1_400)).toBe(1_120);
     expect(calculateMarginBps(-1_600, 1_000)).toBe(-16_000);
+  });
+});
+
+describe("findShopeePriceForReceivable", () => {
+  it("resolve o menor preco cujo recebivel liquido atinge o alvo (cnpj)", () => {
+    const scenario = findShopeePriceForReceivable({
+      costCents: 0,
+      sellerType: "cnpj",
+      desiredNetReceivableCents: 5_000
+    });
+
+    expect(scenario.netReceivableCents).toBeGreaterThanOrEqual(5_000);
+    const oneCentLess = evaluateShopeePrice({
+      priceCents: scenario.priceCents - 1,
+      costCents: 0,
+      sellerType: "cnpj"
+    });
+    expect(oneCentLess.netReceivableCents).toBeLessThan(5_000);
+  });
+
+  it("considera frete do vendedor e taxa extra do cpf_over_450 no calculo", () => {
+    const scenario = findShopeePriceForReceivable({
+      costCents: 0,
+      sellerType: "cpf_over_450",
+      desiredNetReceivableCents: 3_000,
+      sellerShippingCostCents: 500
+    });
+
+    expect(scenario.netReceivableCents).toBeGreaterThanOrEqual(3_000);
+    const oneCentLess = evaluateShopeePrice({
+      priceCents: scenario.priceCents - 1,
+      costCents: 0,
+      sellerType: "cpf_over_450",
+      sellerShippingCostCents: 500
+    });
+    expect(oneCentLess.netReceivableCents).toBeLessThan(3_000);
+  });
+
+  it("varre varios alvos representativos nas 6 faixas e sempre confirma minimalidade", () => {
+    const targets = [300, 700, 1_000, 1_500, 5_000, 7_500, 9_000, 15_000, 25_000, 50_000];
+    for (const target of targets) {
+      const scenario = findShopeePriceForReceivable({
+        costCents: 0,
+        sellerType: "cnpj",
+        desiredNetReceivableCents: target
+      });
+      expect(scenario.netReceivableCents).toBeGreaterThanOrEqual(target);
+      const oneCentLess = evaluateShopeePrice({
+        priceCents: scenario.priceCents - 1,
+        costCents: 0,
+        sellerType: "cnpj"
+      });
+      expect(oneCentLess.netReceivableCents).toBeLessThan(target);
+    }
+  });
+
+  it("respeita minimumPriceCents quando informado", () => {
+    const scenario = findShopeePriceForReceivable({
+      costCents: 0,
+      sellerType: "cnpj",
+      desiredNetReceivableCents: 200,
+      minimumPriceCents: 2_000
+    });
+
+    expect(scenario.priceCents).toBeGreaterThanOrEqual(2_000);
   });
 });
