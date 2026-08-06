@@ -8,6 +8,12 @@ export type PatchNote = {
 // CLAUDE.md na raiz do repo pra convencao de quando adicionar uma entrada).
 export const PATCH_NOTES: PatchNote[] = [
   {
+    date: "2026-08-06",
+    title: "Preço manual agora é \"valor desejado (líquido)\"",
+    description:
+      "No Mercado Livre, TikTok Shop e Shopee, o campo de preço manual mudou de sentido: agora você digita quanto quer RECEBER líquido por venda, e o sistema calcula o preço de venda que cobre taxas, imposto e frete por cima. A tela de planilha avulsa (/precificacao) também ganhou um novo modo \"Por valor desejado\", alternável com o modo \"Por margem\" que já existia."
+  },
+  {
     date: "2026-08-05",
     title: "Preço manual sem custo cadastrado",
     description:

@@ -645,6 +645,25 @@ describe("/api/pricing/results/[id]/category", () => {
     expect(body.result.suggestedPrice).toBe(120);
   });
 
+  it("resultado de modo margem (desiredMarginPercent preenchido) SEM custo: 422 'Resultado sem custo válido.' (custo é termo real da convergência de margem, diferente do modo manual)", async () => {
+    resultFindUnique.mockResolvedValue({
+      ...result,
+      cost: null,
+      desiredMarginPercent: 20
+    });
+
+    const response = await PUT(
+      request("PUT", { categoryId: "MLB123" }),
+      context
+    );
+    const body = await response.json();
+
+    expect(response.status).toBe(422);
+    expect(body.error).toBe("Resultado sem custo válido.");
+    expect(transaction).not.toHaveBeenCalled();
+    expect(resultUpdateMany).not.toHaveBeenCalled();
+  });
+
   it("confirma pelo cenário grátis válido quando o pago é omitido por obrigatoriedade", async () => {
     calculateMlPricingScenario.mockImplementation(async (input) => {
       if (!input.buyerFreeShipping) {

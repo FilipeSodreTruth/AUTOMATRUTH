@@ -5,7 +5,7 @@ import { ClipboardPaste, FileSpreadsheet, Loader2, Send, Upload } from "lucide-r
 import { Button, Input, Select, Textarea } from "@/components/ui";
 import { Chip, Panel } from "@/components/hud";
 import type { Tone } from "@/lib/hud";
-import { money } from "@/lib/utils";
+import { money, parseBrazilianNumber } from "@/lib/utils";
 
 type LiveRowStatus = "pending" | "processing" | "ok" | "error";
 
@@ -37,6 +37,7 @@ export function PricingImportForm({ compact = false }: { compact?: boolean }) {
   const [activeIndex, setActiveIndex] = useState<number | null>(null);
   const [progress, setProgress] = useState({ done: 0, ok: 0, failed: 0, total: 0 });
   const [mode, setMode] = useState<"margin" | "manual">("margin");
+  const [manualValueError, setManualValueError] = useState<string | null>(null);
   const [pricingRules, setPricingRules] = useState({
     taxPercent: "0",
     extraFixedFee: "0",
@@ -55,6 +56,14 @@ export function PricingImportForm({ compact = false }: { compact?: boolean }) {
   const missingColumns = parsed.headers.length ? validateHeaders(parsed.headers) : [];
 
   async function submit() {
+    setManualValueError(null);
+    if (mode === "manual") {
+      const parsed = parseBrazilianNumber(pricingRules.desiredNetReceivable);
+      if (parsed == null || parsed <= 0) {
+        setManualValueError("Nenhum valor desejado válido informado.");
+        return;
+      }
+    }
     setLoading(true);
     setRunId(null);
     const queue: LiveRow[] = parsed.rows.map((row, index) => ({
@@ -294,6 +303,14 @@ export function PricingImportForm({ compact = false }: { compact?: boolean }) {
           >
             <p className="font-semibold">Colunas obrigatorias ausentes:</p>
             <p className="mt-1">{missingColumns.join(", ")}</p>
+          </div>
+        )}
+        {manualValueError && (
+          <div
+            className="mt-4 rounded-card border p-3 text-sm"
+            style={{ borderColor: "color-mix(in srgb, var(--danger) 35%, transparent)", background: "color-mix(in srgb, var(--danger) 12%, transparent)", color: "var(--danger)" }}
+          >
+            <p className="font-semibold">{manualValueError}</p>
           </div>
         )}
       </Panel>

@@ -345,6 +345,26 @@ export async function POST(
       }
       results.push(result);
     } catch (error) {
+      // findShopeePriceForReceivable lanca RangeError quando o valor liquido
+      // desejado e inalcancavel (ex.: alvo absurdamente alto, taxas somando
+      // >=100%) - sem isso o produto so incrementava "failed" e sumia da
+      // lista de resultados sem explicacao nenhuma pro usuario.
+      if (body.mode === "manual" && error instanceof RangeError) {
+        failed++;
+        await prisma.pricingProductResult.create({
+          data: {
+            pricingRunId: run.id,
+            productReviewId: product.id,
+            sku: product.sku,
+            productName: product.originalName,
+            cost,
+            currentPrice: product.price,
+            error: "Não foi possível atingir o valor líquido desejado para este produto.",
+            status: "error"
+          }
+        });
+        continue;
+      }
       console.error(
         `[generate-shopee-prices] falha ao precificar produto ${product.id}:`,
         error instanceof Error ? error.message : error

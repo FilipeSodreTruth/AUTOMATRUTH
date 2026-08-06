@@ -343,10 +343,18 @@ function meetsDesiredMargin(
 }
 
 function meetsDesiredReceivable(
-  scenario: Pick<CalculatedMlPricingScenario, "netReceivable">,
+  scenario: Pick<CalculatedMlPricingScenario, "netReceivable" | "taxAmount" | "extraFeeAmount">,
   desiredNetReceivable: number
 ) {
-  return toCents(scenario.netReceivable!) >= toCents(desiredNetReceivable);
+  // netReceivable so subtrai comissao + frete (ver evaluateQuote) - imposto e
+  // taxa extra ainda nao foram descontados dele. O que o vendedor realmente
+  // leva pra casa e netReceivable menos esses dois, entao o criterio de
+  // parada precisa comparar essa quantia, nao netReceivable puro - senao,
+  // com taxPercent/extraPercent > 0, a fase de ajuste por centavo
+  // (checkingRoundedFloor) pode parar cedo demais, entregando um preco cujo
+  // recebivel liquido de verdade fica abaixo do valor desejado.
+  const trueTakeHome = scenario.netReceivable! - scenario.taxAmount! - scenario.extraFeeAmount!;
+  return toCents(trueTakeHome) >= toCents(desiredNetReceivable);
 }
 
 function roundMoney(value: number) {

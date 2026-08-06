@@ -422,6 +422,48 @@ describe("POST /api/projects/[id]/generate-shopee-prices", () => {
     );
   });
 
+  it("modo manual: valor liquido desejado inalcancavel grava erro claro, produto nao some silenciosamente", async () => {
+    vi.mocked(getSessionUser).mockResolvedValue(user as never);
+    vi.mocked(ensureProjectAccess).mockResolvedValue(true);
+    projectFindUnique.mockResolvedValue(project);
+    configFindUnique.mockResolvedValue({ sellerType: "cnpj" });
+    productFindMany.mockResolvedValue([parent]);
+    pricingRunCreate.mockResolvedValue({ id: "run1" });
+    pricingProductResultCreate.mockResolvedValue({ id: "result1" });
+    pricingRunUpdate.mockResolvedValue({});
+
+    // Valor liquido desejado proximo do teto de MAX_MARKETPLACE_PRICE_CENTS
+    // (R$ 1.000.000,00) - somado as taxas, o preco necessario estoura o
+    // teto e findShopeePriceForReceivable lanca RangeError.
+    const response = await POST(
+      request({ mode: "manual", manualPrices: { parent1: 999999.99 }, taxPercent: 0 }),
+      { params: Promise.resolve({ id: "proj1" }) }
+    );
+    const payload = await response.json();
+
+    expect(response.status).toBe(200);
+    expect(payload).toEqual({
+      ok: true,
+      total: 1,
+      priced: 0,
+      skipped: 0,
+      failed: 1,
+      runId: "run1"
+    });
+    expect(pricingProductResultCreate).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          pricingRunId: "run1",
+          productReviewId: "parent1",
+          sku: "SKU-PAI",
+          productName: "Produto pai",
+          error: "Não foi possível atingir o valor líquido desejado para este produto.",
+          status: "error"
+        })
+      })
+    );
+  });
+
   it("modo manual: produto sem custo NAO e mais bloqueado, desde que tenha preco manual valido", async () => {
     vi.mocked(getSessionUser).mockResolvedValue(user as never);
     vi.mocked(ensureProjectAccess).mockResolvedValue(true);

@@ -577,6 +577,41 @@ describe("motor financeiro com cotacao oficial", () => {
     expect(quoteOfficialMlScenario).toHaveBeenCalledTimes(1);
   });
 
+  it("com imposto e taxa extra (taxPercent/extraPercent > 0), o recebivel liquido de VERDADE (netReceivable menos imposto e taxa extra) atinge o valor desejado - nao so o netReceivable bruto", async () => {
+    // netReceivable (definido em evaluateQuote) so subtrai comissao + frete,
+    // nao imposto/taxa extra - o criterio de parada precisa comparar o que o
+    // vendedor realmente leva pra casa (netReceivable - taxAmount -
+    // extraFeeAmount), senao a fase de ajuste por centavo pode aceitar um
+    // preco cujo recebivel de verdade fica abaixo do valor digitado.
+    quoteOfficialMlScenario.mockImplementation(
+      async (input: { price: number; listingTypeId: string; buyerFreeShipping: boolean }) =>
+        quote({
+          listingTypeId: input.listingTypeId,
+          buyerFreeShipping: input.buyerFreeShipping,
+          saleFeeAmount: Number((input.price * 0.1).toFixed(2)),
+          shippingCostAmount: 10
+        })
+    );
+
+    const scenario = await calculateMlPricingScenarioForReceivable({
+      ...base({
+        taxPercent: 6,
+        extraPercent: 2,
+        extraFixedFee: 1,
+        buyerFreeShipping: true
+      }),
+      initialPrice: 200,
+      desiredNetReceivable: 134
+    } as never);
+
+    expect(scenario.quoteConfidence).toBe("official");
+    expect(scenario.suggestedPrice).not.toBeNull();
+    const trueTakeHomeCents = Math.round(
+      (scenario.netReceivable! - scenario.taxAmount! - scenario.extraFeeAmount!) * 100
+    );
+    expect(trueTakeHomeCents).toBeGreaterThanOrEqual(13_400);
+  });
+
   it("detecta ciclo de preco e para sem expor um recebivel falso", async () => {
     // Mesmo degrau de frete em R$200 usado no teste equivalente de margem -
     // faz o preco alternar pra sempre entre R$120 e R$220.

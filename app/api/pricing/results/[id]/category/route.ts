@@ -122,6 +122,16 @@ export async function PUT(request: Request, context: RouteContext) {
   // (generate-ml-prices/route.ts).
   const isManualPriceResult =
     result.desiredMarginPercent == null && result.suggestedPrice != null;
+  // Modo manual (valor desejado): custo e so informativo, nunca entra na
+  // formula do preco - pode ser null. Modo margem: custo e um termo real da
+  // convergencia (quoteMlPricingMatrix), entao sem custo valido o preco
+  // reconvergiria silenciosamente pra break-even (cost=0).
+  if (!isManualPriceResult && (result.cost == null || result.cost <= 0)) {
+    return NextResponse.json(
+      { ok: false, error: "Resultado sem custo válido." },
+      { status: 422 }
+    );
+  }
   const matrix = isManualPriceResult
     ? await evaluateMlPricingMatrix({
         categoryId,
