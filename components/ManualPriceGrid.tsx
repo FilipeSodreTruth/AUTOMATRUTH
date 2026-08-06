@@ -16,12 +16,14 @@ export function ManualPriceGrid({
   products,
   prices,
   focusedProductId = null,
-  onChange
+  onChange,
+  showDesiredPrice = true
 }: {
   products: ManualPriceGridProduct[];
   prices: Record<string, string>;
   focusedProductId?: string | null;
   onChange: (productId: string, value: string) => void;
+  showDesiredPrice?: boolean;
 }) {
   const router = useRouter();
   const focusedRowRef = useRef<HTMLTableRowElement>(null);
@@ -78,7 +80,9 @@ export function ManualPriceGrid({
           <tr>
             <th className="px-3 py-2 font-medium" style={{ color: "var(--muted)" }}>Produto / SKU</th>
             <th className="px-3 py-2 font-medium" style={{ color: "var(--muted)" }}>Custo</th>
-            <th className="px-3 py-2 font-medium" style={{ color: "var(--muted)" }}>Valor desejado (líquido)</th>
+            {showDesiredPrice && (
+              <th className="px-3 py-2 font-medium" style={{ color: "var(--muted)" }}>Valor desejado (líquido)</th>
+            )}
           </tr>
         </thead>
         <tbody>
@@ -120,18 +124,20 @@ export function ManualPriceGrid({
                   </p>
                 )}
               </td>
-              <td className="px-3 py-2">
-                <Input
-                  aria-label={`Valor desejado de ${product.name}`}
-                  className="h-9 w-32 tabular-nums"
-                  inputMode="decimal"
-                  value={
-                    prices[product.id] ??
-                    (product.defaultPrice != null ? String(product.defaultPrice) : "")
-                  }
-                  onChange={(event) => onChange(product.id, event.target.value)}
-                />
-              </td>
+              {showDesiredPrice && (
+                <td className="px-3 py-2">
+                  <Input
+                    aria-label={`Valor desejado de ${product.name}`}
+                    className="h-9 w-32 tabular-nums"
+                    inputMode="decimal"
+                    value={
+                      prices[product.id] ??
+                      (product.defaultPrice != null ? String(product.defaultPrice) : "")
+                    }
+                    onChange={(event) => onChange(product.id, event.target.value)}
+                  />
+                </td>
+              )}
             </tr>
           ))}
         </tbody>
