@@ -325,7 +325,7 @@ export async function POST(
           productName: product.originalName,
           cost,
           currentPrice: product.price,
-          error: "Preço manual não informado para este produto.",
+          error: "Valor desejado não informado para este produto.",
           status: "error"
         }
       });

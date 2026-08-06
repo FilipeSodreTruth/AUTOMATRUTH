@@ -415,7 +415,7 @@ describe("POST /api/projects/[id]/generate-shopee-prices", () => {
       expect.objectContaining({
         data: expect.objectContaining({
           productReviewId: "parent1",
-          error: "Preço manual não informado para este produto.",
+          error: "Valor desejado não informado para este produto.",
           status: "error"
         })
       })

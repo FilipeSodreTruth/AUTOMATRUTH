@@ -937,7 +937,7 @@ describe("POST /api/projects/[id]/generate-ml-prices", () => {
     expect(pricingProductResultCreate).toHaveBeenCalledWith(expect.objectContaining({
       data: expect.objectContaining({
         productReviewId: "pr1",
-        error: "Preço manual não informado para este produto.",
+        error: "Valor desejado não informado para este produto.",
         status: "error"
       })
     }));

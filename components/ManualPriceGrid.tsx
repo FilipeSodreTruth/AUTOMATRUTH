@@ -31,11 +31,11 @@ export function ManualPriceGrid({
   useEffect(() => {
     if (!focusedProductId || !focusedRowRef.current) return;
     focusedRowRef.current.scrollIntoView?.({ behavior: "smooth", block: "center" });
-    // Foca especificamente o input de "Preço manual" (nao o de "Custo", que
+    // Foca especificamente o input de "Valor desejado" (nao o de "Custo", que
     // agora tambem e um <input> na mesma linha) - o handoff de finalista e
     // sobre confirmar o preco, nao o custo.
     focusedRowRef.current
-      .querySelector<HTMLInputElement>('input[aria-label^="Preço manual de "]')
+      .querySelector<HTMLInputElement>('input[aria-label^="Valor desejado de "]')
       ?.focus({ preventScroll: true });
   }, [focusedProductId]);
 
@@ -78,7 +78,7 @@ export function ManualPriceGrid({
           <tr>
             <th className="px-3 py-2 font-medium" style={{ color: "var(--muted)" }}>Produto / SKU</th>
             <th className="px-3 py-2 font-medium" style={{ color: "var(--muted)" }}>Custo</th>
-            <th className="px-3 py-2 font-medium" style={{ color: "var(--muted)" }}>Preço manual</th>
+            <th className="px-3 py-2 font-medium" style={{ color: "var(--muted)" }}>Valor desejado (líquido)</th>
           </tr>
         </thead>
         <tbody>
@@ -122,7 +122,7 @@ export function ManualPriceGrid({
               </td>
               <td className="px-3 py-2">
                 <Input
-                  aria-label={`Preço manual de ${product.name}`}
+                  aria-label={`Valor desejado de ${product.name}`}
                   className="h-9 w-32 tabular-nums"
                   inputMode="decimal"
                   value={

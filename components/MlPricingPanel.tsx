@@ -102,13 +102,13 @@ export function MlPricingPanel({
       }
       const parsed = parseBrazilianNumber(raw);
       if (parsed == null || parsed <= 0) {
-        setMessage(`Preço manual inválido para "${product.name}".`);
+        setMessage(`Valor desejado inválido para "${product.name}".`);
         return null;
       }
       payload[product.id] = parsed;
     }
     if (Object.keys(payload).length === 0) {
-      setMessage("Nenhum preço manual válido informado.");
+      setMessage("Nenhum valor desejado válido informado.");
       return null;
     }
     return payload;
@@ -173,7 +173,7 @@ export function MlPricingPanel({
           className="flex-1 rounded px-3 text-sm font-semibold"
           style={{ background: mode === "manual" ? "var(--ink)" : "transparent", color: mode === "manual" ? "var(--panel)" : "var(--muted)" }}
         >
-          Por preço manual
+          Por valor desejado
         </button>
       </div>
       <div className="mt-4 flex flex-wrap items-end gap-3">

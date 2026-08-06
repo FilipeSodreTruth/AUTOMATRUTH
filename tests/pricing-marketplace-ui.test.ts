@@ -405,7 +405,7 @@ describe("interface de precificacao por marketplace", () => {
       await flushPromises();
     });
 
-    const focused = container.querySelector<HTMLInputElement>('[aria-label="Preço manual de Finalista"]');
+    const focused = container.querySelector<HTMLInputElement>('[aria-label="Valor desejado de Finalista"]');
     expect(focused).not.toBeNull();
     expect(document.activeElement).toBe(focused);
     expect(focused?.closest("tr")?.getAttribute("aria-current")).toBe("true");
@@ -433,12 +433,12 @@ describe("interface de precificacao por marketplace", () => {
 
     await act(async () => {
       Array.from(container.querySelectorAll("button"))
-        .find((button) => button.textContent?.includes("Por preço manual"))
+        .find((button) => button.textContent?.includes("Por valor desejado"))
         ?.click();
     });
 
     const price1Input = document.querySelector(
-      '[aria-label="Preço manual de Produto 1"]'
+      '[aria-label="Valor desejado de Produto 1"]'
     ) as HTMLInputElement;
     expect(price1Input.value).toBe("79.9");
 
@@ -477,7 +477,7 @@ describe("interface de precificacao por marketplace", () => {
 
     await act(async () => {
       Array.from(container.querySelectorAll("button"))
-        .find((button) => button.textContent?.includes("Por preço manual"))
+        .find((button) => button.textContent?.includes("Por valor desejado"))
         ?.click();
     });
 
@@ -489,7 +489,7 @@ describe("interface de precificacao por marketplace", () => {
     });
 
     expect(fetchMock).not.toHaveBeenCalled();
-    expect(container.textContent).toContain("Nenhum preço manual válido informado.");
+    expect(container.textContent).toContain("Nenhum valor desejado válido informado.");
   });
 
   it("TikTok Shop: modo manual usa o preco padrao pre-preenchido pra linhas nao editadas", async () => {
@@ -516,12 +516,12 @@ describe("interface de precificacao por marketplace", () => {
 
     await act(async () => {
       Array.from(container.querySelectorAll("button"))
-        .find((button) => button.textContent?.includes("Por preço manual"))
+        .find((button) => button.textContent?.includes("Por valor desejado"))
         ?.click();
     });
 
     const price1Input = document.querySelector(
-      '[aria-label="Preço manual de Produto 1"]'
+      '[aria-label="Valor desejado de Produto 1"]'
     ) as HTMLInputElement;
     expect(price1Input.value).toBe("79.9");
 
@@ -560,7 +560,7 @@ describe("interface de precificacao por marketplace", () => {
 
     await act(async () => {
       Array.from(container.querySelectorAll("button"))
-        .find((button) => button.textContent?.includes("Por preço manual"))
+        .find((button) => button.textContent?.includes("Por valor desejado"))
         ?.click();
     });
 
@@ -572,7 +572,7 @@ describe("interface de precificacao por marketplace", () => {
     });
 
     expect(fetchMock).not.toHaveBeenCalled();
-    expect(container.textContent).toContain("Nenhum preço manual válido informado.");
+    expect(container.textContent).toContain("Nenhum valor desejado válido informado.");
   });
 
   it("preenche margem, imposto, encargos e reputacao com os valores da ultima rodada", async () => {
@@ -995,12 +995,12 @@ describe("interface de precificacao por marketplace", () => {
 
     await act(async () => {
       Array.from(container.querySelectorAll("button"))
-        .find((button) => button.textContent?.includes("Por preço manual"))
+        .find((button) => button.textContent?.includes("Por valor desejado"))
         ?.click();
     });
 
     const price1Input = document.querySelector(
-      '[aria-label="Preço manual de Produto 1"]'
+      '[aria-label="Valor desejado de Produto 1"]'
     ) as HTMLInputElement;
     expect(price1Input.value).toBe("79.9");
 
@@ -1040,7 +1040,7 @@ describe("interface de precificacao por marketplace", () => {
 
     await act(async () => {
       Array.from(container.querySelectorAll("button"))
-        .find((button) => button.textContent?.includes("Por preço manual"))
+        .find((button) => button.textContent?.includes("Por valor desejado"))
         ?.click();
     });
 
@@ -1050,7 +1050,7 @@ describe("interface de precificacao por marketplace", () => {
     });
 
     expect(fetchMock).toHaveBeenCalledTimes(1);
-    expect(container.textContent).toContain("Nenhum preço manual válido informado.");
+    expect(container.textContent).toContain("Nenhum valor desejado válido informado.");
   });
 
   it("normaliza marketplace desconhecido para ML sem renderizar o painel Shopee", async () => {

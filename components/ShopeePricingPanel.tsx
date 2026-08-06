@@ -185,13 +185,13 @@ export function ShopeePricingPanel({
       }
       const parsed = parseBrazilianNumber(raw);
       if (parsed == null || parsed <= 0) {
-        setGenerationMessage(`Preço manual inválido para "${product.name}".`);
+        setGenerationMessage(`Valor desejado inválido para "${product.name}".`);
         return null;
       }
       payload[product.id] = parsed;
     }
     if (Object.keys(payload).length === 0) {
-      setGenerationMessage("Nenhum preço manual válido informado.");
+      setGenerationMessage("Nenhum valor desejado válido informado.");
       return null;
     }
     return payload;
@@ -302,7 +302,7 @@ export function ShopeePricingPanel({
           className="flex-1 rounded px-3 text-sm font-semibold"
           style={{ background: mode === "manual" ? "var(--ink)" : "transparent", color: mode === "manual" ? "var(--panel)" : "var(--muted)" }}
         >
-          Por preço manual
+          Por valor desejado
         </button>
       </div>
 
