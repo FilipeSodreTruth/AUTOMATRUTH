@@ -50,6 +50,7 @@ export function ProductSheetDataPanel({ product }: { product: ProductReview }) {
     gtin: product.gtin ?? "",
     brand: product.brand ?? "",
     price: product.price != null ? String(product.price) : "",
+    cost: product.cost != null ? String(product.cost) : "",
     stock: product.stock != null ? String(product.stock) : "",
     ncm: product.ncm ?? "",
     pesoLiquido,
@@ -107,6 +108,7 @@ export function ProductSheetDataPanel({ product }: { product: ProductReview }) {
             <Field label="Marca"><Input value={form.brand} onChange={(e) => set("brand", e.target.value)} /></Field>
             <Field label="NCM"><Input className="tabular-nums" value={form.ncm} onChange={(e) => set("ncm", e.target.value)} /></Field>
             <Field label="Preço (R$)"><Input className="tabular-nums" value={form.price} onChange={(e) => set("price", e.target.value)} placeholder="99,90" /></Field>
+            <Field label="Custo (R$)"><Input className="tabular-nums" value={form.cost} onChange={(e) => set("cost", e.target.value)} placeholder="59,90" /></Field>
             <Field label="Estoque"><Input className="tabular-nums" value={form.stock} onChange={(e) => set("stock", e.target.value)} /></Field>
             <Field label="Peso líquido (Kg)"><Input value={form.pesoLiquido} onChange={(e) => set("pesoLiquido", e.target.value)} /></Field>
             <Field label="Peso bruto (Kg)"><Input value={form.pesoBruto} onChange={(e) => set("pesoBruto", e.target.value)} /></Field>
@@ -135,6 +137,7 @@ export function ProductSheetDataPanel({ product }: { product: ProductReview }) {
     ["GTIN", product.gtin, true],
     ["Marca", product.brand],
     ["Preço", money(product.price)],
+    ["Custo", money(product.cost)],
     ["Estoque", product.stock],
     ["NCM", product.ncm, true],
     ["Peso líquido", pesoLiquido],
