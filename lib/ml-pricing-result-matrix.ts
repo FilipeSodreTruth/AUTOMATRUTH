@@ -5,6 +5,7 @@ import {
 } from "@/lib/ml-pricing-context";
 import {
   calculateMlPricingScenario,
+  calculateMlPricingScenarioForReceivable,
   evaluateMlPriceScenario,
   type CalculatedMlPricingScenario
 } from "@/lib/ml-pricing-scenarios";
@@ -101,6 +102,50 @@ export async function quoteMlPricingMatrix(
   const scenarios = await Promise.all(
     COMBINATIONS.map((combination) =>
       calculateMlPricingScenario({
+        ...scenarioInput,
+        ...combination,
+        pinnedShipping: recentShippingQuotes?.get(
+          pinnedShippingKey(combination.listingTypeId, combination.buyerFreeShipping)
+        )
+      })
+    )
+  );
+  return {
+    scenarios,
+    selected: selectPreferredScenario(scenarios, selectedListingTypeId, selectedBuyerFreeShipping)
+  };
+}
+
+export type MlReceivablePricingMatrixInput = {
+  categoryId: string;
+  initialPrice: number;
+  cost: number;
+  desiredNetReceivable: number;
+  taxPercent: number;
+  extraPercent: number;
+  extraFixedFee: number;
+  dimensions: MlPackageDimensions | null;
+  sellerReputation: UiSellerReputation;
+  selectedListingTypeId: "gold_special" | "gold_pro";
+  selectedBuyerFreeShipping: boolean;
+  recentShippingQuotes?: Map<string, CachedShippingQuote>;
+};
+
+export async function receivableMlPricingMatrix(
+  input: MlReceivablePricingMatrixInput
+): Promise<{
+  scenarios: CalculatedMlPricingScenario[];
+  selected: CalculatedMlPricingScenario | null;
+}> {
+  const {
+    selectedListingTypeId,
+    selectedBuyerFreeShipping,
+    recentShippingQuotes,
+    ...scenarioInput
+  } = input;
+  const scenarios = await Promise.all(
+    COMBINATIONS.map((combination) =>
+      calculateMlPricingScenarioForReceivable({
         ...scenarioInput,
         ...combination,
         pinnedShipping: recentShippingQuotes?.get(
