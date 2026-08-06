@@ -155,6 +155,135 @@ export function findMinimumTikTokPrice(input: TikTokTargetInput): TikTokScenario
   );
 }
 
+export type TikTokReceivableTargetInput = Omit<TikTokScenarioInput, "priceCents"> & {
+  desiredNetReceivableCents: number;
+  minimumPriceCents?: number;
+};
+
+// Folga de seguranca (centavos) somada aos dois lados da janela de busca -
+// protege contra erro de arredondamento combinado entre multiplos termos
+// arredondados separadamente. So custa mais algumas iteracoes de
+// scanForCandidateReceivable por chamada - calculo puro em memoria, sem
+// rede. O scan sempre confirma com evaluateTikTokPrice (calculo exato),
+// entao a folga nunca compromete a correcao, so a robustez da janela.
+const RECEIVABLE_SEARCH_SAFETY_MARGIN_CENTS = 5;
+
+// Preco minimo tal que netReceivableCents >= desiredNetReceivableCents.
+// Recebivel e funcao LINEAR do preco dentro de uma faixa (diferente de
+// margem, que envolve razao lucro/preco) - mais simples de inverter, mas
+// ainda precisa da mesma tecnica de janela com cota de erro de
+// arredondamento que findMinimumTikTokPrice usa (nunca assume
+// monotonicidade direta - ver comentario de SHIPPING_CAP_ENGAGE_CENTS).
+export function findTikTokPriceForReceivable(
+  input: TikTokReceivableTargetInput
+): TikTokScenario {
+  validateReceivableTargetInput(input);
+
+  const minimumPriceCents = Math.max(input.minimumPriceCents ?? 1, 1);
+  for (const band of SEARCH_BANDS) {
+    const low = Math.max(band.minimum, minimumPriceCents);
+    const high = band.maximum;
+    if (low > high) continue;
+
+    const candidate = findCandidateInBandForReceivable(input, low, high);
+    if (candidate) return candidate;
+  }
+
+  throw new RangeError(
+    `Valor liquido desejado de ${input.desiredNetReceivableCents} centavos ` +
+    `inalcancavel ate ${MAX_MARKETPLACE_PRICE_CENTS} centavos`
+  );
+}
+
+function findCandidateInBandForReceivable(
+  input: TikTokReceivableTargetInput,
+  bandLow: number,
+  bandHigh: number
+): TikTokScenario | null {
+  const rates = proportionalRatesAt(input, bandLow);
+  const roundingTerms = rates.filter((rate) => rate !== 0).length;
+  const totalRateBps = rates.reduce((sum, rate) => sum + rate, 0);
+  const constantCentsWithoutCost = constantDeductionsAt(input, bandLow) - input.costCents;
+  const denominator = BASIS_POINTS_SCALE - totalRateBps;
+
+  // Taxas somadas consomem 100% ou mais do preco nesta faixa - nenhum preco
+  // aqui atinge um recebivel positivo.
+  if (denominator <= 0) return null;
+
+  const numeratorBase = 2 * BASIS_POINTS_SCALE *
+    (input.desiredNetReceivableCents + constantCentsWithoutCost);
+  const roundingSpread = BASIS_POINTS_SCALE * roundingTerms;
+  const doubleDenominator = 2 * denominator;
+
+  const rawStart = Math.ceil((numeratorBase - roundingSpread) / doubleDenominator);
+  const rawSufficient = Math.ceil((numeratorBase + roundingSpread) / doubleDenominator);
+
+  const scanStart = Math.max(bandLow, rawStart - RECEIVABLE_SEARCH_SAFETY_MARGIN_CENTS);
+  // Usa scanStart (ja com o piso de bandLow/minimumPriceCents aplicado), nao
+  // rawStart cru - senao, quando minimumPriceCents empurra o piso pra acima
+  // da janela natural (o alvo ja e alcancado antes do piso), scanEnd cai
+  // abaixo de scanStart e a busca erra "nao encontrado" num caso onde a
+  // resposta certa e trivialmente bandLow. Mesmo padrao que
+  // findMinimumTikTokPrice ja usa (`Math.max(scanStart, sufficientPrice)`).
+  const scanEnd = Math.min(
+    bandHigh,
+    Math.max(scanStart, rawSufficient) + RECEIVABLE_SEARCH_SAFETY_MARGIN_CENTS
+  );
+  if (scanStart > scanEnd) return null;
+
+  return scanForCandidateReceivable(input, scanStart, scanEnd);
+}
+
+function scanForCandidateReceivable(
+  input: TikTokReceivableTargetInput,
+  scanStart: number,
+  scanEnd: number
+): TikTokScenario | null {
+  for (let priceCents = scanStart; priceCents <= scanEnd; priceCents++) {
+    const scenario = evaluateReceivableAt(input, priceCents);
+    if (meetsReceivableTarget(scenario, input)) return scenario;
+  }
+  return null;
+}
+
+function evaluateReceivableAt(
+  input: TikTokReceivableTargetInput,
+  priceCents: number
+): TikTokScenario {
+  return evaluateTikTokPrice({
+    priceCents,
+    costCents: input.costCents,
+    taxBps: input.taxBps,
+    extraPercentBps: input.extraPercentBps,
+    extraFixedCents: input.extraFixedCents
+  });
+}
+
+function meetsReceivableTarget(
+  scenario: TikTokScenario,
+  input: TikTokReceivableTargetInput
+): boolean {
+  return scenario.netReceivableCents >= input.desiredNetReceivableCents;
+}
+
+function validateReceivableTargetInput(input: TikTokReceivableTargetInput): void {
+  validateScenarioInput({ ...input, priceCents: 1 });
+  if (
+    !Number.isSafeInteger(input.desiredNetReceivableCents) ||
+    input.desiredNetReceivableCents <= 0
+  ) {
+    throw new RangeError("desiredNetReceivableCents deve ser um inteiro positivo");
+  }
+  if (input.minimumPriceCents !== undefined) {
+    assertPositivePrice(input.minimumPriceCents);
+    if (input.minimumPriceCents > MAX_MARKETPLACE_PRICE_CENTS) {
+      throw new RangeError(
+        `minimumPriceCents não pode exceder ${MAX_MARKETPLACE_PRICE_CENTS}`
+      );
+    }
+  }
+}
+
 // Dentro de uma faixa, todas as taxas proporcionais (comissao, imposto,
 // encargo extra, frete) tem bps CONSTANTE - so assim a janela de busca
 // abaixo (por cota de erro de arredondamento, o mesmo metodo que
@@ -162,7 +291,10 @@ export function findMinimumTikTokPrice(input: TikTokTargetInput): TikTokScenario
 // Cruzar o limite de comissao ou o teto da taxa de envio muda as taxas,
 // por isso cada faixa e resolvida separadamente, da mais barata pra mais
 // cara.
-function proportionalRatesAt(input: TikTokTargetInput, priceCents: number): number[] {
+function proportionalRatesAt(
+  input: Omit<TikTokScenarioInput, "priceCents">,
+  priceCents: number
+): number[] {
   const percentBps = priceCents < COMMISSION_THRESHOLD_CENTS
     ? LOW_PRICE_PERCENT_BPS
     : HIGH_PRICE_PERCENT_BPS;
@@ -177,7 +309,10 @@ function proportionalRatesAt(input: TikTokTargetInput, priceCents: number): numb
   ];
 }
 
-function constantDeductionsAt(input: TikTokTargetInput, priceCents: number): number {
+function constantDeductionsAt(
+  input: Omit<TikTokScenarioInput, "priceCents">,
+  priceCents: number
+): number {
   const fixedFeeCents = priceCents < COMMISSION_THRESHOLD_CENTS
     ? LOW_PRICE_FIXED_FEE_CENTS
     : HIGH_PRICE_FIXED_FEE_CENTS;

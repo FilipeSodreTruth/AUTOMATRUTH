@@ -4,7 +4,8 @@ import {
   TIKTOK_POLICY_VERSION,
   calculateTikTokFees,
   evaluateTikTokPrice,
-  findMinimumTikTokPrice
+  findMinimumTikTokPrice,
+  findTikTokPriceForReceivable
 } from "@/lib/tiktok-pricing";
 
 describe("comissao TikTok Shop 2026", () => {
@@ -134,6 +135,89 @@ describe("findMinimumTikTokPrice - varredura de regressao contra forca bruta", (
         const found = findMinimumTikTokPrice({ costCents, desiredMarginBps });
         expect(found.priceCents).toBe(bruteForce);
       }
+    }
+  });
+});
+
+describe("findTikTokPriceForReceivable", () => {
+  it("resolve o menor preco cujo recebivel liquido atinge o alvo (faixa baixa, <R$50)", () => {
+    const scenario = findTikTokPriceForReceivable({
+      costCents: 0,
+      desiredNetReceivableCents: 2_000
+    });
+
+    expect(scenario.netReceivableCents).toBeGreaterThanOrEqual(2_000);
+    // Minimalidade: um centavo a menos de preco NAO deveria atingir o alvo -
+    // trava que a busca acha o MENOR preco, nao so um preco qualquer que serve.
+    const oneCentLess = evaluateTikTokPrice({
+      priceCents: scenario.priceCents - 1,
+      costCents: 0
+    });
+    expect(oneCentLess.netReceivableCents).toBeLessThan(2_000);
+  });
+
+  it("resolve na faixa alta (>=R$50, comissao 6%+R$6) e bate com o motor puro", () => {
+    const scenario = findTikTokPriceForReceivable({
+      costCents: 0,
+      desiredNetReceivableCents: 8_000
+    });
+
+    const reevaluated = evaluateTikTokPrice({
+      priceCents: scenario.priceCents,
+      costCents: 0
+    });
+    expect(reevaluated.netReceivableCents).toBe(scenario.netReceivableCents);
+    expect(scenario.netReceivableCents).toBeGreaterThanOrEqual(8_000);
+    const oneCentLess = evaluateTikTokPrice({
+      priceCents: scenario.priceCents - 1,
+      costCents: 0
+    });
+    expect(oneCentLess.netReceivableCents).toBeLessThan(8_000);
+  });
+
+  it("considera imposto e taxa extra no calculo do recebivel", () => {
+    const scenario = findTikTokPriceForReceivable({
+      costCents: 0,
+      desiredNetReceivableCents: 5_000,
+      taxBps: 600,
+      extraPercentBps: 200,
+      extraFixedCents: 100
+    });
+
+    expect(scenario.netReceivableCents).toBeGreaterThanOrEqual(5_000);
+    const oneCentLess = evaluateTikTokPrice({
+      priceCents: scenario.priceCents - 1,
+      costCents: 0,
+      taxBps: 600,
+      extraPercentBps: 200,
+      extraFixedCents: 100
+    });
+    expect(oneCentLess.netReceivableCents).toBeLessThan(5_000);
+  });
+
+  it("respeita minimumPriceCents quando informado", () => {
+    const scenario = findTikTokPriceForReceivable({
+      costCents: 0,
+      desiredNetReceivableCents: 500,
+      minimumPriceCents: 3_000
+    });
+
+    expect(scenario.priceCents).toBeGreaterThanOrEqual(3_000);
+  });
+
+  it("varre varios alvos representativos nas 3 faixas e sempre confirma minimalidade", () => {
+    const targets = [500, 1_500, 4_000, 4_900, 5_000, 6_000, 50_000, 83_000, 84_000, 100_000];
+    for (const target of targets) {
+      const scenario = findTikTokPriceForReceivable({
+        costCents: 0,
+        desiredNetReceivableCents: target
+      });
+      expect(scenario.netReceivableCents).toBeGreaterThanOrEqual(target);
+      const oneCentLess = evaluateTikTokPrice({
+        priceCents: scenario.priceCents - 1,
+        costCents: 0
+      });
+      expect(oneCentLess.netReceivableCents).toBeLessThan(target);
     }
   });
 });
