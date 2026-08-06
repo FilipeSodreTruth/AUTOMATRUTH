@@ -670,7 +670,7 @@ describe("interface de precificacao por marketplace", () => {
     });
 
     expect(container.textContent).toContain(
-      "Preços gerados: 2. Sem custo (pulados): 1. Falhas: 0."
+      "Preços gerados: 2. Pulados: 1. Falhas: 0."
     );
     expect(container.textContent).not.toContain("produtos processados");
     expect(routerRefresh).toHaveBeenCalled();

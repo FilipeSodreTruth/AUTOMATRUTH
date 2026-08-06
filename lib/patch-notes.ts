@@ -9,6 +9,12 @@ export type PatchNote = {
 export const PATCH_NOTES: PatchNote[] = [
   {
     date: "2026-08-05",
+    title: "Preço manual sem custo cadastrado",
+    description:
+      "No modo preço manual (Mercado Livre, TikTok Shop e Shopee), agora dá pra gerar o preço mesmo sem custo cadastrado no produto. A tabela de preço manual também ganhou uma coluna \"Custo\" editável direto na grade, com salvamento automático."
+  },
+  {
+    date: "2026-08-05",
     title: "Robô de layout Nuvemshop",
     description:
       "Nova tela (\"Robô de layout (Nuvemshop)\" na barra lateral) com o passo a passo pra instalar o agente que ajusta CSS/JS/HTML das lojas Nuvemshop dos clientes, incluindo o comando pronto pra copiar no Mac e no Windows."

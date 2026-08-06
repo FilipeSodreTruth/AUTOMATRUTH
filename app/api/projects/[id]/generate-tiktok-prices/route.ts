@@ -163,7 +163,7 @@ function calculateProduct(
       extraPercent: normalizedExtraPercent,
       desiredMarginPercent: body.mode === "manual" ? null : basisPointsToPercent(percentToBasisPoints(body.marginPercent, "marginPercent")),
       rawInput: JSON.stringify({
-        cost: normalizedCost,
+        cost: cost != null ? normalizedCost : null,
         currentPrice,
         mode: body.mode,
         taxPercent: normalizedTaxPercent,

@@ -76,7 +76,7 @@ export function MlPricingPanel({
         pollRef.current = null;
       }
       setMessage(
-        `Preços gerados: ${data.okRows}. Sem custo (pulados): ${data.skippedRows}. Falhas: ${data.errorRows}.`
+        `Preços gerados: ${data.okRows}. Pulados: ${data.skippedRows}. Falhas: ${data.errorRows}.`
       );
       setProgress(null);
       setLoading(false);
