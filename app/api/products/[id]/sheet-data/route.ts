@@ -52,8 +52,29 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
   if (has("grupo")) sheet.Grupo = str(body.grupo);
   if (has("descricaoCliente")) sheet.DescricaoCliente = str(body.descricaoCliente);
 
+  // Custo e o unico campo desta rota que precisa invalidar aprovacoes de
+  // preco aprovadas - foram calculadas com o custo antigo. Os demais campos
+  // (nome, preco de venda, peso, etc.) nao afetam a conta de margem/recebivel
+  // e continuam sem esse efeito colateral.
+  let costChanged = false;
+  if (has("cost")) {
+    const newCost = parseBrazilianNumber(body.cost);
+    costChanged = product.cost !== newCost;
+    data.cost = newCost;
+    sheet.Custo = newCost;
+  }
+
   data.rawSpreadsheetData = toJsonString(sheet);
-  await prisma.productReview.update({ where: { id }, data });
+
+  await prisma.$transaction(async (database) => {
+    await database.productReview.update({ where: { id }, data });
+    if (costChanged) {
+      await database.marketplacePriceApproval.updateMany({
+        where: { productReviewId: id, status: "approved" },
+        data: { status: "stale", invalidatedAt: new Date() }
+      });
+    }
+  });
 
   return NextResponse.json({ ok: true });
 }
