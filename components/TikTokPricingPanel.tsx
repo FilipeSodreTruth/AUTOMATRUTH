@@ -174,11 +174,12 @@ export function TikTokPricingPanel({
           {generationLoading ? "Gerando..." : "Gerar precificação TikTok Shop"}
         </Button>
       </div>
-      {mode === "manual" && (
+      {(mode === "manual" || mode === "margin") && (
         <ManualPriceGrid
           products={manualPricingProducts}
           prices={manualPrices}
           onChange={(productId, value) => setManualPrices((current) => ({ ...current, [productId]: value }))}
+          showDesiredPrice={mode === "manual"}
         />
       )}
       {generationMessage && (
