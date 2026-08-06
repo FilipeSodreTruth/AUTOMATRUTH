@@ -9,6 +9,7 @@ vi.mock("@/lib/ml-official-pricing-quote", () => ({
 
 import {
   calculateMlPricingScenario,
+  calculateMlPricingScenarioForReceivable,
   evaluateMlPriceScenario,
   evaluateMlPriceScenarios
 } from "@/lib/ml-pricing-scenarios";
@@ -514,5 +515,103 @@ describe("motor financeiro com cotacao oficial", () => {
     expect(scenario.quoteConfidence).toBe("unavailable");
     expect(scenario.suggestedPrice).toBeNull();
     expect(scenario.missingContext).toContain("iterações");
+  });
+
+  it("resolve o preco minimo que atinge o valor liquido desejado (convergencia)", async () => {
+    quoteOfficialMlScenario.mockImplementation(
+      async (input: { price: number; listingTypeId: string; buyerFreeShipping: boolean }) =>
+        quote({
+          listingTypeId: input.listingTypeId,
+          buyerFreeShipping: input.buyerFreeShipping,
+          saleFeeAmount: Number((input.price * 0.1).toFixed(2)),
+          shippingCostAmount: 10
+        })
+    );
+
+    const scenario = await calculateMlPricingScenarioForReceivable({
+      ...base({
+        taxPercent: 0,
+        extraPercent: 0,
+        extraFixedFee: 0,
+        buyerFreeShipping: true
+      }),
+      initialPrice: 200,
+      desiredNetReceivable: 134
+    } as never);
+
+    expect(scenario).toMatchObject({
+      quoteConfidence: "official",
+      suggestedPrice: 160,
+      netReceivable: 134
+    });
+    expect(quoteOfficialMlScenario.mock.calls.length).toBeGreaterThan(1);
+  });
+
+  it("nao inventa recebivel menor que o alvo por causa de arredondamento (protege o piso)", async () => {
+    quoteOfficialMlScenario.mockResolvedValue(
+      quote({ saleFeeAmount: 1.67, shippingCostAmount: 0 })
+    );
+
+    const scenario = await calculateMlPricingScenarioForReceivable({
+      ...base({
+        taxPercent: 0,
+        extraPercent: 0,
+        extraFixedFee: 0
+      }),
+      initialPrice: 14.51,
+      desiredNetReceivable: 12.84
+    } as never);
+
+    expect(scenario.suggestedPrice).not.toBeNull();
+    expect(scenario.netReceivable).toBeGreaterThanOrEqual(12.84);
+  });
+
+  it("detecta ciclo de preco e para sem expor um recebivel falso", async () => {
+    // Mesmo degrau de frete em R$200 usado no teste equivalente de margem -
+    // faz o preco alternar pra sempre entre R$120 e R$220.
+    quoteOfficialMlScenario.mockImplementation(
+      async (input: { price: number }) =>
+        quote({
+          saleFeeAmount: 20,
+          shippingCostAmount: input.price >= 200 ? 0 : 100
+        })
+    );
+
+    const scenario = await calculateMlPricingScenarioForReceivable({
+      ...base({
+        taxPercent: 0,
+        extraPercent: 0,
+        extraFixedFee: 0
+      }),
+      initialPrice: 200,
+      // Precisa ser 100 (nao 500) pra reproduzir o mesmo ciclo R$120/R$220
+      // do teste equivalente de margem: nextPrice = desiredNetReceivable +
+      // saleFee(20) + shippingCost(0 ou 100) - com 500 o preco nunca
+      // desce abaixo do degrau de R$200 e converge normalmente.
+      desiredNetReceivable: 100
+    } as never);
+
+    expect(scenario).toMatchObject({
+      quoteConfidence: "unavailable",
+      suggestedPrice: null,
+      netReceivable: null
+    });
+    expect(scenario.missingContext).toContain("ciclo de preco");
+  });
+
+  it("nao cota nem resolve recebivel para uma categoria em branco", async () => {
+    const scenario = await calculateMlPricingScenarioForReceivable({
+      ...base({ categoryId: " " }),
+      initialPrice: 200,
+      desiredNetReceivable: 100
+    } as never);
+
+    expect(quoteOfficialMlScenario).not.toHaveBeenCalled();
+    expect(scenario).toMatchObject({
+      quoteConfidence: "unavailable",
+      suggestedPrice: null,
+      netReceivable: null
+    });
+    expect(scenario.missingContext).toContain("categoria");
   });
 });

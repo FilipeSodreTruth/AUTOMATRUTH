@@ -26,9 +26,19 @@ export type MlPriceEvaluationInput = {
   pinnedShipping?: CachedShippingQuote | null;
 };
 
-export type MlSuggestedPriceInput = Omit<MlPriceEvaluationInput, "price"> & {
+// Nucleo compartilhado por calculateMlPricingScenario (alvo: margem) e
+// calculateMlPricingScenarioForReceivable (alvo: valor liquido) - ambos
+// cotam o MESMO preco na mesma API oficial, so o criterio de parada muda.
+type MlConvergenceInput = Omit<MlPriceEvaluationInput, "price">;
+
+export type MlSuggestedPriceInput = MlConvergenceInput & {
   initialPrice: number;
   desiredMarginPercent: number;
+};
+
+export type MlReceivableTargetInput = MlConvergenceInput & {
+  initialPrice: number;
+  desiredNetReceivable: number;
 };
 
 export type CalculatedMlPricingScenario = OfficialMlScenarioQuote & {
@@ -85,7 +95,59 @@ const MAX_CONVERGENCE_ITERATIONS = 24;
 export async function calculateMlPricingScenario(
   input: MlSuggestedPriceInput
 ): Promise<CalculatedMlPricingScenario> {
-  let price = roundMoney(Math.max(input.initialPrice, 0.01));
+  return convergeMlPricingScenario(
+    input,
+    input.initialPrice,
+    (price, quote, evaluated) =>
+      input.cost +
+      quote.saleFeeAmount! +
+      quote.shippingCostAmount! +
+      evaluated.taxAmount! +
+      evaluated.extraFeeAmount! +
+      price * input.desiredMarginPercent / 100,
+    (evaluated) => meetsDesiredMargin(evaluated, input.desiredMarginPercent),
+    (repeatedPrice) =>
+      `ciclo de preco detectado (R$ ${repeatedPrice.toFixed(2)} se repete) - ` +
+      "a margem desejada nao converge para este produto"
+  );
+}
+
+// Preco minimo tal que netReceivable >= desiredNetReceivable (o valor
+// liquido nunca fica menor que o digitado, so possivelmente um pouco maior
+// por causa de arredondamento em centavos - mesmo principio de protecao de
+// piso usado pra margem). Custo NAO participa desta formula - o valor
+// desejado e o proprio alvo, nao depende de margem sobre custo.
+export async function calculateMlPricingScenarioForReceivable(
+  input: MlReceivableTargetInput
+): Promise<CalculatedMlPricingScenario> {
+  return convergeMlPricingScenario(
+    input,
+    input.initialPrice,
+    (price, quote, evaluated) =>
+      input.desiredNetReceivable +
+      quote.saleFeeAmount! +
+      quote.shippingCostAmount! +
+      evaluated.taxAmount! +
+      evaluated.extraFeeAmount!,
+    (evaluated) => meetsDesiredReceivable(evaluated, input.desiredNetReceivable),
+    (repeatedPrice) =>
+      `ciclo de preco detectado (R$ ${repeatedPrice.toFixed(2)} se repete) - ` +
+      "o valor liquido desejado nao converge para este produto"
+  );
+}
+
+async function convergeMlPricingScenario(
+  input: MlConvergenceInput,
+  initialPrice: number,
+  computeNextPrice: (
+    price: number,
+    quote: OfficialMlScenarioQuote,
+    evaluated: CalculatedMlPricingScenario
+  ) => number,
+  meetsTarget: (evaluated: CalculatedMlPricingScenario) => boolean,
+  cycleDiagnostic: (repeatedPrice: number) => string
+): Promise<CalculatedMlPricingScenario> {
+  let price = roundMoney(Math.max(initialPrice, 0.01));
 
   const missingContext = missingInputContext(input);
   if (missingContext) {
@@ -93,7 +155,7 @@ export async function calculateMlPricingScenario(
   }
 
   let latest: OfficialMlScenarioQuote | null = null;
-  let checkingRoundedMarginFloor = false;
+  let checkingRoundedFloor = false;
   // So rastreia ciclo na fase de busca do ponto fixo - a fase de subida por
   // centavo so soma, nunca repete um preco, entao nao pode ciclar.
   const seenPriceCents = new Map<number, number>();
@@ -114,39 +176,28 @@ export async function calculateMlPricingScenario(
       return evaluated;
     }
 
-    if (checkingRoundedMarginFloor) {
-      if (meetsDesiredMargin(evaluated, input.desiredMarginPercent)) {
+    if (checkingRoundedFloor) {
+      if (meetsTarget(evaluated)) {
         return evaluated;
       }
       price = roundMoney(price + 0.01);
       continue;
     }
 
-    const nextPrice = roundMoney(
-      input.cost +
-        latest.saleFeeAmount! +
-        latest.shippingCostAmount! +
-        evaluated.taxAmount! +
-        evaluated.extraFeeAmount! +
-        price * input.desiredMarginPercent / 100
-    );
+    const nextPrice = roundMoney(computeNextPrice(price, latest, evaluated));
 
     if (toCents(nextPrice) === toCents(price)) {
-      if (meetsDesiredMargin(evaluated, input.desiredMarginPercent)) {
+      if (meetsTarget(evaluated)) {
         return evaluated;
       }
-      checkingRoundedMarginFloor = true;
+      checkingRoundedFloor = true;
       price = roundMoney(price + 0.01);
       continue;
     }
 
     const nextPriceCents = toCents(nextPrice);
     if (seenPriceCents.has(nextPriceCents)) {
-      return unavailableFromQuote(
-        latest,
-        `ciclo de preco detectado (R$ ${nextPrice.toFixed(2)} se repete) - ` +
-          "a margem desejada nao converge para este produto"
-      );
+      return unavailableFromQuote(latest, cycleDiagnostic(nextPrice));
     }
     seenPriceCents.set(toCents(price), iteration);
     price = Math.max(nextPrice, 0.01);
@@ -289,6 +340,13 @@ function meetsDesiredMargin(
     toCents(scenario.netProfit!) * 100 >=
     toCents(scenario.suggestedPrice!) * desiredMarginPercent
   );
+}
+
+function meetsDesiredReceivable(
+  scenario: Pick<CalculatedMlPricingScenario, "netReceivable">,
+  desiredNetReceivable: number
+) {
+  return toCents(scenario.netReceivable!) >= toCents(desiredNetReceivable);
 }
 
 function roundMoney(value: number) {
