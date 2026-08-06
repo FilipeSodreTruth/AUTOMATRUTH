@@ -6,8 +6,8 @@ import { resolveMlPricingCategory } from "@/lib/ml-pricing-category";
 import { readMlPackageDimensions } from "@/lib/ml-package-dimensions";
 import { parseUiSellerReputation } from "@/lib/ml-pricing-context";
 import {
-  evaluateMlPricingMatrix,
   quoteMlPricingMatrix,
+  receivableMlPricingMatrix,
   toMlPricingScenarioPersistence
 } from "@/lib/ml-pricing-result-matrix";
 import { parseManualPrices } from "@/lib/manual-pricing";
@@ -275,9 +275,15 @@ async function processRun(
             ? await findRecentShippingQuotes(product.id, dimensions)
             : undefined;
           const matrix = mode === "manual"
-            ? await evaluateMlPricingMatrix({
+            ? await receivableMlPricingMatrix({
                 categoryId: result.categoryId ?? "",
-                price: manualPrice!,
+                // No modo manual, o valor digitado (manualPrice) agora
+                // significa "quanto o vendedor quer receber liquido" - o
+                // preco de venda e RESOLVIDO a partir dele, nao usado
+                // diretamente. initialPrice e so o palpite inicial do loop
+                // de convergencia (nao precisa ser exato).
+                initialPrice: manualPrice!,
+                desiredNetReceivable: manualPrice!,
                 cost: cost ?? 0,
                 taxPercent,
                 extraPercent,

@@ -40,11 +40,16 @@ vi.mock("@/lib/pricing-engine", () => ({ calculatePricingForRow }));
 const { resolveMlPricingCategory } = vi.hoisted(() => ({ resolveMlPricingCategory: vi.fn() }));
 vi.mock("@/lib/ml-pricing-category", () => ({ resolveMlPricingCategory }));
 
-const { calculateMlPricingScenario, evaluateMlPriceScenario } = vi.hoisted(() => ({
+const { calculateMlPricingScenario, calculateMlPricingScenarioForReceivable, evaluateMlPriceScenario } = vi.hoisted(() => ({
   calculateMlPricingScenario: vi.fn(),
+  calculateMlPricingScenarioForReceivable: vi.fn(),
   evaluateMlPriceScenario: vi.fn()
 }));
-vi.mock("@/lib/ml-pricing-scenarios", () => ({ calculateMlPricingScenario, evaluateMlPriceScenario }));
+vi.mock("@/lib/ml-pricing-scenarios", () => ({
+  calculateMlPricingScenario,
+  calculateMlPricingScenarioForReceivable,
+  evaluateMlPriceScenario
+}));
 
 const { getMlConnectionStatus, meliFetch, meliFetchCached } = vi.hoisted(() => ({
   getMlConnectionStatus: vi.fn(),
@@ -189,6 +194,38 @@ beforeEach(() => {
     extraFeeAmount: 0,
     netReceivable: input.price - 20 - 7,
     netProfit: input.price - 20 - 7 - 50,
+    netMarginPercent: 15
+  }));
+  calculateMlPricingScenarioForReceivable.mockReset();
+  calculateMlPricingScenarioForReceivable.mockImplementation(async (input: {
+    listingTypeId: "gold_special" | "gold_pro";
+    buyerFreeShipping: boolean;
+    desiredNetReceivable: number;
+  }) => ({
+    listingTypeId: input.listingTypeId,
+    // Preco resolvido cobre o valor desejado + taxa (20) + frete pago (7) -
+    // mesmos numeros de taxa/frete ja usados no mock de evaluateMlPriceScenario
+    // acima, so aplicados na direcao inversa (resolver preco, nao avaliar).
+    suggestedPrice: input.desiredNetReceivable + 20 + 7,
+    saleFeeAmount: input.listingTypeId === "gold_special" ? 14 : 20,
+    percentageFee: input.listingTypeId === "gold_special" ? 12 : 16,
+    fixedFeeAmount: 5,
+    shippingCostAmount: input.buyerFreeShipping ? 15 : 7,
+    buyerFreeShipping: input.buyerFreeShipping,
+    mandatoryFreeShipping: false,
+    billableWeightG: 500,
+    shippingDiscountRate: input.buyerFreeShipping ? 50 : 0,
+    shippingDiscountType: input.buyerFreeShipping ? "optional" : "none",
+    shippingPromotedAmount: input.buyerFreeShipping ? 15 : null,
+    quoteSource: "official_api",
+    quotedAt: "2026-07-26T12:00:00.000Z",
+    quoteMetadata: JSON.stringify({ source: "official" }),
+    quoteConfidence: "official",
+    missingContext: null,
+    taxAmount: 0,
+    extraFeeAmount: 0,
+    netReceivable: input.desiredNetReceivable,
+    netProfit: input.desiredNetReceivable - 50,
     netMarginPercent: 15
   }));
   getActiveCompetitorSelections.mockReset();
@@ -854,7 +891,7 @@ describe("POST /api/projects/[id]/generate-ml-prices", () => {
     expect(pricingRunCreate).not.toHaveBeenCalled();
   });
 
-  it("modo manual usa o preco informado em vez de resolver pela margem", async () => {
+  it("modo manual: valor informado e recebivel desejado - preco resolvido cobre taxas por cima, nao usa o valor como preco final", async () => {
     vi.mocked(getSessionUser).mockResolvedValue(usuario as any);
     findUnique.mockResolvedValue(projeto);
     findMany.mockResolvedValue([produto]);
@@ -871,12 +908,13 @@ describe("POST /api/projects/[id]/generate-ml-prices", () => {
     expect(res.status).toBe(200);
     await waitForRunCompletion();
 
-    expect(evaluateMlPriceScenario).toHaveBeenCalledWith(
-      expect.objectContaining({ price: 79.9 })
+    expect(calculateMlPricingScenarioForReceivable).toHaveBeenCalledWith(
+      expect.objectContaining({ desiredNetReceivable: 79.9 })
     );
+    expect(evaluateMlPriceScenario).not.toHaveBeenCalled();
     expect(calculateMlPricingScenario).not.toHaveBeenCalled();
     expect(pricingProductResultCreate).toHaveBeenCalledWith(expect.objectContaining({
-      data: expect.objectContaining({ suggestedPrice: 79.9, desiredMarginPercent: null })
+      data: expect.objectContaining({ suggestedPrice: 106.9, desiredMarginPercent: null })
     }));
   });
 
