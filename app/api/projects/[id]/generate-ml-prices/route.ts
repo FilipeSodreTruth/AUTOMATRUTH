@@ -185,7 +185,7 @@ async function processRun(
               productName: product.originalName,
               cost,
               currentPrice: product.price,
-              error: "Sem custo valido. Defina o custo do produto no Bling antes de gerar o preco.",
+              error: "Sem custo valido. Defina o custo na grade acima, na tela do produto ou no Bling.",
               status: "error"
             }
           });

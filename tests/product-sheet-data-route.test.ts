@@ -136,4 +136,30 @@ describe("POST /api/products/[id]/sheet-data - campo cost", () => {
     const [call] = productReviewUpdate.mock.calls;
     expect(call[0].data).not.toHaveProperty("cost");
   });
+
+  it("cost vazio explicito com alias 'custo' minusculo em rawSpreadsheetData -> apaga Custo e o alias, nao grava null", async () => {
+    const productWithAliasCost = {
+      id: "review-1",
+      projectId: "project-1",
+      originalName: "Produto teste",
+      cost: null,
+      rawSpreadsheetData: JSON.stringify({ custo: 45.79, Outro: "valor" })
+    };
+    productReviewFindUnique.mockResolvedValue(productWithAliasCost);
+
+    const response = await POST(request({ cost: "" }), {
+      params: Promise.resolve({ id: "review-1" })
+    });
+    const payload = await response.json();
+
+    expect(response.status).toBe(200);
+    expect(payload).toEqual({ ok: true });
+    expect(productReviewUpdate).toHaveBeenCalledWith({
+      where: { id: "review-1" },
+      data: expect.objectContaining({
+        cost: null,
+        rawSpreadsheetData: JSON.stringify({ Outro: "valor" })
+      })
+    });
+  });
 });

@@ -221,15 +221,13 @@ export function MlPricingPanel({
           <Download size={16} /> Baixar planilha com Preço ML
         </a>
       </div>
-      {(mode === "manual" || mode === "margin") && (
-        <ManualPriceGrid
-          products={manualPricingProducts}
-          prices={manualPrices}
-          focusedProductId={focusedProductId}
-          onChange={(productId, value) => setManualPrices((current) => ({ ...current, [productId]: value }))}
-          showDesiredPrice={mode === "manual"}
-        />
-      )}
+      <ManualPriceGrid
+        products={manualPricingProducts}
+        prices={manualPrices}
+        focusedProductId={focusedProductId}
+        onChange={(productId, value) => setManualPrices((current) => ({ ...current, [productId]: value }))}
+        showDesiredPrice={mode === "manual"}
+      />
       {progress && (
         <div className="mt-3" role="status">
           <p className="text-sm font-medium tabular-nums" style={{ color: "var(--ink)" }}>

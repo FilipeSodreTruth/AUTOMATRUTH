@@ -362,14 +362,12 @@ export function ShopeePricingPanel({
           {generationLoading ? "Gerando..." : "Gerar precificação Shopee"}
         </Button>
       </div>
-      {(mode === "manual" || mode === "margin") && (
-        <ManualPriceGrid
-          products={manualPricingProducts}
-          prices={manualPrices}
-          onChange={(productId, value) => setManualPrices((current) => ({ ...current, [productId]: value }))}
-          showDesiredPrice={mode === "manual"}
-        />
-      )}
+      <ManualPriceGrid
+        products={manualPricingProducts}
+        prices={manualPrices}
+        onChange={(productId, value) => setManualPrices((current) => ({ ...current, [productId]: value }))}
+        showDesiredPrice={mode === "manual"}
+      />
       {configMessage && (
         <p
           className="mt-3 text-sm font-medium"

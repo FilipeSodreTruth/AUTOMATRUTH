@@ -9,6 +9,12 @@ export type PatchNote = {
 export const PATCH_NOTES: PatchNote[] = [
   {
     date: "2026-08-06",
+    title: "Custo editável direto no produto",
+    description:
+      "A tela de revisão do produto ganhou um campo \"Custo (R$)\" editável junto com os demais dados da planilha. E ao gerar preço por margem (Mercado Livre, TikTok Shop e Shopee), agora aparece a mesma grade de custo por produto que já existia no modo valor desejado, antes de gerar."
+  },
+  {
+    date: "2026-08-06",
     title: "Preço manual agora é \"valor desejado (líquido)\"",
     description:
       "No Mercado Livre, TikTok Shop e Shopee, o campo de preço manual mudou de sentido: agora você digita quanto quer RECEBER líquido por venda, e o sistema calcula o preço de venda que cobre taxas, imposto e frete por cima. A tela de planilha avulsa (/precificacao) também ganhou um novo modo \"Por valor desejado\", alternável com o modo \"Por margem\" que já existia."

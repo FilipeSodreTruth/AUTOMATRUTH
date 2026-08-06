@@ -61,7 +61,18 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
     const newCost = parseBrazilianNumber(body.cost);
     costChanged = product.cost !== newCost;
     data.cost = newCost;
-    sheet.Custo = newCost;
+    if (newCost == null) {
+      // Limpeza genuina do custo: remove a chave principal e os aliases que
+      // readProductCost() tambem le (lib/product-cost.ts), senao um valor
+      // fantasma de import antigo volta a aparecer (ver Finding 1/2 da revisao).
+      delete sheet.Custo;
+      delete sheet.custo;
+      delete sheet["Custo (R$)"];
+      delete sheet["Custo do produto"];
+      delete sheet["Preço de Custo"];
+    } else {
+      sheet.Custo = newCost;
+    }
   }
 
   data.rawSpreadsheetData = toJsonString(sheet);

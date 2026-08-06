@@ -8,6 +8,7 @@ import { Chip, Panel } from "@/components/hud";
 import { Button, Input, Textarea } from "@/components/ui";
 import { EnrichMissingPanel } from "@/components/EnrichMissingPanel";
 import { fromJsonString } from "@/lib/json";
+import { readProductCost } from "@/lib/product-cost";
 import { isShopeeUrl, money } from "@/lib/utils";
 
 export function ProductSheetDataPanel({ product }: { product: ProductReview }) {
@@ -50,7 +51,9 @@ export function ProductSheetDataPanel({ product }: { product: ProductReview }) {
     gtin: product.gtin ?? "",
     brand: product.brand ?? "",
     price: product.price != null ? String(product.price) : "",
-    cost: product.cost != null ? String(product.cost) : "",
+    cost: product.cost != null
+      ? String(product.cost).replace(".", ",")
+      : (readProductCost(raw) != null ? String(readProductCost(raw)).replace(".", ",") : ""),
     stock: product.stock != null ? String(product.stock) : "",
     ncm: product.ncm ?? "",
     pesoLiquido,
