@@ -10,8 +10,8 @@ import { ensureProjectAccess } from "@/lib/project-context";
 import { prisma } from "@/lib/prisma";
 import { getSessionUser, isCliente } from "@/lib/session";
 import {
-  evaluateTikTokPrice,
   findMinimumTikTokPrice,
+  findTikTokPriceForReceivable,
   TIKTOK_POLICY_VERSION
 } from "@/lib/tiktok-pricing";
 import { parseManualPrices } from "@/lib/manual-pricing";
@@ -129,8 +129,10 @@ function calculateProduct(
   const normalizedExtraFixedFee = centsToMoney(extraFixedCents);
 
   const scenario = body.mode === "manual"
-    ? evaluateTikTokPrice({
-        priceCents: moneyToCents(manualPrice!, "manualPrice"),
+    // manualPrice agora significa "valor liquido desejado" - resolve o
+    // preco que atinge esse recebivel, nao usa o valor como preco final.
+    ? findTikTokPriceForReceivable({
+        desiredNetReceivableCents: moneyToCents(manualPrice!, "manualPrice"),
         costCents,
         taxBps,
         extraPercentBps,

@@ -372,7 +372,7 @@ describe("POST /api/projects/[id]/generate-shopee-prices", () => {
     });
   });
 
-  it("modo manual usa o preco informado em vez de resolver pela margem", async () => {
+  it("modo manual: valor informado e recebivel desejado - preco resolvido cobre taxas por cima, nao usa o valor como preco final", async () => {
     vi.mocked(getSessionUser).mockResolvedValue(user as never);
     vi.mocked(ensureProjectAccess).mockResolvedValue(true);
     projectFindUnique.mockResolvedValue(project);
@@ -390,7 +390,7 @@ describe("POST /api/projects/[id]/generate-shopee-prices", () => {
     expect(response.status).toBe(200);
     expect(pricingProductResultCreate).toHaveBeenCalledWith(
       expect.objectContaining({
-        data: expect.objectContaining({ suggestedPrice: 79.9, desiredMarginPercent: null })
+        data: expect.objectContaining({ suggestedPrice: 116.16, desiredMarginPercent: null })
       })
     );
   });
@@ -451,7 +451,7 @@ describe("POST /api/projects/[id]/generate-shopee-prices", () => {
         data: expect.objectContaining({
           productReviewId: "parent2",
           cost: null,
-          suggestedPrice: 79.9,
+          suggestedPrice: 116.16,
           status: "ok"
         })
       })
@@ -482,5 +482,27 @@ describe("POST /api/projects/[id]/generate-shopee-prices", () => {
         })
       })
     );
+  });
+
+  it("modo manual: valor digitado e tratado como recebivel desejado, preco resolvido cobre as taxas por cima", async () => {
+    vi.mocked(getSessionUser).mockResolvedValue(user as never);
+    vi.mocked(ensureProjectAccess).mockResolvedValue(true);
+    projectFindUnique.mockResolvedValue(project);
+    productFindMany.mockResolvedValue([parent]);
+    pricingRunCreate.mockResolvedValue({ id: "run1" });
+    pricingProductResultCreate.mockResolvedValue({ id: "result1" });
+    pricingRunUpdate.mockResolvedValue({});
+
+    const response = await POST(
+      request({ mode: "manual", manualPrices: { parent1: 44 }, taxPercent: 0 }),
+      { params: Promise.resolve({ id: "proj1" }) }
+    );
+
+    expect(response.status).toBe(200);
+    const [call] = pricingProductResultCreate.mock.calls.filter(
+      ([args]) => args.data.productReviewId === "parent1"
+    );
+    expect(call[0].data.status).toBe("ok");
+    expect(call[0].data.suggestedPrice).toBeGreaterThan(44);
   });
 });

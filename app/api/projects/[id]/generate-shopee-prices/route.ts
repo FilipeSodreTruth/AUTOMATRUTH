@@ -10,8 +10,8 @@ import { ensureProjectAccess } from "@/lib/project-context";
 import { prisma } from "@/lib/prisma";
 import { getSessionUser, isCliente } from "@/lib/session";
 import {
-  evaluateShopeePrice,
   findMinimumShopeePrice,
+  findShopeePriceForReceivable,
   SHOPEE_POLICY_VERSION,
   type ShopeeSellerType
 } from "@/lib/shopee-pricing";
@@ -153,8 +153,10 @@ function calculateProduct(
   const normalizedExtraFixedFee = centsToMoney(extraFixedCents);
 
   const scenario = body.mode === "manual"
-    ? evaluateShopeePrice({
-        priceCents: moneyToCents(manualPrice!, "manualPrice"),
+    // manualPrice agora significa "valor liquido desejado" - resolve o
+    // preco que atinge esse recebivel, nao usa o valor como preco final.
+    ? findShopeePriceForReceivable({
+        desiredNetReceivableCents: moneyToCents(manualPrice!, "manualPrice"),
         costCents,
         sellerType,
         taxBps,

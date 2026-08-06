@@ -282,7 +282,7 @@ describe("POST /api/projects/[id]/generate-tiktok-prices", () => {
     consoleError.mockRestore();
   });
 
-  it("modo manual usa o preco informado em vez de resolver pela margem", async () => {
+  it("modo manual: valor informado e recebivel desejado - preco resolvido cobre taxas por cima, nao usa o valor como preco final", async () => {
     vi.mocked(getSessionUser).mockResolvedValue(user as never);
     vi.mocked(ensureProjectAccess).mockResolvedValue(true);
     projectFindUnique.mockResolvedValue(project);
@@ -299,7 +299,7 @@ describe("POST /api/projects/[id]/generate-tiktok-prices", () => {
     expect(response.status).toBe(200);
     expect(pricingProductResultCreate).toHaveBeenCalledWith(
       expect.objectContaining({
-        data: expect.objectContaining({ suggestedPrice: 79.9, desiredMarginPercent: null })
+        data: expect.objectContaining({ suggestedPrice: 97.62, desiredMarginPercent: null })
       })
     );
   });
@@ -358,7 +358,7 @@ describe("POST /api/projects/[id]/generate-tiktok-prices", () => {
         data: expect.objectContaining({
           productReviewId: "parent2",
           cost: null,
-          suggestedPrice: 79.9,
+          suggestedPrice: 97.62,
           status: "ok"
         })
       })
@@ -388,5 +388,37 @@ describe("POST /api/projects/[id]/generate-tiktok-prices", () => {
         })
       })
     );
+  });
+
+  it("modo manual: valor digitado e tratado como recebivel desejado, preco resolvido cobre as taxas por cima", async () => {
+    vi.mocked(getSessionUser).mockResolvedValue(user as never);
+    vi.mocked(ensureProjectAccess).mockResolvedValue(true);
+    projectFindUnique.mockResolvedValue(project);
+    productFindMany.mockResolvedValue([parent]);
+    pricingRunCreate.mockResolvedValue({ id: "run1" });
+    pricingProductResultCreate.mockResolvedValue({ id: "result1" });
+    pricingRunUpdate.mockResolvedValue({});
+
+    const response = await POST(
+      request({ mode: "manual", manualPrices: { parent1: 44 }, taxPercent: 0 }),
+      { params: Promise.resolve({ id: "proj1" }) }
+    );
+
+    expect(response.status).toBe(200);
+    expect(pricingProductResultCreate).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          productReviewId: "parent1",
+          status: "ok"
+        })
+      })
+    );
+    const [call] = pricingProductResultCreate.mock.calls.filter(
+      ([args]) => args.data.productReviewId === "parent1"
+    );
+    // O preco resolvido cobre o valor desejado + taxas - tem que ser maior
+    // que os 44 digitados (a comissao TikTok minima e 6%+R$6, entao mesmo
+    // no melhor caso o preco fica bem acima do recebivel puro).
+    expect(call[0].data.suggestedPrice).toBeGreaterThan(44);
   });
 });
