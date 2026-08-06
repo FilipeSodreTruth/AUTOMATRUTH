@@ -8,6 +8,7 @@ import { readMlPackageDimensions, type MlPackageDimensions } from "@/lib/ml-pack
 import { parseUiSellerReputation } from "@/lib/ml-pricing-context";
 import {
   calculateMlPricingScenario,
+  calculateMlPricingScenarioForReceivable,
   type CalculatedMlPricingScenario
 } from "@/lib/ml-pricing-scenarios";
 
@@ -100,7 +101,13 @@ export async function calculatePricingForRow(
   if (!normalized.productName) {
     return errorResult(row, "Produto sem nome.");
   }
-  if (normalized.cost === null && !options?.allowMissingCost) {
+  // "Valor Liquido Desejado" e o novo modo de precificacao (planilha
+  // avulsa) - o preco e RESOLVIDO a partir desse valor, custo nunca e
+  // necessario pra isso. allowMissingCost continua servindo pro caso
+  // separado da rota de projeto (generate-ml-prices), que passa a flag
+  // explicitamente.
+  const hasReceivableTarget = normalized.desiredNetReceivable !== null;
+  if (normalized.cost === null && !hasReceivableTarget && !options?.allowMissingCost) {
     return errorResult(row, `Produto "${normalized.productName}" sem custo valido.`);
   }
 
@@ -201,15 +208,47 @@ export async function calculatePricingForRow(
     dimensions,
     sellerReputation: normalized.sellerReputation
   } as const;
-  let officialScenario = await calculateMlPricingScenario({
-    ...scenarioInput,
-    buyerFreeShipping: normalized.buyerFreeShipping
-  });
+  // Nao usa spread de scenarioInput pra calculateMlPricingScenarioForReceivable:
+  // scenarioInput tem desiredMarginPercent (campo que MlReceivableTargetInput
+  // nao declara) - o TypeScript rejeitaria como propriedade em excesso num
+  // literal de objeto. Lista os campos explicitamente em vez disso.
+  let officialScenario = hasReceivableTarget
+    ? await calculateMlPricingScenarioForReceivable({
+        categoryId: scenarioInput.categoryId,
+        listingTypeId: scenarioInput.listingTypeId,
+        initialPrice: scenarioInput.initialPrice,
+        cost: scenarioInput.cost,
+        taxPercent: scenarioInput.taxPercent,
+        extraPercent: scenarioInput.extraPercent,
+        extraFixedFee: scenarioInput.extraFixedFee,
+        dimensions: scenarioInput.dimensions,
+        sellerReputation: scenarioInput.sellerReputation,
+        desiredNetReceivable: normalized.desiredNetReceivable!,
+        buyerFreeShipping: normalized.buyerFreeShipping
+      })
+    : await calculateMlPricingScenario({
+        ...scenarioInput,
+        buyerFreeShipping: normalized.buyerFreeShipping
+      });
   if (!normalized.buyerFreeShipping && officialScenario.mandatoryFreeShipping) {
-    officialScenario = await calculateMlPricingScenario({
-      ...scenarioInput,
-      buyerFreeShipping: true
-    });
+    officialScenario = hasReceivableTarget
+      ? await calculateMlPricingScenarioForReceivable({
+          categoryId: scenarioInput.categoryId,
+          listingTypeId: scenarioInput.listingTypeId,
+          initialPrice: scenarioInput.initialPrice,
+          cost: scenarioInput.cost,
+          taxPercent: scenarioInput.taxPercent,
+          extraPercent: scenarioInput.extraPercent,
+          extraFixedFee: scenarioInput.extraFixedFee,
+          dimensions: scenarioInput.dimensions,
+          sellerReputation: scenarioInput.sellerReputation,
+          desiredNetReceivable: normalized.desiredNetReceivable!,
+          buyerFreeShipping: true
+        })
+      : await calculateMlPricingScenario({
+          ...scenarioInput,
+          buyerFreeShipping: true
+        });
   }
   const quoteAvailable = officialScenario.quoteConfidence === "official"
     && officialScenario.suggestedPrice !== null;
@@ -269,6 +308,9 @@ function normalizePricingRow(row: PricingInputRow) {
     categoryId: stringValue(row["Categoria ML"] ?? row.category_id ?? row.categoryId),
     categoryName: stringValue(row["Categoria do produto"] ?? row.Categoria ?? row.categoryName),
     cost: parseBrazilianNumber(row.Custo ?? row.custo ?? row["Custo do produto"] ?? row["Preço de Custo"]),
+    desiredNetReceivable: parseBrazilianNumber(
+      row["Valor Líquido Desejado"] ?? row["Valor liquido desejado"] ?? row["Valor Liquido Desejado"]
+    ),
     currentPrice: parseBrazilianNumber(row["Preço Atual"] ?? row["Preco Atual"] ?? row.Preço ?? row.Preco ?? row.price),
     taxPercent: parsePercent(row["Imposto %"] ?? row.Imposto ?? row.imposto),
     extraFixedFee: parseBrazilianNumber(row["Taxa extra fixa"] ?? row["Taxa Extra Fixa"] ?? row.extraFixedFee) ?? 0,

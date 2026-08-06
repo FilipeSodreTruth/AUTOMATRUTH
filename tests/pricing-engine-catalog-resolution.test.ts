@@ -13,8 +13,14 @@ const { meliFetch, meliFetchCached, getMlConnectionStatus } = vi.hoisted(() => (
 }));
 vi.mock("@/lib/meli-client", () => ({ meliFetch, meliFetchCached, getMlConnectionStatus }));
 
-const { calculateMlPricingScenario } = vi.hoisted(() => ({ calculateMlPricingScenario: vi.fn() }));
-vi.mock("@/lib/ml-pricing-scenarios", () => ({ calculateMlPricingScenario }));
+const { calculateMlPricingScenario, calculateMlPricingScenarioForReceivable } = vi.hoisted(() => ({
+  calculateMlPricingScenario: vi.fn(),
+  calculateMlPricingScenarioForReceivable: vi.fn()
+}));
+vi.mock("@/lib/ml-pricing-scenarios", () => ({
+  calculateMlPricingScenario,
+  calculateMlPricingScenarioForReceivable
+}));
 
 import { calculatePricingForRow, resolveCatalogProducts } from "@/lib/pricing-engine";
 
@@ -25,6 +31,7 @@ beforeEach(() => {
   meliFetchCached.mockReset();
   getMlConnectionStatus.mockReset();
   calculateMlPricingScenario.mockReset();
+  calculateMlPricingScenarioForReceivable.mockReset();
 });
 
 function mockPricingFeeLookup() {
@@ -322,5 +329,45 @@ describe("calculatePricingForRow com allowMissingCost (preco manual sem custo)",
     expect(result.cost).toBeNull();
     expect(result.competitors).toEqual([expect.objectContaining({ mlItemId: "MLB1", price: 90 })]);
     expect(calculateMlPricingScenario).toHaveBeenCalledWith(expect.objectContaining({ cost: 0 }));
+  });
+});
+
+describe("calculatePricingForRow com Valor Liquido Desejado (planilha avulsa)", () => {
+  it("linha com Valor Liquido Desejado chama calculateMlPricingScenarioForReceivable, nao calculateMlPricingScenario, e nao exige custo", async () => {
+    mockPricingFeeLookup();
+    calculateMlPricingScenarioForReceivable.mockResolvedValue(
+      officialScenario({ suggestedPrice: 120, netReceivable: 100 })
+    );
+
+    const result = await calculatePricingForRow({
+      "Nome do Produto": "Produto valor desejado",
+      Custo: "",
+      "Preço Atual": 90,
+      "Categoria ML": "MLB123",
+      "Valor Liquido Desejado": "100,00"
+    }, null, "pr1", { curatedCompetitors: [], suppressAutomaticCompetitors: true });
+
+    expect(calculateMlPricingScenarioForReceivable).toHaveBeenCalledWith(
+      expect.objectContaining({ desiredNetReceivable: 100 })
+    );
+    expect(calculateMlPricingScenario).not.toHaveBeenCalled();
+    expect(result.status).not.toBe("error");
+    expect(result.cost).toBeNull();
+  });
+
+  it("linha sem Valor Liquido Desejado continua no modo margem, exigindo custo (regressao)", async () => {
+    mockPricingFeeLookup();
+
+    const result = await calculatePricingForRow({
+      "Nome do Produto": "Produto sem valor desejado",
+      Custo: "",
+      "Preço Atual": 90,
+      "Categoria ML": "MLB123"
+    }, null, "pr1", { curatedCompetitors: [], suppressAutomaticCompetitors: true });
+
+    expect(calculateMlPricingScenarioForReceivable).not.toHaveBeenCalled();
+    expect(calculateMlPricingScenario).not.toHaveBeenCalled();
+    expect(result.status).toBe("error");
+    expect(result.error).toContain("sem custo valido");
   });
 });
