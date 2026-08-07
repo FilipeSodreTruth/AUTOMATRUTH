@@ -15,5 +15,8 @@ COPY . .
 RUN npx prisma generate
 ENV NODE_ENV=production
 ENV NEXT_TELEMETRY_DISABLED=1
-# Fica varrendo a fila e gerando os cards 2/3. Sem porta/dominio (worker de fundo).
-CMD ["npm", "run", "image-worker", "--", "--watch"]
+# Fica varrendo a fila e gerando os cards. Sem porta/dominio (worker de fundo).
+# --interval 180: poll a cada 3min em vez de 60s - parte do plano anti-egress
+# (incidente Supabase 3.9TB, ago/2026). O EasyPanel desta versao nao tem campo
+# de override de comando, entao o intervalo vive aqui.
+CMD ["npm", "run", "image-worker", "--", "--watch", "--interval", "180"]
