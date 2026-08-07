@@ -2,6 +2,55 @@
 
 Data: 2026-06-15 - inclui migracao para Supabase/Postgres, grade editavel de importacao, o **pipeline de imagens IA (Codex) completo** (gerar em lote -> Supabase Storage -> galeria de revisao, multi-usuario) e melhorias de curadoria (modal de texto em 3 colunas, navegacao livre, sticky da planilha, dedup de candidatos, filtro de status no dashboard) + regras do export Bling (Unidade UN, sem categoria)
 
+## Sessao 2026-08-07 (feat: categoria rica e concorrentes via extensao no simulador ML)
+
+No simulador de produto de teste do Mercado Livre (`components/MlSimulateProductModal.tsx`),
+duas melhorias: (1) a categoria escolhida agora mostra o caminho completo (trilha com
+separadores, nao so nome final + ID) tanto na categoria confirmada quanto na lista de
+sugestoes de busca; (2) depois de simular, um botao "Abrir ML" abre a busca do Mercado
+Livre numa aba nova e deixa capturar concorrentes reais via extensao Chrome ja existente
+(`tools/ml-pricing-extension/`, reaproveitada **sem nenhuma mudanca** - mesmo payload fixo
+que ela ja manda pro fluxo real). Depois de capturado, mostra quantidade de concorrentes,
+preco medio e um selo "Acima do mercado"/"Abaixo do mercado"/"Dentro da media" (limiar de
+±5%, mesma logica de `classifyCompetitiveness` em `lib/pricing-engine.ts`).
+
+A ponte entre a aba da extensao e a aba do simulador e um **cache em memoria do processo
+Node** (`lib/ml-simulation-competitor-cache.ts`, singleton via `globalThis` igual o
+`lib/prisma.ts`, TTL de 15min) - nada persiste no banco. Token novo de curta duracao
+(`extension_pricing_simulation`, mesmo mecanismo HMAC sem tabela) autentica o callback da
+extensao. Poll automatico no cliente (a cada 3s) busca o resultado sem precisar recarregar
+a pagina (o modal e so estado React, um reload apagaria tudo que o usuario digitou).
+
+**Revisao final encontrou 5 achados Important, todos corrigidos numa unica leva antes do
+merge**: (1) trocar o nome do produto depois de ja ter capturado concorrentes nao limpava
+esse estado (violava a propria constraint do plano - corrigido); (2) o cache em memoria
+nunca expirava sozinho no caminho feliz (so expirava se o mesmo flowId fosse lido de novo
+depois do TTL) - corrigido varrendo entradas expiradas a cada escrita nova, mais um limite
+de 30 concorrentes por captura (mesmo limite que a extensao ja aplica do lado dela); (3) um
+item malformado (`null`) na lista de concorrentes derrubava o modal no render, e um corpo
+JSON literal `null` na rota de captura dava 500 em vez de 400 - ambos corrigidos com
+validacao defensiva; (4) faltava entrada em `PATCH_NOTES`; (5) o botao "Abrir ML" travava
+ate 15min sem jeito de cancelar nem aviso se a extensao nao estivesse instalada - agora
+detecta a extensao (`data-truth-capture` no DOM, que o content script ja marca em toda
+pagina) antes de abrir a aba, e ganhou botao "Cancelar".
+
+**Testado**: subagent-driven-development completo, 7 tasks + revisao final com 1 fix wave.
+Suite completa (158 arquivos / 1811 testes) e `tsc --noEmit` limpos. `tools/ml-pricing-extension/`
+confirmado intocado (nenhum arquivo modificado).
+
+**Pendencia notada, nao bloqueante**: fluxo de captura de concorrentes NUNCA testado
+ponta-a-ponta num navegador de verdade nesta sessao - tentei duas vezes copiar o `.env`
+pro worktree e logar via Playwright pra testar manualmente, mas as credenciais do `.env`
+nao bateram contra o banco Supabase real ("E-mail ou senha incorretos") nas duas tentativas
+(sessoes diferentes) - abortei sem tentar mais credenciais nem resetar senha real, por
+prudencia (CLAUDE.md pede aviso explicito antes de testar contra producao). Toda a
+verificacao veio de `tsc` + suite automatizada + revisoes de codigo (a revisao final leu o
+caminho completo hash -> content.js -> background.js -> rota de captura -> cache -> poll ->
+render e nao achou incompatibilidade de formato). Recomendo um teste manual real (extensao
+instalada, login de verdade) antes de considerar o fluxo 100% validado. `npm run lint`
+continua travando no assistente interativo do ESLint (condicao pre-existente do repo, ja
+notada em sessoes anteriores).
+
 ## Sessao 2026-08-07 (feat: simulador de produto de teste na precificacao ML/TikTok/Shopee)
 
 Nos 3 paineis de precificacao (`MlPricingPanel`, `TikTokPricingPanel`, `ShopeePricingPanel`
