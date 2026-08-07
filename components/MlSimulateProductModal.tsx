@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Loader2, Search, X } from "lucide-react";
 import { Button, Input, Select } from "@/components/ui";
 import {
@@ -9,7 +9,7 @@ import {
   scenarioMetadataPresentation,
   unavailableScenarioMessage
 } from "@/components/PricingDecisionTable";
-import { money, parseBrazilianNumber } from "@/lib/utils";
+import { money } from "@/lib/utils";
 
 type MlCategorySuggestion = {
   categoryId: string;
@@ -82,6 +82,41 @@ export function MlSimulateProductModal({
   const [simulating, setSimulating] = useState(false);
   const [error, setError] = useState("");
   const [scenario, setScenario] = useState<SimulatedScenario | null>(null);
+
+  const boxRef = useRef<HTMLDivElement | null>(null);
+  const prevFocus = useRef<HTMLElement | null>(null);
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") onClose(); };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [onClose]);
+
+  // Focus trap: guarda o foco anterior, entra no dialog, Tab circula dentro,
+  // e ao fechar devolve o foco ao elemento que abriu. Componente so e montado
+  // enquanto o modal esta aberto, entao os efeitos rodam direto no mount.
+  useEffect(() => {
+    prevFocus.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    const focusables = () =>
+      Array.from(boxRef.current?.querySelectorAll<HTMLElement>("button, input, select, a[href], [tabindex]:not([tabindex='-1'])") ?? [])
+        .filter((el) => !el.hasAttribute("disabled"));
+    const alvo = boxRef.current?.querySelector<HTMLElement>("input") ?? focusables()[0];
+    alvo?.focus();
+    const onTab = (e: KeyboardEvent) => {
+      if (e.key !== "Tab") return;
+      const els = focusables();
+      if (!els.length) return;
+      const first = els[0];
+      const last = els[els.length - 1];
+      if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
+      else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+    };
+    window.addEventListener("keydown", onTab);
+    return () => {
+      window.removeEventListener("keydown", onTab);
+      prevFocus.current?.focus();
+    };
+  }, []);
 
   async function searchCategory() {
     if (!categoryQuery.trim()) return;
@@ -158,6 +193,7 @@ export function MlSimulateProductModal({
       aria-label="Simular produto Mercado Livre"
     >
       <div
+        ref={boxRef}
         className="max-h-[92vh] w-full max-w-2xl overflow-y-auto rounded-card border shadow-xl"
         style={{ borderColor: "var(--line)", background: "var(--panel)" }}
       >
