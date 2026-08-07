@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { Loader2, Search, X } from "lucide-react";
+import { ChevronRight, Loader2, Search, X } from "lucide-react";
 import { Button, Input, Select } from "@/components/ui";
 import {
   feeLabel,
@@ -45,10 +45,31 @@ function profitTone(profit: number | null) {
   return profit != null && profit <= 0 ? "var(--danger)" : "var(--ok)";
 }
 
-function categoryBreadcrumb(suggestion: MlCategorySuggestion) {
-  return suggestion.categoryPath.length > 0
-    ? suggestion.categoryPath.map((entry) => entry.name).join(" > ")
-    : suggestion.categoryName || "Categoria sem nome";
+function CategoryTrail({
+  path,
+  leafName
+}: {
+  path: Array<{ id: string; name: string }>;
+  leafName: string;
+}) {
+  if (path.length === 0) {
+    return <span style={{ color: "var(--ink)" }}>{leafName || "Categoria sem nome"}</span>;
+  }
+  return (
+    <span className="inline-flex flex-wrap items-center gap-1">
+      {path.map((entry, index) => {
+        const isLast = index === path.length - 1;
+        return (
+          <span key={entry.id} className="inline-flex items-center gap-1">
+            {index > 0 && <ChevronRight size={12} style={{ color: "var(--muted)" }} />}
+            <span style={{ color: isLast ? "var(--ink)" : "var(--muted)", fontWeight: isLast ? 500 : 400 }}>
+              {entry.name}
+            </span>
+          </span>
+        );
+      })}
+    </span>
+  );
 }
 
 export function MlSimulateProductModal({
@@ -76,6 +97,7 @@ export function MlSimulateProductModal({
   const [categorySuggestions, setCategorySuggestions] = useState<MlCategorySuggestion[]>([]);
   const [categoryId, setCategoryId] = useState("");
   const [categoryName, setCategoryName] = useState("");
+  const [categoryPath, setCategoryPath] = useState<Array<{ id: string; name: string }>>([]);
   const [searchingCategory, setSearchingCategory] = useState(false);
   const [categoryError, setCategoryError] = useState("");
 
@@ -147,6 +169,7 @@ export function MlSimulateProductModal({
   function selectCategory(suggestion: MlCategorySuggestion) {
     setCategoryId(suggestion.categoryId);
     setCategoryName(suggestion.categoryName);
+    setCategoryPath(suggestion.categoryPath);
   }
 
   async function simulate() {
@@ -260,8 +283,11 @@ export function MlSimulateProductModal({
             <p className="text-xs font-medium" style={{ color: "var(--muted)" }}>Categoria Mercado Livre</p>
             {categoryId ? (
               <div className="mt-1 flex items-center justify-between rounded-control border px-3 py-2 text-sm" style={{ borderColor: "var(--line)" }}>
-                <span style={{ color: "var(--ink)" }}>{categoryName} · {categoryId}</span>
-                <Button variant="secondary" className="h-8 px-3" onClick={() => { setCategoryId(""); setCategoryName(""); }}>
+                <span className="inline-flex items-center gap-1">
+                  <CategoryTrail path={categoryPath} leafName={categoryName} />
+                  <span style={{ color: "var(--muted)" }}>· {categoryId}</span>
+                </span>
+                <Button variant="secondary" className="h-8 px-3" onClick={() => { setCategoryId(""); setCategoryName(""); setCategoryPath([]); }}>
                   Trocar
                 </Button>
               </div>
@@ -295,7 +321,7 @@ export function MlSimulateProductModal({
                         style={{ borderColor: "var(--line)" }}
                         onClick={() => selectCategory(suggestion)}
                       >
-                        <span className="font-medium" style={{ color: "var(--ink)" }}>{categoryBreadcrumb(suggestion)}</span>
+                        <CategoryTrail path={suggestion.categoryPath} leafName={suggestion.categoryName} />
                         <span className="ml-2 text-xs" style={{ color: "var(--muted)" }}>{suggestion.categoryId}</span>
                       </button>
                     ))}
