@@ -64,16 +64,28 @@ export async function GET(request: NextRequest) {
       decisions: {
         orderBy: { createdAt: "desc" },
         take: 1,
-        select: {
-          candidateId: true,
-          candidate: { select: { imageUrl: true, pictures: true } }
-        }
+        select: { candidateId: true }
       },
       aiGenerations: { orderBy: { createdAt: "desc" }, take: 1 },
       images: { select: { slot: true, status: true, updatedAt: true, rejectionReason: true } }
     },
     orderBy: { createdAt: "asc" }
   });
+
+  // Busca so os candidatos realmente vinculados (1 por produto, deduplicado) em
+  // vez de deixar o Prisma resolver "decisions.candidate" pela relacao aninhada -
+  // essa relacao batia o lote inteiro de candidatos de CADA produto pendente (nao
+  // so o escolhido) e devolvia o JSON pesado de `pictures` (fotos brutas do ML)
+  // varias vezes por produto. Isso inflava MUITO a banda de saida do Postgres
+  // quando o robo fica consultando esta rota o dia inteiro (ver HANDOFF).
+  const candidateIds = [...new Set(products.map((p) => p.decisions[0]?.candidateId).filter((id): id is string => Boolean(id)))];
+  const candidates = candidateIds.length
+    ? await prisma.mercadoLivreCandidate.findMany({
+        where: { id: { in: candidateIds } },
+        select: { id: true, imageUrl: true, pictures: true }
+      })
+    : [];
+  const candidateById = new Map(candidates.map((c) => [c.id, c]));
 
   const now = Date.now();
   const pending = [];
@@ -102,7 +114,7 @@ export async function GET(request: NextRequest) {
     if (missingSlots.length === 0) continue; // todas as 4 ja existem -> nada a fazer
 
     const latestDecision = product.decisions[0];
-    const linked = latestDecision?.candidateId ? latestDecision.candidate : null;
+    const linked = latestDecision?.candidateId ? candidateById.get(latestDecision.candidateId) ?? null : null;
     // Fotos de referencia: proprias do usuario (se escolheu "minhas fotos") OU as
     // do anuncio vinculado (respeitando a selecao) OU a foto manual. Sem nenhuma -> pula.
     const refImageUrls = resolveAiReferenceUrls({
