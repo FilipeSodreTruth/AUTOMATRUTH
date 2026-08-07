@@ -9,6 +9,7 @@ import {
   scenarioMetadataPresentation,
   unavailableScenarioMessage
 } from "@/components/PricingDecisionTable";
+import { Chip } from "@/components/hud";
 import { money } from "@/lib/utils";
 
 type MlCategorySuggestion = {
@@ -37,12 +38,38 @@ type SimulatedScenario = {
   shippingPromotedAmount: number | null;
 };
 
+type RawCompetitorCard = Record<string, unknown>;
+
 function percent(value: number | null) {
   return typeof value === "number" ? `${value.toFixed(0)}%` : "--";
 }
 
 function profitTone(profit: number | null) {
   return profit != null && profit <= 0 ? "var(--danger)" : "var(--ok)";
+}
+
+function competitorPrice(item: RawCompetitorCard): number | null {
+  const value = item.price;
+  const parsed = typeof value === "number" ? value : Number(value);
+  return Number.isFinite(parsed) && parsed > 0 ? parsed : null;
+}
+
+// Mesma logica/limiar de classifyCompetitiveness em lib/pricing-engine.ts -
+// duplicada aqui de proposito (nao exportada de la), mesma convencao ja
+// usada nos outros modais espelhados pra formatacao local.
+function classifyMarketPosition(differencePercent: number | null, competitorCount: number): string {
+  if (!competitorCount) return "Sem concorrente confiável";
+  if (differencePercent === null) return "Sem preço para comparar";
+  if (differencePercent > 5) return "Acima do mercado";
+  if (differencePercent < -5) return "Abaixo do mercado";
+  return "Dentro da média";
+}
+
+function marketPositionTone(status: string): "ok" | "warn" | "info" | "muted" {
+  if (status === "Abaixo do mercado") return "ok";
+  if (status === "Acima do mercado") return "warn";
+  if (status === "Dentro da média") return "info";
+  return "muted";
 }
 
 function CategoryTrail({
@@ -104,6 +131,12 @@ export function MlSimulateProductModal({
   const [simulating, setSimulating] = useState(false);
   const [error, setError] = useState("");
   const [scenario, setScenario] = useState<SimulatedScenario | null>(null);
+
+  const [competitorFlowId, setCompetitorFlowId] = useState<string | null>(null);
+  const [rawCompetitors, setRawCompetitors] = useState<RawCompetitorCard[] | null>(null);
+  const [capturingCompetitors, setCapturingCompetitors] = useState(false);
+  const [competitorError, setCompetitorError] = useState("");
+  const [competitorExpired, setCompetitorExpired] = useState(false);
 
   const boxRef = useRef<HTMLDivElement | null>(null);
   const prevFocus = useRef<HTMLElement | null>(null);
@@ -210,11 +243,82 @@ export function MlSimulateProductModal({
     }
   }
 
+  async function openMercadoLivreSearch() {
+    if (!productName.trim()) {
+      setCompetitorError("Preencha o nome do produto para buscar concorrentes.");
+      return;
+    }
+    setCompetitorError("");
+    setCompetitorExpired(false);
+    setRawCompetitors(null);
+    setCapturingCompetitors(true);
+    try {
+      const tokenResponse = await fetch("/api/ml/simulate-competitors-token");
+      const tokenData = await tokenResponse.json().catch(() => ({}));
+      if (!tokenResponse.ok || !tokenData.token) {
+        throw new Error(tokenData.error || "Falha ao gerar o token da extensão.");
+      }
+      const flowId = crypto.randomUUID();
+      const baseUrl = `https://lista.mercadolivre.com.br/${encodeURIComponent(productName).replaceAll("%20", "-")}`;
+      const callbackUrl = `${window.location.origin}/api/pricing/simulate-competitors/capture?token=${encodeURIComponent(tokenData.token)}`;
+      const hash = new URLSearchParams({
+        tmPricingResultId: flowId,
+        tmPricingCallback: callbackUrl
+      });
+      window.open(`${baseUrl}#${hash.toString()}`, "_blank", "noopener,noreferrer");
+      setCompetitorFlowId(flowId);
+    } catch (caught) {
+      setCapturingCompetitors(false);
+      setCompetitorError(caught instanceof Error ? caught.message : "Falha ao abrir a busca no Mercado Livre.");
+    }
+  }
+
   useEffect(() => {
     if (!hasSimulatedOnce.current) return;
     void simulate();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [listingTypeId, buyerFreeShipping]);
+
+  useEffect(() => {
+    if (!competitorFlowId) return;
+    const startedAt = Date.now();
+    const POLL_INTERVAL_MS = 3000;
+    const POLL_TIMEOUT_MS = 15 * 60 * 1000;
+    const interval = setInterval(async () => {
+      if (Date.now() - startedAt > POLL_TIMEOUT_MS) {
+        clearInterval(interval);
+        setCapturingCompetitors(false);
+        setCompetitorExpired(true);
+        return;
+      }
+      try {
+        const response = await fetch(`/api/pricing/simulate-competitors/${competitorFlowId}`);
+        const data = await response.json().catch(() => null);
+        if (data?.ok && data.ready) {
+          clearInterval(interval);
+          setRawCompetitors(data.competitors);
+          setCapturingCompetitors(false);
+        }
+      } catch {
+        // silencioso - tenta de novo no proximo tick
+      }
+    }, POLL_INTERVAL_MS);
+    return () => clearInterval(interval);
+  }, [competitorFlowId]);
+
+  useEffect(() => {
+    if (rawCompetitors == null && !competitorFlowId) return;
+    setRawCompetitors(null);
+    setCompetitorFlowId(null);
+    setCapturingCompetitors(false);
+    setCompetitorError("");
+    setCompetitorExpired(false);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [
+    cost, weightG, heightCm, widthCm, lengthCm,
+    categoryId, listingTypeId, buyerFreeShipping, sellerReputation,
+    marginPercent, taxPercent, extraPercent, extraFixedFee
+  ]);
 
   const metadata = scenario ? scenarioMetadataPresentation(scenario) : null;
 
@@ -432,6 +536,53 @@ export function MlSimulateProductModal({
               <p className="mt-3 text-xs" style={{ color: "var(--muted)" }}>
                 Peso faturável: {metadata.weight} · Desconto de frete: {metadata.discount}
               </p>
+            </div>
+          )}
+
+          {scenario && (
+            <div className="mt-4">
+              <div className="flex flex-wrap items-center gap-2">
+                <Button variant="secondary" onClick={() => void openMercadoLivreSearch()} disabled={capturingCompetitors}>
+                  {capturingCompetitors ? <Loader2 size={15} className="animate-spin" /> : null}
+                  {capturingCompetitors ? "Aguardando captura..." : "Abrir ML"}
+                </Button>
+                {rawCompetitors && (
+                  <span className="text-xs" style={{ color: "var(--muted)" }}>
+                    {rawCompetitors.length} concorrente(s) encontrado(s)
+                  </span>
+                )}
+              </div>
+              {competitorError && (
+                <p className="mt-2 text-sm" style={{ color: "var(--danger)" }} role="alert">{competitorError}</p>
+              )}
+              {competitorExpired && (
+                <p className="mt-2 text-sm" style={{ color: "var(--warn)" }}>
+                  Tempo esgotado esperando a captura. Clique em &quot;Abrir ML&quot; de novo.
+                </p>
+              )}
+              {rawCompetitors && rawCompetitors.length > 0 && (() => {
+                const validPrices = rawCompetitors
+                  .map(competitorPrice)
+                  .filter((price): price is number => price !== null);
+                const competitorAverage = validPrices.length
+                  ? validPrices.reduce((sum, price) => sum + price, 0) / validPrices.length
+                  : null;
+                const differenceAmount = scenario.suggestedPrice != null && competitorAverage != null
+                  ? scenario.suggestedPrice - competitorAverage
+                  : null;
+                const differencePercent = differenceAmount != null && competitorAverage
+                  ? (differenceAmount / competitorAverage) * 100
+                  : null;
+                const marketStatus = classifyMarketPosition(differencePercent, validPrices.length);
+                return (
+                  <div className="mt-2 flex flex-wrap items-center gap-2">
+                    <Chip tone={marketPositionTone(marketStatus)}>{marketStatus}</Chip>
+                    <span className="text-xs" style={{ color: "var(--muted)" }}>
+                      Preço médio dos concorrentes: {money(competitorAverage)}
+                    </span>
+                  </div>
+                );
+              })()}
             </div>
           )}
         </div>
