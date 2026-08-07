@@ -8,6 +8,12 @@ export type PatchNote = {
 // CLAUDE.md na raiz do repo pra convencao de quando adicionar uma entrada).
 export const PATCH_NOTES: PatchNote[] = [
   {
+    date: "2026-08-07",
+    title: "Simular produto antes de cadastrar",
+    description:
+      "Nos 3 marketplaces (Mercado Livre, TikTok Shop e Shopee), agora dá pra testar o preço de venda de um produto novo direto na tela de precificação — preenche custo, peso, dimensão e categoria (quando o marketplace usa) e vê o resultado na hora, sem precisar importar o produto de verdade."
+  },
+  {
     date: "2026-08-06",
     title: "Custo editável direto no produto",
     description:
