@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { SlidersHorizontal } from "lucide-react";
 import { Button, Input, Select } from "@/components/ui";
 import { ManualPriceGrid, type ManualPriceGridProduct } from "@/components/ManualPriceGrid";
+import { ShopeeSimulateProductModal } from "@/components/ShopeeSimulateProductModal";
 import { parseBrazilianNumber } from "@/lib/utils";
 
 type ShopeeSellerType = "cnpj" | "cpf_under_450" | "cpf_over_450";
@@ -49,6 +50,7 @@ export function ShopeePricingPanel({
   const [generationLoading, setGenerationLoading] = useState(false);
   const [configMessage, setConfigMessage] = useState("");
   const [generationMessage, setGenerationMessage] = useState("");
+  const [simulatorOpen, setSimulatorOpen] = useState(false);
   const configEpochRef = useRef(0);
   const generationEpochRef = useRef(0);
 
@@ -361,6 +363,9 @@ export function ShopeePricingPanel({
           <SlidersHorizontal size={16} />
           {generationLoading ? "Gerando..." : "Gerar precificação Shopee"}
         </Button>
+        <Button variant="secondary" onClick={() => setSimulatorOpen(true)}>
+          Simular produto
+        </Button>
       </div>
       <ManualPriceGrid
         products={manualPricingProducts}
@@ -385,6 +390,9 @@ export function ShopeePricingPanel({
         >
           {generationMessage}
         </p>
+      )}
+      {simulatorOpen && (
+        <ShopeeSimulateProductModal projectId={projectId} onClose={() => setSimulatorOpen(false)} />
       )}
     </section>
   );
