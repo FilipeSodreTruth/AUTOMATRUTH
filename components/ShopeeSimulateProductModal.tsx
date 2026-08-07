@@ -46,6 +46,10 @@ export function ShopeeSimulateProductModal({
 
   const boxRef = useRef<HTMLDivElement | null>(null);
   const prevFocus = useRef<HTMLElement | null>(null);
+  // Depois da primeira simulacao manual, trocar o tipo de vendedor recalcula
+  // sozinho - mesmo comportamento do "Simular anuncio" existente
+  // (ProductSimulator, components/PricingDecisionTable.tsx).
+  const hasSimulatedOnce = useRef(false);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") onClose(); };
@@ -80,6 +84,7 @@ export function ShopeeSimulateProductModal({
   }, []);
 
   async function simulate() {
+    hasSimulatedOnce.current = true;
     setSimulating(true);
     setError("");
     setScenario(null);
@@ -107,6 +112,12 @@ export function ShopeeSimulateProductModal({
       setSimulating(false);
     }
   }
+
+  useEffect(() => {
+    if (!hasSimulatedOnce.current) return;
+    void simulate();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [sellerType]);
 
   return (
     <div

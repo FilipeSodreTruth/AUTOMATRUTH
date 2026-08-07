@@ -85,6 +85,10 @@ export function MlSimulateProductModal({
 
   const boxRef = useRef<HTMLDivElement | null>(null);
   const prevFocus = useRef<HTMLElement | null>(null);
+  // Depois da primeira simulacao manual, trocar tipo de anuncio ou frete
+  // recalcula sozinho - mesmo comportamento do "Simular anuncio" existente
+  // (ProductSimulator, components/PricingDecisionTable.tsx).
+  const hasSimulatedOnce = useRef(false);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") onClose(); };
@@ -146,6 +150,7 @@ export function MlSimulateProductModal({
   }
 
   async function simulate() {
+    hasSimulatedOnce.current = true;
     setSimulating(true);
     setError("");
     setScenario(null);
@@ -181,6 +186,12 @@ export function MlSimulateProductModal({
       setSimulating(false);
     }
   }
+
+  useEffect(() => {
+    if (!hasSimulatedOnce.current) return;
+    void simulate();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [listingTypeId, buyerFreeShipping]);
 
   const metadata = scenario ? scenarioMetadataPresentation(scenario) : null;
 
