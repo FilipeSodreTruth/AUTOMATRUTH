@@ -91,7 +91,19 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
     extraPercent,
     extraFixedFee,
     buyerFreeShipping,
-    dimensions: { heightCm, widthCm, lengthCm, weightG },
+    // A API de frete do ML exige centimetros/gramas inteiros no formato
+    // "AlturaxLarguraxComprimento,Peso" (mesma regra de
+    // lib/ml-package-dimensions.ts:readMlPackageDimensions) - arredonda pra
+    // cima nas dimensoes lineares (nunca subestima a embalagem) e pro
+    // inteiro mais proximo no peso.
+    dimensions: {
+      heightCm: Math.ceil(heightCm),
+      widthCm: Math.ceil(widthCm),
+      lengthCm: Math.ceil(lengthCm),
+      // Nunca 0: um peso fracionario (ex. "0,25") arredondaria pra 0, que a
+      // API do ML tambem rejeita como formato invalido.
+      weightG: Math.max(1, Math.round(weightG))
+    },
     sellerReputation,
     initialPrice: Math.max(cost * 2, 10),
     desiredMarginPercent: marginPercent

@@ -232,4 +232,23 @@ describe("POST /api/projects/[id]/simulate-ml-price", () => {
     expect(body.ok).toBe(true);
     expect(body.scenario.suggestedPrice).toBe(120);
   });
+
+  it("arredonda dimensões e peso antes de cotar (API do ML exige inteiros no formato AlturaxLarguraxComprimento,Peso)", async () => {
+    await POST(
+      request({
+        ...validBody,
+        weightG: "0,25",
+        heightCm: "22,1",
+        widthCm: "16,4",
+        lengthCm: "7,9"
+      }),
+      context
+    );
+
+    expect(calculateMlPricingScenario).toHaveBeenCalledWith(
+      expect.objectContaining({
+        dimensions: { heightCm: 23, widthCm: 17, lengthCm: 8, weightG: 1 }
+      })
+    );
+  });
 });
