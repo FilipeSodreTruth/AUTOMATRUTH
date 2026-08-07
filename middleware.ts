@@ -82,6 +82,9 @@ function extensionRequirementForPath(pathname: string) {
   if (/^\/api\/opportunities\/items\/[^/]+\/browser-capture$/.test(pathname)) {
     return { scope: "extension_opportunity_research" as const, bearer: true as const };
   }
+  if (pathname === "/api/pricing/simulate-competitors/capture") {
+    return { scope: "extension_pricing_simulation" as const };
+  }
   if (EXTENSION_PATHS.has(pathname)) return { scope: "extension" as const };
   return null;
 }
