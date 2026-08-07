@@ -1,8 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("@/lib/session", () => ({ getSessionUser: vi.fn(), isCliente: vi.fn() }));
+vi.mock("@/lib/auth-token", () => ({ signToken: vi.fn() }));
 
 import { GET } from "@/app/api/ml/simulate-competitors-token/route";
+import { signToken } from "@/lib/auth-token";
 import { getSessionUser, isCliente } from "@/lib/session";
 
 const user = { id: "user-1", email: "user@example.com", role: "operador" };
@@ -10,8 +12,10 @@ const user = { id: "user-1", email: "user@example.com", role: "operador" };
 beforeEach(() => {
   vi.mocked(getSessionUser).mockReset();
   vi.mocked(isCliente).mockReset();
+  vi.mocked(signToken).mockReset();
   vi.mocked(getSessionUser).mockResolvedValue(user as never);
   vi.mocked(isCliente).mockReturnValue(false);
+  vi.mocked(signToken).mockResolvedValue("signed-token-value");
 });
 
 describe("GET /api/ml/simulate-competitors-token", () => {
@@ -37,13 +41,10 @@ describe("GET /api/ml/simulate-competitors-token", () => {
 
     expect(response.status).toBe(200);
     expect(body.ok).toBe(true);
-    expect(typeof body.token).toBe("string");
-    const [payloadPart] = body.token.split(".");
-    const payload = JSON.parse(Buffer.from(
-      payloadPart.replace(/-/g, "+").replace(/_/g, "/"),
-      "base64"
-    ).toString());
-    expect(payload.scope).toBe("extension_pricing_simulation");
-    expect(typeof payload.exp).toBe("number");
+    expect(body.token).toBe("signed-token-value");
+    expect(signToken).toHaveBeenCalledWith({
+      scope: "extension_pricing_simulation",
+      exp: expect.any(Number)
+    });
   });
 });
