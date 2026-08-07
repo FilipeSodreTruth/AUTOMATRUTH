@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { SlidersHorizontal } from "lucide-react";
 import { Button, Input } from "@/components/ui";
 import { ManualPriceGrid, type ManualPriceGridProduct } from "@/components/ManualPriceGrid";
+import { TikTokSimulateProductModal } from "@/components/TikTokSimulateProductModal";
 import { parseBrazilianNumber } from "@/lib/utils";
 
 export function TikTokPricingPanel({
@@ -23,6 +24,7 @@ export function TikTokPricingPanel({
   const [extraFixedFee, setExtraFixedFee] = useState("0");
   const [generationLoading, setGenerationLoading] = useState(false);
   const [generationMessage, setGenerationMessage] = useState("");
+  const [simulatorOpen, setSimulatorOpen] = useState(false);
   const generationEpochRef = useRef(0);
 
   function buildManualPricesPayload(): Record<string, number> | null {
@@ -173,6 +175,9 @@ export function TikTokPricingPanel({
           <SlidersHorizontal size={16} />
           {generationLoading ? "Gerando..." : "Gerar precificação TikTok Shop"}
         </Button>
+        <Button variant="secondary" onClick={() => setSimulatorOpen(true)}>
+          Simular produto
+        </Button>
       </div>
       <ManualPriceGrid
         products={manualPricingProducts}
@@ -188,6 +193,9 @@ export function TikTokPricingPanel({
         >
           {generationMessage}
         </p>
+      )}
+      {simulatorOpen && (
+        <TikTokSimulateProductModal projectId={projectId} onClose={() => setSimulatorOpen(false)} />
       )}
     </section>
   );

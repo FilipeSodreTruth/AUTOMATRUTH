@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { Download, SlidersHorizontal } from "lucide-react";
 import { Button, Input, Select } from "@/components/ui";
 import { ManualPriceGrid, type ManualPriceGridProduct } from "@/components/ManualPriceGrid";
+import { MlSimulateProductModal } from "@/components/MlSimulateProductModal";
 import { parseBrazilianNumber } from "@/lib/utils";
 
 export type MlPricingPanelDefaults = {
@@ -52,6 +53,7 @@ export function MlPricingPanel({
   );
   const [loading, setLoading] = useState(false);
   const [message, setMessage] = useState("");
+  const [simulatorOpen, setSimulatorOpen] = useState(false);
   const [progress, setProgress] = useState<{ processed: number; total: number } | null>(null);
   const pollRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
@@ -213,6 +215,9 @@ export function MlPricingPanel({
         <Button onClick={generate} disabled={loading}>
           <SlidersHorizontal size={16} /> {loading ? "Gerando..." : "Gerar precificação"}
         </Button>
+        <Button variant="secondary" onClick={() => setSimulatorOpen(true)}>
+          Simular produto
+        </Button>
         <a
           className="inline-flex h-10 items-center gap-2 rounded-full border px-4 text-sm font-medium transition-colors hover:bg-[color:var(--line)]"
           style={{ borderColor: "var(--line)", color: "var(--ink)" }}
@@ -245,6 +250,9 @@ export function MlPricingPanel({
         </div>
       )}
       {message && <p className="mt-3 text-sm font-medium" role="status" style={{ color: "var(--ink)" }}>{message}</p>}
+      {simulatorOpen && (
+        <MlSimulateProductModal projectId={projectId} onClose={() => setSimulatorOpen(false)} />
+      )}
     </section>
   );
 }
