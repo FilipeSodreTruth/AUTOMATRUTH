@@ -8,11 +8,30 @@ import { getSessionUser, isCliente } from "@/lib/session";
 import { parseBrazilianNumber } from "@/lib/utils";
 
 function readPositiveNumber(value: unknown): number | null {
+  if (typeof value === "string" && (!value.trim() || !/[\d]/.test(value))) {
+    return null;
+  }
   const parsed = parseBrazilianNumber(value);
   return parsed != null && parsed > 0 ? parsed : null;
 }
 
 function readNonNegativeNumber(value: unknown): number | null {
+  if (typeof value === "string" && (!value.trim() || !/[\d]/.test(value))) {
+    return null;
+  }
+  const parsed = parseBrazilianNumber(value);
+  return parsed != null && parsed >= 0 ? parsed : null;
+}
+
+/**
+ * Como readNonNegativeNumber, mas ausência/branco não é erro: significa "0".
+ * Usado nos campos opcionais (taxPercent/extraPercent/extraFixedFee) que os
+ * modais sempre iniciam em branco (nunca herdam do painel).
+ */
+function readOptionalNonNegativeNumber(value: unknown): number | null {
+  if (value === undefined || value === null) return 0;
+  if (typeof value === "string" && !value.trim()) return 0;
+  if (typeof value === "string" && !/[\d]/.test(value)) return null;
   const parsed = parseBrazilianNumber(value);
   return parsed != null && parsed >= 0 ? parsed : null;
 }
@@ -37,9 +56,9 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
   const lengthCm = readPositiveNumber(body.lengthCm);
   const categoryId = typeof body.categoryId === "string" ? body.categoryId.trim() : "";
   const marginPercent = readNonNegativeNumber(body.marginPercent);
-  const taxPercent = readNonNegativeNumber(body.taxPercent);
-  const extraPercent = readNonNegativeNumber(body.extraPercent);
-  const extraFixedFee = readNonNegativeNumber(body.extraFixedFee);
+  const taxPercent = readOptionalNonNegativeNumber(body.taxPercent);
+  const extraPercent = readOptionalNonNegativeNumber(body.extraPercent);
+  const extraFixedFee = readOptionalNonNegativeNumber(body.extraFixedFee);
 
   if (
     cost == null || weightG == null || heightCm == null || widthCm == null || lengthCm == null ||

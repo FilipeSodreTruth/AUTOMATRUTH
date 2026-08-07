@@ -100,6 +100,7 @@ describe("POST /api/projects/[id]/simulate-tiktok-price", () => {
   it.each([
     ["cost", "0"],
     ["marginPercent", "-1"],
+    ["marginPercent", ""],
     ["taxPercent", "abc"]
   ])("retorna 400 quando %s é inválido", async (field, invalidValue) => {
     const response = await POST(
@@ -109,6 +110,31 @@ describe("POST /api/projects/[id]/simulate-tiktok-price", () => {
 
     expect(response.status).toBe(400);
     expect(findMinimumTikTokPrice).not.toHaveBeenCalled();
+  });
+
+  it("aceita marginPercent igual a 0 (cenário de break-even)", async () => {
+    const response = await POST(
+      request({ ...validBody, marginPercent: "0" }),
+      context
+    );
+
+    expect(response.status).toBe(200);
+    expect(findMinimumTikTokPrice).toHaveBeenCalledWith(
+      expect.objectContaining({ desiredMarginBps: 0 })
+    );
+  });
+
+  it("trata taxPercent/extraPercent/extraFixedFee ausentes ou em branco como 0", async () => {
+    const { taxPercent: _taxPercent, ...rest } = validBody;
+    const response = await POST(
+      request({ ...rest, extraPercent: "", extraFixedFee: "" }),
+      context
+    );
+
+    expect(response.status).toBe(200);
+    expect(findMinimumTikTokPrice).toHaveBeenCalledWith(
+      expect.objectContaining({ taxBps: 0, extraPercentBps: 0, extraFixedCents: 0 })
+    );
   });
 
   it("retorna 400 quando a margem é inalcançável (RangeError)", async () => {

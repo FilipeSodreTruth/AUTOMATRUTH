@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-vi.mock("@/lib/session", () => ({ getSessionUser: vi.fn() }));
+vi.mock("@/lib/session", () => ({ getSessionUser: vi.fn(), isCliente: vi.fn() }));
 
 const { searchMlCategorySuggestions } = vi.hoisted(() => ({
   searchMlCategorySuggestions: vi.fn()
@@ -13,7 +13,7 @@ vi.mock("@/lib/ml-pricing-category", async () => {
 });
 
 import { POST } from "@/app/api/ml/category-search/route";
-import { getSessionUser } from "@/lib/session";
+import { getSessionUser, isCliente } from "@/lib/session";
 
 const user = { id: "user-1", email: "user@example.com", role: "operador" };
 
@@ -26,8 +26,10 @@ function request(body: Record<string, unknown>) {
 
 beforeEach(() => {
   vi.mocked(getSessionUser).mockReset();
+  vi.mocked(isCliente).mockReset();
   searchMlCategorySuggestions.mockReset();
   vi.mocked(getSessionUser).mockResolvedValue(user as never);
+  vi.mocked(isCliente).mockReturnValue(false);
   searchMlCategorySuggestions.mockResolvedValue([
     {
       categoryId: "MLB123",
@@ -46,6 +48,15 @@ describe("POST /api/ml/category-search", () => {
     const response = await POST(request({ query: "blusa" }));
 
     expect(response.status).toBe(401);
+    expect(searchMlCategorySuggestions).not.toHaveBeenCalled();
+  });
+
+  it("retorna 403 para conta cliente", async () => {
+    vi.mocked(isCliente).mockReturnValue(true);
+
+    const response = await POST(request({ query: "blusa" }));
+
+    expect(response.status).toBe(403);
     expect(searchMlCategorySuggestions).not.toHaveBeenCalled();
   });
 

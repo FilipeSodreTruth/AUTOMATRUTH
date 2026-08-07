@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { searchMlCategorySuggestions } from "@/lib/ml-pricing-category";
-import { getSessionUser } from "@/lib/session";
+import { getSessionUser, isCliente } from "@/lib/session";
 
 export async function POST(request: Request) {
   const user = await getSessionUser();
@@ -8,6 +8,12 @@ export async function POST(request: Request) {
     return NextResponse.json(
       { ok: false, error: "Não autenticado." },
       { status: 401 }
+    );
+  }
+  if (isCliente(user)) {
+    return NextResponse.json(
+      { ok: false, error: "Recurso indisponível para contas cliente." },
+      { status: 403 }
     );
   }
 

@@ -22,6 +22,19 @@ function readNonNegativeNumber(value: unknown): number | null {
   return parsed != null && parsed >= 0 ? parsed : null;
 }
 
+/**
+ * Como readNonNegativeNumber, mas ausência/branco não é erro: significa "0".
+ * Usado nos campos opcionais (taxPercent/extraPercent/extraFixedFee) que os
+ * modais sempre iniciam em branco (nunca herdam do painel).
+ */
+function readOptionalNonNegativeNumber(value: unknown): number | null {
+  if (value === undefined || value === null) return 0;
+  if (typeof value === "string" && !value.trim()) return 0;
+  if (typeof value === "string" && !/[\d]/.test(value)) return null;
+  const parsed = parseBrazilianNumber(value);
+  return parsed != null && parsed >= 0 ? parsed : null;
+}
+
 export async function POST(request: Request, context: { params: Promise<{ id: string }> }) {
   const user = await getSessionUser();
   if (!user) return NextResponse.json({ ok: false, error: "Não autenticado." }, { status: 401 });
@@ -36,10 +49,10 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
   const body = await request.json().catch(() => ({})) as Record<string, unknown>;
 
   const cost = readPositiveNumber(body.cost);
-  const marginPercent = readPositiveNumber(body.marginPercent);
-  const taxPercent = readNonNegativeNumber(body.taxPercent);
-  const extraPercent = readNonNegativeNumber(body.extraPercent);
-  const extraFixedFee = readNonNegativeNumber(body.extraFixedFee);
+  const marginPercent = readNonNegativeNumber(body.marginPercent);
+  const taxPercent = readOptionalNonNegativeNumber(body.taxPercent);
+  const extraPercent = readOptionalNonNegativeNumber(body.extraPercent);
+  const extraFixedFee = readOptionalNonNegativeNumber(body.extraFixedFee);
 
   if (
     cost == null || marginPercent == null ||

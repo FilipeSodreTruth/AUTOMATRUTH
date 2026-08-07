@@ -151,6 +151,55 @@ describe("POST /api/projects/[id]/simulate-ml-price", () => {
     expect(calculateMlPricingScenario).not.toHaveBeenCalled();
   });
 
+  it("retorna 400 quando taxPercent contém texto sem dígito", async () => {
+    const response = await POST(
+      request({ ...validBody, taxPercent: "abc" }),
+      context
+    );
+    const body = await response.json();
+
+    expect(response.status).toBe(400);
+    expect(body.ok).toBe(false);
+    expect(calculateMlPricingScenario).not.toHaveBeenCalled();
+  });
+
+  it("retorna 400 quando marginPercent está em branco", async () => {
+    const response = await POST(
+      request({ ...validBody, marginPercent: "" }),
+      context
+    );
+
+    expect(response.status).toBe(400);
+    expect(calculateMlPricingScenario).not.toHaveBeenCalled();
+  });
+
+  it("aceita marginPercent igual a 0 (cenário de break-even)", async () => {
+    const response = await POST(
+      request({ ...validBody, marginPercent: "0" }),
+      context
+    );
+
+    expect(response.status).toBe(200);
+    expect(calculateMlPricingScenario).toHaveBeenCalledWith(
+      expect.objectContaining({ desiredMarginPercent: 0 })
+    );
+  });
+
+  it("trata taxPercent/extraPercent/extraFixedFee ausentes ou em branco como 0", async () => {
+    const { taxPercent: _taxPercent, ...rest } = validBody;
+    const response = await POST(
+      request({ ...rest, extraPercent: "", extraFixedFee: "" }),
+      context
+    );
+    const body = await response.json();
+
+    expect(response.status).toBe(200);
+    expect(body.ok).toBe(true);
+    expect(calculateMlPricingScenario).toHaveBeenCalledWith(
+      expect.objectContaining({ taxPercent: 0, extraPercent: 0, extraFixedFee: 0 })
+    );
+  });
+
   it("retorna 400 quando o Mercado Livre não está conectado, sem chamar o motor de cálculo", async () => {
     getMlConnectionStatus.mockResolvedValue({ connected: false });
 
