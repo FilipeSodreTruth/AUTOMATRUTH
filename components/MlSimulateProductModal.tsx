@@ -49,6 +49,7 @@ function profitTone(profit: number | null) {
 }
 
 function competitorPrice(item: RawCompetitorCard): number | null {
+  if (item == null || typeof item !== "object") return null;
   const value = item.price;
   const parsed = typeof value === "number" ? value : Number(value);
   return Number.isFinite(parsed) && parsed > 0 ? parsed : null;
@@ -248,6 +249,10 @@ export function MlSimulateProductModal({
       setCompetitorError("Preencha o nome do produto para buscar concorrentes.");
       return;
     }
+    if (!document.documentElement.hasAttribute("data-truth-capture")) {
+      setCompetitorError("Extensão Truth Capture não detectada. Instale-a antes de continuar.");
+      return;
+    }
     setCompetitorError("");
     setCompetitorExpired(false);
     setRawCompetitors(null);
@@ -307,7 +312,7 @@ export function MlSimulateProductModal({
   }, [competitorFlowId]);
 
   useEffect(() => {
-    if (rawCompetitors == null && !competitorFlowId) return;
+    if (rawCompetitors == null && !competitorFlowId && !competitorError && !competitorExpired) return;
     setRawCompetitors(null);
     setCompetitorFlowId(null);
     setCapturingCompetitors(false);
@@ -315,12 +320,27 @@ export function MlSimulateProductModal({
     setCompetitorExpired(false);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [
-    cost, weightG, heightCm, widthCm, lengthCm,
+    productName, cost, weightG, heightCm, widthCm, lengthCm,
     categoryId, listingTypeId, buyerFreeShipping, sellerReputation,
     marginPercent, taxPercent, extraPercent, extraFixedFee
   ]);
 
   const metadata = scenario ? scenarioMetadataPresentation(scenario) : null;
+
+  const validPrices = rawCompetitors
+    ? rawCompetitors.map(competitorPrice).filter((price): price is number => price !== null)
+    : [];
+  const validCompetitorCount = validPrices.length;
+  const competitorAverage = validPrices.length
+    ? validPrices.reduce((sum, price) => sum + price, 0) / validPrices.length
+    : null;
+  const differenceAmount = scenario?.suggestedPrice != null && competitorAverage != null
+    ? scenario.suggestedPrice - competitorAverage
+    : null;
+  const differencePercent = differenceAmount != null && competitorAverage
+    ? (differenceAmount / competitorAverage) * 100
+    : null;
+  const marketStatus = classifyMarketPosition(differencePercent, validCompetitorCount);
 
   return (
     <div
@@ -546,9 +566,20 @@ export function MlSimulateProductModal({
                   {capturingCompetitors ? <Loader2 size={15} className="animate-spin" /> : null}
                   {capturingCompetitors ? "Aguardando captura..." : "Abrir ML"}
                 </Button>
+                {capturingCompetitors && (
+                  <Button
+                    variant="secondary"
+                    onClick={() => {
+                      setCompetitorFlowId(null);
+                      setCapturingCompetitors(false);
+                    }}
+                  >
+                    Cancelar
+                  </Button>
+                )}
                 {rawCompetitors && (
                   <span className="text-xs" style={{ color: "var(--muted)" }}>
-                    {rawCompetitors.length} concorrente(s) encontrado(s)
+                    {validCompetitorCount} concorrente(s) encontrado(s)
                   </span>
                 )}
               </div>
@@ -560,29 +591,14 @@ export function MlSimulateProductModal({
                   Tempo esgotado esperando a captura. Clique em &quot;Abrir ML&quot; de novo.
                 </p>
               )}
-              {rawCompetitors && rawCompetitors.length > 0 && (() => {
-                const validPrices = rawCompetitors
-                  .map(competitorPrice)
-                  .filter((price): price is number => price !== null);
-                const competitorAverage = validPrices.length
-                  ? validPrices.reduce((sum, price) => sum + price, 0) / validPrices.length
-                  : null;
-                const differenceAmount = scenario.suggestedPrice != null && competitorAverage != null
-                  ? scenario.suggestedPrice - competitorAverage
-                  : null;
-                const differencePercent = differenceAmount != null && competitorAverage
-                  ? (differenceAmount / competitorAverage) * 100
-                  : null;
-                const marketStatus = classifyMarketPosition(differencePercent, validPrices.length);
-                return (
-                  <div className="mt-2 flex flex-wrap items-center gap-2">
-                    <Chip tone={marketPositionTone(marketStatus)}>{marketStatus}</Chip>
-                    <span className="text-xs" style={{ color: "var(--muted)" }}>
-                      Preço médio dos concorrentes: {money(competitorAverage)}
-                    </span>
-                  </div>
-                );
-              })()}
+              {rawCompetitors && rawCompetitors.length > 0 && (
+                <div className="mt-2 flex flex-wrap items-center gap-2">
+                  <Chip tone={marketPositionTone(marketStatus)}>{marketStatus}</Chip>
+                  <span className="text-xs" style={{ color: "var(--muted)" }}>
+                    Preço médio dos concorrentes: {money(competitorAverage)}
+                  </span>
+                </div>
+              )}
             </div>
           )}
         </div>

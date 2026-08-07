@@ -45,6 +45,24 @@ describe("cache de concorrentes do simulador (em memória)", () => {
     expect(getCapturedCompetitors("flow-3")).not.toBeNull();
   });
 
+  it("varre e remove uma entrada expirada de OUTRO flowId ao gravar uma nova (sem precisar reler a antiga)", async () => {
+    const { setCapturedCompetitors, getCapturedCompetitors } = await import("@/lib/ml-simulation-competitor-cache");
+
+    setCapturedCompetitors("flow-old", [{ id: "MLB-OLD", price: 20 }]);
+    vi.advanceTimersByTime(15 * 60 * 1000 + 1);
+
+    // Grava um flowId novo sem nunca reler "flow-old" - o sweep no write
+    // deve remover a entrada expirada mesmo assim (happy path do polling
+    // real: quem le uma vez nao le de novo).
+    setCapturedCompetitors("flow-new", [{ id: "MLB-NEW", price: 30 }]);
+
+    const cache = (globalThis as typeof globalThis & {
+      mlSimulationCompetitorCache?: Map<string, unknown>;
+    }).mlSimulationCompetitorCache;
+    expect(cache?.has("flow-old")).toBe(false);
+    expect(getCapturedCompetitors("flow-new")).toEqual([{ id: "MLB-NEW", price: 30 }]);
+  });
+
   it("reutiliza o mesmo Map entre bundles carregados (padrao singleton via globalThis)", async () => {
     const first = await import("@/lib/ml-simulation-competitor-cache");
     first.setCapturedCompetitors("flow-4", [{ id: "MLB4", price: 1 }]);

@@ -9,6 +9,12 @@ export type PatchNote = {
 export const PATCH_NOTES: PatchNote[] = [
   {
     date: "2026-08-07",
+    title: "Categoria mais clara e concorrentes reais no simulador ML",
+    description:
+      "No simulador de produto de teste do Mercado Livre, a categoria escolhida agora mostra o caminho completo (não só o nome final). E depois de simular, dá pra clicar em \"Abrir ML\" pra capturar concorrentes reais (com a extensão Truth Capture) e ver se o preço simulado está abaixo, dentro ou acima da média do mercado."
+  },
+  {
+    date: "2026-08-07",
     title: "Simular produto antes de cadastrar",
     description:
       "Nos 3 marketplaces (Mercado Livre, TikTok Shop e Shopee), agora dá pra testar o preço de venda de um produto novo direto na tela de precificação — preenche custo, peso, dimensão e categoria (quando o marketplace usa) e vê o resultado na hora, sem precisar importar o produto de verdade."

@@ -9,9 +9,14 @@ import { setCapturedCompetitors } from "@/lib/ml-simulation-competitor-cache";
 // um PricingProductResult de verdade, e o flowId opaco gerado no cliente
 // pelo simulador. Nao mudamos a extensao, so reinterpretamos o campo.
 export async function POST(request: Request) {
-  const payload = await request.json().catch(() => ({}));
+  const parsed = await request.json().catch(() => null);
+  const payload = parsed && typeof parsed === "object" ? (parsed as Record<string, unknown>) : {};
   const flowId = String(payload.productResultId || "");
-  const competitors = Array.isArray(payload.competitors) ? payload.competitors : [];
+  const competitors = Array.isArray(payload.competitors)
+    ? payload.competitors
+        .filter((item): item is Record<string, unknown> => item !== null && typeof item === "object")
+        .slice(0, 30)
+    : [];
 
   if (!flowId) {
     return NextResponse.json({ ok: false, error: "productResultId obrigatorio." }, { status: 400 });

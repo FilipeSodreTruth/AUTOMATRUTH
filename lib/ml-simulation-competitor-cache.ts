@@ -5,6 +5,12 @@
 // persistente (Docker/EasyPanel, nao serverless), entao um Map em memoria
 // sobrevive entre requests do mesmo processo. Mesmo padrao de singleton via
 // globalThis que lib/prisma.ts usa pra sobreviver a hot-reload em dev.
+//
+// Assume 1 instancia do servico "site" rodando (nao multi-replica) - se isso
+// mudar no futuro, capturas podem ficar presas na replica que recebeu o POST
+// da extensao sem a replica que faz o poll ver o resultado; nesse caso a
+// solucao seria uma linha efemera no banco em vez de memoria, nao um
+// redesign completo.
 
 export type RawCompetitorCard = Record<string, unknown>;
 
@@ -19,7 +25,15 @@ const cache = globalForCache.mlSimulationCompetitorCache ?? new Map<string, Cach
 globalForCache.mlSimulationCompetitorCache = cache;
 
 export function setCapturedCompetitors(flowId: string, competitors: RawCompetitorCard[]): void {
+  sweepExpiredEntries();
   cache.set(flowId, { competitors, capturedAt: Date.now() });
+}
+
+function sweepExpiredEntries(): void {
+  const now = Date.now();
+  for (const [key, entry] of cache) {
+    if (now - entry.capturedAt > CACHE_TTL_MS) cache.delete(key);
+  }
 }
 
 export function getCapturedCompetitors(flowId: string): RawCompetitorCard[] | null {
