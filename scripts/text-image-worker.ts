@@ -89,7 +89,12 @@ const stripHtml = (h?: string | null) =>
 
 async function runCycle(): Promise<number> {
   const now = Date.now();
-  const products = await prisma.productReview.findMany({
+  // FASE 1 - varredura LEVE de elegibilidade. imageGenApproved fica true para
+  // sempre (produto completo continua casando no where), entao o conjunto so
+  // cresce com o historico: buscar os dados pesados de TODOS a cada 60s foi um
+  // dos vazamentos que estourou a cota de egress do Supabase (3.9TB, ago/2026).
+  // Aqui vem so o minimo para decidir quem ainda tem slot pendente.
+  const scan = await prisma.productReview.findMany({
     where: {
       // Variacoes tambem geram: o portao e o imageGenApproved, confirmado
       // pelo usuario na aba Imagens da propria variacao.
@@ -97,20 +102,59 @@ async function runCycle(): Promise<number> {
       useOwnImages: false,
       ...(projectFilter ? { projectId: projectFilter } : {}),
     },
-    include: {
-      // So id/imageUrl/pictures: e o unico candidato usado (o da decisao) e so
-      // pra montar as referencias de imagem. candidates: true trazia rawData/
-      // attributes/pictures/matches/conflicts/warnings de TODOS os candidatos
-      // de TODOS os produtos aprovados a cada ciclo - grande o bastante pra
-      // estourar o statement_timeout do Postgres.
-      candidates: { select: { id: true, imageUrl: true, pictures: true } },
-      decisions: { orderBy: { createdAt: "desc" }, take: 1 },
-      aiGenerations: { orderBy: { createdAt: "desc" }, take: 1 },
-      images: { select: { slot: true, status: true, updatedAt: true, rejectionReason: true } },
-      project: { select: { name: true, ownerId: true, erp: true, owner: { select: { email: true, teamId: true, clientAccountId: true } } } },
+    select: {
+      id: true,
+      ownImages: true,
+      images: { select: { slot: true, status: true, updatedAt: true } },
+      project: { select: { owner: { select: { clientAccountId: true } } } },
     },
-    orderBy: { createdAt: "asc" },
   });
+  const eligibleIds = scan
+    .filter((p) => {
+      if (fromJsonString<string[]>(p.ownImages, []).some((u) => typeof u === "string" && u.trim())) return false;
+      const isClient = Boolean(p.project?.owner?.clientAccountId);
+      return pendingWorkerSlots(p.images, now, { allSlots: isClient }).length > 0;
+    })
+    .map((p) => p.id);
+
+  // FASE 2 - dados completos SO dos elegiveis, com selects magros (sem
+  // rawSpreadsheetData/linkParse/rawResponse etc., que vinham no include).
+  const products = eligibleIds.length
+    ? await prisma.productReview.findMany({
+        where: { id: { in: eligibleIds } },
+        select: {
+          id: true,
+          sku: true,
+          brand: true,
+          originalName: true,
+          ownImages: true,
+          aiReferenceSource: true,
+          aiReferenceImages: true,
+          referencePhotoUrls: true,
+          manualPhotoUrl: true,
+          imageArtDirection: true,
+          projectId: true,
+          createdAt: true,
+          decisions: { orderBy: { createdAt: "desc" as const }, take: 1, select: { candidateId: true } },
+          aiGenerations: { orderBy: { createdAt: "desc" as const }, take: 1, select: { titleSeo: true, descriptionHtml: true } },
+          images: { select: { slot: true, status: true, updatedAt: true, rejectionReason: true } },
+          project: { select: { name: true, ownerId: true, erp: true, owner: { select: { email: true, teamId: true, clientAccountId: true } } } },
+        },
+        orderBy: { createdAt: "asc" },
+      })
+    : [];
+
+  // FASE 3 - so os candidatos VINCULADOS, deduplicados (mesmo fix do
+  // /api/images/pending): a relacao aninhada trazia o lote inteiro de
+  // candidatos de cada produto, com o JSON pesado de `pictures`.
+  const candidateIds = [...new Set(products.map((p) => p.decisions[0]?.candidateId).filter((id): id is string => Boolean(id)))];
+  const candidates = candidateIds.length
+    ? await prisma.mercadoLivreCandidate.findMany({
+        where: { id: { in: candidateIds } },
+        select: { id: true, imageUrl: true, pictures: true },
+      })
+    : [];
+  const candidateById = new Map(candidates.map((c) => [c.id, c]));
 
   type P = (typeof products)[number];
   // Processa os slots pendentes de UM produto. Devolve o custo somado ($).
@@ -133,7 +177,7 @@ async function runCycle(): Promise<number> {
 
     const latestDecision = product.decisions[0];
     const linked = latestDecision?.candidateId
-      ? (product.candidates.find((c) => c.id === latestDecision.candidateId) ?? null)
+      ? (candidateById.get(latestDecision.candidateId) ?? null)
       : null;
     // TODAS as referencias, em ordem: se a primeira estiver num host que bloqueia
     // o IP do servidor (403/444 de WAF), a geracao tenta a proxima em vez de
@@ -336,12 +380,8 @@ async function runCycle(): Promise<number> {
     return { usd };
   }
 
-  // Elegibilidade (checagem barata, igual a de hoje).
-  const eligible = products.filter((p) => {
-    if (fromJsonString<string[]>(p.ownImages, []).some((u) => typeof u === "string" && u.trim())) return false;
-    const isClient = Boolean(p.project?.owner?.clientAccountId);
-    return pendingWorkerSlots(p.images, now, { allSlots: isClient }).length > 0;
-  });
+  // Elegibilidade ja foi decidida na FASE 1 (products so contem elegiveis).
+  const eligible = products;
 
   // Conta cliente fora de "ativa" (grace/bloqueada) nao gera foto paga: 1
   // lookup por CONTA por ciclo (nao por produto). Projeto interno: intocado.

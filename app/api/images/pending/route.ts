@@ -66,7 +66,9 @@ export async function GET(request: NextRequest) {
         take: 1,
         select: { candidateId: true }
       },
-      aiGenerations: { orderBy: { createdAt: "desc" }, take: 1 },
+      // So os 2 campos usados: sem select vinha a linha inteira, incluindo
+      // rawResponse (JSON bruto da IA, dezenas de KB) - por produto, por poll.
+      aiGenerations: { orderBy: { createdAt: "desc" }, take: 1, select: { titleSeo: true, descriptionHtml: true } },
       images: { select: { slot: true, status: true, updatedAt: true, rejectionReason: true } }
     },
     orderBy: { createdAt: "asc" }
