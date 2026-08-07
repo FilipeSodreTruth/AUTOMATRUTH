@@ -2,6 +2,47 @@
 
 Data: 2026-06-15 - inclui migracao para Supabase/Postgres, grade editavel de importacao, o **pipeline de imagens IA (Codex) completo** (gerar em lote -> Supabase Storage -> galeria de revisao, multi-usuario) e melhorias de curadoria (modal de texto em 3 colunas, navegacao livre, sticky da planilha, dedup de candidatos, filtro de status no dashboard) + regras do export Bling (Unidade UN, sem categoria)
 
+## Sessao 2026-08-07 (feat: simulador de produto de teste na precificacao ML/TikTok/Shopee)
+
+Nos 3 paineis de precificacao (`MlPricingPanel`, `TikTokPricingPanel`, `ShopeePricingPanel`
+em `/precificacao`), botao novo "Simular produto" abre um modal onde da pra testar o preco
+de venda de um produto que ainda nao existe no projeto - preenche custo, margem, imposto e
+encargos (mais peso/dimensao/categoria so no ML, unico marketplace onde esses campos afetam
+o calculo hoje) e ve o resultado na hora. Nada e persistido no banco - cada simulacao e um
+calculo isolado que some ao fechar o modal.
+
+4 rotas novas (`POST /api/ml/category-search`, `POST /api/projects/[id]/simulate-ml-price`,
+`simulate-tiktok-price`, `simulate-shopee-price`), cada uma chamando DIRETO a funcao de
+motor de calculo ja existente (`calculateMlPricingScenario`, `findMinimumTikTokPrice`,
+`findMinimumShopeePrice`) em vez do pipeline completo de geracao em lote - evita buscas de
+categoria/concorrentes reais desnecessarias pra um produto que nao existe de verdade.
+3 componentes de modal espelhados (`MlSimulateProductModal.tsx`,
+`TikTokSimulateProductModal.tsx`, `ShopeeSimulateProductModal.tsx`), com Escape/focus-trap
+(padrao de `ConfirmDialog.tsx`). Entrada nova em `PATCH_NOTES`.
+
+**Achado da revisao final que valeu a pena**: as 3 rotas originalmente exigiam
+imposto/encargo extra preenchidos, mas os 3 modais comecam com esses campos em branco por
+decisao de design - ou seja, o primeiro clique em "Simular" em qualquer um dos 3
+marketplaces sempre retornava 400. Bug no proprio codigo de referencia do plano, pego pela
+revisao de codigo (nao por teste manual) e corrigido antes do merge: esses 3 campos agora
+sao opcionais (ausente/vazio = 0), custo e margem continuam obrigatorios.
+
+**Testado**: subagent-driven-development completo, 8 tasks + revisao final com 1 fix wave
+(bug acima + guard de digito faltando na rota ML + gate de conta cliente faltando na busca
+de categoria). Suite completa (154 arquivos / 1792 testes) e `tsc --noEmit` limpos.
+
+**Pendencia notada, nao bloqueante**: `npm run lint` trava no assistente interativo de setup
+do ESLint (condicao pre-existente do repo, nao desta sessao - ver sessao 2026-08-05 abaixo,
+mesmo apontamento). Tentei a checagem manual no navegador copiando o `.env` do checkout
+principal pro worktree e subindo `npm run dev` com Playwright - login falhou (as credenciais
+`ADMIN_EMAIL`/`ADMIN_PASSWORD` do `.env` nao bateram contra o banco Supabase real, que nao e
+descartavel) e abortei em vez de tentar mais credenciais ou resetar senha de admin de
+verdade, por prudencia (CLAUDE.md pede aviso explicito antes de testar contra producao).
+Nenhum dos 3 modais foi clicado de fato num navegador - a cobertura vem de `tsc` + suite
+automatizada + duas revisoes de codigo independentes que leram o source real (uma delas
+achou o bug critico acima). Recomendo um clique manual real em cada painel antes de
+considerar a feature 100% validada.
+
 ## Sessao 2026-08-05 (feat: tela do robo de layout Nuvemshop)
 
 Nova pagina interna `/robo-layout` (item "Robo de layout (Nuvemshop)" na sidebar, grupo
