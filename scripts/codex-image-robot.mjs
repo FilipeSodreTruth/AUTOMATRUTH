@@ -25,8 +25,13 @@
 //   --interval   segundos entre as checagens no modo vigia (padrao 30)
 //   --dry        lista os pendentes e nao gera nada
 //   --roles      filtra por papel: photographic (so 1/4) | text | vazio (os 4)
+//   --local-dir  salva as imagens geradas NUMA PASTA LOCAL (uma subpasta por SKU)
+//                em vez de enviar pro app - usado quando o Storage do Supabase
+//                esta fora do ar. Nao marca nada como pronto no banco (o app
+//                continua achando o slot pendente); rodar de novo so regenera o
+//                que ainda nao existe na pasta (checagem por arquivo, nao pelo app).
 
-import { writeFileSync, readFileSync, mkdtempSync } from "node:fs";
+import { writeFileSync, readFileSync, mkdtempSync, mkdirSync, copyFileSync, existsSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { IMAGE_SET, buildPrompt, runCodexImage } from "./codex-image-lib.mjs";
@@ -53,11 +58,27 @@ const watch = Boolean(args.watch);
 const interval = Math.max(5, Number(args.interval || 30));
 const dry = Boolean(args.dry);
 const roles = String(args.roles || ""); // ex.: "photographic" (recomendado para o robo local)
+const localDir = args["local-dir"] ? String(args["local-dir"]) : "";
 
 if (!baseUrl || !token) {
   console.error("ERRO: informe --base-url e --token (ou ROBOT_BASE_URL/ROBOT_TOKEN no ambiente).");
   console.error("Token: logado no app, abra {BASE_URL}/api/images/robot-token e copie o campo token.");
   process.exit(1);
+}
+
+if (localDir) {
+  mkdirSync(localDir, { recursive: true });
+  console.log(`Modo local ligado: as imagens vao pra "${localDir}" (uma pasta por SKU), sem subir pro app.`);
+}
+
+// Nome de pasta seguro no filesystem (SKU pode ter barra/espaco/acento).
+function sanitizeForPath(value) {
+  return String(value || "sem-sku").trim().replace(/[\\/:*?"<>|]+/g, "-").slice(0, 80) || "sem-sku";
+}
+
+function localSlotPath(product, slotKey) {
+  const folder = join(localDir, sanitizeForPath(product.sku || product.id));
+  return join(folder, `${slotKey}.png`);
 }
 
 const q = `token=${encodeURIComponent(token)}`;
@@ -160,7 +181,14 @@ async function processProduct(product) {
   console.log(`  (${refPaths.length} foto(s) de referencia)`);
 
   const wantedKeys = Array.isArray(product.slots) && product.slots.length ? product.slots : IMAGE_SET.map((i) => i.key);
-  const wanted = IMAGE_SET.filter((i) => wantedKeys.includes(i.key) && (failCounts.get(`${product.id}:${i.key}`) || 0) < MAX_SLOT_FAILS);
+  let wanted = IMAGE_SET.filter((i) => wantedKeys.includes(i.key) && (failCounts.get(`${product.id}:${i.key}`) || 0) < MAX_SLOT_FAILS);
+  if (localDir) {
+    // Ja existe na pasta local -> nao gera de novo (o app nao sabe que ja fizemos,
+    // entao a checagem de "ja pronto" e por arquivo, nao pelo /pending).
+    const before = wanted.length;
+    wanted = wanted.filter((i) => !existsSync(localSlotPath(product, i.key)));
+    if (wanted.length < before) console.log(`  (${before - wanted.length} slot(s) ja salvos localmente, pulando)`);
+  }
   if (!wanted.length) {
     console.log("  (nada a gerar - slots ja prontos ou com falhas demais nesta sessao)");
     return { ok: 0, fail: 0 };
@@ -222,6 +250,16 @@ async function processProduct(product) {
       failCounts.set(`${product.id}:${img.key}`, (failCounts.get(`${product.id}:${img.key}`) || 0) + 1);
       continue;
     }
+    if (localDir) {
+      const dest = localSlotPath(product, img.key);
+      mkdirSync(join(dest, ".."), { recursive: true });
+      copyFileSync(gen.path, dest);
+      console.log(`    ✔ salva localmente em ${genSec}s: ${dest}`);
+      await releaseSlot(product.id, img.key); // nao subiu - libera o "generating" no app
+      ok++;
+      continue;
+    }
+
     const imageBase64 = readFileSync(gen.path).toString("base64");
     const sizeKb = Math.round(imageBase64.length / 1024);
     console.log(`    gerou em ${genSec}s; enviando (${sizeKb}KB base64)...`);

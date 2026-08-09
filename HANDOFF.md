@@ -1,5 +1,112 @@
 # Handoff - Central de Curadoria e Precificacao Mercado Livre (AutomaTruth)
 
+## Sessao 2026-08-06 a 2026-08-09 (incidente Supabase egress + workaround local de imagem)
+
+**Contexto:** dia 06/08 o Storage de producao (`hdscprcplumxjfhbdnap.supabase.co`) travou
+com `402 exceed_egress_quota` - a organizacao gastou **3.915GB no periodo contra 250GB
+inclusos no plano Pro** (~R$2.000 de excedente, spend cap ligado impede cobranca extra mas
+tambem trava o servico). `pg_stat_statements` (ativo desde 01/07) mostrou a causa: a rota
+`app/api/images/pending/route.ts` resolvia `decisions.candidate` via relacao aninhada do
+Prisma, o que fazia buscar **todos os candidatos de CADA produto pendente** (nao so o
+vinculado pela decisao), trazendo o JSON pesado de `pictures` (fotos brutas do ML) em
+excesso - com o robo de imagem consultando essa rota o dia inteiro em ~60 projetos, isso
+inflou a banda de saida a nivel de TB/mes.
+
+**Fix aplicado e no ar** (commit `b339ab0`, push feito): a rota agora busca so os
+`candidateId` vinculados, deduplicados, com uma segunda query por `id IN (...)` em vez da
+relacao aninhada - no projeto com a fila mais cheia, caiu de ~1695 linhas de candidato por
+chamada pra 159 (91% a menos). O time (Matheus) tambem reduziu o poll do worker de imagem
+pago de 60s pra 180s (`Dockerfile.worker`, commit separado, ja mesclado). **Nao resolvido:**
+o excedente ja gasto continua sem definicao - avaliar com o suporte do Supabase se
+desligar o spend cap cobra retroativo ou so daqui pra frente antes de decidir.
+
+**Segundo Storage criado** (`inqbllocxmihtnveijzc.supabase.co`) foi apontado como novo
+`SUPABASE_URL`/`SUPABASE_SERVICE_ROLE_KEY` em producao (EasyPanel) pra destravar upload de
+foto enquanto o antigo nao resolve - **mas esse tambem ja bateu na propria cota** (mesmo
+erro 402) depois de pouco uso, entao nao da pra contar com ele pra lote grande agora. Nota:
+so o Storage foi trocado, o Postgres (dados de produto/texto/preco) sempre continuou
+disponivel o tempo todo - so imagem que ficou intermitente.
+
+**Enquanto isso, fluxo de trabalho normal (curadoria, texto por IA, precificacao, export de
+dado) nao depende de Storage e funcionou o tempo todo** - so visualizar/subir/gerar imagem
+que fica bloqueado.
+
+### Projeto "Mauricio Quimica" (cliente novo, ver `scripts/import-mauricio-quimica-csv.ts`)
+
+77 produtos importados da planilha do cliente (com fotos do Google Drive na coluna "Fotos
+do Produto"), decisao "fonte manual" gravada usando a propria descricao que o cliente
+mandou (sem usar candidato ML nao confirmado - regra do dono), titulo/descricao gerados
+por IA pros 77 (`scripts/generate-descriptions-mauricio-quimica.ts`). **Fotos de
+referencia NAO subiram** (Storage bloqueado nessa janela) - ficou pendente, nenhum script
+de backfill rodado ainda pra esse projeto especificamente.
+
+### Projeto "Oba Oba Utilidades" -> "Oba Oba Utilidades 2" (migracao + geracao local)
+
+Como o app passou a apontar pro Storage novo (que so vale pra upload FUTURO, nao pros
+dados ja existentes), os 145 produtos do projeto antigo (`cmshevs4o01bj13jz9f90r090`,
+descricoes ja prontas em boa parte) foram **clonados** pro projeto novo
+(`cmslwiwyq0030zhukyb7sq6gs`) via `scripts/migrate-oba-oba-to-project-2.ts` - produto,
+candidatos ML (todos, nao so o confirmado), decisao e geracao de IA preservados; tudo de
+imagem resetado (sera gerado de novo). Resultado: 145 migrados, 109 com decisao, 106 com
+descricao pronta.
+
+**Fotos de referencia** (pra alimentar o gerador): `scripts/fill-photos-from-links-oba-oba-2.ts`
+abre o `LinkAnuncio` de cada produto (link do FORNECEDOR gravado na planilha original, **nao**
+e anuncio do ML) e extrai `og:image`/`twitter:image`/JSON-LD `Product.image` da pagina -
+achou foto pra 73 de 145 produtos automaticamente (o resto: paginas sem meta de imagem,
+bot-blocked, ou link generico tipo `campineira.com.br/produto.php` sem SKU na URL - precisam
+de foto manual). Quando o upload pro Storage falha, cai no link original direto (o robo de
+imagem baixa a URL na hora, nao precisa estar no nosso Storage).
+
+**Geracao 100% local** (contorna o Storage): como Bling so aceita imagem por URL publica
+mas o robo local baixa a referencia de QUALQUER URL e o Codex roda no PC sem precisar de
+Storage nenhum, criamos um modo "salva no disco em vez de subir":
+- `scripts/codex-image-robot.mjs` ganhou a flag `--local-dir <pasta>` (gera os 4 slots
+  pelo fluxo normal do app - `/api/images/pending`+`/claim` - mas salva local em vez de
+  fazer upload).
+- `scripts/watch-local-refs-and-generate.ts` (script novo, mais usado): vigia uma pasta de
+  fotos de referencia soltas manualmente (arquivo nomeado com o SKU, ex. `1703.jpg`),
+  casa com o produto pelo SKU direto no banco (Prisma, sem passar pelo Storage nem pelo
+  `/pending`), gera as 4 imagens via Codex e salva em `<out-dir>/<SKU>/<slot>.png`. Suporta
+  `--shard N --shard-total M` pra rodar **2+ instancias em paralelo** sem duplicar trabalho
+  (confirmado ~2x mais rapido, tempo por imagem nao aumentou).
+
+**Pastas locais** (na Mac do Filipe, `/Users/filipesodredasilva/Documents/`):
+- Referencias (usuario solta as fotos aqui): `AutomaTruth - Oba Oba Utilidades 2 - Fotos de Referencia`
+- Geradas (saem aqui, 1 subpasta por SKU): `AutomaTruth - Oba Oba Utilidades 2`
+
+**Estado ao pausar (09/08 ~16:50)**: 160 imagens geradas, 40 de 145 produtos com os 4 slots
+completos. Processos parados a pedido (Filipe trocou de maquina, sem Codex logado no
+Windows - **esse workflow so roda nesta Mac especifica**, precisa retomar nela).
+
+**Gaps que ainda faltam pra rodar os 145 completos**:
+- 72 produtos sem foto de referencia (extracao automatica nao achou) - Filipe ia soltar
+  manualmente na pasta de referencias.
+- 39 produtos sem descricao (nem decisao ML confirmada nem dado proprio no formato
+  planilha - Bling nao trouxe descricao pronta) - cogitado puxar do Bling via
+  `getBlingProductDetail`/`extractBlingDescription` (`lib/bling-import.ts`, mesmo padrao de
+  `scripts/backfill-bling-reference-photos-and-descriptions.ts`), nao feito ainda.
+
+**Para retomar** (nesta Mac, com `npm run dev` rodando em `localhost:3000` e Codex logado -
+`codex login` se a sessao expirar):
+```bash
+REF_DIR="/Users/filipesodredasilva/Documents/AutomaTruth - Oba Oba Utilidades 2 - Fotos de Referencia"
+OUT_DIR="/Users/filipesodredasilva/Documents/AutomaTruth - Oba Oba Utilidades 2"
+npx tsx scripts/watch-local-refs-and-generate.ts --ref-dir "$REF_DIR" --out-dir "$OUT_DIR" --interval 15 --shard 0 --shard-total 2 &
+npx tsx scripts/watch-local-refs-and-generate.ts --ref-dir "$REF_DIR" --out-dir "$OUT_DIR" --interval 15 --shard 1 --shard-total 2 &
+```
+Depois de completo: fotos ainda precisam ser revisadas/aprovadas e subidas pro Storage (ou
+manualmente no Bling) - esse passo final nao foi automatizado, Storage bloqueado na epoca.
+
+**Diagnostico de lentidao geral do app** (perguntado durante a sessao): achamos queries
+lentas (5-106s) rodando contra o banco, incluindo duas contagens em `ProductReview` SEM
+filtro de projeto - padrao tipico de ferramenta de navegacao de banco (Prisma Studio ou
+similar) usada direto contra producao, nao achamos origem no codigo atual do app. Com
+`connection_limit=5` no `DATABASE_URL`, poucas queries lentas competindo pelo pool ja
+bastam pra deixar o resto do app na fila. Vale checar se alguem deixou uma ferramenta assim
+aberta contra producao.
+
+
 Data: 2026-06-15 - inclui migracao para Supabase/Postgres, grade editavel de importacao, o **pipeline de imagens IA (Codex) completo** (gerar em lote -> Supabase Storage -> galeria de revisao, multi-usuario) e melhorias de curadoria (modal de texto em 3 colunas, navegacao livre, sticky da planilha, dedup de candidatos, filtro de status no dashboard) + regras do export Bling (Unidade UN, sem categoria)
 
 ## Sessao 2026-08-07 (feat: categoria rica e concorrentes via extensao no simulador ML)
