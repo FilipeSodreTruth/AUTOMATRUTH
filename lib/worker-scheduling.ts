@@ -164,3 +164,14 @@ export function planTeamLanes<T>(
   }
   return { lanes, notGenerated, skippedNoKey };
 }
+
+// 429 de COTA (conta sem creditos / teto de gasto) NAO e rate limit: retry
+// nunca resolve e o produto ficava "gerando" em silencio para sempre (incidente
+// 2026-08-12, fila do Toni Suprimentos parada por dias sem aviso). A OpenAI usa
+// 429 tanto para rate limit quanto para insufficient_quota, entao o desempate e
+// pela mensagem; o hard limit mensal vem como 400 e entra aqui pela mesma razao
+// (mensagem de billing merece aviso melhor que o generico "erro permanente").
+export function isQuotaExhaustedError(status: number, message: string): boolean {
+  if (status !== 429 && status !== 400) return false;
+  return /insufficient_quota|no credits remaining|exceeded your current quota|billing hard limit/i.test(message);
+}

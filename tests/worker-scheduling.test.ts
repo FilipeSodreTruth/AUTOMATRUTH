@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { interleaveByOwner, isPermanentError, runPool, withRateLimitRetry, createRateLimiter, partitionByTeam, planTeamLanes, splitByClientAccountState } from "@/lib/worker-scheduling";
+import { interleaveByOwner, isPermanentError, isQuotaExhaustedError, runPool, withRateLimitRetry, createRateLimiter, partitionByTeam, planTeamLanes, splitByClientAccountState } from "@/lib/worker-scheduling";
 import type { TeamLite } from "@/lib/worker-scheduling";
 
 describe("interleaveByOwner", () => {
@@ -218,5 +218,22 @@ describe("splitByClientAccountState", () => {
     const { generatable, blocked } = splitByClientAccountState([], (x: { acc: string | null }) => x.acc, () => true);
     expect(generatable).toEqual([]);
     expect(blocked).toEqual([]);
+  });
+});
+
+describe("isQuotaExhaustedError", () => {
+  it("429 sem creditos / insufficient_quota: e cota (retry nunca resolve)", () => {
+    expect(isQuotaExhaustedError(429, "You have no credits remaining. Add credits to continue using the API.")).toBe(true);
+    expect(isQuotaExhaustedError(429, "You exceeded your current quota, please check your plan and billing details. code insufficient_quota")).toBe(true);
+  });
+  it("400 de billing hard limit tambem e cota (mensagem melhor que o generico 4xx)", () => {
+    expect(isQuotaExhaustedError(400, "Billing hard limit has been reached.")).toBe(true);
+  });
+  it("rate limit de verdade NAO e cota (esse sim re-tenta)", () => {
+    expect(isQuotaExhaustedError(429, "Rate limit reached for gpt-image-1.5, please retry after 12s")).toBe(false);
+  });
+  it("5xx/rede nao e cota", () => {
+    expect(isQuotaExhaustedError(500, "internal error")).toBe(false);
+    expect(isQuotaExhaustedError(0, "fetch failed")).toBe(false);
   });
 });

@@ -51,7 +51,7 @@ export function explicarImageGenError(raw: string | null | undefined): ImageErro
     };
   }
 
-  if (/insufficient_quota|exceeded your current quota|billing hard limit|quota|sem cr[ée]dito/i.test(texto)) {
+  if (/insufficient_quota|no credits remaining|exceeded your current quota|billing hard limit|quota|sem cr[ée]dito/i.test(texto)) {
     return {
       tipo: "cota",
       causa: "A conta da OpenAI usada por este time está sem crédito ou bateu o teto de gasto.",

@@ -93,3 +93,8 @@ describe("explicarImageGenError", () => {
     expect(r.oQueFazer).toMatch(/Já tenho minhas fotos|minhas fotos/i);
   });
 });
+
+it('"no credits remaining" (mensagem atual da OpenAI) cai no tipo cota', () => {
+  const out = explicarImageGenError("Conta OpenAI do time ALPHA I sem créditos (recarregue e re-libere): You have no credits remaining. Add credits to continue using the API.");
+  expect(out?.tipo).toBe("cota");
+});
