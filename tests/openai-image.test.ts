@@ -135,3 +135,44 @@ describe("generateOpenAiImage", () => {
     })).rejects.toMatchObject({ status: 400, code: "moderation_blocked" });
   });
 });
+
+describe("normalizacao da referencia (fotos de celular)", () => {
+  it("re-encoda referencia real para JPEG canonico <=2048px, nome reference.jpg", async () => {
+    const sharp = (await import("sharp")).default;
+    // simula foto de celular: PNG grande (3000x2400)
+    const fotoCelular = await sharp({ create: { width: 3000, height: 2400, channels: 3, background: { r: 200, g: 100, b: 50 } } })
+      .png()
+      .toBuffer();
+    const fetchImpl = vi.fn(async (url: string, _init?: RequestInit) => {
+      if (String(url).includes("/images/edits")) {
+        return new Response(JSON.stringify({ data: [{ b64_json: PNG_B64 }], usage: {} }), { status: 200 });
+      }
+      return new Response(fotoCelular, { status: 200, headers: { "content-type": "image/png" } });
+    });
+    await generateOpenAiImage({
+      apiKey: "sk", prompt: "p", referenceUrl: "https://x/celular.png",
+      fetchImpl: fetchImpl as unknown as typeof fetch,
+    });
+    const editsCall = fetchImpl.mock.calls.find((c) => String(c[0]).includes("/images/edits"));
+    const form = (editsCall![1] as RequestInit).body as FormData;
+    const file = form.get("image") as File;
+    expect(file.name).toBe("reference.jpg");
+    expect(file.type).toBe("image/jpeg");
+    const meta = await sharp(Buffer.from(await file.arrayBuffer())).metadata();
+    expect(meta.format).toBe("jpeg");
+    expect(Math.max(meta.width!, meta.height!)).toBeLessThanOrEqual(2048);
+    expect(meta.exif).toBeUndefined();
+  });
+
+  it("bytes que o sharp nao abre seguem crus (comportamento antigo preservado)", async () => {
+    const fetchImpl = makeFetch(); // referencia fake [1,2,3]
+    await generateOpenAiImage({
+      apiKey: "sk", prompt: "p", referenceUrl: "https://x/ref.jpg",
+      fetchImpl: fetchImpl as unknown as typeof fetch,
+    });
+    const editsCall = fetchImpl.mock.calls.find((c) => String(c[0]).includes("/images/edits"));
+    const form = (editsCall![1] as RequestInit).body as FormData;
+    const file = form.get("image") as File;
+    expect(await file.arrayBuffer()).toEqual(new Uint8Array([1, 2, 3]).buffer);
+  });
+});
