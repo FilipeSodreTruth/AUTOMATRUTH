@@ -19,37 +19,20 @@ export class ReferenceDownloadError extends Error {
   }
 }
 
-const MAX_REF_DIM = 2048;
-
 // Foto de usuario NUNCA vai crua para a OpenAI: celulares modernos geram JPEG
-// com HDR/gain map, EXIF de 10KB+, perfis P3 e variantes que navegadores abrem
-// mas o decodificador da OpenAI recusa com "Invalid image file or mode" (caso
-// real 2026-08-11, Cutelaria Fio de Ouro - JPEGs sRGB validos no sharp e
-// recusados na API). Re-encodar para JPEG canonico resolve a classe inteira:
-// aplica a rotacao EXIF nos pixels, descarta blocos exoticos e limita o lado
-// maior. Bytes que o sharp nao abrir seguem crus (comportamento antigo).
-async function normalizeReference(buf: ArrayBuffer): Promise<{ blob: Blob; name: string } | null> {
-  try {
-    const { default: sharp } = await import("sharp");
-    const bytes = await sharp(Buffer.from(buf))
-      .rotate()
-      .resize({ width: MAX_REF_DIM, height: MAX_REF_DIM, fit: "inside", withoutEnlargement: true })
-      .jpeg({ quality: 92 })
-      .toBuffer();
-    return { blob: new Blob([new Uint8Array(bytes)], { type: "image/jpeg" }), name: "reference.jpg" };
-  } catch {
-    return null;
-  }
-}
-
+// "MPO" (HDR/gain map), EXIF de 10KB+ e perfis P3 que o decodificador da API
+// recusa ("Invalid image file or mode"; caso real 2026-08-11, Cutelaria Fio de
+// Ouro). A normalizacao canonicaliza para JPEG sRGB (lib/image-normalize, a
+// mesma usada no upload); bytes que o sharp nao abrir seguem crus.
 async function fetchReference(url: string, doFetch: typeof fetch): Promise<{ blob: Blob; name: string }> {
   let referer = "";
   try { referer = new URL(url).origin + "/"; } catch { /* url invalida */ }
   const res = await doFetch(url, { headers: { ...BROWSER_HEADERS, ...(referer ? { referer } : {}) } });
   if (!res.ok) throw new Error(`Falha ao baixar a referencia (${res.status}).`);
   const buf = await res.arrayBuffer();
-  const normalized = await normalizeReference(buf);
-  if (normalized) return normalized;
+  const { normalizeUploadedImage } = await import("@/lib/image-normalize");
+  const normalized = await normalizeUploadedImage(buf);
+  if (normalized) return { blob: new Blob([new Uint8Array(normalized.bytes)], { type: normalized.contentType }), name: "reference.jpg" };
   const type = res.headers.get("content-type") || "image/jpeg";
   return { blob: new Blob([buf], { type }), name: "reference.png" };
 }

@@ -3,6 +3,7 @@ import { ensureProjectAccess } from "@/lib/project-context";
 import { prisma } from "@/lib/prisma";
 import { getSessionUser } from "@/lib/session";
 import { uploadImage } from "@/lib/supabase-storage";
+import { normalizeForUpload } from "@/lib/image-normalize";
 import { gateProjectMutation } from "@/lib/client-gate";
 import { maybeConsumeCredit } from "@/lib/client-consume";
 
@@ -58,11 +59,14 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
       const files = [...form.getAll("files"), form.get("file")].filter((f): f is File => f instanceof File);
       if (!files.length) return NextResponse.json({ ok: false, error: "Envie pelo menos uma imagem." }, { status: 400 });
       for (const file of files) {
-        const ext = EXT_BY_TYPE[file.type] || "png";
-        const bytes = new Uint8Array(await file.arrayBuffer());
+        const raw = new Uint8Array(await file.arrayBuffer());
+        // Foto de usuario e normalizada (JPEG canonico): celular gera MPO/HDR que a OpenAI recusa.
+        const img = await normalizeForUpload(raw, file.type || "image/png", EXT_BY_TYPE[file.type] || "png");
+        const ext = img.ext;
+        const bytes = img.bytes;
         const slot = `extra-${index}`;
         const path = `${projectId}/${id}/extra/${slot}-${Date.now()}.${ext}`;
-        const up = await uploadImage(path, bytes, file.type || "image/png");
+        const up = await uploadImage(path, bytes, img.contentType);
         await prisma.productImage.create({
           data: { productReviewId: id, slot, label: "Foto propria", status: "approved", storagePath: path, publicUrl: up.publicUrl }
         });
@@ -84,7 +88,13 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
     await maybeConsumeCredit(id, access.user?.email ?? null);
     return NextResponse.json({ ok: true, created });
   } catch (error) {
-    return NextResponse.json({ ok: false, error: error instanceof Error ? error.message : "Falha ao salvar as fotos." }, { status: 500 });
+    const msg = error instanceof Error ? error.message : "";
+    // "Failed to parse body as FormData" = envio chegou truncado (conexao caiu
+    // ou arquivo muito grande p/ o proxy). Mensagem em ingles crua confundia.
+    const humano = /FormData|body/i.test(msg)
+      ? "Falha ao receber as fotos (envio interrompido ou arquivo grande demais). Tente de novo com uma foto por vez ou arquivos menores."
+      : msg || "Falha ao salvar as fotos.";
+    return NextResponse.json({ ok: false, error: humano }, { status: 500 });
   }
 }
 
