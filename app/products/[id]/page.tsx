@@ -5,7 +5,7 @@ import { CaptureRefresh } from "@/components/CaptureRefresh";
 import { Chip, Panel } from "@/components/hud";
 import { ensureProjectAccess } from "@/lib/project-context";
 import { productStatusTone } from "@/lib/hud";
-import { getSessionUser } from "@/lib/session";
+import { getSessionUser, isCliente } from "@/lib/session";
 import { HelpLink } from "@/components/HelpLink";
 import { MercadoLivreCandidateCard } from "@/components/MercadoLivreCandidateCard";
 import { CollapsibleSection } from "@/components/CollapsibleSection";
@@ -462,7 +462,7 @@ export default async function ProductReviewPage({ params }: { params: Promise<{ 
         </div>
         <div className="xl:col-start-1 xl:row-start-1 xl:sticky xl:top-6 xl:self-start xl:max-h-[calc(100vh-3rem)] xl:overflow-auto xl:pr-1">
           <CollapsibleSection title="Detalhes técnicos" defaultOpen>
-            <ProductSheetDataPanel product={product} />
+            <ProductSheetDataPanel product={product} isCliente={isCliente(user)} />
             <ProductVariationsPanel variations={variations} />
             <ScoreSafetyPanel product={product} candidate={selectedCandidate} />
             <StatusTimeline decisions={product.decisions} ai={product.aiGenerations} exports={product.exports} bare />
