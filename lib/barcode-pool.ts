@@ -1,4 +1,4 @@
-const BARCODE_FORMAT = /^\d{8,14}$/;
+const BARCODE_FORMAT = /^\d{8}$|^\d{12,14}$/;
 
 export type NormalizeBarcodesResult = {
   valid: string[];

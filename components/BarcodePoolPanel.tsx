@@ -149,7 +149,7 @@ export function BarcodePoolPanel({
                     {expanded && group.rows.map((row) => (
                       <tr key={row.id} style={{ background: "var(--bg)" }}>
                         <td className="px-3 py-2 pl-9 text-xs" style={{ color: "var(--muted)" }} colSpan={2}>
-                          <code className="font-mono">{row.code}</code> · SKU {row.productSku || "-"} · {row.userEmail || "-"} · {shortDate(row.assignedAt)}
+                          <code className="font-mono">{row.code}</code> · SKU {row.productSku || "-"} · {row.userEmail || "-"} · {row.assignedAt ? shortDate(row.assignedAt) : "-"}
                         </td>
                       </tr>
                     ))}

@@ -9,14 +9,20 @@ describe("normalizeBarcodeLines", () => {
   });
 
   it("remove espacos e hifens antes de validar", () => {
-    const result = normalizeBarcodeLines("789-1234-567890\n 789 1234 5678 ");
-    expect(result.valid).toEqual(["7891234567890", "78912345678"]);
+    const result = normalizeBarcodeLines("789-1234-567890\n 7891 2345 6789 ");
+    expect(result.valid).toEqual(["7891234567890", "789123456789"]);
     expect(result.invalid).toEqual([]);
   });
 
   it("rejeita linha com letra ou tamanho fora do range 8-14, mantendo o texto original em invalid", () => {
     const result = normalizeBarcodeLines("ABC12345\n123\n123456789012345");
     expect(result.invalid).toEqual(["ABC12345", "123", "123456789012345"]);
+    expect(result.valid).toEqual([]);
+  });
+
+  it("rejeita tamanho que nao e um GTIN valido (so aceita 8, 12, 13 ou 14 digitos)", () => {
+    const result = normalizeBarcodeLines("123456789\n12345678901");
+    expect(result.invalid).toEqual(["123456789", "12345678901"]);
     expect(result.valid).toEqual([]);
   });
 
