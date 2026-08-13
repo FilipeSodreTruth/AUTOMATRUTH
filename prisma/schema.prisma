@@ -393,6 +393,33 @@ model PaidImageLog {
   @@index([createdAt])
 }
 
+// Pool de codigo de barra (EAN) comprado pela empresa, usado quando o produto
+// nao tem GTIN de fabrica. Uma unica tabela serve de pool E de log: cada
+// codigo muda de "available" pra "assigned" UMA vez, PERMANENTEMENTE (nunca
+// reaproveitado, mesmo se o produto for apagado ou o GTIN for trocado depois
+// por um valor real) - entao uma linha por codigo ja e o proprio registro do
+// evento, sem precisar de uma tabela ledger separada. Sem FK nos campos
+// assigned* (mesmo padrao de PaidImageLog/CreditConsumption): o log precisa
+// sobreviver ao produto/projeto serem apagados.
+model BarcodePoolCode {
+  id            String   @id @default(cuid())
+  code          String   @unique
+  status        String   @default("available") // "available" | "assigned"
+  importedAt    DateTime @default(now())
+  importedBy    String
+
+  assignedAt               DateTime?
+  assignedProductReviewId  String?
+  assignedProductSku       String?
+  assignedProjectId        String?
+  assignedProjectName      String?
+  assignedByUserId         String?
+  assignedByUserEmail      String?
+
+  @@index([status])
+  @@index([assignedProjectId, assignedAt])
+}
+
 model MercadoLivreCandidate {
   id                String          @id @default(cuid())
   productReviewId   String
