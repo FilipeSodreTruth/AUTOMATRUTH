@@ -8,20 +8,20 @@ const {
   projectFindUnique,
   barcodeFindFirst,
   barcodeUpdateMany,
-  productReviewUpdate,
+  productReviewUpdateMany,
   transaction
 } = vi.hoisted(() => ({
   productReviewFindUnique: vi.fn(),
   projectFindUnique: vi.fn(),
   barcodeFindFirst: vi.fn(),
   barcodeUpdateMany: vi.fn(),
-  productReviewUpdate: vi.fn(),
+  productReviewUpdateMany: vi.fn(),
   transaction: vi.fn()
 }));
 
 vi.mock("@/lib/prisma", () => ({
   prisma: {
-    productReview: { findUnique: productReviewFindUnique, update: productReviewUpdate },
+    productReview: { findUnique: productReviewFindUnique, updateMany: productReviewUpdateMany },
     project: { findUnique: projectFindUnique },
     barcodePoolCode: { findFirst: barcodeFindFirst, updateMany: barcodeUpdateMany },
     $transaction: transaction
@@ -47,19 +47,20 @@ beforeEach(() => {
   projectFindUnique.mockReset();
   barcodeFindFirst.mockReset();
   barcodeUpdateMany.mockReset();
-  productReviewUpdate.mockReset();
+  productReviewUpdateMany.mockReset();
   transaction.mockReset();
   transaction.mockImplementation(async (
     callback: (database: Record<string, unknown>) => Promise<unknown>
   ) => callback({
     barcodePoolCode: { findFirst: barcodeFindFirst, updateMany: barcodeUpdateMany },
-    productReview: { update: productReviewUpdate }
+    productReview: { updateMany: productReviewUpdateMany }
   }));
 
   vi.mocked(getSessionUser).mockResolvedValue(user as never);
   vi.mocked(ensureProjectAccess).mockResolvedValue(true);
   projectFindUnique.mockResolvedValue(project);
   productReviewFindUnique.mockResolvedValue(productSemGtin);
+  productReviewUpdateMany.mockResolvedValue({ count: 1 });
 });
 
 describe("POST /api/products/[id]/barcode/assign", () => {
@@ -121,8 +122,8 @@ describe("POST /api/products/[id]/barcode/assign", () => {
         assignedByUserEmail: "user@example.com"
       })
     });
-    expect(productReviewUpdate).toHaveBeenCalledWith({
-      where: { id: "review-1" },
+    expect(productReviewUpdateMany).toHaveBeenCalledWith({
+      where: { id: "review-1", gtin: null },
       data: { gtin: "7891234567890" }
     });
   });
@@ -140,9 +141,41 @@ describe("POST /api/products/[id]/barcode/assign", () => {
 
     expect(payload).toEqual({ ok: true, code: "7891234567891" });
     expect(barcodeFindFirst).toHaveBeenCalledTimes(2);
-    expect(productReviewUpdate).toHaveBeenCalledWith({
-      where: { id: "review-1" },
+    expect(productReviewUpdateMany).toHaveBeenCalledWith({
+      where: { id: "review-1", gtin: null },
       data: { gtin: "7891234567891" }
+    });
+  });
+
+  it("corrida no mesmo produto: gtin foi gravado por outra requisicao entre a atribuicao e a gravacao -> devolve o codigo ao pool e retorna 409", async () => {
+    barcodeFindFirst.mockResolvedValue({ id: "code-1", code: "7891234567890" });
+    barcodeUpdateMany.mockResolvedValue({ count: 1 });
+    productReviewUpdateMany.mockResolvedValue({ count: 0 });
+    const barcodeUpdate = vi.fn().mockResolvedValue({});
+    transaction.mockImplementation(async (
+      callback: (database: Record<string, unknown>) => Promise<unknown>
+    ) => callback({
+      barcodePoolCode: { findFirst: barcodeFindFirst, updateMany: barcodeUpdateMany, update: barcodeUpdate },
+      productReview: { updateMany: productReviewUpdateMany }
+    }));
+
+    const response = await POST(request(), { params: Promise.resolve({ id: "review-1" }) });
+    const payload = await response.json();
+
+    expect(response.status).toBe(409);
+    expect(payload.ok).toBe(false);
+    expect(barcodeUpdate).toHaveBeenCalledWith({
+      where: { id: "code-1" },
+      data: {
+        status: "available",
+        assignedAt: null,
+        assignedProductReviewId: null,
+        assignedProductSku: null,
+        assignedProjectId: null,
+        assignedProjectName: null,
+        assignedByUserId: null,
+        assignedByUserEmail: null
+      }
     });
   });
 });
