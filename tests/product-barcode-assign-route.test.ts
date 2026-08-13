@@ -1,6 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-vi.mock("@/lib/session", () => ({ getSessionUser: vi.fn() }));
+vi.mock("@/lib/session", () => ({
+  getSessionUser: vi.fn(),
+  isCliente: (user: { role?: string } | null) => user?.role === "cliente"
+}));
 vi.mock("@/lib/project-context", () => ({ ensureProjectAccess: vi.fn() }));
 
 const {
@@ -70,6 +73,13 @@ describe("POST /api/products/[id]/barcode/assign", () => {
     expect(response.status).toBe(401);
   });
 
+  it("usuario cliente nao pode atribuir codigo -> 403", async () => {
+    vi.mocked(getSessionUser).mockResolvedValue({ ...user, role: "cliente" } as never);
+    const response = await POST(request(), { params: Promise.resolve({ id: "review-1" }) });
+    expect(response.status).toBe(403);
+    expect(productReviewFindUnique).not.toHaveBeenCalled();
+  });
+
   it("produto nao encontrado -> 404", async () => {
     productReviewFindUnique.mockResolvedValue(null);
     const response = await POST(request(), { params: Promise.resolve({ id: "review-1" }) });
@@ -124,7 +134,26 @@ describe("POST /api/products/[id]/barcode/assign", () => {
     });
     expect(productReviewUpdateMany).toHaveBeenCalledWith({
       where: { id: "review-1", gtin: null },
-      data: { gtin: "7891234567890" }
+      data: { gtin: "7891234567890", rawSpreadsheetData: JSON.stringify({ GTIN: "7891234567890" }) }
+    });
+  });
+
+  it("mescla o gtin atribuido no rawSpreadsheetData preservando campos existentes", async () => {
+    productReviewFindUnique.mockResolvedValue({
+      ...productSemGtin,
+      rawSpreadsheetData: JSON.stringify({ Nome: "Produto teste" })
+    });
+    barcodeFindFirst.mockResolvedValue({ id: "code-1", code: "7891234567890" });
+    barcodeUpdateMany.mockResolvedValue({ count: 1 });
+
+    const response = await POST(request(), { params: Promise.resolve({ id: "review-1" }) });
+    expect(response.status).toBe(200);
+    expect(productReviewUpdateMany).toHaveBeenCalledWith({
+      where: { id: "review-1", gtin: null },
+      data: {
+        gtin: "7891234567890",
+        rawSpreadsheetData: JSON.stringify({ Nome: "Produto teste", GTIN: "7891234567890" })
+      }
     });
   });
 
@@ -143,7 +172,7 @@ describe("POST /api/products/[id]/barcode/assign", () => {
     expect(barcodeFindFirst).toHaveBeenCalledTimes(2);
     expect(productReviewUpdateMany).toHaveBeenCalledWith({
       where: { id: "review-1", gtin: null },
-      data: { gtin: "7891234567891" }
+      data: { gtin: "7891234567891", rawSpreadsheetData: JSON.stringify({ GTIN: "7891234567891" }) }
     });
   });
 

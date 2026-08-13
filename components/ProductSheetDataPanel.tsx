@@ -11,7 +11,7 @@ import { fromJsonString } from "@/lib/json";
 import { readProductCost } from "@/lib/product-cost";
 import { isShopeeUrl, money } from "@/lib/utils";
 
-export function ProductSheetDataPanel({ product }: { product: ProductReview }) {
+export function ProductSheetDataPanel({ product, isCliente = false }: { product: ProductReview; isCliente?: boolean }) {
   const router = useRouter();
   const raw = fromJsonString<Record<string, unknown>>(product.rawSpreadsheetData, {});
   const linkParse = fromJsonString<Record<string, unknown>>(product.linkParse, {});
@@ -98,6 +98,7 @@ export function ProductSheetDataPanel({ product }: { product: ProductReview }) {
       const response = await fetch(`/api/products/${product.id}/barcode/assign`, { method: "POST" });
       const data = await response.json().catch(() => ({}));
       if (!response.ok || !data.ok) throw new Error(data.error || "Falha ao atribuir codigo.");
+      setForm((prev) => ({ ...prev, gtin: data.code }));
       router.refresh();
     } catch (err) {
       setBarcodeError(err instanceof Error ? err.message : "Falha ao atribuir codigo.");
@@ -195,7 +196,7 @@ export function ProductSheetDataPanel({ product }: { product: ProductReview }) {
           </div>
         ))}
       </dl>
-      {!product.gtin && (
+      {!product.gtin && !isCliente && (
         <div className="mt-3 flex flex-wrap items-center gap-2 rounded-card px-3 py-2" style={{ background: "var(--bg)" }}>
           <span className="text-sm" style={{ color: "var(--muted)" }}>Sem GTIN.</span>
           <Button variant="secondary" className="h-7 px-3 text-xs" onClick={assignBarcode} disabled={assigningBarcode}>

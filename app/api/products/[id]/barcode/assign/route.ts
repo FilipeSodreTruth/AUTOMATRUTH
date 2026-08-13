@@ -1,7 +1,8 @@
 import { NextResponse } from "next/server";
 import { ensureProjectAccess } from "@/lib/project-context";
+import { fromJsonString, toJsonString } from "@/lib/json";
 import { prisma } from "@/lib/prisma";
-import { getSessionUser } from "@/lib/session";
+import { getSessionUser, isCliente } from "@/lib/session";
 
 type AssignOutcome =
   | { kind: "assigned"; code: string }
@@ -17,6 +18,9 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
   const { id } = await context.params;
   const user = await getSessionUser();
   if (!user) return NextResponse.json({ ok: false, error: "Sessao expirada." }, { status: 401 });
+  if (isCliente(user)) {
+    return NextResponse.json({ ok: false, error: "Clientes nao podem atribuir codigo interno." }, { status: 403 });
+  }
 
   const product = await prisma.productReview.findUnique({ where: { id } });
   if (!product) return NextResponse.json({ ok: false, error: "Produto nao encontrado." }, { status: 404 });
@@ -32,6 +36,8 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
   if (product.gtin) {
     return NextResponse.json({ ok: false, error: "Produto ja tem GTIN preenchido." }, { status: 400 });
   }
+
+  const sheet = fromJsonString<Record<string, unknown>>(product.rawSpreadsheetData, {});
 
   const outcome: AssignOutcome = await prisma.$transaction(async (database) => {
     // Compare-and-swap: findFirst + updateMany condicional no status. Se dois
@@ -65,7 +71,7 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
       // ja passou pela checagem de product.gtin ANTES da transacao comecar).
       const productUpdate = await database.productReview.updateMany({
         where: { id: product.id, gtin: null },
-        data: { gtin: next.code }
+        data: { gtin: next.code, rawSpreadsheetData: toJsonString({ ...sheet, GTIN: next.code }) }
       });
       if (productUpdate.count === 1) {
         return { kind: "assigned", code: next.code as string };
