@@ -27,7 +27,8 @@ export async function POST(request: Request) {
 
   if (toInsert.length) {
     await prisma.barcodePoolCode.createMany({
-      data: toInsert.map((code) => ({ code, importedBy: user.email }))
+      data: toInsert.map((code) => ({ code, importedBy: user.email })),
+      skipDuplicates: true
     });
   }
 

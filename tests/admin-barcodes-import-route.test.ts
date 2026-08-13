@@ -61,7 +61,8 @@ describe("POST /api/admin/barcodes/import", () => {
       data: [
         { code: "78912345", importedBy: "admin@truthcommerce.com.br" },
         { code: "7891234567890", importedBy: "admin@truthcommerce.com.br" }
-      ]
+      ],
+      skipDuplicates: true
     });
   });
 
@@ -73,7 +74,8 @@ describe("POST /api/admin/barcodes/import", () => {
 
     expect(payload).toEqual({ ok: true, imported: 1, skipped: 1, invalid: 0 });
     expect(barcodeCreateMany).toHaveBeenCalledWith({
-      data: [{ code: "7891234567890", importedBy: "admin@truthcommerce.com.br" }]
+      data: [{ code: "7891234567890", importedBy: "admin@truthcommerce.com.br" }],
+      skipDuplicates: true
     });
   });
 
