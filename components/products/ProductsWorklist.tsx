@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
-import { AlertTriangle, ArrowDownUp, Check, Download, ImageOff, Loader2, Pencil, Send, Trash2, X } from "lucide-react";
+import { AlertTriangle, ArrowDownUp, Check, Download, ImageOff, Loader2, Pencil, ScanBarcode, Send, Trash2, X } from "lucide-react";
 import { Chip } from "@/components/hud";
 import { Button, LinkButton, Select } from "@/components/ui";
 import { CollapsibleSection } from "@/components/CollapsibleSection";
@@ -106,6 +106,7 @@ function sendDescription(s: SendDialogState, erp: string) {
 export function ProductsWorklist({
   products,
   isAdmin,
+  isCliente,
   initialFilter,
   initialImgFilter,
   projectId,
@@ -114,6 +115,7 @@ export function ProductsWorklist({
 }: {
   products: QueueProduct[];
   isAdmin: boolean;
+  isCliente: boolean;
   initialFilter: string;
   initialImgFilter: string;
   projectId: string;
@@ -162,6 +164,29 @@ export function ProductsWorklist({
   const [notConnectedOpen, setNotConnectedOpen] = useState(false);
   const [sendOlistState, setSendOlistState] = useState<SendDialogState>(CLOSED_SEND);
   const [olistNotConnectedOpen, setOlistNotConnectedOpen] = useState(false);
+  const [bulkGtinConfirmOpen, setBulkGtinConfirmOpen] = useState(false);
+  const [bulkGtinRunning, setBulkGtinRunning] = useState(false);
+  const [bulkGtinResult, setBulkGtinResult] = useState<{ assigned: number; total: number; poolExhausted: boolean } | null>(null);
+  const [bulkGtinError, setBulkGtinError] = useState<string | null>(null);
+  const missingGtinCount = products.filter((p) => !p.gtin).length;
+
+  async function runBulkGtinAssign() {
+    setBulkGtinConfirmOpen(false);
+    setBulkGtinRunning(true);
+    setBulkGtinError(null);
+    setBulkGtinResult(null);
+    try {
+      const response = await fetch("/api/products/barcode/assign-bulk", { method: "POST" });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok || !data.ok) throw new Error(data.error || "Falha ao atribuir códigos em massa.");
+      setBulkGtinResult({ assigned: data.assigned, total: data.total, poolExhausted: data.poolExhausted });
+      router.refresh();
+    } catch (err) {
+      setBulkGtinError(err instanceof Error ? err.message : "Falha ao atribuir códigos em massa.");
+    } finally {
+      setBulkGtinRunning(false);
+    }
+  }
 
   // Produto com status efetivo (override do modal) para o statusHumano refletir mudancas.
   function withEffectiveStatus(p: QueueProduct): QueueProduct {
@@ -304,6 +329,17 @@ export function ProductsWorklist({
             </button>
           </>
         )}
+        {!isCliente && missingGtinCount > 0 && (
+          <Button
+            variant="secondary"
+            className="h-9 px-3 text-xs"
+            onClick={() => setBulkGtinConfirmOpen(true)}
+            disabled={bulkGtinRunning}
+          >
+            {bulkGtinRunning ? <Loader2 size={14} className="animate-spin" /> : <ScanBarcode size={14} />}
+            Atribuir código ({missingGtinCount} sem GTIN)
+          </Button>
+        )}
         {selectedIds.size > 0 && (
           <div className="ml-auto flex flex-wrap items-center gap-2">
             <span className="text-xs font-medium" style={{ color: "var(--muted)" }}>{selectedIds.size} selecionado(s)</span>
@@ -339,6 +375,28 @@ export function ProductsWorklist({
           style={{ borderColor: "var(--danger)", background: "color-mix(in srgb, var(--danger) 12%, transparent)", color: "var(--danger)" }}
         >
           {toggleMsg}
+        </p>
+      )}
+      {/* Resultado da atribuicao de GTIN em massa */}
+      {bulkGtinResult && (
+        <p
+          role="status"
+          aria-live="polite"
+          className="border-b px-4 py-2 text-xs font-semibold"
+          style={{ borderColor: "var(--line)", background: "color-mix(in srgb, var(--ok) 12%, transparent)", color: "var(--ok)" }}
+        >
+          {bulkGtinResult.assigned} de {bulkGtinResult.total} produto(s) receberam código de barra.
+          {bulkGtinResult.poolExhausted ? " O pool esgotou antes de terminar — avise o admin pra importar mais códigos." : ""}
+        </p>
+      )}
+      {bulkGtinError && (
+        <p
+          role="status"
+          aria-live="polite"
+          className="border-b px-4 py-2 text-xs font-semibold"
+          style={{ borderColor: "var(--danger)", background: "color-mix(in srgb, var(--danger) 12%, transparent)", color: "var(--danger)" }}
+        >
+          {bulkGtinError}
         </p>
       )}
       {/* Faixa de feedback (bulkMsg) — copiada de DashboardProductGrid.tsx:437-453 */}
@@ -601,6 +659,17 @@ export function ProductsWorklist({
           onStatusChange={(productId, status) => setStatusOverrides((prev) => ({ ...prev, [productId]: status }))}
         />
       )}
+
+      {/* Confirmacao de atribuicao de GTIN em massa */}
+      <ConfirmDialog
+        open={bulkGtinConfirmOpen}
+        title="Atribuir código de barra em massa"
+        description={`Isso vai atribuir um código interno pra cada um dos ${missingGtinCount} produto(s) sem GTIN deste projeto, um código do pool por produto. Se o pool não tiver códigos suficientes pra todos, atribui o quanto der e avisa quantos ficaram de fora.`}
+        confirmLabel="Atribuir"
+        busy={bulkGtinRunning}
+        onConfirm={runBulkGtinAssign}
+        onCancel={() => setBulkGtinConfirmOpen(false)}
+      />
 
       {/* Confirmacao de exclusao (tone danger) */}
       <ConfirmDialog

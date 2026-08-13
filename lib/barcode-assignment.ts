@@ -1,0 +1,82 @@
+import { fromJsonString, toJsonString } from "@/lib/json";
+import { prisma } from "@/lib/prisma";
+
+export type BarcodeAssignOutcome =
+  | { kind: "assigned"; code: string }
+  | { kind: "empty" }
+  | { kind: "race" };
+
+// Atribui manualmente o proximo codigo de barra disponivel do pool interno a
+// um produto sem GTIN. Permanente: o codigo NUNCA volta pro pool, mesmo que o
+// GTIN do produto seja trocado depois por um valor real do fornecedor -
+// EXCETO no caso de corrida tecnica abaixo, onde o codigo nunca chegou a ser
+// gravado de verdade em nenhum produto. Compartilhado pela rota individual
+// (app/api/products/[id]/barcode/assign) e pela rota em massa
+// (app/api/products/barcode/assign-bulk) — as checagens de sessao/role/GTIN
+// ja preenchido ficam por conta de quem chama.
+export async function assignBarcodeToProduct(
+  product: { id: string; sku: string | null; projectId: string | null; rawSpreadsheetData: string | null },
+  projectName: string | null,
+  user: { id: string; email: string }
+): Promise<BarcodeAssignOutcome> {
+  const sheet = fromJsonString<Record<string, unknown>>(product.rawSpreadsheetData, {});
+
+  return prisma.$transaction(async (database) => {
+    // Compare-and-swap: findFirst + updateMany condicional no status. Se dois
+    // operadores clicarem ao mesmo tempo, o updateMany do segundo casa 0 linhas
+    // (o Postgres re-avalia o WHERE apos esperar o lock do primeiro) e o loop
+    // tenta o proximo codigo disponivel - nunca os dois saem com o mesmo codigo.
+    for (let attempt = 0; attempt < 5; attempt++) {
+      const next = await database.barcodePoolCode.findFirst({
+        where: { status: "available" },
+        orderBy: { importedAt: "asc" }
+      });
+      if (!next) return { kind: "empty" };
+
+      const result = await database.barcodePoolCode.updateMany({
+        where: { id: next.id, status: "available" },
+        data: {
+          status: "assigned",
+          assignedAt: new Date(),
+          assignedProductReviewId: product.id,
+          assignedProductSku: product.sku,
+          assignedProjectId: product.projectId,
+          assignedProjectName: projectName,
+          assignedByUserId: user.id,
+          assignedByUserEmail: user.email
+        }
+      });
+      if (result.count !== 1) continue;
+
+      // Grava o GTIN so se o produto continuar sem GTIN neste instante - cobre
+      // a corrida de duas requisicoes concorrentes pro MESMO produto (cada uma
+      // ja passou pela checagem de GTIN vazio ANTES da transacao comecar).
+      const productUpdate = await database.productReview.updateMany({
+        where: { id: product.id, gtin: null },
+        data: { gtin: next.code, rawSpreadsheetData: toJsonString({ ...sheet, GTIN: next.code }) }
+      });
+      if (productUpdate.count === 1) {
+        return { kind: "assigned", code: next.code as string };
+      }
+
+      // Perdeu a corrida: outra requisicao gravou o GTIN entre a atribuicao
+      // do codigo e esta gravacao. O codigo nunca foi usado de verdade -
+      // devolve pro pool (unico caso em que isso e permitido).
+      await database.barcodePoolCode.update({
+        where: { id: next.id },
+        data: {
+          status: "available",
+          assignedAt: null,
+          assignedProductReviewId: null,
+          assignedProductSku: null,
+          assignedProjectId: null,
+          assignedProjectName: null,
+          assignedByUserId: null,
+          assignedByUserEmail: null
+        }
+      });
+      return { kind: "race" };
+    }
+    return { kind: "empty" };
+  });
+}

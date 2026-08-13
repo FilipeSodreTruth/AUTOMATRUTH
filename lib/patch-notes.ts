@@ -9,6 +9,12 @@ export type PatchNote = {
 export const PATCH_NOTES: PatchNote[] = [
   {
     date: "2026-08-13",
+    title: "Atribuir código de barras em massa",
+    description:
+      "Na tela de Produtos, um botão novo \"Atribuir código (N sem GTIN)\" atribui de uma vez o código de barras interno pra todos os produtos do projeto que ainda estão sem GTIN — sem precisar abrir produto por produto. Se o pool de códigos não tiver pra todos, atribui o quanto der e avisa quantos ficaram de fora."
+  },
+  {
+    date: "2026-08-13",
     title: "Código de barras interno pra produto sem GTIN",
     description:
       "Produto sem código de barras do fornecedor agora pode receber um código interno da empresa direto na tela do produto (botão \"Atribuir código interno\", aparece quando o GTIN está vazio) — resolve a exigência de código de barras na exportação pro Bling sem precisar esperar o fornecedor mandar o GTIN oficial."

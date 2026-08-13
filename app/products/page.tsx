@@ -13,7 +13,7 @@ import { getUsageForUser } from "@/lib/client-account-db";
 import { getCurrentProject } from "@/lib/project-context";
 import { getProductQueue, getQueueCounts } from "@/lib/product-queue";
 import { prisma } from "@/lib/prisma";
-import { getSessionUser, isAdmin } from "@/lib/session";
+import { getSessionUser, isAdmin, isCliente } from "@/lib/session";
 import { workflowStage } from "@/lib/workflow-stage";
 
 export default async function ProductsPage({ searchParams }: { searchParams: Promise<{ f?: string; img?: string; view?: string }> }) {
@@ -24,6 +24,7 @@ export default async function ProductsPage({ searchParams }: { searchParams: Pro
 
   const { f, img, view } = await searchParams;
   const admin = isAdmin(user);
+  const cliente = isCliente(user);
 
   // Abas Lista | Planilha (planilha so admin). Renderizada nos dois modos.
   const tabs = admin ? (
@@ -94,6 +95,7 @@ export default async function ProductsPage({ searchParams }: { searchParams: Pro
       <ProductsWorklist
         products={products}
         isAdmin={admin}
+        isCliente={cliente}
         initialFilter={f ?? "todos"}
         initialImgFilter={img ?? ""}
         projectId={project.id}
