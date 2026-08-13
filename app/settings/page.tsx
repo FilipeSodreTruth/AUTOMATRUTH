@@ -1,6 +1,7 @@
 import { redirect } from "next/navigation";
 import { AppShell } from "@/components/AppShell";
 import { AuditLogPanel } from "@/components/AuditLogPanel";
+import { BarcodePoolPanel } from "@/components/BarcodePoolPanel";
 import { IntegrationsPanel } from "@/components/IntegrationsPanel";
 import { Kicker } from "@/components/hud";
 import { ResetProductsButton } from "@/components/settings/ResetProductsButton";
@@ -35,6 +36,24 @@ export default async function SettingsPage() {
     id: t.id, name: t.name, keyEnvVar: t.keyEnvVar, active: t.active,
     keyPresent: Boolean((process.env[t.keyEnvVar] || "").trim()), members: t._count.members,
   }));
+  const barcodeAvailableCount = isAdmin(user)
+    ? await prisma.barcodePoolCode.count({ where: { status: "available" } })
+    : 0;
+  const barcodeAssignedRows = isAdmin(user)
+    ? await prisma.barcodePoolCode.findMany({
+        where: { status: "assigned" },
+        orderBy: { assignedAt: "desc" },
+        select: {
+          id: true,
+          code: true,
+          assignedProjectId: true,
+          assignedProjectName: true,
+          assignedProductSku: true,
+          assignedByUserEmail: true,
+          assignedAt: true
+        }
+      })
+    : [];
 
   return (
     <AppShell role={user.role}>
@@ -77,6 +96,20 @@ export default async function SettingsPage() {
               targetName: row.targetName,
               detail: row.detail,
               createdAt: row.createdAt.toISOString()
+            }))}
+          />
+        )}
+        {isAdmin(user) && (
+          <BarcodePoolPanel
+            availableCount={barcodeAvailableCount}
+            assignedRows={barcodeAssignedRows.map((row) => ({
+              id: row.id,
+              code: row.code,
+              projectId: row.assignedProjectId,
+              projectName: row.assignedProjectName,
+              productSku: row.assignedProductSku,
+              userEmail: row.assignedByUserEmail,
+              assignedAt: row.assignedAt ? row.assignedAt.toISOString() : ""
             }))}
           />
         )}
