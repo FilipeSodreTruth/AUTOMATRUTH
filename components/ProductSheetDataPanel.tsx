@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { ProductReview } from "@prisma/client";
-import { ExternalLink, Link as LinkIcon, Loader2, Pencil, ShoppingBag, X } from "lucide-react";
+import { ExternalLink, Link as LinkIcon, Loader2, Pencil, ScanBarcode, ShoppingBag, X } from "lucide-react";
 import { Chip, Panel } from "@/components/hud";
 import { Button, Input, Textarea } from "@/components/ui";
 import { EnrichMissingPanel } from "@/components/EnrichMissingPanel";
@@ -45,6 +45,8 @@ export function ProductSheetDataPanel({ product }: { product: ProductReview }) {
   const [editing, setEditing] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [assigningBarcode, setAssigningBarcode] = useState(false);
+  const [barcodeError, setBarcodeError] = useState<string | null>(null);
   const [form, setForm] = useState(() => ({
     originalName: product.originalName ?? "",
     sku: product.sku ?? "",
@@ -86,6 +88,21 @@ export function ProductSheetDataPanel({ product }: { product: ProductReview }) {
       setError(err instanceof Error ? err.message : "Falha ao salvar.");
     } finally {
       setSaving(false);
+    }
+  }
+
+  async function assignBarcode() {
+    setAssigningBarcode(true);
+    setBarcodeError(null);
+    try {
+      const response = await fetch(`/api/products/${product.id}/barcode/assign`, { method: "POST" });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok || !data.ok) throw new Error(data.error || "Falha ao atribuir codigo.");
+      router.refresh();
+    } catch (err) {
+      setBarcodeError(err instanceof Error ? err.message : "Falha ao atribuir codigo.");
+    } finally {
+      setAssigningBarcode(false);
     }
   }
 
@@ -178,6 +195,16 @@ export function ProductSheetDataPanel({ product }: { product: ProductReview }) {
           </div>
         ))}
       </dl>
+      {!product.gtin && (
+        <div className="mt-3 flex flex-wrap items-center gap-2 rounded-card px-3 py-2" style={{ background: "var(--bg)" }}>
+          <span className="text-sm" style={{ color: "var(--muted)" }}>Sem GTIN.</span>
+          <Button variant="secondary" className="h-7 px-3 text-xs" onClick={assignBarcode} disabled={assigningBarcode}>
+            {assigningBarcode ? <Loader2 size={13} className="animate-spin" /> : <ScanBarcode size={13} />}
+            {assigningBarcode ? "Atribuindo..." : "Atribuir código interno"}
+          </Button>
+        </div>
+      )}
+      {barcodeError && <p className="mt-2 text-sm font-medium" style={{ color: "var(--danger)" }}>{barcodeError}</p>}
       <div className="mt-5 border-t pt-4" style={{ borderColor: "var(--line)" }}>
         <p className="mb-2 text-sm font-medium" style={{ color: "var(--ink)" }}>Descrição enviada</p>
         <p className="whitespace-pre-line text-sm leading-6" style={{ color: "var(--muted)" }}>{sentDescription || "Sem descricao do cliente."}</p>
