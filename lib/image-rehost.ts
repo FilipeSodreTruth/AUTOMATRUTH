@@ -30,7 +30,10 @@ export async function fetchImageBytes(url: string): Promise<{ bytes: Uint8Array;
     const contentType = (res.headers.get("content-type") || "").split(";")[0].trim();
     if (!res.ok || !contentType.startsWith("image/")) return null;
     const bytes = new Uint8Array(await res.arrayBuffer());
-    if (!bytes.byteLength || bytes.byteLength > 15_000_000) return null;
+    // 30MB: foto de camera profissional chega a ~17-25MB (caso real Cutelaria,
+    // 16.8MB via Drive). O consumidor normaliza para JPEG ~1MB na sequencia
+    // (lib/image-normalize), entao o teto alto vale so para o download.
+    if (!bytes.byteLength || bytes.byteLength > 30_000_000) return null;
     return { bytes, contentType, ext: EXT_BY_TYPE[contentType] || "png" };
   } catch {
     return null;

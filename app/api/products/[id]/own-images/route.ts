@@ -4,6 +4,7 @@ import { ensureProjectAccess } from "@/lib/project-context";
 import { prisma } from "@/lib/prisma";
 import { getSessionUser } from "@/lib/session";
 import { uploadImage } from "@/lib/supabase-storage";
+import { normalizeForUpload } from "@/lib/image-normalize";
 import { fetchImageBytes, normalizeImageUrl } from "@/lib/image-rehost";
 import { gateProjectMutation } from "@/lib/client-gate";
 import { maybeConsumeCredit } from "@/lib/client-consume";
@@ -48,10 +49,13 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
       if (!files.length) return NextResponse.json({ ok: false, error: "Envie pelo menos uma imagem." }, { status: 400 });
       let i = images.length;
       for (const file of files) {
-        const ext = EXT_BY_TYPE[file.type] || "png";
-        const bytes = new Uint8Array(await file.arrayBuffer());
+        const raw = new Uint8Array(await file.arrayBuffer());
+        // Foto de usuario e normalizada (JPEG canonico): celular gera MPO/HDR que a OpenAI recusa.
+        const img = await normalizeForUpload(raw, file.type || "image/png", EXT_BY_TYPE[file.type] || "png");
+        const ext = img.ext;
+        const bytes = img.bytes;
         const path = `${projectId}/${id}/own/${Date.now()}-${i++}.${ext}`;
-        const up = await uploadImage(path, bytes, file.type || "image/png");
+        const up = await uploadImage(path, bytes, img.contentType);
         images.push(up.publicUrl);
       }
     } else {
@@ -61,8 +65,9 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
       // Baixa e re-hospeda no Supabase (resolve Drive); se falhar, guarda o link cru.
       const fetched = await fetchImageBytes(url);
       if (fetched) {
-        const path = `${projectId}/${id}/own/${Date.now()}.${fetched.ext}`;
-        const up = await uploadImage(path, fetched.bytes, fetched.contentType);
+        const img = await normalizeForUpload(fetched.bytes, fetched.contentType, fetched.ext);
+        const path = `${projectId}/${id}/own/${Date.now()}.${fetched.ext}`.replace(/\.[a-z0-9]+$/i, "." + img.ext);
+        const up = await uploadImage(path, img.bytes, img.contentType);
         images.push(up.publicUrl);
       } else {
         images.push(url);
@@ -75,7 +80,13 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
     await maybeConsumeCredit(id, access.user?.email ?? null);
     return NextResponse.json({ ok: true, images });
   } catch (error) {
-    return NextResponse.json({ ok: false, error: error instanceof Error ? error.message : "Falha ao salvar as fotos." }, { status: 500 });
+    const msg = error instanceof Error ? error.message : "";
+    // "Failed to parse body as FormData" = envio chegou truncado (conexao caiu
+    // ou arquivo muito grande p/ o proxy). Mensagem em ingles crua confundia.
+    const humano = /FormData|body/i.test(msg)
+      ? "Falha ao receber as fotos (envio interrompido ou arquivo grande demais). Tente de novo com uma foto por vez ou arquivos menores."
+      : msg || "Falha ao salvar as fotos.";
+    return NextResponse.json({ ok: false, error: humano }, { status: 500 });
   }
 }
 

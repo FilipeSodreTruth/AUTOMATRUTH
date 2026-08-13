@@ -3,6 +3,7 @@ import { ensureProjectAccess } from "@/lib/project-context";
 import { prisma } from "@/lib/prisma";
 import { getSessionUser } from "@/lib/session";
 import { uploadImage } from "@/lib/supabase-storage";
+import { normalizeForUpload } from "@/lib/image-normalize";
 import { fetchImageBytes, normalizeImageUrl } from "@/lib/image-rehost";
 
 async function ensureAccess(productId: string) {
@@ -28,7 +29,7 @@ const EXT_BY_TYPE: Record<string, string> = { "image/png": "png", "image/jpeg": 
 async function rehostImageUrl(url: string, projectId: string, productId: string): Promise<string> {
   const fetched = await fetchImageBytes(url);
   if (fetched) {
-    const up = await uploadImage(`${projectId}/${productId}/reference.${fetched.ext}`, fetched.bytes, fetched.contentType);
+    const up = await (async () => { const img = await normalizeForUpload(fetched.bytes, fetched.contentType, fetched.ext); return uploadImage(`${projectId}/${productId}/reference.${fetched.ext}`.replace(/\.[a-z0-9]+$/i, "." + img.ext), img.bytes, img.contentType); })();
     return `${up.publicUrl}?t=${Date.now()}`;
   }
   return url;
@@ -49,10 +50,13 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
       const form = await request.formData();
       const file = form.get("file");
       if (!(file instanceof File)) return NextResponse.json({ ok: false, error: "Envie um arquivo de imagem." }, { status: 400 });
-      const ext = EXT_BY_TYPE[file.type] || "png";
-      const bytes = new Uint8Array(await file.arrayBuffer());
+      const raw = new Uint8Array(await file.arrayBuffer());
+      // Foto de usuario e normalizada (JPEG canonico): celular gera MPO/HDR que a OpenAI recusa.
+      const img = await normalizeForUpload(raw, file.type || "image/png", EXT_BY_TYPE[file.type] || "png");
+      const ext = img.ext;
+      const bytes = img.bytes;
       const path = `${projectId}/${id}/reference.${ext}`;
-      const up = await uploadImage(path, bytes, file.type || "image/png");
+      const up = await uploadImage(path, bytes, img.contentType);
       photoUrl = `${up.publicUrl}?t=${Date.now()}`; // cache-bust em re-upload
     } else {
       const body = await request.json().catch(() => ({}));
@@ -64,7 +68,11 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
     await prisma.productReview.update({ where: { id }, data: { manualPhotoUrl: photoUrl } });
     return NextResponse.json({ ok: true, manualPhotoUrl: photoUrl });
   } catch (error) {
-    return NextResponse.json({ ok: false, error: error instanceof Error ? error.message : "Falha ao salvar a foto." }, { status: 500 });
+    const msg = error instanceof Error ? error.message : "";
+    const humano = /FormData|body/i.test(msg)
+      ? "Falha ao receber a foto (envio interrompido ou arquivo grande demais). Tente de novo com um arquivo menor."
+      : msg || "Falha ao salvar a foto.";
+    return NextResponse.json({ ok: false, error: humano }, { status: 500 });
   }
 }
 

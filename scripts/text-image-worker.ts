@@ -30,7 +30,7 @@ import { fromJsonString } from "../lib/json";
 import { claimSlotDirect, releaseSlotDirect } from "../lib/image-claim";
 import { renderInfoCard, finalizeAiCard } from "../lib/card-compositor";
 import { imageBudget } from "../lib/image-budget";
-import { interleaveByOwner, runPool, withRateLimitRetry, isPermanentError, createRateLimiter, planTeamLanes, splitByClientAccountState } from "../lib/worker-scheduling";
+import { interleaveByOwner, runPool, withRateLimitRetry, isPermanentError, isQuotaExhaustedError, createRateLimiter, planTeamLanes, splitByClientAccountState } from "../lib/worker-scheduling";
 import { getAccountUsage } from "../lib/client-account-db";
 import { recordPaidImage } from "../lib/paid-image-log";
 // @ts-expect-error -- .mjs sem .d.mts no escopo do tsc; resolvido em runtime pelo tsx
@@ -351,6 +351,22 @@ async function runCycle(): Promise<number> {
             },
           });
           break; // proximo produto
+        }
+        // COTA (sem creditos / teto de gasto): a OpenAI responde 429, que era
+        // tratado como transiente - a fila inteira ficava "gerando" em silencio
+        // para sempre (incidente 2026-08-12). Agora TRANCA o produto com aviso
+        // claro; depois de recarregar, scripts/requeue-failed-images.ts
+        // --error "sem creditos" re-libera tudo de uma vez.
+        if (isQuotaExhaustedError(status, message)) {
+          console.error(`    ⛔ ${slot}: conta OpenAI do time ${lane.team.name} SEM CREDITOS - pausando o produto.`);
+          await prisma.productReview.update({
+            where: { id: product.id },
+            data: {
+              imageGenApproved: false,
+              imageGenError: `Conta OpenAI do time ${lane.team.name} sem creditos (recarregue e re-libere a geracao): ${message}`.slice(0, 300),
+            },
+          });
+          break; // proximo produto (a lane inteira pausa em 1 ciclo)
         }
         if (isPermanentError(status)) {
           // Erro determinístico: 4xx (exceto 429) nunca melhora com retry — pausamos

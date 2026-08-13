@@ -19,26 +19,35 @@ export class ReferenceDownloadError extends Error {
   }
 }
 
-async function fetchReference(url: string, doFetch: typeof fetch): Promise<Blob> {
+// Foto de usuario NUNCA vai crua para a OpenAI: celulares modernos geram JPEG
+// "MPO" (HDR/gain map), EXIF de 10KB+ e perfis P3 que o decodificador da API
+// recusa ("Invalid image file or mode"; caso real 2026-08-11, Cutelaria Fio de
+// Ouro). A normalizacao canonicaliza para JPEG sRGB (lib/image-normalize, a
+// mesma usada no upload); bytes que o sharp nao abrir seguem crus.
+async function fetchReference(url: string, doFetch: typeof fetch): Promise<{ blob: Blob; name: string }> {
   let referer = "";
   try { referer = new URL(url).origin + "/"; } catch { /* url invalida */ }
   const res = await doFetch(url, { headers: { ...BROWSER_HEADERS, ...(referer ? { referer } : {}) } });
   if (!res.ok) throw new Error(`Falha ao baixar a referencia (${res.status}).`);
   const buf = await res.arrayBuffer();
+  const { normalizeUploadedImage } = await import("@/lib/image-normalize");
+  const normalized = await normalizeUploadedImage(buf);
+  if (normalized) return { blob: new Blob([new Uint8Array(normalized.bytes)], { type: normalized.contentType }), name: "reference.jpg" };
   const type = res.headers.get("content-type") || "image/jpeg";
-  return new Blob([buf], { type });
+  return { blob: new Blob([buf], { type }), name: "reference.png" };
 }
 
 // Tenta as referencias EM ORDEM e usa a primeira que baixar. Sem isso, uma unica
 // foto num host bloqueado travava o produto para sempre, mesmo havendo outras.
-async function fetchFirstReference(urls: string[], doFetch: typeof fetch): Promise<{ blob: Blob; url: string }> {
+async function fetchFirstReference(urls: string[], doFetch: typeof fetch): Promise<{ blob: Blob; name: string; url: string }> {
   const tried: string[] = [];
   const motivos: string[] = [];
   for (const url of urls) {
     if (!url) continue;
     tried.push(url);
     try {
-      return { blob: await fetchReference(url, doFetch), url };
+      const ref = await fetchReference(url, doFetch);
+      return { ...ref, url };
     } catch (e: unknown) {
       motivos.push(`${url.slice(0, 80)} -> ${e instanceof Error ? e.message : String(e)}`);
     }
@@ -98,7 +107,7 @@ export async function generateOpenAiImage(opts: {
   // intima como conteudo sexual. Fonte: developers.openai.com/api/reference
   // /resources/images/methods/edit (consultado 2026-07-21).
   if (/^(gpt-image|chatgpt-image)/i.test(model)) form.append("moderation", moderation);
-  form.append("image", ref.blob, "reference.png"); // EXATAMENTE 1
+  form.append("image", ref.blob, ref.name); // EXATAMENTE 1 (normalizada quando possivel)
 
   const res = await doFetch(`${baseUrl}/images/edits`, {
     method: "POST",
