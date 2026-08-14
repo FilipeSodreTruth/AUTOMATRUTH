@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useEffect, useMemo, useRef, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import { ImageOff, Loader2 } from "lucide-react";
 import { Button, Input } from "@/components/ui";
 import {
@@ -15,6 +15,8 @@ import {
   type ShopeeSellerType
 } from "@/lib/shopee-pricing";
 import { money } from "@/lib/utils";
+import { useShiftClickRange } from "@/components/useShiftClickRange";
+import { loadSelectionIds, saveSelectionIds } from "@/lib/selection-storage";
 
 type ShopeeApproval = {
   id: string;
@@ -86,9 +88,15 @@ export function ShopeePricingTable({
   const [approvals, setApprovals] = useState<Record<string, ShopeeApproval>>(
     () => approvalsFromResults(results)
   );
+  const selectionStorageKey = `automatruth:selecao:precificacao-shopee:${contextKey}`;
   const [selectedApprovalIds, setSelectedApprovalIds] = useState<Set<string>>(
-    () => new Set()
+    () => new Set(loadSelectionIds(selectionStorageKey))
   );
+  const range = useShiftClickRange<string>();
+
+  useEffect(() => {
+    saveSelectionIds(selectionStorageKey, [...selectedApprovalIds]);
+  }, [selectionStorageKey, selectedApprovalIds]);
   const [actions, setActions] = useState<Record<string, ApprovalAction>>({});
   const [errors, setErrors] = useState<Record<string, string>>({});
 
@@ -262,10 +270,17 @@ export function ShopeePricingTable({
 
   function toggleSelection(approval: ShopeeApproval) {
     if (approval.status !== "approved") return;
+    const checked = !selectedApprovalIds.has(approval.id);
+    const orderedApprovalIds = results
+      .map((r) => (approvals[r.id]?.status === "approved" ? approvals[r.id].id : null))
+      .filter((id): id is string => Boolean(id));
+    const ids = range.resolveRangeIds(approval.id, orderedApprovalIds);
     setSelectedApprovalIds((current) => {
       const next = new Set(current);
-      if (next.has(approval.id)) next.delete(approval.id);
-      else next.add(approval.id);
+      for (const id of ids) {
+        if (checked) next.add(id);
+        else next.delete(id);
+      }
       return next;
     });
   }
@@ -357,6 +372,7 @@ export function ShopeePricingTable({
                 onCommitCost={() => void saveCost(result.id)}
                 onApprove={() => void approve(result)}
                 onRevoke={(approval) => void revoke(result.id, approval)}
+                onCheckboxClick={range.onCheckboxClick}
                 onToggleSelection={toggleSelection}
               />
             ))}
@@ -393,6 +409,7 @@ function ShopeeRow({
   onCommitCost,
   onApprove,
   onRevoke,
+  onCheckboxClick,
   onToggleSelection
 }: {
   result: ShopeePricingTableResult;
@@ -410,6 +427,7 @@ function ShopeeRow({
   onCommitCost: () => void;
   onApprove: () => void;
   onRevoke: (approval: ShopeeApproval) => void;
+  onCheckboxClick: (event: React.MouseEvent) => void;
   onToggleSelection: (approval: ShopeeApproval) => void;
 }) {
   const presentation = useMemo(
@@ -445,6 +463,7 @@ function ShopeeRow({
           aria-label={`Selecionar aprovação de ${result.productName}`}
           checked={selected}
           disabled={!selectable}
+          onClick={onCheckboxClick}
           onChange={() => approval && onToggleSelection(approval)}
         />
       </Cell>
