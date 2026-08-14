@@ -25,6 +25,7 @@ model User {
   blingPricePushBatches     BlingPricePushBatch[]       @relation("BlingPricePushBatchRequestedBy")
   teamId        String?
   team          Team?         @relation(fields: [teamId], references: [id], onDelete: SetNull)
+  projectCollaborations     ProjectCollaborator[]
 }
 
 // Time de operadores. Cada time usa UMA conta OpenAI propria (chave via env do
@@ -111,6 +112,26 @@ model Project {
   marketplaceConfigs       ProjectMarketplaceConfig[]
   marketplacePriceApprovals MarketplacePriceApproval[]
   blingPricePushBatches     BlingPricePushBatch[]
+  collaborators             ProjectCollaborator[]
+}
+
+// Colaborador com acesso igual ao dono a um projeto (compartilhamento entre
+// operadores internos). Diferente das tabelas ledger (CreditConsumption/
+// PaidImageLog/AuditLog): isto e estado vivo, nao historico - FK com cascade
+// e o comportamento certo (colaboracao some se o projeto ou o usuario forem
+// apagados, nao precisa sobreviver a isso). addedByUserId fica String solta
+// (sem FK) so pra exibir "adicionado por" - detalhe de UI, nao auditoria.
+model ProjectCollaborator {
+  id            String   @id @default(cuid())
+  projectId     String
+  userId        String
+  addedByUserId String
+  addedAt       DateTime @default(now())
+  project       Project  @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  user          User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([projectId, userId])
+  @@index([userId])
 }
 
 model ProjectMarketplaceConfig {
