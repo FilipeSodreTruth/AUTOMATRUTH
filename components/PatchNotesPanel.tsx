@@ -1,7 +1,8 @@
+import Link from "next/link";
 import { Kicker, Panel } from "@/components/hud";
 import type { PatchNote } from "@/lib/patch-notes";
 
-function formatPatchNoteDate(date: string): string {
+export function formatPatchNoteDate(date: string): string {
   const [year, month, day] = date.split("-");
   return `${day}/${month}/${year}`;
 }
@@ -13,7 +14,12 @@ export function PatchNotesPanel({ notes }: { notes: PatchNote[] }) {
   if (!notes.length) return null;
   return (
     <Panel variant="flat" className="mb-6 p-5">
-      <Kicker>NOVIDADES</Kicker>
+      <div className="flex items-center justify-between">
+        <Kicker>NOVIDADES</Kicker>
+        <Link href="/novidades" className="text-xs font-medium hover:underline" style={{ color: "var(--info)" }}>
+          Ver todas
+        </Link>
+      </div>
       <ul className="mt-3 space-y-3">
         {notes.map((note) => (
           <li key={`${note.date}-${note.title}`}>

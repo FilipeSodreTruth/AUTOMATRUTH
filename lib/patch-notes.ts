@@ -21,6 +21,12 @@ export const PATCH_NOTES: PatchNote[] = [
   },
   {
     date: "2026-08-07",
+    title: "Linha do tempo de novidades",
+    description:
+      "O painel \"Novidades\" ganhou um link \"Ver todas\" que leva pra uma página nova (/novidades) com o histórico completo em linha do tempo, não só as 5 últimas."
+  },
+  {
+    date: "2026-08-07",
     title: "Categoria mais clara e concorrentes reais no simulador ML",
     description:
       "No simulador de produto de teste do Mercado Livre, a categoria escolhida agora mostra o caminho completo (não só o nome final). E depois de simular, dá pra clicar em \"Abrir ML\" pra capturar concorrentes reais (com a extensão Truth Capture) e ver se o preço simulado está abaixo, dentro ou acima da média do mercado."
