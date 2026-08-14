@@ -567,7 +567,11 @@ function Field({ label, children }: { label: string; children: React.ReactNode }
   return (
     <div>
       <p className="text-xs" style={{ color: "var(--muted)" }}>{label}</p>
-      <p className="mt-0.5 tabular-nums" style={{ color: "var(--ink)" }}>{children}</p>
+      {/* div, nao p: "children" as vezes inclui outro <p> (ex. mensagem de
+          erro do card "Situação") - um <p> como wrapper gerava <p> aninhado
+          em <p>, HTML invalido (achado pre-existente das revisoes de ML e
+          Shopee, corrigido junto com a Tarefa 7). */}
+      <div className="mt-0.5 tabular-nums" style={{ color: "var(--ink)" }}>{children}</div>
     </div>
   );
 }
