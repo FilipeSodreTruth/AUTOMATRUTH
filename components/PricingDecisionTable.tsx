@@ -16,6 +16,8 @@ import { fromJsonString } from "@/lib/json";
 import { toPricingDecision, type PricingDecision, type PricingDecisionInput } from "@/lib/pricing-decision-view";
 import type { Tone } from "@/lib/hud";
 import { money, parseBrazilianNumber } from "@/lib/utils";
+import { useShiftClickRange } from "@/components/useShiftClickRange";
+import { loadSelectionIds, saveSelectionIds } from "@/lib/selection-storage";
 
 export type PricingDecisionResult = PricingDecisionInput & {
   id: string;
@@ -348,9 +350,15 @@ export function PricingDecisionTable({
   const [approvals, setApprovals] = useState<Record<string, MarketplaceApproval>>(
     () => mlApprovalsFromResults(results)
   );
+  const selectionStorageKey = `automatruth:selecao:precificacao-decisao:${approvalContext}`;
   const [selectedApprovalIds, setSelectedApprovalIds] = useState<Set<string>>(
-    () => new Set()
+    () => new Set(loadSelectionIds(selectionStorageKey))
   );
+  const range = useShiftClickRange<string>();
+
+  useEffect(() => {
+    saveSelectionIds(selectionStorageKey, [...selectedApprovalIds]);
+  }, [selectionStorageKey, selectedApprovalIds]);
   const [approvalActions, setApprovalActions] =
     useState<Record<string, ApprovalAction>>({});
   const [approvalErrors, setApprovalErrors] =
@@ -568,12 +576,20 @@ export function PricingDecisionTable({
                   aria-label={`Selecionar aprovação de ${result.productName}`}
                   checked={selected}
                   disabled={!selectable}
+                  onClick={range.onCheckboxClick}
                   onChange={() => {
                     if (!approval || approval.status !== "approved") return;
+                    const checked = !selectedApprovalIds.has(approval.id);
+                    const orderedApprovalIds = results
+                      .map((r) => (approvals[r.id]?.status === "approved" ? approvals[r.id].id : null))
+                      .filter((id): id is string => Boolean(id));
+                    const ids = range.resolveRangeIds(approval.id, orderedApprovalIds);
                     setSelectedApprovalIds((current) => {
                       const next = new Set(current);
-                      if (next.has(approval.id)) next.delete(approval.id);
-                      else next.add(approval.id);
+                      for (const id of ids) {
+                        if (checked) next.add(id);
+                        else next.delete(id);
+                      }
                       return next;
                     });
                   }}
