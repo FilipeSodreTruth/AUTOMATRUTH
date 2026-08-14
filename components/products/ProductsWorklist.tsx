@@ -19,6 +19,7 @@ import { useOlistExport } from "@/components/products/useOlistExport";
 import { OPERATOR_FILTERS, imageCategory, matchesFilter, statusHumano } from "@/lib/product-status-humano";
 import type { QueueProduct } from "@/lib/product-queue";
 import { fromJsonString } from "@/lib/json";
+import { ALL_SLOTS } from "@/lib/image-roles";
 import { scorePercent } from "@/components/Badges";
 
 // Filtro por estado das imagens (só admin). Mesmas 6 opções do grid antigo.
@@ -33,6 +34,26 @@ function imageMatches(product: QueueProduct, filter: string) {
   if (filter === "none") return c === "none";
   if (filter === "own") return c === "own";
   return true;
+}
+
+// Cor da borda de cada slot no mini preview, pelo mesmo status usado no painel
+// completo do produto (ProductImagesPanel).
+const SLOT_TONE_VAR: Record<string, string> = {
+  approved: "var(--ok)",
+  pending_review: "var(--warn)",
+  generating: "var(--info)",
+  rejected: "var(--danger)",
+};
+
+type SlotImage = { slot: string; status: string; publicUrl: string | null };
+
+// A foto de fundo branco pra moldura principal: so conta se ja tem imagem de
+// verdade (nao "gerando") e nao foi rejeitada.
+function fundoBrancoUrl(images: SlotImage[]): string {
+  const img = images.find((i) => i.slot === "1-fundo-branco");
+  if (!img?.publicUrl) return "";
+  if (img.status !== "pending_review" && img.status !== "approved") return "";
+  return img.publicUrl;
 }
 
 // Ordem por status (só admin). Copiada de DashboardProductGrid.tsx:774-781.
@@ -525,6 +546,8 @@ export function ProductsWorklist({
               const s = statusHumano(eff);
               const ownPhotos = fromJsonString<string[]>(product.ownImages, []).filter((u) => typeof u === "string" && u.trim());
               const myPhoto = product.manualPhotoUrl?.trim() ? product.manualPhotoUrl : ownPhotos[0] || "";
+              const aiPhoto = fundoBrancoUrl(product.images);
+              const framePhoto = aiPhoto || myPhoto;
               const ai = product.aiGenerations?.[0];
               const hasAi = Boolean(ai?.titleSeo || ai?.descriptionHtml);
               const showLowConfidence = product.confidenceLevel === "baixa" && s.group === "revisar";
@@ -545,14 +568,30 @@ export function ProductsWorklist({
                   </td>
                   <td className="px-4 py-3">
                     <div className="flex items-start gap-2.5">
-                      {myPhoto ? (
-                        // eslint-disable-next-line @next/next/no-img-element
-                        <img src={myPhoto} alt="" title="Sua foto do produto" className="h-11 w-11 shrink-0 rounded-control border object-cover" style={{ borderColor: "var(--line)" }} />
-                      ) : (
-                        <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-control border border-dashed" style={{ borderColor: "var(--line)", color: "var(--muted)" }}>
-                          <ImageOff size={15} />
-                        </div>
-                      )}
+                      <Link href={`/products/${product.id}`} className="flex shrink-0 items-start gap-1.5" title="Ver fotos do produto">
+                        {framePhoto ? (
+                          // eslint-disable-next-line @next/next/no-img-element
+                          <img src={framePhoto} alt="" title={aiPhoto ? "Foto de fundo branco gerada" : "Sua foto do produto"} className="h-11 w-11 shrink-0 rounded-control border object-cover" style={{ borderColor: "var(--line)" }} />
+                        ) : (
+                          <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-control border border-dashed" style={{ borderColor: "var(--line)", color: "var(--muted)" }}>
+                            <ImageOff size={15} />
+                          </div>
+                        )}
+                        {!product.useOwnImages && (
+                          <div className="grid grid-cols-2 gap-0.5" title="Fotos do anúncio (clique para revisar)">
+                            {ALL_SLOTS.map((slot) => {
+                              const img = product.images.find((i) => i.slot === slot);
+                              const tone = img ? SLOT_TONE_VAR[img.status] : undefined;
+                              return img?.publicUrl ? (
+                                // eslint-disable-next-line @next/next/no-img-element
+                                <img key={slot} src={img.publicUrl} alt="" className="h-5 w-5 rounded-sm border object-cover" style={{ borderColor: tone || "var(--line)" }} />
+                              ) : (
+                                <div key={slot} className="h-5 w-5 rounded-sm border border-dashed" style={{ borderColor: tone || "var(--line)" }} />
+                              );
+                            })}
+                          </div>
+                        )}
+                      </Link>
                       <div className="min-w-0">
                         <Link className="font-semibold hover:underline" style={{ color: "var(--ink)" }} href={`/products/${product.id}`}>
                           {product.originalName}

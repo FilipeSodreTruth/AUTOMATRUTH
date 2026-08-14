@@ -12,7 +12,9 @@ const productInclude = {
   decisions: { orderBy: { createdAt: "desc" as const }, take: 1, include: { candidate: true } },
   candidates: { orderBy: [{ score: "desc" as const }, { createdAt: "desc" as const }], take: 1 },
   aiGenerations: { orderBy: { createdAt: "desc" as const }, take: 1 },
-  images: { select: { status: true } }
+  // slot/publicUrl: pra mostrar a foto de fundo branco + mini preview das 4 na
+  // lista de produtos (ProductsWorklist), sem bater no banco por produto.
+  images: { select: { slot: true, status: true, publicUrl: true } }
 };
 
 export type QueueProduct = Awaited<ReturnType<typeof getProductQueue>>[number];

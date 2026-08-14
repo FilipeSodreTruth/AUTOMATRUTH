@@ -9,6 +9,12 @@ export type PatchNote = {
 export const PATCH_NOTES: PatchNote[] = [
   {
     date: "2026-08-14",
+    title: "Foto e mini preview das 4 imagens na lista de Produtos",
+    description:
+      "A moldura de foto na lista de Produtos agora mostra a foto de fundo branco assim que ela é gerada, e ao lado aparece um mini preview 2x2 das 4 fotos do anúncio (cor da borda indica o status) — dá pra ver como estão sem abrir o produto. Clicar leva pra página do produto pra aprovar/rejeitar."
+  },
+  {
+    date: "2026-08-14",
     title: "Aviso e botão pra fotos travadas por falta de crédito",
     description:
       "Quando o time do projeto fica sem crédito na OpenAI, a aba Produtos agora mostra um aviso com a quantidade de fotos travadas e um botão \"Tentar gerar de novo\" — sem precisar abrir produto por produto. Em Configurações, o painel de Times mostra quais times estão sem crédito agora."
