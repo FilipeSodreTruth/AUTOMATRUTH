@@ -1,5 +1,109 @@
 # Handoff - Central de Curadoria e Precificacao Mercado Livre (AutomaTruth)
 
+## Sessao 2026-08-12 a 2026-08-14 (feat: banco de codigo de barras interno + atribuicao em massa; spec de mais fotos pendente)
+
+**Pedido original do Filipe**: duas ideias novas. (1) banco de codigo de barra proprio,
+porque o Bling exige codigo de barra pra exportar e nem todo produto vem com GTIN do
+fornecedor - a empresa ja compra codigo e mantinha numa planilha do Sheets, sem uso no app.
+(2) mais fotos geradas por produto e uma trava de visualizacao na foto ambientada, que e a
+que mais sai com erro de IA e os operadores aprovam no automatico sem reparar.
+
+Passou pelo fluxo completo: brainstorm -> spec -> plano -> subagent-driven-development num
+worktree (`.claude/worktrees/banco-codigo-barras`, branch `worktree-banco-codigo-barras`),
+com revisao por task + revisao final de branch (Opus) antes do merge pro `main`.
+
+### 1. Banco de codigo de barra interno (`BarcodePoolCode`, feito e em producao)
+
+Spec: `docs/superpowers/specs/2026-08-12-banco-codigo-barras-design.md`. Plano (8 tasks):
+`docs/superpowers/plans/2026-08-13-banco-codigo-barras.md`.
+
+- **Model novo** `BarcodePoolCode` (`prisma/schema.prisma`) - uma tabela unica serve de pool
+  E de log (cada codigo muda de `available` pra `assigned` UMA vez, permanentemente, sem FK
+  nos campos `assigned*` - mesmo padrao de `PaidImageLog`/`CreditConsumption`). Pool unico
+  compartilhado entre projetos, nunca lote reservado por cliente.
+- **Atribuicao manual**, nunca automatica no export. Botao "Atribuir codigo interno" em
+  `components/ProductSheetDataPanel.tsx`, so aparece quando `product.gtin` esta vazio.
+  Qualquer operador com acesso ao projeto pode clicar - **cliente nao pode** (bloqueado
+  server-side em `app/api/products/[id]/barcode/assign/route.ts` via `isCliente(user)`,
+  achado na revisao final de branch, nao estava no escopo original).
+- **Compare-and-swap com retry** (`lib/barcode-assignment.ts`, `assignBarcodeToProduct`):
+  `findFirst` + `updateMany` condicional no `status`, dentro de `prisma.$transaction`,
+  garante que dois operadores clicando ao mesmo tempo nunca saem com o mesmo codigo. Um
+  segundo compare-and-swap (na gravacao do `gtin` do produto) fecha uma corrida mais sutil:
+  duas requisicoes pro MESMO produto ao mesmo tempo cada uma pegando um codigo diferente -
+  a perdedora devolve o codigo pro pool (unico caso em que isso e permitido; fora disso o
+  codigo e permanente, nunca reaproveitado mesmo se o produto for apagado ou o GTIN
+  reescrito depois com o valor real do fornecedor).
+- GTIN atribuido e espelhado em `rawSpreadsheetData.GTIN` (mesmo padrao de todo outro writer
+  de GTIN no repo, ex. `sheet-data/route.ts`) - sem isso, reimportar a planilha original do
+  cliente (que por definicao nao tem GTIN) apagaria o codigo atribuido.
+- **Importacao de lote** (`POST /api/admin/barcodes/import`, admin-only): cola lista de
+  codigo (1 por linha), valida formato `\d{8}$|\d{12,14}$` (tamanhos reais de GTIN, sem
+  checksum de verdade) via `lib/barcode-pool.ts`, dedup contra o que ja existe.
+- **Painel admin** em `/settings` (`components/BarcodePoolPanel.tsx`): contador disponivel/
+  atribuido (aviso visual `--warn` abaixo de 50), tabela por projeto expansivel mostrando
+  codigo/SKU/usuario/data de cada atribuicao - **e o log de "quem usou quanto por projeto"**
+  que o Filipe pediu.
+- Revisao final de branch achou 3 Important (cliente bloqueado - acima; formulario ficava
+  stale depois de atribuir e o proximo "Salvar" zerava o GTIN recem-atribuido, corrigido
+  gravando o form local logo apos a atribuicao; GTIN nao espelhado em `rawSpreadsheetData`,
+  corrigido) + 2 Minor corrigidos (crash raro no painel admin com `assignedAt` vazio; regex
+  aceitava tamanho de GTIN invalido tipo 9/10/11 digitos). Um achado (produto sem projeto
+  pula a checagem de acesso, mesmo padrao ja existente em `sheet-data/route.ts`) foi parcado
+  por decisao do Filipe: "nem era pra existir produto sem projeto".
+- **Testado ao vivo com Playwright contra o banco de producao** (autorizado pelo Filipe - o
+  `.env` aponta pro mesmo Supabase de producao, nao ha banco de dev separado neste projeto):
+  import de lote, atribuicao individual, contadores/tabela do painel admin. Projeto/produto/
+  codigo de teste sempre criados e apagados na mesma sessao, banco confirmado de volta ao
+  estado original depois.
+
+### 2. Atribuicao em massa (pedido logo depois, mesma sessao)
+
+Filipe perguntou se dava pra "preencher os que estao faltando" em vez de so individual.
+Decisao: um clique, sem selecionar linha, pega TODOS os produtos sem GTIN do PROJETO ATUAL
+(nao precisa marcar - diferente do padrao de selecao por checkbox que o resto da worklist
+usa pra export/exclusao). Se o pool nao tiver codigo pra todos, atribui o quanto der e
+avisa quantos ficaram de fora (nao recusa tudo).
+
+- `lib/barcode-assignment.ts` extraido da rota individual pra ser reaproveitado - unica logica
+  de compare-and-swap, sem duplicar a parte sensivel a corrida.
+- Rota nova `POST /api/products/barcode/assign-bulk` (sem params, usa `getCurrentProject`
+  do cookie), processa produto por produto num loop, para assim que o pool esgota.
+- Botao "Atribuir codigo (N sem GTIN)" em `components/products/ProductsWorklist.tsx`,
+  sempre visivel (nao dentro do bloco de selecao), com `ConfirmDialog` antes de rodar e
+  banner de resultado depois ("X de Y produtos receberam codigo... pool esgotou...").
+  Mesma regra de bloqueio pra cliente (prop `isCliente` nova, repassada de
+  `app/products/page.tsx`, nunca decidida pelo client component sozinho).
+- Testado ao vivo (Playwright, banco de producao): projeto de teste com 3 produtos sem GTIN
+  e só 2 codigos no pool de proposito, pra confirmar o cenario de pool esgotando no meio do
+  lote ("2 de 3 produto(s) receberam codigo... pool esgotou..."). Tudo removido depois.
+
+Implementacao feita direto no `main` (sem worktree - escopo pequeno o suficiente), commit
+`907346f`, ja em producao.
+
+### 3. Pendente pra outra sessao: mais fotos + revisao forcada da foto ambientada
+
+**So a spec existe, nada implementado ainda**:
+`docs/superpowers/specs/2026-08-12-mais-fotos-e-revisao-forcada-ambientada-design.md`.
+
+Resumo do que a spec define (ver o arquivo pro detalhe tecnico completo):
+- **+2 cards de texto novos** (slots `5-extra-1`/`6-extra-2` em `lib/image-roles.ts`, role
+  `text`, mesmo worker pago dos slots 2/3 ja existentes) - total de imagem por produto passa
+  de 4 pra 6. Conteudo/prompt de cada card fica pra DEPOIS (o Filipe ainda vai definir o que
+  cada um mostra) - essa leva so entrega o encaixe tecnico com conteudo placeholder minimo.
+- **Trava de visualizacao so na foto ambientada** (slot `4-ambientada`, e a que mais erra):
+  modal in-app precisa ser aberto pelo menos 1 vez (sem zoom interativo, so imagem grande)
+  antes do botao Aprovar desse slot destravar. Os outros 5 slots continuam aprovar em 1
+  clique como hoje. Estado de "ja vi" fica so em memoria (reseta no F5, nao precisa persistir
+  no banco).
+- Toques principais: `lib/image-roles.ts` (slots novos), `lib/card-model.ts` (2 casos novos
+  no discriminated union, conteudo placeholder), `lib/ai-copy.ts` (`ArtDirection` ganha 2
+  campos opcionais, prompt de geracao ainda NAO pede esse conteudo - TODO explicito),
+  `components/ProductImagesPanel.tsx` (novo `ImageZoomModal`, reaproveitando o padrao de
+  acessibilidade de `ConfirmDialog.tsx`/`useDialogA11y.ts`).
+- Ainda nao tem plano de implementacao (`docs/superpowers/plans/`) - so a spec aprovada.
+  Proximo passo e rodar `writing-plans` em cima dela antes de implementar.
+
 ## Sessao 2026-08-06 a 2026-08-09 (incidente Supabase egress + workaround local de imagem)
 
 **Contexto:** dia 06/08 o Storage de producao (`hdscprcplumxjfhbdnap.supabase.co`) travou
