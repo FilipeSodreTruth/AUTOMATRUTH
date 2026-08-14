@@ -1,10 +1,11 @@
 "use client";
 
-import { useMemo, useRef, useState } from "react";
+import React, { useMemo, useRef, useState } from "react";
 import { Check, ImageOff, Loader2, Play, Plus, Send, StopCircle, Trash2 } from "lucide-react";
 import { Button, Input, Textarea } from "@/components/ui";
 import { Chip, Panel, Score, StatTile } from "@/components/hud";
 import type { Tone } from "@/lib/hud";
+import { useShiftClickRange } from "@/components/useShiftClickRange";
 
 type CandidateOption = { id: string; name: string; thumbnail: string | null; via: "gtin" | "nome"; score: number; categoryId: string | null };
 
@@ -180,13 +181,20 @@ export function SourcingBatchPanel() {
     }
   }
 
+  const range = useShiftClickRange<string>();
+
   async function toggleChosen(itemId: string, chosen: boolean) {
-    setResults((prev) => prev.map((r) => (r.id === itemId ? { ...r, chosen } : r)));
-    await fetch(`/api/sourcing/items/${itemId}`, {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ action: "toggle-chosen", chosen })
-    }).catch(() => {});
+    const ids = range.resolveRangeIds(itemId, ranked.map((r) => r.id));
+    setResults((prev) => prev.map((r) => (ids.includes(r.id) ? { ...r, chosen } : r)));
+    await Promise.all(
+      ids.map((id) =>
+        fetch(`/api/sourcing/items/${id}`, {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ action: "toggle-chosen", chosen })
+        }).catch(() => {})
+      )
+    );
   }
 
   const [sending, setSending] = useState(false);
@@ -344,6 +352,7 @@ export function SourcingBatchPanel() {
           ranked={ranked}
           onChoose={choose}
           onToggleChosen={toggleChosen}
+          onCheckboxClick={range.onCheckboxClick}
           onSendChosen={sendChosen}
           sending={sending}
           sentMsg={sentMsg}
@@ -376,6 +385,7 @@ function ResultsTable({
   ranked,
   onChoose,
   onToggleChosen,
+  onCheckboxClick,
   onSendChosen,
   sending,
   sentMsg,
@@ -384,6 +394,7 @@ function ResultsTable({
   ranked: ResultRow[];
   onChoose: (itemId: string, opt: CandidateOption) => void;
   onToggleChosen: (itemId: string, chosen: boolean) => void;
+  onCheckboxClick: (event: React.MouseEvent) => void;
   onSendChosen: () => void;
   sending: boolean;
   sentMsg: string;
@@ -414,7 +425,7 @@ function ResultsTable({
       )}
       <div className="space-y-2">
         {ranked.map((r, i) => (
-          <ResultItem key={r.id} row={r} rank={i + 1} onChoose={onChoose} onToggleChosen={onToggleChosen} />
+          <ResultItem key={r.id} row={r} rank={i + 1} onChoose={onChoose} onToggleChosen={onToggleChosen} onCheckboxClick={onCheckboxClick} />
         ))}
       </div>
       <p className="mt-4 text-xs" style={{ color: "var(--muted)" }}>
@@ -428,12 +439,14 @@ function ResultItem({
   row,
   rank,
   onChoose,
-  onToggleChosen
+  onToggleChosen,
+  onCheckboxClick
 }: {
   row: ResultRow;
   rank: number;
   onChoose: (itemId: string, opt: CandidateOption) => void;
   onToggleChosen: (itemId: string, chosen: boolean) => void;
+  onCheckboxClick: (event: React.MouseEvent) => void;
 }) {
   const [picking, setPicking] = useState(false);
   const a = row.analysis;
@@ -506,7 +519,7 @@ function ResultItem({
         ) : (
           a?.matched && (
             <label className="flex shrink-0 cursor-pointer items-center gap-1 text-xs" style={{ color: "var(--muted)" }} title="Marcar para enviar pra curadoria">
-              <input type="checkbox" checked={row.chosen} onChange={(e) => onToggleChosen(row.id, e.target.checked)} />
+              <input type="checkbox" checked={row.chosen} onClick={onCheckboxClick} onChange={(e) => onToggleChosen(row.id, e.target.checked)} />
             </label>
           )
         )}
