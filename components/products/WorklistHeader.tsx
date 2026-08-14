@@ -12,12 +12,12 @@ import type { WorkflowStageResult } from "@/lib/workflow-stage";
 // primario (gerar textos em lote OU continuar o fluxo) e menu "..." com atalhos.
 export function WorklistHeader({
   stage,
-  isAdmin,
+  canEditSheet,
   readyForAi,
   photosToReview
 }: {
   stage: WorkflowStageResult;
-  isAdmin: boolean;
+  canEditSheet: boolean;
   readyForAi: number;
   photosToReview: number;
 }) {
@@ -122,7 +122,7 @@ export function WorklistHeader({
                 >
                   <Wand2 size={15} /> Gerar textos ({readyForAi})
                 </button>
-                {isAdmin && (
+                {canEditSheet && (
                   <Link
                     href="/products?view=sheet"
                     onClick={() => setMenuOpen(false)}

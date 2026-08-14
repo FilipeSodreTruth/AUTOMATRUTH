@@ -9,6 +9,12 @@ export type PatchNote = {
 export const PATCH_NOTES: PatchNote[] = [
   {
     date: "2026-08-14",
+    title: "Edição de produtos em planilha liberada pra operador",
+    description:
+      "A aba \"Planilha\" em Produtos (editar/baixar/subir CSV em lote) era só de admin — agora qualquer operador da equipe pode usar, igual já podia editar produto por produto."
+  },
+  {
+    date: "2026-08-14",
     title: "Vídeo tutorial nas abas Código de barra e Bling",
     description:
       "As abas \"Código de barra\" e \"Bling\" agora mostram um vídeo tutorial embutido, explicando como usar cada funcionalidade direto na página."

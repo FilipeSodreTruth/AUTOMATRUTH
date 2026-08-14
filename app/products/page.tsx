@@ -25,9 +25,11 @@ export default async function ProductsPage({ searchParams }: { searchParams: Pro
   const { f, img, view } = await searchParams;
   const admin = isAdmin(user);
   const cliente = isCliente(user);
+  // Edicao em planilha: qualquer papel interno (operador + admin), cliente nao.
+  const canEditSheet = !cliente;
 
-  // Abas Lista | Planilha (planilha so admin). Renderizada nos dois modos.
-  const tabs = admin ? (
+  // Abas Lista | Planilha (planilha pra qualquer papel interno). Renderizada nos dois modos.
+  const tabs = canEditSheet ? (
     <div className="mb-5 inline-flex rounded-lg border p-0.5" style={{ borderColor: "var(--line)" }}>
       <Link href="/products" className="inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-sm font-medium" style={view === "sheet" ? { color: "var(--muted)" } : { background: "var(--neon)", color: "var(--accent-ink)" }}>
         <List size={15} /> Lista
@@ -38,8 +40,8 @@ export default async function ProductsPage({ searchParams }: { searchParams: Pro
     </div>
   ) : null;
 
-  // Edicao em planilha: SO admin (operador cai na worklist).
-  if (view === "sheet" && admin) {
+  // Edicao em planilha: operador + admin (cliente cai na worklist).
+  if (view === "sheet" && canEditSheet) {
     const products = await prisma.productReview.findMany({
       where: { projectId: project.id },
       orderBy: { createdAt: "desc" },
@@ -76,7 +78,6 @@ export default async function ProductsPage({ searchParams }: { searchParams: Pro
   const products = await getProductQueue(project.id);
   const { counts, firstPendingId } = await getQueueCounts(project.id);
   const stage = workflowStage(counts, { firstPendingId });
-  // null p/ operador/admin: nada muda na pagina (a aba planilha acima e so admin).
   const usage = await getUsageForUser(user);
 
   return (
@@ -91,7 +92,7 @@ export default async function ProductsPage({ searchParams }: { searchParams: Pro
         <HelpLink section="revisar" />
       </div>
       {tabs}
-      <WorklistHeader stage={stage} isAdmin={admin} readyForAi={counts.readyForAi} photosToReview={counts.photosToReview} />
+      <WorklistHeader stage={stage} canEditSheet={canEditSheet} readyForAi={counts.readyForAi} photosToReview={counts.photosToReview} />
       <ProductsWorklist
         products={products}
         isAdmin={admin}

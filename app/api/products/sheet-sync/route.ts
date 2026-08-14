@@ -4,7 +4,7 @@ import { importRow } from "@/lib/import-row";
 import { fromJsonString, toJsonString } from "@/lib/json";
 import { getCurrentProject } from "@/lib/project-context";
 import { prisma } from "@/lib/prisma";
-import { getSessionUser, isAdmin } from "@/lib/session";
+import { getSessionUser, isCliente } from "@/lib/session";
 import { validateSpreadsheetColumns } from "@/lib/spreadsheet";
 import { normalizeName, parseBrazilianNumber, parseInteger } from "@/lib/utils";
 
@@ -12,11 +12,11 @@ export const dynamic = "force-dynamic";
 
 // Sincroniza uma planilha reimportada: casa por SKU e ATUALIZA os produtos que ja
 // existem; linhas sem SKU correspondente viram produtos NOVOS (via importRow, com
-// lookup no ML). So admin. Body: { rows: [ {colunas canonicas...} ] }.
+// lookup no ML). Operador + admin, nao cliente. Body: { rows: [ {colunas canonicas...} ] }.
 export async function POST(request: Request) {
   const user = await getSessionUser();
   if (!user) return NextResponse.json({ ok: false, error: "Nao autenticado." }, { status: 401 });
-  if (!isAdmin(user)) return NextResponse.json({ ok: false, error: "Sem permissao." }, { status: 403 });
+  if (isCliente(user)) return NextResponse.json({ ok: false, error: "Sem permissao." }, { status: 403 });
   const project = await getCurrentProject(user);
   if (!project) return NextResponse.json({ ok: false, error: "Selecione um projeto." }, { status: 400 });
 

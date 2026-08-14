@@ -1,16 +1,16 @@
 import { getCurrentProject } from "@/lib/project-context";
 import { prisma } from "@/lib/prisma";
-import { getSessionUser, isAdmin } from "@/lib/session";
+import { getSessionUser, isCliente } from "@/lib/session";
 import { productsToCsv } from "@/lib/sheet-csv";
 
 export const dynamic = "force-dynamic";
 
 // Baixa TODOS os produtos do projeto como CSV, nas colunas oficiais da importacao
-// (pode ser editado e reimportado em /products?view=sheet). So admin.
+// (pode ser editado e reimportado em /products?view=sheet). Operador + admin, nao cliente.
 export async function GET() {
   const user = await getSessionUser();
   if (!user) return new Response("Nao autenticado.", { status: 401 });
-  if (!isAdmin(user)) return new Response("Sem permissao.", { status: 403 });
+  if (isCliente(user)) return new Response("Sem permissao.", { status: 403 });
   const project = await getCurrentProject(user);
   if (!project) return new Response("Selecione um projeto.", { status: 400 });
 
