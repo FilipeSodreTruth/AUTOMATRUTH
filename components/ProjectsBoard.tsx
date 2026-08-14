@@ -3,11 +3,12 @@
 import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Archive, ArchiveRestore, FolderOpen, FolderPlus, History, Plug, Trash2, Undo2, X } from "lucide-react";
+import { Archive, ArchiveRestore, FolderOpen, FolderPlus, History, Plug, Share2, Trash2, Undo2, X } from "lucide-react";
 import { Chip, CountUp, Kicker, Panel } from "@/components/hud";
 import { Button, Input, Textarea } from "@/components/ui";
 import { BlingProjectPanel } from "@/components/BlingProjectPanel";
 import { OlistProjectPanel } from "@/components/OlistProjectPanel";
+import { ShareProjectPanel } from "@/components/ShareProjectPanel";
 
 type ProjectCard = {
   id: string;
@@ -15,6 +16,7 @@ type ProjectCard = {
   name: string;
   description: string | null;
   ownerLabel: string;
+  isOwner: boolean;
   archived: boolean;
   deleted: boolean;
   updatedAt: string;
@@ -28,12 +30,14 @@ export function ProjectsBoard({
   cards,
   trash,
   currentProjectId,
-  showOwner
+  showOwner,
+  viewerIsAdmin
 }: {
   cards: ProjectCard[];
   trash: ProjectCard[];
   currentProjectId: string;
   showOwner: boolean;
+  viewerIsAdmin: boolean;
 }) {
   const router = useRouter();
   const [name, setName] = useState("");
@@ -42,6 +46,7 @@ export function ProjectsBoard({
   const [busyId, setBusyId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [connCard, setConnCard] = useState<ProjectCard | null>(null);
+  const [shareCard, setShareCard] = useState<ProjectCard | null>(null);
   // Aba ativa (lista) e ERP escolhido no form de criacao. Ambos default bling.
   const [activeErp, setActiveErp] = useState<"bling" | "olist">("bling");
   const [newErp, setNewErp] = useState<"bling" | "olist">("bling");
@@ -204,7 +209,11 @@ export function ProjectsBoard({
                   {card.id === currentProjectId && <Chip tone="ok">Em uso</Chip>}
                   {card.archived && <Chip tone="muted">Arquivado</Chip>}
                 </div>
-                {showOwner && <p className="mt-1.5 text-xs" style={{ color: "var(--muted)" }}>Dono: {card.ownerLabel}</p>}
+                {showOwner && (
+                  <p className="mt-1.5 text-xs" style={{ color: "var(--muted)" }}>
+                    {card.isOwner || viewerIsAdmin ? `Dono: ${card.ownerLabel}` : `Compartilhado por: ${card.ownerLabel}`}
+                  </p>
+                )}
                 {card.description && <p className="mt-1 line-clamp-2 text-sm" style={{ color: "var(--muted)" }}>{card.description}</p>}
               </div>
             </div>
@@ -247,6 +256,11 @@ export function ProjectsBoard({
               <Button variant="ghost" className="px-3" onClick={() => setConnCard(card)} title={`Configurar o ${card.erp === "olist" ? "Olist" : "Bling"} deste projeto`}>
                 <Plug size={15} /> {card.erp === "olist" ? "Olist" : "Bling"}
               </Button>
+              {(card.isOwner || viewerIsAdmin) && (
+                <Button variant="ghost" className="px-3" onClick={() => setShareCard(card)} title="Gerenciar quem tem acesso a este projeto">
+                  <Share2 size={15} /> Compartilhar
+                </Button>
+              )}
               <Button variant="ghost" className="px-3" onClick={() => toggleArchive(card.id, card.archived)} disabled={busyId === card.id}>
                 {card.archived ? <ArchiveRestore size={15} /> : <Archive size={15} />}
                 {card.archived ? "Restaurar" : "Arquivar"}
@@ -286,7 +300,11 @@ export function ProjectsBoard({
             {trash.map((card) => (
               <Panel key={card.id} variant="flat" className="border-dashed p-5">
                 <h3 className="truncate text-base font-semibold" style={{ color: "var(--ink)" }}>{card.name}</h3>
-                {showOwner && <p className="mt-0.5 text-xs" style={{ color: "var(--muted)" }}>Dono: {card.ownerLabel}</p>}
+                {showOwner && (
+                  <p className="mt-0.5 text-xs" style={{ color: "var(--muted)" }}>
+                    {card.isOwner || viewerIsAdmin ? `Dono: ${card.ownerLabel}` : `Compartilhado por: ${card.ownerLabel}`}
+                  </p>
+                )}
                 <p className="mt-2 text-sm" style={{ color: "var(--muted)" }}>{card.total} produto(s) guardado(s)</p>
                 <div className="mt-4 flex gap-2">
                   <Button onClick={() => restoreFromTrash(card)} disabled={busyId === card.id}>
@@ -323,6 +341,29 @@ export function ProjectsBoard({
             {connCard.erp === "olist"
               ? <OlistProjectPanel projectId={connCard.id} />
               : <BlingProjectPanel projectId={connCard.id} />}
+          </div>
+        </div>
+      )}
+
+      {shareCard && (
+        <div
+          className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto p-4 sm:p-8"
+          style={{ background: "var(--overlay)" }}
+          onClick={() => setShareCard(null)}
+        >
+          <div className="w-full max-w-2xl" onClick={(event) => event.stopPropagation()}>
+            <div className="mb-2 flex justify-end">
+              <button
+                type="button"
+                onClick={() => setShareCard(null)}
+                className="focus-ring inline-flex h-8 w-8 items-center justify-center rounded-full border shadow"
+                style={{ background: "var(--panel)", borderColor: "var(--line)", color: "var(--muted)" }}
+                aria-label="Fechar"
+              >
+                <X size={18} />
+              </button>
+            </div>
+            <ShareProjectPanel projectId={shareCard.id} projectName={shareCard.name} />
           </div>
         </div>
       )}

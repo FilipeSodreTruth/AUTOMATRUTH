@@ -53,6 +53,7 @@ export default async function ProjectsPage() {
       name: project.name,
       description: project.description,
       ownerLabel: project.owner.name || project.owner.email,
+      isOwner: project.ownerId === user.id,
       archived: Boolean(project.archivedAt),
       deleted: Boolean(project.deletedAt),
       updatedAt: project.updatedAt.toISOString(),
@@ -81,7 +82,8 @@ export default async function ProjectsPage() {
         cards={projects.map(toCard)}
         trash={trashed.map(toCard)}
         currentProjectId={currentProjectId}
-        showOwner={isAdmin(user)}
+        showOwner={!isCliente(user)}
+        viewerIsAdmin={isAdmin(user)}
       />
     </AppShell>
   );
