@@ -80,3 +80,50 @@ export async function assignBarcodeToProduct(
     return { kind: "empty" };
   });
 }
+
+export type BarcodeWithdrawalResult = { codes: string[]; requested: number };
+
+// Retira uma quantidade de codigos do pool pra uso FORA do AutomaTruth -
+// mesmo compare-and-swap por codigo de assignBarcodeToProduct, mas sem
+// produto: grava so assignedProjectName (texto livre digitado no form).
+// assignedProjectId/assignedProductReviewId/assignedProductSku ficam null -
+// e assim que o log em /settings distingue isso de uma atribuicao a produto.
+// Para assim que o pool esgota, mesmo que nao tenha atendido a quantidade
+// inteira pedida - nunca falha tudo por causa do resto.
+export async function withdrawBarcodesForExternalUse(
+  quantity: number,
+  projectName: string,
+  user: { id: string; email: string }
+): Promise<BarcodeWithdrawalResult> {
+  const codes: string[] = [];
+
+  for (let i = 0; i < quantity; i++) {
+    const code = await prisma.$transaction(async (database) => {
+      for (let attempt = 0; attempt < 5; attempt++) {
+        const next = await database.barcodePoolCode.findFirst({
+          where: { status: "available" },
+          orderBy: { importedAt: "asc" }
+        });
+        if (!next) return null;
+
+        const result = await database.barcodePoolCode.updateMany({
+          where: { id: next.id, status: "available" },
+          data: {
+            status: "assigned",
+            assignedAt: new Date(),
+            assignedProjectName: projectName,
+            assignedByUserId: user.id,
+            assignedByUserEmail: user.email
+          }
+        });
+        if (result.count === 1) return next.code as string;
+      }
+      return null;
+    });
+
+    if (!code) break;
+    codes.push(code);
+  }
+
+  return { codes, requested: quantity };
+}
