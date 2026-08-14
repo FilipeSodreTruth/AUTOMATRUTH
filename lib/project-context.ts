@@ -11,7 +11,7 @@ export const PROJECT_COOKIE = "automatruth_project";
 // esquecido tem que quebrar a compilacao, nao passar em silencio.
 export async function ensureProjectAccess(
   user: SessionUser,
-  project: Pick<Project, "ownerId">
+  project: Pick<Project, "id" | "ownerId">
 ): Promise<boolean> {
   if (isAdmin(user) || project.ownerId === user.id) return true;
   if (user.role === "cliente" && user.clientAccountId) {
@@ -21,7 +21,17 @@ export async function ensureProjectAccess(
     });
     return owner?.clientAccountId === user.clientAccountId;
   }
-  return false;
+  const collaboration = await prisma.projectCollaborator.findUnique({
+    where: { projectId_userId: { projectId: project.id, userId: user.id } }
+  });
+  return Boolean(collaboration);
+}
+
+// Quem pode adicionar/remover colaborador de um projeto - so dono ou admin,
+// nunca um colaborador comum (colaborador tem acesso igual ao dono pra USAR
+// o projeto, mas nao pra gerenciar quem mais entra).
+export function canManageCollaborators(user: SessionUser, project: Pick<Project, "ownerId">): boolean {
+  return isAdmin(user) || project.ownerId === user.id;
 }
 
 // Projeto selecionado (cookie), validando que o usuario pode acessa-lo.

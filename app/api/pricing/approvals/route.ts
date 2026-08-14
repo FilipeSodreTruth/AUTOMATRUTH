@@ -105,7 +105,7 @@ export async function POST(request: Request) {
 
 async function readApprovalMarketplace(
   pricingProductResultId: string,
-  authorizeProject: (project: { ownerId: string }) => boolean | Promise<boolean>
+  authorizeProject: (project: { id: string; ownerId: string }) => boolean | Promise<boolean>
 ): Promise<Marketplace> {
   const result = await prisma.pricingProductResult.findUnique({
     where: { id: pricingProductResultId },
@@ -113,7 +113,7 @@ async function readApprovalMarketplace(
       pricingRun: {
         select: {
           marketplace: true,
-          project: { select: { ownerId: true } }
+          project: { select: { id: true, ownerId: true } }
         }
       }
     }

@@ -1,15 +1,18 @@
 import { describe, expect, it, vi, beforeEach } from "vitest";
 
 // ensureProjectAccess (lib/project-context.ts) tambem importa isAdmin deste
-// modulo; sem mocka-lo aqui o mock fica incompleto e a chamada quebra.
-const { findMany, findUnique } = vi.hoisted(() => ({
+// modulo, e desde que ganhou o fallback de colaborador tambem consulta
+// prisma.projectCollaborator; sem mocka-los aqui o mock fica incompleto e a
+// chamada quebra.
+const { findMany, findUnique, collaboratorFindUnique } = vi.hoisted(() => ({
   findMany: vi.fn(),
   findUnique: vi.fn(),
+  collaboratorFindUnique: vi.fn(),
 }));
 
 vi.mock("@/lib/session", () => ({ getSessionUser: vi.fn(), isAdmin: (user: any) => user?.role === "admin" }));
 vi.mock("@/lib/prisma", () => ({
-  prisma: { productReview: { findMany }, project: { findUnique } }
+  prisma: { productReview: { findMany }, project: { findUnique }, projectCollaborator: { findUnique: collaboratorFindUnique } }
 }));
 
 import { GET } from "@/app/api/products/route";
@@ -20,6 +23,8 @@ const usuario = { id: "u1", role: "operador", email: "robo@exemplo" };
 beforeEach(() => {
   findMany.mockReset();
   findUnique.mockReset();
+  collaboratorFindUnique.mockReset();
+  collaboratorFindUnique.mockResolvedValue(null); // por padrao, sem colaboracao
   vi.mocked(getSessionUser).mockReset();
 });
 

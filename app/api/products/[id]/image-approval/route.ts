@@ -15,7 +15,7 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
   const product = await prisma.productReview.findUnique({ where: { id }, select: { id: true, projectId: true } });
   if (!product) return NextResponse.json({ ok: false, error: "Produto nao encontrado." }, { status: 404 });
   if (product.projectId) {
-    const project = await prisma.project.findUnique({ where: { id: product.projectId }, select: { ownerId: true } });
+    const project = await prisma.project.findUnique({ where: { id: product.projectId }, select: { id: true, ownerId: true } });
     if (project && !(await ensureProjectAccess(user, project))) {
       return NextResponse.json({ ok: false, error: "Sem acesso a este produto." }, { status: 403 });
     }
