@@ -39,12 +39,6 @@ export const PATCH_NOTES: PatchNote[] = [
   },
   {
     date: "2026-08-14",
-    title: "Preenchimento em massa de código de barras ignora produto pai",
-    description:
-      "O botão \"Atribuir código (N sem GTIN)\" agora só conta e preenche produtos simples e variações — o produto principal (pai), que não é vendido diretamente, não recebe mais código de barra nesse preenchimento em massa."
-  },
-  {
-    date: "2026-08-14",
     title: "Retirar código de barra pra uso externo",
     description:
       "Nova aba \"Código de barra\" permite escolher uma quantidade de códigos do banco interno e liberar pra usar em um projeto fora do AutomaTruth — informando nome do projeto e quantidade antes de retirar, com os códigos prontos pra copiar e colar em outro lugar."
@@ -53,7 +47,7 @@ export const PATCH_NOTES: PatchNote[] = [
     date: "2026-08-13",
     title: "Atribuir código de barras em massa",
     description:
-      "Na tela de Produtos, um botão novo \"Atribuir código (N sem GTIN)\" atribui de uma vez o código de barras interno pra todos os produtos do projeto que ainda estão sem GTIN — sem precisar abrir produto por produto. Se o pool de códigos não tiver pra todos, atribui o quanto der e avisa quantos ficaram de fora."
+      "Na tela de Produtos, um botão novo \"Atribuir código (N sem GTIN)\" atribui de uma vez o código de barras interno pra todos os produtos simples e variações do projeto que ainda estão sem GTIN — sem precisar abrir produto por produto, e sem contar o produto pai (que não é vendido diretamente). Se o pool de códigos não tiver pra todos, atribui o quanto der e avisa quantos ficaram de fora."
   },
   {
     date: "2026-08-13",
