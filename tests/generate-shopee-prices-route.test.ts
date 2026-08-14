@@ -66,7 +66,7 @@ const withoutCost = {
 function request(body: Record<string, unknown> = {}) {
   return new Request(
     "http://localhost/api/projects/proj1/generate-shopee-prices",
-    { method: "POST", body: JSON.stringify(body) }
+    { method: "POST", body: JSON.stringify({ productReviewIds: ["parent1"], ...body }) }
   );
 }
 
@@ -147,6 +147,39 @@ describe("POST /api/projects/[id]/generate-shopee-prices", () => {
     expect(productFindMany).not.toHaveBeenCalled();
   });
 
+  it("sem productReviewIds retorna 400 sem criar rodada", async () => {
+    vi.mocked(getSessionUser).mockResolvedValue(user as never);
+    vi.mocked(ensureProjectAccess).mockResolvedValue(true);
+    projectFindUnique.mockResolvedValue(project);
+
+    const response = await POST(request({ productReviewIds: undefined }), {
+      params: Promise.resolve({ id: "proj1" })
+    });
+
+    expect(response.status).toBe(400);
+    expect(pricingRunCreate).not.toHaveBeenCalled();
+    expect(productFindMany).not.toHaveBeenCalled();
+  });
+
+  it("filtra a busca de produtos pelos productReviewIds selecionados", async () => {
+    vi.mocked(getSessionUser).mockResolvedValue(user as never);
+    vi.mocked(ensureProjectAccess).mockResolvedValue(true);
+    projectFindUnique.mockResolvedValue(project);
+    configFindUnique.mockResolvedValue(null);
+    productFindMany.mockResolvedValue([parent]);
+    pricingRunCreate.mockResolvedValue({ id: "run1" });
+    pricingProductResultCreate.mockResolvedValue({ id: "res1" });
+    pricingRunUpdate.mockResolvedValue({});
+
+    await POST(request({ marginPercent: 20, taxPercent: 0, productReviewIds: ["parent1", "parent2"] }), {
+      params: Promise.resolve({ id: "proj1" })
+    });
+
+    expect(productFindMany).toHaveBeenCalledWith(expect.objectContaining({
+      where: expect.objectContaining({ id: { in: ["parent1", "parent2"] } })
+    }));
+  });
+
   it("consulta somente pais, pula sem custo e persiste a rodada Shopee", async () => {
     vi.mocked(getSessionUser).mockResolvedValue(user as never);
     vi.mocked(ensureProjectAccess).mockResolvedValue(true);
@@ -175,6 +208,7 @@ describe("POST /api/projects/[id]/generate-shopee-prices", () => {
     expect(productFindMany).toHaveBeenCalledWith({
       where: {
         projectId: "proj1",
+        id: { in: ["parent1"] },
         OR: [
           { relationType: null },
           { relationType: { not: "variation" } }

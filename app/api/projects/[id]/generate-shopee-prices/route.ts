@@ -15,7 +15,7 @@ import {
   SHOPEE_POLICY_VERSION,
   type ShopeeSellerType
 } from "@/lib/shopee-pricing";
-import { parseManualPrices } from "@/lib/manual-pricing";
+import { parseManualPrices, readProductReviewIds } from "@/lib/manual-pricing";
 import { readProductCost } from "@/lib/product-cost";
 
 type GenerateShopeeBody = {
@@ -25,6 +25,7 @@ type GenerateShopeeBody = {
   extraPercent?: number;
   extraFixedFee?: number;
   manualPrices: Map<string, number>;
+  productReviewIds: string[];
 };
 
 type ShopeeProduct = {
@@ -75,12 +76,14 @@ function parseBody(value: unknown): GenerateShopeeBody | null {
   const taxPercent = readNonNegativeNumber(body.taxPercent);
   const extraPercent = readOptionalNonNegativeNumber(body.extraPercent);
   const extraFixedFee = readOptionalNonNegativeNumber(body.extraFixedFee);
+  const productReviewIds = readProductReviewIds(body.productReviewIds);
 
   if (
     marginPercent == null ||
     taxPercent == null ||
     extraPercent === null ||
-    extraFixedFee === null
+    extraFixedFee === null ||
+    !productReviewIds
   ) {
     return null;
   }
@@ -90,6 +93,7 @@ function parseBody(value: unknown): GenerateShopeeBody | null {
     marginPercent,
     taxPercent,
     manualPrices: parseManualPrices(body.manualPrices),
+    productReviewIds,
     ...(extraPercent === undefined ? {} : { extraPercent }),
     ...(extraFixedFee === undefined ? {} : { extraFixedFee })
   };
@@ -257,6 +261,7 @@ export async function POST(
   const products = await prisma.productReview.findMany({
     where: {
       projectId: id,
+      id: { in: body.productReviewIds },
       OR: [
         { relationType: null },
         { relationType: { not: "variation" } }

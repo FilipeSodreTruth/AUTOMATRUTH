@@ -97,7 +97,10 @@ const resultadoOk = {
 };
 
 function req(body: Record<string, unknown> = {}) {
-  return new Request("http://localhost/api/projects/proj1/generate-ml-prices", { method: "POST", body: JSON.stringify(body) });
+  return new Request("http://localhost/api/projects/proj1/generate-ml-prices", {
+    method: "POST",
+    body: JSON.stringify({ productReviewIds: ["pr1"], ...body })
+  });
 }
 
 // A rodada roda em segundo plano (fire-and-forget) - o POST devolve o runId
@@ -259,6 +262,7 @@ describe("POST /api/projects/[id]/generate-ml-prices", () => {
     expect(findMany).toHaveBeenCalledWith(expect.objectContaining({
       where: {
         projectId: "proj1",
+        id: { in: ["pr1"] },
         OR: [
           { relationType: null },
           { relationType: { not: "variation" } }
@@ -889,6 +893,37 @@ describe("POST /api/projects/[id]/generate-ml-prices", () => {
     const res = await POST(req(), { params: Promise.resolve({ id: "proj1" }) });
     expect(res.status).toBe(404);
     expect(pricingRunCreate).not.toHaveBeenCalled();
+  });
+
+  it("sem productReviewIds retorna 400 sem criar rodada", async () => {
+    vi.mocked(getSessionUser).mockResolvedValue(usuario as any);
+    findUnique.mockResolvedValue(projeto);
+
+    const res = await POST(req({ productReviewIds: undefined }), { params: Promise.resolve({ id: "proj1" }) });
+    const data = await res.json();
+
+    expect(res.status).toBe(400);
+    expect(data).toMatchObject({ ok: false, error: "Selecione pelo menos um produto para gerar a precificação." });
+    expect(pricingRunCreate).not.toHaveBeenCalled();
+    expect(findMany).not.toHaveBeenCalled();
+  });
+
+  it("filtra a busca de produtos pelos productReviewIds selecionados", async () => {
+    vi.mocked(getSessionUser).mockResolvedValue(usuario as any);
+    findUnique.mockResolvedValue(projeto);
+    findMany.mockResolvedValue([produto]);
+    pricingRunCreate.mockResolvedValue({ id: "run1" });
+    calculatePricingForRow.mockResolvedValue(resultadoOk);
+    pricingProductResultCreate.mockResolvedValue({ id: "res1" });
+    productReviewUpdate.mockResolvedValue({});
+    pricingRunUpdate.mockResolvedValue({});
+
+    await POST(req({ productReviewIds: ["pr1", "pr2"] }), { params: Promise.resolve({ id: "proj1" }) });
+    await waitForRunCompletion();
+
+    expect(findMany).toHaveBeenCalledWith(expect.objectContaining({
+      where: expect.objectContaining({ id: { in: ["pr1", "pr2"] } })
+    }));
   });
 
   it("modo manual: valor informado e recebivel desejado - preco resolvido cobre taxas por cima, nao usa o valor como preco final", async () => {
