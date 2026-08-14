@@ -190,6 +190,7 @@ export function PricingWorkspace({
     controller: AbortController;
   }>());
   const approvalTokenRef = useRef(0);
+  const isFirstRenderRef = useRef(true);
 
   useEffect(() => {
     saveSelectionIds(selectionStorageKey, [...selectedApprovalIds]);
@@ -201,6 +202,14 @@ export function PricingWorkspace({
   );
 
   useEffect(() => {
+    if (isFirstRenderRef.current) {
+      isFirstRenderRef.current = false;
+      return; // nao reseta na primeira montagem - a selecao ja foi
+               // corretamente inicializada (do sessionStorage ou vazia) pelo
+               // useState lazy initializer; resetar aqui apagaria a selecao
+               // recem-restaurada e destruiria o valor salvo (o efeito de
+               // persistencia salvaria o vazio de volta logo em seguida)
+    }
     setWorkspaceResults(results);
     for (const operation of approvalOperationsRef.current.values()) {
       operation.controller.abort();
