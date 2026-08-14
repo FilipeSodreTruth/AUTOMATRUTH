@@ -17,7 +17,9 @@ export default async function ProjectsPage() {
 
   await adoptLegacyProducts(user);
 
-  const scope = isAdmin(user) ? {} : { ownerId: user.id };
+  const scope = isAdmin(user)
+    ? {}
+    : { OR: [{ ownerId: user.id }, { collaborators: { some: { userId: user.id } } }] };
   const projects = await prisma.project.findMany({
     where: { ...scope, deletedAt: null },
     orderBy: [{ archivedAt: "asc" }, { updatedAt: "desc" }],

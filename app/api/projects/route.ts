@@ -10,7 +10,10 @@ export async function GET() {
   if (!user) return NextResponse.json({ ok: false, error: "Nao autenticado." }, { status: 401 });
 
   const projects = await prisma.project.findMany({
-    where: { ...(isAdmin(user) ? {} : { ownerId: user.id }), deletedAt: null },
+    where: {
+      ...(isAdmin(user) ? {} : { OR: [{ ownerId: user.id }, { collaborators: { some: { userId: user.id } } }] }),
+      deletedAt: null
+    },
     orderBy: [{ archivedAt: "asc" }, { updatedAt: "desc" }],
     include: { owner: { select: { email: true, name: true } }, _count: { select: { products: true } } }
   });
