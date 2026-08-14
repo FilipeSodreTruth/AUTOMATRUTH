@@ -184,7 +184,10 @@ export function SourcingBatchPanel() {
   const range = useShiftClickRange<string>();
 
   async function toggleChosen(itemId: string, chosen: boolean) {
-    const ids = range.resolveRangeIds(itemId, ranked.map((r) => r.id));
+    const ids = range.resolveRangeIds(
+      itemId,
+      ranked.filter((r) => !r.sent && r.analysis?.matched).map((r) => r.id)
+    );
     setResults((prev) => prev.map((r) => (ids.includes(r.id) ? { ...r, chosen } : r)));
     await Promise.all(
       ids.map((id) =>

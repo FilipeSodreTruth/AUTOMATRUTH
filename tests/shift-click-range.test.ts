@@ -29,4 +29,8 @@ describe("computeRangeIds", () => {
   it("intervalo cobrindo a lista inteira", () => {
     expect(computeRangeIds("a", "d", ["a", "b", "c", "d"])).toEqual(["a", "b", "c", "d"]);
   });
+
+  it("id clicado nao esta na lista visivel -> so o id atual, sem quebrar", () => {
+    expect(computeRangeIds("a", "z", ["a", "b", "c"])).toEqual(["z"]);
+  });
 });

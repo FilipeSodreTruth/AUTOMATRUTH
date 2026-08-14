@@ -83,8 +83,7 @@ export function ShopeePricingTable({
   contextRef.current = contextKey;
   const operationsRef = useRef(new Map<string, ActiveOperation>());
   const operationTokenRef = useRef(0);
-  const isFirstRenderRef = useRef(true);
-  const isFirstSellerCheckRef = useRef(true);
+  const lastResetContextKeyRef = useRef<string | null>(null);
   const [editedPrices, setEditedPrices] = useState<Record<string, string>>({});
   const [editedCosts, setEditedCosts] = useState<Record<string, string>>({});
   const [approvals, setApprovals] = useState<Record<string, ShopeeApproval>>(
@@ -103,13 +102,14 @@ export function ShopeePricingTable({
   const [errors, setErrors] = useState<Record<string, string>>({});
 
   useEffect(() => {
-    if (isFirstRenderRef.current) {
-      isFirstRenderRef.current = false;
-      return; // nao reseta na primeira montagem - a selecao ja foi
+    const previousContextKey = lastResetContextKeyRef.current;
+    lastResetContextKeyRef.current = contextKey;
+    if (previousContextKey === null || previousContextKey === contextKey) {
+      return; // primeira montagem, ou StrictMode rodando o efeito 2x em dev
+               // sem troca real de contexto - nao reseta, a selecao ja foi
                // corretamente inicializada (do sessionStorage ou vazia) pelo
-               // useState lazy initializer; resetar aqui apagaria a selecao
-               // recem-restaurada e destruiria o valor salvo (o efeito de
-               // persistencia salvaria o vazio de volta logo em seguida)
+               // useState lazy initializer. So reseta quando o contexto
+               // REALMENTE mudou (navegou pra outro projeto/rodada).
     }
     for (const operation of operationsRef.current.values()) {
       operation.controller.abort();
@@ -149,14 +149,6 @@ export function ShopeePricingTable({
     normalizedSellerType !== normalizedCurrentSellerType;
 
   useEffect(() => {
-    if (isFirstSellerCheckRef.current) {
-      isFirstSellerCheckRef.current = false;
-      return; // nao reseta na primeira montagem - a selecao ja foi
-               // corretamente inicializada (do sessionStorage ou vazia) pelo
-               // useState lazy initializer; resetar aqui apagaria a selecao
-               // recem-restaurada e destruiria o valor salvo (o efeito de
-               // persistencia salvaria o vazio de volta logo em seguida)
-    }
     if (sellerTypeMismatch) setSelectedApprovalIds(new Set());
   }, [sellerTypeMismatch]);
 

@@ -13,7 +13,11 @@ export function computeRangeIds<T extends string>(
   clickedId: T,
   orderedVisibleIds: T[]
 ): T[] {
-  if (lastClickedId === null || !orderedVisibleIds.includes(lastClickedId)) {
+  if (
+    lastClickedId === null ||
+    !orderedVisibleIds.includes(lastClickedId) ||
+    !orderedVisibleIds.includes(clickedId)
+  ) {
     return [clickedId];
   }
   const from = orderedVisibleIds.indexOf(lastClickedId);
