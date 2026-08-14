@@ -25,6 +25,10 @@ export type ShopeePricingTableResult = {
   extraPercent: number | null;
   extraFixedFee: number | null;
   rawMarketplaceFee: string | null;
+  // sellerType configurado no projeto quando essa decisao foi gerada -
+  // comparado ao sellerType ATUAL (carregado ao vivo pelo painel) pra
+  // detectar drift de configuracao por card (ver approvalSituation).
+  pricingRun?: { sellerType: string | null } | null;
   productReview: {
     blingProductId: string | null;
     ownImages?: string | null;

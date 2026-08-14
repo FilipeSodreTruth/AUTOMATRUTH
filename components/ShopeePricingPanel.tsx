@@ -189,8 +189,14 @@ export function ShopeePricingPanel({
     }
   }
 
-  async function saveCost(productId: string) {
-    const raw = editedCosts[productId];
+  // productId e a chave de destino do PUT (sempre productReviewId pro card
+  // decidido, id do proprio produto pro aguardando) - raw vem de quem chama,
+  // NUNCA relido de editedCosts[productId] aqui dentro: o estado de edicao
+  // fica sempre chaveado por resultId (ver DecidedShopeeCard), que e
+  // diferente de productReviewId - reler internamente por productId dava
+  // sempre undefined pro card decidido e o PUT nunca saia (achado Important
+  // #1 da revisao da Tarefa 6, fix round 1).
+  async function saveCost(productId: string, raw: string | undefined) {
     if (raw === undefined) return;
     const cost = parseBrazilianCost(raw);
     if (cost == null || cost <= 0) return;
@@ -321,7 +327,12 @@ export function ShopeePricingPanel({
 
   async function approve(result: ShopeePricingTableResult) {
     const presentation = presentationFor(result, editedPrices[result.id], editedCosts[result.id], normalizedSellerType);
-    if (!presentation) return;
+    // Defesa em profundidade: o botao ja fica disabled no card quando ha
+    // drift (ver DecidedShopeeCard), mas recalcula aqui tambem - o servidor
+    // bloqueia de qualquer forma (409), isso so evita a chamada inutil.
+    const sellerTypeMismatch = result.pricingRun?.sellerType != null &&
+      normalizeSellerType(result.pricingRun.sellerType) !== normalizedSellerType;
+    if (!presentation || sellerTypeMismatch) return;
     await runApprovalAction(result.id, "approve", async (signal) => {
       const response = await fetch("/api/pricing/approvals", {
         method: "POST",
@@ -466,7 +477,7 @@ export function ShopeePricingPanel({
               onToggle={(checked) => toggleSelection(item.product.id, checked)}
               editedCost={editedCosts[item.product.id]}
               onEditCost={(value) => setEditedCosts((current) => ({ ...current, [item.product.id]: value }))}
-              onCommitCost={() => void saveCost(item.product.id)}
+              onCommitCost={() => void saveCost(item.product.id, editedCosts[item.product.id])}
               showDesiredPrice={mode === "manual"}
               desiredPrice={manualPrices[item.product.id] ?? (item.product.defaultPrice != null ? String(item.product.defaultPrice) : "")}
               onDesiredPriceChange={(value) => setManualPrices((current) => ({ ...current, [item.product.id]: value }))}
@@ -487,7 +498,7 @@ export function ShopeePricingPanel({
                 setErrors((current) => ({ ...current, [item.result.id]: "" }));
               }}
               onEditCost={(value) => setEditedCosts((current) => ({ ...current, [item.result.id]: value }))}
-              onCommitCost={() => void saveCost(item.result.productReviewId ?? item.result.id)}
+              onCommitCost={() => void saveCost(item.result.productReviewId ?? item.result.id, editedCosts[item.result.id])}
               onApprove={() => void approve(item.result)}
               onRevoke={() => {
                 const approval = approvals[item.result.id];
@@ -587,7 +598,16 @@ function DecidedShopeeCard({
 }) {
   const presentation = useMemo(() => presentationFor(result, editedPrice, editedCost, sellerType), [editedPrice, editedCost, result, sellerType]);
   const approved = approval?.status === "approved";
-  const situation = approvalSituation({ approval, sellerTypeMismatch: false, selected: checked, linked: Boolean(result.productReview?.blingProductId) });
+  // Drift de configuracao: essa decisao foi calculada com o sellerType da
+  // rodada que a gerou (result.pricingRun.sellerType) - se o projeto mudou
+  // de tipo de vendedor desde entao, os numeros mostrados (taxas/lucro/
+  // margem) nao valem mais pro tipo atual. O servidor ja bloqueia (409 na
+  // aprovacao, 422 no publish), mas sem esse aviso a tela ficava enganosa -
+  // "Aprovado"/"Pronto para enviar" com conta antiga, sem sinalizar nada
+  // ate o clique falhar (achado Important #2 da revisao da Tarefa 6).
+  const sellerTypeMismatch = result.pricingRun?.sellerType != null &&
+    normalizeSellerType(result.pricingRun.sellerType) !== sellerType;
+  const situation = approvalSituation({ approval, sellerTypeMismatch, selected: checked, linked: Boolean(result.productReview?.blingProductId) });
   const initialPrice = result.suggestedPrice == null ? "" : String(result.suggestedPrice);
   const initialCost = result.cost == null ? "" : String(result.cost);
   const thumbnail = fromJsonString<string[]>(result.productReview?.ownImages ?? null, [])[0] ?? null;
@@ -615,6 +635,11 @@ function DecidedShopeeCard({
         <Field label="Margem">{presentation?.marginBps != null ? percentFromBps(presentation.marginBps) : "—"}</Field>
         <Field label="Situação">
           <span style={{ color: situation.color }}>{situation.label}</span>
+          {sellerTypeMismatch && !approved && (
+            <p className="mt-1 text-xs text-[color:var(--danger)]" role="alert">
+              Configuração alterada desde essa decisão. Gere uma nova precificação antes de aprovar.
+            </p>
+          )}
           {error && <p className="mt-1 text-xs text-[color:var(--danger)]" role="alert">{error}</p>}
         </Field>
       </div>
@@ -625,7 +650,8 @@ function DecidedShopeeCard({
             {action === "revoke" ? "Retirando..." : "Retirar aprovação"}
           </Button>
         ) : (
-          <Button className="h-9 whitespace-nowrap px-3" disabled={!presentation || Boolean(action)} onClick={onApprove}>
+          <Button className="h-9 whitespace-nowrap px-3" disabled={!presentation || Boolean(action) || sellerTypeMismatch}
+            aria-disabled={sellerTypeMismatch || undefined} onClick={onApprove}>
             {action === "approve" && <Loader2 size={15} className="animate-spin" />}
             {action === "approve" ? "Aprovando..." : "Aprovar preço"}
           </Button>

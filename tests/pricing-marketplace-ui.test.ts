@@ -2030,6 +2030,219 @@ describe("interface de precificacao por marketplace", () => {
     expect(approve?.disabled).toBe(false);
   });
 
+  it("nunca inclui produto Shopee ja aprovado no payload de geracao, mesmo selecionado (fix round 1)", async () => {
+    // Mesmo teste do ML ("nunca inclui produto ja aprovado no payload de
+    // geracao..."), adaptado pra Shopee - prova direta do fix de
+    // generationSelectedIds (Important corrigido na revisao da Tarefa 6).
+    const approvedResult = shopeeResult({
+      id: "result-approved",
+      productReviewId: "product-approved",
+      productName: "Produto Aprovado",
+      sku: "SKU-APROVADO",
+      productReview: {
+        blingProductId: "bling-1",
+        marketplacePriceApprovals: [{
+          id: "approval-1",
+          status: "approved",
+          approvedPriceCents: 15000
+        }]
+      }
+    });
+    const aguardandoProduct = {
+      id: "product-aguardando",
+      sku: "SKU-AGUARDANDO",
+      name: "Produto Aguardando",
+      cost: 50,
+      defaultPrice: 80,
+      thumbnail: null
+    };
+    // buildPricingCardItems so cria o card "decidido" pra um productReviewId
+    // que TAMBEM tem entrada em manualPricingProducts - sem esse stub o
+    // card do produto aprovado nunca existe no DOM e o teste passaria por
+    // acidente (ver comentario identico na versao ML deste teste).
+    const approvedProductStub = {
+      id: "product-approved",
+      sku: "SKU-APROVADO",
+      name: "Produto Aprovado",
+      cost: null,
+      defaultPrice: null,
+      thumbnail: null
+    };
+    const fetchMock = vi.fn((url: string, _init?: RequestInit) => {
+      if (typeof url === "string" && url.includes("/marketplace-config")) {
+        return Promise.resolve(jsonResponse({ ok: true, configs: [] }));
+      }
+      return Promise.resolve(jsonResponse({ ok: true, priced: 1, skipped: 0, failed: 0 }));
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    await act(async () => {
+      root.render(createElement(ShopeePricingPanel, {
+        projectId: "project-1",
+        manualPricingProducts: [aguardandoProduct, approvedProductStub],
+        decidedResults: [approvedResult]
+      }));
+      await flushPromises();
+    });
+    await act(async () => {
+      Array.from(container.querySelectorAll("button"))
+        .find((button) => button.textContent === "Todos")
+        ?.click();
+    });
+
+    const shopeeGenerateButton = () => Array.from(container.querySelectorAll("button"))
+      .find((button) => button.textContent?.includes("Gerar precificação Shopee")) as HTMLButtonElement;
+
+    // So o produto ja aprovado selecionado - botao fica desabilitado (nada
+    // elegivel pra gerar).
+    await act(async () => {
+      container.querySelector<HTMLInputElement>(
+        '[aria-label="Selecionar Produto Aprovado para envio ao Bling"]'
+      )?.click();
+    });
+    expect(shopeeGenerateButton().disabled).toBe(true);
+
+    // Seleciona tambem o aguardando - agora o botao habilita.
+    await act(async () => {
+      container.querySelector<HTMLInputElement>(
+        '[aria-label="Selecionar Produto Aguardando para gerar precificação"]'
+      )?.click();
+    });
+    expect(shopeeGenerateButton().disabled).toBe(false);
+
+    await act(async () => {
+      shopeeGenerateButton().click();
+      await flushPromises();
+    });
+
+    expect(fetchMock).toHaveBeenCalledWith(
+      "/api/projects/project-1/generate-shopee-prices",
+      expect.objectContaining({ method: "POST" })
+    );
+    const generateCall = fetchMock.mock.calls.find(([url]) => url === "/api/projects/project-1/generate-shopee-prices");
+    const body = JSON.parse(generateCall![1]!.body as string);
+    // O payload so pode conter o produto aguardando - "product-approved"
+    // (ja aprovado) nunca pode ir junto, mesmo com o checkbox marcado.
+    expect(body.productReviewIds).toEqual(["product-aguardando"]);
+  });
+
+  it("salva o custo do card decidido no productReviewId certo (fix round 1, achado Important #1)", async () => {
+    // saveCost(productId) gravava o valor editado sob editedCosts[result.id]
+    // mas era chamado com productReviewId - chaves diferentes, o PUT nunca
+    // saia (ver comentario em ShopeePricingPanel.saveCost). Prova direta:
+    // editar o custo do card decidido e conferir que o PUT usa o
+    // productReviewId (nao o id do PricingProductResult) com o valor certo.
+    const results = [shopeeResult()];
+    const fetchMock = vi.fn((url: string) => {
+      if (typeof url === "string" && url.includes("/marketplace-config")) {
+        return Promise.resolve(jsonResponse({ ok: true, configs: [] }));
+      }
+      return Promise.resolve(jsonResponse({ ok: true }));
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    await act(async () => {
+      root.render(createElement(ShopeePricingPanel, {
+        projectId: "project-1",
+        manualPricingProducts: manualStubFor(results),
+        decidedResults: results
+      }));
+      await flushPromises();
+    });
+    await act(async () => {
+      Array.from(container.querySelectorAll("button"))
+        .find((button) => button.textContent === "Todos")
+        ?.click();
+    });
+
+    const cost = container.querySelector(
+      'input[aria-label="Custo de Produto Shopee"]'
+    ) as HTMLInputElement;
+    await act(async () => {
+      changeInput(cost, "65,00");
+      // React 17+ delega onBlur via "focusout" (nao o "blur" nativo, que nao
+      // borbulha) - disparar "blur" direto nao aciona o handler sintetico.
+      cost.dispatchEvent(new Event("focusout", { bubbles: true }));
+      await flushPromises();
+    });
+
+    // shopeeResult() default tem productReviewId "product-1" e id
+    // "result-1" - o PUT tem que usar o productReviewId, nunca o result.id.
+    expect(fetchMock).toHaveBeenCalledWith(
+      "/api/products/product-1/cost",
+      expect.objectContaining({
+        method: "PUT",
+        body: JSON.stringify({ cost: 65 })
+      })
+    );
+  });
+
+  it("sinaliza drift de sellerType por card e bloqueia a aprovacao antes do clique (fix round 1, achado Important #2)", async () => {
+    // A decisao foi gerada com sellerType "cpf_under_450" (result.pricingRun),
+    // mas o projeto esta configurado com "cnpj" agora - o card tem que
+    // mostrar "Aprovação desatualizada" e desabilitar "Aprovar preço" ANTES
+    // do clique (o servidor ja bloqueava com 409, mas a tela ficava
+    // enganosa sem esse aviso visual).
+    const results = [shopeeResult({ pricingRun: { sellerType: "cpf_under_450" } })];
+    const fetchMock = vi.fn((url: string) => {
+      if (typeof url === "string" && url.includes("/marketplace-config")) {
+        return Promise.resolve(jsonResponse({
+          ok: true,
+          configs: [{ marketplace: "shopee", blingStoreId: "store-1", sellerType: "cnpj" }]
+        }));
+      }
+      throw new Error(`URL inesperada: ${url}`);
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    await act(async () => {
+      root.render(createElement(ShopeePricingPanel, {
+        projectId: "project-1",
+        manualPricingProducts: manualStubFor(results),
+        decidedResults: results
+      }));
+      await flushPromises();
+    });
+    await act(async () => {
+      Array.from(container.querySelectorAll("button"))
+        .find((button) => button.textContent === "Todos")
+        ?.click();
+    });
+
+    expect(container.textContent).toContain("Aprovação desatualizada");
+    expect(container.textContent).toContain("Configuração alterada desde essa decisão");
+    const approve = Array.from(container.querySelectorAll("button"))
+      .find((button) => button.textContent === "Aprovar preço");
+    expect(approve?.disabled).toBe(true);
+  });
+
+  it("nao sinaliza drift quando o sellerType da decisao bate com o atual", async () => {
+    const results = [shopeeResult({ pricingRun: { sellerType: "cnpj" } })];
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(jsonResponse({
+      ok: true,
+      configs: [{ marketplace: "shopee", blingStoreId: "store-1", sellerType: "cnpj" }]
+    })));
+
+    await act(async () => {
+      root.render(createElement(ShopeePricingPanel, {
+        projectId: "project-1",
+        manualPricingProducts: manualStubFor(results),
+        decidedResults: results
+      }));
+      await flushPromises();
+    });
+    await act(async () => {
+      Array.from(container.querySelectorAll("button"))
+        .find((button) => button.textContent === "Todos")
+        ?.click();
+    });
+
+    expect(container.textContent).not.toContain("Aprovação desatualizada");
+    const approve = Array.from(container.querySelectorAll("button"))
+      .find((button) => button.textContent === "Aprovar preço");
+    expect(approve?.disabled).toBe(false);
+  });
+
   it("exige aprovados, mostra a previa pai e variacao e pede confirmacao explicita", async () => {
     const fetchMock = vi.fn().mockResolvedValue({
       ok: true,

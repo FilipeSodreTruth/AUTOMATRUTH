@@ -213,6 +213,12 @@ export default async function PricingPage({
         include: {
           competitors: { orderBy: [{ isValidForPricing: "desc" }, { reviewStatus: "asc" }, { price: "asc" }], take: 30 },
           scenarios: { orderBy: { listingTypeId: "asc" } },
+          // sellerType da rodada que gerou ESSE resultado especifico - "ultima
+          // decisao por produto" pode vir de rodadas diferentes entre si, entao
+          // o drift de config precisa ser calculado por card (Shopee), nao por
+          // um unico latestRun.sellerType global (achado Important #2 da
+          // revisao da Tarefa 6, fix round 1).
+          pricingRun: { select: { sellerType: true } },
           productReview: {
             select: {
               blingProductId: true,
