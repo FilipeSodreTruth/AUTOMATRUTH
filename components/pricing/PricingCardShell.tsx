@@ -1,13 +1,14 @@
 "use client";
 
 import { ImageOff } from "lucide-react";
-import type { MouseEvent, ReactNode } from "react";
+import type { MouseEvent, ReactNode, Ref } from "react";
 
 export function PricingCardGrid({ children }: { children: ReactNode }) {
   return <div className="mt-4 grid gap-3">{children}</div>;
 }
 
 export function PricingCardShell({
+  ref,
   checked,
   onCheckboxClick,
   onToggle,
@@ -15,8 +16,10 @@ export function PricingCardShell({
   thumbnail,
   title,
   subtitle,
+  focused = false,
   children
 }: {
+  ref?: Ref<HTMLDivElement>;
   checked: boolean;
   onCheckboxClick: (event: MouseEvent) => void;
   onToggle: () => void;
@@ -24,12 +27,23 @@ export function PricingCardShell({
   thumbnail: string | null;
   title: string;
   subtitle: ReactNode;
+  // Card de um handoff (ex.: "finalista" validado noutra tela) - realce
+  // visual + aria-current, mesmo efeito que a linha focada tinha no
+  // ManualPriceGrid antigo (components/ManualPriceGrid.tsx).
+  focused?: boolean;
   children: ReactNode;
 }) {
   return (
     <div
+      ref={ref}
+      aria-current={focused ? "true" : undefined}
       className="flex gap-3 rounded-card border p-3"
-      style={{ borderColor: "var(--line)", background: "var(--panel)" }}
+      style={{
+        borderColor: "var(--line)",
+        background: focused
+          ? "color-mix(in srgb, var(--neon) 10%, transparent)"
+          : "var(--panel)"
+      }}
     >
       <input
         type="checkbox"

@@ -76,6 +76,7 @@ export function MlPricingPanel({
   manualPricingProducts,
   decidedResults,
   competitorProducts,
+  configuredStoreId,
   focusedProductId = null
 }: {
   projectId: string;
@@ -83,6 +84,7 @@ export function MlPricingPanel({
   manualPricingProducts: AguardandoCardProduct[];
   decidedResults: PricingWorkspaceResult[];
   competitorProducts: PricingCompetitorProductSummary[];
+  configuredStoreId?: string | null;
   focusedProductId?: string | null;
 }) {
   const router = useRouter();
@@ -154,7 +156,19 @@ export function MlPricingPanel({
     setApprovals(nextApprovals);
     setApprovalActions({});
     setApprovalErrors({});
-  }, [decidedResults]);
+    // Poda ids obsoletos da selecao - sem isso, um id que nao corresponde
+    // mais a nenhum produto/decisao atual (produto que saiu da lista,
+    // rodada reprocessada etc.) fica preso no sessionStorage e pode voltar
+    // sem querer num POST de geracao futuro.
+    const knownIds = new Set([
+      ...manualPricingProducts.map((product) => product.id),
+      ...decidedResults.flatMap((result) => result.productReviewId ? [result.productReviewId] : [])
+    ]);
+    setSelectedIds((current) => {
+      const next = new Set([...current].filter((id) => knownIds.has(id)));
+      return next.size === current.size ? current : next;
+    });
+  }, [decidedResults, manualPricingProducts]);
 
   useEffect(() => {
     setCompetitorSets(Object.fromEntries(competitorProducts.map((product) => [product.productId, product.competitorSet])));
@@ -235,9 +249,20 @@ export function MlPricingPanel({
 
   // So aguardando ou decidido-nao-aprovado entram no payload de geracao - um
   // card ja aprovado, quando marcado, serve pra selecao de envio ao Bling
-  // (ver publisherSelections), nao pra regeracao.
+  // (ver publisherSelections), nao pra regeracao. `approvals` e indexado por
+  // PricingProductResult.id (result.id), mas `selectedIds` guarda
+  // ProductReview.id (productReviewId) - precisa passar por
+  // workspaceResults pra traduzir entre os dois espacos de chave antes de
+  // comparar, senao `approvals[productReviewId]` da sempre undefined e o
+  // filtro nunca exclui nada.
   function generationSelectedIds(): string[] {
-    return [...selectedIds].filter((id) => approvals[id]?.status !== "approved");
+    const approvedProductReviewIds = new Set(
+      workspaceResults
+        .filter((result) => approvals[result.id]?.status === "approved")
+        .map((result) => result.productReviewId)
+        .filter((id): id is string => Boolean(id))
+    );
+    return [...selectedIds].filter((id) => !approvedProductReviewIds.has(id));
   }
 
   async function generate() {
@@ -347,7 +372,11 @@ export function MlPricingPanel({
     });
   }
 
-  async function revoke(resultId: string, approval: MarketplaceApproval) {
+  async function revoke(
+    resultId: string,
+    approval: MarketplaceApproval,
+    productReviewId: string | null | undefined
+  ) {
     await runApprovalAction(resultId, "revoke", async (signal) => {
       const response = await fetch(`/api/pricing/approvals/${approval.id}`, { method: "DELETE", signal });
       const data = await response.json().catch(() => null);
@@ -358,6 +387,19 @@ export function MlPricingPanel({
         delete next[resultId];
         return next;
       });
+      // O checkbox desse produto estava marcado com o sentido "selecionar
+      // pra envio ao Bling" (aprovado) - ao retirar a aprovacao ele muda de
+      // sentido pra "selecionar pra gerar precificacao", entao desmarca em
+      // vez de deixar a selecao antiga ser reaproveitada silenciosamente
+      // pra um proposito que o operador nao escolheu.
+      if (productReviewId) {
+        setSelectedIds((current) => {
+          if (!current.has(productReviewId)) return current;
+          const next = new Set(current);
+          next.delete(productReviewId);
+          return next;
+        });
+      }
       router.refresh();
     });
   }
@@ -508,6 +550,7 @@ export function MlPricingPanel({
             <AguardandoMlCard
               key={item.product.id}
               product={item.product}
+              focused={item.product.id === focusedProductId}
               checked={selectedIds.has(item.product.id)}
               onCheckboxClick={range.onCheckboxClick}
               onToggle={(checked) => toggleSelection(item.product.id, { checked })}
@@ -534,7 +577,7 @@ export function MlPricingPanel({
               onApprove={() => void approve(item.result)}
               onRevoke={() => {
                 const approval = approvals[item.result.id];
-                if (approval) void revoke(item.result.id, approval);
+                if (approval) void revoke(item.result.id, approval, item.result.productReviewId);
               }}
               onResultUpdated={(next) => setWorkspaceResults((current) => current.map((r) => r.id === next.id ? next : r))}
               onCompetitorSetChange={(next) => setCompetitorSets((current) => ({ ...current, [next.rootProductId]: next }))}
@@ -561,6 +604,7 @@ export function MlPricingPanel({
         projectId={projectId}
         marketplace="mercado_livre"
         selections={publisherSelections}
+        configuredStoreId={configuredStoreId}
         contextToken={projectId}
         onRetainSelections={(approvalIds) => {
           const productReviewIds = approvalIds
@@ -595,10 +639,11 @@ export function MlPricingPanel({
 }
 
 function AguardandoMlCard({
-  product, checked, onCheckboxClick, onToggle, editedCost, costError, onEditCost, onCommitCost,
+  product, focused = false, checked, onCheckboxClick, onToggle, editedCost, costError, onEditCost, onCommitCost,
   showDesiredPrice, desiredPrice, onDesiredPriceChange
 }: {
   product: AguardandoCardProduct;
+  focused?: boolean;
   checked: boolean;
   onCheckboxClick: (event: React.MouseEvent) => void;
   onToggle: (checked: boolean) => void;
@@ -610,8 +655,26 @@ function AguardandoMlCard({
   desiredPrice: string;
   onDesiredPriceChange: (value: string) => void;
 }) {
+  const cardRef = useRef<HTMLDivElement>(null);
+
+  // Handoff de finalista (ex.: vindo da curadoria): rola ate o card e foca
+  // o campo de valor desejado - mesmo efeito que existia no ManualPriceGrid
+  // antigo (components/ManualPriceGrid.tsx:33-42), perdido na fusao com o
+  // workspace e restaurado aqui, agora por card em vez de por linha de tabela.
+  useEffect(() => {
+    if (!focused || !cardRef.current) return;
+    cardRef.current.scrollIntoView?.({ behavior: "smooth", block: "center" });
+    // Foca especificamente o input de "Valor desejado" (nao o de "Custo") -
+    // o handoff de finalista e sobre confirmar o preco, nao o custo.
+    cardRef.current
+      .querySelector<HTMLInputElement>('input[aria-label^="Valor desejado de "]')
+      ?.focus({ preventScroll: true });
+  }, [focused]);
+
   return (
     <PricingCardShell
+      ref={cardRef}
+      focused={focused}
       checked={checked}
       onCheckboxClick={onCheckboxClick}
       onToggle={() => onToggle(!checked)}

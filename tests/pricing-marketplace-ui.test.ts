@@ -440,28 +440,45 @@ describe("interface de precificacao por marketplace", () => {
     );
   });
 
-  it("handoff abre o modo manual com o preco padrao do finalista pre-preenchido", async () => {
-    // Nos cards (pos-fusao com PricingWorkspace), o handoff so troca o modo
-    // pra "Por valor desejado" - a rolagem/foco automatico no card do
-    // finalista que a antiga ManualPriceGrid fazia (via ref + scrollIntoView)
-    // nao existe mais nesse componente; ver ressalva no relatorio da Tarefa 5.
-    await act(async () => {
-      root.render(createElement(MlPricingPanel, {
-        projectId: "project-1",
-        focusedProductId: "p2",
-        manualPricingProducts: [
-          { id: "p1", sku: "SKU1", name: "Produto 1", cost: 50, defaultPrice: 79.9, thumbnail: null },
-          { id: "p2", sku: "SKU2", name: "Finalista", cost: 30, defaultPrice: 49.9, thumbnail: null }
-        ],
-        decidedResults: [],
-        competitorProducts: []
-      }));
-      await flushPromises();
-    });
+  it("handoff abre a grade manual e foca/rola ate o card do finalista validado (fix round 1, achado Important #4)", async () => {
+    // Restaura o comportamento do ManualPriceGrid antigo (scrollIntoView +
+    // foco no campo de valor desejado + realce visual), perdido na fusao
+    // com o workspace e devolvido aqui via ref/aria-current no
+    // AguardandoMlCard. happy-dom nao implementa scrollIntoView por
+    // padrao (igual jsdom) - stub explicito pra poder espionar a chamada.
+    const scrollIntoViewSpy = vi.fn();
+    const originalScrollIntoView = Element.prototype.scrollIntoView;
+    Element.prototype.scrollIntoView = scrollIntoViewSpy;
+    try {
+      await act(async () => {
+        root.render(createElement(MlPricingPanel, {
+          projectId: "project-1",
+          focusedProductId: "p2",
+          manualPricingProducts: [
+            { id: "p1", sku: "SKU1", name: "Produto 1", cost: 50, defaultPrice: 79.9, thumbnail: null },
+            { id: "p2", sku: "SKU2", name: "Finalista", cost: 30, defaultPrice: 49.9, thumbnail: null }
+          ],
+          decidedResults: [],
+          competitorProducts: []
+        }));
+        await flushPromises();
+      });
 
-    const focused = container.querySelector<HTMLInputElement>('[aria-label="Valor desejado de Finalista"]');
-    expect(focused).not.toBeNull();
-    expect(focused?.value).toBe("49.9");
+      const focused = container.querySelector<HTMLInputElement>('[aria-label="Valor desejado de Finalista"]');
+      expect(focused).not.toBeNull();
+      expect(focused?.value).toBe("49.9");
+      expect(document.activeElement).toBe(focused);
+      expect(focused?.closest('[aria-current="true"]')).not.toBeNull();
+      expect(scrollIntoViewSpy).toHaveBeenCalledWith({ behavior: "smooth", block: "center" });
+
+      // O outro card (nao focado) nao ganha o mesmo realce.
+      const otherCard = container.querySelector(
+        '[aria-label="Valor desejado de Produto 1"]'
+      )?.closest(".rounded-card");
+      expect(otherCard?.getAttribute("aria-current")).toBeNull();
+    } finally {
+      Element.prototype.scrollIntoView = originalScrollIntoView;
+    }
   });
 
   it("modo manual usa o preco padrao pre-preenchido pra linhas nao editadas", async () => {
@@ -1197,6 +1214,13 @@ describe("interface de precificacao por marketplace", () => {
       productReviewId: "ml-parent-1"
     });
     pricingProductResultFindMany.mockResolvedValue([decidedRaw]);
+    // Fix round 1, achado Important #2: o canal Bling salvo do projeto
+    // precisa continuar chegando no MlPricingPanel (antes ficava preso em
+    // PricingWorkspace, que sumiu na fusao).
+    marketplaceConfigFindUnique.mockResolvedValue({
+      sellerType: "cnpj",
+      blingStoreId: "store-99"
+    });
 
     const page = await PricingPage({
       searchParams: Promise.resolve({ marketplace: "mercado_livre" })
@@ -1218,6 +1242,7 @@ describe("interface de precificacao por marketplace", () => {
     const panelProps = panel?.props as {
       decidedResults?: PricingWorkspaceResult[];
       competitorProducts?: Array<{ productId: string; productName: string }>;
+      configuredStoreId?: string | null;
     } | undefined;
     expect(panelProps?.decidedResults).toEqual([
       expect.objectContaining({
@@ -1231,6 +1256,7 @@ describe("interface de precificacao por marketplace", () => {
         productName: "Produto ML"
       })
     ]);
+    expect(panelProps?.configuredStoreId).toBe("store-99");
   });
 
   it("consulta a rodada Shopee sem buscar nem renderizar recursos exclusivos do ML", async () => {
@@ -2571,6 +2597,194 @@ describe("interface de precificacao por marketplace", () => {
     await act(async () => otherSelection.click());
     expect(otherSelection.checked).toBe(true);
     expect(selection.checked).toBe(true);
+  });
+
+  it("nunca inclui produto ja aprovado no payload de geracao, mesmo selecionado (fix round 1, achado Critical)", async () => {
+    // approvals e indexado por PricingProductResult.id (result.id), mas
+    // selectedIds guarda ProductReview.id (productReviewId) - antes do fix,
+    // generationSelectedIds comparava os dois espacos de chave direto e
+    // NUNCA excluia nada, deixando um produto ja aprovado (selecionado pra
+    // envio ao Bling) entrar tambem no POST de geracao/regeracao de preco.
+    const approvedResult = workspaceResult({
+      id: "result-approved",
+      productReviewId: "review-approved",
+      productName: "Produto Aprovado",
+      sku: "SKU-APROVADO",
+      productReview: {
+        blingProductId: "bling-1",
+        marketplacePriceApprovals: [{
+          id: "approval-1",
+          status: "approved",
+          approvedPriceCents: 15000
+        }]
+      }
+    });
+    const aguardandoProduct = {
+      id: "review-aguardando",
+      sku: "SKU-AGUARDANDO",
+      name: "Produto Aguardando",
+      cost: 50,
+      defaultPrice: 80,
+      thumbnail: null
+    };
+    const fetchMock = vi.fn().mockResolvedValue(jsonResponse({
+      ok: true,
+      total: 1,
+      runId: "run-1"
+    }));
+    vi.stubGlobal("fetch", fetchMock);
+
+    await act(async () => {
+      root.render(createElement(MlPricingPanel, {
+        projectId: "project-1",
+        manualPricingProducts: [aguardandoProduct],
+        decidedResults: [approvedResult],
+        competitorProducts: []
+      }));
+    });
+    await act(async () => {
+      Array.from(container.querySelectorAll("button"))
+        .find((button) => button.textContent === "Todos")
+        ?.click();
+    });
+
+    const generateButton = () => Array.from(container.querySelectorAll("button"))
+      .find((button) => button.textContent?.includes("Gerar precificação")) as HTMLButtonElement;
+
+    // So o produto ja aprovado selecionado - "Gerar precificacao" tem que
+    // ficar desabilitado (nao ha nada elegivel pra gerar).
+    await act(async () => {
+      container.querySelector<HTMLInputElement>(
+        '[aria-label="Selecionar Produto Aprovado para envio ao Bling"]'
+      )?.click();
+    });
+    expect(generateButton().disabled).toBe(true);
+
+    // Seleciona tambem o produto aguardando - agora o botao habilita.
+    await act(async () => {
+      container.querySelector<HTMLInputElement>(
+        '[aria-label="Selecionar Produto Aguardando para gerar precificação"]'
+      )?.click();
+    });
+    expect(generateButton().disabled).toBe(false);
+
+    await act(async () => {
+      generateButton().click();
+      await flushPromises();
+    });
+
+    expect(fetchMock).toHaveBeenCalledWith(
+      "/api/projects/project-1/generate-ml-prices",
+      expect.objectContaining({ method: "POST" })
+    );
+    const body = JSON.parse(fetchMock.mock.calls[0][1].body);
+    // O payload so pode conter o produto aguardando - "review-approved"
+    // (ja aprovado) nunca pode ir junto, mesmo com o checkbox marcado.
+    expect(body.productReviewIds).toEqual(["review-aguardando"]);
+  });
+
+  it("repassa configuredStoreId pro BlingPricePublisher, sem exigir reselecao manual do canal (fix round 1, achado Important #2)", async () => {
+    const fetchMock = vi.fn().mockResolvedValue(jsonResponse({
+      batchId: "batch-1",
+      expiresAt: "2026-08-01T00:00:00.000Z",
+      items: []
+    }));
+    vi.stubGlobal("fetch", fetchMock);
+    const approval = { id: "approval-1", status: "approved", approvedPriceCents: 15000 };
+    const result = workspaceResult({
+      id: "result-approved",
+      productReviewId: "review-approved",
+      productReview: { blingProductId: "bling-1", marketplacePriceApprovals: [approval] }
+    });
+
+    await act(async () => {
+      root.render(createElement(MlPricingPanel, {
+        projectId: "project-1",
+        manualPricingProducts: manualStubFor([result]),
+        decidedResults: [result],
+        competitorProducts: [],
+        configuredStoreId: "store-22"
+      }));
+    });
+    await act(async () => {
+      Array.from(container.querySelectorAll("button"))
+        .find((button) => button.textContent === "Todos")
+        ?.click();
+    });
+    await act(async () => {
+      container.querySelector<HTMLInputElement>(
+        '[aria-label="Selecionar Produto ML para envio ao Bling"]'
+      )?.click();
+    });
+    await act(async () => {
+      Array.from(container.querySelectorAll("button"))
+        .find((button) => button.textContent === "Enviar preços ao Bling")
+        ?.click();
+      await flushPromises();
+    });
+
+    // Com configuredStoreId presente, o publisher vai direto pra preview
+    // (POST /bling-prices/preview) em vez de listar canais primeiro - sem o
+    // fix, o publisher nao recebia o prop e sempre caia no fluxo de
+    // reselecionar canal (GET /bling-stores).
+    expect(fetchMock).toHaveBeenCalledWith(
+      "/api/projects/project-1/bling-prices/preview",
+      expect.objectContaining({ method: "POST" })
+    );
+    expect(fetchMock).not.toHaveBeenCalledWith(
+      "/api/projects/project-1/bling-stores",
+      expect.anything()
+    );
+  });
+
+  it("desmarca a selecao ao retirar uma aprovacao, em vez de reaproveitar o checkbox pro proposito antigo (fix round 1, achado Important #3)", async () => {
+    const fetchMock = vi.fn().mockResolvedValue(jsonResponse({ ok: true }));
+    vi.stubGlobal("fetch", fetchMock);
+    const approval = { id: "approval-1", status: "approved", approvedPriceCents: 15000 };
+    const result = workspaceResult({
+      id: "result-approved",
+      productReviewId: "review-approved",
+      productReview: { blingProductId: "bling-1", marketplacePriceApprovals: [approval] }
+    });
+
+    await act(async () => {
+      root.render(createElement(MlPricingPanel, {
+        projectId: "project-1",
+        manualPricingProducts: manualStubFor([result]),
+        decidedResults: [result],
+        competitorProducts: []
+      }));
+    });
+    await act(async () => {
+      Array.from(container.querySelectorAll("button"))
+        .find((button) => button.textContent === "Todos")
+        ?.click();
+    });
+    await act(async () => {
+      container.querySelector<HTMLInputElement>(
+        '[aria-label="Selecionar Produto ML para envio ao Bling"]'
+      )?.click();
+    });
+    expect((container.querySelector(
+      '[aria-label="Selecionar Produto ML para envio ao Bling"]'
+    ) as HTMLInputElement).checked).toBe(true);
+
+    await act(async () => {
+      Array.from(container.querySelectorAll("button"))
+        .find((button) => button.textContent === "Retirar aprovação")
+        ?.click();
+      await flushPromises();
+    });
+
+    // Depois de retirar a aprovacao, o mesmo checkbox passa a significar
+    // "selecionar pra gerar precificacao" - sem a poda, ele continuaria
+    // marcado sem nenhuma acao do operador, entrando sem querer numa
+    // regeracao futura.
+    const afterRevoke = container.querySelector(
+      '[aria-label="Selecionar Produto ML para gerar precificação"]'
+    ) as HTMLInputElement;
+    expect(afterRevoke).not.toBeNull();
+    expect(afterRevoke.checked).toBe(false);
   });
 
   it("apresenta categoria confirmada com id, nome e origem oficial", async () => {

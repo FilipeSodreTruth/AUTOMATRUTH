@@ -323,6 +323,7 @@ export default async function PricingPage({
             manualPricingProducts={manualPricingProducts}
             decidedResults={mlDecidedResults}
             competitorProducts={competitorQueue}
+            configuredStoreId={currentMarketplaceConfig?.blingStoreId}
             focusedProductId={focusedProductId}
           />
         ) : marketplace === "shopee" ? (
