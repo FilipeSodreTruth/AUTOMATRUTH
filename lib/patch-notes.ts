@@ -9,6 +9,12 @@ export type PatchNote = {
 export const PATCH_NOTES: PatchNote[] = [
   {
     date: "2026-08-14",
+    title: "Vídeo tutorial nas abas Código de barra e Bling",
+    description:
+      "As abas \"Código de barra\" e \"Bling\" agora mostram um vídeo tutorial embutido, explicando como usar cada funcionalidade direto na página."
+  },
+  {
+    date: "2026-08-14",
     title: "Compartilhar projeto com outro operador",
     description:
       "O dono de um projeto (ou um admin) agora pode dar acesso completo a outro operador da equipe direto na tela de Projetos (botão \"Compartilhar\" no card) — sem precisar dividir login nem pedir pro admin entrar. O colaborador tem acesso igual ao dono: produtos, precificação, exportação, tudo."

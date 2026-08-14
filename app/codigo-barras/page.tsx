@@ -1,6 +1,7 @@
 import { redirect } from "next/navigation";
 import { AppShell } from "@/components/AppShell";
 import { BarcodeWithdrawalPanel } from "@/components/BarcodeWithdrawalPanel";
+import { YoutubeEmbed } from "@/components/YoutubeEmbed";
 import { Kicker } from "@/components/hud";
 import { prisma } from "@/lib/prisma";
 import { getSessionUser, isCliente } from "@/lib/session";
@@ -26,6 +27,9 @@ export default async function CodigoBarrasPage() {
         </p>
       </div>
       <BarcodeWithdrawalPanel availableCount={availableCount} />
+      <div className="mt-6 max-w-2xl">
+        <YoutubeEmbed videoId="GdRvhaRxfV8" title="Vídeo tutorial: Código de barra" />
+      </div>
     </AppShell>
   );
 }
