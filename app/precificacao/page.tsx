@@ -9,7 +9,6 @@ import {
 import { PricingExtensionInstall } from "@/components/PricingExtensionInstall";
 import { ShopeePricingPanel } from "@/components/ShopeePricingPanel";
 import { TikTokPricingPanel } from "@/components/TikTokPricingPanel";
-import { TikTokPricingTable } from "@/components/TikTokPricingTable";
 import type { PricingWorkspaceResult } from "@/components/pricing/PricingWorkspace";
 import type { ShopeePricingTableResult } from "@/components/ShopeePricingTable";
 import type { TikTokPricingTableResult } from "@/components/TikTokPricingTable";
@@ -342,6 +341,8 @@ export default async function PricingPage({
           <TikTokPricingPanel
             projectId={currentProject.id}
             manualPricingProducts={manualPricingProducts}
+            decidedResults={tiktokDecidedResults}
+            configuredStoreId={currentMarketplaceConfig?.blingStoreId}
           />
         )
       ) : (
@@ -370,14 +371,6 @@ export default async function PricingPage({
               </>
             )}
           </div>
-          {!currentProject || marketplace === "mercado_livre" || marketplace === "shopee" ? null : (
-            <TikTokPricingTable
-              projectId={currentProject.id}
-              runId={latestRun.id}
-              configuredStoreId={currentMarketplaceConfig?.blingStoreId}
-              results={results}
-            />
-          )}
         </>
       ) : currentProject ? (
         <Panel variant="flat" className="mt-7 p-5 text-sm" style={{ color: "var(--muted)" }}>

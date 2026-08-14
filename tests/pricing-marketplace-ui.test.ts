@@ -601,9 +601,10 @@ describe("interface de precificacao por marketplace", () => {
       root.render(createElement(TikTokPricingPanel, {
         projectId: "project-1",
         manualPricingProducts: [
-          { id: "p1", sku: "SKU1", name: "Produto 1", cost: 50, defaultPrice: 79.9 },
-          { id: "p2", sku: "SKU2", name: "Produto 2", cost: 30, defaultPrice: 49.9 }
-        ]
+          { id: "p1", sku: "SKU1", name: "Produto 1", cost: 50, defaultPrice: 79.9, thumbnail: null },
+          { id: "p2", sku: "SKU2", name: "Produto 2", cost: 30, defaultPrice: 49.9, thumbnail: null }
+        ],
+        decidedResults: []
       }));
     });
 
@@ -617,6 +618,21 @@ describe("interface de precificacao por marketplace", () => {
       '[aria-label="Valor desejado de Produto 1"]'
     ) as HTMLInputElement;
     expect(price1Input.value).toBe("79.9");
+
+    // O checkbox de cada card, nos estados aguardando/decidido-nao-aprovado,
+    // seleciona pra geracao - precisa marcar os dois antes de gerar (um
+    // act() por clique pra cada card refletir seu novo `checked` antes do
+    // proximo clique - controlado pelo React).
+    await act(async () => {
+      container.querySelector<HTMLInputElement>(
+        '[aria-label="Selecionar Produto 1 para gerar precificação"]'
+      )?.click();
+    });
+    await act(async () => {
+      container.querySelector<HTMLInputElement>(
+        '[aria-label="Selecionar Produto 2 para gerar precificação"]'
+      )?.click();
+    });
 
     await act(async () => {
       Array.from(container.querySelectorAll("button"))
@@ -634,6 +650,7 @@ describe("interface de precificacao por marketplace", () => {
     );
     const body = JSON.parse(fetchMock.mock.calls[0][1].body);
     expect(body).toMatchObject({
+      productReviewIds: ["p1", "p2"],
       mode: "manual",
       manualPrices: { p1: 79.9, p2: 49.9 }
     });
@@ -646,8 +663,9 @@ describe("interface de precificacao por marketplace", () => {
       root.render(createElement(TikTokPricingPanel, {
         projectId: "project-1",
         manualPricingProducts: [
-          { id: "p1", sku: "SKU1", name: "Produto 1", cost: 50, defaultPrice: null }
-        ]
+          { id: "p1", sku: "SKU1", name: "Produto 1", cost: 50, defaultPrice: null, thumbnail: null }
+        ],
+        decidedResults: []
       }));
     });
 
@@ -655,6 +673,12 @@ describe("interface de precificacao por marketplace", () => {
       Array.from(container.querySelectorAll("button"))
         .find((button) => button.textContent?.includes("Por valor desejado"))
         ?.click();
+    });
+
+    await act(async () => {
+      container.querySelector<HTMLInputElement>(
+        '[aria-label="Selecionar Produto 1 para gerar precificação"]'
+      )?.click();
     });
 
     await act(async () => {
@@ -1473,6 +1497,16 @@ describe("interface de precificacao por marketplace", () => {
       price: 90,
       rawSpreadsheetData: JSON.stringify({ Custo: "40,00" })
     }]);
+    // "Ultima decisao por produto" (Tarefa 2) ja calculava tiktokDecidedResults,
+    // mas a page nao repassava pro painel (bug desta Tarefa 7) - esse stub +
+    // as asserts de panel?.props abaixo provam que o card decidido chega la.
+    pricingProductResultFindMany.mockResolvedValue([
+      shopeeResult({ productReviewId: "tiktok-parent-1" })
+    ]);
+    marketplaceConfigFindUnique.mockResolvedValue({
+      sellerType: null,
+      blingStoreId: "store-tiktok-1"
+    });
     const page = await PricingPage({
       searchParams: Promise.resolve({ marketplace: "tiktok" })
     });
@@ -1495,8 +1529,161 @@ describe("interface de precificacao por marketplace", () => {
           cost: 40,
           defaultPrice: 100
         })
-      ]
+      ],
+      decidedResults: [
+        expect.objectContaining({ productReviewId: "tiktok-parent-1" })
+      ],
+      configuredStoreId: "store-tiktok-1"
     });
+  });
+
+  it("nunca inclui produto TikTok ja aprovado no payload de geracao, mesmo selecionado (fix round 1)", async () => {
+    // Mesmo teste do ML/Shopee ("nunca inclui produto ja aprovado no payload
+    // de geracao..."), adaptado pro TikTok - prova direta de que
+    // generationSelectedIds traduz selectedIds (productReviewId) pra
+    // approvals (indexado por result.id) antes de comparar, em vez de
+    // comparar approvals[productReviewId] direto (key-space errado).
+    const approvedResult = {
+      id: "result-approved",
+      productReviewId: "product-approved",
+      productName: "Produto Aprovado",
+      sku: "SKU-APROVADO",
+      cost: 50,
+      suggestedPrice: 100,
+      marketplaceFeeAmount: 14,
+      fixedFeeAmount: 20,
+      shippingCostAmount: 0,
+      taxPercent: 5,
+      extraPercent: 1,
+      extraFixedFee: 2,
+      rawMarketplaceFee: null,
+      productReview: {
+        blingProductId: "bling-1",
+        marketplacePriceApprovals: [{
+          id: "approval-1",
+          status: "approved",
+          approvedPriceCents: 15000
+        }]
+      }
+    };
+    const aguardandoProduct = {
+      id: "product-aguardando",
+      sku: "SKU-AGUARDANDO",
+      name: "Produto Aguardando",
+      cost: 50,
+      defaultPrice: 80,
+      thumbnail: null
+    };
+    // buildPricingCardItems so cria o card "decidido" pra um productReviewId
+    // que TAMBEM tem entrada em manualPricingProducts - sem esse stub o
+    // card do produto aprovado nunca existe no DOM e o teste passaria por
+    // acidente (ver comentario identico na versao ML/Shopee deste teste).
+    const approvedProductStub = {
+      id: "product-approved",
+      sku: "SKU-APROVADO",
+      name: "Produto Aprovado",
+      cost: null,
+      defaultPrice: null,
+      thumbnail: null
+    };
+    const fetchMock = vi.fn((_url: string, _init?: RequestInit) =>
+      Promise.resolve(jsonResponse({ ok: true, priced: 1, skipped: 0, failed: 0 })));
+    vi.stubGlobal("fetch", fetchMock);
+
+    await act(async () => {
+      root.render(createElement(TikTokPricingPanel, {
+        projectId: "project-1",
+        manualPricingProducts: [aguardandoProduct, approvedProductStub],
+        decidedResults: [approvedResult]
+      }));
+      await flushPromises();
+    });
+    await act(async () => {
+      Array.from(container.querySelectorAll("button"))
+        .find((button) => button.textContent === "Todos")
+        ?.click();
+    });
+
+    const tiktokGenerateButton = () => Array.from(container.querySelectorAll("button"))
+      .find((button) => button.textContent?.includes("Gerar precificação TikTok Shop")) as HTMLButtonElement;
+
+    // So o produto ja aprovado selecionado - botao fica desabilitado (nada
+    // elegivel pra gerar).
+    await act(async () => {
+      container.querySelector<HTMLInputElement>(
+        '[aria-label="Selecionar Produto Aprovado para envio ao Bling"]'
+      )?.click();
+    });
+    expect(tiktokGenerateButton().disabled).toBe(true);
+
+    // Seleciona tambem o aguardando - agora o botao habilita.
+    await act(async () => {
+      container.querySelector<HTMLInputElement>(
+        '[aria-label="Selecionar Produto Aguardando para gerar precificação"]'
+      )?.click();
+    });
+    expect(tiktokGenerateButton().disabled).toBe(false);
+
+    await act(async () => {
+      tiktokGenerateButton().click();
+      await flushPromises();
+    });
+
+    expect(fetchMock).toHaveBeenCalledWith(
+      "/api/projects/project-1/generate-tiktok-prices",
+      expect.objectContaining({ method: "POST" })
+    );
+    const generateCall = fetchMock.mock.calls.find(([url]) => url === "/api/projects/project-1/generate-tiktok-prices");
+    const body = JSON.parse(generateCall![1]!.body as string);
+    // O payload so pode conter o produto aguardando - "product-approved"
+    // (ja aprovado) nunca pode ir junto, mesmo com o checkbox marcado.
+    expect(body.productReviewIds).toEqual(["product-aguardando"]);
+  });
+
+  it("salva o custo do card decidido TikTok no productReviewId certo, nao no result.id", async () => {
+    // saveCost(productId) gravava o valor editado sob editedCosts[result.id]
+    // mas era chamado com productReviewId - chaves diferentes, o PUT nunca
+    // saia (mesmo risco identificado na revisao da Tarefa 6/Shopee). Prova
+    // direta: editar o custo do card decidido e conferir que o PUT usa o
+    // productReviewId (nao o id do PricingProductResult) com o valor certo.
+    const results = [shopeeResult()];
+    const fetchMock = vi.fn(() => Promise.resolve(jsonResponse({ ok: true })));
+    vi.stubGlobal("fetch", fetchMock);
+
+    await act(async () => {
+      root.render(createElement(TikTokPricingPanel, {
+        projectId: "project-1",
+        manualPricingProducts: manualStubFor(results),
+        decidedResults: results
+      }));
+      await flushPromises();
+    });
+    await act(async () => {
+      Array.from(container.querySelectorAll("button"))
+        .find((button) => button.textContent === "Todos")
+        ?.click();
+    });
+
+    const cost = container.querySelector(
+      'input[aria-label="Custo de Produto Shopee"]'
+    ) as HTMLInputElement;
+    await act(async () => {
+      changeInput(cost, "65,00");
+      // React 17+ delega onBlur via "focusout" (nao o "blur" nativo, que nao
+      // borbulha) - disparar "blur" direto nao aciona o handler sintetico.
+      cost.dispatchEvent(new Event("focusout", { bubbles: true }));
+      await flushPromises();
+    });
+
+    // shopeeResult() default tem productReviewId "product-1" e id
+    // "result-1" - o PUT tem que usar o productReviewId, nunca o result.id.
+    expect(fetchMock).toHaveBeenCalledWith(
+      "/api/products/product-1/cost",
+      expect.objectContaining({
+        method: "PUT",
+        body: JSON.stringify({ cost: 65 })
+      })
+    );
   });
 
   it("mostra o breakdown Shopee persistido e recalcula a simulacao ao editar o preco", async () => {
