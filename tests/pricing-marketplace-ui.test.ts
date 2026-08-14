@@ -61,10 +61,7 @@ import { MlCategoryConfirmation } from "@/components/pricing/MlCategoryConfirmat
 import { MlMarketPosition } from "@/components/pricing/MlMarketPosition";
 import type { PricingCompetitorSetData } from "@/components/PricingCompetitorSetPanel";
 import { ShopeePricingPanel } from "@/components/ShopeePricingPanel";
-import {
-  ShopeePricingTable,
-  type ShopeePricingTableResult
-} from "@/components/ShopeePricingTable";
+import type { ShopeePricingTableResult } from "@/components/ShopeePricingTable";
 import { TikTokPricingPanel } from "@/components/TikTokPricingPanel";
 import { getCurrentProject } from "@/lib/project-context";
 import { getSessionUser } from "@/lib/session";
@@ -822,9 +819,20 @@ describe("interface de precificacao por marketplace", () => {
     vi.stubGlobal("fetch", fetchMock);
 
     await act(async () => {
-      root.render(createElement(ShopeePricingPanel, { projectId: "project-1", manualPricingProducts: [] }));
+      root.render(createElement(ShopeePricingPanel, {
+        projectId: "project-1",
+        manualPricingProducts: [
+          { id: "p1", sku: "SKU1", name: "Produto 1", cost: 50, defaultPrice: 79.9, thumbnail: null }
+        ],
+        decidedResults: []
+      }));
       await Promise.resolve();
       await Promise.resolve();
+    });
+    await act(async () => {
+      container.querySelector<HTMLInputElement>(
+        '[aria-label="Selecionar Produto 1 para gerar precificação"]'
+      )?.click();
     });
 
     const labels = Array.from(container.querySelectorAll("label"))
@@ -871,6 +879,7 @@ describe("interface de precificacao por marketplace", () => {
       })
     );
     expect(JSON.parse(fetchMock.mock.calls[2][1].body)).toEqual({
+      productReviewIds: ["p1"],
       marginPercent: 20,
       taxPercent: 0,
       extraPercent: 0,
@@ -887,8 +896,19 @@ describe("interface de precificacao por marketplace", () => {
     vi.stubGlobal("fetch", fetchMock);
 
     await act(async () => {
-      root.render(createElement(ShopeePricingPanel, { projectId: "project-1", manualPricingProducts: [] }));
+      root.render(createElement(ShopeePricingPanel, {
+        projectId: "project-1",
+        manualPricingProducts: [
+          { id: "p1", sku: "SKU1", name: "Produto 1", cost: 50, defaultPrice: 79.9, thumbnail: null }
+        ],
+        decidedResults: []
+      }));
       await flushPromises();
+    });
+    await act(async () => {
+      container.querySelector<HTMLInputElement>(
+        '[aria-label="Selecionar Produto 1 para gerar precificação"]'
+      )?.click();
     });
 
     const generate = generateButton(container);
@@ -928,8 +948,19 @@ describe("interface de precificacao por marketplace", () => {
     vi.stubGlobal("fetch", fetchMock);
 
     await act(async () => {
-      root.render(createElement(ShopeePricingPanel, { projectId: "project-1", manualPricingProducts: [] }));
+      root.render(createElement(ShopeePricingPanel, {
+        projectId: "project-1",
+        manualPricingProducts: [
+          { id: "p1", sku: "SKU1", name: "Produto 1", cost: 50, defaultPrice: 79.9, thumbnail: null }
+        ],
+        decidedResults: []
+      }));
       await flushPromises();
+    });
+    await act(async () => {
+      container.querySelector<HTMLInputElement>(
+        '[aria-label="Selecionar Produto 1 para gerar precificação"]'
+      )?.click();
     });
 
     const select = container.querySelector("select") as HTMLSelectElement;
@@ -961,8 +992,19 @@ describe("interface de precificacao por marketplace", () => {
     vi.stubGlobal("fetch", fetchMock);
 
     await act(async () => {
-      root.render(createElement(ShopeePricingPanel, { projectId: "project-1", manualPricingProducts: [] }));
+      root.render(createElement(ShopeePricingPanel, {
+        projectId: "project-1",
+        manualPricingProducts: [
+          { id: "p1", sku: "SKU1", name: "Produto 1", cost: 50, defaultPrice: 79.9, thumbnail: null }
+        ],
+        decidedResults: []
+      }));
       await flushPromises();
+    });
+    await act(async () => {
+      container.querySelector<HTMLInputElement>(
+        '[aria-label="Selecionar Produto 1 para gerar precificação"]'
+      )?.click();
     });
 
     const select = container.querySelector("select") as HTMLSelectElement;
@@ -998,8 +1040,19 @@ describe("interface de precificacao por marketplace", () => {
     vi.stubGlobal("fetch", fetchMock);
 
     await act(async () => {
-      root.render(createElement(ShopeePricingPanel, { projectId: "project-1", manualPricingProducts: [] }));
+      root.render(createElement(ShopeePricingPanel, {
+        projectId: "project-1",
+        manualPricingProducts: [
+          { id: "p1", sku: "SKU1", name: "Produto 1", cost: 50, defaultPrice: 79.9, thumbnail: null }
+        ],
+        decidedResults: []
+      }));
       await flushPromises();
+    });
+    await act(async () => {
+      container.querySelector<HTMLInputElement>(
+        '[aria-label="Selecionar Produto 1 para gerar precificação"]'
+      )?.click();
     });
 
     const select = container.querySelector("select") as HTMLSelectElement;
@@ -1039,12 +1092,32 @@ describe("interface de precificacao por marketplace", () => {
     });
     vi.stubGlobal("fetch", fetchMock);
 
+    // Mesmo produto ("p1") nos dois projetos so pra selecao sobreviver a
+    // poda de ids obsoletos ao trocar de projeto (a poda so olha se o id
+    // esta em manualPricingProducts/decidedResults ATUAIS) - o foco deste
+    // teste e o gating por configuracao, nao a selecao em si.
+    const manualPricingProducts = [
+      { id: "p1", sku: "SKU1", name: "Produto 1", cost: 50, defaultPrice: 79.9, thumbnail: null }
+    ];
     await act(async () => {
-      root.render(createElement(ShopeePricingPanel, { projectId: "project-a", manualPricingProducts: [] }));
+      root.render(createElement(ShopeePricingPanel, {
+        projectId: "project-a",
+        manualPricingProducts,
+        decidedResults: []
+      }));
       await flushPromises();
     });
     await act(async () => {
-      root.render(createElement(ShopeePricingPanel, { projectId: "project-b", manualPricingProducts: [] }));
+      container.querySelector<HTMLInputElement>(
+        '[aria-label="Selecionar Produto 1 para gerar precificação"]'
+      )?.click();
+    });
+    await act(async () => {
+      root.render(createElement(ShopeePricingPanel, {
+        projectId: "project-b",
+        manualPricingProducts,
+        decidedResults: []
+      }));
       await flushPromises();
     });
 
@@ -1101,9 +1174,10 @@ describe("interface de precificacao por marketplace", () => {
       root.render(createElement(ShopeePricingPanel, {
         projectId: "project-1",
         manualPricingProducts: [
-          { id: "p1", sku: "SKU1", name: "Produto 1", cost: 50, defaultPrice: 79.9 },
-          { id: "p2", sku: "SKU2", name: "Produto 2", cost: 30, defaultPrice: 49.9 }
-        ]
+          { id: "p1", sku: "SKU1", name: "Produto 1", cost: 50, defaultPrice: 79.9, thumbnail: null },
+          { id: "p2", sku: "SKU2", name: "Produto 2", cost: 30, defaultPrice: 49.9, thumbnail: null }
+        ],
+        decidedResults: []
       }));
       await flushPromises();
     });
@@ -1120,6 +1194,17 @@ describe("interface de precificacao por marketplace", () => {
     expect(price1Input.value).toBe("79.9");
 
     await act(async () => {
+      container.querySelector<HTMLInputElement>(
+        '[aria-label="Selecionar Produto 1 para gerar precificação"]'
+      )?.click();
+    });
+    await act(async () => {
+      container.querySelector<HTMLInputElement>(
+        '[aria-label="Selecionar Produto 2 para gerar precificação"]'
+      )?.click();
+    });
+
+    await act(async () => {
       generateButton(container).click();
       await flushPromises();
     });
@@ -1134,6 +1219,7 @@ describe("interface de precificacao por marketplace", () => {
     );
     const body = JSON.parse(fetchMock.mock.calls[1][1].body);
     expect(body).toMatchObject({
+      productReviewIds: ["p1", "p2"],
       mode: "manual",
       manualPrices: { p1: 79.9, p2: 49.9 }
     });
@@ -1147,8 +1233,9 @@ describe("interface de precificacao por marketplace", () => {
       root.render(createElement(ShopeePricingPanel, {
         projectId: "project-1",
         manualPricingProducts: [
-          { id: "p1", sku: "SKU1", name: "Produto 1", cost: 50, defaultPrice: null }
-        ]
+          { id: "p1", sku: "SKU1", name: "Produto 1", cost: 50, defaultPrice: null, thumbnail: null }
+        ],
+        decidedResults: []
       }));
       await flushPromises();
     });
@@ -1157,6 +1244,11 @@ describe("interface de precificacao por marketplace", () => {
       Array.from(container.querySelectorAll("button"))
         .find((button) => button.textContent?.includes("Por valor desejado"))
         ?.click();
+    });
+    await act(async () => {
+      container.querySelector<HTMLInputElement>(
+        '[aria-label="Selecionar Produto 1 para gerar precificação"]'
+      )?.click();
     });
 
     await act(async () => {
@@ -1304,12 +1396,13 @@ describe("interface de precificacao por marketplace", () => {
         blingStoreId: true
       }
     });
-    const table = findComponent(page, ShopeePricingTable);
-    expect(table?.props).toMatchObject({
-      projectId: "project-1",
-      runId: "run-1",
-      sellerType: "cnpj",
-      currentSellerType: "cpf_over_450"
+    // ShopeePricingTable nao existe mais como componente separado (Task 6
+    // fundiu ele no ShopeePricingPanel) - sellerType/currentSellerType
+    // tambem sumiram como props: o painel unico carrega o tipo de vendedor
+    // sozinho via fetch, sem depender de latestRun.sellerType.
+    const panel = findComponent(page, ShopeePricingPanel);
+    expect(panel?.props).toMatchObject({
+      projectId: "project-1"
     });
   });
 
@@ -1407,26 +1500,31 @@ describe("interface de precificacao por marketplace", () => {
   });
 
   it("mostra o breakdown Shopee persistido e recalcula a simulacao ao editar o preco", async () => {
+    // Painel unico busca a config Shopee no mount - sem stub aqui o teste
+    // dispara uma requisicao de rede real (ruido/ECONNREFUSED no stderr).
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(jsonResponse({ ok: true, configs: [] })));
+    const results = [shopeeResult()];
     await act(async () => {
-      root.render(createElement(ShopeePricingTable, {
+      root.render(createElement(ShopeePricingPanel, {
         projectId: "project-1",
-        runId: "run-1",
-        sellerType: "cnpj",
-        results: [shopeeResult()]
+        manualPricingProducts: manualStubFor(results),
+        decidedResults: results
       }));
+      await flushPromises();
+    });
+    // Card decidido: so aparece com o filtro "Todos" (o padrao "Aguardando"
+    // esconde qualquer produto que ja tenha uma decisao de preco).
+    await act(async () => {
+      Array.from(container.querySelectorAll("button"))
+        .find((button) => button.textContent === "Todos")
+        ?.click();
     });
 
-    const headers = Array.from(container.querySelectorAll("th"))
-      .map((header) => header.textContent);
-    expect(headers).toEqual(expect.arrayContaining([
-      "Custo",
-      "Preço recomendado",
-      "Taxas",
-      "Você recebe",
-      "Lucro",
-      "Margem",
-      "Situação"
-    ]));
+    // Sem <th> nos cards (Task 6 trocou a tabela por PricingCardShell) - os
+    // mesmos rotulos aparecem como texto (labels dos inputs + Field).
+    for (const label of ["Custo", "Preço", "Taxas", "Você recebe", "Lucro", "Margem", "Situação"]) {
+      expect(container.textContent).toContain(label);
+    }
     expect(container.textContent).toContain("R$ 43,00");
     expect(container.textContent).toContain("R$ 57,00");
     expect(container.textContent).toContain("R$ 7,00");
@@ -1446,7 +1544,11 @@ describe("interface de precificacao por marketplace", () => {
   });
 
   it("aprova o preco simulado no servidor e permite retirar a aprovacao", async () => {
+    // O painel unico agora carrega a config Shopee no mount (antes, isso
+    // ficava so no ShopeePricingPanel antigo, separado da tabela) - por
+    // isso a 1a chamada de fetch e a config, nao mais a aprovacao.
     const fetchMock = vi.fn()
+      .mockResolvedValueOnce(jsonResponse({ ok: true, configs: [] }))
       .mockResolvedValueOnce(jsonResponse({
         ok: true,
         approval: {
@@ -1465,13 +1567,19 @@ describe("interface de precificacao por marketplace", () => {
       }));
     vi.stubGlobal("fetch", fetchMock);
 
+    const results = [shopeeResult()];
     await act(async () => {
-      root.render(createElement(ShopeePricingTable, {
+      root.render(createElement(ShopeePricingPanel, {
         projectId: "project-1",
-        runId: "run-1",
-        sellerType: "cnpj",
-        results: [shopeeResult()]
+        manualPricingProducts: manualStubFor(results),
+        decidedResults: results
       }));
+      await flushPromises();
+    });
+    await act(async () => {
+      Array.from(container.querySelectorAll("button"))
+        .find((button) => button.textContent === "Todos")
+        ?.click();
     });
     const price = container.querySelector(
       'input[aria-label="Preço de Produto Shopee"]'
@@ -1486,7 +1594,7 @@ describe("interface de precificacao por marketplace", () => {
     });
 
     expect(fetchMock).toHaveBeenNthCalledWith(
-      1,
+      2,
       "/api/pricing/approvals",
       expect.objectContaining({
         method: "POST",
@@ -1506,59 +1614,75 @@ describe("interface de precificacao por marketplace", () => {
       await flushPromises();
     });
     expect(fetchMock).toHaveBeenNthCalledWith(
-      2,
+      3,
       "/api/pricing/approvals/approval-1",
       expect.objectContaining({ method: "DELETE" })
     );
     expect(container.textContent).toContain("Aprovar preço");
   });
 
-  it("seleciona somente aprovados atuais e apresenta todos os estados Shopee", async () => {
+  it("apresenta todos os estados Shopee e marca o aprovado pra envio ao Bling", async () => {
+    // Fundido com o card (Task 6), o checkbox virou de duplo proposito
+    // (selecionar pra gerar OU pra enviar ao Bling quando ja aprovado) e
+    // fica sempre habilitado - "selectable so quando aprovado" nao existe
+    // mais (PricingCardShell nunca desabilita o checkbox). O que continua
+    // valendo e a apresentacao de cada situacao e o "Pronto para enviar" ao
+    // marcar o aprovado.
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(jsonResponse({ ok: true, configs: [] })));
     const approved = {
       id: "approval-approved",
       status: "approved",
       approvedPriceCents: 10000
     };
+    const results = [
+      shopeeResult({ productReviewId: "product-1" }),
+      shopeeResult({
+        id: "result-approved",
+        productReviewId: "product-2",
+        productName: "Produto aprovado",
+        productReview: {
+          blingProductId: "bling-2",
+          marketplacePriceApprovals: [approved]
+        }
+      }),
+      shopeeResult({
+        id: "result-stale",
+        productReviewId: "product-3",
+        productName: "Produto stale",
+        productReview: {
+          blingProductId: "bling-3",
+          marketplacePriceApprovals: [{
+            ...approved,
+            id: "approval-stale",
+            status: "stale"
+          }]
+        }
+      }),
+      shopeeResult({
+        id: "result-unlinked",
+        productReviewId: "product-4",
+        productName: "Produto sem vínculo",
+        productReview: {
+          blingProductId: null,
+          marketplacePriceApprovals: [{
+            ...approved,
+            id: "approval-unlinked"
+          }]
+        }
+      })
+    ];
     await act(async () => {
-      root.render(createElement(ShopeePricingTable, {
+      root.render(createElement(ShopeePricingPanel, {
         projectId: "project-1",
-        runId: "run-1",
-        sellerType: "cnpj",
-        results: [
-          shopeeResult(),
-          shopeeResult({
-            id: "result-approved",
-            productName: "Produto aprovado",
-            productReview: {
-              blingProductId: "bling-2",
-              marketplacePriceApprovals: [approved]
-            }
-          }),
-          shopeeResult({
-            id: "result-stale",
-            productName: "Produto stale",
-            productReview: {
-              blingProductId: "bling-3",
-              marketplacePriceApprovals: [{
-                ...approved,
-                id: "approval-stale",
-                status: "stale"
-              }]
-            }
-          }),
-          shopeeResult({
-            id: "result-unlinked",
-            productName: "Produto sem vínculo",
-            productReview: {
-              blingProductId: null,
-              marketplacePriceApprovals: [{
-                ...approved,
-                id: "approval-unlinked"
-              }]
-            }
-          })
-        ]
+        manualPricingProducts: manualStubFor(results),
+        decidedResults: results
       }));
+      await flushPromises();
+    });
+    await act(async () => {
+      Array.from(container.querySelectorAll("button"))
+        .find((button) => button.textContent === "Todos")
+        ?.click();
     });
 
     expect(container.textContent).toContain("Aguardando aprovação");
@@ -1566,101 +1690,14 @@ describe("interface de precificacao por marketplace", () => {
     expect(container.textContent).toContain("Aprovação desatualizada");
     expect(container.textContent).toContain("Não vinculado no Bling");
 
-    const selections = Array.from(
-      container.querySelectorAll('input[type="checkbox"]')
-    ) as HTMLInputElement[];
-    expect(selections.filter((selection) => !selection.disabled)).toHaveLength(2);
-    expect(selections.filter((selection) => selection.disabled)).toHaveLength(2);
-    const staleSelection = selections.find((selection) =>
-      selection.getAttribute("aria-label") ===
-        "Selecionar aprovação de Produto stale"
-    );
-    expect(staleSelection?.disabled).toBe(true);
-
+    const approvedSelection = container.querySelector(
+      'input[aria-label="Selecionar Produto aprovado para envio ao Bling"]'
+    ) as HTMLInputElement;
+    expect(approvedSelection).toBeTruthy();
     await act(async () => {
-      selections.find((selection) => !selection.disabled)?.click();
+      approvedSelection.click();
     });
     expect(container.textContent).toContain("Pronto para enviar");
-  });
-
-  it("bloqueia aprovacao e selecao quando a configuracao mudou desde a rodada", async () => {
-    const approved = {
-      id: "approval-1",
-      status: "approved",
-      approvedPriceCents: 10000
-    };
-    await act(async () => {
-      root.render(createElement(ShopeePricingTable, {
-        projectId: "project-1",
-        runId: "run-1",
-        sellerType: "cnpj",
-        currentSellerType: "cpf_over_450",
-        results: [
-          shopeeResult(),
-          shopeeResult({
-            id: "result-approved",
-            productName: "Produto aprovado",
-            productReview: {
-              blingProductId: "bling-2",
-              marketplacePriceApprovals: [approved]
-            }
-          })
-        ]
-      }));
-    });
-
-    expect(container.textContent).toContain(
-      "Configuração alterada. Gere uma nova rodada Shopee antes de aprovar preços."
-    );
-    expect(container.textContent).toContain("Aprovação desatualizada");
-    const approve = Array.from(container.querySelectorAll("button"))
-      .find((button) => button.textContent === "Aprovar preço");
-    expect(approve?.disabled).toBe(true);
-    const selection = container.querySelector(
-      'input[aria-label="Selecionar aprovação de Produto aprovado"]'
-    ) as HTMLInputElement;
-    expect(selection.disabled).toBe(true);
-  });
-
-  it("remove selecao existente quando o seller type atual muda", async () => {
-    const results = [shopeeResult({
-      productReview: {
-        blingProductId: "bling-1",
-        marketplacePriceApprovals: [{
-          id: "approval-1",
-          status: "approved",
-          approvedPriceCents: 10000
-        }]
-      }
-    })];
-    await act(async () => {
-      root.render(createElement(ShopeePricingTable, {
-        projectId: "project-1",
-        runId: "run-1",
-        sellerType: "cnpj",
-        currentSellerType: "cnpj",
-        results
-      }));
-    });
-    const selection = container.querySelector(
-      'input[aria-label="Selecionar aprovação de Produto Shopee"]'
-    ) as HTMLInputElement;
-    await act(async () => selection.click());
-    expect(selection.checked).toBe(true);
-
-    await act(async () => {
-      root.render(createElement(ShopeePricingTable, {
-        projectId: "project-1",
-        runId: "run-1",
-        sellerType: "cnpj",
-        currentSellerType: "cpf_over_450",
-        results
-      }));
-      await flushPromises();
-    });
-
-    expect(selection.disabled).toBe(true);
-    expect(selection.checked).toBe(false);
   });
 
   it("inclui frete persistido na simulacao antes de enviar o preco ao servidor", async () => {
@@ -1673,14 +1710,19 @@ describe("interface de precificacao por marketplace", () => {
       }
     }));
     vi.stubGlobal("fetch", fetchMock);
+    const results = [shopeeResult({ shippingCostAmount: 7.5 })];
     await act(async () => {
-      root.render(createElement(ShopeePricingTable, {
+      root.render(createElement(ShopeePricingPanel, {
         projectId: "project-1",
-        runId: "run-1",
-        sellerType: "cnpj",
-        currentSellerType: "cnpj",
-        results: [shopeeResult({ shippingCostAmount: 7.5 })]
+        manualPricingProducts: manualStubFor(results),
+        decidedResults: results
       }));
+      await flushPromises();
+    });
+    await act(async () => {
+      Array.from(container.querySelectorAll("button"))
+        .find((button) => button.textContent === "Todos")
+        ?.click();
     });
 
     const price = container.querySelector(
@@ -1713,16 +1755,27 @@ describe("interface de precificacao por marketplace", () => {
   });
 
   it("faz lock atomico para clique duplo de aprovacao", async () => {
+    // O painel unico busca a config Shopee no mount - com o fetch sempre
+    // pendente, essa chamada tambem nunca resolve (inofensivo aqui: o botao
+    // "Aprovar preço" do card nao depende de configReady). So filtra pelo
+    // endpoint de aprovacao pra nao acoplar esse teste ao numero de
+    // chamadas de config.
     const pending = deferred<Pick<Response, "ok" | "json">>();
-    const fetchMock = vi.fn(() => pending.promise);
+    const fetchMock = vi.fn((_url: string) => pending.promise);
     vi.stubGlobal("fetch", fetchMock);
+    const results = [shopeeResult()];
     await act(async () => {
-      root.render(createElement(ShopeePricingTable, {
+      root.render(createElement(ShopeePricingPanel, {
         projectId: "project-1",
-        runId: "run-1",
-        sellerType: "cnpj",
-        results: [shopeeResult()]
+        manualPricingProducts: manualStubFor(results),
+        decidedResults: results
       }));
+      await flushPromises();
+    });
+    await act(async () => {
+      Array.from(container.querySelectorAll("button"))
+        .find((button) => button.textContent === "Todos")
+        ?.click();
     });
 
     const approve = Array.from(container.querySelectorAll("button"))
@@ -1732,25 +1785,35 @@ describe("interface de precificacao por marketplace", () => {
       approve?.click();
       await flushPromises();
     });
-    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(fetchMock.mock.calls.filter(([url]) => url === "/api/pricing/approvals")).toHaveLength(1);
   });
 
   it("finally antigo nao limpa a nova acao da mesma linha", async () => {
     const oldApproval = deferred<Pick<Response, "ok" | "json">>();
     const newApproval = deferred<Pick<Response, "ok" | "json">>();
-    const fetchMock = vi.fn()
-      .mockImplementationOnce(() => oldApproval.promise)
-      .mockImplementationOnce(() => newApproval.promise);
+    let approvalCalls = 0;
+    const fetchMock = vi.fn((url: string) => {
+      if (typeof url === "string" && url.includes("/marketplace-config")) {
+        return Promise.resolve(jsonResponse({ ok: true, configs: [] }));
+      }
+      approvalCalls += 1;
+      return approvalCalls === 1 ? oldApproval.promise : newApproval.promise;
+    });
     vi.stubGlobal("fetch", fetchMock);
     const firstResults = [shopeeResult()];
 
     await act(async () => {
-      root.render(createElement(ShopeePricingTable, {
+      root.render(createElement(ShopeePricingPanel, {
         projectId: "project-1",
-        runId: "run-1",
-        sellerType: "cnpj",
-        results: firstResults
+        manualPricingProducts: manualStubFor(firstResults),
+        decidedResults: firstResults
       }));
+      await flushPromises();
+    });
+    await act(async () => {
+      Array.from(container.querySelectorAll("button"))
+        .find((button) => button.textContent === "Todos")
+        ?.click();
     });
     await act(async () => {
       Array.from(container.querySelectorAll("button"))
@@ -1758,12 +1821,14 @@ describe("interface de precificacao por marketplace", () => {
         ?.click();
       await flushPromises();
     });
+    // Novo array de decidedResults com o MESMO id "result-1" - simula um
+    // router.refresh()/nova rodada pro mesmo card, que agora aborta a
+    // operacao antiga em andamento (ver comentario no useEffect do painel).
     await act(async () => {
-      root.render(createElement(ShopeePricingTable, {
+      root.render(createElement(ShopeePricingPanel, {
         projectId: "project-1",
-        runId: "run-1",
-        sellerType: "cnpj",
-        results: [shopeeResult()]
+        manualPricingProducts: manualStubFor(firstResults),
+        decidedResults: [shopeeResult()]
       }));
       await flushPromises();
     });
@@ -1773,7 +1838,7 @@ describe("interface de precificacao por marketplace", () => {
         ?.click();
       await flushPromises();
     });
-    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(approvalCalls).toBe(2);
 
     await act(async () => {
       oldApproval.resolve(jsonResponse({
@@ -1804,23 +1869,35 @@ describe("interface de precificacao por marketplace", () => {
 
   it("mantem aprovacao apos falha pendente ao retirar e libera nova tentativa", async () => {
     const pending = deferred<Pick<Response, "ok" | "json">>();
-    vi.stubGlobal("fetch", vi.fn(() => pending.promise));
+    const fetchMock = vi.fn((url: string) => {
+      if (typeof url === "string" && url.includes("/marketplace-config")) {
+        return Promise.resolve(jsonResponse({ ok: true, configs: [] }));
+      }
+      return pending.promise;
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    const results = [shopeeResult({
+      productReview: {
+        blingProductId: "bling-1",
+        marketplacePriceApprovals: [{
+          id: "approval-1",
+          status: "approved",
+          approvedPriceCents: 10000
+        }]
+      }
+    })];
     await act(async () => {
-      root.render(createElement(ShopeePricingTable, {
+      root.render(createElement(ShopeePricingPanel, {
         projectId: "project-1",
-        runId: "run-1",
-        sellerType: "cnpj",
-        results: [shopeeResult({
-          productReview: {
-            blingProductId: "bling-1",
-            marketplacePriceApprovals: [{
-              id: "approval-1",
-              status: "approved",
-              approvedPriceCents: 10000
-            }]
-          }
-        })]
+        manualPricingProducts: manualStubFor(results),
+        decidedResults: results
       }));
+      await flushPromises();
+    });
+    await act(async () => {
+      Array.from(container.querySelectorAll("button"))
+        .find((button) => button.textContent === "Todos")
+        ?.click();
     });
 
     const revoke = Array.from(container.querySelectorAll("button"))
@@ -1830,7 +1907,7 @@ describe("interface de precificacao por marketplace", () => {
       revoke?.click();
       await flushPromises();
     });
-    expect(vi.mocked(fetch)).toHaveBeenCalledTimes(1);
+    expect(fetchMock.mock.calls.filter(([url]) => url === "/api/pricing/approvals/approval-1")).toHaveLength(1);
     const pendingButton = Array.from(container.querySelectorAll("button"))
       .find((button) => button.textContent === "Retirando...");
     expect(pendingButton?.disabled).toBe(true);
@@ -1850,21 +1927,32 @@ describe("interface de precificacao por marketplace", () => {
 
   it("ignora aprovacao tardia ao trocar projeto e rodada", async () => {
     const oldApproval = deferred<Pick<Response, "ok" | "json">>();
-    vi.stubGlobal("fetch", vi.fn(() => oldApproval.promise));
+    const fetchMock = vi.fn((url: string) => {
+      if (typeof url === "string" && url.includes("/marketplace-config")) {
+        return Promise.resolve(jsonResponse({ ok: true, configs: [] }));
+      }
+      return oldApproval.promise;
+    });
+    vi.stubGlobal("fetch", fetchMock);
     const resultA = shopeeResult({ productName: "Produto antigo" });
     const resultB = shopeeResult({
       id: "result-2",
+      productReviewId: "product-2",
       productName: "Produto novo"
     });
 
     await act(async () => {
-      root.render(createElement(ShopeePricingTable, {
+      root.render(createElement(ShopeePricingPanel, {
         projectId: "project-a",
-        runId: "run-a",
-        sellerType: "cnpj",
-        results: [resultA]
+        manualPricingProducts: manualStubFor([resultA]),
+        decidedResults: [resultA]
       }));
       await flushPromises();
+    });
+    await act(async () => {
+      Array.from(container.querySelectorAll("button"))
+        .find((button) => button.textContent === "Todos")
+        ?.click();
     });
     await act(async () => {
       Array.from(container.querySelectorAll("button"))
@@ -1875,14 +1963,15 @@ describe("interface de precificacao por marketplace", () => {
     expect(container.textContent).toContain("Aprovando...");
 
     await act(async () => {
-      root.render(createElement(ShopeePricingTable, {
+      root.render(createElement(ShopeePricingPanel, {
         projectId: "project-b",
-        runId: "run-b",
-        sellerType: "cnpj",
-        results: [resultB]
+        manualPricingProducts: manualStubFor([resultB]),
+        decidedResults: [resultB]
       }));
       await flushPromises();
     });
+    // O filtro "Todos" e estado local do componente, independente de
+    // projectId/decidedResults - continua selecionado apos a troca.
     expect(container.textContent).toContain("Produto novo");
     expect(container.textContent).not.toContain("Aprovando...");
 
@@ -1903,19 +1992,30 @@ describe("interface de precificacao por marketplace", () => {
   });
 
   it("mostra erro do servidor e libera uma nova tentativa de aprovacao", async () => {
-    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(jsonResponse({
-      ok: false,
-      error: "Os dados do produto mudaram."
-    }, false)));
+    const fetchMock = vi.fn((url: string) => {
+      if (typeof url === "string" && url.includes("/marketplace-config")) {
+        return Promise.resolve(jsonResponse({ ok: true, configs: [] }));
+      }
+      return Promise.resolve(jsonResponse({
+        ok: false,
+        error: "Os dados do produto mudaram."
+      }, false));
+    });
+    vi.stubGlobal("fetch", fetchMock);
 
+    const results = [shopeeResult()];
     await act(async () => {
-      root.render(createElement(ShopeePricingTable, {
+      root.render(createElement(ShopeePricingPanel, {
         projectId: "project-1",
-        runId: "run-1",
-        sellerType: "cnpj",
-        results: [shopeeResult()]
+        manualPricingProducts: manualStubFor(results),
+        decidedResults: results
       }));
       await flushPromises();
+    });
+    await act(async () => {
+      Array.from(container.querySelectorAll("button"))
+        .find((button) => button.textContent === "Todos")
+        ?.click();
     });
     await act(async () => {
       Array.from(container.querySelectorAll("button"))

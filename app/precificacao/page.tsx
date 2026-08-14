@@ -8,7 +8,6 @@ import {
 } from "@/components/PricingMarketplaceTabs";
 import { PricingExtensionInstall } from "@/components/PricingExtensionInstall";
 import { ShopeePricingPanel } from "@/components/ShopeePricingPanel";
-import { ShopeePricingTable } from "@/components/ShopeePricingTable";
 import { TikTokPricingPanel } from "@/components/TikTokPricingPanel";
 import { TikTokPricingTable } from "@/components/TikTokPricingTable";
 import type { PricingWorkspaceResult } from "@/components/pricing/PricingWorkspace";
@@ -330,6 +329,8 @@ export default async function PricingPage({
           <ShopeePricingPanel
             projectId={currentProject.id}
             manualPricingProducts={manualPricingProducts}
+            decidedResults={shopeeDecidedResults}
+            configuredStoreId={currentMarketplaceConfig?.blingStoreId}
           />
         ) : (
           <TikTokPricingPanel
@@ -363,16 +364,7 @@ export default async function PricingPage({
               </>
             )}
           </div>
-          {!currentProject || marketplace === "mercado_livre" ? null : marketplace === "shopee" ? (
-            <ShopeePricingTable
-              projectId={currentProject.id}
-              runId={latestRun.id}
-              sellerType={latestRun.sellerType}
-              currentSellerType={currentMarketplaceConfig?.sellerType ?? "cnpj"}
-              configuredStoreId={currentMarketplaceConfig?.blingStoreId}
-              results={results}
-            />
-          ) : (
+          {!currentProject || marketplace === "mercado_livre" || marketplace === "shopee" ? null : (
             <TikTokPricingTable
               projectId={currentProject.id}
               runId={latestRun.id}
