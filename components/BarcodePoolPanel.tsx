@@ -20,6 +20,7 @@ export type BarcodeAssignedRow = {
 };
 
 type ProjectGroup = {
+  key: string;
   projectId: string | null;
   projectName: string;
   rows: BarcodeAssignedRow[];
@@ -30,10 +31,11 @@ export function groupByProject(rows: BarcodeAssignedRow[]): ProjectGroup[] {
   for (const row of rows) {
     // Retirada externa (sem projectId): agrupa pelo nome digitado no form,
     // senao toda retirada externa cairia junta em "sem-projeto" e esconderia
-    // qual projeto externo foi cada uma.
+    // qual projeto externo foi cada uma. `key` fica gravado no grupo pra quem
+    // renderiza nunca precisar re-derivar (e arriscar divergir) essa mesma logica.
     const key = row.projectId ?? row.projectName ?? "sem-projeto";
     if (!map.has(key)) {
-      map.set(key, { projectId: row.projectId, projectName: row.projectName || "(sem projeto)", rows: [] });
+      map.set(key, { key, projectId: row.projectId, projectName: row.projectName || "(sem projeto)", rows: [] });
     }
     map.get(key)!.rows.push(row);
   }
@@ -132,14 +134,13 @@ export function BarcodePoolPanel({
             </thead>
             <tbody className="divide-y" style={{ borderColor: "var(--line)" }}>
               {groups.map((group) => {
-                const key = group.projectId ?? "sem-projeto";
-                const expanded = expandedKey === key;
+                const expanded = expandedKey === group.key;
                 return (
-                  <Fragment key={key}>
+                  <Fragment key={group.key}>
                     <tr
                       className="cursor-pointer border-t"
                       style={{ borderColor: "var(--line)" }}
-                      onClick={() => setExpandedKey(expanded ? null : key)}
+                      onClick={() => setExpandedKey(expanded ? null : group.key)}
                     >
                       <td className="px-3 py-2" style={{ color: "var(--ink)" }}>
                         <span className="inline-flex items-center gap-1">
