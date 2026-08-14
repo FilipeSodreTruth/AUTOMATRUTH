@@ -9,6 +9,12 @@ export type PatchNote = {
 export const PATCH_NOTES: PatchNote[] = [
   {
     date: "2026-08-14",
+    title: "Compartilhar projeto com outro operador",
+    description:
+      "O dono de um projeto (ou um admin) agora pode dar acesso completo a outro operador da equipe direto na tela de Projetos (botão \"Compartilhar\" no card) — sem precisar dividir login nem pedir pro admin entrar. O colaborador tem acesso igual ao dono: produtos, precificação, exportação, tudo."
+  },
+  {
+    date: "2026-08-14",
     title: "Preenchimento em massa de código de barras ignora produto pai",
     description:
       "O botão \"Atribuir código (N sem GTIN)\" agora só conta e preenche produtos simples e variações — o produto principal (pai), que não é vendido diretamente, não recebe mais código de barra nesse preenchimento em massa."
