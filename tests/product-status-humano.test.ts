@@ -77,8 +77,20 @@ describe("statusHumano", () => {
     expect(statusHumano({ ...base, status: "ai_approved", images: fourApproved })).toEqual({
       text: "Pronto para exportar", tone: "ok", group: "pronto"
     });
-    expect(statusHumano({ ...base, status: "ready_to_export", useOwnImages: true }).group).toBe("pronto");
-    expect(statusHumano({ ...base, status: "ai_approved", images: [] }).group).toBe("pronto");
+    const fourOwn = JSON.stringify(["http://x/1.jpg", "http://x/2.jpg", "http://x/3.jpg", "http://x/4.jpg"]);
+    expect(statusHumano({ ...base, status: "ready_to_export", useOwnImages: true, ownImages: fourOwn }).group).toBe("pronto");
+  });
+
+  it("NAO fica pronto sem as 4 fotos de verdade (bug real: produto pulava foto)", () => {
+    // Texto aprovado mas NENHUMA foto gerada/pendente ainda - nao pode ser "pronto".
+    expect(statusHumano({ ...base, status: "ai_approved", images: [] }).group).not.toBe("pronto");
+    // Modo "minhas fotos" ligado no toggle mas nada subido ainda - nao pode ser "pronto".
+    expect(statusHumano({ ...base, status: "ai_approved", useOwnImages: true, ownImages: null }).group).not.toBe("pronto");
+    expect(statusHumano({ ...base, status: "ai_approved", useOwnImages: true, ownImages: JSON.stringify(["http://x/1.jpg"]) }).group).not.toBe("pronto");
+    // Sobra de ownImages de uma troca de modo antiga, com useOwnImages desligado -
+    // nao deve contar como "minhas fotos" nem destravar "pronto" sem as 4 de IA aprovadas.
+    const stale = { ...base, status: "ai_approved", useOwnImages: false, ownImages: JSON.stringify(["http://x/1.jpg", "http://x/2.jpg", "http://x/3.jpg", "http://x/4.jpg"]), images: [{ status: "approved" }, { status: "approved" }] };
+    expect(statusHumano(stale).group).not.toBe("pronto");
   });
 
   it("revisado mas sem texto ainda", () => {
@@ -106,9 +118,10 @@ describe("statusHumano", () => {
 });
 
 describe("imageCategory", () => {
-  it("minhas fotos vence tudo", () => {
+  it("minhas fotos vence tudo (so quando o MODO esta ligado)", () => {
     expect(imageCategory({ useOwnImages: true, images: [{ status: "generating" }] })).toBe("own");
-    expect(imageCategory({ ownImages: JSON.stringify(["http://x/1.jpg"]), images: [] })).toBe("own");
+    // Sobra de ownImages sem o modo ligado nao deve mais contar como "own" (era o bug).
+    expect(imageCategory({ ownImages: JSON.stringify(["http://x/1.jpg"]), images: [] })).toBe("none");
   });
   it("4 aprovadas = approved", () => {
     expect(imageCategory({ images: Array(4).fill({ status: "approved" }) })).toBe("approved");
@@ -124,7 +137,7 @@ describe("imageCategory", () => {
 describe("matchesFilter", () => {
   it("filtros do operador mapeiam por grupo", () => {
     const pendente = { ...base, status: "pending_review" };
-    const pronto = { ...base, status: "ai_approved" };
+    const pronto = { ...base, status: "ai_approved", images: Array(4).fill({ status: "approved" }) };
     const exportado = { ...base, status: "exported" };
     expect(matchesFilter(pendente, "revisar")).toBe(true);
     expect(matchesFilter(pendente, "prontos")).toBe(false);

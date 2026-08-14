@@ -1,4 +1,4 @@
-import { fromJsonString } from "@/lib/json";
+import { ownImageCount, SLOTS_NECESSARIOS } from "@/lib/product-report";
 import { productStatusLabel } from "@/lib/utils";
 
 // Entrada minima: qualquer objeto de produto do Prisma serve (campos opcionais).
@@ -30,9 +30,11 @@ function imageCounts(images?: Array<{ status: string }> | null) {
   };
 }
 
+// So o MODO "ja tenho minhas fotos" conta - nao cai mais pro conteudo cru de
+// ownImages quando o modo esta desligado (isso fazia sobra de URL de uma troca
+// de modo antiga acender "pronto pra exportar" sem as fotos de IA aprovadas).
 function hasOwnImages(p: StatusHumanoInput) {
-  if (p.useOwnImages) return true;
-  return fromJsonString<string[]>(p.ownImages ?? null, []).filter((u) => typeof u === "string" && u.trim()).length > 0;
+  return Boolean(p.useOwnImages);
 }
 
 // Categoria de imagem (era imageCategory em DashboardProductGrid.tsx:25-35).
@@ -72,8 +74,20 @@ export function statusHumano(p: StatusHumanoInput): StatusHumanoResult {
   if (!own && img.generating > 0) return { text: `Gerando fotos (${img.generated}/4)`, tone: "info", group: "andamento" };
 
   if (p.status === "ai_approved" || p.status === "ready_to_export") {
-    if (!own && img.approved < 4 && (img.pending > 0 || img.approved > 0)) {
-      return { text: `Fotos para aprovar (${img.generated}/4)`, tone: "warn", group: "revisar" };
+    // So "pronto" quando REALMENTE tem as 4 fotos (aprovadas por IA, ou
+    // proprias enviadas) - antes um produto sem foto NENHUMA (0 geradas/0
+    // pendentes) caia direto aqui por engano, e o modo "minhas fotos" contava
+    // como pronto so pelo toggle, mesmo sem nenhuma foto subida ainda.
+    if (own) {
+      const uploaded = ownImageCount(p.ownImages);
+      if (uploaded < SLOTS_NECESSARIOS) {
+        return { text: `Suba suas fotos (${uploaded}/${SLOTS_NECESSARIOS})`, tone: "warn", group: "revisar" };
+      }
+      return { text: "Pronto para exportar", tone: "ok", group: "pronto" };
+    }
+    if (img.approved < SLOTS_NECESSARIOS) {
+      const text = img.generated > 0 ? `Fotos para aprovar (${img.generated}/4)` : "Fotos ainda não geradas";
+      return { text, tone: "warn", group: "revisar" };
     }
     return { text: "Pronto para exportar", tone: "ok", group: "pronto" };
   }

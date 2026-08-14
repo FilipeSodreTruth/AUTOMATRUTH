@@ -11,7 +11,7 @@
 import { fromJsonString } from "@/lib/json";
 
 export const SEM_DONO = "(sem dono)";
-const SLOTS_NECESSARIOS = 4;
+export const SLOTS_NECESSARIOS = 4;
 
 export type ReportProduct = {
   id: string;
@@ -62,7 +62,7 @@ export type ProductReport = {
   byProject: ProjectStat[];
 };
 
-function ownImageCount(raw: string | null | undefined): number {
+export function ownImageCount(raw: string | null | undefined): number {
   return fromJsonString<string[]>(raw, []).filter((u) => typeof u === "string" && u.trim()).length;
 }
 

@@ -9,6 +9,12 @@ export type PatchNote = {
 export const PATCH_NOTES: PatchNote[] = [
   {
     date: "2026-08-14",
+    title: "Corrigido: produto marcado \"pronto para exportar\" sem as 4 fotos",
+    description:
+      "Um produto podia aparecer como \"Pronto para exportar\" mesmo sem nenhuma foto gerada, ou no modo \"já tenho minhas fotos\" sem nenhuma foto realmente enviada. Agora só fica pronto de verdade depois de texto aprovado + as 4 fotos (aprovadas por IA ou próprias enviadas)."
+  },
+  {
+    date: "2026-08-14",
     title: "Foto e mini preview das 4 imagens na lista de Produtos",
     description:
       "A moldura de foto na lista de Produtos agora mostra a foto de fundo branco assim que ela é gerada, e ao lado aparece um mini preview 2x2 das 4 fotos do anúncio (cor da borda indica o status) — dá pra ver como estão sem abrir o produto. Clicar leva pra página do produto pra aprovar/rejeitar."
