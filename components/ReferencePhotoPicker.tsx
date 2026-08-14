@@ -1,8 +1,9 @@
 "use client";
 
-import { useState } from "react";
+import React, { useRef, useState } from "react";
 import { Check, Images } from "lucide-react";
 import { Panel } from "@/components/hud";
+import { computeRangeIds } from "@/components/useShiftClickRange";
 
 // Seletor das fotos do anuncio que vao para a IA como referencia (antes de gerar
 // as imagens). Por padrao todas estao selecionadas; o usuario desmarca as que nao
@@ -23,6 +24,7 @@ export function ReferencePhotoPicker({
     return subset.length ? subset : photos; // vazio = todas
   });
   const [status, setStatus] = useState<"idle" | "saving" | "saved" | "error">("idle");
+  const lastClickedRef = useRef<string | null>(null);
 
   async function save(next: string[]) {
     setStatus("saving");
@@ -41,14 +43,17 @@ export function ReferencePhotoPicker({
     }
   }
 
-  function toggle(url: string) {
-    const isSelected = selected.includes(url);
+  function toggle(url: string, event: React.MouseEvent) {
+    const checked = !selected.includes(url);
+    const ids = event.shiftKey ? computeRangeIds(lastClickedRef.current, url, photos) : [url];
+    lastClickedRef.current = url;
     let next: string[];
-    if (isSelected) {
-      if (selected.length <= 1) return; // mantem ao menos 1 foto
-      next = selected.filter((u) => u !== url);
+    if (checked) {
+      next = photos.filter((u) => selected.includes(u) || ids.includes(u)); // mantem a ordem original
     } else {
-      next = photos.filter((u) => selected.includes(u) || u === url); // mantem a ordem original
+      const remaining = selected.filter((u) => !ids.includes(u));
+      if (remaining.length === 0) return; // mantem ao menos 1 foto - nao aplica o intervalo se zerar tudo
+      next = remaining;
     }
     setSelected(next);
     save(next);
@@ -78,7 +83,7 @@ export function ReferencePhotoPicker({
             <button
               type="button"
               key={url}
-              onClick={() => toggle(url)}
+              onClick={(event) => toggle(url, event)}
               title={isSelected ? "Selecionada (clique para remover)" : "Clique para usar de referencia"}
               className="group relative aspect-square overflow-hidden rounded-full border-2 transition-colors"
               style={isSelected ? { borderColor: "var(--ok)" } : { borderColor: "var(--line)", opacity: 0.5 }}
