@@ -15,7 +15,7 @@ export type PricingCardItem<TDecided> =
 // decisao de preco (decidido) ou nao (aguardando). Quem resolve "qual e o
 // resultado mais recente" e a query que monta decidedResults (distinct +
 // orderBy desc) - aqui so faz o casamento 1:1 por productReviewId.
-export function buildPricingCardItems<TDecided extends { productReviewId: string | null | undefined }>(
+export function buildPricingCardItems<TDecided extends { productReviewId?: string | null }>(
   products: AguardandoCardProduct[],
   decidedResults: TDecided[]
 ): PricingCardItem<TDecided>[] {

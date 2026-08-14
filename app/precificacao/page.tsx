@@ -11,10 +11,7 @@ import { ShopeePricingPanel } from "@/components/ShopeePricingPanel";
 import { ShopeePricingTable } from "@/components/ShopeePricingTable";
 import { TikTokPricingPanel } from "@/components/TikTokPricingPanel";
 import { TikTokPricingTable } from "@/components/TikTokPricingTable";
-import {
-  PricingWorkspace,
-  type PricingWorkspaceResult
-} from "@/components/pricing/PricingWorkspace";
+import type { PricingWorkspaceResult } from "@/components/pricing/PricingWorkspace";
 import type { ShopeePricingTableResult } from "@/components/ShopeePricingTable";
 import type { TikTokPricingTableResult } from "@/components/TikTokPricingTable";
 import { PricingImportForm } from "@/components/PricingImportForm";
@@ -251,12 +248,6 @@ export default async function PricingPage({
   if (focusedProductId && !manualPricingProducts.some((product) => product.id === focusedProductId)) {
     notFound();
   }
-  const workspaceResults = results.map((result) => ({
-    ...result,
-    variationCount: result.sku
-      ? variationCountByParentSku.get(result.sku) ?? 0
-      : 0
-  })) as PricingWorkspaceResult[];
   const mlDecidedResults = latestResultByProduct.map((result) => ({
     ...result,
     variationCount: result.sku ? variationCountByParentSku.get(result.sku) ?? 0 : 0
@@ -330,6 +321,8 @@ export default async function PricingPage({
             projectId={currentProject.id}
             defaults={mlRoundDefaults}
             manualPricingProducts={manualPricingProducts}
+            decidedResults={mlDecidedResults}
+            competitorProducts={competitorQueue}
             focusedProductId={focusedProductId}
           />
         ) : marketplace === "shopee" ? (
@@ -369,15 +362,7 @@ export default async function PricingPage({
               </>
             )}
           </div>
-          {!currentProject ? null : marketplace === "mercado_livre" ? (
-            <PricingWorkspace
-              projectId={currentProject.id}
-              runId={latestRun.id}
-              configuredStoreId={currentMarketplaceConfig?.blingStoreId}
-              results={workspaceResults}
-              competitorProducts={competitorQueue}
-            />
-          ) : marketplace === "shopee" ? (
+          {!currentProject || marketplace === "mercado_livre" ? null : marketplace === "shopee" ? (
             <ShopeePricingTable
               projectId={currentProject.id}
               runId={latestRun.id}

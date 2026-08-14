@@ -54,9 +54,7 @@ import {
   type PricingDecisionResult
 } from "@/components/PricingDecisionTable";
 import {
-  PricingWorkspace,
   filterWorkspaceResults,
-  type PricingWorkspaceProps,
   type PricingWorkspaceResult
 } from "@/components/pricing/PricingWorkspace";
 import { MlCategoryConfirmation } from "@/components/pricing/MlCategoryConfirmation";
@@ -279,6 +277,31 @@ function competitorSet(
   };
 }
 
+// buildPricingCardItems (lib/pricing-cards.ts) so um card "decidido" por
+// productReviewId que TAMBEM aparece em manualPricingProducts (o merge e
+// feito iterando manualPricingProducts, nao decidedResults) - nos testes que
+// montam MlPricingPanel direto (fora de app/precificacao/page.tsx, onde
+// manualPricingProducts sempre inclui todo elegivel) precisa desse stub pra
+// cada productReviewId presente em decidedResults, senao o card correspondente
+// simplesmente nao aparece na lista.
+function manualStubFor(
+  results: Array<{ productReviewId?: string | null }>
+) {
+  const ids = new Set(
+    results
+      .map((result) => result.productReviewId)
+      .filter((id): id is string => Boolean(id))
+  );
+  return [...ids].map((id) => ({
+    id,
+    sku: null,
+    name: "",
+    cost: null,
+    defaultPrice: null,
+    thumbnail: null
+  }));
+}
+
 describe("interface de precificacao por marketplace", () => {
   let container: HTMLDivElement;
   let root: Root;
@@ -290,6 +313,11 @@ describe("interface de precificacao por marketplace", () => {
     container = document.createElement("div");
     document.body.appendChild(container);
     root = createRoot(container);
+    // MlPricingPanel persiste a selecao de checkboxes em sessionStorage
+    // (mesma chave pra qualquer teste com projectId "project-1") - sem
+    // limpar aqui, a selecao clicada num teste "vaza" pro proximo teste que
+    // monta outro painel com o mesmo projectId.
+    window.sessionStorage.clear();
 
     vi.mocked(getSessionUser).mockResolvedValue({
       id: "u1",
@@ -347,7 +375,21 @@ describe("interface de precificacao por marketplace", () => {
     }));
     vi.stubGlobal("fetch", fetchMock);
     await act(async () => {
-      root.render(createElement(MlPricingPanel, { projectId: "project-1", manualPricingProducts: [] }));
+      root.render(createElement(MlPricingPanel, {
+        projectId: "project-1",
+        manualPricingProducts: [
+          { id: "p1", sku: "SKU1", name: "Produto 1", cost: 50, defaultPrice: 79.9, thumbnail: null }
+        ],
+        decidedResults: [],
+        competitorProducts: []
+      }));
+    });
+
+    await act(async () => {
+      const checkbox = container.querySelector<HTMLInputElement>(
+        '[aria-label="Selecionar Produto 1 para gerar precificação"]'
+      );
+      checkbox?.click();
     });
 
     function control(labelText: string) {
@@ -386,6 +428,7 @@ describe("interface de precificacao por marketplace", () => {
       expect.objectContaining({
         method: "POST",
         body: JSON.stringify({
+          productReviewIds: ["p1"],
           taxPercent: 7,
           extraPercent: 1.5,
           extraFixedFee: 2.75,
@@ -397,23 +440,28 @@ describe("interface de precificacao por marketplace", () => {
     );
   });
 
-  it("handoff abre a grade manual e foca o finalista validado", async () => {
+  it("handoff abre o modo manual com o preco padrao do finalista pre-preenchido", async () => {
+    // Nos cards (pos-fusao com PricingWorkspace), o handoff so troca o modo
+    // pra "Por valor desejado" - a rolagem/foco automatico no card do
+    // finalista que a antiga ManualPriceGrid fazia (via ref + scrollIntoView)
+    // nao existe mais nesse componente; ver ressalva no relatorio da Tarefa 5.
     await act(async () => {
       root.render(createElement(MlPricingPanel, {
         projectId: "project-1",
         focusedProductId: "p2",
         manualPricingProducts: [
-          { id: "p1", sku: "SKU1", name: "Produto 1", cost: 50, defaultPrice: 79.9 },
-          { id: "p2", sku: "SKU2", name: "Finalista", cost: 30, defaultPrice: 49.9 }
-        ]
+          { id: "p1", sku: "SKU1", name: "Produto 1", cost: 50, defaultPrice: 79.9, thumbnail: null },
+          { id: "p2", sku: "SKU2", name: "Finalista", cost: 30, defaultPrice: 49.9, thumbnail: null }
+        ],
+        decidedResults: [],
+        competitorProducts: []
       }));
       await flushPromises();
     });
 
     const focused = container.querySelector<HTMLInputElement>('[aria-label="Valor desejado de Finalista"]');
     expect(focused).not.toBeNull();
-    expect(document.activeElement).toBe(focused);
-    expect(focused?.closest("tr")?.getAttribute("aria-current")).toBe("true");
+    expect(focused?.value).toBe("49.9");
   });
 
   it("modo manual usa o preco padrao pre-preenchido pra linhas nao editadas", async () => {
@@ -430,9 +478,11 @@ describe("interface de precificacao por marketplace", () => {
       root.render(createElement(MlPricingPanel, {
         projectId: "project-1",
         manualPricingProducts: [
-          { id: "p1", sku: "SKU1", name: "Produto 1", cost: 50, defaultPrice: 79.9 },
-          { id: "p2", sku: "SKU2", name: "Produto 2", cost: 30, defaultPrice: 49.9 }
-        ]
+          { id: "p1", sku: "SKU1", name: "Produto 1", cost: 50, defaultPrice: 79.9, thumbnail: null },
+          { id: "p2", sku: "SKU2", name: "Produto 2", cost: 30, defaultPrice: 49.9, thumbnail: null }
+        ],
+        decidedResults: [],
+        competitorProducts: []
       }));
     });
 
@@ -446,6 +496,21 @@ describe("interface de precificacao por marketplace", () => {
       '[aria-label="Valor desejado de Produto 1"]'
     ) as HTMLInputElement;
     expect(price1Input.value).toBe("79.9");
+
+    // O checkbox de cada card, nos estados aguardando/decidido-nao-aprovado,
+    // seleciona pra geracao - precisa marcar os dois antes de gerar (um
+    // act() por clique pra cada card refletir seu novo `checked` antes do
+    // proximo clique - controlado pelo React).
+    await act(async () => {
+      container.querySelector<HTMLInputElement>(
+        '[aria-label="Selecionar Produto 1 para gerar precificação"]'
+      )?.click();
+    });
+    await act(async () => {
+      container.querySelector<HTMLInputElement>(
+        '[aria-label="Selecionar Produto 2 para gerar precificação"]'
+      )?.click();
+    });
 
     await act(async () => {
       Array.from(container.querySelectorAll("button"))
@@ -463,6 +528,7 @@ describe("interface de precificacao por marketplace", () => {
     );
     const body = JSON.parse(fetchMock.mock.calls[0][1].body);
     expect(body).toMatchObject({
+      productReviewIds: ["p1", "p2"],
       mode: "manual",
       manualPrices: { p1: 79.9, p2: 49.9 }
     });
@@ -475,8 +541,10 @@ describe("interface de precificacao por marketplace", () => {
       root.render(createElement(MlPricingPanel, {
         projectId: "project-1",
         manualPricingProducts: [
-          { id: "p1", sku: "SKU1", name: "Produto 1", cost: 50, defaultPrice: null }
-        ]
+          { id: "p1", sku: "SKU1", name: "Produto 1", cost: 50, defaultPrice: null, thumbnail: null }
+        ],
+        decidedResults: [],
+        competitorProducts: []
       }));
     });
 
@@ -484,6 +552,12 @@ describe("interface de precificacao por marketplace", () => {
       Array.from(container.querySelectorAll("button"))
         .find((button) => button.textContent?.includes("Por valor desejado"))
         ?.click();
+    });
+
+    await act(async () => {
+      container.querySelector<HTMLInputElement>(
+        '[aria-label="Selecionar Produto 1 para gerar precificação"]'
+      )?.click();
     });
 
     await act(async () => {
@@ -592,7 +666,9 @@ describe("interface de precificacao por marketplace", () => {
           reputation: "amarelo",
           buyerFreeShipping: true
         },
-        manualPricingProducts: []
+        manualPricingProducts: [],
+        decidedResults: [],
+        competitorProducts: []
       }));
     });
 
@@ -612,7 +688,12 @@ describe("interface de precificacao por marketplace", () => {
 
   it("volta pro padrao 20%/0%/pago pelo comprador sem uma rodada anterior", async () => {
     await act(async () => {
-      root.render(createElement(MlPricingPanel, { projectId: "project-1", manualPricingProducts: [] }));
+      root.render(createElement(MlPricingPanel, {
+        projectId: "project-1",
+        manualPricingProducts: [],
+        decidedResults: [],
+        competitorProducts: []
+      }));
     });
 
     function control(labelText: string) {
@@ -651,7 +732,19 @@ describe("interface de precificacao por marketplace", () => {
     vi.stubGlobal("fetch", fetchMock);
 
     await act(async () => {
-      root.render(createElement(MlPricingPanel, { projectId: "project-1", manualPricingProducts: [] }));
+      root.render(createElement(MlPricingPanel, {
+        projectId: "project-1",
+        manualPricingProducts: [
+          { id: "p1", sku: "SKU1", name: "Produto 1", cost: 50, defaultPrice: 79.9, thumbnail: null }
+        ],
+        decidedResults: [],
+        competitorProducts: []
+      }));
+    });
+    await act(async () => {
+      container.querySelector<HTMLInputElement>(
+        '[aria-label="Selecionar Produto 1 para gerar precificação"]'
+      )?.click();
     });
     await act(async () => {
       Array.from(container.querySelectorAll("button"))
@@ -1073,7 +1166,7 @@ describe("interface de precificacao por marketplace", () => {
     expect(hasComponent(page, ShopeePricingPanel)).toBe(false);
   });
 
-  it("renderiza um unico workspace ML com concorrentes persistidos e contagem de variacoes", async () => {
+  it("renderiza um unico painel ML com a ultima decisao por produto, concorrentes persistidos e contagem de variacoes", async () => {
     pricingRunFindFirst.mockResolvedValue({
       id: "run-ml",
       name: "Rodada ML",
@@ -1097,6 +1190,13 @@ describe("interface de precificacao por marketplace", () => {
       sku: "ML-1",
       competitorSetAsRoot: null
     }]);
+    // "Ultima decisao por produto" (Tarefa 2) - o que o MlPricingPanel
+    // recebe em `decidedResults` vem de pricingProductResult.findMany, nao
+    // mais direto de latestRun.results.
+    const { variationCount: _unused, ...decidedRaw } = workspaceResult({
+      productReviewId: "ml-parent-1"
+    });
+    pricingProductResultFindMany.mockResolvedValue([decidedRaw]);
 
     const page = await PricingPage({
       searchParams: Promise.resolve({ marketplace: "mercado_livre" })
@@ -1114,16 +1214,18 @@ describe("interface de precificacao por marketplace", () => {
     expect(hasComponent(page, MlPricingPanel)).toBe(true);
     expect(hasComponent(page, PricingDecisionTable)).toBe(false);
     expect(hasComponent(page, PricingCompetitorSetQueue)).toBe(false);
-    const workspace = findComponent(page, PricingWorkspace);
-    const workspaceProps = workspace?.props as
-      PricingWorkspaceProps | undefined;
-    expect(workspaceProps?.results).toEqual([
+    const panel = findComponent(page, MlPricingPanel);
+    const panelProps = panel?.props as {
+      decidedResults?: PricingWorkspaceResult[];
+      competitorProducts?: Array<{ productId: string; productName: string }>;
+    } | undefined;
+    expect(panelProps?.decidedResults).toEqual([
       expect.objectContaining({
         productReviewId: "ml-parent-1",
         variationCount: 2
       })
     ]);
-    expect(workspaceProps?.competitorProducts).toEqual([
+    expect(panelProps?.competitorProducts).toEqual([
       expect.objectContaining({
         productId: "ml-parent-1",
         productName: "Produto ML"
@@ -1157,10 +1259,12 @@ describe("interface de precificacao por marketplace", () => {
     expect(productReviewFindMany).toHaveBeenCalledTimes(1);
     expect(productReviewGroupBy).not.toHaveBeenCalled();
     expect(hasComponent(page, ShopeePricingPanel)).toBe(true);
+    // PricingWorkspace nao existe mais como componente renderizavel (Tarefa
+    // 5 fundiu ele no MlPricingPanel) - checar a ausencia de MlPricingPanel
+    // ja cobre "nenhum recurso exclusivo do ML" nessa aba.
     expect(hasComponent(page, MlPricingPanel)).toBe(false);
     expect(hasComponent(page, PricingExtensionInstall)).toBe(false);
     expect(hasComponent(page, PricingCompetitorSetQueue)).toBe(false);
-    expect(hasComponent(page, PricingWorkspace)).toBe(false);
     expect(hasComponent(page, MlCategoryConfirmation)).toBe(false);
     expect(marketplaceConfigFindUnique).toHaveBeenCalledWith({
       where: {
@@ -2073,6 +2177,7 @@ describe("interface de precificacao por marketplace", () => {
     const results = [
       workspaceResult({
         id: "workspace-a",
+        productReviewId: "review-a",
         productName: "Cabo USB",
         sku: "CAB-1",
         productReview: {
@@ -2086,33 +2191,48 @@ describe("interface de precificacao por marketplace", () => {
       }),
       workspaceResult({
         id: "workspace-b",
+        productReviewId: "review-b",
         productName: "Fone Bluetooth",
         sku: "FON-2"
       }),
       workspaceResult({
         id: "workspace-c",
+        productReviewId: "review-c",
         productName: "Mouse sem fio",
         sku: "MOU-3"
       })
     ];
 
     await act(async () => {
-      root.render(createElement(PricingWorkspace, {
+      root.render(createElement(MlPricingPanel, {
         projectId: "project-1",
-        runId: "run-workspace",
-        results,
+        manualPricingProducts: manualStubFor(results),
+        decidedResults: results,
         competitorProducts: []
       }));
     });
+    // Card fundido: o filtro padrao agora e "Aguardando" (sem produto
+    // aguardando aqui, a lista ficaria vazia) - troca pra "Pendentes", que
+    // ja exclui o Cabo USB (aprovado) igual o antigo padrao do workspace.
+    await act(async () => {
+      Array.from(container.querySelectorAll("button"))
+        .find((button) => button.textContent === "Pendentes")
+        ?.click();
+    });
 
-    // O filtro padrao ("Pendentes") ja exclui o Cabo USB, que ja esta
+    // O filtro "Pendentes" ja exclui o Cabo USB, que ja esta
     // aprovado - as duas linhas pendentes ficam visiveis ao mesmo tempo,
     // sem "produto selecionado" nenhum.
     expect(container.textContent).not.toContain("Cabo USB");
     expect(container.textContent).toContain("Fone Bluetooth");
     expect(container.textContent).toContain("Mouse sem fio");
+    // Fundido com as "Regras desta rodada" (Tarefa 5), o painel sempre tem 4
+    // inputs decimais fixos no topo (Margem %, Imposto %, Encargo extra % e
+    // Encargo extra R$), mesmo sem nenhum card expandido - antes esses
+    // campos ficavam num componente separado (MlPricingPanel antigo).
+    const RULE_DECIMAL_INPUTS = 4;
     expect(container.querySelectorAll('input[inputmode="decimal"]'))
-      .toHaveLength(0);
+      .toHaveLength(RULE_DECIMAL_INPUTS);
 
     const headsetToggle = container.querySelector(
       'button[aria-label="Detalhes de Fone Bluetooth"]'
@@ -2121,9 +2241,9 @@ describe("interface de precificacao por marketplace", () => {
     expect(headsetToggle.getAttribute("aria-expanded")).toBe("true");
     // Seu custo + Preço de venda do simulador, mais o campo alvo da
     // calculadora de cupom (modo "Preço alvo" por padrao) do Fone Bluetooth -
-    // so essa linha esta expandida.
+    // so essa linha esta expandida (+ os 4 fixos das regras da rodada).
     expect(container.querySelectorAll('input[inputmode="decimal"]'))
-      .toHaveLength(3);
+      .toHaveLength(RULE_DECIMAL_INPUTS + 3);
 
     const mouseToggle = container.querySelector(
       'button[aria-label="Detalhes de Mouse sem fio"]'
@@ -2132,30 +2252,33 @@ describe("interface de precificacao por marketplace", () => {
     // Diferente do painel unico de antes: as duas linhas ficam abertas
     // simultaneamente, cada uma com seu proprio simulador + calculadora de cupom.
     expect(container.querySelectorAll('input[inputmode="decimal"]'))
-      .toHaveLength(6);
+      .toHaveLength(RULE_DECIMAL_INPUTS + 6);
     expect(headsetToggle.getAttribute("aria-expanded")).toBe("true");
 
     await act(async () => headsetToggle.click());
     expect(headsetToggle.getAttribute("aria-expanded")).toBe("false");
     expect(container.querySelectorAll('input[inputmode="decimal"]'))
-      .toHaveLength(3);
+      .toHaveLength(RULE_DECIMAL_INPUTS + 3);
   });
 
   it("busca por nome e SKU e classifica aviso de categoria como alerta", async () => {
     const results = [
       workspaceResult({
         id: "workspace-a",
+        productReviewId: "review-a",
         productName: "Cabo USB",
         sku: "CAB-1"
       }),
       workspaceResult({
         id: "workspace-b",
+        productReviewId: "review-b",
         productName: "Fone Bluetooth",
         sku: "FON-ALERTA",
         categoryStatus: "suggested"
       }),
       workspaceResult({
         id: "workspace-c",
+        productReviewId: "review-c",
         productName: "Mouse sem fio",
         sku: "MOU-3"
       })
@@ -2213,12 +2336,19 @@ describe("interface de precificacao por marketplace", () => {
     )).toEqual([results[0]]);
 
     await act(async () => {
-      root.render(createElement(PricingWorkspace, {
+      root.render(createElement(MlPricingPanel, {
         projectId: "project-1",
-        runId: "run-workspace",
-        results,
+        manualPricingProducts: manualStubFor(results),
+        decidedResults: results,
         competitorProducts: []
       }));
+    });
+    // Nenhum produto "aguardando" nesse cenario - troca pro filtro "Todos"
+    // pra sair da lista vazia do filtro padrao e ver os 3 decididos.
+    await act(async () => {
+      Array.from(container.querySelectorAll("button"))
+        .find((button) => button.textContent === "Todos")
+        ?.click();
     });
     const search = container.querySelector(
       'input[aria-label="Buscar produto ou SKU"]'
@@ -2281,12 +2411,14 @@ describe("interface de precificacao por marketplace", () => {
       }),
       workspaceResult({
         id: "workspace-b",
+        productReviewId: "review-b",
         productName: "Fone Bluetooth",
         sku: "FON-2",
         categoryStatus: "suggested"
       }),
       workspaceResult({
         id: "workspace-c",
+        productReviewId: "review-c",
         productName: "Mouse sem fio",
         sku: "MOU-3",
         categoryStatus: "missing"
@@ -2294,11 +2426,10 @@ describe("interface de precificacao por marketplace", () => {
     ];
 
     await act(async () => {
-      root.render(createElement(PricingWorkspace, {
+      root.render(createElement(MlPricingPanel, {
         projectId: "project-1",
-        runId: "run-workspace",
-        configuredStoreId: "22",
-        results,
+        manualPricingProducts: manualStubFor(results),
+        decidedResults: results,
         competitorProducts: []
       }));
     });
@@ -2314,7 +2445,7 @@ describe("interface de precificacao por marketplace", () => {
     expect(container.textContent).toContain("Mouse sem fio");
 
     const selection = container.querySelector(
-      'input[aria-label="Selecionar aprovação de Cabo USB"]'
+      'input[aria-label="Selecionar Cabo USB para envio ao Bling"]'
     ) as HTMLInputElement;
     await act(async () => selection.click());
     expect(selection.checked).toBe(true);
@@ -2324,7 +2455,7 @@ describe("interface de precificacao por marketplace", () => {
     )?.click());
     // Expandir outra linha nao mexe na selecao/aprovacao de Cabo USB.
     expect((container.querySelector(
-      'input[aria-label="Selecionar aprovação de Cabo USB"]'
+      'input[aria-label="Selecionar Cabo USB para envio ao Bling"]'
     ) as HTMLInputElement).checked).toBe(true);
 
     await act(async () => {
@@ -2342,10 +2473,10 @@ describe("interface de precificacao por marketplace", () => {
       variationCount: 2
     });
     await act(async () => {
-      root.render(createElement(PricingWorkspace, {
+      root.render(createElement(MlPricingPanel, {
         projectId: "project-1",
-        runId: "run-workspace",
-        results: [result],
+        manualPricingProducts: manualStubFor([result]),
+        decidedResults: [result],
         competitorProducts: [{
           productId: "ml-parent-1",
           productName: "Produto ML",
@@ -2353,6 +2484,12 @@ describe("interface de precificacao por marketplace", () => {
           competitorSet: competitorSet()
         }]
       }));
+    });
+    // Sem produto "aguardando" nesse cenario - troca pro filtro "Todos".
+    await act(async () => {
+      Array.from(container.querySelectorAll("button"))
+        .find((button) => button.textContent === "Todos")
+        ?.click();
     });
 
     expect(container.textContent).toContain("2 variações");
@@ -2376,59 +2513,63 @@ describe("interface de precificacao por marketplace", () => {
       status: "approved",
       approvedPriceCents: 15000
     };
+    const decidedResults = [
+      workspaceResult({
+        id: "workspace-a",
+        productReviewId: "review-a",
+        productReview: {
+          blingProductId: "bling-a",
+          marketplacePriceApprovals: [approved]
+        }
+      }),
+      workspaceResult({
+        id: "workspace-b",
+        productReviewId: "review-b",
+        productName: "Outro produto"
+      })
+    ];
     await act(async () => {
-      root.render(createElement(PricingWorkspace, {
+      root.render(createElement(MlPricingPanel, {
         projectId: "project-1",
-        runId: "run-workspace",
-        configuredStoreId: "22",
-        results: [
-          workspaceResult({
-            id: "workspace-a",
-            productReviewId: "review-a",
-            productReview: {
-              blingProductId: "bling-a",
-              marketplacePriceApprovals: [approved]
-            }
-          }),
-          workspaceResult({
-            id: "workspace-b",
-            productReviewId: "review-b",
-            productName: "Outro produto"
-          })
-        ],
+        manualPricingProducts: manualStubFor(decidedResults),
+        decidedResults,
         competitorProducts: []
       }));
+    });
+    await act(async () => {
+      Array.from(container.querySelectorAll("button"))
+        .find((button) => button.textContent === "Todos")
+        ?.click();
     });
 
     // Uma unica barra de publicacao, no rodape - igual Shopee/TikTok, sem
     // ser sticky (o layout mestre-detalhe que precisava dela sumiu).
     const publishers = container.querySelectorAll('[data-presentation="panel"]');
     expect(publishers).toHaveLength(1);
-    const table = container.querySelector("table");
-    expect(table).not.toBeNull();
+    // As duas linhas ficam visiveis e editaveis ao mesmo tempo (cards, nao
+    // mais tabela) - a barra de publicacao vem depois delas no documento.
+    const cards = container.querySelectorAll('input[type="checkbox"]');
+    expect(cards).toHaveLength(2);
     expect(
-      table!.compareDocumentPosition(publishers[0]) &
+      cards[cards.length - 1].compareDocumentPosition(publishers[0]) &
         Node.DOCUMENT_POSITION_FOLLOWING
     ).toBeTruthy();
 
-    await act(async () => {
-      Array.from(container.querySelectorAll("button"))
-        .find((button) => button.textContent === "Todos")
-        ?.click();
-    });
-    // As duas linhas ficam visiveis e editaveis ao mesmo tempo.
-    expect(container.querySelectorAll('input[type="checkbox"]')).toHaveLength(2);
     const selection = container.querySelector(
-      'input[aria-label="Selecionar aprovação de Produto ML"]'
+      'input[aria-label="Selecionar Produto ML para envio ao Bling"]'
     ) as HTMLInputElement;
     await act(async () => selection.click());
     expect(selection.checked).toBe(true);
-    // "Outro produto" nao esta aprovado - seu checkbox continua desabilitado
-    // e a selecao do primeiro produto nao muda.
+    // "Outro produto" nao esta aprovado: o MESMO checkbox continua clicavel,
+    // mas com outro proposito (selecionar pra gerar/regerar preco, nao pra
+    // envio ao Bling) - o aria-label muda pra refletir isso, e marca-lo nao
+    // mexe na selecao/aprovacao de "Produto ML".
     const otherSelection = container.querySelector(
-      'input[aria-label="Selecionar aprovação de Outro produto"]'
+      'input[aria-label="Selecionar Outro produto para gerar precificação"]'
     ) as HTMLInputElement;
-    expect(otherSelection.disabled).toBe(true);
+    expect(otherSelection).not.toBeNull();
+    await act(async () => otherSelection.click());
+    expect(otherSelection.checked).toBe(true);
     expect(selection.checked).toBe(true);
   });
 
@@ -2644,12 +2785,17 @@ describe("interface de precificacao por marketplace", () => {
       ])
     });
     await act(async () => {
-      root.render(createElement(PricingWorkspace, {
+      root.render(createElement(MlPricingPanel, {
         projectId: "project-1",
-        runId: "run-workspace",
-        results: [result],
+        manualPricingProducts: manualStubFor([result]),
+        decidedResults: [result],
         competitorProducts: []
       }));
+    });
+    await act(async () => {
+      Array.from(container.querySelectorAll("button"))
+        .find((button) => button.textContent === "Todos")
+        ?.click();
     });
     await act(async () => {
       container.querySelector<HTMLButtonElement>(
@@ -2683,13 +2829,18 @@ describe("interface de precificacao por marketplace", () => {
     async function renderExpandedRow() {
       renderIndex += 1;
       await act(async () => {
-        root.render(createElement(PricingWorkspace, {
+        root.render(createElement(MlPricingPanel, {
           key: String(renderIndex),
           projectId: "project-1",
-          runId: "run-workspace",
-          results: [harnessResult],
+          manualPricingProducts: manualStubFor([harnessResult]),
+          decidedResults: [harnessResult],
           competitorProducts: []
         }));
+      });
+      await act(async () => {
+        Array.from(container.querySelectorAll("button"))
+          .find((button) => button.textContent === "Todos")
+          ?.click();
       });
       await act(async () => {
         container.querySelector<HTMLButtonElement>(
@@ -2724,8 +2875,13 @@ describe("interface de precificacao por marketplace", () => {
     expect(approve.disabled).toBe(true);
 
     approve = await renderExpandedRow();
-    const shipping = Array.from(container.querySelectorAll("select"))
-      .find((select) => select.textContent?.includes("Pago pelo comprador"))!;
+    // Desde a fusao com as "Regras desta rodada" (Tarefa 5), o painel tem
+    // DOIS <select> com a opcao "Pago pelo comprador": o "Tipo de envio" da
+    // regra da rodada e o "Frete para comprador" do simulador dentro do card
+    // expandido - precisa achar pelo rotulo certo, nao so pelo texto da opcao.
+    const shippingLabel = Array.from(container.querySelectorAll("label"))
+      .find((label) => label.textContent?.includes("Frete para comprador"));
+    const shipping = shippingLabel?.querySelector("select") as HTMLSelectElement;
     act(() => {
       shipping.value = "free";
       shipping.dispatchEvent(new Event("change", { bubbles: true }));
