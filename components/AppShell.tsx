@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { BarChart3, Bot, Boxes, Cable, ChevronRight, FileSpreadsheet, FolderKanban, HelpCircle, KeyRound, LayoutDashboard, LayoutTemplate, Link2, LogOut, Search, Settings, Tags, Users } from "lucide-react";
+import { BarChart3, Bot, Boxes, Cable, ChevronRight, FileSpreadsheet, FolderKanban, HelpCircle, KeyRound, LayoutDashboard, LayoutTemplate, Link2, LogOut, ScanBarcode, Search, Settings, Tags, Users } from "lucide-react";
 import { ThemeToggle } from "@/components/ThemeToggle";
 
 type NavItem = { href: string; label: string; icon: typeof FolderKanban };
@@ -14,6 +14,7 @@ const navGroups: NavGroup[] = [
       { href: "/projects", label: "Projetos", icon: FolderKanban },
       { href: "/import", label: "Importar", icon: FileSpreadsheet },
       { href: "/products", label: "Produtos", icon: Boxes },
+      { href: "/codigo-barras", label: "Código de barra", icon: ScanBarcode },
       { href: "/dashboard", label: "Progresso", icon: LayoutDashboard }
     ]
   },
@@ -58,6 +59,7 @@ export function navGroupsForRole(role?: string): NavGroup[] {
       const items = group.items.filter((item) => {
         if (item.href === "/robo" && role === "cliente") return false;
         if (item.href === "/robo-layout" && role === "cliente") return false;
+        if (item.href === "/codigo-barras" && role === "cliente") return false;
         if (item.href === "/oportunidades" && role !== "admin") return false;
         if (item.href === "/clientes" && role !== "admin") return false;
         return true;
