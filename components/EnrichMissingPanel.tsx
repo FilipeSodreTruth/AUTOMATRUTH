@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { Loader2, Sparkles, Wand2 } from "lucide-react";
 import { Panel } from "@/components/hud";
 import { Button } from "@/components/ui";
+import { useShiftClickRange } from "@/components/useShiftClickRange";
 
 interface Proposal {
   key: string;
@@ -27,6 +28,16 @@ export function EnrichMissingPanel({ productId, bare = false, compact = false }:
   const [checked, setChecked] = useState<Record<string, boolean>>({});
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
+  const range = useShiftClickRange<string>();
+
+  function toggleChecked(key: string, value: boolean) {
+    const ids = range.resolveRangeIds(key, (proposals ?? []).map((p) => p.key));
+    setChecked((prev) => {
+      const next = { ...prev };
+      for (const id of ids) next[id] = value;
+      return next;
+    });
+  }
 
   async function analyze() {
     setLoading(true);
@@ -90,7 +101,8 @@ export function EnrichMissingPanel({ productId, bare = false, compact = false }:
           <input
             type="checkbox"
             checked={checked[p.key] ?? false}
-            onChange={(e) => setChecked((prev) => ({ ...prev, [p.key]: e.target.checked }))}
+            onClick={range.onCheckboxClick}
+            onChange={(e) => toggleChecked(p.key, e.target.checked)}
             className="h-4 w-4"
           />
           <span className="flex-1 text-sm">
