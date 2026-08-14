@@ -24,7 +24,10 @@ export async function POST(request: Request) {
     return NextResponse.json({ ok: false, error: "Quantidade invalida." }, { status: 400 });
   }
 
-  const { codes, requested } = await withdrawBarcodesForExternalUse(quantity, projectName, user);
+  const { codes, requested, failed } = await withdrawBarcodesForExternalUse(quantity, projectName, user);
 
-  return NextResponse.json({ ok: true, codes, requested, poolExhausted: codes.length < requested });
+  // 200 mesmo com failed=true: codes/requested/poolExhausted continuam validos
+  // e precisam chegar no operador - nao e estado de erro HTTP, e falha parcial
+  // que a UI precisa mostrar (ver withdrawBarcodesForExternalUse).
+  return NextResponse.json({ ok: true, codes, requested, poolExhausted: codes.length < requested, failed });
 }

@@ -82,7 +82,8 @@ describe("POST /api/products/barcode/withdraw", () => {
       ok: true,
       codes: ["7891234500001", "7891234500002"],
       requested: 2,
-      poolExhausted: false
+      poolExhausted: false,
+      failed: false
     });
     expect(barcodeUpdateMany).toHaveBeenCalledWith({
       where: { id: "code-1", status: "available" },
@@ -109,9 +110,37 @@ describe("POST /api/products/barcode/withdraw", () => {
       ok: true,
       codes: ["7891234500001"],
       requested: 3,
-      poolExhausted: true
+      poolExhausted: true,
+      failed: false
     });
     // Para assim que esgota - nao tenta o 3o item (so 2 chamadas de transacao, nao 3).
+    expect(transaction).toHaveBeenCalledTimes(2);
+  });
+
+  it("transacao estoura no meio do lote -> devolve o que ja foi retirado, failed=true, HTTP 200 (nao 500)", async () => {
+    barcodeFindFirst.mockResolvedValueOnce({ id: "code-1", code: "7891234500001" });
+    barcodeUpdateMany.mockResolvedValue({ count: 1 });
+    // 1a transacao (item 1) commita normalmente via mockImplementation padrao.
+    // 2a transacao (item 2) estoura de verdade - simula pooler/timeout.
+    transaction.mockImplementationOnce(async (
+      callback: (database: Record<string, unknown>) => Promise<unknown>
+    ) => callback({ barcodePoolCode: { findFirst: barcodeFindFirst, updateMany: barcodeUpdateMany } }));
+    transaction.mockImplementationOnce(async () => {
+      throw new Error("pooler timeout");
+    });
+
+    const response = await POST(request({ projectName: "Loja Externa", quantity: 3 }));
+    const payload = await response.json();
+
+    expect(response.status).toBe(200);
+    expect(payload).toEqual({
+      ok: true,
+      codes: ["7891234500001"],
+      requested: 3,
+      poolExhausted: true,
+      failed: true
+    });
+    // Para no estouro - nao tenta o 3o item.
     expect(transaction).toHaveBeenCalledTimes(2);
   });
 
@@ -126,7 +155,7 @@ describe("POST /api/products/barcode/withdraw", () => {
     const response = await POST(request({ projectName: "Loja Externa", quantity: 1 }));
     const payload = await response.json();
 
-    expect(payload).toEqual({ ok: true, codes: ["7891234500002"], requested: 1, poolExhausted: false });
+    expect(payload).toEqual({ ok: true, codes: ["7891234500002"], requested: 1, poolExhausted: false, failed: false });
     expect(barcodeFindFirst).toHaveBeenCalledTimes(2);
   });
 });

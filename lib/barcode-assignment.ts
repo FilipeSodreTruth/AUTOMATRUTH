@@ -81,7 +81,7 @@ export async function assignBarcodeToProduct(
   });
 }
 
-export type BarcodeWithdrawalResult = { codes: string[]; requested: number };
+export type BarcodeWithdrawalResult = { codes: string[]; requested: number; failed: boolean };
 
 // Retira uma quantidade de codigos do pool pra uso FORA do AutomaTruth -
 // mesmo compare-and-swap por codigo de assignBarcodeToProduct, mas sem
@@ -90,40 +90,61 @@ export type BarcodeWithdrawalResult = { codes: string[]; requested: number };
 // e assim que o log em /settings distingue isso de uma atribuicao a produto.
 // Para assim que o pool esgota, mesmo que nao tenha atendido a quantidade
 // inteira pedida - nunca falha tudo por causa do resto.
+//
+// Cada iteracao e um round-trip de $transaction PROPRIO (nao um transaction
+// unico pro lote inteiro) - cada codigo retirado fica commitado e permanente
+// assim que sai do loop, o pool e append-only. Se uma dessas transacoes
+// estourar (ex.: instabilidade do pooler em lote grande), NAO propaga a
+// excecao pra quem chamou: para o loop e devolve o que ja foi retirado ate
+// ali, com failed=true. Diferente de poolExhausted (retirada normal, pool so
+// acabou) - failed sinaliza uma falha tecnica no meio do caminho, pra quem
+// chama nao tratar como "deu tudo certo, so acabou o pool" nem tentar de
+// novo sem avisar que ja gastou codigos permanentemente.
 export async function withdrawBarcodesForExternalUse(
   quantity: number,
   projectName: string,
   user: { id: string; email: string }
 ): Promise<BarcodeWithdrawalResult> {
   const codes: string[] = [];
+  let failed = false;
 
   for (let i = 0; i < quantity; i++) {
-    const code = await prisma.$transaction(async (database) => {
-      for (let attempt = 0; attempt < 5; attempt++) {
-        const next = await database.barcodePoolCode.findFirst({
-          where: { status: "available" },
-          orderBy: { importedAt: "asc" }
-        });
-        if (!next) return null;
+    let code: string | null;
+    try {
+      code = await prisma.$transaction(async (database) => {
+        for (let attempt = 0; attempt < 5; attempt++) {
+          const next = await database.barcodePoolCode.findFirst({
+            where: { status: "available" },
+            orderBy: { importedAt: "asc" }
+          });
+          if (!next) return null;
 
-        const result = await database.barcodePoolCode.updateMany({
-          where: { id: next.id, status: "available" },
-          data: {
-            status: "assigned",
-            assignedAt: new Date(),
-            assignedProjectName: projectName,
-            assignedByUserId: user.id,
-            assignedByUserEmail: user.email
-          }
-        });
-        if (result.count === 1) return next.code as string;
-      }
-      return null;
-    });
+          const result = await database.barcodePoolCode.updateMany({
+            where: { id: next.id, status: "available" },
+            data: {
+              status: "assigned",
+              assignedAt: new Date(),
+              assignedProjectName: projectName,
+              assignedByUserId: user.id,
+              assignedByUserEmail: user.email
+            }
+          });
+          if (result.count === 1) return next.code as string;
+        }
+        return null;
+      });
+    } catch {
+      // Transacao estourou de verdade (nao "pool vazio") - os codigos ja em
+      // `codes` foram commitados individualmente antes disso e sao reais.
+      // Para o loop, nao tenta o resto, nao propaga - quem chama precisa do
+      // que ja foi gasto, nao de um 500 generico.
+      failed = true;
+      break;
+    }
 
     if (!code) break;
     codes.push(code);
   }
 
-  return { codes, requested: quantity };
+  return { codes, requested: quantity, failed };
 }

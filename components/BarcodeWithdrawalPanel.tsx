@@ -9,7 +9,7 @@ import { Button, Input, Textarea } from "@/components/ui";
 
 const LOW_STOCK_THRESHOLD = 50;
 
-type WithdrawResult = { codes: string[]; requested: number; poolExhausted: boolean };
+type WithdrawResult = { codes: string[]; requested: number; poolExhausted: boolean; failed: boolean };
 
 // Tela de retirada de codigo de barra pro FILIPE liberar codigo pra uso fora
 // do AutomaTruth - digita nome do projeto (texto livre) + quantidade,
@@ -42,7 +42,7 @@ export function BarcodeWithdrawalPanel({ availableCount }: { availableCount: num
       });
       const data = await response.json().catch(() => ({}));
       if (!response.ok || !data.ok) throw new Error(data.error || "Falha ao retirar códigos.");
-      setResult({ codes: data.codes, requested: data.requested, poolExhausted: data.poolExhausted });
+      setResult({ codes: data.codes, requested: data.requested, poolExhausted: data.poolExhausted, failed: Boolean(data.failed) });
       setProjectName("");
       setQuantity("");
       router.refresh();
@@ -106,6 +106,12 @@ export function BarcodeWithdrawalPanel({ availableCount }: { availableCount: num
 
       {result && (
         <div className="mt-5">
+          {result.failed && (
+            <p className="mb-2 text-sm font-semibold" style={{ color: "var(--danger)" }}>
+              A retirada falhou no meio do processo. Os {result.codes.length} código(s) abaixo já foram gastos
+              permanentemente — NÃO repita a retirada sem antes conferir com o admin.
+            </p>
+          )}
           {result.poolExhausted ? (
             <p className="mb-2 text-sm font-semibold" style={{ color: "var(--warn)" }}>
               {result.codes.length} de {result.requested} códigos liberados — pool esgotou. Avise o admin pra importar mais.
