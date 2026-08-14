@@ -9,6 +9,12 @@ export type PatchNote = {
 export const PATCH_NOTES: PatchNote[] = [
   {
     date: "2026-08-14",
+    title: "Selecionar vários produtos de uma vez com shift+clique",
+    description:
+      "Em qualquer tela com caixinha de seleção (Produtos, Precificação, revisão de concorrentes, fotos de referência, sourcing, enriquecimento de campos), agora dá pra clicar num item, segurar Shift e clicar em outro mais abaixo/acima pra marcar todo o intervalo de uma vez — igual Bling/Excel/Gmail. Na tela de Produtos e nas de Precificação, a seleção também continua marcada se você sair e voltar pra tela, enquanto a aba do navegador ficar aberta."
+  },
+  {
+    date: "2026-08-14",
     title: "Foto e mini preview das 4 imagens na lista de Produtos",
     description:
       "A moldura de foto na lista de Produtos agora mostra a foto de fundo branco assim que ela é gerada, e ao lado aparece um mini preview 2x2 das 4 fotos do anúncio (cor da borda indica o status) — dá pra ver como estão sem abrir o produto. Clicar leva pra página do produto pra aprovar/rejeitar."
