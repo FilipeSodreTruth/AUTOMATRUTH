@@ -9,10 +9,12 @@ import { SheetToolbar } from "@/components/products/SheetToolbar";
 import { ProductsWorklist } from "@/components/products/ProductsWorklist";
 import { WorklistHeader } from "@/components/products/WorklistHeader";
 import { PlanBanner } from "@/components/clientes/PlanBanner";
+import { QuotaBlockedBanner } from "@/components/products/QuotaBlockedBanner";
 import { getUsageForUser } from "@/lib/client-account-db";
 import { getCurrentProject } from "@/lib/project-context";
 import { getProductQueue, getQueueCounts } from "@/lib/product-queue";
 import { prisma } from "@/lib/prisma";
+import { getProjectTeamName, getQuotaBlockedInProject } from "@/lib/quota-blocked";
 import { getSessionUser, isAdmin, isCliente } from "@/lib/session";
 import { workflowStage } from "@/lib/workflow-stage";
 
@@ -79,10 +81,13 @@ export default async function ProductsPage({ searchParams }: { searchParams: Pro
   const { counts, firstPendingId } = await getQueueCounts(project.id);
   const stage = workflowStage(counts, { firstPendingId });
   const usage = await getUsageForUser(user);
+  const { count: quotaBlockedCount } = await getQuotaBlockedInProject(project.id);
+  const quotaTeamName = quotaBlockedCount > 0 ? await getProjectTeamName(project.ownerId) : null;
 
   return (
     <AppShell role={user.role}>
       {usage && <PlanBanner usage={usage} />}
+      <QuotaBlockedBanner count={quotaBlockedCount} teamName={quotaTeamName} />
 
       <div className="mb-6 flex items-center gap-2">
         <div>

@@ -10,6 +10,7 @@ import { Card, LinkButton } from "@/components/ui";
 import { UsersPanel } from "@/components/UsersPanel";
 import { getCurrentProject } from "@/lib/project-context";
 import { prisma } from "@/lib/prisma";
+import { getTeamsWithQuotaBlock } from "@/lib/quota-blocked";
 import { getSessionUser, isAdmin, isCliente } from "@/lib/session";
 
 export default async function SettingsPage() {
@@ -32,9 +33,11 @@ export default async function SettingsPage() {
         select: { id: true, name: true, keyEnvVar: true, active: true, _count: { select: { members: true } } },
       })
     : [];
+  const quotaBlockedTeamIds = isAdmin(user) ? await getTeamsWithQuotaBlock() : new Set<string>();
   const teams = teamRows.map((t) => ({
     id: t.id, name: t.name, keyEnvVar: t.keyEnvVar, active: t.active,
     keyPresent: Boolean((process.env[t.keyEnvVar] || "").trim()), members: t._count.members,
+    quotaBlocked: quotaBlockedTeamIds.has(t.id),
   }));
   const barcodeAvailableCount = isAdmin(user)
     ? await prisma.barcodePoolCode.count({ where: { status: "available" } })

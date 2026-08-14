@@ -9,6 +9,12 @@ export type PatchNote = {
 export const PATCH_NOTES: PatchNote[] = [
   {
     date: "2026-08-14",
+    title: "Aviso e botão pra fotos travadas por falta de crédito",
+    description:
+      "Quando o time do projeto fica sem crédito na OpenAI, a aba Produtos agora mostra um aviso com a quantidade de fotos travadas e um botão \"Tentar gerar de novo\" — sem precisar abrir produto por produto. Em Configurações, o painel de Times mostra quais times estão sem crédito agora."
+  },
+  {
+    date: "2026-08-14",
     title: "Edição de produtos em planilha liberada pra operador",
     description:
       "A aba \"Planilha\" em Produtos (editar/baixar/subir CSV em lote) era só de admin — agora qualquer operador da equipe pode usar, igual já podia editar produto por produto."

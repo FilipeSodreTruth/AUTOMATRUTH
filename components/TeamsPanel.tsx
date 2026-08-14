@@ -14,6 +14,7 @@ export type TeamRow = {
   active: boolean;
   keyPresent: boolean;
   members: number;
+  quotaBlocked: boolean;
 };
 
 // Gestao de times (apenas admin): cada time usa uma conta OpenAI propria, com a
@@ -106,6 +107,7 @@ export function TeamsPanel({ teams }: { teams: TeamRow[] }) {
               <th className="py-2">Nome</th>
               <th className="py-2">Env da chave</th>
               <th className="py-2">Chave no servidor</th>
+              <th className="py-2">Crédito OpenAI</th>
               <th className="py-2">Membros</th>
               <th className="py-2 text-right">Ações</th>
             </tr>
@@ -119,6 +121,11 @@ export function TeamsPanel({ teams }: { teams: TeamRow[] }) {
                   {t.keyPresent
                     ? <Chip tone="ok">✓ presente</Chip>
                     : <Chip tone="danger">✗ ausente</Chip>}
+                </td>
+                <td className="py-2.5">
+                  {t.quotaBlocked
+                    ? <Chip tone="danger">🔴 sem crédito</Chip>
+                    : <Chip tone="ok">✓ ok</Chip>}
                 </td>
                 <td className="py-2.5" style={{ color: "var(--muted)" }}>{t.members}</td>
                 <td className="py-2.5 text-right">
@@ -136,7 +143,7 @@ export function TeamsPanel({ teams }: { teams: TeamRow[] }) {
               </tr>
             ))}
             {!teams.length && (
-              <tr><td colSpan={5} className="py-4 text-center" style={{ color: "var(--muted)" }}>Nenhum time ainda.</td></tr>
+              <tr><td colSpan={6} className="py-4 text-center" style={{ color: "var(--muted)" }}>Nenhum time ainda.</td></tr>
             )}
           </tbody>
         </table>
