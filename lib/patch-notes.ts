@@ -8,6 +8,12 @@ export type PatchNote = {
 // CLAUDE.md na raiz do repo pra convencao de quando adicionar uma entrada).
 export const PATCH_NOTES: PatchNote[] = [
   {
+    date: "2026-08-14",
+    title: "Retirar código de barra pra uso externo",
+    description:
+      "Nova aba \"Código de barra\" permite escolher uma quantidade de códigos do banco interno e liberar pra usar em um projeto fora do AutomaTruth — informando nome do projeto e quantidade antes de retirar, com os códigos prontos pra copiar e colar em outro lugar."
+  },
+  {
     date: "2026-08-13",
     title: "Atribuir código de barras em massa",
     description:
