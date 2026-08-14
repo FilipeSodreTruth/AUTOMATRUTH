@@ -2627,6 +2627,22 @@ describe("interface de precificacao por marketplace", () => {
       defaultPrice: 80,
       thumbnail: null
     };
+    // buildPricingCardItems (lib/pricing-cards.ts) so cria um card
+    // "decidido" pra um productReviewId que TAMBEM tem entrada em
+    // manualPricingProducts (o merge itera manualPricingProducts, nao
+    // decidedResults) - sem esse stub pro produto aprovado, o card dele
+    // nunca existe no DOM, o clique no checkbox e um no-op, e a asserção
+    // final passaria por acidente (selectedIds nunca conteria
+    // "review-approved" pra comecar, entao o filtro de generationSelectedIds
+    // nunca seria de fato exercitado). Ver "Fix round 2" no relatorio.
+    const approvedProductStub = {
+      id: "review-approved",
+      sku: "SKU-APROVADO",
+      name: "Produto Aprovado",
+      cost: null,
+      defaultPrice: null,
+      thumbnail: null
+    };
     const fetchMock = vi.fn().mockResolvedValue(jsonResponse({
       ok: true,
       total: 1,
@@ -2637,7 +2653,7 @@ describe("interface de precificacao por marketplace", () => {
     await act(async () => {
       root.render(createElement(MlPricingPanel, {
         projectId: "project-1",
-        manualPricingProducts: [aguardandoProduct],
+        manualPricingProducts: [aguardandoProduct, approvedProductStub],
         decidedResults: [approvedResult],
         competitorProducts: []
       }));
