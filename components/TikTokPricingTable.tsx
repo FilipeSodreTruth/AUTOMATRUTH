@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useEffect, useMemo, useRef, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import { ImageOff, Loader2 } from "lucide-react";
 import { Button, Input } from "@/components/ui";
 import {
@@ -11,6 +11,8 @@ import {
 import { fromJsonString } from "@/lib/json";
 import { evaluateTikTokPrice, type TikTokScenario } from "@/lib/tiktok-pricing";
 import { money } from "@/lib/utils";
+import { useShiftClickRange } from "@/components/useShiftClickRange";
+import { loadSelectionIds, saveSelectionIds } from "@/lib/selection-storage";
 
 type TikTokApproval = {
   id: string;
@@ -73,20 +75,36 @@ export function TikTokPricingTable({
   contextRef.current = contextKey;
   const operationsRef = useRef(new Map<string, ActiveOperation>());
   const operationTokenRef = useRef(0);
+  const lastResetContextKeyRef = useRef<string | null>(null);
   const [editedPrices, setEditedPrices] = useState<Record<string, string>>({});
   const [editedCosts, setEditedCosts] = useState<Record<string, string>>({});
   const [approvals, setApprovals] = useState<Record<string, TikTokApproval>>(
     () => approvalsFromResults(results)
   );
+  const selectionStorageKey = `automatruth:selecao:precificacao-tiktok:${contextKey}`;
   const [selectedApprovalIds, setSelectedApprovalIds] = useState<Set<string>>(
-    () => new Set()
+    () => new Set(loadSelectionIds(selectionStorageKey))
   );
+  const range = useShiftClickRange<string>();
+
+  useEffect(() => {
+    saveSelectionIds(selectionStorageKey, [...selectedApprovalIds]);
+  }, [selectionStorageKey, selectedApprovalIds]);
   const [actions, setActions] = useState<Record<string, ApprovalAction>>({});
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [affiliatePercent, setAffiliatePercent] = useState("0");
   const affiliateBps = percentToBps(parsePercentValue(affiliatePercent));
 
   useEffect(() => {
+    const previousContextKey = lastResetContextKeyRef.current;
+    lastResetContextKeyRef.current = contextKey;
+    if (previousContextKey === null || previousContextKey === contextKey) {
+      return; // primeira montagem, ou StrictMode rodando o efeito 2x em dev
+               // sem troca real de contexto - nao reseta, a selecao ja foi
+               // corretamente inicializada (do sessionStorage ou vazia) pelo
+               // useState lazy initializer. So reseta quando o contexto
+               // REALMENTE mudou (navegou pra outro projeto/rodada).
+    }
     for (const operation of operationsRef.current.values()) {
       operation.controller.abort();
     }
@@ -244,10 +262,17 @@ export function TikTokPricingTable({
 
   function toggleSelection(approval: TikTokApproval) {
     if (approval.status !== "approved") return;
+    const checked = !selectedApprovalIds.has(approval.id);
+    const orderedApprovalIds = results
+      .map((r) => (approvals[r.id]?.status === "approved" ? approvals[r.id].id : null))
+      .filter((id): id is string => Boolean(id));
+    const ids = range.resolveRangeIds(approval.id, orderedApprovalIds);
     setSelectedApprovalIds((current) => {
       const next = new Set(current);
-      if (next.has(approval.id)) next.delete(approval.id);
-      else next.add(approval.id);
+      for (const id of ids) {
+        if (checked) next.add(id);
+        else next.delete(id);
+      }
       return next;
     });
   }
@@ -353,6 +378,7 @@ export function TikTokPricingTable({
                 onCommitCost={() => void saveCost(result.id)}
                 onApprove={() => void approve(result)}
                 onRevoke={(approval) => void revoke(result.id, approval)}
+                onCheckboxClick={range.onCheckboxClick}
                 onToggleSelection={toggleSelection}
               />
             ))}
@@ -387,6 +413,7 @@ function TikTokRow({
   onCommitCost,
   onApprove,
   onRevoke,
+  onCheckboxClick,
   onToggleSelection
 }: {
   result: TikTokPricingTableResult;
@@ -403,6 +430,7 @@ function TikTokRow({
   onCommitCost: () => void;
   onApprove: () => void;
   onRevoke: (approval: TikTokApproval) => void;
+  onCheckboxClick: (event: React.MouseEvent) => void;
   onToggleSelection: (approval: TikTokApproval) => void;
 }) {
   const presentation = useMemo(
@@ -437,6 +465,7 @@ function TikTokRow({
           aria-label={`Selecionar aprovação de ${result.productName}`}
           checked={selected}
           disabled={!selectable}
+          onClick={onCheckboxClick}
           onChange={() => approval && onToggleSelection(approval)}
         />
       </Cell>

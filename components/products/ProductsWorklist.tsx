@@ -13,6 +13,7 @@ import { BulkEnrichButton } from "@/components/BulkEnrichButton";
 import { RelookupButton } from "@/components/RelookupButton";
 import { TextEditModal } from "@/components/products/TextEditModal";
 import { useProductSelection } from "@/components/products/useProductSelection";
+import { useShiftClickRange } from "@/components/useShiftClickRange";
 import type { ErpSendChoice } from "@/components/products/useErpApiExport";
 import { useBlingExport } from "@/components/products/useBlingExport";
 import { useOlistExport } from "@/components/products/useOlistExport";
@@ -161,7 +162,8 @@ export function ProductsWorklist({
   const [shareDescOverrides, setShareDescOverrides] = useState<Record<string, boolean>>({});
   const [activeModalId, setActiveModalId] = useState<string | null>(null);
 
-  const selection = useProductSelection();
+  const selection = useProductSelection(`automatruth:selecao:produtos:${projectId}`);
+  const range = useShiftClickRange<string>();
   const bling = useBlingExport(products.map((p) => ({
     id: p.id,
     originalName: p.originalName,
@@ -563,7 +565,8 @@ export function ProductsWorklist({
                       type="checkbox"
                       aria-label={`Selecionar ${product.originalName}`}
                       checked={selectedIds.has(product.id)}
-                      onChange={() => selection.toggleSelect(product.id)}
+                      onClick={range.onCheckboxClick}
+                      onChange={(e) => selection.setMany(range.resolveRangeIds(product.id, visible.map((p) => p.id)), e.target.checked)}
                     />
                   </td>
                   <td className="px-4 py-3">

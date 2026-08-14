@@ -1,30 +1,56 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { loadSelectionIds, saveSelectionIds } from "@/lib/selection-storage";
 
 // Selecao em massa de produtos + exclusao dos selecionados.
 // Logica extraida VERBATIM de components/dashboard/DashboardProductGrid.tsx
 // (linhas 72, 89-96, 98-118, 494). Diferenca de contrato: a confirmacao NAO usa
 // window.confirm — o hook chama opts.onConfirmNeeded(count, run) e o componente
 // mostra o ConfirmDialog; ao confirmar, invoca run() para executar a exclusao.
-export function useProductSelection(): {
+// `storageKey` persiste a selecao no sessionStorage (sobrevive a navegar pra
+// um produto e voltar, e a F5, enquanto a aba ficar aberta) - passar uma
+// chave unica por projeto pra selecao de um projeto nao aparecer marcada
+// em outro.
+export function useProductSelection(storageKey: string): {
   selectedIds: Set<string>;
   toggleSelect: (id: string) => void;
+  setMany: (ids: string[], checked: boolean) => void;
   setAll: (ids: string[], checked: boolean) => void;
   clear: () => void;
   deleteSelected: (opts: { onConfirmNeeded: (count: number, run: () => void) => void }) => Promise<void>;
   deleting: boolean;
 } {
   const router = useRouter();
-  const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(
+    () => new Set(loadSelectionIds(storageKey))
+  );
   const [deleting, setDeleting] = useState(false);
+
+  useEffect(() => {
+    saveSelectionIds(storageKey, [...selectedIds]);
+  }, [storageKey, selectedIds]);
 
   function toggleSelect(id: string) {
     setSelectedIds((prev) => {
       const next = new Set(prev);
       if (next.has(id)) next.delete(id);
       else next.add(id);
+      return next;
+    });
+  }
+
+  // Aplica o MESMO estado (marcado/desmarcado) a varios ids de uma vez -
+  // usado pelo shift+clique (seleciona um intervalo inteiro num so update,
+  // em vez de um toggle por id).
+  function setMany(ids: string[], checked: boolean) {
+    setSelectedIds((prev) => {
+      const next = new Set(prev);
+      for (const id of ids) {
+        if (checked) next.add(id);
+        else next.delete(id);
+      }
       return next;
     });
   }
@@ -63,5 +89,5 @@ export function useProductSelection(): {
     });
   }
 
-  return { selectedIds, toggleSelect, setAll, clear, deleteSelected, deleting };
+  return { selectedIds, toggleSelect, setMany, setAll, clear, deleteSelected, deleting };
 }

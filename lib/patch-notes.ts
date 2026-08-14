@@ -9,6 +9,12 @@ export type PatchNote = {
 export const PATCH_NOTES: PatchNote[] = [
   {
     date: "2026-08-14",
+    title: "Selecionar vários produtos de uma vez com shift+clique",
+    description:
+      "Em qualquer tela com caixinha de seleção (Produtos, Precificação, revisão de concorrentes, fotos de referência, sourcing, enriquecimento de campos), agora dá pra clicar num item, segurar Shift e clicar em outro mais abaixo/acima pra marcar todo o intervalo de uma vez — igual Bling/Excel/Gmail. Na tela de Produtos, nas de Precificação e na revisão de concorrentes, a seleção também continua marcada se você sair e voltar pra tela, enquanto a aba do navegador ficar aberta."
+  },
+  {
+    date: "2026-08-14",
     title: "Corrigido: produto marcado \"pronto para exportar\" sem as 4 fotos",
     description:
       "Um produto podia aparecer como \"Pronto para exportar\" mesmo sem nenhuma foto gerada, ou no modo \"já tenho minhas fotos\" sem nenhuma foto realmente enviada. Agora só fica pronto de verdade depois de texto aprovado + as 4 fotos (aprovadas por IA ou próprias enviadas)."

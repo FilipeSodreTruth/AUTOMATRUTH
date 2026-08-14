@@ -2,7 +2,7 @@
 
 import { ChevronDown, ChevronRight, ImageOff, Loader2, Search, X } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import {
   BlingPricePublisher,
@@ -24,10 +24,12 @@ import { MlCategoryConfirmation } from "@/components/pricing/MlCategoryConfirmat
 import { MlCouponCalculator } from "@/components/MlCouponCalculator";
 import { MlMarketPosition } from "@/components/pricing/MlMarketPosition";
 import { Input, Button } from "@/components/ui";
+import { useShiftClickRange } from "@/components/useShiftClickRange";
 import { fromJsonString } from "@/lib/json";
 import type { MlPricingCategoryStatus } from "@/lib/ml-pricing-category";
 import { isConfirmedMlPricingCategory } from "@/lib/ml-pricing-category";
 import { toPricingDecision } from "@/lib/pricing-decision-view";
+import { loadSelectionIds, saveSelectionIds } from "@/lib/selection-storage";
 import { money } from "@/lib/utils";
 
 export type PricingWorkspaceFilter =
@@ -162,9 +164,11 @@ export function PricingWorkspace({
   const [approvals, setApprovals] = useState<Record<string, MarketplaceApproval>>(
     () => approvalsFromResults(results)
   );
+  const selectionStorageKey = `automatruth:selecao:precificacao-ml:${projectId}:${runId}`;
   const [selectedApprovalIds, setSelectedApprovalIds] = useState<Set<string>>(
-    () => new Set()
+    () => new Set(loadSelectionIds(selectionStorageKey))
   );
+  const range = useShiftClickRange<string>();
   const [simulationApprovals, setSimulationApprovals] =
     useState<Record<string, MlApprovalCandidate>>({});
   const [competitorSets, setCompetitorSets] = useState<
@@ -186,6 +190,11 @@ export function PricingWorkspace({
     controller: AbortController;
   }>());
   const approvalTokenRef = useRef(0);
+  const lastResetContextRef = useRef<string | null>(null);
+
+  useEffect(() => {
+    saveSelectionIds(selectionStorageKey, [...selectedApprovalIds]);
+  }, [selectionStorageKey, selectedApprovalIds]);
 
   const visibleResults = useMemo(
     () => filterWorkspaceResults(workspaceResults, filter, query, approvals),
@@ -193,6 +202,15 @@ export function PricingWorkspace({
   );
 
   useEffect(() => {
+    const previousContext = lastResetContextRef.current;
+    lastResetContextRef.current = approvalContext;
+    if (previousContext === null || previousContext === approvalContext) {
+      return; // primeira montagem, ou StrictMode rodando o efeito 2x em dev sem
+               // troca real de contexto - nao reseta, a selecao ja foi
+               // corretamente inicializada (do sessionStorage ou vazia) pelo
+               // useState lazy initializer. So reseta quando o contexto
+               // REALMENTE mudou (navegou pra outro projeto/rodada).
+    }
     setWorkspaceResults(results);
     for (const operation of approvalOperationsRef.current.values()) {
       operation.controller.abort();
@@ -437,11 +455,19 @@ export function PricingWorkspace({
                   emptyCompetitorSet(result)
                 }
                 selectedApprovalIds={selectedApprovalIds}
+                onCheckboxClick={range.onCheckboxClick}
                 onToggleSelection={(approval) => {
+                  const checked = !selectedApprovalIds.has(approval.id);
+                  const orderedApprovalIds = visibleResults
+                    .map((r) => approvals[r.id]?.id)
+                    .filter((id): id is string => Boolean(id));
+                  const ids = range.resolveRangeIds(approval.id, orderedApprovalIds);
                   setSelectedApprovalIds((current) => {
                     const next = new Set(current);
-                    if (next.has(approval.id)) next.delete(approval.id);
-                    else next.add(approval.id);
+                    for (const id of ids) {
+                      if (checked) next.add(id);
+                      else next.delete(id);
+                    }
                     return next;
                   });
                 }}
@@ -539,6 +565,7 @@ function WorkspaceRow({
   error,
   competitorSet,
   selectedApprovalIds,
+  onCheckboxClick,
   onToggleSelection,
   onApprove,
   onRevoke,
@@ -555,6 +582,7 @@ function WorkspaceRow({
   error: string | undefined;
   competitorSet: PricingCompetitorSetData;
   selectedApprovalIds: Set<string>;
+  onCheckboxClick: (event: React.MouseEvent) => void;
   onToggleSelection: (approval: MarketplaceApproval) => void;
   onApprove: () => void;
   onRevoke: () => void;
@@ -616,6 +644,7 @@ function WorkspaceRow({
             aria-label={`Selecionar aprovação de ${result.productName}`}
             checked={selected}
             disabled={!selectable}
+            onClick={onCheckboxClick}
             onChange={() => approval && onToggleSelection(approval)}
           />
         </Cell>

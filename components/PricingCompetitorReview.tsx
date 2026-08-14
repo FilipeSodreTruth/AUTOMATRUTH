@@ -1,10 +1,12 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Check, ExternalLink, RotateCcw, Search, X } from "lucide-react";
 import { Button } from "@/components/ui";
 import { Chip } from "@/components/hud";
 import { money } from "@/lib/utils";
+import { useShiftClickRange } from "@/components/useShiftClickRange";
+import { loadSelectionIds, saveSelectionIds } from "@/lib/selection-storage";
 
 type Competitor = {
   id: string;
@@ -32,17 +34,30 @@ export function PricingCompetitorReview({
   const defaultSelected = useMemo(() => competitors.filter((item) => item.isValidForPricing && !item.suspectReason).map((item) => item.id), [competitors]);
   const nonSuspect = useMemo(() => competitors.filter((item) => !item.suspectReason).map((item) => item.id), [competitors]);
   const pending = useMemo(() => competitors.filter((item) => item.reviewStatus === "pending").map((item) => item.id), [competitors]);
-  const [selected, setSelected] = useState<Set<string>>(() => new Set(defaultSelected));
+  const selectionStorageKey = `automatruth:selecao:concorrentes:${productResultId}`;
+  const [selected, setSelected] = useState<Set<string>>(() => {
+    const stored = loadSelectionIds(selectionStorageKey);
+    return new Set(stored.length ? stored : defaultSelected);
+  });
+  const range = useShiftClickRange<string>();
+
+  useEffect(() => {
+    saveSelectionIds(selectionStorageKey, [...selected]);
+  }, [selectionStorageKey, selected]);
   const [loading, setLoading] = useState(false);
   const [browserLoading, setBrowserLoading] = useState(false);
   const [browserError, setBrowserError] = useState<string | null>(null);
   const [open, setOpen] = useState(false);
 
   function toggle(id: string) {
+    const checked = !selected.has(id);
+    const ids = range.resolveRangeIds(id, competitors.map((item) => item.id));
     setSelected((prev) => {
       const next = new Set(prev);
-      if (next.has(id)) next.delete(id);
-      else next.add(id);
+      for (const rangeId of ids) {
+        if (checked) next.add(rangeId);
+        else next.delete(rangeId);
+      }
       return next;
     });
   }
@@ -178,7 +193,7 @@ export function PricingCompetitorReview({
                 className="grid min-h-[132px] cursor-pointer grid-cols-[22px_72px_1fr] gap-3 rounded-control border p-3 text-xs"
                 style={cardStyle}
               >
-                <input type="checkbox" checked={checked} onChange={() => toggle(competitor.id)} className="mt-6 h-4 w-4" />
+                <input type="checkbox" checked={checked} onClick={range.onCheckboxClick} onChange={() => toggle(competitor.id)} className="mt-6 h-4 w-4" />
                 <div className="flex h-[72px] w-[72px] items-center justify-center rounded border" style={{ borderColor: "var(--line)", background: "var(--panel)" }}>
                   {competitor.imageUrl ? (
                     <img src={competitor.imageUrl} alt="" className="h-full w-full object-contain" />
