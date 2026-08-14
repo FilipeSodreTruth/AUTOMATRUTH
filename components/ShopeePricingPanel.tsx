@@ -13,8 +13,13 @@ import { PricingCardGrid, PricingCardShell } from "@/components/pricing/PricingC
 import { useShiftClickRange } from "@/components/useShiftClickRange";
 import { loadSelectionIds, saveSelectionIds } from "@/lib/selection-storage";
 import { fromJsonString } from "@/lib/json";
-import { money, parseBrazilianNumber } from "@/lib/utils";
-import { buildPricingCardItems, parseBrazilianCost, type AguardandoCardProduct } from "@/lib/pricing-cards";
+import { money } from "@/lib/utils";
+import {
+  buildPricingCardItems,
+  parseBrazilianCost,
+  resolveManualPricesPayload,
+  type AguardandoCardProduct
+} from "@/lib/pricing-cards";
 import {
   approvalsFromResults,
   approvalSituation,
@@ -212,28 +217,21 @@ export function ShopeePricingPanel({
     }
   }
 
-  function buildManualPricesPayload(): Record<string, number> | null {
-    const payload: Record<string, number> = {};
-    for (const product of manualPricingProducts) {
-      const raw = manualPrices[product.id];
-      if (raw == null || raw.trim() === "") {
-        if (product.defaultPrice != null && Number.isFinite(product.defaultPrice) && product.defaultPrice > 0) {
-          payload[product.id] = product.defaultPrice;
-        }
-        continue;
-      }
-      const parsed = parseBrazilianNumber(raw);
-      if (parsed == null || parsed <= 0) {
-        setGenerationMessage(`Valor desejado inválido para "${product.name}".`);
-        return null;
-      }
-      payload[product.id] = parsed;
-    }
-    if (Object.keys(payload).length === 0) {
-      setGenerationMessage("Nenhum valor desejado válido informado.");
+  // Recebe os ids ja selecionados pra geracao: o payload nunca pode incluir
+  // produto que o operador nao marcou, nem valor que ele nao viu na tela
+  // (ver resolveManualPricesPayload).
+  function buildManualPricesPayload(ids: string[]): Record<string, number> | null {
+    const resolution = resolveManualPricesPayload({
+      selectedIds: ids,
+      products: manualPricingProducts,
+      decidedResults,
+      manualPrices
+    });
+    if (!resolution.ok) {
+      setGenerationMessage(resolution.error);
       return null;
     }
-    return payload;
+    return resolution.payload;
   }
 
   // So aguardando ou decidido-nao-aprovado entram no payload de geracao - um
@@ -268,7 +266,7 @@ export function ShopeePricingPanel({
       extraFixedFee: Number(extraFixedFee)
     };
     if (mode === "manual") {
-      const manualPricesPayload = buildManualPricesPayload();
+      const manualPricesPayload = buildManualPricesPayload(ids);
       if (!manualPricesPayload) return;
       body.mode = "manual";
       body.manualPrices = manualPricesPayload;

@@ -271,7 +271,7 @@ export async function POST(
           productName: product.originalName,
           cost,
           currentPrice: product.price,
-          error: "Sem custo valido. Defina o custo na grade acima, na tela do produto ou no Bling.",
+          error: "Sem custo valido. Defina o custo no card do produto, na tela do produto ou no Bling.",
           status: "error"
         }
       });

@@ -585,6 +585,111 @@ describe("interface de precificacao por marketplace", () => {
     expect(container.textContent).toContain("Nenhum valor desejado válido informado.");
   });
 
+  it("modo manual bloqueia card decidido selecionado em vez de usar um preco que o operador nunca viu (revisao final, achado Important #2)", async () => {
+    // O input "Valor desejado (líquido)" so existe no card AGUARDANDO. A
+    // versao antiga de buildManualPricesPayload iterava TODO
+    // manualPricingProducts - que inclui tambem os produtos ja decididos - e
+    // caia no defaultPrice deles (preco bruto da planilha, sem relacao com a
+    // decisao atual), criando uma PricingProductResult nova com um preco que
+    // nunca apareceu na tela. Agora isso e erro explicito.
+    const fetchMock = vi.fn();
+    vi.stubGlobal("fetch", fetchMock);
+    const results = [workspaceResult({ productName: "Produto ML" })];
+    await act(async () => {
+      root.render(createElement(MlPricingPanel, {
+        projectId: "project-1",
+        // Mesmo id do productReviewId da decisao: e assim que o produto
+        // decidido continua presente em manualPricingProducts.
+        manualPricingProducts: [
+          { id: "ml-parent-1", sku: "ML-1", name: "Produto ML", cost: 50, defaultPrice: 999.9, thumbnail: null }
+        ],
+        decidedResults: results,
+        competitorProducts: []
+      }));
+    });
+
+    await act(async () => {
+      Array.from(container.querySelectorAll("button"))
+        .find((button) => button.textContent?.includes("Por valor desejado"))
+        ?.click();
+    });
+    // O filtro padrao e "Aguardando" e esse produto ja esta decidido.
+    await act(async () => {
+      Array.from(container.querySelectorAll("button"))
+        .find((button) => button.textContent === "Todos")
+        ?.click();
+    });
+
+    // O card decidido nao expoe campo de valor desejado nenhum.
+    expect(container.querySelector('[aria-label="Valor desejado de Produto ML"]')).toBeNull();
+
+    await act(async () => {
+      container.querySelector<HTMLInputElement>(
+        '[aria-label="Selecionar Produto ML para gerar precificação"]'
+      )?.click();
+    });
+    await act(async () => {
+      Array.from(container.querySelectorAll("button"))
+        .find((button) => button.textContent?.includes("Gerar precificação"))
+        ?.click();
+      await flushPromises();
+    });
+
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(container.textContent).toContain("Produto ML");
+    expect(container.textContent).toContain('Valor desejado (líquido)');
+    expect(container.textContent).toContain("Por margem");
+  });
+
+  it("salva o custo do card decidido ML no productReviewId certo (revisao final, achado Important #3)", async () => {
+    // Paridade com Shopee/TikTok: o card decidido do ML nao tinha custo
+    // editavel (so texto), e saveCost ainda relia editedCosts[productId]
+    // internamente - o mesmo bug de key-space ja corrigido nos outros dois
+    // paineis. Prova: editar o custo do card decidido dispara o PUT no
+    // productReviewId (nao no id do PricingProductResult) com o valor certo.
+    const results = [workspaceResult({ productName: "Produto ML" })];
+    const fetchMock = vi.fn(() => Promise.resolve(jsonResponse({ ok: true })));
+    vi.stubGlobal("fetch", fetchMock);
+
+    await act(async () => {
+      root.render(createElement(MlPricingPanel, {
+        projectId: "project-1",
+        manualPricingProducts: manualStubFor(results),
+        decidedResults: results,
+        competitorProducts: []
+      }));
+      await flushPromises();
+    });
+    await act(async () => {
+      Array.from(container.querySelectorAll("button"))
+        .find((button) => button.textContent === "Todos")
+        ?.click();
+    });
+
+    const cost = container.querySelector(
+      'input[aria-label="Custo de Produto ML"]'
+    ) as HTMLInputElement;
+    // mlResult() traz cost 50 pre-preenchido no input do card decidido.
+    expect(cost.value).toBe("50");
+    await act(async () => {
+      changeInput(cost, "65,00");
+      // React 17+ delega onBlur via "focusout" (nao o "blur" nativo, que nao
+      // borbulha) - disparar "blur" direto nao aciona o handler sintetico.
+      cost.dispatchEvent(new Event("focusout", { bubbles: true }));
+      await flushPromises();
+    });
+
+    // workspaceResult() default tem productReviewId "ml-parent-1" e id
+    // "ml-result-1" - o PUT tem que usar o productReviewId, nunca o result.id.
+    expect(fetchMock).toHaveBeenCalledWith(
+      "/api/products/ml-parent-1/cost",
+      expect.objectContaining({
+        method: "PUT",
+        body: JSON.stringify({ cost: 65 })
+      })
+    );
+  });
+
   it("TikTok Shop: modo manual usa o preco padrao pre-preenchido pra linhas nao editadas", async () => {
     // Mesmo bug do ML corrigido aqui: a grade ja mostra o preco padrao
     // (atual/sugerido) no input, entao nao mexer na linha precisa enviar
@@ -2757,8 +2862,12 @@ describe("interface de precificacao por marketplace", () => {
     // Encargo extra R$), mesmo sem nenhum card expandido - antes esses
     // campos ficavam num componente separado (MlPricingPanel antigo).
     const RULE_DECIMAL_INPUTS = 4;
+    // Cada card decidido visivel (Fone e Mouse) tem tambem seu input de
+    // Custo, mesmo recolhido - o card decidido do ML ganhou custo editavel
+    // na revisao final (achado Important #3), igual Shopee/TikTok ja tinham.
+    const BASE_DECIMAL_INPUTS = RULE_DECIMAL_INPUTS + 2;
     expect(container.querySelectorAll('input[inputmode="decimal"]'))
-      .toHaveLength(RULE_DECIMAL_INPUTS);
+      .toHaveLength(BASE_DECIMAL_INPUTS);
 
     const headsetToggle = container.querySelector(
       'button[aria-label="Detalhes de Fone Bluetooth"]'
@@ -2769,7 +2878,7 @@ describe("interface de precificacao por marketplace", () => {
     // calculadora de cupom (modo "Preço alvo" por padrao) do Fone Bluetooth -
     // so essa linha esta expandida (+ os 4 fixos das regras da rodada).
     expect(container.querySelectorAll('input[inputmode="decimal"]'))
-      .toHaveLength(RULE_DECIMAL_INPUTS + 3);
+      .toHaveLength(BASE_DECIMAL_INPUTS + 3);
 
     const mouseToggle = container.querySelector(
       'button[aria-label="Detalhes de Mouse sem fio"]'
@@ -2778,13 +2887,13 @@ describe("interface de precificacao por marketplace", () => {
     // Diferente do painel unico de antes: as duas linhas ficam abertas
     // simultaneamente, cada uma com seu proprio simulador + calculadora de cupom.
     expect(container.querySelectorAll('input[inputmode="decimal"]'))
-      .toHaveLength(RULE_DECIMAL_INPUTS + 6);
+      .toHaveLength(BASE_DECIMAL_INPUTS + 6);
     expect(headsetToggle.getAttribute("aria-expanded")).toBe("true");
 
     await act(async () => headsetToggle.click());
     expect(headsetToggle.getAttribute("aria-expanded")).toBe("false");
     expect(container.querySelectorAll('input[inputmode="decimal"]'))
-      .toHaveLength(RULE_DECIMAL_INPUTS + 3);
+      .toHaveLength(BASE_DECIMAL_INPUTS + 3);
   });
 
   it("busca por nome e SKU e classifica aviso de categoria como alerta", async () => {

@@ -1007,7 +1007,7 @@ describe("POST /api/projects/[id]/generate-ml-prices", () => {
     expect(pricingProductResultCreate).not.toHaveBeenCalledWith(
       expect.objectContaining({
         data: expect.objectContaining({
-          error: "Sem custo valido. Defina o custo na grade acima, na tela do produto ou no Bling."
+          error: "Sem custo valido. Defina o custo no card do produto, na tela do produto ou no Bling."
         })
       })
     );
@@ -1041,7 +1041,7 @@ describe("POST /api/projects/[id]/generate-ml-prices", () => {
       expect.objectContaining({
         data: expect.objectContaining({
           productReviewId: "sem-custo-margem",
-          error: "Sem custo valido. Defina o custo na grade acima, na tela do produto ou no Bling.",
+          error: "Sem custo valido. Defina o custo no card do produto, na tela do produto ou no Bling.",
           status: "error"
         })
       })

@@ -244,7 +244,7 @@ describe("POST /api/projects/[id]/generate-shopee-prices", () => {
         productName: "Produto sem custo",
         cost: null,
         currentPrice: 80,
-        error: "Sem custo valido. Defina o custo na grade acima, na tela do produto ou no Bling.",
+        error: "Sem custo valido. Defina o custo no card do produto, na tela do produto ou no Bling.",
         status: "error"
       }
     });
@@ -553,7 +553,7 @@ describe("POST /api/projects/[id]/generate-shopee-prices", () => {
       expect.objectContaining({
         data: expect.objectContaining({
           productReviewId: "parent2",
-          error: "Sem custo valido. Defina o custo na grade acima, na tela do produto ou no Bling.",
+          error: "Sem custo valido. Defina o custo no card do produto, na tela do produto ou no Bling.",
           status: "error"
         })
       })

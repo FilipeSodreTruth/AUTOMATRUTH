@@ -29,8 +29,13 @@ import { fromJsonString } from "@/lib/json";
 import { isConfirmedMlPricingCategory } from "@/lib/ml-pricing-category";
 import { toPricingDecision } from "@/lib/pricing-decision-view";
 import { loadSelectionIds, saveSelectionIds } from "@/lib/selection-storage";
-import { money, parseBrazilianNumber } from "@/lib/utils";
-import { buildPricingCardItems, parseBrazilianCost, type AguardandoCardProduct } from "@/lib/pricing-cards";
+import { money } from "@/lib/utils";
+import {
+  buildPricingCardItems,
+  parseBrazilianCost,
+  resolveManualPricesPayload,
+  type AguardandoCardProduct
+} from "@/lib/pricing-cards";
 import {
   approvalsFromResults,
   approvalSituation,
@@ -174,12 +179,19 @@ export function MlPricingPanel({
     setCompetitorSets(Object.fromEntries(competitorProducts.map((product) => [product.productId, product.competitorSet])));
   }, [competitorProducts]);
 
-  async function saveCost(productId: string) {
-    const raw = editedCosts[productId];
+  // productId e a chave de destino do PUT (sempre productReviewId pro card
+  // decidido, id do proprio produto pro aguardando); stateKey e a chave de
+  // editedCosts/costErrors daquele card (result.id no decidido). `raw` vem de
+  // quem chama, NUNCA relido de editedCosts[productId] aqui dentro: no card
+  // decidido as duas chaves sao diferentes, e reler internamente por
+  // productId dava sempre undefined e o PUT nunca saia (mesmo achado das
+  // revisoes de Shopee/TikTok; no ML era latente ate o card decidido ganhar
+  // custo editavel - achado Important #3 da revisao final).
+  async function saveCost(productId: string, stateKey: string, raw: string | undefined) {
     if (raw === undefined) return;
     const cost = parseBrazilianCost(raw);
     if (cost == null || cost <= 0) {
-      setCostErrors((current) => ({ ...current, [productId]: "Custo inválido." }));
+      setCostErrors((current) => ({ ...current, [stateKey]: "Custo inválido." }));
       return;
     }
     try {
@@ -189,42 +201,35 @@ export function MlPricingPanel({
         body: JSON.stringify({ cost })
       });
       if (!response.ok) {
-        setCostErrors((current) => ({ ...current, [productId]: "Não foi possível salvar o custo." }));
+        setCostErrors((current) => ({ ...current, [stateKey]: "Não foi possível salvar o custo." }));
         return;
       }
       setCostErrors((current) => {
         const next = { ...current };
-        delete next[productId];
+        delete next[stateKey];
         return next;
       });
       router.refresh();
     } catch {
-      setCostErrors((current) => ({ ...current, [productId]: "Não foi possível salvar o custo." }));
+      setCostErrors((current) => ({ ...current, [stateKey]: "Não foi possível salvar o custo." }));
     }
   }
 
-  function buildManualPricesPayload(): Record<string, number> | null {
-    const payload: Record<string, number> = {};
-    for (const product of manualPricingProducts) {
-      const raw = manualPrices[product.id];
-      if (raw == null || raw.trim() === "") {
-        if (product.defaultPrice != null && Number.isFinite(product.defaultPrice) && product.defaultPrice > 0) {
-          payload[product.id] = product.defaultPrice;
-        }
-        continue;
-      }
-      const parsed = parseBrazilianNumber(raw);
-      if (parsed == null || parsed <= 0) {
-        setMessage(`Valor desejado inválido para "${product.name}".`);
-        return null;
-      }
-      payload[product.id] = parsed;
-    }
-    if (Object.keys(payload).length === 0) {
-      setMessage("Nenhum valor desejado válido informado.");
+  // Recebe os ids ja selecionados pra geracao: o payload nunca pode incluir
+  // produto que o operador nao marcou, nem valor que ele nao viu na tela
+  // (ver resolveManualPricesPayload).
+  function buildManualPricesPayload(ids: string[]): Record<string, number> | null {
+    const resolution = resolveManualPricesPayload({
+      selectedIds: ids,
+      products: manualPricingProducts,
+      decidedResults: workspaceResults,
+      manualPrices
+    });
+    if (!resolution.ok) {
+      setMessage(resolution.error);
       return null;
     }
-    return payload;
+    return resolution.payload;
   }
 
   async function pollRun(runId: string) {
@@ -280,7 +285,7 @@ export function MlPricingPanel({
       buyerFreeShipping: shippingType === "gratis"
     };
     if (mode === "manual") {
-      const manualPricesPayload = buildManualPricesPayload();
+      const manualPricesPayload = buildManualPricesPayload(ids);
       if (!manualPricesPayload) return;
       body.mode = "manual";
       body.manualPrices = manualPricesPayload;
@@ -557,7 +562,7 @@ export function MlPricingPanel({
               editedCost={editedCosts[item.product.id]}
               costError={costErrors[item.product.id]}
               onEditCost={(value) => setEditedCosts((current) => ({ ...current, [item.product.id]: value }))}
-              onCommitCost={() => void saveCost(item.product.id)}
+              onCommitCost={() => void saveCost(item.product.id, item.product.id, editedCosts[item.product.id])}
               showDesiredPrice={mode === "manual"}
               desiredPrice={manualPrices[item.product.id] ?? (item.product.defaultPrice != null ? String(item.product.defaultPrice) : "")}
               onDesiredPriceChange={(value) => setManualPrices((current) => ({ ...current, [item.product.id]: value }))}
@@ -571,6 +576,14 @@ export function MlPricingPanel({
               action={approvalActions[item.result.id]}
               error={approvalErrors[item.result.id]}
               competitorSet={competitorSets[item.result.productReviewId ?? ""] ?? emptyCompetitorSetFor(item.result)}
+              editedCost={editedCosts[item.result.id]}
+              costError={costErrors[item.result.id]}
+              onEditCost={(value) => setEditedCosts((current) => ({ ...current, [item.result.id]: value }))}
+              onCommitCost={() => void saveCost(
+                item.result.productReviewId ?? item.result.id,
+                item.result.id,
+                editedCosts[item.result.id]
+              )}
               checked={Boolean(item.result.productReviewId && selectedIds.has(item.result.productReviewId))}
               onCheckboxClick={range.onCheckboxClick}
               onToggle={(checked) => item.result.productReviewId && toggleSelection(item.result.productReviewId, { checked })}
@@ -705,7 +718,8 @@ function AguardandoMlCard({
 
 function DecidedMlCard({
   result, approval, candidate, action, error, competitorSet, checked, onCheckboxClick, onToggle,
-  onApprove, onRevoke, onResultUpdated, onCompetitorSetChange, onApprovalCandidate, onReviewCompetitors
+  onApprove, onRevoke, onResultUpdated, onCompetitorSetChange, onApprovalCandidate, onReviewCompetitors,
+  editedCost, costError, onEditCost, onCommitCost
 }: {
   result: PricingWorkspaceResult;
   approval: MarketplaceApproval | undefined;
@@ -713,6 +727,10 @@ function DecidedMlCard({
   action: ApprovalAction | undefined;
   error: string | undefined;
   competitorSet: PricingCompetitorSetData;
+  editedCost: string | undefined;
+  costError: string | undefined;
+  onEditCost: (value: string) => void;
+  onCommitCost: () => void;
   checked: boolean;
   onCheckboxClick: (event: React.MouseEvent) => void;
   onToggle: (checked: boolean) => void;
@@ -758,9 +776,21 @@ function DecidedMlCard({
       title={result.productName}
       subtitle={`${result.sku ? `SKU ${result.sku}` : "Sem SKU"}${result.variationCount > 0 ? ` · ${result.variationCount === 1 ? "1 variação" : `${result.variationCount} variações`}` : ""}`}
     >
-      <div className="grid grid-cols-2 gap-x-4 gap-y-2 text-sm sm:grid-cols-4">
+      {/* Custo editavel tambem no card decidido, igual Shopee/TikTok: pra
+          ajustar o custo antes de regerar o preco o operador edita aqui
+          mesmo, sem sair pra tela do produto (achado Important #3 da
+          revisao final - paridade entre os 3 paineis). */}
+      <div className="flex flex-wrap items-end gap-3">
+        <label className="text-xs font-medium" style={{ color: "var(--muted)" }}>
+          Custo
+          <Input className="mt-1 h-9 w-28 tabular-nums" aria-label={`Custo de ${result.productName}`} inputMode="decimal"
+            value={editedCost ?? (result.cost == null ? "" : String(result.cost))}
+            onChange={(event) => onEditCost(event.target.value)} onBlur={onCommitCost} disabled={Boolean(action)} />
+          {costError && <p className="mt-1 text-xs text-[color:var(--danger)]" role="alert">{costError}</p>}
+        </label>
+      </div>
+      <div className="mt-3 grid grid-cols-2 gap-x-4 gap-y-2 text-sm sm:grid-cols-4">
         <Field label="Anúncio">{listing.label} · frete {result.buyerFreeShipping ? "grátis" : "pago pelo comprador"}</Field>
-        <Field label="Custo">{money(result.cost)}</Field>
         <Field label="Preço recomendado">{money(result.suggestedPrice)}</Field>
         <Field label="Taxas">{taxas != null ? money(taxas) : "—"}</Field>
         <Field label="Você recebe">{decision.netReceivable != null ? money(decision.netReceivable) : "—"}</Field>

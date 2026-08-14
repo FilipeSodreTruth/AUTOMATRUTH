@@ -183,7 +183,10 @@ describe("POST /api/projects/[id]/generate-ml-prices com engine real", () => {
 
   it("persiste o id da selecao curada devolvido pelo engine real no snapshot da rodada", async () => {
     await POST(
-      new Request("http://localhost/api/projects/proj1/generate-ml-prices", { method: "POST", body: "{}" }),
+      new Request("http://localhost/api/projects/proj1/generate-ml-prices", {
+        method: "POST",
+        body: JSON.stringify({ productReviewIds: ["pr1"] })
+      }),
       { params: Promise.resolve({ id: "proj1" }) }
     );
     await waitForRunCompletion();
