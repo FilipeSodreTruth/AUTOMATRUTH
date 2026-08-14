@@ -9,12 +9,14 @@ const {
   productReviewFindMany,
   productReviewGroupBy,
   marketplaceConfigFindUnique,
+  pricingProductResultFindMany,
   routerRefresh
 } = vi.hoisted(() => ({
   pricingRunFindFirst: vi.fn(),
   productReviewFindMany: vi.fn(),
   productReviewGroupBy: vi.fn(),
   marketplaceConfigFindUnique: vi.fn(),
+  pricingProductResultFindMany: vi.fn(),
   routerRefresh: vi.fn()
 }));
 
@@ -36,7 +38,8 @@ vi.mock("@/lib/prisma", () => ({
       findMany: productReviewFindMany,
       groupBy: productReviewGroupBy
     },
-    projectMarketplaceConfig: { findUnique: marketplaceConfigFindUnique }
+    projectMarketplaceConfig: { findUnique: marketplaceConfigFindUnique },
+    pricingProductResult: { findMany: pricingProductResultFindMany }
   }
 }));
 
@@ -307,6 +310,8 @@ describe("interface de precificacao por marketplace", () => {
     marketplaceConfigFindUnique.mockResolvedValue({
       sellerType: "cnpj"
     });
+    pricingProductResultFindMany.mockReset();
+    pricingProductResultFindMany.mockResolvedValue([]);
     routerRefresh.mockReset();
   });
 

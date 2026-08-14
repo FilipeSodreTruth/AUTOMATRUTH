@@ -15,11 +15,13 @@ vi.mock("next/navigation", () => ({
 const {
   pricingRunFindFirst,
   productReviewFindMany,
-  productReviewGroupBy
+  productReviewGroupBy,
+  pricingProductResultFindMany
 } = vi.hoisted(() => ({
   pricingRunFindFirst: vi.fn(),
   productReviewFindMany: vi.fn(),
-  productReviewGroupBy: vi.fn()
+  productReviewGroupBy: vi.fn(),
+  pricingProductResultFindMany: vi.fn()
 }));
 
 vi.mock("@/lib/prisma", () => ({
@@ -28,7 +30,8 @@ vi.mock("@/lib/prisma", () => ({
     productReview: {
       findMany: productReviewFindMany,
       groupBy: productReviewGroupBy
-    }
+    },
+    pricingProductResult: { findMany: pricingProductResultFindMany }
   }
 }));
 
@@ -56,6 +59,12 @@ beforeEach(() => {
   pricingRunFindFirst.mockResolvedValue(null);
   productReviewFindMany.mockResolvedValue([]);
   productReviewGroupBy.mockResolvedValue([]);
+  // .mockClear() e essencial aqui (diferente dos outros mocks acima, que so
+  // usam toHaveBeenCalledWith): o teste "nao consulta pricingProductResult
+  // quando nao ha produto elegivel" usa .not.toHaveBeenCalled(), que falha
+  // se uma chamada de um teste anterior no mesmo arquivo ficar no historico.
+  pricingProductResultFindMany.mockClear();
+  pricingProductResultFindMany.mockResolvedValue([]);
 });
 
 describe("fila de concorrentes da pagina de precificacao", () => {
@@ -238,6 +247,41 @@ describe("fila de concorrentes da pagina de precificacao", () => {
 
     expect(summary.competitorSet.capturedAverage).toBe(125);
     expect(summary.competitorSet.hasSuccessfulRefresh).toBe(true);
+  });
+
+  it("busca a ultima decisao por produto com distinct, restrita ao projeto e marketplace atuais", async () => {
+    // 1a chamada de productReviewFindMany e a de competitorProducts, 2a e a
+    // de pricingProducts (fonte de eligibleProductIds) - ver ordem no
+    // proprio page.tsx.
+    productReviewFindMany
+      .mockResolvedValueOnce([])
+      .mockResolvedValueOnce([{
+        id: "review-1",
+        sku: "SKU-1",
+        originalName: "Produto",
+        price: 79.9,
+        rawSpreadsheetData: JSON.stringify({ Custo: 42.5 }),
+        ownImages: null
+      }]);
+
+    await PricingPage({ searchParams: Promise.resolve({}) });
+
+    expect(pricingProductResultFindMany).toHaveBeenCalledWith(expect.objectContaining({
+      where: expect.objectContaining({
+        productReviewId: { in: ["review-1"] },
+        pricingRun: { projectId: "project-1", marketplace: "mercado_livre" }
+      }),
+      orderBy: { createdAt: "desc" },
+      distinct: ["productReviewId"]
+    }));
+  });
+
+  it("nao consulta pricingProductResult quando nao ha produto elegivel", async () => {
+    productReviewFindMany.mockResolvedValueOnce([]);
+
+    await PricingPage({ searchParams: Promise.resolve({}) });
+
+    expect(pricingProductResultFindMany).not.toHaveBeenCalled();
   });
 });
 
