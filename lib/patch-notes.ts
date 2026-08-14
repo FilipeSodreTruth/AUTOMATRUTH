@@ -9,6 +9,12 @@ export type PatchNote = {
 export const PATCH_NOTES: PatchNote[] = [
   {
     date: "2026-08-14",
+    title: "Preenchimento em massa de código de barras ignora produto pai",
+    description:
+      "O botão \"Atribuir código (N sem GTIN)\" agora só conta e preenche produtos simples e variações — o produto principal (pai), que não é vendido diretamente, não recebe mais código de barra nesse preenchimento em massa."
+  },
+  {
+    date: "2026-08-14",
     title: "Retirar código de barra pra uso externo",
     description:
       "Nova aba \"Código de barra\" permite escolher uma quantidade de códigos do banco interno e liberar pra usar em um projeto fora do AutomaTruth — informando nome do projeto e quantidade antes de retirar, com os códigos prontos pra copiar e colar em outro lugar."

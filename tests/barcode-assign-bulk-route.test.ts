@@ -104,10 +104,30 @@ describe("POST /api/products/barcode/assign-bulk", () => {
     expect(response.status).toBe(200);
     expect(payload).toEqual({ ok: true, assigned: 2, total: 2, poolExhausted: false });
     expect(productReviewFindMany).toHaveBeenCalledWith({
-      where: { projectId: "project-1", gtin: null },
+      where: {
+        projectId: "project-1",
+        gtin: null,
+        OR: [{ relationType: null }, { relationType: { not: "parent" } }]
+      },
       select: { id: true, sku: true, projectId: true, rawSpreadsheetData: true },
       orderBy: { createdAt: "asc" }
     });
+  });
+
+  it("produto pai fica de fora da query mesmo sem gtin - filtro e feito no banco", async () => {
+    // O mock nao interpreta o `where` de verdade (isso e responsabilidade do
+    // Postgres) - este teste so confirma que a query pede a exclusao certa.
+    productReviewFindMany.mockResolvedValue([
+      { id: "p1", sku: "SKU-1", projectId: "project-1", rawSpreadsheetData: null }
+    ]);
+    barcodeFindFirst.mockResolvedValueOnce({ id: "code-1", code: "7891234500001" });
+    barcodeUpdateMany.mockResolvedValue({ count: 1 });
+    productReviewUpdateMany.mockResolvedValue({ count: 1 });
+
+    await POST();
+
+    const whereArg = productReviewFindMany.mock.calls[0][0].where;
+    expect(whereArg.OR).toEqual([{ relationType: null }, { relationType: { not: "parent" } }]);
   });
 
   it("pool esgota no meio do lote -> atribui o quanto der, para e avisa", async () => {

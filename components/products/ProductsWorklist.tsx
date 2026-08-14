@@ -168,7 +168,9 @@ export function ProductsWorklist({
   const [bulkGtinRunning, setBulkGtinRunning] = useState(false);
   const [bulkGtinResult, setBulkGtinResult] = useState<{ assigned: number; total: number; poolExhausted: boolean } | null>(null);
   const [bulkGtinError, setBulkGtinError] = useState<string | null>(null);
-  const missingGtinCount = products.filter((p) => !p.gtin).length;
+  // So conta produto simples/variacao - produto pai fica de fora do
+  // preenchimento em massa (mesmo criterio da rota assign-bulk).
+  const missingGtinCount = products.filter((p) => !p.gtin && p.relationType !== "parent").length;
 
   async function runBulkGtinAssign() {
     setBulkGtinConfirmOpen(false);
