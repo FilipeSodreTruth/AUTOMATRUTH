@@ -25,10 +25,13 @@ type ProjectGroup = {
   rows: BarcodeAssignedRow[];
 };
 
-function groupByProject(rows: BarcodeAssignedRow[]): ProjectGroup[] {
+export function groupByProject(rows: BarcodeAssignedRow[]): ProjectGroup[] {
   const map = new Map<string, ProjectGroup>();
   for (const row of rows) {
-    const key = row.projectId ?? "sem-projeto";
+    // Retirada externa (sem projectId): agrupa pelo nome digitado no form,
+    // senao toda retirada externa cairia junta em "sem-projeto" e esconderia
+    // qual projeto externo foi cada uma.
+    const key = row.projectId ?? row.projectName ?? "sem-projeto";
     if (!map.has(key)) {
       map.set(key, { projectId: row.projectId, projectName: row.projectName || "(sem projeto)", rows: [] });
     }
