@@ -89,3 +89,7 @@ it("canManageCollaborators: dono pode gerenciar o proprio projeto", () => {
 it("canManageCollaborators: colaborador comum NAO pode gerenciar (so dono/admin)", () => {
   expect(canManageCollaborators(user(), { ownerId: "u2" })).toBe(false);
 });
+
+it("canManageCollaborators: cliente dono do proprio projeto NAO pode gerenciar colaboradores", () => {
+  expect(canManageCollaborators(user({ role: "cliente", id: "u1" }), { ownerId: "u1" })).toBe(false);
+});

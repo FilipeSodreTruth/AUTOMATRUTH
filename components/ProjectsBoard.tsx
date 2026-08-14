@@ -31,13 +31,15 @@ export function ProjectsBoard({
   trash,
   currentProjectId,
   showOwner,
-  viewerIsAdmin
+  viewerIsAdmin,
+  viewerIsCliente
 }: {
   cards: ProjectCard[];
   trash: ProjectCard[];
   currentProjectId: string;
   showOwner: boolean;
   viewerIsAdmin: boolean;
+  viewerIsCliente: boolean;
 }) {
   const router = useRouter();
   const [name, setName] = useState("");
@@ -256,7 +258,7 @@ export function ProjectsBoard({
               <Button variant="ghost" className="px-3" onClick={() => setConnCard(card)} title={`Configurar o ${card.erp === "olist" ? "Olist" : "Bling"} deste projeto`}>
                 <Plug size={15} /> {card.erp === "olist" ? "Olist" : "Bling"}
               </Button>
-              {(card.isOwner || viewerIsAdmin) && (
+              {(card.isOwner || viewerIsAdmin) && !viewerIsCliente && (
                 <Button variant="ghost" className="px-3" onClick={() => setShareCard(card)} title="Gerenciar quem tem acesso a este projeto">
                   <Share2 size={15} /> Compartilhar
                 </Button>

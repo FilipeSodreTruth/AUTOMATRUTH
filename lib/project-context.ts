@@ -1,7 +1,7 @@
 import { Project } from "@prisma/client";
 import { cookies } from "next/headers";
 import { prisma } from "@/lib/prisma";
-import { SessionUser, isAdmin } from "@/lib/session";
+import { SessionUser, isAdmin, isCliente } from "@/lib/session";
 
 export const PROJECT_COOKIE = "automatruth_project";
 
@@ -31,7 +31,7 @@ export async function ensureProjectAccess(
 // nunca um colaborador comum (colaborador tem acesso igual ao dono pra USAR
 // o projeto, mas nao pra gerenciar quem mais entra).
 export function canManageCollaborators(user: SessionUser, project: Pick<Project, "ownerId">): boolean {
-  return isAdmin(user) || project.ownerId === user.id;
+  return isAdmin(user) || (!isCliente(user) && project.ownerId === user.id);
 }
 
 // Projeto selecionado (cookie), validando que o usuario pode acessa-lo.

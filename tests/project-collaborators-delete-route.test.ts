@@ -3,10 +3,12 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 vi.mock("@/lib/session", () => ({
   getSessionUser: vi.fn(),
   // canManageCollaborators (lib/project-context.ts, ja mesclado na Task 2)
-  // tambem importa isAdmin de "@/lib/session" - sem isso aqui, o mock do
-  // modulo inteiro deixa isAdmin undefined e qualquer chamada real a
-  // canManageCollaborators quebra. Mantem o mesmo comportamento do real.
-  isAdmin: (user: { role?: string } | null) => user?.role === "admin"
+  // tambem importa isAdmin/isCliente de "@/lib/session" - sem isso aqui, o
+  // mock do modulo inteiro deixa isAdmin/isCliente undefined e qualquer
+  // chamada real a canManageCollaborators quebra. Mantem o mesmo
+  // comportamento do real.
+  isAdmin: (user: { role?: string } | null) => user?.role === "admin",
+  isCliente: (user: { role?: string } | null) => user?.role === "cliente"
 }));
 
 const { projectFindUnique, collaboratorDeleteMany } = vi.hoisted(() => ({

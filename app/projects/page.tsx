@@ -84,6 +84,7 @@ export default async function ProjectsPage() {
         currentProjectId={currentProjectId}
         showOwner={!isCliente(user)}
         viewerIsAdmin={isAdmin(user)}
+        viewerIsCliente={isCliente(user)}
       />
     </AppShell>
   );
