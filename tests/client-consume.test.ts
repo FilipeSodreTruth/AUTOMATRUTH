@@ -69,13 +69,12 @@ describe("maybeConsumeCredit", () => {
     expect(create).toHaveBeenCalledTimes(1);
   });
 
-  it("copy aprovada antes, 4 fotos extras aprovadas depois: consome", async () => {
+  it("copy aprovada antes, 4 fotos extras aprovadas depois: NAO consome (precisa dos 4 slots principais)", async () => {
     findUnique.mockResolvedValue(produto({
-      images: ["extra-1", "extra-2", "extra-3", "extra-4"].map((s) => foto(s)),
+      images: ["5-referencia-1", "5-referencia-2", "6-referencia-1", "6-referencia-2"].map((s) => foto(s)),
     }));
-    create.mockResolvedValue({ id: "c4" });
-    expect(await maybeConsumeCredit("p1", "c@x.com")).toEqual({ consumed: true });
-    expect(create).toHaveBeenCalledTimes(1);
+    expect(await maybeConsumeCredit("p1", "c@x.com")).toEqual({ consumed: false });
+    expect(create).not.toHaveBeenCalled();
   });
 
   it("ja consumido (P2002): retorna consumed false sem lancar", async () => {

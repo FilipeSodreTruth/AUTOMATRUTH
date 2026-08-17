@@ -26,10 +26,10 @@ const APROVADO = {
   updatedAt: t("2026-07-01T11:00:00Z")
 };
 const QUATRO_FOTOS = [
-  { status: "approved", updatedAt: t("2026-07-01T11:30:00Z") },
-  { status: "approved", updatedAt: t("2026-07-01T11:30:00Z") },
-  { status: "approved", updatedAt: t("2026-07-01T11:30:00Z") },
-  { status: "approved", updatedAt: t("2026-07-01T11:30:00Z") }
+  { slot: "1-fundo-branco", status: "approved", updatedAt: t("2026-07-01T11:30:00Z") },
+  { slot: "2-especificacoes", status: "approved", updatedAt: t("2026-07-01T11:30:00Z") },
+  { slot: "3-avaliacoes", status: "approved", updatedAt: t("2026-07-01T11:30:00Z") },
+  { slot: "4-ambientada", status: "approved", updatedAt: t("2026-07-01T11:30:00Z") }
 ];
 
 describe("finalizeProduct", () => {
@@ -53,7 +53,7 @@ describe("finalizeProduct", () => {
   });
 
   it("fotos rejeitadas nao contam", () => {
-    const mix = [...QUATRO_FOTOS.slice(0, 3), { status: "rejected", updatedAt: t("2026-07-01T11:30:00Z") }];
+    const mix = [...QUATRO_FOTOS.slice(0, 3), { slot: "4-ambientada", status: "rejected", updatedAt: t("2026-07-01T11:30:00Z") }];
     expect(finalizeProduct(prod({ aiGenerations: [APROVADO], images: mix }))).toBeNull();
   });
 
@@ -70,6 +70,19 @@ describe("finalizeProduct", () => {
     expect(f!.creditedEmail).toBe(SEM_DONO);
     // sem approvedAt -> usa updatedAt da geracao como base do texto
     expect(f).not.toBeNull();
+  });
+
+  it("NAO finaliza contando slots extras (5/6) no lugar dos 4 principais", () => {
+    const tresPrincipaisMaisDoisExtras = [
+      { slot: "1-fundo-branco", status: "approved", updatedAt: t("2026-07-01T11:30:00Z") },
+      { slot: "2-especificacoes", status: "approved", updatedAt: t("2026-07-01T11:30:00Z") },
+      { slot: "3-avaliacoes", status: "approved", updatedAt: t("2026-07-01T11:30:00Z") },
+      { slot: "5-referencia-1", status: "approved", updatedAt: t("2026-07-01T11:30:00Z") },
+      { slot: "6-referencia-2", status: "approved", updatedAt: t("2026-07-01T11:30:00Z") }
+    ];
+    expect(
+      finalizeProduct(prod({ aiGenerations: [APROVADO], images: tresPrincipaisMaisDoisExtras }))
+    ).toBeNull();
   });
 });
 

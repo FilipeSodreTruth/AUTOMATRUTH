@@ -9,6 +9,7 @@
 // Funcao PURA (sem Prisma/React) para o page e os testes usarem a mesma regra.
 
 import { fromJsonString } from "@/lib/json";
+import { ALL_SLOTS } from "@/lib/image-roles";
 
 export const SEM_DONO = "(sem dono)";
 export const SLOTS_NECESSARIOS = 4;
@@ -29,7 +30,7 @@ export type ReportProduct = {
     createdAt: Date; // quando a descricao foi GERADA (inicio do trabalho no produto)
     updatedAt: Date;
   }>;
-  images: Array<{ status: string; updatedAt: Date }>;
+  images: Array<{ slot: string; status: string; updatedAt: Date }>;
 };
 
 export type FinalizedProduct = {
@@ -73,7 +74,9 @@ export function finalizeProduct(p: ReportProduct): FinalizedProduct | null {
   );
   if (!approvedGen) return null;
 
-  const approvedImages = p.images.filter((i) => i.status === "approved");
+  const approvedImages = p.images.filter(
+    (i) => i.status === "approved" && (ALL_SLOTS as readonly string[]).includes(i.slot)
+  );
   const temFotos = approvedImages.length >= SLOTS_NECESSARIOS || ownImageCount(p.ownImages) >= SLOTS_NECESSARIOS;
   if (!temFotos) return null;
 

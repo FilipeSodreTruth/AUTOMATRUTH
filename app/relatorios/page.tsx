@@ -90,7 +90,7 @@ export default async function RelatoriosPage({
           orderBy: { createdAt: "desc" },
           select: { status: true, titleSeo: true, descriptionHtml: true, approvedByEmail: true, approvedAt: true, createdAt: true, updatedAt: true }
         },
-        images: { select: { status: true, updatedAt: true } }
+        images: { select: { slot: true, status: true, updatedAt: true } }
       }
     }),
     prisma.user.findMany({ select: { email: true, name: true } })
