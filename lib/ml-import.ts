@@ -17,6 +17,7 @@ export function productDataFromPayload(payload: ImportPayload): Prisma.ProductRe
     gtin: nullableString(sheet.GTIN ?? sheet.gtin),
     brand: nullableString(sheet.Marca ?? sheet.brand),
     price: parseBrazilianNumber(sheet.Preco ?? sheet["Preço"] ?? sheet.price),
+    cost: parseBrazilianNumber(sheet.Custo ?? sheet.custo),
     stock: parseInteger(sheet.Estoque ?? sheet.stock),
     ncm: nullableString(sheet.NCM ?? sheet.ncm),
     productType: nullableString(sheet.ProductType ?? sheet.TipoProduto),
