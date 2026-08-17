@@ -151,7 +151,7 @@ export const IMAGE_SET = [
     withGraphics: true,
     objective: [
       "Imagem de especificacoes e beneficios, layout de DUAS colunas (conteudo a esquerda, produto a direita). Produto ocupando ~45% do quadro, foto limpa e nitida.",
-      "Angulo 3/4 lateral ou um leve giro/detalhe do produto (DIFERENTE do angulo da foto principal de fundo branco deste mesmo conjunto) - nunca repita o mesmo enquadramento das outras imagens. Mesmo mudando o angulo, o produto tem que ficar IDENTICO ao das outras imagens deste conjunto: mesma cor, opacidade/transparencia, formato, proporcao e material - nunca um produto com aparencia diferente.",
+      "Gire a camera em torno do produto ~90 graus em relacao a foto principal (fundo branco) deste mesmo conjunto: mostre o LADO/LATERAL do produto, NAO o mesmo angulo frontal - proibido repetir o enquadramento da foto principal. E o MESMO objeto fisico fotografado de outro lado (nao um produto diferente): cor, opacidade/transparencia, formato, proporcao e material continuam os mesmos, so muda o ponto de vista da camera.",
       COPY_HINT_SPECS,
     ].join("\n"),
   },
@@ -161,7 +161,7 @@ export const IMAGE_SET = [
     withGraphics: true,
     objective: [
       "Imagem de prova social com cards de avaliacao empilhados a esquerda e o produto em destaque a direita (~45% do quadro).",
-      "Angulo diferente das outras imagens deste conjunto (ex.: outro lado do produto, leve giro ou aproximacao) - nunca repita o mesmo enquadramento da foto principal nem da imagem de especificacoes. Mesmo mudando o angulo, o produto tem que ficar IDENTICO ao das outras imagens deste conjunto: mesma cor, opacidade/transparencia, formato, proporcao e material - nunca um produto com aparencia diferente.",
+      "Gire a camera pro lado OPOSTO ao da imagem de especificacoes deste mesmo conjunto (~180 graus de diferenca entre as duas) ou mostre o produto visto de tras - proibido repetir o angulo da foto principal ou da imagem de especificacoes. E o MESMO objeto fisico fotografado de outro lado (nao um produto diferente): cor, opacidade/transparencia, formato, proporcao e material continuam os mesmos, so muda o ponto de vista da camera.",
       COPY_HINT_REVIEWS,
     ].join("\n"),
   },
@@ -171,7 +171,7 @@ export const IMAGE_SET = [
     objective: [
       "Foto ambientada fotorrealista do produto EM USO num ambiente real coerente (sem aparencia de montagem): mostre o produto sendo de fato USADO/em funcionamento na cena (ligado, instalado, manuseado, com o conteudo em uso), nao apenas parado decorando.",
       "O produto e o protagonista da cena de uso, ocupando 45% a 70% do quadro, em ESCALA REAL e proporcional aos objetos proximos (use objeto de referencia de escala quando ajudar: copo, celular, mao em contexto funcional - sem rosto). Nunca gigante, nunca minusculo, nao deformar.",
-      "Angulo LIVRE, o que fizer mais sentido pra cena de uso (pode ser lateral, ligeiramente de cima, um leve giro, aproximacao no detalhe em uso) - o unico requisito e nao repetir o mesmo angulo/enquadramento das outras imagens deste conjunto (principalmente da foto de fundo branco). Mesmo mudando o angulo, o produto tem que ficar IDENTICO ao das outras imagens deste conjunto: mesma cor, opacidade/transparencia, formato, proporcao e material - nunca um produto com aparencia diferente. Lente 50mm, luz natural (janela lateral/luz do dia) ou estudio suave coerente, sombras realistas, fundo com desfoque suave (bokeh leve) que situa o uso.",
+      "Camera de CIMA (top-down leve, ~30-45 graus olhando pra baixo) OU bem PROXIMA em detalhe de uso - proibido repetir o angulo 3/4 frontal da foto principal deste mesmo conjunto. E o MESMO objeto fisico fotografado de outro lado/altura (nao um produto diferente): cor, opacidade/transparencia, formato, proporcao e material continuam os mesmos, so muda o ponto de vista da camera. Lente 50mm, luz natural (janela lateral/luz do dia) ou estudio suave coerente, sombras realistas, fundo com desfoque suave (bokeh leve) que situa o uso.",
       "Ambiente complementar a cor do produto (ex.: produto branco -> NAO usar fundo branco). Elementos de apoio discretos e fora de foco que reforcam o contexto de uso, sem disputar atencao, sem logos de outras marcas, sem rostos.",
       "SEM texto. Manter embalagem, rotulo, cor, textura, formato e proporcao 100% fieis a foto original.",
     ].join(" "),
