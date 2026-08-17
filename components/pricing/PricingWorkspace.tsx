@@ -207,7 +207,7 @@ export function PricingWorkspace({
     if (previousContext === null || previousContext === approvalContext) {
       return; // primeira montagem, ou StrictMode rodando o efeito 2x em dev sem
                // troca real de contexto - nao reseta, a selecao ja foi
-               // corretamente inicializada (do sessionStorage ou vazia) pelo
+               // corretamente inicializada (da memoria ou vazia) pelo
                // useState lazy initializer. So reseta quando o contexto
                // REALMENTE mudou (navegou pra outro projeto/rodada).
     }

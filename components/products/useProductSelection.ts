@@ -9,10 +9,9 @@ import { loadSelectionIds, saveSelectionIds } from "@/lib/selection-storage";
 // (linhas 72, 89-96, 98-118, 494). Diferenca de contrato: a confirmacao NAO usa
 // window.confirm — o hook chama opts.onConfirmNeeded(count, run) e o componente
 // mostra o ConfirmDialog; ao confirmar, invoca run() para executar a exclusao.
-// `storageKey` persiste a selecao no sessionStorage (sobrevive a navegar pra
-// um produto e voltar, e a F5, enquanto a aba ficar aberta) - passar uma
-// chave unica por projeto pra selecao de um projeto nao aparecer marcada
-// em outro.
+// `storageKey` persiste a selecao em memoria (sobrevive a navegar pra um
+// produto e voltar, mas ZERA num F5) - passar uma chave unica por projeto
+// pra selecao de um projeto nao aparecer marcada em outro.
 export function useProductSelection(storageKey: string): {
   selectedIds: Set<string>;
   toggleSelect: (id: string) => void;
