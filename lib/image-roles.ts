@@ -3,6 +3,12 @@ export type ImageRole = "photographic" | "text";
 // Ordem canonica dos 4 slots (mesma do robo / codex-image-lib).
 export const ALL_SLOTS = ["1-fundo-branco", "2-especificacoes", "3-avaliacoes", "4-ambientada"] as const;
 
+// Slots EXTRAS opcionais (5/6): nascem de uma imagem de referencia de estilo
+// subida pelo operador (POST /api/products/[id]/style-reference-images) -
+// nunca gerados automaticamente pra todo produto. Por isso ficam FORA de
+// ALL_SLOTS/TEXT_SLOTS, que disparam a geracao universal do worker.
+export const REFERENCE_SLOTS = ["5-referencia-1", "6-referencia-2"] as const;
+
 export const IMAGE_ROLES: Record<string, ImageRole> = {
   "1-fundo-branco": "photographic",
   "4-ambientada": "photographic",

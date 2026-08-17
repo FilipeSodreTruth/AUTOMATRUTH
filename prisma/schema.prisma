@@ -345,12 +345,13 @@ model ProductReview {
 model ProductImage {
   id              String        @id @default(cuid())
   productReviewId String
-  slot            String        // 1-fundo-branco | 2-especificacoes | 3-avaliacoes | 4-ambientada
+  slot            String        // 1-fundo-branco | 2-especificacoes | 3-avaliacoes | 4-ambientada (sempre) | 5-referencia-1 | 6-referencia-2 (opcionais, por referencia visual)
   label           String?
   status          String        @default("pending_review") // generating | pending_review | approved | rejected
   storagePath     String?       // caminho dentro do bucket
   publicUrl       String?
   refImageUrl     String?       // foto de referencia usada (foto principal do anuncio vinculado)
+  styleReferenceUrl String?     // imagem de referencia de ESTILO (slots 5/6, "imagem por referencia") - so composicao/layout, nunca a marca da referencia
   promptUsed      String?
   tokensTotal     Int?          // tokens gastos no Codex para gerar esta imagem
   tokensInput     Int?
