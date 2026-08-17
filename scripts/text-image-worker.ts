@@ -21,11 +21,12 @@
 import { prisma } from "../lib/prisma";
 import { uploadImage } from "../lib/supabase-storage";
 import { resolveAiReferenceUrls } from "../lib/candidate-media";
-import { pendingWorkerSlots } from "../lib/text-image-eligibility";
+import { pendingWorkerSlots, pendingReferenceSlots } from "../lib/text-image-eligibility";
 import { modelForSlot, slotRole } from "../lib/image-roles";
 import { estimateImageUsd, usdToBrl } from "../lib/image-cost";
 import { generateOpenAiImage, ReferenceDownloadError } from "../lib/openai-image";
 import { generateArtDirection } from "../lib/image-art-direction";
+import { extractReferenceStyle } from "../lib/image-reference-style";
 import { fromJsonString } from "../lib/json";
 import { claimSlotDirect, releaseSlotDirect } from "../lib/image-claim";
 import { renderInfoCard, finalizeAiCard } from "../lib/card-compositor";
@@ -34,7 +35,7 @@ import { interleaveByOwner, runPool, withRateLimitRetry, isPermanentError, isQuo
 import { getAccountUsage } from "../lib/client-account-db";
 import { recordPaidImage } from "../lib/paid-image-log";
 // @ts-expect-error -- .mjs sem .d.mts no escopo do tsc; resolvido em runtime pelo tsx
-import { buildPrompt, IMAGE_SET } from "./image-prompt.mjs";
+import { buildPrompt, buildReferenceStylePrompt, IMAGE_SET } from "./image-prompt.mjs";
 
 function parseArgs(argv: string[]): Record<string, string | boolean> {
   const out: Record<string, string | boolean> = {};
@@ -113,7 +114,8 @@ async function runCycle(): Promise<number> {
     .filter((p) => {
       if (fromJsonString<string[]>(p.ownImages, []).some((u) => typeof u === "string" && u.trim())) return false;
       const isClient = Boolean(p.project?.owner?.clientAccountId);
-      return pendingWorkerSlots(p.images, now, { allSlots: isClient }).length > 0;
+      if (pendingWorkerSlots(p.images, now, { allSlots: isClient }).length > 0) return true;
+      return pendingReferenceSlots(p.images).length > 0;
     })
     .map((p) => p.id);
 
@@ -137,7 +139,7 @@ async function runCycle(): Promise<number> {
           createdAt: true,
           decisions: { orderBy: { createdAt: "desc" as const }, take: 1, select: { candidateId: true } },
           aiGenerations: { orderBy: { createdAt: "desc" as const }, take: 1, select: { titleSeo: true, descriptionHtml: true } },
-          images: { select: { slot: true, status: true, updatedAt: true, rejectionReason: true } },
+          images: { select: { slot: true, status: true, updatedAt: true, rejectionReason: true, styleReferenceUrl: true } },
           project: { select: { name: true, ownerId: true, erp: true, owner: { select: { email: true, teamId: true, clientAccountId: true } } } },
         },
         orderBy: { createdAt: "asc" },
@@ -169,7 +171,8 @@ async function runCycle(): Promise<number> {
     // as 4 fotos (1/4 fotograficas + 2/3 de texto). Conta interna: so 2/3.
     const isClient = Boolean(product.project?.owner?.clientAccountId);
     const slots = pendingWorkerSlots(product.images, now, { allSlots: isClient });
-    if (!slots.length) return { usd };
+    const refSlots = pendingReferenceSlots(product.images);
+    if (!slots.length && !refSlots.length) return { usd };
 
     const ai = product.aiGenerations[0];
     const hasDescription = Boolean((ai?.descriptionHtml || ai?.titleSeo || "").trim());
@@ -212,6 +215,7 @@ async function runCycle(): Promise<number> {
     }
 
     console.log(`\n[${stamp()}] ${title} (${product.id}) - cards: ${slots.join(", ")}`);
+    let paused = false; // true se o loop principal pausou o produto (sem creditos / erro permanente / referencia sem download) - os slots extras nao devem tentar gerar depois disso.
     for (const slot of slots) {
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       const img = (IMAGE_SET as any[]).find((i: any) => i.key === slot);
@@ -350,6 +354,7 @@ async function runCycle(): Promise<number> {
               imageGenError: `Nao foi possivel baixar nenhuma das ${e.attempts.length} foto(s) de referencia (o site bloqueia o servidor). Escolha outra foto de referencia ou suba a sua em "Minhas fotos".`.slice(0, 300),
             },
           });
+          paused = true;
           break; // proximo produto
         }
         // COTA (sem creditos / teto de gasto): a OpenAI responde 429, que era
@@ -366,6 +371,7 @@ async function runCycle(): Promise<number> {
               imageGenError: `Conta OpenAI do time ${lane.team.name} sem creditos (recarregue e re-libere a geracao): ${message}`.slice(0, 300),
             },
           });
+          paused = true;
           break; // proximo produto (a lane inteira pausa em 1 ciclo)
         }
         if (isPermanentError(status)) {
@@ -387,10 +393,113 @@ async function runCycle(): Promise<number> {
               imageGenError: `OpenAI ${status}: ${message}`.slice(0, 300),
             },
           });
+          paused = true;
           break; // proximo produto
         }
         // Erro transiente (sem status ou 5xx): rede / servidor - retry no proximo ciclo.
         console.error(`    ✗ ${slot}: ${message}`);
+      }
+    }
+
+    if (!paused) {
+      for (const slot of refSlots) {
+        const row = product.images.find((i) => i.slot === slot);
+        const styleReferenceUrl = row?.styleReferenceUrl;
+        if (!styleReferenceUrl) continue; // defensivo: nao deveria acontecer (a rota de upload sempre grava)
+
+        if (dry) {
+          console.log(`  - ${slot}: (dry) extrairia estilo de ${styleReferenceUrl} e geraria`);
+          continue;
+        }
+
+        const correction = row?.status === "rejected" ? row.rejectionReason || "" : "";
+        let styleBrief = "";
+        try {
+          const extracted = await extractReferenceStyle({ imageUrl: styleReferenceUrl });
+          styleBrief = extracted.styleBrief;
+        } catch (e: unknown) {
+          const msg = e instanceof Error ? e.message : String(e);
+          console.error(`    ⛔ ${slot}: falha ao extrair estilo da referencia (${msg}).`);
+          await prisma.productImage.update({
+            where: { productReviewId_slot: { productReviewId: product.id, slot } },
+            data: { status: "error", error: `Falha ao analisar a imagem de referencia: ${msg}`.slice(0, 300) },
+          });
+          continue;
+        }
+
+        const { model: slotModel, quality: slotQuality } = modelForSlot(slot);
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        const prompt: string = (buildReferenceStylePrompt as any)({
+          styleBrief,
+          title,
+          desc,
+          artDirection,
+          correction,
+          imageCount: 1,
+        });
+        const maxBytes = imageBudget(product.project?.erp);
+        try {
+          const t0 = Date.now();
+          await lane.rateLimit();
+          const result = await withRateLimitRetry(() => generateOpenAiImage({
+            apiKey: lane.apiKey,
+            baseUrl: billingBaseUrl,
+            model: slotModel,
+            quality: slotQuality,
+            prompt,
+            moderation,
+            referenceUrl: referenceUrls,
+          }));
+          const imgUsd = estimateImageUsd(slotModel, slotQuality, true);
+          usd += imgUsd;
+          await recordPaidImage({
+            productReviewId: product.id,
+            productName: product.originalName,
+            sku: product.sku,
+            slot,
+            projectId: product.projectId,
+            projectName: product.project?.name ?? null,
+            userId: product.project?.ownerId ?? null,
+            userEmail: product.project?.owner?.email ?? null,
+            team: lane.team,
+            model: slotModel,
+            quality: slotQuality,
+            costUsd: imgUsd,
+            tokens: result.usage,
+          });
+          const card = await finalizeAiCard(result.pngBytes, maxBytes);
+          if (!card) {
+            console.log(`  - ${slot}: sem imagem valida (pulado)`);
+            continue;
+          }
+          const ext = card.format === "jpeg" ? "jpg" : "png";
+          const contentType = card.format === "jpeg" ? "image/jpeg" : "image/png";
+          const storagePath = `${product.projectId}/${product.id}/${slot}.${ext}`;
+          const { publicUrl } = await uploadImage(storagePath, card.bytes, contentType);
+          await prisma.productImage.update({
+            where: { productReviewId_slot: { productReviewId: product.id, slot } },
+            data: {
+              status: "pending_review",
+              storagePath,
+              publicUrl,
+              refImageUrl: result.referenceUrl,
+              promptUsed: prompt.slice(0, 2000),
+              tokensTotal: result.usage.total,
+              tokensInput: result.usage.input,
+              tokensOutput: result.usage.output,
+              rejectionReason: null,
+              error: null,
+            },
+          });
+          console.log(`    OK ${slot} em ${Math.round((Date.now() - t0) / 1000)}s (~$${imgUsd.toFixed(3)}): ${publicUrl}`);
+        } catch (e: unknown) {
+          const message = e instanceof Error ? e.message : String(e);
+          console.error(`    ✗ ${slot}: ${message}`);
+          await prisma.productImage.update({
+            where: { productReviewId_slot: { productReviewId: product.id, slot } },
+            data: { status: "error", error: message.slice(0, 300) },
+          });
+        }
       }
     }
     return { usd };
