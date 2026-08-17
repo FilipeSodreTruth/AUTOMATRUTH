@@ -9,6 +9,12 @@ export type PatchNote = {
 export const PATCH_NOTES: PatchNote[] = [
   {
     date: "2026-08-17",
+    title: "Imagem de referência: arraste ou cole um link",
+    description:
+      "Além de clicar e escolher o arquivo, agora dá pra arrastar a imagem de referência direto pra caixa ou colar um link — igual já funcionava nas fotos de referência do produto."
+  },
+  {
+    date: "2026-08-17",
     title: "Imagens extras por referência visual",
     description:
       "Agora dá pra subir até 2 fotos de outros produtos que você achou boas — a IA usa só o estilo e a composição delas (nunca a marca) pra criar imagens novas do seu produto, além das 4 de sempre."

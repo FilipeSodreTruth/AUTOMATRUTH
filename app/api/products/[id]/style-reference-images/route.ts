@@ -4,6 +4,7 @@ import { prisma } from "@/lib/prisma";
 import { getSessionUser } from "@/lib/session";
 import { uploadImage, deleteImage } from "@/lib/supabase-storage";
 import { normalizeForUpload } from "@/lib/image-normalize";
+import { fetchImageBytes, normalizeImageUrl } from "@/lib/image-rehost";
 import { REFERENCE_SLOTS } from "@/lib/image-roles";
 import { gateProjectMutation } from "@/lib/client-gate";
 
@@ -60,17 +61,35 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
 
   try {
     const contentType = request.headers.get("content-type") || "";
-    if (!contentType.includes("multipart/form-data")) {
-      return NextResponse.json({ ok: false, error: "Envie a imagem como arquivo." }, { status: 400 });
-    }
-    const form = await request.formData();
-    const file = form.get("file");
-    if (!(file instanceof File)) {
-      return NextResponse.json({ ok: false, error: "Envie um arquivo de imagem." }, { status: 400 });
+    let raw: Uint8Array;
+    let mimeType: string;
+    let ext: string;
+
+    if (contentType.includes("multipart/form-data")) {
+      const form = await request.formData();
+      const file = form.get("file");
+      if (!(file instanceof File)) {
+        return NextResponse.json({ ok: false, error: "Envie um arquivo de imagem." }, { status: 400 });
+      }
+      raw = new Uint8Array(await file.arrayBuffer());
+      mimeType = file.type || "image/png";
+      ext = EXT_BY_TYPE[file.type] || "png";
+    } else {
+      const body = await request.json().catch(() => ({}));
+      const url = normalizeImageUrl(String(body?.url || ""));
+      if (!/^https?:\/\//i.test(url)) {
+        return NextResponse.json({ ok: false, error: "Informe um link de imagem valido." }, { status: 400 });
+      }
+      const fetched = await fetchImageBytes(url);
+      if (!fetched) {
+        return NextResponse.json({ ok: false, error: "Nao foi possivel baixar essa imagem. Tente outro link ou envie o arquivo." }, { status: 400 });
+      }
+      raw = fetched.bytes;
+      mimeType = fetched.contentType;
+      ext = fetched.ext;
     }
 
-    const raw = new Uint8Array(await file.arrayBuffer());
-    const img = await normalizeForUpload(raw, file.type || "image/png", EXT_BY_TYPE[file.type] || "png");
+    const img = await normalizeForUpload(raw, mimeType, ext);
     const path = `${projectId}/${id}/styleref/${slot}-${Date.now()}.${img.ext}`;
     const up = await uploadImage(path, img.bytes, img.contentType);
 

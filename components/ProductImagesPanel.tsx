@@ -2,10 +2,10 @@
 
 import { useCallback, useEffect, useState } from "react";
 import JSZip from "jszip";
-import { Check, CheckCheck, Download, ImageIcon, Loader2, Plus, RefreshCw, Trash2, X } from "lucide-react";
+import { Check, CheckCheck, Download, ImageIcon, Link2, Loader2, Plus, RefreshCw, Trash2, X } from "lucide-react";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { Chip, Panel } from "@/components/hud";
-import { Button } from "@/components/ui";
+import { Button, Input } from "@/components/ui";
 import type { Tone } from "@/lib/hud";
 
 // Nome de pasta/arquivo seguro a partir do nome do produto da planilha.
@@ -69,6 +69,8 @@ export function ProductImagesPanel({ productId, productName, images: initialImag
   const [removingSlot, setRemovingSlot] = useState<string | null>(null);
   const [uploadingRefSlot, setUploadingRefSlot] = useState<string | null>(null);
   const [removingRefSlot, setRemovingRefSlot] = useState<string | null>(null);
+  const [draggingRefSlot, setDraggingRefSlot] = useState<string | null>(null);
+  const [refUrlInputs, setRefUrlInputs] = useState<Record<string, string>>({});
 
   // Rejeitada nao aparece mais: o slot volta a "sera gerada pelo robo".
   const visible = images.filter((image) => image.status !== "rejected");
@@ -239,12 +241,10 @@ export function ProductImagesPanel({ productId, productName, images: initialImag
     }
   }
 
-  // Sobe a imagem de referencia (arquivo) - a rota decide o slot livre (5 ou 6)
-  // e ja cria a linha "gerando"; o worker pago pega dali e gera automaticamente
-  // (sem etapa de revisao de prompt no meio).
-  async function handleRefUpload(slot: string, event: React.ChangeEvent<HTMLInputElement>) {
-    const file = event.target.files?.[0];
-    if (!file) return;
+  // Sobe a imagem de referencia (arquivo OU link) - a rota decide o slot livre
+  // (5 ou 6) e ja cria a linha "gerando"; o worker pago pega dali e gera
+  // automaticamente (sem etapa de revisao de prompt no meio).
+  async function uploadRefFile(slot: string, file: File) {
     setUploadingRefSlot(slot);
     setMessage(null);
     try {
@@ -259,7 +259,43 @@ export function ProductImagesPanel({ productId, productName, images: initialImag
       setMessage({ type: "error", text: error instanceof Error ? error.message : "Falha ao enviar a referência." });
     } finally {
       setUploadingRefSlot(null);
-      event.target.value = "";
+    }
+  }
+
+  function handleRefUpload(slot: string, event: React.ChangeEvent<HTMLInputElement>) {
+    const file = event.target.files?.[0];
+    event.target.value = "";
+    if (file) void uploadRefFile(slot, file);
+  }
+
+  function onRefDrop(slot: string, event: React.DragEvent) {
+    event.preventDefault();
+    setDraggingRefSlot(null);
+    const file = event.dataTransfer.files?.[0];
+    if (file && file.type.startsWith("image/")) void uploadRefFile(slot, file);
+    else setMessage({ type: "error", text: "Solte um arquivo de imagem." });
+  }
+
+  async function saveRefUrl(slot: string) {
+    const url = (refUrlInputs[slot] || "").trim();
+    if (!url) return;
+    setUploadingRefSlot(slot);
+    setMessage(null);
+    try {
+      const response = await fetch(`/api/products/${productId}/style-reference-images`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ url })
+      });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok || !data.ok) throw new Error(data.error || "Falha ao salvar o link.");
+      setRefUrlInputs((current) => ({ ...current, [slot]: "" }));
+      await refresh();
+      setMessage({ type: "success", text: "Referência enviada. A imagem nova é gerada automaticamente." });
+    } catch (error) {
+      setMessage({ type: "error", text: error instanceof Error ? error.message : "Falha ao salvar o link." });
+    } finally {
+      setUploadingRefSlot(null);
     }
   }
 
@@ -498,9 +534,19 @@ export function ProductImagesPanel({ productId, productName, images: initialImag
                     </div>
                   ) : image?.status === "error" ? (
                     <label
-                      className="flex h-full w-full cursor-pointer flex-col items-center justify-center gap-1 text-center text-xs"
-                      style={{ color: "var(--danger)" }}
-                      title="Falha ao processar a referência - suba outra imagem"
+                      className="flex h-full w-full cursor-pointer flex-col items-center justify-center gap-1 text-center text-xs transition-colors"
+                      style={
+                        draggingRefSlot === slotDef.key
+                          ? { color: "var(--danger)", background: "color-mix(in srgb, var(--danger) 10%, transparent)" }
+                          : { color: "var(--danger)" }
+                      }
+                      title="Falha ao processar a referência - suba outra imagem, arraste ou cole um link"
+                      onDragOver={(event) => {
+                        event.preventDefault();
+                        setDraggingRefSlot(slotDef.key);
+                      }}
+                      onDragLeave={() => setDraggingRefSlot(null)}
+                      onDrop={(event) => onRefDrop(slotDef.key, event)}
                     >
                       {uploadingRefSlot === slotDef.key ? <Loader2 size={20} className="animate-spin" /> : <Plus size={20} />}
                       <span>Erro - suba outra referência</span>
@@ -513,9 +559,23 @@ export function ProductImagesPanel({ productId, productName, images: initialImag
                       />
                     </label>
                   ) : (
-                    <label className="flex h-full w-full cursor-pointer flex-col items-center justify-center gap-1 text-center text-xs" style={{ color: "var(--muted)" }}>
+                    <label
+                      className="flex h-full w-full cursor-pointer flex-col items-center justify-center gap-1 text-center text-xs transition-colors"
+                      style={
+                        draggingRefSlot === slotDef.key
+                          ? { color: "var(--ok)", background: "color-mix(in srgb, var(--ok) 10%, transparent)" }
+                          : { color: "var(--muted)" }
+                      }
+                      title="Clique, arraste uma imagem ou cole um link abaixo"
+                      onDragOver={(event) => {
+                        event.preventDefault();
+                        setDraggingRefSlot(slotDef.key);
+                      }}
+                      onDragLeave={() => setDraggingRefSlot(null)}
+                      onDrop={(event) => onRefDrop(slotDef.key, event)}
+                    >
                       {uploadingRefSlot === slotDef.key ? <Loader2 size={20} className="animate-spin" /> : <Plus size={20} />}
-                      <span>Subir referência</span>
+                      <span>Arraste ou clique</span>
                       <input
                         type="file"
                         accept="image/*"
@@ -526,6 +586,31 @@ export function ProductImagesPanel({ productId, productName, images: initialImag
                     </label>
                   )}
                 </div>
+
+                {!image?.publicUrl && image?.status !== "generating" && (
+                  <div className="flex items-center gap-1">
+                    <Link2 size={12} style={{ color: "var(--muted)" }} />
+                    <Input
+                      value={refUrlInputs[slotDef.key] || ""}
+                      onChange={(event) => setRefUrlInputs((current) => ({ ...current, [slotDef.key]: event.target.value }))}
+                      onKeyDown={(event) => {
+                        if (event.key === "Enter") void saveRefUrl(slotDef.key);
+                      }}
+                      placeholder="ou cole um link"
+                      disabled={uploadingRefSlot === slotDef.key}
+                      className="h-7 w-full min-w-0 px-2 text-[11px]"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => void saveRefUrl(slotDef.key)}
+                      disabled={uploadingRefSlot === slotDef.key || !(refUrlInputs[slotDef.key] || "").trim()}
+                      className="shrink-0 rounded-control border px-2 py-1 text-[11px] font-medium hover:opacity-80 disabled:opacity-40"
+                      style={{ borderColor: "var(--line)", color: "var(--ink)" }}
+                    >
+                      Usar
+                    </button>
+                  </div>
+                )}
 
                 <p className="text-xs font-medium" style={{ color: "var(--ink)" }}>{slotDef.label}</p>
 
