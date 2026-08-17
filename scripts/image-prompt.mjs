@@ -369,3 +369,68 @@ export function buildPrompt(img, { title = "Produto", desc = "", imageCount = 1,
     `Fotos de referencia anexadas: ${imageCount}. Use-as como referencia visual ABSOLUTA do produto (cor, formato, rotulo, logotipo, marca, embalagem) - copie o logotipo/marca/embalagem fielmente, nunca invente.`,
   ].join("\n");
 }
+
+// Monta o prompt de uma imagem EXTRA gerada a partir de uma referencia visual
+// (slots 5/6, "imagem por referencia"). Diferente de buildPrompt: nao usa
+// IMAGE_SET (catalogo fixo dos 4 slots) - a composicao vem do styleBrief,
+// extraido dinamicamente da referencia (lib/image-reference-style.ts).
+// Deliberadamente NAO inclui BRAND_STYLE (o molde fixo dos cards 2/3): o
+// objetivo desta imagem e justamente destoar do padrao de sempre, seguindo o
+// estilo da referencia em vez do BRAND_STYLE padrao.
+export function buildReferenceStylePrompt({
+  styleBrief = "",
+  title = "Produto",
+  desc = "",
+  artDirection = null,
+  correction = "",
+  imageCount = 1,
+} = {}) {
+  const hasBrief = artDirection && typeof artDirection === "object";
+
+  const correctionBlock = String(correction || "").trim()
+    ? [
+        "CORRECAO PEDIDA PELO REVISOR (PRIORIDADE MAXIMA): a versao anterior desta imagem foi REJEITADA. Gere uma NOVA versao corrigindo exatamente o que o revisor apontou, mantendo a fidelidade ao produto:",
+        `"${String(correction).trim()}"`,
+        "",
+      ].join("\n")
+    : "";
+
+  const styleBlock = [
+    "ESTILO E COMPOSICAO A SEGUIR (extraido de uma imagem de referencia de OUTRO produto; aplique SOMENTE o layout/composicao descritos abaixo - NUNCA a marca, o logotipo, o texto ou o produto da referencia):",
+    String(styleBrief || "").trim() || "(sem estilo especifico - use um infografico de marketplace limpo e profissional)",
+  ].join("\n");
+
+  const artDirectionLines = hasBrief
+    ? [
+        (artDirection.cor_destaque || artDirection.cor_secundaria || artDirection.neutro) &&
+          `- Paleta -> destaque: ${fmtColor(artDirection.cor_destaque) || "n/d"}; secundaria: ${fmtColor(artDirection.cor_secundaria) || "n/d"}; neutro: ${fmtColor(artDirection.neutro) || "n/d"}. Use EXATAMENTE estas cores, NAO as da imagem de referencia de estilo.`,
+        artDirection.tema_mundo && `- Tema/mundo: ${artDirection.tema_mundo}`,
+        artDirection.tipografia && `- Tipografia: ${artDirection.tipografia}`,
+      ].filter(Boolean)
+    : [];
+  const artDirectionBlock = artDirectionLines.length
+    ? ["IDENTIDADE VISUAL DESTE PRODUTO (paleta/tema ja definidos para o conjunto de imagens dele):", ...artDirectionLines].join("\n")
+    : "";
+
+  return [
+    ...(correctionBlock ? [correctionBlock] : []),
+    "Voce e um designer profissional de criativos para marketplace. Gere UMA imagem nova do PRODUTO da(s) foto(s) de referencia anexada(s), aplicando o ESTILO E COMPOSICAO abaixo (extraido de uma referencia visual de outro produto) com a IDENTIDADE VISUAL (cores/tema) ja definida para ESTE produto.",
+    "",
+    styleBlock,
+    "",
+    ...(artDirectionBlock ? [artDirectionBlock, ""] : []),
+    "Objetivo desta imagem: infografico de marketplace nivel agencia, com o PRODUTO real (fiel as fotos anexadas) protagonista, seguindo o estilo de composicao descrito acima.",
+    "",
+    FIDELITY,
+    "",
+    commonRules("openai"),
+    "",
+    FORBIDDEN_COPY,
+    "",
+    `Titulo do produto: ${title}`,
+    "Descricao / informacoes (unica fonte de dados reais):",
+    desc || "Nao informada",
+    "",
+    `Fotos de referencia do PRODUTO anexadas: ${imageCount}. Use-as como referencia visual ABSOLUTA do produto (cor, formato, rotulo, logotipo, marca, embalagem, quantidade) - copie o logotipo/marca/embalagem fielmente, nunca invente. A imagem usada para extrair ESTILO/COMPOSICAO acima e de OUTRO produto - nunca copie marca, logo ou texto dela.`,
+  ].join("\n");
+}
