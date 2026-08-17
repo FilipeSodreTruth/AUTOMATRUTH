@@ -9,6 +9,11 @@ export type PatchNote = {
 export const PATCH_NOTES: PatchNote[] = [
   {
     date: "2026-08-17",
+    title: "Custo, peso e medidas na planilha de produtos",
+    description: "A planilha editável de Produtos e o CSV (exportar/atualizar) agora mostram custo, peso líquido, peso bruto, largura, altura e profundidade — dá pra editar tudo direto, sem precisar abrir cada produto."
+  },
+  {
+    date: "2026-08-17",
     title: "Imagem de referência: arraste ou cole um link",
     description:
       "Além de clicar e escolher o arquivo, agora dá pra arrastar a imagem de referência direto pra caixa ou colar um link — igual já funcionava nas fotos de referência do produto."

@@ -1,5 +1,41 @@
 # Handoff - Central de Curadoria e Precificacao Mercado Livre (AutomaTruth)
 
+## Sessao 2026-08-17 (feat: custo/peso/medidas na planilha editavel e no CSV)
+
+Fluxo completo: spec (`docs/superpowers/specs/2026-08-17-custo-peso-medidas-planilha-design.md`)
+-> plano (`docs/superpowers/plans/2026-08-17-custo-peso-medidas-planilha.md`, 6 tasks) ->
+subagent-driven-development num worktree (`.worktrees/custo-peso-medidas-planilha`, branch
+`custo-peso-medidas-planilha`), revisao por task antes do merge. Suite completa: 178
+arquivos / 1962 testes, `tsc --noEmit` limpo.
+
+Investigacao inicial mostrou que peso/medidas **ja existiam** ponta a ponta no CSV
+(exportar + "Atualizar pela planilha") desde que a importacao por planilha foi
+construida - vivem dentro do JSON `ProductReview.rawSpreadsheetData`. O unico campo
+genuinamente ausente em tudo era **custo**: nao estava na tabela editavel, nao estava
+no CSV de exportacao, nem era lido na importacao. Escopo real ficou bem menor que o
+pedido original sugeria.
+
+- **Tabela editavel** (`components/ProductSheetEditor.tsx`): ganhou 6 colunas (custo,
+  peso liquido, peso bruto, largura, altura, profundidade) - so front-end, a rota
+  `sheet-data` ja aceitava todos os 6 campos, so nao eram expostos na UI.
+- **CSV exportar**: coluna "Custo" nova, lendo o campo real `cost` com fallback pro
+  JSON antigo (mesmo padrao de `Preço`/`Estoque`).
+- **CSV "Atualizar pela planilha"**: `normalizeSpreadsheetRow` le "Custo"; produto
+  **novo** grava o campo real; produto **existente** (casado por SKU) grava o campo
+  real **e** invalida `MarketplacePriceApproval` aprovadas quando o custo muda -
+  reaproveitando exatamente o mesmo efeito colateral que a edicao celula-a-celula
+  (`sheet-data/route.ts`) ja tinha, envolvendo update + invalidacao no mesmo
+  `prisma.$transaction`.
+- **Compatibilidade aceita**: "Custo" virou coluna obrigatoria no CSV (cabecalho
+  precisa existir, celula pode vir vazia) - um CSV exportado antes desta mudanca sera
+  rejeitado ao reimportar, mesmo comportamento que peso/medidas ja tinham. Reportado
+  ao Filipe no design, confirmado.
+- Achados menores parcados (nao bloqueantes): comentario "6 colunas editaveis" acima
+  de `handlePaste` ficou desatualizado (agora sao 12); SKU duplicado dentro do MESMO
+  CSV le `cost` desatualizado na segunda ocorrencia (caracteristica pre-existente do
+  design "snapshot antes do loop" da rota `sheet-sync`, nao introduzida por esta
+  sessao).
+
 ## Sessao 2026-08-17 (feat: imagem extra gerada a partir de referencia visual)
 
 Fluxo completo: spec (`docs/superpowers/specs/2026-08-17-imagem-por-referencia-design.md`)
