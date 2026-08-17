@@ -3,6 +3,7 @@
 import React, { act, createElement, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { clearAllSelectionsForTests } from "@/lib/selection-storage";
 
 const {
   pricingRunFindFirst,
@@ -310,11 +311,13 @@ describe("interface de precificacao por marketplace", () => {
     container = document.createElement("div");
     document.body.appendChild(container);
     root = createRoot(container);
-    // MlPricingPanel persiste a selecao de checkboxes em sessionStorage
-    // (mesma chave pra qualquer teste com projectId "project-1") - sem
-    // limpar aqui, a selecao clicada num teste "vaza" pro proximo teste que
-    // monta outro painel com o mesmo projectId.
+    // MlPricingPanel persiste a selecao de checkboxes em memoria (modulo JS,
+    // nao sessionStorage - ver lib/selection-storage.ts) com a mesma chave
+    // pra qualquer teste com projectId "project-1" - sem limpar aqui, a
+    // selecao clicada num teste "vaza" pro proximo teste que monta outro
+    // painel com o mesmo projectId.
     window.sessionStorage.clear();
+    clearAllSelectionsForTests();
 
     vi.mocked(getSessionUser).mockResolvedValue({
       id: "u1",

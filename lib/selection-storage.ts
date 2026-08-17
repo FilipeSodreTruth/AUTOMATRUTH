@@ -15,3 +15,10 @@ export function saveSelectionIds(key: string, ids: string[]): void {
   if (ids.length) memoryStore.set(key, ids);
   else memoryStore.delete(key);
 }
+
+// So pra teste: em producao o estado so zera com um reload de pagina de
+// verdade (module reload), mas a suite roda tudo no mesmo processo - sem
+// isso, selecao clicada num teste vaza pro proximo teste com a mesma chave.
+export function clearAllSelectionsForTests(): void {
+  memoryStore.clear();
+}
