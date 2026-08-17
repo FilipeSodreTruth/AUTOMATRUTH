@@ -524,6 +524,16 @@ export function MlPricingPanel({
         </a>
       </div>
 
+      {progress && (
+        <div className="mt-3" role="status">
+          <p className="text-sm font-medium tabular-nums" style={{ color: "var(--ink)" }}>{progress.processed} de {progress.total} produtos processados</p>
+          <div className="mt-1 h-2 w-full max-w-md overflow-hidden rounded-full" style={{ background: "var(--line)" }}>
+            <div className="h-full rounded-full transition-[width]" style={{ width: `${progress.total ? Math.min(100, (progress.processed / progress.total) * 100) : 0}%`, background: "var(--neon)" }} />
+          </div>
+        </div>
+      )}
+      {message && <p className="mt-3 text-sm font-medium" role="status" style={{ color: "var(--ink)" }}>{message}</p>}
+
       <div className="mt-4 flex flex-wrap items-end gap-3">
         <div className="mt-4 flex gap-2 overflow-x-auto pb-1" aria-label="Filtros">
           {FILTERS.map((item) => (
@@ -602,15 +612,6 @@ export function MlPricingPanel({
         )}
       </PricingCardGrid>
 
-      {progress && (
-        <div className="mt-3" role="status">
-          <p className="text-sm font-medium tabular-nums" style={{ color: "var(--ink)" }}>{progress.processed} de {progress.total} produtos processados</p>
-          <div className="mt-1 h-2 w-full max-w-md overflow-hidden rounded-full" style={{ background: "var(--line)" }}>
-            <div className="h-full rounded-full transition-[width]" style={{ width: `${progress.total ? Math.min(100, (progress.processed / progress.total) * 100) : 0}%`, background: "var(--neon)" }} />
-          </div>
-        </div>
-      )}
-      {message && <p className="mt-3 text-sm font-medium" role="status" style={{ color: "var(--ink)" }}>{message}</p>}
       {simulatorOpen && <MlSimulateProductModal projectId={projectId} onClose={() => setSimulatorOpen(false)} />}
 
       <BlingPricePublisher
