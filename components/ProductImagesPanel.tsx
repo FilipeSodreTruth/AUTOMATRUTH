@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import JSZip from "jszip";
-import { Check, CheckCheck, Download, ImageIcon, Loader2, Plus, RefreshCw, X } from "lucide-react";
+import { Check, CheckCheck, Download, ImageIcon, Loader2, Plus, RefreshCw, Trash2, X } from "lucide-react";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { Chip, Panel } from "@/components/hud";
 import { Button } from "@/components/ui";
@@ -36,6 +36,13 @@ const SLOTS: { key: string; label: string }[] = [
   { key: "4-ambientada", label: "Ambientada" }
 ];
 
+// Slots EXTRAS opcionais (5/6): nascem de uma imagem de referencia visual
+// subida pelo operador - nunca contam no "X/4" nem na checagem de completo.
+const REFERENCE_SLOTS: { key: string; label: string }[] = [
+  { key: "5-referencia-1", label: "Referência 1" },
+  { key: "6-referencia-2", label: "Referência 2" }
+];
+
 const STATUS_BADGE: Record<string, { text: string; tone: Tone }> = {
   generating: { text: "Gerando...", tone: "info" },
   pending_review: { text: "Aguardando revisão", tone: "warn" },
@@ -59,6 +66,8 @@ export function ProductImagesPanel({ productId, productName, images: initialImag
   const [bulkApproving, setBulkApproving] = useState(false);
   // Slot da foto propria aguardando confirmacao de remocao (ConfirmDialog).
   const [removingSlot, setRemovingSlot] = useState<string | null>(null);
+  const [uploadingRefSlot, setUploadingRefSlot] = useState<string | null>(null);
+  const [removingRefSlot, setRemovingRefSlot] = useState<string | null>(null);
 
   // Rejeitada nao aparece mais: o slot volta a "sera gerada pelo robo".
   const visible = images.filter((image) => image.status !== "rejected");
@@ -71,8 +80,11 @@ export function ProductImagesPanel({ productId, productName, images: initialImag
   const generated = aiVisible.length;
   const approved = aiVisible.filter((image) => image.status === "approved").length;
   const downloadable = visible.filter((image) => image.publicUrl);
-  // Completo = 4 imagens da IA e nenhuma ainda gerando -> para de atualizar sozinho.
-  const complete = generated >= 4 && aiVisible.every((image) => image.status !== "generating");
+  const refGenerating = visible.some(
+    (image) => REFERENCE_SLOTS.some((s) => s.key === image.slot) && image.status === "generating"
+  );
+  // Completo = 4 imagens da IA prontas E nenhum slot de referencia em geracao -> para de atualizar sozinho.
+  const complete = generated >= 4 && aiVisible.every((image) => image.status !== "generating") && !refGenerating;
   // Slots com imagem pronta (tem foto) mas ainda nao aprovada - alvo do botao "Aprovar todas".
   const approvableSlots = SLOTS.filter((s) => {
     const image = bySlot.get(s.key);
@@ -211,6 +223,44 @@ export function ProductImagesPanel({ productId, productName, images: initialImag
     setRemovingSlot(null);
     try {
       await fetch(`/api/products/${productId}/extra-images`, {
+        method: "DELETE",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ slot })
+      });
+      await refresh();
+    } catch {
+      /* silencioso */
+    }
+  }
+
+  // Sobe a imagem de referencia (arquivo) - a rota decide o slot livre (5 ou 6)
+  // e ja cria a linha "gerando"; o worker pago pega dali e gera automaticamente
+  // (sem etapa de revisao de prompt no meio).
+  async function handleRefUpload(slot: string, event: React.ChangeEvent<HTMLInputElement>) {
+    const file = event.target.files?.[0];
+    if (!file) return;
+    setUploadingRefSlot(slot);
+    setMessage(null);
+    try {
+      const form = new FormData();
+      form.append("file", file);
+      const response = await fetch(`/api/products/${productId}/style-reference-images`, { method: "POST", body: form });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok || !data.ok) throw new Error(data.error || "Falha ao enviar a referência.");
+      await refresh();
+      setMessage({ type: "success", text: "Referência enviada. A imagem nova é gerada automaticamente." });
+    } catch (error) {
+      setMessage({ type: "error", text: error instanceof Error ? error.message : "Falha ao enviar a referência." });
+    } finally {
+      setUploadingRefSlot(null);
+      event.target.value = "";
+    }
+  }
+
+  async function removeRefSlot(slot: string) {
+    setRemovingRefSlot(null);
+    try {
+      await fetch(`/api/products/${productId}/style-reference-images`, {
         method: "DELETE",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ slot })
@@ -409,6 +459,146 @@ export function ProductImagesPanel({ productId, productName, images: initialImag
         ) : (
           <p className="text-xs" style={{ color: "var(--muted)" }}>Nenhuma foto própria adicionada. Use “Adicionar foto” para somar fotos suas às 4 da IA.</p>
         )}
+      </div>
+
+      {/* Imagens EXTRAS por referencia visual: ate 2, opcionais. Sobe uma foto
+          de outro produto/anuncio, a IA usa so o estilo/composicao dela (nunca
+          a marca) pra gerar uma imagem nova do produto, com a paleta ja usada
+          nas 4 imagens de cima. Sempre worker pago. */}
+      <div className="mt-5 border-t pt-4" style={{ borderColor: "var(--line)" }}>
+        <h3 className="mb-1 text-sm font-semibold" style={{ color: "var(--ink)" }}>
+          Imagens extras por referência <span className="font-normal" style={{ color: "var(--muted)" }}>— até 2, opcionais</span>
+        </h3>
+        <p className="mb-3 text-xs" style={{ color: "var(--muted)" }}>
+          Suba uma foto de outro produto/anúncio que você achou boa. A IA usa só o estilo e a composição dela (nunca a marca) para gerar uma imagem nova do seu produto.
+        </p>
+        <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
+          {REFERENCE_SLOTS.map((slotDef) => {
+            const image = bySlot.get(slotDef.key);
+            const badge = image ? STATUS_BADGE[image.status] ?? STATUS_BADGE.pending_review : null;
+            const busy = busySlot === slotDef.key;
+            return (
+              <div key={slotDef.key} className="flex flex-col gap-2">
+                <div className="relative aspect-square overflow-hidden rounded-control border" style={{ borderColor: "var(--line)", background: "color-mix(in srgb, var(--line) 30%, transparent)" }}>
+                  {image?.publicUrl ? (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <a href={image.publicUrl} target="_blank" rel="noreferrer">
+                      <img src={image.publicUrl} alt={slotDef.label} className="h-full w-full object-cover" />
+                    </a>
+                  ) : image?.status === "generating" ? (
+                    <div className="flex h-full w-full flex-col items-center justify-center gap-1 text-center text-xs" style={{ color: "var(--info)" }}>
+                      <Loader2 size={20} className="animate-spin" />
+                      <span>Gerando...</span>
+                    </div>
+                  ) : (
+                    <label className="flex h-full w-full cursor-pointer flex-col items-center justify-center gap-1 text-center text-xs" style={{ color: "var(--muted)" }}>
+                      {uploadingRefSlot === slotDef.key ? <Loader2 size={20} className="animate-spin" /> : <Plus size={20} />}
+                      <span>Subir referência</span>
+                      <input
+                        type="file"
+                        accept="image/*"
+                        className="hidden"
+                        onChange={(event) => handleRefUpload(slotDef.key, event)}
+                        disabled={uploadingRefSlot === slotDef.key}
+                      />
+                    </label>
+                  )}
+                </div>
+
+                <p className="text-xs font-medium" style={{ color: "var(--ink)" }}>{slotDef.label}</p>
+
+                {image?.publicUrl ? (
+                  <>
+                    {badge && <Chip tone={badge.tone}>{badge.text}</Chip>}
+                    <div className="flex gap-1.5">
+                      <Button
+                        variant="primary"
+                        className="h-8 flex-1 px-2 text-xs"
+                        disabled={busy || bulkApproving || image.status === "approved"}
+                        onClick={() => setStatus(slotDef.key, "approved")}
+                      >
+                        {busy ? <Loader2 size={14} className="animate-spin" /> : <Check size={14} />}
+                        Aprovar
+                      </Button>
+                      <Button
+                        variant="secondary"
+                        className="h-8 px-2 text-xs"
+                        disabled={busy || bulkApproving || image.status === "rejected"}
+                        onClick={() => {
+                          setRejectingSlot(rejectingSlot === slotDef.key ? null : slotDef.key);
+                          setReason("");
+                        }}
+                        title="Rejeitar - escreva o que corrigir e a IA refaz com a mesma referência"
+                      >
+                        <X size={14} />
+                      </Button>
+                      <button
+                        type="button"
+                        onClick={() => setRemovingRefSlot(slotDef.key)}
+                        className="rounded-control border px-2 text-xs hover:opacity-80"
+                        style={{ borderColor: "var(--line)", color: "var(--danger)" }}
+                        title="Remover e trocar de referência"
+                      >
+                        <Trash2 size={14} />
+                      </button>
+                    </div>
+
+                    {rejectingSlot === slotDef.key && (
+                      <div
+                        className="mt-1 space-y-1.5 rounded-card border p-2"
+                        style={{ borderColor: "color-mix(in srgb, var(--danger) 35%, transparent)", background: "color-mix(in srgb, var(--danger) 8%, transparent)" }}
+                      >
+                        <textarea
+                          value={reason}
+                          onChange={(event) => setReason(event.target.value)}
+                          rows={3}
+                          autoFocus
+                          placeholder="O que deu errado? (opcional)"
+                          className="w-full resize-y rounded-control border p-2 text-xs leading-5 outline-none"
+                          style={{ borderColor: "var(--line)", background: "var(--panel)", color: "var(--ink)" }}
+                        />
+                        <div className="flex items-center gap-2">
+                          <Button
+                            variant="secondary"
+                            className="h-7 flex-1 px-2 text-xs"
+                            disabled={busy}
+                            onClick={() => setStatus(slotDef.key, "rejected", reason)}
+                          >
+                            <X size={13} /> Rejeitar e refazer
+                          </Button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setRejectingSlot(null);
+                              setReason("");
+                            }}
+                            className="text-xs font-medium hover:opacity-80"
+                            style={{ color: "var(--muted)" }}
+                          >
+                            Cancelar
+                          </button>
+                        </div>
+                      </div>
+                    )}
+                  </>
+                ) : image?.status === "generating" ? (
+                  <Chip tone="info">Gerando...</Chip>
+                ) : (
+                  <span className="text-[11px]" style={{ color: "var(--muted)" }}>Opcional</span>
+                )}
+              </div>
+            );
+          })}
+        </div>
+        <ConfirmDialog
+          open={removingRefSlot !== null}
+          title="Remover imagem extra"
+          tone="danger"
+          description="Remover esta imagem e a referência usada? Você pode subir outra depois."
+          confirmLabel="Remover"
+          onConfirm={() => removingRefSlot && removeRefSlot(removingRefSlot)}
+          onCancel={() => setRemovingRefSlot(null)}
+        />
       </div>
 
       <p className="mt-4 text-xs" style={{ color: "var(--muted)" }}>
