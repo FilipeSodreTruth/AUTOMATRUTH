@@ -20,6 +20,7 @@ export function normalizeSpreadsheetRow(row: AnyRecord, index = 0) {
     TipoProduto: row.TipoProduto ?? row["Tipo de Produto"] ?? "",
     Unidade: row.Unidade ?? "Un",
     Preço: formatPrice(row.Preço ?? row["Preço"] ?? row.price ?? ""),
+    Custo: String(row.Custo ?? row.custo ?? row["Custo (R$)"] ?? ""),
     Fornecedor: row.Fornecedor ?? "Não definido",
     Largura: row.Largura ?? row["Largura do Produto Embalado(cm)"] ?? "",
     Altura: row.Altura ?? row["Altura do Produto Embalado(cm)"] ?? "",
