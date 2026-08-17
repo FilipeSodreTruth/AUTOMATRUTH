@@ -364,7 +364,7 @@ export default async function ProductReviewPage({ params }: { params: Promise<{ 
           No mobile empilha com as abas primeiro (o DOM poe as abas antes; a coluna
           esquerda so vira "esquerda" via col-start no xl). */}
       <div className="grid gap-6 xl:grid-cols-[420px_1fr]">
-        <div className="space-y-4 xl:col-start-2 xl:row-start-1">
+        <div className="min-w-0 space-y-4 xl:col-start-2 xl:row-start-1">
         <ProductReviewTabs
           summary={sourceSummary}
           defaultStage={defaultStage}
