@@ -806,14 +806,15 @@ function DecisionDetails({
   onSimulationApproval: (candidate: MlApprovalCandidate) => void;
 }) {
   const { result, decision } = row;
+  const [simulatedPrice, setSimulatedPrice] = useState<number | null>(result.suggestedPrice);
   return (
     <div className="border-t px-4 py-4" style={{ borderColor: "var(--line)", background: "var(--panel-inset)" }}>
       {result.error ? (
         <p className="text-sm font-medium" style={{ color: "var(--danger)" }}>{result.error}</p>
       ) : (
         <>
-          <ProductSimulator result={result} onApprovalCandidate={onSimulationApproval} />
-          <MlCouponCalculator result={result} />
+          <ProductSimulator result={result} onApprovalCandidate={onSimulationApproval} onSimulatedPrice={setSimulatedPrice} />
+          <MlCouponCalculator result={result} simulatedPrice={simulatedPrice} />
         </>
       )}
       <div className="border-t pt-4" style={{ borderColor: "var(--line)" }}>

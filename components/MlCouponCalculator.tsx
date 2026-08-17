@@ -7,14 +7,22 @@ import type { PricingDecisionResult } from "@/components/PricingDecisionTable";
 
 type CouponMode = "price" | "margin";
 
-export function MlCouponCalculator({ result }: { result: PricingDecisionResult }) {
+export function MlCouponCalculator({
+  result,
+  simulatedPrice
+}: {
+  result: PricingDecisionResult;
+  simulatedPrice?: number | null;
+}) {
   const [mode, setMode] = useState<CouponMode>("price");
   const [targetInput, setTargetInput] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [marginFinalPrice, setMarginFinalPrice] = useState<number | null>(null);
 
-  const precoTabela = result.suggestedPrice;
+  // Reflete o preco de venda editado no simulador (Task/bug: cupom calculava
+  // sempre em cima do suggestedPrice original, ignorando ajuste manual do operador).
+  const precoTabela = simulatedPrice ?? result.suggestedPrice;
 
   function switchMode(next: CouponMode) {
     setMode(next);

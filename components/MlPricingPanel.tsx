@@ -827,7 +827,7 @@ function DecidedMlCard({
               <MlCategoryConfirmation result={result} busy={Boolean(action)} onUpdated={onResultUpdated} />
               <MlMarketPosition simulatedPrice={simulatedPrice} competitorSet={competitorSet} onReview={onReviewCompetitors} />
               <ProductSimulator key={currentCandidateContext} result={result} onApprovalCandidate={handleApprovalCandidate} onSimulatedPrice={setSimulatedPrice} />
-              <MlCouponCalculator result={result} />
+              <MlCouponCalculator result={result} simulatedPrice={simulatedPrice} />
             </div>
           )}
         </div>
