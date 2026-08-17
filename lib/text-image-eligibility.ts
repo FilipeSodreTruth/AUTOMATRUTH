@@ -1,5 +1,5 @@
 import { MercadoLivreCandidate } from "@prisma/client";
-import { ALL_SLOTS, TEXT_SLOTS } from "@/lib/image-roles";
+import { ALL_SLOTS, TEXT_SLOTS, REFERENCE_SLOTS } from "@/lib/image-roles";
 import { resolveAiReferenceUrls } from "@/lib/candidate-media";
 
 const DEFAULT_STALE_MS = 10 * 60 * 1000;
@@ -33,6 +33,19 @@ export function pendingWorkerSlots(
 // Compat: so os slots de TEXTO (comportamento historico do worker).
 export function pendingTextSlots(images: ImageRow[], now: number, staleMs = DEFAULT_STALE_MS): string[] {
   return pendingWorkerSlots(images, now, { staleMs });
+}
+
+// Slots EXTRAS opcionais (5/6, "imagem por referencia"): so existem quando o
+// operador ja subiu uma referencia (a rota de upload cria a linha em
+// "generating" na hora). Diferente de pendingWorkerSlots: NUNCA cria slot do
+// zero - so re-processa o que ja existe em generating (recem-criado) ou
+// rejected (regeneracao apos correcao do revisor).
+export function pendingReferenceSlots(images: ImageRow[]): string[] {
+  const bySlot = new Map(images.map((i) => [i.slot, i]));
+  return REFERENCE_SLOTS.filter((s) => {
+    const row = bySlot.get(s);
+    return Boolean(row) && (row!.status === "generating" || row!.status === "rejected");
+  });
 }
 
 // A 1 referencia do lado pago: a foto principal (primeira por prioridade).

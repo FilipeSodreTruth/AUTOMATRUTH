@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { pendingTextSlots, pendingWorkerSlots, pickPaidReference } from "@/lib/text-image-eligibility";
+import { pendingTextSlots, pendingWorkerSlots, pendingReferenceSlots, pickPaidReference } from "@/lib/text-image-eligibility";
 
 const now = 1_000_000_000_000;
 const STALE = 10 * 60 * 1000;
@@ -78,5 +78,34 @@ describe("pickPaidReference", () => {
 
   it("sem nenhuma referencia => null", () => {
     expect(pickPaidReference({ candidate: null })).toBeNull();
+  });
+});
+
+describe("pendingReferenceSlots", () => {
+  it("sem nenhum slot 5/6 criado, nao ha nada pendente", () => {
+    expect(pendingReferenceSlots([])).toEqual([]);
+  });
+
+  it("slot recem-criado (generating, pela rota de upload) esta pendente", () => {
+    const images = [{ slot: "5-referencia-1", status: "generating", updatedAt: new Date(now) }];
+    expect(pendingReferenceSlots(images)).toEqual(["5-referencia-1"]);
+  });
+
+  it("slot rejeitado volta a ficar pendente (regeneracao com correcao)", () => {
+    const images = [{ slot: "6-referencia-2", status: "rejected", updatedAt: new Date(now) }];
+    expect(pendingReferenceSlots(images)).toEqual(["6-referencia-2"]);
+  });
+
+  it("aprovado ou aguardando revisao NAO esta pendente", () => {
+    const images = [
+      { slot: "5-referencia-1", status: "approved", updatedAt: new Date(now) },
+      { slot: "6-referencia-2", status: "pending_review", updatedAt: new Date(now) },
+    ];
+    expect(pendingReferenceSlots(images)).toEqual([]);
+  });
+
+  it("ignora slots que nao sao de referencia", () => {
+    const images = [{ slot: "2-especificacoes", status: "generating", updatedAt: new Date(now) }];
+    expect(pendingReferenceSlots(images)).toEqual([]);
   });
 });
