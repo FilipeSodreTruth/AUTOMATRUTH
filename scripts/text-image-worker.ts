@@ -413,6 +413,21 @@ async function runCycle(): Promise<number> {
         }
 
         const correction = row?.status === "rejected" ? row.rejectionReason || "" : "";
+
+        // Claim (compare-and-swap): so segue se o slot ainda estiver no status
+        // que a FASE 1 leu (generating/rejected). Fecha a janela de 2 processos
+        // (ex.: worker local + worker do EasyPanel) pegando e cobrando o mesmo
+        // slot no mesmo ciclo. Nao e staleness completa (isso ja existe pro
+        // loop principal via claimSlotDirect) - so evita a corrida do ciclo atual.
+        const claim = await prisma.productImage.updateMany({
+          where: { productReviewId: product.id, slot, status: row?.status },
+          data: { status: "generating", updatedAt: new Date() },
+        });
+        if (claim.count === 0) {
+          console.log(`  - ${slot}: pulado (reivindicado por outro processo)`);
+          continue;
+        }
+
         let styleBrief = "";
         try {
           const extracted = await extractReferenceStyle({ imageUrl: styleReferenceUrl });

@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
+import { NextResponse } from "next/server";
 
 const { productFindUnique, projectFindUnique, imageFindMany, imageUpsert, imageFindUniqueSingle, imageDeleteMany } = vi.hoisted(() => ({
   productFindUnique: vi.fn(),
@@ -19,12 +20,14 @@ vi.mock("@/lib/session", () => ({ getSessionUser: vi.fn() }));
 vi.mock("@/lib/project-context", () => ({ ensureProjectAccess: vi.fn() }));
 vi.mock("@/lib/supabase-storage", () => ({ uploadImage: vi.fn(), deleteImage: vi.fn() }));
 vi.mock("@/lib/image-normalize", () => ({ normalizeForUpload: vi.fn() }));
+vi.mock("@/lib/client-gate", () => ({ gateProjectMutation: vi.fn() }));
 
 import { POST, DELETE } from "@/app/api/products/[id]/style-reference-images/route";
 import { getSessionUser } from "@/lib/session";
 import { ensureProjectAccess } from "@/lib/project-context";
 import { uploadImage, deleteImage } from "@/lib/supabase-storage";
 import { normalizeForUpload } from "@/lib/image-normalize";
+import { gateProjectMutation } from "@/lib/client-gate";
 
 const params = { params: Promise.resolve({ id: "p1" }) };
 
@@ -44,6 +47,7 @@ beforeEach(() => {
   imageUpsert.mockResolvedValue({ id: "img1" });
   vi.mocked(normalizeForUpload).mockResolvedValue({ bytes: new Uint8Array([1]), contentType: "image/jpeg", ext: "jpg" });
   vi.mocked(uploadImage).mockResolvedValue({ path: "x", publicUrl: "https://cdn/x.jpg" });
+  vi.mocked(gateProjectMutation).mockResolvedValue(null);
 });
 
 describe("POST /api/products/[id]/style-reference-images", () => {
@@ -85,6 +89,24 @@ describe("POST /api/products/[id]/style-reference-images", () => {
     expect(res.status).toBe(200);
     expect(data.slot).toBe("5-referencia-1");
   });
+
+  it("slot com erro de extracao conta como livre (pode subir uma referencia nova)", async () => {
+    imageFindMany.mockResolvedValue([{ slot: "5-referencia-1", status: "error" }]);
+    const res = await POST(uploadRequest(new File(["a"], "ref.jpg", { type: "image/jpeg" })), params);
+    const data = await res.json();
+    expect(res.status).toBe(200);
+    expect(data.slot).toBe("5-referencia-1");
+  });
+
+  it("conta cliente fora de ativa: devolve o 403 do gate sem subir imagem", async () => {
+    vi.mocked(gateProjectMutation).mockResolvedValue(
+      NextResponse.json({ ok: false, error: "Plano encerrado." }, { status: 403 })
+    );
+    const res = await POST(uploadRequest(new File(["a"], "ref.jpg", { type: "image/jpeg" })), params);
+    expect(res.status).toBe(403);
+    expect(uploadImage).not.toHaveBeenCalled();
+    expect(imageUpsert).not.toHaveBeenCalled();
+  });
 });
 
 describe("DELETE /api/products/[id]/style-reference-images", () => {
@@ -105,5 +127,17 @@ describe("DELETE /api/products/[id]/style-reference-images", () => {
       params
     );
     expect(res.status).toBe(400);
+  });
+
+  it("conta cliente fora de ativa: devolve o 403 do gate sem remover", async () => {
+    vi.mocked(gateProjectMutation).mockResolvedValue(
+      NextResponse.json({ ok: false, error: "Plano encerrado." }, { status: 403 })
+    );
+    const res = await DELETE(
+      new Request("http://localhost/api", { method: "DELETE", headers: { "content-type": "application/json" }, body: JSON.stringify({ slot: "5-referencia-1" }) }),
+      params
+    );
+    expect(res.status).toBe(403);
+    expect(imageDeleteMany).not.toHaveBeenCalled();
   });
 });

@@ -47,7 +47,8 @@ const STATUS_BADGE: Record<string, { text: string; tone: Tone }> = {
   generating: { text: "Gerando...", tone: "info" },
   pending_review: { text: "Aguardando revisão", tone: "warn" },
   approved: { text: "Aprovada", tone: "ok" },
-  rejected: { text: "Rejeitada - será refeita", tone: "danger" }
+  rejected: { text: "Rejeitada - será refeita", tone: "danger" },
+  error: { text: "Erro - suba outra referência", tone: "danger" }
 };
 
 // Galeria de revisao das imagens geradas pela IA (robo Codex). Mostra os 4 slots,
@@ -495,6 +496,22 @@ export function ProductImagesPanel({ productId, productName, images: initialImag
                       <Loader2 size={20} className="animate-spin" />
                       <span>Gerando...</span>
                     </div>
+                  ) : image?.status === "error" ? (
+                    <label
+                      className="flex h-full w-full cursor-pointer flex-col items-center justify-center gap-1 text-center text-xs"
+                      style={{ color: "var(--danger)" }}
+                      title="Falha ao processar a referência - suba outra imagem"
+                    >
+                      {uploadingRefSlot === slotDef.key ? <Loader2 size={20} className="animate-spin" /> : <Plus size={20} />}
+                      <span>Erro - suba outra referência</span>
+                      <input
+                        type="file"
+                        accept="image/*"
+                        className="hidden"
+                        onChange={(event) => handleRefUpload(slotDef.key, event)}
+                        disabled={uploadingRefSlot === slotDef.key}
+                      />
+                    </label>
                   ) : (
                     <label className="flex h-full w-full cursor-pointer flex-col items-center justify-center gap-1 text-center text-xs" style={{ color: "var(--muted)" }}>
                       {uploadingRefSlot === slotDef.key ? <Loader2 size={20} className="animate-spin" /> : <Plus size={20} />}
@@ -588,6 +605,8 @@ export function ProductImagesPanel({ productId, productName, images: initialImag
                   </>
                 ) : image?.status === "generating" ? (
                   <Chip tone="info">Gerando...</Chip>
+                ) : image?.status === "error" ? (
+                  <Chip tone="danger">Erro - suba outra referência</Chip>
                 ) : (
                   <span className="text-[11px]" style={{ color: "var(--muted)" }}>Opcional</span>
                 )}

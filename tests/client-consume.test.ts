@@ -69,9 +69,21 @@ describe("maybeConsumeCredit", () => {
     expect(create).toHaveBeenCalledTimes(1);
   });
 
-  it("copy aprovada antes, 4 fotos extras aprovadas depois: NAO consome (precisa dos 4 slots principais)", async () => {
+  it("copy aprovada antes, 4 fotos extras aprovadas depois: consome", async () => {
     findUnique.mockResolvedValue(produto({
-      images: ["5-referencia-1", "5-referencia-2", "6-referencia-1", "6-referencia-2"].map((s) => foto(s)),
+      images: ["extra-1", "extra-2", "extra-3", "extra-4"].map((s) => foto(s)),
+    }));
+    create.mockResolvedValue({ id: "c4" });
+    expect(await maybeConsumeCredit("p1", "c@x.com")).toEqual({ consumed: true });
+    expect(create).toHaveBeenCalledTimes(1);
+  });
+
+  // Regressao da Task 1: os slots 5/6 (imagem por referencia) sao opcionais e
+  // NUNCA substituem os 4 principais - so existem 2 (nao 4), diferente das
+  // fotos extras proprias ("extra-N"), que contam normalmente.
+  it("3 slots principais + 2 slots de referencia aprovados: NAO consome (faltam os 4 principais)", async () => {
+    findUnique.mockResolvedValue(produto({
+      images: ["1-fundo-branco", "2-especificacoes", "3-avaliacoes", "5-referencia-1", "6-referencia-2"].map((s) => foto(s)),
     }));
     expect(await maybeConsumeCredit("p1", "c@x.com")).toEqual({ consumed: false });
     expect(create).not.toHaveBeenCalled();

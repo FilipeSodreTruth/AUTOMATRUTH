@@ -5,6 +5,7 @@ import { getSessionUser } from "@/lib/session";
 import { uploadImage, deleteImage } from "@/lib/supabase-storage";
 import { normalizeForUpload } from "@/lib/image-normalize";
 import { REFERENCE_SLOTS } from "@/lib/image-roles";
+import { gateProjectMutation } from "@/lib/client-gate";
 
 async function ensureAccess(productId: string) {
   const user = await getSessionUser();
@@ -34,13 +35,21 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
   const { id } = await context.params;
   const access = await ensureAccess(id);
   if (access.error) return access.error;
+  // Conta cliente fora de "ativa" nao pode gerar imagem nova (mesmo gate das
+  // outras rotas de mutacao de imagem: images/extra-images/own-images).
+  const gate = await gateProjectMutation(access.product!.projectId);
+  if (gate) return gate;
   const projectId = access.product!.projectId || "sem-projeto";
 
   const existing = await prisma.productImage.findMany({
     where: { productReviewId: id, slot: { in: [...REFERENCE_SLOTS] } },
     select: { slot: true, status: true },
   });
-  const occupied = new Set(existing.filter((i) => i.status !== "rejected").map((i) => i.slot));
+  // "error" (falha na extracao de estilo) libera o slot igual "rejected": o
+  // upsert abaixo reaproveita a linha e o worker tenta de novo na proxima rodada.
+  const occupied = new Set(
+    existing.filter((i) => i.status !== "rejected" && i.status !== "error").map((i) => i.slot)
+  );
   const slot = REFERENCE_SLOTS.find((s) => !occupied.has(s));
   if (!slot) {
     return NextResponse.json(
@@ -98,6 +107,8 @@ export async function DELETE(request: Request, context: { params: Promise<{ id: 
   const { id } = await context.params;
   const access = await ensureAccess(id);
   if (access.error) return access.error;
+  const gate = await gateProjectMutation(access.product!.projectId);
+  if (gate) return gate;
   const body = await request.json().catch(() => ({}));
   const slot = String(body?.slot || "");
   if (!(REFERENCE_SLOTS as readonly string[]).includes(slot)) {

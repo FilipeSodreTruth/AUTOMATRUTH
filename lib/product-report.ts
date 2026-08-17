@@ -9,7 +9,7 @@
 // Funcao PURA (sem Prisma/React) para o page e os testes usarem a mesma regra.
 
 import { fromJsonString } from "@/lib/json";
-import { ALL_SLOTS } from "@/lib/image-roles";
+import { REFERENCE_SLOTS } from "@/lib/image-roles";
 
 export const SEM_DONO = "(sem dono)";
 export const SLOTS_NECESSARIOS = 4;
@@ -74,8 +74,10 @@ export function finalizeProduct(p: ReportProduct): FinalizedProduct | null {
   );
   if (!approvedGen) return null;
 
+  // Conta os 4 principais e as fotos proprias extras ("extra-N") - so os slots
+  // 5/6 de referencia visual (opcionais, nunca substituem os 4) ficam de fora.
   const approvedImages = p.images.filter(
-    (i) => i.status === "approved" && (ALL_SLOTS as readonly string[]).includes(i.slot)
+    (i) => i.status === "approved" && !(REFERENCE_SLOTS as readonly string[]).includes(i.slot)
   );
   const temFotos = approvedImages.length >= SLOTS_NECESSARIOS || ownImageCount(p.ownImages) >= SLOTS_NECESSARIOS;
   if (!temFotos) return null;
