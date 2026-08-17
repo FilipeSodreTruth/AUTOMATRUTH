@@ -1,5 +1,64 @@
 # Handoff - Central de Curadoria e Precificacao Mercado Livre (AutomaTruth)
 
+## Sessao 2026-08-17 (feat: imagem extra gerada a partir de referencia visual)
+
+Fluxo completo: spec (`docs/superpowers/specs/2026-08-17-imagem-por-referencia-design.md`)
+-> plano (`docs/superpowers/plans/2026-08-17-imagem-por-referencia.md`, 9 tasks) ->
+subagent-driven-development num worktree (`.worktrees/imagem-por-referencia`, branch
+`imagem-por-referencia`), revisao por task + revisao final de branch antes do merge.
+Suite completa: 175 arquivos / 1945 testes, `tsc --noEmit` limpo.
+
+Operador pode subir ate 2 imagens de referencia visual por produto (de qualquer
+produto/nicho, nao precisa ser da mesma categoria) - a IA extrai so o
+estilo/composicao dela (nunca marca/logo/texto literal) via uma chamada multimodal e
+gera uma imagem nova do produto do cliente nesse estilo, como um 5o/6o slot opcional
+(`5-referencia-1`/`6-referencia-2`) alem dos 4 de sempre. Sempre worker pago (nunca
+robo local) - `modelForSlot` ja cai no padrao de texto automaticamente porque esses
+slots nao estao em `IMAGE_ROLES`.
+
+- **Task 1 (bugfix antes de qualquer coisa)**: `finalizeProduct` (`lib/product-report.ts`)
+  contava QUALQUER `ProductImage` aprovada pra bater a contagem "4 fotos". Corrigido
+  pra filtrar por `ALL_SLOTS` antes de contar - senao um produto com 2 dos 4 slots
+  principais + os 2 extras aprovados liberaria credito do cliente sem as 4 fotos reais.
+- **Schema**: campo `ProductImage.styleReferenceUrl` (URL da referencia subida,
+  preservado entre regeneracoes) + `REFERENCE_SLOTS` em `lib/image-roles.ts`,
+  deliberadamente FORA de `ALL_SLOTS`/`TEXT_SLOTS` pra nunca virar geracao universal.
+- **Extracao de estilo** (`lib/image-reference-style.ts`): espelha
+  `lib/image-art-direction.ts`, uma chamada multimodal OpenRouter, sem cache (roda de
+  novo a cada regeneracao). Falha na extracao = `status="error"`, nunca gera "sem
+  estilo nenhum".
+- **Prompt** (`buildReferenceStylePrompt` em `scripts/image-prompt.mjs`): combina o
+  briefing de estilo + a paleta ja definida do PRODUTO (nao da referencia) + guarda-corpos
+  existentes (`FORBIDDEN_COPY`/`commonRules`) + correcao de rejeicao. Deliberadamente
+  sem `BRAND_STYLE` (o molde fixo dos cards 2/3) - o objetivo e destoar do padrao de
+  sempre.
+- **Worker** (`scripts/text-image-worker.ts`): segundo loop por produto, gated por uma
+  flag `paused` setada nos 3 pontos de `break` do loop principal (sem credito OpenAI,
+  erro permanente 4xx, falha ao baixar fotos de referencia do produto) - evita gastar
+  dinheiro gerando slot de referencia pra um produto que ja esta em erro conhecido no
+  ciclo.
+- **Rota** `POST/DELETE /api/products/[id]/style-reference-images`: escolhe a primeira
+  posicao livre (nao existe ainda OU `status="rejected"`), 400 se as 2 ja ocupadas.
+  Aprovacao/rejeicao reaproveitam 100% o `PATCH /api/products/[id]/images` existente,
+  sem mudanca nele.
+- **UI** (`components/ProductImagesPanel.tsx`): secao nova com upload/aprovar/
+  rejeitar/remover, mesmo padrao visual dos slots 1-4. Achado na revisao de task: o
+  poll de 30s parava assim que um slot de referencia era rejeitado (a linha some do
+  `visible` antes do worker regenerar) - corrigido lendo do array bruto `images` pra
+  saber que ainda ha trabalho em andamento.
+- **Achado parcado (nao e bug desta feature)**: a rota nova herda o mesmo padrao
+  `if (product.projectId) { ensureProjectAccess(...) }` sem `else` que ja existe
+  identico em 10+ rotas `app/api/products/[id]/*.ts` - produto sem projeto (estado
+  transitorio de legado, `adoptLegacyProducts` adota automaticamente no login) pula a
+  checagem de acesso alem de estar logado. Mesma classe de achado ja vista e parcada
+  pelo Filipe na sessao do banco de codigo de barras ("nem era pra existir produto sem
+  projeto") - vale considerar um hardening separado que cubra as 10+ rotas de uma vez,
+  nao so a nova.
+- Verificacao manual no navegador (upload real -> worker gera -> aprova/rejeita) **nao
+  foi feita nesta sessao** - exigiria rodar o worker pago contra o Supabase de producao
+  (nao ha banco de dev separado neste projeto) e gastar credito OpenAI de verdade; ficou
+  pra confirmacao do Filipe.
+
 ## Sessao 2026-08-12 a 2026-08-14 (feat: banco de codigo de barras interno + atribuicao em massa; spec de mais fotos pendente)
 
 **Pedido original do Filipe**: duas ideias novas. (1) banco de codigo de barra proprio,

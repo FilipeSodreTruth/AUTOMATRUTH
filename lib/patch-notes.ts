@@ -8,6 +8,12 @@ export type PatchNote = {
 // CLAUDE.md na raiz do repo pra convencao de quando adicionar uma entrada).
 export const PATCH_NOTES: PatchNote[] = [
   {
+    date: "2026-08-17",
+    title: "Imagens extras por referência visual",
+    description:
+      "Agora dá pra subir até 2 fotos de outros produtos que você achou boas — a IA usa só o estilo e a composição delas (nunca a marca) pra criar imagens novas do seu produto, além das 4 de sempre."
+  },
+  {
     date: "2026-08-14",
     title: "Precificação: uma lista só de produtos, com foto e checkbox",
     description:
