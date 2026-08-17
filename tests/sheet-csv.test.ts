@@ -8,6 +8,7 @@ const prod = (over: Partial<ExportProductRow> = {}): ExportProductRow => ({
   ncm: "82119100",
   price: 49.9,
   stock: 12,
+  cost: 15.5,
   gtin: "7891234567890",
   brand: "Tramontina",
   relationType: "simple",
@@ -33,6 +34,16 @@ describe("productToCsvRow", () => {
   it("campos atuais do produto tem prioridade sobre o rawSpreadsheetData", () => {
     const r = productToCsvRow(prod({ sku: "NOVO", rawSpreadsheetData: JSON.stringify({ Codigo: "VELHO" }) }));
     expect(r["Código SKU"]).toBe("NOVO");
+  });
+
+  it("le Custo do campo real do produto, com virgula decimal", () => {
+    const r = productToCsvRow(prod());
+    expect(r["Custo"]).toBe("15,5");
+  });
+
+  it("Custo nulo cai no fallback do rawSpreadsheetData (Custo/custo)", () => {
+    const r = productToCsvRow(prod({ cost: null, rawSpreadsheetData: JSON.stringify({ custo: "8,90" }) }));
+    expect(r["Custo"]).toBe("8,90");
   });
 });
 

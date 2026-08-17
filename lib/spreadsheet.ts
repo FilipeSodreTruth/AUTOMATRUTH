@@ -6,6 +6,7 @@ export const REQUIRED_SPREADSHEET_COLUMNS = [
   "Unidade",
   "Preço",
   "Estoque",
+  "Custo",
   "Peso líquido (Kg)",
   "Peso bruto (Kg)",
   "GTIN/EAN (Código de Barras)",

@@ -11,6 +11,7 @@ export type ExportProductRow = {
   ncm: string | null;
   price: number | null;
   stock: number | null;
+  cost: number | null;
   gtin: string | null;
   brand: string | null;
   relationType: string | null;
@@ -39,6 +40,7 @@ export function productToCsvRow(p: ExportProductRow): Record<string, string> {
     Unidade: firstNonEmpty(s.Unidade, "Un"),
     "Preço": p.price != null ? String(p.price).replace(".", ",") : firstNonEmpty(s["Preço"], s.Preco),
     Estoque: p.stock != null ? String(p.stock) : firstNonEmpty(s.Estoque),
+    Custo: p.cost != null ? String(p.cost).replace(".", ",") : firstNonEmpty(s.Custo, s.custo, s["Custo (R$)"]),
     "Peso líquido (Kg)": firstNonEmpty(s.PesoLiquido, s["Peso líquido (Kg)"]),
     "Peso bruto (Kg)": firstNonEmpty(s.PesoBruto, s["Peso bruto (Kg)"]),
     "GTIN/EAN (Código de Barras)": firstNonEmpty(p.gtin, s.GTIN, s["GTIN/EAN (Código de Barras)"]),
