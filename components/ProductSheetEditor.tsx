@@ -18,17 +18,29 @@ export type SheetRow = {
   ncm: string;
   price: string;
   stock: string;
+  cost: string;
+  pesoLiquido: string;
+  pesoBruto: string;
+  largura: string;
+  altura: string;
+  profundidade: string;
 };
 
 // Campos editaveis que vao pro POST /api/products/[id]/sheet-data (parcial).
-// O "title" e tratado a parte (endpoint /title). "all" no paste = essas 6 colunas.
+// O "title" e tratado a parte (endpoint /title). "all" no paste = essas 12 colunas.
 const EDITABLE: Array<{ key: keyof SheetRow; label: string; w: string }> = [
   { key: "sku", label: "SKU", w: "w-32" },
   { key: "gtin", label: "GTIN", w: "w-40" },
   { key: "brand", label: "Marca", w: "w-36" },
   { key: "ncm", label: "NCM", w: "w-28" },
   { key: "price", label: "Preço", w: "w-24" },
-  { key: "stock", label: "Estoque", w: "w-20" }
+  { key: "stock", label: "Estoque", w: "w-20" },
+  { key: "cost", label: "Custo", w: "w-24" },
+  { key: "pesoLiquido", label: "Peso líquido", w: "w-24" },
+  { key: "pesoBruto", label: "Peso bruto", w: "w-24" },
+  { key: "largura", label: "Largura", w: "w-20" },
+  { key: "altura", label: "Altura", w: "w-20" },
+  { key: "profundidade", label: "Profundidade", w: "w-24" }
 ];
 
 type RowState = "idle" | "saving" | "saved" | "error";
@@ -126,7 +138,7 @@ export function ProductSheetEditor({ products }: { products: SheetRow[] }) {
         📝 <strong>Planilha editável</strong> — clique numa célula, edite e tecle <strong>Enter</strong> (ou clique fora) para salvar no produto. Dá pra <strong>colar do Excel</strong> (bloco) numa célula.
       </p>
       <div className="overflow-auto">
-        <table className="w-full min-w-[1080px] border-collapse text-left text-sm">
+        <table className="w-full min-w-[1800px] border-collapse text-left text-sm">
           <thead className="text-xs font-semibold uppercase" style={{ background: "var(--panel)", color: "var(--muted)" }}>
             <tr>
               <th className={`border ${cellBorder} px-3 py-2`}>Título do produto</th>
@@ -167,7 +179,11 @@ export function ProductSheetEditor({ products }: { products: SheetRow[] }) {
                       onBlur={() => commit(row.id, c.key)}
                       onPaste={(e) => handlePaste(e, rowIndex, c.key)}
                       onKeyDown={(e) => { if (e.key === "Enter") (e.target as HTMLInputElement).blur(); }}
-                      inputMode={c.key === "price" || c.key === "stock" || c.key === "gtin" ? "numeric" : undefined}
+                      inputMode={
+                        ["price", "stock", "gtin", "cost", "pesoLiquido", "pesoBruto", "largura", "altura", "profundidade"].includes(c.key)
+                          ? "numeric"
+                          : undefined
+                      }
                       style={{ background: "var(--panel)", color: "var(--ink)" }}
                       className={`${cellInput} ${c.w}`}
                     />

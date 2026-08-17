@@ -11,6 +11,7 @@ import { WorklistHeader } from "@/components/products/WorklistHeader";
 import { PlanBanner } from "@/components/clientes/PlanBanner";
 import { QuotaBlockedBanner } from "@/components/products/QuotaBlockedBanner";
 import { getUsageForUser } from "@/lib/client-account-db";
+import { fromJsonString } from "@/lib/json";
 import { getCurrentProject } from "@/lib/project-context";
 import { getProductQueue, getQueueCounts } from "@/lib/product-queue";
 import { prisma } from "@/lib/prisma";
@@ -61,17 +62,26 @@ export default async function ProductsPage({ searchParams }: { searchParams: Pro
         {tabs}
         <SheetToolbar />
         <ProductSheetEditor
-          products={products.map((p) => ({
-            id: p.id,
-            title: p.aiGenerations?.[0]?.titleSeo || p.originalName,
-            status: p.status,
-            sku: p.sku ?? "",
-            gtin: p.gtin ?? "",
-            brand: p.brand ?? "",
-            ncm: p.ncm ?? "",
-            price: p.price != null ? String(p.price).replace(".", ",") : "",
-            stock: p.stock != null ? String(p.stock) : ""
-          }))}
+          products={products.map((p) => {
+            const sheet = fromJsonString<Record<string, unknown>>(p.rawSpreadsheetData, {});
+            return {
+              id: p.id,
+              title: p.aiGenerations?.[0]?.titleSeo || p.originalName,
+              status: p.status,
+              sku: p.sku ?? "",
+              gtin: p.gtin ?? "",
+              brand: p.brand ?? "",
+              ncm: p.ncm ?? "",
+              price: p.price != null ? String(p.price).replace(".", ",") : "",
+              stock: p.stock != null ? String(p.stock) : "",
+              cost: p.cost != null ? String(p.cost).replace(".", ",") : "",
+              pesoLiquido: String(sheet.PesoLiquido ?? ""),
+              pesoBruto: String(sheet.PesoBruto ?? ""),
+              largura: String(sheet.Largura ?? ""),
+              altura: String(sheet.Altura ?? ""),
+              profundidade: String(sheet.Profundidade ?? "")
+            };
+          })}
         />
       </AppShell>
     );
