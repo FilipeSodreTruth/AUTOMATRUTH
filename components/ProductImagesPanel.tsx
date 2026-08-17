@@ -80,8 +80,13 @@ export function ProductImagesPanel({ productId, productName, images: initialImag
   const generated = aiVisible.length;
   const approved = aiVisible.filter((image) => image.status === "approved").length;
   const downloadable = visible.filter((image) => image.publicUrl);
-  const refGenerating = visible.some(
-    (image) => REFERENCE_SLOTS.some((s) => s.key === image.slot) && image.status === "generating"
+  // Usa `images` (nao `visible`) porque um slot de referencia rejeitado ainda esta
+  // pendente de regeracao pro worker (ver lib/text-image-eligibility.ts pendingReferenceSlots)
+  // mas ja foi removido de `visible` pelo filtro de status !== "rejected".
+  const refGenerating = images.some(
+    (image) =>
+      REFERENCE_SLOTS.some((s) => s.key === image.slot) &&
+      (image.status === "generating" || image.status === "rejected")
   );
   // Completo = 4 imagens da IA prontas E nenhum slot de referencia em geracao -> para de atualizar sozinho.
   const complete = generated >= 4 && aiVisible.every((image) => image.status !== "generating") && !refGenerating;
