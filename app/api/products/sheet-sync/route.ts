@@ -30,12 +30,12 @@ export async function POST(request: Request) {
   // Mapa SKU -> produto (SKU nao vazio; duplicado fica com o primeiro).
   const existing = await prisma.productReview.findMany({
     where: { projectId: project.id },
-    select: { id: true, sku: true, rawSpreadsheetData: true }
+    select: { id: true, sku: true, cost: true, rawSpreadsheetData: true }
   });
-  const bySku = new Map<string, { id: string; rawSpreadsheetData: string | null }>();
+  const bySku = new Map<string, { id: string; cost: number | null; rawSpreadsheetData: string | null }>();
   for (const p of existing) {
     const s = (p.sku ?? "").trim();
-    if (s && !bySku.has(s)) bySku.set(s, { id: p.id, rawSpreadsheetData: p.rawSpreadsheetData });
+    if (s && !bySku.has(s)) bySku.set(s, { id: p.id, cost: p.cost, rawSpreadsheetData: p.rawSpreadsheetData });
   }
 
   let updated = 0;
@@ -61,6 +61,7 @@ export async function POST(request: Request) {
         sheet.NCM = norm.NCM;
         sheet["Preço"] = norm["Preço"];
         sheet.Estoque = norm.Estoque;
+        sheet.Custo = norm.Custo;
         sheet.PesoLiquido = norm.PesoLiquido;
         sheet.PesoBruto = norm.PesoBruto;
         sheet.Largura = norm.Largura;
@@ -69,18 +70,33 @@ export async function POST(request: Request) {
         sheet.DescricaoCliente = norm.DescricaoCliente;
         sheet.Grupo = norm.Grupo;
 
-        await prisma.productReview.update({
-          where: { id: match.id },
-          data: {
-            originalName: norm.Nome || undefined,
-            normalizedName: norm.Nome ? normalizeName(norm.Nome) : undefined,
-            sku: norm.Codigo || null,
-            gtin: norm.GTIN || null,
-            brand: norm.Marca || null,
-            ncm: norm.NCM || null,
-            price: parseBrazilianNumber(norm["Preço"]),
-            stock: parseInteger(norm.Estoque),
-            rawSpreadsheetData: toJsonString(sheet)
+        // Custo e o unico campo que precisa invalidar aprovacoes de preco aprovadas
+        // (foram calculadas com o custo antigo) - mesmo efeito colateral que a
+        // edicao manual celula-a-celula (sheet-data/route.ts) ja tem.
+        const newCost = parseBrazilianNumber(norm.Custo);
+        const costChanged = match.cost !== newCost;
+
+        await prisma.$transaction(async (database) => {
+          await database.productReview.update({
+            where: { id: match.id },
+            data: {
+              originalName: norm.Nome || undefined,
+              normalizedName: norm.Nome ? normalizeName(norm.Nome) : undefined,
+              sku: norm.Codigo || null,
+              gtin: norm.GTIN || null,
+              brand: norm.Marca || null,
+              ncm: norm.NCM || null,
+              price: parseBrazilianNumber(norm["Preço"]),
+              stock: parseInteger(norm.Estoque),
+              cost: newCost,
+              rawSpreadsheetData: toJsonString(sheet)
+            }
+          });
+          if (costChanged) {
+            await database.marketplacePriceApproval.updateMany({
+              where: { productReviewId: match.id, status: "approved" },
+              data: { status: "stale", invalidatedAt: new Date() }
+            });
           }
         });
         updated += 1;
