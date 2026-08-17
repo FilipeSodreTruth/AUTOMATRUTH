@@ -46,6 +46,7 @@ export const FIDELITY = [
   "- E PROIBIDO criar, redesenhar, estilizar, completar, traduzir ou inventar qualquer logotipo, marca, rotulo ou embalagem. Nao troque a marca, nao gere uma embalagem diferente da referencia.",
   "- Se algum texto ou logo nao estiver legivel na referencia, mantenha-o neutro ou levemente desfocado; NUNCA invente um novo logotipo, marca ou embalagem.",
   "- Nao inventar informacoes tecnicas, medidas, textos ou funcionalidades que nao estejam na descricao.",
+  "- Fidelidade e de PRODUTO (cor, forma, material, rotulo, logo, proporcao), NUNCA de angulo/pose/enquadramento: mesmo que so exista UMA foto de referencia, NAO copie o angulo exato dela. Cada imagem deste conjunto segue o angulo indicado no seu proprio objetivo abaixo - as 4 imagens NUNCA podem sair com o mesmo enquadramento/pose entre si.",
 ].join("\n");
 
 // Palavras/elementos proibidos em qualquer texto da imagem (copy visual).
@@ -150,6 +151,7 @@ export const IMAGE_SET = [
     withGraphics: true,
     objective: [
       "Imagem de especificacoes e beneficios, layout de DUAS colunas (conteudo a esquerda, produto a direita). Produto ocupando ~45% do quadro, foto limpa e nitida.",
+      "Angulo 3/4 lateral ou um leve giro/detalhe do produto (DIFERENTE do angulo da foto principal de fundo branco deste mesmo conjunto) - nunca repita o mesmo enquadramento das outras imagens.",
       COPY_HINT_SPECS,
     ].join("\n"),
   },
@@ -159,6 +161,7 @@ export const IMAGE_SET = [
     withGraphics: true,
     objective: [
       "Imagem de prova social com cards de avaliacao empilhados a esquerda e o produto em destaque a direita (~45% do quadro).",
+      "Angulo diferente das outras imagens deste conjunto (ex.: outro lado do produto, leve giro ou aproximacao) - nunca repita o mesmo enquadramento da foto principal nem da imagem de especificacoes.",
       COPY_HINT_REVIEWS,
     ].join("\n"),
   },
@@ -168,7 +171,7 @@ export const IMAGE_SET = [
     objective: [
       "Foto ambientada fotorrealista do produto EM USO num ambiente real coerente (sem aparencia de montagem): mostre o produto sendo de fato USADO/em funcionamento na cena (ligado, instalado, manuseado, com o conteudo em uso), nao apenas parado decorando.",
       "O produto e o protagonista da cena de uso, ocupando 45% a 70% do quadro, em ESCALA REAL e proporcional aos objetos proximos (use objeto de referencia de escala quando ajudar: copo, celular, mao em contexto funcional - sem rosto). Nunca gigante, nunca minusculo, nao deformar.",
-      "Angulo 3/4 frontal, lente 50mm, luz natural (janela lateral/luz do dia) ou estudio suave coerente, sombras realistas, fundo com desfoque suave (bokeh leve) que situa o uso.",
+      "Angulo LIVRE, o que fizer mais sentido pra cena de uso (pode ser lateral, ligeiramente de cima, um leve giro, aproximacao no detalhe em uso) - o unico requisito e nao repetir o mesmo angulo/enquadramento das outras imagens deste conjunto (principalmente da foto de fundo branco). Lente 50mm, luz natural (janela lateral/luz do dia) ou estudio suave coerente, sombras realistas, fundo com desfoque suave (bokeh leve) que situa o uso.",
       "Ambiente complementar a cor do produto (ex.: produto branco -> NAO usar fundo branco). Elementos de apoio discretos e fora de foco que reforcam o contexto de uso, sem disputar atencao, sem logos de outras marcas, sem rostos.",
       "SEM texto. Manter embalagem, rotulo, cor, textura, formato e proporcao 100% fieis a foto original.",
     ].join(" "),
