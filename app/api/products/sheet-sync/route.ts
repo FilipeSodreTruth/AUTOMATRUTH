@@ -61,7 +61,6 @@ export async function POST(request: Request) {
         sheet.NCM = norm.NCM;
         sheet["Preço"] = norm["Preço"];
         sheet.Estoque = norm.Estoque;
-        sheet.Custo = norm.Custo;
         sheet.PesoLiquido = norm.PesoLiquido;
         sheet.PesoBruto = norm.PesoBruto;
         sheet.Largura = norm.Largura;
@@ -73,8 +72,18 @@ export async function POST(request: Request) {
         // Custo e o unico campo que precisa invalidar aprovacoes de preco aprovadas
         // (foram calculadas com o custo antigo) - mesmo efeito colateral que a
         // edicao manual celula-a-celula (sheet-data/route.ts) ja tem.
-        const newCost = parseBrazilianNumber(norm.Custo);
-        const costChanged = match.cost !== newCost;
+        //
+        // emptyCanonicalRow() (lib/spreadsheet-grid.ts) inicializa TODA coluna
+        // obrigatoria com "", inclusive Custo - entao norm.Custo e sempre uma
+        // string, nunca undefined, mesmo pra CSV exportado ANTES desta feature
+        // existir. Celula em branco = "nao mexer no custo existente", nunca
+        // "zerar o custo": senao reimportar um CSV antigo apaga cost + o
+        // espelho em rawSpreadsheetData (derrubando os aliases que
+        // readProductCost() le) e invalida toda aprovacao de preco aprovada.
+        const hasCusto = String(norm.Custo ?? "").trim() !== "";
+        const newCost = hasCusto ? parseBrazilianNumber(norm.Custo) : match.cost;
+        const costChanged = hasCusto && match.cost !== newCost;
+        if (hasCusto) sheet.Custo = norm.Custo;
 
         await prisma.$transaction(async (database) => {
           await database.productReview.update({

@@ -56,7 +56,7 @@ export default async function ProductsPage({ searchParams }: { searchParams: Pro
           <Kicker>PRODUTOS</Kicker>
           <h1 className="mt-1 font-serif text-3xl" style={{ color: "var(--ink)" }}>Produtos</h1>
           <p className="mt-1 text-sm" style={{ color: "var(--muted)" }}>
-            Edição rápida em planilha (SKU, GTIN, marca, NCM, preço, estoque). Salva ao sair da célula. Exporte o CSV, edite no Excel/Sheets e re-suba para atualizar em massa.
+            Edição rápida em planilha (SKU, GTIN, marca, NCM, preço, estoque, custo, peso e medidas). Salva ao sair da célula. Exporte o CSV, edite no Excel/Sheets e re-suba para atualizar em massa.
           </p>
         </div>
         {tabs}

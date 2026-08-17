@@ -92,7 +92,7 @@ export function ProductSheetEditor({ products }: { products: SheetRow[] }) {
     }
   }
 
-  // Colar do Excel a partir de uma celula das 6 editaveis (direita/baixo) -> salva por produto.
+  // Colar do Excel a partir de uma celula das 12 editaveis (direita/baixo) -> salva por produto.
   async function handlePaste(e: React.ClipboardEvent, startRowIndex: number, startColKey: keyof SheetRow) {
     const text = e.clipboardData.getData("text");
     if (!text || (!text.includes("\t") && !text.includes("\n"))) return;

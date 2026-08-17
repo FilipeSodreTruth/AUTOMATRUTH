@@ -1,6 +1,8 @@
 import { describe, it, expect } from "vitest";
 import { productToCsvRow, productsToCsv, type ExportProductRow } from "@/lib/sheet-csv";
 import { REQUIRED_SPREADSHEET_COLUMNS } from "@/lib/spreadsheet";
+import { parseTableToCanonical, emptyCanonicalRow } from "@/lib/spreadsheet-grid";
+import { normalizeSpreadsheetRow } from "@/lib/curation-engine";
 
 const prod = (over: Partial<ExportProductRow> = {}): ExportProductRow => ({
   sku: "100",
@@ -58,5 +60,31 @@ describe("productsToCsv", () => {
   it("gera uma linha por produto", () => {
     const csv = productsToCsv([prod({ sku: "1" }), prod({ sku: "2" })]);
     expect(csv.split("\r\n")).toHaveLength(3); // header + 2
+  });
+});
+
+describe("round-trip export -> reimportacao (Custo)", () => {
+  it("exporta um produto com custo, reimporta o CSV e o custo volta intacto", () => {
+    const csv = productsToCsv([prod({ cost: 15.5 })]);
+    const { rows } = parseTableToCanonical(csv);
+    expect(rows).toHaveLength(1);
+    const normalized = normalizeSpreadsheetRow(rows[0]);
+    expect(normalized.Custo).toBe("15,5");
+  });
+
+  // Regressao do Finding 1: um CSV no formato ANTIGO (antes desta feature existir,
+  // ou uma planilha de fornecedor sem coluna de custo) nao tem valor de custo -
+  // emptyCanonicalRow() ja inicializa "Custo" como "" pra qualquer coluna ausente,
+  // entao normalizeSpreadsheetRow tem que devolver string vazia (nao lixo/undefined)
+  // para que o chamador (sheet-sync/route.ts) consiga distinguir "sem custo
+  // informado" de "custo explicito" e NAO apague o custo de um produto existente.
+  it("linha sem coluna de custo preenchida -> normaliza para string vazia (nao apaga custo em quem consome)", () => {
+    const oldFormatRow = emptyCanonicalRow();
+    oldFormatRow["Código SKU"] = "100";
+    oldFormatRow["Nome do Produto"] = "Faca Chef";
+    // Custo deliberadamente NAO preenchido (simula CSV exportado antes da coluna existir).
+
+    const normalized = normalizeSpreadsheetRow(oldFormatRow);
+    expect(normalized.Custo).toBe("");
   });
 });

@@ -1,5 +1,33 @@
 # Handoff - Central de Curadoria e Precificacao Mercado Livre (AutomaTruth)
 
+## Sessao 2026-08-17 (revisao final do branch `custo-peso-medidas-planilha`)
+
+Revisao final encontrou um bug critico na sessao abaixo: `norm.Custo` e SEMPRE uma
+string (nunca `undefined`), entao a celula "Custo" em branco de qualquer CSV antigo
+(sem coluna de custo) fazia `parseBrazilianNumber("")` devolver `null`, e a rota
+`sheet-sync` zerava `cost` + o espelho `rawSpreadsheetData.Custo` de produto **real**,
+alem de invalidar toda `MarketplacePriceApproval` aprovada - exatamente o fluxo
+promovido pela propria pagina ("Exporte o CSV, edite e re-suba"). Fix:
+
+- `app/api/products/sheet-sync/route.ts`: celula "Custo" em branco agora significa
+  "nao mexer" (`hasCusto` guarda o `parseBrazilianNumber`/`sheet.Custo`), nunca "zerar".
+- `lib/import-row.ts`: mesma classe de bug no upsert do bulk import (sem invalidacao
+  nenhuma antes). Agora busca o custo atual por `projectId_rowId` antes do upsert,
+  aplica a mesma regra "em branco = nao mexer" e invalida aprovacoes quando o custo
+  de um produto **existente** muda de verdade (helper `upsertAndInvalidateCost`,
+  compartilhado pelos 3 pontos de upsert do arquivo).
+- Teste de round-trip novo em `tests/sheet-csv.test.ts` (export -> reimport) e teste de
+  regressao em `tests/sheet-sync-route.test.ts` (linha com Custo em branco nao apaga
+  custo existente nem invalida aprovacao).
+- Achados menores corrigidos junto: comentario "6 colunas editaveis" desatualizado
+  acima de `handlePaste` em `ProductSheetEditor.tsx` (agora diz 12); descricao da UI
+  em `app/products/page.tsx` passou a citar custo/peso/medidas; secao
+  "Compatibilidade" do spec corrigida (ver bullet correspondente na sessao abaixo).
+- Achado pre-existente, nao corrigido por decisao de escopo (fora do pedido da
+  revisao): SKU duplicado dentro do MESMO CSV le `cost` desatualizado na segunda
+  ocorrencia - caracteristica do design "snapshot antes do loop" da rota
+  `sheet-sync`, nao introduzida por esta sessao nem pela revisao.
+
 ## Sessao 2026-08-17 (feat: custo/peso/medidas na planilha editavel e no CSV)
 
 Fluxo completo: spec (`docs/superpowers/specs/2026-08-17-custo-peso-medidas-planilha-design.md`)
@@ -26,15 +54,13 @@ pedido original sugeria.
   reaproveitando exatamente o mesmo efeito colateral que a edicao celula-a-celula
   (`sheet-data/route.ts`) ja tinha, envolvendo update + invalidacao no mesmo
   `prisma.$transaction`.
-- **Compatibilidade aceita**: "Custo" virou coluna obrigatoria no CSV (cabecalho
-  precisa existir, celula pode vir vazia) - um CSV exportado antes desta mudanca sera
-  rejeitado ao reimportar, mesmo comportamento que peso/medidas ja tinham. Reportado
-  ao Filipe no design, confirmado.
-- Achados menores parcados (nao bloqueantes): comentario "6 colunas editaveis" acima
-  de `handlePaste` ficou desatualizado (agora sao 12); SKU duplicado dentro do MESMO
-  CSV le `cost` desatualizado na segunda ocorrencia (caracteristica pre-existente do
-  design "snapshot antes do loop" da rota `sheet-sync`, nao introduzida por esta
-  sessao).
+- **Compatibilidade** (corrigido na revisao final do branch - ver bullet abaixo): "Custo"
+  virou coluna obrigatoria no CSV (cabecalho precisa existir), mas a celula pode vir
+  vazia sem problema - `emptyCanonicalRow()` (`lib/spreadsheet-grid.ts`) ja inicializa
+  toda coluna obrigatoria, inclusive "Custo", com `""`, entao um CSV exportado antes
+  desta mudanca (ou qualquer planilha sem coluna de custo) NUNCA e rejeitado; a
+  celula em branco so significa "nao mexer no custo existente". Reimportar esse CSV
+  deixa o custo do produto como estava.
 
 ## Sessao 2026-08-17 (feat: imagem extra gerada a partir de referencia visual)
 

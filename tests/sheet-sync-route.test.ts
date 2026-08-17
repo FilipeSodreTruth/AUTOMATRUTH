@@ -90,4 +90,26 @@ describe("POST /api/products/sheet-sync - custo do produto existente", () => {
     expect(approvalUpdateMany).not.toHaveBeenCalled();
     expect(productReviewUpdate).toHaveBeenCalled();
   });
+
+  // Regressao do Finding 1 (revisao final): emptyCanonicalRow() sempre inicializa
+  // a coluna "Custo" com "" - entao um CSV exportado ANTES desta feature existir
+  // (ou qualquer planilha de fornecedor sem coluna de custo) chega aqui com
+  // Custo: "" em toda linha, nunca undefined. Reimportar esse CSV NAO PODE apagar
+  // o custo real do produto nem invalidar aprovacoes de preco ja aprovadas.
+  it("Custo em branco (CSV antigo/sem coluna de custo) -> mantem o custo existente e nao invalida aprovacoes", async () => {
+    productReviewFindMany.mockResolvedValue([{ id: "review-1", sku: "100", cost: 20, rawSpreadsheetData: null }]);
+
+    await POST(request([{ ...REQUIRED_ROW, Custo: "" }]));
+
+    expect(productReviewUpdate).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { id: "review-1" },
+        data: expect.objectContaining({ cost: 20 })
+      })
+    );
+    const call = productReviewUpdate.mock.calls[0][0] as { data: { rawSpreadsheetData: string } };
+    const sheet = JSON.parse(call.data.rawSpreadsheetData);
+    expect(sheet).not.toHaveProperty("Custo");
+    expect(approvalUpdateMany).not.toHaveBeenCalled();
+  });
 });

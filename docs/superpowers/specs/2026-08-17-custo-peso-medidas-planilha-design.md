@@ -91,11 +91,13 @@ Sem mudança — confirmado que já funciona no padrão pedido.
 ## Compatibilidade
 
 "Custo" vira coluna **obrigatória** (cabeçalho precisa existir; célula pode
-vir vazia), no mesmo padrão de peso/medidas hoje. Efeito colateral aceito:
-um CSV exportado **antes** desta mudança não tem a coluna "Custo" e será
-rejeitado ao tentar reimportar via "Atualizar pela planilha" — mesmo
-comportamento que já existiria se peso/medidas fossem adicionados hoje.
-Exportar de novo resolve.
+vir vazia), no mesmo padrão de peso/medidas hoje. **Correção pós-revisão
+final**: célula "Custo" vazia (CSV exportado antes desta mudança, ou
+qualquer planilha de fornecedor sem coluna de custo) nunca é rejeitada nem
+apaga o custo existente — `emptyCanonicalRow()` já inicializa toda coluna
+obrigatória com `""`, então célula em branco só significa "não mexer no
+custo já gravado" (ver `app/api/products/sheet-sync/route.ts` e
+`lib/import-row.ts`).
 
 ## Testes
 
