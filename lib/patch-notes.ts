@@ -9,6 +9,12 @@ export type PatchNote = {
 export const PATCH_NOTES: PatchNote[] = [
   {
     date: "2026-08-14",
+    title: "Precificação: uma lista só de produtos, com foto e checkbox",
+    description:
+      "As duas telas de produto na precificação (custo no topo, decisão embaixo) viraram uma lista única de cards. Selecione os produtos que quer precificar, gere o preço, e o card já mostra o resultado — sem precisar rolar entre duas listas separadas. Vale pra Mercado Livre, Shopee e TikTok Shop."
+  },
+  {
+    date: "2026-08-14",
     title: "Selecionar vários produtos de uma vez com shift+clique",
     description:
       "Em qualquer tela com caixinha de seleção (Produtos, Precificação, revisão de concorrentes, fotos de referência, sourcing, enriquecimento de campos), agora dá pra clicar num item, segurar Shift e clicar em outro mais abaixo/acima pra marcar todo o intervalo de uma vez — igual Bling/Excel/Gmail. Na tela de Produtos, nas de Precificação e na revisão de concorrentes, a seleção também continua marcada se você sair e voltar pra tela — mas some se der um F5, igual o resto do app."

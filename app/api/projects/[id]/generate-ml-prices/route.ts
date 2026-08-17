@@ -10,7 +10,7 @@ import {
   receivableMlPricingMatrix,
   toMlPricingScenarioPersistence
 } from "@/lib/ml-pricing-result-matrix";
-import { parseManualPrices } from "@/lib/manual-pricing";
+import { parseManualPrices, readProductReviewIds } from "@/lib/manual-pricing";
 import { getActiveCompetitorSelections } from "@/lib/pricing-competitor-set";
 import { findRecentShippingQuotes } from "@/lib/ml-shipping-quote-cache";
 import { ensureProjectAccess } from "@/lib/project-context";
@@ -52,11 +52,20 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
   const extraFixedFee = Number(config.extraFixedFee) || 0;
   const sellerReputation = parseUiSellerReputation(config.reputation);
   const buyerFreeShippingDefault = Boolean(config.buyerFreeShipping);
+  const productReviewIds = readProductReviewIds(config.productReviewIds);
+  if (!productReviewIds) {
+    return NextResponse.json(
+      { ok: false, error: "Selecione pelo menos um produto para gerar a precificação." },
+      { status: 400 }
+    );
+  }
 
-  // Produtos do projeto (sem variacoes - precifica o pai; sem proibidos).
+  // Produtos do projeto (sem variacoes - precifica o pai; sem proibidos) -
+  // sempre restrito aos produtos marcados na tela, nunca "todos" implicito.
   const products = await prisma.productReview.findMany({
     where: {
       projectId: id,
+      id: { in: productReviewIds },
       OR: [
         { relationType: null },
         { relationType: { not: "variation" } }
@@ -185,7 +194,7 @@ async function processRun(
               productName: product.originalName,
               cost,
               currentPrice: product.price,
-              error: "Sem custo valido. Defina o custo na grade acima, na tela do produto ou no Bling.",
+              error: "Sem custo valido. Defina o custo no card do produto, na tela do produto ou no Bling.",
               status: "error"
             }
           });

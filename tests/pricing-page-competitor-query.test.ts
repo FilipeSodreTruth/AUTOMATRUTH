@@ -15,11 +15,13 @@ vi.mock("next/navigation", () => ({
 const {
   pricingRunFindFirst,
   productReviewFindMany,
-  productReviewGroupBy
+  productReviewGroupBy,
+  pricingProductResultFindMany
 } = vi.hoisted(() => ({
   pricingRunFindFirst: vi.fn(),
   productReviewFindMany: vi.fn(),
-  productReviewGroupBy: vi.fn()
+  productReviewGroupBy: vi.fn(),
+  pricingProductResultFindMany: vi.fn()
 }));
 
 vi.mock("@/lib/prisma", () => ({
@@ -28,7 +30,8 @@ vi.mock("@/lib/prisma", () => ({
     productReview: {
       findMany: productReviewFindMany,
       groupBy: productReviewGroupBy
-    }
+    },
+    pricingProductResult: { findMany: pricingProductResultFindMany }
   }
 }));
 
@@ -37,7 +40,6 @@ import { MlPricingPanel } from "@/components/MlPricingPanel";
 import { PricingCompetitorSetQueue } from "@/components/PricingCompetitorSetQueue";
 import { PricingExtensionInstall } from "@/components/PricingExtensionInstall";
 import { PricingImportForm } from "@/components/PricingImportForm";
-import { PricingWorkspace } from "@/components/pricing/PricingWorkspace";
 import { getCurrentProject } from "@/lib/project-context";
 import { toCompetitorSummary } from "@/lib/pricing-competitor-view";
 import { getSessionUser } from "@/lib/session";
@@ -56,25 +58,39 @@ beforeEach(() => {
   pricingRunFindFirst.mockResolvedValue(null);
   productReviewFindMany.mockResolvedValue([]);
   productReviewGroupBy.mockResolvedValue([]);
+  // .mockClear() e essencial aqui (diferente dos outros mocks acima, que so
+  // usam toHaveBeenCalledWith): o teste "nao consulta pricingProductResult
+  // quando nao ha produto elegivel" usa .not.toHaveBeenCalled(), que falha
+  // se uma chamada de um teste anterior no mesmo arquivo ficar no historico.
+  pricingProductResultFindMany.mockClear();
+  pricingProductResultFindMany.mockResolvedValue([]);
 });
 
 describe("fila de concorrentes da pagina de precificacao", () => {
-  it("compoe as regras antes do workspace unico", async () => {
+  it("compoe as regras e a lista de cards num unico MlPricingPanel, com a ultima decisao por produto", async () => {
+    // Antes da fusao (Tarefa 5), "regras" (MlPricingPanel) e "workspace"
+    // (PricingWorkspace) eram dois componentes separados, e o teste checava
+    // a ordem entre eles - agora sao o mesmo componente, entao so resta
+    // confirmar que ele aparece e recebe a ultima decisao por produto em
+    // `decidedResults` (aqui vazia, ja que a rodada mockada nao tem
+    // resultado elegivel em pricingProductResultFindMany).
+    pricingRunFindFirst.mockResolvedValue(latestRun());
+    const page = await PricingPage({ searchParams: Promise.resolve({}) });
+    const order = componentOrder(page);
+    const panel = findElement(page, MlPricingPanel) as React.ReactElement<{
+      decidedResults?: unknown[];
+    }> | undefined;
+
+    expect(order).toContain(MlPricingPanel);
+    expect(panel?.props.decidedResults).toEqual([]);
+  });
+
+  it("mantem importacao avulsa depois do painel de precificacao sem fila vertical", async () => {
     pricingRunFindFirst.mockResolvedValue(latestRun());
     const page = await PricingPage({ searchParams: Promise.resolve({}) });
     const order = componentOrder(page);
 
     expect(order.indexOf(MlPricingPanel)).toBeLessThan(
-      order.indexOf(PricingWorkspace)
-    );
-  });
-
-  it("mantem importacao avulsa depois do workspace sem fila vertical", async () => {
-    pricingRunFindFirst.mockResolvedValue(latestRun());
-    const page = await PricingPage({ searchParams: Promise.resolve({}) });
-    const order = componentOrder(page);
-
-    expect(order.indexOf(PricingWorkspace)).toBeLessThan(
       order.indexOf(PricingImportForm)
     );
     expect(order).not.toContain(PricingCompetitorSetQueue);
@@ -238,6 +254,41 @@ describe("fila de concorrentes da pagina de precificacao", () => {
 
     expect(summary.competitorSet.capturedAverage).toBe(125);
     expect(summary.competitorSet.hasSuccessfulRefresh).toBe(true);
+  });
+
+  it("busca a ultima decisao por produto com distinct, restrita ao projeto e marketplace atuais", async () => {
+    // 1a chamada de productReviewFindMany e a de competitorProducts, 2a e a
+    // de pricingProducts (fonte de eligibleProductIds) - ver ordem no
+    // proprio page.tsx.
+    productReviewFindMany
+      .mockResolvedValueOnce([])
+      .mockResolvedValueOnce([{
+        id: "review-1",
+        sku: "SKU-1",
+        originalName: "Produto",
+        price: 79.9,
+        rawSpreadsheetData: JSON.stringify({ Custo: 42.5 }),
+        ownImages: null
+      }]);
+
+    await PricingPage({ searchParams: Promise.resolve({}) });
+
+    expect(pricingProductResultFindMany).toHaveBeenCalledWith(expect.objectContaining({
+      where: expect.objectContaining({
+        productReviewId: { in: ["review-1"] },
+        pricingRun: { projectId: "project-1", marketplace: "mercado_livre" }
+      }),
+      orderBy: { createdAt: "desc" },
+      distinct: ["productReviewId"]
+    }));
+  });
+
+  it("nao consulta pricingProductResult quando nao ha produto elegivel", async () => {
+    productReviewFindMany.mockResolvedValueOnce([]);
+
+    await PricingPage({ searchParams: Promise.resolve({}) });
+
+    expect(pricingProductResultFindMany).not.toHaveBeenCalled();
   });
 });
 

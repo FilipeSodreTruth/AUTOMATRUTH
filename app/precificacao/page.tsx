@@ -8,13 +8,10 @@ import {
 } from "@/components/PricingMarketplaceTabs";
 import { PricingExtensionInstall } from "@/components/PricingExtensionInstall";
 import { ShopeePricingPanel } from "@/components/ShopeePricingPanel";
-import { ShopeePricingTable } from "@/components/ShopeePricingTable";
 import { TikTokPricingPanel } from "@/components/TikTokPricingPanel";
-import { TikTokPricingTable } from "@/components/TikTokPricingTable";
-import {
-  PricingWorkspace,
-  type PricingWorkspaceResult
-} from "@/components/pricing/PricingWorkspace";
+import type { PricingWorkspaceResult } from "@/components/pricing/PricingWorkspace";
+import type { ShopeePricingTableResult } from "@/components/ShopeePricingTable";
+import type { TikTokPricingTableResult } from "@/components/TikTokPricingTable";
 import { PricingImportForm } from "@/components/PricingImportForm";
 import { Kicker, Panel } from "@/components/hud";
 import { notFound, redirect } from "next/navigation";
@@ -192,7 +189,47 @@ export default async function PricingPage({
           sku: true,
           originalName: true,
           price: true,
-          rawSpreadsheetData: true
+          rawSpreadsheetData: true,
+          ownImages: true
+        }
+      })
+    : [];
+
+  const eligibleProductIds = pricingProducts.map((product) => product.id);
+  // "Ultima decisao por produto", nao "resultados da ultima rodada" - uma
+  // rodada agora pode ser parcial (so os produtos selecionados na tela), e
+  // o produto que nao entrou na rodada mais recente nao pode sumir da
+  // exibicao. distinct+orderBy desc pega so o PricingProductResult mais
+  // recente de cada productReviewId.
+  const latestResultByProduct = eligibleProductIds.length > 0
+    ? await prisma.pricingProductResult.findMany({
+        where: {
+          productReviewId: { in: eligibleProductIds },
+          pricingRun: { projectId: currentProject!.id, marketplace }
+        },
+        orderBy: { createdAt: "desc" },
+        distinct: ["productReviewId"],
+        include: {
+          competitors: { orderBy: [{ isValidForPricing: "desc" }, { reviewStatus: "asc" }, { price: "asc" }], take: 30 },
+          scenarios: { orderBy: { listingTypeId: "asc" } },
+          // sellerType da rodada que gerou ESSE resultado especifico - "ultima
+          // decisao por produto" pode vir de rodadas diferentes entre si, entao
+          // o drift de config precisa ser calculado por card (Shopee), nao por
+          // um unico latestRun.sellerType global (achado Important #2 da
+          // revisao da Tarefa 6, fix round 1).
+          pricingRun: { select: { sellerType: true } },
+          productReview: {
+            select: {
+              blingProductId: true,
+              ownImages: true,
+              marketplacePriceApprovals: {
+                where: { marketplace },
+                orderBy: { updatedAt: "desc" },
+                take: 1,
+                select: { id: true, status: true, approvedPriceCents: true }
+              }
+            }
+          }
         }
       })
     : [];
@@ -208,18 +245,19 @@ export default async function PricingPage({
     sku: product.sku,
     name: product.originalName,
     cost: readProductCost(fromJsonString<Record<string, unknown>>(product.rawSpreadsheetData, {})),
-    defaultPrice: suggestedPriceByProductReviewId.get(product.id) ?? product.price ?? null
+    defaultPrice: suggestedPriceByProductReviewId.get(product.id) ?? product.price ?? null,
+    thumbnail: fromJsonString<string[]>(product.ownImages, [])[0] ?? null
   }));
   const focusedProductId = hasProductHandoff ? params.product! : null;
   if (focusedProductId && !manualPricingProducts.some((product) => product.id === focusedProductId)) {
     notFound();
   }
-  const workspaceResults = results.map((result) => ({
+  const mlDecidedResults = latestResultByProduct.map((result) => ({
     ...result,
-    variationCount: result.sku
-      ? variationCountByParentSku.get(result.sku) ?? 0
-      : 0
+    variationCount: result.sku ? variationCountByParentSku.get(result.sku) ?? 0 : 0
   })) as PricingWorkspaceResult[];
+  const shopeeDecidedResults = latestResultByProduct as unknown as ShopeePricingTableResult[];
+  const tiktokDecidedResults = latestResultByProduct as unknown as TikTokPricingTableResult[];
   const decisions = marketplace === "mercado_livre"
     ? results.map((item) => toPricingDecision(item))
     : [];
@@ -287,17 +325,24 @@ export default async function PricingPage({
             projectId={currentProject.id}
             defaults={mlRoundDefaults}
             manualPricingProducts={manualPricingProducts}
+            decidedResults={mlDecidedResults}
+            competitorProducts={competitorQueue}
+            configuredStoreId={currentMarketplaceConfig?.blingStoreId}
             focusedProductId={focusedProductId}
           />
         ) : marketplace === "shopee" ? (
           <ShopeePricingPanel
             projectId={currentProject.id}
             manualPricingProducts={manualPricingProducts}
+            decidedResults={shopeeDecidedResults}
+            configuredStoreId={currentMarketplaceConfig?.blingStoreId}
           />
         ) : (
           <TikTokPricingPanel
             projectId={currentProject.id}
             manualPricingProducts={manualPricingProducts}
+            decidedResults={tiktokDecidedResults}
+            configuredStoreId={currentMarketplaceConfig?.blingStoreId}
           />
         )
       ) : (
@@ -326,31 +371,6 @@ export default async function PricingPage({
               </>
             )}
           </div>
-          {!currentProject ? null : marketplace === "mercado_livre" ? (
-            <PricingWorkspace
-              projectId={currentProject.id}
-              runId={latestRun.id}
-              configuredStoreId={currentMarketplaceConfig?.blingStoreId}
-              results={workspaceResults}
-              competitorProducts={competitorQueue}
-            />
-          ) : marketplace === "shopee" ? (
-            <ShopeePricingTable
-              projectId={currentProject.id}
-              runId={latestRun.id}
-              sellerType={latestRun.sellerType}
-              currentSellerType={currentMarketplaceConfig?.sellerType ?? "cnpj"}
-              configuredStoreId={currentMarketplaceConfig?.blingStoreId}
-              results={results}
-            />
-          ) : (
-            <TikTokPricingTable
-              projectId={currentProject.id}
-              runId={latestRun.id}
-              configuredStoreId={currentMarketplaceConfig?.blingStoreId}
-              results={results}
-            />
-          )}
         </>
       ) : currentProject ? (
         <Panel variant="flat" className="mt-7 p-5 text-sm" style={{ color: "var(--muted)" }}>

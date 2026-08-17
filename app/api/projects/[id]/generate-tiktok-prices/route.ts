@@ -14,7 +14,7 @@ import {
   findTikTokPriceForReceivable,
   TIKTOK_POLICY_VERSION
 } from "@/lib/tiktok-pricing";
-import { parseManualPrices } from "@/lib/manual-pricing";
+import { parseManualPrices, readProductReviewIds } from "@/lib/manual-pricing";
 import { parseBrazilianNumber } from "@/lib/utils";
 import { readProductCost } from "@/lib/product-cost";
 
@@ -25,6 +25,7 @@ type GenerateTikTokBody = {
   extraPercent?: number;
   extraFixedFee?: number;
   manualPrices: Map<string, number>;
+  productReviewIds: string[];
 };
 
 type TikTokProduct = {
@@ -69,12 +70,14 @@ function parseBody(value: unknown): GenerateTikTokBody | null {
   const taxPercent = readNonNegativeNumber(body.taxPercent);
   const extraPercent = readOptionalNonNegativeNumber(body.extraPercent);
   const extraFixedFee = readOptionalNonNegativeNumber(body.extraFixedFee);
+  const productReviewIds = readProductReviewIds(body.productReviewIds);
 
   if (
     marginPercent == null ||
     taxPercent == null ||
     extraPercent === null ||
-    extraFixedFee === null
+    extraFixedFee === null ||
+    !productReviewIds
   ) {
     return null;
   }
@@ -84,6 +87,7 @@ function parseBody(value: unknown): GenerateTikTokBody | null {
     marginPercent,
     taxPercent,
     manualPrices: parseManualPrices(body.manualPrices),
+    productReviewIds,
     ...(extraPercent === undefined ? {} : { extraPercent }),
     ...(extraFixedFee === undefined ? {} : { extraFixedFee })
   };
@@ -216,6 +220,7 @@ export async function POST(
   const products = await prisma.productReview.findMany({
     where: {
       projectId: id,
+      id: { in: body.productReviewIds },
       OR: [
         { relationType: null },
         { relationType: { not: "variation" } }
@@ -266,7 +271,7 @@ export async function POST(
           productName: product.originalName,
           cost,
           currentPrice: product.price,
-          error: "Sem custo valido. Defina o custo na grade acima, na tela do produto ou no Bling.",
+          error: "Sem custo valido. Defina o custo no card do produto, na tela do produto ou no Bling.",
           status: "error"
         }
       });
