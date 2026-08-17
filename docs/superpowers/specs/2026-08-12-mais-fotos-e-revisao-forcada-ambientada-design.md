@@ -1,5 +1,14 @@
 # Mais cards de imagem + visualização forçada da foto ambientada
 
+> **Status (2026-08-17): a parte de "+2 cards de imagem" foi substituída por
+> `2026-08-17-imagem-por-referencia-design.md`** — nunca chegou a ser
+> implementada; a ideia de 2 slots extras universais (`5-extra-1`/`6-extra-2`,
+> sempre gerados, conteúdo em aberto) foi descartada em favor de slots
+> opcionais orientados por referência visual subida pelo operador. A parte de
+> "visualização forçada da foto ambientada" (modal antes de aprovar
+> `4-ambientada`) não foi afetada por essa decisão e segue válida se ainda não
+> implementada — checar o código antes de assumir.
+
 ## Objetivo
 
 Hoje cada produto gera exatamente 4 imagens (`lib/image-roles.ts`, `ALL_SLOTS`):
