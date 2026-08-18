@@ -1,5 +1,45 @@
 # Handoff - Central de Curadoria e Precificacao Mercado Livre (AutomaTruth)
 
+## Sessao 2026-08-18 (feat: categorias de produto com fotos de referencia)
+
+Fluxo completo: spec (`docs/superpowers/specs/2026-08-18-categorias-fotos-referencia-design.md`)
+-> plano (`docs/superpowers/plans/2026-08-18-categorias-fotos-referencia.md`, 13 tasks) ->
+subagent-driven-development num worktree (`.worktrees/categorias-fotos-referencia`, branch
+`categorias-fotos-referencia`), revisao por task (algumas com uma rodada de fix) antes do
+merge. Suite completa: 188 arquivos / 2006 testes, `tsc --noEmit` limpo.
+
+Categoria de produto deixa de ser upload manual por produto e passa a ser um conceito de
+projeto: a IA classifica cada produto importado numa categoria, e cada categoria carrega
+suas proprias 2 fotos de referencia (reaproveitadas automaticamente nos slots extra de
+imagem). Projetos novos tambem passam a exigir o conjunto completo de fotos pra exportar
+pro ERP, com excecoes por categoria/projeto.
+
+- **Task 1**: schema - `ProductCategory`, `Project.requiresFullImageSet`/`baseOnly`,
+  `ProductReview.categoryId`.
+- **Task 2**: `parseAiJson` extraido de `lib/ai-copy.ts` pra reuso no classificador.
+- **Task 3**: `lib/product-category-classifier.ts` - classificacao de produto por IA.
+- **Task 4**: `lib/product-category-import.ts` + hook no bulk import (classifica no fim
+  da importacao da planilha).
+- **Task 5**: `missingRequiredImages` em `lib/erp-export-shared.ts` - gate das 6 fotos
+  por categoria.
+- **Task 6**: gate plugado nas rotas de exportacao viva `bling-api`/`olist-api`.
+- **Task 7**: rota `PATCH /api/products/[id]/category`, substitui o upload manual de
+  referencia.
+- **Task 8**: `ProductImagesPanel` - aba Imagens troca upload manual por seletor de
+  categoria.
+- **Task 9**: API de gestao de categorias (CRUD + foto por slot, regenera 5/6 em lote).
+- **Task 10**: painel de gestao de categorias (UI) - criar, renomear, fotos, toggle.
+- **Task 11**: toggle de projeto "cadastro base" (criacao + card do projeto).
+- **Task 12**: aba de Imagens escondida em projeto `baseOnly`.
+- **Task 13**: verificacao final - suite completa, `tsc --noEmit`, tentativa de lint
+  (segue quebrado, sem config, pre-existente), build, changelog.
+
+**Decisao de escopo (Task 6)**: o gate `missingRequiredImages` foi plugado SOMENTE nas
+duas rotas de exportacao "ao vivo" pro ERP, `bling-api` e `olist-api`. Deliberadamente
+NAO foi plugado na rota de download de CSV (`app/api/export/bling/route.ts`) nem na rota
+legada de webhook n8n - essas duas ficaram fora do escopo por decisao documentada na
+propria Task 6.
+
 ## Sessao 2026-08-18 (feat: planilha de precificacao unificada, 3 marketplaces)
 
 Implementado o spec `docs/superpowers/specs/2026-08-17-planilha-precificacao-3-marketplaces-design.md`

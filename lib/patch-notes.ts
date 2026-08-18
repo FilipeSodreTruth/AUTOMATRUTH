@@ -9,6 +9,11 @@ export type PatchNote = {
 export const PATCH_NOTES: PatchNote[] = [
   {
     date: "2026-08-18",
+    title: "Categorias de produto com fotos de referência",
+    description: "A IA agora agrupa os produtos importados em categorias — cada categoria tem 2 fotos de referência próprias, usadas automaticamente nas imagens extras (antes era upload manual por produto). Categorias ficam numa tela nova, \"Categorias\", pra criar, renomear, ativar/desativar, trocar as fotos e apagar. Na página do produto, a aba Imagens agora mostra um seletor de categoria no lugar do upload manual. Projetos novos também passam a exigir o conjunto completo de fotos para exportar, a não ser que a categoria dispense fotos extra ou o projeto seja \"cadastro base\"."
+  },
+  {
+    date: "2026-08-18",
     title: "Planilha de preço com os 3 marketplaces juntos",
     description: "O botão \"Baixar planilha\" (Mercado Livre, Shopee e TikTok Shop) agora baixa um único Excel com 3 abas — SKU, nome, custo, preço, quanto você recebe e margem de cada marketplace."
   },
