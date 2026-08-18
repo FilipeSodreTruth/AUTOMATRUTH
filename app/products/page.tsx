@@ -94,6 +94,12 @@ export default async function ProductsPage({ searchParams }: { searchParams: Pro
   const { count: quotaBlockedCount } = await getQuotaBlockedInProject(project.id);
   const quotaTeamName = quotaBlockedCount > 0 ? await getProjectTeamName(project.ownerId) : null;
 
+  const categories = await prisma.productCategory.findMany({
+    where: { projectId: project.id },
+    select: { id: true, name: true },
+    orderBy: { name: "asc" }
+  });
+
   return (
     <AppShell role={user.role}>
       {usage && <PlanBanner usage={usage} />}
@@ -117,6 +123,7 @@ export default async function ProductsPage({ searchParams }: { searchParams: Pro
         projectId={project.id}
         blingTag={project.blingTag ?? ""}
         projectErp={project.erp as "bling" | "olist"}
+        categories={categories}
       />
     </AppShell>
   );
