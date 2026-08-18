@@ -446,7 +446,8 @@ export default async function ProductReviewPage({ params }: { params: Promise<{ 
                   slot: image.slot,
                   label: image.label,
                   status: image.status,
-                  publicUrl: image.publicUrl
+                  publicUrl: image.publicUrl,
+                  updatedAt: image.updatedAt.toISOString()
                 }))}
                 ownInitial={ownImages}
                 useOwnInitial={product.useOwnImages}

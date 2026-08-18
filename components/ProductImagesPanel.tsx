@@ -26,7 +26,19 @@ export type ProductImageItem = {
   label: string | null;
   status: string;
   publicUrl: string | null;
+  updatedAt: string;
 };
+
+// Slot 5/6 "generating" nao tem timeout de abandono (ver lib/text-image-eligibility.ts
+// pendingReferenceSlots) - fica assim ate o worker revisitar o produto, o que pode
+// demorar dependendo do tamanho da fila PAGA compartilhada do time (mesma lane dos
+// cards 2/3, e das fotos 1/4 em conta cliente). Sem isso a tela mostra "Gerando..."
+// tanto pro primeiro segundo quanto pra quem esta ha 20min esperando a vez.
+const REFERENCE_QUEUE_THRESHOLD_MS = 2 * 60 * 1000;
+function isQueued(image: ProductImageItem | undefined) {
+  if (!image || image.status !== "generating") return false;
+  return Date.now() - new Date(image.updatedAt).getTime() > REFERENCE_QUEUE_THRESHOLD_MS;
+}
 
 // Slots canonicos (mesma ordem do robo / codex-image-lib).
 const SLOTS: { key: string; label: string }[] = [
@@ -105,7 +117,7 @@ export function ProductImagesPanel({ productId, productName, images: initialImag
       const response = await fetch(`/api/products/${productId}/images`);
       const data = await response.json().catch(() => ({}));
       if (response.ok && data.ok && Array.isArray(data.images)) {
-        setImages(data.images.map((i: any) => ({ slot: i.slot, label: i.label ?? null, status: i.status, publicUrl: i.publicUrl ?? null })));
+        setImages(data.images.map((i: any) => ({ slot: i.slot, label: i.label ?? null, status: i.status, publicUrl: i.publicUrl ?? null, updatedAt: i.updatedAt })));
       }
     } catch {
       /* silencioso - é um poll */
@@ -530,7 +542,7 @@ export function ProductImagesPanel({ productId, productName, images: initialImag
                   ) : image?.status === "generating" ? (
                     <div className="flex h-full w-full flex-col items-center justify-center gap-1 text-center text-xs" style={{ color: "var(--info)" }}>
                       <Loader2 size={20} className="animate-spin" />
-                      <span>Gerando...</span>
+                      <span>{isQueued(image) ? "Na fila..." : "Gerando..."}</span>
                     </div>
                   ) : image?.status === "error" ? (
                     <label
@@ -689,7 +701,7 @@ export function ProductImagesPanel({ productId, productName, images: initialImag
                     )}
                   </>
                 ) : image?.status === "generating" ? (
-                  <Chip tone="info">Gerando...</Chip>
+                  <Chip tone="info">{isQueued(image) ? "Na fila, aguardando processar" : "Gerando..."}</Chip>
                 ) : image?.status === "error" ? (
                   <Chip tone="danger">Erro - suba outra referência</Chip>
                 ) : (
