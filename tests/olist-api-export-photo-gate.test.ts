@@ -17,7 +17,7 @@ vi.mock("@/lib/olist-products", () => ({
 }));
 vi.mock("@/lib/olist-api-export", () => ({ buildOlistProductPayload: vi.fn().mockReturnValue({ payload: { sku: "SKU1" }, marcaNome: null }) }));
 
-import { POST } from "@/app/api/export/olist-api/route";
+import { GET, POST } from "@/app/api/export/olist-api/route";
 
 const project = { id: "proj1", erp: "olist", baseOnly: false, requiresFullImageSet: true };
 
@@ -66,5 +66,36 @@ describe("POST /api/export/olist-api - gate de fotos", () => {
     const res = await POST(postBody({ productId: "p1" }));
     const data = await res.json();
     expect(data.ok).toBe(true);
+  });
+
+  it("ownImages preenchido ('ja tenho minhas fotos'): satisfaz o gate mesmo sem nenhuma ProductImage", async () => {
+    productFindFirst.mockResolvedValue({
+      id: "p1", sku: "SKU1", originalName: "Produto X", stock: 1, category: null, images: [],
+      ownImages: JSON.stringify(["https://cdn/own1.jpg"])
+    });
+    const { upsertOlistProduct } = await import("@/lib/olist-products");
+    vi.mocked(upsertOlistProduct).mockResolvedValue({ ok: true, olistId: "o1", action: "created" } as never);
+    const res = await POST(postBody({ productId: "p1" }));
+    const data = await res.json();
+    expect(data.ok).toBe(true);
+  });
+});
+
+describe("GET /api/export/olist-api - gate de fotos", () => {
+  it("devolve TODO produto elegivel, sem filtrar os bloqueados - cada um leva missingImages", async () => {
+    productFindMany.mockResolvedValue([
+      { id: "p1", originalName: "Completo", sku: "S1", ownImages: null, category: null, images: [
+        "1-fundo-branco", "2-especificacoes", "3-avaliacoes", "4-ambientada", "5-referencia-1", "6-referencia-2"
+      ].map((slot) => ({ slot, status: "approved", publicUrl: "https://x/" + slot })) },
+      { id: "p2", originalName: "Sem fotos", sku: "S2", ownImages: null, category: null, images: [] }
+    ]);
+    const res = await GET();
+    const data = await res.json();
+    expect(data.ok).toBe(true);
+    expect(data.products).toHaveLength(2);
+    expect(data.products.find((p: { id: string }) => p.id === "p1").missingImages).toBeNull();
+    expect(data.products.find((p: { id: string }) => p.id === "p2").missingImages).toEqual([
+      "1-fundo-branco", "2-especificacoes", "3-avaliacoes", "4-ambientada", "5-referencia-1", "6-referencia-2"
+    ]);
   });
 });

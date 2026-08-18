@@ -42,18 +42,20 @@ export async function GET() {
   const products = await prisma.productReview.findMany({
     where: { projectId: project.id, relationType: { not: "variation" }, ...EXPORTABLE_WHERE },
     select: {
-      id: true, originalName: true, sku: true,
+      id: true, originalName: true, sku: true, ownImages: true,
       images: { select: { slot: true, status: true, publicUrl: true } },
       category: { select: { needsExtraPhotos: true } }
     },
     orderBy: { createdAt: "asc" }
   });
-  const exportable = products.filter((p) => !missingRequiredImages(p as never, project));
 
+  // Devolve TODOS os produtos exportaveis por status (nao filtra os bloqueados por
+  // foto em silencio) - cada um leva o motivo do bloqueio, se houver, pro operador
+  // ver exatamente o que falta em vez do produto so sumir da lista.
   return NextResponse.json({
     ok: true,
     connected: connection.connected,
-    products: exportable.map((p) => ({ id: p.id, name: p.originalName }))
+    products: products.map((p) => ({ id: p.id, name: p.originalName, missingImages: missingRequiredImages(p as never, project) }))
   });
 }
 

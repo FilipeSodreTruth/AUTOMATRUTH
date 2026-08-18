@@ -10,7 +10,8 @@ import { buildSendPlan } from "@/lib/erp-send-plan";
 // pra Bling e Olist usarem o mesmo codigo sem duplicar.
 //
 // Contrato do endpoint (identico em /api/export/bling-api e /api/export/olist-api):
-// - GET  -> { ok, connected, products: [{ id, name }] } (elegiveis do projeto)
+// - GET  -> { ok, connected, products: [{ id, name, missingImages: string[]|null }] }
+//   (todo elegivel por status do projeto; missingImages != null = bloqueado por foto)
 // - POST { productId, mode: "update" } -> { ok, name, action: "created"|"updated"|"skipped" }
 //                                         | { ok: false, name?, error }
 // - POST { finalize: true, applied }   -> { ok } (registra o lote no historico)
@@ -83,7 +84,7 @@ export function useErpApiExport(
   ) {
     if (!ids.length) return;
     setBulkMsg("");
-    let info: { ok?: boolean; connected?: boolean; products?: { id: string }[] };
+    let info: { ok?: boolean; connected?: boolean; products?: { id: string; missingImages?: string[] | null }[] };
     try {
       info = await (await fetch(cfg.endpoint)).json();
     } catch {
@@ -98,7 +99,10 @@ export function useErpApiExport(
       opts.onNotConnected();
       return;
     }
-    const exportable = new Set((info.products ?? []).map((p) => p.id));
+    // GET agora devolve TODO produto elegivel por status, com missingImages
+    // indicando o motivo do bloqueio - "exportavel" pro plano de envio continua
+    // sendo so quem nao tem nada faltando.
+    const exportable = new Set((info.products ?? []).filter((p) => !p.missingImages).map((p) => p.id));
     const { completos, incompletos, variacoes, bloqueados } = buildSendPlan(ids, products, exportable);
     if (!completos.length && !incompletos.length) {
       notify(

@@ -32,10 +32,15 @@ export function approvedImageLinks(images: ProductImage[]): string[] {
 // NOVO (requiresFullImageSet) e nao-baseOnly - projeto anterior a esta feature
 // nunca e bloqueado (ver spec 2026-08-18-categorias-fotos-referencia-design.md).
 export function missingRequiredImages(
-  product: Pick<ExportProduct, "images" | "category">,
+  product: Pick<ExportProduct, "images" | "category" | "ownImages">,
   project: Pick<Project, "baseOnly" | "requiresFullImageSet">
 ): string[] | null {
   if (project.baseOnly || !project.requiresFullImageSet) return null;
+  // "Ja tenho minhas fotos": mesma semantica de resolveImageLinks - ownImages
+  // preenchido SUBSTITUI o pipeline de IA por completo (nenhum slot 1-6 entra em
+  // jogo), entao satisfaz o gate sozinho.
+  const own = fromJsonString<string[]>(product.ownImages, []).filter((u) => typeof u === "string" && u.trim());
+  if (own.length) return null;
   // Produto sem categoria = tratado como o caso mais restrito (precisa das 6),
   // nunca deixa passar sem querer so por falta de classificacao.
   const needsExtra = product.category ? product.category.needsExtraPhotos : true;
