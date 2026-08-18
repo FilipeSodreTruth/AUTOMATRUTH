@@ -1,2 +1,4 @@
+# Scripts de shell e git hooks precisam de LF mesmo em checkout Windows
+# (sh nao executa script com CRLF).
+.githooks/* text eol=lf
 *.sh text eol=lf
-*.command text eol=lf
