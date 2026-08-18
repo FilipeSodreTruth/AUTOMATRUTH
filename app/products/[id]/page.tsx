@@ -38,7 +38,8 @@ export default async function ProductReviewPage({ params }: { params: Promise<{ 
       aiGenerations: { orderBy: { createdAt: "desc" } },
       exports: { orderBy: { createdAt: "desc" } },
       webhookLogs: { where: { type: "curation_resolved" }, orderBy: { createdAt: "desc" }, take: 1 },
-      images: { orderBy: { slot: "asc" } }
+      images: { orderBy: { slot: "asc" } },
+      project: { select: { baseOnly: true } }
     }
   });
   if (!product) notFound();
@@ -384,6 +385,7 @@ export default async function ProductReviewPage({ params }: { params: Promise<{ 
             descricao: "O texto está bom?",
             imagens: "Aprove as 4 fotos do produto."
           }}
+          baseOnly={product.project?.baseOnly ?? false}
           anuncio={
             <>
               {candidatesSection}
@@ -431,43 +433,45 @@ export default async function ProductReviewPage({ params }: { params: Promise<{ 
             </>
           }
           imagens={
-            <>
-              <ProductPhotoGptButton
-                productTitle={latestAi?.titleSeo || product.originalName}
-                description={photoDescription}
-                candidateId={linkedCandidate?.id}
-                imageUrls={photoImageUrls}
-                marketplaceUrl={linkedCandidate ? resolveCandidateMainLink(linkedCandidate) : ""}
-                ownImageProductId={product.id}
-                ownImageUrls={ownImages}
-                disabledReason={gptDisabledReason}
-              />
-              <ProductImagesSection
-                productId={product.id}
-                productName={product.originalName}
-                showReference={false}
-                referenceInitialUrl={product.manualPhotoUrl}
-                referencePhotos={photoImageUrls}
-                referenceSelected={fromJsonString<string[]>(product.referencePhotoUrls, [])}
-                hasGallery={Boolean(linkedCandidate || product.manualPhotoUrl || product.images.length > 0 || aiReferenceImages.length > 0)}
-                galleryImages={product.images.map((image) => ({
-                  slot: image.slot,
-                  label: image.label,
-                  status: image.status,
-                  publicUrl: image.publicUrl,
-                  updatedAt: image.updatedAt.toISOString()
-                }))}
-                categories={categories}
-                currentCategoryId={product.categoryId}
-                ownInitial={ownImages}
-                useOwnInitial={product.useOwnImages}
-                imageGenApproved={product.imageGenApproved}
-                aiReferenceSource={product.aiReferenceSource}
-                aiReferenceInitial={aiReferenceImages}
-                imageGenError={product.imageGenError}
-                readyForImages={(Boolean(linkedCandidate) || Boolean(product.manualPhotoUrl) || aiReferenceImages.length > 0) && hasDescription}
-              />
-            </>
+            !product.project?.baseOnly ? (
+              <>
+                <ProductPhotoGptButton
+                  productTitle={latestAi?.titleSeo || product.originalName}
+                  description={photoDescription}
+                  candidateId={linkedCandidate?.id}
+                  imageUrls={photoImageUrls}
+                  marketplaceUrl={linkedCandidate ? resolveCandidateMainLink(linkedCandidate) : ""}
+                  ownImageProductId={product.id}
+                  ownImageUrls={ownImages}
+                  disabledReason={gptDisabledReason}
+                />
+                <ProductImagesSection
+                  productId={product.id}
+                  productName={product.originalName}
+                  showReference={false}
+                  referenceInitialUrl={product.manualPhotoUrl}
+                  referencePhotos={photoImageUrls}
+                  referenceSelected={fromJsonString<string[]>(product.referencePhotoUrls, [])}
+                  hasGallery={Boolean(linkedCandidate || product.manualPhotoUrl || product.images.length > 0 || aiReferenceImages.length > 0)}
+                  galleryImages={product.images.map((image) => ({
+                    slot: image.slot,
+                    label: image.label,
+                    status: image.status,
+                    publicUrl: image.publicUrl,
+                    updatedAt: image.updatedAt.toISOString()
+                  }))}
+                  categories={categories}
+                  currentCategoryId={product.categoryId}
+                  ownInitial={ownImages}
+                  useOwnInitial={product.useOwnImages}
+                  imageGenApproved={product.imageGenApproved}
+                  aiReferenceSource={product.aiReferenceSource}
+                  aiReferenceInitial={aiReferenceImages}
+                  imageGenError={product.imageGenError}
+                  readyForImages={(Boolean(linkedCandidate) || Boolean(product.manualPhotoUrl) || aiReferenceImages.length > 0) && hasDescription}
+                />
+              </>
+            ) : null
           }
         />
         </div>
