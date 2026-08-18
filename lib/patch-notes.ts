@@ -9,6 +9,11 @@ export type PatchNote = {
 export const PATCH_NOTES: PatchNote[] = [
   {
     date: "2026-08-18",
+    title: "Categoria visível e editável na aba de Produtos",
+    description: "A lista de Produtos agora mostra a categoria de cada item, tem um filtro por categoria, e um botão \"Mudar categoria\" pra reatribuir vários produtos selecionados de uma vez — inclusive criando uma categoria nova ali mesmo, sem precisar ir em Categorias primeiro."
+  },
+  {
+    date: "2026-08-18",
     title: "Categorias de produto com fotos de referência",
     description: "A IA agora agrupa os produtos importados em categorias — cada categoria tem 2 fotos de referência próprias, usadas automaticamente nas imagens extras (antes era upload manual por produto). Categorias ficam numa tela nova, \"Categorias\", pra criar, renomear, ativar/desativar, trocar as fotos e apagar. Na página do produto, a aba Imagens agora mostra um seletor de categoria no lugar do upload manual. Projetos novos também passam a exigir o conjunto completo de fotos para exportar, a não ser que a categoria dispense fotos extra ou o projeto seja \"cadastro base\"."
   },

@@ -1,5 +1,30 @@
 # Handoff - Central de Curadoria e Precificacao Mercado Livre (AutomaTruth)
 
+## Sessao 2026-08-18 (feat: categoria na aba de Produtos - follow-up da PR #4)
+
+Follow-up no mesmo branch (`worktree-categorias-fotos-referencia`), motivado por teste
+manual da PR #4 (categorias de produto com fotos de referencia, sessao logo abaixo -
+mesmo branch, mesmo incidente de banco ja documentado nessa entrada, nao repetido aqui).
+Fluxo: spec (`docs/superpowers/specs/2026-08-18-categorias-aba-produtos-design.md`) ->
+plano (`docs/superpowers/plans/2026-08-18-categorias-aba-produtos.md`) ->
+subagent-driven-development, revisao por task (todas aprovadas de primeira, sem rodada
+de fix) antes desta verificacao final.
+
+- **Task 1**: fix no classificador por IA - categoria quase-duplicada (variacao de
+  espaco/maiuscula, ex. "Roupa Infantil" vs "roupa infantil") deixa de virar categoria
+  nova, casa com a existente.
+- **Task 2**: categoria do produto chega nos dados de `ProductsWorklist` (a aba de
+  Produtos).
+- **Task 3**: rota `POST /api/products/category/assign-bulk` - reatribui categoria a
+  varios produtos selecionados de uma vez, servidor-side.
+- **Task 4**: `ProductsWorklist.tsx` ganha coluna de categoria, filtro por categoria e
+  botao "Mudar categoria" (bulk, com opcao de criar categoria nova na hora).
+- **Task 5** (esta): verificacao final - suite completa, `tsc --noEmit`, tentativa de
+  lint (segue quebrado, sem config, pre-existente), build, changelog.
+
+Suite completa: 191 arquivos / 2046 testes, `tsc --noEmit` limpo, `npm run build` completo
+sem erro.
+
 ## Sessao 2026-08-18 (feat: categorias de produto com fotos de referencia)
 
 Fluxo completo: spec (`docs/superpowers/specs/2026-08-18-categorias-fotos-referencia-design.md`)
