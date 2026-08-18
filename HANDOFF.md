@@ -18,8 +18,8 @@ producao neste `CLAUDE.md`), nao um banco de dev isolado. `migrate reset` derrub
 inteiro e recria vazio; com `--skip-seed`, nada foi re-populado depois. Verificacao direta
 (select count, so leitura) confirmou toda tabela zerada: `project`, `productReview`, `user`,
 `team`, `productImage`, `pricingRun`, `aiGeneration` todas com 0 linhas. O dono foi avisado na
-hora; a recuperacao (Point-in-Time Recovery/backup do Supabase) fica a cargo dele via o painel
-do Supabase - nao foi nem deve ser tentada por uma sessao do Claude. A partir desse ponto,
+hora; **resolvido no mesmo dia via restore de backup do Supabase** (o dono confirmou que havia
+backup). A partir desse ponto,
 toda dispatch de subagente desta sessao passou a incluir a regra explicita "nenhum comando que
 conecte no banco real" (nem `prisma migrate`/`db push`/`db seed`, nem script solto
 instanciando `PrismaClient`) - as Tasks 2-13 rodaram inteiramente contra mocks de
