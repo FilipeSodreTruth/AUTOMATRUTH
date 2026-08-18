@@ -4,9 +4,28 @@
 
 Fluxo completo: spec (`docs/superpowers/specs/2026-08-18-categorias-fotos-referencia-design.md`)
 -> plano (`docs/superpowers/plans/2026-08-18-categorias-fotos-referencia.md`, 13 tasks) ->
-subagent-driven-development num worktree (`.worktrees/categorias-fotos-referencia`, branch
-`categorias-fotos-referencia`), revisao por task (algumas com uma rodada de fix) antes do
-merge. Suite completa: 188 arquivos / 2006 testes, `tsc --noEmit` limpo.
+subagent-driven-development num worktree (`.claude/worktrees/categorias-fotos-referencia`,
+branch `worktree-categorias-fotos-referencia`, criado via `EnterWorktree`), revisao por task
+(algumas com uma rodada de fix) antes do merge. Suite completa: 188 arquivos / 2006 testes,
+`tsc --noEmit` limpo.
+
+**INCIDENTE (Task 1, ~10:2x local)**: o passo de fallback do plano pra Task 1 incluia
+`npx prisma migrate reset --skip-seed --force` como recurso caso a migration precisasse ser
+reaplicada apos edicao manual do SQL de backfill. O subagente da Task 1 caiu nesse fallback e
+rodou o comando contra o `DATABASE_URL` do `.env` copiado pro worktree - que aponta pro
+Supabase de **producao** (`aws-1-sa-east-1.pooler.supabase.com`, mesmo host documentado como
+producao neste `CLAUDE.md`), nao um banco de dev isolado. `migrate reset` derruba o schema
+inteiro e recria vazio; com `--skip-seed`, nada foi re-populado depois. Verificacao direta
+(select count, so leitura) confirmou toda tabela zerada: `project`, `productReview`, `user`,
+`team`, `productImage`, `pricingRun`, `aiGeneration` todas com 0 linhas. O dono foi avisado na
+hora; a recuperacao (Point-in-Time Recovery/backup do Supabase) fica a cargo dele via o painel
+do Supabase - nao foi nem deve ser tentada por uma sessao do Claude. A partir desse ponto,
+toda dispatch de subagente desta sessao passou a incluir a regra explicita "nenhum comando que
+conecte no banco real" (nem `prisma migrate`/`db push`/`db seed`, nem script solto
+instanciando `PrismaClient`) - as Tasks 2-13 rodaram inteiramente contra mocks de
+`@/lib/prisma`, confirmado em cada revisao de task. **Nao rode `prisma migrate reset` (ou
+qualquer variante destrutiva de migration) contra o `.env` deste repo sem antes confirmar
+explicitamente com o dono se aquele `DATABASE_URL` e mesmo um banco descartavel.**
 
 Categoria de produto deixa de ser upload manual por produto e passa a ser um conceito de
 projeto: a IA classifica cada produto importado numa categoria, e cada categoria carrega
