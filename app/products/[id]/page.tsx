@@ -43,6 +43,14 @@ export default async function ProductReviewPage({ params }: { params: Promise<{ 
   });
   if (!product) notFound();
 
+  const categories = product.projectId
+    ? await prisma.productCategory.findMany({
+        where: { projectId: product.projectId },
+        select: { id: true, name: true, needsExtraPhotos: true, referencePhoto1Url: true, referencePhoto2Url: true },
+        orderBy: { name: "asc" }
+      })
+    : [];
+
   const user = await getSessionUser();
   if (!user) redirect("/login");
   if (product.projectId) {
@@ -449,6 +457,8 @@ export default async function ProductReviewPage({ params }: { params: Promise<{ 
                   publicUrl: image.publicUrl,
                   updatedAt: image.updatedAt.toISOString()
                 }))}
+                categories={categories}
+                currentCategoryId={product.categoryId}
                 ownInitial={ownImages}
                 useOwnInitial={product.useOwnImages}
                 imageGenApproved={product.imageGenApproved}
