@@ -131,6 +131,7 @@ export function ProductsWorklist({
   isCliente,
   initialFilter,
   initialImgFilter,
+  initialCategoryFilter,
   projectId,
   blingTag,
   projectErp,
@@ -141,6 +142,7 @@ export function ProductsWorklist({
   isCliente: boolean;
   initialFilter: string;
   initialImgFilter: string;
+  initialCategoryFilter: string;
   projectId: string;
   blingTag: string;
   projectErp: "bling" | "olist";
@@ -193,7 +195,7 @@ export function ProductsWorklist({
   const [bulkGtinRunning, setBulkGtinRunning] = useState(false);
   const [bulkGtinResult, setBulkGtinResult] = useState<{ assigned: number; total: number; poolExhausted: boolean } | null>(null);
   const [bulkGtinError, setBulkGtinError] = useState<string | null>(null);
-  const [categoryFilter, setCategoryFilter] = useState<string>("all");
+  const [categoryFilter, setCategoryFilter] = useState<string>(initialCategoryFilter || "all");
   const [changingCategory, setChangingCategory] = useState(false);
   const [categoryChoice, setCategoryChoice] = useState<string>("");
   const [newCategoryName, setNewCategoryName] = useState("");

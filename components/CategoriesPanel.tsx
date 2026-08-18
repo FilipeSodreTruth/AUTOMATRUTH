@@ -2,6 +2,7 @@
 
 import { useRef, useState } from "react";
 import { useRouter } from "next/navigation";
+import Link from "next/link";
 import { Trash2, Upload } from "lucide-react";
 import { Chip, Panel } from "@/components/hud";
 import { Button, Input } from "@/components/ui";
@@ -141,7 +142,17 @@ export function CategoriesPanel({ projectId, initialCategories }: { projectId: s
                 <Trash2 size={15} />
               </button>
             </div>
-            <p className="mb-2 text-xs" style={{ color: "var(--muted)" }}>{category.productCount} produto(s)</p>
+            <p className="mb-2 text-xs" style={{ color: "var(--muted)" }}>
+              {category.productCount} produto(s)
+              {category.productCount > 0 && (
+                <>
+                  {" · "}
+                  <Link href={`/products?category=${category.id}`} className="hover:underline" style={{ color: "var(--info)" }}>
+                    Ver produtos
+                  </Link>
+                </>
+              )}
+            </p>
             <label className="mb-3 flex items-center gap-2 text-sm" style={{ color: "var(--ink)" }}>
               <input type="checkbox" checked={!category.needsExtraPhotos} disabled={busyId === category.id} onChange={() => toggleNeedsExtra(category)} />
               Não precisa de fotos extra

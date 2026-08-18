@@ -19,13 +19,13 @@ import { getProjectTeamName, getQuotaBlockedInProject } from "@/lib/quota-blocke
 import { getSessionUser, isAdmin, isCliente } from "@/lib/session";
 import { workflowStage } from "@/lib/workflow-stage";
 
-export default async function ProductsPage({ searchParams }: { searchParams: Promise<{ f?: string; img?: string; view?: string }> }) {
+export default async function ProductsPage({ searchParams }: { searchParams: Promise<{ f?: string; img?: string; view?: string; category?: string }> }) {
   const user = await getSessionUser();
   if (!user) redirect("/login");
   const project = await getCurrentProject(user);
   if (!project) redirect("/projects");
 
-  const { f, img, view } = await searchParams;
+  const { f, img, view, category } = await searchParams;
   const admin = isAdmin(user);
   const cliente = isCliente(user);
   // Edicao em planilha: qualquer papel interno (operador + admin), cliente nao.
@@ -120,6 +120,7 @@ export default async function ProductsPage({ searchParams }: { searchParams: Pro
         isCliente={cliente}
         initialFilter={f ?? "todos"}
         initialImgFilter={img ?? ""}
+        initialCategoryFilter={category ?? "all"}
         projectId={project.id}
         blingTag={project.blingTag ?? ""}
         projectErp={project.erp as "bling" | "olist"}
