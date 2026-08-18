@@ -33,7 +33,8 @@ const navGroups: NavGroup[] = [
       { href: "/sourcing", label: "Análise de produtos", icon: Search },
       { href: "/oportunidades", label: "Oportunidades", icon: Search },
       { href: "/ranking", label: "Ranking", icon: BarChart3 },
-      { href: "/precificacao", label: "Precificação", icon: Tags }
+      { href: "/precificacao", label: "Precificação", icon: Tags },
+      { href: "/categorias", label: "Categorias", icon: Tags }
     ]
   },
   {
