@@ -20,6 +20,14 @@ export default async function CategoriasPage() {
       })
     : [];
 
+  const products = currentProject
+    ? await prisma.productReview.findMany({
+        where: { projectId: currentProject.id },
+        select: { id: true, originalName: true, categoryId: true },
+        orderBy: { originalName: "asc" }
+      })
+    : [];
+
   return (
     <AppShell role={user.role}>
       <Kicker>CATEGORIAS</Kicker>
@@ -37,6 +45,7 @@ export default async function CategoriasPage() {
               referencePhoto1Url: c.referencePhoto1Url, referencePhoto2Url: c.referencePhoto2Url,
               productCount: c._count.products
             }))}
+            products={products.map((p) => ({ id: p.id, name: p.originalName, categoryId: p.categoryId }))}
           />
         </div>
       ) : (

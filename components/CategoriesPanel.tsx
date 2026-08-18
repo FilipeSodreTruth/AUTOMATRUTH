@@ -2,8 +2,7 @@
 
 import { useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import Link from "next/link";
-import { Trash2, Upload } from "lucide-react";
+import { Trash2, Upload, X } from "lucide-react";
 import { Chip, Panel } from "@/components/hud";
 import { Button, Input } from "@/components/ui";
 
@@ -16,7 +15,17 @@ export type CategoryRow = {
   productCount: number;
 };
 
-export function CategoriesPanel({ projectId, initialCategories }: { projectId: string; initialCategories: CategoryRow[] }) {
+export type CategoryProduct = { id: string; name: string; categoryId: string | null };
+
+export function CategoriesPanel({
+  projectId,
+  initialCategories,
+  products
+}: {
+  projectId: string;
+  initialCategories: CategoryRow[];
+  products: CategoryProduct[];
+}) {
   const router = useRouter();
   // Sem estado local pra lista - o Server Component pai reconsulta e passa props
   // novas a cada router.refresh() (toda mutacao termina com isso), entao renderiza
@@ -30,6 +39,22 @@ export function CategoriesPanel({ projectId, initialCategories }: { projectId: s
   const [editingId, setEditingId] = useState<string | null>(null);
   const [draftName, setDraftName] = useState("");
   const skipSaveRef = useRef(false);
+  const [openProductsFor, setOpenProductsFor] = useState<string | null>(null);
+  const [productSearch, setProductSearch] = useState("");
+  const [productBusyId, setProductBusyId] = useState<string | null>(null);
+
+  async function setProductCategory(productId: string, categoryId: string | null) {
+    setProductBusyId(productId);
+    setError(null);
+    const res = await fetch(`/api/products/${productId}/category`, {
+      method: "PATCH",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ categoryId })
+    });
+    setProductBusyId(null);
+    if (!res.ok) { setError("Falha ao atualizar categoria do produto."); return; }
+    router.refresh();
+  }
 
   async function createCategory() {
     setCreating(true);
@@ -144,15 +169,66 @@ export function CategoriesPanel({ projectId, initialCategories }: { projectId: s
             </div>
             <p className="mb-2 text-xs" style={{ color: "var(--muted)" }}>
               {category.productCount} produto(s)
-              {category.productCount > 0 && (
-                <>
-                  {" · "}
-                  <Link href={`/products?category=${category.id}`} className="hover:underline" style={{ color: "var(--info)" }}>
-                    Ver produtos
-                  </Link>
-                </>
-              )}
+              {" · "}
+              <button
+                type="button"
+                className="hover:underline"
+                style={{ color: "var(--info)" }}
+                onClick={() => { setOpenProductsFor(openProductsFor === category.id ? null : category.id); setProductSearch(""); }}
+              >
+                {openProductsFor === category.id ? "Fechar" : "Produtos"}
+              </button>
             </p>
+            {openProductsFor === category.id && (
+              <div className="mb-3 rounded-control border p-2" style={{ borderColor: "var(--line)", background: "var(--bg)" }}>
+                <div className="mb-2 max-h-40 space-y-1 overflow-y-auto">
+                  {products.filter((p) => p.categoryId === category.id).map((p) => (
+                    <div key={p.id} className="flex items-center justify-between gap-2 text-xs" style={{ color: "var(--ink)" }}>
+                      <span className="truncate">{p.name}</span>
+                      <button
+                        type="button"
+                        title="Remover da categoria"
+                        disabled={productBusyId === p.id}
+                        onClick={() => setProductCategory(p.id, null)}
+                        className="shrink-0 text-[color:var(--danger)]"
+                      >
+                        <X size={13} />
+                      </button>
+                    </div>
+                  ))}
+                  {!products.some((p) => p.categoryId === category.id) && (
+                    <p className="text-xs" style={{ color: "var(--muted)" }}>Nenhum produto nesta categoria.</p>
+                  )}
+                </div>
+                <Input
+                  value={productSearch}
+                  onChange={(e) => setProductSearch(e.target.value)}
+                  placeholder="Buscar produto para adicionar..."
+                  className="mb-2 h-7 text-xs"
+                />
+                {productSearch.trim() && (
+                  <div className="max-h-40 space-y-1 overflow-y-auto">
+                    {products
+                      .filter((p) => p.categoryId !== category.id && p.name.toLowerCase().includes(productSearch.trim().toLowerCase()))
+                      .slice(0, 30)
+                      .map((p) => (
+                        <div key={p.id} className="flex items-center justify-between gap-2 text-xs" style={{ color: "var(--ink)" }}>
+                          <span className="truncate">{p.name}</span>
+                          <button
+                            type="button"
+                            disabled={productBusyId === p.id}
+                            onClick={() => setProductCategory(p.id, category.id)}
+                            className="shrink-0 hover:underline"
+                            style={{ color: "var(--info)" }}
+                          >
+                            Adicionar
+                          </button>
+                        </div>
+                      ))}
+                  </div>
+                )}
+              </div>
+            )}
             <label className="mb-3 flex items-center gap-2 text-sm" style={{ color: "var(--ink)" }}>
               <input type="checkbox" checked={!category.needsExtraPhotos} disabled={busyId === category.id} onChange={() => toggleNeedsExtra(category)} />
               Não precisa de fotos extra
