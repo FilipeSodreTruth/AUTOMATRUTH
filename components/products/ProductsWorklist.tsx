@@ -133,7 +133,8 @@ export function ProductsWorklist({
   initialImgFilter,
   projectId,
   blingTag,
-  projectErp
+  projectErp,
+  categories
 }: {
   products: QueueProduct[];
   isAdmin: boolean;
@@ -143,6 +144,7 @@ export function ProductsWorklist({
   projectId: string;
   blingTag: string;
   projectErp: "bling" | "olist";
+  categories: { id: string; name: string }[];
 }) {
   const router = useRouter();
   const [filter, setFilter] = useState(initialFilter || "todos");
@@ -191,6 +193,12 @@ export function ProductsWorklist({
   const [bulkGtinRunning, setBulkGtinRunning] = useState(false);
   const [bulkGtinResult, setBulkGtinResult] = useState<{ assigned: number; total: number; poolExhausted: boolean } | null>(null);
   const [bulkGtinError, setBulkGtinError] = useState<string | null>(null);
+  const [categoryFilter, setCategoryFilter] = useState<string>("all");
+  const [changingCategory, setChangingCategory] = useState(false);
+  const [categoryChoice, setCategoryChoice] = useState<string>("");
+  const [newCategoryName, setNewCategoryName] = useState("");
+  const [categoryBusy, setCategoryBusy] = useState(false);
+  const [categoryError, setCategoryError] = useState<string | null>(null);
   // So conta produto simples/variacao - produto pai fica de fora do
   // preenchimento em massa (mesmo criterio da rota assign-bulk).
   const missingGtinCount = products.filter((p) => !p.gtin && p.relationType !== "parent").length;
@@ -232,6 +240,8 @@ export function ProductsWorklist({
       const eff = withEffectiveStatus(p);
       if (!matchesFilter(eff, filter)) return false;
       if (imgFilter !== "all" && !imageMatches(p, imgFilter)) return false;
+      if (categoryFilter === "none" && p.category) return false;
+      if (categoryFilter !== "all" && categoryFilter !== "none" && p.category?.id !== categoryFilter) return false;
       return true;
     });
     if (statusSort === "none") return filtered;
@@ -241,7 +251,7 @@ export function ProductsWorklist({
       return statusSort === "asc" ? ra - rb : rb - ra;
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [products, filter, imgFilter, statusSort, statusOverrides, bling.exportedNow, olist.exportedNow]);
+  }, [products, filter, imgFilter, categoryFilter, statusSort, statusOverrides, bling.exportedNow, olist.exportedNow]);
 
   const selectedIds = selection.selectedIds;
 
@@ -288,6 +298,41 @@ export function ProductsWorklist({
     } catch {
       setShareDescOverrides((prev) => ({ ...prev, [productId]: !next }));
       setToggleMsg('Sem conexão ao salvar "Usar descrição do pai". O valor voltou ao que era.');
+    }
+  }
+
+  async function applyCategoryToSelection() {
+    setCategoryBusy(true);
+    setCategoryError(null);
+    try {
+      let categoryId: string | null = categoryChoice || null;
+      if (categoryChoice === "__new__") {
+        const name = newCategoryName.trim();
+        if (!name) throw new Error("Digite o nome da categoria nova.");
+        const createRes = await fetch(`/api/projects/${projectId}/categories`, {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ name })
+        });
+        const createData = await createRes.json().catch(() => ({}));
+        if (!createRes.ok || !createData.ok) throw new Error(createData.error || "Falha ao criar categoria.");
+        categoryId = createData.category.id;
+      }
+      const res = await fetch("/api/products/category/assign-bulk", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ productIds: [...selectedIds], categoryId })
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.ok) throw new Error(data.error || "Falha ao mudar categoria.");
+      setChangingCategory(false);
+      setCategoryChoice("");
+      setNewCategoryName("");
+      router.refresh();
+    } catch (error) {
+      setCategoryError(error instanceof Error ? error.message : "Falha ao mudar categoria.");
+    } finally {
+      setCategoryBusy(false);
     }
   }
 
@@ -354,6 +399,14 @@ export function ProductsWorklist({
             </button>
           </>
         )}
+        <span className="ml-2 text-xs font-medium" style={{ color: "var(--muted)" }}>Categoria:</span>
+        <Select value={categoryFilter} onChange={(e) => setCategoryFilter(e.target.value)} className="h-9 w-auto text-xs">
+          <option value="all">Todas</option>
+          <option value="none">Sem categoria</option>
+          {categories.map((c) => (
+            <option key={c.id} value={c.id}>{c.name}</option>
+          ))}
+        </Select>
         {!isCliente && missingGtinCount > 0 && (
           <Button
             variant="secondary"
@@ -384,12 +437,52 @@ export function ProductsWorklist({
                 {olist.exporting ? <Loader2 size={14} className="animate-spin" /> : <Send size={14} />} Enviar pro Olist ({selectedIds.size})
               </Button>
             )}
+            {!isCliente && (
+              <Button variant="secondary" onClick={() => setChangingCategory((v) => !v)}>
+                <Pencil size={14} /> Mudar categoria
+              </Button>
+            )}
             <Button variant="danger" onClick={onDelete} disabled={selection.deleting}>
               {selection.deleting ? <Loader2 size={14} className="animate-spin" /> : <Trash2 size={14} />} Excluir ({selectedIds.size})
             </Button>
           </div>
         )}
       </div>
+
+      {changingCategory && (
+        <div className="border-b px-4 py-3" style={{ borderColor: "var(--line)", background: "var(--panel)" }}>
+          <div className="flex flex-wrap items-end gap-2">
+            <label className="text-xs font-medium" style={{ color: "var(--muted)" }}>
+              Categoria
+              <Select value={categoryChoice} onChange={(e) => setCategoryChoice(e.target.value)} className="mt-1 h-9 w-56">
+                <option value="">Sem categoria</option>
+                {categories.map((c) => (
+                  <option key={c.id} value={c.id}>{c.name}</option>
+                ))}
+                <option value="__new__">+ Criar nova categoria...</option>
+              </Select>
+            </label>
+            {categoryChoice === "__new__" && (
+              <label className="text-xs font-medium" style={{ color: "var(--muted)" }}>
+                Nome da categoria nova
+                <input
+                  className="mt-1 h-9 w-56 rounded-control border px-2 text-sm"
+                  style={{ borderColor: "var(--line)", background: "var(--bg)", color: "var(--ink)" }}
+                  value={newCategoryName}
+                  onChange={(e) => setNewCategoryName(e.target.value)}
+                />
+              </label>
+            )}
+            <Button onClick={applyCategoryToSelection} disabled={categoryBusy}>
+              {categoryBusy ? <Loader2 size={14} className="animate-spin" /> : <Check size={14} />} Aplicar a {selectedIds.size} produto(s)
+            </Button>
+            <button type="button" onClick={() => { setChangingCategory(false); setCategoryError(null); }} className="text-xs hover:underline" style={{ color: "var(--muted)" }}>
+              cancelar
+            </button>
+          </div>
+          {categoryError && <p className="mt-2 text-xs font-semibold" style={{ color: "var(--danger)" }}>{categoryError}</p>}
+        </div>
+      )}
 
       {/* Erro de toggle (clonar/descricao do pai): reverteu e explica o porque. */}
       {toggleMsg && (
@@ -539,6 +632,7 @@ export function ProductsWorklist({
               </th>
               <th className="px-4 py-3">Produto</th>
               <th className="px-4 py-3">Status</th>
+              <th className="px-4 py-3">Categoria</th>
               <th className="px-4 py-3 text-right">Ação</th>
             </tr>
           </thead>
@@ -651,6 +745,13 @@ export function ProductsWorklist({
                         );
                       })()}
                     </div>
+                  </td>
+                  <td className="px-4 py-3">
+                    {product.category ? (
+                      <Chip tone="info">{product.category.name}</Chip>
+                    ) : (
+                      <span className="text-xs" style={{ color: "var(--muted)" }}>Sem categoria</span>
+                    )}
                   </td>
                   <td className="px-4 py-3">
                     <div className="flex items-center justify-end gap-2">
