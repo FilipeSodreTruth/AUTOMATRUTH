@@ -18,10 +18,11 @@ it("impede cenarios novos sem status de frete", () => {
 });
 
 it("normaliza status legado antes de exigir a chave completa", () => {
+  // normaliza CRLF: no checkout Windows o git converte o .sql e o indexOf com \n falhava
   const migration = readFileSync(
     "prisma/migrations/20260726140000_official_ml_quotes/migration.sql",
     "utf8"
-  );
+  ).replace(/\r\n/g, "\n");
   const backfillAt = migration.indexOf(
     `UPDATE "PricingListingScenario"
 SET "buyerShippingStatus" = 'unknown'
