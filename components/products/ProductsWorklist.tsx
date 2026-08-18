@@ -305,7 +305,7 @@ export function ProductsWorklist({
     setCategoryBusy(true);
     setCategoryError(null);
     try {
-      let categoryId: string | null = categoryChoice || null;
+      let categoryId: string | null = categoryChoice === "__none__" ? null : categoryChoice;
       if (categoryChoice === "__new__") {
         const name = newCategoryName.trim();
         if (!name) throw new Error("Digite o nome da categoria nova.");
@@ -455,7 +455,8 @@ export function ProductsWorklist({
             <label className="text-xs font-medium" style={{ color: "var(--muted)" }}>
               Categoria
               <Select value={categoryChoice} onChange={(e) => setCategoryChoice(e.target.value)} className="mt-1 h-9 w-56">
-                <option value="">Sem categoria</option>
+                <option value="" disabled>Escolha uma categoria...</option>
+                <option value="__none__">Sem categoria</option>
                 {categories.map((c) => (
                   <option key={c.id} value={c.id}>{c.name}</option>
                 ))}
@@ -473,7 +474,7 @@ export function ProductsWorklist({
                 />
               </label>
             )}
-            <Button onClick={applyCategoryToSelection} disabled={categoryBusy}>
+            <Button onClick={applyCategoryToSelection} disabled={categoryBusy || categoryChoice === ""}>
               {categoryBusy ? <Loader2 size={14} className="animate-spin" /> : <Check size={14} />} Aplicar a {selectedIds.size} produto(s)
             </Button>
             <button type="button" onClick={() => { setChangingCategory(false); setCategoryError(null); }} className="text-xs hover:underline" style={{ color: "var(--muted)" }}>

@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { gateProjectMutation } from "@/lib/client-gate";
 import { getCurrentProject } from "@/lib/project-context";
 import { prisma } from "@/lib/prisma";
 import { getSessionUser, isCliente } from "@/lib/session";
@@ -15,9 +16,14 @@ export async function POST(request: Request) {
 
   const project = await getCurrentProject(user);
   if (!project) return NextResponse.json({ ok: false, error: "Nenhum projeto selecionado." }, { status: 400 });
+  const gate = await gateProjectMutation(project.id);
+  if (gate) return gate;
 
   const payload = await request.json().catch(() => ({}));
   const productIds: string[] = Array.isArray(payload.productIds) ? payload.productIds.filter((id: unknown) => typeof id === "string") : [];
+  if (payload.categoryId != null && typeof payload.categoryId !== "string") {
+    return NextResponse.json({ ok: false, error: "categoryId invalido." }, { status: 400 });
+  }
   const categoryId: string | null = payload.categoryId ?? null;
   if (!productIds.length) return NextResponse.json({ ok: false, error: "Selecione ao menos um produto." }, { status: 400 });
 
@@ -34,8 +40,10 @@ export async function POST(request: Request) {
     select: { id: true }
   });
 
+  if (products.length) {
+    await prisma.productReview.updateMany({ where: { id: { in: products.map((p) => p.id) } }, data: { categoryId } });
+  }
   for (const product of products) {
-    await prisma.productReview.update({ where: { id: product.id }, data: { categoryId } });
     await syncCategoryReferenceSlots(product.id, category);
   }
 

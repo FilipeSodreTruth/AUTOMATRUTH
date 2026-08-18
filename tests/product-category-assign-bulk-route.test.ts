@@ -1,15 +1,18 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
+import { NextResponse } from "next/server";
 
 const { getSessionUser } = vi.hoisted(() => ({ getSessionUser: vi.fn() }));
 vi.mock("@/lib/session", () => ({ getSessionUser, isCliente: (u: { role: string }) => u?.role === "cliente" }));
 const { getCurrentProject } = vi.hoisted(() => ({ getCurrentProject: vi.fn() }));
 vi.mock("@/lib/project-context", () => ({ getCurrentProject }));
-const { productFindMany, productUpdate, categoryFindUnique } = vi.hoisted(() => ({
-  productFindMany: vi.fn(), productUpdate: vi.fn(), categoryFindUnique: vi.fn()
+const { gateProjectMutation } = vi.hoisted(() => ({ gateProjectMutation: vi.fn() }));
+vi.mock("@/lib/client-gate", () => ({ gateProjectMutation }));
+const { productFindMany, productUpdateMany, categoryFindUnique } = vi.hoisted(() => ({
+  productFindMany: vi.fn(), productUpdateMany: vi.fn(), categoryFindUnique: vi.fn()
 }));
 vi.mock("@/lib/prisma", () => ({
   prisma: {
-    productReview: { findMany: productFindMany, update: productUpdate },
+    productReview: { findMany: productFindMany, updateMany: productUpdateMany },
     productCategory: { findUnique: categoryFindUnique }
   }
 }));
@@ -26,6 +29,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   vi.mocked(getSessionUser).mockResolvedValue({ id: "u1", role: "admin" } as never);
   getCurrentProject.mockResolvedValue({ id: "proj1" });
+  gateProjectMutation.mockResolvedValue(null);
   productFindMany.mockResolvedValue([{ id: "p1" }, { id: "p2" }]);
   syncCategoryReferenceSlots.mockResolvedValue(undefined);
 });
@@ -37,8 +41,7 @@ describe("POST /api/products/category/assign-bulk", () => {
     const data = await res.json();
     expect(res.status).toBe(200);
     expect(data.updated).toBe(2);
-    expect(productUpdate).toHaveBeenCalledWith({ where: { id: "p1" }, data: { categoryId: "cat1" } });
-    expect(productUpdate).toHaveBeenCalledWith({ where: { id: "p2" }, data: { categoryId: "cat1" } });
+    expect(productUpdateMany).toHaveBeenCalledWith({ where: { id: { in: ["p1", "p2"] } }, data: { categoryId: "cat1" } });
     expect(syncCategoryReferenceSlots).toHaveBeenCalledTimes(2);
   });
 
@@ -47,7 +50,7 @@ describe("POST /api/products/category/assign-bulk", () => {
     const data = await res.json();
     expect(res.status).toBe(200);
     expect(data.updated).toBe(2);
-    expect(productUpdate).toHaveBeenCalledWith({ where: { id: "p1" }, data: { categoryId: null } });
+    expect(productUpdateMany).toHaveBeenCalledWith({ where: { id: { in: ["p1", "p2"] } }, data: { categoryId: null } });
     expect(syncCategoryReferenceSlots).toHaveBeenCalledWith("p1", null);
     expect(categoryFindUnique).not.toHaveBeenCalled();
   });
@@ -56,7 +59,7 @@ describe("POST /api/products/category/assign-bulk", () => {
     categoryFindUnique.mockResolvedValue({ id: "cat1", projectId: "proj-outro", needsExtraPhotos: true, referencePhoto1Url: "x", referencePhoto2Url: "y" });
     const res = await POST(body({ productIds: ["p1"], categoryId: "cat1" }));
     expect(res.status).toBe(400);
-    expect(productUpdate).not.toHaveBeenCalled();
+    expect(productUpdateMany).not.toHaveBeenCalled();
   });
 
   it("so aplica aos productIds que realmente pertencem ao projeto atual (produto de outro projeto e ignorado)", async () => {
@@ -66,14 +69,15 @@ describe("POST /api/products/category/assign-bulk", () => {
     const data = await res.json();
     expect(res.status).toBe(200);
     expect(data.updated).toBe(1);
-    expect(productUpdate).toHaveBeenCalledTimes(1);
+    expect(productUpdateMany).toHaveBeenCalledWith({ where: { id: { in: ["p1"] } }, data: { categoryId: "cat1" } });
+    expect(productUpdateMany).toHaveBeenCalledTimes(1);
   });
 
   it("cliente nao acessa (403)", async () => {
     vi.mocked(getSessionUser).mockResolvedValue({ id: "u2", role: "cliente" } as never);
     const res = await POST(body({ productIds: ["p1"], categoryId: null }));
     expect(res.status).toBe(403);
-    expect(productUpdate).not.toHaveBeenCalled();
+    expect(productUpdateMany).not.toHaveBeenCalled();
   });
 
   it("sem projeto selecionado: 400", async () => {
@@ -84,6 +88,20 @@ describe("POST /api/products/category/assign-bulk", () => {
 
   it("sem productIds: 400, nao consulta nada", async () => {
     const res = await POST(body({ productIds: [], categoryId: null }));
+    expect(res.status).toBe(400);
+    expect(productFindMany).not.toHaveBeenCalled();
+  });
+
+  it("conta cliente fora de ativa: devolve o 403 do gate sem tocar em nada", async () => {
+    gateProjectMutation.mockResolvedValue(NextResponse.json({ ok: false, error: "Plano encerrado." }, { status: 403 }));
+    const res = await POST(body({ productIds: ["p1"], categoryId: null }));
+    expect(res.status).toBe(403);
+    expect(productFindMany).not.toHaveBeenCalled();
+    expect(productUpdateMany).not.toHaveBeenCalled();
+  });
+
+  it("categoryId nao-string: 400, nao consulta nada", async () => {
+    const res = await POST(body({ productIds: ["p1"], categoryId: 123 }));
     expect(res.status).toBe(400);
     expect(productFindMany).not.toHaveBeenCalled();
   });
