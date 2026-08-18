@@ -2,12 +2,13 @@ import { NextResponse } from "next/server";
 import { gateProjectMutation } from "@/lib/client-gate";
 import { ensureProjectAccess } from "@/lib/project-context";
 import { prisma } from "@/lib/prisma";
-import { getSessionUser } from "@/lib/session";
-import { REFERENCE_SLOTS } from "@/lib/image-roles";
+import { getSessionUser, isCliente } from "@/lib/session";
+import { syncCategoryReferenceSlots } from "@/lib/product-category-images";
 
 async function ensureAccess(productId: string) {
   const user = await getSessionUser();
   if (!user) return { error: NextResponse.json({ ok: false, error: "Nao autenticado." }, { status: 401 }) };
+  if (isCliente(user)) return { error: NextResponse.json({ ok: false, error: "Sem permissao." }, { status: 403 }) };
   const product = await prisma.productReview.findUnique({ where: { id: productId }, select: { id: true, projectId: true } });
   if (!product) return { error: NextResponse.json({ ok: false, error: "Produto nao encontrado." }, { status: 404 }) };
   if (product.projectId) {
@@ -39,22 +40,11 @@ export async function PATCH(request: Request, context: { params: Promise<{ id: s
       return NextResponse.json({ ok: false, error: "Categoria invalida para este projeto." }, { status: 400 });
     }
     await prisma.productReview.update({ where: { id }, data: { categoryId } });
-    if (category.needsExtraPhotos && category.referencePhoto1Url && category.referencePhoto2Url) {
-      const refs: [string, string] = [category.referencePhoto1Url, category.referencePhoto2Url];
-      for (let i = 0; i < REFERENCE_SLOTS.length; i++) {
-        const slot = REFERENCE_SLOTS[i];
-        await prisma.productImage.upsert({
-          where: { productReviewId_slot: { productReviewId: id, slot } },
-          create: { productReviewId: id, slot, label: i === 0 ? "Referência 1" : "Referência 2", status: "generating", styleReferenceUrl: refs[i], rejectionReason: null, error: null },
-          update: { status: "generating", styleReferenceUrl: refs[i], rejectionReason: null, error: null }
-        });
-      }
-      return NextResponse.json({ ok: true });
-    }
+    await syncCategoryReferenceSlots(id, category);
   } else {
     await prisma.productReview.update({ where: { id }, data: { categoryId: null } });
+    await syncCategoryReferenceSlots(id, null);
   }
 
-  await prisma.productImage.deleteMany({ where: { productReviewId: id, slot: { in: [...REFERENCE_SLOTS] } } });
   return NextResponse.json({ ok: true });
 }

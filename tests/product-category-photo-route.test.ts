@@ -7,16 +7,16 @@ const { ensureProjectAccess } = vi.hoisted(() => ({ ensureProjectAccess: vi.fn()
 vi.mock("@/lib/project-context", () => ({ ensureProjectAccess }));
 const { gateProjectMutation } = vi.hoisted(() => ({ gateProjectMutation: vi.fn() }));
 vi.mock("@/lib/client-gate", () => ({ gateProjectMutation }));
-const { projectFindUnique, categoryFindUnique, categoryUpdate, productFindMany, productUpdate, imageUpsert } = vi.hoisted(() => ({
+const { projectFindUnique, categoryFindUnique, categoryUpdate, productFindMany, productUpdate, imageUpsert, imageDeleteMany } = vi.hoisted(() => ({
   projectFindUnique: vi.fn(), categoryFindUnique: vi.fn(), categoryUpdate: vi.fn(),
-  productFindMany: vi.fn(), productUpdate: vi.fn(), imageUpsert: vi.fn()
+  productFindMany: vi.fn(), productUpdate: vi.fn(), imageUpsert: vi.fn(), imageDeleteMany: vi.fn()
 }));
 vi.mock("@/lib/prisma", () => ({
   prisma: {
     project: { findUnique: projectFindUnique },
     productCategory: { findUnique: categoryFindUnique, update: categoryUpdate },
     productReview: { findMany: productFindMany, update: productUpdate },
-    productImage: { upsert: imageUpsert }
+    productImage: { upsert: imageUpsert, deleteMany: imageDeleteMany }
   }
 }));
 vi.mock("@/lib/supabase-storage", () => ({ uploadImage: vi.fn() }));
@@ -26,6 +26,7 @@ vi.mock("@/lib/image-rehost", () => ({ fetchImageBytes: vi.fn(), normalizeImageU
 import { POST } from "@/app/api/projects/[id]/categories/[categoryId]/photo/route";
 import { uploadImage } from "@/lib/supabase-storage";
 import { normalizeForUpload } from "@/lib/image-normalize";
+import { fetchImageBytes } from "@/lib/image-rehost";
 
 const params = { params: Promise.resolve({ id: "proj1", categoryId: "cat1" }) };
 
@@ -61,6 +62,19 @@ describe("POST /api/projects/[id]/categories/[categoryId]/photo", () => {
     const res = await POST(uploadRequest(3, new File(["a"], "ref.jpg", { type: "image/jpeg" })), params);
     expect(res.status).toBe(400);
     expect(uploadImage).not.toHaveBeenCalled();
+  });
+
+  it("slot invalido via URL: 400 SEM baixar a URL informada (valida antes de qualquer fetch de rede)", async () => {
+    const res = await POST(
+      new Request("http://localhost/api", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ slot: 9, url: "https://exemplo.com/foto.jpg" })
+      }),
+      params
+    );
+    expect(res.status).toBe(400);
+    expect(fetchImageBytes).not.toHaveBeenCalled();
   });
 
   it("conta cliente fora de ativa: devolve o 403 do gate sem subir foto nem regenerar nada", async () => {

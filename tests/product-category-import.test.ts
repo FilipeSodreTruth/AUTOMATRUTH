@@ -1,12 +1,13 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 
-const { projectFindUnique, productFindMany, productUpdate, categoryFindMany, categoryUpsert, classifyMock } = vi.hoisted(() => ({
+const { projectFindUnique, productFindMany, productUpdate, categoryFindMany, categoryUpsert, classifyMock, syncMock } = vi.hoisted(() => ({
   projectFindUnique: vi.fn(),
   productFindMany: vi.fn(),
   productUpdate: vi.fn(),
   categoryFindMany: vi.fn(),
   categoryUpsert: vi.fn(),
-  classifyMock: vi.fn()
+  classifyMock: vi.fn(),
+  syncMock: vi.fn()
 }));
 vi.mock("@/lib/prisma", () => ({
   prisma: {
@@ -16,6 +17,7 @@ vi.mock("@/lib/prisma", () => ({
   }
 }));
 vi.mock("@/lib/product-category-classifier", () => ({ classifyProductsWithAi: classifyMock }));
+vi.mock("@/lib/product-category-images", () => ({ syncCategoryReferenceSlots: syncMock }));
 
 import { classifyProductCategories } from "@/lib/product-category-import";
 
@@ -47,11 +49,27 @@ describe("classifyProductCategories", () => {
     expect(productUpdate).toHaveBeenCalledWith({ where: { id: "p1" }, data: { categoryId: "cat1" } });
   });
 
+  it("depois de gravar categoryId, sincroniza os slots 5/6 com a categoria classificada", async () => {
+    productFindMany.mockResolvedValue([{ id: "p1", originalName: "Luminaria", brand: null, productType: null }]);
+    classifyMock.mockResolvedValue([{ productId: "p1", categoryName: "Iluminacao" }]);
+    const category = { id: "cat1", needsExtraPhotos: true, referencePhoto1Url: "https://cdn/1.jpg", referencePhoto2Url: "https://cdn/2.jpg" };
+    categoryUpsert.mockResolvedValue(category);
+    await classifyProductCategories("proj1", ["p1"]);
+    expect(syncMock).toHaveBeenCalledWith("p1", category);
+  });
+
   it("falha da IA no lote: nenhum produto do lote e tocado (fica sem categoria)", async () => {
     productFindMany.mockResolvedValue([{ id: "p1", originalName: "X", brand: null, productType: null }]);
     classifyMock.mockRejectedValue(new Error("timeout"));
     await expect(classifyProductCategories("proj1", ["p1"])).resolves.toBeUndefined();
     expect(productUpdate).not.toHaveBeenCalled();
+  });
+
+  it("falha ao ler o projeto (ex.: soluco transitorio do banco): nao lanca, so nao classifica", async () => {
+    projectFindUnique.mockRejectedValue(new Error("ECONNRESET"));
+    productFindMany.mockResolvedValue([{ id: "p1", originalName: "X", brand: null, productType: null }]);
+    await expect(classifyProductCategories("proj1", ["p1"])).resolves.toBeUndefined();
+    expect(classifyMock).not.toHaveBeenCalled();
   });
 
   it("sem productIds, nao consulta nada", async () => {

@@ -13,7 +13,7 @@ vi.mock("@/lib/prisma", () => ({
     productImage: { upsert: imageUpsert, deleteMany: imageDeleteMany }
   }
 }));
-vi.mock("@/lib/session", () => ({ getSessionUser: vi.fn() }));
+vi.mock("@/lib/session", () => ({ getSessionUser: vi.fn(), isCliente: (u: { role: string }) => u?.role === "cliente" }));
 vi.mock("@/lib/project-context", () => ({ ensureProjectAccess: vi.fn() }));
 vi.mock("@/lib/client-gate", () => ({ gateProjectMutation: vi.fn() }));
 
@@ -79,6 +79,14 @@ describe("PATCH /api/products/[id]/category", () => {
     vi.mocked(gateProjectMutation).mockResolvedValue(NextResponse.json({ ok: false, error: "Plano encerrado." }, { status: 403 }));
     const res = await PATCH(body({ categoryId: null }), params);
     expect(res.status).toBe(403);
+    expect(imageDeleteMany).not.toHaveBeenCalled();
+  });
+
+  it("usuario role cliente: 403, nao consulta nem toca em nada", async () => {
+    vi.mocked(getSessionUser).mockResolvedValue({ id: "u2", role: "cliente" } as never);
+    const res = await PATCH(body({ categoryId: null }), params);
+    expect(res.status).toBe(403);
+    expect(productFindUnique).not.toHaveBeenCalled();
     expect(imageDeleteMany).not.toHaveBeenCalled();
   });
 });

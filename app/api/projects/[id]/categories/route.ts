@@ -44,6 +44,13 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
   const name = String(body?.name ?? "").trim();
   if (!name) return NextResponse.json({ ok: false, error: "Informe o nome da categoria." }, { status: 400 });
 
-  const category = await prisma.productCategory.create({ data: { projectId: id, name } });
-  return NextResponse.json({ ok: true, category });
+  try {
+    const category = await prisma.productCategory.create({ data: { projectId: id, name } });
+    return NextResponse.json({ ok: true, category });
+  } catch (error) {
+    if ((error as { code?: string })?.code === "P2002") {
+      return NextResponse.json({ ok: false, error: "Ja existe uma categoria com esse nome." }, { status: 409 });
+    }
+    throw error;
+  }
 }

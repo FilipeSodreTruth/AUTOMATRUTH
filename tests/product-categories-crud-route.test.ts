@@ -7,14 +7,20 @@ const { ensureProjectAccess } = vi.hoisted(() => ({ ensureProjectAccess: vi.fn()
 vi.mock("@/lib/project-context", () => ({ ensureProjectAccess }));
 const { gateProjectMutation } = vi.hoisted(() => ({ gateProjectMutation: vi.fn() }));
 vi.mock("@/lib/client-gate", () => ({ gateProjectMutation }));
-const { projectFindUnique, categoryFindMany, categoryCreate, categoryUpdate, categoryDeleteMany, categoryFindUnique } = vi.hoisted(() => ({
+const {
+  projectFindUnique, categoryFindMany, categoryCreate, categoryUpdate, categoryDeleteMany, categoryFindUnique,
+  productFindMany, imageUpsert, imageDeleteMany
+} = vi.hoisted(() => ({
   projectFindUnique: vi.fn(), categoryFindMany: vi.fn(), categoryCreate: vi.fn(),
-  categoryUpdate: vi.fn(), categoryDeleteMany: vi.fn(), categoryFindUnique: vi.fn()
+  categoryUpdate: vi.fn(), categoryDeleteMany: vi.fn(), categoryFindUnique: vi.fn(),
+  productFindMany: vi.fn(), imageUpsert: vi.fn(), imageDeleteMany: vi.fn()
 }));
 vi.mock("@/lib/prisma", () => ({
   prisma: {
     project: { findUnique: projectFindUnique },
-    productCategory: { findMany: categoryFindMany, create: categoryCreate, update: categoryUpdate, deleteMany: categoryDeleteMany, findUnique: categoryFindUnique }
+    productCategory: { findMany: categoryFindMany, create: categoryCreate, update: categoryUpdate, deleteMany: categoryDeleteMany, findUnique: categoryFindUnique },
+    productReview: { findMany: productFindMany },
+    productImage: { upsert: imageUpsert, deleteMany: imageDeleteMany }
   }
 }));
 
@@ -30,6 +36,7 @@ beforeEach(() => {
   projectFindUnique.mockResolvedValue({ id: "proj1", ownerId: "u1" });
   vi.mocked(ensureProjectAccess).mockResolvedValue(true);
   vi.mocked(gateProjectMutation).mockResolvedValue(null);
+  productFindMany.mockResolvedValue([]);
 });
 
 describe("GET/POST /api/projects/[id]/categories", () => {
@@ -71,6 +78,18 @@ describe("GET/POST /api/projects/[id]/categories", () => {
     expect(res.status).toBe(403);
     expect(categoryCreate).not.toHaveBeenCalled();
   });
+
+  it("nome duplicado (violacao @@unique): 409 com mensagem legivel, nao 500 cru", async () => {
+    categoryCreate.mockRejectedValue({ code: "P2002" });
+    const res = await POST(
+      new Request("http://localhost/api", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ name: "Cozinha" }) }),
+      params
+    );
+    expect(res.status).toBe(409);
+    const data = await res.json();
+    expect(data.ok).toBe(false);
+    expect(data.error).toContain("existe uma categoria");
+  });
 });
 
 describe("PATCH/DELETE /api/projects/[id]/categories/[categoryId]", () => {
@@ -94,10 +113,59 @@ describe("PATCH/DELETE /api/projects/[id]/categories/[categoryId]", () => {
     expect(res.status).toBe(404);
   });
 
-  it("apaga a categoria (produtos ficam sem categoria via onDelete SetNull)", async () => {
+  it("nome duplicado ao renomear (violacao @@unique): 409 com mensagem legivel", async () => {
+    categoryUpdate.mockRejectedValue({ code: "P2002" });
+    const res = await PATCH(
+      new Request("http://localhost/api", { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify({ name: "Ja existe" }) }),
+      catParams
+    );
+    expect(res.status).toBe(409);
+    const data = await res.json();
+    expect(data.error).toContain("existe uma categoria");
+  });
+
+  it("needsExtraPhotos true->false: sincroniza (remove) os slots 5/6 de todo produto da categoria", async () => {
+    categoryUpdate.mockResolvedValue({ id: "cat1", name: "Iluminacao", needsExtraPhotos: false, referencePhoto1Url: "https://cdn/1.jpg", referencePhoto2Url: "https://cdn/2.jpg" });
+    productFindMany.mockResolvedValue([{ id: "p1" }, { id: "p2" }]);
+    const res = await PATCH(
+      new Request("http://localhost/api", { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify({ needsExtraPhotos: false }) }),
+      catParams
+    );
+    expect(res.status).toBe(200);
+    expect(imageDeleteMany).toHaveBeenCalledTimes(2);
+    expect(imageUpsert).not.toHaveBeenCalled();
+  });
+
+  it("needsExtraPhotos false->true com as 2 fotos ja configuradas: cria os slots 5/6 dos produtos existentes", async () => {
+    categoryUpdate.mockResolvedValue({ id: "cat1", name: "Iluminacao", needsExtraPhotos: true, referencePhoto1Url: "https://cdn/1.jpg", referencePhoto2Url: "https://cdn/2.jpg" });
+    productFindMany.mockResolvedValue([{ id: "p1" }]);
+    const res = await PATCH(
+      new Request("http://localhost/api", { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify({ needsExtraPhotos: true }) }),
+      catParams
+    );
+    expect(res.status).toBe(200);
+    expect(imageUpsert).toHaveBeenCalledTimes(2);
+  });
+
+  it("renomear sem tocar needsExtraPhotos: nao sincroniza slots (nada mudou sobre foto)", async () => {
+    categoryUpdate.mockResolvedValue({ id: "cat1", name: "Nova", needsExtraPhotos: true, referencePhoto1Url: null, referencePhoto2Url: null });
+    const res = await PATCH(
+      new Request("http://localhost/api", { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify({ name: "Nova" }) }),
+      catParams
+    );
+    expect(res.status).toBe(200);
+    expect(productFindMany).not.toHaveBeenCalled();
+    expect(imageUpsert).not.toHaveBeenCalled();
+    expect(imageDeleteMany).not.toHaveBeenCalled();
+  });
+
+  it("apaga a categoria (produtos ficam sem categoria via onDelete SetNull) e remove os slots 5/6 deles", async () => {
     categoryDeleteMany.mockResolvedValue({ count: 1 });
+    productFindMany.mockResolvedValue([{ id: "p1" }, { id: "p2" }]);
     const res = await DELETE(new Request("http://localhost/api", { method: "DELETE" }), catParams);
     expect(res.status).toBe(200);
     expect(categoryDeleteMany).toHaveBeenCalledWith({ where: { id: "cat1" } });
+    expect(imageDeleteMany).toHaveBeenCalledTimes(2);
+    expect(imageDeleteMany).toHaveBeenCalledWith({ where: { productReviewId: "p1", slot: { in: ["5-referencia-1", "6-referencia-2"] } } });
   });
 });

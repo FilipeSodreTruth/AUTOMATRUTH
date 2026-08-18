@@ -1,5 +1,6 @@
 import { prisma } from "@/lib/prisma";
 import { classifyProductsWithAi } from "@/lib/product-category-classifier";
+import { syncCategoryReferenceSlots } from "@/lib/product-category-images";
 
 const BATCH_SIZE = 30;
 
@@ -9,38 +10,51 @@ const BATCH_SIZE = 30;
 // importacao). Falha de rede/rate limit num lote nao derruba o import - os
 // produtos daquele lote ficam com categoryId null (tratado como "precisa de
 // fotos extra" no gate de exportacao ate alguem corrigir).
+//
+// Roda SINCRONO no fim de app/api/curation/products/bulk/route.ts, awaited antes
+// da resposta do import - por isso todo o corpo fica num try/catch: uma falha
+// transitoria aqui (banco, rede) nao pode derrubar a resposta HTTP do import, que
+// ja tem as linhas commitadas pelo loop de importRow antes desta funcao rodar.
 export async function classifyProductCategories(projectId: string, productIds: string[]): Promise<void> {
   if (!productIds.length) return;
-  const project = await prisma.project.findUnique({ where: { id: projectId }, select: { baseOnly: true } });
-  if (!project || project.baseOnly) return;
+  try {
+    const project = await prisma.project.findUnique({ where: { id: projectId }, select: { baseOnly: true } });
+    if (!project || project.baseOnly) return;
 
-  const products = await prisma.productReview.findMany({
-    where: { id: { in: productIds } },
-    select: { id: true, originalName: true, brand: true, productType: true }
-  });
-  if (!products.length) return;
-
-  for (let i = 0; i < products.length; i += BATCH_SIZE) {
-    const batch = products.slice(i, i + BATCH_SIZE);
-    const existingCategories = await prisma.productCategory.findMany({
-      where: { projectId },
-      select: { id: true, name: true }
+    const products = await prisma.productReview.findMany({
+      where: { id: { in: productIds } },
+      select: { id: true, originalName: true, brand: true, productType: true }
     });
-    try {
-      const results = await classifyProductsWithAi(
-        batch.map((p) => ({ id: p.id, name: p.originalName, brand: p.brand, productType: p.productType })),
-        existingCategories
-      );
-      for (const result of results) {
-        const category = await prisma.productCategory.upsert({
-          where: { projectId_name: { projectId, name: result.categoryName } },
-          update: {},
-          create: { projectId, name: result.categoryName }
-        });
-        await prisma.productReview.update({ where: { id: result.productId }, data: { categoryId: category.id } });
+    if (!products.length) return;
+
+    for (let i = 0; i < products.length; i += BATCH_SIZE) {
+      const batch = products.slice(i, i + BATCH_SIZE);
+      const existingCategories = await prisma.productCategory.findMany({
+        where: { projectId },
+        select: { id: true, name: true }
+      });
+      try {
+        const results = await classifyProductsWithAi(
+          batch.map((p) => ({ id: p.id, name: p.originalName, brand: p.brand, productType: p.productType })),
+          existingCategories
+        );
+        for (const result of results) {
+          const category = await prisma.productCategory.upsert({
+            where: { projectId_name: { projectId, name: result.categoryName } },
+            update: {},
+            create: { projectId, name: result.categoryName }
+          });
+          await prisma.productReview.update({ where: { id: result.productId }, data: { categoryId: category.id } });
+          await syncCategoryReferenceSlots(result.productId, category);
+        }
+      } catch {
+        // best-effort: produtos deste lote continuam sem categoria.
       }
-    } catch {
-      // best-effort: produtos deste lote continuam sem categoria.
     }
+  } catch (error) {
+    // Falha ao ler projeto/produtos (ex.: soluco transitorio do pooler): o import
+    // ja respondeu ok pro operador, so a classificacao fica pendente - nunca deixa
+    // essa leitura derrubar a resposta HTTP do bulk import.
+    console.error("classifyProductCategories: falha ao classificar produtos importados", error);
   }
 }

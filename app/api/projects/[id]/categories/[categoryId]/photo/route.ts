@@ -6,7 +6,7 @@ import { getSessionUser, isCliente } from "@/lib/session";
 import { uploadImage } from "@/lib/supabase-storage";
 import { normalizeForUpload } from "@/lib/image-normalize";
 import { fetchImageBytes, normalizeImageUrl } from "@/lib/image-rehost";
-import { REFERENCE_SLOTS } from "@/lib/image-roles";
+import { syncCategoryReferenceSlots } from "@/lib/product-category-images";
 
 const EXT_BY_TYPE: Record<string, string> = { "image/png": "png", "image/jpeg": "jpg", "image/webp": "webp", "image/gif": "gif" };
 
@@ -38,6 +38,7 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
   if (contentType.includes("multipart/form-data")) {
     const form = await request.formData();
     slot = Number(form.get("slot"));
+    if (slot !== 1 && slot !== 2) return NextResponse.json({ ok: false, error: "Slot invalido (use 1 ou 2)." }, { status: 400 });
     const file = form.get("file");
     if (!(file instanceof File)) return NextResponse.json({ ok: false, error: "Envie um arquivo de imagem." }, { status: 400 });
     raw = new Uint8Array(await file.arrayBuffer());
@@ -46,6 +47,9 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
   } else {
     const body = await request.json().catch(() => ({}));
     slot = Number(body?.slot);
+    // Slot invalido nunca deve disparar um fetch de rede da URL informada pelo
+    // chamador - valida ANTES de qualquer download.
+    if (slot !== 1 && slot !== 2) return NextResponse.json({ ok: false, error: "Slot invalido (use 1 ou 2)." }, { status: 400 });
     const url = normalizeImageUrl(String(body?.url || ""));
     if (!/^https?:\/\//i.test(url)) return NextResponse.json({ ok: false, error: "Informe um link de imagem valido." }, { status: 400 });
     const fetched = await fetchImageBytes(url);
@@ -54,8 +58,6 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
     mimeType = fetched.contentType;
     ext = fetched.ext;
   }
-
-  if (slot !== 1 && slot !== 2) return NextResponse.json({ ok: false, error: "Slot invalido (use 1 ou 2)." }, { status: 400 });
 
   const img = await normalizeForUpload(raw, mimeType, ext);
   const path = `${id}/categories/${categoryId}/${slot}-${Date.now()}.${img.ext}`;
@@ -66,19 +68,9 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
 
   const photo1 = slot === 1 ? up.publicUrl : category.referencePhoto1Url;
   const photo2 = slot === 2 ? up.publicUrl : category.referencePhoto2Url;
-  if (category.needsExtraPhotos && photo1 && photo2) {
-    const products = await prisma.productReview.findMany({ where: { categoryId }, select: { id: true } });
-    const refs: [string, string] = [photo1, photo2];
-    for (const product of products) {
-      for (let i = 0; i < REFERENCE_SLOTS.length; i++) {
-        const refSlot = REFERENCE_SLOTS[i];
-        await prisma.productImage.upsert({
-          where: { productReviewId_slot: { productReviewId: product.id, slot: refSlot } },
-          create: { productReviewId: product.id, slot: refSlot, label: i === 0 ? "Referência 1" : "Referência 2", status: "generating", styleReferenceUrl: refs[i], rejectionReason: null, error: null },
-          update: { status: "generating", styleReferenceUrl: refs[i], rejectionReason: null, error: null }
-        });
-      }
-    }
+  const products = await prisma.productReview.findMany({ where: { categoryId }, select: { id: true } });
+  for (const product of products) {
+    await syncCategoryReferenceSlots(product.id, { needsExtraPhotos: category.needsExtraPhotos, referencePhoto1Url: photo1, referencePhoto2Url: photo2 });
   }
 
   return NextResponse.json({ ok: true, category: updated });
