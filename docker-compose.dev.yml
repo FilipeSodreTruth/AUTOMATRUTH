@@ -1,0 +1,20 @@
+# Banco de DESENVOLVIMENTO local (pode ser apagado a vontade).
+# Subir:  docker compose -f docker-compose.dev.yml up -d
+# Zerar:  docker compose -f docker-compose.dev.yml down -v
+# .env correspondente (veja docs/AMBIENTE-DEV.md):
+#   DATABASE_URL="postgresql://postgres:postgres@localhost:54322/automatruth_dev"
+#   DIRECT_URL="postgresql://postgres:postgres@localhost:54322/automatruth_dev"
+services:
+  db-dev:
+    image: postgres:15
+    container_name: automatruth-db-dev
+    ports:
+      - "54322:5432"
+    environment:
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: automatruth_dev
+    volumes:
+      - automatruth-db-dev:/var/lib/postgresql/data
+
+volumes:
+  automatruth-db-dev:

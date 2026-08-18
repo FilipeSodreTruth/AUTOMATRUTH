@@ -1,0 +1,25 @@
+#!/bin/sh
+# Bloqueia push direto para main (incidente 2026-08-18: tudo em main = producao).
+# Mudanca entra em main via Pull Request. Para uma emergencia consciente:
+#   ALLOW_MAIN_PUSH=1 git push ...
+# O hook e instalado automaticamente pelo `npm install` (scripts/setup-githooks.cjs).
+
+if [ "$ALLOW_MAIN_PUSH" = "1" ]; then
+  exit 0
+fi
+
+while read local_ref local_sha remote_ref remote_sha; do
+  case "$remote_ref" in
+    refs/heads/main|refs/heads/master)
+      echo "" >&2
+      echo "!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!" >&2
+      echo "!! PUSH DIRETO NA MAIN BLOQUEADO (main = producao)." >&2
+      echo "!! Abra um Pull Request: git push -u origin sua-branch" >&2
+      echo "!! Emergencia consciente: ALLOW_MAIN_PUSH=1 git push ..." >&2
+      echo "!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!" >&2
+      exit 1
+      ;;
+  esac
+done
+
+exit 0
