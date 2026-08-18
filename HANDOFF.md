@@ -1,5 +1,35 @@
 # Handoff - Central de Curadoria e Precificacao Mercado Livre (AutomaTruth)
 
+## Sessao 2026-08-18 (feat: planilha de precificacao unificada, 3 marketplaces)
+
+Implementado o spec `docs/superpowers/specs/2026-08-17-planilha-precificacao-3-marketplaces-design.md`
+(ja revisado e commitado na sessao anterior). Substitui o antigo botao "Baixar planilha
+com Preco ML" (CSV so de ML, lendo campos desatualizados de `ProductReview`) por um unico
+`.xlsx` com 3 abas (Mercado Livre / Shopee / TikTok Shop), baixado do mesmo botao "Baixar
+planilha" duplicado nos 3 paineis de precificacao.
+
+- Dependencia nova: `exceljs`.
+- Rota nova `GET /api/projects/[id]/pricing-sheet` (substitui e remove
+  `app/api/projects/[id]/price-sheet/route.ts`): busca a `PricingRun` mais recente do
+  projeto por marketplace e monta a aba a partir dos `PricingProductResult` dessa rodada -
+  aba existe vazia (so cabecalho) quando o marketplace ainda nao tem rodada nenhuma.
+- `lib/pricing-sheet.ts`: funcoes puras que montam cada linha (SKU, Nome, Custo, Preco de
+  venda, Recebe, Margem) reaproveitando exatamente o que a tela mostra, sem recalcular por
+  conta propria - ML via `toPricingDecision()` (`lib/pricing-decision-view.ts`) +
+  `marginPercentValue()` (`components/pricing/PricingWorkspace.tsx`), igual ao card
+  decidido de `MlPricingPanel.tsx`; Shopee/TikTok via `persistedPresentation()`, exportada
+  de `ShopeePricingTable.tsx`/`TikTokPricingTable.tsx` (mesma funcao que os paineis usam
+  pra exibir o card default, ja faz a conversao reais<->centavos e chama
+  `evaluateShopeePrice`/`evaluateTikTokPrice`).
+- Botao replicado em `MlPricingPanel.tsx`, `ShopeePricingPanel.tsx`, `TikTokPricingPanel.tsx`
+  apontando pra rota nova, rotulo generico "Baixar planilha" (nao menciona um marketplace
+  so, ja que baixa os 3).
+- Teste novo `tests/pricing-sheet.test.ts`: as 3 funcoes de linha (ML/Shopee/TikTok) + aba
+  vazia com so cabecalho quando nao ha `PricingRun`. Suite completa: 179 arquivos / 1971
+  testes, `tsc --noEmit` limpo.
+- Fora do escopo desta leva (ver secao do spec): qualquer coluna alem das 6, persistir
+  resultado calculado de Shopee/TikTok no banco, formatacao visual alem do minimo legivel.
+
 ## Sessao 2026-08-17 (revisao final do branch `custo-peso-medidas-planilha`)
 
 Revisao final encontrou um bug critico na sessao abaixo: `norm.Custo` e SEMPRE uma

@@ -8,6 +8,11 @@ export type PatchNote = {
 // CLAUDE.md na raiz do repo pra convencao de quando adicionar uma entrada).
 export const PATCH_NOTES: PatchNote[] = [
   {
+    date: "2026-08-18",
+    title: "Planilha de preço com os 3 marketplaces juntos",
+    description: "O botão \"Baixar planilha\" (Mercado Livre, Shopee e TikTok Shop) agora baixa um único Excel com 3 abas — SKU, nome, custo, preço, quanto você recebe e margem de cada marketplace."
+  },
+  {
     date: "2026-08-17",
     title: "Custo, peso e medidas na planilha de produtos",
     description: "A planilha editável de Produtos e o CSV (exportar/atualizar) agora mostram custo, peso líquido, peso bruto, largura, altura e profundidade — dá pra editar tudo direto, sem precisar abrir cada produto."

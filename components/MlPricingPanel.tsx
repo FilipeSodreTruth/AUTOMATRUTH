@@ -519,8 +519,8 @@ export function MlPricingPanel({
         </Button>
         <Button variant="secondary" onClick={() => setSimulatorOpen(true)}>Simular produto</Button>
         <a className="inline-flex h-10 items-center gap-2 rounded-full border px-4 text-sm font-medium transition-colors hover:bg-[color:var(--line)]"
-          style={{ borderColor: "var(--line)", color: "var(--ink)" }} href={`/api/projects/${projectId}/price-sheet`}>
-          <Download size={16} /> Baixar planilha com Preço ML
+          style={{ borderColor: "var(--line)", color: "var(--ink)" }} href={`/api/projects/${projectId}/pricing-sheet`}>
+          <Download size={16} /> Baixar planilha
         </a>
       </div>
 

@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { ImageOff, Loader2, SlidersHorizontal } from "lucide-react";
+import { Download, ImageOff, Loader2, SlidersHorizontal } from "lucide-react";
 import { Button, Input } from "@/components/ui";
 import { TikTokSimulateProductModal } from "@/components/TikTokSimulateProductModal";
 import {
@@ -355,6 +355,10 @@ export function TikTokPricingPanel({
           <SlidersHorizontal size={16} /> {generationLoading ? "Gerando..." : "Gerar precificação TikTok Shop"}
         </Button>
         <Button variant="secondary" onClick={() => setSimulatorOpen(true)}>Simular produto</Button>
+        <a className="inline-flex h-10 items-center gap-2 rounded-full border px-4 text-sm font-medium transition-colors hover:bg-[color:var(--line)]"
+          style={{ borderColor: "var(--line)", color: "var(--ink)" }} href={`/api/projects/${projectId}/pricing-sheet`}>
+          <Download size={16} /> Baixar planilha
+        </a>
       </div>
       <p className="mt-2 max-w-sm text-xs" style={{ color: "var(--muted)" }}>
         Comissão de afiliado é simulação ao vivo — mostra quanto sobra e qual margem fica se a venda vier de um afiliado que cobra essa comissão. Não afeta o preço gerado nem é salva.
