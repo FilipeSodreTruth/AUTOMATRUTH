@@ -98,12 +98,20 @@ model Project {
   // ERP de destino do projeto (escolhido na criacao, imutavel). "bling" | "olist".
   // Define aba, painel de conexao, botao de export e teto de peso das imagens.
   erp           String        @default("bling")
+  // Passa a exigir o conjunto completo de fotos na exportacao (ver missingRequiredImages,
+  // lib/erp-export-shared.ts). Nasce true; a migration que adiciona esta coluna faz
+  // UPDATE manual para false em todo projeto que ja existia - so projeto novo exige.
+  requiresFullImageSet Boolean @default(true)
+  // Projeto so de cadastro (titulo + descricao) - pula a etapa de imagens inteira e
+  // nunca exige foto na exportacao, mesmo sendo criado depois desta feature.
+  baseOnly              Boolean @default(false)
   archivedAt    DateTime?
   deletedAt     DateTime?     // soft-delete (lixeira): some das listas mas produtos ficam, da pra restaurar
   createdAt     DateTime      @default(now())
   updatedAt     DateTime      @updatedAt
   owner         User          @relation(fields: [ownerId], references: [id], onDelete: Cascade)
   products      ProductReview[]
+  categories    ProductCategory[]
   pricingRuns   PricingRun[]
   importBatches ImportBatch[]
   exportRecords ExportRecord[]
@@ -249,6 +257,9 @@ model ProductReview {
   stock              Int?
   ncm                String?
   productType        String?
+  // Categoria classificada por IA na importacao (ou ajustada na mao depois) - define
+  // a foto de referencia dos slots 5/6 (lib/product-category-classifier.ts).
+  categoryId         String?
   relationType       String?
   parentSku          String?
   // Para produto PAI com variacoes: define a coluna "Clonar dados do pai" do
@@ -328,6 +339,7 @@ model ProductReview {
   webhookLogs        WebhookLog[]
   images             ProductImage[]
   pricingResults     PricingProductResult[]
+  category           ProductCategory?      @relation(fields: [categoryId], references: [id], onDelete: SetNull)
   competitorSetAsRoot ProductMlCompetitorSet? @relation("CompetitorSetRoot")
   marketplacePriceApprovals MarketplacePriceApproval[] @relation("MarketplacePriceApprovalProduct")
   blingPricePushItems       BlingPricePushItem[]         @relation("BlingPricePushItemProduct")
@@ -1039,6 +1051,23 @@ model SourcingEvidence {
   @@unique([batchId, evidenceKey, contentHash])
   @@index([itemId, source, capturedAt])
   @@index([itemId, queryId, source, prerequisiteHash, evidenceKey, staleAt], map: "SourcingEvidence_cache_prerequisite_idx")
+}
+
+model ProductCategory {
+  id                 String   @id @default(cuid())
+  projectId          String
+  name               String
+  // false = "essa categoria nao precisa de fotos extra" - produto dela so exige as
+  // 4 fotos normais (1-4) na exportacao, nunca gera slot 5/6.
+  needsExtraPhotos   Boolean  @default(true)
+  referencePhoto1Url String?
+  referencePhoto2Url String?
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
+  project            Project          @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  products           ProductReview[]
+
+  @@unique([projectId, name])
 }
 
 model Setting {
