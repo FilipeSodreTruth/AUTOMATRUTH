@@ -524,6 +524,11 @@ export function ProductImagesPanel({
                         <Loader2 size={20} className="animate-spin" />
                         <span>{isQueued(image) ? "Na fila..." : "Gerando..."}</span>
                       </div>
+                    ) : image?.status === "error" ? (
+                      <div className="flex h-full w-full flex-col items-center justify-center gap-1 text-center text-xs" style={{ color: "var(--danger)" }}>
+                        <X size={20} />
+                        <span>Erro ao gerar</span>
+                      </div>
                     ) : previewUrl ? (
                       // eslint-disable-next-line @next/next/no-img-element
                       <img src={previewUrl} alt="Referência da categoria" className="h-full w-full object-cover opacity-60" />
@@ -541,6 +546,15 @@ export function ProductImagesPanel({
                     </div>
                   ) : image?.status === "generating" ? (
                     <Chip tone="info">{isQueued(image) ? "Na fila, aguardando processar" : "Gerando..."}</Chip>
+                  ) : image?.status === "error" ? (
+                    <Button
+                      variant="secondary"
+                      className="h-8 w-full px-2 text-xs"
+                      disabled={savingCategory}
+                      onClick={() => changeCategory(categoryId ?? "")}
+                    >
+                      <RefreshCw size={13} /> Tentar de novo
+                    </Button>
                   ) : (
                     <span className="text-[11px]" style={{ color: "var(--muted)" }}>Prévia da categoria</span>
                   )}
