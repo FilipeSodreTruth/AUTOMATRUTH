@@ -1,11 +1,12 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 
-const { projectFindUnique, productFindMany, productUpdate, categoryFindMany, categoryUpsert, classifyMock, syncMock } = vi.hoisted(() => ({
+const { projectFindUnique, productFindMany, productUpdate, categoryFindMany, categoryUpsert, categoryFindUniqueOrThrow, classifyMock, syncMock } = vi.hoisted(() => ({
   projectFindUnique: vi.fn(),
   productFindMany: vi.fn(),
   productUpdate: vi.fn(),
   categoryFindMany: vi.fn(),
   categoryUpsert: vi.fn(),
+  categoryFindUniqueOrThrow: vi.fn(),
   classifyMock: vi.fn(),
   syncMock: vi.fn()
 }));
@@ -13,19 +14,57 @@ vi.mock("@/lib/prisma", () => ({
   prisma: {
     project: { findUnique: projectFindUnique },
     productReview: { findMany: productFindMany, update: productUpdate },
-    productCategory: { findMany: categoryFindMany, upsert: categoryUpsert }
+    productCategory: { findMany: categoryFindMany, upsert: categoryUpsert, findUniqueOrThrow: categoryFindUniqueOrThrow }
   }
 }));
 vi.mock("@/lib/product-category-classifier", () => ({ classifyProductsWithAi: classifyMock }));
 vi.mock("@/lib/product-category-images", () => ({ syncCategoryReferenceSlots: syncMock }));
 
-import { classifyProductCategories } from "@/lib/product-category-import";
+import { classifyProductCategories, normalizeCategoryName, findMatchingCategory } from "@/lib/product-category-import";
 
 beforeEach(() => {
   vi.clearAllMocks();
   projectFindUnique.mockResolvedValue({ baseOnly: false });
   categoryFindMany.mockResolvedValue([]);
   categoryUpsert.mockResolvedValue({ id: "cat1" });
+});
+
+describe("normalizeCategoryName", () => {
+  it("tira espaco duplicado e normaliza pra minusculo", () => {
+    expect(normalizeCategoryName("Cores  e Acabamentos")).toBe("cores e acabamentos");
+  });
+
+  it("tira espaco faltando entre palavras coladas nao muda nada (limitacao conhecida)", () => {
+    // "Cores eAcabamentos" NAO deve casar com "Cores e Acabamentos" - isso exigiria
+    // correspondencia por significado, fora do escopo (ver spec).
+    expect(normalizeCategoryName("Cores eAcabamentos")).toBe("cores eacabamentos");
+  });
+
+  it("tira espaco nas pontas", () => {
+    expect(normalizeCategoryName("  Iluminacao  ")).toBe("iluminacao");
+  });
+});
+
+describe("findMatchingCategory", () => {
+  const existing = [{ id: "cat1", name: "Cores e Acabamentos" }, { id: "cat2", name: "Iluminacao" }];
+
+  it("acha categoria existente com espaco duplo e minusculo diferente", () => {
+    const found = findMatchingCategory(existing, "cores  e acabamentos");
+    expect(found?.id).toBe("cat1");
+  });
+
+  it("acha categoria existente com maiuscula diferente", () => {
+    const found = findMatchingCategory(existing, "ILUMINACAO");
+    expect(found?.id).toBe("cat2");
+  });
+
+  it("nome genuinamente diferente nao acha nada", () => {
+    expect(findMatchingCategory(existing, "Ferramentas")).toBeUndefined();
+  });
+
+  it("lista vazia nao acha nada", () => {
+    expect(findMatchingCategory([], "Iluminacao")).toBeUndefined();
+  });
 });
 
 describe("classifyProductCategories", () => {
@@ -85,5 +124,15 @@ describe("classifyProductCategories", () => {
     expect(classifyMock).toHaveBeenCalledTimes(2);
     expect(classifyMock.mock.calls[0][0]).toHaveLength(30);
     expect(classifyMock.mock.calls[1][0]).toHaveLength(5);
+  });
+
+  it("reaproveita categoria existente quando a IA devolve o nome so com espaco/maiuscula diferente", async () => {
+    productFindMany.mockResolvedValue([{ id: "p1", originalName: "Luminaria", brand: null, productType: null }]);
+    categoryFindMany.mockResolvedValue([{ id: "cat1", name: "Cores e Acabamentos" }]);
+    classifyMock.mockResolvedValue([{ productId: "p1", categoryName: "cores  e acabamentos" }]);
+    categoryFindUniqueOrThrow.mockResolvedValue({ id: "cat1", name: "Cores e Acabamentos", needsExtraPhotos: true, referencePhoto1Url: null, referencePhoto2Url: null });
+    await classifyProductCategories("proj1", ["p1"]);
+    expect(categoryUpsert).not.toHaveBeenCalled();
+    expect(productUpdate).toHaveBeenCalledWith({ where: { id: "p1" }, data: { categoryId: "cat1" } });
   });
 });

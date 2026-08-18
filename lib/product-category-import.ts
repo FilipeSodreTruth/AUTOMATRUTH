@@ -1,8 +1,29 @@
 import { prisma } from "@/lib/prisma";
-import { classifyProductsWithAi } from "@/lib/product-category-classifier";
+import { classifyProductsWithAi, CategoryOption } from "@/lib/product-category-classifier";
 import { syncCategoryReferenceSlots } from "@/lib/product-category-images";
 
 const BATCH_SIZE = 30;
+
+// Normaliza pra comparar nomes de categoria ignorando diferenca de espaco
+// duplicado/nas pontas e maiuscula/minuscula - a IA as vezes nao copia o nome
+// existente ao pe da letra, e pedir mais capricho no prompt nao e confiavel
+// (instrucao de prompt e so instrucao, nao trava - ver clampTitleSeo em
+// lib/ai-copy.ts pro mesmo principio ja documentado neste repo). NAO pega
+// nomes genuinamente diferentes (ex.: "Cores" vs "Cores e Acabamentos") -
+// isso exigiria correspondencia por significado, fora do escopo.
+export function normalizeCategoryName(name: string): string {
+  return name.trim().toLowerCase().replace(/\s+/g, " ");
+}
+
+// Acha, entre as categorias existentes, uma cujo nome normalizado bate com o
+// nome dado - undefined se nenhuma bater.
+export function findMatchingCategory(
+  existingCategories: CategoryOption[],
+  name: string
+): CategoryOption | undefined {
+  const normalized = normalizeCategoryName(name);
+  return existingCategories.find((c) => normalizeCategoryName(c.name) === normalized);
+}
 
 // Classifica os produtos importados em categoria, por IA, reaproveitando as
 // categorias que ja existem no projeto (busca de novo a cada lote, para um lote
@@ -39,11 +60,14 @@ export async function classifyProductCategories(projectId: string, productIds: s
           existingCategories
         );
         for (const result of results) {
-          const category = await prisma.productCategory.upsert({
-            where: { projectId_name: { projectId, name: result.categoryName } },
-            update: {},
-            create: { projectId, name: result.categoryName }
-          });
+          const matched = findMatchingCategory(existingCategories, result.categoryName);
+          const category = matched
+            ? await prisma.productCategory.findUniqueOrThrow({ where: { id: matched.id } })
+            : await prisma.productCategory.upsert({
+                where: { projectId_name: { projectId, name: result.categoryName } },
+                update: {},
+                create: { projectId, name: result.categoryName }
+              });
           await prisma.productReview.update({ where: { id: result.productId }, data: { categoryId: category.id } });
           await syncCategoryReferenceSlots(result.productId, category);
         }
