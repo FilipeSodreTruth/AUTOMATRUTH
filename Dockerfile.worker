@@ -8,6 +8,7 @@ RUN apt-get update && apt-get install -y openssl && rm -rf /var/lib/apt/lists/*
 WORKDIR /app
 COPY package.json package-lock.json ./
 COPY prisma ./prisma
+COPY scripts ./scripts
 # Instala TODAS as deps (inclui tsx/devDeps - o worker roda .ts via tsx).
 RUN npm ci
 COPY . .
