@@ -17,7 +17,11 @@ export type CategoryRow = {
 
 export function CategoriesPanel({ projectId, initialCategories }: { projectId: string; initialCategories: CategoryRow[] }) {
   const router = useRouter();
-  const [categories, setCategories] = useState(initialCategories);
+  // Sem estado local pra lista - o Server Component pai reconsulta e passa props
+  // novas a cada router.refresh() (toda mutacao termina com isso), entao renderiza
+  // direto de initialCategories em vez de copiar pra um useState que nunca e
+  // atualizado (setCategories nao existia mais - o painel congelava na 1a carga).
+  const categories = initialCategories;
   const [name, setName] = useState("");
   const [creating, setCreating] = useState(false);
   const [busyId, setBusyId] = useState<string | null>(null);
