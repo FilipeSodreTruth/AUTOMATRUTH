@@ -1,3 +1,4 @@
+import "./_prod-env";
 import { prisma } from "../lib/prisma";
 
 async function main() {

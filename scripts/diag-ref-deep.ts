@@ -1,3 +1,4 @@
+import "./_prod-env";
 import { prisma } from "../lib/prisma";
 import { fromJsonString } from "../lib/json";
 import sharp from "sharp";

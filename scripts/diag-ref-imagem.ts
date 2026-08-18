@@ -1,5 +1,6 @@
 // READ-ONLY: acha produtos com erro "Invalid image file or mode" e disseca as
 // fotos de referencia (formato real, modo de cor, canais, tamanho) com o sharp.
+import "./_prod-env";
 import { prisma } from "../lib/prisma";
 import { fromJsonString } from "../lib/json";
 import sharp from "sharp";

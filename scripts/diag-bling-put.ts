@@ -2,6 +2,7 @@
 // (midia), a resposta CRUA do Bling no PUT de limpeza e no PUT real, e o estado
 // final do produto la. E o mesmo update que o botao da tela faz - so que falando.
 // Uso: $env:DATABASE_URL="..."; npx tsx scripts/diag-bling-put.ts --sku APARADORBARCARIOLA
+import "./_prod-env";
 import { prisma } from "../lib/prisma";
 import { blingFetch } from "../lib/bling-client";
 import { buildBlingProductPayload, type ExportProduct } from "../lib/bling-api-export";

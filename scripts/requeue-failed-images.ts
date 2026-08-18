@@ -30,6 +30,7 @@
 //   # tudo que travou na conta do cliente, qualquer erro
 //   npx tsx scripts/requeue-failed-images.ts --owner cliente@email.com --all-errors --apply
 
+import "./_prod-env";
 import { prisma } from "../lib/prisma";
 import { buildRequeueWhere } from "../lib/requeue-scope";
 

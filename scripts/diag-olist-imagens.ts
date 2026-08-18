@@ -3,6 +3,7 @@
 //    aprovadas e as URLs que o export teria enviado;
 // 2) testa se cada URL esta acessivel publicamente (o Tiny precisa conseguir baixar);
 // 3) busca o produto criado no Tiny (GET /produtos/{id}) e mostra o campo anexos.
+import "./_prod-env";
 import { prisma } from "../lib/prisma";
 import { getOlistAccessToken } from "../lib/olist-client";
 import { resolveImageLinks } from "../lib/erp-export-shared";

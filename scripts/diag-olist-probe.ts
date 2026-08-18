@@ -5,6 +5,7 @@
 //    escopo e roles/permissoes) - sem imprimir o token em si;
 // 3) GET /marcas (leitura) e POST /marcas {nome:"Capte"} (escrita REAL, a marca
 //    e necessaria de qualquer jeito), imprimindo status + headers + corpo.
+import "./_prod-env";
 import { prisma } from "../lib/prisma";
 import { getOlistAccessToken, refreshOlistTokens } from "../lib/olist-client";
 

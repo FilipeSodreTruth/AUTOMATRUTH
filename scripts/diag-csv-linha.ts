@@ -1,5 +1,6 @@
 // READ-ONLY: gera a linha do CSV "Baixar Bling" de um produto e mostra a
 // coluna de imagens - prova do que o app entrega na planilha.
+import "./_prod-env";
 import { prisma } from "../lib/prisma";
 import { buildBlingCsv } from "../lib/bling-export";
 import type { ExportProduct } from "../lib/erp-export-shared";

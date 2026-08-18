@@ -1,6 +1,7 @@
 // Diagnostico TEMPORARIO (read-only): estado da conexao Olist de cada projeto
 // + ultimos eventos OAuth. Serve para conferir se a RECONEXAO pos-mudanca de
 // permissao realmente aconteceu e se o clientId bate com o app editado no Tiny.
+import "./_prod-env";
 import { prisma } from "../lib/prisma";
 
 async function main() {

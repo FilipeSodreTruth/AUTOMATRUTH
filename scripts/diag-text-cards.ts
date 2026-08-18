@@ -8,6 +8,7 @@
 //   npx tsx scripts/diag-text-cards.ts --nome "Furadeira e Parafusadeira"
 //   npx tsx scripts/diag-text-cards.ts --id <productReviewId>
 
+import "./_prod-env";
 import { prisma } from "../lib/prisma";
 import { fromJsonString } from "../lib/json";
 import { pendingTextSlots, pickPaidReference } from "../lib/text-image-eligibility";

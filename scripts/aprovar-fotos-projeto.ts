@@ -3,6 +3,7 @@
 // Bling (blingProductId) - ou seja, devolve exatamente o que o reset desfez,
 // sem aprovar por engano foto que nunca passou por revisao humana.
 // Dry-run por padrao; --apply executa.
+import "./_prod-env";
 import { prisma } from "../lib/prisma";
 
 const apply = process.argv.includes("--apply");
