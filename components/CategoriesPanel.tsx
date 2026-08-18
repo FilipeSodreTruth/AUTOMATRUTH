@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Trash2, Upload } from "lucide-react";
 import { Chip, Panel } from "@/components/hud";
@@ -22,6 +22,9 @@ export function CategoriesPanel({ projectId, initialCategories }: { projectId: s
   const [creating, setCreating] = useState(false);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [draftName, setDraftName] = useState("");
+  const skipSaveRef = useRef(false);
 
   async function createCategory() {
     setCreating(true);
@@ -41,6 +44,23 @@ export function CategoriesPanel({ projectId, initialCategories }: { projectId: s
     } finally {
       setCreating(false);
     }
+  }
+
+  async function renameCategory(category: CategoryRow) {
+    if (skipSaveRef.current) { skipSaveRef.current = false; return; }
+    const trimmed = draftName.trim();
+    setEditingId(null);
+    if (!trimmed || trimmed === category.name) return;
+    setBusyId(category.id);
+    setError(null);
+    const res = await fetch(`/api/projects/${projectId}/categories/${category.id}`, {
+      method: "PATCH",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ name: trimmed })
+    });
+    setBusyId(null);
+    if (!res.ok) { setError("Falha ao renomear categoria."); return; }
+    router.refresh();
   }
 
   async function toggleNeedsExtra(category: CategoryRow) {
@@ -90,7 +110,29 @@ export function CategoriesPanel({ projectId, initialCategories }: { projectId: s
         {categories.map((category) => (
           <Panel key={category.id} variant="flat" className="p-4">
             <div className="mb-2 flex items-center justify-between gap-2">
-              <p className="font-semibold" style={{ color: "var(--ink)" }}>{category.name}</p>
+              {editingId === category.id ? (
+                <Input
+                  autoFocus
+                  className="h-7 py-0 text-sm font-semibold"
+                  value={draftName}
+                  disabled={busyId === category.id}
+                  onChange={(e) => setDraftName(e.target.value)}
+                  onBlur={() => renameCategory(category)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter") { e.currentTarget.blur(); }
+                    if (e.key === "Escape") { skipSaveRef.current = true; setEditingId(null); }
+                  }}
+                />
+              ) : (
+                <p
+                  className="cursor-pointer font-semibold"
+                  style={{ color: "var(--ink)" }}
+                  title="Clique para renomear"
+                  onClick={() => { setEditingId(category.id); setDraftName(category.name); }}
+                >
+                  {category.name}
+                </p>
+              )}
               <button onClick={() => deleteCategory(category)} disabled={busyId === category.id} className="text-[color:var(--danger)]" title="Apagar categoria">
                 <Trash2 size={15} />
               </button>
