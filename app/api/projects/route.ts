@@ -29,10 +29,11 @@ export async function POST(request: Request) {
   const name = String(payload.name ?? "").trim();
   const description = String(payload.description ?? "").trim();
   const erp = normalizeErp(payload.erp);
+  const baseOnly = payload.baseOnly === true;
   if (!name) return NextResponse.json({ ok: false, error: "Informe o nome do projeto." }, { status: 400 });
 
   const project = await prisma.project.create({
-    data: { name, description: description || null, ownerId: user.id, erp }
+    data: { name, description: description || null, ownerId: user.id, erp, ...(baseOnly ? { baseOnly: true } : {}) }
   });
 
   return NextResponse.json({ ok: true, project });
