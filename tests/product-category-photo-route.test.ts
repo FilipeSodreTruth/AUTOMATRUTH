@@ -1,9 +1,12 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
+import { NextResponse } from "next/server";
 
 const { getSessionUser } = vi.hoisted(() => ({ getSessionUser: vi.fn() }));
 vi.mock("@/lib/session", () => ({ getSessionUser, isCliente: (u: { role: string }) => u?.role === "cliente" }));
 const { ensureProjectAccess } = vi.hoisted(() => ({ ensureProjectAccess: vi.fn() }));
 vi.mock("@/lib/project-context", () => ({ ensureProjectAccess }));
+const { gateProjectMutation } = vi.hoisted(() => ({ gateProjectMutation: vi.fn() }));
+vi.mock("@/lib/client-gate", () => ({ gateProjectMutation }));
 const { projectFindUnique, categoryFindUnique, categoryUpdate, productFindMany, productUpdate, imageUpsert } = vi.hoisted(() => ({
   projectFindUnique: vi.fn(), categoryFindUnique: vi.fn(), categoryUpdate: vi.fn(),
   productFindMany: vi.fn(), productUpdate: vi.fn(), imageUpsert: vi.fn()
@@ -31,6 +34,7 @@ beforeEach(() => {
   vi.mocked(getSessionUser).mockResolvedValue({ id: "u1", role: "admin" } as never);
   projectFindUnique.mockResolvedValue({ id: "proj1", ownerId: "u1" });
   vi.mocked(ensureProjectAccess).mockResolvedValue(true);
+  vi.mocked(gateProjectMutation).mockResolvedValue(null);
   categoryFindUnique.mockResolvedValue({ id: "cat1", projectId: "proj1", needsExtraPhotos: true, referencePhoto1Url: "https://cdn/old1.jpg", referencePhoto2Url: "https://cdn/old2.jpg" });
   categoryUpdate.mockResolvedValue({ id: "cat1" });
   vi.mocked(normalizeForUpload).mockResolvedValue({ bytes: new Uint8Array([1]), contentType: "image/jpeg", ext: "jpg" } as never);
@@ -57,5 +61,14 @@ describe("POST /api/projects/[id]/categories/[categoryId]/photo", () => {
     const res = await POST(uploadRequest(3, new File(["a"], "ref.jpg", { type: "image/jpeg" })), params);
     expect(res.status).toBe(400);
     expect(uploadImage).not.toHaveBeenCalled();
+  });
+
+  it("conta cliente fora de ativa: devolve o 403 do gate sem subir foto nem regenerar nada", async () => {
+    vi.mocked(gateProjectMutation).mockResolvedValue(NextResponse.json({ ok: false, error: "Plano encerrado." }, { status: 403 }));
+    const res = await POST(uploadRequest(1, new File(["a"], "ref.jpg", { type: "image/jpeg" })), params);
+    expect(res.status).toBe(403);
+    expect(uploadImage).not.toHaveBeenCalled();
+    expect(categoryUpdate).not.toHaveBeenCalled();
+    expect(imageUpsert).not.toHaveBeenCalled();
   });
 });

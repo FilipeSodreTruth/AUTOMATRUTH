@@ -1,9 +1,12 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
+import { NextResponse } from "next/server";
 
 const { getSessionUser } = vi.hoisted(() => ({ getSessionUser: vi.fn() }));
 vi.mock("@/lib/session", () => ({ getSessionUser, isCliente: (u: { role: string }) => u?.role === "cliente" }));
 const { ensureProjectAccess } = vi.hoisted(() => ({ ensureProjectAccess: vi.fn() }));
 vi.mock("@/lib/project-context", () => ({ ensureProjectAccess }));
+const { gateProjectMutation } = vi.hoisted(() => ({ gateProjectMutation: vi.fn() }));
+vi.mock("@/lib/client-gate", () => ({ gateProjectMutation }));
 const { projectFindUnique, categoryFindMany, categoryCreate, categoryUpdate, categoryDeleteMany, categoryFindUnique } = vi.hoisted(() => ({
   projectFindUnique: vi.fn(), categoryFindMany: vi.fn(), categoryCreate: vi.fn(),
   categoryUpdate: vi.fn(), categoryDeleteMany: vi.fn(), categoryFindUnique: vi.fn()
@@ -26,6 +29,7 @@ beforeEach(() => {
   vi.mocked(getSessionUser).mockResolvedValue({ id: "u1", role: "admin" } as never);
   projectFindUnique.mockResolvedValue({ id: "proj1", ownerId: "u1" });
   vi.mocked(ensureProjectAccess).mockResolvedValue(true);
+  vi.mocked(gateProjectMutation).mockResolvedValue(null);
 });
 
 describe("GET/POST /api/projects/[id]/categories", () => {
@@ -56,6 +60,16 @@ describe("GET/POST /api/projects/[id]/categories", () => {
   it("sem nome, 400", async () => {
     const res = await POST(new Request("http://localhost/api", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ name: "" }) }), params);
     expect(res.status).toBe(400);
+  });
+
+  it("conta cliente fora de ativa: devolve o 403 do gate sem criar categoria", async () => {
+    vi.mocked(gateProjectMutation).mockResolvedValue(NextResponse.json({ ok: false, error: "Plano encerrado." }, { status: 403 }));
+    const res = await POST(
+      new Request("http://localhost/api", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ name: "Cozinha" }) }),
+      params
+    );
+    expect(res.status).toBe(403);
+    expect(categoryCreate).not.toHaveBeenCalled();
   });
 });
 

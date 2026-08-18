@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { gateProjectMutation } from "@/lib/client-gate";
 import { ensureProjectAccess } from "@/lib/project-context";
 import { prisma } from "@/lib/prisma";
 import { getSessionUser, isCliente } from "@/lib/session";
@@ -25,6 +26,8 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
   if (!category || category.projectId !== id) {
     return NextResponse.json({ ok: false, error: "Categoria nao encontrada." }, { status: 404 });
   }
+  const gate = await gateProjectMutation(id);
+  if (gate) return gate;
 
   const contentType = request.headers.get("content-type") || "";
   let raw: Uint8Array;

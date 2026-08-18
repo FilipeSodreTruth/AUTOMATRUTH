@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { gateProjectMutation } from "@/lib/client-gate";
 import { ensureProjectAccess } from "@/lib/project-context";
 import { prisma } from "@/lib/prisma";
 import { getSessionUser, isCliente } from "@/lib/session";
@@ -22,6 +23,8 @@ export async function PATCH(request: Request, context: { params: Promise<{ id: s
   const { id, categoryId } = await context.params;
   const access = await ensureAccess(id, categoryId);
   if (access.error) return access.error;
+  const gate = await gateProjectMutation(id);
+  if (gate) return gate;
 
   const body = await request.json().catch(() => ({}));
   const data: Record<string, unknown> = {};
@@ -39,6 +42,8 @@ export async function DELETE(_request: Request, context: { params: Promise<{ id:
   const { id, categoryId } = await context.params;
   const access = await ensureAccess(id, categoryId);
   if (access.error) return access.error;
+  const gate = await gateProjectMutation(id);
+  if (gate) return gate;
 
   await prisma.productCategory.deleteMany({ where: { id: categoryId } });
   return NextResponse.json({ ok: true });

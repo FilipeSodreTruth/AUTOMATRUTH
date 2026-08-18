@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { gateProjectMutation } from "@/lib/client-gate";
 import { ensureProjectAccess } from "@/lib/project-context";
 import { prisma } from "@/lib/prisma";
 import { getSessionUser, isCliente } from "@/lib/session";
@@ -36,6 +37,8 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
   const { id } = await context.params;
   const access = await ensureAccess(id);
   if (access.error) return access.error;
+  const gate = await gateProjectMutation(id);
+  if (gate) return gate;
 
   const body = await request.json().catch(() => ({}));
   const name = String(body?.name ?? "").trim();
