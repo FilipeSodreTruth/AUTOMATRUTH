@@ -133,6 +133,20 @@ const SCENE_ONLY_OBJECTIVE = [
   "1:1, fotorrealista, iluminacao bonita e coerente com a categoria do produto. Sem pessoas/rostos.",
 ].join(" ");
 
+// Substitui a angleRule do slot quando NENHUMA foto de referencia mostra o angulo
+// que ele pediria (o diretor de arte informa isso em imagens_sem_angulo_real).
+// A API recebe 1 foto so; mandar "mostre o verso" sem nunca ter visto o verso faz
+// o modelo FABRICAR uma face do produto que ninguem fotografou - num anuncio isso
+// e o comprador vendo algo que pode nao ser o produto. A variedade entre as 4
+// imagens passa a vir de enquadramento/distancia/composicao, nao de geometria
+// inventada.
+export const ANGLE_WITHOUT_REFERENCE = [
+  "ANGULO SEM REFERENCIA: nenhuma das fotos anexadas mostra o produto por este lado.",
+  "- NAO invente, extrapole nem deduza a face do produto que nao aparece na referencia (traseira, base, laterais ocultas, interior, conectores, textos/gravacoes que voce nao consegue ver). E PROIBIDO desenhar detalhe que voce nao viu.",
+  "- Use o angulo QUE EXISTE na foto de referencia e varie por ENQUADRAMENTO: mude a distancia (plano mais fechado ou mais aberto), o corte, a inclinacao leve da camera, a altura e a posicao do produto no quadro.",
+  "- A imagem ainda NAO pode ficar igual as outras do conjunto - a diferenca vem do enquadramento e da composicao, nunca de mostrar um lado que voce nao tem como saber.",
+].join("\n");
+
 // As 4 imagens do conjunto (espelha o padrao de criativos do cliente; baseado nos
 // arquivos de direcao de cena, copy visual e modelos JSON).
 export const IMAGE_SET = [
@@ -154,28 +168,25 @@ export const IMAGE_SET = [
     // (img2_specs.layout). Era fixo pra todo produto do sistema e por isso as
     // imagens saiam todas iguais - ver buildPrompt.
     defaultLayout: "Imagem de especificacoes e beneficios, layout de DUAS colunas (conteudo a esquerda, produto a direita). Produto ocupando ~45% do quadro, foto limpa e nitida.",
-    objective: [
-      "Gire a camera em torno do produto ~90 graus em relacao a foto principal (fundo branco) deste mesmo conjunto: mostre o LADO/LATERAL do produto, NAO o mesmo angulo frontal - proibido repetir o enquadramento da foto principal. E o MESMO objeto fisico fotografado de outro lado (nao um produto diferente): cor, opacidade/transparencia, formato, proporcao e material continuam os mesmos, so muda o ponto de vista da camera.",
-      COPY_HINT_SPECS,
-    ].join("\n"),
+    angleRule: "Gire a camera em torno do produto ~90 graus em relacao a foto principal (fundo branco) deste mesmo conjunto: mostre o LADO/LATERAL do produto, NAO o mesmo angulo frontal - proibido repetir o enquadramento da foto principal. E o MESMO objeto fisico fotografado de outro lado (nao um produto diferente): cor, opacidade/transparencia, formato, proporcao e material continuam os mesmos, so muda o ponto de vista da camera.",
+    objective: COPY_HINT_SPECS,
   },
   {
     key: "3-avaliacoes",
     label: "Prova social (avaliacoes)",
     withGraphics: true,
     defaultLayout: "Imagem de prova social com cards de avaliacao empilhados a esquerda e o produto em destaque a direita (~45% do quadro).",
-    objective: [
-      "Gire a camera pro lado OPOSTO ao da imagem de especificacoes deste mesmo conjunto (~180 graus de diferenca entre as duas) ou mostre o produto visto de tras - proibido repetir o angulo da foto principal ou da imagem de especificacoes. E o MESMO objeto fisico fotografado de outro lado (nao um produto diferente): cor, opacidade/transparencia, formato, proporcao e material continuam os mesmos, so muda o ponto de vista da camera.",
-      COPY_HINT_REVIEWS,
-    ].join("\n"),
+    angleRule: "Gire a camera pro lado OPOSTO ao da imagem de especificacoes deste mesmo conjunto (~180 graus de diferenca entre as duas) ou mostre o produto visto de tras - proibido repetir o angulo da foto principal ou da imagem de especificacoes. E o MESMO objeto fisico fotografado de outro lado (nao um produto diferente): cor, opacidade/transparencia, formato, proporcao e material continuam os mesmos, so muda o ponto de vista da camera.",
+    objective: COPY_HINT_REVIEWS,
   },
   {
     key: "4-ambientada",
     label: "Foto ambientada (lifestyle, produto EM USO)",
+    angleRule: "Camera de CIMA (top-down leve, ~30-45 graus olhando pra baixo) OU bem PROXIMA em detalhe de uso - proibido repetir o angulo 3/4 frontal da foto principal deste mesmo conjunto. E o MESMO objeto fisico fotografado de outro lado/altura (nao um produto diferente): cor, opacidade/transparencia, formato, proporcao e material continuam os mesmos, so muda o ponto de vista da camera.",
     objective: [
       "Foto ambientada fotorrealista do produto EM USO num ambiente real coerente (sem aparencia de montagem): mostre o produto sendo de fato USADO/em funcionamento na cena (ligado, instalado, manuseado, com o conteudo em uso), nao apenas parado decorando.",
       "O produto e o protagonista da cena de uso, ocupando 45% a 70% do quadro, em ESCALA REAL e proporcional aos objetos proximos (use objeto de referencia de escala quando ajudar: copo, celular, mao em contexto funcional - sem rosto). Nunca gigante, nunca minusculo, nao deformar.",
-      "Camera de CIMA (top-down leve, ~30-45 graus olhando pra baixo) OU bem PROXIMA em detalhe de uso - proibido repetir o angulo 3/4 frontal da foto principal deste mesmo conjunto. E o MESMO objeto fisico fotografado de outro lado/altura (nao um produto diferente): cor, opacidade/transparencia, formato, proporcao e material continuam os mesmos, so muda o ponto de vista da camera. Lente 50mm, luz natural (janela lateral/luz do dia) ou estudio suave coerente, sombras realistas, fundo com desfoque suave (bokeh leve) que situa o uso.",
+      "Lente 50mm, luz natural (janela lateral/luz do dia) ou estudio suave coerente, sombras realistas, fundo com desfoque suave (bokeh leve) que situa o uso.",
       "Ambiente complementar a cor do produto (ex.: produto branco -> NAO usar fundo branco). Elementos de apoio discretos e fora de foco que reforcam o contexto de uso, sem disputar atencao, sem logos de outras marcas, sem rostos.",
       "SEM texto. Manter embalagem, rotulo, cor, textura, formato e proporcao 100% fieis a foto original.",
     ].join(" "),
@@ -276,9 +287,18 @@ export function buildPrompt(img, { title = "Produto", desc = "", imageCount = 1,
       ).trim()
     : "";
   const layoutLine = briefLayout || img.defaultLayout || "";
+
+  // Angulo: se o diretor marcou que NENHUMA referencia cobre o angulo deste slot,
+  // troca a regra de girar a camera pela regra de variar so o enquadramento -
+  // senao o modelo inventa a face que nunca viu (ver ANGLE_WITHOUT_REFERENCE).
+  const semAnguloReal = hasBrief
+    && Array.isArray(artDirection.imagens_sem_angulo_real)
+    && artDirection.imagens_sem_angulo_real.map(Number).includes(Number(imageNum));
+  const angleLine = img.angleRule ? (semAnguloReal ? ANGLE_WITHOUT_REFERENCE : img.angleRule) : "";
+
   const objective = sceneOnlyMode
     ? SCENE_ONLY_OBJECTIVE
-    : [layoutLine, img.objective].filter(Boolean).join("\n");
+    : [layoutLine, angleLine, img.objective].filter(Boolean).join("\n");
 
   // Mini-prompt de correcao (quando o revisor rejeitou a versao anterior deste
   // slot e escreveu o motivo). Prioridade maxima, mantendo fidelidade + identidade.

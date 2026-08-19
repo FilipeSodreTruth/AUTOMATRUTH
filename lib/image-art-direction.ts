@@ -59,6 +59,10 @@ export type ArtDirection = {
   // slot precisa. O worker usa pra mandar a foto CERTA em vez de sempre a primeira -
   // sem isso o modelo inventa o lado/verso do produto (a API recebe 1 foto so).
   referencia_por_imagem?: Record<string, number>;
+  // Imagens (1-4) cujo angulo NAO aparece em nenhuma foto anexada. Nesses slots o
+  // prompt troca "gire a camera" por "varie so o enquadramento" - sem isso o
+  // modelo fabrica a face do produto que ninguem fotografou.
+  imagens_sem_angulo_real?: number[];
   img2_specs?: {
     headline?: string;
     subheadline?: string;
@@ -96,6 +100,7 @@ const SCHEMA_HINT = `{
   "beneficios": ["5 a 7 beneficios REAIS do produto, traduzidos em ganho pro cliente"],
   "img1_fundo": "nuance da foto principal fundo branco (angulo, o que destacar dos itens reais)",
   "referencia_por_imagem": { "1": 1, "2": 1, "3": 1, "4": 1 },
+  "imagens_sem_angulo_real": [],
   "img2_specs": {
     "headline": "headline de BENEFICIO, max 6-8 palavras (nomeia o ganho, nao o produto)",
     "subheadline": "1 sub-headline curta",
@@ -142,7 +147,8 @@ REGRAS CRITICAS:
 - Para CADA item de img2_specs, escolha um "icone" que combine com o significado do item, SOMENTE desta lista: ${iconList}. Se nada encaixar, use "circle-check".
 - DADOS: extraia os itens de spec e os beneficios da FICHA TECNICA, do CONTEUDO DA EMBALAGEM e do MODO DE USO da descricao (nao so do paragrafo inicial de marketing). Prefira SEMPRE o dado concreto da ficha (numero, medida, material, sensor, compatibilidade) a um adjetivo generico ("alta qualidade", "muito resistente"). Se a ficha contradiz a prosa de marketing, a FICHA vence.
 - LAYOUT: voce decide a composicao das imagens 2 e 3 (campos "layout"), coerente com ESTE produto - nao existe molde obrigatorio. As duas NAO podem ter a mesma composicao entre si. Mantenha os textos legiveis sobre paineis/areas de fundo solido.
-- REFERENCIA POR IMAGEM ("referencia_por_imagem"): as ${photoCount} foto(s) anexadas estao numeradas na ordem em que aparecem (1 = primeira). Para cada uma das 4 imagens, informe o NUMERO da foto que melhor mostra o angulo que aquela imagem precisa (1 = frontal/principal, 2 = lateral, 3 = verso/oposto, 4 = de cima ou detalhe de uso). Se nenhuma foto mostrar aquele angulo, repita a foto que mais se aproxima - e melhor gerar de um angulo que EXISTE do que inventar um que nao existe.
+- REFERENCIA POR IMAGEM ("referencia_por_imagem"): as ${photoCount} foto(s) anexadas estao numeradas na ordem em que aparecem (1 = primeira). Para cada uma das 4 imagens, informe o NUMERO da foto que melhor mostra o angulo que aquela imagem precisa (1 = frontal/principal, 2 = lateral, 3 = verso/oposto, 4 = de cima ou detalhe de uso). Se nenhuma foto mostrar aquele angulo, aponte a que mais se aproxima.
+- ANGULO SEM REFERENCIA ("imagens_sem_angulo_real"): olhe de verdade as fotos anexadas e liste o NUMERO das imagens (1-4) cujo angulo NAO existe em nenhuma delas. Ex.: se todas as fotos sao frontais, a imagem 2 (lateral), a 3 (verso) e a 4 (de cima) entram na lista. Seja RIGOROSO: so deixe de fora da lista o angulo que voce REALMENTE consegue ver numa foto - na duvida, inclua. Marcar de menos faz a imagem ser gerada com uma face do produto INVENTADA, que e o pior erro possivel num anuncio. Se as fotos cobrem todos os angulos, devolva [].
 
 Responda SOMENTE com JSON valido, sem markdown, exatamente neste formato (preencha com conteudo REAL do produto, nao copie as instrucoes):
 ${SCHEMA_HINT}
