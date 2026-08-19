@@ -7,6 +7,7 @@ import { normalizeForUpload } from "@/lib/image-normalize";
 import { fetchImageBytes, normalizeImageUrl } from "@/lib/image-rehost";
 import { REFERENCE_SLOTS } from "@/lib/image-roles";
 import { gateProjectMutation } from "@/lib/client-gate";
+import { CATEGORY_REFERENCE_PHOTOS_ENABLED } from "@/lib/feature-flags";
 
 async function ensureAccess(productId: string) {
   const user = await getSessionUser();
@@ -33,6 +34,12 @@ const EXT_BY_TYPE: Record<string, string> = { "image/png": "png", "image/jpeg": 
 // Ao criar a linha ja em "generating", o worker pega na proxima rodada, sem
 // precisar de revisao de prompt no meio (fluxo direto).
 export async function POST(request: Request, context: { params: Promise<{ id: string }> }) {
+  // Feature em standby (lib/feature-flags.ts): sem isto, um POST direto criaria
+  // slot em "generating" que o worker nunca pega -> "Gerando..." pra sempre.
+  // O DELETE continua liberado, pra limpar referencia antiga que sobrou.
+  if (!CATEGORY_REFERENCE_PHOTOS_ENABLED) {
+    return NextResponse.json({ ok: false, error: "Recurso indisponivel." }, { status: 404 });
+  }
   const { id } = await context.params;
   const access = await ensureAccess(id);
   if (access.error) return access.error;

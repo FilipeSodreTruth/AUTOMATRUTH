@@ -1,6 +1,7 @@
 import { MercadoLivreCandidate } from "@prisma/client";
 import { ALL_SLOTS, TEXT_SLOTS, REFERENCE_SLOTS } from "@/lib/image-roles";
 import { resolveAiReferenceUrls } from "@/lib/candidate-media";
+import { CATEGORY_REFERENCE_PHOTOS_ENABLED } from "@/lib/feature-flags";
 
 const DEFAULT_STALE_MS = 10 * 60 * 1000;
 
@@ -41,6 +42,10 @@ export function pendingTextSlots(images: ImageRow[], now: number, staleMs = DEFA
 // zero - so re-processa o que ja existe em generating (recem-criado) ou
 // rejected (regeneracao apos correcao do revisor).
 export function pendingReferenceSlots(images: ImageRow[]): string[] {
+  // Feature em standby (ver lib/feature-flags.ts): ponto unico por onde o worker
+  // pago descobre trabalho de slot 5/6 - zerando aqui, nenhuma referencia antiga
+  // que ficou em generating/rejected volta a gastar credito.
+  if (!CATEGORY_REFERENCE_PHOTOS_ENABLED) return [];
   const bySlot = new Map(images.map((i) => [i.slot, i]));
   return REFERENCE_SLOTS.filter((s) => {
     const row = bySlot.get(s);

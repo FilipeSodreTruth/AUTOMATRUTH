@@ -9,6 +9,10 @@ const { productFindUnique, projectFindUnique, imageFindMany, imageUpsert, imageF
   imageFindUniqueSingle: vi.fn(),
   imageDeleteMany: vi.fn(),
 }));
+// Rota em standby (lib/feature-flags.ts): estes testes cobrem a logica real da
+// rota, entao ligam a flag (com ela desligada o POST responde 404 antes de tudo).
+vi.mock("@/lib/feature-flags", () => ({ CATEGORY_REFERENCE_PHOTOS_ENABLED: true }));
+
 vi.mock("@/lib/prisma", () => ({
   prisma: {
     productReview: { findUnique: productFindUnique },

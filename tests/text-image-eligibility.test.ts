@@ -1,4 +1,9 @@
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, vi } from "vitest";
+
+// A feature de slots 5/6 esta em standby (lib/feature-flags.ts). Estes testes
+// cobrem a LOGICA real, entao ligam a flag; o caminho desligado tem teste proprio
+// em text-image-eligibility-feature-flag.test.ts.
+vi.mock("@/lib/feature-flags", () => ({ CATEGORY_REFERENCE_PHOTOS_ENABLED: true }));
 import { pendingTextSlots, pendingWorkerSlots, pendingReferenceSlots, pickPaidReference } from "@/lib/text-image-eligibility";
 
 const now = 1_000_000_000_000;
