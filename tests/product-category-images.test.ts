@@ -5,7 +5,7 @@ vi.mock("@/lib/prisma", () => ({
   prisma: { productImage: { upsert: imageUpsert, deleteMany: imageDeleteMany } }
 }));
 
-import { syncCategoryReferenceSlots } from "@/lib/product-category-images";
+import { syncCategoryReferenceSlots, upsertReferenceSlot, clearReferenceSlot } from "@/lib/product-category-images";
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -61,5 +61,30 @@ describe("syncCategoryReferenceSlots", () => {
     });
     expect(imageUpsert).not.toHaveBeenCalled();
     expect(imageDeleteMany).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("upsertReferenceSlot", () => {
+  it("upsert do slot com a url de estilo, status generating, label Referencia 1", async () => {
+    await upsertReferenceSlot("p1", "5-referencia-1", "https://cdn/foto.jpg");
+    expect(imageUpsert).toHaveBeenCalledWith({
+      where: { productReviewId_slot: { productReviewId: "p1", slot: "5-referencia-1" } },
+      create: { productReviewId: "p1", slot: "5-referencia-1", label: "Referência 1", status: "generating", styleReferenceUrl: "https://cdn/foto.jpg", rejectionReason: null, error: null },
+      update: { status: "generating", styleReferenceUrl: "https://cdn/foto.jpg", rejectionReason: null, error: null }
+    });
+  });
+
+  it("slot 6-referencia-2: label Referencia 2", async () => {
+    await upsertReferenceSlot("p1", "6-referencia-2", "https://cdn/foto2.jpg");
+    expect(imageUpsert).toHaveBeenCalledWith(
+      expect.objectContaining({ create: expect.objectContaining({ label: "Referência 2", styleReferenceUrl: "https://cdn/foto2.jpg" }) })
+    );
+  });
+});
+
+describe("clearReferenceSlot", () => {
+  it("remove so o slot informado, nao o outro", async () => {
+    await clearReferenceSlot("p1", "5-referencia-1");
+    expect(imageDeleteMany).toHaveBeenCalledWith({ where: { productReviewId: "p1", slot: "5-referencia-1" } });
   });
 });
