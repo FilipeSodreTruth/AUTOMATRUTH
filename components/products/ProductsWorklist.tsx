@@ -18,6 +18,7 @@ import type { ErpSendChoice } from "@/components/products/useErpApiExport";
 import { useBlingExport } from "@/components/products/useBlingExport";
 import { useOlistExport } from "@/components/products/useOlistExport";
 import { OPERATOR_FILTERS, imageCategory, matchesFilter, statusHumano } from "@/lib/product-status-humano";
+import { CATEGORY_REFERENCE_PHOTOS_ENABLED } from "@/lib/feature-flags";
 import type { QueueProduct } from "@/lib/product-queue";
 import { fromJsonString } from "@/lib/json";
 import { ALL_SLOTS } from "@/lib/image-roles";
@@ -401,14 +402,18 @@ export function ProductsWorklist({
             </button>
           </>
         )}
-        <span className="ml-2 text-xs font-medium" style={{ color: "var(--muted)" }}>Categoria:</span>
-        <Select value={categoryFilter} onChange={(e) => setCategoryFilter(e.target.value)} className="h-9 w-auto text-xs">
-          <option value="all">Todas</option>
-          <option value="none">Sem categoria</option>
-          {categories.map((c) => (
-            <option key={c.id} value={c.id}>{c.name}</option>
-          ))}
-        </Select>
+        {CATEGORY_REFERENCE_PHOTOS_ENABLED && (
+          <>
+            <span className="ml-2 text-xs font-medium" style={{ color: "var(--muted)" }}>Categoria:</span>
+            <Select value={categoryFilter} onChange={(e) => setCategoryFilter(e.target.value)} className="h-9 w-auto text-xs">
+              <option value="all">Todas</option>
+              <option value="none">Sem categoria</option>
+              {categories.map((c) => (
+                <option key={c.id} value={c.id}>{c.name}</option>
+              ))}
+            </Select>
+          </>
+        )}
         {!isCliente && missingGtinCount > 0 && (
           <Button
             variant="secondary"
@@ -439,7 +444,7 @@ export function ProductsWorklist({
                 {olist.exporting ? <Loader2 size={14} className="animate-spin" /> : <Send size={14} />} Enviar pro Olist ({selectedIds.size})
               </Button>
             )}
-            {!isCliente && (
+            {!isCliente && CATEGORY_REFERENCE_PHOTOS_ENABLED && (
               <Button variant="secondary" onClick={() => setChangingCategory((v) => !v)}>
                 <Pencil size={14} /> Mudar categoria
               </Button>
@@ -451,7 +456,7 @@ export function ProductsWorklist({
         )}
       </div>
 
-      {changingCategory && (
+      {changingCategory && CATEGORY_REFERENCE_PHOTOS_ENABLED && (
         <div className="border-b px-4 py-3" style={{ borderColor: "var(--line)", background: "var(--panel)" }}>
           <div className="flex flex-wrap items-end gap-2">
             <label className="text-xs font-medium" style={{ color: "var(--muted)" }}>
@@ -635,7 +640,7 @@ export function ProductsWorklist({
               </th>
               <th className="px-4 py-3">Produto</th>
               <th className="px-4 py-3">Status</th>
-              <th className="px-4 py-3">Categoria</th>
+              {CATEGORY_REFERENCE_PHOTOS_ENABLED && <th className="px-4 py-3">Categoria</th>}
               <th className="px-4 py-3 text-right">Ação</th>
             </tr>
           </thead>
@@ -749,13 +754,15 @@ export function ProductsWorklist({
                       })()}
                     </div>
                   </td>
-                  <td className="px-4 py-3">
-                    {product.category ? (
-                      <Chip tone="info">{product.category.name}</Chip>
-                    ) : (
-                      <span className="text-xs" style={{ color: "var(--muted)" }}>Sem categoria</span>
-                    )}
-                  </td>
+                  {CATEGORY_REFERENCE_PHOTOS_ENABLED && (
+                    <td className="px-4 py-3">
+                      {product.category ? (
+                        <Chip tone="info">{product.category.name}</Chip>
+                      ) : (
+                        <span className="text-xs" style={{ color: "var(--muted)" }}>Sem categoria</span>
+                      )}
+                    </td>
+                  )}
                   <td className="px-4 py-3">
                     <div className="flex items-center justify-end gap-2">
                       {hasAi && (

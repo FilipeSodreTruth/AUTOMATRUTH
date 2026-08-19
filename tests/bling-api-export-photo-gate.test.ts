@@ -17,6 +17,9 @@ vi.mock("@/lib/bling-products", () => ({
 }));
 vi.mock("@/lib/bling-stock-plan", () => ({ planBlingStock: vi.fn().mockReturnValue([]) }));
 vi.mock("@/lib/bling-api-export", () => ({ buildBlingProductPayload: vi.fn().mockReturnValue({ codigo: "SKU1" }) }));
+// Feature em standby (ver lib/feature-flags.ts) - liga a flag pra continuar
+// testando o gate de fotos de verdade.
+vi.mock("@/lib/feature-flags", () => ({ CATEGORY_REFERENCE_PHOTOS_ENABLED: true }));
 
 import { GET, POST } from "@/app/api/export/bling-api/route";
 

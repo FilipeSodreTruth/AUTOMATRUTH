@@ -16,6 +16,9 @@ vi.mock("@/lib/olist-products", () => ({
   resolveOlistBrandId: vi.fn(), setOlistStock: vi.fn(), upsertOlistProduct: vi.fn()
 }));
 vi.mock("@/lib/olist-api-export", () => ({ buildOlistProductPayload: vi.fn().mockReturnValue({ payload: { sku: "SKU1" }, marcaNome: null }) }));
+// Feature em standby (ver lib/feature-flags.ts) - liga a flag pra continuar
+// testando o gate de fotos de verdade.
+vi.mock("@/lib/feature-flags", () => ({ CATEGORY_REFERENCE_PHOTOS_ENABLED: true }));
 
 import { GET, POST } from "@/app/api/export/olist-api/route";
 

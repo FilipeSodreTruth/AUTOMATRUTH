@@ -1,6 +1,7 @@
 import { AiGeneration, MercadoLivreCandidate, ProductImage, ProductReview, ReviewDecision, Project } from "@prisma/client";
 import { fromJsonString } from "@/lib/json";
 import { ALL_SLOTS, REFERENCE_SLOTS } from "@/lib/image-roles";
+import { CATEGORY_REFERENCE_PHOTOS_ENABLED } from "@/lib/feature-flags";
 
 // Produto a exportar (review + relacoes). NEUTRO: independe do ERP de destino.
 export type ExportProduct = ProductReview & {
@@ -35,6 +36,7 @@ export function missingRequiredImages(
   product: Pick<ExportProduct, "images" | "category" | "ownImages">,
   project: Pick<Project, "baseOnly" | "requiresFullImageSet">
 ): string[] | null {
+  if (!CATEGORY_REFERENCE_PHOTOS_ENABLED) return null;
   if (project.baseOnly || !project.requiresFullImageSet) return null;
   // "Ja tenho minhas fotos": mesma semantica de resolveImageLinks - ownImages
   // preenchido SUBSTITUI o pipeline de IA por completo (nenhum slot 1-6 entra em

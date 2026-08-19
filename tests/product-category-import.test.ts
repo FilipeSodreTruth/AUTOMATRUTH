@@ -19,6 +19,10 @@ vi.mock("@/lib/prisma", () => ({
 }));
 vi.mock("@/lib/product-category-classifier", () => ({ classifyProductsWithAi: classifyMock }));
 vi.mock("@/lib/product-category-images", () => ({ syncCategoryReferenceSlots: syncMock }));
+// Feature em standby (ver lib/feature-flags.ts) - os testes abaixo cobrem a
+// logica real do classificador, entao ligam a flag; o caso "flag desligada" e
+// testado a parte, no final do arquivo.
+vi.mock("@/lib/feature-flags", () => ({ CATEGORY_REFERENCE_PHOTOS_ENABLED: true }));
 
 import { classifyProductCategories, normalizeCategoryName, findMatchingCategory } from "@/lib/product-category-import";
 

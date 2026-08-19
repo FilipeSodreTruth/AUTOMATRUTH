@@ -1,6 +1,7 @@
 import { prisma } from "@/lib/prisma";
 import { classifyProductsWithAi, CategoryOption } from "@/lib/product-category-classifier";
 import { syncCategoryReferenceSlots } from "@/lib/product-category-images";
+import { CATEGORY_REFERENCE_PHOTOS_ENABLED } from "@/lib/feature-flags";
 
 const BATCH_SIZE = 30;
 
@@ -37,6 +38,7 @@ export function findMatchingCategory(
 // transitoria aqui (banco, rede) nao pode derrubar a resposta HTTP do import, que
 // ja tem as linhas commitadas pelo loop de importRow antes desta funcao rodar.
 export async function classifyProductCategories(projectId: string, productIds: string[]): Promise<void> {
+  if (!CATEGORY_REFERENCE_PHOTOS_ENABLED) return;
   if (!productIds.length) return;
   try {
     const project = await prisma.project.findUnique({ where: { id: projectId }, select: { baseOnly: true } });

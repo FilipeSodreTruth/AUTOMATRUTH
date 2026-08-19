@@ -7,6 +7,7 @@ import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { Chip, Panel } from "@/components/hud";
 import { Button } from "@/components/ui";
 import type { Tone } from "@/lib/hud";
+import { CATEGORY_REFERENCE_PHOTOS_ENABLED } from "@/lib/feature-flags";
 
 // Nome de pasta/arquivo seguro a partir do nome do produto da planilha.
 function safeName(value: string) {
@@ -557,7 +558,9 @@ export function ProductImagesPanel({
 
       {/* Imagens EXTRAS por referencia (slots 5/6): definidas pela CATEGORIA do
           produto, nao por upload manual - todos os produtos da mesma categoria
-          reaproveitam a mesma referencia de estilo (ver gestao de categorias). */}
+          reaproveitam a mesma referencia de estilo (ver gestao de categorias).
+          Feature em standby (CATEGORY_REFERENCE_PHOTOS_ENABLED) - ver lib/feature-flags.ts. */}
+      {CATEGORY_REFERENCE_PHOTOS_ENABLED && (
       <div className="mt-5 border-t pt-4" style={{ borderColor: "var(--line)" }}>
         <h3 className="mb-1 text-sm font-semibold" style={{ color: "var(--ink)" }}>
           Imagens extras por referência <span className="font-normal" style={{ color: "var(--muted)" }}>— {manualMode ? "definidas manualmente" : "definidas pela categoria do produto"}</span>
@@ -731,6 +734,7 @@ export function ProductImagesPanel({
           </div>
         )}
       </div>
+      )}
 
       <p className="mt-4 text-xs" style={{ color: "var(--muted)" }}>
         As imagens são geradas pelo robô (Codex) na sua máquina. Slots <strong>pendentes</strong> ou{" "}

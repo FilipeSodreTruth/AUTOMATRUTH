@@ -5,11 +5,13 @@ import { getCurrentProject } from "@/lib/project-context";
 import { prisma } from "@/lib/prisma";
 import { getSessionUser, isCliente } from "@/lib/session";
 import { redirect } from "next/navigation";
+import { CATEGORY_REFERENCE_PHOTOS_ENABLED } from "@/lib/feature-flags";
 
 export default async function CategoriasPage() {
   const user = await getSessionUser();
   if (!user) redirect("/login");
   if (isCliente(user)) redirect("/dashboard");
+  if (!CATEGORY_REFERENCE_PHOTOS_ENABLED) redirect("/dashboard");
   const currentProject = await getCurrentProject(user);
 
   const categories = currentProject

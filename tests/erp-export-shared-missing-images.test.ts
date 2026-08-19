@@ -1,4 +1,7 @@
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, vi } from "vitest";
+// Feature em standby (ver lib/feature-flags.ts) - liga a flag pra continuar
+// testando a logica real do gate; o caso "flag desligada" tem arquivo proprio.
+vi.mock("@/lib/feature-flags", () => ({ CATEGORY_REFERENCE_PHOTOS_ENABLED: true }));
 import { missingRequiredImages } from "@/lib/erp-export-shared";
 
 const APPROVED_4 = ["1-fundo-branco", "2-especificacoes", "3-avaliacoes", "4-ambientada"].map((slot) => ({
