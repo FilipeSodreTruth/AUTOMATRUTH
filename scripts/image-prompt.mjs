@@ -166,6 +166,20 @@ export const ANGLE_WITHOUT_REFERENCE = [
   "- A imagem ainda NAO pode ficar igual as outras do conjunto - a diferenca vem do enquadramento e da composicao, nunca de mostrar um lado que voce nao tem como saber.",
 ].join("\n");
 
+// Rotulos de rodape que afirmam algo sobre a OPERACAO do vendedor (logistica,
+// garantia, procedencia) em vez de sobre o produto. O gerador nao tem como saber
+// se sao verdade, entao nao podem ir pra imagem. FORBIDDEN_COPY ja proibia por
+// texto, mas perdia pro bloco de copy do brief, que lista os rotulos explicitamente
+// (caso real: "Envio Imediato | Produto Original | Garantia de Qualidade | Kit
+// Completo", os quatro ausentes da descricao). Filtrar aqui e deterministico e
+// funciona ate com brief antigo em cache.
+const RODAPE_PROIBIDO = /\b(envio|entrega|frete|despach|garanti|origin|procedenc|autentic|kit completo|qualidade premium|alta durabilidade|satisfa[cç])/i;
+
+export function filtrarRodape(rotulos) {
+  if (!Array.isArray(rotulos)) return [];
+  return rotulos.filter((r) => typeof r === "string" && r.trim() && !RODAPE_PROIBIDO.test(r));
+}
+
 // Duas imagens que apontam pra MESMA foto de referencia nao podem estar mostrando
 // angulos diferentes do produto - a segunda esta reusando a foto da primeira e,
 // portanto, nao tem referencia do angulo que ela pediria. Vale tambem pro caso mais
@@ -264,8 +278,11 @@ function renderArtDirection(ad, img, { sceneOnly = false } = {}) {
       lines.push("- Itens (icone de linha na cor de destaque + titulo bold + 1 linha de apoio):");
       for (const i of itens) lines.push(`  • ${[i.titulo, i.descricao].filter(Boolean).join(" — ")}`);
     }
-    if (Array.isArray(s.beneficios_rodape) && s.beneficios_rodape.length) {
-      lines.push(`- Faixa inferior de beneficios: ${s.beneficios_rodape.join(" | ")}`);
+    const rodapeS = filtrarRodape(s.beneficios_rodape);
+    if (rodapeS.length) {
+      lines.push(`- Faixa inferior de beneficios (use SO estes ${rodapeS.length}; nao complete a faixa com outros): ${rodapeS.join(" | ")}`);
+    } else if (Array.isArray(s.beneficios_rodape) && s.beneficios_rodape.length) {
+      lines.push("- SEM faixa inferior de beneficios nesta imagem (nao havia dado real pra ela). Nao invente rotulos para preencher.");
     }
   } else if (!sceneOnly && img.key === "3-avaliacoes" && ad.img3_avaliacoes) {
     const r = ad.img3_avaliacoes;
@@ -277,8 +294,11 @@ function renderArtDirection(ad, img, { sceneOnly = false } = {}) {
       lines.push("- Cards de avaliacao:");
       for (const c of cards) lines.push(`  • ${c.iniciais ? `[${c.iniciais}] ` : ""}${c.texto}`);
     }
-    if (Array.isArray(r.beneficios_rodape) && r.beneficios_rodape.length) {
-      lines.push(`- Faixa inferior de beneficios: ${r.beneficios_rodape.join(" | ")}`);
+    const rodapeR = filtrarRodape(r.beneficios_rodape);
+    if (rodapeR.length) {
+      lines.push(`- Faixa inferior de beneficios (use SO estes ${rodapeR.length}; nao complete a faixa com outros): ${rodapeR.join(" | ")}`);
+    } else if (Array.isArray(r.beneficios_rodape) && r.beneficios_rodape.length) {
+      lines.push("- SEM faixa inferior de beneficios nesta imagem (nao havia dado real pra ela). Nao invente rotulos para preencher.");
     }
   } else if (img.key === "4-ambientada" && ad.img4_ambiente) {
     const a = ad.img4_ambiente;

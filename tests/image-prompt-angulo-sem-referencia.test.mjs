@@ -82,3 +82,21 @@ describe("layout do diretor vence as prescricoes fixas", () => {
     expect(p).toContain("Produto fotografado limpo a DIREITA");
   });
 });
+
+describe("faixa de rodape: filtro de rotulo inventado", () => {
+  const comRodape = (rotulos) => ({ ...brief, img3_avaliacoes: { headline: "H", layout: "L", beneficios_rodape: rotulos } });
+
+  it("remove promessa de logistica/garantia/procedencia (caso real)", () => {
+    const p = prompt(comRodape(["Envio Imediato", "Produto Original", "Garantia de Qualidade", "Kit Completo"]), "3-avaliacoes");
+    for (const r of ["Envio Imediato", "Produto Original", "Garantia de Qualidade", "Kit Completo"]) expect(p).not.toContain(r);
+    expect(p).toContain("SEM faixa inferior de beneficios");
+  });
+
+  it("mantem rotulo de spec real e avisa pra nao completar", () => {
+    const p = prompt(comRodape(["Bateria 7 Dias", "Envio Imediato", "2ATM"]), "3-avaliacoes");
+    expect(p).toContain("Bateria 7 Dias");
+    expect(p).toContain("2ATM");
+    expect(p).not.toContain("Envio Imediato");
+    expect(p).toContain("use SO estes 2");
+  });
+});
