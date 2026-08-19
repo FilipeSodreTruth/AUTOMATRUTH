@@ -54,6 +54,7 @@ export const FORBIDDEN_COPY = [
   "Proibido em qualquer texto/elemento da imagem:",
   "- Preco, R$, $, desconto, % OFF, 'De/Por', frete gratis, brinde, oferta, promocao, 'so hoje', 'imperdivel', 'estoque limitado'.",
   "- 'Numero 1 do Brasil', 'aprovado por especialistas', 'resultado garantido', cura/trata/elimina.",
+  "- Promessa de LOGISTICA ou de VENDA que nao veio da descricao: 'envio imediato', 'entrega rapida', 'produto original', 'garantia de qualidade', 'kit completo'. Sao afirmacoes sobre a OPERACAO do vendedor, nao sobre o produto - o gerador nao tem como saber se sao verdade. (Caso real: a faixa de rodape saiu com os quatro inventados por precisar preencher 4 espacos.)",
   "- Selo promocional, carimbo de oferta, qualquer informacao que nao veio da descricao.",
 ].join("\n");
 

@@ -106,14 +106,14 @@ const SCHEMA_HINT = `{
     "subheadline": "1 sub-headline curta",
     "layout": "composicao DESTA imagem, escolhida pra ESTE produto (onde fica o produto e quanto ocupa, como os blocos de conteudo se distribuem, formato dos paineis, se o fundo e cena tematica ou limpo). NAO repita o mesmo layout da img3.",
     "itens": [{ "titulo": "titulo curto em bold", "descricao": "1 linha de apoio", "icone": "um nome da LISTA DE ICONES abaixo" }],
-    "beneficios_rodape": ["ate 4 rotulos curtos de beneficio"]
+    "beneficios_rodape": ["ATE 4 rotulos, cada um extraido de um dado REAL da descricao; devolva MENOS (ou []) em vez de completar com rotulo inventado"]
   },
   "img3_avaliacoes": {
     "headline": "headline estilo 'Quem comprou recomenda'",
     "subheadline": "sub-headline curta",
     "layout": "composicao DESTA imagem, DIFERENTE da img2 (nao repita 'cards empilhados a esquerda + produto a direita' se ja usou algo parecido na img2)",
     "cards": [{ "iniciais": "M.S.", "texto": "1-2 frases de avaliacao criveis (sem exagero, sem dado inventado)" }],
-    "beneficios_rodape": ["4 rotulos curtos de beneficio"]
+    "beneficios_rodape": ["ATE 4 rotulos, cada um extraido de um dado REAL da descricao; devolva MENOS (ou []) em vez de completar com rotulo inventado"]
   },
   "img4_ambiente": {
     "cena": "ambiente real coerente com o uso do produto",
@@ -145,6 +145,7 @@ REGRAS CRITICAS:
 - A base de conhecimento abaixo e CONDICIONAL por categoria: aplique so o que combina com ESTE produto (um eletronico/ferramenta/cosmetico NAO leva estilo de brinquedo; so infantil/ludico leva fonte divertida e cores vivas).
 - Toda a copy em portugues do Brasil. Sem preco, sem "frete gratis", sem promessa absoluta, sem emoji.
 - Para CADA item de img2_specs, escolha um "icone" que combine com o significado do item, SOMENTE desta lista: ${iconList}. Se nada encaixar, use "circle-check".
+- FAIXA DE RODAPE ("beneficios_rodape"): o numero de rotulos NAO e uma cota a preencher. Cada rotulo tem que apontar pra um dado que existe na descricao (spec da ficha, item da embalagem, caracteristica citada). PROIBIDO completar a faixa com promessa de LOGISTICA ou de VENDA que a descricao nao da: "envio imediato", "entrega rapida", "produto original", "garantia de qualidade", "kit completo", "qualidade premium", "alta durabilidade". Se so sobrarem 2 dados reais, devolva 2. Se a imagem 2 ja usou todos, devolva [].
 - DADOS: extraia os itens de spec e os beneficios da FICHA TECNICA, do CONTEUDO DA EMBALAGEM e do MODO DE USO da descricao (nao so do paragrafo inicial de marketing). Prefira SEMPRE o dado concreto da ficha (numero, medida, material, sensor, compatibilidade) a um adjetivo generico ("alta qualidade", "muito resistente"). Se a ficha contradiz a prosa de marketing, a FICHA vence.
 - LAYOUT: voce decide a composicao das imagens 2 e 3 (campos "layout"), coerente com ESTE produto - nao existe molde obrigatorio. As duas NAO podem ter a mesma composicao entre si. Mantenha os textos legiveis sobre paineis/areas de fundo solido.
 - REFERENCIA POR IMAGEM ("referencia_por_imagem"): as ${photoCount} foto(s) anexadas estao numeradas na ordem em que aparecem (1 = primeira). Para cada uma das 4 imagens, informe o NUMERO da foto que melhor mostra o angulo que aquela imagem precisa (1 = frontal/principal, 2 = lateral, 3 = verso/oposto, 4 = de cima ou detalhe de uso). Se nenhuma foto mostrar aquele angulo, aponte a que mais se aproxima.
