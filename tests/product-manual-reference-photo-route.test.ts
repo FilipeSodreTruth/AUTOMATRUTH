@@ -42,7 +42,11 @@ beforeEach(() => {
   projectFindUnique.mockResolvedValue({ id: "proj1", ownerId: "u1" });
   vi.mocked(ensureProjectAccess).mockResolvedValue(true);
   vi.mocked(gateProjectMutation).mockResolvedValue(null);
-  productFindUnique.mockResolvedValue({ id: "p1", projectId: "proj1", manualReferenceMode: true });
+  productFindUnique.mockResolvedValue({
+    id: "p1", projectId: "proj1", manualReferenceMode: true,
+    decisions: [{ candidateId: "cand1" }],
+    candidates: [{ id: "cand1", imageUrl: "https://ml.com/foto-anuncio.jpg", pictures: null }]
+  });
   vi.mocked(normalizeForUpload).mockResolvedValue({ bytes: new Uint8Array([1]), contentType: "image/jpeg", ext: "jpg" } as never);
   vi.mocked(uploadImage).mockResolvedValue({ path: "x", publicUrl: "https://cdn/manual1.jpg" } as never);
 });
@@ -71,9 +75,22 @@ describe("POST /api/products/[id]/manual-reference-photo", () => {
   });
 
   it("sourceUrl que nao baixa: 400, nao grava nada", async () => {
+    productFindUnique.mockResolvedValue({
+      id: "p1", projectId: "proj1", manualReferenceMode: true,
+      decisions: [{ candidateId: "cand1" }],
+      candidates: [{ id: "cand1", imageUrl: "https://ml.com/foto-quebrada.jpg", pictures: null }]
+    });
     vi.mocked(fetchImageBytes).mockResolvedValue(null);
     const res = await POST(urlRequest(1, "https://ml.com/foto-quebrada.jpg"), params);
     expect(res.status).toBe(400);
+    expect(productUpdate).not.toHaveBeenCalled();
+    expect(upsertReferenceSlot).not.toHaveBeenCalled();
+  });
+
+  it("sourceUrl que nao pertence ao anuncio vinculado: 400, nem tenta baixar", async () => {
+    const res = await POST(urlRequest(1, "https://outro-site.com/foto-alheia.jpg"), params);
+    expect(res.status).toBe(400);
+    expect(fetchImageBytes).not.toHaveBeenCalled();
     expect(productUpdate).not.toHaveBeenCalled();
     expect(upsertReferenceSlot).not.toHaveBeenCalled();
   });

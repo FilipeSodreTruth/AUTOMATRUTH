@@ -8,6 +8,7 @@ import { normalizeForUpload } from "@/lib/image-normalize";
 import { fetchImageBytes, normalizeImageUrl } from "@/lib/image-rehost";
 import { REFERENCE_SLOTS } from "@/lib/image-roles";
 import { upsertReferenceSlot } from "@/lib/product-category-images";
+import { candidateImageUrls, toHttps } from "@/lib/candidate-media";
 
 const EXT_BY_TYPE: Record<string, string> = { "image/png": "png", "image/jpeg": "jpg", "image/webp": "webp", "image/gif": "gif" };
 
@@ -68,6 +69,25 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
       if (slot !== 1 && slot !== 2) return NextResponse.json({ ok: false, error: "Slot invalido (use 1 ou 2)." }, { status: 400 });
       const url = normalizeImageUrl(String(body?.sourceUrl || ""));
       if (!/^https?:\/\//i.test(url)) return NextResponse.json({ ok: false, error: "Informe uma foto valida." }, { status: 400 });
+
+      // So aceita uma foto que realmente pertence ao anuncio ML vinculado ao
+      // produto - nao qualquer URL http(s) que o cliente mande (mesma logica do
+      // linkedCandidate usada em app/products/[id]/page.tsx).
+      const linked = await prisma.productReview.findUnique({
+        where: { id },
+        select: {
+          decisions: { orderBy: { createdAt: "desc" }, take: 1, select: { candidateId: true } },
+          candidates: { select: { id: true, imageUrl: true, pictures: true } }
+        }
+      });
+      const latestDecision = linked?.decisions[0];
+      const linkedCandidate = latestDecision?.candidateId
+        ? linked?.candidates.find((c) => c.id === latestDecision.candidateId) ?? null
+        : null;
+      if (!candidateImageUrls(linkedCandidate).includes(toHttps(url))) {
+        return NextResponse.json({ ok: false, error: "Essa foto nao pertence ao anuncio vinculado a este produto." }, { status: 400 });
+      }
+
       const fetched = await fetchImageBytes(url);
       if (!fetched) return NextResponse.json({ ok: false, error: "Nao foi possivel baixar essa imagem." }, { status: 400 });
       const img = await normalizeForUpload(fetched.bytes, fetched.contentType, fetched.ext);
