@@ -22,7 +22,7 @@
 
 ---
 
-### Tarefa 1: Schema — campos de foto manual em ProductReview
+## Task 1: Schema — campos de foto manual em ProductReview
 
 **Files:**
 - Modify: `prisma/schema.prisma:262-263`
@@ -79,7 +79,7 @@ git commit -m "feat(schema): campos de foto de referencia manual em ProductRevie
 
 ---
 
-### Tarefa 2: Helpers compartilhados de upsert/clear por slot
+## Task 2: Helpers compartilhados de upsert/clear por slot
 
 **Files:**
 - Modify: `lib/product-category-images.ts`
@@ -202,7 +202,7 @@ git commit -m "refactor(categorias): extrai upsertReferenceSlot/clearReferenceSl
 
 ---
 
-### Tarefa 3: Rota de ligar/desligar o modo manual + exclusão mútua com categoria
+## Task 3: Rota de ligar/desligar o modo manual + exclusão mútua com categoria
 
 **Files:**
 - Create: `app/api/products/[id]/manual-reference-mode/route.ts`
@@ -438,7 +438,7 @@ git commit -m "feat(produtos): rota de ligar/desligar modo foto manual, exclusao
 
 ---
 
-### Tarefa 4: Rota de upload/escolha de cada foto manual
+## Task 4: Rota de upload/escolha de cada foto manual
 
 **Files:**
 - Create: `app/api/products/[id]/manual-reference-photo/route.ts`
@@ -684,7 +684,7 @@ git commit -m "feat(produtos): rota de upload/escolha de cada foto de referencia
 
 ---
 
-### Tarefa 5: UI — seletor de 3 vias + caixinhas de foto manual em ProductImagesPanel
+## Task 5: UI — seletor de 3 vias + caixinhas de foto manual em ProductImagesPanel
 
 **Files:**
 - Modify: `components/ProductImagesPanel.tsx`
@@ -1041,7 +1041,7 @@ git commit -m "feat(produtos): seletor de foto manual + caixinhas de upload/esco
 
 ---
 
-### Tarefa 6: Fiar as props ponta a ponta (ProductImagesSection + página do produto)
+## Task 6: Fiar as props ponta a ponta (ProductImagesSection + página do produto)
 
 **Files:**
 - Modify: `components/ProductImagesSection.tsx:18-53,210`
