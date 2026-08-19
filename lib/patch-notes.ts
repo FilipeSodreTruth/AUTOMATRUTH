@@ -8,6 +8,11 @@ export type PatchNote = {
 // CLAUDE.md na raiz do repo pra convencao de quando adicionar uma entrada).
 export const PATCH_NOTES: PatchNote[] = [
   {
+    date: "2026-08-19",
+    title: "Foto de referência manual por produto",
+    description: "Na aba Imagens do produto, além de escolher a categoria (que traz 2 fotos de referência compartilhadas), agora dá pra ativar \"Foto manual\" e definir essas 2 fotos só pra aquele produto — útil quando um produto foge muito do padrão dos outros da mesma categoria."
+  },
+  {
     date: "2026-08-18",
     title: "Categoria visível e editável na aba de Produtos",
     description: "A lista de Produtos agora mostra a categoria de cada item, tem um filtro por categoria, e um botão \"Mudar categoria\" pra reatribuir vários produtos selecionados de uma vez — inclusive criando uma categoria nova ali mesmo, sem precisar ir em Categorias primeiro."

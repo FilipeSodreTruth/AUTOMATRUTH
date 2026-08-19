@@ -462,6 +462,9 @@ export default async function ProductReviewPage({ params }: { params: Promise<{ 
                   }))}
                   categories={categories}
                   currentCategoryId={product.categoryId}
+                  manualReferenceMode={product.manualReferenceMode}
+                  manualReferencePhoto1Url={product.manualReferencePhoto1Url}
+                  manualReferencePhoto2Url={product.manualReferencePhoto2Url}
                   ownInitial={ownImages}
                   useOwnInitial={product.useOwnImages}
                   imageGenApproved={product.imageGenApproved}
