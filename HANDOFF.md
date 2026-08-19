@@ -1,5 +1,40 @@
 # Handoff - Central de Curadoria e Precificacao Mercado Livre (AutomaTruth)
 
+## Sessao 2026-08-19 (standby: imagens extras por referencia, slots 5/6)
+
+O Filipe reportou que a funcionalidade de fotos 5/6 de referencia, que ele tinha pedido
+pra tirar, continuava aparecendo em produto do projeto do Adelso Costa. Causa: a remocao
+nunca chegou em producao. O standby foi feito no commit `be509ae`, que vive so na branch
+`worktree-categorias-fotos-referencia` (PR #4, ainda OPEN e nem pushado - 17 commits a
+frente do origin). A `main` - que e o que o EasyPanel roda - nunca viu o desligamento, e
+por isso o bloco aparece em TODO produto, nao so nos do Adelso.
+
+Kill switch minimo direto sobre a `main`, sem apagar codigo (`lib/feature-flags.ts`,
+`CATEGORY_REFERENCE_PHOTOS_ENABLED = false`, mesmo nome/arquivo do PR #4 pra nao brigar
+num merge futuro):
+
+- `components/ProductImagesPanel.tsx`: o bloco "Imagens extras por referencia" some da
+  aba de Imagens. `refGenerating` tambem passa a ser `false` com a flag desligada - sem
+  isso, produto com slot 5/6 preso em `generating` nunca ficaria "completo" e o poll de
+  30s rodaria pra sempre.
+- `lib/text-image-eligibility.ts`: `pendingReferenceSlots()` devolve `[]`. E o ponto
+  UNICO por onde `scripts/text-image-worker.ts` descobre trabalho de slot 5/6 - zerando
+  ali, nenhuma referencia antiga presa em `generating`/`rejected` volta a gastar credito
+  da chave paga.
+- `app/api/products/[id]/style-reference-images/route.ts`: `POST` responde 404 antes de
+  qualquer coisa. Sem isso, um POST direto criaria linha em `generating` que o worker
+  nunca pega -> "Gerando..." pra sempre. `DELETE` continua liberado, pra limpar
+  referencia antiga que sobrou.
+
+Dados existentes ficam intactos: imagem 5/6 ja gerada segue no Storage e no banco, so nao
+tem mais UI. Religar = trocar a flag pra `true`.
+
+Testes: os 3 arquivos que cobriam a logica real ganharam
+`vi.mock("@/lib/feature-flags", ...)` ligando a flag (preserva a cobertura); novo
+`tests/text-image-eligibility-feature-flag.test.ts` cobre o caminho desligado.
+`npx tsc --noEmit` limpo.
+
+
 ## Sessao 2026-08-19 (fix: cards 2/3 genericos - conteudo, layout, angulo e rodape)
 
 Diagnostico partiu de uma queixa concreta do Filipe: os cards 2/3 saiam "com aquele

@@ -9,6 +9,11 @@ export type PatchNote = {
 export const PATCH_NOTES: PatchNote[] = [
   {
     date: "2026-08-19",
+    title: "Imagens extras por referência saíram da aba de Imagens",
+    description: "O bloco de subir 1 ou 2 fotos de referência (slots 5 e 6) foi desativado — todo produto volta ao conjunto padrão de 4 imagens. As fotos de referência que já tinham sido geradas continuam salvas."
+  },
+  {
+    date: "2026-08-19",
     title: "Imagens de specs e avaliações com dados reais do produto",
     description: "Os cards 2 e 3 passam a usar a ficha técnica inteira (bateria, resistência, compatibilidade, peso) em vez de só o texto de apresentação, deixam de inventar o lado do produto que nenhuma foto mostra e não completam mais a faixa de benefícios com promessa que não veio da descrição."
   },

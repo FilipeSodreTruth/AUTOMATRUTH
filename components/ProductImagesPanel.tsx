@@ -7,6 +7,7 @@ import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { Chip, Panel } from "@/components/hud";
 import { Button, Input } from "@/components/ui";
 import type { Tone } from "@/lib/hud";
+import { CATEGORY_REFERENCE_PHOTOS_ENABLED } from "@/lib/feature-flags";
 
 // Nome de pasta/arquivo seguro a partir do nome do produto da planilha.
 function safeName(value: string) {
@@ -98,7 +99,7 @@ export function ProductImagesPanel({ productId, productName, images: initialImag
   // Usa `images` (nao `visible`) porque um slot de referencia rejeitado ainda esta
   // pendente de regeracao pro worker (ver lib/text-image-eligibility.ts pendingReferenceSlots)
   // mas ja foi removido de `visible` pelo filtro de status !== "rejected".
-  const refGenerating = images.some(
+  const refGenerating = CATEGORY_REFERENCE_PHOTOS_ENABLED && images.some(
     (image) =>
       REFERENCE_SLOTS.some((s) => s.key === image.slot) &&
       (image.status === "generating" || image.status === "rejected")
@@ -515,10 +516,12 @@ export function ProductImagesPanel({ productId, productName, images: initialImag
         )}
       </div>
 
-      {/* Imagens EXTRAS por referencia visual: ate 2, opcionais. Sobe uma foto
+      {/* Feature em standby (CATEGORY_REFERENCE_PHOTOS_ENABLED, ver lib/feature-flags.ts).
+          Imagens EXTRAS por referencia visual: ate 2, opcionais. Sobe uma foto
           de outro produto/anuncio, a IA usa so o estilo/composicao dela (nunca
           a marca) pra gerar uma imagem nova do produto, com a paleta ja usada
           nas 4 imagens de cima. Sempre worker pago. */}
+      {CATEGORY_REFERENCE_PHOTOS_ENABLED && (
       <div className="mt-5 border-t pt-4" style={{ borderColor: "var(--line)" }}>
         <h3 className="mb-1 text-sm font-semibold" style={{ color: "var(--ink)" }}>
           Imagens extras por referência <span className="font-normal" style={{ color: "var(--muted)" }}>— até 2, opcionais</span>
@@ -721,6 +724,7 @@ export function ProductImagesPanel({ productId, productName, images: initialImag
           onCancel={() => setRemovingRefSlot(null)}
         />
       </div>
+      )}
 
       <p className="mt-4 text-xs" style={{ color: "var(--muted)" }}>
         As imagens são geradas pelo robô (Codex) na sua máquina. Slots <strong>pendentes</strong> ou{" "}
