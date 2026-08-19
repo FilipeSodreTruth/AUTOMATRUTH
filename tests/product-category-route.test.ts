@@ -75,6 +75,14 @@ describe("PATCH /api/products/[id]/category", () => {
     expect(imageDeleteMany).toHaveBeenCalledWith({ where: { productReviewId: "p1", slot: { in: ["5-referencia-1", "6-referencia-2"] } } });
   });
 
+  it("trocar de categoria sempre desliga o modo manual (exclusao mutua)", async () => {
+    productFindUnique.mockResolvedValue({ id: "p1", projectId: "proj1" });
+    categoryFindUnique.mockResolvedValue({ id: "cat1", projectId: "proj1", needsExtraPhotos: false, referencePhoto1Url: null, referencePhoto2Url: null });
+    await PATCH(body({ categoryId: "cat1" }), params);
+    const { prisma } = await import("@/lib/prisma");
+    expect(prisma.productReview.update).toHaveBeenCalledWith({ where: { id: "p1" }, data: { categoryId: "cat1", manualReferenceMode: false } });
+  });
+
   it("conta cliente fora de ativa: devolve o 403 do gate sem tocar em nada", async () => {
     vi.mocked(gateProjectMutation).mockResolvedValue(NextResponse.json({ ok: false, error: "Plano encerrado." }, { status: 403 }));
     const res = await PATCH(body({ categoryId: null }), params);

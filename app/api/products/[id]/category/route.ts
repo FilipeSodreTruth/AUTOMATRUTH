@@ -39,10 +39,10 @@ export async function PATCH(request: Request, context: { params: Promise<{ id: s
     if (!category || category.projectId !== access.product!.projectId) {
       return NextResponse.json({ ok: false, error: "Categoria invalida para este projeto." }, { status: 400 });
     }
-    await prisma.productReview.update({ where: { id }, data: { categoryId } });
+    await prisma.productReview.update({ where: { id }, data: { categoryId, manualReferenceMode: false } });
     await syncCategoryReferenceSlots(id, category);
   } else {
-    await prisma.productReview.update({ where: { id }, data: { categoryId: null } });
+    await prisma.productReview.update({ where: { id }, data: { categoryId: null, manualReferenceMode: false } });
     await syncCategoryReferenceSlots(id, null);
   }
 
