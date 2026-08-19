@@ -260,6 +260,14 @@ model ProductReview {
   // Categoria classificada por IA na importacao (ou ajustada na mao depois) - define
   // a foto de referencia dos slots 5/6 (lib/product-category-classifier.ts).
   categoryId         String?
+  // Modo "foto manual": este produto sai do fluxo de categoria e define suas
+  // proprias 2 fotos de referencia (slots 5/6), so pra ele - mutuamente
+  // exclusivo com categoryId (nunca os dois setados ao mesmo tempo). As URLs
+  // ficam guardadas mesmo trocando de modo, pra nao perder upload se o
+  // operador voltar depois.
+  manualReferenceMode      Boolean  @default(false)
+  manualReferencePhoto1Url String?
+  manualReferencePhoto2Url String?
   relationType       String?
   parentSku          String?
   // Para produto PAI com variacoes: define a coluna "Clonar dados do pai" do
