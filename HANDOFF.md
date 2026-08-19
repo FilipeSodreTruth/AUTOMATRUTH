@@ -1065,7 +1065,7 @@ Aplicacao Next.js/Prisma para curadoria, precificacao e cadastro de produtos usa
 - **GitHub**: https://github.com/FilipeSodreTruth/AUTOMATRUTH (branch `main`) - **ainda publico, tornar privado e pendencia**
 - **Banco**: **Supabase (Postgres)** - projeto `automatruth` regiao sa-east-1, **ref `hdscprcplumxjfhbdnap`** (TROCOU em 2026-07-24/25 - o ref antigo `dhukxyfbtdnzjyakkexj` morreu, ver "DEPLOY PENDENTE" no topo; **confirmar que o EasyPanel ja foi atualizado pro ref novo**). Migrado de SQLite em 2026-06-13 porque o volume `/data` nao persistia e cada deploy "resetava" tudo. Agora o banco e externo: deploy nao encosta nos dados. Conexao via pooler (DATABASE_URL na 6543 com `pgbouncer=true`; DIRECT_URL na 5432 para migracoes). `prisma migrate deploy` roda no boot. O volume `/data` SQLite foi aposentado.
 - **OAuth ML**: conta vendedora MEGAAR (user 3260845918), refresh automatico
-- **App ML (DevCenter)**: ID 6759517410771026
+- **App ML (DevCenter)**: ID no DevCenter (nao repetir aqui - ver EasyPanel)
 - **Login**: middleware global; tudo exige sessao exceto `/login`, `/api/auth/login`, `/api/ml/oauth/callback` e os callbacks da extensao (token HMAC proprio na query, gerado pelo app logado em `/api/auth/extension-token`)
 
 ### Como publicar mudancas
@@ -1083,7 +1083,7 @@ git add -A && git commit -m "..." && git push
 DATABASE_URL=postgresql://postgres.hdscprcplumxjfhbdnap:<senha-encoded>@aws-1-sa-east-1.pooler.supabase.com:6543/postgres?pgbouncer=true
 DIRECT_URL=postgresql://postgres.hdscprcplumxjfhbdnap:<senha-encoded>@aws-1-sa-east-1.pooler.supabase.com:5432/postgres
 APP_BASE_URL=https://automatruth-automatruth.wflubn.easypanel.host
-ML_CLIENT_ID=6759517410771026
+ML_CLIENT_ID=...   # DevCenter do Mercado Livre
 ML_CLIENT_SECRET=(DevCenter)
 N8N_WEBHOOK_ML_LOOKUP_URL=https://n8n-n8n.wflubn.easypanel.host/webhook/ml-lookup
 AI_API_KEY=... / AI_BASE_URL=https://openrouter.ai/api/v1 / AI_MODEL=google/gemini-3-flash-preview
@@ -1092,10 +1092,16 @@ BLING_CLIENT_ID=... / BLING_CLIENT_SECRET=...   # API v3 do Bling (OAuth)
 SUPABASE_URL=https://hdscprcplumxjfhbdnap.supabase.co
 SUPABASE_SERVICE_ROLE_KEY=...   # Project Settings > API > service_role (secret)
 # Login (OBRIGATORIOS):
-AUTH_SECRET=21bd3a66f53ca52698241f4506494e8e79dcae487f8fc748475aeef808a333d5
-ADMIN_EMAIL=filipe.truthcommerce@gmail.com
-ADMIN_PASSWORD=(definida na conversa; senha sugerida bDAKJqRzf2K3tHq4c0rn)
+AUTH_SECRET=...   # gerar com `openssl rand -hex 32` - NUNCA reusar um valor antigo
+ADMIN_EMAIL=...   # email do primeiro admin (bootstrap no 1o login)
+ADMIN_PASSWORD=...   # senha do primeiro admin (bootstrap no 1o login)
 ```
+
+**Rotacao de segredos (2026-08-19)**: `AUTH_SECRET` e a senha admin apareceram em texto
+puro numa versao anterior deste arquivo, ja publicada no repo publico no GitHub -
+foram removidas daqui e precisam ser trocadas em producao (EasyPanel) o quanto antes,
+independente de qualquer limpeza de historico do git (o valor exposto ja pode ter
+sido copiado por qualquer um antes da remocao).
 
 **ATENCAO CRITICA**: na ultima verificacao as 3 envs de login ainda NAO estavam salvas em producao - o login retornava "Nenhum usuario cadastrado". SEM elas ninguem entra apos o deploy. Primeiro login com ADMIN_EMAIL/ADMIN_PASSWORD cria o admin (role=admin) por bootstrap. Falta o usuario confirmar que salvou e validou o primeiro acesso.
 
