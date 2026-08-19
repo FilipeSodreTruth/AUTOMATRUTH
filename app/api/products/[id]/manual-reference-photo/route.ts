@@ -59,7 +59,7 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
       if (!(file instanceof File)) return NextResponse.json({ ok: false, error: "Envie um arquivo de imagem." }, { status: 400 });
       const raw = new Uint8Array(await file.arrayBuffer());
       const img = await normalizeForUpload(raw, file.type || "image/png", EXT_BY_TYPE[file.type] || "png");
-      const path = `${projectId}/${id}/manual-reference-${slot}.${img.ext}`;
+      const path = `${projectId}/${id}/manual-reference-${slot}-${Date.now()}.${img.ext}`;
       const up = await uploadImage(path, img.bytes, img.contentType);
       photoUrl = up.publicUrl;
     } else {
@@ -71,7 +71,7 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
       const fetched = await fetchImageBytes(url);
       if (!fetched) return NextResponse.json({ ok: false, error: "Nao foi possivel baixar essa imagem." }, { status: 400 });
       const img = await normalizeForUpload(fetched.bytes, fetched.contentType, fetched.ext);
-      const path = `${projectId}/${id}/manual-reference-${slot}.${img.ext}`;
+      const path = `${projectId}/${id}/manual-reference-${slot}-${Date.now()}.${img.ext}`;
       const up = await uploadImage(path, img.bytes, img.contentType);
       photoUrl = up.publicUrl;
     }
