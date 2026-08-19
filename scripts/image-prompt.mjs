@@ -108,21 +108,39 @@ export const CATEGORY_AMBIANCE = [
   "- Alimentos: mesa/cozinha apetitoso, luz lateral suave. Automotivo: garagem/oficina, tecnico. Pet: ambiente domestico, pet confortavel. Moda: editorial, foco no caimento. Esportes: energia/movimento.",
 ].join("\n");
 
-const COPY_HINT_SPECS = [
-  "Layout e copy desta imagem (especificacoes/beneficios):",
+// ATENCAO: estes blocos foram SEPARADOS em LAYOUT (onde cada coisa fica) e REGRAS
+// (o que vale sempre). Motivo: quando o diretor de arte decide a composicao, o
+// bloco de layout daqui CONTRADIZIA a decisao dele dentro do mesmo prompt - e
+// vencia, por vir depois e ser mais especifico (caso real: o diretor pediu produto
+// a esquerda e cards a direita; estas linhas mandavam o oposto e a imagem saiu
+// como elas). Layout so entra quando o diretor NAO decidiu; regras entram sempre.
+const COPY_LAYOUT_SPECS = [
   "- Produto fotografado limpo a DIREITA (mostre todas as unidades reais do kit). Coluna de conteudo a ESQUERDA.",
-  "- Topo: 1 headline de BENEFICIO em duas cores (max 6-8 palavras, nomeia o ganho, nao o produto) + 1 sub-headline curta.",
-  "- Coluna esquerda: 5 a 7 itens em lista vertical; cada item = icone de linha (cor de destaque) + titulo curto em bold (com a palavra-chave na cor de destaque) + 1 linha de descricao curta em cinza. Use APENAS dados reais da descricao - nao inventar.",
-  "- Opcional: faixa inferior com ate 4 beneficios extras (icone + rotulo curto), separados por divisores finos.",
+  "- Coluna esquerda: 5 a 7 itens em lista vertical.",
+  "- Opcional: faixa inferior com ate 4 beneficios extras, separados por divisores finos.",
 ].join("\n");
 
-const COPY_HINT_REVIEWS = [
-  "Layout e copy desta imagem (prova social / avaliacoes):",
-  "- Topo esquerdo: headline em duas cores no estilo 'Quem comprou' (cinza) + 'recomenda' (cor de destaque) + sub-headline curta.",
-  "- Lateral esquerda: 4 cards de avaliacao EMPILHADOS verticalmente. Cada card (fundo branco, cantos arredondados, sombra leve) = circulo de avatar na cor de destaque com as INICIAIS (ex.: M.S., R.A.) + 5 estrelas douradas CHEIAS (sempre 5, nunca menos) + 1-2 frases de avaliacao + um selo verde com check 'Compra verificada'.",
+const COPY_RULES_SPECS = [
+  "Copy desta imagem (especificacoes/beneficios):",
+  "- 1 headline de BENEFICIO em duas cores (max 6-8 palavras, nomeia o ganho, nao o produto) + 1 sub-headline curta.",
+  "- Cada item = icone de linha (cor de destaque) + titulo curto em bold (com a palavra-chave na cor de destaque) + 1 linha de descricao curta em cinza. Use APENAS dados reais da descricao - nao inventar.",
+  "- Cada rotulo da faixa inferior = icone + rotulo curto, e tem que vir de um dado REAL da descricao. Se nao houver dado pra 4, mostre menos - nunca complete inventando.",
+].join("\n");
+
+const COPY_LAYOUT_REVIEWS = [
+  "- Topo esquerdo: headline + sub-headline.",
+  "- Lateral esquerda: 4 cards de avaliacao EMPILHADOS verticalmente.",
+  "- Faixa inferior: ate 4 beneficios em icone de linha + rotulo curto.",
+  "- Produto fotografado limpo a DIREITA, em destaque.",
+].join("\n");
+
+const COPY_RULES_REVIEWS = [
+  "Copy desta imagem (prova social / avaliacoes):",
+  "- Headline em duas cores no estilo 'Quem comprou' (cinza) + 'recomenda' (cor de destaque) + sub-headline curta.",
+  "- Cada card de avaliacao (fundo claro, cantos arredondados, sombra leve) = circulo de avatar na cor de destaque com as INICIAIS (ex.: M.S., R.A.) + 5 estrelas douradas CHEIAS (sempre 5, nunca menos) + 1-2 frases de avaliacao + um selo verde com check 'Compra verificada'.",
   "- NUNCA rosto, foto de pessoa nem avatar humano - so o circulo com iniciais.",
-  "- Faixa inferior: 4 beneficios em icone de linha + rotulo curto (ex.: baixo nivel de ruido, mais economia, resfriamento rapido, qualidade e durabilidade).",
-  "- Produto fotografado limpo a DIREITA, em destaque. Avaliacoes positivas, curtas e criveis (sem exagero tipo 'melhor do mundo', sem dado tecnico inventado, sem preco).",
+  "- Cada rotulo da faixa inferior tem que vir de um dado REAL da descricao (spec, item da embalagem, caracteristica citada). Se nao houver dado pra 4, mostre menos - nunca complete com promessa de envio, garantia, originalidade ou 'kit completo'.",
+  "- Avaliacoes positivas, curtas e criveis (sem exagero tipo 'melhor do mundo', sem dado tecnico inventado, sem preco).",
 ].join("\n");
 
 const SCENE_ONLY_OBJECTIVE = [
@@ -182,17 +200,17 @@ export const IMAGE_SET = [
     // defaultLayout so vale quando o diretor de arte NAO decidiu a composicao
     // (img2_specs.layout). Era fixo pra todo produto do sistema e por isso as
     // imagens saiam todas iguais - ver buildPrompt.
-    defaultLayout: "Imagem de especificacoes e beneficios, layout de DUAS colunas (conteudo a esquerda, produto a direita). Produto ocupando ~45% do quadro, foto limpa e nitida.",
+    defaultLayout: ["Imagem de especificacoes e beneficios, layout de DUAS colunas (conteudo a esquerda, produto a direita). Produto ocupando ~45% do quadro, foto limpa e nitida.", COPY_LAYOUT_SPECS].join("\n"),
     angleRule: "Gire a camera em torno do produto ~90 graus em relacao a foto principal (fundo branco) deste mesmo conjunto: mostre o LADO/LATERAL do produto, NAO o mesmo angulo frontal - proibido repetir o enquadramento da foto principal. E o MESMO objeto fisico fotografado de outro lado (nao um produto diferente): cor, opacidade/transparencia, formato, proporcao e material continuam os mesmos, so muda o ponto de vista da camera.",
-    objective: COPY_HINT_SPECS,
+    objective: COPY_RULES_SPECS,
   },
   {
     key: "3-avaliacoes",
     label: "Prova social (avaliacoes)",
     withGraphics: true,
-    defaultLayout: "Imagem de prova social com cards de avaliacao empilhados a esquerda e o produto em destaque a direita (~45% do quadro).",
+    defaultLayout: ["Imagem de prova social com cards de avaliacao empilhados a esquerda e o produto em destaque a direita (~45% do quadro).", COPY_LAYOUT_REVIEWS].join("\n"),
     angleRule: "Gire a camera pro lado OPOSTO ao da imagem de especificacoes deste mesmo conjunto (~180 graus de diferenca entre as duas) ou mostre o produto visto de tras - proibido repetir o angulo da foto principal ou da imagem de especificacoes. E o MESMO objeto fisico fotografado de outro lado (nao um produto diferente): cor, opacidade/transparencia, formato, proporcao e material continuam os mesmos, so muda o ponto de vista da camera.",
-    objective: COPY_HINT_REVIEWS,
+    objective: COPY_RULES_REVIEWS,
   },
   {
     key: "4-ambientada",
@@ -331,7 +349,11 @@ export function buildPrompt(img, { title = "Produto", desc = "", imageCount = 1,
       ].join("\n")
     : "";
 
-  const jsonModel = JSON_MODELS[imageNum];
+  // O modelo JSON do cliente (modelos-json.md) tambem prescreve composicao
+  // ("posicao_texto", "composicao.cenario"...). Quando o diretor de arte decidiu o
+  // layout, esse bloco vira a 3a instrucao contraditoria no mesmo prompt - e o
+  // conteudo dele (headline, itens, cards) ja vem do brief. Entao sai.
+  const jsonModel = briefLayout ? null : JSON_MODELS[imageNum];
   const modelBlock = jsonModel
     ? [
         "ESPECIFICACAO EXATA DESTA IMAGEM (siga este modelo do cliente fielmente).",

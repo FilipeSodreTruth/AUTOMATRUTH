@@ -57,3 +57,28 @@ describe("deducao por reuso de referencia (rede de seguranca)", () => {
     expect(prompt(parcial, "3-avaliacoes")).toContain("ANGULO SEM REFERENCIA"); // repete a foto 2
   });
 });
+
+describe("layout do diretor vence as prescricoes fixas", () => {
+  const comLayout = { ...brief, img3_avaliacoes: { headline: "H", layout: "Produto a ESQUERDA, cards flutuando a direita" } };
+
+  it("usa o layout do diretor e remove as instrucoes de posicao contrarias", () => {
+    const p = prompt(comLayout, "3-avaliacoes");
+    expect(p).toContain("Produto a ESQUERDA, cards flutuando a direita");
+    expect(p).not.toContain("Lateral esquerda: 4 cards de avaliacao EMPILHADOS");
+    expect(p).not.toContain("Produto fotografado limpo a DIREITA");
+    expect(p).not.toContain("ESPECIFICACAO EXATA DESTA IMAGEM"); // bloco de modelo JSON
+  });
+
+  it("mantem as REGRAS de copy mesmo com layout do diretor", () => {
+    const p = prompt(comLayout, "3-avaliacoes");
+    expect(p).toContain("5 estrelas douradas CHEIAS");
+    expect(p).toContain("NUNCA rosto");
+    expect(p).toContain("nunca complete com promessa de envio");
+  });
+
+  it("sem layout do diretor, o molde fixo continua valendo (compat)", () => {
+    const p = prompt({ ...brief, img3_avaliacoes: { headline: "H" } }, "3-avaliacoes");
+    expect(p).toContain("cards de avaliacao empilhados a esquerda");
+    expect(p).toContain("Produto fotografado limpo a DIREITA");
+  });
+});
