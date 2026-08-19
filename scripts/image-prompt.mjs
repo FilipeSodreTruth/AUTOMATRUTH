@@ -45,6 +45,7 @@ export const FIDELITY = [
   "- Reproduza o LOGOTIPO, a MARCA, o ROTULO e a EMBALAGEM exatamente como aparecem na foto de referencia anexada: mesmas letras, cores, simbolos e formas.",
   "- E PROIBIDO criar, redesenhar, estilizar, completar, traduzir ou inventar qualquer logotipo, marca, rotulo ou embalagem. Nao troque a marca, nao gere uma embalagem diferente da referencia.",
   "- Se algum texto ou logo nao estiver legivel na referencia, mantenha-o neutro ou levemente desfocado; NUNCA invente um novo logotipo, marca ou embalagem.",
+  "- O QUE NAO APARECE NA FOTO NAO EXISTE NA IMAGEM: se a caixa, o sache, o blister, a cartela, o manual, o cabo, o carregador, o suporte ou qualquer acessorio nao estiver na referencia, ele NAO pode aparecer. Nao complete o kit pelo que a categoria costuma trazer nem pelo que a descricao lista - a descricao serve pro TEXTO, a foto e que manda no que aparece.",
   "- Nao inventar informacoes tecnicas, medidas, textos ou funcionalidades que nao estejam na descricao.",
   "- Fidelidade e de PRODUTO (cor, forma, material, rotulo, logo, proporcao), NUNCA de angulo/pose/enquadramento: mesmo que so exista UMA foto de referencia, NAO copie o angulo exato dela. Cada imagem deste conjunto segue o angulo indicado no seu proprio objetivo abaixo - as 4 imagens NUNCA podem sair com o mesmo enquadramento/pose entre si.",
 ].join("\n");
@@ -68,7 +69,14 @@ const COMMON_RULES_BASE = [
   "- UMA unica imagem em formato 1:1 (quadrada). NUNCA juntar varias imagens: sem montagem, colagem, grade, carrossel, painel ou quatro quadrantes.",
   "- O PRODUTO e sempre uma fotografia fotorrealista (high detail, sharp focus, lente 50mm, sem distorcao). Os graficos/textos ao redor sao DESIGN profissional (infografico de e-commerce), nao pintura nem ilustracao.",
   "- Produto e o protagonista absoluto; hierarquia visual produto -> contexto -> texto.",
-  "- Sem pessoas, rostos ou partes do corpo (exceto maos em contexto funcional, sem rosto). Sem logos de outras marcas nem produtos concorrentes.",
+  // "sem rosto" sozinho estava PRODUZINDO gente mutilada: pra cumprir a regra o
+  // modelo cortava a pessoa em lugar arbitrario e saia perna sem pe, braco solto,
+  // tronco sem cabeca (casos reais: moto com piloto sem pe, cena so com um braco).
+  // A regra agora diz COMO tirar o rosto - corte natural ou de costas - e proibe
+  // explicitamente anatomia incompleta, que era o efeito colateral.
+  "- Sem rosto humano visivel. Se a cena precisar de pessoa (produto que so faz sentido em uso, ex.: veiculo, vestuario, ferramenta), mostre-a DE COSTAS, de lado com o rosto fora do quadro, ou cortada num limite natural do enquadramento (na altura do peito/ombro) - nunca um rosto borrado ou apagado.",
+  "- ANATOMIA COMPLETA: e PROIBIDO membro cortado no meio, mao ou pe faltando, dedo a mais, braco/perna solto sem corpo, ou pessoa incompleta. Toda parte do corpo que aparecer tem que estar inteira dentro do quadro ou sair dele pela borda, nunca terminar no vazio. Na duvida, mostre MENOS corpo (so as maos em contexto funcional) em vez de um corpo malfeito.",
+  "- Sem logos de outras marcas nem produtos concorrentes.",
 ];
 
 export function commonRules(target = "codex", { sceneOnly = false } = {}) {
@@ -92,7 +100,12 @@ export const BRAND_STYLE = [
   "- Escolha UMA cor de destaque da identidade da marca/produto e use de forma CONSISTENTE em icones, headline, badges e cards.",
   "- HEADLINE em destaque grande, fonte display bold, em DUAS cores. Para infantil/brinquedo/lazer use fonte DIVERTIDA com efeito 3D / contorno / sombra leve e pequenos detalhes (estrelinhas, brilhos); para eletronicos fonte limpa/tech; moda/cosmetico elegante. + 1 sub-headline curta.",
   "- Itens de beneficio em CARDS arredondados (fundo claro, sombra leve): cada card = icone dentro de um CIRCULO PREENCHIDO + titulo curto em bold + 1 linha de apoio. Para infantil/divertido use circulos COLORIDOS (cores variadas e vivas, um por card); para tech/clean use a cor de destaque. Icones de linha/duotone, nunca emoji.",
-  "- Mostre o PRODUTO junto da EMBALAGEM/CAIXA quando o produto tiver caixa (produto em destaque + a caixa real ao lado, fieis a foto), apoiado numa BASE/pedestal do tema (ex.: tronco/disco de madeira para rustico/fazenda/natureza).",
+  // "quando o produto tiver caixa" era lido como conhecimento de mundo (todo
+  // produto tem caixa) em vez de "quando a caixa esta na foto" - e o modelo
+  // desenhava uma embalagem inventada, contradizendo o FIDELITY. Agora a condicao
+  // e a foto, nao a existencia teorica da caixa.
+  "- Mostre o produto junto da EMBALAGEM/CAIXA APENAS se a caixa aparecer NA FOTO DE REFERENCIA anexada. Se ela nao aparece, NAO desenhe caixa, sache, blister, cartela, rotulo de fundo nem qualquer embalagem - mostre so o produto. E PROIBIDO deduzir a embalagem a partir da categoria do produto ou de como esse tipo de item costuma ser vendido.",
+  "- Pode apoiar o produto numa BASE/pedestal do tema (ex.: tronco/disco de madeira para rustico/fazenda/natureza).",
   "- Badges quando fizer sentido E vier da descricao: selo de faixa etaria (ex.: '3+'), fita/ribbon curta (ex.: 'Colecionavel', 'Kit completo', 'Original') - de preferencia com TEXTURA do tema (ex.: placa/fita de madeira para rustico). Sem preco/oferta.",
   "- Aparencia coesa e polida de template profissional; textos perfeitamente legiveis, PT-BR correto, sem erros.",
 ].join("\n");
@@ -235,6 +248,12 @@ export const IMAGE_SET = [
       "O produto e o protagonista da cena de uso, ocupando 45% a 70% do quadro, em ESCALA REAL e proporcional aos objetos proximos (use objeto de referencia de escala quando ajudar: copo, celular, mao em contexto funcional - sem rosto). Nunca gigante, nunca minusculo, nao deformar.",
       "Lente 50mm, luz natural (janela lateral/luz do dia) ou estudio suave coerente, sombras realistas, fundo com desfoque suave (bokeh leve) que situa o uso.",
       "Ambiente complementar a cor do produto (ex.: produto branco -> NAO usar fundo branco). Elementos de apoio discretos e fora de foco que reforcam o contexto de uso, sem disputar atencao, sem logos de outras marcas, sem rostos.",
+      // O "produto EM USO" fazia o modelo INVENTAR o funcionamento quando a
+      // descricao nao dizia: embalagem de racao rasgada pelo canto inferior,
+      // aparelho operado por um lado que nao abre, tampa que nao existe. O modo
+      // de uso real vem de img4_ambiente.uso (secao "Modo de Uso" da descricao);
+      // sem esse dado, mostrar em uso SEM abrir/acionar e melhor que inventar.
+      "MECANISMO: so mostre a embalagem aberta, a tampa removida, um botao acionado ou o produto montado se a descricao disser COMO isso acontece. Nao deduza por onde abre, por onde liga, como encaixa nem o que tem dentro. Sem esse dado, mostre o produto FECHADO/INTACTO na cena de uso (na bancada, na mao, posicionado no ambiente) - uma cena honesta vale mais que um funcionamento inventado.",
       "SEM texto. Manter embalagem, rotulo, cor, textura, formato e proporcao 100% fieis a foto original.",
     ].join(" "),
   },
