@@ -101,7 +101,7 @@ async function processSku(sku: string, refPath: string) {
 
   console.log(`\n[${stamp()}] ${sku} - ${product.originalName}: gerando ${missing.length} slot(s)...`);
   const title = ai.titleSeo;
-  const desc = stripHtml(ai.descriptionHtml).slice(0, 800);
+  const desc = stripHtml(ai.descriptionHtml).slice(0, 4000); // espelha text-image-worker.ts (ver comentario la)
 
   for (const img of missing) {
     console.log(`  - ${img.label} [${img.key}] gerando...`);

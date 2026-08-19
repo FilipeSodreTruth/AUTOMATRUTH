@@ -85,6 +85,7 @@ export function commonRules(target = "codex", { sceneOnly = false } = {}) {
 // criativos do cliente (infografico de marketplace nivel agencia).
 export const BRAND_STYLE = [
   "Estilo visual (infografico PREMIUM de marketplace, NIVEL AGENCIA - parece feito por designer, NAO um render simples):",
+  "PRECEDENCIA: os itens abaixo sao REFERENCIA DE QUALIDADE, nao molde obrigatorio. Onde o layout definido no 'Objetivo desta imagem' disser outra coisa (disposicao dos blocos, formato dos paineis, fundo tematico x limpo), o LAYOUT vence - nao force o padrao daqui.",
   "ADAPTE TUDO ao produto DESTA foto/descricao. Os exemplos abaixo sao CONDICIONAIS por categoria - aplique so o que combina com ESTE produto. Um eletronico, ferramenta, automotivo, cosmetico ou alimento NAO leva fonte divertida 3D, fundo de selva nem tronco de madeira: use um estilo serio/limpo/elegante coerente. So produtos infantis/ludicos levam o estilo divertido e colorido.",
   "- FUNDO TEMATICO IMERSIVO e RICO (com profundidade/bokeh), nao chapado nem vazio: cena coerente com o mundo do produto (ex.: selva exuberante para infantil de bichos). Os textos/cards ficam sobre PAINEIS de fundo claro solido (cantos arredondados, sombra leve) para legibilidade total.",
   "- Escolha UMA cor de destaque da identidade da marca/produto e use de forma CONSISTENTE em icones, headline, badges e cards.",
@@ -149,8 +150,11 @@ export const IMAGE_SET = [
     key: "2-especificacoes",
     label: "Especificacoes e beneficios",
     withGraphics: true,
+    // defaultLayout so vale quando o diretor de arte NAO decidiu a composicao
+    // (img2_specs.layout). Era fixo pra todo produto do sistema e por isso as
+    // imagens saiam todas iguais - ver buildPrompt.
+    defaultLayout: "Imagem de especificacoes e beneficios, layout de DUAS colunas (conteudo a esquerda, produto a direita). Produto ocupando ~45% do quadro, foto limpa e nitida.",
     objective: [
-      "Imagem de especificacoes e beneficios, layout de DUAS colunas (conteudo a esquerda, produto a direita). Produto ocupando ~45% do quadro, foto limpa e nitida.",
       "Gire a camera em torno do produto ~90 graus em relacao a foto principal (fundo branco) deste mesmo conjunto: mostre o LADO/LATERAL do produto, NAO o mesmo angulo frontal - proibido repetir o enquadramento da foto principal. E o MESMO objeto fisico fotografado de outro lado (nao um produto diferente): cor, opacidade/transparencia, formato, proporcao e material continuam os mesmos, so muda o ponto de vista da camera.",
       COPY_HINT_SPECS,
     ].join("\n"),
@@ -159,8 +163,8 @@ export const IMAGE_SET = [
     key: "3-avaliacoes",
     label: "Prova social (avaliacoes)",
     withGraphics: true,
+    defaultLayout: "Imagem de prova social com cards de avaliacao empilhados a esquerda e o produto em destaque a direita (~45% do quadro).",
     objective: [
-      "Imagem de prova social com cards de avaliacao empilhados a esquerda e o produto em destaque a direita (~45% do quadro).",
       "Gire a camera pro lado OPOSTO ao da imagem de especificacoes deste mesmo conjunto (~180 graus de diferenca entre as duas) ou mostre o produto visto de tras - proibido repetir o angulo da foto principal ou da imagem de especificacoes. E o MESMO objeto fisico fotografado de outro lado (nao um produto diferente): cor, opacidade/transparencia, formato, proporcao e material continuam os mesmos, so muda o ponto de vista da camera.",
       COPY_HINT_REVIEWS,
     ].join("\n"),
@@ -221,7 +225,7 @@ function renderArtDirection(ad, img, { sceneOnly = false } = {}) {
     }
   } else if (!sceneOnly && img.key === "3-avaliacoes" && ad.img3_avaliacoes) {
     const r = ad.img3_avaliacoes;
-    lines.push("", "COPY DESTA IMAGEM (use ESTES textos; cards empilhados, sempre 5 estrelas cheias, avatar so com iniciais):");
+    lines.push("", "COPY DESTA IMAGEM (use ESTES textos; sempre 5 estrelas cheias, avatar so com iniciais - a disposicao dos cards vem do layout definido acima):");
     if (r.headline) lines.push(`- Headline (em duas cores da paleta): ${r.headline}`);
     if (r.subheadline) lines.push(`- Sub-headline: ${r.subheadline}`);
     const cards = Array.isArray(r.cards) ? r.cards.filter((c) => c && c.texto) : [];
@@ -261,7 +265,20 @@ export function buildPrompt(img, { title = "Produto", desc = "", imageCount = 1,
   // o texto). So vale quando o chamador PEDE (sceneOnly) — o padrao e a IA
   // desenhar o card inteiro com texto (modelo forte gpt-image-1.5).
   const sceneOnlyMode = sceneOnly && isTextCard && target === "openai";
-  const objective = (sceneOnlyMode) ? SCENE_ONLY_OBJECTIVE : img.objective;
+  // Composicao: o diretor de arte decide por produto (img2_specs.layout /
+  // img3_avaliacoes.layout). So cai no defaultLayout fixo quando ele nao decidiu
+  // (brief antigo em cache, ou falha na geracao do brief).
+  const briefLayout = hasBrief
+    ? String(
+        (img.key === "2-especificacoes" && artDirection.img2_specs?.layout) ||
+        (img.key === "3-avaliacoes" && artDirection.img3_avaliacoes?.layout) ||
+        ""
+      ).trim()
+    : "";
+  const layoutLine = briefLayout || img.defaultLayout || "";
+  const objective = sceneOnlyMode
+    ? SCENE_ONLY_OBJECTIVE
+    : [layoutLine, img.objective].filter(Boolean).join("\n");
 
   // Mini-prompt de correcao (quando o revisor rejeitou a versao anterior deste
   // slot e escreveu o motivo). Prioridade maxima, mantendo fidelidade + identidade.

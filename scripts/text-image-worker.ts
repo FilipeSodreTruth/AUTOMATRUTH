@@ -20,7 +20,7 @@
 
 import { prisma } from "../lib/prisma";
 import { uploadImage } from "../lib/supabase-storage";
-import { resolveAiReferenceUrls } from "../lib/candidate-media";
+import { resolveAiReferenceUrls, orderReferencesForSlot } from "../lib/candidate-media";
 import { pendingWorkerSlots, pendingReferenceSlots } from "../lib/text-image-eligibility";
 import { modelForSlot, slotRole } from "../lib/image-roles";
 import { estimateImageUsd, usdToBrl } from "../lib/image-cost";
@@ -195,7 +195,14 @@ async function runCycle(): Promise<number> {
     if (!referenceUrls.length) return { usd };
 
     const title = (ai?.titleSeo || product.originalName || "Produto").trim();
-    const desc = (stripHtml(ai?.descriptionHtml) || [product.brand, product.sku].filter(Boolean).join(" ")).slice(0, 800);
+    // 4000 chars (era 800): a descricao e a UNICA fonte de dado real do diretor de
+    // arte (buildArtDirectionPrompt diz isso literalmente) e tem 4 secoes fixas -
+    // geral, Ficha Tecnica, Conteudo da Embalagem, Modo de Uso. Em 800 o corte caia
+    // no meio da Ficha Tecnica (medido: descricao real de 1408 chars perdia 43%,
+    // TODA a ficha + embalagem + modo de uso), entao os cards 2/3 sobravam so com a
+    // prosa de marketing e generalizavam. O limite continua existindo so como
+    // protecao contra entrada anomala - custo da diferenca: ~$0.00008 por produto.
+    const desc = (stripHtml(ai?.descriptionHtml) || [product.brand, product.sku].filter(Boolean).join(" ")).slice(0, 4000);
 
     // Direcao de arte: usa o cache se houver, senao gera (mesmo modelo do app).
     let artDirection: unknown = fromJsonString<unknown>(product.imageArtDirection, null);
@@ -264,7 +271,7 @@ async function runCycle(): Promise<number> {
           quality: slotQuality,
           prompt,
           moderation,
-          referenceUrl: referenceUrls,
+          referenceUrl: orderReferencesForSlot(referenceUrls, artDirection, slot),
         }));
         // Conta o custo IMEDIATAMENTE apos a chamada paga, antes de qualquer
         // null-guard, para nao perder a contabilidade se o card for pulado.
