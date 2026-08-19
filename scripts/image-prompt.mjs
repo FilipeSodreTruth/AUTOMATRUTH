@@ -147,6 +147,20 @@ export const ANGLE_WITHOUT_REFERENCE = [
   "- A imagem ainda NAO pode ficar igual as outras do conjunto - a diferenca vem do enquadramento e da composicao, nunca de mostrar um lado que voce nao tem como saber.",
 ].join("\n");
 
+// Duas imagens que apontam pra MESMA foto de referencia nao podem estar mostrando
+// angulos diferentes do produto - a segunda esta reusando a foto da primeira e,
+// portanto, nao tem referencia do angulo que ela pediria. Vale tambem pro caso mais
+// comum de todos: produto com UMA foto so, onde os 4 slots apontam pra ela.
+export function reusaReferenciaDeSlotAnterior(mapa, imageNum) {
+  if (!mapa || typeof mapa !== "object") return false;
+  const atual = Number(mapa[String(imageNum)]);
+  if (!Number.isInteger(atual)) return false;
+  for (let anterior = 1; anterior < Number(imageNum); anterior++) {
+    if (Number(mapa[String(anterior)]) === atual) return true;
+  }
+  return false;
+}
+
 // As 4 imagens do conjunto (espelha o padrao de criativos do cliente; baseado nos
 // arquivos de direcao de cena, copy visual e modelos JSON).
 export const IMAGE_SET = [
@@ -291,9 +305,15 @@ export function buildPrompt(img, { title = "Produto", desc = "", imageCount = 1,
   // Angulo: se o diretor marcou que NENHUMA referencia cobre o angulo deste slot,
   // troca a regra de girar a camera pela regra de variar so o enquadramento -
   // senao o modelo inventa a face que nunca viu (ver ANGLE_WITHOUT_REFERENCE).
-  const semAnguloReal = hasBrief
-    && Array.isArray(artDirection.imagens_sem_angulo_real)
-    && artDirection.imagens_sem_angulo_real.map(Number).includes(Number(imageNum));
+  const semAnguloReal = hasBrief && (
+    (Array.isArray(artDirection.imagens_sem_angulo_real)
+      && artDirection.imagens_sem_angulo_real.map(Number).includes(Number(imageNum)))
+    // Rede de seguranca: o diretor marcou de menos num caso real (1 foto so, as 4
+    // imagens apontando pra ela, e ele listou so a imagem 4). Se este slot REUSA a
+    // foto de um slot anterior, ele nao tem referencia propria do angulo dele - isso
+    // e dedutivel, nao precisa do julgamento do modelo.
+    || reusaReferenciaDeSlotAnterior(artDirection.referencia_por_imagem, imageNum)
+  );
   const angleLine = img.angleRule ? (semAnguloReal ? ANGLE_WITHOUT_REFERENCE : img.angleRule) : "";
 
   const objective = sceneOnlyMode

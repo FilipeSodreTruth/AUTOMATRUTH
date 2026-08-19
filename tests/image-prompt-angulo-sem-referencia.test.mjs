@@ -35,3 +35,25 @@ describe("angulo sem foto de referencia", () => {
     expect(prompt({ ...brief, imagens_sem_angulo_real: null }, "3-avaliacoes")).toContain("~180 graus");
   });
 });
+
+describe("deducao por reuso de referencia (rede de seguranca)", () => {
+  // Caso real: 1 foto so, as 4 imagens apontando pra ela, diretor listou so a [4].
+  const umaFotoSo = { ...brief, referencia_por_imagem: { "1": 1, "2": 1, "3": 1, "4": 1 }, imagens_sem_angulo_real: [4] };
+
+  it("marca slots 2 e 3 mesmo o diretor tendo esquecido deles", () => {
+    expect(prompt(umaFotoSo, "2-especificacoes")).toContain("ANGULO SEM REFERENCIA");
+    expect(prompt(umaFotoSo, "3-avaliacoes")).toContain("ANGULO SEM REFERENCIA");
+  });
+
+  it("nao marca slot que tem foto propria", () => {
+    const cobertos = { ...brief, referencia_por_imagem: { "1": 1, "2": 2, "3": 3, "4": 4 }, imagens_sem_angulo_real: [] };
+    expect(prompt(cobertos, "2-especificacoes")).toContain("~90 graus");
+    expect(prompt(cobertos, "3-avaliacoes")).toContain("~180 graus");
+  });
+
+  it("marca so o slot que repete - o primeiro a usar a foto fica com a regra normal", () => {
+    const parcial = { ...brief, referencia_por_imagem: { "1": 1, "2": 2, "3": 2, "4": 1 }, imagens_sem_angulo_real: [] };
+    expect(prompt(parcial, "2-especificacoes")).toContain("~90 graus");        // primeiro a usar a foto 2
+    expect(prompt(parcial, "3-avaliacoes")).toContain("ANGULO SEM REFERENCIA"); // repete a foto 2
+  });
+});
