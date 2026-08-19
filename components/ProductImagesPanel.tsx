@@ -274,6 +274,7 @@ export function ProductImagesPanel({
   // da categoria escolhida, nao mais de upload manual (ver PATCH /category, Task 7).
   async function changeCategory(next: string) {
     const nextId = next || null;
+    const previousManualMode = manualMode;
     setSavingCategory(true);
     setCategoryId(nextId);
     setManualModeFlag(false);
@@ -288,6 +289,7 @@ export function ProductImagesPanel({
       await refresh();
     } catch (error) {
       setCategoryId(currentCategoryId);
+      setManualModeFlag(previousManualMode);
       setMessage({ type: "error", text: error instanceof Error ? error.message : "Falha ao trocar a categoria." });
     } finally {
       setSavingCategory(false);
@@ -297,6 +299,7 @@ export function ProductImagesPanel({
   // Liga/desliga o modo "foto manual" - PATCH separado de changeCategory porque
   // nao troca categoryId por outro categoryId, troca por um modo diferente.
   async function toggleManualMode(enabled: boolean) {
+    const previousCategoryId = categoryId;
     setSavingCategory(true);
     setManualModeFlag(enabled);
     if (enabled) setCategoryId(null);
@@ -311,6 +314,7 @@ export function ProductImagesPanel({
       await refresh();
     } catch (error) {
       setManualModeFlag(!enabled);
+      if (enabled) setCategoryId(previousCategoryId);
       setMessage({ type: "error", text: error instanceof Error ? error.message : "Falha ao atualizar o modo de foto." });
     } finally {
       setSavingCategory(false);
