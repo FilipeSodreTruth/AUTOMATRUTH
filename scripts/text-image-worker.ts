@@ -216,7 +216,11 @@ async function runCycle(): Promise<number> {
         });
       } catch (e: unknown) {
         const msg = e instanceof Error ? e.message : String(e);
-        console.error(`[${stamp()}] ${product.id}: sem direcao de arte (${msg}) - gerando sem brief.`);
+        // ATENCAO: sem brief o produto gera no modo antigo (cada imagem decide
+        // pela base de conhecimento) - ignora paleta, copy e layout decididos.
+        // Nao quebra a geracao, so degrada silenciosamente pra imagem generica,
+        // entao o aviso precisa ser barulhento pra nao passar batido no log.
+        console.error(`[${stamp()}] ⚠️  ${product.id}: SEM DIRECAO DE ARTE (${msg}) - as 4 imagens vao sair no modo generico (sem paleta/copy/layout decididos).`);
         artDirection = null;
       }
     }

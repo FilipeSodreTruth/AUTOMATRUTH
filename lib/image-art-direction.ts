@@ -199,7 +199,12 @@ export async function generateArtDirection({
           { role: "user", content: userContent },
         ],
         temperature: 0.4,
-        max_tokens: 2000,
+        // 4000 (era 2000): o brief ganhou os campos de layout e
+        // referencia_por_imagem. Estourar o teto trunca o JSON no meio, o parse
+        // falha e o produto inteiro gera SEM direcao de arte (cai no catch de
+        // generateArtDirection) - o modo fallback ignora layout, paleta e copy,
+        // entao a falha nao aparece como erro, aparece como imagem generica.
+        max_tokens: 4000,
       }),
       signal: controller.signal,
     });
