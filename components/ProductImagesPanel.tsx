@@ -68,13 +68,18 @@ const STATUS_BADGE: Record<string, { text: string; tone: Tone }> = {
 // com aprovar/rejeitar por imagem. Atualiza sozinha (poll 30s) enquanto faltam
 // imagens, tem botao de atualizar manual e de baixar todas - sem recarregar a pagina.
 export function ProductImagesPanel({
-  productId, productName, images: initialImages, categories, currentCategoryId
+  productId, productName, images: initialImages, categories, currentCategoryId,
+  manualReferenceMode, manualReferencePhoto1Url, manualReferencePhoto2Url, referencePhotos
 }: {
   productId: string;
   productName?: string;
   images: ProductImageItem[];
   categories: { id: string; name: string; needsExtraPhotos: boolean; referencePhoto1Url: string | null; referencePhoto2Url: string | null }[];
   currentCategoryId: string | null;
+  manualReferenceMode: boolean;
+  manualReferencePhoto1Url: string | null;
+  manualReferencePhoto2Url: string | null;
+  referencePhotos: string[];
 }) {
   const [images, setImages] = useState<ProductImageItem[]>(initialImages);
   const [busySlot, setBusySlot] = useState<string | null>(null);
@@ -90,6 +95,11 @@ export function ProductImagesPanel({
   const [removingSlot, setRemovingSlot] = useState<string | null>(null);
   const [categoryId, setCategoryId] = useState(currentCategoryId);
   const [savingCategory, setSavingCategory] = useState(false);
+  const [manualMode, setManualModeFlag] = useState(manualReferenceMode);
+  const [manualPhoto1, setManualPhoto1] = useState(manualReferencePhoto1Url);
+  const [manualPhoto2, setManualPhoto2] = useState(manualReferencePhoto2Url);
+  const [manualBusySlot, setManualBusySlot] = useState<1 | 2 | null>(null);
+  const [pickerSlot, setPickerSlot] = useState<1 | 2 | null>(null);
 
   // Rejeitada nao aparece mais: o slot volta a "sera gerada pelo robo".
   const visible = images.filter((image) => image.status !== "rejected");
@@ -266,6 +276,7 @@ export function ProductImagesPanel({
     const nextId = next || null;
     setSavingCategory(true);
     setCategoryId(nextId);
+    setManualModeFlag(false);
     try {
       const response = await fetch(`/api/products/${productId}/category`, {
         method: "PATCH",
@@ -280,6 +291,71 @@ export function ProductImagesPanel({
       setMessage({ type: "error", text: error instanceof Error ? error.message : "Falha ao trocar a categoria." });
     } finally {
       setSavingCategory(false);
+    }
+  }
+
+  // Liga/desliga o modo "foto manual" - PATCH separado de changeCategory porque
+  // nao troca categoryId por outro categoryId, troca por um modo diferente.
+  async function toggleManualMode(enabled: boolean) {
+    setSavingCategory(true);
+    setManualModeFlag(enabled);
+    if (enabled) setCategoryId(null);
+    try {
+      const response = await fetch(`/api/products/${productId}/manual-reference-mode`, {
+        method: "PATCH",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ enabled })
+      });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok || !data.ok) throw new Error(data.error || "Falha ao atualizar o modo de foto.");
+      await refresh();
+    } catch (error) {
+      setManualModeFlag(!enabled);
+      setMessage({ type: "error", text: error instanceof Error ? error.message : "Falha ao atualizar o modo de foto." });
+    } finally {
+      setSavingCategory(false);
+    }
+  }
+
+  async function uploadManualPhoto(slot: 1 | 2, file: File) {
+    setManualBusySlot(slot);
+    setMessage(null);
+    try {
+      const form = new FormData();
+      form.append("slot", String(slot));
+      form.append("file", file);
+      const response = await fetch(`/api/products/${productId}/manual-reference-photo`, { method: "POST", body: form });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok || !data.ok) throw new Error(data.error || "Falha ao enviar a foto.");
+      if (slot === 1) setManualPhoto1(data.manualReferencePhoto1Url);
+      else setManualPhoto2(data.manualReferencePhoto2Url);
+      await refresh();
+    } catch (error) {
+      setMessage({ type: "error", text: error instanceof Error ? error.message : "Falha ao enviar a foto." });
+    } finally {
+      setManualBusySlot(null);
+    }
+  }
+
+  async function chooseManualPhoto(slot: 1 | 2, sourceUrl: string) {
+    setManualBusySlot(slot);
+    setPickerSlot(null);
+    setMessage(null);
+    try {
+      const response = await fetch(`/api/products/${productId}/manual-reference-photo`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ slot, sourceUrl })
+      });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok || !data.ok) throw new Error(data.error || "Falha ao definir a foto.");
+      if (slot === 1) setManualPhoto1(data.manualReferencePhoto1Url);
+      else setManualPhoto2(data.manualReferencePhoto2Url);
+      await refresh();
+    } catch (error) {
+      setMessage({ type: "error", text: error instanceof Error ? error.message : "Falha ao definir a foto." });
+    } finally {
+      setManualBusySlot(null);
     }
   }
 
@@ -487,11 +563,16 @@ export function ProductImagesPanel({
           <select
             className="mt-1 h-9 w-full max-w-xs rounded-control border px-2 text-sm"
             style={{ borderColor: "var(--line)", background: "var(--panel)", color: "var(--ink)" }}
-            value={categoryId ?? ""}
+            value={manualMode ? "manual" : categoryId ?? ""}
             disabled={savingCategory}
-            onChange={(event) => changeCategory(event.target.value)}
+            onChange={(event) => {
+              const value = event.target.value;
+              if (value === "manual") void toggleManualMode(true);
+              else void changeCategory(value);
+            }}
           >
             <option value="">Sem categoria</option>
+            <option value="manual">Foto manual</option>
             {categories.map((category) => (
               <option key={category.id} value={category.id}>
                 {category.name}{!category.needsExtraPhotos ? " (sem fotos extra)" : ""}
@@ -499,7 +580,9 @@ export function ProductImagesPanel({
             ))}
           </select>
         </label>
-        {!selectedCategory ? (
+        {manualMode ? (
+          <p className="mt-2 text-xs" style={{ color: "var(--info)" }}>Modo foto manual ativo — defina as 2 fotos abaixo, valem só para este produto.</p>
+        ) : !selectedCategory ? (
           <p className="mt-2 text-xs" style={{ color: "var(--muted)" }}>Sem categoria: este produto não gera slots 5/6.</p>
         ) : !selectedCategory.needsExtraPhotos ? (
           <p className="mt-2 text-xs" style={{ color: "var(--muted)" }}>Essa categoria não precisa de fotos extra.</p>
@@ -557,6 +640,86 @@ export function ProductImagesPanel({
                     </Button>
                   ) : (
                     <span className="text-[11px]" style={{ color: "var(--muted)" }}>Prévia da categoria</span>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        )}
+        {manualMode && (
+          <div className="mt-3 grid grid-cols-2 gap-4 sm:grid-cols-4">
+            {REFERENCE_SLOTS.map((slotDef, index) => {
+              const slotNum = (index + 1) as 1 | 2;
+              const image = bySlot.get(slotDef.key);
+              const manualUrl = slotNum === 1 ? manualPhoto1 : manualPhoto2;
+              const busy = manualBusySlot === slotNum;
+              return (
+                <div key={slotDef.key} className="flex flex-col gap-2">
+                  <div className="relative aspect-square overflow-hidden rounded-control border" style={{ borderColor: "var(--line)", background: "color-mix(in srgb, var(--line) 30%, transparent)" }}>
+                    {image?.publicUrl ? (
+                      // eslint-disable-next-line @next/next/no-img-element
+                      <a href={image.publicUrl} target="_blank" rel="noreferrer">
+                        <img src={image.publicUrl} alt={slotDef.label} className="h-full w-full object-cover" />
+                      </a>
+                    ) : image?.status === "generating" ? (
+                      <div className="flex h-full w-full flex-col items-center justify-center gap-1 text-center text-xs" style={{ color: "var(--info)" }}>
+                        <Loader2 size={20} className="animate-spin" />
+                        <span>{isQueued(image) ? "Na fila..." : "Gerando..."}</span>
+                      </div>
+                    ) : manualUrl ? (
+                      // eslint-disable-next-line @next/next/no-img-element
+                      <img src={manualUrl} alt="Foto manual" className="h-full w-full object-cover opacity-60" />
+                    ) : (
+                      <div className="flex h-full w-full flex-col items-center justify-center gap-1 text-center text-xs" style={{ color: "var(--muted)" }}>
+                        <ImageIcon size={20} />
+                        <span>Sem foto</span>
+                      </div>
+                    )}
+                  </div>
+                  <p className="text-xs font-medium" style={{ color: "var(--ink)" }}>{slotDef.label}</p>
+                  <label
+                    className="inline-flex cursor-pointer items-center justify-center gap-1 rounded-control border px-2 py-1.5 text-xs font-medium hover:bg-[color:var(--line)]"
+                    style={{ borderColor: "var(--line)", color: "var(--ink)" }}
+                  >
+                    {busy ? <Loader2 size={13} className="animate-spin" /> : <Plus size={13} />} Enviar foto
+                    <input
+                      type="file"
+                      accept="image/*"
+                      className="hidden"
+                      disabled={busy}
+                      onChange={(event) => {
+                        const file = event.target.files?.[0];
+                        event.target.value = "";
+                        if (file) void uploadManualPhoto(slotNum, file);
+                      }}
+                    />
+                  </label>
+                  {referencePhotos.length > 0 && (
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={() => setPickerSlot(pickerSlot === slotNum ? null : slotNum)}
+                      className="text-xs font-medium hover:underline"
+                      style={{ color: "var(--info)" }}
+                    >
+                      Escolher do anúncio
+                    </button>
+                  )}
+                  {pickerSlot === slotNum && (
+                    <div className="grid grid-cols-4 gap-1 rounded-control border p-1.5" style={{ borderColor: "var(--line)" }}>
+                      {referencePhotos.map((url) => (
+                        <button
+                          type="button"
+                          key={url}
+                          onClick={() => void chooseManualPhoto(slotNum, url)}
+                          className="aspect-square overflow-hidden rounded-control border"
+                          style={{ borderColor: "var(--line)" }}
+                        >
+                          {/* eslint-disable-next-line @next/next/no-img-element */}
+                          <img src={url} alt="" className="h-full w-full object-cover" />
+                        </button>
+                      ))}
+                    </div>
                   )}
                 </div>
               );
