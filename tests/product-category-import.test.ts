@@ -85,7 +85,14 @@ describe("classifyProductCategories", () => {
         where: { projectId_name: { projectId: "proj1", name: "Iluminacao" } }
       })
     );
-    expect(productUpdate).toHaveBeenCalledWith({ where: { id: "p1" }, data: { categoryId: "cat1" } });
+    expect(productUpdate).toHaveBeenCalledWith({ where: { id: "p1" }, data: { categoryId: "cat1", manualReferenceMode: false } });
+  });
+
+  it("reclassificar um produto desliga o modo manual (exclusao mutua categoria/manual)", async () => {
+    productFindMany.mockResolvedValue([{ id: "p1", originalName: "Luminaria", brand: null, productType: null }]);
+    classifyMock.mockResolvedValue([{ productId: "p1", categoryName: "Iluminacao" }]);
+    await classifyProductCategories("proj1", ["p1"]);
+    expect(productUpdate).toHaveBeenCalledWith({ where: { id: "p1" }, data: { categoryId: "cat1", manualReferenceMode: false } });
   });
 
   it("depois de gravar categoryId, sincroniza os slots 5/6 com a categoria classificada", async () => {
@@ -133,6 +140,6 @@ describe("classifyProductCategories", () => {
     categoryFindUniqueOrThrow.mockResolvedValue({ id: "cat1", name: "Cores e Acabamentos", needsExtraPhotos: true, referencePhoto1Url: null, referencePhoto2Url: null });
     await classifyProductCategories("proj1", ["p1"]);
     expect(categoryUpsert).not.toHaveBeenCalled();
-    expect(productUpdate).toHaveBeenCalledWith({ where: { id: "p1" }, data: { categoryId: "cat1" } });
+    expect(productUpdate).toHaveBeenCalledWith({ where: { id: "p1" }, data: { categoryId: "cat1", manualReferenceMode: false } });
   });
 });

@@ -68,7 +68,7 @@ export async function classifyProductCategories(projectId: string, productIds: s
                 update: {},
                 create: { projectId, name: result.categoryName }
               });
-          await prisma.productReview.update({ where: { id: result.productId }, data: { categoryId: category.id } });
+          await prisma.productReview.update({ where: { id: result.productId }, data: { categoryId: category.id, manualReferenceMode: false } });
           await syncCategoryReferenceSlots(result.productId, category);
         }
       } catch {

@@ -41,7 +41,7 @@ export async function POST(request: Request) {
   });
 
   if (products.length) {
-    await prisma.productReview.updateMany({ where: { id: { in: products.map((p) => p.id) } }, data: { categoryId } });
+    await prisma.productReview.updateMany({ where: { id: { in: products.map((p) => p.id) } }, data: { categoryId, manualReferenceMode: false } });
   }
   for (const product of products) {
     await syncCategoryReferenceSlots(product.id, category);

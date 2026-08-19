@@ -41,8 +41,14 @@ describe("POST /api/products/category/assign-bulk", () => {
     const data = await res.json();
     expect(res.status).toBe(200);
     expect(data.updated).toBe(2);
-    expect(productUpdateMany).toHaveBeenCalledWith({ where: { id: { in: ["p1", "p2"] } }, data: { categoryId: "cat1" } });
+    expect(productUpdateMany).toHaveBeenCalledWith({ where: { id: { in: ["p1", "p2"] } }, data: { categoryId: "cat1", manualReferenceMode: false } });
     expect(syncCategoryReferenceSlots).toHaveBeenCalledTimes(2);
+  });
+
+  it("mudar categoria em massa sempre desliga o modo manual dos produtos afetados (exclusao mutua)", async () => {
+    categoryFindUnique.mockResolvedValue({ id: "cat1", projectId: "proj1", needsExtraPhotos: false, referencePhoto1Url: null, referencePhoto2Url: null });
+    await POST(body({ productIds: ["p1", "p2"], categoryId: "cat1" }));
+    expect(productUpdateMany).toHaveBeenCalledWith({ where: { id: { in: ["p1", "p2"] } }, data: { categoryId: "cat1", manualReferenceMode: false } });
   });
 
   it("categoryId null limpa a categoria de todos os selecionados", async () => {
@@ -50,7 +56,7 @@ describe("POST /api/products/category/assign-bulk", () => {
     const data = await res.json();
     expect(res.status).toBe(200);
     expect(data.updated).toBe(2);
-    expect(productUpdateMany).toHaveBeenCalledWith({ where: { id: { in: ["p1", "p2"] } }, data: { categoryId: null } });
+    expect(productUpdateMany).toHaveBeenCalledWith({ where: { id: { in: ["p1", "p2"] } }, data: { categoryId: null, manualReferenceMode: false } });
     expect(syncCategoryReferenceSlots).toHaveBeenCalledWith("p1", null);
     expect(categoryFindUnique).not.toHaveBeenCalled();
   });
@@ -69,7 +75,7 @@ describe("POST /api/products/category/assign-bulk", () => {
     const data = await res.json();
     expect(res.status).toBe(200);
     expect(data.updated).toBe(1);
-    expect(productUpdateMany).toHaveBeenCalledWith({ where: { id: { in: ["p1"] } }, data: { categoryId: "cat1" } });
+    expect(productUpdateMany).toHaveBeenCalledWith({ where: { id: { in: ["p1"] } }, data: { categoryId: "cat1", manualReferenceMode: false } });
     expect(productUpdateMany).toHaveBeenCalledTimes(1);
   });
 

@@ -560,7 +560,7 @@ export function ProductImagesPanel({
           reaproveitam a mesma referencia de estilo (ver gestao de categorias). */}
       <div className="mt-5 border-t pt-4" style={{ borderColor: "var(--line)" }}>
         <h3 className="mb-1 text-sm font-semibold" style={{ color: "var(--ink)" }}>
-          Imagens extras por referência <span className="font-normal" style={{ color: "var(--muted)" }}>— definidas pela categoria do produto</span>
+          Imagens extras por referência <span className="font-normal" style={{ color: "var(--muted)" }}>— {manualMode ? "definidas manualmente" : "definidas pela categoria do produto"}</span>
         </h3>
         <label className="mt-2 block text-xs font-medium" style={{ color: "var(--muted)" }}>
           Categoria
