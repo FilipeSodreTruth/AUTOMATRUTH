@@ -76,7 +76,10 @@ export async function POST(request: NextRequest) {
 
   const ai = product.aiGenerations[0];
   const title = (ai?.titleSeo || product.originalName || "Produto").trim();
-  const desc = (stripHtml(ai?.descriptionHtml) || [product.brand, product.sku].filter(Boolean).join(" ")).slice(0, 1500);
+  // 4000 (era 1500): espelha text-image-worker.ts e /api/images/pending. Em 1500 a
+  // secao Modo de Uso ficava fora em qualquer descricao um pouco maior que a media,
+  // e e dela que sai img4_ambiente.uso.
+  const desc = (stripHtml(ai?.descriptionHtml) || [product.brand, product.sku].filter(Boolean).join(" ")).slice(0, 4000);
 
   try {
     const { artDirection, raw } = await generateArtDirection({ title, desc, photoUrls });

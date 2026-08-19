@@ -1,5 +1,76 @@
 # Handoff - Central de Curadoria e Precificacao Mercado Livre (AutomaTruth)
 
+## Sessao 2026-08-19 (fix: cards 2/3 genericos - conteudo, layout, angulo e rodape)
+
+Diagnostico partiu de uma queixa concreta do Filipe: os cards 2/3 saiam "com aquele
+mesmo estilo, parece ctrl-C ctrl-V, sem nada pensante por tras". Quatro causas
+independentes, todas medidas antes de mexer:
+
+**1. `desc` cortada em 800 chars** (`scripts/text-image-worker.ts`). A descricao tem 4
+secoes (geral / Ficha Tecnica / Conteudo da Embalagem / Modo de Uso) e o corte caia no
+MEIO da ficha. Medido numa descricao real de 1408 chars: 43% perdido, levando a ficha
+inteira. Como `buildArtDirectionPrompt` declara a descricao "unica fonte de dados reais"
+e proibe inventar spec, os cards sobravam so com a prosa de marketing e generalizavam
+("Design Militar", "Navegacao Fluida"). Subiu pra 4000 (+$0.00008/produto). Efeito
+imediato: os cards passaram a trazer 466x466, 300 mAh, 2ATM, Android/iOS e Peso 45g.
+Os 2 scripts one-off que copiaram o 800 foram junto.
+
+**2. Layout fixo no codigo.** A composicao era string literal igual pra TODO produto do
+sistema. Virou decisao do diretor de arte (`img2_specs.layout` / `img3_avaliacoes.layout`),
+com o molde antigo como `defaultLayout` de fallback. **Nao bastou adicionar o campo**: o
+layout decidido era 1 linha disputando com ~25 de posicao hardcoded, vindas de 3 fontes
+(`defaultLayout`, `COPY_HINT_*` e o modelo JSON de `modelos-json.md`) - e perdia, por
+elas virem depois e serem mais especificas. Uma linha de "PRECEDENCIA" no `BRAND_STYLE`
+NAO resolveu. So funcionou partindo `COPY_HINT_*` em `COPY_LAYOUT_*` (so entra sem
+layout decidido) + `COPY_RULES_*` (sempre), e omitindo o bloco de modelo JSON quando ha
+layout. Prompt do slot 3: 115 -> 68 linhas, com UMA instrucao de posicao.
+
+**3. Angulo inventado.** `FIDELITY` mandava literalmente "mesmo que so exista UMA foto de
+referencia, NAO copie o angulo exato dela" - ou seja, extrapolar lado/verso/topo nunca
+vistos (caso observado: verso de smartwatch fabricado, texto ilegivel, sensores
+inventados). A API recebe 1 foto so (`fetchFirstReference`). Agora o diretor informa qual
+foto cobre qual slot (`referencia_por_imagem`) e quais slots nao tem angulo real
+(`imagens_sem_angulo_real`); `orderReferencesForSlot` (lib/candidate-media) poe a foto
+certa na frente. O diretor marcou de menos num caso real, entao ha rede de seguranca por
+codigo: slot que reusa a foto de um slot anterior e marcado automaticamente
+(`reusaReferenciaDeSlotAnterior`).
+
+**4. Rodape inventado.** `img3_avaliacoes.beneficios_rodape` pedia "4 rotulos" (cota
+fixa, diferente do "ate 4" da img2). A img2 gastava as specs reais e a img3 completava
+inventando: saiu "Envio Imediato | Produto Original | Garantia de Qualidade | Kit
+Completo", os QUATRO ausentes da descricao. Adicionar ao `FORBIDDEN_COPY` **nao
+resolveu** - mesma licao do layout, a instrucao especifica do brief vence a proibicao
+generica. Virou filtro de codigo (`filtrarRodape`), que funciona ate com brief antigo em
+cache; sem rotulo real o prompt diz explicitamente pra NAO ter faixa.
+
+**Bug encontrado no caminho:** o brief novo nao cabia em `max_tokens: 2000` -> JSON
+truncado -> parse falha -> `generateArtDirection` lanca -> catch degrada pro modo antigo
+(sem paleta/copy/layout) SEM erro visivel. Ou seja: a falha aparecia como "imagem
+generica", nao como erro. Subiu pra 4000 e o aviso no log virou explicito.
+
+**Licao transversal (2x no mesmo dia):** no prompt de imagem, instrucao especifica vence
+proibicao generica. Regra mecanica e verificavel tem que ser codigo, nao texto de prompt
+- mesmo motivo do `clampTitleSeo` em `lib/ai-copy.ts`.
+
+**Validacao:** 1 produto real (smartwatch, projeto de teste), 5 geracoes pagas
+(~$0.45). Confirmados nas imagens: ficha tecnica nos cards, layout da img3 invertido
+conforme o brief, angulo frontal sem verso fabricado, rodape inventado ausente. NAO
+validado: multiplas fotos de angulos diferentes (so teste unitario), variedade de layout
+na img2 (o diretor escolheu o arranjo classico por conta propria - a instrucao
+anti-inercia e nova e exige brief novo), outras categorias de produto.
+
+**Custo:** +$0.00085/produto (~R$0,005). Nenhuma imagem a mais, nenhuma chamada de IA
+nova - tudo entrou na chamada de direcao de arte que ja existia. O prompt enviado a API
+de imagem inclusive encolheu ~25% quando ha layout decidido.
+
+**Extra:** `scripts/diag-comparar-codex-vs-api.ts` (read-only no banco) gera os cards 2/3
+de um produto pelo Codex local com o MESMO prompt do worker pago, pra comparar qualidade.
+Primeira comparacao: qualidade equivalente, R$0 vs $0.13/produto, 92s vs 27s por imagem,
+~55k tokens de assinatura por imagem. Desvios do Codex: estrelas na cor de destaque em
+vez de douradas, selo "Compra verificada" azul em vez de verde.
+
+Suite: 181 arquivos, 1988 testes, todos passando. `tsc --noEmit` limpo.
+
 ## Sessao 2026-08-18 (feat: planilha de precificacao unificada, 3 marketplaces)
 
 Implementado o spec `docs/superpowers/specs/2026-08-17-planilha-precificacao-3-marketplaces-design.md`

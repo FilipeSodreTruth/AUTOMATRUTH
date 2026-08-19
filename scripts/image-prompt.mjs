@@ -45,6 +45,7 @@ export const FIDELITY = [
   "- Reproduza o LOGOTIPO, a MARCA, o ROTULO e a EMBALAGEM exatamente como aparecem na foto de referencia anexada: mesmas letras, cores, simbolos e formas.",
   "- E PROIBIDO criar, redesenhar, estilizar, completar, traduzir ou inventar qualquer logotipo, marca, rotulo ou embalagem. Nao troque a marca, nao gere uma embalagem diferente da referencia.",
   "- Se algum texto ou logo nao estiver legivel na referencia, mantenha-o neutro ou levemente desfocado; NUNCA invente um novo logotipo, marca ou embalagem.",
+  "- O QUE NAO APARECE NA FOTO NAO EXISTE NA IMAGEM: se a caixa, o sache, o blister, a cartela, o manual, o cabo, o carregador, o suporte ou qualquer acessorio nao estiver na referencia, ele NAO pode aparecer. Nao complete o kit pelo que a categoria costuma trazer nem pelo que a descricao lista - a descricao serve pro TEXTO, a foto e que manda no que aparece.",
   "- Nao inventar informacoes tecnicas, medidas, textos ou funcionalidades que nao estejam na descricao.",
   "- Fidelidade e de PRODUTO (cor, forma, material, rotulo, logo, proporcao), NUNCA de angulo/pose/enquadramento: mesmo que so exista UMA foto de referencia, NAO copie o angulo exato dela. Cada imagem deste conjunto segue o angulo indicado no seu proprio objetivo abaixo - as 4 imagens NUNCA podem sair com o mesmo enquadramento/pose entre si.",
 ].join("\n");
@@ -54,6 +55,7 @@ export const FORBIDDEN_COPY = [
   "Proibido em qualquer texto/elemento da imagem:",
   "- Preco, R$, $, desconto, % OFF, 'De/Por', frete gratis, brinde, oferta, promocao, 'so hoje', 'imperdivel', 'estoque limitado'.",
   "- 'Numero 1 do Brasil', 'aprovado por especialistas', 'resultado garantido', cura/trata/elimina.",
+  "- Promessa de LOGISTICA ou de VENDA que nao veio da descricao: 'envio imediato', 'entrega rapida', 'produto original', 'garantia de qualidade', 'kit completo'. Sao afirmacoes sobre a OPERACAO do vendedor, nao sobre o produto - o gerador nao tem como saber se sao verdade. (Caso real: a faixa de rodape saiu com os quatro inventados por precisar preencher 4 espacos.)",
   "- Selo promocional, carimbo de oferta, qualquer informacao que nao veio da descricao.",
 ].join("\n");
 
@@ -67,7 +69,14 @@ const COMMON_RULES_BASE = [
   "- UMA unica imagem em formato 1:1 (quadrada). NUNCA juntar varias imagens: sem montagem, colagem, grade, carrossel, painel ou quatro quadrantes.",
   "- O PRODUTO e sempre uma fotografia fotorrealista (high detail, sharp focus, lente 50mm, sem distorcao). Os graficos/textos ao redor sao DESIGN profissional (infografico de e-commerce), nao pintura nem ilustracao.",
   "- Produto e o protagonista absoluto; hierarquia visual produto -> contexto -> texto.",
-  "- Sem pessoas, rostos ou partes do corpo (exceto maos em contexto funcional, sem rosto). Sem logos de outras marcas nem produtos concorrentes.",
+  // "sem rosto" sozinho estava PRODUZINDO gente mutilada: pra cumprir a regra o
+  // modelo cortava a pessoa em lugar arbitrario e saia perna sem pe, braco solto,
+  // tronco sem cabeca (casos reais: moto com piloto sem pe, cena so com um braco).
+  // A regra agora diz COMO tirar o rosto - corte natural ou de costas - e proibe
+  // explicitamente anatomia incompleta, que era o efeito colateral.
+  "- Sem rosto humano visivel. Se a cena precisar de pessoa (produto que so faz sentido em uso, ex.: veiculo, vestuario, ferramenta), mostre-a DE COSTAS, de lado com o rosto fora do quadro, ou cortada num limite natural do enquadramento (na altura do peito/ombro) - nunca um rosto borrado ou apagado.",
+  "- ANATOMIA COMPLETA: e PROIBIDO membro cortado no meio, mao ou pe faltando, dedo a mais, braco/perna solto sem corpo, ou pessoa incompleta. Toda parte do corpo que aparecer tem que estar inteira dentro do quadro ou sair dele pela borda, nunca terminar no vazio. Na duvida, mostre MENOS corpo (so as maos em contexto funcional) em vez de um corpo malfeito.",
+  "- Sem logos de outras marcas nem produtos concorrentes.",
 ];
 
 export function commonRules(target = "codex", { sceneOnly = false } = {}) {
@@ -85,12 +94,18 @@ export function commonRules(target = "codex", { sceneOnly = false } = {}) {
 // criativos do cliente (infografico de marketplace nivel agencia).
 export const BRAND_STYLE = [
   "Estilo visual (infografico PREMIUM de marketplace, NIVEL AGENCIA - parece feito por designer, NAO um render simples):",
+  "PRECEDENCIA: os itens abaixo sao REFERENCIA DE QUALIDADE, nao molde obrigatorio. Onde o layout definido no 'Objetivo desta imagem' disser outra coisa (disposicao dos blocos, formato dos paineis, fundo tematico x limpo), o LAYOUT vence - nao force o padrao daqui.",
   "ADAPTE TUDO ao produto DESTA foto/descricao. Os exemplos abaixo sao CONDICIONAIS por categoria - aplique so o que combina com ESTE produto. Um eletronico, ferramenta, automotivo, cosmetico ou alimento NAO leva fonte divertida 3D, fundo de selva nem tronco de madeira: use um estilo serio/limpo/elegante coerente. So produtos infantis/ludicos levam o estilo divertido e colorido.",
   "- FUNDO TEMATICO IMERSIVO e RICO (com profundidade/bokeh), nao chapado nem vazio: cena coerente com o mundo do produto (ex.: selva exuberante para infantil de bichos). Os textos/cards ficam sobre PAINEIS de fundo claro solido (cantos arredondados, sombra leve) para legibilidade total.",
   "- Escolha UMA cor de destaque da identidade da marca/produto e use de forma CONSISTENTE em icones, headline, badges e cards.",
   "- HEADLINE em destaque grande, fonte display bold, em DUAS cores. Para infantil/brinquedo/lazer use fonte DIVERTIDA com efeito 3D / contorno / sombra leve e pequenos detalhes (estrelinhas, brilhos); para eletronicos fonte limpa/tech; moda/cosmetico elegante. + 1 sub-headline curta.",
   "- Itens de beneficio em CARDS arredondados (fundo claro, sombra leve): cada card = icone dentro de um CIRCULO PREENCHIDO + titulo curto em bold + 1 linha de apoio. Para infantil/divertido use circulos COLORIDOS (cores variadas e vivas, um por card); para tech/clean use a cor de destaque. Icones de linha/duotone, nunca emoji.",
-  "- Mostre o PRODUTO junto da EMBALAGEM/CAIXA quando o produto tiver caixa (produto em destaque + a caixa real ao lado, fieis a foto), apoiado numa BASE/pedestal do tema (ex.: tronco/disco de madeira para rustico/fazenda/natureza).",
+  // "quando o produto tiver caixa" era lido como conhecimento de mundo (todo
+  // produto tem caixa) em vez de "quando a caixa esta na foto" - e o modelo
+  // desenhava uma embalagem inventada, contradizendo o FIDELITY. Agora a condicao
+  // e a foto, nao a existencia teorica da caixa.
+  "- Mostre o produto junto da EMBALAGEM/CAIXA APENAS se a caixa aparecer NA FOTO DE REFERENCIA anexada. Se ela nao aparece, NAO desenhe caixa, sache, blister, cartela, rotulo de fundo nem qualquer embalagem - mostre so o produto. E PROIBIDO deduzir a embalagem a partir da categoria do produto ou de como esse tipo de item costuma ser vendido.",
+  "- Pode apoiar o produto numa BASE/pedestal do tema (ex.: tronco/disco de madeira para rustico/fazenda/natureza).",
   "- Badges quando fizer sentido E vier da descricao: selo de faixa etaria (ex.: '3+'), fita/ribbon curta (ex.: 'Colecionavel', 'Kit completo', 'Original') - de preferencia com TEXTURA do tema (ex.: placa/fita de madeira para rustico). Sem preco/oferta.",
   "- Aparencia coesa e polida de template profissional; textos perfeitamente legiveis, PT-BR correto, sem erros.",
 ].join("\n");
@@ -106,21 +121,39 @@ export const CATEGORY_AMBIANCE = [
   "- Alimentos: mesa/cozinha apetitoso, luz lateral suave. Automotivo: garagem/oficina, tecnico. Pet: ambiente domestico, pet confortavel. Moda: editorial, foco no caimento. Esportes: energia/movimento.",
 ].join("\n");
 
-const COPY_HINT_SPECS = [
-  "Layout e copy desta imagem (especificacoes/beneficios):",
+// ATENCAO: estes blocos foram SEPARADOS em LAYOUT (onde cada coisa fica) e REGRAS
+// (o que vale sempre). Motivo: quando o diretor de arte decide a composicao, o
+// bloco de layout daqui CONTRADIZIA a decisao dele dentro do mesmo prompt - e
+// vencia, por vir depois e ser mais especifico (caso real: o diretor pediu produto
+// a esquerda e cards a direita; estas linhas mandavam o oposto e a imagem saiu
+// como elas). Layout so entra quando o diretor NAO decidiu; regras entram sempre.
+const COPY_LAYOUT_SPECS = [
   "- Produto fotografado limpo a DIREITA (mostre todas as unidades reais do kit). Coluna de conteudo a ESQUERDA.",
-  "- Topo: 1 headline de BENEFICIO em duas cores (max 6-8 palavras, nomeia o ganho, nao o produto) + 1 sub-headline curta.",
-  "- Coluna esquerda: 5 a 7 itens em lista vertical; cada item = icone de linha (cor de destaque) + titulo curto em bold (com a palavra-chave na cor de destaque) + 1 linha de descricao curta em cinza. Use APENAS dados reais da descricao - nao inventar.",
-  "- Opcional: faixa inferior com ate 4 beneficios extras (icone + rotulo curto), separados por divisores finos.",
+  "- Coluna esquerda: 5 a 7 itens em lista vertical.",
+  "- Opcional: faixa inferior com ate 4 beneficios extras, separados por divisores finos.",
 ].join("\n");
 
-const COPY_HINT_REVIEWS = [
-  "Layout e copy desta imagem (prova social / avaliacoes):",
-  "- Topo esquerdo: headline em duas cores no estilo 'Quem comprou' (cinza) + 'recomenda' (cor de destaque) + sub-headline curta.",
-  "- Lateral esquerda: 4 cards de avaliacao EMPILHADOS verticalmente. Cada card (fundo branco, cantos arredondados, sombra leve) = circulo de avatar na cor de destaque com as INICIAIS (ex.: M.S., R.A.) + 5 estrelas douradas CHEIAS (sempre 5, nunca menos) + 1-2 frases de avaliacao + um selo verde com check 'Compra verificada'.",
+const COPY_RULES_SPECS = [
+  "Copy desta imagem (especificacoes/beneficios):",
+  "- 1 headline de BENEFICIO em duas cores (max 6-8 palavras, nomeia o ganho, nao o produto) + 1 sub-headline curta.",
+  "- Cada item = icone de linha (cor de destaque) + titulo curto em bold (com a palavra-chave na cor de destaque) + 1 linha de descricao curta em cinza. Use APENAS dados reais da descricao - nao inventar.",
+  "- Cada rotulo da faixa inferior = icone + rotulo curto, e tem que vir de um dado REAL da descricao. Se nao houver dado pra 4, mostre menos - nunca complete inventando.",
+].join("\n");
+
+const COPY_LAYOUT_REVIEWS = [
+  "- Topo esquerdo: headline + sub-headline.",
+  "- Lateral esquerda: 4 cards de avaliacao EMPILHADOS verticalmente.",
+  "- Faixa inferior: ate 4 beneficios em icone de linha + rotulo curto.",
+  "- Produto fotografado limpo a DIREITA, em destaque.",
+].join("\n");
+
+const COPY_RULES_REVIEWS = [
+  "Copy desta imagem (prova social / avaliacoes):",
+  "- Headline em duas cores no estilo 'Quem comprou' (cinza) + 'recomenda' (cor de destaque) + sub-headline curta.",
+  "- Cada card de avaliacao (fundo claro, cantos arredondados, sombra leve) = circulo de avatar na cor de destaque com as INICIAIS (ex.: M.S., R.A.) + 5 estrelas douradas CHEIAS (sempre 5, nunca menos) + 1-2 frases de avaliacao + um selo verde com check 'Compra verificada'.",
   "- NUNCA rosto, foto de pessoa nem avatar humano - so o circulo com iniciais.",
-  "- Faixa inferior: 4 beneficios em icone de linha + rotulo curto (ex.: baixo nivel de ruido, mais economia, resfriamento rapido, qualidade e durabilidade).",
-  "- Produto fotografado limpo a DIREITA, em destaque. Avaliacoes positivas, curtas e criveis (sem exagero tipo 'melhor do mundo', sem dado tecnico inventado, sem preco).",
+  "- Cada rotulo da faixa inferior tem que vir de um dado REAL da descricao (spec, item da embalagem, caracteristica citada). Se nao houver dado pra 4, mostre menos - nunca complete com promessa de envio, garantia, originalidade ou 'kit completo'.",
+  "- Avaliacoes positivas, curtas e criveis (sem exagero tipo 'melhor do mundo', sem dado tecnico inventado, sem preco).",
 ].join("\n");
 
 const SCENE_ONLY_OBJECTIVE = [
@@ -131,6 +164,48 @@ const SCENE_ONLY_OBJECTIVE = [
   "PROIBIDO na imagem: qualquer TEXTO, letra, numero, palavra, titulo, icone, card, estrela, selo, badge ou logo. Nada de tipografia.",
   "1:1, fotorrealista, iluminacao bonita e coerente com a categoria do produto. Sem pessoas/rostos.",
 ].join(" ");
+
+// Substitui a angleRule do slot quando NENHUMA foto de referencia mostra o angulo
+// que ele pediria (o diretor de arte informa isso em imagens_sem_angulo_real).
+// A API recebe 1 foto so; mandar "mostre o verso" sem nunca ter visto o verso faz
+// o modelo FABRICAR uma face do produto que ninguem fotografou - num anuncio isso
+// e o comprador vendo algo que pode nao ser o produto. A variedade entre as 4
+// imagens passa a vir de enquadramento/distancia/composicao, nao de geometria
+// inventada.
+export const ANGLE_WITHOUT_REFERENCE = [
+  "ANGULO SEM REFERENCIA: nenhuma das fotos anexadas mostra o produto por este lado.",
+  "- NAO invente, extrapole nem deduza a face do produto que nao aparece na referencia (traseira, base, laterais ocultas, interior, conectores, textos/gravacoes que voce nao consegue ver). E PROIBIDO desenhar detalhe que voce nao viu.",
+  "- Use o angulo QUE EXISTE na foto de referencia e varie por ENQUADRAMENTO: mude a distancia (plano mais fechado ou mais aberto), o corte, a inclinacao leve da camera, a altura e a posicao do produto no quadro.",
+  "- A imagem ainda NAO pode ficar igual as outras do conjunto - a diferenca vem do enquadramento e da composicao, nunca de mostrar um lado que voce nao tem como saber.",
+].join("\n");
+
+// Rotulos de rodape que afirmam algo sobre a OPERACAO do vendedor (logistica,
+// garantia, procedencia) em vez de sobre o produto. O gerador nao tem como saber
+// se sao verdade, entao nao podem ir pra imagem. FORBIDDEN_COPY ja proibia por
+// texto, mas perdia pro bloco de copy do brief, que lista os rotulos explicitamente
+// (caso real: "Envio Imediato | Produto Original | Garantia de Qualidade | Kit
+// Completo", os quatro ausentes da descricao). Filtrar aqui e deterministico e
+// funciona ate com brief antigo em cache.
+const RODAPE_PROIBIDO = /\b(envio|entrega|frete|despach|garanti|origin|procedenc|autentic|kit completo|qualidade premium|alta durabilidade|satisfa[cç])/i;
+
+export function filtrarRodape(rotulos) {
+  if (!Array.isArray(rotulos)) return [];
+  return rotulos.filter((r) => typeof r === "string" && r.trim() && !RODAPE_PROIBIDO.test(r));
+}
+
+// Duas imagens que apontam pra MESMA foto de referencia nao podem estar mostrando
+// angulos diferentes do produto - a segunda esta reusando a foto da primeira e,
+// portanto, nao tem referencia do angulo que ela pediria. Vale tambem pro caso mais
+// comum de todos: produto com UMA foto so, onde os 4 slots apontam pra ela.
+export function reusaReferenciaDeSlotAnterior(mapa, imageNum) {
+  if (!mapa || typeof mapa !== "object") return false;
+  const atual = Number(mapa[String(imageNum)]);
+  if (!Number.isInteger(atual)) return false;
+  for (let anterior = 1; anterior < Number(imageNum); anterior++) {
+    if (Number(mapa[String(anterior)]) === atual) return true;
+  }
+  return false;
+}
 
 // As 4 imagens do conjunto (espelha o padrao de criativos do cliente; baseado nos
 // arquivos de direcao de cena, copy visual e modelos JSON).
@@ -149,30 +224,36 @@ export const IMAGE_SET = [
     key: "2-especificacoes",
     label: "Especificacoes e beneficios",
     withGraphics: true,
-    objective: [
-      "Imagem de especificacoes e beneficios, layout de DUAS colunas (conteudo a esquerda, produto a direita). Produto ocupando ~45% do quadro, foto limpa e nitida.",
-      "Gire a camera em torno do produto ~90 graus em relacao a foto principal (fundo branco) deste mesmo conjunto: mostre o LADO/LATERAL do produto, NAO o mesmo angulo frontal - proibido repetir o enquadramento da foto principal. E o MESMO objeto fisico fotografado de outro lado (nao um produto diferente): cor, opacidade/transparencia, formato, proporcao e material continuam os mesmos, so muda o ponto de vista da camera.",
-      COPY_HINT_SPECS,
-    ].join("\n"),
+    // defaultLayout so vale quando o diretor de arte NAO decidiu a composicao
+    // (img2_specs.layout). Era fixo pra todo produto do sistema e por isso as
+    // imagens saiam todas iguais - ver buildPrompt.
+    defaultLayout: ["Imagem de especificacoes e beneficios, layout de DUAS colunas (conteudo a esquerda, produto a direita). Produto ocupando ~45% do quadro, foto limpa e nitida.", COPY_LAYOUT_SPECS].join("\n"),
+    angleRule: "Gire a camera em torno do produto ~90 graus em relacao a foto principal (fundo branco) deste mesmo conjunto: mostre o LADO/LATERAL do produto, NAO o mesmo angulo frontal - proibido repetir o enquadramento da foto principal. E o MESMO objeto fisico fotografado de outro lado (nao um produto diferente): cor, opacidade/transparencia, formato, proporcao e material continuam os mesmos, so muda o ponto de vista da camera.",
+    objective: COPY_RULES_SPECS,
   },
   {
     key: "3-avaliacoes",
     label: "Prova social (avaliacoes)",
     withGraphics: true,
-    objective: [
-      "Imagem de prova social com cards de avaliacao empilhados a esquerda e o produto em destaque a direita (~45% do quadro).",
-      "Gire a camera pro lado OPOSTO ao da imagem de especificacoes deste mesmo conjunto (~180 graus de diferenca entre as duas) ou mostre o produto visto de tras - proibido repetir o angulo da foto principal ou da imagem de especificacoes. E o MESMO objeto fisico fotografado de outro lado (nao um produto diferente): cor, opacidade/transparencia, formato, proporcao e material continuam os mesmos, so muda o ponto de vista da camera.",
-      COPY_HINT_REVIEWS,
-    ].join("\n"),
+    defaultLayout: ["Imagem de prova social com cards de avaliacao empilhados a esquerda e o produto em destaque a direita (~45% do quadro).", COPY_LAYOUT_REVIEWS].join("\n"),
+    angleRule: "Gire a camera pro lado OPOSTO ao da imagem de especificacoes deste mesmo conjunto (~180 graus de diferenca entre as duas) ou mostre o produto visto de tras - proibido repetir o angulo da foto principal ou da imagem de especificacoes. E o MESMO objeto fisico fotografado de outro lado (nao um produto diferente): cor, opacidade/transparencia, formato, proporcao e material continuam os mesmos, so muda o ponto de vista da camera.",
+    objective: COPY_RULES_REVIEWS,
   },
   {
     key: "4-ambientada",
     label: "Foto ambientada (lifestyle, produto EM USO)",
+    angleRule: "Camera de CIMA (top-down leve, ~30-45 graus olhando pra baixo) OU bem PROXIMA em detalhe de uso - proibido repetir o angulo 3/4 frontal da foto principal deste mesmo conjunto. E o MESMO objeto fisico fotografado de outro lado/altura (nao um produto diferente): cor, opacidade/transparencia, formato, proporcao e material continuam os mesmos, so muda o ponto de vista da camera.",
     objective: [
       "Foto ambientada fotorrealista do produto EM USO num ambiente real coerente (sem aparencia de montagem): mostre o produto sendo de fato USADO/em funcionamento na cena (ligado, instalado, manuseado, com o conteudo em uso), nao apenas parado decorando.",
       "O produto e o protagonista da cena de uso, ocupando 45% a 70% do quadro, em ESCALA REAL e proporcional aos objetos proximos (use objeto de referencia de escala quando ajudar: copo, celular, mao em contexto funcional - sem rosto). Nunca gigante, nunca minusculo, nao deformar.",
-      "Camera de CIMA (top-down leve, ~30-45 graus olhando pra baixo) OU bem PROXIMA em detalhe de uso - proibido repetir o angulo 3/4 frontal da foto principal deste mesmo conjunto. E o MESMO objeto fisico fotografado de outro lado/altura (nao um produto diferente): cor, opacidade/transparencia, formato, proporcao e material continuam os mesmos, so muda o ponto de vista da camera. Lente 50mm, luz natural (janela lateral/luz do dia) ou estudio suave coerente, sombras realistas, fundo com desfoque suave (bokeh leve) que situa o uso.",
+      "Lente 50mm, luz natural (janela lateral/luz do dia) ou estudio suave coerente, sombras realistas, fundo com desfoque suave (bokeh leve) que situa o uso.",
       "Ambiente complementar a cor do produto (ex.: produto branco -> NAO usar fundo branco). Elementos de apoio discretos e fora de foco que reforcam o contexto de uso, sem disputar atencao, sem logos de outras marcas, sem rostos.",
+      // O "produto EM USO" fazia o modelo INVENTAR o funcionamento quando a
+      // descricao nao dizia: embalagem de racao rasgada pelo canto inferior,
+      // aparelho operado por um lado que nao abre, tampa que nao existe. O modo
+      // de uso real vem de img4_ambiente.uso (secao "Modo de Uso" da descricao);
+      // sem esse dado, mostrar em uso SEM abrir/acionar e melhor que inventar.
+      "MECANISMO: so mostre a embalagem aberta, a tampa removida, um botao acionado ou o produto montado se a descricao disser COMO isso acontece. Nao deduza por onde abre, por onde liga, como encaixa nem o que tem dentro. Sem esse dado, mostre o produto FECHADO/INTACTO na cena de uso (na bancada, na mao, posicionado no ambiente) - uma cena honesta vale mais que um funcionamento inventado.",
       "SEM texto. Manter embalagem, rotulo, cor, textura, formato e proporcao 100% fieis a foto original.",
     ].join(" "),
   },
@@ -216,12 +297,15 @@ function renderArtDirection(ad, img, { sceneOnly = false } = {}) {
       lines.push("- Itens (icone de linha na cor de destaque + titulo bold + 1 linha de apoio):");
       for (const i of itens) lines.push(`  • ${[i.titulo, i.descricao].filter(Boolean).join(" — ")}`);
     }
-    if (Array.isArray(s.beneficios_rodape) && s.beneficios_rodape.length) {
-      lines.push(`- Faixa inferior de beneficios: ${s.beneficios_rodape.join(" | ")}`);
+    const rodapeS = filtrarRodape(s.beneficios_rodape);
+    if (rodapeS.length) {
+      lines.push(`- Faixa inferior de beneficios (use SO estes ${rodapeS.length}; nao complete a faixa com outros): ${rodapeS.join(" | ")}`);
+    } else if (Array.isArray(s.beneficios_rodape) && s.beneficios_rodape.length) {
+      lines.push("- SEM faixa inferior de beneficios nesta imagem (nao havia dado real pra ela). Nao invente rotulos para preencher.");
     }
   } else if (!sceneOnly && img.key === "3-avaliacoes" && ad.img3_avaliacoes) {
     const r = ad.img3_avaliacoes;
-    lines.push("", "COPY DESTA IMAGEM (use ESTES textos; cards empilhados, sempre 5 estrelas cheias, avatar so com iniciais):");
+    lines.push("", "COPY DESTA IMAGEM (use ESTES textos; sempre 5 estrelas cheias, avatar so com iniciais - a disposicao dos cards vem do layout definido acima):");
     if (r.headline) lines.push(`- Headline (em duas cores da paleta): ${r.headline}`);
     if (r.subheadline) lines.push(`- Sub-headline: ${r.subheadline}`);
     const cards = Array.isArray(r.cards) ? r.cards.filter((c) => c && c.texto) : [];
@@ -229,8 +313,11 @@ function renderArtDirection(ad, img, { sceneOnly = false } = {}) {
       lines.push("- Cards de avaliacao:");
       for (const c of cards) lines.push(`  • ${c.iniciais ? `[${c.iniciais}] ` : ""}${c.texto}`);
     }
-    if (Array.isArray(r.beneficios_rodape) && r.beneficios_rodape.length) {
-      lines.push(`- Faixa inferior de beneficios: ${r.beneficios_rodape.join(" | ")}`);
+    const rodapeR = filtrarRodape(r.beneficios_rodape);
+    if (rodapeR.length) {
+      lines.push(`- Faixa inferior de beneficios (use SO estes ${rodapeR.length}; nao complete a faixa com outros): ${rodapeR.join(" | ")}`);
+    } else if (Array.isArray(r.beneficios_rodape) && r.beneficios_rodape.length) {
+      lines.push("- SEM faixa inferior de beneficios nesta imagem (nao havia dado real pra ela). Nao invente rotulos para preencher.");
     }
   } else if (img.key === "4-ambientada" && ad.img4_ambiente) {
     const a = ad.img4_ambiente;
@@ -261,7 +348,35 @@ export function buildPrompt(img, { title = "Produto", desc = "", imageCount = 1,
   // o texto). So vale quando o chamador PEDE (sceneOnly) — o padrao e a IA
   // desenhar o card inteiro com texto (modelo forte gpt-image-1.5).
   const sceneOnlyMode = sceneOnly && isTextCard && target === "openai";
-  const objective = (sceneOnlyMode) ? SCENE_ONLY_OBJECTIVE : img.objective;
+  // Composicao: o diretor de arte decide por produto (img2_specs.layout /
+  // img3_avaliacoes.layout). So cai no defaultLayout fixo quando ele nao decidiu
+  // (brief antigo em cache, ou falha na geracao do brief).
+  const briefLayout = hasBrief
+    ? String(
+        (img.key === "2-especificacoes" && artDirection.img2_specs?.layout) ||
+        (img.key === "3-avaliacoes" && artDirection.img3_avaliacoes?.layout) ||
+        ""
+      ).trim()
+    : "";
+  const layoutLine = briefLayout || img.defaultLayout || "";
+
+  // Angulo: se o diretor marcou que NENHUMA referencia cobre o angulo deste slot,
+  // troca a regra de girar a camera pela regra de variar so o enquadramento -
+  // senao o modelo inventa a face que nunca viu (ver ANGLE_WITHOUT_REFERENCE).
+  const semAnguloReal = hasBrief && (
+    (Array.isArray(artDirection.imagens_sem_angulo_real)
+      && artDirection.imagens_sem_angulo_real.map(Number).includes(Number(imageNum)))
+    // Rede de seguranca: o diretor marcou de menos num caso real (1 foto so, as 4
+    // imagens apontando pra ela, e ele listou so a imagem 4). Se este slot REUSA a
+    // foto de um slot anterior, ele nao tem referencia propria do angulo dele - isso
+    // e dedutivel, nao precisa do julgamento do modelo.
+    || reusaReferenciaDeSlotAnterior(artDirection.referencia_por_imagem, imageNum)
+  );
+  const angleLine = img.angleRule ? (semAnguloReal ? ANGLE_WITHOUT_REFERENCE : img.angleRule) : "";
+
+  const objective = sceneOnlyMode
+    ? SCENE_ONLY_OBJECTIVE
+    : [layoutLine, angleLine, img.objective].filter(Boolean).join("\n");
 
   // Mini-prompt de correcao (quando o revisor rejeitou a versao anterior deste
   // slot e escreveu o motivo). Prioridade maxima, mantendo fidelidade + identidade.
@@ -273,7 +388,11 @@ export function buildPrompt(img, { title = "Produto", desc = "", imageCount = 1,
       ].join("\n")
     : "";
 
-  const jsonModel = JSON_MODELS[imageNum];
+  // O modelo JSON do cliente (modelos-json.md) tambem prescreve composicao
+  // ("posicao_texto", "composicao.cenario"...). Quando o diretor de arte decidiu o
+  // layout, esse bloco vira a 3a instrucao contraditoria no mesmo prompt - e o
+  // conteudo dele (headline, itens, cards) ja vem do brief. Entao sai.
+  const jsonModel = briefLayout ? null : JSON_MODELS[imageNum];
   const modelBlock = jsonModel
     ? [
         "ESPECIFICACAO EXATA DESTA IMAGEM (siga este modelo do cliente fielmente).",

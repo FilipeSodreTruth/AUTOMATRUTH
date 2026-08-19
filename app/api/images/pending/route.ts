@@ -134,7 +134,12 @@ export async function GET(request: NextRequest) {
     const hasDescription = Boolean((ai?.descriptionHtml || ai?.titleSeo || "").trim());
     if (!hasDescription) continue;
     const title = (ai?.titleSeo || product.originalName || "Produto").trim();
-    const desc = (stripHtml(ai?.descriptionHtml) || [product.brand, product.sku].filter(Boolean).join(" ")).slice(0, 800);
+    // 4000 (era 800): esta desc vai no prompt da imagem do robo (slots 1/4). A
+    // descricao tem 4 secoes e o corte caia no meio da Ficha Tecnica, levando junto
+    // o MODO DE USO - que e justamente o que a foto 4 (ambientada) precisa pra saber
+    // como o produto e usado. Sem isso o modelo inventava o funcionamento (embalagem
+    // aberta pelo lado errado, produto operado de um jeito que nao existe).
+    const desc = (stripHtml(ai?.descriptionHtml) || [product.brand, product.sku].filter(Boolean).join(" ")).slice(0, 4000);
 
     // Motivo de rejeicao por slot (mini-prompt de correcao) para os slots que
     // vao ser refeitos. O robo injeta no prompt daquele slot.

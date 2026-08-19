@@ -8,6 +8,11 @@ export type PatchNote = {
 // CLAUDE.md na raiz do repo pra convencao de quando adicionar uma entrada).
 export const PATCH_NOTES: PatchNote[] = [
   {
+    date: "2026-08-19",
+    title: "Imagens de specs e avaliações com dados reais do produto",
+    description: "Os cards 2 e 3 passam a usar a ficha técnica inteira (bateria, resistência, compatibilidade, peso) em vez de só o texto de apresentação, deixam de inventar o lado do produto que nenhuma foto mostra e não completam mais a faixa de benefícios com promessa que não veio da descrição."
+  },
+  {
     date: "2026-08-18",
     title: "Planilha de preço com os 3 marketplaces juntos",
     description: "O botão \"Baixar planilha\" (Mercado Livre, Shopee e TikTok Shop) agora baixa um único Excel com 3 abas — SKU, nome, custo, preço, quanto você recebe e margem de cada marketplace."

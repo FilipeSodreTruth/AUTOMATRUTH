@@ -90,3 +90,21 @@ export function resolveAiReferenceUrls(opts: {
   if (linkedPhotos.length) return linkedPhotos;
   return [opts.manualPhotoUrl].filter((url): url is string => Boolean(url && url.trim()));
 }
+
+// A API de imagem recebe UMA foto so (lib/openai-image.ts: fetchFirstReference usa
+// a primeira que baixar). Como cada slot pede um angulo diferente (2 = lateral,
+// 3 = verso, 4 = de cima), mandar sempre a primeira faz o modelo INVENTAR o angulo
+// que ele nao viu. O diretor de arte informa, por imagem, qual foto mostra o angulo
+// certo (artDirection.referencia_por_imagem, 1-based); aqui essa foto vai pra frente
+// da lista. O resto continua atras como fallback de download - nunca descarta URL.
+export function orderReferencesForSlot(urls: string[], artDirection: unknown, slot: string): string[] {
+  if (urls.length < 2) return urls;
+  const map = (artDirection as { referencia_por_imagem?: Record<string, unknown> } | null)?.referencia_por_imagem;
+  if (!map || typeof map !== "object") return urls;
+
+  const index = Number(map[String(slot).charAt(0)]); // "2-especificacoes" -> "2"
+  if (!Number.isInteger(index) || index < 1 || index > urls.length) return urls;
+
+  const chosen = urls[index - 1];
+  return [chosen, ...urls.filter((url) => url !== chosen)];
+}
