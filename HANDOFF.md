@@ -42,19 +42,101 @@ Junto, tres correcoes menores:
   `CODEX_REFS`. Como o robo e `.mjs` no PC do operador e nao importa TS, quem resolve a
   ordem/filtro e o servidor: `/api/images/art-direction` passa a devolver `refsPorSlot`.
 - **Auditoria**: `ProductImage.refImageUrl` do robo gravava sempre a capa. Agora grava a
-  foto que aquele slot usou de fato.
-
-Custo: zero. Nenhuma chamada paga a mais, o worker continua mandando 1 foto por card
-(3 fotos por card sairiam +52%: $0.046 -> $0.070). O campo `fotos` sao ~50 tokens de
-output no Gemini, 1x por produto.
+  foto que aquele slot usou de fato. Achado na revisao do PR (commit `0998842`): a
+  primeira versao ainda mentia quando um download falhava - `baixarLista` devolvia so os
+  paths e as urls vinham de `allUrls.slice()`, entao `paths[0]` e `urls[0]` podiam apontar
+  pra fotos diferentes. Agora a lista de urls que baixaram sai junto dos paths.
 
 **Brief e cacheado**: produto que ja tem `imageArtDirection` continua com o brief antigo
 (sem `fotos`) e cai no caminho de compatibilidade - `deriveSemAngulo` devolve o que o
 modelo tinha mandado e `eligibleReferenceUrls` nao filtra nada. Pra valer nos produtos ja
 processados, regerar com `?force=1`.
 
-Verificacao: `npx tsc --noEmit` limpo, `npx vitest run` 184 arquivos / 2006 testes
-passando (novo: `tests/rotulo-fotos-referencia.test.ts`, 9 casos). `npm run lint` nao
+### A regra de pose so funcionou na POSICAO certa (PR #9, commit `d4aa51a`)
+
+Primeira tentativa: regra de posicao de repouso so no bloco `FIDELITY`. **Nao resolveu** -
+o mouse saiu em pe de novo e, na segunda regeracao, o modelo ate inventou um PEDESTAL
+embaixo dele pra justificar a pose. Motivo e de POSICAO, nao de texto: na montagem do
+prompt o `objective` (que carrega a linha de layout do brief, "produto em angulo lateral
+(foto 2)") entra ANTES do `FIDELITY` (`image-prompt.mjs`, ~426 vs ~431). A instrucao
+especifica e proxima venceu a generica e distante.
+
+Resolveu movendo a MESMA regra pra dentro do `objective`, colada na linha de angulo
+(`POSE_APOIADA`). Texto praticamente igual, posicao diferente. **Confirmado em producao**:
+card 2 do `10534` regerado as 16:05 saiu com o mouse deitado, apoiado na mesa, perfil
+correto, sem pedestal - e paleta/copy/layout intactos.
+
+Isso refina a regra que ja estava no `HANDOFF` de 2026-08-19 ("proibicao no prompt perde
+pro brief"). O correto e: regra **mecanica e verificavel** (filtrar rotulo, escolher foto,
+decidir se um angulo existe) -> codigo, igual `clampTitleSeo`. Regra **perceptual** que so
+o modelo julga (pose, enquadramento, atmosfera) -> prompt funciona, desde que fique
+IMEDIATAMENTE ao lado da instrucao que ela corrige, nunca num bloco compartilhado longe.
+
+### Correcao: o modelo que roda em producao NAO e o default do codigo
+
+`lib/image-roles.ts` tem `text: gpt-image-1.5` como default, mas o `PaidImageLog` mostra
+que os cards 2/3 rodam **`gpt-image-2`/medium** - producao sobrescreve com
+`OPENAI_IMAGE_MODEL_TEXT`. **Sempre conferir o ledger antes de estimar custo pelo default
+do codigo.** Consequencia: nao existe upgrade facil de modelo, `gpt-image-2` ja e o topo
+de `lib/image-cost.ts`, e o gerador nao passa pelo OpenRouter (bate direto em
+`api.openai.com/v1`, endpoint `/images/edits`; OpenRouter so atende o texto).
+
+Vale registrar por que e `/images/edits` e nao `/images/generations`: anuncio precisa do
+produto REAL. Geracao pura desenharia um produto plausivel. O efeito colateral e que a
+ancoragem na foto de entrada - a mesma que garante o logo certo - e a que faz o modelo
+copiar a pose errada. E um botao so. Por isso, quando a pose sai errada, a alavanca e
+QUAL FOTO mandamos, nao o prompt nem o modelo.
+
+### Custo medido (nao estimado)
+
+Base real do `PaidImageLog`, 30 dias / 2758 produtos / 5637 chamadas: **$0.1328 por
+produto** (2 cards pagos de $0.065 + 2% de retrabalho por rejeicao). Retrabalho medido:
+1.02 chamada por card.
+
+Efeito destas mudancas, medido no MESMO produto e slot (`10534` / `2-especificacoes`):
+
+| | tokens de input | custo no ledger |
+|---|---|---|
+| 14:30, prompt antigo | 3266 | $0.065 |
+| 16:05, prompt novo   | 3524 | $0.065 |
+
++258 tokens (+7.9%), ~$0.002/card na cobranca real (~$8/M, a taxa que o proprio
+`image-cost.ts` usa). **Isso NAO aparece no painel de custos**: `estimateImageUsd` e
+formula fixa (output por qualidade + $0.012 da referencia) e nunca contou prompt - antes
+tambem nao contava, a divergencia so cresceu um pouco.
+
+Para 100 produtos, cambio 5.5 (o hardcoded de `usdToBrl`):
+
+| | USD | BRL |
+|---|---|---|
+| Antes | $13.28 | R$ 73,04 |
+| Depois | $13.69 | R$ 75,30 |
+| Diferenca | $0.41 | **+R$ 2,26** |
+
+Contraste com a alternativa descartada de mandar 3 fotos de referencia por card
+($0.053 + 3 x $0.012 = $0.089/card): daria **R$ 99,88 por 100 produtos**. Manter 1 foto
+economizou ~R$ 25 por 100, contra os R$ 2,26 que o prompt custou.
+
+Ressalvas: cambio 5.5 e premissa do codigo, nao cotacao. E **projeto de CLIENTE custa o
+dobro** - quando `owner.clientAccountId` esta preenchido, o worker gera os 4 slots
+(`isClient`, `text-image-worker.ts:172`) em vez de 2, tambem em `gpt-image-2`: $0.26/produto,
+R$ 143 por 100. Os R$ 75 valem para projeto interno, onde o robo Codex faz 1/4 de graca.
+
+Os `+258` tokens sao maiores que a regra em si porque ela entrou DUAS vezes (`objective` e
+`FIDELITY`). Como os dois commits subiram no mesmo PR, nao da pra saber qual venceu -
+remover a copia do `FIDELITY` recuperaria ~metade, mas e apostar as cegas por $0.001/card.
+Deixado como esta de proposito.
+
+### O que ainda NAO foi exercitado
+
+A geracao que confirmou a pose usou o brief ANTIGO. O rotulo por foto, o `deriveSemAngulo`
+e o filtro de card nunca rodaram em producao - so entram com `?force=1`. O teste que falta
+e o **card 3 do `10534AZUL`** (base inventada com sensor e tampa de pilha): aquele defeito
+a regra de pose nao toca, depende da derivacao em codigo.
+
+Verificacao: `npx tsc --noEmit` limpo, `npx vitest run` 184 arquivos / 2007 testes
+passando (novo: `tests/rotulo-fotos-referencia.test.ts`, 9 casos; mais um caso de
+posicionamento em `tests/image-prompt-angulo-sem-referencia.test.mjs`). `npm run lint` nao
 roda nesta maquina - abre o wizard de configuracao do ESLint do Next.
 
 ## Sessao 2026-08-19 (standby: imagens extras por referencia, slots 5/6)
