@@ -47,7 +47,12 @@ export const FIDELITY = [
   "- Se algum texto ou logo nao estiver legivel na referencia, mantenha-o neutro ou levemente desfocado; NUNCA invente um novo logotipo, marca ou embalagem.",
   "- O QUE NAO APARECE NA FOTO NAO EXISTE NA IMAGEM: se a caixa, o sache, o blister, a cartela, o manual, o cabo, o carregador, o suporte ou qualquer acessorio nao estiver na referencia, ele NAO pode aparecer. Nao complete o kit pelo que a categoria costuma trazer nem pelo que a descricao lista - a descricao serve pro TEXTO, a foto e que manda no que aparece.",
   "- Nao inventar informacoes tecnicas, medidas, textos ou funcionalidades que nao estejam na descricao.",
-  "- Fidelidade e de PRODUTO (cor, forma, material, rotulo, logo, proporcao), NUNCA de angulo/pose/enquadramento: mesmo que so exista UMA foto de referencia, NAO copie o angulo exato dela. Cada imagem deste conjunto segue o angulo indicado no seu proprio objetivo abaixo - as 4 imagens NUNCA podem sair com o mesmo enquadramento/pose entre si.",
+  "- Fidelidade e de PRODUTO (cor, forma, material, rotulo, logo, proporcao), NUNCA de enquadramento: siga o angulo indicado no objetivo desta imagem, mas NAO reproduza o recorte, a distancia, a inclinacao nem a pose da foto de referencia. As 4 imagens deste conjunto NUNCA podem sair com o mesmo enquadramento entre si.",
+  // A foto de estudio do anuncio costuma mostrar o produto flutuando/girado (o mouse
+  // do M170 aparece deitado de lado, sem apoio). Sem esta regra o gerador trata a pose
+  // como parte do produto e "planta" o objeto na cena naquela posicao - saiu um mouse
+  // equilibrado no bico em cima de uma mesa (caso real 10534, 2026-08-20).
+  "- A foto de referencia diz QUAL FACE do produto voce esta vendo, NAO como ele se apoia. Foto de estudio costuma mostrar o produto flutuando, inclinado ou girado: isso e convencao fotografica, nao a posicao real do objeto. Na cena, o produto fica na sua POSICAO NATURAL DE REPOUSO, apoiado pela base que ele realmente usa (mouse deitado sobre a mesa, garrafa em pe, tenis com o solado no chao), respeitando a gravidade. E PROIBIDO deixar o produto equilibrado no bico, de ponta-cabeca, de lado ou flutuando so porque a referencia estava assim.",
 ].join("\n");
 
 // Palavras/elementos proibidos em qualquer texto da imagem (copy visual).

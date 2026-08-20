@@ -1,5 +1,62 @@
 # Handoff - Central de Curadoria e Precificacao Mercado Livre (AutomaTruth)
 
+## Sessao 2026-08-20 (angulo/pose das fotos: pose de repouso, rotulo por foto, card barrado)
+
+Auditoria dos 4 slots de `10534` e `10534AZUL` (projeto Real Print, `cmt1fm0mj00ao3cym...`)
+depois da mudanca de angulos. Quatro defeitos reais nas imagens geradas em 2026-08-20:
+mouse **em pe equilibrado no bico** sobre a mesa (card 2 do pai), **base do produto
+inventada** com sensor, chave ON/OFF e tampa de pilha que nenhuma referencia mostra
+(card 3 do AZUL), e mao em angulo errado nas duas ambientadas.
+
+Causa dos dois primeiros, que sao os graves:
+
+1. **Pose vs angulo.** O `FIDELITY` ja proibia copiar o angulo da referencia
+   (`scripts/image-prompt.mjs:50`), mas a regra vira contradicao quando a foto entregue
+   JA E o angulo pedido - o modelo recebeu a lateral + "mostre a lateral" e copiou tudo,
+   inclusive a pose de estudio (produto flutuando girado 90 graus). Nao existia nenhuma
+   regra sobre apoio/gravidade. Linha 50 reformulada (fidelidade de produto, nao de
+   enquadramento) + regra nova de POSICAO NATURAL DE REPOUSO.
+2. **`imagens_sem_angulo_real` mentiu.** O diretor devolveu `[]` nos DOIS produtos,
+   afirmando cobertura de frente/lateral/verso/topo - nenhum dos dois conjuntos tem foto
+   da base. Julgamento agregado o modelo erra; observacao por item ele acerta. O brief
+   agora traz `fotos: [{n, angulo, tipo}]` e `deriveSemAngulo()`
+   (`lib/image-art-direction.ts`) DERIVA a lista em codigo, em **uniao** com o que o
+   modelo declarou - errar pra mais custa variedade, errar pra menos desenha face que
+   ninguem fotografou. A rede antiga (`reusaReferenciaDeSlotAnterior`) nao pegava: ela
+   detecta "dois slots na mesma foto", e aqui os 4 slots tinham fotos distintas.
+
+Junto, tres correcoes menores:
+
+- **Card de infografico barrado como referencia** (`eligibleReferenceUrls`,
+  `lib/candidate-media.ts`). `candidateImageUrls` devolvia TODAS as `pictures` do anuncio
+  sem filtro; anuncio do ML mistura arte do vendedor com foto limpa. A API de imagem nao
+  le a referencia pra se informar, ela redesenha - card como referencia unica sai card
+  reproduzido, com texto e logo do concorrente. Nao aconteceu nesses dois produtos (as 5
+  fotos do M170 sao limpas), e o filtro nunca devolve lista vazia.
+- **Cap do diretor 5 -> 8 fotos** (`image-art-direction.ts`). O corte e na ordem do
+  anuncio: com 5, anuncio que poe a foto de topo na posicao 7 nunca mostrava aquele
+  angulo. Continua devolvendo 4 mapeamentos (um por slot).
+- **Robo: slot 4 passa a receber 1 foto, a mapeada.** Ele baixava as 3 primeiras na ordem
+  crua e ignorava `referencia_por_imagem` - no AZUL o diretor apontou a foto 4 e o robo
+  so tinha 1-3, entao a ambientada gerou sem a referencia dela. O slot 1 mantem ate
+  `CODEX_REFS`. Como o robo e `.mjs` no PC do operador e nao importa TS, quem resolve a
+  ordem/filtro e o servidor: `/api/images/art-direction` passa a devolver `refsPorSlot`.
+- **Auditoria**: `ProductImage.refImageUrl` do robo gravava sempre a capa. Agora grava a
+  foto que aquele slot usou de fato.
+
+Custo: zero. Nenhuma chamada paga a mais, o worker continua mandando 1 foto por card
+(3 fotos por card sairiam +52%: $0.046 -> $0.070). O campo `fotos` sao ~50 tokens de
+output no Gemini, 1x por produto.
+
+**Brief e cacheado**: produto que ja tem `imageArtDirection` continua com o brief antigo
+(sem `fotos`) e cai no caminho de compatibilidade - `deriveSemAngulo` devolve o que o
+modelo tinha mandado e `eligibleReferenceUrls` nao filtra nada. Pra valer nos produtos ja
+processados, regerar com `?force=1`.
+
+Verificacao: `npx tsc --noEmit` limpo, `npx vitest run` 184 arquivos / 2006 testes
+passando (novo: `tests/rotulo-fotos-referencia.test.ts`, 9 casos). `npm run lint` nao
+roda nesta maquina - abre o wizard de configuracao do ESLint do Next.
+
 ## Sessao 2026-08-19 (standby: imagens extras por referencia, slots 5/6)
 
 O Filipe reportou que a funcionalidade de fotos 5/6 de referencia, que ele tinha pedido
