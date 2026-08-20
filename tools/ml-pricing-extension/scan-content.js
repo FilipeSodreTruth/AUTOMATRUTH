@@ -1,28 +1,74 @@
 // Leitor da pagina de BUSCA do Mercado Livre para a varredura de mercado.
 //
 // Por que ler a pagina em vez da API: /sites/MLB/search responde 403 para esta
-// aplicacao (bloqueio por aplicacao, confirmado em 2026-08-20). Do navegador do
-// operador, com IP residencial, a mesma informacao esta publica na tela.
+// aplicacao. Do navegador do operador a mesma informacao esta na pagina - e nao
+// so no texto visivel.
 //
-// Seletores VERIFICADOS contra a pagina real em 2026-08-20 (Playwright, busca
-// "kit blusa termica", 60 cards). O que foi aprendido ali esta anotado em cada
-// funcao - especialmente o que NAO existe na pagina.
+// FONTE PRIMARIA: o proprio ML embute na pagina o payload de telemetria que ele
+// manda pro melidata, no <script id="__NORDIC_RENDERING_CTX__">, campo
+// `printed_result`. Ele traz UM registro por card com os campos que a API de
+// busca devolveria: sold_quantity, first_shipping_logistic_type, price,
+// price_base, type (PAD = patrocinado), has_free_shipping, discount_pct.
+// Verificado em 2026-08-20: 60 registros para 60 cards, fulfillment 37 (identico
+// a contagem pelo icone), PAD 12 (identico ao "Patrocinados 12" que o Avantpro
+// mostra pra mesma busca).
+//
+// O DOM continua sendo lido porque o payload NAO tem titulo nem link - e como
+// fallback, se o ML mudar a estrutura do payload.
 
 (() => {
   "use strict";
 
   // Sobe junto com SCAN_PARSER_VERSION no servidor quando os seletores mudarem.
-  const PARSER_VERSION = 3;
+  const PARSER_VERSION = 4;
 
   if (!/(^|\.)mercadolivre\.com\.br$/i.test(location.hostname)) return;
 
   const texto = (node) => (node?.textContent || "").replace(/\s+/g, " ").trim();
 
-  // ATENCAO: um card com desconto tem TRES precos - o riscado ("Antes: ..."), o
-  // atual, e o da parcela. Pegar o primeiro `.andes-money-amount` trazia o
-  // RISCADO (R$299,90 em vez de R$276,35), inflando a faixa do mercado e fazendo
-  // produto caro parecer competitivo. O preco vigente e o `.poly-price__amount`.
-  function lerPreco(card) {
+  // Recorta SO o array `printed_result` do script, por balanceamento de
+  // colchetes. Parsear o bloco inteiro seria 1,37 MB de JSON a cada captura, e o
+  // script nao e JSON puro (e uma sequencia de atribuicoes).
+  function lerPayloadDeTelemetria() {
+    const raw = document.getElementById("__NORDIC_RENDERING_CTX__")?.textContent || "";
+    const marca = '"printed_result":[';
+    const inicio = raw.indexOf(marca);
+    if (inicio < 0) return null;
+
+    let profundidade = 0;
+    let dentroDeString = false;
+    let escapado = false;
+    let fim = -1;
+    for (let i = inicio + marca.length - 1; i < raw.length; i++) {
+      const c = raw[i];
+      if (escapado) { escapado = false; continue; }
+      if (c === "\\") { escapado = true; continue; }
+      if (c === '"') { dentroDeString = !dentroDeString; continue; }
+      if (dentroDeString) continue;
+      if (c === "[") profundidade++;
+      else if (c === "]") { profundidade--; if (profundidade === 0) { fim = i; break; } }
+    }
+    if (fim < 0) return null;
+
+    try {
+      const itens = JSON.parse(raw.slice(inicio + marca.length - 1, fim + 1));
+      const porId = new Map();
+      for (const item of itens) {
+        const id = String(item?.item_id || "").trim();
+        // Item aparece duas vezes quando o mesmo anuncio e organico E patrocinado;
+        // a primeira ocorrencia (organica) manda.
+        if (id && !porId.has(id)) porId.set(id, item);
+      }
+      return porId;
+    } catch {
+      return null;
+    }
+  }
+
+  // Fallback de preco pelo DOM. ATENCAO: um card com desconto tem TRES
+  // `.andes-money-amount` - o riscado ("Antes: R$299,90"), o vigente (R$276,35) e
+  // o da parcela. Pegar o primeiro trazia o RISCADO, inflando a faixa do mercado.
+  function lerPrecoDoDom(card) {
     const bloco =
       card.querySelector(".poly-price__amount") ||
       card.querySelector(".poly-component__price .andes-money-amount:not(.andes-money-amount--previous)");
@@ -34,11 +80,9 @@
     return Number.isFinite(numero) && numero > 0 ? numero : null;
   }
 
-  // O link do titulo em anuncio PATROCINADO aponta pro redirecionador de clique
-  // (click1.mercadolivre.com.br/mclics/...), nao pro anuncio. O id MLB, porem,
-  // aparece na URL nos dois casos - entao a identidade vem dele, e o permalink e
-  // reconstruido de forma canonica. Sem isso, todo anuncio patrocinado viraria a
-  // mesma linha (o upsert e por permalink).
+  // O link do titulo em anuncio patrocinado aponta pro redirecionador de clique
+  // (click1.mercadolivre.com.br/mclics/...), nao pro anuncio. O id MLB aparece na
+  // URL nos dois casos, entao a identidade vem dele e o permalink e reconstruido.
   function lerIdentidade(card) {
     const href = card.querySelector("a.poly-component__title, a[href*='MLB']")?.getAttribute("href") || "";
     const id = (href.match(/MLB-?(\d+)/i) || [])[1];
@@ -47,7 +91,8 @@
   }
 
   // Badges do ML sao sprites SVG: o texto do card nao diz "FULL", quem diz e o
-  // <use href="#poly_full"> e o aria-label do svg.
+  // <use href="#poly_full"> e o aria-label do svg. Pelo texto eram 1 em 60; pelo
+  // icone, 37 - o mesmo numero que o payload de telemetria reporta.
   function temIcone(card, spriteId, rotulo) {
     if (card.querySelector(`use[href="#${spriteId}"], use[*|href="#${spriteId}"]`)) return true;
     return Array.from(card.querySelectorAll("svg[aria-label]")).some((svg) =>
@@ -56,6 +101,7 @@
   }
 
   function coletar() {
+    const telemetria = lerPayloadDeTelemetria();
     const seletores = ["li.ui-search-layout__item", "div.ui-search-result__wrapper", "[class*='poly-card']"];
     let cards = [];
     for (const seletor of seletores) {
@@ -73,38 +119,39 @@
       vistos.add(identidade.mlItemId);
 
       const bruto = texto(card);
+      const t = telemetria?.get(identidade.mlItemId) || null;
+
       saida.push({
         id: identidade.mlItemId,
         permalink: identidade.permalink,
         title,
-        price: lerPreco(card),
-        // Posicao ORGANICA e o unico proxy de "vende mais" que a pagina oferece
-        // (ver rawText abaixo). Patrocinado nao entra na contagem: ele esta no
-        // topo porque pagou, nao porque vende.
-        position: indice + 1,
-        sponsored: !!card.querySelector(".poly-component__ads-promotions"),
-        // Selo do proprio ML; raro (2 em 60 na verificacao) mas e o sinal de
-        // venda mais forte disponivel na busca.
-        bestSeller: /MAIS\s+VENDIDO/i.test(bruto),
-        // FULL e ICONE, nao texto. Procurar "full" no textContent achava 1 card
-        // em 60; pelo svg sao 37. O identificador do sprite (#poly_full) e o
-        // aria-label sao redundantes de proposito - se o ML trocar um, o outro
-        // segura.
-        fullShipping: temIcone(card, "poly_full", /enviado pelo full/i),
+        // Preco do payload e autoritativo; o DOM e a rede de seguranca.
+        price: typeof t?.price === "number" && t.price > 0 ? t.price : lerPrecoDoDom(card),
+        priceBase: typeof t?.price_base === "number" ? t.price_base : null,
+        discountPct: typeof t?.discount_pct === "number" ? t.discount_pct : null,
+        position: typeof t?.position === "number" ? t.position + 1 : indice + 1,
+        // "PAD" e o rotulo do proprio ML pra anuncio patrocinado - mais confiavel
+        // que deduzir pelo bloco de promocao no DOM.
+        sponsored: t ? t.type === "PAD" : !!card.querySelector(".poly-component__ads-promotions"),
+        // VENDAS: numero, nao faixa de texto. O ML arredonda (100, 10000, 100000),
+        // entao continua sendo piso, mas chega como inteiro e sem depender de o
+        // layout imprimir "+10mil vendidos" no card - o que varia por sessao.
+        soldQuantity: typeof t?.sold_quantity === "number" ? t.sold_quantity : null,
+        // LOGISTICA: fulfillment | cross_docking | xd_drop_off | drop_off |
+        // self_service. E o dado que a busca NAO mostra na tela e que a API nega
+        // pra anuncio avulso.
+        logisticType: t?.first_shipping_logistic_type || null,
+        fullShipping: t ? t.first_shipping_logistic_type === "fulfillment" : temIcone(card, "poly_full", /enviado pelo full/i),
+        freeShipping: t ? t.has_free_shipping === true : /frete\s+gr[aá]tis|chegar[aá]\s+gr[aá]tis/i.test(bruto),
         officialStore: temIcone(card, "poly_cockade", /loja oficial/i),
         international: temIcone(card, "poly_cbt_new", /internacional/i) || /internacional/i.test(bruto),
-        freeShipping: /frete\s+gr[aá]tis|chegar[aá]\s+gr[aá]tis/i.test(bruto),
-        // Texto de prazo ("Chegará grátis amanhã"). A busca NAO distingue Flex de
-        // Correios de Agencia - isso so existe no `shipping.logistic_type` da API,
-        // que responde para item de catalogo e 403 para anuncio avulso.
+        bestSeller: /MAIS\s+VENDIDO/i.test(bruto),
         shippingText: texto(card.querySelector(".poly-component__shipping-v2")).slice(0, 120),
         sellerId: null, // a busca mostra o apelido do vendedor, nao o id numerico
-        // NAO EXISTE quantidade vendida na pagina de busca: a verificacao de
-        // 2026-08-20 achou ZERO ocorrencias de "N vendidos" em toda a pagina (so
-        // o selo "MAIS VENDIDO", que e binario). O rawText segue sendo enviado
-        // porque o layout do ML varia por experimento - se em alguma variante o
-        // numero aparecer, o servidor ja sabe extrair.
-        rawText: bruto.slice(0, 2000)
+        rawText: bruto.slice(0, 2000),
+        // Diz de onde veio o dado desta linha - separa "mercado mudou" de "o ML
+        // mudou o payload" quando uma analise divergir da anterior.
+        source: t ? "telemetry" : "dom"
       });
     });
     return saida;

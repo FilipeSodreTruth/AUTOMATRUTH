@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { parseSoldBand, topBySold } from "@/lib/opportunities/sold-band";
 import { MIN_AMOSTRA, priceVerdict } from "@/lib/opportunities/price-verdict";
 import { marketBand, type ComparableRow } from "@/lib/opportunities/market-band";
+import { contarLogistica, logisticaLabel } from "@/lib/opportunities/logistic-labels";
 
 describe("parseSoldBand", () => {
   it("le os formatos que o card do ML publica", () => {
@@ -166,5 +167,55 @@ describe("marketBand: ranking depende do que a pagina publica", () => {
     expect(band.bandSize).toBe(2);
     expect(band.summary?.max).toBe(40);
     expect(band.listings).toHaveLength(3);
+  });
+});
+
+describe("vendas vindas do payload de telemetria do ML", () => {
+  const c = (id: string, price: number, raw: object, position = 1): ComparableRow => ({
+    id, title: `Anuncio ${id}`, price, permalink: `https://ml/${id}`, position,
+    included: null, fullShipping: null, sponsored: false, sellerId: null,
+    rawData: JSON.stringify(raw)
+  });
+
+  it("o numero do payload vence o texto do card", () => {
+    // O card dizia "+100 vendidos" mas a telemetria diz 10000 - o texto e so o
+    // que coube na tela; o payload e o dado.
+    const rows = [
+      c("a", 30, { soldQuantity: 10000, rawText: "+100 vendidos" }),
+      c("b", 90, { soldQuantity: 500, rawText: "+5mil vendidos" })
+    ];
+    const band = marketBand(rows, 1);
+    expect(band.ranking).toBe("vendas");
+    expect(band.listings.find((l) => l.usedInBand)?.id).toBe("a");
+  });
+
+  it("carrega o tipo de logistica pra tela", () => {
+    const band = marketBand([c("a", 30, { soldQuantity: 10, logisticType: "fulfillment" })], 5);
+    expect(band.listings[0].logisticType).toBe("fulfillment");
+  });
+
+  it("soldQuantity zero e um dado, nao ausencia", () => {
+    // Anuncio que nao vendeu nada e informacao util; tratar como null o faria
+    // sumir da faixa e inflar a mediana com os que vendem.
+    const band = marketBand([c("a", 30, { soldQuantity: 0 }), c("b", 40, { soldQuantity: 5 })], 5);
+    expect(band.ranking).toBe("vendas");
+    expect(band.bandSize).toBe(2);
+  });
+});
+
+describe("logisticaLabel", () => {
+  it("traduz os tipos do ML e nao esconde tipo novo", () => {
+    expect(logisticaLabel("fulfillment")).toBe("Full");
+    expect(logisticaLabel("self_service")).toBe("Flex");
+    expect(logisticaLabel("cross_docking")).toBe("Coleta");
+    // Tipo desconhecido volta cru em vez de virar null - sumir com ele esconderia
+    // uma mudanca do ML.
+    expect(logisticaLabel("modalidade_nova")).toBe("modalidade_nova");
+    expect(logisticaLabel(null)).toBeNull();
+  });
+
+  it("conta por tipo para o resumo da rodada", () => {
+    expect(contarLogistica(["fulfillment", "fulfillment", "cross_docking", null]))
+      .toEqual([{ label: "Full", total: 2 }, { label: "Coleta", total: 1 }]);
   });
 });

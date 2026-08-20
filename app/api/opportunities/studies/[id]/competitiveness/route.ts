@@ -11,6 +11,7 @@ import { getCurrentProject } from "@/lib/project-context";
 import { prisma } from "@/lib/prisma";
 import { getSessionUser, isAdmin } from "@/lib/session";
 import { missingDimensionCategories } from "@/lib/opportunities/category-dimensions";
+import { contarLogistica, logisticaLabel } from "@/lib/opportunities/logistic-labels";
 import {
   evaluateCompetitiveness,
   type BlockedReason,
@@ -135,9 +136,17 @@ export async function GET(request: NextRequest, context: { params: Promise<{ id:
         vendedor: l.sellerId,
         full: l.fullShipping,
         vendas: l.sold ? { piso: l.sold.floor, aproximado: l.sold.approximate } : null,
+        logistica: logisticaLabel(l.logisticType),
         naFaixa: l.usedInBand
       })),
-      semFaixaDeVendas: avaliacao.market.withoutSold
+      semFaixaDeVendas: avaliacao.market.withoutSold,
+      patrocinadosIgnorados: avaliacao.market.sponsoredIgnored,
+      rankingPor: avaliacao.market.ranking,
+      // Como o mercado se distribui em logistica - responde "meus concorrentes
+      // estao no Full?" sem abrir anuncio por anuncio.
+      logisticaDoMercado: contarLogistica(
+        avaliacao.market.listings.filter((l) => l.usedInBand).map((l) => l.logisticType)
+      )
     }))
   });
 }

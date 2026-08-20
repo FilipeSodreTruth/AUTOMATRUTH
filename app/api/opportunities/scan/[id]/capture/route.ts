@@ -24,6 +24,7 @@ type CardEntrada = {
   position?: unknown; fullShipping?: unknown; freeShipping?: unknown;
   sellerId?: unknown; rawText?: unknown; sponsored?: unknown; bestSeller?: unknown;
   officialStore?: unknown; international?: unknown; shippingText?: unknown;
+  soldQuantity?: unknown; logisticType?: unknown; priceBase?: unknown; source?: unknown;
 };
 
 function jsonError(error: string, status: number) {
@@ -100,6 +101,14 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
       // migration pra tres booleanos de leitura nao se paga.
       rawData: JSON.stringify({
         rawText: texto(card.rawText, MAX_TEXTO),
+        // Vendas e logistica vem do payload de telemetria que o ML embute na
+        // propria pagina de busca (printed_result). E o mesmo dado que
+        // /sites/MLB/search devolveria - e que responde 403 pra esta aplicacao.
+        soldQuantity: typeof card.soldQuantity === "number" && card.soldQuantity >= 0
+          ? Math.trunc(card.soldQuantity) : null,
+        logisticType: texto(card.logisticType, 40) || null,
+        priceBase: typeof card.priceBase === "number" && card.priceBase > 0 ? card.priceBase : null,
+        source: texto(card.source, 20) || null,
         bestSeller: card.bestSeller === true,
         officialStore: card.officialStore === true,
         international: card.international === true,

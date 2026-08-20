@@ -33,6 +33,8 @@ export type MarketListing = {
   sellerId: string | null;
   fullShipping: boolean | null;
   sold: SoldBand | null;
+  /** fulfillment | cross_docking | xd_drop_off | drop_off | self_service. */
+  logisticType: string | null;
   /** Selo "MAIS VENDIDO" do proprio ML. Raro, mas e o sinal de venda mais forte da busca. */
   bestSeller: boolean;
   /** true quando este anuncio entrou na faixa que gerou a mediana. */
@@ -72,10 +74,23 @@ export function marketBand(
   );
 
   const enriquecidos = validos.map((row) => {
-    const raw = fromJsonString<{ rawText?: unknown; title?: unknown; bestSeller?: unknown }>(row.rawData, {});
+    const raw = fromJsonString<{
+      rawText?: unknown; title?: unknown; bestSeller?: unknown;
+      soldQuantity?: unknown; logisticType?: unknown;
+    }>(row.rawData, {});
+
+    // Vendas: o numero do payload de telemetria do ML vence o texto do card. O ML
+    // arredonda (100, 10.000, 100.000), entao continua sendo PISO - mas chega
+    // como inteiro e nao depende de o layout imprimir "+10mil vendidos", que
+    // varia por sessao.
+    const numerico = typeof raw?.soldQuantity === "number" && raw.soldQuantity >= 0
+      ? { floor: Math.trunc(raw.soldQuantity), approximate: true, source: "telemetria" }
+      : null;
+
     return {
       row,
-      sold: parseSoldBand(String(raw?.rawText ?? raw?.title ?? "")),
+      sold: numerico ?? parseSoldBand(String(raw?.rawText ?? raw?.title ?? "")),
+      logisticType: typeof raw?.logisticType === "string" ? raw.logisticType : null,
       bestSeller: raw?.bestSeller === true,
       position: row.position ?? Number.MAX_SAFE_INTEGER
     };
@@ -110,6 +125,7 @@ export function marketBand(
     sellerId: e.row.sellerId,
     fullShipping: e.row.fullShipping,
     sold: e.sold,
+    logisticType: e.logisticType,
     bestSeller: e.bestSeller,
     usedInBand: naFaixa.has(e.row.id)
   }));

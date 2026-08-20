@@ -21,6 +21,7 @@ type Anuncio = {
   vendedor: string | null;
   full: boolean | null;
   vendas: Vendas | null;
+  logistica: string | null;
   naFaixa: boolean;
 };
 
@@ -40,6 +41,9 @@ type Produto = {
   dimensaoAssumida: { label: string; weightG: number; heightCm: number; widthCm: number; lengthCm: number } | null;
   anuncios: Anuncio[];
   semFaixaDeVendas: number;
+  patrocinadosIgnorados: number;
+  rankingPor: "vendas" | "relevancia";
+  logisticaDoMercado: Array<{ label: string; total: number }>;
 };
 
 type Resposta = {
@@ -214,17 +218,18 @@ export function CompetitivenessPanel({ studyId }: { studyId: string }) {
                                 <p className="mt-1 flex flex-wrap gap-2 text-[11px]" style={{ color: "var(--muted)" }}>
                                   <span className="tabular-nums font-semibold" style={{ color: "var(--ink)" }}>{brl(anuncio.preco)}</span>
                                   <span>{vendasLabel(anuncio.vendas)} vendidos</span>
-                                  {anuncio.full && <span style={{ color: "var(--green-text)" }}>FULL</span>}
+                                  {anuncio.logistica && <span>{anuncio.logistica}</span>}
                                   {anuncio.vendedor && <span>vendedor {anuncio.vendedor}</span>}
                                   {anuncio.naFaixa && <span style={{ color: "var(--ok)" }}>na faixa</span>}
                                 </p>
                               </div>
                             ))}
-                            {produto.semFaixaDeVendas > 0 && (
-                              <p className="text-[11px]" style={{ color: "var(--muted)" }}>
-                                {produto.semFaixaDeVendas} anúncio(s) sem rótulo de vendas ficaram fora da faixa.
-                              </p>
-                            )}
+                            <p className="text-[11px]" style={{ color: "var(--muted)" }}>
+                              Faixa ordenada por {produto.rankingPor === "vendas" ? "quantidade vendida" : "relevância do ML"}
+                              {produto.patrocinadosIgnorados > 0 && ` · ${produto.patrocinadosIgnorados} patrocinado(s) fora da conta`}
+                              {produto.logisticaDoMercado.length > 0 &&
+                                ` · logística: ${produto.logisticaDoMercado.map((l) => `${l.label} ${l.total}`).join(", ")}`}
+                            </p>
                           </div>
                         )}
                       </td>
