@@ -44,6 +44,15 @@ export default async function ProductReviewPage({ params }: { params: Promise<{ 
   });
   if (!product) notFound();
 
+  const barcodeFromPool = product.gtin
+    ? Boolean(
+        await prisma.barcodePoolCode.findFirst({
+          where: { assignedProductReviewId: product.id, status: "assigned" },
+          select: { id: true }
+        })
+      )
+    : false;
+
   const categories = product.projectId
     ? await prisma.productCategory.findMany({
         where: { projectId: product.projectId },
@@ -480,7 +489,7 @@ export default async function ProductReviewPage({ params }: { params: Promise<{ 
         </div>
         <div className="xl:col-start-1 xl:row-start-1 xl:sticky xl:top-6 xl:self-start xl:max-h-[calc(100vh-3rem)] xl:overflow-auto xl:pr-1">
           <CollapsibleSection title="Detalhes técnicos" defaultOpen>
-            <ProductSheetDataPanel product={product} isCliente={isCliente(user)} />
+            <ProductSheetDataPanel product={product} isCliente={isCliente(user)} barcodeFromPool={barcodeFromPool} />
             <ProductVariationsPanel variations={variations} />
             <ScoreSafetyPanel product={product} candidate={selectedCandidate} />
             <StatusTimeline decisions={product.decisions} ai={product.aiGenerations} exports={product.exports} bare />
