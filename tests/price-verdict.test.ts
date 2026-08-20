@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { parseSoldBand, topBySold } from "@/lib/opportunities/sold-band";
 import { MIN_AMOSTRA, priceVerdict } from "@/lib/opportunities/price-verdict";
+import { marketBand, type ComparableRow } from "@/lib/opportunities/market-band";
 
 describe("parseSoldBand", () => {
   it("le os formatos que o card do ML publica", () => {
@@ -83,5 +84,43 @@ describe("priceVerdict", () => {
   it("ignora preco invalido em vez de contaminar a mediana", () => {
     const v = priceVerdict({ targetPrice: 50, competitorPrices: [...MERCADO, 0, -5, NaN] });
     expect(v.sampleSize).toBe(MERCADO.length);
+  });
+});
+
+describe("marketBand", () => {
+  const card = (id: string, price: number | null, vendidos: string, extra: Partial<ComparableRow> = {}): ComparableRow => ({
+    id, title: `Anuncio ${id}`, price, permalink: `https://ml/${id}`, position: 1,
+    included: null, fullShipping: null, sellerId: null,
+    rawData: JSON.stringify({ rawText: `R$ ${price} ${vendidos}` }), ...extra
+  });
+
+  it("monta a faixa so com os mais vendidos e marca quem entrou", () => {
+    const rows = [
+      card("a", 30, "+5mil vendidos"),
+      card("b", 60, "+1mil vendidos"),
+      card("c", 900, "+10 vendidos"), // vende pouco: fica fora da faixa
+    ];
+    const band = marketBand(rows, 2);
+    expect(band.bandSize).toBe(2);
+    expect(band.listings.filter((l) => l.usedInBand).map((l) => l.id)).toEqual(["a", "b"]);
+    // O anuncio de R$900 nao contamina a mediana...
+    expect(band.summary?.median).toBe(45);
+    // ...mas continua visivel na tela, so que fora da faixa.
+    expect(band.listings).toHaveLength(3);
+  });
+
+  it("respeita a exclusao feita na revisao humana", () => {
+    const rows = [card("a", 30, "+5mil vendidos", { included: false }), card("b", 60, "+1mil vendidos")];
+    const band = marketBand(rows, 5);
+    expect(band.listings.map((l) => l.id)).toEqual(["b"]);
+  });
+
+  it("conta quantos anuncios nao tinham faixa de vendas legivel", () => {
+    const rows = [card("a", 30, "+5mil vendidos"), card("b", 60, "sem rotulo")];
+    expect(marketBand(rows, 5).withoutSold).toBe(1);
+  });
+
+  it("sem comparavel valido devolve faixa vazia, nao erro", () => {
+    expect(marketBand([card("a", null, "+5mil vendidos")], 5).summary).toBeNull();
   });
 });
