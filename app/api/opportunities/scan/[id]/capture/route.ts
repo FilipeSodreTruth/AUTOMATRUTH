@@ -23,6 +23,7 @@ type CardEntrada = {
   id?: unknown; permalink?: unknown; title?: unknown; price?: unknown;
   position?: unknown; fullShipping?: unknown; freeShipping?: unknown;
   sellerId?: unknown; rawText?: unknown; sponsored?: unknown; bestSeller?: unknown;
+  officialStore?: unknown; international?: unknown; shippingText?: unknown;
 };
 
 function jsonError(error: string, status: number) {
@@ -94,9 +95,15 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
       capturedAt: capturadoEm,
       // rawText carrega o "+5mil vendidos"; parserVersion diz com que leitor veio,
       // pra distinguir "mercado mudou" de "seletor mudou" numa divergencia futura.
+      // Sinais sem coluna propria no schema vao no rawData. Full/frete/patrocinado
+      // tem coluna; loja oficial, internacional e o texto de prazo nao - e criar
+      // migration pra tres booleanos de leitura nao se paga.
       rawData: JSON.stringify({
         rawText: texto(card.rawText, MAX_TEXTO),
         bestSeller: card.bestSeller === true,
+        officialStore: card.officialStore === true,
+        international: card.international === true,
+        shippingText: texto(card.shippingText, 120),
         parserVersion: SCAN_PARSER_VERSION,
         sourceUrl
       })

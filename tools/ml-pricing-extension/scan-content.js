@@ -12,7 +12,7 @@
   "use strict";
 
   // Sobe junto com SCAN_PARSER_VERSION no servidor quando os seletores mudarem.
-  const PARSER_VERSION = 2;
+  const PARSER_VERSION = 3;
 
   if (!/(^|\.)mercadolivre\.com\.br$/i.test(location.hostname)) return;
 
@@ -46,6 +46,15 @@
     return { mlItemId: `MLB${id}`, permalink: `https://produto.mercadolivre.com.br/MLB-${id}` };
   }
 
+  // Badges do ML sao sprites SVG: o texto do card nao diz "FULL", quem diz e o
+  // <use href="#poly_full"> e o aria-label do svg.
+  function temIcone(card, spriteId, rotulo) {
+    if (card.querySelector(`use[href="#${spriteId}"], use[*|href="#${spriteId}"]`)) return true;
+    return Array.from(card.querySelectorAll("svg[aria-label]")).some((svg) =>
+      rotulo.test(svg.getAttribute("aria-label") || "")
+    );
+  }
+
   function coletar() {
     const seletores = ["li.ui-search-layout__item", "div.ui-search-result__wrapper", "[class*='poly-card']"];
     let cards = [];
@@ -77,8 +86,18 @@
         // Selo do proprio ML; raro (2 em 60 na verificacao) mas e o sinal de
         // venda mais forte disponivel na busca.
         bestSeller: /MAIS\s+VENDIDO/i.test(bruto),
-        fullShipping: /enviado\s+pelo\s+full|\bfull\b/i.test(bruto),
-        freeShipping: /frete\s+gr[aá]tis/i.test(bruto),
+        // FULL e ICONE, nao texto. Procurar "full" no textContent achava 1 card
+        // em 60; pelo svg sao 37. O identificador do sprite (#poly_full) e o
+        // aria-label sao redundantes de proposito - se o ML trocar um, o outro
+        // segura.
+        fullShipping: temIcone(card, "poly_full", /enviado pelo full/i),
+        officialStore: temIcone(card, "poly_cockade", /loja oficial/i),
+        international: temIcone(card, "poly_cbt_new", /internacional/i) || /internacional/i.test(bruto),
+        freeShipping: /frete\s+gr[aá]tis|chegar[aá]\s+gr[aá]tis/i.test(bruto),
+        // Texto de prazo ("Chegará grátis amanhã"). A busca NAO distingue Flex de
+        // Correios de Agencia - isso so existe no `shipping.logistic_type` da API,
+        // que responde para item de catalogo e 403 para anuncio avulso.
+        shippingText: texto(card.querySelector(".poly-component__shipping-v2")).slice(0, 120),
         sellerId: null, // a busca mostra o apelido do vendedor, nao o id numerico
         // NAO EXISTE quantidade vendida na pagina de busca: a verificacao de
         // 2026-08-20 achou ZERO ocorrencias de "N vendidos" em toda a pagina (so
