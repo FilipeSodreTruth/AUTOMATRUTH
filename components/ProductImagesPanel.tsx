@@ -116,7 +116,7 @@ export function ProductImagesPanel({
   // Usa `images` (nao `visible`) porque um slot de referencia rejeitado ainda esta
   // pendente de regeracao pro worker (ver lib/text-image-eligibility.ts pendingReferenceSlots)
   // mas ja foi removido de `visible` pelo filtro de status !== "rejected".
-  const refGenerating = images.some(
+  const refGenerating = CATEGORY_REFERENCE_PHOTOS_ENABLED && images.some(
     (image) =>
       REFERENCE_SLOTS.some((s) => s.key === image.slot) &&
       (image.status === "generating" || image.status === "rejected")

@@ -1,5 +1,6 @@
 // Baixa a MESMA foto de referencia de dois jeitos: fetch simples vs os headers
 // do worker (accept: avif/webp). Se o conteudo mudar, achamos o culpado.
+import "./_prod-env";
 import { prisma } from "../lib/prisma";
 import { fromJsonString } from "../lib/json";
 

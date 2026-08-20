@@ -4,6 +4,7 @@
 // - fotos viram pending_review (NAO rejected - rejeitada regeraria e custaria)
 // Dry-run por padrao; --apply executa.
 // Uso: $env:DATABASE_URL="..."; npx tsx scripts/reset-projeto-export.ts --project "Linda Casa" [--apply]
+import "./_prod-env";
 import { prisma } from "../lib/prisma";
 
 const apply = process.argv.includes("--apply");

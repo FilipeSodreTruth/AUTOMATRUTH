@@ -12,6 +12,7 @@
 // Custo: se a chave estiver OK, gera 1 imagem barata (~1 centavo). Se estiver
 // bloqueada (hard limit), a chamada falha e nao custa nada.
 
+import "./_prod-env";
 function arg(name: string, def?: string): string | undefined {
   const i = process.argv.indexOf(`--${name}`);
   return i >= 0 && process.argv[i + 1] ? process.argv[i + 1] : def;

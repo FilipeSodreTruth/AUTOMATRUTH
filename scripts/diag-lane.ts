@@ -1,5 +1,6 @@
 // READ-ONLY: por que uma lane processa N produtos com $0? Reproduz as checagens
 // do processProduct para cada elegivel do time e classifica o motivo do skip.
+import "./_prod-env";
 import { prisma } from "../lib/prisma";
 import { fromJsonString } from "../lib/json";
 import { pendingWorkerSlots } from "../lib/text-image-eligibility";

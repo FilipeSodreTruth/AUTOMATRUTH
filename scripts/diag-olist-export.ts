@@ -1,4 +1,5 @@
 // Diagnostico TEMPORARIO (read-only): ultimos erros de export/chamada Olist no WebhookLog.
+import "./_prod-env";
 import { prisma } from "../lib/prisma";
 
 async function main() {

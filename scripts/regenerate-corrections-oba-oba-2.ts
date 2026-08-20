@@ -138,7 +138,7 @@ async function processItem(item: Item) {
     return;
   }
   const title = ai.titleSeo;
-  const desc = stripHtml(ai.descriptionHtml).slice(0, 800);
+  const desc = stripHtml(ai.descriptionHtml).slice(0, 4000); // espelha text-image-worker.ts (ver comentario la)
 
   console.log(`\n[${stamp()}] ${item.sku} - ${product.originalName}`);
   console.log(`  referencia: ${refPath}`);

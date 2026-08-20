@@ -1,5 +1,250 @@
 # Handoff - Central de Curadoria e Precificacao Mercado Livre (AutomaTruth)
 
+## Sessao 2026-08-20 (angulo/pose das fotos: pose de repouso, rotulo por foto, card barrado)
+
+Auditoria dos 4 slots de `10534` e `10534AZUL` (projeto Real Print, `cmt1fm0mj00ao3cym...`)
+depois da mudanca de angulos. Quatro defeitos reais nas imagens geradas em 2026-08-20:
+mouse **em pe equilibrado no bico** sobre a mesa (card 2 do pai), **base do produto
+inventada** com sensor, chave ON/OFF e tampa de pilha que nenhuma referencia mostra
+(card 3 do AZUL), e mao em angulo errado nas duas ambientadas.
+
+Causa dos dois primeiros, que sao os graves:
+
+1. **Pose vs angulo.** O `FIDELITY` ja proibia copiar o angulo da referencia
+   (`scripts/image-prompt.mjs:50`), mas a regra vira contradicao quando a foto entregue
+   JA E o angulo pedido - o modelo recebeu a lateral + "mostre a lateral" e copiou tudo,
+   inclusive a pose de estudio (produto flutuando girado 90 graus). Nao existia nenhuma
+   regra sobre apoio/gravidade. Linha 50 reformulada (fidelidade de produto, nao de
+   enquadramento) + regra nova de POSICAO NATURAL DE REPOUSO.
+2. **`imagens_sem_angulo_real` mentiu.** O diretor devolveu `[]` nos DOIS produtos,
+   afirmando cobertura de frente/lateral/verso/topo - nenhum dos dois conjuntos tem foto
+   da base. Julgamento agregado o modelo erra; observacao por item ele acerta. O brief
+   agora traz `fotos: [{n, angulo, tipo}]` e `deriveSemAngulo()`
+   (`lib/image-art-direction.ts`) DERIVA a lista em codigo, em **uniao** com o que o
+   modelo declarou - errar pra mais custa variedade, errar pra menos desenha face que
+   ninguem fotografou. A rede antiga (`reusaReferenciaDeSlotAnterior`) nao pegava: ela
+   detecta "dois slots na mesma foto", e aqui os 4 slots tinham fotos distintas.
+
+Junto, tres correcoes menores:
+
+- **Card de infografico barrado como referencia** (`eligibleReferenceUrls`,
+  `lib/candidate-media.ts`). `candidateImageUrls` devolvia TODAS as `pictures` do anuncio
+  sem filtro; anuncio do ML mistura arte do vendedor com foto limpa. A API de imagem nao
+  le a referencia pra se informar, ela redesenha - card como referencia unica sai card
+  reproduzido, com texto e logo do concorrente. Nao aconteceu nesses dois produtos (as 5
+  fotos do M170 sao limpas), e o filtro nunca devolve lista vazia.
+- **Cap do diretor 5 -> 8 fotos** (`image-art-direction.ts`). O corte e na ordem do
+  anuncio: com 5, anuncio que poe a foto de topo na posicao 7 nunca mostrava aquele
+  angulo. Continua devolvendo 4 mapeamentos (um por slot).
+- **Robo: slot 4 passa a receber 1 foto, a mapeada.** Ele baixava as 3 primeiras na ordem
+  crua e ignorava `referencia_por_imagem` - no AZUL o diretor apontou a foto 4 e o robo
+  so tinha 1-3, entao a ambientada gerou sem a referencia dela. O slot 1 mantem ate
+  `CODEX_REFS`. Como o robo e `.mjs` no PC do operador e nao importa TS, quem resolve a
+  ordem/filtro e o servidor: `/api/images/art-direction` passa a devolver `refsPorSlot`.
+- **Auditoria**: `ProductImage.refImageUrl` do robo gravava sempre a capa. Agora grava a
+  foto que aquele slot usou de fato. Achado na revisao do PR (commit `0998842`): a
+  primeira versao ainda mentia quando um download falhava - `baixarLista` devolvia so os
+  paths e as urls vinham de `allUrls.slice()`, entao `paths[0]` e `urls[0]` podiam apontar
+  pra fotos diferentes. Agora a lista de urls que baixaram sai junto dos paths.
+
+**Brief e cacheado**: produto que ja tem `imageArtDirection` continua com o brief antigo
+(sem `fotos`) e cai no caminho de compatibilidade - `deriveSemAngulo` devolve o que o
+modelo tinha mandado e `eligibleReferenceUrls` nao filtra nada. Pra valer nos produtos ja
+processados, regerar com `?force=1`.
+
+### A regra de pose so funcionou na POSICAO certa (PR #9, commit `d4aa51a`)
+
+Primeira tentativa: regra de posicao de repouso so no bloco `FIDELITY`. **Nao resolveu** -
+o mouse saiu em pe de novo e, na segunda regeracao, o modelo ate inventou um PEDESTAL
+embaixo dele pra justificar a pose. Motivo e de POSICAO, nao de texto: na montagem do
+prompt o `objective` (que carrega a linha de layout do brief, "produto em angulo lateral
+(foto 2)") entra ANTES do `FIDELITY` (`image-prompt.mjs`, ~426 vs ~431). A instrucao
+especifica e proxima venceu a generica e distante.
+
+Resolveu movendo a MESMA regra pra dentro do `objective`, colada na linha de angulo
+(`POSE_APOIADA`). Texto praticamente igual, posicao diferente. **Confirmado em producao**:
+card 2 do `10534` regerado as 16:05 saiu com o mouse deitado, apoiado na mesa, perfil
+correto, sem pedestal - e paleta/copy/layout intactos.
+
+Isso refina a regra que ja estava no `HANDOFF` de 2026-08-19 ("proibicao no prompt perde
+pro brief"). O correto e: regra **mecanica e verificavel** (filtrar rotulo, escolher foto,
+decidir se um angulo existe) -> codigo, igual `clampTitleSeo`. Regra **perceptual** que so
+o modelo julga (pose, enquadramento, atmosfera) -> prompt funciona, desde que fique
+IMEDIATAMENTE ao lado da instrucao que ela corrige, nunca num bloco compartilhado longe.
+
+### Correcao: o modelo que roda em producao NAO e o default do codigo
+
+`lib/image-roles.ts` tem `text: gpt-image-1.5` como default, mas o `PaidImageLog` mostra
+que os cards 2/3 rodam **`gpt-image-2`/medium** - producao sobrescreve com
+`OPENAI_IMAGE_MODEL_TEXT`. **Sempre conferir o ledger antes de estimar custo pelo default
+do codigo.** Consequencia: nao existe upgrade facil de modelo, `gpt-image-2` ja e o topo
+de `lib/image-cost.ts`, e o gerador nao passa pelo OpenRouter (bate direto em
+`api.openai.com/v1`, endpoint `/images/edits`; OpenRouter so atende o texto).
+
+Vale registrar por que e `/images/edits` e nao `/images/generations`: anuncio precisa do
+produto REAL. Geracao pura desenharia um produto plausivel. O efeito colateral e que a
+ancoragem na foto de entrada - a mesma que garante o logo certo - e a que faz o modelo
+copiar a pose errada. E um botao so. Por isso, quando a pose sai errada, a alavanca e
+QUAL FOTO mandamos, nao o prompt nem o modelo.
+
+### Custo medido (nao estimado)
+
+Base real do `PaidImageLog`, 30 dias / 2758 produtos / 5637 chamadas: **$0.1328 por
+produto** (2 cards pagos de $0.065 + 2% de retrabalho por rejeicao). Retrabalho medido:
+1.02 chamada por card.
+
+Efeito destas mudancas, medido no MESMO produto e slot (`10534` / `2-especificacoes`):
+
+| | tokens de input | custo no ledger |
+|---|---|---|
+| 14:30, prompt antigo | 3266 | $0.065 |
+| 16:05, prompt novo   | 3524 | $0.065 |
+
++258 tokens (+7.9%), ~$0.002/card na cobranca real (~$8/M, a taxa que o proprio
+`image-cost.ts` usa). **Isso NAO aparece no painel de custos**: `estimateImageUsd` e
+formula fixa (output por qualidade + $0.012 da referencia) e nunca contou prompt - antes
+tambem nao contava, a divergencia so cresceu um pouco.
+
+Para 100 produtos, cambio 5.5 (o hardcoded de `usdToBrl`):
+
+| | USD | BRL |
+|---|---|---|
+| Antes | $13.28 | R$ 73,04 |
+| Depois | $13.69 | R$ 75,30 |
+| Diferenca | $0.41 | **+R$ 2,26** |
+
+Contraste com a alternativa descartada de mandar 3 fotos de referencia por card
+($0.053 + 3 x $0.012 = $0.089/card): daria **R$ 99,88 por 100 produtos**. Manter 1 foto
+economizou ~R$ 25 por 100, contra os R$ 2,26 que o prompt custou.
+
+Ressalvas: cambio 5.5 e premissa do codigo, nao cotacao. E **projeto de CLIENTE custa o
+dobro** - quando `owner.clientAccountId` esta preenchido, o worker gera os 4 slots
+(`isClient`, `text-image-worker.ts:172`) em vez de 2, tambem em `gpt-image-2`: $0.26/produto,
+R$ 143 por 100. Os R$ 75 valem para projeto interno, onde o robo Codex faz 1/4 de graca.
+
+Os `+258` tokens sao maiores que a regra em si porque ela entrou DUAS vezes (`objective` e
+`FIDELITY`). Como os dois commits subiram no mesmo PR, nao da pra saber qual venceu -
+remover a copia do `FIDELITY` recuperaria ~metade, mas e apostar as cegas por $0.001/card.
+Deixado como esta de proposito.
+
+### O que ainda NAO foi exercitado
+
+A geracao que confirmou a pose usou o brief ANTIGO. O rotulo por foto, o `deriveSemAngulo`
+e o filtro de card nunca rodaram em producao - so entram com `?force=1`. O teste que falta
+e o **card 3 do `10534AZUL`** (base inventada com sensor e tampa de pilha): aquele defeito
+a regra de pose nao toca, depende da derivacao em codigo.
+
+Verificacao: `npx tsc --noEmit` limpo, `npx vitest run` 184 arquivos / 2007 testes
+passando (novo: `tests/rotulo-fotos-referencia.test.ts`, 9 casos; mais um caso de
+posicionamento em `tests/image-prompt-angulo-sem-referencia.test.mjs`). `npm run lint` nao
+roda nesta maquina - abre o wizard de configuracao do ESLint do Next.
+
+## Sessao 2026-08-19 (standby: imagens extras por referencia, slots 5/6)
+
+O Filipe reportou que a funcionalidade de fotos 5/6 de referencia, que ele tinha pedido
+pra tirar, continuava aparecendo em produto do projeto do Adelso Costa. Causa: a remocao
+nunca chegou em producao. O standby foi feito no commit `be509ae`, que vive so na branch
+`worktree-categorias-fotos-referencia` (PR #4, ainda OPEN e nem pushado - 17 commits a
+frente do origin). A `main` - que e o que o EasyPanel roda - nunca viu o desligamento, e
+por isso o bloco aparece em TODO produto, nao so nos do Adelso.
+
+Kill switch minimo direto sobre a `main`, sem apagar codigo (`lib/feature-flags.ts`,
+`CATEGORY_REFERENCE_PHOTOS_ENABLED = false`, mesmo nome/arquivo do PR #4 pra nao brigar
+num merge futuro):
+
+- `components/ProductImagesPanel.tsx`: o bloco "Imagens extras por referencia" some da
+  aba de Imagens. `refGenerating` tambem passa a ser `false` com a flag desligada - sem
+  isso, produto com slot 5/6 preso em `generating` nunca ficaria "completo" e o poll de
+  30s rodaria pra sempre.
+- `lib/text-image-eligibility.ts`: `pendingReferenceSlots()` devolve `[]`. E o ponto
+  UNICO por onde `scripts/text-image-worker.ts` descobre trabalho de slot 5/6 - zerando
+  ali, nenhuma referencia antiga presa em `generating`/`rejected` volta a gastar credito
+  da chave paga.
+- `app/api/products/[id]/style-reference-images/route.ts`: `POST` responde 404 antes de
+  qualquer coisa. Sem isso, um POST direto criaria linha em `generating` que o worker
+  nunca pega -> "Gerando..." pra sempre. `DELETE` continua liberado, pra limpar
+  referencia antiga que sobrou.
+
+Dados existentes ficam intactos: imagem 5/6 ja gerada segue no Storage e no banco, so nao
+tem mais UI. Religar = trocar a flag pra `true`.
+
+Testes: os 3 arquivos que cobriam a logica real ganharam
+`vi.mock("@/lib/feature-flags", ...)` ligando a flag (preserva a cobertura); novo
+`tests/text-image-eligibility-feature-flag.test.ts` cobre o caminho desligado.
+`npx tsc --noEmit` limpo.
+
+
+## Sessao 2026-08-19 (fix: cards 2/3 genericos - conteudo, layout, angulo e rodape)
+
+Diagnostico partiu de uma queixa concreta do Filipe: os cards 2/3 saiam "com aquele
+mesmo estilo, parece ctrl-C ctrl-V, sem nada pensante por tras". Quatro causas
+independentes, todas medidas antes de mexer:
+
+**1. `desc` cortada em 800 chars** (`scripts/text-image-worker.ts`). A descricao tem 4
+secoes (geral / Ficha Tecnica / Conteudo da Embalagem / Modo de Uso) e o corte caia no
+MEIO da ficha. Medido numa descricao real de 1408 chars: 43% perdido, levando a ficha
+inteira. Como `buildArtDirectionPrompt` declara a descricao "unica fonte de dados reais"
+e proibe inventar spec, os cards sobravam so com a prosa de marketing e generalizavam
+("Design Militar", "Navegacao Fluida"). Subiu pra 4000 (+$0.00008/produto). Efeito
+imediato: os cards passaram a trazer 466x466, 300 mAh, 2ATM, Android/iOS e Peso 45g.
+Os 2 scripts one-off que copiaram o 800 foram junto.
+
+**2. Layout fixo no codigo.** A composicao era string literal igual pra TODO produto do
+sistema. Virou decisao do diretor de arte (`img2_specs.layout` / `img3_avaliacoes.layout`),
+com o molde antigo como `defaultLayout` de fallback. **Nao bastou adicionar o campo**: o
+layout decidido era 1 linha disputando com ~25 de posicao hardcoded, vindas de 3 fontes
+(`defaultLayout`, `COPY_HINT_*` e o modelo JSON de `modelos-json.md`) - e perdia, por
+elas virem depois e serem mais especificas. Uma linha de "PRECEDENCIA" no `BRAND_STYLE`
+NAO resolveu. So funcionou partindo `COPY_HINT_*` em `COPY_LAYOUT_*` (so entra sem
+layout decidido) + `COPY_RULES_*` (sempre), e omitindo o bloco de modelo JSON quando ha
+layout. Prompt do slot 3: 115 -> 68 linhas, com UMA instrucao de posicao.
+
+**3. Angulo inventado.** `FIDELITY` mandava literalmente "mesmo que so exista UMA foto de
+referencia, NAO copie o angulo exato dela" - ou seja, extrapolar lado/verso/topo nunca
+vistos (caso observado: verso de smartwatch fabricado, texto ilegivel, sensores
+inventados). A API recebe 1 foto so (`fetchFirstReference`). Agora o diretor informa qual
+foto cobre qual slot (`referencia_por_imagem`) e quais slots nao tem angulo real
+(`imagens_sem_angulo_real`); `orderReferencesForSlot` (lib/candidate-media) poe a foto
+certa na frente. O diretor marcou de menos num caso real, entao ha rede de seguranca por
+codigo: slot que reusa a foto de um slot anterior e marcado automaticamente
+(`reusaReferenciaDeSlotAnterior`).
+
+**4. Rodape inventado.** `img3_avaliacoes.beneficios_rodape` pedia "4 rotulos" (cota
+fixa, diferente do "ate 4" da img2). A img2 gastava as specs reais e a img3 completava
+inventando: saiu "Envio Imediato | Produto Original | Garantia de Qualidade | Kit
+Completo", os QUATRO ausentes da descricao. Adicionar ao `FORBIDDEN_COPY` **nao
+resolveu** - mesma licao do layout, a instrucao especifica do brief vence a proibicao
+generica. Virou filtro de codigo (`filtrarRodape`), que funciona ate com brief antigo em
+cache; sem rotulo real o prompt diz explicitamente pra NAO ter faixa.
+
+**Bug encontrado no caminho:** o brief novo nao cabia em `max_tokens: 2000` -> JSON
+truncado -> parse falha -> `generateArtDirection` lanca -> catch degrada pro modo antigo
+(sem paleta/copy/layout) SEM erro visivel. Ou seja: a falha aparecia como "imagem
+generica", nao como erro. Subiu pra 4000 e o aviso no log virou explicito.
+
+**Licao transversal (2x no mesmo dia):** no prompt de imagem, instrucao especifica vence
+proibicao generica. Regra mecanica e verificavel tem que ser codigo, nao texto de prompt
+- mesmo motivo do `clampTitleSeo` em `lib/ai-copy.ts`.
+
+**Validacao:** 1 produto real (smartwatch, projeto de teste), 5 geracoes pagas
+(~$0.45). Confirmados nas imagens: ficha tecnica nos cards, layout da img3 invertido
+conforme o brief, angulo frontal sem verso fabricado, rodape inventado ausente. NAO
+validado: multiplas fotos de angulos diferentes (so teste unitario), variedade de layout
+na img2 (o diretor escolheu o arranjo classico por conta propria - a instrucao
+anti-inercia e nova e exige brief novo), outras categorias de produto.
+
+**Custo:** +$0.00085/produto (~R$0,005). Nenhuma imagem a mais, nenhuma chamada de IA
+nova - tudo entrou na chamada de direcao de arte que ja existia. O prompt enviado a API
+de imagem inclusive encolheu ~25% quando ha layout decidido.
+
+**Extra:** `scripts/diag-comparar-codex-vs-api.ts` (read-only no banco) gera os cards 2/3
+de um produto pelo Codex local com o MESMO prompt do worker pago, pra comparar qualidade.
+Primeira comparacao: qualidade equivalente, R$0 vs $0.13/produto, 92s vs 27s por imagem,
+~55k tokens de assinatura por imagem. Desvios do Codex: estrelas na cor de destaque em
+vez de douradas, selo "Compra verificada" azul em vez de verde.
+
+Suite: 181 arquivos, 1988 testes, todos passando. `tsc --noEmit` limpo.
+
 ## Sessao 2026-08-18 (feat: categoria na aba de Produtos - follow-up da PR #4)
 
 Follow-up no mesmo branch (`worktree-categorias-fotos-referencia`), motivado por teste

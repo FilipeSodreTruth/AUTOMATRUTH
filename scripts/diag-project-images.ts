@@ -6,6 +6,7 @@
 //   $env:DATABASE_URL="...(do EasyPanel)..."
 //   npx tsx scripts/diag-project-images.ts --project "Eli Limpa"
 
+import "./_prod-env";
 import { prisma } from "../lib/prisma";
 
 function arg(name: string): string | undefined {

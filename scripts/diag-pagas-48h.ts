@@ -1,3 +1,4 @@
+import "./_prod-env";
 import { prisma } from "../lib/prisma";
 async function main() {
   const desde = new Date(Date.now() - 48 * 3600 * 1000);

@@ -1,11 +1,22 @@
 import { NextRequest, NextResponse } from "next/server";
 import { verifyToken } from "@/lib/auth-token";
-import { resolveAiReferenceUrls } from "@/lib/candidate-media";
-import { generateArtDirection } from "@/lib/image-art-direction";
+import { resolveAiReferenceUrls, orderReferencesForSlot } from "@/lib/candidate-media";
+import { ArtDirection, generateArtDirection } from "@/lib/image-art-direction";
 import { fromJsonString } from "@/lib/json";
 import { prisma } from "@/lib/prisma";
 
 export const dynamic = "force-dynamic";
+
+// Os 4 slots, na mesma ordem do robo (scripts/codex-image-lib.mjs: IMAGE_SET).
+const SLOTS = ["1-fundo-branco", "2-especificacoes", "3-avaliacoes", "4-ambientada"];
+
+// Referencias JA ordenadas/filtradas por slot, resolvidas no servidor. O robo roda
+// no PC do operador em .mjs puro e nao consegue importar lib/candidate-media.ts -
+// devolver pronto aqui evita duplicar a regra de card/ordem nos dois lados (o worker
+// pago chama orderReferencesForSlot direto).
+function refsPorSlot(photoUrls: string[], artDirection: ArtDirection) {
+  return Object.fromEntries(SLOTS.map((slot) => [slot, orderReferencesForSlot(photoUrls, artDirection, slot)]));
+}
 
 function stripHtml(html: string | null | undefined) {
   return String(html || "")
@@ -49,15 +60,6 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ ok: false, error: "Produto nao encontrado neste projeto." }, { status: 404 });
   }
 
-  // Cache: ja temos a direcao de arte e nao foi pedido force -> devolve a salva.
-  if (product.imageArtDirection && !force) {
-    return NextResponse.json({
-      ok: true,
-      cached: true,
-      artDirection: fromJsonString(product.imageArtDirection, {}),
-    });
-  }
-
   // Reune as fontes do produto, igual ao /pending (anuncio vinculado ou foto manual).
   const latestDecision = product.decisions[0];
   const linked = latestDecision?.candidateId
@@ -74,9 +76,23 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ ok: false, error: "Produto sem foto de referencia." }, { status: 422 });
   }
 
+  // Cache: ja temos a direcao de arte e nao foi pedido force -> devolve a salva.
+  if (product.imageArtDirection && !force) {
+    const artDirection = fromJsonString<ArtDirection>(product.imageArtDirection, {});
+    return NextResponse.json({
+      ok: true,
+      cached: true,
+      artDirection,
+      refsPorSlot: refsPorSlot(photoUrls, artDirection),
+    });
+  }
+
   const ai = product.aiGenerations[0];
   const title = (ai?.titleSeo || product.originalName || "Produto").trim();
-  const desc = (stripHtml(ai?.descriptionHtml) || [product.brand, product.sku].filter(Boolean).join(" ")).slice(0, 1500);
+  // 4000 (era 1500): espelha text-image-worker.ts e /api/images/pending. Em 1500 a
+  // secao Modo de Uso ficava fora em qualquer descricao um pouco maior que a media,
+  // e e dela que sai img4_ambiente.uso.
+  const desc = (stripHtml(ai?.descriptionHtml) || [product.brand, product.sku].filter(Boolean).join(" ")).slice(0, 4000);
 
   try {
     const { artDirection, raw } = await generateArtDirection({ title, desc, photoUrls });
@@ -84,7 +100,13 @@ export async function POST(request: NextRequest) {
       where: { id: productId },
       data: { imageArtDirection: JSON.stringify(artDirection), imageArtDirectionAt: new Date() },
     });
-    return NextResponse.json({ ok: true, cached: false, artDirection, rawSize: raw.length });
+    return NextResponse.json({
+      ok: true,
+      cached: false,
+      artDirection,
+      refsPorSlot: refsPorSlot(photoUrls, artDirection),
+      rawSize: raw.length,
+    });
   } catch (error: any) {
     // O robo faz fallback (gera sem brief) se a direcao de arte falhar.
     return NextResponse.json({ ok: false, error: String(error?.message || error) }, { status: 502 });

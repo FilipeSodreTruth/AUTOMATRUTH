@@ -1,4 +1,5 @@
 // READ-ONLY: estado slot a slot de um projeto - quem espera o quê.
+import "./_prod-env";
 import { prisma } from "../lib/prisma";
 import { fromJsonString } from "../lib/json";
 

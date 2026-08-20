@@ -1,6 +1,7 @@
 // A/B READ-ONLY definitivo: compara o que CADA conta Bling gravou para exports
 // recentes feitos pelo MESMO app. Acha os exports das ultimas horas em todos os
 // projetos, e para cada um le o produto na API do Bling da respectiva conta.
+import "./_prod-env";
 import { prisma } from "../lib/prisma";
 import { blingFetch } from "../lib/bling-client";
 

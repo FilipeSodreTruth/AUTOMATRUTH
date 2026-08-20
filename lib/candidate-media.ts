@@ -90,3 +90,47 @@ export function resolveAiReferenceUrls(opts: {
   if (linkedPhotos.length) return linkedPhotos;
   return [opts.manualPhotoUrl].filter((url): url is string => Boolean(url && url.trim()));
 }
+
+// A API de imagem recebe UMA foto so (lib/openai-image.ts: fetchFirstReference usa
+// a primeira que baixar). Como cada slot pede um angulo diferente (2 = lateral,
+// 3 = verso, 4 = de cima), mandar sempre a primeira faz o modelo INVENTAR o angulo
+// que ele nao viu. O diretor de arte informa, por imagem, qual foto mostra o angulo
+// certo (artDirection.referencia_por_imagem, 1-based); aqui essa foto vai pra frente
+// da lista. O resto continua atras como fallback de download - nunca descarta URL.
+// Fotos que podem virar REFERENCIA DE GERACAO, pelo rotulo do diretor de arte
+// (artDirection.fotos[].tipo). Anuncio do ML mistura card de infografico e foto da
+// caixa junto das fotos limpas do produto - e a API de imagem nao "le" a referencia
+// pra se informar, ela REDESENHA em cima. Card como referencia unica sai um card
+// reproduzido, com o texto e os logos do vendedor concorrente. Se o filtro esvaziar
+// (rotulo errado, anuncio so de card, brief antigo sem o campo) devolve a lista
+// inteira: ficar SEM referencia e pior que referencia ruim.
+export function eligibleReferenceUrls(urls: string[], artDirection: unknown): string[] {
+  const fotos = (artDirection as { fotos?: Array<{ n?: unknown; tipo?: unknown }> } | null)?.fotos;
+  if (!Array.isArray(fotos) || !fotos.length) return urls;
+
+  const barradas = new Set(
+    fotos
+      .filter((f) => f && f.tipo && String(f.tipo).trim().toLowerCase() !== "produto")
+      .map((f) => Number(f.n))
+      .filter((n) => Number.isInteger(n))
+  );
+  if (!barradas.size) return urls;
+
+  const filtradas = urls.filter((_, i) => !barradas.has(i + 1));
+  return filtradas.length ? filtradas : urls;
+}
+
+export function orderReferencesForSlot(urls: string[], artDirection: unknown, slot: string): string[] {
+  if (urls.length < 2) return urls;
+  const pool = eligibleReferenceUrls(urls, artDirection);
+  const map = (artDirection as { referencia_por_imagem?: Record<string, unknown> } | null)?.referencia_por_imagem;
+  if (!map || typeof map !== "object") return pool;
+
+  const index = Number(map[String(slot).charAt(0)]); // "2-especificacoes" -> "2"
+  // O indice do diretor numera a lista ORIGINAL (foi ela que ele viu), nao a filtrada.
+  if (!Number.isInteger(index) || index < 1 || index > urls.length) return pool;
+
+  const chosen = urls[index - 1];
+  if (!pool.includes(chosen)) return pool; // apontou pra uma foto barrada
+  return [chosen, ...pool.filter((url) => url !== chosen)];
+}
