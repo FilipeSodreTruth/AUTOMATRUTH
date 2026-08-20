@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { Button, Input, Select } from "@/components/ui";
 import { Chip, Kicker, LaneBar, Panel } from "@/components/hud";
 import { OpportunityResultsTable, type OpportunityResultRow } from "./OpportunityResultsTable";
+import { CompetitivenessPanel } from "./CompetitivenessPanel";
 
 export type OpportunityStudyView = {
   id: string;
@@ -175,6 +176,8 @@ export function OpportunityWorkbench({ studies }: { studies: OpportunityStudyVie
         </Panel>
 
         <OpportunityResultsTable rows={selected.items} studyId={selected.id} studyStatus={selected.status} />
+
+        <CompetitivenessPanel studyId={selected.id} />
       </> : <Panel className="p-8 text-center"><p className="font-medium">Nenhum estudo de oportunidades neste projeto.</p><p className="mt-1 text-sm" style={{ color: "var(--muted)" }}>Envie o CSV e o PDF para criar a primeira amostra de 30.</p></Panel>}
     </div>
   );
