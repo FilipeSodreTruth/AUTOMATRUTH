@@ -14,7 +14,7 @@ O pacote baixado pelo app recebe uma unica origem confiavel baseada em `APP_BASE
 
 1. Baixe o pacote autenticado pelo app em `/api/extension/download`; nao distribua a pasta fonte nem edite a origem confiavel manualmente.
 2. Descompacte o arquivo, abra `chrome://extensions`, ative o modo do desenvolvedor e use `Carregar sem compactacao` na pasta `truth-capture-extension`.
-3. Confira se a versao exibida e `2.2.0`. Depois de um novo download, substitua a pasta e clique explicitamente em `Recarregar`; uma aba ja aberta pode continuar executando o codigo anterior ate ser recarregada.
+3. Confira se a versao exibida e `2.3.0`. Depois de um novo download, substitua a pasta e clique explicitamente em `Recarregar`; uma aba ja aberta pode continuar executando o codigo anterior ate ser recarregada.
 4. Em cada item de `/oportunidades`, use `Abrir captura`. A extensao percorre as 3 a 5 consultas planejadas e so avanca depois de o callback confiavel aceitar a pagina atual.
 5. Volte ao app e revise os cards. Todo comparavel, inclusive o inicialmente auto-incluido, precisa de decisao humana e motivo antes de `Concluir análise`.
 

@@ -54,6 +54,10 @@ export function MarketScanPanel({ scans }: { scans: MarketScanView[] }) {
   const [progresso, setProgresso] = useState<ProgressoVarredura | null>(null);
   const [mensagem, setMensagem] = useState<string | null>(null);
   const [erro, setErro] = useState<string | null>(null);
+  // Motivo POR PRODUTO. Sem isto a tela dizia so "N com falha" e o operador nao
+  // tinha como saber se foi extensao, rede ou pagina - foi o que aconteceu no
+  // primeiro teste real.
+  const [falhas, setFalhas] = useState<Array<{ produto: string; motivo: string }>>([]);
   const [enviando, setEnviando] = useState(false);
   const pararRef = useRef(false);
 
@@ -95,6 +99,7 @@ export function MarketScanPanel({ scans }: { scans: MarketScanView[] }) {
     setRodando(true);
     setErro(null);
     setMensagem(null);
+    setFalhas([]);
     try {
       const resultado = await rodarVarredura({
         batchId,
@@ -107,6 +112,7 @@ export function MarketScanPanel({ scans }: { scans: MarketScanView[] }) {
         `${resultado.feitos} produto(s) coletado(s)` +
         (resultado.falhas ? `, ${resultado.falhas} com falha (voltam para a fila).` : ".")
       );
+      setFalhas(resultado.erros);
       router.refresh();
     } catch (falha) {
       setErro(falha instanceof Error ? falha.message : "A varredura parou com erro.");
@@ -147,6 +153,28 @@ export function MarketScanPanel({ scans }: { scans: MarketScanView[] }) {
 
       {mensagem && <p role="status" className="mt-3 text-sm" style={{ color: "var(--green-text)" }}>{mensagem}</p>}
       {erro && <p role="alert" className="mt-3 text-sm" style={{ color: "var(--danger)" }}>{erro}</p>}
+
+      {falhas.length > 0 && (
+        <div className="mt-3 rounded-control border p-3" style={{ borderColor: "var(--warn)" }}>
+          <p className="text-xs font-semibold" style={{ color: "var(--ink)" }}>Por que falhou</p>
+          <ul className="mt-1 space-y-0.5">
+            {falhas.slice(0, 8).map((falha, indice) => (
+              <li key={`${falha.produto}-${indice}`} className="text-[11px]" style={{ color: "var(--muted)" }}>
+                <strong style={{ color: "var(--ink)" }}>{falha.produto}:</strong> {falha.motivo}
+              </li>
+            ))}
+          </ul>
+          {falhas.length > 8 && (
+            <p className="mt-1 text-[11px]" style={{ color: "var(--muted)" }}>e mais {falhas.length - 8}.</p>
+          )}
+          {falhas.every((f) => /origem n[aã]o autorizada/i.test(f.motivo)) && (
+            <p className="mt-2 text-[11px]" style={{ color: "var(--warn)" }}>
+              Todas as falhas são de origem: a extensão instalada foi empacotada para outro endereço.
+              Baixe o pacote de novo em <code>/api/extension/download</code> a partir DESTE endereço e recarregue-a.
+            </p>
+          )}
+        </div>
+      )}
 
       {progresso && (
         <div className="mt-4">
