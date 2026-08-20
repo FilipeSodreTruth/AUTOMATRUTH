@@ -7,6 +7,11 @@
   window.addEventListener("message", (event) => {
     if (event.source !== window) return;
     const dados = event.data;
+    // A pagina pode montar DEPOIS do anuncio inicial; o ping deixa ela perguntar.
+    if (dados?.type === "truth-scan-ping") {
+      window.postMessage({ type: "truth-scan-ready" }, window.origin);
+      return;
+    }
     if (dados?.type !== "truth-scan-capture" || typeof dados.requestId !== "string") return;
 
     const responder = (resposta) =>
