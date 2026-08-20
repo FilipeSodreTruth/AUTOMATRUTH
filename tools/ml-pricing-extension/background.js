@@ -1,3 +1,6 @@
+// Orquestrador da varredura de mercado (rodarVarredura / pararVarredura).
+importScripts("scan.js");
+
 const OPPORTUNITY_TRUSTED_ORIGIN = "__TRUTH_OPPORTUNITY_TRUSTED_ORIGIN__";
 const OPPORTUNITY_LOCK_KEY = "truthOpportunityActiveLock";
 let opportunityMutex = Promise.resolve();

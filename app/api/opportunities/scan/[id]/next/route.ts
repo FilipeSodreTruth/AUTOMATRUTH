@@ -1,0 +1,97 @@
+// Proximo produto da varredura pra extensao trabalhar. Mesmo padrao do robo de
+// imagens: o servidor manda a fila, o agente local executa. A extensao nao
+// escolhe nada - so abre a busca que recebeu e devolve os cards.
+//
+// O claim usa os campos de lease que ja existem no SourcingItem
+// (researchLeaseGeneration / researchLeaseStartedAt): item reivindicado ha pouco
+// nao volta na fila, e lease velho volta sozinho quando a aba morre no meio.
+
+import { NextResponse } from "next/server";
+import { getCurrentProject } from "@/lib/project-context";
+import { prisma } from "@/lib/prisma";
+import { getSessionUser, isAdmin } from "@/lib/session";
+import { suggestMlCategory } from "@/lib/opportunities/scan-category";
+import { SCAN_STUDY_TYPE } from "@/lib/opportunities/scan-constants";
+
+export const dynamic = "force-dynamic";
+
+// Lease curto: a captura de UMA busca leva segundos. 5 min cobre aba lenta sem
+// prender o item quando o navegador fecha no meio.
+const LEASE_MS = 5 * 60 * 1000;
+
+function jsonError(error: string, status: number) {
+  return NextResponse.json({ ok: false, error }, { status });
+}
+
+export async function POST(_request: Request, context: { params: Promise<{ id: string }> }) {
+  const user = await getSessionUser();
+  if (!user) return jsonError("Nao autenticado.", 401);
+  if (!isAdmin(user)) return jsonError("Apenas administradores podem rodar a varredura.", 403);
+  const project = await getCurrentProject(user);
+  if (!project) return jsonError("Selecione um projeto.", 400);
+
+  const { id } = await context.params;
+  const batch = await prisma.sourcingBatch.findFirst({
+    where: { id, projectId: project.id, userId: user.id, studyType: SCAN_STUDY_TYPE },
+    select: { id: true }
+  });
+  if (!batch) return jsonError("Varredura nao encontrada neste projeto.", 404);
+
+  const limite = new Date(Date.now() - LEASE_MS);
+  const pendente = await prisma.sourcingItem.findFirst({
+    where: {
+      batchId: batch.id,
+      researchStatus: { in: ["pending", "retryable"] },
+      OR: [{ researchLeaseStartedAt: null }, { researchLeaseStartedAt: { lt: limite } }]
+    },
+    orderBy: [{ createdAt: "asc" }, { id: "asc" }],
+    select: { id: true, inputName: true, categoryId: true, researchLeaseGeneration: true }
+  });
+
+  const restantes = await prisma.sourcingItem.count({
+    where: { batchId: batch.id, researchStatus: { in: ["pending", "retryable"] } }
+  });
+
+  if (!pendente) return NextResponse.json({ ok: true, done: true, restantes: 0 });
+
+  // Claim otimista: so leva o item quem casar com a geracao lida acima. Duas abas
+  // rodando ao mesmo tempo nao pegam o mesmo produto.
+  const claim = await prisma.sourcingItem.updateMany({
+    where: { id: pendente.id, researchLeaseGeneration: pendente.researchLeaseGeneration },
+    data: {
+      researchLeaseGeneration: { increment: 1 },
+      researchLeaseStartedAt: new Date(),
+      researchStatus: "running"
+    }
+  });
+  if (claim.count === 0) return NextResponse.json({ ok: true, retry: true, restantes });
+
+  // Categoria: precisa dela pra estimar o frete depois. Resolvida sob demanda, na
+  // primeira vez que o item e reivindicado - na importacao seriam 100 chamadas
+  // numa requisicao so.
+  let categoryId = pendente.categoryId;
+  if (!categoryId) {
+    const sugerida = await suggestMlCategory(pendente.inputName);
+    if (sugerida) {
+      categoryId = sugerida.categoryId;
+      await prisma.sourcingItem.update({
+        where: { id: pendente.id },
+        data: { categoryId: sugerida.categoryId, categoryStatus: "suggested" }
+      });
+    }
+  }
+
+  return NextResponse.json({
+    ok: true,
+    done: false,
+    restantes,
+    item: {
+      id: pendente.id,
+      nome: pendente.inputName,
+      categoryId,
+      // A busca e pelo NOME da planilha: e o termo que o comprador usaria.
+      queryText: pendente.inputName,
+      searchUrl: `https://lista.mercadolivre.com.br/${encodeURIComponent(pendente.inputName.trim().replace(/\s+/g, "-").toLowerCase())}`
+    }
+  });
+}

@@ -51,7 +51,9 @@ export async function GET(request: NextRequest, context: { params: Promise<{ id:
   const sellerReputation = (params.get("reputacao") || "green") as UiSellerReputation;
 
   const study = await prisma.sourcingBatch.findFirst({
-    where: { id, projectId: project.id, userId: user.id, studyType: "catalog_opportunity" },
+    // Serve os dois fluxos: o estudo de catalogo (amostra de 30, com cadeia de
+    // evidencia) e a varredura de mercado (planilha nome+custo, em massa).
+    where: { id, projectId: project.id, userId: user.id, studyType: { in: ["catalog_opportunity", "market_scan"] } },
     select: {
       id: true,
       name: true,

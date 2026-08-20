@@ -1,0 +1,117 @@
+// Recebe os cards que a extensao leu da pagina de busca do Mercado Livre e grava
+// como SourcingComparable - a mesma tabela do estudo de catalogo, lida depois por
+// marketBand/evaluateCompetitiveness.
+//
+// Rota SEPARADA do browser-capture de propósito: aquela exige a cadeia de
+// evidencia do estudo de 30 (foto confirmada, perfil confirmado, queries
+// planejadas). A varredura nao tem foto nem perfil por construcao - o insumo e
+// nome e custo. Relaxar a outra rota pra caber aqui enfraqueceria a garantia de
+// quem ja depende dela.
+
+import { NextResponse } from "next/server";
+import { getCurrentProject } from "@/lib/project-context";
+import { prisma } from "@/lib/prisma";
+import { getSessionUser, isAdmin } from "@/lib/session";
+import { SCAN_PARSER_VERSION, SCAN_STUDY_TYPE } from "@/lib/opportunities/scan-constants";
+
+export const dynamic = "force-dynamic";
+
+const MAX_CARDS = 60;
+const MAX_TEXTO = 2_000;
+
+type CardEntrada = {
+  id?: unknown; permalink?: unknown; title?: unknown; price?: unknown;
+  position?: unknown; fullShipping?: unknown; freeShipping?: unknown;
+  sellerId?: unknown; rawText?: unknown;
+};
+
+function jsonError(error: string, status: number) {
+  return NextResponse.json({ ok: false, error }, { status });
+}
+
+function texto(valor: unknown, max = 300) {
+  return String(valor ?? "").trim().slice(0, max);
+}
+
+function booleanoOuNulo(valor: unknown) {
+  return typeof valor === "boolean" ? valor : null;
+}
+
+export async function POST(request: Request, context: { params: Promise<{ id: string }> }) {
+  const user = await getSessionUser();
+  if (!user) return jsonError("Nao autenticado.", 401);
+  if (!isAdmin(user)) return jsonError("Apenas administradores podem rodar a varredura.", 403);
+  const project = await getCurrentProject(user);
+  if (!project) return jsonError("Selecione um projeto.", 400);
+
+  const { id } = await context.params;
+  const body = await request.json().catch(() => null);
+  const itemId = texto(body?.itemId, 60);
+  const sourceUrl = texto(body?.sourceUrl, 2_000);
+  const cardsEntrada: CardEntrada[] = Array.isArray(body?.cards) ? body.cards : [];
+
+  if (!itemId) return jsonError("Informe itemId.", 400);
+  if (cardsEntrada.length > MAX_CARDS) return jsonError(`Maximo de ${MAX_CARDS} cards por captura.`, 413);
+
+  const item = await prisma.sourcingItem.findFirst({
+    where: { id: itemId, batch: { id, projectId: project.id, userId: user.id, studyType: SCAN_STUDY_TYPE } },
+    select: { id: true }
+  });
+  if (!item) return jsonError("Produto nao encontrado nesta varredura.", 404);
+
+  // ZERO CARD E FALHA DE PARSER, NAO MERCADO VAZIO. Se o ML mudar o HTML, o
+  // scraper devolve lista vazia sem erro - e um produto sem concorrente pareceria
+  // "muito competitivo", o melhor negocio do mundo. Marcamos como retryable e
+  // recusamos: e o modo de falha mais perigoso desta feature inteira.
+  if (cardsEntrada.length === 0) {
+    await prisma.sourcingItem.update({
+      where: { id: item.id },
+      data: { researchStatus: "retryable", researchError: "captura sem nenhum card - possivel quebra do parser", researchLeaseStartedAt: null }
+    });
+    return jsonError("Nenhum card capturado. Isso e tratado como falha de leitura da pagina, nao como mercado vazio.", 422);
+  }
+
+  const capturadoEm = new Date();
+  let gravados = 0;
+
+  for (const [indice, card] of cardsEntrada.entries()) {
+    const permalink = texto(card.permalink, 2_000);
+    const title = texto(card.title);
+    const price = typeof card.price === "number" && Number.isFinite(card.price) && card.price > 0 ? card.price : null;
+    if (!permalink || !title) continue;
+
+    const data = {
+      itemId: item.id,
+      mlItemId: texto(card.id, 40) || null,
+      permalink,
+      title,
+      price,
+      sellerId: texto(card.sellerId, 40) || null,
+      position: typeof card.position === "number" ? Math.trunc(card.position) : indice + 1,
+      fullShipping: booleanoOuNulo(card.fullShipping),
+      freeShipping: booleanoOuNulo(card.freeShipping),
+      capturedAt: capturadoEm,
+      // rawText carrega o "+5mil vendidos"; parserVersion diz com que leitor veio,
+      // pra distinguir "mercado mudou" de "seletor mudou" numa divergencia futura.
+      rawData: JSON.stringify({ rawText: texto(card.rawText, MAX_TEXTO), parserVersion: SCAN_PARSER_VERSION, sourceUrl })
+    };
+
+    await prisma.sourcingComparable.upsert({
+      where: { itemId_permalink: { itemId: item.id, permalink } },
+      create: data,
+      update: data
+    });
+    gravados += 1;
+  }
+
+  await prisma.sourcingItem.update({
+    where: { id: item.id },
+    data: {
+      researchStatus: gravados > 0 ? "done" : "retryable",
+      researchError: gravados > 0 ? null : "nenhum card com titulo e link validos",
+      researchLeaseStartedAt: null
+    }
+  });
+
+  return NextResponse.json({ ok: true, gravados, recebidos: cardsEntrada.length });
+}

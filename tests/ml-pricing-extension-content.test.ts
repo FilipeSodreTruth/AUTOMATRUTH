@@ -855,6 +855,9 @@ describe("background da pesquisa publica de oportunidades", () => {
       return fetchImpl ? fetchImpl(url, init) : { ok: true, json: async () => ({ captured: 1 }) };
     };
     vm.runInNewContext(configuredBackgroundSource, {
+      // background.js carrega scan.js via importScripts no service worker; aqui o
+      // alvo do teste e o handler de mensagens, entao o carregamento vira no-op.
+      importScripts: () => {},
       URL,
       Date,
       chrome: {
@@ -1042,6 +1045,7 @@ describe("background da pesquisa publica de oportunidades", () => {
   it("raw source fechado nao encaminha callback de oportunidade", () => {
     let listener: ((message: any, sender: unknown, sendResponse: (response: any) => void) => boolean) | undefined;
     vm.runInNewContext(backgroundSource, {
+      importScripts: () => {},
       URL,
       chrome: { runtime: { onMessage: { addListener: (registered: typeof listener) => { listener = registered; } } } },
       fetch: vi.fn()
@@ -1060,7 +1064,7 @@ it("declara a versao exata do modo de oportunidades", () => {
   expect(contentSource).toContain("tmOpportunityInit");
   expect(contentSource).toContain("truth-opportunity-submit");
   expect(backgroundSource).toContain('message.type === "truth-opportunity-submit"');
-  expect(manifest.version).toBe("2.2.0");
+  expect(manifest.version).toBe("2.3.0");
   expect(manifest.host_permissions).toEqual(expect.arrayContaining([
     "http://localhost:3000/*",
     "http://127.0.0.1:3000/*"
@@ -1180,6 +1184,7 @@ describe("background da selecao de concorrentes ML", () => {
     const fetchCalls: Array<{ url: string; init: RequestInit }> = [];
     const responses: unknown[] = [];
     vm.runInNewContext(backgroundSource, {
+      importScripts: () => {},
       chrome: { runtime: { onMessage: { addListener: (registered: typeof listener) => { listener = registered; } } } },
       fetch: async (url: string, init: RequestInit) => {
         fetchCalls.push({ url, init });
@@ -1404,6 +1409,7 @@ describe("background da atualizacao de concorrentes ML", () => {
     let listener: ((message: any, sender: unknown, sendResponse: (response: any) => void) => boolean) | undefined;
     const fetchCalls: Array<{ url: string; init: RequestInit }> = [];
     vm.runInNewContext(backgroundSource, {
+      importScripts: () => {},
       chrome: { runtime: { onMessage: { addListener: (registered: typeof listener) => { listener = registered; } } } },
       fetch: async (url: string, init: RequestInit) => {
         fetchCalls.push({ url, init });
