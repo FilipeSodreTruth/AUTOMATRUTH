@@ -9,6 +9,11 @@ export type PatchNote = {
 export const PATCH_NOTES: PatchNote[] = [
   {
     date: "2026-08-20",
+    title: "Colunas redimensionáveis na planilha de produtos",
+    description: "Na aba Planilha de Produtos, agora dá pra arrastar a borda de cada cabeçalho de coluna (título, SKU, GTIN, preço, etc.) pra ajustar a largura, igual Planilhas Google/Excel. Cada pessoa ajusta do seu jeito e o navegador lembra nas próximas visitas."
+  },
+  {
+    date: "2026-08-20",
     title: "Devolver código de barra interno pro pool",
     description: "Quando o GTIN do produto veio do nosso pool interno (não é um código real do fornecedor), a página do produto agora mostra um botão \"Remover código\" que libera esse código pra outro produto usar."
   },

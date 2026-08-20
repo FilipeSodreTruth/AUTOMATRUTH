@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { ExternalLink } from "lucide-react";
 import { Chip, Panel } from "@/components/hud";
 import { productStatusTone } from "@/lib/hud";
@@ -28,20 +28,40 @@ export type SheetRow = {
 
 // Campos editaveis que vao pro POST /api/products/[id]/sheet-data (parcial).
 // O "title" e tratado a parte (endpoint /title). "all" no paste = essas 12 colunas.
-const EDITABLE: Array<{ key: keyof SheetRow; label: string; w: string }> = [
-  { key: "sku", label: "SKU", w: "w-32" },
-  { key: "gtin", label: "GTIN", w: "w-40" },
-  { key: "brand", label: "Marca", w: "w-36" },
-  { key: "ncm", label: "NCM", w: "w-28" },
-  { key: "price", label: "Preço", w: "w-24" },
-  { key: "stock", label: "Estoque", w: "w-20" },
-  { key: "cost", label: "Custo", w: "w-24" },
-  { key: "pesoLiquido", label: "Peso líquido", w: "w-24" },
-  { key: "pesoBruto", label: "Peso bruto", w: "w-24" },
-  { key: "largura", label: "Largura", w: "w-20" },
-  { key: "altura", label: "Altura", w: "w-20" },
-  { key: "profundidade", label: "Profundidade", w: "w-24" }
+export const EDITABLE: Array<{ key: keyof SheetRow; label: string }> = [
+  { key: "sku", label: "SKU" },
+  { key: "gtin", label: "GTIN" },
+  { key: "brand", label: "Marca" },
+  { key: "ncm", label: "NCM" },
+  { key: "price", label: "Preço" },
+  { key: "stock", label: "Estoque" },
+  { key: "cost", label: "Custo" },
+  { key: "pesoLiquido", label: "Peso líquido" },
+  { key: "pesoBruto", label: "Peso bruto" },
+  { key: "largura", label: "Largura" },
+  { key: "altura", label: "Altura" },
+  { key: "profundidade", label: "Profundidade" }
 ];
+
+// Larguras default em px (mesmas medidas das classes Tailwind antigas), por coluna redimensionavel.
+export const DEFAULT_WIDTHS: Record<string, number> = {
+  title: 260,
+  sku: 128,
+  gtin: 160,
+  brand: 144,
+  ncm: 112,
+  price: 96,
+  stock: 80,
+  cost: 96,
+  pesoLiquido: 96,
+  pesoBruto: 96,
+  largura: 80,
+  altura: 80,
+  profundidade: 96
+};
+export const MIN_COL_WIDTH = 60;
+const STATUS_COL_WIDTH = 110;
+const INDICATOR_COL_WIDTH = 100;
 
 type RowState = "idle" | "saving" | "saved" | "error";
 
@@ -50,6 +70,40 @@ export function ProductSheetEditor({ products }: { products: SheetRow[] }) {
   const [saved, setSaved] = useState<Record<string, SheetRow>>(() => Object.fromEntries(products.map((p) => [p.id, p])));
   const [rowState, setRowState] = useState<Record<string, RowState>>({});
   const [rowError, setRowError] = useState<Record<string, string>>({});
+  const [widths, setWidths] = useState<Record<string, number>>(DEFAULT_WIDTHS);
+
+  // Larguras salvas sao por navegador (localStorage) - carrega depois do mount pra nao divergir do SSR.
+  useEffect(() => {
+    setWidths((current) => {
+      const next = { ...current };
+      for (const key of Object.keys(DEFAULT_WIDTHS)) {
+        const raw = localStorage.getItem(`sheet-col-width:${key}`);
+        const n = raw ? Number(raw) : NaN;
+        if (Number.isFinite(n) && n >= MIN_COL_WIDTH) next[key] = n;
+      }
+      return next;
+    });
+  }, []);
+
+  function startColumnResize(e: React.MouseEvent, key: string) {
+    e.preventDefault();
+    const startX = e.clientX;
+    const startWidth = widths[key] ?? DEFAULT_WIDTHS[key] ?? 100;
+    function onMove(ev: MouseEvent) {
+      const next = Math.max(MIN_COL_WIDTH, startWidth + (ev.clientX - startX));
+      setWidths((w) => ({ ...w, [key]: next }));
+    }
+    function onUp() {
+      document.removeEventListener("mousemove", onMove);
+      document.removeEventListener("mouseup", onUp);
+      setWidths((w) => {
+        localStorage.setItem(`sheet-col-width:${key}`, String(w[key]));
+        return w;
+      });
+    }
+    document.addEventListener("mousemove", onMove);
+    document.addEventListener("mouseup", onUp);
+  }
 
   function setCell(id: string, key: keyof SheetRow, value: string) {
     setRows((prev) => prev.map((r) => (r.id === id ? { ...r, [key]: value } : r)));
@@ -138,11 +192,35 @@ export function ProductSheetEditor({ products }: { products: SheetRow[] }) {
         📝 <strong>Planilha editável</strong> — clique numa célula, edite e tecle <strong>Enter</strong> (ou clique fora) para salvar no produto. Dá pra <strong>colar do Excel</strong> (bloco) numa célula.
       </p>
       <div className="overflow-auto">
-        <table className="w-full min-w-[1800px] border-collapse text-left text-sm">
+        <table
+          className="border-collapse text-left text-sm"
+          style={{
+            tableLayout: "fixed",
+            width:
+              (widths.title ?? DEFAULT_WIDTHS.title) +
+              EDITABLE.reduce((sum, c) => sum + (widths[c.key] ?? DEFAULT_WIDTHS[c.key]), 0) +
+              STATUS_COL_WIDTH +
+              INDICATOR_COL_WIDTH
+          }}
+        >
+          <colgroup>
+            <col style={{ width: widths.title ?? DEFAULT_WIDTHS.title }} />
+            {EDITABLE.map((c) => <col key={c.key} style={{ width: widths[c.key] ?? DEFAULT_WIDTHS[c.key] }} />)}
+            <col style={{ width: STATUS_COL_WIDTH }} />
+            <col style={{ width: INDICATOR_COL_WIDTH }} />
+          </colgroup>
           <thead className="text-xs font-semibold uppercase" style={{ background: "var(--panel)", color: "var(--muted)" }}>
             <tr>
-              <th className={`border ${cellBorder} px-3 py-2`}>Título do produto</th>
-              {EDITABLE.map((c) => <th key={c.key} className={`border ${cellBorder} px-3 py-2`}>{c.label}</th>)}
+              <th className={`relative border ${cellBorder} px-3 py-2`}>
+                <span className="block truncate">Título do produto</span>
+                <div onMouseDown={(e) => startColumnResize(e, "title")} className="absolute inset-y-0 right-0 w-1.5 cursor-col-resize hover:bg-[color:var(--neon)]" />
+              </th>
+              {EDITABLE.map((c) => (
+                <th key={c.key} className={`relative border ${cellBorder} px-3 py-2`}>
+                  <span className="block truncate">{c.label}</span>
+                  <div onMouseDown={(e) => startColumnResize(e, c.key)} className="absolute inset-y-0 right-0 w-1.5 cursor-col-resize hover:bg-[color:var(--neon)]" />
+                </th>
+              ))}
               <th className={`border ${cellBorder} px-3 py-2`}>Status</th>
               <th className={`border ${cellBorder} px-3 py-2`}></th>
             </tr>
@@ -159,7 +237,7 @@ export function ProductSheetEditor({ products }: { products: SheetRow[] }) {
                       onBlur={() => commitTitle(row.id)}
                       onKeyDown={(e) => { if (e.key === "Enter") (e.target as HTMLInputElement).blur(); }}
                       style={{ background: "var(--panel)", color: "var(--ink)" }}
-                      className={`${cellInput} min-w-[260px] flex-1`}
+                      className={`${cellInput} min-w-0 flex-1`}
                     />
                     <Link
                       href={`/products/${row.id}`}
@@ -185,7 +263,7 @@ export function ProductSheetEditor({ products }: { products: SheetRow[] }) {
                           : undefined
                       }
                       style={{ background: "var(--panel)", color: "var(--ink)" }}
-                      className={`${cellInput} ${c.w}`}
+                      className={cellInput}
                     />
                   </td>
                 ))}
