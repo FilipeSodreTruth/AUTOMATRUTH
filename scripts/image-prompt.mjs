@@ -184,6 +184,15 @@ export const ANGLE_WITHOUT_REFERENCE = [
   "- A imagem ainda NAO pode ficar igual as outras do conjunto - a diferenca vem do enquadramento e da composicao, nunca de mostrar um lado que voce nao tem como saber.",
 ].join("\n");
 
+// A mesma regra de pose do FIDELITY, repetida DENTRO do objetivo do slot. Motivo de
+// posicao, nao de texto: o objetivo (com a linha de layout do brief, que diz coisas
+// como "produto em angulo lateral (foto 2)") entra ANTES do FIDELITY no prompt, e no
+// caso real do 10534 o brief venceu - o mouse saiu em pe, e na segunda tentativa o
+// modelo ate inventou um pedestal pra justificar a pose. Regra generica longe perde
+// pra instrucao especifica perto; esta fica colada no angulo.
+export const POSE_APOIADA =
+  "APOIO (vale mais que o enquadramento da referencia): o angulo acima e o PONTO DE VISTA DA CAMERA, nao a posicao do objeto. O produto fica APOIADO na sua base real, como ficaria largado na superficie da cena, respeitando a gravidade - para ver o lado, GIRE A CAMERA em volta dele, nunca levante nem tombe o produto. PROIBIDO produto em pe sobre a ponta/bico/lateral, de ponta-cabeca, flutuando, escorado ou sobre suporte/base/pedestal que nao venha na embalagem.";
+
 // Rotulos de rodape que afirmam algo sobre a OPERACAO do vendedor (logistica,
 // garantia, procedencia) em vez de sobre o produto. O gerador nao tem como saber
 // se sao verdade, entao nao podem ir pra imagem. FORBIDDEN_COPY ja proibia por
@@ -381,7 +390,7 @@ export function buildPrompt(img, { title = "Produto", desc = "", imageCount = 1,
 
   const objective = sceneOnlyMode
     ? SCENE_ONLY_OBJECTIVE
-    : [layoutLine, angleLine, img.objective].filter(Boolean).join("\n");
+    : [layoutLine, angleLine, POSE_APOIADA, img.objective].filter(Boolean).join("\n");
 
   // Mini-prompt de correcao (quando o revisor rejeitou a versao anterior deste
   // slot e escreveu o motivo). Prioridade maxima, mantendo fidelidade + identidade.

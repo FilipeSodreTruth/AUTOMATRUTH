@@ -63,3 +63,4 @@ describe("deriveSemAngulo", () => {
     expect(deriveSemAngulo({})).toEqual([]);
   });
 });
+

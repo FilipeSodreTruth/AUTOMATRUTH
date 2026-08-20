@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { IMAGE_SET, buildPrompt } from "../scripts/image-prompt.mjs";
+import { IMAGE_SET, buildPrompt, POSE_APOIADA } from "../scripts/image-prompt.mjs";
 
 const slot = (key) => IMAGE_SET.find((i) => i.key === key);
 const brief = { cor_destaque: { hex: "#E11" }, img2_specs: { headline: "H" }, img3_avaliacoes: { headline: "H" } };
@@ -98,5 +98,16 @@ describe("faixa de rodape: filtro de rotulo inventado", () => {
     expect(p).toContain("2ATM");
     expect(p).not.toContain("Envio Imediato");
     expect(p).toContain("use SO estes 2");
+  });
+});
+
+describe("POSE_APOIADA", () => {
+  it("entra no objetivo do slot, ANTES do bloco FIDELITY", () => {
+    const p = prompt({ ...brief, img2_specs: { layout: "Produto em angulo lateral (foto 2)" } }, "2-especificacoes");
+    expect(p).toContain(POSE_APOIADA);
+    // Posicao e o ponto, nao o texto: perto da linha de layout do brief (que venceu no
+    // caso real do 10534) e antes do FIDELITY generico, que ficava longe demais.
+    expect(p.indexOf(POSE_APOIADA)).toBeLessThan(p.indexOf("Fidelidade obrigatoria ao produto"));
+    expect(p.indexOf("Produto em angulo lateral (foto 2)")).toBeLessThan(p.indexOf(POSE_APOIADA));
   });
 });
