@@ -136,13 +136,13 @@ async function fetchArtDirection(productId) {
     const json = await res.json().catch(() => ({}));
     if (res.ok && json.ok && json.artDirection) {
       console.log(`    direcao de arte ${json.cached ? "(cache)" : "(gerada)"}: ${json.artDirection?.cor_destaque?.nome || "ok"} / ${json.artDirection?.tema_mundo || ""}`.slice(0, 120));
-      return json.artDirection;
+      return { artDirection: json.artDirection, refsPorSlot: json.refsPorSlot || null };
     }
     console.error(`    (sem direcao de arte: ${json.error || res.status} - gerando no modo antigo)`);
   } catch (e) {
     console.error(`    (direcao de arte falhou: ${e.message} - gerando no modo antigo)`);
   }
-  return null;
+  return { artDirection: null, refsPorSlot: null };
 }
 
 // Avisa o app que a IA foi BLOQUEADA pra este produto (politica de conteudo).
@@ -166,19 +166,37 @@ async function processProduct(product) {
   // fotos a CADA uma das 4 geracoes multiplicaria o token de entrada do Codex sem
   // ganho de fidelidade (a capa ja e a referencia principal). Ajuste com CODEX_REFS.
   const codexRefLimit = Math.max(1, Number(process.env.CODEX_REFS || 3));
-  const urls = (Array.isArray(product.refImageUrls) && product.refImageUrls.length
+  const allUrls = Array.isArray(product.refImageUrls) && product.refImageUrls.length
     ? product.refImageUrls
-    : [product.refImageUrl].filter(Boolean)).slice(0, codexRefLimit);
-  const refPaths = [];
-  for (let i = 0; i < urls.length; i++) {
-    const p = await downloadRef(urls[i], join(tmp, `${product.id}-ref-${i}.img`));
-    if (p) refPaths.push(p);
+    : [product.refImageUrl].filter(Boolean);
+
+  // Download sob demanda, cacheado por URL: cada slot pede a sua lista (refsParaSlot)
+  // e a mesma foto costuma servir a mais de um slot - baixar uma vez so.
+  const baixadas = new Map();
+  async function baixar(url, ordem) {
+    if (baixadas.has(url)) return baixadas.get(url);
+    const p = await downloadRef(url, join(tmp, `${product.id}-ref-${ordem}.img`));
+    baixadas.set(url, p);
+    return p;
   }
-  if (!refPaths.length) {
+  // Devolve paths E as urls que REALMENTE baixaram, na mesma ordem: quem grava a
+  // auditoria (refImageUrl) precisa da url que virou arquivo, nao da que foi pedida.
+  async function baixarLista(urls) {
+    const paths = [];
+    const ok = [];
+    for (let i = 0; i < urls.length; i++) {
+      const p = await baixar(urls[i], baixadas.size);
+      if (p) { paths.push(p); ok.push(urls[i]); }
+    }
+    return { paths, urls: ok };
+  }
+
+  const refsPadrao = await baixarLista(allUrls.slice(0, codexRefLimit));
+  if (!refsPadrao.paths.length) {
     console.error(`  ✗ falha ao baixar a(s) foto(s) de referencia - pulando produto.`);
     return { ok: 0, fail: 0 };
   }
-  console.log(`  (${refPaths.length} foto(s) de referencia)`);
+  console.log(`  (${refsPadrao.paths.length} foto(s) de referencia)`);
 
   const wantedKeys = Array.isArray(product.slots) && product.slots.length ? product.slots : IMAGE_SET.map((i) => i.key);
   let wanted = IMAGE_SET.filter((i) => wantedKeys.includes(i.key) && (failCounts.get(`${product.id}:${i.key}`) || 0) < MAX_SLOT_FAILS);
@@ -197,7 +215,21 @@ async function processProduct(product) {
 
   // Direcao de arte do conjunto (uma vez por produto; cacheada no app). So agora,
   // quando ja sabemos que ha slot a gerar.
-  const artDirection = await fetchArtDirection(product.id);
+  const { artDirection, refsPorSlot } = await fetchArtDirection(product.id);
+
+  // Quantas fotos cada slot recebe. O 4-ambientada leva UMA so: a que o diretor
+  // mapeou pro angulo dele. Mandar as 3 primeiras misturava angulos e nem sempre
+  // incluia a foto escolhida - no 10534AZUL o diretor apontou a foto 4 e o robo
+  // tinha baixado so 1-3, entao a ambientada saiu sem a referencia dela. O
+  // 1-fundo-branco continua com ate CODEX_REFS: e a imagem que precisa ser mais
+  // fiel em cor/textura, e ali ver o produto de varios lados ajuda.
+  const REFS_POR_SLOT = { "4-ambientada": 1 };
+  async function refsParaSlot(slotKey) {
+    const lista = refsPorSlot?.[slotKey];
+    if (!Array.isArray(lista) || !lista.length) return refsPadrao; // sem brief: modo antigo
+    const r = await baixarLista(lista.slice(0, REFS_POR_SLOT[slotKey] || codexRefLimit));
+    return r.paths.length ? r : refsPadrao;
+  }
 
   let ok = 0;
   let fail = 0;
@@ -221,9 +253,10 @@ async function processProduct(product) {
 
     const correction = product.corrections?.[img.key] || "";
     console.log(`  - ${img.label} [${img.key}] gerando...${correction ? ` (correcao: ${correction.slice(0, 60)})` : ""}`);
-    const prompt = buildPrompt(img, { title: product.title, desc: product.desc, imageCount: refPaths.length, artDirection, correction });
+    const refsDoSlot = await refsParaSlot(img.key);
+    const prompt = buildPrompt(img, { title: product.title, desc: product.desc, imageCount: refsDoSlot.paths.length, artDirection, correction });
     const genStart = Date.now();
-    const gen = runCodexImage({ images: refPaths, prompt });
+    const gen = runCodexImage({ images: refsDoSlot.paths, prompt });
     const genSec = Math.round((Date.now() - genStart) / 1000);
     if (!gen.ok) {
       await releaseSlot(product.id, img.key); // libera pra nao travar em "generating"
@@ -272,7 +305,9 @@ async function processProduct(product) {
           productId: product.id,
           slot: img.key,
           label: img.label,
-          refImageUrl: product.refImageUrl,
+          // A foto que ESTE slot realmente usou, nao a capa: gravar sempre a foto 1
+          // fazia a auditoria dizer "usei a capa" em slot que recebeu outra foto.
+          refImageUrl: refsDoSlot.urls[0] || product.refImageUrl,
           imageBase64,
           promptUsed: prompt.slice(0, 2000),
           tokens: gen.usage?.tokens || null,

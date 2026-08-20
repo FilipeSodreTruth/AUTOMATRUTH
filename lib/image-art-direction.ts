@@ -63,6 +63,12 @@ export type ArtDirection = {
   // prompt troca "gire a camera" por "varie so o enquadramento" - sem isso o
   // modelo fabrica a face do produto que ninguem fotografou.
   imagens_sem_angulo_real?: number[];
+  // Rotulo do que o diretor VE em cada foto anexada (1-based, mesma numeracao de
+  // referencia_por_imagem). Julgamento agregado ("quais angulos faltam?") o modelo
+  // erra - devolveu [] pra dois produtos sem nenhuma foto da base. Observacao por
+  // item ele acerta, e dela o codigo DERIVA imagens_sem_angulo_real (deriveSemAngulo)
+  // e barra card de infografico como referencia (eligibleReferenceUrls).
+  fotos?: Array<{ n?: number; angulo?: string; tipo?: string }>;
   img2_specs?: {
     headline?: string;
     subheadline?: string;
@@ -99,6 +105,7 @@ const SCHEMA_HINT = `{
   "objecoes": ["principais duvidas/objecoes a remover"],
   "beneficios": ["5 a 7 beneficios REAIS do produto, traduzidos em ganho pro cliente"],
   "img1_fundo": "nuance da foto principal fundo branco (angulo, o que destacar dos itens reais)",
+  "fotos": [{ "n": 1, "angulo": "frontal | lateral | verso | topo | base | detalhe | indefinido", "tipo": "produto | card | embalagem" }],
   "referencia_por_imagem": { "1": 1, "2": 1, "3": 1, "4": 1 },
   "imagens_sem_angulo_real": [],
   "img2_specs": {
@@ -149,6 +156,10 @@ REGRAS CRITICAS:
 - DADOS: extraia os itens de spec e os beneficios da FICHA TECNICA, do CONTEUDO DA EMBALAGEM e do MODO DE USO da descricao (nao so do paragrafo inicial de marketing). Prefira SEMPRE o dado concreto da ficha (numero, medida, material, sensor, compatibilidade) a um adjetivo generico ("alta qualidade", "muito resistente"). Se a ficha contradiz a prosa de marketing, a FICHA vence.
 - LAYOUT: voce decide a composicao das imagens 2 e 3 (campos "layout"), coerente com ESTE produto - nao existe molde obrigatorio. As duas NAO podem ter a mesma composicao entre si. Mantenha os textos legiveis sobre paineis/areas de fundo solido.
 - NAO caia no layout padrao por inercia. "Produto a direita + coluna de blocos a esquerda" e o arranjo mais obvio e ja saturou - so escolha ele se for MESMO o melhor pra este produto, e nesse caso a imagem 2 e a 3 tem que diferir em outra coisa forte (produto centralizado, blocos em grade 2x2, faixa horizontal, produto sangrando pra fora do quadro, texto em cima/embaixo em vez de na lateral, close em detalhe do produto com os blocos ao redor). Formato do produto manda: objeto alto/vertical pede composicao diferente de objeto largo/circular.
+- FOTOS ANEXADAS ("fotos"): as ${photoCount} foto(s) estao numeradas na ordem em que aparecem (1 = primeira). Devolva UMA entrada por foto, com o numero dela e o que voce REALMENTE ve, sem deduzir:
+  * "angulo": "frontal" (de cima/de frente, o lado que o usuario ve em uso) | "lateral" (de lado/perfil) | "verso" (de tras) | "topo" (olhando de cima em diagonal) | "base" (a parte de baixo, onde ficam sensor/pes/tampa de pilha) | "detalhe" (close de uma parte) | "indefinido" (nao da pra dizer).
+  * "tipo": "produto" (foto limpa so do produto) | "card" (arte/infografico/montagem com texto, selo, headline ou grafismo por cima) | "embalagem" (a caixa/blister, nao o produto).
+  Seja literal: se a foto tem texto desenhado por cima, ela e "card", mesmo que o produto apareca nela.
 - REFERENCIA POR IMAGEM ("referencia_por_imagem"): as ${photoCount} foto(s) anexadas estao numeradas na ordem em que aparecem (1 = primeira). Para cada uma das 4 imagens, informe o NUMERO da foto que melhor mostra o angulo que aquela imagem precisa (1 = frontal/principal, 2 = lateral, 3 = verso/oposto, 4 = de cima ou detalhe de uso). Se nenhuma foto mostrar aquele angulo, aponte a que mais se aproxima.
 - ANGULO SEM REFERENCIA ("imagens_sem_angulo_real"): olhe de verdade as fotos anexadas e liste o NUMERO das imagens (1-4) cujo angulo NAO existe em nenhuma delas. Ex.: se todas as fotos sao frontais, a imagem 2 (lateral), a 3 (verso) e a 4 (de cima) entram na lista. Seja RIGOROSO: so deixe de fora da lista o angulo que voce REALMENTE consegue ver numa foto - na duvida, inclua. Marcar de menos faz a imagem ser gerada com uma face do produto INVENTADA, que e o pior erro possivel num anuncio. Se as fotos cobrem todos os angulos, devolva [].
 
@@ -181,8 +192,11 @@ export async function generateArtDirection({
   const model = process.env.AI_MODEL || "google/gemini-3-flash-preview";
   if (!apiKey) throw new Error("AI_API_KEY nao configurado");
 
-  // No maximo 5 fotos pro diretor (suficiente p/ entender o produto sem estourar tokens).
-  const photos = photoUrls.filter((u) => typeof u === "string" && /^https?:\/\//i.test(u)).slice(0, 5);
+  // No maximo 8 fotos pro diretor (era 5). O corte e na ORDEM DO ANUNCIO: com 5, um
+  // anuncio que poe a foto de topo na posicao 7 fazia o diretor nunca ver aquele
+  // angulo. 8 amplia o cardapio sem estourar tokens - ele continua devolvendo 4
+  // mapeamentos (um por slot), as demais ficam como candidatas.
+  const photos = photoUrls.filter((u) => typeof u === "string" && /^https?:\/\//i.test(u)).slice(0, 8);
   const prompt = buildArtDirectionPrompt({ title, desc, photoCount: photos.length || 1 });
 
   const userContent: Array<Record<string, unknown>> = [{ type: "text", text: prompt }];
@@ -230,7 +244,43 @@ export async function generateArtDirection({
 
   const content = raw.choices?.[0]?.message?.content ?? "";
   const artDirection = parseArtDirectionJson(content);
+  artDirection.imagens_sem_angulo_real = deriveSemAngulo(artDirection);
   return { artDirection, raw: JSON.stringify(raw) };
+}
+
+// Angulo que cada slot pede. O slot 1 nao entra: ele nao tem angleRule (usa o
+// frontal/3-4 frontal que qualquer foto de produto cobre).
+const ANGULO_DO_SLOT: Record<number, string> = { 2: "lateral", 3: "verso", 4: "topo" };
+
+// imagens_sem_angulo_real DERIVADO dos rotulos por foto, unido ao que o modelo
+// declarou. E uniao, nao substituicao: entrar na lista so troca "gire a camera" por
+// "varie o enquadramento", entao errar PRA MAIS custa variedade; errar pra MENOS faz
+// o gerador desenhar uma face que ninguem fotografou (caso real: base do mouse com
+// sensor e tampa de pilha inventados). Sem o campo "fotos" (brief antigo em cache)
+// devolve o que o modelo mandou, sem mexer.
+export function deriveSemAngulo(artDirection: ArtDirection): number[] {
+  const declarado = (Array.isArray(artDirection.imagens_sem_angulo_real)
+    ? artDirection.imagens_sem_angulo_real.map(Number)
+    : []
+  ).filter((n) => Number.isInteger(n));
+
+  const fotos = artDirection.fotos;
+  if (!Array.isArray(fotos) || !fotos.length) return [...new Set(declarado)].sort((a, b) => a - b);
+
+  // So foto de PRODUTO conta como cobertura de angulo: card e embalagem nao mostram
+  // o produto por aquele lado.
+  const cobertos = new Set(
+    fotos
+      .filter((f) => f && String(f.tipo ?? "produto").toLowerCase() === "produto")
+      .map((f) => String(f.angulo ?? "").trim().toLowerCase())
+      .filter(Boolean)
+  );
+
+  const derivado = Object.entries(ANGULO_DO_SLOT)
+    .filter(([, angulo]) => !cobertos.has(angulo))
+    .map(([slot]) => Number(slot));
+
+  return [...new Set([...declarado, ...derivado])].sort((a, b) => a - b);
 }
 
 function parseArtDirectionJson(content: string): ArtDirection {
