@@ -15,7 +15,7 @@
 
 // Aba que nao respondeu nesse tempo e desistida. O item volta pra fila do
 // servidor pelo lease - nada se perde.
-const SCAN_TIMEOUT_ABA_MS = 45_000;
+const SCAN_TIMEOUT_ABA_MS = 25_000;
 
 async function capturarBuscaNaAba(searchUrl) {
   let url;
@@ -33,21 +33,28 @@ async function capturarBuscaNaAba(searchUrl) {
 
   const aba = await chrome.tabs.create({ url: url.toString(), active: false });
   try {
-    return await new Promise((resolve, reject) => {
-      const prazo = setTimeout(() => {
-        chrome.tabs.onUpdated.removeListener(aoAtualizar);
-        reject(new Error("tempo esgotado ao ler a busca"));
-      }, SCAN_TIMEOUT_ABA_MS);
-
-      const aoAtualizar = (tabId, info) => {
-        if (tabId !== aba.id || info.status !== "complete") return;
-        chrome.tabs.onUpdated.removeListener(aoAtualizar);
-        chrome.tabs.sendMessage(aba.id, { type: "truth-scan-collect" })
-          .then((resposta) => { clearTimeout(prazo); resolve(resposta?.cards || []); })
-          .catch((erro) => { clearTimeout(prazo); reject(erro); });
-      };
-      chrome.tabs.onUpdated.addListener(aoAtualizar);
-    });
+    // POLLING em vez de esperar o evento onUpdated "complete".
+    //
+    // A versao anterior registrava o listener DEPOIS do tabs.create, e uma aba de
+    // fundo pode terminar de carregar antes disso - o evento passava e o listener
+    // esperava pra sempre, ate estourar o timeout. Era falha garantida em busca
+    // que responde rapido. Perguntar de novo em vez de esperar um evento unico
+    // tambem cobre o content script que ainda nao terminou de injetar: enquanto
+    // ele nao existe, sendMessage rejeita, e a gente so tenta outra vez.
+    const inicio = Date.now();
+    let ultimoErro = null;
+    while (Date.now() - inicio < SCAN_TIMEOUT_ABA_MS) {
+      try {
+        const resposta = await chrome.tabs.sendMessage(aba.id, { type: "truth-scan-collect" });
+        if (resposta?.ok) return resposta.cards || [];
+        ultimoErro = resposta?.error || "resposta sem cards";
+      } catch (erro) {
+        // "Receiving end does not exist" = content script ainda nao injetou.
+        ultimoErro = erro?.message || String(erro);
+      }
+      await new Promise((r) => setTimeout(r, 600));
+    }
+    throw new Error(`a pagina de busca nao respondeu em ${Math.round(SCAN_TIMEOUT_ABA_MS / 1000)}s (${ultimoErro})`);
   } finally {
     await chrome.tabs.remove(aba.id).catch(() => {});
   }
