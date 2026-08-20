@@ -179,21 +179,24 @@ async function processProduct(product) {
     baixadas.set(url, p);
     return p;
   }
+  // Devolve paths E as urls que REALMENTE baixaram, na mesma ordem: quem grava a
+  // auditoria (refImageUrl) precisa da url que virou arquivo, nao da que foi pedida.
   async function baixarLista(urls) {
     const paths = [];
+    const ok = [];
     for (let i = 0; i < urls.length; i++) {
       const p = await baixar(urls[i], baixadas.size);
-      if (p) paths.push(p);
+      if (p) { paths.push(p); ok.push(urls[i]); }
     }
-    return paths;
+    return { paths, urls: ok };
   }
 
-  const refPaths = await baixarLista(allUrls.slice(0, codexRefLimit));
-  if (!refPaths.length) {
+  const refsPadrao = await baixarLista(allUrls.slice(0, codexRefLimit));
+  if (!refsPadrao.paths.length) {
     console.error(`  ✗ falha ao baixar a(s) foto(s) de referencia - pulando produto.`);
     return { ok: 0, fail: 0 };
   }
-  console.log(`  (${refPaths.length} foto(s) de referencia)`);
+  console.log(`  (${refsPadrao.paths.length} foto(s) de referencia)`);
 
   const wantedKeys = Array.isArray(product.slots) && product.slots.length ? product.slots : IMAGE_SET.map((i) => i.key);
   let wanted = IMAGE_SET.filter((i) => wantedKeys.includes(i.key) && (failCounts.get(`${product.id}:${i.key}`) || 0) < MAX_SLOT_FAILS);
@@ -221,13 +224,11 @@ async function processProduct(product) {
   // 1-fundo-branco continua com ate CODEX_REFS: e a imagem que precisa ser mais
   // fiel em cor/textura, e ali ver o produto de varios lados ajuda.
   const REFS_POR_SLOT = { "4-ambientada": 1 };
-  const refsPadrao = { paths: refPaths, urls: allUrls.slice(0, codexRefLimit) };
   async function refsParaSlot(slotKey) {
     const lista = refsPorSlot?.[slotKey];
     if (!Array.isArray(lista) || !lista.length) return refsPadrao; // sem brief: modo antigo
-    const urls = lista.slice(0, REFS_POR_SLOT[slotKey] || codexRefLimit);
-    const paths = await baixarLista(urls);
-    return paths.length ? { paths, urls } : refsPadrao;
+    const r = await baixarLista(lista.slice(0, REFS_POR_SLOT[slotKey] || codexRefLimit));
+    return r.paths.length ? r : refsPadrao;
   }
 
   let ok = 0;
