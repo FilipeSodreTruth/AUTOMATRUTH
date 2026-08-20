@@ -22,7 +22,7 @@ const MAX_TEXTO = 2_000;
 type CardEntrada = {
   id?: unknown; permalink?: unknown; title?: unknown; price?: unknown;
   position?: unknown; fullShipping?: unknown; freeShipping?: unknown;
-  sellerId?: unknown; rawText?: unknown;
+  sellerId?: unknown; rawText?: unknown; sponsored?: unknown; bestSeller?: unknown;
 };
 
 function jsonError(error: string, status: number) {
@@ -88,12 +88,18 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
       price,
       sellerId: texto(card.sellerId, 40) || null,
       position: typeof card.position === "number" ? Math.trunc(card.position) : indice + 1,
+      sponsored: booleanoOuNulo(card.sponsored),
       fullShipping: booleanoOuNulo(card.fullShipping),
       freeShipping: booleanoOuNulo(card.freeShipping),
       capturedAt: capturadoEm,
       // rawText carrega o "+5mil vendidos"; parserVersion diz com que leitor veio,
       // pra distinguir "mercado mudou" de "seletor mudou" numa divergencia futura.
-      rawData: JSON.stringify({ rawText: texto(card.rawText, MAX_TEXTO), parserVersion: SCAN_PARSER_VERSION, sourceUrl })
+      rawData: JSON.stringify({
+        rawText: texto(card.rawText, MAX_TEXTO),
+        bestSeller: card.bestSeller === true,
+        parserVersion: SCAN_PARSER_VERSION,
+        sourceUrl
+      })
     };
 
     await prisma.sourcingComparable.upsert({

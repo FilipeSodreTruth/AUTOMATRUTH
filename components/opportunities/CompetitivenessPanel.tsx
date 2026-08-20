@@ -129,8 +129,10 @@ export function CompetitivenessPanel({ studyId }: { studyId: string }) {
 
       <p className="mt-3 text-xs" style={{ color: "var(--muted)" }}>
         O preço-alvo é o menor preço que ainda entrega a margem, já descontando comissão, frete e imposto.
-        A faixa do mercado usa a <strong style={{ color: "var(--ink)" }}>mediana</strong> dos 10 anúncios que mais vendem —
-        as vendas do Mercado Livre vêm em faixa (&quot;+5mil&quot;), então servem para ordenar, não como total exato.
+        A faixa do mercado usa a <strong style={{ color: "var(--ink)" }}>mediana</strong> de até 10 anúncios, sempre
+        ignorando os patrocinados. Quando o Mercado Livre publica a quantidade vendida no card, ela ordena a
+        escolha — e vem em faixa (&quot;+10mil&quot;), então serve para ordenar, não como total exato. Quando não
+        publica, a ordem é a de relevância do próprio ML.
       </p>
 
       {erro && <p role="alert" className="mt-3 text-sm" style={{ color: "var(--danger)" }}>{erro}</p>}

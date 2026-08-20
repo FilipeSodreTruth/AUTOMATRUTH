@@ -20,6 +20,7 @@ export type ComparableRow = {
   position: number | null;
   included: boolean | null;
   fullShipping: boolean | null;
+  sponsored: boolean | null;
   sellerId: string | null;
   rawData: string | null;
 };
@@ -32,7 +33,9 @@ export type MarketListing = {
   sellerId: string | null;
   fullShipping: boolean | null;
   sold: SoldBand | null;
-  /** true quando este anuncio entrou na faixa (top N por vendas). */
+  /** Selo "MAIS VENDIDO" do proprio ML. Raro, mas e o sinal de venda mais forte da busca. */
+  bestSeller: boolean;
+  /** true quando este anuncio entrou na faixa que gerou a mediana. */
   usedInBand: boolean;
 };
 
@@ -44,6 +47,14 @@ export type MarketBand = {
   bandSize: number;
   /** Anuncios validos que nao tinham faixa de vendas legivel. */
   withoutSold: number;
+  /** Anuncios patrocinados descartados (pagaram pelo topo, nao venderam pra chegar la). */
+  sponsoredIgnored: number;
+  /**
+   * Como os "mais vendidos" foram escolhidos. "vendas" so acontece se o layout do
+   * ML publicar o numero; a busca verificada em 2026-08-20 NAO publica, entao na
+   * pratica e "relevancia" - e a tela precisa dizer isso.
+   */
+  ranking: "vendas" | "relevancia";
 };
 
 /** Quantos "mais vendidos" formam a faixa. 10 e o padrao combinado. */
@@ -60,16 +71,36 @@ export function marketBand(
     (row) => row.included !== false && typeof row.price === "number" && row.price > 0
   );
 
-  const enriquecidos = validos.map((row) => ({
-    row,
-    sold: parseSoldBand(readRawText(row.rawData)),
-    position: row.position ?? Number.MAX_SAFE_INTEGER
-  }));
+  const enriquecidos = validos.map((row) => {
+    const raw = fromJsonString<{ rawText?: unknown; title?: unknown; bestSeller?: unknown }>(row.rawData, {});
+    return {
+      row,
+      sold: parseSoldBand(String(raw?.rawText ?? raw?.title ?? "")),
+      bestSeller: raw?.bestSeller === true,
+      position: row.position ?? Number.MAX_SAFE_INTEGER
+    };
+  });
 
-  const naFaixa = new Set(
-    topBySold(enriquecidos, (e) => ({ sold: e.sold, position: e.position }), limite)
-      .map((e) => e.row.id)
-  );
+  // PATROCINADO FORA DA FAIXA. Ele esta no topo porque pagou, nao porque vende -
+  // na verificacao de 2026-08-20, 10 dos 56 cards eram anuncio. Incluir faria a
+  // "faixa dos mais vendidos" ser, em boa parte, a faixa de quem mais investe em
+  // midia. Continua visivel na tela, so nao entra na mediana.
+  const elegiveis = enriquecidos.filter((e) => e.row.sponsored !== true);
+
+  // Ranking: se o layout do ML publicar a quantidade vendida, usa ela. A busca
+  // verificada NAO publica (zero ocorrencias de "N vendidos" na pagina inteira),
+  // entao na pratica cai no selo "MAIS VENDIDO" + posicao organica - que e a
+  // ordem de relevancia do proprio ML, o melhor proxy disponivel.
+  const temVendas = elegiveis.some((e) => e.sold !== null);
+  const ranking: MarketBand["ranking"] = temVendas ? "vendas" : "relevancia";
+
+  const ordenados = temVendas
+    ? topBySold(elegiveis, (e) => ({ sold: e.sold, position: e.position }), limite)
+    : [...elegiveis]
+        .sort((a, b) => Number(b.bestSeller) - Number(a.bestSeller) || a.position - b.position)
+        .slice(0, limite);
+
+  const naFaixa = new Set(ordenados.map((e) => e.row.id));
 
   const listings: MarketListing[] = enriquecidos.map((e) => ({
     id: e.row.id,
@@ -79,24 +110,18 @@ export function marketBand(
     sellerId: e.row.sellerId,
     fullShipping: e.row.fullShipping,
     sold: e.sold,
+    bestSeller: e.bestSeller,
     usedInBand: naFaixa.has(e.row.id)
   }));
 
   const precosDaFaixa = listings.filter((l) => l.usedInBand).map((l) => l.price);
 
   return {
-    // priceSummary lanca em preco invalido; ja filtramos acima, mas so calcula
-    // quando ha o que calcular.
     summary: precosDaFaixa.length ? priceSummary(precosDaFaixa) : null,
     listings,
     bandSize: precosDaFaixa.length,
-    withoutSold: enriquecidos.filter((e) => e.sold === null).length
+    withoutSold: elegiveis.filter((e) => e.sold === null).length,
+    sponsoredIgnored: enriquecidos.length - elegiveis.length,
+    ranking
   };
-}
-
-function readRawText(rawData: string | null): string {
-  const card = fromJsonString<{ rawText?: unknown; title?: unknown }>(rawData, {});
-  // O rawText e o texto completo do card; o titulo e fallback pro caso de captura
-  // antiga que nao trazia rawText.
-  return String(card?.rawText ?? card?.title ?? "");
 }

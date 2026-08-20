@@ -90,7 +90,7 @@ describe("priceVerdict", () => {
 describe("marketBand", () => {
   const card = (id: string, price: number | null, vendidos: string, extra: Partial<ComparableRow> = {}): ComparableRow => ({
     id, title: `Anuncio ${id}`, price, permalink: `https://ml/${id}`, position: 1,
-    included: null, fullShipping: null, sellerId: null,
+    included: null, fullShipping: null, sponsored: false, sellerId: null,
     rawData: JSON.stringify({ rawText: `R$ ${price} ${vendidos}` }), ...extra
   });
 
@@ -122,5 +122,49 @@ describe("marketBand", () => {
 
   it("sem comparavel valido devolve faixa vazia, nao erro", () => {
     expect(marketBand([card("a", null, "+5mil vendidos")], 5).summary).toBeNull();
+  });
+});
+
+describe("marketBand: ranking depende do que a pagina publica", () => {
+  const c = (id: string, price: number, extra: Partial<ComparableRow> = {}, raw: object = {}): ComparableRow => ({
+    id, title: `Anuncio ${id}`, price, permalink: `https://ml/${id}`, position: Number(id.slice(1)),
+    included: null, fullShipping: null, sponsored: false, sellerId: null,
+    rawData: JSON.stringify(raw), ...extra
+  });
+
+  it("usa VENDAS quando o card publica (sessao logada mostra '+10mil vendidos')", () => {
+    const rows = [
+      c("p1", 90, {}, { rawText: "4.4 | +1000 vendidos" }),
+      c("p2", 30, {}, { rawText: "4.6 | +10mil vendidos" })
+    ];
+    const band = marketBand(rows, 1);
+    expect(band.ranking).toBe("vendas");
+    // O de MAIS vendas entra, mesmo estando depois na pagina.
+    expect(band.listings.find((l) => l.usedInBand)?.id).toBe("p2");
+  });
+
+  it("cai em RELEVANCIA quando nenhum card traz vendas (sessao anonima)", () => {
+    const rows = [c("p1", 90, {}, { rawText: "Frete gratis" }), c("p2", 30, {}, { rawText: "Frete gratis" })];
+    const band = marketBand(rows, 1);
+    expect(band.ranking).toBe("relevancia");
+    // Sem vendas, manda a ordem organica do ML.
+    expect(band.listings.find((l) => l.usedInBand)?.id).toBe("p1");
+  });
+
+  it("selo MAIS VENDIDO passa na frente da posicao organica", () => {
+    const rows = [c("p1", 90), c("p2", 30, {}, { bestSeller: true })];
+    const band = marketBand(rows, 1);
+    expect(band.listings.find((l) => l.usedInBand)?.id).toBe("p2");
+  });
+
+  it("patrocinado nunca entra na faixa, mas continua visivel", () => {
+    // Ele esta no topo porque pagou, nao porque vende - 10 dos 56 cards da
+    // verificacao real eram anuncio.
+    const rows = [c("p1", 300, { sponsored: true }), c("p2", 30), c("p3", 40)];
+    const band = marketBand(rows, 10);
+    expect(band.sponsoredIgnored).toBe(1);
+    expect(band.bandSize).toBe(2);
+    expect(band.summary?.max).toBe(40);
+    expect(band.listings).toHaveLength(3);
   });
 });

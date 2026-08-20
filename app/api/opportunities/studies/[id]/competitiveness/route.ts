@@ -70,7 +70,7 @@ export async function GET(request: NextRequest, context: { params: Promise<{ id:
             orderBy: [{ position: "asc" }, { capturedAt: "desc" }, { id: "asc" }],
             select: {
               id: true, title: true, price: true, permalink: true, position: true,
-              included: true, fullShipping: true, sellerId: true, rawData: true
+              included: true, fullShipping: true, sponsored: true, sellerId: true, rawData: true
             }
           }
         }
