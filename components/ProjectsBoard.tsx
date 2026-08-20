@@ -24,6 +24,7 @@ type ProjectCard = {
   pending: number;
   generated: number;
   prohibited: number;
+  baseOnly: boolean;
 };
 
 export function ProjectsBoard({
@@ -52,6 +53,7 @@ export function ProjectsBoard({
   // Aba ativa (lista) e ERP escolhido no form de criacao. Ambos default bling.
   const [activeErp, setActiveErp] = useState<"bling" | "olist">("bling");
   const [newErp, setNewErp] = useState<"bling" | "olist">("bling");
+  const [newBaseOnly, setNewBaseOnly] = useState(false);
 
   async function createProject() {
     setCreating(true);
@@ -60,12 +62,13 @@ export function ProjectsBoard({
       const response = await fetch("/api/projects", {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ name, description, erp: newErp })
+        body: JSON.stringify({ name, description, erp: newErp, baseOnly: newBaseOnly })
       });
       const data = await response.json().catch(() => ({}));
       if (!response.ok || !data.ok) throw new Error(data.error || "Falha ao criar projeto.");
       setName("");
       setDescription("");
+      setNewBaseOnly(false);
       await openProject(data.project.id);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Falha ao criar projeto.");
@@ -163,6 +166,19 @@ export function ProjectsBoard({
     router.refresh();
   }
 
+  async function toggleBaseOnly(projectId: string, baseOnly: boolean) {
+    setBusyId(projectId);
+    setError(null);
+    const response = await fetch(`/api/projects/${projectId}`, {
+      method: "PATCH",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ baseOnly: !baseOnly })
+    });
+    setBusyId(null);
+    if (!response.ok) { setError("Falha ao atualizar o projeto."); return; }
+    router.refresh();
+  }
+
   return (
     <div className="grid gap-6">
       <Panel variant="flat" className="p-5">
@@ -174,6 +190,10 @@ export function ProjectsBoard({
           <Button variant={newErp === "bling" ? "primary" : "ghost"} className="px-3" onClick={() => setNewErp("bling")}>Bling</Button>
           <Button variant={newErp === "olist" ? "primary" : "ghost"} className="px-3" onClick={() => setNewErp("olist")}>Olist</Button>
         </div>
+        <label className="mb-3 flex items-center gap-2 text-sm" style={{ color: "var(--ink)" }}>
+          <input type="checkbox" checked={newBaseOnly} onChange={(e) => setNewBaseOnly(e.target.checked)} />
+          Projeto apenas para cadastro base (só título e descrição, sem imagens)
+        </label>
         <div className="grid gap-3 sm:grid-cols-[1fr_2fr_auto]">
           <Input value={name} onChange={(event) => setName(event.target.value)} placeholder="Nome do projeto" />
           <Textarea
@@ -266,6 +286,9 @@ export function ProjectsBoard({
               <Button variant="ghost" className="px-3" onClick={() => toggleArchive(card.id, card.archived)} disabled={busyId === card.id}>
                 {card.archived ? <ArchiveRestore size={15} /> : <Archive size={15} />}
                 {card.archived ? "Restaurar" : "Arquivar"}
+              </Button>
+              <Button variant="ghost" className="px-3" onClick={() => toggleBaseOnly(card.id, card.baseOnly)} title="Alternar cadastro base (sem imagens)">
+                {card.baseOnly ? "Cadastro base" : "Fluxo completo"}
               </Button>
               <Button
                 variant="ghost"

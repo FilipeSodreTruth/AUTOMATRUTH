@@ -24,6 +24,11 @@ export function ProductImagesSection({
   referenceSelected,
   hasGallery,
   galleryImages,
+  categories,
+  currentCategoryId,
+  manualReferenceMode,
+  manualReferencePhoto1Url,
+  manualReferencePhoto2Url,
   ownInitial,
   useOwnInitial,
   imageGenApproved,
@@ -40,6 +45,11 @@ export function ProductImagesSection({
   referenceSelected: string[];
   hasGallery: boolean;
   galleryImages: ProductImageItem[];
+  categories: { id: string; name: string; needsExtraPhotos: boolean; referencePhoto1Url: string | null; referencePhoto2Url: string | null }[];
+  currentCategoryId: string | null;
+  manualReferenceMode: boolean;
+  manualReferencePhoto1Url: string | null;
+  manualReferencePhoto2Url: string | null;
   ownInitial: string[];
   useOwnInitial: boolean;
   imageGenApproved: boolean;
@@ -203,7 +213,17 @@ export function ProductImagesSection({
 
           {/* Galeria: só aparece depois de liberar (ou se já houver imagens). */}
           {hasGallery && (approved || galleryImages.length > 0) && (
-            <ProductImagesPanel productId={productId} productName={productName} images={galleryImages} />
+            <ProductImagesPanel
+              productId={productId}
+              productName={productName}
+              images={galleryImages}
+              categories={categories}
+              currentCategoryId={currentCategoryId}
+              manualReferenceMode={manualReferenceMode}
+              manualReferencePhoto1Url={manualReferencePhoto1Url}
+              manualReferencePhoto2Url={manualReferencePhoto2Url}
+              referencePhotos={referencePhotos}
+            />
           )}
         </>
       ) : (

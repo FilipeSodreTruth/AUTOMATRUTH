@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { checkImportAllowance } from "@/lib/client-account-db";
 import { gateProjectMutation } from "@/lib/client-gate";
 import { importRow } from "@/lib/import-row";
+import { classifyProductCategories } from "@/lib/product-category-import";
 import { getCurrentProject } from "@/lib/project-context";
 import { getSessionUser } from "@/lib/session";
 import { validateSpreadsheetColumns } from "@/lib/spreadsheet";
@@ -32,6 +33,11 @@ export async function POST(request: Request) {
   for (let index = 0; index < rows.length; index++) {
     results.push(await importRow(project.id, rows[index], index + 2));
   }
+
+  const importedIds = results
+    .filter((item): item is Extract<typeof item, { ok: true }> => item.ok)
+    .map((item) => item.productReviewId);
+  await classifyProductCategories(project.id, importedIds);
 
   return NextResponse.json({
     ok: true,

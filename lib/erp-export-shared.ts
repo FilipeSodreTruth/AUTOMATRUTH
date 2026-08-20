@@ -1,5 +1,7 @@
-import { AiGeneration, MercadoLivreCandidate, ProductImage, ProductReview, ReviewDecision } from "@prisma/client";
+import { AiGeneration, MercadoLivreCandidate, ProductImage, ProductReview, ReviewDecision, Project } from "@prisma/client";
 import { fromJsonString } from "@/lib/json";
+import { ALL_SLOTS, REFERENCE_SLOTS } from "@/lib/image-roles";
+import { CATEGORY_REFERENCE_PHOTOS_ENABLED } from "@/lib/feature-flags";
 
 // Produto a exportar (review + relacoes). NEUTRO: independe do ERP de destino.
 export type ExportProduct = ProductReview & {
@@ -7,6 +9,7 @@ export type ExportProduct = ProductReview & {
   decisions: ReviewDecision[];
   candidates: MercadoLivreCandidate[];
   images: ProductImage[];
+  category: { needsExtraPhotos: boolean } | null;
 };
 
 // Ordem dos slots para a foto de capa ser sempre a de fundo branco.
@@ -23,6 +26,32 @@ export function approvedImageLinks(images: ProductImage[]): string[] {
     .filter((img) => img.status === "approved" && img.publicUrl)
     .sort((a, b) => slotIndex(a.slot) - slotIndex(b.slot))
     .map((img) => img.publicUrl as string);
+}
+
+// Gate de exportacao: null = pode exportar. Array = lista de slots que faltam
+// (foto aprovada), pro operador ver exatamente o motivo. So se aplica a projeto
+// NOVO (requiresFullImageSet) e nao-baseOnly - projeto anterior a esta feature
+// nunca e bloqueado (ver spec 2026-08-18-categorias-fotos-referencia-design.md).
+export function missingRequiredImages(
+  product: Pick<ExportProduct, "images" | "category" | "ownImages">,
+  project: Pick<Project, "baseOnly" | "requiresFullImageSet">
+): string[] | null {
+  if (!CATEGORY_REFERENCE_PHOTOS_ENABLED) return null;
+  if (project.baseOnly || !project.requiresFullImageSet) return null;
+  // "Ja tenho minhas fotos": mesma semantica de resolveImageLinks - ownImages
+  // preenchido SUBSTITUI o pipeline de IA por completo (nenhum slot 1-6 entra em
+  // jogo), entao satisfaz o gate sozinho.
+  const own = fromJsonString<string[]>(product.ownImages, []).filter((u) => typeof u === "string" && u.trim());
+  if (own.length) return null;
+  // Produto sem categoria = tratado como o caso mais restrito (precisa das 6),
+  // nunca deixa passar sem querer so por falta de classificacao.
+  const needsExtra = product.category ? product.category.needsExtraPhotos : true;
+  const requiredSlots: readonly string[] = needsExtra ? [...ALL_SLOTS, ...REFERENCE_SLOTS] : ALL_SLOTS;
+  const approvedSlots = new Set(
+    product.images.filter((img) => img.status === "approved" && img.publicUrl).map((img) => img.slot)
+  );
+  const missing = requiredSlots.filter((slot) => !approvedSlots.has(slot));
+  return missing.length ? missing : null;
 }
 
 // "0,750 kg" / "1.234,56" / 12.5 -> numero. Vazio/zero -> undefined.

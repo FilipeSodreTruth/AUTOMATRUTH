@@ -8,6 +8,21 @@ export type PatchNote = {
 // CLAUDE.md na raiz do repo pra convencao de quando adicionar uma entrada).
 export const PATCH_NOTES: PatchNote[] = [
   {
+    date: "2026-08-20",
+    title: "Colunas redimensionáveis na planilha de produtos",
+    description: "Na aba Planilha de Produtos, agora dá pra arrastar a borda de cada cabeçalho de coluna (título, SKU, GTIN, preço, etc.) pra ajustar a largura, igual Planilhas Google/Excel. Cada pessoa ajusta do seu jeito e o navegador lembra nas próximas visitas."
+  },
+  {
+    date: "2026-08-20",
+    title: "Devolver código de barra interno pro pool",
+    description: "Quando o GTIN do produto veio do nosso pool interno (não é um código real do fornecedor), a página do produto agora mostra um botão \"Remover código\" que libera esse código pra outro produto usar."
+  },
+  {
+    date: "2026-08-19",
+    title: "Foto de referência manual por produto",
+    description: "Na aba Imagens do produto, além de escolher a categoria (que traz 2 fotos de referência compartilhadas), agora dá pra ativar \"Foto manual\" e definir essas 2 fotos só pra aquele produto — útil quando um produto foge muito do padrão dos outros da mesma categoria."
+  },
+  {
     date: "2026-08-19",
     title: "Imagens extras por referência saíram da aba de Imagens",
     description: "O bloco de subir 1 ou 2 fotos de referência (slots 5 e 6) foi desativado — todo produto volta ao conjunto padrão de 4 imagens. As fotos de referência que já tinham sido geradas continuam salvas."
@@ -16,6 +31,16 @@ export const PATCH_NOTES: PatchNote[] = [
     date: "2026-08-19",
     title: "Imagens de specs e avaliações com dados reais do produto",
     description: "Os cards 2 e 3 passam a usar a ficha técnica inteira (bateria, resistência, compatibilidade, peso) em vez de só o texto de apresentação, deixam de inventar o lado do produto que nenhuma foto mostra e não completam mais a faixa de benefícios com promessa que não veio da descrição."
+  },
+  {
+    date: "2026-08-18",
+    title: "Categoria visível e editável na aba de Produtos",
+    description: "A lista de Produtos agora mostra a categoria de cada item, tem um filtro por categoria, e um botão \"Mudar categoria\" pra reatribuir vários produtos selecionados de uma vez — inclusive criando uma categoria nova ali mesmo, sem precisar ir em Categorias primeiro."
+  },
+  {
+    date: "2026-08-18",
+    title: "Categorias de produto com fotos de referência",
+    description: "A IA agora agrupa os produtos importados em categorias — cada categoria tem 2 fotos de referência próprias, usadas automaticamente nas imagens extras (antes era upload manual por produto). Categorias ficam numa tela nova, \"Categorias\", pra criar, renomear, ativar/desativar, trocar as fotos e apagar. Na página do produto, a aba Imagens agora mostra um seletor de categoria no lugar do upload manual. Projetos novos também passam a exigir o conjunto completo de fotos para exportar, a não ser que a categoria dispense fotos extra ou o projeto seja \"cadastro base\"."
   },
   {
     date: "2026-08-18",

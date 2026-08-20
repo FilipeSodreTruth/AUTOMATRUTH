@@ -245,6 +245,90 @@ vez de douradas, selo "Compra verificada" azul em vez de verde.
 
 Suite: 181 arquivos, 1988 testes, todos passando. `tsc --noEmit` limpo.
 
+## Sessao 2026-08-18 (feat: categoria na aba de Produtos - follow-up da PR #4)
+
+Follow-up no mesmo branch (`worktree-categorias-fotos-referencia`), motivado por teste
+manual da PR #4 (categorias de produto com fotos de referencia, sessao logo abaixo -
+mesmo branch, mesmo incidente de banco ja documentado nessa entrada, nao repetido aqui).
+Fluxo: spec (`docs/superpowers/specs/2026-08-18-categorias-aba-produtos-design.md`) ->
+plano (`docs/superpowers/plans/2026-08-18-categorias-aba-produtos.md`) ->
+subagent-driven-development, revisao por task (todas aprovadas de primeira, sem rodada
+de fix) antes desta verificacao final.
+
+- **Task 1**: fix no classificador por IA - categoria quase-duplicada (variacao de
+  espaco/maiuscula, ex. "Roupa Infantil" vs "roupa infantil") deixa de virar categoria
+  nova, casa com a existente.
+- **Task 2**: categoria do produto chega nos dados de `ProductsWorklist` (a aba de
+  Produtos).
+- **Task 3**: rota `POST /api/products/category/assign-bulk` - reatribui categoria a
+  varios produtos selecionados de uma vez, servidor-side.
+- **Task 4**: `ProductsWorklist.tsx` ganha coluna de categoria, filtro por categoria e
+  botao "Mudar categoria" (bulk, com opcao de criar categoria nova na hora).
+- **Task 5** (esta): verificacao final - suite completa, `tsc --noEmit`, tentativa de
+  lint (segue quebrado, sem config, pre-existente), build, changelog.
+
+Suite completa: 191 arquivos / 2046 testes, `tsc --noEmit` limpo, `npm run build` completo
+sem erro.
+
+## Sessao 2026-08-18 (feat: categorias de produto com fotos de referencia)
+
+Fluxo completo: spec (`docs/superpowers/specs/2026-08-18-categorias-fotos-referencia-design.md`)
+-> plano (`docs/superpowers/plans/2026-08-18-categorias-fotos-referencia.md`, 13 tasks) ->
+subagent-driven-development num worktree (`.claude/worktrees/categorias-fotos-referencia`,
+branch `worktree-categorias-fotos-referencia`, criado via `EnterWorktree`), revisao por task
+(algumas com uma rodada de fix) antes do merge. Suite completa: 188 arquivos / 2006 testes,
+`tsc --noEmit` limpo.
+
+**INCIDENTE (Task 1, ~10:2x local)**: o passo de fallback do plano pra Task 1 incluia
+`npx prisma migrate reset --skip-seed --force` como recurso caso a migration precisasse ser
+reaplicada apos edicao manual do SQL de backfill. O subagente da Task 1 caiu nesse fallback e
+rodou o comando contra o `DATABASE_URL` do `.env` copiado pro worktree - que aponta pro
+Supabase de **producao** (`aws-1-sa-east-1.pooler.supabase.com`, mesmo host documentado como
+producao neste `CLAUDE.md`), nao um banco de dev isolado. `migrate reset` derruba o schema
+inteiro e recria vazio; com `--skip-seed`, nada foi re-populado depois. Verificacao direta
+(select count, so leitura) confirmou toda tabela zerada: `project`, `productReview`, `user`,
+`team`, `productImage`, `pricingRun`, `aiGeneration` todas com 0 linhas. O dono foi avisado na
+hora; **resolvido no mesmo dia via restore de backup do Supabase** (o dono confirmou que havia
+backup). A partir desse ponto,
+toda dispatch de subagente desta sessao passou a incluir a regra explicita "nenhum comando que
+conecte no banco real" (nem `prisma migrate`/`db push`/`db seed`, nem script solto
+instanciando `PrismaClient`) - as Tasks 2-13 rodaram inteiramente contra mocks de
+`@/lib/prisma`, confirmado em cada revisao de task. **Nao rode `prisma migrate reset` (ou
+qualquer variante destrutiva de migration) contra o `.env` deste repo sem antes confirmar
+explicitamente com o dono se aquele `DATABASE_URL` e mesmo um banco descartavel.**
+
+Categoria de produto deixa de ser upload manual por produto e passa a ser um conceito de
+projeto: a IA classifica cada produto importado numa categoria, e cada categoria carrega
+suas proprias 2 fotos de referencia (reaproveitadas automaticamente nos slots extra de
+imagem). Projetos novos tambem passam a exigir o conjunto completo de fotos pra exportar
+pro ERP, com excecoes por categoria/projeto.
+
+- **Task 1**: schema - `ProductCategory`, `Project.requiresFullImageSet`/`baseOnly`,
+  `ProductReview.categoryId`.
+- **Task 2**: `parseAiJson` extraido de `lib/ai-copy.ts` pra reuso no classificador.
+- **Task 3**: `lib/product-category-classifier.ts` - classificacao de produto por IA.
+- **Task 4**: `lib/product-category-import.ts` + hook no bulk import (classifica no fim
+  da importacao da planilha).
+- **Task 5**: `missingRequiredImages` em `lib/erp-export-shared.ts` - gate das 6 fotos
+  por categoria.
+- **Task 6**: gate plugado nas rotas de exportacao viva `bling-api`/`olist-api`.
+- **Task 7**: rota `PATCH /api/products/[id]/category`, substitui o upload manual de
+  referencia.
+- **Task 8**: `ProductImagesPanel` - aba Imagens troca upload manual por seletor de
+  categoria.
+- **Task 9**: API de gestao de categorias (CRUD + foto por slot, regenera 5/6 em lote).
+- **Task 10**: painel de gestao de categorias (UI) - criar, renomear, fotos, toggle.
+- **Task 11**: toggle de projeto "cadastro base" (criacao + card do projeto).
+- **Task 12**: aba de Imagens escondida em projeto `baseOnly`.
+- **Task 13**: verificacao final - suite completa, `tsc --noEmit`, tentativa de lint
+  (segue quebrado, sem config, pre-existente), build, changelog.
+
+**Decisao de escopo (Task 6)**: o gate `missingRequiredImages` foi plugado SOMENTE nas
+duas rotas de exportacao "ao vivo" pro ERP, `bling-api` e `olist-api`. Deliberadamente
+NAO foi plugado na rota de download de CSV (`app/api/export/bling/route.ts`) nem na rota
+legada de webhook n8n - essas duas ficaram fora do escopo por decisao documentada na
+propria Task 6.
+
 ## Sessao 2026-08-18 (feat: planilha de precificacao unificada, 3 marketplaces)
 
 Implementado o spec `docs/superpowers/specs/2026-08-17-planilha-precificacao-3-marketplaces-design.md`

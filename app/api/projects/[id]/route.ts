@@ -21,6 +21,7 @@ export async function PATCH(request: Request, context: { params: Promise<{ id: s
   if (typeof payload.description === "string") data.description = payload.description.trim() || null;
   if (payload.archived === true) data.archivedAt = new Date();
   if (payload.archived === false) data.archivedAt = null;
+  if (typeof payload.baseOnly === "boolean") data.baseOnly = payload.baseOnly;
   // Restaurar da lixeira (deleted: false).
   if (payload.deleted === false) data.deletedAt = null;
 

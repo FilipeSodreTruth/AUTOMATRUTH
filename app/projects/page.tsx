@@ -56,6 +56,7 @@ export default async function ProjectsPage() {
       isOwner: project.ownerId === user.id,
       archived: Boolean(project.archivedAt),
       deleted: Boolean(project.deletedAt),
+      baseOnly: project.baseOnly,
       updatedAt: project.updatedAt.toISOString(),
       total,
       pending: byStatus.pending_review ?? 0,

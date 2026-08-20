@@ -148,3 +148,53 @@ export async function withdrawBarcodesForExternalUse(
 
   return { codes, requested: quantity, failed };
 }
+
+export type BarcodeUnassignOutcome =
+  | { kind: "unassigned" }
+  | { kind: "not-pool-code" };
+
+// Desfaz a atribuicao de um codigo do pool interno a um produto - devolve o
+// codigo como disponivel pra outro produto usar. So funciona pra codigo que
+// veio do pool (rastreado por assignedProductReviewId) E cujo `code` ainda
+// bate com o GTIN ATUAL do produto; quem chama ja confirmou isso (ver rota
+// unassign - 400 se nao achar). O filtro por `code` cobre o caso de o
+// operador ter editado o GTIN a mao depois da atribuicao (ex.: em "Editar
+// dados da planilha") sem isso limpar o vinculo antigo em BarcodePoolCode -
+// sem o filtro, remover devolveria o codigo antigo do pool E apagaria um
+// GTIN real do fornecedor. Diferente de assignBarcodeToProduct, nao precisa
+// do loop de compare-and-swap: aqui e uma operacao sobre UM registro ja
+// identificado, nao uma disputa pelo "proximo disponivel" do pool.
+export async function unassignBarcodeFromProduct(
+  product: { id: string; rawSpreadsheetData: string | null; gtin: string | null }
+): Promise<BarcodeUnassignOutcome> {
+  if (!product.gtin) return { kind: "not-pool-code" };
+  const sheet = fromJsonString<Record<string, unknown>>(product.rawSpreadsheetData, {});
+
+  return prisma.$transaction(async (database) => {
+    const code = await database.barcodePoolCode.findFirst({
+      where: { assignedProductReviewId: product.id, status: "assigned", code: product.gtin as string }
+    });
+    if (!code) return { kind: "not-pool-code" };
+
+    await database.barcodePoolCode.update({
+      where: { id: code.id },
+      data: {
+        status: "available",
+        assignedAt: null,
+        assignedProductReviewId: null,
+        assignedProductSku: null,
+        assignedProjectId: null,
+        assignedProjectName: null,
+        assignedByUserId: null,
+        assignedByUserEmail: null
+      }
+    });
+
+    await database.productReview.update({
+      where: { id: product.id },
+      data: { gtin: null, rawSpreadsheetData: toJsonString({ ...sheet, GTIN: undefined }) }
+    });
+
+    return { kind: "unassigned" };
+  });
+}

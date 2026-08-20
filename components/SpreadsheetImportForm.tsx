@@ -124,6 +124,7 @@ export function SpreadsheetImportForm({ projectId }: { projectId?: string }) {
           rowIndex: index + 2,
           sku: queue[index].sku,
           name: queue[index].name,
+          productReviewId: data.productReviewId ?? null,
           prohibited: Boolean(data.prohibited),
           linkDetected: Boolean(data.linkDetected),
           linkInfo: formatLinkInfo(data.linkParse),
