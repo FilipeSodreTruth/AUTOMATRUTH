@@ -110,6 +110,21 @@ describe("POST /api/products/[id]/barcode/unassign", () => {
     expect(productReviewUpdate).not.toHaveBeenCalled();
   });
 
+  it("gtin foi trocado a mao depois da atribuicao do pool, o code nao bate mais -> 400, nao mexe em nada", async () => {
+    // BarcodePoolCode ainda tem assignedProductReviewId apontando pra este produto
+    // (nada limpa esse vinculo quando o GTIN e editado a mao em "Editar dados da
+    // planilha"), mas o `code` do registro do pool nao e mais igual ao gtin ATUAL
+    // do produto - um findFirst real com o filtro `code: product.gtin` nao acharia
+    // essa linha, entao o mock reflete isso retornando null.
+    barcodeFindFirst.mockResolvedValue(null);
+    const response = await POST(request(), { params: Promise.resolve({ id: "review-1" }) });
+    const payload = await response.json();
+    expect(response.status).toBe(400);
+    expect(payload.ok).toBe(false);
+    expect(barcodeUpdate).not.toHaveBeenCalled();
+    expect(productReviewUpdate).not.toHaveBeenCalled();
+  });
+
   it("devolve o codigo ao pool e limpa o gtin do produto", async () => {
     barcodeFindFirst.mockResolvedValue({ id: "code-1", code: "7891234567890" });
     const response = await POST(request(), { params: Promise.resolve({ id: "review-1" }) });
@@ -118,7 +133,7 @@ describe("POST /api/products/[id]/barcode/unassign", () => {
     expect(response.status).toBe(200);
     expect(payload).toEqual({ ok: true });
     expect(barcodeFindFirst).toHaveBeenCalledWith({
-      where: { assignedProductReviewId: "review-1", status: "assigned" }
+      where: { assignedProductReviewId: "review-1", status: "assigned", code: productComGtin.gtin }
     });
     expect(barcodeUpdate).toHaveBeenCalledWith({
       where: { id: "code-1" },

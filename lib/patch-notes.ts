@@ -8,6 +8,11 @@ export type PatchNote = {
 // CLAUDE.md na raiz do repo pra convencao de quando adicionar uma entrada).
 export const PATCH_NOTES: PatchNote[] = [
   {
+    date: "2026-08-20",
+    title: "Devolver código de barra interno pro pool",
+    description: "Quando o GTIN do produto veio do nosso pool interno (não é um código real do fornecedor), a página do produto agora mostra um botão \"Remover código\" que libera esse código pra outro produto usar."
+  },
+  {
     date: "2026-08-19",
     title: "Foto de referência manual por produto",
     description: "Na aba Imagens do produto, além de escolher a categoria (que traz 2 fotos de referência compartilhadas), agora dá pra ativar \"Foto manual\" e definir essas 2 fotos só pra aquele produto — útil quando um produto foge muito do padrão dos outros da mesma categoria."

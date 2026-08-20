@@ -47,7 +47,7 @@ export default async function ProductReviewPage({ params }: { params: Promise<{ 
   const barcodeFromPool = product.gtin
     ? Boolean(
         await prisma.barcodePoolCode.findFirst({
-          where: { assignedProductReviewId: product.id, status: "assigned" },
+          where: { assignedProductReviewId: product.id, status: "assigned", code: product.gtin },
           select: { id: true }
         })
       )
