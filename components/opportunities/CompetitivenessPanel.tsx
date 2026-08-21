@@ -6,7 +6,7 @@
 // A margem e parametro da tela, nao dado gravado - por isso a tabela e carregada
 // sob demanda (uma cotacao oficial por produto) em vez de vir com a pagina.
 
-import { useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Button, Input } from "@/components/ui";
 import { Chip, Kicker, Panel } from "@/components/hud";
 import type { Tone } from "@/lib/hud";
@@ -164,16 +164,33 @@ function MaisVendidos({
   );
 }
 
+// Parametros e ultimo resultado sobrevivem ao F5. Sem isto, cada recarga jogava
+// fora a tabela e os anuncios, e o operador tinha que reclicar em Calcular - o
+// que ainda por cima refaz uma cotacao oficial por produto.
+const CHAVE = (studyId: string) => `truth:competitividade:${studyId}`;
+
+function lerGuardado<T>(chave: string): T | null {
+  if (typeof window === "undefined") return null;
+  try {
+    const bruto = window.sessionStorage.getItem(chave);
+    return bruto ? (JSON.parse(bruto) as T) : null;
+  } catch {
+    return null;
+  }
+}
+
 export function CompetitivenessPanel({ studyId }: { studyId: string }) {
-  const [margem, setMargem] = useState("20");
-  const [imposto, setImposto] = useState("6");
-  const [encargo, setEncargo] = useState("0");
-  const [dados, setDados] = useState<Resposta | null>(null);
+  const guardado = lerGuardado<{ margem: string; imposto: string; encargo: string; dados: Resposta; em: string }>(CHAVE(studyId));
+  const [margem, setMargem] = useState(guardado?.margem ?? "20");
+  const [imposto, setImposto] = useState(guardado?.imposto ?? "6");
+  const [encargo, setEncargo] = useState(guardado?.encargo ?? "0");
+  const [calculadoEm, setCalculadoEm] = useState<string | null>(guardado?.em ?? null);
+  const [dados, setDados] = useState<Resposta | null>(guardado?.dados ?? null);
   const [aberto, setAberto] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [erro, setErro] = useState<string | null>(null);
 
-  async function calcular() {
+  const calcular = useCallback(async () => {
     setBusy(true);
     setErro(null);
     try {
@@ -182,12 +199,28 @@ export function CompetitivenessPanel({ studyId }: { studyId: string }) {
       const body = await response.json().catch(() => ({}));
       if (!response.ok || !body.ok) throw new Error(body.error || "Falha ao calcular competitividade.");
       setDados(body);
+      const em = new Date().toLocaleTimeString("pt-BR");
+      setCalculadoEm(em);
+      try {
+        window.sessionStorage.setItem(CHAVE(studyId), JSON.stringify({ margem, imposto, encargo, dados: body, em }));
+      } catch {
+        // sessionStorage cheio ou bloqueado: perder o cache nao pode derrubar a tela.
+      }
     } catch (error) {
       setErro(error instanceof Error ? error.message : "Falha ao calcular competitividade.");
     } finally {
       setBusy(false);
     }
-  }
+  }, [studyId, margem, imposto, encargo]);
+
+  // Primeira carga sem nada guardado: calcula sozinho, senao a tela abre vazia e
+  // parece que a varredura nao coletou nada.
+  const jaRodou = useRef(false);
+  useEffect(() => {
+    if (jaRodou.current || dados) return;
+    jaRodou.current = true;
+    void calcular();
+  }, [calcular, dados]);
 
   return (
     <Panel className="p-5">
@@ -207,7 +240,7 @@ export function CompetitivenessPanel({ studyId }: { studyId: string }) {
             <Input className="mt-1 w-24 tabular-nums" inputMode="decimal" value={encargo} onChange={(e) => setEncargo(e.target.value)} />
           </label>
           <Button type="button" onClick={() => void calcular()} disabled={busy}>
-            {busy ? "Calculando…" : "Calcular"}
+            {busy ? "Calculando…" : dados ? "Recalcular" : "Calcular"}
           </Button>
         </div>
       </div>
@@ -221,6 +254,9 @@ export function CompetitivenessPanel({ studyId }: { studyId: string }) {
       </p>
 
       {erro && <p role="alert" className="mt-3 text-sm" style={{ color: "var(--danger)" }}>{erro}</p>}
+      {calculadoEm && !busy && (
+        <p className="mt-2 text-[11px]" style={{ color: "var(--muted)" }}>Calculado às {calculadoEm}.</p>
+      )}
 
       {dados && (
         <>
