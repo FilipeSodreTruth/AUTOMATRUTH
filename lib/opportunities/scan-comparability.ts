@@ -19,7 +19,7 @@
 // uma faixa util.
 
 import {
-  KIT, USED, audience, explicitPlus, explicitRegular, garmentFamilies, hasAny, tokenize
+  FABRICS, KIT, USED, audience, explicitPlus, explicitRegular, garmentFamilies, hasAny, tokenize
 } from "./comparables";
 
 export type MotivoExclusao =
@@ -28,6 +28,7 @@ export type MotivoExclusao =
   | "familia_diferente"
   | "publico_diferente"
   | "grade_diferente"
+  | "tecido_diferente"
   | "usado";
 
 export type Comparabilidade = { comparavel: boolean; motivo: MotivoExclusao | null };
@@ -80,6 +81,17 @@ export function compararComNome(nomeDoProduto: string, tituloDoAnuncio: string):
     return { comparavel: false, motivo: "grade_diferente" };
   }
 
+  // Tecido: "viscolycra" (basico) x "tricoline"/"tule" (festa) sao segmentos e
+  // precos completamente diferentes - na varredura real apareceram R$62 e R$396
+  // no mesmo resultado de busca. So exclui quando os dois lados declaram tecido e
+  // nao ha nenhum em comum.
+  const tecidoProduto = produto.tokens.filter((t) => FABRICS.has(t));
+  const tecidoAnuncio = anuncio.tokens.filter((t) => FABRICS.has(t));
+  if (tecidoProduto.length && tecidoAnuncio.length &&
+      !tecidoAnuncio.some((t) => tecidoProduto.includes(t))) {
+    return { comparavel: false, motivo: "tecido_diferente" };
+  }
+
   return { comparavel: true, motivo: null };
 }
 
@@ -89,5 +101,6 @@ export const MOTIVO_LABEL: Record<MotivoExclusao, string> = {
   familia_diferente: "é outro tipo de peça",
   publico_diferente: "é para outro público",
   grade_diferente: "é de outra grade (plus/regular)",
+  tecido_diferente: "é de outro tecido",
   usado: "é produto usado"
 };

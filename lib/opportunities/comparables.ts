@@ -86,9 +86,15 @@ const GARMENT_ALIASES: Record<string, readonly string[]> = {
   moletom: ["moletom", "moletons"],
 };
 
-const FABRICS = new Set([
+// Tecidos que o titulo declara. Faltavam os que aparecem no dia a dia do cliente
+// e que separam segmentos bem diferentes: "viscolycra" (basico) x "tricoline"
+// (festa/infantil caro) x "tule" - vistos na varredura real, com preco de R$62 e
+// de R$396 no mesmo resultado de busca.
+export const FABRICS = new Set([
   "algodao", "poliester", "poliamida", "elastano", "viscose", "linho", "la", "seda",
-  "nylon", "suplex", "lycra", "microfibra", "canelado", "canelada", "dryfit"
+  "nylon", "suplex", "lycra", "microfibra", "canelado", "canelada", "dryfit",
+  "viscolycra", "viscolaycra", "tricoline", "tule", "malha", "moletinho", "jeans",
+  "couro", "veludo", "cetim", "flanelado", "flanelada", "peluciado", "peluciada"
 ]);
 const FEMALE = new Set(["feminina", "feminino", "mulher", "mulheres"]);
 const MALE = new Set(["masculina", "masculino", "homem", "homens"]);

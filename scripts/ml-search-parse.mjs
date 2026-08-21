@@ -14,7 +14,7 @@
 // na pagina, entao precisa ser testavel sem navegador.
 
 /** Sobe quando a extracao mudar (espelha SCAN_PARSER_VERSION no servidor). */
-export const PARSER_VERSION = 5;
+export const PARSER_VERSION = 6;
 
 // Recorta SO o array `printed_result`, por balanceamento de colchetes. O HTML tem
 // ~2 MB e o bloco de contexto nao e JSON puro (e uma sequencia de atribuicoes).

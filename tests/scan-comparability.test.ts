@@ -42,3 +42,21 @@ describe("compararComNome", () => {
     expect(compararComNome("VESTIDO MANGA", "Vestido Soltinho Leve").comparavel).toBe(true);
   });
 });
+
+describe("tecido", () => {
+  it("descarta tecido diferente quando os dois declaram", () => {
+    // Caso real: busca de vestido viscolycra trouxe "Vestido Tricoline Barrado"
+    // a R$396 no meio de um mercado de R$62.
+    expect(compararComNome("VESTIDO VISCOLYCRA COM BABADO", "Vestido Tricoline Barrado Limões Bear Momi"))
+      .toMatchObject({ comparavel: false, motivo: "tecido_diferente" });
+    expect(compararComNome("VESTIDO VISCOLYCRA", "Vestido Festa Luxo Midi Borboletas Tule Rosa"))
+      .toMatchObject({ comparavel: false, motivo: "tecido_diferente" });
+  });
+
+  it("aceita o mesmo tecido e o silêncio", () => {
+    expect(compararComNome("VESTIDO VISCOLYCRA", "Vestido Viscolycra Soltinho").comparavel).toBe(true);
+    // Anuncio que nao declara tecido continua entrando: exigir declaracao
+    // esvaziaria a amostra.
+    expect(compararComNome("VESTIDO VISCOLYCRA", "Vestido Feminino Midi Soltinho").comparavel).toBe(true);
+  });
+});

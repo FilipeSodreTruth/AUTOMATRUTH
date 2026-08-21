@@ -8,4 +8,4 @@
 export const SCAN_STUDY_TYPE = "market_scan";
 
 /** Sobe quando o seletor da pagina de busca mudar (espelha scan-content.js). */
-export const SCAN_PARSER_VERSION = 5;
+export const SCAN_PARSER_VERSION = 6;

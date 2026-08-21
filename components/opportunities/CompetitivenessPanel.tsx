@@ -97,6 +97,7 @@ const NAO_COMPARAVEL: Record<string, string> = {
   familia_diferente: "outro tipo de peça",
   publico_diferente: "outro público",
   grade_diferente: "outra grade",
+  tecido_diferente: "outro tecido",
   usado: "produto usado"
 };
 
@@ -331,12 +332,14 @@ export function CompetitivenessPanel({ studyId }: { studyId: string }) {
                         {expandido && (
                           <div className="mt-2 space-y-2">
                             <MaisVendidos anuncios={produto.anuncios} mercado={produto.mercado} />
-                            <p className="text-[11px] font-semibold" style={{ color: "var(--ink)" }}>
-                              Todos os anúncios capturados
-                            </p>
-                            <div className="flex flex-wrap gap-2">
-                              {produto.anuncios.map((anuncio) => <CardAnuncio key={anuncio.id} anuncio={anuncio} />)}
-                            </div>
+                            <details>
+                              <summary className="focus-ring cursor-pointer text-[11px] font-semibold" style={{ color: "var(--muted)" }}>
+                                Todos os {produto.anuncios.length} anúncios capturados — inclui os que ficaram fora da conta
+                              </summary>
+                              <div className="mt-2 flex flex-wrap gap-2">
+                                {produto.anuncios.map((anuncio) => <CardAnuncio key={anuncio.id} anuncio={anuncio} />)}
+                              </div>
+                            </details>
                             <p className="text-[11px]" style={{ color: "var(--muted)" }}>
                               Faixa ordenada por {produto.rankingPor === "vendas" ? "quantidade vendida" : "relevância do ML"}
                               {produto.patrocinadosIgnorados > 0 && ` · ${produto.patrocinadosIgnorados} patrocinado(s) fora`}
