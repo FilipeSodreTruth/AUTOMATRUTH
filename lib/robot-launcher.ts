@@ -98,8 +98,10 @@ export function buildReadme(opts: { projectName: string }): string {
 // LEIA-ME-MAC.txt do ZIP: guia leigo para macOS com o token JA embutido na linha
 // de instalacao (paridade com o iniciar.cmd do Windows). LF puro: a pessoa copia
 // a linha no TextEdit e cola no Terminal sem risco de \r ir junto.
-export function buildReadmeMac(opts: { projectName: string; token: string }): string {
-  const linha = `AUTOMATRUTH_TOKEN="${opts.token}" /bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/FilipeSodreTruth/AUTOMATRUTH/main/scripts/instalar-robo-mac.sh)"`;
+export function buildReadmeMac(opts: { projectName: string; token: string; baseUrl: string }): string {
+  // Instalador servido pelo PROPRIO app: raw.githubusercontent da 404 em repo
+  // privado (era o erro "curl: (56) ... 404" na instalacao do Mac).
+  const linha = `AUTOMATRUTH_TOKEN="${opts.token}" /bin/bash -c "$(curl -fsSL "${opts.baseUrl}/api/images/robot-installer?token=${opts.token}")"`;
   return linesLf([
     "ROBO DE FOTOS - AUTOMATRUTH (GUIA PARA MAC)",
     `Projeto: ${opts.projectName}`,

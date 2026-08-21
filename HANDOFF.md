@@ -1,5 +1,48 @@
 # Handoff - Central de Curadoria e Precificacao Mercado Livre (AutomaTruth)
 
+## Sessao 2026-08-21 (robo do Mac: repo privado matou instalacao E auto-atualizacao)
+
+`curl: (56) ... 404` ao rodar a linha de instalacao do LEIA-ME-MAC.txt. Causa: o
+repo virou privado e `raw.githubusercontent.com` responde **404** (nao 403) sem
+token. Dois pontos dependiam do GitHub publico:
+
+1. `raw.githubusercontent.com/.../scripts/instalar-robo-mac.sh` - a linha do
+   LEIA-ME. Falha visivel: bloqueia a instalacao.
+2. `codeload.github.com/.../tar.gz/refs/heads/main` - usado pelo instalador
+   (`instalar-robo-mac.sh:39`) E pela auto-atualizacao do launcher
+   (`robo-fotos-launcher.command:32-51`). Falha **silenciosa**: `atualizar_scripts`
+   retornava erro, o launcher caia no `else` ("usando a versao local") e seguia
+   rodando prompt velho. Quem ja tinha o robo instalado nunca atualizou desde que
+   o repo fechou - e nao tinha como saber.
+
+O (2) e o grave: explicava fotos saindo com padrao antigo mesmo depois de mudanca
+de prompt implantada.
+
+Fix: tirar o GitHub do caminho. O app ja tem `scripts/` dentro da imagem Docker
+(mesmo `process.cwd()/scripts` que o `/api/images/robot-launcher` usa pra montar o
+zip), entao ele serve a versao publicada:
+
+- `app/api/images/robot-scripts/route.ts` (novo): zip dos `ROBOT_RUNTIME_FILES` +
+  `robo-fotos-launcher.command`, sob o prefixo `automatruth/scripts/` - dois niveis,
+  pra manter o `find -mindepth 2 -maxdepth 2 -type d -name scripts` que os dois
+  scripts ja usavam. Zip (nao tar.gz) porque JSZip ja e dependencia; mac extrai com
+  `unzip`.
+- `app/api/images/robot-installer/route.ts` (novo): o `.sh` como `text/plain`.
+- `middleware.ts`: as duas rotas entram em `ROBOT_PATHS` (token scope "robot", que ja
+  vai embutido na linha de instalacao gerada por `buildReadmeMac`).
+- `robo-fotos-launcher.command`: bloco do token movido pra ANTES da atualizacao (o
+  download agora e autenticado); fallback deixou de mentir ("usando a versao que ja
+  esta no seu Mac" + pedido pra avisar o suporte).
+- `instalar-robo-mac.sh`: erro claro em vez de `curl: (56)` mudo.
+- `lib/robot-launcher.ts`: `buildReadmeMac` passou a receber `baseUrl`.
+
+Verificacao: `scripts/robo-mac.test.sh` 32/32 (fixture migrada de tar.gz pra zip;
+L5 agora grava token antes, ja que o token e lido primeiro), `tests/robot-launcher.test.ts`
+12/12, `tests/robot-scripts-route.test.ts` (novo, trava o nivel do prefixo do zip)
+1/1, `npx tsc --noEmit` limpo. Sem patch note: e infra, nao muda nada que o operador
+veja alem de voltar a funcionar.
+
+
 ## Sessao 2026-08-20 (angulo/pose das fotos: pose de repouso, rotulo por foto, card barrado)
 
 Auditoria dos 4 slots de `10534` e `10534AZUL` (projeto Real Print, `cmt1fm0mj00ao3cym...`)

@@ -21,7 +21,7 @@ const EXTENSION_PATHS = new Set([
   "/api/curation/browser-source"
 ]);
 // Rotas do robo de imagens (roda no PC do cliente): token proprio na query, scope "robot".
-const ROBOT_PATHS = new Set(["/api/images/pending", "/api/images/upload", "/api/images/claim", "/api/images/art-direction", "/api/images/report-block"]);
+const ROBOT_PATHS = new Set(["/api/images/pending", "/api/images/upload", "/api/images/claim", "/api/images/art-direction", "/api/images/report-block", "/api/images/robot-scripts", "/api/images/robot-installer"]);
 
 export async function middleware(request: NextRequest) {
   const { pathname } = request.nextUrl;
