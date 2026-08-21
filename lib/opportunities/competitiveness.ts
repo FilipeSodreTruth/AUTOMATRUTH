@@ -24,6 +24,14 @@ export type CompetitivenessInput = {
   /** Embalagem e afins, mesmo campo "Encargo extra R$" da simulacao. */
   extraFixedFee?: number;
   sellerReputation: UiSellerReputation;
+  /** "gold_special" = Classico, "gold_pro" = Premium. Premium cobra mais comissao. */
+  listingTypeId?: "gold_special" | "gold_pro";
+  /**
+   * true = o VENDEDOR paga o frete (anuncio com frete gratis).
+   * Nao e so preferencia: acima do piso do ML o frete gratis e OBRIGATORIO, e
+   * cotar como "comprador paga" nesse caso devolve cotacao indisponivel.
+   */
+  buyerFreeShipping?: boolean;
   /** Dimensao informada na mao, vence a da categoria (retentativa pontual). */
   dimensionOverride?: CategoryDimension | null;
   bandSize?: number;
@@ -71,18 +79,16 @@ export async function evaluateCompetitiveness(
 
   const scenario = await calculateMlPricingScenario({
     categoryId: String(input.categoryId).trim(),
-    // Classico: e o tipo de anuncio da comparacao de entrada. Premium tem
-    // comissao maior e so faria o veredito piorar.
-    listingTypeId: "gold_special",
+    listingTypeId: input.listingTypeId ?? "gold_special",
     initialPrice,
     cost: input.cost,
     desiredMarginPercent: input.desiredMarginPercent,
     taxPercent: input.taxPercent,
     extraPercent: 0,
     extraFixedFee: input.extraFixedFee ?? 0,
-    // Produto barato de sourcing: o comprador paga o frete. Nao zera o custo de
+    // Comprador paga por padrao (produto barato de sourcing). Nao zera o custo de
     // envio do vendedor, so o deixa mais barato (ver lib/ml-pricing-scenarios).
-    buyerFreeShipping: false,
+    buyerFreeShipping: input.buyerFreeShipping ?? false,
     dimensions: dimensionUsed,
     sellerReputation: input.sellerReputation
   });

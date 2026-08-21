@@ -23,7 +23,7 @@ const CATEGORIA_CADASTRADA = "MLB269582";
 function card(id: string, price: number, vendidos: string): ComparableRow {
   return {
     id, title: `Anuncio ${id}`, price, permalink: `https://ml/${id}`, position: 1,
-    included: null, fullShipping: null, sponsored: false, sellerId: null,
+    included: null, fullShipping: null, freeShipping: null, sponsored: false, sellerId: null,
     rawData: JSON.stringify({ rawText: `R$ ${price} ${vendidos}` })
   };
 }

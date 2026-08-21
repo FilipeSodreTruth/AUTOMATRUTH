@@ -50,6 +50,10 @@ export async function GET(request: NextRequest, context: { params: Promise<{ id:
   const taxPercent = numeroDaQuery(params.get("imposto"), 6, 0, 50);
   const extraFixedFee = numeroDaQuery(params.get("encargo"), 0, 0, 100_000);
   const sellerReputation = (params.get("reputacao") || "green") as UiSellerReputation;
+  const listingTypeId = params.get("tipo") === "premium" ? "gold_pro" as const : "gold_special" as const;
+  // "gratis" = o vendedor paga o frete. Acima do piso do ML isso e obrigatorio, e
+  // e a unica forma de o produto caro receber cotacao.
+  const buyerFreeShipping = params.get("frete") === "gratis";
 
 
   const study = await prisma.sourcingBatch.findFirst({
@@ -72,7 +76,7 @@ export async function GET(request: NextRequest, context: { params: Promise<{ id:
             orderBy: [{ position: "asc" }, { capturedAt: "desc" }, { id: "asc" }],
             select: {
               id: true, title: true, price: true, permalink: true, position: true,
-              included: true, fullShipping: true, sponsored: true, sellerId: true, rawData: true
+              included: true, fullShipping: true, freeShipping: true, sponsored: true, sellerId: true, rawData: true
             }
           }
         }
@@ -90,7 +94,9 @@ export async function GET(request: NextRequest, context: { params: Promise<{ id:
       desiredMarginPercent,
       taxPercent,
       extraFixedFee,
-      sellerReputation
+      sellerReputation,
+      listingTypeId,
+      buyerFreeShipping
     });
     return { item, avaliacao };
   });
@@ -98,7 +104,7 @@ export async function GET(request: NextRequest, context: { params: Promise<{ id:
   return NextResponse.json({
     ok: true,
     studyId: study.id,
-    parametros: { desiredMarginPercent, taxPercent, extraFixedFee, sellerReputation },
+    parametros: { desiredMarginPercent, taxPercent, extraFixedFee, sellerReputation, listingTypeId, buyerFreeShipping },
     // Categorias que travaram produtos por falta de cadastro de peso/dimensao -
     // a tela usa pra pedir o cadastro de uma vez em vez de produto a produto.
     categoriasSemDimensao: await missingDimensionCategories(
@@ -151,9 +157,28 @@ export async function GET(request: NextRequest, context: { params: Promise<{ id:
       // estao no Full?" sem abrir anuncio por anuncio.
       logisticaDoMercado: contarLogistica(
         avaliacao.market.listings.filter((l) => l.usedInBand).map((l) => l.logisticType)
-      )
+      ),
+      // Retrato do mercado, sobre os anuncios COMPARAVEIS. Nao inclui
+      // Classico/Premium: `listing_type_id` nao existe na pagina de busca (zero
+      // ocorrencias, verificado em 2026-08-21) - so na API, que nos da 403.
+      perfilDoMercado: perfilDoMercado(avaliacao.market.listings)
     }))
   });
+}
+
+function perfilDoMercado(listings: CompetitivenessResult["market"]["listings"]) {
+  const comparaveis = listings.filter((l) => l.naoComparavel === null);
+  const total = comparaveis.length;
+  const conta = (fn: (l: (typeof comparaveis)[number]) => boolean) => comparaveis.filter(fn).length;
+  const vendas = comparaveis.map((l) => l.sold?.floor ?? 0);
+  return {
+    total,
+    logistica: contarLogistica(comparaveis.map((l) => l.logisticType)),
+    freteGratis: conta((l) => l.fullShipping === true || l.freeShipping === true),
+    lojaOficial: conta((l) => l.officialStore === true),
+    comVendaConhecida: conta((l) => l.sold !== null),
+    vendasSomadas: vendas.reduce((a, b) => a + b, 0)
+  };
 }
 
 function contarPorVeredito(avaliacoes: readonly CompetitivenessResult[]) {

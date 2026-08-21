@@ -6,8 +6,8 @@
 // A margem e parametro da tela, nao dado gravado - por isso a tabela e carregada
 // sob demanda (uma cotacao oficial por produto) em vez de vir com a pagina.
 
-import { useCallback, useEffect, useRef, useState } from "react";
-import { Button, Input } from "@/components/ui";
+import { Fragment, useCallback, useEffect, useRef, useState } from "react";
+import { Button, Input, Select } from "@/components/ui";
 import { Chip, Kicker, Panel } from "@/components/hud";
 import type { Tone } from "@/lib/hud";
 
@@ -47,6 +47,14 @@ type Produto = {
   naoComparaveis: number;
   rankingPor: "vendas" | "relevancia";
   logisticaDoMercado: Array<{ label: string; total: number }>;
+  perfilDoMercado: {
+    total: number;
+    logistica: Array<{ label: string; total: number }>;
+    freteGratis: number;
+    lojaOficial: number;
+    comVendaConhecida: number;
+    vendasSomadas: number;
+  };
 };
 
 type Resposta = {
@@ -135,6 +143,38 @@ function CardAnuncio({ anuncio }: { anuncio: Anuncio }) {
   );
 }
 
+// Retrato do mercado comparavel, no espirito do painel do Avantpro. Nao traz
+// Classico/Premium: `listing_type_id` NAO existe na pagina de busca (zero
+// ocorrencias, verificado em 2026-08-21) - so na API, que responde 403 pra esta
+// aplicacao. Inventar esse numero seria pior que nao mostrar.
+function PerfilDoMercado({ perfil }: { perfil: Produto["perfilDoMercado"] }) {
+  if (!perfil || perfil.total === 0) return null;
+  const blocos = [
+    ...perfil.logistica.map((l) => ({ rotulo: l.label, valor: l.total })),
+    { rotulo: "Frete grátis", valor: perfil.freteGratis },
+    { rotulo: "Loja oficial", valor: perfil.lojaOficial },
+    { rotulo: "Com venda conhecida", valor: perfil.comVendaConhecida }
+  ];
+  return (
+    <div className="mx-auto w-full max-w-4xl">
+      <p className="text-center text-[11px] font-semibold" style={{ color: "var(--ink)" }}>
+        Perfil dos {perfil.total} anúncios comparáveis
+      </p>
+      <div className="mt-2 flex flex-wrap justify-center gap-2">
+        {blocos.map((b) => (
+          <div key={b.rotulo} className="rounded-control border px-3 py-2 text-center" style={{ borderColor: "var(--line)", minWidth: 92 }}>
+            <p className="tabular-nums text-base font-semibold" style={{ color: "var(--ink)" }}>{b.valor}</p>
+            <p className="text-[10px]" style={{ color: "var(--muted)" }}>{b.rotulo}</p>
+          </div>
+        ))}
+      </div>
+      <p className="mt-2 text-center text-[10px]" style={{ color: "var(--muted)" }}>
+        Clássico e Premium não aparecem aqui: o Mercado Livre não publica o tipo de anúncio na página de busca.
+      </p>
+    </div>
+  );
+}
+
 function MaisVendidos({
   anuncios, mercado
 }: {
@@ -148,14 +188,14 @@ function MaisVendidos({
   const topCinco = porVendas.slice(0, 5);
 
   return (
-    <div className="rounded-control border p-3" style={{ borderColor: "var(--ok)" }}>
-      <p className="text-xs font-semibold" style={{ color: "var(--ink)" }}>
+    <div className="mx-auto w-full max-w-4xl rounded-control border p-3" style={{ borderColor: "var(--ok)" }}>
+      <p className="text-center text-xs font-semibold" style={{ color: "var(--ink)" }}>
         Os que mais vendem ({naFaixa.length} na conta)
       </p>
-      <div className="mt-2 flex gap-2 overflow-x-auto pb-1">
+      <div className="mt-2 flex flex-wrap justify-center gap-2">
         {topCinco.map((anuncio) => <CardAnuncio key={anuncio.id} anuncio={anuncio} />)}
       </div>
-      <p className="mt-2 tabular-nums text-[11px]" style={{ color: "var(--muted)" }}>
+      <p className="mt-2 text-center tabular-nums text-[11px]" style={{ color: "var(--muted)" }}>
         <strong style={{ color: "var(--ink)" }}>Entre os que vendem:</strong>{" "}
         mais barato <strong style={{ color: "var(--ok)" }}>{brl(mercado?.min)}</strong>
         {" · "}mediana <strong style={{ color: "var(--ink)" }}>{brl(mercado?.mediana)}</strong>
@@ -181,11 +221,13 @@ function lerGuardado<T>(chave: string): T | null {
 }
 
 export function CompetitivenessPanel({ studyId }: { studyId: string }) {
-  const guardado = lerGuardado<{ margem: string; imposto: string; encargo: string; dados: Resposta; em: string }>(CHAVE(studyId));
+  const guardado = lerGuardado<{ margem: string; imposto: string; encargo: string; tipo: string; frete: string; dados: Resposta; em: string }>(CHAVE(studyId));
   const [margem, setMargem] = useState(guardado?.margem ?? "20");
   const [imposto, setImposto] = useState(guardado?.imposto ?? "6");
   const [encargo, setEncargo] = useState(guardado?.encargo ?? "0");
   const [calculadoEm, setCalculadoEm] = useState<string | null>(guardado?.em ?? null);
+  const [tipo, setTipo] = useState(guardado?.tipo ?? "classico");
+  const [frete, setFrete] = useState(guardado?.frete ?? "comprador");
   const [dados, setDados] = useState<Resposta | null>(guardado?.dados ?? null);
   const [aberto, setAberto] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -195,7 +237,7 @@ export function CompetitivenessPanel({ studyId }: { studyId: string }) {
     setBusy(true);
     setErro(null);
     try {
-      const query = new URLSearchParams({ margem, imposto, encargo });
+      const query = new URLSearchParams({ margem, imposto, encargo, tipo, frete });
       const response = await fetch(`/api/opportunities/studies/${studyId}/competitiveness?${query}`);
       const body = await response.json().catch(() => ({}));
       if (!response.ok || !body.ok) throw new Error(body.error || "Falha ao calcular competitividade.");
@@ -203,7 +245,7 @@ export function CompetitivenessPanel({ studyId }: { studyId: string }) {
       const em = new Date().toLocaleTimeString("pt-BR");
       setCalculadoEm(em);
       try {
-        window.sessionStorage.setItem(CHAVE(studyId), JSON.stringify({ margem, imposto, encargo, dados: body, em }));
+        window.sessionStorage.setItem(CHAVE(studyId), JSON.stringify({ margem, imposto, encargo, tipo, frete, dados: body, em }));
       } catch {
         // sessionStorage cheio ou bloqueado: perder o cache nao pode derrubar a tela.
       }
@@ -212,7 +254,7 @@ export function CompetitivenessPanel({ studyId }: { studyId: string }) {
     } finally {
       setBusy(false);
     }
-  }, [studyId, margem, imposto, encargo]);
+  }, [studyId, margem, imposto, encargo, tipo, frete]);
 
   // Primeira carga sem nada guardado: calcula sozinho, senao a tela abre vazia e
   // parece que a varredura nao coletou nada.
@@ -239,6 +281,18 @@ export function CompetitivenessPanel({ studyId }: { studyId: string }) {
           </label>
           <label className="text-sm font-medium">Embalagem R$
             <Input className="mt-1 w-24 tabular-nums" inputMode="decimal" value={encargo} onChange={(e) => setEncargo(e.target.value)} />
+          </label>
+          <label className="text-sm font-medium">Tipo de anúncio
+            <Select className="mt-1" value={tipo} onChange={(e) => setTipo(e.target.value)}>
+              <option value="classico">Clássico</option>
+              <option value="premium">Premium</option>
+            </Select>
+          </label>
+          <label className="text-sm font-medium">Frete
+            <Select className="mt-1" value={frete} onChange={(e) => setFrete(e.target.value)}>
+              <option value="comprador">Pago pelo comprador</option>
+              <option value="gratis">Frete grátis (vendedor paga)</option>
+            </Select>
           </label>
           <Button type="button" onClick={() => void calcular()} disabled={busy}>
             {busy ? "Calculando…" : dados ? "Recalcular" : "Calcular"}
@@ -290,7 +344,8 @@ export function CompetitivenessPanel({ studyId }: { studyId: string }) {
                   const veredito = produto.veredito ? VEREDITO[produto.veredito] : null;
                   const expandido = aberto === produto.id;
                   return (
-                    <tr key={produto.id} className="border-t align-top" style={{ borderColor: "var(--line)" }}>
+                    <Fragment key={produto.id}>
+                    <tr className="border-t align-top" style={{ borderColor: "var(--line)" }}>
                       <td className="py-3 pr-3">
                         <p className="font-medium">{produto.nome}</p>
                         {produto.codigo && <p className="text-xs" style={{ color: "var(--muted)" }}>{produto.codigo}</p>}
@@ -329,28 +384,34 @@ export function CompetitivenessPanel({ studyId }: { studyId: string }) {
                         >
                           {produto.anuncios.length} {expandido ? "· ocultar" : "· ver"}
                         </button>
-                        {expandido && (
-                          <div className="mt-2 space-y-2">
-                            <MaisVendidos anuncios={produto.anuncios} mercado={produto.mercado} />
-                            <details>
-                              <summary className="focus-ring cursor-pointer text-[11px] font-semibold" style={{ color: "var(--muted)" }}>
-                                Todos os {produto.anuncios.length} anúncios capturados — inclui os que ficaram fora da conta
-                              </summary>
-                              <div className="mt-2 flex flex-wrap gap-2">
-                                {produto.anuncios.map((anuncio) => <CardAnuncio key={anuncio.id} anuncio={anuncio} />)}
-                              </div>
-                            </details>
-                            <p className="text-[11px]" style={{ color: "var(--muted)" }}>
-                              Faixa ordenada por {produto.rankingPor === "vendas" ? "quantidade vendida" : "relevância do ML"}
-                              {produto.patrocinadosIgnorados > 0 && ` · ${produto.patrocinadosIgnorados} patrocinado(s) fora`}
-                              {produto.naoComparaveis > 0 && ` · ${produto.naoComparaveis} não comparável(is) fora (kit, outro tipo, outro público)`}
-                              {produto.logisticaDoMercado.length > 0 &&
-                                ` · logística: ${produto.logisticaDoMercado.map((l) => `${l.label} ${l.total}`).join(", ")}`}
-                            </p>
-                          </div>
-                        )}
                       </td>
                     </tr>
+                    {expandido && (
+                      <tr style={{ borderColor: "var(--line)" }}>
+                        <td colSpan={7} className="pb-5 pt-1">
+                          <div className="space-y-3">
+                            <PerfilDoMercado perfil={produto.perfilDoMercado} />
+                            <MaisVendidos anuncios={produto.anuncios} mercado={produto.mercado} />
+                            <div className="mx-auto w-full max-w-4xl">
+                              <p className="text-center text-[11px]" style={{ color: "var(--muted)" }}>
+                                Faixa ordenada por {produto.rankingPor === "vendas" ? "quantidade vendida" : "relevância do ML"}
+                                {produto.patrocinadosIgnorados > 0 && ` · ${produto.patrocinadosIgnorados} patrocinado(s) fora`}
+                                {produto.naoComparaveis > 0 && ` · ${produto.naoComparaveis} não comparável(is) fora`}
+                              </p>
+                              <details className="mt-2">
+                                <summary className="focus-ring cursor-pointer text-center text-[11px] font-semibold" style={{ color: "var(--muted)" }}>
+                                  Todos os {produto.anuncios.length} anúncios capturados — inclui os que ficaram fora da conta
+                                </summary>
+                                <div className="mt-2 flex flex-wrap justify-center gap-2">
+                                  {produto.anuncios.map((anuncio) => <CardAnuncio key={anuncio.id} anuncio={anuncio} />)}
+                                </div>
+                              </details>
+                            </div>
+                          </div>
+                        </td>
+                      </tr>
+                    )}
+                    </Fragment>
                   );
                 })}
               </tbody>
