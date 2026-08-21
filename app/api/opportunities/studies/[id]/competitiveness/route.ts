@@ -146,6 +146,7 @@ export async function GET(request: NextRequest, context: { params: Promise<{ id:
         vendas: l.sold ? { piso: l.sold.floor, aproximado: l.sold.approximate } : null,
         logistica: logisticaLabel(l.logisticType),
         foto: l.imageUrl,
+        provavelPremium: l.provavelPremium,
         naoComparavel: l.naoComparavel,
         naFaixa: l.usedInBand
       })),
@@ -178,6 +179,11 @@ function perfilDoMercado(listings: CompetitivenessResult["market"]["listings"]) 
     freteGratis: conta((l) => l.freeShipping === true),
     lojaOficial: conta((l) => l.officialStore === true),
     internacional: conta((l) => l.international === true),
+    // ESTIMATIVA, nao o campo: o ML nao publica listing_type_id na busca. Premium
+    // e o tipo que paga parcelamento sem juros, entao o sinal correlaciona - mas
+    // escorrega em promocao do ML ou loja oficial com condicao especial.
+    provavelPremium: conta((l) => l.provavelPremium === true),
+    provavelClassico: conta((l) => l.provavelPremium !== true),
     comVendaConhecida: conta((l) => l.sold !== null),
     // Soma de PISOS de faixa ("+500" conta 500), entao e um minimo, nunca o total.
     vendasSomadas: vendas.reduce((a, b) => a + b, 0),

@@ -10,7 +10,7 @@ import { Fragment, useCallback, useEffect, useRef, useState } from "react";
 import {
   AlertTriangle, ArrowDown, ArrowUp, BadgeCheck, BarChart3, Bike, Check,
   DollarSign, Eye, Handshake, HelpCircle, Package, Plane, ShoppingCart, Store,
-  Tag, TrendingDown, TrendingUp, Truck, Users, Zap, type LucideIcon
+  Crown, Tag, TrendingDown, TrendingUp, Truck, Users, Zap, type LucideIcon
 } from "lucide-react";
 import { Button, Input, Select } from "@/components/ui";
 import { Chip, Kicker, Panel } from "@/components/hud";
@@ -29,6 +29,7 @@ type Anuncio = {
   vendas: Vendas | null;
   logistica: string | null;
   foto: string | null;
+  provavelPremium: boolean | null;
   naoComparavel: string | null;
   naFaixa: boolean;
 };
@@ -59,6 +60,8 @@ type Produto = {
     freteGratis: number;
     lojaOficial: number;
     internacional: number;
+    provavelPremium: number;
+    provavelClassico: number;
     comVendaConhecida: number;
     vendasSomadas: number;
     menorPreco: number | null;
@@ -152,6 +155,11 @@ function CardAnuncio({ anuncio }: { anuncio: Anuncio }) {
             </>
           )}
         </p>
+        {anuncio.provavelPremium && (
+          <p className="mt-0.5 flex items-center gap-1 text-[10px]" style={{ color: "var(--warn)" }}>
+            <Crown className="h-3 w-3" aria-hidden /> provavelmente Premium
+          </p>
+        )}
         <p className="mt-1 line-clamp-2 text-[10px] leading-tight" style={{ color: "var(--ink)" }}>{anuncio.titulo}</p>
         {fora && (
           <p className="mt-1 text-[10px]" style={{ color: "var(--warn)" }}>
@@ -222,6 +230,11 @@ function PerfilDoMercado({ perfil }: { perfil: Produto["perfilDoMercado"] }) {
           : <p className="text-[11px]" style={{ color: "var(--muted)" }}>o Mercado Livre não publicou a logística nesta busca</p>}
       </Secao>
 
+      <Secao icone={Crown} titulo="Tipo de anúncio (estimado)">
+        <Bloco icone={Crown} rotulo="Premium ≈" valor={perfil.provavelPremium} tom="var(--warn)" />
+        <Bloco icone={BadgeCheck} rotulo="Clássico ≈" valor={perfil.provavelClassico} tom="var(--info)" />
+      </Secao>
+
       <Secao icone={Tag} titulo="Outras informações">
         <Bloco icone={Truck} rotulo="Frete grátis" valor={perfil.freteGratis} />
         <Bloco icone={BadgeCheck} rotulo="Loja oficial" valor={perfil.lojaOficial} />
@@ -242,8 +255,9 @@ function PerfilDoMercado({ perfil }: { perfil: Produto["perfilDoMercado"] }) {
 
       <p className="mt-3 text-center text-[10px]" style={{ color: "var(--muted)" }}>
         Vendas somadas é um <strong style={{ color: "var(--ink)" }}>mínimo</strong>: o Mercado Livre publica faixa
-        (&quot;+500&quot;), então cada anúncio entra pelo piso. Clássico e Premium não aparecem — o Mercado Livre não
-        publica o tipo de anúncio na página de busca.
+        (&quot;+500&quot;), então cada anúncio entra pelo piso. <strong style={{ color: "var(--ink)" }}>Clássico
+        e Premium são estimativa</strong>: o Mercado Livre não publica o tipo de anúncio na busca, então usamos o
+        parcelamento sem juros — que é o que o Premium paga — como indício.
       </p>
     </div>
   );
@@ -287,7 +301,7 @@ function MaisVendidos({
 // preco, vendedores, internacional) chegava undefined pro operador que tinha
 // cache antigo, e a tela mostrava "—" como se o dado nao existisse - falha
 // silenciosa, sem erro nenhum. Suba a versao ao mudar o formato da resposta.
-const VERSAO_CACHE = 2;
+const VERSAO_CACHE = 3;
 const CHAVE = (studyId: string) => `truth:competitividade:v${VERSAO_CACHE}:${studyId}`;
 
 function lerGuardado<T>(chave: string): T | null {
