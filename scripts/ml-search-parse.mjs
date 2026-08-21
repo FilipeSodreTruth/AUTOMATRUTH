@@ -1,17 +1,17 @@
-// Extrai os anuncios do HTML de uma busca do Mercado Livre.
+// Payload de telemetria da busca do Mercado Livre - ENRIQUECIMENTO, nao base.
 //
-// Modulo puro (string -> objetos) de proposito: e a peca que quebra quando o ML
-// mexe na pagina, entao precisa ser testavel sem navegador. O robo
-// (market-scan-robot.mjs) so entrega o HTML e manda o resultado pro app.
+// O ML embute na pagina o registro que manda pro melidata (`printed_result`),
+// com os campos que a API de busca devolveria (e que responde 403 pra esta
+// aplicacao): sold_quantity, first_shipping_logistic_type, price, price_base,
+// discount_pct, type (PAD = patrocinado), has_free_shipping, position.
 //
-// FONTE PRIMARIA: o proprio ML embute na pagina o payload de telemetria que
-// manda pro melidata (`printed_result`), com um registro por anuncio contendo o
-// que a API de busca devolveria - e que responde 403 pra esta aplicacao:
-// sold_quantity, first_shipping_logistic_type, price, price_base, discount_pct,
-// type (PAD = patrocinado), has_free_shipping, position.
+// MAS ELE NEM SEMPRE VEM. Medido em 2026-08-21, na mesma URL com minutos de
+// diferenca: numa sessao o script tinha 1,37 MB com o payload; noutra, 3 KB sem
+// nada. Quem sempre existe e o DOM (ver ml-search-dom.mjs) - por isso o DOM e a
+// base e isto aqui so enriquece quando aparece.
 //
-// O titulo e o link nao estao nesse payload; saem da ancora do card. ATENCAO: a
-// classe fica no <h3> WRAPPER, nao na ancora - mirar a ancora devolve zero.
+// Modulo puro (string -> Map) de proposito: e peca que quebra quando o ML mexe
+// na pagina, entao precisa ser testavel sem navegador.
 
 /** Sobe quando a extracao mudar (espelha SCAN_PARSER_VERSION no servidor). */
 export const PARSER_VERSION = 5;
@@ -78,57 +78,6 @@ export function extrairTitulos(html) {
     if (!porId.has(chave)) porId.set(chave, decodificarHtml(achado[2]));
   }
   return porId;
-}
-
-/**
- * Cards prontos para o app. Lanca quando nao reconhece nada: o ML NAO tem tela de
- * "nenhum resultado" - busca sem sentido ainda devolve dezenas de sugestoes
- * (verificado em 2026-08-21) -, entao lista vazia so pode ser bloqueio ou
- * mudanca de estrutura, nunca mercado vazio.
- */
-export function parseBuscaMl(html) {
-  if (/\/gz\/account-verification/.test(html) || html.length < 50_000) {
-    throw new Error("o Mercado Livre pediu verificacao de conta (a requisicao nao passou como navegacao)");
-  }
-
-  const telemetria = extrairTelemetria(html);
-  const titulos = extrairTitulos(html);
-  const cards = [];
-
-  for (const [id, item] of telemetria) {
-    const title = titulos.get(id);
-    // Sem titulo o anuncio nao serve pra revisao humana depois. Patrocinado
-    // costuma cair aqui (o link passa pelo redirecionador de clique) e nao faz
-    // falta: patrocinado nao entra na faixa de qualquer forma.
-    if (!title) continue;
-
-    cards.push({
-      id,
-      permalink: `https://produto.mercadolivre.com.br/MLB-${id.replace(/^MLB/, "")}`,
-      title,
-      price: typeof item.price === "number" && item.price > 0 ? item.price : null,
-      priceBase: typeof item.price_base === "number" ? item.price_base : null,
-      discountPct: typeof item.discount_pct === "number" ? item.discount_pct : null,
-      position: typeof item.position === "number" ? item.position + 1 : null,
-      sponsored: item.type === "PAD",
-      soldQuantity: typeof item.sold_quantity === "number" ? item.sold_quantity : null,
-      logisticType: item.first_shipping_logistic_type || null,
-      fullShipping: item.first_shipping_logistic_type === "fulfillment",
-      freeShipping: item.has_free_shipping === true,
-      sellerId: null,
-      rawText: title,
-      source: "telemetry"
-    });
-  }
-
-  if (!cards.length) {
-    throw new Error(
-      telemetria.size === 0
-        ? "payload de telemetria ausente - a estrutura da pagina mudou"
-        : "nenhum titulo casou com a telemetria - a marcacao do card mudou"
-    );
-  }
-  return cards;
 }
 
 /** Nome do produto -> URL de busca do ML. */

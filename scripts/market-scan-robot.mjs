@@ -27,7 +27,8 @@
 import { chromium } from "playwright-core";
 import { homedir } from "node:os";
 import { join } from "node:path";
-import { parseBuscaMl, urlDeBusca, PARSER_VERSION } from "./ml-search-parse.mjs";
+import { extrairTelemetria, urlDeBusca, PARSER_VERSION } from "./ml-search-parse.mjs";
+import { extrairCardsDoDom } from "./ml-search-dom.mjs";
 
 const args = Object.fromEntries(
   process.argv.slice(2).flatMap((arg, i, todos) => {
@@ -58,7 +59,13 @@ const agora = () => new Date().toLocaleTimeString("pt-BR");
 // Chrome que o operador JA tem (channel: "chrome"), nao um Chromium baixado -
 // por isso a dependencia e playwright-core: sem download de navegador, sem inchar
 // as imagens Docker do site e do worker, que rodam `npm ci` sem --omit=dev.
-async function abrirNavegador({ headless }) {
+// SEMPRE com janela. Medido em 2026-08-21 na mesma busca:
+//   headless                -> 403 (o proprio UA diz "HeadlessChrome")
+//   headless + UA mascarado -> 200, mas 38 KB sem telemetria (pagina de desafio)
+//   com janela              -> 200, 1,88 MB, telemetria completa, 50 cards
+// Nao existe flag pra rodar oculto porque nao existe modo oculto que funcione -
+// oferecer um seria vender uma opcao que so falha.
+async function abrirNavegador({ headless = false } = {}) {
   return chromium.launchPersistentContext(perfil, {
     channel: "chrome",
     headless,
@@ -70,7 +77,7 @@ async function abrirNavegador({ headless }) {
 async function modoLogin() {
   console.log(`Abrindo o Mercado Livre para login. Perfil: ${perfil}`);
   console.log("Faca login e FECHE a janela quando terminar.");
-  const ctx = await abrirNavegador({ headless: false });
+  const ctx = await abrirNavegador();
   const page = ctx.pages()[0] || (await ctx.newPage());
   await page.goto("https://www.mercadolivre.com.br/", { waitUntil: "domcontentloaded" });
   await new Promise((resolve) => ctx.on("close", resolve));
@@ -104,13 +111,46 @@ async function capturar(page, nome) {
       "entre na conta e tente de novo; se ja estava logado, espere um tempo antes de retomar."
     );
   }
-  if (resposta && !resposta.ok()) throw new Error(`o Mercado Livre respondeu ${resposta.status()}`);
+  if (resposta && !resposta.ok()) {
+    throw new Error(
+      resposta.status() === 403
+        ? "o Mercado Livre respondeu 403 (bloqueio de automacao - a janela precisa estar visivel)"
+        : `o Mercado Livre respondeu ${resposta.status()}`
+    );
+  }
 
-  return parseBuscaMl(await page.content());
+  // Espera o resultado aparecer: em `domcontentloaded` a pagina tem ~10 KB e
+  // nenhum anuncio.
+  await page.waitForSelector("li.ui-search-layout__item, div.ui-search-result__wrapper", { timeout: 25_000 });
+
+  // BASE: o DOM, que existe nas duas variantes da pagina.
+  const cards = await page.evaluate(extrairCardsDoDom);
+  if (!cards.length) {
+    // O ML nao tem tela de "nenhum resultado" - busca sem sentido ainda devolve
+    // dezenas de sugestoes. Lista vazia so pode ser mudanca de estrutura.
+    throw new Error("nenhum anuncio reconhecido no DOM - a marcacao do card mudou");
+  }
+
+  // ENRIQUECIMENTO: quando a variante servida traz o payload de telemetria, ele
+  // da venda como numero e o tipo de logistica, que o DOM nao tem.
+  const html = await page.content();
+  const telemetria = extrairTelemetria(html);
+  if (telemetria.size) {
+    for (const card of cards) {
+      const t = telemetria.get(card.id);
+      if (!t) continue;
+      if (typeof t.sold_quantity === "number") card.soldQuantity = t.sold_quantity;
+      if (t.first_shipping_logistic_type) card.logisticType = t.first_shipping_logistic_type;
+      if (typeof t.price === "number" && t.price > 0) card.price = t.price;
+      if (t.type === "PAD") card.sponsored = true;
+      card.source = "dom+telemetria";
+    }
+  }
+  return cards;
 }
 
 async function rodar() {
-  const ctx = await abrirNavegador({ headless: !args.visivel });
+  const ctx = await abrirNavegador();
   const page = ctx.pages()[0] || (await ctx.newPage());
   let feitos = 0;
   let falhas = 0;
