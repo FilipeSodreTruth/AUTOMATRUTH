@@ -189,3 +189,41 @@ node scripts/codex-image-robot.mjs --base-url https://automatruth-automatruth.wf
 
 # 4) revisar no app (página do produto) e acompanhar uso em "Uso (Codex)"
 ```
+
+
+---
+
+## Robô da varredura de mercado (`npm run market-scan`)
+
+Outro robô, mesma ideia: roda no PC do operador porque o Mercado Livre não
+atende o servidor. Ele percorre a fila de uma rodada de varredura, abre a busca
+de cada produto e devolve os anúncios pro AutomaTruth.
+
+**Por que precisa de navegador de verdade:** o ML redireciona pra
+`/gz/account-verification` qualquer requisição que não pareça navegação.
+Testado em 2026-08-21 — servidor, `curl` com todos os cabeçalhos de navegação e
+`fetch` de extensão levam 302 igual. Só navegação real passa.
+
+**Por que precisa de login:** o ML tolera navegação anônima até um limite e
+depois exige conta (a tela de bloqueio vem com `loginType=negative_traffic`).
+O robô usa um perfil dedicado do Chrome, onde o login é feito uma vez.
+
+### Uso
+
+```bash
+# 1) uma vez por máquina: abre o Chrome, faça login no ML e feche a janela
+npm run market-scan -- --login
+
+# 2) a cada rodada (o comando completo, com token, sai da tela /oportunidades)
+npm run market-scan -- --base-url http://localhost:3001 --token <t> --batch <id>
+```
+
+Opções: `--intervalo <segundos>` (padrão 4), `--visivel` (mostra a janela, útil
+pra depurar), `--perfil <caminho>` (padrão `~/.automatruth-chrome`).
+
+O token é o **mesmo** do robô de imagens (`/api/images/robot-token`) — um só
+para os dois.
+
+Se o ML pedir login no meio, o robô **para a rodada inteira** em vez de queimar
+os produtos restantes; o que faltou volta pra fila e é só rodar de novo depois
+do `--login`.

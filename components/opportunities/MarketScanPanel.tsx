@@ -23,6 +23,47 @@ export type MarketScanView = {
   comConcorrentes: number;
 };
 
+const COMANDO_LOGIN = "npm run market-scan -- --login";
+const PASTA_DO_PROJETO = "Documents/API-MercadoLivre";
+
+// Bloco de um passo: numero, o que faz, o comando e o botao de copiar. O operador
+// nao deve precisar montar linha de comando na mao.
+function Passo({
+  numero, titulo, comando, copiado, aoCopiar, children
+}: {
+  numero: number;
+  titulo: string;
+  comando: string;
+  copiado: string | null;
+  aoCopiar: (valor: string | null) => void;
+  children: React.ReactNode;
+}) {
+  return (
+    <div className="mt-4">
+      <p className="text-xs font-semibold" style={{ color: "var(--ink)" }}>{numero}. {titulo}</p>
+      <div className="mt-1 flex items-start gap-2">
+        <code
+          className="block flex-1 overflow-x-auto whitespace-pre rounded-control p-2 text-[11px]"
+          style={{ background: "var(--panel-inset)", color: "var(--ink)" }}
+        >
+          {comando}
+        </code>
+        <button
+          type="button"
+          className="focus-ring shrink-0 rounded-control border px-2 py-1 text-[11px]"
+          style={{ borderColor: "var(--line)", color: copiado === comando ? "var(--ok)" : "var(--muted)" }}
+          onClick={() => {
+            void navigator.clipboard.writeText(comando).then(() => aoCopiar(comando));
+          }}
+        >
+          {copiado === comando ? "copiado" : "copiar"}
+        </button>
+      </div>
+      <p className="mt-1 text-[11px]" style={{ color: "var(--muted)" }}>{children}</p>
+    </div>
+  );
+}
+
 export function MarketScanPanel({ scans }: { scans: MarketScanView[] }) {
   const router = useRouter();
   const [enviando, setEnviando] = useState(false);
@@ -30,6 +71,7 @@ export function MarketScanPanel({ scans }: { scans: MarketScanView[] }) {
   const [mensagem, setMensagem] = useState<string | null>(null);
   const [erro, setErro] = useState<string | null>(null);
   const [comando, setComando] = useState<string | null>(null);
+  const [copiado, setCopiado] = useState<string | null>(null);
 
   async function criar(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -105,19 +147,37 @@ export function MarketScanPanel({ scans }: { scans: MarketScanView[] }) {
       {erro && <p role="alert" className="mt-3 text-sm" style={{ color: "var(--danger)" }}>{erro}</p>}
 
       {comando && (
-        <div className="mt-4 rounded-control border p-3" style={{ borderColor: "var(--ok)" }}>
-          <p className="text-xs font-semibold" style={{ color: "var(--ink)" }}>Rode no terminal, na pasta do projeto</p>
-          <code
-            className="mt-2 block overflow-x-auto whitespace-pre rounded-control p-2 text-[11px]"
-            style={{ background: "var(--panel-inset)", color: "var(--ink)" }}
+        <div className="mt-4 rounded-control border p-4" style={{ borderColor: "var(--ok)" }}>
+          <p className="text-sm font-semibold" style={{ color: "var(--ink)" }}>Como rodar a coleta</p>
+          <p className="mt-1 text-xs" style={{ color: "var(--muted)" }}>
+            Abra o terminal na pasta do projeto (<code>{PASTA_DO_PROJETO}</code>) e rode os comandos abaixo.
+          </p>
+
+          <Passo
+            numero={1}
+            titulo="Só na primeira vez nesta máquina"
+            comando={COMANDO_LOGIN}
+            copiado={copiado}
+            aoCopiar={setCopiado}
           >
-            {comando}
-          </code>
-          <p className="mt-2 text-[11px]" style={{ color: "var(--muted)" }}>
-            Primeira vez nesta máquina: rode <code>npm run market-scan -- --login</code>, entre na sua conta do
-            Mercado Livre na janela que abrir e feche-a. O Mercado Livre passa a exigir conta depois de algumas
-            buscas seguidas; sem esse login a rodada para no meio. O token expira — se isso acontecer, gere outro
-            aqui. Acompanhe o progresso recarregando esta página.
+            Abre uma janela do Chrome. Entre na sua conta do Mercado Livre e feche a janela — a sessão fica salva.
+            Sem isso, o Mercado Livre pede login no meio da rodada e ela para.
+          </Passo>
+
+          <Passo
+            numero={2}
+            titulo="A cada rodada"
+            comando={comando}
+            copiado={copiado}
+            aoCopiar={setCopiado}
+          >
+            O token já vai embutido neste comando — não precisa buscar em outro lugar. Ele expira; se der
+            &quot;token inválido&quot;, volte aqui e clique em Gerar comando de novo.
+          </Passo>
+
+          <p className="mt-3 text-[11px]" style={{ color: "var(--muted)" }}>
+            O robô roda sem janela e imprime o progresso no terminal. Ao terminar, recarregue esta página: a coluna
+            Coletados sobe e o veredito aparece no painel de competitividade.
           </p>
         </div>
       )}
