@@ -218,8 +218,22 @@ npm run market-scan -- --login
 npm run market-scan -- --base-url http://localhost:3001 --token <t> --batch <id>
 ```
 
-Opções: `--intervalo <segundos>` (padrão 4), `--visivel` (mostra a janela, útil
-pra depurar), `--perfil <caminho>` (padrão `~/.automatruth-chrome`).
+Opções: `--intervalo <segundos>` (padrão 4), `--perfil <caminho>`.
+
+**Cada rodada usa um perfil de navegador novo, e isso é de propósito.** O ML
+serve duas variantes da página de busca: com perfil limpo vem a completa (~1,3 MB,
+com quantidade vendida exata e tipo de logística); com perfil já usado à exaustão
+vem uma enxuta de 3 KB, sem esses dados. Medido em 2026-08-21 na mesma URL e no
+mesmo instante. Um perfil limpo entregou a variante completa em 8 buscas
+seguidas.
+
+Se o ML passar a exigir conta, rode `--login` uma vez e depois acrescente
+`--perfil ~/.automatruth-chrome` à varredura — aí a sessão persiste, ao custo de
+possivelmente cair na variante enxuta.
+
+A janela do Chrome fica visível durante a coleta. Não é escolha: em headless o ML
+responde 403 (o próprio User-Agent entrega "HeadlessChrome"), e mascarar o UA só
+troca o 403 por uma página de desafio sem conteúdo.
 
 O token é o **mesmo** do robô de imagens (`/api/images/robot-token`) — um só
 para os dois.

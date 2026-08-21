@@ -21,11 +21,14 @@
 //        --token <t> --batch <id> [--intervalo 4] [--perfil ~/.automatruth-chrome]
 //
 // Token: logado no app, abra {BASE_URL}/api/images/robot-token e copie "token".
-// Primeira vez: rode com --login, faca login no Mercado Livre na janela que
-// abrir, feche a janela. A sessao fica salva no perfil.
+//
+// Cada rodada usa um perfil de navegador NOVO - e o que faz o ML servir a pagina
+// completa (ver comentario no `perfil`). So use --login + --perfil se ele comecar
+// a exigir conta.
 
 import { chromium } from "playwright-core";
-import { homedir } from "node:os";
+import { mkdtempSync } from "node:fs";
+import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { extrairTelemetria, urlDeBusca, PARSER_VERSION } from "./ml-search-parse.mjs";
 import { extrairCardsDoDom } from "./ml-search-dom.mjs";
@@ -43,7 +46,21 @@ const baseUrl = String(args["base-url"] || process.env.ROBOT_BASE_URL || "").rep
 const token = String(args.token || process.env.ROBOT_TOKEN || "");
 const batchId = String(args.batch || "");
 const intervaloMs = Math.max(0, Number(args.intervalo || 4) * 1000);
-const perfil = String(args.perfil || process.env.SCAN_CHROME_PROFILE || join(homedir(), ".automatruth-chrome"));
+// PERFIL LIMPO POR PADRAO. Medido em 2026-08-21, mesma URL, mesmo instante:
+//   perfil reusado a exaustao -> script de 3 KB, SEM o payload de telemetria
+//   perfil novo               -> script de 1,35 MB, COM o payload
+// E o payload que traz venda como numero e o tipo de logistica; sem ele sobra so
+// o que da pra ler do card. Um perfil limpo aguentou 8 buscas seguidas entregando
+// a variante rica em todas. Entao cada rodada comeca zerada, e o perfil
+// persistente (com login) fica pro caso de o ML passar a exigir conta.
+const PERFIL_LOGADO = join(homedir(), ".automatruth-chrome");
+const perfil = args.perfil
+  ? String(args.perfil)
+  : (soLoginFlag() ? PERFIL_LOGADO : mkdtempSync(join(tmpdir(), "automatruth-scan-")));
+
+function soLoginFlag() {
+  return process.argv.includes("--login");
+}
 const soLogin = Boolean(args.login);
 
 if (!soLogin && (!baseUrl || !token || !batchId)) {
@@ -77,6 +94,7 @@ async function abrirNavegador({ headless = false } = {}) {
 async function modoLogin() {
   console.log(`Abrindo o Mercado Livre para login. Perfil: ${perfil}`);
   console.log("Faca login e FECHE a janela quando terminar.");
+  console.log(`Depois, rode a varredura acrescentando:  --perfil ${PERFIL_LOGADO}`);
   const ctx = await abrirNavegador();
   const page = ctx.pages()[0] || (await ctx.newPage());
   await page.goto("https://www.mercadolivre.com.br/", { waitUntil: "domcontentloaded" });
