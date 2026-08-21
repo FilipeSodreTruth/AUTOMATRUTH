@@ -59,6 +59,7 @@ export function MarketScanPanel({ scans }: { scans: MarketScanView[] }) {
   // primeiro teste real.
   const [falhas, setFalhas] = useState<Array<{ produto: string; motivo: string }>>([]);
   const [enviando, setEnviando] = useState(false);
+  const [apagando, setApagando] = useState<string | null>(null);
   const pararRef = useRef(false);
 
   useEffect(() => {
@@ -121,6 +122,23 @@ export function MarketScanPanel({ scans }: { scans: MarketScanView[] }) {
       setProgresso(null);
     }
   }, [router]);
+
+  async function apagar(scan: MarketScanView) {
+    if (!window.confirm(`Apagar a rodada "${scan.name}" e os ${scan.total} produto(s) dela?`)) return;
+    setApagando(scan.id);
+    setErro(null);
+    try {
+      const resposta = await fetch(`/api/opportunities/scan/${scan.id}`, { method: "DELETE" });
+      const body = await resposta.json().catch(() => ({}));
+      if (!resposta.ok || !body.ok) throw new Error(body.error || "Falha ao apagar a varredura.");
+      setMensagem(`Rodada "${scan.name}" apagada.`);
+      router.refresh();
+    } catch (falha) {
+      setErro(falha instanceof Error ? falha.message : "Falha ao apagar a varredura.");
+    } finally {
+      setApagando(null);
+    }
+  }
 
   return (
     <Panel className="p-5">
@@ -222,6 +240,15 @@ export function MarketScanPanel({ scans }: { scans: MarketScanView[] }) {
                         {scan.pendentes === 0 ? "Coleta concluída" : "Iniciar varredura"}
                       </Button>
                     )}
+                    <button
+                      type="button"
+                      className="focus-ring ml-3 text-xs underline"
+                      style={{ color: "var(--muted)" }}
+                      onClick={() => void apagar(scan)}
+                      disabled={rodando || apagando === scan.id}
+                    >
+                      {apagando === scan.id ? "apagando…" : "apagar"}
+                    </button>
                   </td>
                 </tr>
               ))}
