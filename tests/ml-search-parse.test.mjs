@@ -65,9 +65,11 @@ describe("decodificarHtml", () => {
 });
 
 describe("urlDeBusca", () => {
-  it("monta a URL a partir do nome do produto da planilha", () => {
+  it("monta a URL SEM a grade de fornecedor", () => {
+    // O "10-12-14" e a grade da planilha e o ML le como tamanho infantil: com
+    // ele, 43 de 48 anuncios voltavam infantis para um vestido adulto.
     expect(urlDeBusca("BABY LOOK VISCOLYCRA 10-12-14"))
-      .toBe("https://lista.mercadolivre.com.br/baby-look-viscolycra-10-12-14");
+      .toBe("https://lista.mercadolivre.com.br/baby-look-viscolycra");
     expect(urlDeBusca("Camiseta Térmica Masculina"))
       .toBe("https://lista.mercadolivre.com.br/camiseta-termica-masculina");
   });
