@@ -34,10 +34,12 @@ export type VarreduraDeps = {
   deveParar?: () => boolean;
 };
 
-// Abrir uma aba atras da outra sem pausa e o padrao de trafego que o anti-bot do
-// ML procura, e o risco cai na conta do proprio vendedor. 4s deixa 100 produtos
-// em ~7 minutos.
-export const INTERVALO_PADRAO_MS = 4_000;
+// Ritmo entre produtos. Desde 2026-08-21 a captura e um fetch do HTML, nao uma
+// aba renderizada - bem mais leve que um carregamento completo de pagina. Ainda
+// assim vai espacado: sequencia rapida demais e o padrao que o anti-bot do ML
+// procura, e o risco cai na conta do proprio vendedor. 2s deixa 100 produtos em
+// ~3,5 minutos.
+export const INTERVALO_PADRAO_MS = 2_000;
 
 async function postJson(url: string, corpo?: unknown) {
   const resposta = await fetch(url, {

@@ -255,8 +255,8 @@ export function MarketScanPanel({ scans }: { scans: MarketScanView[] }) {
             </tbody>
           </table>
           <p className="mt-3 text-xs" style={{ color: "var(--muted)" }}>
-            A varredura abre uma aba por produto, em segundo plano, com intervalo de 4 segundos — 100 produtos levam
-            cerca de 7 minutos. Mantenha esta aba aberta; fechando, a fila fica guardada no servidor e é só continuar
+            A varredura baixa a página de busca de cada produto, com intervalo de 2 segundos — 100 produtos levam cerca
+            de 3 minutos e meio. Nenhuma aba é aberta. Mantenha esta aba aberta; fechando, a fila fica guardada no servidor e é só continuar
             depois. O veredito de competitividade aparece no painel abaixo.
           </p>
         </div>

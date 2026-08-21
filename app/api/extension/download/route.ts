@@ -15,7 +15,6 @@ const FILES = [
   "background.js",
   "content.js",
   "scan.js",
-  "scan-content.js",
   "scan-bridge.js",
   "README.md"
 ];
