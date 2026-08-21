@@ -80,13 +80,32 @@ export function extrairTitulos(html) {
   return porId;
 }
 
+// GRADE DE FORNECEDOR NAO E TERMO DE BUSCA.
+//
+// Caso real: "VESTIDO ALCA VISCOLYCRA COM BABADO 10-12-14" e um vestido ADULTO
+// feminino, mas o "10-12-14" (a grade da planilha) faz o Mercado Livre entender
+// tamanho infantil - a busca voltava cheia de vestido de menina. A mesma frase no
+// Google Imagens traz vestido adulto; quem introduz o vies e a numeracao.
+//
+// Removemos sequencias de tamanho antes de buscar. So sequencias: um numero
+// solto continua, porque pode ser parte do nome ("Kit 3", "UV 50+", "M170").
+const GRADE_NUMERICA = /\b\d{1,3}\s*[-\/]\s*\d{1,3}(?:\s*[-\/]\s*\d{1,3})*\b/g;
+const GRADE_LETRA = /\b(?:pp|p|m|g|gg|xg|xgg)(?:\s*[-\/]\s*(?:pp|p|m|g|gg|xg|xgg))+\b/gi;
+
+/** Termo de busca limpo, a partir do nome da planilha. */
+export function termoDeBusca(nome) {
+  return String(nome || "")
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(GRADE_NUMERICA, " ")
+    .replace(GRADE_LETRA, " ")
+    .replace(/\s+/g, " ")
+    .trim()
+    .toLowerCase();
+}
+
 /** Nome do produto -> URL de busca do ML. */
 export function urlDeBusca(nome) {
-  const termo = String(nome || "")
-    .normalize("NFD")
-    .replace(/[̀-ͯ]/g, "")
-    .trim()
-    .replace(/\s+/g, "-")
-    .toLowerCase();
-  return `https://lista.mercadolivre.com.br/${encodeURIComponent(termo).replace(/%2D/g, "-")}`;
+  const termo = termoDeBusca(nome) || String(nome || "").trim().toLowerCase();
+  return `https://lista.mercadolivre.com.br/${encodeURIComponent(termo.replace(/\s+/g, "-")).replace(/%2D/g, "-")}`;
 }

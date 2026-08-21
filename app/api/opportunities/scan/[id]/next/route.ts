@@ -10,6 +10,7 @@ import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { verifyToken } from "@/lib/auth-token";
 import { suggestMlCategory } from "@/lib/opportunities/scan-category";
+import { termoDeBusca } from "@/lib/opportunities/scan-termo";
 import { SCAN_STUDY_TYPE } from "@/lib/opportunities/scan-constants";
 
 export const dynamic = "force-dynamic";
@@ -95,9 +96,10 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
       id: pendente.id,
       nome: pendente.inputName,
       categoryId,
-      // A busca e pelo NOME da planilha: e o termo que o comprador usaria.
-      queryText: pendente.inputName,
-      searchUrl: `https://lista.mercadolivre.com.br/${encodeURIComponent(pendente.inputName.trim().replace(/\s+/g, "-").toLowerCase())}`
+      // O robô monta a URL com `urlDeBusca`, que TIRA a grade de fornecedor do
+      // termo ("10-12-14"). Aqui devolvemos o termo limpo so para a tela mostrar
+      // o que foi realmente buscado.
+      queryText: termoDeBusca(pendente.inputName)
     }
   });
 }

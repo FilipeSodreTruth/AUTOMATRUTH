@@ -30,7 +30,7 @@ import { chromium } from "playwright-core";
 import { mkdtempSync, rmSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
-import { extrairTelemetria, urlDeBusca, PARSER_VERSION } from "./ml-search-parse.mjs";
+import { extrairTelemetria, urlDeBusca, termoDeBusca, PARSER_VERSION } from "./ml-search-parse.mjs";
 import { extrairCardsDoDom } from "./ml-search-dom.mjs";
 
 const args = Object.fromEntries(
@@ -189,7 +189,7 @@ async function rodar() {
           cards
         });
         feitos += 1;
-        console.log(`[${agora()}] ${nome.slice(0, 45).padEnd(45)} ${r.gravados} anuncio(s) · faltam ${proximo.restantes - 1}`);
+        console.log(`[${agora()}] ${termoDeBusca(nome).slice(0, 42).padEnd(42)} ${r.gravados} anuncio(s) · faltam ${proximo.restantes - 1}`);
       } catch (erro) {
         if (erro instanceof BloqueioDoMl) throw erro;
         falhas += 1;
