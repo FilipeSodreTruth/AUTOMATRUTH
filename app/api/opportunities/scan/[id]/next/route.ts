@@ -7,9 +7,8 @@
 // nao volta na fila, e lease velho volta sozinho quando a aba morre no meio.
 
 import { NextResponse } from "next/server";
-import { getCurrentProject } from "@/lib/project-context";
 import { prisma } from "@/lib/prisma";
-import { getSessionUser, isAdmin } from "@/lib/session";
+import { verifyToken } from "@/lib/auth-token";
 import { suggestMlCategory } from "@/lib/opportunities/scan-category";
 import { SCAN_STUDY_TYPE } from "@/lib/opportunities/scan-constants";
 
@@ -23,16 +22,23 @@ function jsonError(error: string, status: number) {
   return NextResponse.json({ ok: false, error }, { status });
 }
 
-export async function POST(_request: Request, context: { params: Promise<{ id: string }> }) {
-  const user = await getSessionUser();
-  if (!user) return jsonError("Nao autenticado.", 401);
-  if (!isAdmin(user)) return jsonError("Apenas administradores podem rodar a varredura.", 403);
-  const project = await getCurrentProject(user);
-  if (!project) return jsonError("Selecione um projeto.", 400);
+// Autenticacao por TOKEN do robo (mesmo de /api/images/robot-token): esta rota e
+// chamada pelo robô de varredura, que roda no PC do operador e nao tem cookie de
+// sessao. O projeto vem do proprio token, nao do contexto da requisicao.
+async function projetoDoToken(request: Request) {
+  const token = new URL(request.url).searchParams.get("token") || "";
+  const payload = await verifyToken(token);
+  if (payload?.scope !== "robot" || !payload.projectId) return null;
+  return String(payload.projectId);
+}
+
+export async function POST(request: Request, context: { params: Promise<{ id: string }> }) {
+  const projectId = await projetoDoToken(request);
+  if (!projectId) return jsonError("Token do robo invalido ou expirado.", 401);
 
   const { id } = await context.params;
   const batch = await prisma.sourcingBatch.findFirst({
-    where: { id, projectId: project.id, userId: user.id, studyType: SCAN_STUDY_TYPE },
+    where: { id, projectId, studyType: SCAN_STUDY_TYPE },
     select: { id: true }
   });
   if (!batch) return jsonError("Varredura nao encontrada neste projeto.", 404);

@@ -9,9 +9,8 @@
 // quem ja depende dela.
 
 import { NextResponse } from "next/server";
-import { getCurrentProject } from "@/lib/project-context";
 import { prisma } from "@/lib/prisma";
-import { getSessionUser, isAdmin } from "@/lib/session";
+import { verifyToken } from "@/lib/auth-token";
 import { SCAN_PARSER_VERSION, SCAN_STUDY_TYPE } from "@/lib/opportunities/scan-constants";
 
 export const dynamic = "force-dynamic";
@@ -39,12 +38,19 @@ function booleanoOuNulo(valor: unknown) {
   return typeof valor === "boolean" ? valor : null;
 }
 
+// Autenticacao por TOKEN do robo (mesmo de /api/images/robot-token): esta rota e
+// chamada pelo robô de varredura, que roda no PC do operador e nao tem cookie de
+// sessao. O projeto vem do proprio token, nao do contexto da requisicao.
+async function projetoDoToken(request: Request) {
+  const token = new URL(request.url).searchParams.get("token") || "";
+  const payload = await verifyToken(token);
+  if (payload?.scope !== "robot" || !payload.projectId) return null;
+  return String(payload.projectId);
+}
+
 export async function POST(request: Request, context: { params: Promise<{ id: string }> }) {
-  const user = await getSessionUser();
-  if (!user) return jsonError("Nao autenticado.", 401);
-  if (!isAdmin(user)) return jsonError("Apenas administradores podem rodar a varredura.", 403);
-  const project = await getCurrentProject(user);
-  if (!project) return jsonError("Selecione um projeto.", 400);
+  const projectId = await projetoDoToken(request);
+  if (!projectId) return jsonError("Token do robo invalido ou expirado.", 401);
 
   const { id } = await context.params;
   const body = await request.json().catch(() => null);
@@ -56,7 +62,7 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
   if (cardsEntrada.length > MAX_CARDS) return jsonError(`Maximo de ${MAX_CARDS} cards por captura.`, 413);
 
   const item = await prisma.sourcingItem.findFirst({
-    where: { id: itemId, batch: { id, projectId: project.id, userId: user.id, studyType: SCAN_STUDY_TYPE } },
+    where: { id: itemId, batch: { id, projectId, studyType: SCAN_STUDY_TYPE } },
     select: { id: true }
   });
   if (!item) return jsonError("Produto nao encontrado nesta varredura.", 404);

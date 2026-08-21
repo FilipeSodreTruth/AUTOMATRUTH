@@ -6,18 +6,7 @@ import { NextResponse } from "next/server";
 export const dynamic = "force-dynamic";
 
 // Arquivos que compoem a extensao Truth Capture (carregada sem compactacao).
-// scan*.js sao da varredura de mercado. Faltar UM deles quebra a extensao
-// INTEIRA, nao so a varredura: background.js carrega scan.js por importScripts, e
-// o service worker morre na hora se o arquivo nao existir - levando junto o fluxo
-// de oportunidades que ja funcionava.
-const FILES = [
-  "manifest.json",
-  "background.js",
-  "content.js",
-  "scan.js",
-  "scan-bridge.js",
-  "README.md"
-];
+const FILES = ["manifest.json", "background.js", "content.js", "README.md"];
 const FOLDER = "truth-capture-extension";
 const OPPORTUNITY_ORIGIN_PLACEHOLDER = "__TRUTH_OPPORTUNITY_TRUSTED_ORIGIN__";
 

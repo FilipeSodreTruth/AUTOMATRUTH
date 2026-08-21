@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
   "name": "Truth Capture",
-  "version": "2.4.0",
-  "description": "Captura fontes e cards publicos visiveis do Mercado Livre para pesquisa e revisao humana. Registra a quantidade vendida que o proprio ML publica no card; nao estima demanda nem projeta vendas.",
+  "version": "2.2.0",
+  "description": "Captura fontes e cards publicos visiveis do Mercado Livre para pesquisa e revisao humana, sem estimar demanda ou vendas.",
   "permissions": [
     "storage"
   ],
@@ -20,8 +20,7 @@
         "https://*/*"
       ],
       "js": [
-        "content.js",
-        "scan-bridge.js"
+        "content.js"
       ],
       "run_at": "document_idle"
     }
