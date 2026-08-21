@@ -83,6 +83,58 @@ const brl = (value: number | null | undefined) =>
 const vendasLabel = (vendas: Vendas | null) =>
   vendas ? `${vendas.aproximado ? "+" : ""}${new Intl.NumberFormat("pt-BR").format(vendas.piso)}` : "—";
 
+// Os anuncios que mais vendem, com o teto e o piso de quem vende de verdade.
+// Existe porque "mediana R$62" nao responde a pergunta do comprador: ate quanto
+// da pra cobrar, e qual o menor preco que ainda vende. O mais caro ENTRE OS QUE
+// VENDEM e o teto util - o maximo do mercado inteiro costuma ser um anuncio caro
+// que nao vende nada.
+function MaisVendidos({
+  anuncios, mercado
+}: {
+  anuncios: Anuncio[];
+  mercado: { min: number | null; mediana: number | null; max: number | null } | null;
+}) {
+  const naFaixa = anuncios.filter((a) => a.naFaixa);
+  if (!naFaixa.length) return null;
+
+  const porVendas = [...naFaixa].sort((a, b) => (b.vendas?.piso ?? 0) - (a.vendas?.piso ?? 0));
+  const topCinco = porVendas.slice(0, 5);
+
+  return (
+    <div className="rounded-control border p-3" style={{ borderColor: "var(--ok)" }}>
+      <p className="text-xs font-semibold" style={{ color: "var(--ink)" }}>
+        Os que mais vendem ({naFaixa.length} na conta)
+      </p>
+      <table className="mt-2 w-full text-left text-[11px]">
+        <tbody>
+          {topCinco.map((anuncio) => (
+            <tr key={anuncio.id}>
+              <td className="py-0.5 pr-3 tabular-nums" style={{ color: "var(--muted)" }}>
+                {vendasLabel(anuncio.vendas)} vendas
+              </td>
+              <td className="py-0.5 pr-3 tabular-nums font-semibold" style={{ color: "var(--ink)" }}>
+                {brl(anuncio.preco)}
+              </td>
+              <td className="py-0.5 pr-3" style={{ color: "var(--muted)" }}>{anuncio.logistica ?? "—"}</td>
+              <td className="py-0.5">
+                <a href={anuncio.permalink} target="_blank" rel="noreferrer" className="focus-ring underline" style={{ color: "var(--ink)" }}>
+                  {anuncio.titulo.slice(0, 46)}
+                </a>
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      <p className="mt-2 tabular-nums text-[11px]" style={{ color: "var(--muted)" }}>
+        <strong style={{ color: "var(--ink)" }}>Entre os que vendem:</strong>{" "}
+        mais barato <strong style={{ color: "var(--ok)" }}>{brl(mercado?.min)}</strong>
+        {" · "}mediana <strong style={{ color: "var(--ink)" }}>{brl(mercado?.mediana)}</strong>
+        {" · "}mais caro <strong style={{ color: "var(--info)" }}>{brl(mercado?.max)}</strong>
+      </p>
+    </div>
+  );
+}
+
 export function CompetitivenessPanel({ studyId }: { studyId: string }) {
   const [margem, setMargem] = useState("20");
   const [imposto, setImposto] = useState("6");
@@ -162,7 +214,7 @@ export function CompetitivenessPanel({ studyId }: { studyId: string }) {
             <table className="w-full min-w-[900px] text-left text-sm">
               <thead style={{ color: "var(--muted)" }}>
                 <tr>
-                  {["Produto", "Custo", "Preço-alvo", "Mercado (mín · mediana)", "Veredito", "Falta baixar", "Anúncios"].map((coluna) => (
+                  {["Produto", "Custo", "Preço-alvo", "Mercado (mín · mediana · máx)", "Veredito", "Falta baixar", "Anúncios"].map((coluna) => (
                     <th key={coluna} scope="col" className="pb-2 pr-3 text-xs font-bold uppercase tracking-wide">{coluna}</th>
                   ))}
                 </tr>
@@ -187,7 +239,9 @@ export function CompetitivenessPanel({ studyId }: { studyId: string }) {
                       <td className="py-3 pr-3 tabular-nums">{brl(produto.custo)}</td>
                       <td className="py-3 pr-3 tabular-nums font-semibold">{brl(produto.precoAlvo)}</td>
                       <td className="py-3 pr-3 tabular-nums">
-                        {produto.mercado ? `${brl(produto.mercado.min)} · ${brl(produto.mercado.mediana)}` : "—"}
+                        {produto.mercado
+                          ? `${brl(produto.mercado.min)} · ${brl(produto.mercado.mediana)} · ${brl(produto.mercado.max)}`
+                          : "—"}
                       </td>
                       <td className="py-3 pr-3">
                         {veredito ? <Chip tone={veredito.tone}>{veredito.label}</Chip> : <Chip tone="warn">{BLOQUEIO[produto.bloqueio ?? ""] ?? "Sem veredito"}</Chip>}
@@ -211,6 +265,7 @@ export function CompetitivenessPanel({ studyId }: { studyId: string }) {
                         </button>
                         {expandido && (
                           <div className="mt-2 space-y-2">
+                            <MaisVendidos anuncios={produto.anuncios} mercado={produto.mercado} />
                             {produto.anuncios.map((anuncio) => (
                               <div key={anuncio.id} className="rounded-control border p-2" style={{ borderColor: anuncio.naFaixa ? "var(--ok)" : "var(--line)" }}>
                                 <a href={anuncio.permalink} target="_blank" rel="noreferrer" className="focus-ring text-xs font-medium underline" style={{ color: "var(--ink)" }}>
