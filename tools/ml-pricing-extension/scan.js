@@ -15,7 +15,7 @@
 
 // Aba que nao respondeu nesse tempo e desistida. O item volta pra fila do
 // servidor pelo lease - nada se perde.
-const SCAN_TIMEOUT_ABA_MS = 25_000;
+const SCAN_TIMEOUT_ABA_MS = 40_000;
 
 async function capturarBuscaNaAba(searchUrl) {
   let url;

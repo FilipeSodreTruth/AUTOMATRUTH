@@ -159,18 +159,27 @@
 
   chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
     if (message?.type !== "truth-scan-collect") return undefined;
-    // A busca renderiza no servidor mas ainda hidrata. A espera curta evita
-    // capturar o esqueleto e reportar "zero cards", que o servidor trata (com
-    // razao) como parser quebrado.
-    const tentar = (restantes) => {
-      const cards = coletar();
-      if (cards.length || restantes === 0) {
-        sendResponse({ ok: true, cards, parserVersion: PARSER_VERSION, sourceUrl: location.href });
-        return;
-      }
-      setTimeout(() => tentar(restantes - 1), 700);
-    };
-    tentar(5);
-    return true; // resposta assincrona
+
+    const cards = coletar();
+
+    // ZERO CARD NUNCA VOLTA COMO SUCESSO.
+    //
+    // Verificado em 2026-08-21: o Mercado Livre nao tem tela de "nenhum
+    // resultado" - mesmo uma busca sem sentido ("xyzqwk-produto-inexistente")
+    // devolve 53 anuncios sugeridos. Entao lista vazia so pode ser pagina ainda
+    // nao renderizada ou seletor quebrado, nunca mercado vazio.
+    //
+    // A versao anterior tinha retry AQUI e respondia ok:true com [] ao desistir,
+    // depois de ~3,5s. Em aba de fundo, que o Chrome renderiza com prioridade
+    // baixa, isso estourava antes da pagina ficar pronta e o servidor recusava a
+    // captura. Agora existe UMA camada de retry so - a do background, que
+    // repergunta ate 25s - e aqui a resposta e apenas honesta sobre o momento.
+    if (!cards.length) {
+      sendResponse({ ok: false, error: "cards ainda nao renderizaram nesta aba", parserVersion: PARSER_VERSION });
+      return true;
+    }
+
+    sendResponse({ ok: true, cards, parserVersion: PARSER_VERSION, sourceUrl: location.href });
+    return true;
   });
 })();
