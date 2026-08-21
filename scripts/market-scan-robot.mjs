@@ -27,7 +27,7 @@
 // a exigir conta.
 
 import { chromium } from "playwright-core";
-import { mkdtempSync } from "node:fs";
+import { mkdtempSync, rmSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { extrairTelemetria, urlDeBusca, PARSER_VERSION } from "./ml-search-parse.mjs";
@@ -54,6 +54,7 @@ const intervaloMs = Math.max(0, Number(args.intervalo || 4) * 1000);
 // a variante rica em todas. Entao cada rodada comeca zerada, e o perfil
 // persistente (com login) fica pro caso de o ML passar a exigir conta.
 const PERFIL_LOGADO = join(homedir(), ".automatruth-chrome");
+const perfilDescartavel = !args.perfil && !soLoginFlag();
 const perfil = args.perfil
   ? String(args.perfil)
   : (soLoginFlag() ? PERFIL_LOGADO : mkdtempSync(join(tmpdir(), "automatruth-scan-")));
@@ -198,6 +199,9 @@ async function rodar() {
     }
   } finally {
     await ctx.close().catch(() => {});
+    // Perfil de uma rodada so: ~20 MB de cache cada. Sem isto, cada varredura
+    // deixaria um perfil morto no /tmp ate o proximo reboot.
+    if (perfilDescartavel) rmSync(perfil, { recursive: true, force: true });
   }
   return { feitos, falhas };
 }
