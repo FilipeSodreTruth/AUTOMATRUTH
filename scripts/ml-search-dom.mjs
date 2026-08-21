@@ -90,6 +90,9 @@ export function extrairCardsDoDom() {
       bestSeller: /MAIS\s+VENDIDO/i.test(bruto),
       // O texto do card carrega "+500 vendidos" nesta variante; o servidor extrai
       // a faixa dele (parseSoldBand).
+      // A busca mostra o APELIDO do vendedor (nao o id numerico) e so em parte dos
+      // cards - 29 de 60 na verificacao. Serve pra contar vendedores distintos.
+      sellerId: texto(card.querySelector(".poly-component__seller")).slice(0, 60) || null,
       rawText: bruto.slice(0, 2000),
       soldQuantity: null,
       logisticType: null,

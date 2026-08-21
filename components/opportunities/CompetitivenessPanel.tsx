@@ -63,6 +63,7 @@ type Produto = {
     menorPreco: number | null;
     maiorPreco: number | null;
     vendedores: number;
+    comVendedorConhecido: number;
   };
 };
 
@@ -224,7 +225,11 @@ function PerfilDoMercado({ perfil }: { perfil: Produto["perfilDoMercado"] }) {
         <Bloco icone={Truck} rotulo="Frete grátis" valor={perfil.freteGratis} />
         <Bloco icone={BadgeCheck} rotulo="Loja oficial" valor={perfil.lojaOficial} />
         <Bloco icone={Plane} rotulo="Internacional" valor={perfil.internacional} />
-        <Bloco icone={Users} rotulo="Vendedores" valor={perfil.vendedores || "—"} />
+        <Bloco
+          icone={Users}
+          rotulo={perfil.comVendedorConhecido ? `Vendedores (de ${perfil.comVendedorConhecido})` : "Vendedores"}
+          valor={perfil.vendedores || "—"}
+        />
       </Secao>
 
       <Secao icone={DollarSign} titulo="Preço entre os comparáveis">
@@ -276,7 +281,13 @@ function MaisVendidos({
 // Parametros e ultimo resultado sobrevivem ao F5. Sem isto, cada recarga jogava
 // fora a tabela e os anuncios, e o operador tinha que reclicar em Calcular - o
 // que ainda por cima refaz uma cotacao oficial por produto.
-const CHAVE = (studyId: string) => `truth:competitividade:${studyId}`;
+//
+// A chave carrega a VERSAO do formato. Sem ela, campo novo na resposta (menor
+// preco, vendedores, internacional) chegava undefined pro operador que tinha
+// cache antigo, e a tela mostrava "—" como se o dado nao existisse - falha
+// silenciosa, sem erro nenhum. Suba a versao ao mudar o formato da resposta.
+const VERSAO_CACHE = 2;
+const CHAVE = (studyId: string) => `truth:competitividade:v${VERSAO_CACHE}:${studyId}`;
 
 function lerGuardado<T>(chave: string): T | null {
   if (typeof window === "undefined") return null;

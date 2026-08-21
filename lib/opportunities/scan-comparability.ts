@@ -37,9 +37,15 @@ export type Comparabilidade = { comparavel: boolean; motivo: MotivoExclusao | nu
 // numero seguido de peca/unidade nao escapar.
 const MULTIPLAS_UNIDADES = /\b(?:2|3|4|5|6|8|10|12)\s*(?:pecas|unidades|pares|un)\b/;
 
+// "Kit2", "Kt3", "Combo2" COLADOS. A tokenizacao quebra por nao-alfanumerico,
+// entao "Kit2" vira UM token ("kit2") que nao esta no set KIT - e o anuncio
+// passava como peca avulsa. Caso real: "Kit2 Vestidos" entrou na faixa de um
+// vestido unitario.
+const KIT_COLADO = /\b(?:kit|kt|combo|pack|lote)\s*\d+\b/;
+
 function ehKit(texto: string) {
   const t = tokenize(texto);
-  return hasAny(t.set, KIT) || MULTIPLAS_UNIDADES.test(t.text);
+  return hasAny(t.set, KIT) || MULTIPLAS_UNIDADES.test(t.text) || KIT_COLADO.test(t.text);
 }
 
 export function compararComNome(nomeDoProduto: string, tituloDoAnuncio: string): Comparabilidade {
@@ -72,14 +78,20 @@ export function compararComNome(nomeDoProduto: string, tituloDoAnuncio: string):
     publicoProduto.gender !== "unknown" && publicoAnuncio.gender !== "unknown" && publicoProduto.gender !== publicoAnuncio.gender;
   if (idadeConflita || generoConflita) return { comparavel: false, motivo: "publico_diferente" };
 
-  // Grade: plus size x regular, so quando ambos declaram.
+  // Grade. PLUS SIZE E SEMPRE DECLARADO: quem vende plus poe no titulo, porque e
+  // o argumento de venda. Entao produto que NAO declara plus e regular, e anuncio
+  // plus e outro mercado (outro preco, outro consumo de tecido). Por isso aqui a
+  // ausencia no produto vale como "regular" - ao contrario das outras regras.
+  // Caso real: um vestido viscolycra comum trouxe "Vestido Jubia Plus Size" e
+  // "Roupa Feminina Plus Size" pra dentro da faixa.
   const plusProduto = explicitPlus(produto, true);
-  const regularProduto = explicitRegular(produto, true);
   const plusAnuncio = explicitPlus(anuncio, true);
+  const regularProduto = explicitRegular(produto, true);
   const regularAnuncio = explicitRegular(anuncio, true);
-  if ((plusProduto && regularAnuncio) || (regularProduto && plusAnuncio)) {
+  if ((plusProduto && regularAnuncio) || (!plusProduto && plusAnuncio)) {
     return { comparavel: false, motivo: "grade_diferente" };
   }
+  void regularProduto;
 
   // Tecido: "viscolycra" (basico) x "tricoline"/"tule" (festa) sao segmentos e
   // precos completamente diferentes - na varredura real apareceram R$62 e R$396

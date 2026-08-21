@@ -60,3 +60,24 @@ describe("tecido", () => {
     expect(compararComNome("VESTIDO VISCOLYCRA", "Vestido Feminino Midi Soltinho").comparavel).toBe(true);
   });
 });
+
+describe("casos que passaram batido na primeira rodada", () => {
+  it("pega kit com número colado (Kit2, Kt3, Combo2)", () => {
+    // A tokenizacao quebra por nao-alfanumerico, entao "Kit2" vira UM token que
+    // nao esta no set KIT - e "Kit2 Vestidos" entrava na faixa de um unitario.
+    for (const titulo of ["Kit2 Vestidos Midi Viscolycra", "Kt3 Blusa Feminina", "Combo2 Camiseta"]) {
+      expect(compararComNome("VESTIDO VISCOLYCRA", titulo).comparavel).toBe(false);
+    }
+  });
+
+  it("produto que não declara grade é regular, então plus size fica fora", () => {
+    // Plus size e SEMPRE declarado no titulo (e argumento de venda), entao silencio
+    // no produto significa regular. Outro mercado, outro preco.
+    expect(compararComNome("VESTIDO VISCOLYCRA COM BABADO", "Vestido Jubia Plus Size De Alcinha"))
+      .toMatchObject({ comparavel: false, motivo: "grade_diferente" });
+  });
+
+  it("produto plus size aceita anúncio plus size", () => {
+    expect(compararComNome("VESTIDO PLUS SIZE VISCOLYCRA", "Vestido Plus Size Midi Viscolycra").comparavel).toBe(true);
+  });
+});

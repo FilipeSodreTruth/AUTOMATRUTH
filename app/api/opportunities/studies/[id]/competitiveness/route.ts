@@ -183,7 +183,10 @@ function perfilDoMercado(listings: CompetitivenessResult["market"]["listings"]) 
     vendasSomadas: vendas.reduce((a, b) => a + b, 0),
     menorPreco: precos[0] ?? null,
     maiorPreco: precos[precos.length - 1] ?? null,
-    vendedores: new Set(comparaveis.map((l) => l.sellerId).filter(Boolean)).size
+    // Apelido do vendedor so vem em parte dos cards; contamos os distintos entre
+    // os que trouxeram, e a tela diz sobre quantos anuncios a conta e feita.
+    vendedores: new Set(comparaveis.map((l) => l.sellerId).filter(Boolean)).size,
+    comVendedorConhecido: conta((l) => Boolean(l.sellerId))
   };
 }
 
