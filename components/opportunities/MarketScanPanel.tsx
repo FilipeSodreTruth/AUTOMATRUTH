@@ -103,7 +103,10 @@ export function MarketScanPanel({ scans }: { scans: MarketScanView[] }) {
       const resposta = await fetch("/api/images/robot-token");
       const body = await resposta.json().catch(() => ({}));
       if (!resposta.ok || !body.ok) throw new Error(body.error || "Falha ao gerar o token do robô.");
-      const base = body.baseUrl || window.location.origin;
+      // O endereco que o operador esta USANDO, nao o APP_BASE_URL do .env: em dev
+      // as duas coisas divergem (a variavel dizia 3001 com o servidor na 3000) e o
+      // robô ficaria batendo na porta errada. Em producao sao o mesmo valor.
+      const base = window.location.origin;
       setComando(`npm run market-scan -- --base-url ${base} --token ${body.token} --batch ${scan.id}`);
     } catch (falha) {
       setErro(falha instanceof Error ? falha.message : "Falha ao gerar o token do robô.");
