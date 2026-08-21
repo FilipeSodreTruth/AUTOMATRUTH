@@ -86,6 +86,7 @@ export async function GET(request: NextRequest, context: { params: Promise<{ id:
       cost: item.cost,
       categoryId: item.categoryId,
       comparables: item.comparables,
+      nomeDoProduto: item.inputName,
       desiredMarginPercent,
       taxPercent,
       extraFixedFee,
@@ -138,10 +139,13 @@ export async function GET(request: NextRequest, context: { params: Promise<{ id:
         full: l.fullShipping,
         vendas: l.sold ? { piso: l.sold.floor, aproximado: l.sold.approximate } : null,
         logistica: logisticaLabel(l.logisticType),
+        foto: l.imageUrl,
+        naoComparavel: l.naoComparavel,
         naFaixa: l.usedInBand
       })),
       semFaixaDeVendas: avaliacao.market.withoutSold,
       patrocinadosIgnorados: avaliacao.market.sponsoredIgnored,
+      naoComparaveis: avaliacao.market.naoComparaveis,
       rankingPor: avaliacao.market.ranking,
       // Como o mercado se distribui em logistica - responde "meus concorrentes
       // estao no Full?" sem abrir anuncio por anuncio.

@@ -24,6 +24,7 @@ type CardEntrada = {
   sellerId?: unknown; rawText?: unknown; sponsored?: unknown; bestSeller?: unknown;
   officialStore?: unknown; international?: unknown; shippingText?: unknown;
   soldQuantity?: unknown; logisticType?: unknown; priceBase?: unknown; source?: unknown;
+  imageUrl?: unknown;
 };
 
 function jsonError(error: string, status: number) {
@@ -113,6 +114,7 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
         soldQuantity: typeof card.soldQuantity === "number" && card.soldQuantity >= 0
           ? Math.trunc(card.soldQuantity) : null,
         logisticType: texto(card.logisticType, 40) || null,
+        imageUrl: texto(card.imageUrl, 500) || null,
         priceBase: typeof card.priceBase === "number" && card.priceBase > 0 ? card.priceBase : null,
         source: texto(card.source, 20) || null,
         bestSeller: card.bestSeller === true,

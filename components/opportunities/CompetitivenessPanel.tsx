@@ -22,6 +22,8 @@ type Anuncio = {
   full: boolean | null;
   vendas: Vendas | null;
   logistica: string | null;
+  foto: string | null;
+  naoComparavel: string | null;
   naFaixa: boolean;
 };
 
@@ -42,6 +44,7 @@ type Produto = {
   anuncios: Anuncio[];
   semFaixaDeVendas: number;
   patrocinadosIgnorados: number;
+  naoComparaveis: number;
   rankingPor: "vendas" | "relevancia";
   logisticaDoMercado: Array<{ label: string; total: number }>;
 };
@@ -88,6 +91,49 @@ const vendasLabel = (vendas: Vendas | null) =>
 // da pra cobrar, e qual o menor preco que ainda vende. O mais caro ENTRE OS QUE
 // VENDEM e o teto util - o maximo do mercado inteiro costuma ser um anuncio caro
 // que nao vende nada.
+const NAO_COMPARAVEL: Record<string, string> = {
+  kit_vs_unidade: "kit — o produto é unidade",
+  unidade_vs_kit: "unidade — o produto é kit",
+  familia_diferente: "outro tipo de peça",
+  publico_diferente: "outro público",
+  grade_diferente: "outra grade",
+  usado: "produto usado"
+};
+
+// Card no formato do Mercado Livre: foto, preço, vendas e logística. Ver o
+// anúncio é o que permite ao operador julgar se a comparação faz sentido - uma
+// linha de texto esconde que "Kit 6" e "peça avulsa" nao sao a mesma coisa.
+function CardAnuncio({ anuncio }: { anuncio: Anuncio }) {
+  const fora = anuncio.naoComparavel;
+  return (
+    <a
+      href={anuncio.permalink}
+      target="_blank"
+      rel="noreferrer"
+      className="focus-ring flex w-40 shrink-0 flex-col overflow-hidden rounded-control border transition-opacity"
+      style={{ borderColor: fora ? "var(--line)" : "var(--ok)", opacity: fora ? 0.55 : 1 }}
+    >
+      <div className="flex h-32 items-center justify-center" style={{ background: "var(--panel-inset)" }}>
+        {anuncio.foto
+          ? <img src={anuncio.foto} alt="" className="max-h-32 max-w-full object-contain" loading="lazy" />
+          : <span className="text-[10px]" style={{ color: "var(--muted)" }}>sem foto</span>}
+      </div>
+      <div className="p-2">
+        <p className="tabular-nums text-sm font-semibold" style={{ color: "var(--ink)" }}>{brl(anuncio.preco)}</p>
+        <p className="mt-0.5 text-[10px]" style={{ color: "var(--muted)" }}>
+          {vendasLabel(anuncio.vendas)} vendas{anuncio.logistica ? ` · ${anuncio.logistica}` : ""}
+        </p>
+        <p className="mt-1 line-clamp-2 text-[10px] leading-tight" style={{ color: "var(--ink)" }}>{anuncio.titulo}</p>
+        {fora && (
+          <p className="mt-1 text-[10px]" style={{ color: "var(--warn)" }}>
+            fora: {NAO_COMPARAVEL[fora] ?? fora}
+          </p>
+        )}
+      </div>
+    </a>
+  );
+}
+
 function MaisVendidos({
   anuncios, mercado
 }: {
@@ -105,26 +151,9 @@ function MaisVendidos({
       <p className="text-xs font-semibold" style={{ color: "var(--ink)" }}>
         Os que mais vendem ({naFaixa.length} na conta)
       </p>
-      <table className="mt-2 w-full text-left text-[11px]">
-        <tbody>
-          {topCinco.map((anuncio) => (
-            <tr key={anuncio.id}>
-              <td className="py-0.5 pr-3 tabular-nums" style={{ color: "var(--muted)" }}>
-                {vendasLabel(anuncio.vendas)} vendas
-              </td>
-              <td className="py-0.5 pr-3 tabular-nums font-semibold" style={{ color: "var(--ink)" }}>
-                {brl(anuncio.preco)}
-              </td>
-              <td className="py-0.5 pr-3" style={{ color: "var(--muted)" }}>{anuncio.logistica ?? "—"}</td>
-              <td className="py-0.5">
-                <a href={anuncio.permalink} target="_blank" rel="noreferrer" className="focus-ring underline" style={{ color: "var(--ink)" }}>
-                  {anuncio.titulo.slice(0, 46)}
-                </a>
-              </td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
+      <div className="mt-2 flex gap-2 overflow-x-auto pb-1">
+        {topCinco.map((anuncio) => <CardAnuncio key={anuncio.id} anuncio={anuncio} />)}
+      </div>
       <p className="mt-2 tabular-nums text-[11px]" style={{ color: "var(--muted)" }}>
         <strong style={{ color: "var(--ink)" }}>Entre os que vendem:</strong>{" "}
         mais barato <strong style={{ color: "var(--ok)" }}>{brl(mercado?.min)}</strong>
@@ -266,23 +295,16 @@ export function CompetitivenessPanel({ studyId }: { studyId: string }) {
                         {expandido && (
                           <div className="mt-2 space-y-2">
                             <MaisVendidos anuncios={produto.anuncios} mercado={produto.mercado} />
-                            {produto.anuncios.map((anuncio) => (
-                              <div key={anuncio.id} className="rounded-control border p-2" style={{ borderColor: anuncio.naFaixa ? "var(--ok)" : "var(--line)" }}>
-                                <a href={anuncio.permalink} target="_blank" rel="noreferrer" className="focus-ring text-xs font-medium underline" style={{ color: "var(--ink)" }}>
-                                  {anuncio.titulo}
-                                </a>
-                                <p className="mt-1 flex flex-wrap gap-2 text-[11px]" style={{ color: "var(--muted)" }}>
-                                  <span className="tabular-nums font-semibold" style={{ color: "var(--ink)" }}>{brl(anuncio.preco)}</span>
-                                  <span>{vendasLabel(anuncio.vendas)} vendidos</span>
-                                  {anuncio.logistica && <span>{anuncio.logistica}</span>}
-                                  {anuncio.vendedor && <span>vendedor {anuncio.vendedor}</span>}
-                                  {anuncio.naFaixa && <span style={{ color: "var(--ok)" }}>na faixa</span>}
-                                </p>
-                              </div>
-                            ))}
+                            <p className="text-[11px] font-semibold" style={{ color: "var(--ink)" }}>
+                              Todos os anúncios capturados
+                            </p>
+                            <div className="flex flex-wrap gap-2">
+                              {produto.anuncios.map((anuncio) => <CardAnuncio key={anuncio.id} anuncio={anuncio} />)}
+                            </div>
                             <p className="text-[11px]" style={{ color: "var(--muted)" }}>
                               Faixa ordenada por {produto.rankingPor === "vendas" ? "quantidade vendida" : "relevância do ML"}
-                              {produto.patrocinadosIgnorados > 0 && ` · ${produto.patrocinadosIgnorados} patrocinado(s) fora da conta`}
+                              {produto.patrocinadosIgnorados > 0 && ` · ${produto.patrocinadosIgnorados} patrocinado(s) fora`}
+                              {produto.naoComparaveis > 0 && ` · ${produto.naoComparaveis} não comparável(is) fora (kit, outro tipo, outro público)`}
                               {produto.logisticaDoMercado.length > 0 &&
                                 ` · logística: ${produto.logisticaDoMercado.map((l) => `${l.label} ${l.total}`).join(", ")}`}
                             </p>

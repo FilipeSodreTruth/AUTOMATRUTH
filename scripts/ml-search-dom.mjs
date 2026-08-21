@@ -47,6 +47,18 @@ export function extrairCardsDoDom() {
     !!card.querySelector(`use[href="#${sprite}"]`) ||
     Array.from(card.querySelectorAll("svg[aria-label]")).some((s) => rotulo.test(s.getAttribute("aria-label") || ""));
 
+  // A foto do card e lazy: enquanto nao entra em viewport, o src pode ser um
+  // placeholder e a real fica no data-src / srcset. Pegamos a maior disponivel.
+  const lerFoto = (card) => {
+    const img = card.querySelector("img.poly-component__picture, img[data-src], img[src]");
+    if (!img) return null;
+    const direto = img.getAttribute("data-src") || img.getAttribute("src") || "";
+    if (direto && !direto.startsWith("data:")) return direto;
+    const srcset = img.getAttribute("srcset") || "";
+    const primeira = srcset.split(",")[0]?.trim().split(" ")[0];
+    return primeira && !primeira.startsWith("data:") ? primeira : null;
+  };
+
   const vistos = new Set();
   const saida = [];
   cards.forEach((card, indice) => {
@@ -67,6 +79,7 @@ export function extrairCardsDoDom() {
       id,
       permalink: `https://produto.mercadolivre.com.br/MLB-${numero}`,
       title,
+      imageUrl: lerFoto(card),
       price: lerPreco(card),
       position: indice + 1,
       sponsored: !!card.querySelector(".poly-component__ads-promotions"),

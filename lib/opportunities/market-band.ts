@@ -11,6 +11,7 @@
 import { fromJsonString } from "@/lib/json";
 import { priceSummary, type PriceSummary } from "./decision";
 import { parseSoldBand, topBySold, type SoldBand } from "./sold-band";
+import { compararComNome, type MotivoExclusao } from "./scan-comparability";
 
 export type ComparableRow = {
   id: string;
@@ -35,6 +36,10 @@ export type MarketListing = {
   sold: SoldBand | null;
   /** fulfillment | cross_docking | xd_drop_off | drop_off | self_service. */
   logisticType: string | null;
+  /** Foto do anuncio, para o card na tela. */
+  imageUrl: string | null;
+  /** Por que ficou fora da faixa, quando nao e comparavel. */
+  naoComparavel: MotivoExclusao | null;
   /** Selo "MAIS VENDIDO" do proprio ML. Raro, mas e o sinal de venda mais forte da busca. */
   bestSeller: boolean;
   /** true quando este anuncio entrou na faixa que gerou a mediana. */
@@ -51,6 +56,8 @@ export type MarketBand = {
   withoutSold: number;
   /** Anuncios patrocinados descartados (pagaram pelo topo, nao venderam pra chegar la). */
   sponsoredIgnored: number;
+  /** Anuncios descartados por nao serem comparaveis (kit, outro publico, outra peca). */
+  naoComparaveis: number;
   /**
    * Como os "mais vendidos" foram escolhidos. "vendas" so acontece se o layout do
    * ML publicar o numero; a busca verificada em 2026-08-20 NAO publica, entao na
@@ -64,7 +71,9 @@ export const TAMANHO_DA_FAIXA = 10;
 
 export function marketBand(
   comparables: readonly ComparableRow[],
-  limite = TAMANHO_DA_FAIXA
+  limite = TAMANHO_DA_FAIXA,
+  /** Nome do produto da planilha - habilita o filtro de comparabilidade. */
+  nomeDoProduto?: string | null
 ): MarketBand {
   // Comparavel EXCLUIDO na revisao humana nao entra: o operador ja disse que
   // aquele anuncio nao e o mesmo produto. Pendente (null) entra - a revisao e
@@ -76,7 +85,7 @@ export function marketBand(
   const enriquecidos = validos.map((row) => {
     const raw = fromJsonString<{
       rawText?: unknown; title?: unknown; bestSeller?: unknown;
-      soldQuantity?: unknown; logisticType?: unknown;
+      soldQuantity?: unknown; logisticType?: unknown; imageUrl?: unknown;
     }>(row.rawData, {});
 
     // Vendas: o numero do payload de telemetria do ML vence o texto do card. O ML
@@ -87,10 +96,18 @@ export function marketBand(
       ? { floor: Math.trunc(raw.soldQuantity), approximate: true, source: "telemetria" }
       : null;
 
+    // Comparabilidade: kit x unidade, outra peca, outro publico. Sem o nome do
+    // produto nao da pra julgar, entao tudo passa - e o comportamento antigo.
+    const veredito = nomeDoProduto
+      ? compararComNome(nomeDoProduto, row.title)
+      : { comparavel: true, motivo: null as MotivoExclusao | null };
+
     return {
       row,
       sold: numerico ?? parseSoldBand(String(raw?.rawText ?? raw?.title ?? "")),
       logisticType: typeof raw?.logisticType === "string" ? raw.logisticType : null,
+      imageUrl: typeof raw?.imageUrl === "string" ? raw.imageUrl : null,
+      naoComparavel: veredito.comparavel ? null : veredito.motivo,
       bestSeller: raw?.bestSeller === true,
       position: row.position ?? Number.MAX_SAFE_INTEGER
     };
@@ -100,7 +117,10 @@ export function marketBand(
   // na verificacao de 2026-08-20, 10 dos 56 cards eram anuncio. Incluir faria a
   // "faixa dos mais vendidos" ser, em boa parte, a faixa de quem mais investe em
   // midia. Continua visivel na tela, so nao entra na mediana.
-  const elegiveis = enriquecidos.filter((e) => e.row.sponsored !== true);
+  // Fora da faixa: patrocinado (pagou pelo topo) e nao-comparavel (kit contra
+  // unidade, outra peca, outro publico). Os dois continuam visiveis na tela com o
+  // motivo - sumir com eles esconderia por que a faixa ficou daquele tamanho.
+  const elegiveis = enriquecidos.filter((e) => e.row.sponsored !== true && e.naoComparavel === null);
 
   // Ranking: se o layout do ML publicar a quantidade vendida, usa ela. A busca
   // verificada NAO publica (zero ocorrencias de "N vendidos" na pagina inteira),
@@ -126,6 +146,8 @@ export function marketBand(
     fullShipping: e.row.fullShipping,
     sold: e.sold,
     logisticType: e.logisticType,
+    imageUrl: e.imageUrl,
+    naoComparavel: e.naoComparavel,
     bestSeller: e.bestSeller,
     usedInBand: naFaixa.has(e.row.id)
   }));
@@ -137,7 +159,8 @@ export function marketBand(
     listings,
     bandSize: precosDaFaixa.length,
     withoutSold: elegiveis.filter((e) => e.sold === null).length,
-    sponsoredIgnored: enriquecidos.length - elegiveis.length,
+    sponsoredIgnored: enriquecidos.filter((e) => e.row.sponsored === true).length,
+    naoComparaveis: enriquecidos.filter((e) => e.row.sponsored !== true && e.naoComparavel !== null).length,
     ranking
   };
 }

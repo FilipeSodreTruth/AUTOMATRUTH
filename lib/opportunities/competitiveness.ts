@@ -17,6 +17,8 @@ export type CompetitivenessInput = {
   cost: number | null;
   categoryId: string | null;
   comparables: readonly ComparableRow[];
+  /** Nome do produto da planilha - habilita o filtro de comparabilidade. */
+  nomeDoProduto?: string | null;
   desiredMarginPercent: number;
   taxPercent: number;
   /** Embalagem e afins, mesmo campo "Encargo extra R$" da simulacao. */
@@ -46,7 +48,7 @@ export type BlockedReason =
 export async function evaluateCompetitiveness(
   input: CompetitivenessInput
 ): Promise<CompetitivenessResult> {
-  const market = marketBand(input.comparables, input.bandSize ?? TAMANHO_DA_FAIXA);
+  const market = marketBand(input.comparables, input.bandSize ?? TAMANHO_DA_FAIXA, input.nomeDoProduto);
   const dimensionUsed = input.dimensionOverride ?? (await ensureDimensionForCategory(input.categoryId));
 
   const blocked = (blockedBy: BlockedReason): CompetitivenessResult => ({
