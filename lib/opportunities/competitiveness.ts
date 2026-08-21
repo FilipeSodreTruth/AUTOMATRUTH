@@ -9,7 +9,7 @@
 
 import { calculateMlPricingScenario } from "@/lib/ml-pricing-scenarios";
 import type { UiSellerReputation } from "@/lib/ml-pricing-context";
-import { dimensionForCategory, type CategoryDimension } from "./category-dimensions";
+import { ensureDimensionForCategory, type CategoryDimension } from "./category-dimensions";
 import { marketBand, TAMANHO_DA_FAIXA, type ComparableRow, type MarketBand } from "./market-band";
 import { priceVerdict, type PriceVerdict } from "./price-verdict";
 
@@ -22,7 +22,7 @@ export type CompetitivenessInput = {
   /** Embalagem e afins, mesmo campo "Encargo extra R$" da simulacao. */
   extraFixedFee?: number;
   sellerReputation: UiSellerReputation;
-  /** Dimensao informada na mao (retentativa manual), vence a da categoria. */
+  /** Dimensao informada na mao, vence a da categoria (retentativa pontual). */
   dimensionOverride?: CategoryDimension | null;
   bandSize?: number;
 };
@@ -47,7 +47,7 @@ export async function evaluateCompetitiveness(
   input: CompetitivenessInput
 ): Promise<CompetitivenessResult> {
   const market = marketBand(input.comparables, input.bandSize ?? TAMANHO_DA_FAIXA);
-  const dimensionUsed = input.dimensionOverride ?? dimensionForCategory(input.categoryId);
+  const dimensionUsed = input.dimensionOverride ?? (await ensureDimensionForCategory(input.categoryId));
 
   const blocked = (blockedBy: BlockedReason): CompetitivenessResult => ({
     verdict: null,

@@ -8,9 +8,15 @@ vi.mock("@/lib/ml-pricing-scenarios", () => ({
   calculateMlPricingScenario: (...args: unknown[]) => calculateMlPricingScenario(...args)
 }));
 
+// A dimensao por categoria vive no banco e cai na IA quando falta; aqui interessa
+// so COMO o orquestrador reage ao que ela devolve.
+const ensureDimensionForCategory = vi.fn();
+vi.mock("@/lib/opportunities/category-dimensions", () => ({
+  ensureDimensionForCategory: (...args: unknown[]) => ensureDimensionForCategory(...args)
+}));
+
 const { evaluateCompetitiveness } = await import("@/lib/opportunities/competitiveness");
-const { dimensionForCategory, missingDimensionCategories } =
-  await import("@/lib/opportunities/category-dimensions");
+
 
 const CATEGORIA_CADASTRADA = "MLB269582";
 
@@ -38,22 +44,14 @@ const BASE = {
 };
 
 beforeEach(() => {
+  ensureDimensionForCategory.mockReset();
+  ensureDimensionForCategory.mockImplementation(async (id: string) =>
+    id === CATEGORIA_CADASTRADA
+      ? { label: "Organizadores de Malas", source: "ia", weightG: 300, heightCm: 8, widthCm: 20, lengthCm: 25 }
+      : null
+  );
   calculateMlPricingScenario.mockReset();
   calculateMlPricingScenario.mockResolvedValue({ suggestedPrice: 40, quoteConfidence: "official" });
-});
-
-describe("category-dimensions", () => {
-  it("devolve null pra categoria nao cadastrada em vez de um default global", () => {
-    // Um default global daria veredito pra tudo e estaria errado em silencio.
-    expect(dimensionForCategory("MLB999999")).toBeNull();
-    expect(dimensionForCategory(null)).toBeNull();
-    expect(dimensionForCategory(CATEGORIA_CADASTRADA)).not.toBeNull();
-  });
-
-  it("lista as categorias sem cadastro, sem repetir", () => {
-    expect(missingDimensionCategories(["MLB999", "MLB999", CATEGORIA_CADASTRADA, null]))
-      .toEqual(["MLB999"]);
-  });
 });
 
 describe("evaluateCompetitiveness", () => {
@@ -73,7 +71,7 @@ describe("evaluateCompetitiveness", () => {
   });
 
   it("dimensao manual vence a da categoria (retentativa do operador)", async () => {
-    const manual = { label: "medido na mao", weightG: 500, heightCm: 10, widthCm: 20, lengthCm: 30 };
+    const manual = { label: "medido na mao", source: "manual" as const, weightG: 500, heightCm: 10, widthCm: 20, lengthCm: 30 };
     const r = await evaluateCompetitiveness({ ...BASE, categoryId: "MLB999999", dimensionOverride: manual });
     expect(r.blockedBy).toBeNull();
     expect(r.dimensionUsed).toEqual(manual);
@@ -105,19 +103,25 @@ describe("evaluateCompetitiveness", () => {
   });
 });
 
-describe("dimensão informada na tela", () => {
-  it("destrava o veredito de categoria não cadastrada", async () => {
-    // Caso real: um lote de roupa caiu nas categorias MLB3112 e MLB108704, que
-    // nao estao na tabela - os quatro produtos ficariam sem veredito nenhum e a
-    // ferramenta seria inutil justamente no caso comum.
-    const daTela = { label: "informado na tela", weightG: 200, heightCm: 3, widthCm: 25, lengthCm: 30 };
-    const r = await evaluateCompetitiveness({ ...BASE, categoryId: "MLB108704", dimensionOverride: daTela });
-    expect(r.blockedBy).toBeNull();
-    expect(r.dimensionUsed).toEqual(daTela);
+describe("dimensão por categoria", () => {
+  it("usa a dimensão da categoria e diz que veio da IA", async () => {
+    const r = await evaluateCompetitiveness(BASE);
+    expect(r.dimensionUsed).toMatchObject({ label: "Organizadores de Malas", source: "ia" });
   });
 
-  it("sem dimensão e sem cadastro, continua sem veredito - nunca um chute", async () => {
-    const r = await evaluateCompetitiveness({ ...BASE, categoryId: "MLB108704" });
+  it("categoria sem dimensão nem estimativa fica sem veredito - nunca um chute", async () => {
+    // A IA pode falhar ou devolver valor fora dos limites de sanidade. Nesse caso
+    // o produto vai pra revisao, porque frete inventado vira veredito inventado
+    // sobre comprar ou nao.
+    const r = await evaluateCompetitiveness({ ...BASE, categoryId: "MLB999999" });
     expect(r.blockedBy).toBe("dimensao_nao_cadastrada");
+    expect(calculateMlPricingScenario).not.toHaveBeenCalled();
+  });
+
+  it("dimensão manual vence a da categoria", async () => {
+    const manual = { label: "medido na mao", source: "manual" as const, weightG: 500, heightCm: 10, widthCm: 20, lengthCm: 30 };
+    const r = await evaluateCompetitiveness({ ...BASE, categoryId: "MLB999999", dimensionOverride: manual });
+    expect(r.blockedBy).toBeNull();
+    expect(r.dimensionUsed).toEqual(manual);
   });
 });

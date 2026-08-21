@@ -1094,3 +1094,24 @@ model Setting {
   createdAt          DateTime @default(now())
   updatedAt          DateTime @updatedAt
 }
+
+// Peso e dimensao TIPICOS da embalagem, por categoria do Mercado Livre.
+//
+// Existe porque a cotacao oficial de frete exige dimensao e nao tem fallback, mas
+// a planilha da varredura so traz nome e custo - sao produtos que o cliente ainda
+// esta avaliando comprar, entao peso real nao existe em lugar nenhum.
+//
+// `source` diz de onde veio o numero: "ia" (estimado a partir do nome da
+// categoria) ou "manual" (alguem mediu e corrigiu). A tela mostra isso junto do
+// veredito - estimativa de frete nao pode passar por medicao.
+model CategoryPackageDimension {
+  categoryId   String   @id
+  categoryName String?
+  weightG      Int
+  heightCm     Float
+  widthCm      Float
+  lengthCm     Float
+  source       String   @default("ia")
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+}

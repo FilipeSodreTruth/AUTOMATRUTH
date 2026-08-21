@@ -38,7 +38,7 @@ type Produto = {
   faltaBaixar: number | null;
   faltaBaixarPercent: number | null;
   motivos: string[];
-  dimensaoAssumida: { label: string; weightG: number; heightCm: number; widthCm: number; lengthCm: number } | null;
+  dimensaoAssumida: { label: string; source: "ia" | "manual"; weightG: number; heightCm: number; widthCm: number; lengthCm: number } | null;
   anuncios: Anuncio[];
   semFaixaDeVendas: number;
   patrocinadosIgnorados: number;
@@ -87,12 +87,6 @@ export function CompetitivenessPanel({ studyId }: { studyId: string }) {
   const [margem, setMargem] = useState("20");
   const [imposto, setImposto] = useState("6");
   const [encargo, setEncargo] = useState("0");
-  // Dimensao da rodada. A tabela por categoria so cobre o que ja foi medido; sem
-  // este atalho, lote de categoria nao cadastrada nao recebe veredito nenhum.
-  const [peso, setPeso] = useState("");
-  const [altura, setAltura] = useState("");
-  const [largura, setLargura] = useState("");
-  const [comprimento, setComprimento] = useState("");
   const [dados, setDados] = useState<Resposta | null>(null);
   const [aberto, setAberto] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -103,10 +97,6 @@ export function CompetitivenessPanel({ studyId }: { studyId: string }) {
     setErro(null);
     try {
       const query = new URLSearchParams({ margem, imposto, encargo });
-      if (peso && altura && largura && comprimento) {
-        query.set("peso", peso); query.set("altura", altura);
-        query.set("largura", largura); query.set("comprimento", comprimento);
-      }
       const response = await fetch(`/api/opportunities/studies/${studyId}/competitiveness?${query}`);
       const body = await response.json().catch(() => ({}));
       if (!response.ok || !body.ok) throw new Error(body.error || "Falha ao calcular competitividade.");
@@ -139,27 +129,6 @@ export function CompetitivenessPanel({ studyId }: { studyId: string }) {
             {busy ? "Calculando…" : "Calcular"}
           </Button>
         </div>
-      </div>
-
-      <div className="mt-3 flex flex-wrap items-end gap-3 rounded-control border p-3" style={{ borderColor: "var(--line)" }}>
-        <div>
-          <p className="text-xs font-semibold" style={{ color: "var(--ink)" }}>Embalagem desta rodada</p>
-          <p className="text-[11px]" style={{ color: "var(--muted)" }}>
-            Preencha os quatro para calcular o frete de produtos cuja categoria ainda não tem medida cadastrada.
-          </p>
-        </div>
-        <label className="text-xs font-medium">Peso (g)
-          <Input className="mt-1 w-24 tabular-nums" inputMode="numeric" value={peso} onChange={(e) => setPeso(e.target.value)} placeholder="200" />
-        </label>
-        <label className="text-xs font-medium">Altura (cm)
-          <Input className="mt-1 w-20 tabular-nums" inputMode="numeric" value={altura} onChange={(e) => setAltura(e.target.value)} placeholder="3" />
-        </label>
-        <label className="text-xs font-medium">Largura (cm)
-          <Input className="mt-1 w-20 tabular-nums" inputMode="numeric" value={largura} onChange={(e) => setLargura(e.target.value)} placeholder="25" />
-        </label>
-        <label className="text-xs font-medium">Compr. (cm)
-          <Input className="mt-1 w-20 tabular-nums" inputMode="numeric" value={comprimento} onChange={(e) => setComprimento(e.target.value)} placeholder="30" />
-        </label>
       </div>
 
       <p className="mt-3 text-xs" style={{ color: "var(--muted)" }}>
@@ -209,8 +178,9 @@ export function CompetitivenessPanel({ studyId }: { studyId: string }) {
                         {produto.codigo && <p className="text-xs" style={{ color: "var(--muted)" }}>{produto.codigo}</p>}
                         {produto.dimensaoAssumida && (
                           <p className="mt-1 text-[11px]" style={{ color: "var(--muted)" }}>
-                            Frete estimado como {produto.dimensaoAssumida.label}: {produto.dimensaoAssumida.weightG}g ·{" "}
+                            Frete por {produto.dimensaoAssumida.label}: {produto.dimensaoAssumida.weightG}g ·{" "}
                             {produto.dimensaoAssumida.heightCm}×{produto.dimensaoAssumida.widthCm}×{produto.dimensaoAssumida.lengthCm}cm
+                            {produto.dimensaoAssumida.source === "ia" && " · estimado por IA"}
                           </p>
                         )}
                       </td>
