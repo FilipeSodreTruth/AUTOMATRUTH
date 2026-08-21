@@ -385,7 +385,7 @@ export function clampTitleSeo(title: string, maxLength = TITLE_MAX_LENGTH): stri
   return trimmed.trim().replace(/[,;:-]+$/, "");
 }
 
-function parseAiJson(content: string) {
+export function parseAiJson(content: string) {
   const cleaned = content.trim().replace(/^```json\s*/i, "").replace(/^```\s*/i, "").replace(/```$/i, "").trim();
   try {
     return JSON.parse(cleaned);

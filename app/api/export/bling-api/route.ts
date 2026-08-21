@@ -8,6 +8,7 @@ import { prisma } from "@/lib/prisma";
 import { getSessionUser } from "@/lib/session";
 import { toJsonString } from "@/lib/json";
 import { normalizeErp } from "@/lib/erp";
+import { missingRequiredImages } from "@/lib/erp-export-shared";
 
 export const dynamic = "force-dynamic";
 
@@ -15,7 +16,8 @@ const INCLUDE = {
   aiGenerations: { orderBy: { createdAt: "desc" as const }, take: 1 },
   decisions: { orderBy: { createdAt: "desc" as const }, take: 1 },
   candidates: true,
-  images: true
+  images: true,
+  category: { select: { needsExtraPhotos: true } }
 };
 
 const EXPORTABLE_WHERE = {
@@ -39,14 +41,21 @@ export async function GET() {
   const connection = await getBlingConnectionStatus(project.id);
   const products = await prisma.productReview.findMany({
     where: { projectId: project.id, relationType: { not: "variation" }, ...EXPORTABLE_WHERE },
-    select: { id: true, originalName: true, sku: true },
+    select: {
+      id: true, originalName: true, sku: true, ownImages: true,
+      images: { select: { slot: true, status: true, publicUrl: true } },
+      category: { select: { needsExtraPhotos: true } }
+    },
     orderBy: { createdAt: "asc" }
   });
 
+  // Devolve TODOS os produtos exportaveis por status (nao filtra os bloqueados por
+  // foto em silencio) - cada um leva o motivo do bloqueio, se houver, pro operador
+  // ver exatamente o que falta em vez do produto so sumir da lista.
   return NextResponse.json({
     ok: true,
     connected: connection.connected,
-    products: products.map((p) => ({ id: p.id, name: p.originalName }))
+    products: products.map((p) => ({ id: p.id, name: p.originalName, missingImages: missingRequiredImages(p as never, project) }))
   });
 }
 
@@ -80,6 +89,16 @@ export async function POST(request: Request) {
     include: INCLUDE
   })) as ExportProduct | null;
   if (!parent) return NextResponse.json({ ok: false, error: "Produto nao encontrado neste projeto." }, { status: 404 });
+
+  const missingImages = missingRequiredImages(parent, project);
+  if (missingImages) {
+    return NextResponse.json({
+      ok: false,
+      productId,
+      name: parent.originalName,
+      error: `Faltam fotos aprovadas: ${missingImages.join(", ")}.`
+    });
+  }
 
   const variations = parent.sku
     ? ((await prisma.productReview.findMany({

@@ -28,6 +28,7 @@ export function ProductReviewTabs({
   nextHref,
   status,
   question,
+  baseOnly,
   anuncio,
   descricao,
   imagens
@@ -38,6 +39,7 @@ export function ProductReviewTabs({
   nextHref?: string | null;
   status: { source: boolean; description: boolean; images: boolean };
   question?: Partial<Record<Stage, string>>;
+  baseOnly?: boolean;
   anuncio: React.ReactNode;
   descricao: React.ReactNode;
   imagens: React.ReactNode;
@@ -50,7 +52,7 @@ export function ProductReviewTabs({
   const tabs: Array<{ key: Stage; label: string; done: boolean }> = [
     { key: "anuncio", label: "Anúncio", done: status.source },
     { key: "descricao", label: "Descrição", done: status.description },
-    { key: "imagens", label: "Imagens", done: status.images }
+    ...(baseOnly ? [] : [{ key: "imagens" as const, label: "Imagens", done: status.images }])
   ];
 
   // Atalhos globais da revisao. Com QUALQUER dialog aberto, nenhum atalho vale —
@@ -61,7 +63,10 @@ export function ProductReviewTabs({
       if (isTypingTarget(e.target)) return;
       if (document.querySelector('[role="dialog"]')) return;
       if (e.key === "1" || e.key === "2" || e.key === "3") {
-        setStage(STAGES[Number(e.key) - 1]);
+        const tabIndex = Number(e.key) - 1;
+        if (tabIndex < tabs.length) {
+          setStage(tabs[tabIndex].key);
+        }
         return;
       }
       // A: aprovar o texto da aba ativa (botao marcado com data-hotkey).
@@ -85,10 +90,10 @@ export function ProductReviewTabs({
   const onTablistKey = (e: React.KeyboardEvent) => {
     if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
     e.preventDefault();
-    const i = STAGES.indexOf(stage);
-    const next = e.key === "ArrowRight" ? STAGES[(i + 1) % STAGES.length] : STAGES[(i + STAGES.length - 1) % STAGES.length];
-    setStage(next);
-    tabRefs.current[next]?.focus();
+    const i = tabs.findIndex(t => t.key === stage);
+    const next = e.key === "ArrowRight" ? tabs[(i + 1) % tabs.length] : tabs[(i + tabs.length - 1) % tabs.length];
+    setStage(next.key);
+    tabRefs.current[next.key]?.focus();
   };
 
   return (
@@ -151,7 +156,7 @@ export function ProductReviewTabs({
       {/* Conteudo das abas: tudo montado, inativo escondido via CSS. */}
       <div role="tabpanel" id="painel-anuncio" aria-labelledby="tab-anuncio" className={cn("space-y-6", stage !== "anuncio" && "hidden")}>{anuncio}</div>
       <div role="tabpanel" id="painel-descricao" aria-labelledby="tab-descricao" className={cn("space-y-6", stage !== "descricao" && "hidden")}>{descricao}</div>
-      <div role="tabpanel" id="painel-imagens" aria-labelledby="tab-imagens" className={cn("space-y-6", stage !== "imagens" && "hidden")}>{imagens}</div>
+      {!baseOnly && <div role="tabpanel" id="painel-imagens" aria-labelledby="tab-imagens" className={cn("space-y-6", stage !== "imagens" && "hidden")}>{imagens}</div>}
     </div>
   );
 }

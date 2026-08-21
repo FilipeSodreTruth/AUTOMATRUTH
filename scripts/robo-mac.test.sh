@@ -25,8 +25,8 @@ url_arquivo() { # caminho absoluto -> URL file:// portável (Git Bash usa cygpat
   fi
 }
 
-# Sandbox: HOME falso, stubs de node/codex/open e tarball fixture no formato
-# do GitHub (raiz AUTOMATRUTH-main/ contendo scripts/).
+# Sandbox: HOME falso, stubs de node/codex/open e zip fixture no formato que
+# /api/images/robot-scripts serve (uma raiz qualquer contendo scripts/).
 nova_sandbox() {
   SB="$(mktemp -d)"
   mkdir -p "$SB/bin" "$SB/home/Desktop" "$SB/robo"
@@ -34,9 +34,9 @@ nova_sandbox() {
   mkdir -p "$SB/fix/AUTOMATRUTH-main/scripts"
   cp "$RAIZ/scripts/robo-fotos-launcher.command" "$SB/fix/AUTOMATRUTH-main/scripts/"
   echo "// robo fixture v2" > "$SB/fix/AUTOMATRUTH-main/scripts/codex-image-robot.mjs"
-  tar -czf "$SB/repo.tgz" -C "$SB/fix" AUTOMATRUTH-main
-  TARBALL_OK="$(url_arquivo "$SB/repo.tgz")"
-  TARBALL_RUIM="file:///caminho/que/nao/existe.tgz"
+  (cd "$SB/fix" && zip -q -r "$SB/pack.zip" AUTOMATRUTH-main)
+  TARBALL_OK="$(url_arquivo "$SB/pack.zip")"
+  TARBALL_RUIM="file:///caminho/que/nao/existe.zip"
 
   { echo '#!/bin/bash'
     echo "if [ \"\${1:-}\" = \"-p\" ]; then echo 22; exit 0; fi"
@@ -49,10 +49,10 @@ nova_sandbox() {
   chmod +x "$SB/bin/node" "$SB/bin/codex" "$SB/bin/open"
 }
 
-roda_launcher() { # roda_launcher <tarball-url>   (stdin do chamador é repassado)
+roda_launcher() { # roda_launcher <pack-url>   (stdin do chamador é repassado)
   AUTOMATRUTH_NO_PAUSE=1 \
   AUTOMATRUTH_ROBO_DIR="$SB/robo" \
-  AUTOMATRUTH_TARBALL_URL="$1" \
+  AUTOMATRUTH_PACK_URL="$1" \
   PATH="$SB/bin:$PATH" \
     bash "$RAIZ/scripts/robo-fotos-launcher.command" > "$SB/saida.txt" 2>&1
 }
@@ -95,7 +95,9 @@ verifica "L4 avisa que atualizou"    grep -q "atualizad" "$SB/saida.txt"
 rm -rf "$SB"
 
 # L5: sem scripts locais e sem internet — erro claro mandando reinstalar
+# (com token ja gravado: o token e lido ANTES do download, que agora vai no app)
 nova_sandbox
+printf 'tok-abc' > "$SB/robo/.robot-token"
 roda_launcher "$TARBALL_RUIM" < /dev/null
 RC=$?
 verifica "L5 sai com codigo de erro" test "$RC" -ne 0
@@ -106,7 +108,7 @@ roda_instalador() { # usa $SB e $TARBALL_OK correntes
   AUTOMATRUTH_PERMITIR_NAO_MAC=1 \
   AUTOMATRUTH_ROBO_DIR="$SB/robo" \
   AUTOMATRUTH_DESKTOP_DIR="$SB/home/Desktop" \
-  AUTOMATRUTH_TARBALL_URL="$TARBALL_OK" \
+  AUTOMATRUTH_PACK_URL="$TARBALL_OK" \
   HOME="$SB/home" \
   PATH="$SB/bin:$PATH" \
     bash "$RAIZ/scripts/instalar-robo-mac.sh" > "$SB/saida.txt" 2>&1
@@ -143,7 +145,7 @@ if [ "$(uname -s)" != "Darwin" ]; then
   nova_sandbox
   AUTOMATRUTH_ROBO_DIR="$SB/robo" \
   AUTOMATRUTH_DESKTOP_DIR="$SB/home/Desktop" \
-  AUTOMATRUTH_TARBALL_URL="$TARBALL_OK" \
+  AUTOMATRUTH_PACK_URL="$TARBALL_OK" \
   HOME="$SB/home" \
   PATH="$SB/bin:$PATH" \
     bash "$RAIZ/scripts/instalar-robo-mac.sh" > "$SB/saida.txt" 2>&1
@@ -166,7 +168,7 @@ else
   AUTOMATRUTH_PERMITIR_NAO_MAC=1 \
   AUTOMATRUTH_ROBO_DIR="$SB/robo" \
   AUTOMATRUTH_DESKTOP_DIR="$SB/home/Desktop" \
-  AUTOMATRUTH_TARBALL_URL="$TARBALL_OK" \
+  AUTOMATRUTH_PACK_URL="$TARBALL_OK" \
   HOME="$SB/home" \
   PATH="$PATH_MIN" \
     bash "$RAIZ/scripts/instalar-robo-mac.sh" > "$SB/saida.txt" 2>&1
@@ -204,7 +206,7 @@ else
   AUTOMATRUTH_PERMITIR_NAO_MAC=1 \
   AUTOMATRUTH_ROBO_DIR="$SB/robo" \
   AUTOMATRUTH_DESKTOP_DIR="$SB/home/Desktop" \
-  AUTOMATRUTH_TARBALL_URL="$TARBALL_OK" \
+  AUTOMATRUTH_PACK_URL="$TARBALL_OK" \
   HOME="$SB/home" \
   PATH="$PATH_MIN" \
     bash "$RAIZ/scripts/instalar-robo-mac.sh" > "$SB/saida.txt" 2>&1
@@ -237,7 +239,7 @@ else
   AUTOMATRUTH_PERMITIR_NAO_MAC=1 \
   AUTOMATRUTH_ROBO_DIR="$SB/robo" \
   AUTOMATRUTH_DESKTOP_DIR="$SB/home/Desktop" \
-  AUTOMATRUTH_TARBALL_URL="$TARBALL_OK" \
+  AUTOMATRUTH_PACK_URL="$TARBALL_OK" \
   HOME="$SB/home" \
   PATH="$PATH_MIN" \
     bash "$RAIZ/scripts/instalar-robo-mac.sh" > "$SB/saida.txt" 2>&1

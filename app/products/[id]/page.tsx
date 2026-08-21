@@ -38,10 +38,28 @@ export default async function ProductReviewPage({ params }: { params: Promise<{ 
       aiGenerations: { orderBy: { createdAt: "desc" } },
       exports: { orderBy: { createdAt: "desc" } },
       webhookLogs: { where: { type: "curation_resolved" }, orderBy: { createdAt: "desc" }, take: 1 },
-      images: { orderBy: { slot: "asc" } }
+      images: { orderBy: { slot: "asc" } },
+      project: { select: { baseOnly: true } }
     }
   });
   if (!product) notFound();
+
+  const barcodeFromPool = product.gtin
+    ? Boolean(
+        await prisma.barcodePoolCode.findFirst({
+          where: { assignedProductReviewId: product.id, status: "assigned", code: product.gtin },
+          select: { id: true }
+        })
+      )
+    : false;
+
+  const categories = product.projectId
+    ? await prisma.productCategory.findMany({
+        where: { projectId: product.projectId },
+        select: { id: true, name: true, needsExtraPhotos: true, referencePhoto1Url: true, referencePhoto2Url: true },
+        orderBy: { name: "asc" }
+      })
+    : [];
 
   const user = await getSessionUser();
   if (!user) redirect("/login");
@@ -376,6 +394,7 @@ export default async function ProductReviewPage({ params }: { params: Promise<{ 
             descricao: "O texto está bom?",
             imagens: "Aprove as 4 fotos do produto."
           }}
+          baseOnly={product.project?.baseOnly ?? false}
           anuncio={
             <>
               {candidatesSection}
@@ -423,47 +442,54 @@ export default async function ProductReviewPage({ params }: { params: Promise<{ 
             </>
           }
           imagens={
-            <>
-              <ProductPhotoGptButton
-                productTitle={latestAi?.titleSeo || product.originalName}
-                description={photoDescription}
-                candidateId={linkedCandidate?.id}
-                imageUrls={photoImageUrls}
-                marketplaceUrl={linkedCandidate ? resolveCandidateMainLink(linkedCandidate) : ""}
-                ownImageProductId={product.id}
-                ownImageUrls={ownImages}
-                disabledReason={gptDisabledReason}
-              />
-              <ProductImagesSection
-                productId={product.id}
-                productName={product.originalName}
-                showReference={false}
-                referenceInitialUrl={product.manualPhotoUrl}
-                referencePhotos={photoImageUrls}
-                referenceSelected={fromJsonString<string[]>(product.referencePhotoUrls, [])}
-                hasGallery={Boolean(linkedCandidate || product.manualPhotoUrl || product.images.length > 0 || aiReferenceImages.length > 0)}
-                galleryImages={product.images.map((image) => ({
-                  slot: image.slot,
-                  label: image.label,
-                  status: image.status,
-                  publicUrl: image.publicUrl,
-                  updatedAt: image.updatedAt.toISOString()
-                }))}
-                ownInitial={ownImages}
-                useOwnInitial={product.useOwnImages}
-                imageGenApproved={product.imageGenApproved}
-                aiReferenceSource={product.aiReferenceSource}
-                aiReferenceInitial={aiReferenceImages}
-                imageGenError={product.imageGenError}
-                readyForImages={(Boolean(linkedCandidate) || Boolean(product.manualPhotoUrl) || aiReferenceImages.length > 0) && hasDescription}
-              />
-            </>
+            !product.project?.baseOnly ? (
+              <>
+                <ProductPhotoGptButton
+                  productTitle={latestAi?.titleSeo || product.originalName}
+                  description={photoDescription}
+                  candidateId={linkedCandidate?.id}
+                  imageUrls={photoImageUrls}
+                  marketplaceUrl={linkedCandidate ? resolveCandidateMainLink(linkedCandidate) : ""}
+                  ownImageProductId={product.id}
+                  ownImageUrls={ownImages}
+                  disabledReason={gptDisabledReason}
+                />
+                <ProductImagesSection
+                  productId={product.id}
+                  productName={product.originalName}
+                  showReference={false}
+                  referenceInitialUrl={product.manualPhotoUrl}
+                  referencePhotos={photoImageUrls}
+                  referenceSelected={fromJsonString<string[]>(product.referencePhotoUrls, [])}
+                  hasGallery={Boolean(linkedCandidate || product.manualPhotoUrl || product.images.length > 0 || aiReferenceImages.length > 0)}
+                  galleryImages={product.images.map((image) => ({
+                    slot: image.slot,
+                    label: image.label,
+                    status: image.status,
+                    publicUrl: image.publicUrl,
+                    updatedAt: image.updatedAt.toISOString()
+                  }))}
+                  categories={categories}
+                  currentCategoryId={product.categoryId}
+                  manualReferenceMode={product.manualReferenceMode}
+                  manualReferencePhoto1Url={product.manualReferencePhoto1Url}
+                  manualReferencePhoto2Url={product.manualReferencePhoto2Url}
+                  ownInitial={ownImages}
+                  useOwnInitial={product.useOwnImages}
+                  imageGenApproved={product.imageGenApproved}
+                  aiReferenceSource={product.aiReferenceSource}
+                  aiReferenceInitial={aiReferenceImages}
+                  imageGenError={product.imageGenError}
+                  readyForImages={(Boolean(linkedCandidate) || Boolean(product.manualPhotoUrl) || aiReferenceImages.length > 0) && hasDescription}
+                />
+              </>
+            ) : null
           }
         />
         </div>
         <div className="xl:col-start-1 xl:row-start-1 xl:sticky xl:top-6 xl:self-start xl:max-h-[calc(100vh-3rem)] xl:overflow-auto xl:pr-1">
           <CollapsibleSection title="Detalhes técnicos" defaultOpen>
-            <ProductSheetDataPanel product={product} isCliente={isCliente(user)} />
+            <ProductSheetDataPanel product={product} isCliente={isCliente(user)} barcodeFromPool={barcodeFromPool} />
             <ProductVariationsPanel variations={variations} />
             <ScoreSafetyPanel product={product} candidate={selectedCandidate} />
             <StatusTimeline decisions={product.decisions} ai={product.aiGenerations} exports={product.exports} bare />

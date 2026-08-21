@@ -57,7 +57,7 @@ export async function GET() {
   zip.file("iniciar.cmd", buildLauncherCmd({ baseUrl, token }));
   zip.file("iniciar-com-o-windows.cmd", buildStartupCmd());
   zip.file("LEIA-ME.txt", buildReadme({ projectName: project.name }));
-  zip.file("LEIA-ME-MAC.txt", buildReadmeMac({ projectName: project.name, token }));
+  zip.file("LEIA-ME-MAC.txt", buildReadmeMac({ projectName: project.name, token, baseUrl }));
 
   const buffer = await zip.generateAsync({ type: "nodebuffer" });
   const filename = `robo-fotos-${safeName(project.name)}.zip`;

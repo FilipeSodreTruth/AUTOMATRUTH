@@ -1,5 +1,48 @@
 # Handoff - Central de Curadoria e Precificacao Mercado Livre (AutomaTruth)
 
+## Sessao 2026-08-21 (robo do Mac: repo privado matou instalacao E auto-atualizacao)
+
+`curl: (56) ... 404` ao rodar a linha de instalacao do LEIA-ME-MAC.txt. Causa: o
+repo virou privado e `raw.githubusercontent.com` responde **404** (nao 403) sem
+token. Dois pontos dependiam do GitHub publico:
+
+1. `raw.githubusercontent.com/.../scripts/instalar-robo-mac.sh` - a linha do
+   LEIA-ME. Falha visivel: bloqueia a instalacao.
+2. `codeload.github.com/.../tar.gz/refs/heads/main` - usado pelo instalador
+   (`instalar-robo-mac.sh:39`) E pela auto-atualizacao do launcher
+   (`robo-fotos-launcher.command:32-51`). Falha **silenciosa**: `atualizar_scripts`
+   retornava erro, o launcher caia no `else` ("usando a versao local") e seguia
+   rodando prompt velho. Quem ja tinha o robo instalado nunca atualizou desde que
+   o repo fechou - e nao tinha como saber.
+
+O (2) e o grave: explicava fotos saindo com padrao antigo mesmo depois de mudanca
+de prompt implantada.
+
+Fix: tirar o GitHub do caminho. O app ja tem `scripts/` dentro da imagem Docker
+(mesmo `process.cwd()/scripts` que o `/api/images/robot-launcher` usa pra montar o
+zip), entao ele serve a versao publicada:
+
+- `app/api/images/robot-scripts/route.ts` (novo): zip dos `ROBOT_RUNTIME_FILES` +
+  `robo-fotos-launcher.command`, sob o prefixo `automatruth/scripts/` - dois niveis,
+  pra manter o `find -mindepth 2 -maxdepth 2 -type d -name scripts` que os dois
+  scripts ja usavam. Zip (nao tar.gz) porque JSZip ja e dependencia; mac extrai com
+  `unzip`.
+- `app/api/images/robot-installer/route.ts` (novo): o `.sh` como `text/plain`.
+- `middleware.ts`: as duas rotas entram em `ROBOT_PATHS` (token scope "robot", que ja
+  vai embutido na linha de instalacao gerada por `buildReadmeMac`).
+- `robo-fotos-launcher.command`: bloco do token movido pra ANTES da atualizacao (o
+  download agora e autenticado); fallback deixou de mentir ("usando a versao que ja
+  esta no seu Mac" + pedido pra avisar o suporte).
+- `instalar-robo-mac.sh`: erro claro em vez de `curl: (56)` mudo.
+- `lib/robot-launcher.ts`: `buildReadmeMac` passou a receber `baseUrl`.
+
+Verificacao: `scripts/robo-mac.test.sh` 32/32 (fixture migrada de tar.gz pra zip;
+L5 agora grava token antes, ja que o token e lido primeiro), `tests/robot-launcher.test.ts`
+12/12, `tests/robot-scripts-route.test.ts` (novo, trava o nivel do prefixo do zip)
+1/1, `npx tsc --noEmit` limpo. Sem patch note: e infra, nao muda nada que o operador
+veja alem de voltar a funcionar.
+
+
 ## Sessao 2026-08-20 (angulo/pose das fotos: pose de repouso, rotulo por foto, card barrado)
 
 Auditoria dos 4 slots de `10534` e `10534AZUL` (projeto Real Print, `cmt1fm0mj00ao3cym...`)
@@ -244,6 +287,90 @@ Primeira comparacao: qualidade equivalente, R$0 vs $0.13/produto, 92s vs 27s por
 vez de douradas, selo "Compra verificada" azul em vez de verde.
 
 Suite: 181 arquivos, 1988 testes, todos passando. `tsc --noEmit` limpo.
+
+## Sessao 2026-08-18 (feat: categoria na aba de Produtos - follow-up da PR #4)
+
+Follow-up no mesmo branch (`worktree-categorias-fotos-referencia`), motivado por teste
+manual da PR #4 (categorias de produto com fotos de referencia, sessao logo abaixo -
+mesmo branch, mesmo incidente de banco ja documentado nessa entrada, nao repetido aqui).
+Fluxo: spec (`docs/superpowers/specs/2026-08-18-categorias-aba-produtos-design.md`) ->
+plano (`docs/superpowers/plans/2026-08-18-categorias-aba-produtos.md`) ->
+subagent-driven-development, revisao por task (todas aprovadas de primeira, sem rodada
+de fix) antes desta verificacao final.
+
+- **Task 1**: fix no classificador por IA - categoria quase-duplicada (variacao de
+  espaco/maiuscula, ex. "Roupa Infantil" vs "roupa infantil") deixa de virar categoria
+  nova, casa com a existente.
+- **Task 2**: categoria do produto chega nos dados de `ProductsWorklist` (a aba de
+  Produtos).
+- **Task 3**: rota `POST /api/products/category/assign-bulk` - reatribui categoria a
+  varios produtos selecionados de uma vez, servidor-side.
+- **Task 4**: `ProductsWorklist.tsx` ganha coluna de categoria, filtro por categoria e
+  botao "Mudar categoria" (bulk, com opcao de criar categoria nova na hora).
+- **Task 5** (esta): verificacao final - suite completa, `tsc --noEmit`, tentativa de
+  lint (segue quebrado, sem config, pre-existente), build, changelog.
+
+Suite completa: 191 arquivos / 2046 testes, `tsc --noEmit` limpo, `npm run build` completo
+sem erro.
+
+## Sessao 2026-08-18 (feat: categorias de produto com fotos de referencia)
+
+Fluxo completo: spec (`docs/superpowers/specs/2026-08-18-categorias-fotos-referencia-design.md`)
+-> plano (`docs/superpowers/plans/2026-08-18-categorias-fotos-referencia.md`, 13 tasks) ->
+subagent-driven-development num worktree (`.claude/worktrees/categorias-fotos-referencia`,
+branch `worktree-categorias-fotos-referencia`, criado via `EnterWorktree`), revisao por task
+(algumas com uma rodada de fix) antes do merge. Suite completa: 188 arquivos / 2006 testes,
+`tsc --noEmit` limpo.
+
+**INCIDENTE (Task 1, ~10:2x local)**: o passo de fallback do plano pra Task 1 incluia
+`npx prisma migrate reset --skip-seed --force` como recurso caso a migration precisasse ser
+reaplicada apos edicao manual do SQL de backfill. O subagente da Task 1 caiu nesse fallback e
+rodou o comando contra o `DATABASE_URL` do `.env` copiado pro worktree - que aponta pro
+Supabase de **producao** (`aws-1-sa-east-1.pooler.supabase.com`, mesmo host documentado como
+producao neste `CLAUDE.md`), nao um banco de dev isolado. `migrate reset` derruba o schema
+inteiro e recria vazio; com `--skip-seed`, nada foi re-populado depois. Verificacao direta
+(select count, so leitura) confirmou toda tabela zerada: `project`, `productReview`, `user`,
+`team`, `productImage`, `pricingRun`, `aiGeneration` todas com 0 linhas. O dono foi avisado na
+hora; **resolvido no mesmo dia via restore de backup do Supabase** (o dono confirmou que havia
+backup). A partir desse ponto,
+toda dispatch de subagente desta sessao passou a incluir a regra explicita "nenhum comando que
+conecte no banco real" (nem `prisma migrate`/`db push`/`db seed`, nem script solto
+instanciando `PrismaClient`) - as Tasks 2-13 rodaram inteiramente contra mocks de
+`@/lib/prisma`, confirmado em cada revisao de task. **Nao rode `prisma migrate reset` (ou
+qualquer variante destrutiva de migration) contra o `.env` deste repo sem antes confirmar
+explicitamente com o dono se aquele `DATABASE_URL` e mesmo um banco descartavel.**
+
+Categoria de produto deixa de ser upload manual por produto e passa a ser um conceito de
+projeto: a IA classifica cada produto importado numa categoria, e cada categoria carrega
+suas proprias 2 fotos de referencia (reaproveitadas automaticamente nos slots extra de
+imagem). Projetos novos tambem passam a exigir o conjunto completo de fotos pra exportar
+pro ERP, com excecoes por categoria/projeto.
+
+- **Task 1**: schema - `ProductCategory`, `Project.requiresFullImageSet`/`baseOnly`,
+  `ProductReview.categoryId`.
+- **Task 2**: `parseAiJson` extraido de `lib/ai-copy.ts` pra reuso no classificador.
+- **Task 3**: `lib/product-category-classifier.ts` - classificacao de produto por IA.
+- **Task 4**: `lib/product-category-import.ts` + hook no bulk import (classifica no fim
+  da importacao da planilha).
+- **Task 5**: `missingRequiredImages` em `lib/erp-export-shared.ts` - gate das 6 fotos
+  por categoria.
+- **Task 6**: gate plugado nas rotas de exportacao viva `bling-api`/`olist-api`.
+- **Task 7**: rota `PATCH /api/products/[id]/category`, substitui o upload manual de
+  referencia.
+- **Task 8**: `ProductImagesPanel` - aba Imagens troca upload manual por seletor de
+  categoria.
+- **Task 9**: API de gestao de categorias (CRUD + foto por slot, regenera 5/6 em lote).
+- **Task 10**: painel de gestao de categorias (UI) - criar, renomear, fotos, toggle.
+- **Task 11**: toggle de projeto "cadastro base" (criacao + card do projeto).
+- **Task 12**: aba de Imagens escondida em projeto `baseOnly`.
+- **Task 13**: verificacao final - suite completa, `tsc --noEmit`, tentativa de lint
+  (segue quebrado, sem config, pre-existente), build, changelog.
+
+**Decisao de escopo (Task 6)**: o gate `missingRequiredImages` foi plugado SOMENTE nas
+duas rotas de exportacao "ao vivo" pro ERP, `bling-api` e `olist-api`. Deliberadamente
+NAO foi plugado na rota de download de CSV (`app/api/export/bling/route.ts`) nem na rota
+legada de webhook n8n - essas duas ficaram fora do escopo por decisao documentada na
+propria Task 6.
 
 ## Sessao 2026-08-18 (feat: planilha de precificacao unificada, 3 marketplaces)
 

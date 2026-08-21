@@ -14,7 +14,8 @@ const productInclude = {
   aiGenerations: { orderBy: { createdAt: "desc" as const }, take: 1 },
   // slot/publicUrl: pra mostrar a foto de fundo branco + mini preview das 4 na
   // lista de produtos (ProductsWorklist), sem bater no banco por produto.
-  images: { select: { slot: true, status: true, publicUrl: true } }
+  images: { select: { slot: true, status: true, publicUrl: true } },
+  category: { select: { id: true, name: true } }
 };
 
 export type QueueProduct = Awaited<ReturnType<typeof getProductQueue>>[number];
