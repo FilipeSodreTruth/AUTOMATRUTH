@@ -43,6 +43,8 @@ export type MarketListing = {
   freeShipping: boolean | null;
   /** Selo de loja oficial. */
   officialStore: boolean | null;
+  /** Anuncio internacional (cross-border). */
+  international: boolean | null;
   /** Por que ficou fora da faixa, quando nao e comparavel. */
   naoComparavel: MotivoExclusao | null;
   /** Selo "MAIS VENDIDO" do proprio ML. Raro, mas e o sinal de venda mais forte da busca. */
@@ -91,7 +93,7 @@ export function marketBand(
     const raw = fromJsonString<{
       rawText?: unknown; title?: unknown; bestSeller?: unknown;
       soldQuantity?: unknown; logisticType?: unknown; imageUrl?: unknown;
-      officialStore?: unknown;
+      officialStore?: unknown; international?: unknown;
     }>(row.rawData, {});
 
     // Vendas: o numero do payload de telemetria do ML vence o texto do card. O ML
@@ -114,6 +116,7 @@ export function marketBand(
       logisticType: typeof raw?.logisticType === "string" ? raw.logisticType : null,
       imageUrl: typeof raw?.imageUrl === "string" ? raw.imageUrl : null,
       officialStore: raw?.officialStore === true,
+      international: raw?.international === true,
       naoComparavel: veredito.comparavel ? null : veredito.motivo,
       bestSeller: raw?.bestSeller === true,
       position: row.position ?? Number.MAX_SAFE_INTEGER
@@ -156,6 +159,7 @@ export function marketBand(
     imageUrl: e.imageUrl,
     freeShipping: e.row.freeShipping,
     officialStore: e.officialStore,
+    international: e.international,
     naoComparavel: e.naoComparavel,
     bestSeller: e.bestSeller,
     usedInBand: naFaixa.has(e.row.id)

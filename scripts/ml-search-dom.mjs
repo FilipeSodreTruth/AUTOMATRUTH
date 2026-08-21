@@ -85,6 +85,7 @@ export function extrairCardsDoDom() {
       sponsored: !!card.querySelector(".poly-component__ads-promotions"),
       fullShipping: temIcone(card, "poly_full", /enviado pelo full/i),
       officialStore: temIcone(card, "poly_cockade", /loja oficial/i),
+      international: temIcone(card, "poly_cbt_new", /internacional/i) || /internacional/i.test(bruto),
       freeShipping: /frete\s+gr[aá]tis|chegar[aá]\s+gr[aá]tis/i.test(bruto),
       bestSeller: /MAIS\s+VENDIDO/i.test(bruto),
       // O texto do card carrega "+500 vendidos" nesta variante; o servidor extrai

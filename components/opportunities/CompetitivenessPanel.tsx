@@ -7,6 +7,11 @@
 // sob demanda (uma cotacao oficial por produto) em vez de vir com a pagina.
 
 import { Fragment, useCallback, useEffect, useRef, useState } from "react";
+import {
+  AlertTriangle, ArrowDown, ArrowUp, BadgeCheck, BarChart3, Bike, Check,
+  DollarSign, Eye, Handshake, HelpCircle, Package, Plane, ShoppingCart, Store,
+  Tag, TrendingDown, TrendingUp, Truck, Users, Zap, type LucideIcon
+} from "lucide-react";
 import { Button, Input, Select } from "@/components/ui";
 import { Chip, Kicker, Panel } from "@/components/hud";
 import type { Tone } from "@/lib/hud";
@@ -52,8 +57,12 @@ type Produto = {
     logistica: Array<{ label: string; total: number }>;
     freteGratis: number;
     lojaOficial: number;
+    internacional: number;
     comVendaConhecida: number;
     vendasSomadas: number;
+    menorPreco: number | null;
+    maiorPreco: number | null;
+    vendedores: number;
   };
 };
 
@@ -63,11 +72,11 @@ type Resposta = {
   produtos: Produto[];
 };
 
-const VEREDITO: Record<string, { label: string; tone: Tone }> = {
-  muito_competitivo: { label: "Muito competitivo", tone: "ok" },
-  competitivo: { label: "Competitivo", tone: "info" },
-  nao_competitivo: { label: "Não competitivo", tone: "danger" },
-  sem_dados: { label: "Sem dados", tone: "muted" }
+const VEREDITO: Record<string, { label: string; tone: Tone; icone: LucideIcon }> = {
+  muito_competitivo: { label: "Muito competitivo", tone: "ok", icone: TrendingUp },
+  competitivo: { label: "Competitivo", tone: "info", icone: Check },
+  nao_competitivo: { label: "Não competitivo", tone: "danger", icone: TrendingDown },
+  sem_dados: { label: "Sem dados", tone: "muted", icone: HelpCircle }
 };
 
 const BLOQUEIO: Record<string, string> = {
@@ -129,8 +138,17 @@ function CardAnuncio({ anuncio }: { anuncio: Anuncio }) {
       </div>
       <div className="p-2">
         <p className="tabular-nums text-sm font-semibold" style={{ color: "var(--ink)" }}>{brl(anuncio.preco)}</p>
-        <p className="mt-0.5 text-[10px]" style={{ color: "var(--muted)" }}>
-          {vendasLabel(anuncio.vendas)} vendas{anuncio.logistica ? ` · ${anuncio.logistica}` : ""}
+        <p className="mt-0.5 flex items-center gap-1 text-[10px]" style={{ color: "var(--muted)" }}>
+          <ShoppingCart className="h-3 w-3" aria-hidden />{vendasLabel(anuncio.vendas)}
+          {anuncio.logistica && (
+            <>
+              <span aria-hidden>·</span>
+              {anuncio.logistica === "Full"
+                ? <Zap className="h-3 w-3" style={{ color: "var(--green-text)" }} aria-hidden />
+                : <Truck className="h-3 w-3" aria-hidden />}
+              {anuncio.logistica}
+            </>
+          )}
         </p>
         <p className="mt-1 line-clamp-2 text-[10px] leading-tight" style={{ color: "var(--ink)" }}>{anuncio.titulo}</p>
         {fora && (
@@ -143,33 +161,83 @@ function CardAnuncio({ anuncio }: { anuncio: Anuncio }) {
   );
 }
 
-// Retrato do mercado comparavel, no espirito do painel do Avantpro. Nao traz
-// Classico/Premium: `listing_type_id` NAO existe na pagina de busca (zero
-// ocorrencias, verificado em 2026-08-21) - so na API, que responde 403 pra esta
-// aplicacao. Inventar esse numero seria pior que nao mostrar.
+// Retrato do mercado comparavel, em blocos com icone.
+//
+// NAO traz Classico/Premium por concorrente: `listing_type_id` tem ZERO
+// ocorrencias na pagina de busca (verificado em 2026-08-21) e nao ha
+// gold_special/gold_pro no HTML - isso so vem da API, que responde 403 pra esta
+// aplicacao. A tela diz isso, porque a ausencia sem explicacao parece bug.
+
+const ICONE_LOGISTICA: Record<string, LucideIcon> = {
+  Full: Zap,
+  Flex: Bike,
+  Coleta: Truck,
+  "Agência": Store,
+  "Agência / Correios": Store,
+  "Combinado com o vendedor": Handshake,
+  "Não informado": HelpCircle
+};
+
+function Bloco({ icone: Icone, rotulo, valor, tom }: {
+  icone: LucideIcon; rotulo: string; valor: string | number; tom?: string;
+}) {
+  return (
+    <div className="rounded-control border px-3 py-2 text-center" style={{ borderColor: "var(--line)", minWidth: 96 }}>
+      <Icone className="mx-auto h-4 w-4" style={{ color: tom ?? "var(--muted)" }} aria-hidden />
+      <p className="mt-1 text-[10px]" style={{ color: "var(--muted)" }}>{rotulo}</p>
+      <p className="tabular-nums text-base font-semibold" style={{ color: tom ?? "var(--ink)" }}>{valor}</p>
+    </div>
+  );
+}
+
+function Secao({ icone: Icone, titulo, children }: {
+  icone: LucideIcon; titulo: string; children: React.ReactNode;
+}) {
+  return (
+    <div className="mt-3">
+      <p className="flex items-center justify-center gap-1.5 text-[11px] font-semibold" style={{ color: "var(--ink)" }}>
+        <Icone className="h-3.5 w-3.5" aria-hidden /> {titulo}
+      </p>
+      <div className="mt-2 flex flex-wrap justify-center gap-2">{children}</div>
+    </div>
+  );
+}
+
 function PerfilDoMercado({ perfil }: { perfil: Produto["perfilDoMercado"] }) {
   if (!perfil || perfil.total === 0) return null;
-  const blocos = [
-    ...perfil.logistica.map((l) => ({ rotulo: l.label, valor: l.total })),
-    { rotulo: "Frete grátis", valor: perfil.freteGratis },
-    { rotulo: "Loja oficial", valor: perfil.lojaOficial },
-    { rotulo: "Com venda conhecida", valor: perfil.comVendaConhecida }
-  ];
   return (
-    <div className="mx-auto w-full max-w-4xl">
-      <p className="text-center text-[11px] font-semibold" style={{ color: "var(--ink)" }}>
-        Perfil dos {perfil.total} anúncios comparáveis
+    <div className="mx-auto w-full max-w-4xl rounded-control border p-4" style={{ borderColor: "var(--line)" }}>
+      <p className="flex items-center justify-center gap-1.5 text-xs font-semibold" style={{ color: "var(--ink)" }}>
+        <BarChart3 className="h-4 w-4" aria-hidden /> Perfil dos {perfil.total} anúncios comparáveis
       </p>
-      <div className="mt-2 flex flex-wrap justify-center gap-2">
-        {blocos.map((b) => (
-          <div key={b.rotulo} className="rounded-control border px-3 py-2 text-center" style={{ borderColor: "var(--line)", minWidth: 92 }}>
-            <p className="tabular-nums text-base font-semibold" style={{ color: "var(--ink)" }}>{b.valor}</p>
-            <p className="text-[10px]" style={{ color: "var(--muted)" }}>{b.rotulo}</p>
-          </div>
-        ))}
-      </div>
-      <p className="mt-2 text-center text-[10px]" style={{ color: "var(--muted)" }}>
-        Clássico e Premium não aparecem aqui: o Mercado Livre não publica o tipo de anúncio na página de busca.
+
+      <Secao icone={Package} titulo="Logística de entrega">
+        {perfil.logistica.length
+          ? perfil.logistica.map((l) => (
+              <Bloco key={l.label} icone={ICONE_LOGISTICA[l.label] ?? Truck} rotulo={l.label} valor={l.total}
+                tom={l.label === "Full" ? "var(--green-text)" : undefined} />
+            ))
+          : <p className="text-[11px]" style={{ color: "var(--muted)" }}>o Mercado Livre não publicou a logística nesta busca</p>}
+      </Secao>
+
+      <Secao icone={Tag} titulo="Outras informações">
+        <Bloco icone={Truck} rotulo="Frete grátis" valor={perfil.freteGratis} />
+        <Bloco icone={BadgeCheck} rotulo="Loja oficial" valor={perfil.lojaOficial} />
+        <Bloco icone={Plane} rotulo="Internacional" valor={perfil.internacional} />
+        <Bloco icone={Users} rotulo="Vendedores" valor={perfil.vendedores || "—"} />
+      </Secao>
+
+      <Secao icone={DollarSign} titulo="Preço entre os comparáveis">
+        <Bloco icone={ArrowDown} rotulo="Menor preço" valor={brl(perfil.menorPreco)} tom="var(--ok)" />
+        <Bloco icone={ArrowUp} rotulo="Maior preço" valor={brl(perfil.maiorPreco)} tom="var(--info)" />
+        <Bloco icone={ShoppingCart} rotulo="Vendas somadas" valor={new Intl.NumberFormat("pt-BR").format(perfil.vendasSomadas)} />
+        <Bloco icone={Eye} rotulo="Com venda conhecida" valor={`${perfil.comVendaConhecida}/${perfil.total}`} />
+      </Secao>
+
+      <p className="mt-3 text-center text-[10px]" style={{ color: "var(--muted)" }}>
+        Vendas somadas é um <strong style={{ color: "var(--ink)" }}>mínimo</strong>: o Mercado Livre publica faixa
+        (&quot;+500&quot;), então cada anúncio entra pelo piso. Clássico e Premium não aparecem — o Mercado Livre não
+        publica o tipo de anúncio na página de busca.
       </p>
     </div>
   );
@@ -316,8 +384,10 @@ export function CompetitivenessPanel({ studyId }: { studyId: string }) {
       {dados && (
         <>
           <div className="mt-4 flex flex-wrap gap-2">
-            {Object.entries(VEREDITO).map(([key, { label, tone }]) =>
-              dados.resumo.contagem[key] ? <Chip key={key} tone={tone}>{label}: {dados.resumo.contagem[key]}</Chip> : null
+            {Object.entries(VEREDITO).map(([key, { label, tone, icone: Icone }]) =>
+              dados.resumo.contagem[key]
+                ? <Chip key={key} tone={tone}><Icone className="mr-1 inline h-3 w-3" aria-hidden />{label}: {dados.resumo.contagem[key]}</Chip>
+                : null
             )}
             {dados.resumo.contagem.bloqueado > 0 && <Chip tone="warn">Sem veredito: {dados.resumo.contagem.bloqueado}</Chip>}
           </div>
@@ -365,7 +435,9 @@ export function CompetitivenessPanel({ studyId }: { studyId: string }) {
                           : "—"}
                       </td>
                       <td className="py-3 pr-3">
-                        {veredito ? <Chip tone={veredito.tone}>{veredito.label}</Chip> : <Chip tone="warn">{BLOQUEIO[produto.bloqueio ?? ""] ?? "Sem veredito"}</Chip>}
+                        {veredito
+                          ? <Chip tone={veredito.tone}><veredito.icone className="mr-1 inline h-3 w-3" aria-hidden />{veredito.label}</Chip>
+                          : <Chip tone="warn"><AlertTriangle className="mr-1 inline h-3 w-3" aria-hidden />{BLOQUEIO[produto.bloqueio ?? ""] ?? "Sem veredito"}</Chip>}
                         {produto.motivos.slice(1).map((motivo) => (
                           <p key={motivo} className="mt-1 text-[11px]" style={{ color: "var(--warn)" }}>{MOTIVO[motivo] ?? motivo}</p>
                         ))}

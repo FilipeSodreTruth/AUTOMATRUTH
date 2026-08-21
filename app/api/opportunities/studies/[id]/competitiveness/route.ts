@@ -171,13 +171,19 @@ function perfilDoMercado(listings: CompetitivenessResult["market"]["listings"]) 
   const total = comparaveis.length;
   const conta = (fn: (l: (typeof comparaveis)[number]) => boolean) => comparaveis.filter(fn).length;
   const vendas = comparaveis.map((l) => l.sold?.floor ?? 0);
+  const precos = comparaveis.map((l) => l.price).filter((p) => p > 0).sort((a, b) => a - b);
   return {
     total,
     logistica: contarLogistica(comparaveis.map((l) => l.logisticType)),
-    freteGratis: conta((l) => l.fullShipping === true || l.freeShipping === true),
+    freteGratis: conta((l) => l.freeShipping === true),
     lojaOficial: conta((l) => l.officialStore === true),
+    internacional: conta((l) => l.international === true),
     comVendaConhecida: conta((l) => l.sold !== null),
-    vendasSomadas: vendas.reduce((a, b) => a + b, 0)
+    // Soma de PISOS de faixa ("+500" conta 500), entao e um minimo, nunca o total.
+    vendasSomadas: vendas.reduce((a, b) => a + b, 0),
+    menorPreco: precos[0] ?? null,
+    maiorPreco: precos[precos.length - 1] ?? null,
+    vendedores: new Set(comparaveis.map((l) => l.sellerId).filter(Boolean)).size
   };
 }
 
