@@ -51,6 +51,18 @@ export async function GET(request: NextRequest, context: { params: Promise<{ id:
   const extraFixedFee = numeroDaQuery(params.get("encargo"), 0, 0, 100_000);
   const sellerReputation = (params.get("reputacao") || "green") as UiSellerReputation;
 
+  // Peso e dimensao da RODADA, quando informados na tela. Vencem a tabela por
+  // categoria - que nasce quase vazia e so cobre o que ja foi medido de verdade.
+  // Sem esta saida, um lote de roupa (categoria nao cadastrada) nao recebe
+  // veredito nenhum, e a ferramenta fica inutil justamente no caso comum.
+  const peso = numeroDaQuery(params.get("peso"), 0, 1, 30_000);
+  const altura = numeroDaQuery(params.get("altura"), 0, 1, 200);
+  const largura = numeroDaQuery(params.get("largura"), 0, 1, 200);
+  const comprimento = numeroDaQuery(params.get("comprimento"), 0, 1, 200);
+  const dimensionOverride = peso && altura && largura && comprimento
+    ? { label: "informado na tela", weightG: peso, heightCm: altura, widthCm: largura, lengthCm: comprimento }
+    : null;
+
   const study = await prisma.sourcingBatch.findFirst({
     // Serve os dois fluxos: o estudo de catalogo (amostra de 30, com cadeia de
     // evidencia) e a varredura de mercado (planilha nome+custo, em massa).
@@ -88,7 +100,8 @@ export async function GET(request: NextRequest, context: { params: Promise<{ id:
       desiredMarginPercent,
       taxPercent,
       extraFixedFee,
-      sellerReputation
+      sellerReputation,
+      dimensionOverride
     });
     return { item, avaliacao };
   });
@@ -96,7 +109,7 @@ export async function GET(request: NextRequest, context: { params: Promise<{ id:
   return NextResponse.json({
     ok: true,
     studyId: study.id,
-    parametros: { desiredMarginPercent, taxPercent, extraFixedFee, sellerReputation },
+    parametros: { desiredMarginPercent, taxPercent, extraFixedFee, sellerReputation, dimensionOverride },
     // Categorias que travaram produtos por falta de cadastro de peso/dimensao -
     // a tela usa pra pedir o cadastro de uma vez em vez de produto a produto.
     categoriasSemDimensao: missingDimensionCategories(

@@ -104,3 +104,20 @@ describe("evaluateCompetitiveness", () => {
     expect(r.market.listings).toHaveLength(MERCADO.length);
   });
 });
+
+describe("dimensão informada na tela", () => {
+  it("destrava o veredito de categoria não cadastrada", async () => {
+    // Caso real: um lote de roupa caiu nas categorias MLB3112 e MLB108704, que
+    // nao estao na tabela - os quatro produtos ficariam sem veredito nenhum e a
+    // ferramenta seria inutil justamente no caso comum.
+    const daTela = { label: "informado na tela", weightG: 200, heightCm: 3, widthCm: 25, lengthCm: 30 };
+    const r = await evaluateCompetitiveness({ ...BASE, categoryId: "MLB108704", dimensionOverride: daTela });
+    expect(r.blockedBy).toBeNull();
+    expect(r.dimensionUsed).toEqual(daTela);
+  });
+
+  it("sem dimensão e sem cadastro, continua sem veredito - nunca um chute", async () => {
+    const r = await evaluateCompetitiveness({ ...BASE, categoryId: "MLB108704" });
+    expect(r.blockedBy).toBe("dimensao_nao_cadastrada");
+  });
+});
