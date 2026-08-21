@@ -1,5 +1,156 @@
 # Handoff - Central de Curadoria e Precificacao Mercado Livre (AutomaTruth)
 
+## Sessao 2026-08-21 (varredura de mercado + veredito de competitividade)
+
+Planilha de **nome + custo** -> anuncios do Mercado Livre -> "com a margem que eu
+quero, meu preco cabe no mercado?". PR #12, mesclado.
+
+### Como o Mercado Livre bloqueia (o que definiu TODO o desenho)
+
+Cada linha custou um teste que falhou primeiro. Sem isto, qualquer refactor
+futuro repete a tarde inteira:
+
+| Tentativa | Resultado |
+|---|---|
+| `/sites/MLB/search` com token valido | **403** - bloqueio POR APLICACAO, nao por conta |
+| Pagina publica, do servidor | **403 do PolicyAgent** (IP de datacenter) |
+| `curl` com User-Agent + Accept + Sec-Fetch-* de navegacao | **302 -> /gz/account-verification** |
+| `fetch` de extensao, com sessao | **302 -> /gz/account-verification** |
+| Navegador headless (Playwright) | **403**; o proprio UA diz "HeadlessChrome" |
+| Headless + UA mascarado | 200, mas 38 KB de pagina de desafio, sem conteudo |
+| **Navegador com janela** | **200, 1,88 MB, 60 anuncios** |
+
+Ou seja: **so navegacao real de navegador com janela visivel passa**. Nao existe
+modo oculto que funcione - por isso o robô nao tem flag pra isso.
+
+Depois de ~15 buscas anonimas o ML passa a exigir conta (`loginType=negative_traffic`).
+Por isso `--login` + perfil persistente existem como saida.
+
+### As duas variantes da mesma URL
+
+A MESMA busca, com minutos de diferenca:
+- **perfil novo**: `<script __NORDIC_RENDERING_CTX__>` de **1,35 MB** com o payload
+  `printed_result` - telemetria do proprio ML, um registro por anuncio, com
+  `sold_quantity`, `first_shipping_logistic_type`, `price`, `price_base`,
+  `discount_pct`, `type` (PAD = patrocinado), `has_free_shipping`, `position`.
+- **perfil usado a exaustao**: o mesmo script com **3 KB**, sem payload nenhum.
+
+Por isso **cada rodada abre um perfil de navegador novo** (e o apaga no fim) e o
+**DOM e a BASE** da captura, com a telemetria só enriquecendo quando aparece.
+Apostar na telemetria fez TODA captura falhar no primeiro teste real.
+
+Um perfil limpo entregou a variante completa em 8 buscas seguidas.
+
+### A grade de fornecedor envenenava a busca
+
+O caso que mais enganou. "VESTIDO ALCA VISCOLYCRA COM BABADO 10-12-14" e um
+vestido ADULTO, mas a busca voltava cheia de vestido de menina - e os anuncios
+NAO estavam errados, eram vestidos de menina de verdade. O "10-12-14" e a grade
+da planilha, e o ML le como tamanho infantil.
+
+```
+com "10-12-14"  ->  48 organicos, 43 INFANTIS (90%), mediana R$66,76
+sem a grade     ->  47 organicos,  0 infantis (0%), mediana R$77,90
+```
+
+`termoDeBusca` (espelhado em `scripts/ml-search-parse.mjs` e
+`lib/opportunities/scan-termo.ts`) remove SEQUENCIAS de tamanho antes de buscar.
+So sequencias: numero solto fica, senao quebraria "Kit 3", "UV 50+" e "M170".
+
+### O que NAO da pra saber pela pagina
+
+- **Classico x Premium por concorrente**: `listing_type_id` tem ZERO ocorrencias
+  na pagina de busca e nao ha `gold_special`/`gold_pro` no HTML. So vem da API,
+  que responde 403. A tela DIZ isso - ausencia sem explicacao parece bug.
+- **Flex x Correios x Agencia** aparece so quando a variante rica e servida
+  (`first_shipping_logistic_type`); a pagina em si so diz se chega rapido.
+- **Venda exata**: o ML publica FAIXA ("+500"). Somar da um MINIMO, nunca o total
+  - por isso o rotulo na tela diz "minimo".
+
+### Comparabilidade: o risco maior nao e falhar, e acertar errado
+
+A primeira rodada real comparou "BABY LOOK VISCOLYCRA" (peca avulsa) com "Kit 6
+Blusa Baby Look" a R$77,30 - que sao R$12,88 por peca. `scan-comparability.ts`
+descarta kit x unidade, outra familia de peca, outro publico, outra grade e outro
+tecido, reusando o vocabulario de `comparables.ts` (o classificador do estudo de
+30 nao serve direto: exige perfil confirmado por humano).
+
+**Regra de ouro: so exclui em CONFLITO EXPLICITO.** Sinal ausente nunca exclui -
+sem perfil confirmado, rigor esvaziaria a amostra. A UNICA excecao anotada e plus
+size: ele e sempre declarado no titulo (e argumento de venda), entao silencio no
+produto significa regular.
+
+Armadilhas que passaram batido e viraram teste:
+- `Kit2` COLADO virava um token so ("kit2") e escapava do set KIT; `Kit 2` com
+  espaco era pego.
+- `jardineira`/`salopete` nao existiam no vocabulario - por isso uma jardineira
+  entrou numa busca de vestido sem ser barrada.
+
+### Frete de produto que ainda nao existe
+
+A cotacao oficial exige dimensao e nao tem fallback; a planilha so tem nome e
+custo. `CategoryPackageDimension` (migration nova) guarda peso/dimensao POR
+CATEGORIA, estimada pela IA a partir do NOME da categoria e reusada nas rodadas
+seguintes. Limites de sanidade descartam estimativa absurda - descartada significa
+produto SEM VEREDITO, nunca veredito sobre frete inventado. `source` distingue
+"ia" de "manual" e a tela mostra a diferenca.
+
+> A migration **ja foi aplicada no banco de producao** nesta sessao (o `.env`
+> local aponta pra la). So `migrate deploy`; contagens conferidas depois - 21
+> usuarios, 80 projetos, 9.654 ProductReview, 47.277 candidatos, intactos.
+
+### Decisoes de produto
+
+- **Mediana, nao media**: o mercado real tinha um anuncio a R$170 no meio de
+  R$30-90.
+- **Patrocinado fora da faixa**: esta no topo porque pagou, nao porque vende.
+- **Zero anuncio e falha de leitura, NUNCA mercado vazio**: o ML nao tem tela de
+  "nenhum resultado" - busca sem sentido devolve dezenas de sugestoes. Produto sem
+  concorrente pareceria "muito competitivo", o modo de falha mais perigoso daqui.
+- **Bloqueio do ML para a RODADA inteira**, nao so o produto: depois que ele pede
+  login, toda busca seguinte cai igual - insistir queimaria os outros 99 e ainda
+  reforcaria o sinal de trafego automatizado na conta do operador.
+- **Simulacao por produto**: frete e tipo de anuncio sao decisao POR ITEM. Os
+  quatro cenarios aparecem lado a lado, nao num botao que alterna - a pergunta so
+  se responde comparando.
+
+### Armadilhas de implementacao que custaram caro
+
+- **Pacote da extensao com lista fixa de arquivos**: a varredura foi empacotada
+  sem os `scan*.js` e o `importScripts` derrubou o service worker INTEIRO, levando
+  junto o fluxo de oportunidades que funcionava. Virou teste que le o manifest e
+  exige que todo `.js` referenciado esteja na lista. (A extensao depois saiu desta
+  feature, mas o teste ficou.)
+- **`sessionStorage` sem versao de formato**: campo novo na resposta chegava
+  `undefined` pra quem tinha cache antigo e a tela mostrava "—" como se o dado nao
+  existisse. A chave passou a carregar a versao.
+- **`prisma format` reformatou 919 linhas** do schema e quebrou dois testes que
+  conferem texto exato. Revertido - o schema so ganha o model novo.
+- **`npm run build` com o `next dev` no ar** corrompe o `.next` e derruba o dev
+  com "Cannot find module './4996.js'". Aconteceu duas vezes; a saida e matar o
+  dev, apagar `.next` e subir de novo.
+
+### Como rodar
+
+```bash
+npm run market-scan -- --login                      # uma vez por maquina
+npm run market-scan -- --base-url ... --token ... --batch ...
+```
+
+O comando completo, com token, sai da tela `/oportunidades`. Token e o MESMO do
+robô de imagens (`/api/images/robot-token`). Detalhes em `ROBO-IMAGENS.md`.
+
+`playwright-core` (nao `playwright`) + `channel: "chrome"`: dirige o Chrome que o
+operador ja tem, sem baixar Chromium. Os Dockerfiles rodam `npm ci` SEM
+`--omit=dev`, entao o pacote cru inflaria ~150 MB CADA imagem por nada.
+
+### Em aberto
+
+**Quantos produtos um perfil limpo aguenta.** Confirmado: 8 buscas seguidas sem
+bloqueio. 100 e outra escala e ainda nao foi testado. Se o ML pedir login no meio,
+a rodada para, o que faltou volta pra fila, e da pra retomar com `--login`.
+
+
 ## Sessao 2026-08-21 (robo do Mac: repo privado matou instalacao E auto-atualizacao)
 
 `curl: (56) ... 404` ao rodar a linha de instalacao do LEIA-ME-MAC.txt. Causa: o
