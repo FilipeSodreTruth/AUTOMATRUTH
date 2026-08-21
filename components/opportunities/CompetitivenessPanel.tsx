@@ -14,6 +14,7 @@ import {
 } from "lucide-react";
 import { Button, Input, Select } from "@/components/ui";
 import { Chip, Kicker, Panel } from "@/components/hud";
+import { SimularProduto } from "./SimularProduto";
 import type { Tone } from "@/lib/hud";
 
 type Vendas = { piso: number; aproximado: boolean };
@@ -473,6 +474,7 @@ export function CompetitivenessPanel({ studyId }: { studyId: string }) {
                       <tr style={{ borderColor: "var(--line)" }}>
                         <td colSpan={7} className="pb-5 pt-1">
                           <div className="space-y-3">
+                            <SimularProduto itemId={produto.id} margem={margem} imposto={imposto} encargo={encargo} />
                             <PerfilDoMercado perfil={produto.perfilDoMercado} />
                             <MaisVendidos anuncios={produto.anuncios} mercado={produto.mercado} />
                             <div className="mx-auto w-full max-w-4xl">
