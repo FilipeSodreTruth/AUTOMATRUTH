@@ -3,7 +3,9 @@
   "name": "Truth Capture",
   "version": "2.2.0",
   "description": "Captura fontes e cards publicos visiveis do Mercado Livre para pesquisa e revisao humana, sem estimar demanda ou vendas.",
-  "permissions": ["storage"],
+  "permissions": [
+    "storage"
+  ],
   "host_permissions": [
     "http://127.0.0.1:3000/*",
     "http://127.0.0.1:3001/*",
@@ -13,8 +15,13 @@
   ],
   "content_scripts": [
     {
-      "matches": ["http://*/*", "https://*/*"],
-      "js": ["content.js"],
+      "matches": [
+        "http://*/*",
+        "https://*/*"
+      ],
+      "js": [
+        "content.js"
+      ],
       "run_at": "document_idle"
     }
   ],

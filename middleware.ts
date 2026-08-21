@@ -21,7 +21,10 @@ const EXTENSION_PATHS = new Set([
   "/api/curation/browser-source"
 ]);
 // Rotas do robo de imagens (roda no PC do cliente): token proprio na query, scope "robot".
-const ROBOT_PATHS = new Set(["/api/images/pending", "/api/images/upload", "/api/images/claim", "/api/images/art-direction", "/api/images/report-block"]);
+const ROBOT_PATHS = new Set(["/api/images/pending", "/api/images/upload", "/api/images/claim", "/api/images/art-direction", "/api/images/report-block", "/api/images/robot-scripts", "/api/images/robot-installer"]);
+// Varredura de mercado: mesmo escopo "robot" e o MESMO token do robo de imagens.
+// Um token so pros dois robos - o operador ja gera esse em /api/images/robot-token.
+const ROBOT_PATH_PATTERNS = [/^\/api\/opportunities\/scan\/[^/]+\/(next|capture)$/];
 
 export async function middleware(request: NextRequest) {
   const { pathname } = request.nextUrl;
@@ -49,7 +52,7 @@ export async function middleware(request: NextRequest) {
     );
   }
 
-  if (ROBOT_PATHS.has(pathname)) {
+  if (ROBOT_PATHS.has(pathname) || ROBOT_PATH_PATTERNS.some((padrao) => padrao.test(pathname))) {
     const token = request.nextUrl.searchParams.get("token") || "";
     const payload = await verifyToken(token);
     if (payload?.scope === "robot") return NextResponse.next();

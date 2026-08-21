@@ -855,6 +855,8 @@ describe("background da pesquisa publica de oportunidades", () => {
       return fetchImpl ? fetchImpl(url, init) : { ok: true, json: async () => ({ captured: 1 }) };
     };
     vm.runInNewContext(configuredBackgroundSource, {
+      // background.js carrega scan.js via importScripts no service worker; aqui o
+      // alvo do teste e o handler de mensagens, entao o carregamento vira no-op.
       URL,
       Date,
       chrome: {

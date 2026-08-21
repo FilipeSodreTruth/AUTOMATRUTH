@@ -2,12 +2,15 @@
 # ===========================================================================
 #  Instalador do Robô de Fotos (AUTOMATRUTH) para macOS.
 #  Uso (a linha está no LEIA-ME-MAC.txt):
-#    /bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/FilipeSodreTruth/AUTOMATRUTH/main/scripts/instalar-robo-mac.sh)"
+#    AUTOMATRUTH_TOKEN="<token>" /bin/bash -c "$(curl -fsSL "<app>/api/images/robot-installer?token=<token>")"
 #  Idempotente: rodar de novo atualiza tudo (também é o jeito de atualizar).
 # ===========================================================================
 set -euo pipefail
 
-TARBALL_URL="${AUTOMATRUTH_TARBALL_URL:-https://codeload.github.com/FilipeSodreTruth/AUTOMATRUTH/tar.gz/refs/heads/main}"
+BASEURL="${AUTOMATRUTH_BASE_URL:-https://automatruth-automatruth.wflubn.easypanel.host}"
+# Pacote dos scripts vem do PRÓPRIO app, não do GitHub: o repo é privado e
+# codeload/raw.githubusercontent devolvem 404 (foi o que quebrou a instalação).
+PACK_URL="${AUTOMATRUTH_PACK_URL:-$BASEURL/api/images/robot-scripts?token=${AUTOMATRUTH_TOKEN:-}}"
 ROBO_DIR="${AUTOMATRUTH_ROBO_DIR:-$HOME/.automatruth-robo}"
 DESKTOP_DIR="${AUTOMATRUTH_DESKTOP_DIR:-$HOME/Desktop}"
 LAUNCHER_NOME="Robô de Fotos.command"
@@ -36,8 +39,13 @@ fi
 PASSO="baixar os scripts do robô"
 echo "[1/5] Baixando os scripts do robô..."
 TMP="$(mktemp -d)"
-curl -fsSL --max-time 120 "$TARBALL_URL" -o "$TMP/repo.tgz"
-tar -xzf "$TMP/repo.tgz" -C "$TMP"
+if ! curl -fsSL --max-time 120 "$PACK_URL" -o "$TMP/pack.zip"; then
+  echo "[ERRO] Não consegui baixar os scripts do robô."
+  echo "Baixe o robô de novo no app (painel \"Robô de imagens\") e use a linha"
+  echo "de instalação do LEIA-ME-MAC.txt novo - a antiga tem token vencido."
+  exit 1
+fi
+unzip -q -o "$TMP/pack.zip" -d "$TMP"
 SCRIPTS_DIR="$(find "$TMP" -mindepth 2 -maxdepth 2 -type d -name scripts | head -n 1)"
 if [ -z "$SCRIPTS_DIR" ]; then
   echo "[ERRO] O pacote baixado veio sem a pasta scripts/. Avise o suporte."

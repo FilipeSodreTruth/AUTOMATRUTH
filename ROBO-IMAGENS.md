@@ -189,3 +189,55 @@ node scripts/codex-image-robot.mjs --base-url https://automatruth-automatruth.wf
 
 # 4) revisar no app (página do produto) e acompanhar uso em "Uso (Codex)"
 ```
+
+
+---
+
+## Robô da varredura de mercado (`npm run market-scan`)
+
+Outro robô, mesma ideia: roda no PC do operador porque o Mercado Livre não
+atende o servidor. Ele percorre a fila de uma rodada de varredura, abre a busca
+de cada produto e devolve os anúncios pro AutomaTruth.
+
+**Por que precisa de navegador de verdade:** o ML redireciona pra
+`/gz/account-verification` qualquer requisição que não pareça navegação.
+Testado em 2026-08-21 — servidor, `curl` com todos os cabeçalhos de navegação e
+`fetch` de extensão levam 302 igual. Só navegação real passa.
+
+**Por que precisa de login:** o ML tolera navegação anônima até um limite e
+depois exige conta (a tela de bloqueio vem com `loginType=negative_traffic`).
+O robô usa um perfil dedicado do Chrome, onde o login é feito uma vez.
+
+### Uso
+
+```bash
+# 1) uma vez por máquina: abre o Chrome, faça login no ML e feche a janela
+npm run market-scan -- --login
+
+# 2) a cada rodada (o comando completo, com token, sai da tela /oportunidades)
+npm run market-scan -- --base-url http://localhost:3001 --token <t> --batch <id>
+```
+
+Opções: `--intervalo <segundos>` (padrão 4), `--perfil <caminho>`.
+
+**Cada rodada usa um perfil de navegador novo, e isso é de propósito.** O ML
+serve duas variantes da página de busca: com perfil limpo vem a completa (~1,3 MB,
+com quantidade vendida exata e tipo de logística); com perfil já usado à exaustão
+vem uma enxuta de 3 KB, sem esses dados. Medido em 2026-08-21 na mesma URL e no
+mesmo instante. Um perfil limpo entregou a variante completa em 8 buscas
+seguidas.
+
+Se o ML passar a exigir conta, rode `--login` uma vez e depois acrescente
+`--perfil ~/.automatruth-chrome` à varredura — aí a sessão persiste, ao custo de
+possivelmente cair na variante enxuta.
+
+A janela do Chrome fica visível durante a coleta. Não é escolha: em headless o ML
+responde 403 (o próprio User-Agent entrega "HeadlessChrome"), e mascarar o UA só
+troca o 403 por uma página de desafio sem conteúdo.
+
+O token é o **mesmo** do robô de imagens (`/api/images/robot-token`) — um só
+para os dois.
+
+Se o ML pedir login no meio, o robô **para a rodada inteira** em vez de queimar
+os produtos restantes; o que faltou volta pra fila e é só rodar de novo depois
+do `--login`.

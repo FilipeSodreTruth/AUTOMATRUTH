@@ -71,21 +71,30 @@ const GARMENT_ALIASES: Record<string, readonly string[]> = {
   bermuda: ["bermuda", "bermudas", "ciclista"],
   short: ["short", "shorts"],
   calca: ["calca", "calcas"],
-  camiseta: ["camiseta", "camisetas", "tshirt"],
-  blusa: ["blusa", "blusas"],
+  camiseta: ["camiseta", "camisetas", "tshirt", "camisa", "camisas"],
+  blusa: ["blusa", "blusas", "blusinha", "blusinhas"],
   regata: ["regata", "regatas"],
   top: ["top", "tops"],
   vestido: ["vestido", "vestidos"],
   saia: ["saia", "saias"],
-  macacao: ["macacao", "macacoes"],
+  // "jardineira"/"salopete" sao a mesma familia do macacao e faltavam: numa
+  // busca de vestido apareceu "Jardineira Suspensorio Salopete" e, sem o alias,
+  // o titulo nao declarava familia nenhuma - entao nao dava pra excluir.
+  macacao: ["macacao", "macacoes", "jardineira", "jardineiras", "salopete", "salopetes", "macaquinho", "macaquinhos"],
   jaqueta: ["jaqueta", "jaquetas"],
   casaco: ["casaco", "casacos"],
   moletom: ["moletom", "moletons"],
 };
 
-const FABRICS = new Set([
+// Tecidos que o titulo declara. Faltavam os que aparecem no dia a dia do cliente
+// e que separam segmentos bem diferentes: "viscolycra" (basico) x "tricoline"
+// (festa/infantil caro) x "tule" - vistos na varredura real, com preco de R$62 e
+// de R$396 no mesmo resultado de busca.
+export const FABRICS = new Set([
   "algodao", "poliester", "poliamida", "elastano", "viscose", "linho", "la", "seda",
-  "nylon", "suplex", "lycra", "microfibra", "canelado", "canelada", "dryfit"
+  "nylon", "suplex", "lycra", "microfibra", "canelado", "canelada", "dryfit",
+  "viscolycra", "viscolaycra", "tricoline", "tule", "malha", "moletinho", "jeans",
+  "couro", "veludo", "cetim", "flanelado", "flanelada", "peluciado", "peluciada"
 ]);
 const FEMALE = new Set(["feminina", "feminino", "mulher", "mulheres"]);
 const MALE = new Set(["masculina", "masculino", "homem", "homens"]);
@@ -93,8 +102,8 @@ const ADULT = new Set(["adulto", "adulta", "adultos", "adultas"]);
 const JUVENILE = new Set(["juvenil", "juvenis", "adolescente", "adolescentes"]);
 const CHILD = new Set(["infantil", "crianca", "criancas", "menina", "menino", "kids", "kid"]);
 const BABY = new Set(["bebe", "baby", "recem", "nascido", "nascida"]);
-const USED = new Set(["usado", "usada", "usados", "usadas", "seminovo", "seminova", "recondicionado", "recondicionada", "refurbished"]);
-const KIT = new Set(["kit", "kits", "atacado", "wholesale", "lote", "fardo", "pack", "combo"]);
+export const USED = new Set(["usado", "usada", "usados", "usadas", "seminovo", "seminova", "recondicionado", "recondicionada", "refurbished"]);
+export const KIT = new Set(["kit", "kits", "atacado", "wholesale", "lote", "fardo", "pack", "combo"]);
 const PLUS = new Set(["plus", "plussize", "curvy", "curve"]);
 const PLUS_SIZES = new Set(["g1", "g2", "g3", "g4", "g5", "xg", "xgg", "xxg", "xxgg"]);
 const REGULAR_SIZES = new Set(["pp", "p", "m", "g", "gg"]);
@@ -121,13 +130,16 @@ function normalizedText(value: unknown): string {
     .replace(/\s+/g, " ");
 }
 
-function tokenize(value: unknown): Tokenized {
+// Exportados para a varredura de mercado (scan-comparability.ts), que compara
+// anuncio com anuncio sem ter perfil confirmado. Duplicar o vocabulario faria as
+// duas listas divergirem com o tempo.
+export function tokenize(value: unknown): Tokenized {
   const text = normalizedText(value);
   const tokens = text.split(" ").filter(Boolean).slice(0, 80).map((token) => token.slice(0, 48));
   return { text: tokens.join(" "), tokens, set: new Set(tokens) };
 }
 
-function hasAny(tokens: Set<string>, values: ReadonlySet<string>): boolean {
+export function hasAny(tokens: Set<string>, values: ReadonlySet<string>): boolean {
   for (const value of values) if (tokens.has(value)) return true;
   return false;
 }
@@ -137,7 +149,7 @@ function containsPhrase(value: Tokenized, phrase: string): boolean {
   return wanted !== "" && ` ${value.text} `.includes(` ${wanted} `);
 }
 
-function garmentFamilies(value: Tokenized): string[] {
+export function garmentFamilies(value: Tokenized): string[] {
   const families = Object.entries(GARMENT_ALIASES)
     .filter(([, aliases]) => aliases.some((alias) => value.set.has(alias)))
     .map(([family]) => family);
@@ -146,7 +158,7 @@ function garmentFamilies(value: Tokenized): string[] {
     : families;
 }
 
-function audience(value: Tokenized): Audience {
+export function audience(value: Tokenized): Audience {
   const gender = hasAny(value.set, FEMALE) && !hasAny(value.set, MALE)
     ? "female"
     : hasAny(value.set, MALE) && !hasAny(value.set, FEMALE)
@@ -164,14 +176,14 @@ function audience(value: Tokenized): Audience {
   return { age, gender };
 }
 
-function explicitPlus(value: Tokenized, apparelContext: boolean): boolean {
+export function explicitPlus(value: Tokenized, apparelContext: boolean): boolean {
   if (containsPhrase(value, "plus size") || containsPhrase(value, "moda plus") || hasAny(value.set, PLUS)) return true;
   if (!apparelContext) return false;
   if (hasAny(value.set, PLUS_SIZES) || value.tokens.some((token) => /^g[1-9]\+?$/.test(token))) return true;
   return containsPhrase(value, "tamanho grande") || containsPhrase(value, "grade grande");
 }
 
-function explicitRegular(value: Tokenized, apparelContext = true): boolean {
+export function explicitRegular(value: Tokenized, apparelContext = true): boolean {
   const labeled = containsPhrase(value, "tamanho regular") || containsPhrase(value, "grade regular") ||
     containsPhrase(value, "tamanho padrao") || containsPhrase(value, "grade padrao");
   if (labeled) return true;

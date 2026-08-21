@@ -26,7 +26,7 @@ const headerAliases: Record<keyof CatalogProduct, string[]> = {
   notes: ["observacoes", "observacao", "notas", "nota"]
 };
 
-function parseCsvRows(text: string): string[][] {
+export function parseCsvRows(text: string): string[][] {
   const rows: string[][] = [];
   let row: string[] = [];
   let field = "";
