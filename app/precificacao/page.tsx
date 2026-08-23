@@ -57,7 +57,7 @@ export default async function PricingPage({
   // getCurrentProject ja valida o acesso). Sem projeto aberto, mantem o
   // comportamento global de antes: cada usuario ve so as proprias rodadas
   // avulsas (admin ve a mais recente de qualquer usuario).
-  const latestRun = await prisma.pricingRun.findFirst({
+  const latestRunPromise = prisma.pricingRun.findFirst({
     where: currentProject
       ? { projectId: currentProject.id, marketplace }
       : (isAdmin(user) ? { marketplace } : { userId: user.id, marketplace }),
@@ -88,8 +88,8 @@ export default async function PricingPage({
       }
     }
   });
-  const currentMarketplaceConfig = currentProject
-    ? await prisma.projectMarketplaceConfig?.findUnique({
+  const currentMarketplaceConfigPromise = currentProject
+    ? prisma.projectMarketplaceConfig?.findUnique({
         where: {
           projectId_marketplace: {
             projectId: currentProject.id,
@@ -102,8 +102,8 @@ export default async function PricingPage({
         }
       }) ?? null
     : null;
-  const competitorProducts = currentProject && marketplace === "mercado_livre"
-    ? await prisma.productReview.findMany({
+  const competitorProductsPromise = currentProject && marketplace === "mercado_livre"
+    ? prisma.productReview.findMany({
         where: {
           projectId: currentProject.id,
           OR: [
@@ -148,9 +148,8 @@ export default async function PricingPage({
         }
       })
     : [];
-  const competitorQueue = competitorProducts.map(toCompetitorSummary);
-  const variationCounts = currentProject && marketplace === "mercado_livre"
-    ? await prisma.productReview.groupBy({
+  const variationCountsPromise = currentProject && marketplace === "mercado_livre"
+    ? prisma.productReview.groupBy({
         by: ["parentSku"],
         where: {
           projectId: currentProject.id,
@@ -160,21 +159,15 @@ export default async function PricingPage({
         _count: { _all: true }
       })
     : [];
-  const variationCountByParentSku = new Map(
-    variationCounts.flatMap((group) =>
-      group.parentSku == null
-        ? []
-        : [[group.parentSku, group._count._all] as const])
-  );
 
   // A grade de preco manual (ManualPriceGrid) e reaproveitada pelo ML, pelo
   // TikTok Shop e pela Shopee - por isso essa busca nao pode ficar restrita
   // a nenhum subconjunto desses marketplaces, senao a aba correspondente
   // recebe manualPricingProducts=[] e o modo manual la fica com a grade
   // sempre vazia.
-  const pricingProducts = currentProject &&
+  const pricingProductsPromise = currentProject &&
     (marketplace === "mercado_livre" || marketplace === "tiktok" || marketplace === "shopee")
-    ? await prisma.productReview.findMany({
+    ? prisma.productReview.findMany({
         where: {
           projectId: currentProject.id,
           OR: [
@@ -194,6 +187,23 @@ export default async function PricingPage({
         }
       })
     : [];
+
+  // As cinco consultas acima nao dependem uma da outra: em serie a pagina somava
+  // cinco idas e voltas ate o Supabase; aqui espera so a mais lenta.
+  const [latestRun, currentMarketplaceConfig, competitorProducts, variationCounts, pricingProducts] = await Promise.all([
+    latestRunPromise,
+    currentMarketplaceConfigPromise,
+    competitorProductsPromise,
+    variationCountsPromise,
+    pricingProductsPromise
+  ]);
+  const competitorQueue = competitorProducts.map(toCompetitorSummary);
+  const variationCountByParentSku = new Map(
+    variationCounts.flatMap((group) =>
+      group.parentSku == null
+        ? []
+        : [[group.parentSku, group._count._all] as const])
+  );
 
   const eligibleProductIds = pricingProducts.map((product) => product.id);
   // "Ultima decisao por produto", nao "resultados da ultima rodada" - uma

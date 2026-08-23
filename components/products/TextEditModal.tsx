@@ -20,10 +20,17 @@ import { htmlToPlainText, plainTextToHtml } from "@/components/products/text-htm
 // O estado interno continua indexado por productId (Record) para manter os
 // corpos das funcoes identicos aos do grid de origem.
 
-export type TextEditModalProduct = ProductReview & {
-  decisions?: Array<ReviewDecision & { candidate: MercadoLivreCandidate | null }>;
-  candidates?: MercadoLivreCandidate[];
-  aiGenerations?: AiGeneration[];
+// Candidato ENXUTO: a lista de produtos nao carrega mais rawData/attributes
+// (86% do payload, ninguem lia) - ver lib/product-queue.ts.
+export type TextEditModalCandidate = Pick<
+  MercadoLivreCandidate,
+  "id" | "imageUrl" | "pictures" | "permalink" | "mlItemId" | "mlProductId" | "title" | "name"
+>;
+
+export type TextEditModalProduct = Pick<ProductReview, "id" | "originalName"> & {
+  decisions?: Array<Pick<ReviewDecision, "id" | "decision" | "candidateId"> & { candidate: TextEditModalCandidate | null }>;
+  candidates?: TextEditModalCandidate[];
+  aiGenerations?: Array<Pick<AiGeneration, "titleSeo" | "descriptionHtml">>;
 };
 
 export function TextEditModal({

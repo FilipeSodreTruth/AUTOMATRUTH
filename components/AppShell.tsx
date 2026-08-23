@@ -1,8 +1,9 @@
 "use client";
 
-import Link from "next/link";
+import Link, { useLinkStatus } from "next/link";
 import { usePathname } from "next/navigation";
-import { BarChart3, Bot, Boxes, Cable, ChevronRight, FileSpreadsheet, FolderKanban, HelpCircle, KeyRound, LayoutDashboard, LayoutTemplate, Link2, LogOut, ScanBarcode, Search, Settings, Tags, Users } from "lucide-react";
+import { BarChart3, Bot, Boxes, Cable, ChevronRight, Loader2, FileSpreadsheet, FolderKanban, HelpCircle, KeyRound, LayoutDashboard, LayoutTemplate, Link2, LogOut, ScanBarcode, Search, Settings, Tags, Users } from "lucide-react";
+import { ImageLightbox } from "@/components/ImageLightbox";
 import { ThemeToggle } from "@/components/ThemeToggle";
 import { CATEGORY_REFERENCE_PHOTOS_ENABLED } from "@/lib/feature-flags";
 
@@ -72,6 +73,16 @@ export function navGroupsForRole(role?: string): NavGroup[] {
     .filter((group): group is NavGroup => group !== null);
 }
 
+// Feedback de navegacao: useLinkStatus so funciona DENTRO de um <Link> e diz se
+// a navegacao daquele link esta pendente. Sem isto o app ficava mudo entre o
+// clique e a tela nova - o navegador segura a pagina antiga, parada, e o clique
+// parecia nao ter pego.
+function NavPending() {
+  const { pending } = useLinkStatus();
+  if (!pending) return null;
+  return <Loader2 size={14} className="ml-auto animate-spin" aria-label="Carregando" />;
+}
+
 function SidebarContent({ role }: { role?: string }) {
   const groups = navGroupsForRole(role);
   const pathname = usePathname();
@@ -90,6 +101,7 @@ function SidebarContent({ role }: { role?: string }) {
       >
         <item.icon size={17} />
         {item.label}
+        <NavPending />
         {active && <ChevronRight size={14} className="ml-auto" aria-hidden />}
       </Link>
     );
@@ -193,7 +205,10 @@ export function AppShell({ children, role }: { children: React.ReactNode; role?:
                     : { color: "var(--sidebar-text)" }
                   }
                 >
-                  {item.label}
+                  <span className="inline-flex items-center gap-1">
+                    {item.label}
+                    <NavPending />
+                  </span>
                 </Link>
               );
             })}
@@ -204,6 +219,7 @@ export function AppShell({ children, role }: { children: React.ReactNode; role?:
       <div className="lg:pl-56">
         <main className="p-4 lg:p-8">{children}</main>
       </div>
+      <ImageLightbox />
     </div>
   );
 }
