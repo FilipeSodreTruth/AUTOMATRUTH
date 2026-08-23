@@ -1,5 +1,86 @@
 # Handoff - Central de Curadoria e Precificacao Mercado Livre (AutomaTruth)
 
+## Sessao 2026-08-23 (performance de navegacao + fotos do anuncio no cadastro)
+
+### Performance: /products e /products/[id] de ~9s para ~2s
+
+Spec: `docs/superpowers/specs/2026-08-23-performance-navegacao-produtos-design.md`
+(numeros completos, medicoes antes/depois e o que ficou fora).
+
+Causa raiz: `productInclude` (`lib/product-queue.ts`) usava `include`, trazendo a
+linha INTEIRA do candidato e do produto. Medido no projeto Comel (998 produtos):
+`rawData` 57,9% + `attributes` 28,5% + `pictures` 6,9% do payload do candidato, e
+`rawSpreadsheetData` 68,6% dos escalares do produto - nada disso lido por tela de
+lista. `getProductQueue`: **21s / 11,38MB -> 1,6s / 1,47MB**.
+
+Pior ofensor isolado: `app/products/[id]/page.tsx` chamava `getProductQueue` do
+projeto inteiro pra ler `{ id, status }` de cada linha (prev/next). Virou
+`getQueueOrder` - **21s / 11,38MB -> 220ms / 59KB**. A regra de ordem
+(pais + variacoes de pai que nao clona) ficou em helpers compartilhados
+(`nonCloningParentSkus`/`interleaveVariations`) pra lista e prev/next nunca
+divergirem.
+
+Tres telas ganharam `Promise.all` em consultas independentes que rodavam em
+serie: `/products`, `/settings`, `/precificacao`.
+
+Cronometragem ponta a ponta (dev server, admin, projeto Comel, media de 3
+rodadas com rota ja compilada): `/products` 8.211ms -> ~2.300ms;
+`/products/[id]` 9.207ms -> ~2.000ms; `/precificacao` 2.469ms -> ~1.520ms;
+`/settings` 1.771ms -> 1.140ms. As outras 16 telas ja respondiam <1,5s.
+
+**Armadilha que o `tsc` pegou**: `TextEditModal` le `pictures`/`imageUrl` do
+candidato (botao "criar foto no GPT"). Estreitar o `select` sem esses campos
+compila em runtime e quebra so na hora do clique - o typecheck e a rede de
+seguranca desse tipo de mudanca, rodar `npx tsc --noEmit` nao e opcional aqui.
+
+`resolveCandidateMainLink` (`lib/ml-links.ts`) passou a aceitar candidato sem
+`rawData`. Conferido antes: dos 49.367 candidatos do banco, **zero** dependem do
+`rawData` pro link.
+
+### Feedback de navegacao: `useLinkStatus`, nao `loading.tsx`
+
+O app tem 27 paginas e zero `loading.tsx`, entao o Next segurava a navegacao no
+servidor sem nada na tela. O plano original (`app/loading.tsx`) foi **descartado
+na implementacao**: o `AppShell` e renderizado DENTRO de cada pagina, nao num
+`layout.tsx`, entao o loading da raiz apagaria a sidebar a cada navegacao. Em vez
+disso, `<NavPending />` em `components/AppShell.tsx` usa `useLinkStatus` dentro
+de cada `<Link>` do menu (sidebar + topbar mobile).
+
+### Fotos do anuncio direto pro cadastro
+
+Botao "Usar no cadastro" em cada foto do candidato
+(`components/MercadoLivreCandidateCard.tsx`): baixa pela rota que ja existia
+(`/api/candidates/[id]/images/[index]`, evita CORS do CDN do ML) e reposta como
+multipart em `/api/products/[id]/extra-images`. A foto vira `ProductImage` slot
+`extra-N` aprovado - mesmo caminho de "Minhas fotos extras", entao entra no
+export junto das 4 da IA. Nenhuma rota nova.
+
+### Lightbox global
+
+`components/ImageLightbox.tsx`, montado uma vez no `AppShell`: clicar em foto (ou
+em link de imagem) amplia na propria pagina, com X e Esc. Guardas: imagem dentro
+de `button`/`label`/`[role=button]` nao amplia, link com `download` e
+Ctrl/Cmd+clique seguem como estavam. O botao "Ver" das fotos do candidato saiu.
+
+### Modal de texto do produto (`ProductAiPanel`)
+
+Bug: `generate()` e `applyAdjustment()` trocavam o texto sem atualizar o
+`baseline`, mesmo com o servidor ja tendo salvo. Fechar sem editar acusava
+alteracao nao salva, e "Descartar" voltava pro texto ANTERIOR (vazio) - o
+usuario perdia a descricao inteira. Baseline passou a acompanhar as duas
+funcoes; a instrucao de ajuste digitada nao conta mais como alteracao de texto.
+Botoes: "Atualizar e salvar" removido (Aprovar ja salva), "Aplicar ajuste" sem
+cor, "Aprovar texto" verde, "Fechar" vermelho - **na posicao original**, dentro
+da coluna do meio (mover pro rodape foi tentado e o dono mandou desfazer).
+
+### Verificacao
+
+`npm test`: 2.176 testes em 208 arquivos, todos passando. `npx tsc --noEmit`
+limpo. Smoke das telas tocadas conferindo nome de produto real no HTML
+renderizado (nao so status 200).
+
+
+
 ## Sessao 2026-08-21 (robo do Mac: repo privado matou instalacao E auto-atualizacao)
 
 `curl: (56) ... 404` ao rodar a linha de instalacao do LEIA-ME-MAC.txt. Causa: o

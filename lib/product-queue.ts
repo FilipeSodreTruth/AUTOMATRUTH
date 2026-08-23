@@ -8,15 +8,103 @@ export type ProhibitedRow = {
 
 const QUALIFY_DECISIONS = ["confirmed", "partial_reference", "visual_reference", "manual_source"];
 
+// Do candidato, a lista le so o tooltip de confianca (conflicts/warnings) e o
+// que o TextEditModal precisa (fotos + link do anuncio). Ficam de FORA rawData
+// (57,9% do payload) e attributes (28,5%), que nenhuma tela de lista abre.
+// Ver docs/superpowers/specs/2026-08-23-performance-navegacao-produtos-design.md.
+const candidateSelect = {
+  select: {
+    id: true,
+    conflicts: true,
+    warnings: true,
+    imageUrl: true,
+    pictures: true,
+    permalink: true,
+    mlItemId: true,
+    mlProductId: true,
+    title: true,
+    name: true
+  }
+};
+
+// Escalares que a lista realmente usa. Sem isto vinha a linha inteira, incluindo
+// rawSpreadsheetData (68,6% dos escalares, 1,2MB no projeto de 998), linkParse e
+// imageArtDirection - nenhum deles lido por tela de lista. Mesmo padrao do
+// queueSelect de getQueueCounts logo abaixo.
+const productScalars = {
+  id: true,
+  sku: true,
+  gtin: true,
+  parentSku: true,
+  originalName: true,
+  relationType: true,
+  cloneParentData: true,
+  shareParentDescription: true,
+  status: true,
+  useOwnImages: true,
+  ownImages: true,
+  manualPhotoUrl: true,
+  confidenceLevel: true,
+  scoreChosen: true,
+  blingExportedAt: true,
+  olistExportedAt: true
+} as const;
+
 const productInclude = {
-  decisions: { orderBy: { createdAt: "desc" as const }, take: 1, include: { candidate: true } },
-  candidates: { orderBy: [{ score: "desc" as const }, { createdAt: "desc" as const }], take: 1 },
-  aiGenerations: { orderBy: { createdAt: "desc" as const }, take: 1 },
+  ...productScalars,
+  decisions: {
+    orderBy: { createdAt: "desc" as const },
+    take: 1,
+    select: { id: true, decision: true, candidateId: true, candidate: candidateSelect }
+  },
+  candidates: { orderBy: [{ score: "desc" as const }, { createdAt: "desc" as const }], take: 1, ...candidateSelect },
+  aiGenerations: { orderBy: { createdAt: "desc" as const }, take: 1, select: { id: true, titleSeo: true, descriptionHtml: true } },
   // slot/publicUrl: pra mostrar a foto de fundo branco + mini preview das 4 na
   // lista de produtos (ProductsWorklist), sem bater no banco por produto.
   images: { select: { slot: true, status: true, publicUrl: true } },
   category: { select: { id: true, name: true } }
 };
+
+// Ordem da fila: pai seguido das suas variacoes, e variacao so entra quando o
+// pai NAO clona ("Clonar dados do pai" = Nao). Compartilhada por getProductQueue
+// e getQueueOrder pra lista e prev/next nunca divergirem.
+type QueueOrderRow = { sku: string | null; parentSku: string | null; relationType: string | null; cloneParentData: boolean };
+
+function nonCloningParentSkus(rows: QueueOrderRow[]) {
+  return rows.filter((p) => p.relationType === "parent" && !p.cloneParentData && p.sku).map((p) => p.sku as string);
+}
+
+function interleaveVariations<T extends QueueOrderRow>(base: T[], variations: T[]): T[] {
+  const byParentSku = new Map<string, T[]>();
+  for (const variation of variations) {
+    if (!variation.parentSku) continue;
+    byParentSku.set(variation.parentSku, [...(byParentSku.get(variation.parentSku) ?? []), variation]);
+  }
+  return base.flatMap((p) =>
+    p.relationType === "parent" && p.sku && byParentSku.has(p.sku) ? [p, ...(byParentSku.get(p.sku) ?? [])] : [p]
+  );
+}
+
+// So a ordem da fila (id + status). A pagina de UM produto usa isto pro
+// prev/next e pra contagem de pendentes - antes ela carregava a fila INTEIRA
+// (11,4MB) e lia so estes dois campos de cada linha.
+export async function getQueueOrder(projectId: string): Promise<{ id: string; status: string }[]> {
+  const select = { id: true, sku: true, parentSku: true, relationType: true, cloneParentData: true, status: true } as const;
+  const base = await prisma.productReview.findMany({
+    where: { projectId, relationType: { not: "variation" } },
+    orderBy: { createdAt: "asc" },
+    select
+  });
+  const parentSkus = nonCloningParentSkus(base);
+  const variations = parentSkus.length
+    ? await prisma.productReview.findMany({
+        where: { projectId, relationType: "variation", parentSku: { in: parentSkus } },
+        orderBy: { createdAt: "asc" },
+        select
+      })
+    : [];
+  return interleaveVariations(base, variations).map((p) => ({ id: p.id, status: p.status }));
+}
 
 export type QueueProduct = Awaited<ReturnType<typeof getProductQueue>>[number];
 
@@ -25,33 +113,20 @@ export async function getProductQueue(projectId: string) {
   const baseProducts = await prisma.productReview.findMany({
     where: { projectId, relationType: { not: "variation" } },
     orderBy: { createdAt: "asc" },
-    include: productInclude
+    select: productInclude
   });
 
   // Variacoes ENTRAM na fila quando o pai NAO clona ("Clonar dados do pai" = Nao):
   // cada variacao gera a propria descricao. Pai que clona (Sim) -> so o pai aparece.
-  const nonCloningParentSkus = baseProducts
-    .filter((p) => p.relationType === "parent" && !p.cloneParentData && p.sku)
-    .map((p) => p.sku as string);
-  const shownVariations = nonCloningParentSkus.length
+  const parentSkus = nonCloningParentSkus(baseProducts);
+  const shownVariations = parentSkus.length
     ? await prisma.productReview.findMany({
-        where: { projectId, relationType: "variation", parentSku: { in: nonCloningParentSkus } },
+        where: { projectId, relationType: "variation", parentSku: { in: parentSkus } },
         orderBy: { createdAt: "asc" },
-        include: productInclude
+        select: productInclude
       })
     : [];
-  const variationsByParentSku = new Map<string, typeof shownVariations>();
-  for (const v of shownVariations) {
-    if (!v.parentSku) continue;
-    variationsByParentSku.set(v.parentSku, [...(variationsByParentSku.get(v.parentSku) ?? []), v]);
-  }
-  // Cada pai seguido das suas variacoes (quando o pai nao clona).
-  const products = baseProducts.flatMap((p) =>
-    p.relationType === "parent" && p.sku && variationsByParentSku.has(p.sku)
-      ? [p, ...(variationsByParentSku.get(p.sku) ?? [])]
-      : [p]
-  );
-  return products;
+  return interleaveVariations(baseProducts, shownVariations);
 }
 
 export async function getQueueCounts(projectId: string): Promise<{

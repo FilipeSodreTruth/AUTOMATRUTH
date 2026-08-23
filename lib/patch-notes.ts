@@ -8,6 +8,26 @@ export type PatchNote = {
 // CLAUDE.md na raiz do repo pra convencao de quando adicionar uma entrada).
 export const PATCH_NOTES: PatchNote[] = [
   {
+    date: "2026-08-23",
+    title: "App bem mais rápido e com aviso de carregando",
+    description: "A lista de produtos e a página de um produto ficaram de 3 a 5 vezes mais rápidas em projetos grandes (de ~9 s para ~2 s), e Precificação e Configurações também abriram mais rápido. Além disso, ao clicar num item do menu aparece um indicador de carregando naquele item — dá pra saber que o clique pegou."
+  },
+  {
+    date: "2026-08-23",
+    title: "Clique na foto para ampliar",
+    description: "Qualquer foto do app (anúncio, galeria, referência) agora amplia com um clique em cima dela, por cima da própria página, com X no canto e Esc pra fechar — sem trocar de aba. O botão \"Ver\" das fotos do anúncio saiu, e \"Baixar\" continua igual."
+  },
+  {
+    date: "2026-08-23",
+    title: "Editor de texto mais limpo e sem corte em notebook",
+    description: "No modal \"Ver/editar texto\": sobraram Aplicar ajuste, Aprovar texto (verde, salva e aprova) e Fechar (vermelho) — o \"Atualizar e salvar\" saiu. Os campos encolheram pra caber em tela de notebook sem rolar, e o aviso de \"descartar alterações\" só aparece quando você realmente mexeu no texto."
+  },
+  {
+    date: "2026-08-23",
+    title: "Usar foto do anúncio no cadastro",
+    description: "Na aba Anúncios, ao abrir as fotos de um candidato, cada foto agora tem o botão \"Usar no cadastro\": ela entra em \"Minhas fotos extras\" e vai pro anúncio final junto das 4 imagens da IA, sem precisar baixar e subir de novo."
+  },
+  {
     date: "2026-08-20",
     title: "Colunas redimensionáveis na planilha de produtos",
     description: "Na aba Planilha de Produtos, agora dá pra arrastar a borda de cada cabeçalho de coluna (título, SKU, GTIN, preço, etc.) pra ajustar a largura, igual Planilhas Google/Excel. Cada pessoa ajusta do seu jeito e o navegador lembra nas próximas visitas."

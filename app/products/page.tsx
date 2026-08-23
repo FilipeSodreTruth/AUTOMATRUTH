@@ -87,18 +87,22 @@ export default async function ProductsPage({ searchParams }: { searchParams: Pro
     );
   }
 
-  const products = await getProductQueue(project.id);
-  const { counts, firstPendingId } = await getQueueCounts(project.id);
+  // Cinco consultas independentes: em serie cada uma paga a ida e volta ate o
+  // Supabase, uma depois da outra. Em paralelo a pagina espera so a mais lenta.
+  const [products, { counts, firstPendingId }, usage, { count: quotaBlockedCount }, categories] = await Promise.all([
+    getProductQueue(project.id),
+    getQueueCounts(project.id),
+    getUsageForUser(user),
+    getQuotaBlockedInProject(project.id),
+    prisma.productCategory.findMany({
+      where: { projectId: project.id },
+      select: { id: true, name: true },
+      orderBy: { name: "asc" }
+    })
+  ]);
   const stage = workflowStage(counts, { firstPendingId });
-  const usage = await getUsageForUser(user);
-  const { count: quotaBlockedCount } = await getQuotaBlockedInProject(project.id);
+  // Depende do resultado acima - so roda quando ha produto bloqueado por cota.
   const quotaTeamName = quotaBlockedCount > 0 ? await getProjectTeamName(project.ownerId) : null;
-
-  const categories = await prisma.productCategory.findMany({
-    where: { projectId: project.id },
-    select: { id: true, name: true },
-    orderBy: { name: "asc" }
-  });
 
   return (
     <AppShell role={user.role}>
