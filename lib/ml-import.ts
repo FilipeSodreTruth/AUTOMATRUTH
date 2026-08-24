@@ -1,6 +1,7 @@
 import { Prisma } from "@prisma/client";
 import { toHttps } from "@/lib/candidate-media";
 import { toJsonString } from "@/lib/json";
+import { normalizeRelationType } from "@/lib/relation-type";
 import { asArray, normalizeName, parseBrazilianNumber, parseInteger } from "@/lib/utils";
 
 type ImportPayload = Record<string, any>;
@@ -8,7 +9,10 @@ type ImportPayload = Record<string, any>;
 export function productDataFromPayload(payload: ImportPayload): Prisma.ProductReviewCreateInput {
   const sheet = payload.dados_planilha ?? {};
   const originalName = String(sheet.Nome ?? sheet.nome ?? payload.nome ?? "Produto sem nome");
-  const relationType = nullableString(sheet.RelationType ?? sheet.relationType);
+  // Normaliza em vez de copiar a celula crua - era por aqui que entrava
+  // "Variacao" com acento quebrado, que nenhuma regra do app reconhece.
+  // Invalido vira "simple" (nunca NULL: NULL some dos filtros not:"variation").
+  const relationType = normalizeRelationType(sheet.RelationType ?? sheet.relationType ?? sheet["Tipo de Produto"]) ?? "simple";
   return {
     rowId: String(payload.row_id ?? payload.rowId ?? payload.input?.row_id ?? sheet.RowId ?? crypto.randomUUID()),
     sku: nullableString(sheet.Codigo ?? sheet.SKU ?? sheet.sku),

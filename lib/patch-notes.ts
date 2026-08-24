@@ -9,6 +9,16 @@ export type PatchNote = {
 export const PATCH_NOTES: PatchNote[] = [
   {
     date: "2026-08-24",
+    title: "Planilha com \"Tipo de Produto\" errado não importa mais",
+    description: "A importação agora recusa a planilha quando a coluna \"Tipo de Produto\" está em branco ou tem algo que não seja Produto Simples, Produto Principal ou Variação, e também quando um Produto Principal não tem nenhuma variação no arquivo — o erro diz exatamente quais linhas corrigir. Antes esses produtos entravam errados e ficavam sem poder receber código de barra."
+  },
+  {
+    date: "2026-08-24",
+    title: "Acentos não quebram mais ao subir CSV",
+    description: "CSV salvo pelo Excel vinha com os acentos corrompidos (\"Variação\" virava \"Varia??o\") em nome, marca e descrição do produto. Agora o arquivo é lido no formato certo automaticamente."
+  },
+  {
+    date: "2026-08-24",
     title: "Relatório de produtos com calendário do mês",
     description: "O Relatório de produtos abre com um calendário: cada quadrado é um dia mostrando as descrições geradas pela IA e as fotos aprovadas na revisão, e a etiqueta da semana à esquerda filtra a página inteira naquela semana. A tabela de projetos ganhou a coluna Dono e passou a mostrar o progresso do projeto no fim da semana escolhida — olhe a semana passada e a barra volta ao que era naquele momento. O trabalho de produtos excluídos voltou a contar, inclusive no ranking de quem fez, e a página abre em cerca de 1 segundo (era ~20)."
   },
