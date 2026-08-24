@@ -29,7 +29,10 @@ export default async function RootLayout({ children }: Readonly<{ children: Reac
   return (
     <html lang="pt-BR" data-theme={theme} className={`${inter.variable} ${instrumentSerif.variable}`} suppressHydrationWarning>
       <head><script dangerouslySetInnerHTML={{ __html: themeScript }} /></head>
-      <body>
+      {/* suppressHydrationWarning tambem no body: extensoes de navegador (ColorZilla,
+          Grammarly e afins) injetam atributos como cz-shortcut-listen no <body> antes
+          do React hidratar, e isso vira erro de hydration em toda pagina do app. */}
+      <body suppressHydrationWarning>
         <ThemeProvider>{children}</ThemeProvider>
       </body>
     </html>

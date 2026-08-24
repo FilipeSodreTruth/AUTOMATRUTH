@@ -58,7 +58,17 @@ export async function PATCH(request: Request, context: { params: Promise<{ id: s
 
   // Ao rejeitar, guarda o motivo; em outros status, limpa.
   const rejectionReason = status === "rejected" ? (reason || null) : null;
-  const updated = await prisma.productImage.update({ where: { id: existing.id }, data: { status, rejectionReason } });
+  // Aprovando: registra QUEM e QUANDO (o updatedAt nao serve — qualquer alteracao
+  // posterior na linha move a data). Saindo de aprovado, limpa: o carimbo tem que
+  // valer so enquanto a foto esta aprovada.
+  const aprovacao =
+    status === "approved"
+      ? { approvedByEmail: access.user?.email ?? null, approvedAt: new Date() }
+      : { approvedByEmail: null, approvedAt: null };
+  const updated = await prisma.productImage.update({
+    where: { id: existing.id },
+    data: { status, rejectionReason, ...aprovacao }
+  });
   // Conta cliente: se esta aprovacao FINALIZOU o produto, debita 1 cadastro (idempotente).
   if (status === "approved") await maybeConsumeCredit(id, access.user?.email ?? null);
   return NextResponse.json({ ok: true, image: { id: updated.id, slot, status: updated.status } });

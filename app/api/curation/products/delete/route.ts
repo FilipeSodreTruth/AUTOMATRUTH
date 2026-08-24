@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { logAudit } from "@/lib/audit";
+import { recordDeletedProducts } from "@/lib/deleted-product-log";
 import { getCurrentProject } from "@/lib/project-context";
 import { prisma } from "@/lib/prisma";
 import { getSessionUser } from "@/lib/session";
@@ -27,6 +28,9 @@ export async function POST(request: Request) {
   const targetIds = targets.map((t) => t.id);
 
   const deleted = await prisma.$transaction(async (tx) => {
+    // ANTES de apagar: o cascade leva AiGeneration/ProductImage e depois nao da
+    // mais pra saber se o produto estava finalizado (ver lib/deleted-product-log).
+    await recordDeletedProducts(tx, targetIds, user.email);
     // WebhookLog e SetNull no delete do produto - apaga junto pra nao deixar orfao.
     await tx.webhookLog.deleteMany({ where: { productReviewId: { in: targetIds } } });
     const result = await tx.productReview.deleteMany({ where: { id: { in: targetIds }, projectId: project.id } });
