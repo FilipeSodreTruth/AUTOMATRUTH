@@ -9,6 +9,10 @@ import { shortDate } from "@/lib/utils";
 
 const LOW_STOCK_THRESHOLD = 50;
 
+// Quantos projetos aparecem antes do "ver mais". A lista vem ordenada por
+// quantidade, entao os 5 primeiros ja sao os que mais consomem o pool.
+const PROJETOS_VISIVEIS = 5;
+
 export type BarcodeAssignedRow = {
   id: string;
   code: string;
@@ -55,6 +59,7 @@ export function BarcodePoolPanel({
   const [result, setResult] = useState<{ imported: number; skipped: number; invalid: number } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [expandedKey, setExpandedKey] = useState<string | null>(null);
+  const [verTodos, setVerTodos] = useState(false);
 
   async function importCodes() {
     setImporting(true);
@@ -79,6 +84,8 @@ export function BarcodePoolPanel({
   }
 
   const groups = groupByProject(assignedRows);
+  const visiveis = verTodos ? groups : groups.slice(0, PROJETOS_VISIVEIS);
+  const ocultos = groups.length - visiveis.length;
 
   return (
     <Panel variant="flat" className="p-5">
@@ -133,7 +140,7 @@ export function BarcodePoolPanel({
               </tr>
             </thead>
             <tbody className="divide-y" style={{ borderColor: "var(--line)" }}>
-              {groups.map((group) => {
+              {visiveis.map((group) => {
                 const expanded = expandedKey === group.key;
                 return (
                   <Fragment key={group.key}>
@@ -162,6 +169,16 @@ export function BarcodePoolPanel({
               })}
             </tbody>
           </table>
+          {(ocultos > 0 || verTodos) && (
+            <button
+              type="button"
+              className="w-full border-t px-3 py-2 text-xs font-semibold"
+              style={{ borderColor: "var(--line)", background: "var(--bg)", color: "var(--muted)" }}
+              onClick={() => setVerTodos(!verTodos)}
+            >
+              {verTodos ? "Ver menos" : `Ver mais ${ocultos} projeto${ocultos > 1 ? "s" : ""}`}
+            </button>
+          )}
         </div>
       )}
     </Panel>

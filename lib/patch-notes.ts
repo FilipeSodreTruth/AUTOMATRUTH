@@ -8,6 +8,16 @@ export type PatchNote = {
 // CLAUDE.md na raiz do repo pra convencao de quando adicionar uma entrada).
 export const PATCH_NOTES: PatchNote[] = [
   {
+    date: "2026-08-24",
+    title: "Relatório de produtos com calendário do mês",
+    description: "O Relatório de produtos abre com um calendário: cada quadrado é um dia mostrando as descrições geradas pela IA e as fotos aprovadas na revisão, e a etiqueta da semana à esquerda filtra a página inteira naquela semana. A tabela de projetos ganhou a coluna Dono e passou a mostrar o progresso do projeto no fim da semana escolhida — olhe a semana passada e a barra volta ao que era naquele momento. O trabalho de produtos excluídos voltou a contar, inclusive no ranking de quem fez, e a página abre em cerca de 1 segundo (era ~20)."
+  },
+  {
+    date: "2026-08-24",
+    title: "Tela de Uso virou um painel único de gasto",
+    description: "A tela Uso foi enxugada: saíram os quadros de tokens do robô local (que não custam nada) e sobraram quatro números no topo — gasto no período, imagens pagas, projetos com foto e custo por produto. Embaixo, o gasto por time, usuário ou projeto ao lado do gasto por dia, semana ou mês, tudo no horário de Brasília. Um indicador mostra se o robô pago está gerando agora ou parado."
+  },
+  {
     date: "2026-08-23",
     title: "App bem mais rápido e com aviso de carregando",
     description: "A lista de produtos e a página de um produto ficaram de 3 a 5 vezes mais rápidas em projetos grandes (de ~9 s para ~2 s), e Precificação e Configurações também abriram mais rápido. Além disso, ao clicar num item do menu aparece um indicador de carregando naquele item — dá pra saber que o clique pegou."

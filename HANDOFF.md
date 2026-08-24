@@ -1,5 +1,101 @@
 # Handoff - Central de Curadoria e Precificacao Mercado Livre (AutomaTruth)
 
+## Sessao 2026-08-24 (custo real de imagem, relatorio por semana de calendario)
+
+### Custo de imagem paga: tarifa por TOKEN, medida contra o painel da OpenAI
+
+`lib/image-cost.ts` gravava um valor fixo por imagem (US$ 0,065 chutados em
+jun/2026). Agora `imageUsdFromTokens` calcula pelos tokens que a API devolve, com
+tarifa medida em dois dias FECHADOS do painel (19/08 e 23/08): output US$ 26,66/M,
+input US$ 5,16/M, erro de 1,1% e -1,6% nos dois dias.
+
+**Armadilha achada no caminho** (esta no comentario do arquivo): o "total" do
+cabecalho do painel da OpenAI NAO fecha com a soma das barras diarias - da 25% a
+menos. Calibrar por ele produz tarifa fantasma; eu conclui errado tres vezes antes
+de perceber. So tooltip de dia FECHADO serve, e dia em andamento aparece atrasado
+em relacao ao nosso ledger.
+
+Resultado da investigacao: nao houve mudanca de preco nem chave vazando. O custo
+por foto e estavel e a estimativa antiga estava 1,5% baixa - o gasto subiu por
+VOLUME (3.566 fotos em 15 dias). Por isso `scripts/recalc-paid-image-cost.ts`
+existe mas **nao foi rodado**: mexeria 1,5%, dentro da margem da propria calibracao.
+
+### Tela de Uso: fora o Codex, dentro o dinheiro
+
+Sairam os 3 tiles de tokens do Codex, o "por projeto (tokens)" e o "por produto
+(top 30)": Codex e assinatura, custo R$0 por imagem, e medir token de algo gratuito
+nao gera decisao. Ficaram 4 numeros (gasto, imagens, projetos com foto, custo por
+PRODUTO entregue), o gasto por time/usuario/projeto e a serie por dia/semana/mes.
+Agrupamento no fuso de Brasilia - a Usage da OpenAI e UTC, e lote que roda depois
+das 21h cai no dia seguinte la.
+
+### Produto apagado parou de sumir do relatorio (`DeletedProductLog`)
+
+`ProductReview` e hard-delete e o cascade leva `AiGeneration`/`ProductImage` junto:
+todo produto finalizado que alguem apagava sumia do relatorio como se nunca tivesse
+existido (Adelso Costa: 19 vivos, 84 apagados). Ledger append-only sem FK, no padrao
+de `CreditConsumption`/`PaidImageLog`, gravado ANTES do delete nas TRES rotas que
+apagam produto (`curation/products/delete`, `curation/products/reset`,
+`DELETE /projects/[id]?permanent=1`) por um helper unico.
+
+`scripts/backfill-deleted-product-log.ts` reconstruiu 294 linhas do historico pelo
+`PaidImageLog` (unica pista que sobrou), marcadas com `source` "estimado-paidimagelog"
+- aproximacao que superestima e so cobre de 08/07 pra frente. Ja aplicado em
+producao junto com as 3 migrations.
+
+### Relatorio de produtos: 20s -> ~1s, e semana de CALENDARIO
+
+Duas causas de lentidao, as duas medidas:
+
+1. `descriptionHtml` vinha junto dos 7 mil produtos para um teste de "esta vazio?"
+   - 7,4 MB por carga, 65% do tempo. O TRIM foi pro Postgres e volta so como lista
+   de ids. `hasCopyContent` (`lib/product-report.ts`) guarda a regra unica; o gemeo
+   em SQL esta em `lib/report-snapshot-db.ts`.
+2. `AiGeneration` nao tinha indice NENHUM, nem na FK.
+
+Depois disso a navegacao entre semanas ainda refazia a leitura inteira a cada
+clique. `lib/report-snapshot-db.ts` monta um snapshot COMPACTO com cache de 60s e
+`lib/report-snapshot.ts` recorta em memoria: **1,3-2,1s -> 0,2-0,4s**.
+
+**Armadilha, mordeu duas vezes**: o snapshot e serializado a cada request, entao
+cuid repetido dentro dele custa caro - 25 mil cuids de produto/projeto levaram a
+navegacao de 0,3s para 1,5s nas duas vezes. Por isso `Marca` guarda INDICE numerico
+e timestamp em ms, nunca chave nem Date. Esta escrito no tipo.
+
+`lib/semana.ts` centraliza "semana de segunda a domingo em BRT" (o
+`paid-image-report` usa a mesma). "Ultimos 7 dias" nao responde "quanto foi feito na
+semana 1 de agosto"; agora a semana tem borda fixa e o calendario do mes mostra,
+por dia, descricoes GERADAS e fotos APROVADAS - antes o produto so aparecia no dia
+em que fechava, e um domingo inteiro gerando 130 descricoes e 398 fotos parecia
+vazio.
+
+A barra de progresso do projeto e o acumulado ATE O FIM da janela escolhida, nao o
+de hoje: olhar a semana passada mostra onde o projeto estava naquele momento.
+
+### `ProductImage.approvedByEmail`/`approvedAt`
+
+Espelha `AiGeneration.approvedBy*`. Sem isso so dava pra saber QUANDO a foto foi
+aprovada (pelo `updatedAt`, que qualquer alteracao movia), nunca quem. Vale so a
+partir daqui; as 19,5 mil fotos ja aprovadas ficam sem dono e a leitura cai no
+`updatedAt`.
+
+### `suppressHydrationWarning` no `<body>`
+
+Extensao de navegador (ColorZilla, Grammarly) injeta atributo no `<body>` antes do
+React hidratar e isso virava erro de hydration em TODA pagina. O `<html>` ja tinha.
+
+### Painel de codigo de barra: 5 projetos + "ver mais"
+
+`BarcodePoolPanel` listava todos os projetos de uma vez.
+
+### Verificacao
+
+`npx tsc --noEmit` limpo. 79 testes nos arquivos tocados (`image-cost`,
+`paid-image-report`, `product-report`, `report-snapshot`, `semana`). Paginas
+renderizadas no navegador com sessao real (`/relatorios`, `/usage`, `/settings`,
+`/codigo-barras`), todas 200, log do servidor sem erro.
+
+
 ## Sessao 2026-08-23 (performance de navegacao + fotos do anuncio no cadastro)
 
 ### Performance: /products e /products/[id] de ~9s para ~2s

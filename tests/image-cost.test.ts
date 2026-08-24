@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { estimateImageUsd, usdToBrl } from "@/lib/image-cost";
+import { estimateImageUsd, imageUsdFromTokens, usdToBrl } from "@/lib/image-cost";
 
 describe("image-cost", () => {
   it("mini medium + referencia = output + input", () => {
@@ -21,5 +21,35 @@ describe("image-cost", () => {
   it("100 produtos (200 cards mini medium + 1 ref) <= ~R$26", () => {
     const perCard = estimateImageUsd("gpt-image-1-mini", "medium", true);
     expect(usdToBrl(perCard * 200, 5.5)).toBeLessThanOrEqual(26);
+  });
+
+  // Dias FECHADOS conferidos contra os 3 componentes do painel da OpenAI.
+  it("reproduz o dia 19/08 do painel (US$ 28,81 em 430 fotos)", () => {
+    const dia = imageUsdFromTokens("gpt-image-2", { input: 1_742_020, output: 754_634 })!;
+    expect(dia).toBeCloseTo(28.81, 0);
+    expect(dia / 430).toBeCloseTo(0.067, 2);
+  });
+
+  it("reproduz o dia 23/08 do painel (US$ 19,66 em 287 fotos)", () => {
+    const dia = imageUsdFromTokens("gpt-image-2", { input: 1_145_704, output: 503_972 })!;
+    expect(dia).toBeCloseTo(19.66, 0);
+    expect(dia / 287).toBeCloseTo(0.0685, 2);
+  });
+
+  // A tarifa e ESTAVEL: dois dias separados por 4 dias e volumes diferentes (430 x 287)
+  // caem no mesmo custo por foto. Nao houve mudanca de preco no periodo.
+  it("custo por foto nao muda entre 19 e 23/08", () => {
+    const d19 = imageUsdFromTokens("gpt-image-2", { input: 1_742_020, output: 754_634 })! / 430;
+    const d23 = imageUsdFromTokens("gpt-image-2", { input: 1_145_704, output: 503_972 })! / 287;
+    expect(d23 / d19).toBeCloseTo(1, 1);
+  });
+
+  it("modelo sem tarifa calibrada devolve null (cai na estimativa)", () => {
+    expect(imageUsdFromTokens("gpt-image-1.5", { input: 1000, output: 1000 })).toBeNull();
+  });
+
+  it("resposta sem tokens devolve null", () => {
+    expect(imageUsdFromTokens("gpt-image-2", { input: null, output: 1000 })).toBeNull();
+    expect(imageUsdFromTokens("gpt-image-2", null)).toBeNull();
   });
 });

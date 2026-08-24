@@ -9,6 +9,7 @@
 // Funcao PURA (sem Prisma/React) para o page e os testes usarem a mesma regra.
 
 import { fromJsonString } from "@/lib/json";
+import type { Janela } from "@/lib/semana";
 import { REFERENCE_SLOTS } from "@/lib/image-roles";
 
 export const SEM_DONO = "(sem dono)";
@@ -18,13 +19,16 @@ export type ReportProduct = {
   id: string;
   projectId: string | null;
   projectName: string | null;
+  ownerEmail?: string | null; // dono do PROJETO (diferente de quem executou)
   createdAt: Date;
   updatedAt: Date;
   ownImages?: string | null; // JSON array de URLs (modo "minhas fotos")
   aiGenerations: Array<{
+    // Vem calculado do banco (TRIM em titleSeo/descriptionHtml). NAO trazer o
+    // descriptionHtml inteiro so pra testar se esta vazio: sao 7,4 MB por carga
+    // do relatorio, 65% do tempo da consulta. Ver o segundo query em app/relatorios.
+    hasContent: boolean;
     status: string;
-    titleSeo: string | null;
-    descriptionHtml: string | null;
     approvedByEmail: string | null;
     approvedAt: Date | null;
     createdAt: Date; // quando a descricao foi GERADA (inicio do trabalho no produto)
@@ -47,14 +51,43 @@ export type FinalizedProduct = {
 export type ProjectStat = {
   projectId: string | null;
   projectName: string;
+  ownerEmail: string | null;
   imported: number; // TODOS os produtos base do projeto (nao so finalizados)
-  finalized: number;
-  pct: number; // finalizados / importados (%)
-  spanMs: number; // tempo total: do 1o import a ultima finalizacao
-  avgPerProductMs: number; // media/produto = tempo total / nº (1 produto a cada X)
+  deleted: number; // quantos desses ja foram apagados (vem do ledger)
+  finalized: number; // acumulado, vida toda do projeto
+  pct: number; // finalizados / importados (%) — a barra de progresso do projeto
+  lastActivityAt: Date | null; // ultima vez que alguem mexeu em algo do projeto
+  // O que foi feito DENTRO do periodo filtrado, e o mesmo no periodo anterior de
+  // igual duracao (semana passada x esta semana). Sem filtro, "anterior" fica 0.
+  cadastros: number; // produtos finalizados no periodo
+  fotos: number; // fotos aprovadas no periodo
+  cadastrosAnterior: number;
+  fotosAnterior: number;
+};
+
+// Produto JA APAGADO, vindo do ledger DeletedProductLog. Entra no relatorio com o
+// mesmo peso de um vivo: some em "importados" e, se wasFinalized, em "finalizados".
+export type DeletedProduct = {
+  projectId: string | null;
+  projectName: string | null;
+  ownerEmail?: string | null;
+  wasFinalized: boolean;
+  finalizedAt: Date | null;
+  workStartedAt: Date | null;
+  importedAt: Date | null;
+  creditedEmail: string | null;
+  deletedAt: Date;
 };
 
 export type UserStat = { email: string; finalized: number };
+// Por pessoa numa janela: quanto fez, em quantos projetos distintos, e o mesmo
+// numero na janela anterior (pra seta de comparacao).
+export type PersonStat = {
+  email: string;
+  cadastros: number;
+  projetos: number;
+  cadastrosAnterior: number;
+};
 export type ProjectCount = { projectId: string | null; projectName: string; finalized: number };
 
 export type ProductReport = {
@@ -67,11 +100,17 @@ export function ownImageCount(raw: string | null | undefined): number {
   return fromJsonString<string[]>(raw, []).filter((u) => typeof u === "string" && u.trim()).length;
 }
 
+// "A geracao tem texto?" — regra unica. Quem carrega UM produto usa isto; o
+// relatorio, que carrega milhares, tem o GEMEO EM SQL em app/relatorios/page.tsx
+// (COALESCE(TRIM(...)) <> ''), porque trazer o HTML inteiro so pra este teste
+// custava 7,4 MB por carga. Mudou a regra aqui? Mude la tambem.
+export function hasCopyContent(titleSeo: string | null, descriptionHtml: string | null): boolean {
+  return Boolean((titleSeo || "").trim() || (descriptionHtml || "").trim());
+}
+
 // Analisa UM produto. Retorna null se nao estiver finalizado.
 export function finalizeProduct(p: ReportProduct): FinalizedProduct | null {
-  const approvedGen = p.aiGenerations.find(
-    (g) => g.status === "ai_approved" && ((g.titleSeo || "").trim() || (g.descriptionHtml || "").trim())
-  );
+  const approvedGen = p.aiGenerations.find((g) => g.status === "ai_approved" && g.hasContent);
   if (!approvedGen) return null;
 
   // Conta os 4 principais e as fotos proprias extras ("extra-N") - so os slots
@@ -108,6 +147,37 @@ export function finalizeProduct(p: ReportProduct): FinalizedProduct | null {
   };
 }
 
+// Converte uma linha do ledger em FinalizedProduct, pra apagado e vivo entrarem
+// nas MESMAS agregacoes (ranking por usuario, tempo por projeto, etc).
+// null = nao estava finalizado quando foi apagado.
+export function deletedToFinalized(d: DeletedProduct): FinalizedProduct | null {
+  if (!d.wasFinalized) return null;
+  const finalizedAt = d.finalizedAt ?? d.deletedAt;
+  const workStartedAt = d.workStartedAt ?? d.importedAt ?? finalizedAt;
+  return {
+    id: `deleted:${d.projectId ?? "?"}:${finalizedAt.getTime()}`,
+    projectId: d.projectId,
+    projectName: d.projectName || "(sem projeto)",
+    createdAt: d.importedAt ?? finalizedAt,
+    workStartedAt,
+    finalizedAt,
+    processingMs: Math.max(0, finalizedAt.getTime() - workStartedAt.getTime()),
+    creditedEmail: d.creditedEmail?.trim() || SEM_DONO
+  };
+}
+
+// Fotos APROVADAS de um produto cuja aprovacao caiu na janela [de, ate).
+// Mesma regra de finalizeProduct: slot de referencia (5/6) nao conta.
+export function approvedPhotosInWindow(p: ReportProduct, de: number, ate: number): number {
+  return p.images.filter(
+    (i) =>
+      i.status === "approved" &&
+      !(REFERENCE_SLOTS as readonly string[]).includes(i.slot) &&
+      i.updatedAt.getTime() >= de &&
+      i.updatedAt.getTime() < ate
+  ).length;
+}
+
 // Lista os produtos finalizados (usada pelas visoes de produtividade por periodo).
 export function listFinalized(products: ReportProduct[]): FinalizedProduct[] {
   return products.map(finalizeProduct).filter((f): f is FinalizedProduct => f !== null);
@@ -116,13 +186,41 @@ export function listFinalized(products: ReportProduct[]): FinalizedProduct[] {
 // Filtra os finalizados por periodo (finalizedAt >= sinceMs) e/ou por usuario.
 export function filterFinalized(
   finalized: FinalizedProduct[],
-  opts: { sinceMs?: number; email?: string } = {}
+  opts: { sinceMs?: number; janela?: Janela; email?: string } = {}
 ): FinalizedProduct[] {
   return finalized.filter(
     (f) =>
       (opts.sinceMs === undefined || f.finalizedAt.getTime() >= opts.sinceMs) &&
+      (opts.janela === undefined ||
+        (f.finalizedAt >= opts.janela.de && f.finalizedAt < opts.janela.ate)) &&
       (opts.email === undefined || f.creditedEmail === opts.email)
   );
+}
+
+// Ranking de pessoas numa janela, com quantos PROJETOS distintos cada uma tocou
+// e o total da janela anterior pra comparacao. Maior primeiro.
+export function tallyByPerson(
+  janela: FinalizedProduct[],
+  anterior: FinalizedProduct[] = []
+): PersonStat[] {
+  const atual = new Map<string, { cadastros: number; projetos: Set<string> }>();
+  for (const f of janela) {
+    const a = atual.get(f.creditedEmail) ?? { cadastros: 0, projetos: new Set<string>() };
+    a.cadastros += 1;
+    a.projetos.add(f.projectId ?? `name:${f.projectName}`);
+    atual.set(f.creditedEmail, a);
+  }
+  const antes = new Map<string, number>();
+  for (const f of anterior) antes.set(f.creditedEmail, (antes.get(f.creditedEmail) ?? 0) + 1);
+
+  return [...atual.entries()]
+    .map(([email, a]) => ({
+      email,
+      cadastros: a.cadastros,
+      projetos: a.projetos.size,
+      cadastrosAnterior: antes.get(email) ?? 0,
+    }))
+    .sort((a, b) => b.cadastros - a.cadastros);
 }
 
 // Contagem por usuario (quem aprovou o texto), maior primeiro.
@@ -144,92 +242,122 @@ export function tallyByProject(finalized: FinalizedProduct[]): ProjectCount[] {
   return [...m.values()].sort((a, b) => b.finalized - a.finalized);
 }
 
-export type ProjectTimeStat = {
-  projectId: string | null;
-  projectName: string;
-  finalized: number;
-  spanMs: number; // tempo total: 1o import -> ultima finalizacao (deste conjunto)
-  avgPerProductMs: number; // media/produto = tempo total / nº
-};
-
-// Por projeto sobre UM conjunto de finalizados (ex.: os de um usuario): alem da
-// contagem, o tempo total e a media/produto — os mesmos numeros da tabela geral.
-export function projectTimeStats(finalized: FinalizedProduct[]): ProjectTimeStat[] {
-  const groups = new Map<string, FinalizedProduct[]>();
-  const meta = new Map<string, { projectId: string | null; projectName: string }>();
-  for (const f of finalized) {
-    const key = f.projectId ?? `name:${f.projectName}`;
-    if (!groups.has(key)) {
-      groups.set(key, []);
-      meta.set(key, { projectId: f.projectId, projectName: f.projectName });
-    }
-    groups.get(key)!.push(f);
-  }
-  return [...groups.entries()]
-    .map(([key, list]) => {
-      const firstImport = list.reduce((min, f) => Math.min(min, f.createdAt.getTime()), Infinity);
-      const lastFinal = list.reduce((max, f) => Math.max(max, f.finalizedAt.getTime()), 0);
-      const spanMs = Math.max(0, lastFinal - firstImport);
-      return { ...meta.get(key)!, finalized: list.length, spanMs, avgPerProductMs: list.length ? Math.round(spanMs / list.length) : 0 };
-    })
-    .sort((a, b) => b.finalized - a.finalized);
-}
-
 // Relatorio ALL-TIME por projeto: importados (todos os produtos base), finalizados,
 // %, tempo total e media/produto. Recebe TODOS os produtos base do projeto.
-export function buildProductReport(products: ReportProduct[]): ProductReport {
+// Ultima vez que ALGUEM MEXEU no produto: import, geracao de texto ou foto.
+// Nao e a mesma coisa que "finalizou" — um projeto pode ter trabalho a semana
+// inteira e nenhuma finalizacao, e e justamente esse que precisa aparecer.
+export function lastActivityAt(p: ReportProduct): Date {
+  let max = p.updatedAt > p.createdAt ? p.updatedAt : p.createdAt;
+  for (const g of p.aiGenerations) {
+    if (g.createdAt > max) max = g.createdAt;
+    if (g.updatedAt > max) max = g.updatedAt;
+  }
+  for (const i of p.images) if (i.updatedAt > max) max = i.updatedAt;
+  return max;
+}
+
+// Relatorio por projeto. Com `sinceMs`, a LISTA fica so com os projetos que tiveram
+// ATIVIDADE no periodo (nao os que finalizaram: ver lastActivityAt) — mas os numeros
+// de cada linha continuam acumulados, porque "importados" e "%" so fazem sentido
+// na vida toda do projeto. O que e do periodo vem em `finalizedInPeriod`.
+export function buildProductReport(
+  products: ReportProduct[],
+  opts: { janela?: Janela; janelaAnterior?: Janela; deleted?: DeletedProduct[] } = {}
+): ProductReport {
+  const temJanela = Boolean(opts.janela);
+  const de = opts.janela ? opts.janela.de.getTime() : 0;
+  const ate = opts.janela ? opts.janela.ate.getTime() : Number.MAX_SAFE_INTEGER;
+  const dePrev = opts.janelaAnterior ? opts.janelaAnterior.de.getTime() : 0;
+  const atePrev = opts.janelaAnterior ? opts.janelaAnterior.ate.getTime() : 0;
   const proj = new Map<
     string,
-    { projectId: string | null; projectName: string; imported: number; finalized: FinalizedProduct[] }
+    {
+      projectId: string | null;
+      projectName: string;
+      ownerEmail: string | null;
+      imported: number;
+      deleted: number;
+      finalized: FinalizedProduct[];
+      lastActivityAt: Date | null;
+      fotos: number;
+      fotosAnterior: number;
+    }
   >();
+  const chaveDe = (projectId: string | null, projectName: string) => projectId ?? `name:${projectName}`;
   for (const p of products) {
     const projectName = p.projectName || "(sem projeto)";
     const key = p.projectId ?? `name:${projectName}`;
     let entry = proj.get(key);
     if (!entry) {
-      entry = { projectId: p.projectId, projectName, imported: 0, finalized: [] };
+      entry = { projectId: p.projectId, projectName, ownerEmail: p.ownerEmail ?? null, imported: 0, deleted: 0, finalized: [], lastActivityAt: null, fotos: 0, fotosAnterior: 0 };
       proj.set(key, entry);
     }
+    if (!entry.ownerEmail && p.ownerEmail) entry.ownerEmail = p.ownerEmail;
     entry.imported += 1;
+    const atividade = lastActivityAt(p);
+    if (!entry.lastActivityAt || atividade > entry.lastActivityAt) entry.lastActivityAt = atividade;
+    entry.fotos += approvedPhotosInWindow(p, de, ate);
+    if (opts.janelaAnterior) entry.fotosAnterior += approvedPhotosInWindow(p, dePrev, atePrev);
     const f = finalizeProduct(p);
     if (f) entry.finalized.push(f);
   }
 
+  // Produtos ja apagados: entram no projeto que existia na epoca. Se o projeto so
+  // teve produtos apagados, a linha nasce aqui — senao o trabalho sumiria da tela.
+  // Apagado nao tem foto (o cascade levou junto), so cadastro.
+  for (const d of opts.deleted ?? []) {
+    const projectName = d.projectName || "(sem projeto)";
+    const key = chaveDe(d.projectId, projectName);
+    let entry = proj.get(key);
+    if (!entry) {
+      entry = { projectId: d.projectId, projectName, ownerEmail: d.ownerEmail ?? null, imported: 0, deleted: 0, finalized: [], lastActivityAt: null, fotos: 0, fotosAnterior: 0 };
+      proj.set(key, entry);
+    }
+    if (!entry.ownerEmail && d.ownerEmail) entry.ownerEmail = d.ownerEmail;
+    entry.imported += 1;
+    entry.deleted += 1;
+    const atividade = d.finalizedAt ?? d.deletedAt;
+    if (!entry.lastActivityAt || atividade > entry.lastActivityAt) entry.lastActivityAt = atividade;
+    const f = deletedToFinalized(d);
+    if (f) entry.finalized.push(f);
+  }
+
   const byProject: ProjectStat[] = [...proj.values()]
+    // Com janela, so os projetos em que MEXERAM nela (nao os que finalizaram).
+    .filter((e) => {
+      if (!temJanela) return true;
+      const t = e.lastActivityAt?.getTime() ?? 0;
+      return t >= de && t < ate;
+    })
     .map((e) => {
       const finalized = e.finalized.length;
-      // Tempo total = do 1o import (entre os finalizados) a ultima finalizacao.
-      const firstImport = e.finalized.reduce<number>((min, f) => Math.min(min, f.createdAt.getTime()), Infinity);
-      const lastFinal = e.finalized.reduce<number>((max, f) => Math.max(max, f.finalizedAt.getTime()), 0);
-      const spanMs = finalized ? Math.max(0, lastFinal - firstImport) : 0;
+      const noIntervalo = (ini: number, fim: number) =>
+        e.finalized.filter((f) => f.finalizedAt.getTime() >= ini && f.finalizedAt.getTime() < fim).length;
       return {
         projectId: e.projectId,
         projectName: e.projectName,
+        ownerEmail: e.ownerEmail,
         imported: e.imported,
+        deleted: e.deleted,
         finalized,
         pct: e.imported ? Math.round((finalized / e.imported) * 100) : 0,
-        spanMs,
-        // Media/produto = tempo total / nº = "saiu 1 produto a cada X".
-        avgPerProductMs: finalized ? Math.round(spanMs / finalized) : 0
+        lastActivityAt: e.lastActivityAt,
+        cadastros: temJanela ? noIntervalo(de, ate) : finalized,
+        fotos: e.fotos,
+        cadastrosAnterior: opts.janelaAnterior ? noIntervalo(dePrev, atePrev) : 0,
+        fotosAnterior: e.fotosAnterior
       };
     })
-    .sort((a, b) => b.imported - a.imported);
+    // Com periodo, quem mais produziu vem primeiro; sem periodo, o maior projeto.
+    .sort((a, b) => (temJanela ? b.cadastros - a.cadastros || b.imported - a.imported : b.imported - a.imported));
 
   return {
-    totalImported: products.length,
-    totalFinalized: byProject.reduce((n, p) => n + p.finalized, 0),
+    // Totais do topo continuam da BASE INTEIRA, nao do recorte de periodo: sao o
+    // estado do sistema, e mudar isso com o filtro tornaria "% do importado" falso.
+    totalImported: products.length + (opts.deleted?.length ?? 0),
+    totalFinalized: [...proj.values()].reduce((n, e) => n + e.finalized.length, 0),
     byProject
   };
 }
 
-// Formata uma duracao em ms como "2d 3h", "3h 20min" ou "12min". Para o relatorio.
-export function formatDuration(ms: number): string {
-  if (!Number.isFinite(ms) || ms <= 0) return "—";
-  const min = Math.floor(ms / 60000);
-  const d = Math.floor(min / 1440);
-  const h = Math.floor((min % 1440) / 60);
-  const m = min % 60;
-  if (d > 0) return `${d}d ${h}h`;
-  if (h > 0) return `${h}h ${String(m).padStart(2, "0")}min`;
-  return `${m}min`;
-}

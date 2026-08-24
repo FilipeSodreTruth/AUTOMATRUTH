@@ -16,3 +16,33 @@ export function estimateImageUsd(model: string, quality: string, withReference: 
 export function usdToBrl(usd: number, rate = 5.5): number {
   return usd * rate;
 }
+
+// Precos POR TOKEN medidos contra o painel da OpenAI nos dois dias FECHADOS em que
+// temos os tres componentes de custo (image output + image input + text input):
+//
+//   19/08/2026 UTC: 430 fotos | US$ 28,81 -> US$ 0,0670/foto | output 26,25/M | input 5,17/M
+//   23/08/2026 UTC: 287 fotos | US$ 19,66 -> US$ 0,0685/foto | output 27,28/M | input 5,16/M
+//
+// A tarifa abaixo e a media ponderada dos dois: erra 1,1% no dia 19 e -1,6% no dia 23.
+// A tarifa de INPUT bate nos dois dias na segunda casa (5,17 x 5,16) - e a mais solida.
+//
+// NAO usar o "total" do cabecalho do painel para calibrar: ele cobre uma janela
+// diferente da soma das barras (da 25% a menos que os tooltips diarios). So tooltip
+// de dia FECHADO serve - dia em andamento aparece atrasado em relacao ao nosso ledger.
+//
+// ponytail: "input" e taxa MISTA (texto do prompt + imagem de referencia) porque o
+// PaidImageLog guarda so o total de input; separar exigiria gravar input_tokens_details.
+export const IMAGE_TOKEN_USD_PER_M: Record<string, { input: number; output: number }> = {
+  "gpt-image-2": { input: 5.16, output: 26.66 },
+};
+
+// Custo REAL de uma chamada a partir dos tokens devolvidos pela API.
+// null = sem tarifa medida pro modelo ou sem tokens na resposta (usar a estimativa).
+export function imageUsdFromTokens(
+  model: string,
+  usage: { input: number | null; output: number | null } | null | undefined
+): number | null {
+  const tarifa = IMAGE_TOKEN_USD_PER_M[model];
+  if (!tarifa || !usage || usage.input == null || usage.output == null) return null;
+  return (usage.input * tarifa.input + usage.output * tarifa.output) / 1_000_000;
+}
