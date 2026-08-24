@@ -5,6 +5,7 @@ import { importRow } from "@/lib/import-row";
 import { classifyProductCategories } from "@/lib/product-category-import";
 import { getCurrentProject } from "@/lib/project-context";
 import { getSessionUser } from "@/lib/session";
+import { validarRelacoes } from "@/lib/relation-type";
 import { validateSpreadsheetColumns } from "@/lib/spreadsheet";
 
 export async function POST(request: Request) {
@@ -22,6 +23,25 @@ export async function POST(request: Request) {
   const missingColumns = validateSpreadsheetColumns(headers);
   if (missingColumns.length) {
     return NextResponse.json({ ok: false, error: "Colunas obrigatorias ausentes", missingColumns }, { status: 400 });
+  }
+
+  // Recusa a planilha INTEIRA quando a coluna de relacao esta errada: tipo fora
+  // de Produto Simples/Principal/Variacao (inclusive em branco), ou "Produto
+  // Principal" sem nenhuma variacao apontando pra ele. E o unico ponto que ve
+  // todas as linhas de uma vez - as demais rotas importam linha a linha e nao
+  // teriam como saber se a filha existe. Antes disso o valor entrava como
+  // viesse, e pai sem filha travava o codigo de barra em massa (249 produtos
+  // corrigidos na mao em 2026-08-24).
+  const errosRelacao = validarRelacoes(
+    rows.map((row: Record<string, unknown>, index: number) => ({
+      linha: index + 2, // +2: cabecalho e linha 1, e a planilha comeca na 2
+      sku: skuDaLinha(row),
+      tipo: row.RelationType ?? row["Tipo de Produto"] ?? row.TipoProduto,
+      parentSku: skuSemHifen(row.CodigoPai ?? row.ParentSku)
+    }))
+  );
+  if (errosRelacao.length) {
+    return NextResponse.json({ ok: false, error: errosRelacao.join(" "), errosRelacao }, { status: 400 });
   }
 
   const gate = await gateProjectMutation(project.id);
@@ -46,4 +66,14 @@ export async function POST(request: Request) {
     failed: results.filter((item) => !item.ok).length,
     results
   });
+}
+
+// Mesma normalizacao de SKU do curation-engine (stripHyphens): sem isso um pai
+// "AB-01" nao casaria com a variacao que aponta pra "AB01".
+function skuSemHifen(value: unknown) {
+  return String(value ?? "").replace(/-/g, "").trim();
+}
+
+function skuDaLinha(row: Record<string, unknown>) {
+  return skuSemHifen(row.Codigo ?? row["Código SKU"] ?? row.SKU);
 }

@@ -1,5 +1,77 @@
 # Handoff - Central de Curadoria e Precificacao Mercado Livre (AutomaTruth)
 
+## Sessao 2026-08-24 (relationType confiavel na importacao)
+
+Spec: `docs/superpowers/specs/2026-08-24-relationtype-confiavel-na-importacao-design.md`.
+
+### Sintoma
+
+Botao "Atribuir codigo" sumido no projeto MOC DISTRIBUIDORA. Nao era bug de
+tela: 105 dos 106 "pais" do projeto nao tinham variacao nenhuma, e a regra
+exclui pai de proposito (pai de verdade nao e vendido direto, quem carrega GTIN
+e a variacao).
+
+### Correcao pontual (dados)
+
+`scripts/fix-pais-sem-variacao.ts` (novo, simulacao por padrao, so grava com
+`--aplicar`, salva lista de rollback antes de escrever). Rebaixou para "simple"
+os pais sem nenhuma variacao: MOC 105, Kosmetique 93, Mercado do colono 38,
+Armarinho Paula2 12, projeto teste foto 1 = **249 produtos**.
+
+**Nunca toca em produto com `blingProductId`**: o import do Bling so marca
+"parent" quando o Bling devolveu variacoes, entao pai sem filha vindo dali e
+pai de verdade no ERP do cliente (importacao bateu no limite ou variacao sem
+SKU). 57 do Kosmetique ficaram de fora por isso - investigacao pendente.
+
+### Causa raiz (4 frentes)
+
+`relationType` tinha 24 valores distintos no banco, 21 invalidos, 1.764
+produtos: "desconhecido" 1.521, "Variacao" com acento quebrado 190, e categoria
+("MOTOR", "FREIO", "RODA") 53.
+
+1. `curation-engine` lia `row.RelationType ?? row.TipoProduto ?? ...` -
+   TipoProduto fora do template e CATEGORIA. Fallback removido.
+2. Valor desconhecido era gravado como veio (`|| "desconhecido"`).
+3. `lib/ml-import.ts` copiava a celula crua, sem normalizar - porta de entrada
+   do acento quebrado.
+4. "parent" aceito sem conferir se existe filha.
+
+`lib/relation-type.ts` (novo) e fonte unica, substituindo DUAS copias
+divergentes de `normalizeRelationType` (curation-engine e SpreadsheetImportForm).
+Devolve null para invalido, **inclusive celula vazia** - sem default silencioso.
+
+`app/api/curation/products/bulk/route.ts` recusa a planilha INTEIRA (400, em
+pt-BR, citando os numeros de linha) quando ha tipo invalido/em branco ou
+"Produto Principal" sem nenhuma variacao no arquivo. E o unico ponto que ve
+todas as linhas de uma vez.
+
+**Armadilha registrada**: valor invalido NAO pode virar NULL. No Postgres,
+`relationType: { not: "variation" }` exclui NULL, e e assim que o
+`getProductQueue` filtra - o produto sumiria da lista. Nos caminhos sem
+validacao (n8n) o invalido cai em "simple".
+
+### Bug encontrado no caminho: CSV latin-1 lido como UTF-8
+
+`SpreadsheetGrid.tsx` usava `file.text()`, que decodifica SEMPRE como UTF-8.
+CSV do Excel no Brasil vem em Windows-1252 -> todo acento da planilha vira lixo
+(nome, marca, descricao, nao so a coluna de tipo). Os 190 "Varia??o" do banco
+sao bug NOSSO, nao erro do cliente. Corrigido junto porque era pre-requisito:
+com a validacao estrita ligada e a leitura errada, planilha correta passaria a
+ser recusada por culpa do app. Agora tenta UTF-8 estrito e so cai pro 1252
+quando os bytes nao sao UTF-8 validos.
+
+**Decisao do dono**: nao migrar projeto antigo. A entrega fecha a porta pra
+frente; os 1.764 produtos com valor invalido ficam como estao.
+
+### Verificacao
+
+`tests/relation-type.test.ts` (9 testes, valores reais do banco). Suite completa:
+2.185 testes em 209 arquivos. `tsc --noEmit` limpo. Rota exercitada ponta a ponta
+com 4 planilhas invalidas, todas recusadas com a linha citada - so o caminho de
+recusa foi contra o banco real, que nao escreve nada.
+
+
+
 ## Sessao 2026-08-24 (custo real de imagem, relatorio por semana de calendario)
 
 ### Custo de imagem paga: tarifa por TOKEN, medida contra o painel da OpenAI
