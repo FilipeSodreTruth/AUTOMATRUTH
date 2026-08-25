@@ -322,8 +322,16 @@ export function CompetitivenessPanel({ studyId, guardado }: { studyId: string; g
   const [busy, setBusy] = useState(false);
   const [erro, setErro] = useState<string | null>(null);
 
-  // Planilha so existe pra rodada calculada com os quatro cenarios.
-  const temCenarios = Boolean(dados?.produtos?.length && dados.produtos[0].cenarios);
+  // Planilha so existe pra rodada calculada com os quatro cenarios E JA GRAVADA:
+  // `dados` e o parcial do stream, mas o download le o que esta no banco. Sem
+  // exigir `calculadoEm` (que so chega no evento "fim") o botao acendia no meio
+  // do recalculo e baixava a rodada ANTERIOR, com outra margem.
+  const temCenarios = Boolean(
+    !busy && dados?.calculadoEm && dados?.produtos?.length && dados.produtos[0].cenarios
+  );
+  const avisoDaPlanilha = busy
+    ? "Aguarde o fim do cálculo — a planilha sai da rodada gravada no fim."
+    : "Recalcule a rodada para gerar a planilha";
 
   const [progresso, setProgresso] = useState<{ pronto: number; total: number } | null>(null);
 
@@ -418,11 +426,17 @@ export function CompetitivenessPanel({ studyId, guardado }: { studyId: string; g
                 : { background: "var(--panel)", color: "var(--muted)", border: "1px solid var(--line)", pointerEvents: "none", opacity: 0.5 }
             }
             aria-disabled={!temCenarios}
-            title={temCenarios ? "Baixa a rodada inteira em CSV" : "Recalcule a rodada para gerar a planilha"}
+            title={temCenarios ? "Baixa a rodada inteira em CSV" : avisoDaPlanilha}
             href={temCenarios ? `/api/opportunities/studies/${studyId}/competitiveness/planilha` : undefined}
           >
             Baixar planilha
           </a>
+          {/* Texto VISIVEL: o bloco desabilitado usa pointerEvents none, que mata
+              o hover - o tooltip nativo nunca dispara e o operador so via um botao
+              cinza sem saber que recalcular resolve. */}
+          {!temCenarios && (
+            <p className="max-w-[15rem] text-[11px]" style={{ color: "var(--muted)" }}>{avisoDaPlanilha}</p>
+          )}
         </div>
       </div>
 

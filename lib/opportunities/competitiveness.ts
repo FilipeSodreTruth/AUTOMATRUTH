@@ -33,10 +33,17 @@ export type CenarioAvaliado = {
   motivos: string[];
   /** Diagnostico do motor de preco quando nao houve cotacao. */
   indisponivelPor: string | null;
+  /**
+   * O ML exige frete gratis neste preco. E o UNICO motivo que autoriza o topo a
+   * cair no cenario de frete gratis - sem esse discriminador qualquer falha da
+   * cotacao virava "frete gratis obrigatorio" e o produto saia competitivo com o
+   * preco do cenario errado.
+   */
+  exigeFreteGratis: boolean;
 };
 
 const CENARIO_VAZIO: CenarioAvaliado = {
-  precoAlvo: null, veredito: null, motivos: [], indisponivelPor: null
+  precoAlvo: null, veredito: null, motivos: [], indisponivelPor: null, exigeFreteGratis: false
 };
 
 export type CompetitivenessInput = {
@@ -136,7 +143,11 @@ export async function evaluateCompetitiveness(
       // Sem cotacao oficial nao ha veredito - nao existe fallback local de frete,
       // e estimar aqui seria inventar o numero que decide a compra.
       if (scenario.suggestedPrice == null || scenario.quoteConfidence !== "official") {
-        return [cenario.chave, { ...CENARIO_VAZIO, indisponivelPor: scenario.missingContext ?? null }];
+        return [cenario.chave, {
+          ...CENARIO_VAZIO,
+          indisponivelPor: scenario.missingContext ?? null,
+          exigeFreteGratis: scenario.mandatoryFreeShipping === true
+        }];
       }
 
       const v = priceVerdict({ targetPrice: scenario.suggestedPrice, competitorPrices: precosDaFaixa });
@@ -144,19 +155,23 @@ export async function evaluateCompetitiveness(
         precoAlvo: scenario.suggestedPrice,
         veredito: v.tier,
         motivos: v.reasons,
-        indisponivelPor: null
+        indisponivelPor: null,
+        exigeFreteGratis: scenario.mandatoryFreeShipping === true
       }];
     })
   );
 
   const cenarios = Object.fromEntries(avaliados) as Record<ChaveCenario, CenarioAvaliado>;
 
-  // O topo do resultado e o cenario BASE. Quando o ML torna o frete gratis
-  // obrigatorio naquele preco, o base simplesmente nao existe - e cair no
-  // "Classico com frete gratis" e a unica leitura correta do mesmo produto.
+  // O topo do resultado e o cenario BASE. Cair no "Classico com frete gratis" so
+  // e leitura correta do MESMO produto quando o ML tornou o frete gratis
+  // obrigatorio naquele preco. Qualquer outra falha da cotacao base (erro da API,
+  // falta de convergencia) e pendencia de revisao - promover o cenario de frete
+  // gratis ali entregaria um preco mais alto rotulado com um motivo que nao
+  // aconteceu.
   const cenarioUsado: ChaveCenario | null =
     cenarios.classico_comprador.precoAlvo != null ? "classico_comprador"
-    : cenarios.classico_gratis.precoAlvo != null ? "classico_gratis"
+    : cenarios.classico_comprador.exigeFreteGratis && cenarios.classico_gratis.precoAlvo != null ? "classico_gratis"
     : null;
 
   if (!cenarioUsado) {

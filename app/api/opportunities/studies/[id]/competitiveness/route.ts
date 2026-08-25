@@ -137,10 +137,14 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
 
       const avaliacoes: CompetitivenessResult[] = [];
       const semDimensao: Array<string | null> = [];
-      const produtos: unknown[] = [];
 
       try {
-        await mapWithConcurrency(study.items, CONCORRENCIA, async (item) => {
+        // A ORDEM da planilha vem daqui: mapWithConcurrency devolve o array na
+        // ordem de entrada (os itens vem por createdAt asc). Um push dentro do
+        // callback gravaria em ordem de CONCLUSAO, e a coluna "#" do CSV
+        // apontaria para o SKU errado. O streaming continua saindo em ordem de
+        // conclusao, isso e proposital.
+        const produtos = await mapWithConcurrency(study.items, CONCORRENCIA, async (item) => {
           const avaliacao = await evaluateCompetitiveness({
             cost: item.cost,
             categoryId: item.categoryId,
@@ -154,8 +158,8 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
           avaliacoes.push(avaliacao);
           if (avaliacao.blockedBy === "dimensao_nao_cadastrada") semDimensao.push(item.categoryId);
           const produto = paraTela(item, avaliacao);
-          produtos.push(produto);
           linha({ tipo: "produto", produto });
+          return produto;
         });
 
         const fim = {
@@ -166,8 +170,10 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
           calculadoEm: new Date().toISOString(),
           calculadoPor: user.name || user.email
         };
-        linha({ tipo: "fim", ...fim });
-
+        // Grava ANTES de anunciar o fim: o cliente libera o download da planilha
+        // ao ver o evento "fim", e entre um e outro o banco ainda serviria a
+        // rodada ANTERIOR - outra margem, sem nada no arquivo dizendo qual.
+        //
         // So a rodada COMPLETA e gravada: um erro no meio deixa o veredito
         // anterior de pe em vez de trocar por meia tabela.
         await prisma.sourcingBatch.update({
@@ -180,6 +186,8 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
             })
           }
         });
+
+        linha({ tipo: "fim", ...fim });
       } catch (error) {
         // Erro no meio do fio nao vira status HTTP (o 200 ja foi): vai como evento,
         // e a tela mostra o que ja chegou com a mensagem em cima.
@@ -222,11 +230,14 @@ function paraTela(item: ItemDoEstudo, avaliacao: CompetitivenessResult) {
       // Qual cenario alimentou precoAlvo/veredito - a tela avisa quando nao e o base.
       cenarioUsado: avaliacao.cenarioUsado,
       precoAlvo: avaliacao.verdict?.targetPrice ?? null,
-      mercado: avaliacao.verdict?.market
+      // Faixa de mercado REAL, nao a do veredito: produto sem veredito (cotacao
+      // indisponivel) tem concorrente capturado do mesmo jeito, e saia com
+      // "Anuncios na faixa: 5" e minimo/mediana/maximo em branco.
+      mercado: avaliacao.market.summary
         ? {
-            min: avaliacao.verdict.market.min,
-            mediana: avaliacao.verdict.market.median,
-            max: avaliacao.verdict.market.max
+            min: avaliacao.market.summary.min,
+            mediana: avaliacao.market.summary.median,
+            max: avaliacao.market.summary.max
           }
         : null,
       faltaBaixar: avaliacao.verdict?.gapToMedian ?? null,
