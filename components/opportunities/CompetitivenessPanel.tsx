@@ -43,7 +43,8 @@ type Produto = {
   veredito: string | null;
   bloqueio: string | null;
   bloqueioDetalhe: string | null;
-  freteGratisObrigatorio?: boolean;
+  cenarioUsado?: string | null;
+  cenarios?: Record<string, { precoAlvo: number | null; veredito: string | null; motivos: string[]; indisponivelPor: string | null }>;
   precoAlvo: number | null;
   mercado: { min: number | null; mediana: number | null; max: number | null } | null;
   faltaBaixar: number | null;
@@ -321,6 +322,9 @@ export function CompetitivenessPanel({ studyId, guardado }: { studyId: string; g
   const [busy, setBusy] = useState(false);
   const [erro, setErro] = useState<string | null>(null);
 
+  // Planilha so existe pra rodada calculada com os quatro cenarios.
+  const temCenarios = Boolean(dados?.produtos?.length && dados.produtos[0].cenarios);
+
   const [progresso, setProgresso] = useState<{ pronto: number; total: number } | null>(null);
 
   // A resposta vem em NDJSON: uma linha por produto, na ordem em que a cotacao
@@ -403,6 +407,22 @@ export function CompetitivenessPanel({ studyId, guardado }: { studyId: string; g
           <Button type="button" onClick={() => void calcular()} disabled={busy}>
             {busy ? "Calculando…" : dados ? "Recalcular" : "Calcular"}
           </Button>
+          {/* Rodada calculada antes dos quatro cenarios nao vira planilha: a
+              coluna nao existe no que foi gravado, e inventar celula vazia
+              esconderia que o dado esta incompleto. */}
+          <a
+            className="focus-ring inline-flex items-center rounded-full px-4 py-2 text-sm font-semibold"
+            style={
+              temCenarios
+                ? { background: "var(--panel)", color: "var(--ink)", border: "1px solid var(--line)" }
+                : { background: "var(--panel)", color: "var(--muted)", border: "1px solid var(--line)", pointerEvents: "none", opacity: 0.5 }
+            }
+            aria-disabled={!temCenarios}
+            title={temCenarios ? "Baixa a rodada inteira em CSV" : "Recalcule a rodada para gerar a planilha"}
+            href={temCenarios ? `/api/opportunities/studies/${studyId}/competitiveness/planilha` : undefined}
+          >
+            Baixar planilha
+          </a>
         </div>
       </div>
 
@@ -500,7 +520,7 @@ export function CompetitivenessPanel({ studyId, guardado }: { studyId: string; g
                           : <Chip tone="warn"><AlertTriangle className="mr-1 inline h-3 w-3" aria-hidden />{BLOQUEIO[produto.bloqueio ?? ""] ?? "Sem veredito"}</Chip>}
                         {/* O motivo cru do motor de preco - "Cotacao indisponivel"
                             sozinho nao diz o que consertar. */}
-                        {produto.freteGratisObrigatorio && (
+                        {produto.cenarioUsado === "classico_gratis" && (
                           <p className="mt-1 text-[11px]" style={{ color: "var(--muted)" }}>
                             Cotado com frete grátis — obrigatório do ML neste preço.
                           </p>
