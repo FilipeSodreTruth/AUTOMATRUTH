@@ -63,7 +63,7 @@ export function navGroupsForRole(role?: string): NavGroup[] {
         if (item.href === "/robo" && role === "cliente") return false;
         if (item.href === "/robo-layout" && role === "cliente") return false;
         if (item.href === "/codigo-barras" && role === "cliente") return false;
-        if (item.href === "/oportunidades" && role !== "admin") return false;
+        if (item.href === "/oportunidades" && role === "cliente") return false;
         if (item.href === "/categorias" && !CATEGORY_REFERENCE_PHOTOS_ENABLED) return false;
         if (item.href === "/clientes" && role !== "admin") return false;
         return true;

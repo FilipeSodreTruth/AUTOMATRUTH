@@ -22,6 +22,8 @@ describe("navGroupsForRole", () => {
     expect(labels).not.toContain("Clientes");
     expect(labels).toContain("Análise de produtos");
     expect(labels).toContain("Robô de layout (Nuvemshop)");
-    expect(labels).not.toContain("Oportunidades");
+    // A varredura de mercado e do PROJETO: quem tem acesso ao projeto ve o
+    // veredito ja calculado. Importar e apagar rodada seguem admin.
+    expect(labels).toContain("Oportunidades");
   });
 });

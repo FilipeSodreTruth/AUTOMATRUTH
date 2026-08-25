@@ -91,7 +91,7 @@ describe("priceVerdict", () => {
 describe("marketBand", () => {
   const card = (id: string, price: number | null, vendidos: string, extra: Partial<ComparableRow> = {}): ComparableRow => ({
     id, title: `Anuncio ${id}`, price, permalink: `https://ml/${id}`, position: 1,
-    included: null, fullShipping: null, sponsored: false, sellerId: null,
+    included: null, fullShipping: null, freeShipping: null, sponsored: false, sellerId: null,
     rawData: JSON.stringify({ rawText: `R$ ${price} ${vendidos}` }), ...extra
   });
 
@@ -129,7 +129,7 @@ describe("marketBand", () => {
 describe("marketBand: ranking depende do que a pagina publica", () => {
   const c = (id: string, price: number, extra: Partial<ComparableRow> = {}, raw: object = {}): ComparableRow => ({
     id, title: `Anuncio ${id}`, price, permalink: `https://ml/${id}`, position: Number(id.slice(1)),
-    included: null, fullShipping: null, sponsored: false, sellerId: null,
+    included: null, fullShipping: null, freeShipping: null, sponsored: false, sellerId: null,
     rawData: JSON.stringify(raw), ...extra
   });
 
@@ -173,7 +173,7 @@ describe("marketBand: ranking depende do que a pagina publica", () => {
 describe("vendas vindas do payload de telemetria do ML", () => {
   const c = (id: string, price: number, raw: object, position = 1): ComparableRow => ({
     id, title: `Anuncio ${id}`, price, permalink: `https://ml/${id}`, position,
-    included: null, fullShipping: null, sponsored: false, sellerId: null,
+    included: null, fullShipping: null, freeShipping: null, sponsored: false, sellerId: null,
     rawData: JSON.stringify(raw)
   });
 

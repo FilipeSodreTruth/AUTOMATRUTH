@@ -23,6 +23,7 @@ type CardEntrada = {
   position?: unknown; fullShipping?: unknown; freeShipping?: unknown;
   sellerId?: unknown; rawText?: unknown; sponsored?: unknown; bestSeller?: unknown;
   officialStore?: unknown; international?: unknown; shippingText?: unknown;
+  semJuros?: unknown;
   soldQuantity?: unknown; logisticType?: unknown; priceBase?: unknown; source?: unknown;
   imageUrl?: unknown;
 };
@@ -118,6 +119,7 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
         priceBase: typeof card.priceBase === "number" && card.priceBase > 0 ? card.priceBase : null,
         source: texto(card.source, 20) || null,
         bestSeller: card.bestSeller === true,
+        semJuros: card.semJuros === true,
         officialStore: card.officialStore === true,
         international: card.international === true,
         shippingText: texto(card.shippingText, 120),

@@ -1,5 +1,47 @@
 # Handoff - Central de Curadoria e Precificacao Mercado Livre (AutomaTruth)
 
+## Sessao 2026-08-25 (veredito compartilhado, streaming e frete obrigatorio)
+
+Continuacao da varredura de mercado. O que quebrou e o que mudou:
+
+- **O veredito era da aba, nao da rodada.** Ficava em `sessionStorage` com chave
+  so por `studyId`: a tela auto-calculava no instante da importacao (0 coletados,
+  categoria ainda nao resolvida) e servia aquele "sem veredito" pra sempre - o
+  operador voltava depois de 40 min de coleta e via "Categoria nao definida" em
+  162 produtos, com os 8.953 anuncios ja gravados no banco. Agora o resultado vai
+  pra `SourcingBatch.competitivenessJson` (migration
+  `20260825140000_scan_competitiveness_snapshot`): quem abre a tela ve o que a
+  equipe calculou, com autor e horario, sem refazer 162 cotacoes oficiais.
+- **Resposta virou NDJSON.** Uma linha por produto, transmitida assim que a
+  cotacao fica pronta; `resumo` e `categoriasSemDimensao` na ultima linha, e a
+  gravacao so acontece se a rodada fechar inteira. A tabela pinta linha a linha
+  com numerador e contador em vez de ficar em branco por mais de 10 minutos.
+  Auto-calculo removido: com resultado compartilhado, uma visita disparando 162
+  cotacoes sozinha e armadilha.
+- **Acesso: a rodada e do PROJETO.** Saiu o filtro `userId` da pagina, da rota de
+  competitividade e da simulacao - outro admin do mesmo projeto via "estudo nao
+  encontrado". A pagina passou de admin-only para "qualquer interno com acesso ao
+  projeto" (cliente segue fora: a tela mostra custo e margem). Importar CSV e
+  apagar rodada continuam admin.
+- **Frete gratis obrigatorio deixou de virar "cotacao indisponivel".** Acima do
+  piso do ML o frete gratis nao e escolha; `evaluateCompetitiveness` refaz a
+  cotacao com frete gratis quando o motor devolve `mandatoryFreeShipping`, e a
+  linha diz que foi cotada assim. Com isso sairam os seletores "Tipo de anuncio"
+  e "Frete" da barra: a tabela tem uma base so (Classico, comprador paga) e os
+  quatro cenarios continuam na simulacao por produto.
+- **O motivo do bloqueio chegava na tela vazio.** `missingContext` do motor de
+  preco era descartado; agora vai em `detalheBloqueio` e aparece sob o chip.
+- **Painel "Novo estudo" (amostra de 30) saiu da tela** por decisao do dono. O
+  modulo e os 3 estudos existentes continuam no banco e nas rotas.
+
+Medido na rodada de 25/08 (162 produtos, margem 20%, imposto 6%, Classico):
+88 competitivo, 51 nao competitivo, 15 muito competitivo, 6 sem dados, 2 que
+davam "cotacao indisponivel" e passaram a fechar com frete gratis. Os 6 "sem
+dados" nao tem conserto tecnico: o filtro de comparabilidade corta kit e plus
+size, e nesses termos o mercado do ML e vendido em kit (o pior caso tinha 60
+anuncios e sobrou 1 comparavel).
+
+
 ## Sessao 2026-08-24 (relationType confiavel na importacao)
 
 Spec: `docs/superpowers/specs/2026-08-24-relationtype-confiavel-na-importacao-design.md`.

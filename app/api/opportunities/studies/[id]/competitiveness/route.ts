@@ -9,7 +9,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getCurrentProject } from "@/lib/project-context";
 import { prisma } from "@/lib/prisma";
-import { getSessionUser, isAdmin } from "@/lib/session";
+import { getSessionUser, isCliente } from "@/lib/session";
 import { missingDimensionCategories } from "@/lib/opportunities/category-dimensions";
 import { contarLogistica, logisticaLabel } from "@/lib/opportunities/logistic-labels";
 import {
@@ -36,26 +36,70 @@ function numeroDaQuery(value: string | null, padrao: number, min: number, max: n
   return parsed;
 }
 
-export async function GET(request: NextRequest, context: { params: Promise<{ id: string }> }) {
+// Quem pode ver: qualquer usuario interno com acesso ao projeto (getCurrentProject
+// ja valida dono/colaborador/admin). O cliente fica de fora - a varredura mostra
+// custo de compra e margem, que e dado nosso, nao do pacote dele.
+async function contexto(id: string) {
   const user = await getSessionUser();
-  if (!user) return jsonError("Nao autenticado.", 401);
-  if (!isAdmin(user)) return jsonError("Apenas administradores podem ver a competitividade.", 403);
+  if (!user) return { erro: jsonError("Nao autenticado.", 401) };
+  if (isCliente(user)) return { erro: jsonError("Sem acesso a competitividade.", 403) };
 
   const project = await getCurrentProject(user);
-  if (!project) return jsonError("Selecione um projeto.", 400);
+  if (!project) return { erro: jsonError("Selecione um projeto.", 400) };
 
+  // SEM filtro por userId: a rodada e do PROJETO. Antes so quem importou o CSV
+  // enxergava - o colega abria a mesma tela e via "estudo nao encontrado".
+  const study = await prisma.sourcingBatch.findFirst({
+    where: { id, projectId: project.id, studyType: { in: ["catalog_opportunity", "market_scan"] } },
+    select: { id: true }
+  });
+  if (!study) return { erro: jsonError("Estudo nao encontrado neste projeto.", 404) };
+  return { user, studyId: study.id };
+}
+
+// Leitura: devolve o ULTIMO veredito calculado, que fica gravado no batch. E o
+// que faz o resultado ser da equipe e nao da aba - calcular custa uma cotacao
+// oficial por produto.
+export async function GET(_request: NextRequest, context: { params: Promise<{ id: string }> }) {
   const { id } = await context.params;
+  const ctx = await contexto(id);
+  if ("erro" in ctx) return ctx.erro;
+
+  const batch = await prisma.sourcingBatch.findUnique({
+    where: { id: ctx.studyId },
+    select: { competitivenessJson: true }
+  });
+  const guardado = batch?.competitivenessJson
+    ? (JSON.parse(batch.competitivenessJson) as unknown)
+    : null;
+  return NextResponse.json({ ok: true, guardado });
+}
+
+// Recalculo: refaz tudo com os parametros da tela, transmite produto a produto e
+// grava o resultado no fim.
+export async function POST(request: NextRequest, context: { params: Promise<{ id: string }> }) {
+  const { id } = await context.params;
+  const ctx = await contexto(id);
+  if ("erro" in ctx) return ctx.erro;
+  const user = ctx.user;
+
   const params = request.nextUrl.searchParams;
   const desiredMarginPercent = numeroDaQuery(params.get("margem"), 20, 0, 95);
   const taxPercent = numeroDaQuery(params.get("imposto"), 6, 0, 50);
   const extraFixedFee = numeroDaQuery(params.get("encargo"), 0, 0, 100_000);
   const sellerReputation = (params.get("reputacao") || "green") as UiSellerReputation;
+  // Tipo de anuncio e frete NAO sao parametro da tabela: ela responde uma
+  // pergunta so - "cabe no mercado?" - no cenario base (Classico, comprador paga,
+  // com frete gratis assumido quando o ML o torna obrigatorio). Os quatro
+  // cenarios sao a simulacao POR PRODUTO, que ja existe no expandir da linha.
+  const listingTypeId = "gold_special" as const;
+  const buyerFreeShipping = false;
 
 
-  const study = await prisma.sourcingBatch.findFirst({
+  const study = await prisma.sourcingBatch.findUnique({
     // Serve os dois fluxos: o estudo de catalogo (amostra de 30, com cadeia de
     // evidencia) e a varredura de mercado (planilha nome+custo, em massa).
-    where: { id, projectId: project.id, userId: user.id, studyType: { in: ["catalog_opportunity", "market_scan"] } },
+    where: { id: ctx.studyId },
     select: {
       id: true,
       name: true,
@@ -72,7 +116,7 @@ export async function GET(request: NextRequest, context: { params: Promise<{ id:
             orderBy: [{ position: "asc" }, { capturedAt: "desc" }, { id: "asc" }],
             select: {
               id: true, title: true, price: true, permalink: true, position: true,
-              included: true, fullShipping: true, sponsored: true, sellerId: true, rawData: true
+              included: true, fullShipping: true, freeShipping: true, sponsored: true, sellerId: true, rawData: true
             }
           }
         }
@@ -81,33 +125,97 @@ export async function GET(request: NextRequest, context: { params: Promise<{ id:
   });
   if (!study) return jsonError("Estudo nao encontrado neste projeto.", 404);
 
-  const resultados = await mapWithConcurrency(study.items, CONCORRENCIA, async (item) => {
-    const avaliacao = await evaluateCompetitiveness({
-      cost: item.cost,
-      categoryId: item.categoryId,
-      comparables: item.comparables,
-      nomeDoProduto: item.inputName,
-      desiredMarginPercent,
-      taxPercent,
-      extraFixedFee,
-      sellerReputation
-    });
-    return { item, avaliacao };
+  // NDJSON em vez de um JSON so: sao 162 cotacoes oficiais em fila, e esperar a
+  // ultima pra pintar a primeira linha deixava a tela em branco por minutos. Cada
+  // produto sai no fio assim que fica pronto; resumo e categorias sem dimensao
+  // dependem do conjunto, entao vao na ultima linha.
+  const encoder = new TextEncoder();
+  const stream = new ReadableStream<Uint8Array>({
+    async start(controller) {
+      const linha = (evento: unknown) =>
+        controller.enqueue(encoder.encode(`${JSON.stringify(evento)}\n`));
+
+      linha({
+        tipo: "inicio",
+        studyId: study.id,
+        total: study.items.length,
+        parametros: { desiredMarginPercent, taxPercent, extraFixedFee, sellerReputation }
+      });
+
+      const avaliacoes: CompetitivenessResult[] = [];
+      const semDimensao: Array<string | null> = [];
+      const produtos: unknown[] = [];
+
+      try {
+        await mapWithConcurrency(study.items, CONCORRENCIA, async (item) => {
+          const avaliacao = await evaluateCompetitiveness({
+            cost: item.cost,
+            categoryId: item.categoryId,
+            comparables: item.comparables,
+            nomeDoProduto: item.inputName,
+            desiredMarginPercent,
+            taxPercent,
+            extraFixedFee,
+            sellerReputation,
+            listingTypeId,
+            buyerFreeShipping
+          });
+          avaliacoes.push(avaliacao);
+          if (avaliacao.blockedBy === "dimensao_nao_cadastrada") semDimensao.push(item.categoryId);
+          const produto = paraTela(item, avaliacao);
+          produtos.push(produto);
+          linha({ tipo: "produto", produto });
+        });
+
+        const fim = {
+          resumo: contarPorVeredito(avaliacoes),
+          // Categorias que travaram produtos por falta de cadastro de peso/dimensao -
+          // a tela usa pra pedir o cadastro de uma vez em vez de produto a produto.
+          categoriasSemDimensao: await missingDimensionCategories(semDimensao),
+          calculadoEm: new Date().toISOString(),
+          calculadoPor: user.name || user.email
+        };
+        linha({ tipo: "fim", ...fim });
+
+        // So a rodada COMPLETA e gravada: um erro no meio deixa o veredito
+        // anterior de pe em vez de trocar por meia tabela.
+        await prisma.sourcingBatch.update({
+          where: { id: study.id },
+          data: {
+            competitivenessJson: JSON.stringify({
+              ...fim,
+              parametros: { desiredMarginPercent, taxPercent, extraFixedFee, sellerReputation },
+              produtos
+            })
+          }
+        });
+      } catch (error) {
+        // Erro no meio do fio nao vira status HTTP (o 200 ja foi): vai como evento,
+        // e a tela mostra o que ja chegou com a mensagem em cima.
+        linha({ tipo: "erro", error: error instanceof Error ? error.message : "Falha ao calcular competitividade." });
+      }
+
+      controller.close();
+    }
   });
 
-  return NextResponse.json({
-    ok: true,
-    studyId: study.id,
-    parametros: { desiredMarginPercent, taxPercent, extraFixedFee, sellerReputation },
-    // Categorias que travaram produtos por falta de cadastro de peso/dimensao -
-    // a tela usa pra pedir o cadastro de uma vez em vez de produto a produto.
-    categoriasSemDimensao: await missingDimensionCategories(
-      resultados
-        .filter((r) => r.avaliacao.blockedBy === "dimensao_nao_cadastrada")
-        .map((r) => r.item.categoryId)
-    ),
-    resumo: contarPorVeredito(resultados.map((r) => r.avaliacao)),
-    produtos: resultados.map(({ item, avaliacao }) => ({
+  return new Response(stream, {
+    headers: {
+      "content-type": "application/x-ndjson; charset=utf-8",
+      "cache-control": "no-store",
+      // Proxy que faz buffer engole o streaming e a tela volta a esperar tudo.
+      "x-accel-buffering": "no"
+    }
+  });
+}
+
+type ItemDoEstudo = {
+  id: string; inputName: string; sourceCode: string | null; cost: number | null;
+  categoryId: string | null; categoryStatus: string | null;
+};
+
+function paraTela(item: ItemDoEstudo, avaliacao: CompetitivenessResult) {
+  return {
       id: item.id,
       nome: item.inputName,
       codigo: item.sourceCode,
@@ -116,6 +224,9 @@ export async function GET(request: NextRequest, context: { params: Promise<{ id:
       categoryStatus: item.categoryStatus,
       veredito: avaliacao.verdict?.tier ?? null,
       bloqueio: avaliacao.blockedBy,
+      bloqueioDetalhe: avaliacao.detalheBloqueio ?? null,
+      // Cotado com frete gratis porque o ML o torna obrigatorio nesse preco.
+      freteGratisObrigatorio: avaliacao.freteGratisObrigatorio === true,
       precoAlvo: avaliacao.verdict?.targetPrice ?? null,
       mercado: avaliacao.verdict?.market
         ? {
@@ -140,6 +251,7 @@ export async function GET(request: NextRequest, context: { params: Promise<{ id:
         vendas: l.sold ? { piso: l.sold.floor, aproximado: l.sold.approximate } : null,
         logistica: logisticaLabel(l.logisticType),
         foto: l.imageUrl,
+        provavelPremium: l.provavelPremium,
         naoComparavel: l.naoComparavel,
         naFaixa: l.usedInBand
       })),
@@ -151,9 +263,41 @@ export async function GET(request: NextRequest, context: { params: Promise<{ id:
       // estao no Full?" sem abrir anuncio por anuncio.
       logisticaDoMercado: contarLogistica(
         avaliacao.market.listings.filter((l) => l.usedInBand).map((l) => l.logisticType)
-      )
-    }))
-  });
+      ),
+      // Retrato do mercado, sobre os anuncios COMPARAVEIS. Nao inclui
+      // Classico/Premium: `listing_type_id` nao existe na pagina de busca (zero
+      // ocorrencias, verificado em 2026-08-21) - so na API, que nos da 403.
+      perfilDoMercado: perfilDoMercado(avaliacao.market.listings)
+  };
+}
+
+function perfilDoMercado(listings: CompetitivenessResult["market"]["listings"]) {
+  const comparaveis = listings.filter((l) => l.naoComparavel === null);
+  const total = comparaveis.length;
+  const conta = (fn: (l: (typeof comparaveis)[number]) => boolean) => comparaveis.filter(fn).length;
+  const vendas = comparaveis.map((l) => l.sold?.floor ?? 0);
+  const precos = comparaveis.map((l) => l.price).filter((p) => p > 0).sort((a, b) => a - b);
+  return {
+    total,
+    logistica: contarLogistica(comparaveis.map((l) => l.logisticType)),
+    freteGratis: conta((l) => l.freeShipping === true),
+    lojaOficial: conta((l) => l.officialStore === true),
+    internacional: conta((l) => l.international === true),
+    // ESTIMATIVA, nao o campo: o ML nao publica listing_type_id na busca. Premium
+    // e o tipo que paga parcelamento sem juros, entao o sinal correlaciona - mas
+    // escorrega em promocao do ML ou loja oficial com condicao especial.
+    provavelPremium: conta((l) => l.provavelPremium === true),
+    provavelClassico: conta((l) => l.provavelPremium !== true),
+    comVendaConhecida: conta((l) => l.sold !== null),
+    // Soma de PISOS de faixa ("+500" conta 500), entao e um minimo, nunca o total.
+    vendasSomadas: vendas.reduce((a, b) => a + b, 0),
+    menorPreco: precos[0] ?? null,
+    maiorPreco: precos[precos.length - 1] ?? null,
+    // Apelido do vendedor so vem em parte dos cards; contamos os distintos entre
+    // os que trouxeram, e a tela diz sobre quantos anuncios a conta e feita.
+    vendedores: new Set(comparaveis.map((l) => l.sellerId).filter(Boolean)).size,
+    comVendedorConhecido: conta((l) => Boolean(l.sellerId))
+  };
 }
 
 function contarPorVeredito(avaliacoes: readonly CompetitivenessResult[]) {

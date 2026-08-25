@@ -21,6 +21,7 @@ export type ComparableRow = {
   position: number | null;
   included: boolean | null;
   fullShipping: boolean | null;
+  freeShipping: boolean | null;
   sponsored: boolean | null;
   sellerId: string | null;
   rawData: string | null;
@@ -38,6 +39,18 @@ export type MarketListing = {
   logisticType: string | null;
   /** Foto do anuncio, para o card na tela. */
   imageUrl: string | null;
+  /** Frete gratis para o comprador. */
+  freeShipping: boolean | null;
+  /** Selo de loja oficial. */
+  officialStore: boolean | null;
+  /** Anuncio internacional (cross-border). */
+  international: boolean | null;
+  /**
+   * PROVAVELMENTE Premium - estimado pelo parcelamento sem juros, que e o que o
+   * vendedor compra ao escolher Premium. NAO e o campo `listing_type_id`, que a
+   * pagina de busca nao publica.
+   */
+  provavelPremium: boolean | null;
   /** Por que ficou fora da faixa, quando nao e comparavel. */
   naoComparavel: MotivoExclusao | null;
   /** Selo "MAIS VENDIDO" do proprio ML. Raro, mas e o sinal de venda mais forte da busca. */
@@ -86,6 +99,7 @@ export function marketBand(
     const raw = fromJsonString<{
       rawText?: unknown; title?: unknown; bestSeller?: unknown;
       soldQuantity?: unknown; logisticType?: unknown; imageUrl?: unknown;
+      officialStore?: unknown; international?: unknown; semJuros?: unknown;
     }>(row.rawData, {});
 
     // Vendas: o numero do payload de telemetria do ML vence o texto do card. O ML
@@ -107,6 +121,9 @@ export function marketBand(
       sold: numerico ?? parseSoldBand(String(raw?.rawText ?? raw?.title ?? "")),
       logisticType: typeof raw?.logisticType === "string" ? raw.logisticType : null,
       imageUrl: typeof raw?.imageUrl === "string" ? raw.imageUrl : null,
+      officialStore: raw?.officialStore === true,
+      international: raw?.international === true,
+      provavelPremium: raw?.semJuros === true,
       naoComparavel: veredito.comparavel ? null : veredito.motivo,
       bestSeller: raw?.bestSeller === true,
       position: row.position ?? Number.MAX_SAFE_INTEGER
@@ -147,6 +164,10 @@ export function marketBand(
     sold: e.sold,
     logisticType: e.logisticType,
     imageUrl: e.imageUrl,
+    freeShipping: e.row.freeShipping,
+    officialStore: e.officialStore,
+    international: e.international,
+    provavelPremium: e.provavelPremium,
     naoComparavel: e.naoComparavel,
     bestSeller: e.bestSeller,
     usedInBand: naFaixa.has(e.row.id)

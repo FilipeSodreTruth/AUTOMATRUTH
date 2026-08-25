@@ -85,10 +85,20 @@ export function extrairCardsDoDom() {
       sponsored: !!card.querySelector(".poly-component__ads-promotions"),
       fullShipping: temIcone(card, "poly_full", /enviado pelo full/i),
       officialStore: temIcone(card, "poly_cockade", /loja oficial/i),
+      international: temIcone(card, "poly_cbt_new", /internacional/i) || /internacional/i.test(bruto),
       freeShipping: /frete\s+gr[aá]tis|chegar[aá]\s+gr[aá]tis/i.test(bruto),
       bestSeller: /MAIS\s+VENDIDO/i.test(bruto),
+      // PROXY de Premium, nao o campo. `listing_type_id` NAO existe na pagina
+      // (zero ocorrencias, verificado em duas buscas distintas em 2026-08-21) - so
+      // vem da API, que responde 403. Parcelamento sem juros e justamente o que o
+      // vendedor compra ao escolher Premium, entao correlaciona forte; mas escapa
+      // em promocao do proprio ML ou loja oficial com condicao especial.
+      semJuros: /sem\s+juros/i.test(bruto),
       // O texto do card carrega "+500 vendidos" nesta variante; o servidor extrai
       // a faixa dele (parseSoldBand).
+      // A busca mostra o APELIDO do vendedor (nao o id numerico) e so em parte dos
+      // cards - 29 de 60 na verificacao. Serve pra contar vendedores distintos.
+      sellerId: texto(card.querySelector(".poly-component__seller")).slice(0, 60) || null,
       rawText: bruto.slice(0, 2000),
       soldQuantity: null,
       logisticType: null,
