@@ -105,4 +105,35 @@ describe("vereditoParaCsv", () => {
     const csv = vereditoParaCsv({ produtos: [{ ...COMPLETO, nome: 'Kit 2; "promo"' }] } as never);
     expect(linhas(csv)[1]).toContain('"Kit 2; ""promo"""');
   });
+
+  it("produto no formato antigo (sem cenarios) sai com 26 celulas e motivo de recalculo", () => {
+    const antigo = {
+      id: "p-antigo", nome: "Produto Legado", codigo: "SKU-OLD", custo: 15.0,
+      veredito: null, bloqueio: null, bloqueioDetalhe: null,
+      cenarioUsado: null, cenarios: undefined,
+      mercado: null, anuncios: []
+    };
+    const c = celulas(linhas(vereditoParaCsv({ produtos: [antigo] } as never))[1]);
+    expect(c).toHaveLength(26);
+    expect(c[1]).toBe("Produto Legado");
+    expect(c[3]).toBe("15,00");
+    expect(c[25]).toBe("Rodada calculada antes dos quatro cenários — recalcule para gerar a planilha");
+  });
+
+  it("produto com cenarioUsado lê o cenário correto para amostra insuficiente", () => {
+    const comGratis = {
+      id: "p-gratis", nome: "Sem Comprador", codigo: "SKU-GRATIS", custo: 20.0,
+      veredito: "sem_dados", bloqueio: null, bloqueioDetalhe: null,
+      cenarioUsado: "classico_gratis",
+      cenarios: {
+        classico_comprador: { precoAlvo: null, veredito: null, motivos: [], indisponivelPor: null },
+        classico_gratis: { precoAlvo: 35.0, veredito: "sem_dados", motivos: [], indisponivelPor: null },
+        premium_comprador: { precoAlvo: null, veredito: null, motivos: [], indisponivelPor: null },
+        premium_gratis: { precoAlvo: null, veredito: null, motivos: [], indisponivelPor: null }
+      },
+      mercado: null, anuncios: [anuncio("z", 40, 5, "LOJA-Z")]
+    };
+    const c = celulas(linhas(vereditoParaCsv({ produtos: [comGratis] } as never))[1]);
+    expect(c[25]).toContain("Amostra insuficiente: só 1 de 1 anúncios comparáveis");
+  });
 });

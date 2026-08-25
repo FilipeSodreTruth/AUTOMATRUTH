@@ -34,6 +34,7 @@ type ProdutoGravado = {
   custo: number | null;
   bloqueio: string | null;
   bloqueioDetalhe: string | null;
+  cenarioUsado?: string | null;
   cenarios: Record<string, CenarioGravado> | undefined;
   mercado: { min: number | null; mediana: number | null; max: number | null } | null;
   anuncios: AnuncioGravado[];
@@ -96,9 +97,16 @@ function observacao(produto: ProdutoGravado): string {
     const rotulo = BLOQUEIO[produto.bloqueio] ?? "Sem veredito";
     return produto.bloqueioDetalhe ? `${rotulo}: ${produto.bloqueioDetalhe}` : rotulo;
   }
-  const naFaixa = (produto.anuncios ?? []).filter((a) => a.naFaixa).length;
-  const base = produto.cenarios?.classico_comprador ?? produto.cenarios?.classico_gratis;
-  if (base?.veredito === "sem_dados") {
+  if (!produto.cenarios) {
+    return "Rodada calculada antes dos quatro cenários — recalcule para gerar a planilha";
+  }
+  const cenarioUsado = produto.cenarioUsado ?? "classico_comprador";
+  const base = produto.cenarios[cenarioUsado] ?? produto.cenarios.classico_comprador ?? produto.cenarios.classico_gratis;
+  if (!base) {
+    return "Rodada calculada antes dos quatro cenários — recalcule para gerar a planilha";
+  }
+  if (base.veredito === "sem_dados") {
+    const naFaixa = (produto.anuncios ?? []).filter((a) => a.naFaixa).length;
     return `Amostra insuficiente: só ${naFaixa} de ${(produto.anuncios ?? []).length} anúncios comparáveis`;
   }
   return "";
