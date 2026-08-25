@@ -1,5 +1,41 @@
 # Handoff - Central de Curadoria e Precificacao Mercado Livre (AutomaTruth)
 
+## Sessao 2026-08-25 (planilha da varredura)
+
+Continuacao da sessao anterior (veredito compartilhado). Duas mudancas no motor
+de competitividade e uma exportacao nova em cima do resultado gravado:
+
+- **`evaluateCompetitiveness` foi de UMA cotacao pra QUATRO em paralelo**
+  (`lib/opportunities/competitiveness.ts`): Classico/Premium x comprador
+  paga/frete gratis, sobre a mesma faixa de mercado (a faixa nao depende da
+  modalidade, so do que o robo capturou). Medido em 2026-08-25: ~19s por
+  produto pra calcular os quatro contra ~15s pra um so - o gargalo e a
+  convergencia do preco, nao a quantidade de cenarios, entao rodar os quatro
+  sempre custa pouco a mais. A rodada de 162 produtos continua em 10-15 min.
+- **Retry automatico de frete gratis obrigatorio saiu, entrou `cenarioUsado`.**
+  Antes, quando o ML exigia frete gratis naquele preco, o motor recotava por
+  baixo dos panos e devolvia um numero sem avisar que a base tinha mudado.
+  Agora o cenario "Classico sem frete gratis" simplesmente fica vazio nesse
+  caso, e o topo do resultado (`verdict`/`precoAlvo`) cai pro "Classico com
+  frete gratis" via `cenarioUsado` - dado honesto em vez de recalculado em
+  silencio. `CompetitivenessInput` perdeu `listingTypeId`/`buyerFreeShipping`:
+  a modalidade deixou de ser parametro de entrada, os quatro cenarios sao fixos.
+- **Efeito colateral que vale registrar**: o painel lia `freteGratisObrigatorio`,
+  campo OPCIONAL no tipo do componente. Quando o back-end parou de manda-lo
+  (substituido por `cenarioUsado`), o TypeScript nao acusou nada e o aviso
+  "Cotado com frete gratis" morreu em silencio ate a revisao manual do diff.
+  Campo opcional em contrato entre back e front esconde exatamente esse tipo
+  de quebra - vale desconfiar de `?:` em tipos compartilhados entre rota e tela.
+- **Planilha da rodada** (`lib/opportunities/scan-export-csv.ts`, funcao pura,
+  26 colunas, `;`, decimal com virgula, BOM UTF-8): produto bloqueado nao some,
+  sai com o motivo na coluna Observacao; top 3 usa a mesma ordenacao da tela.
+  Rota `GET /api/opportunities/studies/[id]/competitiveness/planilha` devolve
+  o CSV a partir do `competitivenessJson` ja gravado, sem disparar cotacao
+  nenhuma. Botao "Baixar planilha" na tela, desabilitado quando a rodada nao
+  tem os quatro cenarios gravados (rodada antiga, antes desta sessao).
+- Verificacao final: `npx tsc --noEmit` limpo, `npm test` com 212 arquivos e
+  2254 testes, todos verdes.
+
 ## Sessao 2026-08-25 (veredito compartilhado, streaming e frete obrigatorio)
 
 Continuacao da varredura de mercado. O que quebrou e o que mudou:

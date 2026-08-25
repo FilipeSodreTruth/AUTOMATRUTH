@@ -88,13 +88,6 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
   const taxPercent = numeroDaQuery(params.get("imposto"), 6, 0, 50);
   const extraFixedFee = numeroDaQuery(params.get("encargo"), 0, 0, 100_000);
   const sellerReputation = (params.get("reputacao") || "green") as UiSellerReputation;
-  // Tipo de anuncio e frete NAO sao parametro da tabela: ela responde uma
-  // pergunta so - "cabe no mercado?" - no cenario base (Classico, comprador paga,
-  // com frete gratis assumido quando o ML o torna obrigatorio). Os quatro
-  // cenarios sao a simulacao POR PRODUTO, que ja existe no expandir da linha.
-  const listingTypeId = "gold_special" as const;
-  const buyerFreeShipping = false;
-
 
   const study = await prisma.sourcingBatch.findUnique({
     // Serve os dois fluxos: o estudo de catalogo (amostra de 30, com cadeia de
@@ -144,10 +137,14 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
 
       const avaliacoes: CompetitivenessResult[] = [];
       const semDimensao: Array<string | null> = [];
-      const produtos: unknown[] = [];
 
       try {
-        await mapWithConcurrency(study.items, CONCORRENCIA, async (item) => {
+        // A ORDEM da planilha vem daqui: mapWithConcurrency devolve o array na
+        // ordem de entrada (os itens vem por createdAt asc). Um push dentro do
+        // callback gravaria em ordem de CONCLUSAO, e a coluna "#" do CSV
+        // apontaria para o SKU errado. O streaming continua saindo em ordem de
+        // conclusao, isso e proposital.
+        const produtos = await mapWithConcurrency(study.items, CONCORRENCIA, async (item) => {
           const avaliacao = await evaluateCompetitiveness({
             cost: item.cost,
             categoryId: item.categoryId,
@@ -156,15 +153,13 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
             desiredMarginPercent,
             taxPercent,
             extraFixedFee,
-            sellerReputation,
-            listingTypeId,
-            buyerFreeShipping
+            sellerReputation
           });
           avaliacoes.push(avaliacao);
           if (avaliacao.blockedBy === "dimensao_nao_cadastrada") semDimensao.push(item.categoryId);
           const produto = paraTela(item, avaliacao);
-          produtos.push(produto);
           linha({ tipo: "produto", produto });
+          return produto;
         });
 
         const fim = {
@@ -175,8 +170,10 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
           calculadoEm: new Date().toISOString(),
           calculadoPor: user.name || user.email
         };
-        linha({ tipo: "fim", ...fim });
-
+        // Grava ANTES de anunciar o fim: o cliente libera o download da planilha
+        // ao ver o evento "fim", e entre um e outro o banco ainda serviria a
+        // rodada ANTERIOR - outra margem, sem nada no arquivo dizendo qual.
+        //
         // So a rodada COMPLETA e gravada: um erro no meio deixa o veredito
         // anterior de pe em vez de trocar por meia tabela.
         await prisma.sourcingBatch.update({
@@ -189,6 +186,8 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
             })
           }
         });
+
+        linha({ tipo: "fim", ...fim });
       } catch (error) {
         // Erro no meio do fio nao vira status HTTP (o 200 ja foi): vai como evento,
         // e a tela mostra o que ja chegou com a mensagem em cima.
@@ -225,14 +224,20 @@ function paraTela(item: ItemDoEstudo, avaliacao: CompetitivenessResult) {
       veredito: avaliacao.verdict?.tier ?? null,
       bloqueio: avaliacao.blockedBy,
       bloqueioDetalhe: avaliacao.detalheBloqueio ?? null,
-      // Cotado com frete gratis porque o ML o torna obrigatorio nesse preco.
-      freteGratisObrigatorio: avaliacao.freteGratisObrigatorio === true,
+      // Os quatro cenarios vao inteiros pro cliente e pro JSON gravado: e deles
+      // que a planilha sai, sem cotacao nova.
+      cenarios: avaliacao.cenarios,
+      // Qual cenario alimentou precoAlvo/veredito - a tela avisa quando nao e o base.
+      cenarioUsado: avaliacao.cenarioUsado,
       precoAlvo: avaliacao.verdict?.targetPrice ?? null,
-      mercado: avaliacao.verdict?.market
+      // Faixa de mercado REAL, nao a do veredito: produto sem veredito (cotacao
+      // indisponivel) tem concorrente capturado do mesmo jeito, e saia com
+      // "Anuncios na faixa: 5" e minimo/mediana/maximo em branco.
+      mercado: avaliacao.market.summary
         ? {
-            min: avaliacao.verdict.market.min,
-            mediana: avaliacao.verdict.market.median,
-            max: avaliacao.verdict.market.max
+            min: avaliacao.market.summary.min,
+            mediana: avaliacao.market.summary.median,
+            max: avaliacao.market.summary.max
           }
         : null,
       faltaBaixar: avaliacao.verdict?.gapToMedian ?? null,

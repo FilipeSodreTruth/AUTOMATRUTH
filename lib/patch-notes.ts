@@ -9,6 +9,12 @@ export type PatchNote = {
 export const PATCH_NOTES: PatchNote[] = [
   {
     date: "2026-08-25",
+    title: "Baixe a varredura inteira em planilha",
+    description: "A varredura passou a calcular os quatro tipos de anúncio de uma vez — Clássico e Premium, com e sem frete grátis — e um botão baixa a rodada inteira em CSV: produto, SKU, custo, o preço-alvo e o veredito de cada modalidade, o preço dos três anúncios que mais vendem e o motivo de quem ficou sem veredito. Abre direto no Excel."
+  },
+
+  {
+    date: "2026-08-25",
     title: "Veredito da varredura fica salvo para o time todo",
     description: "O resultado de \"Meu preço cabe no mercado?\" agora é gravado na rodada, e não mais na aba de quem clicou: quem abrir a tela depois vê o mesmo veredito, com quem calculou e quando, sem refazer uma cotação por produto. A tabela vai se preenchendo produto a produto enquanto o cálculo roda, com numeração e contador, em vez de ficar em branco até o fim. Produto caro demais para o comprador pagar o frete passou a ser cotado com frete grátis automaticamente, em vez de ficar sem veredito. Operadores com acesso ao projeto passam a ver a varredura."
   },
