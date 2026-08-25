@@ -125,3 +125,63 @@ describe("dimensão por categoria", () => {
     expect(r.dimensionUsed).toEqual(manual);
   });
 });
+
+describe("quatro cenarios de anuncio", () => {
+  it("cota os quatro cenarios sobre a mesma faixa de mercado", async () => {
+    const r = await evaluateCompetitiveness(BASE);
+    expect(calculateMlPricingScenario).toHaveBeenCalledTimes(4);
+    expect(Object.keys(r.cenarios)).toEqual([
+      "classico_comprador", "classico_gratis", "premium_comprador", "premium_gratis"
+    ]);
+    // Mesma faixa nos quatro: o mercado nao muda com a modalidade do anuncio.
+    for (const chave of Object.keys(r.cenarios) as Array<keyof typeof r.cenarios>) {
+      expect(r.cenarios[chave].precoAlvo).toBe(40);
+      expect(r.cenarios[chave].veredito).toBe("competitivo");
+    }
+  });
+
+  it("preco-alvo e veredito do topo vem do cenario base", async () => {
+    const r = await evaluateCompetitiveness(BASE);
+    expect(r.cenarioUsado).toBe("classico_comprador");
+    expect(r.verdict?.targetPrice).toBe(40);
+    expect(r.blockedBy).toBeNull();
+  });
+
+  it("frete gratis obrigatorio: o cenario base fica vazio e o topo cai no com frete gratis", async () => {
+    // O ML so aceita frete gratis acima do piso: os cenarios "comprador paga"
+    // voltam sem cotacao, os "frete gratis" cotam normalmente.
+    calculateMlPricingScenario.mockImplementation(async (input: { buyerFreeShipping: boolean }) =>
+      input.buyerFreeShipping
+        ? { suggestedPrice: 50, quoteConfidence: "official", missingContext: null }
+        : { suggestedPrice: null, quoteConfidence: "unavailable", missingContext: "frete grátis obrigatório para o preço e contexto informados" }
+    );
+
+    const r = await evaluateCompetitiveness(BASE);
+    expect(r.cenarios.classico_comprador.precoAlvo).toBeNull();
+    expect(r.cenarios.classico_comprador.indisponivelPor).toContain("frete grátis obrigatório");
+    expect(r.cenarios.classico_gratis.precoAlvo).toBe(50);
+    expect(r.cenarioUsado).toBe("classico_gratis");
+    expect(r.blockedBy).toBeNull();
+    expect(r.verdict?.targetPrice).toBe(50);
+  });
+
+  it("sem cotacao em nenhum cenario, fica sem veredito com o motivo do base", async () => {
+    calculateMlPricingScenario.mockResolvedValue({
+      suggestedPrice: null, quoteConfidence: "unavailable", missingContext: "dimensões do produto ausentes"
+    });
+    const r = await evaluateCompetitiveness(BASE);
+    expect(r.blockedBy).toBe("cotacao_indisponivel");
+    expect(r.detalheBloqueio).toBe("dimensões do produto ausentes");
+    expect(r.cenarioUsado).toBeNull();
+    expect(r.verdict).toBeNull();
+  });
+
+  it("bloqueio anterior a cotacao devolve os quatro cenarios vazios, sem gastar cotacao", async () => {
+    const r = await evaluateCompetitiveness({ ...BASE, cost: null });
+    expect(r.blockedBy).toBe("custo_ausente");
+    expect(r.cenarios.premium_gratis).toEqual({
+      precoAlvo: null, veredito: null, motivos: [], indisponivelPor: null
+    });
+    expect(calculateMlPricingScenario).not.toHaveBeenCalled();
+  });
+});

@@ -11,7 +11,33 @@ import { calculateMlPricingScenario } from "@/lib/ml-pricing-scenarios";
 import type { UiSellerReputation } from "@/lib/ml-pricing-context";
 import { ensureDimensionForCategory, type CategoryDimension } from "./category-dimensions";
 import { marketBand, TAMANHO_DA_FAIXA, type ComparableRow, type MarketBand } from "./market-band";
-import { priceVerdict, type PriceVerdict } from "./price-verdict";
+import { priceVerdict, type PriceVerdict, type VerdictTier } from "./price-verdict";
+
+// Os quatro cenarios de anuncio do Mercado Livre. Rodam em PARALELO sobre a
+// mesma faixa de mercado - a faixa nao depende da modalidade, so do que o robo
+// capturou. Medido em 2026-08-25: 19s por produto para os quatro, contra ~15s
+// para um. O gargalo e a convergencia do preco, nao a quantidade de cenarios.
+export const CENARIOS = [
+  { chave: "classico_comprador", listingTypeId: "gold_special", buyerFreeShipping: false },
+  { chave: "classico_gratis", listingTypeId: "gold_special", buyerFreeShipping: true },
+  { chave: "premium_comprador", listingTypeId: "gold_pro", buyerFreeShipping: false },
+  { chave: "premium_gratis", listingTypeId: "gold_pro", buyerFreeShipping: true }
+] as const;
+
+export type ChaveCenario = (typeof CENARIOS)[number]["chave"];
+
+export type CenarioAvaliado = {
+  /** Menor preco que ainda entrega a margem nesta modalidade. */
+  precoAlvo: number | null;
+  veredito: VerdictTier | null;
+  motivos: string[];
+  /** Diagnostico do motor de preco quando nao houve cotacao. */
+  indisponivelPor: string | null;
+};
+
+const CENARIO_VAZIO: CenarioAvaliado = {
+  precoAlvo: null, veredito: null, motivos: [], indisponivelPor: null
+};
 
 export type CompetitivenessInput = {
   cost: number | null;
@@ -44,12 +70,14 @@ export type CompetitivenessResult = {
   dimensionUsed: CategoryDimension | null;
   /** Chave do motivo quando nao houve veredito. Null = veredito emitido. */
   blockedBy: BlockedReason | null;
+  /** Os quatro cenarios, sempre presentes - vazios quando o produto nem chegou a cotar. */
+  cenarios: Record<ChaveCenario, CenarioAvaliado>;
   /**
-   * true quando o preco-alvo passou do piso do ML e a cotacao teve que ser
-   * refeita com frete gratis. Nao e preferencia: acima do piso o frete gratis e
-   * obrigatorio. A tela mostra, senao o numero muda de base em silencio.
+   * Qual cenario alimentou `verdict`/`precoAlvo`. E o base, exceto quando o ML
+   * torna o frete gratis obrigatorio naquele preco - ai o base nao existe e o
+   * topo cai no "Classico com frete gratis". Null = nenhum cotou.
    */
-  freteGratisObrigatorio?: boolean;
+  cenarioUsado: ChaveCenario | null;
   /**
    * Detalhe cru do bloqueio, quando existe. Hoje so a cotacao produz um: o
    * `missingContext` do motor de precificacao ("dimensoes ausentes", erro da API
@@ -71,12 +99,17 @@ export async function evaluateCompetitiveness(
   const market = marketBand(input.comparables, input.bandSize ?? TAMANHO_DA_FAIXA, input.nomeDoProduto);
   const dimensionUsed = input.dimensionOverride ?? (await ensureDimensionForCategory(input.categoryId));
 
+  const cenariosVazios = () =>
+    Object.fromEntries(CENARIOS.map((c) => [c.chave, { ...CENARIO_VAZIO }])) as Record<ChaveCenario, CenarioAvaliado>;
+
   const blocked = (blockedBy: BlockedReason, detalhe?: string | null): CompetitivenessResult => ({
     verdict: null,
     market,
     dimensionUsed,
     blockedBy,
-    detalheBloqueio: detalhe ?? null
+    detalheBloqueio: detalhe ?? null,
+    cenarios: cenariosVazios(),
+    cenarioUsado: null
   });
 
   if (input.cost == null || !Number.isFinite(input.cost) || input.cost <= 0) {
@@ -90,47 +123,61 @@ export async function evaluateCompetitiveness(
   // corta iteracoes (cada uma e uma cotacao paga em latencia, nao em dinheiro).
   const initialPrice = market.summary.median ?? input.cost * 2;
 
-  const cotar = (freteGratis: boolean) =>
-    calculateMlPricingScenario({
-      categoryId: String(input.categoryId).trim(),
-      listingTypeId: input.listingTypeId ?? "gold_special",
-      initialPrice,
-      cost: input.cost!,
-      desiredMarginPercent: input.desiredMarginPercent,
-      taxPercent: input.taxPercent,
-      extraPercent: 0,
-      extraFixedFee: input.extraFixedFee ?? 0,
-      buyerFreeShipping: freteGratis,
-      dimensions: dimensionUsed,
-      sellerReputation: input.sellerReputation
-    });
+  const precosDaFaixa = market.listings.filter((l) => l.usedInBand).map((l) => l.price);
 
-  // Comprador paga por padrao (produto barato de sourcing). Nao zera o custo de
-  // envio do vendedor, so o deixa mais barato (ver lib/ml-pricing-scenarios).
-  const freteGratisPedido = input.buyerFreeShipping ?? false;
-  let scenario = await cotar(freteGratisPedido);
+  const avaliados = await Promise.all(
+    CENARIOS.map(async (cenario): Promise<[ChaveCenario, CenarioAvaliado]> => {
+      const scenario = await calculateMlPricingScenario({
+        categoryId: String(input.categoryId).trim(),
+        listingTypeId: cenario.listingTypeId,
+        initialPrice,
+        cost: input.cost!,
+        desiredMarginPercent: input.desiredMarginPercent,
+        taxPercent: input.taxPercent,
+        extraPercent: 0,
+        extraFixedFee: input.extraFixedFee ?? 0,
+        buyerFreeShipping: cenario.buyerFreeShipping,
+        dimensions: dimensionUsed,
+        sellerReputation: input.sellerReputation
+      });
 
-  // Acima do piso do ML o frete gratis e OBRIGATORIO, nao escolha - e cotar como
-  // "comprador paga" nesse caso nao devolve cotacao nenhuma. Refazer com frete
-  // gratis e a unica leitura correta do mesmo produto; devolver "cotacao
-  // indisponivel" so escondia que ele e caro demais pra essa modalidade.
-  let freteGratisObrigatorio = false;
-  if (!freteGratisPedido && scenario.quoteConfidence !== "official" && scenario.mandatoryFreeShipping) {
-    scenario = await cotar(true);
-    freteGratisObrigatorio = scenario.quoteConfidence === "official";
-  }
+      // Sem cotacao oficial nao ha veredito - nao existe fallback local de frete,
+      // e estimar aqui seria inventar o numero que decide a compra.
+      if (scenario.suggestedPrice == null || scenario.quoteConfidence !== "official") {
+        return [cenario.chave, { ...CENARIO_VAZIO, indisponivelPor: scenario.missingContext ?? null }];
+      }
 
-  // Sem cotacao oficial nao ha veredito - nao existe fallback local de frete, e
-  // estimar aqui seria inventar o numero que decide a compra. Fica pra revisao,
-  // com retentativa manual.
-  if (scenario.suggestedPrice == null || scenario.quoteConfidence !== "official") {
-    return blocked("cotacao_indisponivel", scenario.missingContext);
+      const v = priceVerdict({ targetPrice: scenario.suggestedPrice, competitorPrices: precosDaFaixa });
+      return [cenario.chave, {
+        precoAlvo: scenario.suggestedPrice,
+        veredito: v.tier,
+        motivos: v.reasons,
+        indisponivelPor: null
+      }];
+    })
+  );
+
+  const cenarios = Object.fromEntries(avaliados) as Record<ChaveCenario, CenarioAvaliado>;
+
+  // O topo do resultado e o cenario BASE. Quando o ML torna o frete gratis
+  // obrigatorio naquele preco, o base simplesmente nao existe - e cair no
+  // "Classico com frete gratis" e a unica leitura correta do mesmo produto.
+  const cenarioUsado: ChaveCenario | null =
+    cenarios.classico_comprador.precoAlvo != null ? "classico_comprador"
+    : cenarios.classico_gratis.precoAlvo != null ? "classico_gratis"
+    : null;
+
+  if (!cenarioUsado) {
+    return {
+      ...blocked("cotacao_indisponivel", cenarios.classico_comprador.indisponivelPor),
+      cenarios
+    };
   }
 
   const verdict = priceVerdict({
-    targetPrice: scenario.suggestedPrice,
-    competitorPrices: market.listings.filter((l) => l.usedInBand).map((l) => l.price)
+    targetPrice: cenarios[cenarioUsado].precoAlvo!,
+    competitorPrices: precosDaFaixa
   });
 
-  return { verdict, market, dimensionUsed, blockedBy: null, freteGratisObrigatorio };
+  return { verdict, market, dimensionUsed, blockedBy: null, cenarios, cenarioUsado };
 }
