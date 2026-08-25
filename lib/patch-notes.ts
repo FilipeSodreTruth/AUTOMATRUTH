@@ -12,6 +12,47 @@ export const PATCH_NOTES: PatchNote[] = [
     title: "Veredito da varredura fica salvo para o time todo",
     description: "O resultado de \"Meu preço cabe no mercado?\" agora é gravado na rodada, e não mais na aba de quem clicou: quem abrir a tela depois vê o mesmo veredito, com quem calculou e quando, sem refazer uma cotação por produto. A tabela vai se preenchendo produto a produto enquanto o cálculo roda, com numeração e contador, em vez de ficar em branco até o fim. Produto caro demais para o comprador pagar o frete passou a ser cotado com frete grátis automaticamente, em vez de ficar sem veredito. Operadores com acesso ao projeto passam a ver a varredura."
   },
+
+  {
+    date: "2026-08-24",
+    title: "Planilha com \"Tipo de Produto\" errado não importa mais",
+    description: "A importação agora recusa a planilha quando a coluna \"Tipo de Produto\" está em branco ou tem algo que não seja Produto Simples, Produto Principal ou Variação, e também quando um Produto Principal não tem nenhuma variação no arquivo — o erro diz exatamente quais linhas corrigir. Antes esses produtos entravam errados e ficavam sem poder receber código de barra."
+  },
+  {
+    date: "2026-08-24",
+    title: "Acentos não quebram mais ao subir CSV",
+    description: "CSV salvo pelo Excel vinha com os acentos corrompidos (\"Variação\" virava \"Varia??o\") em nome, marca e descrição do produto. Agora o arquivo é lido no formato certo automaticamente."
+  },
+  {
+    date: "2026-08-24",
+    title: "Relatório de produtos com calendário do mês",
+    description: "O Relatório de produtos abre com um calendário: cada quadrado é um dia mostrando as descrições geradas pela IA e as fotos aprovadas na revisão, e a etiqueta da semana à esquerda filtra a página inteira naquela semana. A tabela de projetos ganhou a coluna Dono e passou a mostrar o progresso do projeto no fim da semana escolhida — olhe a semana passada e a barra volta ao que era naquele momento. O trabalho de produtos excluídos voltou a contar, inclusive no ranking de quem fez, e a página abre em cerca de 1 segundo (era ~20)."
+  },
+  {
+    date: "2026-08-24",
+    title: "Tela de Uso virou um painel único de gasto",
+    description: "A tela Uso foi enxugada: saíram os quadros de tokens do robô local (que não custam nada) e sobraram quatro números no topo — gasto no período, imagens pagas, projetos com foto e custo por produto. Embaixo, o gasto por time, usuário ou projeto ao lado do gasto por dia, semana ou mês, tudo no horário de Brasília. Um indicador mostra se o robô pago está gerando agora ou parado."
+  },
+  {
+    date: "2026-08-23",
+    title: "App bem mais rápido e com aviso de carregando",
+    description: "A lista de produtos e a página de um produto ficaram de 3 a 5 vezes mais rápidas em projetos grandes (de ~9 s para ~2 s), e Precificação e Configurações também abriram mais rápido. Além disso, ao clicar num item do menu aparece um indicador de carregando naquele item — dá pra saber que o clique pegou."
+  },
+  {
+    date: "2026-08-23",
+    title: "Clique na foto para ampliar",
+    description: "Qualquer foto do app (anúncio, galeria, referência) agora amplia com um clique em cima dela, por cima da própria página, com X no canto e Esc pra fechar — sem trocar de aba. O botão \"Ver\" das fotos do anúncio saiu, e \"Baixar\" continua igual."
+  },
+  {
+    date: "2026-08-23",
+    title: "Editor de texto mais limpo e sem corte em notebook",
+    description: "No modal \"Ver/editar texto\": sobraram Aplicar ajuste, Aprovar texto (verde, salva e aprova) e Fechar (vermelho) — o \"Atualizar e salvar\" saiu. Os campos encolheram pra caber em tela de notebook sem rolar, e o aviso de \"descartar alterações\" só aparece quando você realmente mexeu no texto."
+  },
+  {
+    date: "2026-08-23",
+    title: "Usar foto do anúncio no cadastro",
+    description: "Na aba Anúncios, ao abrir as fotos de um candidato, cada foto agora tem o botão \"Usar no cadastro\": ela entra em \"Minhas fotos extras\" e vai pro anúncio final junto das 4 imagens da IA, sem precisar baixar e subir de novo."
+  },
   {
     date: "2026-08-20",
     title: "Colunas redimensionáveis na planilha de produtos",

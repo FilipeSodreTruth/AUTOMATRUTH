@@ -3,7 +3,14 @@ import { fromJsonString } from "@/lib/json";
 
 type AnyRecord = Record<string, any>;
 
-export function resolveCandidateMainLink(candidate: MercadoLivreCandidate) {
+// Aceita candidato ENXUTO: a lista de produtos nao carrega rawData (57,9% do
+// payload). Dos 49.367 candidatos do banco, ZERO dependem do rawData pro link -
+// todos tem permalink, mlItemId ou mlProductId proprio.
+export type CandidateLinkFields = Pick<MercadoLivreCandidate, "permalink" | "mlProductId" | "mlItemId" | "title" | "name"> & {
+  rawData?: string | null;
+};
+
+export function resolveCandidateMainLink(candidate: CandidateLinkFields) {
   const raw = fromJsonString<AnyRecord>(candidate.rawData, {});
   const permalink = firstNonEmpty(candidate.permalink, raw.permalink, raw.link, raw.url);
   if (permalink) return String(permalink);

@@ -23,7 +23,7 @@ import { uploadImage } from "../lib/supabase-storage";
 import { resolveAiReferenceUrls, orderReferencesForSlot } from "../lib/candidate-media";
 import { pendingWorkerSlots, pendingReferenceSlots } from "../lib/text-image-eligibility";
 import { modelForSlot, slotRole } from "../lib/image-roles";
-import { estimateImageUsd, usdToBrl } from "../lib/image-cost";
+import { estimateImageUsd, imageUsdFromTokens, usdToBrl } from "../lib/image-cost";
 import { generateOpenAiImage, ReferenceDownloadError } from "../lib/openai-image";
 import { generateArtDirection } from "../lib/image-art-direction";
 import { extractReferenceStyle } from "../lib/image-reference-style";
@@ -279,7 +279,7 @@ async function runCycle(): Promise<number> {
         }));
         // Conta o custo IMEDIATAMENTE apos a chamada paga, antes de qualquer
         // null-guard, para nao perder a contabilidade se o card for pulado.
-        const imgUsd = estimateImageUsd(slotModel, slotQuality, true);
+        const imgUsd = imageUsdFromTokens(slotModel, result.usage) ?? estimateImageUsd(slotModel, slotQuality, true);
         usd += imgUsd;
         // Ledger de cobranca: 1 linha por chamada paga (inclui regeneracoes).
         // recordPaidImage nunca lanca — falha de log nao pode causar retry pago.
@@ -476,7 +476,7 @@ async function runCycle(): Promise<number> {
             moderation,
             referenceUrl: referenceUrls,
           }));
-          const imgUsd = estimateImageUsd(slotModel, slotQuality, true);
+          const imgUsd = imageUsdFromTokens(slotModel, result.usage) ?? estimateImageUsd(slotModel, slotQuality, true);
           usd += imgUsd;
           await recordPaidImage({
             productReviewId: product.id,

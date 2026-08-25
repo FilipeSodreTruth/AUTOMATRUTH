@@ -2,16 +2,16 @@
 
 import { useRouter } from "next/navigation";
 
-// Dropdown para escolher QUALQUER usuario (nao so os do topo). Navega mantendo o
-// periodo atual. "Todos" limpa o filtro.
+// Dropdown para escolher QUALQUER usuario (nao so os do topo). Navega mantendo a
+// janela atual (mes/semana), que chega pronta em `baseQuery`. "Todos" limpa o filtro.
 export function UserFilter({
   users,
   selected,
-  period
+  baseQuery
 }: {
   users: Array<{ email: string; finalized: number }>;
   selected: string | null;
-  period: string;
+  baseQuery: string; // ex.: "mes=2026-08&semana=2026-08-17"
 }) {
   const router = useRouter();
   return (
@@ -21,7 +21,7 @@ export function UserFilter({
         value={selected ?? ""}
         onChange={(e) => {
           const u = e.target.value;
-          router.push(`/relatorios?period=${period}${u ? `&user=${encodeURIComponent(u)}` : ""}`);
+          router.push(`/relatorios?${baseQuery}${u ? `&user=${encodeURIComponent(u)}` : ""}`);
         }}
         className="h-9 rounded-md border px-2 text-sm"
         style={{ borderColor: "var(--line)", background: "var(--panel)", color: "var(--ink)" }}

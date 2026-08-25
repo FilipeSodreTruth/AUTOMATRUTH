@@ -149,7 +149,7 @@ export function SpreadsheetGrid({ rows, onChange, onSourceChange, projectId }: {
       return;
     }
     onSourceChange?.("csv");
-    file.text().then(ingestText);
+    lerTextoDoArquivo(file).then(ingestText);
   }
 
   // Colar um bloco (multi-celula) a partir de uma celula: expande para a direita
@@ -382,4 +382,18 @@ export function SpreadsheetGrid({ rows, onChange, onSourceChange, projectId }: {
       )}
     </div>
   );
+}
+
+// CSV exportado do Excel no Brasil sai em Windows-1252, e file.text() decodifica
+// SEMPRE como UTF-8: todo acento virava lixo na planilha inteira (nome, marca,
+// descricao e a coluna de tipo - "Variação" chegou como "Varia??o" em 190
+// produtos). Tenta UTF-8 no modo estrito e so cai pro 1252 quando os bytes nao
+// sao UTF-8 valido, pra nao estragar arquivo que ja vem certo.
+async function lerTextoDoArquivo(file: File) {
+  const bytes = await file.arrayBuffer();
+  try {
+    return new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+  } catch {
+    return new TextDecoder("windows-1252").decode(bytes);
+  }
 }

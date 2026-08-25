@@ -87,6 +87,33 @@ model CreditConsumption {
   @@index([clientAccountId, createdAt])
 }
 
+// Ledger APPEND-ONLY de exclusao de produto. ProductReview e hard-delete e o
+// cascade leva AiGeneration/ProductImage junto - sem isto, todo produto FINALIZADO
+// que alguem apaga some do relatorio como se nunca tivesse existido (foi o caso do
+// projeto Adelso Costa: 19 produtos vivos, 84 apagados). SEM FK, como
+// CreditConsumption/PaidImageLog: a contabilidade sobrevive ao projeto.
+// source: "delete" = gravado na hora da exclusao (confiavel);
+//         "estimado-paidimagelog" = backfill do historico, APROXIMADO.
+model DeletedProductLog {
+  id              String    @id @default(cuid())
+  source          String    @default("delete")
+  productReviewId String    @unique
+  productName     String?
+  sku             String?
+  projectId       String?
+  projectName     String?
+  wasFinalized    Boolean   @default(false)
+  finalizedAt     DateTime?
+  workStartedAt   DateTime?
+  importedAt      DateTime?
+  creditedEmail   String?
+  deletedByEmail  String?
+  deletedAt       DateTime  @default(now())
+
+  @@index([projectId, deletedAt])
+  @@index([deletedAt])
+}
+
 model Project {
   id            String        @id @default(cuid())
   name          String
@@ -377,6 +404,12 @@ model ProductImage {
   tokensInput     Int?
   tokensOutput    Int?
   error           String?
+  // Quem APROVOU a foto e quando. Espelha AiGeneration.approvedBy*: sem isto so
+  // dava pra saber QUANDO (pelo updatedAt, que qualquer alteracao movia), nunca
+  // quem. So preenche a partir do deploy desta feature - foto aprovada antes fica
+  // sem dono, e quem le cai no updatedAt.
+  approvedByEmail String?
+  approvedAt      DateTime?
   // Motivo escrito pelo revisor ao REJEITAR (vira mini-prompt de correcao na
   // proxima geracao desse slot). Limpo quando o robo sobe a versao corrigida.
   rejectionReason String?
@@ -532,6 +565,9 @@ model AiGeneration {
   productReview        ProductReview   @relation(fields: [productReviewId], references: [id], onDelete: Cascade)
   decision             ReviewDecision? @relation(fields: [decisionId], references: [id], onDelete: SetNull)
   exports              ExportStatus[]
+
+  @@index([productReviewId, createdAt])
+  @@index([status])
 }
 
 model ExportStatus {

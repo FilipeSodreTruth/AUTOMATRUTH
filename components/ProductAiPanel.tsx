@@ -49,13 +49,12 @@ export function ProductAiPanel({
   const [instruction, setInstruction] = useState("");
   const [adjustScope, setAdjustScope] = useState<"all" | "title" | "description">("all");
   const [status, setStatus] = useState(initialStatus);
-  const [saving, setSaving] = useState(false);
   const [adjusting, setAdjusting] = useState(false);
   const [message, setMessage] = useState<{ type: "success" | "error"; text: string } | null>(null);
   // Baseline do texto salvo: fechar com edicao nao salva pede confirmacao.
   const [baseline, setBaseline] = useState({ t: initialTitleSeo, d: htmlToPlainText(initialDescriptionHtml) });
   const [discardOpen, setDiscardOpen] = useState(false);
-  const dirty = titleSeo !== baseline.t || descriptionText !== baseline.d || instruction.trim() !== "";
+  const dirty = titleSeo !== baseline.t || descriptionText !== baseline.d;
   const requestClose = useCallback(() => {
     if (dirty) setDiscardOpen(true);
     else setModalOpen(false);
@@ -78,6 +77,9 @@ export function ProductAiPanel({
       setTitleSeo(data.titleSeo ?? "");
       setDescriptionText(htmlToPlainText(data.descriptionHtml ?? ""));
       setStatus("ai_generated");
+      // O texto gerado JA esta salvo no servidor: sem isto, fechar depois de
+      // gerar pedia "descartar alteracoes" e o descarte voltava ao texto antigo.
+      setBaseline({ t: data.titleSeo ?? "", d: htmlToPlainText(data.descriptionHtml ?? "") });
       setMessage({ type: "success", text: "Texto gerado. Revise abaixo." });
       setModalOpen(true);
       router.refresh();
@@ -86,25 +88,6 @@ export function ProductAiPanel({
     } finally {
       setGenerating(false);
     }
-  }
-
-  async function saveManual() {
-    setSaving(true);
-    setMessage({ type: "success", text: "Salvando texto..." });
-    const response = await fetch(`/api/products/${productId}/ai-manual`, {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ titleSeo, descriptionHtml: plainTextToHtml(descriptionText) })
-    });
-    setSaving(false);
-    if (!response.ok) {
-      setMessage({ type: "error", text: "Falha ao salvar texto." });
-      return;
-    }
-    setStatus("ai_generated");
-    setMessage({ type: "success", text: "Texto salvo." });
-    setBaseline({ t: titleSeo, d: descriptionText });
-    router.refresh();
   }
 
   async function applyAdjustment() {
@@ -126,9 +109,13 @@ export function ProductAiPanel({
       setMessage({ type: "error", text: data.error || "Falha ao aplicar ajuste com IA." });
       return;
     }
-    setTitleSeo(data.titleSeo ?? titleSeo);
-    setDescriptionText(htmlToPlainText(data.descriptionHtml ?? plainTextToHtml(descriptionText)));
+    const nextTitle = data.titleSeo ?? titleSeo;
+    const nextDescription = htmlToPlainText(data.descriptionHtml ?? plainTextToHtml(descriptionText));
+    setTitleSeo(nextTitle);
+    setDescriptionText(nextDescription);
     setStatus("ai_generated");
+    // Ajuste tambem ja esta salvo no servidor - baseline acompanha (ver generate()).
+    setBaseline({ t: nextTitle, d: nextDescription });
     setMessage({ type: "success", text: "Ajuste aplicado." });
     router.refresh();
   }
@@ -231,15 +218,15 @@ export function ProductAiPanel({
                     {titleSeo.length}/60 caracteres{titleSeo.length > 60 ? " · acima do limite do Mercado Livre" : titleSeo.length >= 50 && titleSeo.length <= 60 ? " · ideal" : ""}
                   </span>
                 </div>
-                <Textarea value={titleSeo} onChange={(event) => setTitleSeo(event.target.value)} className="mb-4 min-h-[80px] w-full text-base" />
+                <Textarea value={titleSeo} onChange={(event) => setTitleSeo(event.target.value)} className="mb-4 min-h-[64px] w-full text-base" />
                 <p className="mb-2 text-xs font-semibold uppercase" style={{ color: "var(--muted)" }}>Descrição em texto normal</p>
-                <Textarea value={descriptionText} onChange={(event) => setDescriptionText(event.target.value)} className="min-h-[320px] w-full flex-1 text-sm" />
+                <Textarea value={descriptionText} onChange={(event) => setDescriptionText(event.target.value)} className="min-h-[160px] w-full flex-1 text-sm" />
                 <p className="mb-2 mt-4 text-xs font-semibold uppercase" style={{ color: "var(--muted)" }}>Instrução para ajuste com IA</p>
                 <Textarea
                   value={instruction}
                   onChange={(event) => setInstruction(event.target.value)}
                   placeholder="Ex.: encurtar título, deixar mais comercial, remover informação sem confirmação..."
-                  className="min-h-[80px] w-full text-sm"
+                  className="min-h-[64px] w-full text-sm"
                 />
                 <div className="mt-2 flex flex-wrap items-center gap-2">
                   <span className="text-xs font-semibold" style={{ color: "var(--muted)" }}>Aplicar ajuste em:</span>
@@ -264,19 +251,16 @@ export function ProductAiPanel({
                   ))}
                 </div>
                 <div className="mt-3 flex flex-wrap gap-2">
-                  <Button onClick={saveManual} disabled={saving}>
-                    {saving ? "Salvando..." : "Atualizar e salvar"}
-                  </Button>
-                  <Button onClick={applyAdjustment} disabled={adjusting}>
+                  <Button variant="secondary" onClick={applyAdjustment} disabled={adjusting}>
                     {adjusting ? <Loader2 size={16} className="animate-spin" /> : <Wand2 size={16} />}
                     {adjusting ? "Ajustando..." : "Aplicar ajuste"}
                   </Button>
                   {hasText && (
-                    <Button variant="secondary" onClick={approve} data-hotkey="aprovar" title="Atalho: tecla A">
+                    <Button onClick={approve} data-hotkey="aprovar" title="Salva o texto atual e aprova (atalho: tecla A)" style={{ background: "var(--ok)", boxShadow: "none" }}>
                       <Check size={16} /> Aprovar texto
                     </Button>
                   )}
-                  <Button variant="secondary" onClick={requestClose}>Fechar</Button>
+                  <Button variant="danger" onClick={requestClose}>Fechar</Button>
                 </div>
                 {message && (
                   <p className="mt-3 text-sm font-medium" style={{ color: message.type === "error" ? "var(--danger)" : "var(--ok)" }}>{message.text}</p>

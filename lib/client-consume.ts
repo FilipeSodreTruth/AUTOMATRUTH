@@ -5,7 +5,7 @@
 // Consumo e DEFINITIVO: desaprovar depois nao devolve credito (fecharia a
 // brecha aprova -> exporta -> desaprova).
 import { prisma } from "@/lib/prisma";
-import { finalizeProduct, ReportProduct } from "@/lib/product-report";
+import { finalizeProduct, hasCopyContent, ReportProduct } from "@/lib/product-report";
 
 export async function maybeConsumeCredit(
   productReviewId: string,
@@ -38,7 +38,11 @@ export async function maybeConsumeCredit(
     createdAt: product.createdAt,
     updatedAt: product.updatedAt,
     ownImages: product.ownImages,
-    aiGenerations: product.aiGenerations,
+    // 1 produto so: aqui o custo de trazer o texto e irrelevante (no relatorio nao e).
+    aiGenerations: product.aiGenerations.map((g) => ({
+      ...g,
+      hasContent: hasCopyContent(g.titleSeo, g.descriptionHtml),
+    })),
     images: product.images,
   };
   if (!finalizeProduct(report)) return { consumed: false };

@@ -41,155 +41,254 @@ dados" nao tem conserto tecnico: o filtro de comparabilidade corta kit e plus
 size, e nesses termos o mercado do ML e vendido em kit (o pior caso tinha 60
 anuncios e sobrou 1 comparavel).
 
-## Sessao 2026-08-21 (varredura de mercado + veredito de competitividade)
 
-Planilha de **nome + custo** -> anuncios do Mercado Livre -> "com a margem que eu
-quero, meu preco cabe no mercado?". PR #12, mesclado.
+## Sessao 2026-08-24 (relationType confiavel na importacao)
 
-### Como o Mercado Livre bloqueia (o que definiu TODO o desenho)
+Spec: `docs/superpowers/specs/2026-08-24-relationtype-confiavel-na-importacao-design.md`.
 
-Cada linha custou um teste que falhou primeiro. Sem isto, qualquer refactor
-futuro repete a tarde inteira:
+### Sintoma
 
-| Tentativa | Resultado |
-|---|---|
-| `/sites/MLB/search` com token valido | **403** - bloqueio POR APLICACAO, nao por conta |
-| Pagina publica, do servidor | **403 do PolicyAgent** (IP de datacenter) |
-| `curl` com User-Agent + Accept + Sec-Fetch-* de navegacao | **302 -> /gz/account-verification** |
-| `fetch` de extensao, com sessao | **302 -> /gz/account-verification** |
-| Navegador headless (Playwright) | **403**; o proprio UA diz "HeadlessChrome" |
-| Headless + UA mascarado | 200, mas 38 KB de pagina de desafio, sem conteudo |
-| **Navegador com janela** | **200, 1,88 MB, 60 anuncios** |
+Botao "Atribuir codigo" sumido no projeto MOC DISTRIBUIDORA. Nao era bug de
+tela: 105 dos 106 "pais" do projeto nao tinham variacao nenhuma, e a regra
+exclui pai de proposito (pai de verdade nao e vendido direto, quem carrega GTIN
+e a variacao).
 
-Ou seja: **so navegacao real de navegador com janela visivel passa**. Nao existe
-modo oculto que funcione - por isso o robô nao tem flag pra isso.
+### Correcao pontual (dados)
 
-Depois de ~15 buscas anonimas o ML passa a exigir conta (`loginType=negative_traffic`).
-Por isso `--login` + perfil persistente existem como saida.
+`scripts/fix-pais-sem-variacao.ts` (novo, simulacao por padrao, so grava com
+`--aplicar`, salva lista de rollback antes de escrever). Rebaixou para "simple"
+os pais sem nenhuma variacao: MOC 105, Kosmetique 93, Mercado do colono 38,
+Armarinho Paula2 12, projeto teste foto 1 = **249 produtos**.
 
-### As duas variantes da mesma URL
+**Nunca toca em produto com `blingProductId`**: o import do Bling so marca
+"parent" quando o Bling devolveu variacoes, entao pai sem filha vindo dali e
+pai de verdade no ERP do cliente (importacao bateu no limite ou variacao sem
+SKU). 57 do Kosmetique ficaram de fora por isso - investigacao pendente.
 
-A MESMA busca, com minutos de diferenca:
-- **perfil novo**: `<script __NORDIC_RENDERING_CTX__>` de **1,35 MB** com o payload
-  `printed_result` - telemetria do proprio ML, um registro por anuncio, com
-  `sold_quantity`, `first_shipping_logistic_type`, `price`, `price_base`,
-  `discount_pct`, `type` (PAD = patrocinado), `has_free_shipping`, `position`.
-- **perfil usado a exaustao**: o mesmo script com **3 KB**, sem payload nenhum.
+### Causa raiz (4 frentes)
 
-Por isso **cada rodada abre um perfil de navegador novo** (e o apaga no fim) e o
-**DOM e a BASE** da captura, com a telemetria só enriquecendo quando aparece.
-Apostar na telemetria fez TODA captura falhar no primeiro teste real.
+`relationType` tinha 24 valores distintos no banco, 21 invalidos, 1.764
+produtos: "desconhecido" 1.521, "Variacao" com acento quebrado 190, e categoria
+("MOTOR", "FREIO", "RODA") 53.
 
-Um perfil limpo entregou a variante completa em 8 buscas seguidas.
+1. `curation-engine` lia `row.RelationType ?? row.TipoProduto ?? ...` -
+   TipoProduto fora do template e CATEGORIA. Fallback removido.
+2. Valor desconhecido era gravado como veio (`|| "desconhecido"`).
+3. `lib/ml-import.ts` copiava a celula crua, sem normalizar - porta de entrada
+   do acento quebrado.
+4. "parent" aceito sem conferir se existe filha.
 
-### A grade de fornecedor envenenava a busca
+`lib/relation-type.ts` (novo) e fonte unica, substituindo DUAS copias
+divergentes de `normalizeRelationType` (curation-engine e SpreadsheetImportForm).
+Devolve null para invalido, **inclusive celula vazia** - sem default silencioso.
 
-O caso que mais enganou. "VESTIDO ALCA VISCOLYCRA COM BABADO 10-12-14" e um
-vestido ADULTO, mas a busca voltava cheia de vestido de menina - e os anuncios
-NAO estavam errados, eram vestidos de menina de verdade. O "10-12-14" e a grade
-da planilha, e o ML le como tamanho infantil.
+`app/api/curation/products/bulk/route.ts` recusa a planilha INTEIRA (400, em
+pt-BR, citando os numeros de linha) quando ha tipo invalido/em branco ou
+"Produto Principal" sem nenhuma variacao no arquivo. E o unico ponto que ve
+todas as linhas de uma vez.
 
-```
-com "10-12-14"  ->  48 organicos, 43 INFANTIS (90%), mediana R$66,76
-sem a grade     ->  47 organicos,  0 infantis (0%), mediana R$77,90
-```
+**Armadilha registrada**: valor invalido NAO pode virar NULL. No Postgres,
+`relationType: { not: "variation" }` exclui NULL, e e assim que o
+`getProductQueue` filtra - o produto sumiria da lista. Nos caminhos sem
+validacao (n8n) o invalido cai em "simple".
 
-`termoDeBusca` (espelhado em `scripts/ml-search-parse.mjs` e
-`lib/opportunities/scan-termo.ts`) remove SEQUENCIAS de tamanho antes de buscar.
-So sequencias: numero solto fica, senao quebraria "Kit 3", "UV 50+" e "M170".
+### Bug encontrado no caminho: CSV latin-1 lido como UTF-8
 
-### O que NAO da pra saber pela pagina
+`SpreadsheetGrid.tsx` usava `file.text()`, que decodifica SEMPRE como UTF-8.
+CSV do Excel no Brasil vem em Windows-1252 -> todo acento da planilha vira lixo
+(nome, marca, descricao, nao so a coluna de tipo). Os 190 "Varia??o" do banco
+sao bug NOSSO, nao erro do cliente. Corrigido junto porque era pre-requisito:
+com a validacao estrita ligada e a leitura errada, planilha correta passaria a
+ser recusada por culpa do app. Agora tenta UTF-8 estrito e so cai pro 1252
+quando os bytes nao sao UTF-8 validos.
 
-- **Classico x Premium por concorrente**: `listing_type_id` tem ZERO ocorrencias
-  na pagina de busca e nao ha `gold_special`/`gold_pro` no HTML. So vem da API,
-  que responde 403. A tela DIZ isso - ausencia sem explicacao parece bug.
-- **Flex x Correios x Agencia** aparece so quando a variante rica e servida
-  (`first_shipping_logistic_type`); a pagina em si so diz se chega rapido.
-- **Venda exata**: o ML publica FAIXA ("+500"). Somar da um MINIMO, nunca o total
-  - por isso o rotulo na tela diz "minimo".
+**Decisao do dono**: nao migrar projeto antigo. A entrega fecha a porta pra
+frente; os 1.764 produtos com valor invalido ficam como estao.
 
-### Comparabilidade: o risco maior nao e falhar, e acertar errado
+### Verificacao
 
-A primeira rodada real comparou "BABY LOOK VISCOLYCRA" (peca avulsa) com "Kit 6
-Blusa Baby Look" a R$77,30 - que sao R$12,88 por peca. `scan-comparability.ts`
-descarta kit x unidade, outra familia de peca, outro publico, outra grade e outro
-tecido, reusando o vocabulario de `comparables.ts` (o classificador do estudo de
-30 nao serve direto: exige perfil confirmado por humano).
+`tests/relation-type.test.ts` (9 testes, valores reais do banco). Suite completa:
+2.185 testes em 209 arquivos. `tsc --noEmit` limpo. Rota exercitada ponta a ponta
+com 4 planilhas invalidas, todas recusadas com a linha citada - so o caminho de
+recusa foi contra o banco real, que nao escreve nada.
 
-**Regra de ouro: so exclui em CONFLITO EXPLICITO.** Sinal ausente nunca exclui -
-sem perfil confirmado, rigor esvaziaria a amostra. A UNICA excecao anotada e plus
-size: ele e sempre declarado no titulo (e argumento de venda), entao silencio no
-produto significa regular.
 
-Armadilhas que passaram batido e viraram teste:
-- `Kit2` COLADO virava um token so ("kit2") e escapava do set KIT; `Kit 2` com
-  espaco era pego.
-- `jardineira`/`salopete` nao existiam no vocabulario - por isso uma jardineira
-  entrou numa busca de vestido sem ser barrada.
 
-### Frete de produto que ainda nao existe
+## Sessao 2026-08-24 (custo real de imagem, relatorio por semana de calendario)
 
-A cotacao oficial exige dimensao e nao tem fallback; a planilha so tem nome e
-custo. `CategoryPackageDimension` (migration nova) guarda peso/dimensao POR
-CATEGORIA, estimada pela IA a partir do NOME da categoria e reusada nas rodadas
-seguintes. Limites de sanidade descartam estimativa absurda - descartada significa
-produto SEM VEREDITO, nunca veredito sobre frete inventado. `source` distingue
-"ia" de "manual" e a tela mostra a diferenca.
+### Custo de imagem paga: tarifa por TOKEN, medida contra o painel da OpenAI
 
-> A migration **ja foi aplicada no banco de producao** nesta sessao (o `.env`
-> local aponta pra la). So `migrate deploy`; contagens conferidas depois - 21
-> usuarios, 80 projetos, 9.654 ProductReview, 47.277 candidatos, intactos.
+`lib/image-cost.ts` gravava um valor fixo por imagem (US$ 0,065 chutados em
+jun/2026). Agora `imageUsdFromTokens` calcula pelos tokens que a API devolve, com
+tarifa medida em dois dias FECHADOS do painel (19/08 e 23/08): output US$ 26,66/M,
+input US$ 5,16/M, erro de 1,1% e -1,6% nos dois dias.
 
-### Decisoes de produto
+**Armadilha achada no caminho** (esta no comentario do arquivo): o "total" do
+cabecalho do painel da OpenAI NAO fecha com a soma das barras diarias - da 25% a
+menos. Calibrar por ele produz tarifa fantasma; eu conclui errado tres vezes antes
+de perceber. So tooltip de dia FECHADO serve, e dia em andamento aparece atrasado
+em relacao ao nosso ledger.
 
-- **Mediana, nao media**: o mercado real tinha um anuncio a R$170 no meio de
-  R$30-90.
-- **Patrocinado fora da faixa**: esta no topo porque pagou, nao porque vende.
-- **Zero anuncio e falha de leitura, NUNCA mercado vazio**: o ML nao tem tela de
-  "nenhum resultado" - busca sem sentido devolve dezenas de sugestoes. Produto sem
-  concorrente pareceria "muito competitivo", o modo de falha mais perigoso daqui.
-- **Bloqueio do ML para a RODADA inteira**, nao so o produto: depois que ele pede
-  login, toda busca seguinte cai igual - insistir queimaria os outros 99 e ainda
-  reforcaria o sinal de trafego automatizado na conta do operador.
-- **Simulacao por produto**: frete e tipo de anuncio sao decisao POR ITEM. Os
-  quatro cenarios aparecem lado a lado, nao num botao que alterna - a pergunta so
-  se responde comparando.
+Resultado da investigacao: nao houve mudanca de preco nem chave vazando. O custo
+por foto e estavel e a estimativa antiga estava 1,5% baixa - o gasto subiu por
+VOLUME (3.566 fotos em 15 dias). Por isso `scripts/recalc-paid-image-cost.ts`
+existe mas **nao foi rodado**: mexeria 1,5%, dentro da margem da propria calibracao.
 
-### Armadilhas de implementacao que custaram caro
+### Tela de Uso: fora o Codex, dentro o dinheiro
 
-- **Pacote da extensao com lista fixa de arquivos**: a varredura foi empacotada
-  sem os `scan*.js` e o `importScripts` derrubou o service worker INTEIRO, levando
-  junto o fluxo de oportunidades que funcionava. Virou teste que le o manifest e
-  exige que todo `.js` referenciado esteja na lista. (A extensao depois saiu desta
-  feature, mas o teste ficou.)
-- **`sessionStorage` sem versao de formato**: campo novo na resposta chegava
-  `undefined` pra quem tinha cache antigo e a tela mostrava "—" como se o dado nao
-  existisse. A chave passou a carregar a versao.
-- **`prisma format` reformatou 919 linhas** do schema e quebrou dois testes que
-  conferem texto exato. Revertido - o schema so ganha o model novo.
-- **`npm run build` com o `next dev` no ar** corrompe o `.next` e derruba o dev
-  com "Cannot find module './4996.js'". Aconteceu duas vezes; a saida e matar o
-  dev, apagar `.next` e subir de novo.
+Sairam os 3 tiles de tokens do Codex, o "por projeto (tokens)" e o "por produto
+(top 30)": Codex e assinatura, custo R$0 por imagem, e medir token de algo gratuito
+nao gera decisao. Ficaram 4 numeros (gasto, imagens, projetos com foto, custo por
+PRODUTO entregue), o gasto por time/usuario/projeto e a serie por dia/semana/mes.
+Agrupamento no fuso de Brasilia - a Usage da OpenAI e UTC, e lote que roda depois
+das 21h cai no dia seguinte la.
 
-### Como rodar
+### Produto apagado parou de sumir do relatorio (`DeletedProductLog`)
 
-```bash
-npm run market-scan -- --login                      # uma vez por maquina
-npm run market-scan -- --base-url ... --token ... --batch ...
-```
+`ProductReview` e hard-delete e o cascade leva `AiGeneration`/`ProductImage` junto:
+todo produto finalizado que alguem apagava sumia do relatorio como se nunca tivesse
+existido (Adelso Costa: 19 vivos, 84 apagados). Ledger append-only sem FK, no padrao
+de `CreditConsumption`/`PaidImageLog`, gravado ANTES do delete nas TRES rotas que
+apagam produto (`curation/products/delete`, `curation/products/reset`,
+`DELETE /projects/[id]?permanent=1`) por um helper unico.
 
-O comando completo, com token, sai da tela `/oportunidades`. Token e o MESMO do
-robô de imagens (`/api/images/robot-token`). Detalhes em `ROBO-IMAGENS.md`.
+`scripts/backfill-deleted-product-log.ts` reconstruiu 294 linhas do historico pelo
+`PaidImageLog` (unica pista que sobrou), marcadas com `source` "estimado-paidimagelog"
+- aproximacao que superestima e so cobre de 08/07 pra frente. Ja aplicado em
+producao junto com as 3 migrations.
 
-`playwright-core` (nao `playwright`) + `channel: "chrome"`: dirige o Chrome que o
-operador ja tem, sem baixar Chromium. Os Dockerfiles rodam `npm ci` SEM
-`--omit=dev`, entao o pacote cru inflaria ~150 MB CADA imagem por nada.
+### Relatorio de produtos: 20s -> ~1s, e semana de CALENDARIO
 
-### Em aberto
+Duas causas de lentidao, as duas medidas:
 
-**Quantos produtos um perfil limpo aguenta.** Confirmado: 8 buscas seguidas sem
-bloqueio. 100 e outra escala e ainda nao foi testado. Se o ML pedir login no meio,
-a rodada para, o que faltou volta pra fila, e da pra retomar com `--login`.
+1. `descriptionHtml` vinha junto dos 7 mil produtos para um teste de "esta vazio?"
+   - 7,4 MB por carga, 65% do tempo. O TRIM foi pro Postgres e volta so como lista
+   de ids. `hasCopyContent` (`lib/product-report.ts`) guarda a regra unica; o gemeo
+   em SQL esta em `lib/report-snapshot-db.ts`.
+2. `AiGeneration` nao tinha indice NENHUM, nem na FK.
+
+Depois disso a navegacao entre semanas ainda refazia a leitura inteira a cada
+clique. `lib/report-snapshot-db.ts` monta um snapshot COMPACTO com cache de 60s e
+`lib/report-snapshot.ts` recorta em memoria: **1,3-2,1s -> 0,2-0,4s**.
+
+**Armadilha, mordeu duas vezes**: o snapshot e serializado a cada request, entao
+cuid repetido dentro dele custa caro - 25 mil cuids de produto/projeto levaram a
+navegacao de 0,3s para 1,5s nas duas vezes. Por isso `Marca` guarda INDICE numerico
+e timestamp em ms, nunca chave nem Date. Esta escrito no tipo.
+
+`lib/semana.ts` centraliza "semana de segunda a domingo em BRT" (o
+`paid-image-report` usa a mesma). "Ultimos 7 dias" nao responde "quanto foi feito na
+semana 1 de agosto"; agora a semana tem borda fixa e o calendario do mes mostra,
+por dia, descricoes GERADAS e fotos APROVADAS - antes o produto so aparecia no dia
+em que fechava, e um domingo inteiro gerando 130 descricoes e 398 fotos parecia
+vazio.
+
+A barra de progresso do projeto e o acumulado ATE O FIM da janela escolhida, nao o
+de hoje: olhar a semana passada mostra onde o projeto estava naquele momento.
+
+### `ProductImage.approvedByEmail`/`approvedAt`
+
+Espelha `AiGeneration.approvedBy*`. Sem isso so dava pra saber QUANDO a foto foi
+aprovada (pelo `updatedAt`, que qualquer alteracao movia), nunca quem. Vale so a
+partir daqui; as 19,5 mil fotos ja aprovadas ficam sem dono e a leitura cai no
+`updatedAt`.
+
+### `suppressHydrationWarning` no `<body>`
+
+Extensao de navegador (ColorZilla, Grammarly) injeta atributo no `<body>` antes do
+React hidratar e isso virava erro de hydration em TODA pagina. O `<html>` ja tinha.
+
+### Painel de codigo de barra: 5 projetos + "ver mais"
+
+`BarcodePoolPanel` listava todos os projetos de uma vez.
+
+### Verificacao
+
+`npx tsc --noEmit` limpo. 79 testes nos arquivos tocados (`image-cost`,
+`paid-image-report`, `product-report`, `report-snapshot`, `semana`). Paginas
+renderizadas no navegador com sessao real (`/relatorios`, `/usage`, `/settings`,
+`/codigo-barras`), todas 200, log do servidor sem erro.
+
+
+## Sessao 2026-08-23 (performance de navegacao + fotos do anuncio no cadastro)
+
+### Performance: /products e /products/[id] de ~9s para ~2s
+
+Spec: `docs/superpowers/specs/2026-08-23-performance-navegacao-produtos-design.md`
+(numeros completos, medicoes antes/depois e o que ficou fora).
+
+Causa raiz: `productInclude` (`lib/product-queue.ts`) usava `include`, trazendo a
+linha INTEIRA do candidato e do produto. Medido no projeto Comel (998 produtos):
+`rawData` 57,9% + `attributes` 28,5% + `pictures` 6,9% do payload do candidato, e
+`rawSpreadsheetData` 68,6% dos escalares do produto - nada disso lido por tela de
+lista. `getProductQueue`: **21s / 11,38MB -> 1,6s / 1,47MB**.
+
+Pior ofensor isolado: `app/products/[id]/page.tsx` chamava `getProductQueue` do
+projeto inteiro pra ler `{ id, status }` de cada linha (prev/next). Virou
+`getQueueOrder` - **21s / 11,38MB -> 220ms / 59KB**. A regra de ordem
+(pais + variacoes de pai que nao clona) ficou em helpers compartilhados
+(`nonCloningParentSkus`/`interleaveVariations`) pra lista e prev/next nunca
+divergirem.
+
+Tres telas ganharam `Promise.all` em consultas independentes que rodavam em
+serie: `/products`, `/settings`, `/precificacao`.
+
+Cronometragem ponta a ponta (dev server, admin, projeto Comel, media de 3
+rodadas com rota ja compilada): `/products` 8.211ms -> ~2.300ms;
+`/products/[id]` 9.207ms -> ~2.000ms; `/precificacao` 2.469ms -> ~1.520ms;
+`/settings` 1.771ms -> 1.140ms. As outras 16 telas ja respondiam <1,5s.
+
+**Armadilha que o `tsc` pegou**: `TextEditModal` le `pictures`/`imageUrl` do
+candidato (botao "criar foto no GPT"). Estreitar o `select` sem esses campos
+compila em runtime e quebra so na hora do clique - o typecheck e a rede de
+seguranca desse tipo de mudanca, rodar `npx tsc --noEmit` nao e opcional aqui.
+
+`resolveCandidateMainLink` (`lib/ml-links.ts`) passou a aceitar candidato sem
+`rawData`. Conferido antes: dos 49.367 candidatos do banco, **zero** dependem do
+`rawData` pro link.
+
+### Feedback de navegacao: `useLinkStatus`, nao `loading.tsx`
+
+O app tem 27 paginas e zero `loading.tsx`, entao o Next segurava a navegacao no
+servidor sem nada na tela. O plano original (`app/loading.tsx`) foi **descartado
+na implementacao**: o `AppShell` e renderizado DENTRO de cada pagina, nao num
+`layout.tsx`, entao o loading da raiz apagaria a sidebar a cada navegacao. Em vez
+disso, `<NavPending />` em `components/AppShell.tsx` usa `useLinkStatus` dentro
+de cada `<Link>` do menu (sidebar + topbar mobile).
+
+### Fotos do anuncio direto pro cadastro
+
+Botao "Usar no cadastro" em cada foto do candidato
+(`components/MercadoLivreCandidateCard.tsx`): baixa pela rota que ja existia
+(`/api/candidates/[id]/images/[index]`, evita CORS do CDN do ML) e reposta como
+multipart em `/api/products/[id]/extra-images`. A foto vira `ProductImage` slot
+`extra-N` aprovado - mesmo caminho de "Minhas fotos extras", entao entra no
+export junto das 4 da IA. Nenhuma rota nova.
+
+### Lightbox global
+
+`components/ImageLightbox.tsx`, montado uma vez no `AppShell`: clicar em foto (ou
+em link de imagem) amplia na propria pagina, com X e Esc. Guardas: imagem dentro
+de `button`/`label`/`[role=button]` nao amplia, link com `download` e
+Ctrl/Cmd+clique seguem como estavam. O botao "Ver" das fotos do candidato saiu.
+
+### Modal de texto do produto (`ProductAiPanel`)
+
+Bug: `generate()` e `applyAdjustment()` trocavam o texto sem atualizar o
+`baseline`, mesmo com o servidor ja tendo salvo. Fechar sem editar acusava
+alteracao nao salva, e "Descartar" voltava pro texto ANTERIOR (vazio) - o
+usuario perdia a descricao inteira. Baseline passou a acompanhar as duas
+funcoes; a instrucao de ajuste digitada nao conta mais como alteracao de texto.
+Botoes: "Atualizar e salvar" removido (Aprovar ja salva), "Aplicar ajuste" sem
+cor, "Aprovar texto" verde, "Fechar" vermelho - **na posicao original**, dentro
+da coluna do meio (mover pro rodape foi tentado e o dono mandou desfazer).
+
+### Verificacao
+
+`npm test`: 2.176 testes em 208 arquivos, todos passando. `npx tsc --noEmit`
+limpo. Smoke das telas tocadas conferindo nome de produto real no HTML
+renderizado (nao so status 200).
+
 
 
 ## Sessao 2026-08-21 (robo do Mac: repo privado matou instalacao E auto-atualizacao)

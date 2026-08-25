@@ -1,7 +1,8 @@
 "use client";
 
 import { useState } from "react";
-import { Download, ExternalLink, ImageOff, Images, Link as LinkIcon, ListChecks } from "lucide-react";
+import { useRouter } from "next/navigation";
+import { Check, Download, ExternalLink, ImageOff, ImagePlus, Images, Link as LinkIcon, ListChecks, Loader2 } from "lucide-react";
 import { MercadoLivreCandidate } from "@prisma/client";
 import { scorePercent } from "@/components/Badges";
 import { Chip, Panel, Score } from "@/components/hud";
@@ -14,10 +15,13 @@ import { buildItemUrl, buildProductUrl, resolveCandidateMainLink } from "@/lib/m
 import { confidenceLabel, money } from "@/lib/utils";
 
 export function MercadoLivreCandidateCard({ productId, candidate, linked = false, productGtin = null, linkIds = [] }: { productId: string; candidate: MercadoLivreCandidate; linked?: boolean; productGtin?: string | null; linkIds?: string[] }) {
+  const router = useRouter();
   const [imageBroken, setImageBroken] = useState(false);
   const [attrsOpen, setAttrsOpen] = useState(false);
   const [photosOpen, setPhotosOpen] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [addingPhoto, setAddingPhoto] = useState<number | null>(null);
+  const [addedPhotos, setAddedPhotos] = useState<number[]>([]);
   const [message, setMessage] = useState<string | null>(null);
   const parsedAttrs = fromJsonString<any[]>(candidate.attributes, []);
   const attrs = Array.isArray(parsedAttrs) ? parsedAttrs.slice(0, attrsOpen ? 20 : 5) : [];
@@ -66,6 +70,31 @@ export function MercadoLivreCandidateCard({ productId, candidate, linked = false
     } catch (error) {
       setMessage(error instanceof Error ? error.message : "Falha ao salvar decisão.");
       setSaving(false);
+    }
+  }
+
+  // Manda a foto do anuncio para a galeria FINAL do cadastro (slot "extra-N",
+  // aprovada, entra no export junto das 4 da IA) - nao e foto de referencia.
+  // Passa pela rota de download do candidato porque o CDN do ML nao libera CORS.
+  async function addPhotoToProduct(index: number) {
+    setAddingPhoto(index);
+    setMessage(null);
+    try {
+      const downloaded = await fetch(`/api/candidates/${candidate.id}/images/${index}`);
+      if (!downloaded.ok) throw new Error("Nao foi possivel baixar a foto do anuncio.");
+      const blob = await downloaded.blob();
+      const form = new FormData();
+      form.append("files", new File([blob], `ml-${candidate.id}-${index}.jpg`, { type: blob.type || "image/jpeg" }));
+      const saved = await fetch(`/api/products/${productId}/extra-images`, { method: "POST", body: form });
+      const result = await saved.json().catch(() => ({}));
+      if (!saved.ok || !result.ok) throw new Error(result.error || "Falha ao adicionar a foto ao cadastro.");
+      setAddedPhotos((prev) => [...prev, index]);
+      setMessage("Foto adicionada ao cadastro (aparece em \"Minhas fotos extras\", na aba de imagens).");
+      router.refresh();
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : "Falha ao adicionar a foto ao cadastro.");
+    } finally {
+      setAddingPhoto(null);
     }
   }
 
@@ -184,19 +213,11 @@ export function MercadoLivreCandidateCard({ productId, candidate, linked = false
           {photos.map((photo, index) => (
             <div key={`${photo}-${index}`} className="rounded-card border p-2" style={{ borderColor: "var(--line)", background: "var(--panel)" }}>
               <div className="flex aspect-square items-center justify-center rounded" style={{ background: "color-mix(in srgb, var(--line) 40%, transparent)" }}>
+                {/* Clicar na foto amplia na propria pagina (ver ImageLightbox). */}
                 {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img src={photo} alt="" className="h-full w-full object-contain" />
+                <img src={photo} alt="" title="Clique para ampliar" className="h-full w-full cursor-zoom-in object-contain" />
               </div>
               <div className="mt-2 flex gap-2">
-                <a
-                  className="inline-flex h-8 flex-1 items-center justify-center gap-1 rounded-full border text-xs font-medium"
-                  style={{ borderColor: "var(--line)", color: "var(--ink)" }}
-                  href={photo}
-                  target="_blank"
-                  rel="noreferrer"
-                >
-                  <ExternalLink size={13} /> Ver
-                </a>
                 <a
                   className="inline-flex h-8 flex-1 items-center justify-center gap-1 rounded-full text-xs font-medium"
                 style={{ background: "var(--neon)", color: "var(--accent-ink)" }}
@@ -205,6 +226,22 @@ export function MercadoLivreCandidateCard({ productId, candidate, linked = false
                   <Download size={13} /> Baixar
                 </a>
               </div>
+              <button
+                type="button"
+                onClick={() => addPhotoToProduct(index)}
+                disabled={addingPhoto !== null || addedPhotos.includes(index)}
+                className="mt-2 inline-flex h-8 w-full items-center justify-center gap-1 rounded-full border text-xs font-medium disabled:opacity-70"
+                style={{ borderColor: addedPhotos.includes(index) ? "var(--ok)" : "var(--line)", color: addedPhotos.includes(index) ? "var(--ok)" : "var(--ink)" }}
+                title="Usa esta foto no cadastro final, junto das 4 imagens da IA"
+              >
+                {addedPhotos.includes(index) ? (
+                  <><Check size={13} /> No cadastro</>
+                ) : addingPhoto === index ? (
+                  <><Loader2 size={13} className="animate-spin" /> Adicionando...</>
+                ) : (
+                  <><ImagePlus size={13} /> Usar no cadastro</>
+                )}
+              </button>
             </div>
           ))}
           {photos.length === 0 && <p className="text-sm" style={{ color: "var(--muted)" }}>Nenhuma foto disponível para este candidato.</p>}

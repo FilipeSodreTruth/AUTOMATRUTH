@@ -1,4 +1,5 @@
 import { candidatesFromPayload, productDataFromPayload } from "@/lib/ml-import";
+import { normalizeRelationType } from "@/lib/relation-type";
 
 type AnyRecord = Record<string, any>;
 
@@ -51,7 +52,7 @@ export function normalizeSpreadsheetRow(row: AnyRecord, index = 0) {
     // ParentSku normalizado igual ao Codigo (sem hifen) para casar nas buscas
     // de "variacoes deste pai" (ProductReview.parentSku == pai.sku).
     ParentSku: stripHyphens(row.CodigoPai ?? row.ParentSku ?? ""),
-    RelationType: normalizeRelationType(row),
+    RelationType: relationTypeFromRow(row),
     StatusRelacao: row.StatusRelacao ?? "",
     GrupoPai: row.GrupoPai ?? "",
     site_id: row.site_id ?? "MLB",
@@ -322,12 +323,15 @@ function extractMlIds(link: string) {
   return { extracted_product_id, extracted_universal_product_id, extracted_item_id, detected_link_type };
 }
 
-function normalizeRelationType(row: AnyRecord) {
-  const type = String(row.RelationType ?? row.TipoProduto ?? row["Tipo de Produto"] ?? "").trim().toLowerCase();
-  if (type === "parent" || type === "produto principal") return "parent";
-  if (type === "variation" || type === "variação" || type === "variacao") return "variation";
-  if (type === "simple" || type === "produto simples") return "simple";
-  return type || "desconhecido";
+// Le a coluna de RELACAO. Nao ha mais fallback para TipoProduto sozinho: essa
+// e a mesma coluna no template ("Tipo de Produto"), mas fora dele TipoProduto
+// aparece como CATEGORIA - foi assim que "MOTOR"/"FREIO" viraram relationType.
+// Valor invalido cai em "simple" porque o gate de verdade e a validacao da rota
+// de importacao (lib/relation-type.ts, validarRelacoes), que recusa a planilha
+// inteira; aqui nunca pode virar NULL, senao o produto some da fila
+// (relationType: { not: "variation" } exclui NULL no Postgres).
+function relationTypeFromRow(row: AnyRecord) {
+  return normalizeRelationType(row.RelationType ?? row["Tipo de Produto"] ?? row.TipoProduto) ?? "simple";
 }
 
 function responseBody(value: any) {

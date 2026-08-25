@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
 import { AlertCircle, CheckCircle2, FileSpreadsheet, Link as LinkIcon, Loader2, Send, Upload } from "lucide-react";
 import { scorePercent } from "@/components/Badges";
+import { normalizeRelationType } from "@/lib/relation-type";
 import { expandVariationGrids } from "@/lib/variation-grid";
 import { isRowEmpty, mappingHasMatch, parseTableToCanonical, readSavedMapping, writeSavedMapping, type SheetRow } from "@/lib/spreadsheet-grid";
 import { SpreadsheetGrid } from "@/components/SpreadsheetGrid";
@@ -342,7 +343,9 @@ function attachParentSkus(rows: Record<string, string>[]): Record<string, string
   return rows.map((row) => {
     const relationType = normalizeRelationType(row["Tipo de Produto"] ?? row.TipoProduto ?? "");
     const sku = String(row["Código SKU"] ?? row.Codigo ?? row.SKU ?? "").trim();
-    const next: Record<string, string> = { ...row, RelationType: relationType };
+    // Tipo invalido segue em branco de proposito: quem recusa a planilha e a
+    // rota de importacao, com a lista de linhas pro operador corrigir.
+    const next: Record<string, string> = { ...row, RelationType: relationType ?? "" };
 
     if (relationType === "parent" || relationType === "simple") {
       currentParentSku = sku;
@@ -355,14 +358,6 @@ function attachParentSkus(rows: Record<string, string>[]): Record<string, string
 
     return next;
   });
-}
-
-function normalizeRelationType(value: unknown) {
-  const text = String(value ?? "").normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().trim();
-  if (text === "produto principal" || text === "parent") return "parent";
-  if (text === "variacao" || text === "variation") return "variation";
-  if (text === "produto simples" || text === "simple") return "simple";
-  return text || "desconhecido";
 }
 
 function formatLinkInfo(linkParse: any) {
