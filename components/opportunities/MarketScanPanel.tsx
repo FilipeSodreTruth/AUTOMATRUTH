@@ -64,7 +64,9 @@ function Passo({
   );
 }
 
-export function MarketScanPanel({ scans }: { scans: MarketScanView[] }) {
+// Importar e apagar rodada seguem admin-only (as rotas tambem recusam) - o
+// operador ve a rodada e o veredito, mas nao cria nem destroi lote.
+export function MarketScanPanel({ scans, isAdmin }: { scans: MarketScanView[]; isAdmin: boolean }) {
   const router = useRouter();
   const [enviando, setEnviando] = useState(false);
   const [apagando, setApagando] = useState<string | null>(null);
@@ -136,6 +138,7 @@ export function MarketScanPanel({ scans }: { scans: MarketScanView[] }) {
       <Kicker>Varredura de mercado</Kicker>
       <h2 className="mt-1 text-lg font-semibold">Planilha de nome e custo</h2>
 
+      {isAdmin && (
       <form className="mt-4 grid gap-4 lg:grid-cols-[1fr_1fr_auto] lg:items-end" onSubmit={(e) => void criar(e)}>
         <label className="text-sm font-medium">Nome da rodada
           <Input name="name" className="mt-1" placeholder="Ex.: Triagem inverno" />
@@ -145,6 +148,7 @@ export function MarketScanPanel({ scans }: { scans: MarketScanView[] }) {
         </label>
         <Button type="submit" disabled={enviando}>{enviando ? "Importando…" : "Importar"}</Button>
       </form>
+      )}
 
       {mensagem && <p role="status" className="mt-3 text-sm" style={{ color: "var(--green-text)" }}>{mensagem}</p>}
       {erro && <p role="alert" className="mt-3 text-sm" style={{ color: "var(--danger)" }}>{erro}</p>}
@@ -179,7 +183,10 @@ export function MarketScanPanel({ scans }: { scans: MarketScanView[] }) {
           </Passo>
 
           <p className="mt-3 text-[11px]" style={{ color: "var(--muted)" }}>
-            O robô roda sem janela e imprime o progresso no terminal. Ao terminar, recarregue esta página: a coluna
+            O robô abre uma janela do Chrome — ela precisa ficar visível, é o que faz o Mercado Livre responder.
+            Cada linha no terminal é um produto: quantos anúncios, em quantos deles veio a quantidade vendida e
+            quantos faltam. Se aparecer RODADA INTERROMPIDA, o ML pediu login e a rodada parou; nada do que já foi
+            coletado se perde, basta rodar o mesmo comando de novo. Ao terminar, recarregue esta página: a coluna
             Coletados sobe e o veredito aparece no painel de competitividade.
           </p>
         </div>
@@ -209,15 +216,17 @@ export function MarketScanPanel({ scans }: { scans: MarketScanView[] }) {
                     <Button type="button" onClick={() => void prepararComando(scan)} disabled={scan.pendentes === 0}>
                       {scan.pendentes === 0 ? "Coleta concluída" : "Gerar comando"}
                     </Button>
-                    <button
-                      type="button"
-                      className="focus-ring ml-3 text-xs underline"
-                      style={{ color: "var(--muted)" }}
-                      onClick={() => void apagar(scan)}
-                      disabled={apagando === scan.id}
-                    >
-                      {apagando === scan.id ? "apagando…" : "apagar"}
-                    </button>
+                    {isAdmin && (
+                      <button
+                        type="button"
+                        className="focus-ring ml-3 text-xs underline"
+                        style={{ color: "var(--muted)" }}
+                        onClick={() => void apagar(scan)}
+                        disabled={apagando === scan.id}
+                      >
+                        {apagando === scan.id ? "apagando…" : "apagar"}
+                      </button>
+                    )}
                   </td>
                 </tr>
               ))}

@@ -152,9 +152,11 @@ export function SimularProduto({
               ) : (
                 // Acima do piso do ML o frete gratis e OBRIGATORIO: o cenario
                 // "comprador paga" nao existe la, e dizer isso e mais util que um
-                // "indisponivel" seco.
+                // "indisponivel" seco. Mas quem decide e o MOTIVO, nao o rotulo do
+                // cenario - dizer "exige frete gratis" numa falha de cotacao manda o
+                // operador atras de um limite do ML que nao foi o que aconteceu.
                 <p className="mt-2 text-[11px]" style={{ color: "var(--warn)" }}>
-                  {c.frete === "Comprador paga"
+                  {c.motivo?.includes("obrigatório")
                     ? "Neste preço o Mercado Livre exige frete grátis — este cenário não existe."
                     : `Cotação indisponível: ${c.motivo ?? "sem detalhe"}`}
                 </p>

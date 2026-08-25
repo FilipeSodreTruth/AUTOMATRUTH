@@ -239,6 +239,26 @@ describe("motor financeiro com cotacao oficial", () => {
     expect(scenario.missingContext).toContain("frete grátis obrigatório");
   });
 
+  it("nao mata o cenario pago quando so a SEMENTE cai acima do piso de frete gratis obrigatorio", async () => {
+    // Regressao real (varredura de mercado): a convergencia parte da mediana do
+    // mercado (R$ 92,40), acima do piso do ML, e o veto na primeira cotacao
+    // matava um cenario cujo preco-alvo (~R$ 37) fica bem abaixo do piso.
+    quoteOfficialMlScenario.mockImplementation(async ({ price }: { price: number }) =>
+      price >= 79
+        ? quote({ mandatoryFreeShipping: true, saleFeeAmount: 12.94, shippingCostAmount: 13.85, shippingDiscountType: "mandatory" })
+        : quote({ mandatoryFreeShipping: false, saleFeeAmount: 5.15, shippingCostAmount: 6.75 })
+    );
+
+    const scenario = await calculateMlPricingScenario(
+      base({ initialPrice: 92.4, cost: 19, desiredMarginPercent: 10, extraPercent: 0, extraFixedFee: 0, buyerFreeShipping: false }) as never
+    );
+
+    expect(scenario.quoteConfidence).toBe("official");
+    expect(scenario.mandatoryFreeShipping).toBe(false);
+    expect(scenario.suggestedPrice).toBeLessThan(79);
+    expect(scenario.netMarginPercent).toBeGreaterThanOrEqual(10);
+  });
+
   it("nao chama a API nem inventa margem quando faltam dimensoes", async () => {
     const scenario = await evaluateMlPriceScenario(
       base({ dimensions: null, sellerReputation: "amarelo" }) as never

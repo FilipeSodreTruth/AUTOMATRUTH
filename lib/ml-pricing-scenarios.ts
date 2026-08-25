@@ -171,14 +171,18 @@ async function convergeMlPricingScenario(
       pinnedShipping: input.pinnedShipping
     });
 
-    const evaluated = evaluateQuote(latest, input, price);
+    // Frete gratis obrigatorio depende do PRECO, e o preco so e conhecido no
+    // fim: vetar durante a busca matava cenario que existe, porque a semente
+    // (preco atual / mediana do mercado) pode estar acima do piso do ML mesmo
+    // quando o preco-alvo cai bem abaixo dele. O veto vale no preco final.
+    const evaluated = evaluateQuote(latest, input, price, true);
     if (evaluated.quoteConfidence === "unavailable") {
       return evaluated;
     }
 
     if (checkingRoundedFloor) {
       if (meetsTarget(evaluated)) {
-        return evaluated;
+        return vetoMandatoryFreeShipping(evaluated, input);
       }
       price = roundMoney(price + 0.01);
       continue;
@@ -188,7 +192,7 @@ async function convergeMlPricingScenario(
 
     if (toCents(nextPrice) === toCents(price)) {
       if (meetsTarget(evaluated)) {
-        return evaluated;
+        return vetoMandatoryFreeShipping(evaluated, input);
       }
       checkingRoundedFloor = true;
       price = roundMoney(price + 0.01);
@@ -209,19 +213,30 @@ async function convergeMlPricingScenario(
   );
 }
 
+const MANDATORY_FREE_SHIPPING_DIAGNOSTIC =
+  "frete grátis obrigatório para o preço e contexto informados";
+
+// Veto aplicado so no preco final da convergencia (ver comentario la).
+function vetoMandatoryFreeShipping(
+  evaluated: CalculatedMlPricingScenario,
+  input: Pick<MlPriceEvaluationInput, "buyerFreeShipping">
+): CalculatedMlPricingScenario {
+  return !input.buyerFreeShipping && evaluated.mandatoryFreeShipping
+    ? unavailableFromQuote(evaluated, MANDATORY_FREE_SHIPPING_DIAGNOSTIC)
+    : evaluated;
+}
+
 function evaluateQuote(
   quote: OfficialMlScenarioQuote,
   input: Pick<
     MlPriceEvaluationInput,
     "buyerFreeShipping" | "cost" | "taxPercent" | "extraPercent" | "extraFixedFee"
   >,
-  price: number
+  price: number,
+  adiarVetoDeFreteObrigatorio = false
 ): CalculatedMlPricingScenario {
-  if (!input.buyerFreeShipping && quote.mandatoryFreeShipping) {
-    return unavailableFromQuote(
-      quote,
-      "frete grátis obrigatório para o preço e contexto informados"
-    );
+  if (!adiarVetoDeFreteObrigatorio && !input.buyerFreeShipping && quote.mandatoryFreeShipping) {
+    return unavailableFromQuote(quote, MANDATORY_FREE_SHIPPING_DIAGNOSTIC);
   }
 
   if (quote.saleFeeAmount === null || quote.shippingCostAmount === null) {

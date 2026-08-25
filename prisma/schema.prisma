@@ -918,6 +918,11 @@ model SourcingBatch {
   sourcePdfUrl        String?
   snapshotStartedAt   DateTime?
   snapshotCompletedAt DateTime?
+  // Ultimo veredito de competitividade da rodada (parametros + produtos + resumo
+  // + quem calculou e quando). Calcular custa uma cotacao oficial por produto -
+  // 162 produtos passam de 10 min - entao o resultado e do PROJETO, nao da aba
+  // de quem clicou.
+  competitivenessJson String?
   createdAt           DateTime                 @default(now())
   updatedAt           DateTime                 @updatedAt
   items               SourcingItem[]

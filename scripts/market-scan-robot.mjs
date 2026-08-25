@@ -189,7 +189,17 @@ async function rodar() {
           cards
         });
         feitos += 1;
-        console.log(`[${agora()}] ${termoDeBusca(nome).slice(0, 42).padEnd(42)} ${r.gravados} anuncio(s) · faltam ${proximo.restantes - 1}`);
+        // Quantos cards vieram com venda: e o termometro do perfil. Quando o ML
+        // para de servir a variante rica, a rodada NAO falha - ela segue
+        // gravando anuncio sem quantidade vendida, e o ranking dos 10 mais
+        // vendidos silenciosamente vira ranking de relevancia. Numa lista de 100+
+        // isso passa batido se nao estiver na tela.
+        const comVenda = cards.filter((c) => typeof c.soldQuantity === "number").length;
+        console.log(
+          `[${agora()}] ${termoDeBusca(nome).slice(0, 42).padEnd(42)} ${r.gravados} anuncio(s)` +
+          ` · venda em ${comVenda}/${cards.length}${comVenda === 0 ? " (SEM TELEMETRIA - perfil cansado)" : ""}` +
+          ` · faltam ${proximo.restantes - 1}`
+        );
       } catch (erro) {
         if (erro instanceof BloqueioDoMl) throw erro;
         falhas += 1;

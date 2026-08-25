@@ -6,13 +6,13 @@
 // A margem e parametro da tela, nao dado gravado - por isso a tabela e carregada
 // sob demanda (uma cotacao oficial por produto) em vez de vir com a pagina.
 
-import { Fragment, useCallback, useEffect, useRef, useState } from "react";
+import { Fragment, useCallback, useState } from "react";
 import {
   AlertTriangle, ArrowDown, ArrowUp, BadgeCheck, BarChart3, Bike, Check,
   DollarSign, Eye, Handshake, HelpCircle, Package, Plane, ShoppingCart, Store,
   Crown, Tag, TrendingDown, TrendingUp, Truck, Users, Zap, type LucideIcon
 } from "lucide-react";
-import { Button, Input, Select } from "@/components/ui";
+import { Button, Input } from "@/components/ui";
 import { Chip, Kicker, Panel } from "@/components/hud";
 import { SimularProduto } from "./SimularProduto";
 import type { Tone } from "@/lib/hud";
@@ -42,6 +42,8 @@ type Produto = {
   categoryId: string | null;
   veredito: string | null;
   bloqueio: string | null;
+  bloqueioDetalhe: string | null;
+  freteGratisObrigatorio?: boolean;
   precoAlvo: number | null;
   mercado: { min: number | null; mediana: number | null; max: number | null } | null;
   faltaBaixar: number | null;
@@ -72,6 +74,8 @@ type Produto = {
 };
 
 type Resposta = {
+  calculadoEm?: string | null;
+  calculadoPor?: string | null;
   categoriasSemDimensao: string[];
   resumo: { contagem: Record<string, number>; bloqueios: Record<string, number> };
   produtos: Produto[];
@@ -273,15 +277,14 @@ function MaisVendidos({
   if (!naFaixa.length) return null;
 
   const porVendas = [...naFaixa].sort((a, b) => (b.vendas?.piso ?? 0) - (a.vendas?.piso ?? 0));
-  const topCinco = porVendas.slice(0, 5);
 
   return (
     <div className="mx-auto w-full max-w-4xl rounded-control border p-3" style={{ borderColor: "var(--ok)" }}>
       <p className="text-center text-xs font-semibold" style={{ color: "var(--ink)" }}>
-        Os que mais vendem ({naFaixa.length} na conta)
+        Os {naFaixa.length} que mais vendem — é o preço deles que forma a mediana
       </p>
       <div className="mt-2 flex flex-wrap justify-center gap-2">
-        {topCinco.map((anuncio) => <CardAnuncio key={anuncio.id} anuncio={anuncio} />)}
+        {porVendas.map((anuncio) => <CardAnuncio key={anuncio.id} anuncio={anuncio} />)}
       </div>
       <p className="mt-2 text-center tabular-nums text-[11px]" style={{ color: "var(--muted)" }}>
         <strong style={{ color: "var(--ink)" }}>Entre os que vendem:</strong>{" "}
@@ -293,71 +296,92 @@ function MaisVendidos({
   );
 }
 
-// Parametros e ultimo resultado sobrevivem ao F5. Sem isto, cada recarga jogava
-// fora a tabela e os anuncios, e o operador tinha que reclicar em Calcular - o
-// que ainda por cima refaz uma cotacao oficial por produto.
-//
-// A chave carrega a VERSAO do formato. Sem ela, campo novo na resposta (menor
-// preco, vendedores, internacional) chegava undefined pro operador que tinha
-// cache antigo, e a tela mostrava "—" como se o dado nao existisse - falha
-// silenciosa, sem erro nenhum. Suba a versao ao mudar o formato da resposta.
-const VERSAO_CACHE = 3;
-const CHAVE = (studyId: string) => `truth:competitividade:v${VERSAO_CACHE}:${studyId}`;
+// O ultimo veredito vem GRAVADO no banco (SourcingBatch.competitivenessJson) e
+// chega como prop da pagina. Antes ficava em sessionStorage: sobrevivia ao F5,
+// mas so na aba de quem calculou - o colega abria a mesma rodada e via a tela
+// vazia, com um botao que custa uma cotacao oficial por produto pra apertar.
+export type VereditoGuardado = Resposta & {
+  parametros?: {
+    desiredMarginPercent?: number;
+    taxPercent?: number;
+    extraFixedFee?: number;
+  };
+};
 
-function lerGuardado<T>(chave: string): T | null {
-  if (typeof window === "undefined") return null;
-  try {
-    const bruto = window.sessionStorage.getItem(chave);
-    return bruto ? (JSON.parse(bruto) as T) : null;
-  } catch {
-    return null;
-  }
-}
+const texto = (valor: number | undefined, padrao: string) =>
+  typeof valor === "number" && Number.isFinite(valor) ? String(valor) : padrao;
 
-export function CompetitivenessPanel({ studyId }: { studyId: string }) {
-  const guardado = lerGuardado<{ margem: string; imposto: string; encargo: string; tipo: string; frete: string; dados: Resposta; em: string }>(CHAVE(studyId));
-  const [margem, setMargem] = useState(guardado?.margem ?? "20");
-  const [imposto, setImposto] = useState(guardado?.imposto ?? "6");
-  const [encargo, setEncargo] = useState(guardado?.encargo ?? "0");
-  const [calculadoEm, setCalculadoEm] = useState<string | null>(guardado?.em ?? null);
-  const [tipo, setTipo] = useState(guardado?.tipo ?? "classico");
-  const [frete, setFrete] = useState(guardado?.frete ?? "comprador");
-  const [dados, setDados] = useState<Resposta | null>(guardado?.dados ?? null);
+export function CompetitivenessPanel({ studyId, guardado }: { studyId: string; guardado: VereditoGuardado | null }) {
+  const parametros = guardado?.parametros;
+  const [margem, setMargem] = useState(texto(parametros?.desiredMarginPercent, "20"));
+  const [imposto, setImposto] = useState(texto(parametros?.taxPercent, "6"));
+  const [encargo, setEncargo] = useState(texto(parametros?.extraFixedFee, "0"));
+  const [dados, setDados] = useState<Resposta | null>(guardado);
   const [aberto, setAberto] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [erro, setErro] = useState<string | null>(null);
 
+  const [progresso, setProgresso] = useState<{ pronto: number; total: number } | null>(null);
+
+  // A resposta vem em NDJSON: uma linha por produto, na ordem em que a cotacao
+  // fica pronta. Pintamos a tabela enquanto o servidor ainda calcula - com 162
+  // produtos, esperar o fim deixava a tela em branco por minutos.
   const calcular = useCallback(async () => {
     setBusy(true);
     setErro(null);
+    setProgresso(null);
+    let parcial: Resposta = { categoriasSemDimensao: [], resumo: { contagem: {}, bloqueios: {} }, produtos: [] };
+    setDados(parcial);
     try {
-      const query = new URLSearchParams({ margem, imposto, encargo, tipo, frete });
-      const response = await fetch(`/api/opportunities/studies/${studyId}/competitiveness?${query}`);
-      const body = await response.json().catch(() => ({}));
-      if (!response.ok || !body.ok) throw new Error(body.error || "Falha ao calcular competitividade.");
-      setDados(body);
-      const em = new Date().toLocaleTimeString("pt-BR");
-      setCalculadoEm(em);
-      try {
-        window.sessionStorage.setItem(CHAVE(studyId), JSON.stringify({ margem, imposto, encargo, tipo, frete, dados: body, em }));
-      } catch {
-        // sessionStorage cheio ou bloqueado: perder o cache nao pode derrubar a tela.
+      const query = new URLSearchParams({ margem, imposto, encargo });
+      const response = await fetch(`/api/opportunities/studies/${studyId}/competitiveness?${query}`, { method: "POST" });
+      if (!response.ok || !response.body) {
+        const body = await response.json().catch(() => ({}));
+        throw new Error(body.error || "Falha ao calcular competitividade.");
       }
+
+      const reader = response.body.getReader();
+      const decoder = new TextDecoder();
+      let sobra = "";
+      let terminou = false;
+      for (;;) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        sobra += decoder.decode(value, { stream: true });
+        const linhas = sobra.split("\n");
+        // A ultima pode estar cortada no meio - fica pro proximo pedaco.
+        sobra = linhas.pop() ?? "";
+        for (const linha of linhas) {
+          if (!linha.trim()) continue;
+          const evento = JSON.parse(linha);
+          if (evento.tipo === "inicio") {
+            setProgresso({ pronto: 0, total: evento.total });
+            continue;
+          }
+          if (evento.tipo === "erro") throw new Error(evento.error);
+          if (evento.tipo === "produto") {
+            parcial = { ...parcial, produtos: [...parcial.produtos, evento.produto] };
+            setProgresso((atual) => (atual ? { ...atual, pronto: parcial.produtos.length } : atual));
+          } else if (evento.tipo === "fim") {
+            parcial = { ...parcial, resumo: evento.resumo, categoriasSemDimensao: evento.categoriasSemDimensao, calculadoEm: evento.calculadoEm, calculadoPor: evento.calculadoPor };
+            terminou = true;
+          } else {
+            continue;
+          }
+          setDados(parcial);
+        }
+      }
+
+      // A rodada so vira resultado da equipe quando fecha inteira - o servidor
+      // grava no fim do fio, e quem abrir a tela depois ve isto sem recalcular.
+      if (!terminou) throw new Error("A conexao caiu antes de terminar. Clique em Recalcular.");
     } catch (error) {
       setErro(error instanceof Error ? error.message : "Falha ao calcular competitividade.");
     } finally {
       setBusy(false);
+      setProgresso(null);
     }
-  }, [studyId, margem, imposto, encargo, tipo, frete]);
-
-  // Primeira carga sem nada guardado: calcula sozinho, senao a tela abre vazia e
-  // parece que a varredura nao coletou nada.
-  const jaRodou = useRef(false);
-  useEffect(() => {
-    if (jaRodou.current || dados) return;
-    jaRodou.current = true;
-    void calcular();
-  }, [calcular, dados]);
+  }, [studyId, margem, imposto, encargo]);
 
   return (
     <Panel className="p-5">
@@ -376,18 +400,6 @@ export function CompetitivenessPanel({ studyId }: { studyId: string }) {
           <label className="text-sm font-medium">Embalagem R$
             <Input className="mt-1 w-24 tabular-nums" inputMode="decimal" value={encargo} onChange={(e) => setEncargo(e.target.value)} />
           </label>
-          <label className="text-sm font-medium">Tipo de anúncio
-            <Select className="mt-1" value={tipo} onChange={(e) => setTipo(e.target.value)}>
-              <option value="classico">Clássico</option>
-              <option value="premium">Premium</option>
-            </Select>
-          </label>
-          <label className="text-sm font-medium">Frete
-            <Select className="mt-1" value={frete} onChange={(e) => setFrete(e.target.value)}>
-              <option value="comprador">Pago pelo comprador</option>
-              <option value="gratis">Frete grátis (vendedor paga)</option>
-            </Select>
-          </label>
           <Button type="button" onClick={() => void calcular()} disabled={busy}>
             {busy ? "Calculando…" : dados ? "Recalcular" : "Calcular"}
           </Button>
@@ -399,12 +411,29 @@ export function CompetitivenessPanel({ studyId }: { studyId: string }) {
         A faixa do mercado usa a <strong style={{ color: "var(--ink)" }}>mediana</strong> de até 10 anúncios, sempre
         ignorando os patrocinados. Quando o Mercado Livre publica a quantidade vendida no card, ela ordena a
         escolha — e vem em faixa (&quot;+10mil&quot;), então serve para ordenar, não como total exato. Quando não
-        publica, a ordem é a de relevância do próprio ML.
+        publica, a ordem é a de relevância do próprio ML. A tabela usa sempre o cenário base —
+        <strong style={{ color: "var(--ink)" }}> Clássico, frete pago pelo comprador</strong> — e assume frete grátis
+        só quando o Mercado Livre o torna obrigatório naquele preço. Clássico × Premium e as duas modalidades de
+        frete ficam na simulação de cada produto, ao expandir a linha.
       </p>
 
       {erro && <p role="alert" className="mt-3 text-sm" style={{ color: "var(--danger)" }}>{erro}</p>}
-      {calculadoEm && !busy && (
-        <p className="mt-2 text-[11px]" style={{ color: "var(--muted)" }}>Calculado às {calculadoEm}.</p>
+      {progresso && (
+        <p className="mt-2 text-[11px] tabular-nums" style={{ color: "var(--muted)" }}>
+          Calculando… {progresso.pronto} de {progresso.total}. A tabela vai preenchendo sozinha.
+        </p>
+      )}
+      {dados?.calculadoEm && !busy && (
+        <p className="mt-2 text-[11px] tabular-nums" style={{ color: "var(--muted)" }}>
+          {dados.produtos.length} produtos · calculado {new Date(dados.calculadoEm).toLocaleString("pt-BR")}
+          {dados.calculadoPor ? ` por ${dados.calculadoPor}` : ""}. Fica salvo para todo mundo do projeto.
+        </p>
+      )}
+      {!dados && !busy && (
+        <p className="mt-3 text-sm" style={{ color: "var(--muted)" }}>
+          Nenhum veredito calculado nesta rodada ainda. Clique em Calcular — leva alguns minutos (uma cotação
+          oficial por produto) e o resultado fica salvo para todo mundo do projeto.
+        </p>
       )}
 
       {dados && (
@@ -430,18 +459,23 @@ export function CompetitivenessPanel({ studyId }: { studyId: string }) {
             <table className="w-full min-w-[900px] text-left text-sm">
               <thead style={{ color: "var(--muted)" }}>
                 <tr>
-                  {["Produto", "Custo", "Preço-alvo", "Mercado (mín · mediana · máx)", "Veredito", "Falta baixar", "Anúncios"].map((coluna) => (
+                  {["#", "Produto", "Custo", "Preço-alvo", "Mercado (mín · mediana · máx)", "Veredito", "Falta baixar", "Anúncios"].map((coluna) => (
                     <th key={coluna} scope="col" className="pb-2 pr-3 text-xs font-bold uppercase tracking-wide">{coluna}</th>
                   ))}
                 </tr>
               </thead>
               <tbody>
-                {dados.produtos.map((produto) => {
+                {dados.produtos.map((produto, indice) => {
                   const veredito = produto.veredito ? VEREDITO[produto.veredito] : null;
                   const expandido = aberto === produto.id;
                   return (
                     <Fragment key={produto.id}>
                     <tr className="border-t align-top" style={{ borderColor: "var(--line)" }}>
+                      {/* Numerador: com 162 linhas iguais, sem ele nao da pra saber
+                          se voce esta no produto 10 ou no 100. */}
+                      <td className="py-3 pr-3 tabular-nums text-xs" style={{ color: "var(--muted)" }}>
+                        {indice + 1}
+                      </td>
                       <td className="py-3 pr-3">
                         <p className="font-medium">{produto.nome}</p>
                         {produto.codigo && <p className="text-xs" style={{ color: "var(--muted)" }}>{produto.codigo}</p>}
@@ -464,6 +498,16 @@ export function CompetitivenessPanel({ studyId }: { studyId: string }) {
                         {veredito
                           ? <Chip tone={veredito.tone}><veredito.icone className="mr-1 inline h-3 w-3" aria-hidden />{veredito.label}</Chip>
                           : <Chip tone="warn"><AlertTriangle className="mr-1 inline h-3 w-3" aria-hidden />{BLOQUEIO[produto.bloqueio ?? ""] ?? "Sem veredito"}</Chip>}
+                        {/* O motivo cru do motor de preco - "Cotacao indisponivel"
+                            sozinho nao diz o que consertar. */}
+                        {produto.freteGratisObrigatorio && (
+                          <p className="mt-1 text-[11px]" style={{ color: "var(--muted)" }}>
+                            Cotado com frete grátis — obrigatório do ML neste preço.
+                          </p>
+                        )}
+                        {produto.bloqueioDetalhe && (
+                          <p className="mt-1 text-[11px]" style={{ color: "var(--muted)" }}>{produto.bloqueioDetalhe}</p>
+                        )}
                         {produto.motivos.slice(1).map((motivo) => (
                           <p key={motivo} className="mt-1 text-[11px]" style={{ color: "var(--warn)" }}>{MOTIVO[motivo] ?? motivo}</p>
                         ))}
@@ -486,7 +530,7 @@ export function CompetitivenessPanel({ studyId }: { studyId: string }) {
                     </tr>
                     {expandido && (
                       <tr style={{ borderColor: "var(--line)" }}>
-                        <td colSpan={7} className="pb-5 pt-1">
+                        <td colSpan={8} className="pb-5 pt-1">
                           <div className="space-y-3">
                             <SimularProduto itemId={produto.id} margem={margem} imposto={imposto} encargo={encargo} />
                             <PerfilDoMercado perfil={produto.perfilDoMercado} />
@@ -502,7 +546,9 @@ export function CompetitivenessPanel({ studyId }: { studyId: string }) {
                                   Todos os {produto.anuncios.length} anúncios capturados — inclui os que ficaram fora da conta
                                 </summary>
                                 <div className="mt-2 flex flex-wrap justify-center gap-2">
-                                  {produto.anuncios.map((anuncio) => <CardAnuncio key={anuncio.id} anuncio={anuncio} />)}
+                                  {[...produto.anuncios]
+                                    .sort((a, b) => (b.vendas?.piso ?? -1) - (a.vendas?.piso ?? -1))
+                                    .map((anuncio) => <CardAnuncio key={anuncio.id} anuncio={anuncio} />)}
                                 </div>
                               </details>
                             </div>

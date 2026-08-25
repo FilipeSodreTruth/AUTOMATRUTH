@@ -12,7 +12,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getCurrentProject } from "@/lib/project-context";
 import { prisma } from "@/lib/prisma";
-import { getSessionUser, isAdmin } from "@/lib/session";
+import { getSessionUser, isCliente } from "@/lib/session";
 import { ensureDimensionForCategory } from "@/lib/opportunities/category-dimensions";
 import { marketBand } from "@/lib/opportunities/market-band";
 import { calculateMlPricingScenario } from "@/lib/ml-pricing-scenarios";
@@ -40,7 +40,8 @@ function numero(value: string | null, padrao: number, min: number, max: number) 
 export async function GET(request: NextRequest, context: { params: Promise<{ id: string }> }) {
   const user = await getSessionUser();
   if (!user) return jsonError("Nao autenticado.", 401);
-  if (!isAdmin(user)) return jsonError("Apenas administradores podem simular.", 403);
+  // Mesma regra da tela: interno com acesso ao projeto simula; cliente nao.
+  if (isCliente(user)) return jsonError("Sem acesso a simulacao.", 403);
   const project = await getCurrentProject(user);
   if (!project) return jsonError("Selecione um projeto.", 400);
 
@@ -52,7 +53,8 @@ export async function GET(request: NextRequest, context: { params: Promise<{ id:
   const sellerReputation = (params.get("reputacao") || "green") as UiSellerReputation;
 
   const item = await prisma.sourcingItem.findFirst({
-    where: { id, batch: { projectId: project.id, userId: user.id, studyType: SCAN_STUDY_TYPE } },
+    // Sem filtro por userId: a rodada e do projeto, nao de quem importou o CSV.
+    where: { id, batch: { projectId: project.id, studyType: SCAN_STUDY_TYPE } },
     select: {
       id: true, inputName: true, cost: true, categoryId: true,
       comparables: {

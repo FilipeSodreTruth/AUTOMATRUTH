@@ -44,6 +44,18 @@ export type CompetitivenessResult = {
   dimensionUsed: CategoryDimension | null;
   /** Chave do motivo quando nao houve veredito. Null = veredito emitido. */
   blockedBy: BlockedReason | null;
+  /**
+   * true quando o preco-alvo passou do piso do ML e a cotacao teve que ser
+   * refeita com frete gratis. Nao e preferencia: acima do piso o frete gratis e
+   * obrigatorio. A tela mostra, senao o numero muda de base em silencio.
+   */
+  freteGratisObrigatorio?: boolean;
+  /**
+   * Detalhe cru do bloqueio, quando existe. Hoje so a cotacao produz um: o
+   * `missingContext` do motor de precificacao ("dimensoes ausentes", erro da API
+   * do ML). Sem isso "Cotacao indisponivel" nao diz o que consertar.
+   */
+  detalheBloqueio?: string | null;
 };
 
 export type BlockedReason =
@@ -59,11 +71,12 @@ export async function evaluateCompetitiveness(
   const market = marketBand(input.comparables, input.bandSize ?? TAMANHO_DA_FAIXA, input.nomeDoProduto);
   const dimensionUsed = input.dimensionOverride ?? (await ensureDimensionForCategory(input.categoryId));
 
-  const blocked = (blockedBy: BlockedReason): CompetitivenessResult => ({
+  const blocked = (blockedBy: BlockedReason, detalhe?: string | null): CompetitivenessResult => ({
     verdict: null,
     market,
     dimensionUsed,
-    blockedBy
+    blockedBy,
+    detalheBloqueio: detalhe ?? null
   });
 
   if (input.cost == null || !Number.isFinite(input.cost) || input.cost <= 0) {
@@ -77,27 +90,41 @@ export async function evaluateCompetitiveness(
   // corta iteracoes (cada uma e uma cotacao paga em latencia, nao em dinheiro).
   const initialPrice = market.summary.median ?? input.cost * 2;
 
-  const scenario = await calculateMlPricingScenario({
-    categoryId: String(input.categoryId).trim(),
-    listingTypeId: input.listingTypeId ?? "gold_special",
-    initialPrice,
-    cost: input.cost,
-    desiredMarginPercent: input.desiredMarginPercent,
-    taxPercent: input.taxPercent,
-    extraPercent: 0,
-    extraFixedFee: input.extraFixedFee ?? 0,
-    // Comprador paga por padrao (produto barato de sourcing). Nao zera o custo de
-    // envio do vendedor, so o deixa mais barato (ver lib/ml-pricing-scenarios).
-    buyerFreeShipping: input.buyerFreeShipping ?? false,
-    dimensions: dimensionUsed,
-    sellerReputation: input.sellerReputation
-  });
+  const cotar = (freteGratis: boolean) =>
+    calculateMlPricingScenario({
+      categoryId: String(input.categoryId).trim(),
+      listingTypeId: input.listingTypeId ?? "gold_special",
+      initialPrice,
+      cost: input.cost!,
+      desiredMarginPercent: input.desiredMarginPercent,
+      taxPercent: input.taxPercent,
+      extraPercent: 0,
+      extraFixedFee: input.extraFixedFee ?? 0,
+      buyerFreeShipping: freteGratis,
+      dimensions: dimensionUsed,
+      sellerReputation: input.sellerReputation
+    });
+
+  // Comprador paga por padrao (produto barato de sourcing). Nao zera o custo de
+  // envio do vendedor, so o deixa mais barato (ver lib/ml-pricing-scenarios).
+  const freteGratisPedido = input.buyerFreeShipping ?? false;
+  let scenario = await cotar(freteGratisPedido);
+
+  // Acima do piso do ML o frete gratis e OBRIGATORIO, nao escolha - e cotar como
+  // "comprador paga" nesse caso nao devolve cotacao nenhuma. Refazer com frete
+  // gratis e a unica leitura correta do mesmo produto; devolver "cotacao
+  // indisponivel" so escondia que ele e caro demais pra essa modalidade.
+  let freteGratisObrigatorio = false;
+  if (!freteGratisPedido && scenario.quoteConfidence !== "official" && scenario.mandatoryFreeShipping) {
+    scenario = await cotar(true);
+    freteGratisObrigatorio = scenario.quoteConfidence === "official";
+  }
 
   // Sem cotacao oficial nao ha veredito - nao existe fallback local de frete, e
   // estimar aqui seria inventar o numero que decide a compra. Fica pra revisao,
   // com retentativa manual.
   if (scenario.suggestedPrice == null || scenario.quoteConfidence !== "official") {
-    return blocked("cotacao_indisponivel");
+    return blocked("cotacao_indisponivel", scenario.missingContext);
   }
 
   const verdict = priceVerdict({
@@ -105,5 +132,5 @@ export async function evaluateCompetitiveness(
     competitorPrices: market.listings.filter((l) => l.usedInBand).map((l) => l.price)
   });
 
-  return { verdict, market, dimensionUsed, blockedBy: null };
+  return { verdict, market, dimensionUsed, blockedBy: null, freteGratisObrigatorio };
 }
