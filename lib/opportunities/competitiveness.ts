@@ -50,14 +50,6 @@ export type CompetitivenessInput = {
   /** Embalagem e afins, mesmo campo "Encargo extra R$" da simulacao. */
   extraFixedFee?: number;
   sellerReputation: UiSellerReputation;
-  /** "gold_special" = Classico, "gold_pro" = Premium. Premium cobra mais comissao. */
-  listingTypeId?: "gold_special" | "gold_pro";
-  /**
-   * true = o VENDEDOR paga o frete (anuncio com frete gratis).
-   * Nao e so preferencia: acima do piso do ML o frete gratis e OBRIGATORIO, e
-   * cotar como "comprador paga" nesse caso devolve cotacao indisponivel.
-   */
-  buyerFreeShipping?: boolean;
   /** Dimensao informada na mao, vence a da categoria (retentativa pontual). */
   dimensionOverride?: CategoryDimension | null;
   bandSize?: number;
