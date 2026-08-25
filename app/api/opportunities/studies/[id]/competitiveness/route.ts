@@ -88,13 +88,6 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
   const taxPercent = numeroDaQuery(params.get("imposto"), 6, 0, 50);
   const extraFixedFee = numeroDaQuery(params.get("encargo"), 0, 0, 100_000);
   const sellerReputation = (params.get("reputacao") || "green") as UiSellerReputation;
-  // Tipo de anuncio e frete NAO sao parametro da tabela: ela responde uma
-  // pergunta so - "cabe no mercado?" - no cenario base (Classico, comprador paga,
-  // com frete gratis assumido quando o ML o torna obrigatorio). Os quatro
-  // cenarios sao a simulacao POR PRODUTO, que ja existe no expandir da linha.
-  const listingTypeId = "gold_special" as const;
-  const buyerFreeShipping = false;
-
 
   const study = await prisma.sourcingBatch.findUnique({
     // Serve os dois fluxos: o estudo de catalogo (amostra de 30, com cadeia de
@@ -156,9 +149,7 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
             desiredMarginPercent,
             taxPercent,
             extraFixedFee,
-            sellerReputation,
-            listingTypeId,
-            buyerFreeShipping
+            sellerReputation
           });
           avaliacoes.push(avaliacao);
           if (avaliacao.blockedBy === "dimensao_nao_cadastrada") semDimensao.push(item.categoryId);
@@ -225,8 +216,11 @@ function paraTela(item: ItemDoEstudo, avaliacao: CompetitivenessResult) {
       veredito: avaliacao.verdict?.tier ?? null,
       bloqueio: avaliacao.blockedBy,
       bloqueioDetalhe: avaliacao.detalheBloqueio ?? null,
-      // Cotado com frete gratis porque o ML o torna obrigatorio nesse preco.
-      freteGratisObrigatorio: avaliacao.freteGratisObrigatorio === true,
+      // Os quatro cenarios vao inteiros pro cliente e pro JSON gravado: e deles
+      // que a planilha sai, sem cotacao nova.
+      cenarios: avaliacao.cenarios,
+      // Qual cenario alimentou precoAlvo/veredito - a tela avisa quando nao e o base.
+      cenarioUsado: avaliacao.cenarioUsado,
       precoAlvo: avaliacao.verdict?.targetPrice ?? null,
       mercado: avaliacao.verdict?.market
         ? {
