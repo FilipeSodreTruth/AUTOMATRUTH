@@ -55,6 +55,9 @@ export type PricingSheetRow = {
   scenarios: SheetScenario[];
   selectedScenario: string | null;
   scenarioNote: string | null;
+  categoryLabel: string | null;
+  categoryConfirmed: boolean;
+  categoryNote: string | null;
 };
 
 type SheetSource = {
@@ -76,6 +79,9 @@ type SheetSource = {
   scenarios?: SheetScenario[];
   selectedScenario?: string | null;
   scenarioNote?: string | null;
+  categoryLabel?: string | null;
+  categoryConfirmed?: boolean;
+  categoryNote?: string | null;
 };
 
 type QuotePathPoint = {
@@ -110,7 +116,10 @@ function toRow(source: SheetSource): PricingSheetRow {
     }),
     scenarios: source.scenarios ?? [],
     selectedScenario: source.selectedScenario ?? null,
-    scenarioNote: source.scenarioNote ?? null
+    scenarioNote: source.scenarioNote ?? null,
+    categoryLabel: source.categoryLabel ?? null,
+    categoryConfirmed: source.categoryConfirmed ?? true,
+    categoryNote: source.categoryNote ?? null
   };
 }
 
@@ -247,6 +256,9 @@ type MlSheetInput = PricingDecisionInput & {
   listingTypeId?: string | null;
   buyerFreeShipping?: boolean;
   scenarios?: PersistedScenario[];
+  categoryName?: string | null;
+  categoryStatus?: string | null;
+  categorySuggestions?: string | null;
 };
 
 // No ML o sale_fee_amount ja inclui a taxa fixa (sale_fee_details.fixed_fee) -
@@ -260,6 +272,7 @@ export function buildMlSheetRow(result: MlSheetInput): PricingSheetRow {
     ...result,
     scenarios,
     scenarioNote: scenarioNoteFor(result.scenarios ?? []),
+    ...categoriaDaLinha(result),
     // Se o cenario que a rodada escolheu nao sobreviveu (o ML recusou), a lista
     // abre no primeiro disponivel em vez de mostrar uma opcao que nao existe.
     selectedScenario: scenarios.some((scenario) => scenario.label === escolhido)
@@ -270,6 +283,49 @@ export function buildMlSheetRow(result: MlSheetInput): PricingSheetRow {
     // e la que o motor guarda o caminho de precos que ele cotou.
     quotePath: quotePathFrom(result.rawMarketplaceFee)
   });
+}
+
+// A comissao inteira depende da categoria, e ela pode ser um palpite: quando
+// ninguem confirmou, o ML so adivinhou pelo nome do produto - nos bones do Fellas
+// a segunda sugestao era "Aguas Minerais". Sem marcar isso, a planilha entrega 14
+// linhas com a mesma cara de confiavel.
+const STATUS_CONFIRMADOS = new Set(["confirmed_listing", "confirmed_catalog", "confirmed_manual"]);
+
+function categoriaDaLinha(result: {
+  categoryName?: string | null;
+  categoryStatus?: string | null;
+  categorySuggestions?: string | null;
+}) {
+  const nome = result.categoryName?.trim() || null;
+  const confirmada = STATUS_CONFIRMADOS.has(result.categoryStatus ?? "");
+  if (!nome && !result.categoryStatus) return { categoryLabel: null, categoryConfirmed: true, categoryNote: null };
+  if (confirmada) {
+    return {
+      categoryLabel: nome,
+      categoryConfirmed: true,
+      categoryNote: "Categoria confirmada — a comissão desta linha vale."
+    };
+  }
+  const outras = outrasSugestoes(result.categorySuggestions);
+  return {
+    categoryLabel: nome,
+    categoryConfirmed: false,
+    categoryNote: "ATENÇÃO: ninguém confirmou esta categoria — o Mercado Livre apenas adivinhou pelo nome do produto. "
+      + "A comissão, e portanto a margem desta linha, dependem dela. Confirme a categoria na tela do produto antes de decidir o preço."
+      + (outras ? `\n\nOutras opções que o ML devolveu: ${outras}.` : "")
+  };
+}
+
+function outrasSugestoes(value: string | null | undefined) {
+  if (!value) return "";
+  try {
+    const parsed = JSON.parse(value) as { categoryName?: string; categoryId?: string }[];
+    return Array.isArray(parsed)
+      ? parsed.slice(1).map((item) => `${item.categoryName ?? "?"} (${item.categoryId ?? "?"})`).join(", ")
+      : "";
+  } catch {
+    return "";
+  }
 }
 
 function quotePathFrom(value: string | null | undefined): QuotePathPoint[] {
@@ -340,11 +396,12 @@ export const buildTikTokSheetRow: (result: TikTokSheetInput) => PricingSheetRow 
 const MONEY = 'R$ #,##0.00';
 const PERCENT = "0.00%";
 
-type Role = "id" | "premissa" | "edit" | "calc" | "mercado";
+type Role = "id" | "premissa" | "edit" | "calc" | "mercado" | "categoria";
 
 const COLUMNS: { header: string; key: string; width: number; numFmt?: string; role: Role }[] = [
   { header: "SKU", key: "sku", width: 16, role: "id" },
   { header: "Nome", key: "name", width: 38, role: "id" },
+  { header: "Categoria", key: "categoryLabel", width: 26, role: "categoria" },
   { header: "Cenário", key: "selectedScenario", width: 26, role: "edit" },
   { header: "Custo", key: "cost", width: 12, numFmt: MONEY, role: "premissa" },
   { header: "Comissão", key: "commissionRate", width: 11, numFmt: PERCENT, role: "premissa" },
@@ -382,6 +439,8 @@ const HEADER_FILL: Record<Role, string> = {
   edit: "FFE8A400",
   calc: "FF6B6B76",
   mercado: "FF6B3FA0"
+,
+  categoria: "FF7A5C1E"
 };
 
 const HEADER_FONT: Record<Role, string> = {
@@ -390,6 +449,8 @@ const HEADER_FONT: Record<Role, string> = {
   edit: "FF2B1A00",
   calc: "FFFFFFFF",
   mercado: "FFFFFFFF"
+,
+  categoria: "FFFFFFFF"
 };
 
 const BODY_FILL: Partial<Record<Role, string>> = {
@@ -397,6 +458,8 @@ const BODY_FILL: Partial<Record<Role, string>> = {
   edit: "FFFFE38A",
   calc: "FFDDDDE2",
   mercado: "FFE4D8F2"
+,
+  categoria: "FFFBF3E2"
 };
 
 const EDITAVEL: Role[] = ["premissa", "edit", "mercado"];
@@ -417,6 +480,7 @@ const GRID_BORDER = {
 const BANNER = "✏ AMARELO e AZUL você edita — o amarelo (Preço de venda) é o principal, e os azuis são as premissas: custo, comissão, taxa fixa, frete, impostos, extras e margem desejada. Mudou qualquer uma, a conta refaz sozinha. "
   + "🔒 CINZA é fórmula e está TRAVADO (total de taxas, recebe, lucro, margem, preço p/ margem desejada): o Excel não deixa digitar por cima, para ninguém apagar o cálculo sem querer. Precisa mesmo? Revisão → Desproteger Planilha, sem senha. "
   + "ROXO é o preço da concorrência, só para comparar. "
+  + "CATEGORIA EM VERMELHO significa que ninguém confirmou a categoria daquele produto: o Mercado Livre só adivinhou pelo nome, e é a categoria que define a comissão. Confirme na tela do produto antes de decidir o preço dessas linhas. "
   + "A coluna CENÁRIO tem uma lista: troque entre Clássico e Premium, frete grátis ou pago pelo comprador, e comissão, frete, margem e preço-alvo passam a ser os daquele tipo de anúncio — tudo já cotado no Mercado Livre, sem precisar gerar de novo. Só aparecem os cenários que o ML aceita para aquele produto. "
   + "Margem — verde: igual ou acima da desejada · amarelo: abaixo da desejada · vermelho: prejuízo. "
   + "\"Preço p/ margem desejada\" diz por quanto vender para bater a margem; ele fica vermelho quando passa do maior concorrente, e o preço de venda fica âmbar quando você passa do mercado. "
@@ -472,6 +536,13 @@ export function addPricingSheet(workbook: ExcelJS.Workbook, name: string, rows: 
       // So o que e premissa/preco/mercado fica destravado - as colunas de formula
       // ficam trancadas pelo sheet.protect abaixo, e o Excel recusa a edicao.
       cell.protection = { locked: !EDITAVEL.includes(column.role) };
+      if (column.key === "categoryLabel") {
+        if (row.categoryNote) cell.note = row.categoryNote;
+        if (!row.categoryConfirmed) {
+          cell.fill = solid("FFF8D7DA");
+          cell.font = { bold: true, color: { argb: "FF842029" } };
+        }
+      }
       if (column.key === "selectedScenario" && row.scenarioNote) cell.note = row.scenarioNote;
       if (column.key === "selectedScenario" && row.scenarios.length > 1) {
         cell.dataValidation = {
