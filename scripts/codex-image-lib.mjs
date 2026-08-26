@@ -4,7 +4,7 @@ import { spawnSync } from "node:child_process";
 import { existsSync, mkdtempSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { delimiter, join, resolve } from "node:path";
-export { IMAGE_SET, buildPrompt, commonRules, FIDELITY, FORBIDDEN_COPY, BRAND_STYLE, CATEGORY_AMBIANCE } from "./image-prompt.mjs";
+export { IMAGE_SET, buildPrompt, buildReferenceStylePrompt, commonRules, FIDELITY, FORBIDDEN_COPY, BRAND_STYLE, CATEGORY_AMBIANCE } from "./image-prompt.mjs";
 
 // Diretorios onde o Codex costuma salvar imagens geradas.
 export function generatedImageDirs() {

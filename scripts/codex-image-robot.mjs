@@ -34,7 +34,7 @@
 import { writeFileSync, readFileSync, mkdtempSync, mkdirSync, copyFileSync, existsSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { IMAGE_SET, buildPrompt, runCodexImage } from "./codex-image-lib.mjs";
+import { IMAGE_SET, buildPrompt, buildReferenceStylePrompt, runCodexImage } from "./codex-image-lib.mjs";
 
 function parseArgs(argv) {
   const out = {};
@@ -145,6 +145,29 @@ async function fetchArtDirection(productId) {
   return { artDirection: null, refsPorSlot: null };
 }
 
+// Pede ao app o BRIEF DE COMPOSICAO da foto de referencia de estilo de um slot 5/6.
+// Uma IA de texto no servidor LE a foto e descreve so o layout dela - a foto em si
+// nunca chega ao Codex, entao nao ha como copiar a marca da referencia. Falha ->
+// null, e o slot e pulado (gerar sem o estilo seria so mais um card generico).
+async function fetchStyleBrief(productId, slot) {
+  try {
+    const res = await fetch(`${baseUrl}/api/images/style-brief?${q}`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ productId, slot }),
+    });
+    const json = await res.json().catch(() => ({}));
+    if (res.ok && json.ok && json.styleBrief) {
+      console.log(`    estilo da referencia ${json.cached ? "(cache)" : "(extraido)"}: ${String(json.styleBrief).slice(0, 90)}...`);
+      return json.styleBrief;
+    }
+    console.error(`    (sem brief de estilo: ${json.error || res.status})`);
+  } catch (e) {
+    console.error(`    (brief de estilo falhou: ${e.message})`);
+  }
+  return null;
+}
+
 // Avisa o app que a IA foi BLOQUEADA pra este produto (politica de conteudo).
 // O app pausa a geracao e mostra "use suas proprias fotos".
 async function reportBlocked(productId, reason) {
@@ -199,7 +222,18 @@ async function processProduct(product) {
   console.log(`  (${refsPadrao.paths.length} foto(s) de referencia)`);
 
   const wantedKeys = Array.isArray(product.slots) && product.slots.length ? product.slots : IMAGE_SET.map((i) => i.key);
-  let wanted = IMAGE_SET.filter((i) => wantedKeys.includes(i.key) && (failCounts.get(`${product.id}:${i.key}`) || 0) < MAX_SLOT_FAILS);
+
+  // Slots EXTRAS 5/6 ("imagem por referencia"): nao estao no IMAGE_SET, que e o
+  // catalogo FIXO dos 4 slots de todo produto. Cada um vem do app com a sua foto
+  // de estilo (product.styleReferences) e vira uma entrada propria aqui - a
+  // presenca de styleReferenceUrl e o que faz o loop trocar de prompt la embaixo.
+  const styleRefs = product.styleReferences && typeof product.styleReferences === "object" ? product.styleReferences : {};
+  const REF_LABELS = { "5-referencia-1": "Referência 1", "6-referencia-2": "Referência 2" };
+  const catalogo = [
+    ...IMAGE_SET,
+    ...Object.keys(styleRefs).map((key) => ({ key, label: REF_LABELS[key] || key, styleReferenceUrl: styleRefs[key] })),
+  ];
+  let wanted = catalogo.filter((i) => wantedKeys.includes(i.key) && (failCounts.get(`${product.id}:${i.key}`) || 0) < MAX_SLOT_FAILS);
   if (localDir) {
     // Ja existe na pasta local -> nao gera de novo (o app nao sabe que ja fizemos,
     // entao a checagem de "ja pronto" e por arquivo, nao pelo /pending).
@@ -254,7 +288,24 @@ async function processProduct(product) {
     const correction = product.corrections?.[img.key] || "";
     console.log(`  - ${img.label} [${img.key}] gerando...${correction ? ` (correcao: ${correction.slice(0, 60)})` : ""}`);
     const refsDoSlot = await refsParaSlot(img.key);
-    const prompt = buildPrompt(img, { title: product.title, desc: product.desc, imageCount: refsDoSlot.paths.length, artDirection, correction });
+
+    // Slot 5/6: o Codex recebe SO as fotos do produto. A composicao da referencia
+    // chega como TEXTO (fetchStyleBrief) - a foto de estilo nunca e anexada, e e
+    // isso que garante que a marca dela nao tem como ser copiada.
+    let prompt;
+    if (img.styleReferenceUrl) {
+      const styleBrief = await fetchStyleBrief(product.id, img.key);
+      if (!styleBrief) {
+        console.error(`    ✗ ${img.label}: sem o estilo da referencia - pulando o slot.`);
+        await releaseSlot(product.id, img.key);
+        failCounts.set(`${product.id}:${img.key}`, (failCounts.get(`${product.id}:${img.key}`) || 0) + 1);
+        fail++;
+        continue;
+      }
+      prompt = buildReferenceStylePrompt({ styleBrief, title: product.title, desc: product.desc, imageCount: refsDoSlot.paths.length, artDirection, correction });
+    } else {
+      prompt = buildPrompt(img, { title: product.title, desc: product.desc, imageCount: refsDoSlot.paths.length, artDirection, correction });
+    }
     const genStart = Date.now();
     const gen = runCodexImage({ images: refsDoSlot.paths, prompt });
     const genSec = Math.round((Date.now() - genStart) / 1000);
@@ -275,7 +326,7 @@ async function processProduct(product) {
       if (gen.blocked) {
         console.error(`    ⛔ ${img.label} bloqueado pela politica de conteudo da OpenAI (apos ${genSec}s).`);
         console.error(`    -> Produto LICENCIADO/marca registrada (ex.: Harry Potter, Disney). A IA nao gera. Use "Ja tenho minhas fotos" para "${product.title}".`);
-        for (const i of IMAGE_SET) failCounts.set(`${product.id}:${i.key}`, MAX_SLOT_FAILS); // nao tentar mais nada deste produto
+        for (const i of catalogo) failCounts.set(`${product.id}:${i.key}`, MAX_SLOT_FAILS); // nao tentar mais nada deste produto
         await reportBlocked(product.id, gen.error);
         break; // proximo produto
       }

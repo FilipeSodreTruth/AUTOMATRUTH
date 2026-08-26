@@ -394,7 +394,7 @@ model ProductImage {
   productReviewId String
   slot            String        // 1-fundo-branco | 2-especificacoes | 3-avaliacoes | 4-ambientada (sempre) | 5-referencia-1 | 6-referencia-2 (opcionais, por referencia visual)
   label           String?
-  status          String        @default("pending_review") // generating | pending_review | approved | rejected
+  status          String        @default("pending_review") // queued (so 5/6: na fila do robo) | generating | pending_review | approved | rejected
   storagePath     String?       // caminho dentro do bucket
   publicUrl       String?
   refImageUrl     String?       // foto de referencia usada (foto principal do anuncio vinculado)

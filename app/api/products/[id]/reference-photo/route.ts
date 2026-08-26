@@ -4,7 +4,7 @@ import { prisma } from "@/lib/prisma";
 import { getSessionUser } from "@/lib/session";
 import { uploadImage } from "@/lib/supabase-storage";
 import { normalizeForUpload } from "@/lib/image-normalize";
-import { fetchImageBytes, normalizeImageUrl } from "@/lib/image-rehost";
+import { normalizeImageUrl, rehostImageUrl } from "@/lib/image-rehost";
 
 async function ensureAccess(productId: string) {
   const user = await getSessionUser();
@@ -21,19 +21,6 @@ async function ensureAccess(productId: string) {
 }
 
 const EXT_BY_TYPE: Record<string, string> = { "image/png": "png", "image/jpeg": "jpg", "image/webp": "webp" };
-
-// Baixa a imagem do link (via fetchImageBytes, que ja barra SSRF) e re-hospeda no
-// Supabase (mais confiavel: a IA e o robo leem uma URL publica nossa, e resolve o
-// Drive). Se falhar (link privado, nao-imagem, destino bloqueado), guarda o proprio
-// link normalizado como fallback.
-async function rehostImageUrl(url: string, projectId: string, productId: string): Promise<string> {
-  const fetched = await fetchImageBytes(url);
-  if (fetched) {
-    const up = await (async () => { const img = await normalizeForUpload(fetched.bytes, fetched.contentType, fetched.ext); return uploadImage(`${projectId}/${productId}/reference.${fetched.ext}`.replace(/\.[a-z0-9]+$/i, "." + img.ext), img.bytes, img.contentType); })();
-    return `${up.publicUrl}?t=${Date.now()}`;
-  }
-  return url;
-}
 
 // Define a FOTO DE REFERENCIA MANUAL do produto (para gerar imagens sem anuncio ML).
 // Aceita JSON { url } (link de foto) OU multipart com campo "file" (upload).
@@ -62,7 +49,7 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
       const body = await request.json().catch(() => ({}));
       const url = normalizeImageUrl(String(body?.url || ""));
       if (!/^https?:\/\//i.test(url)) return NextResponse.json({ ok: false, error: "Informe um link de imagem valido (http/https)." }, { status: 400 });
-      photoUrl = await rehostImageUrl(url, projectId, id);
+      photoUrl = await rehostImageUrl(url, `${projectId}/${id}/reference.jpg`);
     }
 
     await prisma.productReview.update({ where: { id }, data: { manualPhotoUrl: photoUrl } });

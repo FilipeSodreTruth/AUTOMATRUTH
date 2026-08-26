@@ -18,6 +18,7 @@ import { explicarImageGenError } from "@/lib/image-error-humano";
 export function ProductImagesSection({
   productId,
   productName,
+  referenceSlotsEnabled = false,
   showReference,
   referenceInitialUrl,
   referencePhotos,
@@ -39,6 +40,7 @@ export function ProductImagesSection({
 }: {
   productId: string;
   productName: string;
+  referenceSlotsEnabled?: boolean;
   showReference: boolean;
   referenceInitialUrl: string | null;
   referencePhotos: string[];
@@ -219,10 +221,10 @@ export function ProductImagesSection({
               images={galleryImages}
               categories={categories}
               currentCategoryId={currentCategoryId}
+              referenceSlotsEnabled={referenceSlotsEnabled}
               manualReferenceMode={manualReferenceMode}
               manualReferencePhoto1Url={manualReferencePhoto1Url}
               manualReferencePhoto2Url={manualReferencePhoto2Url}
-              referencePhotos={referencePhotos}
             />
           )}
         </>

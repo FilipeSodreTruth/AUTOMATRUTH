@@ -7,6 +7,13 @@
 // resumo e injetado no prompt de geracao (scripts/image-prompt.mjs,
 // buildReferenceStylePrompt) junto da paleta ja definida do produto, pra gerar
 // uma imagem nova do PRODUTO DO CLIENTE nesse estilo.
+//
+// ESTA CAMADA E O PONTO: o gerador de imagem nunca ve a foto de referencia, so
+// esta descricao. Como o prompt aqui proibe citar marca/logo/texto, a marca da
+// referencia fisicamente nao chega ao gerador - nao ha o que copiar. Chegamos a
+// cogitar anexar a foto direto no Codex (seria de graca e mostraria a composicao
+// real), e o dono vetou justamente por isso: o custo de gerar este texto vale a
+// garantia. Quem consome e a rota /api/images/style-brief, chamada pelo robo.
 // ===========================================================================
 
 export function buildReferenceStyleExtractionPrompt(): string {

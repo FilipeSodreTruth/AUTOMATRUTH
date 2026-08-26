@@ -509,7 +509,15 @@ export function buildPrompt(img, { title = "Produto", desc = "", imageCount = 1,
 // Monta o prompt de uma imagem EXTRA gerada a partir de uma referencia visual
 // (slots 5/6, "imagem por referencia"). Diferente de buildPrompt: nao usa
 // IMAGE_SET (catalogo fixo dos 4 slots) - a composicao vem do styleBrief,
-// extraido dinamicamente da referencia (lib/image-reference-style.ts).
+// extraido dinamicamente da foto de referencia (lib/image-reference-style.ts,
+// servido ao robo por /api/images/style-brief).
+//
+// A foto de referencia NAO e anexada aqui de proposito: o gerador recebe so a
+// descricao textual da composicao dela. Como a extracao proibe citar marca/logo/
+// texto, a marca da referencia nao chega ao gerador - nao ha o que copiar. Anexar
+// a foto sairia de graca e mostraria a composicao real, mas devolveria esse risco;
+// o dono decidiu pagar o texto e manter a garantia (2026-08-26).
+//
 // Deliberadamente NAO inclui BRAND_STYLE (o molde fixo dos cards 2/3): o
 // objetivo desta imagem e justamente destoar do padrao de sempre, seguindo o
 // estilo da referencia em vez do BRAND_STYLE padrao.
@@ -520,6 +528,7 @@ export function buildReferenceStylePrompt({
   artDirection = null,
   correction = "",
   imageCount = 1,
+  target = "codex",
 } = {}) {
   const hasBrief = artDirection && typeof artDirection === "object";
 
@@ -534,6 +543,7 @@ export function buildReferenceStylePrompt({
   const styleBlock = [
     "ESTILO E COMPOSICAO A SEGUIR (extraido de uma imagem de referencia de OUTRO produto; aplique SOMENTE o layout/composicao descritos abaixo - NUNCA a marca, o logotipo, o texto ou o produto da referencia):",
     String(styleBrief || "").trim() || "(sem estilo especifico - use um infografico de marketplace limpo e profissional)",
+    "Se a composicao descrita nao couber neste produto, siga o espirito dela num infografico de marketplace limpo e profissional - nunca force o produto num molde que nao serve.",
   ].join("\n");
 
   const artDirectionLines = hasBrief
@@ -550,7 +560,7 @@ export function buildReferenceStylePrompt({
 
   return [
     ...(correctionBlock ? [correctionBlock] : []),
-    "Voce e um designer profissional de criativos para marketplace. Gere UMA imagem nova do PRODUTO da(s) foto(s) de referencia anexada(s), aplicando o ESTILO E COMPOSICAO abaixo (extraido de uma referencia visual de outro produto) com a IDENTIDADE VISUAL (cores/tema) ja definida para ESTE produto.",
+    "Voce e um designer profissional de criativos para marketplace. Gere UMA imagem nova do PRODUTO da(s) foto(s) de referencia anexada(s), aplicando o ESTILO E COMPOSICAO abaixo (descrito a partir de uma referencia visual de outro produto) com a IDENTIDADE VISUAL (cores/tema) ja definida para ESTE produto.",
     "",
     styleBlock,
     "",
@@ -559,7 +569,7 @@ export function buildReferenceStylePrompt({
     "",
     FIDELITY,
     "",
-    commonRules("openai"),
+    commonRules(target),
     "",
     FORBIDDEN_COPY,
     "",
@@ -567,6 +577,6 @@ export function buildReferenceStylePrompt({
     "Descricao / informacoes (unica fonte de dados reais):",
     desc || "Nao informada",
     "",
-    `Fotos de referencia do PRODUTO anexadas: ${imageCount}. Use-as como referencia visual ABSOLUTA do produto (cor, formato, rotulo, logotipo, marca, embalagem, quantidade) - copie o logotipo/marca/embalagem fielmente, nunca invente. A imagem usada para extrair ESTILO/COMPOSICAO acima e de OUTRO produto - nunca copie marca, logo ou texto dela.`,
+    `Fotos de referencia do PRODUTO anexadas: ${imageCount}. TODAS as fotos anexadas sao do MESMO produto, o desta imagem - use-as como referencia visual ABSOLUTA (cor, formato, rotulo, logotipo, marca, embalagem, quantidade) e copie o logotipo/marca/embalagem fielmente, nunca invente. O estilo/composicao veio de OUTRO produto e chegou aqui so como texto - nao ha foto dele anexada.`,
   ].join("\n");
 }

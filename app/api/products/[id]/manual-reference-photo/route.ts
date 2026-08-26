@@ -5,10 +5,9 @@ import { prisma } from "@/lib/prisma";
 import { getSessionUser, isCliente } from "@/lib/session";
 import { uploadImage } from "@/lib/supabase-storage";
 import { normalizeForUpload } from "@/lib/image-normalize";
-import { fetchImageBytes, normalizeImageUrl } from "@/lib/image-rehost";
+import { normalizeImageUrl, rehostImageUrl } from "@/lib/image-rehost";
 import { REFERENCE_SLOTS } from "@/lib/image-roles";
 import { upsertReferenceSlot } from "@/lib/product-category-images";
-import { candidateImageUrls, toHttps } from "@/lib/candidate-media";
 
 const EXT_BY_TYPE: Record<string, string> = { "image/png": "png", "image/jpeg": "jpg", "image/webp": "webp", "image/gif": "gif" };
 
@@ -30,11 +29,18 @@ async function ensureAccess(productId: string) {
   return { product };
 }
 
-// Sobe (upload) ou escolhe (sourceUrl - uma das fotos do anuncio ML vinculado) UMA
-// das 2 fotos de referencia manuais do produto - so funciona com o produto no modo
+// Define UMA das 2 fotos de referencia de estilo do produto (slots 5/6) - por
+// UPLOAD de arquivo ou por LINK, as mesmas duas opcoes da foto de referencia padrao
+// (POST /api/products/[id]/reference-photo). So funciona com o produto no modo
 // "foto manual" (ver PATCH manual-reference-mode). Grava a URL em
 // manualReferencePhoto1Url/2Url e upserta o slot 5/6 correspondente (mesma
 // primitiva que o fluxo de categoria usa).
+//
+// Ate 2026-08-26 o link tinha que ser uma das fotos do ANUNCIO ML vinculado.
+// Nao fazia sentido pra este slot: a referencia de estilo e o anuncio de OUTRO
+// produto, que o operador achou bonito - por definicao nao esta no anuncio deste.
+// Agora aceita link livre, re-hospedado por rehostImageUrl (que passa pelo guard
+// anti-SSRF do fetchImageBytes).
 export async function POST(request: Request, context: { params: Promise<{ id: string }> }) {
   const { id } = await context.params;
   const access = await ensureAccess(id);
@@ -67,33 +73,11 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
       const body = await request.json().catch(() => ({}));
       slot = Number(body?.slot);
       if (slot !== 1 && slot !== 2) return NextResponse.json({ ok: false, error: "Slot invalido (use 1 ou 2)." }, { status: 400 });
-      const url = normalizeImageUrl(String(body?.sourceUrl || ""));
-      if (!/^https?:\/\//i.test(url)) return NextResponse.json({ ok: false, error: "Informe uma foto valida." }, { status: 400 });
-
-      // So aceita uma foto que realmente pertence ao anuncio ML vinculado ao
-      // produto - nao qualquer URL http(s) que o cliente mande (mesma logica do
-      // linkedCandidate usada em app/products/[id]/page.tsx).
-      const linked = await prisma.productReview.findUnique({
-        where: { id },
-        select: {
-          decisions: { orderBy: { createdAt: "desc" }, take: 1, select: { candidateId: true } },
-          candidates: { select: { id: true, imageUrl: true, pictures: true } }
-        }
-      });
-      const latestDecision = linked?.decisions[0];
-      const linkedCandidate = latestDecision?.candidateId
-        ? linked?.candidates.find((c) => c.id === latestDecision.candidateId) ?? null
-        : null;
-      if (!candidateImageUrls(linkedCandidate).includes(toHttps(url))) {
-        return NextResponse.json({ ok: false, error: "Essa foto nao pertence ao anuncio vinculado a este produto." }, { status: 400 });
-      }
-
-      const fetched = await fetchImageBytes(url);
-      if (!fetched) return NextResponse.json({ ok: false, error: "Nao foi possivel baixar essa imagem." }, { status: 400 });
-      const img = await normalizeForUpload(fetched.bytes, fetched.contentType, fetched.ext);
-      const path = `${projectId}/${id}/manual-reference-${slot}-${Date.now()}.${img.ext}`;
-      const up = await uploadImage(path, img.bytes, img.contentType);
-      photoUrl = up.publicUrl;
+      // `url` e o campo novo; `sourceUrl` fica aceito porque era o nome antigo -
+      // um robo/aba aberta com o payload velho continua funcionando.
+      const url = normalizeImageUrl(String(body?.url || body?.sourceUrl || ""));
+      if (!/^https?:\/\//i.test(url)) return NextResponse.json({ ok: false, error: "Informe um link de imagem valido (http/https)." }, { status: 400 });
+      photoUrl = await rehostImageUrl(url, `${projectId}/${id}/manual-reference-${slot}-${Date.now()}.jpg`);
     }
 
     const field = slot === 1 ? "manualReferencePhoto1Url" : "manualReferencePhoto2Url";

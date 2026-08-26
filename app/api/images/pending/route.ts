@@ -3,12 +3,11 @@ import { verifyToken } from "@/lib/auth-token";
 import { resolveAiReferenceUrls } from "@/lib/candidate-media";
 import { fromJsonString } from "@/lib/json";
 import { prisma } from "@/lib/prisma";
-import { requestedSlots } from "@/lib/image-roles";
+import { ALL_SLOTS, requestedSlots } from "@/lib/image-roles";
+import { pendingReferenceSlots } from "@/lib/text-image-eligibility";
 
 export const dynamic = "force-dynamic";
 
-// Os 4 slots do conjunto (mesma ordem do robo / codex-image-lib).
-const ALL_SLOTS = ["1-fundo-branco", "2-especificacoes", "3-avaliacoes", "4-ambientada"];
 // "generating" so segura o slot por este tempo (robo que morreu libera o slot).
 const STALE_MS = 10 * 60 * 1000;
 
@@ -69,7 +68,7 @@ export async function GET(request: NextRequest) {
       // So os 2 campos usados: sem select vinha a linha inteira, incluindo
       // rawResponse (JSON bruto da IA, dezenas de KB) - por produto, por poll.
       aiGenerations: { orderBy: { createdAt: "desc" }, take: 1, select: { titleSeo: true, descriptionHtml: true } },
-      images: { select: { slot: true, status: true, updatedAt: true, rejectionReason: true } }
+      images: { select: { slot: true, status: true, updatedAt: true, rejectionReason: true, styleReferenceUrl: true } }
     },
     orderBy: { createdAt: "asc" }
   });
@@ -113,7 +112,20 @@ export async function GET(request: NextRequest) {
         .map((i) => i.slot)
     );
     const missingSlots = ALL_SLOTS.filter((s) => !blocked.has(s) && allowedSlots.has(s));
-    if (missingSlots.length === 0) continue; // todas as 4 ja existem -> nada a fazer
+
+    // Slots EXTRAS 5/6 (fotos de referencia da categoria / manuais). Regra propria
+    // (pendingReferenceSlots): nunca nascem do zero, so entram quando ja existe uma
+    // linha com styleReferenceUrl. Ficam FORA do filtro `roles`/`slots`: "referencia"
+    // nao e um papel (photographic/text) e o robo roda com --roles photographic - se
+    // respeitassem o filtro, nunca chegariam nele.
+    const refSlots = pendingReferenceSlots(product.images, now);
+    const styleReferences: Record<string, string> = {};
+    for (const image of product.images) {
+      if (refSlots.includes(image.slot) && image.styleReferenceUrl) styleReferences[image.slot] = image.styleReferenceUrl;
+    }
+    // Sem a foto de estilo nao da pra gerar: o robo anexa ela ao Codex.
+    const refSlotsComEstilo = refSlots.filter((s) => styleReferences[s]);
+    if (missingSlots.length === 0 && refSlotsComEstilo.length === 0) continue; // nada a fazer
 
     const latestDecision = product.decisions[0];
     const linked = latestDecision?.candidateId ? candidateById.get(latestDecision.candidateId) ?? null : null;
@@ -141,16 +153,19 @@ export async function GET(request: NextRequest) {
     // aberta pelo lado errado, produto operado de um jeito que nao existe).
     const desc = (stripHtml(ai?.descriptionHtml) || [product.brand, product.sku].filter(Boolean).join(" ")).slice(0, 4000);
 
+    const slots: string[] = [...missingSlots, ...refSlotsComEstilo];
+
     // Motivo de rejeicao por slot (mini-prompt de correcao) para os slots que
-    // vao ser refeitos. O robo injeta no prompt daquele slot.
+    // vao ser refeitos. O robo injeta no prompt daquele slot - inclusive nos 5/6,
+    // que tambem passam por Aprovar/Rejeitar na galeria.
     const corrections: Record<string, string> = {};
     for (const image of product.images) {
-      if (image.status === "rejected" && image.rejectionReason && missingSlots.includes(image.slot)) {
+      if (image.status === "rejected" && image.rejectionReason && slots.includes(image.slot)) {
         corrections[image.slot] = image.rejectionReason;
       }
     }
 
-    pending.push({ id: product.id, sku: product.sku, title, desc, refImageUrl, refImageUrls, slots: missingSlots, corrections });
+    pending.push({ id: product.id, sku: product.sku, title, desc, refImageUrl, refImageUrls, slots, corrections, styleReferences });
   }
 
   return NextResponse.json({ ok: true, projectId: payload.projectId, count: pending.length, products: pending });

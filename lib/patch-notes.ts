@@ -9,21 +9,29 @@ export type PatchNote = {
 export const PATCH_NOTES: PatchNote[] = [
   {
     date: "2026-08-26",
+    title: "Foto de referência do produto agora aceita link",
+    description: "Nas imagens extras por referência (5 e 6), o botão \"Escolher do anúncio\" virou \"Colar link\": dá pra apontar qualquer anúncio ou imagem da internet que você achou bonita, além de enviar o arquivo — as mesmas duas opções da foto de referência do produto. Escolher do anúncio saiu porque a referência de estilo é justamente o anúncio de OUTRO produto, que nunca estava naquela lista."
+  },
+  {
+    date: "2026-08-26",
     title: "Planilha de precificação agora calcula sozinha",
     description: "A planilha baixada em Precificação deixou de ser uma foto dos números e virou uma calculadora: cada aba (Mercado Livre, Shopee, TikTok Shop) traz a comissão da categoria, taxa fixa, frete e impostos separados, e basta mudar a coluna amarela \"Preço de venda\" para o total de taxas, o quanto você recebe, o lucro e a margem se recalcularem na hora. A margem fica verde quando bate a margem desejada, amarela quando fica abaixo e vermelha no prejuízo. Uma coluna diz por quanto você precisaria vender para bater a margem, e três colunas mostram o preço dos concorrentes: o preço fica âmbar quando passa do maior deles, e o preço-alvo fica vermelho quando nem a margem que você pediu cabe nesse mercado."
+  },
+  {
+    date: "2026-08-26",
+    title: "Imagens extras por referência voltaram — de graça e sem obrigação",
+    description: "As fotos 5 e 6, que copiam a composição de um anúncio de referência, voltaram para a aba Imagens e a tela Categorias voltou ao menu. Agora elas são geradas pelo robô do seu PC, sem custo por imagem, e são opcionais: nunca impedem a exportação do produto para o ERP. Enquanto o robô não pega, o slot aparece como \"Na fila, aguardando o robô\" em vez de \"Gerando...\"."
   },
   {
     date: "2026-08-25",
     title: "Baixe a varredura inteira em planilha",
     description: "A varredura passou a calcular os quatro tipos de anúncio de uma vez — Clássico e Premium, com e sem frete grátis — e um botão baixa a rodada inteira em CSV: produto, SKU, custo, o preço-alvo e o veredito de cada modalidade, o preço dos três anúncios que mais vendem e o motivo de quem ficou sem veredito. Abre direto no Excel."
   },
-
   {
     date: "2026-08-25",
     title: "Veredito da varredura fica salvo para o time todo",
     description: "O resultado de \"Meu preço cabe no mercado?\" agora é gravado na rodada, e não mais na aba de quem clicou: quem abrir a tela depois vê o mesmo veredito, com quem calculou e quando, sem refazer uma cotação por produto. A tabela vai se preenchendo produto a produto enquanto o cálculo roda, com numeração e contador, em vez de ficar em branco até o fim. Produto caro demais para o comprador pagar o frete passou a ser cotado com frete grátis automaticamente, em vez de ficar sem veredito. Operadores com acesso ao projeto passam a ver a varredura."
   },
-
   {
     date: "2026-08-24",
     title: "Planilha com \"Tipo de Produto\" errado não importa mais",

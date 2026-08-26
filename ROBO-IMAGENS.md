@@ -14,12 +14,19 @@ As 4 imagens saem por **duas rotas**, conforme o papel:
 |---|---|---|---|
 | 1-fundo-branco, 4-ambientada | Codex (`codex exec`) | robô **no seu PC** | R$0 |
 | 2-especificacoes, 3-avaliacoes | OpenAI API paga | **no servidor** | ~R$22/100 |
+| 5-referencia-1, 6-referencia-2 (extras, opcionais) | Codex (`codex exec`) | robô **no seu PC** | R$0 |
 
 - **Robô local** (este guia): rode com `--roles photographic` para pegar **só as
   fotográficas (1/4)** — os cards 2/3 ficam por conta do servidor.
   `node scripts/codex-image-robot.mjs --base-url <URL> --token <T> --roles photographic --watch`
 - **Worker de servidor** (cards 2/3): roda no servidor com a chave paga no env.
   `npm run image-worker -- --watch` (precisa de `OPENAI_BILLING_KEY`).
+
+> **Os extras 5/6 vêm sempre**, mesmo com `--roles photographic`: "referência" não é
+> um papel (photographic/text), é um slot opcional que só existe quando alguém
+> definiu uma foto de referência de estilo (pela categoria do produto ou pelo modo
+> manual). Se respeitassem o filtro de papel, nunca chegariam no robô. Eles **não**
+> são obrigatórios — nunca seguram a exportação pro ERP.
 
 > **Por que 1/4 não usa a API paga?** A geração gratuita só existe **dentro do
 > `codex exec`** (assinatura). O `image_gen.py` por fora exige chave paga — então as
@@ -53,6 +60,18 @@ conta. Não roda no servidor (login headless é instável e arriscado por ToS).
 | `2-especificacoes` | Specs/benefícios (só dados reais da descrição) |
 | `3-avaliacoes` | Prova social, sem rostos humanos |
 | `4-ambientada` | Lifestyle, produto no ambiente de uso |
+
+Além dessas, um produto **pode** ter 2 extras opcionais — `5-referencia-1` e
+`6-referencia-2`. Elas copiam a **composição** de uma foto de referência (um anúncio
+de outro produto que você achou bonito), aplicada ao produto do cliente.
+
+A foto de referência **não** é anexada ao Codex. Antes de gerar, o robô pede ao app
+(`/api/images/style-brief`) uma descrição em texto da composição dela — uma IA de
+texto lê a foto no servidor e escreve só o layout, com proibição explícita de citar
+marca, logo ou qualquer texto legível. O Codex recebe as fotos do **seu** produto
+mais esse texto. Assim a marca da referência nunca chega ao gerador: não há o que
+copiar. Essa extração custa alguns centavos por foto (fica em cache por URL, então a
+mesma referência de categoria só é lida uma vez).
 
 Os prompts ficam em `scripts/codex-image-lib.mjs` (com travas de fidelidade: não
 mudar cor/rótulo/embalagem, não inventar specs, sem preço/selo, 1:1).

@@ -9,17 +9,17 @@ const { gateProjectMutation } = vi.hoisted(() => ({ gateProjectMutation: vi.fn()
 vi.mock("@/lib/client-gate", () => ({ gateProjectMutation }));
 const {
   projectFindUnique, categoryFindMany, categoryCreate, categoryUpdate, categoryDeleteMany, categoryFindUnique,
-  productFindMany, imageUpsert, imageDeleteMany
+  productFindMany, productFindUnique, imageUpsert, imageDeleteMany
 } = vi.hoisted(() => ({
   projectFindUnique: vi.fn(), categoryFindMany: vi.fn(), categoryCreate: vi.fn(),
   categoryUpdate: vi.fn(), categoryDeleteMany: vi.fn(), categoryFindUnique: vi.fn(),
-  productFindMany: vi.fn(), imageUpsert: vi.fn(), imageDeleteMany: vi.fn()
+  productFindMany: vi.fn(), productFindUnique: vi.fn(), imageUpsert: vi.fn(), imageDeleteMany: vi.fn()
 }));
 vi.mock("@/lib/prisma", () => ({
   prisma: {
     project: { findUnique: projectFindUnique },
     productCategory: { findMany: categoryFindMany, create: categoryCreate, update: categoryUpdate, deleteMany: categoryDeleteMany, findUnique: categoryFindUnique },
-    productReview: { findMany: productFindMany },
+    productReview: { findMany: productFindMany, findUnique: productFindUnique },
     productImage: { upsert: imageUpsert, deleteMany: imageDeleteMany }
   }
 }));
@@ -31,6 +31,7 @@ const params = { params: Promise.resolve({ id: "proj1" }) };
 const catParams = { params: Promise.resolve({ id: "proj1", categoryId: "cat1" }) };
 
 beforeEach(() => {
+  productFindUnique.mockResolvedValue({ project: { owner: { clientAccountId: null } } });
   vi.clearAllMocks();
   vi.mocked(getSessionUser).mockResolvedValue({ id: "u1", role: "admin" } as never);
   projectFindUnique.mockResolvedValue({ id: "proj1", ownerId: "u1" });

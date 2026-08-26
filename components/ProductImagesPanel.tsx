@@ -5,7 +5,7 @@ import JSZip from "jszip";
 import { Check, CheckCheck, Download, ImageIcon, Loader2, Plus, RefreshCw, X } from "lucide-react";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { Chip, Panel } from "@/components/hud";
-import { Button } from "@/components/ui";
+import { Button, Input } from "@/components/ui";
 import type { Tone } from "@/lib/hud";
 import { CATEGORY_REFERENCE_PHOTOS_ENABLED } from "@/lib/feature-flags";
 
@@ -30,17 +30,6 @@ export type ProductImageItem = {
   updatedAt: string;
 };
 
-// Slot 5/6 "generating" nao tem timeout de abandono (ver lib/text-image-eligibility.ts
-// pendingReferenceSlots) - fica assim ate o worker revisitar o produto, o que pode
-// demorar dependendo do tamanho da fila PAGA compartilhada do time (mesma lane dos
-// cards 2/3, e das fotos 1/4 em conta cliente). Sem isso a tela mostra "Gerando..."
-// tanto pro primeiro segundo quanto pra quem esta ha 20min esperando a vez.
-const REFERENCE_QUEUE_THRESHOLD_MS = 2 * 60 * 1000;
-function isQueued(image: ProductImageItem | undefined) {
-  if (!image || image.status !== "generating") return false;
-  return Date.now() - new Date(image.updatedAt).getTime() > REFERENCE_QUEUE_THRESHOLD_MS;
-}
-
 // Slots canonicos (mesma ordem do robo / codex-image-lib).
 const SLOTS: { key: string; label: string }[] = [
   { key: "1-fundo-branco", label: "Fundo branco" },
@@ -58,6 +47,7 @@ const REFERENCE_SLOTS: { key: string; label: string }[] = [
 ];
 
 const STATUS_BADGE: Record<string, { text: string; tone: Tone }> = {
+  queued: { text: "Na fila, aguardando o robô", tone: "info" },
   generating: { text: "Gerando...", tone: "info" },
   pending_review: { text: "Aguardando revisão", tone: "warn" },
   approved: { text: "Aprovada", tone: "ok" },
@@ -70,18 +60,24 @@ const STATUS_BADGE: Record<string, { text: string; tone: Tone }> = {
 // imagens, tem botao de atualizar manual e de baixar todas - sem recarregar a pagina.
 export function ProductImagesPanel({
   productId, productName, images: initialImages, categories, currentCategoryId,
-  manualReferenceMode, manualReferencePhoto1Url, manualReferencePhoto2Url, referencePhotos
+  manualReferenceMode, manualReferencePhoto1Url, manualReferencePhoto2Url,
+  referenceSlotsEnabled = false
 }: {
   productId: string;
   productName?: string;
+  // Slots 5/6 liberados pra ESTE usuario neste projeto (interno + projeto que nao
+  // e de conta cliente). Decidido no servidor - ver app/products/[id]/page.tsx.
+  referenceSlotsEnabled?: boolean;
   images: ProductImageItem[];
   categories: { id: string; name: string; needsExtraPhotos: boolean; referencePhoto1Url: string | null; referencePhoto2Url: string | null }[];
   currentCategoryId: string | null;
   manualReferenceMode: boolean;
   manualReferencePhoto1Url: string | null;
   manualReferencePhoto2Url: string | null;
-  referencePhotos: string[];
 }) {
+  // Duas condicoes independentes: a feature existe no sistema (flag global) E este
+  // usuario/projeto tem direito a ela (conta cliente nao tem - ver page.tsx).
+  const mostraSlots56 = CATEGORY_REFERENCE_PHOTOS_ENABLED && referenceSlotsEnabled;
   const [images, setImages] = useState<ProductImageItem[]>(initialImages);
   const [busySlot, setBusySlot] = useState<string | null>(null);
   const [message, setMessage] = useState<{ type: "success" | "error"; text: string } | null>(null);
@@ -100,7 +96,9 @@ export function ProductImagesPanel({
   const [manualPhoto1, setManualPhoto1] = useState(manualReferencePhoto1Url);
   const [manualPhoto2, setManualPhoto2] = useState(manualReferencePhoto2Url);
   const [manualBusySlot, setManualBusySlot] = useState<1 | 2 | null>(null);
-  const [pickerSlot, setPickerSlot] = useState<1 | 2 | null>(null);
+  // Slot com o campo de link aberto (null = nenhum), e o que foi digitado nele.
+  const [linkSlot, setLinkSlot] = useState<1 | 2 | null>(null);
+  const [linkUrl, setLinkUrl] = useState("");
 
   // Rejeitada nao aparece mais: o slot volta a "sera gerada pelo robo".
   const visible = images.filter((image) => image.status !== "rejected");
@@ -114,12 +112,12 @@ export function ProductImagesPanel({
   const approved = aiVisible.filter((image) => image.status === "approved").length;
   const downloadable = visible.filter((image) => image.publicUrl);
   // Usa `images` (nao `visible`) porque um slot de referencia rejeitado ainda esta
-  // pendente de regeracao pro worker (ver lib/text-image-eligibility.ts pendingReferenceSlots)
+  // pendente de regeracao pro robo (ver lib/text-image-eligibility.ts pendingReferenceSlots)
   // mas ja foi removido de `visible` pelo filtro de status !== "rejected".
-  const refGenerating = CATEGORY_REFERENCE_PHOTOS_ENABLED && images.some(
+  const refGenerating = mostraSlots56 && images.some(
     (image) =>
       REFERENCE_SLOTS.some((s) => s.key === image.slot) &&
-      (image.status === "generating" || image.status === "rejected")
+      (image.status === "queued" || image.status === "generating" || image.status === "rejected")
   );
   // Completo = 4 imagens da IA prontas E nenhum slot de referencia em geracao -> para de atualizar sozinho.
   const complete = generated >= 4 && aiVisible.every((image) => image.status !== "generating") && !refGenerating;
@@ -342,23 +340,24 @@ export function ProductImagesPanel({
     }
   }
 
-  async function chooseManualPhoto(slot: 1 | 2, sourceUrl: string) {
+  async function saveManualPhotoLink(slot: 1 | 2, url: string) {
     setManualBusySlot(slot);
-    setPickerSlot(null);
     setMessage(null);
     try {
       const response = await fetch(`/api/products/${productId}/manual-reference-photo`, {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ slot, sourceUrl })
+        body: JSON.stringify({ slot, url })
       });
       const data = await response.json().catch(() => ({}));
-      if (!response.ok || !data.ok) throw new Error(data.error || "Falha ao definir a foto.");
+      if (!response.ok || !data.ok) throw new Error(data.error || "Falha ao salvar o link.");
+      setLinkSlot(null);
+      setLinkUrl("");
       if (slot === 1) setManualPhoto1(data.manualReferencePhoto1Url);
       else setManualPhoto2(data.manualReferencePhoto2Url);
       await refresh();
     } catch (error) {
-      setMessage({ type: "error", text: error instanceof Error ? error.message : "Falha ao definir a foto." });
+      setMessage({ type: "error", text: error instanceof Error ? error.message : "Falha ao salvar o link." });
     } finally {
       setManualBusySlot(null);
     }
@@ -559,8 +558,9 @@ export function ProductImagesPanel({
       {/* Imagens EXTRAS por referencia (slots 5/6): definidas pela CATEGORIA do
           produto, nao por upload manual - todos os produtos da mesma categoria
           reaproveitam a mesma referencia de estilo (ver gestao de categorias).
-          Feature em standby (CATEGORY_REFERENCE_PHOTOS_ENABLED) - ver lib/feature-flags.ts. */}
-      {CATEGORY_REFERENCE_PHOTOS_ENABLED && (
+          Geradas pelo ROBO local (Codex, R$0) desde 2026-08-25, nao mais pela chave
+          paga. Sao OPCIONAIS: nunca seguram a exportacao pro ERP. */}
+      {mostraSlots56 && (
       <div className="mt-5 border-t pt-4" style={{ borderColor: "var(--line)" }}>
         <h3 className="mb-1 text-sm font-semibold" style={{ color: "var(--ink)" }}>
           Imagens extras por referência <span className="font-normal" style={{ color: "var(--muted)" }}>— {manualMode ? "definidas manualmente" : "definidas pela categoria do produto"}</span>
@@ -609,10 +609,10 @@ export function ProductImagesPanel({
                       <a href={image.publicUrl} target="_blank" rel="noreferrer">
                         <img src={image.publicUrl} alt={slotDef.label} className="h-full w-full object-cover" />
                       </a>
-                    ) : image?.status === "generating" ? (
+                    ) : image?.status === "generating" || image?.status === "queued" ? (
                       <div className="flex h-full w-full flex-col items-center justify-center gap-1 text-center text-xs" style={{ color: "var(--info)" }}>
                         <Loader2 size={20} className="animate-spin" />
-                        <span>{isQueued(image) ? "Na fila..." : "Gerando..."}</span>
+                        <span>{image.status === "queued" ? "Na fila..." : "Gerando..."}</span>
                       </div>
                     ) : image?.status === "error" ? (
                       <div className="flex h-full w-full flex-col items-center justify-center gap-1 text-center text-xs" style={{ color: "var(--danger)" }}>
@@ -634,8 +634,8 @@ export function ProductImagesPanel({
                         <X size={14} />
                       </Button>
                     </div>
-                  ) : image?.status === "generating" ? (
-                    <Chip tone="info">{isQueued(image) ? "Na fila, aguardando processar" : "Gerando..."}</Chip>
+                  ) : image?.status === "generating" || image?.status === "queued" ? (
+                    <Chip tone="info">{image.status === "queued" ? "Na fila, aguardando o robô" : "Gerando..."}</Chip>
                   ) : image?.status === "error" ? (
                     <Button
                       variant="secondary"
@@ -668,10 +668,10 @@ export function ProductImagesPanel({
                       <a href={image.publicUrl} target="_blank" rel="noreferrer">
                         <img src={image.publicUrl} alt={slotDef.label} className="h-full w-full object-cover" />
                       </a>
-                    ) : image?.status === "generating" ? (
+                    ) : image?.status === "generating" || image?.status === "queued" ? (
                       <div className="flex h-full w-full flex-col items-center justify-center gap-1 text-center text-xs" style={{ color: "var(--info)" }}>
                         <Loader2 size={20} className="animate-spin" />
-                        <span>{isQueued(image) ? "Na fila..." : "Gerando..."}</span>
+                        <span>{image.status === "queued" ? "Na fila..." : "Gerando..."}</span>
                       </div>
                     ) : manualUrl ? (
                       // eslint-disable-next-line @next/next/no-img-element
@@ -701,31 +701,38 @@ export function ProductImagesPanel({
                       }}
                     />
                   </label>
-                  {referencePhotos.length > 0 && (
-                    <button
-                      type="button"
-                      disabled={busy}
-                      onClick={() => setPickerSlot(pickerSlot === slotNum ? null : slotNum)}
-                      className="text-xs font-medium hover:underline"
-                      style={{ color: "var(--info)" }}
-                    >
-                      Escolher do anúncio
-                    </button>
-                  )}
-                  {pickerSlot === slotNum && (
-                    <div className="grid grid-cols-4 gap-1 rounded-control border p-1.5" style={{ borderColor: "var(--line)" }}>
-                      {referencePhotos.map((url) => (
-                        <button
-                          type="button"
-                          key={url}
-                          onClick={() => void chooseManualPhoto(slotNum, url)}
-                          className="aspect-square overflow-hidden rounded-control border"
-                          style={{ borderColor: "var(--line)" }}
-                        >
-                          {/* eslint-disable-next-line @next/next/no-img-element */}
-                          <img src={url} alt="" className="h-full w-full object-cover" />
-                        </button>
-                      ))}
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={() => {
+                      setLinkSlot(linkSlot === slotNum ? null : slotNum);
+                      setLinkUrl("");
+                    }}
+                    className="text-xs font-medium hover:underline"
+                    style={{ color: "var(--info)" }}
+                  >
+                    {linkSlot === slotNum ? "Cancelar" : "Colar link"}
+                  </button>
+                  {linkSlot === slotNum && (
+                    <div className="flex flex-col gap-1.5 rounded-control border p-1.5" style={{ borderColor: "var(--line)" }}>
+                      <Input
+                        value={linkUrl}
+                        onChange={(event) => setLinkUrl(event.target.value)}
+                        onKeyDown={(event) => {
+                          if (event.key === "Enter" && linkUrl.trim()) void saveManualPhotoLink(slotNum, linkUrl.trim());
+                        }}
+                        placeholder="https://..."
+                        className="h-8 text-xs"
+                        autoFocus
+                      />
+                      <Button
+                        variant="secondary"
+                        className="h-8 px-2 text-xs"
+                        disabled={busy || !linkUrl.trim()}
+                        onClick={() => void saveManualPhotoLink(slotNum, linkUrl.trim())}
+                      >
+                        Salvar link
+                      </Button>
                     </div>
                   )}
                 </div>

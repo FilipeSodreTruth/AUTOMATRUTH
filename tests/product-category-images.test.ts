@@ -1,8 +1,13 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 
-const { imageUpsert, imageDeleteMany } = vi.hoisted(() => ({ imageUpsert: vi.fn(), imageDeleteMany: vi.fn() }));
+const { imageUpsert, imageDeleteMany, productFindUnique } = vi.hoisted(() => ({
+  imageUpsert: vi.fn(), imageDeleteMany: vi.fn(), productFindUnique: vi.fn()
+}));
 vi.mock("@/lib/prisma", () => ({
-  prisma: { productImage: { upsert: imageUpsert, deleteMany: imageDeleteMany } }
+  prisma: {
+    productImage: { upsert: imageUpsert, deleteMany: imageDeleteMany },
+    productReview: { findUnique: productFindUnique }
+  }
 }));
 
 import { syncCategoryReferenceSlots, upsertReferenceSlot, clearReferenceSlot } from "@/lib/product-category-images";
@@ -11,10 +16,12 @@ beforeEach(() => {
   vi.clearAllMocks();
   imageUpsert.mockResolvedValue({ id: "img1" });
   imageDeleteMany.mockResolvedValue({ count: 0 });
+  // Padrao: projeto interno (sem conta cliente) - o caso cliente tem teste proprio.
+  productFindUnique.mockResolvedValue({ project: { owner: { clientAccountId: null } } });
 });
 
 describe("syncCategoryReferenceSlots", () => {
-  it("categoria com needsExtraPhotos e as 2 fotos: upsert dos slots 5/6 como generating", async () => {
+  it("categoria com needsExtraPhotos e as 2 fotos: upsert dos slots 5/6 como queued (na fila do robo)", async () => {
     await syncCategoryReferenceSlots("p1", {
       needsExtraPhotos: true,
       referencePhoto1Url: "https://cdn/1.jpg",
@@ -25,14 +32,14 @@ describe("syncCategoryReferenceSlots", () => {
     expect(imageUpsert).toHaveBeenCalledWith(
       expect.objectContaining({
         where: { productReviewId_slot: { productReviewId: "p1", slot: "5-referencia-1" } },
-        create: expect.objectContaining({ status: "generating", styleReferenceUrl: "https://cdn/1.jpg" }),
-        update: expect.objectContaining({ status: "generating", styleReferenceUrl: "https://cdn/1.jpg" })
+        create: expect.objectContaining({ status: "queued", styleReferenceUrl: "https://cdn/1.jpg" }),
+        update: expect.objectContaining({ status: "queued", styleReferenceUrl: "https://cdn/1.jpg" })
       })
     );
     expect(imageUpsert).toHaveBeenCalledWith(
       expect.objectContaining({
         where: { productReviewId_slot: { productReviewId: "p1", slot: "6-referencia-2" } },
-        create: expect.objectContaining({ status: "generating", styleReferenceUrl: "https://cdn/2.jpg" })
+        create: expect.objectContaining({ status: "queued", styleReferenceUrl: "https://cdn/2.jpg" })
       })
     );
   });
@@ -65,12 +72,12 @@ describe("syncCategoryReferenceSlots", () => {
 });
 
 describe("upsertReferenceSlot", () => {
-  it("upsert do slot com a url de estilo, status generating, label Referencia 1", async () => {
+  it("upsert do slot com a url de estilo, status queued, label Referencia 1", async () => {
     await upsertReferenceSlot("p1", "5-referencia-1", "https://cdn/foto.jpg");
     expect(imageUpsert).toHaveBeenCalledWith({
       where: { productReviewId_slot: { productReviewId: "p1", slot: "5-referencia-1" } },
-      create: { productReviewId: "p1", slot: "5-referencia-1", label: "Referência 1", status: "generating", styleReferenceUrl: "https://cdn/foto.jpg", rejectionReason: null, error: null },
-      update: { status: "generating", styleReferenceUrl: "https://cdn/foto.jpg", rejectionReason: null, error: null }
+      create: { productReviewId: "p1", slot: "5-referencia-1", label: "Referência 1", status: "queued", styleReferenceUrl: "https://cdn/foto.jpg", rejectionReason: null, error: null },
+      update: { status: "queued", styleReferenceUrl: "https://cdn/foto.jpg", rejectionReason: null, error: null }
     });
   });
 
@@ -86,5 +93,25 @@ describe("clearReferenceSlot", () => {
   it("remove so o slot informado, nao o outro", async () => {
     await clearReferenceSlot("p1", "5-referencia-1");
     expect(imageDeleteMany).toHaveBeenCalledWith({ where: { productReviewId: "p1", slot: "5-referencia-1" } });
+  });
+});
+
+// Conta cliente nao roda robo local, e desde 2026-08-25 os slots 5/6 saem SO do
+// robo - criar a linha deixaria a galeria em "Na fila" pra sempre.
+describe("conta cliente nao tem slots 5/6", () => {
+  it("upsertReferenceSlot nao cria nada", async () => {
+    productFindUnique.mockResolvedValue({ project: { owner: { clientAccountId: "acc1" } } });
+    await upsertReferenceSlot("p1", "5-referencia-1", "https://cdn/foto.jpg");
+    expect(imageUpsert).not.toHaveBeenCalled();
+  });
+
+  it("syncCategoryReferenceSlots com categoria completa tambem nao cria nada", async () => {
+    productFindUnique.mockResolvedValue({ project: { owner: { clientAccountId: "acc1" } } });
+    await syncCategoryReferenceSlots("p1", {
+      needsExtraPhotos: true,
+      referencePhoto1Url: "https://cdn/1.jpg",
+      referencePhoto2Url: "https://cdn/2.jpg"
+    });
+    expect(imageUpsert).not.toHaveBeenCalled();
   });
 });
