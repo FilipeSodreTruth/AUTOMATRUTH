@@ -1,5 +1,108 @@
 # Handoff - Central de Curadoria e Precificacao Mercado Livre (AutomaTruth)
 
+## Sessao 2026-08-26 (fotos de referencia 5/6: religadas, no robo e opcionais)
+
+Tres pedidos do Filipe numa tacada, sobre a feature que estava em standby desde
+2026-08-19 (`CATEGORY_REFERENCE_PHOTOS_ENABLED = false`): **religar** os slots 5/6,
+**tirar da API paga** e passar pro robo local, e **tirar a obrigacao** de ter essas
+fotos.
+
+### 1. Religada
+
+`lib/feature-flags.ts` -> `true`. Volta o item `/categorias` no menu, o bloco
+"Imagens extras por referencia" na aba de Imagens e a classificacao de categoria na
+importacao.
+
+### 2. Saiu da chave paga, foi pro robo
+
+O worker pago perdeu **123 linhas**: o bloco inteiro de slot 5/6 em
+`scripts/text-image-worker.ts` e a flag `paused`, que so existia pra travar esses
+slots. Nenhum `recordPaidImage` de 5/6 acontece mais - a GERACAO DE IMAGEM saiu da
+chave paga. O que continua custando (pouco, e de proposito) e a extracao de estilo
+por IA de texto, agora servida pela rota `/api/images/style-brief` - ver "Decisao de
+prompt" abaixo.
+
+Do lado do robo:
+
+- `/api/images/pending` passa a devolver os slots 5/6 com o `styleReferences`
+  (url da foto de estilo por slot). Eles ficam **fora** do filtro `roles` de
+  proposito: "referencia" nao e papel (photographic/text) e o robo roda com
+  `--roles photographic` - se respeitassem o filtro, nunca chegariam nele.
+- `/api/images/claim` e `/api/images/upload` aceitam 5/6 (os dois tinham um
+  `VALID_SLOTS` hardcoded duplicando `ALL_SLOTS`; agora importam de
+  `lib/image-roles`). O claim recusa 5/6 **sem linha existente** - esse slot so
+  nasce de uma referencia de estilo definida, nunca do robo.
+- `scripts/codex-image-robot.mjs`: 5/6 nao estao no `IMAGE_SET` (catalogo fixo dos
+  4), entao viram entrada propria a partir do `styleReferences`. O `codex exec`
+  recebe SO as fotos do proprio produto; a composicao da referencia entra como texto
+  (`fetchStyleBrief`).
+
+**Decisao de prompt** (`buildReferenceStylePrompt`): a camada de texto FICA. Chegamos
+a implementar a alternativa - anexar a foto de estilo direto no `codex exec` como
+ultima imagem, de graca e mostrando a composicao real - e o Filipe vetou: "acho que o
+correto e sim ter a camada de texto pra extrair a ideia, nao importa se temos que
+gastar um pouco". O motivo e que a extracao (`lib/image-reference-style.ts`) proibe
+citar marca/logo/texto, entao a marca da referencia **fisicamente nao chega** ao
+gerador - a garantia e mecanica, nao uma instrucao que o modelo pode ignorar. Foi
+revertido antes de qualquer teste real.
+
+Como o robo consome isso: rota nova `POST /api/images/style-brief` (escopo `robot`,
+adicionada ao `ROBOT_PATHS` do `middleware.ts`), espelhando `/api/images/art-direction`
+- o robo chama 1x por slot 5/6 antes de gerar, e falha ali derruba so aquele slot. A
+url lida pela IA vem do **banco**, nunca do corpo do request: o robo roda na maquina
+do operador e nao pode escolher que imagem o servidor vai ler. Cache e por **URL**,
+nao por produto (a mesma foto de categoria serve a todo produto dela - sem isso um
+projeto de 100 produtos pagaria 200 extracoes da mesma imagem); e um Map em memoria
+do processo, marcado com `ponytail:`, porque e dado derivado e barato de refazer.
+
+### 3. Deixaram de ser obrigatorias
+
+`missingRequiredImages` (`lib/erp-export-shared.ts`) exigia os 6 slots quando a
+categoria tinha `needsExtraPhotos`. Agora exige `ALL_SLOTS` e ponto - some o ramo
+`needsExtra`, o campo `category` do `ExportProduct` e os `select` de
+`needsExtraPhotos` nas duas rotas de export. 5/6 nunca mais seguram exportacao.
+
+### Status novo: `queued`
+
+Mudanca que fez o resto encaixar. O slot 5/6 nascia em `generating`, o mesmo status
+de "um robo esta gerando" - com os dois iguais, a linha recem-criada parecia
+reivindicada e **nenhum robo conseguia pega-la** (o claim recusa `generating`
+fresco). Agora `upsertReferenceSlot` cria em `queued`, e o robo troca pra
+`generating` ao reivindicar. Efeito colateral bom: a UI tinha um `isQueued()` que
+**adivinhava** "na fila" por tempo decorrido (>2min) - deletado, virou o status de
+verdade. `ProductImage.status` e String livre, entao nao precisou de migration.
+
+### Conta cliente nao tem essa funcionalidade
+
+Decisao do Filipe, e fecha com a tecnica: conta cliente nao roda robo local
+(`/api/images/pending` responde 403 pra ela), e 5/6 agora saem so do robo - criar a
+linha ali deixaria a galeria em "Na fila" pra sempre. Guard em
+`upsertReferenceSlot`, que e o **unico** ponto que cria 5/6 (as 8 chamadas de
+`syncCategoryReferenceSlots`/`upsertReferenceSlot` passam por ele). Custa 1 SELECT
+por produto - marcado com comentario `ponytail:`; os chamadores em lote ja rodam 1
+query por produto, entao nao muda a ordem de grandeza. Na UI, `referenceSlotsEnabled`
+e decidido no servidor (`app/products/[id]/page.tsx`) e desce como prop ate o
+`ProductImagesPanel`; no `ProductsWorklist` a coluna/filtro de Categoria passou a
+depender de `!isCliente`.
+
+### Verificacao
+
+`npx vitest run`: **211 arquivos, 2264 testes, tudo passando** (numeros ja com o
+rebase em cima da main pos-#16/#17). `npx tsc --noEmit`
+limpo. 2 arquivos de teste deletados (cobriam o caminho "flag desligada" que nao
+existe mais), `tests/image-prompt-reference-style.test.mjs` reescrito e
+`tests/image-style-brief-route.test.ts` novo (7 casos, cobrindo o 422 sem referencia,
+a url vindo do banco e o cache por URL). `npm run lint` continua travando no
+assistente interativo de setup do ESLint - pendencia antiga, nao introduzida aqui.
+
+### Nao testado de verdade
+
+Nenhuma imagem 5/6 foi gerada de ponta a ponta ainda: precisa do robo rodando com
+`codex login` num produto que tenha categoria com as 2 fotos de referencia. O que
+olhar no primeiro teste e se o `styleBrief` esta descrevendo composicao util (o
+gerador so tem esse texto - brief vago = card generico), nao vazamento de marca, que
+a camada de texto ja impede.
+
 ## Sessao 2026-08-25 (planilha da varredura)
 
 Continuacao da sessao anterior (veredito compartilhado). Duas mudancas no motor
@@ -76,7 +179,6 @@ davam "cotacao indisponivel" e passaram a fechar com frete gratis. Os 6 "sem
 dados" nao tem conserto tecnico: o filtro de comparabilidade corta kit e plus
 size, e nesses termos o mercado do ML e vendido em kit (o pior caso tinha 60
 anuncios e sobrou 1 comparavel).
-
 
 ## Sessao 2026-08-24 (relationType confiavel na importacao)
 

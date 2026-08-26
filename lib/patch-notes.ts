@@ -8,17 +8,20 @@ export type PatchNote = {
 // CLAUDE.md na raiz do repo pra convencao de quando adicionar uma entrada).
 export const PATCH_NOTES: PatchNote[] = [
   {
+    date: "2026-08-26",
+    title: "Imagens extras por referência voltaram — de graça e sem obrigação",
+    description: "As fotos 5 e 6, que copiam a composição de um anúncio de referência, voltaram para a aba Imagens e a tela Categorias voltou ao menu. Agora elas são geradas pelo robô do seu PC, sem custo por imagem, e são opcionais: nunca impedem a exportação do produto para o ERP. Enquanto o robô não pega, o slot aparece como \"Na fila, aguardando o robô\" em vez de \"Gerando...\"."
+  },
+  {
     date: "2026-08-25",
     title: "Baixe a varredura inteira em planilha",
     description: "A varredura passou a calcular os quatro tipos de anúncio de uma vez — Clássico e Premium, com e sem frete grátis — e um botão baixa a rodada inteira em CSV: produto, SKU, custo, o preço-alvo e o veredito de cada modalidade, o preço dos três anúncios que mais vendem e o motivo de quem ficou sem veredito. Abre direto no Excel."
   },
-
   {
     date: "2026-08-25",
     title: "Veredito da varredura fica salvo para o time todo",
     description: "O resultado de \"Meu preço cabe no mercado?\" agora é gravado na rodada, e não mais na aba de quem clicou: quem abrir a tela depois vê o mesmo veredito, com quem calculou e quando, sem refazer uma cotação por produto. A tabela vai se preenchendo produto a produto enquanto o cálculo roda, com numeração e contador, em vez de ficar em branco até o fim. Produto caro demais para o comprador pagar o frete passou a ser cotado com frete grátis automaticamente, em vez de ficar sem veredito. Operadores com acesso ao projeto passam a ver a varredura."
   },
-
   {
     date: "2026-08-24",
     title: "Planilha com \"Tipo de Produto\" errado não importa mais",

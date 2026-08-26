@@ -149,6 +149,9 @@ export function ProductsWorklist({
   projectErp: "bling" | "olist";
   categories: { id: string; name: string }[];
 }) {
+  // Categoria/fotos de referencia (slots 5/6) e coisa de usuario interno: o
+  // cliente nao tem essa funcionalidade (decisao do dono, 2026-08-25).
+  const mostraCategoria = !isCliente && CATEGORY_REFERENCE_PHOTOS_ENABLED;
   const router = useRouter();
   const [filter, setFilter] = useState(initialFilter || "todos");
   const [imgFilter, setImgFilter] = useState<string>(
@@ -402,7 +405,7 @@ export function ProductsWorklist({
             </button>
           </>
         )}
-        {CATEGORY_REFERENCE_PHOTOS_ENABLED && (
+        {mostraCategoria && (
           <>
             <span className="ml-2 text-xs font-medium" style={{ color: "var(--muted)" }}>Categoria:</span>
             <Select value={categoryFilter} onChange={(e) => setCategoryFilter(e.target.value)} className="h-9 w-auto text-xs">
@@ -444,7 +447,7 @@ export function ProductsWorklist({
                 {olist.exporting ? <Loader2 size={14} className="animate-spin" /> : <Send size={14} />} Enviar pro Olist ({selectedIds.size})
               </Button>
             )}
-            {!isCliente && CATEGORY_REFERENCE_PHOTOS_ENABLED && (
+            {mostraCategoria && (
               <Button variant="secondary" onClick={() => setChangingCategory((v) => !v)}>
                 <Pencil size={14} /> Mudar categoria
               </Button>
@@ -456,7 +459,7 @@ export function ProductsWorklist({
         )}
       </div>
 
-      {changingCategory && CATEGORY_REFERENCE_PHOTOS_ENABLED && (
+      {changingCategory && mostraCategoria && (
         <div className="border-b px-4 py-3" style={{ borderColor: "var(--line)", background: "var(--panel)" }}>
           <div className="flex flex-wrap items-end gap-2">
             <label className="text-xs font-medium" style={{ color: "var(--muted)" }}>
@@ -640,7 +643,7 @@ export function ProductsWorklist({
               </th>
               <th className="px-4 py-3">Produto</th>
               <th className="px-4 py-3">Status</th>
-              {CATEGORY_REFERENCE_PHOTOS_ENABLED && <th className="px-4 py-3">Categoria</th>}
+              {mostraCategoria && <th className="px-4 py-3">Categoria</th>}
               <th className="px-4 py-3 text-right">Ação</th>
             </tr>
           </thead>
@@ -754,7 +757,7 @@ export function ProductsWorklist({
                       })()}
                     </div>
                   </td>
-                  {CATEGORY_REFERENCE_PHOTOS_ENABLED && (
+                  {mostraCategoria && (
                     <td className="px-4 py-3">
                       {product.category ? (
                         <Chip tone="info">{product.category.name}</Chip>

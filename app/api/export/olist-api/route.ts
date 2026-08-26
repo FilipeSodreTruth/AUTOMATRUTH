@@ -16,7 +16,6 @@ const INCLUDE = {
   decisions: { orderBy: { createdAt: "desc" as const }, take: 1 },
   candidates: true,
   images: true,
-  category: { select: { needsExtraPhotos: true } }
 };
 
 const EXPORTABLE_WHERE = {
@@ -43,7 +42,6 @@ export async function GET() {
     select: {
       id: true, originalName: true, sku: true, ownImages: true,
       images: { select: { slot: true, status: true, publicUrl: true } },
-      category: { select: { needsExtraPhotos: true } }
     },
     orderBy: { createdAt: "asc" }
   });

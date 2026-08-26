@@ -39,7 +39,7 @@ export default async function ProductReviewPage({ params }: { params: Promise<{ 
       exports: { orderBy: { createdAt: "desc" } },
       webhookLogs: { where: { type: "curation_resolved" }, orderBy: { createdAt: "desc" }, take: 1 },
       images: { orderBy: { slot: "asc" } },
-      project: { select: { baseOnly: true } }
+      project: { select: { baseOnly: true, owner: { select: { clientAccountId: true } } } }
     }
   });
   if (!product) notFound();
@@ -63,6 +63,11 @@ export default async function ProductReviewPage({ params }: { params: Promise<{ 
 
   const user = await getSessionUser();
   if (!user) redirect("/login");
+  // Slots 5/6 (fotos de referencia por categoria): so pra usuario interno em
+  // projeto que NAO e de conta cliente - conta cliente nao roda o robo local, que
+  // e quem gera esses slots. Decidido no servidor e repassado como prop: client
+  // component nunca decide papel sozinho (ver CLAUDE.md).
+  const referenceSlotsEnabled = !isCliente(user) && !product.project?.owner?.clientAccountId;
   if (product.projectId) {
     const productProject = await prisma.project.findUnique({ where: { id: product.projectId } });
     if (productProject && !(await ensureProjectAccess(user, productProject))) notFound();
@@ -458,6 +463,7 @@ export default async function ProductReviewPage({ params }: { params: Promise<{ 
                 <ProductImagesSection
                   productId={product.id}
                   productName={product.originalName}
+                  referenceSlotsEnabled={referenceSlotsEnabled}
                   showReference={false}
                   referenceInitialUrl={product.manualPhotoUrl}
                   referencePhotos={photoImageUrls}

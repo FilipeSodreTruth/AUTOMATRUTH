@@ -30,17 +30,6 @@ export type ProductImageItem = {
   updatedAt: string;
 };
 
-// Slot 5/6 "generating" nao tem timeout de abandono (ver lib/text-image-eligibility.ts
-// pendingReferenceSlots) - fica assim ate o worker revisitar o produto, o que pode
-// demorar dependendo do tamanho da fila PAGA compartilhada do time (mesma lane dos
-// cards 2/3, e das fotos 1/4 em conta cliente). Sem isso a tela mostra "Gerando..."
-// tanto pro primeiro segundo quanto pra quem esta ha 20min esperando a vez.
-const REFERENCE_QUEUE_THRESHOLD_MS = 2 * 60 * 1000;
-function isQueued(image: ProductImageItem | undefined) {
-  if (!image || image.status !== "generating") return false;
-  return Date.now() - new Date(image.updatedAt).getTime() > REFERENCE_QUEUE_THRESHOLD_MS;
-}
-
 // Slots canonicos (mesma ordem do robo / codex-image-lib).
 const SLOTS: { key: string; label: string }[] = [
   { key: "1-fundo-branco", label: "Fundo branco" },
@@ -58,6 +47,7 @@ const REFERENCE_SLOTS: { key: string; label: string }[] = [
 ];
 
 const STATUS_BADGE: Record<string, { text: string; tone: Tone }> = {
+  queued: { text: "Na fila, aguardando o robô", tone: "info" },
   generating: { text: "Gerando...", tone: "info" },
   pending_review: { text: "Aguardando revisão", tone: "warn" },
   approved: { text: "Aprovada", tone: "ok" },
@@ -70,10 +60,14 @@ const STATUS_BADGE: Record<string, { text: string; tone: Tone }> = {
 // imagens, tem botao de atualizar manual e de baixar todas - sem recarregar a pagina.
 export function ProductImagesPanel({
   productId, productName, images: initialImages, categories, currentCategoryId,
-  manualReferenceMode, manualReferencePhoto1Url, manualReferencePhoto2Url, referencePhotos
+  manualReferenceMode, manualReferencePhoto1Url, manualReferencePhoto2Url, referencePhotos,
+  referenceSlotsEnabled = false
 }: {
   productId: string;
   productName?: string;
+  // Slots 5/6 liberados pra ESTE usuario neste projeto (interno + projeto que nao
+  // e de conta cliente). Decidido no servidor - ver app/products/[id]/page.tsx.
+  referenceSlotsEnabled?: boolean;
   images: ProductImageItem[];
   categories: { id: string; name: string; needsExtraPhotos: boolean; referencePhoto1Url: string | null; referencePhoto2Url: string | null }[];
   currentCategoryId: string | null;
@@ -82,6 +76,9 @@ export function ProductImagesPanel({
   manualReferencePhoto2Url: string | null;
   referencePhotos: string[];
 }) {
+  // Duas condicoes independentes: a feature existe no sistema (flag global) E este
+  // usuario/projeto tem direito a ela (conta cliente nao tem - ver page.tsx).
+  const mostraSlots56 = CATEGORY_REFERENCE_PHOTOS_ENABLED && referenceSlotsEnabled;
   const [images, setImages] = useState<ProductImageItem[]>(initialImages);
   const [busySlot, setBusySlot] = useState<string | null>(null);
   const [message, setMessage] = useState<{ type: "success" | "error"; text: string } | null>(null);
@@ -114,12 +111,12 @@ export function ProductImagesPanel({
   const approved = aiVisible.filter((image) => image.status === "approved").length;
   const downloadable = visible.filter((image) => image.publicUrl);
   // Usa `images` (nao `visible`) porque um slot de referencia rejeitado ainda esta
-  // pendente de regeracao pro worker (ver lib/text-image-eligibility.ts pendingReferenceSlots)
+  // pendente de regeracao pro robo (ver lib/text-image-eligibility.ts pendingReferenceSlots)
   // mas ja foi removido de `visible` pelo filtro de status !== "rejected".
-  const refGenerating = CATEGORY_REFERENCE_PHOTOS_ENABLED && images.some(
+  const refGenerating = mostraSlots56 && images.some(
     (image) =>
       REFERENCE_SLOTS.some((s) => s.key === image.slot) &&
-      (image.status === "generating" || image.status === "rejected")
+      (image.status === "queued" || image.status === "generating" || image.status === "rejected")
   );
   // Completo = 4 imagens da IA prontas E nenhum slot de referencia em geracao -> para de atualizar sozinho.
   const complete = generated >= 4 && aiVisible.every((image) => image.status !== "generating") && !refGenerating;
@@ -559,8 +556,9 @@ export function ProductImagesPanel({
       {/* Imagens EXTRAS por referencia (slots 5/6): definidas pela CATEGORIA do
           produto, nao por upload manual - todos os produtos da mesma categoria
           reaproveitam a mesma referencia de estilo (ver gestao de categorias).
-          Feature em standby (CATEGORY_REFERENCE_PHOTOS_ENABLED) - ver lib/feature-flags.ts. */}
-      {CATEGORY_REFERENCE_PHOTOS_ENABLED && (
+          Geradas pelo ROBO local (Codex, R$0) desde 2026-08-25, nao mais pela chave
+          paga. Sao OPCIONAIS: nunca seguram a exportacao pro ERP. */}
+      {mostraSlots56 && (
       <div className="mt-5 border-t pt-4" style={{ borderColor: "var(--line)" }}>
         <h3 className="mb-1 text-sm font-semibold" style={{ color: "var(--ink)" }}>
           Imagens extras por referência <span className="font-normal" style={{ color: "var(--muted)" }}>— {manualMode ? "definidas manualmente" : "definidas pela categoria do produto"}</span>
@@ -609,10 +607,10 @@ export function ProductImagesPanel({
                       <a href={image.publicUrl} target="_blank" rel="noreferrer">
                         <img src={image.publicUrl} alt={slotDef.label} className="h-full w-full object-cover" />
                       </a>
-                    ) : image?.status === "generating" ? (
+                    ) : image?.status === "generating" || image?.status === "queued" ? (
                       <div className="flex h-full w-full flex-col items-center justify-center gap-1 text-center text-xs" style={{ color: "var(--info)" }}>
                         <Loader2 size={20} className="animate-spin" />
-                        <span>{isQueued(image) ? "Na fila..." : "Gerando..."}</span>
+                        <span>{image.status === "queued" ? "Na fila..." : "Gerando..."}</span>
                       </div>
                     ) : image?.status === "error" ? (
                       <div className="flex h-full w-full flex-col items-center justify-center gap-1 text-center text-xs" style={{ color: "var(--danger)" }}>
@@ -634,8 +632,8 @@ export function ProductImagesPanel({
                         <X size={14} />
                       </Button>
                     </div>
-                  ) : image?.status === "generating" ? (
-                    <Chip tone="info">{isQueued(image) ? "Na fila, aguardando processar" : "Gerando..."}</Chip>
+                  ) : image?.status === "generating" || image?.status === "queued" ? (
+                    <Chip tone="info">{image.status === "queued" ? "Na fila, aguardando o robô" : "Gerando..."}</Chip>
                   ) : image?.status === "error" ? (
                     <Button
                       variant="secondary"
@@ -668,10 +666,10 @@ export function ProductImagesPanel({
                       <a href={image.publicUrl} target="_blank" rel="noreferrer">
                         <img src={image.publicUrl} alt={slotDef.label} className="h-full w-full object-cover" />
                       </a>
-                    ) : image?.status === "generating" ? (
+                    ) : image?.status === "generating" || image?.status === "queued" ? (
                       <div className="flex h-full w-full flex-col items-center justify-center gap-1 text-center text-xs" style={{ color: "var(--info)" }}>
                         <Loader2 size={20} className="animate-spin" />
-                        <span>{isQueued(image) ? "Na fila..." : "Gerando..."}</span>
+                        <span>{image.status === "queued" ? "Na fila..." : "Gerando..."}</span>
                       </div>
                     ) : manualUrl ? (
                       // eslint-disable-next-line @next/next/no-img-element

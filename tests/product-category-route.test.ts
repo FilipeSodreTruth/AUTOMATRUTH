@@ -38,7 +38,7 @@ beforeEach(() => {
 });
 
 describe("PATCH /api/products/[id]/category", () => {
-  it("categoria com as 2 fotos: cria/atualiza os slots 5/6 como generating", async () => {
+  it("categoria com as 2 fotos: cria/atualiza os slots 5/6 como queued (na fila do robo)", async () => {
     categoryFindUnique.mockResolvedValue({
       id: "cat1", projectId: "proj1", needsExtraPhotos: true,
       referencePhoto1Url: "https://cdn/1.jpg", referencePhoto2Url: "https://cdn/2.jpg"
@@ -49,7 +49,7 @@ describe("PATCH /api/products/[id]/category", () => {
     expect(imageUpsert).toHaveBeenCalledWith(
       expect.objectContaining({
         where: { productReviewId_slot: { productReviewId: "p1", slot: "5-referencia-1" } },
-        create: expect.objectContaining({ status: "generating", styleReferenceUrl: "https://cdn/1.jpg" })
+        create: expect.objectContaining({ status: "queued", styleReferenceUrl: "https://cdn/1.jpg" })
       })
     );
   });

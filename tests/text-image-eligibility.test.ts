@@ -1,9 +1,4 @@
-import { describe, it, expect, vi } from "vitest";
-
-// A feature de slots 5/6 esta em standby (lib/feature-flags.ts). Estes testes
-// cobrem a LOGICA real, entao ligam a flag; o caminho desligado tem teste proprio
-// em text-image-eligibility-feature-flag.test.ts.
-vi.mock("@/lib/feature-flags", () => ({ CATEGORY_REFERENCE_PHOTOS_ENABLED: true }));
+import { describe, it, expect } from "vitest";
 import { pendingTextSlots, pendingWorkerSlots, pendingReferenceSlots, pickPaidReference } from "@/lib/text-image-eligibility";
 
 const now = 1_000_000_000_000;
@@ -87,18 +82,32 @@ describe("pickPaidReference", () => {
 });
 
 describe("pendingReferenceSlots", () => {
+  const STALE_MS = 10 * 60 * 1000;
+
   it("sem nenhum slot 5/6 criado, nao ha nada pendente", () => {
-    expect(pendingReferenceSlots([])).toEqual([]);
+    expect(pendingReferenceSlots([], now)).toEqual([]);
   });
 
-  it("slot recem-criado (generating, pela rota de upload) esta pendente", () => {
-    const images = [{ slot: "5-referencia-1", status: "generating", updatedAt: new Date(now) }];
-    expect(pendingReferenceSlots(images)).toEqual(["5-referencia-1"]);
+  it("slot recem-criado (queued, pela categoria ou pelo modo manual) esta pendente", () => {
+    const images = [{ slot: "5-referencia-1", status: "queued", updatedAt: new Date(now) }];
+    expect(pendingReferenceSlots(images, now)).toEqual(["5-referencia-1"]);
   });
 
   it("slot rejeitado volta a ficar pendente (regeneracao com correcao)", () => {
     const images = [{ slot: "6-referencia-2", status: "rejected", updatedAt: new Date(now) }];
-    expect(pendingReferenceSlots(images)).toEqual(["6-referencia-2"]);
+    expect(pendingReferenceSlots(images, now)).toEqual(["6-referencia-2"]);
+  });
+
+  // "generating" agora significa "um robo pegou" (o claim troca queued -> generating),
+  // nao "esperando a vez" - por isso ele SEGURA o slot, como nos outros 4.
+  it("generating recente NAO esta pendente (robo ja reivindicou)", () => {
+    const images = [{ slot: "5-referencia-1", status: "generating", updatedAt: new Date(now - 1000) }];
+    expect(pendingReferenceSlots(images, now)).toEqual([]);
+  });
+
+  it("generating abandonado volta a ficar pendente (robo morreu no meio)", () => {
+    const images = [{ slot: "5-referencia-1", status: "generating", updatedAt: new Date(now - STALE_MS - 1) }];
+    expect(pendingReferenceSlots(images, now)).toEqual(["5-referencia-1"]);
   });
 
   it("aprovado ou aguardando revisao NAO esta pendente", () => {
@@ -106,11 +115,11 @@ describe("pendingReferenceSlots", () => {
       { slot: "5-referencia-1", status: "approved", updatedAt: new Date(now) },
       { slot: "6-referencia-2", status: "pending_review", updatedAt: new Date(now) },
     ];
-    expect(pendingReferenceSlots(images)).toEqual([]);
+    expect(pendingReferenceSlots(images, now)).toEqual([]);
   });
 
   it("ignora slots que nao sao de referencia", () => {
-    const images = [{ slot: "2-especificacoes", status: "generating", updatedAt: new Date(now) }];
-    expect(pendingReferenceSlots(images)).toEqual([]);
+    const images = [{ slot: "2-especificacoes", status: "queued", updatedAt: new Date(now) }];
+    expect(pendingReferenceSlots(images, now)).toEqual([]);
   });
 });
