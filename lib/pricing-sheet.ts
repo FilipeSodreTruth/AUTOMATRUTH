@@ -25,6 +25,17 @@ export type PriceSegment = {
   shipping: number;
 };
 
+// Um tipo de anuncio x quem paga o frete. Cada um tem comissao, frete e faixas
+// proprios - cotados separadamente na API do ML, por isso nao da pra o cliente
+// trocar na mao: tem que vir pronto do banco.
+export type SheetScenario = {
+  label: string;
+  commissionRate: number;
+  fixedFee: number;
+  shipping: number;
+  segments: PriceSegment[];
+};
+
 export type PricingSheetRow = {
   sku: string;
   name: string;
@@ -41,6 +52,8 @@ export type PricingSheetRow = {
   competitorAverage: number | null;
   competitorMax: number | null;
   segments: PriceSegment[];
+  scenarios: SheetScenario[];
+  selectedScenario: string | null;
 };
 
 type SheetSource = {
@@ -59,6 +72,8 @@ type SheetSource = {
   competitorAverage?: number | null;
   competitorMax?: number | null;
   quotePath?: QuotePathPoint[];
+  scenarios?: SheetScenario[];
+  selectedScenario?: string | null;
 };
 
 type QuotePathPoint = {
@@ -90,8 +105,50 @@ function toRow(source: SheetSource): PricingSheetRow {
       commissionRate: price && price > 0 ? (source.marketplaceFeeTotal - fixedFee) / price : 0,
       fixedFee,
       shipping: source.shippingCostAmount || 0
-    })
+    }),
+    scenarios: source.scenarios ?? [],
+    selectedScenario: source.selectedScenario ?? null
   };
+}
+
+export type PersistedScenario = {
+  listingTypeId: string;
+  buyerShippingStatus: string;
+  suggestedPrice: number | null;
+  marketplaceFeeAmount: number | null;
+  fixedFeeAmount: number | null;
+  shippingCostAmount: number | null;
+  quoteMetadata: string | null;
+};
+
+export function scenarioLabel(listingTypeId: string, buyerShippingStatus: string) {
+  const anuncio = listingTypeId === "gold_pro" ? "Premium" : "Clássico";
+  // Sem virgula: a lista suspensa do Excel separa as opcoes por virgula.
+  return `${anuncio} · ${buyerShippingStatus === "free" ? "frete grátis" : "comprador paga frete"}`;
+}
+
+// Cenario sem preco fechado nao vira opcao - oferecer na lista suspensa um
+// cenario que o ML recusou (frete gratis obrigatorio, por exemplo) seria
+// convidar o cliente a escolher algo que nao existe.
+export function toSheetScenarios(scenarios: PersistedScenario[]): SheetScenario[] {
+  return scenarios
+    .filter((scenario) => scenario.suggestedPrice != null && scenario.suggestedPrice > 0)
+    .sort((a, b) => scenarioLabel(a.listingTypeId, a.buyerShippingStatus)
+      .localeCompare(scenarioLabel(b.listingTypeId, b.buyerShippingStatus), "pt-BR"))
+    .map((scenario) => {
+      const price = scenario.suggestedPrice!;
+      const fixedFee = scenario.fixedFeeAmount || 0;
+      const quoted = {
+        commissionRate: ((scenario.marketplaceFeeAmount || 0) - fixedFee) / price,
+        fixedFee,
+        shipping: scenario.shippingCostAmount || 0
+      };
+      return {
+        label: scenarioLabel(scenario.listingTypeId, scenario.buyerShippingStatus),
+        ...quoted,
+        segments: toSegments(quotePathFrom(scenario.quoteMetadata), price, quoted)
+      };
+    });
 }
 
 // Agrupa os precos cotados por (taxa fixa, frete) - sao esses que o ML muda por
@@ -161,13 +218,26 @@ type MlSheetInput = PricingDecisionInput & {
   rawMarketplaceFee?: string | null;
   competitorMin?: number | null;
   competitorMax?: number | null;
+  listingTypeId?: string | null;
+  buyerFreeShipping?: boolean;
+  scenarios?: PersistedScenario[];
 };
 
 // No ML o sale_fee_amount ja inclui a taxa fixa (sale_fee_details.fixed_fee) -
 // e so ele que a tela subtrai (toPricingDecision).
 export function buildMlSheetRow(result: MlSheetInput): PricingSheetRow {
+  const scenarios = toSheetScenarios(result.scenarios ?? []);
+  const escolhido = result.listingTypeId
+    ? scenarioLabel(result.listingTypeId, result.buyerFreeShipping ? "free" : "paid_by_buyer")
+    : null;
   return toRow({
     ...result,
+    scenarios,
+    // Se o cenario que a rodada escolheu nao sobreviveu (o ML recusou), a lista
+    // abre no primeiro disponivel em vez de mostrar uma opcao que nao existe.
+    selectedScenario: scenarios.some((scenario) => scenario.label === escolhido)
+      ? escolhido
+      : scenarios[0]?.label ?? null,
     marketplaceFeeTotal: result.marketplaceFeeAmount || 0,
     // A rota copia o quoteMetadata do cenario escolhido pra rawMarketplaceFee, e
     // e la que o motor guarda o caminho de precos que ele cotou.
@@ -248,6 +318,7 @@ type Role = "id" | "premissa" | "edit" | "calc" | "mercado";
 const COLUMNS: { header: string; key: string; width: number; numFmt?: string; role: Role }[] = [
   { header: "SKU", key: "sku", width: 16, role: "id" },
   { header: "Nome", key: "name", width: 38, role: "id" },
+  { header: "Cenário", key: "selectedScenario", width: 26, role: "edit" },
   { header: "Custo", key: "cost", width: 12, numFmt: MONEY, role: "premissa" },
   { header: "Comissão", key: "commissionRate", width: 11, numFmt: PERCENT, role: "premissa" },
   { header: "Taxa fixa", key: "fixedFee", width: 11, numFmt: MONEY, role: "premissa" },
@@ -272,6 +343,12 @@ const COLUMNS: { header: string; key: string; width: number; numFmt?: string; ro
 // texto do cabecalho ("Edite:" / "Nao edite:") diz a mesma coisa sem depender de
 // enxergar cor - e as colunas de formula ainda sao TRAVADAS de verdade
 // (sheet.protect), entao mexer nelas o Excel recusa.
+// Letra de cada coluna derivada da ordem de COLUMNS - as formulas referenciam
+// COL.price em vez de "$J", entao inserir uma coluna no meio nao quebra nada.
+const COL = Object.fromEntries(
+  COLUMNS.map((column, index) => [column.key, String.fromCharCode(65 + index)])
+) as Record<string, string>;
+
 const HEADER_FILL: Record<Role, string> = {
   id: "FF3F3F46",
   premissa: "FF1F6FB2",
@@ -313,6 +390,7 @@ const GRID_BORDER = {
 const BANNER = "✏ AMARELO e AZUL você edita — o amarelo (Preço de venda) é o principal, e os azuis são as premissas: custo, comissão, taxa fixa, frete, impostos, extras e margem desejada. Mudou qualquer uma, a conta refaz sozinha. "
   + "🔒 CINZA é fórmula e está TRAVADO (total de taxas, recebe, lucro, margem, preço p/ margem desejada): o Excel não deixa digitar por cima, para ninguém apagar o cálculo sem querer. Precisa mesmo? Revisão → Desproteger Planilha, sem senha. "
   + "ROXO é o preço da concorrência, só para comparar. "
+  + "A coluna CENÁRIO tem uma lista: troque entre Clássico e Premium, frete grátis ou pago pelo comprador, e comissão, frete, margem e preço-alvo passam a ser os daquele tipo de anúncio — tudo já cotado no Mercado Livre, sem precisar gerar de novo. Só aparecem os cenários que o ML aceita para aquele produto. "
   + "Margem — verde: igual ou acima da desejada · amarelo: abaixo da desejada · vermelho: prejuízo. "
   + "\"Preço p/ margem desejada\" diz por quanto vender para bater a margem; ele fica vermelho quando passa do maior concorrente, e o preço de venda fica âmbar quando você passa do mercado. "
   + "Frete e taxa fixa acompanham a faixa de preço dentro do intervalo que foi cotado; fora dele valem os da ponta mais próxima — em mudança grande de preço, refaça a cotação na tela.";
@@ -367,6 +445,13 @@ export function addPricingSheet(workbook: ExcelJS.Workbook, name: string, rows: 
       // So o que e premissa/preco/mercado fica destravado - as colunas de formula
       // ficam trancadas pelo sheet.protect abaixo, e o Excel recusa a edicao.
       cell.protection = { locked: !EDITAVEL.includes(column.role) };
+      if (column.key === "selectedScenario" && row.scenarios.length > 1) {
+        cell.dataValidation = {
+          type: "list",
+          allowBlank: false,
+          formulae: [`"${row.scenarios.map((scenario) => scenario.label).join(",")}"`]
+        };
+      }
     });
   }
 
@@ -393,7 +478,8 @@ export function addPricingSheet(workbook: ExcelJS.Workbook, name: string, rows: 
 // ficar congelado num lado do degrau. Sem degrau (o caso da maioria), continuam
 // numeros e a linha sai identica a de antes.
 function stepColumns(row: PricingSheetRow, line: number) {
-  if (row.segments.length < 2) return {};
+  const temCenarios = row.scenarios.length > 1;
+  if (row.segments.length < 2 && !temCenarios) return {};
   return {
     commissionRate: stepCell(row, line, (segment) => segment.commissionRate),
     fixedFee: stepCell(row, line, (segment) => segment.fixedFee),
@@ -401,24 +487,57 @@ function stepColumns(row: PricingSheetRow, line: number) {
   };
 }
 
+// Duas dimensoes empilhadas: por fora, o cenario escolhido na lista suspensa;
+// por dentro, a faixa de preco daquele cenario. Cada uma so aparece se de fato
+// variar - produto de um cenario so e sem degrau continua sendo um numero.
 function stepCell(
   row: PricingSheetRow,
   line: number,
   valueOf: (segment: PriceSegment) => number
 ) {
-  const values = row.segments.map(valueOf);
-  const atQuoted = valueOf(segmentAt(row, row.price ?? 0));
-  if (values.every((value) => toCents(value) === toCents(values[0]))) return atQuoted;
-  // Da faixa mais alta pra mais baixa: o ultimo else e a faixa de baixo.
-  const formula = row.segments.slice(1).reverse().reduce(
-    (fallback, segment) => `IF($J${line}>=${segment.threshold},${valueOf(segment)},${fallback})`,
-    String(values[0])
-  );
-  return { formula, result: atQuoted };
+  const atQuoted = valueOf(segmentAt(row.segments, row.price ?? 0, row));
+  if (row.scenarios.length > 1) {
+    const porCenario = row.scenarios.map((scenario) => ({
+      label: scenario.label,
+      expressao: faixaFormula(
+        scenario.segments.length ? scenario.segments : [{ threshold: 0, ...scenario }],
+        line,
+        valueOf
+      )
+    }));
+    if (porCenario.every((item) => item.expressao === porCenario[0].expressao)) {
+      return numeroOuFormula(porCenario[0].expressao, atQuoted);
+    }
+    const formula = porCenario.slice(0, -1).reduceRight(
+      (fallback, item) => `IF($${COL.selectedScenario}${line}="${item.label}",${item.expressao},${fallback})`,
+      porCenario[porCenario.length - 1].expressao
+    );
+    return { formula, result: atQuoted };
+  }
+  return numeroOuFormula(faixaFormula(row.segments, line, valueOf), atQuoted);
 }
 
-function segmentAt(row: PricingSheetRow, price: number) {
-  const found = [...row.segments].reverse().find((segment) => price >= segment.threshold);
+function numeroOuFormula(expressao: string, result: number) {
+  return /^[\d.]+$/.test(expressao) ? result : { formula: expressao, result };
+}
+
+// Da faixa mais alta pra mais baixa: o ultimo else e a faixa de baixo.
+function faixaFormula(
+  segments: PriceSegment[],
+  line: number,
+  valueOf: (segment: PriceSegment) => number
+) {
+  const values = segments.map(valueOf);
+  if (!values.length) return "0";
+  if (values.every((value) => toCents(value) === toCents(values[0]))) return String(values[0]);
+  return segments.slice(1).reverse().reduce(
+    (fallback, segment) => `IF($${COL.price}${line}>=${segment.threshold},${valueOf(segment)},${fallback})`,
+    String(values[0])
+  );
+}
+
+function segmentAt(segments: PriceSegment[], price: number, row: PricingSheetRow) {
+  const found = [...segments].reverse().find((segment) => price >= segment.threshold);
   return found ?? {
     threshold: 0,
     commissionRate: row.commissionRate ?? 0,
@@ -441,13 +560,13 @@ function formulas(row: PricingSheetRow, line: number) {
   const profit = round2(receives - cost);
   return {
     fees: {
-      formula: `ROUND($J${line}*$D${line},2)+$E${line}+ROUND($J${line}*$G${line},2)+ROUND($J${line}*$H${line},2)+$I${line}`,
+      formula: `ROUND($${COL.price}${line}*$${COL.commissionRate}${line},2)+$${COL.fixedFee}${line}+ROUND($${COL.price}${line}*$${COL.taxRate}${line},2)+ROUND($${COL.price}${line}*$${COL.extraRate}${line},2)+$${COL.extraFixedFee}${line}`,
       result: fees
     },
-    receives: { formula: `$J${line}-$K${line}-$F${line}`, result: receives },
-    profit: { formula: `$L${line}-$C${line}`, result: profit },
+    receives: { formula: `$${COL.price}${line}-$${COL.fees}${line}-$${COL.shipping}${line}`, result: receives },
+    profit: { formula: `$${COL.receives}${line}-$${COL.cost}${line}`, result: profit },
     marginPercent: {
-      formula: `IF($J${line}>0,$M${line}/$J${line},"")`,
+      formula: `IF($${COL.price}${line}>0,$${COL.profit}${line}/$${COL.price}${line},"")`,
       result: row.price > 0 ? profit / row.price : 0
     },
     // Formula reversa: custo + fixos + frete, dividido por 1 menos todos os
@@ -465,12 +584,31 @@ function formulas(row: PricingSheetRow, line: number) {
 // (comissao, imposto) muda o alvo junto.
 const NO_SOLUTION = "999999999";
 
-function targetPriceFormula(row: PricingSheetRow, line: number) {
+function targetPriceFormula(row: PricingSheetRow, line: number): string {
   const guard = (rate: number | string) =>
-    `AND($O${line}>0,1-${rate}-$G${line}-$H${line}-$O${line}>0)`;
-  if (row.segments.length < 2) {
-    return `IF(${guard(`$D${line}`)},($C${line}+$E${line}+$I${line}+$F${line})/(1-$D${line}-$G${line}-$H${line}-$O${line}),"")`;
+    `AND($${COL.desiredMarginRate}${line}>0,1-${rate}-$${COL.taxRate}${line}-$${COL.extraRate}${line}-$${COL.desiredMarginRate}${line}>0)`;
+  // Com lista suspensa, cada cenario tem o seu alvo: o preco que fecha a margem
+  // no Classico nao e o mesmo do Premium (frete e comissao diferentes). So vale
+  // a forma compacta quando NENHUM cenario tem degrau - ai as celulas de
+  // comissao/frete ja seguem o cenario e o alvo vai junto de graca.
+  if (row.scenarios.length > 1 && row.scenarios.some((scenario) => scenario.segments.length > 1)) {
+    return row.scenarios.slice(0, -1).reduceRight(
+      (fallback, scenario) =>
+        `IF($${COL.selectedScenario}${line}="${scenario.label}",${alvoDoCenario(scenario, line, guard)},${fallback})`,
+      alvoDoCenario(row.scenarios[row.scenarios.length - 1], line, guard)
+    );
   }
+  if (row.segments.length < 2) {
+    return `IF(${guard(`$${COL.commissionRate}${line}`)},($${COL.cost}${line}+$${COL.fixedFee}${line}+$${COL.extraFixedFee}${line}+$${COL.shipping}${line})/(1-$${COL.commissionRate}${line}-$${COL.taxRate}${line}-$${COL.extraRate}${line}-$${COL.desiredMarginRate}${line}),"")`;
+  }
+  return alvoPorFaixas(row.segments, line, guard);
+}
+
+function alvoPorFaixas(
+  segments: PriceSegment[],
+  line: number,
+  guard: (rate: number | string) => string
+) {
   // Com degrau, cada faixa tem o SEU preco-alvo, e ele so vale se cair dentro da
   // propria faixa - senao aquela faixa nao tem solucao. Onde nao tem, a resposta
   // e o inicio da faixa de cima. Por isso as taxas entram como constante da
@@ -480,33 +618,51 @@ function targetPriceFormula(row: PricingSheetRow, line: number) {
   // erro fica na quarta casa do centavo. A coluna D continua na precisao cheia,
   // que e a que precisa reproduzir a tela.
   const taxa = (segment: PriceSegment) => segment.commissionRate.toFixed(6);
-  const candidates = row.segments.map((segment, index) => {
-    const alvo = `($C${line}+${segment.fixedFee}+$I${line}+${segment.shipping})` +
-      `/(1-${taxa(segment)}-$G${line}-$H${line}-$O${line})`;
-    const proxima = row.segments[index + 1];
+  const candidates = segments.map((segment, index) => {
+    const alvo = `($${COL.cost}${line}+${segment.fixedFee}+$${COL.extraFixedFee}${line}+${segment.shipping})` +
+      `/(1-${taxa(segment)}-$${COL.taxRate}${line}-$${COL.extraRate}${line}-$${COL.desiredMarginRate}${line})`;
+    const proxima = segments[index + 1];
     return proxima
       ? `IF(${alvo}<${proxima.threshold},MAX(${alvo},${segment.threshold}),${NO_SOLUTION})`
       : `MAX(${alvo},${segment.threshold})`;
   });
-  const topo = row.segments[row.segments.length - 1];
+  const topo = segments[segments.length - 1];
   return `IF(${guard(taxa(topo))},MIN(${candidates.join(",")}),"")`;
+}
+
+function alvoDoCenario(
+  scenario: SheetScenario,
+  line: number,
+  guard: (rate: number | string) => string
+) {
+  const segments = scenario.segments.length ? scenario.segments : [{ threshold: 0, ...scenario }];
+  return alvoPorFaixas(segments, line, guard);
 }
 
 function targetPrice(row: PricingSheetRow) {
   if (row.commissionRate == null || !row.desiredMarginRate) return null;
+  // O valor cacheado e o do cenario que a rodada escolheu - e o que o cliente ve
+  // antes de mexer na lista suspensa.
+  const escolhido = row.scenarios.find((scenario) => scenario.label === row.selectedScenario);
+  const premissas = escolhido ?? {
+    commissionRate: row.commissionRate,
+    fixedFee: row.fixedFee,
+    shipping: row.shipping,
+    segments: row.segments
+  };
   const custos = (row.cost ?? 0) + row.extraFixedFee;
   const alvoDe = (segment: { commissionRate: number; fixedFee: number; shipping: number }) => {
     const denominator = 1 - segment.commissionRate - row.taxRate - row.extraRate - row.desiredMarginRate!;
     return denominator > 0 ? (custos + segment.fixedFee + segment.shipping) / denominator : null;
   };
-  if (row.segments.length < 2) {
-    const alvo = alvoDe({ commissionRate: row.commissionRate, fixedFee: row.fixedFee, shipping: row.shipping });
+  if (premissas.segments.length < 2) {
+    const alvo = alvoDe(premissas);
     return alvo == null ? null : round2(alvo);
   }
-  const candidatos = row.segments.map((segment, index) => {
+  const candidatos = premissas.segments.map((segment, index) => {
     const alvo = alvoDe(segment);
     if (alvo == null) return Infinity;
-    const proxima = row.segments[index + 1];
+    const proxima = premissas.segments[index + 1];
     return proxima ? (alvo < proxima.threshold ? Math.max(alvo, segment.threshold) : Infinity)
       : Math.max(alvo, segment.threshold);
   });
@@ -522,15 +678,15 @@ function addHighlights(sheet: ExcelJS.Worksheet, lastRow: number) {
     ref: `N${first}:N${lastRow}`,
     rules: [
       {
-        type: "expression", priority: 1, formulae: [`AND($J${first}>0,$M${first}<0)`],
+        type: "expression", priority: 1, formulae: [`AND($${COL.price}${first}>0,$${COL.profit}${first}<0)`],
         style: { fill: solid("FFF8D7DA"), font: { bold: true, color: { argb: "FF842029" } } }
       },
       {
-        type: "expression", priority: 2, formulae: [`AND($J${first}>0,$O${first}>0,$N${first}<$O${first})`],
+        type: "expression", priority: 2, formulae: [`AND($${COL.price}${first}>0,$${COL.desiredMarginRate}${first}>0,$${COL.marginPercent}${first}<$${COL.desiredMarginRate}${first})`],
         style: { fill: solid("FFFFF3CD"), font: { bold: true, color: { argb: "FF8A6100" } } }
       },
       {
-        type: "expression", priority: 3, formulae: [`AND($J${first}>0,$M${first}>=0)`],
+        type: "expression", priority: 3, formulae: [`AND($${COL.price}${first}>0,$${COL.profit}${first}>=0)`],
         style: { fill: solid("FFD1E7DD"), font: { bold: true, color: { argb: "FF0F5132" } } }
       }
     ]
@@ -541,7 +697,7 @@ function addHighlights(sheet: ExcelJS.Worksheet, lastRow: number) {
     ref: `J${first}:J${lastRow}`,
     rules: [
       {
-        type: "expression", priority: 5, formulae: [`AND($S${first}>0,$J${first}>$S${first})`],
+        type: "expression", priority: 5, formulae: [`AND($${COL.competitorMax}${first}>0,$${COL.price}${first}>$${COL.competitorMax}${first})`],
         style: { fill: solid("FFFFE8CC") }
       }
     ]
@@ -552,7 +708,7 @@ function addHighlights(sheet: ExcelJS.Worksheet, lastRow: number) {
     ref: `P${first}:P${lastRow}`,
     rules: [
       {
-        type: "expression", priority: 6, formulae: [`AND($S${first}>0,$P${first}>$S${first})`],
+        type: "expression", priority: 6, formulae: [`AND($${COL.competitorMax}${first}>0,$${COL.targetPrice}${first}>$${COL.competitorMax}${first})`],
         style: { font: { bold: true, color: { argb: "FF842029" } } }
       }
     ]
@@ -561,7 +717,7 @@ function addHighlights(sheet: ExcelJS.Worksheet, lastRow: number) {
     ref: `J${first}:J${lastRow}`,
     rules: [
       {
-        type: "expression", priority: 4, formulae: [`AND($J${first}>0,$M${first}<0)`],
+        type: "expression", priority: 4, formulae: [`AND($${COL.price}${first}>0,$${COL.profit}${first}<0)`],
         style: {
           font: { bold: true, color: { argb: "FF842029" } },
           border: {

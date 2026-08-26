@@ -6,6 +6,15 @@ import {
 
 const round2 = (value: number) => Number(value.toFixed(2));
 
+// Indice de cada coluna na planilha (1-based), pra os testes nao dependerem de
+// contar coluna na mao toda vez que uma nova entra.
+const COL = {
+  sku: 1, nome: 2, cenario: 3, custo: 4, comissao: 5, taxaFixa: 6, frete: 7,
+  imposto: 8, extraPct: 9, extraFixo: 10, preco: 11, taxas: 12, recebe: 13,
+  lucro: 14, margem: 15, margemDesejada: 16, alvo: 17,
+  concMin: 18, concMed: 19, concMax: 20
+};
+
 const ML = {
   sku: "SKU-1",
   productName: "Produto ML",
@@ -45,7 +54,9 @@ describe("buildMlSheetRow", () => {
       competitorMin: 80,
       competitorAverage: 90,
       competitorMax: 155,
-      segments: []
+      segments: [],
+      scenarios: [],
+      selectedScenario: null
     });
   });
 });
@@ -125,14 +136,14 @@ describe("frete e taxa fixa por faixa de preco", () => {
   it("frete vira cadeia de IF e a comissao, que nao varia, continua numero", () => {
     const sheet = addPricingSheet(new ExcelJS.Workbook(), "Mercado Livre", [buildMlSheetRow(FELLAS)]);
     const linha = sheet.getRow(3);
-    expect(linha.getCell(6).value).toEqual({ formula: "IF($J3>=150.46,21.35,24.96)", result: 21.35 });
-    expect(linha.getCell(5).value).toBe(0);
-    expect(typeof linha.getCell(4).value).toBe("number");
+    expect(linha.getCell(COL.frete).value).toEqual({ formula: "IF($K3>=150.46,21.35,24.96)", result: 21.35 });
+    expect(linha.getCell(COL.taxaFixa).value).toBe(0);
+    expect(typeof linha.getCell(COL.comissao).value).toBe("number");
   });
 
   it("preco-alvo devolve o mesmo R$150,46 que o motor convergiu, e nao os R$146,39 ingenuos", () => {
     const sheet = addPricingSheet(new ExcelJS.Workbook(), "Mercado Livre", [buildMlSheetRow(FELLAS)]);
-    const alvo = sheet.getRow(3).getCell(16).value as { formula: string; result: number };
+    const alvo = sheet.getRow(3).getCell(COL.alvo).value as { formula: string; result: number };
     // Ingenuo (so a faixa de cima): (76+21.35)/0.665 = 146.39 - impossivel, o
     // frete abaixo de 150 nao e 21.35. A faixa de baixo pede 151.82, que tambem
     // nao cabe nela. Sobra o inicio da faixa de cima.
@@ -152,8 +163,8 @@ describe("frete e taxa fixa por faixa de preco", () => {
     });
     expect(row.segments).toEqual([]);
     const sheet = addPricingSheet(new ExcelJS.Workbook(), "Mercado Livre", [row]);
-    expect(sheet.getRow(3).getCell(6).value).toBe(21.35);
-    expect((sheet.getRow(3).getCell(16).value as { formula: string }).formula).not.toContain("MIN(");
+    expect(sheet.getRow(3).getCell(COL.frete).value).toBe(21.35);
+    expect((sheet.getRow(3).getCell(COL.alvo).value as { formula: string }).formula).not.toContain("MIN(");
   });
 });
 
@@ -194,11 +205,90 @@ describe("latestResultPerProduct", () => {
   });
 });
 
+describe("seletor de cenario (Classico/Premium x frete gratis/pago)", () => {
+  // Numeros reais do Fellas (HAT, rodada de 2026-08-26 13:45): o ML obrigou
+  // frete gratis, entao os dois cenarios "comprador paga" nem foram salvos.
+  const cenario = (listingTypeId: string, buyerShippingStatus: string, price: number, fee: number, frete: number) => ({
+    listingTypeId, buyerShippingStatus, suggestedPrice: price,
+    marketplaceFeeAmount: fee, fixedFeeAmount: 0, shippingCostAmount: frete, quoteMetadata: null
+  });
+  const HAT = {
+    ...ML,
+    sku: "HAT", productName: "Boné Fellas Dad Hat",
+    cost: 76, suggestedPrice: 153.1, marketplaceFeeAmount: 19.14, fixedFeeAmount: 0,
+    shippingCostAmount: 21.35, taxPercent: 6, extraPercent: 0, extraFixedFee: 0,
+    desiredMarginPercent: 15, listingTypeId: "gold_pro", buyerFreeShipping: true,
+    rawMarketplaceFee: null,
+    scenarios: [
+      cenario("gold_special", "free", 140.82, 16.19, 19.05),
+      cenario("gold_pro", "free", 153.1, 19.14, 21.35),
+      // recusado pelo ML naquele preco: sem preco fechado, nao vira opcao
+      cenario("gold_pro", "paid_by_buyer", null as never, null as never, null as never)
+    ]
+  };
+
+  it("so os cenarios que o ML aceitou viram opcao, e a lista abre no escolhido", () => {
+    const row = buildMlSheetRow(HAT);
+    expect(row.scenarios.map((s) => s.label)).toEqual([
+      "Clássico · frete grátis",
+      "Premium · frete grátis"
+    ]);
+    expect(row.selectedScenario).toBe("Premium · frete grátis");
+  });
+
+  it("a celula de cenario vira lista suspensa com as opcoes daquele produto", () => {
+    const sheet = addPricingSheet(new ExcelJS.Workbook(), "Mercado Livre", [buildMlSheetRow(HAT)]);
+    const celula = sheet.getRow(3).getCell(COL.cenario);
+    expect(celula.value).toBe("Premium · frete grátis");
+    expect(celula.dataValidation).toEqual({
+      type: "list",
+      allowBlank: false,
+      formulae: ['"Clássico · frete grátis,Premium · frete grátis"']
+    });
+  });
+
+  it("comissao e frete trocam junto com o cenario", () => {
+    const sheet = addPricingSheet(new ExcelJS.Workbook(), "Mercado Livre", [buildMlSheetRow(HAT)]);
+    const frete = sheet.getRow(3).getCell(COL.frete).value as { formula: string; result: number };
+    expect(frete.formula).toBe('IF($C3="Clássico · frete grátis",19.05,21.35)');
+    expect(frete.result).toBe(21.35); // o do cenario escolhido
+    const comissao = sheet.getRow(3).getCell(COL.comissao).value as { formula: string };
+    expect(comissao.formula).toContain('IF($C3="Clássico · frete grátis"');
+  });
+
+  it("o preco-alvo do cenario bate com o preco que o motor convergiu pra ele", () => {
+    const row = buildMlSheetRow(HAT);
+    // Premium: o motor fechou 153,10 com margem acima de 15%; o alvo exato de
+    // 15% e um pouco abaixo disso. Classico: o motor fechou 140,82 CRAVADO em
+    // 15%, entao o alvo tem que reproduzir esse numero.
+    const classico = row.scenarios[0];
+    const denominador = 1 - classico.commissionRate - 0.06 - 0.15;
+    expect(round2((76 + classico.shipping) / denominador)).toBeCloseTo(140.82, 1);
+  });
+
+  it("produto de um cenario so nao ganha lista suspensa nem IF de cenario", () => {
+    const row = buildMlSheetRow({ ...HAT, scenarios: [cenario("gold_pro", "free", 153.1, 19.14, 21.35)] });
+    const sheet = addPricingSheet(new ExcelJS.Workbook(), "Mercado Livre", [row]);
+    expect(sheet.getRow(3).getCell(COL.cenario).dataValidation).toBeUndefined();
+    expect(sheet.getRow(3).getCell(COL.frete).value).toBe(21.35);
+  });
+
+  it("Shopee e TikTok nao tem cenario, e a coluna fica vazia sem quebrar", () => {
+    const sheet = addPricingSheet(new ExcelJS.Workbook(), "Shopee", [buildShopeeSheetRow({
+      sku: "S1", productName: "Produto Shopee", cost: 50, suggestedPrice: 100,
+      marketplaceFeeAmount: 20, fixedFeeAmount: 4, shippingCostAmount: 0,
+      taxPercent: 0, extraPercent: 0, extraFixedFee: 0, rawMarketplaceFee: null
+    })]);
+    expect(sheet.getRow(3).getCell(COL.cenario).value).toBeNull();
+    expect(sheet.getRow(3).getCell(COL.frete).value).toBe(0);
+  });
+});
+
 describe("addPricingSheet", () => {
   it("marketplace sem PricingRun gera aba vazia, so com aviso + cabecalho", () => {
     const sheet = addPricingSheet(new ExcelJS.Workbook(), "TikTok Shop", []);
     expect(sheet.rowCount).toBe(2);
-    expect(sheet.getRow(2).getCell(10).value).toBe("✏ Preço de venda");
+    expect(sheet.getRow(2).getCell(COL.preco).value).toBe("✏ Preço de venda");
   });
 
   it("colunas de formula ficam travadas de verdade, as editaveis nao", () => {
@@ -206,30 +296,31 @@ describe("addPricingSheet", () => {
     // sheetProtection existe no exceljs mas nao nos types dele.
     expect((sheet as unknown as { sheetProtection?: { sheet?: boolean } }).sheetProtection?.sheet).toBe(true);
     const linha = sheet.getRow(3);
-    expect(linha.getCell(10).protection).toEqual({ locked: false }); // preco de venda
-    expect(linha.getCell(3).protection).toEqual({ locked: false });  // custo
-    expect(linha.getCell(7).protection).toEqual({ locked: false });  // impostos
-    expect(linha.getCell(15).protection).toEqual({ locked: false }); // margem desejada
-    expect(linha.getCell(14).protection).toEqual({ locked: true });  // margem (formula)
-    expect(linha.getCell(16).protection).toEqual({ locked: true });  // preco-alvo (formula)
+    expect(linha.getCell(COL.preco).protection).toEqual({ locked: false });
+    expect(linha.getCell(COL.custo).protection).toEqual({ locked: false });
+    expect(linha.getCell(COL.imposto).protection).toEqual({ locked: false });
+    expect(linha.getCell(COL.margemDesejada).protection).toEqual({ locked: false });
+    expect(linha.getCell(COL.cenario).protection).toEqual({ locked: false });
+    expect(linha.getCell(COL.margem).protection).toEqual({ locked: true });
+    expect(linha.getCell(COL.alvo).protection).toEqual({ locked: true });
   });
 
   it("as colunas calculadas sao formulas que apontam pro preco da propria linha", () => {
     const sheet = addPricingSheet(new ExcelJS.Workbook(), "Mercado Livre", [buildMlSheetRow(ML)]);
     const line = sheet.getRow(3);
-    expect(line.getCell(11).value).toEqual({
-      formula: "ROUND($J3*$D3,2)+$E3+ROUND($J3*$G3,2)+ROUND($J3*$H3,2)+$I3",
+    expect(line.getCell(COL.taxas).value).toEqual({
+      formula: "ROUND($K3*$E3,2)+$F3+ROUND($K3*$H3,2)+ROUND($K3*$I3,2)+$J3",
       result: 12 // no preco cotado, reproduz exatamente a taxa que a tela mostra
     });
-    expect(line.getCell(12).value).toEqual({ formula: "$J3-$K3-$F3", result: 80 });
-    expect(line.getCell(13).value).toEqual({ formula: "$L3-$C3", result: 30 });
-    expect(line.getCell(14).value).toEqual({ formula: 'IF($J3>0,$M3/$J3,"")', result: 0.3 });
+    expect(line.getCell(COL.recebe).value).toEqual({ formula: "$K3-$L3-$G3", result: 80 });
+    expect(line.getCell(COL.lucro).value).toEqual({ formula: "$M3-$D3", result: 30 });
+    expect(line.getCell(COL.margem).value).toEqual({ formula: 'IF($K3>0,$N3/$K3,"")', result: 0.3 });
   });
 
   it("preco-alvo responde por quanto vender pra bater exatamente a margem desejada", () => {
     const sheet = addPricingSheet(new ExcelJS.Workbook(), "Mercado Livre", [buildMlSheetRow(ML)]);
     // (custo 50 + taxa fixa 2 + extra fixo 0 + frete 8) / (1 - 10% - 0% - 0% - 20%)
-    const alvo = sheet.getRow(3).getCell(16).value as { formula: string; result: number };
+    const alvo = sheet.getRow(3).getCell(COL.alvo).value as { formula: string; result: number };
     expect(alvo.result).toBe(85.71);
 
     // ...e no preco-alvo a margem sai nos 20% pedidos: taxas 8.57 + 2, frete 8,
@@ -241,8 +332,8 @@ describe("addPricingSheet", () => {
 
   it("concorrencia vai pra planilha como premissa de mercado", () => {
     const sheet = addPricingSheet(new ExcelJS.Workbook(), "Mercado Livre", [buildMlSheetRow(ML)]);
-    expect(sheet.getRow(3).getCell(17).value).toBe(80);
-    expect(sheet.getRow(3).getCell(18).value).toBe(90);
-    expect(sheet.getRow(3).getCell(19).value).toBe(155);
+    expect(sheet.getRow(3).getCell(COL.concMin).value).toBe(80);
+    expect(sheet.getRow(3).getCell(COL.concMed).value).toBe(90);
+    expect(sheet.getRow(3).getCell(COL.concMax).value).toBe(155);
   });
 });
