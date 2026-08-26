@@ -5,7 +5,7 @@ import JSZip from "jszip";
 import { Check, CheckCheck, Download, ImageIcon, Loader2, Plus, RefreshCw, X } from "lucide-react";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { Chip, Panel } from "@/components/hud";
-import { Button } from "@/components/ui";
+import { Button, Input } from "@/components/ui";
 import type { Tone } from "@/lib/hud";
 import { CATEGORY_REFERENCE_PHOTOS_ENABLED } from "@/lib/feature-flags";
 
@@ -60,7 +60,7 @@ const STATUS_BADGE: Record<string, { text: string; tone: Tone }> = {
 // imagens, tem botao de atualizar manual e de baixar todas - sem recarregar a pagina.
 export function ProductImagesPanel({
   productId, productName, images: initialImages, categories, currentCategoryId,
-  manualReferenceMode, manualReferencePhoto1Url, manualReferencePhoto2Url, referencePhotos,
+  manualReferenceMode, manualReferencePhoto1Url, manualReferencePhoto2Url,
   referenceSlotsEnabled = false
 }: {
   productId: string;
@@ -74,7 +74,6 @@ export function ProductImagesPanel({
   manualReferenceMode: boolean;
   manualReferencePhoto1Url: string | null;
   manualReferencePhoto2Url: string | null;
-  referencePhotos: string[];
 }) {
   // Duas condicoes independentes: a feature existe no sistema (flag global) E este
   // usuario/projeto tem direito a ela (conta cliente nao tem - ver page.tsx).
@@ -97,7 +96,9 @@ export function ProductImagesPanel({
   const [manualPhoto1, setManualPhoto1] = useState(manualReferencePhoto1Url);
   const [manualPhoto2, setManualPhoto2] = useState(manualReferencePhoto2Url);
   const [manualBusySlot, setManualBusySlot] = useState<1 | 2 | null>(null);
-  const [pickerSlot, setPickerSlot] = useState<1 | 2 | null>(null);
+  // Slot com o campo de link aberto (null = nenhum), e o que foi digitado nele.
+  const [linkSlot, setLinkSlot] = useState<1 | 2 | null>(null);
+  const [linkUrl, setLinkUrl] = useState("");
 
   // Rejeitada nao aparece mais: o slot volta a "sera gerada pelo robo".
   const visible = images.filter((image) => image.status !== "rejected");
@@ -339,23 +340,24 @@ export function ProductImagesPanel({
     }
   }
 
-  async function chooseManualPhoto(slot: 1 | 2, sourceUrl: string) {
+  async function saveManualPhotoLink(slot: 1 | 2, url: string) {
     setManualBusySlot(slot);
-    setPickerSlot(null);
     setMessage(null);
     try {
       const response = await fetch(`/api/products/${productId}/manual-reference-photo`, {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ slot, sourceUrl })
+        body: JSON.stringify({ slot, url })
       });
       const data = await response.json().catch(() => ({}));
-      if (!response.ok || !data.ok) throw new Error(data.error || "Falha ao definir a foto.");
+      if (!response.ok || !data.ok) throw new Error(data.error || "Falha ao salvar o link.");
+      setLinkSlot(null);
+      setLinkUrl("");
       if (slot === 1) setManualPhoto1(data.manualReferencePhoto1Url);
       else setManualPhoto2(data.manualReferencePhoto2Url);
       await refresh();
     } catch (error) {
-      setMessage({ type: "error", text: error instanceof Error ? error.message : "Falha ao definir a foto." });
+      setMessage({ type: "error", text: error instanceof Error ? error.message : "Falha ao salvar o link." });
     } finally {
       setManualBusySlot(null);
     }
@@ -699,31 +701,38 @@ export function ProductImagesPanel({
                       }}
                     />
                   </label>
-                  {referencePhotos.length > 0 && (
-                    <button
-                      type="button"
-                      disabled={busy}
-                      onClick={() => setPickerSlot(pickerSlot === slotNum ? null : slotNum)}
-                      className="text-xs font-medium hover:underline"
-                      style={{ color: "var(--info)" }}
-                    >
-                      Escolher do anúncio
-                    </button>
-                  )}
-                  {pickerSlot === slotNum && (
-                    <div className="grid grid-cols-4 gap-1 rounded-control border p-1.5" style={{ borderColor: "var(--line)" }}>
-                      {referencePhotos.map((url) => (
-                        <button
-                          type="button"
-                          key={url}
-                          onClick={() => void chooseManualPhoto(slotNum, url)}
-                          className="aspect-square overflow-hidden rounded-control border"
-                          style={{ borderColor: "var(--line)" }}
-                        >
-                          {/* eslint-disable-next-line @next/next/no-img-element */}
-                          <img src={url} alt="" className="h-full w-full object-cover" />
-                        </button>
-                      ))}
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={() => {
+                      setLinkSlot(linkSlot === slotNum ? null : slotNum);
+                      setLinkUrl("");
+                    }}
+                    className="text-xs font-medium hover:underline"
+                    style={{ color: "var(--info)" }}
+                  >
+                    {linkSlot === slotNum ? "Cancelar" : "Colar link"}
+                  </button>
+                  {linkSlot === slotNum && (
+                    <div className="flex flex-col gap-1.5 rounded-control border p-1.5" style={{ borderColor: "var(--line)" }}>
+                      <Input
+                        value={linkUrl}
+                        onChange={(event) => setLinkUrl(event.target.value)}
+                        onKeyDown={(event) => {
+                          if (event.key === "Enter" && linkUrl.trim()) void saveManualPhotoLink(slotNum, linkUrl.trim());
+                        }}
+                        placeholder="https://..."
+                        className="h-8 text-xs"
+                        autoFocus
+                      />
+                      <Button
+                        variant="secondary"
+                        className="h-8 px-2 text-xs"
+                        disabled={busy || !linkUrl.trim()}
+                        onClick={() => void saveManualPhotoLink(slotNum, linkUrl.trim())}
+                      >
+                        Salvar link
+                      </Button>
                     </div>
                   )}
                 </div>

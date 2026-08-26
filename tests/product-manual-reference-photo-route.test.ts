@@ -12,7 +12,7 @@ vi.mock("@/lib/project-context", () => ({ ensureProjectAccess: vi.fn() }));
 vi.mock("@/lib/client-gate", () => ({ gateProjectMutation: vi.fn() }));
 vi.mock("@/lib/supabase-storage", () => ({ uploadImage: vi.fn() }));
 vi.mock("@/lib/image-normalize", () => ({ normalizeForUpload: vi.fn() }));
-vi.mock("@/lib/image-rehost", () => ({ fetchImageBytes: vi.fn(), normalizeImageUrl: (u: string) => u }));
+vi.mock("@/lib/image-rehost", () => ({ rehostImageUrl: vi.fn(), normalizeImageUrl: (u: string) => u }));
 const { upsertReferenceSlot } = vi.hoisted(() => ({ upsertReferenceSlot: vi.fn() }));
 vi.mock("@/lib/product-category-images", () => ({ upsertReferenceSlot }));
 
@@ -22,7 +22,7 @@ import { ensureProjectAccess } from "@/lib/project-context";
 import { gateProjectMutation } from "@/lib/client-gate";
 import { uploadImage } from "@/lib/supabase-storage";
 import { normalizeForUpload } from "@/lib/image-normalize";
-import { fetchImageBytes } from "@/lib/image-rehost";
+import { rehostImageUrl } from "@/lib/image-rehost";
 
 const params = { params: Promise.resolve({ id: "p1" }) };
 
@@ -32,8 +32,8 @@ function uploadRequest(slot: number, file: File) {
   form.append("file", file);
   return new Request("http://localhost/api", { method: "POST", body: form });
 }
-function urlRequest(slot: number, sourceUrl: string) {
-  return new Request("http://localhost/api", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ slot, sourceUrl }) });
+function urlRequest(slot: number, url: string) {
+  return new Request("http://localhost/api", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ slot, url }) });
 }
 
 beforeEach(() => {
@@ -42,11 +42,8 @@ beforeEach(() => {
   projectFindUnique.mockResolvedValue({ id: "proj1", ownerId: "u1" });
   vi.mocked(ensureProjectAccess).mockResolvedValue(true);
   vi.mocked(gateProjectMutation).mockResolvedValue(null);
-  productFindUnique.mockResolvedValue({
-    id: "p1", projectId: "proj1", manualReferenceMode: true,
-    decisions: [{ candidateId: "cand1" }],
-    candidates: [{ id: "cand1", imageUrl: "https://ml.com/foto-anuncio.jpg", pictures: null }]
-  });
+  productFindUnique.mockResolvedValue({ id: "p1", projectId: "proj1", manualReferenceMode: true });
+  vi.mocked(rehostImageUrl).mockResolvedValue("https://cdn/manual1.jpg");
   vi.mocked(normalizeForUpload).mockResolvedValue({ bytes: new Uint8Array([1]), contentType: "image/jpeg", ext: "jpg" } as never);
   vi.mocked(uploadImage).mockResolvedValue({ path: "x", publicUrl: "https://cdn/manual1.jpg" } as never);
 });
@@ -66,31 +63,36 @@ describe("POST /api/products/[id]/manual-reference-photo", () => {
     expect(upsertReferenceSlot).toHaveBeenCalledWith("p1", "6-referencia-2", "https://cdn/manual1.jpg");
   });
 
-  it("escolher foto do anuncio via sourceUrl: baixa, re-hospeda, grava e upserta", async () => {
-    vi.mocked(fetchImageBytes).mockResolvedValue({ bytes: new Uint8Array([1]), contentType: "image/jpeg", ext: "jpg" } as never);
-    const res = await POST(urlRequest(1, "https://ml.com/foto-anuncio.jpg"), params);
+  // Link LIVRE, de qualquer site: a referencia de estilo e o anuncio de OUTRO
+  // produto, entao exigir que a foto pertencesse ao anuncio deste nunca fez sentido
+  // (regra removida em 2026-08-26).
+  it("link de qualquer site: re-hospeda, grava e upserta", async () => {
+    const res = await POST(urlRequest(1, "https://outro-site.com/anuncio-bonito.jpg"), params);
     expect(res.status).toBe(200);
-    expect(fetchImageBytes).toHaveBeenCalledWith("https://ml.com/foto-anuncio.jpg");
+    expect(rehostImageUrl).toHaveBeenCalledWith("https://outro-site.com/anuncio-bonito.jpg", expect.stringContaining("proj1/p1/manual-reference-1-"));
     expect(upsertReferenceSlot).toHaveBeenCalledWith("p1", "5-referencia-1", "https://cdn/manual1.jpg");
   });
 
-  it("sourceUrl que nao baixa: 400, nao grava nada", async () => {
-    productFindUnique.mockResolvedValue({
-      id: "p1", projectId: "proj1", manualReferenceMode: true,
-      decisions: [{ candidateId: "cand1" }],
-      candidates: [{ id: "cand1", imageUrl: "https://ml.com/foto-quebrada.jpg", pictures: null }]
-    });
-    vi.mocked(fetchImageBytes).mockResolvedValue(null);
-    const res = await POST(urlRequest(1, "https://ml.com/foto-quebrada.jpg"), params);
-    expect(res.status).toBe(400);
-    expect(productUpdate).not.toHaveBeenCalled();
-    expect(upsertReferenceSlot).not.toHaveBeenCalled();
+  it("link que nao da pra baixar: guarda o proprio link (fallback do rehost), sem erro", async () => {
+    vi.mocked(rehostImageUrl).mockResolvedValue("https://site-fechado.com/foto.jpg");
+    const res = await POST(urlRequest(2, "https://site-fechado.com/foto.jpg"), params);
+    expect(res.status).toBe(200);
+    expect(upsertReferenceSlot).toHaveBeenCalledWith("p1", "6-referencia-2", "https://site-fechado.com/foto.jpg");
   });
 
-  it("sourceUrl que nao pertence ao anuncio vinculado: 400, nem tenta baixar", async () => {
-    const res = await POST(urlRequest(1, "https://outro-site.com/foto-alheia.jpg"), params);
+  it("aceita o nome antigo sourceUrl (aba aberta com o payload velho)", async () => {
+    const req = new Request("http://localhost/api", {
+      method: "POST", headers: { "content-type": "application/json" },
+      body: JSON.stringify({ slot: 1, sourceUrl: "https://outro-site.com/x.jpg" })
+    });
+    expect((await POST(req, params)).status).toBe(200);
+    expect(rehostImageUrl).toHaveBeenCalledWith("https://outro-site.com/x.jpg", expect.any(String));
+  });
+
+  it("texto que nao e link http: 400, nem tenta re-hospedar", async () => {
+    const res = await POST(urlRequest(1, "foto.jpg"), params);
     expect(res.status).toBe(400);
-    expect(fetchImageBytes).not.toHaveBeenCalled();
+    expect(rehostImageUrl).not.toHaveBeenCalled();
     expect(productUpdate).not.toHaveBeenCalled();
     expect(upsertReferenceSlot).not.toHaveBeenCalled();
   });
