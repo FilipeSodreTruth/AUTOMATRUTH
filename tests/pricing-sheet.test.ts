@@ -56,7 +56,8 @@ describe("buildMlSheetRow", () => {
       competitorMax: 155,
       segments: [],
       scenarios: [],
-      selectedScenario: null
+      selectedScenario: null,
+      scenarioNote: null
     });
   });
 });
@@ -168,6 +169,53 @@ describe("frete e taxa fixa por faixa de preco", () => {
   });
 });
 
+describe("degrau de COMISSAO (regressao HATBRAND Premium)", () => {
+  // Caminho cotado de verdade na rodada de 2026-08-26 13:45. O frete e 21,35 nos
+  // dois lados - quem tem degrau aqui e a COMISSAO: 12,5% a partir de ~R$153,10
+  // e 16,5% abaixo disso. Foi o caso que provou que agrupar faixa so por frete
+  // nao bastava.
+  const HATBRAND = {
+    ...ML,
+    sku: "HATBRAND", productName: "Boné Trucker BJJ Brand",
+    cost: 76, suggestedPrice: 153.1, marketplaceFeeAmount: 19.14, fixedFeeAmount: 0,
+    shippingCostAmount: 21.35, taxPercent: 6, extraPercent: 0, extraFixedFee: 0,
+    desiredMarginPercent: 15, competitorMin: null, competitorAverage: null, competitorMax: null,
+    rawMarketplaceFee: JSON.stringify({ path: [
+      { price: 169, saleFeeAmount: 21.12, fixedFeeAmount: 0, shippingCostAmount: 21.35 },
+      { price: 153.96, saleFeeAmount: 19.24, fixedFeeAmount: 0, shippingCostAmount: 21.35 },
+      { price: 148.92, saleFeeAmount: 24.57, fixedFeeAmount: 0, shippingCostAmount: 21.35 },
+      { price: 153.2, saleFeeAmount: 19.15, fixedFeeAmount: 0, shippingCostAmount: 21.35 },
+      { price: 148.65, saleFeeAmount: 24.53, fixedFeeAmount: 0, shippingCostAmount: 21.35 },
+      { price: 153.1, saleFeeAmount: 19.14, fixedFeeAmount: 0, shippingCostAmount: 21.35 }
+    ]})
+  };
+
+  it("comissao diferente com o mesmo frete tambem vira faixa", () => {
+    const row = buildMlSheetRow(HATBRAND);
+    expect(row.segments).toHaveLength(2);
+    expect(row.segments[0].commissionRate).toBeCloseTo(0.165, 3);
+    expect(row.segments[1]).toMatchObject({ threshold: 153.1 });
+    expect(row.segments[1].commissionRate).toBeCloseTo(0.125, 3);
+  });
+
+  it("preco-alvo para de prometer R$146,39, que e um preco com outra comissao", () => {
+    const sheet = addPricingSheet(new ExcelJS.Workbook(), "Mercado Livre", [buildMlSheetRow(HATBRAND)]);
+    const alvo = sheet.getRow(3).getCell(COL.alvo).value as { result: number };
+    // 146,39 = (76+21,35)/(1-0,125-0,06-0,15), so que a 146,39 a comissao e
+    // 16,5% e nao 12,5%. Com 16,5% o alvo seria 155,76, que ja esta na faixa de
+    // cima - nenhuma das duas fecha 15% na propria faixa, entao a resposta e o
+    // inicio da faixa de cima: exatamente o que o motor convergiu.
+    expect(alvo.result).toBe(153.1);
+  });
+
+  it("a comissao na planilha acompanha a faixa de preco", () => {
+    const sheet = addPricingSheet(new ExcelJS.Workbook(), "Mercado Livre", [buildMlSheetRow(HATBRAND)]);
+    const comissao = sheet.getRow(3).getCell(COL.comissao).value as { formula: string; result: number };
+    expect(comissao.formula).toContain("IF($K3>=153.1");
+    expect(comissao.result).toBeCloseTo(0.125, 3);
+  });
+});
+
 describe("latestResultPerProduct", () => {
   const em = (iso: string) => new Date(iso);
   const resultado = (sku: string, suggestedPrice: number | null, iso: string, productReviewId: string | null = null) =>
@@ -234,6 +282,28 @@ describe("seletor de cenario (Classico/Premium x frete gratis/pago)", () => {
       "Premium · frete grátis"
     ]);
     expect(row.selectedScenario).toBe("Premium · frete grátis");
+  });
+
+  it("explica na celula por que \"comprador paga frete\" nao esta na lista", () => {
+    const sheet = addPricingSheet(new ExcelJS.Workbook(), "Mercado Livre", [buildMlSheetRow({
+      ...HAT,
+      scenarios: [
+        { ...cenario("gold_special", "free", 140.82, 16.19, 19.05), mandatoryFreeShipping: true },
+        { ...cenario("gold_pro", "free", 153.1, 19.14, 21.35), mandatoryFreeShipping: true }
+      ]
+    })]);
+    expect(sheet.getRow(3).getCell(COL.cenario).note).toContain("exige frete grátis");
+  });
+
+  it("com cenario de comprador pagando, nao inventa explicacao nenhuma", () => {
+    const sheet = addPricingSheet(new ExcelJS.Workbook(), "Mercado Livre", [buildMlSheetRow({
+      ...HAT,
+      scenarios: [
+        cenario("gold_pro", "free", 153.1, 19.14, 21.35),
+        cenario("gold_pro", "paid_by_buyer", 131.75, 16.47, 0)
+      ]
+    })]);
+    expect(sheet.getRow(3).getCell(COL.cenario).note).toBeUndefined();
   });
 
   it("a celula de cenario vira lista suspensa com as opcoes daquele produto", () => {

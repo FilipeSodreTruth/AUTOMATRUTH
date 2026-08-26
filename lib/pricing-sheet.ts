@@ -54,6 +54,7 @@ export type PricingSheetRow = {
   segments: PriceSegment[];
   scenarios: SheetScenario[];
   selectedScenario: string | null;
+  scenarioNote: string | null;
 };
 
 type SheetSource = {
@@ -74,6 +75,7 @@ type SheetSource = {
   quotePath?: QuotePathPoint[];
   scenarios?: SheetScenario[];
   selectedScenario?: string | null;
+  scenarioNote?: string | null;
 };
 
 type QuotePathPoint = {
@@ -107,7 +109,8 @@ function toRow(source: SheetSource): PricingSheetRow {
       shipping: source.shippingCostAmount || 0
     }),
     scenarios: source.scenarios ?? [],
-    selectedScenario: source.selectedScenario ?? null
+    selectedScenario: source.selectedScenario ?? null,
+    scenarioNote: source.scenarioNote ?? null
   };
 }
 
@@ -119,12 +122,26 @@ export type PersistedScenario = {
   fixedFeeAmount: number | null;
   shippingCostAmount: number | null;
   quoteMetadata: string | null;
+  mandatoryFreeShipping?: boolean;
 };
 
 export function scenarioLabel(listingTypeId: string, buyerShippingStatus: string) {
   const anuncio = listingTypeId === "gold_pro" ? "Premium" : "Clássico";
   // Sem virgula: a lista suspensa do Excel separa as opcoes por virgula.
   return `${anuncio} · ${buyerShippingStatus === "free" ? "frete grátis" : "comprador paga frete"}`;
+}
+
+// Faltar "comprador paga frete" na lista quase sempre tem uma explicacao boa: o
+// ML OBRIGA frete gratis acima de um valor, e ai esse cenario nao existe como
+// anuncio - o motor nem chega a salvar. Sem dizer isso, a lista curta parece
+// erro nosso.
+export function scenarioNoteFor(scenarios: PersistedScenario[]): string | null {
+  const vendaveis = scenarios.filter((scenario) => scenario.suggestedPrice != null);
+  if (!vendaveis.length) return null;
+  if (vendaveis.some((scenario) => scenario.buyerShippingStatus === "paid_by_buyer")) return null;
+  return vendaveis.every((scenario) => scenario.mandatoryFreeShipping)
+    ? "Neste preço o Mercado Livre exige frete grátis, então \"comprador paga frete\" não existe para este produto — por isso só aparecem as opções com frete grátis."
+    : null;
 }
 
 // Cenario sem preco fechado nao vira opcao - oferecer na lista suspensa um
@@ -151,10 +168,13 @@ export function toSheetScenarios(scenarios: PersistedScenario[]): SheetScenario[
     });
 }
 
-// Agrupa os precos cotados por (taxa fixa, frete) - sao esses que o ML muda por
-// faixa; a comissao% e propriedade da categoria e so acompanha. O segmento que
-// contem o preco cotado recebe os valores da PROPRIA linha, pra planilha
-// continuar reproduzindo a tela centavo a centavo nesse preco.
+// Agrupa os precos cotados por (taxa fixa, frete, comissao%) - os TRES mudam por
+// faixa de preco no ML. A comissao entrou nessa lista depois de um caso real:
+// no Fellas, o Premium cobra 12,5% a partir de ~R$153 e 16,5% abaixo disso,
+// enquanto o frete fica igual nos dois lados. Tratar a comissao como constante
+// fazia o preco-alvo prometer R$146,39 num ponto onde a comissao ja e outra.
+// O segmento que contem o preco cotado recebe os valores da PROPRIA linha, pra
+// planilha continuar reproduzindo a tela centavo a centavo nesse preco.
 function toSegments(
   path: QuotePathPoint[],
   quotedPrice: number | null,
@@ -167,10 +187,16 @@ function toSegments(
     const last = segments[segments.length - 1];
     const fixedFee = point.fixedFeeAmount;
     const shipping = point.shippingCostAmount;
-    if (last && toCents(last.fixedFee) === toCents(fixedFee) && toCents(last.shipping) === toCents(shipping)) continue;
+    const commissionRate = (point.saleFeeAmount - fixedFee) / point.price;
+    // Comissao comparada com 4 casas (0,01%): o ML arredonda a taxa em centavos,
+    // entao 12,4967% e 12,5016% sao a MESMA faixa, nao duas.
+    if (last
+      && toCents(last.fixedFee) === toCents(fixedFee)
+      && toCents(last.shipping) === toCents(shipping)
+      && last.commissionRate.toFixed(4) === commissionRate.toFixed(4)) continue;
     segments.push({
       threshold: segments.length === 0 ? 0 : point.price,
-      commissionRate: (point.saleFeeAmount - fixedFee) / point.price,
+      commissionRate,
       fixedFee,
       shipping
     });
@@ -233,6 +259,7 @@ export function buildMlSheetRow(result: MlSheetInput): PricingSheetRow {
   return toRow({
     ...result,
     scenarios,
+    scenarioNote: scenarioNoteFor(result.scenarios ?? []),
     // Se o cenario que a rodada escolheu nao sobreviveu (o ML recusou), a lista
     // abre no primeiro disponivel em vez de mostrar uma opcao que nao existe.
     selectedScenario: scenarios.some((scenario) => scenario.label === escolhido)
@@ -445,6 +472,7 @@ export function addPricingSheet(workbook: ExcelJS.Workbook, name: string, rows: 
       // So o que e premissa/preco/mercado fica destravado - as colunas de formula
       // ficam trancadas pelo sheet.protect abaixo, e o Excel recusa a edicao.
       cell.protection = { locked: !EDITAVEL.includes(column.role) };
+      if (column.key === "selectedScenario" && row.scenarioNote) cell.note = row.scenarioNote;
       if (column.key === "selectedScenario" && row.scenarios.length > 1) {
         cell.dataValidation = {
           type: "list",

@@ -55,7 +55,18 @@ armazenamento: ~10 a 24 pontos, ~1,5 KB por cenário.
 ### 2. Do caminho para segmentos
 
 Ordena os pontos por preço, remove repetidos, e agrupa pontos **consecutivos com
-a mesma tripla** (frete, taxa fixa, comissão%). Cada grupo vira um segmento
+a mesma tripla** (frete, taxa fixa, comissão%) — a comissão comparada com 4 casas,
+porque o ML arredonda a taxa em centavos e 12,4967% e 12,5016% são a mesma faixa.
+
+> **Correção de 2026-08-26**: a primeira versão agrupava só por (taxa fixa,
+> frete), assumindo que a comissão% era propriedade da categoria. O HATBRAND do
+> Fellas provou o contrário: o Premium cobra **12,5% a partir de ~R$153,10 e
+> 16,5% abaixo disso**, com o frete igual (R$21,35) nos dois lados. Com a
+> comissão fora do agrupamento, o produto saía com uma faixa só e o preço-alvo
+> prometia R$146,39 — um preço onde a comissão já é 16,5%. Com ela dentro, o
+> alvo passa a dar R$153,10, o mesmo que o motor convergiu.
+
+Cada grupo vira um segmento
 `{ threshold, shipping, fixedFee, commissionRate }`, onde `threshold` é o menor
 preço cotado do grupo. O primeiro segmento tem `threshold = 0`.
 
