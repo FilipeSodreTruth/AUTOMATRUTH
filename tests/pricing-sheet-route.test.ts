@@ -1,3 +1,4 @@
+import ExcelJS from "exceljs";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("@/lib/session", () => ({ getSessionUser: vi.fn() }));
@@ -32,6 +33,15 @@ describe("GET /api/projects/[id]/pricing-sheet", () => {
 
   it("expoe somente campos aceitos pelo contrato de Route Handler", () => {
     expect(Object.keys(pricingSheetRoute).sort()).toEqual(["GET", "dynamic"]);
+  });
+
+  it("gera as tres abas aprovadas e 21 colunas no Mercado Livre", async () => {
+    const response = await GET(new Request("http://localhost"), { params: Promise.resolve({ id: "p1" }) });
+    const workbook = new ExcelJS.Workbook();
+    await workbook.xlsx.load(await response.arrayBuffer());
+
+    expect(workbook.worksheets.map((sheet) => sheet.name)).toEqual(["Mercado Livre", "Shopee", "TikTok Shop"]);
+    expect(workbook.getWorksheet("Mercado Livre")?.columnCount).toBe(21);
   });
 
   it("pagina o historico leve antes de carregar os cenarios dos escolhidos", async () => {

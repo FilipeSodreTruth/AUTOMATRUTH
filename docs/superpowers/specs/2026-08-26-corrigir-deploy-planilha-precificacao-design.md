@@ -23,7 +23,7 @@ Fazer a revisão atual da `main` compilar como imagem de produção e preservar 
 - Os testes da planilha e da rota devem passar.
 - A suíte completa deve passar.
 - `npm run build` deve terminar com código zero.
-- Após merge e deploy, a planilha baixada diretamente da produção deve ter as três abas e as 20 colunas esperadas na aba Mercado Livre, em vez das seis colunas antigas.
+- Após merge e deploy, a planilha baixada diretamente da produção deve ter as três abas e as 21 colunas esperadas na aba Mercado Livre, em vez das seis colunas antigas.
 
 ## Fora de escopo
 

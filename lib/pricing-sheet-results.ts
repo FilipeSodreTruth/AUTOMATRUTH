@@ -17,6 +17,9 @@ export async function latestResultsForMarketplace(
   }>();
   let cursor: string | undefined;
 
+  // Paginação leve: primeiro busca só os campos necessários para escolher o
+  // resultado mais recente por produto; os cenários são carregados apenas dos
+  // resultados que entram na planilha.
   for (;;) {
     const page = await prisma.pricingProductResult.findMany({
       where: { pricingRun: { projectId, marketplace } },

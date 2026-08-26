@@ -11,7 +11,7 @@
 ## Global Constraints
 
 - Não alterar fórmulas, aparência ou regras financeiras da planilha.
-- Preservar três abas e as 20 colunas da aba Mercado Livre.
+- Preservar três abas e as 21 colunas da aba Mercado Livre.
 - Preservar a paginação do histórico em blocos de 500.
 - Não tocar em códigos de barras nem na exclusão em lote de produtos.
 
@@ -200,7 +200,7 @@ Validar literalmente:
 
 ```text
 Abas: Mercado Livre, Shopee, TikTok Shop
-Mercado Livre: 20 colunas
+Mercado Livre: 21 colunas
 Colunas incluem: Categoria, Cenário, Comissão, Preço de venda, Margem desejada,
 Preço p/ margem desejada, Concorrente mín., médio e máx.
 ```
