@@ -14,6 +14,11 @@ export const PATCH_NOTES: PatchNote[] = [
   },
   {
     date: "2026-08-26",
+    title: "Planilha de precificação agora calcula sozinha",
+    description: "A planilha baixada em Precificação deixou de ser uma foto dos números e virou uma calculadora: cada aba (Mercado Livre, Shopee, TikTok Shop) traz a comissão da categoria, taxa fixa, frete e impostos separados, e basta mudar a coluna amarela \"Preço de venda\" para o total de taxas, o quanto você recebe, o lucro e a margem se recalcularem na hora. A margem fica verde quando bate a margem desejada, amarela quando fica abaixo e vermelha no prejuízo. Uma coluna diz por quanto você precisaria vender para bater a margem, e três colunas mostram o preço dos concorrentes: o preço fica âmbar quando passa do maior deles, e o preço-alvo fica vermelho quando nem a margem que você pediu cabe nesse mercado."
+  },
+  {
+    date: "2026-08-26",
     title: "Imagens extras por referência voltaram — de graça e sem obrigação",
     description: "As fotos 5 e 6, que copiam a composição de um anúncio de referência, voltaram para a aba Imagens e a tela Categorias voltou ao menu. Agora elas são geradas pelo robô do seu PC, sem custo por imagem, e são opcionais: nunca impedem a exportação do produto para o ERP. Enquanto o robô não pega, o slot aparece como \"Na fila, aguardando o robô\" em vez de \"Gerando...\"."
   },

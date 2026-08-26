@@ -308,6 +308,7 @@ describe("quoteMlPricingMatrix", () => {
 
   it("repassa a cotacao de frete fixada da combinacao certa pro calculo do cenario", async () => {
     const pinned = {
+      quotedPrice: 135,
       shippingCostAmount: 3.5,
       billableWeightG: 400,
       shippingDiscountRate: 0,

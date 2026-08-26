@@ -10,6 +10,7 @@ const {
   pricingRunCreate,
   pricingRunUpdate,
   pricingProductResultCreate,
+  pricingProductResultFindFirst,
   pricingListingScenarioFindMany,
   transaction
 } = vi.hoisted(() => ({
@@ -19,6 +20,7 @@ const {
   pricingRunCreate: vi.fn(),
   pricingRunUpdate: vi.fn(),
   pricingProductResultCreate: vi.fn(),
+  pricingProductResultFindFirst: vi.fn(),
   pricingListingScenarioFindMany: vi.fn(),
   transaction: vi.fn()
 }));
@@ -27,7 +29,7 @@ vi.mock("@/lib/prisma", () => ({
     project: { findUnique: projectFindUnique },
     productReview: { findMany: productReviewFindMany, update: productReviewUpdate },
     pricingRun: { create: pricingRunCreate, update: pricingRunUpdate },
-    pricingProductResult: { create: pricingProductResultCreate },
+    pricingProductResult: { create: pricingProductResultCreate, findFirst: pricingProductResultFindFirst },
     pricingListingScenario: { findMany: pricingListingScenarioFindMany },
     $transaction: transaction
   }
@@ -68,6 +70,8 @@ describe("POST /api/projects/[id]/generate-ml-prices com engine real", () => {
     pricingRunCreate.mockReset();
     pricingRunUpdate.mockReset();
     pricingProductResultCreate.mockReset();
+    pricingProductResultFindFirst.mockReset();
+    pricingProductResultFindFirst.mockResolvedValue(null);
     pricingListingScenarioFindMany.mockReset();
     pricingListingScenarioFindMany.mockResolvedValue([]);
     transaction.mockReset();

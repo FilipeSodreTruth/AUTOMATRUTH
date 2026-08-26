@@ -1,5 +1,72 @@
 # Handoff - Central de Curadoria e Precificacao Mercado Livre (AutomaTruth)
 
+## Sessao 2026-08-26 (planilha de precificacao viva + ciclo de preco no ML)
+
+Duas mudancas independentes, as duas na precificacao.
+
+### 1. A planilha `.xlsx` virou calculadora (`lib/pricing-sheet.ts`)
+
+Antes as 3 abas gravavam valores mortos (SKU/Nome/Custo/Preco/Recebe/Margem).
+Agora sao 15 colunas: as premissas da cotacao separadas (custo, comissao, taxa
+fixa, frete, imposto, extras, margem desejada), o preco de venda como UNICA
+celula editavel, e total de taxas / recebe / lucro / margem como FORMULA de
+verdade - mexer no preco recalcula no Excel e no Google Sheets.
+
+- **A comissao e derivada, nao lida de `marketplaceFeePercent`**:
+  `(taxa total do marketplace - taxa fixa) / preco cotado`. Isso garante por
+  construcao que, no preco cotado, `ROUND(J*D,2)+E` reproduz centavo a centavo a
+  taxa que a tela mostra - a regra "a planilha espelha a tela, nunca recalcula
+  por conta propria" continua valendo. A identidade se mantem mesmo se a
+  premissa sobre o que esta dentro de qual campo estiver errada, porque
+  `(total - fixa) + fixa = total`.
+- Cada celula de formula grava `{ formula, result }`: sem o `result`,
+  visualizador que nao recalcula ao abrir mostra celula em branco.
+- Percentuais sao gravados como fracao com `numFmt "0.00%"` (0,16 e nao 16).
+- Semaforo por formatacao condicional na margem (vermelho `$M<0`, amarelo
+  abaixo da margem desejada, verde no resto) + borda vermelha na celula de
+  PRECO nas linhas de prejuizo - e a resposta visual pra "onde eu mexo".
+- **Mudanca de significado assumida**: "Recebe" no ML era `preco - comissao -
+  frete`; agora as 3 abas usam `preco - todas as taxas - frete`. Lucro e margem
+  continuam identicos ao que a tela mostra nas 3 plataformas.
+- Rota, auth e os 3 botoes de download nao mudaram.
+
+Spec com o estado atual e os candidatos da proxima leva:
+`docs/superpowers/specs/2026-08-26-planilha-precificacao-viva-design.md`.
+
+### 2. Ciclo de preco deixou de matar o produto (`lib/ml-pricing-scenarios.ts`)
+
+Incidente real: projeto Fellas, rodada de 2026-08-26 11:15, 5 de 14 produtos
+sem preco com "ciclo de preco detectado (R$ 147.76 se repete)". Todos bones,
+custo R$76, margem desejada 15%, imposto 6%, tipo de anuncio Premium.
+
+Causa: o frete que o vendedor paga tem degrau em R$150 (R$24,96 abaixo, R$21,35
+a partir dali, esse ultimo confirmado na cotacao salva). Supondo o frete caro, a
+conta pede R$150,46 - acima do degrau, contradicao. Supondo o barato, pede
+R$147,76 - abaixo, contradicao. Nao existe preco com margem EXATA de 15%, e o
+motor desistia.
+
+Fix: a margem desejada e **piso**, nao igualdade. Num ciclo, para o maior preco
+`p` a conta pede um valor `<= p`, e isso e exatamente "as taxas cotadas em `p`
+ja cabem na margem". Entao a deteccao de ciclo passou a retomar pelo maior preco
+do ciclo (`highestPriceInCycle`) e cair na fase de subida por centavo que ja
+existia, em vez de abortar. Custo: 1 cotacao extra por produto que cicla. Vale
+igual pro alvo de valor liquido. Nos bones do Fellas o resultado passa a ser
+R$150,46 com margem 16,8%.
+
+Teto conhecido, comentado no codigo: devolve o maior preco do ciclo, nao o menor
+preco valido (que fica no proprio degrau, R$150,00 aqui) - achar esse minimo
+exigiria busca binaria e ~8 cotacoes a mais por produto.
+
+`scripts/diag-ciclo-preco.ts` (somente leitura, convencao dos `diag-*`) foi o
+que levantou o caso e serve pra reconferir depois da proxima rodada.
+
+### Verificacao
+
+`npx tsc --noEmit` limpo. 12 arquivos de teste do motor/rotas de precificacao +
+a planilha: 235 testes passando. `tests/ml-pricing-scenarios.test.ts` (24
+testes) ganhou a regressao com os numeros reais do Fellas (degrau em R$150,
+espera R$150,46) e teve os dois testes que congelavam o comportamento antigo
+reescritos. NAO foi rodada uma precificacao de verdade contra producao.
 ## Sessao 2026-08-26 (fotos 5/6 por produto: link livre, sem "do anuncio")
 
 Pedido do Filipe: o envio das fotos de referencia 5/6 POR PRODUTO precisa ter opcao
@@ -146,7 +213,6 @@ Nenhuma imagem 5/6 foi gerada de ponta a ponta ainda: precisa do robo rodando co
 olhar no primeiro teste e se o `styleBrief` esta descrevendo composicao util (o
 gerador so tem esse texto - brief vago = card generico), nao vazamento de marca, que
 a camada de texto ja impede.
-
 ## Sessao 2026-08-25 (planilha da varredura)
 
 Continuacao da sessao anterior (veredito compartilhado). Duas mudancas no motor
