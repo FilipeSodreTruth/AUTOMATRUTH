@@ -468,8 +468,11 @@ describe("motor financeiro com cotacao oficial", () => {
     } as never);
 
     // R$200 -> R$120 -> R$220 -> repete R$120: 3 chamadas ate detectar o ciclo,
-    // + 1 pra confirmar o alvo no maior preco dele. Sem varrer centavo a centavo.
-    expect(quoteOfficialMlScenario).toHaveBeenCalledTimes(4);
+    // + 1 pra confirmar o alvo no maior preco dele. As outras 4 sao a confirmacao
+    // das fronteiras: o degrau de frete em R$200 e um segundo, artificial deste
+    // fixture (comissao fixa de R$20 em qualquer preco faz a taxa % variar
+    // sozinha - no ML de verdade ela e proporcional). Sem varrer centavo a centavo.
+    expect(quoteOfficialMlScenario).toHaveBeenCalledTimes(8);
     expect(scenario).toMatchObject({
       quoteConfidence: "official",
       suggestedPrice: 220,
@@ -504,6 +507,50 @@ describe("motor financeiro com cotacao oficial", () => {
     // Cotou os dois lados do degrau de R$150 - e disso que a planilha precisa.
     const fretes = new Set(metadata.path.map((point: { shippingCostAmount: number }) => point.shippingCostAmount));
     expect(fretes).toEqual(new Set([21.35, 24.96]));
+  });
+
+  it("confirma a fronteira do degrau cotando o preco redondo da janela", async () => {
+    // Caso real (BMC, Bermuda, MLB188064, Classico): a convergencia cotou
+    // R$158,52 a 12% e R$148,76 a 14%, deixando quase R$10 de incerteza. A
+    // fronteira de verdade e R$150 - conferido ao vivo na API do ML. Sem
+    // confirmar, a planilha divergia da tela em qualquer preco no meio da janela.
+    const precos: number[] = [];
+    quoteOfficialMlScenario.mockImplementation(async (input: { price: number }) => {
+      precos.push(input.price);
+      const taxa = input.price >= 150 ? 0.12 : 0.14;
+      return quote({
+        saleFeeAmount: Number((input.price * taxa).toFixed(2)),
+        shippingCostAmount: input.price >= 150 ? 21.35 : 19.05
+      });
+    });
+
+    const scenario = await calculateMlPricingScenario({
+      ...base({ cost: 76.69, taxPercent: 0, extraPercent: 0, extraFixedFee: 0 }),
+      initialPrice: 189,
+      desiredMarginPercent: 20
+    } as never);
+
+    const path = JSON.parse(scenario.quoteMetadata).path as { price: number }[];
+    // Cotou os dois lados exatos da fronteira, e nao so os pontos por onde a
+    // convergencia passou.
+    expect(precos).toContain(150);
+    expect(precos).toContain(149.99);
+    expect(path.map((point) => point.price)).toEqual(expect.arrayContaining([150, 149.99]));
+  });
+
+  it("nao gasta cotacao com produto que nao tem degrau nenhum", async () => {
+    quoteOfficialMlScenario.mockImplementation(async (input: { price: number }) =>
+      quote({ saleFeeAmount: Number((input.price * 0.12).toFixed(2)), shippingCostAmount: 21.35 })
+    );
+    const antes = quoteOfficialMlScenario.mock.calls.length;
+    await calculateMlPricingScenario({
+      ...base({ cost: 76.69, taxPercent: 0, extraPercent: 0, extraFixedFee: 0 }),
+      initialPrice: 189,
+      desiredMarginPercent: 20
+    } as never);
+    const precos = quoteOfficialMlScenario.mock.calls.slice(antes).map((c: any[]) => c[0].price);
+    expect(precos).not.toContain(150);
+    expect(precos).not.toContain(149.99);
   });
 
   it("resolve o ciclo do degrau de R$150 do ML (regressao Fellas, bones Premium)", async () => {

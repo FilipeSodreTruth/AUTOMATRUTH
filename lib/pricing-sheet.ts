@@ -188,12 +188,12 @@ function toSegments(
     const fixedFee = point.fixedFeeAmount;
     const shipping = point.shippingCostAmount;
     const commissionRate = (point.saleFeeAmount - fixedFee) / point.price;
-    // Comissao comparada com 4 casas (0,01%): o ML arredonda a taxa em centavos,
-    // entao 12,4967% e 12,5016% sao a MESMA faixa, nao duas.
+    // Meio ponto percentual de tolerancia: as faixas do ML mudam em pontos
+    // (12% -> 14%), e o resto e ruido de arredondar a taxa em centavos.
     if (last
       && toCents(last.fixedFee) === toCents(fixedFee)
       && toCents(last.shipping) === toCents(shipping)
-      && last.commissionRate.toFixed(4) === commissionRate.toFixed(4)) continue;
+      && Math.abs(last.commissionRate - commissionRate) < 0.005) continue;
     segments.push({
       threshold: segments.length === 0 ? 0 : point.price,
       commissionRate,

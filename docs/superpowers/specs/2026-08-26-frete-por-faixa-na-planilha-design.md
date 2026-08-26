@@ -72,11 +72,24 @@ preço cotado do grupo. O primeiro segmento tem `threshold = 0`.
 
 No Fellas isso dá **dois** segmentos: `{0, 24.96}` e `{150.46, 21.35}`.
 
-**Aproximação assumida e documentada**: o degrau real está em algum ponto entre o
-maior preço do segmento de baixo e o menor preço do segmento de cima — usamos o
-menor preço do segmento de cima. A janela de incerteza é a distância entre os
-dois pontos cotados (R$ 2,69 no caso do Fellas), contra o erro de hoje, que
-apontou um preço que o próprio motor provou ser impossível.
+**A fronteira é confirmada, não estimada** (mudou em 2026-08-26). Quando o
+caminho mostra um degrau, o motor cota **o preço redondo dentro da janela e o
+centavo anterior** — dois pontos que provam onde o ML troca de faixa — e junta os
+dois ao caminho. O resto do sistema não muda: a planilha continua derivando as
+faixas do caminho, só que agora com a fronteira exata.
+
+> **Por que deixou de ser estimativa.** A primeira versão usava o menor preço do
+> segmento de cima como fronteira. Na BMC (Bermuda, MLB188064, Clássico) a
+> convergência cotou R$ 158,52 a 12% e R$ 148,76 a 14%: quase R$ 10 de janela. A
+> fronteira real é **R$ 150,00** — confirmado ao vivo na API: R$ 149,99 dá 14% e
+> frete R$ 19,05; R$ 150,00 dá 12% e frete R$ 21,35. Com o extremo conservador, a
+> planilha mostrava 14% a R$ 150,84 enquanto a tela mostrava 12%, e a tela é a
+> referência. As faixas do ML são valores redondos (R$ 79, R$ 150), então o
+> candidato é o número mais redondo da janela; se a cotação não confirmar, a
+> janela fica como estava.
+>
+> Custo: **2 cotações a mais, só nos produtos que têm degrau** (teto de 3
+> fronteiras por cenário). Produto sem degrau não gasta nada.
 
 ### 3. Planilha: colunas que reagem ao degrau
 
