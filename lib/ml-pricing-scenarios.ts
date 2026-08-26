@@ -243,8 +243,7 @@ async function convergeMlPricingScenario(
 // motor faz uma busca binaria em centavos dentro da janela ate comprovar dois
 // precos adjacentes em faixas diferentes. Assim a fronteira deixa de ser
 // estimativa e passa a ser a resposta do proprio ML.
-const MAX_FRONTEIRAS_REFINADAS = 3;
-const MAX_COTACOES_POR_FRONTEIRA = 16;
+const MAX_COTACOES_DE_REFINAMENTO = 12;
 
 async function refineStepBoundaries(
   input: MlConvergenceInput,
@@ -252,17 +251,21 @@ async function refineStepBoundaries(
 ): Promise<QuotePathPoint[]> {
   const ordered = [...path].sort((a, b) => a.price - b.price);
   const refinado = [...path];
-  let fronteirasRefinadas = 0;
-  for (let i = 1; i < ordered.length && fronteirasRefinadas < MAX_FRONTEIRAS_REFINADAS; i++) {
-    if (mesmaFaixa(ordered[i - 1], ordered[i])) continue;
-    let inferior = ordered[i - 1];
-    let superior = ordered[i];
-    let cotacoes = 0;
+  const known = new Map(path.map((point) => [toCents(point.price), point]));
+  const queue: Array<{ inferior: QuotePathPoint; superior: QuotePathPoint; tentarRedondo: boolean }> = [];
+  for (let i = 1; i < ordered.length; i++) {
+    if (!mesmaFaixa(ordered[i - 1], ordered[i])) {
+      queue.push({ inferior: ordered[i - 1], superior: ordered[i], tentarRedondo: true });
+    }
+  }
+  let budget = MAX_COTACOES_DE_REFINAMENTO;
 
-    while (toCents(superior.price) - toCents(inferior.price) > 1
-      && cotacoes < MAX_COTACOES_POR_FRONTEIRA) {
-      const centavos = Math.floor((toCents(inferior.price) + toCents(superior.price)) / 2);
-      const preco = roundMoney(centavos / 100);
+  const quotePoint = async (priceCents: number) => {
+    const cached = known.get(priceCents);
+    if (cached) return cached;
+    if (budget <= 0) return null;
+    budget--;
+    const preco = roundMoney(priceCents / 100);
       const quote = await quoteOfficialMlScenario({
         categoryId: input.categoryId,
         listingTypeId: input.listingTypeId,
@@ -272,27 +275,45 @@ async function refineStepBoundaries(
         sellerReputation: input.sellerReputation,
         pinnedShipping: pinnedShippingAtPrice(input.pinnedShipping, preco)
       });
-      cotacoes++;
-      if (quote.saleFeeAmount === null || quote.shippingCostAmount === null) break;
-      const ponto = {
+    if (quote.saleFeeAmount === null || quote.shippingCostAmount === null) return null;
+    const ponto = {
         price: preco,
         saleFeeAmount: quote.saleFeeAmount,
         fixedFeeAmount: quote.fixedFeeAmount ?? 0,
         shippingCostAmount: quote.shippingCostAmount
-      };
-      refinado.push(ponto);
+    };
+    known.set(priceCents, ponto);
+    refinado.push(ponto);
+    return ponto;
+  };
 
-      if (mesmaFaixa(inferior, ponto)) {
-        inferior = ponto;
-      } else if (mesmaFaixa(ponto, superior)) {
-        superior = ponto;
-      } else {
-        // Apareceu uma terceira faixa dentro da janela. Os novos pontos ficam
-        // preservados, e outra passagem poderá refinar cada fronteira separada.
-        break;
+  while (queue.length && budget > 0) {
+    const { inferior, superior, tentarRedondo } = queue.shift()!;
+    const inferiorCents = toCents(inferior.price);
+    const superiorCents = toCents(superior.price);
+    if (superiorCents - inferiorCents <= 1 || mesmaFaixa(inferior, superior)) continue;
+
+    const redondo = tentarRedondo ? precoRedondoEntre(inferior.price, superior.price) : null;
+    const probeCents = redondo == null
+      ? [Math.floor((inferiorCents + superiorCents) / 2)]
+      : [toCents(redondo) - 1, toCents(redondo)];
+    const probes = (await Promise.all(
+      probeCents
+        .filter((cents) => cents > inferiorCents && cents < superiorCents)
+        .map(quotePoint)
+    )).filter((point): point is QuotePathPoint => point !== null);
+    const points = [inferior, ...probes, superior]
+      .sort((a, b) => a.price - b.price)
+      .filter((point, index, all) => index === 0 || toCents(point.price) !== toCents(all[index - 1].price));
+
+    // Se apareceu uma terceira faixa, os dois intervalos diferentes entram na
+    // mesma fila. O orçamento e global para o cenário inteiro.
+    for (let i = 1; i < points.length; i++) {
+      if (!mesmaFaixa(points[i - 1], points[i])
+        && toCents(points[i].price) - toCents(points[i - 1].price) > 1) {
+        queue.push({ inferior: points[i - 1], superior: points[i], tentarRedondo: false });
       }
     }
-    if (toCents(superior.price) - toCents(inferior.price) === 1) fronteirasRefinadas++;
   }
   return refinado;
 }
@@ -307,6 +328,14 @@ function mesmaFaixa(a: QuotePathPoint, b: QuotePathPoint) {
   return toCents(a.fixedFeeAmount) === toCents(b.fixedFeeAmount)
     && toCents(a.shippingCostAmount) === toCents(b.shippingCostAmount)
     && Math.abs(taxa(a) - taxa(b)) < TOLERANCIA_DE_FAIXA;
+}
+
+function precoRedondoEntre(menor: number, maior: number) {
+  for (const passo of [50, 25, 10, 5, 1]) {
+    const candidato = Math.floor(menor / passo) * passo + passo;
+    if (candidato > menor && candidato < maior) return candidato;
+  }
+  return null;
 }
 
 export type QuotePathPoint = {

@@ -7,6 +7,56 @@ import { prisma } from "@/lib/prisma";
 import { getSessionUser } from "@/lib/session";
 
 export const dynamic = "force-dynamic";
+const HISTORY_PAGE_SIZE = 500;
+
+export async function latestResultsForMarketplace(projectId: string, marketplace: string) {
+  const selected = new Map<string, {
+    id: string;
+    productReviewId: string | null;
+    sku: string | null;
+    productName: string;
+    suggestedPrice: number | null;
+    createdAt: Date;
+  }>();
+  let cursor: string | undefined;
+
+  // Percorre o historico em paginas leves, sem cenarios. Em memoria fica apenas
+  // um id por produto; os cenarios completos sao carregados depois, somente para
+  // os resultados efetivamente escolhidos.
+  for (;;) {
+    const page = await prisma.pricingProductResult.findMany({
+      where: { pricingRun: { projectId, marketplace } },
+      orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+      take: HISTORY_PAGE_SIZE,
+      ...(cursor ? { cursor: { id: cursor }, skip: 1 } : {}),
+      select: {
+        id: true,
+        productReviewId: true,
+        sku: true,
+        productName: true,
+        suggestedPrice: true,
+        createdAt: true
+      }
+    });
+    if (!page.length) break;
+    for (const result of page) {
+      const key = result.productReviewId || result.sku || result.productName;
+      const current = selected.get(key);
+      if (!current || (current.suggestedPrice == null && result.suggestedPrice != null)) {
+        selected.set(key, result);
+      }
+    }
+    if (page.length < HISTORY_PAGE_SIZE) break;
+    cursor = page[page.length - 1].id;
+  }
+
+  const ids = [...selected.values()].map((result) => result.id);
+  if (!ids.length) return [];
+  return latestResultPerProduct(await prisma.pricingProductResult.findMany({
+    where: { id: { in: ids } },
+    include: { scenarios: true }
+  }));
+}
 
 // Planilha unica com 3 abas (ML/Shopee/TikTok) com TODOS os produtos ja
 // precificados do projeto naquele marketplace - o resultado mais recente de cada
@@ -24,16 +74,7 @@ export async function GET(_request: Request, context: { params: Promise<{ id: st
 
   const [ml, shopee, tiktok] = await Promise.all(
     (["mercado_livre", "shopee", "tiktok"] as const).map(async (marketplace) =>
-      latestResultPerProduct(
-        await prisma.pricingProductResult.findMany({
-          where: { pricingRun: { projectId: id, marketplace } },
-          orderBy: { createdAt: "desc" },
-          // Os 4 cenarios (Classico/Premium x frete gratis/pago) ja foram
-          // cotados e salvos na geracao - e o que alimenta a lista suspensa da
-          // coluna Cenario, sem nenhuma chamada nova ao ML.
-          include: { scenarios: true }
-        })
-      )
+      latestResultsForMarketplace(id, marketplace)
     )
   );
 

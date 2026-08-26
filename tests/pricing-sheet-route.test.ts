@@ -15,25 +15,66 @@ vi.mock("@/lib/prisma", () => ({
   }
 }));
 
-import { GET } from "@/app/api/projects/[id]/pricing-sheet/route";
+import { GET, latestResultsForMarketplace } from "@/app/api/projects/[id]/pricing-sheet/route";
 import { ensureProjectAccess } from "@/lib/project-context";
 import { getSessionUser } from "@/lib/session";
 
 describe("GET /api/projects/[id]/pricing-sheet", () => {
   beforeEach(() => {
+    pricingProductResultFindMany.mockReset();
     vi.mocked(getSessionUser).mockResolvedValue({ id: "u1", role: "operador" } as never);
     vi.mocked(ensureProjectAccess).mockResolvedValue(true);
     projectFindUnique.mockResolvedValue({ id: "p1", name: "Projeto" });
     pricingProductResultFindMany.mockResolvedValue([]);
   });
 
-  it("nao corta o historico antes de deduplicar todos os produtos", async () => {
+  it("pagina o historico leve antes de carregar os cenarios dos escolhidos", async () => {
     const response = await GET(new Request("http://localhost"), { params: Promise.resolve({ id: "p1" }) });
 
     expect(response.status).toBe(200);
     expect(pricingProductResultFindMany).toHaveBeenCalledTimes(3);
     for (const [query] of pricingProductResultFindMany.mock.calls) {
-      expect(query).not.toHaveProperty("take");
+      expect(query).toMatchObject({
+        take: 500,
+        select: { id: true, productReviewId: true, sku: true, productName: true, suggestedPrice: true, createdAt: true }
+      });
+      expect(query).not.toHaveProperty("include");
     }
+  });
+
+  it("continua nas paginas antigas para recuperar o ultimo preco valido", async () => {
+    const at = new Date("2026-08-26T12:00:00Z");
+    const failures = Array.from({ length: 500 }, (_, index) => ({
+      id: `falha-${index}`,
+      productReviewId: "produto-1",
+      sku: "SKU-1",
+      productName: "Produto 1",
+      suggestedPrice: null,
+      createdAt: at
+    }));
+    const success = { ...failures[0], id: "sucesso-antigo", suggestedPrice: 123 };
+    const neverSucceeded = {
+      id: "produto-2-falha",
+      productReviewId: "produto-2",
+      sku: "SKU-2",
+      productName: "Produto 2",
+      suggestedPrice: null,
+      createdAt: at
+    };
+    pricingProductResultFindMany
+      .mockResolvedValueOnce(failures)
+      .mockResolvedValueOnce([success, neverSucceeded])
+      .mockResolvedValueOnce([success, neverSucceeded]);
+
+    const results = await latestResultsForMarketplace("p1", "mercado_livre");
+
+    expect(pricingProductResultFindMany.mock.calls[1][0]).toMatchObject({
+      cursor: { id: "falha-499" }, skip: 1, take: 500
+    });
+    expect(pricingProductResultFindMany.mock.calls[2][0]).toEqual({
+      where: { id: { in: ["sucesso-antigo", "produto-2-falha"] } },
+      include: { scenarios: true }
+    });
+    expect(results.map((result: { id: string }) => result.id)).toEqual(["sucesso-antigo", "produto-2-falha"]);
   });
 });

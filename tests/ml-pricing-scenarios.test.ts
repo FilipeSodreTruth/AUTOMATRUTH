@@ -470,7 +470,7 @@ describe("motor financeiro com cotacao oficial", () => {
     // R$200 -> R$120 -> R$220 -> repete R$120: o ciclo ainda termina no maior
     // preco. O refinamento adicional comprova a fronteira em centavos, sem fazer
     // uma varredura linear de toda a janela de R$100.
-    expect(quoteOfficialMlScenario.mock.calls.length).toBeLessThan(30);
+    expect(quoteOfficialMlScenario.mock.calls.length).toBeLessThanOrEqual(16);
     expect(scenario).toMatchObject({
       quoteConfidence: "official",
       suggestedPrice: 220,
@@ -553,6 +553,23 @@ describe("motor financeiro com cotacao oficial", () => {
 
     const prices = (JSON.parse(scenario.quoteMetadata).path as Array<{ price: number }>).map((point) => point.price);
     expect(prices).toEqual(expect.arrayContaining([151, 150.99]));
+  });
+
+  it("divide a janela quando encontra uma terceira faixa durante o refinamento", async () => {
+    quoteOfficialMlScenario.mockImplementation(async (input: { price: number }) => {
+      const taxa = input.price >= 175 ? 0.1 : input.price >= 150 ? 0.12 : 0.14;
+      const shippingCostAmount = input.price >= 175 ? 25 : input.price >= 150 ? 21 : 19;
+      return quote({ saleFeeAmount: Number((input.price * taxa).toFixed(2)), shippingCostAmount });
+    });
+
+    const scenario = await calculateMlPricingScenario({
+      ...base({ cost: 76.69, taxPercent: 0, extraPercent: 0, extraFixedFee: 0 }),
+      initialPrice: 189,
+      desiredMarginPercent: 20
+    } as never);
+
+    const prices = (JSON.parse(scenario.quoteMetadata).path as Array<{ price: number }>).map((point) => point.price);
+    expect(prices).toEqual(expect.arrayContaining([149.99, 150, 174.99, 175]));
   });
 
   it("so reutiliza frete fixado no mesmo preco em que ele foi cotado", async () => {
