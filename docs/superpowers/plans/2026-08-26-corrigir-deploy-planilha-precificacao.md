@@ -113,7 +113,7 @@ O novo módulo importa `prisma` e `latestResultPerProduct`. A rota importa o hel
 
 Run: `npm test -- --run tests/pricing-sheet-route.test.ts tests/pricing-sheet.test.ts`
 
-Expected: 37 testes passando e nenhum export inesperado.
+Expected: 38 testes passando e nenhum export inesperado.
 
 - [ ] **Step 5: Commit**
 
