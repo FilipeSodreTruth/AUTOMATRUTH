@@ -443,10 +443,11 @@ describe("motor financeiro com cotacao oficial", () => {
     });
   });
 
-  it("detecta ciclo de preco (degrau de frete) e para sem expor uma margem falsa", async () => {
-    // shippingCostAmount tem um degrau exatamente em R$200: isso faz o
-    // preco alternar pra sempre entre R$120 e R$220, sem nunca convergir -
-    // um ciclo genuino, nao so uma convergencia lenta.
+  it("resolve ciclo de preco (degrau de frete) pelo maior preco do ciclo", async () => {
+    // shippingCostAmount tem um degrau exatamente em R$200: isso faz o preco
+    // alternar pra sempre entre R$120 e R$220, sem nunca fechar a margem EXATA.
+    // Como a margem desejada e piso, o maior preco do ciclo (R$220) atende - e
+    // e ele que sai, em vez de o produto ficar sem preco.
     quoteOfficialMlScenario.mockImplementation(
       async (input: { price: number }) =>
         quote({
@@ -466,19 +467,51 @@ describe("motor financeiro com cotacao oficial", () => {
       desiredMarginPercent: 0
     } as never);
 
-    // Detecta o ciclo na 3a chamada (R$200->R$120->R$220->repete R$120) -
-    // bem antes do teto de iteracoes, sem desperdicar chamadas.
-    expect(quoteOfficialMlScenario).toHaveBeenCalledTimes(3);
+    // R$200 -> R$120 -> R$220 -> repete R$120: 3 chamadas ate detectar o ciclo,
+    // + 1 pra confirmar o alvo no maior preco dele. Sem varrer centavo a centavo.
+    expect(quoteOfficialMlScenario).toHaveBeenCalledTimes(4);
     expect(scenario).toMatchObject({
-      quoteConfidence: "unavailable",
-      suggestedPrice: null,
-      taxAmount: null,
-      extraFeeAmount: null,
-      netReceivable: null,
-      netProfit: null,
-      netMarginPercent: null
+      quoteConfidence: "official",
+      suggestedPrice: 220,
+      netProfit: 100
     });
-    expect(scenario.missingContext).toContain("ciclo de preco");
+    expect(scenario.missingContext).toBeNull();
+  });
+
+  it("resolve o ciclo do degrau de R$150 do ML (regressao Fellas, bones Premium)", async () => {
+    // Caso real de producao (projeto Fellas, 5 bones, rodada de 2026-08-26):
+    // custo R$76, margem desejada 15%, imposto 6%, Premium. O frete que o
+    // vendedor paga cai de R$24,96 pra R$21,35 a partir de R$150, e por isso o
+    // preco alternava pra sempre entre R$147,76 e R$150,46 - os 5 produtos
+    // ficavam sem preco. R$150,46 fecha 16,8%, acima do piso de 15%.
+    quoteOfficialMlScenario.mockImplementation(
+      async (input: { price: number }) =>
+        quote({
+          listingTypeId: "gold_pro",
+          buyerFreeShipping: true,
+          mandatoryFreeShipping: true,
+          percentageFee: 12.5,
+          saleFeeAmount: Number((input.price * 0.125).toFixed(2)),
+          shippingCostAmount: input.price >= 150 ? 21.35 : 24.96
+        })
+    );
+
+    const scenario = await calculateMlPricingScenario({
+      ...base({
+        listingTypeId: "gold_pro",
+        cost: 76,
+        taxPercent: 6,
+        extraPercent: 0,
+        extraFixedFee: 0,
+        buyerFreeShipping: true
+      }),
+      initialPrice: 169,
+      desiredMarginPercent: 15
+    } as never);
+
+    expect(scenario.quoteConfidence).toBe("official");
+    expect(scenario.suggestedPrice).toBe(150.46);
+    expect(scenario.netMarginPercent).toBeGreaterThanOrEqual(15);
   });
 
   it("aguenta convergencia lenta que precisa de mais de 10 chamadas (regressao Premium/ML)", async () => {
@@ -632,7 +665,7 @@ describe("motor financeiro com cotacao oficial", () => {
     expect(trueTakeHomeCents).toBeGreaterThanOrEqual(13_400);
   });
 
-  it("detecta ciclo de preco e para sem expor um recebivel falso", async () => {
+  it("resolve ciclo de preco pelo maior preco do ciclo tambem no alvo de recebivel", async () => {
     // Mesmo degrau de frete em R$200 usado no teste equivalente de margem -
     // faz o preco alternar pra sempre entre R$120 e R$220.
     quoteOfficialMlScenario.mockImplementation(
@@ -657,12 +690,16 @@ describe("motor financeiro com cotacao oficial", () => {
       desiredNetReceivable: 100
     } as never);
 
+    // Mesma regra da margem: no maior preco do ciclo o recebivel ja cobre o
+    // alvo, entao sai preco em vez de erro. O quanto ele passa do alvo e
+    // limitado pela largura do degrau - aqui o degrau e um R$100 artificial,
+    // no ML real os dois lados do ciclo ficam a poucos reais um do outro.
     expect(scenario).toMatchObject({
-      quoteConfidence: "unavailable",
-      suggestedPrice: null,
-      netReceivable: null
+      quoteConfidence: "official",
+      suggestedPrice: 220,
+      netReceivable: 200
     });
-    expect(scenario.missingContext).toContain("ciclo de preco");
+    expect(scenario.missingContext).toBeNull();
   });
 
   it("nao cota nem resolve recebivel para uma categoria em branco", async () => {

@@ -89,7 +89,8 @@ export async function evaluateMlPriceScenarios(
 // generoso evita cortar essas convergencias lentas por um triz; a deteccao
 // de ciclo abaixo continua sendo a garantia real contra looping infinito
 // (taxas com degrau podem fazer o preco alternar entre dois valores pra
-// sempre, sem nunca convergir por mais iteracoes que se dê).
+// sempre, sem nunca convergir por mais iteracoes que se dê) - hoje ela nao
+// aborta, resolve o ciclo pelo maior preco dele (ver comentario la).
 const MAX_CONVERGENCE_ITERATIONS = 24;
 
 export async function calculateMlPricingScenario(
@@ -105,10 +106,7 @@ export async function calculateMlPricingScenario(
       evaluated.taxAmount! +
       evaluated.extraFeeAmount! +
       price * input.desiredMarginPercent / 100,
-    (evaluated) => meetsDesiredMargin(evaluated, input.desiredMarginPercent),
-    (repeatedPrice) =>
-      `ciclo de preco detectado (R$ ${repeatedPrice.toFixed(2)} se repete) - ` +
-      "a margem desejada nao converge para este produto"
+    (evaluated) => meetsDesiredMargin(evaluated, input.desiredMarginPercent)
   );
 }
 
@@ -129,10 +127,7 @@ export async function calculateMlPricingScenarioForReceivable(
       quote.shippingCostAmount! +
       evaluated.taxAmount! +
       evaluated.extraFeeAmount!,
-    (evaluated) => meetsDesiredReceivable(evaluated, input.desiredNetReceivable),
-    (repeatedPrice) =>
-      `ciclo de preco detectado (R$ ${repeatedPrice.toFixed(2)} se repete) - ` +
-      "o valor liquido desejado nao converge para este produto"
+    (evaluated) => meetsDesiredReceivable(evaluated, input.desiredNetReceivable)
   );
 }
 
@@ -144,8 +139,7 @@ async function convergeMlPricingScenario(
     quote: OfficialMlScenarioQuote,
     evaluated: CalculatedMlPricingScenario
   ) => number,
-  meetsTarget: (evaluated: CalculatedMlPricingScenario) => boolean,
-  cycleDiagnostic: (repeatedPrice: number) => string
+  meetsTarget: (evaluated: CalculatedMlPricingScenario) => boolean
 ): Promise<CalculatedMlPricingScenario> {
   let price = roundMoney(Math.max(initialPrice, 0.01));
 
@@ -200,8 +194,21 @@ async function convergeMlPricingScenario(
     }
 
     const nextPriceCents = toCents(nextPrice);
-    if (seenPriceCents.has(nextPriceCents)) {
-      return unavailableFromQuote(latest, cycleDiagnostic(nextPrice));
+    const cycleStart = seenPriceCents.get(nextPriceCents);
+    if (cycleStart != null) {
+      // Ciclo NAO significa "sem resposta". Um degrau de frete/comissao (o do ML
+      // em R$150, por exemplo) faz o preco alternar sem nunca fechar a margem
+      // EXATA - mas a margem desejada e piso, nao igualdade. No MAIOR preco do
+      // ciclo a conta pede um valor menor ou igual a ele proprio, e isso e
+      // exatamente "as taxas cotadas nesse preco ja cabem na margem": ele atende
+      // o alvo. Entao retoma dali pela mesma fase de subida por centavo usada
+      // quando o ponto fixo e alcancado sem bater o alvo.
+      // Teto conhecido: devolve o maior preco do ciclo, nao o menor preco valido
+      // (que fica no proprio degrau, alguns centavos abaixo) - achar esse minimo
+      // exigiria uma busca binaria e ~8 cotacoes a mais por produto.
+      price = highestPriceInCycle(seenPriceCents, cycleStart, price);
+      checkingRoundedFloor = true;
+      continue;
     }
     seenPriceCents.set(toCents(price), iteration);
     price = Math.max(nextPrice, 0.01);
@@ -211,6 +218,21 @@ async function convergeMlPricingScenario(
     latest!,
     `não houve convergência após ${MAX_CONVERGENCE_ITERATIONS} iterações`
   );
+}
+
+// Maior preco entre os que fazem parte do ciclo (os visitados a partir da
+// primeira ocorrencia do preco repetido) - os anteriores sao so a aproximacao
+// ate cair nele, e usar o maior deles devolveria um preco alto demais.
+function highestPriceInCycle(
+  seenPriceCents: Map<number, number>,
+  cycleStart: number,
+  currentPrice: number
+) {
+  let highestCents = toCents(currentPrice);
+  for (const [priceCents, iteration] of seenPriceCents) {
+    if (iteration >= cycleStart && priceCents > highestCents) highestCents = priceCents;
+  }
+  return roundMoney(highestCents / 100);
 }
 
 const MANDATORY_FREE_SHIPPING_DIAGNOSTIC =
