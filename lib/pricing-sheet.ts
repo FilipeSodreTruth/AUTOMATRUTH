@@ -10,8 +10,11 @@ import type { TikTokPricingTableResult } from "@/components/TikTokPricingTable";
 //   comissao% = (taxa total do marketplace - taxa fixa) / preco
 // Assim, no preco original, a soma das taxas da exatamente o mesmo numero que a
 // tela mostra (nunca recalcula por conta propria); fora dele, o cliente ve o efeito.
-// Frete e taxa fixa ficam como estao na cotacao - o ML muda faixa de frete/taxa
-// conforme o preco, entao mudanca grande exige refazer a cotacao na tela.
+// Frete e taxa fixa acompanham a faixa de preco quando a convergencia do motor
+// cotou os dois lados de um degrau (ver PriceSegment abaixo); fora do intervalo
+// cotado valem os da ponta mais proxima, e mudanca grande de preco pede uma
+// cotacao nova na tela.
+
 // Faixa de preco em que frete/taxa fixa/comissao valem, extraida das cotacoes
 // que a convergencia do motor ja pagou (ver spec de frete-por-faixa). Uma
 // faixa so = produto que nao cruzou degrau nenhum: a planilha sai igual a antes.
@@ -253,10 +256,10 @@ const BODY_FILL: Partial<Record<Role, string>> = {
   mercado: "FFF7F4FA"
 };
 
-const BANNER = "Edite APENAS a coluna amarela (Preço de venda): total de taxas, recebe, lucro e margem recalculam sozinhos. "
+const BANNER = "EDITE as colunas coloridas: a amarela (Preço de venda) é a principal, e as azuis são as premissas — custo, comissão, taxa fixa, frete, impostos, extras e margem desejada. Mudou qualquer uma delas, a conta refaz sozinha. "
+  + "NÃO EDITE as colunas cinzas (total de taxas, recebe, lucro, margem, preço p/ margem desejada): são fórmulas, e digitar por cima apaga o cálculo daquela linha. "
   + "Margem — verde: igual ou acima da desejada · amarelo: abaixo da desejada · vermelho: prejuízo. "
-  + "Colunas azuis são as premissas da cotação (comissão da categoria, taxa fixa, frete, impostos) — mude só se a sua condição for outra. "
-  + "\"Preço p/ margem desejada\" diz por quanto vender para bater a margem — fica vermelho se esse preço passar do maior concorrente, e o preço fica âmbar quando você passa do mercado. "
+  + "\"Preço p/ margem desejada\" diz por quanto vender para bater a margem; ele fica vermelho quando passa do maior concorrente, e o preço de venda fica âmbar quando você passa do mercado. "
   + "Frete e taxa fixa acompanham a faixa de preço dentro do intervalo que foi cotado; fora dele valem os da ponta mais próxima — em mudança grande de preço, refaça a cotação na tela.";
 
 const HEADER_ROW = 2;
@@ -278,7 +281,7 @@ export function addPricingSheet(workbook: ExcelJS.Workbook, name: string, rows: 
 
   const banner = sheet.addRow([BANNER]);
   sheet.mergeCells(1, 1, 1, COLUMNS.length);
-  banner.height = 46;
+  banner.height = 62;
   banner.getCell(1).alignment = { vertical: "middle", wrapText: true };
   banner.getCell(1).font = { bold: true, size: 10, color: { argb: "FF1F3A5F" } };
   banner.getCell(1).fill = solid("FFEAF2FB");
