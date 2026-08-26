@@ -478,6 +478,34 @@ describe("motor financeiro com cotacao oficial", () => {
     expect(scenario.missingContext).toBeNull();
   });
 
+  it("guarda no quoteMetadata os precos que cotou, sem perder o request/quote", async () => {
+    // A planilha usa esses pontos pra fazer frete e taxa fixa reagirem ao preco
+    // (ver spec de frete-por-faixa) - sao cotacoes que a convergencia ja pagou.
+    quoteOfficialMlScenario.mockImplementation(
+      async (input: { price: number }) =>
+        quote({
+          saleFeeAmount: Number((input.price * 0.1).toFixed(2)),
+          shippingCostAmount: input.price >= 150 ? 21.35 : 24.96
+        })
+    );
+
+    const scenario = await calculateMlPricingScenario({
+      ...base({ cost: 76, taxPercent: 0, extraPercent: 0, extraFixedFee: 0 }),
+      initialPrice: 169,
+      desiredMarginPercent: 15
+    } as never);
+
+    const metadata = JSON.parse(scenario.quoteMetadata);
+    expect(metadata.source).toBe("fixture"); // o que ja estava la continua la
+    expect(metadata.path.length).toBeGreaterThan(1);
+    expect(metadata.path[0]).toEqual({
+      price: 169, saleFeeAmount: 16.9, fixedFeeAmount: 0, shippingCostAmount: 21.35
+    });
+    // Cotou os dois lados do degrau de R$150 - e disso que a planilha precisa.
+    const fretes = new Set(metadata.path.map((point: { shippingCostAmount: number }) => point.shippingCostAmount));
+    expect(fretes).toEqual(new Set([21.35, 24.96]));
+  });
+
   it("resolve o ciclo do degrau de R$150 do ML (regressao Fellas, bones Premium)", async () => {
     // Caso real de producao (projeto Fellas, 5 bones, rodada de 2026-08-26):
     // custo R$76, margem desejada 15%, imposto 6%, Premium. O frete que o

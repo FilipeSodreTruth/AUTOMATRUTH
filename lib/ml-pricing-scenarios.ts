@@ -148,6 +148,12 @@ async function convergeMlPricingScenario(
     return unavailableWithoutQuote(input, price, missingContext);
   }
 
+  // A convergencia cota varios precos ate fechar a margem, e cada cotacao traz o
+  // frete/taxa daquele preco - inclusive dos dois lados de um degrau. Guardar
+  // esses pontos e de graca (ja foram pagos) e e o que permite a planilha fazer
+  // frete e taxa fixa reagirem ao preco, em vez de congelar um lado do degrau.
+  const path: QuotePathPoint[] = [];
+  const done = (scenario: CalculatedMlPricingScenario) => withQuotePath(scenario, path);
   let latest: OfficialMlScenarioQuote | null = null;
   let checkingRoundedFloor = false;
   // So rastreia ciclo na fase de busca do ponto fixo - a fase de subida por
@@ -171,12 +177,20 @@ async function convergeMlPricingScenario(
     // quando o preco-alvo cai bem abaixo dele. O veto vale no preco final.
     const evaluated = evaluateQuote(latest, input, price, true);
     if (evaluated.quoteConfidence === "unavailable") {
-      return evaluated;
+      return done(evaluated);
+    }
+    if (latest.saleFeeAmount !== null && latest.shippingCostAmount !== null) {
+      path.push({
+        price,
+        saleFeeAmount: latest.saleFeeAmount,
+        fixedFeeAmount: latest.fixedFeeAmount ?? 0,
+        shippingCostAmount: latest.shippingCostAmount
+      });
     }
 
     if (checkingRoundedFloor) {
       if (meetsTarget(evaluated)) {
-        return vetoMandatoryFreeShipping(evaluated, input);
+        return done(vetoMandatoryFreeShipping(evaluated, input));
       }
       price = roundMoney(price + 0.01);
       continue;
@@ -186,7 +200,7 @@ async function convergeMlPricingScenario(
 
     if (toCents(nextPrice) === toCents(price)) {
       if (meetsTarget(evaluated)) {
-        return vetoMandatoryFreeShipping(evaluated, input);
+        return done(vetoMandatoryFreeShipping(evaluated, input));
       }
       checkingRoundedFloor = true;
       price = roundMoney(price + 0.01);
@@ -214,10 +228,33 @@ async function convergeMlPricingScenario(
     price = Math.max(nextPrice, 0.01);
   }
 
-  return unavailableFromQuote(
+  return done(unavailableFromQuote(
     latest!,
     `não houve convergência após ${MAX_CONVERGENCE_ITERATIONS} iterações`
-  );
+  ));
+}
+
+export type QuotePathPoint = {
+  price: number;
+  saleFeeAmount: number;
+  fixedFeeAmount: number;
+  shippingCostAmount: number;
+};
+
+// Acrescenta o caminho cotado ao quoteMetadata sem tocar no {request, quote} que
+// ja estava la (a rota copia esse mesmo JSON pra PricingProductResult.rawMarketplaceFee,
+// de onde a planilha le - por isso nao precisa de campo novo no schema).
+function withQuotePath(
+  scenario: CalculatedMlPricingScenario,
+  path: QuotePathPoint[]
+): CalculatedMlPricingScenario {
+  if (!path.length) return scenario;
+  try {
+    const parsed = JSON.parse(scenario.quoteMetadata) as Record<string, unknown>;
+    return { ...scenario, quoteMetadata: JSON.stringify({ ...parsed, path }) };
+  } catch {
+    return scenario;
+  }
 }
 
 // Maior preco entre os que fazem parte do ciclo (os visitados a partir da

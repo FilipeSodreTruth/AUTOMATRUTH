@@ -42,7 +42,8 @@ describe("buildMlSheetRow", () => {
       desiredMarginRate: 0.2,
       competitorMin: 80,
       competitorAverage: 90,
-      competitorMax: 155
+      competitorMax: 155,
+      segments: []
     });
   });
 });
@@ -76,6 +77,81 @@ describe("buildShopeeSheetRow / buildTikTokSheetRow", () => {
   it("sem preco sugerido, a linha vem sem comissao (e sem formula na planilha)", () => {
     const row = buildShopeeSheetRow({ ...base, suggestedPrice: null, cost: null });
     expect(row.commissionRate).toBeNull();
+  });
+});
+
+describe("frete e taxa fixa por faixa de preco", () => {
+  // Caso real do Fellas (HATBRAND, Premium): a convergencia cotou os dois lados
+  // do degrau de R$150 - abaixo o frete e 24.96, a partir dali 21.35.
+  const FELLAS = {
+    sku: "HATBRAND",
+    productName: "Boné Trucker BJJ Brand",
+    status: "ok",
+    error: null,
+    cost: 76,
+    suggestedPrice: 150.46,
+    marketplaceFeeAmount: 18.81,
+    fixedFeeAmount: 0,
+    shippingCostAmount: 21.35,
+    taxPercent: 6,
+    extraPercent: 0,
+    extraFixedFee: 0,
+    competitorAverage: null,
+    competitorCount: 0,
+    desiredMarginPercent: 15,
+    competitivenessStatus: "ok",
+    rawMarketplaceFee: JSON.stringify({
+      request: { price: 150.46 },
+      quote: { saleFeeAmount: 18.81 },
+      path: [
+        { price: 169, saleFeeAmount: 21.13, fixedFeeAmount: 0, shippingCostAmount: 21.35 },
+        { price: 147.76, saleFeeAmount: 18.47, fixedFeeAmount: 0, shippingCostAmount: 24.96 },
+        { price: 150.46, saleFeeAmount: 18.81, fixedFeeAmount: 0, shippingCostAmount: 21.35 }
+      ]
+    })
+  };
+
+  it("dois lados do degrau viram duas faixas, com o preco cotado mandando na sua", () => {
+    const row = buildMlSheetRow(FELLAS);
+    expect(row.segments).toHaveLength(2);
+    expect(row.segments[0]).toMatchObject({ threshold: 0, shipping: 24.96 });
+    // A faixa que contem o preco cotado recebe os valores da propria linha, pra
+    // planilha continuar batendo com a tela centavo a centavo nesse preco.
+    expect(row.segments[1]).toMatchObject({ threshold: 150.46, shipping: 21.35, fixedFee: 0 });
+  });
+
+  it("frete vira cadeia de IF e a comissao, que nao varia, continua numero", () => {
+    const sheet = addPricingSheet(new ExcelJS.Workbook(), "Mercado Livre", [buildMlSheetRow(FELLAS)]);
+    const linha = sheet.getRow(3);
+    expect(linha.getCell(6).value).toEqual({ formula: "IF($J3>=150.46,21.35,24.96)", result: 21.35 });
+    expect(linha.getCell(5).value).toBe(0);
+    expect(typeof linha.getCell(4).value).toBe("number");
+  });
+
+  it("preco-alvo devolve o mesmo R$150,46 que o motor convergiu, e nao os R$146,39 ingenuos", () => {
+    const sheet = addPricingSheet(new ExcelJS.Workbook(), "Mercado Livre", [buildMlSheetRow(FELLAS)]);
+    const alvo = sheet.getRow(3).getCell(16).value as { formula: string; result: number };
+    // Ingenuo (so a faixa de cima): (76+21.35)/0.665 = 146.39 - impossivel, o
+    // frete abaixo de 150 nao e 21.35. A faixa de baixo pede 151.82, que tambem
+    // nao cabe nela. Sobra o inicio da faixa de cima.
+    expect(alvo.result).toBe(150.46);
+    expect(alvo.formula).toContain("MIN(");
+  });
+
+  it("produto que nao cruzou degrau sai sem faixa e com a formula direta de antes", () => {
+    const row = buildMlSheetRow({
+      ...FELLAS,
+      rawMarketplaceFee: JSON.stringify({
+        path: [
+          { price: 169, saleFeeAmount: 21.13, fixedFeeAmount: 0, shippingCostAmount: 21.35 },
+          { price: 150.46, saleFeeAmount: 18.81, fixedFeeAmount: 0, shippingCostAmount: 21.35 }
+        ]
+      })
+    });
+    expect(row.segments).toEqual([]);
+    const sheet = addPricingSheet(new ExcelJS.Workbook(), "Mercado Livre", [row]);
+    expect(sheet.getRow(3).getCell(6).value).toBe(21.35);
+    expect((sheet.getRow(3).getCell(16).value as { formula: string }).formula).not.toContain("MIN(");
   });
 });
 

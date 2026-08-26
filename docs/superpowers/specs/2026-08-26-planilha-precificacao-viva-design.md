@@ -127,12 +127,12 @@ intermediária mudou de definição, e mudou pra ficar consistente entre abas.
 
 ## Limites conhecidos da leva 1
 
-1. **Frete e taxa fixa não reagem ao preço.** São valores congelados da cotação.
-   No ML isso é uma simplificação real: acima de ~R$ 79 o frete grátis vira
-   obrigatório e a taxa fixa some, então mexer muito no preço deixa a planilha
-   otimista ou pessimista demais. Mitigação atual: a faixa de aviso diz pra
-   refazer a cotação na tela em mudança grande de preço. É o candidato nº 1 da
-   leva 2.
+1. ~~**Frete e taxa fixa não reagem ao preço.**~~ **RESOLVIDO** em 2026-08-26,
+   ver `2026-08-26-frete-por-faixa-na-planilha-design.md`: os preços que a
+   convergência do motor já cotou passaram a ser guardados, e frete/taxa fixa
+   viram cadeia de `IF` sobre essas faixas. Limite que restou: só vale dentro do
+   intervalo de preços que foi cotado; fora dele valem os valores da ponta mais
+   próxima.
 2. **Nada volta pro app.** O cliente decide o preço na planilha e o arquivo morre
    ali - ele tem que digitar de novo no app pra aprovar/exportar.
 3. **Sem proteção de célula.** O cliente pode apagar uma fórmula sem perceber.
@@ -145,19 +145,7 @@ intermediária mudou de definição, e mudou pra ficar consistente entre abas.
 
 ## Leva 2 - candidatos, em ordem de recomendação
 
-### A. Frete e taxa fixa por faixa de preço (resolve o limite nº 1)
-
-Aba oculta `Regras` por marketplace com a tabela de faixas (limite inferior →
-taxa fixa, frete) e as colunas E/F viram `VLOOKUP($J3, Regras!$A:$C, 2, TRUE)`.
-Assim a planilha reproduz o degrau do ML em vez de congelar um lado dele.
-
-Pré-requisito: descobrir de onde vem a tabela de faixas hoje - se
-`lib/ml-pricing-category.ts` / `lib/ml-official-pricing-quote.ts` conhecem os
-degraus ou se só recebem o valor pronto da API por preço consultado. Se for o
-segundo caso, a alternativa honesta é **cotar 2-3 preços por produto** na geração
-da rodada e montar a tabela com os pontos cotados. Investigar antes de decidir.
-
-### B. Proteger as colunas calculadas
+### A. Proteger as colunas calculadas
 
 `sheet.protect(senha, { formatCells: true, ... })` com as células editáveis
 (C-J, O) marcadas `protection: { locked: false }`. Reforça o "só mexa no amarelo"
@@ -165,7 +153,7 @@ mecanicamente. Decidir se protege sem senha (só evita acidente) ou com senha
 guardada em env - **recomendação: sem senha**, o objetivo é evitar acidente, não
 travar o cliente.
 
-### C. Volta pro app (planilha editada → preço aprovado)
+### B. Volta pro app (planilha editada → preço aprovado)
 
 Upload da planilha editada → lê SKU + preço da coluna J → grava
 `MarketplacePriceApproval` (o mesmo caminho que a aprovação na tela usa) → segue
@@ -174,7 +162,7 @@ cara e a que mais precisa de decisão de produto antes: o que fazer quando o SKU
 não existe mais, quando a rodada mudou, quando o cliente alterou uma premissa
 (coluna azul) e não só o preço. **Não começar sem brainstorming próprio.**
 
-### D. Aba "Resumo"
+### C. Aba "Resumo"
 
 Uma linha por marketplace: quantos produtos em prejuízo, quantos abaixo da margem
 desejada, margem média ponderada. Tudo com fórmula (`COUNTIF`/`SUMPRODUCT`) sobre
@@ -199,10 +187,8 @@ Já cobertos em `tests/pricing-sheet.test.ts` (6 testes):
 - a concorrência chegando nas colunas Q/R/S.
 
 Pra leva 2, o teste que importa em cada caso:
-- (A) `VLOOKUP` correto no degrau: uma linha logo abaixo e uma logo acima do
-  limite, conferindo que a tabela `Regras` tem os dois pontos.
-- (B) célula editável destrancada, célula de fórmula trancada.
-- (C) teste de rota com SKU inexistente e com rodada desatualizada.
+- (A) célula editável destrancada, célula de fórmula trancada.
+- (B) teste de rota com SKU inexistente e com rodada desatualizada.
 
 Fora de teste automatizado (verificação manual, sem infra de teste de componente
 no repo): abrir o arquivo em Excel, Google Sheets, LibreOffice e Numbers e

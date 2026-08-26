@@ -12,6 +12,16 @@ import type { TikTokPricingTableResult } from "@/components/TikTokPricingTable";
 // tela mostra (nunca recalcula por conta propria); fora dele, o cliente ve o efeito.
 // Frete e taxa fixa ficam como estao na cotacao - o ML muda faixa de frete/taxa
 // conforme o preco, entao mudanca grande exige refazer a cotacao na tela.
+// Faixa de preco em que frete/taxa fixa/comissao valem, extraida das cotacoes
+// que a convergencia do motor ja pagou (ver spec de frete-por-faixa). Uma
+// faixa so = produto que nao cruzou degrau nenhum: a planilha sai igual a antes.
+export type PriceSegment = {
+  threshold: number;
+  commissionRate: number;
+  fixedFee: number;
+  shipping: number;
+};
+
 export type PricingSheetRow = {
   sku: string;
   name: string;
@@ -27,6 +37,7 @@ export type PricingSheetRow = {
   competitorMin: number | null;
   competitorAverage: number | null;
   competitorMax: number | null;
+  segments: PriceSegment[];
 };
 
 type SheetSource = {
@@ -44,6 +55,14 @@ type SheetSource = {
   competitorMin?: number | null;
   competitorAverage?: number | null;
   competitorMax?: number | null;
+  quotePath?: QuotePathPoint[];
+};
+
+type QuotePathPoint = {
+  price: number;
+  saleFeeAmount: number;
+  fixedFeeAmount: number;
+  shippingCostAmount: number;
 };
 
 function toRow(source: SheetSource): PricingSheetRow {
@@ -63,14 +82,54 @@ function toRow(source: SheetSource): PricingSheetRow {
     desiredMarginRate: source.desiredMarginPercent != null ? source.desiredMarginPercent / 100 : null,
     competitorMin: source.competitorMin ?? null,
     competitorAverage: source.competitorAverage ?? null,
-    competitorMax: source.competitorMax ?? null
+    competitorMax: source.competitorMax ?? null,
+    segments: toSegments(source.quotePath ?? [], price, {
+      commissionRate: price && price > 0 ? (source.marketplaceFeeTotal - fixedFee) / price : 0,
+      fixedFee,
+      shipping: source.shippingCostAmount || 0
+    })
   };
+}
+
+// Agrupa os precos cotados por (taxa fixa, frete) - sao esses que o ML muda por
+// faixa; a comissao% e propriedade da categoria e so acompanha. O segmento que
+// contem o preco cotado recebe os valores da PROPRIA linha, pra planilha
+// continuar reproduzindo a tela centavo a centavo nesse preco.
+function toSegments(
+  path: QuotePathPoint[],
+  quotedPrice: number | null,
+  quoted: { commissionRate: number; fixedFee: number; shipping: number }
+): PriceSegment[] {
+  if (path.length < 2 || quotedPrice == null || quotedPrice <= 0) return [];
+  const ordered = [...path].sort((a, b) => a.price - b.price);
+  const segments: PriceSegment[] = [];
+  for (const point of ordered) {
+    const last = segments[segments.length - 1];
+    const fixedFee = point.fixedFeeAmount;
+    const shipping = point.shippingCostAmount;
+    if (last && toCents(last.fixedFee) === toCents(fixedFee) && toCents(last.shipping) === toCents(shipping)) continue;
+    segments.push({
+      threshold: segments.length === 0 ? 0 : point.price,
+      commissionRate: (point.saleFeeAmount - fixedFee) / point.price,
+      fixedFee,
+      shipping
+    });
+  }
+  if (segments.length < 2) return [];
+  const atQuoted = [...segments].reverse().find((segment) => quotedPrice >= segment.threshold);
+  if (atQuoted) Object.assign(atQuoted, quoted);
+  return segments;
+}
+
+function toCents(value: number) {
+  return Math.round(value * 100);
 }
 
 type MlSheetInput = PricingDecisionInput & {
   sku: string | null;
   productName: string;
   fixedFeeAmount: number | null;
+  rawMarketplaceFee?: string | null;
   competitorMin?: number | null;
   competitorMax?: number | null;
 };
@@ -78,7 +137,29 @@ type MlSheetInput = PricingDecisionInput & {
 // No ML o sale_fee_amount ja inclui a taxa fixa (sale_fee_details.fixed_fee) -
 // e so ele que a tela subtrai (toPricingDecision).
 export function buildMlSheetRow(result: MlSheetInput): PricingSheetRow {
-  return toRow({ ...result, marketplaceFeeTotal: result.marketplaceFeeAmount || 0 });
+  return toRow({
+    ...result,
+    marketplaceFeeTotal: result.marketplaceFeeAmount || 0,
+    // A rota copia o quoteMetadata do cenario escolhido pra rawMarketplaceFee, e
+    // e la que o motor guarda o caminho de precos que ele cotou.
+    quotePath: quotePathFrom(result.rawMarketplaceFee)
+  });
+}
+
+function quotePathFrom(value: string | null | undefined): QuotePathPoint[] {
+  if (!value) return [];
+  try {
+    const parsed = JSON.parse(value) as { path?: unknown };
+    if (!Array.isArray(parsed.path)) return [];
+    return parsed.path.filter((point): point is QuotePathPoint =>
+      typeof point?.price === "number" && point.price > 0 &&
+      typeof point?.saleFeeAmount === "number" &&
+      typeof point?.fixedFeeAmount === "number" &&
+      typeof point?.shippingCostAmount === "number"
+    );
+  } catch {
+    return [];
+  }
 }
 
 type MarketplaceSheetInput = {
@@ -176,7 +257,7 @@ const BANNER = "Edite APENAS a coluna amarela (Preço de venda): total de taxas,
   + "Margem — verde: igual ou acima da desejada · amarelo: abaixo da desejada · vermelho: prejuízo. "
   + "Colunas azuis são as premissas da cotação (comissão da categoria, taxa fixa, frete, impostos) — mude só se a sua condição for outra. "
   + "\"Preço p/ margem desejada\" diz por quanto vender para bater a margem — fica vermelho se esse preço passar do maior concorrente, e o preço fica âmbar quando você passa do mercado. "
-  + "Atenção: frete e taxa fixa do Mercado Livre mudam de faixa conforme o preço; em mudança grande, refaça a cotação na tela.";
+  + "Frete e taxa fixa acompanham a faixa de preço dentro do intervalo que foi cotado; fora dele valem os da ponta mais próxima — em mudança grande de preço, refaça a cotação na tela.";
 
 const HEADER_ROW = 2;
 const FIRST_DATA_ROW = HEADER_ROW + 1;
@@ -213,7 +294,7 @@ export function addPricingSheet(workbook: ExcelJS.Workbook, name: string, rows: 
 
   for (const row of rows) {
     const line = FIRST_DATA_ROW + sheet.rowCount - HEADER_ROW;
-    const added = sheet.addRow({ ...row, ...formulas(row, line) });
+    const added = sheet.addRow({ ...row, ...stepColumns(row, line), ...formulas(row, line) });
     COLUMNS.forEach((column, index) => {
       const cell = added.getCell(index + 1);
       if (column.numFmt) cell.numFmt = column.numFmt;
@@ -227,6 +308,45 @@ export function addPricingSheet(workbook: ExcelJS.Workbook, name: string, rows: 
   sheet.autoFilter = { from: { row: HEADER_ROW, column: 1 }, to: { row: HEADER_ROW, column: COLUMNS.length } };
   if (rows.length) addHighlights(sheet, FIRST_DATA_ROW + rows.length - 1);
   return sheet;
+}
+
+// Comissao, taxa fixa e frete viram uma cadeia de IF quando o produto cruzou um
+// degrau do ML durante a cotacao - assim o frete acompanha o preco em vez de
+// ficar congelado num lado do degrau. Sem degrau (o caso da maioria), continuam
+// numeros e a linha sai identica a de antes.
+function stepColumns(row: PricingSheetRow, line: number) {
+  if (row.segments.length < 2) return {};
+  return {
+    commissionRate: stepCell(row, line, (segment) => segment.commissionRate),
+    fixedFee: stepCell(row, line, (segment) => segment.fixedFee),
+    shipping: stepCell(row, line, (segment) => segment.shipping)
+  };
+}
+
+function stepCell(
+  row: PricingSheetRow,
+  line: number,
+  valueOf: (segment: PriceSegment) => number
+) {
+  const values = row.segments.map(valueOf);
+  const atQuoted = valueOf(segmentAt(row, row.price ?? 0));
+  if (values.every((value) => toCents(value) === toCents(values[0]))) return atQuoted;
+  // Da faixa mais alta pra mais baixa: o ultimo else e a faixa de baixo.
+  const formula = row.segments.slice(1).reverse().reduce(
+    (fallback, segment) => `IF($J${line}>=${segment.threshold},${valueOf(segment)},${fallback})`,
+    String(values[0])
+  );
+  return { formula, result: atQuoted };
+}
+
+function segmentAt(row: PricingSheetRow, price: number) {
+  const found = [...row.segments].reverse().find((segment) => price >= segment.threshold);
+  return found ?? {
+    threshold: 0,
+    commissionRate: row.commissionRate ?? 0,
+    fixedFee: row.fixedFee,
+    shipping: row.shipping
+  };
 }
 
 // Mesma conta da tela, so que em formula: taxas sobre o preco + fixas, frete por
@@ -257,19 +377,63 @@ function formulas(row: PricingSheetRow, line: number) {
     // branco quando nao ha margem desejada ou quando os percentuais somam 100%
     // ou mais (nenhum preco fecha essa conta).
     targetPrice: {
-      formula:
-        `IF(AND($O${line}>0,1-$D${line}-$G${line}-$H${line}-$O${line}>0),` +
-        `($C${line}+$E${line}+$I${line}+$F${line})/(1-$D${line}-$G${line}-$H${line}-$O${line}),"")`,
+      formula: targetPriceFormula(row, line),
       result: targetPrice(row) ?? ""
     }
   };
 }
 
+// Sem degrau: a conta e direta e usa as celulas, entao mexer numa premissa
+// (comissao, imposto) muda o alvo junto.
+const NO_SOLUTION = "999999999";
+
+function targetPriceFormula(row: PricingSheetRow, line: number) {
+  const guard = (rate: number | string) =>
+    `AND($O${line}>0,1-${rate}-$G${line}-$H${line}-$O${line}>0)`;
+  if (row.segments.length < 2) {
+    return `IF(${guard(`$D${line}`)},($C${line}+$E${line}+$I${line}+$F${line})/(1-$D${line}-$G${line}-$H${line}-$O${line}),"")`;
+  }
+  // Com degrau, cada faixa tem o SEU preco-alvo, e ele so vale se cair dentro da
+  // propria faixa - senao aquela faixa nao tem solucao. Onde nao tem, a resposta
+  // e o inicio da faixa de cima. Por isso as taxas entram como constante da
+  // faixa, nao como referencia de celula (a celula vale no preco atual, nao no
+  // preco-alvo). Ver spec de frete-por-faixa.
+  // Taxa arredondada so aqui, pra formula nao virar um numero de 17 digitos - o
+  // erro fica na quarta casa do centavo. A coluna D continua na precisao cheia,
+  // que e a que precisa reproduzir a tela.
+  const taxa = (segment: PriceSegment) => segment.commissionRate.toFixed(6);
+  const candidates = row.segments.map((segment, index) => {
+    const alvo = `($C${line}+${segment.fixedFee}+$I${line}+${segment.shipping})` +
+      `/(1-${taxa(segment)}-$G${line}-$H${line}-$O${line})`;
+    const proxima = row.segments[index + 1];
+    return proxima
+      ? `IF(${alvo}<${proxima.threshold},MAX(${alvo},${segment.threshold}),${NO_SOLUTION})`
+      : `MAX(${alvo},${segment.threshold})`;
+  });
+  const topo = row.segments[row.segments.length - 1];
+  return `IF(${guard(taxa(topo))},MIN(${candidates.join(",")}),"")`;
+}
+
 function targetPrice(row: PricingSheetRow) {
   if (row.commissionRate == null || !row.desiredMarginRate) return null;
-  const denominator = 1 - row.commissionRate - row.taxRate - row.extraRate - row.desiredMarginRate;
-  if (denominator <= 0) return null;
-  return round2(((row.cost ?? 0) + row.fixedFee + row.extraFixedFee + row.shipping) / denominator);
+  const custos = (row.cost ?? 0) + row.extraFixedFee;
+  const alvoDe = (segment: { commissionRate: number; fixedFee: number; shipping: number }) => {
+    const denominator = 1 - segment.commissionRate - row.taxRate - row.extraRate - row.desiredMarginRate!;
+    return denominator > 0 ? (custos + segment.fixedFee + segment.shipping) / denominator : null;
+  };
+  if (row.segments.length < 2) {
+    const alvo = alvoDe({ commissionRate: row.commissionRate, fixedFee: row.fixedFee, shipping: row.shipping });
+    return alvo == null ? null : round2(alvo);
+  }
+  const candidatos = row.segments.map((segment, index) => {
+    const alvo = alvoDe(segment);
+    if (alvo == null) return Infinity;
+    const proxima = row.segments[index + 1];
+    return proxima ? (alvo < proxima.threshold ? Math.max(alvo, segment.threshold) : Infinity)
+      : Math.max(alvo, segment.threshold);
+  });
+  const menor = Math.min(...candidatos);
+  return Number.isFinite(menor) ? round2(menor) : null;
 }
 
 // Semaforo da margem + destaque no preco quando o produto da prejuizo: o cliente
