@@ -12,7 +12,7 @@ categoria com 16% de comissão + R$ 6,55 de frete, se o cliente aumentar o preç
 a margem sobe junto na hora. E não pode ser só funcional - tem que ser **visual**,
 pra um cliente leigo bater o olho e entender **onde ele precisa mexer**.
 
-## Leva 1 - ENTREGUE em 2026-08-26
+## Leva 1 - ENTREGUE em 2026-08-26 (inclui o preço-alvo e a concorrência)
 
 Arquivos: `lib/pricing-sheet.ts` (reescrito), `tests/pricing-sheet.test.ts`
 (reescrito), `lib/patch-notes.ts` (entrada nova). A rota
@@ -38,10 +38,14 @@ Arquivos: `lib/pricing-sheet.ts` (reescrito), `tests/pricing-sheet.test.ts`
 | M | Lucro | fórmula | `=$L-$C` |
 | N | Margem | fórmula | `=IF($J>0,$M/$J,"")` |
 | O | Margem desejada | premissa (azul) | `desiredMarginPercent` |
+| P | Preço p/ margem desejada | fórmula | `=IF(AND($O>0,1-$D-$G-$H-$O>0),($C+$E+$I+$F)/(1-$D-$G-$H-$O),"")` |
+| Q | Concorrente mín. | mercado (lilás) | `competitorMin` |
+| R | Concorrente médio | mercado (lilás) | `competitorAverage` |
+| S | Concorrente máx. | mercado (lilás) | `competitorMax` |
 
-Linha 1 = faixa de aviso (mesclada A1:O1) explicando cor por cor. Linha 2 =
+Linha 1 = faixa de aviso (mesclada A1:S1) explicando cor por cor. Linha 2 =
 cabeçalho. Dados a partir da linha 3. Painel congelado em `xSplit: 2, ySplit: 2`
-(SKU/Nome e cabeçalho sempre visíveis), autofiltro em `A2:O2`.
+(SKU/Nome e cabeçalho sempre visíveis), autofiltro em `A2:S2`.
 
 ### A decisão central: comissão DERIVADA, não o percentual salvo
 
@@ -83,7 +87,20 @@ exibida** entre % e taxa fixa dependeria disso, nunca o total.
   margem desejada); `$M>=0` → verde. Todas as regras exigem `$J>0` pra não pintar
   linha sem preço.
 - **Destaque no preço (J)**: borda vermelha média + negrito vermelho quando
-  `$M<0`. É o que responde "qual célula eu preciso mudar".
+  `$M<0`. É o que responde "qual célula eu preciso mudar". Fundo âmbar quando
+  `$J>$S` (passou do maior concorrente) - o outro lado da mesma decisão: a
+  margem melhorou, mas o anúncio saiu do mercado.
+- **Preço-alvo em vermelho** quando `$P>$S`: nem a margem pedida cabe neste
+  mercado, então o problema não é o preço, é a margem desejada.
+
+### Preço para a margem desejada (coluna P)
+
+Fórmula reversa, sem iteração: `(custo + taxa fixa + extra fixo + frete)` sobre
+`(1 - comissão - imposto - extras - margem desejada)`. Responde literalmente
+"por quanto eu preciso vender", ao lado da margem atual. Fica em branco quando
+não há margem desejada, ou quando os percentuais somam 100% ou mais (nenhum
+preço fecha essa conta). A fórmula continua na célula mesmo assim: se o cliente
+digitar uma margem desejada na coluna O, o alvo aparece.
 
 ### Detalhes de implementação que não são óbvios
 
@@ -122,10 +139,7 @@ intermediária mudou de definição, e mudou pra ficar consistente entre abas.
 4. **ML só tem o cenário do preço sugerido.** `PricingListingScenario`
    (Clássico x Premium, com/sem frete grátis) existe no banco e não aparece na
    planilha.
-5. **Concorrência não aparece.** `competitorAverage/min/max` estão no
-   `PricingProductResult` e ficaram de fora - a planilha responde "dá lucro?" mas
-   não "esse preço cabe no mercado?".
-6. **Compatibilidade verificada só via round-trip do exceljs** (gerar → reler →
+5. **Compatibilidade verificada só via round-trip do exceljs** (gerar → reler →
    conferir fórmula/CF/painel congelado). Falta abrir de verdade em Excel, Google
    Sheets, LibreOffice e Numbers.
 
@@ -143,15 +157,7 @@ degraus ou se só recebem o valor pronto da API por preço consultado. Se for o
 segundo caso, a alternativa honesta é **cotar 2-3 preços por produto** na geração
 da rodada e montar a tabela com os pontos cotados. Investigar antes de decidir.
 
-### B. Coluna "Preço para a margem desejada" (o alvo explícito)
-
-Fórmula reversa, sem iteração:
-`= (C + E + I + F) / (1 − D − G − H − O)`
-(custo + fixos + frete, dividido por 1 menos todos os percentuais). Responde
-literalmente "por quanto eu preciso vender", ao lado da margem atual. Barato:
-uma coluna P, uma fórmula, nenhuma mudança de dados.
-
-### C. Proteger as colunas calculadas
+### B. Proteger as colunas calculadas
 
 `sheet.protect(senha, { formatCells: true, ... })` com as células editáveis
 (C-J, O) marcadas `protection: { locked: false }`. Reforça o "só mexa no amarelo"
@@ -159,13 +165,7 @@ mecanicamente. Decidir se protege sem senha (só evita acidente) ou com senha
 guardada em env - **recomendação: sem senha**, o objetivo é evitar acidente, não
 travar o cliente.
 
-### D. Contexto de mercado
-
-Colunas com `competitorMin` / `competitorAverage` / `competitorMax` (premissa,
-azul) + formatação condicional no preço quando `$J > competitorMax`. Fecha o
-outro lado da decisão: a margem melhorou, mas o preço saiu do mercado.
-
-### E. Volta pro app (planilha editada → preço aprovado)
+### C. Volta pro app (planilha editada → preço aprovado)
 
 Upload da planilha editada → lê SKU + preço da coluna J → grava
 `MarketplacePriceApproval` (o mesmo caminho que a aprovação na tela usa) → segue
@@ -174,7 +174,7 @@ cara e a que mais precisa de decisão de produto antes: o que fazer quando o SKU
 não existe mais, quando a rodada mudou, quando o cliente alterou uma premissa
 (coluna azul) e não só o preço. **Não começar sem brainstorming próprio.**
 
-### F. Aba "Resumo"
+### D. Aba "Resumo"
 
 Uma linha por marketplace: quantos produtos em prejuízo, quantos abaixo da margem
 desejada, margem média ponderada. Tudo com fórmula (`COUNTIF`/`SUMPRODUCT`) sobre
@@ -193,14 +193,16 @@ Já cobertos em `tests/pricing-sheet.test.ts` (6 testes):
 - aba vazia = faixa + cabeçalho, 2 linhas;
 - as 4 fórmulas com as referências certas **e** o `result` batendo com a tela no
   preço cotado (o `result: 12` do total de taxas é o que amarra "planilha ==
-  tela").
+  tela");
+- o preço-alvo (R$ 85,71 no caso do teste) **e** a verificação de que, nesse
+  preço, a margem sai nos 20% pedidos - o teste confere a conta, não a fórmula;
+- a concorrência chegando nas colunas Q/R/S.
 
 Pra leva 2, o teste que importa em cada caso:
 - (A) `VLOOKUP` correto no degrau: uma linha logo abaixo e uma logo acima do
   limite, conferindo que a tabela `Regras` tem os dois pontos.
-- (B) preço-alvo: no preço-alvo calculado, a margem resultante = margem desejada.
-- (C) célula editável destrancada, célula de fórmula trancada.
-- (E) teste de rota com SKU inexistente e com rodada desatualizada.
+- (B) célula editável destrancada, célula de fórmula trancada.
+- (C) teste de rota com SKU inexistente e com rodada desatualizada.
 
 Fora de teste automatizado (verificação manual, sem infra de teste de componente
 no repo): abrir o arquivo em Excel, Google Sheets, LibreOffice e Numbers e

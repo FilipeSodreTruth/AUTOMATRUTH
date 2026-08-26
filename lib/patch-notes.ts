@@ -10,7 +10,7 @@ export const PATCH_NOTES: PatchNote[] = [
   {
     date: "2026-08-26",
     title: "Planilha de precificação agora calcula sozinha",
-    description: "A planilha baixada em Precificação deixou de ser uma foto dos números e virou uma calculadora: cada aba (Mercado Livre, Shopee, TikTok Shop) traz a comissão da categoria, taxa fixa, frete e impostos separados, e basta mudar a coluna amarela \"Preço de venda\" para o total de taxas, o quanto você recebe, o lucro e a margem se recalcularem na hora. A margem fica verde quando bate a margem desejada, amarela quando fica abaixo e vermelha no prejuízo — com a célula de preço destacada nas linhas que dão prejuízo, para você ver de cara onde precisa mexer."
+    description: "A planilha baixada em Precificação deixou de ser uma foto dos números e virou uma calculadora: cada aba (Mercado Livre, Shopee, TikTok Shop) traz a comissão da categoria, taxa fixa, frete e impostos separados, e basta mudar a coluna amarela \"Preço de venda\" para o total de taxas, o quanto você recebe, o lucro e a margem se recalcularem na hora. A margem fica verde quando bate a margem desejada, amarela quando fica abaixo e vermelha no prejuízo. Uma coluna diz por quanto você precisaria vender para bater a margem, e três colunas mostram o preço dos concorrentes: o preço fica âmbar quando passa do maior deles, e o preço-alvo fica vermelho quando nem a margem que você pediu cabe nesse mercado."
   },
   {
     date: "2026-08-25",

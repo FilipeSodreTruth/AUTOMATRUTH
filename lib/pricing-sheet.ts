@@ -24,6 +24,9 @@ export type PricingSheetRow = {
   extraRate: number;
   extraFixedFee: number;
   desiredMarginRate: number | null;
+  competitorMin: number | null;
+  competitorAverage: number | null;
+  competitorMax: number | null;
 };
 
 type SheetSource = {
@@ -38,6 +41,9 @@ type SheetSource = {
   extraPercent?: number | null;
   extraFixedFee?: number | null;
   desiredMarginPercent?: number | null;
+  competitorMin?: number | null;
+  competitorAverage?: number | null;
+  competitorMax?: number | null;
 };
 
 function toRow(source: SheetSource): PricingSheetRow {
@@ -54,7 +60,10 @@ function toRow(source: SheetSource): PricingSheetRow {
     taxRate: (source.taxPercent || 0) / 100,
     extraRate: (source.extraPercent || 0) / 100,
     extraFixedFee: source.extraFixedFee || 0,
-    desiredMarginRate: source.desiredMarginPercent != null ? source.desiredMarginPercent / 100 : null
+    desiredMarginRate: source.desiredMarginPercent != null ? source.desiredMarginPercent / 100 : null,
+    competitorMin: source.competitorMin ?? null,
+    competitorAverage: source.competitorAverage ?? null,
+    competitorMax: source.competitorMax ?? null
   };
 }
 
@@ -62,6 +71,8 @@ type MlSheetInput = PricingDecisionInput & {
   sku: string | null;
   productName: string;
   fixedFeeAmount: number | null;
+  competitorMin?: number | null;
+  competitorMax?: number | null;
 };
 
 // No ML o sale_fee_amount ja inclui a taxa fixa (sale_fee_details.fixed_fee) -
@@ -83,6 +94,9 @@ type MarketplaceSheetInput = {
   extraFixedFee: number | null;
   rawMarketplaceFee: string | null;
   desiredMarginPercent?: number | null;
+  competitorMin?: number | null;
+  competitorAverage?: number | null;
+  competitorMax?: number | null;
 };
 
 // Shopee e TikTok compoem a taxa igual (persistedPresentation dos dois): o
@@ -119,7 +133,7 @@ export const buildTikTokSheetRow: (result: TikTokSheetInput) => PricingSheetRow 
 const MONEY = 'R$ #,##0.00';
 const PERCENT = "0.00%";
 
-type Role = "id" | "premissa" | "edit" | "calc";
+type Role = "id" | "premissa" | "edit" | "calc" | "mercado";
 
 const COLUMNS: { header: string; key: string; width: number; numFmt?: string; role: Role }[] = [
   { header: "SKU", key: "sku", width: 16, role: "id" },
@@ -136,25 +150,32 @@ const COLUMNS: { header: string; key: string; width: number; numFmt?: string; ro
   { header: "Recebe", key: "receives", width: 13, numFmt: MONEY, role: "calc" },
   { header: "Lucro", key: "profit", width: 13, numFmt: MONEY, role: "calc" },
   { header: "Margem", key: "marginPercent", width: 11, numFmt: PERCENT, role: "calc" },
-  { header: "Margem desejada", key: "desiredMarginRate", width: 16, numFmt: PERCENT, role: "premissa" }
+  { header: "Margem desejada", key: "desiredMarginRate", width: 16, numFmt: PERCENT, role: "premissa" },
+  { header: "Preço p/ margem desejada", key: "targetPrice", width: 20, numFmt: MONEY, role: "calc" },
+  { header: "Concorrente mín.", key: "competitorMin", width: 15, numFmt: MONEY, role: "mercado" },
+  { header: "Concorrente médio", key: "competitorAverage", width: 16, numFmt: MONEY, role: "mercado" },
+  { header: "Concorrente máx.", key: "competitorMax", width: 15, numFmt: MONEY, role: "mercado" }
 ];
 
 const HEADER_FILL: Record<Role, string> = {
   id: "FFE9ECEF",
   premissa: "FFDCE9F7",
   edit: "FFFFE08A",
-  calc: "FFDFE7E3"
+  calc: "FFDFE7E3",
+  mercado: "FFE7E0EC"
 };
 
 const BODY_FILL: Partial<Record<Role, string>> = {
   premissa: "FFF4F8FC",
   edit: "FFFFF6D6",
-  calc: "FFF6F8F7"
+  calc: "FFF6F8F7",
+  mercado: "FFF7F4FA"
 };
 
 const BANNER = "Edite APENAS a coluna amarela (Preço de venda): total de taxas, recebe, lucro e margem recalculam sozinhos. "
   + "Margem — verde: igual ou acima da desejada · amarelo: abaixo da desejada · vermelho: prejuízo. "
   + "Colunas azuis são as premissas da cotação (comissão da categoria, taxa fixa, frete, impostos) — mude só se a sua condição for outra. "
+  + "\"Preço p/ margem desejada\" diz por quanto vender para bater a margem — fica vermelho se esse preço passar do maior concorrente, e o preço fica âmbar quando você passa do mercado. "
   + "Atenção: frete e taxa fixa do Mercado Livre mudam de faixa conforme o preço; em mudança grande, refaça a cotação na tela.";
 
 const HEADER_ROW = 2;
@@ -230,8 +251,25 @@ function formulas(row: PricingSheetRow, line: number) {
     marginPercent: {
       formula: `IF($J${line}>0,$M${line}/$J${line},"")`,
       result: row.price > 0 ? profit / row.price : 0
+    },
+    // Formula reversa: custo + fixos + frete, dividido por 1 menos todos os
+    // percentuais. Responde "por quanto eu preciso vender", sem iterar. Fica em
+    // branco quando nao ha margem desejada ou quando os percentuais somam 100%
+    // ou mais (nenhum preco fecha essa conta).
+    targetPrice: {
+      formula:
+        `IF(AND($O${line}>0,1-$D${line}-$G${line}-$H${line}-$O${line}>0),` +
+        `($C${line}+$E${line}+$I${line}+$F${line})/(1-$D${line}-$G${line}-$H${line}-$O${line}),"")`,
+      result: targetPrice(row) ?? ""
     }
   };
+}
+
+function targetPrice(row: PricingSheetRow) {
+  if (row.commissionRate == null || !row.desiredMarginRate) return null;
+  const denominator = 1 - row.commissionRate - row.taxRate - row.extraRate - row.desiredMarginRate;
+  if (denominator <= 0) return null;
+  return round2(((row.cost ?? 0) + row.fixedFee + row.extraFixedFee + row.shipping) / denominator);
 }
 
 // Semaforo da margem + destaque no preco quando o produto da prejuizo: o cliente
@@ -252,6 +290,28 @@ function addHighlights(sheet: ExcelJS.Worksheet, lastRow: number) {
       {
         type: "expression", priority: 3, formulae: [`AND($J${first}>0,$M${first}>=0)`],
         style: { fill: solid("FFD1E7DD"), font: { bold: true, color: { argb: "FF0F5132" } } }
+      }
+    ]
+  });
+  // Preco acima do maior concorrente: a margem pode ter melhorado, mas o anuncio
+  // saiu do mercado - o outro lado da mesma decisao.
+  sheet.addConditionalFormatting({
+    ref: `J${first}:J${lastRow}`,
+    rules: [
+      {
+        type: "expression", priority: 5, formulae: [`AND($S${first}>0,$J${first}>$S${first})`],
+        style: { fill: solid("FFFFE8CC") }
+      }
+    ]
+  });
+  // Nem sempre a margem desejada cabe neste mercado: se o proprio preco-alvo ja
+  // passa do maior concorrente, o problema nao e o preco, e a margem pedida.
+  sheet.addConditionalFormatting({
+    ref: `P${first}:P${lastRow}`,
+    rules: [
+      {
+        type: "expression", priority: 6, formulae: [`AND($S${first}>0,$P${first}>$S${first})`],
+        style: { font: { bold: true, color: { argb: "FF842029" } } }
       }
     ]
   });

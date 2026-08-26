@@ -2,6 +2,8 @@ import ExcelJS from "exceljs";
 import { describe, expect, it } from "vitest";
 import { addPricingSheet, buildMlSheetRow, buildShopeeSheetRow, buildTikTokSheetRow } from "@/lib/pricing-sheet";
 
+const round2 = (value: number) => Number(value.toFixed(2));
+
 const ML = {
   sku: "SKU-1",
   productName: "Produto ML",
@@ -16,6 +18,8 @@ const ML = {
   extraPercent: 0,
   extraFixedFee: 0,
   competitorAverage: 90,
+  competitorMin: 80,
+  competitorMax: 155,
   competitorCount: 3,
   desiredMarginPercent: 20,
   competitivenessStatus: "ok"
@@ -35,7 +39,10 @@ describe("buildMlSheetRow", () => {
       taxRate: 0,
       extraRate: 0,
       extraFixedFee: 0,
-      desiredMarginRate: 0.2
+      desiredMarginRate: 0.2,
+      competitorMin: 80,
+      competitorAverage: 90,
+      competitorMax: 155
     });
   });
 });
@@ -89,5 +96,25 @@ describe("addPricingSheet", () => {
     expect(line.getCell(12).value).toEqual({ formula: "$J3-$K3-$F3", result: 80 });
     expect(line.getCell(13).value).toEqual({ formula: "$L3-$C3", result: 30 });
     expect(line.getCell(14).value).toEqual({ formula: 'IF($J3>0,$M3/$J3,"")', result: 0.3 });
+  });
+
+  it("preco-alvo responde por quanto vender pra bater exatamente a margem desejada", () => {
+    const sheet = addPricingSheet(new ExcelJS.Workbook(), "Mercado Livre", [buildMlSheetRow(ML)]);
+    // (custo 50 + taxa fixa 2 + extra fixo 0 + frete 8) / (1 - 10% - 0% - 0% - 20%)
+    const alvo = sheet.getRow(3).getCell(16).value as { formula: string; result: number };
+    expect(alvo.result).toBe(85.71);
+
+    // ...e no preco-alvo a margem sai nos 20% pedidos: taxas 8.57 + 2, frete 8,
+    // sobra 67.14, menos custo 50 = 17.14 de lucro sobre 85.71.
+    const taxas = round2(85.71 * 0.1) + 2;
+    const lucro = round2(85.71 - taxas - 8 - 50);
+    expect(lucro / 85.71).toBeCloseTo(0.2, 3);
+  });
+
+  it("concorrencia vai pra planilha como premissa de mercado", () => {
+    const sheet = addPricingSheet(new ExcelJS.Workbook(), "Mercado Livre", [buildMlSheetRow(ML)]);
+    expect(sheet.getRow(3).getCell(17).value).toBe(80);
+    expect(sheet.getRow(3).getCell(18).value).toBe(90);
+    expect(sheet.getRow(3).getCell(19).value).toBe(155);
   });
 });
