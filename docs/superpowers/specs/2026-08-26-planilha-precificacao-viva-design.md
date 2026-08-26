@@ -43,6 +43,10 @@ Arquivos: `lib/pricing-sheet.ts` (reescrito), `tests/pricing-sheet.test.ts`
 | R | Concorrente médio | mercado (lilás) | `competitorAverage` |
 | S | Concorrente máx. | mercado (lilás) | `competitorMax` |
 
+Cabeçalho colorido por papel, com prefixo no texto para não depender de enxergar
+cor: **✏** nas editáveis (amarela = preço de venda, azuis = premissas), **🔒**
+nas de fórmula (travadas), roxo sem prefixo na concorrência (referência).
+
 Linha 1 = faixa de aviso (mesclada A1:S1) explicando cor por cor. Linha 2 =
 cabeçalho. Dados a partir da linha 3. Painel congelado em `xSplit: 2, ySplit: 2`
 (SKU/Nome e cabeçalho sempre visíveis), autofiltro em `A2:S2`.
@@ -135,7 +139,10 @@ intermediária mudou de definição, e mudou pra ficar consistente entre abas.
    próxima.
 2. **Nada volta pro app.** O cliente decide o preço na planilha e o arquivo morre
    ali - ele tem que digitar de novo no app pra aprovar/exportar.
-3. **Sem proteção de célula.** O cliente pode apagar uma fórmula sem perceber.
+3. ~~**Sem proteção de célula.**~~ **RESOLVIDO** em 2026-08-26: as colunas de
+   fórmula são travadas por `sheet.protect("")` (sem senha, só para evitar
+   acidente) e marcadas com 🔒 no cabeçalho; as editáveis levam ✏ e ficam
+   `locked: false`.
 4. **ML só tem o cenário do preço sugerido.** `PricingListingScenario`
    (Clássico x Premium, com/sem frete grátis) existe no banco e não aparece na
    planilha.
@@ -145,15 +152,7 @@ intermediária mudou de definição, e mudou pra ficar consistente entre abas.
 
 ## Leva 2 - candidatos, em ordem de recomendação
 
-### A. Proteger as colunas calculadas
-
-`sheet.protect(senha, { formatCells: true, ... })` com as células editáveis
-(C-J, O) marcadas `protection: { locked: false }`. Reforça o "só mexa no amarelo"
-mecanicamente. Decidir se protege sem senha (só evita acidente) ou com senha
-guardada em env - **recomendação: sem senha**, o objetivo é evitar acidente, não
-travar o cliente.
-
-### B. Volta pro app (planilha editada → preço aprovado)
+### A. Volta pro app (planilha editada → preço aprovado)
 
 Upload da planilha editada → lê SKU + preço da coluna J → grava
 `MarketplacePriceApproval` (o mesmo caminho que a aprovação na tela usa) → segue
@@ -162,7 +161,7 @@ cara e a que mais precisa de decisão de produto antes: o que fazer quando o SKU
 não existe mais, quando a rodada mudou, quando o cliente alterou uma premissa
 (coluna azul) e não só o preço. **Não começar sem brainstorming próprio.**
 
-### C. Aba "Resumo"
+### B. Aba "Resumo"
 
 Uma linha por marketplace: quantos produtos em prejuízo, quantos abaixo da margem
 desejada, margem média ponderada. Tudo com fórmula (`COUNTIF`/`SUMPRODUCT`) sobre
@@ -187,8 +186,7 @@ Já cobertos em `tests/pricing-sheet.test.ts` (6 testes):
 - a concorrência chegando nas colunas Q/R/S.
 
 Pra leva 2, o teste que importa em cada caso:
-- (A) célula editável destrancada, célula de fórmula trancada.
-- (B) teste de rota com SKU inexistente e com rodada desatualizada.
+- (A) teste de rota com SKU inexistente e com rodada desatualizada.
 
 Fora de teste automatizado (verificação manual, sem infra de teste de componente
 no repo): abrir o arquivo em Excel, Google Sheets, LibreOffice e Numbers e

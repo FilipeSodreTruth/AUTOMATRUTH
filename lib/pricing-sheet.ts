@@ -128,6 +128,32 @@ function toCents(value: number) {
   return Math.round(value * 100);
 }
 
+// A planilha mostra TODOS os produtos ja precificados do projeto, nao so os da
+// ultima rodada: reprecificar 2 produtos nao pode fazer os outros 12 sumirem do
+// arquivo (era o comportamento anterior, da spec de 2026-08-17). Para cada
+// produto vale o resultado mais recente COM preco; produto que nunca fechou
+// preco aparece assim mesmo, com o ultimo resultado, pra ninguem sumir da lista.
+export function latestResultPerProduct<
+  T extends {
+    productReviewId?: string | null;
+    sku?: string | null;
+    productName: string;
+    suggestedPrice: number | null;
+    createdAt: Date;
+  }
+>(results: T[]): T[] {
+  const porProduto = new Map<string, T>();
+  for (const result of [...results].sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime())) {
+    const chave = result.productReviewId || result.sku || result.productName;
+    const atual = porProduto.get(chave);
+    if (!atual) porProduto.set(chave, result);
+    else if (atual.suggestedPrice == null && result.suggestedPrice != null) porProduto.set(chave, result);
+  }
+  return [...porProduto.values()].sort((a, b) =>
+    (a.sku || a.productName).localeCompare(b.sku || b.productName, "pt-BR")
+  );
+}
+
 type MlSheetInput = PricingDecisionInput & {
   sku: string | null;
   productName: string;
@@ -241,23 +267,52 @@ const COLUMNS: { header: string; key: string; width: number; numFmt?: string; ro
   { header: "Concorrente máx.", key: "competitorMax", width: 15, numFmt: MONEY, role: "mercado" }
 ];
 
+// Cabecalho com cor cheia e texto branco, corpo com tom nitido: o cliente tem que
+// bater o olho e saber onde pode mexer, sem precisar ler o aviso. O prefixo no
+// texto do cabecalho ("Edite:" / "Nao edite:") diz a mesma coisa sem depender de
+// enxergar cor - e as colunas de formula ainda sao TRAVADAS de verdade
+// (sheet.protect), entao mexer nelas o Excel recusa.
 const HEADER_FILL: Record<Role, string> = {
-  id: "FFE9ECEF",
-  premissa: "FFDCE9F7",
-  edit: "FFFFE08A",
-  calc: "FFDFE7E3",
-  mercado: "FFE7E0EC"
+  id: "FF3F3F46",
+  premissa: "FF1F6FB2",
+  edit: "FFE8A400",
+  calc: "FF6B6B76",
+  mercado: "FF6B3FA0"
+};
+
+const HEADER_FONT: Record<Role, string> = {
+  id: "FFFFFFFF",
+  premissa: "FFFFFFFF",
+  edit: "FF2B1A00",
+  calc: "FFFFFFFF",
+  mercado: "FFFFFFFF"
 };
 
 const BODY_FILL: Partial<Record<Role, string>> = {
-  premissa: "FFF4F8FC",
-  edit: "FFFFF6D6",
-  calc: "FFF6F8F7",
-  mercado: "FFF7F4FA"
+  premissa: "FFD7E8F7",
+  edit: "FFFFE38A",
+  calc: "FFDDDDE2",
+  mercado: "FFE4D8F2"
 };
 
-const BANNER = "EDITE as colunas coloridas: a amarela (Preço de venda) é a principal, e as azuis são as premissas — custo, comissão, taxa fixa, frete, impostos, extras e margem desejada. Mudou qualquer uma delas, a conta refaz sozinha. "
-  + "NÃO EDITE as colunas cinzas (total de taxas, recebe, lucro, margem, preço p/ margem desejada): são fórmulas, e digitar por cima apaga o cálculo daquela linha. "
+const EDITAVEL: Role[] = ["premissa", "edit", "mercado"];
+
+const HEADER_PREFIX: Partial<Record<Role, string>> = {
+  edit: "✏ ",
+  premissa: "✏ ",
+  calc: "🔒 "
+};
+
+const GRID_BORDER = {
+  top: { style: "thin", color: { argb: "FFB0B0B8" } },
+  left: { style: "thin", color: { argb: "FFB0B0B8" } },
+  bottom: { style: "thin", color: { argb: "FFB0B0B8" } },
+  right: { style: "thin", color: { argb: "FFB0B0B8" } }
+} as const;
+
+const BANNER = "✏ AMARELO e AZUL você edita — o amarelo (Preço de venda) é o principal, e os azuis são as premissas: custo, comissão, taxa fixa, frete, impostos, extras e margem desejada. Mudou qualquer uma, a conta refaz sozinha. "
+  + "🔒 CINZA é fórmula e está TRAVADO (total de taxas, recebe, lucro, margem, preço p/ margem desejada): o Excel não deixa digitar por cima, para ninguém apagar o cálculo sem querer. Precisa mesmo? Revisão → Desproteger Planilha, sem senha. "
+  + "ROXO é o preço da concorrência, só para comparar. "
   + "Margem — verde: igual ou acima da desejada · amarelo: abaixo da desejada · vermelho: prejuízo. "
   + "\"Preço p/ margem desejada\" diz por quanto vender para bater a margem; ele fica vermelho quando passa do maior concorrente, e o preço de venda fica âmbar quando você passa do mercado. "
   + "Frete e taxa fixa acompanham a faixa de preço dentro do intervalo que foi cotado; fora dele valem os da ponta mais próxima — em mudança grande de preço, refaça a cotação na tela.";
@@ -286,13 +341,16 @@ export function addPricingSheet(workbook: ExcelJS.Workbook, name: string, rows: 
   banner.getCell(1).font = { bold: true, size: 10, color: { argb: "FF1F3A5F" } };
   banner.getCell(1).fill = solid("FFEAF2FB");
 
-  const header = sheet.addRow(COLUMNS.map((column) => column.header));
-  header.height = 22;
+  const header = sheet.addRow(
+    COLUMNS.map((column) => `${HEADER_PREFIX[column.role] ?? ""}${column.header}`)
+  );
+  header.height = 30;
   COLUMNS.forEach((column, index) => {
     const cell = header.getCell(index + 1);
-    cell.font = { bold: true };
-    cell.alignment = { vertical: "middle", wrapText: true };
+    cell.font = { bold: true, color: { argb: HEADER_FONT[column.role] } };
+    cell.alignment = { vertical: "middle", horizontal: "center", wrapText: true };
     cell.fill = solid(HEADER_FILL[column.role]);
+    cell.border = GRID_BORDER;
   });
 
   for (const row of rows) {
@@ -303,13 +361,30 @@ export function addPricingSheet(workbook: ExcelJS.Workbook, name: string, rows: 
       if (column.numFmt) cell.numFmt = column.numFmt;
       const fill = BODY_FILL[column.role];
       if (fill) cell.fill = solid(fill);
-      if (column.role === "edit") cell.font = { bold: true };
+      cell.border = GRID_BORDER;
+      if (column.role === "edit") cell.font = { bold: true, size: 12 };
+      if (column.role === "calc") cell.font = { italic: true, color: { argb: "FF3A3A42" } };
+      // So o que e premissa/preco/mercado fica destravado - as colunas de formula
+      // ficam trancadas pelo sheet.protect abaixo, e o Excel recusa a edicao.
+      cell.protection = { locked: !EDITAVEL.includes(column.role) };
     });
   }
 
   sheet.views = [{ state: "frozen", xSplit: 2, ySplit: HEADER_ROW }];
   sheet.autoFilter = { from: { row: HEADER_ROW, column: 1 }, to: { row: HEADER_ROW, column: COLUMNS.length } };
   if (rows.length) addHighlights(sheet, FIRST_DATA_ROW + rows.length - 1);
+  // Sem senha de proposito: o objetivo e evitar o acidente de apagar uma formula,
+  // nao trancar o cliente fora da planilha - quem quiser mexer tira a protecao em
+  // dois cliques, sem precisar pedir nada pra ninguem.
+  void sheet.protect("", {
+    selectLockedCells: true,
+    selectUnlockedCells: true,
+    formatCells: true,
+    formatColumns: true,
+    formatRows: true,
+    autoFilter: true,
+    sort: true
+  });
   return sheet;
 }
 

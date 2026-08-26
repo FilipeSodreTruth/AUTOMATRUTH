@@ -1,6 +1,8 @@
 import ExcelJS from "exceljs";
 import { describe, expect, it } from "vitest";
-import { addPricingSheet, buildMlSheetRow, buildShopeeSheetRow, buildTikTokSheetRow } from "@/lib/pricing-sheet";
+import {
+  addPricingSheet, buildMlSheetRow, buildShopeeSheetRow, buildTikTokSheetRow, latestResultPerProduct
+} from "@/lib/pricing-sheet";
 
 const round2 = (value: number) => Number(value.toFixed(2));
 
@@ -155,11 +157,61 @@ describe("frete e taxa fixa por faixa de preco", () => {
   });
 });
 
+describe("latestResultPerProduct", () => {
+  const em = (iso: string) => new Date(iso);
+  const resultado = (sku: string, suggestedPrice: number | null, iso: string, productReviewId: string | null = null) =>
+    ({ productReviewId, sku, productName: sku, suggestedPrice, createdAt: em(iso) });
+
+  it("reprecificar um produto nao faz os outros sumirem da planilha", () => {
+    const rows = latestResultPerProduct([
+      resultado("A", 100, "2026-08-26T09:00:00Z", "p1"),
+      resultado("B", 200, "2026-08-26T09:00:00Z", "p2"),
+      resultado("A", 150, "2026-08-26T11:00:00Z", "p1") // rodada nova, so com o produto A
+    ]);
+    expect(rows.map((row) => [row.sku, row.suggestedPrice])).toEqual([["A", 150], ["B", 200]]);
+  });
+
+  it("rodada nova que falhou nao apaga o preco que o produto ja tinha", () => {
+    const rows = latestResultPerProduct([
+      resultado("A", 100, "2026-08-26T09:00:00Z", "p1"),
+      resultado("A", null, "2026-08-26T11:00:00Z", "p1")
+    ]);
+    expect(rows).toHaveLength(1);
+    expect(rows[0].suggestedPrice).toBe(100);
+  });
+
+  it("produto que nunca fechou preco aparece assim mesmo", () => {
+    expect(latestResultPerProduct([resultado("SEM", null, "2026-08-26T09:00:00Z")]).map((r) => r.sku))
+      .toEqual(["SEM"]);
+  });
+
+  it("sem productReviewId, o SKU identifica o produto", () => {
+    const rows = latestResultPerProduct([
+      resultado("A", 10, "2026-08-26T09:00:00Z"),
+      resultado("A", 20, "2026-08-26T11:00:00Z")
+    ]);
+    expect(rows).toEqual([expect.objectContaining({ sku: "A", suggestedPrice: 20 })]);
+  });
+});
+
 describe("addPricingSheet", () => {
   it("marketplace sem PricingRun gera aba vazia, so com aviso + cabecalho", () => {
     const sheet = addPricingSheet(new ExcelJS.Workbook(), "TikTok Shop", []);
     expect(sheet.rowCount).toBe(2);
-    expect(sheet.getRow(2).getCell(10).value).toBe("Preço de venda");
+    expect(sheet.getRow(2).getCell(10).value).toBe("✏ Preço de venda");
+  });
+
+  it("colunas de formula ficam travadas de verdade, as editaveis nao", () => {
+    const sheet = addPricingSheet(new ExcelJS.Workbook(), "Mercado Livre", [buildMlSheetRow(ML)]);
+    // sheetProtection existe no exceljs mas nao nos types dele.
+    expect((sheet as unknown as { sheetProtection?: { sheet?: boolean } }).sheetProtection?.sheet).toBe(true);
+    const linha = sheet.getRow(3);
+    expect(linha.getCell(10).protection).toEqual({ locked: false }); // preco de venda
+    expect(linha.getCell(3).protection).toEqual({ locked: false });  // custo
+    expect(linha.getCell(7).protection).toEqual({ locked: false });  // impostos
+    expect(linha.getCell(15).protection).toEqual({ locked: false }); // margem desejada
+    expect(linha.getCell(14).protection).toEqual({ locked: true });  // margem (formula)
+    expect(linha.getCell(16).protection).toEqual({ locked: true });  // preco-alvo (formula)
   });
 
   it("as colunas calculadas sao formulas que apontam pro preco da propria linha", () => {
