@@ -19,7 +19,7 @@ function scenario(overrides: Record<string, unknown> = {}) {
     shippingDiscountType: "none",
     shippingPromotedAmount: null,
     mandatoryFreeShipping: false,
-    quoteMetadata: JSON.stringify({ request: { dimensions } }),
+    quoteMetadata: JSON.stringify({ request: { dimensions, price: 169 } }),
     ...overrides
   };
 }
@@ -35,6 +35,7 @@ describe("findRecentShippingQuotes", () => {
     const found = await findRecentShippingQuotes("product-1", dimensions);
 
     expect(found.get(pinnedShippingKey("gold_pro", false))).toEqual({
+      quotedPrice: 169,
       shippingCostAmount: 15,
       billableWeightG: 500,
       shippingDiscountRate: 0,
@@ -56,6 +57,16 @@ describe("findRecentShippingQuotes", () => {
 
   it("ignora cenario sem dimensoes no metadata", async () => {
     findMany.mockResolvedValue([scenario({ quoteMetadata: "{}" })]);
+
+    const found = await findRecentShippingQuotes("product-1", dimensions);
+
+    expect(found.size).toBe(0);
+  });
+
+  it("ignora cenario sem o preco cotado no metadata", async () => {
+    findMany.mockResolvedValue([
+      scenario({ quoteMetadata: JSON.stringify({ request: { dimensions } }) })
+    ]);
 
     const found = await findRecentShippingQuotes("product-1", dimensions);
 

@@ -31,11 +31,7 @@ export async function GET(_request: Request, context: { params: Promise<{ id: st
           // Os 4 cenarios (Classico/Premium x frete gratis/pago) ja foram
           // cotados e salvos na geracao - e o que alimenta a lista suspensa da
           // coluna Cenario, sem nenhuma chamada nova ao ML.
-          include: { scenarios: true },
-          // Teto de seguranca: projeto com muitas reprecificacoes nao pode virar
-          // uma leitura sem limite. 5000 resultados cobrem folgado o maior
-          // projeto de hoje, e a deduplicacao por produto vem depois.
-          take: 5000
+          include: { scenarios: true }
         })
       )
     )

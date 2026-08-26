@@ -217,6 +217,17 @@ describe("degrau de COMISSAO (regressao HATBRAND Premium)", () => {
     expect(comissao.formula).toContain("IF($L3>=153.1");
     expect(comissao.result).toBeCloseTo(0.125, 3);
   });
+
+  it("ignora faixa com denominador invalido ao calcular o preco-alvo", () => {
+    const row = buildMlSheetRow({ ...HATBRAND, desiredMarginPercent: 78 });
+    const sheet = addPricingSheet(new ExcelJS.Workbook(), "Mercado Livre", [row]);
+    const alvo = sheet.getRow(3).getCell(COL.alvo).value as { formula: string; result: number };
+
+    // Na faixa inferior: 1 - 16,5% - 6% - 78% < 0. A faixa superior ainda
+    // possui denominador positivo e precisa ser considerada em vez de MIN(0,...).
+    expect(alvo.result).toBeGreaterThan(0);
+    expect(alvo.formula).toMatch(/AND\(\$Q3>0,1-0\.165\d+-\$I3-\$J3-\$Q3>0\)/);
+  });
 });
 
 describe("categoria confirmada x adivinhada", () => {
@@ -456,5 +467,13 @@ describe("addPricingSheet", () => {
     expect(sheet.getRow(3).getCell(COL.concMin).value).toBe(80);
     expect(sheet.getRow(3).getCell(COL.concMed).value).toBe(90);
     expect(sheet.getRow(3).getCell(COL.concMax).value).toBe(155);
+  });
+
+  it("formatacao condicional aponta para margem, preco e preco-alvo atuais", () => {
+    const sheet = addPricingSheet(new ExcelJS.Workbook(), "Mercado Livre", [buildMlSheetRow(ML)]);
+    const refs = (sheet as unknown as { conditionalFormattings: Array<{ ref: string }> })
+      .conditionalFormattings.map((entry) => entry.ref);
+
+    expect(refs).toEqual(["P3:P3", "L3:L3", "R3:R3", "L3:L3"]);
   });
 });

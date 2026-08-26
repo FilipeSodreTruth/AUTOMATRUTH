@@ -595,7 +595,7 @@ describe("POST /api/projects/[id]/generate-ml-prices", () => {
       shippingDiscountType: "none",
       shippingPromotedAmount: null,
       mandatoryFreeShipping: false,
-      quoteMetadata: JSON.stringify({ request: { dimensions } })
+      quoteMetadata: JSON.stringify({ request: { dimensions, price: 169 } })
     }]);
 
     await POST(req({}), { params: Promise.resolve({ id: "proj1" }) });

@@ -467,12 +467,10 @@ describe("motor financeiro com cotacao oficial", () => {
       desiredMarginPercent: 0
     } as never);
 
-    // R$200 -> R$120 -> R$220 -> repete R$120: 3 chamadas ate detectar o ciclo,
-    // + 1 pra confirmar o alvo no maior preco dele. As outras 4 sao a confirmacao
-    // das fronteiras: o degrau de frete em R$200 e um segundo, artificial deste
-    // fixture (comissao fixa de R$20 em qualquer preco faz a taxa % variar
-    // sozinha - no ML de verdade ela e proporcional). Sem varrer centavo a centavo.
-    expect(quoteOfficialMlScenario).toHaveBeenCalledTimes(8);
+    // R$200 -> R$120 -> R$220 -> repete R$120: o ciclo ainda termina no maior
+    // preco. O refinamento adicional comprova a fronteira em centavos, sem fazer
+    // uma varredura linear de toda a janela de R$100.
+    expect(quoteOfficialMlScenario.mock.calls.length).toBeLessThan(30);
     expect(scenario).toMatchObject({
       quoteConfidence: "official",
       suggestedPrice: 220,
@@ -509,7 +507,7 @@ describe("motor financeiro com cotacao oficial", () => {
     expect(fretes).toEqual(new Set([21.35, 24.96]));
   });
 
-  it("confirma a fronteira do degrau cotando o preco redondo da janela", async () => {
+  it("confirma os dois centavos adjacentes na fronteira do degrau", async () => {
     // Caso real (BMC, Bermuda, MLB188064, Classico): a convergencia cotou
     // R$158,52 a 12% e R$148,76 a 14%, deixando quase R$10 de incerteza. A
     // fronteira de verdade e R$150 - conferido ao vivo na API do ML. Sem
@@ -536,6 +534,45 @@ describe("motor financeiro com cotacao oficial", () => {
     expect(precos).toContain(150);
     expect(precos).toContain(149.99);
     expect(path.map((point) => point.price)).toEqual(expect.arrayContaining([150, 149.99]));
+  });
+
+  it("continua refinando quando o primeiro preco redondo nao atravessa a fronteira", async () => {
+    quoteOfficialMlScenario.mockImplementation(async (input: { price: number }) => {
+      const taxa = input.price >= 151 ? 0.12 : 0.14;
+      return quote({
+        saleFeeAmount: Number((input.price * taxa).toFixed(2)),
+        shippingCostAmount: input.price >= 151 ? 21.35 : 19.05
+      });
+    });
+
+    const scenario = await calculateMlPricingScenario({
+      ...base({ cost: 76.69, taxPercent: 0, extraPercent: 0, extraFixedFee: 0 }),
+      initialPrice: 189,
+      desiredMarginPercent: 20
+    } as never);
+
+    const prices = (JSON.parse(scenario.quoteMetadata).path as Array<{ price: number }>).map((point) => point.price);
+    expect(prices).toEqual(expect.arrayContaining([151, 150.99]));
+  });
+
+  it("so reutiliza frete fixado no mesmo preco em que ele foi cotado", async () => {
+    quoteOfficialMlScenario.mockImplementation(async (input: { price: number }) =>
+      quote({
+        saleFeeAmount: Number((input.price * 0.1).toFixed(2)),
+        shippingCostAmount: input.price >= 150 ? 10 : 20
+      })
+    );
+
+    await calculateMlPricingScenario({
+      ...base({ cost: 76, taxPercent: 0, extraPercent: 0, extraFixedFee: 0 }),
+      initialPrice: 169,
+      desiredMarginPercent: 15,
+      pinnedShipping: { quotedPrice: 169, shippingCostAmount: 10 }
+    } as never);
+
+    const inputs = quoteOfficialMlScenario.mock.calls.map(([input]) => input as { price: number; pinnedShipping?: unknown });
+    expect(inputs.find((input) => input.price === 169)?.pinnedShipping).toBeTruthy();
+    expect(inputs.filter((input) => input.price !== 169).every((input) => !input.pinnedShipping)).toBe(true);
   });
 
   it("nao gasta cotacao com produto que nao tem degrau nenhum", async () => {

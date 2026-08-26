@@ -693,20 +693,19 @@ function targetPriceFormula(row: PricingSheetRow, line: number): string {
   if (row.scenarios.length > 1 && row.scenarios.some((scenario) => scenario.segments.length > 1)) {
     return row.scenarios.slice(0, -1).reduceRight(
       (fallback, scenario) =>
-        `IF($${COL.selectedScenario}${line}="${scenario.label}",${alvoDoCenario(scenario, line, guard)},${fallback})`,
-      alvoDoCenario(row.scenarios[row.scenarios.length - 1], line, guard)
+        `IF($${COL.selectedScenario}${line}="${scenario.label}",${alvoDoCenario(scenario, line)},${fallback})`,
+      alvoDoCenario(row.scenarios[row.scenarios.length - 1], line)
     );
   }
   if (row.segments.length < 2) {
     return `IF(${guard(`$${COL.commissionRate}${line}`)},($${COL.cost}${line}+$${COL.fixedFee}${line}+$${COL.extraFixedFee}${line}+$${COL.shipping}${line})/(1-$${COL.commissionRate}${line}-$${COL.taxRate}${line}-$${COL.extraRate}${line}-$${COL.desiredMarginRate}${line}),"")`;
   }
-  return alvoPorFaixas(row.segments, line, guard);
+  return alvoPorFaixas(row.segments, line);
 }
 
 function alvoPorFaixas(
   segments: PriceSegment[],
-  line: number,
-  guard: (rate: number | string) => string
+  line: number
 ) {
   // Com degrau, cada faixa tem o SEU preco-alvo, e ele so vale se cair dentro da
   // propria faixa - senao aquela faixa nao tem solucao. Onde nao tem, a resposta
@@ -718,24 +717,24 @@ function alvoPorFaixas(
   // que e a que precisa reproduzir a tela.
   const taxa = (segment: PriceSegment) => segment.commissionRate.toFixed(6);
   const candidates = segments.map((segment, index) => {
-    const alvo = `($${COL.cost}${line}+${segment.fixedFee}+$${COL.extraFixedFee}${line}+${segment.shipping})` +
-      `/(1-${taxa(segment)}-$${COL.taxRate}${line}-$${COL.extraRate}${line}-$${COL.desiredMarginRate}${line})`;
+    const denominator = `1-${taxa(segment)}-$${COL.taxRate}${line}-$${COL.extraRate}${line}-$${COL.desiredMarginRate}${line}`;
+    const alvo = `($${COL.cost}${line}+${segment.fixedFee}+$${COL.extraFixedFee}${line}+${segment.shipping})/${denominator}`;
     const proxima = segments[index + 1];
-    return proxima
+    const dentroDaFaixa = proxima
       ? `IF(${alvo}<${proxima.threshold},MAX(${alvo},${segment.threshold}),${NO_SOLUTION})`
       : `MAX(${alvo},${segment.threshold})`;
+    return `IF(AND($${COL.desiredMarginRate}${line}>0,${denominator}>0),${dentroDaFaixa},${NO_SOLUTION})`;
   });
-  const topo = segments[segments.length - 1];
-  return `IF(${guard(taxa(topo))},MIN(${candidates.join(",")}),"")`;
+  const menor = `MIN(${candidates.join(",")})`;
+  return `IF(${menor}<${NO_SOLUTION},${menor},"")`;
 }
 
 function alvoDoCenario(
   scenario: SheetScenario,
-  line: number,
-  guard: (rate: number | string) => string
+  line: number
 ) {
   const segments = scenario.segments.length ? scenario.segments : [{ threshold: 0, ...scenario }];
-  return alvoPorFaixas(segments, line, guard);
+  return alvoPorFaixas(segments, line);
 }
 
 function targetPrice(row: PricingSheetRow) {
@@ -774,7 +773,7 @@ function targetPrice(row: PricingSheetRow) {
 function addHighlights(sheet: ExcelJS.Worksheet, lastRow: number) {
   const first = FIRST_DATA_ROW;
   sheet.addConditionalFormatting({
-    ref: `N${first}:N${lastRow}`,
+    ref: `${COL.marginPercent}${first}:${COL.marginPercent}${lastRow}`,
     rules: [
       {
         type: "expression", priority: 1, formulae: [`AND($${COL.price}${first}>0,$${COL.profit}${first}<0)`],
@@ -793,7 +792,7 @@ function addHighlights(sheet: ExcelJS.Worksheet, lastRow: number) {
   // Preco acima do maior concorrente: a margem pode ter melhorado, mas o anuncio
   // saiu do mercado - o outro lado da mesma decisao.
   sheet.addConditionalFormatting({
-    ref: `J${first}:J${lastRow}`,
+    ref: `${COL.price}${first}:${COL.price}${lastRow}`,
     rules: [
       {
         type: "expression", priority: 5, formulae: [`AND($${COL.competitorMax}${first}>0,$${COL.price}${first}>$${COL.competitorMax}${first})`],
@@ -804,7 +803,7 @@ function addHighlights(sheet: ExcelJS.Worksheet, lastRow: number) {
   // Nem sempre a margem desejada cabe neste mercado: se o proprio preco-alvo ja
   // passa do maior concorrente, o problema nao e o preco, e a margem pedida.
   sheet.addConditionalFormatting({
-    ref: `P${first}:P${lastRow}`,
+    ref: `${COL.targetPrice}${first}:${COL.targetPrice}${lastRow}`,
     rules: [
       {
         type: "expression", priority: 6, formulae: [`AND($${COL.competitorMax}${first}>0,$${COL.targetPrice}${first}>$${COL.competitorMax}${first})`],
@@ -813,7 +812,7 @@ function addHighlights(sheet: ExcelJS.Worksheet, lastRow: number) {
     ]
   });
   sheet.addConditionalFormatting({
-    ref: `J${first}:J${lastRow}`,
+    ref: `${COL.price}${first}:${COL.price}${lastRow}`,
     rules: [
       {
         type: "expression", priority: 4, formulae: [`AND($${COL.price}${first}>0,$${COL.profit}${first}<0)`],

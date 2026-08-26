@@ -3,6 +3,7 @@ import { fromJsonString } from "@/lib/json";
 import type { MlPackageDimensions } from "@/lib/ml-package-dimensions";
 
 export type CachedShippingQuote = {
+  quotedPrice: number;
   shippingCostAmount: number | null;
   billableWeightG: number | null;
   shippingDiscountRate: number | null;
@@ -30,11 +31,9 @@ function dimensionsMatch(
   );
 }
 
-// Cotacao de frete oficial (shipping_options/free) e lenta e nao muda com o
-// preco na pratica - so com dimensao/categoria/tipo de anuncio/frete. Se o
-// produto ja tem uma cotacao das ultimas 24h com as MESMAS dimensoes, essa
-// chamada pode ser pulada na proxima rodada (so a taxa por categoria, mais
-// rapida, e recotada de fato).
+// Cotacao de frete oficial (shipping_options/free) e lenta. Ela pode ser
+// reaproveitada por ate 24h quando as dimensoes batem, mas somente no mesmo
+// preco: a obrigatoriedade e o custo do frete tambem podem mudar por faixa.
 export async function findRecentShippingQuotes(
   productReviewId: string,
   dimensions: MlPackageDimensions
@@ -67,15 +66,18 @@ export async function findRecentShippingQuotes(
     if (found.has(key)) continue;
     if (scenario.shippingCostAmount == null || scenario.billableWeightG == null) continue;
 
-    const metadata = fromJsonString<{ request?: { dimensions?: unknown } }>(
+    const metadata = fromJsonString<{ request?: { dimensions?: unknown; price?: unknown } }>(
       scenario.quoteMetadata,
       {}
     );
     const cachedDimensions =
       (metadata?.request?.dimensions as MlPackageDimensions | undefined) ?? null;
     if (!dimensionsMatch(dimensions, cachedDimensions)) continue;
+    const quotedPrice = Number(metadata?.request?.price);
+    if (!Number.isFinite(quotedPrice) || quotedPrice <= 0) continue;
 
     found.set(key, {
+      quotedPrice,
       shippingCostAmount: scenario.shippingCostAmount,
       billableWeightG: scenario.billableWeightG,
       shippingDiscountRate: scenario.shippingDiscountRate,

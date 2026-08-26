@@ -21,8 +21,7 @@ export type MlPriceEvaluationInput = {
   buyerFreeShipping: boolean;
   dimensions: MlPackageDimensions | null;
   sellerReputation: UiSellerReputation;
-  // Cotacao de frete reaproveitada (dimensoes iguais a rodada anterior, <24h)
-  // - pula shipping_options/free em toda iteracao da convergencia.
+  // Cotacao de frete reaproveitada (dimensoes e preco iguais, <24h).
   pinnedShipping?: CachedShippingQuote | null;
 };
 
@@ -66,7 +65,7 @@ export async function evaluateMlPriceScenario(
     buyerFreeShipping: input.buyerFreeShipping,
     dimensions: input.dimensions!,
     sellerReputation: input.sellerReputation,
-    pinnedShipping: input.pinnedShipping
+    pinnedShipping: pinnedShippingAtPrice(input.pinnedShipping, input.price)
   });
 
   return evaluateQuote(quote, input, input.price);
@@ -171,7 +170,7 @@ async function convergeMlPricingScenario(
       buyerFreeShipping: input.buyerFreeShipping,
       dimensions: input.dimensions!,
       sellerReputation: input.sellerReputation,
-      pinnedShipping: input.pinnedShipping
+      pinnedShipping: pinnedShippingAtPrice(input.pinnedShipping, price)
     });
 
     // Frete gratis obrigatorio depende do PRECO, e o preco so e conhecido no
@@ -241,11 +240,11 @@ async function convergeMlPricingScenario(
 // larga: no Fellas o Classico foi cotado a R$148,76 (14%) e R$158,52 (12%), quase
 // R$10 de incerteza. Escolher um dos extremos faz a planilha divergir da tela pra
 // qualquer preco no meio - e a tela e a referencia. Entao, quando ha degrau, o
-// motor cota o candidato REDONDO dentro da janela e o centavo anterior: com os
-// dois pontos, a fronteira deixa de ser estimativa e passa a ser a resposta do
-// proprio ML. Custo: so nos produtos que tem degrau, e as faixas do ML sao
-// poucas (medimos uma por produto).
-const MAX_REFINAMENTOS = 3;
+// motor faz uma busca binaria em centavos dentro da janela ate comprovar dois
+// precos adjacentes em faixas diferentes. Assim a fronteira deixa de ser
+// estimativa e passa a ser a resposta do proprio ML.
+const MAX_FRONTEIRAS_REFINADAS = 3;
+const MAX_COTACOES_POR_FRONTEIRA = 16;
 
 async function refineStepBoundaries(
   input: MlConvergenceInput,
@@ -253,13 +252,17 @@ async function refineStepBoundaries(
 ): Promise<QuotePathPoint[]> {
   const ordered = [...path].sort((a, b) => a.price - b.price);
   const refinado = [...path];
-  let feitos = 0;
-  for (let i = 1; i < ordered.length && feitos < MAX_REFINAMENTOS; i++) {
+  let fronteirasRefinadas = 0;
+  for (let i = 1; i < ordered.length && fronteirasRefinadas < MAX_FRONTEIRAS_REFINADAS; i++) {
     if (mesmaFaixa(ordered[i - 1], ordered[i])) continue;
-    const candidato = precoRedondoEntre(ordered[i - 1].price, ordered[i].price);
-    if (candidato == null) continue;
-    feitos++;
-    for (const preco of [candidato, roundMoney(candidato - 0.01)]) {
+    let inferior = ordered[i - 1];
+    let superior = ordered[i];
+    let cotacoes = 0;
+
+    while (toCents(superior.price) - toCents(inferior.price) > 1
+      && cotacoes < MAX_COTACOES_POR_FRONTEIRA) {
+      const centavos = Math.floor((toCents(inferior.price) + toCents(superior.price)) / 2);
+      const preco = roundMoney(centavos / 100);
       const quote = await quoteOfficialMlScenario({
         categoryId: input.categoryId,
         listingTypeId: input.listingTypeId,
@@ -267,16 +270,29 @@ async function refineStepBoundaries(
         buyerFreeShipping: input.buyerFreeShipping,
         dimensions: input.dimensions!,
         sellerReputation: input.sellerReputation,
-        pinnedShipping: input.pinnedShipping
+        pinnedShipping: pinnedShippingAtPrice(input.pinnedShipping, preco)
       });
-      if (quote.saleFeeAmount === null || quote.shippingCostAmount === null) continue;
-      refinado.push({
+      cotacoes++;
+      if (quote.saleFeeAmount === null || quote.shippingCostAmount === null) break;
+      const ponto = {
         price: preco,
         saleFeeAmount: quote.saleFeeAmount,
         fixedFeeAmount: quote.fixedFeeAmount ?? 0,
         shippingCostAmount: quote.shippingCostAmount
-      });
+      };
+      refinado.push(ponto);
+
+      if (mesmaFaixa(inferior, ponto)) {
+        inferior = ponto;
+      } else if (mesmaFaixa(ponto, superior)) {
+        superior = ponto;
+      } else {
+        // Apareceu uma terceira faixa dentro da janela. Os novos pontos ficam
+        // preservados, e outra passagem poderá refinar cada fronteira separada.
+        break;
+      }
     }
+    if (toCents(superior.price) - toCents(inferior.price) === 1) fronteirasRefinadas++;
   }
   return refinado;
 }
@@ -291,17 +307,6 @@ function mesmaFaixa(a: QuotePathPoint, b: QuotePathPoint) {
   return toCents(a.fixedFeeAmount) === toCents(b.fixedFeeAmount)
     && toCents(a.shippingCostAmount) === toCents(b.shippingCostAmount)
     && Math.abs(taxa(a) - taxa(b)) < TOLERANCIA_DE_FAIXA;
-}
-
-// As faixas do ML sao valores redondos - R$79, R$150 - entao o candidato e o
-// numero mais "redondo" dentro da janela. Se nao houver nenhum, nao ha o que
-// chutar e a janela fica como esta.
-function precoRedondoEntre(menor: number, maior: number) {
-  for (const passo of [50, 25, 10, 5, 1]) {
-    const candidato = Math.floor(menor / passo) * passo + passo;
-    if (candidato > menor && candidato <= maior) return candidato;
-  }
-  return null;
 }
 
 export type QuotePathPoint = {
@@ -325,6 +330,15 @@ function withQuotePath(
   } catch {
     return scenario;
   }
+}
+
+function pinnedShippingAtPrice(
+  pinnedShipping: CachedShippingQuote | null | undefined,
+  price: number
+) {
+  return pinnedShipping && toCents(pinnedShipping.quotedPrice) === toCents(price)
+    ? pinnedShipping
+    : null;
 }
 
 // Maior preco entre os que fazem parte do ciclo (os visitados a partir da
