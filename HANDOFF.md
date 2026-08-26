@@ -1,5 +1,49 @@
 # Handoff - Central de Curadoria e Precificacao Mercado Livre (AutomaTruth)
 
+## Sessao 2026-08-26 (fotos 5/6 por produto: link livre, sem "do anuncio")
+
+Pedido do Filipe: o envio das fotos de referencia 5/6 POR PRODUTO precisa ter opcao
+de link, como a foto de referencia padrao, e nao ter a opcao de escolher do anuncio.
+
+**Por que a regra antiga nao fazia sentido.** `POST manual-reference-photo` aceitava
+`sourceUrl` e validava contra `candidateImageUrls(linkedCandidate)` - a foto tinha
+que pertencer ao anuncio ML vinculado AO PROPRIO PRODUTO. Mas o slot 5/6 e uma
+referencia de ESTILO: o anuncio de OUTRO produto que o operador achou bonito. Por
+definicao ela nunca esta na lista do anuncio deste produto. Na pratica a opcao so
+servia pra copiar a composicao do proprio anuncio, que nao e o caso de uso.
+
+**Servidor.** O ramo JSON passa a aceitar link livre. Some a validacao por candidato
+e o import de `candidate-media`. O campo virou `url`, com `sourceUrl` ainda aceito
+(aba aberta com o payload velho continua funcionando).
+
+**Reuso.** `rehostImageUrl` (baixar o link -> re-hospedar no nosso Storage, com
+fallback pro proprio link se o download falhar) vivia como funcao privada dentro de
+`app/api/products/[id]/reference-photo/route.ts`. Virou export de
+`lib/image-rehost.ts`, que ja e o modulo desse assunto, e agora serve as duas rotas.
+O guard anti-SSRF nao mudou de lugar: continua dentro do `fetchImageBytes`
+(`safe-fetch`), por onde o helper passa. O import do Storage/normalize dentro do
+helper e dinamico de proposito - `lib/image-rehost.ts` tambem exporta helpers puros
+(`normalizeImageUrl`) usados fora do caminho de upload, e nao vale arrastar as
+credenciais do Supabase pra todo mundo que so quer normalizar url.
+
+Efeito colateral bom pro slot 5/6: link que nao baixa deixou de ser erro 400 e passou
+a guardar o proprio link, igual a foto padrao ja fazia. Faz sentido aqui porque quem
+le essa URL depois e o extrator de estilo (OpenRouter), que busca da rede DELE - pode
+alcancar o que nosso servidor nao alcanca.
+
+**UI** (`ProductImagesPanel`, bloco do modo manual). O botao "Escolher do anuncio"
+virou "Colar link" **na mesma posicao**, e a grade de miniaturas do anuncio deu lugar
+a um campo de link + "Salvar link" (Enter tambem salva). `chooseManualPhoto` virou
+`saveManualPhotoLink`; `pickerSlot` virou `linkSlot`/`linkUrl`. Com o picker fora, a
+prop `referencePhotos` ficou morta no painel e foi removida dele e do
+`ProductImagesSection` - o `ReferencePhotoPicker` (outro componente, que escolhe quais
+fotos DO PRODUTO a IA usa) continua recebendo a sua normalmente.
+
+**Verificacao.** `npx vitest run`: 211 arquivos, 2265 testes, tudo passando.
+`npx tsc --noEmit` limpo. `tests/product-manual-reference-photo-route.test.ts`: os 3
+casos de "foto do anuncio" viraram link livre, fallback de link que nao baixa,
+compat do `sourceUrl` e rejeicao de texto que nao e http.
+
 ## Sessao 2026-08-26 (fotos de referencia 5/6: religadas, no robo e opcionais)
 
 Tres pedidos do Filipe numa tacada, sobre a feature que estava em standby desde

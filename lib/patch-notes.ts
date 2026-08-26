@@ -9,6 +9,11 @@ export type PatchNote = {
 export const PATCH_NOTES: PatchNote[] = [
   {
     date: "2026-08-26",
+    title: "Foto de referência do produto agora aceita link",
+    description: "Nas imagens extras por referência (5 e 6), o botão \"Escolher do anúncio\" virou \"Colar link\": dá pra apontar qualquer anúncio ou imagem da internet que você achou bonita, além de enviar o arquivo — as mesmas duas opções da foto de referência do produto. Escolher do anúncio saiu porque a referência de estilo é justamente o anúncio de OUTRO produto, que nunca estava naquela lista."
+  },
+  {
+    date: "2026-08-26",
     title: "Imagens extras por referência voltaram — de graça e sem obrigação",
     description: "As fotos 5 e 6, que copiam a composição de um anúncio de referência, voltaram para a aba Imagens e a tela Categorias voltou ao menu. Agora elas são geradas pelo robô do seu PC, sem custo por imagem, e são opcionais: nunca impedem a exportação do produto para o ERP. Enquanto o robô não pega, o slot aparece como \"Na fila, aguardando o robô\" em vez de \"Gerando...\"."
   },

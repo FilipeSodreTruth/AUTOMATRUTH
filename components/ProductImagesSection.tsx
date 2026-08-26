@@ -225,7 +225,6 @@ export function ProductImagesSection({
               manualReferenceMode={manualReferenceMode}
               manualReferencePhoto1Url={manualReferencePhoto1Url}
               manualReferencePhoto2Url={manualReferencePhoto2Url}
-              referencePhotos={referencePhotos}
             />
           )}
         </>
