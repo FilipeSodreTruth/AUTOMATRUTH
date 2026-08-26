@@ -1,12 +1,13 @@
 import { NextRequest, NextResponse } from "next/server";
 import { verifyToken } from "@/lib/auth-token";
 import { prisma } from "@/lib/prisma";
+import { ALL_SLOTS, REFERENCE_SLOTS } from "@/lib/image-roles";
 import { uploadImage, deleteImage } from "@/lib/supabase-storage";
 import { imageBudget, normalizeUploadedImage, imageFormatMeta } from "@/lib/image-budget";
 
 export const dynamic = "force-dynamic";
 
-const VALID_SLOTS = new Set(["1-fundo-branco", "2-especificacoes", "3-avaliacoes", "4-ambientada"]);
+const VALID_SLOTS = new Set<string>([...ALL_SLOTS, ...REFERENCE_SLOTS]);
 
 // O robo devolve uma imagem gerada (PNG em base64). Sobe pro Supabase Storage e
 // registra/atualiza a ProductImage com status "pending_review" (revisao humana).
@@ -30,7 +31,7 @@ export async function POST(request: NextRequest) {
   const imageBase64 = String(body?.imageBase64 || "");
   if (!productId || !VALID_SLOTS.has(slot) || !imageBase64) {
     return NextResponse.json(
-      { ok: false, error: "Informe productId, slot valido (1-fundo-branco...4-ambientada) e imageBase64." },
+      { ok: false, error: "Informe productId, slot valido (1-fundo-branco...6-referencia-2) e imageBase64." },
       { status: 400 }
     );
   }

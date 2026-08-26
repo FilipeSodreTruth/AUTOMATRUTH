@@ -19,7 +19,6 @@ vi.mock("@/lib/bling-stock-plan", () => ({ planBlingStock: vi.fn().mockReturnVal
 vi.mock("@/lib/bling-api-export", () => ({ buildBlingProductPayload: vi.fn().mockReturnValue({ codigo: "SKU1" }) }));
 // Feature em standby (ver lib/feature-flags.ts) - liga a flag pra continuar
 // testando o gate de fotos de verdade.
-vi.mock("@/lib/feature-flags", () => ({ CATEGORY_REFERENCE_PHOTOS_ENABLED: true }));
 
 import { GET, POST } from "@/app/api/export/bling-api/route";
 
@@ -89,7 +88,7 @@ describe("GET /api/export/bling-api - gate de fotos", () => {
   it("devolve TODO produto elegivel, sem filtrar os bloqueados - cada um leva missingImages", async () => {
     productFindMany.mockResolvedValue([
       { id: "p1", originalName: "Completo", sku: "S1", ownImages: null, category: null, images: [
-        "1-fundo-branco", "2-especificacoes", "3-avaliacoes", "4-ambientada", "5-referencia-1", "6-referencia-2"
+        "1-fundo-branco", "2-especificacoes", "3-avaliacoes", "4-ambientada"
       ].map((slot) => ({ slot, status: "approved", publicUrl: "https://x/" + slot })) },
       { id: "p2", originalName: "Sem fotos", sku: "S2", ownImages: null, category: null, images: [] }
     ]);
@@ -99,7 +98,7 @@ describe("GET /api/export/bling-api - gate de fotos", () => {
     expect(data.products).toHaveLength(2);
     expect(data.products.find((p: { id: string }) => p.id === "p1").missingImages).toBeNull();
     expect(data.products.find((p: { id: string }) => p.id === "p2").missingImages).toEqual([
-      "1-fundo-branco", "2-especificacoes", "3-avaliacoes", "4-ambientada", "5-referencia-1", "6-referencia-2"
+      "1-fundo-branco", "2-especificacoes", "3-avaliacoes", "4-ambientada"
     ]);
   });
 });

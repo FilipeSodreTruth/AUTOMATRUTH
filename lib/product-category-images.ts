@@ -5,16 +5,39 @@ type ReferenceSlot = (typeof REFERENCE_SLOTS)[number];
 type CategoryPhotoInfo = { needsExtraPhotos: boolean; referencePhoto1Url: string | null; referencePhoto2Url: string | null };
 
 // Upsert de UM slot de referencia (5 ou 6) com a URL de estilo informada - volta
-// pra "generating" (o worker de imagem processa a partir dai) e limpa
-// rejeicao/erro anteriores. Primitiva compartilhada: o fluxo de categoria
-// (syncCategoryReferenceSlots, so quando as 2 fotos estao definidas) e o modo
-// "foto manual" (cada slot independente) usam a MESMA funcao.
+// pra "queued" e limpa rejeicao/erro anteriores. Primitiva compartilhada: o fluxo
+// de categoria (syncCategoryReferenceSlots, so quando as 2 fotos estao definidas)
+// e o modo "foto manual" (cada slot independente) usam a MESMA funcao.
+//
+// "queued" (e nao "generating") porque quem gera 5/6 e o ROBO local, e ele
+// precisa distinguir "esperando alguem pegar" de "um robo ja pegou". Com os dois
+// no mesmo status, a linha recem-criada parecia reivindicada e nenhum robo podia
+// pega-la; e a tela tinha que ADIVINHAR "na fila" por tempo decorrido. O robo
+// troca pra "generating" ao reivindicar (POST /api/images/claim).
+// Conta cliente NAO tem essa funcionalidade (decisao do dono, 2026-08-25). Motivo
+// tecnico que fecha com a decisao: conta cliente nao roda robo local - o
+// /api/images/pending responde 403 pra ela - e os slots 5/6 saem SO do robo desde
+// que deixaram a chave paga. Criar a linha ali deixaria a galeria em "Na fila,
+// aguardando o robô" pra sempre, sem ninguem pra pegar.
+//
+// ponytail: 1 SELECT por produto. Os chamadores em lote (import, assign-bulk) ja
+// rodam 1 query por produto, entao nao muda a ordem de grandeza. Se virar
+// gargalo, resolver por PROJETO no chamador em vez de por produto aqui.
+async function isContaCliente(productId: string): Promise<boolean> {
+  const product = await prisma.productReview.findUnique({
+    where: { id: productId },
+    select: { project: { select: { owner: { select: { clientAccountId: true } } } } }
+  });
+  return Boolean(product?.project?.owner?.clientAccountId);
+}
+
 export async function upsertReferenceSlot(productId: string, slot: ReferenceSlot, url: string): Promise<void> {
+  if (await isContaCliente(productId)) return;
   const label = slot === REFERENCE_SLOTS[0] ? "Referência 1" : "Referência 2";
   await prisma.productImage.upsert({
     where: { productReviewId_slot: { productReviewId: productId, slot } },
-    create: { productReviewId: productId, slot, label, status: "generating", styleReferenceUrl: url, rejectionReason: null, error: null },
-    update: { status: "generating", styleReferenceUrl: url, rejectionReason: null, error: null }
+    create: { productReviewId: productId, slot, label, status: "queued", styleReferenceUrl: url, rejectionReason: null, error: null },
+    update: { status: "queued", styleReferenceUrl: url, rejectionReason: null, error: null }
   });
 }
 
