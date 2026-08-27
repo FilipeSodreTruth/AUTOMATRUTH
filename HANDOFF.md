@@ -1,5 +1,51 @@
 # Handoff - Central de Curadoria e Precificacao Mercado Livre (AutomaTruth)
 
+## Sessao 2026-08-27 (conta OpenAI a recarregar por time)
+
+Pedido do Filipe: saber qual email precisa ser reposto com base no time. O painel
+de times ja mostrava "🔴 sem credito" (`quotaBlocked`), mas nao dizia QUAL conta
+recarregar - a relacao time -> conta OpenAI que paga so existia na cabeca de quem
+configurou as envs.
+
+`Team.billingEmail String?` (migration `20260826120000_team_billing_email`,
+nullable, sem backfill) + coluna "Conta a recarregar" no `TeamsPanel`, editavel
+inline (clica no valor, Enter salva, Esc cancela). O PATCH de `/api/teams/[id]`
+aceita string vazia como LIMPAR (vira null) - por isso nao usa o mesmo `.trim()`
+truthy dos outros campos, que so aceitam valor novo.
+
+So o EMAIL entra no banco. A chave continua vivendo apenas no nome da env
+(`Team.keyEnvVar`), como sempre - o painel segue mostrando so se a env existe,
+nunca o valor.
+
+**Descartado:** guardar tambem o final da chave (4 caracteres) que identifica a
+chave dentro da conta OpenAI. A coluna "Env da chave" ja diz qual chave e de qual
+time, e o email ja diz onde recarregar - o codigo seria uma terceira coisa a
+manter em dia a cada rotacao de chave.
+
+**Dado a preencher:** os emails NAO sao populados por migration - o admin cadastra
+em `/settings`. Na configuracao atual, times 3, 4 e 5 tem conta conhecida
+(vitor@, suporte@, contato@); times 1 e 2 ficam em "definir email" ate o Filipe
+confirmar quais contas sao.
+
+### Armadilha encontrada (para a proxima vez)
+
+`npx prisma format` reformatou o `schema.prisma` INTEIRO - 455 insercoes / 451
+delecoes, realinhando todos os models - e quebrou
+`tests/opportunity-schema.test.ts` e `tests/pricing-scenario-schema.test.ts`, que
+casam texto exato do schema. Revertido; o campo foi aplicado a mao, realinhando so
+o bloco do `model Team`. **Nao rodar `prisma format` neste repo** enquanto esses
+testes casarem string crua.
+
+Segundo ponto: os worktrees compartilham `node_modules` por symlink, entao
+`npx prisma generate` reescreve o client de TODOS. Aqui foi seguro porque a unica
+divergencia de schema entre as branches ativas era um comentario (nenhum campo a
+menos) - vale conferir isso antes de gerar, nao depois.
+
+### Verificacao
+
+`npx vitest run`: 212 arquivos, 2304 testes, tudo passando. `npx tsc --noEmit`
+limpo. Branch sincronizada com a `main` pos-#18 antes de commitar.
+
 ## Sessao 2026-08-26 (planilha de precificacao viva + ciclo de preco no ML)
 
 Duas mudancas independentes, as duas na precificacao.
