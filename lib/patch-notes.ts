@@ -9,6 +9,11 @@ export type PatchNote = {
 export const PATCH_NOTES: PatchNote[] = [
   {
     date: "2026-08-27",
+    title: "Simular anúncio funciona sem custo cadastrado",
+    description: "No card de precificação do Mercado Livre, o \"Simular anúncio\" deixou de exigir custo: dá para testar qualquer preço de venda e ver comissão, frete e quanto você recebe mesmo em produto sem custo na planilha. Só lucro e margem continuam em branco até o custo ser preenchido, porque só eles dependem dele."
+  },
+  {
+    date: "2026-08-27",
     title: "Configurações mostram qual conta recarregar por time",
     description: "A tabela de times em Configurações ganhou a coluna \"Conta a recarregar\": clique nela e anote o email da conta OpenAI que paga por aquele time. Quando o crédito acabar e aparecer o \"sem crédito\", o email de quem precisa ser reposto está na mesma linha, em vez de depender de quem lembra qual chave é de quem."
   },

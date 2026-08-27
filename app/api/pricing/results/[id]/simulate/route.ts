@@ -24,7 +24,7 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
     ? (await ensureProjectAccess(user, result.pricingRun.project))
     : isAdmin(user) || result.pricingRun.userId === user.id);
   if (!result || !canSimulate) return NextResponse.json({ ok: false, error: "Resultado não encontrado." }, { status: 404 });
-  if (!result.categoryId || result.cost == null) return NextResponse.json({ ok: false, error: "Produto sem categoria ou custo." }, { status: 422 });
+  if (!result.categoryId) return NextResponse.json({ ok: false, error: "Produto sem categoria." }, { status: 422 });
   const approvalEligible = isConfirmedMlPricingCategory(result.categoryStatus);
   if (!approvalEligible && body?.allowUnconfirmedCategory !== true) {
     return NextResponse.json(
@@ -39,7 +39,9 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
   const common = {
     categoryId: result.categoryId,
     price,
-    cost: result.cost,
+    // Comissao, frete e taxas do ML nao dependem do custo - so lucro e margem
+    // dependem. Produto sem custo continua simulando preco normalmente.
+    cost: result.cost ?? 0,
     taxPercent: result.taxPercent || 0,
     extraPercent: result.extraPercent || 0,
     extraFixedFee: result.extraFixedFee || 0,
@@ -47,6 +49,9 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
     dimensions: readMlPackageDimensions(raw),
     sellerReputation: parseUiSellerReputation(result.pricingRun.sellerReputation)
   };
-  const scenarios = await evaluateMlPriceScenarios(common);
+  const quoted = await evaluateMlPriceScenarios(common);
+  const scenarios = result.cost == null
+    ? quoted.map((scenario) => ({ ...scenario, netProfit: null, netMarginPercent: null }))
+    : quoted;
   return NextResponse.json({ ok: true, approvalEligible, scenarios });
 }
