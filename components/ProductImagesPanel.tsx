@@ -1,8 +1,8 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import JSZip from "jszip";
-import { Check, CheckCheck, Download, ImageIcon, Loader2, Plus, RefreshCw, X } from "lucide-react";
+import { Check, CheckCheck, Download, ImageIcon, ImageUp, Loader2, Plus, RefreshCw, X } from "lucide-react";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { Chip, Panel } from "@/components/hud";
 import { Button, Input } from "@/components/ui";
@@ -90,6 +90,11 @@ export function ProductImagesPanel({
   const [bulkApproving, setBulkApproving] = useState(false);
   // Slot da foto propria aguardando confirmacao de remocao (ConfirmDialog).
   const [removingSlot, setRemovingSlot] = useState<string | null>(null);
+  // Upload das fotos extras no mesmo formato do painel de fotos de referencia:
+  // arrastar varias de uma vez ou colar link (Drive etc.).
+  const extraFileRef = useRef<HTMLInputElement | null>(null);
+  const [extraDragging, setExtraDragging] = useState(false);
+  const [extraUrl, setExtraUrl] = useState("");
   const [categoryId, setCategoryId] = useState(currentCategoryId);
   const [savingCategory, setSavingCategory] = useState(false);
   const [manualMode, setManualModeFlag] = useState(manualReferenceMode);
@@ -234,8 +239,7 @@ export function ProductImagesPanel({
   }
 
   // Adiciona fotos PROPRIAS extras (somam as 4 da IA; entram no export aprovadas).
-  async function handleUpload(event: React.ChangeEvent<HTMLInputElement>) {
-    const files = event.target.files;
+  async function handleUpload(files: FileList | null) {
     if (!files || !files.length) return;
     setUploading(true);
     setMessage(null);
@@ -251,7 +255,31 @@ export function ProductImagesPanel({
       setMessage({ type: "error", text: error instanceof Error ? error.message : "Falha ao enviar a foto." });
     } finally {
       setUploading(false);
-      event.target.value = "";
+      if (extraFileRef.current) extraFileRef.current.value = "";
+    }
+  }
+
+  // Foto extra por link (Drive etc.) - mesma rota, corpo JSON { url }.
+  async function addExtraUrl() {
+    const link = extraUrl.trim();
+    if (!link) return;
+    setUploading(true);
+    setMessage(null);
+    try {
+      const response = await fetch(`/api/products/${productId}/extra-images`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ url: link })
+      });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok || !data.ok) throw new Error(data.error || "Falha ao salvar o link.");
+      setExtraUrl("");
+      await refresh();
+      setMessage({ type: "success", text: "Foto adicionada." });
+    } catch (error) {
+      setMessage({ type: "error", text: error instanceof Error ? error.message : "Falha ao salvar o link." });
+    } finally {
+      setUploading(false);
     }
   }
 
@@ -464,41 +492,13 @@ export function ProductImagesPanel({
 
                   {/* Campo de motivo (mini-prompt de correcao) ao rejeitar. */}
                   {rejectingSlot === slotDef.key && (
-                    <div
-                      className="mt-1 space-y-1.5 rounded-card border p-2"
-                      style={{ borderColor: "color-mix(in srgb, var(--danger) 35%, transparent)", background: "color-mix(in srgb, var(--danger) 8%, transparent)" }}
-                    >
-                      <textarea
-                        value={reason}
-                        onChange={(event) => setReason(event.target.value)}
-                        rows={3}
-                        autoFocus
-                        placeholder="O que deu errado? Ex.: cor diferente do produto, faltou a embalagem, texto com erro... (opcional)"
-                        className="w-full resize-y rounded-control border p-2 text-xs leading-5 outline-none"
-                        style={{ borderColor: "var(--line)", background: "var(--panel)", color: "var(--ink)" }}
-                      />
-                      <div className="flex items-center gap-2">
-                        <Button
-                          variant="secondary"
-                          className="h-7 flex-1 px-2 text-xs"
-                          disabled={busy}
-                          onClick={() => setStatus(slotDef.key, "rejected", reason)}
-                        >
-                          <X size={13} /> Rejeitar e refazer
-                        </Button>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setRejectingSlot(null);
-                            setReason("");
-                          }}
-                          className="text-xs font-medium hover:opacity-80"
-                          style={{ color: "var(--muted)" }}
-                        >
-                          Cancelar
-                        </button>
-                      </div>
-                    </div>
+                    <RejectReasonBox
+                      reason={reason}
+                      onReason={setReason}
+                      busy={busy}
+                      onConfirm={() => setStatus(slotDef.key, "rejected", reason)}
+                      onCancel={() => { setRejectingSlot(null); setReason(""); }}
+                    />
                   )}
                 </>
               ) : image?.status === "generating" ? (
@@ -518,13 +518,6 @@ export function ProductImagesPanel({
           <h3 className="mr-auto text-sm font-semibold" style={{ color: "var(--ink)" }}>
             Minhas fotos extras <span className="font-normal" style={{ color: "var(--muted)" }}>— entram no anúncio junto das 4 da IA</span>
           </h3>
-          <label
-            className="inline-flex cursor-pointer items-center gap-1 rounded-full border px-2.5 py-1 text-xs font-medium hover:bg-[color:var(--line)]"
-            style={{ borderColor: "var(--line)", color: "var(--ink)" }}
-          >
-            {uploading ? <Loader2 size={13} className="animate-spin" /> : <Plus size={13} />} Adicionar foto
-            <input type="file" accept="image/*" multiple className="hidden" onChange={handleUpload} disabled={uploading} />
-          </label>
         </div>
 
         {extras.length > 0 ? (
@@ -551,8 +544,48 @@ export function ProductImagesPanel({
             ))}
           </div>
         ) : (
-          <p className="text-xs" style={{ color: "var(--muted)" }}>Nenhuma foto própria adicionada. Use “Adicionar foto” para somar fotos suas às 4 da IA.</p>
+          <p className="text-xs" style={{ color: "var(--muted)" }}>Nenhuma foto própria adicionada — some fotos suas às 4 da IA abaixo.</p>
         )}
+
+        {/* Mesmo formato de envio das fotos de referencia (OwnImagesPanel):
+            arrastar varias de uma vez ou colar um link. */}
+        <input
+          ref={extraFileRef}
+          type="file"
+          accept="image/*"
+          multiple
+          className="hidden"
+          onChange={(event) => handleUpload(event.target.files)}
+        />
+        <div
+          onClick={() => !uploading && extraFileRef.current?.click()}
+          onDragOver={(event) => { event.preventDefault(); setExtraDragging(true); }}
+          onDragLeave={() => setExtraDragging(false)}
+          onDrop={(event) => {
+            event.preventDefault();
+            setExtraDragging(false);
+            if (event.dataTransfer.files?.length) void handleUpload(event.dataTransfer.files);
+          }}
+          className="mt-3 flex cursor-pointer flex-col items-center justify-center gap-1 rounded-control border-2 border-dashed px-4 py-5 text-center transition-colors"
+          style={extraDragging
+            ? { borderColor: "var(--ok)", background: "color-mix(in srgb, var(--ok) 10%, transparent)" }
+            : { borderColor: "var(--line)" }}
+        >
+          {uploading ? <Loader2 size={18} className="animate-spin" style={{ color: "var(--muted)" }} /> : <ImageUp size={18} style={{ color: "var(--muted)" }} />}
+          <span className="text-sm font-medium" style={{ color: "var(--ink)" }}>Arraste as fotos aqui ou clique para escolher (várias de uma vez)</span>
+          <span className="text-xs" style={{ color: "var(--muted)" }}>PNG, JPG ou WEBP</span>
+        </div>
+        <div className="mt-2 flex flex-wrap items-center gap-2">
+          <span className="text-xs" style={{ color: "var(--muted)" }}>ou cole um link (Drive, etc.):</span>
+          <Input
+            value={extraUrl}
+            onChange={(event) => setExtraUrl(event.target.value)}
+            onKeyDown={(event) => { if (event.key === "Enter") void addExtraUrl(); }}
+            placeholder="https://..."
+            className="h-9 min-w-0 flex-1"
+          />
+          <Button variant="secondary" onClick={() => void addExtraUrl()} disabled={uploading || !extraUrl.trim()}>Salvar link</Button>
+        </div>
       </div>
 
       {/* Imagens EXTRAS por referencia (slots 5/6): definidas pela CATEGORIA do
@@ -626,14 +659,25 @@ export function ProductImagesPanel({
                   </div>
                   <p className="text-xs font-medium" style={{ color: "var(--ink)" }}>{slotDef.label}</p>
                   {image?.publicUrl ? (
+                    <>
                     <div className="flex gap-1.5">
                       <Button variant="primary" className="h-8 flex-1 px-2 text-xs" disabled={busySlot === slotDef.key || bulkApproving || image.status === "approved"} onClick={() => setStatus(slotDef.key, "approved")}>
                         <Check size={14} /> Aprovar
                       </Button>
-                      <Button variant="secondary" className="h-8 px-2 text-xs" disabled={busySlot === slotDef.key || bulkApproving || image.status === "rejected"} onClick={() => { setRejectingSlot(rejectingSlot === slotDef.key ? null : slotDef.key); setReason(""); }}>
+                      <Button variant="secondary" className="h-8 px-2 text-xs" disabled={busySlot === slotDef.key || bulkApproving || image.status === "rejected"} onClick={() => { setRejectingSlot(rejectingSlot === slotDef.key ? null : slotDef.key); setReason(""); }} title="Rejeitar - escreva o que corrigir e o robo refaz">
                         <X size={14} />
                       </Button>
-                    </div>
+                      </div>
+                      {rejectingSlot === slotDef.key && (
+                        <RejectReasonBox
+                          reason={reason}
+                          onReason={setReason}
+                          busy={busySlot === slotDef.key}
+                          onConfirm={() => setStatus(slotDef.key, "rejected", reason)}
+                          onCancel={() => { setRejectingSlot(null); setReason(""); }}
+                        />
+                      )}
+                    </>
                   ) : image?.status === "generating" || image?.status === "queued" ? (
                     <Chip tone="info">{image.status === "queued" ? "Na fila, aguardando o robô" : "Gerando..."}</Chip>
                   ) : image?.status === "error" ? (
@@ -684,6 +728,30 @@ export function ProductImagesPanel({
                     )}
                   </div>
                   <p className="text-xs font-medium" style={{ color: "var(--ink)" }}>{slotDef.label}</p>
+                  {/* Modo foto manual: a imagem gerada a partir da referencia tambem
+                      passa pela revisao humana, igual as 4 (aprovar / rejeitar com
+                      motivo). Sem isso o slot 5/6 gerava e ficava sem saida. */}
+                  {image?.publicUrl && (
+                    <>
+                      <div className="flex gap-1.5">
+                        <Button variant="primary" className="h-8 flex-1 px-2 text-xs" disabled={busySlot === slotDef.key || bulkApproving || image.status === "approved"} onClick={() => setStatus(slotDef.key, "approved")}>
+                          <Check size={14} /> Aprovar
+                        </Button>
+                        <Button variant="secondary" className="h-8 px-2 text-xs" disabled={busySlot === slotDef.key || bulkApproving || image.status === "rejected"} onClick={() => { setRejectingSlot(rejectingSlot === slotDef.key ? null : slotDef.key); setReason(""); }} title="Rejeitar - escreva o que corrigir e o robo refaz">
+                          <X size={14} />
+                        </Button>
+                      </div>
+                      {rejectingSlot === slotDef.key && (
+                        <RejectReasonBox
+                          reason={reason}
+                          onReason={setReason}
+                          busy={busySlot === slotDef.key}
+                          onConfirm={() => setStatus(slotDef.key, "rejected", reason)}
+                          onCancel={() => { setRejectingSlot(null); setReason(""); }}
+                        />
+                      )}
+                    </>
+                  )}
                   <label
                     className="inline-flex cursor-pointer items-center justify-center gap-1 rounded-control border px-2 py-1.5 text-xs font-medium hover:bg-[color:var(--line)]"
                     style={{ borderColor: "var(--line)", color: "var(--ink)" }}
@@ -758,5 +826,48 @@ export function ProductImagesPanel({
         onCancel={() => setRemovingSlot(null)}
       />
     </Panel>
+  );
+}
+
+// Mini-prompt de correcao ao rejeitar um slot. Compartilhado pelas 4 imagens e
+// pelas extras por referencia (5/6): o texto vira ProductImage.rejectionReason,
+// que o robo/worker le como instrucao na hora de refazer aquele slot.
+function RejectReasonBox({
+  reason, onReason, busy, onConfirm, onCancel
+}: {
+  reason: string;
+  onReason: (value: string) => void;
+  busy: boolean;
+  onConfirm: () => void;
+  onCancel: () => void;
+}) {
+  return (
+    <div
+      className="mt-1 space-y-1.5 rounded-card border p-2"
+      style={{ borderColor: "color-mix(in srgb, var(--danger) 35%, transparent)", background: "color-mix(in srgb, var(--danger) 8%, transparent)" }}
+    >
+      <textarea
+        value={reason}
+        onChange={(event) => onReason(event.target.value)}
+        rows={3}
+        autoFocus
+        placeholder="O que deu errado? Ex.: cor diferente do produto, faltou a embalagem, texto com erro... (opcional)"
+        className="w-full resize-y rounded-control border p-2 text-xs leading-5 outline-none"
+        style={{ borderColor: "var(--line)", background: "var(--panel)", color: "var(--ink)" }}
+      />
+      <div className="flex items-center gap-2">
+        <Button variant="secondary" className="h-7 flex-1 px-2 text-xs" disabled={busy} onClick={onConfirm}>
+          <X size={13} /> Rejeitar e refazer
+        </Button>
+        <button
+          type="button"
+          onClick={onCancel}
+          className="text-xs font-medium hover:opacity-80"
+          style={{ color: "var(--muted)" }}
+        >
+          Cancelar
+        </button>
+      </div>
+    </div>
   );
 }
