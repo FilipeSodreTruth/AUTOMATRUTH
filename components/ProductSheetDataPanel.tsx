@@ -206,9 +206,9 @@ export function ProductSheetDataPanel({ product, isCliente = false, barcodeFromP
         )}
         <Button variant="secondary" className="h-8 px-3 text-xs" onClick={() => setEditing(true)}><Pencil size={13} /> Editar</Button>
       </div>
-      <dl className="grid gap-3 text-sm">
+      <dl className="grid gap-1.5 text-[13px] leading-5">
         {fields.map(([label, value, mono]) => (
-          <div key={String(label)} className="grid grid-cols-[130px_1fr] gap-3">
+          <div key={String(label)} className="grid grid-cols-[120px_1fr] gap-2">
             <dt style={{ color: "var(--muted)" }}>{label}</dt>
             <dd className="font-medium" style={{ color: "var(--ink)" }}>{mono ? <code className="font-mono">{value ? String(value) : "-"}</code> : value ? String(value) : "-"}</dd>
           </div>

@@ -68,6 +68,20 @@ beforeEach(() => {
 });
 
 describe("POST /api/pricing/results/[id]/simulate", () => {
+  it("simula preco de produto sem custo - cotacao sai, lucro e margem ficam nulos", async () => {
+    pricingResultFindUnique.mockResolvedValue({ ...savedResult, cost: null });
+    evaluateMlPriceScenarios.mockResolvedValue([
+      { listingTypeId: "gold_special", quoteConfidence: "official", netReceivable: 30, netProfit: 30, netMarginPercent: 83 }
+    ]);
+
+    const response = await POST(request(), { params: Promise.resolve({ id: "result1" }) });
+    const data = await response.json();
+
+    expect(response.status).toBe(200);
+    expect(evaluateMlPriceScenarios).toHaveBeenCalledWith(expect.objectContaining({ cost: 0 }));
+    expect(data.scenarios[0]).toMatchObject({ netReceivable: 30, netProfit: null, netMarginPercent: null });
+  });
+
   it("so permite estimativa com categoria sugerida mediante opt-in explicito", async () => {
     pricingResultFindUnique.mockResolvedValue({
       ...savedResult,
