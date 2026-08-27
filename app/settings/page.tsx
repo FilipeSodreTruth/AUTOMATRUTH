@@ -32,7 +32,7 @@ export default async function SettingsPage() {
     admin
       ? prisma.team.findMany({
           orderBy: { createdAt: "asc" },
-          select: { id: true, name: true, keyEnvVar: true, active: true, _count: { select: { members: true } } },
+          select: { id: true, name: true, keyEnvVar: true, billingEmail: true, active: true, _count: { select: { members: true } } },
         })
       : [],
     admin ? getTeamsWithQuotaBlock() : new Set<string>(),
@@ -54,7 +54,7 @@ export default async function SettingsPage() {
       : []
   ]);
   const teams = teamRows.map((t) => ({
-    id: t.id, name: t.name, keyEnvVar: t.keyEnvVar, active: t.active,
+    id: t.id, name: t.name, keyEnvVar: t.keyEnvVar, billingEmail: t.billingEmail, active: t.active,
     keyPresent: Boolean((process.env[t.keyEnvVar] || "").trim()), members: t._count.members,
     quotaBlocked: quotaBlockedTeamIds.has(t.id),
   }));

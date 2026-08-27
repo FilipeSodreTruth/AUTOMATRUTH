@@ -15,12 +15,12 @@ export async function GET() {
 
   const teams = await prisma.team.findMany({
     orderBy: { createdAt: "asc" },
-    select: { id: true, name: true, keyEnvVar: true, active: true, _count: { select: { members: true } } },
+    select: { id: true, name: true, keyEnvVar: true, billingEmail: true, active: true, _count: { select: { members: true } } },
   });
   return NextResponse.json({
     ok: true,
     teams: teams.map((t) => ({
-      id: t.id, name: t.name, keyEnvVar: t.keyEnvVar, active: t.active,
+      id: t.id, name: t.name, keyEnvVar: t.keyEnvVar, billingEmail: t.billingEmail, active: t.active,
       keyPresent: keyPresent(t.keyEnvVar), members: t._count.members,
     })),
   });

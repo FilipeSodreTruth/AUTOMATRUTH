@@ -32,13 +32,17 @@ model User {
 // servidor, nome em keyEnvVar). O worker roda uma lane por time. A chave NUNCA
 // fica no banco - so o nome da env (ex.: "TEAM_1_KEY").
 model Team {
-  id         String   @id @default(cuid())
-  name       String
-  keyEnvVar  String
-  active     Boolean  @default(true)
-  createdAt  DateTime @default(now())
-  updatedAt  DateTime @updatedAt
-  members    User[]
+  id           String   @id @default(cuid())
+  name         String
+  keyEnvVar    String
+  // Email da conta OpenAI que PAGA por este time - o que precisa ser recarregado
+  // quando o painel de times acusa "sem credito". So o EMAIL: a chave continua
+  // vivendo apenas no nome da env (keyEnvVar), nunca no banco.
+  billingEmail String?
+  active       Boolean  @default(true)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+  members      User[]
 }
 
 // Conta comercial de CLIENTE (empresa). Varios logins (User.role "cliente")
