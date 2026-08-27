@@ -9,6 +9,11 @@ export type PatchNote = {
 export const PATCH_NOTES: PatchNote[] = [
   {
     date: "2026-08-27",
+    title: "Fotos extras aceitam arrastar e link, e as imagens por referência ganham revisão",
+    description: "Em \"Minhas fotos extras\" agora dá para arrastar várias fotos de uma vez ou colar um link do Drive, igual ao painel de fotos de referência — antes só o botão \"Adicionar foto\" abria o seletor. E as imagens extras por referência (slots 5 e 6) passaram a ter Aprovar, Rejeitar e o campo de correção, o mesmo mini-prompt das 4 imagens: o que você escrever ao rejeitar vai como instrução para o robô refazer aquele slot."
+  },
+  {
+    date: "2026-08-27",
     title: "Simular anúncio funciona sem custo cadastrado",
     description: "No card de precificação do Mercado Livre, o \"Simular anúncio\" deixou de exigir custo: dá para testar qualquer preço de venda e ver comissão, frete e quanto você recebe mesmo em produto sem custo na planilha. Só lucro e margem continuam em branco até o custo ser preenchido, porque só eles dependem dele."
   },
