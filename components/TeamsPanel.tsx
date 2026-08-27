@@ -11,6 +11,7 @@ export type TeamRow = {
   id: string;
   name: string;
   keyEnvVar: string;
+  billingEmail: string | null;
   active: boolean;
   keyPresent: boolean;
   members: number;
@@ -19,12 +20,19 @@ export type TeamRow = {
 
 // Gestao de times (apenas admin): cada time usa uma conta OpenAI propria, com a
 // chave numa env do servidor (o painel mostra so se a env EXISTE, nunca o valor).
+//
+// A coluna "Conta a recarregar" existe pra responder a pergunta que aparece junto
+// com o 🔴 sem credito: QUAL email eu preciso repor? Antes essa relacao (time ->
+// conta OpenAI que paga) so existia na cabeca de quem configurou as envs.
 export function TeamsPanel({ teams }: { teams: TeamRow[] }) {
   const router = useRouter();
   const [name, setName] = useState("");
   const [keyEnvVar, setKeyEnvVar] = useState("");
   const [creating, setCreating] = useState(false);
   const [busyId, setBusyId] = useState<string | null>(null);
+  // Time com o email em edicao e o texto digitado (null = ninguem editando).
+  const [emailEditId, setEmailEditId] = useState<string | null>(null);
+  const [emailDraft, setEmailDraft] = useState("");
   const [message, setMessage] = useState<{ type: "success" | "error"; text: string } | null>(null);
   // Time aguardando confirmacao de exclusao (ConfirmDialog).
   const [teamToDelete, setTeamToDelete] = useState<TeamRow | null>(null);
@@ -67,6 +75,11 @@ export function TeamsPanel({ teams }: { teams: TeamRow[] }) {
     router.refresh();
   }
 
+  async function saveBillingEmail(id: string) {
+    await patchTeam(id, { billingEmail: emailDraft.trim() });
+    setEmailEditId(null);
+  }
+
   async function deleteTeam(id: string) {
     setTeamToDelete(null);
     setBusyId(id);
@@ -89,7 +102,9 @@ export function TeamsPanel({ teams }: { teams: TeamRow[] }) {
       </div>
       <p className="mb-4 text-sm" style={{ color: "var(--muted)" }}>
         Cada time usa uma conta OpenAI própria. A chave fica numa env do servidor (ex.: <code>TEAM_1_KEY</code>);
-        aqui você cadastra só o NOME da env. O worker roda uma lane por time.
+        aqui você cadastra só o NOME da env. O worker roda uma lane por time. Em{" "}
+        <strong>Conta a recarregar</strong>, anote o email da conta OpenAI que paga por aquele
+        time — é o que você precisa repor quando o crédito acabar.
       </p>
 
       <div className="mb-5 grid gap-3 rounded-card border p-4 sm:grid-cols-[2fr_2fr_auto]" style={{ borderColor: "var(--line)", background: "var(--bg)" }}>
@@ -108,6 +123,7 @@ export function TeamsPanel({ teams }: { teams: TeamRow[] }) {
               <th className="py-2">Env da chave</th>
               <th className="py-2">Chave no servidor</th>
               <th className="py-2">Crédito OpenAI</th>
+              <th className="py-2">Conta a recarregar</th>
               <th className="py-2">Membros</th>
               <th className="py-2 text-right">Ações</th>
             </tr>
@@ -127,6 +143,34 @@ export function TeamsPanel({ teams }: { teams: TeamRow[] }) {
                     ? <Chip tone="danger">🔴 sem crédito</Chip>
                     : <Chip tone="ok">✓ ok</Chip>}
                 </td>
+                <td className="py-2.5">
+                  {emailEditId === t.id ? (
+                    <div className="flex items-center gap-1.5">
+                      <Input
+                        value={emailDraft}
+                        onChange={(e) => setEmailDraft(e.target.value)}
+                        onKeyDown={(e) => {
+                          if (e.key === "Enter") void saveBillingEmail(t.id);
+                          if (e.key === "Escape") setEmailEditId(null);
+                        }}
+                        placeholder="conta@truthcommerce.com.br"
+                        className="h-8 w-56 text-xs"
+                        autoFocus
+                      />
+                      <Button variant="secondary" className="h-8 px-2 text-xs" disabled={busyId === t.id}
+                        onClick={() => void saveBillingEmail(t.id)}>Salvar</Button>
+                    </div>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => { setEmailEditId(t.id); setEmailDraft(t.billingEmail || ""); }}
+                      className="text-left text-xs hover:underline"
+                      style={{ color: t.billingEmail ? "var(--ink)" : "var(--muted)" }}
+                    >
+                      {t.billingEmail || "definir email"}
+                    </button>
+                  )}
+                </td>
                 <td className="py-2.5" style={{ color: "var(--muted)" }}>{t.members}</td>
                 <td className="py-2.5 text-right">
                   <div className="inline-flex gap-2">
@@ -143,7 +187,7 @@ export function TeamsPanel({ teams }: { teams: TeamRow[] }) {
               </tr>
             ))}
             {!teams.length && (
-              <tr><td colSpan={6} className="py-4 text-center" style={{ color: "var(--muted)" }}>Nenhum time ainda.</td></tr>
+              <tr><td colSpan={7} className="py-4 text-center" style={{ color: "var(--muted)" }}>Nenhum time ainda.</td></tr>
             )}
           </tbody>
         </table>

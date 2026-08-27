@@ -8,6 +8,11 @@ export type PatchNote = {
 // CLAUDE.md na raiz do repo pra convencao de quando adicionar uma entrada).
 export const PATCH_NOTES: PatchNote[] = [
   {
+    date: "2026-08-27",
+    title: "Configurações mostram qual conta recarregar por time",
+    description: "A tabela de times em Configurações ganhou a coluna \"Conta a recarregar\": clique nela e anote o email da conta OpenAI que paga por aquele time. Quando o crédito acabar e aparecer o \"sem crédito\", o email de quem precisa ser reposto está na mesma linha, em vez de depender de quem lembra qual chave é de quem."
+  },
+  {
     date: "2026-08-26",
     title: "Foto de referência do produto agora aceita link",
     description: "Nas imagens extras por referência (5 e 6), o botão \"Escolher do anúncio\" virou \"Colar link\": dá pra apontar qualquer anúncio ou imagem da internet que você achou bonita, além de enviar o arquivo — as mesmas duas opções da foto de referência do produto. Escolher do anúncio saiu porque a referência de estilo é justamente o anúncio de OUTRO produto, que nunca estava naquela lista."

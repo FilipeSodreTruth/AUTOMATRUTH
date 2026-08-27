@@ -1,3 +1,4 @@
+import ExcelJS from "exceljs";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("@/lib/session", () => ({ getSessionUser: vi.fn() }));
@@ -15,8 +16,10 @@ vi.mock("@/lib/prisma", () => ({
   }
 }));
 
-import { GET, latestResultsForMarketplace } from "@/app/api/projects/[id]/pricing-sheet/route";
+import { GET } from "@/app/api/projects/[id]/pricing-sheet/route";
+import * as pricingSheetRoute from "@/app/api/projects/[id]/pricing-sheet/route";
 import { ensureProjectAccess } from "@/lib/project-context";
+import { latestResultsForMarketplace } from "@/lib/pricing-sheet-results";
 import { getSessionUser } from "@/lib/session";
 
 describe("GET /api/projects/[id]/pricing-sheet", () => {
@@ -26,6 +29,19 @@ describe("GET /api/projects/[id]/pricing-sheet", () => {
     vi.mocked(ensureProjectAccess).mockResolvedValue(true);
     projectFindUnique.mockResolvedValue({ id: "p1", name: "Projeto" });
     pricingProductResultFindMany.mockResolvedValue([]);
+  });
+
+  it("expoe somente campos aceitos pelo contrato de Route Handler", () => {
+    expect(Object.keys(pricingSheetRoute).sort()).toEqual(["GET", "dynamic"]);
+  });
+
+  it("gera as tres abas aprovadas e 21 colunas no Mercado Livre", async () => {
+    const response = await GET(new Request("http://localhost"), { params: Promise.resolve({ id: "p1" }) });
+    const workbook = new ExcelJS.Workbook();
+    await workbook.xlsx.load(await response.arrayBuffer());
+
+    expect(workbook.worksheets.map((sheet) => sheet.name)).toEqual(["Mercado Livre", "Shopee", "TikTok Shop"]);
+    expect(workbook.getWorksheet("Mercado Livre")?.columnCount).toBe(21);
   });
 
   it("pagina o historico leve antes de carregar os cenarios dos escolhidos", async () => {
