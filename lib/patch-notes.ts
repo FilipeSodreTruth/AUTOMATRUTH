@@ -9,6 +9,11 @@ export type PatchNote = {
 export const PATCH_NOTES: PatchNote[] = [
   {
     date: "2026-08-28",
+    title: "Projeto de roupa gera artes de vestuário",
+    description: "Projeto marcado como Roupa passa a gerar artes próprias de vestuário: infográfico com setas apontando partes da peça, prova social de moda e uma grade com as cenas de uso que a descrição sustenta. A tabela de medidas ainda não entra."
+  },
+  {
+    date: "2026-08-28",
     title: "Projeto pode ser marcado como de roupa",
     description: "Na tela de Projetos, quem é dono ou admin passa a escolher o conjunto de imagens do projeto: Padrão (as 4 artes de sempre) ou Roupa. Por enquanto a escolha só fica registrada — a geração continua igual para os dois; o conjunto de roupa entra nas próximas atualizações."
   },

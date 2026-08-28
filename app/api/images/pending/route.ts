@@ -3,8 +3,9 @@ import { verifyToken } from "@/lib/auth-token";
 import { resolveAiReferenceUrls } from "@/lib/candidate-media";
 import { fromJsonString } from "@/lib/json";
 import { prisma } from "@/lib/prisma";
-import { ALL_SLOTS, requestedSlots } from "@/lib/image-roles";
+import { ALL_SLOTS } from "@/lib/image-roles";
 import { pendingReferenceSlots } from "@/lib/text-image-eligibility";
+import { enginesOf, imageSetOf, roboSlots } from "@/lib/image-sets";
 
 export const dynamic = "force-dynamic";
 
@@ -33,7 +34,7 @@ export async function GET(request: NextRequest) {
   // se aplica - responde 403 para ele nao ficar varrendo a fila em vao.
   const project = await prisma.project.findUnique({
     where: { id: payload.projectId },
-    select: { owner: { select: { clientAccountId: true } } },
+    select: { imageSet: true, owner: { select: { clientAccountId: true } } },
   });
   if (project?.owner?.clientAccountId) {
     return NextResponse.json(
@@ -42,7 +43,17 @@ export async function GET(request: NextRequest) {
     );
   }
 
-  const allowedSlots = new Set(requestedSlots(request.nextUrl.searchParams.get("roles"), request.nextUrl.searchParams.get("slots")));
+  // Conjunto de imagens do projeto decide QUAIS slots o robo pega. Conta cliente
+  // ja foi recusada acima; imageSetOf e a segunda camada da mesma regra.
+  const conjunto = imageSetOf(project);
+  const slotsDoRobo = new Set(enginesOf(conjunto, "robo"));
+
+  // Papel (roles) e motor (conjunto) sao eixos diferentes - ver roboSlots. Os dois
+  // parametros sao lidos separados de proposito: `slots=` explicito manda em
+  // qualquer conjunto; `roles=` so filtra no conjunto padrao.
+  const rolesParam = request.nextUrl.searchParams.get("roles");
+  const slotsParam = request.nextUrl.searchParams.get("slots");
+  const allowedSlots = new Set(roboSlots(conjunto, rolesParam, slotsParam));
 
   const products = await prisma.productReview.findMany({
     // Variacoes entram na fila igual aos pais: quem decide e o portao
@@ -111,7 +122,7 @@ export async function GET(request: NextRequest) {
         })
         .map((i) => i.slot)
     );
-    const missingSlots = ALL_SLOTS.filter((s) => !blocked.has(s) && allowedSlots.has(s));
+    const missingSlots = ALL_SLOTS.filter((s) => !blocked.has(s) && allowedSlots.has(s) && slotsDoRobo.has(s));
 
     // Slots EXTRAS 5/6 (fotos de referencia da categoria / manuais). Regra propria
     // (pendingReferenceSlots): nunca nascem do zero, so entram quando ja existe uma
@@ -168,5 +179,5 @@ export async function GET(request: NextRequest) {
     pending.push({ id: product.id, sku: product.sku, title, desc, refImageUrl, refImageUrls, slots, corrections, styleReferences });
   }
 
-  return NextResponse.json({ ok: true, projectId: payload.projectId, count: pending.length, products: pending });
+  return NextResponse.json({ ok: true, projectId: payload.projectId, imageSet: conjunto, count: pending.length, products: pending });
 }

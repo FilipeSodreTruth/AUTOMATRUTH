@@ -22,6 +22,7 @@ import { prisma } from "../lib/prisma";
 import { uploadImage } from "../lib/supabase-storage";
 import { resolveAiReferenceUrls, orderReferencesForSlot } from "../lib/candidate-media";
 import { pendingWorkerSlots } from "../lib/text-image-eligibility";
+import { imageSetOf } from "../lib/image-sets";
 import { modelForSlot, slotRole } from "../lib/image-roles";
 import { estimateImageUsd, imageUsdFromTokens, usdToBrl } from "../lib/image-cost";
 import { generateOpenAiImage, ReferenceDownloadError } from "../lib/openai-image";
@@ -35,7 +36,7 @@ import { interleaveByOwner, runPool, withRateLimitRetry, isPermanentError, isQuo
 import { getAccountUsage } from "../lib/client-account-db";
 import { recordPaidImage } from "../lib/paid-image-log";
 // @ts-expect-error -- .mjs sem .d.mts no escopo do tsc; resolvido em runtime pelo tsx
-import { buildPrompt, IMAGE_SET } from "./image-prompt.mjs";
+import { buildPrompt, imageSetFor } from "./image-prompt.mjs";
 
 function parseArgs(argv: string[]): Record<string, string | boolean> {
   const out: Record<string, string | boolean> = {};
@@ -107,14 +108,14 @@ async function runCycle(): Promise<number> {
       id: true,
       ownImages: true,
       images: { select: { slot: true, status: true, updatedAt: true } },
-      project: { select: { owner: { select: { clientAccountId: true } } } },
+      project: { select: { imageSet: true, owner: { select: { clientAccountId: true } } } },
     },
   });
   const eligibleIds = scan
     .filter((p) => {
       if (fromJsonString<string[]>(p.ownImages, []).some((u) => typeof u === "string" && u.trim())) return false;
       const isClient = Boolean(p.project?.owner?.clientAccountId);
-      return pendingWorkerSlots(p.images, now, { allSlots: isClient }).length > 0;
+      return pendingWorkerSlots(p.images, now, { allSlots: isClient, imageSet: imageSetOf(p.project) }).length > 0;
     })
     .map((p) => p.id);
 
@@ -139,7 +140,7 @@ async function runCycle(): Promise<number> {
           decisions: { orderBy: { createdAt: "desc" as const }, take: 1, select: { candidateId: true } },
           aiGenerations: { orderBy: { createdAt: "desc" as const }, take: 1, select: { titleSeo: true, descriptionHtml: true } },
           images: { select: { slot: true, status: true, updatedAt: true, rejectionReason: true } },
-          project: { select: { name: true, ownerId: true, erp: true, owner: { select: { email: true, teamId: true, clientAccountId: true } } } },
+          project: { select: { name: true, ownerId: true, erp: true, imageSet: true, owner: { select: { email: true, teamId: true, clientAccountId: true } } } },
         },
         orderBy: { createdAt: "asc" },
       })
@@ -169,7 +170,8 @@ async function runCycle(): Promise<number> {
     // Conta cliente: o robo Codex local nao se aplica, entao o worker pago gera
     // as 4 fotos (1/4 fotograficas + 2/3 de texto). Conta interna: so 2/3.
     const isClient = Boolean(product.project?.owner?.clientAccountId);
-    const slots = pendingWorkerSlots(product.images, now, { allSlots: isClient });
+    const conjuntoDoProduto = imageSetOf(product.project);
+    const slots = pendingWorkerSlots(product.images, now, { allSlots: isClient, imageSet: conjuntoDoProduto });
     if (!slots.length) return { usd };
 
     const ai = product.aiGenerations[0];
@@ -226,7 +228,7 @@ async function runCycle(): Promise<number> {
     console.log(`\n[${stamp()}] ${title} (${product.id}) - cards: ${slots.join(", ")}`);
     for (const slot of slots) {
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      const img = (IMAGE_SET as any[]).find((i: any) => i.key === slot);
+      const img = (imageSetFor(conjuntoDoProduto) as any[]).find((i: any) => i.key === slot);
       if (!img) continue;
 
       // Modelo/qualidade POR SLOT: foto (1/4) e texto (2/3) tem envs proprias.
@@ -261,6 +263,7 @@ async function runCycle(): Promise<number> {
         correction,
         target: "openai",
         sceneOnly: slotSceneOnly,
+        imageSet: conjuntoDoProduto,
       });
       try {
         const t0 = Date.now();

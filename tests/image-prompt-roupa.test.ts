@@ -1,0 +1,143 @@
+import { createHash } from "node:crypto";
+import { describe, expect, it } from "vitest";
+// @ts-expect-error -- .mjs sem .d.mts pareada (convencao do repo); tipos em image-prompt.d.ts
+import { IMAGE_SET, imageSetFor, buildPrompt, POSE_APOIADA } from "../scripts/image-prompt.mjs";
+
+describe("imageSetFor", () => {
+  it("padrao devolve o conjunto historico", () => {
+    expect(imageSetFor("padrao")).toBe(IMAGE_SET);
+  });
+
+  it("roupa usa as mesmas 4 chaves, na mesma ordem", () => {
+    expect(imageSetFor("roupa").map((i: { key: string }) => i.key)).toEqual(
+      IMAGE_SET.map((i: { key: string }) => i.key)
+    );
+  });
+
+  it("roupa troca o objetivo das artes de conteudo", () => {
+    const roupa = imageSetFor("roupa");
+    const padrao = imageSetFor("padrao");
+    const chave = (set: Array<{ key: string; objective: string }>, k: string) =>
+      set.find((i) => i.key === k)!.objective;
+
+    expect(chave(roupa, "2-especificacoes")).not.toBe(chave(padrao, "2-especificacoes"));
+    expect(chave(roupa, "2-especificacoes")).toMatch(/seta/i);
+    expect(chave(roupa, "4-ambientada")).toMatch(/cena/i);
+  });
+
+  it("conjunto desconhecido cai no padrao", () => {
+    expect(imageSetFor("moveis")).toBe(IMAGE_SET);
+  });
+});
+
+// PROVA DE NAO-REGRESSAO DO PADRAO: os hashes abaixo foram tirados da saida de
+// buildPrompt ANTES de o conjunto chegar nele (Fase 2, revisao final). Se algum
+// quebrar, o conjunto padrao mudou - o que so pode acontecer de proposito.
+// Pra regerar: sha256 dos 16 bytes iniciais de cada prompt (mesmo brief abaixo).
+const BRIEF = {
+  categoria: "cat",
+  dna_visual: "dna",
+  cor_destaque: { nome: "azul", hex: "#00f" },
+  tema_mundo: "tema",
+  tipografia: "tipo",
+  tom_de_voz: "tom",
+  img1_fundo: "foco",
+  img2_specs: { headline: "h", subheadline: "s", itens: [{ titulo: "t", descricao: "d" }], beneficios_rodape: ["Leve"] },
+  img3_avaliacoes: { headline: "h", subheadline: "s", cards: [{ iniciais: "M.S.", texto: "otimo" }], beneficios_rodape: ["Leve"] },
+  img4_ambiente: { cena: "c", uso: "u", luz: "l", escala: "e" },
+};
+
+const CASOS: Record<string, Record<string, unknown>> = {
+  "sem-brief-codex": { title: "T", desc: "D" },
+  "sem-brief-openai": { title: "T", desc: "D", target: "openai" },
+  "com-brief-codex": { title: "T", desc: "D", artDirection: BRIEF },
+  "com-brief-openai": { title: "T", desc: "D", artDirection: BRIEF, target: "openai" },
+  "scene-only": { title: "T", desc: "D", artDirection: BRIEF, target: "openai", sceneOnly: true },
+};
+
+const HASHES: Array<[string, string, string]> = [
+  ["1-fundo-branco", "sem-brief-codex", "ed516c777ea65d2e"],
+  ["1-fundo-branco", "sem-brief-openai", "6947667bb7c9941b"],
+  ["1-fundo-branco", "com-brief-codex", "eb63cadc177cca69"],
+  ["1-fundo-branco", "com-brief-openai", "05f7bf773073bc41"],
+  ["1-fundo-branco", "scene-only", "05f7bf773073bc41"],
+  ["2-especificacoes", "sem-brief-codex", "8897e6a5903c0def"],
+  ["2-especificacoes", "sem-brief-openai", "3534a286861e63b6"],
+  ["2-especificacoes", "com-brief-codex", "1ad93953bfc9dee1"],
+  ["2-especificacoes", "com-brief-openai", "cc5c773c9b26178f"],
+  ["2-especificacoes", "scene-only", "a6d8cefd04bdb3ec"],
+  ["3-avaliacoes", "sem-brief-codex", "9de7e78ac47cf8af"],
+  ["3-avaliacoes", "sem-brief-openai", "46ff681f2a8ed159"],
+  ["3-avaliacoes", "com-brief-codex", "f36369e64079e0b4"],
+  ["3-avaliacoes", "com-brief-openai", "971ad7e5b181cc17"],
+  ["3-avaliacoes", "scene-only", "0f3463032a8c91ea"],
+  ["4-ambientada", "sem-brief-codex", "e7985f170a217eca"],
+  ["4-ambientada", "sem-brief-openai", "8026c70e84a13894"],
+  ["4-ambientada", "com-brief-codex", "2a3ac714e2bcd4f1"],
+  ["4-ambientada", "com-brief-openai", "77f20ec909e9319c"],
+  ["4-ambientada", "scene-only", "77f20ec909e9319c"],
+];
+
+const arte = (conjunto: string, key: string) =>
+  imageSetFor(conjunto).find((i: { key: string }) => i.key === key)!;
+
+const prompt = (conjunto: string, key: string, extra: Record<string, unknown> = {}) =>
+  buildPrompt(arte(conjunto, key), { title: "T", desc: "D", ...extra, ...(conjunto === "padrao" ? {} : { imageSet: conjunto }) });
+
+describe("conjunto padrao nao muda (byte a byte)", () => {
+  it.each(HASHES)("%s / %s", (key, caso, hash) => {
+    const out = buildPrompt(arte("padrao", key), CASOS[caso]);
+    expect(createHash("sha256").update(out).digest("hex").slice(0, 16)).toBe(hash);
+  });
+
+  it("passar imageSet=padrao explicito da o mesmo prompt de nao passar nada", () => {
+    for (const [key] of HASHES) {
+      const img = arte("padrao", key);
+      expect(buildPrompt(img, { title: "T", desc: "D", imageSet: "padrao" })).toBe(buildPrompt(img, { title: "T", desc: "D" }));
+    }
+  });
+});
+
+describe("conjunto roupa: o prompt nao contradiz a arte", () => {
+  it("4-ambientada: a grade de cenas nao leva proibicao de grade/colagem", () => {
+    const p = prompt("roupa", "4-ambientada");
+    expect(p).not.toContain("sem montagem, colagem, grade");
+    expect(p).toContain("grade de cenas");
+  });
+
+  it("4-ambientada: sem cena de uso unica, sem ambientacao por categoria e sem modelo JSON da foto 4", () => {
+    const comBrief = prompt("roupa", "4-ambientada", { artDirection: BRIEF });
+    expect(comBrief).not.toContain("CENA DE USO DESTA IMAGEM");
+    const semBrief = prompt("roupa", "4-ambientada");
+    expect(semBrief).not.toContain("Ambientacao conforme a categoria deduzida");
+    expect(semBrief).not.toContain("ESPECIFICACAO EXATA DESTA IMAGEM");
+  });
+
+  it("4-ambientada: e tratada como arte COM grafismo (rotulos, pilulas, rodape de icones)", () => {
+    expect(arte("roupa", "4-ambientada").withGraphics).toBe(true);
+    expect(prompt("roupa", "4-ambientada")).toContain("Estilo visual (infografico PREMIUM de marketplace");
+  });
+
+  it("artes com modelo: sem proibicao de rosto e sem POSE_APOIADA, mas com anatomia completa", () => {
+    for (const key of ["2-especificacoes", "3-avaliacoes", "4-ambientada"]) {
+      const p = prompt("roupa", key);
+      expect(p).not.toContain("Sem rosto humano visivel");
+      expect(p).not.toContain(POSE_APOIADA);
+      expect(p).toContain("ANATOMIA COMPLETA");
+    }
+  });
+
+  it("foto de fundo branco continua sem gente e com apoio (e a mesma arte do padrao)", () => {
+    const p = prompt("roupa", "1-fundo-branco");
+    expect(p).toContain("Sem rosto humano visivel");
+    expect(p).toContain(POSE_APOIADA);
+  });
+
+  it("nenhuma arte de roupa herda o angulo nem o layout do padrao", () => {
+    for (const key of ["2-especificacoes", "3-avaliacoes", "4-ambientada"]) {
+      const p = prompt("roupa", key);
+      expect(p).not.toContain("Gire a camera");
+      expect(p).not.toContain("Coluna de conteudo a ESQUERDA");
+    }
+  });
+});

@@ -22,11 +22,18 @@
 import { existsSync, mkdirSync, readdirSync, copyFileSync } from "node:fs";
 import { extname, join, basename } from "node:path";
 // @ts-expect-error - lib JS sem .d.ts (mesmo padrao de scripts/codex-image-robot.mjs)
-import { buildPrompt, IMAGE_SET, runCodexImage } from "./codex-image-lib.mjs";
+import { buildPrompt, imageSetFor, runCodexImage } from "./codex-image-lib.mjs";
 import { prisma } from "../lib/prisma";
 
 type ImageSlot = { key: string; label: string };
-const SLOTS: ImageSlot[] = IMAGE_SET;
+// Script standalone (nao usa /api/images/pending): conjunto do projeto nao
+// esta disponivel aqui. imageSetFor(undefined) cai no padrao - comportamento
+// de hoje, sem inventar busca ao banco.
+const SLOTS: ImageSlot[] = imageSetFor(undefined);
+console.warn(
+  "[aviso] Script emergencial: gera SEMPRE o conjunto PADRAO (4 artes de sempre). " +
+  "Projeto marcado como Roupa nao e respeitado aqui - use o robo normal (scripts/codex-image-robot.mjs)."
+);
 
 function parseArgs(argv: string[]) {
   const out: Record<string, string | boolean> = {};

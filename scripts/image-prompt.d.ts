@@ -1,5 +1,7 @@
 export type ImageSetItem = { key: string; label: string; objective: string; withGraphics?: boolean };
 export const IMAGE_SET: ImageSetItem[];
+// Conjunto de imagens do projeto (lib/image-sets.ts). Desconhecido cai no padrao.
+export function imageSetFor(setId?: string | null): ImageSetItem[];
 export function buildPrompt(
   img: ImageSetItem,
   opts?: {
@@ -9,10 +11,17 @@ export function buildPrompt(
     artDirection?: unknown;
     correction?: string;
     target?: "codex" | "openai";
+    sceneOnly?: boolean;
+    // Ausente = "padrao" = comportamento historico.
+    imageSet?: string;
   }
 ): string;
-export function commonRules(target?: "codex" | "openai"): string;
+export function commonRules(
+  target?: "codex" | "openai",
+  opts?: { sceneOnly?: boolean; grade?: boolean; comModelo?: boolean }
+): string;
 export const FIDELITY: string;
 export const FORBIDDEN_COPY: string;
 export const BRAND_STYLE: string;
 export const CATEGORY_AMBIANCE: string;
+export const POSE_APOIADA: string;

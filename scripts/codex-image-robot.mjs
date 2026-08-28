@@ -34,7 +34,7 @@
 import { writeFileSync, readFileSync, mkdtempSync, mkdirSync, copyFileSync, existsSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { IMAGE_SET, buildPrompt, buildReferenceStylePrompt, runCodexImage } from "./codex-image-lib.mjs";
+import { imageSetFor, buildPrompt, buildReferenceStylePrompt, runCodexImage } from "./codex-image-lib.mjs";
 
 function parseArgs(argv) {
   const out = {};
@@ -181,7 +181,10 @@ async function reportBlocked(productId, reason) {
 }
 
 // Gera os slots faltantes de um produto e devolve cada um pro app.
-async function processProduct(product) {
+async function processProduct(product, imageSet) {
+  // Conjunto do projeto: vem de /api/images/pending (Task 2). Desconhecido/ausente
+  // cai no padrao dentro do proprio imageSetFor - sem buscar no banco aqui.
+  const conjunto = imageSetFor(imageSet);
   console.log(`\n[${stamp()}] Produto: ${product.title} (${product.id})`);
 
   // Quem usa TODAS as fotos pra entender o produto e o DIRETOR DE ARTE (server-side,
@@ -221,16 +224,16 @@ async function processProduct(product) {
   }
   console.log(`  (${refsPadrao.paths.length} foto(s) de referencia)`);
 
-  const wantedKeys = Array.isArray(product.slots) && product.slots.length ? product.slots : IMAGE_SET.map((i) => i.key);
+  const wantedKeys = Array.isArray(product.slots) && product.slots.length ? product.slots : conjunto.map((i) => i.key);
 
-  // Slots EXTRAS 5/6 ("imagem por referencia"): nao estao no IMAGE_SET, que e o
+  // Slots EXTRAS 5/6 ("imagem por referencia"): nao estao no conjunto, que e o
   // catalogo FIXO dos 4 slots de todo produto. Cada um vem do app com a sua foto
   // de estilo (product.styleReferences) e vira uma entrada propria aqui - a
   // presenca de styleReferenceUrl e o que faz o loop trocar de prompt la embaixo.
   const styleRefs = product.styleReferences && typeof product.styleReferences === "object" ? product.styleReferences : {};
   const REF_LABELS = { "5-referencia-1": "Referência 1", "6-referencia-2": "Referência 2" };
   const catalogo = [
-    ...IMAGE_SET,
+    ...conjunto,
     ...Object.keys(styleRefs).map((key) => ({ key, label: REF_LABELS[key] || key, styleReferenceUrl: styleRefs[key] })),
   ];
   let wanted = catalogo.filter((i) => wantedKeys.includes(i.key) && (failCounts.get(`${product.id}:${i.key}`) || 0) < MAX_SLOT_FAILS);
@@ -304,7 +307,7 @@ async function processProduct(product) {
       }
       prompt = buildReferenceStylePrompt({ styleBrief, title: product.title, desc: product.desc, imageCount: refsDoSlot.paths.length, artDirection, correction });
     } else {
-      prompt = buildPrompt(img, { title: product.title, desc: product.desc, imageCount: refsDoSlot.paths.length, artDirection, correction });
+      prompt = buildPrompt(img, { title: product.title, desc: product.desc, imageCount: refsDoSlot.paths.length, artDirection, correction, imageSet });
     }
     const genStart = Date.now();
     const gen = runCodexImage({ images: refsDoSlot.paths, prompt });
@@ -410,7 +413,7 @@ async function runCycle() {
   let okTotal = 0;
   let failTotal = 0;
   for (const product of products) {
-    const r = await processProduct(product);
+    const r = await processProduct(product, pend.imageSet);
     okTotal += r.ok;
     failTotal += r.fail;
   }

@@ -29,6 +29,33 @@ todas as telas do app, nao so `/projects`.
 `npx vitest run`: 215 arquivos, 2316 testes, tudo passando. `npx tsc --noEmit`
 limpo.
 
+## Sessao 2026-08-27 (simulacao sem custo, cor fixa por projeto, fotos extras)
+
+Tres PRs independentes.
+
+**Simular anuncio sem custo (PR #24)**: `/api/pricing/results/[id]/simulate`
+deixou de exigir custo pra simular - comissao, frete e taxas do ML nao
+dependem dele. Sem custo, `netProfit`/`netMarginPercent` voltam nulos e o
+`ProductSheetDataPanel` mostra a cotacao com Lucro/Margem em branco, em vez de
+bloquear a simulacao inteira.
+
+**Cor de destaque travada por projeto (PR #25)**: `lib/card-accent-fixo.ts`
+mapeia `projectId -> hex`, hoje so o Sao Miguel
+(`cmt8zh3gu02k1i6r3582fqn1x` -> `#02327C`). Aplicada pelo worker de imagens
+pagas apenas nos slots de texto (2/3), na hora de gerar - o brief salvo em
+`imageArtDirection` nao e reescrito. Sem entrada em `patch-notes` de proposito:
+e configuracao de um cliente so, nao uma novidade geral pro usuario.
+
+**Fotos extras e revisao por referencia (PR #26)**: uploader com
+arrastar/colar link em "Minhas fotos extras", mais Aprovar/Rejeitar/mini-prompt
+nos slots 5/6 nos dois modos (categoria e foto manual) - antes esses slots
+geravam e ficavam sem saida de revisao.
+
+**Operacao**: a pedido do dono, a precificacao do projeto Casa Polidor
+(`cmsg5b5qx00d46uuy419ltdlw`) foi apagada - 2 rodadas, 75 resultados em
+cascade, e os agregados `mlSuggestedPrice`/`mlCompetitorAverage`/
+`mlShippingCost`/`mlFeePercent`/`mlPricedAt` zerados em 75 produtos.
+
 ## Sessao 2026-08-27 (conta OpenAI a recarregar por time)
 
 Pedido do Filipe: saber qual email precisa ser reposto com base no time. O painel
