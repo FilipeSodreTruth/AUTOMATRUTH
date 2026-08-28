@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { logAudit } from "@/lib/audit";
 import { recordDeletedProducts } from "@/lib/deleted-product-log";
-import { ensureProjectAccess } from "@/lib/project-context";
+import { canManageCollaborators, ensureProjectAccess } from "@/lib/project-context";
 import { prisma } from "@/lib/prisma";
 import { getSessionUser } from "@/lib/session";
 import { parseImageSet } from "@/lib/image-sets";
@@ -27,7 +27,15 @@ export async function PATCH(request: Request, context: { params: Promise<{ id: s
   // Conjunto de imagens do projeto. Valor invalido e erro explicito, nunca
   // silencioso: gravar um conjunto que nao existe deixaria o projeto sem
   // nenhum slot pra gerar.
+  // ensureProjectAccess (acima) libera colaborador e qualquer cliente da mesma
+  // clientAccountId do dono - serve pra USAR o projeto, nao pra reconfigura-lo.
+  // Trocar o conjunto de imagens e configuracao, entao exige o mesmo nivel de
+  // canManageCollaborators (admin ou dono), senao um cliente muda isso via
+  // fetch direto no console mesmo sem o botao aparecer pra ele.
   if (payload.imageSet !== undefined) {
+    if (!canManageCollaborators(user, project)) {
+      return NextResponse.json({ ok: false, error: "Sem permissao para alterar o conjunto de imagens." }, { status: 403 });
+    }
     const imageSet = parseImageSet(payload.imageSet);
     if (!imageSet) {
       return NextResponse.json({ ok: false, error: "Conjunto de imagens inválido." }, { status: 400 });
