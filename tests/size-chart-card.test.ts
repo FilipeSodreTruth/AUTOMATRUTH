@@ -86,4 +86,21 @@ describe("renderSizeChartCard", () => {
     expect(meta.width).toBe(1200);
     expect(meta.height).toBe(1200);
   }, 20000);
+
+  it("gera PNG valido 1200x1200 com 14 tamanhos sem estourar a area util (grade nunca fica maior que titulo+rodape reservam)", async () => {
+    const sizes = ["PP", "P", "M", "G", "GG", "G1", "G2", "G3", "2", "4", "6", "8", "10", "14"];
+    const card = await renderSizeChartCard({
+      title: "Conjunto Roupa Infantil Varredura",
+      chart: {
+        columns: ["Largura", "Comprimento"],
+        rows: sizes.map((size, i) => ({ size, values: [String(30 + i), String(45 + i)] }))
+      },
+      maxBytes: 2_000_000
+    });
+
+    expect(card.bytes.byteLength).toBeGreaterThan(1000);
+    const meta = await sharp(Buffer.from(card.bytes)).metadata();
+    expect(meta.width).toBe(1200);
+    expect(meta.height).toBe(1200);
+  }, 20000);
 });

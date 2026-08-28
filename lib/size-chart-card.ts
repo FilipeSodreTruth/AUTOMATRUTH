@@ -35,27 +35,39 @@ const TITLE_HEIGHT = 220;
 const FOOTER_HEIGHT = 110;
 const GRID_MARGIN_X = 56;
 
-// Altura de linha da grade (cabecalho + dados) e proporcional ao espaco
-// disponivel, dentro de um minimo/maximo legivel — poucas linhas ficam com
-// respiro, muitas ficam compactas, mas o bloco sempre ocupa (e centraliza) a
-// area util entre o titulo e o rodape. Nunca estica fonte, so altura/gap.
-const MIN_ROW_HEIGHT = 70;
+// Altura de linha da grade (cabecalho + dados) e sempre "area util / numero de
+// linhas", so limitada por CIMA (poucas linhas nao esticam demais). Nunca por
+// baixo: um piso minimo faria a grade estourar a area util com muitos
+// tamanhos e o rodape cobriria a ultima linha (dano real: numero ilegivel de
+// roupa vira devolucao). Sem piso, a soma das alturas nunca passa do espaco
+// disponivel — a grade sempre cabe, com qualquer numero de tamanhos.
 const MAX_ROW_HEIGHT = 170;
 
 function computeRowHeight(rowCount: number): number {
   const available = SIZE - TITLE_HEIGHT - FOOTER_HEIGHT;
-  const raw = available / rowCount;
-  return Math.max(MIN_ROW_HEIGHT, Math.min(MAX_ROW_HEIGHT, raw));
+  return Math.min(MAX_ROW_HEIGHT, available / rowCount);
+}
+
+// Fonte acompanha a altura de linha pra continuar legivel quando a grade
+// fica compacta (muitos tamanhos) — nunca deixa o numero cortado por estourar
+// a linha, so encolhe junto. REFERENCE_ROW_HEIGHT e a altura pra qual os
+// fontSize abaixo (28/30) foram desenhados; MIN_FONT_SCALE e o piso de
+// legibilidade pra nao sumir em tabelas absurdamente grandes.
+const REFERENCE_ROW_HEIGHT = 100;
+const MIN_FONT_SCALE = 0.5;
+
+function fontScale(rowHeight: number): number {
+  return Math.max(MIN_FONT_SCALE, Math.min(1, rowHeight / REFERENCE_ROW_HEIGHT));
 }
 
 // Celula de cabecalho: sempre 1 linha so. Rotulo longo ("Circunferencia do
 // busto") trunca com reticencias em vez de quebrar — e o que garante todas as
 // colunas com a mesma altura (fix round 2: "(CM)" no rotulo quebrava rotulo
 // comprido em 2 linhas e desalinhava o cabecalho; unidade agora so no rodape).
-function headerCell(text: string): El {
+function headerCell(text: string, scale: number): El {
   return el("div", {
     display: "flex", flex: 1, paddingLeft: 24, paddingRight: 12,
-    fontSize: 28, fontWeight: 700, color: "#ffffff",
+    fontSize: 28 * scale, fontWeight: 700, color: "#ffffff",
     whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis",
   }, text);
 }
@@ -63,30 +75,30 @@ function headerCell(text: string): El {
 // Cabecalho da tabela: "TAMANHO" + as colunas digitadas, na ordem em que vieram
 // (so o rotulo do operador, sem sufixo — a unidade cm e informada uma vez so,
 // no rodape).
-function headerRow(columns: string[], height: number): El {
+function headerRow(columns: string[], height: number, scale: number): El {
   return el("div", {
     display: "flex", width: "100%", height, alignItems: "center",
     backgroundColor: HEADER_BG, borderRadius: 12,
   }, [
-    headerCell("TAMANHO"),
-    ...columns.map((col) => headerCell(col.toUpperCase())),
+    headerCell("TAMANHO", scale),
+    ...columns.map((col) => headerCell(col.toUpperCase(), scale)),
   ]);
 }
 
 // Uma linha por tamanho, valores na mesma ordem das colunas — sem reordenar,
 // sem formatar numero, sem inventar unidade: e exatamente o que o operador digitou.
-function dataRow(size: string, values: string[], alt: boolean, height: number): El {
+function dataRow(size: string, values: string[], alt: boolean, height: number, scale: number): El {
   return el("div", {
     display: "flex", width: "100%", height, alignItems: "center",
     backgroundColor: alt ? ROW_ALT_BG : "#ffffff",
     borderBottomWidth: 1, borderBottomStyle: "solid", borderBottomColor: BORDER_COLOR,
   }, [
     el("div", {
-      display: "flex", flex: 1, paddingLeft: 24, fontSize: 30, fontWeight: 700, color: ACCENT,
+      display: "flex", flex: 1, paddingLeft: 24, fontSize: 30 * scale, fontWeight: 700, color: ACCENT,
     }, size),
     ...values.map((v) =>
       el("div", {
-        display: "flex", flex: 1, paddingLeft: 24, fontSize: 30, color: "#374151",
+        display: "flex", flex: 1, paddingLeft: 24, fontSize: 30 * scale, color: "#374151",
       }, v)
     ),
   ]);
@@ -97,6 +109,7 @@ function sizeChartTree(input: { chart: SizeChart; title: string }): El {
   const note = chart.note && chart.note.trim() ? chart.note : DEFAULT_NOTE;
   const footerText = `Medidas em centímetros. ${note}`;
   const rowHeight = computeRowHeight(1 + chart.rows.length);
+  const scale = fontScale(rowHeight);
 
   return el("div", {
     display: "flex", flexDirection: "column", width: SIZE, height: SIZE,
@@ -122,8 +135,8 @@ function sizeChartTree(input: { chart: SizeChart; title: string }): El {
         display: "flex", flexDirection: "column", width: SIZE - GRID_MARGIN_X * 2,
         borderRadius: 12, borderWidth: 1, borderStyle: "solid", borderColor: BORDER_COLOR, overflow: "hidden",
       }, [
-        headerRow(chart.columns, rowHeight),
-        ...chart.rows.map((row, i) => dataRow(row.size, row.values, i % 2 === 1, rowHeight)),
+        headerRow(chart.columns, rowHeight, scale),
+        ...chart.rows.map((row, i) => dataRow(row.size, row.values, i % 2 === 1, rowHeight, scale)),
       ]),
     ]),
     // Rodape: observacao do operador ou frase padrao (altura fixa).
