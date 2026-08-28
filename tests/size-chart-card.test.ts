@@ -22,4 +22,48 @@ describe("renderSizeChartCard", () => {
     expect(meta.width).toBe(1200);
     expect(meta.height).toBe(1200);
   }, 20000);
+
+  it("gera PNG valido 1200x1200 com apenas 2 tamanhos (linhas altas, com respiro)", async () => {
+    const card = await renderSizeChartCard({
+      title: "Conjunto Bebe",
+      chart: {
+        columns: ["Largura", "Comprimento"],
+        rows: [
+          { size: "P", values: ["30", "45"] },
+          { size: "M", values: ["32", "48"] }
+        ]
+      },
+      maxBytes: 2_000_000
+    });
+
+    expect(card.bytes.byteLength).toBeGreaterThan(1000);
+    const meta = await sharp(Buffer.from(card.bytes)).metadata();
+    expect(meta.width).toBe(1200);
+    expect(meta.height).toBe(1200);
+  }, 20000);
+
+  it("gera PNG valido 1200x1200 com 8 tamanhos (linhas compactas)", async () => {
+    const card = await renderSizeChartCard({
+      title: "Conjunto Roupa Infantil",
+      chart: {
+        columns: ["Largura", "Comprimento"],
+        rows: [
+          { size: "1", values: ["30", "45"] },
+          { size: "2", values: ["32", "48"] },
+          { size: "4", values: ["34", "51"] },
+          { size: "6", values: ["36", "54"] },
+          { size: "8", values: ["38", "57"] },
+          { size: "10", values: ["40", "60"] },
+          { size: "12", values: ["42", "63"] },
+          { size: "14", values: ["44", "66"] }
+        ]
+      },
+      maxBytes: 2_000_000
+    });
+
+    expect(card.bytes.byteLength).toBeGreaterThan(1000);
+    const meta = await sharp(Buffer.from(card.bytes)).metadata();
+    expect(meta.width).toBe(1200);
+    expect(meta.height).toBe(1200);
+  }, 20000);
 });

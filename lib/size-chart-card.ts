@@ -28,39 +28,58 @@ const BORDER_COLOR = "#e5e7eb";
 
 const DEFAULT_NOTE = "As medidas podem variar até 1 cm.";
 
+// Alturas fixas das faixas que nao escalam (fix round 1: precisavam ser numeros
+// explicitos pra calcular quanto espaco sobra pra grade, ja que o satori nao
+// devolve altura de layout de volta pro JS).
+const TITLE_HEIGHT = 220;
+const FOOTER_HEIGHT = 96;
+const GRID_MARGIN_X = 56;
+
+// Altura de linha da grade (cabecalho + dados) e proporcional ao espaco
+// disponivel, dentro de um minimo/maximo legivel — poucas linhas ficam com
+// respiro, muitas ficam compactas, mas o bloco sempre ocupa (e centraliza) a
+// area util entre o titulo e o rodape. Nunca estica fonte, so altura/gap.
+const MIN_ROW_HEIGHT = 70;
+const MAX_ROW_HEIGHT = 170;
+
+function computeRowHeight(rowCount: number): number {
+  const available = SIZE - TITLE_HEIGHT - FOOTER_HEIGHT;
+  const raw = available / rowCount;
+  return Math.max(MIN_ROW_HEIGHT, Math.min(MAX_ROW_HEIGHT, raw));
+}
+
 // Cabecalho da tabela: "TAMANHO" + as colunas digitadas, na ordem em que vieram.
-function headerRow(columns: string[]): El {
+// "(CM)" no rotulo deixa a unidade explicita sem tocar no numero/coluna em si.
+function headerRow(columns: string[], height: number): El {
   return el("div", {
-    display: "flex", width: "100%", backgroundColor: HEADER_BG, borderRadius: 12,
+    display: "flex", width: "100%", height, alignItems: "center",
+    backgroundColor: HEADER_BG, borderRadius: 12,
   }, [
     el("div", {
-      display: "flex", flex: 1, paddingTop: 20, paddingBottom: 20, paddingLeft: 24,
-      fontSize: 28, fontWeight: 700, color: "#ffffff",
+      display: "flex", flex: 1, paddingLeft: 24, fontSize: 28, fontWeight: 700, color: "#ffffff",
     }, "TAMANHO"),
     ...columns.map((col) =>
       el("div", {
-        display: "flex", flex: 1, paddingTop: 20, paddingBottom: 20, paddingLeft: 24,
-        fontSize: 28, fontWeight: 700, color: "#ffffff",
-      }, col.toUpperCase())
+        display: "flex", flex: 1, paddingLeft: 24, fontSize: 28, fontWeight: 700, color: "#ffffff",
+      }, `${col.toUpperCase()} (CM)`)
     ),
   ]);
 }
 
 // Uma linha por tamanho, valores na mesma ordem das colunas — sem reordenar,
 // sem formatar numero, sem inventar unidade: e exatamente o que o operador digitou.
-function dataRow(size: string, values: string[], alt: boolean): El {
+function dataRow(size: string, values: string[], alt: boolean, height: number): El {
   return el("div", {
-    display: "flex", width: "100%", backgroundColor: alt ? ROW_ALT_BG : "#ffffff",
+    display: "flex", width: "100%", height, alignItems: "center",
+    backgroundColor: alt ? ROW_ALT_BG : "#ffffff",
     borderBottomWidth: 1, borderBottomStyle: "solid", borderBottomColor: BORDER_COLOR,
   }, [
     el("div", {
-      display: "flex", flex: 1, paddingTop: 18, paddingBottom: 18, paddingLeft: 24,
-      fontSize: 30, fontWeight: 700, color: ACCENT,
+      display: "flex", flex: 1, paddingLeft: 24, fontSize: 30, fontWeight: 700, color: ACCENT,
     }, size),
     ...values.map((v) =>
       el("div", {
-        display: "flex", flex: 1, paddingTop: 18, paddingBottom: 18, paddingLeft: 24,
-        fontSize: 30, color: "#374151",
+        display: "flex", flex: 1, paddingLeft: 24, fontSize: 30, color: "#374151",
       }, v)
     ),
   ]);
@@ -69,31 +88,40 @@ function dataRow(size: string, values: string[], alt: boolean): El {
 function sizeChartTree(input: { chart: SizeChart; title: string }): El {
   const { chart, title } = input;
   const note = chart.note && chart.note.trim() ? chart.note : DEFAULT_NOTE;
+  const rowHeight = computeRowHeight(1 + chart.rows.length);
 
   return el("div", {
-    display: "flex", flexDirection: "column", position: "relative", width: SIZE, height: SIZE,
+    display: "flex", flexDirection: "column", width: SIZE, height: SIZE,
     fontFamily: "Inter", backgroundColor: "#ffffff",
   }, [
-    // Faixa de titulo no topo.
+    // Faixa de titulo no topo (altura fixa).
     el("div", {
-      display: "flex", flexDirection: "column", width: "100%", paddingTop: 60, paddingBottom: 36,
-      paddingLeft: 56, paddingRight: 56, backgroundColor: HEADER_BG,
+      display: "flex", flexDirection: "column", justifyContent: "center", flexShrink: 0,
+      width: "100%", height: TITLE_HEIGHT, paddingLeft: GRID_MARGIN_X, paddingRight: GRID_MARGIN_X,
+      backgroundColor: HEADER_BG,
     }, [
       el("div", { display: "flex", fontSize: 40, fontWeight: 700, color: "#ffffff", lineHeight: 1.15 }, title.toUpperCase()),
       el("div", { display: "flex", fontSize: 26, fontWeight: 400, color: "#d1d5db", marginTop: 10 }, "TABELA DE MEDIDAS"),
     ]),
-    // Grade.
+    // Area util: flex-grow preenche o que sobra entre titulo e rodape, e
+    // centraliza a grade verticalmente nela — 2 linhas ou 8 linhas, o quadro
+    // fica sempre equilibrado.
     el("div", {
-      display: "flex", flexDirection: "column", marginTop: 48, marginLeft: 56, marginRight: 56,
-      borderRadius: 12, borderWidth: 1, borderStyle: "solid", borderColor: BORDER_COLOR, overflow: "hidden",
+      display: "flex", flexDirection: "column", flex: 1, width: "100%",
+      alignItems: "center", justifyContent: "center",
     }, [
-      headerRow(chart.columns),
-      ...chart.rows.map((row, i) => dataRow(row.size, row.values, i % 2 === 1)),
+      el("div", {
+        display: "flex", flexDirection: "column", width: SIZE - GRID_MARGIN_X * 2,
+        borderRadius: 12, borderWidth: 1, borderStyle: "solid", borderColor: BORDER_COLOR, overflow: "hidden",
+      }, [
+        headerRow(chart.columns, rowHeight),
+        ...chart.rows.map((row, i) => dataRow(row.size, row.values, i % 2 === 1, rowHeight)),
+      ]),
     ]),
-    // Rodape: observacao do operador ou frase padrao.
+    // Rodape: observacao do operador ou frase padrao (altura fixa).
     el("div", {
-      display: "flex", position: "absolute", bottom: 0, left: 0, width: SIZE, height: 96,
-      alignItems: "center", justifyContent: "center", paddingLeft: 56, paddingRight: 56,
+      display: "flex", flexShrink: 0, width: SIZE, height: FOOTER_HEIGHT,
+      alignItems: "center", justifyContent: "center", paddingLeft: GRID_MARGIN_X, paddingRight: GRID_MARGIN_X,
     }, [
       el("div", { display: "flex", fontSize: 22, color: "#6b7280", textAlign: "center" }, note),
     ]),
