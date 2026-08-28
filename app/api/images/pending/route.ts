@@ -5,6 +5,7 @@ import { fromJsonString } from "@/lib/json";
 import { prisma } from "@/lib/prisma";
 import { ALL_SLOTS, requestedSlots } from "@/lib/image-roles";
 import { pendingReferenceSlots } from "@/lib/text-image-eligibility";
+import { enginesOf, imageSetOf } from "@/lib/image-sets";
 
 export const dynamic = "force-dynamic";
 
@@ -33,7 +34,7 @@ export async function GET(request: NextRequest) {
   // se aplica - responde 403 para ele nao ficar varrendo a fila em vao.
   const project = await prisma.project.findUnique({
     where: { id: payload.projectId },
-    select: { owner: { select: { clientAccountId: true } } },
+    select: { imageSet: true, owner: { select: { clientAccountId: true } } },
   });
   if (project?.owner?.clientAccountId) {
     return NextResponse.json(
@@ -41,6 +42,11 @@ export async function GET(request: NextRequest) {
       { status: 403 }
     );
   }
+
+  // Conjunto de imagens do projeto decide QUAIS slots o robo pega. Conta cliente
+  // ja foi recusada acima; imageSetOf e a segunda camada da mesma regra.
+  const conjunto = imageSetOf(project);
+  const slotsDoRobo = new Set(enginesOf(conjunto, "robo"));
 
   const allowedSlots = new Set(requestedSlots(request.nextUrl.searchParams.get("roles"), request.nextUrl.searchParams.get("slots")));
 
@@ -111,7 +117,7 @@ export async function GET(request: NextRequest) {
         })
         .map((i) => i.slot)
     );
-    const missingSlots = ALL_SLOTS.filter((s) => !blocked.has(s) && allowedSlots.has(s));
+    const missingSlots = ALL_SLOTS.filter((s) => !blocked.has(s) && allowedSlots.has(s) && slotsDoRobo.has(s));
 
     // Slots EXTRAS 5/6 (fotos de referencia da categoria / manuais). Regra propria
     // (pendingReferenceSlots): nunca nascem do zero, so entram quando ja existe uma
@@ -168,5 +174,5 @@ export async function GET(request: NextRequest) {
     pending.push({ id: product.id, sku: product.sku, title, desc, refImageUrl, refImageUrls, slots, corrections, styleReferences });
   }
 
-  return NextResponse.json({ ok: true, projectId: payload.projectId, count: pending.length, products: pending });
+  return NextResponse.json({ ok: true, projectId: payload.projectId, imageSet: conjunto, count: pending.length, products: pending });
 }
