@@ -10,7 +10,7 @@ export const PATCH_NOTES: PatchNote[] = [
   {
     date: "2026-08-28",
     title: "Tabela de medidas do produto vira imagem na hora",
-    description: "Em projeto de roupa, a aba Imagens ganhou a tabela de medidas: as linhas já vêm preenchidas com os tamanhos das variações do produto, dá para digitar direto ou colar do Excel, e a imagem é desenhada na hora, de graça, com os números exatos que você preencheu — sem passar por IA. Quem já tem a imagem da tabela pronta continua podendo usá-la em \"Minhas fotos extras\"."
+    description: "Em projeto de roupa, a aba Imagens ganhou a tabela de medidas: as linhas já vêm preenchidas com os tamanhos das variações do produto, dá para digitar direto ou colar do Excel, e a imagem é desenhada na hora, de graça, com os números exatos que você preencheu — sem passar por IA. Ela entra como imagem extra do produto: não conta como uma das 4 fotos obrigatórias e dá para apagar quando quiser."
   },
   {
     date: "2026-08-28",

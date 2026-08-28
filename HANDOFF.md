@@ -26,7 +26,8 @@ contagem de "produto pronto" (4/4) nem no portao de exportacao
 cliente nunca recebe: `imageSetOf` forca `padrao` quando `owner.clientAccountId`
 existe, entao o gate do conjunto ja barra antes de chegar na rota.
 
-`POST /api/products/[id]/size-chart`: salva a tabela, desenha e publica o slot
+`/api/products/[id]/size-chart` (`GET` le tabela + esqueleto, `PUT` salva,
+`DELETE` remove): o `PUT` salva a tabela, desenha e publica o slot
 no mesmo request - sem fila, sem robo, sem worker pago. Tabela invalida nao
 grava, nao desenha, nao sobe nada. Republicar (revisor ja tinha aprovado, e o
 operador corrige uma medida) zera `approvedByEmail`/`approvedAt` tambem no
@@ -40,7 +41,35 @@ no EasyPanel - mesmo motivo da Fase 1: o Prisma emite lista explicita de
 colunas, e o site subindo antes da coluna existir quebra as queries de
 `ProductReview`.
 
-`npx vitest run`: 220 arquivos, 2398 testes, tudo passando. `npx tsc --noEmit`
+### Fixes da revisao final da Fase 5
+
+- **A contagem "X/4" tinha mudado pra roupa.** Os dois contadores de foto do
+  sistema somavam qualquer slot nao rejeitado, entao a tabela de medidas fechava
+  o "4/4": produto com 3 artes de IA + tabela aprovada aparecia como "Pronto
+  para exportar" na worklist (e o portao de exportacao recusava depois) e
+  entrava em finalizados do `/relatorios`, alem de inflar o ranking de fotos por
+  usuario. Agora existe UM ponto - `countsAsRequiredPhoto` em
+  `lib/image-roles.ts` - que diz se o slot vale como uma das 4;
+  `lib/product-status-humano.ts` e `lib/product-report.ts` perguntam la, do
+  mesmo jeito que `REFERENCE_SLOTS` ja era excluido.
+- **Tabela orfa era impossivel de apagar.** O gate de conjunto (422) estava
+  dentro do `ensureAccess`, valendo tambem no `DELETE`: depois de trocar o
+  projeto de roupa pra padrao, o painel sumia mas o card continuava no
+  `ProductImagesPanel`, aprovavel e indo pro ERP, sem caminho nenhum de UI ou
+  API pra remover. O gate agora vale so em `GET`/`PUT`; `DELETE` sempre pode
+  apagar (sessao e acesso ao projeto continuam obrigatorios).
+- **Tabela em branco era publicavel.** `validateSizeChart` nao exigia valor de
+  celula nem rotulo de coluna: `columns: [""]` passava e o esqueleto nasce com
+  todas as celulas vazias - o PNG saia com cabecalho em branco e o numero
+  alinhado embaixo dele. Recusado com mensagem em pt-BR dizendo o que preencher.
+- **Menores**: celula de dado ganhou o mesmo `nowrap`/reticencias do cabecalho
+  (valor longo quebrava em 2 linhas e passava por cima do numero da coluna
+  vizinha - conferido renderizando 5 colunas com valor longo); `size` agora e
+  normalizado (`normalizeSizeChart`, so tira espaco em volta - antes comparava
+  com `trim` e gravava cru, e a arte desenhava `" 4"`); `PUT`/`DELETE` apagam o
+  PNG anterior no Storage (o caminho leva `Date.now()`, nada sobrescrevia).
+
+`npx vitest run`: 220 arquivos, 2413 testes, tudo passando. `npx tsc --noEmit`
 limpo.
 
 ## Sessao 2026-08-28 (Fase 1 do conjunto de imagens de roupa)
