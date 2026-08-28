@@ -54,22 +54,45 @@ export function sizeChartFromPaste(text: string): SizeChart | null {
   return { columns, rows };
 }
 
+// validateSizeChart e a porta de entrada que fala com o operador: nunca pode
+// lancar excecao, mesmo com entrada malformada (tipo errado, campo ausente) —
+// qualquer coisa fora do formato vira mensagem em pt-BR, nunca um crash.
 export function validateSizeChart(chart: SizeChart): string | null {
-  if (!chart.columns || chart.columns.length === 0) {
+  if (!chart || !isStringArray(chart.columns) || chart.columns.length === 0) {
     return "Adicione ao menos uma coluna de medida (ex.: Largura, Comprimento).";
   }
-  if (!chart.rows || chart.rows.length === 0) {
+  if (!Array.isArray(chart.rows) || chart.rows.length === 0) {
     return "Adicione ao menos uma linha de tamanho.";
   }
+  const seenSizes = new Set<string>();
   for (const row of chart.rows) {
-    if (!row.size || !row.size.trim()) {
+    const size = typeof row?.size === "string" ? row.size.trim() : "";
+    if (!size) {
       return "Toda linha precisa de um tamanho preenchido.";
     }
-    if (row.values.length !== chart.columns.length) {
-      return `A linha do tamanho "${row.size}" tem ${row.values.length} valor(es), mas a tabela tem ${chart.columns.length} coluna(s). Preencha um valor por coluna.`;
+    if (seenSizes.has(size)) {
+      return `O tamanho "${size}" aparece repetido na tabela — corrija ou remova a linha duplicada.`;
+    }
+    seenSizes.add(size);
+    const values = Array.isArray(row?.values) ? row.values : [];
+    if (values.length !== chart.columns.length) {
+      return `A linha do tamanho "${size}" tem ${values.length} valor(es), mas a tabela tem ${chart.columns.length} coluna(s). Preencha um valor por coluna.`;
     }
   }
   return null;
+}
+
+function isStringArray(value: unknown): value is string[] {
+  return Array.isArray(value) && value.every((item) => typeof item === "string");
+}
+
+// Uma linha só é aceita se size for string não vazia e values um array de
+// strings — qualquer outra forma (ex.: values como string solta) é JSON
+// malformado e cai fora aqui, antes de chegar em validateSizeChart.
+function isValidRow(value: unknown): value is { size: string; values: string[] } {
+  if (!value || typeof value !== "object") return false;
+  const row = value as { size?: unknown; values?: unknown };
+  return typeof row.size === "string" && row.size.trim() !== "" && isStringArray(row.values);
 }
 
 export function parseSizeChart(value: unknown): SizeChart | null {
@@ -80,13 +103,10 @@ export function parseSizeChart(value: unknown): SizeChart | null {
   } catch {
     return null;
   }
-  if (
-    !parsed ||
-    typeof parsed !== "object" ||
-    !Array.isArray((parsed as SizeChart).columns) ||
-    !Array.isArray((parsed as SizeChart).rows)
-  ) {
-    return null;
-  }
-  return parsed as SizeChart;
+  if (!parsed || typeof parsed !== "object") return null;
+  const candidate = parsed as { columns?: unknown; rows?: unknown; note?: unknown };
+  if (!isStringArray(candidate.columns)) return null;
+  if (!Array.isArray(candidate.rows) || !candidate.rows.every(isValidRow)) return null;
+  if (candidate.note !== undefined && typeof candidate.note !== "string") return null;
+  return candidate as SizeChart;
 }

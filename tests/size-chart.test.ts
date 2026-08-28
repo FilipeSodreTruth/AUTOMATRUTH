@@ -59,6 +59,30 @@ describe("validateSizeChart", () => {
     expect(validateSizeChart({ columns: ["Largura"], rows: [{ size: "  ", values: ["38"] }] })).toMatch(/tamanho/i);
     expect(validateSizeChart({ columns: ["Largura", "Manga"], rows: [{ size: "4", values: ["38"] }] })).toMatch(/coluna/i);
   });
+
+  it("recusa tamanho repetido, dizendo qual tamanho esta duplicado", () => {
+    const msg = validateSizeChart({
+      columns: ["Largura"],
+      rows: [
+        { size: "4", values: ["38"] },
+        { size: "4", values: ["40"] }
+      ]
+    });
+    expect(msg).toMatch(/tamanho/i);
+    expect(msg).toContain("4");
+  });
+
+  it("nunca lanca excecao: size numerico ou values ausente viram mensagem, nao crash", () => {
+    // @ts-expect-error entrada malformada de proposito, pra provar que nao quebra
+    expect(() => validateSizeChart({ columns: ["Largura"], rows: [{ size: 4, values: ["38"] }] })).not.toThrow();
+    // @ts-expect-error idem
+    expect(validateSizeChart({ columns: ["Largura"], rows: [{ size: 4, values: ["38"] }] })).toMatch(/tamanho/i);
+
+    // @ts-expect-error values ausente
+    expect(() => validateSizeChart({ columns: ["Largura"], rows: [{ size: "4" }] })).not.toThrow();
+    // @ts-expect-error idem
+    expect(validateSizeChart({ columns: ["Largura"], rows: [{ size: "4" }] })).toMatch(/coluna/i);
+  });
 });
 
 describe("parseSizeChart", () => {
@@ -68,5 +92,9 @@ describe("parseSizeChart", () => {
     expect(parseSizeChart(null)).toBeNull();
     expect(parseSizeChart("{}")).toBeNull();
     expect(parseSizeChart("nao e json")).toBeNull();
+  });
+
+  it("recusa linha com values fora do formato de array (ex.: string em vez de array)", () => {
+    expect(parseSizeChart(JSON.stringify({ columns: ["Largura"], rows: [{ size: "4", values: "3" }] }))).toBeNull();
   });
 });
