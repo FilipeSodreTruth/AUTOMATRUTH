@@ -22,6 +22,7 @@ import { prisma } from "../lib/prisma";
 import { uploadImage } from "../lib/supabase-storage";
 import { resolveAiReferenceUrls, orderReferencesForSlot } from "../lib/candidate-media";
 import { pendingWorkerSlots } from "../lib/text-image-eligibility";
+import { imageSetOf } from "../lib/image-sets";
 import { modelForSlot, slotRole } from "../lib/image-roles";
 import { estimateImageUsd, imageUsdFromTokens, usdToBrl } from "../lib/image-cost";
 import { generateOpenAiImage, ReferenceDownloadError } from "../lib/openai-image";
@@ -107,14 +108,14 @@ async function runCycle(): Promise<number> {
       id: true,
       ownImages: true,
       images: { select: { slot: true, status: true, updatedAt: true } },
-      project: { select: { owner: { select: { clientAccountId: true } } } },
+      project: { select: { imageSet: true, owner: { select: { clientAccountId: true } } } },
     },
   });
   const eligibleIds = scan
     .filter((p) => {
       if (fromJsonString<string[]>(p.ownImages, []).some((u) => typeof u === "string" && u.trim())) return false;
       const isClient = Boolean(p.project?.owner?.clientAccountId);
-      return pendingWorkerSlots(p.images, now, { allSlots: isClient }).length > 0;
+      return pendingWorkerSlots(p.images, now, { allSlots: isClient, imageSet: imageSetOf(p.project) }).length > 0;
     })
     .map((p) => p.id);
 
@@ -139,7 +140,7 @@ async function runCycle(): Promise<number> {
           decisions: { orderBy: { createdAt: "desc" as const }, take: 1, select: { candidateId: true } },
           aiGenerations: { orderBy: { createdAt: "desc" as const }, take: 1, select: { titleSeo: true, descriptionHtml: true } },
           images: { select: { slot: true, status: true, updatedAt: true, rejectionReason: true } },
-          project: { select: { name: true, ownerId: true, erp: true, owner: { select: { email: true, teamId: true, clientAccountId: true } } } },
+          project: { select: { name: true, ownerId: true, erp: true, imageSet: true, owner: { select: { email: true, teamId: true, clientAccountId: true } } } },
         },
         orderBy: { createdAt: "asc" },
       })
@@ -169,7 +170,7 @@ async function runCycle(): Promise<number> {
     // Conta cliente: o robo Codex local nao se aplica, entao o worker pago gera
     // as 4 fotos (1/4 fotograficas + 2/3 de texto). Conta interna: so 2/3.
     const isClient = Boolean(product.project?.owner?.clientAccountId);
-    const slots = pendingWorkerSlots(product.images, now, { allSlots: isClient });
+    const slots = pendingWorkerSlots(product.images, now, { allSlots: isClient, imageSet: imageSetOf(product.project) });
     if (!slots.length) return { usd };
 
     const ai = product.aiGenerations[0];

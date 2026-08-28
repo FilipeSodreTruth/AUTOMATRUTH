@@ -1,6 +1,7 @@
 import { MercadoLivreCandidate } from "@prisma/client";
 import { ALL_SLOTS, TEXT_SLOTS, REFERENCE_SLOTS } from "@/lib/image-roles";
 import { resolveAiReferenceUrls } from "@/lib/candidate-media";
+import { enginesOf, type ImageSetId } from "@/lib/image-sets";
 
 const DEFAULT_STALE_MS = 10 * 60 * 1000;
 
@@ -14,10 +15,16 @@ export type ImageRow = { slot: string; status: string; updatedAt: Date; rejectio
 export function pendingWorkerSlots(
   images: ImageRow[],
   now: number,
-  opts: { allSlots?: boolean; staleMs?: number } = {}
+  opts: { allSlots?: boolean; imageSet?: ImageSetId; staleMs?: number } = {}
 ): string[] {
   const staleMs = opts.staleMs ?? DEFAULT_STALE_MS;
-  const universe: readonly string[] = opts.allSlots ? ALL_SLOTS : TEXT_SLOTS;
+  // Conta cliente (allSlots) leva as 4 no pago, como hoje - conjunto nao se
+  // aplica a ela. Sem conjunto informado, mantem o comportamento historico.
+  const universe: readonly string[] = opts.allSlots
+    ? ALL_SLOTS
+    : opts.imageSet
+      ? enginesOf(opts.imageSet, "pago")
+      : TEXT_SLOTS;
   const blocked = new Set(
     images
       .filter((i) => {

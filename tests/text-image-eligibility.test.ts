@@ -70,6 +70,35 @@ describe("pendingWorkerSlots", () => {
   });
 });
 
+describe("pendingWorkerSlots com conjunto", () => {
+  const semImagens: Array<{ slot: string; status: string; updatedAt: Date }> = [];
+
+  it("sem conjunto informado, mantem o comportamento historico (so os cards de texto)", () => {
+    expect(pendingWorkerSlots(semImagens, now)).toEqual(["2-especificacoes", "3-avaliacoes"]);
+  });
+
+  it("conjunto roupa: o worker pago pega especificacoes e ambientada", () => {
+    expect(pendingWorkerSlots(semImagens, now, { imageSet: "roupa" })).toEqual([
+      "2-especificacoes",
+      "4-ambientada",
+    ]);
+  });
+
+  it("conta cliente (allSlots) continua levando as 4, mesmo com conjunto informado", () => {
+    expect(pendingWorkerSlots(semImagens, now, { allSlots: true, imageSet: "roupa" })).toEqual([
+      "1-fundo-branco",
+      "2-especificacoes",
+      "3-avaliacoes",
+      "4-ambientada",
+    ]);
+  });
+
+  it("slot ja aprovado nao volta a faltar", () => {
+    const imagens = [{ slot: "2-especificacoes", status: "approved", updatedAt: new Date(now) }];
+    expect(pendingWorkerSlots(imagens, now, { imageSet: "roupa" })).toEqual(["4-ambientada"]);
+  });
+});
+
 describe("pickPaidReference", () => {
   it("escolhe a foto manual quando nao ha candidato", () => {
     const url = pickPaidReference({ manualPhotoUrl: "https://x/capa.jpg", candidate: null });
