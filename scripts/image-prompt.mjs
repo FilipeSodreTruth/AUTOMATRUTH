@@ -84,14 +84,31 @@ const COMMON_RULES_BASE = [
   "- Sem logos de outras marcas nem produtos concorrentes.",
 ];
 
-export function commonRules(target = "codex", { sceneOnly = false } = {}) {
-  const base = sceneOnly
-    ? COMMON_RULES_BASE.map((line) =>
-        line.includes("infografico de e-commerce")
-          ? "- O PRODUTO e sempre uma fotografia fotorrealista (high detail, sharp focus, lente 50mm, sem distorcao)."
-          : line
-      )
-    : COMMON_RULES_BASE;
+// `grade` e `comModelo` existem por causa do conjunto roupa: duas regras gerais
+// daqui CONTRADIZEM as artes de vestuario dentro do MESMO prompt (o modelo
+// obedecia a regra generica e a arte saia igual a do padrao). Ambos default
+// false - o conjunto padrao sai byte a byte igual ao de sempre.
+export function commonRules(target = "codex", { sceneOnly = false, grade = false, comModelo = false } = {}) {
+  let base = COMMON_RULES_BASE;
+  if (sceneOnly) {
+    base = base.map((line) =>
+      line.includes("infografico de e-commerce")
+        ? "- O PRODUTO e sempre uma fotografia fotorrealista (high detail, sharp focus, lente 50mm, sem distorcao)."
+        : line
+    );
+  }
+  // A grade de cenas de uso E o objetivo da arte: proibir montagem/grade aqui
+  // anularia a instrucao principal da imagem.
+  if (grade) {
+    base = base.map((line) =>
+      line.startsWith("- UMA unica imagem")
+        ? "- UMA unica imagem em formato 1:1 (quadrada), composta como a grade de cenas descrita no objetivo desta imagem - as cenas fazem parte de UM unico quadro."
+        : line
+    );
+  }
+  // Peca de roupa aparece VESTIDA por um modelo, de frente. A regra de ANATOMIA
+  // COMPLETA continua valendo - o que sai e so a proibicao de rosto.
+  if (comModelo) base = base.filter((line) => !line.startsWith("- Sem rosto humano visivel"));
   return [...base, ...(target === "openai" ? [] : [CODEX_ONLY_RULE])].join("\n");
 }
 
@@ -317,6 +334,10 @@ const IMAGE_SET_ROUPA = IMAGE_SET.map((img) => {
     return {
       ...img,
       label: "Grade de cenas de uso (roupa)",
+      // Diferente da ambientada do padrao (foto pura), esta arte TEM grafismo:
+      // pilula de rotulo por cena, legendas e rodape de icones. Sem isso o
+      // prompt sai com header de "foto fotorrealista" e sem BRAND_STYLE.
+      withGraphics: true,
       objective: [
         "Grade de cenas de uso da peca, em quadro unico.",
         "O NUMERO DE CENAS vem dos usos que a descricao do produto sustenta - nao e fixo. Com 2 usos, 2 cenas; com 3, 3; no maximo 5.",
@@ -350,7 +371,7 @@ function fmtColor(c) {
 // imagens) no bloco de instrucao desta imagem. Esse e o pulo do gato da
 // CONSISTENCIA: a cor/tema/tipografia ja vem TRAVADA do diretor, entao as 4 saem
 // com a mesma identidade em vez de cada Codex redecidir e destoar.
-function renderArtDirection(ad, img, { sceneOnly = false } = {}) {
+function renderArtDirection(ad, img, { sceneOnly = false, cenaUnica = true } = {}) {
   if (!ad || typeof ad !== "object") return "";
   const lines = [
     "IDENTIDADE VISUAL FIXA DESTE CONJUNTO (decidida pelo diretor de arte; aplique IGUAL nas 4 imagens, NAO redecida cor nem tema):",
@@ -398,7 +419,7 @@ function renderArtDirection(ad, img, { sceneOnly = false } = {}) {
     } else if (Array.isArray(r.beneficios_rodape) && r.beneficios_rodape.length) {
       lines.push("- SEM faixa inferior de beneficios nesta imagem (nao havia dado real pra ela). Nao invente rotulos para preencher.");
     }
-  } else if (img.key === "4-ambientada" && ad.img4_ambiente) {
+  } else if (img.key === "4-ambientada" && cenaUnica && ad.img4_ambiente) {
     const a = ad.img4_ambiente;
     lines.push("", "CENA DE USO DESTA IMAGEM (foto ambientada, produto SENDO USADO):");
     if (a.cena) lines.push(`- Ambiente: ${a.cena}`);
@@ -417,10 +438,25 @@ function renderArtDirection(ad, img, { sceneOnly = false } = {}) {
 // analisou e decidiu) - so segue o brief. Isso garante consistencia entre as 4
 // imagens E derruba muito a entrada de tokens. Sem brief, cai no modo antigo
 // (cada imagem decide pela base) - compat.
-export function buildPrompt(img, { title = "Produto", desc = "", imageCount = 1, artDirection = null, correction = "", target = "codex", sceneOnly = false } = {}) {
+// `imageSet` e o conjunto do projeto (lib/image-sets.ts). Ausente/desconhecido =
+// "padrao" = comportamento historico, byte a byte.
+//
+// No conjunto ROUPA varias regras gerais deste arquivo CONTRADIZEM as artes de
+// vestuario dentro do mesmo prompt (grade x "nunca faca grade", modelo de frente
+// x "sem rosto", peca vestida x POSE_APOIADA, angulo/layout/modelo JSON herdados
+// do padrao pelo spread do IMAGE_SET_ROUPA). Contradicao dessas o gerador resolve
+// pela regra generica - e a arte saia igual a de sempre, no worker PAGO. Por isso
+// o conjunto precisa chegar ate aqui: nao da pra decidir isso so pelo slot.
+export function buildPrompt(img, { title = "Produto", desc = "", imageCount = 1, artDirection = null, correction = "", target = "codex", sceneOnly = false, imageSet = "padrao" } = {}) {
   const imageNum = String(img.key).charAt(0); // "1".."4"
   const isGraphics = Boolean(img.withGraphics);
   const hasBrief = artDirection && typeof artDirection === "object";
+
+  const roupa = imageSet === "roupa";
+  // Artes de roupa em que a peca aparece VESTIDA por um modelo (2, 3 e 4). A
+  // foto de fundo branco (1) e a mesma do padrao: peca sozinha, sem gente.
+  const comModelo = roupa && img.key !== "1-fundo-branco";
+  const grade = roupa && img.key === "4-ambientada";
 
   const isTextCard = img.key === "2-especificacoes" || img.key === "3-avaliacoes";
   // "cena-só" (a IA gera so a cena, sem texto, e o compositor por codigo desenha
@@ -437,7 +473,10 @@ export function buildPrompt(img, { title = "Produto", desc = "", imageCount = 1,
         ""
       ).trim()
     : "";
-  const layoutLine = briefLayout || img.defaultLayout || "";
+  // defaultLayout e angleRule vem do conjunto padrao pelo spread do
+  // IMAGE_SET_ROUPA: sao layout/angulo de produto parado e brigam com "modelo em
+  // pe de frente" e "grade de cenas". No conjunto roupa quem manda e o objetivo.
+  const layoutLine = briefLayout || (roupa ? "" : img.defaultLayout) || "";
 
   // Angulo: se o diretor marcou que NENHUMA referencia cobre o angulo deste slot,
   // troca a regra de girar a camera pela regra de variar so o enquadramento -
@@ -451,11 +490,14 @@ export function buildPrompt(img, { title = "Produto", desc = "", imageCount = 1,
     // e dedutivel, nao precisa do julgamento do modelo.
     || reusaReferenciaDeSlotAnterior(artDirection.referencia_por_imagem, imageNum)
   );
-  const angleLine = img.angleRule ? (semAnguloReal ? ANGLE_WITHOUT_REFERENCE : img.angleRule) : "";
+  const angleLine = roupa || !img.angleRule ? "" : (semAnguloReal ? ANGLE_WITHOUT_REFERENCE : img.angleRule);
 
   const objective = sceneOnlyMode
     ? SCENE_ONLY_OBJECTIVE
-    : [layoutLine, angleLine, POSE_APOIADA, img.objective].filter(Boolean).join("\n");
+    // POSE_APOIADA fala de produto largado na superficie respeitando a gravidade
+    // ("PROIBIDO produto em pe, escorado ou sobre suporte") - peca vestida por
+    // modelo e exatamente isso, entao ela sai nas artes com modelo.
+    : [layoutLine, angleLine, comModelo ? "" : POSE_APOIADA, img.objective].filter(Boolean).join("\n");
 
   // Mini-prompt de correcao (quando o revisor rejeitou a versao anterior deste
   // slot e escreveu o motivo). Prioridade maxima, mantendo fidelidade + identidade.
@@ -471,7 +513,9 @@ export function buildPrompt(img, { title = "Produto", desc = "", imageCount = 1,
   // ("posicao_texto", "composicao.cenario"...). Quando o diretor de arte decidiu o
   // layout, esse bloco vira a 3a instrucao contraditoria no mesmo prompt - e o
   // conteudo dele (headline, itens, cards) ja vem do brief. Entao sai.
-  const jsonModel = briefLayout ? null : JSON_MODELS[imageNum];
+  // No conjunto roupa nenhum modelo JSON entra: os modelos-json.md descrevem as
+  // 4 artes do padrao (a #4 e uma foto ambientada UNICA), nao as de vestuario.
+  const jsonModel = briefLayout || roupa ? null : JSON_MODELS[imageNum];
   const modelBlock = jsonModel
     ? [
         "ESPECIFICACAO EXATA DESTA IMAGEM (siga este modelo do cliente fielmente).",
@@ -494,7 +538,7 @@ export function buildPrompt(img, { title = "Produto", desc = "", imageCount = 1,
       ...(correctionBlock ? [correctionBlock] : []),
       header,
       "",
-      renderArtDirection(artDirection, img, { sceneOnly: sceneOnlyMode }),
+      renderArtDirection(artDirection, img, { sceneOnly: sceneOnlyMode, cenaUnica: !grade }),
       "",
       `Objetivo desta imagem (${img.label}):`,
       objective,
@@ -504,7 +548,7 @@ export function buildPrompt(img, { title = "Produto", desc = "", imageCount = 1,
       ...(!(sceneOnlyMode) ? modelBlock : []),
       FIDELITY,
       "",
-      commonRules(target, { sceneOnly: sceneOnlyMode }),
+      commonRules(target, { sceneOnly: sceneOnlyMode, grade, comModelo }),
       "",
       FORBIDDEN_COPY,
       "",
@@ -554,12 +598,13 @@ export function buildPrompt(img, { title = "Produto", desc = "", imageCount = 1,
     objective,
     "",
     ...(isGraphics && !(sceneOnlyMode) ? [BRAND_STYLE, ""] : []),
-    ...(img.key === "4-ambientada" ? [CATEGORY_AMBIANCE, ""] : []),
+    // Ambientacao por categoria descreve UMA cena unica - nao serve pra grade.
+    ...(img.key === "4-ambientada" && !grade ? [CATEGORY_AMBIANCE, ""] : []),
     // modelBlock omitido na cena-only (openai 2/3): nao incluir instrucoes de texto
     ...(!(sceneOnlyMode) ? modelBlock : []),
     FIDELITY,
     "",
-    commonRules(target, { sceneOnly: sceneOnlyMode }),
+    commonRules(target, { sceneOnly: sceneOnlyMode, grade, comModelo }),
     "",
     FORBIDDEN_COPY,
     "",

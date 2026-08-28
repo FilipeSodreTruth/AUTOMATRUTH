@@ -307,7 +307,7 @@ async function processProduct(product, imageSet) {
       }
       prompt = buildReferenceStylePrompt({ styleBrief, title: product.title, desc: product.desc, imageCount: refsDoSlot.paths.length, artDirection, correction });
     } else {
-      prompt = buildPrompt(img, { title: product.title, desc: product.desc, imageCount: refsDoSlot.paths.length, artDirection, correction });
+      prompt = buildPrompt(img, { title: product.title, desc: product.desc, imageCount: refsDoSlot.paths.length, artDirection, correction, imageSet });
     }
     const genStart = Date.now();
     const gen = runCodexImage({ images: refsDoSlot.paths, prompt });

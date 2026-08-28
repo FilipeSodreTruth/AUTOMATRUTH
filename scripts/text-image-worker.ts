@@ -263,6 +263,7 @@ async function runCycle(): Promise<number> {
         correction,
         target: "openai",
         sceneOnly: slotSceneOnly,
+        imageSet: conjuntoDoProduto,
       });
       try {
         const t0 = Date.now();
