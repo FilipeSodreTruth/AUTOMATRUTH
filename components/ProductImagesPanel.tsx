@@ -132,6 +132,15 @@ export function ProductImagesPanel({
     return Boolean(image?.publicUrl) && image?.status !== "approved";
   });
 
+  // Tabela de medidas (conjunto roupa, slot "tabela-medidas" - fora de SLOTS/ALL_SLOTS
+  // de proposito, ver lib/image-sets.ts): so existe quando o operador gerou pelo painel
+  // de tabela de medidas (Task 4). Usa `images` (nao `visible`) para continuar aparecendo
+  // rejeitada - diferente do robo, aqui NAO ha "proxima rodada" automatica: o operador
+  // corrige os numeros no painel acima e clica em "Gerar tabela" de novo, porque a arte
+  // e desenhada por codigo (mesmos numeros = mesma imagem sempre).
+  const sizeChartRaw = images.find((image) => image.slot === "tabela-medidas") ?? null;
+  const sizeChartVisible = bySlot.get("tabela-medidas");
+
   const refresh = useCallback(async () => {
     setRefreshing(true);
     try {
@@ -809,6 +818,81 @@ export function ProductImagesPanel({
           </div>
         )}
       </div>
+      )}
+
+      {/* Tabela de medidas (conjunto roupa): desenhada por codigo, nao pelo robo -
+          fora de "Imagens geradas (IA)" e fora da conta "X/4" de proposito. */}
+      {sizeChartRaw && (
+        <div className="mt-5 border-t pt-4" style={{ borderColor: "var(--line)" }}>
+          <h3 className="mb-1 text-sm font-semibold" style={{ color: "var(--ink)" }}>
+            Tabela de medidas <span className="font-normal" style={{ color: "var(--muted)" }}>— desenhada pelo sistema, sem IA</span>
+          </h3>
+          <p className="mb-3 text-xs" style={{ color: "var(--muted)" }}>
+            A arte é sempre igual pros mesmos números — rejeitar aqui não gera "outra versão". Para corrigir, ajuste os
+            centímetros no painel de tabela de medidas acima e clique em &quot;Gerar tabela&quot; de novo.
+          </p>
+          <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
+            <div className="flex flex-col gap-2">
+              <div className="relative aspect-square overflow-hidden rounded-control border" style={{ borderColor: "var(--line)", background: "color-mix(in srgb, var(--line) 30%, transparent)" }}>
+                {sizeChartVisible?.publicUrl ? (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <a href={sizeChartVisible.publicUrl} target="_blank" rel="noreferrer">
+                    <img src={sizeChartVisible.publicUrl} alt="Tabela de medidas" className="h-full w-full object-cover" />
+                  </a>
+                ) : (
+                  <div className="flex h-full w-full flex-col items-center justify-center gap-1 text-center text-xs" style={{ color: "var(--muted)" }}>
+                    <ImageIcon size={20} />
+                    <span>Sem imagem</span>
+                  </div>
+                )}
+              </div>
+              {sizeChartVisible?.publicUrl ? (
+                <>
+                  {(() => {
+                    const badge = STATUS_BADGE[sizeChartVisible.status] ?? STATUS_BADGE.pending_review;
+                    return <Chip tone={badge.tone}>{badge.text}</Chip>;
+                  })()}
+                  <div className="flex gap-1.5">
+                    <Button
+                      variant="primary"
+                      className="h-8 flex-1 px-2 text-xs"
+                      disabled={busySlot === "tabela-medidas" || bulkApproving || sizeChartVisible.status === "approved"}
+                      onClick={() => setStatus("tabela-medidas", "approved")}
+                    >
+                      {busySlot === "tabela-medidas" ? <Loader2 size={14} className="animate-spin" /> : <Check size={14} />}
+                      Aprovar
+                    </Button>
+                    <Button
+                      variant="secondary"
+                      className="h-8 px-2 text-xs"
+                      disabled={busySlot === "tabela-medidas" || bulkApproving}
+                      onClick={() => {
+                        setRejectingSlot(rejectingSlot === "tabela-medidas" ? null : "tabela-medidas");
+                        setReason("");
+                      }}
+                      title="Rejeitar - corrija os números no painel acima e gere de novo"
+                    >
+                      <X size={14} />
+                    </Button>
+                  </div>
+                  {rejectingSlot === "tabela-medidas" && (
+                    <RejectReasonBox
+                      reason={reason}
+                      onReason={setReason}
+                      busy={busySlot === "tabela-medidas"}
+                      onConfirm={() => setStatus("tabela-medidas", "rejected", reason)}
+                      onCancel={() => { setRejectingSlot(null); setReason(""); }}
+                    />
+                  )}
+                </>
+              ) : (
+                <p className="text-xs" style={{ color: "var(--warn)" }}>
+                  Rejeitada — corrija os números no painel de tabela de medidas acima e clique em &quot;Gerar tabela&quot; de novo.
+                </p>
+              )}
+            </div>
+          </div>
+        </div>
       )}
 
       <p className="mt-4 text-xs" style={{ color: "var(--muted)" }}>
