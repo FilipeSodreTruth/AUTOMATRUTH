@@ -57,6 +57,14 @@ describe("finalizeProduct", () => {
     expect(finalizeProduct(prod({ aiGenerations: [APROVADO], images: mix }))).toBeNull();
   });
 
+  it("NAO finaliza com 3 fotos de IA + tabela de medidas aprovada (conjunto roupa)", () => {
+    const comTabela = [
+      ...QUATRO_FOTOS.slice(0, 3),
+      { slot: "tabela-medidas", status: "approved", updatedAt: t("2026-07-01T11:30:00Z") }
+    ];
+    expect(finalizeProduct(prod({ aiGenerations: [APROVADO], images: comTabela }))).toBeNull();
+  });
+
   it("modo 'minhas fotos' com 4+ fotos proprias finaliza sem imagens de IA", () => {
     const f = finalizeProduct(
       prod({ aiGenerations: [APROVADO], images: [], ownImages: JSON.stringify(["a", "b", "c", "d"]) })
@@ -174,6 +182,7 @@ describe("o que foi feito NO PERIODO (cadastros, fotos, evolucao)", () => {
         foto("2-especificacoes", "2026-07-20T10:00:00Z"),
         foto("3-avaliacoes", "2026-07-20T10:00:00Z", "pending_review"), // nao aprovada
         foto("5-referencia-1", "2026-07-20T10:00:00Z"),                 // referencia nao conta
+        foto("tabela-medidas", "2026-07-20T10:00:00Z"),                 // tabela de medidas nao conta
         foto("4-ambientada", "2026-07-01T10:00:00Z")                    // fora da janela
       ]
     });

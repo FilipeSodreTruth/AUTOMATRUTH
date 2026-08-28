@@ -1,12 +1,13 @@
 import { ownImageCount, SLOTS_NECESSARIOS } from "@/lib/product-report";
 import { productStatusLabel } from "@/lib/utils";
+import { SIZE_CHART_SLOT } from "@/lib/image-roles";
 
 // Entrada minima: qualquer objeto de produto do Prisma serve (campos opcionais).
 export type StatusHumanoInput = {
   status: string;
   useOwnImages?: boolean | null;
   ownImages?: string | null; // JSON string de URLs (campo do Prisma)
-  images?: Array<{ status: string }> | null;
+  images?: Array<{ status: string; slot?: string | null }> | null;
   blingExportedAt?: Date | string | null;
   olistExportedAt?: Date | string | null;
 };
@@ -20,8 +21,17 @@ export type StatusHumanoResult = {
 
 // Contagem de imagens visiveis (rejeitadas voltam pra fila do robo e nao contam).
 // Mesma regra do antigo imageBadge (DashboardProductGrid.tsx:50-60).
-function imageCounts(images?: Array<{ status: string }> | null) {
-  const visible = (images ?? []).filter((i) => i.status !== "rejected");
+//
+// A tabela de medidas (conjunto roupa) nao pode fechar o "X/4": produto com 3
+// artes de IA + tabela viraria "Pronto para exportar" e o portao de exportacao
+// recusaria depois, com o operador sem entender por que.
+//
+// Os slots de referencia 5/6 continuam contando AQUI de proposito. Eles sempre
+// contaram neste tally, e projeto do conjunto padrao nao pode mudar de status
+// por causa desta fase - a inconsistencia com product-report/report-snapshot
+// (que sempre os excluiram) e anterior a isto e nao e desta fase resolver.
+function imageCounts(images?: Array<{ status: string; slot?: string | null }> | null) {
+  const visible = (images ?? []).filter((i) => i.status !== "rejected" && i.slot !== SIZE_CHART_SLOT);
   return {
     generating: visible.filter((i) => i.status === "generating").length,
     pending: visible.filter((i) => i.status === "pending_review").length,

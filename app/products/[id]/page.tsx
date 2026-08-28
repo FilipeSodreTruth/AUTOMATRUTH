@@ -21,9 +21,12 @@ import { ProductVariationsPanel } from "@/components/ProductVariationsPanel";
 import { ScoreSafetyPanel } from "@/components/ScoreSafetyPanel";
 import { SkipProductButton } from "@/components/SkipProductButton";
 import { StatusTimeline } from "@/components/StatusTimeline";
+import { SizeChartPanel } from "@/components/SizeChartPanel";
 import { candidateImageUrls } from "@/lib/candidate-media";
 import { fromJsonString } from "@/lib/json";
+import { imageSetOf } from "@/lib/image-sets";
 import { resolveCandidateMainLink } from "@/lib/ml-links";
+import { parseSizeChart, sizeChartSkeleton } from "@/lib/size-chart";
 import { productStatusLabel } from "@/lib/utils";
 import { getQueueOrder } from "@/lib/product-queue";
 import { prisma } from "@/lib/prisma";
@@ -39,7 +42,7 @@ export default async function ProductReviewPage({ params }: { params: Promise<{ 
       exports: { orderBy: { createdAt: "desc" } },
       webhookLogs: { where: { type: "curation_resolved" }, orderBy: { createdAt: "desc" }, take: 1 },
       images: { orderBy: { slot: "asc" } },
-      project: { select: { baseOnly: true, owner: { select: { clientAccountId: true } } } }
+      project: { select: { baseOnly: true, imageSet: true, owner: { select: { clientAccountId: true } } } }
     }
   });
   if (!product) notFound();
@@ -86,6 +89,14 @@ export default async function ProductReviewPage({ params }: { params: Promise<{ 
           select: { id: true, sku: true, originalName: true, stock: true },
           orderBy: { createdAt: "asc" }
         });
+
+  // Tabela de medidas (conjunto roupa): so aparece quando o conjunto do PROJETO e
+  // "roupa" - imageSetOf e o unico leitor (ja devolve "padrao" pra conta cliente,
+  // mesmo se o banco tiver "roupa" gravado por engano). Esqueleto sai das mesmas
+  // variacoes ja carregadas acima (so produto PAI tem; variacao vem sempre vazio).
+  const imageSet = imageSetOf(product.project);
+  const sizeChart = parseSizeChart(product.sizeChart);
+  const sizeChartSkel = sizeChartSkeleton(variations.map((v) => v.originalName));
 
   const latestDecision = product.decisions[0];
   const linkedCandidate = latestDecision?.candidateId ? product.candidates.find((item) => item.id === latestDecision.candidateId) : null;
@@ -489,6 +500,14 @@ export default async function ProductReviewPage({ params }: { params: Promise<{ 
                   imageGenError={product.imageGenError}
                   readyForImages={(Boolean(linkedCandidate) || Boolean(product.manualPhotoUrl) || aiReferenceImages.length > 0) && hasDescription}
                 />
+                {imageSet === "roupa" && (
+                  <SizeChartPanel
+                    productId={product.id}
+                    isVariation={product.relationType === "variation"}
+                    initialChart={sizeChart}
+                    initialSkeleton={sizeChartSkel}
+                  />
+                )}
               </>
             ) : null
           }

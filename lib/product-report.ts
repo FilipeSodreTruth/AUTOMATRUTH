@@ -10,7 +10,7 @@
 
 import { fromJsonString } from "@/lib/json";
 import type { Janela } from "@/lib/semana";
-import { REFERENCE_SLOTS } from "@/lib/image-roles";
+import { countsAsRequiredPhoto } from "@/lib/image-roles";
 
 export const SEM_DONO = "(sem dono)";
 export const SLOTS_NECESSARIOS = 4;
@@ -114,10 +114,9 @@ export function finalizeProduct(p: ReportProduct): FinalizedProduct | null {
   if (!approvedGen) return null;
 
   // Conta os 4 principais e as fotos proprias extras ("extra-N") - so os slots
-  // 5/6 de referencia visual (opcionais, nunca substituem os 4) ficam de fora.
-  const approvedImages = p.images.filter(
-    (i) => i.status === "approved" && !(REFERENCE_SLOTS as readonly string[]).includes(i.slot)
-  );
+  // EXTRAS (5/6 de referencia visual e a tabela de medidas do conjunto roupa)
+  // ficam de fora: sao opcionais e nunca substituem uma das 4.
+  const approvedImages = p.images.filter((i) => i.status === "approved" && countsAsRequiredPhoto(i.slot));
   const temFotos = approvedImages.length >= SLOTS_NECESSARIOS || ownImageCount(p.ownImages) >= SLOTS_NECESSARIOS;
   if (!temFotos) return null;
 
@@ -167,12 +166,13 @@ export function deletedToFinalized(d: DeletedProduct): FinalizedProduct | null {
 }
 
 // Fotos APROVADAS de um produto cuja aprovacao caiu na janela [de, ate).
-// Mesma regra de finalizeProduct: slot de referencia (5/6) nao conta.
+// Mesma regra de finalizeProduct: slot extra (referencia 5/6, tabela de medidas)
+// nao conta - senao o ranking de fotos por usuario infla.
 export function approvedPhotosInWindow(p: ReportProduct, de: number, ate: number): number {
   return p.images.filter(
     (i) =>
       i.status === "approved" &&
-      !(REFERENCE_SLOTS as readonly string[]).includes(i.slot) &&
+      countsAsRequiredPhoto(i.slot) &&
       i.updatedAt.getTime() >= de &&
       i.updatedAt.getTime() < ate
   ).length;

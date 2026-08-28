@@ -10,6 +10,20 @@ export const ALL_SLOTS = ["1-fundo-branco", "2-especificacoes", "3-avaliacoes", 
 // que disparam a geracao universal do worker.
 export const REFERENCE_SLOTS = ["5-referencia-1", "6-referencia-2"] as const;
 
+// Slot EXTRA desenhado por codigo (conjunto roupa, ver lib/image-sets.ts): a
+// tabela de medidas que o operador digita. Fica FORA de ALL_SLOTS pelo mesmo
+// motivo dos slots de referencia - e imagem a mais, nao uma das 4 obrigatorias.
+export const SIZE_CHART_SLOT = "tabela-medidas";
+
+// Ponto UNICO de "este slot conta como uma das 4 fotos do produto?". Contador
+// que esquecer disso faz produto com 3 artes de IA aparecer como pronto pra
+// exportar / finalizado no relatorio, porque a arte extra tapa o buraco.
+const EXTRA_SLOTS: ReadonlySet<string> = new Set<string>([...REFERENCE_SLOTS, SIZE_CHART_SLOT]);
+
+export function countsAsRequiredPhoto(slot: string | null | undefined): boolean {
+  return !EXTRA_SLOTS.has(slot ?? "");
+}
+
 export const IMAGE_ROLES: Record<string, ImageRole> = {
   "1-fundo-branco": "photographic",
   "4-ambientada": "photographic",

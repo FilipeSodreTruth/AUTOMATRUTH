@@ -8,7 +8,7 @@
 //
 // Nada aqui depende da janela escolhida: e o retrato bruto do banco. Quem recorta
 // por semana/mes sao as funcoes puras abaixo, que o page chama.
-import { REFERENCE_SLOTS } from "@/lib/image-roles";
+import { countsAsRequiredPhoto } from "@/lib/image-roles";
 import type { FinalizedProduct } from "@/lib/product-report";
 import type { Janela } from "@/lib/semana";
 
@@ -47,8 +47,11 @@ export type Snapshot = {
 export const chaveDe = (projectId: string | null, projectName: string | null): ChaveProjeto =>
   projectId ?? `name:${projectName || "(sem projeto)"}`;
 
+// Terceiro contador de foto aprovada do sistema (grafico diario e tally por
+// usuario do /relatorios). A tabela de medidas entra na mesma exclusao dos
+// slots de referencia: e arte extra, nao uma das 4 do produto.
 export const ehFotoQueConta = (slot: string, status: string) =>
-  status === "approved" && !(REFERENCE_SLOTS as readonly string[]).includes(slot);
+  status === "approved" && countsAsRequiredPhoto(slot);
 
 export function finalizadoParaSnapshot(f: FinalizedProduct) {
   return { p: chaveDe(f.projectId, f.projectName), nome: f.projectName, email: f.creditedEmail, t: f.finalizedAt.getTime() };
