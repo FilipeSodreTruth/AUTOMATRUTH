@@ -88,6 +88,22 @@ describe("gate do conjunto", () => {
     expect((await PUT(req({ chart: chartValido }), params)).status).toBe(401);
   });
 
+  it("produto ORFAO (sem projeto) e barrado com 403 nos tres verbos", async () => {
+    // Vulnerabilidade real corrigida em 27e6957: com o gate de conjunto fora do
+    // DELETE, produto cujo projeto foi apagado (projectId vira null por SetNull)
+    // ficava sem checagem nenhuma - qualquer autenticado apagava a tabela e o
+    // arquivo no Storage.
+    productFindUnique.mockResolvedValue({
+      id: "p1", projectId: null, sku: "191", originalName: "Orfao",
+      relationType: "parent", sizeChart: null
+    });
+    expect((await PUT(req({ chart: chartValido }), params)).status).toBe(403);
+    expect((await GET(new Request("http://localhost/api"), params)).status).toBe(403);
+    expect((await DELETE(new Request("http://localhost/api"), params)).status).toBe(403);
+    expect(productUpdate).not.toHaveBeenCalled();
+    expect(imageDeleteMany).not.toHaveBeenCalled();
+  });
+
   it("sem acesso ao projeto devolve 403", async () => {
     vi.mocked(ensureProjectAccess).mockResolvedValue(false);
     expect((await PUT(req({ chart: chartValido }), params)).status).toBe(403);
