@@ -85,6 +85,17 @@ function headerRow(columns: string[], height: number, scale: number): El {
   ]);
 }
 
+// Celula de dado: mesma regra do cabecalho (1 linha so, corta com reticencias).
+// Sem isso um valor longo ("38 a 40 aprox.") quebrava em 2 linhas e passava por
+// cima do numero da coluna vizinha - duas medidas embaralhadas na mesma area.
+function dataCell(text: string, scale: number, bold: boolean): El {
+  return el("div", {
+    display: "flex", flex: 1, paddingLeft: 24, paddingRight: 12,
+    fontSize: 30 * scale, fontWeight: bold ? 700 : 400, color: bold ? ACCENT : "#374151",
+    whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis",
+  }, text);
+}
+
 // Uma linha por tamanho, valores na mesma ordem das colunas — sem reordenar,
 // sem formatar numero, sem inventar unidade: e exatamente o que o operador digitou.
 function dataRow(size: string, values: string[], alt: boolean, height: number, scale: number): El {
@@ -93,14 +104,8 @@ function dataRow(size: string, values: string[], alt: boolean, height: number, s
     backgroundColor: alt ? ROW_ALT_BG : "#ffffff",
     borderBottomWidth: 1, borderBottomStyle: "solid", borderBottomColor: BORDER_COLOR,
   }, [
-    el("div", {
-      display: "flex", flex: 1, paddingLeft: 24, fontSize: 30 * scale, fontWeight: 700, color: ACCENT,
-    }, size),
-    ...values.map((v) =>
-      el("div", {
-        display: "flex", flex: 1, paddingLeft: 24, fontSize: 30 * scale, color: "#374151",
-      }, v)
-    ),
+    dataCell(size, scale, true),
+    ...values.map((v) => dataCell(v, scale, false)),
   ]);
 }
 
