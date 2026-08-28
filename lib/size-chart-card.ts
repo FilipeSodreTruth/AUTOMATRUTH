@@ -32,7 +32,7 @@ const DEFAULT_NOTE = "As medidas podem variar até 1 cm.";
 // explicitos pra calcular quanto espaco sobra pra grade, ja que o satori nao
 // devolve altura de layout de volta pro JS).
 const TITLE_HEIGHT = 220;
-const FOOTER_HEIGHT = 96;
+const FOOTER_HEIGHT = 110;
 const GRID_MARGIN_X = 56;
 
 // Altura de linha da grade (cabecalho + dados) e proporcional ao espaco
@@ -48,21 +48,28 @@ function computeRowHeight(rowCount: number): number {
   return Math.max(MIN_ROW_HEIGHT, Math.min(MAX_ROW_HEIGHT, raw));
 }
 
-// Cabecalho da tabela: "TAMANHO" + as colunas digitadas, na ordem em que vieram.
-// "(CM)" no rotulo deixa a unidade explicita sem tocar no numero/coluna em si.
+// Celula de cabecalho: sempre 1 linha so. Rotulo longo ("Circunferencia do
+// busto") trunca com reticencias em vez de quebrar — e o que garante todas as
+// colunas com a mesma altura (fix round 2: "(CM)" no rotulo quebrava rotulo
+// comprido em 2 linhas e desalinhava o cabecalho; unidade agora so no rodape).
+function headerCell(text: string): El {
+  return el("div", {
+    display: "flex", flex: 1, paddingLeft: 24, paddingRight: 12,
+    fontSize: 28, fontWeight: 700, color: "#ffffff",
+    whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis",
+  }, text);
+}
+
+// Cabecalho da tabela: "TAMANHO" + as colunas digitadas, na ordem em que vieram
+// (so o rotulo do operador, sem sufixo — a unidade cm e informada uma vez so,
+// no rodape).
 function headerRow(columns: string[], height: number): El {
   return el("div", {
     display: "flex", width: "100%", height, alignItems: "center",
     backgroundColor: HEADER_BG, borderRadius: 12,
   }, [
-    el("div", {
-      display: "flex", flex: 1, paddingLeft: 24, fontSize: 28, fontWeight: 700, color: "#ffffff",
-    }, "TAMANHO"),
-    ...columns.map((col) =>
-      el("div", {
-        display: "flex", flex: 1, paddingLeft: 24, fontSize: 28, fontWeight: 700, color: "#ffffff",
-      }, `${col.toUpperCase()} (CM)`)
-    ),
+    headerCell("TAMANHO"),
+    ...columns.map((col) => headerCell(col.toUpperCase())),
   ]);
 }
 
@@ -88,6 +95,7 @@ function dataRow(size: string, values: string[], alt: boolean, height: number): 
 function sizeChartTree(input: { chart: SizeChart; title: string }): El {
   const { chart, title } = input;
   const note = chart.note && chart.note.trim() ? chart.note : DEFAULT_NOTE;
+  const footerText = `Medidas em centímetros. ${note}`;
   const rowHeight = computeRowHeight(1 + chart.rows.length);
 
   return el("div", {
@@ -123,7 +131,7 @@ function sizeChartTree(input: { chart: SizeChart; title: string }): El {
       display: "flex", flexShrink: 0, width: SIZE, height: FOOTER_HEIGHT,
       alignItems: "center", justifyContent: "center", paddingLeft: GRID_MARGIN_X, paddingRight: GRID_MARGIN_X,
     }, [
-      el("div", { display: "flex", fontSize: 22, color: "#6b7280", textAlign: "center" }, note),
+      el("div", { display: "flex", fontSize: 22, color: "#6b7280", textAlign: "center" }, footerText),
     ]),
   ]);
 }

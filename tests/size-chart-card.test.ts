@@ -66,4 +66,24 @@ describe("renderSizeChartCard", () => {
     expect(meta.width).toBe(1200);
     expect(meta.height).toBe(1200);
   }, 20000);
+
+  it("gera PNG valido 1200x1200 com rotulo de coluna longo (nao quebra o cabecalho)", async () => {
+    const card = await renderSizeChartCard({
+      title: "Vestido Longo Festa",
+      chart: {
+        columns: ["Largura", "Comprimento total", "Circunferência do busto"],
+        rows: [
+          { size: "P", values: ["38", "90", "84"] },
+          { size: "M", values: ["40", "92", "88"] },
+          { size: "G", values: ["42", "94", "92"] }
+        ]
+      },
+      maxBytes: 2_000_000
+    });
+
+    expect(card.bytes.byteLength).toBeGreaterThan(1000);
+    const meta = await sharp(Buffer.from(card.bytes)).metadata();
+    expect(meta.width).toBe(1200);
+    expect(meta.height).toBe(1200);
+  }, 20000);
 });
