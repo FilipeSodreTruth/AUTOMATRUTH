@@ -79,6 +79,13 @@ export function ProductImagesPanel({
   // usuario/projeto tem direito a ela (conta cliente nao tem - ver page.tsx).
   const mostraSlots56 = CATEGORY_REFERENCE_PHOTOS_ENABLED && referenceSlotsEnabled;
   const [images, setImages] = useState<ProductImageItem[]>(initialImages);
+  // O estado nasce da prop e so era atualizado pelo poll/refresh interno. Quando
+  // OUTRO componente muda as imagens do produto (o painel da tabela de medidas
+  // chama router.refresh apos gerar), o server manda lista nova e a galeria
+  // precisa acompanhar - senao a arte so aparecia depois de um F5.
+  useEffect(() => {
+    setImages(initialImages);
+  }, [initialImages]);
   const [busySlot, setBusySlot] = useState<string | null>(null);
   const [message, setMessage] = useState<{ type: "success" | "error"; text: string } | null>(null);
   const [refreshing, setRefreshing] = useState(false);

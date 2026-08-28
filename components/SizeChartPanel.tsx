@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { useRouter } from "next/navigation";
 import { Loader2, Plus, Ruler, Trash2, X } from "lucide-react";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { Panel } from "@/components/hud";
@@ -49,6 +50,7 @@ function SizeChartEditor({
   initialChart: SizeChart | null;
   initialSkeleton: SizeChart;
 }) {
+  const router = useRouter();
   const base = initialChart ?? initialSkeleton;
   const [columns, setColumns] = useState<string[]>(base.columns);
   const [rows, setRows] = useState<Array<{ size: string; values: string[] }>>(base.rows);
@@ -105,6 +107,10 @@ function SizeChartEditor({
       setPasting(false);
       setPasteText("");
       setSuccess("Tabela gerada — a imagem aparece na galeria de imagens, aguardando revisão.");
+      // A galeria de imagens e outro componente, com a lista vinda do server.
+      // Sem este refresh a imagem so aparecia depois de um F5 - e a mensagem
+      // acima ficava mentindo pro operador.
+      router.refresh();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Falha ao gerar a tabela de medidas.");
     } finally {
@@ -123,6 +129,7 @@ function SizeChartEditor({
       if (!response.ok || !data.ok) throw new Error(data.error || "Falha ao remover a tabela de medidas.");
       setHasSaved(false);
       setSuccess("Tabela removida.");
+      router.refresh();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Falha ao remover a tabela de medidas.");
     } finally {
