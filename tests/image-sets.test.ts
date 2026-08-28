@@ -68,10 +68,15 @@ describe("imageSetOf", () => {
     expect(imageSetOf({ imageSet: "roupa", owner: { clientAccountId: "acc1" } })).toBe("padrao");
   });
 
-  it("cai em padrao com projeto nulo, sem owner ou com valor invalido", () => {
+  it("cai em padrao com projeto nulo, undefined ou com valor de conjunto invalido", () => {
     expect(imageSetOf(null)).toBe("padrao");
     expect(imageSetOf(undefined)).toBe("padrao");
-    expect(imageSetOf({ imageSet: "moveis", owner: null })).toBe("padrao");
-    expect(imageSetOf({ imageSet: null, owner: null })).toBe("padrao");
+    expect(imageSetOf({ imageSet: "moveis", owner: { clientAccountId: null } })).toBe("padrao");
+    expect(imageSetOf({ imageSet: null, owner: { clientAccountId: null } })).toBe("padrao");
+  });
+
+  it("projeto de cliente com roupa gravado retorna padrao, nunca roupa", () => {
+    expect(imageSetOf({ imageSet: "roupa", owner: { clientAccountId: "acc-cliente-1" } })).toBe("padrao");
+    expect(imageSetOf({ imageSet: "roupa", owner: { clientAccountId: "acc-cliente-2" } })).toBe("padrao");
   });
 });

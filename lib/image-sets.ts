@@ -59,10 +59,16 @@ export function enginesOf(setId: ImageSetId, engine: SlotEngine): string[] {
 // alguem marque "roupa" num projeto de cliente por engano ou por script, ele
 // recebe o conjunto padrao - o fluxo do cliente (que ja gera as 4 no worker
 // pago, ver pendingWorkerSlots) continua exatamente como esta hoje.
+//
+// CRITICO: owner e obrigatorio no tipo (nao tem ?) para falhar FECHADO. Se um
+// caller nao trouxer a relacao owner na query Prisma, o tsc vai quebrar na hora,
+// nao em producao. No schema, Project.owner e relacao obrigatoria (owner User
+// @relation(...)), entao select: { owner: { select: { clientAccountId: true } } }
+// sempre traz - o tipo so exige isso.
 export function imageSetOf(
-  project: { imageSet?: string | null; owner?: { clientAccountId?: string | null } | null } | null | undefined
+  project: { imageSet?: string | null; owner: { clientAccountId: string | null } } | null | undefined
 ): ImageSetId {
   if (!project) return "padrao";
-  if (project.owner?.clientAccountId) return "padrao";
+  if (project.owner.clientAccountId) return "padrao";
   return parseImageSet(project.imageSet) ?? "padrao";
 }
