@@ -1,3 +1,5 @@
+import { ALL_SLOTS, requestedSlots } from "@/lib/image-roles";
+
 // Conjunto de imagens de um projeto. "padrao" e o de sempre (4 artes); "roupa" e
 // o conjunto de vestuario (ver docs/superpowers/specs/2026-08-28-conjunto-de-imagens-roupa-design.md).
 // Ponto UNICO de validacao: rota e UI perguntam aqui, ninguem compara string solta.
@@ -51,6 +53,26 @@ export function slotsOf(setId: ImageSetId): ImageSetSlot[] {
 
 export function enginesOf(setId: ImageSetId, engine: SlotEngine): string[] {
   return slotsOf(setId).filter((slot) => slot.engine === engine).map((slot) => slot.key);
+}
+
+// Universo de slots que o robo pode pegar em /api/images/pending.
+//
+// PAPEL e MOTOR sao eixos DIFERENTES e NAO podem ser cruzados: papel
+// (photographic/text, IMAGE_ROLES) diz que TIPO de arte e (e qual modelo pago
+// ela usa); motor (robo/pago, aqui) diz QUEM gera. Os lancadores do operador
+// (iniciar-robo-fotos.cmd, scripts/robo-fotos-launcher.command) chamam com
+// `--roles photographic` - no conjunto roupa isso excluia 3-avaliacoes (papel
+// "text", motor "robo") e o slot ficava orfao: nenhum motor o gerava e o produto
+// travava em 3/4 imagens, sem erro em lugar nenhum.
+//
+// Regra: no conjunto do projeto a lista de MOTORES e a autoridade; o filtro por
+// papel so continua valendo no `padrao`, por compatibilidade com esses
+// lancadores. Um `?slots=` EXPLICITO e pedido direto de quem chamou e vale em
+// qualquer conjunto.
+export function roboSlots(setId: ImageSetId, rolesParam?: string | null, slotsParam?: string | null): string[] {
+  const explicito = String(slotsParam || "").trim().length > 0;
+  if (explicito || setId === "padrao") return requestedSlots(rolesParam, slotsParam);
+  return [...ALL_SLOTS];
 }
 
 // LEITOR UNICO do conjunto de um projeto. Ninguem le project.imageSet direto.
