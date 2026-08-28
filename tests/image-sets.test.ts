@@ -37,17 +37,19 @@ describe("slotsOf", () => {
     ]);
   });
 
-  it("conjunto roupa inverte prova social e cena de uso", () => {
+  it("conjunto roupa inverte prova social e cena de uso, e ganha a tabela de medidas no fim", () => {
     expect(slotsOf("roupa")).toEqual([
       { key: "1-fundo-branco", engine: "robo" },
       { key: "2-especificacoes", engine: "pago" },
       { key: "3-avaliacoes", engine: "robo" },
-      { key: "4-ambientada", engine: "pago" }
+      { key: "4-ambientada", engine: "pago" },
+      { key: "tabela-medidas", engine: "codigo" }
     ]);
   });
 
-  it("os dois conjuntos usam as MESMAS chaves - contagem e export nao mudam", () => {
-    expect(slotsOf("roupa").map((s) => s.key)).toEqual(slotsOf("padrao").map((s) => s.key));
+  it("as 4 chaves que contam para produto pronto sao as MESMAS - a tabela de medidas e extra", () => {
+    const semTabela = (k: string) => k !== "tabela-medidas";
+    expect(slotsOf("roupa").map((s) => s.key).filter(semTabela)).toEqual(slotsOf("padrao").map((s) => s.key));
   });
 });
 
@@ -78,5 +80,24 @@ describe("imageSetOf", () => {
   it("projeto de cliente com roupa gravado retorna padrao, nunca roupa", () => {
     expect(imageSetOf({ imageSet: "roupa", owner: { clientAccountId: "acc-cliente-1" } })).toBe("padrao");
     expect(imageSetOf({ imageSet: "roupa", owner: { clientAccountId: "acc-cliente-2" } })).toBe("padrao");
+  });
+});
+
+describe("slot da tabela de medidas", () => {
+  it("so existe no conjunto roupa, com motor codigo", () => {
+    expect(slotsOf("roupa")).toContainEqual({ key: "tabela-medidas", engine: "codigo" });
+    expect(slotsOf("padrao").map((s) => s.key)).not.toContain("tabela-medidas");
+  });
+
+  it("nem o robo nem o worker pago pegam a tabela", () => {
+    expect(enginesOf("roupa", "robo")).not.toContain("tabela-medidas");
+    expect(enginesOf("roupa", "pago")).not.toContain("tabela-medidas");
+    expect(enginesOf("roupa", "codigo")).toEqual(["tabela-medidas"]);
+  });
+
+  it("as 4 chaves que contam para produto pronto seguem iguais nos dois conjuntos", () => {
+    const semTabela = (k: string) => k !== "tabela-medidas";
+    expect(slotsOf("roupa").map((s) => s.key).filter(semTabela))
+      .toEqual(slotsOf("padrao").map((s) => s.key));
   });
 });

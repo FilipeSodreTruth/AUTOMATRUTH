@@ -349,6 +349,10 @@ model ProductReview {
   // as 4 imagens compartilharem a MESMA identidade (e regerar 1 slot sem destoar).
   imageArtDirection  String?
   imageArtDirectionAt DateTime?
+  // Tabela de medidas digitada pelo operador (JSON: colunas + linhas por tamanho).
+  // Vira a arte "tabela-medidas", desenhada por codigo - nunca por IA, nunca lida
+  // de imagem. Vazio = a arte nao existe para este produto.
+  sizeChart             String?
   linkParse          String?
   scoreChosen        Int?
   confidenceLevel    String?

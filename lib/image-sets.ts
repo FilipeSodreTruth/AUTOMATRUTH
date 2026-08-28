@@ -20,13 +20,15 @@ export function imageSetLabel(value: unknown): string {
 }
 
 // Motor que gera cada arte. "robo" = Codex no PC do operador (R$0); "pago" =
-// worker do servidor com a chave da OpenAI.
+// worker do servidor com a chave da OpenAI; "codigo" = desenhado pelo servidor
+// (satori), sem IA e sem custo. Hoje so a tabela de medidas: os numeros vem do
+// que o operador digitou, entao nao ha o que um modelo pudesse errar.
 //
 // ATENCAO: motor NAO e a mesma coisa que papel. IMAGE_ROLES (photographic/text,
 // lib/image-roles.ts) continua decidindo o MODELO usado na chamada paga; o
 // conjunto decide QUEM gera. No conjunto roupa a prova social vai pro robo e a
 // cena de uso vai pro pago - o inverso de hoje - sem mudar o papel de nenhuma.
-export type SlotEngine = "robo" | "pago";
+export type SlotEngine = "robo" | "pago" | "codigo";
 export type ImageSetSlot = { key: string; engine: SlotEngine };
 
 // Os dois conjuntos usam as MESMAS chaves de slot de proposito: assim claim,
@@ -43,7 +45,10 @@ const SLOTS_POR_CONJUNTO: Record<ImageSetId, ImageSetSlot[]> = {
     { key: "1-fundo-branco", engine: "robo" },
     { key: "2-especificacoes", engine: "pago" },
     { key: "3-avaliacoes", engine: "robo" },
-    { key: "4-ambientada", engine: "pago" }
+    { key: "4-ambientada", engine: "pago" },
+    // Extra, fora de ALL_SLOTS: nao conta para "produto pronto" (4/4). So o
+    // conjunto roupa ganha - padrao fica intocado.
+    { key: "tabela-medidas", engine: "codigo" }
   ]
 };
 
