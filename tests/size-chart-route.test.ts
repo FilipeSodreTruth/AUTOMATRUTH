@@ -3,10 +3,11 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 vi.mock("@/lib/session", () => ({ getSessionUser: vi.fn(), isAdmin: () => false }));
 vi.mock("@/lib/project-context", () => ({ ensureProjectAccess: vi.fn() }));
 
-const { productFindUnique, productFindMany, productUpdate, imageUpsert, imageDeleteMany } = vi.hoisted(() => ({
+const { productFindUnique, productFindMany, productUpdate, imageFindUnique, imageUpsert, imageDeleteMany } = vi.hoisted(() => ({
   productFindUnique: vi.fn(),
   productFindMany: vi.fn(),
   productUpdate: vi.fn(),
+  imageFindUnique: vi.fn(),
   imageUpsert: vi.fn(),
   imageDeleteMany: vi.fn()
 }));
@@ -15,12 +16,12 @@ vi.mock("@/lib/prisma", () => ({
   prisma: {
     productReview: { findUnique: productFindUnique, findMany: productFindMany, update: productUpdate },
     project: { findUnique: projectFindUnique },
-    productImage: { upsert: imageUpsert, deleteMany: imageDeleteMany }
+    productImage: { findUnique: imageFindUnique, upsert: imageUpsert, deleteMany: imageDeleteMany }
   }
 }));
 
-const { uploadImage } = vi.hoisted(() => ({ uploadImage: vi.fn() }));
-vi.mock("@/lib/supabase-storage", () => ({ uploadImage }));
+const { uploadImage, deleteImage } = vi.hoisted(() => ({ uploadImage: vi.fn(), deleteImage: vi.fn() }));
+vi.mock("@/lib/supabase-storage", () => ({ uploadImage, deleteImage }));
 
 const { renderSizeChartCard } = vi.hoisted(() => ({ renderSizeChartCard: vi.fn() }));
 vi.mock("@/lib/size-chart-card", () => ({ renderSizeChartCard }));
@@ -55,8 +56,10 @@ beforeEach(() => {
   renderSizeChartCard.mockResolvedValue({ bytes: new Uint8Array([1, 2, 3]), format: "png" });
   uploadImage.mockResolvedValue({ publicUrl: "https://storage/tabela.png" });
   productUpdate.mockResolvedValue({});
+  imageFindUnique.mockResolvedValue(null);
   imageUpsert.mockResolvedValue({});
   imageDeleteMany.mockResolvedValue({ count: 1 });
+  deleteImage.mockResolvedValue(undefined);
 });
 
 describe("gate do conjunto", () => {
@@ -154,6 +157,18 @@ describe("PUT", () => {
     });
   });
 
+  it("republicar apaga o PNG anterior (o nome leva Date.now(), nao sobrescreve)", async () => {
+    imageFindUnique.mockResolvedValue({ storagePath: "proj1/p1/tabela-medidas-1.png" });
+    const res = await PUT(req({ chart: chartValido }), params);
+    expect(res.status).toBe(200);
+    expect(deleteImage).toHaveBeenCalledWith("proj1/p1/tabela-medidas-1.png");
+  });
+
+  it("primeira publicacao nao tenta apagar nada", async () => {
+    await PUT(req({ chart: chartValido }), params);
+    expect(deleteImage).not.toHaveBeenCalled();
+  });
+
   it("aceita texto colado do Excel e chega no mesmo resultado", async () => {
     const res = await PUT(req({ paste: "Tamanho\tLargura\n4\t30" }), params);
     expect(res.status).toBe(200);
@@ -191,6 +206,12 @@ describe("DELETE", () => {
     vi.mocked(getSessionUser).mockResolvedValue({ id: "u1", role: "operador" } as never);
     vi.mocked(ensureProjectAccess).mockResolvedValue(false);
     expect((await DELETE(new Request("http://localhost/api"), params)).status).toBe(403);
+  });
+
+  it("apaga tambem o PNG do Storage, nao so a linha", async () => {
+    imageFindUnique.mockResolvedValue({ storagePath: "proj1/p1/tabela-medidas-1.png" });
+    await DELETE(new Request("http://localhost/api"), params);
+    expect(deleteImage).toHaveBeenCalledWith("proj1/p1/tabela-medidas-1.png");
   });
 
   it("limpa o campo e apaga o slot", async () => {

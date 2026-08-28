@@ -14,7 +14,7 @@ import {
   validateSizeChart,
   type SizeChart
 } from "@/lib/size-chart";
-import { uploadImage } from "@/lib/supabase-storage";
+import { deleteImage, uploadImage } from "@/lib/supabase-storage";
 
 // TABELA DE MEDIDAS (slot "tabela-medidas"): a unica arte do conjunto roupa que
 // NAO passa por IA. O operador digita os centimetros, o servidor desenha na hora
@@ -121,6 +121,14 @@ export async function PUT(request: Request, context: { params: Promise<{ id: str
   const path = `${product.projectId ?? "sem-projeto"}/${product.id}/${SLOT}-${Date.now()}.${ext}`;
   const { publicUrl } = await uploadImage(path, card.bytes, contentType);
 
+  // Caminho do PNG que estava publicado antes deste (o nome leva Date.now(), entao
+  // republicar nunca sobrescreve o arquivo anterior - ele viraria lixo eterno no
+  // Storage). Mesma convencao de app/api/images/upload/route.ts: apagar o orfao.
+  const anterior = await prisma.productImage.findUnique({
+    where: { productReviewId_slot: { productReviewId: id, slot: SLOT } },
+    select: { storagePath: true }
+  });
+
   await prisma.productReview.update({ where: { id }, data: { sizeChart: JSON.stringify(chart) } });
   await prisma.productImage.upsert({
     where: { productReviewId_slot: { productReviewId: id, slot: SLOT } },
@@ -142,6 +150,10 @@ export async function PUT(request: Request, context: { params: Promise<{ id: str
     }
   });
 
+  // So depois do banco ja apontar pro arquivo novo - se apagasse antes e o
+  // update falhasse, o slot ficaria apontando pra um arquivo que nao existe mais.
+  if (anterior?.storagePath && anterior.storagePath !== path) await deleteImage(anterior.storagePath);
+
   return NextResponse.json({ ok: true, chart, publicUrl });
 }
 
@@ -153,7 +165,13 @@ export async function DELETE(_request: Request, context: { params: Promise<{ id:
   const access = await ensureAccess(id, false);
   if (access.error) return access.error;
 
+  const atual = await prisma.productImage.findUnique({
+    where: { productReviewId_slot: { productReviewId: id, slot: SLOT } },
+    select: { storagePath: true }
+  });
   await prisma.productReview.update({ where: { id }, data: { sizeChart: null } });
   await prisma.productImage.deleteMany({ where: { productReviewId: id, slot: SLOT } });
+  // Apagar a linha sem apagar o arquivo deixaria o PNG orfao no Storage pra sempre.
+  if (atual?.storagePath) await deleteImage(atual.storagePath);
   return NextResponse.json({ ok: true });
 }
