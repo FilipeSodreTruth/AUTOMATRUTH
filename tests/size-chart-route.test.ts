@@ -1,0 +1,151 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+vi.mock("@/lib/session", () => ({ getSessionUser: vi.fn(), isAdmin: () => false }));
+vi.mock("@/lib/project-context", () => ({ ensureProjectAccess: vi.fn() }));
+
+const { productFindUnique, productFindMany, productUpdate, imageUpsert, imageDeleteMany } = vi.hoisted(() => ({
+  productFindUnique: vi.fn(),
+  productFindMany: vi.fn(),
+  productUpdate: vi.fn(),
+  imageUpsert: vi.fn(),
+  imageDeleteMany: vi.fn()
+}));
+const { projectFindUnique } = vi.hoisted(() => ({ projectFindUnique: vi.fn() }));
+vi.mock("@/lib/prisma", () => ({
+  prisma: {
+    productReview: { findUnique: productFindUnique, findMany: productFindMany, update: productUpdate },
+    project: { findUnique: projectFindUnique },
+    productImage: { upsert: imageUpsert, deleteMany: imageDeleteMany }
+  }
+}));
+
+const { uploadImage } = vi.hoisted(() => ({ uploadImage: vi.fn() }));
+vi.mock("@/lib/supabase-storage", () => ({ uploadImage }));
+
+const { renderSizeChartCard } = vi.hoisted(() => ({ renderSizeChartCard: vi.fn() }));
+vi.mock("@/lib/size-chart-card", () => ({ renderSizeChartCard }));
+
+import { DELETE, GET, PUT } from "@/app/api/products/[id]/size-chart/route";
+import { ensureProjectAccess } from "@/lib/project-context";
+import { getSessionUser } from "@/lib/session";
+
+const params = { params: Promise.resolve({ id: "p1" }) };
+const chartValido = { columns: ["Largura"], rows: [{ size: "4", values: ["30"] }] };
+
+function req(body: unknown) {
+  return new Request("http://localhost/api", {
+    method: "PUT",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify(body)
+  });
+}
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  vi.mocked(getSessionUser).mockResolvedValue({ id: "u1", role: "operador" } as never);
+  vi.mocked(ensureProjectAccess).mockResolvedValue(true);
+  productFindUnique.mockResolvedValue({
+    id: "p1", projectId: "proj1", sku: "191", originalName: "Baby Doll Girafa",
+    relationType: "parent", sizeChart: null
+  });
+  projectFindUnique.mockResolvedValue({
+    id: "proj1", ownerId: "u1", imageSet: "roupa", owner: { clientAccountId: null }
+  });
+  productFindMany.mockResolvedValue([{ originalName: "Cor:Azul;Tamanho:4" }, { originalName: "Cor:Azul;Tamanho:6" }]);
+  renderSizeChartCard.mockResolvedValue({ bytes: new Uint8Array([1, 2, 3]), format: "png" });
+  uploadImage.mockResolvedValue({ publicUrl: "https://storage/tabela.png" });
+  productUpdate.mockResolvedValue({});
+  imageUpsert.mockResolvedValue({});
+  imageDeleteMany.mockResolvedValue({ count: 1 });
+});
+
+describe("gate do conjunto", () => {
+  it("projeto que nao e roupa recusa com 422 e nao grava nem desenha nada", async () => {
+    projectFindUnique.mockResolvedValue({
+      id: "proj1", ownerId: "u1", imageSet: "padrao", owner: { clientAccountId: null }
+    });
+    const res = await PUT(req({ chart: chartValido }), params);
+    expect(res.status).toBe(422);
+    expect(productUpdate).not.toHaveBeenCalled();
+    expect(renderSizeChartCard).not.toHaveBeenCalled();
+    expect(uploadImage).not.toHaveBeenCalled();
+  });
+
+  it("projeto de conta CLIENTE marcado como roupa tambem recusa - imageSetOf forca padrao", async () => {
+    projectFindUnique.mockResolvedValue({
+      id: "proj1", ownerId: "u1", imageSet: "roupa", owner: { clientAccountId: "acc1" }
+    });
+    const res = await PUT(req({ chart: chartValido }), params);
+    expect(res.status).toBe(422);
+    expect(productUpdate).not.toHaveBeenCalled();
+  });
+
+  it("sem sessao devolve 401", async () => {
+    vi.mocked(getSessionUser).mockResolvedValue(null as never);
+    expect((await PUT(req({ chart: chartValido }), params)).status).toBe(401);
+  });
+
+  it("sem acesso ao projeto devolve 403", async () => {
+    vi.mocked(ensureProjectAccess).mockResolvedValue(false);
+    expect((await PUT(req({ chart: chartValido }), params)).status).toBe(403);
+  });
+});
+
+describe("PUT", () => {
+  it("tabela invalida devolve 400 com a mensagem da validacao e nao grava nada", async () => {
+    const res = await PUT(req({ chart: { columns: ["Largura", "Manga"], rows: [{ size: "4", values: ["30"] }] } }), params);
+    const data = await res.json();
+    expect(res.status).toBe(400);
+    expect(data.ok).toBe(false);
+    expect(String(data.error)).toMatch(/coluna/i);
+    expect(productUpdate).not.toHaveBeenCalled();
+    expect(renderSizeChartCard).not.toHaveBeenCalled();
+    expect(uploadImage).not.toHaveBeenCalled();
+  });
+
+  it("tabela valida grava, desenha, sobe e publica o slot em pending_review", async () => {
+    const res = await PUT(req({ chart: chartValido }), params);
+    expect(res.status).toBe(200);
+    expect(productUpdate).toHaveBeenCalledWith({
+      where: { id: "p1" },
+      data: { sizeChart: JSON.stringify(chartValido) }
+    });
+    expect(renderSizeChartCard).toHaveBeenCalledWith(expect.objectContaining({
+      chart: chartValido,
+      title: "Baby Doll Girafa"
+    }));
+    expect(uploadImage).toHaveBeenCalled();
+    expect(imageUpsert).toHaveBeenCalledWith(expect.objectContaining({
+      where: { productReviewId_slot: { productReviewId: "p1", slot: "tabela-medidas" } },
+      create: expect.objectContaining({ slot: "tabela-medidas", status: "pending_review" })
+    }));
+  });
+
+  it("aceita texto colado do Excel e chega no mesmo resultado", async () => {
+    const res = await PUT(req({ paste: "Tamanho\tLargura\n4\t30" }), params);
+    expect(res.status).toBe(200);
+    expect(renderSizeChartCard).toHaveBeenCalledWith(expect.objectContaining({ chart: chartValido }));
+  });
+});
+
+describe("GET", () => {
+  it("devolve a tabela salva e o esqueleto vindo das variacoes", async () => {
+    productFindUnique.mockResolvedValue({
+      id: "p1", projectId: "proj1", sku: "191", originalName: "Baby Doll Girafa",
+      relationType: "parent", sizeChart: JSON.stringify(chartValido)
+    });
+    const res = await GET(new Request("http://localhost/api"), params);
+    const data = await res.json();
+    expect(data.chart).toEqual(chartValido);
+    expect(data.skeleton.rows.map((r: { size: string }) => r.size)).toEqual(["4", "6"]);
+  });
+});
+
+describe("DELETE", () => {
+  it("limpa o campo e apaga o slot", async () => {
+    const res = await DELETE(new Request("http://localhost/api"), params);
+    expect(res.status).toBe(200);
+    expect(productUpdate).toHaveBeenCalledWith({ where: { id: "p1" }, data: { sizeChart: null } });
+    expect(imageDeleteMany).toHaveBeenCalledWith({ where: { productReviewId: "p1", slot: "tabela-medidas" } });
+  });
+});

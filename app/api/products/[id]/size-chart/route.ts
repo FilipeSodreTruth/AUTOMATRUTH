@@ -1,0 +1,142 @@
+import { NextResponse } from "next/server";
+import { imageBudget } from "@/lib/image-budget";
+import { imageSetOf } from "@/lib/image-sets";
+import { ensureProjectAccess } from "@/lib/project-context";
+import { prisma } from "@/lib/prisma";
+import { getSessionUser } from "@/lib/session";
+import { renderSizeChartCard } from "@/lib/size-chart-card";
+import {
+  parseSizeChart,
+  sizeChartFromPaste,
+  sizeChartSkeleton,
+  validateSizeChart,
+  type SizeChart
+} from "@/lib/size-chart";
+import { uploadImage } from "@/lib/supabase-storage";
+
+// TABELA DE MEDIDAS (slot "tabela-medidas"): a unica arte do conjunto roupa que
+// NAO passa por IA. O operador digita os centimetros, o servidor desenha na hora
+// com o compositor (satori) e publica o slot. Sem fila, sem robo, sem worker
+// pago - custo R$0 e numero exato por construcao, que e o ponto: medida errada
+// de roupa vira devolucao.
+//
+// O slot fica FORA de ALL_SLOTS: e imagem extra, nao conta pro "produto pronto"
+// nem pro portao de exportacao (mesmo tratamento dos slots de referencia).
+
+const SLOT = "tabela-medidas";
+
+async function ensureAccess(productId: string) {
+  const user = await getSessionUser();
+  if (!user) return { error: NextResponse.json({ ok: false, error: "Nao autenticado." }, { status: 401 }) };
+  const product = await prisma.productReview.findUnique({
+    where: { id: productId },
+    select: { id: true, projectId: true, sku: true, originalName: true, relationType: true, sizeChart: true }
+  });
+  if (!product) return { error: NextResponse.json({ ok: false, error: "Produto nao encontrado." }, { status: 404 }) };
+
+  // O projeto vem com owner.clientAccountId porque imageSetOf EXIGE isso no
+  // tipo - e a garantia de que conta cliente nunca cai no conjunto roupa.
+  const project = product.projectId
+    ? await prisma.project.findUnique({
+        where: { id: product.projectId },
+        select: { id: true, ownerId: true, imageSet: true, owner: { select: { clientAccountId: true } } }
+      })
+    : null;
+  if (project && !(await ensureProjectAccess(user, project))) {
+    return { error: NextResponse.json({ ok: false, error: "Sem acesso a este produto." }, { status: 403 }) };
+  }
+  if (imageSetOf(project) !== "roupa") {
+    return {
+      error: NextResponse.json(
+        { ok: false, error: "A tabela de medidas so existe em projeto com conjunto de imagens de roupa." },
+        { status: 422 }
+      )
+    };
+  }
+  return { product, project };
+}
+
+// Nomes das variacoes deste produto, de onde saem os tamanhos do esqueleto.
+// Mesma consulta da pagina do produto: so produto PAI tem variacoes.
+async function variationNames(product: { sku: string | null; relationType: string | null; projectId: string | null }) {
+  if (product.relationType === "variation" || !product.sku) return [];
+  const rows = await prisma.productReview.findMany({
+    where: {
+      parentSku: product.sku,
+      relationType: "variation",
+      ...(product.projectId ? { projectId: product.projectId } : {})
+    },
+    select: { originalName: true },
+    orderBy: { createdAt: "asc" }
+  });
+  return rows.map((row) => row.originalName);
+}
+
+export async function GET(_request: Request, context: { params: Promise<{ id: string }> }) {
+  const { id } = await context.params;
+  const access = await ensureAccess(id);
+  if (access.error) return access.error;
+  const product = access.product!;
+  return NextResponse.json({
+    ok: true,
+    chart: parseSizeChart(product.sizeChart),
+    skeleton: sizeChartSkeleton(await variationNames(product))
+  });
+}
+
+// PUT: recebe { chart } montado na tela OU { paste } colado do Excel. Valida,
+// grava, desenha e publica - tudo no mesmo request.
+export async function PUT(request: Request, context: { params: Promise<{ id: string }> }) {
+  const { id } = await context.params;
+  const access = await ensureAccess(id);
+  if (access.error) return access.error;
+  const product = access.product!;
+
+  const body = await request.json().catch(() => ({}));
+  const chart: SizeChart | null = typeof body?.paste === "string"
+    ? sizeChartFromPaste(body.paste)
+    : parseSizeChart(typeof body?.chart === "string" ? body.chart : JSON.stringify(body?.chart ?? null));
+  if (!chart) {
+    return NextResponse.json({ ok: false, error: "Tabela vazia ou em formato invalido." }, { status: 400 });
+  }
+  // Valida ANTES de gravar: tabela ruim nao grava, nao desenha e nao sobe nada.
+  const problema = validateSizeChart(chart);
+  if (problema) return NextResponse.json({ ok: false, error: problema }, { status: 400 });
+
+  const card = await renderSizeChartCard({
+    chart,
+    title: product.originalName,
+    maxBytes: imageBudget(null)
+  });
+  const ext = card.format === "jpeg" ? "jpg" : "png";
+  const contentType = card.format === "jpeg" ? "image/jpeg" : "image/png";
+  const path = `${product.projectId ?? "sem-projeto"}/${product.id}/${SLOT}-${Date.now()}.${ext}`;
+  const { publicUrl } = await uploadImage(path, card.bytes, contentType);
+
+  await prisma.productReview.update({ where: { id }, data: { sizeChart: JSON.stringify(chart) } });
+  await prisma.productImage.upsert({
+    where: { productReviewId_slot: { productReviewId: id, slot: SLOT } },
+    create: {
+      productReviewId: id,
+      slot: SLOT,
+      label: "Tabela de medidas",
+      status: "pending_review",
+      storagePath: path,
+      publicUrl
+    },
+    update: { status: "pending_review", storagePath: path, publicUrl, error: null, rejectionReason: null }
+  });
+
+  return NextResponse.json({ ok: true, chart, publicUrl });
+}
+
+// DELETE: tira a tabela do produto - o slot deixa de existir.
+export async function DELETE(_request: Request, context: { params: Promise<{ id: string }> }) {
+  const { id } = await context.params;
+  const access = await ensureAccess(id);
+  if (access.error) return access.error;
+
+  await prisma.productReview.update({ where: { id }, data: { sizeChart: null } });
+  await prisma.productImage.deleteMany({ where: { productReviewId: id, slot: SLOT } });
+  return NextResponse.json({ ok: true });
+}
