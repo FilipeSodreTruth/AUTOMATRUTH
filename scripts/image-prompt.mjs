@@ -300,6 +300,13 @@ const REGRA_DADO_ROUPA = [
   "REGRA DE DADO (a mais importante): atributo que se ENXERGA na foto (gola, manga, botao, cor, comprimento, barra) pode ser escrito.",
   "Atributo que NAO se enxerga - composicao do tecido, gramatura, medida em cm, quantidade de clientes, nota de avaliacao - so entra se estiver na descricao do produto.",
   "Sem esse dado, o rotulo simplesmente nao existe: NAO invente um pra preencher espaco.",
+  // Peso e dimensao na ficha sao dado de FRETE (peso liquido/bruto, largura,
+  // altura, profundidade) e NCM e dado FISCAL. O modelo tratava isso como
+  // beneficio e gerava rotulo do tipo "Apenas 0,12 kg de puro conforto" - e
+  // verdade e nao vende: ninguem compra pijama infantil por causa de 120 g.
+  "PROIBIDO usar como argumento de venda: peso (liquido ou bruto), largura, altura, profundidade, medida da embalagem, NCM, SKU, GTIN ou codigo interno.",
+  "Esses campos existem na ficha por causa de frete e nota fiscal, nao sao beneficio do produto - nunca virem rotulo, callout, icone ou legenda.",
+  "Tipo de peca, material, estampa, cor, acabamento e faixa de tamanho continuam liberados quando estiverem na descricao.",
 ].join(" ");
 
 const IMAGE_SET_ROUPA = IMAGE_SET.map((img) => {
