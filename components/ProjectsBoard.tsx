@@ -9,6 +9,7 @@ import { Button, Input, Textarea } from "@/components/ui";
 import { BlingProjectPanel } from "@/components/BlingProjectPanel";
 import { OlistProjectPanel } from "@/components/OlistProjectPanel";
 import { ShareProjectPanel } from "@/components/ShareProjectPanel";
+import { imageSetLabel } from "@/lib/image-sets";
 
 type ProjectCard = {
   id: string;
@@ -25,6 +26,7 @@ type ProjectCard = {
   generated: number;
   prohibited: number;
   baseOnly: boolean;
+  imageSet: string;
 };
 
 export function ProjectsBoard({
@@ -179,6 +181,21 @@ export function ProjectsBoard({
     router.refresh();
   }
 
+  // Alterna o conjunto de imagens do projeto (padrao <-> roupa). So aparece
+  // para admin ou dono: e configuracao de projeto, nao acao de operacao.
+  async function toggleImageSet(projectId: string, imageSet: string) {
+    setBusyId(projectId);
+    setError(null);
+    const response = await fetch(`/api/projects/${projectId}`, {
+      method: "PATCH",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ imageSet: imageSet === "roupa" ? "padrao" : "roupa" })
+    });
+    setBusyId(null);
+    if (!response.ok) { setError("Falha ao mudar o conjunto de imagens."); return; }
+    router.refresh();
+  }
+
   return (
     <div className="grid gap-6">
       <Panel variant="flat" className="p-5">
@@ -290,6 +307,17 @@ export function ProjectsBoard({
               <Button variant="ghost" className="px-3" onClick={() => toggleBaseOnly(card.id, card.baseOnly)} title="Alternar cadastro base (sem imagens)">
                 {card.baseOnly ? "Cadastro base" : "Fluxo completo"}
               </Button>
+              {(card.isOwner || viewerIsAdmin) && !viewerIsCliente && (
+                <Button
+                  variant="ghost"
+                  className="px-3"
+                  disabled={busyId === card.id}
+                  onClick={() => toggleImageSet(card.id, card.imageSet)}
+                  title="Conjunto de imagens: Padrão (4 artes) ou Roupa (conjunto de vestuário)"
+                >
+                  Imagens: {imageSetLabel(card.imageSet)}
+                </Button>
+              )}
               <Button
                 variant="ghost"
                 className="px-3"

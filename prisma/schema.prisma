@@ -136,6 +136,10 @@ model Project {
   // Projeto so de cadastro (titulo + descricao) - pula a etapa de imagens inteira e
   // nunca exige foto na exportacao, mesmo sendo criado depois desta feature.
   baseOnly              Boolean @default(false)
+  // Conjunto de imagens do projeto: "padrao" (as 4 artes de sempre) ou "roupa"
+  // (conjunto de vestuario, ver docs/superpowers/specs/2026-08-28-conjunto-de-imagens-roupa-design.md).
+  // Default "padrao": projeto existente nao muda de comportamento.
+  imageSet              String        @default("padrao")
   archivedAt    DateTime?
   deletedAt     DateTime?     // soft-delete (lixeira): some das listas mas produtos ficam, da pra restaurar
   createdAt     DateTime      @default(now())

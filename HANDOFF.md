@@ -1,5 +1,34 @@
 # Handoff - Central de Curadoria e Precificacao Mercado Livre (AutomaTruth)
 
+## Sessao 2026-08-28 (Fase 1 do conjunto de imagens de roupa)
+
+Fase 1 de `docs/superpowers/plans/2026-08-28-conjunto-de-imagens-roupa.md`: o
+projeto ganha um campo `imageSet` (`"padrao" | "roupa"`, default `"padrao"`),
+com parser em `lib/image-sets.ts`, PATCH em `app/api/projects/[id]/route.ts` e
+botao na tela `/projects`. **Nada da geracao de imagem muda ainda** - esta fase
+so guarda a configuracao, as fases seguintes e que vao ler `imageSet` pra
+decidir o que gerar.
+
+Fix de revisao: o campo `imageSet` no PATCH so aceitava `ensureProjectAccess`,
+que libera colaborador e qualquer usuario cliente da mesma `clientAccountId` do
+dono - um cliente conseguia mudar a configuracao via fetch direto no console,
+mesmo sem o botao aparecer pra ele. Agora exige `canManageCollaborators`
+(`lib/project-context.ts`), o mesmo gate de "admin ou dono" ja usado pra
+colaboradores; quem nao passa recebe 403 e nada e gravado. Mexeu so no bloco do
+`imageSet` - o buraco equivalente em `baseOnly` e pre-existente e ficou fora do
+escopo desta fase.
+
+**Ordem de deploy obrigatoria**: a migration `20260828000000_project_image_set`
+precisa rodar com `npx prisma migrate deploy` ANTES de publicar a imagem nova
+no EasyPanel. O Prisma emite lista explicita de colunas no SELECT - se o site
+subir antes da coluna existir, toda query que carrega `Project` quebra com
+`column "Project"."imageSet" does not exist`, o que inclui `getCurrentProject`
+e `resolveAccessibleProject` (`lib/project-context.ts`) - ou seja, praticamente
+todas as telas do app, nao so `/projects`.
+
+`npx vitest run`: 215 arquivos, 2316 testes, tudo passando. `npx tsc --noEmit`
+limpo.
+
 ## Sessao 2026-08-27 (conta OpenAI a recarregar por time)
 
 Pedido do Filipe: saber qual email precisa ser reposto com base no time. O painel

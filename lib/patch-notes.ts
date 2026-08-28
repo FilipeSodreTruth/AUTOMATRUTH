@@ -8,6 +8,11 @@ export type PatchNote = {
 // CLAUDE.md na raiz do repo pra convencao de quando adicionar uma entrada).
 export const PATCH_NOTES: PatchNote[] = [
   {
+    date: "2026-08-28",
+    title: "Projeto pode ser marcado como de roupa",
+    description: "Na tela de Projetos, quem é dono ou admin passa a escolher o conjunto de imagens do projeto: Padrão (as 4 artes de sempre) ou Roupa. Por enquanto a escolha só fica registrada — a geração continua igual para os dois; o conjunto de roupa entra nas próximas atualizações."
+  },
+  {
     date: "2026-08-27",
     title: "Fotos extras aceitam arrastar e link, e as imagens por referência ganham revisão",
     description: "Em \"Minhas fotos extras\" agora dá para arrastar várias fotos de uma vez ou colar um link do Drive, igual ao painel de fotos de referência — antes só o botão \"Adicionar foto\" abria o seletor. E as imagens extras por referência (slots 5 e 6) passaram a ter Aprovar, Rejeitar e o campo de correção, o mesmo mini-prompt das 4 imagens: o que você escrever ao rejeitar vai como instrução para o robô refazer aquele slot."
