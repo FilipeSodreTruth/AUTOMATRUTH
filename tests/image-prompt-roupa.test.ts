@@ -3,6 +3,27 @@ import { describe, expect, it } from "vitest";
 // @ts-expect-error -- .mjs sem .d.mts pareada (convencao do repo); tipos em image-prompt.d.ts
 import { IMAGE_SET, imageSetFor, buildPrompt, POSE_APOIADA } from "../scripts/image-prompt.mjs";
 
+describe("regra de dado das artes de roupa", () => {
+  // Achado do dono na primeira geracao real (2026-08-28): a arte de callouts
+  // trouxe "Apenas 0,12 kg de puro conforto", pegando o peso liquido da ficha.
+  // Peso e dimensao estao la por causa de frete, nao sao beneficio.
+  it("as tres artes de conteudo proibem peso, dimensao e dado fiscal", () => {
+    const roupa = imageSetFor("roupa") as Array<{ key: string; objective: string }>;
+    for (const key of ["2-especificacoes", "3-avaliacoes", "4-ambientada"]) {
+      const objetivo = roupa.find((i) => i.key === key)!.objective;
+      expect(objetivo).toMatch(/PROIBIDO usar como argumento de venda/);
+      expect(objetivo).toMatch(/peso \(liquido ou bruto\)/);
+      expect(objetivo).toMatch(/NCM/);
+    }
+  });
+
+  it("faixa de tamanho continua liberada - veio das variacoes, e dado real", () => {
+    const roupa = imageSetFor("roupa") as Array<{ key: string; objective: string }>;
+    const objetivo = roupa.find((i) => i.key === "2-especificacoes")!.objective;
+    expect(objetivo).toMatch(/faixa de tamanho continuam liberados/);
+  });
+});
+
 describe("imageSetFor", () => {
   it("padrao devolve o conjunto historico", () => {
     expect(imageSetFor("padrao")).toBe(IMAGE_SET);

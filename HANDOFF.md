@@ -29,6 +29,21 @@ todas as telas do app, nao so `/projects`.
 `npx vitest run`: 215 arquivos, 2316 testes, tudo passando. `npx tsc --noEmit`
 limpo.
 
+### Ajuste apos a primeira geracao real (conjunto roupa)
+
+O dono gerou o primeiro produto de roupa (Shop do Pijama, baby doll infantil) e as
+quatro artes sairam corretas: a grade parou em 3 cenas - as que a descricao
+sustenta - e a prova social nao trouxe selo de "compra verificada" nem numero de
+clientes, as duas regras que mais preocupavam.
+
+Um defeito apareceu: a arte de callouts escreveu "Apenas 0,12 kg de puro conforto",
+pegando o peso liquido da ficha. Peso, largura, altura, profundidade e NCM estao no
+cadastro por causa de frete e nota fiscal - sao verdade e nao vendem. `REGRA_DADO_ROUPA`
+(`scripts/image-prompt.mjs`) passou a proibir esses campos como argumento de venda,
+mantendo liberados tipo de peca, material, estampa, cor, acabamento e faixa de tamanho
+(esta ultima vem das variacoes e e dado real - foi usada corretamente na primeira
+geracao).
+
 ## Sessao 2026-08-27 (simulacao sem custo, cor fixa por projeto, fotos extras)
 
 Tres PRs independentes.
