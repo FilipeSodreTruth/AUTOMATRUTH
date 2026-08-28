@@ -115,13 +115,21 @@ function sizeChartTree(input: { chart: SizeChart; title: string }): El {
     display: "flex", flexDirection: "column", width: SIZE, height: SIZE,
     fontFamily: "Inter", backgroundColor: "#ffffff",
   }, [
-    // Faixa de titulo no topo (altura fixa).
+    // Faixa de titulo no topo (altura fixa, com overflow hidden como rede de
+    // seguranca — nada aqui pode vazar pra cima da grade abaixo).
     el("div", {
       display: "flex", flexDirection: "column", justifyContent: "center", flexShrink: 0,
       width: "100%", height: TITLE_HEIGHT, paddingLeft: GRID_MARGIN_X, paddingRight: GRID_MARGIN_X,
-      backgroundColor: HEADER_BG,
+      backgroundColor: HEADER_BG, overflow: "hidden",
     }, [
-      el("div", { display: "flex", fontSize: 40, fontWeight: 700, color: "#ffffff", lineHeight: 1.15 }, title.toUpperCase()),
+      // Titulo: no maximo 2 linhas, corta com reticencias — originalName de
+      // planilha pode passar de 100 caracteres e "TABELA DE MEDIDAS" abaixo
+      // tem que continuar visivel sempre.
+      el("div", {
+        display: "-webkit-box", WebkitBoxOrient: "vertical", WebkitLineClamp: 2,
+        overflow: "hidden", textOverflow: "ellipsis",
+        fontSize: 40, fontWeight: 700, color: "#ffffff", lineHeight: 1.15,
+      }, title.toUpperCase()),
       el("div", { display: "flex", fontSize: 26, fontWeight: 400, color: "#d1d5db", marginTop: 10 }, "TABELA DE MEDIDAS"),
     ]),
     // Area util: flex-grow preenche o que sobra entre titulo e rodape, e

@@ -103,4 +103,26 @@ describe("renderSizeChartCard", () => {
     expect(meta.width).toBe(1200);
     expect(meta.height).toBe(1200);
   }, 20000);
+
+  it("gera PNG valido 1200x1200 com titulo de 110+ caracteres (nao pode cortar a faixa nem comer a grade)", async () => {
+    const tituloLongo = "Vestido Longo Festa Infantil Estampa Floral Manga Longa Forrado Tecido Premium Antialérgico Coleção Verão Edição Especial";
+    expect(tituloLongo.length).toBeGreaterThan(110);
+    const card = await renderSizeChartCard({
+      title: tituloLongo,
+      chart: {
+        columns: ["Largura", "Comprimento"],
+        rows: [
+          { size: "4", values: ["38", "58"] },
+          { size: "6", values: ["40", "60"] },
+          { size: "8", values: ["42", "62"] }
+        ]
+      },
+      maxBytes: 2_000_000
+    });
+
+    expect(card.bytes.byteLength).toBeGreaterThan(1000);
+    const meta = await sharp(Buffer.from(card.bytes)).metadata();
+    expect(meta.width).toBe(1200);
+    expect(meta.height).toBe(1200);
+  }, 20000);
 });
