@@ -9,6 +9,11 @@ export type PatchNote = {
 export const PATCH_NOTES: PatchNote[] = [
   {
     date: "2026-08-28",
+    title: "Tabela de medidas do produto vira imagem na hora",
+    description: "Em projeto de roupa, a aba Imagens ganhou a tabela de medidas: as linhas já vêm preenchidas com os tamanhos das variações do produto, dá para digitar direto ou colar do Excel, e a imagem é desenhada na hora, de graça, com os números exatos que você preencheu — sem passar por IA. Quem já tem a imagem da tabela pronta continua podendo usá-la em \"Minhas fotos extras\"."
+  },
+  {
+    date: "2026-08-28",
     title: "Projeto de roupa gera artes de vestuário",
     description: "Projeto marcado como Roupa passa a gerar artes próprias de vestuário: infográfico com setas apontando partes da peça, prova social de moda e uma grade com as cenas de uso que a descrição sustenta. A tabela de medidas ainda não entra."
   },

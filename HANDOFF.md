@@ -1,5 +1,48 @@
 # Handoff - Central de Curadoria e Precificacao Mercado Livre (AutomaTruth)
 
+## Sessao 2026-08-28 (Fase 5 do conjunto de imagens de roupa: tabela de medidas)
+
+Fase 5 de `docs/superpowers/plans/2026-08-28-conjunto-de-imagens-roupa.md`: o
+operador de projeto Roupa passa a preencher a tabela de medidas do produto e
+sair com a imagem pronta, sem IA e sem custo.
+
+`ProductReview.sizeChart String?` (migration `20260828120000_product_size_chart`,
+nullable, JSON com `columns`/`rows`/`note` opcional) guarda o que o operador
+digitou. `lib/size-chart.ts` monta o esqueleto das linhas a partir das
+variacoes do produto pai (`variationAttributes`, casa a chave `tamanho`/`size`/
+`tam`), aceita colar direto do Excel (`sizeChartFromPaste`, detecta separador
+tab/`;`/`,`) e valida sem nunca lancar excecao (`validateSizeChart` -
+`parseSizeChart` so aceita `values` como array de string; tamanho numerico,
+`values` ausente ou duplicado viram mensagem em pt-BR, nunca crash).
+`lib/size-chart-card.ts` desenha o card 1200x1200 por codigo (satori) - grade
+sem piso de altura (linha = area util / numero de linhas, so limitada por
+cima) pra nunca estourar a area util e cobrir digitos com muitos tamanhos,
+titulo clampado em 2 linhas pra planilha com nome longo.
+
+Slot novo `tabela-medidas`, motor `codigo` (`lib/image-sets.ts`, so no
+conjunto `roupa`) - **fica FORA de `ALL_SLOTS` de proposito**: nao entra na
+contagem de "produto pronto" (4/4) nem no portao de exportacao
+(`lib/erp-export-shared.ts`), porque e opcional e so existe pra roupa. Conta
+cliente nunca recebe: `imageSetOf` forca `padrao` quando `owner.clientAccountId`
+existe, entao o gate do conjunto ja barra antes de chegar na rota.
+
+`POST /api/products/[id]/size-chart`: salva a tabela, desenha e publica o slot
+no mesmo request - sem fila, sem robo, sem worker pago. Tabela invalida nao
+grava, nao desenha, nao sobe nada. Republicar (revisor ja tinha aprovado, e o
+operador corrige uma medida) zera `approvedByEmail`/`approvedAt` tambem no
+ramo update do upsert - o carimbo "aprovado por X em Y" so vale enquanto a foto
+aprovada e a publicada (fix, ver `14740fa`). Tela em
+`components/SizeChartPanel.tsx`, na aba Imagens de `/products/[id]`.
+
+**Ordem de deploy obrigatoria**: a migration `20260828120000_product_size_chart`
+precisa rodar com `npx prisma migrate deploy` ANTES de publicar a imagem nova
+no EasyPanel - mesmo motivo da Fase 1: o Prisma emite lista explicita de
+colunas, e o site subindo antes da coluna existir quebra as queries de
+`ProductReview`.
+
+`npx vitest run`: 220 arquivos, 2398 testes, tudo passando. `npx tsc --noEmit`
+limpo.
+
 ## Sessao 2026-08-28 (Fase 1 do conjunto de imagens de roupa)
 
 Fase 1 de `docs/superpowers/plans/2026-08-28-conjunto-de-imagens-roupa.md`: o
