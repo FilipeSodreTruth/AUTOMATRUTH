@@ -45,6 +45,30 @@ comportamento sem alguém escolher o tipo explicitamente.
 
 Um produto de roupa fecha com **3, 4 ou 5 imagens**, conforme as condicionais.
 
+### Tabela de medidas: dado digitado, arte desenhada por código
+
+Decisão do dono em 2026-08-28, depois da primeira geração real. A arte da tabela **não
+é gerada por IA** e não lê números de imagem nenhuma:
+
+- **A medida é digitada**, por produto. Quem tem a foto da tabela pronta não usa isso —
+  põe a imagem em "Minhas fotos extras" e acabou.
+- **O esqueleto vem das variações.** O produto pai já tem as variações com o atributo de
+  tamanho no nome (`"Cor:Preto;Tamanho:P"`, lido por `variationAttributes` em
+  `lib/variation-display.ts`); as linhas nascem preenchidas com os tamanhos reais e o
+  operador só completa os centímetros. Sem variações reconhecíveis, ele monta as linhas
+  na mão.
+- **O código desenha**, com o `card-compositor` (satori), a partir dos números digitados.
+  Consequências: custo **R$ 0** (não é robô nem worker pago), número **sempre exato** por
+  construção, sai na hora e o layout é **idêntico entre produtos** — o único ponto do
+  conjunto onde o determinismo que o dono queria é alcançável de verdade.
+- **Condicional**: sem tabela digitada, o slot não existe. Nada é inventado.
+
+A arte fica **fora de `ALL_SLOTS`**, como os slots de referência: é imagem extra, não conta
+para "produto pronto" nem para o portão de exportação — o que mantém a Fase 3 fora do
+caminho.
+
+Motor novo no plano de slots: `codigo`, ao lado de `robo` e `pago`.
+
 ### Regra de dado (vale para as 5 artes)
 
 Atributo que se **enxerga na foto** (gola, manga, botão, cor, comprimento) o modelo pode
