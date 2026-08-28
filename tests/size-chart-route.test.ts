@@ -157,6 +157,24 @@ describe("GET", () => {
 });
 
 describe("DELETE", () => {
+  it("apaga a tabela mesmo em projeto do conjunto PADRAO (arte orfa apos trocar o conjunto)", async () => {
+    projectFindUnique.mockResolvedValue({
+      id: "proj1", ownerId: "u1", imageSet: "padrao", owner: { clientAccountId: null }
+    });
+    const res = await DELETE(new Request("http://localhost/api"), params);
+    expect(res.status).toBe(200);
+    expect(productUpdate).toHaveBeenCalledWith({ where: { id: "p1" }, data: { sizeChart: null } });
+    expect(imageDeleteMany).toHaveBeenCalledWith({ where: { productReviewId: "p1", slot: "tabela-medidas" } });
+  });
+
+  it("continua exigindo sessao e acesso ao projeto", async () => {
+    vi.mocked(getSessionUser).mockResolvedValue(null as never);
+    expect((await DELETE(new Request("http://localhost/api"), params)).status).toBe(401);
+    vi.mocked(getSessionUser).mockResolvedValue({ id: "u1", role: "operador" } as never);
+    vi.mocked(ensureProjectAccess).mockResolvedValue(false);
+    expect((await DELETE(new Request("http://localhost/api"), params)).status).toBe(403);
+  });
+
   it("limpa o campo e apaga o slot", async () => {
     const res = await DELETE(new Request("http://localhost/api"), params);
     expect(res.status).toBe(200);

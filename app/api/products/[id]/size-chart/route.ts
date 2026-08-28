@@ -24,7 +24,13 @@ import { uploadImage } from "@/lib/supabase-storage";
 // O slot fica FORA de ALL_SLOTS: e imagem extra, nao conta pro "produto pronto"
 // nem pro portao de exportacao (mesmo tratamento dos slots de referencia).
 
-async function ensureAccess(productId: string) {
+// exigeConjuntoRoupa=false so no DELETE: APAGAR tem que funcionar sempre. O
+// operador pode trocar o conjunto do projeto de roupa pra padrao a qualquer
+// momento (ProjectsBoard) e a tabela ja publicada fica orfa - o painel some da
+// tela mas o card continua no ProductImagesPanel, aprovavel e indo pro ERP. Com
+// o gate tambem no DELETE nao existia caminho nenhum, de UI ou de API, pra tirar
+// a imagem. Criar/editar (GET/PUT) continua so no conjunto roupa.
+async function ensureAccess(productId: string, exigeConjuntoRoupa = true) {
   const user = await getSessionUser();
   if (!user) return { error: NextResponse.json({ ok: false, error: "Nao autenticado." }, { status: 401 }) };
   const product = await prisma.productReview.findUnique({
@@ -44,7 +50,7 @@ async function ensureAccess(productId: string) {
   if (project && !(await ensureProjectAccess(user, project))) {
     return { error: NextResponse.json({ ok: false, error: "Sem acesso a este produto." }, { status: 403 }) };
   }
-  if (imageSetOf(project) !== "roupa") {
+  if (exigeConjuntoRoupa && imageSetOf(project) !== "roupa") {
     return {
       error: NextResponse.json(
         { ok: false, error: "A tabela de medidas so existe em projeto com conjunto de imagens de roupa." },
@@ -136,10 +142,12 @@ export async function PUT(request: Request, context: { params: Promise<{ id: str
   return NextResponse.json({ ok: true, chart, publicUrl });
 }
 
-// DELETE: tira a tabela do produto - o slot deixa de existir.
+// DELETE: tira a tabela do produto - o slot deixa de existir. Sem gate de
+// conjunto (ver ensureAccess): e a unica saida pra uma tabela que ficou orfa
+// depois de o projeto voltar pro conjunto padrao.
 export async function DELETE(_request: Request, context: { params: Promise<{ id: string }> }) {
   const { id } = await context.params;
-  const access = await ensureAccess(id);
+  const access = await ensureAccess(id, false);
   if (access.error) return access.error;
 
   await prisma.productReview.update({ where: { id }, data: { sizeChart: null } });
