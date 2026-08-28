@@ -4,6 +4,7 @@ import { recordDeletedProducts } from "@/lib/deleted-product-log";
 import { ensureProjectAccess } from "@/lib/project-context";
 import { prisma } from "@/lib/prisma";
 import { getSessionUser } from "@/lib/session";
+import { parseImageSet } from "@/lib/image-sets";
 
 // Renomear ou arquivar/desarquivar um projeto.
 export async function PATCH(request: Request, context: { params: Promise<{ id: string }> }) {
@@ -23,6 +24,16 @@ export async function PATCH(request: Request, context: { params: Promise<{ id: s
   if (payload.archived === true) data.archivedAt = new Date();
   if (payload.archived === false) data.archivedAt = null;
   if (typeof payload.baseOnly === "boolean") data.baseOnly = payload.baseOnly;
+  // Conjunto de imagens do projeto. Valor invalido e erro explicito, nunca
+  // silencioso: gravar um conjunto que nao existe deixaria o projeto sem
+  // nenhum slot pra gerar.
+  if (payload.imageSet !== undefined) {
+    const imageSet = parseImageSet(payload.imageSet);
+    if (!imageSet) {
+      return NextResponse.json({ ok: false, error: "Conjunto de imagens inválido." }, { status: 400 });
+    }
+    data.imageSet = imageSet;
+  }
   // Restaurar da lixeira (deleted: false).
   if (payload.deleted === false) data.deletedAt = null;
 
