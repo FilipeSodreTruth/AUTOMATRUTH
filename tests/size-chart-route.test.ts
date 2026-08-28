@@ -121,6 +121,21 @@ describe("PUT", () => {
     }));
   });
 
+  it("republicar (ramo update do upsert) limpa error, rejectionReason e o carimbo de aprovacao", async () => {
+    const res = await PUT(req({ chart: chartValido }), params);
+    expect(res.status).toBe(200);
+    expect(imageUpsert).toHaveBeenCalledWith(expect.objectContaining({
+      where: { productReviewId_slot: { productReviewId: "p1", slot: "tabela-medidas" } },
+      update: expect.objectContaining({
+        status: "pending_review",
+        error: null,
+        rejectionReason: null,
+        approvedByEmail: null,
+        approvedAt: null
+      })
+    }));
+  });
+
   it("aceita texto colado do Excel e chega no mesmo resultado", async () => {
     const res = await PUT(req({ paste: "Tamanho\tLargura\n4\t30" }), params);
     expect(res.status).toBe(200);

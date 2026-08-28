@@ -124,7 +124,14 @@ export async function PUT(request: Request, context: { params: Promise<{ id: str
       storagePath: path,
       publicUrl
     },
-    update: { status: "pending_review", storagePath: path, publicUrl, error: null, rejectionReason: null }
+    // Republicar limpa o carimbo de aprovacao e o erro/motivo de rejeicao
+    // anteriores: o "aprovado por X em Y" so vale enquanto a foto aprovada
+    // continua sendo a que esta publicada (invariante de
+    // app/api/products/[id]/images/route.ts:62-67).
+    update: {
+      status: "pending_review", storagePath: path, publicUrl,
+      error: null, rejectionReason: null, approvedByEmail: null, approvedAt: null
+    }
   });
 
   return NextResponse.json({ ok: true, chart, publicUrl });
