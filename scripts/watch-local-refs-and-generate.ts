@@ -30,6 +30,10 @@ type ImageSlot = { key: string; label: string };
 // esta disponivel aqui. imageSetFor(undefined) cai no padrao - comportamento
 // de hoje, sem inventar busca ao banco.
 const SLOTS: ImageSlot[] = imageSetFor(undefined);
+console.warn(
+  "[aviso] Script emergencial: gera SEMPRE o conjunto PADRAO (4 artes de sempre). " +
+  "Projeto marcado como Roupa nao e respeitado aqui - use o robo normal (scripts/codex-image-robot.mjs)."
+);
 
 function parseArgs(argv: string[]) {
   const out: Record<string, string | boolean> = {};

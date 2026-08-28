@@ -19,6 +19,10 @@ As 4 imagens saem por **duas rotas**, conforme o papel:
 - **Robô local** (este guia): rode com `--roles photographic` para pegar **só as
   fotográficas (1/4)** — os cards 2/3 ficam por conta do servidor.
   `node scripts/codex-image-robot.mjs --base-url <URL> --token <T> --roles photographic --watch`
+  Em **projeto marcado como Roupa** o `--roles` não muda nada: quem decide o que é
+  do robô e o que é do servidor é o conjunto do projeto, e lá a prova social (3)
+  é do robô e a grade de cenas (4) é do servidor. O robô pega o que for dele com
+  ou sem `--roles`; para pedir um slot específico use `--slots`.
 - **Worker de servidor** (cards 2/3): roda no servidor com a chave paga no env.
   `npm run image-worker -- --watch` (precisa de `OPENAI_BILLING_KEY`).
 
@@ -203,7 +207,8 @@ codex login
 # 2) pegar token: abrir no navegador, logado e com projeto aberto:
 #    https://automatruth-automatruth.wflubn.easypanel.host/api/images/robot-token
 
-# 3) ligar o vigia
+# 3) ligar o vigia (sem --roles: o robô pega os slots que o CONJUNTO do projeto
+#    dá pra ele - 1/4 no Padrão, 1/3 no Roupa)
 node scripts/codex-image-robot.mjs --base-url https://automatruth-automatruth.wflubn.easypanel.host --token <TOKEN> --watch
 
 # 4) revisar no app (página do produto) e acompanhar uso em "Uso (Codex)"
