@@ -5,6 +5,8 @@ import { imageSetOf } from "@/lib/image-sets";
 import { ensureProjectAccess } from "@/lib/project-context";
 import { prisma } from "@/lib/prisma";
 import { getSessionUser } from "@/lib/session";
+import { fromJsonString } from "@/lib/json";
+import { pinCardAccent } from "@/lib/card-accent-fixo";
 import { renderSizeChartCard } from "@/lib/size-chart-card";
 import {
   normalizeSizeChart,
@@ -36,7 +38,7 @@ async function ensureAccess(productId: string, exigeConjuntoRoupa = true) {
   if (!user) return { error: NextResponse.json({ ok: false, error: "Nao autenticado." }, { status: 401 }) };
   const product = await prisma.productReview.findUnique({
     where: { id: productId },
-    select: { id: true, projectId: true, sku: true, originalName: true, relationType: true, sizeChart: true }
+    select: { id: true, projectId: true, sku: true, originalName: true, relationType: true, sizeChart: true, imageArtDirection: true }
   });
   if (!product) return { error: NextResponse.json({ ok: false, error: "Produto nao encontrado." }, { status: 404 }) };
 
@@ -117,10 +119,20 @@ export async function PUT(request: Request, context: { params: Promise<{ id: str
   // Mesma tabela que vai pro banco e pro desenho - sem espaco sobrando em volta.
   const chart = normalizeSizeChart(recebido);
 
+  // Cores da MESMA paleta que pinta os cards 2/3 deste produto (o brief do
+  // diretor de arte), pra tabela nao destoar das outras artes do anuncio.
+  // Passa pelo pin de cor do projeto (lib/card-accent-fixo) pelo mesmo motivo
+  // que os cards de texto passam. Sem brief, o card cai na paleta padrao.
+  const brief = pinCardAccent(
+    fromJsonString<{ cor_destaque?: { hex?: string }; neutro?: { hex?: string } } | null>(product.imageArtDirection, null),
+    product.projectId
+  ) as { cor_destaque?: { hex?: string }; neutro?: { hex?: string } } | null;
+
   const card = await renderSizeChartCard({
     chart,
     title: product.originalName,
-    maxBytes: imageBudget(null)
+    maxBytes: imageBudget(null),
+    cores: brief ? { accent: brief.cor_destaque?.hex ?? null, neutral: brief.neutro?.hex ?? null } : null
   });
   const ext = card.format === "jpeg" ? "jpg" : "png";
   const contentType = card.format === "jpeg" ? "image/jpeg" : "image/png";

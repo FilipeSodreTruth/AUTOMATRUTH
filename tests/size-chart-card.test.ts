@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import sharp from "sharp";
-import { renderSizeChartCard } from "@/lib/size-chart-card";
+import { paletaDaTabela, renderSizeChartCard, textoSobre } from "@/lib/size-chart-card";
 
 describe("renderSizeChartCard", () => {
   it("desenha um card 1200x1200 a partir da tabela digitada", async () => {
@@ -125,4 +125,32 @@ describe("renderSizeChartCard", () => {
     expect(meta.width).toBe(1200);
     expect(meta.height).toBe(1200);
   }, 20000);
+});
+
+describe("paleta do produto (guarda de contraste)", () => {
+  // A cor vem do brief do diretor de arte, nao de escolha do operador - entao
+  // pode vir clara. Texto branco sobre amarelo some, e medida ilegivel e o pior
+  // defeito possivel desta arte.
+  it("cor escura leva texto branco", () => {
+    expect(paletaDaTabela({ accent: "#02327C", neutral: "#EAF0FA" }).texto).toBe("#ffffff");
+  });
+
+  it("cor CLARA leva texto escuro, nao branco", () => {
+    expect(paletaDaTabela({ accent: "#F5B301", neutral: "#FFF7E0" }).texto).toBe("#111827");
+    expect(paletaDaTabela({ accent: "#FFFFFF", neutral: "#FFFFFF" }).texto).toBe("#111827");
+  });
+
+  it("listra escura demais e recusada - numero preto em cima ficaria ilegivel", () => {
+    expect(paletaDaTabela({ accent: "#02327C", neutral: "#0B1220" }).listra).toBe("#f3f4f6");
+  });
+
+  it("sem brief cai na paleta padrao", () => {
+    const p = paletaDaTabela(null);
+    expect(p.faixa).toBe("#111827");
+    expect(p.texto).toBe("#ffffff");
+  });
+
+  it("hex invalido nao quebra e nao vira texto ilegivel", () => {
+    expect(textoSobre("nao-e-cor")).toBe("#ffffff");
+  });
 });
