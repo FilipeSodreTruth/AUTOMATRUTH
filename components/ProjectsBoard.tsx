@@ -307,7 +307,7 @@ export function ProjectsBoard({
               <Button variant="ghost" className="px-3" onClick={() => toggleBaseOnly(card.id, card.baseOnly)} title="Alternar cadastro base (sem imagens)">
                 {card.baseOnly ? "Cadastro base" : "Fluxo completo"}
               </Button>
-              {(viewerIsAdmin || card.isOwner) && (
+              {(card.isOwner || viewerIsAdmin) && !viewerIsCliente && (
                 <Button
                   variant="ghost"
                   className="px-3"
