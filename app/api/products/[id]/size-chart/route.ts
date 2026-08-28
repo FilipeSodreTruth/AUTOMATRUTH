@@ -48,7 +48,13 @@ async function ensureAccess(productId: string, exigeConjuntoRoupa = true) {
         select: { id: true, ownerId: true, imageSet: true, owner: { select: { clientAccountId: true } } }
       })
     : null;
-  if (project && !(await ensureProjectAccess(user, project))) {
+  // Produto orfao (projeto apagado deixa projectId null) nao tem projeto pra
+  // checar acesso - antes o gate de conjunto barrava por acidente, mas o DELETE
+  // nao passa mais por ele. Sem projeto, ninguem mexe.
+  if (!project) {
+    return { error: NextResponse.json({ ok: false, error: "Produto sem projeto - sem acesso." }, { status: 403 }) };
+  }
+  if (!(await ensureProjectAccess(user, project))) {
     return { error: NextResponse.json({ ok: false, error: "Sem acesso a este produto." }, { status: 403 }) };
   }
   if (exigeConjuntoRoupa && imageSetOf(project) !== "roupa") {
