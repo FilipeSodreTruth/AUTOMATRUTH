@@ -61,6 +61,14 @@ export function validateSizeChart(chart: SizeChart): string | null {
   if (!chart || !isStringArray(chart.columns) || chart.columns.length === 0) {
     return "Adicione ao menos uma coluna de medida (ex.: Largura, Comprimento).";
   }
+  // Coluna sem nome nao pode passar: o esqueleto nasce com celulas "" e
+  // addColumn empurra "" - o PNG saia com o cabecalho em branco e o numero
+  // alinhado embaixo dele, ou seja, medida lida na coluna errada.
+  const columns = chart.columns.map((col) => col.trim());
+  const semNome = columns.indexOf("");
+  if (semNome >= 0) {
+    return `A coluna ${semNome + 1} está sem nome. Escreva o que ela mede (ex.: Largura) ou remova a coluna.`;
+  }
   if (!Array.isArray(chart.rows) || chart.rows.length === 0) {
     return "Adicione ao menos uma linha de tamanho.";
   }
@@ -78,8 +86,26 @@ export function validateSizeChart(chart: SizeChart): string | null {
     if (values.length !== chart.columns.length) {
       return `A linha do tamanho "${size}" tem ${values.length} valor(es), mas a tabela tem ${chart.columns.length} coluna(s). Preencha um valor por coluna.`;
     }
+    // Celula em branco vira quadrado vazio no PNG - o cliente compra sem saber a
+    // medida. Preencher e obrigatorio; se a medida nao existe, remova a coluna.
+    const vazia = values.findIndex((value) => typeof value !== "string" || value.trim() === "");
+    if (vazia >= 0) {
+      return `Preencha a medida de "${columns[vazia]}" no tamanho "${size}".`;
+    }
   }
   return null;
+}
+
+// Limpa SO o espaco em volta - nao converte numero, nao arredonda, nao completa
+// nada (ver o comentario do topo do arquivo). Existe porque o size era comparado
+// com trim mas gravado cru: quem digitava " 4" via a arte desenhar " 4".
+// Rodar DEPOIS de validateSizeChart, com a forma ja garantida.
+export function normalizeSizeChart(chart: SizeChart): SizeChart {
+  return {
+    columns: chart.columns.map((col) => col.trim()),
+    rows: chart.rows.map((row) => ({ size: row.size.trim(), values: row.values.map((value) => value.trim()) })),
+    ...(chart.note === undefined ? {} : { note: chart.note.trim() })
+  };
 }
 
 function isStringArray(value: unknown): value is string[] {

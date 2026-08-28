@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { parseSizeChart, sizeChartFromPaste, sizeChartSkeleton, validateSizeChart } from "@/lib/size-chart";
+import { normalizeSizeChart, parseSizeChart, sizeChartFromPaste, sizeChartSkeleton, validateSizeChart } from "@/lib/size-chart";
 
 describe("sizeChartSkeleton", () => {
   it("tira os tamanhos do atributo Tamanho das variacoes, sem repetir e na ordem de entrada", () => {
@@ -60,6 +60,25 @@ describe("validateSizeChart", () => {
     expect(validateSizeChart({ columns: ["Largura", "Manga"], rows: [{ size: "4", values: ["38"] }] })).toMatch(/coluna/i);
   });
 
+  it("recusa coluna sem nome, dizendo qual coluna preencher", () => {
+    // O esqueleto nasce com colunas nomeadas, mas addColumn empurra "" - antes
+    // isso passava e o PNG saia com cabecalho em branco.
+    const msg = validateSizeChart({ columns: ["Largura", "  "], rows: [{ size: "4", values: ["38", "20"] }] });
+    expect(msg).toMatch(/coluna 2/i);
+    expect(validateSizeChart({ columns: [""], rows: [{ size: "4", values: ["38"] }] })).toMatch(/coluna 1/i);
+  });
+
+  it("recusa celula de medida em branco, dizendo qual coluna e qual tamanho", () => {
+    const msg = validateSizeChart({
+      columns: ["Largura", "Comprimento"],
+      rows: [{ size: "4", values: ["38", "  "] }]
+    });
+    expect(msg).toContain("Comprimento");
+    expect(msg).toContain("4");
+    // Tabela nova, direto do esqueleto (todas as celulas vazias), nao publica.
+    expect(validateSizeChart(sizeChartSkeleton(["Cor:Azul;Tamanho:4"]))).not.toBeNull();
+  });
+
   it("recusa tamanho repetido, dizendo qual tamanho esta duplicado", () => {
     const msg = validateSizeChart({
       columns: ["Largura"],
@@ -96,5 +115,24 @@ describe("parseSizeChart", () => {
 
   it("recusa linha com values fora do formato de array (ex.: string em vez de array)", () => {
     expect(parseSizeChart(JSON.stringify({ columns: ["Largura"], rows: [{ size: "4", values: "3" }] }))).toBeNull();
+  });
+});
+
+describe("normalizeSizeChart", () => {
+  it("tira so o espaco em volta, sem mexer no valor", () => {
+    expect(normalizeSizeChart({
+      columns: [" Largura ", "Comprimento"],
+      rows: [{ size: " 4", values: ["38 ", " 20,5"] }],
+      note: " sem elastico "
+    })).toEqual({
+      columns: ["Largura", "Comprimento"],
+      rows: [{ size: "4", values: ["38", "20,5"] }],
+      note: "sem elastico"
+    });
+  });
+
+  it("sem note continua sem note", () => {
+    expect(normalizeSizeChart({ columns: ["Largura"], rows: [{ size: "4", values: ["38"] }] }))
+      .toEqual({ columns: ["Largura"], rows: [{ size: "4", values: ["38"] }] });
   });
 });

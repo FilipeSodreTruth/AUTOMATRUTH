@@ -136,6 +136,24 @@ describe("PUT", () => {
     }));
   });
 
+  it("recusa celula em branco - tabela vazia nao vira arte publicavel", async () => {
+    const res = await PUT(req({ chart: { columns: ["Largura"], rows: [{ size: "4", values: ["  "] }] } }), params);
+    expect(res.status).toBe(400);
+    expect(String((await res.json()).error)).toMatch(/preencha a medida/i);
+    expect(renderSizeChartCard).not.toHaveBeenCalled();
+    expect(uploadImage).not.toHaveBeenCalled();
+  });
+
+  it("grava e desenha o tamanho SEM o espaco que o operador digitou", async () => {
+    const res = await PUT(req({ chart: { columns: [" Largura "], rows: [{ size: " 4", values: [" 30"] }] } }), params);
+    expect(res.status).toBe(200);
+    expect(renderSizeChartCard).toHaveBeenCalledWith(expect.objectContaining({ chart: chartValido }));
+    expect(productUpdate).toHaveBeenCalledWith({
+      where: { id: "p1" },
+      data: { sizeChart: JSON.stringify(chartValido) }
+    });
+  });
+
   it("aceita texto colado do Excel e chega no mesmo resultado", async () => {
     const res = await PUT(req({ paste: "Tamanho\tLargura\n4\t30" }), params);
     expect(res.status).toBe(200);

@@ -7,6 +7,7 @@ import { prisma } from "@/lib/prisma";
 import { getSessionUser } from "@/lib/session";
 import { renderSizeChartCard } from "@/lib/size-chart-card";
 import {
+  normalizeSizeChart,
   parseSizeChart,
   sizeChartFromPaste,
   sizeChartSkeleton,
@@ -98,15 +99,17 @@ export async function PUT(request: Request, context: { params: Promise<{ id: str
   const product = access.product!;
 
   const body = await request.json().catch(() => ({}));
-  const chart: SizeChart | null = typeof body?.paste === "string"
+  const recebido: SizeChart | null = typeof body?.paste === "string"
     ? sizeChartFromPaste(body.paste)
     : parseSizeChart(typeof body?.chart === "string" ? body.chart : JSON.stringify(body?.chart ?? null));
-  if (!chart) {
+  if (!recebido) {
     return NextResponse.json({ ok: false, error: "Tabela vazia ou em formato invalido." }, { status: 400 });
   }
   // Valida ANTES de gravar: tabela ruim nao grava, nao desenha e nao sobe nada.
-  const problema = validateSizeChart(chart);
+  const problema = validateSizeChart(recebido);
   if (problema) return NextResponse.json({ ok: false, error: problema }, { status: 400 });
+  // Mesma tabela que vai pro banco e pro desenho - sem espaco sobrando em volta.
+  const chart = normalizeSizeChart(recebido);
 
   const card = await renderSizeChartCard({
     chart,
