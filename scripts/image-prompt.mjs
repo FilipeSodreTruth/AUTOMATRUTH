@@ -273,6 +273,71 @@ export const IMAGE_SET = [
   },
 ];
 
+// ===========================================================================
+// Conjunto ROUPA: mesmas 4 chaves do conjunto padrao, artes diferentes.
+// As regras aqui vieram de dois testes reais contra uma peca de vestuario
+// (2026-08-28): o que faz a arte funcionar e ancorar a seta numa parte REAL da
+// peca e nunca escrever atributo que nao se enxerga na foto.
+// ===========================================================================
+const REGRA_DADO_ROUPA = [
+  "REGRA DE DADO (a mais importante): atributo que se ENXERGA na foto (gola, manga, botao, cor, comprimento, barra) pode ser escrito.",
+  "Atributo que NAO se enxerga - composicao do tecido, gramatura, medida em cm, quantidade de clientes, nota de avaliacao - so entra se estiver na descricao do produto.",
+  "Sem esse dado, o rotulo simplesmente nao existe: NAO invente um pra preencher espaco.",
+].join(" ");
+
+const IMAGE_SET_ROUPA = IMAGE_SET.map((img) => {
+  if (img.key === "2-especificacoes") {
+    return {
+      ...img,
+      label: "Infografico de callouts (roupa)",
+      objective: [
+        "Infografico de e-commerce de moda. Fundo cinza muito claro, liso.",
+        "Faixa preta no topo, largura toda, com o nome do produto em maiusculas brancas e uma linha menor com o tipo da peca.",
+        "Modelo em pe vestindo a peca, centralizada, ocupando ~55% da largura, sorrindo, olhando pra camera, luz de estudio suave.",
+        "De 4 a 6 callouts ao redor: cada um uma seta preta fina e curva apontando EXATAMENTE para a parte citada da peca, com o rotulo em maiusculas pretas, negrito, fora da silhueta.",
+        "Cada seta ancora numa parte REAL e visivel: gola, abotoamento, barra da manga, tecido do tronco, barra da peca de baixo.",
+        "Rodape: faixa branca arredondada com 4 icones em contorno preto lado a lado, cada um com rotulo curto em maiusculas embaixo.",
+        REGRA_DADO_ROUPA,
+      ].join(" "),
+    };
+  }
+  if (img.key === "3-avaliacoes") {
+    return {
+      ...img,
+      label: "Prova social (roupa)",
+      objective: [
+        "Prova social de moda: cards de avaliacao empilhados a esquerda e a modelo vestindo a peca a direita, em ambiente domestico claro e desfocado.",
+        "De 3 a 4 cards brancos arredondados, cada um com estrelas, um titulo curto em negrito e uma frase de uma linha sobre caimento, conforto ou tecido.",
+        "PROIBIDO selo de 'compra verificada', numero de clientes, porcentagem de satisfacao ou qualquer outro numero que afirme fato verificavel.",
+        REGRA_DADO_ROUPA,
+      ].join(" "),
+    };
+  }
+  if (img.key === "4-ambientada") {
+    return {
+      ...img,
+      label: "Grade de cenas de uso (roupa)",
+      objective: [
+        "Grade de cenas de uso da peca, em quadro unico.",
+        "O NUMERO DE CENAS vem dos usos que a descricao do produto sustenta - nao e fixo. Com 2 usos, 2 cenas; com 3, 3; no maximo 5.",
+        "NUNCA preencha o grid com um uso que a descricao nao sustenta: pijama nao vai pra academia, roupa de dormir nao vai pra trilha.",
+        "Cada cena: a mesma peca vestida, num ambiente coerente com aquele uso, com um rotulo curto em pilula preta no canto superior e uma legenda de uma linha embaixo.",
+        "Rodape: faixa branca arredondada com 4 icones em contorno e rotulos curtos.",
+        REGRA_DADO_ROUPA,
+      ].join(" "),
+    };
+  }
+  return img;
+});
+
+const CONJUNTOS = { padrao: IMAGE_SET, roupa: IMAGE_SET_ROUPA };
+
+// Artes de um conjunto. Conjunto desconhecido cai no padrao - nunca deixa o
+// robo/worker sem prompt.
+export function imageSetFor(setId) {
+  return CONJUNTOS[setId] || IMAGE_SET;
+}
+
 // Formata uma cor do brief ("nome (#hex)").
 function fmtColor(c) {
   if (!c) return "";

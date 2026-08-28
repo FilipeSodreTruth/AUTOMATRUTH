@@ -36,7 +36,7 @@ import { interleaveByOwner, runPool, withRateLimitRetry, isPermanentError, isQuo
 import { getAccountUsage } from "../lib/client-account-db";
 import { recordPaidImage } from "../lib/paid-image-log";
 // @ts-expect-error -- .mjs sem .d.mts no escopo do tsc; resolvido em runtime pelo tsx
-import { buildPrompt, IMAGE_SET } from "./image-prompt.mjs";
+import { buildPrompt, imageSetFor } from "./image-prompt.mjs";
 
 function parseArgs(argv: string[]): Record<string, string | boolean> {
   const out: Record<string, string | boolean> = {};
@@ -170,7 +170,8 @@ async function runCycle(): Promise<number> {
     // Conta cliente: o robo Codex local nao se aplica, entao o worker pago gera
     // as 4 fotos (1/4 fotograficas + 2/3 de texto). Conta interna: so 2/3.
     const isClient = Boolean(product.project?.owner?.clientAccountId);
-    const slots = pendingWorkerSlots(product.images, now, { allSlots: isClient, imageSet: imageSetOf(product.project) });
+    const conjuntoDoProduto = imageSetOf(product.project);
+    const slots = pendingWorkerSlots(product.images, now, { allSlots: isClient, imageSet: conjuntoDoProduto });
     if (!slots.length) return { usd };
 
     const ai = product.aiGenerations[0];
@@ -227,7 +228,7 @@ async function runCycle(): Promise<number> {
     console.log(`\n[${stamp()}] ${title} (${product.id}) - cards: ${slots.join(", ")}`);
     for (const slot of slots) {
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      const img = (IMAGE_SET as any[]).find((i: any) => i.key === slot);
+      const img = (imageSetFor(conjuntoDoProduto) as any[]).find((i: any) => i.key === slot);
       if (!img) continue;
 
       // Modelo/qualidade POR SLOT: foto (1/4) e texto (2/3) tem envs proprias.
