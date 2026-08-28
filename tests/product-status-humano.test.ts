@@ -117,6 +117,35 @@ describe("statusHumano", () => {
   });
 });
 
+describe("tabela de medidas nao conta como uma das 4 (conjunto roupa)", () => {
+  const tresIA = [
+    { slot: "1-fundo-branco", status: "approved" },
+    { slot: "2-especificacoes", status: "approved" },
+    { slot: "3-avaliacoes", status: "approved" }
+  ];
+  const tabela = { slot: "tabela-medidas", status: "approved" };
+
+  it("3 fotos de IA + tabela aprovada NAO e pronto - e '3/4' na tela", () => {
+    const r = statusHumano({ ...base, status: "ai_approved", images: [...tresIA, tabela] });
+    expect(r.group).not.toBe("pronto");
+    expect(r.text).toBe("Fotos para aprovar (3/4)");
+    expect(matchesFilter({ ...base, status: "ai_approved", images: [...tresIA, tabela] }, "prontos")).toBe(false);
+  });
+
+  it("a contagem exibida nunca passa de 4", () => {
+    const quatroIA = [...tresIA, { slot: "4-ambientada", status: "pending_review" }];
+    const r = statusHumano({ ...base, status: "ai_approved", images: [...quatroIA, { slot: "tabela-medidas", status: "pending_review" }] });
+    expect(r.text).toBe("Fotos para aprovar (4/4)");
+  });
+
+  it("as 4 de IA aprovadas continuam prontas, com ou sem tabela", () => {
+    const quatroIA = [...tresIA, { slot: "4-ambientada", status: "approved" }];
+    expect(statusHumano({ ...base, status: "ai_approved", images: [...quatroIA, tabela] }).group).toBe("pronto");
+    expect(imageCategory({ images: [...quatroIA, tabela] })).toBe("approved");
+    expect(imageCategory({ images: [...tresIA, tabela] })).toBe("review");
+  });
+});
+
 describe("imageCategory", () => {
   it("minhas fotos vence tudo (so quando o MODO esta ligado)", () => {
     expect(imageCategory({ useOwnImages: true, images: [{ status: "generating" }] })).toBe("own");

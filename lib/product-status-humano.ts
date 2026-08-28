@@ -1,12 +1,13 @@
 import { ownImageCount, SLOTS_NECESSARIOS } from "@/lib/product-report";
 import { productStatusLabel } from "@/lib/utils";
+import { countsAsRequiredPhoto } from "@/lib/image-roles";
 
 // Entrada minima: qualquer objeto de produto do Prisma serve (campos opcionais).
 export type StatusHumanoInput = {
   status: string;
   useOwnImages?: boolean | null;
   ownImages?: string | null; // JSON string de URLs (campo do Prisma)
-  images?: Array<{ status: string }> | null;
+  images?: Array<{ status: string; slot?: string | null }> | null;
   blingExportedAt?: Date | string | null;
   olistExportedAt?: Date | string | null;
 };
@@ -20,8 +21,13 @@ export type StatusHumanoResult = {
 
 // Contagem de imagens visiveis (rejeitadas voltam pra fila do robo e nao contam).
 // Mesma regra do antigo imageBadge (DashboardProductGrid.tsx:50-60).
-function imageCounts(images?: Array<{ status: string }> | null) {
-  const visible = (images ?? []).filter((i) => i.status !== "rejected");
+//
+// So os slots que valem como uma das 4 entram (countsAsRequiredPhoto): arte
+// EXTRA (referencia 5/6, tabela de medidas do conjunto roupa) nao pode fechar o
+// "X/4" - senao produto com 3 fotos de IA + tabela vira "Pronto para exportar"
+// e o portao de exportacao recusa depois, com o operador sem entender por que.
+function imageCounts(images?: Array<{ status: string; slot?: string | null }> | null) {
+  const visible = (images ?? []).filter((i) => i.status !== "rejected" && countsAsRequiredPhoto(i.slot));
   return {
     generating: visible.filter((i) => i.status === "generating").length,
     pending: visible.filter((i) => i.status === "pending_review").length,

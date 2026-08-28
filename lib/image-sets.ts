@@ -1,4 +1,4 @@
-import { ALL_SLOTS, requestedSlots } from "@/lib/image-roles";
+import { ALL_SLOTS, SIZE_CHART_SLOT, requestedSlots } from "@/lib/image-roles";
 
 // Conjunto de imagens de um projeto. "padrao" e o de sempre (4 artes); "roupa" e
 // o conjunto de vestuario (ver docs/superpowers/specs/2026-08-28-conjunto-de-imagens-roupa-design.md).
@@ -46,9 +46,10 @@ const SLOTS_POR_CONJUNTO: Record<ImageSetId, ImageSetSlot[]> = {
     { key: "2-especificacoes", engine: "pago" },
     { key: "3-avaliacoes", engine: "robo" },
     { key: "4-ambientada", engine: "pago" },
-    // Extra, fora de ALL_SLOTS: nao conta para "produto pronto" (4/4). So o
-    // conjunto roupa ganha - padrao fica intocado.
-    { key: "tabela-medidas", engine: "codigo" }
+    // Extra, fora de ALL_SLOTS: nao conta para "produto pronto" (4/4) - quem
+    // garante isso e countsAsRequiredPhoto (lib/image-roles.ts). So o conjunto
+    // roupa ganha - padrao fica intocado.
+    { key: SIZE_CHART_SLOT, engine: "codigo" }
   ]
 };
 

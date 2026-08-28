@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { imageBudget } from "@/lib/image-budget";
+import { SIZE_CHART_SLOT as SLOT } from "@/lib/image-roles";
 import { imageSetOf } from "@/lib/image-sets";
 import { ensureProjectAccess } from "@/lib/project-context";
 import { prisma } from "@/lib/prisma";
@@ -22,8 +23,6 @@ import { uploadImage } from "@/lib/supabase-storage";
 //
 // O slot fica FORA de ALL_SLOTS: e imagem extra, nao conta pro "produto pronto"
 // nem pro portao de exportacao (mesmo tratamento dos slots de referencia).
-
-const SLOT = "tabela-medidas";
 
 async function ensureAccess(productId: string) {
   const user = await getSessionUser();
