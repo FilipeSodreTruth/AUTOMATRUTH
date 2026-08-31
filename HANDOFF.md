@@ -18,7 +18,18 @@ um download, uma atualizacao pra todos.
   existente nao precisa colar token de novo.
 - `instalar-robo-mac.sh` aceita `AUTOMATRUTH_PERFIL` pra ja criar o atalho
   nomeado e gravar o token no arquivo do perfil.
-- `LEIA-ME-MAC.txt` ganhou o passo 5 explicando o Cmd+D.
+- E o atalho JA VEM NOMEADO: `/api/images/robot-installer` le o token da linha
+  de instalacao (que diz qual projeto e) e injeta `AUTOMATRUTH_PERFIL` no script
+  servido. Rodar a linha do projeto X cria "Robô de Fotos - X.command" com o
+  token de X. Renomear na mao virou fallback, nao o caminho normal.
+- `LEIA-ME-MAC.txt` passo 5: pegar a linha de instalacao do outro projeto.
+
+ARMADILHA de quoting na injecao: `: "${VAR:='x'}"` NAO serve - dentro de aspas
+duplas as aspas simples entram LITERAIS no valor e o atalho sai como
+"Robô de Fotos - 'Shop do Pijama'.command". Tem que ser a forma explicita
+`if [ -z "${VAR:-}" ]; then VAR='x'; fi`. O teste unitario da rota nao pegou
+isso (so comparava string); quem pegou foi o teste ponta a ponta do
+`robo-mac.test.sh`, que roda o script servido de verdade.
 
 Continua valendo: dois robos do MESMO projeto compartilham token e CODEX_HOME, e
 a rede de seguranca do `runCodexImage` faz os dois falharem ("2 PNGs novos") em

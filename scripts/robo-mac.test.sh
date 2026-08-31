@@ -157,6 +157,28 @@ roda_instalador() { # usa $SB e $TARBALL_OK correntes
 echo ""
 echo "== Instalador =="
 
+# I0: o atalho JA VEM NOMEADO pelo projeto. A rota robot-installer injeta
+# AUTOMATRUTH_PERFIL a partir do token (que diz qual projeto e), entao o usuario
+# nao precisa duplicar e renomear o atalho na mao.
+nova_sandbox
+INSTALADOR_INJETADO="$SB/instalar-injetado.sh"
+{ head -n 1 "$RAIZ/scripts/instalar-robo-mac.sh"
+  printf 'if [ -z "${AUTOMATRUTH_PERFIL:-}" ]; then AUTOMATRUTH_PERFIL=%s; fi\n' "'Shop do Pijama'"
+  tail -n +2 "$RAIZ/scripts/instalar-robo-mac.sh"
+} > "$INSTALADOR_INJETADO"
+verifica "I0 script injetado tem sintaxe valida" bash -n "$INSTALADOR_INJETADO"
+AUTOMATRUTH_TOKEN="tok-pijama" \
+AUTOMATRUTH_PERMITIR_NAO_MAC=1 \
+AUTOMATRUTH_ROBO_DIR="$SB/robo" \
+AUTOMATRUTH_DESKTOP_DIR="$SB/home/Desktop" \
+AUTOMATRUTH_PACK_URL="$TARBALL_OK" \
+PATH="$SB/bin:$PATH" \
+  bash "$INSTALADOR_INJETADO" > "$SB/saida.txt" 2>&1
+verifica "I0 atalho na Mesa ja vem com o nome do projeto" test -f "$SB/home/Desktop/Robô de Fotos - Shop do Pijama.command"
+verifica "I0 token gravado no arquivo do perfil"          test "$(cat "$SB/robo/tokens/shop-do-pijama.token")" = "tok-pijama"
+verifica "I0 nao cria o atalho generico"                  test ! -f "$SB/home/Desktop/Robô de Fotos.command"
+rm -rf "$SB"
+
 # I1: sintaxe
 verifica "I1 sintaxe do instalador (bash -n)" bash -n "$RAIZ/scripts/instalar-robo-mac.sh"
 
