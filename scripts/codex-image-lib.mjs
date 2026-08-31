@@ -218,9 +218,6 @@ export function runCodexImage({
     "-c", `model_reasoning_effort="${process.env.CODEX_REASONING || "high"}"`,
     "-c", 'model_reasoning_summary="none"',
   ],
-  // Piso de 60s so vale pro que vem do OPERADOR (env): protege de config errada
-  // que cortaria toda geracao. Passado explicitamente (teste), vale o que veio.
-  timeoutMs = Math.max(60_000, Number(process.env.CODEX_TIMEOUT_MS) || 480_000),
 } = {}) {
   const startMs = Date.now() - 2000; // margem
   // Foto do diretorio ANTES de gerar. O PNG desta geracao e o que NAO estava
@@ -241,27 +238,18 @@ export function runCodexImage({
   // com personagem/marca licenciada - Harry Potter, Disney, etc. - sao bloqueados).
   // Ainda imprimimos o output, so que ao final (spawnSync ja bloqueia ate terminar).
   // stderr tambem em PIPE: o erro de SESSAO REVOGADA (token_revoked etc.) sai nele.
-  // TETO DE TEMPO. Geracao normal leva 60-90s; ja apareceu uma de 945s (15,7 min,
-  // caso real 2026-08-31). Isso nao e so lento: o app libera um slot preso em
-  // "generating" depois de STALE_MS = 10 min (app/api/images/pending), entao uma
-  // geracao mais longa que isso pode ser pega POR OUTRO ROBO enquanto esta ainda
-  // roda - dois pagando pelo mesmo slot. O teto tem que ficar ABAIXO do STALE_MS.
-  // Estourar o teto vira falha normal: o slot e liberado e a proxima rodada tenta
-  // de novo, o que costuma sair mais barato que esperar 15 min.
+  // SEM teto de tempo aqui de proposito. Uma geracao de 945s (2026-08-31) parecia
+  // Codex travado e quase virou um timeout no spawnSync - mas a causa era o Mac
+  // HIBERNANDO no meio da geracao. spawnSync conta tempo de RELOGIO, entao um
+  // teto mataria toda geracao atravessada por uma soneca da maquina, trocando um
+  // problema que nao existia por um que existe. Quem cobre a rede caindo na
+  // suspensao e o retry do upload (postComRetry).
   const res = spawnSync(codexBin, ["exec", ...codexExtra, "--image", ...absImages], {
     input: prompt,
     stdio: ["pipe", "pipe", "pipe"],
     encoding: "utf8",
     cwd: workDir,
-    timeout: timeoutMs,
-    killSignal: "SIGKILL",
   });
-  if (res.error?.code === "ETIMEDOUT" || res.signal === "SIGKILL") {
-    return {
-      ok: false,
-      error: `a geracao passou de ${Math.round(timeoutMs / 60000)} min e foi interrompida (o app libera o slot em 10 min, entao esperar mais arrisca dois robos no mesmo slot). Ajuste CODEX_TIMEOUT_MS se precisar de mais tempo.`,
-    };
-  }
   if (res.stdout) process.stdout.write(res.stdout);
   if (res.stderr) process.stderr.write(res.stderr);
   if (res.error) {
