@@ -1,5 +1,34 @@
 # Handoff - Central de Curadoria e Precificacao Mercado Livre (AutomaTruth)
 
+## Sessao 2026-08-31 (contorno degradava foto boa por azar)
+
+O dono reparou que "todos" os produtos passaram a sair sem estampa. Eram DOIS
+efeitos diferentes, e nenhum era o motor:
+
+- 3 produtos SEM ESTAMPA (98, 786, 329): `plainPrintMode` ligado.
+- 3 produtos SEM MODELO (269, 95, 384GV): degrau 2 da escada de sensivel. A
+  estampa estava perfeita nesses - o que faltava era a pessoa.
+
+PROVA de que o motor nao explica: o SKU 62 (pijama da MULHER-MARAVILHA, marca
+licenciada) gerou as 4 artes inteiras, com estampa e com modelo, e as artes 1 e
+3 dele sairam do CODEX. Mesmos dois motores do SKU 98. A diferenca era so o modo
+ligado. O Codex reproduz estampa licenciada sem problema.
+
+CAUSA: o contorno era ligado na PRIMEIRA recusa e nunca voltava. Mas o filtro e
+PROBABILISTICO (documentado na propria sessao: a mesma referencia passou em 3
+slots e foi recusada no 4o). Uma recusa de azar condenava o produto a sair sem
+estampa - ou sem modelo - para sempre, mesmo que a tentativa seguinte passasse.
+E o estado e do PRODUTO, entao um slot azarado degradava os outros tres.
+
+CORRECAO (`ProductReview.blockRetryCount`, migration
+`20260831180000_product_block_retry_count`, aditiva, ja aplicada): a primeira
+recusa apenas RE-TENTA igual; so a segunda seguida liga o contorno. Zera a cada
+imagem gerada com sucesso (worker e `/api/images/upload`) e quando o operador
+re-libera a geracao - so recusa CONSECUTIVA conta.
+
+LIMPEZA: os 7 produtos afetados tiveram os modos desligados e as 15 imagens
+degradadas marcadas `rejected`, pra refazerem no modo normal.
+
 ## Sessao 2026-08-31 (hotfix: robo sozinho falhava com "2 PNGs novos")
 
 Regressao introduzida na mesma sessao, junto com a checagem de ambiguidade do

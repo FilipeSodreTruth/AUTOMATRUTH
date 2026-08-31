@@ -112,5 +112,13 @@ export async function POST(request: NextRequest) {
     await prisma.codexUsage.upsert({ where: { id: usageId }, create: { id: usageId, ...snapshot }, update: snapshot });
   }
 
+  // Imagem entregue = zera a contagem de recusas de politica: so interessa
+  // recusa CONSECUTIVA, senao um "nao" de horas atras somaria com um de agora e
+  // o produto degradaria sem motivo (ver ProductReview.blockRetryCount).
+  await prisma.productReview.updateMany({
+    where: { id: productId, blockRetryCount: { not: 0 } },
+    data: { blockRetryCount: 0 }
+  });
+
   return NextResponse.json({ ok: true, image: { id: image.id, slot, publicUrl, tokensTotal: data.tokensTotal } });
 }

@@ -367,6 +367,15 @@ model ProductReview {
   //   3+ = desiste e pausa o produto
   // Sobe sozinho a cada recusa; volta a 0 quando o operador re-libera a geracao.
   sensitiveSceneLevel Int     @default(0)
+  // Recusas de politica CONSECUTIVAS sem nenhuma imagem gerada no meio. O filtro
+  // da IA e probabilistico - a mesma foto de referencia passa numa tentativa e e
+  // recusada na seguinte (caso real 2026-08-31: o pijama da Mulher-Maravilha
+  // gerou as 4 artes inteiras, o dos Simpsons foi recusado uma vez). Degradar na
+  // PRIMEIRA recusa fazia um azar condenar o produto: ele passava a sair sem
+  // estampa (ou sem modelo) para sempre, mesmo que a proxima tentativa normal
+  // fosse passar. Agora a primeira recusa so re-tenta IGUAL; o contorno so entra
+  // na segunda seguida. Zera a cada imagem gerada com sucesso.
+  blockRetryCount    Int      @default(0)
   // Tabela de medidas digitada pelo operador (JSON: colunas + linhas por tamanho).
   // Vira a arte "tabela-medidas", desenhada por codigo - nunca por IA, nunca lida
   // de imagem. Vazio = a arte nao existe para este produto.
