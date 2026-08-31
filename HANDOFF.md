@@ -1,5 +1,28 @@
 # Handoff - Central de Curadoria e Precificacao Mercado Livre (AutomaTruth)
 
+## Sessao 2026-08-31 (hotfix: robo sozinho falhava com "2 PNGs novos")
+
+Regressao introduzida na mesma sessao, junto com a checagem de ambiguidade do
+`runCodexImage`. Com UM robo so rodando, toda geracao falhava:
+
+    ✗ geracao falhou apos 66s: 2 PNGs novos apareceram durante esta geracao
+
+Causa: `generatedImageDirs()` devolve `[home/generated_images, home]`, e
+`listPngs` desce em `generated_images` nas DUAS varreduras - a direta e a que
+parte de `home`. O MESMO arquivo entrava duas vezes na lista. Era inofensivo
+enquanto o codigo so ordenava por mtime e pegava o primeiro; virou bug quando a
+checagem passou a recusar mais de um PNG novo.
+
+Confirmado com um unico arquivo em `generated_images/<sessao>/exec-x.png`:
+`listPngs` devolve 2 entradas, 1 caminho distinto. Fix: dedup por caminho antes
+de contar.
+
+O teste que faltava era o que exercita `runCodexImage` de ponta a ponta com um
+`codexBin` falso que cria o PNG na estrutura REAL do Codex
+(`generated_images/<sessao>/exec-<id>.png`) - os testes anteriores so cobriam o
+isolamento das pastas, nao a colheita. Agora ha os dois casos: um PNG (sucesso)
+e dois PNGs de verdade (recusa, sem chutar).
+
 ## Sessao 2026-08-31 (robo Mac: um atalho por projeto)
 
 Continuacao do incidente acima. Resolvido o CODEX_HOME, sobrou o launcher: ele

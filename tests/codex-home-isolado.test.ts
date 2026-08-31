@@ -1,9 +1,9 @@
-import { existsSync, mkdirSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 // @ts-expect-error -- .mjs sem .d.mts pareada (convencao do repo)
-import { generatedImageDirs, isolateCodexHome, listPngs } from "../scripts/codex-image-lib.mjs";
+import { generatedImageDirs, isolateCodexHome, listPngs, runCodexImage } from "../scripts/codex-image-lib.mjs";
 
 // INCIDENTE 2026-08-31: dois robos no mesmo PC dividiam ~/.codex/generated_images
 // e runCodexImage pegava "o PNG mais recente" - a foto de uma bucha automotiva
@@ -53,5 +53,54 @@ describe("CODEX_HOME isolado por robo", () => {
     criados.push(b);
     const vistosPorB = generatedImageDirs().flatMap((d: string) => listPngs(d, 0));
     expect(vistosPorB.map((f: { path: string }) => f.path)).not.toContain(join(a, "generated_images", "bucha.png"));
+  });
+});
+
+// O Codex salva em generated_images/<sessao>/exec-<id>.png, e generatedImageDirs()
+// devolve [home/generated_images, home]: listPngs desce em generated_images nas
+// DUAS varreduras, entao o MESMO arquivo aparecia duas vezes. Inofensivo enquanto
+// o codigo so pegava "o mais recente"; virou bug quando passou a recusar
+// ambiguidade - um robo sozinho falhava com "2 PNGs novos apareceram".
+describe("colheita do PNG gerado", () => {
+  function codexFalso(dir: string, quantosPngs: number) {
+    const bin = join(dir, "codex-falso.sh");
+    const destino = join(process.env.CODEX_HOME!, "generated_images", "sessao-1");
+    writeFileSync(
+      bin,
+      ["#!/bin/bash", `mkdir -p '${destino}'`,
+       ...Array.from({ length: quantosPngs }, (_, i) => `echo png${i} > '${destino}/exec-${i}.png'`),
+       "exit 0"].join("\n")
+    );
+    return bin;
+  }
+
+  it("um PNG gerado = sucesso, mesmo aparecendo nas duas varreduras", () => {
+    const home = isolateCodexHome("token-colheita-1");
+    criados.push(home);
+    const dir = mkdtempSync(join(tmpdir(), "codex-teste-"));
+    criados.push(dir);
+    const bin = codexFalso(dir, 1);
+    chmodSync(bin, 0o755);
+
+    const r = runCodexImage({ images: [], prompt: "gere", codexBin: bin, codexExtra: [] });
+    expect(r.error).toBeUndefined();
+    expect(r.ok).toBe(true);
+    expect(r.path).toContain("exec-0.png");
+  });
+
+  // Dois PNGs DE VERDADE (sessao interativa aberta, robo duplicado do mesmo
+  // projeto): nao da pra saber qual e o certo, e chutar foi o bug que gravou a
+  // foto de um cliente no produto de outro. Falhar e o comportamento correto.
+  it("dois PNGs diferentes = recusa, nao chuta", () => {
+    const home = isolateCodexHome("token-colheita-2");
+    criados.push(home);
+    const dir = mkdtempSync(join(tmpdir(), "codex-teste-"));
+    criados.push(dir);
+    const bin = codexFalso(dir, 2);
+    chmodSync(bin, 0o755);
+
+    const r = runCodexImage({ images: [], prompt: "gere", codexBin: bin, codexExtra: [] });
+    expect(r.ok).toBe(false);
+    expect(r.error).toMatch(/2 PNGs novos/);
   });
 });
