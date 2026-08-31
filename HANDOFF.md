@@ -1,5 +1,30 @@
 # Handoff - Central de Curadoria e Precificacao Mercado Livre (AutomaTruth)
 
+## Sessao 2026-08-31 (robo: upload com retry)
+
+    gerou em 945s; enviando (2135KB base64)...
+    ✗ upload erro: fetch failed
+
+CAUSA REAL (dita pelo dono): o Mac HIBERNOU no meio da geracao e voltou 15 min
+depois. Os 945s sao tempo de RELOGIO da soneca, nao Codex lento; e o "fetch
+failed" foi a rede caindo na suspensao.
+
+O upload era UM `fetch` sem retry, entao a imagem - que ja custou a geracao
+inteira - era descartada, o slot voltava pra fila e tudo era refeito do zero.
+`postComRetry` (`scripts/codex-image-lib.mjs`): 3 tentativas com backoff, e so
+re-tenta o que PODE melhorar - excecao do fetch (rede caiu, socket fechou) e
+respostas 429/5xx. 4xx e deterministico (payload invalido, token vencido) e
+insistir so atrasaria o proximo slot. E exatamente o caso da hibernacao: ao
+acordar, a segunda tentativa envia.
+
+NAO existe teto de tempo no `spawnSync`, de proposito. Chegou a ser escrito
+(default 8 min, abaixo do STALE_MS de 10 min do `/api/images/pending`) contra
+"Codex travado" - e foi REVERTIDO quando a causa apareceu: `spawnSync` conta
+tempo de relogio, entao o teto mataria toda geracao atravessada por uma soneca
+da maquina. Trocaria um problema que nao existia por um que existe. Se um dia o
+slot vencido virar problema de verdade, o caminho e renovar o claim durante a
+geracao (heartbeat), nao cortar por tempo.
+
 ## Sessao 2026-08-31 (hotfix: robo sozinho falhava com "2 PNGs novos")
 
 Regressao introduzida na mesma sessao, junto com a checagem de ambiguidade do

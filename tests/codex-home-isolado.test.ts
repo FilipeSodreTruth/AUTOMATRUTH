@@ -1,9 +1,9 @@
 import { chmodSync, existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 // @ts-expect-error -- .mjs sem .d.mts pareada (convencao do repo)
-import { generatedImageDirs, isolateCodexHome, listPngs, runCodexImage } from "../scripts/codex-image-lib.mjs";
+import { generatedImageDirs, isolateCodexHome, listPngs, postComRetry, runCodexImage } from "../scripts/codex-image-lib.mjs";
 
 // INCIDENTE 2026-08-31: dois robos no mesmo PC dividiam ~/.codex/generated_images
 // e runCodexImage pegava "o PNG mais recente" - a foto de uma bucha automotiva
@@ -102,5 +102,57 @@ describe("colheita do PNG gerado", () => {
     const r = runCodexImage({ images: [], prompt: "gere", codexBin: bin, codexExtra: [] });
     expect(r.ok).toBe(false);
     expect(r.error).toMatch(/2 PNGs novos/);
+  });
+});
+
+// A imagem JA custou a geracao inteira quando o upload acontece. Perde-la por
+// uma falha de rede transiente manda o slot pro fim da fila e regenera do zero -
+// caso real 2026-08-31: "✗ upload erro: fetch failed" apos 945s de geracao.
+describe("upload com retry", () => {
+  const semEspera = { dormir: async () => {} };
+
+  it("sucesso na primeira nao tenta de novo", async () => {
+    const fetchImpl = vi.fn().mockResolvedValue({ status: 200 });
+    const { res } = await postComRetry("http://x", { a: 1 }, { fetchImpl, ...semEspera });
+    expect(res.status).toBe(200);
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+  });
+
+  it("falha de rede e re-tentada ate dar certo", async () => {
+    const fetchImpl = vi.fn()
+      .mockRejectedValueOnce(new Error("fetch failed"))
+      .mockResolvedValue({ status: 200 });
+    const { res, erro } = await postComRetry("http://x", { a: 1 }, { fetchImpl, ...semEspera });
+    expect(erro).toBeUndefined();
+    expect(res.status).toBe(200);
+    expect(fetchImpl).toHaveBeenCalledTimes(2);
+  });
+
+  it("rede caida em todas as tentativas devolve erro, nao explode", async () => {
+    const fetchImpl = vi.fn().mockRejectedValue(new Error("fetch failed"));
+    const { res, erro } = await postComRetry("http://x", { a: 1 }, { fetchImpl, ...semEspera });
+    expect(res).toBeUndefined();
+    expect(erro).toBe("fetch failed");
+    expect(fetchImpl).toHaveBeenCalledTimes(3);
+  });
+
+  it("5xx e 429 sao re-tentados", async () => {
+    for (const status of [500, 502, 429]) {
+      const fetchImpl = vi.fn()
+        .mockResolvedValueOnce({ status })
+        .mockResolvedValue({ status: 200 });
+      const { res } = await postComRetry("http://x", { a: 1 }, { fetchImpl, ...semEspera });
+      expect(res.status).toBe(200);
+      expect(fetchImpl).toHaveBeenCalledTimes(2);
+    }
+  });
+
+  // 4xx e deterministico: payload invalido ou token vencido nao melhoram com
+  // insistencia, e re-tentar so atrasa o proximo slot.
+  it("4xx NAO e re-tentado", async () => {
+    const fetchImpl = vi.fn().mockResolvedValue({ status: 401 });
+    const { res } = await postComRetry("http://x", { a: 1 }, { fetchImpl, ...semEspera });
+    expect(res.status).toBe(401);
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
   });
 });

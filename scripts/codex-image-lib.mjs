@@ -36,6 +36,46 @@ export function isolateCodexHome(seed) {
   return isolado;
 }
 
+// POST com retry. A imagem JA foi gerada quando o upload acontece (90s de Codex,
+// as vezes muito mais), entao perde-la por uma falha de rede transiente e caro:
+// o slot volta pra fila e regenera tudo do zero. Caso real 2026-08-31:
+// "✗ upload erro: fetch failed" depois de 945s de geracao.
+//
+// So re-tenta o que PODE melhorar: excecao do fetch (rede caiu, socket fechou,
+// DNS) e respostas 429/5xx. 4xx e deterministico - payload invalido ou token
+// vencido nao melhoram com insistencia, e re-tentar so atrasa o proximo slot.
+export async function postComRetry(url, body, {
+  tentativas = 3,
+  esperaMs = 2000,
+  fetchImpl = fetch,
+  dormir = (ms) => new Promise((r) => setTimeout(r, ms)),
+  aoTentarDeNovo = () => {},
+} = {}) {
+  let ultimoErro = null;
+  for (let n = 1; n <= tentativas; n++) {
+    if (n > 1) {
+      aoTentarDeNovo(n, ultimoErro);
+      await dormir(esperaMs * (n - 1)); // 0, 2s, 4s
+    }
+    try {
+      const res = await fetchImpl(url, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body),
+      });
+      if (res.status === 429 || res.status >= 500) {
+        ultimoErro = `HTTP ${res.status}`;
+        if (n < tentativas) continue;
+      }
+      return { res };
+    } catch (e) {
+      ultimoErro = e?.message || String(e);
+      if (n >= tentativas) return { erro: ultimoErro };
+    }
+  }
+  return { erro: ultimoErro };
+}
+
 // Diretorios onde o Codex costuma salvar imagens geradas.
 export function generatedImageDirs() {
   const home = process.env.CODEX_HOME || join(homedir(), ".codex");
@@ -198,6 +238,12 @@ export function runCodexImage({
   // com personagem/marca licenciada - Harry Potter, Disney, etc. - sao bloqueados).
   // Ainda imprimimos o output, so que ao final (spawnSync ja bloqueia ate terminar).
   // stderr tambem em PIPE: o erro de SESSAO REVOGADA (token_revoked etc.) sai nele.
+  // SEM teto de tempo aqui de proposito. Uma geracao de 945s (2026-08-31) parecia
+  // Codex travado e quase virou um timeout no spawnSync - mas a causa era o Mac
+  // HIBERNANDO no meio da geracao. spawnSync conta tempo de RELOGIO, entao um
+  // teto mataria toda geracao atravessada por uma soneca da maquina, trocando um
+  // problema que nao existia por um que existe. Quem cobre a rede caindo na
+  // suspensao e o retry do upload (postComRetry).
   const res = spawnSync(codexBin, ["exec", ...codexExtra, "--image", ...absImages], {
     input: prompt,
     stdio: ["pipe", "pipe", "pipe"],
