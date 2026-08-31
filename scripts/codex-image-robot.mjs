@@ -169,15 +169,20 @@ async function fetchStyleBrief(productId, slot) {
 }
 
 // Avisa o app que a IA foi BLOQUEADA pra este produto (politica de conteudo).
-// O app pausa a geracao e mostra "use suas proprias fotos".
+// O app decide o que fazer: no PRIMEIRO bloqueio liga o modo "sem estampa" e
+// devolve retry=true (o produto volta no proximo poll, pra gerar a peca com a
+// area da estampa lisa); se ja estava sem estampa, pausa e mostra "use suas
+// proprias fotos". Devolve true quando vale tentar de novo.
 async function reportBlocked(productId, reason) {
   try {
-    await fetch(`${baseUrl}/api/images/report-block?${q}`, {
+    const r = await fetch(`${baseUrl}/api/images/report-block?${q}`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ productId, reason }),
     });
-  } catch { /* ignora */ }
+    const j = await r.json().catch(() => ({}));
+    return Boolean(j?.retry);
+  } catch { return false; }
 }
 
 // Gera os slots faltantes de um produto e devolve cada um pro app.
@@ -307,7 +312,7 @@ async function processProduct(product, imageSet) {
       }
       prompt = buildReferenceStylePrompt({ styleBrief, title: product.title, desc: product.desc, imageCount: refsDoSlot.paths.length, artDirection, correction });
     } else {
-      prompt = buildPrompt(img, { title: product.title, desc: product.desc, imageCount: refsDoSlot.paths.length, artDirection, correction, imageSet });
+      prompt = buildPrompt(img, { title: product.title, desc: product.desc, imageCount: refsDoSlot.paths.length, artDirection, correction, imageSet, plainPrint: Boolean(product.plainPrint) });
     }
     const genStart = Date.now();
     const gen = runCodexImage({ images: refsDoSlot.paths, prompt });
@@ -328,9 +333,17 @@ async function processProduct(product, imageSet) {
       // INTEIRO na hora e avisa o app pra marcar "use suas proprias fotos".
       if (gen.blocked) {
         console.error(`    ⛔ ${img.label} bloqueado pela politica de conteudo da OpenAI (apos ${genSec}s).`);
-        console.error(`    -> Produto LICENCIADO/marca registrada (ex.: Harry Potter, Disney). A IA nao gera. Use "Ja tenho minhas fotos" para "${product.title}".`);
-        for (const i of catalogo) failCounts.set(`${product.id}:${i.key}`, MAX_SLOT_FAILS); // nao tentar mais nada deste produto
-        await reportBlocked(product.id, gen.error);
+        const semEstampa = await reportBlocked(product.id, gen.error);
+        if (semEstampa) {
+          // O app ligou o modo "sem estampa" (estampa de marca licenciada). NAO
+          // marcar failCounts aqui: o produto precisa voltar no proximo poll pra
+          // gerar de novo, agora com a area da estampa lisa. Marcar travaria ele
+          // ate reiniciar o robo, porque failCounts vive na memoria do processo.
+          console.error(`    -> Estampa de marca licenciada. Modo SEM ESTAMPA ligado: a peca vai sair lisa no proximo ciclo, pra voce compor a arte real por cima.`);
+        } else {
+          console.error(`    -> Bloqueado mesmo SEM ESTAMPA. A IA nao gera. Use "Ja tenho minhas fotos" para "${product.title}".`);
+          for (const i of catalogo) failCounts.set(`${product.id}:${i.key}`, MAX_SLOT_FAILS); // nao tentar mais nada deste produto
+        }
         break; // proximo produto
       }
       console.error(`    ✗ geracao falhou apos ${genSec}s: ${gen.error}`);

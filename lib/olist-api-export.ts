@@ -2,6 +2,7 @@ import { normalizeDescriptionHtml } from "@/lib/ai-copy";
 import { fromJsonString } from "@/lib/json";
 import {
   ExportProduct,
+  comAvisoIlustrativo,
   firstFilled,
   productFacts,
   resolveImageLinks,
@@ -106,7 +107,10 @@ export function buildOlistProductPayload(
   const baseTitle = (ai?.titleSeo || parent.originalName || "Produto").trim();
   const title = (needsReview ? `REVISAR - ${baseTitle}` : baseTitle).slice(0, 120);
   const REVIEW_HTML = "<p>REVISAR: produto enviado sem titulo e descricao definidos. Preencher antes de publicar.</p>";
-  const html = ai?.descriptionHtml ? normalizeDescriptionHtml(ai.descriptionHtml) : needsReview ? REVIEW_HTML : "";
+  const html = comAvisoIlustrativo(
+    ai?.descriptionHtml ? normalizeDescriptionHtml(ai.descriptionHtml) : needsReview ? REVIEW_HTML : "",
+    parent.plainPrintMode
+  );
   const marcaNome = String(firstFilled(parent.brand, sheet["Marca do produto"], sheet.Marca) ?? "").trim() || null;
   // Fotos proprias ("Ja tenho minhas fotos") tem prioridade; senao, as aprovadas da IA.
   const links = resolveImageLinks(parent);

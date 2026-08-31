@@ -349,6 +349,13 @@ model ProductReview {
   // as 4 imagens compartilharem a MESMA identidade (e regerar 1 slot sem destoar).
   imageArtDirection  String?
   imageArtDirectionAt DateTime?
+  // Modo "sem estampa": a peca tem estampa de MARCA LICENCIADA (Minnie, Snoopy,
+  // Simpsons...) e a OpenAI recusa gerar por politica de conteudo. Com o modo
+  // ligado a IA desenha a MESMA peca com a area da estampa LISA - o operador
+  // compoe a arte real por cima (Canva) ou vende com aviso de foto ilustrativa.
+  // Ligado sozinho pelo worker/robo no primeiro bloqueio de politica, e a mao
+  // pelo operador quando ele ja sabe que o produto e licenciado.
+  plainPrintMode     Boolean  @default(false)
   // Tabela de medidas digitada pelo operador (JSON: colunas + linhas por tamanho).
   // Vira a arte "tabela-medidas", desenhada por codigo - nunca por IA, nunca lida
   // de imagem. Vazio = a arte nao existe para este produto.

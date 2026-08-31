@@ -135,6 +135,7 @@ async function runCycle(): Promise<number> {
           referencePhotoUrls: true,
           manualPhotoUrl: true,
           imageArtDirection: true,
+          plainPrintMode: true,
           projectId: true,
           createdAt: true,
           decisions: { orderBy: { createdAt: "desc" as const }, take: 1, select: { candidateId: true } },
@@ -264,6 +265,7 @@ async function runCycle(): Promise<number> {
         target: "openai",
         sceneOnly: slotSceneOnly,
         imageSet: conjuntoDoProduto,
+        plainPrint: product.plainPrintMode,
       });
       try {
         const t0 = Date.now();
@@ -393,8 +395,22 @@ async function runCycle(): Promise<number> {
           const isSafety =
             (status === 400 && /safety|moderation|content[\s_-]?policy|pol[íi]tica/i.test(message)) ||
             err?.code === "moderation_blocked";
+          // Recusa por politica quase sempre e estampa de marca licenciada
+          // (Minnie, Snoopy, Simpsons). Antes o produto ficava pausado SEM
+          // nenhuma foto. Agora a primeira recusa liga o modo "sem estampa" e
+          // deixa o produto na fila: o proximo ciclo gera a mesma peca com a
+          // area da estampa lisa, pro operador compor a arte real por cima.
+          // Se recusar DE NOVO ja sem estampa, ai sim pausa - o problema e outro.
+          if (isSafety && !product.plainPrintMode) {
+            console.error(`    ⚠ ${slot}: recusado pela politica da OpenAI - ligando o modo SEM ESTAMPA e re-tentando no proximo ciclo.`);
+            await prisma.productReview.update({
+              where: { id: product.id },
+              data: { plainPrintMode: true, imageGenError: null },
+            });
+            break; // proximo produto; este volta na fila ja sem estampa
+          }
           if (isSafety) {
-            console.error(`    ⛔ ${slot}: recusado pela politica da OpenAI - pausando o produto.`);
+            console.error(`    ⛔ ${slot}: recusado pela politica da OpenAI mesmo SEM ESTAMPA - pausando o produto.`);
           } else {
             console.error(`    ⛔ ${slot}: erro permanente (4xx), pausando o produto (${status}).`);
           }

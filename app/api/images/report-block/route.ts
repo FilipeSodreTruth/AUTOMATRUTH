@@ -19,16 +19,34 @@ export async function POST(request: NextRequest) {
   const reason = String(body?.reason || "Recusado pela politica de conteudo da OpenAI (produto licenciado).").slice(0, 300);
   if (!productId) return NextResponse.json({ ok: false, error: "Informe productId." }, { status: 400 });
 
-  const product = await prisma.productReview.findUnique({ where: { id: productId }, select: { projectId: true } });
+  const product = await prisma.productReview.findUnique({
+    where: { id: productId },
+    select: { projectId: true, plainPrintMode: true }
+  });
   if (!product || product.projectId !== payload.projectId) {
     return NextResponse.json({ ok: false, error: "Produto nao encontrado neste projeto." }, { status: 404 });
   }
 
+  // Limpa qualquer slot preso em "generating" deste produto (vale nos dois ramos).
+  await prisma.productImage.deleteMany({ where: { productReviewId: productId, status: "generating" } });
+
+  // PRIMEIRO bloqueio: quase sempre e estampa de marca licenciada (Minnie,
+  // Snoopy, Simpsons). Em vez de pausar sem nenhuma foto, liga o modo "sem
+  // estampa" e mantem o produto na fila - o robo pega de novo no proximo poll e
+  // gera a mesma peca com a area da estampa lisa. Espelha o worker pago
+  // (scripts/text-image-worker.ts, ramo isSafety).
+  if (!product.plainPrintMode) {
+    await prisma.productReview.update({
+      where: { id: productId },
+      data: { plainPrintMode: true, imageGenError: null }
+    });
+    return NextResponse.json({ ok: true, plainPrintMode: true, retry: true });
+  }
+
+  // Ja estava sem estampa e bloqueou de novo: o problema e outro, pausa e avisa.
   await prisma.productReview.update({
     where: { id: productId },
     data: { imageGenError: reason, imageGenApproved: false }
   });
-  // Limpa qualquer slot preso em "generating" deste produto.
-  await prisma.productImage.deleteMany({ where: { productReviewId: productId, status: "generating" } });
-  return NextResponse.json({ ok: true });
+  return NextResponse.json({ ok: true, plainPrintMode: true, retry: false });
 }

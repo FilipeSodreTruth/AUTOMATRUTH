@@ -498,6 +498,7 @@ export default async function ProductReviewPage({ params }: { params: Promise<{ 
                   aiReferenceSource={product.aiReferenceSource}
                   aiReferenceInitial={aiReferenceImages}
                   imageGenError={product.imageGenError}
+                  plainPrintMode={product.plainPrintMode}
                   readyForImages={(Boolean(linkedCandidate) || Boolean(product.manualPhotoUrl) || aiReferenceImages.length > 0) && hasDescription}
                 />
                 {imageSet === "roupa" && (

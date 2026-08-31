@@ -1,6 +1,7 @@
 import { AiGeneration, MercadoLivreCandidate, ProductImage, ProductReview, ReviewDecision } from "@prisma/client";
 import { normalizeDescriptionHtml } from "@/lib/ai-copy";
 import { approvedImageLinks } from "@/lib/bling-api-export";
+import { comAvisoIlustrativo } from "@/lib/erp-export-shared";
 import { fromJsonString } from "@/lib/json";
 
 export const BLING_COLUMNS = [
@@ -133,7 +134,10 @@ export function buildBlingRow(
   const needsReview = !ai?.titleSeo && !isVariation && product.status === "ignored_ml";
   const title = needsReview ? `REVISAR - ${product.originalName || "Produto"}` : ai?.titleSeo || product.originalName;
   const REVIEW_TEXT = "REVISAR: produto enviado sem titulo e descricao definidos. Preencher antes de publicar.";
-  const description = ai?.descriptionHtml ? normalizeDescriptionHtml(ai.descriptionHtml) : needsReview ? REVIEW_TEXT : "";
+  const description = comAvisoIlustrativo(
+    ai?.descriptionHtml ? normalizeDescriptionHtml(ai.descriptionHtml) : needsReview ? REVIEW_TEXT : "",
+    product.plainPrintMode
+  );
   // Descricao efetiva da VARIACAO no export: clonando o pai -> vazio (o Bling herda);
   // pai com "herdar descricao" ligado -> a descricao do pai; senao -> a propria.
   const variationDescription = parentClone ? "" : parentInfo.share ? parentInfo.description : description;

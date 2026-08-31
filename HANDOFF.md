@@ -1,5 +1,60 @@
 # Handoff - Central de Curadoria e Precificacao Mercado Livre (AutomaTruth)
 
+## Sessao 2026-08-31 (conjunto roupa: foto principal com modelo + modo sem estampa)
+
+### Foto principal de roupa saia com a modelo decapitada
+
+O conjunto roupa ligava `comModelo` so nos slots 2/3/4 - o `1-fundo-branco` era
+a arte do padrao e herdava duas regras que brigam com vestuario: "Sem rosto
+humano visivel ... cortada num limite natural (peito/ombro)" e `POSE_APOIADA`
+(produto largado na superficie, respeitando a gravidade). Resultado real no SKU
+7861ST: a peca saiu vestida numa crianca cortada no queixo.
+
+Agora `comModelo = roupa` (as 4 artes) e o `IMAGE_SET_ROUPA` tem objetivo proprio
+pro slot 1: modelo de corpo inteiro, de frente, 70-85% da altura, cabeca/rosto/
+maos/pes dentro do quadro, e proibicao explicita de cabide, manequim e flat lay
+(regra do dono: roupa precisa de modelo, nunca a peca sozinha).
+
+### Rodape do infografico completava com rotulo inventado
+
+O brief injeta "Faixa inferior de beneficios (use SO estes 3...)" e o objetivo da
+arte roupa mandava "Rodape: faixa branca arredondada com 4 icones". A imagem
+obedecia o 4 e completava a faixa sozinha - no 7861ST entrou "TAMANHOS 4 A 10"
+como quarto icone. O objetivo agora pede UM icone por rotulo da copy, com
+proibicao de completar.
+
+### Modo "sem estampa" para produto de marca licenciada
+
+`ProductReview.plainPrintMode` (migration `20260831140000_product_plain_print_mode`,
+aditiva, ja aplicada em producao em 2026-08-31). Peca com personagem licenciado
+(Minnie, Snoopy, Simpsons) fazia a OpenAI recusar a geracao inteira por politica
+de conteudo e o produto ficava sem foto nenhuma. Com o modo ligado a IA gera a
+MESMA peca com a area da estampa LISA - o operador compoe a arte real por cima
+no Canva, ou publica com aviso de foto ilustrativa.
+
+- `PLAIN_PRINT` (`scripts/image-prompt.mjs`) entra DEPOIS do `FIDELITY`, que manda
+  o oposto (reproduzir logo/estampa exatamente). Regra generica longe perde pra
+  especifica perto - a ordem esta travada por teste, inverter desliga o modo na
+  surdina. O bloco proibe substituir por outra arte (nada de coracao/estrela
+  inventados) e preserva poa/listra/textura, que sao da malha e nao da arte.
+- Liga SOZINHO no primeiro bloqueio: worker pago (`text-image-worker.ts`, ramo
+  `isSafety`) e robo local (via `/api/images/report-block`) ligam o modo e
+  devolvem o produto pra fila em vez de pausar. Segunda recusa ja sem estampa ->
+  pausa, porque ai o problema e outro. No robo o caminho de retry NAO marca
+  `failCounts`: aquele Map vive na memoria do processo e travaria o produto ate
+  reiniciar o `--watch`.
+- Botao na aba Imagens (`ProductImagesSection`) + `POST /api/products/[id]/plain-print`
+  pra ligar antes, num produto que o operador ja sabe que e licenciado.
+- `comAvisoIlustrativo` (`lib/erp-export-shared.ts`) poe uma linha de aviso no fim
+  da descricao exportada, nos tres caminhos (Bling API, Olist API, CSV Bling).
+  Idempotente: re-exportar nao empilha o aviso.
+
+Fora do escopo: os slots 5/6 (imagem por referencia de estilo) passam por
+`buildReferenceStylePrompt` e NAO recebem o modo - produto licenciado que use
+esses slots ainda pode bloquear.
+
+Verificacao: 221 arquivos de teste / 2432 testes passando, `npx tsc --noEmit` limpo.
+
 ## Sessao 2026-08-31 (editor de texto da lista + lightbox com navegacao)
 
 ### Editor de texto do botao "Texto" (lista de produtos)
