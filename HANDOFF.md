@@ -1,45 +1,193 @@
 # Handoff - Central de Curadoria e Precificacao Mercado Livre (AutomaTruth)
 
-## Sessao 2026-08-25 (veredito compartilhado, streaming e frete obrigatorio)
+## Sessao 2026-08-31 (editor de texto da lista + lightbox com navegacao)
 
-Continuacao da varredura de mercado. O que quebrou e o que mudou:
+### Editor de texto do botao "Texto" (lista de produtos)
 
-- **O veredito era da aba, nao da rodada.** Ficava em `sessionStorage` com chave
-  so por `studyId`: a tela auto-calculava no instante da importacao (0 coletados,
-  categoria ainda nao resolvida) e servia aquele "sem veredito" pra sempre - o
-  operador voltava depois de 40 min de coleta e via "Categoria nao definida" em
-  162 produtos, com os 8.953 anuncios ja gravados no banco. Agora o resultado vai
-  pra `SourcingBatch.competitivenessJson` (migration
-  `20260825140000_scan_competitiveness_snapshot`): quem abre a tela ve o que a
-  equipe calculou, com autor e horario, sem refazer 162 cotacoes oficiais.
-- **Resposta virou NDJSON.** Uma linha por produto, transmitida assim que a
-  cotacao fica pronta; `resumo` e `categoriasSemDimensao` na ultima linha, e a
-  gravacao so acontece se a rodada fechar inteira. A tabela pinta linha a linha
-  com numerador e contador em vez de ficar em branco por mais de 10 minutos.
-  Auto-calculo removido: com resultado compartilhado, uma visita disparando 162
-  cotacoes sozinha e armadilha.
-- **Acesso: a rodada e do PROJETO.** Saiu o filtro `userId` da pagina, da rota de
-  competitividade e da simulacao - outro admin do mesmo projeto via "estudo nao
-  encontrado". A pagina passou de admin-only para "qualquer interno com acesso ao
-  projeto" (cliente segue fora: a tela mostra custo e margem). Importar CSV e
-  apagar rodada continuam admin.
-- **Frete gratis obrigatorio deixou de virar "cotacao indisponivel".** Acima do
-  piso do ML o frete gratis nao e escolha; `evaluateCompetitiveness` refaz a
-  cotacao com frete gratis quando o motor devolve `mandatoryFreeShipping`, e a
-  linha diz que foi cotada assim. Com isso sairam os seletores "Tipo de anuncio"
-  e "Frete" da barra: a tabela tem uma base so (Classico, comprador paga) e os
-  quatro cenarios continuam na simulacao por produto.
-- **O motivo do bloqueio chegava na tela vazio.** `missingContext` do motor de
-  preco era descartado; agora vai em `detalheBloqueio` e aparece sob o chip.
-- **Painel "Novo estudo" (amostra de 30) saiu da tela** por decisao do dono. O
-  modulo e os 3 estudos existentes continuam no banco e nas rotas.
+`components/products/TextEditModal.tsx` estava com a versao antiga do editor: o
+modal usava altura livre (descricao com `min-h-[360px]`) e estourava a tela de
+notebook, e ainda mostrava "Atualizar e salvar". Agora espelha o modal de
+`components/ProductAiPanel.tsx` (pagina do produto): coluna flex de `h-[90vh]`
+com a descricao em `flex-1`, contador de caracteres do titulo (50-60 = ideal),
+chips de escopo do ajuste (`scope` ja era lido pela rota `generate-ai`) e os
+botoes Aplicar ajuste / Aprovar texto (verde, salva e aprova) / Fechar
+(vermelho). `saveManualAi` saiu junto com o botao.
 
-Medido na rodada de 25/08 (162 produtos, margem 20%, imposto 6%, Classico):
-88 competitivo, 51 nao competitivo, 15 muito competitivo, 6 sem dados, 2 que
-davam "cotacao indisponivel" e passaram a fechar com frete gratis. Os 6 "sem
-dados" nao tem conserto tecnico: o filtro de comparabilidade corta kit e plus
-size, e nesses termos o mercado do ML e vendido em kit (o pior caso tinha 60
-anuncios e sobrou 1 comparavel).
+O "Abrir GPT e baixar fotos" ficou: so existe nesse modal, nao faz parte do
+conjunto de botoes que mudou.
+
+### Lightbox: fotos de referencia e navegacao entre fotos
+
+`components/ImageLightbox.tsx` so ampliava quando o clique caia na propria
+`<img>`. As fotos de referencia/proprias (`OwnImagesPanel`) tem
+`pointer-events-none` na imagem para o arrastar-para-ordenar funcionar, entao o
+clique nunca chegava nela. Agora o handler tambem resolve o clique pela
+**celula** da galeria.
+
+Galeria: container marcado com `data-lightbox-group` vira um conjunto - setas
+na tela, setas <- -> do teclado e contador `1/3`. Marcados hoje: a grade do
+`OwnImagesPanel` e as tres grades de slots do `ProductImagesPanel`. Sem grupo,
+o lightbox segue mostrando uma foto so, como antes.
+
+### Verificacao
+
+`npx tsc --noEmit` limpo. `npm test`: 212 arquivos, 2.275 testes, **3 falhas
+pre-existentes** que nao vem destas mudancas (ver PR): `appshell-role`
+(operador enxerga "Oportunidades" na nav), `opportunity-ui` (pagina nao tem
+mais `userId: user.id`) e `generate-ml-prices-route-engine-integration`
+(`pricingProductResult.create` nao e chamado com o mock atual).
+
+
+## Sessao 2026-08-24 (relationType confiavel na importacao)
+
+Spec: `docs/superpowers/specs/2026-08-24-relationtype-confiavel-na-importacao-design.md`.
+
+### Sintoma
+
+Botao "Atribuir codigo" sumido no projeto MOC DISTRIBUIDORA. Nao era bug de
+tela: 105 dos 106 "pais" do projeto nao tinham variacao nenhuma, e a regra
+exclui pai de proposito (pai de verdade nao e vendido direto, quem carrega GTIN
+e a variacao).
+
+### Correcao pontual (dados)
+
+`scripts/fix-pais-sem-variacao.ts` (novo, simulacao por padrao, so grava com
+`--aplicar`, salva lista de rollback antes de escrever). Rebaixou para "simple"
+os pais sem nenhuma variacao: MOC 105, Kosmetique 93, Mercado do colono 38,
+Armarinho Paula2 12, projeto teste foto 1 = **249 produtos**.
+
+**Nunca toca em produto com `blingProductId`**: o import do Bling so marca
+"parent" quando o Bling devolveu variacoes, entao pai sem filha vindo dali e
+pai de verdade no ERP do cliente (importacao bateu no limite ou variacao sem
+SKU). 57 do Kosmetique ficaram de fora por isso - investigacao pendente.
+
+### Causa raiz (4 frentes)
+
+`relationType` tinha 24 valores distintos no banco, 21 invalidos, 1.764
+produtos: "desconhecido" 1.521, "Variacao" com acento quebrado 190, e categoria
+("MOTOR", "FREIO", "RODA") 53.
+
+1. `curation-engine` lia `row.RelationType ?? row.TipoProduto ?? ...` -
+   TipoProduto fora do template e CATEGORIA. Fallback removido.
+2. Valor desconhecido era gravado como veio (`|| "desconhecido"`).
+3. `lib/ml-import.ts` copiava a celula crua, sem normalizar - porta de entrada
+   do acento quebrado.
+4. "parent" aceito sem conferir se existe filha.
+
+`lib/relation-type.ts` (novo) e fonte unica, substituindo DUAS copias
+divergentes de `normalizeRelationType` (curation-engine e SpreadsheetImportForm).
+Devolve null para invalido, **inclusive celula vazia** - sem default silencioso.
+
+`app/api/curation/products/bulk/route.ts` recusa a planilha INTEIRA (400, em
+pt-BR, citando os numeros de linha) quando ha tipo invalido/em branco ou
+"Produto Principal" sem nenhuma variacao no arquivo. E o unico ponto que ve
+todas as linhas de uma vez.
+
+**Armadilha registrada**: valor invalido NAO pode virar NULL. No Postgres,
+`relationType: { not: "variation" }` exclui NULL, e e assim que o
+`getProductQueue` filtra - o produto sumiria da lista. Nos caminhos sem
+validacao (n8n) o invalido cai em "simple".
+
+### Bug encontrado no caminho: CSV latin-1 lido como UTF-8
+
+`SpreadsheetGrid.tsx` usava `file.text()`, que decodifica SEMPRE como UTF-8.
+CSV do Excel no Brasil vem em Windows-1252 -> todo acento da planilha vira lixo
+(nome, marca, descricao, nao so a coluna de tipo). Os 190 "Varia??o" do banco
+sao bug NOSSO, nao erro do cliente. Corrigido junto porque era pre-requisito:
+com a validacao estrita ligada e a leitura errada, planilha correta passaria a
+ser recusada por culpa do app. Agora tenta UTF-8 estrito e so cai pro 1252
+quando os bytes nao sao UTF-8 validos.
+
+**Decisao do dono**: nao migrar projeto antigo. A entrega fecha a porta pra
+frente; os 1.764 produtos com valor invalido ficam como estao.
+
+### Verificacao
+
+`tests/relation-type.test.ts` (9 testes, valores reais do banco). Suite completa:
+2.185 testes em 209 arquivos. `tsc --noEmit` limpo. Rota exercitada ponta a ponta
+com 4 planilhas invalidas, todas recusadas com a linha citada - so o caminho de
+recusa foi contra o banco real, que nao escreve nada.
+
+
+## Sessao 2026-08-23 (performance de navegacao + fotos do anuncio no cadastro)
+
+### Performance: /products e /products/[id] de ~9s para ~2s
+
+Spec: `docs/superpowers/specs/2026-08-23-performance-navegacao-produtos-design.md`
+(numeros completos, medicoes antes/depois e o que ficou fora).
+
+Causa raiz: `productInclude` (`lib/product-queue.ts`) usava `include`, trazendo a
+linha INTEIRA do candidato e do produto. Medido no projeto Comel (998 produtos):
+`rawData` 57,9% + `attributes` 28,5% + `pictures` 6,9% do payload do candidato, e
+`rawSpreadsheetData` 68,6% dos escalares do produto - nada disso lido por tela de
+lista. `getProductQueue`: **21s / 11,38MB -> 1,6s / 1,47MB**.
+
+Pior ofensor isolado: `app/products/[id]/page.tsx` chamava `getProductQueue` do
+projeto inteiro pra ler `{ id, status }` de cada linha (prev/next). Virou
+`getQueueOrder` - **21s / 11,38MB -> 220ms / 59KB**. A regra de ordem
+(pais + variacoes de pai que nao clona) ficou em helpers compartilhados
+(`nonCloningParentSkus`/`interleaveVariations`) pra lista e prev/next nunca
+divergirem.
+
+Tres telas ganharam `Promise.all` em consultas independentes que rodavam em
+serie: `/products`, `/settings`, `/precificacao`.
+
+Cronometragem ponta a ponta (dev server, admin, projeto Comel, media de 3
+rodadas com rota ja compilada): `/products` 8.211ms -> ~2.300ms;
+`/products/[id]` 9.207ms -> ~2.000ms; `/precificacao` 2.469ms -> ~1.520ms;
+`/settings` 1.771ms -> 1.140ms. As outras 16 telas ja respondiam <1,5s.
+
+**Armadilha que o `tsc` pegou**: `TextEditModal` le `pictures`/`imageUrl` do
+candidato (botao "criar foto no GPT"). Estreitar o `select` sem esses campos
+compila em runtime e quebra so na hora do clique - o typecheck e a rede de
+seguranca desse tipo de mudanca, rodar `npx tsc --noEmit` nao e opcional aqui.
+
+`resolveCandidateMainLink` (`lib/ml-links.ts`) passou a aceitar candidato sem
+`rawData`. Conferido antes: dos 49.367 candidatos do banco, **zero** dependem do
+`rawData` pro link.
+
+### Feedback de navegacao: `useLinkStatus`, nao `loading.tsx`
+
+O app tem 27 paginas e zero `loading.tsx`, entao o Next segurava a navegacao no
+servidor sem nada na tela. O plano original (`app/loading.tsx`) foi **descartado
+na implementacao**: o `AppShell` e renderizado DENTRO de cada pagina, nao num
+`layout.tsx`, entao o loading da raiz apagaria a sidebar a cada navegacao. Em vez
+disso, `<NavPending />` em `components/AppShell.tsx` usa `useLinkStatus` dentro
+de cada `<Link>` do menu (sidebar + topbar mobile).
+
+### Fotos do anuncio direto pro cadastro
+
+Botao "Usar no cadastro" em cada foto do candidato
+(`components/MercadoLivreCandidateCard.tsx`): baixa pela rota que ja existia
+(`/api/candidates/[id]/images/[index]`, evita CORS do CDN do ML) e reposta como
+multipart em `/api/products/[id]/extra-images`. A foto vira `ProductImage` slot
+`extra-N` aprovado - mesmo caminho de "Minhas fotos extras", entao entra no
+export junto das 4 da IA. Nenhuma rota nova.
+
+### Lightbox global
+
+`components/ImageLightbox.tsx`, montado uma vez no `AppShell`: clicar em foto (ou
+em link de imagem) amplia na propria pagina, com X e Esc. Guardas: imagem dentro
+de `button`/`label`/`[role=button]` nao amplia, link com `download` e
+Ctrl/Cmd+clique seguem como estavam. O botao "Ver" das fotos do candidato saiu.
+
+### Modal de texto do produto (`ProductAiPanel`)
+
+Bug: `generate()` e `applyAdjustment()` trocavam o texto sem atualizar o
+`baseline`, mesmo com o servidor ja tendo salvo. Fechar sem editar acusava
+alteracao nao salva, e "Descartar" voltava pro texto ANTERIOR (vazio) - o
+usuario perdia a descricao inteira. Baseline passou a acompanhar as duas
+funcoes; a instrucao de ajuste digitada nao conta mais como alteracao de texto.
+Botoes: "Atualizar e salvar" removido (Aprovar ja salva), "Aplicar ajuste" sem
+cor, "Aprovar texto" verde, "Fechar" vermelho - **na posicao original**, dentro
+da coluna do meio (mover pro rodape foi tentado e o dono mandou desfazer).
+
+### Verificacao
+
+`npm test`: 2.176 testes em 208 arquivos, todos passando. `npx tsc --noEmit`
+limpo. Smoke das telas tocadas conferindo nome de produto real no HTML
+renderizado (nao so status 200).
+
 
 ## Sessao 2026-08-21 (varredura de mercado + veredito de competitividade)
 

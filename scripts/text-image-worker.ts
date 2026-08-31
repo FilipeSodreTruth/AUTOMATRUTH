@@ -23,13 +23,14 @@ import { uploadImage } from "../lib/supabase-storage";
 import { resolveAiReferenceUrls, orderReferencesForSlot } from "../lib/candidate-media";
 import { pendingWorkerSlots, pendingReferenceSlots } from "../lib/text-image-eligibility";
 import { modelForSlot, slotRole } from "../lib/image-roles";
-import { estimateImageUsd, usdToBrl } from "../lib/image-cost";
+import { estimateImageUsd, imageUsdFromTokens, usdToBrl } from "../lib/image-cost";
 import { generateOpenAiImage, ReferenceDownloadError } from "../lib/openai-image";
 import { generateArtDirection } from "../lib/image-art-direction";
 import { extractReferenceStyle } from "../lib/image-reference-style";
 import { fromJsonString } from "../lib/json";
 import { claimSlotDirect, releaseSlotDirect } from "../lib/image-claim";
 import { renderInfoCard, finalizeAiCard } from "../lib/card-compositor";
+import { pinCardAccent } from "../lib/card-accent-fixo";
 import { imageBudget } from "../lib/image-budget";
 import { interleaveByOwner, runPool, withRateLimitRetry, isPermanentError, isQuotaExhaustedError, createRateLimiter, planTeamLanes, splitByClientAccountState } from "../lib/worker-scheduling";
 import { getAccountUsage } from "../lib/client-account-db";
@@ -238,6 +239,9 @@ async function runCycle(): Promise<number> {
       // (sceneOnly) so faz sentido para os cards de texto.
       const isTextSlot = slotRole(slot) === "text";
       const slotSceneOnly = sceneOnly && isTextSlot;
+      // Projeto com cor de destaque travada muda a paleta so dos cards 2/3
+      // (ver lib/card-accent-fixo) - foto 1/4 segue a paleta decidida pela IA.
+      const slotArtDirection = isTextSlot ? pinCardAccent(artDirection, product.projectId) : artDirection;
 
       if (dry) {
         console.log(`  - ${slot}: (dry) geraria com ${slotModel}/${slotQuality} (modo ${isTextSlot ? textCardMode : "foto"}), 1 ref`);
@@ -257,7 +261,7 @@ async function runCycle(): Promise<number> {
         title,
         desc,
         imageCount: 1,
-        artDirection,
+        artDirection: slotArtDirection,
         correction,
         target: "openai",
         sceneOnly: slotSceneOnly,
@@ -279,7 +283,7 @@ async function runCycle(): Promise<number> {
         }));
         // Conta o custo IMEDIATAMENTE apos a chamada paga, antes de qualquer
         // null-guard, para nao perder a contabilidade se o card for pulado.
-        const imgUsd = estimateImageUsd(slotModel, slotQuality, true);
+        const imgUsd = imageUsdFromTokens(slotModel, result.usage) ?? estimateImageUsd(slotModel, slotQuality, true);
         usd += imgUsd;
         // Ledger de cobranca: 1 linha por chamada paga (inclui regeneracoes).
         // recordPaidImage nunca lanca — falha de log nao pode causar retry pago.
@@ -302,7 +306,7 @@ async function runCycle(): Promise<number> {
         // Modo "composite": a IA gerou so a cena -> o codigo desenha o texto.
         // Slots fotograficos (1/4) nunca compoem texto: sempre finalizeAiCard.
         const card = slotSceneOnly
-          ? await renderInfoCard({ scene: result.pngBytes, artDirection: artDirection as import("@/lib/image-art-direction").ArtDirection, slot: slot as "2-especificacoes" | "3-avaliacoes", maxBytes })
+          ? await renderInfoCard({ scene: result.pngBytes, artDirection: slotArtDirection as import("@/lib/image-art-direction").ArtDirection, slot: slot as "2-especificacoes" | "3-avaliacoes", maxBytes })
           : await finalizeAiCard(result.pngBytes, maxBytes);
         if (!card) {
           // Ex.: card 3 sem avaliacoes (so no modo composite) -> nao fabrica; libera e segue.
@@ -476,7 +480,7 @@ async function runCycle(): Promise<number> {
             moderation,
             referenceUrl: referenceUrls,
           }));
-          const imgUsd = estimateImageUsd(slotModel, slotQuality, true);
+          const imgUsd = imageUsdFromTokens(slotModel, result.usage) ?? estimateImageUsd(slotModel, slotQuality, true);
           usd += imgUsd;
           await recordPaidImage({
             productReviewId: product.id,

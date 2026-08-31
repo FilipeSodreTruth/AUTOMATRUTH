@@ -408,7 +408,7 @@ export function ProductImagesPanel({
         <p className="mb-3 text-sm" style={{ color: message.type === "error" ? "var(--danger)" : "var(--ok)" }}>{message.text}</p>
       )}
 
-      <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
+      <div data-lightbox-group className="grid grid-cols-2 gap-4 sm:grid-cols-4">
         {SLOTS.map((slotDef) => {
           const image = bySlot.get(slotDef.key);
           const badge = image ? STATUS_BADGE[image.status] ?? STATUS_BADGE.pending_review : null;
@@ -596,7 +596,7 @@ export function ProductImagesPanel({
         ) : !selectedCategory.referencePhoto1Url || !selectedCategory.referencePhoto2Url ? (
           <p className="mt-2 text-xs" style={{ color: "var(--warn)" }}>Essa categoria ainda não tem as 2 fotos de referência definidas — fale com o admin.</p>
         ) : (
-          <div className="mt-3 grid grid-cols-2 gap-4 sm:grid-cols-4">
+          <div data-lightbox-group className="mt-3 grid grid-cols-2 gap-4 sm:grid-cols-4">
             {REFERENCE_SLOTS.map((slotDef, index) => {
               const image = bySlot.get(slotDef.key);
               const badge = image ? STATUS_BADGE[image.status] ?? STATUS_BADGE.pending_review : null;
@@ -654,7 +654,7 @@ export function ProductImagesPanel({
           </div>
         )}
         {manualMode && (
-          <div className="mt-3 grid grid-cols-2 gap-4 sm:grid-cols-4">
+          <div data-lightbox-group className="mt-3 grid grid-cols-2 gap-4 sm:grid-cols-4">
             {REFERENCE_SLOTS.map((slotDef, index) => {
               const slotNum = (index + 1) as 1 | 2;
               const image = bySlot.get(slotDef.key);

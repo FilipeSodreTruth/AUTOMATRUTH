@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { logAudit } from "@/lib/audit";
+import { recordDeletedProducts } from "@/lib/deleted-product-log";
 import { ensureProjectAccess } from "@/lib/project-context";
 import { prisma } from "@/lib/prisma";
 import { getSessionUser } from "@/lib/session";
@@ -66,6 +67,10 @@ export async function DELETE(request: Request, context: { params: Promise<{ id: 
   if (!project.deletedAt) {
     return NextResponse.json({ ok: false, error: "Mova o projeto para a lixeira antes de excluir definitivamente." }, { status: 400 });
   }
+  // Ledger antes do delete (ver lib/deleted-product-log). O projeto some junto,
+  // entao estas linhas nao aparecem no relatorio - ficam so como trilha.
+  const alvos = await prisma.productReview.findMany({ where: { projectId: id }, select: { id: true } });
+  await recordDeletedProducts(prisma, alvos.map((x) => x.id), user.email);
   const removed = await prisma.productReview.deleteMany({ where: { projectId: id } });
   await prisma.project.delete({ where: { id } });
   await logAudit(user, {

@@ -20,6 +20,18 @@ export type MlCategorySuggestion = {
   domainName: string | null;
 };
 
+// Categoria que o operador ja confirmou na mao pra ESTE produto, numa rodada
+// anterior. Vem antes de tudo na resolucao: e a unica fonte que e decisao
+// humana explicita sobre a categoria, e sem ela cada rodada nova jogava a
+// confirmacao fora e voltava pro palpite pelo nome.
+export type PreviouslyConfirmedMlCategory = {
+  categoryId: string;
+  categoryName: string | null;
+  categoryPath: string | null;
+  categorySuggestions: string | null;
+  categoryConfirmedAt: Date | null;
+};
+
 export type ConfirmedMlCandidate = {
   mlItemId: string | null;
   mlProductId: string | null;
@@ -44,6 +56,15 @@ export function isConfirmedMlPricingCategory(
   status: string | null | undefined
 ): boolean {
   return typeof status === "string" && CONFIRMED.has(status);
+}
+
+function safeJson(value: string | null): unknown {
+  if (!value) return null;
+  try {
+    return JSON.parse(value);
+  } catch {
+    return null;
+  }
 }
 
 function trimmedString(value: unknown): string | null {
@@ -189,7 +210,20 @@ export async function resolveMlPricingCategory(input: {
   productName: string;
   gtin: string | null;
   confirmedCandidate: ConfirmedMlCandidate | null;
+  previouslyConfirmed?: PreviouslyConfirmedMlCategory | null;
 }): Promise<ResolvedMlPricingCategory> {
+  const previous = input.previouslyConfirmed;
+  if (previous?.categoryId) {
+    return {
+      categoryId: previous.categoryId,
+      categoryName: previous.categoryName,
+      categoryPath: parseCategoryPath(safeJson(previous.categoryPath)),
+      categoryStatus: "confirmed_manual",
+      categorySuggestions: parseMlCategorySuggestions(previous.categorySuggestions),
+      categoryConfirmedAt: previous.categoryConfirmedAt
+    };
+  }
+
   const mlItemId = trimmedString(input.confirmedCandidate?.mlItemId);
   if (mlItemId) {
     const item = await fetchOfficialBody(

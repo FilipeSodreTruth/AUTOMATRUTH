@@ -443,10 +443,11 @@ describe("motor financeiro com cotacao oficial", () => {
     });
   });
 
-  it("detecta ciclo de preco (degrau de frete) e para sem expor uma margem falsa", async () => {
-    // shippingCostAmount tem um degrau exatamente em R$200: isso faz o
-    // preco alternar pra sempre entre R$120 e R$220, sem nunca convergir -
-    // um ciclo genuino, nao so uma convergencia lenta.
+  it("resolve ciclo de preco (degrau de frete) pelo maior preco do ciclo", async () => {
+    // shippingCostAmount tem um degrau exatamente em R$200: isso faz o preco
+    // alternar pra sempre entre R$120 e R$220, sem nunca fechar a margem EXATA.
+    // Como a margem desejada e piso, o maior preco do ciclo (R$220) atende - e
+    // e ele que sai, em vez de o produto ficar sem preco.
     quoteOfficialMlScenario.mockImplementation(
       async (input: { price: number }) =>
         quote({
@@ -466,19 +467,126 @@ describe("motor financeiro com cotacao oficial", () => {
       desiredMarginPercent: 0
     } as never);
 
-    // Detecta o ciclo na 3a chamada (R$200->R$120->R$220->repete R$120) -
-    // bem antes do teto de iteracoes, sem desperdicar chamadas.
-    expect(quoteOfficialMlScenario).toHaveBeenCalledTimes(3);
+    // R$200 -> R$120 -> R$220 -> repete R$120: 3 chamadas ate detectar o ciclo,
+    // + 1 pra confirmar o alvo no maior preco dele. As outras 4 sao a confirmacao
+    // das fronteiras: o degrau de frete em R$200 e um segundo, artificial deste
+    // fixture (comissao fixa de R$20 em qualquer preco faz a taxa % variar
+    // sozinha - no ML de verdade ela e proporcional). Sem varrer centavo a centavo.
+    expect(quoteOfficialMlScenario).toHaveBeenCalledTimes(8);
     expect(scenario).toMatchObject({
-      quoteConfidence: "unavailable",
-      suggestedPrice: null,
-      taxAmount: null,
-      extraFeeAmount: null,
-      netReceivable: null,
-      netProfit: null,
-      netMarginPercent: null
+      quoteConfidence: "official",
+      suggestedPrice: 220,
+      netProfit: 100
     });
-    expect(scenario.missingContext).toContain("ciclo de preco");
+    expect(scenario.missingContext).toBeNull();
+  });
+
+  it("guarda no quoteMetadata os precos que cotou, sem perder o request/quote", async () => {
+    // A planilha usa esses pontos pra fazer frete e taxa fixa reagirem ao preco
+    // (ver spec de frete-por-faixa) - sao cotacoes que a convergencia ja pagou.
+    quoteOfficialMlScenario.mockImplementation(
+      async (input: { price: number }) =>
+        quote({
+          saleFeeAmount: Number((input.price * 0.1).toFixed(2)),
+          shippingCostAmount: input.price >= 150 ? 21.35 : 24.96
+        })
+    );
+
+    const scenario = await calculateMlPricingScenario({
+      ...base({ cost: 76, taxPercent: 0, extraPercent: 0, extraFixedFee: 0 }),
+      initialPrice: 169,
+      desiredMarginPercent: 15
+    } as never);
+
+    const metadata = JSON.parse(scenario.quoteMetadata);
+    expect(metadata.source).toBe("fixture"); // o que ja estava la continua la
+    expect(metadata.path.length).toBeGreaterThan(1);
+    expect(metadata.path[0]).toEqual({
+      price: 169, saleFeeAmount: 16.9, fixedFeeAmount: 0, shippingCostAmount: 21.35
+    });
+    // Cotou os dois lados do degrau de R$150 - e disso que a planilha precisa.
+    const fretes = new Set(metadata.path.map((point: { shippingCostAmount: number }) => point.shippingCostAmount));
+    expect(fretes).toEqual(new Set([21.35, 24.96]));
+  });
+
+  it("confirma a fronteira do degrau cotando o preco redondo da janela", async () => {
+    // Caso real (BMC, Bermuda, MLB188064, Classico): a convergencia cotou
+    // R$158,52 a 12% e R$148,76 a 14%, deixando quase R$10 de incerteza. A
+    // fronteira de verdade e R$150 - conferido ao vivo na API do ML. Sem
+    // confirmar, a planilha divergia da tela em qualquer preco no meio da janela.
+    const precos: number[] = [];
+    quoteOfficialMlScenario.mockImplementation(async (input: { price: number }) => {
+      precos.push(input.price);
+      const taxa = input.price >= 150 ? 0.12 : 0.14;
+      return quote({
+        saleFeeAmount: Number((input.price * taxa).toFixed(2)),
+        shippingCostAmount: input.price >= 150 ? 21.35 : 19.05
+      });
+    });
+
+    const scenario = await calculateMlPricingScenario({
+      ...base({ cost: 76.69, taxPercent: 0, extraPercent: 0, extraFixedFee: 0 }),
+      initialPrice: 189,
+      desiredMarginPercent: 20
+    } as never);
+
+    const path = JSON.parse(scenario.quoteMetadata).path as { price: number }[];
+    // Cotou os dois lados exatos da fronteira, e nao so os pontos por onde a
+    // convergencia passou.
+    expect(precos).toContain(150);
+    expect(precos).toContain(149.99);
+    expect(path.map((point) => point.price)).toEqual(expect.arrayContaining([150, 149.99]));
+  });
+
+  it("nao gasta cotacao com produto que nao tem degrau nenhum", async () => {
+    quoteOfficialMlScenario.mockImplementation(async (input: { price: number }) =>
+      quote({ saleFeeAmount: Number((input.price * 0.12).toFixed(2)), shippingCostAmount: 21.35 })
+    );
+    const antes = quoteOfficialMlScenario.mock.calls.length;
+    await calculateMlPricingScenario({
+      ...base({ cost: 76.69, taxPercent: 0, extraPercent: 0, extraFixedFee: 0 }),
+      initialPrice: 189,
+      desiredMarginPercent: 20
+    } as never);
+    const precos = quoteOfficialMlScenario.mock.calls.slice(antes).map((c: any[]) => c[0].price);
+    expect(precos).not.toContain(150);
+    expect(precos).not.toContain(149.99);
+  });
+
+  it("resolve o ciclo do degrau de R$150 do ML (regressao Fellas, bones Premium)", async () => {
+    // Caso real de producao (projeto Fellas, 5 bones, rodada de 2026-08-26):
+    // custo R$76, margem desejada 15%, imposto 6%, Premium. O frete que o
+    // vendedor paga cai de R$24,96 pra R$21,35 a partir de R$150, e por isso o
+    // preco alternava pra sempre entre R$147,76 e R$150,46 - os 5 produtos
+    // ficavam sem preco. R$150,46 fecha 16,8%, acima do piso de 15%.
+    quoteOfficialMlScenario.mockImplementation(
+      async (input: { price: number }) =>
+        quote({
+          listingTypeId: "gold_pro",
+          buyerFreeShipping: true,
+          mandatoryFreeShipping: true,
+          percentageFee: 12.5,
+          saleFeeAmount: Number((input.price * 0.125).toFixed(2)),
+          shippingCostAmount: input.price >= 150 ? 21.35 : 24.96
+        })
+    );
+
+    const scenario = await calculateMlPricingScenario({
+      ...base({
+        listingTypeId: "gold_pro",
+        cost: 76,
+        taxPercent: 6,
+        extraPercent: 0,
+        extraFixedFee: 0,
+        buyerFreeShipping: true
+      }),
+      initialPrice: 169,
+      desiredMarginPercent: 15
+    } as never);
+
+    expect(scenario.quoteConfidence).toBe("official");
+    expect(scenario.suggestedPrice).toBe(150.46);
+    expect(scenario.netMarginPercent).toBeGreaterThanOrEqual(15);
   });
 
   it("aguenta convergencia lenta que precisa de mais de 10 chamadas (regressao Premium/ML)", async () => {
@@ -632,7 +740,7 @@ describe("motor financeiro com cotacao oficial", () => {
     expect(trueTakeHomeCents).toBeGreaterThanOrEqual(13_400);
   });
 
-  it("detecta ciclo de preco e para sem expor um recebivel falso", async () => {
+  it("resolve ciclo de preco pelo maior preco do ciclo tambem no alvo de recebivel", async () => {
     // Mesmo degrau de frete em R$200 usado no teste equivalente de margem -
     // faz o preco alternar pra sempre entre R$120 e R$220.
     quoteOfficialMlScenario.mockImplementation(
@@ -657,12 +765,16 @@ describe("motor financeiro com cotacao oficial", () => {
       desiredNetReceivable: 100
     } as never);
 
+    // Mesma regra da margem: no maior preco do ciclo o recebivel ja cobre o
+    // alvo, entao sai preco em vez de erro. O quanto ele passa do alvo e
+    // limitado pela largura do degrau - aqui o degrau e um R$100 artificial,
+    // no ML real os dois lados do ciclo ficam a poucos reais um do outro.
     expect(scenario).toMatchObject({
-      quoteConfidence: "unavailable",
-      suggestedPrice: null,
-      netReceivable: null
+      quoteConfidence: "official",
+      suggestedPrice: 220,
+      netReceivable: 200
     });
-    expect(scenario.missingContext).toContain("ciclo de preco");
+    expect(scenario.missingContext).toBeNull();
   });
 
   it("nao cota nem resolve recebivel para uma categoria em branco", async () => {

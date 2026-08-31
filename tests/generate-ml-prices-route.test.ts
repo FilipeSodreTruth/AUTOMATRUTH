@@ -10,6 +10,7 @@ const {
   pricingRunCreate,
   pricingRunUpdate,
   pricingProductResultCreate,
+  pricingProductResultFindFirst,
   productReviewUpdate,
   pricingListingScenarioFindMany,
   transaction
@@ -19,6 +20,8 @@ const {
   pricingRunCreate: vi.fn(),
   pricingRunUpdate: vi.fn(),
   pricingProductResultCreate: vi.fn(),
+  // Categoria confirmada na mao numa rodada anterior - por padrao nao existe.
+  pricingProductResultFindFirst: vi.fn(),
   productReviewUpdate: vi.fn(),
   pricingListingScenarioFindMany: vi.fn(),
   transaction: vi.fn()
@@ -28,7 +31,7 @@ vi.mock("@/lib/prisma", () => ({
     project: { findUnique },
     productReview: { findMany, update: productReviewUpdate },
     pricingRun: { create: pricingRunCreate, update: pricingRunUpdate },
-    pricingProductResult: { create: pricingProductResultCreate },
+    pricingProductResult: { create: pricingProductResultCreate, findFirst: pricingProductResultFindFirst },
     pricingListingScenario: { findMany: pricingListingScenarioFindMany },
     $transaction: transaction
   }
@@ -123,12 +126,14 @@ beforeEach(() => {
   pricingRunCreate.mockReset();
   pricingRunUpdate.mockReset();
   pricingProductResultCreate.mockReset();
+  pricingProductResultFindFirst.mockReset();
+  pricingProductResultFindFirst.mockResolvedValue(null);
   productReviewUpdate.mockReset();
   pricingListingScenarioFindMany.mockReset();
   pricingListingScenarioFindMany.mockResolvedValue([]);
   transaction.mockReset();
   transaction.mockImplementation(async (callback) => callback({
-    pricingProductResult: { create: pricingProductResultCreate },
+    pricingProductResult: { create: pricingProductResultCreate, findFirst: pricingProductResultFindFirst },
     productReview: { update: productReviewUpdate }
   }));
   calculatePricingForRow.mockReset();
@@ -242,6 +247,33 @@ describe("POST /api/projects/[id]/generate-ml-prices", () => {
     expect(res.status).toBe(401);
   });
 
+  it("rodada nova reaproveita a categoria que o operador ja confirmou na mao", async () => {
+    pricingProductResultFindFirst.mockResolvedValue({
+      categoryId: "MLB188064",
+      categoryName: "Bermudas e Shorts",
+      categoryPath: null,
+      categorySuggestions: null,
+      categoryConfirmedAt: new Date("2026-08-26T16:24:41.241Z")
+    });
+    vi.mocked(getSessionUser).mockResolvedValue(usuario as any);
+    findUnique.mockResolvedValue(projeto);
+    findMany.mockResolvedValue([produto]);
+    pricingRunCreate.mockResolvedValue({ id: "run1" });
+    calculatePricingForRow.mockResolvedValue(resultadoOk);
+    pricingProductResultCreate.mockResolvedValue({ id: "res1" });
+    productReviewUpdate.mockResolvedValue({});
+    pricingRunUpdate.mockResolvedValue({});
+
+    await POST(req({ marginPercent: 20 }), { params: Promise.resolve({ id: "proj1" }) });
+    await waitForRunCompletion();
+
+    expect(resolveMlPricingCategory).toHaveBeenCalledWith(
+      expect.objectContaining({
+        previouslyConfirmed: expect.objectContaining({ categoryId: "MLB188064" })
+      })
+    );
+  });
+
   it("cria um PricingRun com projectId e userId preenchidos", async () => {
     vi.mocked(getSessionUser).mockResolvedValue(usuario as any);
     findUnique.mockResolvedValue(projeto);
@@ -296,7 +328,10 @@ describe("POST /api/projects/[id]/generate-ml-prices", () => {
       confirmedCandidate: {
         mlItemId: "MLB-CONFIRMED",
         mlProductId: null
-      }
+      },
+      // Sem confirmacao manual anterior neste produto - quando existe, ela entra
+      // aqui e ganha de tudo (ver resolveMlPricingCategory).
+      previouslyConfirmed: null
     });
     expect(calculatePricingForRow).toHaveBeenCalledWith(expect.any(Object), null, "pr1", {
       curatedCompetitors: [],

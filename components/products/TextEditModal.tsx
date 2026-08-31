@@ -20,10 +20,17 @@ import { htmlToPlainText, plainTextToHtml } from "@/components/products/text-htm
 // O estado interno continua indexado por productId (Record) para manter os
 // corpos das funcoes identicos aos do grid de origem.
 
-export type TextEditModalProduct = ProductReview & {
-  decisions?: Array<ReviewDecision & { candidate: MercadoLivreCandidate | null }>;
-  candidates?: MercadoLivreCandidate[];
-  aiGenerations?: AiGeneration[];
+// Candidato ENXUTO: a lista de produtos nao carrega mais rawData/attributes
+// (86% do payload, ninguem lia) - ver lib/product-queue.ts.
+export type TextEditModalCandidate = Pick<
+  MercadoLivreCandidate,
+  "id" | "imageUrl" | "pictures" | "permalink" | "mlItemId" | "mlProductId" | "title" | "name"
+>;
+
+export type TextEditModalProduct = Pick<ProductReview, "id" | "originalName"> & {
+  decisions?: Array<Pick<ReviewDecision, "id" | "decision" | "candidateId"> & { candidate: TextEditModalCandidate | null }>;
+  candidates?: TextEditModalCandidate[];
+  aiGenerations?: Array<Pick<AiGeneration, "titleSeo" | "descriptionHtml">>;
 };
 
 export function TextEditModal({
@@ -36,11 +43,11 @@ export function TextEditModal({
   onStatusChange: (productId: string, status: string) => void;
 }) {
   const router = useRouter();
-  const [saving, setSaving] = useState<Record<string, boolean>>({});
   const [aiAdjusting, setAiAdjusting] = useState<Record<string, boolean>>({});
   const [drafts, setDrafts] = useState<Record<string, { titleSeo: string; descriptionHtml: string }>>({});
   const [instructions, setInstructions] = useState<Record<string, string>>({});
   const [messages, setMessages] = useState<Record<string, { type: "success" | "error"; text: string }>>({});
+  const [adjustScope, setAdjustScope] = useState<"all" | "title" | "description">("all");
 
   const initialDrafts = useMemo(() => {
     const map: Record<string, { titleSeo: string; descriptionHtml: string }> = {};
@@ -63,27 +70,6 @@ export function TextEditModal({
 
   function setInstruction(productId: string, value: string) {
     setInstructions((prev) => ({ ...prev, [productId]: value }));
-  }
-
-  async function saveManualAi(productId: string) {
-    const draft = getDraft(productId);
-    setSaving((prev) => ({ ...prev, [productId]: true }));
-    setMessages((prev) => ({ ...prev, [productId]: { type: "success", text: "Salvando texto..." } }));
-    const descriptionHtml = plainTextToHtml(draft.descriptionHtml);
-    const response = await fetch(`/api/products/${productId}/ai-manual`, {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ titleSeo: draft.titleSeo, descriptionHtml })
-    });
-    if (!response.ok) {
-      setMessages((prev) => ({ ...prev, [productId]: { type: "error", text: "Falha ao salvar texto." } }));
-      setSaving((prev) => ({ ...prev, [productId]: false }));
-      return;
-    }
-    setSaving((prev) => ({ ...prev, [productId]: false }));
-    onStatusChange(productId, "ai_generated");
-    setMessages((prev) => ({ ...prev, [productId]: { type: "success", text: "Texto salvo." } }));
-    router.refresh();
   }
 
   async function approveText(productId: string) {
@@ -119,7 +105,8 @@ export function TextEditModal({
       body: JSON.stringify({
         operatorInstruction: instruction || "Ajustar o texto atual mantendo os dados confirmados.",
         currentTitleSeo: draft.titleSeo,
-        currentDescriptionHtml: plainTextToHtml(draft.descriptionHtml)
+        currentDescriptionHtml: plainTextToHtml(draft.descriptionHtml),
+        scope: adjustScope
       })
     });
     const data = await response.json().catch(() => ({}));
@@ -154,43 +141,68 @@ export function TextEditModal({
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4" style={{ background: "var(--overlay)" }} role="dialog" aria-modal="true" aria-label={product.originalName}>
-      <div className="max-h-[92vh] w-full max-w-4xl overflow-hidden rounded-card border shadow-xl" style={{ borderColor: "var(--line)", background: "var(--panel)" }}>
+      <div className="flex h-[90vh] w-full max-w-4xl flex-col overflow-hidden rounded-card border shadow-xl" style={{ borderColor: "var(--line)", background: "var(--panel)" }}>
         <div className="flex items-center justify-between border-b px-5 py-4" style={{ borderColor: "var(--line)" }}>
           <h3 className="text-lg font-semibold" style={{ color: "var(--ink)" }}>{product.originalName}</h3>
           <button className="inline-flex h-9 w-9 items-center justify-center rounded-full border hover:bg-[color:var(--line)]" style={{ borderColor: "var(--line)" }} onClick={() => onClose()} aria-label="Fechar modal">
             <X size={18} />
           </button>
         </div>
-        <div className="p-5">
-            <p className="mb-2 text-xs font-semibold uppercase" style={{ color: "var(--muted)" }}>Título SEO</p>
+        {/* Coluna que encolhe: a descricao ocupa a sobra, o resto cabe em notebook sem rolar. */}
+        <div className="flex min-h-0 flex-1 flex-col overflow-auto p-5">
+            <div className="mb-2 flex items-center justify-between gap-2">
+              <p className="text-xs font-semibold uppercase" style={{ color: "var(--muted)" }}>Título SEO</p>
+              <span className="text-xs font-semibold tabular-nums" style={{ color: titleCountColor(draft.titleSeo.length) }}>
+                {draft.titleSeo.length}/60 caracteres{draft.titleSeo.length > 60 ? " · acima do limite do Mercado Livre" : draft.titleSeo.length >= 50 && draft.titleSeo.length <= 60 ? " · ideal" : ""}
+              </span>
+            </div>
             <Textarea
               value={draft.titleSeo}
               onChange={(event) => setDraft(product.id, { titleSeo: event.target.value })}
-              className="mb-4 min-h-[90px] w-full text-base"
+              className="mb-4 min-h-[64px] w-full text-base"
             />
             <p className="mb-2 text-xs font-semibold uppercase" style={{ color: "var(--muted)" }}>Descrição em texto normal</p>
             <Textarea
               value={draft.descriptionHtml}
               onChange={(event) => setDraft(product.id, { descriptionHtml: event.target.value })}
-              className="min-h-[360px] w-full text-sm"
+              className="min-h-[160px] w-full flex-1 text-sm"
             />
-            <p className="mb-2 mt-4 text-xs font-semibold uppercase" style={{ color: "var(--muted)" }}>Instrucao para ajuste com IA</p>
+            <p className="mb-2 mt-4 text-xs font-semibold uppercase" style={{ color: "var(--muted)" }}>Instrução para ajuste com IA</p>
             <Textarea
               value={instructions[product.id] ?? ""}
               onChange={(event) => setInstruction(product.id, event.target.value)}
-              placeholder="Ex.: encurtar título, deixar mais comercial, remover informação sem confirmacao..."
-              className="min-h-[96px] w-full text-sm"
+              placeholder="Ex.: encurtar título, deixar mais comercial, remover informação sem confirmação..."
+              className="min-h-[64px] w-full text-sm"
             />
-            <div className="mt-4 flex gap-2">
-              <Button onClick={() => saveManualAi(product.id)} disabled={saving[product.id]}>
-                {saving[product.id] ? "Salvando..." : "Atualizar e salvar"}
-              </Button>
-              <Button onClick={() => applyAiAdjustment(product.id)} disabled={aiAdjusting[product.id]}>
+            <div className="mt-2 flex flex-wrap items-center gap-2">
+              <span className="text-xs font-semibold" style={{ color: "var(--muted)" }}>Aplicar ajuste em:</span>
+              {([
+                ["all", "Título e descrição"],
+                ["title", "Só título"],
+                ["description", "Só descrição"]
+              ] as const).map(([value, label]) => (
+                <button
+                  key={value}
+                  type="button"
+                  onClick={() => setAdjustScope(value)}
+                  className="rounded-full border px-3 py-1 text-xs font-medium transition"
+                  style={
+                    adjustScope === value
+                      ? { background: "var(--neon)", borderColor: "var(--neon)", color: "var(--accent-ink)" }
+                      : { borderColor: "var(--line)", color: "var(--muted)" }
+                  }
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+            <div className="mt-3 flex flex-wrap gap-2">
+              <Button variant="secondary" onClick={() => applyAiAdjustment(product.id)} disabled={aiAdjusting[product.id]}>
                 {aiAdjusting[product.id] ? <Loader2 size={16} className="animate-spin" /> : <Wand2 size={16} />}
                 {aiAdjusting[product.id] ? "Ajustando..." : "Aplicar ajuste"}
               </Button>
               {hasAi && (
-                <Button variant="secondary" onClick={() => approveText(product.id)}>
+                <Button onClick={() => approveText(product.id)} title="Salva o texto atual e aprova" style={{ background: "var(--ok)", boxShadow: "none" }}>
                   <Check size={16} /> Aprovar texto
                 </Button>
               )}
@@ -202,11 +214,19 @@ export function TextEditModal({
                 marketplaceUrl={photoCandidate ? resolveCandidateMainLink(photoCandidate) : ""}
                 disabledReason={photoDisabledReason}
               />
-              <Button variant="secondary" onClick={() => onClose()}>Fechar</Button>
+              <Button variant="danger" onClick={() => onClose()}>Fechar</Button>
             </div>
             {message && <p className="mt-3 text-sm font-medium" style={{ color: message.type === "error" ? "var(--danger)" : "var(--ok)" }}>{message.text}</p>}
         </div>
       </div>
     </div>
   );
+}
+
+// Cor do contador de titulo: verde no ideal (50-60), ambar abaixo, vermelho
+// acima do limite de 60 caracteres do Mercado Livre.
+function titleCountColor(length: number) {
+  if (length > 60) return "var(--danger)";
+  if (length >= 50) return "var(--ok)";
+  return "var(--muted)";
 }

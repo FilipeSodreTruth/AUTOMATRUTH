@@ -174,7 +174,7 @@ export function OwnImagesPanel({
                   </>
                 )}
               </p>
-              <div className="mb-3 grid grid-cols-3 gap-2 sm:grid-cols-5">
+              <div data-lightbox-group className="mb-3 grid grid-cols-3 gap-2 sm:grid-cols-5">
                 {images.map((url, index) => (
                   <div
                     key={url}

@@ -18,45 +18,46 @@ export default async function SettingsPage() {
   if (!user) redirect("/login");
 
   const project = await getCurrentProject(user);
-  const users = isAdmin(user)
-    ? await prisma.user.findMany({
-        orderBy: { createdAt: "asc" },
-        select: { id: true, email: true, name: true, role: true, createdAt: true, teamId: true, _count: { select: { projects: true } } }
-      })
-    : [];
-  const auditLogs = isAdmin(user)
-    ? await prisma.auditLog.findMany({ orderBy: { createdAt: "desc" }, take: 100 })
-    : [];
-  const teamRows = isAdmin(user)
-    ? await prisma.team.findMany({
-        orderBy: { createdAt: "asc" },
-        select: { id: true, name: true, keyEnvVar: true, active: true, _count: { select: { members: true } } },
-      })
-    : [];
-  const quotaBlockedTeamIds = isAdmin(user) ? await getTeamsWithQuotaBlock() : new Set<string>();
+  // Consultas independentes de admin: em paralelo a pagina espera so a mais
+  // lenta, em vez de somar seis idas e voltas ate o Supabase.
+  const admin = isAdmin(user);
+  const [users, auditLogs, teamRows, quotaBlockedTeamIds, barcodeAvailableCount, barcodeAssignedRows] = await Promise.all([
+    admin
+      ? prisma.user.findMany({
+          orderBy: { createdAt: "asc" },
+          select: { id: true, email: true, name: true, role: true, createdAt: true, teamId: true, _count: { select: { projects: true } } }
+        })
+      : [],
+    admin ? prisma.auditLog.findMany({ orderBy: { createdAt: "desc" }, take: 100 }) : [],
+    admin
+      ? prisma.team.findMany({
+          orderBy: { createdAt: "asc" },
+          select: { id: true, name: true, keyEnvVar: true, active: true, _count: { select: { members: true } } },
+        })
+      : [],
+    admin ? getTeamsWithQuotaBlock() : new Set<string>(),
+    admin ? prisma.barcodePoolCode.count({ where: { status: "available" } }) : 0,
+    admin
+      ? prisma.barcodePoolCode.findMany({
+          where: { status: "assigned" },
+          orderBy: { assignedAt: "desc" },
+          select: {
+            id: true,
+            code: true,
+            assignedProjectId: true,
+            assignedProjectName: true,
+            assignedProductSku: true,
+            assignedByUserEmail: true,
+            assignedAt: true
+          }
+        })
+      : []
+  ]);
   const teams = teamRows.map((t) => ({
     id: t.id, name: t.name, keyEnvVar: t.keyEnvVar, active: t.active,
     keyPresent: Boolean((process.env[t.keyEnvVar] || "").trim()), members: t._count.members,
     quotaBlocked: quotaBlockedTeamIds.has(t.id),
   }));
-  const barcodeAvailableCount = isAdmin(user)
-    ? await prisma.barcodePoolCode.count({ where: { status: "available" } })
-    : 0;
-  const barcodeAssignedRows = isAdmin(user)
-    ? await prisma.barcodePoolCode.findMany({
-        where: { status: "assigned" },
-        orderBy: { assignedAt: "desc" },
-        select: {
-          id: true,
-          code: true,
-          assignedProjectId: true,
-          assignedProjectName: true,
-          assignedProductSku: true,
-          assignedByUserEmail: true,
-          assignedAt: true
-        }
-      })
-    : [];
 
   return (
     <AppShell role={user.role}>

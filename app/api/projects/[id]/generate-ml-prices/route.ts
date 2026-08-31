@@ -226,7 +226,26 @@ async function processRun(
         // Preferencia de frete da rodada e o padrao - so usa a escolha do
         // produto se ele tiver uma salva explicitamente.
         const selectedBuyerFreeShipping = product.pricingBuyerFreeShipping ?? buyerFreeShippingDefault;
+        // Categoria que o operador ja confirmou na mao pra este produto, em
+        // qualquer rodada anterior. Sem isso a rodada nova voltava pro palpite
+        // pelo nome e o trabalho de confirmar se perdia a cada reprecificacao.
+        const previouslyConfirmed = await prisma.pricingProductResult.findFirst({
+          where: {
+            productReviewId: product.id,
+            categoryStatus: "confirmed_manual",
+            categoryId: { not: null },
+            pricingRun: { marketplace: "mercado_livre" }
+          },
+          orderBy: { categoryConfirmedAt: "desc" },
+          select: {
+            categoryId: true, categoryName: true, categoryPath: true,
+            categorySuggestions: true, categoryConfirmedAt: true
+          }
+        });
         const resolution = await resolveMlPricingCategory({
+          previouslyConfirmed: previouslyConfirmed?.categoryId
+            ? { ...previouslyConfirmed, categoryId: previouslyConfirmed.categoryId }
+            : null,
           productName: product.originalName,
           gtin: product.gtin,
           confirmedCandidate: product.decisions?.[0]?.candidate ?? null
