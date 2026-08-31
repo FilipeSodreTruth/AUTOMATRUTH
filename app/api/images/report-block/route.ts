@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { verifyToken } from "@/lib/auth-token";
+import { explicarImageGenError } from "@/lib/image-error-humano";
 import { prisma } from "@/lib/prisma";
 
 export const dynamic = "force-dynamic";
@@ -21,7 +22,7 @@ export async function POST(request: NextRequest) {
 
   const product = await prisma.productReview.findUnique({
     where: { id: productId },
-    select: { projectId: true, plainPrintMode: true }
+    select: { projectId: true, plainPrintMode: true, sensitiveSceneLevel: true }
   });
   if (!product || product.projectId !== payload.projectId) {
     return NextResponse.json({ ok: false, error: "Produto nao encontrado neste projeto." }, { status: 404 });
@@ -30,12 +31,23 @@ export async function POST(request: NextRequest) {
   // Limpa qualquer slot preso em "generating" deste produto (vale nos dois ramos).
   await prisma.productImage.deleteMany({ where: { productReviewId: productId, status: "generating" } });
 
+  // CONTEUDO SENSIVEL (camisola/moda intima): escada propria - cena neutra e
+  // depois peca sem modelo. Espelha o worker pago (text-image-worker.ts).
+  const ehSensivel = explicarImageGenError(reason)?.tipo === "sexual";
+  if (ehSensivel && product.sensitiveSceneLevel < 2) {
+    await prisma.productReview.update({
+      where: { id: productId },
+      data: { sensitiveSceneLevel: product.sensitiveSceneLevel + 1, imageGenError: null }
+    });
+    return NextResponse.json({ ok: true, sensitiveSceneLevel: product.sensitiveSceneLevel + 1, retry: true });
+  }
+
   // PRIMEIRO bloqueio: quase sempre e estampa de marca licenciada (Minnie,
   // Snoopy, Simpsons). Em vez de pausar sem nenhuma foto, liga o modo "sem
   // estampa" e mantem o produto na fila - o robo pega de novo no proximo poll e
   // gera a mesma peca com a area da estampa lisa. Espelha o worker pago
   // (scripts/text-image-worker.ts, ramo isSafety).
-  if (!product.plainPrintMode) {
+  if (!ehSensivel && !product.plainPrintMode) {
     await prisma.productReview.update({
       where: { id: productId },
       data: { plainPrintMode: true, imageGenError: null }

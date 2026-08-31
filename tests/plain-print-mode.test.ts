@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 // @ts-expect-error -- .mjs sem .d.mts pareada (convencao do repo)
-import { buildPrompt, imageSetFor, PLAIN_PRINT } from "../scripts/image-prompt.mjs";
+import { buildPrompt, imageSetFor, NO_MODEL, PLAIN_PRINT, POSE_APOIADA, SCENE_NEUTRAL } from "../scripts/image-prompt.mjs";
 import { comAvisoIlustrativo } from "../lib/erp-export-shared";
 
 const arte = (conjunto: string, key: string) =>
@@ -63,5 +63,59 @@ describe("aviso de foto ilustrativa na descricao exportada", () => {
 
   it("descricao vazia continua vazia (nao vira so o aviso)", () => {
     expect(comAvisoIlustrativo("", true)).toBe("");
+  });
+});
+
+// A OpenAI recusa camisola/moda intima com safety_violations=[sexual] mesmo com
+// moderation=low (o nivel menos restritivo da API). Caso real 2026-08-31: 9
+// produtos do Shop do Pijama, e a MESMA foto de referencia gerou 3 slots e foi
+// recusada no 4o - ou seja, o gatilho e a CENA, nao a foto anexada.
+describe("escada de conteudo sensivel", () => {
+  it("nivel 0 (normal) nao injeta contorno nenhum", () => {
+    const p = prompt("4-ambientada");
+    expect(p).not.toContain("CENA NEUTRA");
+    expect(p).not.toContain("SEM PESSOA NA IMAGEM");
+  });
+
+  it("nivel 1 poe cena neutra e mantem a modelo", () => {
+    const p = prompt("4-ambientada", { sensitiveLevel: 1 });
+    expect(p).toContain("CENA NEUTRA");
+    expect(p).not.toContain("SEM PESSOA NA IMAGEM");
+    // A modelo continua: a proibicao generica de rosto segue fora.
+    expect(p).not.toContain("Sem rosto humano visivel");
+  });
+
+  it("nivel 2 tira a pessoa e devolve a proibicao generica de rosto", () => {
+    const p = prompt("4-ambientada", { sensitiveLevel: 2 });
+    expect(p).toContain("CENA NEUTRA"); // o degrau anterior continua valendo
+    expect(p).toContain("SEM PESSOA NA IMAGEM");
+    expect(p).toContain("Sem rosto humano visivel");
+    expect(p).toContain(POSE_APOIADA); // peca sozinha volta a se apoiar
+  });
+
+  // Sem isso o nivel 2 nao teria efeito: o objetivo do slot 1 de roupa manda o
+  // oposto ("PROIBIDO mostrar a peca sozinha: sem cabide, sem manequim").
+  it("o bloco sem-pessoa vem DEPOIS do objetivo do slot que ele sobrepoe", () => {
+    const p = prompt("1-fundo-branco", { sensitiveLevel: 2 });
+    expect(p).toContain("PROIBIDO mostrar a peca sozinha");
+    expect(p.indexOf("SEM PESSOA NA IMAGEM")).toBeGreaterThan(p.indexOf("Objetivo desta imagem"));
+  });
+
+  it("cena neutra ataca o que empilha conotacao, nao a peca", () => {
+    expect(SCENE_NEUTRAL).toMatch(/PROIBIDO na imagem: cama/);
+    expect(SCENE_NEUTRAL).toMatch(/EM PE/);
+    expect(SCENE_NEUTRAL).toMatch(/PROIBIDO close ou recorte/);
+  });
+
+  it("sem-pessoa usa manequim invisivel, nao cabide nem peca dobrada", () => {
+    expect(NO_MODEL).toMatch(/MANEQUIM INVISIVEL/);
+    expect(NO_MODEL).toMatch(/PROIBIDO cabide/);
+  });
+
+  // Os dois contornos sao independentes: peca licenciada E sensivel acumula.
+  it("convive com o modo sem estampa", () => {
+    const p = prompt("2-especificacoes", { plainPrint: true, sensitiveLevel: 2 });
+    expect(p).toContain("EXCECAO DE ESTAMPA");
+    expect(p).toContain("SEM PESSOA NA IMAGEM");
   });
 });

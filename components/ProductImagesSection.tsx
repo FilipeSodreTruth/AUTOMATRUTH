@@ -37,7 +37,8 @@ export function ProductImagesSection({
   aiReferenceSource,
   aiReferenceInitial,
   imageGenError,
-  plainPrintMode
+  plainPrintMode,
+  sensitiveSceneLevel
 }: {
   productId: string;
   productName: string;
@@ -61,6 +62,7 @@ export function ProductImagesSection({
   aiReferenceInitial: string[];
   imageGenError: string | null;
   plainPrintMode: boolean;
+  sensitiveSceneLevel: number;
 }) {
   const router = useRouter();
   const [mode, setMode] = useState<"ia" | "own">(useOwnInitial || ownInitial.length > 0 ? "own" : "ia");
@@ -147,6 +149,29 @@ export function ProductImagesSection({
               <p className="mt-1.5 font-medium">{erroExplicado.oQueFazer}</p>
               {/* Texto tecnico cru: guarda o request ID que o suporte da OpenAI pede. */}
               <p className="mt-2 text-xs opacity-70">{imageGenError}</p>
+            </div>
+          )}
+
+          {/* Escada de conteudo sensivel (camisola/moda intima): so informa em que
+              degrau o produto esta. Nao e botao - quem sobe e o worker/robo, e
+              "Liberar geracao" zera. Sem isto o operador ve a foto sair sem a
+              modelo e nao entende por que. */}
+          {sensitiveSceneLevel > 0 && (
+            <div
+              className="rounded-card border px-4 py-3 text-sm"
+              style={{ borderColor: "color-mix(in srgb, var(--info) 40%, transparent)", background: "color-mix(in srgb, var(--info) 10%, transparent)" }}
+            >
+              <p className="font-semibold" style={{ color: "var(--info)" }}>
+                A IA recusou este produto por conteúdo sensível — as fotos foram ajustadas.
+              </p>
+              <p className="mt-1" style={{ color: "var(--muted)" }}>
+                {sensitiveSceneLevel === 1
+                  ? "As fotos estão sendo geradas com cena neutra: a modelo continua, mas sem cama, sem pose deitada e sem enquadramento fechado no corpo."
+                  : "As fotos estão sendo geradas com a peça sozinha, em manequim invisível, sem modelo — foi o único jeito de a IA aceitar gerar."}
+              </p>
+              <p className="mt-1.5 text-xs" style={{ color: "var(--muted)" }}>
+                Trocou a foto de referência? Use &quot;Liberar geração&quot; para começar de novo do jeito normal.
+              </p>
             </div>
           )}
 

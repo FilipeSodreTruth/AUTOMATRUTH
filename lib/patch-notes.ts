@@ -9,6 +9,11 @@ export type PatchNote = {
 export const PATCH_NOTES: PatchNote[] = [
   {
     date: "2026-08-31",
+    title: "Camisola e moda íntima deixam de travar sem foto",
+    description: "A IA recusava gerar camisola, baby doll e peça de dormir adulta por \"conteúdo sensível\", e o produto ficava sem foto nenhuma. Agora o sistema tenta sozinho de novo: primeiro com cena neutra (a modelo continua, mas sem cama, sem pose deitada e sem enquadramento fechado no corpo) e, se ainda assim recusar, com a peça sozinha em manequim invisível. A aba Imagens mostra em que ajuste o produto está, e \"Liberar geração\" volta tudo ao normal."
+  },
+  {
+    date: "2026-08-31",
     title: "Produto de marca licenciada agora sai com foto",
     description: "Peça com personagem de marca (Minnie, Snoopy, Simpsons) ficava sem foto nenhuma, porque a IA se recusa a desenhar essas estampas. Agora ela gera a mesma peça com a área da estampa lisa — modelagem, cor e recortes iguais aos do produto real — para você colocar a arte por cima no Canva. O modo liga sozinho no primeiro bloqueio e também tem uma opção na aba Imagens para ligar antes, num produto que você já sabe que é licenciado. Com ele ligado, a descrição exportada leva um aviso de que as imagens são ilustrativas."
   },

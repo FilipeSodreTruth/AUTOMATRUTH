@@ -53,6 +53,38 @@ Fora do escopo: os slots 5/6 (imagem por referencia de estilo) passam por
 `buildReferenceStylePrompt` e NAO recebem o modo - produto licenciado que use
 esses slots ainda pode bloquear.
 
+### Escada de conteudo sensivel (camisola / moda intima)
+
+`ProductReview.sensitiveSceneLevel` (migration `20260831160000_product_sensitive_scene_level`,
+aditiva). A OpenAI recusa camisola/baby doll adulto com `safety_violations=[sexual]`.
+
+DIAGNOSTICO (9 produtos do Shop do Pijama, 2026-08-31): NAO e a foto de
+referencia. A mesma referencia gerou 3 slots com sucesso e foi recusada no 4o, e
+variacoes do mesmo produto (384GAZC, 384GRC) conseguiram ate a 4-ambientada. O
+filtro e probabilistico e depende da CENA - a 4-ambientada e a que mais cai,
+porque empilha modelo adulta + peca de dormir + cama + quarto num quadro so.
+A mensagem de erro sugere "troque a foto de referencia", que ataca a coisa
+errada. E `moderation` ja esta em `low` no worker, o nivel menos restritivo que
+a API oferece: nao existe alavanca de configuracao sobrando.
+
+Escada (sobe sozinha a cada recusa, no worker pago e no robo via report-block):
+- **0** normal.
+- **1** `SCENE_NEUTRAL`: mantem a modelo, proibe cama/lencol/travesseiro/quarto,
+  exige postura em pe e enquadramento aberto, proibe close em colo/quadril/coxa.
+- **2** `NO_MODEL`: peca sozinha em manequim invisivel. ABRE EXCECAO deliberada a
+  regra "roupa precisa de modelo" (decisao do dono na mesma sessao) - melhor foto
+  de manequim do que produto sem foto. Aqui `comModelo` volta a false, entao a
+  proibicao generica de rosto e o `POSE_APOIADA` voltam a valer.
+- **3+** pausa o produto, como antes.
+
+`sensitiveSceneLevel` volta a 0 quando o operador re-libera a geracao (senao o
+produto ficaria preso no degrau 2 mesmo depois de trocar a referencia).
+`plainPrintMode` NAO e zerado junto, de proposito: a estampa continua licenciada.
+
+Efeito colateral aceito: slots gerados em degraus diferentes ficam com cena
+diferente entre si (e no degrau 2, uns com modelo e outro sem). E o preco de ter
+foto em vez de nao ter - o operador revisa slot a slot na galeria.
+
 Verificacao: 221 arquivos de teste / 2432 testes passando, `npx tsc --noEmit` limpo.
 
 ## Sessao 2026-08-31 (editor de texto da lista + lightbox com navegacao)

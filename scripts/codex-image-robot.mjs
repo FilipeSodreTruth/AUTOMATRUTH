@@ -312,7 +312,7 @@ async function processProduct(product, imageSet) {
       }
       prompt = buildReferenceStylePrompt({ styleBrief, title: product.title, desc: product.desc, imageCount: refsDoSlot.paths.length, artDirection, correction });
     } else {
-      prompt = buildPrompt(img, { title: product.title, desc: product.desc, imageCount: refsDoSlot.paths.length, artDirection, correction, imageSet, plainPrint: Boolean(product.plainPrint) });
+      prompt = buildPrompt(img, { title: product.title, desc: product.desc, imageCount: refsDoSlot.paths.length, artDirection, correction, imageSet, plainPrint: Boolean(product.plainPrint), sensitiveLevel: Number(product.sensitiveLevel) || 0 });
     }
     const genStart = Date.now();
     const gen = runCodexImage({ images: refsDoSlot.paths, prompt });
@@ -333,15 +333,15 @@ async function processProduct(product, imageSet) {
       // INTEIRO na hora e avisa o app pra marcar "use suas proprias fotos".
       if (gen.blocked) {
         console.error(`    ⛔ ${img.label} bloqueado pela politica de conteudo da OpenAI (apos ${genSec}s).`);
-        const semEstampa = await reportBlocked(product.id, gen.error);
-        if (semEstampa) {
+        const retry = await reportBlocked(product.id, gen.error);
+        if (retry) {
           // O app ligou o modo "sem estampa" (estampa de marca licenciada). NAO
           // marcar failCounts aqui: o produto precisa voltar no proximo poll pra
           // gerar de novo, agora com a area da estampa lisa. Marcar travaria ele
           // ate reiniciar o robo, porque failCounts vive na memoria do processo.
-          console.error(`    -> Estampa de marca licenciada. Modo SEM ESTAMPA ligado: a peca vai sair lisa no proximo ciclo, pra voce compor a arte real por cima.`);
+          console.error(`    -> O app subiu um degrau de contorno (estampa licenciada ou conteudo sensivel). O produto volta no proximo ciclo com o prompt ajustado.`);
         } else {
-          console.error(`    -> Bloqueado mesmo SEM ESTAMPA. A IA nao gera. Use "Ja tenho minhas fotos" para "${product.title}".`);
+          console.error(`    -> Bloqueado mesmo apos os contornos. A IA nao gera. Use "Ja tenho minhas fotos" para "${product.title}".`);
           for (const i of catalogo) failCounts.set(`${product.id}:${i.key}`, MAX_SLOT_FAILS); // nao tentar mais nada deste produto
         }
         break; // proximo produto
