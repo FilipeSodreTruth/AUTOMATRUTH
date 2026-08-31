@@ -36,7 +36,9 @@ export function ProductImagesSection({
   readyForImages,
   aiReferenceSource,
   aiReferenceInitial,
-  imageGenError
+  imageGenError,
+  plainPrintMode,
+  sensitiveSceneLevel
 }: {
   productId: string;
   productName: string;
@@ -59,6 +61,8 @@ export function ProductImagesSection({
   aiReferenceSource: string | null;
   aiReferenceInitial: string[];
   imageGenError: string | null;
+  plainPrintMode: boolean;
+  sensitiveSceneLevel: number;
 }) {
   const router = useRouter();
   const [mode, setMode] = useState<"ia" | "own">(useOwnInitial || ownInitial.length > 0 ? "own" : "ia");
@@ -66,6 +70,22 @@ export function ProductImagesSection({
   const [busy, setBusy] = useState(false);
   // Fonte de referencia da IA: "announcement" (fotos do anuncio) ou "own" (minhas fotos).
   const [refSource, setRefSource] = useState<"announcement" | "own">(aiReferenceSource === "own" ? "own" : "announcement");
+  // Modo "sem estampa": peca de marca licenciada que a IA se recusa a desenhar.
+  const [semEstampa, setSemEstampa] = useState(plainPrintMode);
+
+  // Ligar/desligar na mao. O worker e o robo tambem ligam sozinhos no primeiro
+  // bloqueio de politica - aqui o operador antecipa num produto que ele JA sabe
+  // que e licenciado, sem gastar uma geracao recusada.
+  function toggleSemEstampa(next: boolean) {
+    setSemEstampa(next); // otimista
+    fetch(`/api/products/${productId}/plain-print`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ plainPrintMode: next })
+    })
+      .then(() => router.refresh())
+      .catch(() => setSemEstampa(!next));
+  }
 
   function chooseRefSource(next: "announcement" | "own") {
     setRefSource(next);
@@ -131,6 +151,59 @@ export function ProductImagesSection({
               <p className="mt-2 text-xs opacity-70">{imageGenError}</p>
             </div>
           )}
+
+          {/* Escada de conteudo sensivel (camisola/moda intima): so informa em que
+              degrau o produto esta. Nao e botao - quem sobe e o worker/robo, e
+              "Liberar geracao" zera. Sem isto o operador ve a foto sair sem a
+              modelo e nao entende por que. */}
+          {sensitiveSceneLevel > 0 && (
+            <div
+              className="rounded-card border px-4 py-3 text-sm"
+              style={{ borderColor: "color-mix(in srgb, var(--info) 40%, transparent)", background: "color-mix(in srgb, var(--info) 10%, transparent)" }}
+            >
+              <p className="font-semibold" style={{ color: "var(--info)" }}>
+                A IA recusou este produto por conteúdo sensível — as fotos foram ajustadas.
+              </p>
+              <p className="mt-1" style={{ color: "var(--muted)" }}>
+                {sensitiveSceneLevel === 1
+                  ? "As fotos estão sendo geradas com cena neutra: a modelo continua, mas sem cama, sem pose deitada e sem enquadramento fechado no corpo."
+                  : "As fotos estão sendo geradas com a peça sozinha, em manequim invisível, sem modelo — foi o único jeito de a IA aceitar gerar."}
+              </p>
+              <p className="mt-1.5 text-xs" style={{ color: "var(--muted)" }}>
+                Trocou a foto de referência? Use &quot;Liberar geração&quot; para começar de novo do jeito normal.
+              </p>
+            </div>
+          )}
+
+          {/* Modo "sem estampa": produto de marca licenciada (Minnie, Snoopy,
+              Simpsons). A IA recusa desenhar a estampa, entao a peca sai lisa e
+              o operador compoe a arte real por cima. */}
+          <div
+            className="rounded-card border px-4 py-3 text-sm"
+            style={{
+              borderColor: semEstampa ? "color-mix(in srgb, var(--warn) 45%, transparent)" : "var(--line)",
+              background: semEstampa ? "color-mix(in srgb, var(--warn) 10%, transparent)" : "transparent"
+            }}
+          >
+            <label className="flex cursor-pointer items-start gap-2.5">
+              <input
+                type="checkbox"
+                checked={semEstampa}
+                onChange={(e) => toggleSemEstampa(e.target.checked)}
+                className="mt-0.5"
+              />
+              <span>
+                <span className="font-semibold" style={{ color: semEstampa ? "var(--warn)" : "var(--ink)" }}>
+                  Gerar sem a estampa (produto de marca licenciada)
+                </span>
+                <span className="mt-1 block text-xs" style={{ color: "var(--muted)" }}>
+                  {semEstampa
+                    ? "As fotos saem com a peça lisa, sem a estampa. Modelagem, cor e recortes continuam iguais aos do produto real — coloque a arte da estampa por cima no Canva antes de exportar, ou publique avisando que as fotos são ilustrativas."
+                    : "Ligue quando a peça tiver personagem de marca (Minnie, Snoopy, Simpsons). A IA se recusa a desenhar essas estampas e o produto fica sem foto nenhuma; com o modo ligado ela gera a mesma peça com a área da estampa lisa."}
+                </span>
+              </span>
+            </label>
+          </div>
 
           {/* Fonte de referencia pra IA: fotos do anuncio OU minhas fotos. */}
           <div>

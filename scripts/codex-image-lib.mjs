@@ -1,10 +1,40 @@
 // Execucao no Codex (image_gen). Os PROMPTS moram em image-prompt.mjs (fonte unica,
 // usada tambem pelo worker de servidor). Re-exportados aqui para compatibilidade.
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdtempSync, readdirSync, readFileSync, statSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, statSync, symlinkSync } from "node:fs";
+import { createHash } from "node:crypto";
 import { homedir, tmpdir } from "node:os";
 import { delimiter, join, resolve } from "node:path";
 export { IMAGE_SET, imageSetFor, buildPrompt, buildReferenceStylePrompt, commonRules, FIDELITY, FORBIDDEN_COPY, BRAND_STYLE, CATEGORY_AMBIANCE } from "./image-prompt.mjs";
+
+// INCIDENTE 2026-08-31: o Codex salva todo PNG em ~/.codex/generated_images, um
+// diretorio GLOBAL da maquina, e runCodexImage pegava "o mais recente". Com mais
+// de um robo rodando no mesmo PC (um por projeto), um robo levava o PNG do outro:
+// a foto de uma BUCHA ESTABILIZADORA (Mecanica Forte) foi salva como foto
+// principal de um Short Doll infantil (Shop do Pijama) - mesmo sha256, provado.
+// 11 pares de produtos de clientes diferentes contaminados em um unico dia.
+//
+// Aqui cada robo passa a ter o SEU proprio CODEX_HOME, entao nao existe mais
+// diretorio compartilhado pra colidir. O auth.json vai por SYMLINK para o
+// arquivo real (nao copia): o Codex rotaciona o refresh token nele, e uma copia
+// por pasta faria um robo invalidar o login dos outros.
+export function isolateCodexHome(seed) {
+  const real = process.env.CODEX_HOME || join(homedir(), ".codex");
+  const marca = createHash("sha256").update(String(seed || "default")).digest("hex").slice(0, 10);
+  const isolado = join(homedir(), `.codex-automatruth-${marca}`);
+  mkdirSync(join(isolado, "generated_images"), { recursive: true });
+  for (const nome of ["auth.json", "config.toml"]) {
+    const origem = join(real, nome);
+    const destino = join(isolado, nome);
+    if (!existsSync(origem) || existsSync(destino)) continue;
+    // Windows sem modo desenvolvedor nao cria symlink: cai pra copia. O login
+    // ainda funciona; so o refresh deixa de ser compartilhado (ver acima).
+    try { symlinkSync(origem, destino); }
+    catch { try { copyFileSync(origem, destino); } catch { /* segue sem */ } }
+  }
+  process.env.CODEX_HOME = isolado;
+  return isolado;
+}
 
 // Diretorios onde o Codex costuma salvar imagens geradas.
 export function generatedImageDirs() {
@@ -150,6 +180,13 @@ export function runCodexImage({
   ],
 } = {}) {
   const startMs = Date.now() - 2000; // margem
+  // Foto do diretorio ANTES de gerar. O PNG desta geracao e o que NAO estava
+  // aqui - identidade, nao "o mais recente" (ver isolateCodexHome: foi o "mais
+  // recente" que trocou imagem entre clientes em 2026-08-31). Com o CODEX_HOME
+  // isolado isto quase nunca desempata nada; e a rede de seguranca pra quando
+  // sobra algo na pasta (sessao interativa do operador, robo duplicado).
+  const antes = new Set();
+  for (const dir of generatedImageDirs()) for (const f of listPngs(dir, 0)) antes.add(f.path);
   // Resolve as fotos pra caminho ABSOLUTO (vamos rodar o Codex em outra pasta).
   const absImages = images.map((p) => resolve(p));
   // Roda numa PASTA TEMPORARIA VAZIA: sem isso, o Codex roda dentro do repo,
@@ -185,7 +222,18 @@ export function runCodexImage({
 
   let found = [];
   for (const dir of generatedImageDirs()) found = found.concat(listPngs(dir, startMs));
+  // So os PNGs que NASCERAM nesta geracao.
+  found = found.filter((f) => !antes.has(f.path));
   found.sort((a, b) => b.mtimeMs - a.mtimeMs);
+  // Mais de um PNG novo = nao da pra saber qual e o desta geracao. NUNCA chutar:
+  // chutar e exatamente o que gravou foto de um cliente no produto de outro.
+  // Falhar aqui devolve o slot pra fila e a proxima tentativa acerta.
+  if (found.length > 1) {
+    return {
+      ok: false,
+      error: `${found.length} PNGs novos apareceram durante esta geracao - nao da pra saber qual e o certo. Rode um robo por vez nesta maquina (ou feche a sessao interativa do Codex).`,
+    };
+  }
   if (!found.length) {
     // A OpenAI recusou a geracao (politica de conteudo)? Frases tipicas do Codex.
     const blocked = /(rejeitad[ao]|bloquead[ao]).{0,40}seguran|sistema de seguran|n[ãa]o consegui gerar a imagem|rejected by.{0,30}(safety|policy)|content[\s_-]?policy|pol[íi]tica de conte[úu]do/i.test(combined);

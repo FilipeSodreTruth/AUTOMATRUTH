@@ -10,6 +10,22 @@ export type ExportProduct = ProductReview & {
   images: ProductImage[];
 };
 
+// Produto em modo "sem estampa" (ProductReview.plainPrintMode): a estampa e de
+// marca licenciada e a IA nao pode desenha-la, entao as fotos saem com a peca
+// lisa. Quando o operador nao compoe a arte real por cima, a descricao precisa
+// avisar - senao o anuncio mostra uma peca lisa e entrega uma estampada.
+// Idempotente: exportar de novo (ou re-exportar por cima) nao empilha o aviso.
+const AVISO_ILUSTRATIVO =
+  "<p><em>Imagens ilustrativas: a estampa do produto pode variar em relação à mostrada nas fotos.</em></p>";
+
+export function comAvisoIlustrativo(html: string, plainPrintMode?: boolean | null) {
+  if (!plainPrintMode) return html;
+  const texto = String(html || "").trim();
+  if (!texto) return html;
+  if (/ilustrativ/i.test(texto)) return texto;
+  return texto + AVISO_ILUSTRATIVO;
+}
+
 // Ordem dos slots para a foto de capa ser sempre a de fundo branco.
 const SLOT_ORDER = ["1-fundo-branco", "2-especificacoes", "3-avaliacoes", "4-ambientada"];
 

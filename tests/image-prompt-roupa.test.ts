@@ -139,8 +139,8 @@ describe("conjunto roupa: o prompt nao contradiz a arte", () => {
     expect(prompt("roupa", "4-ambientada")).toContain("Estilo visual (infografico PREMIUM de marketplace");
   });
 
-  it("artes com modelo: sem proibicao de rosto e sem POSE_APOIADA, mas com anatomia completa", () => {
-    for (const key of ["2-especificacoes", "3-avaliacoes", "4-ambientada"]) {
+  it("as QUATRO artes tem modelo: sem proibicao de rosto e sem POSE_APOIADA, mas com anatomia completa", () => {
+    for (const key of ["1-fundo-branco", "2-especificacoes", "3-avaliacoes", "4-ambientada"]) {
       const p = prompt("roupa", key);
       expect(p).not.toContain("Sem rosto humano visivel");
       expect(p).not.toContain(POSE_APOIADA);
@@ -148,14 +148,28 @@ describe("conjunto roupa: o prompt nao contradiz a arte", () => {
     }
   });
 
-  it("foto de fundo branco continua sem gente e com apoio (e a mesma arte do padrao)", () => {
+  // Caso real 2026-08-31 (SKU 7861ST): a foto principal saiu com a crianca
+  // vestindo a peca e a cabeca cortada no queixo, porque a 1 era a arte do
+  // padrao e herdava "sem rosto humano visivel".
+  it("1-fundo-branco: modelo de corpo inteiro, sem cortar cabeca e sem cabide/manequim", () => {
     const p = prompt("roupa", "1-fundo-branco");
-    expect(p).toContain("Sem rosto humano visivel");
-    expect(p).toContain(POSE_APOIADA);
+    expect(p).toContain("VESTIDA por um modelo");
+    expect(p).toContain("entra INTEIRO no quadro");
+    expect(p).toMatch(/PROIBIDO cortar a cabeca/);
+    expect(p).toMatch(/sem cabide, sem manequim, sem flat lay/);
+  });
+
+  // O brief manda "use SO estes 3" no rodape e o objetivo mandava "4 icones":
+  // a arte obedecia o 4 e completava com um rotulo inventado.
+  it("2-especificacoes: o rodape segue a copy, nao um numero fixo de icones", () => {
+    const objetivo = arte("roupa", "2-especificacoes").objective as string;
+    expect(objetivo).not.toMatch(/faixa branca arredondada com 4 icones/);
+    expect(objetivo).toMatch(/UM icone por rotulo da faixa inferior da copy/);
+    expect(objetivo).toMatch(/PROIBIDO completar a faixa/);
   });
 
   it("nenhuma arte de roupa herda o angulo nem o layout do padrao", () => {
-    for (const key of ["2-especificacoes", "3-avaliacoes", "4-ambientada"]) {
+    for (const key of ["1-fundo-branco", "2-especificacoes", "3-avaliacoes", "4-ambientada"]) {
       const p = prompt("roupa", key);
       expect(p).not.toContain("Gire a camera");
       expect(p).not.toContain("Coluna de conteudo a ESQUERDA");

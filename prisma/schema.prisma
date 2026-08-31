@@ -349,6 +349,24 @@ model ProductReview {
   // as 4 imagens compartilharem a MESMA identidade (e regerar 1 slot sem destoar).
   imageArtDirection  String?
   imageArtDirectionAt DateTime?
+  // Modo "sem estampa": a peca tem estampa de MARCA LICENCIADA (Minnie, Snoopy,
+  // Simpsons...) e a OpenAI recusa gerar por politica de conteudo. Com o modo
+  // ligado a IA desenha a MESMA peca com a area da estampa LISA - o operador
+  // compoe a arte real por cima (Canva) ou vende com aviso de foto ilustrativa.
+  // Ligado sozinho pelo worker/robo no primeiro bloqueio de politica, e a mao
+  // pelo operador quando ele ja sabe que o produto e licenciado.
+  plainPrintMode     Boolean  @default(false)
+  // Escada de contorno da recusa por CONTEUDO SENSIVEL (safety_violations=[sexual]),
+  // que a OpenAI dispara em camisola/moda intima adulta mesmo com moderation=low
+  // (o nivel menos restritivo que a API oferece - nao ha o que afrouxar).
+  // O filtro e probabilistico e depende da CENA, nao so da foto de referencia: no
+  // Shop do Pijama a mesma referencia gerou 3 slots e foi recusada no 4o.
+  //   0 = normal
+  //   1 = cena neutra (mantem a modelo, tira cama/pose deitada/close no corpo)
+  //   2 = peca sozinha em manequim invisivel (excecao a regra "roupa precisa de modelo")
+  //   3+ = desiste e pausa o produto
+  // Sobe sozinho a cada recusa; volta a 0 quando o operador re-libera a geracao.
+  sensitiveSceneLevel Int     @default(0)
   // Tabela de medidas digitada pelo operador (JSON: colunas + linhas por tamanho).
   // Vira a arte "tabela-medidas", desenhada por codigo - nunca por IA, nunca lida
   // de imagem. Vazio = a arte nao existe para este produto.

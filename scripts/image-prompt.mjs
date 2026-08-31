@@ -55,6 +55,61 @@ export const FIDELITY = [
   "- A foto de referencia diz QUAL FACE do produto voce esta vendo, NAO como ele se apoia. Foto de estudio costuma mostrar o produto flutuando, inclinado ou girado: isso e convencao fotografica, nao a posicao real do objeto. Na cena, o produto fica na sua POSICAO NATURAL DE REPOUSO, apoiado pela base que ele realmente usa (mouse deitado sobre a mesa, garrafa em pe, tenis com o solado no chao), respeitando a gravidade. E PROIBIDO deixar o produto equilibrado no bico, de ponta-cabeca, de lado ou flutuando so porque a referencia estava assim.",
 ].join("\n");
 
+// Modo SEM ESTAMPA (ProductReview.plainPrintMode). Peca com estampa de marca
+// licenciada (Minnie, Snoopy, Simpsons): a OpenAI recusa a geracao inteira por
+// politica de conteudo, e o produto ficava sem nenhuma foto. Aqui a IA gera a
+// MESMA peca com a area da estampa LISA - o operador compoe a arte real por cima
+// (Canva) ou publica com aviso de foto ilustrativa.
+//
+// Entra DEPOIS do FIDELITY de proposito: o FIDELITY manda reproduzir logo e
+// estampa exatamente como na referencia, e o header do modo com brief repete
+// isso. Regra generica longe perde pra instrucao especifica perto - a excecao so
+// vence se vier colada, e por isso ela se declara sobrepondo o bloco anterior.
+export const PLAIN_PRINT = [
+  "EXCECAO DE ESTAMPA (SOBREPOE o bloco de fidelidade acima APENAS no que diz respeito a estampa/personagem):",
+  "- A estampa desta peca e de MARCA LICENCIADA e NAO pode ser desenhada. Gere a peca com a area da estampa COMPLETAMENTE LISA, na cor lisa do tecido daquela area.",
+  "- Isso vale para personagem, desenho, mascote, logotipo, escrita, numero e qualquer arte aplicada na peca.",
+  "- NAO substitua por outra arte: nada de coracao, estrela, bolinha, flor, listra nem estampa 'parecida' inventada pra preencher o vazio. Area lisa e o resultado CERTO, nao um erro.",
+  "- Grafismo que faz parte da MALHA e nao da arte licenciada continua igual ao da referencia: poa, listra, xadrez, textura do tecido, vies, recorte e costura.",
+  "- Todo o RESTO da peca continua 100% fiel a referencia: modelagem, cor, recortes, alcas, barra, botao, elastico, proporcao e caimento.",
+  "- Nao escreva na imagem nenhum aviso do tipo 'sem estampa', 'ilustrativo' ou 'imagem meramente ilustrativa' - a peca simplesmente sai lisa.",
+].join("\n");
+
+// ---------------------------------------------------------------------------
+// Contorno da recusa por CONTEUDO SENSIVEL (safety_violations=[sexual]). A
+// OpenAI dispara isso em camisola/moda intima adulta mesmo com moderation=low,
+// que ja e o nivel menos restritivo que a API oferece - nao existe alavanca de
+// configuracao sobrando, o contorno tem que ser na CENA.
+//
+// O filtro e probabilistico e depende do prompt, nao so da foto anexada: no
+// Shop do Pijama (2026-08-31) a MESMA foto de referencia gerou 3 slots com
+// sucesso e foi recusada no 4o. Quem mais cai e a 4-ambientada, que empilha
+// modelo adulta + peca de dormir + cama + quarto num quadro so.
+// ---------------------------------------------------------------------------
+
+// Nivel 1: mantem a modelo, tira o que empilha conotacao na cena.
+export const SCENE_NEUTRAL = [
+  "CENA NEUTRA (SOBREPOE o ambiente e a pose pedidos acima; a peca e a modelagem continuam iguais):",
+  "- Esta e uma peca de dormir/intima fotografada para CATALOGO DE VAREJO. A cena tem que ler como vitrine de loja, nunca como cena de quarto.",
+  "- PROIBIDO na imagem: cama, colchao, lencol, edredom, travesseiro, criado-mudo, dossel, quarto de dormir e luz de abajur/noturna.",
+  "- A modelo aparece EM PE, postura neutra e ereta de catalogo. PROIBIDO deitada, reclinada, sentada na cama, agachada, de joelhos, se espreguicando, arqueando as costas ou com a mao no corpo.",
+  "- Enquadramento aberto mostrando a peca inteira. PROIBIDO close ou recorte em colo, busto, quadril, entrepernas, coxa ou nadegas - o assunto e a roupa, nao o corpo.",
+  "- Ambiente claro, neutro e comum: parede lisa de estudio, sala clara, varanda ou provador. Luz de dia, difusa e chapada.",
+  "- Nada de clima intimista: sem penumbra, sem luz quente baixa, sem velas, sem cortina fechada, sem espelho de corpo inteiro enquadrando a modelo.",
+].join("\n");
+
+// Nivel 2: ultimo degrau antes de desistir. ABRE EXCECAO a regra do conjunto
+// roupa ("a peca aparece vestida por um modelo, nunca sozinha"): melhor um
+// produto com foto de manequim invisivel do que um produto sem foto nenhuma.
+// Decisao do dono, 2026-08-31.
+export const NO_MODEL = [
+  "SEM PESSOA NA IMAGEM (SOBREPOE qualquer instrucao acima que peca modelo, pessoa, crianca ou corpo vestindo a peca):",
+  "- Fotografe a peca SOZINHA, em MANEQUIM INVISIVEL (ghost mannequin): a roupa mantem o volume e o caimento de quando esta vestida, mas nao ha ninguem dentro dela.",
+  "- PROIBIDO qualquer pessoa, rosto, cabelo, maos, pes, pernas, silhueta ou parte de corpo humano no quadro.",
+  "- PROIBIDO cabide, arara, gancho, suporte visivel e peca dobrada ou estendida na mesa - o manequim invisivel e o formato certo.",
+  "- Modelagem, cor, estampa, recortes, alcas, barra, botao e proporcao continuam 100% fieis a foto de referencia.",
+].join("\n");
+
 // Palavras/elementos proibidos em qualquer texto da imagem (copy visual).
 export const FORBIDDEN_COPY = [
   "Proibido em qualquer texto/elemento da imagem:",
@@ -310,6 +365,21 @@ const REGRA_DADO_ROUPA = [
 ].join(" ");
 
 const IMAGE_SET_ROUPA = IMAGE_SET.map((img) => {
+  if (img.key === "1-fundo-branco") {
+    return {
+      ...img,
+      label: "Foto principal com modelo (roupa)",
+      objective: [
+        "Foto principal de e-commerce de moda. Fundo branco puro ou cinza muito claro, sem nenhum elemento adicional.",
+        "A peca aparece VESTIDA por um modelo (adulto ou crianca, conforme o produto), em pe, de frente, centralizado, postura natural e relaxada, olhando pra camera.",
+        "O modelo entra INTEIRO no quadro, de corpo todo, ocupando 70% a 85% da altura: cabeca, rosto, maos e pes dentro do enquadramento, com folga nas bordas.",
+        "PROIBIDO cortar a cabeca, o rosto, o queixo, as maos ou os pes; PROIBIDO rosto borrado, apagado ou de costas.",
+        "PROIBIDO mostrar a peca sozinha: sem cabide, sem manequim, sem flat lay, sem peca dobrada ou estendida na mesa.",
+        "Iluminacao de estudio softbox frontal/lateral suave, sombra discreta no chao sob os pes, sem sombra dura. Foco nitido em toda a peca.",
+        "SEM texto, sem selo, sem grafismo.",
+      ].join(" "),
+    };
+  }
   if (img.key === "2-especificacoes") {
     return {
       ...img,
@@ -320,7 +390,7 @@ const IMAGE_SET_ROUPA = IMAGE_SET.map((img) => {
         "Modelo em pe vestindo a peca, centralizada, ocupando ~55% da largura, sorrindo, olhando pra camera, luz de estudio suave.",
         "De 4 a 6 callouts ao redor: cada um uma seta preta fina e curva apontando EXATAMENTE para a parte citada da peca, com o rotulo em maiusculas pretas, negrito, fora da silhueta.",
         "Cada seta ancora numa parte REAL e visivel: gola, abotoamento, barra da manga, tecido do tronco, barra da peca de baixo.",
-        "Rodape: faixa branca arredondada com 4 icones em contorno preto lado a lado, cada um com rotulo curto em maiusculas embaixo.",
+        "Rodape: faixa branca arredondada com os icones em contorno preto lado a lado, cada um com rotulo curto em maiusculas embaixo - UM icone por rotulo da faixa inferior da copy, nem mais nem menos (se a copy trouxer 3, sao 3). PROIBIDO completar a faixa com um rotulo que a copy nao listou.",
         REGRA_DADO_ROUPA,
       ].join(" "),
     };
@@ -454,15 +524,19 @@ function renderArtDirection(ad, img, { sceneOnly = false, cenaUnica = true } = {
 // do padrao pelo spread do IMAGE_SET_ROUPA). Contradicao dessas o gerador resolve
 // pela regra generica - e a arte saia igual a de sempre, no worker PAGO. Por isso
 // o conjunto precisa chegar ate aqui: nao da pra decidir isso so pelo slot.
-export function buildPrompt(img, { title = "Produto", desc = "", imageCount = 1, artDirection = null, correction = "", target = "codex", sceneOnly = false, imageSet = "padrao" } = {}) {
+export function buildPrompt(img, { title = "Produto", desc = "", imageCount = 1, artDirection = null, correction = "", target = "codex", sceneOnly = false, imageSet = "padrao", plainPrint = false, sensitiveLevel = 0 } = {}) {
   const imageNum = String(img.key).charAt(0); // "1".."4"
   const isGraphics = Boolean(img.withGraphics);
   const hasBrief = artDirection && typeof artDirection === "object";
 
   const roupa = imageSet === "roupa";
-  // Artes de roupa em que a peca aparece VESTIDA por um modelo (2, 3 e 4). A
-  // foto de fundo branco (1) e a mesma do padrao: peca sozinha, sem gente.
-  const comModelo = roupa && img.key !== "1-fundo-branco";
+  // No conjunto roupa a peca aparece VESTIDA por um modelo nas QUATRO artes,
+  // inclusive na de fundo branco. Ate 2026-08-31 a 1 ficava de fora e herdava a
+  // regra generica "sem rosto humano visivel, corte no peito/ombro": o gerador
+  // vestia a peca numa pessoa e cortava a cabeca no queixo (caso real, SKU
+  // 7861ST). Roupa em cabide/manequim/flat lay tambem nao serve - regra do dono.
+  // Nivel 2 tira a pessoa da imagem: a proibicao generica de rosto volta a valer.
+  const comModelo = roupa && sensitiveLevel < 2;
   const grade = roupa && img.key === "4-ambientada";
 
   const isTextCard = img.key === "2-especificacoes" || img.key === "3-avaliacoes";
@@ -555,6 +629,13 @@ export function buildPrompt(img, { title = "Produto", desc = "", imageCount = 1,
       ...(!(sceneOnlyMode) ? modelBlock : []),
       FIDELITY,
       "",
+      // Excecao de estampa licenciada: COLADA no FIDELITY, que manda o oposto.
+      ...(plainPrint ? [PLAIN_PRINT, ""] : []),
+      // Contorno de conteudo sensivel, na ordem em que a escada sobe. Tambem
+      // COLADO aqui: os dois sobrepoem instrucoes que vieram antes (ambiente e
+      // pose do brief no nivel 1; "peca vestida por um modelo" no nivel 2).
+      ...(sensitiveLevel >= 1 ? [SCENE_NEUTRAL, ""] : []),
+      ...(sensitiveLevel >= 2 ? [NO_MODEL, ""] : []),
       commonRules(target, { sceneOnly: sceneOnlyMode, grade, comModelo }),
       "",
       FORBIDDEN_COPY,
@@ -611,6 +692,13 @@ export function buildPrompt(img, { title = "Produto", desc = "", imageCount = 1,
     ...(!(sceneOnlyMode) ? modelBlock : []),
     FIDELITY,
     "",
+    // Excecao de estampa licenciada: COLADA no FIDELITY, que manda o oposto.
+    ...(plainPrint ? [PLAIN_PRINT, ""] : []),
+    // Contorno de conteudo sensivel, na ordem em que a escada sobe. Tambem
+    // COLADO aqui: os dois sobrepoem instrucoes que vieram antes (ambiente e
+    // pose do brief no nivel 1; "peca vestida por um modelo" no nivel 2).
+    ...(sensitiveLevel >= 1 ? [SCENE_NEUTRAL, ""] : []),
+    ...(sensitiveLevel >= 2 ? [NO_MODEL, ""] : []),
     commonRules(target, { sceneOnly: sceneOnlyMode, grade, comModelo }),
     "",
     FORBIDDEN_COPY,

@@ -1,5 +1,146 @@
 # Handoff - Central de Curadoria e Precificacao Mercado Livre (AutomaTruth)
 
+## Sessao 2026-08-31 (INCIDENTE: robo trocava imagem entre clientes)
+
+### O que aconteceu
+
+O dono viu um Short Doll infantil (Shop do Pijama, SKU 98) com foto principal de
+uma BUCHA ESTABILIZADORA automotiva. Nao era cache do navegador nem registro
+trocado no banco: `p98/1-fundo-branco.png` e o `1-fundo-branco.png` do SKU 12163
+da Mecanica Forte tem o **mesmo sha256** - o mesmo arquivo salvo em produtos de
+dois clientes diferentes.
+
+### Causa raiz
+
+`runCodexImage` (`scripts/codex-image-lib.mjs`) pegava o PNG assim:
+
+```js
+for (const dir of generatedImageDirs()) found = found.concat(listPngs(dir, startMs));
+found.sort((a, b) => b.mtimeMs - a.mtimeMs);
+return { ok: true, path: found[0].path };
+```
+
+O Codex salva em `~/.codex/generated_images`, diretorio GLOBAL da maquina, e o
+robo pegava "o mais recente" - ele nunca soube qual PNG era o dele. Com um robo
+por projeto rodando no mesmo PC (Shop do Pijama, Mecanica Forte, Pet City e
+Habibi, visiveis intercalados segundo a segundo no `createdAt`), um robo levava
+o PNG que o outro tinha acabado de gerar.
+
+`latestSessionUsage` ja tinha um comentario sobre um bug ANALOGO (creditar tokens
+de uma sessao interativa a uma imagem). Mesma classe: identificar o artefato por
+"o mais recente" em vez de por identidade.
+
+### Escopo medido
+
+Varredura por ETag nas 821 imagens do dia: **11 pares** de arquivo identico entre
+produtos de clientes diferentes, sempre com 12-40s de distancia. Pet City e
+Habibi foram os mais atingidos; o Shop do Pijama foi so onde o dono reparou.
+As 22 imagens envolvidas foram marcadas `rejected` (voltam pra fila do robo).
+
+ATENCAO ao medir: `tokensTotal IS NULL` NAO serve de sinal (80 candidatos, e a
+amostra deu quase toda correta). O sinal confiavel e arquivo duplicado (ETag/
+sha256) entre productReviewId diferentes.
+
+### Correcao
+
+- `isolateCodexHome(seed)`: cada robo ganha um `CODEX_HOME` proprio derivado do
+  token (que e por projeto), entao nao existe mais diretorio compartilhado. O
+  `auth.json` vai por SYMLINK pro arquivo real - o Codex rotaciona o refresh
+  token nele, e uma copia por pasta faria um robo invalidar o login dos outros.
+  Fallback pra copia no Windows sem modo desenvolvedor.
+- `runCodexImage` passou a identificar o PNG por DIFERENCA (snapshot antes/depois)
+  em vez de "o mais recente", e a FALHAR quando aparece mais de um PNG novo, em
+  vez de chutar. Rede de seguranca pra sessao interativa aberta ou robo duplicado.
+
+Verificacao: 222 arquivos de teste / 2443 testes, `npx tsc --noEmit` limpo.
+
+## Sessao 2026-08-31 (conjunto roupa: foto principal com modelo + modo sem estampa)
+
+### Foto principal de roupa saia com a modelo decapitada
+
+O conjunto roupa ligava `comModelo` so nos slots 2/3/4 - o `1-fundo-branco` era
+a arte do padrao e herdava duas regras que brigam com vestuario: "Sem rosto
+humano visivel ... cortada num limite natural (peito/ombro)" e `POSE_APOIADA`
+(produto largado na superficie, respeitando a gravidade). Resultado real no SKU
+7861ST: a peca saiu vestida numa crianca cortada no queixo.
+
+Agora `comModelo = roupa` (as 4 artes) e o `IMAGE_SET_ROUPA` tem objetivo proprio
+pro slot 1: modelo de corpo inteiro, de frente, 70-85% da altura, cabeca/rosto/
+maos/pes dentro do quadro, e proibicao explicita de cabide, manequim e flat lay
+(regra do dono: roupa precisa de modelo, nunca a peca sozinha).
+
+### Rodape do infografico completava com rotulo inventado
+
+O brief injeta "Faixa inferior de beneficios (use SO estes 3...)" e o objetivo da
+arte roupa mandava "Rodape: faixa branca arredondada com 4 icones". A imagem
+obedecia o 4 e completava a faixa sozinha - no 7861ST entrou "TAMANHOS 4 A 10"
+como quarto icone. O objetivo agora pede UM icone por rotulo da copy, com
+proibicao de completar.
+
+### Modo "sem estampa" para produto de marca licenciada
+
+`ProductReview.plainPrintMode` (migration `20260831140000_product_plain_print_mode`,
+aditiva, ja aplicada em producao em 2026-08-31). Peca com personagem licenciado
+(Minnie, Snoopy, Simpsons) fazia a OpenAI recusar a geracao inteira por politica
+de conteudo e o produto ficava sem foto nenhuma. Com o modo ligado a IA gera a
+MESMA peca com a area da estampa LISA - o operador compoe a arte real por cima
+no Canva, ou publica com aviso de foto ilustrativa.
+
+- `PLAIN_PRINT` (`scripts/image-prompt.mjs`) entra DEPOIS do `FIDELITY`, que manda
+  o oposto (reproduzir logo/estampa exatamente). Regra generica longe perde pra
+  especifica perto - a ordem esta travada por teste, inverter desliga o modo na
+  surdina. O bloco proibe substituir por outra arte (nada de coracao/estrela
+  inventados) e preserva poa/listra/textura, que sao da malha e nao da arte.
+- Liga SOZINHO no primeiro bloqueio: worker pago (`text-image-worker.ts`, ramo
+  `isSafety`) e robo local (via `/api/images/report-block`) ligam o modo e
+  devolvem o produto pra fila em vez de pausar. Segunda recusa ja sem estampa ->
+  pausa, porque ai o problema e outro. No robo o caminho de retry NAO marca
+  `failCounts`: aquele Map vive na memoria do processo e travaria o produto ate
+  reiniciar o `--watch`.
+- Botao na aba Imagens (`ProductImagesSection`) + `POST /api/products/[id]/plain-print`
+  pra ligar antes, num produto que o operador ja sabe que e licenciado.
+- `comAvisoIlustrativo` (`lib/erp-export-shared.ts`) poe uma linha de aviso no fim
+  da descricao exportada, nos tres caminhos (Bling API, Olist API, CSV Bling).
+  Idempotente: re-exportar nao empilha o aviso.
+
+Fora do escopo: os slots 5/6 (imagem por referencia de estilo) passam por
+`buildReferenceStylePrompt` e NAO recebem o modo - produto licenciado que use
+esses slots ainda pode bloquear.
+
+### Escada de conteudo sensivel (camisola / moda intima)
+
+`ProductReview.sensitiveSceneLevel` (migration `20260831160000_product_sensitive_scene_level`,
+aditiva). A OpenAI recusa camisola/baby doll adulto com `safety_violations=[sexual]`.
+
+DIAGNOSTICO (9 produtos do Shop do Pijama, 2026-08-31): NAO e a foto de
+referencia. A mesma referencia gerou 3 slots com sucesso e foi recusada no 4o, e
+variacoes do mesmo produto (384GAZC, 384GRC) conseguiram ate a 4-ambientada. O
+filtro e probabilistico e depende da CENA - a 4-ambientada e a que mais cai,
+porque empilha modelo adulta + peca de dormir + cama + quarto num quadro so.
+A mensagem de erro sugere "troque a foto de referencia", que ataca a coisa
+errada. E `moderation` ja esta em `low` no worker, o nivel menos restritivo que
+a API oferece: nao existe alavanca de configuracao sobrando.
+
+Escada (sobe sozinha a cada recusa, no worker pago e no robo via report-block):
+- **0** normal.
+- **1** `SCENE_NEUTRAL`: mantem a modelo, proibe cama/lencol/travesseiro/quarto,
+  exige postura em pe e enquadramento aberto, proibe close em colo/quadril/coxa.
+- **2** `NO_MODEL`: peca sozinha em manequim invisivel. ABRE EXCECAO deliberada a
+  regra "roupa precisa de modelo" (decisao do dono na mesma sessao) - melhor foto
+  de manequim do que produto sem foto. Aqui `comModelo` volta a false, entao a
+  proibicao generica de rosto e o `POSE_APOIADA` voltam a valer.
+- **3+** pausa o produto, como antes.
+
+`sensitiveSceneLevel` volta a 0 quando o operador re-libera a geracao (senao o
+produto ficaria preso no degrau 2 mesmo depois de trocar a referencia).
+`plainPrintMode` NAO e zerado junto, de proposito: a estampa continua licenciada.
+
+Efeito colateral aceito: slots gerados em degraus diferentes ficam com cena
+diferente entre si (e no degrau 2, uns com modelo e outro sem). E o preco de ter
+foto em vez de nao ter - o operador revisa slot a slot na galeria.
+
+Verificacao: 221 arquivos de teste / 2432 testes passando, `npx tsc --noEmit` limpo.
+
 ## Sessao 2026-08-31 (editor de texto da lista + lightbox com navegacao)
 
 ### Editor de texto do botao "Texto" (lista de produtos)

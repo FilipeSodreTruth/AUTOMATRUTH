@@ -26,10 +26,14 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
 
   const body = await request.json().catch(() => ({}));
   const approved = Boolean(body?.approved);
-  // Liberar de novo limpa um eventual bloqueio anterior (ex.: trocou pra outras fotos).
+  // Liberar de novo limpa um eventual bloqueio anterior (ex.: trocou pra outras
+  // fotos) E zera a escada de conteudo sensivel: sem isso o produto ficaria preso
+  // no ultimo degrau (peca sem modelo) para sempre, mesmo depois de o operador
+  // trocar a foto de referencia. O plainPrintMode NAO e zerado de proposito - a
+  // estampa continua sendo licenciada depois de re-liberar.
   await prisma.productReview.update({
     where: { id },
-    data: { imageGenApproved: approved, ...(approved ? { imageGenError: null } : {}) }
+    data: { imageGenApproved: approved, ...(approved ? { imageGenError: null, sensitiveSceneLevel: 0 } : {}) }
   });
   return NextResponse.json({ ok: true, imageGenApproved: approved });
 }

@@ -9,6 +9,21 @@ export type PatchNote = {
 export const PATCH_NOTES: PatchNote[] = [
   {
     date: "2026-08-31",
+    title: "Camisola e moda íntima deixam de travar sem foto",
+    description: "A IA recusava gerar camisola, baby doll e peça de dormir adulta por \"conteúdo sensível\", e o produto ficava sem foto nenhuma. Agora o sistema tenta sozinho de novo: primeiro com cena neutra (a modelo continua, mas sem cama, sem pose deitada e sem enquadramento fechado no corpo) e, se ainda assim recusar, com a peça sozinha em manequim invisível. A aba Imagens mostra em que ajuste o produto está, e \"Liberar geração\" volta tudo ao normal."
+  },
+  {
+    date: "2026-08-31",
+    title: "Produto de marca licenciada agora sai com foto",
+    description: "Peça com personagem de marca (Minnie, Snoopy, Simpsons) ficava sem foto nenhuma, porque a IA se recusa a desenhar essas estampas. Agora ela gera a mesma peça com a área da estampa lisa — modelagem, cor e recortes iguais aos do produto real — para você colocar a arte por cima no Canva. O modo liga sozinho no primeiro bloqueio e também tem uma opção na aba Imagens para ligar antes, num produto que você já sabe que é licenciado. Com ele ligado, a descrição exportada leva um aviso de que as imagens são ilustrativas."
+  },
+  {
+    date: "2026-08-31",
+    title: "Foto principal de roupa sai com o modelo inteiro",
+    description: "Em projeto de roupa, a foto de fundo branco agora sai com a peça vestida por um modelo de corpo inteiro, com rosto e pés dentro do quadro — antes ela herdava a regra geral de \"sem rosto\" e vinha com a cabeça cortada. A faixa de ícones do infográfico também parou de inventar um rótulo a mais só pra fechar quatro."
+  },
+  {
+    date: "2026-08-31",
     title: "Fotos de referência ampliam e dá pra passar de uma pra outra",
     description: "As fotos de referência agora abrem ampliadas com um clique, igual às geradas pela IA. Dentro da foto ampliada aparecem setas nas laterais (e as setas ← → do teclado funcionam) pra passar pelas fotos daquela galeria, com o contador 1/3 embaixo."
   },

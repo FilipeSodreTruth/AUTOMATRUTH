@@ -71,6 +71,8 @@ export async function GET(request: NextRequest) {
       aiReferenceImages: true,
       referencePhotoUrls: true,
       manualPhotoUrl: true,
+      plainPrintMode: true,
+      sensitiveSceneLevel: true,
       decisions: {
         orderBy: { createdAt: "desc" },
         take: 1,
@@ -176,7 +178,8 @@ export async function GET(request: NextRequest) {
       }
     }
 
-    pending.push({ id: product.id, sku: product.sku, title, desc, refImageUrl, refImageUrls, slots, corrections, styleReferences });
+    // Modo "sem estampa" (produto de marca licenciada): o robo repassa pro prompt.
+    pending.push({ id: product.id, sku: product.sku, title, desc, refImageUrl, refImageUrls, slots, corrections, styleReferences, plainPrint: product.plainPrintMode, sensitiveLevel: product.sensitiveSceneLevel });
   }
 
   return NextResponse.json({ ok: true, projectId: payload.projectId, imageSet: conjunto, count: pending.length, products: pending });

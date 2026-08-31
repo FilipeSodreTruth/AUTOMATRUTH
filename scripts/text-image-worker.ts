@@ -22,6 +22,7 @@ import { prisma } from "../lib/prisma";
 import { uploadImage } from "../lib/supabase-storage";
 import { resolveAiReferenceUrls, orderReferencesForSlot } from "../lib/candidate-media";
 import { pendingWorkerSlots } from "../lib/text-image-eligibility";
+import { explicarImageGenError } from "../lib/image-error-humano";
 import { imageSetOf } from "../lib/image-sets";
 import { modelForSlot, slotRole } from "../lib/image-roles";
 import { estimateImageUsd, imageUsdFromTokens, usdToBrl } from "../lib/image-cost";
@@ -135,6 +136,8 @@ async function runCycle(): Promise<number> {
           referencePhotoUrls: true,
           manualPhotoUrl: true,
           imageArtDirection: true,
+          plainPrintMode: true,
+          sensitiveSceneLevel: true,
           projectId: true,
           createdAt: true,
           decisions: { orderBy: { createdAt: "desc" as const }, take: 1, select: { candidateId: true } },
@@ -264,6 +267,8 @@ async function runCycle(): Promise<number> {
         target: "openai",
         sceneOnly: slotSceneOnly,
         imageSet: conjuntoDoProduto,
+        plainPrint: product.plainPrintMode,
+        sensitiveLevel: product.sensitiveSceneLevel,
       });
       try {
         const t0 = Date.now();
@@ -393,8 +398,45 @@ async function runCycle(): Promise<number> {
           const isSafety =
             (status === 400 && /safety|moderation|content[\s_-]?policy|pol[íi]tica/i.test(message)) ||
             err?.code === "moderation_blocked";
+          // CONTEUDO SENSIVEL (safety_violations=[sexual]): camisola/moda intima
+          // adulta. Nao adianta trocar a foto de referencia - o filtro e
+          // probabilistico e depende da CENA (a mesma referencia gera 3 slots e
+          // e recusada no 4o), e moderation ja esta em "low", o nivel menos
+          // restritivo da API. A escada tenta cena neutra e depois peca sem
+          // modelo antes de desistir. Reusa o classificador da UI pra nao
+          // duplicar o regex de safety_violations.
+          if (explicarImageGenError(message)?.tipo === "sexual" && product.sensitiveSceneLevel < 2) {
+            const proximo = product.sensitiveSceneLevel + 1;
+            const oQue = proximo === 1 ? "CENA NEUTRA (sem cama/pose deitada/close)" : "PECA SEM MODELO (manequim invisivel)";
+            console.error(`    ⚠ ${slot}: recusado por conteudo sensivel - subindo para ${oQue} e re-tentando no proximo ciclo.`);
+            await prisma.productReview.update({
+              where: { id: product.id },
+              data: { sensitiveSceneLevel: proximo, imageGenError: null },
+            });
+            break; // proximo produto; este volta na fila no degrau seguinte
+          }
+
+          // Recusa por politica quase sempre e estampa de marca licenciada
+          // (Minnie, Snoopy, Simpsons). Antes o produto ficava pausado SEM
+          // nenhuma foto. Agora a primeira recusa liga o modo "sem estampa" e
+          // deixa o produto na fila: o proximo ciclo gera a mesma peca com a
+          // area da estampa lisa, pro operador compor a arte real por cima.
+          // Se recusar DE NOVO ja sem estampa, ai sim pausa - o problema e outro.
+          const ehSensivel = explicarImageGenError(message)?.tipo === "sexual";
+          if (isSafety && !ehSensivel && !product.plainPrintMode) {
+            console.error(`    ⚠ ${slot}: recusado pela politica da OpenAI - ligando o modo SEM ESTAMPA e re-tentando no proximo ciclo.`);
+            await prisma.productReview.update({
+              where: { id: product.id },
+              data: { plainPrintMode: true, imageGenError: null },
+            });
+            break; // proximo produto; este volta na fila ja sem estampa
+          }
           if (isSafety) {
-            console.error(`    ⛔ ${slot}: recusado pela politica da OpenAI - pausando o produto.`);
+            console.error(
+              ehSensivel
+                ? `    ⛔ ${slot}: recusado por conteudo sensivel mesmo com a peca SEM MODELO - pausando o produto.`
+                : `    ⛔ ${slot}: recusado pela politica da OpenAI mesmo SEM ESTAMPA - pausando o produto.`
+            );
           } else {
             console.error(`    ⛔ ${slot}: erro permanente (4xx), pausando o produto (${status}).`);
           }
