@@ -20,9 +20,9 @@ interface Status {
 // Painel de conexao do Olist (Tiny) por projeto. Ao contrario do Bling, NAO existe
 // app da empresa: o app OAuth e criado na conta Tiny de cada cliente, entao SEMPRE
 // exige clientId/secret proprios. Sem projectId -> projeto atual (cookie).
-// showCredentials=false (operador comum): esconde o form/instrucoes de Client ID/Secret
-// (setup tecnico, so admin) e mostra apenas o status + Conectar/Reconectar quando ja
-// configurado — mesmo padrao do showOwnApp do BlingProjectPanel.
+// showCredentials=false (cliente nao proprietario): esconde o form/instrucoes de
+// Client ID/Secret e mostra apenas o status. Admin, dono e operador com acesso
+// recebem true conforme a politica compartilhada da conexao ERP.
 export function OlistProjectPanel({ collapsible = false, projectId, showCredentials = true }: { collapsible?: boolean; projectId?: string; showCredentials?: boolean }) {
   const qs = projectId ? `?projectId=${encodeURIComponent(projectId)}` : "";
   const [open, setOpen] = useState(!collapsible);
@@ -134,7 +134,7 @@ export function OlistProjectPanel({ collapsible = false, projectId, showCredenti
       {!open ? null : (
         <>
           {/* Conexao expirada: o refresh token do Keycloak passou de ~24h, precisa reconectar. */}
-          {status?.refreshExpired && (
+          {status?.refreshExpired && showCredentials && (
             <div
               className="mt-3 flex flex-wrap items-center gap-2 rounded-card border px-3 py-2 text-sm"
               style={{ borderColor: "var(--warn)", color: "var(--warn)" }}
@@ -153,26 +153,9 @@ export function OlistProjectPanel({ collapsible = false, projectId, showCredenti
 
           {!showCredentials ? (
             <div className="mt-3">
-              {status?.configured ? (
-                <div className="flex flex-wrap items-center gap-2">
-                  <a
-                    href={`/api/olist/oauth/start${qs}`}
-                    className="focus-ring inline-flex h-10 items-center gap-2 rounded-full px-4 text-sm font-medium transition hover:brightness-110"
-              style={{ background: "var(--neon)", color: "var(--accent-ink)" }}
-                  >
-                    <Link2 size={15} /> {status.connected ? "Reconectar" : "Conectar"}
-                  </a>
-                  {status?.connected && (
-                    <Button variant="ghost" onClick={disconnect} disabled={busy}>
-                      Desconectar
-                    </Button>
-                  )}
-                </div>
-              ) : (
-                <p className="text-sm" style={{ color: "var(--muted)" }}>
-                  Peça a um administrador para configurar as credenciais do Olist.
-                </p>
-              )}
+              <p className="text-sm" style={{ color: "var(--muted)" }}>
+                Você pode consultar o status. Peça ao dono do projeto, a um operador ou administrador para gerenciar a conexão.
+              </p>
               {message && (
                 <p className="mt-2 text-sm font-medium" style={{ color: message.type === "ok" ? "var(--ok)" : "var(--danger)" }}>{message.text}</p>
               )}

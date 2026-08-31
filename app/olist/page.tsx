@@ -3,8 +3,9 @@ import { AppShell } from "@/components/AppShell";
 import { OlistProjectPanel } from "@/components/OlistProjectPanel";
 import { HelpLink } from "@/components/HelpLink";
 import { Kicker } from "@/components/hud";
+import { canManageErpConnection } from "@/lib/erp-connection-access";
 import { getCurrentProject } from "@/lib/project-context";
-import { getSessionUser, isAdmin } from "@/lib/session";
+import { getSessionUser } from "@/lib/session";
 
 export default async function OlistPage() {
   const user = await getSessionUser();
@@ -25,7 +26,12 @@ export default async function OlistPage() {
         <HelpLink section="olist" />
       </div>
       <div className="max-w-2xl">
-        <OlistProjectPanel showCredentials={isAdmin(user)} />
+        <OlistProjectPanel
+          showCredentials={canManageErpConnection({
+            role: user.role,
+            isProjectOwner: project.ownerId === user.id
+          })}
+        />
       </div>
     </AppShell>
   );

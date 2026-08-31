@@ -1,5 +1,21 @@
 # Handoff - Central de Curadoria e Precificacao Mercado Livre (AutomaTruth)
 
+## Sessao 2026-08-31 (conexao Olist para operador e dono)
+
+A tela `/olist` escondia o cadastro de Client ID/Secret de qualquer pessoa que
+nao fosse admin. Por isso o dono operador do projeto `New Store` via apenas
+"Nao configurado" e a orientacao para procurar um administrador, embora a API
+aceitasse a alteracao de qualquer usuario com acesso ao projeto.
+
+A politica agora e unica na interface e no backend: admin, dono do projeto e
+operador com acesso podem configurar, conectar, reconectar e desconectar o
+Olist. Cliente nao proprietario continua vendo o status, mas recebe HTTP 403
+antes de qualquer gravacao, remocao ou emissao do state OAuth. Client Secret e
+tokens permanecem apenas no servidor.
+
+Verificacao: `npx tsc --noEmit` sem erros; `npm test` com 228 arquivos e 2.470
+testes passando.
+
 ## Sessao 2026-08-31 (contorno degradava foto boa por azar)
 
 O dono reparou que "todos" os produtos passaram a sair sem estampa. Eram DOIS
