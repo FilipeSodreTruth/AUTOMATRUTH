@@ -61,6 +61,19 @@ sozinhas no servidor — você não precisa fazer nada para elas.
 
 4) Para PARAR o robô: feche a janela.
 
+5) VÁRIOS PROJETOS AO MESMO TEMPO (um robô para cada):
+   - No app, ABRA O OUTRO PROJETO e pegue a linha de instalação
+     dele (mesmo lugar de onde você pegou esta). Rode a linha.
+   - Vai aparecer na Mesa um ícone JÁ COM O NOME DO PROJETO:
+         Robô de Fotos - Shop do Pijama.command
+         Robô de Fotos - Mecanica Forte.command
+     Cada um já vem com o token do seu projeto — não precisa
+     renomear nada nem colar token de novo.
+   - Pode deixar as duas janelas abertas ao mesmo tempo: cada
+     robô trabalha só na fila do seu projeto.
+   - Não adianta abrir dois robôs DO MESMO projeto — eles se
+     atrapalham e nenhum dos dois gera.
+
 ----------------------------------------------------------------
  PROBLEMAS COMUNS
 ----------------------------------------------------------------

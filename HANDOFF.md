@@ -1,5 +1,42 @@
 # Handoff - Central de Curadoria e Precificacao Mercado Livre (AutomaTruth)
 
+## Sessao 2026-08-31 (robo Mac: um atalho por projeto)
+
+Continuacao do incidente acima. Resolvido o CODEX_HOME, sobrou o launcher: ele
+guardava UM token em `~/.automatruth-robo/.robot-token`, entao abrir o robo do
+segundo projeto sobrescrevia o token do primeiro - nao dava pra deixar os dois
+abertos. No Windows isso ja funcionava porque o `.cmd` grava o token ao lado de
+si mesmo, e basta ter uma pasta por projeto.
+
+Agora o launcher do Mac se identifica pelo PROPRIO NOME do arquivo: o usuario
+duplica o atalho na Mesa e renomeia ("Robô de Fotos - Shop do Pijama.command"),
+e cada copia vira um robo independente com token proprio em
+`~/.automatruth-robo/tokens/<perfil>.token`. Os SCRIPTS seguem compartilhados -
+um download, uma atualizacao pra todos.
+
+- Nome padrao ("Robô de Fotos") continua no `.robot-token` antigo: instalacao
+  existente nao precisa colar token de novo.
+- `instalar-robo-mac.sh` aceita `AUTOMATRUTH_PERFIL` pra ja criar o atalho
+  nomeado e gravar o token no arquivo do perfil.
+- E o atalho JA VEM NOMEADO: `/api/images/robot-installer` le o token da linha
+  de instalacao (que diz qual projeto e) e injeta `AUTOMATRUTH_PERFIL` no script
+  servido. Rodar a linha do projeto X cria "Robô de Fotos - X.command" com o
+  token de X. Renomear na mao virou fallback, nao o caminho normal.
+- `LEIA-ME-MAC.txt` passo 5: pegar a linha de instalacao do outro projeto.
+
+ARMADILHA de quoting na injecao: `: "${VAR:='x'}"` NAO serve - dentro de aspas
+duplas as aspas simples entram LITERAIS no valor e o atalho sai como
+"Robô de Fotos - 'Shop do Pijama'.command". Tem que ser a forma explicita
+`if [ -z "${VAR:-}" ]; then VAR='x'; fi`. O teste unitario da rota nao pegou
+isso (so comparava string); quem pegou foi o teste ponta a ponta do
+`robo-mac.test.sh`, que roda o script servido de verdade.
+
+Continua valendo: dois robos do MESMO projeto compartilham token e CODEX_HOME, e
+a rede de seguranca do `runCodexImage` faz os dois falharem ("2 PNGs novos") em
+vez de trocar imagem. Nao adianta duplicar robo do mesmo projeto pra ir rapido.
+
+Verificacao: `bash scripts/robo-mac.test.sh` - 41 testes, 0 falhas (9 novos).
+
 ## Sessao 2026-08-31 (INCIDENTE: robo trocava imagem entre clientes)
 
 ### O que aconteceu
