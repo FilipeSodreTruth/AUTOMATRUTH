@@ -61,6 +61,18 @@ sozinhas no servidor — você não precisa fazer nada para elas.
 
 4) Para PARAR o robô: feche a janela.
 
+5) VÁRIOS PROJETOS AO MESMO TEMPO (um robô para cada):
+   - Clique no ícone "Robô de Fotos" da Mesa e faça Duplicar
+     (Cmd+D). Renomeie a cópia com o nome do projeto, assim:
+         Robô de Fotos - Shop do Pijama.command
+         Robô de Fotos - Mecanica Forte.command
+   - Abra cada um e cole o token DAQUELE projeto (cada arquivo
+     guarda o seu; um não apaga mais o token do outro).
+   - Pode deixar as duas janelas abertas ao mesmo tempo: cada
+     robô trabalha só na fila do seu projeto.
+   - Não adianta abrir dois robôs DO MESMO projeto — eles se
+     atrapalham e nenhum dos dois gera.
+
 ----------------------------------------------------------------
  PROBLEMAS COMUNS
 ----------------------------------------------------------------

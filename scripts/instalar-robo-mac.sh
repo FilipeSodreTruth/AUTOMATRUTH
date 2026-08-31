@@ -13,7 +13,17 @@ BASEURL="${AUTOMATRUTH_BASE_URL:-https://automatruth-automatruth.wflubn.easypane
 PACK_URL="${AUTOMATRUTH_PACK_URL:-$BASEURL/api/images/robot-scripts?token=${AUTOMATRUTH_TOKEN:-}}"
 ROBO_DIR="${AUTOMATRUTH_ROBO_DIR:-$HOME/.automatruth-robo}"
 DESKTOP_DIR="${AUTOMATRUTH_DESKTOP_DIR:-$HOME/Desktop}"
-LAUNCHER_NOME="Robô de Fotos.command"
+# AUTOMATRUTH_PERFIL nomeia o atalho por projeto ("Robô de Fotos - Pijama.command")
+# e da a ele um token proprio, pra dar pra deixar VARIOS robos abertos ao mesmo
+# tempo. Sem perfil, mantem o atalho e o token de sempre (instalacao existente
+# nao muda). O launcher deriva o perfil do proprio nome do arquivo, entao
+# duplicar e renomear o atalho na Mesa tem o mesmo efeito.
+PERFIL_NOME="$(printf '%s' "${AUTOMATRUTH_PERFIL:-}" | sed 's/^ *//; s/ *$//')"
+if [ -n "$PERFIL_NOME" ]; then
+  LAUNCHER_NOME="Robô de Fotos - $PERFIL_NOME.command"
+else
+  LAUNCHER_NOME="Robô de Fotos.command"
+fi
 
 PASSO="preparação"
 falha() {
@@ -61,7 +71,17 @@ echo "      OK — scripts em $ROBO_DIR/scripts"
 PASSO="gravar o token do projeto"
 TOKEN_EMBUTIDO="$(printf '%s' "${AUTOMATRUTH_TOKEN:-}" | tr -d '[:space:]')"
 if [ -n "$TOKEN_EMBUTIDO" ]; then
-  printf '%s' "$TOKEN_EMBUTIDO" > "$ROBO_DIR/.robot-token"
+  # Mesma normalizacao do launcher (perfil derivado do nome do atalho).
+  PERFIL_SLUG="$(printf '%s' "$PERFIL_NOME" \
+    | tr '[:upper:]' '[:lower:]' \
+    | tr -cs 'a-z0-9' '-' \
+    | sed 's/^-*//; s/-*$//')"
+  if [ -n "$PERFIL_SLUG" ]; then
+    mkdir -p "$ROBO_DIR/tokens"
+    printf '%s' "$TOKEN_EMBUTIDO" > "$ROBO_DIR/tokens/$PERFIL_SLUG.token"
+  else
+    printf '%s' "$TOKEN_EMBUTIDO" > "$ROBO_DIR/.robot-token"
+  fi
   echo "      Token do projeto gravado — o robô não vai pedir token."
 fi
 

@@ -10,7 +10,29 @@ set -u
 
 BASEURL="${AUTOMATRUTH_BASE_URL:-https://automatruth-automatruth.wflubn.easypanel.host}"
 ROBO_DIR="${AUTOMATRUTH_ROBO_DIR:-$HOME/.automatruth-robo}"
-TOKENFILE="$ROBO_DIR/.robot-token"
+
+# UM ARQUIVO POR PROJETO. O launcher se identifica pelo PROPRIO NOME: duplique
+# este arquivo na Mesa e renomeie ("Robô de Fotos - Pijama.command", "Robô de
+# Fotos - Mecânica.command") e cada copia vira um robo independente, com o seu
+# token. Antes havia um token unico em $ROBO_DIR/.robot-token, entao abrir o
+# segundo projeto sobrescrevia o do primeiro e nao dava pra deixar os dois
+# abertos. Os SCRIPTS continuam compartilhados (um download, uma atualizacao).
+# O nome padrao ("Robô de Fotos") segue no arquivo antigo: quem ja usa o robo
+# nao precisa colar o token de novo.
+NOME_ARQ="$(basename "$0")"
+NOME_ARQ="${NOME_ARQ%.command}"
+PERFIL="$(printf '%s' "$NOME_ARQ" \
+  | tr '[:upper:]' '[:lower:]' \
+  | sed 's/rob.* de fotos//; s/robo-fotos-launcher//' \
+  | tr -cs 'a-z0-9' '-' \
+  | sed 's/^-*//; s/-*$//')"
+if [ -n "${AUTOMATRUTH_PERFIL:-}" ]; then PERFIL="$AUTOMATRUTH_PERFIL"; fi
+if [ -n "$PERFIL" ]; then
+  TOKENFILE="$ROBO_DIR/tokens/$PERFIL.token"
+  mkdir -p "$ROBO_DIR/tokens"
+else
+  TOKENFILE="$ROBO_DIR/.robot-token"   # compat: instalacao antiga
+fi
 
 # .command aberto por duplo-clique não carrega o PATH do shell interativo
 # (brew/nvm) — garante os locais comuns de node/codex.
@@ -24,7 +46,12 @@ pausar_e_sair() { # segura a janela aberta para a pessoa ler (menos nos testes)
 }
 
 echo ""
-echo "=== Robô de Fotos (AUTOMATRUTH) ==="
+if [ -n "$PERFIL" ]; then
+  echo "=== Robô de Fotos (AUTOMATRUTH) — projeto: $PERFIL ==="
+  echo "(este robô tem token próprio; dá para deixar vários abertos ao mesmo tempo)"
+else
+  echo "=== Robô de Fotos (AUTOMATRUTH) ==="
+fi
 echo ""
 
 # --- 1. Token ---------------------------------------------------------------
@@ -94,5 +121,5 @@ node "$ROBO_DIR/scripts/codex-image-robot.mjs" --base-url "$BASEURL" --token "$T
 echo ""
 echo "(O robô parou. Se deu erro de token, apague o token salvo rodando o"
 echo " comando abaixo no Terminal e abra o robô de novo:)"
-echo "  rm \"$ROBO_DIR/.robot-token\""
+echo "  rm \"$TOKENFILE\""
 pausar_e_sair 0

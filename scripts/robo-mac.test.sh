@@ -57,6 +57,16 @@ roda_launcher() { # roda_launcher <pack-url>   (stdin do chamador é repassado)
     bash "$RAIZ/scripts/robo-fotos-launcher.command" > "$SB/saida.txt" 2>&1
 }
 
+roda_launcher_nomeado() { # roda_launcher_nomeado <nome-do-arquivo> <pack-url>
+  cp "$RAIZ/scripts/robo-fotos-launcher.command" "$SB/home/Desktop/$1"
+  chmod +x "$SB/home/Desktop/$1"
+  AUTOMATRUTH_NO_PAUSE=1 \
+  AUTOMATRUTH_ROBO_DIR="$SB/robo" \
+  AUTOMATRUTH_PACK_URL="$2" \
+  PATH="$SB/bin:$PATH" \
+    bash "$SB/home/Desktop/$1" > "$SB/saida.txt" 2>&1
+}
+
 echo "== Launcher =="
 
 # L1: sintaxe
@@ -82,6 +92,36 @@ cp "$SB/fix/AUTOMATRUTH-main/scripts/codex-image-robot.mjs" "$SB/robo/scripts/"
 printf '%s' "tok-velho" > "$SB/robo/.robot-token"
 roda_launcher "$TARBALL_RUIM" < /dev/null
 verifica "L3 usa o token salvo" grep -q -- "--token tok-velho" "$SB/node.log"
+
+# L3b: UM ARQUIVO POR PROJETO. Antes havia um token unico, entao abrir o segundo
+# projeto sobrescrevia o do primeiro e nao dava pra deixar os dois abertos.
+nova_sandbox
+mkdir -p "$SB/robo/scripts"
+cp "$SB/fix/AUTOMATRUTH-main/scripts/codex-image-robot.mjs" "$SB/robo/scripts/"
+echo "  tok-pijama " | roda_launcher_nomeado "Robô de Fotos - Pijama.command" "$TARBALL_RUIM"
+verifica "L3b token do perfil em tokens/<perfil>.token" test "$(cat "$SB/robo/tokens/pijama.token")" = "tok-pijama"
+verifica "L3b nao escreve no token compartilhado"       test ! -f "$SB/robo/.robot-token"
+verifica "L3b mostra o projeto no cabecalho"            grep -q "projeto: pijama" "$SB/saida.txt"
+
+# L3c: dois atalhos com nomes diferentes = dois tokens, nenhum sobrescreve o outro.
+echo " tok-mecanica " | roda_launcher_nomeado "Robô de Fotos - Mecanica Forte.command" "$TARBALL_RUIM"
+verifica "L3c segundo projeto tem token proprio" test "$(cat "$SB/robo/tokens/mecanica-forte.token")" = "tok-mecanica"
+verifica "L3c token do primeiro segue intacto"   test "$(cat "$SB/robo/tokens/pijama.token")" = "tok-pijama"
+verifica "L3c robo subiu com o token do segundo" grep -q -- "--token tok-mecanica" "$SB/node.log"
+
+# L3d: cada atalho reusa o SEU token, sem pedir de novo (stdin vazio de proposito).
+roda_launcher_nomeado "Robô de Fotos - Pijama.command" "$TARBALL_RUIM" < /dev/null
+verifica "L3d reusa o token daquele projeto" grep -q -- "--token tok-pijama" "$SB/node.log"
+
+# L3e: o nome padrao continua no arquivo de token antigo - quem ja usa o robo
+# nao precisa colar o token de novo depois de atualizar.
+nova_sandbox
+mkdir -p "$SB/robo/scripts"
+cp "$SB/fix/AUTOMATRUTH-main/scripts/codex-image-robot.mjs" "$SB/robo/scripts/"
+echo "tok-antigo" > "$SB/robo/.robot-token"
+roda_launcher_nomeado "Robô de Fotos.command" "$TARBALL_RUIM" < /dev/null
+verifica "L3e nome padrao usa o token de sempre" grep -q -- "--token tok-antigo" "$SB/node.log"
+verifica "L3e nao cria pasta de perfis a toa"    test ! -d "$SB/robo/tokens"
 rm -rf "$SB"
 
 # L4: auto-update substitui os scripts locais pelos do tarball

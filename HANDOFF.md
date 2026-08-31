@@ -1,5 +1,31 @@
 # Handoff - Central de Curadoria e Precificacao Mercado Livre (AutomaTruth)
 
+## Sessao 2026-08-31 (robo Mac: um atalho por projeto)
+
+Continuacao do incidente acima. Resolvido o CODEX_HOME, sobrou o launcher: ele
+guardava UM token em `~/.automatruth-robo/.robot-token`, entao abrir o robo do
+segundo projeto sobrescrevia o token do primeiro - nao dava pra deixar os dois
+abertos. No Windows isso ja funcionava porque o `.cmd` grava o token ao lado de
+si mesmo, e basta ter uma pasta por projeto.
+
+Agora o launcher do Mac se identifica pelo PROPRIO NOME do arquivo: o usuario
+duplica o atalho na Mesa e renomeia ("Robô de Fotos - Shop do Pijama.command"),
+e cada copia vira um robo independente com token proprio em
+`~/.automatruth-robo/tokens/<perfil>.token`. Os SCRIPTS seguem compartilhados -
+um download, uma atualizacao pra todos.
+
+- Nome padrao ("Robô de Fotos") continua no `.robot-token` antigo: instalacao
+  existente nao precisa colar token de novo.
+- `instalar-robo-mac.sh` aceita `AUTOMATRUTH_PERFIL` pra ja criar o atalho
+  nomeado e gravar o token no arquivo do perfil.
+- `LEIA-ME-MAC.txt` ganhou o passo 5 explicando o Cmd+D.
+
+Continua valendo: dois robos do MESMO projeto compartilham token e CODEX_HOME, e
+a rede de seguranca do `runCodexImage` faz os dois falharem ("2 PNGs novos") em
+vez de trocar imagem. Nao adianta duplicar robo do mesmo projeto pra ir rapido.
+
+Verificacao: `bash scripts/robo-mac.test.sh` - 41 testes, 0 falhas (9 novos).
+
 ## Sessao 2026-08-31 (INCIDENTE: robo trocava imagem entre clientes)
 
 ### O que aconteceu
