@@ -9,6 +9,7 @@ import { Button, Input, Textarea } from "@/components/ui";
 import { BlingProjectPanel } from "@/components/BlingProjectPanel";
 import { OlistProjectPanel } from "@/components/OlistProjectPanel";
 import { ShareProjectPanel } from "@/components/ShareProjectPanel";
+import { canManageErpConnection } from "@/lib/erp-connection-access";
 import { imageSetLabel } from "@/lib/image-sets";
 
 type ProjectCard = {
@@ -35,7 +36,8 @@ export function ProjectsBoard({
   currentProjectId,
   showOwner,
   viewerIsAdmin,
-  viewerIsCliente
+  viewerIsCliente,
+  viewerRole
 }: {
   cards: ProjectCard[];
   trash: ProjectCard[];
@@ -43,6 +45,7 @@ export function ProjectsBoard({
   showOwner: boolean;
   viewerIsAdmin: boolean;
   viewerIsCliente: boolean;
+  viewerRole: string;
 }) {
   const router = useRouter();
   const [name, setName] = useState("");
@@ -392,7 +395,15 @@ export function ProjectsBoard({
               </button>
             </div>
             {connCard.erp === "olist"
-              ? <OlistProjectPanel projectId={connCard.id} />
+              ? (
+                <OlistProjectPanel
+                  projectId={connCard.id}
+                  showCredentials={canManageErpConnection({
+                    role: viewerRole,
+                    isProjectOwner: connCard.isOwner
+                  })}
+                />
+              )
               : <BlingProjectPanel projectId={connCard.id} />}
           </div>
         </div>

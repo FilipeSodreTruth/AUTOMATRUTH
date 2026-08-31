@@ -20,9 +20,9 @@ interface Status {
 // Painel de conexao do Olist (Tiny) por projeto. Ao contrario do Bling, NAO existe
 // app da empresa: o app OAuth e criado na conta Tiny de cada cliente, entao SEMPRE
 // exige clientId/secret proprios. Sem projectId -> projeto atual (cookie).
-// showCredentials=false (operador comum): esconde o form/instrucoes de Client ID/Secret
-// (setup tecnico, so admin) e mostra apenas o status + Conectar/Reconectar quando ja
-// configurado — mesmo padrao do showOwnApp do BlingProjectPanel.
+// showCredentials=false (cliente nao proprietario): esconde o form/instrucoes de
+// Client ID/Secret e mostra apenas o status. Admin, dono e operador com acesso
+// recebem true conforme a politica compartilhada da conexao ERP.
 export function OlistProjectPanel({ collapsible = false, projectId, showCredentials = true }: { collapsible?: boolean; projectId?: string; showCredentials?: boolean }) {
   const qs = projectId ? `?projectId=${encodeURIComponent(projectId)}` : "";
   const [open, setOpen] = useState(!collapsible);
