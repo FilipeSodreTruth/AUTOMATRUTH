@@ -134,7 +134,7 @@ export function OlistProjectPanel({ collapsible = false, projectId, showCredenti
       {!open ? null : (
         <>
           {/* Conexao expirada: o refresh token do Keycloak passou de ~24h, precisa reconectar. */}
-          {status?.refreshExpired && (
+          {status?.refreshExpired && showCredentials && (
             <div
               className="mt-3 flex flex-wrap items-center gap-2 rounded-card border px-3 py-2 text-sm"
               style={{ borderColor: "var(--warn)", color: "var(--warn)" }}
@@ -153,26 +153,9 @@ export function OlistProjectPanel({ collapsible = false, projectId, showCredenti
 
           {!showCredentials ? (
             <div className="mt-3">
-              {status?.configured ? (
-                <div className="flex flex-wrap items-center gap-2">
-                  <a
-                    href={`/api/olist/oauth/start${qs}`}
-                    className="focus-ring inline-flex h-10 items-center gap-2 rounded-full px-4 text-sm font-medium transition hover:brightness-110"
-              style={{ background: "var(--neon)", color: "var(--accent-ink)" }}
-                  >
-                    <Link2 size={15} /> {status.connected ? "Reconectar" : "Conectar"}
-                  </a>
-                  {status?.connected && (
-                    <Button variant="ghost" onClick={disconnect} disabled={busy}>
-                      Desconectar
-                    </Button>
-                  )}
-                </div>
-              ) : (
-                <p className="text-sm" style={{ color: "var(--muted)" }}>
-                  Peça a um administrador para configurar as credenciais do Olist.
-                </p>
-              )}
+              <p className="text-sm" style={{ color: "var(--muted)" }}>
+                Você pode consultar o status. Peça ao dono do projeto, a um operador ou administrador para gerenciar a conexão.
+              </p>
               {message && (
                 <p className="mt-2 text-sm font-medium" style={{ color: message.type === "ok" ? "var(--ok)" : "var(--danger)" }}>{message.text}</p>
               )}

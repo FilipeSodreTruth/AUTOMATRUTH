@@ -13,7 +13,7 @@ Olist. Cliente nao proprietario continua vendo o status, mas recebe HTTP 403
 antes de qualquer gravacao, remocao ou emissao do state OAuth. Client Secret e
 tokens permanecem apenas no servidor.
 
-Verificacao: `npx tsc --noEmit` sem erros; `npm test` com 227 arquivos e 2.469
+Verificacao: `npx tsc --noEmit` sem erros; `npm test` com 228 arquivos e 2.470
 testes passando.
 
 ## Sessao 2026-08-31 (contorno degradava foto boa por azar)
