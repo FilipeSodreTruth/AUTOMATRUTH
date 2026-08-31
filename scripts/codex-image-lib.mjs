@@ -222,6 +222,15 @@ export function runCodexImage({
 
   let found = [];
   for (const dir of generatedImageDirs()) found = found.concat(listPngs(dir, startMs));
+  // DEDUP POR CAMINHO, obrigatorio: generatedImageDirs() devolve
+  // [home/generated_images, home] e listPngs desce em generated_images nas DUAS
+  // varreduras - a direta e a que parte de home. O mesmo arquivo entrava duas
+  // vezes na lista. Isso era inofensivo quando o codigo so ordenava por mtime e
+  // pegava o primeiro, mas fazia a checagem de ambiguidade abaixo acusar
+  // "2 PNGs novos" com UM robo so rodando.
+  const porCaminho = new Map();
+  for (const f of found) porCaminho.set(f.path, f);
+  found = [...porCaminho.values()];
   // So os PNGs que NASCERAM nesta geracao.
   found = found.filter((f) => !antes.has(f.path));
   found.sort((a, b) => b.mtimeMs - a.mtimeMs);
