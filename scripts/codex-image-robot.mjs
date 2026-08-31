@@ -34,7 +34,7 @@
 import { writeFileSync, readFileSync, mkdtempSync, mkdirSync, copyFileSync, existsSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { imageSetFor, buildPrompt, buildReferenceStylePrompt, runCodexImage } from "./codex-image-lib.mjs";
+import { imageSetFor, buildPrompt, buildReferenceStylePrompt, isolateCodexHome, runCodexImage } from "./codex-image-lib.mjs";
 
 function parseArgs(argv) {
   const out = {};
@@ -65,6 +65,12 @@ if (!baseUrl || !token) {
   console.error("Token: logado no app, abra {BASE_URL}/api/images/robot-token e copie o campo token.");
   process.exit(1);
 }
+
+// CODEX_HOME so deste robo, derivado do token (que e por projeto): sem isso dois
+// robos no mesmo PC dividem ~/.codex/generated_images e um leva o PNG do outro -
+// incidente 2026-08-31, 11 pares de produtos de clientes diferentes trocados.
+const codexHome = isolateCodexHome(token);
+console.log(`Pasta do Codex deste robo: ${codexHome}`);
 
 if (localDir) {
   mkdirSync(localDir, { recursive: true });

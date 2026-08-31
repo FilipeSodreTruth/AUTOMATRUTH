@@ -1,5 +1,59 @@
 # Handoff - Central de Curadoria e Precificacao Mercado Livre (AutomaTruth)
 
+## Sessao 2026-08-31 (INCIDENTE: robo trocava imagem entre clientes)
+
+### O que aconteceu
+
+O dono viu um Short Doll infantil (Shop do Pijama, SKU 98) com foto principal de
+uma BUCHA ESTABILIZADORA automotiva. Nao era cache do navegador nem registro
+trocado no banco: `p98/1-fundo-branco.png` e o `1-fundo-branco.png` do SKU 12163
+da Mecanica Forte tem o **mesmo sha256** - o mesmo arquivo salvo em produtos de
+dois clientes diferentes.
+
+### Causa raiz
+
+`runCodexImage` (`scripts/codex-image-lib.mjs`) pegava o PNG assim:
+
+```js
+for (const dir of generatedImageDirs()) found = found.concat(listPngs(dir, startMs));
+found.sort((a, b) => b.mtimeMs - a.mtimeMs);
+return { ok: true, path: found[0].path };
+```
+
+O Codex salva em `~/.codex/generated_images`, diretorio GLOBAL da maquina, e o
+robo pegava "o mais recente" - ele nunca soube qual PNG era o dele. Com um robo
+por projeto rodando no mesmo PC (Shop do Pijama, Mecanica Forte, Pet City e
+Habibi, visiveis intercalados segundo a segundo no `createdAt`), um robo levava
+o PNG que o outro tinha acabado de gerar.
+
+`latestSessionUsage` ja tinha um comentario sobre um bug ANALOGO (creditar tokens
+de uma sessao interativa a uma imagem). Mesma classe: identificar o artefato por
+"o mais recente" em vez de por identidade.
+
+### Escopo medido
+
+Varredura por ETag nas 821 imagens do dia: **11 pares** de arquivo identico entre
+produtos de clientes diferentes, sempre com 12-40s de distancia. Pet City e
+Habibi foram os mais atingidos; o Shop do Pijama foi so onde o dono reparou.
+As 22 imagens envolvidas foram marcadas `rejected` (voltam pra fila do robo).
+
+ATENCAO ao medir: `tokensTotal IS NULL` NAO serve de sinal (80 candidatos, e a
+amostra deu quase toda correta). O sinal confiavel e arquivo duplicado (ETag/
+sha256) entre productReviewId diferentes.
+
+### Correcao
+
+- `isolateCodexHome(seed)`: cada robo ganha um `CODEX_HOME` proprio derivado do
+  token (que e por projeto), entao nao existe mais diretorio compartilhado. O
+  `auth.json` vai por SYMLINK pro arquivo real - o Codex rotaciona o refresh
+  token nele, e uma copia por pasta faria um robo invalidar o login dos outros.
+  Fallback pra copia no Windows sem modo desenvolvedor.
+- `runCodexImage` passou a identificar o PNG por DIFERENCA (snapshot antes/depois)
+  em vez de "o mais recente", e a FALHAR quando aparece mais de um PNG novo, em
+  vez de chutar. Rede de seguranca pra sessao interativa aberta ou robo duplicado.
+
+Verificacao: 222 arquivos de teste / 2443 testes, `npx tsc --noEmit` limpo.
+
 ## Sessao 2026-08-31 (conjunto roupa: foto principal com modelo + modo sem estampa)
 
 ### Foto principal de roupa saia com a modelo decapitada
