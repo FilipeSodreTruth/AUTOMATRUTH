@@ -21,6 +21,21 @@ Escada agora tem 3 degraus (era 2):
 
 `comModelo` passou a ser `roupa && sensitiveLevel < 3`: ate o degrau 2 ainda ha
 gente na foto, entao a proibicao generica de rosto so volta no ultimo degrau.
+## Sessao 2026-08-31 (conexao Olist para operador e dono)
+
+A tela `/olist` escondia o cadastro de Client ID/Secret de qualquer pessoa que
+nao fosse admin. Por isso o dono operador do projeto `New Store` via apenas
+"Nao configurado" e a orientacao para procurar um administrador, embora a API
+aceitasse a alteracao de qualquer usuario com acesso ao projeto.
+
+A politica agora e unica na interface e no backend: admin, dono do projeto e
+operador com acesso podem configurar, conectar, reconectar e desconectar o
+Olist. Cliente nao proprietario continua vendo o status, mas recebe HTTP 403
+antes de qualquer gravacao, remocao ou emissao do state OAuth. Client Secret e
+tokens permanecem apenas no servidor.
+
+Verificacao: `npx tsc --noEmit` sem erros; `npm test` com 228 arquivos e 2.470
+testes passando.
 
 ## Sessao 2026-08-31 (contorno degradava foto boa por azar)
 

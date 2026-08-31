@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { canManageErpConnection } from "@/lib/erp-connection-access";
 import { getProjectOlistApp, saveProjectOlistApp } from "@/lib/olist-client";
 import { resolveAccessibleProject } from "@/lib/project-context";
 import { prisma } from "@/lib/prisma";
@@ -14,6 +15,12 @@ export async function POST(request: Request) {
   const body = await request.json().catch(() => ({}));
   const project = await resolveAccessibleProject(user, body?.projectId);
   if (!project) return NextResponse.json({ ok: false, error: "Projeto nao encontrado ou sem acesso." }, { status: 400 });
+  if (!canManageErpConnection({ role: user.role, isProjectOwner: project.ownerId === user.id })) {
+    return NextResponse.json(
+      { ok: false, error: "Sem permissao para gerenciar a conexao Olist deste projeto." },
+      { status: 403 }
+    );
+  }
 
   const clientId = String(body?.clientId || "").trim();
   const clientSecret = String(body?.clientSecret || "").trim();
@@ -32,6 +39,12 @@ export async function DELETE(request: Request) {
   const { searchParams } = new URL(request.url);
   const project = await resolveAccessibleProject(user, searchParams.get("projectId"));
   if (!project) return NextResponse.json({ ok: false, error: "Projeto nao encontrado ou sem acesso." }, { status: 400 });
+  if (!canManageErpConnection({ role: user.role, isProjectOwner: project.ownerId === user.id })) {
+    return NextResponse.json(
+      { ok: false, error: "Sem permissao para gerenciar a conexao Olist deste projeto." },
+      { status: 403 }
+    );
+  }
 
   const app = await getProjectOlistApp(project.id);
   if (!app) return NextResponse.json({ ok: true });

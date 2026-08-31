@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { signToken } from "@/lib/auth-token";
+import { canManageErpConnection } from "@/lib/erp-connection-access";
 import { buildOlistAuthorizationUrl, getOlistCredentials } from "@/lib/olist-client";
 import { resolveAccessibleProject } from "@/lib/project-context";
 import { getSessionUser } from "@/lib/session";
@@ -13,6 +14,12 @@ export async function GET(request: Request) {
   const project = await resolveAccessibleProject(user, requestedId);
   if (!project) {
     return NextResponse.json({ ok: false, error: "Selecione um projeto antes de conectar o Olist." }, { status: 400 });
+  }
+  if (!canManageErpConnection({ role: user.role, isProjectOwner: project.ownerId === user.id })) {
+    return NextResponse.json(
+      { ok: false, error: "Sem permissao para gerenciar a conexao Olist deste projeto." },
+      { status: 403 }
+    );
   }
   let clientId: string;
   try {
