@@ -1,5 +1,40 @@
 # Handoff - Central de Curadoria e Precificacao Mercado Livre (AutomaTruth)
 
+## Sessao 2026-08-31 (editor de texto da lista + lightbox com navegacao)
+
+### Editor de texto do botao "Texto" (lista de produtos)
+
+`components/products/TextEditModal.tsx` ficou pra tras quando o modal da pagina
+do produto foi refeito: usava altura livre (descricao com `min-h-[360px]`), o
+que estourava a tela de notebook, e ainda mostrava "Atualizar e salvar". Agora
+espelha `components/ProductAiPanel.tsx`: coluna flex de `h-[90vh]` com a
+descricao em `flex-1`, contador de caracteres do titulo (50-60 = ideal), chips
+de escopo do ajuste (`scope` ja era lido pela rota `generate-ai`) e os botoes
+Aplicar ajuste / Aprovar texto (verde, salva e aprova) / Fechar (vermelho).
+`saveManualAi` saiu junto com o botao.
+
+O "Abrir GPT e baixar fotos" ficou: so existe nesse modal, nao faz parte do
+conjunto de botoes que mudou.
+
+### Lightbox: fotos de referencia e navegacao entre fotos
+
+`components/ImageLightbox.tsx` so ampliava quando o clique caia na propria
+`<img>`. As fotos de referencia/proprias (`OwnImagesPanel`) tem
+`pointer-events-none` na imagem para o arrastar-para-ordenar funcionar, entao o
+clique nunca chegava nela. O handler agora tambem resolve o clique pela
+**celula** da galeria (`[data-lightbox-group] > *`).
+
+Galeria: container marcado com `data-lightbox-group` vira um conjunto - setas na
+tela, setas <- -> do teclado e contador `1/3`. Marcados a grade do
+`OwnImagesPanel` e as cinco grades de slots do `ProductImagesPanel`. Sem grupo,
+o lightbox segue mostrando uma foto so, como antes.
+
+### Verificacao
+
+`npx tsc --noEmit` limpo. `npm test`: 212 arquivos, 2.275 testes, todos
+passando.
+
+
 ## Sessao 2026-08-28 (Fase 5 do conjunto de imagens de roupa: tabela de medidas)
 
 Fase 5 de `docs/superpowers/plans/2026-08-28-conjunto-de-imagens-roupa.md`: o

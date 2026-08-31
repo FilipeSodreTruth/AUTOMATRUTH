@@ -8,6 +8,16 @@ export type PatchNote = {
 // CLAUDE.md na raiz do repo pra convencao de quando adicionar uma entrada).
 export const PATCH_NOTES: PatchNote[] = [
   {
+    date: "2026-08-31",
+    title: "Fotos de referência ampliam e dá pra passar de uma pra outra",
+    description: "As fotos de referência agora abrem ampliadas com um clique, igual às geradas pela IA. Dentro da foto ampliada aparecem setas nas laterais (e as setas ← → do teclado funcionam) pra passar pelas fotos daquela galeria, com o contador 1/3 embaixo."
+  },
+  {
+    date: "2026-08-31",
+    title: "Editor de texto da lista igual ao da página do produto",
+    description: "O botão \"Texto\" na lista de produtos agora abre o mesmo editor da página do produto: contador de caracteres do título, escolha de aplicar o ajuste só no título ou só na descrição, e os botões Aplicar ajuste, Aprovar texto (verde, salva e aprova) e Fechar (vermelho). O modal cabe em tela de notebook sem cortar."
+  },
+  {
     date: "2026-08-28",
     title: "Tabela de medidas do produto vira imagem na hora",
     description: "Em projeto de roupa, a aba Imagens ganhou a tabela de medidas: as linhas já vêm preenchidas com os tamanhos das variações do produto, dá para digitar direto ou colar do Excel, e a imagem é desenhada na hora, de graça, com os números exatos que você preencheu — sem passar por IA. Ela entra como imagem extra do produto: não conta como uma das 4 fotos obrigatórias e dá para apagar quando quiser."

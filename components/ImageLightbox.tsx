@@ -1,20 +1,51 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { X } from "lucide-react";
+import { useCallback, useEffect, useState } from "react";
+import { ChevronLeft, ChevronRight, X } from "lucide-react";
 import { useDialogA11y } from "@/components/useDialogA11y";
 
 // Lightbox GLOBAL: clicar numa foto (ou num link que aponte para uma imagem)
 // abre ampliado aqui mesmo (X no canto ou Esc pra fechar), sem trocar de aba.
 // Fica montado uma vez no AppShell e nao em cada card - vale pra toda foto do app.
 // Links de "Baixar" (com atributo download ou rota de API) seguem como estavam.
+//
+// Galeria: qualquer container com data-lightbox-group vira um conjunto - as setas
+// da tela e as do teclado andam entre as fotos DAQUELE container. Isso tambem
+// resolve as fotos que ficam sob um wrapper arrastavel (img com
+// pointer-events-none): o clique cai na celula, e a foto dela e que amplia.
 const IMAGE_HREF = /\.(png|jpe?g|webp|gif|avif|bmp|svg)(\?|#|$)/i;
 
+function srcOf(img: HTMLImageElement) {
+  return img.currentSrc || img.src;
+}
+
 export function ImageLightbox() {
-  const [src, setSrc] = useState<string | null>(null);
-  const boxRef = useDialogA11y(Boolean(src), () => setSrc(null));
+  const [list, setList] = useState<string[]>([]);
+  const [index, setIndex] = useState(0);
+  const open = list.length > 0;
+  const close = useCallback(() => setList([]), []);
+  const boxRef = useDialogA11y(open, close);
+
+  const go = useCallback((step: number) => {
+    setIndex((current) => (list.length ? (current + step + list.length) % list.length : 0));
+  }, [list.length]);
 
   useEffect(() => {
+    function show(src: string, from: Element | null) {
+      const group = from?.closest("[data-lightbox-group]");
+      const urls = group
+        ? Array.from(group.querySelectorAll("img")).map(srcOf).filter(Boolean)
+        : [];
+      const position = urls.indexOf(src);
+      if (urls.length > 1 && position >= 0) {
+        setList(urls);
+        setIndex(position);
+        return;
+      }
+      setList([src]);
+      setIndex(0);
+    }
+
     function onClick(event: MouseEvent) {
       // Ctrl/Cmd/Shift-clique continua abrindo em nova aba, como o usuario espera.
       if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
@@ -23,20 +54,40 @@ export function ImageLightbox() {
       if (anchor instanceof HTMLAnchorElement) {
         if (anchor.hasAttribute("download") || !IMAGE_HREF.test(anchor.getAttribute("href") || "")) return;
         event.preventDefault();
-        setSrc(anchor.href);
+        const inner = anchor.querySelector("img");
+        show(inner ? srcOf(inner) : anchor.href, anchor);
         return;
       }
       // Clique na propria foto tambem amplia - menos quando ela esta dentro de
       // algo clicavel (botao, label), onde a acao do controle e que vale.
-      if (!(target instanceof HTMLImageElement) || !target.currentSrc) return;
-      if (target.closest("button, label, [role='button']")) return;
-      setSrc(target.currentSrc);
+      if (target?.closest("button, label, [role='button']")) return;
+      if (target instanceof HTMLImageElement && target.currentSrc) {
+        show(srcOf(target), target);
+        return;
+      }
+      // Celula de galeria cuja foto nao recebe clique (wrapper arrastavel).
+      const cell = target?.closest?.("[data-lightbox-group] > *");
+      const img = cell?.querySelector("img");
+      if (img instanceof HTMLImageElement && srcOf(img)) show(srcOf(img), img);
     }
     document.addEventListener("click", onClick);
     return () => document.removeEventListener("click", onClick);
   }, []);
 
-  if (!src) return null;
+  useEffect(() => {
+    if (!open || list.length < 2) return;
+    function onKey(event: KeyboardEvent) {
+      if (event.key === "ArrowRight") go(1);
+      else if (event.key === "ArrowLeft") go(-1);
+    }
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [open, list.length, go]);
+
+  if (!open) return null;
+
+  const many = list.length > 1;
+  const arrowStyle = { borderColor: "var(--line)", background: "var(--panel)", color: "var(--ink)" };
 
   return (
     <div
@@ -45,21 +96,51 @@ export function ImageLightbox() {
       role="dialog"
       aria-modal="true"
       aria-label="Foto ampliada"
-      onClick={() => setSrc(null)}
+      onClick={close}
     >
       <div ref={boxRef} className="relative" onClick={(event) => event.stopPropagation()}>
         <button
           type="button"
-          onClick={() => setSrc(null)}
+          onClick={close}
           aria-label="Fechar foto (Esc)"
           title="Fechar (Esc)"
           className="focus-ring absolute right-2 top-2 inline-flex h-9 w-9 items-center justify-center rounded-full border"
-          style={{ borderColor: "var(--line)", background: "var(--panel)", color: "var(--ink)" }}
+          style={arrowStyle}
         >
           <X size={18} />
         </button>
+        {many && (
+          <>
+            <button
+              type="button"
+              onClick={() => go(-1)}
+              aria-label="Foto anterior (seta esquerda)"
+              title="Anterior (←)"
+              className="focus-ring absolute left-2 top-1/2 inline-flex h-10 w-10 -translate-y-1/2 items-center justify-center rounded-full border"
+              style={arrowStyle}
+            >
+              <ChevronLeft size={20} />
+            </button>
+            <button
+              type="button"
+              onClick={() => go(1)}
+              aria-label="Próxima foto (seta direita)"
+              title="Próxima (→)"
+              className="focus-ring absolute right-2 top-1/2 inline-flex h-10 w-10 -translate-y-1/2 items-center justify-center rounded-full border"
+              style={arrowStyle}
+            >
+              <ChevronRight size={20} />
+            </button>
+            <span
+              className="absolute bottom-2 left-1/2 -translate-x-1/2 rounded-full border px-2.5 py-1 text-xs font-semibold tabular-nums"
+              style={arrowStyle}
+            >
+              {index + 1}/{list.length}
+            </span>
+          </>
+        )}
         {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src={src} alt="" className="max-h-[88vh] max-w-[92vw] rounded-card object-contain" style={{ background: "var(--panel)" }} />
+        <img src={list[index]} alt="" className="max-h-[88vh] max-w-[92vw] rounded-card object-contain" style={{ background: "var(--panel)" }} />
       </div>
     </div>
   );
