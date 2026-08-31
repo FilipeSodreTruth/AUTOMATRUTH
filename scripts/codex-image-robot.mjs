@@ -34,7 +34,7 @@
 import { writeFileSync, readFileSync, mkdtempSync, mkdirSync, copyFileSync, existsSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { imageSetFor, buildPrompt, buildReferenceStylePrompt, isolateCodexHome, runCodexImage } from "./codex-image-lib.mjs";
+import { imageSetFor, buildPrompt, buildReferenceStylePrompt, isolateCodexHome, postComRetry, runCodexImage } from "./codex-image-lib.mjs";
 
 function parseArgs(argv) {
   const out = {};
@@ -371,22 +371,23 @@ async function processProduct(product, imageSet) {
     console.log(`    gerou em ${genSec}s; enviando (${sizeKb}KB base64)...`);
     const upStart = Date.now();
     try {
-      const upRes = await fetch(`${baseUrl}/api/images/upload?${q}`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          productId: product.id,
-          slot: img.key,
-          label: img.label,
-          // A foto que ESTE slot realmente usou, nao a capa: gravar sempre a foto 1
-          // fazia a auditoria dizer "usei a capa" em slot que recebeu outra foto.
-          refImageUrl: refsDoSlot.urls[0] || product.refImageUrl,
-          imageBase64,
-          promptUsed: prompt.slice(0, 2000),
-          tokens: gen.usage?.tokens || null,
-          rateLimits: gen.usage?.rateLimits || null,
-        }),
+      // Com retry: a imagem ja custou a geracao inteira, nao pode morrer por uma
+      // falha de rede transiente (ver postComRetry).
+      const { res: upRes, erro: upErro } = await postComRetry(`${baseUrl}/api/images/upload?${q}`, {
+        productId: product.id,
+        slot: img.key,
+        label: img.label,
+        // A foto que ESTE slot realmente usou, nao a capa: gravar sempre a foto 1
+        // fazia a auditoria dizer "usei a capa" em slot que recebeu outra foto.
+        refImageUrl: refsDoSlot.urls[0] || product.refImageUrl,
+        imageBase64,
+        promptUsed: prompt.slice(0, 2000),
+        tokens: gen.usage?.tokens || null,
+        rateLimits: gen.usage?.rateLimits || null,
+      }, {
+        aoTentarDeNovo: (n, motivo) => console.error(`    ... upload falhou (${motivo}); tentativa ${n} de 3`),
       });
+      if (!upRes) throw new Error(upErro || "upload falhou sem resposta");
       const upJson = await upRes.json().catch(() => ({}));
       const upSec = Math.round((Date.now() - upStart) / 1000);
       if (upRes.ok && upJson.ok) {

@@ -36,6 +36,46 @@ export function isolateCodexHome(seed) {
   return isolado;
 }
 
+// POST com retry. A imagem JA foi gerada quando o upload acontece (90s de Codex,
+// as vezes muito mais), entao perde-la por uma falha de rede transiente e caro:
+// o slot volta pra fila e regenera tudo do zero. Caso real 2026-08-31:
+// "✗ upload erro: fetch failed" depois de 945s de geracao.
+//
+// So re-tenta o que PODE melhorar: excecao do fetch (rede caiu, socket fechou,
+// DNS) e respostas 429/5xx. 4xx e deterministico - payload invalido ou token
+// vencido nao melhoram com insistencia, e re-tentar so atrasa o proximo slot.
+export async function postComRetry(url, body, {
+  tentativas = 3,
+  esperaMs = 2000,
+  fetchImpl = fetch,
+  dormir = (ms) => new Promise((r) => setTimeout(r, ms)),
+  aoTentarDeNovo = () => {},
+} = {}) {
+  let ultimoErro = null;
+  for (let n = 1; n <= tentativas; n++) {
+    if (n > 1) {
+      aoTentarDeNovo(n, ultimoErro);
+      await dormir(esperaMs * (n - 1)); // 0, 2s, 4s
+    }
+    try {
+      const res = await fetchImpl(url, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body),
+      });
+      if (res.status === 429 || res.status >= 500) {
+        ultimoErro = `HTTP ${res.status}`;
+        if (n < tentativas) continue;
+      }
+      return { res };
+    } catch (e) {
+      ultimoErro = e?.message || String(e);
+      if (n >= tentativas) return { erro: ultimoErro };
+    }
+  }
+  return { erro: ultimoErro };
+}
+
 // Diretorios onde o Codex costuma salvar imagens geradas.
 export function generatedImageDirs() {
   const home = process.env.CODEX_HOME || join(homedir(), ".codex");
@@ -178,6 +218,9 @@ export function runCodexImage({
     "-c", `model_reasoning_effort="${process.env.CODEX_REASONING || "high"}"`,
     "-c", 'model_reasoning_summary="none"',
   ],
+  // Piso de 60s so vale pro que vem do OPERADOR (env): protege de config errada
+  // que cortaria toda geracao. Passado explicitamente (teste), vale o que veio.
+  timeoutMs = Math.max(60_000, Number(process.env.CODEX_TIMEOUT_MS) || 480_000),
 } = {}) {
   const startMs = Date.now() - 2000; // margem
   // Foto do diretorio ANTES de gerar. O PNG desta geracao e o que NAO estava
@@ -198,12 +241,27 @@ export function runCodexImage({
   // com personagem/marca licenciada - Harry Potter, Disney, etc. - sao bloqueados).
   // Ainda imprimimos o output, so que ao final (spawnSync ja bloqueia ate terminar).
   // stderr tambem em PIPE: o erro de SESSAO REVOGADA (token_revoked etc.) sai nele.
+  // TETO DE TEMPO. Geracao normal leva 60-90s; ja apareceu uma de 945s (15,7 min,
+  // caso real 2026-08-31). Isso nao e so lento: o app libera um slot preso em
+  // "generating" depois de STALE_MS = 10 min (app/api/images/pending), entao uma
+  // geracao mais longa que isso pode ser pega POR OUTRO ROBO enquanto esta ainda
+  // roda - dois pagando pelo mesmo slot. O teto tem que ficar ABAIXO do STALE_MS.
+  // Estourar o teto vira falha normal: o slot e liberado e a proxima rodada tenta
+  // de novo, o que costuma sair mais barato que esperar 15 min.
   const res = spawnSync(codexBin, ["exec", ...codexExtra, "--image", ...absImages], {
     input: prompt,
     stdio: ["pipe", "pipe", "pipe"],
     encoding: "utf8",
     cwd: workDir,
+    timeout: timeoutMs,
+    killSignal: "SIGKILL",
   });
+  if (res.error?.code === "ETIMEDOUT" || res.signal === "SIGKILL") {
+    return {
+      ok: false,
+      error: `a geracao passou de ${Math.round(timeoutMs / 60000)} min e foi interrompida (o app libera o slot em 10 min, entao esperar mais arrisca dois robos no mesmo slot). Ajuste CODEX_TIMEOUT_MS se precisar de mais tempo.`,
+    };
+  }
   if (res.stdout) process.stdout.write(res.stdout);
   if (res.stderr) process.stderr.write(res.stderr);
   if (res.error) {

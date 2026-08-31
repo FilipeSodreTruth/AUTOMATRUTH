@@ -1,5 +1,40 @@
 # Handoff - Central de Curadoria e Precificacao Mercado Livre (AutomaTruth)
 
+## Sessao 2026-08-31 (robo: upload com retry + teto de tempo da geracao)
+
+Dois problemas vistos no log do robo depois que as geracoes voltaram a funcionar.
+
+### Imagem gerada perdida por falha de rede
+
+    gerou em 945s; enviando (2135KB base64)...
+    ✗ upload erro: fetch failed
+
+O upload era UM `fetch` sem retry. Quando a rede oscila, a imagem - que ja custou
+a geracao inteira - e descartada, o slot volta pra fila e tudo e refeito do zero.
+
+`postComRetry` (`scripts/codex-image-lib.mjs`): 3 tentativas com backoff. So
+re-tenta o que PODE melhorar - excecao do fetch (rede caiu, socket fechou) e
+respostas 429/5xx. 4xx e deterministico (payload invalido, token vencido) e
+insistir so atrasa o proximo slot.
+
+### Geracao de 945s passava do prazo do slot
+
+15,7 min nao e so lento: `app/api/images/pending` libera um slot preso em
+"generating" depois de `STALE_MS` = 10 min. Uma geracao mais longa que isso pode
+ser reivindicada POR OUTRO ROBO enquanto a primeira ainda roda - dois robos
+pagando pelo mesmo slot, e o segundo resultado sobrescrevendo o primeiro.
+
+`runCodexImage` ganhou `timeout` no `spawnSync` (default 480_000 = 8 min, abaixo
+do STALE_MS; `CODEX_TIMEOUT_MS` ajusta). Estourar o teto vira falha normal: o
+slot e liberado e a proxima rodada tenta de novo, o que sai mais barato que
+esperar 15 min e ainda arriscar duplicidade.
+
+O piso de 60s vale so pro valor vindo da env (protege de config errada); passado
+explicitamente como parametro, vale o que veio - e o que torna o teste do corte
+possivel sem esperar minutos.
+
+Verificacao: 222 arquivos / 2461 testes; `robo-mac.test.sh` 45 testes, 0 falhas.
+
 ## Sessao 2026-08-31 (hotfix: robo sozinho falhava com "2 PNGs novos")
 
 Regressao introduzida na mesma sessao, junto com a checagem de ambiguidade do
