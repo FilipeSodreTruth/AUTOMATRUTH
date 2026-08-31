@@ -167,7 +167,9 @@ export function ProductImagesSection({
               <p className="mt-1" style={{ color: "var(--muted)" }}>
                 {sensitiveSceneLevel === 1
                   ? "As fotos estão sendo geradas com cena neutra: a modelo continua, mas sem cama, sem pose deitada e sem enquadramento fechado no corpo."
-                  : "As fotos estão sendo geradas com a peça sozinha, em manequim invisível, sem modelo — foi o único jeito de a IA aceitar gerar."}
+                  : sensitiveSceneLevel === 2
+                    ? "As fotos estão sendo geradas com OUTRA modelo — outra pessoa, não a das suas fotos. A peça continua idêntica: modelagem, cor, estampa e caimento."
+                    : "As fotos estão sendo geradas com a peça sozinha, em manequim invisível, sem modelo — foi o único jeito de a IA aceitar gerar."}
               </p>
               <p className="mt-1.5 text-xs" style={{ color: "var(--muted)" }}>
                 Trocou a foto de referência? Use &quot;Liberar geração&quot; para começar de novo do jeito normal.

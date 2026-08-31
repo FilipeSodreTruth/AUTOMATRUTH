@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 // @ts-expect-error -- .mjs sem .d.mts pareada (convencao do repo)
-import { buildPrompt, imageSetFor, NO_MODEL, PLAIN_PRINT, POSE_APOIADA, SCENE_NEUTRAL } from "../scripts/image-prompt.mjs";
+import { buildPrompt, imageSetFor, NO_MODEL, OTHER_MODEL, PLAIN_PRINT, POSE_APOIADA, SCENE_NEUTRAL } from "../scripts/image-prompt.mjs";
 import { comAvisoIlustrativo } from "../lib/erp-export-shared";
 
 const arte = (conjunto: string, key: string) =>
@@ -85,20 +85,36 @@ describe("escada de conteudo sensivel", () => {
     expect(p).not.toContain("Sem rosto humano visivel");
   });
 
-  it("nivel 2 tira a pessoa e devolve a proibicao generica de rosto", () => {
+  // Degrau 2 TROCA a modelo, nao tira. A fidelidade obrigatoria e do PRODUTO -
+  // a pessoa que veste nao e o produto, e a foto vestida e a que vende.
+  it("nivel 2 troca a modelo e MANTEM gente na foto", () => {
     const p = prompt("4-ambientada", { sensitiveLevel: 2 });
-    expect(p).toContain("CENA NEUTRA"); // o degrau anterior continua valendo
+    expect(p).toContain("CENA NEUTRA");        // o degrau anterior continua valendo
+    expect(p).toContain("OUTRA MODELO");
+    expect(p).not.toContain("SEM PESSOA NA IMAGEM");
+    expect(p).not.toContain("Sem rosto humano visivel"); // ainda ha modelo
+  });
+
+  it("nivel 3 (ultimo) tira a pessoa e devolve a proibicao generica de rosto", () => {
+    const p = prompt("4-ambientada", { sensitiveLevel: 3 });
+    expect(p).toContain("OUTRA MODELO");
     expect(p).toContain("SEM PESSOA NA IMAGEM");
     expect(p).toContain("Sem rosto humano visivel");
     expect(p).toContain(POSE_APOIADA); // peca sozinha volta a se apoiar
   });
 
-  // Sem isso o nivel 2 nao teria efeito: o objetivo do slot 1 de roupa manda o
+  // Sem isso o nivel 3 nao teria efeito: o objetivo do slot 1 de roupa manda o
   // oposto ("PROIBIDO mostrar a peca sozinha: sem cabide, sem manequim").
   it("o bloco sem-pessoa vem DEPOIS do objetivo do slot que ele sobrepoe", () => {
-    const p = prompt("1-fundo-branco", { sensitiveLevel: 2 });
+    const p = prompt("1-fundo-branco", { sensitiveLevel: 3 });
     expect(p).toContain("PROIBIDO mostrar a peca sozinha");
     expect(p.indexOf("SEM PESSOA NA IMAGEM")).toBeGreaterThan(p.indexOf("Objetivo desta imagem"));
+  });
+
+  it("trocar a modelo nao pode mudar a faixa etaria (viraria outro produto)", () => {
+    expect(OTHER_MODEL).toMatch(/NAO reproduza a modelo da foto de referencia/);
+    expect(OTHER_MODEL).toMatch(/mesma FAIXA ETARIA/);
+    expect(OTHER_MODEL).toMatch(/A PECA nao muda em nada/);
   });
 
   it("cena neutra ataca o que empilha conotacao, nao a peca", () => {
@@ -114,7 +130,7 @@ describe("escada de conteudo sensivel", () => {
 
   // Os dois contornos sao independentes: peca licenciada E sensivel acumula.
   it("convive com o modo sem estampa", () => {
-    const p = prompt("2-especificacoes", { plainPrint: true, sensitiveLevel: 2 });
+    const p = prompt("2-especificacoes", { plainPrint: true, sensitiveLevel: 3 });
     expect(p).toContain("EXCECAO DE ESTAMPA");
     expect(p).toContain("SEM PESSOA NA IMAGEM");
   });

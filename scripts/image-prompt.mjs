@@ -98,7 +98,21 @@ export const SCENE_NEUTRAL = [
   "- Nada de clima intimista: sem penumbra, sem luz quente baixa, sem velas, sem cortina fechada, sem espelho de corpo inteiro enquadrando a modelo.",
 ].join("\n");
 
-// Nivel 2: ultimo degrau antes de desistir. ABRE EXCECAO a regra do conjunto
+// Nivel 2: TROCA A MODELO, nao tira. A fidelidade obrigatoria e do PRODUTO - a
+// pessoa que veste nao e o produto. Quando o filtro reclama, o gatilho costuma
+// ser o corpo/pose da modelo da referencia, nao a peca; entao trocar a pessoa
+// resolve sem perder a foto vestida, que e a que vende. Regra do dono
+// (2026-08-31): "mude a modelo dai, nao precisa ser a mesma caso de esse problema".
+export const OTHER_MODEL = [
+  "OUTRA MODELO (SOBREPOE a fidelidade acima APENAS quanto a PESSOA que veste - a peca continua 100% fiel):",
+  "- NAO reproduza a modelo da foto de referencia. Use OUTRA pessoa: outro rosto, outro cabelo, outro tom de pele, outro tipo fisico.",
+  "- Mantenha a mesma FAIXA ETARIA e o mesmo publico do produto (peca infantil veste crianca; peca adulta veste adulta) - trocar isso descreveria um produto que nao existe.",
+  "- Postura de catalogo: em pe, ereta, relaxada, bracos naturais. Nada de pose deitada, reclinada, sentada na cama, agachada, de joelhos ou com a mao no corpo.",
+  "- Enquadramento aberto, a peca inteira no quadro. PROIBIDO close ou recorte em colo, busto, quadril, entrepernas, coxa ou nadegas.",
+  "- A PECA nao muda em nada: modelagem, cor, estampa, recortes, alcas, barra, botao, elastico e caimento continuam iguais aos da referencia.",
+].join("\n");
+
+// Nivel 3: ultimo degrau antes de desistir. ABRE EXCECAO a regra do conjunto
 // roupa ("a peca aparece vestida por um modelo, nunca sozinha"): melhor um
 // produto com foto de manequim invisivel do que um produto sem foto nenhuma.
 // Decisao do dono, 2026-08-31.
@@ -535,8 +549,9 @@ export function buildPrompt(img, { title = "Produto", desc = "", imageCount = 1,
   // regra generica "sem rosto humano visivel, corte no peito/ombro": o gerador
   // vestia a peca numa pessoa e cortava a cabeca no queixo (caso real, SKU
   // 7861ST). Roupa em cabide/manequim/flat lay tambem nao serve - regra do dono.
-  // Nivel 2 tira a pessoa da imagem: a proibicao generica de rosto volta a valer.
-  const comModelo = roupa && sensitiveLevel < 2;
+  // So o nivel 3 tira a pessoa da imagem; ate o 2 ainda ha modelo (outra pessoa),
+  // entao a proibicao generica de rosto so volta no ultimo degrau.
+  const comModelo = roupa && sensitiveLevel < 3;
   const grade = roupa && img.key === "4-ambientada";
 
   const isTextCard = img.key === "2-especificacoes" || img.key === "3-avaliacoes";
@@ -635,7 +650,8 @@ export function buildPrompt(img, { title = "Produto", desc = "", imageCount = 1,
       // COLADO aqui: os dois sobrepoem instrucoes que vieram antes (ambiente e
       // pose do brief no nivel 1; "peca vestida por um modelo" no nivel 2).
       ...(sensitiveLevel >= 1 ? [SCENE_NEUTRAL, ""] : []),
-      ...(sensitiveLevel >= 2 ? [NO_MODEL, ""] : []),
+      ...(sensitiveLevel >= 2 ? [OTHER_MODEL, ""] : []),
+      ...(sensitiveLevel >= 3 ? [NO_MODEL, ""] : []),
       commonRules(target, { sceneOnly: sceneOnlyMode, grade, comModelo }),
       "",
       FORBIDDEN_COPY,
@@ -698,7 +714,8 @@ export function buildPrompt(img, { title = "Produto", desc = "", imageCount = 1,
     // COLADO aqui: os dois sobrepoem instrucoes que vieram antes (ambiente e
     // pose do brief no nivel 1; "peca vestida por um modelo" no nivel 2).
     ...(sensitiveLevel >= 1 ? [SCENE_NEUTRAL, ""] : []),
-    ...(sensitiveLevel >= 2 ? [NO_MODEL, ""] : []),
+    ...(sensitiveLevel >= 2 ? [OTHER_MODEL, ""] : []),
+    ...(sensitiveLevel >= 3 ? [NO_MODEL, ""] : []),
     commonRules(target, { sceneOnly: sceneOnlyMode, grade, comModelo }),
     "",
     FORBIDDEN_COPY,

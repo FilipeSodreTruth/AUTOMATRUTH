@@ -45,7 +45,7 @@ export async function POST(request: NextRequest) {
   // CONTEUDO SENSIVEL (camisola/moda intima): escada propria - cena neutra e
   // depois peca sem modelo. Espelha o worker pago (text-image-worker.ts).
   const ehSensivel = explicarImageGenError(reason)?.tipo === "sexual";
-  if (ehSensivel && product.sensitiveSceneLevel < 2) {
+  if (ehSensivel && product.sensitiveSceneLevel < 3) {
     await prisma.productReview.update({
       where: { id: productId },
       data: { sensitiveSceneLevel: product.sensitiveSceneLevel + 1, blockRetryCount: 0, imageGenError: null }

@@ -1,5 +1,27 @@
 # Handoff - Central de Curadoria e Precificacao Mercado Livre (AutomaTruth)
 
+## Sessao 2026-08-31 (escada: trocar a modelo antes de tirar)
+
+O SKU 238 (Baby Doll feminino) esgotou a escada inteira - sem estampa, sem
+modelo - e ainda assim foi recusado, terminando PAUSADO e com fotos da peca
+sozinha. Regra do dono: "mude a modelo dai, nao precisa ser a mesma caso de esse
+problema".
+
+Faz sentido e o degrau que faltava: a fidelidade obrigatoria e do PRODUTO, e a
+pessoa que veste NAO e o produto. Quando o filtro reclama, o gatilho costuma ser
+o corpo/pose da modelo da referencia, nao a peca - trocar a pessoa resolve sem
+perder a foto vestida, que e a que vende.
+
+Escada agora tem 3 degraus (era 2):
+- **1** `SCENE_NEUTRAL`: mantem a modelo, tira cama/pose deitada/close no corpo.
+- **2** `OTHER_MODEL` (NOVO): outra pessoa - outro rosto, cabelo, tom de pele,
+  tipo fisico. MESMA faixa etaria e publico (peca infantil veste crianca), senao
+  a foto descreveria um produto que nao existe. A PECA nao muda em nada.
+- **3** `NO_MODEL`: peca sozinha em manequim invisivel, ultimo recurso.
+
+`comModelo` passou a ser `roupa && sensitiveLevel < 3`: ate o degrau 2 ainda ha
+gente na foto, entao a proibicao generica de rosto so volta no ultimo degrau.
+
 ## Sessao 2026-08-31 (contorno degradava foto boa por azar)
 
 O dono reparou que "todos" os produtos passaram a sair sem estampa. Eram DOIS
