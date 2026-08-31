@@ -22,6 +22,7 @@ describe("navGroupsForRole", () => {
     expect(labels).not.toContain("Clientes");
     expect(labels).toContain("Análise de produtos");
     expect(labels).toContain("Robô de layout (Nuvemshop)");
-    expect(labels).not.toContain("Oportunidades");
+    // Oportunidades e de interno (cliente nao ve): operador enxerga a bancada.
+    expect(labels).toContain("Oportunidades");
   });
 });

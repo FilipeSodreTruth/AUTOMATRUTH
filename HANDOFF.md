@@ -31,11 +31,24 @@ o lightbox segue mostrando uma foto so, como antes.
 
 ### Verificacao
 
-`npx tsc --noEmit` limpo. `npm test`: 212 arquivos, 2.275 testes, **3 falhas
-pre-existentes** que nao vem destas mudancas (ver PR): `appshell-role`
-(operador enxerga "Oportunidades" na nav), `opportunity-ui` (pagina nao tem
-mais `userId: user.id`) e `generate-ml-prices-route-engine-integration`
-(`pricingProductResult.create` nao e chamado com o mock atual).
+`npx tsc --noEmit` limpo. `npm test`: **212 arquivos, 2.275 testes, todos
+passando**.
+
+Tres testes estavam vermelhos antes destas correcoes, todos desatualizados em
+relacao a mudancas ja feitas nas sessoes anteriores (o codigo estava certo, a
+expectativa e que estava velha):
+
+- `appshell-role`: esperava que operador **nao** visse "Oportunidades" na nav.
+  A regra virou "interno ve, cliente nao" (`navGroupsForRole` so filtra
+  `/oportunidades` para `cliente`, e a tela usa `isCliente(user)`).
+- `opportunity-ui`: exigia `isAdmin(user)` e `userId: user.id` nas DUAS paginas
+  de oportunidades. A lista virou bancada do time (escopo por projeto, sem
+  filtro por criador); o detalhe do estudo de 30 continua restrito a admin +
+  criador, e o teste agora separa os dois casos.
+- `generate-ml-prices-route-engine-integration`: o mock do prisma nao tinha
+  `pricingProductResult.findFirst`, que a rota passou a chamar pra herdar a
+  categoria confirmada. Sem ele a rodada quebrava e `create` nunca era chamado.
+  Mock alinhado com o de `generate-ml-prices-route.test.ts`.
 
 
 ## Sessao 2026-08-24 (relationType confiavel na importacao)

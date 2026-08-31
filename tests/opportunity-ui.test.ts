@@ -60,18 +60,22 @@ describe("interface administrativa de oportunidades", () => {
     ]) expect(detail).toContain(label);
   });
 
-  it("bloqueia páginas sem admin/projeto e mantém escopo do projeto e criador", () => {
+  it("bloqueia páginas sem acesso e mantém escopo do projeto", () => {
     for (const page of [listPage, detailPage]) {
-      expect(page).toContain("isAdmin(user)");
       expect(page).toContain("<AppShell role={user.role}>");
       expect(page).toContain("notFound()");
       expect(page).toContain("getCurrentProject(user)");
       expect(page).toContain('if (!project) redirect("/projects")');
       expect(page).toContain("projectId: project.id");
-      expect(page).toContain("userId: user.id");
       expect(page).not.toContain("rawPayload: true");
       expect(page).not.toContain("rawData: true");
     }
+    // A lista e a bancada do time: qualquer interno com acesso ao projeto entra
+    // (cliente nao, a tela mostra custo de compra e margem). O detalhe do estudo
+    // de 30 segue restrito a admin e ao criador da rodada.
+    expect(listPage).toContain("isCliente(user)");
+    expect(detailPage).toContain("isAdmin(user)");
+    expect(detailPage).toContain("userId: user.id");
   });
 
   it("usa os componentes e affordances acessíveis existentes", () => {
