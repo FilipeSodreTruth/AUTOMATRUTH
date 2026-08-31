@@ -33,7 +33,7 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
   // estampa continua sendo licenciada depois de re-liberar.
   await prisma.productReview.update({
     where: { id },
-    data: { imageGenApproved: approved, ...(approved ? { imageGenError: null, sensitiveSceneLevel: 0 } : {}) }
+    data: { imageGenApproved: approved, ...(approved ? { imageGenError: null, sensitiveSceneLevel: 0, blockRetryCount: 0 } : {}) }
   });
   return NextResponse.json({ ok: true, imageGenApproved: approved });
 }

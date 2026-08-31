@@ -138,6 +138,7 @@ async function runCycle(): Promise<number> {
           imageArtDirection: true,
           plainPrintMode: true,
           sensitiveSceneLevel: true,
+          blockRetryCount: true,
           projectId: true,
           createdAt: true,
           decisions: { orderBy: { createdAt: "desc" as const }, take: 1, select: { candidateId: true } },
@@ -353,6 +354,11 @@ async function runCycle(): Promise<number> {
             error: null,
           },
         });
+        // Sucesso zera a contagem de recusas: so interessa recusa CONSECUTIVA.
+        if (product.blockRetryCount !== 0) {
+          await prisma.productReview.update({ where: { id: product.id }, data: { blockRetryCount: 0 } });
+          product.blockRetryCount = 0;
+        }
         console.log(
           `    OK ${slot} em ${Math.round((Date.now() - t0) / 1000)}s (~$${imgUsd.toFixed(3)}): ${publicUrl}`
         );
@@ -398,6 +404,20 @@ async function runCycle(): Promise<number> {
           const isSafety =
             (status === 400 && /safety|moderation|content[\s_-]?policy|pol[íi]tica/i.test(message)) ||
             err?.code === "moderation_blocked";
+          // PRIMEIRA recusa consecutiva: re-tenta IGUAL, sem degradar nada. O
+          // filtro e probabilistico (o pijama da Mulher-Maravilha gerou as 4
+          // artes; o dos Simpsons foi recusado uma vez), e degradar no primeiro
+          // "nao" fazia um azar condenar o produto a sair sem estampa ou sem
+          // modelo para sempre. So a segunda recusa seguida liga o contorno.
+          if (isSafety && product.blockRetryCount === 0) {
+            console.error(`    ⚠ ${slot}: recusado pela politica - tentando DE NOVO igual antes de degradar.`);
+            await prisma.productReview.update({
+              where: { id: product.id },
+              data: { blockRetryCount: 1, imageGenError: null },
+            });
+            break; // proximo produto; este volta na fila sem mudar nada
+          }
+
           // CONTEUDO SENSIVEL (safety_violations=[sexual]): camisola/moda intima
           // adulta. Nao adianta trocar a foto de referencia - o filtro e
           // probabilistico e depende da CENA (a mesma referencia gera 3 slots e
@@ -411,7 +431,7 @@ async function runCycle(): Promise<number> {
             console.error(`    ⚠ ${slot}: recusado por conteudo sensivel - subindo para ${oQue} e re-tentando no proximo ciclo.`);
             await prisma.productReview.update({
               where: { id: product.id },
-              data: { sensitiveSceneLevel: proximo, imageGenError: null },
+              data: { sensitiveSceneLevel: proximo, blockRetryCount: 0, imageGenError: null },
             });
             break; // proximo produto; este volta na fila no degrau seguinte
           }
@@ -427,7 +447,7 @@ async function runCycle(): Promise<number> {
             console.error(`    ⚠ ${slot}: recusado pela politica da OpenAI - ligando o modo SEM ESTAMPA e re-tentando no proximo ciclo.`);
             await prisma.productReview.update({
               where: { id: product.id },
-              data: { plainPrintMode: true, imageGenError: null },
+              data: { plainPrintMode: true, blockRetryCount: 0, imageGenError: null },
             });
             break; // proximo produto; este volta na fila ja sem estampa
           }
