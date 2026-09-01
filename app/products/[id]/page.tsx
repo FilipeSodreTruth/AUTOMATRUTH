@@ -1,6 +1,5 @@
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
-import { ChevronLeft, ChevronRight } from "lucide-react";
 import { AppShell } from "@/components/AppShell";
 import { CaptureRefresh } from "@/components/CaptureRefresh";
 import { Chip, Panel } from "@/components/hud";
@@ -11,6 +10,7 @@ import { HelpLink } from "@/components/HelpLink";
 import { MercadoLivreCandidateCard } from "@/components/MercadoLivreCandidateCard";
 import { CollapsibleSection } from "@/components/CollapsibleSection";
 import { ProductReviewTabs } from "@/components/ProductReviewTabs";
+import { ProductQueueNav } from "@/components/products/ProductQueueNav";
 import { ManualMlLinkPanel } from "@/components/ManualMlLinkPanel";
 import { ManualDescriptionPanel } from "@/components/ManualDescriptionPanel";
 import { ProductAiPanel } from "@/components/ProductAiPanel";
@@ -338,55 +338,23 @@ export default async function ProductReviewPage({ params }: { params: Promise<{ 
       </div>
       <Panel variant="flat" className="mb-6 p-4">
         <div className="flex flex-wrap items-center gap-3">
-          {/* Navegacao livre pela lista: anterior e proximo por indice (volta e avanca).
-              <Link> e nao <a>: com <a> cada produto era uma RECARGA COMPLETA de pagina
-              (~1,6s medidos). O Link faz navegacao client-side e pre-carrega o destino,
-              igual ao que as setas do teclado ja faziam com router.push
-              (ProductReviewTabs.tsx:82) - ou seja, este caminho ja era exercitado.
+          {/* Anterior/Proximo/contador/progresso agora vivem num client component:
+              ele le a FILA FILTRADA que a lista gravou no navegador, entao entrar
+              num produto vindo de "Falta revisar" navega SO entre os filtrados.
+              Os valores calculados aqui viram o FALLBACK (link direto, busca, fila
+              de outro filtro). Ver components/products/ProductQueueNav.tsx.
 
-              `prefetch` explicito porque /products/[id] e rota DINAMICA: por padrao
-              o Link so pre-carrega ate o loading.tsx mais proximo, e esta tela nao
-              tem um (de proposito - placeholder piora a sensacao numa espera curta).
-              Sem o prefetch a troca custava os mesmos ~1,6s do <a>. */}
-          <div className="flex items-center gap-1">
-            {prevProductId ? (
-              <Link
-                className="focus-ring inline-flex h-10 items-center gap-1 rounded-full border px-3 text-sm font-medium hover:bg-[color:var(--line)]"
-                style={{ borderColor: "var(--line)", background: "var(--panel)", color: "var(--ink)" }}
-                href={`/products/${prevProductId}`}
-                prefetch
-                title="Produto anterior na lista (atalho: seta esquerda)"
-              >
-                <ChevronLeft size={16} /> Anterior
-              </Link>
-            ) : (
-              <span
-                className="inline-flex h-10 items-center gap-1 rounded-full border px-3 text-sm font-medium opacity-40"
-                style={{ borderColor: "var(--line)", background: "var(--panel)", color: "var(--ink)" }}
-              >
-                <ChevronLeft size={16} /> Anterior
-              </span>
-            )}
-            {nextProductId ? (
-              <Link
-                className="focus-ring inline-flex h-10 items-center gap-1 rounded-full border px-3 text-sm font-medium hover:bg-[color:var(--line)]"
-                style={{ borderColor: "var(--line)", background: "var(--panel)", color: "var(--ink)" }}
-                href={`/products/${nextProductId}`}
-                prefetch
-                title="Próximo produto na lista (atalho: seta direita)"
-              >
-                Próximo <ChevronRight size={16} />
-              </Link>
-            ) : (
-              <span
-                className="inline-flex h-10 items-center gap-1 rounded-full border px-3 text-sm font-medium opacity-40"
-                style={{ borderColor: "var(--line)", background: "var(--panel)", color: "var(--ink)" }}
-              >
-                Próximo <ChevronRight size={16} />
-              </span>
-            )}
-          </div>
-          <p className="text-sm font-semibold" style={{ color: "var(--ink)" }}>Revisão {currentIndex + 1 > 0 ? currentIndex + 1 : "-"} de {allProducts.length}</p>
+              <Link> e nao <a>, com `prefetch` explicito: com <a> cada produto era
+              uma RECARGA COMPLETA (~1,6s medidos) e /products/[id] e rota dinamica,
+              entao sem prefetch o Link custaria o mesmo. */}
+          <ProductQueueNav
+            projectId={product.projectId}
+            productId={product.id}
+            prevProductId={prevProductId}
+            nextProductId={nextProductId}
+            posicao={currentIndex + 1}
+            total={allProducts.length}
+          >
           <Chip tone={productStatusTone(product.status)}>{productStatusLabel(product.status)}</Chip>
           <p className="text-sm" style={{ color: "var(--muted)" }}>{pendingCount} pendente{pendingCount === 1 ? "" : "s"}</p>
           {isPendingProduct ? (
@@ -401,9 +369,7 @@ export default async function ProductReviewPage({ params }: { params: Promise<{ 
               Próximo pendente
             </Link>
           ) : null}
-          <div className="h-2 min-w-48 flex-1 overflow-hidden rounded-full" style={{ background: "var(--line)" }}>
-            <div className="h-full rounded-full" style={{ width: `${allProducts.length ? ((currentIndex + 1) / allProducts.length) * 100 : 0}%`, background: "var(--neon)" }} />
-          </div>
+          </ProductQueueNav>
         </div>
       </Panel>
       {/* Duas colunas no xl+: Detalhes tecnicos fixos a esquerda (scroll proprio) e a
@@ -417,6 +383,8 @@ export default async function ProductReviewPage({ params }: { params: Promise<{ 
           defaultStage={defaultStage}
           prevHref={prevProductId ? `/products/${prevProductId}` : null}
           nextHref={nextProductId ? `/products/${nextProductId}` : null}
+          projectId={product.projectId}
+          productId={product.id}
           status={{ source: hasSource, description: hasDescription, images: hasImages }}
           question={{
             anuncio: "Este é o anúncio certo do Mercado Livre?",

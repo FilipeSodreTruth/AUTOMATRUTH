@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
+import { useFilteredQueue } from "@/components/products/useFilteredQueue";
 import { Check } from "lucide-react";
 import { cn } from "@/lib/utils";
 
@@ -19,13 +20,20 @@ function isTypingTarget(el: EventTarget | null): boolean {
 // CSS (`hidden`) para preservar o poll da galeria e qualquer texto nao salvo.
 // O resumo da fonte (faixa verde) fica sempre visivel acima das abas.
 // Atalhos globais: 1/2/3 trocam de aba; setas esquerda/direita navegam entre
-// produtos (prevHref/nextHref). Com foco na barra de abas, as setas seguem o
-// padrao ARIA de tablist (mudam a aba), nao a navegacao.
+// produtos. Com foco na barra de abas, as setas seguem o padrao ARIA de tablist
+// (mudam a aba), nao a navegacao.
+//
+// As setas usam a MESMA fila dos botoes Anterior/Proximo (useFilteredQueue): se
+// o teclado andasse pela fila do projeto e o botao pela filtrada, o operador
+// pararia em produtos diferentes conforme o que usasse. prevHref/nextHref viram
+// o fallback pra quando o produto nao esta na fila filtrada.
 export function ProductReviewTabs({
   summary,
   defaultStage,
   prevHref,
   nextHref,
+  projectId,
+  productId,
   status,
   question,
   baseOnly,
@@ -37,6 +45,8 @@ export function ProductReviewTabs({
   defaultStage: Stage;
   prevHref?: string | null;
   nextHref?: string | null;
+  projectId?: string | null;
+  productId?: string;
   status: { source: boolean; description: boolean; images: boolean };
   question?: Partial<Record<Stage, string>>;
   baseOnly?: boolean;
@@ -46,6 +56,14 @@ export function ProductReviewTabs({
 }) {
   const [stage, setStage] = useState<Stage>(defaultStage);
   const router = useRouter();
+  const fila = useFilteredQueue(projectId, productId ?? "", {
+    prevId: prevHref ? prevHref.replace("/products/", "") : null,
+    nextId: nextHref ? nextHref.replace("/products/", "") : null,
+    posicao: 0,
+    total: 0,
+    filtrada: false
+  });
+  const irPara = { anterior: fila.prevId, proximo: fila.nextId };
   const tablistRef = useRef<HTMLDivElement | null>(null);
   const tabRefs = useRef<Record<Stage, HTMLButtonElement | null>>({ anuncio: null, descricao: null, imagens: null });
 
@@ -79,12 +97,12 @@ export function ProductReviewTabs({
       }
       // Setas com foco dentro da tablist pertencem ao padrao ARIA (abaixo).
       if (tablistRef.current?.contains(e.target as Node)) return;
-      if (e.key === "ArrowLeft" && prevHref) router.push(prevHref);
-      if (e.key === "ArrowRight" && nextHref) router.push(nextHref);
+      if (e.key === "ArrowLeft" && irPara.anterior) router.push(`/products/${irPara.anterior}`);
+      if (e.key === "ArrowRight" && irPara.proximo) router.push(`/products/${irPara.proximo}`);
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [prevHref, nextHref, router, stage]);
+  }, [irPara.anterior, irPara.proximo, router, stage]);
 
   // Padrao ARIA tablist: setas circulam as abas quando o foco esta nelas.
   const onTablistKey = (e: React.KeyboardEvent) => {

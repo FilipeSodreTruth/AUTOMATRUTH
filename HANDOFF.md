@@ -1,5 +1,69 @@
 # Handoff - Central de Curadoria e Precificacao Mercado Livre (AutomaTruth)
 
+## Sessao 2026-09-01 (fila de revisao segue o filtro da lista)
+
+Pedido do dono: "quando a gente filtra e ve que tem 5 produtos pra revisar e
+clica em revisar, deve criar uma fila so daqueles produtos. Se um produto que eu
+preciso revisar e o 3 e o outro e o 100, eu tenho que passar 97 produtos ate
+chegar la, ou sair da tela e voltar pro filtro."
+
+`app/products/[id]/page.tsx` montava a navegacao com `getQueueOrder(projectId)` -
+a fila do PROJETO INTEIRO - e andava por indice. O filtro da lista e client-side
+(`visible` em `ProductsWorklist`) e nao chegava ali de jeito nenhum.
+
+### Por que nao refazer o filtro no servidor
+
+Seria duplicar `matchesFilter`/`imageMatches`/`relationBucket`/categoria na
+pagina do produto E carregar a fila completa com imagens e geracoes pra
+reaplicar - exatamente o que o PR #43 tirou de la (11,4 MB / ~21s num projeto de
+998 pra ler dois campos). O que a lista mostra ja e a resposta; basta carregar.
+
+### Como ficou
+
+`lib/filtered-queue.ts`: a lista grava em localStorage, por projeto, os ids do
+que esta na tela NA ORDEM EXIBIDA (`useEffect` sobre `visible`). A pagina do
+produto le e usa pra Anterior/Proximo/contador/barra.
+
+**Fila FIXA, nao viva** (o dono escolheu entre as duas): revisar um produto NAO o
+tira da fila. O contador nao encolhe embaixo do operador e o "Anterior" ainda
+volta pro que ele acabou de aprovar. Fila viva terminaria em zero, mas move o
+chao durante o trabalho.
+
+`posicaoNaFila` e uma funcao PURA em `lib/filtered-queue.ts`, separada do hook
+`useFilteredQueue` de proposito: os testes do repo rodam em ambiente node e assim
+a regra e testada sem arrastar React pra dentro deles.
+
+`ProductQueueNav` (client) substituiu o bloco que o servidor renderizava. Os
+valores calculados no servidor viram FALLBACK - produto fora da fila (link
+direto, busca, fila de outro filtro) navega pela fila do projeto, como antes.
+Nunca fica sem saida.
+
+A leitura do localStorage fica em `useEffect`, nao no render: no servidor ele nao
+existe e ler no render daria hydration mismatch. O primeiro paint mostra o
+fallback e troca no mount - muda numero, nao muda layout.
+
+### Detalhes
+
+- **As setas do teclado usam a MESMA fila** (`ProductReviewTabs`). Botao numa fila
+  e teclado noutra faria o operador parar em produtos diferentes conforme o que
+  usasse.
+- **"(filtrados)" ao lado do contador**: sem isso, "2 de 5" num projeto de 300
+  parece produto sumido.
+- **Ordem visual intocada**: `ProductQueueNav` recebe `children` pra que status,
+  "N pendentes" e o botao de pular fiquem exatamente onde estavam, entre o
+  contador e a barra.
+- **`pendingCount` e "Proximo pendente" seguem do projeto inteiro** - sao
+  informacao sobre o PROJETO, nao sobre a fila.
+- **localStorage e nao sessionStorage**: abrir produto em outra aba e habito
+  comum e sessionStorage nao atravessa aba. Fila velha nao atrapalha porque so e
+  usada quando o produto atual esta DENTRO dela.
+
+### Verificacao
+
+232 arquivos / 2.517 testes, `tsc --noEmit` limpo. `tests/filtered-queue.test.ts`
+(14 casos: storage bloqueado, JSON corrompido, entrada que nao e id, produto fora
+da fila, fila nao lida, fila unitaria).
+
 ## Sessao 2026-09-01 (TimeoutError code 23 em producao: crash loop do otimizador)
 
 Log de producao, repetido sem parar, colado pelo dono duas vezes ("continua dando
