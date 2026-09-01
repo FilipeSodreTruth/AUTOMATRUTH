@@ -21,6 +21,7 @@ import { OPERATOR_FILTERS, imageCategory, matchesFilter, statusHumano } from "@/
 import { CATEGORY_REFERENCE_PHOTOS_ENABLED } from "@/lib/feature-flags";
 import type { QueueProduct } from "@/lib/product-queue";
 import { fromJsonString } from "@/lib/json";
+import { imageThumb } from "@/lib/image-thumb";
 import { ALL_SLOTS } from "@/lib/image-roles";
 import { scorePercent } from "@/components/Badges";
 
@@ -679,7 +680,7 @@ export function ProductsWorklist({
                       <Link href={`/products/${product.id}`} className="flex shrink-0 items-start gap-1.5" title="Ver fotos do produto">
                         {framePhoto ? (
                           // eslint-disable-next-line @next/next/no-img-element
-                          <img src={framePhoto} alt="" title={aiPhoto ? "Foto de fundo branco gerada" : "Sua foto do produto"} className="h-11 w-11 shrink-0 rounded-control border object-cover" style={{ borderColor: "var(--line)" }} />
+                          <img src={imageThumb(framePhoto, 96)} alt="" title={aiPhoto ? "Foto de fundo branco gerada" : "Sua foto do produto"} className="h-11 w-11 shrink-0 rounded-control border object-cover" style={{ borderColor: "var(--line)" }} />
                         ) : (
                           <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-control border border-dashed" style={{ borderColor: "var(--line)", color: "var(--muted)" }}>
                             <ImageOff size={15} />
@@ -692,7 +693,7 @@ export function ProductsWorklist({
                               const tone = img ? SLOT_TONE_VAR[img.status] : undefined;
                               return img?.publicUrl ? (
                                 // eslint-disable-next-line @next/next/no-img-element
-                                <img key={slot} src={img.publicUrl} alt="" className="h-5 w-5 rounded-sm border object-cover" style={{ borderColor: tone || "var(--line)" }} />
+                                <img key={slot} src={imageThumb(img.publicUrl, 48)} alt="" className="h-5 w-5 rounded-sm border object-cover" style={{ borderColor: tone || "var(--line)" }} />
                               ) : (
                                 <div key={slot} className="h-5 w-5 rounded-sm border border-dashed" style={{ borderColor: tone || "var(--line)" }} />
                               );

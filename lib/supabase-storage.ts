@@ -33,6 +33,20 @@ export function publicUrl(path: string) {
 }
 
 // Sobe (ou sobrescreve) um arquivo no bucket e devolve a URL publica.
+//
+// Sem `cache-control` o Storage responde `no-cache` e NADA fica no cache do
+// navegador: a mesma arte de 1,5 MB era rebaixada a cada abertura de tela, a
+// cada aba, a cada volta pra tras (a worklist de um projeto de 300 produtos
+// chegava a ~2 GB por abertura). Ver HANDOFF 2026-09-01.
+//
+// O cache so pode ser longo por causa do `?v=` na URL devolvida: o caminho no
+// bucket e DETERMINISTICO (`projeto/produto/slot.ext`) e o upsert sobrescreve o
+// arquivo no lugar. Sem a versao, regerar uma foto continuaria mostrando a
+// antiga - e o operador aprovaria olhando a versao errada. Como a URL versionada
+// e a que fica gravada em `ProductImage.publicUrl`, todo consumidor (miniatura,
+// lightbox, export pro ERP) passa a apontar para a versao certa sozinho.
+const CACHE_UM_ANO = "public, max-age=31536000, immutable";
+
 export async function uploadObject(path: string, bytes: Uint8Array, contentType: string) {
   const { url, key } = config();
   const res = await fetch(`${url}/storage/v1/object/${STORAGE_BUCKET}/${encodeURI(path)}`, {
@@ -41,6 +55,7 @@ export async function uploadObject(path: string, bytes: Uint8Array, contentType:
       apikey: key,
       Authorization: `Bearer ${key}`,
       "Content-Type": contentType,
+      "cache-control": CACHE_UM_ANO,
       "x-upsert": "true"
     },
     body: bytes as unknown as BodyInit
@@ -48,7 +63,7 @@ export async function uploadObject(path: string, bytes: Uint8Array, contentType:
   if (!res.ok) {
     throw new Error(`Upload no Storage falhou (${res.status}): ${await res.text()}`);
   }
-  return { path, publicUrl: publicUrl(path) };
+  return { path, publicUrl: `${publicUrl(path)}?v=${Date.now()}` };
 }
 
 export async function uploadImage(path: string, bytes: Uint8Array, contentType = "image/png") {

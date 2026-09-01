@@ -10,6 +10,7 @@ import { ProductReferencePhotoPanel } from "@/components/ProductReferencePhotoPa
 import { ReferencePhotoPicker } from "@/components/ReferencePhotoPicker";
 import { Button } from "@/components/ui";
 import { explicarImageGenError } from "@/lib/image-error-humano";
+import { imageThumb } from "@/lib/image-thumb";
 
 // Uma seção só para as imagens, com TOGGLE entre "Gerar com IA" e "Já tenho
 // minhas fotos" — em vez de empilhar os dois painéis. Mostra só o modo ativo.
@@ -167,7 +168,9 @@ export function ProductImagesSection({
               <p className="mt-1" style={{ color: "var(--muted)" }}>
                 {sensitiveSceneLevel === 1
                   ? "As fotos estão sendo geradas com cena neutra: a modelo continua, mas sem cama, sem pose deitada e sem enquadramento fechado no corpo."
-                  : "As fotos estão sendo geradas com a peça sozinha, em manequim invisível, sem modelo — foi o único jeito de a IA aceitar gerar."}
+                  : sensitiveSceneLevel === 2
+                    ? "As fotos estão sendo geradas com OUTRA modelo — outra pessoa, não a das suas fotos. A peça continua idêntica: modelagem, cor, estampa e caimento."
+                    : "As fotos estão sendo geradas com a peça sozinha, em manequim invisível, sem modelo — foi o único jeito de a IA aceitar gerar."}
               </p>
               <p className="mt-1.5 text-xs" style={{ color: "var(--muted)" }}>
                 Trocou a foto de referência? Use &quot;Liberar geração&quot; para começar de novo do jeito normal.
@@ -232,7 +235,7 @@ export function ProductImagesSection({
                 // que e a referencia da geracao. Trocar so na aba Descricao (1 foto so).
                 <div className="flex items-center gap-3 rounded-card border p-3" style={{ borderColor: "var(--line)", background: "color-mix(in srgb, var(--line) 25%, transparent)" }}>
                   {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img src={referenceInitialUrl} alt="referência" className="h-16 w-16 rounded-control border object-contain" style={{ borderColor: "var(--line)" }} />
+                  <img src={imageThumb(referenceInitialUrl, 128)} alt="referência" className="h-16 w-16 rounded-control border object-contain" style={{ borderColor: "var(--line)" }} />
                   <p className="text-xs" style={{ color: "var(--muted)" }}>
                     Foto definida na aba <strong>Descrição</strong>. A IA vai gerar as 4 imagens a partir dela. Para trocar, volte na aba Descrição.
                   </p>

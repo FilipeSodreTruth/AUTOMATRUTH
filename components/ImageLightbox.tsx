@@ -15,7 +15,15 @@ import { useDialogA11y } from "@/components/useDialogA11y";
 // pointer-events-none): o clique cai na celula, e a foto dela e que amplia.
 const IMAGE_HREF = /\.(png|jpe?g|webp|gif|avif|bmp|svg)(\?|#|$)/i;
 
+// A foto na tela e MINIATURA (passa por /_next/image, ver lib/image-thumb.ts).
+// O lightbox e onde a foto e de fato revisada, entao ele tem que abrir o
+// ORIGINAL: quando a img esta dentro de um link para a foto, o href e a fonte
+// da verdade; o src da img e so a versao pequena. Sem isto o operador
+// aprovaria/rejeitaria olhando uma imagem de 48px reamostrada.
 function srcOf(img: HTMLImageElement) {
+  const anchor = img.closest("a");
+  const href = anchor?.getAttribute("href") || "";
+  if (href && IMAGE_HREF.test(href) && !anchor?.hasAttribute("download")) return anchor!.href;
   return img.currentSrc || img.src;
 }
 

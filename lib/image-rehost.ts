@@ -60,5 +60,7 @@ export async function rehostImageUrl(url: string, path: string): Promise<string>
   ]);
   const img = await normalizeForUpload(fetched.bytes, fetched.contentType, fetched.ext);
   const up = await uploadImage(path.replace(/\.[a-z0-9]+$/i, "." + img.ext), img.bytes, img.contentType);
-  return `${up.publicUrl}?t=${Date.now()}`;
+  // O cache-bust agora vem do proprio uploadObject (`?v=`), que precisa dele
+  // para o cache longo do Storage. Antes era feito aqui.
+  return up.publicUrl;
 }

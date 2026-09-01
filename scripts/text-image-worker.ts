@@ -425,9 +425,11 @@ async function runCycle(): Promise<number> {
           // restritivo da API. A escada tenta cena neutra e depois peca sem
           // modelo antes de desistir. Reusa o classificador da UI pra nao
           // duplicar o regex de safety_violations.
-          if (explicarImageGenError(message)?.tipo === "sexual" && product.sensitiveSceneLevel < 2) {
+          if (explicarImageGenError(message)?.tipo === "sexual" && product.sensitiveSceneLevel < 3) {
             const proximo = product.sensitiveSceneLevel + 1;
-            const oQue = proximo === 1 ? "CENA NEUTRA (sem cama/pose deitada/close)" : "PECA SEM MODELO (manequim invisivel)";
+            const oQue = proximo === 1 ? "CENA NEUTRA (sem cama/pose deitada/close)"
+              : proximo === 2 ? "OUTRA MODELO (a peca nao muda, so a pessoa)"
+              : "PECA SEM MODELO (manequim invisivel)";
             console.error(`    ⚠ ${slot}: recusado por conteudo sensivel - subindo para ${oQue} e re-tentando no proximo ciclo.`);
             await prisma.productReview.update({
               where: { id: product.id },
@@ -454,7 +456,7 @@ async function runCycle(): Promise<number> {
           if (isSafety) {
             console.error(
               ehSensivel
-                ? `    ⛔ ${slot}: recusado por conteudo sensivel mesmo com a peca SEM MODELO - pausando o produto.`
+                ? `    ⛔ ${slot}: recusado por conteudo sensivel mesmo esgotando a escada (cena neutra, outra modelo, sem modelo) - pausando o produto.`
                 : `    ⛔ ${slot}: recusado pela politica da OpenAI mesmo SEM ESTAMPA - pausando o produto.`
             );
           } else {

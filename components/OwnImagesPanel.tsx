@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { ChevronDown, ImageUp, Loader2, Trash2 } from "lucide-react";
 import { Panel } from "@/components/hud";
 import { Button } from "@/components/ui";
+import { imageThumb } from "@/lib/image-thumb";
 
 // "Ja tenho minhas fotos": sobe as fotos proprias do produto. Quando ha fotos
 // aqui, a IA NAO gera imagens e o export Bling usa estas direto. Fica compacto
@@ -206,7 +207,7 @@ export function OwnImagesPanel({
                     title="Arraste para reordenar"
                   >
                     {/* eslint-disable-next-line @next/next/no-img-element */}
-                    <img src={url} alt="" draggable={false} className="pointer-events-none h-full w-full object-contain" />
+                    <img src={imageThumb(url, 384)} alt="" draggable={false} className="pointer-events-none h-full w-full object-contain" />
                     {index === 0 && (
                       <span
                         className="absolute left-1 top-1 rounded px-1 py-0.5 text-[9px] font-bold"

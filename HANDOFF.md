@@ -1,5 +1,195 @@
 # Handoff - Central de Curadoria e Precificacao Mercado Livre (AutomaTruth)
 
+## Sessao 2026-09-01 (imagem: 2 GB por abertura de tela)
+
+Depois de indexar o WebhookLog a reclamacao continuou ("abri 3 paginas e demora
+mt pra carregar as imagens"). Nao era mais o banco - era a UI baixando o arquivo
+cheio para desenhar miniatura.
+
+Mapeei toda imagem que a UI mostra. So a arte gerada e pesada (PNG 1200x1200,
+~1,5 MB); foto de referencia tem 23 KB (passa por `normalizeForUpload`) e as do
+ML vem em miniatura do CDN deles. O estrago estava em onde a arte aparece muitas
+vezes: a worklist (`/products`) NAO pagina e desenha ate 5 miniaturas por produto
+(uma de 44px e quatro de 20px), cada uma puxando o arquivo inteiro.
+
+| Tela | Imagens | Antes | Depois |
+|---|---:|---:|---:|
+| `/products` (Mecanica Forte) | 1.482 | ~2,1 GB | **1,12 MB** |
+| `/products/[id]` | 14 | ~11 MB | **0,48 MB** |
+| 2a visita | baixava tudo de novo | | **0** (cache) |
+
+`/_next/image` faz o trabalho: 1.160.043 bytes viram 773 B em w=48 (1501x),
+2.475 B em w=96 e 25.945 B em w=384. Medido em `next build` + `next start` - em
+`next dev` o Next forca `max-age=0` nas imagens e o teste engana.
+
+**Tres armadilhas tratadas** (as duas primeiras quebrariam calado):
+
+1. **O lightbox lia a URL da `<img>`, nao do `href`.** Com a miniatura no lugar,
+   ampliar a foto mostraria a versao de 48px reamostrada - o operador aprovaria
+   olhando um borrao. `srcOf` agora prefere o `href` do `<a>` (o original).
+2. **O caminho no Storage e deterministico** (`projeto/produto/slot.ext`) e o
+   upsert sobrescreve no lugar. Com cache de 1 ano e URL fixa, regerar uma foto
+   continuaria mostrando a antiga. `uploadObject` passou a devolver
+   `...png?v=<timestamp>`, que e o que fica em `ProductImage.publicUrl` - assim
+   miniatura, lightbox e export pro ERP apontam para a versao certa sozinhos.
+   O `?t=` que o `rehostImageUrl` colava virou redundante e saiu.
+3. **`minimumCacheTTL`**: as 25 mil artes ja no Storage foram gravadas sem
+   `cache-control`, e sem o piso no `next.config` o otimizador re-baixaria e
+   re-encodaria 1,5 MB de cada uma a cada 60s (o padrao).
+
+Miniatura via `lib/image-thumb.ts` em 11 `<img>` de 6 componentes. O arquivo no
+Storage nao e tocado: lightbox, "abrir em nova aba" e o export pro ERP
+(`lib/erp-export-shared.ts:42`) seguem lendo o original em tamanho cheio.
+
+### loading.tsx: onde ele ajuda e onde atrapalha
+
+Com as imagens resolvidas sobrou a percepcao de clique morto: clicar em "Revisar"
+ficava ~1,7s com a tela congelada, sem sinal nenhum (o app nao tinha `loading.tsx`
+em lugar nenhum alem de `/relatorios`). Com esqueleto a tela reage em ~90ms.
+
+Mas o esqueleto na tela do PRODUTO piorou a sensacao: passar de produto em
+produto leva ~1,6s, espera curta demais - trocar o conteudo por um placeholder da
+sensacao de mais lento do que segurar a tela anterior. Feedback do dono: "pra
+passar produto nao faz sentido ter essa tela, parecia mais rapido antes; mas pra
+primeira vez que entramos precisava".
+
+`loading.tsx` cria um Suspense que cobre o segmento **e tudo abaixo**: solto em
+`app/products/` ele vazava para `/products/[id]`, mostrando o esqueleto de TABELA
+na tela do produto. Resolvido com o route group `app/products/(lista)/` - os
+parenteses nao entram na URL. Verificado nos tres caminhos, cada um em contexto
+limpo: passar produto = sem esqueleto; entrar na lista = com esqueleto; lista ->
+produto = sem esqueleto.
+
+**Aberto**: `Anterior`/`Proximo` (`app/products/[id]/page.tsx:342,360`) sao `<a>`
+puro, nao `<Link>` - cada produto e uma recarga completa de pagina (~1,6s). Com
+`<Link>` o Next pre-carrega o proximo e a troca fica quase instantanea, melhor do
+que era antes. Nao foi feito porque essa tela e a que o CLAUDE.md marca como
+fragil (abas escondem por CSS por causa dos polls de 30s e do estado nao salvo);
+precisa de teste real, nao de suposicao.
+
+### Medir velocidade no localhost engana
+
+Rodando local, o servidor esta no Mac e o Postgres em Sao Paulo: **138 ms de ida
+e volta por query** (medido com `select 1`, que no servidor custa ~0 ms). Mesma
+sessao, mesmas telas, medidas do mesmo computador:
+
+| Tela | localhost | producao |
+|---|---:|---:|
+| `/products` | 1.530 ms | 1.218 ms |
+| `/products/[id]` | 1.520 ms | 458 ms |
+
+Mesmo codigo, 3,3x mais lento local. Localhost serve pra conferir se a mudanca
+esta CERTA, nao pra julgar velocidade.
+
+## Sessao 2026-09-01 (WebhookLog sem indice: o app inteiro estava lento)
+
+Reclamacao: "o automatruth esta tao lento". Nao era uma tela nem uma query -
+era a maior tabela do banco sem NENHUM indice alem da PK.
+
+`WebhookLog`: 290.696 linhas, 779 MB (58% do banco de 1.342 MB), e nem
+`productReviewId` era indexado. Toda leitura de log virava varredura sequencial
+da tabela inteira. `pg_stat_user_tables` mostrava **75.334 seq scans contra 1
+index scan**, 8,8 bilhoes de linhas lidas a toa.
+
+Medido em producao, antes:
+
+| | |
+|---|---|
+| lookup de log por produto, no servidor | 40 ms (Seq Scan, ~16k blocos) |
+| `/products/[id]` com `include: webhookLogs` | 3856 ms |
+| a MESMA query sem o include | 562 ms |
+
+Depois dos indices:
+
+| | |
+|---|---|
+| lookup de log por produto | **3,6 ms** (Index Scan Backward) |
+| `/products/[id]` com o include | **586 ms** |
+| baseline sem o include | 513 ms |
+
+O custo do log praticamente sumiu: a tela com log agora empata com a tela sem
+log. `ReviewDecision` tinha o mesmo buraco em escala menor (124.175 seq scans).
+
+Indices criados (migration `20260901120000_indices_webhooklog_reviewdecision`):
+`WebhookLog(productReviewId, createdAt)`, `WebhookLog(type, createdAt)`,
+`WebhookLog(projectId, createdAt)` e `ReviewDecision(productReviewId)`.
+
+Aplicados em producao com `CREATE INDEX CONCURRENTLY` via `DIRECT_URL` (psql,
+sessao) - o pooler em modo transacao recusa CONCURRENTLY, e o Prisma roda
+migration dentro de transacao. Os 4 saem em ~1,5s cada e nao travam escrita.
+A migration foi registrada com `prisma migrate resolve --applied`; o SQL
+versionado usa `CREATE INDEX IF NOT EXISTS` para os outros ambientes.
+
+**Apagar projeto antigo NAO ajuda no tamanho** (foi perguntado). `WebhookLog`
+tem `onDelete: SetNull` para `ProductReview`: apagar projeto deixa os logs para
+tras como orfaos, nao os remove. Ja ha 245.770 linhas orfas (88 MB), das quais
+232.407 sao `ml_api`/`bling_api`, que nascem sem produto (`lib/meli-client.ts`
+loga toda chamada a API do ML - 193.388 linhas). O maior projeto vivo pesa 40 MB
+de log. Com os indices, o tamanho da tabela parou de importar para a velocidade;
+podar `ml_api` antigo continua sendo uma opcao, mas nao e necessario.
+
+## Sessao 2026-09-01 (Mecanica Forte: limpeza + 93 produtos por raspagem)
+
+Excluidos 59 produtos do projeto Mecanica Forte que nao tinham foto gerada nem
+foto de referencia para gerar (todos `ignored_ml`/`manual_source` abandonados,
+nenhum exportado ao ERP). Mantidos os 15 que ja tinham referencia pronta ou
+estavam na fila. Mesmo caminho da rota `/curation/products/delete`
+(`recordDeletedProducts` -> apaga `WebhookLog` -> delete escopado por projeto,
+em transacao). Backup em CSV antes.
+
+Depois, importados 93 produtos novos de `mecanica-forte-93-produtos-modelo.xlsx`
+(`scripts/import-mecanica-forte-93.ts`), com fotos e descricao capturadas dos
+`LinkAnuncio` via Playwright. Estado final: 93 criados, 56 com foto de
+referencia (122 fotos no Storage, `aiReferenceSource="own"`), 93 com descricao,
+e **nada confirmado** - `imageGenApproved`, `AiGeneration` e `ProductImage` todos
+em zero, como pedido.
+
+Duas armadilhas da raspagem, que valem para a proxima:
+- **Fallback largo mente.** Pegar "qualquer img grande da pagina" ou as imagens
+  que a pagina baixou trouxe banner de categoria da loja, criativo de anuncio
+  Criteo e o robo de erro do Magalu como se fossem foto do produto - e nem
+  tamanho nem hash pegam isso sozinhos. So sobrou fonte confiavel: JSON-LD
+  `Product.image`, `og:image` e galeria explicita, validadas por dimensao
+  (>=250px) e hash repetido em 3+ SKUs = template do site.
+- **Descricao da pagina as vezes e institucional** ("A Br Distribuidora trabalha
+  em parceria..."). So entra se citar a marca ou 2+ palavras do nome do produto;
+  senao usa a coluna `Principais informacoes do produto` da planilha, que e
+  curada. Ficou 48 da pagina / 45 da planilha.
+
+37 produtos entraram sem foto: 27 links estao mortos (404, "produto nao
+encontrado", dominio inexistente, loja em manutencao) e 10 nao tem imagem
+aproveitavel (mahle e canaldapeca so servem miniatura 150x150; compremann
+redireciona para o site institucional da marca). Karhub e Mercado Livre bloqueiam
+headless (Cloudflare/403) - resolvidos com Chrome com janela e perfil
+persistente. Lista em `mecanica-forte-93-sem-foto.csv`.
+
+**Bug encontrado, ainda NAO corrigido**: `fetchImageBytes` (`lib/image-rehost.ts`)
+so aceita resposta com `content-type: image/*`. `images.cws.digital` e
+`cdn.timken.com` mandam `application/octet-stream` em JPEG legitimo, e 4 produtos
+perderam a foto silenciosamente (recuperados a mao farejando magic bytes). Afeta
+todo upload por URL do app, nao so esse import.
+
+## Sessao 2026-08-31 (escada: trocar a modelo antes de tirar)
+
+O SKU 238 (Baby Doll feminino) esgotou a escada inteira - sem estampa, sem
+modelo - e ainda assim foi recusado, terminando PAUSADO e com fotos da peca
+sozinha. Regra do dono: "mude a modelo dai, nao precisa ser a mesma caso de esse
+problema".
+
+Faz sentido e o degrau que faltava: a fidelidade obrigatoria e do PRODUTO, e a
+pessoa que veste NAO e o produto. Quando o filtro reclama, o gatilho costuma ser
+o corpo/pose da modelo da referencia, nao a peca - trocar a pessoa resolve sem
+perder a foto vestida, que e a que vende.
+
+Escada agora tem 3 degraus (era 2):
+- **1** `SCENE_NEUTRAL`: mantem a modelo, tira cama/pose deitada/close no corpo.
+- **2** `OTHER_MODEL` (NOVO): outra pessoa - outro rosto, cabelo, tom de pele,
+  tipo fisico. MESMA faixa etaria e publico (peca infantil veste crianca), senao
+  a foto descreveria um produto que nao existe. A PECA nao muda em nada.
+- **3** `NO_MODEL`: peca sozinha em manequim invisivel, ultimo recurso.
+
+`comModelo` passou a ser `roupa && sensitiveLevel < 3`: ate o degrau 2 ainda ha
+gente na foto, entao a proibicao generica de rosto so volta no ultimo degrau.
 ## Sessao 2026-08-31 (conexao Olist para operador e dono)
 
 A tela `/olist` escondia o cadastro de Client ID/Secret de qualquer pessoa que
