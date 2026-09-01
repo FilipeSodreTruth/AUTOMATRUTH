@@ -1,5 +1,36 @@
 # Handoff - Central de Curadoria e Precificacao Mercado Livre (AutomaTruth)
 
+## Sessao 2026-09-01 (passar foto no lightbox mostrava a foto errada)
+
+Reclamacao do dono: "coloco pro lado, mostra 3/4 mas ainda ta mostrando a 2 foto
+e ai demora um pouco e dps passa do nada para a 3".
+
+Efeito colateral da sessao das imagens: o lightbox passou a abrir o ORIGINAL
+(1,5 MB numa arte gerada), entao cada foto tem download no meio. E como e o
+MESMO `<img>` trocando de `src`, o navegador continuava pintando a foto anterior
+ate a nova terminar - o contador ja dizia 3/4 e a tela mostrava a 2.
+
+Solucao em duas camadas: embaixo a MINIATURA (a mesma que a galeria ja baixou,
+entao aparece na hora e mostra a foto CERTA), em cima o original, revelado so no
+`onLoad`. Enquanto isso, aviso "carregando". Mais pre-carga das vizinhas quando o
+index muda - mesmo truque do prefetch do Anterior/Proximo.
+
+| | antes | depois |
+|---|---:|---:|
+| passar foto | download inteiro, pintando a foto errada no meio | **91-97 ms**, foto certa na hora |
+
+Com a pre-carga funcionando o aviso nem chega a aparecer; ele existe para o caso
+lento. Verificado segurando o download do Storage: miniatura visivel, original em
+`opacity: 0`, aviso "carregando" na tela; ao terminar, `opacity: 1` e o aviso
+some.
+
+**Bug de empilhamento, achado por teste e quase enviado**: embrulhar as imagens
+num `div relative` fez elas cobrirem as setas - clicar em "proxima foto" morria.
+Elemento POSICIONADO pinta acima do que vem antes dele no DOM; antes nao
+acontecia porque a `<img>` era estatica, e estatico sempre fica abaixo de
+posicionado. Corrigido movendo o bloco das imagens para ANTES dos botoes no JSX
+(nao com z-index). O Playwright pegou: "img ... intercepts pointer events".
+
 ## Sessao 2026-09-01 (passar produto: 1,6s -> 48ms)
 
 Pendencia da sessao anterior. `Anterior`/`Proximo`/`Proximo pendente` na tela do
