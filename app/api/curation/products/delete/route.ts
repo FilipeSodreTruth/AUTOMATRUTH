@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { logAudit } from "@/lib/audit";
-import { recordDeletedProducts } from "@/lib/deleted-product-log";
+import { deleteProductsInBatches } from "@/lib/deleted-product-log";
 import { getCurrentProject } from "@/lib/project-context";
 import { prisma } from "@/lib/prisma";
 import { getSessionUser } from "@/lib/session";
@@ -27,15 +27,7 @@ export async function POST(request: Request) {
   if (!targets.length) return NextResponse.json({ ok: true, deleted: 0 });
   const targetIds = targets.map((t) => t.id);
 
-  const deleted = await prisma.$transaction(async (tx) => {
-    // ANTES de apagar: o cascade leva AiGeneration/ProductImage e depois nao da
-    // mais pra saber se o produto estava finalizado (ver lib/deleted-product-log).
-    await recordDeletedProducts(tx, targetIds, user.email);
-    // WebhookLog e SetNull no delete do produto - apaga junto pra nao deixar orfao.
-    await tx.webhookLog.deleteMany({ where: { productReviewId: { in: targetIds } } });
-    const result = await tx.productReview.deleteMany({ where: { id: { in: targetIds }, projectId: project.id } });
-    return result.count;
-  });
+  const { deleted, error: falha } = await deleteProductsInBatches(prisma, targetIds, project.id, user.email);
 
   await logAudit(user, {
     action: "product.delete",
@@ -45,5 +37,13 @@ export async function POST(request: Request) {
     detail: { deleted, names: targets.map((t) => t.originalName).slice(0, 50) }
   });
 
+  // Falha parcial nao pode virar 500 mudo: o operador precisa saber que parte foi
+  // apagada, senao reclica e acha que nada funcionou.
+  if (falha) {
+    return NextResponse.json(
+      { ok: false, deleted, error: `Apagou ${deleted} de ${targetIds.length} produto(s) e parou: ${falha}` },
+      { status: 500 }
+    );
+  }
   return NextResponse.json({ ok: true, deleted });
 }

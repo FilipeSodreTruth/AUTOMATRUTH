@@ -1,5 +1,55 @@
 # Handoff - Central de Curadoria e Precificacao Mercado Livre (AutomaTruth)
 
+## Sessao 2026-09-01 (excluir 300 produtos estourava a transacao)
+
+Erro em PRODUCAO logo depois do PR #46, colado pelo dono:
+
+```
+Transaction API error: Transaction already closed: ... The timeout for this
+transaction was 5000 ms, however 8741 ms passed since the start of the
+transaction.
+code: 'P2028'  em /api/curation/products/delete
+```
+
+`/curation/products/delete` fazia tudo numa transacao interativa so: o ledger
+(`recordDeletedProducts`, que le CADA produto com 3 relacoes aninhadas), o
+`webhookLog.deleteMany` e o `productReview.deleteMany` (que dispara cascade em
+AiGeneration/ProductImage/ReviewDecision). O limite padrao de transacao
+interativa do Prisma e 5s - com 300 produtos deu 8,7s.
+
+Nao e regressao do PR #46, mas foi ele que tornou o caso alcancavel: antes o
+checkbox "selecionar todos" so existia no cabecalho da tabela; agora tem botao
+"Selecionar todos (300)" na coluna fixa de acoes. Bug latente que ninguem
+disparava.
+
+**Fix**: `deleteProductsInBatches` em `lib/deleted-product-log.ts` (o arquivo que
+ja era o ponto unico das rotas que apagam produto). Lotes de 50, UMA TRANSACAO
+POR LOTE. O lote e a unidade atomica, nao a requisicao: se um lote falha, os
+anteriores ficam apagados e a resposta traz `ok: false` + `deleted` + "Apagou
+150 de 300 produto(s) e parou: ...". Falha parcial muda vira reclique do
+operador achando que nada funcionou.
+
+**Nao subimos o timeout pra 30s de proposito**: seguraria uma conexao do pooler
+por dezenas de segundos, que e exatamente como o incidente `P2024` /
+`connection_limit=1` aconteceu (ver CLAUDE.md, Armadilhas).
+
+**Mesmo bug latente em `/curation/products/reset`** (limpa o projeto inteiro):
+mesma transacao unica sobre TODOS os produtos do projeto. Corrigido com o mesmo
+helper. O `webhookLog.deleteMany` por `projectId` saiu de dentro da transacao -
+e tabela append-only de auditoria e o projeto esta sendo limpo de qualquer jeito.
+`DELETE /projects/[id]?permanent=1` nao usa transacao, entao nao tem o problema.
+
+Testes: `tests/delete-products-in-batches.test.ts` (3 casos - quebra em 6 lotes
+para 300 ids, lote que falha devolve o parcial, lista vazia nao abre transacao).
+Suite completa 229 arquivos / 2.475 testes, `tsc --noEmit` limpo.
+
+**Em aberto, NAO investigado**: no mesmo log de producao aparece `upstream image
+response timed out` do `/_next/image` buscando originais no Supabase Storage, e
+varios `Ready in` com IPs diferentes (10.0.2.203, 10.0.2.205, 10.11.1.248) - ou
+seja, o container reiniciou varias vezes. Pode ser causa (Storage lento) ou
+consequencia (otimizador de imagem estourando memoria). Precisa dos logs/metricas
+do EasyPanel pra decidir.
+
 ## Sessao 2026-09-01 (filtros e acoes viraram colunas laterais)
 
 Pedido do dono, comparando com o Bling: "essa aba tem que sair de cima dos
