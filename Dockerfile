@@ -17,7 +17,19 @@ ENV NEXT_TELEMETRY_DISABLED=1
 COPY --from=builder /app ./
 EXPOSE 3000
 # Permite que Docker/EasyPanel verifique o processo sem login e sem banco.
-HEALTHCHECK --interval=30s --timeout=10s --start-period=30s --retries=3 CMD node -e "fetch('http://127.0.0.1:3000/api/health').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"
+#
+# timeout=30s (era 10s): /api/health nao toca banco nem sessao, entao ela so
+# demora quando o EVENT LOOP esta ocupado. Abrir a lista com centenas de
+# miniaturas enfileirava resizes no otimizador de imagem, a health nao respondia
+# em 10s, levava 3 strikes e o container era REINICIADO - o que apagava o cache
+# de imagem e fazia a proxima abertura repetir tudo. Ciclo que se alimentava
+# sozinho (producao, 2026-09-01).
+#
+# Nao afrouxa a deteccao de container morto: processo caido recusa a conexao na
+# hora, nao consome o timeout. O que muda e so parar de confundir "ocupado" com
+# "morto". A causa foi tratada no lazy loading das miniaturas; isto e a trava pra
+# lentidao nunca mais virar crash loop.
+HEALTHCHECK --interval=30s --timeout=30s --start-period=60s --retries=5 CMD node -e "fetch('http://127.0.0.1:3000/api/health').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"
 # O servidor web não executa migrations no boot: em um rollout, uma oscilação
 # do pooler não pode derrubar todas as réplicas mesmo quando o schema já está
 # atualizado. Execute `npx prisma migrate deploy` uma vez, como job controlado,
