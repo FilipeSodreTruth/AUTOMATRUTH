@@ -9,6 +9,11 @@ export type PatchNote = {
 export const PATCH_NOTES: PatchNote[] = [
   {
     date: "2026-09-01",
+    title: "Revisar produtos filtrados virou uma fila só deles",
+    description: "Se você filtrava \"Falta revisar\" e apareciam 5 produtos, ao entrar no primeiro os botões Anterior e Próximo andavam pela lista inteira do projeto — do produto 3 você caía no 4, e para chegar no 100 tinha que passar por 97 ou voltar para a lista a cada item. Agora a fila segue o filtro: o contador mostra \"2 de 5 (filtrados)\" e o Próximo vai direto para o seguinte da sua seleção. As setas do teclado seguem a mesma fila."
+  },
+  {
+    date: "2026-09-01",
     title: "Foto do anúncio entra no cadastro já no tamanho certo",
     description: "As fotos que você traz pelo botão \"Usar no cadastro\" vinham cada uma numa proporção diferente, do jeito que estavam no anúncio, e destoavam das 4 imagens da IA. Agora elas entram centralizadas num quadro branco de 1200x1200, o mesmo tamanho das imagens geradas. Foto menor que isso é centralizada em vez de esticada, para não ficar borrada. Fotos que você sobe do seu computador continuam como antes."
   },

@@ -22,6 +22,7 @@ import { CATEGORY_REFERENCE_PHOTOS_ENABLED } from "@/lib/feature-flags";
 import type { QueueProduct } from "@/lib/product-queue";
 import { fromJsonString } from "@/lib/json";
 import { imageThumb } from "@/lib/image-thumb";
+import { saveFilteredQueue } from "@/lib/filtered-queue";
 import { ALL_SLOTS } from "@/lib/image-roles";
 import { scorePercent } from "@/components/Badges";
 
@@ -273,6 +274,13 @@ export function ProductsWorklist({
 
   const selectedIds = selection.selectedIds;
   const todosVisiveisSelecionados = visible.length > 0 && visible.every((p) => selectedIds.has(p.id));
+
+  // Guarda o que esta na tela como FILA de revisao, na ordem exibida. A pagina do
+  // produto usa isso pro Anterior/Proximo, entao filtrar "Falta revisar" e entrar
+  // num produto passa a navegar SO entre os filtrados (ver lib/filtered-queue.ts).
+  useEffect(() => {
+    saveFilteredQueue(projectId, visible.map((p) => p.id));
+  }, [projectId, visible]);
 
   // Falha de toggle nunca e silenciosa: reverte E avisa o porque.
   const [toggleMsg, setToggleMsg] = useState("");
