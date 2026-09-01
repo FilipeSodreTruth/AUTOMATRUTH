@@ -1,5 +1,83 @@
 # Handoff - Central de Curadoria e Precificacao Mercado Livre (AutomaTruth)
 
+## Sessao 2026-09-01 (peso, NCM e codigo de barras fora do texto e das fotos)
+
+Regra do dono: "NUNCA colocar nas fotos informacoes como peso do produto que
+vierem da planilha; peso so pode ser se tiver muito especificado na descricao. A
+descricao NUNCA deve colocar medidas de tamanho e peso que vieram da planilha,
+nunca colocar NCM e nunca colocar codigo de barras INDEPENDENTE DA FONTE."
+
+Confirmado com ele: peso/medida da ficha tecnica do ML CONTINUA valendo (la e
+especificacao do produto); o que nunca entra e o da planilha, que e medida de
+EMBALAGEM pra frete. NCM e codigo de barras sao bloqueio total, texto e imagem.
+
+### O caminho que ninguem tinha visto
+
+O peso chegava na FOTO passando pela DESCRICAO. O prompt de imagem so recebe dois
+campos - `title` e `desc` - e `desc` e `stripHtml(descriptionHtml)`. Ou seja: a
+planilha ia inteira pro prompt de texto, a IA escrevia "Peso bruto: 0,45 Kg" na
+Ficha Tecnica, e a Ficha Tecnica inteira virava a fonte de dados das 4 imagens
+(o corte foi subido de 800 pra 4000 chars justamente pra ela caber). Cortar na
+ENTRADA do prompt de texto resolve os dois de uma vez.
+
+### Texto (lib/ai-copy.ts)
+
+- `sanitizeSheetForPrompt` ganhou `PACK_KEY_PATTERNS` (peso/largura/altura/
+  profundidade/comprimento) e `FISCAL_KEY_PATTERNS` (ncm/gtin/ean/codigo de
+  barras). Comparacao por `normKey` (sem acento, caixa nem pontuacao) porque o
+  mesmo campo aparece como "PesoLiquido", "Peso líquido (Kg)" e "Peso Liquido".
+- `stripFiscalMlAttrs`: tira GTIN/EAN dos atributos do ML (la o GTIN vem como
+  atributo normal). Peso/medida do ML segue passando, de proposito.
+- `candidate.gtin` saiu do bloco do candidato no prompt.
+- Duas regras novas no prompt (o filtro de entrada nao alcanca o texto do
+  fornecedor, que vem em `descricao_do_link`).
+- **Trava mecanica**: `normalizeDescriptionHtml` apaga a linha cujo ROTULO e
+  NCM/GTIN/EAN/Codigo de Barras. Prompt e instrucao, nao garantia - mesma licao
+  do `clampTitleSeo`. Casa so o formato "Campo: valor" que o proprio prompt
+  impoe, entao numero de 13 digitos no meio de uma frase nao e afetado.
+
+### Imagem
+
+Descoberta: a proibicao JA EXISTIA, mas so no conjunto ROUPA
+(`REGRA_DADO_ROUPA`, criada em 2026-08-28 depois do "Apenas 0,12 kg de puro
+conforto"). O conjunto PADRAO nao tinha nada, e o prompt do diretor de arte ainda
+INCENTIVAVA o contrario: "prefira SEMPRE o dado concreto da ficha (numero,
+medida...)".
+
+- `scripts/image-prompt.mjs`: extraido `REGRA_DADO_FICHA`, colado nos objetivos
+  das artes 2 e 3 do conjunto padrao tambem. Roupa reaproveita em vez de
+  duplicar. Colado NO OBJETIVO, nao num bloco geral - regra especifica vence
+  generica (licao das 3 correcoes de 2026-08-20).
+- `lib/image-art-direction.ts`: a EXCECAO ficou colada na propria linha "DADOS:"
+  que mandava preferir a medida.
+- **Trava mecanica**: `stripDadoDeFicha` age no BRIEF, ultimo ponto onde o texto
+  ainda e texto (depois vira pixel). Escolhido o brief porque ele alimenta os
+  DOIS modos: o prompt (`TEXT_CARD_MODE=ai`, padrao) e o compositor por codigo
+  (`composite`, `lib/card-model.ts`).
+
+### Furo antigo fechado junto (a pedido do dono)
+
+`filtrarRodape` (promessa de logistica: "envio imediato", "garantia de
+qualidade", "kit completo") so rodava em `renderArtDirection` - o modo
+`composite` copiava `beneficios_rodape` cru do brief pro compositor. Era o unico
+caminho sem filtro nenhum, e justamente o unico onde nao existe modelo pra
+obedecer instrucao. `lib/card-model.ts` passou a usar o mesmo filtro.
+
+### O que NAO foi feito (decisao do dono)
+
+Produto com descricao ou brief JA gerados mantem o peso/NCM - as regras valem
+daqui pra frente. Limpar o existente exigiria regerar.
+
+### Verificacao
+
+230 arquivos / 2.491 testes, `tsc --noEmit` limpo. Testes novos:
+`tests/image-prompt-regra-dado-ficha.test.mjs` (7), acrescimos em
+`tests/ai-copy-sanitize.test.ts` (6) e `tests/card-model.test.ts` (3).
+
+8 hashes de `tests/image-prompt-roupa.test.ts` foram atualizados: aquele teste
+trava o conjunto padrao byte a byte e as artes 2 e 3 mudaram de proposito. O
+motivo ficou comentado no arquivo - se mudarem de novo sem intencao, e regressao.
+
 ## Sessao 2026-09-01 (excluir 300 produtos estourava a transacao)
 
 Erro em PRODUCAO logo depois do PR #46, colado pelo dono:

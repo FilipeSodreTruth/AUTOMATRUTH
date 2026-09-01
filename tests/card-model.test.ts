@@ -51,3 +51,44 @@ describe("buildCardModel — reviews (3)", () => {
     expect(buildCardModel({ ...base }, "3-avaliacoes")).toBeNull();
   });
 });
+
+// O modo composite desenha o rodape por CODIGO, sem passar pelo prompt - era o
+// unico caminho sem filtro nenhum, entao "envio imediato" e "garantia de
+// qualidade" chegavam na imagem por aqui. Mesmo filtro do prompt (filtrarRodape).
+describe("buildCardModel - rodape filtrado igual ao prompt", () => {
+  const specs = (rodape: string[]) =>
+    buildCardModel(
+      { img2_specs: { headline: "H", itens: [{ titulo: "t", descricao: "d" }], beneficios_rodape: rodape } } as never,
+      "2-especificacoes"
+    ) as { footer: string[] };
+
+  it("tira promessa de logistica e de venda que a descricao nao sustenta", () => {
+    const model = specs([
+      "Envio imediato",
+      "Garantia de qualidade",
+      "Frete grátis",
+      "Produto original",
+      "Kit completo",
+      "Fácil instalação"
+    ]);
+    expect(model.footer).toEqual(["Fácil instalação"]);
+  });
+
+  it("rodape legitimo passa inteiro", () => {
+    expect(specs(["Antiaderente", "Fácil limpeza"]).footer).toEqual(["Antiaderente", "Fácil limpeza"]);
+  });
+
+  it("prova social usa o mesmo filtro", () => {
+    const model = buildCardModel(
+      {
+        img3_avaliacoes: {
+          headline: "H",
+          cards: [{ iniciais: "M.S.", texto: "ótimo" }],
+          beneficios_rodape: ["Entrega rápida", "Bom acabamento"]
+        }
+      } as never,
+      "3-avaliacoes"
+    ) as { footer: string[] };
+    expect(model.footer).toEqual(["Bom acabamento"]);
+  });
+});

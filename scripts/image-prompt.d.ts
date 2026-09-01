@@ -25,3 +25,5 @@ export const FORBIDDEN_COPY: string;
 export const BRAND_STYLE: string;
 export const CATEGORY_AMBIANCE: string;
 export const POSE_APOIADA: string;
+// Tira do rodape a promessa de LOGISTICA/VENDA que a descricao nao sustenta.
+export function filtrarRodape(rotulos?: unknown): string[];

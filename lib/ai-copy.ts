@@ -24,16 +24,53 @@ const CODE_KEYS = new Set([
   "Ref", "Referencia", "Referência", "RowId", "CodigoPai", "Código Pai", "ParentSku"
 ]);
 
+// Comparacao de chave da planilha sem acento, caixa nem pontuacao: o mesmo campo
+// aparece como "PesoLiquido", "Peso líquido (Kg)" e "Peso Liquido" dependendo de
+// quem montou o arquivo. Set exato nao daria conta desse zoologico.
+function normKey(key: string): string {
+  return key.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]/g, "");
+}
+
+// PESO E MEDIDAS DA PLANILHA nunca vao para a IA (regra do dono, 2026-09-01).
+// Sao medidas de EMBALAGEM para calculo de frete, nao do produto - "Peso bruto
+// 0,4 Kg" numa foto ou na ficha tecnica e informacao errada para o comprador.
+// Peso/medida so pode aparecer quando vier da ficha tecnica do ML ou da descricao
+// do fornecedor, onde e especificacao real do produto.
+const PACK_KEY_PATTERNS = [/^peso/, /^largura/, /^altura/, /^profundidade/, /^comprimento/];
+
+// NCM e codigo de barras nunca aparecem em texto nem em imagem, INDEPENDENTE DA
+// FONTE (mesma regra). NCM e classificacao fiscal e o GTIN e codigo de rastreio -
+// nenhum dos dois diz nada ao comprador, e ja vazaram para descricao gerada.
+const FISCAL_KEY_PATTERNS = [/^ncm/, /^gtin/, /^ean\d*$/, /codigodebarras/, /^codbarras/];
+
+export function isBlockedSheetKey(key: string): boolean {
+  const k = normKey(key);
+  return PACK_KEY_PATTERNS.some((re) => re.test(k)) || FISCAL_KEY_PATTERNS.some((re) => re.test(k));
+}
+
 // Remove do dump da planilha o que nao deve chegar a IA: links (a IA minerava
-// slug), custo/margem, codigos internos (SKU) e qualquer valor que seja URL.
+// slug), custo/margem, codigos internos (SKU), peso/medidas de embalagem,
+// NCM/codigo de barras e qualquer valor que seja URL.
 export function sanitizeSheetForPrompt(sheet: Record<string, unknown>): Record<string, unknown> {
   return Object.fromEntries(
     Object.entries(sheet).filter(([key, value]) => {
       if (LINK_KEYS.has(key) || COST_KEYS.has(key) || CODE_KEYS.has(key)) return false;
+      if (isBlockedSheetKey(key)) return false;
       if (typeof value === "string" && /https?:\/\//i.test(value)) return false;
       return true;
     })
   );
+}
+
+// Atributos tecnicos do ML tambem passam pelo filtro fiscal: la o GTIN vem como
+// atributo normal ("GTIN", "EAN"), e o dono pediu bloqueio independente da fonte.
+// Peso/medida do ML CONTINUA passando - ali e especificacao do produto.
+export function stripFiscalMlAttrs(attrs: unknown[]): unknown[] {
+  return attrs.filter((attr) => {
+    const a = attr as { id?: unknown; name?: unknown };
+    const rotulos = [a?.id, a?.name].filter((v) => typeof v === "string") as string[];
+    return !rotulos.some((rotulo) => FISCAL_KEY_PATTERNS.some((re) => re.test(normKey(rotulo))));
+  });
 }
 
 export function buildProductCopyPrompt(
@@ -71,8 +108,8 @@ export function buildProductCopyPrompt(
   // nao podem vazar pro titulo/descricao. Ver sanitizeSheetForPrompt.
   const sheetForPrompt = sanitizeSheetForPrompt(sheet);
   const attrs = candidate ? fromJsonString<any[]>(candidate.attributes, []) : [];
-  const allowedMlAttrs = decision?.useTechnicalMl === "sim" ? attrs : [];
-  const partialMlAttrs = decision?.useTechnicalMl === "parcial" ? attrs.slice(0, 8) : [];
+  const allowedMlAttrs = stripFiscalMlAttrs(decision?.useTechnicalMl === "sim" ? attrs : []);
+  const partialMlAttrs = stripFiscalMlAttrs(decision?.useTechnicalMl === "parcial" ? attrs.slice(0, 8) : []);
   const resolvedPayload = latestResolvedPayload(sourceProduct);
   const sourceDescription = String(resolvedPayload?.descricao_do_link ?? "").trim();
   const sourceOrigin = String(resolvedPayload?.descricao_do_link_origem ?? "").trim();
@@ -160,6 +197,11 @@ Regras obrigatorias:
 - Nao coloque linha em branco entre os campos da Ficha Técnica.
 - Nao escreva "Ficha tecnica:" em frase corrida.
 - Nao use campos sem valor real so para preencher a ficha.
+- NUNCA escreva NCM nem codigo de barras (GTIN/EAN), venham de onde vierem -
+  inclusive se aparecerem no texto de fonte complementar. Nao servem ao comprador.
+- Peso e medidas so podem entrar quando forem ESPECIFICACAO DO PRODUTO declarada
+  nos atributos tecnicos do ML ou no texto de fonte complementar. Peso/medida de
+  planilha e de EMBALAGEM para frete, nao do produto - nunca cite. Na duvida, omita.
 - Se o operador pedir ajuste de formatacao, reestruture o texto atual nesse formato, mantendo os dados confirmados.
 
 Limites:
@@ -191,7 +233,7 @@ ${JSON.stringify({
     categoryName: candidate?.categoryName,
     domainName: candidate?.domainName,
     brand: candidate?.brand,
-    gtin: candidate?.gtin,
+    // gtin do candidato NAO entra: codigo de barras nunca aparece no texto gerado.
     score: candidate?.score,
     confidenceLevel: candidate?.confidenceLevel,
     matches: candidate ? fromJsonString(candidate.matches, []) : [],
@@ -402,6 +444,13 @@ function latestResolvedPayload(product: ProductWithRelations) {
   return fromJsonString<Record<string, unknown>>(resolved?.payload, {});
 }
 
+// Linha de ficha tecnica cujo ROTULO e NCM ou codigo de barras. O prompt ja manda
+// nao escrever, mas prompt e instrucao, nao garantia - mesma licao do
+// clampTitleSeo (3 de 259 titulos passaram do limite mesmo com a regra no prompt).
+// Casa so o rotulo, no formato "Campo: valor" que o proprio prompt impoe, entao
+// um numero de 13 digitos no meio de uma frase nao e afetado por engano.
+const FISCAL_LINE = /^\s*(ncm|gtin|ean|gtin\s*\/\s*ean|c[óo]digo\s+de\s+barras|cod\.?\s*barras)\b[^:]*:/i;
+
 export function normalizeDescriptionHtml(value: string) {
   const plain = value
     .replace(/<br\s*\/?>/gi, "\n")
@@ -410,6 +459,7 @@ export function normalizeDescriptionHtml(value: string) {
     .replace(/<[^>]*>/g, "")
     .split(/\n/)
     .map((line) => line.trim().replace(/^[-*•]\s+/, "").replace(/^\d+[.)]\s+/, ""))
+    .filter((line) => !FISCAL_LINE.test(line))
     .join("\n")
     .replace(/\n{3,}/g, "\n\n")
     .replace(/Ficha tecnica:/gi, "Ficha Técnica:")

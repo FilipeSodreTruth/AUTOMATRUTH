@@ -153,7 +153,7 @@ REGRAS CRITICAS:
 - Toda a copy em portugues do Brasil. Sem preco, sem "frete gratis", sem promessa absoluta, sem emoji.
 - Para CADA item de img2_specs, escolha um "icone" que combine com o significado do item, SOMENTE desta lista: ${iconList}. Se nada encaixar, use "circle-check".
 - FAIXA DE RODAPE ("beneficios_rodape"): o numero de rotulos NAO e uma cota a preencher. Cada rotulo tem que apontar pra um dado que existe na descricao (spec da ficha, item da embalagem, caracteristica citada). PROIBIDO completar a faixa com promessa de LOGISTICA ou de VENDA que a descricao nao da: "envio imediato", "entrega rapida", "produto original", "garantia de qualidade", "kit completo", "qualidade premium", "alta durabilidade". Se so sobrarem 2 dados reais, devolva 2. Se a imagem 2 ja usou todos, devolva [].
-- DADOS: extraia os itens de spec e os beneficios da FICHA TECNICA, do CONTEUDO DA EMBALAGEM e do MODO DE USO da descricao (nao so do paragrafo inicial de marketing). Prefira SEMPRE o dado concreto da ficha (numero, medida, material, sensor, compatibilidade) a um adjetivo generico ("alta qualidade", "muito resistente"). Se a ficha contradiz a prosa de marketing, a FICHA vence.
+- DADOS: extraia os itens de spec e os beneficios da FICHA TECNICA, do CONTEUDO DA EMBALAGEM e do MODO DE USO da descricao (nao so do paragrafo inicial de marketing). Prefira SEMPRE o dado concreto da ficha (numero, medida, material, sensor, compatibilidade) a um adjetivo generico ("alta qualidade", "muito resistente"). Se a ficha contradiz a prosa de marketing, a FICHA vence. EXCECAO: peso (liquido ou bruto), largura, altura, profundidade, medida da embalagem, NCM, SKU, GTIN e codigo de barras NAO sao spec nem beneficio - existem por causa de frete e nota fiscal. Nunca vire headline, item de spec, rotulo de rodape ou legenda. Medida so entra quando for especificacao de USO declarada na descricao (ex.: "capacidade 5 litros", "rosca 1/2 polegada"), nunca a medida da caixa nem o peso de envio.
 - LAYOUT: voce decide a composicao das imagens 2 e 3 (campos "layout"), coerente com ESTE produto - nao existe molde obrigatorio. As duas NAO podem ter a mesma composicao entre si. Mantenha os textos legiveis sobre paineis/areas de fundo solido.
 - NAO caia no layout padrao por inercia. "Produto a direita + coluna de blocos a esquerda" e o arranjo mais obvio e ja saturou - so escolha ele se for MESMO o melhor pra este produto, e nesse caso a imagem 2 e a 3 tem que diferir em outra coisa forte (produto centralizado, blocos em grade 2x2, faixa horizontal, produto sangrando pra fora do quadro, texto em cima/embaixo em vez de na lateral, close em detalhe do produto com os blocos ao redor). Formato do produto manda: objeto alto/vertical pede composicao diferente de objeto largo/circular.
 - FOTOS ANEXADAS ("fotos"): as ${photoCount} foto(s) estao numeradas na ordem em que aparecem (1 = primeira). Devolva UMA entrada por foto, com o numero dela e o que voce REALMENTE ve, sem deduzir:
@@ -245,7 +245,39 @@ export async function generateArtDirection({
   const content = raw.choices?.[0]?.message?.content ?? "";
   const artDirection = parseArtDirectionJson(content);
   artDirection.imagens_sem_angulo_real = deriveSemAngulo(artDirection);
+  stripDadoDeFicha(artDirection);
   return { artDirection, raw: JSON.stringify(raw) };
+}
+
+// Rotulo que virou argumento de venda em cima de dado de FRETE ou de NOTA FISCAL.
+// Casa "0,45 kg", "Peso bruto", "12 x 8 cm", "NCM 8421", "GTIN 789..." - e deixa
+// passar especificacao de USO ("capacidade 5 litros", "rosca 1/2 polegada"), que
+// o dono liberou explicitamente.
+const DADO_DE_FICHA =
+  /(\bpeso\b|\bncm\b|\bgtin\b|\bean\b|c[oó]digo de barras|\bsku\b|\d+[.,]?\d*\s*(kg|g|gramas?|quilos?)\b|(largura|altura|profundidade|comprimento|dimens|medida)[^.]{0,20}\d)/i;
+
+// TRAVA MECANICA do brief. O prompt do diretor de arte ja proibe (ver EXCECAO na
+// regra DADOS), mas prompt e instrucao, nao garantia - mesma licao do clampTitleSeo.
+// Age no BRIEF porque ele e a fonte dos DOIS caminhos: o texto do prompt de imagem
+// (TEXT_CARD_MODE=ai) e o compositor de card por codigo (composite, lib/card-model.ts),
+// que nao passa por filtro nenhum. Depois que a imagem virou pixel nao da mais pra
+// filtrar - aqui e o ultimo ponto onde o texto ainda e texto.
+export function stripDadoDeFicha(ad: ArtDirection): void {
+  const limpo = (lista: unknown): string[] =>
+    (Array.isArray(lista) ? lista : []).map(String).filter((x) => !DADO_DE_FICHA.test(x));
+
+  if (ad.img2_specs) {
+    ad.img2_specs.beneficios_rodape = limpo(ad.img2_specs.beneficios_rodape);
+    if (Array.isArray(ad.img2_specs.itens)) {
+      ad.img2_specs.itens = ad.img2_specs.itens.filter(
+        (item) => !DADO_DE_FICHA.test(`${item?.titulo ?? ""} ${item?.descricao ?? ""}`)
+      );
+    }
+  }
+  if (ad.img3_avaliacoes) {
+    ad.img3_avaliacoes.beneficios_rodape = limpo(ad.img3_avaliacoes.beneficios_rodape);
+  }
+  if (Array.isArray(ad.beneficios)) ad.beneficios = limpo(ad.beneficios);
 }
 
 // Angulo que cada slot pede. O slot 1 nao entra: ele nao tem angleRule (usa o

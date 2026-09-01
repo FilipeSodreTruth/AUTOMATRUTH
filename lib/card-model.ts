@@ -1,4 +1,10 @@
 import type { ArtDirection } from "@/lib/image-art-direction";
+// Mesmo filtro que o prompt aplica (scripts/image-prompt.mjs). O modo composite
+// desenha o rodape por CODIGO, sem passar pelo prompt - sem isto, "envio imediato"
+// e "garantia de qualidade" chegavam na imagem por este caminho, que e justamente
+// o unico onde nao ha modelo pra obedecer a instrucao.
+// @ts-expect-error -- .mjs sem .d.mts pareada (convencao do repo); tipos em image-prompt.d.ts
+import { filtrarRodape } from "../scripts/image-prompt.mjs";
 
 export type Palette = { accent: string; secondary: string; neutral: string };
 export type CardItem = { icon: string; title: string; desc: string };
@@ -39,7 +45,7 @@ export function buildCardModel(ad: ArtDirection, slot: "2-especificacoes" | "3-a
       headline: (s.headline || ad.beneficios?.[0] || "Benefícios do produto").trim(),
       subheadline: (s.subheadline || "").trim(),
       items,
-      footer: (s.beneficios_rodape || []).slice(0, 4).map((x) => String(x).trim()),
+      footer: filtrarRodape(s.beneficios_rodape).slice(0, 4).map((x: string) => x.trim()),
     };
   }
   // 3-avaliacoes
@@ -51,6 +57,6 @@ export function buildCardModel(ad: ArtDirection, slot: "2-especificacoes" | "3-a
     headline: (r.headline || "Quem comprou recomenda").trim(),
     subheadline: (r.subheadline || "").trim(),
     reviews: cards.slice(0, 4).map((c) => ({ initials: (c.iniciais || "").trim(), text: (c.texto || "").trim() })),
-    footer: (r.beneficios_rodape || []).slice(0, 4).map((x) => String(x).trim()),
+    footer: filtrarRodape(r.beneficios_rodape).slice(0, 4).map((x: string) => x.trim()),
   };
 }

@@ -307,6 +307,22 @@ export function reusaReferenciaDeSlotAnterior(mapa, imageNum) {
   return false;
 }
 
+// Peso e dimensao da ficha sao dado de FRETE (peso liquido/bruto, largura, altura,
+// profundidade da EMBALAGEM) e NCM/GTIN sao dado FISCAL. O modelo tratava isso como
+// beneficio e gerava rotulo do tipo "Apenas 0,12 kg de puro conforto" - e verdade,
+// nao vende, e ninguem compra por causa de 120 g.
+//
+// Nasceu no conjunto ROUPA (2026-08-28) e virou regra de TODO conjunto por decisao
+// do dono (2026-09-01): "NUNCA colocar nas fotos informacoes como peso do produto
+// que vierem da planilha; NCM e codigo de barras nunca, independente da fonte".
+// Fica COLADA no objetivo de cada arte com texto, nao num bloco geral - regra
+// especifica vence regra generica (licao das 3 correcoes de prompt de 2026-08-20).
+const REGRA_DADO_FICHA = [
+  "PROIBIDO usar como argumento de venda: peso (liquido ou bruto), largura, altura, profundidade, medida da embalagem, NCM, SKU, GTIN ou codigo de barras.",
+  "Esses campos existem na ficha por causa de frete e nota fiscal, nao sao beneficio do produto - nunca virem headline, rotulo, callout, item de spec, icone ou legenda.",
+  "Medida so pode virar texto quando for ESPECIFICACAO DE USO do produto declarada na descricao (ex.: 'capacidade 5 litros', 'rosca 1/2 polegada', 'comprimento do cabo 3 m') - nunca a medida da caixa nem o peso de envio.",
+].join(" ");
+
 // As 4 imagens do conjunto (espelha o padrao de criativos do cliente; baseado nos
 // arquivos de direcao de cena, copy visual e modelos JSON).
 export const IMAGE_SET = [
@@ -329,7 +345,7 @@ export const IMAGE_SET = [
     // imagens saiam todas iguais - ver buildPrompt.
     defaultLayout: ["Imagem de especificacoes e beneficios, layout de DUAS colunas (conteudo a esquerda, produto a direita). Produto ocupando ~45% do quadro, foto limpa e nitida.", COPY_LAYOUT_SPECS].join("\n"),
     angleRule: "Gire a camera em torno do produto ~90 graus em relacao a foto principal (fundo branco) deste mesmo conjunto: mostre o LADO/LATERAL do produto, NAO o mesmo angulo frontal - proibido repetir o enquadramento da foto principal. E o MESMO objeto fisico fotografado de outro lado (nao um produto diferente): cor, opacidade/transparencia, formato, proporcao e material continuam os mesmos, so muda o ponto de vista da camera.",
-    objective: COPY_RULES_SPECS,
+    objective: [COPY_RULES_SPECS, REGRA_DADO_FICHA].join(" "),
   },
   {
     key: "3-avaliacoes",
@@ -337,7 +353,7 @@ export const IMAGE_SET = [
     withGraphics: true,
     defaultLayout: ["Imagem de prova social com cards de avaliacao empilhados a esquerda e o produto em destaque a direita (~45% do quadro).", COPY_LAYOUT_REVIEWS].join("\n"),
     angleRule: "Gire a camera pro lado OPOSTO ao da imagem de especificacoes deste mesmo conjunto (~180 graus de diferenca entre as duas) ou mostre o produto visto de tras - proibido repetir o angulo da foto principal ou da imagem de especificacoes. E o MESMO objeto fisico fotografado de outro lado (nao um produto diferente): cor, opacidade/transparencia, formato, proporcao e material continuam os mesmos, so muda o ponto de vista da camera.",
-    objective: COPY_RULES_REVIEWS,
+    objective: [COPY_RULES_REVIEWS, REGRA_DADO_FICHA].join(" "),
   },
   {
     key: "4-ambientada",
@@ -369,12 +385,7 @@ const REGRA_DADO_ROUPA = [
   "REGRA DE DADO (a mais importante): atributo que se ENXERGA na foto (gola, manga, botao, cor, comprimento, barra) pode ser escrito.",
   "Atributo que NAO se enxerga - composicao do tecido, gramatura, medida em cm, quantidade de clientes, nota de avaliacao - so entra se estiver na descricao do produto.",
   "Sem esse dado, o rotulo simplesmente nao existe: NAO invente um pra preencher espaco.",
-  // Peso e dimensao na ficha sao dado de FRETE (peso liquido/bruto, largura,
-  // altura, profundidade) e NCM e dado FISCAL. O modelo tratava isso como
-  // beneficio e gerava rotulo do tipo "Apenas 0,12 kg de puro conforto" - e
-  // verdade e nao vende: ninguem compra pijama infantil por causa de 120 g.
-  "PROIBIDO usar como argumento de venda: peso (liquido ou bruto), largura, altura, profundidade, medida da embalagem, NCM, SKU, GTIN ou codigo interno.",
-  "Esses campos existem na ficha por causa de frete e nota fiscal, nao sao beneficio do produto - nunca virem rotulo, callout, icone ou legenda.",
+  REGRA_DADO_FICHA,
   "Tipo de peca, material, estampa, cor, acabamento e faixa de tamanho continuam liberados quando estiverem na descricao.",
 ].join(" ");
 
