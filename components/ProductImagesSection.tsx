@@ -10,6 +10,7 @@ import { ProductReferencePhotoPanel } from "@/components/ProductReferencePhotoPa
 import { ReferencePhotoPicker } from "@/components/ReferencePhotoPicker";
 import { Button } from "@/components/ui";
 import { explicarImageGenError } from "@/lib/image-error-humano";
+import { imageThumb } from "@/lib/image-thumb";
 
 // Uma seção só para as imagens, com TOGGLE entre "Gerar com IA" e "Já tenho
 // minhas fotos" — em vez de empilhar os dois painéis. Mostra só o modo ativo.
@@ -234,7 +235,7 @@ export function ProductImagesSection({
                 // que e a referencia da geracao. Trocar so na aba Descricao (1 foto so).
                 <div className="flex items-center gap-3 rounded-card border p-3" style={{ borderColor: "var(--line)", background: "color-mix(in srgb, var(--line) 25%, transparent)" }}>
                   {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img src={referenceInitialUrl} alt="referência" className="h-16 w-16 rounded-control border object-contain" style={{ borderColor: "var(--line)" }} />
+                  <img src={imageThumb(referenceInitialUrl, 128)} alt="referência" className="h-16 w-16 rounded-control border object-contain" style={{ borderColor: "var(--line)" }} />
                   <p className="text-xs" style={{ color: "var(--muted)" }}>
                     Foto definida na aba <strong>Descrição</strong>. A IA vai gerar as 4 imagens a partir dela. Para trocar, volte na aba Descrição.
                   </p>

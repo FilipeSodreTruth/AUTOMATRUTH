@@ -10,7 +10,12 @@ const nextConfig: NextConfig = {
     remotePatterns: [
       { protocol: "https", hostname: "**" },
       { protocol: "http", hostname: "**" }
-    ]
+    ],
+    // As miniaturas passam por /_next/image (ver lib/image-thumb.ts). O TTL do
+    // otimizador segue o cache da ORIGEM, e as artes antigas do Storage foram
+    // gravadas antes do `cache-control` do uploadObject - sem este piso o Next
+    // re-baixaria e re-encodaria os 1,5 MB de cada uma a cada 60s (o padrao).
+    minimumCacheTTL: 31536000
   }
 };
 

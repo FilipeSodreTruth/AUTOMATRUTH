@@ -4,6 +4,7 @@ import React, { useRef, useState } from "react";
 import { Check, Images } from "lucide-react";
 import { Panel } from "@/components/hud";
 import { computeRangeIds } from "@/components/useShiftClickRange";
+import { imageThumb } from "@/lib/image-thumb";
 
 // Seletor das fotos do anuncio que vao para a IA como referencia (antes de gerar
 // as imagens). Por padrao todas estao selecionadas; o usuario desmarca as que nao
@@ -89,7 +90,7 @@ export function ReferencePhotoPicker({
               style={isSelected ? { borderColor: "var(--ok)" } : { borderColor: "var(--line)", opacity: 0.5 }}
             >
               {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src={url} alt="" className="h-full w-full bg-[color:var(--panel)] object-contain" />
+              <img src={imageThumb(url, 256)} alt="" className="h-full w-full bg-[color:var(--panel)] object-contain" />
               {isSelected && (
                 <span
                   className="absolute right-1 top-1 inline-flex h-5 w-5 items-center justify-center rounded-full shadow"

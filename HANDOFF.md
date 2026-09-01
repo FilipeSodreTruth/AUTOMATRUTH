@@ -1,5 +1,86 @@
 # Handoff - Central de Curadoria e Precificacao Mercado Livre (AutomaTruth)
 
+## Sessao 2026-09-01 (imagem: 2 GB por abertura de tela)
+
+Depois de indexar o WebhookLog a reclamacao continuou ("abri 3 paginas e demora
+mt pra carregar as imagens"). Nao era mais o banco - era a UI baixando o arquivo
+cheio para desenhar miniatura.
+
+Mapeei toda imagem que a UI mostra. So a arte gerada e pesada (PNG 1200x1200,
+~1,5 MB); foto de referencia tem 23 KB (passa por `normalizeForUpload`) e as do
+ML vem em miniatura do CDN deles. O estrago estava em onde a arte aparece muitas
+vezes: a worklist (`/products`) NAO pagina e desenha ate 5 miniaturas por produto
+(uma de 44px e quatro de 20px), cada uma puxando o arquivo inteiro.
+
+| Tela | Imagens | Antes | Depois |
+|---|---:|---:|---:|
+| `/products` (Mecanica Forte) | 1.482 | ~2,1 GB | **1,12 MB** |
+| `/products/[id]` | 14 | ~11 MB | **0,48 MB** |
+| 2a visita | baixava tudo de novo | | **0** (cache) |
+
+`/_next/image` faz o trabalho: 1.160.043 bytes viram 773 B em w=48 (1501x),
+2.475 B em w=96 e 25.945 B em w=384. Medido em `next build` + `next start` - em
+`next dev` o Next forca `max-age=0` nas imagens e o teste engana.
+
+**Tres armadilhas tratadas** (as duas primeiras quebrariam calado):
+
+1. **O lightbox lia a URL da `<img>`, nao do `href`.** Com a miniatura no lugar,
+   ampliar a foto mostraria a versao de 48px reamostrada - o operador aprovaria
+   olhando um borrao. `srcOf` agora prefere o `href` do `<a>` (o original).
+2. **O caminho no Storage e deterministico** (`projeto/produto/slot.ext`) e o
+   upsert sobrescreve no lugar. Com cache de 1 ano e URL fixa, regerar uma foto
+   continuaria mostrando a antiga. `uploadObject` passou a devolver
+   `...png?v=<timestamp>`, que e o que fica em `ProductImage.publicUrl` - assim
+   miniatura, lightbox e export pro ERP apontam para a versao certa sozinhos.
+   O `?t=` que o `rehostImageUrl` colava virou redundante e saiu.
+3. **`minimumCacheTTL`**: as 25 mil artes ja no Storage foram gravadas sem
+   `cache-control`, e sem o piso no `next.config` o otimizador re-baixaria e
+   re-encodaria 1,5 MB de cada uma a cada 60s (o padrao).
+
+Miniatura via `lib/image-thumb.ts` em 11 `<img>` de 6 componentes. O arquivo no
+Storage nao e tocado: lightbox, "abrir em nova aba" e o export pro ERP
+(`lib/erp-export-shared.ts:42`) seguem lendo o original em tamanho cheio.
+
+### loading.tsx: onde ele ajuda e onde atrapalha
+
+Com as imagens resolvidas sobrou a percepcao de clique morto: clicar em "Revisar"
+ficava ~1,7s com a tela congelada, sem sinal nenhum (o app nao tinha `loading.tsx`
+em lugar nenhum alem de `/relatorios`). Com esqueleto a tela reage em ~90ms.
+
+Mas o esqueleto na tela do PRODUTO piorou a sensacao: passar de produto em
+produto leva ~1,6s, espera curta demais - trocar o conteudo por um placeholder da
+sensacao de mais lento do que segurar a tela anterior. Feedback do dono: "pra
+passar produto nao faz sentido ter essa tela, parecia mais rapido antes; mas pra
+primeira vez que entramos precisava".
+
+`loading.tsx` cria um Suspense que cobre o segmento **e tudo abaixo**: solto em
+`app/products/` ele vazava para `/products/[id]`, mostrando o esqueleto de TABELA
+na tela do produto. Resolvido com o route group `app/products/(lista)/` - os
+parenteses nao entram na URL. Verificado nos tres caminhos, cada um em contexto
+limpo: passar produto = sem esqueleto; entrar na lista = com esqueleto; lista ->
+produto = sem esqueleto.
+
+**Aberto**: `Anterior`/`Proximo` (`app/products/[id]/page.tsx:342,360`) sao `<a>`
+puro, nao `<Link>` - cada produto e uma recarga completa de pagina (~1,6s). Com
+`<Link>` o Next pre-carrega o proximo e a troca fica quase instantanea, melhor do
+que era antes. Nao foi feito porque essa tela e a que o CLAUDE.md marca como
+fragil (abas escondem por CSS por causa dos polls de 30s e do estado nao salvo);
+precisa de teste real, nao de suposicao.
+
+### Medir velocidade no localhost engana
+
+Rodando local, o servidor esta no Mac e o Postgres em Sao Paulo: **138 ms de ida
+e volta por query** (medido com `select 1`, que no servidor custa ~0 ms). Mesma
+sessao, mesmas telas, medidas do mesmo computador:
+
+| Tela | localhost | producao |
+|---|---:|---:|
+| `/products` | 1.530 ms | 1.218 ms |
+| `/products/[id]` | 1.520 ms | 458 ms |
+
+Mesmo codigo, 3,3x mais lento local. Localhost serve pra conferir se a mudanca
+esta CERTA, nao pra julgar velocidade.
+
 ## Sessao 2026-09-01 (WebhookLog sem indice: o app inteiro estava lento)
 
 Reclamacao: "o automatruth esta tao lento". Nao era uma tela nem uma query -

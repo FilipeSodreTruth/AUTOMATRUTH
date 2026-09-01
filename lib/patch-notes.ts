@@ -8,6 +8,11 @@ export type PatchNote = {
 // CLAUDE.md na raiz do repo pra convencao de quando adicionar uma entrada).
 export const PATCH_NOTES: PatchNote[] = [
   {
+    date: "2026-09-01",
+    title: "As telas de produto carregam muito mais rápido",
+    description: "A lista de produtos baixava a foto inteira de cada item para desenhar miniaturas de poucos pixels — num projeto de 300 produtos isso passava de 2 GB toda vez que a tela abria, e nada ficava guardado, então repetia a cada aba e a cada volta. Agora a lista carrega as miniaturas no tamanho em que elas aparecem e o navegador guarda o que já baixou: abrir de novo é praticamente instantâneo. Clicar numa foto para ampliar continua mostrando a imagem original em tamanho cheio, e a foto enviada para o marketplace não mudou. Entrar num projeto grande também passou a mostrar a tela na hora, em vez de ficar parado sem dar sinal."
+  },
+  {
     date: "2026-08-31",
     title: "Camisola e moda íntima deixam de travar sem foto",
     description: "A IA recusava gerar camisola, baby doll e peça de dormir adulta por \"conteúdo sensível\", e o produto ficava sem foto nenhuma. Agora o sistema tenta sozinho de novo: primeiro com cena neutra (a modelo continua, mas sem cama, sem pose deitada e sem enquadramento fechado no corpo) e, se ainda assim recusar, com a peça sozinha em manequim invisível. A aba Imagens mostra em que ajuste o produto está, e \"Liberar geração\" volta tudo ao normal."

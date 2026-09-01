@@ -8,6 +8,7 @@ import { Chip, Panel } from "@/components/hud";
 import { Button, Input } from "@/components/ui";
 import type { Tone } from "@/lib/hud";
 import { CATEGORY_REFERENCE_PHOTOS_ENABLED } from "@/lib/feature-flags";
+import { imageThumb } from "@/lib/image-thumb";
 
 // Nome de pasta/arquivo seguro a partir do nome do produto da planilha.
 function safeName(value: string) {
@@ -462,7 +463,7 @@ export function ProductImagesPanel({
                 {image?.publicUrl ? (
                   // eslint-disable-next-line @next/next/no-img-element
                   <a href={image.publicUrl} target="_blank" rel="noreferrer">
-                    <img src={image.publicUrl} alt={slotDef.label} className="h-full w-full object-cover" />
+                    <img src={imageThumb(image.publicUrl, 384)} alt={slotDef.label} className="h-full w-full object-cover" />
                   </a>
                 ) : image?.status === "generating" ? (
                   <div className="flex h-full w-full flex-col items-center justify-center gap-1 text-center text-xs" style={{ color: "var(--info)" }}>
@@ -543,7 +544,7 @@ export function ProductImagesPanel({
                 <div className="relative aspect-square overflow-hidden rounded-control border" style={{ borderColor: "var(--line)", background: "color-mix(in srgb, var(--line) 30%, transparent)" }}>
                   {/* eslint-disable-next-line @next/next/no-img-element */}
                   <a href={image.publicUrl as string} target="_blank" rel="noreferrer">
-                    <img src={image.publicUrl as string} alt="Foto própria" className="h-full w-full object-cover" />
+                    <img src={imageThumb(image.publicUrl as string, 384)} alt="Foto própria" className="h-full w-full object-cover" />
                   </a>
                   <button
                     type="button"
@@ -656,7 +657,7 @@ export function ProductImagesPanel({
                     {image?.publicUrl ? (
                       // eslint-disable-next-line @next/next/no-img-element
                       <a href={image.publicUrl} target="_blank" rel="noreferrer">
-                        <img src={image.publicUrl} alt={slotDef.label} className="h-full w-full object-cover" />
+                        <img src={imageThumb(image.publicUrl, 384)} alt={slotDef.label} className="h-full w-full object-cover" />
                       </a>
                     ) : image?.status === "generating" || image?.status === "queued" ? (
                       <div className="flex h-full w-full flex-col items-center justify-center gap-1 text-center text-xs" style={{ color: "var(--info)" }}>
@@ -670,7 +671,7 @@ export function ProductImagesPanel({
                       </div>
                     ) : previewUrl ? (
                       // eslint-disable-next-line @next/next/no-img-element
-                      <img src={previewUrl} alt="Referência da categoria" className="h-full w-full object-cover opacity-60" />
+                      <img src={imageThumb(previewUrl, 384)} alt="Referência da categoria" className="h-full w-full object-cover opacity-60" />
                     ) : null}
                   </div>
                   <p className="text-xs font-medium" style={{ color: "var(--ink)" }}>{slotDef.label}</p>
@@ -726,7 +727,7 @@ export function ProductImagesPanel({
                     {image?.publicUrl ? (
                       // eslint-disable-next-line @next/next/no-img-element
                       <a href={image.publicUrl} target="_blank" rel="noreferrer">
-                        <img src={image.publicUrl} alt={slotDef.label} className="h-full w-full object-cover" />
+                        <img src={imageThumb(image.publicUrl, 384)} alt={slotDef.label} className="h-full w-full object-cover" />
                       </a>
                     ) : image?.status === "generating" || image?.status === "queued" ? (
                       <div className="flex h-full w-full flex-col items-center justify-center gap-1 text-center text-xs" style={{ color: "var(--info)" }}>
@@ -735,7 +736,7 @@ export function ProductImagesPanel({
                       </div>
                     ) : manualUrl ? (
                       // eslint-disable-next-line @next/next/no-img-element
-                      <img src={manualUrl} alt="Foto manual" className="h-full w-full object-cover opacity-60" />
+                      <img src={imageThumb(manualUrl, 384)} alt="Foto manual" className="h-full w-full object-cover opacity-60" />
                     ) : (
                       <div className="flex h-full w-full flex-col items-center justify-center gap-1 text-center text-xs" style={{ color: "var(--muted)" }}>
                         <ImageIcon size={20} />
@@ -844,7 +845,7 @@ export function ProductImagesPanel({
                 {sizeChartVisible?.publicUrl ? (
                   // eslint-disable-next-line @next/next/no-img-element
                   <a href={sizeChartVisible.publicUrl} target="_blank" rel="noreferrer">
-                    <img src={sizeChartVisible.publicUrl} alt="Tabela de medidas" className="h-full w-full object-cover" />
+                    <img src={imageThumb(sizeChartVisible.publicUrl, 384)} alt="Tabela de medidas" className="h-full w-full object-cover" />
                   </a>
                 ) : (
                   <div className="flex h-full w-full flex-col items-center justify-center gap-1 text-center text-xs" style={{ color: "var(--muted)" }}>

@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { ImageUp, Loader2, Trash2 } from "lucide-react";
 import { Panel } from "@/components/hud";
 import { Button, Input } from "@/components/ui";
+import { imageThumb } from "@/lib/image-thumb";
 
 // Foto de referencia manual para produto SEM anuncio do ML: upload de arquivo ou
 // link de foto. Com ela, o robo de imagens consegue gerar as 4 fotos mesmo sem
@@ -108,7 +109,7 @@ export function ProductReferencePhotoPanel({
       {photo && (
         <div className="mb-3 flex items-center gap-3">
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src={photo} alt="referência" className="h-20 w-20 rounded-control border object-contain" style={{ borderColor: "var(--line)" }} />
+          <img src={imageThumb(photo, 256)} alt="referência" className="h-20 w-20 rounded-control border object-contain" style={{ borderColor: "var(--line)" }} />
           <button onClick={remove} disabled={busy} className="inline-flex items-center gap-1 text-xs font-medium hover:underline" style={{ color: "var(--danger)" }}>
             <Trash2 size={13} /> Remover
           </button>
