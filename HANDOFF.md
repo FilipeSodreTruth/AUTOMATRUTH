@@ -1,5 +1,37 @@
 # Handoff - Central de Curadoria e Precificacao Mercado Livre (AutomaTruth)
 
+## Sessao 2026-09-01 (passar produto: 1,6s -> 48ms)
+
+Pendencia da sessao anterior. `Anterior`/`Proximo`/`Proximo pendente` na tela do
+produto eram `<a>` puro: cada troca era uma RECARGA COMPLETA de pagina, ~1,6s.
+
+O medo era o `CLAUDE.md` ("abas escondem por CSS e nunca desmontam; componentes
+com poll de 30s ou estado nao salvo quebram se desmontados"). Mas o risco ja
+estava tomado: as setas do teclado ja navegavam com `router.push`
+(`ProductReviewTabs.tsx:82`), ou seja, a navegacao client-side ja era exercitada
+nessa tela todo dia. Trocar para `<Link>` so faz o botao se comportar como a
+tecla ja se comportava.
+
+**`<Link>` sozinho nao mudou nada** (1.545-1.656ms, igual ao `<a>`): em rota
+DINAMICA o Link so pre-carrega ate o `loading.tsx` mais proximo, e essa tela nao
+tem um de proposito (placeholder piora a sensacao numa espera curta - ver a
+sessao das imagens). Com `prefetch` explicito:
+
+| | antes | depois |
+|---|---:|---:|
+| passar produto | ~1.600 ms | **48 ms** |
+
+**Custo no servidor: zero.** Medido contando requisicao de pagina: abrir um
+produto faz 2 (a tela + o proximo sendo preparado); passar pro proximo faz 1 (so
+prepara o seguinte) - a navegacao em si nao pede nada, usa o que ja foi
+preparado. O `Anterior` nem gera requisicao porque a tela de onde se veio ja esta
+no cache do router. O servidor faz a MESMA quantidade de renderizacoes, so que
+adiantadas.
+
+Verificado que o conteudo nao fica preso no produto anterior (o risco real da
+navegacao client-side): em 4 trocas seguidas, url, titulo, SKU, contador
+"Revisao N de M" e as fotos trocaram todos, e zero erro de JS no console.
+
 ## Sessao 2026-09-01 (imagem: 2 GB por abertura de tela)
 
 Depois de indexar o WebhookLog a reclamacao continuou ("abri 3 paginas e demora

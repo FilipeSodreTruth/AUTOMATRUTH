@@ -9,6 +9,11 @@ export type PatchNote = {
 export const PATCH_NOTES: PatchNote[] = [
   {
     date: "2026-09-01",
+    title: "Passar de um produto para o outro ficou instantâneo",
+    description: "Os botões Anterior e Próximo na tela do produto recarregavam a página inteira a cada clique, o que dava cerca de um segundo e meio de espera olhando a tela parada. Agora o sistema já vai preparando o próximo produto enquanto você revisa o atual, e a troca acontece na hora. As setas do teclado continuam funcionando igual."
+  },
+  {
+    date: "2026-09-01",
     title: "As telas de produto carregam muito mais rápido",
     description: "A lista de produtos baixava a foto inteira de cada item para desenhar miniaturas de poucos pixels — num projeto de 300 produtos isso passava de 2 GB toda vez que a tela abria, e nada ficava guardado, então repetia a cada aba e a cada volta. Agora a lista carrega as miniaturas no tamanho em que elas aparecem e o navegador guarda o que já baixou: abrir de novo é praticamente instantâneo. Clicar numa foto para ampliar continua mostrando a imagem original em tamanho cheio, e a foto enviada para o marketplace não mudou. Entrar num projeto grande também passou a mostrar a tela na hora, em vez de ficar parado sem dar sinal."
   },
