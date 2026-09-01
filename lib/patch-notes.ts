@@ -9,6 +9,16 @@ export type PatchNote = {
 export const PATCH_NOTES: PatchNote[] = [
   {
     date: "2026-09-01",
+    title: "Foto do anúncio entra no cadastro já no tamanho certo",
+    description: "As fotos que você traz pelo botão \"Usar no cadastro\" vinham cada uma numa proporção diferente, do jeito que estavam no anúncio, e destoavam das 4 imagens da IA. Agora elas entram centralizadas num quadro branco de 1200x1200, o mesmo tamanho das imagens geradas. Foto menor que isso é centralizada em vez de esticada, para não ficar borrada. Fotos que você sobe do seu computador continuam como antes."
+  },
+  {
+    date: "2026-09-01",
+    title: "A primeira foto não sai mais com fundo cinza",
+    description: "A foto principal às vezes vinha com fundo cinza claro em vez de branco. A instrução dada à IA permitia as duas coisas, e ela escolhia o cinza de vez em quando. Agora só o branco é aceito. Vale para as fotos geradas daqui pra frente — as que já saíram cinza precisam ser geradas de novo."
+  },
+  {
+    date: "2026-09-01",
     title: "Filtros e ações agora ficam nas laterais, sempre à vista",
     description: "A barra de filtros e os botões de ação ficavam em cima da lista de produtos: se você marcasse um produto lá no fim, tinha que subir a tela inteira para excluir ou exportar. Agora os filtros ficam numa coluna à esquerda e os botões (excluir, enviar pro ERP, baixar planilha, mudar categoria) numa coluna à direita, as duas fixas na tela enquanto você rola a lista."
   },

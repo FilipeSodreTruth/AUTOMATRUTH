@@ -3,7 +3,7 @@ import { ensureProjectAccess } from "@/lib/project-context";
 import { prisma } from "@/lib/prisma";
 import { getSessionUser } from "@/lib/session";
 import { uploadImage } from "@/lib/supabase-storage";
-import { normalizeForUpload } from "@/lib/image-normalize";
+import { normalizeForUpload, normalizeMarketplaceSquare } from "@/lib/image-normalize";
 import { gateProjectMutation } from "@/lib/client-gate";
 import { maybeConsumeCredit } from "@/lib/client-consume";
 
@@ -58,10 +58,15 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
       const form = await request.formData();
       const files = [...form.getAll("files"), form.get("file")].filter((f): f is File => f instanceof File);
       if (!files.length) return NextResponse.json({ ok: false, error: "Envie pelo menos uma imagem." }, { status: 400 });
+      // Foto vinda do "Usar no cadastro" (anuncio do ML) entra em quadro branco de
+      // 1200x1200, mesma dimensao das 4 artes da IA - anuncio traz cada foto numa
+      // proporcao. Foto que o operador sobe do PC dele NAO passa por isso.
+      const doAnuncio = String(form.get("origem") || "") === "anuncio";
       for (const file of files) {
         const raw = new Uint8Array(await file.arrayBuffer());
         // Foto de usuario e normalizada (JPEG canonico): celular gera MPO/HDR que a OpenAI recusa.
-        const img = await normalizeForUpload(raw, file.type || "image/png", EXT_BY_TYPE[file.type] || "png");
+        const quadrada = doAnuncio ? await normalizeMarketplaceSquare(raw) : null;
+        const img = quadrada ?? (await normalizeForUpload(raw, file.type || "image/png", EXT_BY_TYPE[file.type] || "png"));
         const ext = img.ext;
         const bytes = img.bytes;
         const slot = `extra-${index}`;

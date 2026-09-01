@@ -1,5 +1,77 @@
 # Handoff - Central de Curadoria e Precificacao Mercado Livre (AutomaTruth)
 
+## Sessao 2026-09-01 (foto de anuncio em 1200x1200 e o fundo cinza da foto 1)
+
+Dois pedidos do dono, no mesmo assunto (foto de produto).
+
+### 1. "Usar no cadastro" agora enquadra em 1200x1200 com fundo branco
+
+Pergunta dele: "quando pego um anuncio e tenho fotos de fundo branco em varios
+formatos e tamanhos, o botao usar no cadastro pega toda a foto igual, correto?
+seria possivel tirar o fundo com biblioteca de python e redimensionar pra
+1200x1200 com fundo branco?"
+
+O que acontecia: `MercadoLivreCandidateCard` baixa a foto e posta em
+`/api/products/[id]/extra-images`, que chama `normalizeForUpload` - o sharp ja
+aplicava EXIF, limitava a 2048 (`fit: inside`) e re-encodava em JPEG 92, mas NAO
+mexia na proporcao. Cada foto do anuncio entrava com a forma dela.
+
+`normalizeMarketplaceSquare` (`lib/image-normalize.ts`): `fit: contain` com fundo
+branco + `flatten` (sem ele o alpha de PNG transparente vira PRETO no JPEG).
+`withoutEnlargement` mantido: foto de 600px vai pro CENTRO do quadro em vez de
+ser esticada - esticada fica borrada, e foto borrada e pior que foto pequena e
+nitida. Medido: 600x400 -> conteudo 600x400 centralizado; 1500x900 -> 1200x720;
+saida sempre 1200x1200. 1200 e a mesma dimensao das 4 artes da IA.
+
+**So no botao**, por decisao explicita do dono ("so para o usar no cadastro"): a
+rota olha o campo de form `origem=anuncio`, que so o card do candidato manda.
+Foto que o operador sobe do PC dele segue no caminho antigo. Sharp que nao abre
+os bytes devolve null e o chamador cai no caminho antigo - zero regressao.
+
+**Remocao de fundo com Python: NAO feita, e por que.** `rembg` puxa Python +
+onnxruntime + modelo de ~176 MB pra dentro do container - que ja estava
+reiniciando em producao naquele mesmo dia. E o problema descrito era de FORMA,
+nao de fundo: se a foto ja e de fundo branco, nao ha o que remover. Se aparecer
+foto com fundo real, o caminho e `@imgly/background-removal-node` (Node puro, sem
+Python) rodando no worker, nao no site.
+
+### 2. Fundo cinza na foto 1: o prompt AUTORIZAVA
+
+Reclamacao: "as vezes a foto 1 fica com fundo cinza e nao branco".
+
+Nao era desobediencia do modelo. `scripts/image-prompt.mjs:333`, no slot que se
+chama `1-fundo-branco`, dizia: **"Fundo branco puro OU CINZA MUITO CLARO"**. O
+modelo escolhia a segunda opcao. Mesma frase no slot 1 do conjunto roupa.
+
+Trocado por "Fundo BRANCO PURO (#FFFFFF), liso e uniforme, ocupando todo o quadro
+- PROIBIDO cinza, off-white, bege, degrade, vinheta, textura, piso, parede ou
+mesa". A instrucao agora diz o mesmo que o nome do slot.
+
+Segunda porta fechada: o campo `img1_fundo` do brief pedia "nuance da foto
+principal" e o diretor de arte podia escrever a cor do fundo ali. O SCHEMA_HINT
+agora manda explicitamente NAO descrever a cor.
+
+O infografico de roupa (`:413`) segue com fundo cinza claro - la e decisao de
+arte, nao e a foto principal.
+
+**Trava mecanica NAO feita**: forcar cinza->branco no sharp mexeria em pixel de
+produto claro e estouraria o branco onde nao deve. Se voltar a acontecer depois
+do prompt novo, o caminho e detectar o cinza UNIFORME da borda e puxar so ele.
+
+### Verificacao
+
+231 arquivos / 2.500 testes, `tsc --noEmit` limpo. Testes novos:
+`tests/image-normalize-marketplace-square.test.ts` (9, incluindo a medicao da
+caixa de conteudo dentro do quadro) e 2 casos em
+`tests/image-prompt-regra-dado-ficha.test.mjs`.
+
+4 hashes da arte 1 em `tests/image-prompt-roupa.test.ts` atualizados (motivo
+comentado no arquivo). So a arte 4 segue com o hash original desde a criacao.
+
+**Deploy**: a foto 1 e gerada pelo ROBO NO PC DO OPERADOR - sem `git pull` la, o
+prompt velho continua valendo e o cinza volta. Fotos ja geradas em cinza nao
+mudam sozinhas.
+
 ## Sessao 2026-09-01 (peso, NCM e codigo de barras fora do texto e das fotos)
 
 Regra do dono: "NUNCA colocar nas fotos informacoes como peso do produto que

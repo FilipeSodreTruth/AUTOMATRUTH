@@ -10,6 +10,12 @@
 
 export const MAX_UPLOAD_DIM = 2048;
 
+// Lado do quadro das fotos vindas de anuncio do ML ("Usar no cadastro"). E a
+// MESMA dimensao das 4 artes que a IA gera, entao a foto extra para de destoar
+// na galeria e no anuncio. Foto do anuncio vem em qualquer proporcao (800x1200,
+// 1500x900...) e antes entrava com a forma dela.
+export const MARKETPLACE_SQUARE = 1200;
+
 export type NormalizedImage = { bytes: Uint8Array; contentType: "image/jpeg"; ext: "jpg" };
 
 // Conveniencia para as rotas de upload: normaliza quando possivel, senao
@@ -26,6 +32,38 @@ export async function normalizeForUpload(
     contentType: fallbackType,
     ext: fallbackExt
   };
+}
+
+// Foto de ANUNCIO num quadro branco de 1200x1200, sem cortar nem deformar.
+// `fit: contain` centraliza e preenche a sobra de branco; `flatten` resolve PNG
+// com transparencia (sem ele o alpha vira preto no JPEG).
+//
+// NAO amplia (`withoutEnlargement`): foto de 600px vai pro centro do quadro em
+// vez de ser esticada pra 1200. Esticada ela fica borrada, e foto borrada num
+// anuncio e pior do que foto pequena e nitida.
+//
+// So o botao "Usar no cadastro" passa por aqui - foto que o operador sobe do PC
+// dele continua no caminho normal (decisao do dono, 2026-09-01).
+export async function normalizeMarketplaceSquare(input: Uint8Array | ArrayBuffer): Promise<NormalizedImage | null> {
+  try {
+    const { default: sharp } = await import("sharp");
+    const buf = Buffer.from(input instanceof ArrayBuffer ? new Uint8Array(input) : input);
+    const bytes = await sharp(buf)
+      .rotate()
+      .resize({
+        width: MARKETPLACE_SQUARE,
+        height: MARKETPLACE_SQUARE,
+        fit: "contain",
+        withoutEnlargement: true,
+        background: { r: 255, g: 255, b: 255, alpha: 1 }
+      })
+      .flatten({ background: { r: 255, g: 255, b: 255 } })
+      .jpeg({ quality: 92 })
+      .toBuffer();
+    return { bytes: new Uint8Array(bytes), contentType: "image/jpeg", ext: "jpg" };
+  } catch {
+    return null;
+  }
 }
 
 export async function normalizeUploadedImage(input: Uint8Array | ArrayBuffer): Promise<NormalizedImage | null> {
