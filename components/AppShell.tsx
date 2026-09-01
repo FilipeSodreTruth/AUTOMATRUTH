@@ -2,7 +2,7 @@
 
 import Link, { useLinkStatus } from "next/link";
 import { usePathname } from "next/navigation";
-import { BarChart3, Bot, Boxes, Cable, ChevronRight, Loader2, FileSpreadsheet, FolderKanban, HelpCircle, KeyRound, LayoutDashboard, LayoutTemplate, Link2, LogOut, ScanBarcode, Search, Settings, Tags, Users } from "lucide-react";
+import { BarChart3, Bot, Boxes, Cable, ChevronRight, PanelLeft, Loader2, FileSpreadsheet, FolderKanban, HelpCircle, KeyRound, LayoutDashboard, LayoutTemplate, Link2, LogOut, ScanBarcode, Search, Settings, Tags, Users } from "lucide-react";
 import { ImageLightbox } from "@/components/ImageLightbox";
 import { ThemeToggle } from "@/components/ThemeToggle";
 import { CATEGORY_REFERENCE_PHOTOS_ENABLED } from "@/lib/feature-flags";
@@ -169,6 +169,14 @@ function SidebarContent({ role }: { role?: string }) {
   );
 }
 
+// Recolher/abrir o menu: classe no <html> + localStorage, sem estado de React.
+// Assim o menu ja nasce recolhido em toda tela (o script de app/layout.tsx le o
+// localStorage antes da hidratacao) em vez de piscar aberto a cada navegacao.
+function toggleNav() {
+  const off = document.documentElement.classList.toggle("nav-collapsed");
+  try { localStorage.setItem("tc_nav", off ? "off" : "on"); } catch { /* modo anonimo */ }
+}
+
 export function AppShell({ children, role }: { children: React.ReactNode; role?: string }) {
   const pathname = usePathname();
   const mobileNav = [...navGroupsForRole(role).flatMap((g) => g.items), ...footerNav];
@@ -176,7 +184,7 @@ export function AppShell({ children, role }: { children: React.ReactNode; role?:
     <div className="min-h-screen" style={{ background: "var(--bg)" }}>
       {/* Sidebar desktop */}
       <aside
-        className="fixed inset-y-0 left-0 hidden w-56 border-r lg:block"
+        className="app-sidebar fixed inset-y-0 left-0 hidden w-56 border-r lg:block"
         style={{ background: "var(--sidebar-bg)", borderColor: "var(--line)" }}
       >
         <SidebarContent role={role} />
@@ -216,7 +224,24 @@ export function AppShell({ children, role }: { children: React.ReactNode; role?:
         </div>
       </header>
 
-      <div className="lg:pl-56">
+      <div className="app-content lg:pl-56">
+        {/* Barra fixa do topo (desktop): so o botao de recolher/abrir o menu.
+            Antes ele era flutuante e caia em cima do titulo da pagina. */}
+        <div
+          className="sticky top-0 z-30 hidden items-center border-b px-4 py-1.5 lg:flex"
+          style={{ background: "var(--bg)", borderColor: "var(--line)" }}
+        >
+          <button
+            type="button"
+            onClick={toggleNav}
+            title="Recolher ou abrir o menu"
+            aria-label="Recolher ou abrir o menu"
+            className="focus-ring inline-flex h-8 w-8 items-center justify-center rounded-control"
+            style={{ color: "var(--muted)" }}
+          >
+            <PanelLeft size={16} />
+          </button>
+        </div>
         <main className="p-4 lg:p-8">{children}</main>
       </div>
       <ImageLightbox />

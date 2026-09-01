@@ -9,6 +9,11 @@ export type PatchNote = {
 export const PATCH_NOTES: PatchNote[] = [
   {
     date: "2026-09-01",
+    title: "Filtros e ações agora ficam nas laterais, sempre à vista",
+    description: "A barra de filtros e os botões de ação ficavam em cima da lista de produtos: se você marcasse um produto lá no fim, tinha que subir a tela inteira para excluir ou exportar. Agora os filtros ficam numa coluna à esquerda e os botões (excluir, enviar pro ERP, baixar planilha, mudar categoria) numa coluna à direita, as duas fixas na tela enquanto você rola a lista."
+  },
+  {
+    date: "2026-09-01",
     title: "Passar as fotos ampliadas mostra a foto certa na hora",
     description: "Ao ampliar uma foto do produto e passar para a próxima, o contador já mudava para 3/4 mas a tela continuava mostrando a foto anterior por um tempo, e depois pulava. Agora a foto certa aparece imediatamente e vai ficando nítida quando termina de carregar, com um aviso de \"carregando\" enquanto isso. O sistema também já vai preparando a foto de trás e a da frente, então na maioria das vezes a troca é instantânea."
   },

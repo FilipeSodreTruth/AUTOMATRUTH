@@ -123,3 +123,11 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--accent); }
   .hud-rise, .hud-fill { animation: none !important; }
   * { scroll-behavior: auto !important; }
 }
+
+/* Menu lateral recolhido: estado global, guardado em localStorage (tc_nav) e
+   aplicado no <html> pelo script de app/layout.tsx antes da hidratacao. E CSS
+   puro de proposito - com estado de React o menu piscaria a cada navegacao. */
+html.nav-collapsed .app-sidebar { display: none; }
+@media (min-width: 1024px) {
+  html.nav-collapsed .app-content { padding-left: 0; }
+}

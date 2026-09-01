@@ -16,7 +16,8 @@ import { Kicker } from "@/components/hud";
 // Espelha a estrutura real de app/products/page.tsx + WorklistHeader +
 // ProductsWorklist: cabecalho, abas Lista|Planilha, o painel de etapa (trilha de
 // 5 passos + barra + acao) e a tabela com filtros e as colunas Produto / Status /
-// Categoria / Acao. Linha alta porque a coluna Status empilha dois chips.
+// Categoria / Acao, com a coluna de filtros a esquerda e a de acoes a direita.
+// Linha alta porque a coluna Status empilha dois chips.
 // Se a tela mudar de layout, este arquivo precisa acompanhar - esqueleto que nao
 // bate com a tela final da um salto pior do que nao ter esqueleto.
 const barra = { background: "var(--line)" };
@@ -59,19 +60,9 @@ export default function Loading() {
         </div>
       </div>
 
-      {/* Tabela */}
-      <div className="overflow-hidden rounded-card border shadow-soft" style={{ ...borda, background: "var(--panel)" }}>
-        <div className="flex flex-wrap items-center gap-2 border-b px-4 py-2.5" style={borda}>
-          <div className="animate-pulse h-9 w-32 rounded-control" style={barra} />
-          <div className="animate-pulse h-3 w-24 rounded" style={barra} />
-          <div className="animate-pulse ml-2 h-3 w-16 rounded" style={barra} />
-          <div className="animate-pulse h-9 w-36 rounded-control" style={barra} />
-          <div className="animate-pulse ml-2 h-3 w-14 rounded" style={barra} />
-          <div className="animate-pulse ml-2 h-3 w-16 rounded" style={barra} />
-          <div className="animate-pulse h-9 w-36 rounded-control" style={barra} />
-          <div className="animate-pulse ml-auto h-9 w-52 rounded-full" style={barra} />
-        </div>
-
+      {/* Filtros (esquerda) | Tabela | Acoes (direita) */}
+      <div className="flex flex-col-reverse gap-4 lg:flex-row lg:items-start">
+      <div className="min-w-0 flex-1 overflow-hidden rounded-card border shadow-soft lg:order-2" style={{ ...borda, background: "var(--panel)" }}>
         {/* Cabecalho: PRODUTO | STATUS | CATEGORIA | ACAO */}
         <div className="flex items-center gap-4 border-b px-4 py-3" style={borda}>
           <div className="animate-pulse h-3.5 w-3.5 shrink-0 rounded-sm" style={barra} />
@@ -108,6 +99,28 @@ export default function Loading() {
             </div>
           </div>
         ))}
+      </div>
+
+      {/* Coluna de filtros */}
+      <div className="w-full shrink-0 space-y-3 rounded-card border p-3 shadow-soft lg:order-1 lg:w-52" style={{ ...borda, background: "var(--panel)" }}>
+        <div className="animate-pulse h-2.5 w-14 rounded" style={barra} />
+        {[0, 1, 2, 3].map((i) => (
+          <div key={i}>
+            <div className="animate-pulse h-2.5 w-16 rounded" style={barra} />
+            <div className="animate-pulse mt-1 h-9 w-full rounded-control" style={barra} />
+          </div>
+        ))}
+        <div className="animate-pulse h-3 w-20 rounded" style={barra} />
+      </div>
+
+      {/* Coluna de acoes */}
+      <div className="w-full shrink-0 space-y-2 rounded-card border p-3 shadow-soft lg:order-3 lg:w-56" style={{ ...borda, background: "var(--panel)" }}>
+        <div className="animate-pulse h-2.5 w-12 rounded" style={barra} />
+        <div className="animate-pulse h-3 w-full rounded" style={barra} />
+        {[0, 1, 2, 3, 4].map((i) => (
+          <div key={i} className="animate-pulse h-10 w-full rounded-full" style={barra} />
+        ))}
+      </div>
       </div>
     </AppShell>
   );

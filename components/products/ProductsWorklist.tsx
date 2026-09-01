@@ -28,6 +28,10 @@ import { scorePercent } from "@/components/Badges";
 // Filtro por estado das imagens (só admin). Mesmas 6 opções do grid antigo.
 const IMG_FILTERS = ["all", "gerada", "review", "approved", "none", "own"] as const;
 
+function relationBucket(relationType: string | null | undefined) {
+  return relationType === "parent" || relationType === "variation" ? relationType : "simple";
+}
+
 function imageMatches(product: QueueProduct, filter: string) {
   if (filter === "all") return true;
   const c = imageCategory(product);
@@ -165,6 +169,10 @@ export function ProductsWorklist({
   useEffect(() => {
     if (imgParam && (IMG_FILTERS as readonly string[]).includes(imgParam)) setImgFilter(imgParam);
   }, [imgParam]);
+  // Tipo de produto (relationType). Legado nao normalizado (null ou lixo da
+  // planilha antiga) cai em "simples", igual ao resto do codigo, que so trata
+  // "variation"/"parent" como especiais.
+  const [typeFilter, setTypeFilter] = useState<"all" | "simple" | "grade" | "parent" | "variation">("all");
   const [statusSort, setStatusSort] = useState<"none" | "asc" | "desc">("none");
   const [statusOverrides, setStatusOverrides] = useState<Record<string, string>>({});
   const [cloneOverrides, setCloneOverrides] = useState<Record<string, boolean>>({});
@@ -247,6 +255,9 @@ export function ProductsWorklist({
       const eff = withEffectiveStatus(p);
       if (!matchesFilter(eff, filter)) return false;
       if (imgFilter !== "all" && !imageMatches(p, imgFilter)) return false;
+      const bucket = relationBucket(p.relationType);
+      // "grade" = pai + variacoes juntos, sem os simples.
+      if (typeFilter === "grade" ? bucket === "simple" : typeFilter !== "all" && bucket !== typeFilter) return false;
       if (categoryFilter === "none" && p.category) return false;
       if (categoryFilter !== "all" && categoryFilter !== "none" && p.category?.id !== categoryFilter) return false;
       return true;
@@ -258,9 +269,10 @@ export function ProductsWorklist({
       return statusSort === "asc" ? ra - rb : rb - ra;
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [products, filter, imgFilter, categoryFilter, statusSort, statusOverrides, bling.exportedNow, olist.exportedNow]);
+  }, [products, filter, imgFilter, typeFilter, categoryFilter, statusSort, statusOverrides, bling.exportedNow, olist.exportedNow]);
 
   const selectedIds = selection.selectedIds;
+  const todosVisiveisSelecionados = visible.length > 0 && visible.every((p) => selectedIds.has(p.id));
 
   // Falha de toggle nunca e silenciosa: reverte E avisa o porque.
   const [toggleMsg, setToggleMsg] = useState("");
@@ -368,134 +380,8 @@ export function ProductsWorklist({
   const modalProduct = activeModalId ? products.find((p) => p.id === activeModalId) ?? null : null;
 
   return (
-      <div className="overflow-hidden rounded-card border shadow-soft" style={{ borderColor: "var(--line)", background: "var(--panel)" }}>
-      {/* Barra superior: filtro unico + contador (+ extras de admin) */}
-      <div className="flex flex-wrap items-center gap-2 border-b px-4 py-2.5" style={{ borderColor: "var(--line)" }}>
-        <Select value={filter} onChange={(e) => setFilter(e.target.value)} className="h-9 w-auto">
-          {OPERATOR_FILTERS.map(([value, label]) => (
-            <option key={value} value={value}>{label}</option>
-          ))}
-        </Select>
-        <span className="text-xs" style={{ color: "var(--muted)" }}>{visible.length} produto(s)</span>
-        {imgFilter === "review" && (
-          <span className="inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-xs font-semibold" style={{ borderColor: "color-mix(in srgb, var(--warn) 30%, transparent)", background: "color-mix(in srgb, var(--warn) 12%, transparent)", color: "var(--warn)" }}>
-            Fotos para aprovar
-            <button type="button" onClick={() => setImgFilter("all")} className="ml-0.5 hover:opacity-70" aria-label="Limpar filtro de fotos">
-              <X size={12} />
-            </button>
-          </span>
-        )}
-        {isAdmin && (
-          <>
-            <span className="ml-2 text-xs font-medium" style={{ color: "var(--muted)" }}>Imagens:</span>
-            <Select value={imgFilter} onChange={(e) => setImgFilter(e.target.value)} className="h-9 w-auto text-xs">
-              <option value="all">Todas</option>
-              <option value="gerada">Com IA gerada</option>
-              <option value="review">IA a revisar</option>
-              <option value="approved">IA aprovada (4/4)</option>
-              <option value="none">Sem imagem</option>
-              <option value="own">Minhas fotos</option>
-            </Select>
-            <button
-              type="button"
-              className={`inline-flex items-center gap-1 rounded-full px-1.5 py-1 text-xs uppercase ${statusSort !== "none" ? "text-[color:var(--green-text)]" : "text-[color:var(--muted)] hover:text-[color:var(--ink)]"}`}
-              title="Ordenar por status"
-              onClick={() => setStatusSort((v) => (v === "none" ? "asc" : v === "asc" ? "desc" : "none"))}
-            >
-              Status <ArrowDownUp size={13} />
-            </button>
-          </>
-        )}
-        {mostraCategoria && (
-          <>
-            <span className="ml-2 text-xs font-medium" style={{ color: "var(--muted)" }}>Categoria:</span>
-            <Select value={categoryFilter} onChange={(e) => setCategoryFilter(e.target.value)} className="h-9 w-auto text-xs">
-              <option value="all">Todas</option>
-              <option value="none">Sem categoria</option>
-              {categories.map((c) => (
-                <option key={c.id} value={c.id}>{c.name}</option>
-              ))}
-            </Select>
-          </>
-        )}
-        {!isCliente && missingGtinCount > 0 && (
-          <Button
-            variant="secondary"
-            className="h-9 px-3 text-xs"
-            onClick={() => setBulkGtinConfirmOpen(true)}
-            disabled={bulkGtinRunning}
-          >
-            {bulkGtinRunning ? <Loader2 size={14} className="animate-spin" /> : <ScanBarcode size={14} />}
-            Atribuir código ({missingGtinCount} sem GTIN)
-          </Button>
-        )}
-        {selectedIds.size > 0 && (
-          <div className="ml-auto flex flex-wrap items-center gap-2">
-            <span className="text-xs font-medium" style={{ color: "var(--muted)" }}>{selectedIds.size} selecionado(s)</span>
-            <button type="button" onClick={() => selection.clear()} className="text-xs hover:underline" style={{ color: "var(--muted)" }}>limpar</button>
-            {projectErp === "bling" && (
-              <>
-                <Button variant="secondary" onClick={() => void bling.downloadSheet([...selectedIds])} disabled={bling.downloadingSheet || bling.exporting}>
-                  {bling.downloadingSheet ? <Loader2 size={14} className="animate-spin" /> : <Download size={14} />} Baixar planilha ({selectedIds.size})
-                </Button>
-                <Button onClick={onSend} disabled={bling.exporting || bling.downloadingSheet}>
-                  {bling.exporting ? <Loader2 size={14} className="animate-spin" /> : <Send size={14} />} Enviar pro Bling ({selectedIds.size})
-                </Button>
-              </>
-            )}
-            {projectErp === "olist" && (
-              <Button onClick={onSendOlist} disabled={olist.exporting}>
-                {olist.exporting ? <Loader2 size={14} className="animate-spin" /> : <Send size={14} />} Enviar pro Olist ({selectedIds.size})
-              </Button>
-            )}
-            {mostraCategoria && (
-              <Button variant="secondary" onClick={() => setChangingCategory((v) => !v)}>
-                <Pencil size={14} /> Mudar categoria
-              </Button>
-            )}
-            <Button variant="danger" onClick={onDelete} disabled={selection.deleting}>
-              {selection.deleting ? <Loader2 size={14} className="animate-spin" /> : <Trash2 size={14} />} Excluir ({selectedIds.size})
-            </Button>
-          </div>
-        )}
-      </div>
-
-      {changingCategory && mostraCategoria && (
-        <div className="border-b px-4 py-3" style={{ borderColor: "var(--line)", background: "var(--panel)" }}>
-          <div className="flex flex-wrap items-end gap-2">
-            <label className="text-xs font-medium" style={{ color: "var(--muted)" }}>
-              Categoria
-              <Select value={categoryChoice} onChange={(e) => setCategoryChoice(e.target.value)} className="mt-1 h-9 w-56">
-                <option value="" disabled>Escolha uma categoria...</option>
-                <option value="__none__">Sem categoria</option>
-                {categories.map((c) => (
-                  <option key={c.id} value={c.id}>{c.name}</option>
-                ))}
-                <option value="__new__">+ Criar nova categoria...</option>
-              </Select>
-            </label>
-            {categoryChoice === "__new__" && (
-              <label className="text-xs font-medium" style={{ color: "var(--muted)" }}>
-                Nome da categoria nova
-                <input
-                  className="mt-1 h-9 w-56 rounded-control border px-2 text-sm"
-                  style={{ borderColor: "var(--line)", background: "var(--bg)", color: "var(--ink)" }}
-                  value={newCategoryName}
-                  onChange={(e) => setNewCategoryName(e.target.value)}
-                />
-              </label>
-            )}
-            <Button onClick={applyCategoryToSelection} disabled={categoryBusy || categoryChoice === ""}>
-              {categoryBusy ? <Loader2 size={14} className="animate-spin" /> : <Check size={14} />} Aplicar a {selectedIds.size} produto(s)
-            </Button>
-            <button type="button" onClick={() => { setChangingCategory(false); setCategoryError(null); }} className="text-xs hover:underline" style={{ color: "var(--muted)" }}>
-              cancelar
-            </button>
-          </div>
-          {categoryError && <p className="mt-2 text-xs font-semibold" style={{ color: "var(--danger)" }}>{categoryError}</p>}
-        </div>
-      )}
-
+    <div className="flex flex-col-reverse gap-4 lg:flex-row lg:items-start">
+      <div className="min-w-0 flex-1 overflow-hidden rounded-card border shadow-soft lg:order-2" style={{ borderColor: "var(--line)", background: "var(--panel)" }}>
       {/* Erro de toggle (clonar/descricao do pai): reverteu e explica o porque. */}
       {toggleMsg && (
         <p
@@ -635,9 +521,9 @@ export function ProductsWorklist({
                 <input
                   type="checkbox"
                   aria-label="Selecionar todos"
-                  checked={visible.length > 0 && visible.every((p) => selectedIds.has(p.id))}
+                  checked={todosVisiveisSelecionados}
                   ref={(el) => {
-                    if (el) el.indeterminate = selectedIds.size > 0 && !visible.every((p) => selectedIds.has(p.id));
+                    if (el) el.indeterminate = selectedIds.size > 0 && !todosVisiveisSelecionados;
                   }}
                   onChange={(e) => selection.setAll(visible.map((p) => p.id), e.target.checked)}
                 />
@@ -893,6 +779,170 @@ export function ProductsWorklist({
           onCancel={() => setOlistNotConnectedOpen(false)}
         />
       )}
+      </div>
+
+      {/* Coluna de filtros (esquerda, fixa): rolar a lista nao some com o filtro. */}
+      <aside
+        className="w-full shrink-0 space-y-3 rounded-card border p-3 shadow-soft lg:sticky lg:top-14 lg:order-1 lg:w-52"
+        style={{ borderColor: "var(--line)", background: "var(--panel)" }}
+      >
+        <p className="text-xs font-bold uppercase tracking-[.14em]" style={{ color: "var(--muted)" }}>Filtrar</p>
+        <label className="block text-xs font-medium" style={{ color: "var(--muted)" }}>
+          Situação
+          <Select value={filter} onChange={(e) => setFilter(e.target.value)} className="mt-1 h-9 w-full text-xs">
+            {OPERATOR_FILTERS.map(([value, label]) => (
+              <option key={value} value={value}>{label}</option>
+            ))}
+          </Select>
+        </label>
+        <label className="block text-xs font-medium" style={{ color: "var(--muted)" }}>
+          Tipo
+          <Select value={typeFilter} onChange={(e) => setTypeFilter(e.target.value as typeof typeFilter)} className="mt-1 h-9 w-full text-xs">
+            <option value="all">Todos</option>
+            <option value="simple">Produto simples</option>
+            <option value="grade">Com variações (pai + variações)</option>
+            <option value="parent">Produto principal</option>
+            <option value="variation">Variação</option>
+          </Select>
+        </label>
+        {isAdmin && (
+          <>
+            <label className="block text-xs font-medium" style={{ color: "var(--muted)" }}>
+              Imagens
+              <Select value={imgFilter} onChange={(e) => setImgFilter(e.target.value)} className="mt-1 h-9 w-full text-xs">
+                <option value="all">Todas</option>
+                <option value="gerada">Com IA gerada</option>
+                <option value="review">IA a revisar</option>
+                <option value="approved">IA aprovada (4/4)</option>
+                <option value="none">Sem imagem</option>
+                <option value="own">Minhas fotos</option>
+              </Select>
+            </label>
+            <button
+              type="button"
+              className={`inline-flex items-center gap-1 rounded-full px-1.5 py-1 text-xs uppercase ${statusSort !== "none" ? "text-[color:var(--green-text)]" : "text-[color:var(--muted)] hover:text-[color:var(--ink)]"}`}
+              title="Ordenar por status"
+              onClick={() => setStatusSort((v) => (v === "none" ? "asc" : v === "asc" ? "desc" : "none"))}
+            >
+              Status <ArrowDownUp size={13} />
+            </button>
+          </>
+        )}
+        {mostraCategoria && (
+          <label className="block text-xs font-medium" style={{ color: "var(--muted)" }}>
+            Categoria
+            <Select value={categoryFilter} onChange={(e) => setCategoryFilter(e.target.value)} className="mt-1 h-9 w-full text-xs">
+              <option value="all">Todas</option>
+              <option value="none">Sem categoria</option>
+              {categories.map((c) => (
+                <option key={c.id} value={c.id}>{c.name}</option>
+              ))}
+            </Select>
+          </label>
+        )}
+        {imgFilter === "review" && (
+          <span className="inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-xs font-semibold" style={{ borderColor: "color-mix(in srgb, var(--warn) 30%, transparent)", background: "color-mix(in srgb, var(--warn) 12%, transparent)", color: "var(--warn)" }}>
+            Fotos para aprovar
+            <button type="button" onClick={() => setImgFilter("all")} className="ml-0.5 hover:opacity-70" aria-label="Limpar filtro de fotos">
+              <X size={12} />
+            </button>
+          </span>
+        )}
+        <p className="border-t pt-2 text-xs" style={{ borderColor: "var(--line)", color: "var(--muted)" }}>{visible.length} produto(s)</p>
+      </aside>
+
+      {/* Coluna de acoes (direita, fixa): agir na selecao sem subir a pagina. */}
+      <aside
+        className="w-full shrink-0 space-y-2 rounded-card border p-3 shadow-soft lg:sticky lg:top-14 lg:order-3 lg:w-56"
+        style={{ borderColor: "var(--line)", background: "var(--panel)" }}
+      >
+        <div className="flex items-center gap-2">
+          <p className="text-xs font-bold uppercase tracking-[.14em]" style={{ color: "var(--muted)" }}>Ações</p>
+          {selectedIds.size > 0 && (
+            <button type="button" onClick={() => selection.clear()} className="ml-auto text-xs hover:underline" style={{ color: "var(--muted)" }}>limpar</button>
+          )}
+        </div>
+        <p className="text-xs" style={{ color: selectedIds.size > 0 ? "var(--ink)" : "var(--muted)" }}>
+          {selectedIds.size > 0 ? `${selectedIds.size} selecionado(s)` : "Marque produtos na lista para agir em massa."}
+        </p>
+        <Button
+          className="w-full text-xs"
+          variant="secondary"
+          onClick={() => selection.setAll(visible.map((p) => p.id), !todosVisiveisSelecionados)}
+          disabled={visible.length === 0}
+        >
+          {todosVisiveisSelecionados ? "Desmarcar todos" : `Selecionar todos (${visible.length})`}
+        </Button>
+        {projectErp === "bling" && (
+          <>
+            <Button className="w-full" variant="secondary" onClick={() => void bling.downloadSheet([...selectedIds])} disabled={!selectedIds.size || bling.downloadingSheet || bling.exporting}>
+              {bling.downloadingSheet ? <Loader2 size={14} className="animate-spin" /> : <Download size={14} />} Baixar planilha
+            </Button>
+            <Button className="w-full" onClick={onSend} disabled={!selectedIds.size || bling.exporting || bling.downloadingSheet}>
+              {bling.exporting ? <Loader2 size={14} className="animate-spin" /> : <Send size={14} />} Enviar pro Bling
+            </Button>
+          </>
+        )}
+        {projectErp === "olist" && (
+          <Button className="w-full" onClick={onSendOlist} disabled={!selectedIds.size || olist.exporting}>
+            {olist.exporting ? <Loader2 size={14} className="animate-spin" /> : <Send size={14} />} Enviar pro Olist
+          </Button>
+        )}
+        {mostraCategoria && (
+          <Button className="w-full" variant="secondary" onClick={() => setChangingCategory((v) => !v)} disabled={!selectedIds.size}>
+            <Pencil size={14} /> Mudar categoria
+          </Button>
+        )}
+        <Button className="w-full" variant="danger" onClick={onDelete} disabled={!selectedIds.size || selection.deleting}>
+          {selection.deleting ? <Loader2 size={14} className="animate-spin" /> : <Trash2 size={14} />} Excluir{selectedIds.size ? ` (${selectedIds.size})` : ""}
+        </Button>
+        {changingCategory && mostraCategoria && (
+          <div className="space-y-2 border-t pt-3" style={{ borderColor: "var(--line)", background: "var(--panel)" }}>
+            <div className="space-y-2">
+              <label className="text-xs font-medium" style={{ color: "var(--muted)" }}>
+                Categoria
+                <Select value={categoryChoice} onChange={(e) => setCategoryChoice(e.target.value)} className="mt-1 h-9 w-full">
+                  <option value="" disabled>Escolha uma categoria...</option>
+                  <option value="__none__">Sem categoria</option>
+                  {categories.map((c) => (
+                    <option key={c.id} value={c.id}>{c.name}</option>
+                  ))}
+                  <option value="__new__">+ Criar nova categoria...</option>
+                </Select>
+              </label>
+              {categoryChoice === "__new__" && (
+                <label className="text-xs font-medium" style={{ color: "var(--muted)" }}>
+                  Nome da categoria nova
+                  <input
+                    className="mt-1 h-9 w-full rounded-control border px-2 text-sm"
+                    style={{ borderColor: "var(--line)", background: "var(--bg)", color: "var(--ink)" }}
+                    value={newCategoryName}
+                    onChange={(e) => setNewCategoryName(e.target.value)}
+                  />
+                </label>
+              )}
+              <Button className="w-full" onClick={applyCategoryToSelection} disabled={categoryBusy || categoryChoice === ""}>
+                {categoryBusy ? <Loader2 size={14} className="animate-spin" /> : <Check size={14} />} Aplicar a {selectedIds.size} produto(s)
+              </Button>
+              <button type="button" onClick={() => { setChangingCategory(false); setCategoryError(null); }} className="text-xs hover:underline" style={{ color: "var(--muted)" }}>
+                cancelar
+              </button>
+            </div>
+            {categoryError && <p className="mt-2 text-xs font-semibold" style={{ color: "var(--danger)" }}>{categoryError}</p>}
+          </div>
+        )}
+        {!isCliente && missingGtinCount > 0 && (
+          <Button
+            variant="secondary"
+            className="w-full text-xs"
+            onClick={() => setBulkGtinConfirmOpen(true)}
+            disabled={bulkGtinRunning}
+          >
+            {bulkGtinRunning ? <Loader2 size={14} className="animate-spin" /> : <ScanBarcode size={14} />}
+            Atribuir código ({missingGtinCount})
+          </Button>
+        )}
+      </aside>
     </div>
   );
 }
