@@ -9,6 +9,11 @@ export type PatchNote = {
 export const PATCH_NOTES: PatchNote[] = [
   {
     date: "2026-09-01",
+    title: "Passar as fotos ampliadas mostra a foto certa na hora",
+    description: "Ao ampliar uma foto do produto e passar para a próxima, o contador já mudava para 3/4 mas a tela continuava mostrando a foto anterior por um tempo, e depois pulava. Agora a foto certa aparece imediatamente e vai ficando nítida quando termina de carregar, com um aviso de \"carregando\" enquanto isso. O sistema também já vai preparando a foto de trás e a da frente, então na maioria das vezes a troca é instantânea."
+  },
+  {
+    date: "2026-09-01",
     title: "Passar de um produto para o outro ficou instantâneo",
     description: "Os botões Anterior e Próximo na tela do produto recarregavam a página inteira a cada clique, o que dava cerca de um segundo e meio de espera olhando a tela parada. Agora o sistema já vai preparando o próximo produto enquanto você revisa o atual, e a troca acontece na hora. As setas do teclado continuam funcionando igual."
   },

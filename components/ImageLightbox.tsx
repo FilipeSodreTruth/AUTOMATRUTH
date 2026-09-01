@@ -1,8 +1,9 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { ChevronLeft, ChevronRight, X } from "lucide-react";
+import { ChevronLeft, ChevronRight, Loader2, X } from "lucide-react";
 import { useDialogA11y } from "@/components/useDialogA11y";
+import { imageThumb } from "@/lib/image-thumb";
 
 // Lightbox GLOBAL: clicar numa foto (ou num link que aponte para uma imagem)
 // abre ampliado aqui mesmo (X no canto ou Esc pra fechar), sem trocar de aba.
@@ -30,6 +31,7 @@ function srcOf(img: HTMLImageElement) {
 export function ImageLightbox() {
   const [list, setList] = useState<string[]>([]);
   const [index, setIndex] = useState(0);
+  const [carregada, setCarregada] = useState(false);
   const open = list.length > 0;
   const close = useCallback(() => setList([]), []);
   const boxRef = useDialogA11y(open, close);
@@ -92,6 +94,23 @@ export function ImageLightbox() {
     return () => document.removeEventListener("keydown", onKey);
   }, [open, list.length, go]);
 
+  // A foto ampliada e o ORIGINAL (1,5 MB numa arte gerada), entao passar de foto
+  // tem download no meio. Sem isto o <img> continuava pintando a foto ANTERIOR
+  // enquanto a nova baixava - o contador ja dizia 3/4 e a tela mostrava a 2.
+  const atual = list[index] ?? "";
+  useEffect(() => { setCarregada(false); }, [atual]);
+
+  // Pre-carrega a de tras e a da frente enquanto a pessoa olha a atual: quando
+  // ela passa, o navegador ja tem o arquivo. Mesmo truque do prefetch do
+  // Anterior/Proximo - nao fica mais rapido, fica mais cedo.
+  useEffect(() => {
+    if (!open || list.length < 2) return;
+    for (const passo of [1, -1]) {
+      const vizinha = list[(index + passo + list.length) % list.length];
+      if (vizinha) { const img = new window.Image(); img.src = vizinha; }
+    }
+  }, [open, index, list]);
+
   if (!open) return null;
 
   const many = list.length > 1;
@@ -107,6 +126,36 @@ export function ImageLightbox() {
       onClick={close}
     >
       <div ref={boxRef} className="relative" onClick={(event) => event.stopPropagation()}>
+        {/* Duas camadas: embaixo a MINIATURA (a mesma que a galeria ja baixou, entao
+            aparece na hora e mostra a foto CERTA); em cima o original, revelado so
+            quando termina de carregar. Enquanto isso, o aviso de carregando.
+            ORDEM IMPORTA: este bloco vem ANTES dos botoes no JSX de proposito. A
+            div e posicionada (relative), e elemento posicionado pinta ACIMA do que
+            vem antes dele no DOM - com o bloco depois, a foto cobria as setas e o
+            clique de "proxima foto" morria. Antes nao acontecia porque a <img> era
+            estatica, e estatico sempre fica abaixo de posicionado. */}
+        <div className="relative">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src={imageThumb(atual, 384)} alt="" aria-hidden className="max-h-[88vh] max-w-[92vw] rounded-card object-contain" style={{ background: "var(--panel)" }} />
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img
+            key={atual}
+            src={atual}
+            alt=""
+            onLoad={() => setCarregada(true)}
+            onError={() => setCarregada(true)}
+            className="pointer-events-none absolute inset-0 h-full w-full rounded-card object-contain transition-opacity duration-150"
+            style={{ opacity: carregada ? 1 : 0 }}
+          />
+          {!carregada && (
+            <span
+              className="pointer-events-none absolute bottom-2 right-2 inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-medium"
+              style={arrowStyle}
+            >
+              <Loader2 size={13} className="animate-spin" /> carregando
+            </span>
+          )}
+        </div>
         <button
           type="button"
           onClick={close}
@@ -147,8 +196,6 @@ export function ImageLightbox() {
             </span>
           </>
         )}
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src={list[index]} alt="" className="max-h-[88vh] max-w-[92vw] rounded-card object-contain" style={{ background: "var(--panel)" }} />
       </div>
     </div>
   );
