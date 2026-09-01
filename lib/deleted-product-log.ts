@@ -78,3 +78,48 @@ export async function recordDeletedProducts(
     return 0;
   }
 }
+
+// Apaga produtos EM LOTES, uma transacao por lote (ledger + webhookLog + produto).
+// Uma transacao unica pro conjunto inteiro estourava o limite de 5s do Prisma
+// (P2028: "8741 ms passed since the start of the transaction") — o trabalho
+// cresce com a quantidade: o ledger acima le cada produto com 3 relacoes
+// aninhadas e o delete dispara cascade em AiGeneration/ProductImage/
+// ReviewDecision. Aconteceu de verdade em producao ao apagar 300 produtos.
+//
+// A unidade atomica e o LOTE, nao a chamada: se um lote falhar, os anteriores
+// ficam apagados e quem chama recebe quantos foram. "Tudo ou nada" com 300
+// produtos so trocaria esse erro por outro — seguraria uma conexao do pooler por
+// dezenas de segundos (o incidente P2024 do connection_limit, ver CLAUDE.md).
+const LOTE = 50;
+
+export async function deleteProductsInBatches(
+  prisma: PrismaClient,
+  productReviewIds: string[],
+  projectId: string,
+  deletedByEmail: string | null
+): Promise<{ deleted: number; error: string | null }> {
+  let deleted = 0;
+  for (let i = 0; i < productReviewIds.length; i += LOTE) {
+    const lote = productReviewIds.slice(i, i + LOTE);
+    try {
+      deleted += await prisma.$transaction(
+        async (tx) => {
+          // ANTES de apagar: o cascade leva AiGeneration/ProductImage e depois nao
+          // da mais pra saber se o produto estava finalizado.
+          await recordDeletedProducts(tx, lote, deletedByEmail);
+          // WebhookLog e SetNull no delete do produto - apaga junto pra nao deixar orfao.
+          await tx.webhookLog.deleteMany({ where: { productReviewId: { in: lote } } });
+          // projectId repetido de proposito: nunca apagar produto de outro projeto.
+          const r = await tx.productReview.deleteMany({ where: { id: { in: lote }, projectId } });
+          return r.count;
+        },
+        { timeout: 20_000, maxWait: 10_000 }
+      );
+    } catch (e: unknown) {
+      const error = e instanceof Error ? e.message : String(e);
+      console.error(`[deleted-product-log] lote ${Math.floor(i / LOTE) + 1} falhou apos ${deleted} produto(s): ${error}`);
+      return { deleted, error };
+    }
+  }
+  return { deleted, error: null };
+}
