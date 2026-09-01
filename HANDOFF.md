@@ -1,5 +1,83 @@
 # Handoff - Central de Curadoria e Precificacao Mercado Livre (AutomaTruth)
 
+## Sessao 2026-09-01 (TimeoutError code 23 em producao: crash loop do otimizador)
+
+Log de producao, repetido sem parar, colado pelo dono duas vezes ("continua dando
+esse erro, pense mais sobre o problema"):
+
+```
+⨯ [Error [TimeoutError]: The operation was aborted due to timeout] { code: 23, ... }
+⨯ upstream image response timed out for https://...supabase.co/.../4-ambientada.png
+   ▲ Next.js 15.5.18  - Network: http://10.11.1.248:3000   ✓ Ready in 1448ms
+   ▲ Next.js 15.5.18  - Network: http://10.0.2.209:3000    ✓ Ready in 1325ms
+   ▲ Next.js 15.5.18  - Network: http://10.11.2.0:3000     ✓ Ready in 1282ms
+```
+
+### O ciclo (nao era o Supabase lento)
+
+1. `ProductsWorklist` NAO pagina: 300 produtos x (1 miniatura de 96px + 4 de
+   48px) = ate **1.500 chamadas a `/_next/image` no mesmo instante**. As tags sao
+   `<img>` cru (`lib/image-thumb.ts` monta a URL do otimizador na mao), entao
+   **nao havia `loading="lazy"`** - nada era adiado.
+2. Cada chamada faz o CONTAINER baixar o original do Supabase (medido: 2.762.506
+   bytes) e redimensionar com sharp.
+3. `TimeoutError code: 23` e o proprio otimizador do Next: ele usa
+   `AbortSignal.timeout` (7s) no fetch do upstream - por isso e um `DOMException`
+   com a lista de constantes de DOM, e nao erro de rede. Confirmado que nao vem
+   do nosso codigo: o unico `AbortSignal.timeout` do repo esta em
+   `lib/bling-client.ts`.
+4. **O HEALTHCHECK matava o container.** `/api/health` nao toca banco nem sessao
+   (ver `app/api/health/route.ts`), entao ela so demora quando o EVENT LOOP esta
+   ocupado. Com `--timeout=10s --retries=3`, 90s de resize enfileirado = 3
+   strikes = reinicio. Bate com os IPs diferentes a cada `Ready in`.
+5. **O reinicio reabria o ciclo**: `minimumCacheTTL: 31536000` guarda a miniatura
+   em `.next/cache/images`, DENTRO do container, e o `Dockerfile` nao monta
+   volume. Reiniciou -> cache vazio -> proxima abertura e fria -> passo 1.
+
+Doenca destruindo o remedio. Por isso nao passava sozinho.
+
+### De onde veio
+
+PR #42 (`6d5e544`, hoje 11:49). Ele trocou `<img src={framePhoto}>` por
+`<img src={imageThumb(framePhoto, 96)}>` e resolveu um problema real: a lista
+baixava ~2,1 GB por abertura, caiu pra 1,12 MB. Mas MUDOU DE LUGAR quem faz o
+trabalho - do navegador de um operador para o nosso container, 1.500x de uma vez.
+Faltou o lazy e faltou ver que o cache do otimizador morre a cada reinicio.
+
+### Correcao
+
+1. **Causa**: `loading="lazy"` + `decoding="async"` nas duas miniaturas da lista.
+   HTML nativo. 1.500 chamadas simultaneas -> as ~40 que cabem na tela.
+2. **Ciclo**: `HEALTHCHECK` de `timeout=10s/retries=3` para `timeout=30s/retries=5`
+   (e `start-period` 30s -> 60s). Nao afrouxa a deteccao de container morto:
+   processo caido RECUSA a conexao na hora e nao consome o timeout. So para de
+   confundir "ocupado" com "morto". `tests/docker-healthcheck.test.ts` trava
+   esses limites com o motivo escrito.
+
+### Descartado
+
+- **Endpoint de transformacao do Supabase** (`/render/image/public/`): testado
+  contra o Storage do projeto e FUNCIONA (2.762.506 -> 18.063 bytes, 0,66s, 200).
+  Tiraria 100% do trabalho do container e dispensaria o volume. **Vetado pelo
+  dono**: o Supabase cobra por imagem de origem unica/mes. Nao voltar a propor.
+- **Paginar a lista em 50**: ajuda pouco pelo custo. Ainda seriam 250 chamadas
+  com o mesmo trabalho no lugar errado, e a paginacao que resolveria de verdade
+  (servidor) obriga a mover TODOS os filtros - hoje client-side, em cima do array
+  inteiro - pro banco, e quebra o "Selecionar todos (300)" do PR #46.
+- **Reverter o PR #42**: para o erro, mas traz de volta os 2,1 GB por abertura.
+
+### Em aberto (nao e codigo)
+
+**Volume em `/app/.next/cache/images` no EasyPanel.** Grátis (disco do servidor
+que ja pagam), mas exige clique no painel - fora do alcance daqui. Sem ele, a
+otimizacao e refeita a cada deploy e o `minimumCacheTTL` de 1 ano promete um
+cache que nao sobrevive ao proximo rollout. Com o lazy isso deixou de ser
+critico (sao ~40 imagens por vez, conforme rola).
+
+Se voltar a acontecer, o caminho GRATIS e definitivo e gerar a miniatura de 96px
+no upload e guardar no Storage - servidor nunca mais processa imagem, sem custo
+de transformacao. Custa varios caminhos de upload + backfill das existentes.
+
 ## Sessao 2026-09-01 (foto de anuncio em 1200x1200 e o fundo cinza da foto 1)
 
 Dois pedidos do dono, no mesmo assunto (foto de produto).
