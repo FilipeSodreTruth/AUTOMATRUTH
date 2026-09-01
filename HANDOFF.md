@@ -1,5 +1,53 @@
 # Handoff - Central de Curadoria e Precificacao Mercado Livre (AutomaTruth)
 
+## Sessao 2026-09-01 (filtros e acoes viraram colunas laterais)
+
+Pedido do dono, comparando com o Bling: "essa aba tem que sair de cima dos
+produtos, ela deve ficar na lateral, entao ele fica fixo, pq se eu selecionar os
+produtos la de baixo, eu nao preciso subir tudo pra excluir". Depois: "filtros na
+esquerda, por tipo de produto, categoria, etc, enquanto na direita fica os botoes
+de excluir, exportar".
+
+`ProductsWorklist` era um card unico com uma barra horizontal em cima (filtros +
+acoes em massa). Virou tres colunas (`flex-col-reverse` no mobile,
+`lg:flex-row`): filtros a esquerda (`lg:w-52`), tabela no meio (`flex-1
+lg:order-2`), acoes a direita (`lg:w-56`). As duas laterais sao `lg:sticky
+lg:top-14`, entao seguem na tela enquanto a lista rola - que era o pedido real.
+
+Os botoes de acao agora ficam SEMPRE visiveis, so `disabled` quando nada esta
+selecionado, em vez de aparecer/sumir - coluna que muda de altura a cada clique
+fica pior do que botao apagado.
+
+Filtro novo **Tipo** (`relationBucket` + um `if` no `visible`): Todos / Produto
+simples / Com variacoes (pai + variacoes) / Produto principal / Variacao. Legado
+sem `relationType` ou com lixo da importacao antiga cai em "simples", igual ao
+resto do codigo, que so trata "parent"/"variation" como especiais. Ressalva: o
+filtro "Variacao" so alcanca o que `getProductQueue` carrega - variacoes de pai
+que clona dados do pai nunca chegam ao navegador (`lib/product-queue.ts:164-171`).
+
+**Menu lateral recolhivel** (`AppShell`): classe `nav-collapsed` no `<html>` +
+`localStorage` (`tc_nav`), restaurada pelo mesmo script anti-flash do tema em
+`app/layout.tsx`. CSS puro de proposito - com estado de React o menu piscaria
+aberto a cada navegacao. O botao mora numa barra fixa no topo do conteudo
+(`sticky top-0`, desktop): a primeira versao era um botao flutuante que caia em
+cima do titulo da pagina.
+
+**Selecionar todos** ganhou botao na coluna de acoes (fixa), porque com 300
+produtos o checkbox do cabecalho da tabela so era alcancavel rolando tudo pra
+cima. Respeita o filtro ativo e fica sincronizado com o checkbox do cabecalho
+(`todosVisiveisSelecionados`, derivado unico).
+
+`app/products/(lista)/loading.tsx` acompanhou o layout novo - esqueleto que nao
+bate com a tela final da um salto pior do que nao ter esqueleto.
+
+Verificacao: `npx vitest run` 228 arquivos / 2.472 testes passando, `npx tsc
+--noEmit` limpo.
+
+**Ficou de fora**: cabecalho da tabela grudado no topo - o `overflow-auto` do
+container mata o `position: sticky`, e o botao "Selecionar todos" na coluna fixa
+resolve o caso que motivou o pedido. E o modo "so icones" do menu recolhido (aqui
+ele some inteiro).
+
 ## Sessao 2026-09-01 (a foto ampliada encolheu)
 
 Regressao da sessao anterior, apontada pelo dono: "ficou muito pequeno o tamanho
