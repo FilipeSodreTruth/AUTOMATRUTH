@@ -77,11 +77,11 @@ const CASOS: Record<string, Record<string, unknown>> = {
 };
 
 const HASHES: Array<[string, string, string]> = [
-  ["1-fundo-branco", "sem-brief-codex", "ed516c777ea65d2e"],
-  ["1-fundo-branco", "sem-brief-openai", "6947667bb7c9941b"],
-  ["1-fundo-branco", "com-brief-codex", "eb63cadc177cca69"],
-  ["1-fundo-branco", "com-brief-openai", "05f7bf773073bc41"],
-  ["1-fundo-branco", "scene-only", "05f7bf773073bc41"],
+  ["1-fundo-branco", "sem-brief-codex", "1b7363430dbe735d"],
+  ["1-fundo-branco", "sem-brief-openai", "eca72129dae5846c"],
+  ["1-fundo-branco", "com-brief-codex", "20a37112773b4d9a"],
+  ["1-fundo-branco", "com-brief-openai", "87500be901acc06d"],
+  ["1-fundo-branco", "scene-only", "87500be901acc06d"],
   ["2-especificacoes", "sem-brief-codex", "e3e7d1d874f294c4"],
   ["2-especificacoes", "sem-brief-openai", "01e39f6b5fb4f213"],
   ["2-especificacoes", "com-brief-codex", "f828db7a32c93c49"],
@@ -107,8 +107,11 @@ const prompt = (conjunto: string, key: string, extra: Record<string, unknown> = 
 
 // Os hashes das artes 2 e 3 mudaram em 2026-09-01: REGRA_DADO_FICHA (peso/medida
 // de embalagem, NCM e codigo de barras nunca viram texto na imagem) saiu do
-// conjunto roupa e passou a valer no padrao tambem. Artes 1 e 4 nao tem texto,
-// entao seguem com o hash original. Mudou de novo sem intencao? E regressao.
+// conjunto roupa e passou a valer no padrao tambem. Os da arte 1 mudaram na mesma
+// data por outro motivo: o objetivo dela dizia "fundo branco puro OU CINZA MUITO
+// CLARO" e o modelo escolhia o cinza (achado do dono) - agora e branco puro, sem
+// alternativa. So a arte 4 segue com o hash original.
+// Mudou de novo sem intencao? E regressao.
 describe("conjunto padrao nao muda (byte a byte)", () => {
   it.each(HASHES)("%s / %s", (key, caso, hash) => {
     const out = buildPrompt(arte("padrao", key), CASOS[caso]);

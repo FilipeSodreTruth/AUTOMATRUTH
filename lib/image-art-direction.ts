@@ -104,7 +104,7 @@ const SCHEMA_HINT = `{
   "persona": "quem compra (1 frase)",
   "objecoes": ["principais duvidas/objecoes a remover"],
   "beneficios": ["5 a 7 beneficios REAIS do produto, traduzidos em ganho pro cliente"],
-  "img1_fundo": "nuance da foto principal fundo branco (angulo, o que destacar dos itens reais)",
+  "img1_fundo": "nuance da foto principal fundo branco: ANGULO e o que destacar dos itens reais. NAO descreva a cor do fundo - ele e sempre branco puro, nunca cinza",
   "fotos": [{ "n": 1, "angulo": "frontal | lateral | verso | topo | base | detalhe | indefinido", "tipo": "produto | card | embalagem" }],
   "referencia_por_imagem": { "1": 1, "2": 1, "3": 1, "4": 1 },
   "imagens_sem_angulo_real": [],

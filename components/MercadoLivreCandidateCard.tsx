@@ -85,11 +85,13 @@ export function MercadoLivreCandidateCard({ productId, candidate, linked = false
       const blob = await downloaded.blob();
       const form = new FormData();
       form.append("files", new File([blob], `ml-${candidate.id}-${index}.jpg`, { type: blob.type || "image/jpeg" }));
+      // Marca a origem: a rota poe foto de anuncio em quadro branco 1200x1200.
+      form.append("origem", "anuncio");
       const saved = await fetch(`/api/products/${productId}/extra-images`, { method: "POST", body: form });
       const result = await saved.json().catch(() => ({}));
       if (!saved.ok || !result.ok) throw new Error(result.error || "Falha ao adicionar a foto ao cadastro.");
       setAddedPhotos((prev) => [...prev, index]);
-      setMessage("Foto adicionada ao cadastro (aparece em \"Minhas fotos extras\", na aba de imagens).");
+      setMessage("Foto adicionada ao cadastro em 1200x1200 com fundo branco (aparece em \"Minhas fotos extras\", na aba de imagens).");
       router.refresh();
     } catch (error) {
       setMessage(error instanceof Error ? error.message : "Falha ao adicionar a foto ao cadastro.");

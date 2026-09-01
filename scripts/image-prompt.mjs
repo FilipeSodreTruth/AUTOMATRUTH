@@ -330,7 +330,11 @@ export const IMAGE_SET = [
     key: "1-fundo-branco",
     label: "Foto principal (fundo branco)",
     objective: [
-      "Foto principal limpa de e-commerce. Fundo branco puro ou cinza muito claro, sem nenhum elemento adicional.",
+      // "ou cinza muito claro" estava aqui e era exatamente a brecha: o modelo
+      // escolhia o cinza e a foto 1 saia com fundo cinza (achado do dono,
+      // 2026-09-01). O slot se chama "fundo-branco" - a instrucao tem que dizer
+      // a mesma coisa que o nome, sem alternativa.
+      "Foto principal limpa de e-commerce. Fundo BRANCO PURO (#FFFFFF), liso e uniforme, ocupando todo o quadro - PROIBIDO cinza, off-white, bege, degrade, vinheta, textura, piso, parede ou mesa. Sem nenhum elemento adicional.",
       "Produto centralizado ocupando 60% a 80% do quadro. Angulo frontal ou 3/4 frontal (preferido), nunca de baixo (worm view) nem top-down extremo.",
       "Iluminacao softbox frontal/lateral suave, sombra natural e discreta sob o produto, sem reflexo excessivo nem sombra dura. Foco nitido em TODO o produto (sem desfoque).",
       "SEM texto, sem selo, sem grafismo. Mostrar apenas os itens reais do kit.",
@@ -395,7 +399,7 @@ const IMAGE_SET_ROUPA = IMAGE_SET.map((img) => {
       ...img,
       label: "Foto principal com modelo (roupa)",
       objective: [
-        "Foto principal de e-commerce de moda. Fundo branco puro ou cinza muito claro, sem nenhum elemento adicional.",
+        "Foto principal de e-commerce de moda. Fundo BRANCO PURO (#FFFFFF), liso e uniforme, ocupando todo o quadro - PROIBIDO cinza, off-white, bege, degrade, vinheta, textura, piso, parede ou mesa. Sem nenhum elemento adicional.",
         "A peca aparece VESTIDA por um modelo (adulto ou crianca, conforme o produto), em pe, de frente, centralizado, postura natural e relaxada, olhando pra camera.",
         "O modelo entra INTEIRO no quadro, de corpo todo, ocupando 70% a 85% da altura: cabeca, rosto, maos e pes dentro do enquadramento, com folga nas bordas.",
         "PROIBIDO cortar a cabeca, o rosto, o queixo, as maos ou os pes; PROIBIDO rosto borrado, apagado ou de costas.",

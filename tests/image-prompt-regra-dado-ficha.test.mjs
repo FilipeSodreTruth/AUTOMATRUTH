@@ -76,3 +76,16 @@ describe("stripDadoDeFicha", () => {
     expect(() => stripDadoDeFicha({})).not.toThrow();
   });
 });
+
+// Achado do dono (2026-09-01): a foto 1 as vezes saia com fundo cinza. O
+// objetivo do slot autorizava - dizia "fundo branco puro OU CINZA MUITO CLARO".
+describe("foto 1: fundo branco sem alternativa", () => {
+  for (const setId of ["padrao", "roupa"]) {
+    it(`conjunto ${setId}: nao oferece cinza como opcao de fundo`, () => {
+      const objetivo = imageSetFor(setId).find((img) => img.key === "1-fundo-branco").objective;
+      expect(objetivo).toContain("BRANCO PURO");
+      expect(objetivo).toMatch(/PROIBIDO cinza/);
+      expect(objetivo).not.toMatch(/branco puro ou cinza/i);
+    });
+  }
+});
