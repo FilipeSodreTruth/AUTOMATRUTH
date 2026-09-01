@@ -82,15 +82,15 @@ const HASHES: Array<[string, string, string]> = [
   ["1-fundo-branco", "com-brief-codex", "eb63cadc177cca69"],
   ["1-fundo-branco", "com-brief-openai", "05f7bf773073bc41"],
   ["1-fundo-branco", "scene-only", "05f7bf773073bc41"],
-  ["2-especificacoes", "sem-brief-codex", "8897e6a5903c0def"],
-  ["2-especificacoes", "sem-brief-openai", "3534a286861e63b6"],
-  ["2-especificacoes", "com-brief-codex", "1ad93953bfc9dee1"],
-  ["2-especificacoes", "com-brief-openai", "cc5c773c9b26178f"],
+  ["2-especificacoes", "sem-brief-codex", "e3e7d1d874f294c4"],
+  ["2-especificacoes", "sem-brief-openai", "01e39f6b5fb4f213"],
+  ["2-especificacoes", "com-brief-codex", "f828db7a32c93c49"],
+  ["2-especificacoes", "com-brief-openai", "57f0a7e1337231d4"],
   ["2-especificacoes", "scene-only", "a6d8cefd04bdb3ec"],
-  ["3-avaliacoes", "sem-brief-codex", "9de7e78ac47cf8af"],
-  ["3-avaliacoes", "sem-brief-openai", "46ff681f2a8ed159"],
-  ["3-avaliacoes", "com-brief-codex", "f36369e64079e0b4"],
-  ["3-avaliacoes", "com-brief-openai", "971ad7e5b181cc17"],
+  ["3-avaliacoes", "sem-brief-codex", "11334df814645c41"],
+  ["3-avaliacoes", "sem-brief-openai", "76e3dece7cfb8958"],
+  ["3-avaliacoes", "com-brief-codex", "3a1b4137d07ef1f7"],
+  ["3-avaliacoes", "com-brief-openai", "c65afb450236a9e4"],
   ["3-avaliacoes", "scene-only", "0f3463032a8c91ea"],
   ["4-ambientada", "sem-brief-codex", "e7985f170a217eca"],
   ["4-ambientada", "sem-brief-openai", "8026c70e84a13894"],
@@ -105,6 +105,10 @@ const arte = (conjunto: string, key: string) =>
 const prompt = (conjunto: string, key: string, extra: Record<string, unknown> = {}) =>
   buildPrompt(arte(conjunto, key), { title: "T", desc: "D", ...extra, ...(conjunto === "padrao" ? {} : { imageSet: conjunto }) });
 
+// Os hashes das artes 2 e 3 mudaram em 2026-09-01: REGRA_DADO_FICHA (peso/medida
+// de embalagem, NCM e codigo de barras nunca viram texto na imagem) saiu do
+// conjunto roupa e passou a valer no padrao tambem. Artes 1 e 4 nao tem texto,
+// entao seguem com o hash original. Mudou de novo sem intencao? E regressao.
 describe("conjunto padrao nao muda (byte a byte)", () => {
   it.each(HASHES)("%s / %s", (key, caso, hash) => {
     const out = buildPrompt(arte("padrao", key), CASOS[caso]);
