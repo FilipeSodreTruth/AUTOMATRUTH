@@ -1,5 +1,28 @@
 # Handoff - Central de Curadoria e Precificacao Mercado Livre (AutomaTruth)
 
+## Sessao 2026-09-01 (a foto ampliada encolheu)
+
+Regressao da sessao anterior, apontada pelo dono: "ficou muito pequeno o tamanho
+do card da foto, precisa ser como era antes".
+
+Ao empilhar as duas camadas, quem passou a definir o TAMANHO do lightbox foi a
+camada de baixo (a de cima e absoluta). Ela era `imageThumb(url, 384)`, ou seja
+384px de largura REAL - e `max-h`/`max-w` so LIMITAM, nao esticam. Resultado: a
+foto ampliada renderizava a 384px em vez de ocupar os 88vh.
+
+Corrigido com `imageThumb(url, 1200)`: bate com a dimensao da arte gerada
+(1200x1200), entao o lightbox volta a 880x880 numa janela de 1000px de altura -
+exatamente o limite de 88vh, como era antes. Foto menor que 1200 continua no
+tamanho dela, porque o `/_next/image` nao aumenta alem da fonte.
+
+Custo: o placeholder passou de 32 KB para 224 KB. Continua 5,5x menor que o
+original (1.219 KB) e, com a pre-carga das vizinhas, passar foto ficou em
+29-50 ms.
+
+**Licao**: ao empilhar imagens, conferir QUAL delas dita o tamanho da caixa. A
+camada de baixo precisa ter a mesma dimensao natural da de cima, senao a de cima
+(absoluta, `inset-0`) herda uma caixa errada.
+
 ## Sessao 2026-09-01 (passar foto no lightbox mostrava a foto errada)
 
 Reclamacao do dono: "coloco pro lado, mostra 3/4 mas ainda ta mostrando a 2 foto

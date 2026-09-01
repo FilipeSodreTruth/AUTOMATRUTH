@@ -126,9 +126,15 @@ export function ImageLightbox() {
       onClick={close}
     >
       <div ref={boxRef} className="relative" onClick={(event) => event.stopPropagation()}>
-        {/* Duas camadas: embaixo a MINIATURA (a mesma que a galeria ja baixou, entao
-            aparece na hora e mostra a foto CERTA); em cima o original, revelado so
-            quando termina de carregar. Enquanto isso, o aviso de carregando.
+        {/* Duas camadas: embaixo uma versao LEVE (aparece antes e ja mostra a foto
+            CERTA); em cima o original, revelado so quando termina de carregar.
+            Enquanto isso, o aviso de carregando.
+
+            A de baixo e quem define o TAMANHO do lightbox (a de cima e absoluta),
+            entao ela precisa ter a mesma dimensao do original - `max-h`/`max-w` so
+            limitam, nao esticam. Com w=384 a foto ampliada encolhia para 384px.
+            w=1200 bate com a arte gerada (1200x1200) e o /_next/image nao aumenta
+            alem do tamanho da fonte, entao foto menor continua no tamanho dela.
             ORDEM IMPORTA: este bloco vem ANTES dos botoes no JSX de proposito. A
             div e posicionada (relative), e elemento posicionado pinta ACIMA do que
             vem antes dele no DOM - com o bloco depois, a foto cobria as setas e o
@@ -136,7 +142,7 @@ export function ImageLightbox() {
             estatica, e estatico sempre fica abaixo de posicionado. */}
         <div className="relative">
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src={imageThumb(atual, 384)} alt="" aria-hidden className="max-h-[88vh] max-w-[92vw] rounded-card object-contain" style={{ background: "var(--panel)" }} />
+          <img src={imageThumb(atual, 1200)} alt="" aria-hidden className="max-h-[88vh] max-w-[92vw] rounded-card object-contain" style={{ background: "var(--panel)" }} />
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img
             key={atual}
