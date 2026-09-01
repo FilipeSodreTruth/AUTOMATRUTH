@@ -1,5 +1,93 @@
 # Handoff - Central de Curadoria e Precificacao Mercado Livre (AutomaTruth)
 
+## Sessao 2026-09-01 (WebhookLog sem indice: o app inteiro estava lento)
+
+Reclamacao: "o automatruth esta tao lento". Nao era uma tela nem uma query -
+era a maior tabela do banco sem NENHUM indice alem da PK.
+
+`WebhookLog`: 290.696 linhas, 779 MB (58% do banco de 1.342 MB), e nem
+`productReviewId` era indexado. Toda leitura de log virava varredura sequencial
+da tabela inteira. `pg_stat_user_tables` mostrava **75.334 seq scans contra 1
+index scan**, 8,8 bilhoes de linhas lidas a toa.
+
+Medido em producao, antes:
+
+| | |
+|---|---|
+| lookup de log por produto, no servidor | 40 ms (Seq Scan, ~16k blocos) |
+| `/products/[id]` com `include: webhookLogs` | 3856 ms |
+| a MESMA query sem o include | 562 ms |
+
+Depois dos indices:
+
+| | |
+|---|---|
+| lookup de log por produto | **3,6 ms** (Index Scan Backward) |
+| `/products/[id]` com o include | **586 ms** |
+| baseline sem o include | 513 ms |
+
+O custo do log praticamente sumiu: a tela com log agora empata com a tela sem
+log. `ReviewDecision` tinha o mesmo buraco em escala menor (124.175 seq scans).
+
+Indices criados (migration `20260901120000_indices_webhooklog_reviewdecision`):
+`WebhookLog(productReviewId, createdAt)`, `WebhookLog(type, createdAt)`,
+`WebhookLog(projectId, createdAt)` e `ReviewDecision(productReviewId)`.
+
+Aplicados em producao com `CREATE INDEX CONCURRENTLY` via `DIRECT_URL` (psql,
+sessao) - o pooler em modo transacao recusa CONCURRENTLY, e o Prisma roda
+migration dentro de transacao. Os 4 saem em ~1,5s cada e nao travam escrita.
+A migration foi registrada com `prisma migrate resolve --applied`; o SQL
+versionado usa `CREATE INDEX IF NOT EXISTS` para os outros ambientes.
+
+**Apagar projeto antigo NAO ajuda no tamanho** (foi perguntado). `WebhookLog`
+tem `onDelete: SetNull` para `ProductReview`: apagar projeto deixa os logs para
+tras como orfaos, nao os remove. Ja ha 245.770 linhas orfas (88 MB), das quais
+232.407 sao `ml_api`/`bling_api`, que nascem sem produto (`lib/meli-client.ts`
+loga toda chamada a API do ML - 193.388 linhas). O maior projeto vivo pesa 40 MB
+de log. Com os indices, o tamanho da tabela parou de importar para a velocidade;
+podar `ml_api` antigo continua sendo uma opcao, mas nao e necessario.
+
+## Sessao 2026-09-01 (Mecanica Forte: limpeza + 93 produtos por raspagem)
+
+Excluidos 59 produtos do projeto Mecanica Forte que nao tinham foto gerada nem
+foto de referencia para gerar (todos `ignored_ml`/`manual_source` abandonados,
+nenhum exportado ao ERP). Mantidos os 15 que ja tinham referencia pronta ou
+estavam na fila. Mesmo caminho da rota `/curation/products/delete`
+(`recordDeletedProducts` -> apaga `WebhookLog` -> delete escopado por projeto,
+em transacao). Backup em CSV antes.
+
+Depois, importados 93 produtos novos de `mecanica-forte-93-produtos-modelo.xlsx`
+(`scripts/import-mecanica-forte-93.ts`), com fotos e descricao capturadas dos
+`LinkAnuncio` via Playwright. Estado final: 93 criados, 56 com foto de
+referencia (122 fotos no Storage, `aiReferenceSource="own"`), 93 com descricao,
+e **nada confirmado** - `imageGenApproved`, `AiGeneration` e `ProductImage` todos
+em zero, como pedido.
+
+Duas armadilhas da raspagem, que valem para a proxima:
+- **Fallback largo mente.** Pegar "qualquer img grande da pagina" ou as imagens
+  que a pagina baixou trouxe banner de categoria da loja, criativo de anuncio
+  Criteo e o robo de erro do Magalu como se fossem foto do produto - e nem
+  tamanho nem hash pegam isso sozinhos. So sobrou fonte confiavel: JSON-LD
+  `Product.image`, `og:image` e galeria explicita, validadas por dimensao
+  (>=250px) e hash repetido em 3+ SKUs = template do site.
+- **Descricao da pagina as vezes e institucional** ("A Br Distribuidora trabalha
+  em parceria..."). So entra se citar a marca ou 2+ palavras do nome do produto;
+  senao usa a coluna `Principais informacoes do produto` da planilha, que e
+  curada. Ficou 48 da pagina / 45 da planilha.
+
+37 produtos entraram sem foto: 27 links estao mortos (404, "produto nao
+encontrado", dominio inexistente, loja em manutencao) e 10 nao tem imagem
+aproveitavel (mahle e canaldapeca so servem miniatura 150x150; compremann
+redireciona para o site institucional da marca). Karhub e Mercado Livre bloqueiam
+headless (Cloudflare/403) - resolvidos com Chrome com janela e perfil
+persistente. Lista em `mecanica-forte-93-sem-foto.csv`.
+
+**Bug encontrado, ainda NAO corrigido**: `fetchImageBytes` (`lib/image-rehost.ts`)
+so aceita resposta com `content-type: image/*`. `images.cws.digital` e
+`cdn.timken.com` mandam `application/octet-stream` em JPEG legitimo, e 4 produtos
+perderam a foto silenciosamente (recuperados a mao farejando magic bytes). Afeta
+todo upload por URL do app, nao so esse import.
+
 ## Sessao 2026-08-31 (escada: trocar a modelo antes de tirar)
 
 O SKU 238 (Baby Doll feminino) esgotou a escada inteira - sem estampa, sem

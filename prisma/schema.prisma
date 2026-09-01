@@ -581,6 +581,10 @@ model ReviewDecision {
   productReview    ProductReview           @relation(fields: [productReviewId], references: [id], onDelete: Cascade)
   candidate        MercadoLivreCandidate?  @relation(fields: [candidateId], references: [id], onDelete: SetNull)
   aiGenerations    AiGeneration[]
+
+  // Mesmo problema do WebhookLog, em escala menor: 124k varreduras sequenciais
+  // por falta de indice na chave que TODA consulta usa.
+  @@index([productReviewId])
 }
 
 model AiGeneration {
@@ -637,6 +641,14 @@ model WebhookLog {
   projectId       String?
   createdAt       DateTime       @default(now())
   productReview   ProductReview? @relation(fields: [productReviewId], references: [id], onDelete: SetNull)
+
+  // A tabela e a maior do banco (290k linhas / 779 MB) e ate 2026-09-01 nao tinha
+  // indice nenhum alem da PK: toda leitura de log virava varredura sequencial da
+  // tabela inteira. Custava ~40ms NO SERVIDOR por consulta e deixava a tela do
+  // produto em 3,8s (vs 0,5s sem o include dos logs). Ver HANDOFF 2026-09-01.
+  @@index([productReviewId, createdAt])
+  @@index([type, createdAt])
+  @@index([projectId, createdAt])
 }
 
 model RankingResult {
