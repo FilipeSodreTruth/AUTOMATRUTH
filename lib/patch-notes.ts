@@ -8,6 +8,11 @@ export type PatchNote = {
 // CLAUDE.md na raiz do repo pra convencao de quando adicionar uma entrada).
 export const PATCH_NOTES: PatchNote[] = [
   {
+    date: "2026-09-02",
+    title: "O botão de abrir o menu saiu de cima do título",
+    description: "Com o menu recolhido, o botão de reabrir ficava flutuando no canto, espremido em cima do rótulo da tela. Agora ele fica ancorado no cabeçalho, do lado do título de cada tela. A faixa vazia que sobrava à esquerda também sumiu: com o menu fechado o conteúdo usa a tela inteira."
+  },
+  {
     date: "2026-09-01",
     title: "A tela do produto não faz mais você subir para clicar em Próximo",
     description: "Em telas grandes, a página inteira deixou de rolar: agora rolam as duas colunas, cada uma por dentro. O título, os botões Anterior/Próximo e as etapas (Anúncio, Descrição, Imagens) ficam sempre à vista, mesmo com a revisão rolada até o fim. As etapas subiram para essa barra, e a tela ganhou espaço com o cabeçalho mais compacto e a faixa vazia do topo removida."

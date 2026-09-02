@@ -204,7 +204,7 @@ export function ProjectsBoard({
       <Panel variant="flat" className="p-5">
         <div className="mb-3 flex items-center gap-2">
           <FolderPlus size={18} style={{ color: "var(--muted)" }} />
-          <Kicker>NOVO PROJETO</Kicker>
+          <Kicker semMenu>NOVO PROJETO</Kicker>
         </div>
         <div className="mb-3 flex gap-2">
           <Button variant={newErp === "bling" ? "primary" : "ghost"} className="px-3" onClick={() => setNewErp("bling")}>Bling</Button>

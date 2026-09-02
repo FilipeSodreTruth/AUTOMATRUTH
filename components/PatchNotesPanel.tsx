@@ -15,7 +15,7 @@ export function PatchNotesPanel({ notes }: { notes: PatchNote[] }) {
   return (
     <Panel variant="flat" className="mb-6 p-5">
       <div className="flex items-center justify-between">
-        <Kicker>NOVIDADES</Kicker>
+        <Kicker semMenu>NOVIDADES</Kicker>
         <Link href="/novidades" className="text-xs font-medium hover:underline" style={{ color: "var(--info)" }}>
           Ver todas
         </Link>

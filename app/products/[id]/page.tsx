@@ -315,7 +315,7 @@ export default async function ProductReviewPage({ params }: { params: Promise<{ 
   ) : null;
 
   return (
-    <AppShell role={user.role} botaoDeMenuNaPagina>
+    <AppShell role={user.role}>
       {/* No xl a PAGINA nao rola: ela ocupa a altura da tela e quem rola sao as
           duas colunas, cada uma por dentro (a da esquerda ja era assim). Assim o
           titulo e a barra de Anterior/Proximo ficam sempre visiveis sem precisar
