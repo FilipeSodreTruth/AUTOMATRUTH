@@ -22,6 +22,50 @@ Apagando a regra inteira o conteudo ficou com um buraco de 224px a esquerda com 
 menu fechado. A regra continua existindo, agora com `padding-left: 0`.
 
 Suite completa: 233 arquivos, 2521 testes, verde; `tsc --noEmit` limpo.
+## Sessao 2026-09-02 (descartar foto sem regerar + marca d'agua no prompt)
+
+### 1. Marca d'agua proibida nas imagens geradas (PR #53)
+
+Pedido do dono: "nao pode possuir marca dagua nas imagens". O bloco `FIDELITY`
+manda reproduzir rotulo/logo "exatamente como aparece na foto de referencia" - se
+a foto do fornecedor tem marca d'agua (@ do vendedor, URL, selo de banco de
+imagem), isso virava ordem de COPIAR. Uma linha nova em `COMMON_RULES_BASE`
+(`scripts/image-prompt.mjs`) abre a excecao: marca d'agua nao e parte do produto,
+gera sem ela e sem substituir por outra. Vale para as 4 imagens, robo local e
+worker pago (as duas rotas passam por `commonRules()`).
+Teste: `tests/image-prompt-marca-dagua.test.mjs` (a regra sobrevive aos filtros de
+`commonRules()`: `sceneOnly`, `grade`, `comModelo`).
+
+### 2. Botao de lixeira: descartar uma foto (status `discarded`)
+
+Pedido do dono: "sempre que eu recuso ele gera outra, mas as vezes eu nao quero
+usar aquela foto". Novo status `discarded` em `ProductImage.status` - sem
+migration, o campo ja e `String`.
+
+**Nao regera de graca**: as duas filas (`/api/images/pending` e
+`pendingWorkerSlots`) so refazem `rejected`/`queued`/`generating` abandonado -
+qualquer outro status ja bloqueia. Nada a mudar la; o teste tranca isso.
+
+**O que precisou mudar** foi tudo que exigia as 4 fotos, senao o produto ficava
+travado pra sempre (a descartada nunca vira aprovada e ninguem gera outra):
+- `lib/erp-export-shared.ts` (`missingRequiredImages`): slot descartado sai dos
+  obrigatorios - decisao do dono, exporta com 3 fotos.
+- `lib/product-status-humano.ts`: `imageCounts` devolve `necessarios` (4 menos as
+  descartadas, minimo 1); `statusHumano` e `imageCategory` usam isso no lugar da
+  constante. Descartar as 4 NAO vira "pronto".
+- `lib/product-report.ts` (`finalizeProduct`): mesma conta - sem isso o produto
+  entregue com 3 fotos nunca aparecia como finalizado no relatorio E o credito do
+  cliente nunca era debitado (`maybeConsumeCredit` passa por aqui).
+- `lib/product-queue.ts`: contador "fotos para revisar" da lista.
+- `components/ProductImagesPanel.tsx`: botao de lixeira nos 4 slots, selo
+  "Descartada - fora do anuncio", chip `X/necessarias`, e "Aprovar todas" nao
+  ressuscita descartada. Reversivel: Aprovar devolve a foto pro anuncio.
+
+So os 4 slots principais ganharam o botao - 5/6 e tabela de medidas ja sao
+opcionais e nunca seguram exportacao, entao deixar pendente basta.
+
+Teste: `tests/foto-descartada.test.ts` (4 casos). Suite completa: 233 arquivos,
+2521 testes, verde; `tsc --noEmit` limpo.
 
 
 ## Sessao 2026-09-01 (tela do produto: colunas rolam por dentro, abas na barra)

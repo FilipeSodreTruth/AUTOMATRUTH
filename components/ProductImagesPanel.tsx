@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import JSZip from "jszip";
-import { Check, CheckCheck, Download, ImageIcon, ImageUp, Loader2, Plus, RefreshCw, X } from "lucide-react";
+import { Check, CheckCheck, Download, ImageIcon, ImageUp, Loader2, Plus, RefreshCw, Trash2, X } from "lucide-react";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { Chip, Panel } from "@/components/hud";
 import { Button, Input } from "@/components/ui";
@@ -53,6 +53,7 @@ const STATUS_BADGE: Record<string, { text: string; tone: Tone }> = {
   pending_review: { text: "Aguardando revisão", tone: "warn" },
   approved: { text: "Aprovada", tone: "ok" },
   rejected: { text: "Rejeitada - será refeita", tone: "danger" },
+  discarded: { text: "Descartada - fora do anúncio", tone: "muted" },
   error: { text: "Erro - suba outra referência", tone: "danger" }
 };
 
@@ -123,6 +124,11 @@ export function ProductImagesPanel({
   const extras = visible.filter((image) => image.slot.startsWith("extra-") && image.publicUrl);
   const generated = aiVisible.length;
   const approved = aiVisible.filter((image) => image.status === "approved").length;
+  // Foto DESCARTADA continua visivel (com o selo), mas nao conta como aprovada e
+  // baixa o total exigido - senao o painel mostraria "3/4 aprovadas" pra sempre num
+  // produto que ja esta pronto. Mesma conta de lib/product-status-humano.
+  const descartadas = aiVisible.filter((image) => image.status === "discarded").length;
+  const necessarias = Math.max(1, 4 - descartadas);
   const downloadable = visible.filter((image) => image.publicUrl);
   // Usa `images` (nao `visible`) porque um slot de referencia rejeitado ainda esta
   // pendente de regeracao pro robo (ver lib/text-image-eligibility.ts pendingReferenceSlots)
@@ -137,7 +143,7 @@ export function ProductImagesPanel({
   // Slots com imagem pronta (tem foto) mas ainda nao aprovada - alvo do botao "Aprovar todas".
   const approvableSlots = SLOTS.filter((s) => {
     const image = bySlot.get(s.key);
-    return Boolean(image?.publicUrl) && image?.status !== "approved";
+    return Boolean(image?.publicUrl) && image?.status !== "approved" && image?.status !== "discarded";
   });
 
   // Tabela de medidas (conjunto roupa, slot "tabela-medidas" - fora de SLOTS/ALL_SLOTS
@@ -171,7 +177,7 @@ export function ProductImagesPanel({
     return () => clearInterval(id);
   }, [complete, refresh]);
 
-  async function setStatus(slot: string, status: "approved" | "rejected", reasonText = "") {
+  async function setStatus(slot: string, status: "approved" | "rejected" | "discarded", reasonText = "") {
     setBusySlot(slot);
     setMessage(null);
     setRejectingSlot(null);
@@ -415,7 +421,7 @@ export function ProductImagesPanel({
       <div className="mb-4 flex flex-wrap items-center gap-2">
         <ImageIcon size={18} style={{ color: "var(--info)" }} />
         <h2 className="mr-auto text-base font-semibold" style={{ color: "var(--ink)" }}>Imagens geradas (IA)</h2>
-        <Chip tone="info">{approved}/4 aprovadas</Chip>
+        <Chip tone="info">{approved}/{necessarias} aprovadas</Chip>
         <button
           onClick={refresh}
           disabled={refreshing}
@@ -504,6 +510,19 @@ export function ProductImagesPanel({
                       title="Rejeitar - escreva o que corrigir e o robô refaz"
                     >
                       <X size={14} />
+                    </Button>
+                    {/* Descartar: tira a foto do anúncio e NÃO pede outra no lugar
+                        (rejeitar sempre gera uma nova, e às vezes o revisor
+                        simplesmente não quer aquela foto). Reversível: clicar em
+                        Aprovar devolve a foto pro anúncio. */}
+                    <Button
+                      variant="secondary"
+                      className="h-8 px-2 text-xs"
+                      disabled={busy || bulkApproving || image.status === "discarded"}
+                      onClick={() => setStatus(slotDef.key, "discarded")}
+                      title="Descartar - não usar esta foto no anúncio e não gerar outra"
+                    >
+                      <Trash2 size={14} />
                     </Button>
                   </div>
 
