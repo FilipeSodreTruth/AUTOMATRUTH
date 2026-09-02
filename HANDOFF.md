@@ -46,6 +46,15 @@ do `clampTitleSeo`: prompt e instrucao, nao garantia).
 **Nenhum titulo existente foi reescrito** - a mudanca vale da proxima geracao em
 diante. Regerar os 255 duplicados e decisao a parte, do dono.
 
+**Correcao da regra do diferenciador** (achado no Infinium, mesmo dia): a primeira
+versao da regra falava em "o que vem depois de virgula ou traco no nome". No
+Infinium os 8 duplicados (4 pares de luminaria Lumanti) perdem a COR, que esta no
+MEIO do nome, sem pontuacao nenhuma antes - a regra nao pegaria nenhum deles. Os 9
+nomes do projeto que tem virgula/traco nao perderam nada. Regra reescrita sobre o
+diferenciador (qualquer palavra que nao seja tipo, marca nem medida, em qualquer
+posicao), nao sobre a pontuacao, com ordem explicita: se faltar espaco, corta a
+especificacao, nunca o diferenciador.
+
 Verificacao: `tests/ai-copy-clamp-title`, `ai-copy-title-pattern`,
 `ai-copy-sanitize` (17 testes) passando + `npx tsc --noEmit` limpo.
 
