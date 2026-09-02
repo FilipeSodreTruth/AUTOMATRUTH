@@ -1,5 +1,54 @@
 # Handoff - Central de Curadoria e Precificacao Mercado Livre (AutomaTruth)
 
+## Sessao 2026-09-02 (regras de titulo SEO no prompt de copy)
+
+Auditoria dos titulos gerados: 6.943 titulos ja produzidos (status `ai_generated`/
+`ai_approved`) medidos contra 20.000 candidatos reais do ML e 145 pares com
+candidato confirmado pelo operador. Consulta somente leitura contra producao.
+
+**Causa raiz**: o prompt de copy (`lib/ai-copy.ts`) tinha UMA linha de regra pro
+titulo - "Titulo ideal entre 55 e 60 caracteres" - contra ~40 linhas pra descricao.
+A IA obedecia o alvo de tamanho e completava com o que tivesse a mao quando os
+dados reais acabavam antes dos 60.
+
+Defeitos medidos:
+- **255 produtos** com titulo IDENTICO a outro produto nao-variacao do mesmo
+  projeto, em 29 projetos (ex.: 28 facas diferentes -> "Faca Artesanal Gaucha
+  Churrasco 10 Polegadas Aco Inox 420c"). O diferenciador ("Estilo Cavalo",
+  "Cor:Bordo") vive depois da virgula no `originalName` e era descartado.
+- **244 de 1.436** nomes com sufixo apos virgula/traco perderam 100% do sufixo.
+- **759 titulos (11%)** com adjetivo nao pesquisavel (Original fecha 154,
+  Profissional 96, Resistente 66) - o mercado usa metade disso (5%).
+- **2,9 palavras** do anuncio ML confirmado, em media, nao chegam ao nosso titulo
+  (mais perdidas: cor, material, medida), enquanto sobra redundancia
+  ("6500K" + "Luz Branca Fria" no mesmo titulo, sem o soquete E27).
+- **118 titulos** usam hifen como separador editorial ("... 2,5kg - Nutricao
+  Premium") e **30** carregam a abreviacao de planilha "C/". Hifen/barra DENTRO
+  de codigo, marca ou medida (`LK-EW8465`, `X-Watch`, `25mm x 1/2`, `80g/m2`,
+  `58/M`) sao 1.052 titulos e estao CORRETOS.
+- 61% dos titulos caem na faixa 55-60 caracteres, quase nenhum abaixo de 48 -
+  distribuicao artificial, efeito da instrucao de tamanho.
+
+**Fix**: bloco `Titulo` proprio no prompt, separado de `Limites` (que agora so
+trata do HTML): maximo 60 SEM minimo; ordem fixa Produto + Marca + Modelo +
+Especificacoes, sem conectivo; sufixo apos virgula/traco do nome tem prioridade e
+e obrigatorio; lista de adjetivos genericos proibidos (com excecao pra peca
+"Original Guarany", onde a palavra vem da fonte); proibicao de hifen/barra como
+separador, permitindo dentro de codigo/marca/medida; proibicao de redundancia.
+
+**Sem trava em codigo, de proposito**: `clampTitleSeo` funciona porque tamanho e
+objetivo. Adjetivo generico e hifen nao sao - um regex nao distingue `LK-EW8465`
+de "- Nutricao Premium" e apagaria 1.052 titulos corretos pra consertar 148. Regra
+de julgamento fica no prompt; se o prompt sozinho nao resolver, o proximo passo e
+checagem de titulo repetido dentro do projeto na hora de salvar a geracao (padrao
+do `clampTitleSeo`: prompt e instrucao, nao garantia).
+
+**Nenhum titulo existente foi reescrito** - a mudanca vale da proxima geracao em
+diante. Regerar os 255 duplicados e decisao a parte, do dono.
+
+Verificacao: `tests/ai-copy-clamp-title`, `ai-copy-title-pattern`,
+`ai-copy-sanitize` (17 testes) passando + `npx tsc --noEmit` limpo.
+
 ## Sessao 2026-09-02 (busca do ML nao rodava em produto vindo do Bling)
 
 Sintoma relatado: projeto Infinium (50 produtos importados do Bling) nao trazia
