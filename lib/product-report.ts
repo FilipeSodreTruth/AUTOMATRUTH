@@ -117,7 +117,12 @@ export function finalizeProduct(p: ReportProduct): FinalizedProduct | null {
   // EXTRAS (5/6 de referencia visual e a tabela de medidas do conjunto roupa)
   // ficam de fora: sao opcionais e nunca substituem uma das 4.
   const approvedImages = p.images.filter((i) => i.status === "approved" && countsAsRequiredPhoto(i.slot));
-  const temFotos = approvedImages.length >= SLOTS_NECESSARIOS || ownImageCount(p.ownImages) >= SLOTS_NECESSARIOS;
+  // Foto DESCARTADA pelo revisor nao vai pro anuncio e nao sera refeita - ela baixa o
+  // total exigido, senao um produto entregue com 3 fotos nunca aparece como finalizado
+  // (e o credito do cliente nunca era debitado, ja que passa por aqui).
+  const descartadas = p.images.filter((i) => i.status === "discarded" && countsAsRequiredPhoto(i.slot)).length;
+  const necessarios = Math.max(1, SLOTS_NECESSARIOS - descartadas);
+  const temFotos = approvedImages.length >= necessarios || ownImageCount(p.ownImages) >= SLOTS_NECESSARIOS;
   if (!temFotos) return null;
 
   // finalizadoEm = ultimo instante entre a aprovacao do texto e a foto aprovada

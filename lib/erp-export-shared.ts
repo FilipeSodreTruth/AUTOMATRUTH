@@ -61,7 +61,11 @@ export function missingRequiredImages(
   // jogo), entao satisfaz o gate sozinho.
   const own = fromJsonString<string[]>(product.ownImages, []).filter((u) => typeof u === "string" && u.trim());
   if (own.length) return null;
-  const requiredSlots: readonly string[] = ALL_SLOTS;
+  // Slot DESCARTADO pelo revisor ("nao quero essa foto e nao quero outra") sai dos
+  // obrigatorios: sem isto o produto ficaria travado pra sempre, porque a foto
+  // descartada nunca vira aprovada e o robo nao gera outra no lugar.
+  const descartados = new Set(product.images.filter((img) => img.status === "discarded").map((img) => img.slot));
+  const requiredSlots: readonly string[] = ALL_SLOTS.filter((slot) => !descartados.has(slot));
   const approvedSlots = new Set(
     product.images.filter((img) => img.status === "approved" && img.publicUrl).map((img) => img.slot)
   );

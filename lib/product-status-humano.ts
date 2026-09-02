@@ -31,8 +31,14 @@ export type StatusHumanoResult = {
 // por causa desta fase - a inconsistencia com product-report/report-snapshot
 // (que sempre os excluiram) e anterior a isto e nao e desta fase resolver.
 function imageCounts(images?: Array<{ status: string; slot?: string | null }> | null) {
-  const visible = (images ?? []).filter((i) => i.status !== "rejected" && i.slot !== SIZE_CHART_SLOT);
+  const relevantes = (images ?? []).filter((i) => i.status !== "rejected" && i.slot !== SIZE_CHART_SLOT);
+  // Foto DESCARTADA nao vai pro anuncio e nao sera refeita: ela sai da contagem E
+  // baixa o total exigido, senao o produto ficaria "Fotos para aprovar (3/4)" pra
+  // sempre. `necessarios` nunca desce de 1 - descartar as 4 nao pode virar "pronto".
+  const descartadas = relevantes.filter((i) => i.status === "discarded").length;
+  const visible = relevantes.filter((i) => i.status !== "discarded");
   return {
+    necessarios: Math.max(1, SLOTS_NECESSARIOS - descartadas),
     generating: visible.filter((i) => i.status === "generating").length,
     pending: visible.filter((i) => i.status === "pending_review").length,
     approved: visible.filter((i) => i.status === "approved").length,
@@ -51,7 +57,7 @@ function hasOwnImages(p: StatusHumanoInput) {
 export function imageCategory(p: Omit<StatusHumanoInput, "status"> & { status?: string }): "own" | "approved" | "review" | "generating" | "none" {
   if (hasOwnImages({ status: "", ...p })) return "own";
   const c = imageCounts(p.images);
-  if (c.approved >= 4) return "approved";
+  if (c.approved >= c.necessarios) return "approved";
   if (c.pending > 0 || c.approved > 0) return "review";
   if (c.generating > 0) return "generating";
   return "none";
@@ -81,7 +87,7 @@ export function statusHumano(p: StatusHumanoInput): StatusHumanoResult {
 
   const own = hasOwnImages(p);
   const img = imageCounts(p.images);
-  if (!own && img.generating > 0) return { text: `Gerando fotos (${img.generated}/4)`, tone: "info", group: "andamento" };
+  if (!own && img.generating > 0) return { text: `Gerando fotos (${img.generated}/${img.necessarios})`, tone: "info", group: "andamento" };
 
   if (p.status === "ai_approved" || p.status === "ready_to_export") {
     // So "pronto" quando REALMENTE tem as 4 fotos (aprovadas por IA, ou
@@ -95,8 +101,8 @@ export function statusHumano(p: StatusHumanoInput): StatusHumanoResult {
       }
       return { text: "Pronto para exportar", tone: "ok", group: "pronto" };
     }
-    if (img.approved < SLOTS_NECESSARIOS) {
-      const text = img.generated > 0 ? `Fotos para aprovar (${img.generated}/4)` : "Fotos ainda não geradas";
+    if (img.approved < img.necessarios) {
+      const text = img.generated > 0 ? `Fotos para aprovar (${img.generated}/${img.necessarios})` : "Fotos ainda não geradas";
       return { text, tone: "warn", group: "revisar" };
     }
     return { text: "Pronto para exportar", tone: "ok", group: "pronto" };
