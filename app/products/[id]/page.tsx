@@ -11,12 +11,12 @@ import { MercadoLivreCandidateCard } from "@/components/MercadoLivreCandidateCar
 import { CollapsibleSection } from "@/components/CollapsibleSection";
 import { ProductReviewTabs } from "@/components/ProductReviewTabs";
 import { ProductQueueNav } from "@/components/products/ProductQueueNav";
+import { ProductStageProvider, ProductStageTabs } from "@/components/products/ProductStage";
 import { ManualMlLinkPanel } from "@/components/ManualMlLinkPanel";
 import { ManualDescriptionPanel } from "@/components/ManualDescriptionPanel";
 import { ProductAiPanel } from "@/components/ProductAiPanel";
 import { OwnImagesPanel } from "@/components/OwnImagesPanel";
 import { ProductImagesSection } from "@/components/ProductImagesSection";
-import { ProductPhotoGptButton } from "@/components/ProductPhotoGptButton";
 import { ProductSheetDataPanel } from "@/components/ProductSheetDataPanel";
 import { ProductVariationsPanel } from "@/components/ProductVariationsPanel";
 import { ScoreSafetyPanel } from "@/components/ScoreSafetyPanel";
@@ -181,7 +181,6 @@ export default async function ProductReviewPage({ params }: { params: Promise<{ 
       ? "Confirme um anúncio (ou texto manual) no produto PAI antes de gerar a descrição desta variação."
       : "Confirme um anúncio ou salve um texto manual antes de gerar a descrição.";
   const latestAi = product.aiGenerations[0];
-  const photoDescription = htmlToPlainText(latestAi?.descriptionHtml ?? "");
   const photoImageUrls = candidateImageUrls(linkedCandidate);
 
   // Referencia mostrada no modal de edicao de texto: planilha (esquerda) e dados
@@ -195,15 +194,6 @@ export default async function ProductReviewPage({ params }: { params: Promise<{ 
   const ownImages = fromJsonString<string[]>(product.ownImages, []).filter((u) => typeof u === "string" && u.trim());
   // Fotos proprias de referencia da IA (gerar a partir delas, nao do anuncio).
   const aiReferenceImages = fromJsonString<string[]>(product.aiReferenceImages, []).filter((u) => typeof u === "string" && u.trim());
-  // Botao "Abrir GPT": usa as fotos do anuncio vinculado OU, sem anuncio (ou anuncio
-  // sem fotos), as fotos PROPRIAS ("Ja tenho minhas fotos"). Basta 1 foto + a descricao.
-  const gptPhotoCount = photoImageUrls.length > 0 ? photoImageUrls.length : ownImages.length;
-  const gptDisabledReason =
-    gptPhotoCount === 0
-      ? "Vincule um anúncio ou adicione ao menos 1 foto própria (aba Imagens) antes de criar foto no GPT."
-      : !photoDescription
-        ? "Gere ou salve a descrição antes de criar foto no GPT."
-        : "";
   const sheetFields = ([
     ["Nome", product.originalName],
     ["SKU", product.sku],
@@ -325,18 +315,42 @@ export default async function ProductReviewPage({ params }: { params: Promise<{ 
   ) : null;
 
   return (
-    <AppShell role={user.role}>
+    <AppShell role={user.role} botaoDeMenuNaPagina>
+      {/* No xl a PAGINA nao rola: ela ocupa a altura da tela e quem rola sao as
+          duas colunas, cada uma por dentro (a da esquerda ja era assim). Assim o
+          titulo e a barra de Anterior/Proximo ficam sempre visiveis sem precisar
+          de `sticky` - a primeira tentativa foi fixar a barra e ela passou por
+          cima do conteudo, com o cabecalho da coluna esquerda escondido atras
+          (reclamacao do dono, 2026-09-01: "ficou sobrescrevendo as coisas").
+
+          `h-[calc(100vh - padding do main)]` + `min-h-0` nos
+          filhos: sem o min-h-0 o item flex nao aceita encolher e o overflow das
+          colunas nunca dispara. A altura sai de uma conta, nao de um numero
+          chutado, entao titulo de produto com 2 linhas nao quebra o layout.
+          Abaixo do xl e uma coluna so e a pagina rola normal. */}
+      <ProductStageProvider
+        defaultStage={defaultStage}
+        status={{ source: hasSource, description: hasDescription, images: hasImages }}
+        baseOnly={product.project?.baseOnly ?? false}
+        prevHref={prevProductId ? `/products/${prevProductId}` : null}
+        nextHref={nextProductId ? `/products/${nextProductId}` : null}
+        projectId={product.projectId}
+        productId={product.id}
+      >
+      <div className="xl:flex xl:h-[calc(100vh-1rem)] xl:flex-col">
       <CaptureRefresh />
-      <div className="mb-6">
+      {/* Cabecalho compacto: o topo comia altura demais e sobrava pouco pras
+          colunas, que agora rolam por dentro (pedido do dono, 2026-09-01). */}
+      <div className="mb-3">
         <div className="flex items-center gap-2">
-          <h1 className="font-serif text-3xl" style={{ color: "var(--ink)" }}>{product.originalName}</h1>
+          <h1 className="font-serif text-2xl" style={{ color: "var(--ink)" }}>{product.originalName}</h1>
           <HelpLink section="revisar" />
         </div>
         <p className="mt-1 text-sm" style={{ color: "var(--muted)" }}>
           SKU <code className="font-mono">{product.sku ?? "-"}</code> · Linha da planilha <code className="font-mono">{product.rowId}</code>
         </p>
       </div>
-      <Panel variant="flat" className="mb-6 p-4">
+      <Panel variant="flat" className="mb-4 px-4 py-2.5">
         <div className="flex flex-wrap items-center gap-3">
           {/* Anterior/Proximo/contador/progresso agora vivem num client component:
               ele le a FILA FILTRADA que a lista gravou no navegador, entao entrar
@@ -356,6 +370,10 @@ export default async function ProductReviewPage({ params }: { params: Promise<{ 
             total={allProducts.length}
           >
           <Chip tone={productStatusTone(product.status)}>{productStatusLabel(product.status)}</Chip>
+          {/* As etapas moram AQUI, na barra do topo, e nao mais acima dos paineis:
+              assim seguem visiveis com a coluna da direita rolada. O estado vem do
+              ProductStageProvider, que envolve a barra e a grade. */}
+          <ProductStageTabs />
           <p className="text-sm" style={{ color: "var(--muted)" }}>{pendingCount} pendente{pendingCount === 1 ? "" : "s"}</p>
           {isPendingProduct ? (
             <SkipProductButton productId={product.id} />
@@ -376,16 +394,10 @@ export default async function ProductReviewPage({ params }: { params: Promise<{ 
           revisao (abas/anuncios) a direita — confere a planilha sem rolar a lista toda.
           No mobile empilha com as abas primeiro (o DOM poe as abas antes; a coluna
           esquerda so vira "esquerda" via col-start no xl). */}
-      <div className="grid gap-6 xl:grid-cols-[420px_1fr]">
-        <div className="min-w-0 space-y-4 xl:col-start-2 xl:row-start-1">
+      <div className="grid gap-6 xl:min-h-0 xl:flex-1 xl:grid-cols-[420px_1fr]">
+        <div className="min-w-0 space-y-4 xl:col-start-2 xl:row-start-1 xl:min-h-0 xl:overflow-auto xl:pr-1">
         <ProductReviewTabs
           summary={sourceSummary}
-          defaultStage={defaultStage}
-          prevHref={prevProductId ? `/products/${prevProductId}` : null}
-          nextHref={nextProductId ? `/products/${nextProductId}` : null}
-          projectId={product.projectId}
-          productId={product.id}
-          status={{ source: hasSource, description: hasDescription, images: hasImages }}
           question={{
             anuncio: "Este é o anúncio certo do Mercado Livre?",
             descricao: "O texto está bom?",
@@ -441,16 +453,6 @@ export default async function ProductReviewPage({ params }: { params: Promise<{ 
           imagens={
             !product.project?.baseOnly ? (
               <>
-                <ProductPhotoGptButton
-                  productTitle={latestAi?.titleSeo || product.originalName}
-                  description={photoDescription}
-                  candidateId={linkedCandidate?.id}
-                  imageUrls={photoImageUrls}
-                  marketplaceUrl={linkedCandidate ? resolveCandidateMainLink(linkedCandidate) : ""}
-                  ownImageProductId={product.id}
-                  ownImageUrls={ownImages}
-                  disabledReason={gptDisabledReason}
-                />
                 <ProductImagesSection
                   productId={product.id}
                   productName={product.originalName}
@@ -495,7 +497,7 @@ export default async function ProductReviewPage({ params }: { params: Promise<{ 
           }
         />
         </div>
-        <div className="xl:col-start-1 xl:row-start-1 xl:sticky xl:top-6 xl:self-start xl:max-h-[calc(100vh-3rem)] xl:overflow-auto xl:pr-1">
+        <div className="xl:col-start-1 xl:row-start-1 xl:min-h-0 xl:overflow-auto xl:pr-1">
           <CollapsibleSection title="Detalhes técnicos" defaultOpen>
             <ProductSheetDataPanel product={product} isCliente={isCliente(user)} barcodeFromPool={barcodeFromPool} />
             <ProductVariationsPanel variations={variations} />
@@ -504,6 +506,8 @@ export default async function ProductReviewPage({ params }: { params: Promise<{ 
           </CollapsibleSection>
         </div>
       </div>
+      </div>
+      </ProductStageProvider>
     </AppShell>
   );
 }
@@ -525,16 +529,6 @@ function descriptionOriginLabel(origin: string) {
   if (origin === "extension") return "capturada do anúncio pela extensão";
   if (origin === "ml_api") return "obtida via API do Mercado Livre";
   return "extraída do link da planilha";
-}
-
-function htmlToPlainText(value: string) {
-  return String(value || "")
-    .replace(/<br\s*\/?>/gi, "\n")
-    .replace(/<\/p>/gi, "\n")
-    .replace(/<p[^>]*>/gi, "")
-    .replace(/<[^>]*>/g, "")
-    .replace(/\n{3,}/g, "\n\n")
-    .trim();
 }
 
 export const dynamic = "force-dynamic";

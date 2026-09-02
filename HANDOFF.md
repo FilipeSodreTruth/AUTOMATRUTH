@@ -1,5 +1,86 @@
 # Handoff - Central de Curadoria e Precificacao Mercado Livre (AutomaTruth)
 
+## Sessao 2026-09-01 (tela do produto: colunas rolam por dentro, abas na barra)
+
+Varias rodadas de ajuste fino com o dono, todas na tela do produto.
+
+### 1. Chegar no "Proximo" sem subir a tela
+
+Reclamacao: "quando desco nao consigo ver mais a barra e tenho que subir tudo so
+pra clicar no proximo".
+
+**Primeira tentativa (descartada)**: `sticky` na barra. Ficou pior - ela passava
+por cima do conteudo e o cabecalho da coluna esquerda sumia atras dela. Eram TRES
+sticky brigando: a barra do menu (top-0), a nova (top-14, com um vao de 11px onde
+o conteudo aparecia) e a coluna "Detalhes tecnicos", que ja era `xl:sticky
+xl:top-6` - ou seja, grudava ACIMA das outras duas.
+
+**O que ficou** (ideia do dono): no `xl` a PAGINA nao rola. Ela ocupa a altura da
+tela (`xl:h-[calc(100vh-1rem)]` + `xl:flex-col`) e quem rola sao as DUAS colunas,
+cada uma por dentro - a da esquerda ja era assim. Titulo e barra ficam sempre
+visiveis sem `sticky` nenhum, sem z-index, sem nada se sobrepondo.
+
+`min-h-0` nos filhos flex e obrigatorio: sem ele o item nao aceita encolher e o
+`overflow` das colunas simplesmente nao dispara. A altura sai de uma CONTA, nao
+de um numero chutado, entao nome de produto com 2 linhas nao quebra o layout.
+
+### 2. Abas subiram para a barra
+
+As etapas (Anuncio/Descricao/Imagens) ficavam acima dos paineis e sumiam ao rolar.
+Foram para a barra do topo, ao lado do chip de status.
+
+Isso obrigou a separar quem CONTROLA de quem EXIBE: as abas estao na barra e os
+paineis na coluna da direita, dois pontos distantes da arvore. Nasceram
+`ProductStageProvider` (contexto com a etapa ativa + atalhos 1/2/3, A e setas) e
+`ProductStageTabs` (so a tablist). `ProductReviewTabs` ficou so com os paineis.
+Passar callback pela pagina nao daria: ela e server component.
+
+A barra de progresso era `flex-1` e comia a linha inteira; virou largura fixa com
+`ml-auto`, encostada a direita, pra caber as abas.
+
+### 3. Botao "Abrir GPT e baixar fotos" removido da tela do produto
+
+"Funcionalidade que ninguem usa mais" (dono). Saiu tambem o texto de aviso, as
+variaveis que so existiam pra ele (`gptPhotoCount`, `gptDisabledReason`,
+`photoDescription`) e o helper `htmlToPlainText`, que ficou orfao.
+
+**Continua no `TextEditModal`** (botao "Texto" da lista) - o dono nao respondeu se
+aquele tambem sai. Se sair, da pra apagar `ProductPhotoGptButton` inteiro.
+
+### 4. Espaco: a faixa do topo e o padding
+
+A faixa `sticky` do AppShell tinha 45px de altura em TODA tela do app por causa de
+um botao so. Removida. O botao de recolher voltou pra dentro do menu (ao lado da
+marca) e o de abrir virou condicional (ver abaixo).
+
+`<main>` foi de `lg:p-8` (32px em volta) para `lg:px-3 lg:py-2` (12/8px) - o
+padding de baixo era a "barra" vazia que o dono via no rodape.
+
+Cabecalho do produto: titulo `text-3xl` -> `text-2xl`, `mb-6` -> `mb-3`, e a barra
+de navegacao de `p-4` -> `px-4 py-2.5`.
+
+### 5. Onde mora o botao de abrir o menu
+
+Tres tentativas ate acertar: flutuante no topo (cobria o titulo), no meio da
+lateral ("ficou muito esquisito"), e enfim DENTRO da barra, colado a esquerda do
+"Anterior" - onde o dono apontou.
+
+`AppShell` ganhou `botaoDeMenuNaPagina`: a tela que hospeda o botao na propria
+barra nao recebe o flutuante NEM a canaleta de 28px da esquerda (classe
+`sem-canaleta`), entao o conteudo encosta na borda. As demais telas seguem com o
+flutuante, agora no topo da canaleta.
+
+`toggleNav` virou export do AppShell pra ser reusado pela barra do produto.
+
+### Verificacao
+
+232 arquivos / 2.517 testes, `tsc --noEmit` limpo.
+
+**Teste instavel visto uma vez**: `tests/ml-pricing-extension-content.test.ts`
+("rejeita duas abas no mesmo fluxo") falhou numa rodada da suite completa e passou
+sozinho e na rodada seguinte. Nada a ver com este trabalho (e fluxo de abas da
+extensao). Se reaparecer no CI, investigar de verdade.
+
 ## Sessao 2026-09-01 (fila de revisao segue o filtro da lista)
 
 Pedido do dono: "quando a gente filtra e ve que tem 5 produtos pra revisar e

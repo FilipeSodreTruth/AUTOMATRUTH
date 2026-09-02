@@ -9,6 +9,11 @@ export type PatchNote = {
 export const PATCH_NOTES: PatchNote[] = [
   {
     date: "2026-09-01",
+    title: "A tela do produto não faz mais você subir para clicar em Próximo",
+    description: "Em telas grandes, a página inteira deixou de rolar: agora rolam as duas colunas, cada uma por dentro. O título, os botões Anterior/Próximo e as etapas (Anúncio, Descrição, Imagens) ficam sempre à vista, mesmo com a revisão rolada até o fim. As etapas subiram para essa barra, e a tela ganhou espaço com o cabeçalho mais compacto e a faixa vazia do topo removida."
+  },
+  {
+    date: "2026-09-01",
     title: "Revisar produtos filtrados virou uma fila só deles",
     description: "Se você filtrava \"Falta revisar\" e apareciam 5 produtos, ao entrar no primeiro os botões Anterior e Próximo andavam pela lista inteira do projeto — do produto 3 você caía no 4, e para chegar no 100 tinha que passar por 97 ou voltar para a lista a cada item. Agora a fila segue o filtro: o contador mostra \"2 de 5 (filtrados)\" e o Próximo vai direto para o seguinte da sua seleção. As setas do teclado seguem a mesma fila."
   },

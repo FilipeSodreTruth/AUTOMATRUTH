@@ -128,6 +128,15 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--accent); }
    aplicado no <html> pelo script de app/layout.tsx antes da hidratacao. E CSS
    puro de proposito - com estado de React o menu piscaria a cada navegacao. */
 html.nav-collapsed .app-sidebar { display: none; }
+
+/* Canaleta a esquerda quando o menu esta recolhido: e onde o botao de abrir
+   fica. Sem ela o botao cairia em cima do conteudo. Largura COLADA no botao
+   (left-0.5 + w-6 = 28px): cada pixel a mais aqui e conteudo empurrado pra
+   direita numa tela que ja estava apertada. */
 @media (min-width: 1024px) {
-  html.nav-collapsed .app-content { padding-left: 0; }
+  html.nav-collapsed .app-content { padding-left: 1.75rem; }
+  /* Tela que hospeda o botao na propria barra nao precisa da canaleta. */
+  html.nav-collapsed .app-content.sem-canaleta { padding-left: 0; }
+  html.nav-collapsed .nav-reopen { display: inline-flex; }
 }
+.nav-reopen { display: none; }
