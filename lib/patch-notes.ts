@@ -9,6 +9,11 @@ export type PatchNote = {
 export const PATCH_NOTES: PatchNote[] = [
   {
     date: "2026-09-02",
+    title: "O botão de abrir o menu saiu de cima do título",
+    description: "Com o menu recolhido, o botão de reabrir ficava flutuando no canto, espremido em cima do rótulo da tela. Agora ele fica ancorado no cabeçalho, do lado do título de cada tela. A faixa vazia que sobrava à esquerda também sumiu: com o menu fechado o conteúdo usa a tela inteira."
+  },
+  {
+    date: "2026-09-02",
     title: "Botão de lixeira: descartar uma foto sem que o robô gere outra",
     description: "Antes, recusar uma foto sempre pedia outra no lugar. Agora cada foto tem também um botão de lixeira: ela sai do anúncio, o robô não refaz e o produto pode ser exportado com as fotos que sobraram (o contador passa a mostrar 3/3, por exemplo). Mudou de ideia? Clicar em Aprovar devolve a foto para o anúncio."
   },

@@ -139,7 +139,7 @@ export function OpportunityWorkbench({ studies }: { studies: OpportunityStudyVie
   return (
     <div className="space-y-6">
       <Panel variant="showcase" className="p-5">
-        <Kicker>Novo estudo</Kicker>
+        <Kicker semMenu>Novo estudo</Kicker>
         <form className="mt-4 grid gap-4 lg:grid-cols-[1fr_1fr_1fr_auto] lg:items-end" onSubmit={(event) => { event.preventDefault(); void upload(new FormData(event.currentTarget)); }}>
           <label className="text-sm font-medium">Nome do estudo<Input name="name" className="mt-1" placeholder="Ex.: Catálogo verão" /></label>
           <label className="text-sm font-medium">Catálogo CSV<Input name="csv" type="file" required accept=".csv,text/csv" className="mt-1 file:mr-3" /></label>
@@ -170,7 +170,7 @@ export function OpportunityWorkbench({ studies }: { studies: OpportunityStudyVie
         </Panel>
 
         <Panel className="p-5">
-          <div className="flex flex-wrap items-center justify-between gap-2"><div><Kicker>Amostragem</Kicker><h2 className="mt-1 text-lg font-semibold">Manifesto da amostra de 30</h2></div><Chip tone={selected.manifest.length === 30 ? "ok" : "warn"}>{selected.manifest.length} de 30</Chip></div>
+          <div className="flex flex-wrap items-center justify-between gap-2"><div><Kicker semMenu>Amostragem</Kicker><h2 className="mt-1 text-lg font-semibold">Manifesto da amostra de 30</h2></div><Chip tone={selected.manifest.length === 30 ? "ok" : "warn"}>{selected.manifest.length} de 30</Chip></div>
           <div className="mt-4 max-h-72 overflow-auto"><table className="w-full min-w-[680px] text-left text-sm"><thead style={{ color: "var(--muted)" }}><tr><th className="pb-2">Ordem</th><th className="pb-2">Código</th><th className="pb-2">Estrato</th><th className="pb-2">Motivo</th></tr></thead><tbody>{selected.manifest.map((entry) => <tr key={`${entry.sampleOrder}-${entry.sourceCode}`} className="border-t" style={{ borderColor: "var(--line)" }}><td className="py-2 tabular-nums">{entry.sampleOrder}</td><td className="py-2 font-medium">{entry.sourceCode || "Ausente"}</td><td className="py-2">{entry.stratum || "Ausente"}</td><td className="py-2">{reasonLabel(entry.sampleReason) || "Ausente"}</td></tr>)}</tbody></table></div>
         </Panel>
 

@@ -129,14 +129,13 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--accent); }
    puro de proposito - com estado de React o menu piscaria a cada navegacao. */
 html.nav-collapsed .app-sidebar { display: none; }
 
-/* Canaleta a esquerda quando o menu esta recolhido: e onde o botao de abrir
-   fica. Sem ela o botao cairia em cima do conteudo. Largura COLADA no botao
-   (left-0.5 + w-6 = 28px): cada pixel a mais aqui e conteudo empurrado pra
-   direita numa tela que ja estava apertada. */
+/* O botao de reabrir o menu mora DENTRO do cabecalho de cada tela (Kicker /
+   barra do produto), entao o conteudo nao precisa mais de canaleta a esquerda -
+   ele encosta na borda com o menu recolhido, como com o menu aberto. */
 @media (min-width: 1024px) {
-  html.nav-collapsed .app-content { padding-left: 1.75rem; }
-  /* Tela que hospeda o botao na propria barra nao precisa da canaleta. */
-  html.nav-collapsed .app-content.sem-canaleta { padding-left: 0; }
+  /* Sem o menu na tela o conteudo nao pode manter o recuo dele (o `lg:pl-56` do
+     .app-content): era o buraco de 224px que sobrava a esquerda. */
+  html.nav-collapsed .app-content { padding-left: 0; }
   html.nav-collapsed .nav-reopen { display: inline-flex; }
 }
 .nav-reopen { display: none; }

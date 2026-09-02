@@ -1,14 +1,25 @@
 "use client";
 
+import { NavReopenButton } from "@/components/AppShell";
 import { cn } from "@/lib/utils";
 import { scoreTone, sparklinePoints, type Tone } from "@/lib/hud";
 
 // Kicker: rotulo editorial com caixa alta e tracking amplo.
-export function Kicker({ children, className }: { children: React.ReactNode; className?: string }) {
+//
+// Hospeda tambem o botao de reabrir o menu (`NavReopenButton`, invisivel enquanto
+// o menu esta aberto): o Kicker abre o cabecalho de praticamente toda tela, entao
+// e o unico lugar que dava pra ancorar o botao de uma vez, do lado do titulo, em
+// vez do antigo flutuante solto no canto. `semMenu` para os Kickers que NAO sao
+// cabecalho de tela (dentro de card/painel) - la o botao seria um segundo botao
+// na mesma pagina.
+export function Kicker({ children, className, semMenu }: { children: React.ReactNode; className?: string; semMenu?: boolean }) {
   return (
-    <p className={cn("font-sans text-[11px] font-bold uppercase tracking-[.25em]", className)} style={{ color: "var(--muted)" }}>
-      {children}
-    </p>
+    <div className="flex items-center gap-1.5">
+      {!semMenu && <NavReopenButton className="-ml-1 shrink-0" />}
+      <p className={cn("font-sans text-[11px] font-bold uppercase tracking-[.25em]", className)} style={{ color: "var(--muted)" }}>
+        {children}
+      </p>
+    </div>
   );
 }
 

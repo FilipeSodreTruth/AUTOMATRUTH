@@ -1,8 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { ChevronLeft, ChevronRight, PanelLeft } from "lucide-react";
-import { toggleNav } from "@/components/AppShell";
+import { ChevronLeft, ChevronRight } from "lucide-react";
+import { NavReopenButton } from "@/components/AppShell";
 import { useFilteredQueue } from "@/components/products/useFilteredQueue";
 
 // Anterior / Proximo / contador / barra de progresso da revisao.
@@ -49,22 +49,10 @@ export function ProductQueueNav({
   return (
     <>
       <div className="flex items-center gap-1">
-        {/* Abrir o menu recolhido. Mora AQUI, colado no "Anterior", e nao
-            flutuando na lateral: solto no meio da tela ficava estranho, e no topo
-            competia com o titulo. Como esta tela hospeda o botao, o AppShell nao
-            desenha o flutuante nem abre a canaleta da esquerda
-            (botaoDeMenuNaPagina). So aparece com o menu recolhido - o CSS de
-            .nav-reopen cuida disso. */}
-        <button
-          type="button"
-          onClick={toggleNav}
-          title="Abrir o menu"
-          aria-label="Abrir o menu"
-          className="nav-reopen focus-ring mr-1 h-8 w-8 items-center justify-center rounded-control"
-          style={{ color: "var(--muted)" }}
-        >
-          <PanelLeft size={16} />
-        </button>
+        {/* Abrir o menu recolhido. Mora AQUI, colado no "Anterior": solto no meio
+            da tela ficava estranho e no topo competia com o titulo. As demais
+            telas ancoram o mesmo botao no Kicker do cabecalho. */}
+        <NavReopenButton className="mr-1 h-8 w-8" />
         {fila.prevId ? (
           <Link
             className={`${seta} hover:bg-[color:var(--line)]`}

@@ -188,11 +188,28 @@ export function toggleNav() {
   try { localStorage.setItem("tc_nav", off ? "off" : "on"); } catch { /* modo anonimo */ }
 }
 
-// `botaoDeMenuNaPagina` = a propria tela ja mostra o botao de abrir o menu em
-// algum lugar melhor (a tela do produto poe ele na barra de Anterior/Proximo).
-// Nesse caso o botao flutuante nao aparece e a canaleta da esquerda tambem nao
-// existe - o conteudo encosta na borda.
-export function AppShell({ children, role, botaoDeMenuNaPagina }: { children: React.ReactNode; role?: string; botaoDeMenuNaPagina?: boolean }) {
+// Botao de ABRIR o menu. So aparece quando o menu esta recolhido (classe
+// `.nav-reopen`, CSS em globals.css) e mora SEMPRE dentro do cabecalho da tela -
+// no Kicker das telas de lista, na barra de Anterior/Proximo na tela do produto.
+// Antes era um botao flutuante no canto superior esquerdo, colado no breadcrumb:
+// "ta muito ruim aqui... tem que ficar do lado de um titulo, nao algo solto"
+// (dono, 2026-09-02). Recolher continua sendo pelo botao de dentro do menu.
+export function NavReopenButton({ className }: { className?: string }) {
+  return (
+    <button
+      type="button"
+      onClick={toggleNav}
+      title="Abrir o menu"
+      aria-label="Abrir o menu"
+      className={cn("nav-reopen focus-ring h-7 w-7 items-center justify-center rounded-control", className)}
+      style={{ color: "var(--muted)" }}
+    >
+      <PanelLeft size={16} />
+    </button>
+  );
+}
+
+export function AppShell({ children, role }: { children: React.ReactNode; role?: string }) {
   const pathname = usePathname();
   const mobileNav = [...navGroupsForRole(role).flatMap((g) => g.items), ...footerNav];
   return (
@@ -239,23 +256,7 @@ export function AppShell({ children, role, botaoDeMenuNaPagina }: { children: Re
         </div>
       </header>
 
-      <div className={cn("app-content lg:pl-56", botaoDeMenuNaPagina && "sem-canaleta")}>
-        {/* Botao de ABRIR, so quando o menu esta recolhido (CSS em globals.css).
-            Mora na canaleta que o `.app-content` abre a esquerda nesse estado -
-            sem ela o botao cairia em cima do titulo da pagina, que foi como
-            ficou na primeira tentativa. Recolher e pelo botao dentro do menu. */}
-        {!botaoDeMenuNaPagina && (
-          <button
-            type="button"
-            onClick={toggleNav}
-            title="Abrir o menu"
-            aria-label="Abrir o menu"
-            className="nav-reopen focus-ring fixed left-0.5 top-2 z-30 h-7 w-6 items-center justify-center rounded-control"
-            style={{ color: "var(--muted)" }}
-          >
-            <PanelLeft size={16} />
-          </button>
-        )}
+      <div className="app-content lg:pl-56">
         <main className="p-4 lg:px-3 lg:py-2">{children}</main>
       </div>
       <ImageLightbox />

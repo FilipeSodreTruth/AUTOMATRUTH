@@ -1,5 +1,27 @@
 # Handoff - Central de Curadoria e Precificacao Mercado Livre (AutomaTruth)
 
+## Sessao 2026-09-02 (botao do menu ancorado no cabecalho)
+
+Reclamacao do dono: "o posicionamento desse botao ta muito ruim aqui... tem que
+ficar do lado de um titulo, nao algo solto, tem que achar um lugar onde ele
+caiba". O botao flutuante (`fixed left-0.5 top-2`) encostava no breadcrumb em
+todas as telas de lista.
+
+- `NavReopenButton` (`components/AppShell.tsx`) virou componente unico - a tela do
+  produto ja tinha uma copia inline dele em `ProductQueueNav`.
+- O `Kicker` (`components/hud/index.tsx`) hospeda o botao. Foi o unico ancoro que
+  pegava as ~24 telas de uma vez: praticamente todo cabecalho comeca com ele.
+  Prop `semMenu` para os Kickers que NAO sao cabecalho de tela (PatchNotesPanel,
+  ProjectsBoard, OpportunityWorkbench x2) - la sairia um segundo botao na pagina.
+- Morreram junto o botao flutuante, a prop `botaoDeMenuNaPagina` do AppShell e a
+  "canaleta" de 1,75rem: nao existe mais tela sem lugar pro botao.
+
+**Armadilha que pegou no teste**: a regra `html.nav-collapsed .app-content` nao
+era so a canaleta - era ela que ANULAVA o `lg:pl-56` (224px de recuo da sidebar).
+Apagando a regra inteira o conteudo ficou com um buraco de 224px a esquerda com o
+menu fechado. A regra continua existindo, agora com `padding-left: 0`.
+
+Suite completa: 233 arquivos, 2521 testes, verde; `tsc --noEmit` limpo.
 ## Sessao 2026-09-02 (descartar foto sem regerar + marca d'agua no prompt)
 
 ### 1. Marca d'agua proibida nas imagens geradas (PR #53)
