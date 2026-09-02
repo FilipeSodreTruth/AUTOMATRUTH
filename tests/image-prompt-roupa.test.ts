@@ -77,26 +77,26 @@ const CASOS: Record<string, Record<string, unknown>> = {
 };
 
 const HASHES: Array<[string, string, string]> = [
-  ["1-fundo-branco", "sem-brief-codex", "1b7363430dbe735d"],
-  ["1-fundo-branco", "sem-brief-openai", "eca72129dae5846c"],
-  ["1-fundo-branco", "com-brief-codex", "20a37112773b4d9a"],
-  ["1-fundo-branco", "com-brief-openai", "87500be901acc06d"],
-  ["1-fundo-branco", "scene-only", "87500be901acc06d"],
-  ["2-especificacoes", "sem-brief-codex", "e3e7d1d874f294c4"],
-  ["2-especificacoes", "sem-brief-openai", "01e39f6b5fb4f213"],
-  ["2-especificacoes", "com-brief-codex", "f828db7a32c93c49"],
-  ["2-especificacoes", "com-brief-openai", "57f0a7e1337231d4"],
-  ["2-especificacoes", "scene-only", "a6d8cefd04bdb3ec"],
-  ["3-avaliacoes", "sem-brief-codex", "11334df814645c41"],
-  ["3-avaliacoes", "sem-brief-openai", "76e3dece7cfb8958"],
-  ["3-avaliacoes", "com-brief-codex", "3a1b4137d07ef1f7"],
-  ["3-avaliacoes", "com-brief-openai", "c65afb450236a9e4"],
-  ["3-avaliacoes", "scene-only", "0f3463032a8c91ea"],
-  ["4-ambientada", "sem-brief-codex", "e7985f170a217eca"],
-  ["4-ambientada", "sem-brief-openai", "8026c70e84a13894"],
-  ["4-ambientada", "com-brief-codex", "2a3ac714e2bcd4f1"],
-  ["4-ambientada", "com-brief-openai", "77f20ec909e9319c"],
-  ["4-ambientada", "scene-only", "77f20ec909e9319c"],
+  ["1-fundo-branco", "sem-brief-codex", "62e7267ad53fc67c"],
+  ["1-fundo-branco", "sem-brief-openai", "ce9fe39d71b0147d"],
+  ["1-fundo-branco", "com-brief-codex", "5e65cf3efa4e1323"],
+  ["1-fundo-branco", "com-brief-openai", "80f6f8c7f46c5207"],
+  ["1-fundo-branco", "scene-only", "80f6f8c7f46c5207"],
+  ["2-especificacoes", "sem-brief-codex", "975f6fe3ed06962e"],
+  ["2-especificacoes", "sem-brief-openai", "47cfa4df0c590fec"],
+  ["2-especificacoes", "com-brief-codex", "f81cd689aff9cd9f"],
+  ["2-especificacoes", "com-brief-openai", "7fbc6aca2e9d9693"],
+  ["2-especificacoes", "scene-only", "c87df2de304621ba"],
+  ["3-avaliacoes", "sem-brief-codex", "161af60b849b6d16"],
+  ["3-avaliacoes", "sem-brief-openai", "168ddb0cce533cc8"],
+  ["3-avaliacoes", "com-brief-codex", "6bec1f628156195f"],
+  ["3-avaliacoes", "com-brief-openai", "bb071f4a8583d58b"],
+  ["3-avaliacoes", "scene-only", "c5623fe37c460fe4"],
+  ["4-ambientada", "sem-brief-codex", "4e7977e2998d3324"],
+  ["4-ambientada", "sem-brief-openai", "45b4e0f8ce748999"],
+  ["4-ambientada", "com-brief-codex", "dd008997f264b37f"],
+  ["4-ambientada", "com-brief-openai", "a2a4397fe6fb6c1a"],
+  ["4-ambientada", "scene-only", "a2a4397fe6fb6c1a"],
 ];
 
 const arte = (conjunto: string, key: string) =>
@@ -111,6 +111,10 @@ const prompt = (conjunto: string, key: string, extra: Record<string, unknown> = 
 // data por outro motivo: o objetivo dela dizia "fundo branco puro OU CINZA MUITO
 // CLARO" e o modelo escolhia o cinza (achado do dono) - agora e branco puro, sem
 // alternativa. So a arte 4 segue com o hash original.
+//
+// Em 2026-09-02 os 20 mudaram de uma vez: a proibicao de MARCA D'AGUA entrou em
+// COMMON_RULES_BASE, que vale pras 4 artes nos dois alvos (pedido do dono, "nao
+// pode possuir marca dagua nas imagens").
 // Mudou de novo sem intencao? E regressao.
 describe("conjunto padrao nao muda (byte a byte)", () => {
   it.each(HASHES)("%s / %s", (key, caso, hash) => {

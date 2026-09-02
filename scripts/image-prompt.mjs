@@ -151,6 +151,10 @@ const COMMON_RULES_BASE = [
   "- Sem rosto humano visivel. Se a cena precisar de pessoa (produto que so faz sentido em uso, ex.: veiculo, vestuario, ferramenta), mostre-a DE COSTAS, de lado com o rosto fora do quadro, ou cortada num limite natural do enquadramento (na altura do peito/ombro) - nunca um rosto borrado ou apagado.",
   "- ANATOMIA COMPLETA: e PROIBIDO membro cortado no meio, mao ou pe faltando, dedo a mais, braco/perna solto sem corpo, ou pessoa incompleta. Toda parte do corpo que aparecer tem que estar inteira dentro do quadro ou sair dele pela borda, nunca terminar no vazio. Na duvida, mostre MENOS corpo (so as maos em contexto funcional) em vez de um corpo malfeito.",
   "- Sem logos de outras marcas nem produtos concorrentes.",
+  // Marca d'agua vem NA FOTO DE REFERENCIA (site do fornecedor, banco de imagem,
+  // @ do vendedor) e o bloco FIDELITY manda reproduzir rotulo/logo "exatamente como
+  // aparece" - sem esta excecao o gerador copia a marca d'agua pro anuncio.
+  "- PROIBIDO marca d'agua, assinatura, @, URL, nome de site, selo de banco de imagem ou qualquer texto sobreposto de terceiro. Se a foto de referencia tiver marca d'agua, ela NAO e parte do produto: gere a imagem SEM ela (nao copie, nao redesenhe, nao substitua por outra).",
 ];
 
 // `grade` e `comModelo` existem por causa do conjunto roupa: duas regras gerais
