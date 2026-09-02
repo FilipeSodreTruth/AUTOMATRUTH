@@ -9,6 +9,11 @@ export type PatchNote = {
 export const PATCH_NOTES: PatchNote[] = [
   {
     date: "2026-09-02",
+    title: "Produto importado do Bling agora encontra anúncio no Mercado Livre",
+    description: "A busca de candidatos não trazia nada para produto que veio do Bling, e rerodar não adiantava — o nome e o código de barras não iam junto para a linha do produto, então a busca saía sem o que procurar (e sem mensagem de erro). Agora vão. Projetos importados antes do ajuste precisam de um reprocessamento para passar a funcionar."
+  },
+  {
+    date: "2026-09-02",
     title: "O botão de abrir o menu saiu de cima do título",
     description: "Com o menu recolhido, o botão de reabrir ficava flutuando no canto, espremido em cima do rótulo da tela. Agora ele fica ancorado no cabeçalho, do lado do título de cada tela. A faixa vazia que sobrava à esquerda também sumiu: com o menu fechado o conteúdo usa a tela inteira."
   },

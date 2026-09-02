@@ -435,7 +435,12 @@ describe("importBlingProducts", () => {
 
     await importBlingProducts("proj1");
     expect(update.mock.calls[1][0].data.cost).toBeNull();
-    expect(update.mock.calls[1][0].data.rawSpreadsheetData).toBeNull();
+    // A linha nao fica mais vazia: Nome/Codigo/GTIN sao gravados sempre desde
+    // 2026-09-02 (a busca do ML monta a consulta a partir dela, nao das colunas).
+    // O que este teste tranca e o Custo SUMIR da linha, nao a linha virar null.
+    const linhaSemCusto = JSON.parse(update.mock.calls[1][0].data.rawSpreadsheetData);
+    expect(linhaSemCusto).not.toHaveProperty("Custo");
+    expect(linhaSemCusto).toMatchObject({ Nome: "Existente", Codigo: "SKU1" });
     expect(approvalUpdateMany).toHaveBeenCalledOnce();
   });
 

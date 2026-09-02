@@ -1,5 +1,44 @@
 # Handoff - Central de Curadoria e Precificacao Mercado Livre (AutomaTruth)
 
+## Sessao 2026-09-02 (busca do ML nao rodava em produto vindo do Bling)
+
+Sintoma relatado: projeto Infinium (50 produtos importados do Bling) nao trazia
+anuncio nenhum, e "rerodar a busca do ML" nao mudava nada.
+
+**Causa**: `rawSheetPatch` (`lib/bling-import.ts`) gravava na linha so Custo,
+PesoLiquido, PesoBruto, Largura, Altura, Profundidade e a descricao. Nome, codigo
+e GTIN iam so pras COLUNAS do ProductReview. Mas a busca monta a consulta a partir
+da LINHA (`normalizeSpreadsheetRow` le Nome/Codigo/GTIN de `rawSpreadsheetData`), e
+`app/api/products/[id]/relookup/route.ts` tem a porta:
+
+```ts
+if (!row || (!row.LinkAnuncio && !row.Nome && !row.GTIN)) return { skipped: "sem_dados" }
+```
+
+Todo produto vindo do Bling batia ali e voltava `ok: true` - falha SILENCIOSA, sem
+erro na tela. Prova: zero WebhookLog nos 50 produtos do Infinium (nenhuma chamada
+saiu), contra 311 `ml_lookup` com sucesso no mesmo periodo em projetos de planilha.
+
+**Fix**: `identityPatch` (Nome/Codigo/GTIN) entra na criacao SEMPRE; na atualizacao
+so preenche chave FALTANTE - produto que veio de planilha mantem a identidade da
+planilha, que e a que o operador curou em cima.
+
+**Backfill**: `scripts/backfill-identidade-linha-bling.ts` (`--projeto X --apply`).
+Rodado so no Infinium (50) por decisao do dono. Ficaram 833 produtos com o mesmo
+buraco em 8 projetos: MegaAr 257, Loves Day 145, Mega10 129, Fellas 88, Real Print
+75, Casa Polidor 74, HL Imports 47, Otica Redlux 18.
+
+**Verificado com dado real** (2 produtos do Infinium, chamada de verdade a API do
+ML): 6 candidatos cada. Os endpoints da busca (`products/search`,
+`domain_discovery`) respondem normal - nao sao os que dao 403.
+
+Um teste antigo (`preserva custo quando o Bling omite o campo`) travava "linha
+vazia vira null"; com a identidade sempre presente isso mudou de contrato, e ele
+passou a checar o que de fato protegia: o Custo sumir da linha.
+
+Suite: 235 arquivos, 2531 testes, verde; `tsc --noEmit` limpo.
+
+
 ## Sessao 2026-09-02 (botao do menu ancorado no cabecalho)
 
 Reclamacao do dono: "o posicionamento desse botao ta muito ruim aqui... tem que
