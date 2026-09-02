@@ -221,10 +221,13 @@ export async function getQueueCounts(projectId: string): Promise<{
   // de imagens do grid): tem imagem pending_review/aprovada parcial, e nao "minhas fotos".
   const photosToReview = products.filter((p) => {
     if (p.useOwnImages) return false;
-    const visible = (imagesByProduct.get(p.id) ?? []).filter((status) => status !== "rejected");
+    const relevantes = (imagesByProduct.get(p.id) ?? []).filter((status) => status !== "rejected");
+    const visible = relevantes.filter((status) => status !== "discarded");
     const approved = visible.filter((status) => status === "approved").length;
     const pending = visible.filter((status) => status === "pending_review").length;
-    if (approved >= 4) return false;
+    // Foto descartada baixa o total exigido (mesma regra de product-status-humano):
+    // sem isto o produto ficava eternamente na conta de "fotos para revisar".
+    if (approved >= Math.max(1, 4 - (relevantes.length - visible.length))) return false;
     return pending > 0 || approved > 0;
   }).length;
 

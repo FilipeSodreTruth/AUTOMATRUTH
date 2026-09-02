@@ -7,7 +7,11 @@ import { maybeConsumeCredit } from "@/lib/client-consume";
 
 export const dynamic = "force-dynamic";
 
-const VALID_STATUS = new Set(["approved", "rejected", "pending_review"]);
+// "discarded" = o revisor NAO quer essa foto no anuncio e NAO quer outra no lugar.
+// Diferente de "rejected" (que volta pra fila do robo): as duas filas de geracao
+// (/api/images/pending e pendingWorkerSlots) so refazem "rejected" e "queued", entao
+// qualquer outro status ja bloqueia a regeracao sem precisar de codigo novo la.
+const VALID_STATUS = new Set(["approved", "rejected", "pending_review", "discarded"]);
 
 // Garante sessao valida e acesso ao projeto do produto.
 async function ensureAccess(productId: string) {
@@ -33,7 +37,8 @@ export async function GET(_request: Request, context: { params: Promise<{ id: st
   return NextResponse.json({ ok: true, images });
 }
 
-// Aprova/rejeita uma imagem (slot). Rejeitar faz o robo refazer na proxima rodada.
+// Aprova/rejeita/descarta uma imagem (slot). Rejeitar faz o robo refazer na proxima
+// rodada; descartar tira a foto do anuncio e NAO gera outra no lugar.
 export async function PATCH(request: Request, context: { params: Promise<{ id: string }> }) {
   const { id } = await context.params;
   const access = await ensureAccess(id);
@@ -48,7 +53,7 @@ export async function PATCH(request: Request, context: { params: Promise<{ id: s
   // Motivo da rejeicao (opcional): vira mini-prompt de correcao na regeracao.
   const reason = String(body?.reason || "").trim().slice(0, 600);
   if (!slot || !VALID_STATUS.has(status)) {
-    return NextResponse.json({ ok: false, error: "Informe slot e status (approved | rejected | pending_review)." }, { status: 400 });
+    return NextResponse.json({ ok: false, error: "Informe slot e status (approved | rejected | pending_review | discarded)." }, { status: 400 });
   }
 
   const existing = await prisma.productImage.findUnique({

@@ -8,6 +8,11 @@ export type PatchNote = {
 // CLAUDE.md na raiz do repo pra convencao de quando adicionar uma entrada).
 export const PATCH_NOTES: PatchNote[] = [
   {
+    date: "2026-09-02",
+    title: "Botão de lixeira: descartar uma foto sem que o robô gere outra",
+    description: "Antes, recusar uma foto sempre pedia outra no lugar. Agora cada foto tem também um botão de lixeira: ela sai do anúncio, o robô não refaz e o produto pode ser exportado com as fotos que sobraram (o contador passa a mostrar 3/3, por exemplo). Mudou de ideia? Clicar em Aprovar devolve a foto para o anúncio."
+  },
+  {
     date: "2026-09-01",
     title: "A tela do produto não faz mais você subir para clicar em Próximo",
     description: "Em telas grandes, a página inteira deixou de rolar: agora rolam as duas colunas, cada uma por dentro. O título, os botões Anterior/Próximo e as etapas (Anúncio, Descrição, Imagens) ficam sempre à vista, mesmo com a revisão rolada até o fim. As etapas subiram para essa barra, e a tela ganhou espaço com o cabeçalho mais compacto e a faixa vazia do topo removida."
