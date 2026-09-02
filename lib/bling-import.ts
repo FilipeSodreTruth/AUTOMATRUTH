@@ -263,6 +263,14 @@ async function findMatchingProductReview(projectId: string, blingProductId: stri
 interface RawSheetFields {
   cost?: number | null;
   costProvided?: boolean;
+  // Identidade do produto. Vai pras COLUNAS do ProductReview de qualquer jeito,
+  // mas precisa estar tambem na linha: a busca do ML monta a consulta a partir
+  // do rawSpreadsheetData (normalizeSpreadsheetRow le Nome/Codigo/GTIN dali),
+  // nao das colunas. Sem isso todo produto importado do Bling era barrado no
+  // relookup com "sem_dados" e nunca chegava a chamar a API.
+  nome?: string;
+  sku?: string;
+  gtin?: string;
   pesoLiquido?: number;
   pesoBruto?: number;
   largura?: number;
@@ -305,12 +313,27 @@ function rawSheetPatch(fields: RawSheetFields): Record<string, unknown> {
   return patch;
 }
 
+// Nome/Codigo/GTIN da linha. Separado do rawSheetPatch porque na ATUALIZACAO eles
+// nao podem sobrescrever o que ja esta la: produto que veio de planilha tem a
+// identidade da planilha, e o operador pode ja ter curado em cima dela.
+function identityPatch(fields: RawSheetFields): Record<string, unknown> {
+  const patch: Record<string, unknown> = {};
+  if (fields.nome?.trim()) patch.Nome = fields.nome.trim();
+  if (fields.sku?.trim()) patch.Codigo = fields.sku.trim();
+  if (fields.gtin?.trim()) patch.GTIN = fields.gtin.trim();
+  return patch;
+}
+
 // Mescla os campos vindos do Bling que so vivem em rawSpreadsheetData,
 // preservando as demais chaves (planilha original).
 function mergeIntoRawSpreadsheetData(existingRaw: string | null, fields: RawSheetFields): string | null {
   const data = fromJsonString<Record<string, unknown>>(existingRaw, {});
   if (fields.costProvided && fields.cost === null) delete data.Custo;
   Object.assign(data, rawSheetPatch(fields));
+  // So preenche identidade que falta - nunca troca a que ja existe.
+  for (const [chave, valor] of Object.entries(identityPatch(fields))) {
+    if (!String(data[chave] ?? "").trim()) data[chave] = valor;
+  }
   if (fields.description && !hasDescriptionValue(data)) {
     data["Principais informações do produto"] = fields.description;
   }
@@ -382,7 +405,10 @@ async function upsertOne(projectId: string, blingProductId: string, data: Upsert
     largura: data.largura,
     altura: data.altura,
     profundidade: data.profundidade,
-    description: data.description
+    description: data.description,
+    nome: data.originalName,
+    sku: data.sku,
+    gtin: data.gtin
   };
 
   if (existing) {
@@ -435,7 +461,7 @@ async function upsertOne(projectId: string, blingProductId: string, data: Upsert
     return { action: "updated", name: data.originalName, sku: data.sku, id: existing.id, shouldPopulateImages };
   }
 
-  const createPatch = rawSheetPatch(sheetFields);
+  const createPatch = { ...rawSheetPatch(sheetFields), ...identityPatch(sheetFields) };
   if (sheetFields.description) {
     createPatch["Principais informações do produto"] = sheetFields.description;
   }
