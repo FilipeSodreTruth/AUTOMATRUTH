@@ -6,6 +6,7 @@ import { BarChart3, Bot, Boxes, Cable, ChevronRight, PanelLeft, Loader2, FileSpr
 import { ImageLightbox } from "@/components/ImageLightbox";
 import { ThemeToggle } from "@/components/ThemeToggle";
 import { CATEGORY_REFERENCE_PHOTOS_ENABLED } from "@/lib/feature-flags";
+import { cn } from "@/lib/utils";
 
 type NavItem = { href: string; label: string; icon: typeof FolderKanban };
 type NavGroup = { title: string | null; items: NavItem[] };
@@ -111,6 +112,16 @@ function SidebarContent({ role }: { role?: string }) {
     <div className="flex h-full flex-col">
       {/* Marca — logo preta no claro, branca no escuro (classes logo-* em globals.css) */}
       <div className="mb-8 px-4 pt-6">
+        <button
+          type="button"
+          onClick={toggleNav}
+          title="Recolher o menu"
+          aria-label="Recolher o menu"
+          className="focus-ring float-right hidden h-8 w-8 items-center justify-center rounded-control lg:inline-flex"
+          style={{ color: "var(--sidebar-muted)" }}
+        >
+          <PanelLeft size={16} />
+        </button>
         <img src="/logo-truth-preta.png" alt="Truth Commerce" className="logo-light h-10 w-auto" />
         <img src="/logo-truth-branca.png" alt="Truth Commerce" className="logo-dark h-10 w-auto" />
         <p className="mt-2 text-xs" style={{ color: "var(--sidebar-muted)" }}>AutomaTruth</p>
@@ -172,12 +183,16 @@ function SidebarContent({ role }: { role?: string }) {
 // Recolher/abrir o menu: classe no <html> + localStorage, sem estado de React.
 // Assim o menu ja nasce recolhido em toda tela (o script de app/layout.tsx le o
 // localStorage antes da hidratacao) em vez de piscar aberto a cada navegacao.
-function toggleNav() {
+export function toggleNav() {
   const off = document.documentElement.classList.toggle("nav-collapsed");
   try { localStorage.setItem("tc_nav", off ? "off" : "on"); } catch { /* modo anonimo */ }
 }
 
-export function AppShell({ children, role }: { children: React.ReactNode; role?: string }) {
+// `botaoDeMenuNaPagina` = a propria tela ja mostra o botao de abrir o menu em
+// algum lugar melhor (a tela do produto poe ele na barra de Anterior/Proximo).
+// Nesse caso o botao flutuante nao aparece e a canaleta da esquerda tambem nao
+// existe - o conteudo encosta na borda.
+export function AppShell({ children, role, botaoDeMenuNaPagina }: { children: React.ReactNode; role?: string; botaoDeMenuNaPagina?: boolean }) {
   const pathname = usePathname();
   const mobileNav = [...navGroupsForRole(role).flatMap((g) => g.items), ...footerNav];
   return (
@@ -224,25 +239,24 @@ export function AppShell({ children, role }: { children: React.ReactNode; role?:
         </div>
       </header>
 
-      <div className="app-content lg:pl-56">
-        {/* Barra fixa do topo (desktop): so o botao de recolher/abrir o menu.
-            Antes ele era flutuante e caia em cima do titulo da pagina. */}
-        <div
-          className="sticky top-0 z-30 hidden items-center border-b px-4 py-1.5 lg:flex"
-          style={{ background: "var(--bg)", borderColor: "var(--line)" }}
-        >
+      <div className={cn("app-content lg:pl-56", botaoDeMenuNaPagina && "sem-canaleta")}>
+        {/* Botao de ABRIR, so quando o menu esta recolhido (CSS em globals.css).
+            Mora na canaleta que o `.app-content` abre a esquerda nesse estado -
+            sem ela o botao cairia em cima do titulo da pagina, que foi como
+            ficou na primeira tentativa. Recolher e pelo botao dentro do menu. */}
+        {!botaoDeMenuNaPagina && (
           <button
             type="button"
             onClick={toggleNav}
-            title="Recolher ou abrir o menu"
-            aria-label="Recolher ou abrir o menu"
-            className="focus-ring inline-flex h-8 w-8 items-center justify-center rounded-control"
+            title="Abrir o menu"
+            aria-label="Abrir o menu"
+            className="nav-reopen focus-ring fixed left-0.5 top-2 z-30 h-7 w-6 items-center justify-center rounded-control"
             style={{ color: "var(--muted)" }}
           >
             <PanelLeft size={16} />
           </button>
-        </div>
-        <main className="p-4 lg:p-8">{children}</main>
+        )}
+        <main className="p-4 lg:px-3 lg:py-2">{children}</main>
       </div>
       <ImageLightbox />
     </div>
