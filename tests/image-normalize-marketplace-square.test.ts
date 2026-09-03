@@ -35,7 +35,7 @@ describe("normalizeMarketplaceSquare", () => {
       const meta = await sharp(Buffer.from(out!.bytes)).metadata();
       expect(meta.width).toBe(MARKETPLACE_SQUARE);
       expect(meta.height).toBe(MARKETPLACE_SQUARE);
-      expect(out!.contentType).toBe("image/jpeg");
+      expect(out!.contentType).toBe("image/png");
     }
   );
 

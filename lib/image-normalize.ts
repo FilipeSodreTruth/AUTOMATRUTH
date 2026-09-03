@@ -44,7 +44,7 @@ export async function normalizeForUpload(
 //
 // So o botao "Usar no cadastro" passa por aqui - foto que o operador sobe do PC
 // dele continua no caminho normal (decisao do dono, 2026-09-01).
-export async function normalizeMarketplaceSquare(input: Uint8Array | ArrayBuffer): Promise<NormalizedImage | null> {
+export async function normalizeMarketplaceSquare(input: Uint8Array | ArrayBuffer): Promise<NormalizedPng | null> {
   try {
     const { default: sharp } = await import("sharp");
     const buf = Buffer.from(input instanceof ArrayBuffer ? new Uint8Array(input) : input);
@@ -58,9 +58,10 @@ export async function normalizeMarketplaceSquare(input: Uint8Array | ArrayBuffer
         background: { r: 255, g: 255, b: 255, alpha: 1 }
       })
       .flatten({ background: { r: 255, g: 255, b: 255 } })
-      .jpeg({ quality: 92 })
+      // Foto extra (slot extra-*): sempre PNG, nunca webp - a Shopee rejeita webp.
+      .png()
       .toBuffer();
-    return { bytes: new Uint8Array(bytes), contentType: "image/jpeg", ext: "jpg" };
+    return { bytes: new Uint8Array(bytes), contentType: "image/png", ext: "png" };
   } catch {
     return null;
   }
@@ -76,6 +77,27 @@ export async function normalizeUploadedImage(input: Uint8Array | ArrayBuffer): P
       .jpeg({ quality: 92 })
       .toBuffer();
     return { bytes: new Uint8Array(bytes), contentType: "image/jpeg", ext: "jpg" };
+  } catch {
+    return null;
+  }
+}
+
+export type NormalizedPng = { bytes: Uint8Array; contentType: "image/png"; ext: "png" };
+
+// Fotos EXTRAS (components/ProductImagesPanel "Minhas fotos extras"): sempre PNG,
+// nunca webp - a Shopee rejeita webp na exportacao. Diferente de normalizeUploadedImage
+// (JPEG canonico, usado por own-images/robo/worker); aqui a foto entra como veio
+// (arquivo ou link) e so troca de formato, sem forcar fundo branco nem JPEG.
+export async function normalizeExtraPhoto(input: Uint8Array | ArrayBuffer): Promise<NormalizedPng | null> {
+  try {
+    const { default: sharp } = await import("sharp");
+    const buf = Buffer.from(input instanceof ArrayBuffer ? new Uint8Array(input) : input);
+    const bytes = await sharp(buf)
+      .rotate()
+      .resize({ width: MAX_UPLOAD_DIM, height: MAX_UPLOAD_DIM, fit: "inside", withoutEnlargement: true })
+      .png()
+      .toBuffer();
+    return { bytes: new Uint8Array(bytes), contentType: "image/png", ext: "png" };
   } catch {
     return null;
   }
