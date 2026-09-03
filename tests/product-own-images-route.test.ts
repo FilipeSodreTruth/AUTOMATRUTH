@@ -20,7 +20,7 @@ vi.mock("@/lib/prisma", () => ({
 }));
 vi.mock("@/lib/session", () => ({ getSessionUser: vi.fn() }));
 vi.mock("@/lib/project-context", () => ({ ensureProjectAccess: vi.fn() }));
-vi.mock("@/lib/supabase-storage", () => ({ uploadImage: vi.fn() }));
+vi.mock("@/lib/supabase-storage", () => ({ uploadImage: vi.fn().mockResolvedValue({ publicUrl: "https://cdn/rehosted.png" }) }));
 vi.mock("@/lib/image-rehost", () => ({
   fetchImageBytes: vi.fn(),
   normalizeImageUrl: (u: string) => u,
@@ -96,12 +96,24 @@ describe("POST /api/products/[id]/extra-images", () => {
   });
 
   it("cria a foto extra aprovada e debita o cadastro DEPOIS da escrita", async () => {
-    const res = await extraImagesPOST(jsonRequest("https://cdn/x.png"), params);
+    vi.mocked(fetchImageBytes).mockResolvedValue({ bytes: new Uint8Array([1, 2, 3]), contentType: "image/webp", ext: "webp" });
+    const res = await extraImagesPOST(jsonRequest("https://cdn/x.webp"), params);
     expect(res.status).toBe(200);
     expect(gateProjectMutation).toHaveBeenCalledWith("proj1");
     expect(maybeConsumeCredit).toHaveBeenCalledWith("p1", "cliente@x.com");
     expect(imageCreate.mock.invocationCallOrder[0]).toBeLessThan(
       vi.mocked(maybeConsumeCredit).mock.invocationCallOrder[0]
     );
+  });
+
+  // Link que nao baixa (privado, expirado - ex: URL assinada do Bling) NUNCA pode
+  // virar publicUrl guardado cru: ja causou export apagar foto de produto real
+  // (o export manda esse link de volta pro Bling, que nao consegue buscar).
+  it("link que nao baixa: 400 explicito, sem criar imagem nem debitar", async () => {
+    vi.mocked(fetchImageBytes).mockResolvedValue(null);
+    const res = await extraImagesPOST(jsonRequest("https://expirado/x.jpg"), params);
+    expect(res.status).toBe(400);
+    expect(imageCreate).not.toHaveBeenCalled();
+    expect(maybeConsumeCredit).not.toHaveBeenCalled();
   });
 });

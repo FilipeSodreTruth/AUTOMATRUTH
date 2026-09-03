@@ -1,4 +1,4 @@
-import { blingFetch } from "@/lib/bling-client";
+import { blingFetch, sleep } from "@/lib/bling-client";
 import type { BlingProductPayload } from "@/lib/bling-api-export";
 
 export type UpsertAction = "created" | "updated" | "skipped";
@@ -54,6 +54,12 @@ export async function upsertBlingProduct(
       if (!clearRes.ok) {
         return { ok: false, action: "updated", blingId: existingId, error: `Falha ao limpar imagem antes do update: ${blingError(clearRes.body)}`, raw: clearRes.body };
       }
+      // O 200 do PUT de limpar nao garante que o Bling ja processou a mudanca
+      // internamente antes do proximo PUT chegar (mais provavel de dar corrida
+      // num lote rodando varios produtos seguidos rapido) - da uma folga antes
+      // do PUT real, senao ele pode ver o campo ainda "nao vazio" e ignorar a
+      // foto nova de novo, so que agora sem erro nenhum (os dois PUTs sucesso).
+      await sleep(1500);
     }
     const res = await blingFetch<{ data?: { id: number } }>(`/produtos/${existingId}`, { method: "PUT", body }, projectId);
     if (!res.ok) return { ok: false, action: "updated", blingId: existingId, error: blingError(res.body), raw: res.body };

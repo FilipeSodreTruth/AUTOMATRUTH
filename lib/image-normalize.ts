@@ -42,9 +42,11 @@ export async function normalizeForUpload(
 // vez de ser esticada pra 1200. Esticada ela fica borrada, e foto borrada num
 // anuncio e pior do que foto pequena e nitida.
 //
-// So o botao "Usar no cadastro" passa por aqui - foto que o operador sobe do PC
-// dele continua no caminho normal (decisao do dono, 2026-09-01).
-export async function normalizeMarketplaceSquare(input: Uint8Array | ArrayBuffer): Promise<NormalizedImage | null> {
+// Usada em TODA foto extra (upload manual, link rehospedado, "Usar no cadastro")
+// - nunca destoa das 4 artes da IA na galeria/anuncio, e nunca sai webp (Shopee
+// rejeita). Ate 2026-09-03 so o "Usar no cadastro" passava por aqui; upload manual
+// so limitava o lado maior (sem quadro), decisao revertida no mesmo dia.
+export async function normalizeMarketplaceSquare(input: Uint8Array | ArrayBuffer): Promise<NormalizedPng | null> {
   try {
     const { default: sharp } = await import("sharp");
     const buf = Buffer.from(input instanceof ArrayBuffer ? new Uint8Array(input) : input);
@@ -58,9 +60,10 @@ export async function normalizeMarketplaceSquare(input: Uint8Array | ArrayBuffer
         background: { r: 255, g: 255, b: 255, alpha: 1 }
       })
       .flatten({ background: { r: 255, g: 255, b: 255 } })
-      .jpeg({ quality: 92 })
+      // Foto extra (slot extra-*): sempre PNG, nunca webp - a Shopee rejeita webp.
+      .png()
       .toBuffer();
-    return { bytes: new Uint8Array(bytes), contentType: "image/jpeg", ext: "jpg" };
+    return { bytes: new Uint8Array(bytes), contentType: "image/png", ext: "png" };
   } catch {
     return null;
   }
@@ -80,3 +83,5 @@ export async function normalizeUploadedImage(input: Uint8Array | ArrayBuffer): P
     return null;
   }
 }
+
+export type NormalizedPng = { bytes: Uint8Array; contentType: "image/png"; ext: "png" };

@@ -3,7 +3,8 @@ import { ensureProjectAccess } from "@/lib/project-context";
 import { prisma } from "@/lib/prisma";
 import { getSessionUser } from "@/lib/session";
 import { uploadImage } from "@/lib/supabase-storage";
-import { normalizeForUpload, normalizeMarketplaceSquare } from "@/lib/image-normalize";
+import { normalizeMarketplaceSquare } from "@/lib/image-normalize";
+import { fetchImageBytes, normalizeImageUrl } from "@/lib/image-rehost";
 import { gateProjectMutation } from "@/lib/client-gate";
 import { maybeConsumeCredit } from "@/lib/client-consume";
 
@@ -58,15 +59,11 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
       const form = await request.formData();
       const files = [...form.getAll("files"), form.get("file")].filter((f): f is File => f instanceof File);
       if (!files.length) return NextResponse.json({ ok: false, error: "Envie pelo menos uma imagem." }, { status: 400 });
-      // Foto vinda do "Usar no cadastro" (anuncio do ML) entra em quadro branco de
-      // 1200x1200, mesma dimensao das 4 artes da IA - anuncio traz cada foto numa
-      // proporcao. Foto que o operador sobe do PC dele NAO passa por isso.
-      const doAnuncio = String(form.get("origem") || "") === "anuncio";
       for (const file of files) {
         const raw = new Uint8Array(await file.arrayBuffer());
-        // Foto de usuario e normalizada (JPEG canonico): celular gera MPO/HDR que a OpenAI recusa.
-        const quadrada = doAnuncio ? await normalizeMarketplaceSquare(raw) : null;
-        const img = quadrada ?? (await normalizeForUpload(raw, file.type || "image/png", EXT_BY_TYPE[file.type] || "png"));
+        // Toda foto extra entra em quadro branco 1200x1200 PNG - mesma dimensao das
+        // 4 artes da IA (nao destoa na galeria/anuncio) e nunca webp (Shopee rejeita).
+        const img = (await normalizeMarketplaceSquare(raw)) ?? { bytes: raw, contentType: file.type || "image/png", ext: EXT_BY_TYPE[file.type] || "png" };
         const ext = img.ext;
         const bytes = img.bytes;
         const slot = `extra-${index}`;
@@ -80,13 +77,24 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
       }
     } else {
       const body = await request.json().catch(() => ({}));
-      const url = String(body?.url || "").trim();
+      const url = normalizeImageUrl(String(body?.url || "").trim());
       if (!/^https?:\/\//i.test(url)) return NextResponse.json({ ok: false, error: "Informe um link de imagem valido." }, { status: 400 });
+      // Baixa e re-hospeda no nosso Storage - NUNCA guarda o link cru aqui: um link
+      // temporario (ex: URL assinada do proprio Bling, expira em horas) ja causou
+      // export perder a foto do produto silenciosamente (Bling nao conseguiu buscar
+      // o link vencido, e o passo de "limpar antes" ja tinha rodado - ver upsertBlingProduct).
+      const fetched = await fetchImageBytes(url);
+      if (!fetched) {
+        return NextResponse.json({ ok: false, error: "Nao consegui baixar essa imagem (link privado, expirado ou fora do ar). Baixe a foto e suba o arquivo em vez do link." }, { status: 400 });
+      }
+      const img = (await normalizeMarketplaceSquare(fetched.bytes)) ?? { bytes: fetched.bytes, contentType: fetched.contentType, ext: fetched.ext };
       const slot = `extra-${index}`;
+      const path = `${projectId}/${id}/extra/${slot}-${Date.now()}.${img.ext}`;
+      const up = await uploadImage(path, img.bytes, img.contentType);
       await prisma.productImage.create({
-        data: { productReviewId: id, slot, label: "Foto propria", status: "approved", publicUrl: url }
+        data: { productReviewId: id, slot, label: "Foto propria", status: "approved", storagePath: path, publicUrl: up.publicUrl }
       });
-      created.push({ slot, publicUrl: url });
+      created.push({ slot, publicUrl: up.publicUrl });
     }
 
     // Conta cliente: se estas fotos FINALIZARAM o produto, debita 1 cadastro (idempotente).
