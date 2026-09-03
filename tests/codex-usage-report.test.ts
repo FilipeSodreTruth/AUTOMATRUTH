@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { buildCodexUsageRows, buildDailyVolume } from "@/lib/codex-usage-report";
+import { buildCodexUsageRows, buildDailyVolume, buildProjectSpend } from "@/lib/codex-usage-report";
 
 describe("buildCodexUsageRows", () => {
   it("classifica estado por percentual e ordena do mais critico pro mais folgado", () => {
@@ -50,6 +50,35 @@ describe("buildCodexUsageRows", () => {
     const palpite = rows.find((r) => r.id === "u-app-login-antigo")!;
     expect(palpite.identidadeReal).toBe(false);
     expect(palpite.name).toBe("João Larcerda");
+  });
+});
+
+describe("buildProjectSpend", () => {
+  // Pedido do dono, 2026-09-03: "quero saber quem esta gastando" pelo dono do
+  // projeto, sem precisar que cada um tenha conta Codex propria primeiro.
+  it("agrupa por projeto e por dono, calculando % do dono sobre o total", () => {
+    const owners = new Map([
+      ["u-sofre", { name: "Sofré", email: "sofre@x.com" }],
+      ["u-silva", { name: "Silva", email: "silva@x.com" }],
+    ]);
+    const rows = [
+      { tokensTotal: 100, productReview: { project: { id: "p1", name: "Infinium", ownerId: "u-sofre" } } },
+      { tokensTotal: 200, productReview: { project: { id: "p1", name: "Infinium", ownerId: "u-sofre" } } },
+      { tokensTotal: 500, productReview: { project: { id: "p2", name: "Real Print", ownerId: "u-silva" } } },
+    ];
+    const { porProjeto, porDono } = buildProjectSpend(rows, owners);
+
+    expect(porProjeto).toEqual([
+      { projectId: "p2", projectName: "Real Print", ownerLabel: "Silva", imagens: 1, tokens: 500 },
+      { projectId: "p1", projectName: "Infinium", ownerLabel: "Sofré", imagens: 2, tokens: 300 },
+    ]);
+    expect(porDono.map((d) => d.ownerLabel)).toEqual(["Silva", "Sofré"]);
+    expect(porDono.find((d) => d.ownerLabel === "Sofré")).toMatchObject({ imagens: 2, tokens: 300, pct: 37.5 });
+  });
+
+  it("imagem sem projeto (produto sem projectId) nao quebra, cai em '(sem projeto)'", () => {
+    const { porProjeto } = buildProjectSpend([{ tokensTotal: 50, productReview: { project: null } }], new Map());
+    expect(porProjeto[0]).toMatchObject({ projectId: "(sem projeto)", projectName: "(sem projeto)" });
   });
 });
 

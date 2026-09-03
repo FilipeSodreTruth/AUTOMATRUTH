@@ -70,6 +70,68 @@ export function buildCodexUsageRows(
     .sort((a, b) => (b.primaryPercent ?? 0) - (a.primaryPercent ?? 0));
 }
 
+export type ProjectSpendRow = {
+  projectId: string;
+  projectName: string;
+  ownerLabel: string;
+  imagens: number;
+  tokens: number;
+};
+
+export type OwnerSpendRow = {
+  ownerLabel: string;
+  imagens: number;
+  tokens: number;
+  pct: number;
+};
+
+// "Quem esta gastando" por DONO DE PROJETO, nao por login do Codex. Diferente
+// de CodexUsageRow (que precisa de todo mundo logar com conta Codex propria
+// pra separar direito), isto funciona com o dado que ja existe hoje: cada
+// imagem sabe o projeto, cada projeto tem um dono. E so um indicio (quem
+// gerou fisicamente pode nao ser o dono), mas na pratica do time cada um roda
+// o robo no proprio projeto - e o pedido do dono, 2026-09-03: "quero saber
+// quem esta gastando" sem precisar deslogar ninguem primeiro.
+export function buildProjectSpend(
+  rows: Array<{
+    tokensTotal: number | null;
+    productReview: { project: { id: string; name: string; ownerId: string } | null } | null;
+  }>,
+  owners: Map<string, { name: string | null; email: string | null }>
+): { porProjeto: ProjectSpendRow[]; porDono: OwnerSpendRow[] } {
+  const porProjetoMap = new Map<string, ProjectSpendRow>();
+  const porDonoMap = new Map<string, { imagens: number; tokens: number }>();
+  let totalTokens = 0;
+
+  for (const r of rows) {
+    const p = r.productReview?.project;
+    const projectId = p?.id || "(sem projeto)";
+    const projectName = p?.name || "(sem projeto)";
+    const owner = p?.ownerId ? owners.get(p.ownerId) : null;
+    const ownerLabel = owner?.name || owner?.email || (p?.ownerId ?? "?");
+    const tokens = r.tokensTotal || 0;
+
+    const proj = porProjetoMap.get(projectId) ?? { projectId, projectName, ownerLabel, imagens: 0, tokens: 0 };
+    proj.imagens += 1;
+    proj.tokens += tokens;
+    porProjetoMap.set(projectId, proj);
+
+    const dono = porDonoMap.get(ownerLabel) ?? { imagens: 0, tokens: 0 };
+    dono.imagens += 1;
+    dono.tokens += tokens;
+    porDonoMap.set(ownerLabel, dono);
+
+    totalTokens += tokens;
+  }
+
+  const porProjeto = [...porProjetoMap.values()].sort((a, b) => b.tokens - a.tokens);
+  const porDono = [...porDonoMap.entries()]
+    .map(([ownerLabel, d]) => ({ ownerLabel, imagens: d.imagens, tokens: d.tokens, pct: totalTokens ? (d.tokens / totalTokens) * 100 : 0 }))
+    .sort((a, b) => b.tokens - a.tokens);
+
+  return { porProjeto, porDono };
+}
+
 export type CodexDailyVolume = { day: string; imagens: number; tokens: number };
 
 // Volume de imagens/tokens gerados pelo robo POR DIA (org inteira, todas as
