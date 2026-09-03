@@ -289,7 +289,7 @@ function backoffMs(attempt: number) {
   return Math.min(8000, 500 * 2 ** attempt) + Math.floor(Math.random() * 250);
 }
 
-function sleep(ms: number) {
+export function sleep(ms: number) {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 

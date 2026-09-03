@@ -1,7 +1,9 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 
 const { blingFetch } = vi.hoisted(() => ({ blingFetch: vi.fn() }));
-vi.mock("@/lib/bling-client", () => ({ blingFetch }));
+// sleep real (1.5s) deixaria a suite lenta pra nada - so a pausa entre o PUT de
+// limpar e o PUT real importa em producao, aqui os testes rodam sem esperar.
+vi.mock("@/lib/bling-client", () => ({ blingFetch, sleep: () => Promise.resolve() }));
 
 import { upsertBlingProduct } from "@/lib/bling-products";
 import type { BlingProductPayload } from "@/lib/bling-api-export";
