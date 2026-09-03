@@ -42,8 +42,10 @@ export async function normalizeForUpload(
 // vez de ser esticada pra 1200. Esticada ela fica borrada, e foto borrada num
 // anuncio e pior do que foto pequena e nitida.
 //
-// So o botao "Usar no cadastro" passa por aqui - foto que o operador sobe do PC
-// dele continua no caminho normal (decisao do dono, 2026-09-01).
+// Usada em TODA foto extra (upload manual, link rehospedado, "Usar no cadastro")
+// - nunca destoa das 4 artes da IA na galeria/anuncio, e nunca sai webp (Shopee
+// rejeita). Ate 2026-09-03 so o "Usar no cadastro" passava por aqui; upload manual
+// so limitava o lado maior (sem quadro), decisao revertida no mesmo dia.
 export async function normalizeMarketplaceSquare(input: Uint8Array | ArrayBuffer): Promise<NormalizedPng | null> {
   try {
     const { default: sharp } = await import("sharp");
@@ -83,22 +85,3 @@ export async function normalizeUploadedImage(input: Uint8Array | ArrayBuffer): P
 }
 
 export type NormalizedPng = { bytes: Uint8Array; contentType: "image/png"; ext: "png" };
-
-// Fotos EXTRAS (components/ProductImagesPanel "Minhas fotos extras"): sempre PNG,
-// nunca webp - a Shopee rejeita webp na exportacao. Diferente de normalizeUploadedImage
-// (JPEG canonico, usado por own-images/robo/worker); aqui a foto entra como veio
-// (arquivo ou link) e so troca de formato, sem forcar fundo branco nem JPEG.
-export async function normalizeExtraPhoto(input: Uint8Array | ArrayBuffer): Promise<NormalizedPng | null> {
-  try {
-    const { default: sharp } = await import("sharp");
-    const buf = Buffer.from(input instanceof ArrayBuffer ? new Uint8Array(input) : input);
-    const bytes = await sharp(buf)
-      .rotate()
-      .resize({ width: MAX_UPLOAD_DIM, height: MAX_UPLOAD_DIM, fit: "inside", withoutEnlargement: true })
-      .png()
-      .toBuffer();
-    return { bytes: new Uint8Array(bytes), contentType: "image/png", ext: "png" };
-  } catch {
-    return null;
-  }
-}

@@ -3,7 +3,7 @@ import { ensureProjectAccess } from "@/lib/project-context";
 import { prisma } from "@/lib/prisma";
 import { getSessionUser } from "@/lib/session";
 import { uploadImage } from "@/lib/supabase-storage";
-import { normalizeExtraPhoto, normalizeMarketplaceSquare } from "@/lib/image-normalize";
+import { normalizeMarketplaceSquare } from "@/lib/image-normalize";
 import { fetchImageBytes, normalizeImageUrl } from "@/lib/image-rehost";
 import { gateProjectMutation } from "@/lib/client-gate";
 import { maybeConsumeCredit } from "@/lib/client-consume";
@@ -59,15 +59,11 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
       const form = await request.formData();
       const files = [...form.getAll("files"), form.get("file")].filter((f): f is File => f instanceof File);
       if (!files.length) return NextResponse.json({ ok: false, error: "Envie pelo menos uma imagem." }, { status: 400 });
-      // Foto vinda do "Usar no cadastro" (anuncio do ML) entra em quadro branco de
-      // 1200x1200, mesma dimensao das 4 artes da IA - anuncio traz cada foto numa
-      // proporcao. Foto que o operador sobe do PC dele NAO passa por isso.
-      const doAnuncio = String(form.get("origem") || "") === "anuncio";
       for (const file of files) {
         const raw = new Uint8Array(await file.arrayBuffer());
-        // Foto extra: sempre PNG, nunca webp (Shopee rejeita webp na exportacao).
-        const quadrada = doAnuncio ? await normalizeMarketplaceSquare(raw) : null;
-        const img = quadrada ?? (await normalizeExtraPhoto(raw)) ?? { bytes: raw, contentType: file.type || "image/png", ext: EXT_BY_TYPE[file.type] || "png" };
+        // Toda foto extra entra em quadro branco 1200x1200 PNG - mesma dimensao das
+        // 4 artes da IA (nao destoa na galeria/anuncio) e nunca webp (Shopee rejeita).
+        const img = (await normalizeMarketplaceSquare(raw)) ?? { bytes: raw, contentType: file.type || "image/png", ext: EXT_BY_TYPE[file.type] || "png" };
         const ext = img.ext;
         const bytes = img.bytes;
         const slot = `extra-${index}`;
@@ -91,7 +87,7 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
       if (!fetched) {
         return NextResponse.json({ ok: false, error: "Nao consegui baixar essa imagem (link privado, expirado ou fora do ar). Baixe a foto e suba o arquivo em vez do link." }, { status: 400 });
       }
-      const img = (await normalizeExtraPhoto(fetched.bytes)) ?? { bytes: fetched.bytes, contentType: fetched.contentType, ext: fetched.ext };
+      const img = (await normalizeMarketplaceSquare(fetched.bytes)) ?? { bytes: fetched.bytes, contentType: fetched.contentType, ext: fetched.ext };
       const slot = `extra-${index}`;
       const path = `${projectId}/${id}/extra/${slot}-${Date.now()}.${img.ext}`;
       const up = await uploadImage(path, img.bytes, img.contentType);
