@@ -34,7 +34,7 @@
 import { writeFileSync, readFileSync, mkdtempSync, mkdirSync, copyFileSync, existsSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { imageSetFor, buildPrompt, buildReferenceStylePrompt, isolateCodexHome, runCodexImage } from "./codex-image-lib.mjs";
+import { imageSetFor, buildPrompt, buildReferenceStylePrompt, isolateCodexHome, runCodexImage, readCodexAccountIdentity } from "./codex-image-lib.mjs";
 
 function parseArgs(argv) {
   const out = {};
@@ -385,6 +385,7 @@ async function processProduct(product, imageSet) {
           promptUsed: prompt.slice(0, 2000),
           tokens: gen.usage?.tokens || null,
           rateLimits: gen.usage?.rateLimits || null,
+          codexAccountEmail: readCodexAccountIdentity()?.email || null,
         }),
       });
       const upJson = await upRes.json().catch(() => ({}));

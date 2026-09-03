@@ -126,7 +126,7 @@ const SCHEMA_HINT = `{
     "cena": "ambiente real coerente com o uso do produto",
     "uso": "como o produto aparece SENDO USADO/em funcionamento na cena (acao concreta)",
     "luz": "direcao e qualidade da luz",
-    "escala": "objeto de referencia de escala (copo, celular, mao em contexto)"
+    "escala": "objeto de referencia de escala (copo, celular, mao em contexto). Se o produto for ELETRICO e a cena mostrar ele ACESO/energizado, a mao de escala NUNCA toca a parte ativa (contato com algo aceso/quente e contraditorio) - use outro objeto ou uma mao numa parte nao energizada (interruptor, fio, suporte)"
   }
 }`;
 

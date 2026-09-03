@@ -5,15 +5,20 @@ import { prisma } from "@/lib/prisma";
 import { getSessionUser, isAdmin } from "@/lib/session";
 import { PaidImagesSection } from "@/components/usage/PaidImagesSection";
 import { ClientAccountsSection } from "@/components/usage/ClientAccountsSection";
+import { CodexUsageSection } from "@/components/usage/CodexUsageSection";
 import { getAccountUsage } from "@/lib/client-account-db";
 import { buildClientReportRow, type ClientReportRow } from "@/lib/client-report";
 import type { PaidBucket, PaidGroupBy } from "@/lib/paid-image-report";
+import { buildCodexUsageRows, buildDailyVolume, ROBOT_SLOTS } from "@/lib/codex-usage-report";
 
 export const dynamic = "force-dynamic";
 
 // Pagina de ADMIN (redirect logo abaixo), entao nada aqui filtra por dono: quem
-// chega ve tudo. O bloco de tokens do Codex saiu de proposito - Codex e assinatura,
-// custo R$0 por imagem, e medir token de algo gratuito nao gera decisao nenhuma.
+// chega ve tudo. O bloco de CUSTO (PaidImagesSection/ClientAccountsSection) segue
+// sem o Codex de proposito - e assinatura, custo R$0 por imagem, medir token de
+// algo gratuito nao gera decisao de custo nenhuma. O bloco de JANELA do Codex
+// (CodexUsageSection, abaixo) e outra coisa: mede o teto de USO da assinatura, nao
+// R$ - um operador quase fechou 100% da janela semanal num unico dia (2026-09-03).
 export default async function UsagePage({
   searchParams,
 }: {
@@ -30,7 +35,7 @@ export default async function UsagePage({
 
   const paidWhere = period ? { createdAt: { gte: new Date(Date.now() - period * 86400000) } } : {};
 
-  const [paidLogs, ultima, clientAccounts] = await Promise.all([
+  const [paidLogs, ultima, clientAccounts, codexUsages, robotVolumeRows] = await Promise.all([
     prisma.paidImageLog.findMany({
       where: paidWhere,
       select: {
@@ -49,7 +54,24 @@ export default async function UsagePage({
       orderBy: { createdAt: "asc" },
       select: { id: true, users: { select: { id: true } } },
     }),
+    prisma.codexUsage.findMany({
+      orderBy: { primaryPercent: "desc" },
+      select: { id: true, planType: true, primaryPercent: true, primaryWindowMin: true, primaryResetsAt: true, updatedAt: true },
+    }),
+    // So os slots do robo LOCAL (Codex) tem tokensTotal preenchido - os cards 2/3
+    // vem do worker pago. 7 dias basta pra explicar uma % de janela SEMANAL.
+    prisma.productImage.findMany({
+      where: { slot: { in: ROBOT_SLOTS }, tokensTotal: { not: null }, updatedAt: { gte: new Date(Date.now() - 7 * 86400000) } },
+      select: { updatedAt: true, tokensTotal: true },
+    }),
   ]);
+
+  const codexUsers = codexUsages.length
+    ? await prisma.user.findMany({ where: { id: { in: codexUsages.map((u) => u.id) } }, select: { id: true, name: true, email: true } })
+    : [];
+  const codexUserMap = new Map(codexUsers.map((u) => [u.id, { name: u.name, email: u.email }]));
+  const codexRows = buildCodexUsageRows(codexUsages, codexUserMap);
+  const dailyVolume = buildDailyVolume(robotVolumeRows);
 
   const rate = Number(process.env.BRL_PER_USD || 5.5);
 
@@ -102,6 +124,8 @@ export default async function UsagePage({
       />
 
       <ClientAccountsSection rows={clientRows} rate={rate} />
+
+      <CodexUsageSection rows={codexRows} dailyVolume={dailyVolume} />
     </AppShell>
   );
 }

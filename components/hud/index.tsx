@@ -103,11 +103,12 @@ const TONE_VAR: Record<Tone, string> = {
 };
 
 // Chip: status pill (texto + cor, nao so cor). Cores derivadas do token via color-mix p/ seguir o tema.
-export function Chip({ tone = "muted", children }: { tone?: Tone; children: React.ReactNode }) {
+export function Chip({ tone = "muted", title, children }: { tone?: Tone; title?: string; children: React.ReactNode }) {
   const v = TONE_VAR[tone];
   const isMuted = tone === "muted";
   return (
     <span
+      title={title}
       className="inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-bold tracking-[.04em]"
       style={{
         color: v,

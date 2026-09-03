@@ -8,6 +8,11 @@ export type PatchNote = {
 // CLAUDE.md na raiz do repo pra convencao de quando adicionar uma entrada).
 export const PATCH_NOTES: PatchNote[] = [
   {
+    date: "2026-09-03",
+    title: "Aviso automático quando a foto ambientada pode estar errada",
+    description: "A foto ambientada (a 4ª imagem, produto em uso) agora passa por uma checagem automática da IA comparando com a foto de referência real. Quando ela suspeita de algo (pino de conector fora do lugar, peça invertida, produto diferente do real), aparece um aviso amarelo no card — a decisão de aprovar ou rejeitar continua sempre sua."
+  },
+  {
     date: "2026-09-02",
     title: "Produto importado do Bling agora encontra anúncio no Mercado Livre",
     description: "A busca de candidatos não trazia nada para produto que veio do Bling, e rerodar não adiantava — o nome e o código de barras não iam junto para a linha do produto, então a busca saía sem o que procurar (e sem mensagem de erro). Agora vão. Projetos importados antes do ajuste precisam de um reprocessamento para passar a funcionar."

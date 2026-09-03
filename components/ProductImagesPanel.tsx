@@ -29,6 +29,9 @@ export type ProductImageItem = {
   status: string;
   publicUrl: string | null;
   updatedAt: string;
+  // Aviso de checagem automatica de fidelidade (so 4-ambientada, ver
+  // lib/image-fidelity-check.ts). So sinaliza - nunca muda o status.
+  fidelityWarning?: string | null;
 };
 
 // Slots canonicos (mesma ordem do robo / codex-image-lib).
@@ -504,6 +507,9 @@ export function ProductImagesPanel({
               {image?.publicUrl ? (
                 <>
                   {badge && <Chip tone={badge.tone}>{badge.text}</Chip>}
+                  {image.fidelityWarning && (
+                    <Chip tone="warn" title={image.fidelityWarning}>⚠ IA suspeita: {image.fidelityWarning}</Chip>
+                  )}
                   <div className="flex gap-1.5">
                     <Button
                       variant="primary"
