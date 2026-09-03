@@ -62,17 +62,21 @@ describe("upsertBlingProduct - update com imagens (limpar antes de repor)", () =
     expect(blingFetch.mock.calls[1][1]).toMatchObject({ method: "PUT" });
   });
 
-  it("limpar falhando (rede) nao impede o update real de rodar", async () => {
+  it("limpar falhando (rede/timeout) aborta o update com erro explicito, sem rodar o PUT real", async () => {
     blingFetch
-      .mockResolvedValueOnce({ ok: true, status: 200, body: { data: [{ id: 42, codigo: "SKU1" }] } })
-      .mockRejectedValueOnce(new Error("timeout"))
-      .mockResolvedValueOnce({ ok: true, status: 200, body: { data: { id: 42 } } });
+      .mockResolvedValueOnce({ ok: true, status: 200, body: { data: [{ id: 42, codigo: "SKU1" }] } }) // findBlingProductIdByCode
+      .mockResolvedValueOnce({ ok: false, status: 0, body: { error: "timeout" } }); // PUT de limpar falhou
 
     const payload = basePayload({ midia: { imagens: { imagensURL: [{ link: "https://x/foto.jpg" }] } } });
     const result = await upsertBlingProduct(payload, "update", "proj1");
 
-    expect(result).toEqual({ ok: true, action: "updated", blingId: 42 });
-    expect(blingFetch).toHaveBeenCalledTimes(3);
+    expect(result.ok).toBe(false);
+    expect(result.action).toBe("updated");
+    expect(result.blingId).toBe(42);
+    expect(result.error).toMatch(/limpar/i);
+    // Nao chega a rodar o PUT real (senao o Bling recebe a foto mas ignora, ja
+    // que o campo nao tava vazio - foto "sumida" com sucesso falso, ver bug original).
+    expect(blingFetch).toHaveBeenCalledTimes(2);
   });
 
   it("variacao com midia tambem e zerada no PUT de limpar", async () => {

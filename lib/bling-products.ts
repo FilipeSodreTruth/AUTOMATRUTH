@@ -46,10 +46,14 @@ export async function upsertBlingProduct(
     // (sem erro, sem trocar nada; confirmado ao vivo contra producao). Fix:
     // limpa (imagensURL:[]) num PUT a parte ANTES do update real - so entao o
     // proximo PUT (com a foto nova) e tratado como "campo vazio -> preenche" de
-    // novo. Best-effort: se o passo de limpar falhar, segue pro update normal
-    // mesmo assim (pior caso e a foto continuar como estava antes, igual hoje).
+    // novo. Se o passo de limpar falhar (rede/timeout), o PUT real seguiria
+    // atualizando tudo MENOS a foto (Bling ignora silenciosamente) e reportaria
+    // sucesso - por isso aborta aqui com erro explicito em vez de seguir.
     if (hasImages(body)) {
-      await blingFetch(`/produtos/${existingId}`, { method: "PUT", body: withImagesCleared(body) }, projectId).catch(() => null);
+      const clearRes = await blingFetch(`/produtos/${existingId}`, { method: "PUT", body: withImagesCleared(body) }, projectId);
+      if (!clearRes.ok) {
+        return { ok: false, action: "updated", blingId: existingId, error: `Falha ao limpar imagem antes do update: ${blingError(clearRes.body)}`, raw: clearRes.body };
+      }
     }
     const res = await blingFetch<{ data?: { id: number } }>(`/produtos/${existingId}`, { method: "PUT", body }, projectId);
     if (!res.ok) return { ok: false, action: "updated", blingId: existingId, error: blingError(res.body), raw: res.body };

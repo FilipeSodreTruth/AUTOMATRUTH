@@ -129,7 +129,10 @@ export function ProductImagesPanel({
   // produto que ja esta pronto. Mesma conta de lib/product-status-humano.
   const descartadas = aiVisible.filter((image) => image.status === "discarded").length;
   const necessarias = Math.max(1, 4 - descartadas);
-  const downloadable = visible.filter((image) => image.publicUrl);
+  // "Todas" de verdade: nao so o que esta visivel (aprovada/pendente/descartada) -
+  // inclui ate a rejeitada, pra "baixar todas" nunca deixar foto de fora so por
+  // causa do status. As extras (slot extra-*) ja vem aqui, sem filtro a mais.
+  const downloadable = images.filter((image) => image.publicUrl);
   // Usa `images` (nao `visible`) porque um slot de referencia rejeitado ainda esta
   // pendente de regeracao pro robo (ver lib/text-image-eligibility.ts pendingReferenceSlots)
   // mas ja foi removido de `visible` pelo filtro de status !== "rejected".
@@ -241,9 +244,18 @@ export function ProductImagesPanel({
       const folder = safeName(productName || "produto");
       const zip = new JSZip();
       const dir = zip.folder(folder) ?? zip;
+      const failedSlots: string[] = [];
       for (const image of downloadable) {
-        const res = await fetch(image.publicUrl as string);
-        dir.file(`${image.slot}.png`, await res.blob());
+        try {
+          const res = await fetch(image.publicUrl as string);
+          if (!res.ok) throw new Error(String(res.status));
+          dir.file(`${image.slot}.png`, await res.blob());
+        } catch {
+          failedSlots.push(image.slot);
+        }
+      }
+      if (failedSlots.length === downloadable.length) {
+        throw new Error("Nenhuma imagem pode ser baixada.");
       }
       const blob = await zip.generateAsync({ type: "blob" });
       const url = URL.createObjectURL(blob);
@@ -254,6 +266,9 @@ export function ProductImagesPanel({
       a.click();
       a.remove();
       URL.revokeObjectURL(url);
+      if (failedSlots.length) {
+        setMessage({ type: "error", text: `ZIP baixado sem ${failedSlots.length} imagem(ns): ${failedSlots.join(", ")}.` });
+      }
     } catch (error) {
       setMessage({ type: "error", text: error instanceof Error ? error.message : "Falha ao baixar as imagens." });
     } finally {
@@ -436,7 +451,7 @@ export function ProductImagesPanel({
           disabled={downloading || downloadable.length === 0}
           className="inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-xs font-medium hover:bg-[color:var(--line)] disabled:opacity-50"
           style={{ borderColor: "var(--line)", color: "var(--ink)" }}
-          title="Baixar todas as imagens geradas"
+          title="Baixar todas as fotos do produto (IA + extras + referência)"
         >
           {downloading ? <Loader2 size={13} className="animate-spin" /> : <Download size={13} />} Baixar todas (.zip)
         </button>
