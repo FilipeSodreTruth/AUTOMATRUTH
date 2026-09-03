@@ -45,6 +45,12 @@ export const FIDELITY = [
   "- Reproduza o LOGOTIPO, a MARCA, o ROTULO e a EMBALAGEM exatamente como aparecem na foto de referencia anexada: mesmas letras, cores, simbolos e formas.",
   "- E PROIBIDO criar, redesenhar, estilizar, completar, traduzir ou inventar qualquer logotipo, marca, rotulo ou embalagem. Nao troque a marca, nao gere uma embalagem diferente da referencia.",
   "- Se algum texto ou logo nao estiver legivel na referencia, mantenha-o neutro ou levemente desfocado; NUNCA invente um novo logotipo, marca ou embalagem.",
+  // Caso real: plugue eletrico (2P+T) saiu com os pinos em fileira reta em vez do
+  // arranjo real (offset, tamanhos diferentes), e uma lampada saiu com o lado de
+  // rosca invertido. O gerador SIMPLIFICA peca de encaixe (conta menos pino,
+  // alinha o que era desalinhado, espelha o lado que entra) em vez de copiar
+  // exatamente - e o produto fica errado de um jeito que ninguem compraria.
+  "- PECA DE ENCAIXE (pino de plugue/tomada, rosca de lampada/parafuso, conector, terminal, dente de engrenagem): copie da referencia o NUMERO exato de pinos/contatos, o formato e comprimento de cada um, e a disposicao espacial exata entre eles (inclusive quando NAO sao alinhados/simetricos - nao 'corrija' pra uma fileira reta). Mantenha o lado que efetivamente ENCAIXA/ROSQUEIA apontando pro mesmo lado da peca que na referencia - nunca espelhe, inverta ou gire essa extremidade pro lado errado.",
   "- O QUE NAO APARECE NA FOTO NAO EXISTE NA IMAGEM: se a caixa, o sache, o blister, a cartela, o manual, o cabo, o carregador, o suporte ou qualquer acessorio nao estiver na referencia, ele NAO pode aparecer. Nao complete o kit pelo que a categoria costuma trazer nem pelo que a descricao lista - a descricao serve pro TEXTO, a foto e que manda no que aparece.",
   "- Nao inventar informacoes tecnicas, medidas, textos ou funcionalidades que nao estejam na descricao.",
   "- Fidelidade e de PRODUTO (cor, forma, material, rotulo, logo, proporcao), NUNCA de enquadramento: siga o angulo indicado no objetivo desta imagem, mas NAO reproduza o recorte, a distancia, a inclinacao nem a pose da foto de referencia. As 4 imagens deste conjunto NUNCA podem sair com o mesmo enquadramento entre si.",
@@ -53,6 +59,12 @@ export const FIDELITY = [
   // como parte do produto e "planta" o objeto na cena naquela posicao - saiu um mouse
   // equilibrado no bico em cima de uma mesa (caso real 10534, 2026-08-20).
   "- A foto de referencia diz QUAL FACE do produto voce esta vendo, NAO como ele se apoia. Foto de estudio costuma mostrar o produto flutuando, inclinado ou girado: isso e convencao fotografica, nao a posicao real do objeto. Na cena, o produto fica na sua POSICAO NATURAL DE REPOUSO, apoiado pela base que ele realmente usa (mouse deitado sobre a mesa, garrafa em pe, tenis com o solado no chao), respeitando a gravidade. E PROIBIDO deixar o produto equilibrado no bico, de ponta-cabeca, de lado ou flutuando so porque a referencia estava assim.",
+  // Objeto CHATO (painel, luminaria de embutir/sobrepor, quadro, espelho) nao tem
+  // uma pose "em pe" intuitiva como mouse/garrafa/tenis - quando o layout pede
+  // "perspectiva 3/4 inclinado" sem apoio visivel na cena, o gerador nao sabe
+  // resolver e deixa o objeto suspenso torto no ar (caso real: painel de LED
+  // flutuando numa cena de ambiente, 2026-09-03).
+  "- Produto CHATO/PLANO (painel de LED, luminaria de embutir ou sobrepor, quadro, espelho, azulejo): a posicao natural de repouso e DEITADO com a face voltada pra camera, reto ou no maximo levemente inclinado SE houver uma superficie real da cena apoiando-o (mesa, chao, parede). PROIBIDO deixa-lo suspenso no ar, tombado ou em perspectiva acentuada sem nenhum apoio visivel - isso vale mais que qualquer 'perspectiva 3/4' ou 'inclinado' pedido no layout.",
 ].join("\n");
 
 // Modo SEM ESTAMPA (ProductReview.plainPrintMode). Peca com estampa de marca
@@ -378,6 +390,11 @@ export const IMAGE_SET = [
       // de uso real vem de img4_ambiente.uso (secao "Modo de Uso" da descricao);
       // sem esse dado, mostrar em uso SEM abrir/acionar e melhor que inventar.
       "MECANISMO: so mostre a embalagem aberta, a tampa removida, um botao acionado ou o produto montado se a descricao disser COMO isso acontece. Nao deduza por onde abre, por onde liga, como encaixa nem o que tem dentro. Sem esse dado, mostre o produto FECHADO/INTACTO na cena de uso (na bancada, na mao, posicionado no ambiente) - uma cena honesta vale mais que um funcionamento inventado.",
+      // Caso real: lampada/refletor com a cena pedindo "mao rosqueando/ajustando"
+      // AO MESMO TEMPO que "aceso/energizado" - contraditorio (mao tocando algo
+      // aceso e quente), o modelo resolve inventando uma cena tosca (produto
+      // flutuando perto de um encaixe generico sem conexao clara).
+      "ENERGIA x CONTATO: se o produto e ELETRICO e aparece ACESO/ENERGIZADO/FUNCIONANDO na cena, NENHUMA mao pode estar tocando ou segurando a parte ativa dele ao mesmo tempo - e contraditorio (mao segurando algo aceso/quente) e sai bizarro. Escolha UM momento: OU mao manuseando/instalando o produto AINDA APAGADO (antes de energizar), OU o produto aceso/funcionando sozinho no ambiente sem mao tocando nele (mao de escala, se precisar, fica em outra parte nao energizada: interruptor, fio, suporte, cabo).",
       "SEM texto. Manter embalagem, rotulo, cor, textura, formato e proporcao 100% fieis a foto original.",
     ].join(" "),
   },

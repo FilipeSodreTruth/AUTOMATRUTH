@@ -452,6 +452,12 @@ model ProductImage {
   // Motivo escrito pelo revisor ao REJEITAR (vira mini-prompt de correcao na
   // proxima geracao desse slot). Limpo quando o robo sobe a versao corrigida.
   rejectionReason String?
+  // Aviso de UMA checagem automatica de fidelidade (so no slot 4-ambientada, feita
+  // por IA de visao comparando com a foto de referencia usada) - NAO bloqueia nada,
+  // so aparece como alerta pro revisor decidir. Null = sem checagem ou sem problema
+  // encontrado. Limpo quando o robo sobe a versao corrigida (mesma logica do
+  // rejectionReason).
+  fidelityWarning String?
   createdAt       DateTime      @default(now())
   updatedAt       DateTime      @updatedAt
   productReview   ProductReview @relation(fields: [productReviewId], references: [id], onDelete: Cascade)

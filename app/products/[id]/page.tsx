@@ -467,7 +467,8 @@ export default async function ProductReviewPage({ params }: { params: Promise<{ 
                     label: image.label,
                     status: image.status,
                     publicUrl: image.publicUrl,
-                    updatedAt: image.updatedAt.toISOString()
+                    updatedAt: image.updatedAt.toISOString(),
+                    fidelityWarning: image.fidelityWarning
                   }))}
                   categories={categories}
                   currentCategoryId={product.categoryId}

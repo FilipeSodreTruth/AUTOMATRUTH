@@ -3,7 +3,14 @@ import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 // @ts-expect-error -- .mjs sem .d.mts pareada (convencao do repo)
-import { generatedImageDirs, isolateCodexHome, listPngs, runCodexImage } from "../scripts/codex-image-lib.mjs";
+import { generatedImageDirs, isolateCodexHome, listPngs, readCodexAccountIdentity, runCodexImage } from "../scripts/codex-image-lib.mjs";
+
+// JWT falso so pra teste: header/assinatura sao lixo, so o payload (base64url)
+// importa - readCodexAccountIdentity nao valida assinatura, so decodifica.
+function jwtFalso(claims: Record<string, unknown>) {
+  const b64 = (obj: unknown) => Buffer.from(JSON.stringify(obj)).toString("base64url");
+  return `${b64({ alg: "none" })}.${b64(claims)}.assinatura-fake`;
+}
 
 // INCIDENTE 2026-08-31: dois robos no mesmo PC dividiam ~/.codex/generated_images
 // e runCodexImage pegava "o PNG mais recente" - a foto de uma bucha automotiva
@@ -102,5 +109,51 @@ describe("colheita do PNG gerado", () => {
     const r = runCodexImage({ images: [], prompt: "gere", codexBin: bin, codexExtra: [] });
     expect(r.ok).toBe(false);
     expect(r.error).toMatch(/2 PNGs novos/);
+  });
+});
+
+// Achado 2026-09-03: tentar ADIVINHAR quais logins do app compartilham a mesma
+// conta Codex (por coincidencia de resetsAt) deu resultado ERRADO na producao
+// real. A identidade certa e a que o proprio Codex CLI ja grava em auth.json.
+//
+// PERIGO CONFIRMADO: isolateCodexHome faz SYMLINK do auth.json real (pra
+// preservar rotacao de refresh token entre robos). Um teste anterior aqui
+// escreveu direto em cima do auth.json isolado com writeFileSync, que segue
+// symlink - isso REESCREVEU o auth.json REAL desta maquina com lixo de teste e
+// derrubou o login do Codex (incidente 2026-09-03, corrigido chamando
+// `codex login` de novo). Por isso estes testes NUNCA usam isolateCodexHome:
+// so apontam CODEX_HOME pra uma pasta tmp vazia e escrevem o auth.json ali,
+// sem nenhum symlink no caminho.
+describe("readCodexAccountIdentity", () => {
+  function homeTmpLimpo() {
+    const dir = mkdtempSync(join(tmpdir(), "codex-identidade-"));
+    criados.push(dir);
+    process.env.CODEX_HOME = dir;
+    return dir;
+  }
+
+  it("le o email da claim do id_token", () => {
+    const dir = homeTmpLimpo();
+    const idToken = jwtFalso({ email: "Suporte@TruthCommerce.com.br", sub: "google-oauth2|123" });
+    writeFileSync(join(dir, "auth.json"), JSON.stringify({ tokens: { id_token: idToken } }));
+    expect(readCodexAccountIdentity()).toEqual({ email: "suporte@truthcommerce.com.br" });
+  });
+
+  it("sem auth.json, devolve null (nao quebra o robo)", () => {
+    homeTmpLimpo();
+    expect(readCodexAccountIdentity()).toBeNull();
+  });
+
+  it("id_token sem claim de email, devolve null", () => {
+    const dir = homeTmpLimpo();
+    const idToken = jwtFalso({ sub: "google-oauth2|123" });
+    writeFileSync(join(dir, "auth.json"), JSON.stringify({ tokens: { id_token: idToken } }));
+    expect(readCodexAccountIdentity()).toBeNull();
+  });
+
+  it("auth.json corrompido, devolve null (nao quebra o robo)", () => {
+    const dir = homeTmpLimpo();
+    writeFileSync(join(dir, "auth.json"), "{ isso nao e json");
+    expect(readCodexAccountIdentity()).toBeNull();
   });
 });

@@ -4,6 +4,7 @@ import { prisma } from "@/lib/prisma";
 import { ALL_SLOTS, REFERENCE_SLOTS } from "@/lib/image-roles";
 import { uploadImage, deleteImage } from "@/lib/supabase-storage";
 import { imageBudget, normalizeUploadedImage, imageFormatMeta } from "@/lib/image-budget";
+import { checkImageFidelity } from "@/lib/image-fidelity-check";
 
 export const dynamic = "force-dynamic";
 
@@ -85,7 +86,8 @@ export async function POST(request: NextRequest) {
     tokensOutput: Number.isFinite(tokens?.output) ? Math.round(tokens.output) : null,
     error: null,
     // A versao corrigida chegou: limpa o motivo da rejeicao anterior.
-    rejectionReason: null
+    rejectionReason: null,
+    fidelityWarning: null
   };
 
   const image = await prisma.productImage.upsert({
@@ -93,6 +95,17 @@ export async function POST(request: NextRequest) {
     create: { productReviewId: productId, slot, ...data },
     update: data
   });
+
+  // Checagem de fidelidade: so a 4-ambientada, so sinaliza (nunca bloqueia). Ver
+  // lib/image-fidelity-check.ts - motivo de escopo em lib/image-art-direction.ts.
+  let fidelityWarning: string | null = null;
+  if (slot === "4-ambientada" && data.refImageUrl) {
+    const check = await checkImageFidelity({ referenceUrl: data.refImageUrl, generatedUrl: publicUrl });
+    if (!check.ok && check.motivo) {
+      fidelityWarning = check.motivo;
+      await prisma.productImage.update({ where: { id: image.id }, data: { fidelityWarning } });
+    }
+  }
 
   // Snapshot dos limites de taxa da assinatura (singleton), se o robo enviou.
   const rl = body?.rateLimits;
@@ -107,8 +120,17 @@ export async function POST(request: NextRequest) {
       secondaryWindowMin: Number.isFinite(rl.secondary?.window_minutes) ? Math.round(rl.secondary.window_minutes) : null,
       secondaryResetsAt: toDate(rl.secondary?.resets_at)
     };
-    // Snapshot por usuario (cada pessoa tem a propria conta Codex/limites).
-    const usageId = payload.sub || "default";
+    // Snapshot por conta Codex REAL, nao por login do app: uma pessoa que roda o
+    // robo com token de projetos diferentes (ou varias pessoas na MESMA conta
+    // Codex compartilhada) tem que cair na MESMA linha. codexAccountEmail vem do
+    // robo lendo o email de verdade em auth.json (ver readCodexAccountIdentity em
+    // codex-image-lib.mjs) - so tentamos adivinhar isso por coincidencia de
+    // resetsAt antes e deu resultado ERRADO (confirmado pelo dono, 2026-09-03).
+    // Robo antigo (sem essa info ainda) cai no login do app, como antes.
+    const accountEmail = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(body?.codexAccountEmail || ""))
+      ? String(body.codexAccountEmail).trim().toLowerCase()
+      : null;
+    const usageId = accountEmail || payload.sub || "default";
     await prisma.codexUsage.upsert({ where: { id: usageId }, create: { id: usageId, ...snapshot }, update: snapshot });
   }
 
@@ -120,5 +142,5 @@ export async function POST(request: NextRequest) {
     data: { blockRetryCount: 0 }
   });
 
-  return NextResponse.json({ ok: true, image: { id: image.id, slot, publicUrl, tokensTotal: data.tokensTotal } });
+  return NextResponse.json({ ok: true, image: { id: image.id, slot, publicUrl, tokensTotal: data.tokensTotal, fidelityWarning } });
 }

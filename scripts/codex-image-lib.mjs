@@ -36,6 +36,33 @@ export function isolateCodexHome(seed) {
   return isolado;
 }
 
+// Identidade REAL da conta ChatGPT logada no Codex (nao o usuario do APP, que e
+// so quem gerou o token do robo). Achado 2026-09-03: tentamos deduzir contas
+// compartilhadas por coincidencia de resetsAt entre pessoas - o dono confirmou
+// que deu resultado ERRADO (agrupou gente que nao compartilha login e deixou de
+// agrupar quem compartilha). O CLI ja grava a identidade de verdade em
+// auth.json: tokens.id_token e um JWT OIDC com a claim "email" da conta.
+// So DECODIFICAMOS localmente (nao validamos assinatura - nao e checagem de
+// seguranca, e leitura de um arquivo que o proprio Codex escreveu na maquina).
+// isolateCodexHome ja fez CODEX_HOME apontar pro auth.json real via symlink,
+// entao isto funciona tanto isolado quanto nao.
+export function readCodexAccountIdentity() {
+  try {
+    const home = process.env.CODEX_HOME || join(homedir(), ".codex");
+    const raw = JSON.parse(readFileSync(join(home, "auth.json"), "utf8"));
+    const idToken = raw?.tokens?.id_token;
+    if (!idToken || typeof idToken !== "string") return null;
+    const payloadB64 = idToken.split(".")[1];
+    if (!payloadB64) return null;
+    const claims = JSON.parse(Buffer.from(payloadB64, "base64url").toString("utf8"));
+    const email = typeof claims?.email === "string" ? claims.email.trim().toLowerCase() : null;
+    if (!email) return null;
+    return { email };
+  } catch {
+    return null; // sem auth.json, formato inesperado, etc - o chamador degrada
+  }
+}
+
 // Diretorios onde o Codex costuma salvar imagens geradas.
 export function generatedImageDirs() {
   const home = process.env.CODEX_HOME || join(homedir(), ".codex");
@@ -166,16 +193,19 @@ export function resolveCodexBin() {
 // Roda o Codex para gerar UMA imagem e devolve o caminho do PNG mais novo + uso.
 // O prompt vai pelo stdin (a flag --image e variadica e engoliria o prompt).
 //
-// Reasoning: na arquitetura hibrida o robo gera SO as 2 fotograficas (1/4), entao
-// vale priorizar qualidade — usamos reasoning ALTO por padrao. Ajuste com
-// CODEX_REASONING (minimal|low|medium|high) se quiser economizar janela de limite.
+// Reasoning: default MEDIUM (era "high" ate 2026-09-03). Medido em producao:
+// ~53 mil tokens por imagem em "high", e o robo sozinho quase fechou a janela
+// SEMANAL da assinatura de um operador num unico dia (233 imagens = 5% da
+// semana, extrapola pra ~4600 imagens/semana pra estourar 100%). "high" continua
+// disponivel via CODEX_REASONING=high pra quem notar erro de fidelidade (pino/
+// rosca invertidos, produto flutuando) e preferir gastar mais janela por qualidade.
 export function runCodexImage({
   images,
   prompt,
   codexBin = resolveCodexBin(),
   codexExtra = [
     "--dangerously-bypass-approvals-and-sandbox",
-    "-c", `model_reasoning_effort="${process.env.CODEX_REASONING || "high"}"`,
+    "-c", `model_reasoning_effort="${process.env.CODEX_REASONING || "medium"}"`,
     "-c", 'model_reasoning_summary="none"',
   ],
 } = {}) {
