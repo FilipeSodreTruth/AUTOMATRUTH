@@ -3,58 +3,28 @@ import { buildCodexUsageRows, buildDailyVolume, buildProjectSpend } from "@/lib/
 
 describe("buildCodexUsageRows", () => {
   it("classifica estado por percentual e ordena do mais critico pro mais folgado", () => {
-    const rows = buildCodexUsageRows(
-      [
-        { id: "u-ok", planType: "plus", primaryPercent: 10, primaryWindowMin: 10080, primaryResetsAt: null, updatedAt: new Date() },
-        { id: "u-critico", planType: "prolite", primaryPercent: 90, primaryWindowMin: 10080, primaryResetsAt: null, updatedAt: new Date() },
-        { id: "u-atencao", planType: "prolite", primaryPercent: 70, primaryWindowMin: 10080, primaryResetsAt: null, updatedAt: new Date() },
-      ],
-      new Map([
-        ["u-ok", { name: "Ok", email: "ok@x.com" }],
-        ["u-critico", { name: "Critico", email: "critico@x.com" }],
-        ["u-atencao", { name: "Atencao", email: "atencao@x.com" }],
-      ])
-    );
-    expect(rows.map((r) => r.id)).toEqual(["u-critico", "u-atencao", "u-ok"]);
+    const rows = buildCodexUsageRows([
+      { id: "ok@x.com", planType: "plus", primaryPercent: 10, primaryWindowMin: 10080, primaryResetsAt: null, updatedAt: new Date() },
+      { id: "critico@x.com", planType: "prolite", primaryPercent: 90, primaryWindowMin: 10080, primaryResetsAt: null, updatedAt: new Date() },
+      { id: "atencao@x.com", planType: "prolite", primaryPercent: 70, primaryWindowMin: 10080, primaryResetsAt: null, updatedAt: new Date() },
+    ]);
+    expect(rows.map((r) => r.id)).toEqual(["critico@x.com", "atencao@x.com", "ok@x.com"]);
     expect(rows.map((r) => r.estado)).toEqual(["critico", "atencao", "ok"]);
   });
 
-  it("usuario sem cadastro (deletado) ainda aparece, so sem nome/email", () => {
-    const rows = buildCodexUsageRows(
-      [{ id: "u-orfao", planType: null, primaryPercent: 5, primaryWindowMin: 10080, primaryResetsAt: null, updatedAt: new Date() }],
-      new Map()
-    );
-    expect(rows[0]).toMatchObject({ id: "u-orfao", email: null, appLoginEmail: null, estado: "ok", identidadeReal: false });
-  });
-
-  // Achado real (2026-09-03): tentamos AGRUPAR linhas que coincidiam no
-  // resetsAt (mesma janela = provavel mesma assinatura) e o dono confirmou que
-  // deu ERRADO - agrupou gente que nao compartilha conta e nao agrupou quem
-  // compartilha de verdade. Substituido por identidade REAL (email da conta
-  // Codex, lido pelo robo em auth.json - ver readCodexAccountIdentity em
-  // scripts/codex-image-lib.mjs): quando o id JA e esse email, a linha e
-  // marcada identidadeReal=true e mostra so o email, sem depender de
-  // coincidencia nenhuma.
-  it("id em formato de email = identidade REAL (veio do robo atualizado), sem agrupar nada", () => {
-    const rows = buildCodexUsageRows(
-      [
-        { id: "suporte@truthcommerce.com.br", planType: "prolite", primaryPercent: 33, primaryWindowMin: 10080, primaryResetsAt: new Date(), updatedAt: new Date() },
-        { id: "u-app-login-antigo", planType: "prolite", primaryPercent: 89, primaryWindowMin: 10080, primaryResetsAt: new Date(), updatedAt: new Date() },
-      ],
-      new Map([["u-app-login-antigo", { email: "lacerda.truthcommerce@gmail.com" }]])
-    );
-    const real = rows.find((r) => r.id === "suporte@truthcommerce.com.br")!;
-    expect(real.identidadeReal).toBe(true);
-    expect(real.email).toBe("suporte@truthcommerce.com.br");
-    expect(real.appLoginEmail).toBeNull();
-
-    // Pedido do dono, 2026-09-04: `email` (a coluna "Conta") SO vem do robo -
-    // login do app fica num campo separado (appLoginEmail), nunca no lugar que
-    // parece uma conta Codex de verdade.
-    const palpite = rows.find((r) => r.id === "u-app-login-antigo")!;
-    expect(palpite.identidadeReal).toBe(false);
-    expect(palpite.email).toBeNull();
-    expect(palpite.appLoginEmail).toBe("lacerda.truthcommerce@gmail.com");
+  // Pedido do dono, 2026-09-04: so mostra conta Codex REAL confirmada pelo
+  // robo (readCodexAccountIdentity, id ja em formato de email). Antes disso o
+  // fallback (login do app) aparecia como "palpite" - confundia, dava a
+  // impressao de conta real que nunca existiu. O time so tem 5 contas Codex
+  // de verdade, entao uma linha sem identidade real ainda nao tem informacao
+  // nenhuma de valor pra mostrar - fica de fora ate o robo ser reaberto.
+  it("id que nao veio do robo (nao esta em formato de email) fica de fora", () => {
+    const rows = buildCodexUsageRows([
+      { id: "suporte@truthcommerce.com.br", planType: "prolite", primaryPercent: 33, primaryWindowMin: 10080, primaryResetsAt: new Date(), updatedAt: new Date() },
+      { id: "u-app-login-antigo", planType: "prolite", primaryPercent: 89, primaryWindowMin: 10080, primaryResetsAt: new Date(), updatedAt: new Date() },
+    ]);
+    expect(rows.map((r) => r.id)).toEqual(["suporte@truthcommerce.com.br"]);
+    expect(rows[0].email).toBe("suporte@truthcommerce.com.br");
   });
 });
 

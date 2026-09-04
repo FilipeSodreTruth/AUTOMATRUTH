@@ -119,11 +119,7 @@ export default async function UsagePage({
     }),
   ]);
 
-  const codexUsers = codexUsages.length
-    ? await prisma.user.findMany({ where: { id: { in: codexUsages.map((u) => u.id) } }, select: { id: true, email: true } })
-    : [];
-  const codexUserMap = new Map(codexUsers.map((u) => [u.id, { email: u.email }]));
-  const codexRows = buildCodexUsageRows(codexUsages, codexUserMap);
+  const codexRows = buildCodexUsageRows(codexUsages);
   const dailyVolume = buildDailyVolume(robotVolumeRows);
 
   // "Quem esta gastando" por dono do projeto, so HOJE (mesmo criterio de dia de

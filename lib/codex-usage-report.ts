@@ -12,21 +12,7 @@ export type CodexUsageEstado = "ok" | "atencao" | "critico";
 
 export type CodexUsageRow = {
   id: string;
-  // true = id e o email REAL da conta Codex/ChatGPT (robo atualizado, ver
-  // readCodexAccountIdentity em scripts/codex-image-lib.mjs). false = ainda e o
-  // login do APP de quem gerou o token do robo (robo antigo, nao mandou a
-  // identidade real ainda) - pode ser uma entre varias pessoas que, na
-  // verdade, compartilham a MESMA conta Codex sem o app saber disso.
-  identidadeReal: boolean;
-  // So preenchido quando VEM DO ROBO (readCodexAccountIdentity, o robo leu o
-  // auth.json de verdade) - nunca deduzido/adivinhado. Null quando identidadeReal
-  // e false: nesse caso NAO existe conta Codex confirmada pra esta linha ainda.
-  email: string | null;
-  // Fallback so pra CONTATAR quem precisa atualizar o robo - e o login do APP
-  // (quem gerou o token), NUNCA a conta Codex. Pedido do dono, 2026-09-04: pode
-  // aparecer email novo que a gente nao esperava, contanto que venha do robo -
-  // o que nao pode e este campo aqui ser confundido com uma conta real.
-  appLoginEmail: string | null;
+  email: string;
   planType: string | null;
   primaryPercent: number | null;
   primaryWindowMin: number | null;
@@ -35,15 +21,13 @@ export type CodexUsageRow = {
   estado: CodexUsageEstado;
 };
 
-// Ate 2026-09-03 tentamos ADIVINHAR quais logins do app compartilham a mesma
-// conta Codex por coincidencia de resetsAt (mesma janela = provavel mesma
-// assinatura). O dono confirmou que deu ERRADO: agrupou gente que nao
-// compartilha e deixou de fora gente que compartilha. Substituido pela
-// identidade REAL que o robo agora le direto do auth.json do Codex (email da
-// conta ChatGPT logada) - sem mais heuristica, uma linha SO agora e uma
-// pessoa/login do app ate ela rodar o robo atualizado, que da em diante fica a
-// conta REAL (varias pessoas que compartilham convergem pra MESMA linha
-// sozinhas, sem o codigo ter que adivinhar nada).
+// So entra linha com conta Codex REAL confirmada pelo robo (readCodexAccountIdentity
+// leu o email de verdade em auth.json - id ja e esse email). Ate 2026-09-04 linha
+// sem identidade real ainda aparecia com o login do app como fallback ("palpite") -
+// o dono confirmou que isso so confundia (parecia conta Codex de verdade sem ser) e
+// pediu pra tirar: time inteiro so usa 5 contas Codex reais, entao uma linha sem
+// email ainda nao tem informacao nenhuma de valor pra mostrar - fica de fora ate o
+// robo daquela pessoa ser reaberto e mandar a identidade real.
 export function buildCodexUsageRows(
   usages: Array<{
     id: string;
@@ -52,21 +36,17 @@ export function buildCodexUsageRows(
     primaryWindowMin: number | null;
     primaryResetsAt: Date | null;
     updatedAt: Date;
-  }>,
-  users: Map<string, { email: string | null }>
+  }>
 ): CodexUsageRow[] {
   const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
   return usages
+    .filter((u) => EMAIL_RE.test(u.id))
     .map((u): CodexUsageRow => {
       const pct = u.primaryPercent ?? 0;
       const estado: CodexUsageEstado = pct >= CRITICO ? "critico" : pct >= ATENCAO ? "atencao" : "ok";
-      const identidadeReal = EMAIL_RE.test(u.id);
-      const user = users.get(u.id);
       return {
         id: u.id,
-        identidadeReal,
-        email: identidadeReal ? u.id : null,
-        appLoginEmail: identidadeReal ? null : (user?.email ?? null),
+        email: u.id,
         planType: u.planType,
         primaryPercent: u.primaryPercent,
         primaryWindowMin: u.primaryWindowMin,
