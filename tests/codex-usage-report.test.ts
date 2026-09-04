@@ -83,15 +83,18 @@ describe("buildProjectSpend", () => {
 });
 
 describe("buildDailyVolume", () => {
-  it("agrupa por dia (UTC) e soma imagens/tokens", () => {
+  it("agrupa por dia de CALENDARIO no fuso de Brasilia (nao UTC) e soma imagens/tokens", () => {
     const volume = buildDailyVolume([
       { updatedAt: new Date("2026-09-02T10:00:00Z"), tokensTotal: 100 },
       { updatedAt: new Date("2026-09-02T20:00:00Z"), tokensTotal: 200 },
+      // 01h UTC de 03/09 ainda e 22h BRT de 02/09 - tem que cair no dia anterior.
       { updatedAt: new Date("2026-09-03T01:00:00Z"), tokensTotal: null },
+      // 03h UTC de 03/09 e exatamente 00h BRT de 03/09 - primeiro instante do dia seguinte.
+      { updatedAt: new Date("2026-09-03T03:00:00Z"), tokensTotal: 50 },
     ]);
     expect(volume).toEqual([
-      { day: "2026-09-02", imagens: 2, tokens: 300 },
-      { day: "2026-09-03", imagens: 1, tokens: 0 },
+      { day: "2026-09-02", imagens: 3, tokens: 300 },
+      { day: "2026-09-03", imagens: 1, tokens: 50 },
     ]);
   });
 });

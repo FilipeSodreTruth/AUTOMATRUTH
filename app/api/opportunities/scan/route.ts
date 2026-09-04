@@ -46,7 +46,7 @@ export async function POST(request: Request) {
     data: {
       projectId: project.id,
       userId: user.id,
-      name: String(form?.get("name") || "").trim() || `Varredura ${new Date().toLocaleDateString("pt-BR")}`,
+      name: String(form?.get("name") || "").trim() || `Varredura ${new Date().toLocaleDateString("pt-BR", { timeZone: "America/Sao_Paulo" })}`,
       studyType: SCAN_STUDY_TYPE,
       status: "analyzing",
       targetCount: products.length,

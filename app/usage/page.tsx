@@ -11,6 +11,7 @@ import { getAccountUsage } from "@/lib/client-account-db";
 import { buildClientReportRow, type ClientReportRow } from "@/lib/client-report";
 import type { PaidBucket, PaidGroupBy } from "@/lib/paid-image-report";
 import { buildCodexUsageRows, buildDailyVolume, buildProjectSpend, ROBOT_SLOTS } from "@/lib/codex-usage-report";
+import { BRT_MS } from "@/lib/semana";
 
 export const dynamic = "force-dynamic";
 
@@ -81,9 +82,9 @@ export default async function UsagePage({
   const dailyVolume = buildDailyVolume(robotVolumeRows);
 
   // "Quem esta gastando" por dono do projeto, so HOJE (mesmo criterio de dia de
-  // buildDailyVolume: updatedAt.toISOString().slice(0,10), UTC).
-  const hojeISO = new Date().toISOString().slice(0, 10);
-  const robotRowsHoje = robotVolumeRows.filter((r) => r.updatedAt.toISOString().slice(0, 10) === hojeISO);
+  // buildDailyVolume: dia de calendario no fuso de Brasilia, nao UTC).
+  const hojeISO = new Date(Date.now() - BRT_MS).toISOString().slice(0, 10);
+  const robotRowsHoje = robotVolumeRows.filter((r) => new Date(r.updatedAt.getTime() - BRT_MS).toISOString().slice(0, 10) === hojeISO);
   const ownerIds = [...new Set(robotRowsHoje.map((r) => r.productReview?.project?.ownerId).filter((id): id is string => Boolean(id)))];
   const owners = ownerIds.length
     ? await prisma.user.findMany({ where: { id: { in: ownerIds } }, select: { id: true, name: true, email: true } })

@@ -42,7 +42,7 @@ export function money(value?: number | null) {
 }
 
 export function shortDate(value: Date | string) {
-  return new Intl.DateTimeFormat("pt-BR", { dateStyle: "short", timeStyle: "short" }).format(new Date(value));
+  return new Intl.DateTimeFormat("pt-BR", { dateStyle: "short", timeStyle: "short", timeZone: "America/Sao_Paulo" }).format(new Date(value));
 }
 
 export function asArray(value: unknown): unknown[] {

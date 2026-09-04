@@ -46,7 +46,7 @@ export async function POST(request: Request) {
   const payload = await request.json().catch(() => ({}));
   const run = await prisma.pricingRun.create({
     data: {
-      name: payload.name || `Precificacao ${new Date().toLocaleString("pt-BR")}`,
+      name: payload.name || `Precificacao ${new Date().toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo" })}`,
       userId: user?.id ?? null,
       totalRows: Number(payload.totalRows || 0),
       status: "processing"

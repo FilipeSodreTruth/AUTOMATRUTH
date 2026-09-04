@@ -5,7 +5,7 @@ import type { CodexDailyVolume, CodexUsageEstado, CodexUsageRow } from "@/lib/co
 const fmt = (n: number) => n.toLocaleString("pt-BR");
 const pct = (n: number | null) => (n === null ? "—" : `${n.toLocaleString("pt-BR", { maximumFractionDigits: 1 })}%`);
 const quando = (d: Date | null) =>
-  d ? new Date(d).toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }) : "—";
+  d ? new Date(d).toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit", timeZone: "America/Sao_Paulo" }) : "—";
 const janela = (min: number | null) => (min === 10080 ? "semanal" : min === 300 ? "5h" : min ? `${min}min` : "—");
 
 const ESTADO: Record<CodexUsageEstado, { tone: Tone; label: string }> = {

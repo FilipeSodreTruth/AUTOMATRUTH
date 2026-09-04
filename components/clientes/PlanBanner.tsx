@@ -5,7 +5,7 @@ import type { ClientUsage } from "@/lib/client-account-db";
 // em grace, porque nesse estado ele ainda revisa/exporta mas nao importa/gera.
 // Server component puro (sem "use client") -> Date chega inteiro.
 
-const date = (d: Date) => new Date(d).toLocaleDateString("pt-BR");
+const date = (d: Date) => new Date(d).toLocaleDateString("pt-BR", { timeZone: "America/Sao_Paulo" });
 
 export function PlanBanner({ usage }: { usage: ClientUsage }) {
   if (usage.state !== "grace") return null;

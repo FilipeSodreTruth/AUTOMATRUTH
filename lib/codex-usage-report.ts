@@ -1,4 +1,5 @@
 import { PHOTOGRAPHIC_SLOTS, REFERENCE_SLOTS } from "@/lib/image-roles";
+import { BRT_MS } from "@/lib/semana";
 
 // Slots gerados pelo robo LOCAL (Codex, R$0) - os unicos com tokensTotal
 // preenchido. 2/3 (cards de texto) vem do worker pago e nao entram aqui.
@@ -142,7 +143,9 @@ export function buildDailyVolume(
 ): CodexDailyVolume[] {
   const byDay = new Map<string, CodexDailyVolume>();
   for (const r of rows) {
-    const day = r.updatedAt.toISOString().slice(0, 10);
+    // Dia de CALENDARIO no fuso de Brasilia, nao UTC - senao "hoje" comeca as
+    // 21h (BRT_MS, ver lib/semana.ts), como em bucketKeyBrt (lib/paid-image-report.ts).
+    const day = new Date(r.updatedAt.getTime() - BRT_MS).toISOString().slice(0, 10);
     const entry = byDay.get(day) ?? { day, imagens: 0, tokens: 0 };
     entry.imagens += 1;
     entry.tokens += r.tokensTotal || 0;
