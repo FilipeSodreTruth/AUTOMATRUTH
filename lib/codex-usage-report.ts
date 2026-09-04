@@ -18,7 +18,6 @@ export type CodexUsageRow = {
   // identidade real ainda) - pode ser uma entre varias pessoas que, na
   // verdade, compartilham a MESMA conta Codex sem o app saber disso.
   identidadeReal: boolean;
-  name: string | null;
   email: string | null;
   planType: string | null;
   primaryPercent: number | null;
@@ -46,7 +45,7 @@ export function buildCodexUsageRows(
     primaryResetsAt: Date | null;
     updatedAt: Date;
   }>,
-  users: Map<string, { name: string | null; email: string | null }>
+  users: Map<string, { email: string | null }>
 ): CodexUsageRow[] {
   const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
   return usages
@@ -58,7 +57,9 @@ export function buildCodexUsageRows(
       return {
         id: u.id,
         identidadeReal,
-        name: identidadeReal ? null : (user?.name ?? null),
+        // So email, nunca o nome/apelido do login do app - pedido do dono,
+        // 2026-09-04: a coluna "Conta" precisa dar pra contatar quem esta perto
+        // do limite, e apelido (BEJOTA, Kirsch...) nao serve pra isso.
         email: identidadeReal ? u.id : (user?.email ?? null),
         planType: u.planType,
         primaryPercent: u.primaryPercent,
@@ -77,6 +78,10 @@ export type ProjectSpendRow = {
   ownerLabel: string;
   imagens: number;
   tokens: number;
+  // Conta(s) Codex REAL que geraram essas imagens (ProductImage.codexAccountEmail).
+  // Mais de uma quando o dono rodou o robo em maquinas/logins diferentes no periodo.
+  // Vazio = nenhuma imagem trouxe essa info ainda (robo antigo).
+  codexAccounts: string[];
 };
 
 export type OwnerSpendRow = {
@@ -84,6 +89,7 @@ export type OwnerSpendRow = {
   imagens: number;
   tokens: number;
   pct: number;
+  codexAccounts: string[];
 };
 
 // "Quem esta gastando" por DONO DE PROJETO, nao por login do Codex. Diferente
@@ -96,12 +102,15 @@ export type OwnerSpendRow = {
 export function buildProjectSpend(
   rows: Array<{
     tokensTotal: number | null;
+    codexAccountEmail?: string | null;
     productReview: { project: { id: string; name: string; ownerId: string } | null } | null;
   }>,
   owners: Map<string, { name: string | null; email: string | null }>
 ): { porProjeto: ProjectSpendRow[]; porDono: OwnerSpendRow[] } {
   const porProjetoMap = new Map<string, ProjectSpendRow>();
+  const porProjetoContas = new Map<string, Set<string>>();
   const porDonoMap = new Map<string, { imagens: number; tokens: number }>();
+  const porDonoContas = new Map<string, Set<string>>();
   let totalTokens = 0;
 
   for (const r of rows) {
@@ -111,23 +120,34 @@ export function buildProjectSpend(
     const owner = p?.ownerId ? owners.get(p.ownerId) : null;
     const ownerLabel = owner?.name || owner?.email || (p?.ownerId ?? "?");
     const tokens = r.tokensTotal || 0;
+    const conta = r.codexAccountEmail || null;
 
-    const proj = porProjetoMap.get(projectId) ?? { projectId, projectName, ownerLabel, imagens: 0, tokens: 0 };
+    const proj = porProjetoMap.get(projectId) ?? { projectId, projectName, ownerLabel, imagens: 0, tokens: 0, codexAccounts: [] };
     proj.imagens += 1;
     proj.tokens += tokens;
     porProjetoMap.set(projectId, proj);
+    if (conta) (porProjetoContas.get(projectId) ?? porProjetoContas.set(projectId, new Set()).get(projectId)!).add(conta);
 
     const dono = porDonoMap.get(ownerLabel) ?? { imagens: 0, tokens: 0 };
     dono.imagens += 1;
     dono.tokens += tokens;
     porDonoMap.set(ownerLabel, dono);
+    if (conta) (porDonoContas.get(ownerLabel) ?? porDonoContas.set(ownerLabel, new Set()).get(ownerLabel)!).add(conta);
 
     totalTokens += tokens;
   }
 
-  const porProjeto = [...porProjetoMap.values()].sort((a, b) => b.tokens - a.tokens);
+  const porProjeto = [...porProjetoMap.values()]
+    .map((p) => ({ ...p, codexAccounts: [...(porProjetoContas.get(p.projectId) ?? [])].sort() }))
+    .sort((a, b) => b.tokens - a.tokens);
   const porDono = [...porDonoMap.entries()]
-    .map(([ownerLabel, d]) => ({ ownerLabel, imagens: d.imagens, tokens: d.tokens, pct: totalTokens ? (d.tokens / totalTokens) * 100 : 0 }))
+    .map(([ownerLabel, d]) => ({
+      ownerLabel,
+      imagens: d.imagens,
+      tokens: d.tokens,
+      pct: totalTokens ? (d.tokens / totalTokens) * 100 : 0,
+      codexAccounts: [...(porDonoContas.get(ownerLabel) ?? [])].sort(),
+    }))
     .sort((a, b) => b.tokens - a.tokens);
 
   return { porProjeto, porDono };

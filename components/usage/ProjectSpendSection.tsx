@@ -3,6 +3,7 @@ import type { OwnerSpendRow, ProjectSpendRow } from "@/lib/codex-usage-report";
 
 const fmt = (n: number) => n.toLocaleString("pt-BR");
 const pct = (n: number) => `${n.toLocaleString("pt-BR", { maximumFractionDigits: 1 })}%`;
+const contas = (c: string[]) => (c.length ? c.join(", ") : "—");
 
 // "Quem esta gastando" por DONO DE PROJETO - pedido do dono, 2026-09-03: nao
 // precisa de conta Codex separada por pessoa pra isso (ver CodexUsageSection
@@ -16,8 +17,8 @@ export function ProjectSpendSection({ porDono, porProjeto }: { porDono: OwnerSpe
       <Kicker>ROBÔ DE IMAGENS — HOJE</Kicker>
       <h2 className="mt-1 text-xl font-bold" style={{ color: "var(--ink)" }}>Gasto por pessoa (dono do projeto)</h2>
       <p className="mt-1 text-sm" style={{ color: "var(--muted)" }}>
-        Quem gerou imagem hoje, pelo dono do projeto — não pela conta Codex (que ainda pode estar
-        compartilhada entre várias pessoas, ver seção acima). É um indício de "quem", não prova.
+        Quem gerou imagem hoje, pelo dono do projeto. A coluna "Conta Codex" mostra a(s) conta(s) real(is)
+        usada(s) — vazio quando o robô ainda não manda essa informação (versão antiga).
       </p>
 
       <div className="mt-4 grid gap-4 lg:grid-cols-2">
@@ -29,6 +30,7 @@ export function ProjectSpendSection({ porDono, porProjeto }: { porDono: OwnerSpe
                 <thead className="border-b text-xs uppercase" style={{ borderColor: "var(--line)", color: "var(--muted)" }}>
                   <tr>
                     <th className="pb-2">Dono</th>
+                    <th className="pb-2">Conta Codex</th>
                     <th className="pb-2 text-right">Imagens</th>
                     <th className="pb-2 text-right">Tokens</th>
                     <th className="pb-2 text-right">% do dia</th>
@@ -38,6 +40,7 @@ export function ProjectSpendSection({ porDono, porProjeto }: { porDono: OwnerSpe
                   {porDono.map((d) => (
                     <tr key={d.ownerLabel}>
                       <td className="py-2 font-medium" style={{ color: "var(--ink)" }}>{d.ownerLabel}</td>
+                      <td className="py-2 text-xs" style={{ color: "var(--muted)" }}>{contas(d.codexAccounts)}</td>
                       <td className="py-2 text-right tabular-nums" style={{ color: "var(--muted)" }}>{fmt(d.imagens)}</td>
                       <td className="py-2 text-right tabular-nums" style={{ color: "var(--ink)" }}>{fmt(d.tokens)}</td>
                       <td className="py-2 text-right tabular-nums font-semibold" style={{ color: "var(--ink)" }}>{pct(d.pct)}</td>
@@ -60,6 +63,7 @@ export function ProjectSpendSection({ porDono, porProjeto }: { porDono: OwnerSpe
                   <tr>
                     <th className="pb-2">Projeto</th>
                     <th className="pb-2">Dono</th>
+                    <th className="pb-2">Conta Codex</th>
                     <th className="pb-2 text-right">Imagens</th>
                     <th className="pb-2 text-right">Tokens</th>
                   </tr>
@@ -69,6 +73,7 @@ export function ProjectSpendSection({ porDono, porProjeto }: { porDono: OwnerSpe
                     <tr key={p.projectId}>
                       <td className="py-2 font-medium" style={{ color: "var(--ink)" }}>{p.projectName}</td>
                       <td className="py-2" style={{ color: "var(--muted)" }}>{p.ownerLabel}</td>
+                      <td className="py-2 text-xs" style={{ color: "var(--muted)" }}>{contas(p.codexAccounts)}</td>
                       <td className="py-2 text-right tabular-nums" style={{ color: "var(--muted)" }}>{fmt(p.imagens)}</td>
                       <td className="py-2 text-right tabular-nums" style={{ color: "var(--ink)" }}>{fmt(p.tokens)}</td>
                     </tr>

@@ -442,6 +442,12 @@ model ProductImage {
   tokensTotal     Int?          // tokens gastos no Codex para gerar esta imagem
   tokensInput     Int?
   tokensOutput    Int?
+  // Email REAL da conta Codex/ChatGPT que gerou esta imagem (lido pelo robo
+  // direto do auth.json, ver readCodexAccountIdentity em codex-image-lib.mjs).
+  // Null = robo antigo, nao mandou essa info ainda. Existe pra responder "qual
+  // conta gerou isto" por imagem/projeto sem depender de cruzar horario com
+  // CodexUsage (que so guarda o ULTIMO snapshot por conta, sem historico).
+  codexAccountEmail String?
   error           String?
   // Quem APROVOU a foto e quando. Espelha AiGeneration.approvedBy*: sem isto so
   // dava pra saber QUANDO (pelo updatedAt, que qualquer alteracao movia), nunca

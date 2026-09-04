@@ -24,7 +24,7 @@ describe("buildCodexUsageRows", () => {
       [{ id: "u-orfao", planType: null, primaryPercent: 5, primaryWindowMin: 10080, primaryResetsAt: null, updatedAt: new Date() }],
       new Map()
     );
-    expect(rows[0]).toMatchObject({ id: "u-orfao", name: null, email: null, estado: "ok", identidadeReal: false });
+    expect(rows[0]).toMatchObject({ id: "u-orfao", email: null, estado: "ok", identidadeReal: false });
   });
 
   // Achado real (2026-09-03): tentamos AGRUPAR linhas que coincidiam no
@@ -41,15 +41,17 @@ describe("buildCodexUsageRows", () => {
         { id: "suporte@truthcommerce.com.br", planType: "prolite", primaryPercent: 33, primaryWindowMin: 10080, primaryResetsAt: new Date(), updatedAt: new Date() },
         { id: "u-app-login-antigo", planType: "prolite", primaryPercent: 89, primaryWindowMin: 10080, primaryResetsAt: new Date(), updatedAt: new Date() },
       ],
-      new Map([["u-app-login-antigo", { name: "João Larcerda", email: "lacerda.truthcommerce@gmail.com" }]])
+      new Map([["u-app-login-antigo", { email: "lacerda.truthcommerce@gmail.com" }]])
     );
     const real = rows.find((r) => r.id === "suporte@truthcommerce.com.br")!;
     expect(real.identidadeReal).toBe(true);
     expect(real.email).toBe("suporte@truthcommerce.com.br");
 
+    // Pedido do dono, 2026-09-04: coluna "Conta" so mostra email, nunca apelido
+    // do login do app - mesmo em linha "palpite".
     const palpite = rows.find((r) => r.id === "u-app-login-antigo")!;
     expect(palpite.identidadeReal).toBe(false);
-    expect(palpite.name).toBe("João Larcerda");
+    expect(palpite.email).toBe("lacerda.truthcommerce@gmail.com");
   });
 });
 
@@ -69,11 +71,26 @@ describe("buildProjectSpend", () => {
     const { porProjeto, porDono } = buildProjectSpend(rows, owners);
 
     expect(porProjeto).toEqual([
-      { projectId: "p2", projectName: "Real Print", ownerLabel: "Silva", imagens: 1, tokens: 500 },
-      { projectId: "p1", projectName: "Infinium", ownerLabel: "Sofré", imagens: 2, tokens: 300 },
+      { projectId: "p2", projectName: "Real Print", ownerLabel: "Silva", imagens: 1, tokens: 500, codexAccounts: [] },
+      { projectId: "p1", projectName: "Infinium", ownerLabel: "Sofré", imagens: 2, tokens: 300, codexAccounts: [] },
     ]);
     expect(porDono.map((d) => d.ownerLabel)).toEqual(["Silva", "Sofré"]);
     expect(porDono.find((d) => d.ownerLabel === "Sofré")).toMatchObject({ imagens: 2, tokens: 300, pct: 37.5 });
+  });
+
+  // Pedido do dono, 2026-09-04: "preciso saber qual conta foi usada" - a conta
+  // Codex REAL vem por imagem (ProductImage.codexAccountEmail), agregada em
+  // Set por projeto/dono pra cobrir o caso de mais de uma conta no periodo.
+  it("agrega as contas Codex REAIS distintas por projeto e por dono", () => {
+    const owners = new Map([["u-sofre", { name: "Sofré", email: "sofre@x.com" }]]);
+    const rows = [
+      { tokensTotal: 100, codexAccountEmail: "conta-a@gmail.com", productReview: { project: { id: "p1", name: "Infinium", ownerId: "u-sofre" } } },
+      { tokensTotal: 200, codexAccountEmail: "conta-b@gmail.com", productReview: { project: { id: "p1", name: "Infinium", ownerId: "u-sofre" } } },
+      { tokensTotal: 50, codexAccountEmail: null, productReview: { project: { id: "p1", name: "Infinium", ownerId: "u-sofre" } } },
+    ];
+    const { porProjeto, porDono } = buildProjectSpend(rows, owners);
+    expect(porProjeto[0].codexAccounts).toEqual(["conta-a@gmail.com", "conta-b@gmail.com"]);
+    expect(porDono[0].codexAccounts).toEqual(["conta-a@gmail.com", "conta-b@gmail.com"]);
   });
 
   it("imagem sem projeto (produto sem projectId) nao quebra, cai em '(sem projeto)'", () => {

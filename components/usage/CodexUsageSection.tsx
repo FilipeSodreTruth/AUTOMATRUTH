@@ -83,7 +83,7 @@ export function CodexUsageSection({ rows, dailyVolume }: { rows: CodexUsageRow[]
                   return (
                     <tr key={r.id}>
                       <td className="py-2 font-medium" style={{ color: "var(--ink)" }}>
-                        {r.identidadeReal ? r.email : (r.name || r.email || r.id)}
+                        {r.email || r.id}
                         {!r.identidadeReal && (
                           <span className="ml-1.5 rounded px-1 py-0.5 text-[10px] font-normal uppercase" style={{ color: "var(--warn)", background: "color-mix(in srgb, var(--warn) 12%, transparent)" }}>
                             palpite
