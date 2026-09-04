@@ -82,10 +82,18 @@ export function CodexUsageSection({ rows, dailyVolume }: { rows: CodexUsageRow[]
                   const estado = ESTADO[r.estado];
                   return (
                     <tr key={r.id}>
-                      <td className="py-2 font-medium" style={{ color: "var(--ink)" }}>
-                        {r.email || r.id}
+                      <td className="py-2 font-medium">
+                        {r.identidadeReal ? (
+                          <span style={{ color: "var(--ink)" }}>{r.email}</span>
+                        ) : (
+                          // Nunca no mesmo estilo de conta real: isto NAO veio do robo,
+                          // e o login do app so pra dar quem contatar pra atualizar.
+                          <span className="italic" style={{ color: "var(--muted)" }}>
+                            login do app: {r.appLoginEmail || r.id}
+                          </span>
+                        )}
                         {!r.identidadeReal && (
-                          <span className="ml-1.5 rounded px-1 py-0.5 text-[10px] font-normal uppercase" style={{ color: "var(--warn)", background: "color-mix(in srgb, var(--warn) 12%, transparent)" }}>
+                          <span className="ml-1.5 rounded px-1 py-0.5 text-[10px] font-normal not-italic uppercase" style={{ color: "var(--warn)", background: "color-mix(in srgb, var(--warn) 12%, transparent)" }}>
                             palpite
                           </span>
                         )}

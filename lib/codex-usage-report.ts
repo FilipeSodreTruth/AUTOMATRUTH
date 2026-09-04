@@ -18,7 +18,15 @@ export type CodexUsageRow = {
   // identidade real ainda) - pode ser uma entre varias pessoas que, na
   // verdade, compartilham a MESMA conta Codex sem o app saber disso.
   identidadeReal: boolean;
+  // So preenchido quando VEM DO ROBO (readCodexAccountIdentity, o robo leu o
+  // auth.json de verdade) - nunca deduzido/adivinhado. Null quando identidadeReal
+  // e false: nesse caso NAO existe conta Codex confirmada pra esta linha ainda.
   email: string | null;
+  // Fallback so pra CONTATAR quem precisa atualizar o robo - e o login do APP
+  // (quem gerou o token), NUNCA a conta Codex. Pedido do dono, 2026-09-04: pode
+  // aparecer email novo que a gente nao esperava, contanto que venha do robo -
+  // o que nao pode e este campo aqui ser confundido com uma conta real.
+  appLoginEmail: string | null;
   planType: string | null;
   primaryPercent: number | null;
   primaryWindowMin: number | null;
@@ -57,10 +65,8 @@ export function buildCodexUsageRows(
       return {
         id: u.id,
         identidadeReal,
-        // So email, nunca o nome/apelido do login do app - pedido do dono,
-        // 2026-09-04: a coluna "Conta" precisa dar pra contatar quem esta perto
-        // do limite, e apelido (BEJOTA, Kirsch...) nao serve pra isso.
-        email: identidadeReal ? u.id : (user?.email ?? null),
+        email: identidadeReal ? u.id : null,
+        appLoginEmail: identidadeReal ? null : (user?.email ?? null),
         planType: u.planType,
         primaryPercent: u.primaryPercent,
         primaryWindowMin: u.primaryWindowMin,

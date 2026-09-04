@@ -24,7 +24,7 @@ describe("buildCodexUsageRows", () => {
       [{ id: "u-orfao", planType: null, primaryPercent: 5, primaryWindowMin: 10080, primaryResetsAt: null, updatedAt: new Date() }],
       new Map()
     );
-    expect(rows[0]).toMatchObject({ id: "u-orfao", email: null, estado: "ok", identidadeReal: false });
+    expect(rows[0]).toMatchObject({ id: "u-orfao", email: null, appLoginEmail: null, estado: "ok", identidadeReal: false });
   });
 
   // Achado real (2026-09-03): tentamos AGRUPAR linhas que coincidiam no
@@ -46,12 +46,15 @@ describe("buildCodexUsageRows", () => {
     const real = rows.find((r) => r.id === "suporte@truthcommerce.com.br")!;
     expect(real.identidadeReal).toBe(true);
     expect(real.email).toBe("suporte@truthcommerce.com.br");
+    expect(real.appLoginEmail).toBeNull();
 
-    // Pedido do dono, 2026-09-04: coluna "Conta" so mostra email, nunca apelido
-    // do login do app - mesmo em linha "palpite".
+    // Pedido do dono, 2026-09-04: `email` (a coluna "Conta") SO vem do robo -
+    // login do app fica num campo separado (appLoginEmail), nunca no lugar que
+    // parece uma conta Codex de verdade.
     const palpite = rows.find((r) => r.id === "u-app-login-antigo")!;
     expect(palpite.identidadeReal).toBe(false);
-    expect(palpite.email).toBe("lacerda.truthcommerce@gmail.com");
+    expect(palpite.email).toBeNull();
+    expect(palpite.appLoginEmail).toBe("lacerda.truthcommerce@gmail.com");
   });
 });
 
