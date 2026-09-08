@@ -11,8 +11,49 @@ export interface UpsertResult {
   raw?: unknown; // resposta crua do Tiny (para log/diagnostico)
 }
 
-type OlistListItem = { id: number; sku?: string };
+export type OlistListItem = {
+  id: number;
+  sku?: string;
+  tipoVariacao?: "N" | "P" | "V" | string;
+  situacao?: "A" | "E" | string;
+};
 type OlistVariationRaw = { id: number; sku?: string; grade?: Array<{ chave?: string; valor?: string }> };
+
+export type OlistProductResolution =
+  | { kind: "found"; id: number }
+  | { kind: "not_found" }
+  | { kind: "blocked"; message: string };
+
+export function selectOlistProductCandidate(
+  items: OlistListItem[],
+  sku: string,
+  expectedType: "N" | "P"
+): OlistProductResolution {
+  const exact = items.filter((item) => String(item.sku ?? "") === sku);
+  if (!exact.length) return { kind: "not_found" };
+
+  const compatible = exact.filter(
+    (item) => item.tipoVariacao === expectedType && item.situacao === "A"
+  );
+  if (!compatible.length) {
+    const onlyVariations = exact.every((item) => item.tipoVariacao === "V");
+    return {
+      kind: "blocked",
+      message: onlyVariations
+        ? `O SKU ${sku} existe no Olist somente como variação e não pode ser atualizado como produto principal.`
+        : `O SKU ${sku} existe no Olist, mas não há um produto principal ativo compatível com esta exportação.`
+    };
+  }
+
+  if (compatible.length > 1) {
+    return {
+      kind: "blocked",
+      message: `SKU duplicado no Olist: existem múltiplos produtos ativos compatíveis para o SKU ${sku}. Corrija o cadastro no Olist e tente novamente.`
+    };
+  }
+
+  return { kind: "found", id: compatible[0].id };
+}
 
 // Procura um produto no Tiny pelo codigo (SKU). A lista pode vir em `data` ou
 // `itens` (Tiny varia) - trata ambos. Retorna o id interno ou null.
