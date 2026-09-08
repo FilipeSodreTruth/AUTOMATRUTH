@@ -17,9 +17,12 @@ um produto normal ativo mais adiante na mesma resposta.
 - produto com variacoes so aceita um unico pai `tipoVariacao=P`, `situacao=A`;
 - variacoes, excluidos, tipo incompativel e mais de um ativo bloqueiam antes de
   qualquer PUT/POST;
-- POST de criacao so acontece quando nenhum item tem o SKU exato;
+- todo modo, inclusive `create`, consulta o SKU; POST de criacao so acontece
+  quando nenhum item tem o SKU exato;
 - `olistProductId` salvo so e reutilizado depois de GET confirmar ID, SKU, tipo e
-  situacao ativa; se falhar, volta para a busca segura.
+  situacao ativa; se falhar, volta para a busca segura;
+- resolucao/criacao de marca acontece somente depois da validacao do produto;
+- resposta 200 da busca com formato inesperado bloqueia em vez de criar.
 
 **TDD**: `tests/olist-product-resolution.test.ts` cobre a classificacao pura;
 `tests/olist-anexos.test.ts` prova que cenarios inseguros nao chegam a escrita e
@@ -30,7 +33,7 @@ unico produto normal ativo, zero bloqueados. `1153 -> 345455553` e `2846 ->
 345455745`; os IDs de variacao/excluidos foram ignorados. Foram usados apenas GET
 e consultas de banco, sem PUT/POST no Olist.
 
-Suite Olist: 12 arquivos, 69 testes, verde. Suite completa: 238 arquivos, 2564
+Suite Olist: 12 arquivos, 77 testes, verde. Suite completa: 238 arquivos, 2572
 testes, verde. `tsc --noEmit` limpo.
 
 ## Sessao 2026-09-02 (busca do ML nao rodava em produto vindo do Bling)
