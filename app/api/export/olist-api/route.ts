@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { buildOlistProductPayload, type ExportProduct } from "@/lib/olist-api-export";
 import { getOlistConnectionStatus } from "@/lib/olist-client";
-import { resolveOlistBrandId, setOlistStock, upsertOlistProduct } from "@/lib/olist-products";
+import { setOlistStock, upsertOlistProduct } from "@/lib/olist-products";
 import { getCurrentProject } from "@/lib/project-context";
 import { prisma } from "@/lib/prisma";
 import { getSessionUser } from "@/lib/session";
@@ -111,13 +111,14 @@ export async function POST(request: Request) {
       return NextResponse.json({ ok: false, productId, name: parent.originalName, error: "Produto sem SKU/codigo." });
     }
 
-    // Marca do Tiny e por id: resolve (ou cria) e injeta so quando conseguir.
-    if (marcaNome) {
-      const marcaId = await resolveOlistBrandId(marcaNome, project.id);
-      if (marcaId != null) payload.marca = { id: marcaId };
-    }
-
-    const result = await upsertOlistProduct(payload, mode, project.id);
+    const persistedOlistId = Number(parent.olistProductId);
+    const result = await upsertOlistProduct(
+      payload,
+      mode,
+      project.id,
+      Number.isFinite(persistedOlistId) && persistedOlistId > 0 ? persistedOlistId : undefined,
+      marcaNome ?? undefined
+    );
     if (!result.ok) {
       let error = result.error || "Falha ao exportar.";
       // Erro de variacao: anexa o que foi ENVIADO em cada uma (grade/sku/gtin/preco)
