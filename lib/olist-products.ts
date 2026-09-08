@@ -171,11 +171,35 @@ function hasAnyGtin(payload: OlistProductPayload): boolean {
   return Boolean(payload.variacoes?.some((v) => (v as { gtin?: string }).gtin));
 }
 
+async function validatePersistedOlistId(
+  id: number,
+  sku: string,
+  expectedType: "N" | "P",
+  projectId: string
+): Promise<boolean> {
+  const res = await olistFetch<{
+    data?: OlistListItem;
+    id?: number;
+    sku?: string;
+    tipoVariacao?: string;
+    situacao?: string;
+  }>(`/produtos/${id}`, {}, projectId);
+  if (!res.ok) return false;
+  const item = res.body?.data ?? res.body;
+  return (
+    Number(item?.id) === id &&
+    String(item?.sku ?? "") === sku &&
+    item?.tipoVariacao === expectedType &&
+    item?.situacao === "A"
+  );
+}
+
 // Cria ou atualiza o produto. mode controla o que fazer quando o SKU ja existe.
 export async function upsertOlistProduct(
   payload: OlistProductPayload,
   mode: "update" | "skip" | "create",
-  projectId: string
+  projectId: string,
+  persistedOlistId?: number
 ): Promise<UpsertResult> {
   const sku = String(payload.sku || "").trim();
   const anexoLinks = (payload.anexos ?? []).map((a) => a.url).filter(Boolean);
@@ -183,11 +207,20 @@ export async function upsertOlistProduct(
   let existingId: number | null = null;
   if (sku && mode !== "create") {
     const expectedType = payload.variacoes?.length ? "P" : "N";
-    const resolution = await findOlistProductByCode(sku, expectedType, projectId);
-    if (resolution.kind === "blocked") {
-      return { ok: false, action: "updated", error: resolution.message };
+    const hasValidPersistedId =
+      persistedOlistId != null &&
+      Number.isFinite(persistedOlistId) &&
+      persistedOlistId > 0 &&
+      (await validatePersistedOlistId(persistedOlistId, sku, expectedType, projectId));
+    if (hasValidPersistedId) {
+      existingId = persistedOlistId;
+    } else {
+      const resolution = await findOlistProductByCode(sku, expectedType, projectId);
+      if (resolution.kind === "blocked") {
+        return { ok: false, action: "updated", error: resolution.message };
+      }
+      existingId = resolution.kind === "found" ? resolution.id : null;
     }
-    existingId = resolution.kind === "found" ? resolution.id : null;
   }
 
   if (existingId && mode === "skip") {

@@ -117,7 +117,13 @@ export async function POST(request: Request) {
       if (marcaId != null) payload.marca = { id: marcaId };
     }
 
-    const result = await upsertOlistProduct(payload, mode, project.id);
+    const persistedOlistId = Number(parent.olistProductId);
+    const result = await upsertOlistProduct(
+      payload,
+      mode,
+      project.id,
+      Number.isFinite(persistedOlistId) && persistedOlistId > 0 ? persistedOlistId : undefined
+    );
     if (!result.ok) {
       let error = result.error || "Falha ao exportar.";
       // Erro de variacao: anexa o que foi ENVIADO em cada uma (grade/sku/gtin/preco)

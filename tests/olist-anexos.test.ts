@@ -143,6 +143,61 @@ describe("upsertOlistProduct + anexos", () => {
     expect(result).toMatchObject({ ok: true, action: "created", olistId: 55 });
   });
 
+  it("usa ID persistido somente quando o GET confirma SKU, tipo e situacao", async () => {
+    olistFetch.mockImplementation(async (path: string, opts: { method?: string }) => {
+      if (path === "/produtos/88" && !opts.method) {
+        return {
+          ok: true,
+          status: 200,
+          body: { data: { id: 88, sku: "1047", tipoVariacao: "N", situacao: "A" } }
+        };
+      }
+      if (path === "/produtos/88" && opts.method === "PUT") {
+        return { ok: true, status: 204, body: {} };
+      }
+      if (path === "/produtos/88/anexos") return { ok: true, status: 200, body: [] };
+      throw new Error(`chamada inesperada: ${opts.method} ${path}`);
+    });
+
+    const result = await upsertOlistProduct(payload as never, "update", "proj1", 88);
+
+    expect(result).toMatchObject({ ok: true, action: "updated", olistId: 88 });
+    expect(olistFetch.mock.calls.some((call) => call[0] === "/produtos")).toBe(false);
+  });
+
+  it("ID persistido excluido cai na busca segura e nao recebe PUT", async () => {
+    olistFetch.mockImplementation(async (path: string, opts: { method?: string }) => {
+      if (path === "/produtos/88" && !opts.method) {
+        return {
+          ok: true,
+          status: 200,
+          body: { data: { id: 88, sku: "1047", tipoVariacao: "N", situacao: "E" } }
+        };
+      }
+      if (path === "/produtos" && !opts.method) {
+        return {
+          ok: true,
+          status: 200,
+          body: { itens: [{ id: 99, sku: "1047", tipoVariacao: "N", situacao: "A" }] }
+        };
+      }
+      if (path === "/produtos/99" && opts.method === "PUT") {
+        return { ok: true, status: 204, body: {} };
+      }
+      if (path === "/produtos/99/anexos") return { ok: true, status: 200, body: [] };
+      throw new Error(`chamada inesperada: ${opts.method} ${path}`);
+    });
+
+    const result = await upsertOlistProduct(payload as never, "update", "proj1", 88);
+
+    expect(result).toMatchObject({ ok: true, action: "updated", olistId: 99 });
+    expect(
+      olistFetch.mock.calls.some(
+        (call) => call[0] === "/produtos/88" && (call[1] as { method?: string }).method === "PUT"
+      )
+    ).toBe(false);
+  });
+
   it("falha nos anexos NAO derruba o produto: ok true com error informativo", async () => {
     olistFetch.mockImplementation(async (path: string, opts: { method?: string }) => {
       if (path === "/produtos" && opts.method === "POST") return { ok: true, status: 200, body: { id: 55 } };
