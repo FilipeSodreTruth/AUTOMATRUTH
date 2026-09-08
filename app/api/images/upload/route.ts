@@ -73,6 +73,14 @@ export async function POST(request: NextRequest) {
   const otherExt = ext === "png" ? "jpg" : "png";
   await deleteImage(`${payload.projectId}/${productId}/${slot}.${otherExt}`);
 
+  // Email REAL da conta Codex/ChatGPT (robo lendo auth.json - readCodexAccountIdentity
+  // em codex-image-lib.mjs). Gravado NA IMAGEM (nao so no snapshot CodexUsage abaixo)
+  // pra responder "qual conta gerou isto" por projeto/pessoa sem cruzar horario com
+  // um singleton que so guarda o ULTIMO valor. Robo antigo nao manda -> fica null.
+  const codexAccountEmail = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(body?.codexAccountEmail || ""))
+    ? String(body.codexAccountEmail).trim().toLowerCase()
+    : null;
+
   const tokens = body?.tokens || null;
   const data = {
     label: body?.label ? String(body.label) : null,
@@ -84,6 +92,7 @@ export async function POST(request: NextRequest) {
     tokensTotal: Number.isFinite(tokens?.total) ? Math.round(tokens.total) : null,
     tokensInput: Number.isFinite(tokens?.input) ? Math.round(tokens.input) : null,
     tokensOutput: Number.isFinite(tokens?.output) ? Math.round(tokens.output) : null,
+    codexAccountEmail,
     error: null,
     // A versao corrigida chegou: limpa o motivo da rejeicao anterior.
     rejectionReason: null,
@@ -122,15 +131,11 @@ export async function POST(request: NextRequest) {
     };
     // Snapshot por conta Codex REAL, nao por login do app: uma pessoa que roda o
     // robo com token de projetos diferentes (ou varias pessoas na MESMA conta
-    // Codex compartilhada) tem que cair na MESMA linha. codexAccountEmail vem do
-    // robo lendo o email de verdade em auth.json (ver readCodexAccountIdentity em
-    // codex-image-lib.mjs) - so tentamos adivinhar isso por coincidencia de
-    // resetsAt antes e deu resultado ERRADO (confirmado pelo dono, 2026-09-03).
-    // Robo antigo (sem essa info ainda) cai no login do app, como antes.
-    const accountEmail = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(body?.codexAccountEmail || ""))
-      ? String(body.codexAccountEmail).trim().toLowerCase()
-      : null;
-    const usageId = accountEmail || payload.sub || "default";
+    // Codex compartilhada) tem que cair na MESMA linha. So tentamos adivinhar
+    // isso por coincidencia de resetsAt antes e deu resultado ERRADO (confirmado
+    // pelo dono, 2026-09-03). Robo antigo (sem codexAccountEmail ainda) cai no
+    // login do app, como antes.
+    const usageId = codexAccountEmail || payload.sub || "default";
     await prisma.codexUsage.upsert({ where: { id: usageId }, create: { id: usageId, ...snapshot }, update: snapshot });
   }
 

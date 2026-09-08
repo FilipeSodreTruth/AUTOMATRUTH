@@ -6,7 +6,7 @@ const fmt = (n: number) => n.toLocaleString("pt-BR");
 const brl = (n: number) =>
   `R$ ${n.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 const pct = (n: number | null) => (n === null ? "—" : `${n.toLocaleString("pt-BR", { maximumFractionDigits: 1 })}%`);
-const dia = (d: Date | null) => (d ? new Date(d).toLocaleDateString("pt-BR") : "—");
+const dia = (d: Date | null) => (d ? new Date(d).toLocaleDateString("pt-BR", { timeZone: "America/Sao_Paulo" }) : "—");
 
 const ESTADO: Record<ClientReportRow["usage"]["state"], { tone: Tone; label: string }> = {
   ativa: { tone: "ok", label: "ativa" },

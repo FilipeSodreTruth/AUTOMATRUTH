@@ -11,17 +11,77 @@ export interface UpsertResult {
   raw?: unknown; // resposta crua do Tiny (para log/diagnostico)
 }
 
-type OlistListItem = { id: number; sku?: string };
+export type OlistListItem = {
+  id: number;
+  sku?: string;
+  tipoVariacao?: "N" | "P" | "V" | string;
+  situacao?: "A" | "E" | string;
+};
 type OlistVariationRaw = { id: number; sku?: string; grade?: Array<{ chave?: string; valor?: string }> };
 
-// Procura um produto no Tiny pelo codigo (SKU). A lista pode vir em `data` ou
-// `itens` (Tiny varia) - trata ambos. Retorna o id interno ou null.
-export async function findOlistProductIdByCode(sku: string, projectId: string): Promise<number | null> {
+export type OlistProductResolution =
+  | { kind: "found"; id: number }
+  | { kind: "not_found" }
+  | { kind: "blocked"; message: string };
+
+export function selectOlistProductCandidate(
+  items: OlistListItem[],
+  sku: string,
+  expectedType: "N" | "P"
+): OlistProductResolution {
+  const exact = items.filter((item) => String(item.sku ?? "") === sku);
+  if (!exact.length) return { kind: "not_found" };
+
+  const compatible = exact.filter(
+    (item) => item.tipoVariacao === expectedType && item.situacao === "A"
+  );
+  if (!compatible.length) {
+    const onlyVariations = exact.every((item) => item.tipoVariacao === "V");
+    return {
+      kind: "blocked",
+      message: onlyVariations
+        ? `O SKU ${sku} existe no Olist somente como variação e não pode ser atualizado como produto principal.`
+        : `O SKU ${sku} existe no Olist, mas não há um produto principal ativo compatível com esta exportação.`
+    };
+  }
+
+  if (compatible.length > 1) {
+    return {
+      kind: "blocked",
+      message: `SKU duplicado no Olist: existem múltiplos produtos ativos compatíveis para o SKU ${sku}. Corrija o cadastro no Olist e tente novamente.`
+    };
+  }
+
+  return { kind: "found", id: compatible[0].id };
+}
+
+// Procura um produto principal ativo no Tiny pelo codigo (SKU). A lista pode
+// incluir variacoes e registros excluidos que nao aparecem como duplicados no
+// painel; eles nunca sao candidatos de escrita.
+export async function findOlistProductByCode(
+  sku: string,
+  expectedType: "N" | "P",
+  projectId: string
+): Promise<OlistProductResolution> {
   const res = await olistFetch<{ data?: OlistListItem[]; itens?: OlistListItem[] }>("/produtos", { query: { codigo: sku } }, projectId);
-  if (!res.ok) return null;
-  const list = res.body?.data || res.body?.itens || [];
-  const match = list.find((p) => String(p.sku || "") === String(sku)) || list[0];
-  return match?.id ?? null;
+  if (!res.ok) {
+    return {
+      kind: "blocked",
+      message: `Não foi possível consultar o SKU ${sku} no Olist (${olistError(res.body, res.status)}).`
+    };
+  }
+  const list = Array.isArray(res.body?.data)
+    ? res.body.data
+    : Array.isArray(res.body?.itens)
+      ? res.body.itens
+      : null;
+  if (!list) {
+    return {
+      kind: "blocked",
+      message: `Não foi possível consultar o SKU ${sku} no Olist (resposta inválida da listagem de produtos).`
+    };
+  }
+  return selectOlistProductCandidate(list, sku, expectedType);
 }
 
 // Cache em memoria das marcas ja resolvidas por projeto (nome normalizado -> id).
@@ -121,22 +181,81 @@ function hasAnyGtin(payload: OlistProductPayload): boolean {
   return Boolean(payload.variacoes?.some((v) => (v as { gtin?: string }).gtin));
 }
 
+async function validatePersistedOlistId(
+  id: number,
+  sku: string,
+  expectedType: "N" | "P",
+  projectId: string
+): Promise<boolean> {
+  const res = await olistFetch<{
+    data?: OlistListItem;
+    id?: number;
+    sku?: string;
+    tipoVariacao?: string;
+    situacao?: string;
+  }>(`/produtos/${id}`, {}, projectId);
+  if (!res.ok) return false;
+  const item = res.body?.data ?? res.body;
+  return (
+    Number(item?.id) === id &&
+    String(item?.sku ?? "") === sku &&
+    item?.tipoVariacao === expectedType &&
+    item?.situacao === "A"
+  );
+}
+
 // Cria ou atualiza o produto. mode controla o que fazer quando o SKU ja existe.
 export async function upsertOlistProduct(
   payload: OlistProductPayload,
   mode: "update" | "skip" | "create",
-  projectId: string
+  projectId: string,
+  persistedOlistId?: number,
+  marcaNome?: string
 ): Promise<UpsertResult> {
   const sku = String(payload.sku || "").trim();
   const anexoLinks = (payload.anexos ?? []).map((a) => a.url).filter(Boolean);
+  const failureAction: UpsertAction = mode === "create" ? "created" : "updated";
+
+  if (!sku) {
+    return { ok: false, action: failureAction, error: "Produto sem SKU/codigo." };
+  }
 
   let existingId: number | null = null;
-  if (sku && mode !== "create") {
-    existingId = await findOlistProductIdByCode(sku, projectId);
+  if (sku) {
+    const expectedType = payload.variacoes?.length ? "P" : "N";
+    const hasValidPersistedId =
+      mode !== "create" &&
+      persistedOlistId != null &&
+      Number.isFinite(persistedOlistId) &&
+      persistedOlistId > 0 &&
+      (await validatePersistedOlistId(persistedOlistId, sku, expectedType, projectId));
+    if (hasValidPersistedId) {
+      existingId = persistedOlistId;
+    } else {
+      const resolution = await findOlistProductByCode(sku, expectedType, projectId);
+      if (resolution.kind === "blocked") {
+        return { ok: false, action: failureAction, error: resolution.message };
+      }
+      if (resolution.kind === "found" && mode === "create") {
+        return {
+          ok: false,
+          action: "created",
+          error: `O SKU ${sku} já existe como produto principal ativo no Olist. A criação foi bloqueada para evitar duplicidade.`
+        };
+      }
+      existingId = resolution.kind === "found" ? resolution.id : null;
+    }
   }
 
   if (existingId && mode === "skip") {
     return { ok: true, action: "skipped", olistId: existingId };
+  }
+
+  // A resolucao de marca pode criar um cadastro no Tiny. Por isso ela so roda
+  // depois que a selecao segura do produto autorizou este fluxo de escrita.
+  if (marcaNome) {
+    const marcaId = await resolveOlistBrandId(marcaNome, projectId);
+    if (marcaId != null) payload.marca = { id: marcaId };
   }
 
   if (existingId && mode === "update") {

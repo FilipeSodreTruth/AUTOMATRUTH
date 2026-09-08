@@ -1,0 +1,36 @@
+import Link from "next/link";
+
+export type UsageTab = "custo" | "clientes";
+
+const TABS: Array<{ tab: UsageTab; label: string }> = [
+  { tab: "custo", label: "Custo de IA" },
+  { tab: "clientes", label: "Clientes" },
+];
+
+// Aba "Clientes" (relatorio comercial por conta cliente) separada da aba de
+// custo/Codex - antes vinha espremida entre PaidImagesSection e CodexUsageSection
+// na mesma pagina, dando a impressao de que era parte do bloco do Codex. Mesmo
+// padrao de aba de PricingMarketplaceTabs (query param na propria rota).
+export function UsageTabs({ active }: { active: UsageTab }) {
+  return (
+    <nav aria-label="Secao de uso e gasto" className="mb-6 flex gap-2 border-b" style={{ borderColor: "var(--line)" }}>
+      {TABS.map((t) => {
+        const isActive = t.tab === active;
+        return (
+          <Link
+            key={t.tab}
+            href={t.tab === "custo" ? "/usage" : `/usage?tab=${t.tab}`}
+            aria-current={isActive ? "page" : undefined}
+            className="focus-ring -mb-px flex items-center gap-2 border-b-2 px-4 py-3 text-sm font-semibold transition-colors"
+            style={{
+              borderColor: isActive ? "var(--ink)" : "transparent",
+              color: isActive ? "var(--ink)" : "var(--muted)",
+            }}
+          >
+            {t.label}
+          </Link>
+        );
+      })}
+    </nav>
+  );
+}

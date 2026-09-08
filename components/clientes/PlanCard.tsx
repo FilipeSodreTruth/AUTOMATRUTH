@@ -17,7 +17,7 @@ const ESTADO: Record<ClientUsage["state"], { tone: Tone; label: string }> = {
 };
 
 const num = (n: number) => n.toLocaleString("pt-BR");
-const date = (d: Date) => new Date(d).toLocaleDateString("pt-BR");
+const date = (d: Date) => new Date(d).toLocaleDateString("pt-BR", { timeZone: "America/Sao_Paulo" });
 
 export function PlanCard({ usage }: { usage: ClientUsage }) {
   const estado = ESTADO[usage.state];

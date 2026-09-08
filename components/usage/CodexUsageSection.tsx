@@ -5,7 +5,7 @@ import type { CodexDailyVolume, CodexUsageEstado, CodexUsageRow } from "@/lib/co
 const fmt = (n: number) => n.toLocaleString("pt-BR");
 const pct = (n: number | null) => (n === null ? "—" : `${n.toLocaleString("pt-BR", { maximumFractionDigits: 1 })}%`);
 const quando = (d: Date | null) =>
-  d ? new Date(d).toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }) : "—";
+  d ? new Date(d).toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit", timeZone: "America/Sao_Paulo" }) : "—";
 const janela = (min: number | null) => (min === 10080 ? "semanal" : min === 300 ? "5h" : min ? `${min}min` : "—");
 
 const ESTADO: Record<CodexUsageEstado, { tone: Tone; label: string }> = {
@@ -21,17 +21,17 @@ const ESTADO: Record<CodexUsageEstado, { tone: Tone; label: string }> = {
 // R$ que importa, e a janela SEMANAL da assinatura - estourar trava o robo ate o
 // proximo reset, e um operador quase fechou 100% da semana num unico dia.
 //
-// Linhas com identidadeReal=false sao PALPITE (login do app, pode ser uma entre
-// varias pessoas que compartilham a mesma conta Codex sem o app saber) - a coluna
-// "Conta" avisa isso explicitamente por linha em vez de tentar adivinhar/agrupar
-// (a tentativa anterior de agrupar por resetsAt deu errado, ver lib/codex-usage-report.ts).
+// So mostra linha com conta Codex REAL confirmada pelo robo (buildCodexUsageRows
+// ja filtra) - pedido do dono, 2026-09-04: o time so tem 5 contas Codex de
+// verdade, entao o fallback de login do app so confundia (parecia mais uma
+// conta real sem ser). Robo que ainda nao manda identidade real fica de fora
+// ate ser reaberto.
 export function CodexUsageSection({ rows, dailyVolume }: { rows: CodexUsageRow[]; dailyVolume: CodexDailyVolume[] }) {
   const hoje = dailyVolume.at(-1);
   const total7d = dailyVolume.reduce(
     (acc, d) => ({ imagens: acc.imagens + d.imagens, tokens: acc.tokens + d.tokens }),
     { imagens: 0, tokens: 0 }
   );
-  const semIdentidadeReal = rows.some((r) => !r.identidadeReal);
 
   return (
     <section className="mt-10">
@@ -41,13 +41,6 @@ export function CodexUsageSection({ rows, dailyVolume }: { rows: CodexUsageRow[]
         Codex é assinatura (R$0 por imagem) — o que importa aqui é a JANELA de uso, não custo. Cada conta
         real tem seu próprio teto semanal; estourar trava a geração até o próximo reset.
       </p>
-      {semIdentidadeReal && (
-        <p className="mt-1 text-xs" style={{ color: "var(--warn)" }}>
-          Linhas marcadas "palpite" ainda mostram o login do app, não a conta Codex de verdade — várias
-          pessoas podem compartilhar a mesma conta sem aparecer juntas aqui. Atualize o robô (puxe o código
-          mais recente) e gere pelo menos 1 imagem: a partir daí a linha some sozinha, já fundida na conta real.
-        </p>
-      )}
 
       <div className="mt-4 grid gap-3 sm:grid-cols-3">
         <StatTile label="Imagens do robô hoje" value={fmt(hoje?.imagens ?? 0)} sub={`${fmt(hoje?.tokens ?? 0)} tokens`} showcase />
@@ -82,14 +75,7 @@ export function CodexUsageSection({ rows, dailyVolume }: { rows: CodexUsageRow[]
                   const estado = ESTADO[r.estado];
                   return (
                     <tr key={r.id}>
-                      <td className="py-2 font-medium" style={{ color: "var(--ink)" }}>
-                        {r.identidadeReal ? r.email : (r.name || r.email || r.id)}
-                        {!r.identidadeReal && (
-                          <span className="ml-1.5 rounded px-1 py-0.5 text-[10px] font-normal uppercase" style={{ color: "var(--warn)", background: "color-mix(in srgb, var(--warn) 12%, transparent)" }}>
-                            palpite
-                          </span>
-                        )}
-                      </td>
+                      <td className="py-2 font-medium" style={{ color: "var(--ink)" }}>{r.email}</td>
                       <td className="py-2" style={{ color: "var(--muted)" }}>{r.planType || "—"}</td>
                       <td className="py-2 text-right" style={{ color: "var(--muted)" }}>{janela(r.primaryWindowMin)}</td>
                       <td className="py-2 text-right tabular-nums font-semibold" style={{ color: "var(--ink)" }}>{pct(r.primaryPercent)}</td>

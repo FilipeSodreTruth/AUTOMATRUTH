@@ -50,7 +50,7 @@ export async function POST(request: Request) {
 
   if (!items.length) return NextResponse.json({ ok: false, error: "Nenhum produto valido (precisa de nome ou codigo de barras)." }, { status: 400 });
 
-  const name = String(body?.name ?? "").trim() || `Lista ${new Date().toLocaleDateString("pt-BR")}`;
+  const name = String(body?.name ?? "").trim() || `Lista ${new Date().toLocaleDateString("pt-BR", { timeZone: "America/Sao_Paulo" })}`;
   const batch = await prisma.sourcingBatch.create({
     data: {
       name,

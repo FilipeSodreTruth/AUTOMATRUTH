@@ -7,36 +7,85 @@ import { PaidImagesSection } from "@/components/usage/PaidImagesSection";
 import { ClientAccountsSection } from "@/components/usage/ClientAccountsSection";
 import { CodexUsageSection } from "@/components/usage/CodexUsageSection";
 import { ProjectSpendSection } from "@/components/usage/ProjectSpendSection";
+import { UsageTabs, type UsageTab } from "@/components/usage/UsageTabs";
 import { getAccountUsage } from "@/lib/client-account-db";
 import { buildClientReportRow, type ClientReportRow } from "@/lib/client-report";
 import type { PaidBucket, PaidGroupBy } from "@/lib/paid-image-report";
 import { buildCodexUsageRows, buildDailyVolume, buildProjectSpend, ROBOT_SLOTS } from "@/lib/codex-usage-report";
+import { BRT_MS } from "@/lib/semana";
 
 export const dynamic = "force-dynamic";
 
 // Pagina de ADMIN (redirect logo abaixo), entao nada aqui filtra por dono: quem
-// chega ve tudo. O bloco de CUSTO (PaidImagesSection/ClientAccountsSection) segue
-// sem o Codex de proposito - e assinatura, custo R$0 por imagem, medir token de
-// algo gratuito nao gera decisao de custo nenhuma. O bloco de JANELA do Codex
-// (CodexUsageSection, abaixo) e outra coisa: mede o teto de USO da assinatura, nao
-// R$ - um operador quase fechou 100% da janela semanal num unico dia (2026-09-03).
+// chega ve tudo. Duas abas (UsageTabs): "Custo de IA" (PaidImagesSection + o
+// bloco de JANELA do Codex, que mede TETO de uso da assinatura, nao R$ - um
+// operador quase fechou 100% da janela semanal num unico dia, 2026-09-03) e
+// "Clientes" (relatorio comercial por conta, separado - 2026-09-04) porque
+// misturado com o Codex na mesma pagina dava a impressao de fazer parte dele.
 export default async function UsagePage({
   searchParams,
 }: {
-  searchParams: Promise<{ view?: string; period?: string; bucket?: string }>;
+  searchParams: Promise<{ view?: string; period?: string; bucket?: string; tab?: string }>;
 }) {
   const user = await getSessionUser();
   if (!user) redirect("/login");
   if (!isAdmin(user)) redirect("/dashboard");
 
   const sp = await searchParams;
+  const tab: UsageTab = sp.tab === "clientes" ? "clientes" : "custo";
+  const rate = Number(process.env.BRL_PER_USD || 5.5);
+
+  if (tab === "clientes") {
+    const clientAccounts = await prisma.clientAccount.findMany({
+      orderBy: { createdAt: "asc" },
+      select: { id: true, users: { select: { id: true } } },
+    });
+
+    // Custo e receita sao ACUMULADOS (vida toda da conta), de proposito: comparar
+    // custo de 7 dias com a receita de um pacote anual daria margem fantasiosa.
+    const clientRows: ClientReportRow[] = (
+      await Promise.all(
+        clientAccounts.map(async (account) => {
+          const ownerIds = account.users.map((u) => u.id);
+          const [accountUsage, cost, revenue] = await Promise.all([
+            getAccountUsage(account.id),
+            ownerIds.length
+              ? prisma.paidImageLog.aggregate({ _sum: { costUsd: true }, where: { userId: { in: ownerIds } } })
+              : Promise.resolve({ _sum: { costUsd: null as number | null } }),
+            prisma.creditGrant.aggregate({ _sum: { amountBrl: true }, where: { clientAccountId: account.id } }),
+          ]);
+          if (!accountUsage) return null;
+          return buildClientReportRow({
+            usage: accountUsage,
+            costUsd: cost._sum.costUsd ?? 0,
+            revenueBrl: revenue._sum.amountBrl ?? 0,
+            brlPerUsd: rate,
+          });
+        })
+      )
+    )
+      .filter((row): row is ClientReportRow => row !== null)
+      .sort((a, b) => b.revenueBrl - a.revenueBrl);
+
+    return (
+      <AppShell role={user.role}>
+        <div className="mb-6">
+          <Kicker>COMERCIAL</Kicker>
+          <h1 className="mt-1 font-serif text-3xl" style={{ color: "var(--ink)" }}>Uso e gasto</h1>
+        </div>
+        <UsageTabs active={tab} />
+        <ClientAccountsSection rows={clientRows} rate={rate} />
+      </AppShell>
+    );
+  }
+
   const view: PaidGroupBy = sp.view === "user" ? "user" : sp.view === "project" ? "project" : "team";
   const period: number | null = sp.period === "7" ? 7 : sp.period === "all" ? null : 30;
   const bucket: PaidBucket = sp.bucket === "week" ? "week" : sp.bucket === "month" ? "month" : "day";
 
   const paidWhere = period ? { createdAt: { gte: new Date(Date.now() - period * 86400000) } } : {};
 
-  const [paidLogs, ultima, clientAccounts, codexUsages, robotVolumeRows] = await Promise.all([
+  const [paidLogs, ultima, codexUsages, robotVolumeRows] = await Promise.all([
     prisma.paidImageLog.findMany({
       where: paidWhere,
       select: {
@@ -51,10 +100,6 @@ export default async function UsagePage({
       orderBy: { createdAt: "desc" },
       select: { createdAt: true, projectName: true, teamName: true, slot: true },
     }),
-    prisma.clientAccount.findMany({
-      orderBy: { createdAt: "asc" },
-      select: { id: true, users: { select: { id: true } } },
-    }),
     prisma.codexUsage.findMany({
       orderBy: { primaryPercent: "desc" },
       select: { id: true, planType: true, primaryPercent: true, primaryWindowMin: true, primaryResetsAt: true, updatedAt: true },
@@ -68,22 +113,19 @@ export default async function UsagePage({
       select: {
         updatedAt: true,
         tokensTotal: true,
+        codexAccountEmail: true,
         productReview: { select: { project: { select: { id: true, name: true, ownerId: true } } } },
       },
     }),
   ]);
 
-  const codexUsers = codexUsages.length
-    ? await prisma.user.findMany({ where: { id: { in: codexUsages.map((u) => u.id) } }, select: { id: true, name: true, email: true } })
-    : [];
-  const codexUserMap = new Map(codexUsers.map((u) => [u.id, { name: u.name, email: u.email }]));
-  const codexRows = buildCodexUsageRows(codexUsages, codexUserMap);
+  const codexRows = buildCodexUsageRows(codexUsages);
   const dailyVolume = buildDailyVolume(robotVolumeRows);
 
   // "Quem esta gastando" por dono do projeto, so HOJE (mesmo criterio de dia de
-  // buildDailyVolume: updatedAt.toISOString().slice(0,10), UTC).
-  const hojeISO = new Date().toISOString().slice(0, 10);
-  const robotRowsHoje = robotVolumeRows.filter((r) => r.updatedAt.toISOString().slice(0, 10) === hojeISO);
+  // buildDailyVolume: dia de calendario no fuso de Brasilia, nao UTC).
+  const hojeISO = new Date(Date.now() - BRT_MS).toISOString().slice(0, 10);
+  const robotRowsHoje = robotVolumeRows.filter((r) => new Date(r.updatedAt.getTime() - BRT_MS).toISOString().slice(0, 10) === hojeISO);
   const ownerIds = [...new Set(robotRowsHoje.map((r) => r.productReview?.project?.ownerId).filter((id): id is string => Boolean(id)))];
   const owners = ownerIds.length
     ? await prisma.user.findMany({ where: { id: { in: ownerIds } }, select: { id: true, name: true, email: true } })
@@ -91,46 +133,17 @@ export default async function UsagePage({
   const ownerMap = new Map(owners.map((o) => [o.id, { name: o.name, email: o.email }]));
   const { porProjeto, porDono } = buildProjectSpend(robotRowsHoje, ownerMap);
 
-  const rate = Number(process.env.BRL_PER_USD || 5.5);
-
-  // Relatorio comercial por conta cliente. Custo e receita sao ACUMULADOS (vida
-  // toda da conta), de proposito: o filtro de periodo acima e do ledger de
-  // imagens pagas — comparar custo de 7 dias com a receita de um pacote anual
-  // daria uma margem fantasiosa.
-  const clientRows: ClientReportRow[] = (
-    await Promise.all(
-      clientAccounts.map(async (account) => {
-        const ownerIds = account.users.map((u) => u.id);
-        const [accountUsage, cost, revenue] = await Promise.all([
-          getAccountUsage(account.id),
-          ownerIds.length
-            ? prisma.paidImageLog.aggregate({ _sum: { costUsd: true }, where: { userId: { in: ownerIds } } })
-            : Promise.resolve({ _sum: { costUsd: null as number | null } }),
-          prisma.creditGrant.aggregate({ _sum: { amountBrl: true }, where: { clientAccountId: account.id } }),
-        ]);
-        if (!accountUsage) return null;
-        return buildClientReportRow({
-          usage: accountUsage,
-          costUsd: cost._sum.costUsd ?? 0,
-          revenueBrl: revenue._sum.amountBrl ?? 0,
-          brlPerUsd: rate,
-        });
-      })
-    )
-  )
-    .filter((row): row is ClientReportRow => row !== null)
-    .sort((a, b) => b.revenueBrl - a.revenueBrl);
-
   return (
     <AppShell role={user.role}>
       <div className="mb-6">
         <Kicker>CUSTO DE IA</Kicker>
         <h1 className="mt-1 font-serif text-3xl" style={{ color: "var(--ink)" }}>Uso e gasto</h1>
         <p className="mt-1 text-sm" style={{ color: "var(--muted)" }}>
-          Quanto as imagens pagas da OpenAI custaram, por time, usuário, projeto e período — e a margem
-          de cada conta cliente no fim. As fotos do robô local (Codex) não entram: são de assinatura, custo R$0.
+          Quanto as imagens pagas da OpenAI custaram, por time, usuário, projeto e período — e a janela
+          de uso da assinatura do Codex. Relatório comercial por conta cliente na aba "Clientes".
         </p>
       </div>
+      <UsageTabs active={tab} />
 
       <PaidImagesSection
         logs={paidLogs}
@@ -140,8 +153,6 @@ export default async function UsagePage({
         bucket={bucket}
         rate={rate}
       />
-
-      <ClientAccountsSection rows={clientRows} rate={rate} />
 
       <CodexUsageSection rows={codexRows} dailyVolume={dailyVolume} />
 

@@ -40,6 +40,7 @@ describe("fallback de GTIN invalido", () => {
   it("CREATE recusado por gtin: re-tenta sem gtin (inclusive das variacoes) e avisa", async () => {
     let posts = 0;
     olistFetch.mockImplementation(async (path: string, opts: { method?: string }) => {
+      if (path === "/produtos" && !opts.method) return { ok: true, status: 200, body: { itens: [] } };
       if (path === "/produtos" && opts.method === "POST") {
         posts += 1;
         return posts === 1 ? GTIN_400 : { ok: true, status: 200, body: { data: { id: 91 } } };
@@ -59,7 +60,9 @@ describe("fallback de GTIN invalido", () => {
   it("UPDATE recusado por gtin: re-tenta o PUT sem gtin e avisa", async () => {
     let puts = 0;
     olistFetch.mockImplementation(async (path: string, opts: { method?: string }) => {
-      if (path === "/produtos" && !opts.method) return { ok: true, status: 200, body: { data: [{ id: 77, sku: "555" }] } };
+      if (path === "/produtos" && !opts.method) {
+        return { ok: true, status: 200, body: { data: [{ id: 77, sku: "555", tipoVariacao: "P", situacao: "A" }] } };
+      }
       if (path === "/produtos/77" && opts.method === "PUT") {
         puts += 1;
         return puts === 1 ? GTIN_400 : { ok: true, status: 200, body: {} };
@@ -76,6 +79,7 @@ describe("fallback de GTIN invalido", () => {
 
   it("400 que NAO e de gtin: nao re-tenta", async () => {
     olistFetch.mockImplementation(async (path: string, opts: { method?: string }) => {
+      if (path === "/produtos" && !opts.method) return { ok: true, status: 200, body: { itens: [] } };
       if (path === "/produtos" && opts.method === "POST") {
         return { ok: false, status: 400, body: { mensagem: "NCM inválido", detalhes: [{ campo: "ncm", mensagem: "NCM inválido" }] } };
       }
@@ -88,6 +92,7 @@ describe("fallback de GTIN invalido", () => {
 
   it("re-tentativa tambem falha: devolve o erro sem loop", async () => {
     olistFetch.mockImplementation(async (path: string, opts: { method?: string }) => {
+      if (path === "/produtos" && !opts.method) return { ok: true, status: 200, body: { itens: [] } };
       if (path === "/produtos" && opts.method === "POST") return GTIN_400;
       throw new Error(`chamada inesperada: ${opts.method} ${path}`);
     });
@@ -99,6 +104,7 @@ describe("fallback de GTIN invalido", () => {
 
   it("produto sem gtin nenhum: recusa por gtin nao dispara re-tentativa", async () => {
     olistFetch.mockImplementation(async (path: string, opts: { method?: string }) => {
+      if (path === "/produtos" && !opts.method) return { ok: true, status: 200, body: { itens: [] } };
       if (path === "/produtos" && opts.method === "POST") return GTIN_400;
       throw new Error(`chamada inesperada: ${opts.method} ${path}`);
     });
