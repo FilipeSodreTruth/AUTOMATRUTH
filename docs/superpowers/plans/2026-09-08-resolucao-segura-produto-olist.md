@@ -2,7 +2,7 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** Impedir que a exportação Olist use IDs de variações ou escolha silenciosamente entre produtos duplicados com o mesmo SKU.
+**Goal:** Impedir que a exportação Olist use IDs de variações ou registros históricos excluídos retornados para o mesmo SKU do produto ativo.
 
 **Architecture:** A seleção será separada em uma função pura que classifica a resposta da busca por SKU em `found`, `not_found` ou `blocked`. O upsert usará essa decisão antes de qualquer escrita e poderá validar um `olistProductId` persistido por GET; a rota passará esse ID sem alterar o payload comercial.
 
@@ -12,8 +12,9 @@
 
 - IDs com `tipoVariacao: "V"` nunca podem ser usados em `PUT /produtos/{id}` como produto principal.
 - Produto com variações exige candidato `tipoVariacao: "P"`; produto simples exige candidato `tipoVariacao: "N"`.
-- Registros ativos (`situacao: "A"`) têm prioridade sobre excluídos (`"E"`).
-- Mais de um candidato na prioridade escolhida bloqueia o produto, sem chamada POST ou PUT.
+- Somente registros ativos (`situacao: "A"`) podem ser atualizados; excluídos (`"E"`) nunca são fallback.
+- Mais de um candidato ativo compatível bloqueia o produto, sem chamada POST ou PUT.
+- Se o SKU existir apenas em variações, excluídos ou tipos incompatíveis, bloquear sem criar.
 - Somente ausência real do SKU permite seguir para criação.
 - Nenhum teste automatizado pode escrever na conta Olist real.
 - Estoque e criação de marcas permanecem fora do escopo.
@@ -56,7 +57,7 @@ describe("selectOlistProductCandidate", () => {
     expect(result).toEqual({ kind: "found", id: 20 });
   });
 
-  it("prefere produto ativo ao excluido", () => {
+  it("seleciona produto ativo e ignora o excluido", () => {
     const result = selectOlistProductCandidate(
       [item({ id: 10, situacao: "E" }), item({ id: 20, situacao: "A" })],
       "1153",
@@ -112,6 +113,16 @@ describe("selectOlistProductCandidate", () => {
     expect(result.message).toContain("somente como variação");
   });
 
+  it("bloqueia quando o SKU existe somente em registro excluido", () => {
+    const result = selectOlistProductCandidate(
+      [item({ id: 10, situacao: "E" })],
+      "1153",
+      "N"
+    );
+    expect(result.kind).toBe("blocked");
+    expect(result.message).toContain("produto principal ativo");
+  });
+
   it("retorna not_found quando a busca nao possui o SKU exato", () => {
     const result = selectOlistProductCandidate(
       [item({ id: 10, sku: "OUTRO" })],
@@ -154,26 +165,26 @@ export function selectOlistProductCandidate(
   const exact = items.filter((item) => String(item.sku ?? "") === sku);
   if (!exact.length) return { kind: "not_found" };
 
-  const compatible = exact.filter((item) => item.tipoVariacao === expectedType);
+  const compatible = exact.filter(
+    (item) => item.tipoVariacao === expectedType && item.situacao === "A"
+  );
   if (!compatible.length) {
     const onlyVariations = exact.every((item) => item.tipoVariacao === "V");
     return {
       kind: "blocked",
       message: onlyVariations
         ? `O SKU ${sku} existe no Olist somente como variação e não pode ser atualizado como produto principal.`
-        : `O SKU ${sku} existe no Olist, mas o tipo do produto é incompatível com esta exportação.`
+        : `O SKU ${sku} existe no Olist, mas não há um produto principal ativo compatível com esta exportação.`
     };
   }
 
-  const active = compatible.filter((item) => item.situacao === "A");
-  const preferred = active.length ? active : compatible;
-  if (preferred.length > 1) {
+  if (compatible.length > 1) {
     return {
       kind: "blocked",
-      message: `SKU duplicado no Olist: existem múltiplos produtos ${active.length ? "ativos " : ""}compatíveis para o SKU ${sku}. Corrija o cadastro no Olist e tente novamente.`
+      message: `SKU duplicado no Olist: existem múltiplos produtos ativos compatíveis para o SKU ${sku}. Corrija o cadastro no Olist e tente novamente.`
     };
   }
-  return { kind: "found", id: preferred[0].id };
+  return { kind: "found", id: compatible[0].id };
 }
 ```
 
@@ -181,7 +192,7 @@ export function selectOlistProductCandidate(
 
 Run: `npx vitest run tests/olist-product-resolution.test.ts`
 
-Expected: 8 testes passando.
+Expected: 9 testes passando.
 
 - [ ] **Step 5: Commit da unidade pura**
 
@@ -242,6 +253,20 @@ it("somente variacoes bloqueia sem criar produto duplicado", async () => {
 
   expect(result.ok).toBe(false);
   expect(result.error).toContain("somente como variação");
+  expect(olistFetch).toHaveBeenCalledTimes(1);
+});
+
+it("somente registro excluido bloqueia sem PUT nem POST", async () => {
+  olistFetch.mockResolvedValueOnce({
+    ok: true,
+    status: 200,
+    body: { itens: [{ id: 10, sku: "1047", tipoVariacao: "N", situacao: "E" }] }
+  });
+
+  const result = await upsertOlistProduct(payload as never, "update", "proj1");
+
+  expect(result.ok).toBe(false);
+  expect(result.error).toContain("produto principal ativo");
   expect(olistFetch).toHaveBeenCalledTimes(1);
 });
 
@@ -431,7 +456,8 @@ async function validatePersistedOlistId(
   return (
     Number(item?.id) === id &&
     String(item?.sku ?? "") === sku &&
-    item?.tipoVariacao === expectedType
+    item?.tipoVariacao === expectedType &&
+    item?.situacao === "A"
   );
 }
 ```
@@ -511,7 +537,7 @@ Executar uma consulta temporária que reutilize `selectOlistProductCandidate` pa
 SKU | tipos encontrados | situações encontradas | decisão | ID escolhido
 ```
 
-A consulta pode chamar apenas GET no Olist. Não chamar `upsertOlistProduct`, `PUT` ou `POST`. Confirmar especialmente que `1153` e `2846` deixam de escolher os IDs de variação observados no incidente.
+A consulta pode chamar apenas GET no Olist. Não chamar `upsertOlistProduct`, `PUT` ou `POST`. Confirmar especialmente que `1153` resolve para `345455553` e `2846` resolve para `345455745`, os únicos produtos principais ativos observados, em vez dos IDs de variação excluídos.
 
 - [ ] **Step 5: Registrar evidências no HANDOFF**
 
@@ -521,7 +547,7 @@ Adicionar uma entrada datada de `2026-09-08` contendo causa raiz, arquivos alter
 
 ```bash
 git add HANDOFF.md
-git commit -m "docs: registra correcao de SKU duplicado no Olist"
+git commit -m "docs: registra correcao de historicos Olist"
 ```
 
 Após esse commit, parar antes do teste canário real. A atualização de um produto da New Store exige autorização explícita do usuário.
