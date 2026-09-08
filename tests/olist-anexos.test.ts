@@ -67,7 +67,9 @@ describe("upsertOlistProduct + anexos", () => {
 
   it("UPDATE ok: sincroniza os anexos (o corpo do PUT /produtos e ignorado pelo Tiny)", async () => {
     olistFetch.mockImplementation(async (path: string, opts: { method?: string }) => {
-      if (path === "/produtos" && !opts.method) return { ok: true, status: 200, body: { data: [{ id: 88, sku: "1047" }] } };
+      if (path === "/produtos" && !opts.method) {
+        return { ok: true, status: 200, body: { data: [{ id: 88, sku: "1047", tipoVariacao: "N", situacao: "A" }] } };
+      }
       if (path === "/produtos/88" && opts.method === "PUT") return { ok: true, status: 200, body: {} };
       if (path === "/produtos/88/anexos") return { ok: true, status: 200, body: [] };
       throw new Error(`chamada inesperada: ${opts.method} ${path}`);
@@ -75,6 +77,70 @@ describe("upsertOlistProduct + anexos", () => {
     const result = await upsertOlistProduct(payload as never, "update", "proj1");
     expect(result).toMatchObject({ ok: true, action: "updated", olistId: 88 });
     expect(anexoCalls()).toHaveLength(1);
+  });
+
+  it("na ambiguidade bloqueia sem fazer PUT nem POST", async () => {
+    olistFetch.mockResolvedValueOnce({
+      ok: true,
+      status: 200,
+      body: {
+        itens: [
+          { id: 10, sku: "1047", tipoVariacao: "N", situacao: "A" },
+          { id: 20, sku: "1047", tipoVariacao: "N", situacao: "A" }
+        ]
+      }
+    });
+
+    const result = await upsertOlistProduct(payload as never, "update", "proj1");
+
+    expect(result.ok).toBe(false);
+    expect(result.error).toContain("SKU duplicado no Olist");
+    expect(olistFetch).toHaveBeenCalledTimes(1);
+  });
+
+  it("somente variacoes bloqueia sem criar produto duplicado", async () => {
+    olistFetch.mockResolvedValueOnce({
+      ok: true,
+      status: 200,
+      body: { itens: [{ id: 10, sku: "1047", tipoVariacao: "V", situacao: "E" }] }
+    });
+
+    const result = await upsertOlistProduct(payload as never, "update", "proj1");
+
+    expect(result.ok).toBe(false);
+    expect(result.error).toContain("somente como variação");
+    expect(olistFetch).toHaveBeenCalledTimes(1);
+  });
+
+  it("somente registro excluido bloqueia sem PUT nem POST", async () => {
+    olistFetch.mockResolvedValueOnce({
+      ok: true,
+      status: 200,
+      body: { itens: [{ id: 10, sku: "1047", tipoVariacao: "N", situacao: "E" }] }
+    });
+
+    const result = await upsertOlistProduct(payload as never, "update", "proj1");
+
+    expect(result.ok).toBe(false);
+    expect(result.error).toContain("produto principal ativo");
+    expect(olistFetch).toHaveBeenCalledTimes(1);
+  });
+
+  it("ausencia real do SKU segue para CREATE", async () => {
+    olistFetch.mockImplementation(async (path: string, opts: { method?: string }) => {
+      if (path === "/produtos" && !opts.method) {
+        return { ok: true, status: 200, body: { itens: [] } };
+      }
+      if (path === "/produtos" && opts.method === "POST") {
+        return { ok: true, status: 200, body: { id: 55 } };
+      }
+      if (path === "/produtos/55/anexos") return { ok: true, status: 200, body: [] };
+      throw new Error(`chamada inesperada: ${opts.method} ${path}`);
+    });
+
+    const result = await upsertOlistProduct(payload as never, "update", "proj1");
+
+    expect(result).toMatchObject({ ok: true, action: "created", olistId: 55 });
   });
 
   it("falha nos anexos NAO derruba o produto: ok true com error informativo", async () => {

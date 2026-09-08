@@ -55,14 +55,23 @@ export function selectOlistProductCandidate(
   return { kind: "found", id: compatible[0].id };
 }
 
-// Procura um produto no Tiny pelo codigo (SKU). A lista pode vir em `data` ou
-// `itens` (Tiny varia) - trata ambos. Retorna o id interno ou null.
-export async function findOlistProductIdByCode(sku: string, projectId: string): Promise<number | null> {
+// Procura um produto principal ativo no Tiny pelo codigo (SKU). A lista pode
+// incluir variacoes e registros excluidos que nao aparecem como duplicados no
+// painel; eles nunca sao candidatos de escrita.
+export async function findOlistProductByCode(
+  sku: string,
+  expectedType: "N" | "P",
+  projectId: string
+): Promise<OlistProductResolution> {
   const res = await olistFetch<{ data?: OlistListItem[]; itens?: OlistListItem[] }>("/produtos", { query: { codigo: sku } }, projectId);
-  if (!res.ok) return null;
+  if (!res.ok) {
+    return {
+      kind: "blocked",
+      message: `Não foi possível consultar o SKU ${sku} no Olist (${olistError(res.body, res.status)}).`
+    };
+  }
   const list = res.body?.data || res.body?.itens || [];
-  const match = list.find((p) => String(p.sku || "") === String(sku)) || list[0];
-  return match?.id ?? null;
+  return selectOlistProductCandidate(list, sku, expectedType);
 }
 
 // Cache em memoria das marcas ja resolvidas por projeto (nome normalizado -> id).
@@ -173,7 +182,12 @@ export async function upsertOlistProduct(
 
   let existingId: number | null = null;
   if (sku && mode !== "create") {
-    existingId = await findOlistProductIdByCode(sku, projectId);
+    const expectedType = payload.variacoes?.length ? "P" : "N";
+    const resolution = await findOlistProductByCode(sku, expectedType, projectId);
+    if (resolution.kind === "blocked") {
+      return { ok: false, action: "updated", error: resolution.message };
+    }
+    existingId = resolution.kind === "found" ? resolution.id : null;
   }
 
   if (existingId && mode === "skip") {
