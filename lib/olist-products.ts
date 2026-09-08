@@ -70,7 +70,17 @@ export async function findOlistProductByCode(
       message: `Não foi possível consultar o SKU ${sku} no Olist (${olistError(res.body, res.status)}).`
     };
   }
-  const list = res.body?.data || res.body?.itens || [];
+  const list = Array.isArray(res.body?.data)
+    ? res.body.data
+    : Array.isArray(res.body?.itens)
+      ? res.body.itens
+      : null;
+  if (!list) {
+    return {
+      kind: "blocked",
+      message: `Não foi possível consultar o SKU ${sku} no Olist (resposta inválida da listagem de produtos).`
+    };
+  }
   return selectOlistProductCandidate(list, sku, expectedType);
 }
 
@@ -199,15 +209,22 @@ export async function upsertOlistProduct(
   payload: OlistProductPayload,
   mode: "update" | "skip" | "create",
   projectId: string,
-  persistedOlistId?: number
+  persistedOlistId?: number,
+  marcaNome?: string
 ): Promise<UpsertResult> {
   const sku = String(payload.sku || "").trim();
   const anexoLinks = (payload.anexos ?? []).map((a) => a.url).filter(Boolean);
+  const failureAction: UpsertAction = mode === "create" ? "created" : "updated";
+
+  if (!sku) {
+    return { ok: false, action: failureAction, error: "Produto sem SKU/codigo." };
+  }
 
   let existingId: number | null = null;
-  if (sku && mode !== "create") {
+  if (sku) {
     const expectedType = payload.variacoes?.length ? "P" : "N";
     const hasValidPersistedId =
+      mode !== "create" &&
       persistedOlistId != null &&
       Number.isFinite(persistedOlistId) &&
       persistedOlistId > 0 &&
@@ -217,7 +234,14 @@ export async function upsertOlistProduct(
     } else {
       const resolution = await findOlistProductByCode(sku, expectedType, projectId);
       if (resolution.kind === "blocked") {
-        return { ok: false, action: "updated", error: resolution.message };
+        return { ok: false, action: failureAction, error: resolution.message };
+      }
+      if (resolution.kind === "found" && mode === "create") {
+        return {
+          ok: false,
+          action: "created",
+          error: `O SKU ${sku} já existe como produto principal ativo no Olist. A criação foi bloqueada para evitar duplicidade.`
+        };
       }
       existingId = resolution.kind === "found" ? resolution.id : null;
     }
@@ -225,6 +249,13 @@ export async function upsertOlistProduct(
 
   if (existingId && mode === "skip") {
     return { ok: true, action: "skipped", olistId: existingId };
+  }
+
+  // A resolucao de marca pode criar um cadastro no Tiny. Por isso ela so roda
+  // depois que a selecao segura do produto autorizou este fluxo de escrita.
+  if (marcaNome) {
+    const marcaId = await resolveOlistBrandId(marcaNome, projectId);
+    if (marcaId != null) payload.marca = { id: marcaId };
   }
 
   if (existingId && mode === "update") {

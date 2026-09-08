@@ -102,7 +102,45 @@ describe("POST /api/export/olist-api - gate de fotos", () => {
       expect.objectContaining({ sku: "SKU1" }),
       "update",
       "proj1",
-      88
+      88,
+      undefined
+    );
+  });
+
+  it("nao resolve marca antes do upsert validar o produto", async () => {
+    productFindFirst.mockResolvedValue({
+      id: "p1",
+      sku: "SKU1",
+      originalName: "Produto X",
+      stock: 1,
+      olistProductId: null,
+      category: null,
+      images: [],
+      ownImages: JSON.stringify(["https://cdn/own1.jpg"])
+    });
+    const { buildOlistProductPayload } = await import("@/lib/olist-api-export");
+    vi.mocked(buildOlistProductPayload).mockReturnValueOnce({
+      payload: { sku: "SKU1" },
+      marcaNome: "Marca Segura"
+    } as never);
+    const { resolveOlistBrandId, upsertOlistProduct } = await import("@/lib/olist-products");
+    vi.mocked(upsertOlistProduct).mockResolvedValue({
+      ok: false,
+      action: "updated",
+      error: "produto bloqueado"
+    });
+
+    const res = await POST(postBody({ productId: "p1" }));
+    const data = await res.json();
+
+    expect(data.ok).toBe(false);
+    expect(resolveOlistBrandId).not.toHaveBeenCalled();
+    expect(upsertOlistProduct).toHaveBeenCalledWith(
+      expect.objectContaining({ sku: "SKU1" }),
+      "update",
+      "proj1",
+      undefined,
+      "Marca Segura"
     );
   });
 });
