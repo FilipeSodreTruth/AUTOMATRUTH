@@ -1,5 +1,38 @@
 # Handoff - Central de Curadoria e Precificacao Mercado Livre (AutomaTruth)
 
+## Sessao 2026-09-08 (exportacao Olist escolhia historico excluido)
+
+Sintoma: o lote da `New Store 2° Parte` falhava em massa com `HTTP 404 —
+Produto não encontrado` ao atualizar produtos no Olist/Tiny.
+
+**Causa confirmada**: `GET /produtos?codigo={sku}` devolve tambem variacoes e
+registros historicos excluidos que nao aparecem como produtos duplicados ativos
+no painel do Tiny. A busca local escolhia o primeiro item com SKU igual. Nos 30
+SKUs investigados, esse primeiro item era uma variacao excluida; havia exatamente
+um produto normal ativo mais adiante na mesma resposta.
+
+**Correcao** (`lib/olist-products.ts`):
+
+- produto simples so aceita um unico candidato `tipoVariacao=N`, `situacao=A`;
+- produto com variacoes so aceita um unico pai `tipoVariacao=P`, `situacao=A`;
+- variacoes, excluidos, tipo incompativel e mais de um ativo bloqueiam antes de
+  qualquer PUT/POST;
+- POST de criacao so acontece quando nenhum item tem o SKU exato;
+- `olistProductId` salvo so e reutilizado depois de GET confirmar ID, SKU, tipo e
+  situacao ativa; se falhar, volta para a busca segura.
+
+**TDD**: `tests/olist-product-resolution.test.ts` cobre a classificacao pura;
+`tests/olist-anexos.test.ts` prova que cenarios inseguros nao chegam a escrita e
+que ID persistido excluido nao recebe PUT; a rota prova que encaminha o ID salvo.
+
+**Verificacao somente leitura com dados reais**: 30/30 SKUs resolveram para um
+unico produto normal ativo, zero bloqueados. `1153 -> 345455553` e `2846 ->
+345455745`; os IDs de variacao/excluidos foram ignorados. Foram usados apenas GET
+e consultas de banco, sem PUT/POST no Olist.
+
+Suite Olist: 12 arquivos, 69 testes, verde. Suite completa: 238 arquivos, 2564
+testes, verde. `tsc --noEmit` limpo.
+
 ## Sessao 2026-09-02 (busca do ML nao rodava em produto vindo do Bling)
 
 Sintoma relatado: projeto Infinium (50 produtos importados do Bling) nao trazia
