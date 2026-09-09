@@ -31,7 +31,17 @@ ficava baixando original de 1,5 MB ate estourar o timeout interno.
   qualquer limpeza.
 
 **Verificacao**: `npm test` 242 arquivos / 2598 testes passando, `npx tsc --noEmit`
-limpo, `npm run build` ok. O diagnostico contra producao ainda NAO foi rodado.
+limpo, `npm run build` ok.
+
+**Varredura de producao (read-only, 2026-09-09)**: 12.413 ProductReview + 61.359
+MercadoLivreCandidate + PricingCompetitor/ProductMlCompetitorSelection: ZERO URL de
+pagina do ML persistida hoje (as que apareciam no log 403 eram de produto ja
+excluido). Unico caso legado real: 1 `ProductImage` (slot `extra-1`,
+id `cmtizcfg300q2ef6fjqfoqttu`, produto `cmsrwowb206og92hqzf7ok6b4`) com `publicUrl`
+= `/_next/image` DUPLAMENTE aninhado envolvendo a URL boa do Storage
+(`.../airef/1788190104993-0.jpg`). Nao foi corrigido automaticamente: a URL real
+sai de decodificar o parametro `url` duas vezes. Com o `imageThumb` novo esse
+registro ja para de bater no otimizador (cai em "sem foto").
 
 ## Sessao 2026-09-09 (preco de venda editavel na simulacao de produto do ML)
 

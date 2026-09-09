@@ -50,6 +50,19 @@ async function main() {
     }
   }
 
+  // ProductImage guarda a foto ja gerada/aprovada (publicUrl). Em teoria e
+  // sempre Storage nosso, mas foi aqui que a varredura de 2026-09-09 achou o
+  // unico caso legado real: um /_next/image gravado como se fosse a foto.
+  const imagens = await prisma.productImage.findMany({
+    select: { id: true, productReviewId: true, slot: true, publicUrl: true }
+  });
+
+  for (const imagem of imagens) {
+    if (isSuspiciousPersistedImageUrl(imagem.publicUrl)) {
+      rows.push({ kind: "image", id: imagem.id, productReviewId: imagem.productReviewId, field: `slot ${imagem.slot}`, url: imagem.publicUrl });
+    }
+  }
+
   console.log(JSON.stringify({ count: rows.length, rows: rows.slice(0, 100) }, null, 2));
   await prisma.$disconnect();
 }
