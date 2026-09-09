@@ -1,10 +1,14 @@
 import Link from "next/link";
 
-export type UsageTab = "custo" | "clientes";
+export type UsageTab = "custo" | "clientes" | "layout";
 
 const TABS: Array<{ tab: UsageTab; label: string }> = [
   { tab: "custo", label: "Custo de IA" },
   { tab: "clientes", label: "Clientes" },
+  // Layout Nuvemshop e um agente SEPARADO (repo robo-de-fotos-truthcommerce),
+  // que so compartilha com a gente a assinatura do Codex. Aba propria porque
+  // misturar com "Custo de IA" daria a impressao de ser gasto do robo de imagens.
+  { tab: "layout", label: "Layout Nuvemshop" },
 ];
 
 // Aba "Clientes" (relatorio comercial por conta cliente) separada da aba de

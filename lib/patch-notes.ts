@@ -9,6 +9,12 @@ export type PatchNote = {
 export const PATCH_NOTES: PatchNote[] = [
   {
     date: "2026-09-09",
+    title: "Aba Layout Nuvemshop em Uso e gasto",
+    description:
+      "A página de uso ganhou uma aba com o consumo do agente de layout Nuvemshop, por conta do Codex, por máquina e por loja. Como as contas são compartilhadas pelo time, dá para ver quem está drenando a janela semanal em vez de só descobrir que ela estourou.",
+  },
+  {
+    date: "2026-09-09",
     title: "Link que não é foto agora avisa na hora, em vez de salvar quebrado",
     description: "Ao colar um link de foto (referência, foto própria ou referência da IA), o sistema só salva depois de baixar a imagem de verdade. Link de página de anúncio, link privado ou link temporário que já expirou passavam batido e viravam foto quebrada no produto — agora dá uma mensagem explicando na hora e nada é gravado."
   },
