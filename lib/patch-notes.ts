@@ -9,6 +9,11 @@ export type PatchNote = {
 export const PATCH_NOTES: PatchNote[] = [
   {
     date: "2026-09-09",
+    title: "Link que não é foto agora avisa na hora, em vez de salvar quebrado",
+    description: "Ao colar um link de foto (referência, foto própria ou referência da IA), o sistema só salva depois de baixar a imagem de verdade. Link de página de anúncio, link privado ou link temporário que já expirou passavam batido e viravam foto quebrada no produto — agora dá uma mensagem explicando na hora e nada é gravado."
+  },
+  {
+    date: "2026-09-09",
     title: "Simular produto: dá pra mexer no preço de venda e ver a margem cair",
     description: "Na simulação de produto do Mercado Livre, o preço sugerido virou campo editável. Digite outro preço de venda e comissão, frete, lucro e margem são recalculados na cotação oficial daquele preço — do mesmo jeito que já dava pra fazer na precificação de um produto avulso."
   },
