@@ -9,6 +9,12 @@ export type PatchNote = {
 export const PATCH_NOTES: PatchNote[] = [
   {
     date: "2026-09-09",
+    title: "Aba Layout Nuvemshop em Uso e gasto",
+    description:
+      "A página de uso ganhou uma aba com o consumo do agente de layout Nuvemshop, por conta do Codex, por máquina e por loja. Como as contas são compartilhadas pelo time, dá para ver quem está drenando a janela semanal em vez de só descobrir que ela estourou.",
+  },
+  {
+    date: "2026-09-09",
     title: "Simular produto: dá pra mexer no preço de venda e ver a margem cair",
     description: "Na simulação de produto do Mercado Livre, o preço sugerido virou campo editável. Digite outro preço de venda e comissão, frete, lucro e margem são recalculados na cotação oficial daquele preço — do mesmo jeito que já dava pra fazer na precificação de um produto avulso."
   },

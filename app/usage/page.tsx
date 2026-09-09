@@ -8,10 +8,12 @@ import { ClientAccountsSection } from "@/components/usage/ClientAccountsSection"
 import { CodexUsageSection } from "@/components/usage/CodexUsageSection";
 import { ProjectSpendSection } from "@/components/usage/ProjectSpendSection";
 import { UsageTabs, type UsageTab } from "@/components/usage/UsageTabs";
+import { LayoutSpendSection } from "@/components/usage/LayoutSpendSection";
 import { getAccountUsage } from "@/lib/client-account-db";
 import { buildClientReportRow, type ClientReportRow } from "@/lib/client-report";
 import type { PaidBucket, PaidGroupBy } from "@/lib/paid-image-report";
 import { buildCodexUsageRows, buildDailyVolume, buildProjectSpend, ROBOT_SLOTS } from "@/lib/codex-usage-report";
+import { buildLayoutResumo } from "@/lib/codex-layout-report";
 import { BRT_MS } from "@/lib/semana";
 
 export const dynamic = "force-dynamic";
@@ -32,8 +34,35 @@ export default async function UsagePage({
   if (!isAdmin(user)) redirect("/dashboard");
 
   const sp = await searchParams;
-  const tab: UsageTab = sp.tab === "clientes" ? "clientes" : "custo";
+  const tab: UsageTab = sp.tab === "clientes" ? "clientes" : sp.tab === "layout" ? "layout" : "custo";
   const rate = Number(process.env.BRL_PER_USD || 5.5);
+
+  // Aba "Layout Nuvemshop": consumo do agente de layout, que e outro projeto
+  // (robo-de-fotos-truthcommerce) e so divide a assinatura do Codex com a gente.
+  // Le so as duas ultimas semanas - buildLayoutResumo fica com a vigente, e a
+  // anterior entra so pra cobrir a virada da janela.
+  if (tab === "layout") {
+    const linhas = await prisma.codexLayoutSpend.findMany({
+      where: { semanaInicio: { gte: new Date(Date.now() - 14 * 86400000) } },
+      orderBy: { tokensTotal: "desc" },
+      select: {
+        maquina: true, usuario: true, conta: true, loja: true,
+        semanaInicio: true, semanaResetaEm: true, usadoPercent: true,
+        tokensTotal: true, sessoes: true, turnos: true, inchadas: true, updatedAt: true,
+      },
+    });
+
+    return (
+      <AppShell role={user.role}>
+        <div className="mb-6">
+          <Kicker>LAYOUT NUVEMSHOP</Kicker>
+          <h1 className="mt-1 font-serif text-3xl" style={{ color: "var(--ink)" }}>Uso e gasto</h1>
+        </div>
+        <UsageTabs active={tab} />
+        <LayoutSpendSection resumo={buildLayoutResumo(linhas)} />
+      </AppShell>
+    );
+  }
 
   if (tab === "clientes") {
     const clientAccounts = await prisma.clientAccount.findMany({

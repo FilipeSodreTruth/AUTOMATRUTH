@@ -486,6 +486,48 @@ model CodexUsage {
   updatedAt          DateTime  @updatedAt
 }
 
+// Consumo do agente de LAYOUT Nuvemshop (repo robo-de-fotos-truthcommerce), que
+// roda Codex no PC de quem faz layout e nao tem nada a ver com o robo de imagens
+// daqui. Cada maquina manda uma vez por dia o acumulado da JANELA SEMANAL da
+// assinatura, quebrado por loja - por isso NAO e append-only como os outros
+// ledgers: e um snapshot que a propria maquina reescreve ate a semana fechar
+// (@@unique abaixo). Sem FK pelo mesmo motivo dos ledgers: nada aqui referencia
+// entidade do app, a origem e uma maquina de fora.
+//
+// "conta" e o email da conta Codex, que o time COMPARTILHA (a maioria usa
+// suporte@, alguns vitor@): identifica a COTA drenada, nunca a pessoa. Quem
+// gastou sai de maquina/usuario.
+model CodexLayoutSpend {
+  id             String   @id @default(cuid())
+  maquina        String // hostname de quem enviou
+  usuario        String? // usuario do SO - melhor esforco, pode nao identificar
+  conta          String? // email da conta Codex = cota compartilhada
+  loja           String // pasta da loja em ~/nuvemshop-lojas
+  semanaInicio   DateTime // inicio da janela semanal da assinatura
+  semanaResetaEm DateTime // resets_at do rate_limits
+  usadoPercent   Float? // % da janela CONSUMIDA NA CONTA (nao so nesta maquina)
+  janelaEstimada Boolean  @default(false) // true = log sem rate_limits, caiu em 7 dias corridos
+
+  // Float, nao Int: Int do Postgres e 32 bits (teto 2,1 bi) e uma unica maquina
+  // ja acumulou 2,5 bi de tokens no historico. Float64 e exato pra inteiro ate
+  // 2^53, entao nao ha risco de estouro nem de arredondar contagem.
+  tokensTotal   Float
+  tokensEntrada Float @default(0)
+  tokensSaida   Float @default(0)
+  tokensCache   Float @default(0)
+
+  sessoes  Int @default(0)
+  turnos   Int @default(0)
+  inchadas Int @default(0) // sessoes acima de 250k tokens/turno
+
+  enviadoEm DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([maquina, semanaInicio, loja])
+  @@index([semanaInicio])
+  @@index([conta, semanaInicio])
+}
+
 // Ledger APPEND-ONLY de chamadas PAGAS de geracao de imagem (OpenAI, chave por
 // time). Uma linha por chamada bem-sucedida — inclui REGENERACOES (ProductImage
 // guarda so a ULTIMA versao por slot via upsert, entao ela sozinha e um piso).

@@ -6,6 +6,9 @@ import { SESSION_COOKIE, verifyToken } from "@/lib/auth-token";
 // - /api/ml|bling|olist/oauth/callback: redirects de OAuth (chegam de fora do app);
 // - /api/cron/*: protegidas pela PROPRIA rota via Authorization: Bearer CRON_SECRET
 //   (o agendador nao tem cookie de sessao; sem excecao aqui o cron nunca roda);
+// - /api/codex/layout-spend: mesma ideia - a maquina de quem faz layout Nuvemshop
+//   nao tem sessao nem projeto no app, e a rota se protege sozinha pelo header
+//   X-Gasto-Token (GASTO_LAYOUT_TOKEN);
 // - rotas de callback da extensao Chrome: validadas por token proprio na query.
 const PUBLIC_PATHS = new Set([
   "/api/health",
@@ -14,7 +17,8 @@ const PUBLIC_PATHS = new Set([
   "/api/ml/oauth/callback",
   "/api/bling/oauth/callback",
   "/api/olist/oauth/callback",
-  "/api/cron/olist-token-refresh"
+  "/api/cron/olist-token-refresh",
+  "/api/codex/layout-spend"
 ]);
 const EXTENSION_PATHS = new Set([
   "/api/pricing/competitors/browser-search",
