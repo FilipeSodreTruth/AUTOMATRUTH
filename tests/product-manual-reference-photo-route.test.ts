@@ -73,11 +73,16 @@ describe("POST /api/products/[id]/manual-reference-photo", () => {
     expect(upsertReferenceSlot).toHaveBeenCalledWith("p1", "5-referencia-1", "https://cdn/manual1.jpg");
   });
 
-  it("link que nao da pra baixar: guarda o proprio link (fallback do rehost), sem erro", async () => {
-    vi.mocked(rehostImageUrl).mockResolvedValue("https://site-fechado.com/foto.jpg");
-    const res = await POST(urlRequest(2, "https://site-fechado.com/foto.jpg"), params);
-    expect(res.status).toBe(200);
-    expect(upsertReferenceSlot).toHaveBeenCalledWith("p1", "6-referencia-2", "https://site-fechado.com/foto.jpg");
+  // Antes de 2026-09-09 o rehost caia no proprio link quando nao conseguia
+  // baixar - e essa URL crua (pagina do ML, link assinado expirado) ia parar no
+  // banco e depois no otimizador do Next, gerando 403/timeout em producao.
+  it("link que nao da para validar como imagem: responde 400 sem persistir", async () => {
+    vi.mocked(rehostImageUrl).mockResolvedValue(null);
+    const res = await POST(urlRequest(2, "https://www.mercadolivre.com.br/produto/up/MLBU1"), params);
+    expect(res.status).toBe(400);
+    expect(await res.json()).toMatchObject({ ok: false });
+    expect(productUpdate).not.toHaveBeenCalled();
+    expect(upsertReferenceSlot).not.toHaveBeenCalled();
   });
 
   it("aceita o nome antigo sourceUrl (aba aberta com o payload velho)", async () => {

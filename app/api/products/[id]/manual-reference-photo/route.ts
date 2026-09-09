@@ -40,7 +40,8 @@ async function ensureAccess(productId: string) {
 // Nao fazia sentido pra este slot: a referencia de estilo e o anuncio de OUTRO
 // produto, que o operador achou bonito - por definicao nao esta no anuncio deste.
 // Agora aceita link livre, re-hospedado por rehostImageUrl (que passa pelo guard
-// anti-SSRF do fetchImageBytes).
+// anti-SSRF do fetchImageBytes). Se o rehost nao conseguir validar a origem como
+// imagem publica, a rota devolve 400 e NAO grava nada.
 export async function POST(request: Request, context: { params: Promise<{ id: string }> }) {
   const { id } = await context.params;
   const access = await ensureAccess(id);
@@ -77,7 +78,14 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
       // um robo/aba aberta com o payload velho continua funcionando.
       const url = normalizeImageUrl(String(body?.url || body?.sourceUrl || ""));
       if (!/^https?:\/\//i.test(url)) return NextResponse.json({ ok: false, error: "Informe um link de imagem valido (http/https)." }, { status: 400 });
-      photoUrl = await rehostImageUrl(url, `${projectId}/${id}/manual-reference-${slot}-${Date.now()}.jpg`);
+      const rehosted = await rehostImageUrl(url, `${projectId}/${id}/manual-reference-${slot}-${Date.now()}.jpg`);
+      if (!rehosted) {
+        return NextResponse.json(
+          { ok: false, error: "Nao consegui baixar esse endereco como imagem publica. Use o link direto da foto ou envie o arquivo." },
+          { status: 400 }
+        );
+      }
+      photoUrl = rehosted;
     }
 
     const field = slot === 1 ? "manualReferencePhoto1Url" : "manualReferencePhoto2Url";
