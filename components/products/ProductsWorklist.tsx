@@ -550,6 +550,10 @@ export function ProductsWorklist({
               const myPhoto = product.manualPhotoUrl?.trim() ? product.manualPhotoUrl : ownPhotos[0] || "";
               const aiPhoto = fundoBrancoUrl(product.images);
               const framePhoto = aiPhoto || myPhoto;
+              // undefined = URL legada que nao e foto (pagina do ML, link
+              // assinado expirado, proxy aninhado). Cai no estado "sem foto" em
+              // vez de renderizar <img> sem src.
+              const frameThumb = imageThumb(framePhoto, 96);
               const ai = product.aiGenerations?.[0];
               const hasAi = Boolean(ai?.titleSeo || ai?.descriptionHtml);
               const showLowConfidence = product.confidenceLevel === "baixa" && s.group === "revisar";
@@ -572,7 +576,7 @@ export function ProductsWorklist({
                   <td className="px-4 py-3">
                     <div className="flex items-start gap-2.5">
                       <Link href={`/products/${product.id}`} className="flex shrink-0 items-start gap-1.5" title="Ver fotos do produto">
-                        {framePhoto ? (
+                        {frameThumb ? (
                           // loading="lazy": a lista nao pagina, entao 300 produtos x 5
                           // miniaturas = ate 1500 chamadas a /_next/image DE UMA VEZ no
                           // load. Cada uma faz o servidor baixar o original (~1,5 MB) do
@@ -581,7 +585,7 @@ export function ProductsWorklist({
                           // ate o /api/health para de responder, o que reinicia o
                           // container. Com lazy so o que esta na tela e pedido.
                           // eslint-disable-next-line @next/next/no-img-element
-                          <img src={imageThumb(framePhoto, 96)} alt="" loading="lazy" decoding="async" title={aiPhoto ? "Foto de fundo branco gerada" : "Sua foto do produto"} className="h-11 w-11 shrink-0 rounded-control border object-cover" style={{ borderColor: "var(--line)" }} />
+                          <img src={frameThumb} alt="" loading="lazy" decoding="async" title={aiPhoto ? "Foto de fundo branco gerada" : "Sua foto do produto"} className="h-11 w-11 shrink-0 rounded-control border object-cover" style={{ borderColor: "var(--line)" }} />
                         ) : (
                           <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-control border border-dashed" style={{ borderColor: "var(--line)", color: "var(--muted)" }}>
                             <ImageOff size={15} />

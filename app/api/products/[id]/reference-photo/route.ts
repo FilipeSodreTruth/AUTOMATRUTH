@@ -49,7 +49,14 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
       const body = await request.json().catch(() => ({}));
       const url = normalizeImageUrl(String(body?.url || ""));
       if (!/^https?:\/\//i.test(url)) return NextResponse.json({ ok: false, error: "Informe um link de imagem valido (http/https)." }, { status: 400 });
-      photoUrl = await rehostImageUrl(url, `${projectId}/${id}/reference.jpg`);
+      const rehosted = await rehostImageUrl(url, `${projectId}/${id}/reference.jpg`);
+      if (!rehosted) {
+        return NextResponse.json(
+          { ok: false, error: "Nao consegui baixar esse endereco como imagem publica. Use o link direto da foto ou envie o arquivo." },
+          { status: 400 }
+        );
+      }
+      photoUrl = rehosted;
     }
 
     await prisma.productReview.update({ where: { id }, data: { manualPhotoUrl: photoUrl } });

@@ -1,5 +1,48 @@
 # Handoff - Central de Curadoria e Precificacao Mercado Livre (AutomaTruth)
 
+## Sessao 2026-09-09 (403/timeout no otimizador de imagem do Next)
+
+Sintoma: log de producao cheio de `upstream image response failed ... 403` (pagina
+de anuncio do ML entregue ao `/_next/image`), `_next/image?url=...easypanel.host/_next/image?url=...`
+(proxy aninhado) e `TimeoutError code: 23` no download de imagem do Storage.
+
+**Causa**: `rehostImageUrl` devolvia o PROPRIO link quando `fetchImageBytes` nao
+conseguia baixar (link privado, pagina HTML, URL assinada expirada), e as rotas de
+foto por URL gravavam esse fallback. Depois `imageThumb()` mandava qualquer
+`http(s)` pro otimizador do Next, que baixava a pagina do ML e tomava 403 - ou
+ficava baixando original de 1,5 MB ate estourar o timeout interno.
+
+**Mudancas** (spec/plano: `docs/superpowers/{specs,plans}/2026-09-08-validacao-urls-imagem*`):
+- `lib/image-rehost.ts`: `rehostImageUrl` agora devolve `string | null`; `null`
+  significa "nao consegui provar que e imagem publica". Fallback de link cru removido.
+- `app/api/products/[id]/reference-photo` e `.../manual-reference-photo`: recusam com
+  `400` quando o rehost devolve `null` (nao gravam nem upsertam slot).
+- `app/api/products/[id]/own-images` e `.../ai-reference-images`: mesmo `400` no lugar
+  do `images.push(url)` cru - sem escrita no Prisma e sem debitar credito.
+- `lib/image-thumb.ts`: classificacao pura da URL. Pagina do ML, `orgbling.s3.amazonaws.com`
+  e qualquer `/_next/image` viram `undefined` (sem miniatura); so o Storage publico do
+  Supabase passa pelo otimizador; outro host externo valido (ex. `mlstatic.com`) e
+  exibido direto, sem custo de servidor.
+- `components/products/ProductsWorklist.tsx`: usa `frameThumb` e cai no estado
+  "sem foto" (`ImageOff`) em vez de renderizar `<img>` sem `src`.
+- `lib/invalid-image-url.ts` + `scripts/diag-invalid-image-urls.ts`: diagnostico
+  SOMENTE LEITURA dos dados legados. Nada e apagado automaticamente; rodar contra
+  producao com `npx tsx scripts/diag-invalid-image-urls.ts` e conferir antes de
+  qualquer limpeza.
+
+**Verificacao**: `npm test` 242 arquivos / 2598 testes passando, `npx tsc --noEmit`
+limpo, `npm run build` ok.
+
+**Varredura de producao (read-only, 2026-09-09)**: 12.413 ProductReview + 61.359
+MercadoLivreCandidate + PricingCompetitor/ProductMlCompetitorSelection: ZERO URL de
+pagina do ML persistida hoje (as que apareciam no log 403 eram de produto ja
+excluido). Unico caso legado real: 1 `ProductImage` (slot `extra-1`,
+id `cmtizcfg300q2ef6fjqfoqttu`, produto `cmsrwowb206og92hqzf7ok6b4`) com `publicUrl`
+= `/_next/image` DUPLAMENTE aninhado envolvendo a URL boa do Storage
+(`.../airef/1788190104993-0.jpg`). Nao foi corrigido automaticamente: a URL real
+sai de decodificar o parametro `url` duas vezes. Com o `imageThumb` novo esse
+registro ja para de bater no otimizador (cai em "sem foto").
+
 ## Sessao 2026-09-09 (preco de venda editavel na simulacao de produto do ML)
 
 Pedido do dono: na aba de precificacao, o modal "Simular produto" so ia de
