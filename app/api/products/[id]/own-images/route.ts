@@ -62,16 +62,20 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
       const body = await request.json().catch(() => ({}));
       const url = normalizeImageUrl(String(body?.url || ""));
       if (!/^https?:\/\//i.test(url)) return NextResponse.json({ ok: false, error: "Informe um link de imagem valido." }, { status: 400 });
-      // Baixa e re-hospeda no Supabase (resolve Drive); se falhar, guarda o link cru.
+      // Baixa e re-hospeda no Supabase (resolve Drive). Se nao baixar, recusa:
+      // guardar o link cru enchia o banco de pagina de anuncio/URL assinada
+      // expirada, que depois estourava 403/timeout no otimizador do Next.
       const fetched = await fetchImageBytes(url);
-      if (fetched) {
-        const img = await normalizeForUpload(fetched.bytes, fetched.contentType, fetched.ext);
-        const path = `${projectId}/${id}/own/${Date.now()}.${fetched.ext}`.replace(/\.[a-z0-9]+$/i, "." + img.ext);
-        const up = await uploadImage(path, img.bytes, img.contentType);
-        images.push(up.publicUrl);
-      } else {
-        images.push(url);
+      if (!fetched) {
+        return NextResponse.json(
+          { ok: false, error: "Nao consegui baixar esse endereco como imagem publica. Use o link direto da foto ou envie o arquivo." },
+          { status: 400 }
+        );
       }
+      const img = await normalizeForUpload(fetched.bytes, fetched.contentType, fetched.ext);
+      const path = `${projectId}/${id}/own/${Date.now()}.${fetched.ext}`.replace(/\.[a-z0-9]+$/i, "." + img.ext);
+      const up = await uploadImage(path, img.bytes, img.contentType);
+      images.push(up.publicUrl);
     }
 
     // Subir fotos proprias garante o modo "minhas fotos" ligado (robo pula).
