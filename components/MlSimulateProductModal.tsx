@@ -10,7 +10,7 @@ import {
   unavailableScenarioMessage
 } from "@/components/PricingDecisionTable";
 import { Chip } from "@/components/hud";
-import { money } from "@/lib/utils";
+import { money, parseBrazilianNumber } from "@/lib/utils";
 
 type MlCategorySuggestion = {
   categoryId: string;
@@ -132,6 +132,12 @@ export function MlSimulateProductModal({
   const [simulating, setSimulating] = useState(false);
   const [error, setError] = useState("");
   const [scenario, setScenario] = useState<SimulatedScenario | null>(null);
+  // Preco de venda editavel: sai da margem desejada, mas o operador pode
+  // sobrescrever pra ver a margem daquele preco (mesmo comportamento do
+  // ProductSimulator da precificacao avulsa).
+  const [salePrice, setSalePrice] = useState("");
+  const [repricing, setRepricing] = useState(false);
+  const repriceId = useRef(0);
 
   const [competitorFlowId, setCompetitorFlowId] = useState<string | null>(null);
   const [rawCompetitors, setRawCompetitors] = useState<RawCompetitorCard[] | null>(null);
@@ -206,6 +212,25 @@ export function MlSimulateProductModal({
     setCategoryPath(suggestion.categoryPath);
   }
 
+  function simulationBody() {
+    return {
+      cost,
+      weightG,
+      heightCm,
+      widthCm,
+      lengthCm,
+      categoryId,
+      categoryName,
+      listingTypeId,
+      buyerFreeShipping,
+      sellerReputation,
+      marginPercent,
+      taxPercent,
+      extraPercent,
+      extraFixedFee
+    };
+  }
+
   async function simulate() {
     hasSimulatedOnce.current = true;
     setSimulating(true);
@@ -215,32 +240,44 @@ export function MlSimulateProductModal({
       const response = await fetch(`/api/projects/${projectId}/simulate-ml-price`, {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({
-          cost,
-          weightG,
-          heightCm,
-          widthCm,
-          lengthCm,
-          categoryId,
-          categoryName,
-          listingTypeId,
-          buyerFreeShipping,
-          sellerReputation,
-          marginPercent,
-          taxPercent,
-          extraPercent,
-          extraFixedFee
-        })
+        body: JSON.stringify(simulationBody())
       });
       const data = await response.json().catch(() => null);
       if (!response.ok || !data?.ok) {
         throw new Error(data?.error || "Não foi possível simular o preço.");
       }
       setScenario(data.scenario);
+      setSalePrice(data.scenario?.suggestedPrice != null ? String(data.scenario.suggestedPrice) : "");
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : "Não foi possível simular o preço.");
     } finally {
       setSimulating(false);
+    }
+  }
+
+  // Recota o MESMO cenario num preco fixo: comissao e frete oficiais daquele
+  // preco, margem/lucro recalculados por cima. Ultima resposta ganha.
+  async function repriceAt(nextPrice: number) {
+    const current = ++repriceId.current;
+    setRepricing(true);
+    setError("");
+    try {
+      const response = await fetch(`/api/projects/${projectId}/simulate-ml-price`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ ...simulationBody(), price: nextPrice })
+      });
+      const data = await response.json().catch(() => null);
+      if (repriceId.current !== current) return;
+      if (!response.ok || !data?.ok) {
+        throw new Error(data?.error || "Não foi possível simular o preço.");
+      }
+      setScenario(data.scenario);
+    } catch (caught) {
+      if (repriceId.current !== current) return;
+      setError(caught instanceof Error ? caught.message : "Não foi possível simular o preço.");
+    } finally {
+      if (repriceId.current === current) setRepricing(false);
     }
   }
 
@@ -285,6 +322,15 @@ export function MlSimulateProductModal({
   }, [listingTypeId, buyerFreeShipping]);
 
   useEffect(() => {
+    if (!scenario) return;
+    const parsed = parseBrazilianNumber(salePrice);
+    if (parsed == null || parsed <= 0 || parsed === scenario.suggestedPrice) return;
+    const timer = setTimeout(() => { void repriceAt(parsed); }, 500);
+    return () => clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [salePrice, scenario]);
+
+  useEffect(() => {
     if (!competitorFlowId) return;
     const startedAt = Date.now();
     const POLL_INTERVAL_MS = 3000;
@@ -326,6 +372,22 @@ export function MlSimulateProductModal({
   ]);
 
   const metadata = scenario ? scenarioMetadataPresentation(scenario) : null;
+
+  const salePriceField = (
+    <div>
+      <p className="text-[10px] uppercase" style={{ color: "var(--muted)" }}>Preço de venda (editável)</p>
+      <div className="mt-1 flex items-center gap-2">
+        <Input
+          aria-label="Preço de venda"
+          className="h-9 w-32 tabular-nums font-semibold"
+          inputMode="decimal"
+          value={salePrice}
+          onChange={(e) => setSalePrice(e.target.value)}
+        />
+        {repricing && <Loader2 size={14} className="animate-spin" style={{ color: "var(--muted)" }} />}
+      </div>
+    </div>
+  );
 
   const validPrices = rawCompetitors
     ? rawCompetitors.map(competitorPrice).filter((price): price is number => price !== null)
@@ -521,10 +583,7 @@ export function MlSimulateProductModal({
               </div>
               {scenario.netProfit != null ? (
                 <div className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-                  <div>
-                    <p className="text-[10px] uppercase" style={{ color: "var(--muted)" }}>Preço sugerido</p>
-                    <p className="mt-1 tabular-nums font-semibold" style={{ color: "var(--ink)" }}>{money(scenario.suggestedPrice)}</p>
-                  </div>
+                  {salePriceField}
                   <div>
                     <p className="text-[10px] uppercase" style={{ color: "var(--muted)" }}>Comissão ML</p>
                     <p className="mt-1 tabular-nums font-medium" style={{ color: "var(--ink)" }}>
@@ -549,9 +608,12 @@ export function MlSimulateProductModal({
                   </div>
                 </div>
               ) : (
-                <p className="mt-3 text-sm" style={{ color: "var(--warn)" }}>
-                  Cotação indisponível: {unavailableScenarioMessage(scenario.missingContext)}
-                </p>
+                <>
+                  <div className="mt-4 max-w-xs">{salePriceField}</div>
+                  <p className="mt-3 text-sm" style={{ color: "var(--warn)" }}>
+                    Cotação indisponível: {unavailableScenarioMessage(scenario.missingContext)}
+                  </p>
+                </>
               )}
               <p className="mt-3 text-xs" style={{ color: "var(--muted)" }}>
                 Peso faturável: {metadata.weight} · Desconto de frete: {metadata.discount}

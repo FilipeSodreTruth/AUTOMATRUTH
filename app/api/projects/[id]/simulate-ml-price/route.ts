@@ -1,7 +1,10 @@
 import { NextResponse } from "next/server";
 import { getMlConnectionStatus } from "@/lib/meli-client";
 import { parseUiSellerReputation, type UiSellerReputation } from "@/lib/ml-pricing-context";
-import { calculateMlPricingScenario } from "@/lib/ml-pricing-scenarios";
+import {
+  calculateMlPricingScenario,
+  evaluateMlPriceScenario
+} from "@/lib/ml-pricing-scenarios";
 import { ensureProjectAccess } from "@/lib/project-context";
 import { prisma } from "@/lib/prisma";
 import { getSessionUser, isCliente } from "@/lib/session";
@@ -56,6 +59,10 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
   const lengthCm = readPositiveNumber(body.lengthCm);
   const categoryId = typeof body.categoryId === "string" ? body.categoryId.trim() : "";
   const marginPercent = readNonNegativeNumber(body.marginPercent);
+  // Modo "preco fixo": o operador digita o preco de venda e o retorno traz a
+  // margem daquele preco (mesma ideia do ProductSimulator da precificacao
+  // avulsa). Sem "price", segue o modo original: margem desejada -> preco.
+  const price = readPositiveNumber(body.price);
   const taxPercent = readOptionalNonNegativeNumber(body.taxPercent);
   const extraPercent = readOptionalNonNegativeNumber(body.extraPercent);
   const extraFixedFee = readOptionalNonNegativeNumber(body.extraFixedFee);
@@ -63,7 +70,8 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
   if (
     cost == null || weightG == null || heightCm == null || widthCm == null || lengthCm == null ||
     !categoryId ||
-    marginPercent == null || taxPercent == null || extraPercent == null || extraFixedFee == null
+    (price == null && marginPercent == null) ||
+    taxPercent == null || extraPercent == null || extraFixedFee == null
   ) {
     return NextResponse.json(
       { ok: false, error: "Preencha custo, peso, dimensões, categoria e taxas com valores válidos." },
@@ -71,7 +79,8 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
     );
   }
 
-  const listingTypeId = body.listingTypeId === "gold_pro" ? "gold_pro" : "gold_special";
+  const listingTypeId: "gold_special" | "gold_pro" =
+    body.listingTypeId === "gold_pro" ? "gold_pro" : "gold_special";
   const buyerFreeShipping = body.buyerFreeShipping === true;
   const sellerReputation: UiSellerReputation = parseUiSellerReputation(body.sellerReputation);
 
@@ -83,7 +92,7 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
     );
   }
 
-  const scenario = await calculateMlPricingScenario({
+  const scenarioInput = {
     categoryId,
     listingTypeId,
     cost,
@@ -104,10 +113,16 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
       // API do ML tambem rejeita como formato invalido.
       weightG: Math.max(1, Math.round(weightG))
     },
-    sellerReputation,
-    initialPrice: Math.max(cost * 2, 10),
-    desiredMarginPercent: marginPercent
-  });
+    sellerReputation
+  };
+
+  const scenario = price != null
+    ? await evaluateMlPriceScenario({ ...scenarioInput, price })
+    : await calculateMlPricingScenario({
+      ...scenarioInput,
+      initialPrice: Math.max(cost * 2, 10),
+      desiredMarginPercent: marginPercent!
+    });
 
   return NextResponse.json({ ok: true, scenario });
 }

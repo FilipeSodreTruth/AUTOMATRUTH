@@ -1,5 +1,34 @@
 # Handoff - Central de Curadoria e Precificacao Mercado Livre (AutomaTruth)
 
+## Sessao 2026-09-09 (preco de venda editavel na simulacao de produto do ML)
+
+Pedido do dono: na aba de precificacao, o modal "Simular produto" so ia de
+margem desejada -> preco. Faltava o caminho inverso que a precificacao avulsa
+ja tinha (`ProductSimulator`, `components/PricingDecisionTable.tsx`): digitar o
+preco de venda e ver quanto a margem cai.
+
+**Mudancas**:
+- `app/api/projects/[id]/simulate-ml-price/route.ts`: aceita `price` no body.
+  Com preco, chama `evaluateMlPriceScenario` (ja existia em
+  `lib/ml-pricing-scenarios.ts`, cota comissao/frete oficiais naquele preco e
+  devolve margem); sem preco, mantem `calculateMlPricingScenario`
+  (margem -> preco). `marginPercent` so e obrigatorio no modo margem.
+- `components/MlSimulateProductModal.tsx`: o tile "Preco sugerido" virou campo
+  editavel "Preco de venda". Edicao recota com debounce de 500ms e descarte de
+  resposta velha (`repriceId`), mesmo padrao do simulador avulso. O campo
+  continua renderizado quando a cotacao fica indisponivel, senao o operador
+  ficava sem como voltar o preco.
+- Payload extraido pra `simulationBody()` - os dois modos mandam os mesmos
+  campos, so muda o `price`.
+
+Escopo: so Mercado Livre. Shopee e TikTok tem modais espelhados com a mesma
+limitacao (`evaluateShopeePrice`/`evaluateTikTokPrice` ja existem) - nao
+alterados nesta sessao.
+
+**Verificacao**: `npm test` 237 arquivos / 2549 testes passando (inclui caso
+novo do modo preco fixo em `tests/simulate-ml-price-route.test.ts`),
+`npx tsc --noEmit` limpo.
+
 ## Sessao 2026-09-08 (exportacao Olist escolhia historico excluido)
 
 Sintoma: o lote da `New Store 2° Parte` falhava em massa com `HTTP 404 —
