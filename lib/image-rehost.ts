@@ -43,17 +43,21 @@ export async function fetchImageBytes(url: string): Promise<{ bytes: Uint8Array;
 // Baixa a imagem do link e re-hospeda no nosso Storage, devolvendo a URL publica
 // (com cache-bust, porque o mesmo `path` e reescrito quando a foto e trocada).
 // Mais confiavel que guardar o link do usuario: a IA e o robo leem uma URL nossa,
-// e resolve o caso Google Drive. Se o download falhar (link privado, nao-imagem,
-// destino bloqueado pelo guard anti-SSRF do fetchImageBytes), devolve o proprio
-// link normalizado como fallback - o provedor de IA pode alcancar o que nos nao
-// alcancamos.
+// e resolve o caso Google Drive.
+//
+// Devolve `null` quando o servidor NAO conseguiu provar que a origem e uma imagem
+// publica (link privado, pagina HTML, URL assinada expirada, destino bloqueado
+// pelo guard anti-SSRF do fetchImageBytes). Ate 2026-09-09 o fallback devolvia o
+// proprio link cru; essa URL ia pro banco e depois pro otimizador do Next, que
+// respondia 403/timeout em producao (ver spec 2026-09-08-validacao-urls-imagem).
+// Quem chama deve recusar a gravacao quando vier `null`.
 //
 // Import dinamico do Storage/normalize de proposito: este modulo tambem exporta
 // helpers puros (normalizeImageUrl) usados fora do caminho de upload, e nao vale
 // arrastar as credenciais do Supabase pra todo mundo que so quer normalizar url.
-export async function rehostImageUrl(url: string, path: string): Promise<string> {
+export async function rehostImageUrl(url: string, path: string): Promise<string | null> {
   const fetched = await fetchImageBytes(url);
-  if (!fetched) return url;
+  if (!fetched) return null;
   const [{ normalizeForUpload }, { uploadImage }] = await Promise.all([
     import("./image-normalize"),
     import("./supabase-storage")

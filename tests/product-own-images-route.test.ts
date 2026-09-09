@@ -25,6 +25,7 @@ vi.mock("@/lib/image-rehost", () => ({
   fetchImageBytes: vi.fn(),
   normalizeImageUrl: (u: string) => u,
 }));
+vi.mock("@/lib/image-normalize", () => ({ normalizeForUpload: vi.fn(), normalizeMarketplaceSquare: vi.fn() }));
 vi.mock("@/lib/client-gate", () => ({ gateProjectMutation: vi.fn() }));
 vi.mock("@/lib/client-consume", () => ({ maybeConsumeCredit: vi.fn() }));
 
@@ -33,6 +34,7 @@ import { POST as extraImagesPOST } from "@/app/api/products/[id]/extra-images/ro
 import { getSessionUser } from "@/lib/session";
 import { ensureProjectAccess } from "@/lib/project-context";
 import { fetchImageBytes } from "@/lib/image-rehost";
+import { normalizeForUpload, normalizeMarketplaceSquare } from "@/lib/image-normalize";
 import { gateProjectMutation } from "@/lib/client-gate";
 import { maybeConsumeCredit } from "@/lib/client-consume";
 
@@ -54,6 +56,9 @@ beforeEach(() => {
   imageCreate.mockResolvedValue({ id: "img1" });
   vi.mocked(ensureProjectAccess).mockResolvedValue(true);
   vi.mocked(fetchImageBytes).mockResolvedValue(null);
+  const normalizada = { bytes: new Uint8Array([1]), contentType: "image/jpeg", ext: "jpg" };
+  vi.mocked(normalizeForUpload).mockResolvedValue(normalizada as never);
+  vi.mocked(normalizeMarketplaceSquare).mockResolvedValue(normalizada as never);
   vi.mocked(gateProjectMutation).mockResolvedValue(null);
   vi.mocked(maybeConsumeCredit).mockResolvedValue({ consumed: true });
 });
@@ -69,9 +74,24 @@ describe("POST /api/products/[id]/own-images", () => {
     expect(maybeConsumeCredit).not.toHaveBeenCalled();
   });
 
+  // Link que o servidor nao consegue validar como imagem publica (pagina do ML,
+  // URL assinada do Bling ja expirada): ate 2026-09-09 virava URL crua no banco
+  // e depois 403/timeout no otimizador do Next.
+  it("link que nao baixa: responde 400 sem salvar URL crua nem consumir credito", async () => {
+    vi.mocked(fetchImageBytes).mockResolvedValue(null);
+    const res = await ownImagesPOST(jsonRequest("https://orgbling.s3.amazonaws.com/foto-temporaria"), params);
+    expect(res.status).toBe(400);
+    expect(productUpdate).not.toHaveBeenCalled();
+    expect(maybeConsumeCredit).not.toHaveBeenCalled();
+  });
+
   it("salva a foto e debita o cadastro DEPOIS da escrita", async () => {
+    vi.mocked(fetchImageBytes).mockResolvedValue({ bytes: new Uint8Array([1]), contentType: "image/png", ext: "png" });
     const res = await ownImagesPOST(jsonRequest("https://cdn/x.png"), params);
     expect(res.status).toBe(200);
+    expect(productUpdate).toHaveBeenCalledWith(expect.objectContaining({
+      data: expect.objectContaining({ ownImages: JSON.stringify(["https://cdn/rehosted.png"]) })
+    }));
     expect(gateProjectMutation).toHaveBeenCalledWith("proj1");
     expect(maybeConsumeCredit).toHaveBeenCalledWith("p1", "cliente@x.com");
     // ordem: gate -> update -> consumo
