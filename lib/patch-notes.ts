@@ -8,6 +8,11 @@ export type PatchNote = {
 // CLAUDE.md na raiz do repo pra convencao de quando adicionar uma entrada).
 export const PATCH_NOTES: PatchNote[] = [
   {
+    date: "2026-09-09",
+    title: "Simular produto: dá pra mexer no preço de venda e ver a margem cair",
+    description: "Na simulação de produto do Mercado Livre, o preço sugerido virou campo editável. Digite outro preço de venda e comissão, frete, lucro e margem são recalculados na cotação oficial daquele preço — do mesmo jeito que já dava pra fazer na precificação de um produto avulso."
+  },
+  {
     date: "2026-09-03",
     title: "Aviso automático quando a foto ambientada pode estar errada",
     description: "A foto ambientada (a 4ª imagem, produto em uso) agora passa por uma checagem automática da IA comparando com a foto de referência real. Quando ela suspeita de algo (pino de conector fora do lugar, peça invertida, produto diferente do real), aparece um aviso amarelo no card — a decisão de aprovar ou rejeitar continua sempre sua."

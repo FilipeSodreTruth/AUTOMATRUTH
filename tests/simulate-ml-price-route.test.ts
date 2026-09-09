@@ -8,14 +8,15 @@ vi.mock("@/lib/prisma", () => ({
   prisma: { project: { findUnique: projectFindUnique } }
 }));
 
-const { calculateMlPricingScenario } = vi.hoisted(() => ({
-  calculateMlPricingScenario: vi.fn()
+const { calculateMlPricingScenario, evaluateMlPriceScenario } = vi.hoisted(() => ({
+  calculateMlPricingScenario: vi.fn(),
+  evaluateMlPriceScenario: vi.fn()
 }));
 vi.mock("@/lib/ml-pricing-scenarios", async () => {
   const actual = await vi.importActual<typeof import("@/lib/ml-pricing-scenarios")>(
     "@/lib/ml-pricing-scenarios"
   );
-  return { ...actual, calculateMlPricingScenario };
+  return { ...actual, calculateMlPricingScenario, evaluateMlPriceScenario };
 });
 
 const { getMlConnectionStatus } = vi.hoisted(() => ({
@@ -62,6 +63,8 @@ beforeEach(() => {
   vi.mocked(ensureProjectAccess).mockReset();
   projectFindUnique.mockReset();
   calculateMlPricingScenario.mockReset();
+  evaluateMlPriceScenario.mockReset();
+  evaluateMlPriceScenario.mockResolvedValue({ suggestedPrice: 90, netMarginPercent: 5 });
   getMlConnectionStatus.mockReset();
 
   vi.mocked(getSessionUser).mockResolvedValue(user as never);
@@ -231,6 +234,21 @@ describe("POST /api/projects/[id]/simulate-ml-price", () => {
     expect(response.status).toBe(200);
     expect(body.ok).toBe(true);
     expect(body.scenario.suggestedPrice).toBe(120);
+  });
+
+  it("com preço fixo, cota aquele preço em vez de convergir pela margem", async () => {
+    const response = await POST(
+      request({ ...validBody, marginPercent: "", price: "90,00" }),
+      context
+    );
+    const body = await response.json();
+
+    expect(calculateMlPricingScenario).not.toHaveBeenCalled();
+    expect(evaluateMlPriceScenario).toHaveBeenCalledWith(
+      expect.objectContaining({ price: 90, cost: 50, listingTypeId: "gold_special" })
+    );
+    expect(response.status).toBe(200);
+    expect(body.scenario.netMarginPercent).toBe(5);
   });
 
   it("arredonda dimensões e peso antes de cotar (API do ML exige inteiros no formato AlturaxLarguraxComprimento,Peso)", async () => {
