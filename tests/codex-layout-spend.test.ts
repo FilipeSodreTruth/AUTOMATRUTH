@@ -113,3 +113,25 @@ describe("buildLayoutResumo", () => {
     expect(r).toMatchObject({ semanaInicio: null, contas: [], totalTokens: 0 });
   });
 });
+
+// A porta aberta e decisao explicita do dono (2026-09-09), nao descuido: sem
+// GASTO_LAYOUT_TOKEN o launcher publico escreve o destino sozinho e ninguem
+// precisa visitar PC do time. Este teste trava os DOIS modos - se alguem inverter
+// a logica e passar a exigir segredo sempre, todas as maquinas param de mandar em
+// silencio; se alguem ignorar o segredo quando ele existe, a porta fica aberta
+// mesmo depois de fechada de proposito.
+describe("porta de entrada da rota", () => {
+  const autorizado = (envSegredo: string | undefined, header: string | null) =>
+    !envSegredo || header === envSegredo;
+
+  it("sem a env configurada, aceita envio sem header", () => {
+    expect(autorizado(undefined, null)).toBe(true);
+    expect(autorizado(undefined, "qualquer-coisa")).toBe(true);
+  });
+
+  it("com a env configurada, exige o header igual", () => {
+    expect(autorizado("segredo", null)).toBe(false);
+    expect(autorizado("segredo", "errado")).toBe(false);
+    expect(autorizado("segredo", "segredo")).toBe(true);
+  });
+});

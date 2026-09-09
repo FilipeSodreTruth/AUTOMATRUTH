@@ -8,22 +8,28 @@ export const dynamic = "force-dynamic";
 // envia-gasto.js rodando no PC de quem faz layout (repo
 // robo-de-fotos-truthcommerce), uma vez por dia na abertura do atalho.
 //
-// Auth propria, como as rotas de cron: a maquina que envia nao tem cookie de
-// sessao e nao tem projeto no app, entao o token do robo de imagens (que exige
-// projectId) nao serve. O segredo vai no header X-Gasto-Token e mora na 2a
-// linha de ~/.codex/gasto-webhook.txt na maquina. Por isso a rota esta em
-// PUBLIC_PATHS no middleware - sem essa excecao o envio nunca chega.
+// A maquina que envia nao tem cookie de sessao nem projeto no app, entao o token
+// do robo de imagens (que exige projectId) nao serve - por isso a rota esta em
+// PUBLIC_PATHS no middleware e cuida da propria porta de entrada.
+//
+// SEGREDO OPCIONAL - decisao explicita do dono (2026-09-09), nao descuido:
+//
+//   env definida  -> exige o header X-Gasto-Token igual a ela;
+//   env ausente   -> aceita qualquer envio que passe na validacao de formato.
+//
+// O motivo e que o launcher do agente de layout vive num repositorio PUBLICO e
+// se auto-atualiza em toda abertura: com segredo obrigatorio, alguem teria que
+// visitar cada PC do time pra plantar o valor, e o segredo nao poderia vir do
+// repo. Sem ele o launcher escreve o destino sozinho e ninguem toca em PC nenhum.
+//
+// O que se aceita em troca: quem descobrir a URL consegue inserir linha falsa
+// nesta tabela. O dado e contador agregado de token, a tela e so de admin, e
+// nada aqui alimenta decisao automatica. Pra fechar depois NAO precisa mexer em
+// codigo: basta definir GASTO_LAYOUT_TOKEN no ambiente e a 2a linha do
+// gasto-webhook.txt nas maquinas.
 export async function POST(request: Request) {
   const segredo = process.env.GASTO_LAYOUT_TOKEN;
-  // Sem segredo no ambiente nao ha como proteger a rota: recusa (mesmo criterio
-  // do cron). Nunca aceitar "sem token configurado = liberado".
-  if (!segredo) {
-    return NextResponse.json(
-      { ok: false, error: "GASTO_LAYOUT_TOKEN nao configurado no ambiente." },
-      { status: 503 }
-    );
-  }
-  if (request.headers.get("x-gasto-token") !== segredo) {
+  if (segredo && request.headers.get("x-gasto-token") !== segredo) {
     return NextResponse.json({ ok: false, error: "Token de envio invalido." }, { status: 401 });
   }
 
@@ -73,7 +79,11 @@ export async function POST(request: Request) {
         direction: "inbound",
         status: "ok",
         statusCode: 200,
+        // "autenticado" registra se o envio veio com segredo conferido ou pela
+        // porta aberta - sem isso nao da pra saber, olhando o log, se uma linha
+        // estranha veio de maquina do time ou de fora.
         payload: JSON.stringify({
+          autenticado: Boolean(segredo),
           maquina: d.maquina,
           conta: d.conta,
           semanaInicio: d.semanaInicio,
