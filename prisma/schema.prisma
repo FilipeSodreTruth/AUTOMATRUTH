@@ -469,6 +469,11 @@ model ProductImage {
   productReview   ProductReview @relation(fields: [productReviewId], references: [id], onDelete: Cascade)
 
   @@unique([productReviewId, slot])
+  // Criado pela migration 20260824140000_product_image_approved_by e presente em
+  // producao. Faltava aqui: sem esta linha o prisma o considera sobra e escreve
+  // um DROP INDEX em QUALQUER migration nova, mesmo de feature sem relacao
+  // (aconteceu em 2026-09-09, pego a mao antes de aplicar).
+  @@index([status, approvedAt])
   @@index([productReviewId])
 }
 
@@ -621,7 +626,10 @@ model AiGeneration {
   decision             ReviewDecision? @relation(fields: [decisionId], references: [id], onDelete: SetNull)
   exports              ExportStatus[]
 
-  @@index([productReviewId, createdAt])
+  // DESC nao e enfeite: a migration 20260824120000 criou assim de proposito, e a
+  // consulta le sempre do mais recente pro mais antigo. Declarado sem a ordem, o
+  // prisma via diferenca e escrevia DROP + CREATE sem o DESC.
+  @@index([productReviewId, createdAt(sort: Desc)])
   @@index([status])
 }
 
