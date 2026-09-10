@@ -404,9 +404,11 @@ describe("interface de precificacao por marketplace", () => {
     const extraFixed = control("Encargo extra R$") as HTMLInputElement;
     const reputation = control("Reputação") as HTMLSelectElement;
     const shippingType = control("Tipo de envio") as HTMLSelectElement;
-    expect([margin, tax, extraPercent, extraFixed, reputation, shippingType].every(Boolean))
+    const listingType = control("Tipo de anúncio") as HTMLSelectElement;
+    expect([margin, tax, extraPercent, extraFixed, reputation, shippingType, listingType].every(Boolean))
       .toBe(true);
     expect(shippingType.value).toBe("pago");
+    expect(listingType.value).toBe("gold_pro");
 
     await act(async () => {
       changeInput(margin, "25");
@@ -417,6 +419,8 @@ describe("interface de precificacao por marketplace", () => {
       reputation.dispatchEvent(new Event("change", { bubbles: true }));
       shippingType.value = "gratis";
       shippingType.dispatchEvent(new Event("change", { bubbles: true }));
+      listingType.value = "gold_special";
+      listingType.dispatchEvent(new Event("change", { bubbles: true }));
       Array.from(container.querySelectorAll("button"))
         .find((button) => button.textContent?.includes("Gerar precificação"))
         ?.click();
@@ -434,6 +438,7 @@ describe("interface de precificacao por marketplace", () => {
           extraFixedFee: 2.75,
           reputation: "amarelo",
           buyerFreeShipping: true,
+          listingTypeId: "gold_special",
           marginPercent: 25
         })
       })
