@@ -108,6 +108,23 @@ describe("buildLayoutResumo", () => {
     expect(r.totalTokens).toBe(1_000_000);
   });
 
+  // A janela e POR CONTA e o resets_at do log oscila 1s entre sessoes. Com janela
+  // global e igualdade exata, a maquina do Joao sumiu da tela em 2026-09-10.
+  it("escolhe a janela vigente por conta, tolera 1s e nao soma envio duplicado", () => {
+    const r = buildLayoutResumo([
+      linha({ maquina: "m1", semanaInicio: new Date("2026-09-10T12:16:01Z") }),
+      linha({ maquina: "m2", semanaInicio: new Date("2026-09-10T12:16:00Z"), tokensTotal: 300_000 }),
+      // mesma maquina/loja reenviada com o segundo trocado: vale so o envio mais recente
+      linha({ maquina: "m1", semanaInicio: new Date("2026-09-10T12:16:00Z"), tokensTotal: 400_000, updatedAt: new Date("2026-09-08T12:00:00Z") }),
+      // outra conta, janela mais antiga (08/09): continua sendo a vigente DELA
+      linha({ conta: "vitor@truthcommerce.com.br", maquina: "m3", tokensTotal: 200_000 }),
+    ]);
+    expect(r.contas.map((c) => [c.conta, c.tokens])).toEqual([
+      ["suporte@truthcommerce.com.br", 1_300_000],
+      ["vitor@truthcommerce.com.br", 200_000],
+    ]);
+  });
+
   it("nao quebra sem nenhuma linha", () => {
     const r = buildLayoutResumo([]);
     expect(r).toMatchObject({ semanaInicio: null, contas: [], totalTokens: 0 });

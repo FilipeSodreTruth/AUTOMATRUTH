@@ -1,5 +1,24 @@
 # Handoff - Central de Curadoria e Precificacao Mercado Livre (AutomaTruth)
 
+## Sessao 2026-09-10 (aba Layout Nuvemshop: janela vigente por conta)
+
+Pedido: a aba escondeu a maquina do Joao (401M, 2 lojas) e os numeros pareciam errados.
+
+**Diagnostico** (banco so leitura + logs locais): nada foi apagado. A janela da suporte@
+passou de 08/09->15/09 (93%) para 10/09->17/09 as 09:16, fora do previsto, e a tela ficava
+com a maior `semanaInicio` global. Dois bugs reais: janela global (conta com reset diferente
+sumia inteira) e igualdade exata (o `resets_at` do log oscila 1s entre sessoes, entao maquina
+da mesma conta sumia, e reenvio da mesma maquina criava linha nova que somaria em dobro).
+
+**Mudancas**:
+- `lib/codex-layout-report.ts`: vigente = maior `semanaInicio` de CADA conta, tolerancia de
+  1h; mesma (conta, maquina, loja) fica so o envio mais recente.
+- `tests/codex-layout-spend.test.ts`: caso novo. Rodado so este arquivo (1 arquivo, 11
+  testes) + `tsc --noEmit`; suite completa fica pro CI.
+- Fora deste repo (robo-de-fotos-truthcommerce): `envia-gasto.js` nao conta sub-agente
+  (guardian) como sessao nem turno, e turno ignora o AGENTS.md injetado. As maquinas
+  reenviam uma vez por dia, entao os numeros corrigidos chegam no proximo envio de cada uma.
+
 ## Sessao 2026-09-10 (precificacao ML: tipo de anuncio na rodada + preco simulado salvo)
 
 Pedido: a geracao sempre calculava a margem pelo Premium, e o "Preco de venda" do
