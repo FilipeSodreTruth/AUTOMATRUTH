@@ -769,6 +769,9 @@ model PricingProductResult {
   cost                  Float?
   currentPrice          Float?
   suggestedPrice        Float?
+  // Preco de venda digitado no "Simular anuncio" (salvo ao sair do campo) -
+  // separado do suggestedPrice, que continua sendo o recomendado da rodada.
+  simulatedPrice        Float?
   competitorAverage     Float?
   competitorMin         Float?
   competitorMax         Float?

@@ -1,5 +1,19 @@
 # Handoff - Central de Curadoria e Precificacao Mercado Livre (AutomaTruth)
 
+## Sessao 2026-09-10 (precificacao ML: tipo de anuncio na rodada + preco simulado salvo)
+
+Pedido: a geracao sempre calculava a margem pelo Premium, e o "Preco de venda" do
+Simular anuncio voltava pro recomendado no F5.
+
+**Mudancas**:
+- `MlPricingPanel`: select "Tipo de anuncio" nas regras da rodada (padrao = tipo do
+  ultimo resultado ok, senao Premium), enviado como `listingTypeId`.
+- `generate-ml-prices`: escolha da rodada > `ProductReview.pricingListingTypeId` > `gold_pro`.
+- `PricingProductResult.simulatedPrice` (migration `20260910120000_pricing_result_simulated_price`,
+  so ADD COLUMN nullable) + `PUT /api/pricing/results/[id]/simulated-price`, chamado no
+  `onBlur` do input em `ProductSimulator`. Nao mexe em `suggestedPrice` nem na aprovacao;
+  rodada nova cria resultado novo, entao o preco simulado zera ao regerar.
+
 ## Sessao 2026-09-10 (aba Shopee da planilha de precificacao recalcula por faixa)
 
 Pedido: planilha interativa da Shopee igual a do ML. A aba ja existia, mas com

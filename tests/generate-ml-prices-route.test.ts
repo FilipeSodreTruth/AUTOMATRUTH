@@ -566,6 +566,24 @@ describe("POST /api/projects/[id]/generate-ml-prices", () => {
     }));
   });
 
+  it("tipo de anuncio escolhido na rodada vence a escolha salva no produto", async () => {
+    vi.mocked(getSessionUser).mockResolvedValue(usuario as any);
+    findUnique.mockResolvedValue(projeto);
+    findMany.mockResolvedValue([{ ...produto, pricingListingTypeId: "gold_pro" }]);
+    pricingRunCreate.mockResolvedValue({ id: "run1" });
+    calculatePricingForRow.mockResolvedValue(resultadoOk);
+    pricingProductResultCreate.mockResolvedValue({ id: "res1" });
+    productReviewUpdate.mockResolvedValue({});
+    pricingRunUpdate.mockResolvedValue({});
+
+    await POST(req({ listingTypeId: "gold_special" }), { params: Promise.resolve({ id: "proj1" }) });
+    await waitForRunCompletion();
+
+    expect(pricingProductResultCreate).toHaveBeenCalledWith(expect.objectContaining({
+      data: expect.objectContaining({ listingTypeId: "gold_special", suggestedPrice: 120 })
+    }));
+  });
+
   it("reaproveita a cotacao de frete das ultimas 24h quando as dimensoes nao mudaram", async () => {
     const dimensions = { heightCm: 10, widthCm: 20, lengthCm: 30, weightG: 500 };
     const produtoComDimensoes = {

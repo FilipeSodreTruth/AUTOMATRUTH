@@ -52,6 +52,10 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
   const extraFixedFee = Number(config.extraFixedFee) || 0;
   const sellerReputation = parseUiSellerReputation(config.reputation);
   const buyerFreeShippingDefault = Boolean(config.buyerFreeShipping);
+  // Tipo de anuncio escolhido na tela vale pra rodada inteira; sem ele cai na
+  // escolha salva do produto e, por fim, no Premium.
+  const listingTypeIdChoice: "gold_special" | "gold_pro" | null =
+    config.listingTypeId === "gold_special" || config.listingTypeId === "gold_pro" ? config.listingTypeId : null;
   const productReviewIds = readProductReviewIds(config.productReviewIds);
   if (!productReviewIds) {
     return NextResponse.json(
@@ -112,6 +116,7 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
   // ainda marca a rodada como encerrada, senao o poll fica girando pra sempre.
   processRun(run.id, products, {
     buyerFreeShippingDefault,
+    listingTypeIdChoice,
     mode,
     manualPrices,
     marginPercent,
@@ -149,6 +154,7 @@ async function processRun(
   }>,
   config: {
     buyerFreeShippingDefault: boolean;
+    listingTypeIdChoice: "gold_special" | "gold_pro" | null;
     mode: "margin" | "manual";
     manualPrices: Map<string, number>;
     marginPercent: number;
@@ -218,11 +224,9 @@ async function processRun(
           return;
         }
         const weightKg = parseWeightKg(raw.PesoBruto ?? raw.PesoLiquido ?? raw.Peso);
-        // Premium (gold_pro) e o padrao da margem/preco calculado - so usa
-        // Classico se o produto tiver essa escolha explicita salva.
-        const selectedListingTypeId = product.pricingListingTypeId === "gold_special"
-          ? "gold_special"
-          : "gold_pro";
+        // Escolha da rodada > escolha salva no produto > Premium (gold_pro).
+        const selectedListingTypeId = config.listingTypeIdChoice
+          ?? (product.pricingListingTypeId === "gold_special" ? "gold_special" : "gold_pro");
         // Preferencia de frete da rodada e o padrao - so usa a escolha do
         // produto se ele tiver uma salva explicitamente.
         const selectedBuyerFreeShipping = product.pricingBuyerFreeShipping ?? buyerFreeShippingDefault;

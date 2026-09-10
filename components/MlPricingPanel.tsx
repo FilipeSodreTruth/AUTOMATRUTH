@@ -57,6 +57,7 @@ export type MlPricingPanelDefaults = {
   extraFixedFee?: number | null;
   reputation?: string | null;
   buyerFreeShipping?: boolean | null;
+  listingTypeId?: string | null;
 };
 
 type MlCardFilter = "aguardando" | PricingWorkspaceFilter;
@@ -101,6 +102,7 @@ export function MlPricingPanel({
   const [extraFixedFee, setExtraFixedFee] = useState(() => formatDefault(defaults?.extraFixedFee, "0"));
   const [reputation, setReputation] = useState(defaults?.reputation || "verde");
   const [shippingType, setShippingType] = useState(defaults?.buyerFreeShipping ? "gratis" : "pago");
+  const [listingTypeId, setListingTypeId] = useState(defaults?.listingTypeId === "gold_special" ? "gold_special" : "gold_pro");
   const [loading, setLoading] = useState(false);
   const [message, setMessage] = useState("");
   const [simulatorOpen, setSimulatorOpen] = useState(false);
@@ -282,7 +284,8 @@ export function MlPricingPanel({
       extraPercent: inputNumber(extraPercent),
       extraFixedFee: inputNumber(extraFixedFee),
       reputation,
-      buyerFreeShipping: shippingType === "gratis"
+      buyerFreeShipping: shippingType === "gratis",
+      listingTypeId
     };
     if (mode === "manual") {
       const manualPricesPayload = buildManualPricesPayload(ids);
@@ -512,6 +515,13 @@ export function MlPricingPanel({
           <Select className="mt-1 h-9 w-48" value={shippingType} onChange={(e) => setShippingType(e.target.value)}>
             <option value="pago">Pago pelo comprador</option>
             <option value="gratis">Frete grátis</option>
+          </Select>
+        </label>
+        <label className="text-xs font-medium" style={{ color: "var(--muted)" }}>
+          Tipo de anúncio
+          <Select className="mt-1 h-9 w-36" value={listingTypeId} onChange={(e) => setListingTypeId(e.target.value)}>
+            <option value="gold_special">Clássico</option>
+            <option value="gold_pro">Premium</option>
           </Select>
         </label>
         <Button onClick={generate} disabled={loading || generationSelectedIds().length === 0}>
