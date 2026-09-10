@@ -9,6 +9,12 @@ export type PatchNote = {
 export const PATCH_NOTES: PatchNote[] = [
   {
     date: "2026-09-10",
+    title: "Precificação ML: escolha Clássico ou Premium antes de gerar",
+    description:
+      "As regras da rodada ganharam o campo Tipo de anúncio: a margem passa a ser calculada com a comissão do tipo escolhido, em vez de sempre Premium. E o preço de venda digitado em Simular anúncio agora fica salvo ao sair do campo, sem voltar pro recomendado depois de recarregar a página.",
+  },
+  {
+    date: "2026-09-10",
     title: "Planilha da Shopee agora recalcula a taxa sozinha",
     description:
       "Na aba Shopee da planilha de precificação, comissão e taxa fixa seguem a tabela da Shopee por faixa de preço: troque o preço de venda e a conta muda de faixa sozinha (20% + R$4 abaixo de R$80, 14% + R$16/R$20/R$26 acima), e o preço para a margem desejada já cai na faixa certa. A aba também ficou mais enxuta: sem as colunas de cenário, categoria e frete, que só valiam para o Mercado Livre.",

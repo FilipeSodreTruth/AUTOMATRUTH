@@ -307,7 +307,8 @@ export default async function PricingPage({
     extraPercent: mlRoundDefaultsSource?.extraPercent,
     extraFixedFee: mlRoundDefaultsSource?.extraFixedFee,
     reputation: latestRun?.sellerReputation,
-    buyerFreeShipping: mlRoundDefaultsSource?.buyerFreeShipping
+    buyerFreeShipping: mlRoundDefaultsSource?.buyerFreeShipping,
+    listingTypeId: mlRoundDefaultsSource?.listingTypeId
   };
 
   return (
