@@ -6,7 +6,7 @@ export const dynamic = "force-dynamic";
 
 // Ingestao do consumo do agente de LAYOUT Nuvemshop. Quem chama e o
 // envia-gasto.js rodando no PC de quem faz layout (repo
-// robo-de-fotos-truthcommerce), uma vez por dia na abertura do atalho.
+// robo-de-fotos-truthcommerce), ao abrir e ao fechar o agente pelo atalho.
 //
 // A maquina que envia nao tem cookie de sessao nem projeto no app, entao o token
 // do robo de imagens (que exige projectId) nao serve - por isso a rota esta em
@@ -70,8 +70,8 @@ export async function POST(request: Request) {
     });
   }
 
-  // Auditoria da chamada inbound, como as demais integracoes. Volume baixo (uma
-  // linha por maquina por dia) - a WebhookLog ja e a maior tabela do banco.
+  // Auditoria da chamada inbound, como as demais integracoes. Volume baixo (duas
+  // linhas por sessao de layout) - a WebhookLog ja e a maior tabela do banco.
   await prisma.webhookLog
     .create({
       data: {

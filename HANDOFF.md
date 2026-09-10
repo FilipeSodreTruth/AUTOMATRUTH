@@ -16,8 +16,9 @@ da mesma conta sumia, e reenvio da mesma maquina criava linha nova que somaria e
 - `tests/codex-layout-spend.test.ts`: caso novo. Rodado so este arquivo (1 arquivo, 11
   testes) + `tsc --noEmit`; suite completa fica pro CI.
 - Fora deste repo (robo-de-fotos-truthcommerce): `envia-gasto.js` nao conta sub-agente
-  (guardian) como sessao nem turno, e turno ignora o AGENTS.md injetado. As maquinas
-  reenviam uma vez por dia, entao os numeros corrigidos chegam no proximo envio de cada uma.
+  (guardian) como sessao nem turno, e turno ignora o AGENTS.md injetado. Tambem saiu o limite
+  de um envio por dia: o launcher manda ao abrir e ao fechar o agente (antes o painel ficava
+  uma sessao atrasado). Texto da tela vazia e comentarios da rota ajustados pra isso.
 
 ## Sessao 2026-09-10 (precificacao ML: tipo de anuncio na rodada + preco simulado salvo)
 

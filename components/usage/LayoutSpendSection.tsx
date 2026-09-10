@@ -29,8 +29,8 @@ export function LayoutSpendSection({ resumo }: { resumo: LayoutResumo }) {
         <h2 className="mt-1 text-xl font-bold" style={{ color: "var(--ink)" }}>Consumo da semana</h2>
         <Panel className="mt-4 p-6">
           <p className="text-sm" style={{ color: "var(--muted)" }}>
-            Nenhuma máquina enviou consumo ainda. Cada PC que faz layout manda o resumo uma vez por
-            dia, na abertura do atalho. Se nada aparece, confira se{" "}
+            Nenhuma máquina enviou consumo ainda. Cada PC que faz layout manda o resumo ao abrir e ao
+            fechar o agente pelo atalho. Se nada aparece, confira se{" "}
             <code style={{ color: "var(--ink)" }}>~/.codex/gasto-webhook.txt</code> aponta para{" "}
             <code style={{ color: "var(--ink)" }}>/api/codex/layout-spend</code> e traz o segredo na
             segunda linha.
