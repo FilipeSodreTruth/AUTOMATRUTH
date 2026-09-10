@@ -89,7 +89,7 @@ describe("GET /api/projects/[id]/pricing-sheet", () => {
     });
     expect(pricingProductResultFindMany.mock.calls[2][0]).toEqual({
       where: { id: { in: ["sucesso-antigo", "produto-2-falha"] } },
-      include: { scenarios: true }
+      include: { scenarios: true, pricingRun: { select: { sellerType: true } } }
     });
     expect(results.map((result: { id: string }) => result.id)).toEqual(["sucesso-antigo", "produto-2-falha"]);
   });

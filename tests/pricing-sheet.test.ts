@@ -1,8 +1,12 @@
 import ExcelJS from "exceljs";
 import { describe, expect, it } from "vitest";
 import {
-  addPricingSheet, buildMlSheetRow, buildShopeeSheetRow, buildTikTokSheetRow, latestResultPerProduct
+  addPricingSheet, buildMlSheetRow, buildShopeeSheetRow, buildTikTokSheetRow, latestResultPerProduct,
+  SHOPEE_BANNER, SHOPEE_HIDDEN_COLUMNS
 } from "@/lib/pricing-sheet";
+import {
+  calculateShopeeFees, evaluateShopeePrice, findMinimumShopeePrice, shopeeFeeBands
+} from "@/lib/shopee-pricing";
 
 const round2 = (value: number) => Number(value.toFixed(2));
 
@@ -81,19 +85,73 @@ describe("buildShopeeSheetRow / buildTikTokSheetRow", () => {
     desiredMarginPercent: 20
   };
 
-  it("taxa variavel + taxa fixa viram comissao% sobre o preco", () => {
-    expect(buildShopeeSheetRow(base)).toMatchObject({ commissionRate: 0.2, fixedFee: 4, taxRate: 0.05 });
-    expect(buildTikTokSheetRow(base)).toMatchObject({ commissionRate: 0.2, fixedFee: 4 });
+  it("TikTok: taxa variavel + taxa fixa viram comissao% sobre o preco", () => {
+    expect(buildTikTokSheetRow(base)).toMatchObject({ commissionRate: 0.2, fixedFee: 4, taxRate: 0.05 });
   });
 
   it("breakdown salvo em rawMarketplaceFee manda sobre os campos soltos", () => {
-    const row = buildShopeeSheetRow({ ...base, rawMarketplaceFee: JSON.stringify({ totalFeeCents: 3000 }) });
+    const row = buildTikTokSheetRow({ ...base, rawMarketplaceFee: JSON.stringify({ totalFeeCents: 3000 }) });
     expect(row.commissionRate).toBe(0.26); // (30 - 4) / 100
   });
 
   it("sem preco sugerido, a linha vem sem comissao (e sem formula na planilha)", () => {
     const row = buildShopeeSheetRow({ ...base, suggestedPrice: null, cost: null });
     expect(row.commissionRate).toBeNull();
+  });
+});
+
+describe("Shopee: comissao e taxa fixa pela tabela de faixas", () => {
+  const SHOPEE = {
+    sku: "S1", productName: "Produto Shopee", cost: 50, suggestedPrice: 100,
+    marketplaceFeeAmount: 14, fixedFeeAmount: 20, shippingCostAmount: 3, taxPercent: 5,
+    extraPercent: 0, extraFixedFee: 0, rawMarketplaceFee: null, desiredMarginPercent: 20
+  };
+
+  it.each(["cnpj", "cpf_over_450"] as const)("tabela de faixas bate com calculateShopeeFees ate R$300 (%s)", (sellerType) => {
+    const bands = shopeeFeeBands(sellerType);
+    const divergentes: number[] = [];
+    for (let cents = 1; cents <= 30_000; cents++) {
+      const band = [...bands].reverse().find((item) => cents / 100 >= item.threshold)!;
+      const planilha = Math.round(cents * band.commissionRate) + Math.round(band.fixedFee * 100);
+      if (Math.abs(planilha - calculateShopeeFees({ priceCents: cents, sellerType }).totalFeeCents) > 1) divergentes.push(cents);
+    }
+    expect(divergentes).toEqual([]);
+  });
+
+  it("comissao e taxa fixa viram IF pela faixa, com a faixa mais alta por fora", () => {
+    const linha = addPricingSheet(new ExcelJS.Workbook(), "Shopee", [buildShopeeSheetRow(SHOPEE)]).getRow(3);
+    expect(linha.getCell(COL.taxaFixa).value).toEqual({
+      formula: "IF($L3>=200,26,IF($L3>=100,20,IF($L3>=80,16,IF($L3>=8,4,0))))",
+      result: 20
+    });
+    expect((linha.getCell(COL.comissao).value as { result: number }).result).toBe(0.14);
+    expect(linha.getCell(COL.frete).value).toBe(3);
+  });
+
+  it("no preco salvo, o lucro da planilha e o mesmo da tela", () => {
+    const linha = addPricingSheet(new ExcelJS.Workbook(), "Shopee", [buildShopeeSheetRow(SHOPEE)]).getRow(3);
+    const tela = evaluateShopeePrice({ priceCents: 10_000, costCents: 5_000, taxBps: 500, sellerShippingCostCents: 300 });
+    expect((linha.getCell(COL.lucro).value as { result: number }).result).toBe(tela.profitCents / 100);
+  });
+
+  it("preco-alvo cai na faixa certa, bate com o motor e acompanha o frete editado", () => {
+    const alvo = addPricingSheet(new ExcelJS.Workbook(), "Shopee", [buildShopeeSheetRow(SHOPEE)])
+      .getRow(3).getCell(COL.alvo).value as { formula: string; result: number };
+    const motor = findMinimumShopeePrice({ costCents: 5_000, taxBps: 500, sellerShippingCostCents: 300, desiredMarginBps: 2_000 });
+    expect(Math.abs(Math.round(alvo.result * 100) - motor.priceCents)).toBeLessThanOrEqual(1);
+    expect(alvo.formula).toContain("+$H3)/(1-0.140000-$I3-$J3-$Q3)");
+  });
+
+  it("aba Shopee esconde cenario, categoria e frete sem mudar a letra das formulas", () => {
+    const sheet = addPricingSheet(new ExcelJS.Workbook(), "Shopee", [buildShopeeSheetRow(SHOPEE)], SHOPEE_BANNER, SHOPEE_HIDDEN_COLUMNS);
+    expect([COL.categoria, COL.cenario, COL.frete].map((col) => sheet.getColumn(col).hidden)).toEqual([true, true, true]);
+    expect(sheet.getColumn(COL.preco).hidden).toBe(false);
+    expect((sheet.getRow(3).getCell(COL.recebe).value as { formula: string }).formula).toBe("$L3-$M3-$H3");
+  });
+
+  it("vendedor CPF com mais de 450 pedidos sai com R$3 a mais de taxa fixa", () => {
+    expect(buildShopeeSheetRow({ ...SHOPEE, pricingRun: { sellerType: "cpf_over_450" } }))
+      .toMatchObject({ commissionRate: 0.14, fixedFee: 23 });
   });
 });
 

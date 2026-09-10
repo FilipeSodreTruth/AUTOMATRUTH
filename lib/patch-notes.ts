@@ -8,6 +8,12 @@ export type PatchNote = {
 // CLAUDE.md na raiz do repo pra convencao de quando adicionar uma entrada).
 export const PATCH_NOTES: PatchNote[] = [
   {
+    date: "2026-09-10",
+    title: "Planilha da Shopee agora recalcula a taxa sozinha",
+    description:
+      "Na aba Shopee da planilha de precificação, comissão e taxa fixa seguem a tabela da Shopee por faixa de preço: troque o preço de venda e a conta muda de faixa sozinha (20% + R$4 abaixo de R$80, 14% + R$16/R$20/R$26 acima), e o preço para a margem desejada já cai na faixa certa. A aba também ficou mais enxuta: sem as colunas de cenário, categoria e frete, que só valiam para o Mercado Livre.",
+  },
+  {
     date: "2026-09-09",
     title: "Aba Layout Nuvemshop em Uso e gasto",
     description:

@@ -100,6 +100,32 @@ export function calculateShopeeFees(
   };
 }
 
+// A mesma politica acima escrita como faixas "comissao% + fixo", o formato que a
+// planilha .xlsx consegue virar formula (lib/pricing-sheet.ts). Abaixo de R$8 a
+// taxa fixa e metade do preco, por isso entra como +50% de comissao; o extra de
+// CPF (25% limitado a R$3) vira fixo a partir de R$11,98. tests/pricing-sheet.test.ts
+// confere centavo a centavo contra calculateShopeeFees - mudou a politica e
+// esqueceu daqui, o teste quebra.
+export function shopeeFeeBands(sellerType?: string | null) {
+  if (sellerType !== "cpf_over_450") {
+    return [
+      { threshold: 0, commissionRate: 0.7, fixedFee: 0 },
+      { threshold: 8, commissionRate: 0.2, fixedFee: 4 },
+      { threshold: 80, commissionRate: 0.14, fixedFee: 16 },
+      { threshold: 100, commissionRate: 0.14, fixedFee: 20 },
+      { threshold: 200, commissionRate: 0.14, fixedFee: 26 }
+    ];
+  }
+  return [
+    { threshold: 0, commissionRate: 0.95, fixedFee: 0 },
+    { threshold: 8, commissionRate: 0.45, fixedFee: 4 },
+    { threshold: 11.98, commissionRate: 0.2, fixedFee: 7 },
+    { threshold: 80, commissionRate: 0.14, fixedFee: 19 },
+    { threshold: 100, commissionRate: 0.14, fixedFee: 23 },
+    { threshold: 200, commissionRate: 0.14, fixedFee: 29 }
+  ];
+}
+
 export function evaluateShopeePrice(
   input: ShopeeScenarioInput
 ): ShopeeScenario {

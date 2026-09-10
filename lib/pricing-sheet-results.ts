@@ -51,6 +51,7 @@ export async function latestResultsForMarketplace(
   if (!ids.length) return [];
   return latestResultPerProduct(await prisma.pricingProductResult.findMany({
     where: { id: { in: ids } },
-    include: { scenarios: true }
+    // sellerType da rodada: vendedor CPF com mais de 450 pedidos paga R$3 a mais na Shopee.
+    include: { scenarios: true, pricingRun: { select: { sellerType: true } } }
   }));
 }
