@@ -1,5 +1,37 @@
 # Handoff - Central de Curadoria e Precificacao Mercado Livre (AutomaTruth)
 
+## Sessao 2026-09-10 (aba Shopee da planilha de precificacao recalcula por faixa)
+
+Pedido: planilha interativa da Shopee igual a do ML. A aba ja existia, mas com
+comissao e taxa fixa congeladas no preco salvo - trocar o preco pra outra faixa
+da Shopee (R$80/R$100/R$200) dava taxa errada.
+
+**Mudancas**:
+- `lib/shopee-pricing.ts`: `shopeeFeeBands(sellerType)` escreve a politica
+  `shopee-br-2026-03` como faixas "comissao% + fixo" (abaixo de R$8 a taxa fixa e
+  metade do preco -> +50%; CPF >450 pedidos -> +25% ate R$11,98, depois +R$3).
+- `lib/pricing-sheet.ts`: `buildShopeeSheetRow` deixa de ser alias e usa essas
+  faixas como `segments` (mesmo mecanismo do degrau do ML). `SHOPEE_BANNER` proprio
+  (o banner do ML falava de categoria/cenario/cotacao). `addPricingSheet` ganhou os
+  parametros opcionais do banner e de colunas escondidas: a aba Shopee esconde
+  Categoria, Cenario e Frete (`SHOPEE_HIDDEN_COLUMNS`) - escondidas, nao apagadas,
+  pra nao mudar a letra das formulas. Frete da Shopee e sempre 0 no nosso calculo
+  (a geracao nunca preenche `sellerShippingCostCents`; o frete gratis sai da comissao).
+- `lib/pricing-sheet-results.ts`: inclui `pricingRun.sellerType`.
+- **Dois bugs antigos da planilha do ML corrigidos na raiz** (so apareciam quando o
+  Excel recalcula - o `result` em cache feito em JS escondia os dois):
+  1. `alvoPorFaixas`: denominador sem parenteses (`/1-taxa-...`) - preco-alvo de
+     produto com degrau ou com lista de cenarios com degrau saia errado ao mexer.
+  2. `faixaFormula`: `.reverse()` deixava a faixa mais baixa por fora da cadeia de
+     IF; com 3+ faixas o preco caia sempre na segunda.
+  Tambem: com frete igual em todas as faixas o alvo referencia a celula de frete.
+
+**Verificacao**: `tests/pricing-sheet*.test.ts` 45 testes passando (inclui checagem
+da tabela contra `calculateShopeeFees` centavo a centavo ate R$300), `npx tsc --noEmit`
+limpo. Recalculo real das formulas com HyperFormula (fora do repo) numa planilha
+com precos trocados para R$250/85/40 e CPF a R$50: taxas, lucro e preco-alvo batem
+com o motor (alvo 1 centavo acima, do lado seguro). Suite completa nao rodada.
+
 ## Sessao 2026-09-09 (403/timeout no otimizador de imagem do Next)
 
 Sintoma: log de producao cheio de `upstream image response failed ... 403` (pagina

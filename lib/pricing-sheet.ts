@@ -1,6 +1,7 @@
 import type ExcelJS from "exceljs";
 import type { PricingDecisionInput } from "@/lib/pricing-decision-view";
 import type { ShopeePricingTableResult } from "@/components/ShopeePricingTable";
+import { shopeeFeeBands } from "@/lib/shopee-pricing";
 import type { TikTokPricingTableResult } from "@/components/TikTokPricingTable";
 
 // A planilha e viva: o cliente troca o "Preco de venda" e taxas/recebe/lucro/margem
@@ -386,11 +387,23 @@ function feeBreakdownCents(value: string | null) {
 }
 
 type ShopeeSheetInput = Omit<ShopeePricingTableResult, "productReview" | "id" | "productReviewId" | "pricingRun">
-  & { desiredMarginPercent?: number | null };
+  & { desiredMarginPercent?: number | null; pricingRun?: { sellerType: string | null } | null };
 type TikTokSheetInput = Omit<TikTokPricingTableResult, "productReview" | "id" | "productReviewId">
   & { desiredMarginPercent?: number | null };
 
-export const buildShopeeSheetRow: (result: ShopeeSheetInput) => PricingSheetRow = buildMarketplaceSheetRow;
+// Shopee nao cota nada: comissao e taxa fixa saem da tabela por faixa de preco
+// (shopeeFeeBands), entao as faixas valem em QUALQUER preco - diferente do ML,
+// onde so se conhece o degrau que a convergencia cotou. O frete e o do vendedor
+// e nao muda com a faixa.
+export function buildShopeeSheetRow(result: ShopeeSheetInput): PricingSheetRow {
+  const row = buildMarketplaceSheetRow(result);
+  if (row.price == null || row.price <= 0) return row;
+  const segments = shopeeFeeBands(result.pricingRun?.sellerType)
+    .map((band) => ({ ...band, shipping: row.shipping }));
+  const atual = segmentAt(segments, row.price, row);
+  return { ...row, commissionRate: atual.commissionRate, fixedFee: atual.fixedFee, segments };
+}
+
 export const buildTikTokSheetRow: (result: TikTokSheetInput) => PricingSheetRow = buildMarketplaceSheetRow;
 
 const MONEY = 'R$ #,##0.00';
@@ -486,6 +499,17 @@ const BANNER = "✏ AMARELO e AZUL você edita — o amarelo (Preço de venda) �
   + "\"Preço p/ margem desejada\" diz por quanto vender para bater a margem; ele fica vermelho quando passa do maior concorrente, e o preço de venda fica âmbar quando você passa do mercado. "
   + "Frete e taxa fixa acompanham a faixa de preço dentro do intervalo que foi cotado; fora dele valem os da ponta mais próxima — em mudança grande de preço, refaça a cotação na tela.";
 
+// Na Shopee nao existe cenario (um tipo de anuncio so), a comissao nao depende de
+// categoria e o frete gratis ja sai da comissao - colunas que so confundiam.
+export const SHOPEE_HIDDEN_COLUMNS = ["categoryLabel", "selectedScenario", "shipping"];
+
+export const SHOPEE_BANNER = "✏ AMARELO e AZUL você edita — o amarelo (Preço de venda) é o principal, e os azuis são as premissas: custo, impostos, extras e margem desejada. Mudou qualquer uma, a conta refaz sozinha. "
+  + "🔒 CINZA é fórmula e está TRAVADO (total de taxas, recebe, lucro, margem, preço p/ margem desejada): o Excel não deixa digitar por cima, para ninguém apagar o cálculo sem querer. Precisa mesmo? Revisão → Desproteger Planilha, sem senha. "
+  + "ROXO é o preço da concorrência, só para comparar. "
+  + "COMISSÃO e TAXA FIXA seguem a tabela da Shopee por faixa de preço — abaixo de R$80: 20% + R$4; a partir de R$80: 14% + R$16, R$20 (de R$100) ou R$26 (de R$200). Troque o preço e elas mudam de faixa sozinhas, em qualquer valor; vendedor CPF com mais de 450 pedidos já sai com os R$3 a mais. Não tem coluna de frete: na Shopee o frete grátis já sai da comissão. "
+  + "Margem — verde: igual ou acima da desejada · amarelo: abaixo da desejada · vermelho: prejuízo. "
+  + "\"Preço p/ margem desejada\" diz por quanto vender para bater a margem, já considerando em que faixa esse preço cai; ele fica vermelho quando passa do maior concorrente, e o preço de venda fica âmbar quando você passa do mercado.";
+
 const HEADER_ROW = 2;
 const FIRST_DATA_ROW = HEADER_ROW + 1;
 
@@ -499,11 +523,19 @@ function round2(value: number) {
 
 // Aba sempre existe, mesmo sem nenhuma linha (marketplace sem PricingRun ainda) -
 // so o banner + cabecalho, nunca omitida nem gera erro (ver spec).
-export function addPricingSheet(workbook: ExcelJS.Workbook, name: string, rows: PricingSheetRow[]) {
+export function addPricingSheet(
+  workbook: ExcelJS.Workbook,
+  name: string,
+  rows: PricingSheetRow[],
+  bannerText = BANNER,
+  hiddenColumns: string[] = []
+) {
   const sheet = workbook.addWorksheet(name);
   sheet.columns = COLUMNS.map((column) => ({ key: column.key, width: column.width }));
+  // Esconde em vez de apagar: as formulas de todas as abas usam as mesmas letras.
+  for (const key of hiddenColumns) sheet.getColumn(key).hidden = true;
 
-  const banner = sheet.addRow([BANNER]);
+  const banner = sheet.addRow([bannerText]);
   sheet.mergeCells(1, 1, 1, COLUMNS.length);
   banner.height = 62;
   banner.getCell(1).alignment = { vertical: "middle", wrapText: true };
@@ -629,7 +661,10 @@ function faixaFormula(
   const values = segments.map(valueOf);
   if (!values.length) return "0";
   if (values.every((value) => toCents(value) === toCents(values[0]))) return String(values[0]);
-  return segments.slice(1).reverse().reduce(
+  // Percorre de baixo pra cima: cada faixa embrulha as de baixo, entao a mais
+  // alta termina por fora. Com .reverse() a de baixo ficava por fora e, a partir
+  // de 3 faixas, R$100 caia em ">=8" (so 2 faixas escondiam o erro).
+  return segments.slice(1).reduce(
     (fallback, segment) => `IF($${COL.price}${line}>=${segment.threshold},${valueOf(segment)},${fallback})`,
     String(values[0])
   );
@@ -716,9 +751,16 @@ function alvoPorFaixas(
   // erro fica na quarta casa do centavo. A coluna D continua na precisao cheia,
   // que e a que precisa reproduzir a tela.
   const taxa = (segment: PriceSegment) => segment.commissionRate.toFixed(6);
+  // Frete igual em todas as faixas (Shopee sempre): aponta pra celula, pra quem
+  // editar o frete ver o alvo mudar junto.
+  const freteUnico = segments.every((segment) => toCents(segment.shipping) === toCents(segments[0].shipping));
+  const frete = (segment: PriceSegment) => freteUnico ? `$${COL.shipping}${line}` : segment.shipping;
   const candidates = segments.map((segment, index) => {
     const denominator = `1-${taxa(segment)}-$${COL.taxRate}${line}-$${COL.extraRate}${line}-$${COL.desiredMarginRate}${line}`;
-    const alvo = `($${COL.cost}${line}+${segment.fixedFee}+$${COL.extraFixedFee}${line}+${segment.shipping})/${denominator}`;
+    // Denominador entre parenteses: sem eles o Excel lia "/1-taxa-..." como
+    // dividir por 1 e subtrair, e o alvo recalculado saia errado (o valor em
+    // cache, feito em JS, escondia o erro ate alguem mexer na linha).
+    const alvo = `($${COL.cost}${line}+${segment.fixedFee}+$${COL.extraFixedFee}${line}+${frete(segment)})/(${denominator})`;
     const proxima = segments[index + 1];
     const dentroDaFaixa = proxima
       ? `IF(${alvo}<${proxima.threshold},MAX(${alvo},${segment.threshold}),${NO_SOLUTION})`
