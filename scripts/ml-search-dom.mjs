@@ -65,8 +65,12 @@ export function extrairCardsDoDom() {
     // Em anuncio patrocinado o href aponta pro redirecionador de clique, mas o id
     // MLB aparece na URL nos dois casos - a identidade vem dele e o permalink e
     // reconstruido, senao todo patrocinado viraria a mesma linha.
+    // CARD DE CATALOGO: o link e /p/MLB29338349 (id do PRODUTO) e o anuncio que
+    // vence a buy box vem em `wid=MLB7492066124`. A telemetria e indexada pelo
+    // anuncio, entao ler o id do /p/ deixava todo card de catalogo sem venda -
+    // 236 de 309 cards sem telemetria numa rodada de brinquedos (2026-09-11).
     const href = card.querySelector("a.poly-component__title, a[href*='MLB']")?.getAttribute("href") || "";
-    const numero = (href.match(/MLB-?(\d{6,})/i) || [])[1];
+    const numero = (href.match(/[#&?]wid=MLB-?(\d{6,})/i) || href.match(/MLB-?(\d{6,})/i) || [])[1];
     if (!numero) return;
     const id = `MLB${numero}`;
     if (vistos.has(id)) return;
