@@ -1,5 +1,27 @@
 # Handoff - Central de Curadoria e Precificacao Mercado Livre (AutomaTruth)
 
+## Sessao 2026-09-11 (varredura: card de catalogo ficava sem venda)
+
+Pedido: a varredura da Samba Toys trazia "venda em 2/33", "12/60". Diagnostico no
+banco (so leitura) comparando as 5 ultimas rodadas:
+
+- **Mercado, nao bug**: o ML so publica `sold_quantity` a partir de 25 vendas (menor
+  valor visto nas 5 rodadas). Brinquedo tem 15% dos anuncios acima disso; roupa, ~62%.
+- **Bug**: card de catalogo linka `/p/MLB29338349` (id do PRODUTO); o anuncio vencedor
+  vem em `wid=MLB7492066124`. A telemetria e indexada pelo anuncio, entao nenhum card
+  de catalogo casava - 236 dos 309 cards sem telemetria na rodada. Roupa quase nao tem
+  catalogo (0-2%), por isso so apareceu em brinquedo/aquecedor (17-19%).
+
+**Mudancas**:
+- `scripts/ml-search-dom.mjs`: id do card vem de `wid=` quando existe, senao do link.
+  Tambem corrige o permalink salvo do card de catalogo.
+- `PARSER_VERSION`/`SCAN_PARSER_VERSION` 6 -> 7.
+
+Verificado numa busca real salva, extrator rodado offline: antes 53/60 cards casavam
+com a telemetria (11 com venda), depois 59/59 (14 com venda - todos que o ML publica).
+Testes: `ml-search-parse`, `scan-termo`, `scan-comparability` (3 arquivos, 20 testes).
+Suite completa e `tsc` nao rodados (mudanca so em script do robo + constante).
+
 ## Sessao 2026-09-10 (precificacao ML: tipo de anuncio na rodada + preco simulado salvo)
 
 Pedido: a geracao sempre calculava a margem pelo Premium, e o "Preco de venda" do
