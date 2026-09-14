@@ -1,4 +1,4 @@
-import { chmodSync, existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -109,6 +109,39 @@ describe("colheita do PNG gerado", () => {
     const r = runCodexImage({ images: [], prompt: "gere", codexBin: bin, codexExtra: [] });
     expect(r.ok).toBe(false);
     expect(r.error).toMatch(/2 PNGs novos/);
+  });
+});
+
+// 2026-09-14: sem modelo na linha de comando o robo herdava o config.toml do PC -
+// e sem linha `model` ali, o Codex abre no gpt-6-astra (suspeito de gastar ~10x
+// mais cota por foto). O modelo tem que ir explicito em todo `codex exec`.
+describe("modelo do Codex no robo", () => {
+  const modeloOriginal = process.env.CODEX_MODEL;
+  afterEach(() => {
+    if (modeloOriginal === undefined) delete process.env.CODEX_MODEL;
+    else process.env.CODEX_MODEL = modeloOriginal;
+  });
+
+  function argsDoCodex() {
+    isolateCodexHome("token-modelo");
+    criados.push(process.env.CODEX_HOME!);
+    const dir = mkdtempSync(join(tmpdir(), "codex-teste-"));
+    criados.push(dir);
+    const bin = join(dir, "codex-args.sh");
+    writeFileSync(bin, ["#!/bin/bash", `printf '%s\\n' "$@" > '${dir}/args.txt'`, "exit 0"].join("\n"));
+    chmodSync(bin, 0o755);
+    runCodexImage({ images: [], prompt: "gere", codexBin: bin });
+    return readFileSync(join(dir, "args.txt"), "utf8").split("\n");
+  }
+
+  it("fixa gpt-5.6-terra por padrao", () => {
+    delete process.env.CODEX_MODEL;
+    expect(argsDoCodex()).toContain('model="gpt-5.6-terra"');
+  });
+
+  it("CODEX_MODEL troca o modelo", () => {
+    process.env.CODEX_MODEL = "gpt-5.6-sol";
+    expect(argsDoCodex()).toContain('model="gpt-5.6-sol"');
   });
 });
 
