@@ -1,5 +1,54 @@
 # Handoff - Central de Curadoria e Precificacao Mercado Livre (AutomaTruth)
 
+## Sessao 2026-09-14 (robo de fotos: modelo do Codex fixo em Terra)
+
+Pedido: no primeiro dia da semana a cota Codex caiu rapido - suporte@ 13% e vitor@
+66% ate ~10h. Diagnostico com os logs locais do Codex e o painel /usage:
+
+- **O robo nao passava modelo** pro `codex exec`. Como `isolateCodexHome` faz symlink
+  do `config.toml` do PC, valia o `model` de cada maquina; sem essa linha, o Codex
+  0.154 abre no `gpt-6-astra` (testado com um CODEX_HOME contendo so o auth.json).
+- **Cota por foto**: nesta maquina (config em Sol), 11/09 = 45 fotos em 1h, cota
+  34->38%, ou seja <=0,09% por foto. Em 14/09: vitor@ 73 fotos / 66% (~0,9%),
+  suporte@ 20 fotos / ~12% (~0,6%), com os mesmos ~50 mil tokens por foto. Mesmo
+  volume de token com ~10x de cota = suspeita forte de modelo mais caro (Astra) nos
+  PCs dos operadores. Nao confirmado PC a PC - o banco nao grava o modelo por imagem.
+- `gpt-image-2`/`gpt-image-1.5` nas sessoes do robo e so texto de instrucao do Codex;
+  a chamada `image_gen__imagegen` nao tem campo de modelo.
+- A medicao do commit 3ae7b98 (233 fotos = 5%, ~0,02% por foto) estava otimista: os
+  dias limpos desta maquina dao 0,07-0,10% por foto no Sol.
+
+**Mudancas**:
+- `scripts/codex-image-lib.mjs`: `-c model="${CODEX_MODEL || "gpt-5.6-terra"}"` em todo
+  `codex exec` do robo, no mesmo padrao do `CODEX_REASONING`. Sol volta com
+  `CODEX_MODEL=gpt-5.6-sol` se a revisao comecar a reprovar.
+- `.env.example`: documenta `CODEX_MODEL`.
+
+**Distribuicao**: no Mac o atalho (`robo-fotos-launcher.command`) baixa os scripts a
+cada abertura - pega a correcao sozinho depois do deploy. No Windows o `iniciar.cmd`
+nao baixa nada: cada operador precisa baixar o zip de novo.
+
+**Confirmado depois**: o PC do Eduardo (68 fotos na vitor@ no dia) estava no
+`gpt-6-astra`; o do Arthur em `gpt-5.6-sol` (xhigh no config, mas o robo sobrepoe o
+raciocinio pela linha de comando).
+
+**Teste do Terra** (Eritros Tabs, Nova Nutre, fotos 1 e 4 com o mesmo prompt do robo,
+sem claim e sem upload, conta suporte@):
+- Qualidade: igual as aprovadas de 30/08 - embalagem, logo, cores e cena fieis; o texto
+  miudo do rotulo sai um pouco pior.
+- Cota: sonda antes, entre e depois das 2 fotos = 22% -> 22% -> 22% (menos de 1 ponto
+  somado; o Codex informa o % inteiro). 16-17 mil tokens novos por foto, igual ao Sol.
+- O modelo de texto NAO so repassa o prompt: reescreve (~19k -> ~3k caracteres) e
+  descreve o produto olhando a referencia. A fidelidade depende dele.
+- Nenhum `gpt-image-2.5` citado: a skill de imagem do Codex so menciona gpt-image-2 e 1.5.
+
+Testes: `codex-home-isolado` (1 arquivo, 12 testes, 2 novos: default Terra e troca por
+`CODEX_MODEL`). `tsc --noEmit` sem erros. Suite completa nao rodada.
+
+Pendente: acompanhar reprovacoes das fotos 1/4 com Terra nos primeiros dias; conferir o
+`model` do `config.toml` dos PCs para o uso interativo; achar quem usa o Codex direto na
+suporte@ (5 pontos em 1h30 sem nenhuma foto de robo).
+
 ## Sessao 2026-09-11 (varredura: card de catalogo ficava sem venda)
 
 Pedido: a varredura da Samba Toys trazia "venda em 2/33", "12/60". Diagnostico no
