@@ -8,6 +8,12 @@ export type PatchNote = {
 // CLAUDE.md na raiz do repo pra convencao de quando adicionar uma entrada).
 export const PATCH_NOTES: PatchNote[] = [
   {
+    date: "2026-09-16",
+    title: "Planilha de precificação mais simples para anúncios",
+    description:
+      "A coluna TACOS virou \"Reserva p/ anúncios %\": quanto do preço você separa para anúncio, sem precisar ter faturamento para calcular. As colunas \"% via anúncio\" e \"ROAS objetivo\" saíram de vista; a meta da campanha passa a ser o ROAS mínimo, que já vem pronto."
+  },
+  {
     date: "2026-09-14",
     title: "Planilha de precificação com TACOS, ROAS, afiliado e parâmetros por aba",
     description:
