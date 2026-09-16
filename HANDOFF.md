@@ -1,5 +1,14 @@
 # Handoff - Central de Curadoria e Precificacao Mercado Livre (AutomaTruth)
 
+## Sessao 2026-09-16 (planilha: TACOS vira reserva p/ anuncios)
+
+Pedido: a Kosmetique ainda nao vende, entao nao tem TACOS nem % via anuncio pra medir,
+e a planilha ficou complexa. `lib/pricing-sheet.ts`: coluna N renomeada "Reserva p/
+anuncios %" (decisao do cliente; com vendas, gasto ads / faturamento total), "% via
+anuncio" e "ROAS objetivo" escondidas no ML e na Shopee (formulas continuam, so
+reexibir quando houver historico), aviso passa a indicar o ROAS minimo como meta da
+campanha. Afiliado na Shopee sem mudanca. Patch note novo.
+
 ## Sessao 2026-09-16 (gpt-image-2.5: tarifas + A/B contra producao)
 
 Pedido: avaliar os modelos novos da OpenAI (`gpt-image-2.5-sunburst`/`-flare`) pra trocar o

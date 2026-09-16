@@ -553,13 +553,13 @@ describe("addPricingSheet", () => {
     expect(valor(COL.margemAfiliado)).toBeCloseTo(0.25, 10);
   });
 
-  it("ML mostra TACOS mas nao afiliado, Shopee mostra os dois, TikTok nenhum", () => {
+  it("ML mostra a reserva p/ anuncios mas nao afiliado, Shopee mostra os dois, TikTok nenhum; ROAS objetivo escondido", () => {
     const visiveis = (hidden: string[]) => {
       const sheet = addPricingSheet(new ExcelJS.Workbook(), "X", [], undefined, hidden);
       return [COL.tacos, COL.roasObjetivo, COL.afiliado, COL.viaAfiliado].map((col) => !sheet.getColumn(col).hidden);
     };
-    expect(visiveis(ML_HIDDEN_COLUMNS)).toEqual([true, true, false, false]);
-    expect(visiveis(SHOPEE_HIDDEN_COLUMNS)).toEqual([true, true, true, true]);
+    expect(visiveis(ML_HIDDEN_COLUMNS)).toEqual([true, false, false, false]);
+    expect(visiveis(SHOPEE_HIDDEN_COLUMNS)).toEqual([true, false, true, true]);
     expect(visiveis(TIKTOK_HIDDEN_COLUMNS)).toEqual([false, false, false, false]);
   });
 

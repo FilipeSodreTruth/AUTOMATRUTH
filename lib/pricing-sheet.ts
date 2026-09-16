@@ -441,7 +441,7 @@ const COLUMNS: { header: string; key: string; width: number; numFmt?: string; ro
   { header: "Extras %", key: "extraRate", width: 11, numFmt: PERCENT, role: "premissa" },
   { header: "Extra fixo", key: "extraFixedFee", width: 11, numFmt: MONEY, role: "premissa" },
   { header: "Desconto/cupom %", key: "discountRate", width: 13, numFmt: PERCENT, role: "premissa" },
-  { header: "TACOS %", key: "adsRate", width: 10, numFmt: PERCENT, role: "premissa" },
+  { header: "Reserva p/ anúncios %", key: "adsRate", width: 10, numFmt: PERCENT, role: "premissa" },
   { header: "Preço de venda", key: "price", width: 16, numFmt: MONEY, role: "edit" },
   { header: "Total de taxas", key: "fees", width: 14, numFmt: MONEY, role: "calc" },
   { header: "Recebe", key: "receives", width: 13, numFmt: MONEY, role: "calc" },
@@ -537,19 +537,19 @@ const AVISO_CUSTOS = "EMBALAGEM sai do lucro junto com o custo. DESCONTO/CUPOM �
 const AVISO_TRAVADO = "🔒 CINZA é fórmula e está TRAVADO: o Excel não deixa digitar por cima, para ninguém apagar o cálculo sem querer. Precisa mesmo? Revisão → Desproteger Planilha, sem senha. ";
 const avisoParametros = (itens: string) =>
   `LINHA DE PARÂMETROS (logo abaixo deste aviso): ${itens} da aba inteira — troque ali e todas as linhas seguem; o que for digitado direto numa linha vale só para ela. `;
+// Loja nova nao tem faturamento pra medir TACOS nem % via anuncio: a coluna vira uma
+// reserva escolhida pelo cliente e a meta da campanha e o ROAS minimo. "% via anuncio"
+// e "ROAS objetivo" seguem na planilha, escondidas, pra quando houver historico.
 const avisoTacos = (painel: string) =>
-  "TACOS % é o gasto total com anúncios ÷ faturamento total da loja (não é o ACOS da campanha): é o custo médio de ads por venda, sai do lucro e o preço sobe para cobri-lo. "
-  + "ROAS MÍNIMO = preço ÷ lucro antes do anúncio: abaixo dele, a venda que veio do anúncio dá prejuízo. "
-  + "% FATURAMENTO VIA ANÚNCIO = faturamento das vendas por publicidade ÷ faturamento total da loja, de um mês fechado. "
-  + `ROAS OBJETIVO = % via anúncio ÷ TACOS: é o valor para pôr como ${painel}. Batendo esse ROAS, o gasto com anúncio fica no TACOS que o preço já reservou e a margem média fecha na desejada. `
-  + "Fica VERMELHO quando é menor que o ROAS mínimo: a média ainda fecha, mas cada venda que vem do anúncio dá prejuízo, bancada pelas vendas sem anúncio. Esses números mudam com o tempo: confira o TACOS real todo mês e ajuste. ";
-const AVISO_PRECO = "PREÇO DE VENDA acompanha a margem desejada: troque a margem (na linha de parâmetros ou no produto), o TACOS ou um custo e o preço refaz sozinho. Digitou um preço à mão? Aquela linha fica com o seu preço e a margem passa a ser o resultado. ";
+  "RESERVA P/ ANÚNCIOS % é quanto do preço você separa para gastar com anúncio: sai do lucro e o preço sobe para cobri-la. Loja sem vendas ainda? É uma decisão sua. Já vende? Use o gasto com anúncios ÷ faturamento total da loja de um mês fechado. "
+  + `ROAS MÍNIMO = preço ÷ lucro antes do anúncio: use como ${painel}. Abaixo dele, a venda que veio do anúncio dá prejuízo. `;
+const AVISO_PRECO = "PREÇO DE VENDA acompanha a margem desejada: troque a margem (na linha de parâmetros ou no produto), a reserva p/ anúncios ou um custo e o preço refaz sozinho. Digitou um preço à mão? Aquela linha fica com o seu preço e a margem passa a ser o resultado. ";
 
 const BANNER = AVISO_EDITAR
   + AVISO_PRECO
-  + avisoParametros("impostos, desconto/cupom, TACOS, % via anúncio e margem desejada")
+  + avisoParametros("impostos, desconto/cupom, reserva p/ anúncios e margem desejada")
   + AVISO_CUSTOS
-  + avisoTacos("ROAS objetivo no Mercado Ads")
+  + avisoTacos("meta de ROAS no Mercado Ads")
   + AVISO_TRAVADO
   + "ROXO é o preço da concorrência, só para comparar. "
   + "CATEGORIA EM VERMELHO significa que ninguém confirmou a categoria daquele produto: o Mercado Livre só adivinhou pelo nome, e é a categoria que define a comissão. Confirme na tela do produto antes de decidir o preço dessas linhas. "
@@ -560,16 +560,16 @@ const BANNER = AVISO_EDITAR
 
 // Na Shopee nao existe cenario (um tipo de anuncio so), a comissao nao depende de
 // categoria e o frete gratis ja sai da comissao - colunas que so confundiam.
-export const SHOPEE_HIDDEN_COLUMNS = ["categoryLabel", "selectedScenario", "shipping"];
+export const SHOPEE_HIDDEN_COLUMNS = ["categoryLabel", "selectedScenario", "shipping", "adsShare", "roasGoal"];
 // Afiliado so na Shopee (no ML a comissao base do afiliado e paga pelo proprio ML);
 // no TikTok nem ads nem afiliado foram pedidos.
 const COLUNAS_AFILIADO = ["affiliateRate", "affiliateShare", "affiliateMargin"];
-export const ML_HIDDEN_COLUMNS = COLUNAS_AFILIADO;
+export const ML_HIDDEN_COLUMNS = [...COLUNAS_AFILIADO, "adsShare", "roasGoal"];
 export const TIKTOK_HIDDEN_COLUMNS = ["adsRate", "roasMin", "adsShare", "roasGoal", ...COLUNAS_AFILIADO];
 
 export const SHOPEE_BANNER = AVISO_EDITAR
   + AVISO_PRECO
-  + avisoParametros("impostos, desconto/cupom, TACOS, % via anúncio, margem desejada, comissão de afiliado e % via afiliado")
+  + avisoParametros("impostos, desconto/cupom, reserva p/ anúncios, margem desejada, comissão de afiliado e % via afiliado")
   + AVISO_CUSTOS
   + avisoTacos("meta de ROAS no Shopee Ads")
   + "COMISSÃO AFILIADO % é a comissão extra que você oferece ao afiliado e % FATURAMENTO VIA AFILIADO é quanto do faturamento vem dos links de afiliado, de um mês fechado. A Shopee só cobra a comissão nesses pedidos, sobre o valor sem cupom e sem frete, então o preço reserva a média (comissão × % via afiliado), não a comissão cheia. MARGEM VIA AFILIADO é quanto sobra numa venda que veio do afiliado. "
