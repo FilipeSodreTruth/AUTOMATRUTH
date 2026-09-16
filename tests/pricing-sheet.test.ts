@@ -573,6 +573,13 @@ describe("addPricingSheet", () => {
     expect(sheet.getRow(6).getCell(COL.margemDesejada).value).toBe(0.15);
   });
 
+  it("desconto/cupom e por produto: sem celula na linha de parametros e sem apontar pra ela", () => {
+    const sheet = addPricingSheet(new ExcelJS.Workbook(), "Mercado Livre", [buildMlSheetRow(ML), buildMlSheetRow(ML)]);
+    expect(sheet.getRow(2).getCell(COL.desconto).value).toBeNull();
+    expect(sheet.getRow(4).getCell(COL.desconto).value).toBe(0);
+    expect(sheet.getRow(4).getCell(COL.desconto).protection?.locked).toBe(false);
+  });
+
   it("preco de venda acompanha a margem desejada: com 20% o preco refaz para o alvo", () => {
     const sheet = addPricingSheet(new ExcelJS.Workbook(), "Mercado Livre", [buildMlSheetRow({ ...ML, desiredMarginPercent: 20 })]);
     // (custo 50 + taxa fixa 2 + extra fixo 0 + frete 8) / (1 - 10% - 0% - 0% - 20%)
