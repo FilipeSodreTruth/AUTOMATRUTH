@@ -48,6 +48,15 @@ export type PricingSheetRow = {
   taxRate: number;
   extraRate: number;
   extraFixedFee: number;
+  // Embalagem, desconto/cupom, TACOS (gasto total com ads / faturamento total),
+  // comissao extra do afiliado e a fatia do faturamento que vem de anuncio/afiliado
+  // nao existem no banco: saem em 0 e o cliente preenche.
+  packagingCost: number;
+  discountRate: number;
+  adsRate: number;
+  adsShare: number;
+  affiliateRate: number;
+  affiliateShare: number;
   desiredMarginRate: number | null;
   competitorMin: number | null;
   competitorAverage: number | null;
@@ -106,6 +115,12 @@ function toRow(source: SheetSource): PricingSheetRow {
     taxRate: (source.taxPercent || 0) / 100,
     extraRate: (source.extraPercent || 0) / 100,
     extraFixedFee: source.extraFixedFee || 0,
+    packagingCost: 0,
+    discountRate: 0,
+    adsRate: 0,
+    adsShare: 0,
+    affiliateRate: 0,
+    affiliateShare: 0,
     desiredMarginRate: source.desiredMarginPercent != null ? source.desiredMarginPercent / 100 : null,
     competitorMin: source.competitorMin ?? null,
     competitorAverage: source.competitorAverage ?? null,
@@ -408,6 +423,7 @@ export const buildTikTokSheetRow: (result: TikTokSheetInput) => PricingSheetRow 
 
 const MONEY = 'R$ #,##0.00';
 const PERCENT = "0.00%";
+const ROAS = '0.00"x"';
 
 type Role = "id" | "premissa" | "edit" | "calc" | "mercado" | "categoria";
 
@@ -417,23 +433,42 @@ const COLUMNS: { header: string; key: string; width: number; numFmt?: string; ro
   { header: "Categoria", key: "categoryLabel", width: 26, role: "categoria" },
   { header: "Cenário", key: "selectedScenario", width: 26, role: "edit" },
   { header: "Custo", key: "cost", width: 12, numFmt: MONEY, role: "premissa" },
+  { header: "Embalagem", key: "packagingCost", width: 12, numFmt: MONEY, role: "premissa" },
   { header: "Comissão", key: "commissionRate", width: 11, numFmt: PERCENT, role: "premissa" },
   { header: "Taxa fixa", key: "fixedFee", width: 11, numFmt: MONEY, role: "premissa" },
   { header: "Frete", key: "shipping", width: 11, numFmt: MONEY, role: "premissa" },
   { header: "Impostos", key: "taxRate", width: 11, numFmt: PERCENT, role: "premissa" },
   { header: "Extras %", key: "extraRate", width: 11, numFmt: PERCENT, role: "premissa" },
   { header: "Extra fixo", key: "extraFixedFee", width: 11, numFmt: MONEY, role: "premissa" },
+  { header: "Desconto/cupom %", key: "discountRate", width: 13, numFmt: PERCENT, role: "premissa" },
+  { header: "TACOS %", key: "adsRate", width: 10, numFmt: PERCENT, role: "premissa" },
   { header: "Preço de venda", key: "price", width: 16, numFmt: MONEY, role: "edit" },
   { header: "Total de taxas", key: "fees", width: 14, numFmt: MONEY, role: "calc" },
   { header: "Recebe", key: "receives", width: 13, numFmt: MONEY, role: "calc" },
   { header: "Lucro", key: "profit", width: 13, numFmt: MONEY, role: "calc" },
   { header: "Margem", key: "marginPercent", width: 11, numFmt: PERCENT, role: "calc" },
   { header: "Margem desejada", key: "desiredMarginRate", width: 16, numFmt: PERCENT, role: "premissa" },
+  { header: "Preço mínimo (lucro zero)", key: "minimumPrice", width: 16, numFmt: MONEY, role: "calc" },
   { header: "Preço p/ margem desejada", key: "targetPrice", width: 20, numFmt: MONEY, role: "calc" },
+  { header: "ROAS mínimo", key: "roasMin", width: 13, numFmt: ROAS, role: "calc" },
+  { header: "% faturamento via anúncio", key: "adsShare", width: 15, numFmt: PERCENT, role: "premissa" },
+  { header: "ROAS objetivo", key: "roasGoal", width: 13, numFmt: ROAS, role: "calc" },
+  { header: "Comissão afiliado %", key: "affiliateRate", width: 14, numFmt: PERCENT, role: "premissa" },
+  { header: "% faturamento via afiliado", key: "affiliateShare", width: 15, numFmt: PERCENT, role: "premissa" },
+  { header: "Margem via afiliado", key: "affiliateMargin", width: 14, numFmt: PERCENT, role: "calc" },
   { header: "Concorrente mín.", key: "competitorMin", width: 15, numFmt: MONEY, role: "mercado" },
   { header: "Concorrente médio", key: "competitorAverage", width: 16, numFmt: MONEY, role: "mercado" },
-  { header: "Concorrente máx.", key: "competitorMax", width: 15, numFmt: MONEY, role: "mercado" }
+  { header: "Concorrente máx.", key: "competitorMax", width: 15, numFmt: MONEY, role: "mercado" },
+  // Auxiliares, sempre escondidas: guardam uma vez so o que a formula de preco-alvo
+  // repetia em cada faixa. Sem elas, produto com muitas faixas e 4 cenarios passava
+  // do limite de 8192 caracteres por formula do Excel (Casa Polidor chegou a 12115).
+  { header: "aux: alvo bruto", key: "targetRaw", width: 12, numFmt: MONEY, role: "calc" },
+  { header: "aux: mínimo bruto", key: "minimumRaw", width: 12, numFmt: MONEY, role: "calc" },
+  { header: "aux: % sobre o preço", key: "rateSum", width: 12, numFmt: PERCENT, role: "calc" },
+  { header: "aux: custos em R$", key: "fixedSum", width: 12, numFmt: MONEY, role: "calc" }
 ];
+
+const COLUNAS_AUXILIARES = ["targetRaw", "minimumRaw", "rateSum", "fixedSum"];
 
 // Cabecalho com cor cheia e texto branco, corpo com tom nitido: o cliente tem que
 // bater o olho e saber onde pode mexer, sem precisar ler o aviso. O prefixo no
@@ -442,8 +477,13 @@ const COLUMNS: { header: string; key: string; width: number; numFmt?: string; ro
 // (sheet.protect), entao mexer nelas o Excel recusa.
 // Letra de cada coluna derivada da ordem de COLUMNS - as formulas referenciam
 // COL.price em vez de "$J", entao inserir uma coluna no meio nao quebra nada.
+// Passou de 26 colunas: depois do Z vem AA, AB...
+function columnLetter(index: number) {
+  return (index >= 26 ? String.fromCharCode(64 + Math.floor(index / 26)) : "") + String.fromCharCode(65 + (index % 26));
+}
+
 const COL = Object.fromEntries(
-  COLUMNS.map((column, index) => [column.key, String.fromCharCode(65 + index)])
+  COLUMNS.map((column, index) => [column.key, columnLetter(index)])
 ) as Record<string, string>;
 
 const HEADER_FILL: Record<Role, string> = {
@@ -490,11 +530,30 @@ const GRID_BORDER = {
   right: { style: "thin", color: { argb: "FFB0B0B8" } }
 } as const;
 
-const BANNER = "✏ AMARELO e AZUL você edita — o amarelo (Preço de venda) é o principal, e os azuis são as premissas: custo, comissão, taxa fixa, frete, impostos, extras e margem desejada. Mudou qualquer uma, a conta refaz sozinha. "
-  + "🔒 CINZA é fórmula e está TRAVADO (total de taxas, recebe, lucro, margem, preço p/ margem desejada): o Excel não deixa digitar por cima, para ninguém apagar o cálculo sem querer. Precisa mesmo? Revisão → Desproteger Planilha, sem senha. "
+// Trechos comuns aos avisos: entre ML e Shopee muda o painel onde vai o ROAS, a
+// lista de parametros e o bloco de afiliado.
+const AVISO_EDITAR = "✏ AMARELO e AZUL você edita — o amarelo (Preço de venda) é o principal, e os azuis são as premissas. Mudou qualquer uma, a conta refaz sozinha. ";
+const AVISO_CUSTOS = "EMBALAGEM sai do lucro junto com o custo. DESCONTO/CUPOM é o % do preço que você banca em cupom ou promoção. PREÇO MÍNIMO é o preço de lucro zero: abaixo dele, prejuízo. ";
+const AVISO_TRAVADO = "🔒 CINZA é fórmula e está TRAVADO: o Excel não deixa digitar por cima, para ninguém apagar o cálculo sem querer. Precisa mesmo? Revisão → Desproteger Planilha, sem senha. ";
+const avisoParametros = (itens: string) =>
+  `LINHA DE PARÂMETROS (logo abaixo deste aviso): ${itens} da aba inteira — troque ali e todas as linhas seguem; o que for digitado direto numa linha vale só para ela. `;
+const avisoTacos = (painel: string) =>
+  "TACOS % é o gasto total com anúncios ÷ faturamento total da loja (não é o ACOS da campanha): é o custo médio de ads por venda, sai do lucro e o preço sobe para cobri-lo. "
+  + "ROAS MÍNIMO = preço ÷ lucro antes do anúncio: abaixo dele, a venda que veio do anúncio dá prejuízo. "
+  + "% FATURAMENTO VIA ANÚNCIO = faturamento das vendas por publicidade ÷ faturamento total da loja, de um mês fechado. "
+  + `ROAS OBJETIVO = % via anúncio ÷ TACOS: é o valor para pôr como ${painel}. Batendo esse ROAS, o gasto com anúncio fica no TACOS que o preço já reservou e a margem média fecha na desejada. `
+  + "Fica VERMELHO quando é menor que o ROAS mínimo: a média ainda fecha, mas cada venda que vem do anúncio dá prejuízo, bancada pelas vendas sem anúncio. Esses números mudam com o tempo: confira o TACOS real todo mês e ajuste. ";
+const AVISO_PRECO = "PREÇO DE VENDA acompanha a margem desejada: troque a margem (na linha de parâmetros ou no produto), o TACOS ou um custo e o preço refaz sozinho. Digitou um preço à mão? Aquela linha fica com o seu preço e a margem passa a ser o resultado. ";
+
+const BANNER = AVISO_EDITAR
+  + AVISO_PRECO
+  + avisoParametros("impostos, desconto/cupom, TACOS, % via anúncio e margem desejada")
+  + AVISO_CUSTOS
+  + avisoTacos("ROAS objetivo no Mercado Ads")
+  + AVISO_TRAVADO
   + "ROXO é o preço da concorrência, só para comparar. "
   + "CATEGORIA EM VERMELHO significa que ninguém confirmou a categoria daquele produto: o Mercado Livre só adivinhou pelo nome, e é a categoria que define a comissão. Confirme na tela do produto antes de decidir o preço dessas linhas. "
-  + "A coluna CENÁRIO tem uma lista: troque entre Clássico e Premium, frete grátis ou pago pelo comprador, e comissão, frete, margem e preço-alvo passam a ser os daquele tipo de anúncio — tudo já cotado no Mercado Livre, sem precisar gerar de novo. Só aparecem os cenários que o ML aceita para aquele produto. "
+  + "A coluna CENÁRIO tem uma lista: troque entre Clássico e Premium, frete grátis ou pago pelo comprador, e comissão, frete, preço e margem passam a ser os daquele tipo de anúncio — tudo já cotado no Mercado Livre, sem precisar gerar de novo. Só aparecem os cenários que o ML aceita para aquele produto. "
   + "Margem — verde: igual ou acima da desejada · amarelo: abaixo da desejada · vermelho: prejuízo. "
   + "\"Preço p/ margem desejada\" diz por quanto vender para bater a margem; ele fica vermelho quando passa do maior concorrente, e o preço de venda fica âmbar quando você passa do mercado. "
   + "Frete e taxa fixa acompanham a faixa de preço dentro do intervalo que foi cotado; fora dele valem os da ponta mais próxima — em mudança grande de preço, refaça a cotação na tela.";
@@ -502,23 +561,62 @@ const BANNER = "✏ AMARELO e AZUL você edita — o amarelo (Preço de venda) �
 // Na Shopee nao existe cenario (um tipo de anuncio so), a comissao nao depende de
 // categoria e o frete gratis ja sai da comissao - colunas que so confundiam.
 export const SHOPEE_HIDDEN_COLUMNS = ["categoryLabel", "selectedScenario", "shipping"];
+// Afiliado so na Shopee (no ML a comissao base do afiliado e paga pelo proprio ML);
+// no TikTok nem ads nem afiliado foram pedidos.
+const COLUNAS_AFILIADO = ["affiliateRate", "affiliateShare", "affiliateMargin"];
+export const ML_HIDDEN_COLUMNS = COLUNAS_AFILIADO;
+export const TIKTOK_HIDDEN_COLUMNS = ["adsRate", "roasMin", "adsShare", "roasGoal", ...COLUNAS_AFILIADO];
 
-export const SHOPEE_BANNER = "✏ AMARELO e AZUL você edita — o amarelo (Preço de venda) é o principal, e os azuis são as premissas: custo, impostos, extras e margem desejada. Mudou qualquer uma, a conta refaz sozinha. "
-  + "🔒 CINZA é fórmula e está TRAVADO (total de taxas, recebe, lucro, margem, preço p/ margem desejada): o Excel não deixa digitar por cima, para ninguém apagar o cálculo sem querer. Precisa mesmo? Revisão → Desproteger Planilha, sem senha. "
+export const SHOPEE_BANNER = AVISO_EDITAR
+  + AVISO_PRECO
+  + avisoParametros("impostos, desconto/cupom, TACOS, % via anúncio, margem desejada, comissão de afiliado e % via afiliado")
+  + AVISO_CUSTOS
+  + avisoTacos("meta de ROAS no Shopee Ads")
+  + "COMISSÃO AFILIADO % é a comissão extra que você oferece ao afiliado e % FATURAMENTO VIA AFILIADO é quanto do faturamento vem dos links de afiliado, de um mês fechado. A Shopee só cobra a comissão nesses pedidos, sobre o valor sem cupom e sem frete, então o preço reserva a média (comissão × % via afiliado), não a comissão cheia. MARGEM VIA AFILIADO é quanto sobra numa venda que veio do afiliado. "
+  + AVISO_TRAVADO
   + "ROXO é o preço da concorrência, só para comparar. "
   + "COMISSÃO e TAXA FIXA seguem a tabela da Shopee por faixa de preço — abaixo de R$80: 20% + R$4; a partir de R$80: 14% + R$16, R$20 (de R$100) ou R$26 (de R$200). Troque o preço e elas mudam de faixa sozinhas, em qualquer valor; vendedor CPF com mais de 450 pedidos já sai com os R$3 a mais. Não tem coluna de frete: na Shopee o frete grátis já sai da comissão. "
   + "Margem — verde: igual ou acima da desejada · amarelo: abaixo da desejada · vermelho: prejuízo. "
   + "\"Preço p/ margem desejada\" diz por quanto vender para bater a margem, já considerando em que faixa esse preço cai; ele fica vermelho quando passa do maior concorrente, e o preço de venda fica âmbar quando você passa do mercado.";
 
-const HEADER_ROW = 2;
+const PARAM_ROW = 2;
+const HEADER_ROW = 3;
 const FIRST_DATA_ROW = HEADER_ROW + 1;
+
+// Linha de parametros: um valor por aba, logo acima da propria coluna. A linha de
+// produto com o mesmo valor aponta pra ele ($T$2); a que difere (produto de uma
+// rodada com outra margem, por exemplo) sai com o numero proprio e nao segue -
+// trocar o parametro nao pode apagar uma escolha feita produto a produto.
+const PARAM_KEYS = ["taxRate", "discountRate", "adsRate", "adsShare", "desiredMarginRate", "affiliateRate", "affiliateShare"] as const;
+type ParamKey = (typeof PARAM_KEYS)[number];
+
+function paramValues(rows: PricingSheetRow[]) {
+  return Object.fromEntries(PARAM_KEYS.map((key) => {
+    const contagem = new Map<number, number>();
+    for (const row of rows) {
+      const value = row[key];
+      if (value != null) contagem.set(value, (contagem.get(value) ?? 0) + 1);
+    }
+    const maisComum = [...contagem.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] ?? 0;
+    return [key, maisComum];
+  })) as Record<ParamKey, number>;
+}
+
+function paramRefs(row: PricingSheetRow, params: Record<ParamKey, number>) {
+  return Object.fromEntries(PARAM_KEYS
+    .filter((key) => row[key] === params[key])
+    .map((key) => [key, { formula: `$${COL[key]}$${PARAM_ROW}`, result: params[key] }]));
+}
 
 function solid(argb: string) {
   return { type: "pattern", pattern: "solid", fgColor: { argb } } as const;
 }
 
+// Igual ao ROUND do Excel: 15 digitos significativos e meio centavo pra longe do
+// zero. toFixed(2) arredondava 1,965 pra 1,96 (e 1,9649999... em binario), e o
+// arquivo abria com um centavo diferente do que o Excel recalcula.
 function round2(value: number) {
-  return Number(value.toFixed(2));
+  return Math.sign(value) * Math.round(Number((Math.abs(value) * 100).toPrecision(15))) / 100;
 }
 
 // Aba sempre existe, mesmo sem nenhuma linha (marketplace sem PricingRun ainda) -
@@ -533,14 +631,34 @@ export function addPricingSheet(
   const sheet = workbook.addWorksheet(name);
   sheet.columns = COLUMNS.map((column) => ({ key: column.key, width: column.width }));
   // Esconde em vez de apagar: as formulas de todas as abas usam as mesmas letras.
-  for (const key of hiddenColumns) sheet.getColumn(key).hidden = true;
+  for (const key of [...hiddenColumns, ...COLUNAS_AUXILIARES]) sheet.getColumn(key).hidden = true;
 
   const banner = sheet.addRow([bannerText]);
   sheet.mergeCells(1, 1, 1, COLUMNS.length);
-  banner.height = 62;
+  banner.height = 96;
   banner.getCell(1).alignment = { vertical: "middle", wrapText: true };
   banner.getCell(1).font = { bold: true, size: 10, color: { argb: "FF1F3A5F" } };
   banner.getCell(1).fill = solid("FFEAF2FB");
+
+  const params = paramValues(rows);
+  const parametros = sheet.addRow({
+    sku: "PARÂMETROS DA ABA → trocou aqui, todas as linhas mudam (linha digitada à mão fica com o valor dela)",
+    ...params
+  });
+  sheet.mergeCells(PARAM_ROW, 1, PARAM_ROW, COLUMNS.findIndex((column) => column.key === "taxRate"));
+  parametros.height = 24;
+  parametros.getCell(1).font = { bold: true, color: { argb: "FF1F3A5F" } };
+  parametros.getCell(1).alignment = { vertical: "middle" };
+  parametros.getCell(1).fill = solid("FFEAF2FB");
+  for (const key of PARAM_KEYS) {
+    const cell = parametros.getCell(key);
+    cell.numFmt = PERCENT;
+    cell.fill = solid(HEADER_FILL.premissa);
+    cell.font = { bold: true, color: { argb: HEADER_FONT.premissa } };
+    cell.alignment = { horizontal: "center", vertical: "middle" };
+    cell.border = GRID_BORDER;
+    cell.protection = { locked: false };
+  }
 
   const header = sheet.addRow(
     COLUMNS.map((column) => `${HEADER_PREFIX[column.role] ?? ""}${column.header}`)
@@ -556,7 +674,12 @@ export function addPricingSheet(
 
   for (const row of rows) {
     const line = FIRST_DATA_ROW + sheet.rowCount - HEADER_ROW;
-    const added = sheet.addRow({ ...row, ...stepColumns(row, line), ...formulas(row, line) });
+    // Todas as contas em cache usam o preco da planilha (ver precoDaPlanilha), pra o
+    // arquivo abrir com os mesmos numeros que o Excel recalcula.
+    const linha = linhaNoPrecoDaPlanilha(row);
+    const added = sheet.addRow({
+      ...linha, ...paramRefs(row, params), ...stepColumns(linha, line), ...formulas(linha, line, row.price)
+    });
     COLUMNS.forEach((column, index) => {
       const cell = added.getCell(index + 1);
       if (column.numFmt) cell.numFmt = column.numFmt;
@@ -611,10 +734,14 @@ export function addPricingSheet(
 function stepColumns(row: PricingSheetRow, line: number) {
   const temCenarios = row.scenarios.length > 1;
   if (row.segments.length < 2 && !temCenarios) return {};
+  // Tolerancia pra considerar faixas "iguais": meio centavo em R$, mas comissao so
+  // se for exatamente a mesma - o preco-alvo usa a comissao exata de cada faixa, e
+  // qualquer arredondamento na celula (1 ponto fechava a margem abaixo; 0,01 ponto
+  // ainda deixava o preco centavos acima em produto caro) descasa os dois.
   return {
-    commissionRate: stepCell(row, line, (segment) => segment.commissionRate),
-    fixedFee: stepCell(row, line, (segment) => segment.fixedFee),
-    shipping: stepCell(row, line, (segment) => segment.shipping)
+    commissionRate: stepCell(row, line, (segment) => segment.commissionRate, 1e-12),
+    fixedFee: stepCell(row, line, (segment) => segment.fixedFee, 0.005),
+    shipping: stepCell(row, line, (segment) => segment.shipping, 0.005)
   };
 }
 
@@ -624,7 +751,8 @@ function stepColumns(row: PricingSheetRow, line: number) {
 function stepCell(
   row: PricingSheetRow,
   line: number,
-  valueOf: (segment: PriceSegment) => number
+  valueOf: (segment: PriceSegment) => number,
+  tolerancia: number
 ) {
   const atQuoted = valueOf(segmentAt(row.segments, row.price ?? 0, row));
   if (row.scenarios.length > 1) {
@@ -633,7 +761,8 @@ function stepCell(
       expressao: faixaFormula(
         scenario.segments.length ? scenario.segments : [{ threshold: 0, ...scenario }],
         line,
-        valueOf
+        valueOf,
+        tolerancia
       )
     }));
     if (porCenario.every((item) => item.expressao === porCenario[0].expressao)) {
@@ -645,7 +774,7 @@ function stepCell(
     );
     return { formula, result: atQuoted };
   }
-  return numeroOuFormula(faixaFormula(row.segments, line, valueOf), atQuoted);
+  return numeroOuFormula(faixaFormula(row.segments, line, valueOf, tolerancia), atQuoted);
 }
 
 function numeroOuFormula(expressao: string, result: number) {
@@ -656,11 +785,12 @@ function numeroOuFormula(expressao: string, result: number) {
 function faixaFormula(
   segments: PriceSegment[],
   line: number,
-  valueOf: (segment: PriceSegment) => number
+  valueOf: (segment: PriceSegment) => number,
+  tolerancia: number
 ) {
   const values = segments.map(valueOf);
   if (!values.length) return "0";
-  if (values.every((value) => toCents(value) === toCents(values[0]))) return String(values[0]);
+  if (values.every((value) => Math.abs(value - values[0]) < tolerancia)) return String(values[0]);
   // Percorre de baixo pra cima: cada faixa embrulha as de baixo, entao a mais
   // alta termina por fora. Com .reverse() a de baixo ficava por fora e, a partir
   // de 3 faixas, R$100 caia em ">=8" (so 2 faixas escondiam o erro).
@@ -681,46 +811,140 @@ function segmentAt(segments: PriceSegment[], price: number, row: PricingSheetRow
 }
 
 // Mesma conta da tela, so que em formula: taxas sobre o preco + fixas, frete por
-// fora, lucro contra o custo. Custo vazio? A formula continua valendo - o cliente
-// digita o custo na coluna C e a margem aparece.
-function formulas(row: PricingSheetRow, line: number) {
+// fora, lucro contra custo + embalagem. Custo vazio? A formula continua valendo -
+// o cliente digita o custo e a margem aparece.
+function formulas(row: PricingSheetRow, line: number, precoCotado: number | null) {
   if (row.price == null || row.commissionRate == null) return {};
-  const cost = row.cost ?? 0;
+  const c = (key: string) => `$${COL[key]}${line}`;
+  const price = row.price;
+  const ads = round2(price * row.adsRate);
+  // Afiliado so cobra nos pedidos que vieram dele, sobre o valor sem cupom: o preco
+  // reserva a media (comissao x % do faturamento via afiliado), como o TACOS faz com ads.
+  const baseAfiliado = price * (1 - row.discountRate);
+  const reservaAfiliado = round2(baseAfiliado * row.affiliateRate * row.affiliateShare);
+  const reservaAfiliadoFormula = `ROUND(${c("price")}*(1-${c("discountRate")})*${c("affiliateRate")}*${c("affiliateShare")},2)`;
   const fees = round2(
-    round2(row.price * row.commissionRate) + row.fixedFee
-      + round2(row.price * row.taxRate) + round2(row.price * row.extraRate) + row.extraFixedFee
+    round2(price * row.commissionRate) + row.fixedFee
+      + round2(price * row.taxRate) + round2(price * row.extraRate) + row.extraFixedFee
+      + round2(price * row.discountRate) + ads + reservaAfiliado
   );
-  const receives = round2(row.price - fees - row.shipping);
-  const profit = round2(receives - cost);
+  const receives = round2(price - fees - row.shipping);
+  const profit = round2(receives - (row.cost ?? 0) - row.packagingCost);
+  const desejada = row.desiredMarginRate ?? 0;
+  // Lucro de uma venda que NAO pagou o TACOS: e dele que sai o anuncio quando a
+  // venda veio da campanha (ACOS = 1/ROAS).
+  const semAds = profit + ads;
+  const antesDoAds = `(${c("profit")}+ROUND(${c("price")}*${c("adsRate")},2))`;
+  const cotado = precoCotado ?? price;
+  const alvo = c("targetPrice");
   return {
+    price: {
+      // Centavo pra cima sem ROUNDUP(x,2) direto: 131,58 vira 13158,000000000002 em
+      // ponto flutuante e subia pra 131,59. Arredondar os centavos antes resolve em
+      // qualquer programa (Excel, Google Sheets).
+      formula: `IF(${alvo}="",${cotado},IF(ABS(${alvo}-${cotado})<${TOLERANCIA_PRECO},${cotado},ROUNDUP(ROUND(${alvo}*100,4),0)/100))`,
+      result: price
+    },
     fees: {
-      formula: `ROUND($${COL.price}${line}*$${COL.commissionRate}${line},2)+$${COL.fixedFee}${line}+ROUND($${COL.price}${line}*$${COL.taxRate}${line},2)+ROUND($${COL.price}${line}*$${COL.extraRate}${line},2)+$${COL.extraFixedFee}${line}`,
+      formula: `ROUND(${c("price")}*${c("commissionRate")},2)+${c("fixedFee")}+ROUND(${c("price")}*${c("taxRate")},2)+ROUND(${c("price")}*${c("extraRate")},2)+${c("extraFixedFee")}+ROUND(${c("price")}*${c("discountRate")},2)+ROUND(${c("price")}*${c("adsRate")},2)+${reservaAfiliadoFormula}`,
       result: fees
     },
-    receives: { formula: `$${COL.price}${line}-$${COL.fees}${line}-$${COL.shipping}${line}`, result: receives },
-    profit: { formula: `$${COL.receives}${line}-$${COL.cost}${line}`, result: profit },
+    receives: { formula: `${c("price")}-${c("fees")}-${c("shipping")}`, result: receives },
+    profit: { formula: `${c("receives")}-${c("cost")}-${c("packagingCost")}`, result: profit },
     marginPercent: {
-      formula: `IF($${COL.price}${line}>0,$${COL.profit}${line}/$${COL.price}${line},"")`,
-      result: row.price > 0 ? profit / row.price : 0
+      formula: `IF(${c("price")}>0,${c("profit")}/${c("price")},"")`,
+      result: price > 0 ? profit / price : 0
     },
-    // Formula reversa: custo + fixos + frete, dividido por 1 menos todos os
-    // percentuais. Responde "por quanto eu preciso vender", sem iterar. Fica em
-    // branco quando nao ha margem desejada ou quando os percentuais somam 100%
-    // ou mais (nenhum preco fecha essa conta).
+    // Formula reversa: custos em R$ dividido por 1 menos todos os percentuais.
+    // Responde "por quanto eu preciso vender", sem iterar. Fica em branco quando
+    // os percentuais somam 100% ou mais (nenhum preco fecha essa conta) - e o
+    // alvo tambem quando nao ha margem desejada.
+    // A conta pesada fica nas auxiliares (999999999 = nenhum preco fecha); aqui so
+    // troca "sem solucao" por vazio. ISNUMBER e nao "margem>0": margem 0% e pedido
+    // valido (preco de lucro zero), so a celula vazia fica sem alvo.
+    minimumPrice: {
+      formula: `IF(${c("minimumRaw")}<${NO_SOLUTION},${c("minimumRaw")},"")`,
+      result: arredondado(targetPrice(row, 0))
+    },
     targetPrice: {
-      formula: targetPriceFormula(row, line),
-      result: targetPrice(row) ?? ""
+      formula: `IF(AND(ISNUMBER(${c("desiredMarginRate")}),${c("targetRaw")}<${NO_SOLUTION}),${c("targetRaw")},"")`,
+      result: arredondado(row.desiredMarginRate != null ? targetPrice(row, row.desiredMarginRate) : null)
+    },
+    targetRaw: {
+      formula: targetPriceFormula(row, line, c("desiredMarginRate")),
+      result: targetPrice(row, desejada) ?? Number(NO_SOLUTION)
+    },
+    minimumRaw: { formula: targetPriceFormula(row, line, null), result: targetPrice(row, 0) ?? Number(NO_SOLUTION) },
+    rateSum: {
+      formula: `${c("taxRate")}+${c("extraRate")}+${c("discountRate")}+${c("adsRate")}+(1-${c("discountRate")})*${c("affiliateRate")}*${c("affiliateShare")}`,
+      result: row.taxRate + row.extraRate + row.discountRate + row.adsRate + taxaReservaAfiliado(row)
+    },
+    fixedSum: {
+      formula: `${c("cost")}+${c("packagingCost")}+${c("extraFixedFee")}`,
+      result: (row.cost ?? 0) + row.packagingCost + row.extraFixedFee
+    },
+    // Folga menor que 1% do preco e ROAS acima de 100x: nenhuma campanha chega la,
+    // e o numero gigante (preco exato na margem dividia por quase zero) so confunde.
+    roasMin: {
+      formula: `IF(${antesDoAds}>${c("price")}*${FOLGA_MINIMA},${c("price")}/${antesDoAds},"${SEM_LUCRO}")`,
+      result: semAds > price * FOLGA_MINIMA ? price / semAds : SEM_LUCRO
+    },
+    // ROAS da campanha = faturamento via anuncio / gasto = (% via anuncio x total) /
+    // (TACOS x total). Pedir 1/TACOS (a coluna antiga) exigia 100% das vendas via
+    // anuncio - ACOS nunca fica abaixo do TACOS - e travava a entrega da campanha.
+    roasGoal: {
+      formula: `IF(AND(${c("adsRate")}>0,${c("adsShare")}>0),${c("adsShare")}/${c("adsRate")},"${FALTA_DADO}")`,
+      result: row.adsRate > 0 && row.adsShare > 0 ? row.adsShare / row.adsRate : FALTA_DADO
+    },
+    // Venda que veio do afiliado: devolve a reserva media e paga a comissao cheia.
+    affiliateMargin: {
+      formula: `IF(${c("price")}>0,(${c("profit")}+${reservaAfiliadoFormula}-ROUND(${c("price")}*(1-${c("discountRate")})*${c("affiliateRate")},2))/${c("price")},"")`,
+      result: price > 0 ? (profit + reservaAfiliado - round2(baseAfiliado * row.affiliateRate)) / price : ""
     }
   };
+}
+
+const taxaReservaAfiliado = (row: PricingSheetRow) => (1 - row.discountRate) * row.affiliateRate * row.affiliateShare;
+
+const FOLGA_MINIMA = 0.01;
+const SEM_LUCRO = "sem lucro";
+const FALTA_DADO = "preencha TACOS e %";
+
+function arredondado(value: number | null) {
+  return value == null ? "" : round2(value);
+}
+
+// Preco de venda segue a margem desejada. Enquanto o alvo fica a menos de 2
+// centavos do preco cotado (o motor arredonda diferente), vale o da tela, centavo
+// a centavo; mexeu na margem, no TACOS ou num custo, vira o alvo arredondado pra
+// cima. Sem alvo (sem margem desejada, ou nenhum preco fecha), fica o cotado. O
+// alvo nunca depende do preco, entao a formula nao vira referencia circular.
+const TOLERANCIA_PRECO = 0.02;
+
+// Se o preco da planilha caiu noutra faixa (Shopee de R$5 pra R$11,12, por
+// exemplo), comissao, taxa fixa e frete em cache tem que ser os da faixa nova - a
+// formula ja troca ao recalcular, mas pre-visualizacao (Numbers, Quick Look, anexo
+// de e-mail) mostra o cache, e mostrava margem de 6% no lugar de 20%.
+function linhaNoPrecoDaPlanilha(row: PricingSheetRow): PricingSheetRow {
+  const price = precoDaPlanilha(row);
+  if (price == null || price === row.price) return row;
+  const faixa = segmentAt(row.segments, price, row);
+  return { ...row, price, commissionRate: faixa.commissionRate, fixedFee: faixa.fixedFee, shipping: faixa.shipping };
+}
+
+function precoDaPlanilha(row: PricingSheetRow) {
+  if (row.price == null || row.desiredMarginRate == null || row.commissionRate == null) return row.price;
+  const alvo = targetPrice(row, row.desiredMarginRate);
+  if (alvo == null || Math.abs(alvo - row.price) < TOLERANCIA_PRECO) return row.price;
+  return Math.ceil(Number((alvo * 100).toFixed(4))) / 100;
 }
 
 // Sem degrau: a conta e direta e usa as celulas, entao mexer numa premissa
 // (comissao, imposto) muda o alvo junto.
 const NO_SOLUTION = "999999999";
 
-function targetPriceFormula(row: PricingSheetRow, line: number): string {
-  const guard = (rate: number | string) =>
-    `AND($${COL.desiredMarginRate}${line}>0,1-${rate}-$${COL.taxRate}${line}-$${COL.extraRate}${line}-$${COL.desiredMarginRate}${line}>0)`;
+// margem null = preco minimo (lucro zero).
+function targetPriceFormula(row: PricingSheetRow, line: number, margem: string | null): string {
   // Com lista suspensa, cada cenario tem o seu alvo: o preco que fecha a margem
   // no Classico nao e o mesmo do Premium (frete e comissao diferentes). So vale
   // a forma compacta quando NENHUM cenario tem degrau - ai as celulas de
@@ -728,19 +952,35 @@ function targetPriceFormula(row: PricingSheetRow, line: number): string {
   if (row.scenarios.length > 1 && row.scenarios.some((scenario) => scenario.segments.length > 1)) {
     return row.scenarios.slice(0, -1).reduceRight(
       (fallback, scenario) =>
-        `IF($${COL.selectedScenario}${line}="${scenario.label}",${alvoDoCenario(scenario, line)},${fallback})`,
-      alvoDoCenario(row.scenarios[row.scenarios.length - 1], line)
+        `IF($${COL.selectedScenario}${line}="${scenario.label}",${alvoDoCenario(scenario, line, margem)},${fallback})`,
+      alvoDoCenario(row.scenarios[row.scenarios.length - 1], line, margem)
     );
   }
   if (row.segments.length < 2) {
-    return `IF(${guard(`$${COL.commissionRate}${line}`)},($${COL.cost}${line}+$${COL.fixedFee}${line}+$${COL.extraFixedFee}${line}+$${COL.shipping}${line})/(1-$${COL.commissionRate}${line}-$${COL.taxRate}${line}-$${COL.extraRate}${line}-$${COL.desiredMarginRate}${line}),"")`;
+    const denominator = denominador(`$${COL.commissionRate}${line}`, line, margem);
+    return `IF(${denominator}>0,${numerador(`$${COL.fixedFee}${line}`, `$${COL.shipping}${line}`, line)}/(${denominator}),${NO_SOLUTION})`;
   }
-  return alvoPorFaixas(row.segments, line);
+  return alvoPorFaixas(row.segments, line, margem, true);
+}
+
+// Percentuais que saem do preco (somados na auxiliar) e, no preco-alvo, a margem
+// desejada. No preco minimo a margem some da conta.
+function denominador(comissao: string, line: number, margem: string | null) {
+  return `1-${comissao}-$${COL.rateSum}${line}${margem ? `-${margem}` : ""}`;
+}
+
+// Custo + embalagem + extra fixo (somados na auxiliar), taxa fixa e frete.
+function numerador(taxaFixa: string | number, frete: string | number, line: number) {
+  return `($${COL.fixedSum}${line}+${taxaFixa}+${frete})`;
 }
 
 function alvoPorFaixas(
   segments: PriceSegment[],
-  line: number
+  line: number,
+  margem: string | null,
+  // Com lista de cenarios a celula de frete pode ter IF pelo preco, e o preco
+  // depende do alvo: apontar pra ela seria referencia circular.
+  freteDaCelula: boolean
 ) {
   // Com degrau, cada faixa tem o SEU preco-alvo, e ele so vale se cair dentro da
   // propria faixa - senao aquela faixa nao tem solucao. Onde nao tem, a resposta
@@ -754,33 +994,35 @@ function alvoPorFaixas(
   // Frete igual em todas as faixas (Shopee sempre): aponta pra celula, pra quem
   // editar o frete ver o alvo mudar junto.
   const freteUnico = segments.every((segment) => toCents(segment.shipping) === toCents(segments[0].shipping));
-  const frete = (segment: PriceSegment) => freteUnico ? `$${COL.shipping}${line}` : segment.shipping;
+  const frete = (segment: PriceSegment) => freteUnico && freteDaCelula ? `$${COL.shipping}${line}` : segment.shipping;
   const candidates = segments.map((segment, index) => {
-    const denominator = `1-${taxa(segment)}-$${COL.taxRate}${line}-$${COL.extraRate}${line}-$${COL.desiredMarginRate}${line}`;
+    const denominator = denominador(taxa(segment), line, margem);
     // Denominador entre parenteses: sem eles o Excel lia "/1-taxa-..." como
     // dividir por 1 e subtrair, e o alvo recalculado saia errado (o valor em
     // cache, feito em JS, escondia o erro ate alguem mexer na linha).
-    const alvo = `($${COL.cost}${line}+${segment.fixedFee}+$${COL.extraFixedFee}${line}+${frete(segment)})/(${denominator})`;
+    const alvo = `${numerador(segment.fixedFee, frete(segment), line)}/(${denominator})`;
     const proxima = segments[index + 1];
     const dentroDaFaixa = proxima
       ? `IF(${alvo}<${proxima.threshold},MAX(${alvo},${segment.threshold}),${NO_SOLUTION})`
       : `MAX(${alvo},${segment.threshold})`;
-    return `IF(AND($${COL.desiredMarginRate}${line}>0,${denominator}>0),${dentroDaFaixa},${NO_SOLUTION})`;
+    return `IF(${denominator}>0,${dentroDaFaixa},${NO_SOLUTION})`;
   });
-  const menor = `MIN(${candidates.join(",")})`;
-  return `IF(${menor}<${NO_SOLUTION},${menor},"")`;
+  // Nenhuma faixa com solucao da 999999999 - a coluna visivel troca por vazio.
+  return `MIN(${candidates.join(",")})`;
 }
 
 function alvoDoCenario(
   scenario: SheetScenario,
-  line: number
+  line: number,
+  margem: string | null
 ) {
   const segments = scenario.segments.length ? scenario.segments : [{ threshold: 0, ...scenario }];
-  return alvoPorFaixas(segments, line);
+  return alvoPorFaixas(segments, line, margem, false);
 }
 
-function targetPrice(row: PricingSheetRow) {
-  if (row.commissionRate == null || !row.desiredMarginRate) return null;
+// margem 0 = preco minimo (lucro zero).
+function targetPrice(row: PricingSheetRow, margem: number) {
+  if (row.commissionRate == null) return null;
   // O valor cacheado e o do cenario que a rodada escolheu - e o que o cliente ve
   // antes de mexer na lista suspensa.
   const escolhido = row.scenarios.find((scenario) => scenario.label === row.selectedScenario);
@@ -790,14 +1032,13 @@ function targetPrice(row: PricingSheetRow) {
     shipping: row.shipping,
     segments: row.segments
   };
-  const custos = (row.cost ?? 0) + row.extraFixedFee;
+  const custos = (row.cost ?? 0) + row.packagingCost + row.extraFixedFee;
   const alvoDe = (segment: { commissionRate: number; fixedFee: number; shipping: number }) => {
-    const denominator = 1 - segment.commissionRate - row.taxRate - row.extraRate - row.desiredMarginRate!;
+    const denominator = 1 - segment.commissionRate - row.taxRate - row.extraRate - row.discountRate - row.adsRate - taxaReservaAfiliado(row) - margem;
     return denominator > 0 ? (custos + segment.fixedFee + segment.shipping) / denominator : null;
   };
   if (premissas.segments.length < 2) {
-    const alvo = alvoDe(premissas);
-    return alvo == null ? null : round2(alvo);
+    return alvoDe(premissas);
   }
   const candidatos = premissas.segments.map((segment, index) => {
     const alvo = alvoDe(segment);
@@ -807,7 +1048,7 @@ function targetPrice(row: PricingSheetRow) {
       : Math.max(alvo, segment.threshold);
   });
   const menor = Math.min(...candidatos);
-  return Number.isFinite(menor) ? round2(menor) : null;
+  return Number.isFinite(menor) ? menor : null;
 }
 
 // Semaforo da margem + destaque no preco quando o produto da prejuizo: o cliente
@@ -839,6 +1080,18 @@ function addHighlights(sheet: ExcelJS.Worksheet, lastRow: number) {
       {
         type: "expression", priority: 5, formulae: [`AND($${COL.competitorMax}${first}>0,$${COL.price}${first}>$${COL.competitorMax}${first})`],
         style: { fill: solid("FFFFE8CC") }
+      }
+    ]
+  });
+  // ROAS objetivo abaixo do minimo (ou sem lucro antes do anuncio): a media da loja
+  // fecha, mas cada venda que vem do anuncio da prejuizo.
+  sheet.addConditionalFormatting({
+    ref: `${COL.roasGoal}${first}:${COL.roasGoal}${lastRow}`,
+    rules: [
+      {
+        type: "expression", priority: 7,
+        formulae: [`AND(ISNUMBER($${COL.roasGoal}${first}),OR(NOT(ISNUMBER($${COL.roasMin}${first})),$${COL.roasGoal}${first}<$${COL.roasMin}${first}))`],
+        style: { fill: solid("FFF8D7DA"), font: { bold: true, color: { argb: "FF842029" } } }
       }
     ]
   });

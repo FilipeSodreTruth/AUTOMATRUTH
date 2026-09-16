@@ -1,5 +1,52 @@
 # Handoff - Central de Curadoria e Precificacao Mercado Livre (AutomaTruth)
 
+## Sessao 2026-09-14 (planilha de precificacao: TACOS/ROAS, afiliado, parametros por aba)
+
+Pedido: conferir a planilha baixada (KOSMETIQUE, 150 produtos) e reservar ADS e
+afiliado na Shopee e ADS no Mercado Livre. Primeira versao (abas separadas) e a
+segunda (ADS %/Afiliado % descontados em toda venda) foram trocadas depois de
+pesquisa: ads e cobrado por clique/impressao e afiliado so nos pedidos dele. Spec:
+`docs/superpowers/specs/2026-09-14-planilha-tacos-afiliado-parametros-design.md`.
+
+**Conferencia**: o arquivo salvo pelo Excel foi recalculado com HyperFormula - 0
+divergencias entre formula e cache, taxas da Shopee batendo com `calculateShopeeFees`
+e margem fechando na desejada no preco-alvo, nas 150 linhas de ML e de Shopee.
+
+**Mudancas**:
+- `lib/pricing-sheet.ts`, layout novo (30 colunas, A-AD): Embalagem (F), Desconto/cupom %
+  (M), TACOS % (N) entram no lucro/preco-alvo; Preco minimo (U, lucro zero), ROAS minimo
+  (W) e ROAS p/ margem desejada (X) = preco / (lucro + TACOS - preco x margem desejada);
+  Comissao afiliado % (Y) NAO entra no lucro - vira Margem via afiliado (Z) e Comissao
+  max. afiliado (AA), sobre o preco sem cupom. Tudo que nao existe no banco sai em 0.
+- **Linha 2 = parametros da aba** (impostos, desconto, TACOS, margem desejada, afiliado),
+  cada um acima da propria coluna. Valor = o mais comum entre as linhas; linha com o
+  mesmo valor vira `=$T$2`, linha diferente fica com o numero (nao segue). Cabecalho
+  foi para a linha 3, dados comecam na 4.
+- `COL` passou de 26 colunas: `columnLetter` gera AA/AB. Escondidas: ML esconde as 3 de
+  afiliado; TikTok esconde TACOS, ROAS e afiliado; Shopee mostra tudo.
+- **Preco de venda (O) virou formula** `IF(alvo="",cotado,IF(ABS(alvo-cotado)<0.02,cotado,ROUNDUP(alvo,2)))`:
+  no preco cotado fica o da tela; mudou margem/TACOS/custo, segue o alvo. Digitar um preco
+  fixa a linha. Cache de todas as colunas usa esse preco (`precoDaPlanilha`). Pra nao virar
+  referencia circular, `alvoPorFaixas` so aponta pra celula de frete sem lista de cenarios.
+- ROAS/comissao max. com folga < 1% do preco mostram "sem espaço"/"sem lucro" (antes o
+  preco exato na margem com TACOS 0 dava ROAS de 59060x).
+- Teste de estresse (HyperFormula, 13 projetos reais + sintetico, ~500 mil verificacoes)
+  achou e corrigiu: formula de preco-alvo passando de 8192 caracteres (Casa Polidor, ate
+  12115 - o Excel apaga a formula) -> 4 colunas auxiliares escondidas (AE alvo bruto, AF
+  minimo bruto, AG soma dos %, AH custos em R$), MIN sem duplicar; comissao da celula
+  "igual" por 1 ponto enquanto o alvo usava a exata (margem fechava ate 0,1 ponto abaixo ao
+  trocar cenario) -> tolerancia 0,01 ponto; ROUNDUP pulando 1 centavo em alvo exato ->
+  ROUNDUP(ROUND(alvo,6),2); `fullCalcOnLoad` na rota. Margem 0% agora vale (ISNUMBER).
+- Rota da planilha: continua com as 3 abas.
+- **Revisao 2026-09-15** (conferindo a Kosmetique): no preco-alvo "ROAS p/ margem desejada"
+  virava 1/TACOS em todas as linhas (TACOS 5% -> 20x nos 150 produtos), o que exige ACOS <=
+  TACOS - so com 100% das vendas via anuncio. Trocado por premissa "% faturamento via anuncio"
+  (X) + "ROAS objetivo" (Y) = % via anuncio / TACOS, vermelho abaixo do ROAS minimo. Afiliado
+  ganhou "% faturamento via afiliado" (AA) e o preco reserva comissao x % via afiliado x (1 -
+  desconto) (entra em taxas e na aux de %); "Comissao max. afiliado" saiu (viraria a propria
+  premissa). Layout agora A-AE visiveis + AF-AI auxiliares. `scripts/stress-planilha-precificacao.ts`
+  (one-off nao commitado) ainda confere as colunas antigas.
+
 ## Sessao 2026-09-14 (robo de fotos: modelo do Codex fixo em Terra)
 
 Pedido: no primeiro dia da semana a cota Codex caiu rapido - suporte@ 13% e vitor@
