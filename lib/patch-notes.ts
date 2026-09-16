@@ -8,6 +8,12 @@ export type PatchNote = {
 // CLAUDE.md na raiz do repo pra convencao de quando adicionar uma entrada).
 export const PATCH_NOTES: PatchNote[] = [
   {
+    date: "2026-09-14",
+    title: "Planilha de precificação com TACOS, ROAS, afiliado e parâmetros por aba",
+    description:
+      "Cada aba ganhou uma linha de parâmetros (impostos, desconto, TACOS, margem desejada): troque ali e todos os produtos seguem, e o preço de venda refaz sozinho para bater a margem. O custo de anúncio entra como TACOS e, informando quanto do faturamento vem de anúncio, a planilha diz o ROAS objetivo para pôr no Mercado Ads ou no Shopee Ads; na Shopee, a comissão de afiliado entra no preço pela fatia de vendas que vem dos afiliados. Também chegaram Embalagem, Desconto/cupom e Preço mínimo.",
+  },
+  {
     date: "2026-09-10",
     title: "Precificação ML: escolha Clássico ou Premium antes de gerar",
     description:
