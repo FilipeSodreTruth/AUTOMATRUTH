@@ -533,7 +533,7 @@ const GRID_BORDER = {
 // Trechos comuns aos avisos: entre ML e Shopee muda o painel onde vai o ROAS, a
 // lista de parametros e o bloco de afiliado.
 const AVISO_EDITAR = "✏ AMARELO e AZUL você edita — o amarelo (Preço de venda) é o principal, e os azuis são as premissas. Mudou qualquer uma, a conta refaz sozinha. ";
-const AVISO_CUSTOS = "EMBALAGEM sai do lucro junto com o custo. DESCONTO/CUPOM é o % do preço que você banca em cupom ou promoção. PREÇO MÍNIMO é o preço de lucro zero: abaixo dele, prejuízo. ";
+const AVISO_CUSTOS = "EMBALAGEM sai do lucro junto com o custo. DESCONTO/CUPOM é o % do preço que você banca em cupom ou promoção naquele produto — preencha produto a produto, não segue a linha de parâmetros. PREÇO MÍNIMO é o preço de lucro zero: abaixo dele, prejuízo. ";
 const AVISO_TRAVADO = "🔒 CINZA é fórmula e está TRAVADO: o Excel não deixa digitar por cima, para ninguém apagar o cálculo sem querer. Precisa mesmo? Revisão → Desproteger Planilha, sem senha. ";
 const avisoParametros = (itens: string) =>
   `LINHA DE PARÂMETROS (logo abaixo deste aviso): ${itens} da aba inteira — troque ali e todas as linhas seguem; o que for digitado direto numa linha vale só para ela. `;
@@ -547,7 +547,7 @@ const AVISO_PRECO = "PREÇO DE VENDA acompanha a margem desejada: troque a marge
 
 const BANNER = AVISO_EDITAR
   + AVISO_PRECO
-  + avisoParametros("impostos, desconto/cupom, reserva p/ anúncios e margem desejada")
+  + avisoParametros("impostos, reserva p/ anúncios e margem desejada")
   + AVISO_CUSTOS
   + avisoTacos("meta de ROAS no Mercado Ads")
   + AVISO_TRAVADO
@@ -569,7 +569,7 @@ export const TIKTOK_HIDDEN_COLUMNS = ["adsRate", "roasMin", "adsShare", "roasGoa
 
 export const SHOPEE_BANNER = AVISO_EDITAR
   + AVISO_PRECO
-  + avisoParametros("impostos, desconto/cupom, reserva p/ anúncios, margem desejada, comissão de afiliado e % via afiliado")
+  + avisoParametros("impostos, reserva p/ anúncios, margem desejada, comissão de afiliado e % via afiliado")
   + AVISO_CUSTOS
   + avisoTacos("meta de ROAS no Shopee Ads")
   + "COMISSÃO AFILIADO % é a comissão extra que você oferece ao afiliado e % FATURAMENTO VIA AFILIADO é quanto do faturamento vem dos links de afiliado, de um mês fechado. A Shopee só cobra a comissão nesses pedidos, sobre o valor sem cupom e sem frete, então o preço reserva a média (comissão × % via afiliado), não a comissão cheia. MARGEM VIA AFILIADO é quanto sobra numa venda que veio do afiliado. "
@@ -587,7 +587,8 @@ const FIRST_DATA_ROW = HEADER_ROW + 1;
 // produto com o mesmo valor aponta pra ele ($T$2); a que difere (produto de uma
 // rodada com outra margem, por exemplo) sai com o numero proprio e nao segue -
 // trocar o parametro nao pode apagar uma escolha feita produto a produto.
-const PARAM_KEYS = ["taxRate", "discountRate", "adsRate", "adsShare", "desiredMarginRate", "affiliateRate", "affiliateShare"] as const;
+// Desconto/cupom fica de fora: e decisao de cada produto, nao da aba.
+const PARAM_KEYS = ["taxRate", "adsRate", "adsShare", "desiredMarginRate", "affiliateRate", "affiliateShare"] as const;
 type ParamKey = (typeof PARAM_KEYS)[number];
 
 function paramValues(rows: PricingSheetRow[]) {

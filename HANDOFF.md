@@ -9,6 +9,9 @@ anuncio" e "ROAS objetivo" escondidas no ML e na Shopee (formulas continuam, so
 reexibir quando houver historico), aviso passa a indicar o ROAS minimo como meta da
 campanha. Afiliado na Shopee sem mudanca. Patch note novo.
 
+Depois (mesmo dia): Desconto/cupom saiu da linha de parametros (`PARAM_KEYS`) - e
+decisao por produto; cada linha fica com o proprio numero (0 por padrao).
+
 ## Sessao 2026-09-16 (gpt-image-2.5: tarifas + A/B contra producao)
 
 Pedido: avaliar os modelos novos da OpenAI (`gpt-image-2.5-sunburst`/`-flare`) pra trocar o
