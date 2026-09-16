@@ -1,5 +1,16 @@
 # Handoff - Central de Curadoria e Precificacao Mercado Livre (AutomaTruth)
 
+## Sessao 2026-09-16 (exportacao: foto propria tapa slot da IA)
+
+Pedido: Vet Max Comprimido (Nova Nutre) nao exportava - "Faltam fotos aprovadas:
+2-especificacoes, 3-avaliacoes". A geracao dos cards 2/3 bugou sem criar `ProductImage`
+(sem linha, o botao Descartar nem aparece); operador descartou 1/4 e subiu 6 fotos
+proprias (`extra-N`) aprovadas. `missingRequiredImages` (`lib/erp-export-shared.ts`)
+agora libera quando as aprovadas que `countsAsRequiredPhoto` (4 da IA + extras
+proprias, nunca referencia 5/6 nem tabela de medidas) cobrem o total exigido
+(4 - descartadas, minimo 1) - mesma conta de `finalizeProduct`. Vale pra Bling e Olist.
+Teste novo em `tests/foto-descartada.test.ts`.
+
 ## Sessao 2026-09-16 (planilha: TACOS vira reserva p/ anuncios)
 
 Pedido: a Kosmetique ainda nao vende, entao nao tem TACOS nem % via anuncio pra medir,
