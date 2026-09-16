@@ -3,6 +3,10 @@ export const IMAGE_OUTPUT_USD: Record<string, Record<string, number>> = {
   "gpt-image-1-mini": { low: 0.005, medium: 0.011, high: 0.036 },
   "gpt-image-1.5": { low: 0.009, medium: 0.034, high: 0.133 },
   "gpt-image-2": { low: 0.006, medium: 0.053, high: 0.211 },
+  // GPT Image 2.5: mesmo preco por token do gpt-image-2, mas gasta MENOS tokens por
+  // nivel (medium = 439 tok x 1.756). Fonte: calculadora do guia image-generation (set/2026).
+  "gpt-image-2.5-flare": { low: 0.006, medium: 0.013, high: 0.053, xhigh: 0.094, max: 0.211 },
+  "gpt-image-2.5-sunburst": { low: 0.006, medium: 0.013, high: 0.053, xhigh: 0.094, max: 0.211 },
 };
 
 // Custo de input de UMA imagem de referencia (~$8/M tokens => ~$0.012/img 1024).
@@ -34,6 +38,10 @@ export function usdToBrl(usd: number, rate = 5.5): number {
 // PaidImageLog guarda so o total de input; separar exigiria gravar input_tokens_details.
 export const IMAGE_TOKEN_USD_PER_M: Record<string, { input: number; output: number }> = {
   "gpt-image-2": { input: 5.16, output: 26.66 },
+  // ponytail: 2.5 herda a tarifa medida do gpt-image-2 (tabela publica identica: $5/$8/$30).
+  // Recalibrar com dia FECHADO do painel depois que rodar em producao.
+  "gpt-image-2.5-flare": { input: 5.16, output: 26.66 },
+  "gpt-image-2.5-sunburst": { input: 5.16, output: 26.66 },
 };
 
 // Custo REAL de uma chamada a partir dos tokens devolvidos pela API.
