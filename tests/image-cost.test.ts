@@ -48,6 +48,13 @@ describe("image-cost", () => {
     expect(imageUsdFromTokens("gpt-image-1.5", { input: 1000, output: 1000 })).toBeNull();
   });
 
+  it("gpt-image-2.5 tem tarifa (sem isso o PaidImageLog grava so a referencia)", () => {
+    for (const m of ["gpt-image-2.5-flare", "gpt-image-2.5-sunburst"]) {
+      expect(imageUsdFromTokens(m, { input: 1000, output: 1000 })).not.toBeNull();
+      expect(estimateImageUsd(m, "medium", false)).toBeGreaterThan(0);
+    }
+  });
+
   it("resposta sem tokens devolve null", () => {
     expect(imageUsdFromTokens("gpt-image-2", { input: null, output: 1000 })).toBeNull();
     expect(imageUsdFromTokens("gpt-image-2", null)).toBeNull();

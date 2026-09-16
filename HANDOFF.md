@@ -1,5 +1,27 @@
 # Handoff - Central de Curadoria e Precificacao Mercado Livre (AutomaTruth)
 
+## Sessao 2026-09-16 (gpt-image-2.5: tarifas + A/B contra producao)
+
+Pedido: avaliar os modelos novos da OpenAI (`gpt-image-2.5-sunburst`/`-flare`) pra trocar o
+`gpt-image-2` dos cards 2/3.
+
+**Mudancas**: `lib/image-cost.ts` cadastra os dois modelos 2.5 nas duas tabelas. Estimativa por
+imagem vem da calculadora do guia `image-generation` (medium = 439 tokens de output x 1.756 do
+gpt-image-2, mesmo preco por token); tarifa por token herdada da medida do gpt-image-2 (tabela
+publica identica, recalibrar com dia fechado). Sem isso o worker gravaria so US$ 0,012
+(referencia) no `PaidImageLog` por card. Teste novo em `tests/image-cost.test.ts`.
+
+**A/B** (prompt real de producao, brief em cache, mesma referencia; script temporario
+`scripts/diag-ab-modelo-imagem.ts`, read-only no banco): ducha Lorenzetti, lavagem a seco e
+NexGard - sunburst/medium empatou ou ganhou nos 3, ~US$ 0,036 contra ~US$ 0,070 do card de
+producao (input igual, ~4-5k tokens, domina o custo). Baby doll (moda intima) barrado `sexual` no
+sunburst, no flare e TAMBEM no gpt-image-2 - nao e regressao do modelo novo.
+
+**Nao feito**: troca da env em producao (`OPENAI_IMAGE_MODEL_TEXT=gpt-image-2.5-sunburst` no
+worker, manual no EasyPanel); fotos 1/4 de cliente (`OPENAI_IMAGE_MODEL_PHOTO`) nao testadas.
+Prazos: gpt-image-1 sai do ar 2026-10-23, gpt-image-1.5 (default do codigo em
+`lib/image-roles.ts`) em 2026-12-01.
+
 ## Sessao 2026-09-14 (planilha de precificacao: TACOS/ROAS, afiliado, parametros por aba)
 
 Pedido: conferir a planilha baixada (KOSMETIQUE, 150 produtos) e reservar ADS e
