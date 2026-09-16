@@ -28,6 +28,20 @@ describe("foto descartada", () => {
     )).toBeNull();
   });
 
+  it("fotos proprias extra-N tapam slot da IA que nunca foi gerado", () => {
+    const images = [
+      { slot: "1-fundo-branco", status: "discarded", publicUrl: "https://x/1" },
+      { slot: "4-ambientada", status: "discarded", publicUrl: "https://x/4" },
+      { slot: "extra-1", status: "approved", publicUrl: "https://x/e1" },
+      { slot: "extra-2", status: "approved", publicUrl: "https://x/e2" },
+    ];
+    const project = { baseOnly: false, requiresFullImageSet: true };
+    expect(missingRequiredImages({ images: images as never, ownImages: null }, project)).toBeNull();
+    // Referencia 5/6 nao e foto propria: continua sem tapar buraco.
+    const soReferencia = [...images.slice(0, 2), { slot: "5-referencia-1", status: "approved", publicUrl: "https://x/5" }];
+    expect(missingRequiredImages({ images: soReferencia as never, ownImages: null }, project)).toEqual(["2-especificacoes", "3-avaliacoes"]);
+  });
+
   it("produto com 3 aprovadas + 1 descartada fica Pronto para exportar", () => {
     const p = { status: "ai_approved", images: tresAprovadasUmaDescartada };
     expect(statusHumano(p).group).toBe("pronto");

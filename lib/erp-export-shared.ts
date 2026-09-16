@@ -1,6 +1,6 @@
 import { AiGeneration, MercadoLivreCandidate, ProductImage, ProductReview, ReviewDecision, Project } from "@prisma/client";
 import { fromJsonString } from "@/lib/json";
-import { ALL_SLOTS } from "@/lib/image-roles";
+import { ALL_SLOTS, countsAsRequiredPhoto } from "@/lib/image-roles";
 
 // Produto a exportar (review + relacoes). NEUTRO: independe do ERP de destino.
 export type ExportProduct = ProductReview & {
@@ -70,7 +70,16 @@ export function missingRequiredImages(
     product.images.filter((img) => img.status === "approved" && img.publicUrl).map((img) => img.slot)
   );
   const missing = requiredSlots.filter((slot) => !approvedSlots.has(slot));
-  return missing.length ? missing : null;
+  if (!missing.length) return null;
+  // Foto PROPRIA extra ("extra-N") aprovada tapa o buraco de um slot da IA - mesma
+  // conta de finalizeProduct (lib/product-report.ts). Sem isto, slot cuja geracao
+  // bugou (nenhuma ProductImage, entao nem da pra descartar) travava a exportacao
+  // mesmo com o operador tendo subido fotos proprias no lugar.
+  const aprovadas = product.images.filter(
+    (img) => img.status === "approved" && img.publicUrl && countsAsRequiredPhoto(img.slot)
+  ).length;
+  const necessarias = Math.max(1, ALL_SLOTS.length - descartados.size);
+  return aprovadas >= necessarias ? null : missing;
 }
 
 // "0,750 kg" / "1.234,56" / 12.5 -> numero. Vazio/zero -> undefined.
