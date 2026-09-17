@@ -1,5 +1,11 @@
 # Handoff - Central de Curadoria e Precificacao Mercado Livre (AutomaTruth)
 
+## Sessao 2026-09-17 (planilha: "Reserva p/ anuncios %" vira "Anuncio (% do preco)")
+
+"10% do que?" - o nome nao dizia a base. So texto em `lib/pricing-sheet.ts`: cabecalho
+da coluna N, avisos (com exemplo R$ 80 -> R$ 8 e leitura mensal = % do faturamento) e
+patch note de 2026-09-16. Conta inalterada.
+
 ## Sessao 2026-09-16 (exportacao: foto propria tapa slot da IA)
 
 Pedido: Vet Max Comprimido (Nova Nutre) nao exportava - "Faltam fotos aprovadas:
