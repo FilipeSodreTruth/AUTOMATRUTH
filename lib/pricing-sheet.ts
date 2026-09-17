@@ -441,7 +441,7 @@ const COLUMNS: { header: string; key: string; width: number; numFmt?: string; ro
   { header: "Extras %", key: "extraRate", width: 11, numFmt: PERCENT, role: "premissa" },
   { header: "Extra fixo", key: "extraFixedFee", width: 11, numFmt: MONEY, role: "premissa" },
   { header: "Desconto/cupom %", key: "discountRate", width: 13, numFmt: PERCENT, role: "premissa" },
-  { header: "Reserva p/ anúncios %", key: "adsRate", width: 10, numFmt: PERCENT, role: "premissa" },
+  { header: "Anúncio (% do preço)", key: "adsRate", width: 13, numFmt: PERCENT, role: "premissa" },
   { header: "Preço de venda", key: "price", width: 16, numFmt: MONEY, role: "edit" },
   { header: "Total de taxas", key: "fees", width: 14, numFmt: MONEY, role: "calc" },
   { header: "Recebe", key: "receives", width: 13, numFmt: MONEY, role: "calc" },
@@ -541,13 +541,13 @@ const avisoParametros = (itens: string) =>
 // reserva escolhida pelo cliente e a meta da campanha e o ROAS minimo. "% via anuncio"
 // e "ROAS objetivo" seguem na planilha, escondidas, pra quando houver historico.
 const avisoTacos = (painel: string) =>
-  "RESERVA P/ ANÚNCIOS % é quanto do preço você separa para gastar com anúncio: sai do lucro e o preço sobe para cobri-la. Loja sem vendas ainda? É uma decisão sua. Já vende? Use o gasto com anúncios ÷ faturamento total da loja de um mês fechado. "
+  "ANÚNCIO (% DO PREÇO) é quanto do preço de venda de cada produto você separa para gastar com anúncio (10% num produto de R$ 80 = R$ 8 por venda; somando as vendas, é 10% do faturamento do mês, o teto de gasto com anúncio): sai do lucro e o preço sobe para cobrir. Loja sem vendas ainda? É uma decisão sua. Já vende? Use o gasto com anúncios ÷ faturamento total da loja de um mês fechado. "
   + `ROAS MÍNIMO = preço ÷ lucro antes do anúncio: use como ${painel}. Abaixo dele, a venda que veio do anúncio dá prejuízo. `;
-const AVISO_PRECO = "PREÇO DE VENDA acompanha a margem desejada: troque a margem (na linha de parâmetros ou no produto), a reserva p/ anúncios ou um custo e o preço refaz sozinho. Digitou um preço à mão? Aquela linha fica com o seu preço e a margem passa a ser o resultado. ";
+const AVISO_PRECO = "PREÇO DE VENDA acompanha a margem desejada: troque a margem (na linha de parâmetros ou no produto), o anúncio (% do preço) ou um custo e o preço refaz sozinho. Digitou um preço à mão? Aquela linha fica com o seu preço e a margem passa a ser o resultado. ";
 
 const BANNER = AVISO_EDITAR
   + AVISO_PRECO
-  + avisoParametros("impostos, reserva p/ anúncios e margem desejada")
+  + avisoParametros("impostos, anúncio (% do preço) e margem desejada")
   + AVISO_CUSTOS
   + avisoTacos("meta de ROAS no Mercado Ads")
   + AVISO_TRAVADO
@@ -569,7 +569,7 @@ export const TIKTOK_HIDDEN_COLUMNS = ["adsRate", "roasMin", "adsShare", "roasGoa
 
 export const SHOPEE_BANNER = AVISO_EDITAR
   + AVISO_PRECO
-  + avisoParametros("impostos, reserva p/ anúncios, margem desejada, comissão de afiliado e % via afiliado")
+  + avisoParametros("impostos, anúncio (% do preço), margem desejada, comissão de afiliado e % via afiliado")
   + AVISO_CUSTOS
   + avisoTacos("meta de ROAS no Shopee Ads")
   + "COMISSÃO AFILIADO % é a comissão extra que você oferece ao afiliado e % FATURAMENTO VIA AFILIADO é quanto do faturamento vem dos links de afiliado, de um mês fechado. A Shopee só cobra a comissão nesses pedidos, sobre o valor sem cupom e sem frete, então o preço reserva a média (comissão × % via afiliado), não a comissão cheia. MARGEM VIA AFILIADO é quanto sobra numa venda que veio do afiliado. "
