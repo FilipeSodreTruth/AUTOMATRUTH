@@ -1138,6 +1138,7 @@ const COMO_PREENCHER: (string | [string, string])[] = [
   ["Roxo", "Preço dos concorrentes, só para comparar."],
   "Passo 1 — Linha 2 (parâmetros da aba)",
   ["Como funciona", "A linha logo abaixo do aviso tem um valor para a aba inteira. Trocou ali, todos os produtos seguem. Digitou direto na linha de um produto? Vale só para ele, e aquele produto deixa de seguir a linha 2."],
+  ["Mudar só um produto", "Nas linhas dos produtos essas células mostram =$T$2 (ou outra letra): quer dizer \"seguindo a linha 2\". Para trocar só aquele produto, clique UMA vez na célula (sem dar dois cliques) e digite o valor, ex.: 20% e Enter. Se abriu a fórmula, apague o =$T$2 inteiro e digite o número. Para voltar a seguir a linha 2, copie a célula de um produto vizinho que ainda segue."],
   ["Impostos", "Alíquota sobre a venda. Confirme com o contador a do seu regime (Simples, Presumido etc.)."],
   ["Anúncio (% do preço)", "Quanto do preço de venda de cada produto você separa para anúncio. Ex.: 10% num produto de R$ 80 = R$ 8 por venda; no mês, é o teto de gasto com anúncio (10% do faturamento). Loja sem vendas: é uma decisão sua. Já vende: gasto com anúncios ÷ faturamento total de um mês fechado."],
   ["Margem desejada", "Quanto você quer ganhar sobre o preço. O preço de venda se ajusta para bater nela. Pode ser uma para a aba toda (linha 2) e outra em produtos específicos (digite na linha do produto)."],
