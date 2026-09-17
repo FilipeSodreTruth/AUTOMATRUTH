@@ -1,6 +1,6 @@
 import ExcelJS from "exceljs";
 import {
-  addPricingSheet, buildMlSheetRow, buildShopeeSheetRow, buildTikTokSheetRow, ML_HIDDEN_COLUMNS, SHOPEE_BANNER,
+  addGuideSheet, addPricingSheet, buildMlSheetRow, buildShopeeSheetRow, buildTikTokSheetRow, ML_HIDDEN_COLUMNS, SHOPEE_BANNER,
   SHOPEE_HIDDEN_COLUMNS, TIKTOK_HIDDEN_COLUMNS
 } from "@/lib/pricing-sheet";
 import { latestResultsForMarketplace } from "@/lib/pricing-sheet-results";
@@ -37,6 +37,7 @@ export async function GET(_request: Request, context: { params: Promise<{ id: st
   addPricingSheet(workbook, "Mercado Livre", ml.map(buildMlSheetRow), undefined, ML_HIDDEN_COLUMNS);
   addPricingSheet(workbook, "Shopee", shopee.map(buildShopeeSheetRow), SHOPEE_BANNER, SHOPEE_HIDDEN_COLUMNS);
   addPricingSheet(workbook, "TikTok Shop", tiktok.map(buildTikTokSheetRow), undefined, TIKTOK_HIDDEN_COLUMNS);
+  addGuideSheet(workbook);
 
   const buffer = await workbook.xlsx.writeBuffer();
   const stamp = new Date().toISOString().slice(0, 10);

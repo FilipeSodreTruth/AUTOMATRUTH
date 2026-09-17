@@ -1,5 +1,11 @@
 # Handoff - Central de Curadoria e Precificacao Mercado Livre (AutomaTruth)
 
+## Sessao 2026-09-17 (planilha: aba "Como preencher")
+
+`addGuideSheet` em `lib/pricing-sheet.ts` (conteudo em `COMO_PREENCHER`, em ordem de
+preenchimento) chamada pela rota da planilha como 4a aba. Margem desejada por produto
+ja existia (linha 2 + valor digitado na linha); so ficou explicado na aba.
+
 ## Sessao 2026-09-17 (planilha: "Reserva p/ anuncios %" vira "Anuncio (% do preco)")
 
 "10% do que?" - o nome nao dizia a base. So texto em `lib/pricing-sheet.ts`: cabecalho

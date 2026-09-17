@@ -1125,3 +1125,74 @@ function addHighlights(sheet: ExcelJS.Worksheet, lastRow: number) {
     ]
   });
 }
+
+// Aba de instrucoes: o aviso do topo de cada aba ficou longo demais pra ler de
+// uma vez. Aqui vai o mesmo conteudo em ordem de preenchimento, um item por linha.
+const COMO_PREENCHER: (string | [string, string])[] = [
+  "Como preencher a planilha de precificação",
+  ["", "Cada aba (Mercado Livre, Shopee, TikTok Shop) funciona do mesmo jeito: mudou uma célula, a conta refaz sozinha."],
+  "Cores",
+  ["✏ Amarelo", "Preço de venda e Cenário — as decisões principais."],
+  ["✏ Azul", "Premissas: custos e percentuais que entram na conta. Pode editar."],
+  ["🔒 Cinza", "Resultado calculado. Fica travado para ninguém apagar a fórmula sem querer (Revisão → Desproteger Planilha, sem senha, se precisar mesmo)."],
+  ["Roxo", "Preço dos concorrentes, só para comparar."],
+  "Passo 1 — Linha 2 (parâmetros da aba)",
+  ["Como funciona", "A linha logo abaixo do aviso tem um valor para a aba inteira. Trocou ali, todos os produtos seguem. Digitou direto na linha de um produto? Vale só para ele, e aquele produto deixa de seguir a linha 2."],
+  ["Impostos", "Alíquota sobre a venda. Confirme com o contador a do seu regime (Simples, Presumido etc.)."],
+  ["Anúncio (% do preço)", "Quanto do preço de venda de cada produto você separa para anúncio. Ex.: 10% num produto de R$ 80 = R$ 8 por venda; no mês, é o teto de gasto com anúncio (10% do faturamento). Loja sem vendas: é uma decisão sua. Já vende: gasto com anúncios ÷ faturamento total de um mês fechado."],
+  ["Margem desejada", "Quanto você quer ganhar sobre o preço. O preço de venda se ajusta para bater nela. Pode ser uma para a aba toda (linha 2) e outra em produtos específicos (digite na linha do produto)."],
+  ["Comissão afiliado % (Shopee)", "Comissão extra que você oferece ao afiliado. Sem afiliado, deixe 0."],
+  ["% faturamento via afiliado (Shopee)", "Quanto do faturamento vem dos links de afiliado, de um mês fechado. Sem histórico, deixe 0 ou um chute baixo (ex.: 10%)."],
+  "Passo 2 — Conferir o que já vem preenchido",
+  ["Categoria (ML)", "Define a comissão. EM VERMELHO = ninguém confirmou a categoria; confira na tela do produto antes de decidir o preço."],
+  ["Custo", "Vem do cadastro. Confira se é o custo real de compra do produto."],
+  ["Comissão, Taxa fixa, Frete", "Cotados no marketplace e mudam sozinhos com a faixa de preço. Evite digitar por cima: a célula perde a fórmula e deixa de acompanhar o preço."],
+  "Passo 3 — Ajustar produto a produto",
+  ["Cenário (ML)", "Lista suspensa: Clássico ou Premium, frete grátis ou pago pelo comprador. Clássico = comissão menor, sem parcelamento sem juros. Premium = comissão maior, com parcelamento sem juros e mais exposição. Trocou, comissão, frete, preço e margem passam a ser os daquele tipo."],
+  ["Embalagem (R$)", "Caixa, fita, etiqueta, plástico por unidade. Sai direto do lucro — vale preencher."],
+  ["Desconto/cupom %", "Só nos produtos em que você dá cupom ou promoção. É por produto, não tem na linha 2."],
+  ["Extras % / Extra fixo (R$)", "Qualquer outro custo que não tem coluna própria: em % do preço (ex.: taxa de antecipação) ou em R$ por venda (ex.: brinde)."],
+  ["Preço de venda", "Já vem no preço que bate a margem desejada. Digitou outro preço? A linha fica com o seu preço e a margem vira o resultado."],
+  ["Concorrente mín./médio/máx.", "Opcional. Preencha se souber os preços do mercado, para comparar."],
+  "Passo 4 — Ler o resultado",
+  ["Total de taxas / Recebe / Lucro", "A conta da venda: preço − taxas − frete = recebe; recebe − custo − embalagem = lucro."],
+  ["Margem", "Verde: igual ou acima da desejada. Amarelo: abaixo da desejada. Vermelho: prejuízo."],
+  ["Preço mínimo (lucro zero)", "Abaixo dele, prejuízo."],
+  ["Preço p/ margem desejada", "Por quanto vender para bater a margem. Fica vermelho quando passa do maior concorrente."],
+  ["ROAS mínimo", "Meta de ROAS para pôr na campanha (Mercado Ads / Shopee Ads). Abaixo dele, a venda que veio do anúncio dá prejuízo."],
+  ["Margem via afiliado (Shopee)", "Quanto sobra numa venda que veio de afiliado, pagando a comissão cheia."],
+  "Diferenças entre as abas",
+  ["Shopee", "Sem Categoria, Cenário e Frete: o frete grátis já sai da comissão, e comissão e taxa fixa seguem a tabela da Shopee por faixa de preço, sozinhas."],
+  ["TikTok Shop", "Sem colunas de anúncio e afiliado."],
+  "Roteiro rápido",
+  ["1", "Linha 2: impostos, margem desejada e anúncio (% do preço)."],
+  ["2", "Embalagem de cada produto."],
+  ["3", "Cenário (ML): Clássico ou Premium."],
+  ["4", "Desconto só onde tiver cupom/promoção; margem diferente só nos produtos que precisarem."],
+  ["5", "Conferir o preço de venda e ajustar à mão onde quiser."],
+  ["6", "Na campanha de anúncio, usar o ROAS mínimo como meta."]
+];
+
+export function addGuideSheet(workbook: ExcelJS.Workbook, name = "Como preencher") {
+  const sheet = workbook.addWorksheet(name);
+  sheet.columns = [{ width: 34 }, { width: 110 }];
+  for (const item of COMO_PREENCHER) {
+    if (typeof item === "string") {
+      const titulo = sheet.rowCount === 0;
+      const row = sheet.addRow([item]);
+      sheet.mergeCells(row.number, 1, row.number, 2);
+      row.height = titulo ? 30 : 22;
+      row.getCell(1).font = { bold: true, size: titulo ? 16 : 12, color: { argb: titulo ? "FF1F3A5F" : "FFFFFFFF" } };
+      row.getCell(1).alignment = { vertical: "middle" };
+      if (!titulo) row.getCell(1).fill = solid(HEADER_FILL.premissa);
+      continue;
+    }
+    const row = sheet.addRow(item);
+    row.getCell(1).font = { bold: true };
+    row.getCell(1).alignment = { vertical: "top", wrapText: true };
+    row.getCell(2).alignment = { vertical: "top", wrapText: true };
+    // Excel nao ajusta altura de celula com quebra de linha sozinho ao gerar o arquivo.
+    row.height = 15 * Math.max(1, Math.ceil(item[1].length / 100));
+  }
+  return sheet;
+}

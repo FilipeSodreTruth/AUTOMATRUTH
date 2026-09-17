@@ -8,6 +8,12 @@ export type PatchNote = {
 // CLAUDE.md na raiz do repo pra convencao de quando adicionar uma entrada).
 export const PATCH_NOTES: PatchNote[] = [
   {
+    date: "2026-09-17",
+    title: "Planilha de precificação com aba \"Como preencher\"",
+    description:
+      "A planilha baixada ganhou uma quarta aba com o passo a passo: o que é cada cor, o que ajustar na linha de parâmetros, o que conferir e o que mudar produto a produto, e como ler margem e ROAS mínimo."
+  },
+  {
     date: "2026-09-16",
     title: "Planilha de precificação mais simples para anúncios",
     description:
