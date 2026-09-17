@@ -149,7 +149,7 @@ describe("Shopee: comissao e taxa fixa pela tabela de faixas", () => {
     expect(Math.abs(Math.round(alvo.result * 100) - motor.priceCents)).toBeLessThanOrEqual(1);
     const bruto = addPricingSheet(new ExcelJS.Workbook(), "Shopee", [buildShopeeSheetRow(SHOPEE)])
       .getRow(4).getCell(COL.alvoBruto).value as { formula: string };
-    expect(bruto.formula).toContain("+$I4)/(1-0.140000-$AH4-$T4)");
+    expect(bruto.formula).toContain("+$I4)/(1-0.140000-$AH4-$AM4)");
   });
 
   it("aba Shopee esconde cenario, categoria e frete sem mudar a letra das formulas", () => {
@@ -298,7 +298,7 @@ describe("degrau de COMISSAO (regressao HATBRAND Premium)", () => {
     // Na faixa inferior: 1 - 16,5% - 6% - 78% < 0. A faixa superior ainda
     // possui denominador positivo e precisa ser considerada em vez de MIN(0,...).
     expect(alvo.result).toBeGreaterThan(0);
-    expect((sheet.getRow(4).getCell(COL.alvoBruto).value as { formula: string }).formula).toMatch(/IF\(1-0\.165\d+-\$AH4-\$T4>0,/);
+    expect((sheet.getRow(4).getCell(COL.alvoBruto).value as { formula: string }).formula).toMatch(/IF\(1-0\.165\d+-\$AH4-\$AM4>0,/);
   });
 });
 
@@ -513,7 +513,7 @@ describe("addPricingSheet", () => {
     const sheet = addPricingSheet(new ExcelJS.Workbook(), "Mercado Livre", [buildMlSheetRow(ML)]);
     const line = sheet.getRow(4);
     expect(line.getCell(COL.taxas).value).toEqual({
-      formula: "ROUND($O4*$G4,2)+$H4+ROUND($O4*$J4,2)+ROUND($O4*$K4,2)+$L4+ROUND($O4*$M4,2)+ROUND($O4*$N4,2)+ROUND($O4*(1-$M4)*$Z4*$AA4,2)",
+      formula: "ROUND($O4*$G4,2)+$H4+ROUND($O4*$AJ4,2)+ROUND($O4*$K4,2)+$L4+ROUND($O4*$M4,2)+ROUND($O4*$AK4,2)+ROUND($O4*(1-$M4)*$AN4*$AO4,2)",
       result: 12 // no preco cotado, reproduz exatamente a taxa que a tela mostra
     });
     expect(line.getCell(COL.recebe).value).toEqual({ formula: "$O4-$P4-$I4", result: 80 });
@@ -563,12 +563,13 @@ describe("addPricingSheet", () => {
     expect(visiveis(TIKTOK_HIDDEN_COLUMNS)).toEqual([false, false, false, false]);
   });
 
-  it("linha de parametros: o valor mais comum vira parametro e as linhas iguais apontam pra ele", () => {
+  it("linha de parametros: o valor mais comum vira parametro e as linhas iguais ficam vazias seguindo ele", () => {
     const sheet = addPricingSheet(new ExcelJS.Workbook(), "Mercado Livre", [
       buildMlSheetRow(ML), buildMlSheetRow(ML), buildMlSheetRow({ ...ML, desiredMarginPercent: 15 })
     ]);
     expect(sheet.getRow(2).getCell(COL.margemDesejada).value).toBe(0.3);
-    expect(sheet.getRow(4).getCell(COL.margemDesejada).value).toEqual({ formula: "$T$2", result: 0.3 });
+    expect(sheet.getRow(4).getCell(COL.margemDesejada).value).toBeNull();
+    expect(sheet.getRow(4).getCell("efDesiredMarginRate").value).toEqual({ formula: 'IF($T4="",IF(ISNUMBER($T$2),$T$2,""),$T4)', result: 0.3 });
     // Produto de uma rodada de 15% nao segue: trocar a margem da aba nao apaga essa escolha.
     expect(sheet.getRow(6).getCell(COL.margemDesejada).value).toBe(0.15);
   });

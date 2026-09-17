@@ -11,7 +11,7 @@ export const PATCH_NOTES: PatchNote[] = [
     date: "2026-09-17",
     title: "Planilha de precificação com aba \"Como preencher\"",
     description:
-      "A planilha baixada ganhou uma quarta aba com o passo a passo: o que é cada cor, o que ajustar na linha de parâmetros, o que conferir e o que mudar produto a produto, e como ler margem e ROAS mínimo."
+      "A planilha baixada ganhou uma quarta aba com o passo a passo: o que é cada cor, o que ajustar na linha de parâmetros, o que conferir e o que mudar produto a produto, e como ler margem e ROAS mínimo. E impostos, anúncio e margem desejada vêm vazios nos produtos: vazio segue a linha de parâmetros, e digitar um valor muda só aquele produto."
   },
   {
     date: "2026-09-16",

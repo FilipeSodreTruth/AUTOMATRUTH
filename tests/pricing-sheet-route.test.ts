@@ -41,7 +41,7 @@ describe("GET /api/projects/[id]/pricing-sheet", () => {
     await workbook.xlsx.load(await response.arrayBuffer());
 
     expect(workbook.worksheets.map((sheet) => sheet.name)).toEqual(["Mercado Livre", "Shopee", "TikTok Shop", "Como preencher"]);
-    expect(workbook.getWorksheet("Mercado Livre")?.columnCount).toBe(35);
+    expect(workbook.getWorksheet("Mercado Livre")?.columnCount).toBe(41);
   });
 
   it("pagina o historico leve antes de carregar os cenarios dos escolhidos", async () => {

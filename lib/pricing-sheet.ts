@@ -465,10 +465,17 @@ const COLUMNS: { header: string; key: string; width: number; numFmt?: string; ro
   { header: "aux: alvo bruto", key: "targetRaw", width: 12, numFmt: MONEY, role: "calc" },
   { header: "aux: mínimo bruto", key: "minimumRaw", width: 12, numFmt: MONEY, role: "calc" },
   { header: "aux: % sobre o preço", key: "rateSum", width: 12, numFmt: PERCENT, role: "calc" },
-  { header: "aux: custos em R$", key: "fixedSum", width: 12, numFmt: MONEY, role: "calc" }
+  { header: "aux: custos em R$", key: "fixedSum", width: 12, numFmt: MONEY, role: "calc" },
+  // Valor que vale na linha: a celula do produto vazia segue a linha 2 (ver PARAM_KEYS).
+  { header: "aux: impostos", key: "efTaxRate", width: 12, numFmt: PERCENT, role: "calc" },
+  { header: "aux: anúncio", key: "efAdsRate", width: 12, numFmt: PERCENT, role: "calc" },
+  { header: "aux: % via anúncio", key: "efAdsShare", width: 12, numFmt: PERCENT, role: "calc" },
+  { header: "aux: margem desejada", key: "efDesiredMarginRate", width: 12, numFmt: PERCENT, role: "calc" },
+  { header: "aux: comissão afiliado", key: "efAffiliateRate", width: 12, numFmt: PERCENT, role: "calc" },
+  { header: "aux: % via afiliado", key: "efAffiliateShare", width: 12, numFmt: PERCENT, role: "calc" }
 ];
 
-const COLUNAS_AUXILIARES = ["targetRaw", "minimumRaw", "rateSum", "fixedSum"];
+const COLUNAS_AUXILIARES = ["targetRaw", "minimumRaw", "rateSum", "fixedSum", "efTaxRate", "efAdsRate", "efAdsShare", "efDesiredMarginRate", "efAffiliateRate", "efAffiliateShare"];
 
 // Cabecalho com cor cheia e texto branco, corpo com tom nitido: o cliente tem que
 // bater o olho e saber onde pode mexer, sem precisar ler o aviso. O prefixo no
@@ -584,12 +591,18 @@ const HEADER_ROW = 3;
 const FIRST_DATA_ROW = HEADER_ROW + 1;
 
 // Linha de parametros: um valor por aba, logo acima da propria coluna. A linha de
-// produto com o mesmo valor aponta pra ele ($T$2); a que difere (produto de uma
-// rodada com outra margem, por exemplo) sai com o numero proprio e nao segue -
-// trocar o parametro nao pode apagar uma escolha feita produto a produto.
+// produto com o mesmo valor sai VAZIA e segue a linha 2 (ate 2026-09-17 era =$T$2, e
+// o cliente abria a formula achando que a celula nao dava pra mudar); a que difere
+// (produto de uma rodada com outra margem, por exemplo) sai com o numero proprio e
+// nao segue - trocar o parametro nao pode apagar uma escolha feita produto a produto.
+// As contas leem o valor que vale na linha pelas auxiliares ef* (EFETIVO).
 // Desconto/cupom fica de fora: e decisao de cada produto, nao da aba.
 const PARAM_KEYS = ["taxRate", "adsRate", "adsShare", "desiredMarginRate", "affiliateRate", "affiliateShare"] as const;
 type ParamKey = (typeof PARAM_KEYS)[number];
+const EFETIVO: Record<ParamKey, string> = {
+  taxRate: "efTaxRate", adsRate: "efAdsRate", adsShare: "efAdsShare",
+  desiredMarginRate: "efDesiredMarginRate", affiliateRate: "efAffiliateRate", affiliateShare: "efAffiliateShare"
+};
 
 function paramValues(rows: PricingSheetRow[]) {
   return Object.fromEntries(PARAM_KEYS.map((key) => {
@@ -598,15 +611,23 @@ function paramValues(rows: PricingSheetRow[]) {
       const value = row[key];
       if (value != null) contagem.set(value, (contagem.get(value) ?? 0) + 1);
     }
-    const maisComum = [...contagem.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] ?? 0;
+    // Margem sem nenhum valor fica vazia (sem preco-alvo); o resto vale 0.
+    const maisComum = [...contagem.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] ?? (key === "desiredMarginRate" ? null : 0);
     return [key, maisComum];
-  })) as Record<ParamKey, number>;
+  })) as Record<ParamKey, number | null>;
 }
 
-function paramRefs(row: PricingSheetRow, params: Record<ParamKey, number>) {
-  return Object.fromEntries(PARAM_KEYS
-    .filter((key) => row[key] === params[key])
-    .map((key) => [key, { formula: `$${COL[key]}$${PARAM_ROW}`, result: params[key] }]));
+function paramRefs(row: PricingSheetRow, params: Record<ParamKey, number | null>) {
+  return Object.fromEntries(PARAM_KEYS.filter((key) => row[key] === params[key]).map((key) => [key, null]));
+}
+
+function efetivos(row: PricingSheetRow, line: number) {
+  return Object.fromEntries(PARAM_KEYS.map((key) => {
+    const celula = `$${COL[key]}${line}`;
+    const parametro = `$${COL[key]}$${PARAM_ROW}`;
+    const segue = key === "desiredMarginRate" ? `IF(ISNUMBER(${parametro}),${parametro},"")` : parametro;
+    return [EFETIVO[key], { formula: `IF(${celula}="",${segue},${celula})`, result: row[key] ?? "" }];
+  }));
 }
 
 function solid(argb: string) {
@@ -677,9 +698,12 @@ export function addPricingSheet(
     const line = FIRST_DATA_ROW + sheet.rowCount - HEADER_ROW;
     // Todas as contas em cache usam o preco da planilha (ver precoDaPlanilha), pra o
     // arquivo abrir com os mesmos numeros que o Excel recalcula.
-    const linha = linhaNoPrecoDaPlanilha(row);
+    // Produto sem margem numa aba que tem margem segue a da aba (celula vazia).
+    const comParametros = { ...row, desiredMarginRate: row.desiredMarginRate ?? params.desiredMarginRate };
+    const linha = linhaNoPrecoDaPlanilha(comParametros);
     const added = sheet.addRow({
-      ...linha, ...paramRefs(row, params), ...stepColumns(linha, line), ...formulas(linha, line, row.price)
+      ...linha, ...paramRefs(comParametros, params), ...efetivos(comParametros, line), ...stepColumns(linha, line),
+      ...formulas(linha, line, comParametros.price)
     });
     COLUMNS.forEach((column, index) => {
       const cell = added.getCell(index + 1);
@@ -817,13 +841,14 @@ function segmentAt(segments: PriceSegment[], price: number, row: PricingSheetRow
 function formulas(row: PricingSheetRow, line: number, precoCotado: number | null) {
   if (row.price == null || row.commissionRate == null) return {};
   const c = (key: string) => `$${COL[key]}${line}`;
+  const e = (key: ParamKey) => c(EFETIVO[key]);
   const price = row.price;
   const ads = round2(price * row.adsRate);
   // Afiliado so cobra nos pedidos que vieram dele, sobre o valor sem cupom: o preco
   // reserva a media (comissao x % do faturamento via afiliado), como o TACOS faz com ads.
   const baseAfiliado = price * (1 - row.discountRate);
   const reservaAfiliado = round2(baseAfiliado * row.affiliateRate * row.affiliateShare);
-  const reservaAfiliadoFormula = `ROUND(${c("price")}*(1-${c("discountRate")})*${c("affiliateRate")}*${c("affiliateShare")},2)`;
+  const reservaAfiliadoFormula = `ROUND(${c("price")}*(1-${c("discountRate")})*${e("affiliateRate")}*${e("affiliateShare")},2)`;
   const fees = round2(
     round2(price * row.commissionRate) + row.fixedFee
       + round2(price * row.taxRate) + round2(price * row.extraRate) + row.extraFixedFee
@@ -835,7 +860,7 @@ function formulas(row: PricingSheetRow, line: number, precoCotado: number | null
   // Lucro de uma venda que NAO pagou o TACOS: e dele que sai o anuncio quando a
   // venda veio da campanha (ACOS = 1/ROAS).
   const semAds = profit + ads;
-  const antesDoAds = `(${c("profit")}+ROUND(${c("price")}*${c("adsRate")},2))`;
+  const antesDoAds = `(${c("profit")}+ROUND(${c("price")}*${e("adsRate")},2))`;
   const cotado = precoCotado ?? price;
   const alvo = c("targetPrice");
   return {
@@ -847,7 +872,7 @@ function formulas(row: PricingSheetRow, line: number, precoCotado: number | null
       result: price
     },
     fees: {
-      formula: `ROUND(${c("price")}*${c("commissionRate")},2)+${c("fixedFee")}+ROUND(${c("price")}*${c("taxRate")},2)+ROUND(${c("price")}*${c("extraRate")},2)+${c("extraFixedFee")}+ROUND(${c("price")}*${c("discountRate")},2)+ROUND(${c("price")}*${c("adsRate")},2)+${reservaAfiliadoFormula}`,
+      formula: `ROUND(${c("price")}*${c("commissionRate")},2)+${c("fixedFee")}+ROUND(${c("price")}*${e("taxRate")},2)+ROUND(${c("price")}*${c("extraRate")},2)+${c("extraFixedFee")}+ROUND(${c("price")}*${c("discountRate")},2)+ROUND(${c("price")}*${e("adsRate")},2)+${reservaAfiliadoFormula}`,
       result: fees
     },
     receives: { formula: `${c("price")}-${c("fees")}-${c("shipping")}`, result: receives },
@@ -868,16 +893,16 @@ function formulas(row: PricingSheetRow, line: number, precoCotado: number | null
       result: arredondado(targetPrice(row, 0))
     },
     targetPrice: {
-      formula: `IF(AND(ISNUMBER(${c("desiredMarginRate")}),${c("targetRaw")}<${NO_SOLUTION}),${c("targetRaw")},"")`,
+      formula: `IF(AND(ISNUMBER(${e("desiredMarginRate")}),${c("targetRaw")}<${NO_SOLUTION}),${c("targetRaw")},"")`,
       result: arredondado(row.desiredMarginRate != null ? targetPrice(row, row.desiredMarginRate) : null)
     },
     targetRaw: {
-      formula: targetPriceFormula(row, line, c("desiredMarginRate")),
+      formula: targetPriceFormula(row, line, e("desiredMarginRate")),
       result: targetPrice(row, desejada) ?? Number(NO_SOLUTION)
     },
     minimumRaw: { formula: targetPriceFormula(row, line, null), result: targetPrice(row, 0) ?? Number(NO_SOLUTION) },
     rateSum: {
-      formula: `${c("taxRate")}+${c("extraRate")}+${c("discountRate")}+${c("adsRate")}+(1-${c("discountRate")})*${c("affiliateRate")}*${c("affiliateShare")}`,
+      formula: `${e("taxRate")}+${c("extraRate")}+${c("discountRate")}+${e("adsRate")}+(1-${c("discountRate")})*${e("affiliateRate")}*${e("affiliateShare")}`,
       result: row.taxRate + row.extraRate + row.discountRate + row.adsRate + taxaReservaAfiliado(row)
     },
     fixedSum: {
@@ -894,12 +919,12 @@ function formulas(row: PricingSheetRow, line: number, precoCotado: number | null
     // (TACOS x total). Pedir 1/TACOS (a coluna antiga) exigia 100% das vendas via
     // anuncio - ACOS nunca fica abaixo do TACOS - e travava a entrega da campanha.
     roasGoal: {
-      formula: `IF(AND(${c("adsRate")}>0,${c("adsShare")}>0),${c("adsShare")}/${c("adsRate")},"${FALTA_DADO}")`,
+      formula: `IF(AND(${e("adsRate")}>0,${e("adsShare")}>0),${e("adsShare")}/${e("adsRate")},"${FALTA_DADO}")`,
       result: row.adsRate > 0 && row.adsShare > 0 ? row.adsShare / row.adsRate : FALTA_DADO
     },
     // Venda que veio do afiliado: devolve a reserva media e paga a comissao cheia.
     affiliateMargin: {
-      formula: `IF(${c("price")}>0,(${c("profit")}+${reservaAfiliadoFormula}-ROUND(${c("price")}*(1-${c("discountRate")})*${c("affiliateRate")},2))/${c("price")},"")`,
+      formula: `IF(${c("price")}>0,(${c("profit")}+${reservaAfiliadoFormula}-ROUND(${c("price")}*(1-${c("discountRate")})*${e("affiliateRate")},2))/${c("price")},"")`,
       result: price > 0 ? (profit + reservaAfiliado - round2(baseAfiliado * row.affiliateRate)) / price : ""
     }
   };
@@ -1064,7 +1089,7 @@ function addHighlights(sheet: ExcelJS.Worksheet, lastRow: number) {
         style: { fill: solid("FFF8D7DA"), font: { bold: true, color: { argb: "FF842029" } } }
       },
       {
-        type: "expression", priority: 2, formulae: [`AND($${COL.price}${first}>0,$${COL.desiredMarginRate}${first}>0,$${COL.marginPercent}${first}<$${COL.desiredMarginRate}${first})`],
+        type: "expression", priority: 2, formulae: [`AND($${COL.price}${first}>0,N($${COL.efDesiredMarginRate}${first})>0,$${COL.marginPercent}${first}<$${COL.efDesiredMarginRate}${first})`],
         style: { fill: solid("FFFFF3CD"), font: { bold: true, color: { argb: "FF8A6100" } } }
       },
       {
@@ -1137,8 +1162,8 @@ const COMO_PREENCHER: (string | [string, string])[] = [
   ["🔒 Cinza", "Resultado calculado. Fica travado para ninguém apagar a fórmula sem querer (Revisão → Desproteger Planilha, sem senha, se precisar mesmo)."],
   ["Roxo", "Preço dos concorrentes, só para comparar."],
   "Passo 1 — Linha 2 (parâmetros da aba)",
-  ["Como funciona", "A linha logo abaixo do aviso tem um valor para a aba inteira. Trocou ali, todos os produtos seguem. Digitou direto na linha de um produto? Vale só para ele, e aquele produto deixa de seguir a linha 2."],
-  ["Mudar só um produto", "Nas linhas dos produtos essas células mostram =$T$2 (ou outra letra): quer dizer \"seguindo a linha 2\". Para trocar só aquele produto, clique UMA vez na célula (sem dar dois cliques) e digite o valor, ex.: 20% e Enter. Se abriu a fórmula, apague o =$T$2 inteiro e digite o número. Para voltar a seguir a linha 2, copie a célula de um produto vizinho que ainda segue."],
+  ["Como funciona", "A linha logo abaixo do aviso tem um valor para a aba inteira. Trocou ali, todos os produtos seguem. Nas linhas dos produtos essas células ficam vazias enquanto seguem a linha 2."],
+  ["Mudar só um produto", "Nas linhas dos produtos essas células vêm VAZIAS: vazio = segue a linha 2. Para trocar só aquele produto, digite o valor na célula dele (ex.: 20%). Para voltar a seguir a linha 2, apague o que digitou."],
   ["Impostos", "Alíquota sobre a venda. Confirme com o contador a do seu regime (Simples, Presumido etc.)."],
   ["Anúncio (% do preço)", "Quanto do preço de venda de cada produto você separa para anúncio. Ex.: 10% num produto de R$ 80 = R$ 8 por venda; no mês, é o teto de gasto com anúncio (10% do faturamento). Loja sem vendas: é uma decisão sua. Já vende: gasto com anúncios ÷ faturamento total de um mês fechado."],
   ["Margem desejada", "Quanto você quer ganhar sobre o preço. O preço de venda se ajusta para bater nela. Pode ser uma para a aba toda (linha 2) e outra em produtos específicos (digite na linha do produto)."],

@@ -4,7 +4,14 @@
 
 `addGuideSheet` em `lib/pricing-sheet.ts` (conteudo em `COMO_PREENCHER`, em ordem de
 preenchimento) chamada pela rota da planilha como 4a aba. Margem desejada por produto
-ja existia (linha 2 + valor digitado na linha); so ficou explicado na aba.
+ja existia (linha 2 + valor digitado na linha), mas a celula do produto era `=$T$2` e o
+cliente abria a formula achando que nao dava pra mudar. Agora a celula do produto que
+segue a linha 2 sai VAZIA; digitar um valor vale so pra ela, apagar volta a seguir. As
+contas leem 6 auxiliares escondidas novas (AJ-AO, `efTaxRate`...`efAffiliateShare`,
+`IF(celula="",$X$2,celula)`), a planilha foi de 35 para 41 colunas. Margem da aba sem
+valor fica vazia (sem preco-alvo). Kosmetique (150 ML + 150 Shopee) recalculada no
+HyperFormula: 0 divergencias, 0 erros; linha 2 = 20% com um produto a 30% e depois
+apagando os 30% fechou nas margens certas.
 
 ## Sessao 2026-09-17 (planilha: "Reserva p/ anuncios %" vira "Anuncio (% do preco)")
 
