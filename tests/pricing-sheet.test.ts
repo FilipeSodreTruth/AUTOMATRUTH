@@ -217,6 +217,14 @@ describe("frete e taxa fixa por faixa de preco", () => {
     expect(comissao.result).toBeCloseTo(18.81 / 150.46, 12);
   });
 
+  it("preco aprovado na tela entra fixo, sem voltar pra margem desejada, e cai na faixa dele", () => {
+    const sheet = addPricingSheet(new ExcelJS.Workbook(), "Mercado Livre", [buildMlSheetRow({ ...FELLAS, approvedPrice: 140 })]);
+    const linha = sheet.getRow(4);
+    expect(linha.getCell(COL.preco).value).toBe(140);
+    // 140 fica abaixo do degrau de 150,46: frete da faixa de baixo.
+    expect(linha.getCell(COL.frete).value).toMatchObject({ result: 24.96 });
+  });
+
   it("preco-alvo devolve o mesmo R$150,46 que o motor convergiu, e nao os R$146,39 ingenuos", () => {
     const sheet = addPricingSheet(new ExcelJS.Workbook(), "Mercado Livre", [buildMlSheetRow(FELLAS)]);
     const alvo = sheet.getRow(4).getCell(COL.alvo).value as { formula: string; result: number };
