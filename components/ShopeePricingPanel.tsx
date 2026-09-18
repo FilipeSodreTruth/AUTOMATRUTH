@@ -261,9 +261,9 @@ export function ShopeePricingPanel({
     }
     const body: Record<string, unknown> = {
       productReviewIds: ids,
-      taxPercent: Number(taxPercent),
-      extraPercent: Number(extraPercent),
-      extraFixedFee: Number(extraFixedFee)
+      taxPercent: percentInput(taxPercent),
+      extraPercent: percentInput(extraPercent),
+      extraFixedFee: percentInput(extraFixedFee)
     };
     if (mode === "manual") {
       const manualPricesPayload = buildManualPricesPayload(ids);
@@ -271,7 +271,7 @@ export function ShopeePricingPanel({
       body.mode = "manual";
       body.manualPrices = manualPricesPayload;
     } else {
-      body.marginPercent = Number(marginPercent);
+      body.marginPercent = percentInput(marginPercent);
     }
     const configEpoch = configEpochRef.current;
     const generationEpoch = ++generationEpochRef.current;
@@ -674,4 +674,10 @@ function Field({ label, children }: { label: string; children: React.ReactNode }
       <div className="mt-0.5 tabular-nums" style={{ color: "var(--ink)" }}>{children}</div>
     </div>
   );
+}
+
+// Campo digitado em pt-BR ("9,5"): Number("9,5") da NaN, que vira null no
+// JSON e a API recusa com "Parametros financeiros invalidos".
+function percentInput(value: string) {
+  return parseBrazilianCost(value) ?? 0;
 }
