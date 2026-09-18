@@ -68,6 +68,9 @@ export type PricingSheetRow = {
   categoryLabel: string | null;
   categoryConfirmed: boolean;
   categoryNote: string | null;
+  // Preco aprovado (editado ou nao) na tela: a planilha mostra esse, sem
+  // recalcular pela margem desejada.
+  priceLocked?: boolean;
 };
 
 type SheetSource = {
@@ -92,6 +95,7 @@ type SheetSource = {
   categoryLabel?: string | null;
   categoryConfirmed?: boolean;
   categoryNote?: string | null;
+  approvedPrice?: number | null;
 };
 
 type QuotePathPoint = {
@@ -102,9 +106,11 @@ type QuotePathPoint = {
 };
 
 function toRow(source: SheetSource): PricingSheetRow {
+  // Taxas foram cotadas no preco sugerido - a comissao % sai dele, mesmo quando
+  // a linha mostra o preco aprovado.
   const price = source.suggestedPrice;
   const fixedFee = source.fixedFeeAmount || 0;
-  return {
+  const row: PricingSheetRow = {
     sku: source.sku ?? "",
     name: source.productName,
     cost: source.cost,
@@ -136,6 +142,25 @@ function toRow(source: SheetSource): PricingSheetRow {
     categoryLabel: source.categoryLabel ?? null,
     categoryConfirmed: source.categoryConfirmed ?? true,
     categoryNote: source.categoryNote ?? null
+  };
+  return source.approvedPrice != null && source.approvedPrice > 0 ? noPrecoAprovado(row, source.approvedPrice) : row;
+}
+
+// Taxas e frete da faixa do preco aprovado, no cenario que foi aprovado.
+function noPrecoAprovado(row: PricingSheetRow, price: number): PricingSheetRow {
+  const cenario = row.scenarios.find((scenario) => scenario.label === row.selectedScenario);
+  const segments = cenario
+    ? (cenario.segments.length ? cenario.segments : [{ threshold: 0, ...cenario }])
+    : row.segments;
+  const faixa = segmentAt(segments, price, row);
+  return {
+    ...row,
+    price,
+    segments,
+    commissionRate: faixa.commissionRate,
+    fixedFee: faixa.fixedFee,
+    shipping: faixa.shipping,
+    priceLocked: true
   };
 }
 
@@ -275,6 +300,7 @@ type MlSheetInput = PricingDecisionInput & {
   categoryName?: string | null;
   categoryStatus?: string | null;
   categorySuggestions?: string | null;
+  approvedPrice?: number | null;
 };
 
 // No ML o sale_fee_amount ja inclui a taxa fixa (sale_fee_details.fixed_fee) -
@@ -402,9 +428,9 @@ function feeBreakdownCents(value: string | null) {
 }
 
 type ShopeeSheetInput = Omit<ShopeePricingTableResult, "productReview" | "id" | "productReviewId" | "pricingRun">
-  & { desiredMarginPercent?: number | null; pricingRun?: { sellerType: string | null } | null };
+  & { desiredMarginPercent?: number | null; pricingRun?: { sellerType: string | null } | null; approvedPrice?: number | null };
 type TikTokSheetInput = Omit<TikTokPricingTableResult, "productReview" | "id" | "productReviewId">
-  & { desiredMarginPercent?: number | null };
+  & { desiredMarginPercent?: number | null; approvedPrice?: number | null };
 
 // Shopee nao cota nada: comissao e taxa fixa saem da tabela por faixa de preco
 // (shopeeFeeBands), entao as faixas valem em QUALQUER preco - diferente do ML,
@@ -864,7 +890,8 @@ function formulas(row: PricingSheetRow, line: number, precoCotado: number | null
   const cotado = precoCotado ?? price;
   const alvo = c("targetPrice");
   return {
-    price: {
+    // Preco aprovado e numero: nao segue a margem desejada, senao o editado some.
+    price: row.priceLocked ? price : {
       // Centavo pra cima sem ROUNDUP(x,2) direto: 131,58 vira 13158,000000000002 em
       // ponto flutuante e subia pra 131,59. Arredondar os centavos antes resolve em
       // qualquer programa (Excel, Google Sheets).
@@ -952,6 +979,7 @@ const TOLERANCIA_PRECO = 0.02;
 // formula ja troca ao recalcular, mas pre-visualizacao (Numbers, Quick Look, anexo
 // de e-mail) mostra o cache, e mostrava margem de 6% no lugar de 20%.
 function linhaNoPrecoDaPlanilha(row: PricingSheetRow): PricingSheetRow {
+  if (row.priceLocked) return row;
   const price = precoDaPlanilha(row);
   if (price == null || price === row.price) return row;
   const faixa = segmentAt(row.segments, price, row);

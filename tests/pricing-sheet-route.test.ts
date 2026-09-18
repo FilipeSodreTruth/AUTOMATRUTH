@@ -80,14 +80,17 @@ describe("GET /api/projects/[id]/pricing-sheet", () => {
     pricingProductResultFindMany
       .mockResolvedValueOnce(failures)
       .mockResolvedValueOnce([success, neverSucceeded])
-      .mockResolvedValueOnce([success, neverSucceeded]);
+      .mockResolvedValueOnce([
+        { ...success, marketplacePriceApprovals: [] },
+        { ...neverSucceeded, marketplacePriceApprovals: [] }
+      ]);
 
     const results = await latestResultsForMarketplace("p1", "mercado_livre");
 
     expect(pricingProductResultFindMany.mock.calls[1][0]).toMatchObject({
       cursor: { id: "falha-499" }, skip: 1, take: 500
     });
-    expect(pricingProductResultFindMany.mock.calls[2][0]).toEqual({
+    expect(pricingProductResultFindMany.mock.calls[2][0]).toMatchObject({
       where: { id: { in: ["sucesso-antigo", "produto-2-falha"] } },
       include: { scenarios: true, pricingRun: { select: { sellerType: true } } }
     });
