@@ -24,7 +24,7 @@ const KNOWLEDGE_FILES = [
   "arquivo-6-copy-visual.md",
 ];
 
-function readKnowledge(): string {
+export function readKnowledge(): string {
   const dir = join(process.cwd(), "scripts");
   const parts: string[] = [];
   for (const name of KNOWLEDGE_FILES) {

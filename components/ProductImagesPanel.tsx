@@ -32,6 +32,19 @@ export type ProductImageItem = {
   // Aviso de checagem automatica de fidelidade (so 4-ambientada, ver
   // lib/image-fidelity-check.ts). So sinaliza - nunca muda o status.
   fidelityWarning?: string | null;
+  // Ideia de foto aceita pelo operador (slots 5/6): JSON { texto, tipo, fotoBase }.
+  // Ver lib/foto-ideas.ts.
+  ideaBrief?: string | null;
+};
+
+// Uma sugestao de foto vinda de /api/products/[id]/foto-ideas.
+type FotoIdeia = {
+  titulo: string;
+  oQueMostra: string;
+  porQue: string;
+  tipo: "foto" | "arte";
+  fotoBase: number;
+  jaExiste: boolean;
 };
 
 // Slots canonicos (mesma ordem do robo / codex-image-lib).
@@ -116,6 +129,11 @@ export function ProductImagesPanel({
   // Slot com o campo de link aberto (null = nenhum), e o que foi digitado nele.
   const [linkSlot, setLinkSlot] = useState<1 | 2 | null>(null);
   const [linkUrl, setLinkUrl] = useState("");
+  // Sugestoes de foto do nicho. NAO sao persistidas: existem enquanto a tela esta
+  // aberta (ver ponytail em app/api/products/[id]/foto-ideas/route.ts).
+  const [ideias, setIdeias] = useState<FotoIdeia[] | null>(null);
+  const [pedindoIdeias, setPedindoIdeias] = useState(false);
+  const [aceitandoIdeia, setAceitandoIdeia] = useState<number | null>(null);
 
   // Rejeitada nao aparece mais: o slot volta a "sera gerada pelo robo".
   const visible = images.filter((image) => image.status !== "rejected");
@@ -167,7 +185,7 @@ export function ProductImagesPanel({
       const response = await fetch(`/api/products/${productId}/images`);
       const data = await response.json().catch(() => ({}));
       if (response.ok && data.ok && Array.isArray(data.images)) {
-        setImages(data.images.map((i: any) => ({ slot: i.slot, label: i.label ?? null, status: i.status, publicUrl: i.publicUrl ?? null, updatedAt: i.updatedAt })));
+        setImages(data.images.map((i: any) => ({ slot: i.slot, label: i.label ?? null, status: i.status, publicUrl: i.publicUrl ?? null, updatedAt: i.updatedAt, ideaBrief: i.ideaBrief ?? null })));
       }
     } catch {
       /* silencioso - é um poll */
@@ -432,7 +450,61 @@ export function ProductImagesPanel({
     }
   }
 
+  // Pede as sugestoes de foto do nicho (uma chamada de IA, ~10 ideias). So sugere:
+  // nada e gerado ate o operador aceitar uma delas num slot.
+  async function pedirIdeias() {
+    setPedindoIdeias(true);
+    setMessage(null);
+    try {
+      const response = await fetch(`/api/products/${productId}/foto-ideas`, { method: "POST" });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok || !data.ok) throw new Error(data.error || "Falha ao pedir sugestões.");
+      setIdeias(Array.isArray(data.ideias) ? data.ideias : []);
+    } catch (error) {
+      setMessage({ type: "error", text: error instanceof Error ? error.message : "Falha ao pedir sugestões." });
+    } finally {
+      setPedindoIdeias(false);
+    }
+  }
+
+  // Aceita uma ideia num dos 2 slots extras. Substituir a ideia de um slot que ja
+  // tem imagem refaz aquela imagem (o slot volta pra fila do robo).
+  async function aceitarIdeia(indice: number, slot: 1 | 2) {
+    const ideia = ideias?.[indice];
+    if (!ideia) return;
+    setAceitandoIdeia(indice);
+    setMessage(null);
+    try {
+      const response = await fetch(`/api/products/${productId}/foto-ideas/aceitar`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ slot, ideia })
+      });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok || !data.ok) throw new Error(data.error || "Falha ao aceitar a sugestão.");
+      setMessage({ type: "success", text: `Ideia aceita na Referência ${slot} — o robô vai gerar na próxima rodada.` });
+      await refresh();
+    } catch (error) {
+      setMessage({ type: "error", text: error instanceof Error ? error.message : "Falha ao aceitar a sugestão." });
+    } finally {
+      setAceitandoIdeia(null);
+    }
+  }
+
   const selectedCategory = categories.find((c) => c.id === categoryId) ?? null;
+  // Texto da ideia aceita em cada slot 5/6 (so pra mostrar na galeria).
+  const ideaTextoDoSlot = (slotKey: string): string | null => {
+    const bruto = bySlot.get(slotKey)?.ideaBrief;
+    if (!bruto) return null;
+    try {
+      return String(JSON.parse(bruto)?.texto || "") || null;
+    } catch {
+      return null;
+    }
+  };
+  // Um slot 5/6 alimentado por IDEIA aparece mesmo sem categoria e fora do modo
+  // foto manual - senao a imagem geraria e nunca apareceria na tela.
+  const temIdeiaAceita = REFERENCE_SLOTS.some((s) => ideaTextoDoSlot(s.key));
 
   return (
     <Panel variant="flat" className="p-5">
@@ -679,18 +751,19 @@ export function ProductImagesPanel({
         </label>
         {manualMode ? (
           <p className="mt-2 text-xs" style={{ color: "var(--info)" }}>Modo foto manual ativo — defina as 2 fotos abaixo, valem só para este produto.</p>
-        ) : !selectedCategory ? (
-          <p className="mt-2 text-xs" style={{ color: "var(--muted)" }}>Sem categoria: este produto não gera slots 5/6.</p>
-        ) : !selectedCategory.needsExtraPhotos ? (
+        ) : !temIdeiaAceita && !selectedCategory ? (
+          <p className="mt-2 text-xs" style={{ color: "var(--muted)" }}>Sem categoria: este produto só gera slots 5/6 por sugestão de foto (abaixo).</p>
+        ) : !temIdeiaAceita && !selectedCategory?.needsExtraPhotos ? (
           <p className="mt-2 text-xs" style={{ color: "var(--muted)" }}>Essa categoria não precisa de fotos extra.</p>
-        ) : !selectedCategory.referencePhoto1Url || !selectedCategory.referencePhoto2Url ? (
+        ) : !temIdeiaAceita && (!selectedCategory?.referencePhoto1Url || !selectedCategory?.referencePhoto2Url) ? (
           <p className="mt-2 text-xs" style={{ color: "var(--warn)" }}>Essa categoria ainda não tem as 2 fotos de referência definidas — fale com o admin.</p>
         ) : (
           <div data-lightbox-group className="mt-3 grid grid-cols-2 gap-4 sm:grid-cols-4">
             {REFERENCE_SLOTS.map((slotDef, index) => {
               const image = bySlot.get(slotDef.key);
               const badge = image ? STATUS_BADGE[image.status] ?? STATUS_BADGE.pending_review : null;
-              const previewUrl = image?.publicUrl ?? (index === 0 ? selectedCategory.referencePhoto1Url : selectedCategory.referencePhoto2Url);
+              const ideaTexto = ideaTextoDoSlot(slotDef.key);
+              const previewUrl = image?.publicUrl ?? (index === 0 ? selectedCategory?.referencePhoto1Url ?? null : selectedCategory?.referencePhoto2Url ?? null);
               return (
                 <div key={slotDef.key} className="flex flex-col gap-2">
                   <div className="relative aspect-square overflow-hidden rounded-control border" style={{ borderColor: "var(--line)", background: "color-mix(in srgb, var(--line) 30%, transparent)" }}>
@@ -715,6 +788,9 @@ export function ProductImagesPanel({
                     ) : null}
                   </div>
                   <p className="text-xs font-medium" style={{ color: "var(--ink)" }}>{slotDef.label}</p>
+                  {ideaTexto && (
+                    <p className="text-[11px] leading-snug" style={{ color: "var(--info)" }}>Ideia: {ideaTexto}</p>
+                  )}
                   {image?.publicUrl ? (
                     <>
                     <div className="flex gap-1.5">
@@ -865,6 +941,65 @@ export function ProductImagesPanel({
             })}
           </div>
         )}
+
+        {/* SUGESTAO DE FOTOS POR NICHO: a IA olha as fotos reais e lista o que um
+            anuncio deste nicho costuma ter (outro angulo, macro no material, o kit
+            separado). So sugere - o operador aceita ate 2, que sao os slots 5/6.
+            A lista nao e salva: sai daqui e ela se vai (ver a rota). */}
+        <div className="mt-4 border-t pt-3" style={{ borderColor: "var(--line)" }}>
+          <div className="flex flex-wrap items-center gap-2">
+            <Button variant="secondary" className="h-8 px-2 text-xs" disabled={pedindoIdeias} onClick={() => void pedirIdeias()}>
+              {pedindoIdeias ? <Loader2 size={13} className="animate-spin" /> : <ImageIcon size={13} />}
+              {ideias ? "Sugerir de novo" : "Sugerir fotos"}
+            </Button>
+            <span className="text-[11px]" style={{ color: "var(--muted)" }}>
+              A IA lê as fotos e sugere o que falta pro nicho. Você aceita até 2 (Referência 1 e 2).
+            </span>
+          </div>
+
+          {ideias && ideias.length === 0 && (
+            <p className="mt-2 text-xs" style={{ color: "var(--muted)" }}>
+              Nenhuma sugestão desta vez — as fotos atuais já cobrem o que dava pra mostrar sem inventar.
+            </p>
+          )}
+
+          {ideias && ideias.length > 0 && (
+            <ul className="mt-3 flex flex-col gap-2">
+              {ideias.map((ideia, indice) => (
+                <li
+                  key={`${ideia.titulo}-${indice}`}
+                  className="flex flex-col gap-1.5 rounded-control border p-2 sm:flex-row sm:items-start sm:justify-between sm:gap-3"
+                  style={{ borderColor: "var(--line)" }}
+                >
+                  <div className="min-w-0">
+                    <p className="text-xs font-semibold" style={{ color: "var(--ink)" }}>
+                      {ideia.titulo}
+                      {ideia.jaExiste && (
+                        <span className="ml-1.5 font-normal" style={{ color: "var(--muted)" }}>— o produto já tem uma foto assim</span>
+                      )}
+                    </p>
+                    {ideia.oQueMostra && <p className="text-[11px] leading-snug" style={{ color: "var(--muted)" }}>{ideia.oQueMostra}</p>}
+                    {ideia.porQue && <p className="text-[11px] leading-snug" style={{ color: "var(--info)" }}>{ideia.porQue}</p>}
+                  </div>
+                  <div className="flex shrink-0 gap-1.5">
+                    {([1, 2] as const).map((slotNum) => (
+                      <Button
+                        key={slotNum}
+                        variant="secondary"
+                        className="h-8 px-2 text-xs"
+                        disabled={aceitandoIdeia !== null}
+                        title={`Gerar esta foto na Referência ${slotNum}`}
+                        onClick={() => void aceitarIdeia(indice, slotNum)}
+                      >
+                        {aceitandoIdeia === indice ? <Loader2 size={13} className="animate-spin" /> : <Check size={13} />} Ref. {slotNum}
+                      </Button>
+                    ))}
+                  </div>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
       </div>
       )}
 

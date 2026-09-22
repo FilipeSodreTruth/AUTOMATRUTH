@@ -81,7 +81,7 @@ export async function GET(request: NextRequest) {
       // So os 2 campos usados: sem select vinha a linha inteira, incluindo
       // rawResponse (JSON bruto da IA, dezenas de KB) - por produto, por poll.
       aiGenerations: { orderBy: { createdAt: "desc" }, take: 1, select: { titleSeo: true, descriptionHtml: true } },
-      images: { select: { slot: true, status: true, updatedAt: true, rejectionReason: true, styleReferenceUrl: true } }
+      images: { select: { slot: true, status: true, updatedAt: true, rejectionReason: true, styleReferenceUrl: true, ideaBrief: true } }
     },
     orderBy: { createdAt: "asc" }
   });
@@ -133,11 +133,17 @@ export async function GET(request: NextRequest) {
     // respeitassem o filtro, nunca chegariam nele.
     const refSlots = pendingReferenceSlots(product.images, now);
     const styleReferences: Record<string, string> = {};
+    // Slots 5/6 cuja fonte e uma IDEIA DE FOTO aceita pelo operador (lib/foto-ideas.ts)
+    // em vez de uma foto de referencia. Lista propria porque nao ha URL nenhuma -
+    // o robo busca o texto no /style-brief, igual faz com a foto.
+    const ideaSlots: string[] = [];
     for (const image of product.images) {
-      if (refSlots.includes(image.slot) && image.styleReferenceUrl) styleReferences[image.slot] = image.styleReferenceUrl;
+      if (!refSlots.includes(image.slot)) continue;
+      if (image.styleReferenceUrl) styleReferences[image.slot] = image.styleReferenceUrl;
+      else if (image.ideaBrief) ideaSlots.push(image.slot);
     }
-    // Sem a foto de estilo nao da pra gerar: o robo anexa ela ao Codex.
-    const refSlotsComEstilo = refSlots.filter((s) => styleReferences[s]);
+    // Sem foto de estilo NEM ideia nao da pra gerar: o slot nao tem o que pedir.
+    const refSlotsComEstilo = refSlots.filter((s) => styleReferences[s] || ideaSlots.includes(s));
     if (missingSlots.length === 0 && refSlotsComEstilo.length === 0) continue; // nada a fazer
 
     const latestDecision = product.decisions[0];
@@ -179,7 +185,7 @@ export async function GET(request: NextRequest) {
     }
 
     // Modo "sem estampa" (produto de marca licenciada): o robo repassa pro prompt.
-    pending.push({ id: product.id, sku: product.sku, title, desc, refImageUrl, refImageUrls, slots, corrections, styleReferences, plainPrint: product.plainPrintMode, sensitiveLevel: product.sensitiveSceneLevel });
+    pending.push({ id: product.id, sku: product.sku, title, desc, refImageUrl, refImageUrls, slots, corrections, styleReferences, ideaSlots, plainPrint: product.plainPrintMode, sensitiveLevel: product.sensitiveSceneLevel });
   }
 
   return NextResponse.json({ ok: true, projectId: payload.projectId, imageSet: conjunto, count: pending.length, products: pending });

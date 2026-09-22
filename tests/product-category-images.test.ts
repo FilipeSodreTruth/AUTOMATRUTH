@@ -10,7 +10,7 @@ vi.mock("@/lib/prisma", () => ({
   }
 }));
 
-import { syncCategoryReferenceSlots, upsertReferenceSlot, clearReferenceSlot } from "@/lib/product-category-images";
+import { syncCategoryReferenceSlots, upsertReferenceSlot, upsertIdeaSlot, clearReferenceSlot } from "@/lib/product-category-images";
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -76,8 +76,8 @@ describe("upsertReferenceSlot", () => {
     await upsertReferenceSlot("p1", "5-referencia-1", "https://cdn/foto.jpg");
     expect(imageUpsert).toHaveBeenCalledWith({
       where: { productReviewId_slot: { productReviewId: "p1", slot: "5-referencia-1" } },
-      create: { productReviewId: "p1", slot: "5-referencia-1", label: "Referência 1", status: "queued", styleReferenceUrl: "https://cdn/foto.jpg", rejectionReason: null, error: null },
-      update: { status: "queued", styleReferenceUrl: "https://cdn/foto.jpg", rejectionReason: null, error: null }
+      create: { productReviewId: "p1", slot: "5-referencia-1", label: "Referência 1", status: "queued", styleReferenceUrl: "https://cdn/foto.jpg", ideaBrief: null, rejectionReason: null, error: null },
+      update: { status: "queued", styleReferenceUrl: "https://cdn/foto.jpg", ideaBrief: null, rejectionReason: null, error: null }
     });
   });
 
@@ -113,5 +113,27 @@ describe("conta cliente nao tem slots 5/6", () => {
       referencePhoto2Url: "https://cdn/2.jpg"
     });
     expect(imageUpsert).not.toHaveBeenCalled();
+  });
+});
+
+// As duas fontes do slot 5/6 sao mutuamente exclusivas por CONSTRUCAO: quem grava
+// uma zera a outra no mesmo upsert. Se isso quebrar, o slot fica com foto de
+// referencia E ideia ao mesmo tempo e a precedencia vira adivinhacao.
+describe("fontes do slot 5/6 sao exclusivas", () => {
+  it("aceitar uma ideia zera a foto de referencia do slot", async () => {
+    await upsertIdeaSlot("p1", "5-referencia-1", JSON.stringify({ texto: "Macro no cabo", tipo: "foto", fotoBase: 2 }));
+    const arg = imageUpsert.mock.calls[0][0];
+    expect(arg.create.ideaBrief).toContain("Macro no cabo");
+    expect(arg.create.styleReferenceUrl).toBeNull();
+    expect(arg.update.styleReferenceUrl).toBeNull();
+    expect(arg.create.status).toBe("queued");
+  });
+
+  it("definir uma foto de referencia zera a ideia do slot", async () => {
+    await upsertReferenceSlot("p1", "5-referencia-1", "https://cdn/ref.jpg");
+    const arg = imageUpsert.mock.calls[0][0];
+    expect(arg.create.styleReferenceUrl).toBe("https://cdn/ref.jpg");
+    expect(arg.create.ideaBrief).toBeNull();
+    expect(arg.update.ideaBrief).toBeNull();
   });
 });

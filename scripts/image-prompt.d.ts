@@ -27,3 +27,13 @@ export const CATEGORY_AMBIANCE: string;
 export const POSE_APOIADA: string;
 // Tira do rodape a promessa de LOGISTICA/VENDA que a descricao nao sustenta.
 export function filtrarRodape(rotulos?: unknown): string[];
+// Foto pedida por uma IDEIA aceita pelo operador (slots 5/6, lib/foto-ideas.ts).
+export function buildIdeaPhotoPrompt(opts?: {
+  ideia?: string;
+  title?: string;
+  desc?: string;
+  artDirection?: unknown;
+  correction?: string;
+  imageCount?: number;
+  target?: "codex" | "openai";
+}): string;
