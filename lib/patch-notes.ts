@@ -8,6 +8,12 @@ export type PatchNote = {
 // CLAUDE.md na raiz do repo pra convencao de quando adicionar uma entrada).
 export const PATCH_NOTES: PatchNote[] = [
   {
+    date: "2026-09-22",
+    title: "Sugestão de fotos por nicho na aba Imagens",
+    description:
+      "Um botão novo em \"Imagens extras por referência\" pede à IA uma lista de fotos que o anúncio daquele nicho costuma ter — outro ângulo, zoom no material, o kit com as peças separadas. Ela lê as fotos reais do produto e só sugere o que dá pra mostrar sem inventar. Você escolhe até 2 e o robô gera nas Referências 1 e 2."
+  },
+  {
     date: "2026-09-17",
     title: "Planilha de precificação com aba \"Como preencher\"",
     description:

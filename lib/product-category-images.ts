@@ -31,14 +31,31 @@ async function isContaCliente(productId: string): Promise<boolean> {
   return Boolean(product?.project?.owner?.clientAccountId);
 }
 
-export async function upsertReferenceSlot(productId: string, slot: ReferenceSlot, url: string): Promise<void> {
+// As duas fontes do slot gravam pelos MESMOS campos, sempre as duas juntas: uma
+// recebe valor, a outra vai a null. E estrutural de proposito - se cada chamador
+// zerasse a fonte concorrente por conta propria, bastaria um esquecer pra o slot
+// ficar com foto de referencia E ideia, e a precedencia virar adivinhacao.
+type ReferenceSource = { styleReferenceUrl: string; ideaBrief: null } | { styleReferenceUrl: null; ideaBrief: string };
+
+async function upsertSlot(productId: string, slot: ReferenceSlot, source: ReferenceSource): Promise<void> {
   if (await isContaCliente(productId)) return;
   const label = slot === REFERENCE_SLOTS[0] ? "Referência 1" : "Referência 2";
   await prisma.productImage.upsert({
     where: { productReviewId_slot: { productReviewId: productId, slot } },
-    create: { productReviewId: productId, slot, label, status: "queued", styleReferenceUrl: url, rejectionReason: null, error: null },
-    update: { status: "queued", styleReferenceUrl: url, rejectionReason: null, error: null }
+    create: { productReviewId: productId, slot, label, status: "queued", ...source, rejectionReason: null, error: null },
+    update: { status: "queued", ...source, rejectionReason: null, error: null }
   });
+}
+
+export async function upsertReferenceSlot(productId: string, slot: ReferenceSlot, url: string): Promise<void> {
+  await upsertSlot(productId, slot, { styleReferenceUrl: url, ideaBrief: null });
+}
+
+// Grava uma IDEIA DE FOTO aceita no slot 5/6 (ver lib/foto-ideas.ts). Mesma
+// primitiva da foto de referencia: volta o slot pra "queued" (quem gera e o robo
+// local) e limpa rejeicao/erro anteriores.
+export async function upsertIdeaSlot(productId: string, slot: ReferenceSlot, ideaBrief: string): Promise<void> {
+  await upsertSlot(productId, slot, { styleReferenceUrl: null, ideaBrief });
 }
 
 // Remove UM slot de referencia (5 ou 6) - nunca deixa foto orfa/desatualizada

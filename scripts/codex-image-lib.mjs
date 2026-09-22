@@ -5,7 +5,7 @@ import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFile
 import { createHash } from "node:crypto";
 import { homedir, tmpdir } from "node:os";
 import { delimiter, join, resolve } from "node:path";
-export { IMAGE_SET, imageSetFor, buildPrompt, buildReferenceStylePrompt, commonRules, FIDELITY, FORBIDDEN_COPY, BRAND_STYLE, CATEGORY_AMBIANCE } from "./image-prompt.mjs";
+export { IMAGE_SET, imageSetFor, buildPrompt, buildReferenceStylePrompt, buildIdeaPhotoPrompt, commonRules, FIDELITY, FORBIDDEN_COPY, BRAND_STYLE, CATEGORY_AMBIANCE } from "./image-prompt.mjs";
 
 // INCIDENTE 2026-08-31: o Codex salva todo PNG em ~/.codex/generated_images, um
 // diretorio GLOBAL da maquina, e runCodexImage pegava "o mais recente". Com mais

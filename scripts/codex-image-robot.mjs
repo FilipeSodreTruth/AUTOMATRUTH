@@ -34,7 +34,7 @@
 import { writeFileSync, readFileSync, mkdtempSync, mkdirSync, copyFileSync, existsSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { imageSetFor, buildPrompt, buildReferenceStylePrompt, isolateCodexHome, runCodexImage, readCodexAccountIdentity } from "./codex-image-lib.mjs";
+import { imageSetFor, buildPrompt, buildReferenceStylePrompt, buildIdeaPhotoPrompt, isolateCodexHome, runCodexImage, readCodexAccountIdentity } from "./codex-image-lib.mjs";
 
 function parseArgs(argv) {
   const out = {};
@@ -164,8 +164,10 @@ async function fetchStyleBrief(productId, slot) {
     });
     const json = await res.json().catch(() => ({}));
     if (res.ok && json.ok && json.styleBrief) {
-      console.log(`    estilo da referencia ${json.cached ? "(cache)" : "(extraido)"}: ${String(json.styleBrief).slice(0, 90)}...`);
-      return json.styleBrief;
+      const tipo = json.tipo === "foto" ? "foto" : "arte";
+      const origem = tipo === "foto" ? "ideia aceita" : `estilo da referencia ${json.cached ? "(cache)" : "(extraido)"}`;
+      console.log(`    ${origem}: ${String(json.styleBrief).slice(0, 90)}...`);
+      return { styleBrief: json.styleBrief, tipo };
     }
     console.error(`    (sem brief de estilo: ${json.error || res.status})`);
   } catch (e) {
@@ -238,14 +240,18 @@ async function processProduct(product, imageSet) {
   const wantedKeys = Array.isArray(product.slots) && product.slots.length ? product.slots : conjunto.map((i) => i.key);
 
   // Slots EXTRAS 5/6 ("imagem por referencia"): nao estao no conjunto, que e o
-  // catalogo FIXO dos 4 slots de todo produto. Cada um vem do app com a sua foto
-  // de estilo (product.styleReferences) e vira uma entrada propria aqui - a
-  // presenca de styleReferenceUrl e o que faz o loop trocar de prompt la embaixo.
+  // catalogo FIXO dos 4 slots de todo produto. Cada um vem do app ja resolvido -
+  // por FOTO de estilo (product.styleReferences) ou por IDEIA aceita pelo operador
+  // (product.ideaSlots, lib/foto-ideas.ts) - e vira uma entrada propria aqui.
+  // `usaBrief` e o que faz o loop pedir o texto ao /style-brief la embaixo; os dois
+  // casos passam por la, o que muda e o prompt que o texto vai alimentar.
   const styleRefs = product.styleReferences && typeof product.styleReferences === "object" ? product.styleReferences : {};
+  const ideaSlots = Array.isArray(product.ideaSlots) ? product.ideaSlots : [];
   const REF_LABELS = { "5-referencia-1": "Referência 1", "6-referencia-2": "Referência 2" };
   const catalogo = [
     ...conjunto,
-    ...Object.keys(styleRefs).map((key) => ({ key, label: REF_LABELS[key] || key, styleReferenceUrl: styleRefs[key] })),
+    ...Object.keys(styleRefs).map((key) => ({ key, label: REF_LABELS[key] || key, usaBrief: true })),
+    ...ideaSlots.map((key) => ({ key, label: REF_LABELS[key] || key, usaBrief: true })),
   ];
   let wanted = catalogo.filter((i) => wantedKeys.includes(i.key) && (failCounts.get(`${product.id}:${i.key}`) || 0) < MAX_SLOT_FAILS);
   if (localDir) {
@@ -307,16 +313,22 @@ async function processProduct(product, imageSet) {
     // chega como TEXTO (fetchStyleBrief) - a foto de estilo nunca e anexada, e e
     // isso que garante que a marca dela nao tem como ser copiada.
     let prompt;
-    if (img.styleReferenceUrl) {
-      const styleBrief = await fetchStyleBrief(product.id, img.key);
-      if (!styleBrief) {
-        console.error(`    ✗ ${img.label}: sem o estilo da referencia - pulando o slot.`);
+    if (img.usaBrief) {
+      const brief = await fetchStyleBrief(product.id, img.key);
+      if (!brief) {
+        console.error(`    ✗ ${img.label}: sem o brief do slot - pulando o slot.`);
         await releaseSlot(product.id, img.key);
         failCounts.set(`${product.id}:${img.key}`, (failCounts.get(`${product.id}:${img.key}`) || 0) + 1);
         fail++;
         continue;
       }
-      prompt = buildReferenceStylePrompt({ styleBrief, title: product.title, desc: product.desc, imageCount: refsDoSlot.paths.length, artDirection, correction });
+      const comum = { title: product.title, desc: product.desc, imageCount: refsDoSlot.paths.length, artDirection, correction };
+      // "foto" = ideia aceita pelo operador (reenquadramento do produto real);
+      // "arte" = composicao vinda de uma foto de referencia. Objetivos opostos,
+      // prompts separados - ver scripts/image-prompt.mjs.
+      prompt = brief.tipo === "foto"
+        ? buildIdeaPhotoPrompt({ ideia: brief.styleBrief, ...comum })
+        : buildReferenceStylePrompt({ styleBrief: brief.styleBrief, ...comum });
     } else {
       prompt = buildPrompt(img, { title: product.title, desc: product.desc, imageCount: refsDoSlot.paths.length, artDirection, correction, imageSet, plainPrint: Boolean(product.plainPrint), sensitiveLevel: Number(product.sensitiveLevel) || 0 });
     }
