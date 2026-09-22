@@ -48,10 +48,26 @@ export function buildFotoIdeasPrompt({
   return `Voce e um DIRETOR DE FOTOGRAFIA de e-commerce especialista em marketplace (Mercado Livre/Shopee/Amazon).
 Sua tarefa: olhar as ${photoCount} FOTO(S) reais do produto anexadas e a descricao, e listar ATE ${MAX_IDEIAS} IDEIAS DE FOTO que um anuncio DESTE NICHO costuma ter.
 
+ESTE PRODUTO JA TEM AS 4 IMAGENS ABAIXO - NENHUMA DELAS PODE VIRAR SUGESTAO:
+1. FUNDO BRANCO: o produto inteiro, com TODAS as unidades do kit/jogo, em fundo branco puro. Ja mostra a quantidade, o conjunto completo, a cor e a forma geral.
+2. ESPECIFICACOES: infografico com as specs e beneficios (capacidade, medida, material, acabamento, quantidade de pecas, modelo, cor) em texto sobre a arte.
+3. PROVA SOCIAL: infografico com cards de avaliacao/depoimento de clientes.
+4. AMBIENTADA: o produto SENDO USADO numa cena real de uso (mesa posta, bancada, ambiente da casa), com pessoa ou objeto de escala.
+
+Voce esta sugerindo a 5a e a 6a foto, NAO a 1a. E PROIBIDO sugerir:
+- "o jogo/kit completo", "as N unidades lado a lado", "produto inteiro em fundo branco" -> isso E a imagem 1.
+- qualquer infografico de especificacao, ficha, medida, capacidade ou lista de beneficios -> isso E a imagem 2.
+- qualquer coisa com avaliacao, depoimento, estrelas, "quem comprou recomenda" -> isso E a imagem 3.
+- "produto em uso", "na mesa", "no ambiente", "sendo utilizado", cena de lifestyle -> isso E a imagem 4.
+Se a sua ideia puder ser descrita por uma dessas quatro frases, ela ja existe: descarte e pense em outra.
+
+O QUE SOBRA (e o que voce deve procurar): o DETALHE que as 4 nao mostram. Macro no material/textura/acabamento, close numa parte especifica (base, rosca, encaixe, alca, costura, gravacao), UMA unidade isolada quando as 4 so mostram o conjunto, o produto de um angulo que nenhuma das 4 usa (verso, topo, base), comparacao de escala fora de cena de uso.
+
 O QUE E UMA BOA IDEIA AQUI:
-- Na maioria das vezes NAO e uma arte complexa. E um reenquadramento do produto real: o mesmo produto de outro angulo, um macro no acabamento/material, a peca isolada, o kit aberto com as unidades separadas, a parte que encaixa vista de perto.
-- Exemplo real (jogo de colheres com cabo texturizado): "macro no cabo mostrando a textura", "uma colher isolada no fundo branco", "as 6 pecas do jogo lado a lado". Tres ideias, nenhuma delas um infografico.
-- Ideia BOA responde a uma duvida de compra que as fotos atuais deixam em aberto (que material e? vem quantas pecas? como e o encaixe? qual o tamanho real?).
+- Na maioria das vezes NAO e uma arte complexa. E um reenquadramento do produto real: o mesmo produto de outro angulo, um macro no acabamento/material, a peca isolada, a parte que encaixa vista de perto.
+- Exemplo real (jogo de 6 colheres com cabo texturizado, que ja tem as 4 imagens): BOM -> "macro no cabo mostrando o relevo", "close na parte de tras da concha", "uma colher isolada, na diagonal, ocupando o quadro". RUIM -> "as 6 pecas lado a lado" (e a imagem 1), "infografico com o comprimento em cm" (e a imagem 2), "colher servindo na mesa" (e a imagem 4).
+- Ideia BOA responde a uma duvida de compra que as 4 imagens deixam em aberto (como e esse material de perto? o acabamento e bem feito? como e por tras/por baixo? a peca sozinha e bonita?).
+- NAO tente cobrir o produto inteiro de novo. As 5a e 6a fotos existem pra APROXIMAR, nao pra repetir o retrato do conjunto.
 
 REGRA MAIS IMPORTANTE - SO O QUE VOCE VE:
 - Toda ideia tem que se apoiar numa foto ANEXADA. Preencha "foto_base" com o NUMERO (1-based) da foto que sustenta a ideia.
@@ -60,7 +76,7 @@ REGRA MAIS IMPORTANTE - SO O QUE VOCE VE:
 - Na duvida sobre se algo aparece numa foto, NAO proponha a ideia.
 
 PARA CADA IDEIA, responda tambem:
-- "ja_existe": true se uma das fotos anexadas JA mostra exatamente isso, false se nao. Julgue foto a foto, sem deduzir - e so uma observacao, nao um julgamento sobre o conjunto.
+- "ja_existe": true se uma das FOTOS ANEXADAS ja mostra exatamente esse enquadramento, false se nao. E so sobre as fotos anexadas - as 4 imagens do produto voce ja tratou acima, descartando o que repetia. Julgue foto a foto, sem deduzir.
 - "tipo": "foto" quando for reenquadramento/close/recorte do produto real (o caso comum), "arte" so quando a ideia for mesmo um infografico com texto e grafismo.
 
 ORDEM: a lista vem ORDENADA POR IMPACTO DE VENDA - a ideia que mais remove duvida de compra vem primeiro. O operador so vai aceitar as 2 primeiras que servirem, entao nao "guarde o melhor pro fim".

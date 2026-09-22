@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { MAX_IDEIAS, ideaBriefText, parseFotoIdeas } from "../lib/foto-ideas";
+import { MAX_IDEIAS, buildFotoIdeasPrompt, ideaBriefText, parseFotoIdeas } from "../lib/foto-ideas";
 
 const ideia = (over: Record<string, unknown> = {}) => ({
   titulo: "Macro no acabamento do cabo",
@@ -64,5 +64,18 @@ describe("ideaBriefText", () => {
 
   it("sem enquadramento, o titulo sozinho ja e o pedido", () => {
     expect(ideaBriefText({ titulo: "Kit separado", oQueMostra: "" })).toBe("Kit separado");
+  });
+});
+
+// O modelo so ve as fotos de REFERENCIA, nunca as 4 artes geradas - entao sem esta
+// parte do prompt ele sugere o repertorio padrao, que e exatamente o que os 4 slots
+// ja cobrem. Na primeira rodada em producao 4 de 7 sugestoes eram copia das 4.
+describe("buildFotoIdeasPrompt", () => {
+  it("proibe explicitamente as 4 imagens que todo produto ja tem", () => {
+    const prompt = buildFotoIdeasPrompt({ title: "Jogo de copos", desc: "", photoCount: 3 });
+    for (const slot of ["FUNDO BRANCO", "ESPECIFICACOES", "PROVA SOCIAL", "AMBIENTADA"]) {
+      expect(prompt).toContain(slot);
+    }
+    expect(prompt).toContain("NENHUMA DELAS PODE VIRAR SUGESTAO");
   });
 });
