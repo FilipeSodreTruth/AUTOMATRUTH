@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { buildProductCopyPrompt, generateCopyWithAi, numerosSemFonte, observeProductPhotos } from "@/lib/ai-copy";
+import { buildProductCopyPrompt, generateCopyWithAi, instrucaoFixaTamanho, numerosSemFonte, observeProductPhotos } from "@/lib/ai-copy";
 import { resolveCopyPhotoUrls } from "@/lib/candidate-media";
 import { prisma } from "@/lib/prisma";
 import { findTitlePatternExamples } from "@/lib/title-pattern-reference";
@@ -105,7 +105,8 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
   await prisma.productReview.update({ where: { id }, data: { status: "ai_pending" } });
 
   try {
-    const result = await generateCopyWithAi(prompt, fallbackPhotos);
+    // Operador que pediu tamanho explicito desliga a trava de titulo minimo.
+    const result = await generateCopyWithAi(prompt, fallbackPhotos, { minTitle: instrucaoFixaTamanho(payload.operatorInstruction) ? 0 : undefined });
     // So persiste o campo do escopo; o outro fica como estava no editor (preservado).
     const keptTitle = typeof payload.currentTitleSeo === "string" ? payload.currentTitleSeo : "";
     const keptDesc = typeof payload.currentDescriptionHtml === "string" ? payload.currentDescriptionHtml : "";

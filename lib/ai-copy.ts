@@ -121,11 +121,12 @@ export function buildProductCopyPrompt(
     .filter(Boolean)
     .filter((label, index, list) => list.indexOf(label) === index);
   const hasVariations = variationLabels.length > 0;
+  const semBusca = termosSemBusca(sourceProduct);
 
   // So entra no prompt quando ha exemplo (ver findTitlePatternExamples) - sem
   // isso, prompt igual ao de hoje. So afeta o TITULO, nunca a descricao.
   const titlePatternBlock = opts.titlePatternExamples?.length
-    ? `\nPadrao de titulo usado em produtos PARECIDOS deste mesmo projeto - siga a MESMA estrutura/ordem de palavras para o titulo deste produto, adaptando para os dados especificos DELE (nao copie medidas/cores/specs que sejam de outro produto):\n${opts.titlePatternExamples.map((example) => `- "${example.originalName}" -> "${example.titleSeo}"`).join("\n")}\n`
+    ? `\nPadrao de titulo usado em produtos PARECIDOS deste mesmo projeto - siga a MESMA estrutura/ordem de palavras para o titulo deste produto, adaptando para os dados especificos DELE (nao copie medidas/cores/specs que sejam de outro produto). A RECEITA DO TITULO (mais abaixo) vence estes exemplos: se um exemplo tem marca em CAIXA ALTA, altura em cm ou nome de linha no comeco, NAO repita isso:\n${opts.titlePatternExamples.map((example) => `- "${example.originalName}" -> "${example.titleSeo}"`).join("\n")}\n`
     : "";
 
   return `Voce e especialista em cadastro de produtos para marketplaces brasileiros.
@@ -204,8 +205,30 @@ Regras obrigatorias:
   planilha e de EMBALAGEM para frete, nao do produto - nunca cite. Na duvida, omita.
 - Se o operador pedir ajuste de formatacao, reestruture o texto atual nesse formato, mantendo os dados confirmados.
 
+RECEITA DO TITULO (titulo_seo) - baseada nos anuncios do topo da busca do Mercado Livre:
+- TAMANHO: entre 55 e 60 caracteres, SEMPRE. O limite do ML e 60. Titulo com menos de 50 perde busca. A instrucao do operador muda o CONTEUDO do titulo, nunca o tamanho - a nao ser que ele de um numero ("ate 45 caracteres").
+- ORDEM (o que nao couber em 60 sai do FIM, nunca do comeco):
+  1. Kit/jogo + quantidade, se for kit ("Jogo 6", "Kit 3").
+  2. Tipo do produto, no termo que o comprador DIGITA na busca.
+  3. O que o comprador usa pra ESCOLHER nesse nicho, logo depois do tipo:
+     - casa/mesa: uso ("De Vinho Tinto", "Para Champanhe", "Decorativa") + material + capacidade (ml/L), nao altura
+     - autopeca: veiculo + ano/modelo compativel ("Dodge Ram 2500 2020") + posicao (dianteira/traseira)
+     - roupa: genero + modelagem + tecido ("Masculina Slim Algodao"); tamanho NAO (e variacao)
+     - pet: marca/linha + publico ("Gatos Castrados") + sabor + peso
+     - cosmetico: funcao ("Hidratante") + linha + volume
+     - eletronico: marca + modelo logo no comeco + recurso principal
+     - brinquedo: personagem/licenca + marca + tamanho + faixa etaria/genero
+     - papelaria: quantidade + materias/folhas + marca
+     - ferramenta/ferragem: medida (polegada/mm) + tipo/aplicacao
+     - outro nicho: o atributo que diferencia este produto de um parecido (medida, voltagem, capacidade, aplicacao)
+  4. Material/tecnologia que define o produto (Cristal, Led, Inox, Bluetooth).
+  5. Marca - se o comprador procura por ela.
+  6. Para completar ate 55-60: diferencial concreto, cor, ou UM sinonimo de busca do tipo ("Vela De Led Eletronica").
+- PROIBIDO: adjetivo vazio (Premium, Elegante, Original, Incrivel, Luxo, Top) e enchimento generico ("Decoracao Ambiente", "Qualidade", "Tech"); condicao (Novo); promocao; simbolo; CAIXA ALTA - marca em "Full Fit", nunca "FULL FIT" (sigla tecnica como LED, USB, AA fica); e grafia diferente da dos dados: nome, marca e linha copiados LETRA POR LETRA.${semBusca.length ? `
+- Termos do nome do fornecedor que NAO aparecem em nenhum anuncio concorrente deste produto no ML (ninguem busca por eles): ${semBusca.map((t) => `"${t}"`).join(", ")}. Nao gaste o comeco do titulo com eles; use so no FIM e se sobrar espaco.` : ""}
+- Exemplos reais (mesmo nicho): BOM "Jogo 6 Taças De Vinho Tinto 650ml Cristal Bohemia" | RUIM "Jogo 6 Taças Canary Cristal 280ml 14cm Relevo Decorado" (sem uso, linha que ninguem busca no comeco, altura em vez de capacidade). BOM "Vela De Led Eletrônica Chama Viva Com Pilhas Inclusas" | RUIM "Vela Led a Pilha Iluminato 12,5cm Creme" (curto, grafia errada do nome, sem o que o comprador busca).
+
 Limites:
-- Titulo ideal entre 55 e 60 caracteres, mas sem inventar termos para bater tamanho.
 - HTML deve ter descricao geral, Ficha Técnica, Conteúdo da Embalagem e Modo de Uso.
 
 Decisao humana:
@@ -335,7 +358,25 @@ export async function observeProductPhotos(productName: string, photoUrls: strin
   }
 }
 
-export async function generateCopyWithAi(prompt: string, photoUrls: string[] = []) {
+// TRAVA de tamanho minimo do titulo - irma do clampTitleSeo (o prompt pede 55-60,
+// mas prompt nao e garantia). Titulo abaixo de TITLE_MIN_LENGTH -> pede de novo
+// UMA vez dizendo o tamanho; fica o MAIOR dos dois (nunca um pior). minTitle 0
+// desliga: e o caso do operador que pediu um tamanho explicito ("ate 45 caracteres").
+export async function generateCopyWithAi(prompt: string, photoUrls: string[] = [], opts: { minTitle?: number } = {}) {
+  const minTitle = opts.minTitle ?? TITLE_MIN_LENGTH;
+  const primeira = await chamarCopy(prompt, photoUrls);
+  if (!minTitle || primeira.titleSeo.length >= minTitle) return primeira;
+  const reforco = `\n\nATENCAO - SEGUNDA TENTATIVA: o titulo_seo que voce gerou ("${primeira.titleSeo}") tem so ${primeira.titleSeo.length} caracteres. Reescreva o titulo com 55 a 60 caracteres seguindo a RECEITA DO TITULO: complete com o uso, o atributo que o comprador usa pra escolher, a medida ou UM sinonimo de busca - sempre com dado REAL do produto, nunca adjetivo vazio nem enchimento. Mantenha a descricao.`;
+  const segunda = await chamarCopy(prompt + reforco, photoUrls).catch(() => null);
+  return segunda && segunda.titleSeo.length > primeira.titleSeo.length ? segunda : primeira;
+}
+
+// A instrucao do operador fixa um tamanho? ("ate 45 caracteres", "40 letras")
+export function instrucaoFixaTamanho(instrucao: string | null | undefined): boolean {
+  return /\d+\s*(caracteres|caractere|letras|chars?)\b/i.test(String(instrucao ?? ""));
+}
+
+async function chamarCopy(prompt: string, photoUrls: string[] = []) {
   const apiKey = process.env.AI_API_KEY;
   const baseUrl = (process.env.AI_BASE_URL || "https://openrouter.ai/api/v1").replace(/\/$/, "");
   const model = copyModel();
@@ -448,6 +489,29 @@ export function numerosSemFonte(descricaoHtml: string, fonte: string): string[] 
 }
 
 const TITLE_MAX_LENGTH = 60;
+
+// Abaixo disto o titulo perde busca: 4 de 18 geracoes do GLM (e 2 de 22 do
+// Gemini) sairam assim em 2026-09-23, mesmo com "55 a 60" no prompt.
+export const TITLE_MIN_LENGTH = 50;
+
+const normalizar = (t: string) => t.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+
+// Palavras do NOME DO FORNECEDOR (e da marca) que nao aparecem em nenhum titulo de
+// anuncio concorrente do produto (candidatos do ML). Sinal de que ninguem busca
+// por elas - ex. a linha "Canary" ou "Iluminato" da Casa Adriano, enquanto em pet
+// ou cosmetico a linha ("Golden", "Meu Cacho") aparece nos concorrentes e fica.
+// So vira INFORMACAO sobre busca pro prompt: o titulo do concorrente em si nunca
+// entra (candidato nao confirmado nunca vira dado do produto).
+export function termosSemBusca(product: Pick<ProductWithRelations, "originalName" | "brand" | "candidates">): string[] {
+  const concorrentes = normalizar((product.candidates ?? []).map((c) => `${c.title ?? ""} ${c.name ?? ""}`).join(" "));
+  if (!concorrentes.trim()) return [];
+  const palavras = `${product.originalName ?? ""} ${product.brand ?? ""}`.match(/[\p{L}]{4,}/gu) ?? [];
+  const fora = new Set<string>();
+  for (const p of palavras) {
+    if (!new RegExp(`\\b${normalizar(p)}\\b`).test(concorrentes)) fora.add(p.charAt(0).toUpperCase() + p.slice(1).toLowerCase());
+  }
+  return [...fora].slice(0, 6);
+}
 
 // Conjuncoes/preposicoes curtas que ficam feias como ULTIMA palavra de um
 // titulo cortado (ex.: "...Refrigeracao e" - a proxima palavra que nao

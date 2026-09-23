@@ -43,13 +43,27 @@ O que o topo faz e nós não:
 
 ## Decisão
 
+**Outros nichos** (busca pública, 8 nichos: ferramenta, roupa, autopeça, cosmético,
+eletrônico, brinquedo, papelaria, pet): o ESQUELETO vale pra todos; o que muda é o
+"atributo que o comprador usa pra escolher" logo depois do tipo — autopeça: veículo + ano;
+roupa: gênero + modelagem + tecido; pet: marca/linha + público + peso; cosmético: função +
+linha + volume; eletrônico: marca + modelo no começo; brinquedo: personagem + marca + tamanho;
+papelaria: quantidade + matérias/folhas + marca; ferramenta: medida + aplicação.
+**Correção da regra de linha:** em pet/cosmético/eletrônico/brinquedo a LINHA é termo de busca
+(Golden, Meu Cacho, FreeClip, Barbie). O critério não é "linha fora" — é "a palavra aparece em
+algum anúncio concorrente?". Títulos de 176–200 caracteres na busca são anúncios de CATÁLOGO
+(título da ficha oficial), não referência pro limite de 60.
+
 ### 1. Receita no prompt (ordem de prioridade — o que não couber em 60 sai do FIM)
 1. Kit/jogo + quantidade, se houver ("Jogo 6", "Kit 3").
 2. Tipo do produto, no termo que o comprador digita.
 3. Uso / aplicação / ocasião principal, se os dados disserem.
 4. Material ou tecnologia que define o produto (Cristal, Led, Inox).
 5. A medida que o comprador filtra no nicho (capacidade, voltagem, tamanho, bitola).
-6. Marca — se for marca reconhecida; nome de linha/modelo interno só se sobrar espaço, no fim.
+6. Marca/linha — entra se o comprador busca por ela. Critério por CÓDIGO (`termosSemBusca`):
+   palavra do nome do fornecedor que não aparece em nenhum título de candidato do ML vai pro
+   fim. Só essa informação vai pro prompt — o título do concorrente nunca (candidato não
+   confirmado não vira dado do produto).
 7. Diferencial concreto, cor, ou sinônimo de busca pra completar até 55–60.
 
 Proibido: adjetivo vazio ("Premium", "Elegante", "Original", "Incrível", "Decoração
@@ -68,7 +82,20 @@ Título com menos de 50 caracteres → pede de novo UMA vez, dizendo o tamanho a
 segunda vier curta também, fica a MAIOR das duas. Instrução do operador com número explícito
 desliga a trava.
 
-## Validação (antes do merge)
+## Validação (feita, 2026-09-23)
+Mesmos 23 produtos (Casa Adriano, Ferragem Sandi, Papel Art, Mecânica Forte), GLM, só leitura:
+
+| | prompt anterior | receita nova |
+|---|---|---|
+| 55–60 caracteres | 12/23 | 19/23 |
+| abaixo de 50 | 4 | 0 (mínimo 52) |
+| "FULL FIT" em caixa alta | 3 | 0 |
+| tempo médio / pior | 7,9 s / 18,7 s | 10,5 s / 17,3 s |
+
+Termos novos conferidos contra os dados (24cm, VW, Antiderrapante, Lançador): todos existem.
+Ainda fraco: nome de linha às vezes no 3º lugar (Canary, Sheffield); fusível sem "Automotivo".
+
+## Validação planejada (original)
 Rodar, só leitura, os ~15 produtos gerados hoje na Casa Adriano (taças, vela, xícaras, jarra)
 com o prompt atual x o novo, no GLM: tamanho, presença de uso/sinônimo, nome copiado certo,
 enchimento. Comparar com os títulos do topo do ML do mesmo nicho.
