@@ -151,6 +151,7 @@ REGRAS CRITICAS:
 - FIDELIDADE: baseie tudo no produto REAL das fotos e nos dados da descricao. NAO invente especificacoes, medidas, funcionalidades, premios nem numeros.
 - A base de conhecimento abaixo e CONDICIONAL por categoria: aplique so o que combina com ESTE produto (um eletronico/ferramenta/cosmetico NAO leva estilo de brinquedo; so infantil/ludico leva fonte divertida e cores vivas).
 - Toda a copy em portugues do Brasil. Sem preco, sem "frete gratis", sem promessa absoluta, sem emoji.
+- ACENTUACAO: a copy (headline, subheadline, itens, rodape, avaliacoes) vai ESCRITA DENTRO DA IMAGEM. Use a acentuacao COMPLETA e correta do portugues: "precisão", "mãos", "liberação", "mecânica", "lançador", "obstáculo", "você" - NUNCA "precisao", "maos", "liberacao". Este prompt esta escrito sem acento por limitacao tecnica; a SUA resposta NAO pode imitar isso.
 - Para CADA item de img2_specs, escolha um "icone" que combine com o significado do item, SOMENTE desta lista: ${iconList}. Se nada encaixar, use "circle-check".
 - FAIXA DE RODAPE ("beneficios_rodape"): o numero de rotulos NAO e uma cota a preencher. Cada rotulo tem que apontar pra um dado que existe na descricao (spec da ficha, item da embalagem, caracteristica citada). PROIBIDO completar a faixa com promessa de LOGISTICA ou de VENDA que a descricao nao da: "envio imediato", "entrega rapida", "produto original", "garantia de qualidade", "kit completo", "qualidade premium", "alta durabilidade". Se so sobrarem 2 dados reais, devolva 2. Se a imagem 2 ja usou todos, devolva [].
 - DADOS: extraia os itens de spec e os beneficios da FICHA TECNICA, do CONTEUDO DA EMBALAGEM e do MODO DE USO da descricao (nao so do paragrafo inicial de marketing). Prefira SEMPRE o dado concreto da ficha (numero, medida, material, sensor, compatibilidade) a um adjetivo generico ("alta qualidade", "muito resistente"). Se a ficha contradiz a prosa de marketing, a FICHA vence. EXCECAO: peso (liquido ou bruto), largura, altura, profundidade, medida da embalagem, NCM, SKU, GTIN e codigo de barras NAO sao spec nem beneficio - existem por causa de frete e nota fiscal. Nunca vire headline, item de spec, rotulo de rodape ou legenda. Medida so entra quando for especificacao de USO declarada na descricao (ex.: "capacidade 5 litros", "rosca 1/2 polegada"), nunca a medida da caixa nem o peso de envio.
@@ -182,14 +183,22 @@ export async function generateArtDirection({
   title,
   desc,
   photoUrls,
+  tentativa = 1,
 }: {
   title: string;
   desc: string;
   photoUrls: string[];
+  // Uso interno: a 2a tentativa quando a copy volta sem acento (copySemAcento).
+  tentativa?: number;
 }): Promise<{ artDirection: ArtDirection; raw: string }> {
   const apiKey = process.env.AI_API_KEY;
   const baseUrl = (process.env.AI_BASE_URL || "https://openrouter.ai/api/v1").replace(/\/$/, "");
-  const model = process.env.AI_MODEL || "google/gemini-3-flash-preview";
+  // Modelo PROPRIO do diretor de arte (separado do AI_MODEL). Vazio = GLM 5.3
+  // Flash. Comparativo de 2026-09-23 (9 produtos, 3 projetos): brief completo 9/9
+  // nos dois, GLM ~3,6x mais barato, textos de spec mais concretos e rotulo de
+  // foto mais literal (acertou "embalagem" e "produto" onde o Gemini disse
+  // "card"). Rollback sem deploy: AI_MODEL_ART_DIRECTION="google/gemini-3-flash-preview".
+  const model = process.env.AI_MODEL_ART_DIRECTION || "z-ai/glm-5.3-flash";
   if (!apiKey) throw new Error("AI_API_KEY nao configurado");
 
   // No maximo 8 fotos pro diretor (era 5). O corte e na ORDEM DO ANUNCIO: com 5, um
@@ -203,7 +212,9 @@ export async function generateArtDirection({
   for (const url of photos) userContent.push({ type: "image_url", image_url: { url } });
 
   const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), 45_000);
+  // 90s (era 45): o GLM leva ~13s em media, 23s no pior caso medido. Folga pra
+  // variacao de provedor - estourar aqui faz o robo gerar SEM brief.
+  const timeout = setTimeout(() => controller.abort(), 90_000);
   let response: Response;
   try {
     response = await fetch(`${baseUrl}/chat/completions`, {
@@ -226,13 +237,19 @@ export async function generateArtDirection({
         // falha e o produto inteiro gera SEM direcao de arte (cai no catch de
         // generateArtDirection) - o modo fallback ignora layout, paleta e copy,
         // entao a falha nao aparece como erro, aparece como imagem generica.
-        max_tokens: 4000,
+        max_tokens: 8000,
+        // GLM e modelo de RACIOCINIO: o raciocinio sai deste mesmo orcamento (8000,
+        // era 4000). "minimal" e o piso - ele nao aceita desligar. O gargalo de tempo
+        // e o provedor, nao o raciocinio: pedir o de maior vazao. Modelo sem
+        // raciocinio (Gemini, no rollback) ignora os dois campos.
+        reasoning: { effort: "minimal" },
+        provider: { sort: "throughput" },
       }),
       signal: controller.signal,
     });
   } catch (error) {
     if (error instanceof Error && error.name === "AbortError") {
-      throw new Error("Tempo limite do diretor de arte excedido apos 45 segundos");
+      throw new Error("Tempo limite do diretor de arte excedido apos 90 segundos");
     }
     throw error;
   } finally {
@@ -244,6 +261,14 @@ export async function generateArtDirection({
 
   const content = raw.choices?.[0]?.message?.content ?? "";
   const artDirection = parseArtDirectionJson(content);
+  // TRAVA de acento: a copy vai escrita DENTRO da imagem, e o prompt (sem acento
+  // por limitacao tecnica) as vezes e imitado - 1 em 18 briefs do GLM no
+  // comparativo, mesmo com a regra explicita no prompt. Pede de novo UMA vez; se
+  // a segunda tambem vier assim, segue com ela (brief sem acento e melhor que
+  // robo gerando sem brief nenhum).
+  if (tentativa < 2 && copySemAcento(artDirection).length) {
+    return generateArtDirection({ title, desc, photoUrls, tentativa: tentativa + 1 });
+  }
   artDirection.imagens_sem_angulo_real = deriveSemAngulo(artDirection);
   stripDadoDeFicha(artDirection);
   return { artDirection, raw: JSON.stringify(raw) };
@@ -324,4 +349,23 @@ function parseArtDirectionJson(content: string): ArtDirection {
     if (!match) throw new Error("Resposta do diretor de arte nao contem JSON valido");
     return JSON.parse(match[0]);
   }
+}
+
+// Palavras da copy que em portugues SEMPRE levam cedilha/til e vieram sem:
+// "-cao/-coes/-sao/-soes" ("liberacao", "precisao", "articulacoes"). Sinal forte e
+// sem falso positivo pratico - diferente de "facil"/"pais", que podem estar certos
+// sem acento dependendo do sentido. So olha os campos que viram texto na imagem.
+export function copySemAcento(ad: ArtDirection): string[] {
+  const campos = [
+    ad.img2_specs?.headline,
+    ad.img2_specs?.subheadline,
+    ...(ad.img2_specs?.itens ?? []).flatMap((i) => [i?.titulo, i?.descricao]),
+    ...(ad.img2_specs?.beneficios_rodape ?? []),
+    ad.img3_avaliacoes?.headline,
+    ad.img3_avaliacoes?.subheadline,
+    ...(ad.img3_avaliacoes?.cards ?? []).map((c) => c?.texto),
+    ...(ad.img3_avaliacoes?.beneficios_rodape ?? []),
+  ];
+  const texto = campos.filter(Boolean).join(" ");
+  return [...new Set(texto.match(/\b[a-z]+(?:cao|coes|sao|soes)\b/gi) ?? [])];
 }
