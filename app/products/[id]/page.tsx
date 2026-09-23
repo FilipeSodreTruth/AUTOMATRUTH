@@ -440,6 +440,7 @@ export default async function ProductReviewPage({ params }: { params: Promise<{ 
                 initialTitleSeo={latestAi?.titleSeo ?? ""}
                 initialDescriptionHtml={latestAi?.descriptionHtml ?? ""}
                 initialStatus={product.status}
+                initialSpecWarning={latestAi?.specWarning ?? null}
                 sheetFields={sheetFields}
                 sheetDescription={sheetDescription}
                 announcementTitle={announcementTitle}

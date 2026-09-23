@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { buildProductCopyPrompt, generateCopyWithAi, observeProductPhotos } from "@/lib/ai-copy";
+import { buildProductCopyPrompt, generateCopyWithAi, numerosSemFonte, observeProductPhotos } from "@/lib/ai-copy";
 import { resolveCopyPhotoUrls } from "@/lib/candidate-media";
 import { prisma } from "@/lib/prisma";
 import { findTitlePatternExamples } from "@/lib/title-pattern-reference";
@@ -111,12 +111,17 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
     const keptDesc = typeof payload.currentDescriptionHtml === "string" ? payload.currentDescriptionHtml : "";
     const finalTitle = scope === "description" && keptTitle ? keptTitle : result.titleSeo;
     const finalDesc = scope === "title" && keptDesc ? keptDesc : result.descriptionHtml;
+    // Aviso sobre a descricao que FICA, nao a que o modelo gerou: no ajuste "so
+    // titulo" a descricao do editor e preservada.
+    const semFonte = numerosSemFonte(finalDesc, prompt);
+    const specWarning = semFonte.length ? `A descrição cita ${semFonte.join(", ")}, que não está nos dados do produto.` : null;
     const updated = await prisma.aiGeneration.update({
       where: { id: aiGeneration.id },
       data: {
         titleSeo: finalTitle,
         descriptionHtml: finalDesc,
         rawResponse: result.rawResponse,
+        specWarning,
         status: "ai_generated"
       }
     });
@@ -126,7 +131,8 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
       aiGenerationId: updated.id,
       status: "ai_generated",
       titleSeo: updated.titleSeo,
-      descriptionHtml: updated.descriptionHtml
+      descriptionHtml: updated.descriptionHtml,
+      specWarning: updated.specWarning
     });
   } catch (error) {
     await prisma.aiGeneration.update({

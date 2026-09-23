@@ -8,6 +8,12 @@ export type PatchNote = {
 // CLAUDE.md na raiz do repo pra convencao de quando adicionar uma entrada).
 export const PATCH_NOTES: PatchNote[] = [
   {
+    date: "2026-09-23",
+    title: "Aviso quando a descrição cita uma medida que não está nos dados",
+    description:
+      "Se a IA escrever um número com unidade (ex.: 29mm, 500ml) que não aparece nos dados do produto, o painel de texto mostra \"⚠ Confira\" com a medida. Nada é bloqueado: é só pra você revisar antes de aprovar. O título e a descrição também passam a ser gerados por um modelo novo, mais barato e mais preciso."
+  },
+  {
     date: "2026-09-22",
     title: "Sugestão de fotos por nicho na aba Imagens",
     description:

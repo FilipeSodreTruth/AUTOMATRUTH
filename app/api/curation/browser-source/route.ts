@@ -181,6 +181,7 @@ async function generateCopyForProduct(productReviewId: string) {
         titleSeo: result.titleSeo,
         descriptionHtml: result.descriptionHtml,
         rawResponse: result.rawResponse,
+        specWarning: result.specWarning,
         status: "ai_generated"
       }
     });
