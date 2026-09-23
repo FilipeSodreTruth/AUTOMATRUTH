@@ -32,7 +32,7 @@ export type ProductImageItem = {
   // Aviso de checagem automatica de fidelidade (so 4-ambientada, ver
   // lib/image-fidelity-check.ts). So sinaliza - nunca muda o status.
   fidelityWarning?: string | null;
-  // Ideia de foto aceita pelo operador (slots 5/6): JSON { texto, tipo, fotoBase }.
+  // Ideia de foto aceita pelo operador (slots 5/6): JSON { texto, tipo, fotoBase, fotoBaseUrl }.
   // Ver lib/foto-ideas.ts.
   ideaBrief?: string | null;
 };
@@ -44,6 +44,7 @@ type FotoIdeia = {
   porQue: string;
   tipo: "foto" | "arte";
   fotoBase: number;
+  evidencia: string;
   jaExiste: boolean;
 };
 
@@ -132,6 +133,8 @@ export function ProductImagesPanel({
   // Sugestoes de foto do nicho. NAO sao persistidas: existem enquanto a tela esta
   // aberta (ver ponytail em app/api/products/[id]/foto-ideas/route.ts).
   const [ideias, setIdeias] = useState<FotoIdeia[] | null>(null);
+  // As fotos de referencia na ordem em que o modelo numerou (foto_base 1 = [0]).
+  const [fotosDaSugestao, setFotosDaSugestao] = useState<string[]>([]);
   const [pedindoIdeias, setPedindoIdeias] = useState(false);
   const [aceitandoIdeia, setAceitandoIdeia] = useState<number | null>(null);
 
@@ -460,6 +463,7 @@ export function ProductImagesPanel({
       const data = await response.json().catch(() => ({}));
       if (!response.ok || !data.ok) throw new Error(data.error || "Falha ao pedir sugestões.");
       setIdeias(Array.isArray(data.ideias) ? data.ideias : []);
+      setFotosDaSugestao(Array.isArray(data.fotos) ? data.fotos : []);
     } catch (error) {
       setMessage({ type: "error", text: error instanceof Error ? error.message : "Falha ao pedir sugestões." });
     } finally {
@@ -478,7 +482,9 @@ export function ProductImagesPanel({
       const response = await fetch(`/api/products/${productId}/foto-ideas/aceitar`, {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ slot, ideia })
+        // A URL que a tela MOSTROU: o servidor confere contra a lista atual e
+        // recusa se as fotos de referencia mudaram desde a sugestao.
+        body: JSON.stringify({ slot, ideia, fotoBaseUrl: fotosDaSugestao[ideia.fotoBase - 1] ?? "" })
       });
       const data = await response.json().catch(() => ({}));
       if (!response.ok || !data.ok) throw new Error(data.error || "Falha ao aceitar a sugestão.");
@@ -971,7 +977,20 @@ export function ProductImagesPanel({
                   className="flex flex-col gap-1.5 rounded-control border p-2 sm:flex-row sm:items-start sm:justify-between sm:gap-3"
                   style={{ borderColor: "var(--line)" }}
                 >
-                  <div className="min-w-0">
+                  {/* A foto de referencia de onde a ideia saiu: o operador confere de
+                      relance se o detalhe pedido esta mesmo nela. */}
+                  {fotosDaSugestao[ideia.fotoBase - 1] && (
+                    <a href={fotosDaSugestao[ideia.fotoBase - 1]} target="_blank" rel="noreferrer" className="shrink-0" title={`Foto de referência ${ideia.fotoBase}`}>
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img
+                        src={imageThumb(fotosDaSugestao[ideia.fotoBase - 1], 128)}
+                        alt={`Foto de referência ${ideia.fotoBase}`}
+                        className="h-14 w-14 rounded-control border object-cover"
+                        style={{ borderColor: "var(--line)" }}
+                      />
+                    </a>
+                  )}
+                  <div className="min-w-0 flex-1">
                     <p className="text-xs font-semibold" style={{ color: "var(--ink)" }}>
                       {ideia.titulo}
                       {ideia.jaExiste && (
@@ -979,6 +998,11 @@ export function ProductImagesPanel({
                       )}
                     </p>
                     {ideia.oQueMostra && <p className="text-[11px] leading-snug" style={{ color: "var(--muted)" }}>{ideia.oQueMostra}</p>}
+                    {ideia.evidencia && (
+                      <p className="text-[11px] leading-snug" style={{ color: "var(--muted)" }}>
+                        <span className="font-medium" style={{ color: "var(--ink)" }}>Na foto {ideia.fotoBase}:</span> {ideia.evidencia}
+                      </p>
+                    )}
                     {ideia.porQue && <p className="text-[11px] leading-snug" style={{ color: "var(--info)" }}>{ideia.porQue}</p>}
                   </div>
                   <div className="flex shrink-0 gap-1.5">

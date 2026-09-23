@@ -51,8 +51,10 @@ export async function POST(request: NextRequest) {
   // muda e a FONTE dela e o "tipo", que diz qual prompt montar (foto x arte).
   const idea = product.images[0]?.ideaBrief;
   if (idea) {
-    const { texto, tipo } = fromJsonString<{ texto?: string; tipo?: string }>(idea, {});
-    if (texto) return NextResponse.json({ ok: true, cached: true, styleBrief: texto, tipo: tipo === "arte" ? "arte" : "foto" });
+    const { texto, tipo, fotoBaseUrl } = fromJsonString<{ texto?: string; tipo?: string; fotoBaseUrl?: string }>(idea, {});
+    // fotoBaseUrl: a foto de referencia que SUSTENTA a ideia. O robo manda ela
+    // primeiro pro gerador. Ausente so em ideia aceita antes desse campo existir.
+    if (texto) return NextResponse.json({ ok: true, cached: true, styleBrief: texto, tipo: tipo === "arte" ? "arte" : "foto", fotoBaseUrl: fotoBaseUrl || null });
   }
 
   // A url vem do BANCO, nunca do corpo do request: o robo roda na maquina do

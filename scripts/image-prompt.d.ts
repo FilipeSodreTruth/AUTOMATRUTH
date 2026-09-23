@@ -36,4 +36,6 @@ export function buildIdeaPhotoPrompt(opts?: {
   correction?: string;
   imageCount?: number;
   target?: "codex" | "openai";
+  // true quando a 1a foto anexada e a que sustenta a ideia (fotoBaseUrl).
+  fotoBaseNaPrimeira?: boolean;
 }): string;
