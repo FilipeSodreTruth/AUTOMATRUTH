@@ -196,7 +196,11 @@ export async function generateFotoIdeas({
 }): Promise<FotoIdeia[]> {
   const apiKey = process.env.AI_API_KEY;
   const baseUrl = (process.env.AI_BASE_URL || "https://openrouter.ai/api/v1").replace(/\/$/, "");
-  const model = process.env.AI_MODEL || "google/gemini-3-flash-preview";
+  // Modelo PROPRIO desta tarefa, separado do AI_MODEL (titulo/descricao/diretor de
+  // arte). Roda so quando o operador clica, entao pagar um modelo melhor aqui custa
+  // pouco no total. GLM 5.3 Flash: Intelligence Index 42 contra 18 do Gemini 3
+  // Flash, a 1/6 do preco de saida (comparativo de 2026-09-23).
+  const model = process.env.AI_MODEL_FOTO_IDEAS || "z-ai/glm-5.3-flash";
   if (!apiKey) throw new Error("AI_API_KEY nao configurado");
 
   const photos = fotosParaSugestao(photoUrls);
@@ -207,7 +211,9 @@ export async function generateFotoIdeas({
   for (const url of photos) userContent.push({ type: "image_url", image_url: { url } });
 
   const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), 45_000);
+  // 90s (era 45): o GLM e ~3,5x mais lento que o Gemini e ainda raciocina antes
+  // de responder. Operador clicou e espera - melhor esperar que falhar.
+  const timeout = setTimeout(() => controller.abort(), 90_000);
   let response: Response;
   try {
     response = await fetch(`${baseUrl}/chat/completions`, {
@@ -225,13 +231,23 @@ export async function generateFotoIdeas({
           { role: "user", content: userContent },
         ],
         temperature: 0.4,
-        max_tokens: 2000,
+        // Modelo de RACIOCINIO: o raciocinio sai do MESMO orcamento de max_tokens.
+        // Com 2000, o GLM gastava tudo pensando e devolvia resposta vazia - medido
+        // no comparativo de titulos, onde ele falhou 10/10 com max_tokens 900. O
+        // orcamento cobre raciocinio + resposta; "medium" porque julgar angulo e
+        // exatamente o que esta tarefa precisa. Modelo sem raciocinio ignora o campo.
+        max_tokens: 8000,
+        reasoning: { effort: "medium" },
+        // Modelo aberto: varios provedores rodam o GLM no OpenRouter, com vazao bem
+        // diferente. No comparativo de 2026-09-23, pedir o de maior vazao derrubou o
+        // pior caso de 38s pra 14s na copy. Modelo com provedor unico ignora.
+        provider: { sort: "throughput" },
       }),
       signal: controller.signal,
     });
   } catch (error) {
     if (error instanceof Error && error.name === "AbortError") {
-      throw new Error("Tempo limite das sugestoes de foto excedido apos 45 segundos");
+      throw new Error("Tempo limite das sugestoes de foto excedido apos 90 segundos");
     }
     throw error;
   } finally {
