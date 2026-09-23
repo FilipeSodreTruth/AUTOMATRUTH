@@ -662,6 +662,10 @@ model AiGeneration {
   status               String          @default("ai_pending")
   operatorInstruction  String?
   rawResponse          String?
+  // Aviso da trava de numero inventado (numerosSemFonte, lib/ai-copy.ts): medida
+  // que a descricao cita e os dados do produto nao tem. So sinaliza, nunca bloqueia
+  // - mesmo papel do ProductImage.fidelityWarning. Null = nada suspeito.
+  specWarning          String?
   // Quem APROVOU o texto (status ai_approved) e quando. Usado no Relatorio de
   // produtos para creditar o produto finalizado a um usuario. So preenche a
   // partir do deploy desta feature — geracoes historicas ficam sem dono.

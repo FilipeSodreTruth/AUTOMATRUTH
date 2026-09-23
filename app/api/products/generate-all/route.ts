@@ -84,6 +84,7 @@ export async function POST() {
           titleSeo: result.titleSeo,
           descriptionHtml: result.descriptionHtml,
           rawResponse: result.rawResponse,
+          specWarning: result.specWarning,
           status: "ai_generated"
         }
       });
@@ -149,7 +150,7 @@ export async function POST() {
         const result = await generateCopyWithAi(prompt, variationFallbackPhotos);
         await prisma.aiGeneration.update({
           where: { id: aiGeneration.id },
-          data: { titleSeo: result.titleSeo, descriptionHtml: result.descriptionHtml, rawResponse: result.rawResponse, status: "ai_generated" }
+          data: { titleSeo: result.titleSeo, descriptionHtml: result.descriptionHtml, rawResponse: result.rawResponse, specWarning: result.specWarning, status: "ai_generated" }
         });
         await prisma.productReview.update({ where: { id: variation.id }, data: { status: "ai_generated" } });
         results.push({ productReviewId: variation.id, rowId: variation.rowId, ok: true });

@@ -288,7 +288,7 @@ export async function observeProductPhotos(productName: string, photoUrls: strin
   const apiKey = process.env.AI_API_KEY;
   if (!apiKey) return "";
   const baseUrl = (process.env.AI_BASE_URL || "https://openrouter.ai/api/v1").replace(/\/$/, "");
-  const model = process.env.AI_MODEL || "google/gemini-3-flash-preview";
+  const model = copyModel();
   const urls = photoUrls.filter((url) => typeof url === "string" && /^(https?:|data:)/i.test(url)).slice(0, 4);
   if (!urls.length) return "";
   const photos = await Promise.all(urls.map(imageToDataUrlOrSelf));
@@ -312,7 +312,10 @@ export async function observeProductPhotos(productName: string, photoUrls: strin
           { role: "user", content: [{ type: "text", text: instruction }, ...photos.map((url) => ({ type: "image_url", image_url: { url } }))] }
         ],
         temperature: 0.1,
-        max_tokens: 300
+        // 1500 (era 300): cobre raciocinio + resposta. A resposta continua curta
+        // (ate 5 itens) - quem limita e a instrucao, nao o orcamento.
+        max_tokens: 1500,
+        ...REASONING_PARAMS
       }),
       signal: controller.signal
     });
@@ -335,7 +338,7 @@ export async function observeProductPhotos(productName: string, photoUrls: strin
 export async function generateCopyWithAi(prompt: string, photoUrls: string[] = []) {
   const apiKey = process.env.AI_API_KEY;
   const baseUrl = (process.env.AI_BASE_URL || "https://openrouter.ai/api/v1").replace(/\/$/, "");
-  const model = process.env.AI_MODEL || "google/gemini-3-flash-preview";
+  const model = copyModel();
 
   if (!apiKey) {
     throw new Error("AI_API_KEY nao configurado");
@@ -370,7 +373,10 @@ export async function generateCopyWithAi(prompt: string, photoUrls: string[] = [
           { role: "user", content: userContent }
         ],
         temperature: 0.3,
-        max_tokens: 900
+        // 4000 (era 900): cobre raciocinio + resposta. Com 900 o GLM gastou o
+        // orcamento inteiro pensando e devolveu resposta vazia (10/10 no comparativo).
+        max_tokens: 4000,
+        ...REASONING_PARAMS
       }),
       signal: controller.signal
     });
@@ -390,11 +396,55 @@ export async function generateCopyWithAi(prompt: string, photoUrls: string[] = [
 
   const content = raw.choices?.[0]?.message?.content ?? "";
   const parsed = parseAiJson(content);
+  const descriptionHtml = normalizeDescriptionHtml(String(parsed.descricao_html ?? parsed.descriptionHtml ?? "").trim());
+  const semFonte = numerosSemFonte(descriptionHtml, prompt);
   return {
     titleSeo: clampTitleSeo(String(parsed.titulo_seo ?? parsed.titleSeo ?? "").trim()),
-    descriptionHtml: normalizeDescriptionHtml(String(parsed.descricao_html ?? parsed.descriptionHtml ?? "").trim()),
+    descriptionHtml,
+    // Aviso (nunca bloqueio): medida que a descricao cita e os dados nao tem.
+    specWarning: semFonte.length ? `A descrição cita ${semFonte.join(", ")}, que não está nos dados do produto.` : null,
     rawResponse: toJsonString(raw)
   };
+}
+
+// Modelo da COPY (titulo + descricao + visao da foto), separado do AI_MODEL que
+// ainda serve diretor de arte, fidelidade, classificador etc. Ver
+// docs/superpowers/specs/2026-09-23-modelo-copy-glm-design.md. Rollback sem deploy:
+// AI_MODEL_COPY="google/gemini-3-flash-preview" no EasyPanel.
+function copyModel(): string {
+  return process.env.AI_MODEL_COPY || "z-ai/glm-5.3-flash";
+}
+
+// GLM 5.3 Flash nao aceita desligar o raciocinio; "minimal" e o piso. O gargalo de
+// tempo e o PROVEDOR, nao o raciocinio (26-29 tokens em todo esforco): pedir o de
+// maior vazao derrubou o pior caso de 38s pra 13,6s. Modelo sem raciocinio / com
+// provedor unico ignora os dois campos.
+const REASONING_PARAMS = {
+  reasoning: { effort: "minimal" },
+  provider: { sort: "throughput" }
+} as const;
+
+// TRAVA de numero inventado - mesma licao de clampTitleSeo/stripDadoDeFicha: o
+// prompt proibe inventar, mas prompt nao e garantia. Caso real (comparativo
+// 2026-09-23): os dados diziam "nove serras de 19mm a 64mm" e a descricao listou
+// diametros intermediarios que ninguem informou. Todo numero COM UNIDADE da
+// descricao tem que aparecer na fonte (o prompt, que ja inclui a observacao da
+// foto). Devolve os que nao aparecem; quem chama so AVISA, nunca bloqueia.
+const MEDIDA = /(\d+(?:[.,]\d+)?)\s*(ml|litros?|l\/h|l|cm|mm|m|kg|g|t|w|v|mca|pe[çc]as|p[çc]s|%)(?![a-zà-ú])/gi;
+
+export function numerosSemFonte(descricaoHtml: string, fonte: string): string[] {
+  const texto = String(descricaoHtml || "").replace(/<[^>]+>/g, " ");
+  const src = String(fonte || "").toLowerCase();
+  const faltando = new Set<string>();
+  for (const m of texto.matchAll(MEDIDA)) {
+    const n = m[1];
+    const variantes = [n, n.replace(",", "."), n.replace(".", ",")];
+    // Numero precisa estar na fonte como numero inteiro, nao pedaco de outro
+    // ("22" nao vale por estar dentro de "2022").
+    const presente = variantes.some((v) => new RegExp(`(^|[^\\d.,])${v.replace(/[.]/g, "\\.")}(?![\\d]|[.,]\\d)`).test(src));
+    if (!presente) faltando.add(m[0].trim());
+  }
+  return [...faltando];
 }
 
 const TITLE_MAX_LENGTH = 60;

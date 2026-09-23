@@ -21,6 +21,7 @@ export function ProductAiPanel({
   initialTitleSeo,
   initialDescriptionHtml,
   initialStatus,
+  initialSpecWarning = null,
   sheetFields = [],
   sheetDescription = "",
   announcementTitle = "",
@@ -34,6 +35,8 @@ export function ProductAiPanel({
   initialTitleSeo: string;
   initialDescriptionHtml: string;
   initialStatus: string;
+  // Aviso da trava de numero inventado (AiGeneration.specWarning): so sinaliza.
+  initialSpecWarning?: string | null;
   sheetFields?: SheetField[];
   sheetDescription?: string;
   announcementTitle?: string;
@@ -49,6 +52,7 @@ export function ProductAiPanel({
   const [instruction, setInstruction] = useState("");
   const [adjustScope, setAdjustScope] = useState<"all" | "title" | "description">("all");
   const [status, setStatus] = useState(initialStatus);
+  const [specWarning, setSpecWarning] = useState<string | null>(initialSpecWarning);
   const [adjusting, setAdjusting] = useState(false);
   const [message, setMessage] = useState<{ type: "success" | "error"; text: string } | null>(null);
   // Baseline do texto salvo: fechar com edicao nao salva pede confirmacao.
@@ -76,6 +80,7 @@ export function ProductAiPanel({
       if (!response.ok || !data.ok) throw new Error(data.error || "Falha ao gerar texto.");
       setTitleSeo(data.titleSeo ?? "");
       setDescriptionText(htmlToPlainText(data.descriptionHtml ?? ""));
+      setSpecWarning(data.specWarning ?? null);
       setStatus("ai_generated");
       // O texto gerado JA esta salvo no servidor: sem isto, fechar depois de
       // gerar pedia "descartar alteracoes" e o descarte voltava ao texto antigo.
@@ -110,6 +115,7 @@ export function ProductAiPanel({
       return;
     }
     const nextTitle = data.titleSeo ?? titleSeo;
+    setSpecWarning(data.specWarning ?? null);
     const nextDescription = htmlToPlainText(data.descriptionHtml ?? plainTextToHtml(descriptionText));
     setTitleSeo(nextTitle);
     setDescriptionText(nextDescription);
@@ -168,6 +174,9 @@ export function ProductAiPanel({
       </div>
       {message && !modalOpen && (
         <p className="mt-3 text-sm font-medium" style={{ color: message.type === "error" ? "var(--danger)" : "var(--ok)" }}>{message.text}</p>
+      )}
+      {specWarning && !modalOpen && (
+        <p className="mt-2 text-sm font-medium" style={{ color: "var(--warn)" }}>⚠ Confira: {specWarning}</p>
       )}
 
       {modalOpen && (
@@ -264,6 +273,9 @@ export function ProductAiPanel({
                 </div>
                 {message && (
                   <p className="mt-3 text-sm font-medium" style={{ color: message.type === "error" ? "var(--danger)" : "var(--ok)" }}>{message.text}</p>
+                )}
+                {specWarning && (
+                  <p className="mt-2 text-sm font-medium" style={{ color: "var(--warn)" }}>⚠ Confira: {specWarning}</p>
                 )}
               </div>
 
