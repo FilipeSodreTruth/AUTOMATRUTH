@@ -1,6 +1,7 @@
 import { fromJsonString, toJsonString } from "@/lib/json";
 import { parseDimCm, parseWeightKg } from "@/lib/ml-market";
 import { prisma } from "@/lib/prisma";
+import { modeloDaTarefa, orcamentoTokens, PARAMS_RACIOCINIO } from "@/lib/ai-model";
 
 export type EnrichSource = "anuncio" | "ia";
 
@@ -193,7 +194,7 @@ async function estimateWithAi(
   const apiKey = process.env.AI_API_KEY;
   if (!apiKey) return {};
   const baseUrl = (process.env.AI_BASE_URL || "https://openrouter.ai/api/v1").replace(/\/$/, "");
-  const model = process.env.AI_MODEL || "google/gemini-3-flash-preview";
+  const model = modeloDaTarefa("AI_MODEL_ENRIQUECIMENTO");
 
   const desc = stripHtml(descriptionHtml || String(sheet["Principais informações do produto"] ?? "")).slice(0, 700);
   const keys = fields.map((f) => f.aiKey);
@@ -215,7 +216,7 @@ async function estimateWithAi(
     .join("\n");
 
   const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), 25_000);
+  const timeout = setTimeout(() => controller.abort(), 60_000); // era 25_000: GLM + variacao de provedor
   try {
     const response = await fetch(`${baseUrl}/chat/completions`, {
       method: "POST",
@@ -232,7 +233,8 @@ async function estimateWithAi(
           { role: "user", content: prompt }
         ],
         temperature: 0.2,
-        max_tokens: 300
+        max_tokens: orcamentoTokens(300),
+        ...PARAMS_RACIOCINIO
       }),
       signal: controller.signal
     });
