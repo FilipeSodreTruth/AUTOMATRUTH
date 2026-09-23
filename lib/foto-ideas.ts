@@ -238,6 +238,10 @@ export async function generateFotoIdeas({
         // exatamente o que esta tarefa precisa. Modelo sem raciocinio ignora o campo.
         max_tokens: 8000,
         reasoning: { effort: "medium" },
+        // Modelo aberto: varios provedores rodam o GLM no OpenRouter, com vazao bem
+        // diferente. No comparativo de 2026-09-23, pedir o de maior vazao derrubou o
+        // pior caso de 38s pra 14s na copy. Modelo com provedor unico ignora.
+        provider: { sort: "throughput" },
       }),
       signal: controller.signal,
     });
