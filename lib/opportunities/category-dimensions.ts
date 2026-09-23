@@ -18,6 +18,7 @@
 import { prisma } from "@/lib/prisma";
 import { meliFetchCached } from "@/lib/meli-client";
 import type { MlPackageDimensions } from "@/lib/ml-package-dimensions";
+import { modeloDaTarefa, orcamentoTokens, PARAMS_RACIOCINIO } from "@/lib/ai-model";
 
 export type CategoryDimension = MlPackageDimensions & {
   /** Nome da categoria, para leitura humana na tela. */
@@ -96,14 +97,14 @@ async function nomeDaCategoria(categoryId: string): Promise<string | null> {
   return nome || null;
 }
 
-async function estimarComIa(
+export async function estimarComIa(
   categoryId: string,
   nome: string | null
 ): Promise<MlPackageDimensions | null> {
   const apiKey = process.env.AI_API_KEY;
   if (!apiKey || !nome) return null;
   const baseUrl = (process.env.AI_BASE_URL || "https://openrouter.ai/api/v1").replace(/\/$/, "");
-  const model = process.env.AI_MODEL || "google/gemini-3-flash-preview";
+  const model = modeloDaTarefa("AI_MODEL_OPORTUNIDADES");
 
   const prompt = [
     `Categoria do Mercado Livre Brasil: "${nome}" (id ${categoryId}).`,
@@ -131,7 +132,8 @@ async function estimarComIa(
           { role: "user", content: prompt }
         ],
         temperature: 0.2,
-        max_tokens: 200
+        max_tokens: orcamentoTokens(200),
+        ...PARAMS_RACIOCINIO
       })
     });
     if (!resposta.ok) return null;

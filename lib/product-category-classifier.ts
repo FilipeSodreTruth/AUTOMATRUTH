@@ -1,4 +1,5 @@
 import { parseAiJson } from "@/lib/ai-copy";
+import { modeloDaTarefa, orcamentoTokens, PARAMS_RACIOCINIO } from "@/lib/ai-model";
 
 export type ClassifyItem = { id: string; name: string; brand: string | null; productType: string | null };
 export type CategoryOption = { id: string; name: string };
@@ -38,11 +39,11 @@ export async function classifyProductsWithAi(
   const apiKey = process.env.AI_API_KEY;
   if (!apiKey) throw new Error("AI_API_KEY nao configurado");
   const baseUrl = (process.env.AI_BASE_URL || "https://openrouter.ai/api/v1").replace(/\/$/, "");
-  const model = process.env.AI_MODEL || "google/gemini-3-flash-preview";
+  const model = modeloDaTarefa("AI_MODEL_CATEGORIA");
   const prompt = buildClassificationPrompt(items, existingCategories);
 
   const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), 25_000);
+  const timeout = setTimeout(() => controller.abort(), 60_000); // era 25_000: GLM + variacao de provedor
   let response: Response;
   try {
     response = await fetch(`${baseUrl}/chat/completions`, {
@@ -60,7 +61,8 @@ export async function classifyProductsWithAi(
           { role: "user", content: prompt }
         ],
         temperature: 0.2,
-        max_tokens: 2000
+        max_tokens: orcamentoTokens(2000),
+        ...PARAMS_RACIOCINIO
       }),
       signal: controller.signal
     });

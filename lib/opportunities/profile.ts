@@ -1,3 +1,4 @@
+import { modeloDaTarefa, orcamentoTokens, PARAMS_RACIOCINIO } from "@/lib/ai-model";
 export const PHOTO_FEATURE_KEYS = [
   "silhouette",
   "length",
@@ -300,9 +301,9 @@ export async function suggestPhotoFeatures(
   const apiKey = process.env.AI_API_KEY;
   if (!apiKey) return [];
   const baseUrl = (process.env.AI_BASE_URL || "https://openrouter.ai/api/v1").replace(/\/$/, "");
-  const model = process.env.AI_MODEL || "google/gemini-3-flash-preview";
+  const model = modeloDaTarefa("AI_MODEL_OPORTUNIDADES");
   const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), 30_000);
+  const timeout = setTimeout(() => controller.abort(), 60_000); // era 30_000: GLM + variacao de provedor
   let response: Response;
   try {
     response = await fetch(`${baseUrl}/chat/completions`, {
@@ -323,7 +324,8 @@ export async function suggestPhotoFeatures(
           ]
         }],
         temperature: 0.1,
-        max_tokens: 500
+        max_tokens: orcamentoTokens(500),
+        ...PARAMS_RACIOCINIO
       }),
       signal: controller.signal
     });
