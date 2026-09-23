@@ -9,6 +9,12 @@ export type PatchNote = {
 export const PATCH_NOTES: PatchNote[] = [
   {
     date: "2026-09-23",
+    title: "Títulos mais completos, no padrão dos anúncios que mais aparecem no ML",
+    description:
+      "A IA segue agora a ordem dos anúncios do topo da busca: tipo do produto, pra que serve, a medida que o comprador filtra e a marca. Título com menos de 50 caracteres é refeito na hora. No ajuste, pedir \"poucos caracteres\" não encurta mais o título; pra mudar o tamanho, diga o número (\"até 45 caracteres\")."
+  },
+  {
+    date: "2026-09-23",
     title: "Aviso quando a descrição cita uma medida que não está nos dados",
     description:
       "Se a IA escrever um número com unidade (ex.: 29mm, 500ml) que não aparece nos dados do produto, o painel de texto mostra \"⚠ Confira\" com a medida. Nada é bloqueado: é só pra você revisar antes de aprovar. O título e a descrição também passam a ser gerados por um modelo novo, mais barato e mais preciso."
