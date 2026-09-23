@@ -852,6 +852,7 @@ export function buildIdeaPhotoPrompt({
   correction = "",
   imageCount = 1,
   target = "codex",
+  fotoBaseNaPrimeira = false,
 } = {}) {
   const correctionBlock = String(correction || "").trim()
     ? [
@@ -859,6 +860,13 @@ export function buildIdeaPhotoPrompt({
         `"${String(correction).trim()}"`,
         "",
       ].join("\n")
+    : "";
+
+  // O robo poe a foto que SUSTENTA a ideia em primeiro lugar (fotoBaseUrl, ver
+  // codex-image-robot.mjs). Dizer isso ao gerador e o que amarra o pedido a UMA
+  // foto concreta - sem isso ele escolhe sozinho de onde tirar o detalhe.
+  const fotoBaseLinha = fotoBaseNaPrimeira
+    ? "- A PRIMEIRA foto anexada e a que sustenta este pedido: o detalhe ou angulo pedido APARECE NELA. Tire o enquadramento dela. As outras fotos servem so pra fidelidade do produto (cor, material, marca), nunca pra decidir o que aproximar."
     : "";
 
   const ambienteLinha = artDirection && typeof artDirection === "object" && artDirection.tema_mundo
@@ -875,6 +883,7 @@ export function buildIdeaPhotoPrompt({
     "COMO EXECUTAR:",
     "- E uma FOTO, nao um infografico: PROIBIDO texto, headline, rotulo sobreposto, icone, seta, callout, moldura, selo ou qualquer grafismo. Se o pedido citar um texto, ignore o texto e fotografe so o produto.",
     "- O pedido descreve ENQUADRAMENTO (distancia, angulo, recorte, quantas unidades aparecem), nunca uma mudanca no produto.",
+    ...(fotoBaseLinha ? [fotoBaseLinha] : []),
     `- ${ambienteLinha}`,
     "- Luz de estudio suave, foco nitido na parte que o pedido manda mostrar, sem sombra dura.",
     "- O QUE O PEDIDO MANDA MOSTRAR JA APARECE numa das fotos anexadas - o pedido nasceu de la. Fotografe o que esta la, de mais perto ou de outro ponto de vista: e PROIBIDO completar, deduzir ou inventar textura, acabamento, peca, face, encaixe ou gravacao que voce nao consegue ver nas fotos anexadas. Se o pedido parecer exigir algo que nao aparece em nenhuma delas, fique no que aparece.",

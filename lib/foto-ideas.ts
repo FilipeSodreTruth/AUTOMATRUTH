@@ -28,6 +28,10 @@ export type FotoIdeia = {
   // Numero (1-based) da foto anexada que SUSTENTA a ideia. Obrigatorio - ver
   // parseFotoIdeas.
   fotoBase: number;
+  // O que a foto_base MOSTRA, literal, que sustenta a ideia. Obrigatorio: e a
+  // prova de que a ideia saiu da foto e nao do repertorio do nicho. Vai pro robo
+  // junto do pedido e aparece na tela pro operador conferir.
+  evidencia: string;
   // O que o modelo VE: essa foto ja existe no conjunto atual?
   jaExiste: boolean;
 };
@@ -61,16 +65,18 @@ Voce esta sugerindo a 5a e a 6a foto, NAO a 1a. E PROIBIDO sugerir:
 - "produto em uso", "na mesa", "no ambiente", "sendo utilizado", cena de lifestyle -> isso E a imagem 4.
 Se a sua ideia puder ser descrita por uma dessas quatro frases, ela ja existe: descarte e pense em outra.
 
-O QUE SOBRA (e o que voce deve procurar): o DETALHE que as 4 nao mostram. Macro no material/textura/acabamento, close numa parte especifica (base, rosca, encaixe, alca, costura, gravacao), UMA unidade isolada quando as 4 so mostram o conjunto, o produto de um angulo que nenhuma das 4 usa (verso, topo, base), comparacao de escala fora de cena de uso.
+O QUE SOBRA (e o que voce deve procurar): o DETALHE que as 4 nao mostram. Macro no material/textura/acabamento, close numa parte especifica (base, rosca, encaixe, alca, costura, gravacao), UMA unidade isolada quando as 4 so mostram o conjunto, o produto de um angulo que nenhuma das 4 usa (verso, topo, base) - SO se alguma foto anexada mostra esse angulo, comparacao de escala fora de cena de uso.
 
 O QUE E UMA BOA IDEIA AQUI:
 - Na maioria das vezes NAO e uma arte complexa. E um reenquadramento do produto real: o mesmo produto de outro angulo, um macro no acabamento/material, a peca isolada, a parte que encaixa vista de perto.
-- Exemplo real (jogo de 6 colheres com cabo texturizado, que ja tem as 4 imagens): BOM -> "macro no cabo mostrando o relevo", "close na parte de tras da concha", "uma colher isolada, na diagonal, ocupando o quadro". RUIM -> "as 6 pecas lado a lado" (e a imagem 1), "infografico com o comprimento em cm" (e a imagem 2), "colher servindo na mesa" (e a imagem 4).
+- Exemplo real (jogo de 6 colheres com cabo texturizado, que ja tem as 4 imagens): BOM -> "macro no cabo mostrando o relevo", "close na parte de tras da concha" (so porque uma das fotos mostra o verso), "uma colher isolada, na diagonal, ocupando o quadro". RUIM -> "as 6 pecas lado a lado" (e a imagem 1), "infografico com o comprimento em cm" (e a imagem 2), "colher servindo na mesa" (e a imagem 4).
 - Ideia BOA responde a uma duvida de compra que as 4 imagens deixam em aberto (como e esse material de perto? o acabamento e bem feito? como e por tras/por baixo? a peca sozinha e bonita?).
 - NAO tente cobrir o produto inteiro de novo. As 5a e 6a fotos existem pra APROXIMAR, nao pra repetir o retrato do conjunto.
 
 REGRA MAIS IMPORTANTE - SO O QUE VOCE VE:
 - Toda ideia tem que se apoiar numa foto ANEXADA. Preencha "foto_base" com o NUMERO (1-based) da foto que sustenta a ideia.
+- Preencha "evidencia" com o que essa foto MOSTRA, literalmente, que sustenta a ideia - onde esta no quadro e como aparece (ex.: "a borda de um prato com o filete dourado aparece nitida no canto direito"). Se voce nao consegue apontar isso na foto, a ideia nao existe: descarte.
+- IDEIA DE ANGULO (de lado, perfil, por baixo, verso, de cima, empilhado) so vale se a foto_base JA MOSTRA o produto daquele angulo. Foto frontal nao sustenta "visto de lado"; foto de cima nao sustenta "a base por baixo". Macro/close so do que aparece NITIDO na foto_base.
 - E PROIBIDO propor foto de uma face, parte, detalhe, acessorio ou embalagem que NAO APARECE em nenhuma foto anexada. Se todas as fotos sao frontais, NAO proponha "foto do verso" - nao existe verso fotografado, e o gerador acabaria INVENTANDO essa face.
 - Nao complete o kit pelo que a categoria costuma trazer nem pelo que a descricao lista. A descricao serve pro texto; a FOTO manda no que existe.
 - Na duvida sobre se algo aparece numa foto, NAO proponha a ideia.
@@ -92,6 +98,7 @@ Responda SOMENTE com JSON valido, sem markdown, exatamente neste formato:
       "por_que": "1 frase: a duvida de compra que essa foto resolve",
       "tipo": "foto | arte",
       "foto_base": 1,
+      "evidencia": "o que a foto 1 mostra, literal, que sustenta esta ideia",
       "ja_existe": false
     }
   ]
@@ -109,7 +116,8 @@ ${desc || "Nao informada"}`;
 
 // Parse TOLERANTE + trava mecanica. Mesma licao de clampTitleSeo/stripDadoDeFicha:
 // a regra "so o que aparece na foto" esta no prompt, mas prompt e instrucao, nao
-// garantia. Ideia sem foto_base valida (fora de 1..photoCount) e DESCARTADA aqui -
+// garantia. Ideia sem foto_base valida (fora de 1..photoCount) ou sem evidencia
+// (o que a foto mostra que a sustenta) e DESCARTADA aqui -
 // e justamente a ideia que faria o gerador desenhar uma face que ninguem fotografou.
 export function parseFotoIdeas(content: string, photoCount: number): FotoIdeia[] {
   const cleaned = String(content || "")
@@ -136,14 +144,17 @@ export function parseFotoIdeas(content: string, photoCount: number): FotoIdeia[]
       const raw = item as Record<string, unknown>;
       const titulo = String(raw?.titulo ?? "").trim();
       const fotoBase = Number(raw?.foto_base);
+      const evidencia = String(raw?.evidencia ?? "").trim();
       if (!titulo) return null;
       if (!Number.isInteger(fotoBase) || fotoBase < 1 || fotoBase > photoCount) return null;
+      if (!evidencia) return null;
       return {
         titulo,
         oQueMostra: String(raw?.o_que_mostra ?? "").trim(),
         porQue: String(raw?.por_que ?? "").trim(),
         tipo: String(raw?.tipo ?? "").toLowerCase() === "arte" ? "arte" : "foto",
         fotoBase,
+        evidencia,
         jaExiste: raw?.ja_existe === true,
       };
     })
@@ -154,8 +165,22 @@ export function parseFotoIdeas(content: string, photoCount: number): FotoIdeia[]
 // O TEXTO que vai pro robo quando a ideia e aceita. Entra no lugar do styleBrief
 // da foto de referencia (app/api/images/style-brief) - o gerador continua recebendo
 // so uma string, como sempre recebeu.
-export function ideaBriefText(ideia: Pick<FotoIdeia, "titulo" | "oQueMostra">): string {
-  return [ideia.titulo, ideia.oQueMostra].map((s) => String(s || "").trim()).filter(Boolean).join(": ");
+// A evidencia vai junto: diz ao gerador QUAL parte da foto anexada o pedido
+// aproxima, em vez de deixa-lo escolher (e inventar) o detalhe.
+export function ideaBriefText(ideia: Pick<FotoIdeia, "titulo" | "oQueMostra"> & { evidencia?: string }): string {
+  const pedido = [ideia.titulo, ideia.oQueMostra].map((s) => String(s || "").trim()).filter(Boolean).join(": ");
+  const evidencia = String(ideia.evidencia || "").trim();
+  return evidencia ? `${pedido}. Na foto de referencia: ${evidencia}` : pedido;
+}
+
+// A lista EXATA de fotos que o modelo ve, na ordem em que ve. Unico ponto: a
+// sugestao numera as fotos por ela (foto_base) e o aceite traduz esse numero de
+// volta pra URL por ela. Se cada lado cortasse a lista do seu jeito, a foto 3 da
+// sugestao viraria outra foto no aceite.
+export function fotosParaSugestao(photoUrls: string[]): string[] {
+  // Mesmo corte de 8 fotos do diretor de arte, pelo mesmo motivo: a foto do
+  // angulo util pode estar na posicao 7 do anuncio.
+  return photoUrls.filter((u) => typeof u === "string" && /^https?:\/\//i.test(u)).slice(0, 8);
 }
 
 // Chama o modelo (mesmo padrao multimodal de generateArtDirection) e devolve as
@@ -174,9 +199,7 @@ export async function generateFotoIdeas({
   const model = process.env.AI_MODEL || "google/gemini-3-flash-preview";
   if (!apiKey) throw new Error("AI_API_KEY nao configurado");
 
-  // Mesmo corte de 8 fotos do diretor de arte, pelo mesmo motivo: a foto do
-  // angulo util pode estar na posicao 7 do anuncio.
-  const photos = photoUrls.filter((u) => typeof u === "string" && /^https?:\/\//i.test(u)).slice(0, 8);
+  const photos = fotosParaSugestao(photoUrls);
   if (!photos.length) throw new Error("Produto sem foto para analisar");
 
   const prompt = buildFotoIdeasPrompt({ title, desc, photoCount: photos.length });

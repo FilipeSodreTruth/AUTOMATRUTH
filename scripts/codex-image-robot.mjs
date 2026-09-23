@@ -167,7 +167,7 @@ async function fetchStyleBrief(productId, slot) {
       const tipo = json.tipo === "foto" ? "foto" : "arte";
       const origem = tipo === "foto" ? "ideia aceita" : `estilo da referencia ${json.cached ? "(cache)" : "(extraido)"}`;
       console.log(`    ${origem}: ${String(json.styleBrief).slice(0, 90)}...`);
-      return { styleBrief: json.styleBrief, tipo };
+      return { styleBrief: json.styleBrief, tipo, fotoBaseUrl: json.fotoBaseUrl || null };
     }
     console.error(`    (sem brief de estilo: ${json.error || res.status})`);
   } catch (e) {
@@ -307,7 +307,7 @@ async function processProduct(product, imageSet) {
 
     const correction = product.corrections?.[img.key] || "";
     console.log(`  - ${img.label} [${img.key}] gerando...${correction ? ` (correcao: ${correction.slice(0, 60)})` : ""}`);
-    const refsDoSlot = await refsParaSlot(img.key);
+    let refsDoSlot = await refsParaSlot(img.key);
 
     // Slot 5/6: o Codex recebe SO as fotos do produto. A composicao da referencia
     // chega como TEXTO (fetchStyleBrief) - a foto de estilo nunca e anexada, e e
@@ -322,12 +322,29 @@ async function processProduct(product, imageSet) {
         fail++;
         continue;
       }
+      // IDEIA ACEITA: a foto de referencia que sustenta a ideia vai PRIMEIRO pro
+      // gerador, e as demais atras (contexto do produto). Sem isso o slot 5/6 caia
+      // no refsPadrao - as primeiras fotos da lista - e o "macro no filete da foto 3"
+      // saia de um detalhe que o gerador nunca viu. Se a foto base nao baixar, o slot
+      // FALHA: gerar sem ela e exatamente o caso que inventa.
+      if (brief.fotoBaseUrl) {
+        const ordem = [brief.fotoBaseUrl, ...allUrls.filter((u) => u !== brief.fotoBaseUrl)].slice(0, codexRefLimit);
+        const comBase = await baixarLista(ordem);
+        if (comBase.urls[0] !== brief.fotoBaseUrl) {
+          console.error(`    ✗ ${img.label}: nao consegui baixar a foto de referencia da ideia - pulando o slot.`);
+          await releaseSlot(product.id, img.key);
+          failCounts.set(`${product.id}:${img.key}`, (failCounts.get(`${product.id}:${img.key}`) || 0) + 1);
+          fail++;
+          continue;
+        }
+        refsDoSlot = comBase;
+      }
       const comum = { title: product.title, desc: product.desc, imageCount: refsDoSlot.paths.length, artDirection, correction };
       // "foto" = ideia aceita pelo operador (reenquadramento do produto real);
       // "arte" = composicao vinda de uma foto de referencia. Objetivos opostos,
       // prompts separados - ver scripts/image-prompt.mjs.
       prompt = brief.tipo === "foto"
-        ? buildIdeaPhotoPrompt({ ideia: brief.styleBrief, ...comum })
+        ? buildIdeaPhotoPrompt({ ideia: brief.styleBrief, fotoBaseNaPrimeira: Boolean(brief.fotoBaseUrl), ...comum })
         : buildReferenceStylePrompt({ styleBrief: brief.styleBrief, ...comum });
     } else {
       prompt = buildPrompt(img, { title: product.title, desc: product.desc, imageCount: refsDoSlot.paths.length, artDirection, correction, imageSet, plainPrint: Boolean(product.plainPrint), sensitiveLevel: Number(product.sensitiveLevel) || 0 });

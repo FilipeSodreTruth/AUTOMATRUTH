@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { resolveAiReferenceUrls } from "@/lib/candidate-media";
-import { generateFotoIdeas } from "@/lib/foto-ideas";
+import { fotosParaSugestao, generateFotoIdeas } from "@/lib/foto-ideas";
 import { ensureProjectAccess } from "@/lib/project-context";
 import { prisma } from "@/lib/prisma";
 import { getSessionUser, isCliente } from "@/lib/session";
@@ -71,7 +71,9 @@ export async function POST(_request: Request, context: { params: Promise<{ id: s
 
   try {
     const ideias = await generateFotoIdeas({ title, desc, photoUrls });
-    return NextResponse.json({ ok: true, ideias, fotos: photoUrls.slice(0, 8) });
+    // `fotos` na MESMA ordem que o modelo numerou (foto_base): a tela mostra a foto
+    // de cada ideia por ela e devolve a URL no aceite, que confere contra a lista atual.
+    return NextResponse.json({ ok: true, ideias, fotos: fotosParaSugestao(photoUrls) });
   } catch (error: any) {
     return NextResponse.json({ ok: false, error: String(error?.message || error) }, { status: 502 });
   }

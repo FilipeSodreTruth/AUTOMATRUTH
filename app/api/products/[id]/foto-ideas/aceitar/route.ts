@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
+import { resolveAiReferenceUrls } from "@/lib/candidate-media";
 import { gateProjectMutation } from "@/lib/client-gate";
-import { ideaBriefText } from "@/lib/foto-ideas";
+import { fotosParaSugestao, ideaBriefText } from "@/lib/foto-ideas";
 import { REFERENCE_SLOTS } from "@/lib/image-roles";
 import { upsertIdeaSlot } from "@/lib/product-category-images";
 import { ensureProjectAccess } from "@/lib/project-context";
@@ -23,7 +24,19 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
   if (!user) return NextResponse.json({ ok: false, error: "Não autenticado." }, { status: 401 });
   if (isCliente(user)) return NextResponse.json({ ok: false, error: "Sem permissão." }, { status: 403 });
 
-  const product = await prisma.productReview.findUnique({ where: { id }, select: { id: true, projectId: true } });
+  const product = await prisma.productReview.findUnique({
+    where: { id },
+    select: {
+      id: true,
+      projectId: true,
+      aiReferenceSource: true,
+      aiReferenceImages: true,
+      referencePhotoUrls: true,
+      manualPhotoUrl: true,
+      candidates: true,
+      decisions: { orderBy: { createdAt: "desc" }, take: 1, select: { candidateId: true } },
+    },
+  });
   if (!product) return NextResponse.json({ ok: false, error: "Produto não encontrado." }, { status: 404 });
 
   if (product.projectId) {
@@ -40,18 +53,43 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
   if (slotNum !== 1 && slotNum !== 2) {
     return NextResponse.json({ ok: false, error: "Slot inválido (use 1 ou 2)." }, { status: 400 });
   }
-  const ideia = body?.ideia as { titulo?: unknown; oQueMostra?: unknown; tipo?: unknown; fotoBase?: unknown } | undefined;
+  const ideia = body?.ideia as { titulo?: unknown; oQueMostra?: unknown; tipo?: unknown; fotoBase?: unknown; evidencia?: unknown } | undefined;
   const titulo = String(ideia?.titulo ?? "").trim();
   const fotoBase = Number(ideia?.fotoBase);
+  const evidencia = String(ideia?.evidencia ?? "").trim();
   // Mesma trava do parse (lib/foto-ideas.ts): ideia sem a foto que a sustenta nao
   // entra. Aqui de novo porque o corpo do request vem do navegador, nao do parse.
-  if (!titulo || !Number.isInteger(fotoBase) || fotoBase < 1) {
+  if (!titulo || !evidencia || !Number.isInteger(fotoBase) || fotoBase < 1) {
     return NextResponse.json({ ok: false, error: "Ideia inválida (sem título ou sem a foto que a sustenta)." }, { status: 400 });
   }
 
-  const texto = ideaBriefText({ titulo, oQueMostra: String(ideia?.oQueMostra ?? "") });
+  // A foto que sustenta a ideia vira URL AQUI, no servidor, pela MESMA lista que a
+  // sugestao numerou (fotosParaSugestao). O robo manda essa foto primeiro pro
+  // gerador - sem ela, o macro do "filete dourado da foto 3" sai de um detalhe que
+  // o gerador nunca viu. A URL vem do banco, nunca do navegador; o navegador so
+  // manda a que ele MOSTROU, pra detectar que a lista mudou desde a sugestao.
+  const latestDecision = product.decisions[0];
+  const linked = latestDecision?.candidateId ? product.candidates.find((c) => c.id === latestDecision.candidateId) : null;
+  const fotos = fotosParaSugestao(
+    resolveAiReferenceUrls({
+      aiReferenceSource: product.aiReferenceSource,
+      aiReferenceImages: product.aiReferenceImages,
+      referencePhotoUrls: product.referencePhotoUrls,
+      manualPhotoUrl: product.manualPhotoUrl,
+      candidate: linked,
+    })
+  );
+  const fotoBaseUrl = fotos[fotoBase - 1];
+  if (!fotoBaseUrl || fotoBaseUrl !== String(body?.fotoBaseUrl ?? "")) {
+    return NextResponse.json(
+      { ok: false, error: "As fotos de referência do produto mudaram desde a sugestão. Clique em \"Sugerir de novo\"." },
+      { status: 409 }
+    );
+  }
+
+  const texto = ideaBriefText({ titulo, oQueMostra: String(ideia?.oQueMostra ?? ""), evidencia });
   const tipo = String(ideia?.tipo ?? "").toLowerCase() === "arte" ? "arte" : "foto";
-  await upsertIdeaSlot(id, REFERENCE_SLOTS[slotNum - 1], JSON.stringify({ texto, tipo, fotoBase }));
+  await upsertIdeaSlot(id, REFERENCE_SLOTS[slotNum - 1], JSON.stringify({ texto, tipo, fotoBase, fotoBaseUrl }));
 
   return NextResponse.json({ ok: true, slot: REFERENCE_SLOTS[slotNum - 1], texto });
 }

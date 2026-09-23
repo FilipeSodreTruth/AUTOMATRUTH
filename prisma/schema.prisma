@@ -439,7 +439,7 @@ model ProductImage {
   refImageUrl     String?       // foto de referencia usada (foto principal do anuncio vinculado)
   styleReferenceUrl String?     // imagem de referencia de ESTILO (slots 5/6, "imagem por referencia") - so composicao/layout, nunca a marca da referencia
   // IDEIA DE FOTO aceita pelo operador (slots 5/6): JSON em string, no mesmo
-  // padrao de ProductReview.imageArtDirection - { texto, tipo, fotoBase }. E a
+  // padrao de ProductReview.imageArtDirection - { texto, tipo, fotoBase, fotoBaseUrl }. E a
   // TERCEIRA fonte do slot, irma da categoria e da foto manual (ver
   // lib/product-category-images.ts). Mutuamente exclusiva com styleReferenceUrl:
   // quem grava uma SEMPRE zera a outra, senao a precedencia vira adivinhacao.
