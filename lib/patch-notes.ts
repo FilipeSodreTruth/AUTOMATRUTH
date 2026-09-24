@@ -8,6 +8,12 @@ export type PatchNote = {
 // CLAUDE.md na raiz do repo pra convencao de quando adicionar uma entrada).
 export const PATCH_NOTES: PatchNote[] = [
   {
+    date: "2026-09-24",
+    title: "Sugestões de fotos com mais variedade",
+    description:
+      "A IA agora busca combinar cenas ambientadas, especificações ou diferenciais do produto e outros enquadramentos, evitando sugerir vários closes parecidos. Detalhes visuais e informações precisam continuar sustentados pelas fotos e dados do produto."
+  },
+  {
     date: "2026-09-23",
     title: "Títulos mais completos, no padrão dos anúncios que mais aparecem no ML",
     description:

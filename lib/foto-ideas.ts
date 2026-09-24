@@ -38,6 +38,17 @@ export type FotoIdeia = {
 
 // Teto de ideias pedidas. Nao e teto de aceite: o aceite e 2 (os slots 5/6).
 export const MAX_IDEIAS = 10;
+const ABORDAGENS_VISUAIS = new Set([
+  "ambientada",
+  "diferencial",
+  "detalhe",
+  "angulo",
+  "escala",
+  "funcionamento",
+  "composicao",
+  "outra",
+]);
+const ENQUADRAMENTO_DE_CLOSE = /\b(macro|macrofotografia|close(?:[ -]?up)?|zoom|detalhe(?: ampliado)?|aproximacao|recorte|vista de perto|textura ampliada)\b/;
 
 export function buildFotoIdeasPrompt({
   title,
@@ -58,24 +69,31 @@ ESTE PRODUTO JA TEM AS 4 IMAGENS ABAIXO - NENHUMA DELAS PODE VIRAR SUGESTAO:
 3. PROVA SOCIAL: infografico com cards de avaliacao/depoimento de clientes.
 4. AMBIENTADA: o produto SENDO USADO numa cena real de uso (mesa posta, bancada, ambiente da casa), com pessoa ou objeto de escala.
 
-Voce esta sugerindo a 5a e a 6a foto, NAO a 1a. E PROIBIDO sugerir:
+Voce esta sugerindo a 5a e a 6a foto, NAO repetindo literalmente uma das 4. E PROIBIDO sugerir:
 - "o jogo/kit completo", "as N unidades lado a lado", "produto inteiro em fundo branco" -> isso E a imagem 1.
-- qualquer infografico de especificacao, ficha, medida, capacidade ou lista de beneficios -> isso E a imagem 2.
+- uma ficha generica que repete todas as especificacoes e beneficios -> isso E a imagem 2.
 - qualquer coisa com avaliacao, depoimento, estrelas, "quem comprou recomenda" -> isso E a imagem 3.
-- "produto em uso", "na mesa", "no ambiente", "sendo utilizado", cena de lifestyle -> isso E a imagem 4.
-Se a sua ideia puder ser descrita por uma dessas quatro frases, ela ja existe: descarte e pense em outra.
+- uma cena generica do produto sendo usado, sem contexto ou informacao nova -> isso E a imagem 4.
+Uma ideia pode explorar especificacao ou ambiente SE trouxer um recorte diferente e complementar - por exemplo, uma arte que destaque UMA especificacao verdadeira que ajude a decidir, ou uma cena que mostre escala/contexto de uso de um jeito que a ambientada generica nao mostra. Nao descarte essas abordagens por categoria; descarte apenas repeticoes sem valor novo.
 
-O QUE SOBRA (e o que voce deve procurar): o DETALHE que as 4 nao mostram. Macro no material/textura/acabamento, close numa parte especifica (base, rosca, encaixe, alca, costura, gravacao), UMA unidade isolada quando as 4 so mostram o conjunto, o produto de um angulo que nenhuma das 4 usa (verso, topo, base) - SO se alguma foto anexada mostra esse angulo, comparacao de escala fora de cena de uso.
+REGRA DE VARIEDADE (obrigatoria):
+- A lista NAO pode ser uma sequencia de macros e closes. No maximo UMA ideia pode ter como foco principal um macro/close de detalhe.
+- Varie o papel visual das ideias: priorize pelo menos uma cena ambientada/contextualizada e uma ideia de especificacao ou diferencial visual quando as fotos e os dados do produto derem base para elas. Preencha o restante com abordagens diferentes, como escala, funcionamento, composicao do kit, detalhe ou angulo.
+- As duas primeiras ideias, que sao as mais importantes para o operador, devem ter abordagens visuais diferentes. Nao coloque duas ideias de close, nem duas cenas quase iguais, entre as primeiras.
+- Gere menos ideias se nao houver variedade sustentada pelas evidencias; nunca complete a lista repetindo a mesma abordagem.
+
+O QUE PROCURAR: uma foto ou arte complementar que responda a uma duvida ainda aberta. Pode ser uma cena ambientada com contexto, uma especificacao/diferencial em destaque, comparacao de escala, funcionamento, composicao do kit, outro angulo ou um detalhe de material/acabamento - desde que a abordagem seja diferente das demais sugestoes e das 4 imagens basicas.
 
 O QUE E UMA BOA IDEIA AQUI:
-- Na maioria das vezes NAO e uma arte complexa. E um reenquadramento do produto real: o mesmo produto de outro angulo, um macro no acabamento/material, a peca isolada, a parte que encaixa vista de perto.
-- Exemplo real (jogo de 6 colheres com cabo texturizado, que ja tem as 4 imagens): BOM -> "macro no cabo mostrando o relevo", "close na parte de tras da concha" (so porque uma das fotos mostra o verso), "uma colher isolada, na diagonal, ocupando o quadro". RUIM -> "as 6 pecas lado a lado" (e a imagem 1), "infografico com o comprimento em cm" (e a imagem 2), "colher servindo na mesa" (e a imagem 4).
-- Ideia BOA responde a uma duvida de compra que as 4 imagens deixam em aberto (como e esse material de perto? o acabamento e bem feito? como e por tras/por baixo? a peca sozinha e bonita?).
-- NAO tente cobrir o produto inteiro de novo. As 5a e 6a fotos existem pra APROXIMAR, nao pra repetir o retrato do conjunto.
+- Nao precisa ser uma arte complexa: pode ser uma foto de uso/contexto, uma arte que destaque um diferencial comprovado ou um reenquadramento do produto. O importante e variar a abordagem visual e responder uma duvida diferente em cada ideia.
+- Exemplo real (jogo de 6 colheres com cabo texturizado, que ja tem as 4 imagens): BOM -> "uma colher isolada na mesa posta, mostrando a escala junto ao prato", "arte destacando o cabo texturizado" (so se a textura estiver comprovada na foto e/ou descricao), "uma colher de perfil, com a curvatura visivel" (so se a foto anexada sustentar esse angulo), "macro do relevo no cabo". RUIM -> "as 6 pecas lado a lado" (e a imagem 1), repetir a ficha inteira (e a imagem 2), repetir a mesma cena generica da imagem 4, ou sugerir quatro closes quase iguais.
+- Ideia BOA responde a uma duvida de compra que as 4 imagens deixam em aberto: como e esse material de perto? como fica o produto num contexto de uso especifico? qual diferencial comprovado ajuda a escolher? como e por tras/por baixo? A lista deve cobrir perguntas diferentes, nao reformular a mesma.
+- Nao tente cobrir o produto inteiro de novo. Cada sugestao deve trazer um angulo de venda ou contexto visual proprio, nao so aproximar a camera.
 
 REGRA MAIS IMPORTANTE - SO O QUE VOCE VE:
 - Toda ideia tem que se apoiar numa foto ANEXADA. Preencha "foto_base" com o NUMERO (1-based) da foto que sustenta a ideia.
 - Preencha "evidencia" com o que essa foto MOSTRA, literalmente, que sustenta a ideia - onde esta no quadro e como aparece (ex.: "a borda de um prato com o filete dourado aparece nitida no canto direito"). Se voce nao consegue apontar isso na foto, a ideia nao existe: descarte.
+- Especificacao, medida e diferencial escritos em arte so podem usar fatos explicitos no titulo/descricao/dados recebidos; nao invente valores ou beneficios. A foto_base continua obrigatoria para comprovar o aspecto visual do produto que a arte vai destacar.
 - IDEIA DE ANGULO (de lado, perfil, por baixo, verso, de cima, empilhado) so vale se a foto_base JA MOSTRA o produto daquele angulo. Foto frontal nao sustenta "visto de lado"; foto de cima nao sustenta "a base por baixo". Macro/close so do que aparece NITIDO na foto_base.
 - E PROIBIDO propor foto de uma face, parte, detalhe, acessorio ou embalagem que NAO APARECE em nenhuma foto anexada. Se todas as fotos sao frontais, NAO proponha "foto do verso" - nao existe verso fotografado, e o gerador acabaria INVENTANDO essa face.
 - Nao complete o kit pelo que a categoria costuma trazer nem pelo que a descricao lista. A descricao serve pro texto; a FOTO manda no que existe.
@@ -97,6 +115,7 @@ Responda SOMENTE com JSON valido, sem markdown, exatamente neste formato:
       "o_que_mostra": "1 frase: o enquadramento concreto (distancia, angulo, o que ocupa o quadro)",
       "por_que": "1 frase: a duvida de compra que essa foto resolve",
       "tipo": "foto | arte",
+      "abordagem": "ambientada | diferencial | detalhe | angulo | escala | funcionamento | composicao | outra",
       "foto_base": 1,
       "evidencia": "o que a foto 1 mostra, literal, que sustenta esta ideia",
       "ja_existe": false
@@ -139,18 +158,45 @@ export function parseFotoIdeas(content: string, photoCount: number): FotoIdeia[]
   const lista = (parsed as { ideias?: unknown })?.ideias;
   if (!Array.isArray(lista)) return [];
 
+  // O modelo pode repetir uma ideia com titulos diferentes. Mantemos a primeira
+  // abordagem de cada tipo e permitimos no maximo um close mesmo se ele marcar os
+  // demais com categorias diferentes. Respostas antigas sem o campo continuam
+  // no formato legado, sem as novas travas de variedade.
+  const respostaComAbordagens = lista.some((item) => {
+    const raw = item as Record<string, unknown>;
+    return Boolean(String(raw?.abordagem ?? "").trim());
+  });
+  const abordagensVistas = new Set<string>();
+  let jaTemClose = false;
   return lista
     .map((item): FotoIdeia | null => {
       const raw = item as Record<string, unknown>;
       const titulo = String(raw?.titulo ?? "").trim();
+      const oQueMostra = String(raw?.o_que_mostra ?? "").trim();
       const fotoBase = Number(raw?.foto_base);
       const evidencia = String(raw?.evidencia ?? "").trim();
+      const abordagem = String(raw?.abordagem ?? "")
+        .trim()
+        .normalize("NFD")
+        .replace(/[\u0300-\u036f]/g, "")
+        .toLowerCase();
       if (!titulo) return null;
       if (!Number.isInteger(fotoBase) || fotoBase < 1 || fotoBase > photoCount) return null;
       if (!evidencia) return null;
+      if (abordagem && !ABORDAGENS_VISUAIS.has(abordagem)) return null;
+      if (abordagem && abordagensVistas.has(abordagem)) return null;
+      const enquadramento = `${titulo} ${oQueMostra}`
+        .normalize("NFD")
+        .replace(/[\u0300-\u036f]/g, "")
+        .toLowerCase();
+      const eClose =
+        respostaComAbordagens && (abordagem === "detalhe" || ENQUADRAMENTO_DE_CLOSE.test(enquadramento));
+      if (eClose && jaTemClose) return null;
+      if (abordagem) abordagensVistas.add(abordagem);
+      if (eClose) jaTemClose = true;
       return {
         titulo,
-        oQueMostra: String(raw?.o_que_mostra ?? "").trim(),
+        oQueMostra,
         porQue: String(raw?.por_que ?? "").trim(),
         tipo: String(raw?.tipo ?? "").toLowerCase() === "arte" ? "arte" : "foto",
         fotoBase,
