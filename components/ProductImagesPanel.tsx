@@ -9,6 +9,7 @@ import { Button, Input } from "@/components/ui";
 import type { Tone } from "@/lib/hud";
 import { CATEGORY_REFERENCE_PHOTOS_ENABLED } from "@/lib/feature-flags";
 import { imageThumb } from "@/lib/image-thumb";
+import { countsAsRequiredPhoto } from "@/lib/image-roles";
 
 // Nome de pasta/arquivo seguro a partir do nome do produto da planilha.
 function safeName(value: string) {
@@ -80,10 +81,11 @@ const STATUS_BADGE: Record<string, { text: string; tone: Tone }> = {
 export function ProductImagesPanel({
   productId, productName, images: initialImages, categories, currentCategoryId,
   manualReferenceMode, manualReferencePhoto1Url, manualReferencePhoto2Url,
-  referenceSlotsEnabled = false
+  referenceSlotsEnabled = false, requiredPhotoCount = 4
 }: {
   productId: string;
   productName?: string;
+  requiredPhotoCount?: number;
   // Slots 5/6 liberados pra ESTE usuario neste projeto (interno + projeto que nao
   // e de conta cliente). Decidido no servidor - ver app/products/[id]/page.tsx.
   referenceSlotsEnabled?: boolean;
@@ -141,18 +143,18 @@ export function ProductImagesPanel({
   // Rejeitada nao aparece mais: o slot volta a "sera gerada pelo robo".
   const visible = images.filter((image) => image.status !== "rejected");
   const bySlot = new Map(visible.map((image) => [image.slot, image]));
-  // Os 4 slots da IA vs fotos PROPRIAS extras (slot "extra-*"). Os contadores e o
-  // "completo" olham SO os da IA - extras nao contam como "X/4" nem param o poll.
+  // Os quatro slots universais continuam sendo gerados como antes; qualquer foto
+  // aprovada, inclusive referencias IA e uploads extra, completa a meta do projeto.
   const isAiSlot = (slot: string) => SLOTS.some((s) => s.key === slot);
   const aiVisible = visible.filter((image) => isAiSlot(image.slot));
   const extras = visible.filter((image) => image.slot.startsWith("extra-") && image.publicUrl);
   const generated = aiVisible.length;
-  const approved = aiVisible.filter((image) => image.status === "approved").length;
-  // Foto DESCARTADA continua visivel (com o selo), mas nao conta como aprovada e
-  // baixa o total exigido - senao o painel mostraria "3/4 aprovadas" pra sempre num
-  // produto que ja esta pronto. Mesma conta de lib/product-status-humano.
-  const descartadas = aiVisible.filter((image) => image.status === "discarded").length;
-  const necessarias = Math.max(1, 4 - descartadas);
+  const approvedRaw = visible.filter((image) => image.status === "approved" && countsAsRequiredPhoto(image.slot, requiredPhotoCount)).length;
+  // Projetos antigos mantem a regra historica de reduzir o alvo ao descartar;
+  // projetos novos ainda precisam chegar a seis com outras fotos aprovadas.
+  const descartadas = visible.filter((image) => image.status === "discarded" && countsAsRequiredPhoto(image.slot, requiredPhotoCount)).length;
+  const necessarias = Math.max(1, requiredPhotoCount - (requiredPhotoCount === 4 ? descartadas : 0));
+  const approved = Math.min(approvedRaw, necessarias);
   // "Todas" de verdade: nao so o que esta visivel (aprovada/pendente/descartada) -
   // inclui ate a rejeitada, pra "baixar todas" nunca deixar foto de fora so por
   // causa do status. As extras (slot extra-*) ja vem aqui, sem filtro a mais.
@@ -516,7 +518,7 @@ export function ProductImagesPanel({
     <Panel variant="flat" className="p-5">
       <div className="mb-4 flex flex-wrap items-center gap-2">
         <ImageIcon size={18} style={{ color: "var(--info)" }} />
-        <h2 className="mr-auto text-base font-semibold" style={{ color: "var(--ink)" }}>Imagens geradas (IA)</h2>
+        <h2 className="mr-auto text-base font-semibold" style={{ color: "var(--ink)" }}>Fotos aprovadas</h2>
         <Chip tone="info">{approved}/{necessarias} aprovadas</Chip>
         <button
           onClick={refresh}
@@ -549,6 +551,11 @@ export function ProductImagesPanel({
 
       {!complete && (
         <p className="mb-3 text-xs" style={{ color: "var(--info)" }}>Atualizando sozinho a cada 30s ate as 4 ficarem prontas... (ou clique em Atualizar)</p>
+      )}
+      {requiredPhotoCount > 4 && (
+        <p className="mb-3 text-xs" style={{ color: "var(--muted)" }}>
+          Este projeto exige {requiredPhotoCount} fotos aprovadas. As 4 imagens base são geradas pela IA; referências e fotos extras aprovadas também completam a meta.
+        </p>
       )}
       {message && (
         <p className="mb-3 text-sm" style={{ color: message.type === "error" ? "var(--danger)" : "var(--ok)" }}>{message.text}</p>
@@ -651,7 +658,7 @@ export function ProductImagesPanel({
       <div className="mt-5 border-t pt-4" style={{ borderColor: "var(--line)" }}>
         <div className="mb-3 flex flex-wrap items-center gap-2">
           <h3 className="mr-auto text-sm font-semibold" style={{ color: "var(--ink)" }}>
-            Minhas fotos extras <span className="font-normal" style={{ color: "var(--muted)" }}>— entram no anúncio junto das 4 da IA</span>
+            Minhas fotos extras <span className="font-normal" style={{ color: "var(--muted)" }}>{requiredPhotoCount > 4 ? `— ajudam a completar as ${requiredPhotoCount} exigidas junto às 4 da IA` : "— entram no anúncio junto das 4 da IA"}</span>
           </h3>
         </div>
 
@@ -1028,7 +1035,7 @@ export function ProductImagesPanel({
       )}
 
       {/* Tabela de medidas (conjunto roupa): desenhada por codigo, nao pelo robo -
-          fora de "Imagens geradas (IA)" e fora da conta "X/4" de proposito. */}
+          fora da conta de fotos obrigatorias de proposito. */}
       {sizeChartRaw && (
         <div className="mt-5 border-t pt-4" style={{ borderColor: "var(--line)" }}>
           <h3 className="mb-1 text-sm font-semibold" style={{ color: "var(--ink)" }}>
@@ -1142,13 +1149,13 @@ function RejectReasonBox({
         onChange={(event) => onReason(event.target.value)}
         rows={3}
         autoFocus
-        placeholder="O que deu errado? Ex.: cor diferente do produto, faltou a embalagem, texto com erro... (opcional)"
+        placeholder="Peça outra cena, ângulo ou composição. Ex.: mostrar o produto em uma bancada de oficina. Vazio = o robô cria uma versão diferente."
         className="w-full resize-y rounded-control border p-2 text-xs leading-5 outline-none"
         style={{ borderColor: "var(--line)", background: "var(--panel)", color: "var(--ink)" }}
       />
       <div className="flex items-center gap-2">
         <Button variant="secondary" className="h-7 flex-1 px-2 text-xs" disabled={busy} onClick={onConfirm}>
-          <X size={13} /> Rejeitar e refazer
+          <X size={13} /> Recusar e gerar outra
         </Button>
         <button
           type="button"

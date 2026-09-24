@@ -133,6 +133,8 @@ model Project {
   // lib/erp-export-shared.ts). Nasce true; a migration que adiciona esta coluna faz
   // UPDATE manual para false em todo projeto que ja existia - so projeto novo exige.
   requiresFullImageSet Boolean @default(true)
+  // Projetos novos exigem 6 fotos aprovadas; a migration preserva os projetos atuais em 4.
+  requiredPhotoCount    Int     @default(6)
   // Projeto so de cadastro (titulo + descricao) - pula a etapa de imagens inteira e
   // nunca exige foto na exportacao, mesmo sendo criado depois desta feature.
   baseOnly              Boolean @default(false)

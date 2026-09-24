@@ -15,13 +15,22 @@ export const REFERENCE_SLOTS = ["5-referencia-1", "6-referencia-2"] as const;
 // motivo dos slots de referencia - e imagem a mais, nao uma das 4 obrigatorias.
 export const SIZE_CHART_SLOT = "tabela-medidas";
 
-// Ponto UNICO de "este slot conta como uma das 4 fotos do produto?". Contador
-// que esquecer disso faz produto com 3 artes de IA aparecer como pronto pra
-// exportar / finalizado no relatorio, porque a arte extra tapa o buraco.
-const EXTRA_SLOTS: ReadonlySet<string> = new Set<string>([...REFERENCE_SLOTS, SIZE_CHART_SLOT]);
+// Ponto unico de "este slot entra na contagem de fotos obrigatorias?".
+// Referencias IA e uploads extra podem completar a meta do projeto. Projetos
+// antigos continuam exigindo quatro no total; novos exigem seis. Tabela de medidas
+// nunca conta.
 
-export function countsAsRequiredPhoto(slot: string | null | undefined): boolean {
-  return !EXTRA_SLOTS.has(slot ?? "");
+export function countsAsRequiredPhoto(slot: string | null | undefined, requiredPhotoCount = 4): boolean {
+  if (slot === SIZE_CHART_SLOT) return false;
+  if ((REFERENCE_SLOTS as readonly string[]).includes(slot ?? "")) return requiredPhotoCount >= 6;
+  return true;
+}
+
+// O status antigo da fila sempre considerou os slots de referência na contagem.
+// Mantemos isso para a fila, enquanto os gates de finalização/exportação usam a
+// regra de referência opcional por projeto acima.
+export function countsTowardsPhotoStatus(slot: string | null | undefined): boolean {
+  return slot !== SIZE_CHART_SLOT;
 }
 
 export const IMAGE_ROLES: Record<string, ImageRole> = {

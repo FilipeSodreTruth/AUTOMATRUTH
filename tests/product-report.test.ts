@@ -9,6 +9,7 @@ function prod(over: Partial<ReportProduct> = {}): ReportProduct {
     id: over.id ?? "p1",
     projectId: over.projectId ?? "proj1",
     projectName: over.projectName ?? "Projeto A",
+    requiredPhotoCount: over.requiredPhotoCount,
     createdAt: over.createdAt ?? t("2026-07-01T10:00:00Z"),
     updatedAt: over.updatedAt ?? t("2026-07-01T12:00:00Z"),
     ownImages: over.ownImages,
@@ -91,6 +92,25 @@ describe("finalizeProduct", () => {
     expect(
       finalizeProduct(prod({ aiGenerations: [APROVADO], images: tresPrincipaisMaisDoisExtras }))
     ).toBeNull();
+  });
+
+  it("projeto novo exige 6 fotos; referencias aprovadas completam a meta", () => {
+    const seisFotos = [
+      ...QUATRO_FOTOS,
+      { slot: "5-referencia-1", status: "approved", updatedAt: t("2026-07-01T11:30:00Z") },
+      { slot: "6-referencia-2", status: "approved", updatedAt: t("2026-07-01T11:30:00Z") }
+    ];
+    expect(finalizeProduct(prod({ requiredPhotoCount: 6, aiGenerations: [APROVADO], images: seisFotos }))).not.toBeNull();
+    expect(finalizeProduct(prod({ requiredPhotoCount: 6, aiGenerations: [APROVADO], images: QUATRO_FOTOS }))).toBeNull();
+  });
+
+  it("tabela de medidas nao completa as 6 fotos do projeto novo", () => {
+    const comTabela = [
+      ...QUATRO_FOTOS,
+      { slot: "tabela-medidas", status: "approved", updatedAt: t("2026-07-01T11:30:00Z") },
+      { slot: "5-referencia-1", status: "approved", updatedAt: t("2026-07-01T11:30:00Z") }
+    ];
+    expect(finalizeProduct(prod({ requiredPhotoCount: 6, aiGenerations: [APROVADO], images: comTabela }))).toBeNull();
   });
 });
 
@@ -342,4 +362,3 @@ describe("produtividade por periodo/usuario", () => {
   });
 
 });
-

@@ -5,6 +5,7 @@ import { getCurrentProject } from "@/lib/project-context";
 import { prisma } from "@/lib/prisma";
 import { getSessionUser, type SessionUser } from "@/lib/session";
 import type { Project } from "@prisma/client";
+import { missingRequiredImages } from "@/lib/erp-export-shared";
 
 // Produtos exportaveis (com descricao gerada/aprovada). `ids` (opcional) limita aos
 // produtos SELECIONADOS - so eles, e so os que estiverem prontos.
@@ -57,6 +58,13 @@ async function buildCsvResponse(user: SessionUser | null, project: Project, ids?
   }
 
   const products = exportableProducts.flatMap((product) => [product, ...(product.sku ? variationsByParent.get(product.sku) ?? [] : [])]);
+  const blocked = products.flatMap((product) => {
+    const missing = missingRequiredImages(product as never, project);
+    return missing ? [`${product.originalName}: ${missing.join(", ")}`] : [];
+  });
+  if (blocked.length) {
+    return new Response(`Faltam fotos aprovadas para exportar:\n${blocked.join("\n")}`, { status: 409 });
+  }
   const csv = buildBlingCsv(products, project.blingTag ?? undefined);
   const stamp = new Date().toISOString().replace(/[:T]/g, "-").slice(0, 19);
   const fileName = `bling-${slugify(project.name)}-${stamp}.csv`;

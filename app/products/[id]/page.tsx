@@ -43,7 +43,7 @@ export default async function ProductReviewPage({ params }: { params: Promise<{ 
       exports: { orderBy: { createdAt: "desc" } },
       webhookLogs: { where: { type: "curation_resolved" }, orderBy: { createdAt: "desc" }, take: 1 },
       images: { orderBy: { slot: "asc" } },
-      project: { select: { baseOnly: true, imageSet: true, owner: { select: { clientAccountId: true } } } }
+      project: { select: { baseOnly: true, imageSet: true, requiredPhotoCount: true, owner: { select: { clientAccountId: true } } } }
     }
   });
   if (!product) notFound();
@@ -401,7 +401,7 @@ export default async function ProductReviewPage({ params }: { params: Promise<{ 
           question={{
             anuncio: "Este é o anúncio certo do Mercado Livre?",
             descricao: "O texto está bom?",
-            imagens: "Aprove as 4 fotos do produto."
+            imagens: `Aprove as ${product.project?.requiredPhotoCount ?? 4} fotos do produto.`
           }}
           baseOnly={product.project?.baseOnly ?? false}
           anuncio={
@@ -457,6 +457,7 @@ export default async function ProductReviewPage({ params }: { params: Promise<{ 
                 <ProductImagesSection
                   productId={product.id}
                   productName={product.originalName}
+                  requiredPhotoCount={product.project?.requiredPhotoCount ?? 4}
                   referenceSlotsEnabled={referenceSlotsEnabled}
                   showReference={false}
                   referenceInitialUrl={product.manualPhotoUrl}

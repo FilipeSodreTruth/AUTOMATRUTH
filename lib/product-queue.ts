@@ -1,5 +1,7 @@
 import { prisma } from "@/lib/prisma";
 import type { StageCounts } from "@/lib/workflow-stage";
+import { countsAsRequiredPhoto, countsTowardsPhotoStatus } from "@/lib/image-roles";
+import { ownImageCount, SLOTS_NECESSARIOS } from "@/lib/product-report";
 
 export type ProhibitedRow = {
   id: string; originalName: string; sku: string | null;
@@ -129,7 +131,7 @@ export async function getProductQueue(projectId: string) {
   return interleaveVariations(baseProducts, shownVariations);
 }
 
-export async function getQueueCounts(projectId: string): Promise<{
+export async function getQueueCounts(projectId: string, requiredPhotoCount = SLOTS_NECESSARIOS, baseOnly = false): Promise<{
   counts: StageCounts;
   firstPendingId: string | null;
   prohibited: ProhibitedRow[];
@@ -147,6 +149,7 @@ export async function getQueueCounts(projectId: string): Promise<{
     cloneParentData: true,
     status: true,
     useOwnImages: true,
+    ownImages: true,
     confidenceLevel: true,
     scoreChosen: true,
     prohibitedMarketplaces: true,
@@ -198,7 +201,7 @@ export async function getQueueCounts(projectId: string): Promise<{
   const images = productIds.length
     ? await prisma.productImage.findMany({
         where: { productReviewId: { in: productIds } },
-        select: { productReviewId: true, status: true }
+        select: { productReviewId: true, slot: true, status: true }
       })
     : [];
   const latestDecisionByProduct = new Map<string, string>();
@@ -209,9 +212,9 @@ export async function getQueueCounts(projectId: string): Promise<{
   for (const generation of generations) {
     if (!latestGenerationByProduct.has(generation.productReviewId)) latestGenerationByProduct.set(generation.productReviewId, generation.status);
   }
-  const imagesByProduct = new Map<string, string[]>();
+  const imagesByProduct = new Map<string, Array<{ slot: string; status: string }>>();
   for (const image of images) {
-    imagesByProduct.set(image.productReviewId, [...(imagesByProduct.get(image.productReviewId) ?? []), image.status]);
+    imagesByProduct.set(image.productReviewId, [...(imagesByProduct.get(image.productReviewId) ?? []), image]);
   }
 
   const baseProducts = products.filter((p) => p.relationType !== "variation");
@@ -220,22 +223,22 @@ export async function getQueueCounts(projectId: string): Promise<{
   // Produtos com FOTO gerada aguardando revisao (mesma categoria "review" do filtro
   // de imagens do grid): tem imagem pending_review/aprovada parcial, e nao "minhas fotos".
   const photosToReview = products.filter((p) => {
-    if (p.useOwnImages) return false;
-    const relevantes = (imagesByProduct.get(p.id) ?? []).filter((status) => status !== "rejected");
-    const visible = relevantes.filter((status) => status !== "discarded");
-    const approved = visible.filter((status) => status === "approved").length;
-    const pending = visible.filter((status) => status === "pending_review").length;
-    // Foto descartada baixa o total exigido (mesma regra de product-status-humano):
-    // sem isto o produto ficava eternamente na conta de "fotos para revisar".
-    if (approved >= Math.max(1, 4 - (relevantes.length - visible.length))) return false;
+    if (baseOnly || p.useOwnImages) return false;
+    const relevantes = (imagesByProduct.get(p.id) ?? []).filter((image) => countsTowardsPhotoStatus(image.slot) && image.status !== "rejected");
+    const visible = relevantes.filter((image) => image.status !== "discarded");
+    const approved = visible.filter((image) => image.status === "approved").length;
+    const pending = visible.filter((image) => image.status === "pending_review").length;
+    const discarded = relevantes.filter((image) => image.status === "discarded").length;
+    const required = Math.max(1, requiredPhotoCount - (requiredPhotoCount === SLOTS_NECESSARIOS ? discarded : 0));
+    if (approved >= required) return false;
     return pending > 0 || approved > 0;
   }).length;
 
   // Produtos da fila (nao proibidos, nao "minhas fotos") com alguma imagem ainda sendo gerada.
   const photosGenerating = products.filter((p) => {
-    if (p.status === "prohibited") return false;
+    if (baseOnly || p.status === "prohibited") return false;
     if (p.useOwnImages) return false;
-    return (imagesByProduct.get(p.id) ?? []).some((status) => status === "generating");
+    return (imagesByProduct.get(p.id) ?? []).some((image) => image.status === "generating");
   }).length;
 
   const count = products.reduce<Record<string, number>>((total, product) => {
@@ -247,7 +250,17 @@ export async function getQueueCounts(projectId: string): Promise<{
     .filter((product) => product.status === "prohibited")
     .map((product) => ({ id: product.id, originalName: product.originalName, sku: product.sku, prohibitedMarketplaces: product.prohibitedMarketplaces, prohibitedReason: product.prohibitedReason }));
   const exported = products.filter((product) => product.status === "exported" || product.blingExportedAt || product.olistExportedAt).length;
-  const exportedReady = products.filter((product) => ["ai_approved", "ready_to_export"].includes(product.status) && (product.blingExportedAt || product.olistExportedAt)).length;
+  const readyPhotos = (product: (typeof products)[number]) => {
+    if (baseOnly) return true;
+    if (product.useOwnImages) return ownImageCount(product.ownImages) >= requiredPhotoCount;
+    const relevant = (imagesByProduct.get(product.id) ?? []).filter((image) => countsTowardsPhotoStatus(image.slot));
+    const approved = relevant.filter((image) => image.status === "approved").length;
+    const discarded = relevant.filter((image) => image.status === "discarded").length;
+    const threshold = Math.max(1, requiredPhotoCount - (requiredPhotoCount === SLOTS_NECESSARIOS ? discarded : 0));
+    return approved >= threshold;
+  };
+  const candidateReady = products.filter((product) => ["ai_approved", "ready_to_export"].includes(product.status) && readyPhotos(product));
+  const exportedReady = candidateReady.filter((product) => product.blingExportedAt || product.olistExportedAt).length;
   const lowConfidence = baseProducts.filter((product) => product.status !== "prohibited" && (product.confidenceLevel === "baixa" || (product.scoreChosen ?? Infinity) < 65)).length;
 
   // Variacoes prontas para gerar (pai confirmado, nao clona, variacao sem texto):
@@ -266,7 +279,7 @@ export async function getQueueCounts(projectId: string): Promise<{
   const totalReadyForAi = readyForAi + variationsReadyForAi;
 
   const total = products.filter((p) => p.status !== "prohibited").length;
-  const readyToExportRaw = (count.ai_approved ?? 0) + (count.ready_to_export ?? 0);
+  const readyToExportRaw = candidateReady.length;
 
   const stageCounts: StageCounts = {
     total,

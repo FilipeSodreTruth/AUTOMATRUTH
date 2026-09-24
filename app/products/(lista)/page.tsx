@@ -91,7 +91,7 @@ export default async function ProductsPage({ searchParams }: { searchParams: Pro
   // Supabase, uma depois da outra. Em paralelo a pagina espera so a mais lenta.
   const [products, { counts, firstPendingId }, usage, { count: quotaBlockedCount }, categories] = await Promise.all([
     getProductQueue(project.id),
-    getQueueCounts(project.id),
+    getQueueCounts(project.id, project.requiredPhotoCount, project.baseOnly),
     getUsageForUser(user),
     getQuotaBlockedInProject(project.id),
     prisma.productCategory.findMany({
@@ -126,6 +126,8 @@ export default async function ProductsPage({ searchParams }: { searchParams: Pro
         initialImgFilter={img ?? ""}
         initialCategoryFilter={category ?? "all"}
         projectId={project.id}
+        requiredPhotoCount={project.requiredPhotoCount}
+        baseOnly={project.baseOnly}
         blingTag={project.blingTag ?? ""}
         projectErp={project.erp as "bling" | "olist"}
         categories={categories}

@@ -1,6 +1,6 @@
 // Debita 1 cadastro quando o produto de uma conta CLIENTE fica FINALIZADO -
 // mesma definicao canonica do relatorio (lib/product-report.finalizeProduct):
-// copy ai_approved + 4 fotos aprovadas (ou 4+ fotos proprias). Idempotente:
+// copy ai_approved + fotos aprovadas conforme o projeto (ou fotos proprias). Idempotente:
 // CreditConsumption.productReviewId e @unique - reaprovar nao debita 2x.
 // Consumo e DEFINITIVO: desaprovar depois nao devolve credito (fecharia a
 // brecha aprova -> exporta -> desaprova).
@@ -20,7 +20,7 @@ export async function maybeConsumeCredit(
       createdAt: true,
       updatedAt: true,
       ownImages: true,
-      project: { select: { name: true, owner: { select: { clientAccountId: true } } } },
+      project: { select: { name: true, requiredPhotoCount: true, baseOnly: true, owner: { select: { clientAccountId: true } } } },
       aiGenerations: {
         orderBy: { createdAt: "desc" },
         select: { status: true, titleSeo: true, descriptionHtml: true, approvedByEmail: true, approvedAt: true, createdAt: true, updatedAt: true },
@@ -35,6 +35,8 @@ export async function maybeConsumeCredit(
     id: product.id,
     projectId: product.projectId,
     projectName: product.project?.name ?? null,
+    requiredPhotoCount: product.project?.requiredPhotoCount,
+    baseOnly: product.project?.baseOnly,
     createdAt: product.createdAt,
     updatedAt: product.updatedAt,
     ownImages: product.ownImages,

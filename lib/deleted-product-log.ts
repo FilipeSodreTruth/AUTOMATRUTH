@@ -31,7 +31,7 @@ export async function recordDeletedProducts(
         createdAt: true,
         updatedAt: true,
         ownImages: true,
-        project: { select: { name: true } },
+        project: { select: { name: true, requiredPhotoCount: true, baseOnly: true } },
         aiGenerations: {
           orderBy: { createdAt: "desc" },
           select: { status: true, titleSeo: true, descriptionHtml: true, approvedByEmail: true, approvedAt: true, createdAt: true, updatedAt: true },
@@ -45,6 +45,8 @@ export async function recordDeletedProducts(
         id: p.id,
         projectId: p.projectId,
         projectName: p.project?.name ?? null,
+        requiredPhotoCount: p.project?.requiredPhotoCount,
+        baseOnly: p.project?.baseOnly,
         createdAt: p.createdAt,
         updatedAt: p.updatedAt,
         ownImages: p.ownImages,
