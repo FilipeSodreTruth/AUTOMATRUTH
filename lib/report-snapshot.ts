@@ -49,8 +49,8 @@ export const chaveDe = (projectId: string | null, projectName: string | null): C
 
 // Terceiro contador de foto aprovada do sistema (grafico diario e tally por
 // usuario do /relatorios). A regra considera a meta do projeto e exclui tabela de medidas.
-export const ehFotoQueConta = (slot: string, status: string) =>
-  status === "approved" && countsAsRequiredPhoto(slot);
+export const ehFotoQueConta = (slot: string, status: string, requiredPhotoCount = 4) =>
+  status === "approved" && countsAsRequiredPhoto(slot, requiredPhotoCount);
 
 export function finalizadoParaSnapshot(f: FinalizedProduct) {
   return { p: chaveDe(f.projectId, f.projectName), nome: f.projectName, email: f.creditedEmail, t: f.finalizedAt.getTime() };

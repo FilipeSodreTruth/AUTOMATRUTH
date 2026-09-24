@@ -131,7 +131,7 @@ async function montar(): Promise<Snapshot> {
     // Foto APROVADA: a outra ponta. approvedAt so existe a partir da migration que
     // criou o campo; foto aprovada antes disso cai no updatedAt.
     for (const i of r.images) {
-      if (!ehFotoQueConta(i.slot, i.status)) continue;
+      if (!ehFotoQueConta(i.slot, i.status, r.project?.requiredPhotoCount ?? 4)) continue;
       const quando = i.approvedAt ?? i.updatedAt;
       fotos.push({ p: idx, t: quando.getTime() });
       conta(diaBrt(quando.getTime()), "fotosAprov");

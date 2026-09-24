@@ -149,10 +149,10 @@ export function ProductImagesPanel({
   const aiVisible = visible.filter((image) => isAiSlot(image.slot));
   const extras = visible.filter((image) => image.slot.startsWith("extra-") && image.publicUrl);
   const generated = aiVisible.length;
-  const approvedRaw = visible.filter((image) => image.status === "approved" && countsAsRequiredPhoto(image.slot)).length;
+  const approvedRaw = visible.filter((image) => image.status === "approved" && countsAsRequiredPhoto(image.slot, requiredPhotoCount)).length;
   // Projetos antigos mantem a regra historica de reduzir o alvo ao descartar;
   // projetos novos ainda precisam chegar a seis com outras fotos aprovadas.
-  const descartadas = visible.filter((image) => image.status === "discarded" && countsAsRequiredPhoto(image.slot)).length;
+  const descartadas = visible.filter((image) => image.status === "discarded" && countsAsRequiredPhoto(image.slot, requiredPhotoCount)).length;
   const necessarias = Math.max(1, requiredPhotoCount - (requiredPhotoCount === 4 ? descartadas : 0));
   const approved = Math.min(approvedRaw, necessarias);
   // "Todas" de verdade: nao so o que esta visivel (aprovada/pendente/descartada) -

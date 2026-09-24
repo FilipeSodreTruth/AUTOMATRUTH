@@ -1,6 +1,6 @@
 import { prisma } from "@/lib/prisma";
 import type { StageCounts } from "@/lib/workflow-stage";
-import { countsAsRequiredPhoto } from "@/lib/image-roles";
+import { countsAsRequiredPhoto, countsTowardsPhotoStatus } from "@/lib/image-roles";
 import { ownImageCount, SLOTS_NECESSARIOS } from "@/lib/product-report";
 
 export type ProhibitedRow = {
@@ -224,7 +224,7 @@ export async function getQueueCounts(projectId: string, requiredPhotoCount = SLO
   // de imagens do grid): tem imagem pending_review/aprovada parcial, e nao "minhas fotos".
   const photosToReview = products.filter((p) => {
     if (baseOnly || p.useOwnImages) return false;
-    const relevantes = (imagesByProduct.get(p.id) ?? []).filter((image) => countsAsRequiredPhoto(image.slot) && image.status !== "rejected");
+    const relevantes = (imagesByProduct.get(p.id) ?? []).filter((image) => countsTowardsPhotoStatus(image.slot) && image.status !== "rejected");
     const visible = relevantes.filter((image) => image.status !== "discarded");
     const approved = visible.filter((image) => image.status === "approved").length;
     const pending = visible.filter((image) => image.status === "pending_review").length;
@@ -253,7 +253,7 @@ export async function getQueueCounts(projectId: string, requiredPhotoCount = SLO
   const readyPhotos = (product: (typeof products)[number]) => {
     if (baseOnly) return true;
     if (product.useOwnImages) return ownImageCount(product.ownImages) >= requiredPhotoCount;
-    const relevant = (imagesByProduct.get(product.id) ?? []).filter((image) => countsAsRequiredPhoto(image.slot));
+    const relevant = (imagesByProduct.get(product.id) ?? []).filter((image) => countsTowardsPhotoStatus(image.slot));
     const approved = relevant.filter((image) => image.status === "approved").length;
     const discarded = relevant.filter((image) => image.status === "discarded").length;
     const threshold = Math.max(1, requiredPhotoCount - (requiredPhotoCount === SLOTS_NECESSARIOS ? discarded : 0));

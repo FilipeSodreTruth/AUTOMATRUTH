@@ -56,4 +56,30 @@ describe("missingRequiredImages", () => {
       { baseOnly: false, requiresFullImageSet: true }
     )).toEqual(["1-fundo-branco", "2-especificacoes", "3-avaliacoes", "4-ambientada"]);
   });
+
+  it("projeto novo exige 6 aprovadas e aceita as referencias para completar", () => {
+    const project = { baseOnly: false, requiresFullImageSet: true, requiredPhotoCount: 6 };
+    expect(missingRequiredImages(
+      { images: APPROVED_4 as never, ownImages: null },
+      project
+    )).toEqual(["5-referencia-1", "6-referencia-2"]);
+    expect(missingRequiredImages(
+      { images: [...APPROVED_4,
+        { slot: "5-referencia-1", status: "approved", publicUrl: "https://x/ref1" },
+        { slot: "6-referencia-2", status: "approved", publicUrl: "https://x/ref2" }
+      ] as never, ownImages: null },
+      project
+    )).toBeNull();
+  });
+
+  it("projeto novo exige seis fotos próprias quando usa ownImages", () => {
+    expect(missingRequiredImages(
+      { images: [], ownImages: JSON.stringify(["a", "b", "c", "d"]) },
+      { baseOnly: false, requiresFullImageSet: true, requiredPhotoCount: 6 }
+    )).toEqual(["foto própria", "foto própria"]);
+    expect(missingRequiredImages(
+      { images: [], ownImages: JSON.stringify(["a", "b", "c", "d", "e", "f"]) },
+      { baseOnly: false, requiresFullImageSet: true, requiredPhotoCount: 6 }
+    )).toBeNull();
+  });
 });

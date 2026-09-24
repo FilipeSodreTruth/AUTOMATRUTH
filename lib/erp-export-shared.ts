@@ -58,20 +58,21 @@ export function missingRequiredImages(
   // "Ja tenho minhas fotos": ownImages substitui o pipeline de IA por completo.
   const own = fromJsonString<string[]>(product.ownImages, []).filter((u) => typeof u === "string" && u.trim());
   if (own.length) {
-    return own.length >= requiredPhotoCount ? null : Array.from({ length: requiredPhotoCount - own.length }, () => "foto própria");
+    if (requiredPhotoCount <= ALL_SLOTS.length || own.length >= requiredPhotoCount) return null;
+    return Array.from({ length: requiredPhotoCount - own.length }, () => "foto própria");
   }
   const descartados = new Set(
-    product.images.filter((img) => img.status === "discarded" && countsAsRequiredPhoto(img.slot)).map((img) => img.slot)
+    product.images.filter((img) => img.status === "discarded" && countsAsRequiredPhoto(img.slot, requiredPhotoCount)).map((img) => img.slot)
   );
   const aprovadas = product.images.filter(
-    (img) => img.status === "approved" && img.publicUrl && countsAsRequiredPhoto(img.slot)
+    (img) => img.status === "approved" && img.publicUrl && countsAsRequiredPhoto(img.slot, requiredPhotoCount)
   ).length;
   const necessarias = Math.max(1, requiredPhotoCount - (requiredPhotoCount === ALL_SLOTS.length ? descartados.size : 0));
   const faltam = necessarias - aprovadas;
   if (faltam <= 0) return null;
   const approvedSlots = new Set(product.images.filter((img) => img.status === "approved" && img.publicUrl).map((img) => img.slot));
   const availableSlots = [...ALL_SLOTS, ...REFERENCE_SLOTS]
-    .filter((slot) => countsAsRequiredPhoto(slot) && !approvedSlots.has(slot) && !descartados.has(slot));
+    .filter((slot) => countsAsRequiredPhoto(slot, requiredPhotoCount) && !approvedSlots.has(slot) && !descartados.has(slot));
   const missing: string[] = availableSlots.slice(0, faltam);
   while (missing.length < faltam) missing.push(`foto extra ${missing.length + 1}`);
   return missing;

@@ -1,6 +1,6 @@
 import { ownImageCount, SLOTS_NECESSARIOS } from "@/lib/product-report";
 import { productStatusLabel } from "@/lib/utils";
-import { countsAsRequiredPhoto } from "@/lib/image-roles";
+import { countsTowardsPhotoStatus } from "@/lib/image-roles";
 
 // Entrada minima: qualquer objeto de produto do Prisma serve (campos opcionais).
 export type StatusHumanoInput = {
@@ -27,7 +27,7 @@ export type StatusHumanoResult = {
 // A tabela de medidas nunca fecha a meta. Referencias 5/6 so contam nos projetos
 // novos de seis fotos; projetos existentes preservam o comportamento anterior.
 function imageCounts(images: StatusHumanoInput["images"], requiredPhotoCount = SLOTS_NECESSARIOS) {
-  const relevantes = (images ?? []).filter((i) => i.status !== "rejected" && countsAsRequiredPhoto(i.slot));
+  const relevantes = (images ?? []).filter((i) => i.status !== "rejected" && countsTowardsPhotoStatus(i.slot));
   // Projetos antigos mantem a regra de reduzir o alvo ao descartar; projetos
   // novos ainda precisam completar 6 fotos por referencias ou uploads extras.
   const descartadas = relevantes.filter((i) => i.status === "discarded").length;
@@ -99,11 +99,13 @@ export function statusHumano(p: StatusHumanoInput): StatusHumanoResult {
       return { text: "Pronto para exportar", tone: "ok", group: "pronto" };
     }
     if (img.approved < img.necessarios) {
-      const text = img.pending > 0
-        ? `Fotos para aprovar (${img.approved}/${img.necessarios})`
-        : img.approved > 0
-          ? `Fotos aprovadas (${img.approved}/${img.necessarios}) — faltam outras`
-          : "Fotos ainda não geradas";
+      const text = requiredPhotoCount <= SLOTS_NECESSARIOS
+        ? img.generated > 0 ? `Fotos para aprovar (${img.generated}/${img.necessarios})` : "Fotos ainda não geradas"
+        : img.pending > 0
+          ? `Fotos para aprovar (${img.generated}/${img.necessarios})`
+          : img.approved > 0
+            ? `Fotos aprovadas (${img.approved}/${img.necessarios}) — faltam outras`
+            : "Fotos ainda não geradas";
       return { text, tone: "warn", group: "revisar" };
     }
     return { text: "Pronto para exportar", tone: "ok", group: "pronto" };
