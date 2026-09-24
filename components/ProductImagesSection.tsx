@@ -19,6 +19,7 @@ import { imageThumb } from "@/lib/image-thumb";
 export function ProductImagesSection({
   productId,
   productName,
+  requiredPhotoCount = 4,
   referenceSlotsEnabled = false,
   showReference,
   referenceInitialUrl,
@@ -43,6 +44,7 @@ export function ProductImagesSection({
 }: {
   productId: string;
   productName: string;
+  requiredPhotoCount?: number;
   referenceSlotsEnabled?: boolean;
   showReference: boolean;
   referenceInitialUrl: string | null;
@@ -294,6 +296,7 @@ export function ProductImagesSection({
             <ProductImagesPanel
               productId={productId}
               productName={productName}
+              requiredPhotoCount={requiredPhotoCount}
               images={galleryImages}
               categories={categories}
               currentCategoryId={currentCategoryId}

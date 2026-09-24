@@ -1,12 +1,14 @@
 import { ownImageCount, SLOTS_NECESSARIOS } from "@/lib/product-report";
 import { productStatusLabel } from "@/lib/utils";
-import { SIZE_CHART_SLOT } from "@/lib/image-roles";
+import { countsAsRequiredPhoto } from "@/lib/image-roles";
 
 // Entrada minima: qualquer objeto de produto do Prisma serve (campos opcionais).
 export type StatusHumanoInput = {
   status: string;
   useOwnImages?: boolean | null;
   ownImages?: string | null; // JSON string de URLs (campo do Prisma)
+  requiredPhotoCount?: number | null;
+  baseOnly?: boolean | null;
   images?: Array<{ status: string; slot?: string | null }> | null;
   blingExportedAt?: Date | string | null;
   olistExportedAt?: Date | string | null;
@@ -22,23 +24,16 @@ export type StatusHumanoResult = {
 // Contagem de imagens visiveis (rejeitadas voltam pra fila do robo e nao contam).
 // Mesma regra do antigo imageBadge (DashboardProductGrid.tsx:50-60).
 //
-// A tabela de medidas (conjunto roupa) nao pode fechar o "X/4": produto com 3
-// artes de IA + tabela viraria "Pronto para exportar" e o portao de exportacao
-// recusaria depois, com o operador sem entender por que.
-//
-// Os slots de referencia 5/6 continuam contando AQUI de proposito. Eles sempre
-// contaram neste tally, e projeto do conjunto padrao nao pode mudar de status
-// por causa desta fase - a inconsistencia com product-report/report-snapshot
-// (que sempre os excluiram) e anterior a isto e nao e desta fase resolver.
-function imageCounts(images?: Array<{ status: string; slot?: string | null }> | null) {
-  const relevantes = (images ?? []).filter((i) => i.status !== "rejected" && i.slot !== SIZE_CHART_SLOT);
-  // Foto DESCARTADA nao vai pro anuncio e nao sera refeita: ela sai da contagem E
-  // baixa o total exigido, senao o produto ficaria "Fotos para aprovar (3/4)" pra
-  // sempre. `necessarios` nunca desce de 1 - descartar as 4 nao pode virar "pronto".
+// A tabela de medidas nunca fecha a meta. Referencias 5/6 so contam nos projetos
+// novos de seis fotos; projetos existentes preservam o comportamento anterior.
+function imageCounts(images: StatusHumanoInput["images"], requiredPhotoCount = SLOTS_NECESSARIOS) {
+  const relevantes = (images ?? []).filter((i) => i.status !== "rejected" && countsAsRequiredPhoto(i.slot));
+  // Projetos antigos mantem a regra de reduzir o alvo ao descartar; projetos
+  // novos ainda precisam completar 6 fotos por referencias ou uploads extras.
   const descartadas = relevantes.filter((i) => i.status === "discarded").length;
   const visible = relevantes.filter((i) => i.status !== "discarded");
   return {
-    necessarios: Math.max(1, SLOTS_NECESSARIOS - descartadas),
+    necessarios: Math.max(1, requiredPhotoCount - (requiredPhotoCount === SLOTS_NECESSARIOS ? descartadas : 0)),
     generating: visible.filter((i) => i.status === "generating").length,
     pending: visible.filter((i) => i.status === "pending_review").length,
     approved: visible.filter((i) => i.status === "approved").length,
@@ -56,7 +51,7 @@ function hasOwnImages(p: StatusHumanoInput) {
 // Categoria de imagem (era imageCategory em DashboardProductGrid.tsx:25-35).
 export function imageCategory(p: Omit<StatusHumanoInput, "status"> & { status?: string }): "own" | "approved" | "review" | "generating" | "none" {
   if (hasOwnImages({ status: "", ...p })) return "own";
-  const c = imageCounts(p.images);
+  const c = imageCounts(p.images, p.requiredPhotoCount ?? SLOTS_NECESSARIOS);
   if (c.approved >= c.necessarios) return "approved";
   if (c.pending > 0 || c.approved > 0) return "review";
   if (c.generating > 0) return "generating";
@@ -86,23 +81,29 @@ export function statusHumano(p: StatusHumanoInput): StatusHumanoResult {
   if (p.status === "ai_generated") return { text: "Texto para aprovar", tone: "warn", group: "revisar" };
 
   const own = hasOwnImages(p);
-  const img = imageCounts(p.images);
+  const requiredPhotoCount = p.requiredPhotoCount ?? SLOTS_NECESSARIOS;
+  const img = imageCounts(p.images, requiredPhotoCount);
   if (!own && img.generating > 0) return { text: `Gerando fotos (${img.generated}/${img.necessarios})`, tone: "info", group: "andamento" };
 
   if (p.status === "ai_approved" || p.status === "ready_to_export") {
-    // So "pronto" quando REALMENTE tem as 4 fotos (aprovadas por IA, ou
+    if (p.baseOnly) return { text: "Pronto para exportar", tone: "ok", group: "pronto" };
+    // So "pronto" quando REALMENTE tem a quantidade exigida de fotos (aprovadas por IA, ou
     // proprias enviadas) - antes um produto sem foto NENHUMA (0 geradas/0
     // pendentes) caia direto aqui por engano, e o modo "minhas fotos" contava
     // como pronto so pelo toggle, mesmo sem nenhuma foto subida ainda.
     if (own) {
       const uploaded = ownImageCount(p.ownImages);
-      if (uploaded < SLOTS_NECESSARIOS) {
-        return { text: `Suba suas fotos (${uploaded}/${SLOTS_NECESSARIOS})`, tone: "warn", group: "revisar" };
+      if (uploaded < requiredPhotoCount) {
+        return { text: `Suba suas fotos (${uploaded}/${requiredPhotoCount})`, tone: "warn", group: "revisar" };
       }
       return { text: "Pronto para exportar", tone: "ok", group: "pronto" };
     }
     if (img.approved < img.necessarios) {
-      const text = img.generated > 0 ? `Fotos para aprovar (${img.generated}/${img.necessarios})` : "Fotos ainda não geradas";
+      const text = img.pending > 0
+        ? `Fotos para aprovar (${img.approved}/${img.necessarios})`
+        : img.approved > 0
+          ? `Fotos aprovadas (${img.approved}/${img.necessarios}) — faltam outras`
+          : "Fotos ainda não geradas";
       return { text, tone: "warn", group: "revisar" };
     }
     return { text: "Pronto para exportar", tone: "ok", group: "pronto" };

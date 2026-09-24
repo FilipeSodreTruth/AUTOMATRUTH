@@ -66,7 +66,7 @@ export async function adoptLegacyProducts(user: SessionUser) {
   let general = await prisma.project.findFirst({ where: { name: "Geral", ownerId: user.id } });
   if (!general) {
     general = await prisma.project.create({
-      data: { name: "Geral", description: "Produtos importados antes dos projetos", ownerId: user.id }
+      data: { name: "Geral", description: "Produtos importados antes dos projetos", ownerId: user.id, requiredPhotoCount: 4 }
     });
   }
   await prisma.productReview.updateMany({ where: { projectId: null }, data: { projectId: general.id } });

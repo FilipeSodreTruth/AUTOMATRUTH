@@ -22,7 +22,7 @@ export default async function DashboardPage() {
   const project = await getCurrentProject(user);
   if (!project) redirect("/projects");
 
-  const { counts, firstPendingId, prohibited, lowConfidence } = await getQueueCounts(project.id);
+  const { counts, firstPendingId, prohibited, lowConfidence } = await getQueueCounts(project.id, project.requiredPhotoCount, project.baseOnly);
   const stage = workflowStage(counts, { firstPendingId });
   const usage = await getUsageForUser(user); // null p/ operador/admin: nada muda na pagina
 

@@ -15,13 +15,14 @@ export const REFERENCE_SLOTS = ["5-referencia-1", "6-referencia-2"] as const;
 // motivo dos slots de referencia - e imagem a mais, nao uma das 4 obrigatorias.
 export const SIZE_CHART_SLOT = "tabela-medidas";
 
-// Ponto UNICO de "este slot conta como uma das 4 fotos do produto?". Contador
-// que esquecer disso faz produto com 3 artes de IA aparecer como pronto pra
-// exportar / finalizado no relatorio, porque a arte extra tapa o buraco.
-const EXTRA_SLOTS: ReadonlySet<string> = new Set<string>([...REFERENCE_SLOTS, SIZE_CHART_SLOT]);
+// Ponto unico de "este slot entra na contagem de fotos obrigatorias?".
+// Referencias IA e uploads extra podem completar a meta do projeto. Projetos
+// antigos continuam exigindo quatro no total; novos exigem seis. Tabela de medidas
+// nunca conta.
 
 export function countsAsRequiredPhoto(slot: string | null | undefined): boolean {
-  return !EXTRA_SLOTS.has(slot ?? "");
+  if (!slot || slot === SIZE_CHART_SLOT) return false;
+  return true;
 }
 
 export const IMAGE_ROLES: Record<string, ImageRole> = {

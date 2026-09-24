@@ -33,9 +33,9 @@ function relationBucket(relationType: string | null | undefined) {
   return relationType === "parent" || relationType === "variation" ? relationType : "simple";
 }
 
-function imageMatches(product: QueueProduct, filter: string) {
+function imageMatches(product: QueueProduct, filter: string, requiredPhotoCount: number) {
   if (filter === "all") return true;
-  const c = imageCategory(product);
+  const c = imageCategory({ ...product, requiredPhotoCount });
   if (filter === "gerada") return c === "review" || c === "approved" || c === "generating";
   if (filter === "review") return c === "review";
   if (filter === "approved") return c === "approved";
@@ -140,6 +140,8 @@ export function ProductsWorklist({
   initialImgFilter,
   initialCategoryFilter,
   projectId,
+  requiredPhotoCount,
+  baseOnly,
   blingTag,
   projectErp,
   categories
@@ -151,6 +153,8 @@ export function ProductsWorklist({
   initialImgFilter: string;
   initialCategoryFilter: string;
   projectId: string;
+  requiredPhotoCount: number;
+  baseOnly: boolean;
   blingTag: string;
   projectErp: "bling" | "olist";
   categories: { id: string; name: string }[];
@@ -238,13 +242,14 @@ export function ProductsWorklist({
   }
 
   // Produto com status efetivo (override do modal) para o statusHumano refletir mudancas.
-  function withEffectiveStatus(p: QueueProduct): QueueProduct {
+  function withEffectiveStatus(p: QueueProduct): QueueProduct & { requiredPhotoCount: number; baseOnly: boolean } {
     const override = statusOverrides[p.id];
     const exportedNow = bling.exportedNow.has(p.id);
     const olistExportedNow = olist.exportedNow.has(p.id);
-    if (!override && !exportedNow && !olistExportedNow) return p;
     return {
       ...p,
+      requiredPhotoCount,
+      baseOnly,
       status: override ?? p.status,
       blingExportedAt: exportedNow ? (p.blingExportedAt ?? new Date()) : p.blingExportedAt,
       olistExportedAt: olistExportedNow ? (p.olistExportedAt ?? new Date()) : p.olistExportedAt
@@ -255,7 +260,7 @@ export function ProductsWorklist({
     const filtered = products.filter((p) => {
       const eff = withEffectiveStatus(p);
       if (!matchesFilter(eff, filter)) return false;
-      if (imgFilter !== "all" && !imageMatches(p, imgFilter)) return false;
+      if (imgFilter !== "all" && !imageMatches(p, imgFilter, requiredPhotoCount)) return false;
       const bucket = relationBucket(p.relationType);
       // "grade" = pai + variacoes juntos, sem os simples.
       if (typeFilter === "grade" ? bucket === "simple" : typeFilter !== "all" && bucket !== typeFilter) return false;
@@ -832,7 +837,7 @@ export function ProductsWorklist({
                 <option value="all">Todas</option>
                 <option value="gerada">Com IA gerada</option>
                 <option value="review">IA a revisar</option>
-                <option value="approved">IA aprovada (4/4)</option>
+                <option value="approved">Fotos aprovadas ({requiredPhotoCount}/{requiredPhotoCount})</option>
                 <option value="none">Sem imagem</option>
                 <option value="own">Minhas fotos</option>
               </Select>

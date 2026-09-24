@@ -4,6 +4,7 @@ import { ensureProjectAccess } from "@/lib/project-context";
 import { prisma } from "@/lib/prisma";
 import { getSessionUser } from "@/lib/session";
 import { maybeConsumeCredit } from "@/lib/client-consume";
+import { SIZE_CHART_SLOT } from "@/lib/image-roles";
 
 export const dynamic = "force-dynamic";
 
@@ -62,7 +63,11 @@ export async function PATCH(request: Request, context: { params: Promise<{ id: s
   if (!existing) return NextResponse.json({ ok: false, error: "Imagem nao encontrada." }, { status: 404 });
 
   // Ao rejeitar, guarda o motivo; em outros status, limpa.
-  const rejectionReason = status === "rejected" ? (reason || null) : null;
+  const rejectionReason = status === "rejected"
+    ? reason || (slot === SIZE_CHART_SLOT
+      ? null
+      : "Crie uma nova versão claramente diferente da anterior. Evite repetir o enquadramento e não use close ou zoom: varie a composição e, quando este slot permitir, escolha outra ambientação ou contexto de uso. Preserve a finalidade do slot e a fidelidade ao produto.")
+    : null;
   // Aprovando: registra QUEM e QUANDO (o updatedAt nao serve — qualquer alteracao
   // posterior na linha move a data). Saindo de aprovado, limpa: o carimbo tem que
   // valer so enquanto a foto esta aprovada.

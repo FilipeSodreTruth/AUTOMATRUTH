@@ -130,7 +130,7 @@ export default async function SettingsPage() {
           <Card className="p-5">
             <h2 className="mb-2 text-base font-semibold" style={{ color: "var(--ink)" }}>Relatório de produtos</h2>
             <p className="mb-3 text-sm" style={{ color: "var(--muted)" }}>
-              Produtos finalizados (texto + 4 fotos), por projeto e por usuário, com tempo e média.
+              Produtos finalizados (texto + fotos exigidas pelo projeto), por projeto e por usuário, com tempo e média.
             </p>
             <LinkButton href="/relatorios">Abrir relatório de produtos</LinkButton>
           </Card>
