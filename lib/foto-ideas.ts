@@ -48,6 +48,7 @@ const ABORDAGENS_VISUAIS = new Set([
   "composicao",
   "outra",
 ]);
+const ENQUADRAMENTO_DE_CLOSE = /\b(macro|macrofotografia|close(?:[ -]?up)?|zoom|detalhe(?: ampliado)?|aproximacao|recorte|vista de perto|textura ampliada)\b/;
 
 export function buildFotoIdeasPrompt({
   title,
@@ -157,15 +158,21 @@ export function parseFotoIdeas(content: string, photoCount: number): FotoIdeia[]
   const lista = (parsed as { ideias?: unknown })?.ideias;
   if (!Array.isArray(lista)) return [];
 
-  // O modelo pode repetir um close com titulos diferentes. Quando informa a
-  // abordagem visual, mantemos a primeira de cada tipo para que a lista final
-  // ofereca opcoes realmente distintas e as duas primeiras nao repitam o mesmo
-  // papel. Respostas antigas sem esse campo continuam compativeis.
+  // O modelo pode repetir uma ideia com titulos diferentes. Mantemos a primeira
+  // abordagem de cada tipo e permitimos no maximo um close mesmo se ele marcar os
+  // demais com categorias diferentes. Respostas antigas sem o campo continuam
+  // no formato legado, sem as novas travas de variedade.
+  const respostaComAbordagens = lista.some((item) => {
+    const raw = item as Record<string, unknown>;
+    return Boolean(String(raw?.abordagem ?? "").trim());
+  });
   const abordagensVistas = new Set<string>();
+  let jaTemClose = false;
   return lista
     .map((item): FotoIdeia | null => {
       const raw = item as Record<string, unknown>;
       const titulo = String(raw?.titulo ?? "").trim();
+      const oQueMostra = String(raw?.o_que_mostra ?? "").trim();
       const fotoBase = Number(raw?.foto_base);
       const evidencia = String(raw?.evidencia ?? "").trim();
       const abordagem = String(raw?.abordagem ?? "")
@@ -178,10 +185,18 @@ export function parseFotoIdeas(content: string, photoCount: number): FotoIdeia[]
       if (!evidencia) return null;
       if (abordagem && !ABORDAGENS_VISUAIS.has(abordagem)) return null;
       if (abordagem && abordagensVistas.has(abordagem)) return null;
+      const enquadramento = `${titulo} ${oQueMostra}`
+        .normalize("NFD")
+        .replace(/[\u0300-\u036f]/g, "")
+        .toLowerCase();
+      const eClose =
+        respostaComAbordagens && (abordagem === "detalhe" || ENQUADRAMENTO_DE_CLOSE.test(enquadramento));
+      if (eClose && jaTemClose) return null;
       if (abordagem) abordagensVistas.add(abordagem);
+      if (eClose) jaTemClose = true;
       return {
         titulo,
-        oQueMostra: String(raw?.o_que_mostra ?? "").trim(),
+        oQueMostra,
         porQue: String(raw?.por_que ?? "").trim(),
         tipo: String(raw?.tipo ?? "").toLowerCase() === "arte" ? "arte" : "foto",
         fotoBase,
