@@ -200,21 +200,23 @@ export function resolveCodexBin() {
 // disponivel via CODEX_REASONING=high pra quem notar erro de fidelidade (pino/
 // rosca invertidos, produto flutuando) e preferir gastar mais janela por qualidade.
 //
-// Modelo: FIXO em gpt-5.6-terra (CODEX_MODEL troca). Antes o robo herdava o `model`
-// do config.toml do PC (isolateCodexHome faz symlink dele) e, num PC sem essa
-// linha, o Codex 0.154 abre no gpt-6-astra. Em 2026-09-14 as contas suporte@ e
-// vitor@ gastaram ~0,6-0,9% da semana por foto, contra <=0,09% no Sol (mesmo CLI,
-// mesmo plano, mesmos ~50 mil tokens por foto) - suspeita forte do Astra nos PCs
-// dos operadores. Terra em vez de Sol pela cota, mas o modelo NAO so repassa: ele
+// Modelo: FIXO em gpt-6-luna desde 2026-09-24, antes gpt-5.6-terra (CODEX_MODEL
+// troca). Antes o robo herdava o `model` do config.toml do PC (isolateCodexHome
+// faz symlink dele) e, num PC sem essa linha, o Codex 0.154 abre no gpt-6-astra.
+// Em 2026-09-14 as contas suporte@ e vitor@ gastaram ~0,6-0,9% da semana por
+// foto, contra <=0,09% no Sol (mesmo CLI, mesmo plano, mesmos ~50 mil tokens por
+// foto) - suspeita forte do Astra nos PCs dos operadores. Terra em vez de Sol pela cota, mas o modelo NAO so repassa: ele
 // reescreve o prompt (~19k -> ~3k chars) e descreve o produto olhando a referencia,
-// entao a fidelidade depende dele - Sol volta via CODEX_MODEL se a revisao reprovar.
+// entao a fidelidade depende dele. Luna (mais barato da familia 6) pela cota;
+// se a revisao comecar a reprovar 1/4 (texto miudo do rotulo e o primeiro a cair),
+// volta com CODEX_MODEL=gpt-5.6-terra.
 export function runCodexImage({
   images,
   prompt,
   codexBin = resolveCodexBin(),
   codexExtra = [
     "--dangerously-bypass-approvals-and-sandbox",
-    "-c", `model="${process.env.CODEX_MODEL || "gpt-5.6-terra"}"`,
+    "-c", `model="${process.env.CODEX_MODEL || "gpt-6-luna"}"`,
     "-c", `model_reasoning_effort="${process.env.CODEX_REASONING || "medium"}"`,
     "-c", 'model_reasoning_summary="none"',
   ],
