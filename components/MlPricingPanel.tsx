@@ -1,6 +1,6 @@
 "use client";
 
-import { ChevronDown, ChevronRight, Download, ImageOff, Loader2, Search, SlidersHorizontal, X } from "lucide-react";
+import { ChevronDown, ChevronRight, Download, ImageOff, Search, SlidersHorizontal, X } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, useCallback } from "react";
 import { useRouter } from "next/navigation";
 import { Button, Input, Select } from "@/components/ui";
@@ -17,8 +17,7 @@ import type { PricingCompetitorProductSummary } from "@/components/PricingCompet
 import {
   MarketplaceApproval,
   ProductSimulator,
-  listingTypePresentation,
-  type MlApprovalCandidate
+  listingTypePresentation
 } from "@/components/PricingDecisionTable";
 import { MlCategoryConfirmation } from "@/components/pricing/MlCategoryConfirmation";
 import { MlCouponCalculator } from "@/components/MlCouponCalculator";
@@ -26,7 +25,6 @@ import { MlMarketPosition } from "@/components/pricing/MlMarketPosition";
 import { PricingCardGrid, PricingCardShell } from "@/components/pricing/PricingCardShell";
 import { useShiftClickRange } from "@/components/useShiftClickRange";
 import { fromJsonString } from "@/lib/json";
-import { isConfirmedMlPricingCategory } from "@/lib/ml-pricing-category";
 import { toPricingDecision } from "@/lib/pricing-decision-view";
 import { loadSelectionIds, saveSelectionIds } from "@/lib/selection-storage";
 import { money } from "@/lib/utils";
@@ -38,14 +36,13 @@ import {
 } from "@/lib/pricing-cards";
 import {
   approvalsFromResults,
-  approvalSituation,
   filterWorkspaceResults,
   formatPercentValue,
-  hasWorkspaceAlert,
+  isWorkspaceReady,
   marginPercentValue,
   profitColor,
   recommendedApprovalCandidate,
-  sameApprovalCandidate,
+  workspaceResultStatus,
   type PricingWorkspaceFilter,
   type PricingWorkspaceResult
 } from "@/components/pricing/PricingWorkspace";
@@ -60,21 +57,20 @@ export type MlPricingPanelDefaults = {
   listingTypeId?: string | null;
 };
 
-type MlCardFilter = "aguardando" | PricingWorkspaceFilter;
+type MlCardFilter = PricingWorkspaceFilter;
 
 const FILTERS: Array<{ value: MlCardFilter; label: string }> = [
-  { value: "aguardando", label: "Aguardando" },
   { value: "all", label: "Todos" },
+  { value: "ready", label: "Prontos" },
   { value: "pending", label: "Pendentes" },
-  { value: "alerts", label: "Alertas" },
-  { value: "approved", label: "Aprovados" }
+  { value: "alerts", label: "Alertas" }
 ];
 
 function formatDefault(value: number | null | undefined, fallback: string) {
   return value != null && Number.isFinite(value) ? String(value) : fallback;
 }
 
-type ApprovalAction = "approve" | "revoke";
+type ApprovalAction = "prepare";
 
 export function MlPricingPanel({
   projectId,
@@ -110,7 +106,7 @@ export function MlPricingPanel({
   const pollRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
   const [query, setQuery] = useState("");
-  const [filter, setFilter] = useState<MlCardFilter>("aguardando");
+  const [filter, setFilter] = useState<MlCardFilter>("pending");
   const [editedCosts, setEditedCosts] = useState<Record<string, string>>({});
   const [costErrors, setCostErrors] = useState<Record<string, string>>({});
   const [workspaceResults, setWorkspaceResults] = useState<PricingWorkspaceResult[]>(decidedResults);
@@ -118,7 +114,6 @@ export function MlPricingPanel({
   const selectionStorageKey = `automatruth:selecao:precificacao-ml:${projectId}`;
   const [selectedIds, setSelectedIds] = useState<Set<string>>(() => new Set(loadSelectionIds(selectionStorageKey)));
   const range = useShiftClickRange<string>();
-  const [simulationApprovals, setSimulationApprovals] = useState<Record<string, MlApprovalCandidate>>({});
   const [competitorSets, setCompetitorSets] = useState<Record<string, PricingCompetitorSetData>>(
     () => Object.fromEntries(competitorProducts.map((product) => [product.productId, product.competitorSet]))
   );
@@ -151,7 +146,6 @@ export function MlPricingPanel({
     setSelectedIds(new Set());
     setApprovalActions({});
     setApprovalErrors({});
-    setSimulationApprovals({});
     setCompetitorsOpenId(null);
   }, [projectId]);
 
@@ -254,22 +248,16 @@ export function MlPricingPanel({
     }
   }
 
-  // So aguardando ou decidido-nao-aprovado entram no payload de geracao - um
-  // card ja aprovado, quando marcado, serve pra selecao de envio ao Bling
-  // (ver publisherSelections), nao pra regeracao. `approvals` e indexado por
-  // PricingProductResult.id (result.id), mas `selectedIds` guarda
-  // ProductReview.id (productReviewId) - precisa passar por
-  // workspaceResults pra traduzir entre os dois espacos de chave antes de
-  // comparar, senao `approvals[productReviewId]` da sempre undefined e o
-  // filtro nunca exclui nada.
+  // Produtos prontos selecionados servem para envio ao Bling. Pendentes e
+  // alertas podem ser selecionados para uma nova tentativa de precificação.
   function generationSelectedIds(): string[] {
-    const approvedProductReviewIds = new Set(
+    const readyProductReviewIds = new Set(
       workspaceResults
-        .filter((result) => approvals[result.id]?.status === "approved")
+        .filter(isWorkspaceReady)
         .map((result) => result.productReviewId)
         .filter((id): id is string => Boolean(id))
     );
-    return [...selectedIds].filter((id) => !approvedProductReviewIds.has(id));
+    return [...selectedIds].filter((id) => !readyProductReviewIds.has(id));
   }
 
   async function generate() {
@@ -316,11 +304,11 @@ export function MlPricingPanel({
     }
   }
 
-  async function runApprovalAction(
+  const runApprovalAction = useCallback(async (
     resultId: string,
     action: ApprovalAction,
     request: (signal: AbortSignal) => Promise<void>
-  ) {
+  ) => {
     if (approvalOperationsRef.current.has(resultId)) return;
     const requestContext = contextRef.current;
     const controller = new AbortController();
@@ -351,12 +339,12 @@ export function MlPricingPanel({
         });
       }
     }
-  }
+  }, []);
 
-  async function approve(result: PricingWorkspaceResult) {
-    const candidate = simulationApprovals[result.id] ?? recommendedApprovalCandidate(result);
+  const approve = useCallback(async (result: PricingWorkspaceResult) => {
+    const candidate = recommendedApprovalCandidate(result);
     if (!candidate || candidate.status !== "ready") return;
-    await runApprovalAction(result.id, "approve", async (signal) => {
+    await runApprovalAction(result.id, "prepare", async (signal) => {
       const response = await fetch("/api/pricing/approvals", {
         method: "POST",
         headers: { "content-type": "application/json" },
@@ -369,7 +357,7 @@ export function MlPricingPanel({
       });
       const data = await response.json().catch(() => null);
       if (!response.ok || !data?.ok || data.approval?.status !== "approved") {
-        throw new Error(data?.error || "Não foi possível aprovar o preço.");
+        throw new Error(data?.error || "Falha ao preparar o preço para envio.");
       }
       if (signal.aborted) return;
       setApprovals((current) => ({
@@ -378,39 +366,15 @@ export function MlPricingPanel({
       }));
       router.refresh();
     });
-  }
+  }, [router, runApprovalAction]);
 
-  async function revoke(
-    resultId: string,
-    approval: MarketplaceApproval,
-    productReviewId: string | null | undefined
-  ) {
-    await runApprovalAction(resultId, "revoke", async (signal) => {
-      const response = await fetch(`/api/pricing/approvals/${approval.id}`, { method: "DELETE", signal });
-      const data = await response.json().catch(() => null);
-      if (!response.ok || !data?.ok) throw new Error(data?.error || "Não foi possível retirar a aprovação.");
-      if (signal.aborted) return;
-      setApprovals((current) => {
-        const next = { ...current };
-        delete next[resultId];
-        return next;
-      });
-      // O checkbox desse produto estava marcado com o sentido "selecionar
-      // pra envio ao Bling" (aprovado) - ao retirar a aprovacao ele muda de
-      // sentido pra "selecionar pra gerar precificacao", entao desmarca em
-      // vez de deixar a selecao antiga ser reaproveitada silenciosamente
-      // pra um proposito que o operador nao escolheu.
-      if (productReviewId) {
-        setSelectedIds((current) => {
-          if (!current.has(productReviewId)) return current;
-          const next = new Set(current);
-          next.delete(productReviewId);
-          return next;
-        });
+  useEffect(() => {
+    for (const result of workspaceResults) {
+      if (isWorkspaceReady(result) && approvals[result.id]?.status !== "approved") {
+        void approve(result);
       }
-      router.refresh();
-    });
-  }
+    }
+  }, [workspaceResults, approvals, approve]);
 
   const cardItems = useMemo(
     () => buildPricingCardItems(manualPricingProducts, workspaceResults),
@@ -421,15 +385,20 @@ export function MlPricingPanel({
     const normalizedQuery = query.trim().toLocaleLowerCase();
     const matchesQuery = (name: string, sku: string | null) =>
       !normalizedQuery || `${name} ${sku || ""}`.toLocaleLowerCase().includes(normalizedQuery);
-    if (filter === "aguardando") {
-      return cardItems.filter((item) => item.kind === "aguardando" && matchesQuery(item.product.name, item.product.sku));
-    }
     if (filter === "all") {
       return cardItems.filter((item) =>
         item.kind === "aguardando"
           ? matchesQuery(item.product.name, item.product.sku)
           : matchesQuery(item.result.productName, item.result.sku)
       );
+    }
+    if (filter === "pending") {
+      const notGenerated = cardItems.filter((item) =>
+        item.kind === "aguardando" && matchesQuery(item.product.name, item.product.sku)
+      );
+      const needsCategory = filterWorkspaceResults(workspaceResults, filter, query, approvals)
+        .map((result) => ({ kind: "decidido" as const, result }));
+      return [...notGenerated, ...needsCategory];
     }
     const decided = filterWorkspaceResults(workspaceResults, filter, query, approvals);
     return decided.map((result) => ({ kind: "decidido" as const, result }));
@@ -592,7 +561,6 @@ export function MlPricingPanel({
               key={item.result.id}
               result={item.result}
               approval={approvals[item.result.id]}
-              candidate={simulationApprovals[item.result.id] ?? recommendedApprovalCandidate(item.result)}
               action={approvalActions[item.result.id]}
               error={approvalErrors[item.result.id]}
               competitorSet={competitorSets[item.result.productReviewId ?? ""] ?? emptyCompetitorSetFor(item.result)}
@@ -607,15 +575,16 @@ export function MlPricingPanel({
               checked={Boolean(item.result.productReviewId && selectedIds.has(item.result.productReviewId))}
               onCheckboxClick={range.onCheckboxClick}
               onToggle={(checked) => item.result.productReviewId && toggleSelection(item.result.productReviewId, { checked })}
-              onApprove={() => void approve(item.result)}
-              onRevoke={() => {
-                const approval = approvals[item.result.id];
-                if (approval) void revoke(item.result.id, approval, item.result.productReviewId);
+              onResultUpdated={(next) => {
+                setWorkspaceResults((current) => current.map((r) => r.id === next.id ? next : r));
+                setApprovals((current) => {
+                  if (!current[next.id]) return current;
+                  const updated = { ...current };
+                  delete updated[next.id];
+                  return updated;
+                });
               }}
-              onResultUpdated={(next) => setWorkspaceResults((current) => current.map((r) => r.id === next.id ? next : r))}
               onCompetitorSetChange={(next) => setCompetitorSets((current) => ({ ...current, [next.rootProductId]: next }))}
-              onApprovalCandidate={(candidate) => setSimulationApprovals((current) =>
-                sameApprovalCandidate(current[item.result.id], candidate) ? current : { ...current, [item.result.id]: candidate })}
               onReviewCompetitors={() => setCompetitorsOpenId(item.result.id)}
             />
           )
@@ -723,18 +692,18 @@ function AguardandoMlCard({
           </label>
         )}
       </div>
+      <p className="mt-3 text-xs font-medium" style={{ color: "var(--warn)" }}>Pendente · gerar precificação</p>
     </PricingCardShell>
   );
 }
 
 function DecidedMlCard({
-  result, approval, candidate, action, error, competitorSet, checked, onCheckboxClick, onToggle,
-  onApprove, onRevoke, onResultUpdated, onCompetitorSetChange, onApprovalCandidate, onReviewCompetitors,
+  result, approval, action, error, competitorSet, checked, onCheckboxClick, onToggle,
+  onResultUpdated, onCompetitorSetChange, onReviewCompetitors,
   editedCost, costError, onEditCost, onCommitCost
 }: {
   result: PricingWorkspaceResult;
   approval: MarketplaceApproval | undefined;
-  candidate: MlApprovalCandidate | null;
   action: ApprovalAction | undefined;
   error: string | undefined;
   competitorSet: PricingCompetitorSetData;
@@ -745,33 +714,20 @@ function DecidedMlCard({
   checked: boolean;
   onCheckboxClick: (event: React.MouseEvent) => void;
   onToggle: (checked: boolean) => void;
-  onApprove: () => void;
-  onRevoke: () => void;
   onResultUpdated: (next: PricingWorkspaceResult) => void;
   onCompetitorSetChange: (next: PricingCompetitorSetData) => void;
-  onApprovalCandidate: (candidate: MlApprovalCandidate) => void;
   onReviewCompetitors: () => void;
 }) {
   const [open, setOpen] = useState(false);
   const [simulatedPrice, setSimulatedPrice] = useState<number | null>(result.suggestedPrice);
-  const [candidateContext, setCandidateContext] = useState<string | null>(null);
   const currentCandidateContext = `${result.id}:${result.categoryRevision}`;
-  const currentCandidate = candidateContext === currentCandidateContext ? candidate : null;
 
   useEffect(() => {
     setSimulatedPrice(result.suggestedPrice);
   }, [result.id, result.suggestedPrice]);
 
-  const handleApprovalCandidate = useCallback((next: MlApprovalCandidate) => {
-    setCandidateContext(currentCandidateContext);
-    onApprovalCandidate(next);
-  }, [currentCandidateContext, onApprovalCandidate]);
-
   const decision = toPricingDecision(result);
-  const approved = approval?.status === "approved";
-  const approvalEligible = isConfirmedMlPricingCategory(result.categoryStatus);
-  const canApprove = approvalEligible && currentCandidate?.status === "ready" && !action;
-  const situation = approvalSituation({ approval, approvalEligible, selected: checked, linked: Boolean(result.productReview?.blingProductId) });
+  const status = workspaceResultStatus(result);
   const listing = listingTypePresentation(result.listingTypeId);
   const thumbnail = fromJsonString<string[]>(result.productReview?.ownImages ?? null, [])[0] ?? null;
   const taxas = result.suggestedPrice != null && decision.netReceivable != null ? result.suggestedPrice - decision.netReceivable : null;
@@ -782,7 +738,7 @@ function DecidedMlCard({
       checked={checked}
       onCheckboxClick={onCheckboxClick}
       onToggle={() => onToggle(!checked)}
-      checkboxLabel={approved ? `Selecionar ${result.productName} para envio ao Bling` : `Selecionar ${result.productName} para gerar precificação`}
+      checkboxLabel={isWorkspaceReady(result) ? `Selecionar ${result.productName} para envio ao Bling` : `Selecionar ${result.productName} para gerar precificação`}
       thumbnail={thumbnail}
       title={result.productName}
       subtitle={`${result.sku ? `SKU ${result.sku}` : "Sem SKU"}${result.variationCount > 0 ? ` · ${result.variationCount === 1 ? "1 variação" : `${result.variationCount} variações`}` : ""}`}
@@ -808,22 +764,13 @@ function DecidedMlCard({
         <Field label="Lucro"><span style={{ color: profitColor(decision.profit) }}>{decision.profit != null ? money(decision.profit) : "—"}</span></Field>
         <Field label="Margem">{formatPercentValue(margin)}</Field>
         <Field label="Situação">
-          <span style={{ color: situation.color }}>{situation.label}</span>
+          <span style={{ color: status.color }}>{status.label}</span>
+          {action === "prepare" && <p className="mt-1 text-xs" style={{ color: "var(--muted)" }}>Preparando envio ao Bling…</p>}
+          {result.error && <p className="mt-1 text-xs text-[color:var(--danger)]" role="alert">{result.error}</p>}
           {error && <p className="mt-1 text-xs text-[color:var(--danger)]" role="alert">{error}</p>}
         </Field>
       </div>
       <div className="mt-3 flex items-center gap-2">
-        {approved ? (
-          <Button variant="secondary" className="h-9 whitespace-nowrap px-3" disabled={Boolean(action)} onClick={onRevoke}>
-            {action === "revoke" && <Loader2 size={15} className="animate-spin" />}
-            {action === "revoke" ? "Retirando..." : "Retirar aprovação"}
-          </Button>
-        ) : (
-          <Button className="h-9 whitespace-nowrap px-3" disabled={!canApprove} onClick={onApprove}>
-            {action === "approve" && <Loader2 size={15} className="animate-spin" />}
-            {action === "approve" ? "Aprovando..." : currentCandidate?.status === "ready" && currentCandidate.source === "simulated" ? "Aprovar preço simulado" : "Aprovar preço"}
-          </Button>
-        )}
         <button type="button" className="focus-ring inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-md hover:bg-[color:var(--panel-inset)]"
           onClick={() => setOpen((value) => !value)} aria-label={`Detalhes de ${result.productName}`} aria-expanded={open}>
           {open ? <ChevronDown size={16} /> : <ChevronRight size={16} />}
@@ -831,16 +778,13 @@ function DecidedMlCard({
       </div>
       {open && (
         <div className="mt-4 border-t pt-4" style={{ borderColor: "var(--line)" }}>
-          {result.error ? (
-            <p className="text-sm font-medium" style={{ color: "var(--danger)" }}>{result.error}</p>
-          ) : (
-            <div className="grid gap-4">
-              <MlCategoryConfirmation result={result} busy={Boolean(action)} onUpdated={onResultUpdated} />
-              <MlMarketPosition simulatedPrice={simulatedPrice} competitorSet={competitorSet} onReview={onReviewCompetitors} />
-              <ProductSimulator key={currentCandidateContext} result={result} onApprovalCandidate={handleApprovalCandidate} onSimulatedPrice={setSimulatedPrice} />
-              <MlCouponCalculator result={result} simulatedPrice={simulatedPrice} />
-            </div>
-          )}
+          <div className="grid gap-4">
+            {result.error && <p className="text-sm font-medium" style={{ color: "var(--danger)" }} role="alert">{result.error}</p>}
+            <MlCategoryConfirmation result={result} busy={Boolean(action)} onUpdated={onResultUpdated} />
+            <MlMarketPosition simulatedPrice={simulatedPrice} competitorSet={competitorSet} onReview={onReviewCompetitors} />
+            <ProductSimulator key={currentCandidateContext} result={result} onSimulatedPrice={setSimulatedPrice} />
+            <MlCouponCalculator result={result} simulatedPrice={simulatedPrice} />
+          </div>
         </div>
       )}
     </PricingCardShell>
