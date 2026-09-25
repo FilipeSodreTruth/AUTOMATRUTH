@@ -205,7 +205,7 @@ Quando o operador aprovar um candidato, a Central chama `N8N_WEBHOOK_DECISION_UR
 }
 ```
 
-Quando o operador clicar para gerar ou ajustar IA, a Central usa `AI_API_KEY`, `AI_BASE_URL` e `AI_MODEL` diretamente. O n8n nao participa da geracao de texto.
+Quando o operador clicar para gerar ou ajustar texto, a Central usa `AI_API_KEY` e `AI_BASE_URL`; o modelo principal vem de `AI_MODEL_COPY` (padrão `z-ai/glm-5.3-flash`). Se a chamada principal falhar ou não retornar um JSON com título e descrição, tenta `AI_MODEL_COPY_FALLBACK` (padrão `deepseek/deepseek-v4.1-flash`) com JSON mode. O n8n não participa da geração de texto.
 
 Para o n8n Cloud acessar a Central local, use uma URL publica como ngrok, Cloudflare Tunnel ou publique a app em um servidor interno. `localhost` so funciona quando n8n e a Central rodam na mesma maquina.
 

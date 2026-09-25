@@ -380,6 +380,7 @@ async function chamarCopy(prompt: string, photoUrls: string[] = []) {
   const apiKey = process.env.AI_API_KEY;
   const baseUrl = (process.env.AI_BASE_URL || "https://openrouter.ai/api/v1").replace(/\/$/, "");
   const model = copyModel();
+  const fallbackModel = process.env.AI_MODEL_COPY_FALLBACK || "deepseek/deepseek-v4.1-flash";
 
   if (!apiKey) {
     throw new Error("AI_API_KEY nao configurado");
@@ -393,59 +394,69 @@ async function chamarCopy(prompt: string, photoUrls: string[] = []) {
     : prompt;
   // Com imagens, a chamada demora mais (download + visao): folga maior no timeout.
   const timeoutMs = photos.length ? 35_000 : 25_000;
+  const models = [...new Set([model, fallbackModel].filter(Boolean))];
+  const failures: string[] = [];
 
-  const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), timeoutMs);
-  let response: Response;
+  for (const [index, attemptModel] of models.entries()) {
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), timeoutMs);
+    try {
+      const response = await fetch(`${baseUrl}/chat/completions`, {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          authorization: `Bearer ${apiKey}`,
+          "HTTP-Referer": process.env.APP_BASE_URL || "http://localhost:3000",
+          "X-Title": "Central Visual de Curadoria Mercado Livre"
+        },
+        body: JSON.stringify({
+          model: attemptModel,
+          messages: [
+            { role: "system", content: "Responda somente JSON valido, curto, sem markdown e seguindo exatamente o modelo pedido." },
+            { role: "user", content: userContent }
+          ],
+          temperature: 0.3,
+          // 4000 cobre raciocinio + resposta; o GLM gastava 900 tokens pensando.
+          max_tokens: 4000,
+          // O fallback aceita JSON mode; a chamada primaria mantem o comportamento existente.
+          ...(index > 0 ? { response_format: { type: "json_object" }, reasoning: { effort: "minimal" } } : REASONING_PARAMS)
+        }),
+        signal: controller.signal
+      });
 
-  try {
-    response = await fetch(`${baseUrl}/chat/completions`, {
-      method: "POST",
-      headers: {
-        "content-type": "application/json",
-        authorization: `Bearer ${apiKey}`,
-        "HTTP-Referer": process.env.APP_BASE_URL || "http://localhost:3000",
-        "X-Title": "Central Visual de Curadoria Mercado Livre"
-      },
-      body: JSON.stringify({
-        model,
-        messages: [
-          { role: "system", content: "Responda somente JSON valido, curto, sem markdown e seguindo exatamente o modelo pedido." },
-          { role: "user", content: userContent }
-        ],
-        temperature: 0.3,
-        // 4000 (era 900): cobre raciocinio + resposta. Com 900 o GLM gastou o
-        // orcamento inteiro pensando e devolveu resposta vazia (10/10 no comparativo).
-        max_tokens: 4000,
-        ...REASONING_PARAMS
-      }),
-      signal: controller.signal
-    });
-  } catch (error) {
-    if (error instanceof Error && error.name === "AbortError") {
-      throw new Error(`Tempo limite da IA excedido apos ${Math.round(timeoutMs / 1000)} segundos`);
+      const raw = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(`Erro IA ${response.status}: ${JSON.stringify(raw).slice(0, 400)}`);
+
+      const messageContent = raw.choices?.[0]?.message?.content;
+      const content = Array.isArray(messageContent)
+        ? messageContent.map((part: any) => typeof part === "string" ? part : part?.text || "").join("\n")
+        : String(messageContent ?? "");
+      const parsed = parseAiJson(content);
+      const titleSeo = clampTitleSeo(String(parsed.titulo_seo ?? parsed.titleSeo ?? "").trim());
+      const descriptionHtml = normalizeDescriptionHtml(String(parsed.descricao_html ?? parsed.descriptionHtml ?? "").trim());
+      if (!titleSeo || !descriptionHtml.replace(/<[^>]*>/g, "").trim()) {
+        throw new Error("JSON recebido sem titulo_seo ou descricao_html");
+      }
+
+      const semFonte = numerosSemFonte(descriptionHtml, prompt);
+      return {
+        titleSeo,
+        descriptionHtml,
+        // Aviso (nunca bloqueio): medida que a descricao cita e os dados nao tem.
+        specWarning: semFonte.length ? `A descrição cita ${semFonte.join(", ")}, que não está nos dados do produto.` : null,
+        rawResponse: toJsonString(raw)
+      };
+    } catch (error) {
+      const detail = error instanceof Error && error.name === "AbortError"
+        ? `timeout apos ${Math.round(timeoutMs / 1000)}s`
+        : error instanceof Error ? error.message : "erro desconhecido";
+      failures.push(`${attemptModel}: ${detail}`);
+    } finally {
+      clearTimeout(timeout);
     }
-    throw error;
-  } finally {
-    clearTimeout(timeout);
   }
 
-  const raw = await response.json();
-  if (!response.ok) {
-    throw new Error(`Erro IA ${response.status}: ${JSON.stringify(raw)}`);
-  }
-
-  const content = raw.choices?.[0]?.message?.content ?? "";
-  const parsed = parseAiJson(content);
-  const descriptionHtml = normalizeDescriptionHtml(String(parsed.descricao_html ?? parsed.descriptionHtml ?? "").trim());
-  const semFonte = numerosSemFonte(descriptionHtml, prompt);
-  return {
-    titleSeo: clampTitleSeo(String(parsed.titulo_seo ?? parsed.titleSeo ?? "").trim()),
-    descriptionHtml,
-    // Aviso (nunca bloqueio): medida que a descricao cita e os dados nao tem.
-    specWarning: semFonte.length ? `A descrição cita ${semFonte.join(", ")}, que não está nos dados do produto.` : null,
-    rawResponse: toJsonString(raw)
-  };
+  throw new Error(`Falha ao gerar texto com os modelos configurados (${failures.join("; ")})`);
 }
 
 // Modelo da COPY (titulo + descricao + visao da foto), separado do AI_MODEL que
