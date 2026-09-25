@@ -2975,7 +2975,7 @@ describe("interface de precificacao por marketplace", () => {
       "pending",
       "",
       { [results[0].id]: currentApproval }
-    )).toEqual([results[1], results[2]]);
+    )).toEqual([results[1]]);
     expect(filterWorkspaceResults(
       results,
       "approved",
