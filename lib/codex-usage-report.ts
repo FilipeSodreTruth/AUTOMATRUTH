@@ -17,6 +17,7 @@ export type CodexUsageRow = {
   primaryPercent: number | null;
   primaryWindowMin: number | null;
   primaryResetsAt: Date | null;
+  snapshotExpirado: boolean;
   updatedAt: Date;
   estado: CodexUsageEstado;
 };
@@ -39,7 +40,8 @@ export function buildCodexUsageRows(
     secondaryWindowMin?: number | null;
     secondaryResetsAt?: Date | null;
     updatedAt: Date;
-  }>
+  }>,
+  now = new Date(),
 ): CodexUsageRow[] {
   const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
   return usages
@@ -53,15 +55,30 @@ export function buildCodexUsageRows(
         .filter((limit) => (limit.windowMin || 0) >= 10080)
         .sort((a, b) => (a.windowMin || 0) - (b.windowMin || 0))[0];
       const selected = weekly || limits[0];
-      const pct = selected.percent ?? 0;
+      let percent = selected.percent;
+      let resetsAt = selected.resetsAt;
+      let snapshotExpirado = false;
+      if (resetsAt && resetsAt.getTime() <= now.getTime()) {
+        // O percentual pertence à janela que acabou. Não o apresentamos como
+        // consumo da semana nova; mostramos estado ok até chegar leitura atual.
+        snapshotExpirado = true;
+        percent = null;
+        const durationMs = (selected.windowMin || 0) * 60_000;
+        if (durationMs > 0) {
+          const periods = Math.floor((now.getTime() - resetsAt.getTime()) / durationMs) + 1;
+          resetsAt = new Date(resetsAt.getTime() + periods * durationMs);
+        }
+      }
+      const pct = percent ?? 0;
       const estado: CodexUsageEstado = pct >= CRITICO ? "critico" : pct >= ATENCAO ? "atencao" : "ok";
       return {
         id: u.id,
         email: u.id,
         planType: u.planType,
-        primaryPercent: selected.percent,
+        primaryPercent: percent,
         primaryWindowMin: selected.windowMin,
-        primaryResetsAt: selected.resetsAt,
+        primaryResetsAt: resetsAt,
+        snapshotExpirado,
         updatedAt: u.updatedAt,
         estado,
       };

@@ -43,7 +43,8 @@ export function CodexUsageSection({ rows, dailyVolume }: { rows: CodexUsageRow[]
         Codex é assinatura (R$0 por imagem) — o que importa aqui é a JANELA de uso, não custo. Cada conta
         real tem seu próprio teto semanal; estourar trava a geração até o próximo reset. O percentual
         inclui todos os usos da conta: robô de imagens, agente de layout, Codex interativo e outros
-        dispositivos conectados.
+        dispositivos conectados. Se o snapshot for de uma janela que já resetou, o percentual fica em branco
+        até chegar uma leitura nova — o valor antigo não representa a semana atual.
       </p>
 
       <div className="mt-4 grid gap-3 sm:grid-cols-3">
@@ -82,7 +83,12 @@ export function CodexUsageSection({ rows, dailyVolume }: { rows: CodexUsageRow[]
                       <td className="py-2 font-medium" style={{ color: "var(--ink)" }}>{r.email}</td>
                       <td className="py-2" style={{ color: "var(--muted)" }}>{r.planType || "—"}</td>
                       <td className="py-2 text-right" style={{ color: "var(--muted)" }}>{janela(r.primaryWindowMin)}</td>
-                      <td className="py-2 text-right tabular-nums font-semibold" style={{ color: "var(--ink)" }}>{pct(r.primaryPercent)}</td>
+                      <td className="py-2 text-right tabular-nums font-semibold" style={{ color: "var(--ink)" }}>
+                        {pct(r.primaryPercent)}
+                        {r.snapshotExpirado && (
+                          <span className="block text-xs font-normal" style={{ color: "var(--muted)" }}>aguardando leitura da semana nova</span>
+                        )}
+                      </td>
                       <td className="py-2 tabular-nums text-xs" style={{ color: "var(--muted)" }}>{quando(r.primaryResetsAt)}</td>
                       <td className="py-2 tabular-nums text-xs" style={{ color: "var(--muted)" }}>{quando(r.updatedAt)}</td>
                       <td className="py-2"><Chip tone={estado.tone}>{estado.label}</Chip></td>
