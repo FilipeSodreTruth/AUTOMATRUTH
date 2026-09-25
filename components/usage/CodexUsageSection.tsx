@@ -1,6 +1,7 @@
 import { Chip, Kicker, Panel, StatTile } from "@/components/hud";
 import type { Tone } from "@/lib/hud";
 import type { CodexDailyVolume, CodexUsageEstado, CodexUsageRow } from "@/lib/codex-usage-report";
+import { BRT_MS } from "@/lib/semana";
 
 const fmt = (n: number) => n.toLocaleString("pt-BR");
 const pct = (n: number | null) => (n === null ? "—" : `${n.toLocaleString("pt-BR", { maximumFractionDigits: 1 })}%`);
@@ -27,7 +28,8 @@ const ESTADO: Record<CodexUsageEstado, { tone: Tone; label: string }> = {
 // conta real sem ser). Robo que ainda nao manda identidade real fica de fora
 // ate ser reaberto.
 export function CodexUsageSection({ rows, dailyVolume }: { rows: CodexUsageRow[]; dailyVolume: CodexDailyVolume[] }) {
-  const hoje = dailyVolume.at(-1);
+  const hojeDia = new Date(Date.now() - BRT_MS).toISOString().slice(0, 10);
+  const hoje = dailyVolume.find((d) => d.day === hojeDia);
   const total7d = dailyVolume.reduce(
     (acc, d) => ({ imagens: acc.imagens + d.imagens, tokens: acc.tokens + d.tokens }),
     { imagens: 0, tokens: 0 }

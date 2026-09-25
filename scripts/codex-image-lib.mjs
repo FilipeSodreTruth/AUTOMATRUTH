@@ -251,8 +251,12 @@ export function runCodexImage({
     const hint = isEnoent && process.platform === "win32"
       ? ` (nao achei o executavel "${codexBin}" — no Windows aponte CODEX_BIN para o codex.exe nativo, ex.: set CODEX_BIN=C:\\Users\\voce\\.codex\\bin\\codex.exe)`
       : "";
-    return { ok: false, error: res.error.message + hint };
+    return { ok: false, error: res.error.message + hint, usage: latestSessionUsage(startMs) };
   }
+
+  // Mesmo quando o Codex nao entrega PNG, a sessao pode ter consumido cota.
+  // O robo registra essa execucao separadamente do upload da imagem.
+  const usage = latestSessionUsage(startMs);
 
   const combined = String(res.stdout || "") + "\n" + String(res.stderr || "");
   // Sessao do Codex/ChatGPT revogada -> NAO adianta tentar de novo (precisa relogar).
@@ -281,6 +285,7 @@ export function runCodexImage({
     return {
       ok: false,
       error: `${found.length} PNGs novos apareceram durante esta geracao - nao da pra saber qual e o certo. Rode um robo por vez nesta maquina (ou feche a sessao interativa do Codex).`,
+      usage,
     };
   }
   if (!found.length) {
@@ -292,7 +297,8 @@ export function runCodexImage({
       error: blocked
         ? "Recusado pela politica de conteudo da OpenAI (produto licenciado/marca registrada)."
         : "nenhum PNG novo encontrado (image_gen pode nao ter rodado)",
+      usage,
     };
   }
-  return { ok: true, path: found[0].path, usage: latestSessionUsage(startMs) };
+  return { ok: true, path: found[0].path, usage };
 }

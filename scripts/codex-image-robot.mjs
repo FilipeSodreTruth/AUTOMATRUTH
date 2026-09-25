@@ -193,6 +193,31 @@ async function reportBlocked(productId, reason) {
   } catch { return false; }
 }
 
+// Registra a cota/tokens logo depois de cada execucao do Codex, sem depender do
+// upload: a imagem pode ser salva localmente ou a tentativa pode falhar.
+async function reportCodexUsage(productId, slot, gen) {
+  try {
+    const r = await fetch(`${baseUrl}/api/images/usage?${q}`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        productId,
+        slot,
+        generatedImage: Boolean(gen.ok),
+        tokens: gen.usage?.tokens || null,
+        rateLimits: gen.usage?.rateLimits || null,
+        codexAccountEmail: readCodexAccountIdentity()?.email || null,
+      }),
+    });
+    if (!r.ok) {
+      const j = await r.json().catch(() => ({}));
+      console.error(`    (nao foi possivel registrar o uso do Codex: ${j.error || r.status})`);
+    }
+  } catch (e) {
+    console.error(`    (nao foi possivel enviar o uso do Codex: ${e.message})`);
+  }
+}
+
 // Gera os slots faltantes de um produto e devolve cada um pro app.
 async function processProduct(product, imageSet) {
   // Conjunto do projeto: vem de /api/images/pending (Task 2). Desconhecido/ausente
@@ -352,6 +377,7 @@ async function processProduct(product, imageSet) {
     const genStart = Date.now();
     const gen = runCodexImage({ images: refsDoSlot.paths, prompt });
     const genSec = Math.round((Date.now() - genStart) / 1000);
+    await reportCodexUsage(product.id, img.key, gen);
     if (!gen.ok) {
       await releaseSlot(product.id, img.key); // libera pra nao travar em "generating"
       fail++;
