@@ -9,6 +9,7 @@ export type LayoutSpendRow = {
   loja: string;
   semanaInicio: Date;
   semanaResetaEm: Date;
+  janelaEstimada: boolean;
   usadoPercent: number | null;
   tokensTotal: number;
   sessoes: number;
@@ -31,6 +32,7 @@ export type LayoutConta = {
   conta: string;
   usadoPercent: number | null;
   resetaEm: Date | null;
+  janelaEstimada: boolean;
   tokens: number;
   sessoes: number;
   maquinas: LayoutMaquina[];
@@ -49,13 +51,19 @@ const SEM_CONTA = "(conta não identificada)";
 // A janela vigente e a MAIOR semanaInicio presente: a tela responde "como esta a
 // semana agora", nao historico. Maquina que ficou desligada e mandou so a semana
 // passada some da lista - e o certo, o gasto dela nao esta na cota atual.
-export function buildLayoutResumo(rows: LayoutSpendRow[]): LayoutResumo {
-  if (!rows.length) {
+export function buildLayoutResumo(rows: LayoutSpendRow[], agora = new Date()): LayoutResumo {
+  // A maquina pode reenviar um snapshot atrasado depois do reset. O horario do
+  // reset e a fonte para decidir se aquela linha ainda pertence a janela viva;
+  // usar so a maior semanaInicio mantinha a semana encerrada na tela.
+  const vigentes = rows.filter(
+    (r) => r.semanaResetaEm > agora || (r.janelaEstimada && r.updatedAt.getTime() >= agora.getTime() - 36 * 60 * 60 * 1000)
+  );
+  if (!vigentes.length) {
     return { semanaInicio: null, contas: [], totalTokens: 0, totalSessoes: 0, totalLojas: 0 };
   }
 
-  const semanaInicio = rows.reduce<Date>((max, r) => (r.semanaInicio > max ? r.semanaInicio : max), rows[0].semanaInicio);
-  const atuais = rows.filter((r) => r.semanaInicio.getTime() === semanaInicio.getTime());
+  const semanaInicio = vigentes.reduce<Date>((max, r) => (r.semanaInicio > max ? r.semanaInicio : max), vigentes[0].semanaInicio);
+  const atuais = vigentes.filter((r) => r.semanaInicio.getTime() === semanaInicio.getTime());
 
   const porConta = new Map<string, LayoutConta>();
   const lojasDistintas = new Set<string>();
@@ -65,8 +73,10 @@ export function buildLayoutResumo(rows: LayoutSpendRow[]): LayoutResumo {
     const chaveConta = r.conta || SEM_CONTA;
     let conta = porConta.get(chaveConta);
     if (!conta) {
-      conta = { conta: chaveConta, usadoPercent: null, resetaEm: null, tokens: 0, sessoes: 0, maquinas: [] };
+      conta = { conta: chaveConta, usadoPercent: null, resetaEm: null, janelaEstimada: r.janelaEstimada, tokens: 0, sessoes: 0, maquinas: [] };
       porConta.set(chaveConta, conta);
+    } else {
+      conta.janelaEstimada = conta.janelaEstimada && r.janelaEstimada;
     }
 
     // usadoPercent e da CONTA inteira (cota compartilhada), entao NAO se soma

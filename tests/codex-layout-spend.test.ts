@@ -72,7 +72,7 @@ describe("parseLayoutSpend", () => {
 const linha = (over: Partial<LayoutSpendRow>): LayoutSpendRow => ({
   maquina: "m1", usuario: "u1", conta: "suporte@truthcommerce.com.br", loja: "pokemon",
   semanaInicio: new Date("2026-09-08T11:10:00Z"), semanaResetaEm: new Date("2026-09-15T11:10:00Z"),
-  usadoPercent: 37, tokensTotal: 1_000_000, sessoes: 2, turnos: 10, inchadas: 0,
+  usadoPercent: 37, janelaEstimada: false, tokensTotal: 1_000_000, sessoes: 2, turnos: 10, inchadas: 0,
   updatedAt: new Date("2026-09-09T12:00:00Z"), ...over,
 });
 
@@ -82,7 +82,7 @@ describe("buildLayoutResumo", () => {
       linha({}),
       linha({ maquina: "m2", loja: "teste", tokensTotal: 500_000, sessoes: 1 }),
       linha({ conta: "vitor@truthcommerce.com.br", maquina: "m3", tokensTotal: 200_000, sessoes: 1, usadoPercent: 12 }),
-    ]);
+    ], new Date("2026-09-10T12:00:00Z"));
     expect(r.contas).toHaveLength(2);
     expect(r.contas[0].conta).toBe("suporte@truthcommerce.com.br");
     expect(r.contas[0].tokens).toBe(1_500_000);
@@ -94,7 +94,7 @@ describe("buildLayoutResumo", () => {
   // A cota e compartilhada: toda maquina daquela conta manda o MESMO percentual.
   // Somar daria 74% onde o real e 37%.
   it("nao soma o percentual entre maquinas da mesma conta", () => {
-    const r = buildLayoutResumo([linha({ maquina: "m1" }), linha({ maquina: "m2" })]);
+    const r = buildLayoutResumo([linha({ maquina: "m1" }), linha({ maquina: "m2" })], new Date("2026-09-10T12:00:00Z"));
     expect(r.contas[0].usadoPercent).toBe(37);
   });
 
@@ -103,9 +103,41 @@ describe("buildLayoutResumo", () => {
     const r = buildLayoutResumo([
       linha({}),
       linha({ maquina: "velha", semanaInicio: anterior, tokensTotal: 9_000_000 }),
-    ]);
+    ], new Date("2026-09-10T12:00:00Z"));
     expect(r.semanaInicio?.toISOString()).toBe("2026-09-08T11:10:00.000Z");
     expect(r.totalTokens).toBe(1_000_000);
+  });
+
+  it("descarta a semana encerrada mesmo se ela foi enviada depois do reset", () => {
+    const r = buildLayoutResumo(
+      [linha({ semanaResetaEm: new Date("2026-09-25T10:59:00Z"), usadoPercent: 77 })],
+      new Date("2026-09-25T12:59:00Z")
+    );
+    expect(r).toMatchObject({ semanaInicio: null, contas: [], totalTokens: 0, totalSessoes: 0 });
+  });
+
+  it("mantem uma janela aproximada recente, mas descarta estimativa antiga", () => {
+    const agora = new Date("2026-09-25T12:59:00Z");
+    const recente = linha({ janelaEstimada: true, updatedAt: new Date("2026-09-25T11:59:00Z"), usadoPercent: null });
+    const antigo = linha({ maquina: "antiga", janelaEstimada: true, updatedAt: new Date("2026-09-22T11:59:00Z"), usadoPercent: null });
+    const r = buildLayoutResumo([recente, antigo], agora);
+    expect(r.contas).toHaveLength(1);
+    expect(r.contas[0].janelaEstimada).toBe(true);
+    expect(r.totalTokens).toBe(1_000_000);
+  });
+
+  it("usa a janela atual e ignora o snapshot antigo da mesma conta", () => {
+    const inicioAtual = new Date("2026-09-25T10:59:00Z");
+    const r = buildLayoutResumo(
+      [
+        linha({ semanaInicio: new Date("2026-09-18T10:59:00Z"), semanaResetaEm: inicioAtual, usadoPercent: 77, tokensTotal: 28_530_000 }),
+        linha({ semanaInicio: inicioAtual, semanaResetaEm: new Date("2026-10-02T10:59:00Z"), usadoPercent: 15, tokensTotal: 120_000 }),
+      ],
+      new Date("2026-09-25T12:59:00Z")
+    );
+    expect(r.semanaInicio).toEqual(inicioAtual);
+    expect(r.totalTokens).toBe(120_000);
+    expect(r.contas[0].usadoPercent).toBe(15);
   });
 
   it("nao quebra sem nenhuma linha", () => {

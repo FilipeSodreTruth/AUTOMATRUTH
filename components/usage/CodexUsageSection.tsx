@@ -39,7 +39,9 @@ export function CodexUsageSection({ rows, dailyVolume }: { rows: CodexUsageRow[]
       <h2 className="mt-1 text-xl font-bold" style={{ color: "var(--ink)" }}>Limite semanal por conta</h2>
       <p className="mt-1 text-sm" style={{ color: "var(--muted)" }}>
         Codex é assinatura (R$0 por imagem) — o que importa aqui é a JANELA de uso, não custo. Cada conta
-        real tem seu próprio teto semanal; estourar trava a geração até o próximo reset.
+        real tem seu próprio teto semanal; estourar trava a geração até o próximo reset. O percentual
+        inclui todos os usos da conta: robô de imagens, agente de layout, Codex interativo e outros
+        dispositivos conectados.
       </p>
 
       <div className="mt-4 grid gap-3 sm:grid-cols-3">

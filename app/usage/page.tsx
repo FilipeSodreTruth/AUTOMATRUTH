@@ -47,7 +47,7 @@ export default async function UsagePage({
       orderBy: { tokensTotal: "desc" },
       select: {
         maquina: true, usuario: true, conta: true, loja: true,
-        semanaInicio: true, semanaResetaEm: true, usadoPercent: true,
+        semanaInicio: true, semanaResetaEm: true, usadoPercent: true, janelaEstimada: true,
         tokensTotal: true, sessoes: true, turnos: true, inchadas: true, updatedAt: true,
       },
     });
