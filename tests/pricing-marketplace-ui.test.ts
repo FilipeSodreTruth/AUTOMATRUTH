@@ -2904,7 +2904,7 @@ describe("interface de precificacao por marketplace", () => {
       .toHaveLength(BASE_DECIMAL_INPUTS + 3);
   });
 
-  it("busca por nome e SKU e classifica aviso de categoria como alerta", async () => {
+  it("busca por nome e SKU e mantém categoria não confirmada como pendente", async () => {
     const results = [
       workspaceResult({
         id: "workspace-a",
@@ -2931,8 +2931,10 @@ describe("interface de precificacao por marketplace", () => {
       .toEqual([results[1]]);
     expect(filterWorkspaceResults(results, "all", "fon-alerta", {}))
       .toEqual([results[1]]);
-    expect(filterWorkspaceResults(results, "alerts", "", {}))
+    expect(filterWorkspaceResults(results, "pending", "", {}))
       .toEqual([results[1]]);
+    expect(filterWorkspaceResults(results, "alerts", "", {}))
+      .toEqual([]);
 
     const unavailable = workspaceResult({
       id: "workspace-unavailable",
@@ -2985,13 +2987,6 @@ describe("interface de precificacao por marketplace", () => {
         decidedResults: results,
         competitorProducts: []
       }));
-    });
-    // Nenhum produto "aguardando" nesse cenario - troca pro filtro "Todos"
-    // pra sair da lista vazia do filtro padrao e ver os 3 decididos.
-    await act(async () => {
-      Array.from(container.querySelectorAll("button"))
-        .find((button) => button.textContent === "Todos")
-        ?.click();
     });
     const search = container.querySelector(
       'input[aria-label="Buscar produto ou SKU"]'
@@ -3624,7 +3619,7 @@ describe("interface de precificacao por marketplace", () => {
     expect(review).toHaveBeenCalledTimes(1);
   });
 
-  it("bloqueia aprovacao sem categoria confirmada e mantem todos os controles do simulador", async () => {
+  it("mantem a categoria não confirmada pendente sem botão de aprovação", async () => {
     const result = workspaceResult({
       categoryStatus: "suggested",
       categorySuggestions: JSON.stringify([
@@ -3651,9 +3646,10 @@ describe("interface de precificacao por marketplace", () => {
       await flushPromises();
     });
 
-    const approve = Array.from(container.querySelectorAll("button"))
-      .find((button) => button.textContent === "Aprovar preço");
-    expect(approve?.disabled).toBe(true);
+    expect(Array.from(container.querySelectorAll("button"))
+      .some((button) => button.textContent?.includes("Aprovar preço")))
+      .toBe(false);
+    expect(container.textContent).toContain("Pendente · confirmar categoria");
     for (const label of [
       "Preço de venda",
       "Clássico",
@@ -3669,7 +3665,7 @@ describe("interface de precificacao por marketplace", () => {
     expect(container.textContent).toContain("Nenhum concorrente com preço capturado");
   });
 
-  it("invalida sincronicamente a aprovacao ao alterar preco, anuncio ou frete", async () => {
+  it("não exibe botão de aprovação manual no workspace de precificação", async () => {
     const harnessResult = workspaceResult();
     let renderIndex = 0;
 
@@ -3698,42 +3694,12 @@ describe("interface de precificacao por marketplace", () => {
       await act(async () => {
         await flushPromises();
       });
-      const approve = Array.from(container.querySelectorAll("button"))
-        .find((button) => button.textContent === "Aprovar preço")!;
-      expect(approve.disabled).toBe(false);
-      return approve;
+      expect(Array.from(container.querySelectorAll("button"))
+        .some((button) => button.textContent?.includes("Aprovar preço")))
+        .toBe(false);
     }
 
-    let approve = await renderExpandedRow();
-    const price = container.querySelector(
-      'input[aria-label="Preço de venda"]'
-    ) as HTMLInputElement;
-    act(() => {
-      changeInput(price, "175");
-    });
-    expect(approve.disabled).toBe(true);
-
-    approve = await renderExpandedRow();
-    act(() => {
-      Array.from(container.querySelectorAll("button"))
-        .find((button) => button.textContent === "Premium")
-        ?.click();
-    });
-    expect(approve.disabled).toBe(true);
-
-    approve = await renderExpandedRow();
-    // Desde a fusao com as "Regras desta rodada" (Tarefa 5), o painel tem
-    // DOIS <select> com a opcao "Pago pelo comprador": o "Tipo de envio" da
-    // regra da rodada e o "Frete para comprador" do simulador dentro do card
-    // expandido - precisa achar pelo rotulo certo, nao so pelo texto da opcao.
-    const shippingLabel = Array.from(container.querySelectorAll("label"))
-      .find((label) => label.textContent?.includes("Frete para comprador"));
-    const shipping = shippingLabel?.querySelector("select") as HTMLSelectElement;
-    act(() => {
-      shipping.value = "free";
-      shipping.dispatchEvent(new Event("change", { bubbles: true }));
-    });
-    expect(approve.disabled).toBe(true);
+    await renderExpandedRow();
   });
 
   it("faz lock do push, registra resultado honesto e conserva somente falhos para retry", async () => {

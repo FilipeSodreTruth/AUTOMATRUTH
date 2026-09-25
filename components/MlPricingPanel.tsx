@@ -106,7 +106,7 @@ export function MlPricingPanel({
   const pollRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
   const [query, setQuery] = useState("");
-  const [filter, setFilter] = useState<MlCardFilter>("pending");
+  const [filter, setFilter] = useState<MlCardFilter>("all");
   const [editedCosts, setEditedCosts] = useState<Record<string, string>>({});
   const [costErrors, setCostErrors] = useState<Record<string, string>>({});
   const [workspaceResults, setWorkspaceResults] = useState<PricingWorkspaceResult[]>(decidedResults);
