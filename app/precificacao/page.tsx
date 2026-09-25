@@ -9,7 +9,12 @@ import {
 import { PricingExtensionInstall } from "@/components/PricingExtensionInstall";
 import { ShopeePricingPanel } from "@/components/ShopeePricingPanel";
 import { TikTokPricingPanel } from "@/components/TikTokPricingPanel";
-import type { PricingWorkspaceResult } from "@/components/pricing/PricingWorkspace";
+import {
+  hasWorkspaceAlert,
+  isWorkspacePending,
+  isWorkspaceReady,
+  type PricingWorkspaceResult
+} from "@/components/pricing/PricingWorkspace";
 import type { ShopeePricingTableResult } from "@/components/ShopeePricingTable";
 import type { TikTokPricingTableResult } from "@/components/TikTokPricingTable";
 import { PricingImportForm } from "@/components/PricingImportForm";
@@ -271,11 +276,18 @@ export default async function PricingPage({
   const decisions = marketplace === "mercado_livre"
     ? results.map((item) => toPricingDecision(item))
     : [];
+  const workspaceSummaryResults = results as unknown as PricingWorkspaceResult[];
   const summary = {
     processed: results.length,
-    ready: decisions.filter((item) => item.status === "Pronto").length,
-    missingCompetitors: decisions.filter((item) => item.status === "Sem concorrente").length,
-    alerts: decisions.filter((item) => item.status === "Acima do mercado" || item.status === "Prejuizo na mediana" || item.status === "Erro").length
+    ready: currentProject
+      ? workspaceSummaryResults.filter(isWorkspaceReady).length
+      : decisions.filter((item) => item.status === "Pronto").length,
+    pending: currentProject
+      ? workspaceSummaryResults.filter(isWorkspacePending).length
+      : 0,
+    alerts: currentProject
+      ? workspaceSummaryResults.filter(hasWorkspaceAlert).length
+      : decisions.filter((item) => item.status === "Acima do mercado" || item.status === "Prejuizo na mediana" || item.status === "Erro").length
   };
   const flatMarketplaceSummary = {
     processed: latestRun?.totalRows ?? 0,
@@ -370,7 +382,7 @@ export default async function PricingPage({
               <>
                 <Summary label="Processados" value={summary.processed} />
                 <Summary label="Prontos" value={summary.ready} tone="var(--ok)" />
-                <Summary label="Sem concorrente" value={summary.missingCompetitors} />
+                {currentProject && <Summary label="Pendentes" value={summary.pending} tone={summary.pending ? "var(--warn)" : undefined} />}
                 <Summary label="Alertas" value={summary.alerts} tone={summary.alerts ? "var(--danger)" : undefined} />
               </>
             ) : (
