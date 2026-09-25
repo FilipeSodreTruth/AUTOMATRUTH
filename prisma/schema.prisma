@@ -499,6 +499,32 @@ model CodexUsage {
   updatedAt          DateTime  @updatedAt
 }
 
+// Ledger de uso do robo local: uma linha por foto gerada. O operador vem do
+// subject do token assinado do robo; a conta e compartilhada e o percentual e
+// um snapshot observado ao terminar a foto, nao uma atribuicao exclusiva dela.
+model CodexImageUsage {
+  id                  String   @id @default(cuid())
+  operatorUserId      String?
+  projectId           String?
+  projectName         String?
+  productReviewId     String?
+  productName         String?
+  slot                String
+  generatedImage      Boolean  @default(true)
+  codexAccountEmail   String?
+  tokensTotal         Int?
+  tokensInput         Int?
+  tokensOutput        Int?
+  weeklyUsedPercent   Float?
+  weeklyWindowMin     Int?
+  weeklyResetsAt      DateTime?
+  createdAt           DateTime @default(now())
+
+  @@index([createdAt])
+  @@index([operatorUserId, createdAt])
+  @@index([codexAccountEmail, weeklyResetsAt])
+}
+
 // Consumo do agente de LAYOUT Nuvemshop (repo robo-de-fotos-truthcommerce), que
 // roda Codex no PC de quem faz layout e nao tem nada a ver com o robo de imagens
 // daqui. Cada maquina manda uma vez por dia o acumulado da JANELA SEMANAL da
