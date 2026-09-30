@@ -12,7 +12,7 @@ import { LayoutSpendSection } from "@/components/usage/LayoutSpendSection";
 import { getAccountUsage } from "@/lib/client-account-db";
 import { buildClientReportRow, type ClientReportRow } from "@/lib/client-report";
 import type { PaidBucket, PaidGroupBy } from "@/lib/paid-image-report";
-import { buildCodexUsageRows, buildDailyVolume, buildProjectSpend, ROBOT_SLOTS } from "@/lib/codex-usage-report";
+import { buildCodexUsageRows, buildDailyVolume, buildProjectSpend, buildRobotQuotaSpend, ROBOT_SLOTS } from "@/lib/codex-usage-report";
 import { buildLayoutResumo } from "@/lib/codex-layout-report";
 import { BRT_MS } from "@/lib/semana";
 
@@ -114,7 +114,7 @@ export default async function UsagePage({
 
   const paidWhere = period ? { createdAt: { gte: new Date(Date.now() - period * 86400000) } } : {};
 
-  const [paidLogs, ultima, codexUsages, robotVolumeRows] = await Promise.all([
+  const [paidLogs, ultima, codexUsages, robotVolumeRows, robotQuotaEvents] = await Promise.all([
     prisma.paidImageLog.findMany({
       where: paidWhere,
       select: {
@@ -146,10 +146,19 @@ export default async function UsagePage({
         productReview: { select: { project: { select: { id: true, name: true, ownerId: true } } } },
       },
     }),
+    prisma.codexRobotUsageEvent.findMany({
+      where: { createdAt: { gte: new Date(Date.now() - 8 * 86400000) } },
+      orderBy: { createdAt: "asc" },
+      select: {
+        operatorId: true, operatorEmail: true, codexAccountEmail: true, tokensTotal: true,
+        secondaryPercent: true, secondaryDeltaPercent: true, secondaryResetsAt: true, createdAt: true,
+      },
+    }),
   ]);
 
   const codexRows = buildCodexUsageRows(codexUsages);
   const dailyVolume = buildDailyVolume(robotVolumeRows);
+  const robotQuotaSpend = buildRobotQuotaSpend(robotQuotaEvents);
 
   // "Quem esta gastando" por dono do projeto, so HOJE (mesmo criterio de dia de
   // buildDailyVolume: dia de calendario no fuso de Brasilia, nao UTC).
@@ -160,7 +169,7 @@ export default async function UsagePage({
     ? await prisma.user.findMany({ where: { id: { in: ownerIds } }, select: { id: true, name: true, email: true } })
     : [];
   const ownerMap = new Map(owners.map((o) => [o.id, { name: o.name, email: o.email }]));
-  const { porProjeto, porDono } = buildProjectSpend(robotRowsHoje, ownerMap);
+  const { porProjeto } = buildProjectSpend(robotRowsHoje, ownerMap);
 
   return (
     <AppShell role={user.role}>
@@ -185,7 +194,7 @@ export default async function UsagePage({
 
       <CodexUsageSection rows={codexRows} dailyVolume={dailyVolume} />
 
-      <ProjectSpendSection porDono={porDono} porProjeto={porProjeto} />
+      <ProjectSpendSection porProjeto={porProjeto} quotaSpend={robotQuotaSpend} />
     </AppShell>
   );
 }

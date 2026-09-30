@@ -491,6 +491,31 @@ model CodexUsage {
   updatedAt          DateTime  @updatedAt
 }
 
+// Leituras de cota enviadas pelo robo a cada imagem concluida. A diferenca
+// entre snapshots consecutivos da mesma conta/janela e atribuida ao operador
+// que concluiu a requisicao. Como a conta pode ser compartilhada fora do robo,
+// a diferenca e observada no intervalo, nao prova uso exclusivo do operador.
+model CodexRobotUsageEvent {
+  id                  String   @id @default(cuid())
+  operatorId          String?
+  operatorEmail       String?
+  codexAccountEmail   String?
+  projectId           String?
+  productReviewId     String?
+  slot                String?
+  tokensTotal         Int      @default(0)
+  primaryPercent      Float?
+  primaryDeltaPercent Float?
+  primaryResetsAt     DateTime?
+  secondaryPercent      Float?
+  secondaryDeltaPercent Float?
+  secondaryResetsAt     DateTime?
+  createdAt           DateTime @default(now())
+
+  @@index([codexAccountEmail, secondaryResetsAt, createdAt])
+  @@index([operatorId, createdAt])
+}
+
 // Consumo do agente de LAYOUT Nuvemshop (repo robo-de-fotos-truthcommerce), que
 // roda Codex no PC de quem faz layout e nao tem nada a ver com o robo de imagens
 // daqui. Cada maquina manda uma vez por dia o acumulado da JANELA SEMANAL da

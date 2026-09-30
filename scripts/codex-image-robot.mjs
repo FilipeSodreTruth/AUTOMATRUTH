@@ -59,6 +59,8 @@ const interval = Math.max(5, Number(args.interval || 30));
 const dry = Boolean(args.dry);
 const roles = String(args.roles || ""); // ex.: "photographic" (recomendado para o robo local)
 const localDir = args["local-dir"] ? String(args["local-dir"]) : "";
+const REQUIRED_CODEX_EMAIL = "contas.truthcommerce@gmail.com";
+const REQUIRED_CODEX_MODEL = "gpt-6-luna";
 
 if (!baseUrl || !token) {
   console.error("ERRO: informe --base-url e --token (ou ROBOT_BASE_URL/ROBOT_TOKEN no ambiente).");
@@ -71,6 +73,54 @@ if (!baseUrl || !token) {
 // incidente 2026-08-31, 11 pares de produtos de clientes diferentes trocados.
 const codexHome = isolateCodexHome(token);
 console.log(`Pasta do Codex deste robo: ${codexHome}`);
+
+function assertRequiredCodexAccount() {
+  const email = readCodexAccountIdentity()?.email || "";
+  if (email !== REQUIRED_CODEX_EMAIL) {
+    throw new Error(
+      `Uso bloqueado: o Codex precisa estar logado em ${REQUIRED_CODEX_EMAIL}. Conta encontrada: ${email || "nenhuma"}. Faça login na conta correta e abra o robô novamente.`
+    );
+  }
+  return email;
+}
+
+function robotRequestHeaders(json = false) {
+  assertRequiredCodexAccount();
+  return {
+    ...(json ? { "Content-Type": "application/json" } : {}),
+    "X-AutomaTruth-Codex-Account": REQUIRED_CODEX_EMAIL,
+    "X-AutomaTruth-Codex-Model": REQUIRED_CODEX_MODEL,
+  };
+}
+
+async function reportUsage(productReviewId, slot, usage) {
+  if (!usage) return;
+  try {
+    const response = await fetch(`${baseUrl}/api/images/usage?${new URLSearchParams({ token })}`, {
+      method: "POST",
+      headers: robotRequestHeaders(true),
+      body: JSON.stringify({
+        productReviewId,
+        slot,
+        tokens: usage.tokens || null,
+        rateLimits: usage.rateLimits || null,
+        codexAccountEmail: REQUIRED_CODEX_EMAIL,
+      }),
+    });
+    if (!response.ok) console.error(`    ⚠ leitura de uso nao registrada (${response.status})`);
+  } catch (error) {
+    console.error(`    ⚠ falha ao enviar leitura de uso: ${error.message}`);
+  }
+}
+
+try {
+  assertRequiredCodexAccount();
+  console.log(`Conta Codex verificada: ${REQUIRED_CODEX_EMAIL}`);
+  console.log(`Modelo do Codex fixado: ${REQUIRED_CODEX_MODEL}`);
+} catch (error) {
+  console.error(`[ERRO] ${error.message}`);
+  process.exit(1);
+}
 
 if (localDir) {
   mkdirSync(localDir, { recursive: true });
@@ -101,7 +151,7 @@ async function releaseSlot(productId, slot) {
   try {
     await fetch(`${baseUrl}/api/images/claim?${q}`, {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: robotRequestHeaders(true),
       body: JSON.stringify({ productId, slot, release: true }),
     });
   } catch { /* ignora */ }
@@ -136,7 +186,7 @@ async function fetchArtDirection(productId) {
   try {
     const res = await fetch(`${baseUrl}/api/images/art-direction?${q}`, {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: robotRequestHeaders(true),
       body: JSON.stringify({ productId }),
     });
     const json = await res.json().catch(() => ({}));
@@ -159,7 +209,7 @@ async function fetchStyleBrief(productId, slot) {
   try {
     const res = await fetch(`${baseUrl}/api/images/style-brief?${q}`, {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: robotRequestHeaders(true),
       body: JSON.stringify({ productId, slot }),
     });
     const json = await res.json().catch(() => ({}));
@@ -183,7 +233,7 @@ async function reportBlocked(productId, reason) {
   try {
     const r = await fetch(`${baseUrl}/api/images/report-block?${q}`, {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: robotRequestHeaders(true),
       body: JSON.stringify({ productId, reason }),
     });
     const j = await r.json().catch(() => ({}));
@@ -286,7 +336,7 @@ async function processProduct(product, imageSet) {
     try {
       const claimRes = await fetch(`${baseUrl}/api/images/claim?${q}`, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: robotRequestHeaders(true),
         body: JSON.stringify({ productId: product.id, slot: img.key }),
       });
       const claimJson = await claimRes.json().catch(() => ({}));
@@ -323,6 +373,7 @@ async function processProduct(product, imageSet) {
     const genStart = Date.now();
     const gen = runCodexImage({ images: refsDoSlot.paths, prompt });
     const genSec = Math.round((Date.now() - genStart) / 1000);
+    await reportUsage(product.id, img.key, gen.usage);
     if (!gen.ok) {
       await releaseSlot(product.id, img.key); // libera pra nao travar em "generating"
       fail++;
@@ -373,7 +424,7 @@ async function processProduct(product, imageSet) {
     try {
       const upRes = await fetch(`${baseUrl}/api/images/upload?${q}`, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: robotRequestHeaders(true),
         body: JSON.stringify({
           productId: product.id,
           slot: img.key,
@@ -385,7 +436,7 @@ async function processProduct(product, imageSet) {
           promptUsed: prompt.slice(0, 2000),
           tokens: gen.usage?.tokens || null,
           rateLimits: gen.usage?.rateLimits || null,
-          codexAccountEmail: readCodexAccountIdentity()?.email || null,
+          codexAccountEmail: REQUIRED_CODEX_EMAIL,
         }),
       });
       const upJson = await upRes.json().catch(() => ({}));
@@ -410,12 +461,19 @@ async function processProduct(product, imageSet) {
 
 // Roda um ciclo: busca pendentes e processa. Devolve quantos havia.
 async function runCycle() {
+  assertRequiredCodexAccount();
   const rolesQ = roles ? `&roles=${encodeURIComponent(roles)}` : "";
-  const pendRes = await fetch(`${baseUrl}/api/images/pending?${q}${rolesQ}`);
+  const pendRes = await fetch(`${baseUrl}/api/images/pending?${q}${rolesQ}`, {
+    headers: robotRequestHeaders(),
+  });
   const pend = await pendRes.json().catch(() => ({}));
   if (!pendRes.ok || !pend.ok) {
     const msg = `ERRO ao buscar pendentes (${pendRes.status}): ${pend.error || "resposta invalida"}`;
     if (pendRes.status === 401) throw new Error(`${msg}\nToken invalido/expirado - gere outro em ${baseUrl}/api/images/robot-token`);
+    if (pendRes.status === 403 && /exige a conta Codex/i.test(String(pend.error || ""))) {
+      console.error(`${msg}\nAtualize ou baixe novamente o robô para aplicar a verificação de conta e modelo.`);
+      process.exit(1);
+    }
     throw new Error(msg);
   }
 

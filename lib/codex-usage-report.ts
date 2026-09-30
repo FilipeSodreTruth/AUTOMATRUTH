@@ -78,6 +78,64 @@ export type OwnerSpendRow = {
   codexAccounts: string[];
 };
 
+export type RobotQuotaSpendRow = {
+  operatorLabel: string;
+  account: string;
+  imagens: number;
+  tokens: number;
+  weeklyDeltaPercent: number | null;
+  accountPercent: number | null;
+  resetsAt: Date | null;
+  lastSeenAt: Date;
+};
+
+// Soma as diferencas observadas entre requisicoes da mesma conta e janela
+// semanal. O snapshot atual continua sendo da conta inteira; a soma de delta
+// por operador e uma atribuicao do intervalo observado, nao uso isolado quando
+// outras pessoas tambem usam a conta entre leituras.
+export function buildRobotQuotaSpend(
+  rows: Array<{
+    operatorId: string | null;
+    operatorEmail: string | null;
+    codexAccountEmail: string | null;
+    tokensTotal: number;
+    secondaryPercent: number | null;
+    secondaryDeltaPercent: number | null;
+    secondaryResetsAt: Date | null;
+    createdAt: Date;
+  }>,
+  now = new Date()
+): RobotQuotaSpendRow[] {
+  const grouped = new Map<string, RobotQuotaSpendRow>();
+  for (const row of rows) {
+    if (row.secondaryResetsAt && row.secondaryResetsAt <= now) continue;
+    const operatorLabel = row.operatorEmail || row.operatorId || "Operador desconhecido";
+    const account = row.codexAccountEmail || "Conta Codex não identificada";
+    const key = [operatorLabel, account, row.secondaryResetsAt?.toISOString() || "sem-janela"].join("|");
+    const current = grouped.get(key) ?? {
+      operatorLabel,
+      account,
+      imagens: 0,
+      tokens: 0,
+      weeklyDeltaPercent: null,
+      accountPercent: null,
+      resetsAt: row.secondaryResetsAt,
+      lastSeenAt: row.createdAt,
+    };
+    current.imagens += 1;
+    current.tokens += row.tokensTotal;
+    if (row.secondaryDeltaPercent !== null) {
+      current.weeklyDeltaPercent = (current.weeklyDeltaPercent ?? 0) + row.secondaryDeltaPercent;
+    }
+    if (row.createdAt >= current.lastSeenAt) {
+      current.lastSeenAt = row.createdAt;
+      current.accountPercent = row.secondaryPercent;
+    }
+    grouped.set(key, current);
+  }
+  return [...grouped.values()].sort((a, b) => b.tokens - a.tokens);
+}
+
 // "Quem esta gastando" por DONO DE PROJETO, nao por login do Codex. Diferente
 // de CodexUsageRow (que precisa de todo mundo logar com conta Codex propria
 // pra separar direito), isto funciona com o dado que ja existe hoje: cada

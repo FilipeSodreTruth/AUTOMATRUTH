@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { SESSION_COOKIE, verifyToken } from "@/lib/auth-token";
+import { ROBOT_IMAGE_RUNTIME_PATHS, robotRuntimeEligibilityError } from "@/lib/robot-policy";
 
 // Rotas publicas (sem cookie de sessao):
 // - /login e /api/auth/login: fluxo de entrada;
@@ -59,7 +60,13 @@ export async function middleware(request: NextRequest) {
   if (ROBOT_PATHS.has(pathname) || ROBOT_PATH_PATTERNS.some((padrao) => padrao.test(pathname))) {
     const token = request.nextUrl.searchParams.get("token") || "";
     const payload = await verifyToken(token);
-    if (payload?.scope === "robot") return NextResponse.next();
+    if (payload?.scope === "robot") {
+      if (ROBOT_IMAGE_RUNTIME_PATHS.has(pathname)) {
+        const error = robotRuntimeEligibilityError(request.headers);
+        if (error) return NextResponse.json({ ok: false, error }, { status: 403 });
+      }
+      return NextResponse.next();
+    }
     return NextResponse.json(
       { ok: false, error: "Token do robo invalido ou expirado. Gere outro em /api/images/robot-token." },
       { status: 401 }

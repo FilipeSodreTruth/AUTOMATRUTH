@@ -200,21 +200,16 @@ export function resolveCodexBin() {
 // disponivel via CODEX_REASONING=high pra quem notar erro de fidelidade (pino/
 // rosca invertidos, produto flutuando) e preferir gastar mais janela por qualidade.
 //
-// Modelo: FIXO em gpt-5.6-terra (CODEX_MODEL troca). Antes o robo herdava o `model`
-// do config.toml do PC (isolateCodexHome faz symlink dele) e, num PC sem essa
-// linha, o Codex 0.154 abre no gpt-6-astra. Em 2026-09-14 as contas suporte@ e
-// vitor@ gastaram ~0,6-0,9% da semana por foto, contra <=0,09% no Sol (mesmo CLI,
-// mesmo plano, mesmos ~50 mil tokens por foto) - suspeita forte do Astra nos PCs
-// dos operadores. Terra em vez de Sol pela cota, mas o modelo NAO so repassa: ele
-// reescreve o prompt (~19k -> ~3k chars) e descreve o produto olhando a referencia,
-// entao a fidelidade depende dele - Sol volta via CODEX_MODEL se a revisao reprovar.
+// Modelo fixo: gpt-6-luna. O argumento -c prevalece sobre o config.toml local;
+// nao aceitamos CODEX_MODEL do ambiente para impedir que cada maquina escolha um
+// modelo diferente. A validacao da conta e feita pelo robo antes de acessar a fila.
 export function runCodexImage({
   images,
   prompt,
   codexBin = resolveCodexBin(),
   codexExtra = [
     "--dangerously-bypass-approvals-and-sandbox",
-    "-c", `model="${process.env.CODEX_MODEL || "gpt-5.6-terra"}"`,
+    "-c", 'model="gpt-6-luna"',
     "-c", `model_reasoning_effort="${process.env.CODEX_REASONING || "medium"}"`,
     "-c", 'model_reasoning_summary="none"',
   ],
@@ -251,13 +246,14 @@ export function runCodexImage({
     const hint = isEnoent && process.platform === "win32"
       ? ` (nao achei o executavel "${codexBin}" — no Windows aponte CODEX_BIN para o codex.exe nativo, ex.: set CODEX_BIN=C:\\Users\\voce\\.codex\\bin\\codex.exe)`
       : "";
-    return { ok: false, error: res.error.message + hint };
+    return { ok: false, error: res.error.message + hint, usage: latestSessionUsage(startMs) };
   }
 
+  const usage = latestSessionUsage(startMs);
   const combined = String(res.stdout || "") + "\n" + String(res.stderr || "");
   // Sessao do Codex/ChatGPT revogada -> NAO adianta tentar de novo (precisa relogar).
   if (/token_revoked|refresh_token_invalidated|invalidated oauth token|refresh token was revoked|session has ended|log ?out and sign ?in again/i.test(combined)) {
-    return { ok: false, authError: true, error: "Sessao do Codex expirou/foi revogada - rode 'codex login' de novo no PC do robo." };
+    return { ok: false, authError: true, error: "Sessao do Codex expirou/foi revogada - rode 'codex login' de novo no PC do robo.", usage };
   }
 
   let found = [];
@@ -281,6 +277,7 @@ export function runCodexImage({
     return {
       ok: false,
       error: `${found.length} PNGs novos apareceram durante esta geracao - nao da pra saber qual e o certo. Rode um robo por vez nesta maquina (ou feche a sessao interativa do Codex).`,
+      usage,
     };
   }
   if (!found.length) {
@@ -292,7 +289,8 @@ export function runCodexImage({
       error: blocked
         ? "Recusado pela politica de conteudo da OpenAI (produto licenciado/marca registrada)."
         : "nenhum PNG novo encontrado (image_gen pode nao ter rodado)",
+      usage,
     };
   }
-  return { ok: true, path: found[0].path, usage: latestSessionUsage(startMs) };
+  return { ok: true, path: found[0].path, usage };
 }
