@@ -26,14 +26,14 @@ describe("tarifas Shopee 2026", () => {
       priceCents: 800,
       percentBps: 2_000,
       percentFeeCents: 160,
-      fixedFeeCents: 400,
+      fixedFeeCents: 450,
       pixSubsidyBps: 0
     },
     {
       priceCents: 7_999,
       percentBps: 2_000,
       percentFeeCents: 1_600,
-      fixedFeeCents: 400,
+      fixedFeeCents: 450,
       pixSubsidyBps: 0
     },
     {
@@ -225,8 +225,8 @@ describe("cenário Shopee", () => {
       sellerType: "cnpj"
     });
 
-    expect(scenario.profitCents).toBe(-1_600);
-    expect(scenario.marginBps).toBe(-16_000);
+    expect(scenario.profitCents).toBe(-1_650);
+    expect(scenario.marginBps).toBe(-16_500);
     expect(Number.isNaN(scenario.marginBps)).toBe(false);
   });
 
@@ -274,8 +274,8 @@ describe("preço mínimo Shopee", () => {
 
     const recommended = findMinimumShopeePrice(input);
 
-    expect(recommended.priceCents).toBe(934);
-    expect(recommended.marginBps).toBe(503);
+    expect(recommended.priceCents).toBe(1_000);
+    expect(recommended.marginBps).toBe(500);
     expect(
       evaluateShopeePrice({
         priceCents: recommended.priceCents - 1,

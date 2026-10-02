@@ -110,7 +110,7 @@ export function shopeeFeeBands(sellerType?: string | null) {
   if (sellerType !== "cpf_over_450") {
     return [
       { threshold: 0, commissionRate: 0.7, fixedFee: 0 },
-      { threshold: 8, commissionRate: 0.2, fixedFee: 4 },
+      { threshold: 8, commissionRate: 0.2, fixedFee: 4.5 },
       { threshold: 80, commissionRate: 0.14, fixedFee: 16 },
       { threshold: 100, commissionRate: 0.14, fixedFee: 20 },
       { threshold: 200, commissionRate: 0.14, fixedFee: 26 }
@@ -118,8 +118,8 @@ export function shopeeFeeBands(sellerType?: string | null) {
   }
   return [
     { threshold: 0, commissionRate: 0.95, fixedFee: 0 },
-    { threshold: 8, commissionRate: 0.45, fixedFee: 4 },
-    { threshold: 11.98, commissionRate: 0.2, fixedFee: 7 },
+    { threshold: 8, commissionRate: 0.45, fixedFee: 4.5 },
+    { threshold: 11.98, commissionRate: 0.2, fixedFee: 7.5 },
     { threshold: 80, commissionRate: 0.14, fixedFee: 19 },
     { threshold: 100, commissionRate: 0.14, fixedFee: 23 },
     { threshold: 200, commissionRate: 0.14, fixedFee: 29 }
@@ -360,7 +360,7 @@ function validateReceivableTargetInput(input: ShopeeReceivableTargetInput): void
 
 function fixedFeeForPrice(priceCents: number): number {
   if (priceCents < 800) return Math.round(priceCents / 2);
-  if (priceCents < 8_000) return 400;
+  if (priceCents < 8_000) return 450;
   if (priceCents < 10_000) return 1_600;
   if (priceCents < 20_000) return 2_000;
   return 2_600;
