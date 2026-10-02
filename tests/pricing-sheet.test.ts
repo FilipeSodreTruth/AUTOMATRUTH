@@ -129,7 +129,7 @@ describe("Shopee: comissao e taxa fixa pela tabela de faixas", () => {
   it("comissao e taxa fixa viram IF pela faixa, com a faixa mais alta por fora", () => {
     const linha = addPricingSheet(new ExcelJS.Workbook(), "Shopee", [buildShopeeSheetRow(SHOPEE)]).getRow(4);
     expect(linha.getCell(COL.taxaFixa).value).toEqual({
-      formula: "IF($O4>=200,26,IF($O4>=100,20,IF($O4>=80,16,IF($O4>=8,4,0))))",
+      formula: "IF($O4>=200,26,IF($O4>=100,20,IF($O4>=80,16,IF($O4>=8,4.5,0))))",
       result: 20
     });
     expect((linha.getCell(COL.comissao).value as { result: number }).result).toBe(0.14);
