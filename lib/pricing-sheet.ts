@@ -574,9 +574,9 @@ const avisoParametros = (itens: string) =>
 // reserva escolhida pelo cliente e a meta da campanha e o ROAS minimo. "% via anuncio"
 // e "ROAS objetivo" seguem na planilha, escondidas, pra quando houver historico.
 const avisoTacos = (painel: string) =>
-  "ANÚNCIO (% DO PREÇO) é quanto do preço de venda de cada produto você separa para gastar com anúncio (10% num produto de R$ 80 = R$ 8 por venda; somando as vendas, é 10% do faturamento do mês, o teto de gasto com anúncio): sai do lucro e o preço sobe para cobrir. Loja sem vendas ainda? É uma decisão sua. Já vende? Use o gasto com anúncios ÷ faturamento total da loja de um mês fechado. "
+  "ANÚNCIO (% DO PREÇO) é quanto do preço de venda de cada produto você separa para gastar com anúncio (10% num produto de R$ 80 = R$ 8 por venda; somando as vendas, é 10% do faturamento do mês, o teto de gasto com anúncio): sai do lucro e o preço sugerido sobe para cobrir. Loja sem vendas ainda? É uma decisão sua. Já vende? Use o gasto com anúncios ÷ faturamento total da loja de um mês fechado. "
   + `ROAS MÍNIMO = preço ÷ lucro antes do anúncio: use como ${painel}. Abaixo dele, a venda que veio do anúncio dá prejuízo. `;
-const AVISO_PRECO = "PREÇO DE VENDA acompanha a margem desejada: troque a margem (na linha de parâmetros ou no produto), o anúncio (% do preço) ou um custo e o preço refaz sozinho. Digitou um preço à mão? Aquela linha fica com o seu preço e a margem passa a ser o resultado. ";
+const AVISO_PRECO = "PREÇO DE VENDA é um número editável: digite o preço para simular taxas, lucro e margem automaticamente. A margem desejada calcula apenas o preço sugerido na coluna \"Preço p/ margem desejada\"; para usar a sugestão, digite esse valor no preço de venda. ";
 
 const BANNER = AVISO_EDITAR
   + AVISO_PRECO
@@ -722,14 +722,13 @@ export function addPricingSheet(
 
   for (const row of rows) {
     const line = FIRST_DATA_ROW + sheet.rowCount - HEADER_ROW;
-    // Todas as contas em cache usam o preco da planilha (ver precoDaPlanilha), pra o
-    // arquivo abrir com os mesmos numeros que o Excel recalcula.
+    // O preco cotado sai como numero editavel; os calculos usam esse mesmo valor.
     // Produto sem margem numa aba que tem margem segue a da aba (celula vazia).
     const comParametros = { ...row, desiredMarginRate: row.desiredMarginRate ?? params.desiredMarginRate };
-    const linha = linhaNoPrecoDaPlanilha(comParametros);
+    const linha = comParametros;
     const added = sheet.addRow({
       ...linha, ...paramRefs(comParametros, params), ...efetivos(comParametros, line), ...stepColumns(linha, line),
-      ...formulas(linha, line, comParametros.price)
+      ...formulas(linha, line)
     });
     COLUMNS.forEach((column, index) => {
       const cell = added.getCell(index + 1);
@@ -864,7 +863,7 @@ function segmentAt(segments: PriceSegment[], price: number, row: PricingSheetRow
 // Mesma conta da tela, so que em formula: taxas sobre o preco + fixas, frete por
 // fora, lucro contra custo + embalagem. Custo vazio? A formula continua valendo -
 // o cliente digita o custo e a margem aparece.
-function formulas(row: PricingSheetRow, line: number, precoCotado: number | null) {
+function formulas(row: PricingSheetRow, line: number) {
   if (row.price == null || row.commissionRate == null) return {};
   const c = (key: string) => `$${COL[key]}${line}`;
   const e = (key: ParamKey) => c(EFETIVO[key]);
@@ -887,17 +886,7 @@ function formulas(row: PricingSheetRow, line: number, precoCotado: number | null
   // venda veio da campanha (ACOS = 1/ROAS).
   const semAds = profit + ads;
   const antesDoAds = `(${c("profit")}+ROUND(${c("price")}*${e("adsRate")},2))`;
-  const cotado = precoCotado ?? price;
-  const alvo = c("targetPrice");
   return {
-    // Preco aprovado e numero: nao segue a margem desejada, senao o editado some.
-    price: row.priceLocked ? price : {
-      // Centavo pra cima sem ROUNDUP(x,2) direto: 131,58 vira 13158,000000000002 em
-      // ponto flutuante e subia pra 131,59. Arredondar os centavos antes resolve em
-      // qualquer programa (Excel, Google Sheets).
-      formula: `IF(${alvo}="",${cotado},IF(ABS(${alvo}-${cotado})<${TOLERANCIA_PRECO},${cotado},ROUNDUP(ROUND(${alvo}*100,4),0)/100))`,
-      result: price
-    },
     fees: {
       formula: `ROUND(${c("price")}*${c("commissionRate")},2)+${c("fixedFee")}+ROUND(${c("price")}*${e("taxRate")},2)+ROUND(${c("price")}*${c("extraRate")},2)+${c("extraFixedFee")}+ROUND(${c("price")}*${c("discountRate")},2)+ROUND(${c("price")}*${e("adsRate")},2)+${reservaAfiliadoFormula}`,
       result: fees
@@ -965,32 +954,6 @@ const FALTA_DADO = "preencha TACOS e %";
 
 function arredondado(value: number | null) {
   return value == null ? "" : round2(value);
-}
-
-// Preco de venda segue a margem desejada. Enquanto o alvo fica a menos de 2
-// centavos do preco cotado (o motor arredonda diferente), vale o da tela, centavo
-// a centavo; mexeu na margem, no TACOS ou num custo, vira o alvo arredondado pra
-// cima. Sem alvo (sem margem desejada, ou nenhum preco fecha), fica o cotado. O
-// alvo nunca depende do preco, entao a formula nao vira referencia circular.
-const TOLERANCIA_PRECO = 0.02;
-
-// Se o preco da planilha caiu noutra faixa (Shopee de R$5 pra R$11,12, por
-// exemplo), comissao, taxa fixa e frete em cache tem que ser os da faixa nova - a
-// formula ja troca ao recalcular, mas pre-visualizacao (Numbers, Quick Look, anexo
-// de e-mail) mostra o cache, e mostrava margem de 6% no lugar de 20%.
-function linhaNoPrecoDaPlanilha(row: PricingSheetRow): PricingSheetRow {
-  if (row.priceLocked) return row;
-  const price = precoDaPlanilha(row);
-  if (price == null || price === row.price) return row;
-  const faixa = segmentAt(row.segments, price, row);
-  return { ...row, price, commissionRate: faixa.commissionRate, fixedFee: faixa.fixedFee, shipping: faixa.shipping };
-}
-
-function precoDaPlanilha(row: PricingSheetRow) {
-  if (row.price == null || row.desiredMarginRate == null || row.commissionRate == null) return row.price;
-  const alvo = targetPrice(row, row.desiredMarginRate);
-  if (alvo == null || Math.abs(alvo - row.price) < TOLERANCIA_PRECO) return row.price;
-  return Math.ceil(Number((alvo * 100).toFixed(4))) / 100;
 }
 
 // Sem degrau: a conta e direta e usa as celulas, entao mexer numa premissa
