@@ -1,4 +1,8 @@
-import { normalizeDescriptionHtml } from "@/lib/ai-copy";
+import {
+  manualDescriptionSources,
+  normalizeDescriptionHtml,
+  variationPromptIncludesManualDescriptions
+} from "@/lib/ai-copy";
 import { fromJsonString } from "@/lib/json";
 import {
   ExportProduct,
@@ -116,15 +120,26 @@ export function buildBlingProductPayload(parent: ExportProduct, variations: Expo
 
   if (variations.length) {
     payload.variacoes = variations.map((child) => {
-      // Descricao da variacao: clonando -> vazio (herda no Bling); pai com "herdar
-      // descricao" ligado -> a descricao do pai; senao -> a propria gerada.
-      const childHtml = parent.cloneParentData
-        ? ""
-        : parent.shareParentDescription
-          ? html
-          : child.aiGenerations[0]?.descriptionHtml
-            ? normalizeDescriptionHtml(child.aiGenerations[0].descriptionHtml)
-            : "";
+      const childManualDescriptions = manualDescriptionSources(child);
+      const childHasManualDescription = childManualDescriptions.length > 0;
+      const childCopyHasManualContext = variationPromptIncludesManualDescriptions(
+        child.aiGenerations[0]?.promptUsed,
+        parent.originalName,
+        childManualDescriptions
+      );
+      const childGeneratedHtml = child.aiGenerations[0]?.descriptionHtml &&
+        (!childHasManualDescription || childCopyHasManualContext)
+        ? normalizeDescriptionHtml(child.aiGenerations[0].descriptionHtml)
+        : "";
+      // Sem texto manual proprio, mantem os modos de heranca atuais. Com texto
+      // manual, a descricao propria gerada (com contexto do pai) prevalece.
+      const childHtml = childHasManualDescription
+        ? childGeneratedHtml
+        : parent.cloneParentData
+          ? ""
+          : parent.shareParentDescription
+            ? html
+            : childGeneratedHtml;
       // Imagens da variacao: as proprias (fotos proprias > IA aprovadas); se a
       // variacao nao tiver foto, herda as do pai. Antes a variacao ia SEM imagem.
       const childLinks = resolveImageLinks(child);

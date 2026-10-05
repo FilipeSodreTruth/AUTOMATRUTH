@@ -2,8 +2,11 @@ import { NextResponse } from "next/server";
 import { fromJsonString, toJsonString } from "@/lib/json";
 import { ensureProjectAccess } from "@/lib/project-context";
 import { prisma } from "@/lib/prisma";
+import { normalizeRelationType, renomearParentSkuDasVariacoes } from "@/lib/relation-type";
 import { getSessionUser } from "@/lib/session";
 import { normalizeName, parseBrazilianNumber, parseInteger } from "@/lib/utils";
+
+class RelationUpdateError extends Error {}
 
 // Edicao manual dos dados da planilha de um produto (sem precisar reimportar).
 // Atualiza as colunas do ProductReview e os campos correspondentes dentro do
@@ -52,6 +55,29 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
   if (has("grupo")) sheet.Grupo = str(body.grupo);
   if (has("descricaoCliente")) sheet.DescricaoCliente = str(body.descricaoCliente);
 
+  const relationType = has("relationType") ? normalizeRelationType(body.relationType) : null;
+  if (has("relationType") && !relationType) {
+    return NextResponse.json({ ok: false, error: "Tipo inválido. Use Produto Simples, Produto Principal ou Variação." }, { status: 400 });
+  }
+  const requestedParentSku = has("parentSku") ? str(body.parentSku) : String(product.parentSku ?? "").trim();
+  if (relationType) {
+    data.relationType = relationType;
+    sheet["Tipo de Produto"] = relationType === "parent" ? "Produto Principal" : relationType === "variation" ? "Variação" : "Produto Simples";
+    if (relationType === "variation") {
+      if (!requestedParentSku) {
+        return NextResponse.json({ ok: false, error: "Informe o SKU do produto principal para esta variação." }, { status: 400 });
+      }
+      data.parentSku = requestedParentSku;
+      sheet.CodigoPai = requestedParentSku;
+    } else {
+      data.parentSku = null;
+      delete sheet.CodigoPai;
+      delete sheet["Código Pai"];
+    }
+  } else if (has("parentSku")) {
+    return NextResponse.json({ ok: false, error: "Altere o tipo para Variação antes de informar um SKU pai." }, { status: 400 });
+  }
+
   // Custo e o unico campo desta rota que precisa invalidar aprovacoes de
   // preco aprovadas - foram calculadas com o custo antigo. Os demais campos
   // (nome, preco de venda, peso, etc.) nao afetam a conta de margem/recebivel
@@ -77,15 +103,45 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
 
   data.rawSpreadsheetData = toJsonString(sheet);
 
-  await prisma.$transaction(async (database) => {
-    await database.productReview.update({ where: { id }, data });
-    if (costChanged) {
-      await database.marketplacePriceApproval.updateMany({
-        where: { productReviewId: id, status: "approved" },
-        data: { status: "stale", invalidatedAt: new Date() }
-      });
+  try {
+    await prisma.$transaction(async (database) => {
+      if (relationType === "variation") {
+        const parent = await database.productReview.findFirst({
+          where: {
+            sku: requestedParentSku,
+            relationType: "parent",
+            projectId: product.projectId,
+            id: { not: id }
+          },
+          select: { id: true }
+        });
+        if (!parent) throw new RelationUpdateError("O SKU pai informado não corresponde a um Produto Principal deste projeto.");
+      }
+      if (relationType && relationType !== "parent" && product.sku) {
+        const children = await database.productReview.count({
+          where: { projectId: product.projectId, relationType: "variation", parentSku: product.sku }
+        });
+        if (children > 0) {
+          throw new RelationUpdateError(`Este produto tem ${children} variação(ões) vinculada(s). Reassocie-as antes de mudar o tipo.`);
+        }
+      }
+      await database.productReview.update({ where: { id }, data });
+      if (has("sku") && product.projectId) {
+        await renomearParentSkuDasVariacoes(database, product.projectId, product.sku, str(body.sku));
+      }
+      if (costChanged) {
+        await database.marketplacePriceApproval.updateMany({
+          where: { productReviewId: id, status: "approved" },
+          data: { status: "stale", invalidatedAt: new Date() }
+        });
+      }
+    });
+  } catch (error) {
+    if (error instanceof RelationUpdateError) {
+      return NextResponse.json({ ok: false, error: error.message }, { status: 400 });
     }
-  });
+    throw error;
+  }
 
   return NextResponse.json({ ok: true });
 }

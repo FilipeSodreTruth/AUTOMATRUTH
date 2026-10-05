@@ -8,6 +8,7 @@ export type ExportProduct = ProductReview & {
   decisions: ReviewDecision[];
   candidates: MercadoLivreCandidate[];
   images: ProductImage[];
+  webhookLogs?: Array<{ type: string; payload: string | null }>;
 };
 
 // Produto em modo "sem estampa" (ProductReview.plainPrintMode): a estampa e de

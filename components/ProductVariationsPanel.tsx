@@ -39,7 +39,7 @@ export function ProductVariationsPanel({ variations }: { variations: VariationIt
           );
         })}
       </ul>
-      <p className="mt-3 text-xs" style={{ color: "var(--muted)" }}>A curadoria (anuncio + descricao) e feita no pai; as variacoes herdam no export do Bling.</p>
+      <p className="mt-3 text-xs" style={{ color: "var(--muted)" }}>A fonte geral vem do pai; quando houver descrição manual própria, a variação combina esse conteúdo com a fonte do pai.</p>
     </Panel>
   );
 }

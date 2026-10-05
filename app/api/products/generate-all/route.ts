@@ -1,5 +1,11 @@
 import { NextResponse } from "next/server";
-import { buildProductCopyPrompt, generateCopyWithAi, observeProductPhotos } from "@/lib/ai-copy";
+import {
+  buildProductCopyPrompt,
+  generateCopyWithAi,
+  manualDescriptionSources,
+  observeProductPhotos,
+  variationPromptIncludesManualDescriptions
+} from "@/lib/ai-copy";
 import { resolveCopyPhotoUrls } from "@/lib/candidate-media";
 import { gateProjectMutation } from "@/lib/client-gate";
 import { getCurrentProject } from "@/lib/project-context";
@@ -38,8 +44,42 @@ export async function POST() {
   const results = [];
 
   for (const product of products) {
+    const inheritFrom = product.relationType === "variation" && product.parentSku
+      ? await prisma.productReview.findFirst({
+          where: {
+            projectId: project.id,
+            sku: product.parentSku,
+            relationType: { not: "variation" }
+          },
+          include: {
+            decisions: { orderBy: { createdAt: "desc" }, take: 1 },
+            candidates: true,
+            images: true,
+            webhookLogs: { where: { type: "curation_resolved" }, orderBy: { createdAt: "desc" }, take: 1 }
+          }
+        })
+      : null;
+    const ownManualDescriptions = product.relationType === "variation" ? manualDescriptionSources(product) : [];
+    if (
+      inheritFrom && (inheritFrom.cloneParentData || inheritFrom.shareParentDescription) &&
+      !ownManualDescriptions.length
+    ) {
+      results.push({
+        productReviewId: product.id,
+        rowId: product.rowId,
+        skipped: true,
+        reason: inheritFrom.cloneParentData ? "Clona dados do pai" : "Usa descricao do pai"
+      });
+      continue;
+    }
+
     const existing = product.aiGenerations[0];
-    if (existing?.titleSeo && existing?.descriptionHtml && ["ai_generated", "ai_approved"].includes(existing.status)) {
+    const variationCopyHasInheritedContext = product.relationType !== "variation" || !inheritFrom ||
+      variationPromptIncludesManualDescriptions(existing?.promptUsed, inheritFrom.originalName, ownManualDescriptions);
+    if (
+      existing?.titleSeo && existing?.descriptionHtml && ["ai_generated", "ai_approved"].includes(existing.status) &&
+      variationCopyHasInheritedContext
+    ) {
       results.push({ productReviewId: product.id, rowId: product.rowId, skipped: true, reason: "Ja gerado" });
       continue;
     }
@@ -63,7 +103,7 @@ export async function POST() {
       "Gerar titulo SEO e descricao HTML para exportacao Bling apos revisao humana em lote.",
       undefined,
       variations.map((variation) => ({ sku: variation.sku, name: variation.originalName })),
-      null,
+      inheritFrom,
       { visualObservation, hasPhotos: fallbackPhotos.length > 0, titlePatternExamples }
     );
     const aiGeneration = await prisma.aiGeneration.create({
@@ -84,7 +124,6 @@ export async function POST() {
           titleSeo: result.titleSeo,
           descriptionHtml: result.descriptionHtml,
           rawResponse: result.rawResponse,
-          specWarning: result.specWarning,
           status: "ai_generated"
         }
       });
@@ -103,25 +142,45 @@ export async function POST() {
     }
   }
 
-  // Variacoes dos pais que NAO clonam: geram a propria descricao herdando a
-  // fonte do pai (so para pais que ja entraram acima = tem decisao confirmada).
-  const inheritingParents = products.filter((p) => p.relationType === "parent" && !p.cloneParentData && p.sku);
+  // Variacoes geram copy com a fonte do pai. Quando o pai clona ou compartilha
+  // descricao, so geramos excecao para variacoes que tenham texto manual proprio.
+  const inheritingParents = products.filter((p) => p.relationType === "parent" && p.sku);
   for (const parent of inheritingParents) {
-    // Pai com "herdar descricao" ligado: as variacoes usam a descricao do pai no
-    // export - nao geram copy propria (so precisam de foto). Pula a geracao.
-    if (parent.shareParentDescription) continue;
     const childVariations = await prisma.productReview.findMany({
       where: { parentSku: parent.sku!, relationType: "variation", projectId: project.id },
       include: {
         decisions: { orderBy: { createdAt: "desc" }, take: 1 },
         candidates: true,
-        aiGenerations: { orderBy: { createdAt: "desc" }, take: 1 }
+        aiGenerations: { orderBy: { createdAt: "desc" }, take: 1 },
+        webhookLogs: { where: { type: "curation_resolved" }, orderBy: { createdAt: "desc" }, take: 1 }
       },
       orderBy: { createdAt: "asc" }
     });
     for (const variation of childVariations) {
+      const manualDescriptions = manualDescriptionSources(variation);
+      // Com "usar descricao do pai", ainda geramos copy propria quando o
+      // operador enviou descricao manual para esta variacao: a copy combina as
+      // informacoes comuns do pai com os detalhes especificos da variacao.
+      if ((parent.cloneParentData || parent.shareParentDescription) && !manualDescriptions.length) {
+        results.push({
+          productReviewId: variation.id,
+          rowId: variation.rowId,
+          skipped: true,
+          reason: parent.cloneParentData ? "Clona dados do pai" : "Usa descricao do pai"
+        });
+        continue;
+      }
       const existing = variation.aiGenerations[0];
-      if (existing?.titleSeo && existing?.descriptionHtml && ["ai_generated", "ai_approved"].includes(existing.status)) {
+      const existingPrompt = existing?.promptUsed ?? "";
+      const existingPromptHasParentAndManual = variationPromptIncludesManualDescriptions(
+        existingPrompt,
+        parent.originalName,
+        manualDescriptions
+      );
+      if (
+        existing?.titleSeo && existing?.descriptionHtml && ["ai_generated", "ai_approved"].includes(existing.status) &&
+        (!manualDescriptions.length || existingPromptHasParentAndManual)
+      ) {
         results.push({ productReviewId: variation.id, rowId: variation.rowId, skipped: true, reason: "Ja gerado" });
         continue;
       }
@@ -150,7 +209,7 @@ export async function POST() {
         const result = await generateCopyWithAi(prompt, variationFallbackPhotos);
         await prisma.aiGeneration.update({
           where: { id: aiGeneration.id },
-          data: { titleSeo: result.titleSeo, descriptionHtml: result.descriptionHtml, rawResponse: result.rawResponse, specWarning: result.specWarning, status: "ai_generated" }
+          data: { titleSeo: result.titleSeo, descriptionHtml: result.descriptionHtml, rawResponse: result.rawResponse, status: "ai_generated" }
         });
         await prisma.productReview.update({ where: { id: variation.id }, data: { status: "ai_generated" } });
         results.push({ productReviewId: variation.id, rowId: variation.rowId, ok: true });

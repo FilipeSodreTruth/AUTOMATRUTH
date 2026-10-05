@@ -5,21 +5,27 @@ vi.mock("@/lib/project-context", () => ({ ensureProjectAccess: vi.fn() }));
 
 const {
   productReviewFindUnique,
+  productReviewFindFirst,
+  productReviewCount,
   projectFindUnique,
   productReviewUpdate,
+  productReviewUpdateMany,
   approvalUpdateMany,
   transaction
 } = vi.hoisted(() => ({
   productReviewFindUnique: vi.fn(),
+  productReviewFindFirst: vi.fn(),
+  productReviewCount: vi.fn(),
   projectFindUnique: vi.fn(),
   productReviewUpdate: vi.fn(),
+  productReviewUpdateMany: vi.fn(),
   approvalUpdateMany: vi.fn(),
   transaction: vi.fn()
 }));
 
 vi.mock("@/lib/prisma", () => ({
   prisma: {
-    productReview: { findUnique: productReviewFindUnique, update: productReviewUpdate },
+    productReview: { findUnique: productReviewFindUnique, findFirst: productReviewFindFirst, count: productReviewCount, update: productReviewUpdate },
     project: { findUnique: projectFindUnique },
     marketplacePriceApproval: { updateMany: approvalUpdateMany },
     $transaction: transaction
@@ -51,14 +57,17 @@ beforeEach(() => {
   vi.mocked(getSessionUser).mockReset();
   vi.mocked(ensureProjectAccess).mockReset();
   productReviewFindUnique.mockReset();
+  productReviewFindFirst.mockReset();
+  productReviewCount.mockReset();
   projectFindUnique.mockReset();
   productReviewUpdate.mockReset();
+  productReviewUpdateMany.mockReset();
   approvalUpdateMany.mockReset();
   transaction.mockReset();
   transaction.mockImplementation(async (
     callback: (database: Record<string, unknown>) => Promise<unknown>
   ) => callback({
-    productReview: { update: productReviewUpdate },
+    productReview: { update: productReviewUpdate, updateMany: productReviewUpdateMany, findFirst: productReviewFindFirst, count: productReviewCount },
     marketplacePriceApproval: { updateMany: approvalUpdateMany }
   }));
 
@@ -161,5 +170,88 @@ describe("POST /api/products/[id]/sheet-data - campo cost", () => {
         rawSpreadsheetData: JSON.stringify({ Outro: "valor" })
       })
     });
+  });
+});
+
+describe("POST /api/products/[id]/sheet-data - troca de SKU", () => {
+  // Variacao aponta pro pai por parentSku (string, sem FK): sem a cascata,
+  // renomear o SKU de um pai orfanava as filhas em silencio.
+  it("SKU do pai mudou -> renomeia o parentSku das variacoes do projeto", async () => {
+    productReviewFindUnique.mockResolvedValue({ ...baseProductReview, sku: "PAI-1" });
+
+    await POST(request({ sku: "PAI-2" }), { params: Promise.resolve({ id: "review-1" }) });
+
+    expect(productReviewUpdateMany).toHaveBeenCalledWith({
+      where: { projectId: "project-1", parentSku: "PAI-1" },
+      data: { parentSku: "PAI-2" }
+    });
+  });
+
+  it("SKU igual ao atual -> nao toca nas variacoes", async () => {
+    productReviewFindUnique.mockResolvedValue({ ...baseProductReview, sku: "PAI-1" });
+
+    await POST(request({ sku: "PAI-1" }), { params: Promise.resolve({ id: "review-1" }) });
+
+    expect(productReviewUpdateMany).not.toHaveBeenCalled();
+  });
+});
+
+describe("POST /api/products/[id]/sheet-data - tipo do produto", () => {
+  it("converte para Produto Principal e limpa eventual SKU pai", async () => {
+    productReviewFindUnique.mockResolvedValue({ ...baseProductReview, relationType: "simple", parentSku: "ANTIGO" });
+
+    const response = await POST(request({ relationType: "parent" }), { params: Promise.resolve({ id: "review-1" }) });
+
+    expect(response.status).toBe(200);
+    expect(productReviewUpdate).toHaveBeenCalledWith({
+      where: { id: "review-1" },
+      data: expect.objectContaining({
+        relationType: "parent",
+        parentSku: null,
+        rawSpreadsheetData: JSON.stringify({ Custo: 45.79, Outro: "valor", "Tipo de Produto": "Produto Principal" })
+      })
+    });
+  });
+
+  it("exige um SKU de Produto Principal válido para marcar como variação", async () => {
+    productReviewFindUnique.mockResolvedValue({ ...baseProductReview, sku: "FILHA", relationType: "simple" });
+    productReviewFindFirst.mockResolvedValue(null);
+
+    const response = await POST(request({ relationType: "variation", parentSku: "PAI-404" }), { params: Promise.resolve({ id: "review-1" }) });
+
+    expect(response.status).toBe(400);
+    expect(productReviewUpdate).not.toHaveBeenCalled();
+  });
+
+  it("salva o vínculo pai e atualiza os dados da planilha ao marcar como variação", async () => {
+    productReviewFindUnique.mockResolvedValue({ ...baseProductReview, sku: "FILHA", relationType: "simple" });
+    productReviewFindFirst.mockResolvedValue({ id: "parent-review" });
+
+    const response = await POST(request({ relationType: "variation", parentSku: "PAI-1" }), { params: Promise.resolve({ id: "review-1" }) });
+
+    expect(response.status).toBe(200);
+    expect(productReviewFindFirst).toHaveBeenCalledWith({
+      where: { sku: "PAI-1", relationType: "parent", projectId: "project-1", id: { not: "review-1" } },
+      select: { id: true }
+    });
+    expect(productReviewUpdate).toHaveBeenCalledWith({
+      where: { id: "review-1" },
+      data: expect.objectContaining({
+        relationType: "variation",
+        parentSku: "PAI-1",
+        rawSpreadsheetData: JSON.stringify({ Custo: 45.79, Outro: "valor", "Tipo de Produto": "Variação", CodigoPai: "PAI-1" })
+      })
+    });
+  });
+
+  it("impede mudar para Simples enquanto o produto ainda tem variações", async () => {
+    productReviewFindUnique.mockResolvedValue({ ...baseProductReview, sku: "PAI-1", relationType: "parent" });
+    productReviewCount.mockResolvedValue(2);
+
+    const response = await POST(request({ relationType: "simple" }), { params: Promise.resolve({ id: "review-1" }) });
+
+    expect(response.status).toBe(400);
+    expect((await response.json()).error).toContain("2 variação(ões)");
+    expect(productReviewUpdate).not.toHaveBeenCalled();
   });
 });

@@ -651,7 +651,7 @@ export function ProductsWorklist({
                               <button
                                 type="button"
                                 onClick={() => toggleShareDescription(product.id, !shareDesc)}
-                                title="Variações usam a descrição do pai no export Bling - assim só precisam gerar foto (não geram descrição propria)"
+                                title="Variações sem texto manual próprio usam a descrição do pai. Se houver descrição manual na variação, ela gera e exporta uma descrição combinada com a fonte do pai."
                                 className="inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-semibold"
                                 style={
                                   shareDesc
