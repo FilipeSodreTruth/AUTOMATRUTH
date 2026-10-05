@@ -32,7 +32,7 @@ export async function GET(_request: Request, context: { params: Promise<{ id: st
 
   const workbook = new ExcelJS.Workbook();
   // O Excel recalcula tudo ao abrir: os valores gravados pelo JS sao so a primeira
-  // pintura, e a planilha e toda formula (preco seguindo a margem, parametros).
+  // pintura; o preco e manual e os resultados e sugestoes usam formulas.
   workbook.calcProperties.fullCalcOnLoad = true;
   addPricingSheet(workbook, "Mercado Livre", ml.map(buildMlSheetRow), undefined, ML_HIDDEN_COLUMNS);
   addPricingSheet(workbook, "Shopee", shopee.map(buildShopeeSheetRow), SHOPEE_BANNER, SHOPEE_HIDDEN_COLUMNS);

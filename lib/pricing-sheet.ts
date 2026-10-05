@@ -586,7 +586,7 @@ const BANNER = AVISO_EDITAR
   + AVISO_TRAVADO
   + "ROXO é o preço da concorrência, só para comparar. "
   + "CATEGORIA EM VERMELHO significa que ninguém confirmou a categoria daquele produto: o Mercado Livre só adivinhou pelo nome, e é a categoria que define a comissão. Confirme na tela do produto antes de decidir o preço dessas linhas. "
-  + "A coluna CENÁRIO tem uma lista: troque entre Clássico e Premium, frete grátis ou pago pelo comprador, e comissão, frete, preço e margem passam a ser os daquele tipo de anúncio — tudo já cotado no Mercado Livre, sem precisar gerar de novo. Só aparecem os cenários que o ML aceita para aquele produto. "
+  + "A coluna CENÁRIO tem uma lista: troque entre Clássico e Premium, frete grátis ou pago pelo comprador, e comissão, frete, taxas e margem passam a ser os daquele tipo de anúncio — tudo já cotado no Mercado Livre, sem precisar gerar de novo. Só aparecem os cenários que o ML aceita para aquele produto. "
   + "Margem — verde: igual ou acima da desejada · amarelo: abaixo da desejada · vermelho: prejuízo. "
   + "\"Preço p/ margem desejada\" diz por quanto vender para bater a margem; ele fica vermelho quando passa do maior concorrente, e o preço de venda fica âmbar quando você passa do mercado. "
   + "Frete e taxa fixa acompanham a faixa de preço dentro do intervalo que foi cotado; fora dele valem os da ponta mais próxima — em mudança grande de preço, refaça a cotação na tela.";
@@ -676,6 +676,7 @@ export function addPricingSheet(
   bannerText = BANNER,
   hiddenColumns: string[] = []
 ) {
+  workbook.calcProperties.fullCalcOnLoad = true;
   const sheet = workbook.addWorksheet(name);
   sheet.columns = COLUMNS.map((column) => ({ key: column.key, width: column.width }));
   // Esconde em vez de apagar: as formulas de todas as abas usam as mesmas letras.
@@ -1165,11 +1166,11 @@ const COMO_PREENCHER: (string | [string, string])[] = [
   ["Custo", "Vem do cadastro. Confira se é o custo real de compra do produto."],
   ["Comissão, Taxa fixa, Frete", "Cotados no marketplace e mudam sozinhos com a faixa de preço. Evite digitar por cima: a célula perde a fórmula e deixa de acompanhar o preço."],
   "Passo 3 — Ajustar produto a produto",
-  ["Cenário (ML)", "Lista suspensa: Clássico ou Premium, frete grátis ou pago pelo comprador. Clássico = comissão menor, sem parcelamento sem juros. Premium = comissão maior, com parcelamento sem juros e mais exposição. Trocou, comissão, frete, preço e margem passam a ser os daquele tipo."],
+  ["Cenário (ML)", "Lista suspensa: Clássico ou Premium, frete grátis ou pago pelo comprador. Clássico = comissão menor, sem parcelamento sem juros. Premium = comissão maior, com parcelamento sem juros e mais exposição. Trocou, comissão, frete, taxas e margem passam a ser os daquele tipo; o preço de venda continua com o valor digitado."],
   ["Embalagem (R$)", "Caixa, fita, etiqueta, plástico por unidade. Sai direto do lucro — vale preencher."],
   ["Desconto/cupom %", "Só nos produtos em que você dá cupom ou promoção. É por produto, não tem na linha 2."],
   ["Extras % / Extra fixo (R$)", "Qualquer outro custo que não tem coluna própria: em % do preço (ex.: taxa de antecipação) ou em R$ por venda (ex.: brinde)."],
-  ["Preço de venda", "Já vem no preço que bate a margem desejada. Digitou outro preço? A linha fica com o seu preço e a margem vira o resultado."],
+  ["Preço de venda", "Número editável com o preço salvo no sistema. Altere para simular: taxas, lucro e margem recalculam. Mudar a margem desejada atualiza apenas o preço sugerido na coluna separada."],
   ["Concorrente mín./médio/máx.", "Opcional. Preencha se souber os preços do mercado, para comparar."],
   "Passo 4 — Ler o resultado",
   ["Total de taxas / Recebe / Lucro", "A conta da venda: preço − taxas − frete = recebe; recebe − custo − embalagem = lucro."],
