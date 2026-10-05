@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { manualDescriptionSources, variationPromptIncludesManualDescriptions } from "@/lib/ai-copy";
 import { buildBlingProductPayload, type ExportProduct } from "@/lib/bling-api-export";
 import { getBlingConnectionStatus } from "@/lib/bling-client";
 import { getBlingVariationIndex, normAttr, setBlingStock, upsertBlingProduct } from "@/lib/bling-products";
@@ -17,6 +18,7 @@ const INCLUDE = {
   decisions: { orderBy: { createdAt: "desc" as const }, take: 1 },
   candidates: true,
   images: true,
+  webhookLogs: { where: { type: "curation_resolved" }, orderBy: { createdAt: "desc" as const }, take: 1 },
 };
 
 const EXPORTABLE_WHERE = {
@@ -105,6 +107,24 @@ export async function POST(request: Request) {
         orderBy: { createdAt: "asc" }
       })) as ExportProduct[])
     : [];
+
+  const variationsNeedingCopy = variations.filter((child) => {
+    const manualDescriptions = manualDescriptionSources(child);
+    return manualDescriptions.length > 0 && !variationPromptIncludesManualDescriptions(
+      child.aiGenerations[0]?.promptUsed,
+      parent.originalName,
+      manualDescriptions
+    );
+  });
+  if (variationsNeedingCopy.length) {
+    const labels = variationsNeedingCopy.map((child) => child.sku || child.originalName).join(", ");
+    return NextResponse.json({
+      ok: false,
+      productId,
+      name: parent.originalName,
+      error: `Gere novamente a descrição combinada destas variações antes de exportar: ${labels}.`
+    }, { status: 409 });
+  }
 
   try {
     const payload = buildBlingProductPayload(parent, variations);

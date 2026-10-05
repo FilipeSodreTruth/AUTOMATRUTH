@@ -12,6 +12,43 @@ type ProductWithRelations = ProductReview & {
 // Variacoes (filhas) do produto pai, para a descricao citar as opcoes.
 export type PromptVariation = { sku?: string | null; name: string };
 
+type ManualDescriptionProduct = Pick<ProductReview, "rawSpreadsheetData"> & {
+  webhookLogs?: Array<{ type: string; payload?: string | null }>;
+};
+
+// Descrições manuais da planilha ou enviadas na etapa de fonte manual.
+export function manualDescriptionSources(product: ManualDescriptionProduct): string[] {
+  const sheet = fromJsonString<Record<string, unknown>>(product.rawSpreadsheetData, {});
+  const sheetDescription = [
+    sheet["Principais informações do produto"],
+    sheet["Principais informacoes do produto"],
+    sheet.DescricaoCliente
+  ].map((value) => String(value ?? "").trim()).find(Boolean) ?? "";
+
+  const resolved = product.webhookLogs?.find((log) => log.type === "curation_resolved");
+  const payload = fromJsonString<Record<string, unknown>>(resolved?.payload, {});
+  const manualSourceDescription = payload.descricao_do_link_origem === "manual"
+    ? String(payload.descricao_do_link ?? "").trim()
+    : "";
+
+  return [...new Set([sheetDescription, manualSourceDescription].filter(Boolean))];
+}
+
+export function variationPromptIncludesManualDescriptions(
+  promptUsed: string | null | undefined,
+  parentName: string,
+  manualDescriptions: string[]
+): boolean {
+  const prompt = String(promptUsed ?? "");
+  return Boolean(
+    prompt.includes(`ESTE PRODUTO E UMA VARIACAO de "${parentName}"`) &&
+    (!manualDescriptions.length || (
+      prompt.includes("Descricao manual enviada especificamente para esta variacao") &&
+      manualDescriptions.every((description) => prompt.includes(description))
+    ))
+  );
+}
+
 // Chaves que NUNCA vao para a IA no dump da planilha (o valor pode vazar pro
 // titulo/descricao). Codigo/SKU/RowId/CodigoPai/ParentSku sao codigos internos.
 const LINK_KEYS = new Set(["LinkAnuncio", "product_link", "Link", "Link do Anuncio", "srsltid"]);
@@ -113,6 +150,10 @@ export function buildProductCopyPrompt(
   const resolvedPayload = latestResolvedPayload(sourceProduct);
   const sourceDescription = String(resolvedPayload?.descricao_do_link ?? "").trim();
   const sourceOrigin = String(resolvedPayload?.descricao_do_link_origem ?? "").trim();
+  const parentManualDescriptions = inheritFrom
+    ? manualDescriptionSources(inheritFrom).filter((description) => description !== sourceDescription)
+    : [];
+  const variationManualDescriptions = inheritFrom ? manualDescriptionSources(product) : [];
 
   // Opcoes (variacoes) deste produto pai, para a descricao cita-las.
   const variationLabels = variations
@@ -137,7 +178,7 @@ Objetivo:
 Gerar titulo SEO e descricao HTML que VENDEM o produto, para qualquer nicho/categoria, com seguranca operacional.
 A descricao deve apresentar bem o produto, explicar como ele funciona e para que serve, destacar beneficios e diferenciais, antecipar e remover duvidas e objecoes comuns do comprador, e convencer a comprar - sempre baseada apenas nas informacoes disponiveis (sem inventar).${
     inheritedFromName
-      ? `\n\nESTE PRODUTO E UMA VARIACAO de "${inheritedFromName}". Use o anuncio/fonte do PAI (abaixo) como base do conteudo e gere a descricao ESPECIFICA desta variacao, destacando o diferencial que aparece no nome dela (ex.: cor, tamanho, voltagem). NAO liste as outras variacoes; descreva apenas esta.`
+      ? `\n\nESTE PRODUTO E UMA VARIACAO de "${inheritedFromName}". Use a fonte do PAI como base para as caracteristicas comuns e, quando houver, combine-a com o texto manual enviado especificamente para esta variacao. Aproveite os fatos proprios da variacao, sem simplesmente repetir a descricao do pai; em caso de conflito, nao misture informacoes incompatíveis e omita o ponto conflitante. Gere uma descricao ESPECIFICA desta variacao, destacando o diferencial confirmado no nome ou na fonte manual (ex.: cor, tamanho, voltagem). NAO liste as outras variacoes; descreva apenas esta.`
       : ""
   }${
     opts.visualObservation
@@ -239,6 +280,16 @@ observacao_operador=${decision?.operatorNote ?? ""}
 
 Dados da planilha:
 ${JSON.stringify(sheetForPrompt, null, 2)}
+${
+  parentManualDescriptions.length
+    ? `\nDescricao manual enviada para o produto pai (fonte complementar; use os fatos comuns que nao conflitem com a variacao):\n${parentManualDescriptions.join("\n\n")}`
+    : ""
+}
+${
+  variationManualDescriptions.length
+    ? `\nDescricao manual enviada especificamente para esta variacao (use-a junto com a fonte do pai e preserve seus detalhes proprios quando forem compativeis):\n${variationManualDescriptions.join("\n\n")}`
+    : ""
+}
 ${
   opts.visualObservation
     ? `\nObservacao visual confirmada da foto (o que o produto E fisicamente; nao indica finalidade):\n${opts.visualObservation}\n`

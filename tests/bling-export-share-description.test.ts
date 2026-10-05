@@ -59,4 +59,25 @@ describe("buildBlingCsv — herdar descricao do pai nas variacoes", () => {
     const cell = descricaoComplementarDaVariacao(csv);
     expect(cell).toBe("");
   });
+
+  it("texto manual da variação usa a copy combinada mesmo quando o pai compartilha sua descrição", () => {
+    const [parent, variation] = parImpl({ shareParentDescription: true });
+    variation.rawSpreadsheetData = JSON.stringify({ DescricaoCliente: "Modelagem feminina com gola redonda." });
+    variation.aiGenerations[0].promptUsed =
+      'ESTE PRODUTO E UMA VARIACAO de "Faca Chef 8pol". Descricao manual enviada especificamente para esta variacao: Modelagem feminina com gola redonda.';
+
+    const cell = descricaoComplementarDaVariacao(buildBlingCsv([parent, variation]));
+
+    expect(cell).toContain("DESCRICAO_DA_VARIACAO");
+    expect(cell).not.toContain("DESCRICAO_DO_PAI");
+  });
+
+  it("nao exporta copy de variação com texto manual sem contexto do pai", () => {
+    const [parent, variation] = parImpl({ shareParentDescription: true });
+    variation.rawSpreadsheetData = JSON.stringify({ DescricaoCliente: "Modelagem feminina com gola redonda." });
+
+    const cell = descricaoComplementarDaVariacao(buildBlingCsv([parent, variation]));
+
+    expect(cell).toBe("");
+  });
 });

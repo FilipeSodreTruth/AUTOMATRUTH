@@ -1,5 +1,6 @@
 import { mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
+import { manualDescriptionSources, variationPromptIncludesManualDescriptions } from "@/lib/ai-copy";
 import { buildBlingCsv } from "@/lib/bling-export";
 import { getCurrentProject } from "@/lib/project-context";
 import { prisma } from "@/lib/prisma";
@@ -22,7 +23,8 @@ const INCLUDE = {
   aiGenerations: { orderBy: { createdAt: "desc" as const }, take: 1 },
   decisions: { orderBy: { createdAt: "desc" as const }, take: 1 },
   candidates: true,
-  images: true
+  images: true,
+  webhookLogs: { where: { type: "curation_resolved" }, orderBy: { createdAt: "desc" as const }, take: 1 }
 };
 
 async function buildCsvResponse(user: SessionUser | null, project: Project, ids?: string[]) {
@@ -51,6 +53,22 @@ async function buildCsvResponse(user: SessionUser | null, project: Project, ids?
         orderBy: { createdAt: "asc" }
       })
     : [];
+  const parentNameBySku = new Map(exportableProducts.filter((p) => p.sku).map((p) => [p.sku!, p.originalName]));
+  const variationsNeedingCopy = variations.filter((child) => {
+    const manualDescriptions = manualDescriptionSources(child);
+    const parentName = child.parentSku ? parentNameBySku.get(child.parentSku) : undefined;
+    return manualDescriptions.length > 0 && (
+      !parentName || !variationPromptIncludesManualDescriptions(
+        child.aiGenerations[0]?.promptUsed,
+        parentName,
+        manualDescriptions
+      )
+    );
+  });
+  if (variationsNeedingCopy.length) {
+    const labels = variationsNeedingCopy.map((child) => child.sku || child.originalName).join(", ");
+    return new Response(`Gere novamente a descrição combinada destas variações antes de exportar: ${labels}.`, { status: 409 });
+  }
   const variationsByParent = new Map<string, typeof variations>();
   for (const variation of variations) {
     if (!variation.parentSku) continue;
