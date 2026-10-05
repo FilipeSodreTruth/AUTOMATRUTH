@@ -527,22 +527,19 @@ describe("addPricingSheet", () => {
     expect(line.getCell(COL.recebe).value).toEqual({ formula: "$O4-$P4-$I4", result: 80 });
     expect(line.getCell(COL.lucro).value).toEqual({ formula: "$Q4-$E4-$F4", result: 30 });
     expect(line.getCell(COL.margem).value).toEqual({ formula: 'IF($O4>0,$R4/$O4,"")', result: 0.3 });
-    // O preco segue o alvo, mas no preco cotado (alvo = 100) fica o da tela.
-    expect(line.getCell(COL.preco).value).toEqual({
-      formula: 'IF($V4="",100,IF(ABS($V4-100)<0.02,100,ROUNDUP(ROUND($V4*100,4),0)/100))',
-      result: 100
-    });
+    expect(line.getCell(COL.preco).value).toBe(100);
   });
 
-  it("TACOS entra no preco e o ROAS objetivo = % via anuncio / TACOS; sem os dois pede para preencher", () => {
+  it("TACOS entra no preco sugerido e o ROAS objetivo = % via anuncio / TACOS; sem os dois pede para preencher", () => {
     const valor = (linha: ExcelJS.Row, col: number) => (linha.getCell(col).value as { result: number | string }).result;
     const comTacos = addPricingSheet(new ExcelJS.Workbook(), "Shopee", [{ ...buildMlSheetRow(ML), adsRate: 0.1, adsShare: 0.4 }]).getRow(4);
     // (custo 50 + taxa fixa 2 + frete 8) / (1 - 10% comissao - 10% TACOS - 30% margem) = 120
-    expect(valor(comTacos, COL.preco)).toBe(120);
+    expect(comTacos.getCell(COL.preco).value).toBe(100);
+    expect(valor(comTacos, COL.alvo)).toBe(120);
     // 40% do faturamento via anuncio com TACOS 10%: 4x (a coluna antiga pedia 1/TACOS = 10x).
     expect(valor(comTacos, COL.roasObjetivo)).toBeCloseTo(4, 6);
-    // Lucro antes do anuncio: 36 + 12 = 48 - abaixo de 120/48 = 2,5x a campanha da prejuizo.
-    expect(valor(comTacos, COL.roasMin)).toBeCloseTo(2.5, 6);
+    // No preco manual de 100: lucro 20 + reserva 10 = 30 antes dos anuncios.
+    expect(valor(comTacos, COL.roasMin)).toBeCloseTo(100 / 30, 6);
     // Preco minimo: 60 / (1 - 10% - 10%) = 75
     expect(valor(comTacos, COL.precoMinimo)).toBe(75);
 
@@ -589,23 +586,26 @@ describe("addPricingSheet", () => {
     expect(sheet.getRow(4).getCell(COL.desconto).protection?.locked).toBe(false);
   });
 
-  it("preco de venda acompanha a margem desejada: com 20% o preco refaz para o alvo", () => {
-    const sheet = addPricingSheet(new ExcelJS.Workbook(), "Mercado Livre", [buildMlSheetRow({ ...ML, desiredMarginPercent: 20 })]);
-    // (custo 50 + taxa fixa 2 + extra fixo 0 + frete 8) / (1 - 10% - 0% - 0% - 20%)
-    const alvo = sheet.getRow(4).getCell(COL.alvo).value as { formula: string; result: number };
-    expect(alvo.result).toBe(85.71);
-    // Longe do preco cotado (100), o preco vira o alvo arredondado pra cima.
-    expect(sheet.getRow(4).getCell(COL.preco).value).toEqual({
-      formula: 'IF($V4="",100,IF(ABS($V4-100)<0.02,100,ROUNDUP(ROUND($V4*100,4),0)/100))',
-      result: 85.72
-    });
-    expect((sheet.getRow(4).getCell(COL.margem).value as { result: number }).result).toBeGreaterThanOrEqual(0.2);
+  it("preco de venda permanece editavel e a margem desejada calcula uma sugestao separada", async () => {
+    const workbook = new ExcelJS.Workbook();
+    const sheet = addPricingSheet(workbook, "Mercado Livre", [buildMlSheetRow({ ...ML, desiredMarginPercent: 20 })]);
+    const linha = sheet.getRow(4);
+    expect(linha.getCell(COL.preco).value).toBe(100);
+    expect((linha.getCell(COL.alvo).value as { result: number }).result).toBe(85.71);
+    expect((linha.getCell(COL.margem).value as { result: number }).result).toBe(0.3);
+    expect((linha.getCell(COL.lucro).value as { result: number }).result).toBe(30);
+    expect(sheet.getRow(1).getCell(1).value).toContain("PREÇO DE VENDA é um número editável");
 
-    // ...e no preco-alvo a margem sai nos 20% pedidos: taxas 8.57 + 2, frete 8,
-    // sobra 67.14, menos custo 50 = 17.14 de lucro sobre 85.71.
-    const taxas = round2(85.71 * 0.1) + 2;
-    const lucro = round2(85.71 - taxas - 8 - 50);
-    expect(lucro / 85.71).toBeCloseTo(0.2, 3);
+    // Confere o arquivo baixado: preco numerico destravado e formulas preservadas.
+    const downloaded = new ExcelJS.Workbook();
+    await downloaded.xlsx.load(await workbook.xlsx.writeBuffer());
+    const exported = downloaded.getWorksheet("Mercado Livre")!.getRow(4);
+    expect(exported.getCell(COL.preco).value).toBe(100);
+    expect(exported.getCell(COL.preco).protection.locked).toBe(false);
+    exported.getCell(COL.preco).value = 90;
+    expect(exported.getCell(COL.preco).value).toBe(90);
+    expect((exported.getCell(COL.margem).value as { formula: string }).formula).toBe('IF($O4>0,$R4/$O4,"")');
+    expect((exported.getCell(COL.taxas).value as { formula: string }).formula).toContain("$O4*$G4");
   });
 
   it("concorrencia vai pra planilha como premissa de mercado", () => {
