@@ -21,7 +21,7 @@ async function main() {
   for (const sheet of workbook.worksheets) {
     if (!String(sheet.getCell("O3").value).includes("Preço de venda")) continue;
     sheet.getCell("A1").value = sheet.name === "Shopee" ? SHOPEE_BANNER : banner;
-    sheet.getCell("O3").value = "🔒 Preço de venda";
+    sheet.getCell("O3").value = "✏ Preço de venda";
     sheet.getCell("AP3").value = "✏ Preço manual (opcional)";
     sheet.getColumn("AP").width = 22;
     sheet.getCell("AP3").fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFFFC000" } };
@@ -29,7 +29,7 @@ async function main() {
       const price = sheet.getRow(line).getCell("O");
       const saved = price.type === ExcelJS.ValueType.Formula ? price.result : price.value;
       assert.equal(typeof saved, "number");
-      price.protection = { locked: true };
+      price.protection = { locked: false };
       price.value = { formula: salePriceFormula(line, saved as number), result: saved as number };
       sheet.getCell(`AP${line}`).value = null;
       sheet.getCell(`AP${line}`).fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFFFF2CC" } };
@@ -60,13 +60,15 @@ async function main() {
   await workbook.xlsx.writeFile(join(input, "restaurado.xlsx"));
   for (const s of dataSheets) s.getCell("T4").value = 0.25;
   await workbook.xlsx.writeFile(join(input, "individual.xlsx"));
+  for (const s of dataSheets) for (let r = 4; r <= s.rowCount; r++) s.getRow(r).getCell("O").value = 90;
+  await workbook.xlsx.writeFile(join(input, "direto.xlsx"));
   const profile = join(directory, "lo-profile");
   mkdirSync(join(profile, "user"), { recursive: true });
   writeFileSync(join(profile, "user", "registrymodifications.xcu"), '<oor:items xmlns:oor="http://openoffice.org/2001/registry"><item oor:path="/org.openoffice.Office.Calc/Formula/Load"><prop oor:name="OOXMLRecalcMode" oor:op="fuse"><value>0</value></prop></item></oor:items>');
-  for (const file of ["corrigida", "baseline", "imposto", "margem", "preco", "restaurado", "individual"]) {
+  for (const file of ["corrigida", "baseline", "imposto", "margem", "preco", "restaurado", "individual", "direto"]) {
     execFileSync(process.env.LIBREOFFICE_BIN || "soffice", [`-env:UserInstallation=file://${profile}`, "--headless", "--convert-to", "xlsx", "--outdir", output, join(input, `${file}.xlsx`)], { timeout: 60000 });
   }
-  const books = await Promise.all(["baseline", "imposto", "margem", "preco", "restaurado", "individual"].map(async file => {
+  const books = await Promise.all(["baseline", "imposto", "margem", "preco", "restaurado", "individual", "direto"].map(async file => {
     const book = new ExcelJS.Workbook(); await book.xlsx.readFile(join(output, `${file}.xlsx`)); return book;
   }));
   let checked = 0;
@@ -76,7 +78,7 @@ async function main() {
     return value as number;
   };
   for (const sheet of dataSheets) {
-    const [b, tax, margin, price, restored, individual] = books.map(book => book.getWorksheet(sheet.name)!);
+    const [b, tax, margin, price, restored, individual, direct] = books.map(book => book.getWorksheet(sheet.name)!);
     for (let r = 4; r <= sheet.rowCount; r++) {
       const cell = (col: string) => `${col}${r}`;
       assert.equal(number(tax, cell("AJ")), 0.10);
@@ -88,6 +90,12 @@ async function main() {
       assert.equal(number(restored, cell("O")), number(margin, cell("O")));
       assert.equal(number(individual, cell("AM")), r === 4 ? 0.25 : 0.20);
       if (r === 4) assert(number(individual, cell("S")) >= 0.25);
+      // LibreOffice may remove sheet protection when converting; either way the price must be editable.
+      const protectedSheet = (direct as unknown as { sheetProtection?: { sheet?: boolean } }).sheetProtection?.sheet;
+      assert(!protectedSheet || direct.getCell(cell("O")).protection?.locked === false);
+      assert.equal(number(direct, cell("O")), 90);
+      assert.equal(number(direct, cell("P")), number(price, cell("P")));
+      assert.equal(number(direct, cell("R")), number(price, cell("R")));
       checked++;
     }
   }

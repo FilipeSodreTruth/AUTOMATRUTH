@@ -500,7 +500,7 @@ describe("addPricingSheet", () => {
   it("marketplace sem PricingRun gera aba vazia, so com aviso + cabecalho", () => {
     const sheet = addPricingSheet(new ExcelJS.Workbook(), "TikTok Shop", []);
     expect(sheet.rowCount).toBe(3);
-    expect(sheet.getRow(3).getCell(COL.preco).value).toBe("🔒 Preço de venda");
+    expect(sheet.getRow(3).getCell(COL.preco).value).toBe("✏ Preço de venda");
   });
 
   it("colunas de formula ficam travadas de verdade, as editaveis nao", () => {
@@ -508,7 +508,7 @@ describe("addPricingSheet", () => {
     // sheetProtection existe no exceljs mas nao nos types dele.
     expect((sheet as unknown as { sheetProtection?: { sheet?: boolean } }).sheetProtection?.sheet).toBe(true);
     const linha = sheet.getRow(4);
-    expect(linha.getCell(COL.preco).protection).toEqual({ locked: true });
+    expect(linha.getCell(COL.preco).protection).toEqual({ locked: false });
     expect(linha.getCell(COL.custo).protection).toEqual({ locked: false });
     expect(linha.getCell(COL.imposto).protection).toEqual({ locked: false });
     expect(linha.getCell(COL.margemDesejada).protection).toEqual({ locked: false });

@@ -468,7 +468,7 @@ const COLUMNS: { header: string; key: string; width: number; numFmt?: string; ro
   { header: "Extra fixo", key: "extraFixedFee", width: 11, numFmt: MONEY, role: "premissa" },
   { header: "Desconto/cupom %", key: "discountRate", width: 13, numFmt: PERCENT, role: "premissa" },
   { header: "Anúncio (% do preço)", key: "adsRate", width: 13, numFmt: PERCENT, role: "premissa" },
-  { header: "Preço de venda", key: "price", width: 16, numFmt: MONEY, role: "calc" },
+  { header: "Preço de venda", key: "price", width: 16, numFmt: MONEY, role: "edit" },
   { header: "Total de taxas", key: "fees", width: 14, numFmt: MONEY, role: "calc" },
   { header: "Recebe", key: "receives", width: 13, numFmt: MONEY, role: "calc" },
   { header: "Lucro", key: "profit", width: 13, numFmt: MONEY, role: "calc" },
@@ -577,7 +577,7 @@ const avisoParametros = (itens: string) =>
 const avisoTacos = (painel: string) =>
   "ANÚNCIO (% DO PREÇO) é quanto do preço de venda de cada produto você separa para gastar com anúncio (10% num produto de R$ 80 = R$ 8 por venda; somando as vendas, é 10% do faturamento do mês, o teto de gasto com anúncio): sai do lucro e o preço sugerido sobe para cobrir. Loja sem vendas ainda? É uma decisão sua. Já vende? Use o gasto com anúncios ÷ faturamento total da loja de um mês fechado. "
   + `ROAS MÍNIMO = preço ÷ lucro antes do anúncio: use como ${painel}. Abaixo dele, a venda que veio do anúncio dá prejuízo. `;
-const AVISO_PRECO = "PREÇO DE VENDA acompanha a margem desejada automaticamente. Para fixar um preço, preencha a coluna amarela \"Preço manual (opcional)\" no final da aba. Apague esse valor para voltar ao cálculo pela margem. ";
+const AVISO_PRECO = "PREÇO DE VENDA acompanha a margem desejada e permite digitar um valor diretamente: isso substitui a fórmula daquele produto. Para fixar um preço sem perder a fórmula, preencha a coluna amarela \"Preço manual (opcional)\" no final da aba. Apague esse valor para voltar ao cálculo pela margem. ";
 
 const BANNER = AVISO_EDITAR
   + AVISO_PRECO
@@ -1183,7 +1183,7 @@ const COMO_PREENCHER: (string | [string, string])[] = [
   ["Embalagem (R$)", "Caixa, fita, etiqueta, plástico por unidade. Sai direto do lucro — vale preencher."],
   ["Desconto/cupom %", "Só nos produtos em que você dá cupom ou promoção. É por produto, não tem na linha 2."],
   ["Extras % / Extra fixo (R$)", "Qualquer outro custo que não tem coluna própria: em % do preço (ex.: taxa de antecipação) ou em R$ por venda (ex.: brinde)."],
-  ["Preço de venda", "Calculado pela margem desejada. Para testar um preço fixo, preencha Preço manual (opcional), no final da aba. Apague o preço manual para voltar ao cálculo automático."],
+  ["Preço de venda", "Calculado pela margem desejada, mas editável: digitar aqui substitui a fórmula só desta linha. Para testar um preço fixo preservando o automático, preencha Preço manual (opcional), no final da aba. Apague o preço manual para voltar ao cálculo automático."],
   ["Concorrente mín./médio/máx.", "Opcional. Preencha se souber os preços do mercado, para comparar."],
   "Passo 4 — Ler o resultado",
   ["Total de taxas / Recebe / Lucro", "A conta da venda: preço − taxas − frete = recebe; recebe − custo − embalagem = lucro."],
