@@ -468,7 +468,7 @@ const COLUMNS: { header: string; key: string; width: number; numFmt?: string; ro
   { header: "Extra fixo", key: "extraFixedFee", width: 11, numFmt: MONEY, role: "premissa" },
   { header: "Desconto/cupom %", key: "discountRate", width: 13, numFmt: PERCENT, role: "premissa" },
   { header: "Anúncio (% do preço)", key: "adsRate", width: 13, numFmt: PERCENT, role: "premissa" },
-  { header: "Preço de venda", key: "price", width: 16, numFmt: MONEY, role: "edit" },
+  { header: "Preço de venda", key: "price", width: 16, numFmt: MONEY, role: "calc" },
   { header: "Total de taxas", key: "fees", width: 14, numFmt: MONEY, role: "calc" },
   { header: "Recebe", key: "receives", width: 13, numFmt: MONEY, role: "calc" },
   { header: "Lucro", key: "profit", width: 13, numFmt: MONEY, role: "calc" },
@@ -498,7 +498,8 @@ const COLUMNS: { header: string; key: string; width: number; numFmt?: string; ro
   { header: "aux: % via anúncio", key: "efAdsShare", width: 12, numFmt: PERCENT, role: "calc" },
   { header: "aux: margem desejada", key: "efDesiredMarginRate", width: 12, numFmt: PERCENT, role: "calc" },
   { header: "aux: comissão afiliado", key: "efAffiliateRate", width: 12, numFmt: PERCENT, role: "calc" },
-  { header: "aux: % via afiliado", key: "efAffiliateShare", width: 12, numFmt: PERCENT, role: "calc" }
+  { header: "aux: % via afiliado", key: "efAffiliateShare", width: 12, numFmt: PERCENT, role: "calc" },
+  { header: "Preço manual (opcional)", key: "manualPrice", width: 22, numFmt: MONEY, role: "edit" }
 ];
 
 const COLUNAS_AUXILIARES = ["targetRaw", "minimumRaw", "rateSum", "fixedSum", "efTaxRate", "efAdsRate", "efAdsShare", "efDesiredMarginRate", "efAffiliateRate", "efAffiliateShare"];
@@ -565,7 +566,7 @@ const GRID_BORDER = {
 
 // Trechos comuns aos avisos: entre ML e Shopee muda o painel onde vai o ROAS, a
 // lista de parametros e o bloco de afiliado.
-const AVISO_EDITAR = "✏ AMARELO e AZUL você edita — o amarelo (Preço de venda) é o principal, e os azuis são as premissas. Mudou qualquer uma, a conta refaz sozinha. ";
+const AVISO_EDITAR = "✏ AMARELO e AZUL você edita — o amarelo (Preço manual) permite fixar o valor, e os azuis são as premissas. Mudou qualquer uma, a conta refaz sozinha. ";
 const AVISO_CUSTOS = "EMBALAGEM sai do lucro junto com o custo. DESCONTO/CUPOM é o % do preço que você banca em cupom ou promoção naquele produto — preencha produto a produto, não segue a linha de parâmetros. PREÇO MÍNIMO é o preço de lucro zero: abaixo dele, prejuízo. ";
 const AVISO_TRAVADO = "🔒 CINZA é fórmula e está TRAVADO: o Excel não deixa digitar por cima, para ninguém apagar o cálculo sem querer. Precisa mesmo? Revisão → Desproteger Planilha, sem senha. ";
 const avisoParametros = (itens: string) =>
@@ -576,7 +577,7 @@ const avisoParametros = (itens: string) =>
 const avisoTacos = (painel: string) =>
   "ANÚNCIO (% DO PREÇO) é quanto do preço de venda de cada produto você separa para gastar com anúncio (10% num produto de R$ 80 = R$ 8 por venda; somando as vendas, é 10% do faturamento do mês, o teto de gasto com anúncio): sai do lucro e o preço sugerido sobe para cobrir. Loja sem vendas ainda? É uma decisão sua. Já vende? Use o gasto com anúncios ÷ faturamento total da loja de um mês fechado. "
   + `ROAS MÍNIMO = preço ÷ lucro antes do anúncio: use como ${painel}. Abaixo dele, a venda que veio do anúncio dá prejuízo. `;
-const AVISO_PRECO = "PREÇO DE VENDA é um número editável: digite o preço para simular taxas, lucro e margem automaticamente. A margem desejada calcula apenas o preço sugerido na coluna \"Preço p/ margem desejada\"; para usar a sugestão, digite esse valor no preço de venda. ";
+const AVISO_PRECO = "PREÇO DE VENDA acompanha a margem desejada automaticamente. Para fixar um preço, preencha a coluna amarela \"Preço manual (opcional)\" no final da aba. Apague esse valor para voltar ao cálculo pela margem. ";
 
 const BANNER = AVISO_EDITAR
   + AVISO_PRECO
@@ -723,13 +724,18 @@ export function addPricingSheet(
 
   for (const row of rows) {
     const line = FIRST_DATA_ROW + sheet.rowCount - HEADER_ROW;
-    // O preco cotado sai como numero editavel; os calculos usam esse mesmo valor.
+    // Todas as linhas seguem a margem; o preco manual fica em uma entrada separada.
     // Produto sem margem numa aba que tem margem segue a da aba (celula vazia).
     const comParametros = { ...row, desiredMarginRate: row.desiredMarginRate ?? params.desiredMarginRate };
-    const linha = comParametros;
+    const automatic = comParametros.desiredMarginRate != null ? targetPrice(comParametros, comParametros.desiredMarginRate) : null;
+    const price = automatic == null || comParametros.price == null
+      ? comParametros.price : (Math.ceil(Number((automatic * 100).toFixed(4))) + 2) / 100;
+    const segment = price == null ? null : segmentAt(comParametros.segments, price, comParametros);
+    const linha = segment ? { ...comParametros, price, commissionRate: segment.commissionRate, fixedFee: segment.fixedFee, shipping: segment.shipping } : comParametros;
     const added = sheet.addRow({
       ...linha, ...paramRefs(comParametros, params), ...efetivos(comParametros, line), ...stepColumns(linha, line),
-      ...formulas(linha, line)
+      ...formulas(linha, line),
+      ...(price != null ? { price: { formula: salePriceFormula(line, comParametros.price ?? price), result: price } } : {})
     });
     COLUMNS.forEach((column, index) => {
       const cell = added.getCell(index + 1);
@@ -864,6 +870,13 @@ function segmentAt(segments: PriceSegment[], price: number, row: PricingSheetRow
 // Mesma conta da tela, so que em formula: taxas sobre o preco + fixas, frete por
 // fora, lucro contra custo + embalagem. Custo vazio? A formula continua valendo -
 // o cliente digita o custo e a margem aparece.
+// Entrada manual separada: apagar restaura o automatico. Dois centavos de folga
+// evitam ficar abaixo da margem por arredondamento das taxas individuais.
+export function salePriceFormula(line: number, savedPrice: number) {
+  const raw = `$${COL.targetRaw}${line}`;
+  return `IF(ISNUMBER($${COL.manualPrice}${line}),$${COL.manualPrice}${line},IF(AND(ISNUMBER($${COL.efDesiredMarginRate}${line}),${raw}<${NO_SOLUTION}),(ROUNDUP(ROUND(${raw}*100,4),0)+2)/100,${savedPrice}))`;
+}
+
 function formulas(row: PricingSheetRow, line: number) {
   if (row.price == null || row.commissionRate == null) return {};
   const c = (key: string) => `$${COL[key]}${line}`;
@@ -1149,7 +1162,7 @@ const COMO_PREENCHER: (string | [string, string])[] = [
   "Como preencher a planilha de precificação",
   ["", "Cada aba (Mercado Livre, Shopee, TikTok Shop) funciona do mesmo jeito: mudou uma célula, a conta refaz sozinha."],
   "Cores",
-  ["✏ Amarelo", "Preço de venda e Cenário — as decisões principais."],
+  ["✏ Amarelo", "Preço manual (opcional) e Cenário — as decisões principais."],
   ["✏ Azul", "Premissas: custos e percentuais que entram na conta. Pode editar."],
   ["🔒 Cinza", "Resultado calculado. Fica travado para ninguém apagar a fórmula sem querer (Revisão → Desproteger Planilha, sem senha, se precisar mesmo)."],
   ["Roxo", "Preço dos concorrentes, só para comparar."],
@@ -1166,11 +1179,11 @@ const COMO_PREENCHER: (string | [string, string])[] = [
   ["Custo", "Vem do cadastro. Confira se é o custo real de compra do produto."],
   ["Comissão, Taxa fixa, Frete", "Cotados no marketplace e mudam sozinhos com a faixa de preço. Evite digitar por cima: a célula perde a fórmula e deixa de acompanhar o preço."],
   "Passo 3 — Ajustar produto a produto",
-  ["Cenário (ML)", "Lista suspensa: Clássico ou Premium, frete grátis ou pago pelo comprador. Clássico = comissão menor, sem parcelamento sem juros. Premium = comissão maior, com parcelamento sem juros e mais exposição. Trocou, comissão, frete, taxas e margem passam a ser os daquele tipo; o preço de venda continua com o valor digitado."],
+  ["Cenário (ML)", "Lista suspensa: Clássico ou Premium, frete grátis ou pago pelo comprador. Clássico = comissão menor, sem parcelamento sem juros. Premium = comissão maior, com parcelamento sem juros e mais exposição. Trocou, comissão, frete, taxas e margem passam a ser os daquele tipo; o preço automático acompanha a margem, exceto quando há preço manual."],
   ["Embalagem (R$)", "Caixa, fita, etiqueta, plástico por unidade. Sai direto do lucro — vale preencher."],
   ["Desconto/cupom %", "Só nos produtos em que você dá cupom ou promoção. É por produto, não tem na linha 2."],
   ["Extras % / Extra fixo (R$)", "Qualquer outro custo que não tem coluna própria: em % do preço (ex.: taxa de antecipação) ou em R$ por venda (ex.: brinde)."],
-  ["Preço de venda", "Número editável com o preço salvo no sistema. Altere para simular: taxas, lucro e margem recalculam. Mudar a margem desejada atualiza apenas o preço sugerido na coluna separada."],
+  ["Preço de venda", "Calculado pela margem desejada. Para testar um preço fixo, preencha Preço manual (opcional), no final da aba. Apague o preço manual para voltar ao cálculo automático."],
   ["Concorrente mín./médio/máx.", "Opcional. Preencha se souber os preços do mercado, para comparar."],
   "Passo 4 — Ler o resultado",
   ["Total de taxas / Recebe / Lucro", "A conta da venda: preço − taxas − frete = recebe; recebe − custo − embalagem = lucro."],

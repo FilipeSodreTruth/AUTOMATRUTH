@@ -35,13 +35,13 @@ describe("GET /api/projects/[id]/pricing-sheet", () => {
     expect(Object.keys(pricingSheetRoute).sort()).toEqual(["GET", "dynamic"]);
   });
 
-  it("gera as tres abas aprovadas + instrucoes e 21 colunas no Mercado Livre", async () => {
+  it("gera as tres abas aprovadas + instrucoes e coluna de preco manual no Mercado Livre", async () => {
     const response = await GET(new Request("http://localhost"), { params: Promise.resolve({ id: "p1" }) });
     const workbook = new ExcelJS.Workbook();
     await workbook.xlsx.load(await response.arrayBuffer());
 
     expect(workbook.worksheets.map((sheet) => sheet.name)).toEqual(["Mercado Livre", "Shopee", "TikTok Shop", "Como preencher"]);
-    expect(workbook.getWorksheet("Mercado Livre")?.columnCount).toBe(41);
+    expect(workbook.getWorksheet("Mercado Livre")?.columnCount).toBe(42);
   });
 
   it("pagina o historico leve antes de carregar os cenarios dos escolhidos", async () => {
