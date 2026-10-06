@@ -727,7 +727,7 @@ export function addPricingSheet(
     // Todas as linhas seguem a margem; o preco manual fica em uma entrada separada.
     // Produto sem margem numa aba que tem margem segue a da aba (celula vazia).
     const comParametros = { ...row, desiredMarginRate: row.desiredMarginRate ?? params.desiredMarginRate };
-    const automatic = comParametros.desiredMarginRate != null ? targetPrice(comParametros, comParametros.desiredMarginRate) : null;
+    const automatic = comParametros.desiredMarginRate != null && comParametros.commissionRate != null ? targetPrice(comParametros, comParametros.desiredMarginRate) : null;
     const price = automatic == null || comParametros.price == null
       ? comParametros.price : (Math.ceil(Number((automatic * 100).toFixed(4))) + 2) / 100;
     const segment = price == null ? null : segmentAt(comParametros.segments, price, comParametros);
@@ -874,7 +874,7 @@ function segmentAt(segments: PriceSegment[], price: number, row: PricingSheetRow
 // evitam ficar abaixo da margem por arredondamento das taxas individuais.
 export function salePriceFormula(line: number, savedPrice: number) {
   const raw = `$${COL.targetRaw}${line}`;
-  return `IF(ISNUMBER($${COL.manualPrice}${line}),$${COL.manualPrice}${line},IF(AND(ISNUMBER($${COL.efDesiredMarginRate}${line}),${raw}<${NO_SOLUTION}),(ROUNDUP(ROUND(${raw}*100,4),0)+2)/100,${savedPrice}))`;
+  return `IF(ISNUMBER($${COL.manualPrice}${line}),$${COL.manualPrice}${line},IF(AND(ISNUMBER($${COL.efDesiredMarginRate}${line}),ISNUMBER(${raw}),${raw}<${NO_SOLUTION}),(ROUNDUP(ROUND(${raw}*100,4),0)+2)/100,${savedPrice}))`;
 }
 
 function formulas(row: PricingSheetRow, line: number) {
