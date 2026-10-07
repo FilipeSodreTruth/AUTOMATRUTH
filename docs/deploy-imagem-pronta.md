@@ -28,7 +28,7 @@ Depois de validar a primeira imagem:
 3. Guardar a URL em um GitHub Actions secret chamado `EASYPANEL_DEPLOY_URL`.
 4. Definir a GitHub Actions variable `EASYPANEL_IMAGE_DEPLOY_ENABLED` como `true`.
 
-O último passo da CI aciona o painel somente depois de publicar a imagem aprovada. A integração fica desativada enquanto a variável não for `true`, para não disparar a antiga fonte GitHub. A URL contém um token e não deve aparecer em logs. Reexecução manual usa **Actions → CI → Run workflow**, selecionando main. A concorrência serializa o job de imagem por ref para evitar publicações simultâneas da tag main.
+O último passo da CI aciona o painel somente depois de publicar a imagem aprovada. A integração fica desativada enquanto a variável não for `true`, para não disparar a antiga fonte GitHub. A URL contém um token e não deve aparecer em logs. Reexecução manual usa **Actions → CI → Run workflow**, selecionando main. A concorrência serializa o job de imagem por ref, com `queue: max`, para evitar publicações simultâneas da tag main e preservar jobs pendentes que terminem a validação fora de ordem. Antes de publicar, o job confirma que seu SHA ainda é o atual de main.
 
 ## Rollback
 

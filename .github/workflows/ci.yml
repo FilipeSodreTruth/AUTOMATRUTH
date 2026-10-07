@@ -38,6 +38,7 @@ jobs:
     concurrency:
       group: imagem-web-${{ github.ref }}
       cancel-in-progress: false
+      queue: max
     permissions:
       contents: read
       packages: write
