@@ -1,5 +1,21 @@
 # Handoff - Central de Curadoria e Precificacao Mercado Livre (AutomaTruth)
 
+## Sessao 2026-09-24 (robo de fotos: modelo do Codex passa pra Luna)
+
+Pedido: economizar cota do Codex. `scripts/codex-image-lib.mjs` passa o default de
+`gpt-5.6-terra` pra `gpt-6-luna` (o mais barato da familia 6: API US$0,10/0,50 por
+milhao de tokens; no Codex Plus 350-3000 msgs/5h contra 250-2000 dos 5.6). Sem teste
+de qualidade antes da troca - o modelo de texto reescreve o prompt e descreve o
+produto olhando a referencia, entao a fidelidade depende dele. Terra volta com
+`CODEX_MODEL=gpt-5.6-terra` no `.env` do robo, sem deploy.
+
+**Distribuicao**: Mac pega sozinho pelo launcher; Windows precisa baixar o zip de novo.
+
+Testes: `codex-home-isolado` (default Luna, troca por `CODEX_MODEL` agora testa Terra).
+
+Pendente: acompanhar reprovacoes de 1/4 (texto miudo do rotulo primeiro) e a cota por
+foto nos primeiros dias, contra os 0,07-0,10% medidos no Sol.
+
 ## Sessao 2026-09-17 (planilha: aba "Como preencher")
 
 `addGuideSheet` em `lib/pricing-sheet.ts` (conteudo em `COMO_PREENCHER`, em ordem de

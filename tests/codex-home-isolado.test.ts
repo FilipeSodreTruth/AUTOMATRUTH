@@ -134,14 +134,14 @@ describe("modelo do Codex no robo", () => {
     return readFileSync(join(dir, "args.txt"), "utf8").split("\n");
   }
 
-  it("fixa gpt-5.6-terra por padrao", () => {
+  it("fixa gpt-6-luna por padrao", () => {
     delete process.env.CODEX_MODEL;
-    expect(argsDoCodex()).toContain('model="gpt-5.6-terra"');
+    expect(argsDoCodex()).toContain('model="gpt-6-luna"');
   });
 
   it("CODEX_MODEL troca o modelo", () => {
-    process.env.CODEX_MODEL = "gpt-5.6-sol";
-    expect(argsDoCodex()).toContain('model="gpt-5.6-sol"');
+    process.env.CODEX_MODEL = "gpt-5.6-terra";
+    expect(argsDoCodex()).toContain('model="gpt-5.6-terra"');
   });
 });
 
