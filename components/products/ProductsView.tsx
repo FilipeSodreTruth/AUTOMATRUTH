@@ -14,7 +14,7 @@ export function ProductsView({ view, children }: { view: "list" | "sheet"; child
 
   return (
     <>
-      <div className="mb-5 inline-flex rounded-lg border p-0.5" style={{ borderColor: "var(--line)" }} aria-label="Visualização dos produtos">
+      <nav className="mb-5 inline-flex rounded-lg border p-0.5" style={{ borderColor: "var(--line)" }} aria-label="Visualização dos produtos">
         {([
           { view: "list", href: "/products", label: "Lista", icon: List },
           { view: "sheet", href: "/products?view=sheet", label: "Planilha", icon: FileSpreadsheet }
@@ -41,7 +41,7 @@ export function ProductsView({ view, children }: { view: "list" | "sheet"; child
             </Link>
           );
         })}
-      </div>
+      </nav>
       {pending && <ProductsViewSkeleton view={target} />}
       {/* Keep editors mounted until navigation commits, including failed or
           interrupted transitions. Hidden content cannot be edited meanwhile. */}
