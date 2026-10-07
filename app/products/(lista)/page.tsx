@@ -2,11 +2,10 @@ import { redirect } from "next/navigation";
 import { AppShell } from "@/components/AppShell";
 import { Kicker } from "@/components/hud";
 import { HelpLink } from "@/components/HelpLink";
-import Link from "next/link";
-import { FileSpreadsheet, List } from "lucide-react";
 import { ProductSheetEditor } from "@/components/ProductSheetEditor";
 import { SheetToolbar } from "@/components/products/SheetToolbar";
 import { ProductsWorklist } from "@/components/products/ProductsWorklist";
+import { ProductsView } from "@/components/products/ProductsView";
 import { WorklistHeader } from "@/components/products/WorklistHeader";
 import { PlanBanner } from "@/components/clientes/PlanBanner";
 import { QuotaBlockedBanner } from "@/components/products/QuotaBlockedBanner";
@@ -32,18 +31,6 @@ export default async function ProductsPage({ searchParams }: { searchParams: Pro
   // Edicao em planilha: qualquer papel interno (operador + admin), cliente nao.
   const canEditSheet = !cliente;
 
-  // Abas Lista | Planilha (planilha pra qualquer papel interno). Renderizada nos dois modos.
-  const tabs = canEditSheet ? (
-    <div className="mb-5 inline-flex rounded-lg border p-0.5" style={{ borderColor: "var(--line)" }}>
-      <Link href="/products" className="inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-sm font-medium" style={view === "sheet" ? { color: "var(--muted)" } : { background: "var(--neon)", color: "var(--accent-ink)" }}>
-        <List size={15} /> Lista
-      </Link>
-      <Link href="/products?view=sheet" className="inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-sm font-medium" style={view === "sheet" ? { background: "var(--neon)", color: "var(--accent-ink)" } : { color: "var(--muted)" }}>
-        <FileSpreadsheet size={15} /> Planilha
-      </Link>
-    </div>
-  ) : null;
-
   // Edicao em planilha: operador + admin (cliente cai na worklist).
   if (view === "sheet" && canEditSheet) {
     const products = await prisma.productReview.findMany({
@@ -65,32 +52,33 @@ export default async function ProductsPage({ searchParams }: { searchParams: Pro
             Edição rápida em planilha (SKU, GTIN, marca, NCM, preço, estoque, custo, peso, medidas, tipo de produto e SKU pai). Salva ao sair da célula. Exporte o CSV, edite no Excel/Sheets e re-suba para atualizar em massa.
           </p>
         </div>
-        {tabs}
-        <SheetToolbar />
-        <ProductSheetEditor
-          products={products.map((p) => {
-            const sheet = fromJsonString<Record<string, unknown>>(p.rawSpreadsheetData, {});
-            return {
-              id: p.id,
-              title: p.aiGenerations?.[0]?.titleSeo || p.originalName,
-              status: p.status,
-              sku: p.sku ?? "",
-              gtin: p.gtin ?? "",
-              brand: p.brand ?? "",
-              ncm: p.ncm ?? "",
-              price: p.price != null ? String(p.price).replace(".", ",") : "",
-              stock: p.stock != null ? String(p.stock) : "",
-              cost: p.cost != null ? String(p.cost).replace(".", ",") : "",
-              pesoLiquido: String(sheet.PesoLiquido ?? ""),
-              pesoBruto: String(sheet.PesoBruto ?? ""),
-              largura: String(sheet.Largura ?? ""),
-              altura: String(sheet.Altura ?? ""),
-              profundidade: String(sheet.Profundidade ?? ""),
-              relationType: normalizeRelationType(p.relationType ?? p.productType) ?? "simple",
-              parentSku: p.parentSku ?? ""
-            };
-          })}
-        />
+        <ProductsView view="sheet">
+          <SheetToolbar />
+          <ProductSheetEditor
+            products={products.map((p) => {
+              const sheet = fromJsonString<Record<string, unknown>>(p.rawSpreadsheetData, {});
+              return {
+                id: p.id,
+                title: p.aiGenerations?.[0]?.titleSeo || p.originalName,
+                status: p.status,
+                sku: p.sku ?? "",
+                gtin: p.gtin ?? "",
+                brand: p.brand ?? "",
+                ncm: p.ncm ?? "",
+                price: p.price != null ? String(p.price).replace(".", ",") : "",
+                stock: p.stock != null ? String(p.stock) : "",
+                cost: p.cost != null ? String(p.cost).replace(".", ",") : "",
+                pesoLiquido: String(sheet.PesoLiquido ?? ""),
+                pesoBruto: String(sheet.PesoBruto ?? ""),
+                largura: String(sheet.Largura ?? ""),
+                altura: String(sheet.Altura ?? ""),
+                profundidade: String(sheet.Profundidade ?? ""),
+                relationType: normalizeRelationType(p.relationType ?? p.productType) ?? "simple",
+                parentSku: p.parentSku ?? ""
+              };
+            })}
+          />
+        </ProductsView>
       </AppShell>
     );
   }
@@ -112,19 +100,8 @@ export default async function ProductsPage({ searchParams }: { searchParams: Pro
   // Depende do resultado acima - so roda quando ha produto bloqueado por cota.
   const quotaTeamName = quotaBlockedCount > 0 ? await getProjectTeamName(project.ownerId) : null;
 
-  return (
-    <AppShell role={user.role}>
-      {usage && <PlanBanner usage={usage} />}
-      <QuotaBlockedBanner count={quotaBlockedCount} teamName={quotaTeamName} />
-
-      <div className="mb-6 flex items-center gap-2">
-        <div>
-          <Kicker>PRODUTOS</Kicker>
-          <h1 className="mt-1 font-serif text-3xl" style={{ color: "var(--ink)" }}>Produtos</h1>
-        </div>
-        <HelpLink section="revisar" />
-      </div>
-      {tabs}
+  const worklist = (
+    <>
       <WorklistHeader stage={stage} canEditSheet={canEditSheet} readyForAi={counts.readyForAi} photosToReview={counts.photosToReview} />
       <ProductsWorklist
         products={products}
@@ -140,6 +117,22 @@ export default async function ProductsPage({ searchParams }: { searchParams: Pro
         projectErp={project.erp as "bling" | "olist"}
         categories={categories}
       />
+    </>
+  );
+
+  return (
+    <AppShell role={user.role}>
+      {usage && <PlanBanner usage={usage} />}
+      <QuotaBlockedBanner count={quotaBlockedCount} teamName={quotaTeamName} />
+
+      <div className="mb-6 flex items-center gap-2">
+        <div>
+          <Kicker>PRODUTOS</Kicker>
+          <h1 className="mt-1 font-serif text-3xl" style={{ color: "var(--ink)" }}>Produtos</h1>
+        </div>
+        <HelpLink section="revisar" />
+      </div>
+      {canEditSheet ? <ProductsView view="list">{worklist}</ProductsView> : worklist}
     </AppShell>
   );
 }
