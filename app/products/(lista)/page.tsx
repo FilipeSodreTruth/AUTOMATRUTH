@@ -18,6 +18,7 @@ import { prisma } from "@/lib/prisma";
 import { getProjectTeamName, getQuotaBlockedInProject } from "@/lib/quota-blocked";
 import { getSessionUser, isAdmin, isCliente } from "@/lib/session";
 import { workflowStage } from "@/lib/workflow-stage";
+import { normalizeRelationType } from "@/lib/relation-type";
 
 export default async function ProductsPage({ searchParams }: { searchParams: Promise<{ f?: string; img?: string; view?: string; category?: string }> }) {
   const user = await getSessionUser();
@@ -56,7 +57,7 @@ export default async function ProductsPage({ searchParams }: { searchParams: Pro
           <Kicker>PRODUTOS</Kicker>
           <h1 className="mt-1 font-serif text-3xl" style={{ color: "var(--ink)" }}>Produtos</h1>
           <p className="mt-1 text-sm" style={{ color: "var(--muted)" }}>
-            Edição rápida em planilha (SKU, GTIN, marca, NCM, preço, estoque, custo, peso e medidas). Salva ao sair da célula. Exporte o CSV, edite no Excel/Sheets e re-suba para atualizar em massa.
+            Edição rápida em planilha (SKU, GTIN, marca, NCM, preço, estoque, custo, peso, medidas, tipo de produto e SKU pai). Salva ao sair da célula. Exporte o CSV, edite no Excel/Sheets e re-suba para atualizar em massa.
           </p>
         </div>
         {tabs}
@@ -79,7 +80,9 @@ export default async function ProductsPage({ searchParams }: { searchParams: Pro
               pesoBruto: String(sheet.PesoBruto ?? ""),
               largura: String(sheet.Largura ?? ""),
               altura: String(sheet.Altura ?? ""),
-              profundidade: String(sheet.Profundidade ?? "")
+              profundidade: String(sheet.Profundidade ?? ""),
+              relationType: normalizeRelationType(p.relationType ?? p.productType) ?? "simple",
+              parentSku: p.parentSku ?? ""
             };
           })}
         />
