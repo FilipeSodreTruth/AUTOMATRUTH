@@ -79,6 +79,48 @@ describe("relações na tabela de produtos", () => {
     return JSON.parse(fetchMock.mock.calls[index][1].body);
   }
 
+  const manyRows = (count: number) => Array.from({ length: count }, (_, index) => ({
+    ...base, id: `row-${index}`, title: `Produto ${index}`, sku: `SKU-${index}`
+  }));
+  async function nextPage() {
+    await act(async () => (container.querySelector('button[aria-label="Próxima página"]') as HTMLButtonElement).click());
+  }
+
+  it("monta no máximo 50 linhas e preserva o rascunho ao trocar de página", async () => {
+    await render(manyRows(60));
+    expect(container.querySelectorAll("tbody tr")).toHaveLength(50);
+    const sku = container.querySelector('input[aria-label="SKU"]') as HTMLInputElement;
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(sku, "RASCUNHO");
+      sku.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    await nextPage();
+    expect(container.querySelectorAll("tbody tr")).toHaveLength(10);
+    expect((container.querySelector('input[aria-label="SKU"]') as HTMLInputElement).value).toBe("SKU-50");
+    await act(async () => (container.querySelector('button[aria-label="Página anterior"]') as HTMLButtonElement).click());
+    expect((container.querySelector('input[aria-label="SKU"]') as HTMLInputElement).value).toBe("RASCUNHO");
+  });
+
+  it("cola além do fim da página sem truncar os produtos seguintes", async () => {
+    await render(manyRows(60));
+    const sku = container.querySelectorAll('input[aria-label="SKU"]')[49] as HTMLInputElement;
+    await paste("NOVO-49\nNOVO-50", sku);
+    expect(fetchMock.mock.calls.map(([url]) => url)).toEqual([
+      "/api/products/row-49/sheet-data", "/api/products/row-50/sheet-data"
+    ]);
+    await nextPage();
+    expect((container.querySelector('input[aria-label="SKU"]') as HTMLInputElement).value).toBe("NOVO-50");
+  });
+
+  it("usa o índice absoluto ao colar na segunda página", async () => {
+    await render(manyRows(60));
+    await nextPage();
+    await paste("NOVO-50\nNOVO-51", container.querySelector('input[aria-label="SKU"]') as HTMLInputElement);
+    expect(fetchMock.mock.calls.map(([url]) => url)).toEqual([
+      "/api/products/row-50/sheet-data", "/api/products/row-51/sheet-data"
+    ]);
+  });
+
   it("converte simples em principal sem abrir o produto", async () => {
     await render();
     await selectType("parent");
