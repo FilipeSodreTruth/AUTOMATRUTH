@@ -22,6 +22,7 @@ import { CATEGORY_REFERENCE_PHOTOS_ENABLED } from "@/lib/feature-flags";
 import type { QueueProduct } from "@/lib/product-queue";
 import { fromJsonString } from "@/lib/json";
 import { imageThumb } from "@/lib/image-thumb";
+import { ProductThumbnail } from "@/components/ProductThumbnail";
 import { saveFilteredQueue } from "@/lib/filtered-queue";
 import { ALL_SLOTS } from "@/lib/image-roles";
 import { scorePercent } from "@/components/Badges";
@@ -580,17 +581,9 @@ export function ProductsWorklist({
                   </td>
                   <td className="px-4 py-3">
                     <div className="flex items-start gap-2.5">
-                      <Link href={`/products/${product.id}`} className="flex shrink-0 items-start gap-1.5" title="Ver fotos do produto">
+                      <Link href={`/products/${product.id}`} prefetch={false} className="flex shrink-0 items-start gap-1.5" title="Ver fotos do produto">
                         {frameThumb ? (
-                          // loading="lazy": a lista nao pagina, entao 300 produtos x 5
-                          // miniaturas = ate 1500 chamadas a /_next/image DE UMA VEZ no
-                          // load. Cada uma faz o servidor baixar o original (~1,5 MB) do
-                          // Supabase e redimensionar com sharp - CPU saturada, o fetch do
-                          // otimizador estoura o limite de 7s ("TimeoutError code: 23") e
-                          // ate o /api/health para de responder, o que reinicia o
-                          // container. Com lazy so o que esta na tela e pedido.
-                          // eslint-disable-next-line @next/next/no-img-element
-                          <img src={frameThumb} alt="" loading="lazy" decoding="async" title={aiPhoto ? "Foto de fundo branco gerada" : "Sua foto do produto"} className="h-11 w-11 shrink-0 rounded-control border object-cover" style={{ borderColor: "var(--line)" }} />
+                          <ProductThumbnail src={frameThumb} alt="" title={aiPhoto ? "Foto de fundo branco gerada" : "Sua foto do produto"} className="h-11 w-11 shrink-0 rounded-control border object-cover" style={{ borderColor: "var(--line)" }} />
                         ) : (
                           <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-control border border-dashed" style={{ borderColor: "var(--line)", color: "var(--muted)" }}>
                             <ImageOff size={15} />
@@ -602,8 +595,7 @@ export function ProductsWorklist({
                               const img = product.images.find((i) => i.slot === slot);
                               const tone = img ? SLOT_TONE_VAR[img.status] : undefined;
                               return img?.publicUrl ? (
-                                // eslint-disable-next-line @next/next/no-img-element
-                                <img key={slot} src={imageThumb(img.publicUrl, 48)} alt="" loading="lazy" decoding="async" className="h-5 w-5 rounded-sm border object-cover" style={{ borderColor: tone || "var(--line)" }} />
+                                <ProductThumbnail key={slot} src={imageThumb(img.publicUrl, 48)} alt="" className="h-5 w-5 rounded-sm border object-cover" style={{ borderColor: tone || "var(--line)" }} />
                               ) : (
                                 <div key={slot} className="h-5 w-5 rounded-sm border border-dashed" style={{ borderColor: tone || "var(--line)" }} />
                               );
@@ -612,7 +604,7 @@ export function ProductsWorklist({
                         )}
                       </Link>
                       <div className="min-w-0">
-                        <Link className="font-semibold hover:underline" style={{ color: "var(--ink)" }} href={`/products/${product.id}`}>
+                        <Link className="font-semibold hover:underline" style={{ color: "var(--ink)" }} href={`/products/${product.id}`} prefetch={false}>
                           {product.originalName}
                         </Link>
                         <p className="mt-1 text-xs" style={{ color: "var(--muted)" }}>SKU {product.sku ?? "-"}</p>
@@ -688,7 +680,7 @@ export function ProductsWorklist({
                           <Pencil size={13} /> Texto
                         </button>
                       )}
-                      <LinkButton href={`/products/${product.id}`}>{s.group === "revisar" ? "Revisar" : "Ver"}</LinkButton>
+                      <LinkButton href={`/products/${product.id}`} prefetch={false}>{s.group === "revisar" ? "Revisar" : "Ver"}</LinkButton>
                     </div>
                   </td>
                 </tr>

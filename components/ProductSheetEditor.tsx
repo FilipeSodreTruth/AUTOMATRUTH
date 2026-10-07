@@ -71,6 +71,7 @@ export const DEFAULT_WIDTHS: Record<string, number> = {
 export const MIN_COL_WIDTH = 60;
 const STATUS_COL_WIDTH = 110;
 const INDICATOR_COL_WIDTH = 100;
+const PAGE_SIZE = 50;
 
 type RowState = "idle" | "pending" | "saving" | "saved" | "error";
 
@@ -81,6 +82,10 @@ export function ProductSheetEditor({ products }: { products: SheetRow[] }) {
   const [rowError, setRowError] = useState<Record<string, string>>({});
   const pendingFields = useRef<Record<string, Partial<SheetRow>>>({});
   const [widths, setWidths] = useState<Record<string, number>>(DEFAULT_WIDTHS);
+  const [page, setPage] = useState(0);
+  const pageCount = Math.max(1, Math.ceil(rows.length / PAGE_SIZE));
+  const pageStart = page * PAGE_SIZE;
+  const visibleRows = rows.slice(pageStart, pageStart + PAGE_SIZE);
 
   // Larguras salvas sao por navegador (localStorage) - carrega depois do mount pra nao divergir do SSR.
   useEffect(() => {
@@ -328,6 +333,14 @@ export function ProductSheetEditor({ products }: { products: SheetRow[] }) {
         📝 <strong>Planilha editável</strong> — clique numa célula, edite e tecle <strong>Enter</strong> (ou clique fora) para salvar no produto. Dá pra <strong>colar do Excel</strong> (bloco) numa célula.
         {" "}Para converter em <strong>Variação</strong>, escolha o tipo e informe o <strong>SKU pai</strong> de um Produto Principal deste projeto.
       </p>
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b px-3 py-2 text-xs" style={{ borderColor: "var(--line)", color: "var(--muted)" }}>
+        <span>{rows.length ? pageStart + 1 : 0}–{Math.min(pageStart + PAGE_SIZE, rows.length)} de {rows.length} produtos. A colagem pode continuar nas páginas seguintes.</span>
+        {pageCount > 1 && <div className="flex items-center gap-3">
+          <button type="button" aria-label="Página anterior" disabled={page === 0} onClick={() => setPage((p) => Math.max(0, p - 1))} className="rounded border px-3 py-1 disabled:opacity-40" style={{ borderColor: "var(--line)" }}>Anterior</button>
+          <span>Página {page + 1} de {pageCount}</span>
+          <button type="button" aria-label="Próxima página" disabled={page >= pageCount - 1} onClick={() => setPage((p) => Math.min(pageCount - 1, p + 1))} className="rounded border px-3 py-1 disabled:opacity-40" style={{ borderColor: "var(--line)" }}>Próxima</button>
+        </div>}
+      </div>
       <div className="overflow-auto">
         <table
           className="border-collapse text-left text-sm"
@@ -360,7 +373,9 @@ export function ProductSheetEditor({ products }: { products: SheetRow[] }) {
             </tr>
           </thead>
           <tbody>
-            {rows.map((row, rowIndex) => (
+            {visibleRows.map((row, visibleIndex) => {
+              const rowIndex = pageStart + visibleIndex;
+              return (
               <tr key={row.id} className="hover:bg-[color:var(--line)]">
                 {RELATION_COLUMNS.map((c) => editableCell(c, row, rowIndex))}
                 {/* Titulo: editavel (salva no titleSeo da IA, ou no nome se nao houver) + abrir produto */}
@@ -376,6 +391,7 @@ export function ProductSheetEditor({ products }: { products: SheetRow[] }) {
                     />
                     <Link
                       href={`/products/${row.id}`}
+                      prefetch={false}
                       title="Abrir produto"
                       className="shrink-0 rounded p-1 hover:bg-[color:var(--line)]"
                       style={{ color: "var(--muted)" }}
@@ -390,7 +406,8 @@ export function ProductSheetEditor({ products }: { products: SheetRow[] }) {
                 </td>
                 <td className={`border ${cellBorder} px-3 py-1`} style={{ background: "color-mix(in srgb, var(--line) 40%, transparent)" }}>{statusCell(row.id)}</td>
               </tr>
-            ))}
+              );
+            })}
           </tbody>
         </table>
       </div>

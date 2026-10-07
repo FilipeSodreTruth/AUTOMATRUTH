@@ -49,7 +49,12 @@ export default async function ProductsPage({ searchParams }: { searchParams: Pro
     const products = await prisma.productReview.findMany({
       where: { projectId: project.id },
       orderBy: { createdAt: "desc" },
-      include: { aiGenerations: { orderBy: { createdAt: "desc" as const }, take: 1 } }
+      select: {
+        id: true, originalName: true, status: true, sku: true, gtin: true,
+        brand: true, ncm: true, price: true, stock: true, cost: true,
+        rawSpreadsheetData: true, relationType: true, productType: true, parentSku: true,
+        aiGenerations: { orderBy: { createdAt: "desc" as const }, take: 1, select: { titleSeo: true } }
+      }
     });
     return (
       <AppShell role={user.role}>
