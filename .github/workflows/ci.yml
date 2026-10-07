@@ -5,6 +5,10 @@ on:
   pull_request:
   push:
     branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
 
 jobs:
   build:
@@ -25,3 +29,93 @@ jobs:
       - run: npx tsc --noEmit
       - run: npm test
       - run: npm run build
+
+  docker:
+    name: imagem-web
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    concurrency:
+      group: imagem-web-${{ github.ref }}
+      cancel-in-progress: false
+      queue: max
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v4
+      - name: Definir referência da imagem
+        id: image
+        env:
+          REPOSITORY: ${{ github.repository }}
+        run: echo "name=ghcr.io/${REPOSITORY,,}" >> "$GITHUB_OUTPUT"
+      - name: Configurar Buildx
+        uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3
+      - name: Compilar imagem Linux
+        uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6
+        with:
+          context: .
+          platforms: linux/amd64
+          load: true
+          push: false
+          tags: automatruth:ci
+          labels: |
+            org.opencontainers.image.source=https://github.com/${{ github.repository }}
+            org.opencontainers.image.revision=${{ github.sha }}
+          cache-from: type=gha,scope=web
+          cache-to: type=gha,mode=max,scope=web
+      - name: Testar a imagem pronta
+        run: |
+          docker run --detach --name automatruth-smoke \
+            -e DATABASE_URL=postgresql://ci:ci@localhost:5432/ci \
+            -e DIRECT_URL=postgresql://ci:ci@localhost:5432/ci \
+            -e AUTH_SECRET=smoke-test-only \
+            automatruth:ci
+          docker exec automatruth-smoke node scripts/smoke-web-image.mjs
+          docker image inspect automatruth:ci --format 'Tamanho da imagem: {{.Size}} bytes'
+      - name: Logs e limpeza do smoke
+        if: always()
+        run: |
+          docker logs automatruth-smoke 2>/dev/null || true
+          docker rm --force automatruth-smoke 2>/dev/null || true
+      - name: Confirmar que main ainda aponta para este commit
+        id: release
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          MAIN_SHA=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq '.object.sha')
+          if [ "$MAIN_SHA" = "$GITHUB_SHA" ]; then
+            echo 'current=true' >> "$GITHUB_OUTPUT"
+          else
+            echo 'Commit substituído em main; publicação e deploy ignorados.'
+          fi
+      - name: Autenticar no GHCR
+        if: steps.release.outputs.current == 'true'
+        uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Publicar a imagem testada
+        if: steps.release.outputs.current == 'true'
+        env:
+          IMAGE: ${{ steps.image.outputs.name }}
+        run: |
+          docker tag automatruth:ci "$IMAGE:sha-$GITHUB_SHA"
+          docker push "$IMAGE:sha-$GITHUB_SHA"
+          docker tag automatruth:ci "$IMAGE:main"
+          docker push "$IMAGE:main"
+          DIGEST=$(docker image inspect "$IMAGE:sha-$GITHUB_SHA" --format '{{index .RepoDigests 0}}')
+          {
+            echo '### Imagem pronta para o EasyPanel'
+            echo "Tag: \`$IMAGE:sha-$GITHUB_SHA\`"
+            echo "Digest: \`$DIGEST\`"
+          } >> "$GITHUB_STEP_SUMMARY"
+      - name: Acionar EasyPanel após publicar
+        if: steps.release.outputs.current == 'true' && vars.EASYPANEL_IMAGE_DEPLOY_ENABLED == 'true'
+        env:
+          DEPLOY_URL: ${{ secrets.EASYPANEL_DEPLOY_URL }}
+        run: |
+          test -n "$DEPLOY_URL" || { echo 'Configure o secret EASYPANEL_DEPLOY_URL.'; exit 1; }
+          curl --fail --silent --show-error --max-time 30 "$DEPLOY_URL" > /dev/null
