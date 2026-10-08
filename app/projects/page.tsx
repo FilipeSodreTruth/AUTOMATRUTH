@@ -57,6 +57,7 @@ export default async function ProjectsPage() {
       archived: Boolean(project.archivedAt),
       deleted: Boolean(project.deletedAt),
       baseOnly: project.baseOnly,
+      requiresFullImageSet: project.requiresFullImageSet,
       imageSet: project.imageSet,
       updatedAt: project.updatedAt.toISOString(),
       total,

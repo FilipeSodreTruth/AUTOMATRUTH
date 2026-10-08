@@ -3,7 +3,7 @@ import { logAudit } from "@/lib/audit";
 import { recordDeletedProducts } from "@/lib/deleted-product-log";
 import { canManageCollaborators, ensureProjectAccess } from "@/lib/project-context";
 import { prisma } from "@/lib/prisma";
-import { getSessionUser } from "@/lib/session";
+import { getSessionUser, isAdmin } from "@/lib/session";
 import { parseImageSet } from "@/lib/image-sets";
 
 // Renomear ou arquivar/desarquivar um projeto.
@@ -24,6 +24,15 @@ export async function PATCH(request: Request, context: { params: Promise<{ id: s
   if (payload.archived === true) data.archivedAt = new Date();
   if (payload.archived === false) data.archivedAt = null;
   if (typeof payload.baseOnly === "boolean") data.baseOnly = payload.baseOnly;
+  if (payload.requiresFullImageSet !== undefined) {
+    if (!isAdmin(user)) {
+      return NextResponse.json({ ok: false, error: "Somente administradores podem alterar a exigência de fotos na exportação." }, { status: 403 });
+    }
+    if (typeof payload.requiresFullImageSet !== "boolean") {
+      return NextResponse.json({ ok: false, error: "A exigência de fotos deve ser um booleano." }, { status: 400 });
+    }
+    data.requiresFullImageSet = payload.requiresFullImageSet;
+  }
   // Conjunto de imagens do projeto. Valor invalido e erro explicito, nunca
   // silencioso: gravar um conjunto que nao existe deixaria o projeto sem
   // nenhum slot pra gerar.
@@ -54,6 +63,18 @@ export async function PATCH(request: Request, context: { params: Promise<{ id: s
       targetType: "project",
       targetId: id,
       targetName: project.name
+    });
+  }
+  if (typeof data.requiresFullImageSet === "boolean" && data.requiresFullImageSet !== project.requiresFullImageSet) {
+    await logAudit(user, {
+      action: "project.photo-export-requirement",
+      targetType: "project",
+      targetId: id,
+      targetName: project.name,
+      detail: {
+        requiresFullImageSetBefore: project.requiresFullImageSet,
+        requiresFullImageSetAfter: data.requiresFullImageSet
+      }
     });
   }
   return NextResponse.json({ ok: true, project: updated });

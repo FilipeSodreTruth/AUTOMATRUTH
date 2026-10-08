@@ -9,6 +9,7 @@ import { Button, Input, Textarea } from "@/components/ui";
 import { BlingProjectPanel } from "@/components/BlingProjectPanel";
 import { OlistProjectPanel } from "@/components/OlistProjectPanel";
 import { ShareProjectPanel } from "@/components/ShareProjectPanel";
+import { ProjectPhotoExportButton } from "@/components/ProjectPhotoExportButton";
 import { canManageErpConnection } from "@/lib/erp-connection-access";
 import { imageSetLabel } from "@/lib/image-sets";
 
@@ -27,6 +28,7 @@ type ProjectCard = {
   generated: number;
   prohibited: number;
   baseOnly: boolean;
+  requiresFullImageSet: boolean;
   imageSet: string;
 };
 
@@ -331,6 +333,9 @@ export function ProjectsBoard({
               >
                 <Trash2 size={15} /> Lixeira
               </Button>
+              {viewerIsAdmin && !viewerIsCliente && !card.baseOnly && (
+                <ProjectPhotoExportButton projectId={card.id} requiresFullImageSet={card.requiresFullImageSet} />
+              )}
             </div>
           </Panel>
         ))}
