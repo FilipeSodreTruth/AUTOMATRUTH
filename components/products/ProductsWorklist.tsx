@@ -11,7 +11,7 @@ import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { BlingTagInput } from "@/components/BlingTagInput";
 import { BulkEnrichButton } from "@/components/BulkEnrichButton";
 import { RelookupButton } from "@/components/RelookupButton";
-import { TextEditModal } from "@/components/products/TextEditModal";
+import { TextEditModalLoader } from "@/components/products/TextEditModalLoader";
 import { useProductSelection } from "@/components/products/useProductSelection";
 import { useShiftClickRange } from "@/components/useShiftClickRange";
 import type { ErpSendChoice } from "@/components/products/useErpApiExport";
@@ -560,8 +560,7 @@ export function ProductsWorklist({
               // assinado expirado, proxy aninhado). Cai no estado "sem foto" em
               // vez de renderizar <img> sem src.
               const frameThumb = imageThumb(framePhoto, 96);
-              const ai = product.aiGenerations?.[0];
-              const hasAi = Boolean(ai?.titleSeo || ai?.descriptionHtml);
+              const hasAi = product.hasAi;
               const showLowConfidence = product.confidenceLevel === "baixa" && s.group === "revisar";
 
               return (
@@ -714,8 +713,10 @@ export function ProductsWorklist({
       </div>
 
       {modalProduct && (
-        <TextEditModal
-          product={modalProduct}
+        <TextEditModalLoader
+          key={modalProduct.id}
+          productId={modalProduct.id}
+          productName={modalProduct.originalName}
           onClose={() => setActiveModalId(null)}
           onStatusChange={(productId, status) => setStatusOverrides((prev) => ({ ...prev, [productId]: status }))}
         />

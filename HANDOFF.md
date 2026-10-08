@@ -1,5 +1,32 @@
 # Handoff - Central de Curadoria e Precificacao Mercado Livre (AutomaTruth)
 
+## Sessao 2026-10-08 (lentidao da lista: editor de texto sob demanda)
+
+Incidente em varios projetos. Em producao, navegar da planilha para a lista de
+335 produtos levou 16,1s; bloquear todas as imagens ainda levou 13,5s. Isso
+mostra que os previews nao explicam toda a demora. A lista carregava galerias e
+links dos candidatos para todos os produtos e serializava as descricoes inteiras,
+embora esses dados sejam usados somente ao abrir o modal Texto.
+
+`getProductQueue` agora consulta apenas os alertas de confianca dos candidatos e
+envia `hasAi` em vez das geracoes completas. `TextEditModalLoader` busca o texto
+atual e a foto da decisao vinculada em `/api/products/[id]/text-editor`. A rota
+valida sessao/acesso e projetos ativos; o loader cancela ao fechar e permite
+tentar novamente em caso de falha. Ordem, filtros e selecao em massa continuam
+usando a fila completa.
+
+Medicoes read-only contra os mesmos produtos: payload de 100 produtos passou de
+430KB para 191KB; 335 produtos, de 1,60MB para 510KB (-68%); 998 produtos, de
+1,61MB para 613KB. Comparacao local da mesma revisao de main, apos aquecer o dev
+server: resposta HTML de 335 produtos caiu de 2,97MB para 1,76MB, e o tempo medio
+de 2,23s para 1,74s. O editor abriu com titulo/descricao salvos, fechou normalmente
+e nao registrou erros no navegador. O ganho em producao ainda requer verificacao
+apos implantacao; as descricoes ainda sao lidas no servidor para calcular `hasAi`.
+
+Verificacao: 259 arquivos, 2742 testes passaram; TypeScript sem erros. Revisao
+independente sem problemas criticos/importantes. Sem migration ou alteracao de
+dados dos produtos.
+
 ## Sessao 2026-09-17 (planilha: aba "Como preencher")
 
 `addGuideSheet` em `lib/pricing-sheet.ts` (conteudo em `COMO_PREENCHER`, em ordem de

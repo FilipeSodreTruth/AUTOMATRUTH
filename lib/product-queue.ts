@@ -10,22 +10,13 @@ export type ProhibitedRow = {
 
 const QUALIFY_DECISIONS = ["confirmed", "partial_reference", "visual_reference", "manual_source"];
 
-// Do candidato, a lista le so o tooltip de confianca (conflicts/warnings) e o
-// que o TextEditModal precisa (fotos + link do anuncio). Ficam de FORA rawData
-// (57,9% do payload) e attributes (28,5%), que nenhuma tela de lista abre.
-// Ver docs/superpowers/specs/2026-08-23-performance-navegacao-produtos-design.md.
+// A lista precisa somente dos alertas de confiança. Galeria e links são
+// consultados por produto quando o operador abre o editor de texto.
 const candidateSelect = {
   select: {
     id: true,
     conflicts: true,
-    warnings: true,
-    imageUrl: true,
-    pictures: true,
-    permalink: true,
-    mlItemId: true,
-    mlProductId: true,
-    title: true,
-    name: true
+    warnings: true
   }
 };
 
@@ -128,7 +119,12 @@ export async function getProductQueue(projectId: string) {
         select: productInclude
       })
     : [];
-  return interleaveVariations(baseProducts, shownVariations);
+  // O botão Texto só precisa saber se há texto. Não serialize centenas de
+  // descrições no RSC inicial; o editor lê a versão atual ao ser aberto.
+  return interleaveVariations(baseProducts, shownVariations).map(({ aiGenerations, ...product }) => ({
+    ...product,
+    hasAi: Boolean(aiGenerations[0]?.titleSeo || aiGenerations[0]?.descriptionHtml)
+  }));
 }
 
 export async function getQueueCounts(projectId: string, requiredPhotoCount = SLOTS_NECESSARIOS, baseOnly = false): Promise<{
