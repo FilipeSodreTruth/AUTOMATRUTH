@@ -1,5 +1,28 @@
 # Handoff - Central de Curadoria e Precificacao Mercado Livre (AutomaTruth)
 
+## Sessao 2026-10-08 (produtos: evitar pre-carregamento concorrente do menu)
+
+PR #111 publicada e verificada no site de producao: rota do editor respondeu 200.
+Navegacao planilha -> lista, mesmo Chrome/viewport/projeto, antes/depois: Real
+Print (335), 13,5s -> 7,9s na primeira passagem e 2,4s na repeticao; Ferrari
+02/10 (100), 6,9s -> 4,4s; Comel (998), 5,9s -> 4,9s. Tempos variam com
+aquecimento e concorrencia; nao sao garantia de tempo para todos os usuarios.
+
+O navegador tambem requisitava automaticamente varias telas do menu e o produto
+do botao Continuar. Bloquear somente requests `next-router-prefetch` em producao
+levou a lista Real Print a 1,37s com imagens e 1,32s sem imagens. A repeticao
+normal de 2,4s indica que aquecimento tambem influencia a diferenca.
+
+Desativado `prefetch` nos links do menu desktop/mobile e do WorklistHeader. Os
+links continuam navegando pelo Next e exibindo feedback de carregamento; dados
+de outras telas agora sao solicitados ao clicar. Nao houve mudanca nos dados,
+filtros, permissoes ou exportacao. A melhoria desse segundo ajuste ainda exige
+medicao apos publicacao, sem interceptacao no navegador.
+
+Verificacao: 259 arquivos / 2742 testes passaram, TypeScript e build passaram;
+revisao independente sem problemas criticos/importantes (mais 6 testes de menu e
+feedback). Sem migration ou escrita no banco.
+
 ## Sessao 2026-10-08 (lentidao da lista: editor de texto sob demanda)
 
 Incidente em varios projetos. Em producao, navegar da planilha para a lista de
