@@ -1,5 +1,30 @@
 # Handoff - Central de Curadoria e Precificacao Mercado Livre (AutomaTruth)
 
+## Sessao 2026-10-08 (produtos: tabela no navegador apos hidratacao)
+
+Investigacao adicional solicitada pelo usuario apos as PRs #111/#112. HTTP
+direto em producao, sem solicitar miniaturas, ainda demorou: Real Print (335),
+HTML 11,9/7,8/5,9s, 1,69MB; RSC 3,5/5,1/3,7s, 551KB. Comel (998): HTML 26,8s,
+3,74MB; RSC 3,3s, 651KB. Em uma requisicao de 10,8s, o delta global das consultas
+relevantes no Postgres somou menos de 100ms de execucao. Amostragem nao mede
+espera de conexao/rede nem todo o processamento Node; nao atribuir todo o atraso
+ao SQL ou a um unico fator. A diferenca HTML/RSC sustenta testar evitar o HTML
+da tabela completa no servidor.
+
+`ProductsWorklist` agora monta o skeleton existente no servidor e na primeira
+renderizacao do navegador. Um efeito monta `ProductsWorklistContent`, com os
+hooks e corpo originais. A fila completa continua no RSC; nenhuma nova consulta,
+API, paginacao ou limite de produtos. Props, filtros, selecao e editor permanecem
+no componente interno estavel durante refresh de props.
+
+Teste SSR com 1000 produtos falhou antes com 3.103.419 bytes; apos o ajuste o HTML
+fica abaixo de 20KB. Hidratacao real sem erro, 40 linhas completas na ordem, fila
+filtrada e selecao em massa verificadas. Suite: 260 arquivos / 2744 testes passou,
+TypeScript e build passaram; revisao independente sem criticas/importantes.
+O ganho em producao ainda precisa ser medido apos publicacao, incluindo lista
+pronta e fotos. Criar todas as linhas no navegador ainda custa CPU, especialmente
+em dispositivos lentos. Sem migration ou escrita em dados durante diagnosticos.
+
 ## Sessao 2026-10-08 (produtos: evitar pre-carregamento concorrente do menu)
 
 PR #111 publicada e verificada no site de producao: rota do editor respondeu 200.

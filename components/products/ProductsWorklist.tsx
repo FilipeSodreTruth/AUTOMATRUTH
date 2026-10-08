@@ -12,6 +12,7 @@ import { BlingTagInput } from "@/components/BlingTagInput";
 import { BulkEnrichButton } from "@/components/BulkEnrichButton";
 import { RelookupButton } from "@/components/RelookupButton";
 import { TextEditModalLoader } from "@/components/products/TextEditModalLoader";
+import { ProductsViewSkeleton } from "@/components/products/ProductsViewSkeleton";
 import { useProductSelection } from "@/components/products/useProductSelection";
 import { useShiftClickRange } from "@/components/useShiftClickRange";
 import type { ErpSendChoice } from "@/components/products/useErpApiExport";
@@ -133,20 +134,7 @@ function sendDescription(s: SendDialogState, erp: string) {
   return linhas.join("\n\n");
 }
 
-export function ProductsWorklist({
-  products,
-  isAdmin,
-  isCliente,
-  initialFilter,
-  initialImgFilter,
-  initialCategoryFilter,
-  projectId,
-  requiredPhotoCount,
-  baseOnly,
-  blingTag,
-  projectErp,
-  categories
-}: {
+type ProductsWorklistProps = {
   products: QueueProduct[];
   isAdmin: boolean;
   isCliente: boolean;
@@ -159,7 +147,30 @@ export function ProductsWorklist({
   blingTag: string;
   projectErp: "bling" | "olist";
   categories: { id: string; name: string }[];
-}) {
+};
+
+// A fila completa vem no RSC. Evita gerar tambem o HTML de centenas de linhas
+// no servidor; o navegador monta a tabela apos hidratar o skeleton inicial.
+export function ProductsWorklist(props: ProductsWorklistProps) {
+  const [mounted, setMounted] = useState(false);
+  useEffect(() => setMounted(true), []);
+  return mounted ? <ProductsWorklistContent {...props} /> : <ProductsViewSkeleton view="list" />;
+}
+
+function ProductsWorklistContent({
+  products,
+  isAdmin,
+  isCliente,
+  initialFilter,
+  initialImgFilter,
+  initialCategoryFilter,
+  projectId,
+  requiredPhotoCount,
+  baseOnly,
+  blingTag,
+  projectErp,
+  categories
+}: ProductsWorklistProps) {
   // Categoria/fotos de referencia (slots 5/6) e coisa de usuario interno: o
   // cliente nao tem essa funcionalidade (decisao do dono, 2026-08-25).
   const mostraCategoria = !isCliente && CATEGORY_REFERENCE_PHOTOS_ENABLED;
