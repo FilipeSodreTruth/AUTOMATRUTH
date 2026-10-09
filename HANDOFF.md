@@ -1,5 +1,34 @@
 # Handoff - Central de Curadoria e Precificacao Mercado Livre (AutomaTruth)
 
+## Sessao 2026-10-09 (produtos: diagnostico opt-in de etapas no servidor)
+
+PR #114 publicada com BUILD_ID 9zX9oe4FFNMBbRquwzxHj. Na producao, Comel ainda
+levou 11,3/12,6s; Real Print 7,7s; Ferrari caiu 5,7 -> 2,5s. Consultas reduzidas e
+dados preservados nao demonstraram solucao consistente do incidente. Hipotese
+de volume de descricoes nao sustenta o caso Comel: 49 geracoes / 65KB no total,
+20 ultimas / 26KB; Ferrari tem 140KB e abriu mais rapido.
+
+`/products?profile=1` agora mede sessao, projeto, fila, uso, cota, categorias e
+time da cota. O loader de fila observa a leitura base, variacoes e calculo dos
+contadores. Somente duracoes numericas sao anexadas ao atributo
+`data-products-load-timing`, depois da validacao original de sessao e acesso.
+Sem flag, o atributo nao existe. Nada visivel, sem novas consultas, logs de SQL,
+conteudo de produtos, tokens, URLs de banco ou identificadores privados.
+
+As medidas de fila incluem a espera do Prisma/rede e materializacao das relacoes;
+nao sao tempo de execucao do SQL. `dados_concluidos` termina antes de renderizar e
+transmitir a resposta, permitindo comparar essa etapa com o tempo ate lista pronta
+no navegador. Planilha nao recebe o atributo; o diagnostico mira a lista.
+Etapas em paralelo se sobrepoem e suas duracoes nao devem ser somadas.
+
+Verificacao: 261 arquivos / 2749 testes, TypeScript e build passaram. Revisao
+independente sem criticas/importantes. Observador preservou dados, contadores e
+quantidade de SELECTs nos quatro projetos reais, com todas as duracoes finitas.
+Observacao
+de diagnostico; nenhuma nova alteracao funcional de desempenho presumida. Medir
+na producao depois de confirmar a versao publicada, localizar a fase lenta e so
+entao aplicar outra correcao.
+
 ## Sessao 2026-10-09 (produtos: contadores pelo mesmo snapshot da lista)
 
 Usuario pediu continuar a investigacao. Com a PR #113 publicada, nova medicao
