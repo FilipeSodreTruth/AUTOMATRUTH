@@ -1,5 +1,38 @@
 # Handoff - Central de Curadoria e Precificacao Mercado Livre (AutomaTruth)
 
+## Sessao 2026-10-09 (produtos: relacoes da fila agrupadas)
+
+Diagnostico na producao, Comel (998), PR #115/BUILD_ID FOZeu_GI1jBKDH3XhxMU4:
+lista pronta 8,5s; dados concluidos no servidor 6,0s. Sessao 1,1s, projeto 0,8s,
+fila base 3,9s e calculo 0,2s. Uso/categorias/cota em paralelo nao explicam a maior
+espera. A fila usava consultas sucessivas do Prisma para cada relacao.
+
+`loadPackedWorklist` le as chaves da fila com o mesmo filtro e intercala pais e
+variacoes pelos helpers existentes. Mantem a escolha de candidatos pelo Prisma:
+o prototipo lateral escolheu IDs diferentes em empates de score/data, entao essa
+selecao nao foi migrada. Decisao/candidato vinculado, ultima geracao, imagens e
+categoria sao buscados juntos pela SQL fixa e parametrizada em
+`product-worklist-query.ts`, restrita ao projeto e IDs autorizados. Reconstroi
+a ordem das chaves, sem limite no total de produtos. GetProductQueue legado e
+dashboard continuam com o caminho anterior. Fotos sao ordenadas por slot unico;
+os consumidores da lista ja usam o slot para mostrar e contar cada imagem.
+
+QA read-only contra banco real em quatro projetos (100/335/998 e 30 com 5 var):
+IDs, campos, fotos comparadas por slot e todos os contadores iguais. Fila e
+contadores cairam de 9/13/10/19 SELECTs (antes da PR #114) para 3/4/3/5. Contra
+o helper #114, Comel passou de 6 para 3. Isso nao comprova latencia do site.
+
+Auditoria: nenhum empate de productReviewId/createdAt em ReviewDecision ou
+AiGeneration nos quatro projetos, em todo o historico. Mantido o criterio
+createdAt desc/take1 do legado; novos empates seguem uma ambiguidade herdada
+sem desempate declarado. A ordenacao canonica foi preservada inclusive quando
+a SQL retorna linhas fora de ordem. Parametros hostis nao entram no texto SQL.
+
+Verificacao: 261 arquivos / 2751 testes, TypeScript e build passaram. Revisao
+independente sem criticas/importantes comprovadas; ressalva de datas empatadas
+auditada antes de merge. Sem migration ou escrita no banco. Validar versao e
+tempos de servidor/lista pronta na producao depois de publicar.
+
 ## Sessao 2026-10-09 (produtos: diagnostico opt-in de etapas no servidor)
 
 PR #114 publicada com BUILD_ID 9zX9oe4FFNMBbRquwzxHj. Na producao, Comel ainda
@@ -32,7 +65,7 @@ entao aplicar outra correcao.
 ## Sessao 2026-10-09 (produtos: contadores pelo mesmo snapshot da lista)
 
 Usuario pediu continuar a investigacao. Com a PR #113 publicada, nova medicao
-em producao ainda levou 11,0s para a lista completa do Comel998 ficar pronta.
+em producao ainda levou 11,0s para a lista completa do Comel (998) ficar pronta.
 A pagina chamava `getProductQueue` e `getQueueCounts` em paralelo, repetindo
 leituras de produtos, decisoes, geracoes e imagens para calcular os contadores.
 
@@ -44,7 +77,7 @@ status da ultima geracao e campos de proibicao somente para uso no servidor;
 Nao ha cache persistente nem nova API; os dados sao atuais em cada abertura.
 
 Comparacao read-only contra o banco real, projetando dados completos e todos os
-contadores antes/depois: igualdade exata em Ferrari100, Real Print335, Comel998
+contadores antes/depois: igualdade exata em Ferrari100, Real Print335, Comel (998)
 e um projeto de 30 linhas com 5 variacoes. SELECTs cairam de 9 para 5, 13 para 8,
 10 para 6 e 19 para 14, respectivamente. Nao e uma comparacao de desempenho do
 site: o ganho de latencia exige medicao apos publicar.
