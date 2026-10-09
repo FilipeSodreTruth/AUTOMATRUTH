@@ -4180,3 +4180,18 @@ git pull
 node scripts/codex-image-robot.mjs --base-url https://automatruth-automatruth.wflubn.easypanel.host --token <TOKEN> --watch
 # Teste pontual sem gerar: troque --watch por --dry. Uma rodada so: --limit 1 (sem --watch).
 ```
+
+
+## 2026-10-09 — Fotografia administrativa de recursos para investigar Produtos
+
+- Adicionado `GET /api/admin/runtime-diagnostics`: sessao obrigatoria, somente admin, `Cache-Control: private, no-store`, `force-dynamic`, runtime Node.js. Recusas 401/403 acontecem antes da coleta; falhas retornam 500 generico sem expor excecao. Sem excecao publica no middleware.
+- `lib/runtime-diagnostics.ts` coleta CPU, memoria e atividade/ociosidade cumulativa do event loop do processo, alem de quatro arquivos fixos do cgroup v2 lidos em paralelo. Numeros de cgroup sao inteiros seguros nao negativos; arquivos ausentes, valores invalidos e limites `max` tornam-se `null`. Chaves desconhecidas nunca entram na resposta. `processStartedAtMs` fica estavel no modulo para rejeitar comparacoes entre processos diferentes.
+- Observacao somente: nao modifica Produtos nem configura recursos. Deltas incluem trabalho concorrente do processo/container, nao sao atribuicao exclusiva por requisicao. Ausencia de throttling nao descarta contencao do host; cgroup v1 ou caminhos diferentes nao sao cobertos. Nao foi acessada producao nem banco real nesta implementacao.
+- TDD: RED comprovado por ausencia dos dois modulos; GREEN 2 arquivos/20 testes. Validacao ampla unica: `npm test` 263 arquivos/2771 testes aprovados; `npx tsc --noEmit` aprovado depois de corrigir duas anotacoes de nulabilidade nos testes; `npm run build` aprovado, 38 paginas estaticas e rota administrativa dinamica. Build executado com URLs de banco substituidas por localhost:1 para impedir acesso a banco real.
+- Logs existentes da suite: aviso CJS do Vite, aviso PDF sobre build legacy, erros de fixture Bling lendo `ok`, HTTP 401 de approvals em testes UI e falhas simuladas ML/espelhamento/ECONNRESET/validacao IA/db down/P2028. Nenhum erro dos novos testes; build sem warnings/errors.
+- Auto-revisao: allowlist de leituras fixa, autenticacao antes da coleta, sem parametros controlados pela requisicao, sem PID/ambiente/credenciais/logs/dados de cliente, sem novos timers/dependencias e sem alteracoes de UI/schema/configuracao. Revisao externa, deploy e medicoes pareadas ficam com o controlador.
+
+### 2026-10-09 — Ajuste final de no-store na recusa do middleware
+
+- Revisao identificou que cookie ausente/invalido e recusado antes de executar a rota. O middleware agora aplica `Cache-Control: private, no-store` exclusivamente na resposta 401 do pathname exato `/api/admin/runtime-diagnostics`; status/corpo e recusas de outras APIs permanecem iguais.
+- TDD: dois testes RED comprovaram header ausente; GREEN cobre cookies ausente/invalido, API nao relacionada e subpath nao abrangido. Testes de cobertura 4 arquivos/38 testes; suite completa atualizada 263 arquivos/2775 testes aprovados, `npx tsc --noEmit` e build aprovados. Build unica desta onda, com banco localhost:1; sem acesso a banco real ou producao. Logs existentes da suite permanecem documentados acima, sem falha nos novos testes ou warnings/errors no build.

@@ -71,7 +71,11 @@ export async function middleware(request: NextRequest) {
   if (payload?.scope === "session") return NextResponse.next();
 
   if (pathname.startsWith("/api/")) {
-    return NextResponse.json({ ok: false, error: "Nao autenticado." }, { status: 401 });
+    const response = NextResponse.json({ ok: false, error: "Nao autenticado." }, { status: 401 });
+    if (pathname === "/api/admin/runtime-diagnostics") {
+      response.headers.set("Cache-Control", "private, no-store");
+    }
+    return response;
   }
 
   const loginUrl = new URL("/login", request.url);
