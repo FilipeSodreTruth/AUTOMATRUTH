@@ -19,13 +19,22 @@ import { getSessionUser, isAdmin, isCliente } from "@/lib/session";
 import { workflowStage } from "@/lib/workflow-stage";
 import { normalizeRelationType } from "@/lib/relation-type";
 
-export default async function ProductsPage({ searchParams }: { searchParams: Promise<{ f?: string; img?: string; view?: string; category?: string }> }) {
-  const user = await getSessionUser();
+export default async function ProductsPage({ searchParams }: { searchParams: Promise<{ f?: string; img?: string; view?: string; category?: string; profile?: string }> }) {
+  const { f, img, view, category, profile } = await searchParams;
+  const profiling = profile === "1";
+  const requestStart = profiling ? performance.now() : 0;
+  const timings: Record<string, number> = {};
+  const observe = profiling ? (phase: string, elapsedMs: number) => { timings[phase] = Math.round(elapsedMs); } : undefined;
+  async function measured<T>(phase: string, task: () => Promise<T>): Promise<T> {
+    if (!profiling) return task();
+    const start = performance.now();
+    try { return await task(); } finally { observe!(phase, performance.now() - start); }
+  }
+  const user = await measured("sessao", getSessionUser);
   if (!user) redirect("/login");
-  const project = await getCurrentProject(user);
+  const project = await measured("projeto", () => getCurrentProject(user));
   if (!project) redirect("/projects");
 
-  const { f, img, view, category } = await searchParams;
   const admin = isAdmin(user);
   const cliente = isCliente(user);
   // Edicao em planilha: qualquer papel interno (operador + admin), cliente nao.
@@ -86,18 +95,18 @@ export default async function ProductsPage({ searchParams }: { searchParams: Pro
   // A fila e os contadores compartilham a mesma leitura de produtos e estados.
   // As demais consultas continuam independentes, em paralelo.
   const [{ products, counts, firstPendingId }, usage, { count: quotaBlockedCount }, categories] = await Promise.all([
-    getProductWorklistData(project.id, project.requiredPhotoCount, project.baseOnly),
-    getUsageForUser(user),
-    getQuotaBlockedInProject(project.id),
-    prisma.productCategory.findMany({
+    measured("dados_fila", () => getProductWorklistData(project.id, project.requiredPhotoCount, project.baseOnly, observe)),
+    measured("uso", () => getUsageForUser(user)),
+    measured("cota", () => getQuotaBlockedInProject(project.id)),
+    measured("categorias", () => prisma.productCategory.findMany({
       where: { projectId: project.id },
       select: { id: true, name: true },
       orderBy: { name: "asc" }
-    })
+    }))
   ]);
   const stage = workflowStage(counts, { firstPendingId });
   // Depende do resultado acima - so roda quando ha produto bloqueado por cota.
-  const quotaTeamName = quotaBlockedCount > 0 ? await getProjectTeamName(project.ownerId) : null;
+  const quotaTeamName = quotaBlockedCount > 0 ? await measured("time_cota", () => getProjectTeamName(project.ownerId)) : null;
 
   const worklist = (
     <>
@@ -124,7 +133,8 @@ export default async function ProductsPage({ searchParams }: { searchParams: Pro
       {usage && <PlanBanner usage={usage} />}
       <QuotaBlockedBanner count={quotaBlockedCount} teamName={quotaTeamName} />
 
-      <div className="mb-6 flex items-center gap-2">
+      {/* Diagnostico opt-in: somente duracoes numericas, apos validar sessao e acesso. */}
+      <div className="mb-6 flex items-center gap-2" data-products-load-timing={profiling ? JSON.stringify({ ...timings, dados_concluidos: Math.round(performance.now() - requestStart) }) : undefined}>
         <div>
           <Kicker>PRODUTOS</Kicker>
           <h1 className="mt-1 font-serif text-3xl" style={{ color: "var(--ink)" }}>Produtos</h1>

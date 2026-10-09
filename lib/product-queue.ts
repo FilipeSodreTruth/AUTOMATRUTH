@@ -104,17 +104,22 @@ export async function getQueueOrder(projectId: string): Promise<{ id: string; st
 
 export type QueueProduct = Awaited<ReturnType<typeof getProductQueue>>[number];
 
-async function loadQueueProducts(projectId: string) {
+type QueueLoadObserver = (phase: string, elapsedMs: number) => void;
+
+async function loadQueueProducts(projectId: string, observe?: QueueLoadObserver) {
+  const baseStart = observe ? performance.now() : 0;
   // Pais + produtos simples (asc = mesma ordem da navegacao prev/next).
   const baseProducts = await prisma.productReview.findMany({
     where: { projectId, relationType: { not: "variation" } },
     orderBy: { createdAt: "asc" },
     select: productInclude
   });
+  observe?.("fila_base", performance.now() - baseStart);
 
   // Variacoes ENTRAM na fila quando o pai NAO clona ("Clonar dados do pai" = Nao):
   // cada variacao gera a propria descricao. Pai que clona (Sim) -> so o pai aparece.
   const parentSkus = nonCloningParentSkus(baseProducts);
+  const variationStart = observe ? performance.now() : 0;
   const shownVariations = parentSkus.length
     ? await prisma.productReview.findMany({
         where: { projectId, relationType: "variation", parentSku: { in: parentSkus } },
@@ -122,6 +127,7 @@ async function loadQueueProducts(projectId: string) {
         select: productInclude
       })
     : [];
+  observe?.("variacoes", performance.now() - variationStart);
   return interleaveVariations(baseProducts, shownVariations);
 }
 
@@ -153,15 +159,18 @@ type QueueSummary = {
   lowConfidence: number;
 };
 
-export async function getProductWorklistData(projectId: string, requiredPhotoCount = SLOTS_NECESSARIOS, baseOnly = false) {
-  const rows = await loadQueueProducts(projectId);
+export async function getProductWorklistData(projectId: string, requiredPhotoCount = SLOTS_NECESSARIOS, baseOnly = false, observe?: QueueLoadObserver) {
+  const rows = await loadQueueProducts(projectId, observe);
+  const countStart = observe ? performance.now() : 0;
   const snapshot: CountSnapshot = {
     products: rows,
     latestDecisionByProduct: new Map(rows.flatMap(p => p.decisions[0] ? [[p.id, p.decisions[0].decision] as const] : [])),
     latestGenerationByProduct: new Map(rows.flatMap(p => p.aiGenerations[0] ? [[p.id, p.aiGenerations[0].status] as const] : [])),
     imagesByProduct: new Map(rows.map(p => [p.id, p.images]))
   };
-  return { products: queueForBrowser(rows), ...countSnapshot(snapshot, requiredPhotoCount, baseOnly) };
+  const result = { products: queueForBrowser(rows), ...countSnapshot(snapshot, requiredPhotoCount, baseOnly) };
+  observe?.("calculo_contadores", performance.now() - countStart);
+  return result;
 }
 
 export async function getQueueCounts(projectId: string, requiredPhotoCount = SLOTS_NECESSARIOS, baseOnly = false): Promise<QueueSummary> {
