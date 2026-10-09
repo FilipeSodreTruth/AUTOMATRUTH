@@ -1,5 +1,31 @@
 # Handoff - Central de Curadoria e Precificacao Mercado Livre (AutomaTruth)
 
+## Sessao 2026-10-09 (produtos: contadores pelo mesmo snapshot da lista)
+
+Usuario pediu continuar a investigacao. Com a PR #113 publicada, nova medicao
+em producao ainda levou 11,0s para a lista completa do Comel998 ficar pronta.
+A pagina chamava `getProductQueue` e `getQueueCounts` em paralelo, repetindo
+leituras de produtos, decisoes, geracoes e imagens para calcular os contadores.
+
+`getProductWorklistData` compartilha os estados ja lidos para a fila com o mesmo
+algoritmo de contadores, extraido sem alterar seu corpo. O select acrescenta o
+status da ultima geracao e campos de proibicao somente para uso no servidor;
+`queueForBrowser` remove esses metadados e o texto completo. O dashboard mantem
+`getQueueCounts` com sua consulta enxuta, sem carregar candidatos ou descricoes.
+Nao ha cache persistente nem nova API; os dados sao atuais em cada abertura.
+
+Comparacao read-only contra o banco real, projetando dados completos e todos os
+contadores antes/depois: igualdade exata em Ferrari100, Real Print335, Comel998
+e um projeto de 30 linhas com 5 variacoes. SELECTs cairam de 9 para 5, 13 para 8,
+10 para 6 e 19 para 14, respectivamente. Nao e uma comparacao de desempenho do
+site: o ganho de latencia exige medicao apos publicar.
+
+Verificacao: 261 arquivos / 2749 testes, TypeScript e build passaram. Cinco testes
+novos cobrem fotos4/6, baseOnly, exportados, proibidos, pais/variacoes, estados
+recentes, caminho do dashboard e ausencia das consultas duplicadas. Revisao
+independente sem criticas/importantes; confirmou corpo do calculo identico.
+Sem migration ou escrita no banco durante os diagnosticos.
+
 ## Sessao 2026-10-08 (produtos: tabela no navegador apos hidratacao)
 
 Investigacao adicional solicitada pelo usuario apos as PRs #111/#112. HTTP
