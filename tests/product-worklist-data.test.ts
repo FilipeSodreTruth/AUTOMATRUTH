@@ -1,10 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ALL_SLOTS } from "@/lib/image-roles";
 
-const db = vi.hoisted(() => ({ products: vi.fn(), decisions: vi.fn(), generations: vi.fn(), images: vi.fn() }));
+const db = vi.hoisted(() => ({ products: vi.fn(), decisions: vi.fn(), generations: vi.fn(), images: vi.fn(), packed: vi.fn() }));
 vi.mock("@/lib/prisma", () => ({ prisma: {
   productReview: { findMany: db.products }, reviewDecision: { findMany: db.decisions },
-  aiGeneration: { findMany: db.generations }, productImage: { findMany: db.images }
+  aiGeneration: { findMany: db.generations }, productImage: { findMany: db.images }, $queryRaw: db.packed
 } }));
 import { getProductWorklistData, getQueueCounts } from "@/lib/product-queue";
 
@@ -39,6 +39,7 @@ describe("lista e contadores na mesma leitura", () => {
   ])("mantém regras de fotos com meta %i e baseOnly %s", async (required, baseOnly, photosToReview, photosGenerating, readyToExport) => {
     const rows = fixture();
     db.products.mockResolvedValue(rows);
+    db.packed.mockResolvedValue(rows);
     const result = await getProductWorklistData("project", required, baseOnly);
     expect(result.counts).toEqual({ total: 8, pendingReview: 1, readyForAi: 1, generatedTexts: 0,
       photosToReview, photosGenerating, readyToExport, exported: 1 });
@@ -52,6 +53,9 @@ describe("lista e contadores na mesma leitura", () => {
     expect(db.decisions).not.toHaveBeenCalled();
     expect(db.generations).not.toHaveBeenCalled();
     expect(db.images).not.toHaveBeenCalled();
+    expect(db.packed).toHaveBeenCalledOnce();
+    expect(db.products.mock.calls[0][0].select).not.toHaveProperty("images");
+    expect(db.products.mock.calls[0][0].select).not.toHaveProperty("aiGenerations");
   });
 
   it("mantém pai e variações intercalados e usa somente a geração mais recente", async () => {
@@ -61,6 +65,12 @@ describe("lista e contadores na mesma leitura", () => {
     ]).mockResolvedValueOnce([
       row("v1", { parentSku: "P", relationType: "variation", status: "variation_no_ml", aiGenerations: [{ status: "ai_rejected" }] }),
       row("v2", { parentSku: "P", relationType: "variation", status: "ai_generated", aiGenerations: [{ status: "ai_generated" }] })
+    ]);
+    db.packed.mockResolvedValue([
+      row("v2", { parentSku:"P",relationType:"variation",status:"ai_generated",aiGenerations:[{status:"ai_generated"}] }),
+      row("clone", { sku:"C",relationType:"parent",cloneParentData:true,status:"ai_generated",decisions:[{decision:"confirmed"}],aiGenerations:[{status:"ai_generated"}] }),
+      row("parent", { sku:"P",relationType:"parent",scoreChosen:40,decisions:[{decision:"confirmed"}] }),
+      row("v1", { parentSku:"P",relationType:"variation",status:"variation_no_ml",aiGenerations:[{status:"ai_rejected"}] })
     ]);
     const result = await getProductWorklistData("project");
     expect(result.products.map(p => p.id)).toEqual(["parent", "v1", "v2", "clone"]);
@@ -74,11 +84,32 @@ describe("lista e contadores na mesma leitura", () => {
   it("preserva o caminho enxuto do dashboard e os mesmos totais", async () => {
     const rows = fixture();
     db.products.mockResolvedValue(rows);
+    db.packed.mockResolvedValue(rows);
     db.decisions.mockResolvedValue(rows.flatMap(p => (p.decisions as any[]).map(d => ({ productReviewId: p.id, decision: d.decision }))));
     db.generations.mockResolvedValue(rows.flatMap(p => (p.aiGenerations as any[]).map(g => ({ productReviewId: p.id, status: g.status }))));
     db.images.mockResolvedValue(rows.flatMap(p => (p.images as any[]).map(image => ({ productReviewId: p.id, ...image }))));
     const dashboard = await getQueueCounts("project");
     const { products: _products, ...summary } = await getProductWorklistData("project");
     expect(summary).toEqual(dashboard);
+  });
+
+  it("preserva o candidato do caminho anterior e parametriza o identificador do projeto", async () => {
+    const candidate={id:"previous",warnings:"alerta salvo",conflicts:null};
+    db.products.mockResolvedValue([row("p",{candidates:[candidate]})]);
+    db.packed.mockResolvedValue([row("p",{candidates:[]})]);
+    const id="project'; SELECT 1; --";
+    const result=await getProductWorklistData(id);
+    expect(result.products[0].candidates).toEqual([candidate]);
+    const statement=db.packed.mock.calls[0][0];
+    expect(statement.text).not.toContain(id);
+    expect(statement.values).toContain(id);
+  });
+
+  it("nao faz a consulta agrupada quando a fila esta vazia", async () => {
+    db.products.mockResolvedValue([]);
+    const result=await getProductWorklistData("empty");
+    expect(result.products).toEqual([]);
+    expect(result.counts.total).toBe(0);
+    expect(db.packed).not.toHaveBeenCalled();
   });
 });

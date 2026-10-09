@@ -1,5 +1,6 @@
 import { prisma } from "@/lib/prisma";
-import type { ProductReview } from "@prisma/client";
+import type { Prisma, ProductReview } from "@prisma/client";
+import { productWorklistQuery } from "@/lib/product-worklist-query";
 import type { StageCounts } from "@/lib/workflow-stage";
 import { countsAsRequiredPhoto, countsTowardsPhotoStatus } from "@/lib/image-roles";
 import { ownImageCount, SLOTS_NECESSARIOS } from "@/lib/product-report";
@@ -105,6 +106,32 @@ export async function getQueueOrder(projectId: string): Promise<{ id: string; st
 export type QueueProduct = Awaited<ReturnType<typeof getProductQueue>>[number];
 
 type QueueLoadObserver = (phase: string, elapsedMs: number) => void;
+type LoadedQueueProduct = Prisma.ProductReviewGetPayload<{ select: typeof productInclude }>;
+
+async function loadPackedWorklist(projectId: string, observe?: QueueLoadObserver): Promise<LoadedQueueProduct[]> {
+  const orderStart = observe ? performance.now() : 0;
+  // Mantem a selecao de candidatos feita pelo Prisma, inclusive em empates de
+  // score/data, e a mesma ordem/intercalacao usada na navegacao anterior/proximo.
+  const select = { id: true, sku: true, parentSku: true, relationType: true, cloneParentData: true, status: true,
+    candidates: productInclude.candidates };
+  const base = await prisma.productReview.findMany({ where: { projectId, relationType: { not: "variation" } },
+    orderBy: { createdAt: "asc" }, select });
+  const parentSkus = nonCloningParentSkus(base);
+  const variations = parentSkus.length ? await prisma.productReview.findMany({
+    where: { projectId, relationType: "variation", parentSku: { in: parentSkus } }, orderBy: { createdAt: "asc" }, select
+  }) : [];
+  const seeds = interleaveVariations(base, variations);
+  observe?.("fila_ordem", performance.now() - orderStart);
+  if (!seeds.length) return [];
+  const dataStart = observe ? performance.now() : 0;
+  const rows = await prisma.$queryRaw<Omit<LoadedQueueProduct, "candidates">[]>(productWorklistQuery(projectId, seeds.map(p => p.id)));
+  observe?.("fila_relacoes", performance.now() - dataStart);
+  const byId = new Map(rows.map(row => [row.id, row]));
+  return seeds.flatMap(seed => {
+    const row = byId.get(seed.id);
+    return row ? [{ ...row, candidates: seed.candidates }] : [];
+  });
+}
 
 async function loadQueueProducts(projectId: string, observe?: QueueLoadObserver) {
   const baseStart = observe ? performance.now() : 0;
@@ -160,7 +187,7 @@ type QueueSummary = {
 };
 
 export async function getProductWorklistData(projectId: string, requiredPhotoCount = SLOTS_NECESSARIOS, baseOnly = false, observe?: QueueLoadObserver) {
-  const rows = await loadQueueProducts(projectId, observe);
+  const rows = await loadPackedWorklist(projectId, observe);
   const countStart = observe ? performance.now() : 0;
   const snapshot: CountSnapshot = {
     products: rows,
