@@ -1,4 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { NextRequest } from "next/server";
+import { middleware } from "@/middleware";
+import { SESSION_COOKIE } from "@/lib/auth-token";
 
 vi.mock("@/lib/session", () => ({ getSessionUser: vi.fn(), isAdmin: (user: { role: string } | null) => user?.role === "admin" }));
 vi.mock("@/lib/runtime-diagnostics", () => ({ getRuntimeDiagnostics: vi.fn() }));
@@ -49,5 +52,25 @@ describe("GET /api/admin/runtime-diagnostics", () => {
     const payload = await response.json();
     expect(payload).toEqual({ ok: false, error: "Nao foi possivel coletar o diagnostico de recursos." });
     expect(JSON.stringify(payload)).not.toContain("SECRET");
+  });
+});
+
+describe("middleware de runtime-diagnostics", () => {
+  it.each([undefined, "cookie-invalido"])("nega cookie %j sem armazenar a resposta", async (cookie) => {
+    const request = new NextRequest("http://localhost/api/admin/runtime-diagnostics", {
+      headers: cookie ? { cookie: `${SESSION_COOKIE}=${cookie}` } : {},
+    });
+    const response = await middleware(request);
+    expect(response.status).toBe(401);
+    expect(await response.json()).toEqual({ ok: false, error: "Nao autenticado." });
+    expect(response.headers.get("Cache-Control")).toBe("private, no-store");
+    expect(getRuntimeDiagnostics).not.toHaveBeenCalled();
+  });
+
+  it.each(["/api/projects", "/api/admin/runtime-diagnostics/extra"])("preserva a recusa de outra API %s", async (path) => {
+    const response = await middleware(new NextRequest(`http://localhost${path}`));
+    expect(response.status).toBe(401);
+    expect(await response.json()).toEqual({ ok: false, error: "Nao autenticado." });
+    expect(response.headers.get("Cache-Control")).toBeNull();
   });
 });
