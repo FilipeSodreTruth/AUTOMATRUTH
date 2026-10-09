@@ -12,7 +12,7 @@ import { QuotaBlockedBanner } from "@/components/products/QuotaBlockedBanner";
 import { getUsageForUser } from "@/lib/client-account-db";
 import { fromJsonString } from "@/lib/json";
 import { getCurrentProject } from "@/lib/project-context";
-import { getProductQueue, getQueueCounts } from "@/lib/product-queue";
+import { getProductWorklistData } from "@/lib/product-queue";
 import { prisma } from "@/lib/prisma";
 import { getProjectTeamName, getQuotaBlockedInProject } from "@/lib/quota-blocked";
 import { getSessionUser, isAdmin, isCliente } from "@/lib/session";
@@ -83,11 +83,10 @@ export default async function ProductsPage({ searchParams }: { searchParams: Pro
     );
   }
 
-  // Cinco consultas independentes: em serie cada uma paga a ida e volta ate o
-  // Supabase, uma depois da outra. Em paralelo a pagina espera so a mais lenta.
-  const [products, { counts, firstPendingId }, usage, { count: quotaBlockedCount }, categories] = await Promise.all([
-    getProductQueue(project.id),
-    getQueueCounts(project.id, project.requiredPhotoCount, project.baseOnly),
+  // A fila e os contadores compartilham a mesma leitura de produtos e estados.
+  // As demais consultas continuam independentes, em paralelo.
+  const [{ products, counts, firstPendingId }, usage, { count: quotaBlockedCount }, categories] = await Promise.all([
+    getProductWorklistData(project.id, project.requiredPhotoCount, project.baseOnly),
     getUsageForUser(user),
     getQuotaBlockedInProject(project.id),
     prisma.productCategory.findMany({

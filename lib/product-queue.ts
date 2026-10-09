@@ -1,4 +1,5 @@
 import { prisma } from "@/lib/prisma";
+import type { ProductReview } from "@prisma/client";
 import type { StageCounts } from "@/lib/workflow-stage";
 import { countsAsRequiredPhoto, countsTowardsPhotoStatus } from "@/lib/image-roles";
 import { ownImageCount, SLOTS_NECESSARIOS } from "@/lib/product-report";
@@ -45,13 +46,15 @@ const productScalars = {
 
 const productInclude = {
   ...productScalars,
+  prohibitedMarketplaces: true,
+  prohibitedReason: true,
   decisions: {
     orderBy: { createdAt: "desc" as const },
     take: 1,
     select: { id: true, decision: true, candidateId: true, candidate: candidateSelect }
   },
   candidates: { orderBy: [{ score: "desc" as const }, { createdAt: "desc" as const }], take: 1, ...candidateSelect },
-  aiGenerations: { orderBy: { createdAt: "desc" as const }, take: 1, select: { id: true, titleSeo: true, descriptionHtml: true } },
+  aiGenerations: { orderBy: { createdAt: "desc" as const }, take: 1, select: { id: true, status: true, titleSeo: true, descriptionHtml: true } },
   // slot/publicUrl: pra mostrar a foto de fundo branco + mini preview das 4 na
   // lista de produtos (ProductsWorklist), sem bater no banco por produto.
   images: { select: { slot: true, status: true, publicUrl: true } },
@@ -101,7 +104,7 @@ export async function getQueueOrder(projectId: string): Promise<{ id: string; st
 
 export type QueueProduct = Awaited<ReturnType<typeof getProductQueue>>[number];
 
-export async function getProductQueue(projectId: string) {
+async function loadQueueProducts(projectId: string) {
   // Pais + produtos simples (asc = mesma ordem da navegacao prev/next).
   const baseProducts = await prisma.productReview.findMany({
     where: { projectId, relationType: { not: "variation" } },
@@ -119,20 +122,53 @@ export async function getProductQueue(projectId: string) {
         select: productInclude
       })
     : [];
-  // O botão Texto só precisa saber se há texto. Não serialize centenas de
-  // descrições no RSC inicial; o editor lê a versão atual ao ser aberto.
-  return interleaveVariations(baseProducts, shownVariations).map(({ aiGenerations, ...product }) => ({
+  return interleaveVariations(baseProducts, shownVariations);
+}
+
+function queueForBrowser(rows: Awaited<ReturnType<typeof loadQueueProducts>>) {
+  // Texto completo e metadados dos contadores ficam somente no servidor.
+  return rows.map(({ aiGenerations, prohibitedMarketplaces: _marketplaces, prohibitedReason: _reason, ...product }) => ({
     ...product,
     hasAi: Boolean(aiGenerations[0]?.titleSeo || aiGenerations[0]?.descriptionHtml)
   }));
 }
 
-export async function getQueueCounts(projectId: string, requiredPhotoCount = SLOTS_NECESSARIOS, baseOnly = false): Promise<{
+export async function getProductQueue(projectId: string) {
+  return queueForBrowser(await loadQueueProducts(projectId));
+}
+
+type CountProduct = Pick<ProductReview, "id" | "sku" | "parentSku" | "originalName" | "relationType" | "cloneParentData" |
+  "status" | "useOwnImages" | "ownImages" | "confidenceLevel" | "scoreChosen" | "prohibitedMarketplaces" | "prohibitedReason" |
+  "blingExportedAt" | "olistExportedAt">;
+type CountSnapshot = {
+  products: CountProduct[];
+  latestDecisionByProduct: Map<string, string>;
+  latestGenerationByProduct: Map<string, string>;
+  imagesByProduct: Map<string, Array<{ slot: string; status: string }>>;
+};
+type QueueSummary = {
   counts: StageCounts;
   firstPendingId: string | null;
   prohibited: ProhibitedRow[];
   lowConfidence: number;
-}> {
+};
+
+export async function getProductWorklistData(projectId: string, requiredPhotoCount = SLOTS_NECESSARIOS, baseOnly = false) {
+  const rows = await loadQueueProducts(projectId);
+  const snapshot: CountSnapshot = {
+    products: rows,
+    latestDecisionByProduct: new Map(rows.flatMap(p => p.decisions[0] ? [[p.id, p.decisions[0].decision] as const] : [])),
+    latestGenerationByProduct: new Map(rows.flatMap(p => p.aiGenerations[0] ? [[p.id, p.aiGenerations[0].status] as const] : [])),
+    imagesByProduct: new Map(rows.map(p => [p.id, p.images]))
+  };
+  return { products: queueForBrowser(rows), ...countSnapshot(snapshot, requiredPhotoCount, baseOnly) };
+}
+
+export async function getQueueCounts(projectId: string, requiredPhotoCount = SLOTS_NECESSARIOS, baseOnly = false): Promise<QueueSummary> {
+  return countSnapshot(await loadCountSnapshot(projectId), requiredPhotoCount, baseOnly);
+}
+
+async function loadCountSnapshot(projectId: string): Promise<CountSnapshot> {
   // O dashboard so precisa de estados. Antes ele carregava a fila inteira com
   // candidatos, prompts e imagens completas, o que estourava o timeout do
   // Postgres em projetos maiores.
@@ -213,6 +249,11 @@ export async function getQueueCounts(projectId: string, requiredPhotoCount = SLO
     imagesByProduct.set(image.productReviewId, [...(imagesByProduct.get(image.productReviewId) ?? []), image]);
   }
 
+  return { products, latestDecisionByProduct, latestGenerationByProduct, imagesByProduct };
+}
+
+function countSnapshot(snapshot: CountSnapshot, requiredPhotoCount: number, baseOnly: boolean): QueueSummary {
+  const { products, latestDecisionByProduct, latestGenerationByProduct, imagesByProduct } = snapshot;
   const baseProducts = products.filter((p) => p.relationType !== "variation");
   const shownVariations = products.filter((p) => p.relationType === "variation");
 
