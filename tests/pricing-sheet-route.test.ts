@@ -23,6 +23,23 @@ import { latestResultsForMarketplace } from "@/lib/pricing-sheet-results";
 import { getSessionUser } from "@/lib/session";
 
 describe("GET /api/projects/[id]/pricing-sheet", () => {
+  it("exporta o custo atual do cadastro mantendo o preco e o historico da rodada", async () => {
+    const saved = { id: "r1", productReviewId: "p1", sku: "SKU-1", productName: "Produto",
+      suggestedPrice: 100, createdAt: new Date(), cost: 10, marketplaceFeeAmount: 12,
+      fixedFeeAmount: 0, shippingCostAmount: 8, taxPercent: 7, extraFixedFee: 1,
+      desiredMarginPercent: null, scenarios: [], marketplacePriceApprovals: [],
+      productReview: { cost: 28.25 } };
+    pricingProductResultFindMany.mockImplementation(async query => {
+      if (query.select) return query.where.pricingRun.marketplace === "mercado_livre" ? [saved] : [];
+      return [saved];
+    });
+    const response = await GET(new Request("http://localhost"), { params: Promise.resolve({ id: "p1" }) });
+    const workbook = new ExcelJS.Workbook(); await workbook.xlsx.load(await response.arrayBuffer());
+    const sheet = workbook.getWorksheet("Mercado Livre")!;
+    expect(sheet.getCell("E4").value).toBe(28.25);
+    expect(saved.cost).toBe(10);
+  });
+
   beforeEach(() => {
     pricingProductResultFindMany.mockReset();
     vi.mocked(getSessionUser).mockResolvedValue({ id: "u1", role: "operador" } as never);

@@ -7,7 +7,7 @@ import {
 } from "@/lib/ml-package-dimensions";
 import { isConfirmedMlPricingCategory } from "@/lib/ml-pricing-category";
 import { prisma } from "@/lib/prisma";
-import { parseBrazilianNumber } from "@/lib/utils";
+import { currentProductCost } from "@/lib/pricing-current-cost";
 
 export const BASIS_POINTS_SCALE = 10_000;
 export const MAX_MARKETPLACE_PRICE_CENTS = 100_000_000;
@@ -503,19 +503,7 @@ function readCurrentCostCents(
   product: ApprovalProduct,
   fallbackCost: number | null
 ): number {
-  const raw = fromJsonString<Record<string, unknown>>(
-    product.rawSpreadsheetData,
-    {}
-  );
-  const rawCost = parseBrazilianNumber((
-    raw.Custo ??
-      raw.custo ??
-      raw["Custo (R$)"] ??
-      raw["Custo do produto"] ??
-      raw["Preço de Custo"] ??
-      raw["Preco de Custo"]
-  ) as never);
-  const cost = product.cost ?? rawCost ?? fallbackCost;
+  const cost = currentProductCost(product, fallbackCost);
   if (cost == null || cost <= 0) {
     throw new MarketplaceApprovalError(
       "Produto sem custo válido.",

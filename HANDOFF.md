@@ -1,5 +1,28 @@
 # Handoff - Central de Curadoria e Precificacao Mercado Livre (AutomaTruth)
 
+## Sessao 2026-10-15 (custo atual do cadastro na precificacao)
+
+Produto com custo atualizado continuava mostrando o custo congelado na ultima
+rodada. Uma tentativa que falhou sem custo tambem virava card decidido, impedindo
+o produto de voltar a aguardar geracao com os dados corrigidos.
+
+`lib/pricing-current-cost.ts` compoe o custo cadastral atual sem alterar o historico.
+Coluna `ProductReview.cost` tem prioridade; dados legados com coluna nula continuam
+lendo o Custo do JSON. Cadastro sem custo em ambas as fontes nao recupera o custo
+da rodada antiga. Resultados avulsos mantem o custo proprio.
+
+Pagina ML/Shopee/TikTok, download XLSX, simulacao ML, confirmacao de categoria e
+aprovacao usam a mesma fonte. Lucro e margem dos cenarios acompanham o custo atual;
+o preco de venda permanece ate o operador gerar ou escolher outro. A pagina avisa
+quando o custo mudou. So o erro especifico de falta de custo volta a aguardando:
+falhas de cotacao manuais sem custo continuam visiveis. Ao confirmar categoria,
+a nova cotacao salva o custo efetivamente utilizado.
+
+Validacao: `npm test`, 264 arquivos e 2794 testes passando; `npx tsc --noEmit` e
+`git diff --check` limpos. Regressao reproduzida antes das correcoes. Revisao
+independente concluida sem achados pendentes. Branch isolada sobre `origin/main`;
+sem migracoes, reprecificacao de projetos ou alteracao de dados nesta etapa.
+
 ## Sessao 2026-10-09 (produtos: relacoes da fila agrupadas)
 
 Diagnostico na producao, Comel (998), PR #115/BUILD_ID FOZeu_GI1jBKDH3XhxMU4:

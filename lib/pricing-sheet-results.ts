@@ -1,5 +1,6 @@
 import { prisma } from "@/lib/prisma";
 import { latestResultPerProduct } from "@/lib/pricing-sheet";
+import { withCurrentProductCost, withCurrentScenarioCost } from "@/lib/pricing-current-cost";
 
 const HISTORY_PAGE_SIZE = 500;
 
@@ -52,6 +53,7 @@ export async function latestResultsForMarketplace(
   const results = await prisma.pricingProductResult.findMany({
     where: { id: { in: ids } },
     include: {
+      productReview: { select: { cost: true, rawSpreadsheetData: true } },
       scenarios: true,
       // sellerType da rodada: vendedor CPF com mais de 450 pedidos paga R$3 a mais na Shopee.
       pricingRun: { select: { sellerType: true } },
@@ -66,7 +68,9 @@ export async function latestResultsForMarketplace(
   });
   // O preco aprovado na tela (inclusive o editado a mao) e o que vale: sem isso a
   // planilha mostrava o sugerido recalculado pela margem desejada.
-  return latestResultPerProduct(results.map(({ marketplacePriceApprovals, ...result }) => {
+  return latestResultPerProduct(results.map(({ marketplacePriceApprovals, ...saved }) => {
+    const current = withCurrentProductCost(saved);
+    const result = { ...current, scenarios: (current.scenarios ?? []).map(scenario => withCurrentScenarioCost(scenario, current.cost)) };
     const approval = marketplacePriceApprovals[0];
     if (!approval) return result;
     const scenario = approval.pricingListingScenario;

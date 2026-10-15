@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { withCurrentProductCost } from "@/lib/pricing-current-cost";
 import { fromJsonString } from "@/lib/json";
 import { meliFetch } from "@/lib/meli-client";
 import {
@@ -185,6 +186,7 @@ export async function PUT(request: Request, context: RouteContext) {
       const updated = await database.pricingProductResult.updateMany({
         where: { id: result.id, categoryRevision: observedRevision },
         data: {
+          cost: result.cost,
           categoryId,
           categoryName: officialCategory.name,
           categoryPath: JSON.stringify(officialCategory.path),
@@ -239,6 +241,7 @@ export async function PUT(request: Request, context: RouteContext) {
     return NextResponse.json({
       ok: true,
       result: {
+        cost: result.cost,
         categoryId,
         categoryName: officialCategory.name,
         categoryPath: JSON.stringify(officialCategory.path),
@@ -298,7 +301,7 @@ async function loadAccessibleMlResult(
       )
     };
   }
-  return { result, response: null };
+  return { result: withCurrentProductCost(result), response: null };
 }
 
 async function validateOfficialCategory(categoryId: string) {

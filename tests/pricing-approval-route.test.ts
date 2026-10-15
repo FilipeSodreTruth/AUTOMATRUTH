@@ -337,6 +337,14 @@ describe("buildMarketplaceApprovalHash", () => {
 });
 
 describe("POST /api/pricing/approvals", () => {
+  it("nao aprova usando custo antigo depois que o cadastro teve o custo removido", async () => {
+    resultFindUnique.mockResolvedValue({ ...shopeeResult,
+      productReview: { ...parent, cost: null, rawSpreadsheetData: "{}" } });
+    const response = await POST(postRequest({ pricingProductResultId: "result-1", approvedPriceCents: 9490, pricingListingScenarioId: null }));
+    expect(response.status).toBe(422);
+    expect(approvalUpsert).not.toHaveBeenCalled();
+  });
+
   it("recalcula Shopee com dados do servidor e faz upsert por projeto, pai e canal", async () => {
     const response = await POST(postRequest({
       pricingProductResultId: "result-1",
