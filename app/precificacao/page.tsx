@@ -26,7 +26,8 @@ import { toCompetitorSummary } from "@/lib/pricing-competitor-view";
 import { shortDate } from "@/lib/utils";
 import { prisma } from "@/lib/prisma";
 import { getSessionUser, isAdmin, isCliente } from "@/lib/session";
-import { readProductCost } from "@/lib/product-cost";
+import { currentProductCost, withCurrentProductCost, withCurrentScenarioCost } from "@/lib/pricing-current-cost";
+import { MISSING_PRODUCT_COST_ERROR } from "@/lib/product-cost";
 import { fromJsonString } from "@/lib/json";
 
 type PricingPageProps = {
@@ -75,6 +76,8 @@ export default async function PricingPage({
           scenarios: { orderBy: { listingTypeId: "asc" } },
           productReview: {
             select: {
+              cost: true,
+              rawSpreadsheetData: true,
               blingProductId: true,
               ownImages: true,
               marketplacePriceApprovals: {
@@ -187,6 +190,7 @@ export default async function PricingPage({
           sku: true,
           originalName: true,
           price: true,
+          cost: true,
           rawSpreadsheetData: true,
           ownImages: true
         }
@@ -235,6 +239,8 @@ export default async function PricingPage({
           pricingRun: { select: { sellerType: true } },
           productReview: {
             select: {
+              cost: true,
+              rawSpreadsheetData: true,
               blingProductId: true,
               ownImages: true,
               marketplacePriceApprovals: {
@@ -249,7 +255,7 @@ export default async function PricingPage({
       })
     : [];
 
-  const results = latestRun?.results ?? [];
+  const results = (latestRun?.results ?? []).map(withCurrentProductCost);
   const suggestedPriceByProductReviewId = new Map(
     results
       .filter((result) => result.productReviewId)
@@ -259,7 +265,7 @@ export default async function PricingPage({
     id: product.id,
     sku: product.sku,
     name: product.originalName,
-    cost: readProductCost(fromJsonString<Record<string, unknown>>(product.rawSpreadsheetData, {})),
+    cost: currentProductCost(product, null),
     defaultPrice: suggestedPriceByProductReviewId.get(product.id) ?? product.price ?? null,
     thumbnail: fromJsonString<string[]>(product.ownImages, [])[0] ?? null
   }));
@@ -267,12 +273,20 @@ export default async function PricingPage({
   if (focusedProductId && !manualPricingProducts.some((product) => product.id === focusedProductId)) {
     notFound();
   }
-  const mlDecidedResults = latestResultByProduct.map((result) => ({
+  // A tentativa sem custo nao e uma decisao: o card usa o cadastro atual e
+  // permite gerar novamente, preservando a tentativa original no historico.
+  const decidedResults = latestResultByProduct.filter((result) => !(
+    result.status === "error" && result.suggestedPrice == null && (result.cost == null || result.cost <= 0)
+    && result.error === MISSING_PRODUCT_COST_ERROR
+  )).map(withCurrentProductCost);
+  const mlDecidedResults = decidedResults.map((result) => ({
     ...result,
+    scenarios: (result.scenarios ?? []).map(scenario => withCurrentScenarioCost(scenario, result.cost)),
     variationCount: result.sku ? variationCountByParentSku.get(result.sku) ?? 0 : 0
   })) as PricingWorkspaceResult[];
-  const shopeeDecidedResults = latestResultByProduct as unknown as ShopeePricingTableResult[];
-  const tiktokDecidedResults = latestResultByProduct as unknown as TikTokPricingTableResult[];
+  const shopeeDecidedResults = decidedResults as unknown as ShopeePricingTableResult[];
+  const tiktokDecidedResults = decidedResults as unknown as TikTokPricingTableResult[];
+  const changedCostCount = decidedResults.filter(result => result.costChanged).length;
   const decisions = marketplace === "mercado_livre"
     ? results.map((item) => toPricingDecision(item))
     : [];
@@ -341,6 +355,11 @@ export default async function PricingPage({
       </div>
 
       <PricingMarketplaceTabs active={marketplace} />
+
+      {changedCostCount > 0 && <p role="status" className="my-4 text-sm" style={{ color: "var(--warn)" }}>
+        O custo de {changedCostCount} produto(s) mudou no cadastro. Lucro e margem usam o custo atual.
+        Gere a precificação novamente para obter um novo preço com a margem desejada.
+      </p>}
 
       {currentProject ? (
         marketplace === "mercado_livre" ? (

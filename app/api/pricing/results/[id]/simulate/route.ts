@@ -7,6 +7,7 @@ import { parseUiSellerReputation } from "@/lib/ml-pricing-context";
 import { getSessionUser, isAdmin } from "@/lib/session";
 import { ensureProjectAccess } from "@/lib/project-context";
 import { prisma } from "@/lib/prisma";
+import { currentProductCost } from "@/lib/pricing-current-cost";
 
 export async function POST(request: Request, context: { params: Promise<{ id: string }> }) {
   const user = await getSessionUser();
@@ -36,12 +37,13 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
     );
   }
   const raw = fromJsonString<Record<string, unknown>>(result.productReview?.rawSpreadsheetData || result.rawInput, {});
+  const cost = currentProductCost(result.productReview, result.cost);
   const common = {
     categoryId: result.categoryId,
     price,
     // Comissao, frete e taxas do ML nao dependem do custo - so lucro e margem
     // dependem. Produto sem custo continua simulando preco normalmente.
-    cost: result.cost ?? 0,
+    cost: cost ?? 0,
     taxPercent: result.taxPercent || 0,
     extraPercent: result.extraPercent || 0,
     extraFixedFee: result.extraFixedFee || 0,
@@ -50,7 +52,7 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
     sellerReputation: parseUiSellerReputation(result.pricingRun.sellerReputation)
   };
   const quoted = await evaluateMlPriceScenarios(common);
-  const scenarios = result.cost == null
+  const scenarios = cost == null
     ? quoted.map((scenario) => ({ ...scenario, netProfit: null, netMarginPercent: null }))
     : quoted;
   return NextResponse.json({ ok: true, approvalEligible, scenarios });

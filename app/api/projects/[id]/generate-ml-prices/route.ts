@@ -17,7 +17,7 @@ import { ensureProjectAccess } from "@/lib/project-context";
 import { prisma } from "@/lib/prisma";
 import { getSessionUser, isCliente } from "@/lib/session";
 import { parseBrazilianNumber } from "@/lib/utils";
-import { readProductCost } from "@/lib/product-cost";
+import { MISSING_PRODUCT_COST_ERROR, readProductCost } from "@/lib/product-cost";
 
 function averageCuratedCompetitorPrice(competitors: PricingCompetitorInput[]): number | null {
   const prices = competitors
@@ -200,7 +200,7 @@ async function processRun(
               productName: product.originalName,
               cost,
               currentPrice: product.price,
-              error: "Sem custo valido. Defina o custo no card do produto, na tela do produto ou no Bling.",
+              error: MISSING_PRODUCT_COST_ERROR,
               status: "error"
             }
           });
