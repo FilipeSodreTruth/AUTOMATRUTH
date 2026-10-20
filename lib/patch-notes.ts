@@ -8,6 +8,12 @@ export type PatchNote = {
 // CLAUDE.md na raiz do repo pra convencao de quando adicionar uma entrada).
 export const PATCH_NOTES: PatchNote[] = [
   {
+    date: "2026-10-20",
+    title: "Use sua descrição pronta e gere só o título",
+    description:
+      "No campo de descrição manual, escolha entre salvar o texto como referência e gerar o anúncio ou usar a descrição como está e gerar apenas o título. A descrição pronta mantém seu conteúdo e suas quebras de linha, inclusive na exportação."
+  },
+  {
     date: "2026-10-15",
     title: "Custo do cadastro atualizado na precificação",
     description: "Alterou o custo de um produto? A precificação, as simulações e a planilha passam a usar o valor atual para calcular lucro e margem. Tentativas que falharam por falta de custo voltam a aguardar geração. O preço de venda só muda quando você gera ou escolhe outro preço."

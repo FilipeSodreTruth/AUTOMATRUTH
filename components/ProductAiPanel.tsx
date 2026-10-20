@@ -1,12 +1,13 @@
 "use client";
 
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Check, Loader2, Pencil, Wand2, X } from "lucide-react";
 import { Panel } from "@/components/hud";
 import { Button, Textarea } from "@/components/ui";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { useDialogA11y } from "@/components/useDialogA11y";
+import { htmlToPlainText, plainTextToHtml } from "@/components/products/text-html";
 
 // Painel de geracao e edicao de texto dentro da pagina do produto.
 // "Gerar descricao" usa o mesmo prompt do lote, so para este produto, e marca
@@ -59,6 +60,21 @@ export function ProductAiPanel({
   const [baseline, setBaseline] = useState({ t: initialTitleSeo, d: htmlToPlainText(initialDescriptionHtml) });
   const [discardOpen, setDiscardOpen] = useState(false);
   const dirty = titleSeo !== baseline.t || descriptionText !== baseline.d;
+  const lastServerCopy = useRef({ t: initialTitleSeo, d: initialDescriptionHtml, s: initialStatus });
+  const newerSavedCopy = dirty && (baseline.t !== initialTitleSeo || baseline.d !== htmlToPlainText(initialDescriptionHtml));
+  // Outro painel pode salvar uma descrição final. Sincroniza apenas quando
+  // a versão recebida muda, preservando edições ainda não salvas.
+  useEffect(() => {
+    const previous = lastServerCopy.current;
+    if (previous.t === initialTitleSeo && previous.d === initialDescriptionHtml && previous.s === initialStatus) return;
+    if (dirty) return;
+    lastServerCopy.current = { t: initialTitleSeo, d: initialDescriptionHtml, s: initialStatus };
+    const text = htmlToPlainText(initialDescriptionHtml);
+    setTitleSeo(initialTitleSeo);
+    setDescriptionText(text);
+    setStatus(initialStatus);
+    setBaseline({ t: initialTitleSeo, d: text });
+  }, [initialTitleSeo, initialDescriptionHtml, initialStatus, dirty]);
   const requestClose = useCallback(() => {
     if (dirty) setDiscardOpen(true);
     else setModalOpen(false);
@@ -82,8 +98,7 @@ export function ProductAiPanel({
       setDescriptionText(htmlToPlainText(data.descriptionHtml ?? ""));
       setSpecWarning(data.specWarning ?? null);
       setStatus("ai_generated");
-      // O texto gerado JA esta salvo no servidor: sem isto, fechar depois de
-      // gerar pedia "descartar alteracoes" e o descarte voltava ao texto antigo.
+      // O texto gerado já está salvo: fechar volta para esta versão.
       setBaseline({ t: data.titleSeo ?? "", d: htmlToPlainText(data.descriptionHtml ?? "") });
       setMessage({ type: "success", text: "Texto gerado. Revise abaixo." });
       setModalOpen(true);
@@ -96,6 +111,7 @@ export function ProductAiPanel({
   }
 
   async function applyAdjustment() {
+    if (newerSavedCopy) return;
     setAdjusting(true);
     setMessage({ type: "success", text: "Aplicando ajuste com IA..." });
     const response = await fetch(`/api/products/${productId}/generate-ai`, {
@@ -120,13 +136,14 @@ export function ProductAiPanel({
     setTitleSeo(nextTitle);
     setDescriptionText(nextDescription);
     setStatus("ai_generated");
-    // Ajuste tambem ja esta salvo no servidor - baseline acompanha (ver generate()).
+    // O ajuste também já está salvo no servidor.
     setBaseline({ t: nextTitle, d: nextDescription });
     setMessage({ type: "success", text: "Ajuste aplicado." });
     router.refresh();
   }
 
   async function approve() {
+    if (newerSavedCopy) return;
     setMessage({ type: "success", text: "Aprovando texto..." });
     const response = await fetch(`/api/products/${productId}/ai-approval`, {
       method: "POST",
@@ -142,6 +159,7 @@ export function ProductAiPanel({
       return;
     }
     setStatus("ai_approved");
+    setBaseline({ t: titleSeo, d: descriptionText });
     setMessage({ type: "success", text: "Texto aprovado." });
     setModalOpen(false);
     router.refresh();
@@ -229,7 +247,8 @@ export function ProductAiPanel({
                 </div>
                 <Textarea value={titleSeo} onChange={(event) => setTitleSeo(event.target.value)} className="mb-4 min-h-[64px] w-full text-base" />
                 <p className="mb-2 text-xs font-semibold uppercase" style={{ color: "var(--muted)" }}>Descrição em texto normal</p>
-                <Textarea value={descriptionText} onChange={(event) => setDescriptionText(event.target.value)} className="min-h-[160px] w-full flex-1 text-sm" />
+                <Textarea id="product-description-preview-text" value={descriptionText} onChange={(event) => setDescriptionText(event.target.value)} className="min-h-[160px] w-full flex-1 text-sm" />
+                {newerSavedCopy && <p role="alert" className="mt-2 text-sm" style={{ color: "var(--warn)" }}>Uma nova versão foi salva enquanto você editava. Seu rascunho foi mantido. Feche e descarte as alterações para carregar a versão atual antes de aprovar.</p>}
                 <p className="mb-2 mt-4 text-xs font-semibold uppercase" style={{ color: "var(--muted)" }}>Instrução para ajuste com IA</p>
                 <Textarea
                   value={instruction}
@@ -260,12 +279,12 @@ export function ProductAiPanel({
                   ))}
                 </div>
                 <div className="mt-3 flex flex-wrap gap-2">
-                  <Button variant="secondary" onClick={applyAdjustment} disabled={adjusting}>
+                  <Button variant="secondary" onClick={applyAdjustment} disabled={adjusting || newerSavedCopy}>
                     {adjusting ? <Loader2 size={16} className="animate-spin" /> : <Wand2 size={16} />}
                     {adjusting ? "Ajustando..." : "Aplicar ajuste"}
                   </Button>
                   {hasText && (
-                    <Button onClick={approve} data-hotkey="aprovar" title="Salva o texto atual e aprova (atalho: tecla A)" style={{ background: "var(--ok)", boxShadow: "none" }}>
+                    <Button onClick={approve} disabled={newerSavedCopy} data-hotkey="aprovar" title="Salva o texto atual e aprova (atalho: tecla A)" style={{ background: "var(--ok)", boxShadow: "none" }}>
                       <Check size={16} /> Aprovar texto
                     </Button>
                   )}
@@ -342,22 +361,4 @@ function titleCountColor(length: number) {
   if (length > 60) return "var(--danger)";
   if (length >= 50) return "var(--ok)";
   return "var(--muted)";
-}
-
-function htmlToPlainText(value: string) {
-  return String(value || "")
-    .replace(/<br\s*\/?>/gi, "\n")
-    .replace(/<\/p>/gi, "\n")
-    .replace(/<p[^>]*>/gi, "")
-    .replace(/<[^>]*>/g, "")
-    .replace(/\n{3,}/g, "\n\n")
-    .trim();
-}
-
-function plainTextToHtml(value: string) {
-  const escaped = String(value || "")
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;");
-  return `<p>${escaped.replace(/\n/g, "<br>")}</p>`;
 }

@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { buildProductCopyPrompt, generateCopyWithAi, instrucaoFixaTamanho, numerosSemFonte, observeProductPhotos } from "@/lib/ai-copy";
+import { buildProductCopyPrompt, FINAL_MANUAL_DESCRIPTION_MARKER, generateCopyWithAi, isFinalManualDescription, instrucaoFixaTamanho, numerosSemFonte, observeProductPhotos } from "@/lib/ai-copy";
 import { resolveCopyPhotoUrls } from "@/lib/candidate-media";
 import { prisma } from "@/lib/prisma";
 import { findTitlePatternExamples } from "@/lib/title-pattern-reference";
@@ -7,11 +7,17 @@ import { findTitlePatternExamples } from "@/lib/title-pattern-reference";
 export async function POST(request: Request, context: { params: Promise<{ id: string }> }) {
   const { id } = await context.params;
   const payload = await request.json();
+  // Uma aba antiga ainda pode pedir prévia. Não transforme esse pedido em
+  // geração persistida sem que o operador atualize a página.
+  if (payload.previewOnly === true) {
+    return NextResponse.json({ ok: false, error: "A prévia local foi removida. Atualize a página para gerar o texto normalmente." }, { status: 410 });
+  }
   const product = await prisma.productReview.findUniqueOrThrow({
     where: { id },
     include: {
       decisions: { orderBy: { createdAt: "desc" }, take: 1 },
       candidates: true,
+      aiGenerations: { orderBy: { createdAt: "desc" }, take: 1 },
       webhookLogs: { where: { type: "curation_resolved" }, orderBy: { createdAt: "desc" }, take: 1 }
     }
   });
@@ -98,7 +104,9 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
       productReviewId: id,
       decisionId: payload.decisionId || product.decisions[0]?.id || null,
       operatorInstruction: payload.operatorInstruction || null,
-      promptUsed: prompt,
+      promptUsed: scope === "title" && isFinalManualDescription(product.aiGenerations[0]?.promptUsed)
+        ? FINAL_MANUAL_DESCRIPTION_MARKER + prompt
+        : prompt,
       status: "ai_pending"
     }
   });

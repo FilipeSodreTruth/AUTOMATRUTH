@@ -1,5 +1,26 @@
 # Handoff - Central de Curadoria e Precificacao Mercado Livre (AutomaTruth)
 
+## Sessao 2026-10-20 (descricao manual final e titulo por IA)
+
+O painel de descricao manual oferece duas acoes: salvar referencia e gerar
+titulo/descricao, ou usar o texto informado como descricao final e gerar apenas
+titulo. Nova rota `products/[id]/final-description` preserva palavras e quebras,
+escapa HTML e salva geracao/status em transacao apos sucesso da IA. Falhas nao
+alteram o texto anterior. Mantidos os modelos, tentativas, limite de titulo e
+avisos de especificacoes da main; nenhuma chamada ao Jev.
+
+O marcador em `promptUsed` preserva a descricao final nas exportacoes Bling
+CSV/API e Olist, nas variacoes e nos ajustes posteriores de somente titulo.
+Os editores compartilham conversao literal e acompanham texto salvo no outro
+painel, com protecao para rascunho aberto. Requisicoes de previa do antigo teste
+local retornam 410 sem gerar nem gravar. Adicionada novidade para o operador.
+
+PR preparado na worktree `.worktrees/descricao-final-manual`, branch
+`feat/descricao-final-manual`, a partir de main `27a057c`. Outros trabalhos do
+checkout original preservados. Verificacao: 28 testes focados e 2822 testes da
+suite completa (268 arquivos) passaram; TypeScript e build passaram. Revisao independente
+sem achados. Testes sem conexao real de banco, sem deploy ou mudanca de dados.
+
 ## Sessao 2026-10-15 (custo atual do cadastro na precificacao)
 
 Produto com custo atualizado continuava mostrando o custo congelado na ultima

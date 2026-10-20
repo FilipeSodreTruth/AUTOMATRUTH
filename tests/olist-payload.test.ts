@@ -1,8 +1,4 @@
-import { describe, it, expect, vi } from "vitest";
-
-// buildOlistProductPayload importa normalizeDescriptionHtml de @/lib/ai-copy;
-// mockamos como identidade para nao arrastar dependencias pesadas de copy/IA.
-vi.mock("@/lib/ai-copy", () => ({ normalizeDescriptionHtml: (s: string) => s }));
+import { describe, it, expect } from "vitest";
 
 import { buildOlistProductPayload, gradeFromAttribute } from "@/lib/olist-api-export";
 import type { ExportProduct } from "@/lib/erp-export-shared";
