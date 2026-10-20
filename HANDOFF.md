@@ -1,5 +1,31 @@
 # Handoff - Central de Curadoria e Precificacao Mercado Livre (AutomaTruth)
 
+## Sessao 2026-10-20 (login inicial na varredura de oportunidades)
+
+O comando agora abre Chrome com perfil persistente, solicita login/verificacao
+no inicio e aguarda Enter do operador sem prazo antes de buscar o primeiro item.
+Sessao expirada pausa e retoma o mesmo item apos confirmacao. Ritmo minimo de
+20 segundos entre buscas e pausa de 2 minutos a cada 10 tentativas; HTTP 403/429
+interrompe a rodada, inclusive em paginas de verificacao. Sem contorno de CAPTCHA
+ou garantia de ausencia de verificacoes do Mercado Livre.
+
+Claims vencidos podem ser retomados. Captura exige a geracao do claim e valida
+sua posse em transacao antes de gravar cards e concluir o item, impedindo que
+um processo antigo sobrescreva trabalho recuperado. Sem migracao de banco.
+Painel atualizado com comando unico e instrucoes de login/pausas.
+
+Verificacao na branch isolada `feat/oportunidades-login-inicial`: 268 arquivos,
+2817 testes passaram; TypeScript e sintaxe sem erros. Revisao independente sem
+achados restantes. Fluxo exercitado no Chrome com paginas simuladas (login,
+403 e 429), sem coleta ou conta real. Aplicado ao checkout local preservando
+outros trabalhos; 6 arquivos focados, 32 testes passaram no checkout local.
+Logs: `/tmp/automatruth-oportunidades-login-{tests,types}.log`.
+Integracao apos PR #119: suite completa com 272 arquivos e 2845 testes
+passando; TypeScript, sintaxe e build de producao sem erros. Revisao final sem
+achados materiais.
+Logs: `/tmp/automatruth-oportunidades-pr-{tests,types,build}.log`.
+PR e merge solicitados pelo usuario, condicionados ao CI aprovado.
+
 ## Sessao 2026-10-20 (descricao manual final e titulo por IA)
 
 O painel de descricao manual oferece duas acoes: salvar referencia e gerar

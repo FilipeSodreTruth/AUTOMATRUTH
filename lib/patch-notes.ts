@@ -9,6 +9,12 @@ export type PatchNote = {
 export const PATCH_NOTES: PatchNote[] = [
   {
     date: "2026-10-20",
+    title: "Varredura pede login antes de começar",
+    description:
+      "O comando de oportunidades abre a sessão salva do Mercado Livre e espera você confirmar o login no terminal antes da primeira busca. A coleta tem pausas entre produtos e aguarda sua ação quando o Mercado Livre solicita uma verificação."
+  },
+  {
+    date: "2026-10-20",
     title: "Use sua descrição pronta e gere só o título",
     description:
       "No campo de descrição manual, escolha entre salvar o texto como referência e gerar o anúncio ou usar a descrição como está e gerar apenas o título. A descrição pronta mantém seu conteúdo e suas quebras de linha, inclusive na exportação."
