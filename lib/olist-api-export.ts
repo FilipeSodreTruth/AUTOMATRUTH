@@ -1,4 +1,4 @@
-import { normalizeDescriptionHtml } from "@/lib/ai-copy";
+import { descriptionHtmlForExport } from "@/lib/ai-copy";
 import { fromJsonString } from "@/lib/json";
 import {
   ExportProduct,
@@ -108,7 +108,7 @@ export function buildOlistProductPayload(
   const title = (needsReview ? `REVISAR - ${baseTitle}` : baseTitle).slice(0, 120);
   const REVIEW_HTML = "<p>REVISAR: produto enviado sem titulo e descricao definidos. Preencher antes de publicar.</p>";
   const html = comAvisoIlustrativo(
-    ai?.descriptionHtml ? normalizeDescriptionHtml(ai.descriptionHtml) : needsReview ? REVIEW_HTML : "",
+    ai?.descriptionHtml ? descriptionHtmlForExport(ai) : needsReview ? REVIEW_HTML : "",
     parent.plainPrintMode
   );
   const marcaNome = String(firstFilled(parent.brand, sheet["Marca do produto"], sheet.Marca) ?? "").trim() || null;

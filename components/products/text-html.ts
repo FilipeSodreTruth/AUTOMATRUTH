@@ -1,15 +1,19 @@
-// Helpers de conversao HTML <-> texto puro usados pelo modal de texto.
-// Copiados VERBATIM de components/dashboard/DashboardProductGrid.tsx (linhas 825-842).
-// O grid velho mantem a copia dele ate a Task 12 deletar o arquivo.
+// Conversão dos editores: preserva texto, espaços e quebras da descrição final.
 
 export function htmlToPlainText(value: string) {
   return String(value || "")
+    .replace(/^<p[^>]*>/i, "")
+    .replace(/<\/p>$/i, "")
     .replace(/<br\s*\/?>/gi, "\n")
     .replace(/<\/p>/gi, "\n")
     .replace(/<p[^>]*>/gi, "")
     .replace(/<[^>]*>/g, "")
-    .replace(/\n{3,}/g, "\n\n")
-    .trim();
+    .replace(/&nbsp;/gi, " ")
+    .replace(/&lt;/gi, "<")
+    .replace(/&gt;/gi, ">")
+    .replace(/&quot;/gi, '"')
+    .replace(/&#39;/gi, "'")
+    .replace(/&amp;/gi, "&");
 }
 
 export function plainTextToHtml(value: string) {
