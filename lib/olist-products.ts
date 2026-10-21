@@ -1,5 +1,5 @@
 import { olistFetch } from "@/lib/olist-client";
-import type { OlistProductPayload, OlistVariationPayload } from "@/lib/olist-api-export";
+import type { OlistProductPayload, OlistVariationPayload, OlistVariationImages } from "@/lib/olist-api-export";
 
 export type UpsertAction = "created" | "updated" | "skipped";
 
@@ -153,6 +153,46 @@ export async function syncOlistAttachments(
   return null;
 }
 
+// Fotos pertencem ao ID da variação. A ordem e a grade não identificam com
+// segurança a foto de um SKU: só sincronizamos correspondências exatas e únicas.
+async function syncOlistVariationImages(
+  produtoId: number | undefined,
+  images: OlistVariationImages[],
+  projectId: string
+): Promise<string | null> {
+  const pending = images.filter(({ links }) => links.length);
+  if (!pending.length) return null;
+  if (!produtoId) return "Fotos das variações: Olist não retornou o ID do produto.";
+  const errors: string[] = [];
+  try {
+    const res = await olistFetch<{ data?: { variacoes?: OlistVariationRaw[] }; variacoes?: OlistVariationRaw[] }>(
+      `/produtos/${produtoId}`, {}, projectId
+    );
+    if (!res.ok) return `Fotos das variações: ${olistError(res.body, res.status)}`;
+    const existing = res.body?.data?.variacoes ?? res.body?.variacoes;
+    if (!Array.isArray(existing)) return "Fotos das variações: Olist não retornou uma lista válida de variações.";
+    for (const image of pending) {
+      const matches = existing.filter(v => v && String(v.sku ?? "") === image.sku);
+      const id = matches[0]?.id;
+      if (!image.sku || images.filter(other => other.sku === image.sku).length !== 1 ||
+        matches.length !== 1 || typeof id !== "number" || !Number.isSafeInteger(id) || id <= 0 || id === produtoId ||
+        existing.filter(v => v?.id === id).length !== 1) {
+        errors.push(`Fotos da variação ${image.sku || "sem SKU"}: não foi possível identificar um cadastro único no Olist.`);
+        continue;
+      }
+      try {
+        const error = await syncOlistAttachments(id, image.links, projectId);
+        if (error) errors.push(`Fotos da variação ${image.sku}: ${error}`);
+      } catch (error) {
+        errors.push(`Fotos da variação ${image.sku}: ${error instanceof Error ? error.message : "falha no envio"}`);
+      }
+    }
+  } catch (error) {
+    errors.push(`Fotos das variações: ${error instanceof Error ? error.message : "falha na consulta"}`);
+  }
+  return errors.length ? errors.join(" | ").slice(0, 1000) : null;
+}
+
 // O Tiny valida o DIGITO VERIFICADOR do gtin e recusa o produto inteiro com
 // 400 {campo:"gtin"}. Decisao do dono (2026-08-03): o produto vai MESMO ASSIM -
 // na recusa por gtin re-tentamos UMA vez sem o campo (produto entra "sem GTIN")
@@ -210,7 +250,8 @@ export async function upsertOlistProduct(
   mode: "update" | "skip" | "create",
   projectId: string,
   persistedOlistId?: number,
-  marcaNome?: string
+  marcaNome?: string,
+  variationImages: OlistVariationImages[] = []
 ): Promise<UpsertResult> {
   const sku = String(payload.sku || "").trim();
   const anexoLinks = (payload.anexos ?? []).map((a) => a.url).filter(Boolean);
@@ -276,7 +317,8 @@ export async function upsertOlistProduct(
     // Reconcilia variacoes e anexos best-effort: falha individual nao derruba o produto.
     const varError = variacoes?.length ? await syncOlistVariations(existingId, variacoes, projectId) : null;
     const anexoError = await syncOlistAttachments(existingId, anexoLinks, projectId);
-    const error = [gtinAviso, varError, anexoError].filter(Boolean).join(" | ") || undefined;
+    const variationImageError = await syncOlistVariationImages(existingId, variationImages, projectId);
+    const error = [gtinAviso, varError, anexoError, variationImageError].filter(Boolean).join(" | ") || undefined;
     return { ok: true, action: "updated", olistId: existingId, error };
   }
 
@@ -291,7 +333,8 @@ export async function upsertOlistProduct(
   const id = res.body?.data?.id ?? res.body?.id;
   // Mesmo no create os anexos inline nao "pegam" - sincroniza pelo endpoint proprio.
   const anexoError = await syncOlistAttachments(id ?? undefined, anexoLinks, projectId);
-  const error = [gtinAviso, anexoError].filter(Boolean).join(" | ") || undefined;
+  const variationImageError = await syncOlistVariationImages(id ?? undefined, variationImages, projectId);
+  const error = [gtinAviso, anexoError, variationImageError].filter(Boolean).join(" | ") || undefined;
   return { ok: true, action: "created", olistId: id ?? undefined, error };
 }
 

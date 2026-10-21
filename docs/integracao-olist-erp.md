@@ -48,7 +48,8 @@ Limites por minuto conforme o plano Tiny do cliente: 60 req/min (30 escrita) no 
 No schema `CriarProdutoRequestModel` da v3:
 
 - **`descricao` é o NOME do produto** (herança do Tiny). A descrição longa vai em `descricaoComplementar`. Erro clássico de integração — atenção no mapeamento.
-- **Imagens** vão em `anexos: [{ url, externo }]` — igual ao Bling, por URL pública (a Tiny baixa a imagem).
+- **Imagens** são sincronizadas pelo endpoint `PUT /produtos/{id}/anexos`, com `[{ url, externo: false }]` e URLs públicas para o Tiny baixar. O corpo de criação/atualização do produto não basta para persistir as imagens.
+- **Fotos das variações** usam o ID de cada variação nesse mesmo endpoint. Após criar/atualizar o pai, consultar suas variações e identificar cada uma por SKU exato e único. Fotos próprias têm prioridade sobre as aprovadas da IA; não enviar as pendentes. Sem links, manter os anexos existentes. Falhas de consulta/envio ou correspondências ambíguas retornam aviso na exportação. Para corrigir cadastros já enviados sem fotos, reexportar com a opção **atualizar** após publicar a correção.
 - **`marca` e `categoria` são objetos por ID** (`{ id }`), não strings como no Bling. É preciso resolver a marca via `GET /marcas` e criá-la via `POST /marcas` se não existir (cache por projeto recomendado). Categoria: opcional na fase 1 (deixar sem categoria ou mapear depois).
 - **SEO nativo**: `seo.titulo`, `seo.descricao`, `seo.keywords`, `seo.linkVideo`, `seo.slug` — encaixa perfeitamente com o conteúdo de `aiGenerations` (titleSeo etc.).
 - **`tipo`**: `"S"` (simples), `"V"` (com variações), `"K"` kit, `"F"` fabricado, `"M"` matéria-prima. Equivalente ao `formato` do Bling.

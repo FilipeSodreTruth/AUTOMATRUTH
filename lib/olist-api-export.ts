@@ -11,6 +11,9 @@ import {
 
 export type { ExportProduct };
 
+// Links enviados pelo endpoint de anexos, separados do contrato de produtos.
+export type OlistVariationImages = { sku: string; links: string[] };
+
 // Uma variacao no payload do Tiny v3. `grade` = pares chave/valor do atributo
 // (ex.: Cor:Preto). Sem `nome`: no Tiny o atributo da variacao mora na grade.
 export interface OlistVariationPayload {
@@ -100,7 +103,7 @@ function factsToOlist(product: ExportProduct, fallbackPrice: unknown, withDimens
 export function buildOlistProductPayload(
   parent: ExportProduct,
   variations: ExportProduct[] = []
-): { payload: OlistProductPayload; marcaNome: string | null } {
+): { payload: OlistProductPayload; marcaNome: string | null; variationImages: OlistVariationImages[] } {
   const sheet = fromJsonString<Record<string, any>>(parent.rawSpreadsheetData, {});
   const ai = parent.aiGenerations[0];
   // Produto "pulado" (sem titulo/descricao de IA) vai marcado p/ revisao: prefixo
@@ -154,5 +157,7 @@ export function buildOlistProductPayload(
     payload.grade = [...new Set(payload.variacoes.flatMap((child) => child.grade.map(({ chave }) => chave)))];
   }
 
-  return { payload, marcaNome };
+  // Manter também os SKUs sem fotos para detectar duplicidades no conjunto todo.
+  const variationImages = variations.map((child) => ({ sku: child.sku || "", links: resolveImageLinks(child) }));
+  return { payload, marcaNome, variationImages };
 }
