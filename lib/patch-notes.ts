@@ -9,6 +9,24 @@ export type PatchNote = {
 export const PATCH_NOTES: PatchNote[] = [
   {
     date: "2026-10-21",
+    title: "Organize a planilha de produtos com IA",
+    description:
+      "Em Importar, use Organizar com IA para enviar um CSV ou colar textos de produtos. Confira e edite a prévia com SKU, SKU do pai e custo antes de importar. Dados ausentes ficam vazios com avisos para revisão."
+  },
+  {
+    date: "2026-10-21",
+    title: "Baixe a planilha de exemplo para cadastrar produtos",
+    description:
+      "A tela Importar agora tem o botão Baixar planilha de exemplo. O modelo inclui Custo e SKU do pai, com exemplos de produtos simples, principais e variações para substituir pelos seus dados."
+  },
+  {
+    date: "2026-10-21",
+    title: "Atualize SKUs e vínculos das variações pela planilha",
+    description:
+      "Exporte o CSV de Produtos e preserve a coluna ID. Agora você pode editar Código SKU e SKU do pai para renomear produtos e reassociar variações. Trocar o SKU do principal atualiza seus vínculos automaticamente, mantendo fotos e textos."
+  },
+  {
+    date: "2026-10-21",
     title: "Escolha os anúncios usados na comparação",
     description:
       "Em Oportunidades, marque os anúncios equivalentes ou use “Usar só este”. A escolha é salva e atualiza a comparação, os vereditos e a planilha, mantendo os preços-alvo já calculados."

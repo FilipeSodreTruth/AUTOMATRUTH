@@ -6,11 +6,14 @@ import { Download, Loader2, Upload } from "lucide-react";
 import { Button } from "@/components/ui";
 import { parseTableToCanonical } from "@/lib/spreadsheet-grid";
 
-type SyncResult = { ok: boolean; total?: number; updated?: number; created?: number; failed?: number; error?: string; missingColumns?: string[] };
+type SyncResult = {
+  ok: boolean; total?: number; updated?: number; created?: number; failed?: number;
+  linkedVariationsUpdated?: number; error?: string; missingColumns?: string[];
+  results?: Array<{ ok: boolean; error?: string; rowIndex?: number }>;
+};
 
-// Barra de acoes da planilha: EXPORTAR (baixa CSV das colunas oficiais) e
-// ATUALIZAR (sobe um CSV/planilha; casa por SKU e atualiza os existentes, cria os
-// novos). O CSV exportado pode ser editado e re-subido aqui.
+// O ID exportado preserva o registro durante a troca de SKU. SKU do pai edita
+// o vinculo da variacao; renomear o principal acompanha todas as filhas.
 export function SheetToolbar() {
   const router = useRouter();
   const fileRef = useRef<HTMLInputElement>(null);
@@ -39,9 +42,11 @@ export function SheetToolbar() {
         setMsg({ type: "err", text: (data.error || "Falha ao sincronizar.") + extra });
         return;
       }
+      const failures = (data.results ?? []).filter(result => !result.ok && result.error).slice(0, 3)
+        .map(result => `${result.rowIndex ? `Linha ${result.rowIndex}: ` : ""}${result.error}`).join(" ");
       setMsg({
-        type: "ok",
-        text: `Pronto: ${data.updated ?? 0} atualizado(s), ${data.created ?? 0} novo(s)${data.failed ? `, ${data.failed} com erro` : ""}.`
+        type: data.failed ? "err" : "ok",
+        text: `Pronto: ${data.updated ?? 0} atualizado(s), ${data.created ?? 0} novo(s)${data.linkedVariationsUpdated ? `, ${data.linkedVariationsUpdated} vínculo(s) atualizado(s)` : ""}${data.failed ? `, ${data.failed} com erro` : ""}.${failures ? ` ${failures}` : ""}`
       });
       router.refresh();
     } catch (e) {
@@ -68,10 +73,13 @@ export function SheetToolbar() {
         onChange={(e) => { const f = e.target.files?.[0]; if (f) void onFile(f); }}
       />
       <span className="text-xs" style={{ color: "var(--muted)" }}>
-        Casa por <strong>SKU</strong>: atualiza os que já existem, cria os novos.
+        Exporte o CSV e preserve a coluna <strong>ID</strong>. Edite <strong>Código SKU</strong> para trocar o código
+        ou <strong>SKU do pai</strong> para mudar o vínculo de uma variação. Renomear o principal atualiza suas variações;
+        SKU do pai em branco mantém o vínculo. Preencha <strong>Custo</strong> para atualizar o custo de cada produto em lote;
+        Custo em branco mantém o valor atual. Depois, envie em “Atualizar pela planilha”.
       </span>
       {msg && (
-        <span className="w-full text-sm font-medium" style={{ color: msg.type === "err" ? "var(--danger)" : msg.type === "ok" ? "var(--ok)" : "var(--muted)" }}>
+        <span role={msg.type === "err" ? "alert" : "status"} className="w-full text-sm font-medium" style={{ color: msg.type === "err" ? "var(--danger)" : msg.type === "ok" ? "var(--ok)" : "var(--muted)" }}>
           {msg.text}
         </span>
       )}

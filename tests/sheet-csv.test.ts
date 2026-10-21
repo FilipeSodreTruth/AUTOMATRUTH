@@ -5,6 +5,9 @@ import { parseTableToCanonical, emptyCanonicalRow } from "@/lib/spreadsheet-grid
 import { normalizeSpreadsheetRow } from "@/lib/curation-engine";
 
 const prod = (over: Partial<ExportProductRow> = {}): ExportProductRow => ({
+  rowId: "row_2_100",
+  blingProductId: null,
+  parentSku: null,
   sku: "100",
   originalName: "Faca Chef",
   ncm: "82119100",
@@ -50,16 +53,52 @@ describe("productToCsvRow", () => {
 });
 
 describe("productsToCsv", () => {
-  it("cabecalho = colunas oficiais e escapa celula com ponto-e-virgula", () => {
+  it("cabecalho = colunas oficiais + identidade no FIM, e escapa celula com ponto-e-virgula", () => {
     const csv = productsToCsv([prod({ originalName: "Faca; grande" })]);
     const [header, line] = csv.split("\r\n");
-    expect(header).toBe(REQUIRED_SPREADSHEET_COLUMNS.join(";"));
+    // Identidade no fim de proposito: no meio, deslocaria a ordem posicional que
+    // o "colar so os dados" memoriza (ColumnMapping).
+    expect(header).toBe([...REQUIRED_SPREADSHEET_COLUMNS.slice(0, 2), "SKU do pai", ...REQUIRED_SPREADSHEET_COLUMNS.slice(2), "ID", "ID Bling"].join(";"));
     expect(line).toContain('"Faca; grande"'); // aspas por causa do ;
   });
 
   it("gera uma linha por produto", () => {
     const csv = productsToCsv([prod({ sku: "1" }), prod({ sku: "2" })]);
     expect(csv.split("\r\n")).toHaveLength(3); // header + 2
+  });
+});
+
+describe("round-trip export -> reimportacao (identidade)", () => {
+  it("exporta o SKU pai atual, preserva identidade da variacao e reconhece o vinculo editado", () => {
+    const csv = productsToCsv([prod({ rowId: "filha", sku: "FILHA1", relationType: "variation", parentSku: "PAI1", rawSpreadsheetData: '{"CodigoPai":"ANTIGO"}' })]);
+    const { rows } = parseTableToCanonical(csv.replace(";PAI1", ";PAI2"));
+    expect(rows[0]["ID"]).toBe("filha");
+    expect(rows[0]["SKU do pai"]).toBe("PAI2");
+    expect(normalizeSpreadsheetRow(rows[0]).ParentSku).toBe("PAI2");
+  });
+
+  it.each(["CodigoPai", "Código Pai", "ParentSku", "SKU pai"])("reconhece o alias de vinculo %s", header => {
+    const { rows } = parseTableToCanonical(`Código SKU;Nome do Produto;${header}\nFILHA;Produto;PAI`);
+    expect(rows[0]["SKU do pai"]).toBe("PAI");
+  });
+
+  // O ID tem que voltar como RowId: e isso que faz o produto ser RECONHECIDO na
+  // reimportacao mesmo com o SKU trocado, em vez de virar produto novo.
+  it("ID exportado volta como RowId mesmo com o SKU editado na planilha", () => {
+    const csv = productsToCsv([prod({ rowId: "row_2_100", sku: "100", blingProductId: "99887" })]);
+    const editado = csv.replace(";100;", ";200;");
+    const { rows } = parseTableToCanonical(editado);
+
+    expect(rows[0]["ID"]).toBe("row_2_100");
+    expect(rows[0]["ID Bling"]).toBe("99887");
+    expect(rows[0]["Código SKU"]).toBe("200");
+    expect(normalizeSpreadsheetRow(rows[0]).RowId).toBe("row_2_100");
+  });
+
+  it("planilha sem coluna ID cai no RowId derivado de linha+SKU (comportamento antigo)", () => {
+    const row = emptyCanonicalRow();
+    row["Código SKU"] = "100";
+    expect(normalizeSpreadsheetRow({ ...row, LinhaPlanilha: 2 }).RowId).toBe("row_2_100");
   });
 });
 

@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { ArrowDown, ClipboardPaste, Code2, Copy, Eraser, Layers, Plus, Table2, Trash2, Upload } from "lucide-react";
-import { REQUIRED_SPREADSHEET_COLUMNS } from "@/lib/spreadsheet";
+import { REQUIRED_SPREADSHEET_COLUMNS, SHEET_PARENT_SKU_COLUMN } from "@/lib/spreadsheet";
 import {
   emptyCanonicalRow,
   isRowEmpty,
@@ -60,7 +60,8 @@ function relationKind(row: SheetRow): "parent" | "variation" | "simple" | "other
   return "other";
 }
 
-export function SpreadsheetGrid({ rows, onChange, onSourceChange, projectId }: { rows: SheetRow[]; onChange: (rows: SheetRow[]) => void; onSourceChange?: (source: string) => void; projectId?: string }) {
+export function SpreadsheetGrid({ rows, onChange, onSourceChange, projectId, showParentSku = false }: { rows: SheetRow[]; onChange: (rows: SheetRow[]) => void; onSourceChange?: (source: string) => void; projectId?: string; showParentSku?: boolean }) {
+  const columns = showParentSku ? [...REQUIRED_SPREADSHEET_COLUMNS.slice(0,2), SHEET_PARENT_SKU_COLUMN, ...REQUIRED_SPREADSHEET_COLUMNS.slice(2)] : REQUIRED_SPREADSHEET_COLUMNS;
   const [showText, setShowText] = useState(false);
   const [showVariation, setShowVariation] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
@@ -108,7 +109,7 @@ export function SpreadsheetGrid({ rows, onChange, onSourceChange, projectId }: {
     setNotice(null);
   }
 
-  function ingestText(text: string) {
+  function ingestText(text: string, source?: string) {
     const current = readSavedMapping(projectId); // sempre o mais fresco (evita closure velha)
     const parsed = parseTableToCanonical(text, current);
     if (!parsed.rows.length) {
@@ -116,6 +117,7 @@ export function SpreadsheetGrid({ rows, onChange, onSourceChange, projectId }: {
       return;
     }
     onChange(parsed.rows);
+    if (source) onSourceChange?.(source);
 
     const parts = [`${parsed.rows.length} linha(s) carregada(s)`];
     if (parsed.recognizedHeader && mappingHasMatch(parsed.mapping)) {
@@ -135,8 +137,7 @@ export function SpreadsheetGrid({ rows, onChange, onSourceChange, projectId }: {
   async function pasteFromClipboard() {
     try {
       const value = await navigator.clipboard.readText();
-      onSourceChange?.("paste");
-      ingestText(value);
+      ingestText(value, "paste");
     } catch {
       setNotice("Nao consegui ler a area de transferencia. Cole dentro de uma celula ou use 'ver como texto'.");
     }
@@ -148,8 +149,7 @@ export function SpreadsheetGrid({ rows, onChange, onSourceChange, projectId }: {
       setNotice("Arquivo Excel nao e suportado: exporte/salve como CSV e tente de novo (ou copie e cole as celulas).");
       return;
     }
-    onSourceChange?.("csv");
-    lerTextoDoArquivo(file).then(ingestText);
+    lerTextoDoArquivo(file).then(value => ingestText(value, "csv")).catch(() => setNotice("Não foi possível ler o arquivo. Tente novamente."));
   }
 
   // Colar um bloco (multi-celula) a partir de uma celula: expande para a direita
@@ -167,7 +167,7 @@ export function SpreadsheetGrid({ rows, onChange, onSourceChange, projectId }: {
       const targetRow = rowIndex + i;
       while (next.length <= targetRow) next.push(emptyCanonicalRow());
       cells.forEach((value, j) => {
-        const column = REQUIRED_SPREADSHEET_COLUMNS[colIndex + j];
+        const column = columns[colIndex + j];
         if (column) next[targetRow][column] = String(value).trim();
       });
     });
@@ -241,12 +241,13 @@ export function SpreadsheetGrid({ rows, onChange, onSourceChange, projectId }: {
         <textarea
           className="focus-ring min-h-[320px] w-full resize-y rounded-control border px-3 py-2 font-mono text-sm"
           style={{ borderColor: "var(--line)", background: "var(--panel)", color: "var(--ink)" }}
-          value={rowsToTsv(rows)}
+          aria-label="Conteúdo da planilha"
+          value={rowsToTsv(rows, columns)}
           onChange={(event) => {
             const parsed = parseTableToCanonical(event.target.value);
             onChange(parsed.rows);
           }}
-          placeholder={REQUIRED_SPREADSHEET_COLUMNS.join("\t")}
+          placeholder={columns.join("\t")}
         />
       ) : rows.length === 0 ? (
         <div className="rounded-control border-2 border-dashed px-6 py-12 text-center" style={{ borderColor: "var(--line)", background: "var(--bg)" }}>
@@ -264,7 +265,7 @@ export function SpreadsheetGrid({ rows, onChange, onSourceChange, projectId }: {
             <thead className="sticky top-0 z-10 text-xs uppercase" style={{ background: "var(--bg)", color: "var(--muted)" }}>
               <tr>
                 <th className="sticky left-0 z-20 w-10 border-b border-r px-2 py-2 text-center" style={{ borderColor: "var(--line)", background: "var(--bg)" }}>#</th>
-                {REQUIRED_SPREADSHEET_COLUMNS.map((column) => (
+                {columns.map((column) => (
                   <th key={column} className="border-b border-r px-2 py-2 font-semibold" style={{ minWidth: columnWidth(column), borderColor: "var(--line)" }} title={column}>
                     {SHORT_LABELS[column] ?? column}
                   </th>
@@ -292,10 +293,11 @@ export function SpreadsheetGrid({ rows, onChange, onSourceChange, projectId }: {
                     >
                       {isVariation ? <span title="Variação" className="font-semibold" style={{ color: "var(--info)" }}>↳</span> : rowIndex + 1}
                     </td>
-                    {REQUIRED_SPREADSHEET_COLUMNS.map((column, colIndex) => (
+                    {columns.map((column, colIndex) => (
                       <td key={column} className="border-b border-r p-0" style={{ minWidth: columnWidth(column), borderColor: "var(--line)" }}>
                         {column === TIPO_COLUMN ? (
                           <select
+                            aria-label={`Linha ${rowIndex + 1}, ${column}`}
                             className="h-8 w-full border-0 bg-transparent px-2 text-sm outline-none focus-visible:bg-[color:var(--line)] focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[color:var(--neon)]"
                             style={{ color: "var(--ink)" }}
                             value={row[column] ?? ""}
@@ -308,6 +310,7 @@ export function SpreadsheetGrid({ rows, onChange, onSourceChange, projectId }: {
                         ) : (
                           <div className="group/cell relative">
                             <input
+                              aria-label={`Linha ${rowIndex + 1}, ${column}`}
                               className="h-8 w-full border-0 bg-transparent px-2 pr-6 text-sm outline-none focus-visible:bg-[color:var(--line)] focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[color:var(--neon)]"
                               style={{ color: "var(--ink)" }}
                               value={row[column] ?? ""}

@@ -1,18 +1,20 @@
 import { NextResponse } from "next/server";
+import { randomUUID } from "node:crypto";
 import { normalizeSpreadsheetRow } from "@/lib/curation-engine";
 import { importRow } from "@/lib/import-row";
 import { fromJsonString, toJsonString } from "@/lib/json";
 import { getCurrentProject } from "@/lib/project-context";
 import { prisma } from "@/lib/prisma";
 import { getSessionUser, isCliente } from "@/lib/session";
-import { validateSpreadsheetColumns } from "@/lib/spreadsheet";
+import { planSheetSync, SheetSyncValidationError, type SyncCreation } from "@/lib/sheet-sync-plan";
+import { SHEET_PARENT_SKU_COLUMN, validateSpreadsheetColumns } from "@/lib/spreadsheet";
 import { normalizeName, parseBrazilianNumber, parseInteger } from "@/lib/utils";
 
 export const dynamic = "force-dynamic";
 
-// Sincroniza uma planilha reimportada: casa por SKU e ATUALIZA os produtos que ja
-// existem; linhas sem SKU correspondente viram produtos NOVOS (via importRow, com
-// lookup no ML). Operador + admin, nao cliente. Body: { rows: [ {colunas canonicas...} ] }.
+// Identidade: ID -> ID Bling -> SKU. Planeja o estado final antes das escritas
+// para renomear familias e reassociar variacoes sem depender da ordem do CSV.
+// Linhas novas sem identidade conhecida continuam no fluxo de importacao.
 export async function POST(request: Request) {
   const user = await getSessionUser();
   if (!user) return NextResponse.json({ ok: false, error: "Nao autenticado." }, { status: 401 });
@@ -21,110 +23,94 @@ export async function POST(request: Request) {
   if (!project) return NextResponse.json({ ok: false, error: "Selecione um projeto." }, { status: 400 });
 
   const payload = await request.json().catch(() => ({}));
-  const rows = Array.isArray(payload.rows) ? payload.rows : [];
+  const rows: Record<string, unknown>[] = Array.isArray(payload.rows) ? payload.rows : [];
   if (!rows.length) return NextResponse.json({ ok: false, error: "Nenhuma linha recebida." }, { status: 400 });
-
-  const missing = validateSpreadsheetColumns(Object.keys(rows[0] ?? {}));
+  if (rows.some(row => !row || typeof row !== "object" || Array.isArray(row))) {
+    return NextResponse.json({ ok: false, error: "Formato de linha invalido." }, { status: 400 });
+  }
+  const missing = validateSpreadsheetColumns(Object.keys(rows[0]));
   if (missing.length) return NextResponse.json({ ok: false, error: "Colunas obrigatorias ausentes", missingColumns: missing }, { status: 400 });
 
-  // Mapa SKU -> produto (SKU nao vazio; duplicado fica com o primeiro).
-  const existing = await prisma.productReview.findMany({
-    where: { projectId: project.id },
-    select: { id: true, sku: true, cost: true, rawSpreadsheetData: true }
-  });
-  const bySku = new Map<string, { id: string; cost: number | null; rawSpreadsheetData: string | null }>();
-  for (const p of existing) {
-    const s = (p.sku ?? "").trim();
-    if (s && !bySku.has(s)) bySku.set(s, { id: p.id, cost: p.cost, rawSpreadsheetData: p.rawSpreadsheetData });
+  let saved: { creates: SyncCreation[]; results: Array<Record<string, unknown>>; linkedVariationsUpdated: number };
+  try {
+    saved = await prisma.$transaction(async database => {
+      const existing = await database.productReview.findMany({
+        where: { projectId: project.id },
+        select: { id: true, rowId: true, blingProductId: true, sku: true, parentSku: true, relationType: true, cost: true, rawSpreadsheetData: true }
+      });
+      const plan = planSheetSync(existing, rows);
+      const results: Array<Record<string, unknown>> = [];
+      let linkedVariationsUpdated = 0;
+      for (const update of plan.updates) {
+        const { product, rowIndex, sku, parentSku } = update;
+        const sheet = fromJsonString<Record<string, unknown>>(product.rawSpreadsheetData, {});
+        const data: Record<string, unknown> = { sku, parentSku };
+        sheet.Codigo = sku;
+        // O campo real e o espelho usado pelos exports mudam juntos.
+        for (const alias of ["CodigoPai", "ParentSku", "Código Pai", SHEET_PARENT_SKU_COLUMN]) {
+          if (parentSku) sheet[alias] = parentSku;
+          else delete sheet[alias];
+        }
+        if (Object.prototype.hasOwnProperty.call(sheet, "Código SKU")) sheet["Código SKU"] = sku;
+        let costChanged = false;
+        let name: string | undefined;
+        if (rowIndex != null) {
+          const norm = normalizeSpreadsheetRow({ ...rows[rowIndex], LinhaPlanilha: rowIndex + 2 });
+          name = norm.Nome;
+          for (const field of ["Nome", "GTIN", "Marca", "NCM", "Preço", "Estoque", "PesoLiquido", "PesoBruto", "Largura", "Altura", "Profundidade", "DescricaoCliente", "Grupo"] as const) {
+            sheet[field] = norm[field];
+          }
+          // Custo em branco preserva o valor e a aprovacao existentes.
+          const hasCost = String(norm.Custo ?? "").trim() !== "";
+          const cost = hasCost ? parseBrazilianNumber(norm.Custo) : product.cost;
+          costChanged = hasCost && product.cost !== cost;
+          if (hasCost) sheet.Custo = norm.Custo;
+          Object.assign(data, {
+            originalName: norm.Nome || undefined,
+            normalizedName: norm.Nome ? normalizeName(norm.Nome) : undefined,
+            gtin: norm.GTIN || null,
+            brand: norm.Marca || null,
+            ncm: norm.NCM || null,
+            price: parseBrazilianNumber(norm["Preço"]),
+            stock: parseInteger(norm.Estoque),
+            cost
+          });
+        }
+        data.rawSpreadsheetData = toJsonString(sheet);
+        await database.productReview.update({ where: { id: product.id }, data });
+        if (costChanged) {
+          await database.marketplacePriceApproval.updateMany({
+            where: { productReviewId: product.id, status: "approved" },
+            data: { status: "stale", invalidatedAt: new Date() }
+          });
+        }
+        if (parentSku !== product.parentSku) linkedVariationsUpdated += 1;
+        if (rowIndex != null) results.push({ ok: true, action: "updated", rowIndex: rowIndex + 2, sku, name });
+      }
+      return { creates: plan.creates, results, linkedVariationsUpdated };
+    }, { isolationLevel: "Serializable", maxWait: 10_000, timeout: 60_000 });
+  } catch (error) {
+    if (error instanceof SheetSyncValidationError) {
+      return NextResponse.json({ ok: false, error: error.message, updated: 0, created: 0 }, { status: 400 });
+    }
+    if (error && typeof error === "object" && "code" in error && error.code === "P2034") {
+      return NextResponse.json({ ok: false, error: "Os produtos mudaram durante a atualizacao. Recarregue a planilha e tente novamente." }, { status: 409 });
+    }
+    return NextResponse.json({ ok: false, error: "Falha ao atualizar a planilha. Nenhuma alteracao deste lote foi salva." }, { status: 500 });
   }
 
-  let updated = 0;
   let created = 0;
   let failed = 0;
-  const results: Array<Record<string, unknown>> = [];
-
-  for (let i = 0; i < rows.length; i++) {
-    const line = i + 2;
-    const norm = normalizeSpreadsheetRow({ ...rows[i], LinhaPlanilha: line });
-    const sku = (norm.Codigo ?? "").trim();
-    const match = sku ? bySku.get(sku) : undefined;
-
-    if (match) {
-      try {
-        // Atualiza os campos do produto + espelha no rawSpreadsheetData (usado pelo
-        // export Bling/Olist para pesos/medidas/descricao).
-        const sheet = fromJsonString<Record<string, unknown>>(match.rawSpreadsheetData, {});
-        sheet.Nome = norm.Nome;
-        sheet.Codigo = norm.Codigo;
-        sheet.GTIN = norm.GTIN;
-        sheet.Marca = norm.Marca;
-        sheet.NCM = norm.NCM;
-        sheet["Preço"] = norm["Preço"];
-        sheet.Estoque = norm.Estoque;
-        sheet.PesoLiquido = norm.PesoLiquido;
-        sheet.PesoBruto = norm.PesoBruto;
-        sheet.Largura = norm.Largura;
-        sheet.Altura = norm.Altura;
-        sheet.Profundidade = norm.Profundidade;
-        sheet.DescricaoCliente = norm.DescricaoCliente;
-        sheet.Grupo = norm.Grupo;
-
-        // Custo e o unico campo que precisa invalidar aprovacoes de preco aprovadas
-        // (foram calculadas com o custo antigo) - mesmo efeito colateral que a
-        // edicao manual celula-a-celula (sheet-data/route.ts) ja tem.
-        //
-        // emptyCanonicalRow() (lib/spreadsheet-grid.ts) inicializa TODA coluna
-        // obrigatoria com "", inclusive Custo - entao norm.Custo e sempre uma
-        // string, nunca undefined, mesmo pra CSV exportado ANTES desta feature
-        // existir. Celula em branco = "nao mexer no custo existente", nunca
-        // "zerar o custo": senao reimportar um CSV antigo apaga cost + o
-        // espelho em rawSpreadsheetData (derrubando os aliases que
-        // readProductCost() le) e invalida toda aprovacao de preco aprovada.
-        const hasCusto = String(norm.Custo ?? "").trim() !== "";
-        const newCost = hasCusto ? parseBrazilianNumber(norm.Custo) : match.cost;
-        const costChanged = hasCusto && match.cost !== newCost;
-        if (hasCusto) sheet.Custo = norm.Custo;
-
-        await prisma.$transaction(async (database) => {
-          await database.productReview.update({
-            where: { id: match.id },
-            data: {
-              originalName: norm.Nome || undefined,
-              normalizedName: norm.Nome ? normalizeName(norm.Nome) : undefined,
-              sku: norm.Codigo || null,
-              gtin: norm.GTIN || null,
-              brand: norm.Marca || null,
-              ncm: norm.NCM || null,
-              price: parseBrazilianNumber(norm["Preço"]),
-              stock: parseInteger(norm.Estoque),
-              cost: newCost,
-              rawSpreadsheetData: toJsonString(sheet)
-            }
-          });
-          if (costChanged) {
-            await database.marketplacePriceApproval.updateMany({
-              where: { productReviewId: match.id, status: "approved" },
-              data: { status: "stale", invalidatedAt: new Date() }
-            });
-          }
-        });
-        updated += 1;
-        results.push({ ok: true, action: "updated", sku, name: norm.Nome });
-      } catch (e) {
-        failed += 1;
-        results.push({ ok: false, action: "update", sku, name: norm.Nome, error: e instanceof Error ? e.message : "Falha ao atualizar." });
-      }
-    } else {
-      const r = await importRow(project.id, rows[i], line);
-      if (r.ok) {
-        created += 1;
-        results.push({ ...r, action: "created" });
-      } else {
-        failed += 1;
-        results.push({ ...r, action: "create" });
-      }
-    }
+  const results = saved.results;
+  const updated = results.length;
+  // Lookup no ML acontece fora da transacao dos registros existentes.
+  for (const { rowIndex, sku, parentSku } of saved.creates) {
+    // O fallback linha+SKU pode ser o ID antigo de um produto ja renomeado.
+    // Uma criacao recebe identidade nova e codigos iguais aos validados no plano.
+    const row = { ...rows[rowIndex], RowId: randomUUID(), Codigo: sku, [SHEET_PARENT_SKU_COLUMN]: parentSku ?? "" };
+    const result = await importRow(project.id, row, rowIndex + 2, { preserveSkus: true });
+    if (result.ok) { created += 1; results.push({ ...result, action: "created" }); }
+    else { failed += 1; results.push({ ...result, action: "create" }); }
   }
-
-  return NextResponse.json({ ok: true, total: rows.length, updated, created, failed, results });
+  return NextResponse.json({ ok: true, total: rows.length, updated, created, failed, linkedVariationsUpdated: saved.linkedVariationsUpdated, results });
 }
