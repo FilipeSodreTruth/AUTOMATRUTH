@@ -5,7 +5,13 @@
 // REQUIRED_SPREADSHEET_COLUMNS). Estas funcoes convertem texto colado/CSV para
 // linhas canonicas e de volta para TSV (usado no modo "ver como texto").
 
-import { REQUIRED_SPREADSHEET_COLUMNS, normalizeHeader } from "./spreadsheet";
+import {
+  REQUIRED_SPREADSHEET_COLUMNS,
+  SHEET_BLING_ID_COLUMN,
+  SHEET_ID_COLUMN,
+  SHEET_PARENT_SKU_COLUMN,
+  normalizeHeader
+} from "./spreadsheet";
 
 export type SheetRow = Record<string, string>;
 
@@ -21,6 +27,11 @@ export type ColumnMapping = (string | null)[];
 // (minuscula, sem acento). Sem isso, "Largura do produto" nao bateria com
 // "Largura do Produto Embalado(cm)" e a medida se perderia na importacao.
 const HEADER_ALIASES: Record<string, string> = {
+  "codigo pai": SHEET_PARENT_SKU_COLUMN,
+  "codigopai": SHEET_PARENT_SKU_COLUMN,
+  "parentsku": SHEET_PARENT_SKU_COLUMN,
+  "sku pai": SHEET_PARENT_SKU_COLUMN,
+  "sku do pai": SHEET_PARENT_SKU_COLUMN,
   "sku": "Código SKU",
   "codigo": "Código SKU",
   "cod": "Código SKU",
@@ -47,7 +58,14 @@ const HEADER_ALIASES: Record<string, string> = {
   "descricao": "Principais informações do produto",
   "descricao do produto": "Principais informações do produto",
   "descricao complementar": "Principais informações do produto",
-  "descricao complemnetar": "Principais informações do produto" // erro de digitacao comum nas planilhas
+  "descricao complemnetar": "Principais informações do produto", // erro de digitacao comum nas planilhas
+  // Colunas de identidade (CSV exportado por nos, ou planilha vinda do Bling).
+  "id": SHEET_ID_COLUMN,
+  "id automatruth": SHEET_ID_COLUMN,
+  "id interno": SHEET_ID_COLUMN,
+  "id bling": SHEET_BLING_ID_COLUMN,
+  "codigo bling": SHEET_BLING_ID_COLUMN,
+  "id do produto no bling": SHEET_BLING_ID_COLUMN
 };
 
 // Linha vazia com todas as colunas canonicas. Unidade ja vem como "UN" (codigo do
@@ -67,7 +85,8 @@ export function isRowEmpty(row: SheetRow): boolean {
 // ou apelido conhecido). Devolve o NOME da coluna canonica ou null.
 function matchHeaderCell(cell: string): string | null {
   const normalized = normalizeHeader(cell);
-  const exact = REQUIRED_SPREADSHEET_COLUMNS.find((column) => normalizeHeader(column) === normalized);
+  const exact = [...REQUIRED_SPREADSHEET_COLUMNS, SHEET_ID_COLUMN, SHEET_BLING_ID_COLUMN, SHEET_PARENT_SKU_COLUMN]
+    .find((column) => normalizeHeader(column) === normalized);
   if (exact) return exact;
   return HEADER_ALIASES[normalized] ?? null;
 }

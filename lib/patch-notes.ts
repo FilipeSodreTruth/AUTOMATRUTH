@@ -9,6 +9,12 @@ export type PatchNote = {
 export const PATCH_NOTES: PatchNote[] = [
   {
     date: "2026-10-21",
+    title: "Atualize SKUs e vínculos das variações pela planilha",
+    description:
+      "Exporte o CSV de Produtos e preserve a coluna ID. Agora você pode editar Código SKU e SKU do pai para renomear produtos e reassociar variações. Trocar o SKU do principal atualiza seus vínculos automaticamente, mantendo fotos e textos."
+  },
+  {
+    date: "2026-10-21",
     title: "Escolha os anúncios usados na comparação",
     description:
       "Em Oportunidades, marque os anúncios equivalentes ou use “Usar só este”. A escolha é salva e atualiza a comparação, os vereditos e a planilha, mantendo os preços-alvo já calculados."

@@ -18,6 +18,17 @@ export const REQUIRED_SPREADSHEET_COLUMNS = [
   "LinkAnuncio"
 ];
 
+// Colunas de IDENTIDADE da planilha. Saem no CSV exportado (no FIM) e voltam
+// nele, mas NAO entram em REQUIRED_SPREADSHEET_COLUMNS: nao sao obrigatorias
+// (planilha de fornecedor nao tem), nao aparecem na grade de importacao e ficar
+// no fim evita deslocar a ordem posicional que o "colar so os dados" memoriza.
+// SHEET_ID_COLUMN carrega o rowId interno - e o que faz o produto sobreviver a
+// uma troca de SKU pela planilha (ver docs/superpowers/specs/
+// 2026-09-17-identidade-produto-planilha-design.md).
+export const SHEET_ID_COLUMN = "ID";
+export const SHEET_BLING_ID_COLUMN = "ID Bling";
+export const SHEET_PARENT_SKU_COLUMN = "SKU do pai";
+
 export function normalizeHeader(value: string) {
   return value
     .normalize("NFD")

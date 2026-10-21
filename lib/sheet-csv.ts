@@ -2,10 +2,20 @@
 // (REQUIRED_SPREADSHEET_COLUMNS), para o arquivo poder ser reimportado. Delimitador
 // ";" (padrao do Excel BR; o parser detecta ; automaticamente). Funcao pura/testavel.
 
-import { REQUIRED_SPREADSHEET_COLUMNS } from "@/lib/spreadsheet";
+import {
+  REQUIRED_SPREADSHEET_COLUMNS,
+  SHEET_BLING_ID_COLUMN,
+  SHEET_ID_COLUMN,
+  SHEET_PARENT_SKU_COLUMN
+} from "@/lib/spreadsheet";
 import { fromJsonString } from "@/lib/json";
 
 export type ExportProductRow = {
+  // Identidade que volta na planilha: e ela que faz o "Atualizar pela planilha"
+  // reconhecer o produto mesmo com o SKU trocado.
+  rowId: string;
+  blingProductId?: string | null;
+  parentSku?: string | null;
   sku: string | null;
   originalName: string;
   ncm: string | null;
@@ -49,7 +59,10 @@ export function productToCsvRow(p: ExportProductRow): Record<string, string> {
     "Profundidade do produto Embalado(cm)": firstNonEmpty(s.Profundidade, s["Profundidade do produto Embalado(cm)"]),
     "Marca do produto": firstNonEmpty(p.brand, s.Marca, s["Marca do produto"]),
     "Principais informações do produto": firstNonEmpty(s.DescricaoCliente, s["Principais informações do produto"]),
-    LinkAnuncio: firstNonEmpty(s.LinkAnuncio, s["Link do Anuncio"])
+    LinkAnuncio: firstNonEmpty(s.LinkAnuncio, s["Link do Anuncio"]),
+    [SHEET_ID_COLUMN]: p.rowId,
+    [SHEET_BLING_ID_COLUMN]: firstNonEmpty(p.blingProductId),
+    [SHEET_PARENT_SKU_COLUMN]: p.parentSku ?? ""
   };
 }
 
@@ -59,7 +72,7 @@ function csvCell(v: string): string {
 }
 
 export function productsToCsv(products: ExportProductRow[]): string {
-  const cols = REQUIRED_SPREADSHEET_COLUMNS;
+  const cols = [...REQUIRED_SPREADSHEET_COLUMNS, SHEET_ID_COLUMN, SHEET_BLING_ID_COLUMN, SHEET_PARENT_SKU_COLUMN];
   const header = cols.map(csvCell).join(";");
   const lines = products.map((p) => {
     const row = productToCsvRow(p);

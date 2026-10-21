@@ -1,5 +1,36 @@
 # Handoff - Central de Curadoria e Precificacao Mercado Livre (AutomaTruth)
 
+## Sessao 2026-10-21 (SKUs e vinculos pela planilha)
+
+Desenho aprovado pelo usuario. Implementacao na branch isolada
+`feat/planilha-skus-vinculos`, baseada na main `97cd377`, aplicada tambem ao
+checkout local, preservando os outros trabalhos.
+
+Produtos > Exportar CSV agora leva ID imutavel, ID Bling e SKU do pai no fim.
+Atualizar pela planilha permite trocar SKU do principal/variacao e reassociar
+uma variacao a outro principal do projeto. Campo pai ausente/vazio/inalterado
+mantem o vinculo e acompanha renomeacao do principal; mudanca explicita de pai
+prevalece sobre cascata. Planejador resolve estado final por identidade antes
+de gravar, independente da ordem das linhas, incluindo filhas fora do arquivo
+e permutacoes dos codigos. IDs, fotos, textos e decisoes nao sao substituidos.
+
+Validacoes bloqueiam ID desconhecido, identidades repetidas/conflitantes,
+colisoes de SKU e pai inexistente/ambiguo/incompativel. Registros existentes
+sao atualizados juntos em transacao serializavel; conflito retorna 409. Custo
+em branco mantem o anterior. Linhas novas continuam no importador, com ID novo
+para nao colidir com o ID historico linha+SKU de um produto renomeado, e com
+normalizacao que preserva os codigos validados, inclusive hifens. Demais
+chamadores da importacao mantem a normalizacao padrao. SKU normalizado legado
+continua reconhecido quando nao ha ID. Novas variacoes exigem pai ja existente.
+A barra exibe as instrucoes e o motivo dos erros por linha.
+
+Verificacao: 278 arquivos / 2929 testes, TypeScript, build e diff passaram na
+branch; 7 arquivos / 82 testes passaram apos aplicar no checkout local. Revisao
+independente final sem achados materiais apos tres correcoes com regressoes.
+Logs: `/tmp/automatruth-skus-{tests,types,build,local-tests}.log`.
+Spec/plano: `docs/superpowers/{specs,plans}/2026-10-21-planilha-skus-vinculos*`.
+Sem migracao, escrita em dados reais, PR, merge ou deploy nesta alteracao.
+
 ## Sessao 2026-10-21 (PR: selecao de anuncios e grade Olist)
 
 Reunidas a selecao manual de anuncios em Oportunidades e a correcao da

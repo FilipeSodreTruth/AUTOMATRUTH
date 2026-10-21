@@ -14,4 +14,6 @@ Alterações dos registros existentes e das variações afetadas são atômicas,
 
 CSV antigo sem as novas colunas continua compatível. O parser reconhece SKU do pai, CodigoPai, Código Pai e ParentSku. A instrução visível explica preservar ID, editar Código SKU/SKU do pai e reenviar o arquivo. O resultado deve informar erros de linha com clareza.
 
+Detalhes da compatibilidade: o casamento sem ID tenta também o SKU normalizado pelo importador legado. Quando o CSV identifica o registro, o novo SKU mantém a grafia digitada, incluindo hífens. Linhas novas na sincronização recebem IDs novos e usam a mesma grafia validada para SKU/SKU do pai; assim, o antigo ID derivado de linha+SKU nunca sobrescreve um registro renomeado. Outros chamadores da importação conservam sua normalização padrão. Variações novas só podem apontar para principais existentes (incluindo aqueles renomeados na mesma atualização).
+
 Verificação: testes do round trip CSV/parser, planejador puro e rota com banco simulado; regressões de ambos os SKUs no mesmo arquivo, variação antes do pai, mudança explícita de família, filhos fora do arquivo, troca simultânea de códigos e rejeições sem escrita. Suíte completa, TypeScript, build e revisão independente antes de concluir.
