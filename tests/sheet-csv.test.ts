@@ -58,7 +58,7 @@ describe("productsToCsv", () => {
     const [header, line] = csv.split("\r\n");
     // Identidade no fim de proposito: no meio, deslocaria a ordem posicional que
     // o "colar so os dados" memoriza (ColumnMapping).
-    expect(header).toBe([...REQUIRED_SPREADSHEET_COLUMNS, "ID", "ID Bling", "SKU do pai"].join(";"));
+    expect(header).toBe([...REQUIRED_SPREADSHEET_COLUMNS.slice(0, 2), "SKU do pai", ...REQUIRED_SPREADSHEET_COLUMNS.slice(2), "ID", "ID Bling"].join(";"));
     expect(line).toContain('"Faca; grande"'); // aspas por causa do ;
   });
 

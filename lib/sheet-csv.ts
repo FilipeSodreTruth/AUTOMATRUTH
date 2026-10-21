@@ -72,7 +72,7 @@ function csvCell(v: string): string {
 }
 
 export function productsToCsv(products: ExportProductRow[]): string {
-  const cols = [...REQUIRED_SPREADSHEET_COLUMNS, SHEET_ID_COLUMN, SHEET_BLING_ID_COLUMN, SHEET_PARENT_SKU_COLUMN];
+  const cols = [...REQUIRED_SPREADSHEET_COLUMNS.slice(0, 2), SHEET_PARENT_SKU_COLUMN, ...REQUIRED_SPREADSHEET_COLUMNS.slice(2), SHEET_ID_COLUMN, SHEET_BLING_ID_COLUMN];
   const header = cols.map(csvCell).join(";");
   const lines = products.map((p) => {
     const row = productToCsvRow(p);

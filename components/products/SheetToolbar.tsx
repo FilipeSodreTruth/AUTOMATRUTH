@@ -75,7 +75,8 @@ export function SheetToolbar() {
       <span className="text-xs" style={{ color: "var(--muted)" }}>
         Exporte o CSV e preserve a coluna <strong>ID</strong>. Edite <strong>Código SKU</strong> para trocar o código
         ou <strong>SKU do pai</strong> para mudar o vínculo de uma variação. Renomear o principal atualiza suas variações;
-        SKU do pai em branco mantém o vínculo. Depois, envie em “Atualizar pela planilha”.
+        SKU do pai em branco mantém o vínculo. Preencha <strong>Custo</strong> para atualizar o custo de cada produto em lote;
+        Custo em branco mantém o valor atual. Depois, envie em “Atualizar pela planilha”.
       </span>
       {msg && (
         <span role={msg.type === "err" ? "alert" : "status"} className="w-full text-sm font-medium" style={{ color: msg.type === "err" ? "var(--danger)" : msg.type === "ok" ? "var(--ok)" : "var(--muted)" }}>

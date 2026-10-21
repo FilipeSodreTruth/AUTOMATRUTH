@@ -19,7 +19,7 @@
 - [x] Testar exportação de ID/ID Bling/SKU do pai, parser de aliases e round trip com SKU editado.
 - [x] Executar `npx vitest run tests/sheet-csv.test.ts` e confirmar falhas por ausência das colunas.
 - [x] Atualizar `lib/spreadsheet.ts`, `lib/spreadsheet-grid.ts`, `lib/sheet-csv.ts`, `lib/curation-engine.ts` e `app/api/products/sheet-export/route.ts`.
-- [x] Reexecutar testes até passarem. Colunas opcionais ficam no fim e cabeçalhos antigos continuam válidos.
+- [x] Reexecutar testes até passarem. ID e ID Bling ficam no fim; SKU do pai fica ao lado de Código SKU, e cabeçalhos antigos continuam válidos.
 
 ## 2. Planejamento e persistência
 

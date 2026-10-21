@@ -2,7 +2,7 @@
 
 Desenho aprovado pelo usuário em 2026-10-21.
 
-O fluxo continua em Produtos → Exportar CSV → Atualizar pela planilha. O CSV passa a levar ID imutável por produto, ID Bling e SKU do pai como colunas opcionais no fim. Código SKU altera o código do próprio registro; SKU do pai preenchido permite reassociar uma variação a outro Produto Principal do mesmo projeto. IDs, imagens, descrições e decisões existentes permanecem no mesmo registro.
+O fluxo continua em Produtos → Exportar CSV → Atualizar pela planilha. O CSV passa a levar ID imutável por produto e ID Bling como colunas opcionais no fim, e SKU do pai ao lado de Código SKU. Código SKU altera o código do próprio registro; SKU do pai preenchido permite reassociar uma variação a outro Produto Principal do mesmo projeto. IDs, imagens, descrições e decisões existentes permanecem no mesmo registro.
 
 ID identifica o registro mesmo quando o SKU muda. Sem ID, mantém-se o casamento por ID Bling ou SKU, com criação pelo fluxo existente para linhas novas sem identidade conhecida. ID desconhecido ou identificadores conflitantes recebem erro antes de alterar dados; não devem criar um duplicado. O usuário não edita a coluna ID.
 

@@ -9,6 +9,12 @@ export type PatchNote = {
 export const PATCH_NOTES: PatchNote[] = [
   {
     date: "2026-10-21",
+    title: "Baixe a planilha de exemplo para cadastrar produtos",
+    description:
+      "A tela Importar agora tem o botão Baixar planilha de exemplo. O modelo inclui Custo e SKU do pai, com exemplos de produtos simples, principais e variações para substituir pelos seus dados."
+  },
+  {
+    date: "2026-10-21",
     title: "Atualize SKUs e vínculos das variações pela planilha",
     description:
       "Exporte o CSV de Produtos e preserve a coluna ID. Agora você pode editar Código SKU e SKU do pai para renomear produtos e reassociar variações. Trocar o SKU do principal atualiza seus vínculos automaticamente, mantendo fotos e textos."

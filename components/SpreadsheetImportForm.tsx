@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
-import { AlertCircle, CheckCircle2, FileSpreadsheet, Link as LinkIcon, Loader2, Send, Upload } from "lucide-react";
+import { AlertCircle, CheckCircle2, Download, FileSpreadsheet, Link as LinkIcon, Loader2, Send, Upload } from "lucide-react";
 import { scorePercent } from "@/components/Badges";
 import { normalizeRelationType } from "@/lib/relation-type";
 import { expandVariationGrids } from "@/lib/variation-grid";
@@ -223,7 +223,18 @@ export function SpreadsheetImportForm({ projectId }: { projectId?: string }) {
 
       <Panel variant="flat" className="p-5">
         <div className="mb-4">
-          <h2 className="text-base font-semibold" style={{ color: "var(--ink)" }}>Planilha</h2>
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <h2 className="text-base font-semibold" style={{ color: "var(--ink)" }}>Planilha</h2>
+            <a href="/modelos/planilha-exemplo-produtos.csv" download="planilha-exemplo-produtos.csv"
+              className="focus-ring inline-flex items-center gap-2 rounded-full border px-4 py-2 text-sm font-medium"
+              style={{ borderColor: "var(--line)", background: "var(--panel)", color: "var(--ink)" }}>
+              <Download size={16} aria-hidden /> Baixar planilha de exemplo
+            </a>
+          </div>
+          <p className="mt-2 text-sm" style={{ color: "var(--muted)" }}>
+            Baixe o modelo, substitua as linhas de exemplo pelos seus produtos e preencha a coluna <strong>Custo</strong>.
+            O valor será salvo no cadastro durante a importação. Para variações, informe o <strong>SKU do pai</strong> ao lado do SKU.
+          </p>
           <p className="mt-1 text-sm" style={{ color: "var(--muted)" }}>
             Cole do Google Sheets (com cabecalho), arraste um CSV ou edite direto na grade abaixo — como uma planilha.
             Variações aceitam grade no nome (ex.: <code className="rounded px-1" style={{ background: "var(--line)", color: "var(--ink)" }}>Cor:Preto;Tamanho:P,M,G,GG</code> expande uma linha por tamanho na hora de importar).

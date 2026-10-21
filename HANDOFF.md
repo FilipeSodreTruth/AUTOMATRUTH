@@ -1,12 +1,34 @@
 # Handoff - Central de Curadoria e Precificacao Mercado Livre (AutomaTruth)
 
+## Sessao 2026-10-21 (modelo de importacao com custo)
+
+Usuario esclareceu que cadastra produtos novos pelo arquivo de exemplo antigo,
+que nao tinha Custo, e pediu um botao para baixar o modelo. Incluido o link
+"Baixar planilha de exemplo" no topo de SpreadsheetImportForm, em /import,
+com download do CSV `public/modelos/planilha-exemplo-produtos.csv`.
+
+Modelo derivado do arquivo fornecido pelo usuario: 18 colunas, Custo com valores
+ficticios de exemplo, SKU do pai adjacente ao SKU, exemplos de principal,
+variacoes e simples. Sem IDs de registros existentes. UTF-8 com BOM, delimitador
+ponto-e-virgula e decimais brasileiros. Instrucao visivel pede substituir as
+linhas pelos produtos reais e explica que Custo e salvo na importacao.
+
+Testes verificam cabecalhos, parsing sem colunas perdidas, custo preenchido
+chegando ao ProductReview e vinculos dos exemplos. Regressoes executadas antes
+e depois da criacao do arquivo. Suite completa na branch: 279 arquivos / 2932
+testes passaram; TypeScript, build e diff passaram. Download HTTP local retornou
+200 text/csv, com Custo e SKU do pai presentes. Logs em
+`/tmp/automatruth-template-{tests,types,build}.log`. Aplicado ao checkout local.
+Sem consulta de catalogo externo, alteracao de produtos reais, PR ou deploy.
+
 ## Sessao 2026-10-21 (SKUs e vinculos pela planilha)
 
 Desenho aprovado pelo usuario. Implementacao na branch isolada
 `feat/planilha-skus-vinculos`, baseada na main `97cd377`, aplicada tambem ao
 checkout local, preservando os outros trabalhos.
 
-Produtos > Exportar CSV agora leva ID imutavel, ID Bling e SKU do pai no fim.
+Produtos > Exportar CSV agora leva ID imutavel e ID Bling no fim; SKU do pai
+fica ao lado de Codigo SKU, conforme ajuste solicitado durante o teste local.
 Atualizar pela planilha permite trocar SKU do principal/variacao e reassociar
 uma variacao a outro principal do projeto. Campo pai ausente/vazio/inalterado
 mantem o vinculo e acompanha renomeacao do principal; mudanca explicita de pai
