@@ -25,6 +25,7 @@ export type ComparableRow = {
   sponsored: boolean | null;
   sellerId: string | null;
   rawData: string | null;
+  reviewedAt?: Date | null;
 };
 
 export type MarketListing = {
@@ -57,6 +58,7 @@ export type MarketListing = {
   bestSeller: boolean;
   /** true quando este anuncio entrou na faixa que gerou a mediana. */
   usedInBand: boolean;
+  included: boolean | null;
 };
 
 export type MarketBand = {
@@ -77,6 +79,7 @@ export type MarketBand = {
    * pratica e "relevancia" - e a tela precisa dizer isso.
    */
   ranking: "vendas" | "relevancia";
+  manualSelection: boolean;
 };
 
 /** Quantos "mais vendidos" formam a faixa. 10 e o padrao combinado. */
@@ -86,13 +89,14 @@ export function marketBand(
   comparables: readonly ComparableRow[],
   limite = TAMANHO_DA_FAIXA,
   /** Nome do produto da planilha - habilita o filtro de comparabilidade. */
-  nomeDoProduto?: string | null
+  nomeDoProduto?: string | null,
+  manualSelection = false
 ): MarketBand {
   // Comparavel EXCLUIDO na revisao humana nao entra: o operador ja disse que
   // aquele anuncio nao e o mesmo produto. Pendente (null) entra - a revisao e
   // opcional, e esperar por ela travaria a analise em massa.
   const validos = comparables.filter(
-    (row) => row.included !== false && typeof row.price === "number" && row.price > 0
+    (row) => (manualSelection || row.included !== false) && typeof row.price === "number" && Number.isFinite(row.price) && row.price > 0
   );
 
   const enriquecidos = validos.map((row) => {
@@ -124,7 +128,7 @@ export function marketBand(
       officialStore: raw?.officialStore === true,
       international: raw?.international === true,
       provavelPremium: raw?.semJuros === true,
-      naoComparavel: veredito.comparavel ? null : veredito.motivo,
+      naoComparavel: (manualSelection && row.included === true) || veredito.comparavel ? null : veredito.motivo,
       bestSeller: raw?.bestSeller === true,
       position: row.position ?? Number.MAX_SAFE_INTEGER
     };
@@ -137,7 +141,9 @@ export function marketBand(
   // Fora da faixa: patrocinado (pagou pelo topo) e nao-comparavel (kit contra
   // unidade, outra peca, outro publico). Os dois continuam visiveis na tela com o
   // motivo - sumir com eles esconderia por que a faixa ficou daquele tamanho.
-  const elegiveis = enriquecidos.filter((e) => e.row.sponsored !== true && e.naoComparavel === null);
+  const elegiveis = enriquecidos.filter((e) => manualSelection
+    ? e.row.included === true
+    : e.row.sponsored !== true && e.naoComparavel === null);
 
   // Ranking: se o layout do ML publicar a quantidade vendida, usa ela. A busca
   // verificada NAO publica (zero ocorrencias de "N vendidos" na pagina inteira),
@@ -146,7 +152,9 @@ export function marketBand(
   const temVendas = elegiveis.some((e) => e.sold !== null);
   const ranking: MarketBand["ranking"] = temVendas ? "vendas" : "relevancia";
 
-  const ordenados = temVendas
+  const ordenados = manualSelection
+    ? elegiveis
+    : temVendas
     ? topBySold(elegiveis, (e) => ({ sold: e.sold, position: e.position }), limite)
     : [...elegiveis]
         .sort((a, b) => Number(b.bestSeller) - Number(a.bestSeller) || a.position - b.position)
@@ -170,7 +178,8 @@ export function marketBand(
     provavelPremium: e.provavelPremium,
     naoComparavel: e.naoComparavel,
     bestSeller: e.bestSeller,
-    usedInBand: naFaixa.has(e.row.id)
+    usedInBand: naFaixa.has(e.row.id),
+    included: e.row.included
   }));
 
   const precosDaFaixa = listings.filter((l) => l.usedInBand).map((l) => l.price);
@@ -180,8 +189,9 @@ export function marketBand(
     listings,
     bandSize: precosDaFaixa.length,
     withoutSold: elegiveis.filter((e) => e.sold === null).length,
-    sponsoredIgnored: enriquecidos.filter((e) => e.row.sponsored === true).length,
+    sponsoredIgnored: enriquecidos.filter((e) => e.row.sponsored === true && !naFaixa.has(e.row.id)).length,
     naoComparaveis: enriquecidos.filter((e) => e.row.sponsored !== true && e.naoComparavel !== null).length,
-    ranking
+    ranking,
+    manualSelection
   };
 }

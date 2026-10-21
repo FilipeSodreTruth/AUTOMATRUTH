@@ -44,13 +44,14 @@ const DISPERSAO_SUSPEITA = 1.5;
 export function priceVerdict(input: {
   targetPrice: number;
   competitorPrices: readonly number[];
+  manualSelection?: boolean;
 }): PriceVerdict {
   const { targetPrice } = input;
   const precos = input.competitorPrices.filter(
     (preco) => Number.isFinite(preco) && preco > 0
   );
 
-  if (precos.length < MIN_AMOSTRA) {
+  if (precos.length < (input.manualSelection ? 1 : MIN_AMOSTRA)) {
     return {
       tier: "sem_dados",
       targetPrice,
@@ -80,6 +81,7 @@ export function priceVerdict(input: {
   }
 
   const reasons: string[] = [];
+  if (input.manualSelection && precos.length < MIN_AMOSTRA) reasons.push("amostra:manual_pequena");
   if (q1 !== null && q3 !== null && q1 > 0 && (q3 - q1) / median > DISPERSAO_SUSPEITA) {
     reasons.push("confianca:dispersao_alta");
   }

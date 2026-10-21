@@ -8,6 +8,12 @@ export type PatchNote = {
 // CLAUDE.md na raiz do repo pra convencao de quando adicionar uma entrada).
 export const PATCH_NOTES: PatchNote[] = [
   {
+    date: "2026-10-21",
+    title: "Escolha os anúncios usados na comparação",
+    description:
+      "Em Oportunidades, marque os anúncios equivalentes ou use “Usar só este”. A escolha é salva e atualiza a comparação, os vereditos e a planilha, mantendo os preços-alvo já calculados."
+  },
+  {
     date: "2026-10-20",
     title: "Varredura pede login antes de começar",
     description:

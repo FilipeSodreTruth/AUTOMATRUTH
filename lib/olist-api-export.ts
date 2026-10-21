@@ -42,6 +42,8 @@ export interface OlistProductPayload {
   estoque?: { inicial?: number; controlar?: boolean; sobEncomenda?: boolean; minimo?: number; maximo?: number };
   // Marca e POR ID (nao string): o chamador resolve o id via API e injeta aqui.
   marca?: { id: number };
+  // No POST de tipo V, o pai declara as chaves usadas nas grades das variacoes.
+  grade?: string[];
   variacoes?: OlistVariationPayload[];
   [key: string]: unknown;
 }
@@ -149,6 +151,7 @@ export function buildOlistProductPayload(
       };
       return variacao;
     });
+    payload.grade = [...new Set(payload.variacoes.flatMap((child) => child.grade.map(({ chave }) => chave)))];
   }
 
   return { payload, marcaNome };
