@@ -215,9 +215,12 @@ export function parseTableToCanonical(text: string, savedMapping?: ColumnMapping
 }
 
 // Serializa as linhas canonicas em TSV com a linha de cabecalho padrao.
-export function rowsToTsv(rows: SheetRow[]): string {
-  const header = REQUIRED_SPREADSHEET_COLUMNS.join("\t");
-  const body = rows.map((row) => REQUIRED_SPREADSHEET_COLUMNS.map((column) => cleanCell(row[column] ?? "")).join("\t"));
+export function rowsToTsv(rows: SheetRow[], columns: string[] = REQUIRED_SPREADSHEET_COLUMNS): string {
+  const header = columns.join("\t");
+  const body = rows.map((row) => columns.map((column) => {
+    const value = cleanCell(row[column] ?? "");
+    return value.includes('"') ? `"${value.replace(/"/g, '""')}"` : value;
+  }).join("\t"));
   return [header, ...body].join("\n");
 }
 
@@ -253,7 +256,7 @@ export function parseDelimited(text: string, delimiter: string): string[][] {
       } else {
         cell += char;
       }
-    } else if (char === '"') {
+    } else if (char === '"' && cell.trim() === "") {
       quoted = true;
     } else if (char === delimiter) {
       row.push(cell);
@@ -285,7 +288,7 @@ export function splitLine(line: string, delimiter: string): string[] {
     if (char === '"' && quoted && next === '"') {
       current += '"';
       index++;
-    } else if (char === '"') {
+    } else if (char === '"' && (quoted || current.trim() === "")) {
       quoted = !quoted;
     } else if (char === delimiter && !quoted) {
       cells.push(current);

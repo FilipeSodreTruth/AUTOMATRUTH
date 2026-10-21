@@ -12,6 +12,9 @@ import { SpreadsheetGrid } from "@/components/SpreadsheetGrid";
 import { Chip, Panel } from "@/components/hud";
 import type { Tone } from "@/lib/hud";
 import { Button } from "@/components/ui";
+import { AiSpreadsheetImport } from "@/components/AiSpreadsheetImport";
+import { validateAiSpreadsheetRows, type AiSpreadsheetPreview } from "@/lib/ai-spreadsheet-contract";
+import { SHEET_PARENT_SKU_COLUMN } from "@/lib/spreadsheet";
 
 type ImportResult = {
   ok: boolean;
@@ -48,12 +51,23 @@ export function SpreadsheetImportForm({ projectId }: { projectId?: string }) {
   const [progress, setProgress] = useState({ done: 0, ok: 0, failed: 0, total: 0 });
   const [dragActive, setDragActive] = useState(false);
   const [importSource, setImportSource] = useState("grid");
+  const [aiPrepared, setAiPrepared] = useState(false);
+  const [aiBusy, setAiBusy] = useState(false);
 
   const meaningfulRows = useMemo(() => gridRows.filter((row) => !isRowEmpty(row)), [gridRows]);
   // Linhas de variacao em formato de grade ("Cor:Preto;Tamanho:P,M,G") sao
   // expandidas em uma linha por combinacao antes da importacao.
   const expandedRows = useMemo(() => expandVariationGrids(meaningfulRows), [meaningfulRows]);
   const visibleLiveRows = liveRows.filter((row) => row.status !== "skipped");
+  const aiIssues = useMemo(() => aiPrepared ? validateAiSpreadsheetRows(expandedRows) : [], [aiPrepared, expandedRows]);
+  const aiErrors = aiIssues.filter(issue => issue.severity === "error");
+
+  function changeSource(source: string) { setImportSource(source); setAiPrepared(false); }
+  function applyAiPreview(preview: AiSpreadsheetPreview) {
+    updateGrid(preview.rows);
+    setImportSource("ai");
+    setAiPrepared(true);
+  }
 
   function updateGrid(rows: SheetRow[]) {
     setGridRows(rows);
@@ -63,6 +77,7 @@ export function SpreadsheetImportForm({ projectId }: { projectId?: string }) {
   }
 
   async function submit() {
+    if (loading || aiBusy || aiErrors.length || !expandedRows.length) return;
     setLoading(true);
     setResult(null);
     const rowsWithRelations = attachParentSkus(expandedRows);
@@ -113,7 +128,7 @@ export function SpreadsheetImportForm({ projectId }: { projectId?: string }) {
         const response = await fetch("/api/curation/products/process", {
           method: "POST",
           headers: { "content-type": "application/json" },
-          body: JSON.stringify({ row: { ...row, LinhaPlanilha: index + 2 } })
+          body: JSON.stringify({ projectId, preserveSkus: aiPrepared, ...(aiPrepared ? { numericFormat: "decimal" } : {}), row: { ...row, LinhaPlanilha: index + 2 } })
         });
         const data = await response.json();
         if (!response.ok || !data.ok) {
@@ -182,6 +197,7 @@ export function SpreadsheetImportForm({ projectId }: { projectId?: string }) {
   function onDrop(event: React.DragEvent) {
     event.preventDefault();
     setDragActive(false);
+    if (loading || aiBusy) return;
     const file = event.dataTransfer.files?.[0];
     if (!file) return;
     if (/\.(xlsx|xls)$/i.test(file.name)) {
@@ -193,7 +209,7 @@ export function SpreadsheetImportForm({ projectId }: { projectId?: string }) {
       if (parsed.rows.length) {
         // Aprende a ordem se o arquivo veio com cabecalho reconhecido.
         if (parsed.recognizedHeader && mappingHasMatch(parsed.mapping)) writeSavedMapping(parsed.mapping, projectId);
-        setImportSource("drag");
+        changeSource("drag");
         updateGrid(parsed.rows);
       }
     });
@@ -241,10 +257,20 @@ export function SpreadsheetImportForm({ projectId }: { projectId?: string }) {
           </p>
         </div>
 
-        <SpreadsheetGrid rows={gridRows} onChange={updateGrid} onSourceChange={setImportSource} projectId={projectId} />
+        <AiSpreadsheetImport projectId={projectId} disabled={loading} existingRows={meaningfulRows.length} onPrepared={applyAiPreview} onBusyChange={setAiBusy} />
+        {aiIssues.length > 0 && (
+          <div className="mb-3 rounded-control border p-3 text-sm" style={{ borderColor: "var(--line)", color: aiErrors.length ? "var(--danger)" : "var(--muted)" }}>
+            <p className="font-medium">{aiErrors.length ? "Corrija os campos abaixo para importar:" : "Confira os dados antes de importar:"}</p>
+            <ul className="mt-1 list-disc pl-5">{aiIssues.slice(0,25).map((issue,i) => <li key={i}>Produto {issue.row} · {issue.field}: {issue.message}</li>)}</ul>
+            {aiIssues.length > 25 && <p className="mt-1">Mais {aiIssues.length - 25} aviso(s). Os avisos são atualizados ao editar a grade.</p>}
+          </div>
+        )}
+        <fieldset disabled={loading || aiBusy} className="min-w-0">
+          <SpreadsheetGrid rows={gridRows} onChange={updateGrid} onSourceChange={changeSource} projectId={projectId} showParentSku />
+        </fieldset>
 
         <div className="mt-4 flex flex-wrap items-center gap-3 border-t pt-4" style={{ borderColor: "var(--line)" }}>
-          <Button onClick={submit} disabled={!expandedRows.length || loading}>
+          <Button onClick={submit} disabled={!expandedRows.length || loading || aiBusy || aiErrors.length > 0}>
             <Send size={16} /> {loading ? "Importando..." : `Importar ${expandedRows.length || 0} linhas`}
           </Button>
           <span className="text-sm" style={{ color: "var(--muted)" }}>
@@ -359,12 +385,13 @@ function attachParentSkus(rows: Record<string, string>[]): Record<string, string
     const next: Record<string, string> = { ...row, RelationType: relationType ?? "" };
 
     if (relationType === "parent" || relationType === "simple") {
-      currentParentSku = sku;
+      currentParentSku = relationType === "parent" ? sku : "";
       return { ...next, CodigoPai: row.CodigoPai || "" };
     }
 
     if (relationType === "variation") {
-      return { ...next, CodigoPai: row.CodigoPai || currentParentSku };
+      const parentSku = row[SHEET_PARENT_SKU_COLUMN] || row.CodigoPai || currentParentSku;
+      return { ...next, CodigoPai: parentSku, [SHEET_PARENT_SKU_COLUMN]: parentSku };
     }
 
     return next;

@@ -12,7 +12,7 @@ function firstFilled(...values: unknown[]): string | null {
   return null;
 }
 
-export type SpreadsheetNormalizationOptions = { preserveSkus?: boolean };
+export type SpreadsheetNormalizationOptions = { preserveSkus?: boolean; decimalNumbers?: boolean };
 
 export function normalizeSpreadsheetRow(row: AnyRecord, index = 0, options: SpreadsheetNormalizationOptions = {}) {
   const normalizeSku = options.preserveSkus ? (value: unknown) => String(value ?? "").trim() : stripHyphens;
@@ -35,7 +35,7 @@ export function normalizeSpreadsheetRow(row: AnyRecord, index = 0, options: Spre
     NomeOriginal: row.NomeOriginal ?? name,
     TipoProduto: row.TipoProduto ?? row["Tipo de Produto"] ?? "",
     Unidade: row.Unidade ?? "Un",
-    Preço: formatPrice(row.Preço ?? row["Preço"] ?? row.price ?? ""),
+    Preço: formatPrice(row.Preço ?? row["Preço"] ?? row.price ?? "", options.decimalNumbers),
     Custo: String(row.Custo ?? row.custo ?? row["Custo (R$)"] ?? ""),
     Fornecedor: row.Fornecedor ?? "Não definido",
     Largura: row.Largura ?? row["Largura do Produto Embalado(cm)"] ?? "",
@@ -427,9 +427,10 @@ function formatWeight(value: unknown) {
   return String(value).replace(".", ",");
 }
 
-function formatPrice(value: unknown) {
+function formatPrice(value: unknown, decimalNumbers = false) {
   if (value === undefined || value === null || value === "") return "";
   const clean = String(value).replace(/R\$\s*/gi, "").trim();
+  if (decimalNumbers) return clean.includes(",") ? clean.replace(/\./g, "") : clean.replace(".", ",");
   if (clean.includes(",")) return clean.replace(/\./g, "").replace(",", ".");
   if (/^\d+\.\d{1,2}$/.test(clean)) return clean;
   return clean.replace(/\./g, "");

@@ -47,8 +47,8 @@ export const EDITABLE: Array<{ key: keyof SheetRow; label: string }> = [
   { key: "altura", label: "Altura" },
   { key: "profundidade", label: "Profundidade" }
 ];
-const RELATION_COLUMNS = EDITABLE.slice(0, 2);
-const DATA_COLUMNS = EDITABLE.slice(2);
+const RELATION_COLUMNS = EDITABLE.slice(0, 1);
+const DATA_COLUMNS = EDITABLE.slice(1);
 
 // Larguras default em px (mesmas medidas das classes Tailwind antigas), por coluna redimensionavel.
 export const DEFAULT_WIDTHS: Record<string, number> = {

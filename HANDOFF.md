@@ -1,5 +1,34 @@
 # Handoff - Central de Curadoria e Precificacao Mercado Livre (AutomaTruth)
 
+## Sessao 2026-10-21 (PR: preparacao de planilhas com IA)
+
+Usuario autorizou PR reunindo atualizacao de SKUs/vinculos, modelo com custo
+e preparacao por IA, apos os testes locais. O checkout de trabalho continua
+separado da branch isolada `feat/planilha-skus-vinculos` (base `97cd377`).
+
+Importar > Organizar com IA recebe CSV/TXT ou texto colado. CSV/TSV e lido
+antes do GPT-6 Luna (OpenRouter), em lotes de 25, ate 200 registros/150 mil
+caracteres; texto livre limitado a 50 produtos. Usa AI_API_KEY/AI_BASE_URL
+e modelo dedicado AI_SPREADSHEET_MODEL, padrao openai/gpt-6-luna. Nao usa o
+prompt de anuncios e nao altera produtos: prepara a grade editavel, com
+avisos de dados ausentes/ambiguos. Importar continua uma acao separada.
+
+SKU, SKU do pai, GTIN e decimais canonicos sobrevivem ate a persistencia.
+SKU do pai aparece junto do SKU na grade de importacao e na tabela de
+Produtos; o editor de Produtos mantem a paginacao existente em main.
+Aspas literais de polegadas, descricoes multilinha, TABs finais e colunas
+sem titulo totalmente vazias sao aceitos; aspas quebradas e dados em
+colunas sem titulo sao recusados. Modo texto preserva aspas e vinculos.
+CSV manual antigo continua agrupando variacoes sob o principal anterior.
+
+Verificacao na branch do PR: 283 arquivos / 2965 testes, TypeScript e build
+passaram. Smoke real no localhost preparou os 7 produtos do modelo, texto
+com pai/variacao/simples e a tabela de construcao de 10 produtos. Custo
+ausente ficou vazio com aviso, preservando zeros, hifens, bitolas e EAN.
+Nenhum produto foi cadastrado no smoke. Revisao independente final aprovada
+apos corrigir uma regressao de vinculo manual com teste vermelho/verde.
+Logs em /tmp/automatruth-import-pr-{tests,types,build}.log.
+
 ## Sessao 2026-10-21 (modelo de importacao com custo)
 
 Usuario esclareceu que cadastra produtos novos pelo arquivo de exemplo antigo,

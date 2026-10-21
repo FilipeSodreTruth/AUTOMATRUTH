@@ -210,7 +210,7 @@ describe("relações na tabela de produtos", () => {
   it("mantém a ordem das colagens nas colunas existentes", async () => {
     await render();
     expect(Array.from(container.querySelectorAll("th")).slice(0, 5).map((th) => th.textContent)).toEqual([
-      "Tipo de produto", "SKU pai", "Título do produto", "SKU", "GTIN"
+      "Tipo de produto", "Título do produto", "SKU pai", "SKU", "GTIN"
     ]);
     const sku = container.querySelector('input[aria-label="SKU"]') as HTMLInputElement;
     await paste("NOVO\t789\tMarca\t1234\t99,90\t10\t50,00\t1\t2\t3\t4\t5", sku);
