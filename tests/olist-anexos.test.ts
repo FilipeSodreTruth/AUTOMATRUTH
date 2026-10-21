@@ -75,9 +75,12 @@ describe("upsertOlistProduct + anexos", () => {
       if (path === "/produtos/88/anexos") return { ok: true, status: 200, body: [] };
       throw new Error(`chamada inesperada: ${opts.method} ${path}`);
     });
-    const result = await upsertOlistProduct(payload as never, "update", "proj1");
+    const result = await upsertOlistProduct({ ...payload, grade: ["Modelo"] } as never, "update", "proj1");
     expect(result).toMatchObject({ ok: true, action: "updated", olistId: 88 });
     expect(anexoCalls()).toHaveLength(1);
+    // A definicao de grade pertence ao POST; PUT usa endpoints proprios de variacao.
+    const update = olistFetch.mock.calls.find((call) => call[0] === "/produtos/88");
+    expect(update?.[1].body).not.toHaveProperty("grade");
   });
 
   it("na ambiguidade bloqueia sem fazer PUT nem POST", async () => {

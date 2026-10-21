@@ -52,9 +52,10 @@ function veredito(preco: number | null, mediana: number | null | undefined, min:
 }
 
 export function SimularProduto({
-  itemId, margem, imposto, encargo
+  itemId, margem, imposto, encargo, mercadoAtual
 }: {
   itemId: string; margem: string; imposto: string; encargo: string;
+  mercadoAtual?: Resposta["mercado"];
 }) {
   const [dados, setDados] = useState<Resposta | null>(null);
   const [erro, setErro] = useState<string | null>(null);
@@ -80,7 +81,7 @@ export function SimularProduto({
   if (erro) return <p role="alert" className="text-center text-[11px]" style={{ color: "var(--warn)" }}>{erro}</p>;
   if (!dados) return null;
 
-  const { mercado } = dados;
+  const mercado = mercadoAtual === undefined ? dados.mercado : mercadoAtual;
 
   return (
     <div className="mx-auto w-full max-w-4xl rounded-control border p-4" style={{ borderColor: "var(--line)" }}>

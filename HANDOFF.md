@@ -1,5 +1,37 @@
 # Handoff - Central de Curadoria e Precificacao Mercado Livre (AutomaTruth)
 
+## Sessao 2026-10-21 (PR: selecao de anuncios e grade Olist)
+
+Reunidas a selecao manual de anuncios em Oportunidades e a correcao da
+exportacao de produtos com variacoes no Olist. Branch isolada
+`feat/oportunidades-selecao-olist-grade`, baseada na main `ee46bec`, preserva
+os demais trabalhos do checkout local.
+
+O operador marca/desmarca anuncios ou usa "Usar so este" no detalhe do produto;
+a escolha salva recalcula comparacao, quatro vereditos, resumo e CSV com os
+precos-alvo oficiais ja gravados. Selecao vazia remove a comparacao; amostra
+pequena manual recebe aviso. Transacao e revisao do snapshot impedem que uma
+aba ou recalculo sobrescreva uma escolha concorrente. Simulacao e recalculo
+completo respeitam a selecao salva. Falha de salvamento ou conflito mantem o
+CSV bloqueado ate confirmacao do resultado; tres regressoes executadas vermelhas
+e verdes. Revisao independente final sem achados materiais. Sem migracao nem
+consulta externa na revisao.
+Spec e plano: `docs/superpowers/{specs,plans}/2026-10-21-selecao-anuncios-oportunidades*`.
+
+No New Store Reestruturacao, consultas somente leitura identificaram 49
+tentativas com erro para 21 produtos: Olist recusava a criacao tipo V com
+"A grade e obrigatoria para produtos com variacoes". Faltava declarar as
+chaves da grade no pai, embora os filhos tivessem chave/valor. O builder agora
+deriva `grade: ["Modelo"]` (ou demais chaves) das variacoes; o PUT omite esse
+campo exclusivo da criacao, conforme o Swagger oficial. Regressao com os
+colchoes SKUs 62/63/64 e teste da omissao no PUT executados vermelhos e verdes.
+
+Verificacao na branch integrada: 276 arquivos / 2884 testes passaram,
+`npx tsc --noEmit`, `npm run build` e `git diff --check` passaram. Baseline
+main: 272 arquivos / 2845 testes e TypeScript passaram. Logs locais em
+`/tmp/automatruth-pr-oportunidades-{tests,types,build}.log`. Sem merge,
+deploy ou reexportacao ao ERP nesta preparacao.
+
 ## Sessao 2026-10-20 (login inicial na varredura de oportunidades)
 
 O comando agora abre Chrome com perfil persistente, solicita login/verificacao

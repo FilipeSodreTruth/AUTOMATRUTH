@@ -6,7 +6,7 @@
 // A margem e parametro da tela, nao dado gravado - por isso a tabela e carregada
 // sob demanda (uma cotacao oficial por produto) em vez de vir com a pagina.
 
-import { Fragment, useCallback, useState } from "react";
+import { Fragment, useCallback, useRef, useState } from "react";
 import {
   AlertTriangle, ArrowDown, ArrowUp, BadgeCheck, BarChart3, Bike, Check,
   DollarSign, Eye, Handshake, HelpCircle, Package, Plane, ShoppingCart, Store,
@@ -32,6 +32,7 @@ type Anuncio = {
   provavelPremium: boolean | null;
   naoComparavel: string | null;
   naFaixa: boolean;
+  excluidoManualmente?: boolean;
 };
 
 type Produto = {
@@ -52,6 +53,8 @@ type Produto = {
   motivos: string[];
   dimensaoAssumida: { label: string; source: "ia" | "manual"; weightG: number; heightCm: number; widthCm: number; lengthCm: number } | null;
   anuncios: Anuncio[];
+  selecaoManual?: boolean;
+  comparacaoAtualizadaEm?: string | null;
   semFaixaDeVendas: number;
   patrocinadosIgnorados: number;
   naoComparaveis: number;
@@ -75,6 +78,7 @@ type Produto = {
 };
 
 type Resposta = {
+  revisao?: string;
   calculadoEm?: string | null;
   calculadoPor?: string | null;
   categoriasSemDimensao: string[];
@@ -104,7 +108,8 @@ const MOTIVO: Record<string, string> = {
   "confianca:dispersao_alta": "Preços muito dispersos — a busca pode ter trazido produto errado",
   "confianca:tem_outlier": "Há preço fora da curva na amostra",
   "amostra:abaixo_do_minimo": "Concorrentes insuficientes para calcular",
-  "amostra:sem_estatistica": "Não foi possível calcular a faixa"
+  "amostra:sem_estatistica": "Não foi possível calcular a faixa",
+  "amostra:manual_pequena": "Comparação manual com amostra pequena: menos de 5 anúncios selecionados"
 };
 
 const brl = (value: number | null | undefined) =>
@@ -131,15 +136,36 @@ const NAO_COMPARAVEL: Record<string, string> = {
 // Card no formato do Mercado Livre: foto, preço, vendas e logística. Ver o
 // anúncio é o que permite ao operador julgar se a comparação faz sentido - uma
 // linha de texto esconde que "Kit 6" e "peça avulsa" nao sao a mesma coisa.
-function CardAnuncio({ anuncio }: { anuncio: Anuncio }) {
+function CardAnuncio({ anuncio, disabled, onSelectionChange, onSelectOnly }: {
+  anuncio: Anuncio;
+  disabled?: boolean;
+  onSelectionChange?: (id: string, selected: boolean) => void;
+  onSelectOnly?: (id: string) => void;
+}) {
   const fora = anuncio.naoComparavel;
   return (
+    <article
+      className="flex w-40 shrink-0 flex-col overflow-hidden rounded-control border"
+      style={{ borderColor: onSelectionChange ? anuncio.naFaixa ? "var(--ok)" : "var(--line)" : fora ? "var(--line)" : "var(--ok)" }}
+    >
+      {onSelectionChange && (
+        <div className="border-b p-2 text-[11px]" style={{ borderColor: "var(--line)" }}>
+          <label className="flex cursor-pointer items-center gap-2" style={{ color: "var(--ink)" }}>
+            <input type="checkbox" checked={anuncio.naFaixa} disabled={disabled}
+              aria-label={`Comparar ${anuncio.titulo}`}
+              onChange={e => onSelectionChange(anuncio.id, e.target.checked)} />
+            Usar na comparação
+          </label>
+          <button type="button" disabled={disabled} className="focus-ring mt-1 text-[10px] underline disabled:opacity-50"
+            aria-label={`Usar só ${anuncio.titulo}`} style={{ color: "var(--info)" }} onClick={() => onSelectOnly?.(anuncio.id)}>Usar só este</button>
+        </div>
+      )}
     <a
       href={anuncio.permalink}
       target="_blank"
       rel="noreferrer"
-      className="focus-ring flex w-40 shrink-0 flex-col overflow-hidden rounded-control border transition-opacity"
-      style={{ borderColor: fora ? "var(--line)" : "var(--ok)", opacity: fora ? 0.55 : 1 }}
+      className="focus-ring flex flex-1 flex-col transition-opacity"
+      style={{ opacity: onSelectionChange ? anuncio.naFaixa ? 1 : 0.6 : fora ? 0.55 : 1 }}
     >
       <div className="flex h-32 items-center justify-center" style={{ background: "var(--panel-inset)" }}>
         {anuncio.foto
@@ -173,6 +199,7 @@ function CardAnuncio({ anuncio }: { anuncio: Anuncio }) {
         )}
       </div>
     </a>
+    </article>
   );
 }
 
@@ -269,10 +296,11 @@ function PerfilDoMercado({ perfil }: { perfil: Produto["perfilDoMercado"] }) {
 }
 
 function MaisVendidos({
-  anuncios, mercado
+  anuncios, mercado, manual
 }: {
   anuncios: Anuncio[];
   mercado: { min: number | null; mediana: number | null; max: number | null } | null;
+  manual?: boolean;
 }) {
   const naFaixa = anuncios.filter((a) => a.naFaixa);
   if (!naFaixa.length) return null;
@@ -282,13 +310,13 @@ function MaisVendidos({
   return (
     <div className="mx-auto w-full max-w-4xl rounded-control border p-3" style={{ borderColor: "var(--ok)" }}>
       <p className="text-center text-xs font-semibold" style={{ color: "var(--ink)" }}>
-        Os {naFaixa.length} que mais vendem — é o preço deles que forma a mediana
+        {manual ? `${naFaixa.length} anúncio(s) escolhido(s) para a comparação` : `Os ${naFaixa.length} que mais vendem — é o preço deles que forma a mediana`}
       </p>
       <div className="mt-2 flex flex-wrap justify-center gap-2">
         {porVendas.map((anuncio) => <CardAnuncio key={anuncio.id} anuncio={anuncio} />)}
       </div>
       <p className="mt-2 text-center tabular-nums text-[11px]" style={{ color: "var(--muted)" }}>
-        <strong style={{ color: "var(--ink)" }}>Entre os que vendem:</strong>{" "}
+        <strong style={{ color: "var(--ink)" }}>{manual ? "Entre os selecionados:" : "Entre os que vendem:"}</strong>{" "}
         mais barato <strong style={{ color: "var(--ok)" }}>{brl(mercado?.min)}</strong>
         {" · "}mediana <strong style={{ color: "var(--ink)" }}>{brl(mercado?.mediana)}</strong>
         {" · "}mais caro <strong style={{ color: "var(--info)" }}>{brl(mercado?.max)}</strong>
@@ -321,16 +349,26 @@ export function CompetitivenessPanel({ studyId, guardado }: { studyId: string; g
   const [aberto, setAberto] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [erro, setErro] = useState<string | null>(null);
+  const [selecaoSalvando, setSelecaoSalvando] = useState<string | null>(null);
+  const selecaoEmAndamento = useRef(false);
+  const [erroSelecao, setErroSelecao] = useState<{ itemId: string; message: string; conflito: boolean } | null>(null);
+  const [parametrosCalculados, setParametrosCalculados] = useState(parametros);
+  const parametrosAlterados = Boolean(dados) && (
+    Number(margem.replace(",", ".")) !== (parametrosCalculados?.desiredMarginPercent ?? 20) ||
+    Number(imposto.replace(",", ".")) !== (parametrosCalculados?.taxPercent ?? 6) ||
+    Number(encargo.replace(",", ".")) !== (parametrosCalculados?.extraFixedFee ?? 0)
+  );
 
   // Planilha so existe pra rodada calculada com os quatro cenarios E JA GRAVADA:
   // `dados` e o parcial do stream, mas o download le o que esta no banco. Sem
   // exigir `calculadoEm` (que so chega no evento "fim") o botao acendia no meio
   // do recalculo e baixava a rodada ANTERIOR, com outra margem.
   const temCenarios = Boolean(
-    !busy && dados?.calculadoEm && dados?.produtos?.length && dados.produtos[0].cenarios
+    !busy && !selecaoSalvando && !erroSelecao && !parametrosAlterados && dados?.calculadoEm && dados?.produtos?.length && dados.produtos[0].cenarios
   );
   const avisoDaPlanilha = busy
     ? "Aguarde o fim do cálculo — a planilha sai da rodada gravada no fim."
+    : erroSelecao ? "Confirme a seleção salva ou recalcule a rodada antes de baixar a planilha."
     : "Recalcule a rodada para gerar a planilha";
 
   const [progresso, setProgresso] = useState<{ pronto: number; total: number } | null>(null);
@@ -343,6 +381,7 @@ export function CompetitivenessPanel({ studyId, guardado }: { studyId: string; g
     setErro(null);
     setProgresso(null);
     let parcial: Resposta = { categoriasSemDimensao: [], resumo: { contagem: {}, bloqueios: {} }, produtos: [] };
+    let novosParametros = parametrosCalculados;
     setDados(parcial);
     try {
       const query = new URLSearchParams({ margem, imposto, encargo });
@@ -367,6 +406,7 @@ export function CompetitivenessPanel({ studyId, guardado }: { studyId: string; g
           if (!linha.trim()) continue;
           const evento = JSON.parse(linha);
           if (evento.tipo === "inicio") {
+            novosParametros = evento.parametros;
             setProgresso({ pronto: 0, total: evento.total });
             continue;
           }
@@ -375,7 +415,7 @@ export function CompetitivenessPanel({ studyId, guardado }: { studyId: string; g
             parcial = { ...parcial, produtos: [...parcial.produtos, evento.produto] };
             setProgresso((atual) => (atual ? { ...atual, pronto: parcial.produtos.length } : atual));
           } else if (evento.tipo === "fim") {
-            parcial = { ...parcial, resumo: evento.resumo, categoriasSemDimensao: evento.categoriasSemDimensao, calculadoEm: evento.calculadoEm, calculadoPor: evento.calculadoPor };
+            parcial = { ...parcial, resumo: evento.resumo, categoriasSemDimensao: evento.categoriasSemDimensao, calculadoEm: evento.calculadoEm, calculadoPor: evento.calculadoPor, revisao: evento.revisao };
             terminou = true;
           } else {
             continue;
@@ -387,13 +427,38 @@ export function CompetitivenessPanel({ studyId, guardado }: { studyId: string; g
       // A rodada so vira resultado da equipe quando fecha inteira - o servidor
       // grava no fim do fio, e quem abrir a tela depois ve isto sem recalcular.
       if (!terminou) throw new Error("A conexao caiu antes de terminar. Clique em Recalcular.");
+      setParametrosCalculados(novosParametros);
+      setErroSelecao(null);
     } catch (error) {
       setErro(error instanceof Error ? error.message : "Falha ao calcular competitividade.");
     } finally {
       setBusy(false);
       setProgresso(null);
     }
-  }, [studyId, margem, imposto, encargo]);
+  }, [studyId, margem, imposto, encargo, parametrosCalculados]);
+
+  async function selecionarAnuncios(produto: Produto, selectedIds: string[]) {
+    if (busy || selecaoEmAndamento.current || parametrosAlterados || !dados?.calculadoEm) return;
+    selecaoEmAndamento.current = true;
+    setSelecaoSalvando(produto.id);
+    setErroSelecao(null);
+    try {
+      const response = await fetch(`/api/opportunities/scan/item/${produto.id}/comparables`, {
+        method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify({ selectedIds, expectedRevision: dados.revisao ?? dados.calculadoEm })
+      });
+      const body = await response.json().catch(() => ({}));
+      if (!response.ok || !body.ok || body.produto?.id !== produto.id || !body.resumo) {
+        throw Object.assign(new Error(body.error || "Não foi possível salvar a seleção. A última seleção salva foi mantida."), { status: response.status });
+      }
+      setDados(atual => atual ? { ...atual, revisao: body.revisao, resumo: body.resumo, produtos: atual.produtos.map(p => p.id === produto.id ? body.produto : p) } : atual);
+    } catch (error) {
+      setErroSelecao({ itemId: produto.id, message: error instanceof Error ? error.message : "Falha ao salvar a seleção.",
+        conflito: error instanceof Error && "status" in error && error.status === 409 });
+    } finally {
+      selecaoEmAndamento.current = false;
+      setSelecaoSalvando(null);
+    }
+  }
 
   return (
     <Panel className="p-5">
@@ -412,7 +477,7 @@ export function CompetitivenessPanel({ studyId, guardado }: { studyId: string; g
           <label className="text-sm font-medium">Embalagem R$
             <Input className="mt-1 w-24 tabular-nums" inputMode="decimal" value={encargo} onChange={(e) => setEncargo(e.target.value)} />
           </label>
-          <Button type="button" onClick={() => void calcular()} disabled={busy}>
+          <Button type="button" onClick={() => void calcular()} disabled={busy || Boolean(selecaoSalvando)}>
             {busy ? "Calculando…" : dados ? "Recalcular" : "Calcular"}
           </Button>
           {/* Rodada calculada antes dos quatro cenarios nao vira planilha: a
@@ -442,8 +507,9 @@ export function CompetitivenessPanel({ studyId, guardado }: { studyId: string; g
 
       <p className="mt-3 text-xs" style={{ color: "var(--muted)" }}>
         O preço-alvo é o menor preço que ainda entrega a margem, já descontando comissão, frete e imposto.
-        A faixa do mercado usa a <strong style={{ color: "var(--ink)" }}>mediana</strong> de até 10 anúncios, sempre
-        ignorando os patrocinados. Quando o Mercado Livre publica a quantidade vendida no card, ela ordena a
+        A comparação automática usa a <strong style={{ color: "var(--ink)" }}>mediana</strong> de até 10 anúncios,
+        ignorando os patrocinados. Ao expandir um produto, você pode escolher exatamente quais anúncios entram
+        na conta; as alterações são salvas e o resultado é atualizado automaticamente. Quando o Mercado Livre publica a quantidade vendida no card, ela ordena a
         escolha — e vem em faixa (&quot;+10mil&quot;), então serve para ordenar, não como total exato. Quando não
         publica, a ordem é a de relevância do próprio ML. A tabela usa sempre o cenário base —
         <strong style={{ color: "var(--ink)" }}> Clássico, frete pago pelo comprador</strong> — e assume frete grátis
@@ -531,7 +597,8 @@ export function CompetitivenessPanel({ studyId, guardado }: { studyId: string; g
                       <td className="py-3 pr-3">
                         {veredito
                           ? <Chip tone={veredito.tone}><veredito.icone className="mr-1 inline h-3 w-3" aria-hidden />{veredito.label}</Chip>
-                          : <Chip tone="warn"><AlertTriangle className="mr-1 inline h-3 w-3" aria-hidden />{BLOQUEIO[produto.bloqueio ?? ""] ?? "Sem veredito"}</Chip>}
+                          : <Chip tone="warn"><AlertTriangle className="mr-1 inline h-3 w-3" aria-hidden />{produto.selecaoManual && produto.bloqueio === "sem_concorrente"
+                            ? "Nenhum anúncio selecionado" : BLOQUEIO[produto.bloqueio ?? ""] ?? "Sem veredito"}</Chip>}
                         {/* O motivo cru do motor de preco - "Cotacao indisponivel"
                             sozinho nao diz o que consertar. */}
                         {produto.cenarioUsado === "classico_gratis" && (
@@ -566,23 +633,46 @@ export function CompetitivenessPanel({ studyId, guardado }: { studyId: string; g
                       <tr style={{ borderColor: "var(--line)" }}>
                         <td colSpan={8} className="pb-5 pt-1">
                           <div className="space-y-3">
-                            <SimularProduto itemId={produto.id} margem={margem} imposto={imposto} encargo={encargo} />
+                            <SimularProduto itemId={produto.id} margem={margem} imposto={imposto} encargo={encargo}
+                              mercadoAtual={produto.mercado ? { ...produto.mercado, naFaixa: produto.anuncios.filter(a => a.naFaixa).length } : null} />
                             <PerfilDoMercado perfil={produto.perfilDoMercado} />
-                            <MaisVendidos anuncios={produto.anuncios} mercado={produto.mercado} />
+                            <MaisVendidos anuncios={produto.anuncios} mercado={produto.mercado} manual={produto.selecaoManual} />
                             <div className="mx-auto w-full max-w-4xl">
+                              <div className="mb-3 rounded-control border p-3 text-center text-xs" style={{ borderColor: "var(--line)", color: "var(--muted)" }}>
+                                <p className="font-semibold" style={{ color: "var(--ink)" }}>Escolha os anúncios usados na comparação</p>
+                                <p className="mt-1">Marque os produtos equivalentes ou use “Usar só este”. Os desmarcados ficam fora da conta e podem ser incluídos novamente.</p>
+                                <p className="mt-1">{produto.anuncios.filter(a => a.naFaixa).length} selecionado(s) · {produto.selecaoManual ? "seleção manual salva" : "seleção automática"}</p>
+                                {produto.selecaoManual && produto.anuncios.filter(a => a.naFaixa).length < 5 && (
+                                  <p className="mt-1" style={{ color: "var(--warn)" }}>{produto.anuncios.some(a => a.naFaixa)
+                                    ? "Amostra pequena: comparação baseada em menos de 5 anúncios escolhidos por você."
+                                    : "Nenhum anúncio selecionado. Marque pelo menos um para voltar a comparar."}</p>
+                                )}
+                                {parametrosAlterados && <p className="mt-1" style={{ color: "var(--warn)" }}>Recalcule para aplicar os novos parâmetros antes de revisar os anúncios.</p>}
+                                {!busy && !dados.calculadoEm && <p className="mt-1" style={{ color: "var(--warn)" }}>Conclua o cálculo da rodada antes de revisar os anúncios.</p>}
+                                {selecaoSalvando === produto.id && <p role="status" className="mt-1">Salvando seleção e recalculando comparação…</p>}
+                                {erroSelecao?.itemId === produto.id && <p role="alert" className="mt-1" style={{ color: "var(--danger)" }}>{erroSelecao.message}</p>}
+                                {erroSelecao?.itemId === produto.id && erroSelecao.conflito && <button type="button" className="focus-ring mt-1 underline" onClick={() => window.location.reload()}>Recarregar resultado atualizado</button>}
+                                <button type="button" className="focus-ring mt-2 text-[11px] underline disabled:opacity-50"
+                                  disabled={busy || Boolean(selecaoSalvando) || parametrosAlterados || !dados.calculadoEm || !produto.anuncios.some(a => a.naFaixa)}
+                                  onClick={() => void selecionarAnuncios(produto, [])}>Desmarcar todos</button>
+                              </div>
                               <p className="text-center text-[11px]" style={{ color: "var(--muted)" }}>
-                                Faixa ordenada por {produto.rankingPor === "vendas" ? "quantidade vendida" : "relevância do ML"}
+                                {produto.selecaoManual ? "Comparação com os anúncios selecionados manualmente" : `Faixa ordenada por ${produto.rankingPor === "vendas" ? "quantidade vendida" : "relevância do ML"}`}
                                 {produto.patrocinadosIgnorados > 0 && ` · ${produto.patrocinadosIgnorados} patrocinado(s) fora`}
                                 {produto.naoComparaveis > 0 && ` · ${produto.naoComparaveis} não comparável(is) fora`}
                               </p>
-                              <details className="mt-2">
+                              <details className="mt-2" open>
                                 <summary className="focus-ring cursor-pointer text-center text-[11px] font-semibold" style={{ color: "var(--muted)" }}>
                                   Todos os {produto.anuncios.length} anúncios capturados — inclui os que ficaram fora da conta
                                 </summary>
                                 <div className="mt-2 flex flex-wrap justify-center gap-2">
                                   {[...produto.anuncios]
                                     .sort((a, b) => (b.vendas?.piso ?? -1) - (a.vendas?.piso ?? -1))
-                                    .map((anuncio) => <CardAnuncio key={anuncio.id} anuncio={anuncio} />)}
+                                    .map((anuncio) => <CardAnuncio key={anuncio.id} anuncio={anuncio}
+                                      disabled={busy || Boolean(selecaoSalvando) || parametrosAlterados || !dados.calculadoEm}
+                                      onSelectOnly={id => void selecionarAnuncios(produto, [id])}
+                                      onSelectionChange={(id, selected) => void selecionarAnuncios(produto, produto.anuncios
+                                        .filter(a => a.id === id ? selected : a.naFaixa).map(a => a.id))} />)}
                                 </div>
                               </details>
                             </div>

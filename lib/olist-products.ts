@@ -259,9 +259,10 @@ export async function upsertOlistProduct(
   }
 
   if (existingId && mode === "update") {
-    // No PUT /produtos/{id} NAO vao `variacoes` (endpoints proprios) nem `estoque`
+    // No PUT /produtos/{id} NAO vao `grade`/`variacoes` (endpoints proprios) nem `estoque`
     // (saldo via /estoque). Enviar aqui recriaria variacoes ou seria ignorado.
-    const { variacoes, estoque, ...body } = payload;
+    const { variacoes, grade, estoque, ...body } = payload;
+    void grade;
     void estoque;
     let gtinAviso: string | null = null;
     let res = await olistFetch<{ data?: { id?: number }; id?: number }>(`/produtos/${existingId}`, { method: "PUT", body }, projectId);

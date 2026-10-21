@@ -86,6 +86,15 @@ describe("priceVerdict", () => {
     const v = priceVerdict({ targetPrice: 50, competitorPrices: [...MERCADO, 0, -5, NaN] });
     expect(v.sampleSize).toBe(MERCADO.length);
   });
+
+  it("compara com um anúncio escolhido manualmente e sinaliza a amostra pequena", () => {
+    const v = priceVerdict({ targetPrice: 75, competitorPrices: [60], manualSelection: true });
+    expect(v.tier).toBe("nao_competitivo");
+    expect(v.gapToMedian).toBe(15);
+    expect(v.reasons).toContain("amostra:manual_pequena");
+    expect(priceVerdict({ targetPrice: 50, competitorPrices: [60], manualSelection: true }).tier).toBe("muito_competitivo");
+    expect(priceVerdict({ targetPrice: 50, competitorPrices: [], manualSelection: true }).tier).toBe("sem_dados");
+  });
 });
 
 describe("marketBand", () => {
@@ -123,6 +132,32 @@ describe("marketBand", () => {
 
   it("sem comparavel valido devolve faixa vazia, nao erro", () => {
     expect(marketBand([card("a", null, "+5mil vendidos")], 5).summary).toBeNull();
+  });
+
+  it("na revisão manual usa exatamente os escolhidos, sem reposição automática", () => {
+    const rows = [
+      card("errado", 900, "+10mil vendidos", { included: false }),
+      card("certo", 30, "sem rotulo", { included: true }),
+      card("novo", 5, "+20mil vendidos")
+    ];
+    const band = marketBand(rows, 10, "Produto", true);
+    expect(band.summary?.median).toBe(30);
+    expect(band.listings.filter(l => l.usedInBand).map(l => l.id)).toEqual(["certo"]);
+    expect(band.listings.map(l => l.id)).toEqual(["errado", "certo", "novo"]);
+    expect(band.manualSelection).toBe(true);
+  });
+
+  it("a confirmação manual pode incluir um anúncio descartado pelo filtro automático", () => {
+    const rows = [card("kit", 45, "+100 vendidos", { title: "Kit 10 Torneiras", sponsored: true, included: true })];
+    expect(marketBand(rows, 10, "Torneira", true).summary?.median).toBe(45);
+    expect(marketBand(rows, 10, "Torneira", true).sponsoredIgnored).toBe(0);
+    expect(marketBand(rows, 10, "Torneira").bandSize).toBe(0);
+  });
+
+  it("a seleção manual preserva mais de dez escolhidos e permite desmarcar todos", () => {
+    const rows = Array.from({ length: 12 }, (_, i) => card(`p${i}`, 30 + i, "+100 vendidos", { included: true }));
+    expect(marketBand(rows, 10, undefined, true).bandSize).toBe(12);
+    expect(marketBand(rows.map(row => ({ ...row, included: false })), 10, undefined, true).summary).toBeNull();
   });
 });
 

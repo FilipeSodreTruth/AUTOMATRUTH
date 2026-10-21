@@ -38,6 +38,7 @@ type ProdutoGravado = {
   cenarios: Record<string, CenarioGravado> | undefined;
   mercado: { min: number | null; mediana: number | null; max: number | null } | null;
   anuncios: AnuncioGravado[];
+  selecaoManual?: boolean;
 };
 
 export type VereditoGravado = { produtos: ProdutoGravado[] };
@@ -94,7 +95,8 @@ function topTres(anuncios: AnuncioGravado[]): Array<AnuncioGravado | null> {
 
 function observacao(produto: ProdutoGravado): string {
   if (produto.bloqueio) {
-    const rotulo = BLOQUEIO[produto.bloqueio] ?? "Sem veredito";
+    const rotulo = produto.selecaoManual && produto.bloqueio === "sem_concorrente"
+      ? "Nenhum anúncio selecionado para comparar" : BLOQUEIO[produto.bloqueio] ?? "Sem veredito";
     return produto.bloqueioDetalhe ? `${rotulo}: ${produto.bloqueioDetalhe}` : rotulo;
   }
   if (!produto.cenarios) {
@@ -104,6 +106,10 @@ function observacao(produto: ProdutoGravado): string {
   const base = produto.cenarios[cenarioUsado] ?? produto.cenarios.classico_comprador ?? produto.cenarios.classico_gratis;
   if (!base) {
     return "Rodada calculada antes dos quatro cenários — recalcule para gerar a planilha";
+  }
+  if (produto.selecaoManual) {
+    const total = produto.anuncios.filter(a => a.naFaixa).length;
+    return `Comparação manual: ${total} anúncio(s) selecionado(s)${total < 5 ? " — amostra pequena" : ""}`;
   }
   if (base.veredito === "sem_dados") {
     const naFaixa = (produto.anuncios ?? []).filter((a) => a.naFaixa).length;

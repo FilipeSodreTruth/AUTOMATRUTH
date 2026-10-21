@@ -60,6 +60,7 @@ export type CompetitivenessInput = {
   /** Dimensao informada na mao, vence a da categoria (retentativa pontual). */
   dimensionOverride?: CategoryDimension | null;
   bandSize?: number;
+  manualSelection?: boolean;
 };
 
 export type CompetitivenessResult = {
@@ -95,7 +96,7 @@ export type BlockedReason =
 export async function evaluateCompetitiveness(
   input: CompetitivenessInput
 ): Promise<CompetitivenessResult> {
-  const market = marketBand(input.comparables, input.bandSize ?? TAMANHO_DA_FAIXA, input.nomeDoProduto);
+  const market = marketBand(input.comparables, input.bandSize ?? TAMANHO_DA_FAIXA, input.nomeDoProduto, input.manualSelection);
   const dimensionUsed = input.dimensionOverride ?? (await ensureDimensionForCategory(input.categoryId));
 
   const cenariosVazios = () =>
@@ -116,11 +117,11 @@ export async function evaluateCompetitiveness(
   }
   if (!String(input.categoryId ?? "").trim()) return blocked("categoria_ausente");
   if (!dimensionUsed) return blocked("dimensao_nao_cadastrada");
-  if (!market.summary || market.bandSize === 0) return blocked("sem_concorrente");
+  if ((!market.summary || market.bandSize === 0) && !input.manualSelection) return blocked("sem_concorrente");
 
   // Preco inicial da convergencia: a mediana do mercado. Comecar perto do alvo
   // corta iteracoes (cada uma e uma cotacao paga em latencia, nao em dinheiro).
-  const initialPrice = market.summary.median ?? input.cost * 2;
+  const initialPrice = market.summary?.median ?? input.cost * 2;
 
   const precosDaFaixa = market.listings.filter((l) => l.usedInBand).map((l) => l.price);
 
@@ -150,11 +151,13 @@ export async function evaluateCompetitiveness(
         }];
       }
 
-      const v = priceVerdict({ targetPrice: scenario.suggestedPrice, competitorPrices: precosDaFaixa });
+      const v = precosDaFaixa.length
+        ? priceVerdict({ targetPrice: scenario.suggestedPrice, competitorPrices: precosDaFaixa, manualSelection: input.manualSelection })
+        : null;
       return [cenario.chave, {
         precoAlvo: scenario.suggestedPrice,
-        veredito: v.tier,
-        motivos: v.reasons,
+        veredito: v?.tier ?? null,
+        motivos: v?.reasons ?? [],
         indisponivelPor: null,
         exigeFreteGratis: scenario.mandatoryFreeShipping === true
       }];
@@ -162,6 +165,10 @@ export async function evaluateCompetitiveness(
   );
 
   const cenarios = Object.fromEntries(avaliados) as Record<ChaveCenario, CenarioAvaliado>;
+
+  // O custo ainda pode ser cotado sem concorrentes. Preservamos a cotacao
+  // atualizada para que uma nova selecao volte a comparar sem outro recalculo.
+  if (market.bandSize === 0) return { ...blocked("sem_concorrente"), cenarios };
 
   // O topo do resultado e o cenario BASE. Cair no "Classico com frete gratis" so
   // e leitura correta do MESMO produto quando o ML tornou o frete gratis
@@ -183,7 +190,8 @@ export async function evaluateCompetitiveness(
 
   const verdict = priceVerdict({
     targetPrice: cenarios[cenarioUsado].precoAlvo!,
-    competitorPrices: precosDaFaixa
+    competitorPrices: precosDaFaixa,
+    manualSelection: input.manualSelection
   });
 
   return { verdict, market, dimensionUsed, blockedBy: null, cenarios, cenarioUsado };
