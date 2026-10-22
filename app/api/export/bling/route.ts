@@ -27,7 +27,7 @@ const INCLUDE = {
   webhookLogs: { where: { type: "curation_resolved" }, orderBy: { createdAt: "desc" as const }, take: 1 }
 };
 
-async function buildCsvResponse(user: SessionUser | null, project: Project, ids?: string[]) {
+async function buildCsvResponse(user: SessionUser | null, project: Project, ids?: string[], allowIncompleteImages = false) {
   const hasSelection = Boolean(ids && ids.length);
   const exportableProducts = await prisma.productReview.findMany({
     where: {
@@ -76,7 +76,9 @@ async function buildCsvResponse(user: SessionUser | null, project: Project, ids?
   }
 
   const products = exportableProducts.flatMap((product) => [product, ...(product.sku ? variationsByParent.get(product.sku) ?? [] : [])]);
-  const blocked = products.flatMap((product) => {
+  // Download explícito da seleção pode servir para completar a planilha fora
+  // do app. Nesse caso, mantém todas as linhas e apenas as fotos já aprovadas.
+  const blocked = hasSelection && allowIncompleteImages ? [] : products.flatMap((product) => {
     const missing = missingRequiredImages(product as never, project);
     return missing ? [`${product.originalName}: ${missing.join(", ")}`] : [];
   });
@@ -117,7 +119,8 @@ export async function GET() {
   return buildCsvResponse(user, project);
 }
 
-// POST { ids }: baixa SO os produtos selecionados (e prontos).
+// POST { ids, allowIncompleteImages? }: baixa os selecionados; a opção explícita
+// permite que a planilha tenha produtos com fotos incompletas.
 export async function POST(request: Request) {
   const user = await getSessionUser();
   const project = user ? await getCurrentProject(user) : null;
@@ -125,7 +128,7 @@ export async function POST(request: Request) {
   const body = await request.json().catch(() => ({}));
   const ids: string[] = Array.isArray(body?.ids) ? [...new Set((body.ids as unknown[]).map((x) => String(x)).filter(Boolean))] : [];
   if (!ids.length) return new Response("Selecione ao menos um produto para baixar a planilha.", { status: 400 });
-  return buildCsvResponse(user, project, ids);
+  return buildCsvResponse(user, project, ids, body?.allowIncompleteImages === true);
 }
 
 function slugify(value: string) {
