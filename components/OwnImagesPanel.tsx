@@ -204,10 +204,10 @@ export function OwnImagesPanel({
                       boxShadow: overIndex === index && dragIndex !== null && dragIndex !== index ? "0 0 0 2px var(--ok)" : "none",
                       opacity: dragIndex === index ? 0.4 : 1
                     }}
-                    title="Arraste para reordenar"
+                    title="Clique para ampliar; arraste para reordenar"
                   >
                     {/* eslint-disable-next-line @next/next/no-img-element */}
-                    <img src={imageThumb(url, 384)} alt="" draggable={false} className="pointer-events-none h-full w-full object-contain" />
+                    <img src={imageThumb(url, 384)} data-lightbox-src={url} alt={`Foto do produto ${index + 1}`} draggable={false} className="pointer-events-none h-full w-full object-contain" />
                     {index === 0 && (
                       <span
                         className="absolute left-1 top-1 rounded px-1 py-0.5 text-[9px] font-bold"

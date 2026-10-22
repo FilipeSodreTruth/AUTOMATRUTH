@@ -43,7 +43,7 @@ async function upsertSlot(productId: string, slot: ReferenceSlot, source: Refere
   await prisma.productImage.upsert({
     where: { productReviewId_slot: { productReviewId: productId, slot } },
     create: { productReviewId: productId, slot, label, status: "queued", ...source, rejectionReason: null, error: null },
-    update: { status: "queued", ...source, rejectionReason: null, error: null }
+    update: { status: "queued", ...source, publicUrl: null, approvedByEmail: null, approvedAt: null, rejectionReason: null, error: null }
   });
 }
 
