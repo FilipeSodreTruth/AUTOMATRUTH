@@ -35,6 +35,28 @@ function postBody(body: unknown) {
 }
 
 describe("POST /api/export/olist-api - gate de fotos", () => {
+  it("encaminha as fotos das variações para sincronização no Olist", async () => {
+    productFindFirst.mockResolvedValue({
+      id: "p1", sku: "SKU1", originalName: "Produto X", images: [],
+      ownImages: JSON.stringify(["https://cdn/pai.jpg"])
+    });
+    const { buildOlistProductPayload } = await import("@/lib/olist-api-export");
+    vi.mocked(buildOlistProductPayload).mockReturnValueOnce({
+      payload: { sku: "SKU1" }, marcaNome: null,
+      variationImages: [{ sku: "SKU1-B", links: ["https://cdn/filho.jpg"] }]
+    } as never);
+    const { upsertOlistProduct } = await import("@/lib/olist-products");
+    vi.mocked(upsertOlistProduct).mockResolvedValue({ ok: true, olistId: 88, action: "updated" });
+
+    const data = await (await POST(postBody({ productId: "p1" }))).json();
+
+    expect(data.ok).toBe(true);
+    expect(upsertOlistProduct).toHaveBeenCalledWith(
+      { sku: "SKU1" }, "update", "proj1", undefined, undefined,
+      [{ sku: "SKU1-B", links: ["https://cdn/filho.jpg"] }]
+    );
+  });
+
   it("produto sem categoria e sem as 6 fotos: bloqueia com a lista do que falta", async () => {
     productFindFirst.mockResolvedValue({
       id: "p1", sku: "SKU1", originalName: "Produto X", stock: 1, category: null,
@@ -103,7 +125,8 @@ describe("POST /api/export/olist-api - gate de fotos", () => {
       "update",
       "proj1",
       88,
-      undefined
+      undefined,
+      []
     );
   });
 
@@ -140,7 +163,8 @@ describe("POST /api/export/olist-api - gate de fotos", () => {
       "update",
       "proj1",
       undefined,
-      "Marca Segura"
+      "Marca Segura",
+      []
     );
   });
 });

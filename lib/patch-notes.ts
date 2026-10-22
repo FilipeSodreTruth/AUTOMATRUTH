@@ -9,6 +9,12 @@ export type PatchNote = {
 export const PATCH_NOTES: PatchNote[] = [
   {
     date: "2026-10-21",
+    title: "Fotos das variações na exportação Olist",
+    description:
+      "A exportação para o Olist agora envia as fotos próprias ou aprovadas de cada variação ao SKU correspondente. Para produtos já cadastrados, exporte novamente com a opção de atualizar. Falhas no envio das fotos aparecem como aviso."
+  },
+  {
+    date: "2026-10-21",
     title: "Organize a planilha de produtos com IA",
     description:
       "Em Importar, use Organizar com IA para enviar um CSV ou colar textos de produtos. Confira e edite a prévia com SKU, SKU do pai e custo antes de importar. Dados ausentes ficam vazios com avisos para revisão."
