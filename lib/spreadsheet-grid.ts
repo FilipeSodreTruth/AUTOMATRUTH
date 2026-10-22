@@ -218,8 +218,8 @@ export function parseTableToCanonical(text: string, savedMapping?: ColumnMapping
 export function rowsToTsv(rows: SheetRow[], columns: string[] = REQUIRED_SPREADSHEET_COLUMNS): string {
   const header = columns.join("\t");
   const body = rows.map((row) => columns.map((column) => {
-    const value = cleanCell(row[column] ?? "");
-    return value.includes('"') ? `"${value.replace(/"/g, '""')}"` : value;
+    const value = String(row[column] ?? "");
+    return /[\t\r\n"]/.test(value) ? `"${value.replace(/"/g, '""')}"` : value;
   }).join("\t"));
   return [header, ...body].join("\n");
 }
@@ -239,7 +239,7 @@ export function detectDelimiter(header: string): string {
 // (CSV padrao): delimitadores E quebras de linha dentro de aspas fazem parte da
 // celula (ex.: descricao multi-linha). "" e aspas escapada. Descarta linhas
 // totalmente vazias. Resolve o bug de descricoes com \n embaralharem as colunas.
-export function parseDelimited(text: string, delimiter: string): string[][] {
+export function parseDelimited(text: string, delimiter: string, preserveEmptyRows = false): string[][] {
   const rows: string[][] = [];
   let row: string[] = [];
   let cell = "";
@@ -273,6 +273,12 @@ export function parseDelimited(text: string, delimiter: string): string[][] {
   }
   row.push(cell);
   rows.push(row);
+  // No clipboard, linhas vazias fazem parte do retângulo. Uma quebra final é
+  // apenas o terminador da última linha (inclusive quando ela está vazia).
+  if (preserveEmptyRows) {
+    if (/[\r\n]$/.test(text) && rows.length > 1) rows.pop();
+    return rows;
+  }
   // Remove linhas totalmente vazias (ex.: quebra no fim do arquivo).
   return rows.filter((cells) => cells.some((value) => value.trim() !== ""));
 }

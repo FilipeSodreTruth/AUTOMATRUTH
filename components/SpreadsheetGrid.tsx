@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { ArrowDown, ClipboardPaste, Code2, Copy, Eraser, Layers, Plus, Table2, Trash2, Upload } from "lucide-react";
+import { ArrowDown, ClipboardPaste, Code2, Copy, Eraser, Layers, Plus, Redo2, Table2, Trash2, Undo2, Upload } from "lucide-react";
 import { REQUIRED_SPREADSHEET_COLUMNS, SHEET_PARENT_SKU_COLUMN } from "@/lib/spreadsheet";
 import {
   emptyCanonicalRow,
@@ -14,6 +14,8 @@ import {
   type ColumnMapping,
   type SheetRow
 } from "@/lib/spreadsheet-grid";
+import { useSpreadsheetSelection } from "@/components/useSpreadsheetSelection";
+import { containsCell } from "@/lib/spreadsheet-selection";
 import { VariationBuilder } from "@/components/VariationBuilder";
 import { Chip } from "@/components/hud";
 import { Button } from "@/components/ui";
@@ -68,6 +70,8 @@ export function SpreadsheetGrid({ rows, onChange, onSourceChange, projectId, sho
   const [savedMapping, setSavedMapping] = useState<ColumnMapping | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
+  const grid = useSpreadsheetSelection({ rows, columns, onChange, onNotice: setNotice });
+
   // Carrega o mapa memorizado (so existe no browser) depois da hidratacao.
   useEffect(() => {
     setSavedMapping(readSavedMapping(projectId));
@@ -79,33 +83,29 @@ export function SpreadsheetGrid({ rows, onChange, onSourceChange, projectId, sho
     setNotice("Ordem da planilha esquecida. Cole novamente com o cabecalho para memorizar outra ordem.");
   }
 
-  function setCell(rowIndex: number, column: string, value: string) {
-    onChange(rows.map((row, index) => (index === rowIndex ? { ...row, [column]: value } : row)));
-  }
-
   // Preenche a coluna desta linha para baixo com o mesmo valor (tipo "puxar"
   // do Excel). Util para estoque/marca/NCM iguais em varios produtos.
   function fillDown(rowIndex: number, column: string) {
     const value = rows[rowIndex]?.[column] ?? "";
-    onChange(rows.map((row, index) => (index >= rowIndex ? { ...row, [column]: value } : row)));
+    grid.changeRows(rows.map((row, index) => (index >= rowIndex ? { ...row, [column]: value } : row)));
     setNotice(`"${SHORT_LABELS[column] ?? column}" preenchido para baixo a partir da linha ${rowIndex + 1}.`);
   }
 
   function addRow() {
-    onChange([...rows, emptyCanonicalRow()]);
+    grid.changeRows([...rows, emptyCanonicalRow()]);
   }
 
   function duplicateRow(rowIndex: number) {
     const copy = { ...rows[rowIndex] };
-    onChange([...rows.slice(0, rowIndex + 1), copy, ...rows.slice(rowIndex + 1)]);
+    grid.changeRows([...rows.slice(0, rowIndex + 1), copy, ...rows.slice(rowIndex + 1)]);
   }
 
   function deleteRow(rowIndex: number) {
-    onChange(rows.filter((_, index) => index !== rowIndex));
+    grid.changeRows(rows.filter((_, index) => index !== rowIndex));
   }
 
   function clearAll() {
-    onChange([]);
+    grid.changeRows([]);
     setNotice(null);
   }
 
@@ -116,7 +116,7 @@ export function SpreadsheetGrid({ rows, onChange, onSourceChange, projectId, sho
       setNotice("Nada reconhecido no conteudo colado.");
       return;
     }
-    onChange(parsed.rows);
+    grid.changeRows(parsed.rows);
     if (source) onSourceChange?.(source);
 
     const parts = [`${parsed.rows.length} linha(s) carregada(s)`];
@@ -152,28 +152,6 @@ export function SpreadsheetGrid({ rows, onChange, onSourceChange, projectId, sho
     lerTextoDoArquivo(file).then(value => ingestText(value, "csv")).catch(() => setNotice("Não foi possível ler o arquivo. Tente novamente."));
   }
 
-  // Colar um bloco (multi-celula) a partir de uma celula: expande para a direita
-  // e para baixo, criando linhas conforme necessario — comportamento tipo Sheets.
-  function handleCellPaste(event: React.ClipboardEvent, rowIndex: number, colIndex: number) {
-    const text = event.clipboardData.getData("text");
-    if (!text.includes("\t") && !text.includes("\n")) return; // valor unico: deixa o paste padrao
-    event.preventDefault();
-    const lines = text.replace(/\r/g, "").split("\n");
-    if (lines.length && lines[lines.length - 1] === "") lines.pop();
-    const matrix = lines.map((line) => line.split("\t"));
-
-    const next = rows.map((row) => ({ ...row }));
-    matrix.forEach((cells, i) => {
-      const targetRow = rowIndex + i;
-      while (next.length <= targetRow) next.push(emptyCanonicalRow());
-      cells.forEach((value, j) => {
-        const column = columns[colIndex + j];
-        if (column) next[targetRow][column] = String(value).trim();
-      });
-    });
-    onChange(next);
-  }
-
   const meaningful = rows.filter((row) => !isRowEmpty(row));
   const variationCount = rows.filter((row) => relationKind(row) === "variation").length;
 
@@ -199,6 +177,8 @@ export function SpreadsheetGrid({ rows, onChange, onSourceChange, projectId, sho
         </label>
         <Button variant="secondary" onClick={() => setShowVariation(true)}><Layers size={16} /> Gerar variações</Button>
         <div className="mx-1 h-6 w-px" style={{ background: "var(--line)" }} />
+        <Button variant="ghost" disabled={!grid.canUndo} onClick={grid.undo} title="Desfazer (Ctrl/Cmd+Z)"><Undo2 size={16} /> Desfazer</Button>
+        <Button variant="ghost" disabled={!grid.canRedo} onClick={grid.redo} title="Refazer (Ctrl/Cmd+Shift+Z)"><Redo2 size={16} /> Refazer</Button>
         <Button variant="ghost" onClick={addRow}><Plus size={16} /> Linha</Button>
         <Button variant="ghost" onClick={() => setShowText((value) => !value)}>
           {showText ? <><Table2 size={16} /> Ver como grade</> : <><Code2 size={16} /> Ver como texto</>}
@@ -217,7 +197,9 @@ export function SpreadsheetGrid({ rows, onChange, onSourceChange, projectId, sho
         </span>
       </div>
 
-      {notice && <p className="text-sm" style={{ color: "var(--muted)" }}>{notice}</p>}
+      {notice && <p role="status" className="text-sm" style={{ color: "var(--muted)" }}>{notice}</p>}
+
+      <p id="import-grid-help" className="text-xs" style={{ color: "var(--muted)" }}>Arraste ou use Shift para selecionar. Ctrl/Cmd+C copia; Ctrl/Cmd+V cola; Delete limpa; Ctrl/Cmd+Z desfaz. Setas, Tab e Enter navegam. Duplo clique, F2 ou digitação editam; Escape cancela a edição.</p>
 
       <div className="flex items-center gap-2 text-xs">
         {mappingHasMatch(savedMapping) ? (
@@ -245,7 +227,7 @@ export function SpreadsheetGrid({ rows, onChange, onSourceChange, projectId, sho
           value={rowsToTsv(rows, columns)}
           onChange={(event) => {
             const parsed = parseTableToCanonical(event.target.value);
-            onChange(parsed.rows);
+            grid.changeRows(parsed.rows);
           }}
           placeholder={columns.join("\t")}
         />
@@ -261,12 +243,12 @@ export function SpreadsheetGrid({ rows, onChange, onSourceChange, projectId, sho
         </div>
       ) : (
         <div className="max-h-[60vh] overflow-auto rounded-card border" style={{ borderColor: "var(--line)" }}>
-          <table className="border-collapse text-left text-sm">
+          <table ref={grid.tableRef} role="grid" aria-label="Planilha de importação" aria-describedby="import-grid-help" aria-multiselectable="true" aria-rowcount={rows.length + 1} aria-colcount={columns.length + 2} className="border-collapse text-left text-sm" onKeyDown={grid.onKeyDown} onCopy={grid.onCopy} onPaste={grid.onPaste}>
             <thead className="sticky top-0 z-10 text-xs uppercase" style={{ background: "var(--bg)", color: "var(--muted)" }}>
               <tr>
-                <th className="sticky left-0 z-20 w-10 border-b border-r px-2 py-2 text-center" style={{ borderColor: "var(--line)", background: "var(--bg)" }}>#</th>
+                <th scope="col" className="sticky left-0 z-20 w-10 border-b border-r px-2 py-2 text-center" style={{ borderColor: "var(--line)", background: "var(--bg)" }}>#</th>
                 {columns.map((column) => (
-                  <th key={column} className="border-b border-r px-2 py-2 font-semibold" style={{ minWidth: columnWidth(column), borderColor: "var(--line)" }} title={column}>
+                  <th scope="col" key={column} className="border-b border-r px-2 py-2 font-semibold" style={{ minWidth: columnWidth(column), borderColor: "var(--line)" }} title={column}>
                     {SHORT_LABELS[column] ?? column}
                   </th>
                 ))}
@@ -280,10 +262,12 @@ export function SpreadsheetGrid({ rows, onChange, onSourceChange, projectId, sho
                 return (
                   <tr
                     key={rowIndex}
+                    aria-rowindex={rowIndex + 2}
                     className={!isVariation ? "hover:bg-[color:var(--line)]" : undefined}
                     style={isVariation ? { background: "color-mix(in srgb, var(--info) 8%, transparent)" } : undefined}
                   >
                     <td
+                      role="rowheader"
                       className="sticky left-0 z-10 border-b border-r px-2 py-1 text-center text-xs"
                       style={{
                         borderColor: "var(--line)",
@@ -293,47 +277,74 @@ export function SpreadsheetGrid({ rows, onChange, onSourceChange, projectId, sho
                     >
                       {isVariation ? <span title="Variação" className="font-semibold" style={{ color: "var(--info)" }}>↳</span> : rowIndex + 1}
                     </td>
-                    {columns.map((column, colIndex) => (
-                      <td key={column} className="border-b border-r p-0" style={{ minWidth: columnWidth(column), borderColor: "var(--line)" }}>
-                        {column === TIPO_COLUMN ? (
-                          <select
-                            aria-label={`Linha ${rowIndex + 1}, ${column}`}
-                            className="h-8 w-full border-0 bg-transparent px-2 text-sm outline-none focus-visible:bg-[color:var(--line)] focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[color:var(--neon)]"
-                            style={{ color: "var(--ink)" }}
-                            value={row[column] ?? ""}
-                            onChange={(event) => setCell(rowIndex, column, event.target.value)}
-                          >
-                            <option value="">—</option>
-                            {TIPO_OPTIONS.map((option) => <option key={option} value={option}>{option}</option>)}
-                            {row[column] && !TIPO_OPTIONS.includes(row[column]) && <option value={row[column]}>{row[column]}</option>}
-                          </select>
-                        ) : (
-                          <div className="group/cell relative">
-                            <input
+                    {columns.map((column, colIndex) => {
+                      const cell = { row: rowIndex, col: colIndex };
+                      const { editing, ...editorProps } = grid.editorProps(cell);
+                      const active = grid.selection.anchor.row === rowIndex && grid.selection.anchor.col === colIndex;
+                      const selected = containsCell(grid.selection, cell);
+                      const multiline = column === "Principais informações do produto" || String(row[column] ?? "").includes("\n");
+                      const fieldClass = "min-h-8 w-full border-0 bg-transparent px-2 pr-6 py-1 text-sm outline-none";
+                      return (
+                        <td
+                          key={column}
+                          {...grid.cellProps(cell)}
+                          className="border-b border-r p-0 outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[color:var(--neon)]"
+                          style={{
+                            minWidth: columnWidth(column), borderColor: "var(--line)",
+                            background: selected ? "color-mix(in srgb, var(--info) 16%, var(--panel))" : undefined,
+                            boxShadow: active ? "inset 0 0 0 2px var(--neon)" : undefined
+                          }}
+                        >
+                          {column === TIPO_COLUMN ? (
+                            <select
+                              {...editorProps}
                               aria-label={`Linha ${rowIndex + 1}, ${column}`}
-                              className="h-8 w-full border-0 bg-transparent px-2 pr-6 text-sm outline-none focus-visible:bg-[color:var(--line)] focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[color:var(--neon)]"
-                              style={{ color: "var(--ink)" }}
-                              value={row[column] ?? ""}
-                              onChange={(event) => setCell(rowIndex, column, event.target.value)}
-                              onPaste={(event) => handleCellPaste(event, rowIndex, colIndex)}
-                            />
-                            {rowIndex < rows.length - 1 && (
-                              <button
-                                type="button"
-                                tabIndex={-1}
-                                onClick={() => fillDown(rowIndex, column)}
-                                title="Preencher esta coluna para baixo com este valor"
-                                aria-label="Preencher para baixo"
-                                className="absolute right-0.5 top-1/2 hidden -translate-y-1/2 rounded p-0.5 hover:bg-[color:var(--line)] group-hover/cell:block"
-                                style={{ color: "var(--muted)" }}
-                              >
-                                <ArrowDown size={12} />
-                              </button>
-                            )}
-                          </div>
-                        )}
-                      </td>
-                    ))}
+                              aria-readonly={!editing}
+                              className={fieldClass}
+                              style={{ color: "var(--ink)", pointerEvents: editing ? "auto" : "none" }}
+                            >
+                              <option value="">—</option>
+                              {TIPO_OPTIONS.map((option) => <option key={option} value={option}>{option}</option>)}
+                              {editorProps.value && !TIPO_OPTIONS.includes(editorProps.value) && <option value={editorProps.value}>{editorProps.value}</option>}
+                            </select>
+                          ) : (
+                            <div className="group/cell relative">
+                              {multiline ? (
+                                <textarea
+                                  {...editorProps}
+                                  aria-label={`Linha ${rowIndex + 1}, ${column}`}
+                                  className={`${fieldClass} block resize-y`}
+                                  rows={editing ? 3 : 1}
+                                  style={{ color: "var(--ink)" }}
+                                  readOnly={!editing}
+                                />
+                              ) : (
+                                <input
+                                  {...editorProps}
+                                  aria-label={`Linha ${rowIndex + 1}, ${column}`}
+                                  className={fieldClass}
+                                  style={{ color: "var(--ink)" }}
+                                  readOnly={!editing}
+                                />
+                              )}
+                              {rowIndex < rows.length - 1 && (
+                                <button
+                                  type="button"
+                                  tabIndex={-1}
+                                  onClick={() => fillDown(rowIndex, column)}
+                                  title="Preencher esta coluna para baixo com este valor"
+                                  aria-label="Preencher para baixo"
+                                  className="absolute right-0.5 top-1/2 hidden -translate-y-1/2 rounded p-0.5 hover:bg-[color:var(--line)] group-hover/cell:block"
+                                  style={{ color: "var(--muted)" }}
+                                >
+                                  <ArrowDown size={12} />
+                                </button>
+                              )}
+                            </div>
+                          )}
+                        </td>
+                      );
+                    })}
                     <td className="border-b px-1 py-1 align-middle whitespace-nowrap" style={{ borderColor: "var(--line)" }}>
                       <button
                         type="button"
@@ -377,7 +388,7 @@ export function SpreadsheetGrid({ rows, onChange, onSourceChange, projectId, sho
           onClose={() => setShowVariation(false)}
           onAppendRows={(newRows) => {
             const base = rows.filter((row) => !isRowEmpty(row));
-            onChange([...base, ...newRows]);
+            grid.changeRows([...base, ...newRows]);
             setShowVariation(false);
             setNotice(`Adicionado: 1 pai + ${newRows.length - 1} variacao(oes) na grade.`);
           }}
