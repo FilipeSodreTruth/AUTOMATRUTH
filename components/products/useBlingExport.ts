@@ -31,7 +31,8 @@ export function useBlingExport(products: ErpExportProduct[]): {
   const erp = useErpApiExport(products, { endpoint: "/api/export/bling-api", erpName: "Bling" });
   const [downloadingSheet, setDownloadingSheet] = useState(false);
 
-  // Baixa a planilha do Bling SO dos produtos selecionados (e prontos).
+  // Baixa todos os selecionados para edição externa, com as fotos aprovadas
+  // disponíveis. Linhas sem fotos continuam na planilha com esse campo vazio.
   async function downloadSheet(ids: string[]) {
     if (!ids.length) return;
     setDownloadingSheet(true);
@@ -40,7 +41,7 @@ export function useBlingExport(products: ErpExportProduct[]): {
       const res = await fetch("/api/export/bling", {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ ids })
+        body: JSON.stringify({ ids, allowIncompleteImages: true })
       });
       if (!res.ok) throw new Error((await res.text()) || "Falha ao gerar a planilha.");
       const blob = await res.blob();
