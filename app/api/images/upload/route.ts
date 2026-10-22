@@ -1,9 +1,11 @@
+import { randomUUID } from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
 import { verifyToken } from "@/lib/auth-token";
 import { prisma } from "@/lib/prisma";
 import { ALL_SLOTS, REFERENCE_SLOTS } from "@/lib/image-roles";
 import { uploadImage, deleteImage } from "@/lib/supabase-storage";
 import { imageBudget, normalizeUploadedImage, imageFormatMeta } from "@/lib/image-budget";
+import { imageGenerationToken } from "@/lib/image-generation-token";
 import { checkImageFidelity } from "@/lib/image-fidelity-check";
 
 export const dynamic = "force-dynamic";
@@ -46,6 +48,19 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ ok: false, error: "Produto nao encontrado neste projeto." }, { status: 404 });
   }
 
+  const referenceSlot = (REFERENCE_SLOTS as readonly string[]).includes(slot);
+  const generation = referenceSlot ? await prisma.productImage.findUnique({
+    where: { productReviewId_slot: { productReviewId: productId, slot } }
+  }) : null;
+  if (referenceSlot && (!generation || generation.status !== "generating")) {
+    return NextResponse.json({ ok: false, cancelled: true, error: "Geração cancelada ou referência alterada. O resultado anterior foi ignorado." }, { status: 409 });
+  }
+  if (referenceSlot && (!body.claimToken || body.claimToken !== imageGenerationToken(generation!))) {
+    return NextResponse.json({ ok: false, cancelled: true, error: body.claimToken
+      ? "A referência mudou. O resultado da geração anterior foi ignorado."
+      : "Reinicie o robô com os scripts atualizados para gerar imagens de referência com cancelamento." }, { status: 409 });
+  }
+
   // base64 -> bytes (aceita data URL "data:image/png;base64,....").
   const base64 = imageBase64.includes(",") ? imageBase64.slice(imageBase64.indexOf(",") + 1) : imageBase64;
   const bytes = new Uint8Array(Buffer.from(base64, "base64"));
@@ -62,7 +77,7 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ ok: false, error: "Imagem invalida (nao foi possivel processar)." }, { status: 422 });
   }
   const { ext, contentType } = imageFormatMeta(enc.format);
-  const storagePath = `${payload.projectId}/${productId}/${slot}.${ext}`;
+  const storagePath = `${payload.projectId}/${productId}/${slot}${referenceSlot ? `-${randomUUID()}` : ""}.${ext}`;
   let publicUrl: string;
   try {
     ({ publicUrl } = await uploadImage(storagePath, enc.bytes, contentType));
@@ -71,7 +86,7 @@ export async function POST(request: NextRequest) {
   }
   // Se este slot antes foi salvo com a outra extensao, remove o arquivo orfao.
   const otherExt = ext === "png" ? "jpg" : "png";
-  await deleteImage(`${payload.projectId}/${productId}/${slot}.${otherExt}`);
+  if (!referenceSlot) await deleteImage(`${payload.projectId}/${productId}/${slot}.${otherExt}`);
 
   // Email REAL da conta Codex/ChatGPT (robo lendo auth.json - readCodexAccountIdentity
   // em codex-image-lib.mjs). Gravado NA IMAGEM (nao so no snapshot CodexUsage abaixo)
@@ -99,11 +114,25 @@ export async function POST(request: NextRequest) {
     fidelityWarning: null
   };
 
-  const image = await prisma.productImage.upsert({
-    where: { productReviewId_slot: { productReviewId: productId, slot } },
-    create: { productReviewId: productId, slot, ...data },
-    update: data
-  });
+  let image: { id: string };
+  if (generation) {
+    const result = await prisma.productImage.updateMany({
+      where: { id: generation.id, status: "generating", updatedAt: generation.updatedAt },
+      data
+    });
+    if (!result.count) {
+      await deleteImage(storagePath);
+      return NextResponse.json({ ok: false, cancelled: true, error: "Geração cancelada ou referência alterada durante o envio. O resultado foi ignorado." }, { status: 409 });
+    }
+    image = { id: generation.id };
+    if (generation.storagePath && generation.storagePath !== storagePath) await deleteImage(generation.storagePath);
+  } else {
+    image = await prisma.productImage.upsert({
+      where: { productReviewId_slot: { productReviewId: productId, slot } },
+      create: { productReviewId: productId, slot, ...data },
+      update: data
+    });
+  }
 
   // Checagem de fidelidade: so a 4-ambientada, so sinaliza (nunca bloqueia). Ver
   // lib/image-fidelity-check.ts - motivo de escopo em lib/image-art-direction.ts.

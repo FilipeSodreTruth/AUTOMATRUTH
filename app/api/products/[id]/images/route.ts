@@ -4,6 +4,7 @@ import { ensureProjectAccess } from "@/lib/project-context";
 import { prisma } from "@/lib/prisma";
 import { getSessionUser } from "@/lib/session";
 import { maybeConsumeCredit } from "@/lib/client-consume";
+import { REFERENCE_SLOTS } from "@/lib/image-roles";
 import { SIZE_CHART_SLOT } from "@/lib/image-roles";
 
 export const dynamic = "force-dynamic";
@@ -12,7 +13,7 @@ export const dynamic = "force-dynamic";
 // Diferente de "rejected" (que volta pra fila do robo): as duas filas de geracao
 // (/api/images/pending e pendingWorkerSlots) so refazem "rejected" e "queued", entao
 // qualquer outro status ja bloqueia a regeracao sem precisar de codigo novo la.
-const VALID_STATUS = new Set(["approved", "rejected", "pending_review", "discarded"]);
+const VALID_STATUS = new Set(["approved", "rejected", "pending_review", "discarded", "cancelled"]);
 
 // Garante sessao valida e acesso ao projeto do produto.
 async function ensureAccess(productId: string) {
@@ -54,13 +55,25 @@ export async function PATCH(request: Request, context: { params: Promise<{ id: s
   // Motivo da rejeicao (opcional): vira mini-prompt de correcao na regeracao.
   const reason = String(body?.reason || "").trim().slice(0, 600);
   if (!slot || !VALID_STATUS.has(status)) {
-    return NextResponse.json({ ok: false, error: "Informe slot e status (approved | rejected | pending_review | discarded)." }, { status: 400 });
+    return NextResponse.json({ ok: false, error: "Informe slot e status (approved | rejected | pending_review | discarded | cancelled)." }, { status: 400 });
   }
 
   const existing = await prisma.productImage.findUnique({
     where: { productReviewId_slot: { productReviewId: id, slot } }
   });
   if (!existing) return NextResponse.json({ ok: false, error: "Imagem nao encontrada." }, { status: 404 });
+
+  if (status === "cancelled") {
+    if (!(REFERENCE_SLOTS as readonly string[]).includes(slot)) {
+      return NextResponse.json({ ok: false, error: "Selecione uma imagem extra por referência para cancelar." }, { status: 400 });
+    }
+    const result = await prisma.productImage.updateMany({
+      where: { id: existing.id, status: { in: ["queued", "generating", "rejected"] } },
+      data: { status: "cancelled", publicUrl: null, approvedByEmail: null, approvedAt: null, rejectionReason: null }
+    });
+    if (!result.count) return NextResponse.json({ ok: false, error: "A geração já terminou ou foi cancelada. Atualize as imagens para continuar." }, { status: 409 });
+    return NextResponse.json({ ok: true, image: { id: existing.id, slot, status: "cancelled" } });
+  }
 
   // Ao rejeitar, guarda o motivo; em outros status, limpa.
   const rejectionReason = status === "rejected"

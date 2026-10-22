@@ -1,6 +1,6 @@
 // Execucao no Codex (image_gen). Os PROMPTS moram em image-prompt.mjs (fonte unica,
 // usada tambem pelo worker de servidor). Re-exportados aqui para compatibilidade.
-import { spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, statSync, symlinkSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { homedir, tmpdir } from "node:os";
@@ -208,7 +208,7 @@ export function resolveCodexBin() {
 // dos operadores. Terra em vez de Sol pela cota, mas o modelo NAO so repassa: ele
 // reescreve o prompt (~19k -> ~3k chars) e descreve o produto olhando a referencia,
 // entao a fidelidade depende dele - Sol volta via CODEX_MODEL se a revisao reprovar.
-export function runCodexImage({
+function prepareCodexImage({
   images,
   prompt,
   codexBin = resolveCodexBin(),
@@ -238,12 +238,58 @@ export function runCodexImage({
   // com personagem/marca licenciada - Harry Potter, Disney, etc. - sao bloqueados).
   // Ainda imprimimos o output, so que ao final (spawnSync ja bloqueia ate terminar).
   // stderr tambem em PIPE: o erro de SESSAO REVOGADA (token_revoked etc.) sai nele.
-  const res = spawnSync(codexBin, ["exec", ...codexExtra, "--image", ...absImages], {
-    input: prompt,
-    stdio: ["pipe", "pipe", "pipe"],
-    encoding: "utf8",
-    cwd: workDir,
+  return { codexBin, args: ["exec", ...codexExtra, "--image", ...absImages], workDir, prompt, startMs, antes };
+}
+
+export function runCodexImage(options) {
+  const job = prepareCodexImage(options);
+  const res = spawnSync(job.codexBin, job.args, {
+    input: job.prompt, stdio: ["pipe", "pipe", "pipe"], encoding: "utf8", cwd: job.workDir,
   });
+  return collectCodexImage(job, res);
+}
+
+// A versão assíncrona permite consultar o cancelamento enquanto o Codex gera.
+// Mata o grupo de processos, incluindo o binário nativo iniciado pelo launcher.
+export function runCodexProcess(command, args, { input = "", cwd, signal } = {}) {
+  if (signal?.aborted) return Promise.resolve({ cancelled: true });
+  return new Promise(resolveResult => {
+    let stdout = "", stderr = "", error, forceKill;
+    const child = spawn(command, args, { cwd, detached: process.platform !== "win32", stdio: ["pipe", "pipe", "pipe"] });
+    child.stdout.on("data", data => { stdout += data; });
+    child.stderr.on("data", data => { stderr += data; });
+    const stop = () => {
+      if (!child.pid) return;
+      if (process.platform === "win32") {
+        spawnSync("taskkill", ["/pid", String(child.pid), "/T", "/F"], { stdio: "ignore", windowsHide: true });
+      } else {
+        try { process.kill(-child.pid, "SIGTERM"); } catch { child.kill("SIGTERM"); }
+        forceKill = setTimeout(() => { try { process.kill(-child.pid, "SIGKILL"); } catch {} }, 1500);
+        forceKill.unref();
+      }
+    };
+    signal?.addEventListener("abort", stop, { once: true });
+    if (signal?.aborted) stop();
+    child.on("error", failure => { error = failure; });
+    child.stdin.on("error", () => {}); // EPIPE ao cancelar antes de terminar o prompt.
+    child.stdin.end(input);
+    child.on("close", status => {
+      clearTimeout(forceKill);
+      signal?.removeEventListener("abort", stop);
+      resolveResult({ stdout, stderr, error, status, cancelled: signal?.aborted ?? false });
+    });
+  });
+}
+
+export async function runCodexImageAsync(options, { signal } = {}) {
+  if (signal?.aborted) return { ok: false, cancelled: true, error: "Geração cancelada pelo operador." };
+  const job = prepareCodexImage(options);
+  const res = await runCodexProcess(job.codexBin, job.args, { input: job.prompt, cwd: job.workDir, signal });
+  if (res.cancelled) return { ok: false, cancelled: true, error: "Geração cancelada pelo operador.", usage: latestSessionUsage(job.startMs) };
+  return collectCodexImage(job, res);
+}
+
+function collectCodexImage({ codexBin, startMs, antes }, res) {
   if (res.stdout) process.stdout.write(res.stdout);
   if (res.stderr) process.stderr.write(res.stderr);
   if (res.error) {

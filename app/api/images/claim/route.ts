@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { verifyToken } from "@/lib/auth-token";
 import { prisma } from "@/lib/prisma";
 import { ALL_SLOTS, REFERENCE_SLOTS } from "@/lib/image-roles";
+import { imageGenerationToken } from "@/lib/image-generation-token";
 
 export const dynamic = "force-dynamic";
 
@@ -40,17 +41,39 @@ export async function POST(request: NextRequest) {
     where: { productReviewId_slot: { productReviewId: productId, slot } }
   });
 
+  if (body?.check) {
+    return NextResponse.json({ ok: true, active: Boolean(existing && existing.status === "generating" && body.claimToken === imageGenerationToken(existing)) });
+  }
+
   // Liberar a reivindicacao (ex.: a geracao falhou): apaga a linha SO se ainda
   // estiver "generating" (nunca apaga uma imagem ja gerada).
   if (body?.release) {
     if (existing && existing.status === "generating") {
+      if (isReferenceSlot(slot)) {
+        if (body.claimToken !== imageGenerationToken(existing)) return NextResponse.json({ ok: true, released: false });
+        const where = { id: existing.id, status: "generating", updatedAt: existing.updatedAt };
+        // Falhar não pode perder a ideia aceita nem liberar a geração seguinte.
+        if (existing.ideaBrief) {
+          const result = await prisma.productImage.updateMany({ where, data: { status: "queued" } });
+          return NextResponse.json({ ok: true, released: result.count > 0, queued: result.count > 0 });
+        }
+        const result = await prisma.productImage.deleteMany({ where });
+        return NextResponse.json({ ok: true, released: result.count > 0 });
+      }
       await prisma.productImage.delete({ where: { id: existing.id } });
       return NextResponse.json({ ok: true, released: true });
     }
     return NextResponse.json({ ok: true, released: false });
   }
 
+  if (isReferenceSlot(slot) && body.claimTokenVersion !== 1) {
+    return NextResponse.json({ ok: true, claimed: false, reason: "reinicie o robo com os scripts atualizados para gerar referencias com cancelamento" });
+  }
+
   if (existing) {
+    if (existing.status === "cancelled" || existing.status === "discarded") {
+      return NextResponse.json({ ok: true, claimed: false, reason: "geracao cancelada pelo operador" });
+    }
     const fresh = Date.now() - existing.updatedAt.getTime() < STALE_MS;
     if (existing.status === "approved" || existing.status === "pending_review") {
       return NextResponse.json({ ok: true, claimed: false, reason: "ja gerada" });
@@ -59,6 +82,15 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ ok: true, claimed: false, reason: "em andamento por outro robo" });
     }
     // rejeitada OU generating abandonado -> re-reivindica
+    if (isReferenceSlot(slot)) {
+      const updatedAt = new Date(Math.max(Date.now(), existing.updatedAt.getTime() + 1));
+      const result = await prisma.productImage.updateMany({
+        where: { id: existing.id, status: existing.status, updatedAt: existing.updatedAt },
+        data: { status: "generating", updatedAt }
+      });
+      if (!result.count) return NextResponse.json({ ok: true, claimed: false, reason: "referencia alterada ou reivindicada por outro robo" });
+      return NextResponse.json({ ok: true, claimed: true, claimToken: imageGenerationToken({ id: existing.id, updatedAt }) });
+    }
     await prisma.productImage.update({ where: { id: existing.id }, data: { status: "generating" } });
     return NextResponse.json({ ok: true, claimed: true });
   }

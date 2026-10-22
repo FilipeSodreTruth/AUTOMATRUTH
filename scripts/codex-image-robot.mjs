@@ -34,7 +34,7 @@
 import { writeFileSync, readFileSync, mkdtempSync, mkdirSync, copyFileSync, existsSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { imageSetFor, buildPrompt, buildReferenceStylePrompt, buildIdeaPhotoPrompt, isolateCodexHome, runCodexImage, readCodexAccountIdentity } from "./codex-image-lib.mjs";
+import { imageSetFor, buildPrompt, buildReferenceStylePrompt, buildIdeaPhotoPrompt, isolateCodexHome, runCodexImage, runCodexImageAsync, readCodexAccountIdentity } from "./codex-image-lib.mjs";
 
 function parseArgs(argv) {
   const out = {};
@@ -97,12 +97,12 @@ const stamp = () => new Date().toLocaleTimeString();
 
 // Libera a reivindicacao de um slot (ex.: a geracao falhou), pra nao ficar travado
 // em "generating" no app. So apaga a linha se ainda estiver generating.
-async function releaseSlot(productId, slot) {
+async function releaseSlot(productId, slot, claimToken) {
   try {
     await fetch(`${baseUrl}/api/images/claim?${q}`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ productId, slot, release: true }),
+      body: JSON.stringify({ productId, slot, release: true, claimToken }),
     });
   } catch { /* ignora */ }
 }
@@ -127,6 +127,30 @@ async function downloadRef(url, dest) {
     console.error(`    (foto ignorada: ${e.message})`);
     return null;
   }
+}
+
+// Consulta a versão do slot enquanto o Codex trabalha; cancelar ou substituir
+// a referência encerra o subprocesso sem mexer na geração nova.
+async function generateCancellableReference(productId, slot, claimToken, options) {
+  const controller = new AbortController();
+  let checking = false;
+  async function check() {
+    if (checking || controller.signal.aborted) return;
+    checking = true;
+    try {
+      const response = await fetch(`${baseUrl}/api/images/claim?${q}`, {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ productId, slot, claimToken, check: true }), signal: AbortSignal.timeout(5000),
+      });
+      const result = await response.json().catch(() => ({}));
+      if (response.ok && result.ok && result.active === false) controller.abort();
+    } catch { /* Uma falha transitória de rede não cancela o trabalho. */ }
+    finally { checking = false; }
+  }
+  await check();
+  const timer = setInterval(() => void check(), 2000);
+  try { return await runCodexImageAsync(options, { signal: controller.signal }); }
+  finally { clearInterval(timer); }
 }
 
 // Pede ao app a DIRECAO DE ARTE do produto (1 brief visual que as 4 imagens
@@ -313,14 +337,16 @@ async function processProduct(product, imageSet) {
   let ok = 0;
   let fail = 0;
   for (const img of wanted) {
+    let claimToken;
     // Reivindica o slot: se outro robo ja pegou (ou ja foi gerado), pula.
     try {
       const claimRes = await fetch(`${baseUrl}/api/images/claim?${q}`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ productId: product.id, slot: img.key }),
+        body: JSON.stringify({ productId: product.id, slot: img.key, claimTokenVersion: 1 }),
       });
       const claimJson = await claimRes.json().catch(() => ({}));
+      claimToken = claimJson.claimToken;
       if (!claimJson.claimed) {
         console.log(`  - ${img.label} [${img.key}] pulado (${claimJson.reason || "indisponivel"})`);
         continue;
@@ -342,7 +368,7 @@ async function processProduct(product, imageSet) {
       const brief = await fetchStyleBrief(product.id, img.key);
       if (!brief) {
         console.error(`    ✗ ${img.label}: sem o brief do slot - pulando o slot.`);
-        await releaseSlot(product.id, img.key);
+        await releaseSlot(product.id, img.key, claimToken);
         failCounts.set(`${product.id}:${img.key}`, (failCounts.get(`${product.id}:${img.key}`) || 0) + 1);
         fail++;
         continue;
@@ -357,7 +383,7 @@ async function processProduct(product, imageSet) {
         const comBase = await baixarLista(ordem);
         if (comBase.urls[0] !== brief.fotoBaseUrl) {
           console.error(`    ✗ ${img.label}: nao consegui baixar a foto de referencia da ideia - pulando o slot.`);
-          await releaseSlot(product.id, img.key);
+          await releaseSlot(product.id, img.key, claimToken);
           failCounts.set(`${product.id}:${img.key}`, (failCounts.get(`${product.id}:${img.key}`) || 0) + 1);
           fail++;
           continue;
@@ -375,11 +401,17 @@ async function processProduct(product, imageSet) {
       prompt = buildPrompt(img, { title: product.title, desc: product.desc, imageCount: refsDoSlot.paths.length, artDirection, correction, imageSet, plainPrint: Boolean(product.plainPrint), sensitiveLevel: Number(product.sensitiveLevel) || 0 });
     }
     const genStart = Date.now();
-    const gen = runCodexImage({ images: refsDoSlot.paths, prompt });
+    const gen = img.usaBrief
+      ? await generateCancellableReference(product.id, img.key, claimToken, { images: refsDoSlot.paths, prompt })
+      : runCodexImage({ images: refsDoSlot.paths, prompt });
     const genSec = Math.round((Date.now() - genStart) / 1000);
     await reportCodexUsage(product.id, img.key, gen);
+    if (gen.cancelled) {
+      console.log(`    - ${img.label}: geração cancelada ou referência substituída pelo operador.`);
+      continue;
+    }
     if (!gen.ok) {
-      await releaseSlot(product.id, img.key); // libera pra nao travar em "generating"
+      await releaseSlot(product.id, img.key, claimToken); // libera pra nao travar em "generating"
       fail++;
       // SESSAO DO CODEX REVOGADA/EXPIRADA: nao adianta tentar mais NADA (ficaria so
       // gastando e falhando). Para o robo na hora com instrucao clara de relogin.
@@ -416,7 +448,7 @@ async function processProduct(product, imageSet) {
       mkdirSync(join(dest, ".."), { recursive: true });
       copyFileSync(gen.path, dest);
       console.log(`    ✔ salva localmente em ${genSec}s: ${dest}`);
-      await releaseSlot(product.id, img.key); // nao subiu - libera o "generating" no app
+      await releaseSlot(product.id, img.key, claimToken); // nao subiu - libera o "generating" no app
       ok++;
       continue;
     }
@@ -432,6 +464,7 @@ async function processProduct(product, imageSet) {
         body: JSON.stringify({
           productId: product.id,
           slot: img.key,
+          claimToken,
           label: img.label,
           // A foto que ESTE slot realmente usou, nao a capa: gravar sempre a foto 1
           // fazia a auditoria dizer "usei a capa" em slot que recebeu outra foto.
@@ -448,15 +481,17 @@ async function processProduct(product, imageSet) {
       if (upRes.ok && upJson.ok) {
         console.log(`    ✔ enviada em ${upSec}s: ${upJson.image?.publicUrl || "(ok)"}`);
         ok++;
+      } else if (upRes.status === 409 && upJson.cancelled) {
+        console.log(`    - geração cancelada ou substituída pelo operador: resultado ignorado.`);
       } else {
         console.error(`    ✗ upload falhou (${upRes.status}): ${upJson.error || "resposta invalida"}`);
         failCounts.set(`${product.id}:${img.key}`, (failCounts.get(`${product.id}:${img.key}`) || 0) + 1);
-        await releaseSlot(product.id, img.key);
+        await releaseSlot(product.id, img.key, claimToken);
         fail++;
       }
     } catch (e) {
       console.error(`    ✗ upload erro: ${e.message}`);
-      await releaseSlot(product.id, img.key);
+      await releaseSlot(product.id, img.key, claimToken);
       fail++;
     }
   }

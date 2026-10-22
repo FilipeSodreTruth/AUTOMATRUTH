@@ -77,7 +77,7 @@ describe("upsertReferenceSlot", () => {
     expect(imageUpsert).toHaveBeenCalledWith({
       where: { productReviewId_slot: { productReviewId: "p1", slot: "5-referencia-1" } },
       create: { productReviewId: "p1", slot: "5-referencia-1", label: "Referência 1", status: "queued", styleReferenceUrl: "https://cdn/foto.jpg", ideaBrief: null, rejectionReason: null, error: null },
-      update: { status: "queued", styleReferenceUrl: "https://cdn/foto.jpg", ideaBrief: null, rejectionReason: null, error: null }
+      update: { status: "queued", styleReferenceUrl: "https://cdn/foto.jpg", ideaBrief: null, publicUrl: null, approvedByEmail: null, approvedAt: null, rejectionReason: null, error: null }
     });
   });
 

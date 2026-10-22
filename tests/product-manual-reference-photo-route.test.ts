@@ -129,3 +129,11 @@ describe("POST /api/products/[id]/manual-reference-photo", () => {
     expect(productFindUnique).not.toHaveBeenCalled();
   });
 });
+
+it("troca explicitamente uma única referência sem alterar a categoria ou o outro slot", async () => {
+  productFindUnique.mockResolvedValue({ id: "p1", projectId: "proj1", manualReferenceMode: false });
+  const request = new Request("http://localhost/api", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ slot: 1, url: "https://cdn/new.jpg", replaceReference: true }) });
+  expect((await POST(request, params)).status).toBe(200);
+  expect(upsertReferenceSlot).toHaveBeenCalledWith("p1", "5-referencia-1", "https://cdn/manual1.jpg");
+  expect(productUpdate).toHaveBeenCalledWith({ where: { id: "p1" }, data: { manualReferencePhoto1Url: "https://cdn/manual1.jpg" } });
+});
