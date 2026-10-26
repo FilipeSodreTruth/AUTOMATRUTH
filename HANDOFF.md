@@ -1,5 +1,23 @@
 # Handoff - Central de Curadoria e Precificacao Mercado Livre (AutomaTruth)
 
+## Sessao 2026-10-26 (revogacao de quatro acessos)
+
+Operacao no banco autorizada pelo dono: quatro contas removidas, sete projetos
+transferidos para suporte@truthcommerce.com.br e 693 produtos preservados.
+Importacoes/exportacoes preservadas; backup privado e recibo em
+reports/access-removal-2026-10-26/ no checkout original, ignorados pelo Git.
+AuditLog registra user.access.remove. Nenhuma migration foi aplicada.
+
+Excluir User nao invalida tokens HMAC ja emitidos. lib/auth-token.ts passa a
+recusar os quatro IDs antigos em todos os escopos, inclusive middleware,
+robo e extensao. A revogacao dos tokens depende da publicacao deste commit.
+Contas recriadas recebem novos IDs. Os demais usuarios mantem seus tokens.
+
+Validacao na branch isolada sobre origin/main: 293 arquivos / 3047 testes
+passaram, incluindo 13 novos testes de revogacao. Typecheck completo bloqueado
+pelo Prisma Client compartilhado desatualizado em relacao ao schema de main
+(requiredPhotoCount, specWarning e codexImageUsage); nenhum erro em auth-token.
+
 ## Sessao 2026-10-21 (PR: preparacao de planilhas com IA)
 
 Usuario autorizou PR reunindo atualizacao de SKUs/vinculos, modelo com custo
