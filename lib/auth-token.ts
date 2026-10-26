@@ -19,6 +19,16 @@ export type TokenPayload = {
 
 export const AUTH_TOKEN_VERSION = 1;
 
+// Contas removidas em 2026-10-26. Excluir o usuario nao invalida um token HMAC
+// ja emitido: middleware e robos tambem precisam recusa-lo. IDs sao imutaveis;
+// recriar um acesso com o mesmo email gera outro ID. Sem dados pessoais aqui.
+const REVOKED_USER_IDS = new Set([
+  "cmr4yta8m000yvr2oc7rykbn4",
+  "cmrmh7wbt02zk48c48e36efh0",
+  "cmu5m31h2008m13h0rzwai9vw",
+  "cmr4ynt0i000gvr2oqzez2nr4",
+]);
+
 function secret() {
   const value = process.env.AUTH_SECRET || "";
   if (!value) throw new Error("Defina AUTH_SECRET no ambiente (segredo proprio de sessao - nao reuse chaves de API).");
@@ -65,6 +75,7 @@ export async function verifyToken(token: string): Promise<TokenPayload | null> {
     if (!valid) return null;
     const payload = JSON.parse(new TextDecoder().decode(fromBase64Url(body))) as TokenPayload;
     if (!payload?.exp || payload.exp * 1000 < Date.now()) return null;
+    if (payload.sub && REVOKED_USER_IDS.has(payload.sub)) return null;
     return payload;
   } catch {
     return null;
