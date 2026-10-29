@@ -58,11 +58,16 @@ function Source({ item }: { item: Evidence }) {
     : result.product
       ? [result.product]
       : [];
+  const official =
+    result.source === "bling_official" ||
+    result.connection === "bling_official";
   const remote =
+    official ||
     result.source === "bling" ||
     products.some((p: any) => p.source === "bling");
-  const label =
-    item.tool === "get_product_errors"
+  const label = official
+    ? "Bling oficial"
+    : item.tool === "get_product_errors"
       ? "Registros do produto"
       : item.tool === "project_summary"
         ? "Dados do projeto"

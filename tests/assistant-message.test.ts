@@ -65,3 +65,26 @@ it("mostra a contagem como fonte Bling sem confundir com o projeto local", async
   expect(container.querySelector("details")?.textContent).toContain("Excluídos: não verificado");
   await act(async () => root.unmount());
 });
+
+it.each([
+  ["count_products", { source: "bling", connection: "bling_official", total: 42, complete: true }],
+  ["count_products", { source: "bling_official", complete: false, error: "Contagem indisponível no contrato oficial." }],
+  ["search_products", { source: "bling_official", complete: false, error: "Consulta não suportada pelo contrato oficial." }],
+])("identifica a origem oficial em %s mesmo quando a consulta falha", async (tool, result) => {
+  const container = document.createElement("div"), root = createRoot(container);
+  await act(async () => root.render(React.createElement(ChatMessage, { message: {
+    id: "official", role: "assistant", content: "Resultado da consulta.",
+    evidence: [{ tool, durationMs: 20, result }],
+  } })));
+  expect(container.querySelector("summary")?.textContent).toContain("Bling oficial");
+  expect(container.querySelector("details")?.textContent).not.toContain("catálogo local");
+  expect(container.querySelector("details")?.textContent).not.toContain("Catálogo do projeto");
+  if ("total" in result) {
+    expect(container.querySelector("summary")?.textContent).toContain("42");
+    expect(container.querySelector("details")?.textContent).toContain("no catálogo da conta Bling");
+  } else {
+    expect(container.querySelector("details")?.textContent).toContain(result.error);
+    expect(container.querySelector("details")?.textContent).toContain("Consulta parcial");
+  }
+  await act(async () => root.unmount());
+});
