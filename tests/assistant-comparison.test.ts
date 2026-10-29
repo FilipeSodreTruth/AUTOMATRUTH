@@ -8,5 +8,6 @@ describe('comparison',()=>{
  it('finds alternate GTIN when SKU misses',async()=>{expect((await compareRow({...row,gtin:'7891234567895'},async q=>({products:q.gtin?[p('1','other','7891234567895')]:[],complete:true,checkedAt:'now'}))).status).toBe('encontrado');});
  it('detects conflict and ambiguity',async()=>{expect((await compareRow({...row,gtin:'7891234567895'},lookup([p('1','001a'),p('2','other','7891234567895')]))).status).toBe('conflito');expect((await compareRow(row,lookup([p('1','001a'),p('2','001a')]))).status).toBe('ambiguo');});
  it('never declares absence after failures or incomplete reads',async()=>{expect((await compareRow(row,lookup([],false))).status).toBe('nao_verificado');expect((await compareRow(row,async()=>{throw Error('offline')})).status).toBe('nao_verificado');});
+ it('flags stored GTIN disagreement even when requested GTIN has no match',async()=>{expect((await compareRow({...row,gtin:'7891234567895'},lookup([p('1','001a','1234567890128')]))).status).toBe('conflito');});
  it('rejects invalid identifiers and neutralizes CSV formulas',async()=>{const result=await compareRow({...row,sku:'=CMD()'},lookup([]));expect(result.status).toBe('identificador_invalido');expect(comparisonCsv([result])).toContain("'=CMD()");});
 });

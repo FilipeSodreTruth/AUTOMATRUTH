@@ -15,6 +15,7 @@ export async function compareRow(input:ComparisonInput,lookup:(query:{sku?:strin
  const unique=new Map<string,AssistantProduct>();for(const p of sets.flat())unique.set(`${p.source}:${p.id}`,p);base.matches=[...unique.values()];
  if(incomplete)return {...base,status:'nao_verificado',reason:'Consulta falhou ou está incompleta; ausência não confirmada.'};
  if(sets.some(s=>s.length>1))return {...base,status:'ambiguo',reason:'Um identificador corresponde a mais de um produto.'};
+ if(sku&&gtin&&(sets[0]?.some(p=>p.gtin&&normalizeComparisonGtin(p.gtin)!==gtin)))return {...base,status:'conflito',reason:'O GTIN cadastrado para o SKU diverge do GTIN informado.'};
  if(sets.length===2&&sets.every(s=>s.length)&&base.matches.length>1)return {...base,status:'conflito',reason:'SKU e GTIN correspondem a produtos diferentes.'};
  return {...base,status:base.matches.length?'encontrado':'ausente',reason:base.matches.length?'Correspondência exata de identificador.':'Nenhum identificador encontrado em consulta completa.'};
 }
