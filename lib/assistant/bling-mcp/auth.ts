@@ -1,11 +1,12 @@
 import { createCipheriv, createDecipheriv, createHash, randomBytes, timingSafeEqual } from 'node:crypto';
+import { readOAuthJson } from './oauth-response';
 import { prisma } from '@/lib/prisma';
 import type { AssistantContext } from '../access';
 
 const issuer = 'https://mcp.bling.com.br';
 const resource = `${issuer}/mcp`;
 type Pending = { clientId: string; state: string; verifier: string; userId: string; redirectUri: string; expiresAt: number };
-type Credentials = { clientId?: string; pending?: Pending; accessToken?: string; refreshToken?: string; expiresAt?: number; connectedAt?: string; needsReconnect?: boolean };
+type Credentials = { requestedScope?: 'bling:read'; grantedScope?: 'bling:read' | null; clientId?: string; pending?: Pending; accessToken?: string; refreshToken?: string; expiresAt?: number; connectedAt?: string; needsReconnect?: boolean };
 const table = () => prisma.projectBlingMcpConnection;
 function failure(): never { throw new Error('Conexão oficial do Bling indisponível. Conecte novamente.'); }
 function key() {
@@ -41,9 +42,10 @@ async function locked<T>(c:AssistantContext, action:(credentials:Credentials, sa
 }
 async function json(url:string, body:URLSearchParams|Record<string,unknown>, signal?:AbortSignal) {
  try {
-  const response=await fetch(url,{method:'POST',redirect:'error',headers:{'content-type':body instanceof URLSearchParams?'application/x-www-form-urlencoded':'application/json',accept:'application/json'},body:body instanceof URLSearchParams?body:JSON.stringify(body),signal:signal ? AbortSignal.any([signal,AbortSignal.timeout(20000)]) : AbortSignal.timeout(20000)});
+  const deadline=signal ? AbortSignal.any([signal,AbortSignal.timeout(20000)]) : AbortSignal.timeout(20000);
+  const response=await fetch(url,{method:'POST',redirect:'error',headers:{'content-type':body instanceof URLSearchParams?'application/x-www-form-urlencoded':'application/json',accept:'application/json'},body:body instanceof URLSearchParams?body:JSON.stringify(body),signal:deadline});
   if(!response.ok) return failure();
-  const text=await response.text(); if(text.length>32768) return failure(); return JSON.parse(text);
+  return await readOAuthJson(response,deadline) as any;
  } catch { return failure(); }
 }
 function redirect(origin:string,projectId:string) {
@@ -56,7 +58,7 @@ function tokens(value:any, previous:Credentials):Credentials {
  if(typeof value.access_token!=='string' || !value.access_token || value.access_token.length>16000 || !Number.isFinite(value.expires_in) || value.expires_in<=0 || String(value.token_type).toLowerCase()!=='bearer') return failure();
  if(value.scope!==undefined && (typeof value.scope!=='string' || value.scope.trim()!=='bling:read')) return failure();
  if(value.refresh_token!==undefined && (typeof value.refresh_token!=='string' || !value.refresh_token)) return failure();
- return {clientId:previous.clientId,accessToken:value.access_token,refreshToken:value.refresh_token ?? previous.refreshToken,expiresAt:Date.now()+value.expires_in*1000,connectedAt:previous.connectedAt ?? new Date().toISOString(),needsReconnect:false};
+ return {requestedScope:'bling:read',grantedScope:value.scope===undefined ? null : 'bling:read',clientId:previous.clientId,accessToken:value.access_token,refreshToken:value.refresh_token ?? previous.refreshToken,expiresAt:Date.now()+value.expires_in*1000,connectedAt:previous.connectedAt ?? new Date().toISOString(),needsReconnect:false};
 }
 export async function startOfficialBlingConnection(c:AssistantContext, origin:string):Promise<{authorizationUrl:string}> {
  const redirectUri=redirect(origin,c.projectId);
@@ -64,7 +66,7 @@ export async function startOfficialBlingConnection(c:AssistantContext, origin:st
   const registered=await json(`${issuer}/register`,{client_name:'Assistente de consulta',redirect_uris:[redirectUri],token_endpoint_auth_method:'none',grant_types:['authorization_code','refresh_token'],response_types:['code'],scope:'bling:read'});
   if(typeof registered.client_id!=='string' || !registered.client_id) return failure();
   const state=randomBytes(32).toString('base64url'),verifier=randomBytes(48).toString('base64url');
-  await save({...credentials,pending:{clientId:registered.client_id,state,verifier,userId:c.userId,redirectUri,expiresAt:Date.now()+600000}});
+  await save({...credentials,requestedScope:'bling:read',pending:{clientId:registered.client_id,state,verifier,userId:c.userId,redirectUri,expiresAt:Date.now()+600000}});
   const url=new URL(`${issuer}/authorize`); url.search=new URLSearchParams({response_type:'code',client_id:registered.client_id,redirect_uri:redirectUri,scope:'bling:read',resource,state,code_challenge:createHash('sha256').update(verifier).digest('base64url'),code_challenge_method:'S256'}).toString();
   return {authorizationUrl:url.toString()};
  });
@@ -84,7 +86,7 @@ export async function disconnectOfficialBling(c:AssistantContext):Promise<void> 
 }
 export async function getOfficialBlingStatus(c:AssistantContext) {
  const row=await table().findUnique({where:{projectId:c.projectId}}); const v=row?decrypt(c.projectId,row.credentials):{};
- return {connected:!!v.accessToken,needsReconnect:!!v.needsReconnect || (!!v.accessToken && (v.expiresAt??0)<=Date.now() && !v.refreshToken),connectedAt:v.connectedAt??null};
+ return {connected:!!v.accessToken,needsReconnect:!!v.needsReconnect || (!!v.accessToken && (v.expiresAt??0)<=Date.now() && !v.refreshToken),connectedAt:v.connectedAt??null,requestedScope:'bling:read' as const,grantedScope:v.grantedScope??null,authorizationScopeVerified:!!v.accessToken && v.grantedScope==='bling:read'};
 }
 export async function getOfficialBlingAccess(c:AssistantContext,options?:{signal?:AbortSignal}):Promise<string|null> {
  const row=await table().findUnique({where:{projectId:c.projectId}}); if(!row) return null; const v=decrypt(c.projectId,row.credentials);
