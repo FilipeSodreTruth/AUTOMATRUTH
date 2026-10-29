@@ -47,3 +47,31 @@ it('does not confirm absence when explicit lookup statuses fail',async()=>{
  const r=createOfficialProductReader({tools:[{name:'bling_listProducts',inputSchema:schema}],callRaw})!;const {lookupOfficialProducts}=await import('@/lib/assistant/bling-mcp/products');
  expect(await lookupOfficialProducts(r,{sku:'SKU'})).toMatchObject({complete:false});
 });
+it('checks exact omission warnings even when structuredContent supplies the data',async()=>{
+ const r=createOfficialProductReader({tools:[{name:'bling_listProducts',inputSchema:schema}],callRaw:vi.fn(async()=>({structuredContent:{data:[]},content:[{type:'text',text:'Nota: 1 registro(s) foram omitidos desta listagem (excluídos e/ou inativos).'}]}))})!;
+ await expect(r.page(1,5,'P')).rejects.toThrow();expect(r.hasOmission(5,'P')).toBe(true);
+});
+it('passes one shared lookup deadline to pages and details and never completes after last detail timeout',async()=>{
+ const deadline=new AbortController();const originalTimeout=AbortSignal.timeout;const spy=vi.spyOn(AbortSignal,'timeout').mockImplementation(ms=>ms===40000?deadline.signal:originalTimeout(ms));
+ try{
+ const callRaw=vi.fn(async(name:string,_args:unknown,_options?:{signal?:AbortSignal})=>{
+  if(name==='bling_listProducts')return fixture([{id:7,nome:'Produto',codigo:'SKU'}]);
+  deadline.abort();return fixture({id:7,nome:'Produto',codigo:'SKU',gtin:'7891234567895'});
+ });
+ const r=createOfficialProductReader({tools:[{name:'bling_listProducts',inputSchema:schema},{name:'bling_getProduct',inputSchema:{type:'object',properties:{idProduto:{type:'integer'}}}}],callRaw})!;
+ const {lookupOfficialProducts}=await import('@/lib/assistant/bling-mcp/products');
+ expect(await lookupOfficialProducts(r,{gtin:'7891234567895'})).toMatchObject({complete:false});
+ expect(callRaw.mock.calls).toHaveLength(2);for(const call of callRaw.mock.calls)expect(call[2]?.signal).toBeDefined();
+ expect(callRaw.mock.calls[0][2]?.signal).toBe(callRaw.mock.calls[1][2]?.signal);
+ }finally{spy.mockRestore();}
+});
+it('bounds a stalled last-page detail even if the lower-layer promise ignores cancellation',async()=>{
+ const deadline=new AbortController();const originalTimeout=AbortSignal.timeout;const spy=vi.spyOn(AbortSignal,'timeout').mockImplementation(ms=>ms===40000?deadline.signal:originalTimeout(ms));
+ let started!:()=>void;const detailStarted=new Promise<void>(resolve=>{started=resolve;});
+ try{
+ const callRaw=vi.fn(async(name:string)=>{if(name==='bling_listProducts')return fixture([{id:7,nome:'Produto',codigo:'SKU'}]);started();return new Promise<never>(()=>{});});
+ const r=createOfficialProductReader({tools:[{name:'bling_listProducts',inputSchema:schema},{name:'bling_getProduct',inputSchema:{type:'object',properties:{idProduto:{type:'integer'}}}}],callRaw})!;
+ const {lookupOfficialProducts}=await import('@/lib/assistant/bling-mcp/products');const pending=lookupOfficialProducts(r,{gtin:'7891234567895'});
+ await detailStarted;deadline.abort();expect(await pending).toMatchObject({complete:false});expect(callRaw).toHaveBeenCalledTimes(2);
+ }finally{spy.mockRestore();}
+});

@@ -5,7 +5,7 @@ type Reader=NonNullable<ReturnType<typeof createOfficialProductReader>>;
 export async function countOfficialProducts(context:AssistantContext,args:CountArgs={},reader:Reader,options:{signal?:AbortSignal}={}):Promise<BlingCatalogCount & {method?:string;components?:Record<string,BlingCatalogCount>}>{
  const criterion=args.criterion??1,type=args.type??'P';
  const signal=AbortSignal.any([...(options.signal?[options.signal]:[]),AbortSignal.timeout(45000)]);
- const readPage=(page:number,criterion:number,type:string)=>reader.page(page,criterion,type);
+ const readPage=(page:number,criterion:number,type:string)=>reader.page(page,criterion,type,{},true,{signal});
  const primary=await countBlingProducts(context,args,{signal,readPage});
  // Only the observed official omission warning authorizes this alternate method.
  // Other failures remain failures; never turn connectivity/shape errors into sums.

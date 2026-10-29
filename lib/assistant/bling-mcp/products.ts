@@ -9,26 +9,33 @@ export function createOfficialProductReader(session:Session,options:{signal?:Abo
  const list=session.tools.find(t=>t.name==='bling_listProducts'), detail=session.tools.find(t=>t.name==='bling_getProduct');
  const base={pagina:1,limite:100,criterio:'1',tipo:'P',buscar_tudo:false,fields:['id']};
  if(!list||!validateReadArguments(list.inputSchema,base))return null;
- async function data(name:string,args:Record<string,unknown>){
+ async function data(name:string,args:Record<string,unknown>,callOptions:{signal?:AbortSignal}={}){
+  const signal=options.signal&&callOptions.signal?AbortSignal.any([options.signal,callOptions.signal]):callOptions.signal??options.signal;
+  signal?.throwIfAborted();
   const tool=session.tools.find(t=>t.name===name);if(!tool||!validateReadArguments(tool.inputSchema,args))throw new Error('Contrato de consulta oficial incompatível.');
-  const result=await session.callRaw(name,args,options) as any;
+  const result=await abortable(()=>session.callRaw(name,args,{signal}),signal) as any;
+  signal?.throwIfAborted();
   if(!result||result.isError)throw new Error('Consulta oficial incompleta.');
   let body=result.structuredContent;
-  let recordOmission=false;
+  const textBlocks=Array.isArray(result.content)?result.content.filter((block:any)=>block?.type==='text'&&typeof block.text==='string'):[];
+  const noteText=textBlocks.map((block:any)=>{
+   const sections=block.text.split('\n---\n');return sections.length>1?sections.slice(1).join('\n'):body?block.text:'';
+  }).join('\n');
+  const warnings=noteText.matchAll(/\b(\d+)\s+registro(?:\(s\)|s)?\s+foram omitidos desta listagem\b/gi);
+  const recordOmission=[...warnings].some(warning=>Number(warning[1])>0);
   if(!body){
    const blocks=result.content;
    if(!Array.isArray(blocks)||blocks.length!==1||blocks[0]?.type!=='text'||typeof blocks[0].text!=='string')throw new Error('Resposta oficial incompatível.');
-   const [prefix,...notes]=blocks[0].text.split('\n---\n');
+   const [prefix]=blocks[0].text.split('\n---\n');
    body=JSON.parse(prefix);
-   const warning=notes.join('\n').match(/\b(\d+)\s+registro(?:\(s\)|s)?\s+foram omitidos desta listagem\b/i);
-   recordOmission=!!warning&&Number(warning[1])>0;
+
   }
   if(!body||typeof body!=='object'||!Object.hasOwn(body,'data')||body.error||body.incomplete===true||body.complete===false)throw new Error('Resposta oficial incompatível.');
   return {...body,[omittedRecords]:recordOmission};
  }
- async function page(page:number,criterion:number,type:string,filters:Record<string,unknown>={},idsOnly=true):Promise<any[]> {
+ async function page(page:number,criterion:number,type:string,filters:Record<string,unknown>={},idsOnly=true,callOptions:{signal?:AbortSignal}={}):Promise<any[]> {
   const args={pagina:page,limite:100,criterio:String(criterion),tipo:type,buscar_tudo:false,...(idsOnly?{fields:['id']}:{}),...filters};
-  const body=await data('bling_listProducts',args);
+  const body=await data('bling_listProducts',args,callOptions);
   if(body[omittedRecords]){omissions.add(`${criterion}:${type}`);throw new Error("O MCP oficial informou omissão de registros desta listagem.");}
   const rows=body.data;
   if(body._meta?.pagina_atual!==undefined&&body._meta.pagina_atual!==page)throw new Error('Página oficial inesperada.');
@@ -39,10 +46,10 @@ export function createOfficialProductReader(session:Session,options:{signal?:Abo
   observed.set(key,ids);
   return rows;
  }
- async function get(id:string){
+ async function get(id:string,callOptions:{signal?:AbortSignal}={}){
   const numeric=Number(id);
   if(!/^\d{1,16}$/.test(id)||!Number.isSafeInteger(numeric)||numeric<=0||!detail||!validateReadArguments(detail.inputSchema,{idProduto:numeric}))throw new Error('Detalhe oficial incompatível.');
-  const product=(await data('bling_getProduct',{idProduto:numeric})).data;
+  const product=(await data('bling_getProduct',{idProduto:numeric},callOptions)).data;
   if(!validProduct(product)||String(product.id)!==id)throw new Error('Detalhe oficial incompleto.');
   return product;
  }
@@ -63,13 +70,15 @@ export async function lookupOfficialProducts(reader:NonNullable<ReturnType<typeo
  async function scan(criterion:number){
   for(let page=1;page<=5;page++){
    signal.throwIfAborted();if(pages++>=5)throw new Error('Limite de páginas.');
-   const rows=await reader.page(page,criterion,'T',filters,false);
+   const rows=await reader.page(page,criterion,'T',filters,false,{signal});
+   signal.throwIfAborted();
    for(let row of rows){
+    signal.throwIfAborted();
     if(!validProduct(row)||seen.has(String(row.id)))throw new Error('Página inválida ou repetida.');
     seen.add(String(row.id));
     const expected=({2:'A',3:'I',4:'E'} as Record<number,string>)[criterion];
     if(expected&&typeof row.situacao==='string'&&row.situacao!==expected)throw new Error('Situação divergente do filtro.');
-    if(args.gtin&&typeof row.gtin!=='string') {if(details++>=20)throw new Error('Limite de detalhes.');row=await reader.detail(String(row.id));}
+    if(args.gtin&&typeof row.gtin!=='string') {if(details++>=20)throw new Error('Limite de detalhes.');row=await reader.detail(String(row.id),{signal});signal.throwIfAborted();}
     const product=projectOfficialProduct(row);
     if((args.sku&&product.sku===null)||(args.gtin&&product.gtin===null))throw new Error('Identificador não verificado.');
     if(args.sku&&product.sku!==args.sku)continue;
@@ -77,6 +86,7 @@ export async function lookupOfficialProducts(reader:NonNullable<ReturnType<typeo
     if(args.name&&!product.name.toLocaleLowerCase().includes(args.name.toLocaleLowerCase()))continue;
     products.push(product);
    }
+   signal.throwIfAborted();
    if(rows.length<100)return;
   }
   throw new Error('Limite de páginas.');
@@ -88,6 +98,19 @@ export async function lookupOfficialProducts(reader:NonNullable<ReturnType<typeo
    products.length=0;seen.clear();
    for(const criterion of [2,3,4])await scan(criterion);
   }
+  signal.throwIfAborted();
   return {products,complete:true,checkedAt,connection:'bling_official'};
  }catch{return {products,complete:false,checkedAt,connection:'bling_official',error:'Não foi possível concluir a consulta na conta MCP oficial. Não é possível confirmar ausência.'};}
+}
+
+async function abortable<T>(request:()=>Promise<T>,signal?:AbortSignal):Promise<T>{
+ signal?.throwIfAborted();
+ if(!signal)return request();
+ let onAbort:(()=>void)|undefined;
+ try{return await new Promise<T>((resolve,reject)=>{
+  onAbort=()=>reject(new Error('Consulta oficial cancelada.'));
+  signal.addEventListener('abort',onAbort,{once:true});
+  if(signal.aborted){onAbort();return;}
+  Promise.resolve().then(request).then(resolve,reject);
+ });}finally{if(onAbort)signal.removeEventListener('abort',onAbort);}
 }
