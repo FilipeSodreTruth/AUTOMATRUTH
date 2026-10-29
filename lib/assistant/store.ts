@@ -177,8 +177,8 @@ export async function sendMessage(
       },
     );
     await revalidateContext(context);
-    const message = await checkpoint(context, "chat", token, (tx) =>
-      tx.assistantMessage.create({
+    const message = await checkpoint(context, "chat", token, async (tx) => {
+      const saved = await tx.assistantMessage.create({
         data: {
           ...context,
           conversationId: id,
@@ -188,11 +188,23 @@ export async function sendMessage(
           evidence: json(result.evidence),
           usage: json(result.usage),
         },
-      }),
-    );
-    await prisma.assistantConversation.update({
-      where: { id },
-      data: { updatedAt: new Date() },
+      });
+      const firstQuestion = await tx.assistantMessage.findFirst({
+        where: { ...context, conversationId: id, role: "user" },
+        orderBy: { createdAt: "asc" },
+        select: { content: true },
+      });
+      if (firstQuestion?.content.trim()) {
+        await tx.assistantConversation.updateMany({
+          where: { ...context, id, title: "Nova conversa" },
+          data: { title: firstQuestion.content.trim().slice(0, 80) },
+        });
+      }
+      await tx.assistantConversation.updateMany({
+        where: { ...context, id },
+        data: { updatedAt: new Date() },
+      });
+      return saved;
     });
     return message;
   });

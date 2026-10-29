@@ -1,8 +1,9 @@
 import { beforeEach, describe, it, expect, vi } from "vitest";
 const db = vi.hoisted(() => ({
   assistantLease: { updateMany: vi.fn(), create: vi.fn(), deleteMany: vi.fn() },
-  assistantConversation: { findFirst: vi.fn() },
+  assistantConversation: { findFirst: vi.fn(), updateMany: vi.fn(), update: vi.fn() },
   assistantMessage: {
+    findFirst: vi.fn(),
     findMany: vi.fn(),
     findUnique: vi.fn(),
     upsert: vi.fn(),
@@ -267,5 +268,43 @@ describe("cache validation isolation", () => {
     const result = await stepComparison(context, "c");
     expect((result.results as any)[0].status).toBe("encontrado");
     expect((result.results as any)[1].status).toBe("identificador_invalido");
+  });
+});
+
+
+describe("conversation titles", () => {
+  function prepare(firstQuestion: string) {
+    db.assistantConversation.findFirst.mockResolvedValue({id:"c",title:"Nova conversa"});
+    db.assistantMessage.findMany.mockResolvedValue([]);
+    (db.assistantComparison as any).findMany = vi.fn(async()=>[]);
+    db.assistantLease.updateMany.mockResolvedValue({count:1});
+    db.assistantMessage.findUnique.mockResolvedValue(null);
+    db.assistantMessage.upsert.mockImplementation(async({create})=>create);
+    db.assistantMessage.findFirst.mockResolvedValue({content:firstQuestion});
+    db.assistantMessage.create.mockImplementation(async({data})=>data);
+    let inCheckpoint = false;
+    db.assistantConversation.updateMany.mockImplementation(async () => {
+      expect(inCheckpoint).toBe(true);
+      return {count:1};
+    });
+    db.$transaction.mockImplementation(async(action)=>{
+      inCheckpoint=true;
+      try { return await action(db); } finally { inCheckpoint=false; }
+    });
+    vi.mocked(runAssistantTurn).mockResolvedValue({content:"reply",evidence:[],usage:{}});
+  }
+  it("titles a new conversation from its earliest user question inside the reply checkpoint",async()=>{
+    prepare("  "+"Minha pergunta ".repeat(10)+"  ");
+    await sendMessage(context,"c","latest question","request");
+    expect(db.assistantMessage.findFirst).toHaveBeenCalledWith({where:{...context,conversationId:"c",role:"user"},orderBy:{createdAt:"asc"},select:{content:true}});
+    expect(db.assistantConversation.updateMany).toHaveBeenCalledWith({where:{...context,id:"c",title:"Nova conversa"},data:{title:"Minha pergunta ".repeat(10).trim().slice(0,80)}});
+    expect(db.assistantConversation.update).not.toHaveBeenCalled();
+    expect(db.assistantConversation.updateMany.mock.invocationCallOrder[0]).toBeGreaterThan(db.assistantMessage.create.mock.invocationCallOrder[0]);
+  });
+  it("never changes a title after an expired reply checkpoint",async()=>{
+    prepare("first question");
+    db.assistantLease.updateMany.mockResolvedValueOnce({count:1}).mockResolvedValueOnce({count:0});
+    await expect(sendMessage(context,"c","latest question","request")).rejects.toMatchObject({status:409});
+    expect(db.assistantConversation.updateMany).not.toHaveBeenCalled();
   });
 });
