@@ -43,3 +43,12 @@ it('keeps independent current/excluded/all wire coordinates and page caches',asy
  expect(state.bling).not.toHaveBeenCalled();
  }finally{vi.useRealTimers();}
 });
+it('exposes measured explicit-state aggregation in all status context after provider omission',async()=>{
+ vi.useFakeTimers();try{
+ const ids:Record<string,number[]>={'1':[1,2,3,4],'2':[1,2,3],'3':[4],'4':[5,6],'5':[1,2,3]};
+ state.call.mockImplementation(async(_name,args)=>({content:[{type:'text',text:JSON.stringify({data:args.pagina===1?ids[args.criterio].map(id=>({id})):[]})+(args.criterio==='5'?'\n---\nNota: 3 registro(s) foram omitidos desta listagem (excluídos e/ou inativos).':'')}]}));
+ const promise=executeReadTool(context,'count_products',{source:'bling',status:'current',kind:'products'});await vi.runAllTimersAsync();
+ expect(await promise).toMatchObject({total:4,complete:true,connection:'bling_official',statusBreakdown:{all:{total:6,complete:true,method:'sum_disjoint_statuses',components:{active:{total:3},inactive:{total:1},excluded:{total:2}}}},reconciliation:{consistent:true}});
+ expect(state.bling).not.toHaveBeenCalled();
+ }finally{vi.useRealTimers();}
+});

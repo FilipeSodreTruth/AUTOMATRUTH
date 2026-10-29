@@ -1,6 +1,6 @@
 import { blingFetch } from "@/lib/bling-client";
 
-type CountArgs = {
+export type CountArgs = {
   criterion?: 1 | 2 | 3 | 4 | 5;
   type?: "T" | "P" | "S" | "E" | "PS" | "C" | "V";
 };

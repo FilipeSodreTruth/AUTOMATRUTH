@@ -34,3 +34,16 @@ it('never marks a short page complete if official metadata says more pages exist
  const reader=createOfficialProductReader({tools:[{name:'bling_listProducts',inputSchema:schema}],callRaw:vi.fn(async()=>({content:[{type:'text',text:JSON.stringify({_meta:{has_more:true,pagina_atual:1},data:[{id:7}]})+'\n---\nNota: mais páginas.'}]}))});
  await expect(reader!.page(1,1,'P')).rejects.toThrow();
 });
+it('finds excluded-only exact SKU via explicit statuses after an omission warning',async()=>{
+ const callRaw=vi.fn(async(_name,args)=>({content:[{type:'text',text:JSON.stringify({data:args.criterio==='4'?[{id:7,nome:'Excluído',codigo:'SKU',situacao:'E'}]:[]})+(args.criterio==='5'?'\n---\nNota: 1 registro(s) foram omitidos desta listagem (excluídos e/ou inativos).':'')}]}));
+ const r=createOfficialProductReader({tools:[{name:'bling_listProducts',inputSchema:schema}],callRaw})!;
+ const {lookupOfficialProducts}=await import('@/lib/assistant/bling-mcp/products');
+ expect(await lookupOfficialProducts(r,{sku:'SKU'})).toMatchObject({complete:true,products:[{id:'7',status:'E'}]});
+ for(const [,args] of callRaw.mock.calls)expect(args).toMatchObject({tipo:'T',codigos:['SKU']});
+ expect(callRaw.mock.calls.map(([,args])=>args.criterio)).toEqual(['5','2','3','4']);
+});
+it('does not confirm absence when explicit lookup statuses fail',async()=>{
+ const callRaw=vi.fn(async(_name,args)=>{if(args.criterio==='3')throw new Error('offline');return {content:[{type:'text',text:JSON.stringify({data:[]})+(args.criterio==='5'?'\n---\nNota: 1 registro(s) foram omitidos desta listagem (excluídos e/ou inativos).':'')}]};});
+ const r=createOfficialProductReader({tools:[{name:'bling_listProducts',inputSchema:schema}],callRaw})!;const {lookupOfficialProducts}=await import('@/lib/assistant/bling-mcp/products');
+ expect(await lookupOfficialProducts(r,{sku:'SKU'})).toMatchObject({complete:false});
+});

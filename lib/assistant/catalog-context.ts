@@ -10,8 +10,9 @@ const kinds = { products: "P", all: "T", simple: "PS", parents: "C", variations:
 export async function countCatalogWithContext(
   context: AssistantContext,
   input: { status?: CatalogStatus; kind?: CatalogKind },
-  options: CountOptions = {},
+  options: CountOptions & {count?:typeof countBlingProducts} = {},
 ) {
+  const countProducts=options.count??countBlingProducts;
   const status = input.status ?? "current", kind = input.kind ?? "products";
   // Shared budget: supplementary counts must leave time for the model's answer.
   const signal = AbortSignal.any([
@@ -19,7 +20,7 @@ export async function countCatalogWithContext(
     AbortSignal.timeout(45000),
   ]);
   const counts = new Map<CatalogStatus, BlingCatalogCount>();
-  const primary = await countBlingProducts(context, {
+  const primary = await countProducts(context, {
     criterion: criteria[status], type: kinds[kind],
   }, { ...options, signal });
   counts.set(status, primary);
@@ -30,7 +31,7 @@ export async function countCatalogWithContext(
       // The primitive paces each count; also pace the boundary between counts.
       await new Promise<void>((resolve) => setTimeout(resolve, 400));
       if (signal.aborted) break;
-      const count = await countBlingProducts(context, {
+      const count = await countProducts(context, {
         criterion: criteria[next], type: kinds[kind],
       }, { ...options, signal });
       counts.set(next, count);

@@ -1,3 +1,4 @@
+import { countOfficialProducts } from "./bling-mcp/count";
 import { createOfficialBlingMcp } from "./bling-mcp/client";
 import { createOfficialProductReader, lookupOfficialProducts, projectOfficialProduct } from "./bling-mcp/products";
 import { getOfficialBlingStatus } from "./bling-mcp/auth";
@@ -332,7 +333,7 @@ export async function executeReadTool(
           session=await createOfficialBlingMcp(context,options);
           const reader=session&&createOfficialProductReader(session,options);
           if(!reader)throw new Error('unsupported');
-          return {...await countCatalogWithContext(context,input,{...options,readPage:(page,criterion,type)=>reader.page(page,criterion,type)}),connection:"bling_official"};
+          return {...await countCatalogWithContext(context,input,{...options,count:(ctx,args,countOptions)=>countOfficialProducts(ctx,args,reader,countOptions)}),connection:"bling_official"};
         }catch{return {source:"bling_official",total:null,complete:false,checkedAt:new Date().toISOString(),error:"Não foi possível verificar a contagem na conta MCP oficial; contrato incompatível ou consulta indisponível."};}
         finally{await session?.close().catch(()=>{});}
       }
