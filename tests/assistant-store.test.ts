@@ -74,3 +74,13 @@ describe('chat checkpoint authorization',()=>{
   await expect(sendMessage(context,'c','hello','request')).rejects.toMatchObject({status:403});expect(db.assistantMessage.create).not.toHaveBeenCalled();
  });
 });
+
+describe('cache validation isolation',()=>{
+ it('never reuses a valid lookup for a raw invalid identifier with matching trimmed code',async()=>{
+  db.assistantLease.updateMany.mockResolvedValue({count:1});db.$transaction.mockImplementation(async action=>action(db));
+  const inputs=[{row:2,sku:'001',gtin:'',name:''},{row:3,sku:'\n001',gtin:'',name:''}],comparison={id:'c',state:'pending',inputs,results:[],cache:{}};
+  db.assistantComparison.findFirst.mockResolvedValue(comparison);db.assistantComparison.update.mockImplementation(async({data})=>({...comparison,...data}));
+  vi.mocked(lookupProducts).mockResolvedValue({products:[{id:'product',source:'bling',sku:'001',gtin:null,name:'product'}],complete:true,checkedAt:'now'});
+  const result=await stepComparison(context,'c');expect((result.results as any)[0].status).toBe('encontrado');expect((result.results as any)[1].status).toBe('identificador_invalido');
+ });
+});

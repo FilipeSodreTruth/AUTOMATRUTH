@@ -43,8 +43,9 @@ export async function stepComparison(context:AssistantContext,id:string){return 
  const deadline=Date.now()+40000;
  for(let count=0;results.length<inputs.length&&count<5&&Date.now()<deadline;count++){
   await revalidateContext(context);const input=inputs[results.length];
-  const key=JSON.stringify([input.sku?.trim()||'',input.gtin?.replace(/[\s.\-/]/g,'')||'']);
-  const duplicate=inputs.slice(0,results.length).some(row=>JSON.stringify([row.sku?.trim()||'',row.gtin?.replace(/[\s.\-/]/g,'')||''])===key);
+  const key=JSON.stringify([input.sku,input.gtin]);
+  const duplicateKey=JSON.stringify([input.sku.trim(),input.gtin.replace(/[\s.\-/]/g,'')]);
+  const duplicate=inputs.slice(0,results.length).some(row=>JSON.stringify([row.sku?.trim()||'',row.gtin?.replace(/[\s.\-/]/g,'')||''])===duplicateKey);
   const result=cache[key]??await compareRow(input,query=>boundedLookup(context,query,deadline));cache[key]=result;
   results.push({...result as ComparisonResult,...input,duplicate});
   comparison=await checkpoint(context,'comparison',token,tx=>tx.assistantComparison.update({where:{id},data:{results:json(results),cache:json(cache),state:results.length===inputs.length?'complete':'pending'}}));
@@ -52,7 +53,7 @@ export async function stepComparison(context:AssistantContext,id:string){return 
  return comparison;
 });}
 
-async function boundedLookup(context:AssistantContext,query:{sku?:string;gtin?:string},deadline:number){let timer:ReturnType<typeof setTimeout>|undefined;try{return await Promise.race([lookupProducts(context,{...query,source:'bling'}),new Promise<Awaited<ReturnType<typeof lookupProducts>>>(resolve=>{timer=setTimeout(()=>resolve({products:[],complete:false,checkedAt:new Date().toISOString(),error:'Limite de tempo atingido.'}),Math.max(1,Math.min(10000,deadline-Date.now())));})]);}finally{if(timer)clearTimeout(timer);}}
+async function boundedLookup(context:AssistantContext,query:{sku?:string;gtin?:string},deadline:number){const controller=new AbortController();let timer:ReturnType<typeof setTimeout>|undefined;try{return await Promise.race([lookupProducts(context,{...query,source:'bling'},{signal:controller.signal}),new Promise<Awaited<ReturnType<typeof lookupProducts>>>(resolve=>{timer=setTimeout(()=>{controller.abort();resolve({products:[],complete:false,checkedAt:new Date().toISOString(),error:'Limite de tempo atingido.'});},Math.max(1,Math.min(10000,deadline-Date.now())));})]);}finally{if(timer)clearTimeout(timer);controller.abort();}}
 
 async function revalidateContext(context:AssistantContext){const current=await requireAssistantAccess(context.projectId);if(current.context.userId!==context.userId||current.context.projectId!==context.projectId)throw new AssistantHttpError(403,'Acesso ao projeto alterado.');}
 export async function getComparisonSummary(context:AssistantContext,id:string){const comparison=await getComparison(context,id),results=comparison.results as unknown as ComparisonResult[],inputs=comparison.inputs as unknown as ComparisonInput[];return {id:comparison.id,state:comparison.state,total:inputs.length,processed:results.length,results:results.slice(0,100),complete:comparison.state==='complete'&&results.length<=100,checkedAt:comparison.updatedAt.toISOString()};}
