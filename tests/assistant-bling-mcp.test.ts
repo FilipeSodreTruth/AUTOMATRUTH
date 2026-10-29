@@ -13,3 +13,5 @@ describe('official MCP read boundary', () => {
   expect(result.incomplete).toBe(true);
  });
 });
+
+it('redacts a token before truncation at the context boundary',()=>{const token='secret-token'; const result=sanitizeOfficialResult({text:'x'.repeat(7997)+token},token);expect(JSON.stringify(result)).not.toContain('sec');});

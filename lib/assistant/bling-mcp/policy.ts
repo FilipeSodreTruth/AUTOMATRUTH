@@ -9,7 +9,7 @@ export function sanitizeOfficialResult(result: unknown, token: string) {
  let omitted = false;
  const clean = (value:unknown, depth=0):unknown => {
   if(depth>10){omitted=true;return '[limite de contexto]';}
-  if(typeof value==='string'){if(value.length>8000)omitted=true;return redact(value.slice(0,8000));}
+  if(typeof value==='string'){if(value.length>8000)omitted=true;return redact(value).slice(0,8000);}
   if(Array.isArray(value)){if(value.length>100)omitted=true;return value.slice(0,100).map(item=>clean(item,depth+1));}
   if(value && typeof value==='object'){
    if('type' in value && ['resource','resource_link','image','audio'].includes(String(value.type))){omitted=true;return {type:'text',text:'Recurso externo omitido; não foi acessado.'};}
