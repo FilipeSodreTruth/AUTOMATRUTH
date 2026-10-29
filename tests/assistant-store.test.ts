@@ -1,13 +1,15 @@
 import {beforeEach,describe,it,expect,vi} from 'vitest';
-const db=vi.hoisted(()=>({assistantLease:{updateMany:vi.fn(),create:vi.fn(),deleteMany:vi.fn()},assistantConversation:{findFirst:vi.fn()},assistantComparison:{findFirst:vi.fn(),update:vi.fn()},$transaction:vi.fn()}));
+const db=vi.hoisted(()=>({assistantLease:{updateMany:vi.fn(),create:vi.fn(),deleteMany:vi.fn()},assistantConversation:{findFirst:vi.fn()},assistantMessage:{findMany:vi.fn(),findUnique:vi.fn(),upsert:vi.fn(),create:vi.fn()},assistantComparison:{findFirst:vi.fn(),update:vi.fn(),findUnique:vi.fn(),create:vi.fn()},$transaction:vi.fn()}));
 vi.mock('@/lib/prisma',()=>({prisma:db}));
 vi.mock('@/lib/assistant/agent',()=>({runAssistantTurn:vi.fn()}));
 vi.mock('@/lib/assistant/read-tools',()=>({lookupProducts:vi.fn()}));
 vi.mock('@/lib/assistant/access',()=>({requireAssistantAccess:vi.fn()}));
+import {requireAssistantAccess} from '@/lib/assistant/access';
+import {runAssistantTurn} from '@/lib/assistant/agent';
 import {lookupProducts} from '@/lib/assistant/read-tools';
-import {withLease,getComparison,getConversation,stepComparison} from '@/lib/assistant/store';
+import {withLease,getComparison,getConversation,stepComparison,createComparison,getComparisonSummary,sendMessage} from '@/lib/assistant/store';
 const context={projectId:'p',userId:'u'};
-beforeEach(()=>vi.resetAllMocks());
+beforeEach(()=>{vi.resetAllMocks();vi.mocked(requireAssistantAccess).mockResolvedValue({context} as any);});
 describe('assistant persistence isolation and concurrency',()=>{
  it('scopes history to author and project',async()=>{db.assistantConversation.findFirst.mockResolvedValue(null);await expect(getConversation(context,'foreign')).rejects.toMatchObject({status:404});expect(db.assistantConversation.findFirst).toHaveBeenCalledWith({where:{...context,id:'foreign'}});});
  it('scopes reports to author and project',async()=>{db.assistantComparison.findFirst.mockResolvedValue(null);await expect(getComparison(context,'foreign')).rejects.toMatchObject({status:404});expect(db.assistantComparison.findFirst).toHaveBeenCalledWith({where:{...context,id:'foreign'}});});
@@ -29,5 +31,46 @@ describe('comparison checkpoints',()=>{
   expect(lookupProducts).toHaveBeenCalledTimes(1);
   expect((result.results as unknown as Array<Record<string,unknown>>)[4]).toMatchObject({row:6,name:'linha 4',sku:'001',duplicate:true});
   expect(db.assistantComparison.update).toHaveBeenCalledTimes(5);
+ });
+});
+
+describe('comparison authorization and input boundaries',()=>{
+ it('retains blank and name-only rows for deterministic invalid classification',async()=>{
+  db.assistantConversation.findFirst.mockResolvedValue({id:'c'});
+  Object.assign(db.assistantConversation,{findMany:vi.fn()});
+  db.assistantLease.updateMany.mockResolvedValue({count:1});
+  db.assistantComparison.findUnique.mockResolvedValue(null);
+  db.assistantComparison.create.mockImplementation(async({data})=>data);
+  // getConversation fetches associated messages after finding the conversation.
+  db.assistantMessage.findMany.mockResolvedValue([]);
+  (db.assistantComparison as any).findMany=vi.fn(async()=>[]);
+  const rows=[{row:2,sku:'001'},{row:3,name:'only name'},{row:4}];
+  const result=await createComparison(context,'c',rows,'request');expect(result.inputs).toHaveLength(3);
+ });
+ it('rejects excessively long names before persistence',async()=>{await expect(createComparison(context,'c',[{sku:'001',name:'x'.repeat(501)}],'request')).rejects.toMatchObject({status:400});expect(db.assistantComparison.create).not.toHaveBeenCalled();});
+ it('bounds comparison evidence and excludes stored cache and inputs',async()=>{
+  db.assistantComparison.findFirst.mockResolvedValue({id:'c',state:'complete',inputs:Array(120).fill({sku:'001'}),results:Array(120).fill({status:'ausente'}),cache:{secret:'internal'},updatedAt:new Date('2026-10-29')});
+  const summary=await getComparisonSummary(context,'c');expect(summary.results).toHaveLength(100);expect(summary).toMatchObject({total:120,processed:120,complete:false});expect(summary).not.toHaveProperty('inputs');expect(summary).not.toHaveProperty('cache');
+ });
+ it('does not save a checkpoint after its lease was replaced',async()=>{
+  db.assistantLease.updateMany.mockResolvedValueOnce({count:1}).mockResolvedValueOnce({count:0});db.$transaction.mockImplementation(async action=>action(db));
+  db.assistantComparison.findFirst.mockResolvedValue({id:'c',state:'pending',inputs:[{row:2,sku:'001',gtin:'',name:''}],results:[],cache:{}});
+  vi.mocked(lookupProducts).mockResolvedValue({products:[],complete:true,checkedAt:'now'});
+  await expect(stepComparison(context,'c')).rejects.toMatchObject({status:409});expect(db.assistantComparison.update).not.toHaveBeenCalled();
+ });
+ it('stops if access is revalidated under a different author',async()=>{
+  db.assistantLease.updateMany.mockResolvedValue({count:1});db.assistantComparison.findFirst.mockResolvedValue({id:'c',state:'pending',inputs:[{row:2,sku:'001',gtin:'',name:''}],results:[],cache:{}});
+  vi.mocked(requireAssistantAccess).mockResolvedValue({context:{projectId:'p',userId:'different'}} as any);
+  await expect(stepComparison(context,'c')).rejects.toMatchObject({status:403});expect(lookupProducts).not.toHaveBeenCalled();
+ });
+});
+
+describe('chat checkpoint authorization',()=>{
+ it('does not persist a model reply when the session author changes',async()=>{
+  db.assistantConversation.findFirst.mockResolvedValue({id:'c'});db.assistantMessage.findMany.mockResolvedValue([]);(db.assistantComparison as any).findMany=vi.fn(async()=>[]);
+  db.assistantLease.updateMany.mockResolvedValue({count:1});db.assistantMessage.findUnique.mockResolvedValue(null);db.assistantMessage.upsert.mockResolvedValue({content:'hello'});
+  vi.mocked(runAssistantTurn).mockResolvedValue({content:'reply',evidence:[],usage:{}});
+  vi.mocked(requireAssistantAccess).mockResolvedValue({context:{projectId:'p',userId:'other'}} as any);
+  await expect(sendMessage(context,'c','hello','request')).rejects.toMatchObject({status:403});expect(db.assistantMessage.create).not.toHaveBeenCalled();
  });
 });

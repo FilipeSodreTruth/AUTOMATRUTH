@@ -27,14 +27,14 @@ export async function sendMessage(context:AssistantContext,id:string,content:unk
   const userMessage=await prisma.assistantMessage.upsert({where:{conversationId_requestId_role:{conversationId:id,requestId,role:'user'}},create:{...context,conversationId:id,requestId,role:'user',content},update:{}});
   if(userMessage.content!==content)throw new AssistantHttpError(409,'Chave já utilizada para outra mensagem.');
   const history=await prisma.assistantMessage.findMany({where:{...context,conversationId:id},orderBy:{createdAt:'desc'},take:40});
-  const result=await runAssistantTurn(context,history.reverse().map(m=>({role:m.role as 'user'|'assistant',content:m.content})),{comparisonResult:(runId:string)=>getComparison(context,runId)});
-  await requireAssistantAccess(context.projectId);
+  const result=await runAssistantTurn(context,history.reverse().map(m=>({role:m.role as 'user'|'assistant',content:m.content})),{comparisonResult:(runId:string)=>getComparisonSummary(context,runId)});
+  await revalidateContext(context);
   const message=await checkpoint(context,'chat',token,tx=>tx.assistantMessage.create({data:{...context,conversationId:id,requestId,role:'assistant',content:result.content,evidence:json(result.evidence),usage:json(result.usage)}}));
   await prisma.assistantConversation.update({where:{id},data:{updatedAt:new Date()}});return message;
  });
 }
 export async function getComparison(context:AssistantContext,id:string){const value=await prisma.assistantComparison.findFirst({where:{...context,id}});if(!value)throw new AssistantHttpError(404,'Conferência não encontrada.');return value;}
-function validateRows(rows:unknown):ComparisonInput[]{if(!Array.isArray(rows)||!rows.length||rows.length>2000)throw new AssistantHttpError(400,'Informe até 2.000 linhas.');return rows.map((raw,index)=>{if(!raw||typeof raw!=='object')throw new AssistantHttpError(400,'Linha inválida.');const result:any={sku:'',gtin:'',name:'',row:Number.isInteger(raw.row)&&raw.row>0?raw.row:index+2};for(const key of ['sku','gtin','name']){if(raw[key]!=null && typeof raw[key]!=='string')throw new AssistantHttpError(400,'Identificador inválido.');if(typeof raw[key]==='string'){if(raw[key].length>500)throw new AssistantHttpError(400,'Identificador muito longo.');result[key]=raw[key];}}if(!result.sku?.trim()&&!result.gtin?.trim())throw new AssistantHttpError(400,'Mapeie SKU ou GTIN.');return result;});}
+function validateRows(rows:unknown):ComparisonInput[]{if(!Array.isArray(rows)||!rows.length||rows.length>2000)throw new AssistantHttpError(400,'Informe até 2.000 linhas.');const inputs=rows.map((raw,index)=>{if(!raw||typeof raw!=='object')throw new AssistantHttpError(400,'Linha inválida.');const result:any={sku:'',gtin:'',name:'',row:Number.isInteger(raw.row)&&raw.row>0?raw.row:index+2};for(const key of ['sku','gtin','name']){if(raw[key]!=null && typeof raw[key]!=='string')throw new AssistantHttpError(400,'Identificador inválido.');if(typeof raw[key]==='string'){if(raw[key].length>500)throw new AssistantHttpError(400,'Identificador muito longo.');result[key]=raw[key];}}return result;});if(!inputs.some(row=>row.sku.trim()||row.gtin.trim()))throw new AssistantHttpError(400,'Mapeie SKU ou GTIN.');return inputs;}
 export async function createComparison(context:AssistantContext,id:string,rows:unknown,key:unknown){const requestId=requestKey(key),inputs=validateRows(rows);await getConversation(context,id);return withLease(context,'comparison',async()=>{const existing=await prisma.assistantComparison.findUnique({where:{projectId_userId_requestId:{...context,requestId}}});if(existing){if(existing.conversationId!==id||JSON.stringify(existing.inputs)!==JSON.stringify(inputs))throw new AssistantHttpError(409,'Chave já utilizada.');return existing;}if(await prisma.assistantComparison.findFirst({where:{...context,state:'pending'}}))throw new AssistantHttpError(409,'Retome ou cancele a conferência pendente.');return prisma.assistantComparison.create({data:{...context,conversationId:id,requestId,inputs:json(inputs)}});});}
 export async function deleteComparison(context:AssistantContext,id:string){await withLease(context,'comparison',async()=>{await getComparison(context,id);await prisma.assistantComparison.deleteMany({where:{...context,id}});});}
 export async function stepComparison(context:AssistantContext,id:string){return withLease(context,'comparison',async token=>{
@@ -42,7 +42,7 @@ export async function stepComparison(context:AssistantContext,id:string){return 
  const inputs=comparison.inputs as unknown as ComparisonInput[],results=comparison.results as unknown as ComparisonResult[],cache=comparison.cache as Record<string,unknown>;
  const deadline=Date.now()+40000;
  for(let count=0;results.length<inputs.length&&count<5&&Date.now()<deadline;count++){
-  await requireAssistantAccess(context.projectId);const input=inputs[results.length];
+  await revalidateContext(context);const input=inputs[results.length];
   const key=JSON.stringify([input.sku?.trim()||'',input.gtin?.replace(/[\s.\-/]/g,'')||'']);
   const duplicate=inputs.slice(0,results.length).some(row=>JSON.stringify([row.sku?.trim()||'',row.gtin?.replace(/[\s.\-/]/g,'')||''])===key);
   const result=cache[key]??await compareRow(input,query=>boundedLookup(context,query,deadline));cache[key]=result;
@@ -53,3 +53,6 @@ export async function stepComparison(context:AssistantContext,id:string){return 
 });}
 
 async function boundedLookup(context:AssistantContext,query:{sku?:string;gtin?:string},deadline:number){let timer:ReturnType<typeof setTimeout>|undefined;try{return await Promise.race([lookupProducts(context,{...query,source:'bling'}),new Promise<Awaited<ReturnType<typeof lookupProducts>>>(resolve=>{timer=setTimeout(()=>resolve({products:[],complete:false,checkedAt:new Date().toISOString(),error:'Limite de tempo atingido.'}),Math.max(1,Math.min(10000,deadline-Date.now())));})]);}finally{if(timer)clearTimeout(timer);}}
+
+async function revalidateContext(context:AssistantContext){const current=await requireAssistantAccess(context.projectId);if(current.context.userId!==context.userId||current.context.projectId!==context.projectId)throw new AssistantHttpError(403,'Acesso ao projeto alterado.');}
+export async function getComparisonSummary(context:AssistantContext,id:string){const comparison=await getComparison(context,id),results=comparison.results as unknown as ComparisonResult[],inputs=comparison.inputs as unknown as ComparisonInput[];return {id:comparison.id,state:comparison.state,total:inputs.length,processed:results.length,results:results.slice(0,100),complete:comparison.state==='complete'&&results.length<=100,checkedAt:comparison.updatedAt.toISOString()};}
