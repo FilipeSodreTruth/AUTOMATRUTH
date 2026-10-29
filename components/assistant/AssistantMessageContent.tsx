@@ -58,7 +58,9 @@ function Source({ item }: { item: Evidence }) {
     : result.product
       ? [result.product]
       : [];
-  const remote = products.some((p: any) => p.source === "bling");
+  const remote =
+    result.source === "bling" ||
+    products.some((p: any) => p.source === "bling");
   const label =
     item.tool === "get_product_errors"
       ? "Registros do produto"
@@ -78,6 +80,11 @@ function Source({ item }: { item: Evidence }) {
         <span>{label}</span>
         {products.length > 0 && (
           <span className={styles.sourceCount}>{products.length}</span>
+        )}
+        {item.tool === "count_products" && typeof result.total === "number" && (
+          <span className={styles.sourceCount}>
+            {result.total.toLocaleString("pt-BR")}
+          </span>
         )}
         <ChevronDown size={12} />
       </summary>
@@ -102,6 +109,18 @@ function Source({ item }: { item: Evidence }) {
             {typeof result.productCount === "number" &&
               ` · ${result.productCount} produtos no catálogo local`}
           </p>
+        )}
+        {item.tool === "count_products" && typeof result.total === "number" && (
+          <>
+            <p>
+              <strong>{result.total.toLocaleString("pt-BR")}</strong> cadastros{" "}
+              {remote
+                ? "no catálogo da conta Bling"
+                : "no catálogo local do projeto"}
+              .
+            </p>
+            {typeof result.scope === "string" && <p>{result.scope}</p>}
+          </>
         )}
         {products.map((product: any, index: number) => (
           <div className={styles.sourceProduct} key={index}>

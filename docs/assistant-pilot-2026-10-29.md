@@ -58,3 +58,23 @@ e aplicação continuam ativos; a credencial temporária do Bling tem o prazo ac
 
 O piloto local não equivale a deploy. A migração de produção continua sujeita ao
 fluxo normal de integração e implantação do projeto.
+
+## Regressões de perguntas básicas corrigidas
+
+Após o uso da equipe, foram reproduzidas duas falhas: tentar responder uma
+contagem com uma listagem truncada no contexto da IA e interpretar credenciais
+de renovação local ausentes como falta de conexão da conta.
+
+- Adicionada operação própria de contagem por conta/origem, com filtros de
+  situação e tipo, resultado agregado e páginas de limite verificadas.
+- Retirado `configured` do contexto da IA. A validade da conexão considera token
+  utilizável ou renovação disponível; nome da empresa ausente não significa conta
+  desconectada. Produtos locais e total da conta são informações separadas.
+- Repetida a pergunta “quantos produtos temos no bling?” no navegador: resposta
+  **265 cadastros**, com fonte Bling e horário de consulta.
+- Verificação independente por leitura sequencial: páginas com 100, 100, 65 e
+  zero itens, correspondendo a 265 identificadores únicos.
+- Repetida a pergunta sobre o projeto/conexão: resposta **Mega10, 45 produtos
+  locais, conta Bling conectada para consultas**, sem falsa falta de configuração.
+- A contagem interrompe a espera mesmo quando a autenticação do serviço externo
+  não responde; nenhum resultado incerto é apresentado como total confirmado.

@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { blingFetch } from "@/lib/bling-client";
+import { countBlingProducts } from "./catalog-count";
 import type { AssistantContext } from "./access";
 export type { AssistantContext } from "./access";
 export type AssistantProduct = {
@@ -30,6 +31,13 @@ const lookupSchema = z
   .strict();
 const schemas = {
   project_summary: z.object({}).strict(),
+  count_products: z
+    .object({
+      source: z.enum(["local", "bling"]),
+      status: z.enum(["all", "active", "inactive", "excluded"]).default("all"),
+      kind: z.enum(["all", "simple", "parents", "variations"]).default("all"),
+    })
+    .strict(),
   search_products: lookupSchema,
   get_product: z
     .object({ id: text, source: z.enum(["local", "bling"]).default("local") })
@@ -37,10 +45,24 @@ const schemas = {
   get_product_errors: z.object({ id: text }).strict(),
   get_comparison_result: z.object({ runId: text }).strict(),
 };
+const toolDescriptions: Record<keyof typeof schemas, string> = {
+  project_summary:
+    "Resumo do projeto selecionado, quantidade de produtos LOCAIS e conexão com o Bling. A quantidade local não é o total do catálogo da conta Bling. Nome da empresa ausente não impede consultas.",
+  count_products:
+    "Conta produtos e retorna apenas o total, sem enviar a listagem à IA. USE para perguntas como 'quantos produtos temos no Bling?', 'total do catálogo', 'quantos ativos/inativos' ou 'quantas variações'. source=bling conta a CONTA Bling conectada; source=local conta apenas o PROJETO. status all inclui todos os estados; kind all inclui todos os tipos e variações. Nunca deduza o total pelo tamanho de search_products.",
+  search_products:
+    "Busca produtos por SKU exato, GTIN ou nome no projeto local ou na conta Bling. Use para encontrar itens e conferir campos, NÃO para totais: use count_products. Uma lista incompleta não prova ausência nem representa a quantidade total do catálogo.",
+  get_product:
+    "Consulta os campos disponíveis de um produto pelo ID e origem local ou bling. Não altera o cadastro.",
+  get_product_errors:
+    "Consulta erros registrados do produto local deste projeto, com detalhes seguros e data. Use o ID retornado na busca local.",
+  get_comparison_result:
+    "Consulta o resultado de uma conferência de planilha já realizada por este operador neste projeto.",
+};
 export const READ_TOOL_DEFINITIONS = Object.entries(schemas).map(
   ([name, schema]) => ({
     name,
-    description: `Consulta interna somente leitura: ${name}`,
+    description: toolDescriptions[name as keyof typeof schemas],
     inputSchema: z.toJSONSchema(schema),
   }),
 );
@@ -255,12 +277,58 @@ export async function executeReadTool(
     throw new Error("Ferramenta não permitida.");
   const parsed = schemas[name as keyof typeof schemas].parse(args);
   switch (name) {
-    case "search_products":
-      return lookupProducts(
+    case "count_products": {
+      const input = parsed as {
+        source: "local" | "bling";
+        status: "all" | "active" | "inactive" | "excluded";
+        kind: "all" | "simple" | "parents" | "variations";
+      };
+      if (input.source === "local") {
+        if (input.status !== "all" || input.kind !== "all")
+          return {
+            source: "local",
+            total: null,
+            complete: false,
+            error:
+              "Os filtros de situação e tipo são específicos do Bling; consulte o total local sem esses filtros.",
+            checkedAt: new Date().toISOString(),
+          };
+        const total = await prisma.productReview.count({
+          where: { projectId: context.projectId },
+        });
+        options.signal?.throwIfAborted();
+        return {
+          source: "local",
+          total,
+          complete: true,
+          scope: "Catálogo local do projeto selecionado.",
+          checkedAt: new Date().toISOString(),
+        };
+      }
+      const criteria = { all: 5, active: 2, inactive: 3, excluded: 4 } as const;
+      const kinds = {
+        all: "T",
+        simple: "PS",
+        parents: "C",
+        variations: "V",
+      } as const;
+      return countBlingProducts(
+        context,
+        { criterion: criteria[input.status], type: kinds[input.kind] },
+        options,
+      );
+    }
+    case "search_products": {
+      const result = await lookupProducts(
         context,
         parsed as z.input<typeof lookupSchema>,
         options,
       );
+      return {
+        ...result,
+        source: (parsed as z.input<typeof lookupSchema>).source,
+      };
+    }
     case "project_summary": {
       const [project, productCount, app] = await Promise.all([
         prisma.project.findFirst({
@@ -281,20 +349,39 @@ export async function executeReadTool(
         }),
       ]);
       options.signal?.throwIfAborted();
+      const authorized = Boolean(
+        app?.accessToken && app?.refreshToken && app?.expiresAt,
+      );
+      const canRenew = Boolean(
+        app?.refreshToken &&
+          ((app?.clientId && app?.clientSecret) ||
+            (process.env.BLING_CLIENT_ID && process.env.BLING_CLIENT_SECRET)),
+      );
+      const tokenValid = Boolean(
+        app?.expiresAt && app.expiresAt.getTime() - Date.now() > 120000,
+      );
+      const connected = authorized && (tokenValid || canRenew);
       return {
         projectId: context.projectId,
         name: project?.name ?? null,
         description: project?.description ?? null,
         productCount,
+        localCatalog: {
+          source: "local",
+          total: productCount,
+          scope:
+            "Produtos do projeto no AutomaTruth; não é a contagem da conta Bling.",
+        },
         bling: {
           accountName: app?.accountName ?? null,
-          connected: Boolean(
-            app?.accessToken && app?.refreshToken && app?.expiresAt,
-          ),
-          configured: Boolean(
-            (app?.clientId && app?.clientSecret) ||
-              (process.env.BLING_CLIENT_ID && process.env.BLING_CLIENT_SECRET),
-          ),
+          connected,
+          note: connected
+            ? app?.accountName
+              ? "Conta conectada para consultas."
+              : "Conta conectada para consultas. O nome da empresa não foi disponibilizado; isso não impede consultar seus produtos."
+            : authorized
+              ? "A credencial de consulta expirou e precisa ser renovada."
+              : "Este projeto ainda não tem uma conta Bling conectada.",
         },
         checkedAt: new Date().toISOString(),
       };

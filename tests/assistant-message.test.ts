@@ -2,7 +2,10 @@
 import React, { act } from "react";
 import { createRoot } from "react-dom/client";
 import { expect, it } from "vitest";
-import { AssistantMessageContent } from "@/components/assistant/AssistantMessageContent";
+import {
+  AssistantMessageContent,
+  ChatMessage,
+} from "@/components/assistant/AssistantMessageContent";
 (globalThis as any).IS_REACT_ACT_ENVIRONMENT = true;
 it("formata Markdown e tabelas sem executar HTML ou carregar imagens externas", async () => {
   const container = document.createElement("div"),
@@ -22,5 +25,36 @@ it("formata Markdown e tabelas sem executar HTML ou carregar imagens externas", 
   expect(container.querySelector("script")).toBeNull();
   expect(container.querySelector("img")).toBeNull();
   expect(container.querySelector('a[href^="javascript:"]')).toBeNull();
+  await act(async () => root.unmount());
+});
+it("mostra a contagem como fonte Bling sem confundir com o projeto local", async () => {
+  const container = document.createElement("div"),
+    root = createRoot(container);
+  await act(async () =>
+    root.render(
+      React.createElement(ChatMessage, {
+        message: {
+          id: "count",
+          role: "assistant",
+          content: "Total consultado.",
+          evidence: [
+            {
+              tool: "count_products",
+              durationMs: 20,
+              result: {
+                source: "bling",
+                total: 1275,
+                complete: true,
+                scope: "Todos os cadastros, incluindo variações.",
+                checkedAt: "2026-10-29T18:00:00Z",
+              },
+            },
+          ],
+        },
+      }),
+    ),
+  );
+  expect(container.querySelector("summary")?.textContent).toContain("Bling");
+  expect(container.querySelector("details")?.textContent).toContain("1.275");
   await act(async () => root.unmount());
 });

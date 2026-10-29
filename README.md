@@ -20,6 +20,15 @@ privados do autor. As ferramentas MCP funcionam em memória no servidor e expõe
 apenas leituras. Nenhum produto é cadastrado, corrigido, excluído ou sincronizado
 pelo assistente.
 
+Perguntas de quantidade usam uma ferramenta própria de contagem: o servidor
+apura o total pela paginação do Bling e envia apenas o resultado à IA. Isso evita
+confundir uma lista parcial ou o catálogo local do projeto com o total da conta.
+A contagem permite separar ativos, inativos, excluídos, produtos simples, pais e
+variações; o padrão inclui todos os estados e tipos. As páginas de limite são
+reconferidas; falhas, inconsistências ou prazo excedido não viram estimativas.
+O total reflete o catálogo observado durante as consultas, sem garantia de um
+snapshot transacional se outra operação alterar a conta simultaneamente.
+
 ### Preparação do ambiente
 
 - Aplicar a migração `20261029120000_project_assistant` pelo procedimento de

@@ -177,13 +177,38 @@ it("returns project context and safe connection summary", async () => {
     accountName: "Conta",
     accessToken: "secret",
     refreshToken: "secret",
-    expiresAt: new Date(),
+    expiresAt: new Date(Date.now() + 3600000),
   });
   mocks.count.mockResolvedValue(4);
   const result: any = await executeReadTool(context, "project_summary", {});
   expect(result.name).toBe("Projeto");
   expect(result.bling.connected).toBe(true);
   expect(JSON.stringify(result)).not.toContain("secret");
+});
+it("não confunde token válido sem credenciais de renovação local com conta não configurada", async () => {
+  mocks.summary.mockResolvedValue({ name: "Mega10", description: null });
+  mocks.count.mockResolvedValue(45);
+  mocks.connection.mockResolvedValue({
+    accessToken: "read-token",
+    refreshToken: "preview-disabled",
+    expiresAt: new Date(Date.now() + 3600000),
+    clientId: null,
+    clientSecret: null,
+    accountName: null,
+  });
+  const result: any = await executeReadTool(context, "project_summary", {});
+  expect(result.bling.connected).toBe(true);
+  expect(result.bling).not.toHaveProperty("configured");
+  expect(result.bling.note).toContain("consultas");
+  expect(result.localCatalog).toMatchObject({ total: 45, source: "local" });
+});
+it("expõe contagem local separada da conta Bling", async () => {
+  mocks.count.mockResolvedValue(45);
+  const result: any = await executeReadTool(context, "count_products", {
+    source: "local",
+  });
+  expect(result).toMatchObject({ source: "local", total: 45, complete: true });
+  expect(mocks.bling).not.toHaveBeenCalled();
 });
 it("enriches list results missing GTIN via bounded GET detail reads", async () => {
   mocks.bling
