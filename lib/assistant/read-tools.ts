@@ -15,23 +15,29 @@ const select={id:true,sku:true,gtin:true,originalName:true,status:true,brand:tru
 // Explicit projection: credential/raw response columns never enter tool results.
 function localProduct(p:any):AssistantProduct {return {id:p.id,source:'local',sku:p.sku??null,gtin:p.gtin??null,name:p.originalName,status:p.status,url:`/products/${encodeURIComponent(p.id)}`,fields:{brand:p.brand??null,ncm:p.ncm??null,price:p.price??null,cost:p.cost??null,stock:p.stock??null}};}
 function blingProduct(p:any):AssistantProduct {return {id:String(p.id),source:'bling',sku:typeof p.codigo==='string'?p.codigo:null,gtin:typeof p.gtin==='string'?p.gtin:null,name:typeof p.nome==='string'?p.nome:'',...(typeof p.situacao==='string'?{status:p.situacao}:{}),fields:{price:typeof p.preco==='number'?p.preco:null}};}
-export async function lookupProducts(context:AssistantContext,input:z.input<typeof lookupSchema>):Promise<ProductLookup>{
+export async function lookupProducts(context:AssistantContext,input:z.input<typeof lookupSchema>,options:{signal?:AbortSignal}={}):Promise<ProductLookup>{
  const args=lookupSchema.parse(input);const checkedAt=new Date().toISOString();
  try {
+  options.signal?.throwIfAborted();
   if(args.source==='local'){
    const rows=await prisma.productReview.findMany({where:{projectId:context.projectId,...(args.sku?{sku:args.sku}:{}),...(args.gtin?{gtin:{not:null}}:{}),...(args.name?{originalName:{contains:args.name,mode:'insensitive' as const}}:{})},select,orderBy:{id:'asc'},take:101});
+   options.signal?.throwIfAborted();
    return {products:rows.slice(0,100).filter(row=>!args.gtin || (typeof row.gtin==='string' && normalizeGtin(row.gtin)===normalizeGtin(args.gtin))).map(localProduct),complete:rows.length<=100,checkedAt};
   }
   const products:AssistantProduct[]=[];const seen=new Set<string>();let detailReads=0;let detailsComplete=true;
   for(let page=1;page<=5;page++){
+   options.signal?.throwIfAborted();
    const res=await blingFetch<{data?:unknown}>('/produtos',{method:'GET',timeoutMs:3000,retry:false,query:{pagina:page,limite:100,...(args.sku?{codigo:args.sku}:{}),...(args.gtin?{gtin:normalizeGtin(args.gtin)}:{}),...(args.name?{nome:args.name}:{})}},context.projectId);
+   options.signal?.throwIfAborted();
    if(!res.ok || !Array.isArray(res.body?.data))return {products,complete:false,checkedAt,error:'Consulta ao Bling indisponível.'};
    for(const raw of res.body.data){if(!validBlingProduct(raw)){detailsComplete=false;continue;}let product=blingProduct(raw);
     if(args.sku && product.sku===null){detailsComplete=false;continue;}
     if(args.gtin && product.gtin===null){
      if(detailReads>=20 || !/^\d{1,30}$/.test(product.id)){detailsComplete=false;continue;}
      detailReads++;
+     options.signal?.throwIfAborted();
      const detail=await blingFetch<{data?:any}>(`/produtos/${product.id}`,{method:'GET',timeoutMs:3000,retry:false},context.projectId);
+     options.signal?.throwIfAborted();
      if(!detail.ok || !validBlingProduct(detail.body?.data) || String(detail.body.data.id)!==product.id){detailsComplete=false;continue;}
      product=blingProduct(detail.body.data);
      if(product.gtin===null){detailsComplete=false;continue;}
@@ -42,17 +48,19 @@ export async function lookupProducts(context:AssistantContext,input:z.input<type
   return {products,complete:false,checkedAt};
  }catch{return {products:[],complete:false,checkedAt,error:'Não foi possível concluir a consulta.'};}
 }
-export async function executeReadTool(context:AssistantContext,name:string,args:unknown):Promise<unknown>{
+export async function executeReadTool(context:AssistantContext,name:string,args:unknown,options:{signal?:AbortSignal}={}):Promise<unknown>{
+ options.signal?.throwIfAborted();
  if(!Object.hasOwn(schemas,name))throw new Error('Ferramenta não permitida.');
  const parsed=schemas[name as keyof typeof schemas].parse(args);
  switch(name){
- case 'search_products':return lookupProducts(context,parsed as z.input<typeof lookupSchema>);
+ case 'search_products':return lookupProducts(context,parsed as z.input<typeof lookupSchema>,options);
  case 'project_summary':{
   const [project,productCount,app]=await Promise.all([
    prisma.project.findFirst({where:{id:context.projectId,archivedAt:null,deletedAt:null},select:{name:true,description:true}}),
    prisma.productReview.count({where:{projectId:context.projectId}}),
    prisma.projectBlingApp.findUnique({where:{projectId:context.projectId},select:{accountName:true,accessToken:true,refreshToken:true,expiresAt:true,clientId:true,clientSecret:true}})
   ]);
+  options.signal?.throwIfAborted();
   return {projectId:context.projectId,name:project?.name??null,description:project?.description??null,productCount,bling:{accountName:app?.accountName??null,connected:Boolean(app?.accessToken&&app?.refreshToken&&app?.expiresAt),configured:Boolean((app?.clientId&&app?.clientSecret)||(process.env.BLING_CLIENT_ID&&process.env.BLING_CLIENT_SECRET))},checkedAt:new Date().toISOString()};
  }
 
@@ -60,15 +68,17 @@ export async function executeReadTool(context:AssistantContext,name:string,args:
   const input=parsed as {id:string;source:'local'|'bling'};const checkedAt=new Date().toISOString();
   if(input.source==='bling'){
    if(!/^\d{1,30}$/.test(input.id))throw new Error('Identificador inválido.');
-   try {const res=await blingFetch<{data?:any}>(`/produtos/${input.id}`,{method:'GET',timeoutMs:3000,retry:false},context.projectId);if(!res.ok||!validBlingProduct(res.body?.data)||String(res.body.data.id)!==input.id)return {product:null,complete:false,checkedAt,error:'Consulta ao Bling indisponível.'};return {product:blingProduct(res.body.data),complete:true,checkedAt};}catch{return {product:null,complete:false,checkedAt,error:'Consulta ao Bling indisponível.'};}
+   try {options.signal?.throwIfAborted();const res=await blingFetch<{data?:any}>(`/produtos/${input.id}`,{method:'GET',timeoutMs:3000,retry:false},context.projectId);options.signal?.throwIfAborted();if(!res.ok||!validBlingProduct(res.body?.data)||String(res.body.data.id)!==input.id)return {product:null,complete:false,checkedAt,error:'Consulta ao Bling indisponível.'};return {product:blingProduct(res.body.data),complete:true,checkedAt};}catch{return {product:null,complete:false,checkedAt,error:'Consulta ao Bling indisponível.'};}
   }
-  const product=await prisma.productReview.findFirst({where:{id:input.id,projectId:context.projectId},select});return {product:product?localProduct(product):null,complete:true,checkedAt};
+  const product=await prisma.productReview.findFirst({where:{id:input.id,projectId:context.projectId},select});options.signal?.throwIfAborted();return {product:product?localProduct(product):null,complete:true,checkedAt};
  }
  case 'get_product_errors':{
   const {id}=parsed as {id:string};const checkedAt=new Date().toISOString();
   const product=await prisma.productReview.findFirst({where:{id,projectId:context.projectId},select:{id:true}});
+  options.signal?.throwIfAborted();
   if(!product)return {errors:[],complete:true,checkedAt};
   const rows=await prisma.webhookLog.findMany({where:{productReviewId:id,productReview:{projectId:context.projectId},status:'error'},select:{id:true,productReviewId:true,status:true,type:true,statusCode:true,createdAt:true,error:true,response:true},orderBy:{createdAt:'desc'},take:51});
+  options.signal?.throwIfAborted();
   return {errors:rows.filter(row=>row.productReviewId===id).slice(0,50).map(row=>({id:row.id,status:row.status,type:row.type,statusCode:row.statusCode,createdAt:row.createdAt,message:safeDiagnostic(row.error,row.response)})),complete:rows.length<=50,checkedAt};
  }
  default:throw new Error('Resultado de comparação indisponível.');
