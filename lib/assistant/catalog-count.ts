@@ -23,11 +23,11 @@ const CRITERIA = {
 };
 const TYPES = {
   T: "todos os tipos, incluindo variações",
-  P: "produtos",
+  P: "produtos simples e produtos pais, sem variações individuais",
   S: "serviços",
   E: "composições",
   PS: "produtos simples",
-  C: "produtos com variações",
+  C: "produtos com variações (cadastros pais)",
   V: "variações",
 };
 
@@ -37,8 +37,8 @@ export async function countBlingProducts(
   args: CountArgs = {},
   options: { signal?: AbortSignal } = {},
 ): Promise<BlingCatalogCount> {
-  const criterion = args.criterion ?? 5,
-    type = args.type ?? "T";
+  const criterion = args.criterion ?? 1,
+    type = args.type ?? "P";
   const checkedAt = new Date().toISOString(),
     deadline = Date.now() + 40000;
   let pagesChecked = 0,

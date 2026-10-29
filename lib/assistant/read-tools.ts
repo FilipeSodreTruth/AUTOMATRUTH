@@ -34,8 +34,12 @@ const schemas = {
   count_products: z
     .object({
       source: z.enum(["local", "bling"]),
-      status: z.enum(["all", "active", "inactive", "excluded"]).default("all"),
-      kind: z.enum(["all", "simple", "parents", "variations"]).default("all"),
+      status: z
+        .enum(["current", "all", "active", "inactive", "excluded"])
+        .optional(),
+      kind: z
+        .enum(["products", "all", "simple", "parents", "variations"])
+        .optional(),
     })
     .strict(),
   search_products: lookupSchema,
@@ -49,7 +53,7 @@ const toolDescriptions: Record<keyof typeof schemas, string> = {
   project_summary:
     "Resumo do projeto selecionado, quantidade de produtos LOCAIS e conexão com o Bling. A quantidade local não é o total do catálogo da conta Bling. Nome da empresa ausente não impede consultas.",
   count_products:
-    "Conta produtos e retorna apenas o total, sem enviar a listagem à IA. USE para perguntas como 'quantos produtos temos no Bling?', 'total do catálogo', 'quantos ativos/inativos' ou 'quantas variações'. source=bling conta a CONTA Bling conectada; source=local conta apenas o PROJETO. status all inclui todos os estados; kind all inclui todos os tipos e variações. Nunca deduza o total pelo tamanho de search_products.",
+    "Conta produtos e retorna somente o total. PADRÃO para source=bling: status=current (Últimos incluídos), kind=products (Tipo: Produtos, simples e pais SEM variações individuais), igual à tela Produtos do Bling. Use este padrão para 'quantos produtos temos?' e 'sem variações'. NÃO use status=all como sinônimo de 'todos os produtos': all INCLUI EXCLUÍDOS, apenas se o usuário pedir explicitamente. kind=all inclui tipos e variações; variations conta só filhas; parents conta só pais; simple só simples. status=active/inactive/excluded filtra explicitamente. source=local conta registros do projeto, sem os filtros do Bling. Nunca some listas nem simples/pais com filtros diferentes para inferir total.",
   search_products:
     "Busca produtos por SKU exato, GTIN ou nome no projeto local ou na conta Bling. Use para encontrar itens e conferir campos, NÃO para totais: use count_products. Uma lista incompleta não prova ausência nem representa a quantidade total do catálogo.",
   get_product:
@@ -280,11 +284,14 @@ export async function executeReadTool(
     case "count_products": {
       const input = parsed as {
         source: "local" | "bling";
-        status: "all" | "active" | "inactive" | "excluded";
-        kind: "all" | "simple" | "parents" | "variations";
+        status?: "current" | "all" | "active" | "inactive" | "excluded";
+        kind?: "products" | "all" | "simple" | "parents" | "variations";
       };
       if (input.source === "local") {
-        if (input.status !== "all" || input.kind !== "all")
+        if (
+          (input.status ?? "all") !== "all" ||
+          (input.kind ?? "all") !== "all"
+        )
           return {
             source: "local",
             total: null,
@@ -305,8 +312,15 @@ export async function executeReadTool(
           checkedAt: new Date().toISOString(),
         };
       }
-      const criteria = { all: 5, active: 2, inactive: 3, excluded: 4 } as const;
+      const criteria = {
+        current: 1,
+        all: 5,
+        active: 2,
+        inactive: 3,
+        excluded: 4,
+      } as const;
       const kinds = {
+        products: "P",
         all: "T",
         simple: "PS",
         parents: "C",
@@ -314,7 +328,10 @@ export async function executeReadTool(
       } as const;
       return countBlingProducts(
         context,
-        { criterion: criteria[input.status], type: kinds[input.kind] },
+        {
+          criterion: criteria[input.status ?? "current"],
+          type: kinds[input.kind ?? "products"],
+        },
         options,
       );
     }

@@ -210,6 +210,35 @@ it("expõe contagem local separada da conta Bling", async () => {
   expect(result).toMatchObject({ source: "local", total: 45, complete: true });
   expect(mocks.bling).not.toHaveBeenCalled();
 });
+it("usa os filtros da tela Produtos do Bling por padrão em vez de incluir excluídos", async () => {
+  vi.useFakeTimers();
+  try {
+    mocks.bling.mockImplementation(async (_path, options) => {
+      const { pagina, criterio, tipo } = options.query;
+      const total = tipo === "T" ? 265 : criterio === 5 ? 50 : 44;
+      return {
+        ok: true,
+        body: {
+          data: Array.from(
+            { length: Math.max(0, Math.min(100, total - (pagina - 1) * 100)) },
+            (_, i) => ({ id: (pagina - 1) * 100 + i + 1 }),
+          ),
+        },
+      };
+    });
+    const pending = executeReadTool(context, "count_products", {
+      source: "bling",
+    });
+    await vi.runAllTimersAsync();
+    expect(await pending).toMatchObject({
+      source: "bling",
+      total: 44,
+      complete: true,
+    });
+  } finally {
+    vi.useRealTimers();
+  }
+});
 it("enriches list results missing GTIN via bounded GET detail reads", async () => {
   mocks.bling
     .mockResolvedValueOnce({

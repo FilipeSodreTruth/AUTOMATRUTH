@@ -24,7 +24,9 @@ Perguntas de quantidade usam uma ferramenta própria de contagem: o servidor
 apura o total pela paginação do Bling e envia apenas o resultado à IA. Isso evita
 confundir uma lista parcial ou o catálogo local do projeto com o total da conta.
 A contagem permite separar ativos, inativos, excluídos, produtos simples, pais e
-variações; o padrão inclui todos os estados e tipos. As páginas de limite são
+variações. O padrão replica a tela Produtos do Bling: situação **Últimos incluídos**
+e tipo **Produtos**, contando simples e pais sem as variações individuais.
+Excluídos e variações individuais só são incluídos quando solicitados. As páginas de limite são
 reconferidas; falhas, inconsistências ou prazo excedido não viram estimativas.
 O total reflete o catálogo observado durante as consultas, sem garantia de um
 snapshot transacional se outra operação alterar a conta simultaneamente.

@@ -78,3 +78,30 @@ de renovação local ausentes como falta de conexão da conta.
   locais, conta Bling conectada para consultas**, sem falsa falta de configuração.
 - A contagem interrompe a espera mesmo quando a autenticação do serviço externo
   não responde; nenhum resultado incerto é apresentado como total confirmado.
+
+### Correção de escopo conforme a tela do Bling
+
+O uso seguinte mostrou que o operador esperava a quantidade exibida na tela
+**Produtos**, com filtros **Últimos incluídos / Tipo: Produtos**. As contagens
+anteriores usavam todos os estados/tipos, e o resultado 50 sem variações incluía
+seis produtos excluídos. A contagem completa do escopo amplo não correspondia ao
+que o operador queria conferir.
+
+Verificação real somente leitura, com limite 100 e primeira página suficiente
+para cada recorte:
+
+| Filtro de situação | Tipo | Quantidade |
+| --- | --- | ---: |
+| Últimos incluídos | Produtos | 44 |
+| Ativos | Produtos | 44 |
+| Inativos | Produtos | 0 |
+| Excluídos | Produtos | 6 |
+| Todos os estados | Produtos | 50 |
+| Últimos incluídos | Simples | 17 |
+| Últimos incluídos | Pais com variações | 27 |
+
+O padrão agora é **44**, compatível com o print enviado. A ferramenta continua
+permitindo outros recortes explícitos, mas não inclui excluídos ou variações
+individuais por padrão. Regressões reproduziram primeiro o retorno incorreto
+de 265 para esse caso e depois passaram com 44. A mesma conversa que continha
+a resposta de 50 foi reaberta no navegador e respondeu 44 com os filtros corretos.

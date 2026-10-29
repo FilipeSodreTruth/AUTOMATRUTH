@@ -35,7 +35,7 @@ it.each([0, 37, 100, 200, 12456, 987654])(
   "counts exact catalog total %i with bounded read-only calls",
   async (total) => {
     catalog(total);
-    const result = await count();
+    const result = await count({ criterion: 5, type: "T" });
     expect(result.total).toBe(total);
     expect(result.complete).toBe(true);
     expect(result.source).toBe("bling");
@@ -59,6 +59,22 @@ it("supports explicit criteria and type", async () => {
     criterio: 2,
     tipo: "PS",
   });
+});
+it("defaults to the Bling products screen: 44 products, excluding 6 deleted and individual variations", async () => {
+  fetch.mockImplementation(async (_path, options) => {
+    const { pagina, criterio, tipo } = options.query;
+    const total = tipo === "T" ? 265 : criterio === 5 ? 50 : 44;
+    return {
+      ok: true,
+      body: {
+        data: Array.from(
+          { length: Math.max(0, Math.min(100, total - (pagina - 1) * 100)) },
+          (_, i) => ({ id: (pagina - 1) * 100 + i + 1 }),
+        ),
+      },
+    };
+  });
+  expect(await count()).toMatchObject({ total: 44, complete: true });
 });
 it.each([null, {}, [null], [{ id: null }], [{ id: 1 }, { id: 1 }]])(
   "never counts malformed data %j",
