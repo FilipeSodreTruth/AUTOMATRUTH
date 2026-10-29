@@ -156,3 +156,15 @@ it("cria a conversa no primeiro envio e mostra a pergunta enquanto aguarda", asy
   expect(container.textContent).not.toContain("Conferindo suas informações");
   await act(async () => root.unmount());
 });
+
+it("mostra conexão oficial separada da conexão Bling do projeto", async () => {
+  vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ conversations: [] }))));
+  const container = document.createElement("div"), root = createRoot(container);
+  await act(async () => root.render(React.createElement(ProjectAssistant, {
+    projectId: "p", projectName: "Projeto", accountName: "Conta REST", connected: true,
+  })));
+  expect(container.textContent).toContain("Bling do projeto conectado");
+  expect(container.textContent).toContain("Conectar Bling ao assistente");
+  expect(container.textContent).not.toContain("Bling conectado ao assistente");
+  await act(async () => root.unmount());
+});

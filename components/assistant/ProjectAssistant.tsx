@@ -16,6 +16,7 @@ import {
   Trash2,
   X,
 } from "lucide-react";
+import { OfficialBlingConnection, type OfficialBlingStatus } from "./OfficialBlingConnection";
 import { ComparisonPanel } from "./ComparisonPanel";
 import { ChatMessage } from "./AssistantMessageContent";
 import { useProjectAssistant } from "./useProjectAssistant";
@@ -26,6 +27,7 @@ type Props = {
   accountName: string | null;
   connected: boolean;
   modelName?: string;
+  officialBlingStatus?: OfficialBlingStatus;
 };
 export function ProjectAssistant({
   projectId,
@@ -33,6 +35,7 @@ export function ProjectAssistant({
   accountName,
   connected,
   modelName = "DeepSeek V4.1 Flash",
+  officialBlingStatus = { connected: false, needsReconnect: false, connectedAt: null },
 }: Props) {
   const chat = useProjectAssistant(projectId);
   const [historyOpen, setHistoryOpen] = useState(false),
@@ -113,7 +116,7 @@ export function ProjectAssistant({
                 }
               />
               <span title={accountName || undefined}>
-                {connected ? "Bling conectado" : "Catálogo local"}
+                {connected ? "Bling do projeto conectado" : "Catálogo local"}
               </span>
               {accountName && (
                 <span className={styles.srOnly}>{accountName}</span>
@@ -149,6 +152,7 @@ export function ProjectAssistant({
           </button>
         </div>
       </header>
+      <OfficialBlingConnection key={projectId} projectId={projectId} initialStatus={officialBlingStatus} />
       <div className={styles.body}>
         {historyOpen && (
           <>

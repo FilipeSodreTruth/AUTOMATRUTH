@@ -3,6 +3,7 @@ import { AppShell } from "@/components/AppShell";
 import { ProjectAssistant } from "@/components/assistant/ProjectAssistant";
 import { getCurrentProject } from "@/lib/project-context";
 import { getSessionUser } from "@/lib/session";
+import { getOfficialBlingStatus } from "@/lib/assistant/bling-mcp/auth";
 import { getBlingConnectionStatus } from "@/lib/bling-client";
 
 export const dynamic = "force-dynamic";
@@ -22,7 +23,10 @@ export default async function AssistantPage() {
         </p>
       </AppShell>
     );
-  const connection = await getBlingConnectionStatus(project.id);
+  const [connection, officialBlingStatus] = await Promise.all([
+    getBlingConnectionStatus(project.id),
+    getOfficialBlingStatus({ projectId: project.id, userId: user.id }),
+  ]);
   return (
     <AppShell role={user.role}>
       <ProjectAssistant
@@ -31,6 +35,7 @@ export default async function AssistantPage() {
         projectName={project.name}
         accountName={connection.accountName}
         connected={connection.connected}
+        officialBlingStatus={officialBlingStatus}
         modelName={
           (
             process.env.ASSISTANT_AI_MODEL ||
