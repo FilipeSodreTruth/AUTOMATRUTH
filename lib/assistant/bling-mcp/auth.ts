@@ -88,13 +88,13 @@ export async function getOfficialBlingStatus(c:AssistantContext) {
  const row=await table().findUnique({where:{projectId:c.projectId}}); const v=row?decrypt(c.projectId,row.credentials):{};
  return {connected:!!v.accessToken,needsReconnect:!!v.needsReconnect || (!!v.accessToken && (v.expiresAt??0)<=Date.now() && !v.refreshToken),connectedAt:v.connectedAt??null,requestedScope:'bling:read' as const,grantedScope:v.grantedScope??null,authorizationScopeVerified:!!v.accessToken && v.grantedScope==='bling:read'};
 }
-export async function getOfficialBlingAccess(c:AssistantContext,options?:{signal?:AbortSignal}):Promise<string|null> {
+export async function getOfficialBlingAccess(c:AssistantContext,options?:{signal?:AbortSignal;forceRefresh?:boolean}):Promise<string|null> {
  const row=await table().findUnique({where:{projectId:c.projectId}}); if(!row) return null; const v=decrypt(c.projectId,row.credentials);
- if(!v.accessToken) return null; if(v.needsReconnect) return failure(); if((v.expiresAt??0)>Date.now()+60000) return v.accessToken;
+ if(!v.accessToken) return null; if(v.needsReconnect) return failure(); if(!options?.forceRefresh && (v.expiresAt??0)>Date.now()+60000) return v.accessToken;
  return locked(c,async (current,save)=>{
   if(!current.accessToken) return null;
   if(current.needsReconnect || !current.refreshToken || !current.clientId) return failure();
-  if((current.expiresAt??0)>Date.now()+60000) return current.accessToken;
+  if(!options?.forceRefresh && (current.expiresAt??0)>Date.now()+60000) return current.accessToken;
   try { const next=tokens(await json(`${issuer}/token`,new URLSearchParams({grant_type:'refresh_token',refresh_token:current.refreshToken,client_id:current.clientId,resource,scope:'bling:read'}),options?.signal),current); await save(next); return next.accessToken!; }
   catch { await save({...current,needsReconnect:true}); return failure(); }
  });
