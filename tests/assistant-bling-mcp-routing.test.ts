@@ -30,3 +30,16 @@ it('fails closed with unknown official response shapes instead of confirming abs
  state.call.mockResolvedValue({content:[{type:'text',text:'not valid JSON'}]});
  expect(await lookupProducts(context,{source:'bling',sku:'SKU'})).toMatchObject({complete:false,connection:'bling_official'});expect(state.bling).not.toHaveBeenCalled();
 });
+it('keeps independent current/excluded/all wire coordinates and page caches',async()=>{
+ vi.useFakeTimers();
+ try{
+ const sets:Record<string,number[]>={'1':[1,2,3],'4':[4,5],'5':[1,2,3,4,5]};
+ state.call.mockImplementation(async(_name,args)=>result(args.pagina===1?sets[args.criterio].map(id=>({id})):[],{pagina_atual:args.pagina,has_more:false}));
+ const promise=executeReadTool(context,'count_products',{source:'bling',status:'all',kind:'products'});await vi.runAllTimersAsync();
+ expect(await promise).toMatchObject({complete:true,total:5,statusBreakdown:{current:{total:3},excluded:{total:2},all:{total:5}},reconciliation:{consistent:true}});
+ expect(new Set(state.call.mock.calls.map(([,args])=>args.criterio))).toEqual(new Set(['1','4','5']));
+ for(const [,args] of state.call.mock.calls)expect(args).toMatchObject({tipo:'P',limite:100,buscar_tudo:false,fields:['id']});
+ for(const criterio of ['1','4','5'])expect(state.call.mock.calls.filter(([,args])=>args.criterio===criterio).map(([,args])=>args.pagina)).toEqual([1,2,1,2]);
+ expect(state.bling).not.toHaveBeenCalled();
+ }finally{vi.useRealTimers();}
+});
