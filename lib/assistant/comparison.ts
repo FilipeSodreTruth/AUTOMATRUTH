@@ -20,7 +20,7 @@ export async function compareRow(input:ComparisonInput,lookup:(query:{sku?:strin
  if(sets.length===2&&sets.every(s=>s.length)&&base.matches.length>1)return {...base,status:'conflito',reason:'SKU e GTIN correspondem a produtos diferentes.'};
  return {...base,status:base.matches.length?'encontrado':'ausente',reason:base.matches.length?'Correspondência exata de identificador.':'Nenhum identificador encontrado em consulta completa.'};
 }
-export function comparisonCsv(results:ComparisonResult[]):string{
+export function comparisonCsv(results:ComparisonResult[],source:'local'|'bling'='bling'):string{
  const cell=(v:unknown)=>{let s=String(v??'');if(/^[\s\u0000-\u001f]*[=+@-]/.test(s)||/^[\t\r\n]/.test(s))s="'"+s;return '"'+s.replace(/"/g,'""')+'"';};
- return '\ufeff'+[['linha','sku','gtin','nome','status','duplicado','produtos','motivo','verificado_em'],...results.map(r=>[r.row,r.sku,r.gtin,r.name,r.status,r.duplicate,r.matches.map(p=>p.id).join(', '),r.reason,r.checkedAt])].map(row=>row.map(cell).join(';')).join('\r\n');
+ return '\ufeff'+[['linha','sku','gtin','nome','status','duplicado','produtos','origem_consulta','identificadores_encontrados','motivo','verificado_em'],...results.map(r=>[r.row,r.sku,r.gtin,r.name,r.status,r.duplicate,r.matches.map(p=>p.id).join(', '),source,r.matches.map(p=>`${p.source}:${p.id} SKU=${p.sku??''} GTIN=${p.gtin??''}`).join(' | '),r.reason,r.checkedAt])].map(row=>row.map(cell).join(';')).join('\r\n');
 }
