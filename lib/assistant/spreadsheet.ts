@@ -1,8 +1,8 @@
 import ExcelJS from 'exceljs';
 import {inflateRawSync} from 'node:zlib';
-import {invalidIdentifier,type ComparisonInput} from './comparison';
-export type AssistantSheet={name:string;headers:string[];rows:string[][];rowNumbers:number[];numericCells?:{row:number;column:number}[]};
-export type SheetPreview={sheets:AssistantSheet[]};
+import type {AssistantSheet,SheetPreview} from './sheet-mapping';
+export {mapAssistantSheet} from './sheet-mapping';
+export type {AssistantSheet,SheetPreview} from './sheet-mapping';
 const FILE_LIMIT=5*1024*1024,EXPANSION_LIMIT=20*1024*1024,ROW_LIMIT=2000,COLUMN_LIMIT=100;
 function checkGrid(rows:string[][]){if(rows.length>ROW_LIMIT+1||rows.some(r=>r.length>COLUMN_LIMIT)||rows.reduce((n,r)=>n+r.filter(Boolean).length,0)>50000)throw Error('Limite de linhas ou colunas excedido.');}
 // Inspect central directory before ExcelJS inflates anything; then bound every actual inflate.
@@ -38,10 +38,4 @@ export async function parseAssistantSpreadsheet(buffer:Buffer,filename:string):P
  if(!/\.xlsx$/i.test(filename))throw Error('Use somente CSV ou XLSX sem macros.');inspectZip(buffer);
  const workbook=new ExcelJS.Workbook();await workbook.xlsx.load(buffer as any);const sheets:AssistantSheet[]=[];let totalRows=0,totalCells=0;
  workbook.eachSheet(sheet=>{const rows:string[][]=[],numbers:number[]=[],numericCells:{row:number;column:number}[]=[];totalRows+=Math.max(0,sheet.rowCount-1);if(totalRows>ROW_LIMIT)throw Error('Limite de linhas por arquivo excedido.');if(sheet.rowCount>ROW_LIMIT+1||sheet.columnCount>COLUMN_LIMIT)throw Error('Limite de linhas ou colunas excedido.');sheet.eachRow({includeEmpty:true},(row,n)=>{const values:string[]=[];for(let c=1;c<=sheet.columnCount;c++){const cell=row.getCell(c);if(cell.type===ExcelJS.ValueType.Formula)throw Error('Planilha contém fórmula; use valores estáticos.');if(cell.type===ExcelJS.ValueType.Hyperlink)throw Error('Vínculos não são permitidos.');const v=cell.value;if(v!==null){totalCells++;if(totalCells>50000)throw Error('Limite de células por arquivo excedido.');}if(typeof v==='number')numericCells.push({row:n,column:c-1});if(typeof v==='number'&&(!Number.isSafeInteger(v)||Math.abs(v)>=1e15))values.push(String(v)+'E+NUMERIC');else values.push(v===null?'':cell.text);}rows.push(values);numbers.push(n);});checkGrid(rows);sheets.push({name:sheet.name,headers:rows[0]??[],rows:rows.slice(1),rowNumbers:numbers.slice(1),numericCells});});return {sheets};
-}
-export function mapAssistantSheet(sheet:AssistantSheet,mapping:{sku?:number;gtin?:number;name?:number}):ComparisonInput[]{
- if(mapping.sku===undefined&&mapping.gtin===undefined)throw Error('Mapeie SKU ou GTIN.');
- for(const index of Object.values(mapping))if(index!==undefined&&(!Number.isInteger(index)||index<0||index>=sheet.headers.length))throw Error('Índice de coluna inválido.');
- if(sheet.numericCells?.some(cell=>cell.row>1&&(cell.column===mapping.sku||cell.column===mapping.gtin)))throw Error('Identificador numérico de XLSX exige revisão; converta a coluna para texto preservando zeros.');
- return sheet.rows.map((row,i)=>{const sku=mapping.sku===undefined?'':row[mapping.sku]??'',gtin=mapping.gtin===undefined?'':row[mapping.gtin]??'',name=mapping.name===undefined?'':row[mapping.name]??'';if(invalidIdentifier(sku)||invalidIdentifier(gtin)||/E\+NUMERIC$/.test(sku+gtin))throw Error(`Identificador suspeito na linha ${sheet.rowNumbers[i]}. Use texto sem fórmulas.`);return {row:sheet.rowNumbers[i]??i+2,sku,gtin,name};}).filter(r=>r.sku.trim()||r.gtin.trim()||r.name.trim());
 }
