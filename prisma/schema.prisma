@@ -9,6 +9,10 @@ datasource db {
 }
 
 model User {
+  assistantConversations AssistantConversation[]
+  assistantMessages AssistantMessage[]
+  assistantComparisons AssistantComparison[]
+  assistantLeases AssistantLease[]
   id            String        @id @default(cuid())
   email         String        @unique
   name          String?
@@ -119,6 +123,10 @@ model DeletedProductLog {
 }
 
 model Project {
+  assistantConversations AssistantConversation[]
+  assistantMessages AssistantMessage[]
+  assistantComparisons AssistantComparison[]
+  assistantLeases AssistantLease[]
   id            String        @id @default(cuid())
   name          String
   description   String?
@@ -1296,4 +1304,64 @@ model CategoryPackageDimension {
   source       String   @default("ia")
   createdAt    DateTime @default(now())
   updatedAt    DateTime @updatedAt
+}
+
+model AssistantConversation {
+ id String @id @default(cuid())
+ projectId String
+ userId String
+ title String @default("Nova conversa")
+ createdAt DateTime @default(now())
+ updatedAt DateTime @updatedAt
+ project Project @relation(fields:[projectId], references:[id], onDelete:Cascade)
+ user User @relation(fields:[userId], references:[id], onDelete:Cascade)
+ messages AssistantMessage[]
+ comparisons AssistantComparison[]
+ @@index([projectId,userId,updatedAt])
+}
+model AssistantMessage {
+ id String @id @default(cuid())
+ conversationId String
+ projectId String
+ userId String
+ requestId String
+ role String
+ content String
+ evidence Json @default("[]")
+ usage Json @default("{}")
+ createdAt DateTime @default(now())
+ conversation AssistantConversation @relation(fields:[conversationId],references:[id],onDelete:Cascade)
+ project Project @relation(fields:[projectId],references:[id],onDelete:Cascade)
+ user User @relation(fields:[userId],references:[id],onDelete:Cascade)
+ @@unique([conversationId,requestId,role])
+ @@index([projectId,userId])
+}
+model AssistantComparison {
+ id String @id @default(cuid())
+ conversationId String
+ projectId String
+ userId String
+ requestId String
+ state String @default("pending")
+ inputs Json
+ results Json @default("[]")
+ cache Json @default("{}")
+ createdAt DateTime @default(now())
+ updatedAt DateTime @updatedAt
+ conversation AssistantConversation @relation(fields:[conversationId],references:[id],onDelete:Cascade)
+ project Project @relation(fields:[projectId],references:[id],onDelete:Cascade)
+ user User @relation(fields:[userId],references:[id],onDelete:Cascade)
+ @@unique([projectId,userId,requestId])
+ @@index([projectId,userId,state])
+}
+model AssistantLease {
+ id String @id
+ projectId String
+ userId String
+ kind String
+ token String
+ expiresAt DateTime
+ project Project @relation(fields:[projectId],references:[id],onDelete:Cascade)
+ user User @relation(fields:[userId],references:[id],onDelete:Cascade)
+ @@unique([projectId,userId,kind])
 }
