@@ -29,6 +29,8 @@ pelo assistente.
   `ASSISTANT_AI_MODEL` substitui o modelo apenas no assistente. O modelo precisa
   suportar chamadas de ferramentas no formato Chat Completions; respostas sem
   consulta de fontes são apresentadas como não verificadas.
+  Modelo escolhido para o piloto: `deepseek/deepseek-v4.1-flash-1017` no
+  OpenRouter, reutilizando a mesma `AI_API_KEY` do projeto.
 - A conexão OAuth do Bling existente no projeto é reutilizada. Sem ela, as
   consultas locais continuam disponíveis. Projetos Olist não estão incluídos.
 
@@ -64,6 +66,10 @@ com dois projetos, dois operadores e uma conta Bling autorizada: isolamento de
 conversas/relatórios, consulta por SKU, erro registrado, planilha com faltantes,
 falha de conexão e pausa/retomada. Confirmar que o catálogo não foi alterado.
 Os testes automatizados usam mocks de banco e Bling; o piloto real é separado.
+
+O [piloto local da Mega10](docs/assistant-pilot-2026-10-29.md) foi validado no
+navegador com o modelo escolhido, consultas reais de leitura ao Bling e relatório
+de conferência, usando banco local separado da produção.
 
 Escopo e plano: [design](docs/superpowers/specs/2026-10-29-assistente-projeto-consulta-design.md)
 e [implementação](docs/superpowers/plans/2026-10-29-assistente-projeto-consulta.md).

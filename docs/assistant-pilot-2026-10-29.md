@@ -1,0 +1,60 @@
+# Piloto local do assistente — Mega10
+
+Data: 2026-10-29. Branch: `feat/assistente-projeto-consulta`.
+
+## Ambiente
+
+- Interface: `http://localhost:3002/assistente`.
+- Banco PostgreSQL local em `127.0.0.1:54324`, database `automatruth_assistant`.
+- Esquema criado somente no banco local descartável, após execução do db-guard.
+- Fonte consultada por transação `READ ONLY`: projeto Mega10, 45 produtos e cinco
+  registros de erro vinculados a seus produtos. Nenhuma tabela de produção foi
+  migrada, atualizada ou recriada.
+- Modelo: `deepseek/deepseek-v4.1-flash-1017`, confirmado no catálogo do OpenRouter,
+  com a mesma chave de IA já configurada no projeto. A configuração foi aplicada
+  apenas ao assistente, preservando o modelo das outras funcionalidades.
+- Conta local da equipe criada no banco de teste, usando as credenciais de
+  administrador já configuradas. Login e seleção do projeto feitos no navegador.
+
+## Conexão de leitura ao Bling
+
+O piloto usa o access token atual da Mega10. O refresh token e os segredos do app
+Bling de produção não foram copiados; a aplicação local não consegue renovar essa
+credencial. Isso evita rotação independente que invalidaria a renovação da conta
+em produção. O token copiado vence em `2026-10-29T19:33:08.588Z` (16h33 de Brasília).
+Depois desse prazo, é necessário atualizar a cópia local a partir da conexão
+válida ou autorizar uma conexão de teste separada.
+
+Os dados locais são um snapshot. As consultas com origem Bling leem o catálogo
+real da conta, enquanto as de origem local leem a cópia do projeto.
+
+## Verificações no navegador
+
+1. Abrir a página autenticada, criar conversa e perguntar qual projeto está aberto
+   e quantos produtos existem localmente. Resultado: Mega10, 45 produtos, com
+   evidência da ferramenta `project_summary` e horário da consulta.
+2. Solicitar busca exata do SKU `259` no Bling. Resultado: produto encontrado,
+   consulta completa e evidência com nome, SKU, identificador e horário.
+3. Enviar CSV com três linhas: SKU existente, código exclusivo de teste ausente e
+   repetição do SKU existente. Mapear as colunas na interface e iniciar os lotes.
+   Resultado: duas linhas encontradas, uma ausente e repetição identificada como
+   duplicada. O produto duplicado aproveitou a mesma evidência de consulta.
+4. Baixar o relatório CSV. Resultado: HTTP 200, três linhas preservadas e colunas
+   de origem, identificadores encontrados, motivo e horário.
+5. Conferir o banco local após as operações. Resultado: os mesmos 45 produtos,
+   uma conversa, quatro mensagens e uma conferência concluída. Foram gravados
+   apenas histórico, evidências e estado técnico do teste.
+
+Todas as operações enviadas ao catálogo Bling pelo assistente foram consultas
+GET. Nenhum cadastro, edição, exclusão ou alteração de preço/estoque foi executado.
+
+## Arquivos locais de execução
+
+Configuração com segredos, scripts temporários, sessão do navegador, CSV do teste
+e cluster PostgreSQL estão em `.superpowers/local-preview/`, ignorado pelo Git.
+Não versionar esses arquivos. O servidor foi iniciado nessa worktree pelo script
+local `start.cjs`. Para reabrir em outra sessão, verificar primeiro se PostgreSQL
+e aplicação continuam ativos; a credencial temporária do Bling tem o prazo acima.
+
+O piloto local não equivale a deploy. A migração de produção continua sujeita ao
+fluxo normal de integração e implantação do projeto.
