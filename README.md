@@ -16,9 +16,26 @@ Aplicacao interna em Next.js para revisar produtos vindos do n8n antes de usar d
 A página `/assistente` permite à equipe consultar produtos locais e da conta Bling
 conectada, investigar erros registrados e conferir planilhas CSV/XLSX. É exclusiva
 para `admin` e `operador` com acesso ao projeto ativo; conversas e relatórios são
-privados do autor. As ferramentas MCP funcionam em memória no servidor e expõem
-apenas leituras. Nenhum produto é cadastrado, corrigido, excluído ou sincronizado
+privados do autor. As ferramentas locais funcionam em memória no servidor; as
+consultas oficiais usam o MCP hospedado pelo Bling, com conexão isolada por projeto.
+Nenhum produto é cadastrado, corrigido, excluído ou sincronizado
 pelo assistente.
+
+Em **Conectar Bling ao assistente**, a equipe autoriza a conexão oficial. O código
+pede `bling:read`, mas a tela de consentimento pode exibir permissões mais amplas e
+o endpoint pode omitir o escopo concedido. Nesse caso, o status registra o escopo
+como não confirmado. Isso é diferente da restrição aplicada pelo AutomaTruth:
+somente operações de consulta explicitamente revisadas são expostas à IA e
+permitidas no transporte. Criação, edição, exclusão, autorização de notas,
+movimentação de estoque e métodos genéricos são bloqueados antes da rede, inclusive
+se uma autorização externa for mais ampla. Não existem testes de escrita na conta
+real: os testes de rejeição usam transporte controlado sem envio.
+
+O MCP permite consultar produtos, variações, estoque por produto, depósitos,
+contatos, pedidos, notas, contas e situações, conforme as ferramentas revisadas e
+os módulos liberados para a conta. A versão observada em 29/10/2026 anunciou apenas
+ferramentas e logging, sem recursos MCP. Novas operações não entram automaticamente
+na lista permitida. Credenciais são cifradas no servidor e nunca enviadas à IA.
 
 Perguntas de quantidade usam uma ferramenta própria de contagem: o servidor
 apura o total pela paginação do Bling e envia apenas o resultado à IA. Isso evita
@@ -36,6 +53,12 @@ falhas, inconsistências ou prazo excedido não viram estimativas.
 O total reflete o catálogo observado durante as consultas, sem garantia de um
 snapshot transacional se outra operação alterar a conta simultaneamente.
 
+O MCP oficial pode omitir inativos/excluídos mesmo no filtro Todos e avisar fora
+do JSON. O leitor reconhece esse aviso como incompletude; para o total amplo,
+mede ativos, inativos e excluídos separadamente no mesmo tipo e informa os
+componentes da soma. Busca e planilhas também consultam essas situações quando
+há aviso de omissão, para não declarar ausente um cadastro excluído.
+
 Testes normais não chamam o provedor. A avaliação opcional em
 `tests/assistant-reasoning.live.test.ts` usa `ASSISTANT_LIVE_EVAL=1` e `AI_API_KEY`
 para testar o modelo real com catálogo controlado, MCP e ferramentas reais. Ela
@@ -43,7 +66,8 @@ consome créditos do provedor e não comprova o estado atual de uma conta Bling.
 
 ### Preparação do ambiente
 
-- Aplicar a migração `20261029120000_project_assistant` pelo procedimento de
+- Aplicar as migrações `20261029120000_project_assistant` e
+  `20261029180000_project_bling_mcp_connection` pelo procedimento de
   deploy do ambiente e gerar o cliente Prisma. A implementação não aplica a
   migração automaticamente nem altera o banco de produção durante testes.
 - Configurar `AI_API_KEY`, `AI_BASE_URL` e `AI_MODEL`, como na geração de texto.
@@ -52,8 +76,16 @@ consome créditos do provedor e não comprova o estado atual de uma conta Bling.
   consulta de fontes são apresentadas como não verificadas.
   Modelo escolhido para o piloto: `deepseek/deepseek-v4.1-flash-1017` no
   OpenRouter, reutilizando a mesma `AI_API_KEY` do projeto.
-- A conexão OAuth do Bling existente no projeto é reutilizada. Sem ela, as
-  consultas locais continuam disponíveis. Projetos Olist não estão incluídos.
+- Configurar `APP_BASE_URL` com a origem pública do aplicativo. A autorização
+  retorna para `/api/assistant/bling-mcp/callback?projectId=...`. A conexão oficial
+  usa registro dinâmico de cliente, PKCE e escopo de leitura solicitado, separada
+  da conexão REST usada nos cadastros manuais. Opcionalmente configurar
+  `BLING_MCP_ENCRYPTION_SECRET` estável; quando ausente, a cifragem deriva de
+  `AUTH_SECRET`. Trocar o segredo de cifragem exige reconectar as contas.
+- Sem conexão oficial, o assistente mantém compatibilidade com a conexão REST
+  existente e com as consultas locais. Depois de conectar o MCP, as consultas
+  Bling usam essa conta; erros não provocam retorno silencioso à conta REST.
+  Projetos Olist não estão incluídos.
 
 ### Conferência de planilhas
 
