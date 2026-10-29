@@ -168,3 +168,14 @@ it("mostra conexão oficial separada da conexão Bling do projeto", async () => 
   expect(container.textContent).not.toContain("Bling conectado ao assistente");
   await act(async () => root.unmount());
 });
+
+it("apresenta bloqueio de alterações como comportamento do assistente", async () => {
+  vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ conversations: [] }))));
+  const container = document.createElement("div"), root = createRoot(container);
+  await act(async () => root.render(React.createElement(ProjectAssistant, {
+    projectId: "p", projectName: "Projeto", accountName: null, connected: false,
+  })));
+  expect(container.textContent).toContain("Alterações bloqueadas neste assistente");
+  expect(container.textContent).not.toContain("Somente consulta");
+  await act(async () => root.unmount());
+});

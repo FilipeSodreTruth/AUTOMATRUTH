@@ -24,7 +24,7 @@ export function OfficialBlingConnection({ projectId, initialStatus }: {
     const result = url.searchParams.get("blingMcp");
     if (!result) return;
     setNotice(result === "connected" && initialStatus.connected && !initialStatus.needsReconnect
-      ? { text: "Bling conectado ao assistente. Você já pode consultar seus produtos.", error: false }
+      ? { text: "Bling conectado ao assistente.", error: false }
       : { text: "Não foi possível concluir a conexão com o Bling. Tente novamente.", error: true });
     url.searchParams.delete("blingMcp");
     window.history.replaceState(window.history.state, "", `${url.pathname}${url.search}${url.hash}`);
@@ -74,7 +74,8 @@ export function OfficialBlingConnection({ projectId, initialStatus }: {
           <ShieldCheck size={15} aria-hidden="true" />
           <div>
             <p className={styles.title}>{usable ? "Bling conectado ao assistente" : status.needsReconnect ? "A conexão do assistente precisa ser renovada" : "Consulte o Bling pelo assistente"}</p>
-            <p className={styles.description}>Conexão oficial · Somente consulta</p>
+            <p className={styles.description}>Conexão oficial · O assistente só executa consultas</p>
+            {!usable && <p className={styles.description}>Confira as permissões exibidas pelo Bling antes de autorizar.</p>}
           </div>
         </div>
         <div className={styles.actions}>

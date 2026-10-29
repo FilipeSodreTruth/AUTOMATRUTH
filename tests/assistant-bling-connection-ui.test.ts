@@ -79,3 +79,9 @@ it("identifica desconexão pendente mesmo quando a conexão precisa ser renovada
   expect(Array.from(c.querySelectorAll("button")).every(button => button.disabled)).toBe(true);
   await act(async () => finish(new Response(null, { status: 204 })));
 });
+it("descreve a restrição do assistente sem prometer permissões limitadas na autorização", async () => {
+  const c = await render();
+  expect(c.textContent).toContain("O assistente só executa consultas");
+  expect(c.textContent).toContain("Confira as permissões exibidas pelo Bling antes de autorizar");
+  expect(c.textContent).not.toContain("Conexão oficial · Somente consulta");
+});

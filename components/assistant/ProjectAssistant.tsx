@@ -127,7 +127,7 @@ export function ProjectAssistant({
         <div className={styles.headerActions}>
           <span className={styles.readOnly}>
             <ShieldCheck size={12} />
-            Somente consulta
+            Alterações bloqueadas neste assistente
           </span>
           <button
             type="button"
