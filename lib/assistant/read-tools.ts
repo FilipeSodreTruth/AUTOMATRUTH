@@ -9,6 +9,8 @@ const text=z.string().trim().min(1).max(200);
 const lookupSchema=z.object({source:z.enum(['local','bling']),sku:text.optional(),gtin:text.optional(),name:text.optional()}).strict();
 const schemas={project_summary:z.object({}).strict(),search_products:lookupSchema,get_product:z.object({id:text,source:z.enum(['local','bling']).default('local')}).strict(),get_product_errors:z.object({id:text}).strict(),get_comparison_result:z.object({runId:text}).strict()};
 export const READ_TOOL_DEFINITIONS=Object.entries(schemas).map(([name,schema])=>({name,description:`Consulta interna somente leitura: ${name}`,inputSchema:z.toJSONSchema(schema)}));
+const normalizeGtin=(value:string)=>value.replace(/[\s.\-]/g,'');
+function validBlingProduct(value:any):boolean {return Boolean(value && typeof value==='object' && !Array.isArray(value) && /\d/.test(String(value.id)) && /^\d{1,30}$/.test(String(value.id)) && typeof value.nome==='string');}
 const select={id:true,sku:true,gtin:true,originalName:true,status:true,brand:true,ncm:true,price:true,cost:true,stock:true} as const;
 // Explicit projection: credential/raw response columns never enter tool results.
 function localProduct(p:any):AssistantProduct {return {id:p.id,source:'local',sku:p.sku??null,gtin:p.gtin??null,name:p.originalName,status:p.status,url:`/products/${encodeURIComponent(p.id)}`,fields:{brand:p.brand??null,ncm:p.ncm??null,price:p.price??null,cost:p.cost??null,stock:p.stock??null}};}
@@ -17,24 +19,25 @@ export async function lookupProducts(context:AssistantContext,input:z.input<type
  const args=lookupSchema.parse(input);const checkedAt=new Date().toISOString();
  try {
   if(args.source==='local'){
-   const rows=await prisma.productReview.findMany({where:{projectId:context.projectId,...(args.sku?{sku:args.sku}:{}),...(args.gtin?{gtin:args.gtin}:{}),...(args.name?{originalName:{contains:args.name,mode:'insensitive' as const}}:{})},select,orderBy:{id:'asc'},take:101});
-   return {products:rows.slice(0,100).map(localProduct),complete:rows.length<=100,checkedAt};
+   const rows=await prisma.productReview.findMany({where:{projectId:context.projectId,...(args.sku?{sku:args.sku}:{}),...(args.gtin?{gtin:{not:null}}:{}),...(args.name?{originalName:{contains:args.name,mode:'insensitive' as const}}:{})},select,orderBy:{id:'asc'},take:101});
+   return {products:rows.slice(0,100).filter(row=>!args.gtin || (typeof row.gtin==='string' && normalizeGtin(row.gtin)===normalizeGtin(args.gtin))).map(localProduct),complete:rows.length<=100,checkedAt};
   }
   const products:AssistantProduct[]=[];const seen=new Set<string>();let detailReads=0;let detailsComplete=true;
   for(let page=1;page<=5;page++){
-   const res=await blingFetch<{data?:unknown}>('/produtos',{method:'GET',timeoutMs:3000,retry:false,query:{pagina:page,limite:100,...(args.sku?{codigo:args.sku}:{}),...(args.gtin?{gtin:args.gtin}:{}),...(args.name?{nome:args.name}:{})}},context.projectId);
+   const res=await blingFetch<{data?:unknown}>('/produtos',{method:'GET',timeoutMs:3000,retry:false,query:{pagina:page,limite:100,...(args.sku?{codigo:args.sku}:{}),...(args.gtin?{gtin:normalizeGtin(args.gtin)}:{}),...(args.name?{nome:args.name}:{})}},context.projectId);
    if(!res.ok || !Array.isArray(res.body?.data))return {products,complete:false,checkedAt,error:'Consulta ao Bling indisponível.'};
-   for(const raw of res.body.data){if(!raw || typeof raw!=='object')continue;let product=blingProduct(raw);
+   for(const raw of res.body.data){if(!validBlingProduct(raw)){detailsComplete=false;continue;}let product=blingProduct(raw);
+    if(args.sku && product.sku===null){detailsComplete=false;continue;}
     if(args.gtin && product.gtin===null){
      if(detailReads>=20 || !/^\d{1,30}$/.test(product.id)){detailsComplete=false;continue;}
      detailReads++;
      const detail=await blingFetch<{data?:any}>(`/produtos/${product.id}`,{method:'GET',timeoutMs:3000,retry:false},context.projectId);
-     if(!detail.ok || !detail.body?.data){detailsComplete=false;continue;}
+     if(!detail.ok || !validBlingProduct(detail.body?.data) || String(detail.body.data.id)!==product.id){detailsComplete=false;continue;}
      product=blingProduct(detail.body.data);
      if(product.gtin===null){detailsComplete=false;continue;}
     }
-    if((args.sku && product.sku!==args.sku)||(args.gtin&&product.gtin!==args.gtin)||(args.name&&!product.name.toLocaleLowerCase().includes(args.name.toLocaleLowerCase())))continue;if(!seen.has(product.id)){seen.add(product.id);products.push(product);}}
-   if(res.body.data.length<100)return {products,complete:detailsComplete,checkedAt,...(!detailsComplete?{error:'Verificação de GTIN incompleta.'}:{})};
+    if((args.sku && product.sku!==args.sku)||(args.gtin&&(product.gtin===null || normalizeGtin(product.gtin)!==normalizeGtin(args.gtin)))||(args.name&&!product.name.toLocaleLowerCase().includes(args.name.toLocaleLowerCase())))continue;if(!seen.has(product.id)){seen.add(product.id);products.push(product);}}
+   if(res.body.data.length<100)return {products,complete:detailsComplete,checkedAt,...(!detailsComplete?{error:'Verificação de produtos incompleta.'}:{})};
   }
   return {products,complete:false,checkedAt};
  }catch{return {products:[],complete:false,checkedAt,error:'Não foi possível concluir a consulta.'};}
@@ -57,7 +60,7 @@ export async function executeReadTool(context:AssistantContext,name:string,args:
   const input=parsed as {id:string;source:'local'|'bling'};const checkedAt=new Date().toISOString();
   if(input.source==='bling'){
    if(!/^\d{1,30}$/.test(input.id))throw new Error('Identificador inválido.');
-   try {const res=await blingFetch<{data?:any}>(`/produtos/${input.id}`,{method:'GET',timeoutMs:3000,retry:false},context.projectId);if(!res.ok||!res.body?.data)return {product:null,complete:false,checkedAt,error:'Consulta ao Bling indisponível.'};return {product:blingProduct(res.body.data),complete:true,checkedAt};}catch{return {product:null,complete:false,checkedAt,error:'Consulta ao Bling indisponível.'};}
+   try {const res=await blingFetch<{data?:any}>(`/produtos/${input.id}`,{method:'GET',timeoutMs:3000,retry:false},context.projectId);if(!res.ok||!validBlingProduct(res.body?.data)||String(res.body.data.id)!==input.id)return {product:null,complete:false,checkedAt,error:'Consulta ao Bling indisponível.'};return {product:blingProduct(res.body.data),complete:true,checkedAt};}catch{return {product:null,complete:false,checkedAt,error:'Consulta ao Bling indisponível.'};}
   }
   const product=await prisma.productReview.findFirst({where:{id:input.id,projectId:context.projectId},select});return {product:product?localProduct(product):null,complete:true,checkedAt};
  }
@@ -90,8 +93,8 @@ function safeDiagnostic(error: string | null, response: string | null): string {
   }
  }catch{/* Unstructured response bodies may contain credentials; exclude them. */}
  return fragments.join(' | ')
+  .replace(/(?:authorization|token|access[_-]?token|refresh[_-]?token|client[_-]?secret|api[_-]?key|password|senha|cookie)\s*["']?\s*[:=]\s*(?:"(?:\\.|[^"\\])*(?:"|$)|'(?:\\.|[^'\\])*(?:'|$)|(?:Bearer|Basic)\s+[^\s;,}]+|[^\s;,}]+)/gi,'[redigido]')
   .replace(/\b(?:Bearer|Basic)\s+[^\s;,'"}]+/gi,'[redigido]')
-  .replace(/(?:authorization|token|access[_-]?token|refresh[_-]?token|client[_-]?secret|api[_-]?key|password|senha|cookie)\s*["']?\s*[:=]\s*["']?[^\s;,'"}]+/gi,'[redigido]')
   .replace(/\b(?:sk-[A-Za-z0-9_-]{8,}|eyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+)\b/g,'[redigido]')
   .replace(/https?:\/\/[^\s]+/gi,'[URL omitida]')
   .replace(/\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b/gi,'[email omitido]')
