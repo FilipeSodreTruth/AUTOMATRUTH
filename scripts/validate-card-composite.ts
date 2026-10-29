@@ -7,6 +7,7 @@
 import { writeFileSync, mkdirSync } from "node:fs";
 import { resolve, dirname } from "node:path";
 import { generateOpenAiImage } from "../lib/openai-image";
+import { modelForSlot } from "../lib/image-roles";
 import { generateArtDirection } from "../lib/image-art-direction";
 import { renderInfoCard } from "../lib/card-compositor";
 import { imageBudget } from "../lib/image-budget";
@@ -32,7 +33,7 @@ async function main() {
   const prompt = buildPrompt(img, { title, desc, imageCount: 1, target: "openai", sceneOnly: true });
 
   console.log("Gerando a CENA (OpenAI)...");
-  const scene = await generateOpenAiImage({ apiKey: key, model: process.env.OPENAI_IMAGE_MODEL_TEXT || "gpt-image-1.5", quality: process.env.OPENAI_IMAGE_QUALITY_TEXT || "medium", prompt, referenceUrl: ref });
+  const scene = await generateOpenAiImage({ apiKey: key, ...modelForSlot(slot), prompt, referenceUrl: ref });
 
   console.log("Compondo o card...");
   const card = await renderInfoCard({ scene: scene.pngBytes, artDirection, slot, maxBytes: imageBudget("bling") });

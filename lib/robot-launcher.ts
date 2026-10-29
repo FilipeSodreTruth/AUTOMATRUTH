@@ -10,6 +10,7 @@ export const ROBOT_RUNTIME_FILES = [
   "codex-image-robot.mjs",
   "codex-image-lib.mjs",
   "image-prompt.mjs",
+  "image-edit-context.mjs",
   "modelos-json.md",
   "base-conhecimento-resumo.md",
   "arquivo-6-copy-visual.md",

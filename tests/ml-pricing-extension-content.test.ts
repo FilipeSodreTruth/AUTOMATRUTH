@@ -948,18 +948,24 @@ describe("background da pesquisa publica de oportunidades", () => {
   });
 
   it("rejeita duas abas no mesmo fluxo e apos sucesso retoma a mesma aba no indice salvo", async () => {
-    const harness = backgroundHarness();
-    await register(harness);
-    const otherTab = await register(harness, opportunityTarget(), sender(undefined, 8));
-    const delivery = harness.dispatch(submit(), sender());
-    await flush();
-    await flush();
-    const reloadUrl = "https://lista.mercadolivre.com.br/legging-suplex";
-    const resumed = await register(harness, opportunityTarget(), sender(reloadUrl));
+    const initialNow = Date.now();
+    const clock = vi.spyOn(Date, "now").mockReturnValue(initialNow);
+    try {
+      const harness = backgroundHarness();
+      const target = opportunityTarget();
+      await register(harness, target);
+      const otherTab = await register(harness, target, sender(undefined, 8));
+      const delivery = harness.dispatch(submit(), sender());
+      await flush();
+      await flush();
+      const reloadUrl = "https://lista.mercadolivre.com.br/legging-suplex";
+      clock.mockReturnValue(initialNow + 1000);
+      const resumed = await register(harness, target, sender(reloadUrl));
 
-    expect(otherTab.responses[0]).toMatchObject({ ok: false });
-    expect(delivery.responses[0]).toMatchObject({ ok: true, body: { nextIndex: 1 } });
-    expect(resumed.responses).toEqual([{ ok: true, body: { index: 1 } }]);
+      expect(otherTab.responses[0]).toMatchObject({ ok: false });
+      expect(delivery.responses[0]).toMatchObject({ ok: true, body: { nextIndex: 1 } });
+      expect(resumed.responses).toEqual([{ ok: true, body: { index: 1 } }]);
+    } finally { clock.mockRestore(); }
   });
 
   it("bloqueia submit duplicado enquanto o callback esta em voo", async () => {

@@ -50,7 +50,7 @@ it("permite digitar o motivo de recusa sem abrir a imagem", async () => {
   const textarea = card().querySelector<HTMLTextAreaElement>("textarea")!; await click(textarea);
   await act(async () => { Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!.call(textarea, "Outro ângulo"); textarea.dispatchEvent(new Event("input", { bubbles: true })); });
   expect(textarea.value).toBe("Outro ângulo"); expect(container.querySelector('[role="dialog"]')).toBeNull();
-  await click(button("Recusar e gerar outra", card())); expect(fetchMock).toHaveBeenCalledWith("/api/products/p1/images", expect.objectContaining({ body: JSON.stringify({ slot: "5-referencia-1", status: "rejected", reason: "Outro ângulo" }) }));
+  await click(button("Corrigir", card())); expect(fetchMock).toHaveBeenCalledWith("/api/products/p1/images", expect.objectContaining({ body: JSON.stringify({ slot: "5-referencia-1", status: "rejected", reason: "Outro ângulo", referenceSlot: "" }) }));
 });
 
 it("mantém o cancelamento disponível após recusar uma ideia sem categoria", async () => {

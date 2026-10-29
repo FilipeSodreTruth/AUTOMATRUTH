@@ -17,6 +17,7 @@ const {
 }));
 vi.mock("@/lib/prisma", () => ({
   prisma: {
+    $transaction: async (fn: any) => fn({productImage:{upsert:imageUpsert,findUnique:async()=>null}}),
     project: { findUnique: projectFindUnique },
     productCategory: { findMany: categoryFindMany, create: categoryCreate, update: categoryUpdate, deleteMany: categoryDeleteMany, findUnique: categoryFindUnique },
     productReview: { findMany: productFindMany, findUnique: productFindUnique },

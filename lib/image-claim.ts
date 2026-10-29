@@ -1,51 +1,46 @@
-import { prisma } from "@/lib/prisma";
-
+import { randomUUID } from 'node:crypto';
+import type { ProductImage } from '@prisma/client';
+import { prisma } from '@/lib/prisma';
 const STALE_MS = 10 * 60 * 1000;
+type Claim = { claimed: true; generationId: string; image: ProductImage & { correctionRequested: boolean } } | { claimed: false; reason: string };
 
-// Claim server-side (mesma semantica da rota /api/images/claim, sem HTTP).
-export async function claimSlotDirect(
-  productId: string,
-  slot: string,
-  staleMs = STALE_MS
-): Promise<{ claimed: boolean; reason?: string }> {
-  const existing = await prisma.productImage.findUnique({
-    where: { productReviewId_slot: { productReviewId: productId, slot } },
-  });
-
+export async function claimSlotDirect(productId: string, slot: string, staleMs = STALE_MS, supportsImageEdits = true): Promise<Claim> {
+  const existing = await prisma.productImage.findUnique({ where: { productReviewId_slot: { productReviewId: productId, slot } } });
+  const nonce = randomUUID();
   if (existing) {
-    const fresh = Date.now() - existing.updatedAt.getTime() < staleMs;
-    if (existing.status === "approved" || existing.status === "pending_review") {
-      return { claimed: false, reason: "ja gerada" };
+    if (!['queued','rejected','generating'].includes(existing.status)) return { claimed: false, reason: 'ja gerada ou descartada' };
+    if (existing.status === 'generating' && Date.now() - existing.updatedAt.getTime() < staleMs) return { claimed: false, reason: 'em andamento' };
+    if (!supportsImageEdits && (existing.publicUrl || existing.rejectionReason || existing.correctionHistory)) {
+      return { claimed: false, reason: 'Atualize o robô para editar com a foto rejeitada e o histórico.' };
     }
-    if (existing.status === "generating" && fresh) {
-      return { claimed: false, reason: "em andamento" };
-    }
-    // rejeitada OU generating abandonado -> re-reivindica
-    await prisma.productImage.update({
-      where: { id: existing.id },
-      data: { status: "generating" },
+    const correctionRequested = existing.status === 'rejected' || (existing.status === 'generating' &&
+      (existing.generationId?.startsWith('edit:') || (!existing.generationId?.startsWith('generate:') && Boolean(existing.publicUrl || existing.rejectionReason))));
+    const generationId = `${correctionRequested ? 'edit' : 'generate'}:${nonce}`;
+    const updatedAt = new Date(Math.max(Date.now(), existing.updatedAt.getTime() + 1));
+    const result = await prisma.productImage.updateMany({
+      where: { id: existing.id, status: existing.status, updatedAt: existing.updatedAt, generationId: existing.generationId },
+      data: { status: 'generating', generationId, updatedAt },
     });
-    return { claimed: true };
+    if (!result.count) return { claimed: false, reason: 'reivindicado por outro' };
+    return { claimed: true, generationId, image: { ...existing, status: 'generating', generationId, updatedAt, correctionRequested } };
   }
-
-  // Sem linha ainda: cria. Se outro worker criar ao mesmo tempo, a constraint
-  // unica dispara P2002 e este perde a corrida.
   try {
-    await prisma.productImage.create({
-      data: { productReviewId: productId, slot, status: "generating" },
-    });
-    return { claimed: true };
-  } catch (error: any) {
-    if (error?.code === "P2002") return { claimed: false, reason: "reivindicado por outro" };
+    const generationId = `generate:${nonce}`;
+    const image = await prisma.productImage.create({ data: { productReviewId: productId, slot, status: 'generating', generationId } });
+    return { claimed: true, generationId, image: { ...image, correctionRequested: false } };
+  } catch (error: unknown) {
+    if ((error as {code?:string})?.code === 'P2002') return { claimed: false, reason: 'reivindicado por outro' };
     throw error;
   }
 }
 
-export async function releaseSlotDirect(productId: string, slot: string): Promise<void> {
-  const existing = await prisma.productImage.findUnique({
-    where: { productReviewId_slot: { productReviewId: productId, slot } },
+export async function releaseSlotDirect(productId: string, slot: string, generationId?: string): Promise<boolean> {
+  const image = await prisma.productImage.findUnique({ where: { productReviewId_slot: { productReviewId: productId, slot } } });
+  if (!image || image.status !== 'generating') return false;
+  if (image.generationId && image.generationId !== generationId) return false;
+  const result = await prisma.productImage.updateMany({
+    where: { id: image.id, status: 'generating', generationId: image.generationId },
+    data: { status: !image.generationId?.startsWith('generate:') && (image.publicUrl || image.rejectionReason) ? 'rejected' : 'queued', generationId: null },
   });
-  if (existing && existing.status === "generating") {
-    await prisma.productImage.delete({ where: { id: existing.id } });
-  }
+  return result.count > 0;
 }

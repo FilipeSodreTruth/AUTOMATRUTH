@@ -5,6 +5,7 @@ const { imageUpsert, imageDeleteMany, productFindUnique } = vi.hoisted(() => ({
 }));
 vi.mock("@/lib/prisma", () => ({
   prisma: {
+    $transaction: async (fn: any) => fn({productImage:{upsert:imageUpsert,findUnique:async()=>null}}),
     productImage: { upsert: imageUpsert, deleteMany: imageDeleteMany },
     productReview: { findUnique: productFindUnique }
   }
@@ -77,7 +78,7 @@ describe("upsertReferenceSlot", () => {
     expect(imageUpsert).toHaveBeenCalledWith({
       where: { productReviewId_slot: { productReviewId: "p1", slot: "5-referencia-1" } },
       create: { productReviewId: "p1", slot: "5-referencia-1", label: "Referência 1", status: "queued", styleReferenceUrl: "https://cdn/foto.jpg", ideaBrief: null, rejectionReason: null, error: null },
-      update: { status: "queued", styleReferenceUrl: "https://cdn/foto.jpg", ideaBrief: null, publicUrl: null, approvedByEmail: null, approvedAt: null, rejectionReason: null, error: null }
+      update: { status: "queued", correctionHistory: null, generationId: null, styleReferenceUrl: "https://cdn/foto.jpg", ideaBrief: null, publicUrl: null, approvedByEmail: null, approvedAt: null, rejectionReason: null, error: null }
     });
   });
 

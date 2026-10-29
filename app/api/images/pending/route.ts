@@ -81,7 +81,7 @@ export async function GET(request: NextRequest) {
       // So os 2 campos usados: sem select vinha a linha inteira, incluindo
       // rawResponse (JSON bruto da IA, dezenas de KB) - por produto, por poll.
       aiGenerations: { orderBy: { createdAt: "desc" }, take: 1, select: { titleSeo: true, descriptionHtml: true } },
-      images: { select: { slot: true, status: true, updatedAt: true, rejectionReason: true, styleReferenceUrl: true, ideaBrief: true } }
+      images: { select: { slot: true, status: true, updatedAt: true, rejectionReason: true, correctionHistory: true, publicUrl: true, styleReferenceUrl: true, ideaBrief: true } }
     },
     orderBy: { createdAt: "asc" }
   });
@@ -118,7 +118,7 @@ export async function GET(request: NextRequest) {
     const blocked = new Set(
       product.images
         .filter((i) => {
-          if (i.status === "rejected") return false;
+          if (i.status === "rejected" || i.status === "queued") return false;
           if (i.status === "generating") return now - i.updatedAt.getTime() < STALE_MS;
           return true;
         })
@@ -188,5 +188,5 @@ export async function GET(request: NextRequest) {
     pending.push({ id: product.id, sku: product.sku, title, desc, refImageUrl, refImageUrls, slots, corrections, styleReferences, ideaSlots, plainPrint: product.plainPrintMode, sensitiveLevel: product.sensitiveSceneLevel });
   }
 
-  return NextResponse.json({ ok: true, projectId: payload.projectId, imageSet: conjunto, count: pending.length, products: pending });
+  return NextResponse.json({ ok: true, imageEditVersion: 2, projectId: payload.projectId, imageSet: conjunto, count: pending.length, products: pending });
 }

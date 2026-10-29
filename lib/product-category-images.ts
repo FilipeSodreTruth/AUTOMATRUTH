@@ -1,4 +1,5 @@
 import { prisma } from "@/lib/prisma";
+import { archiveImageRevision } from "@/lib/image-revisions";
 import { REFERENCE_SLOTS } from "@/lib/image-roles";
 
 type ReferenceSlot = (typeof REFERENCE_SLOTS)[number];
@@ -40,10 +41,14 @@ type ReferenceSource = { styleReferenceUrl: string; ideaBrief: null } | { styleR
 async function upsertSlot(productId: string, slot: ReferenceSlot, source: ReferenceSource): Promise<void> {
   if (await isContaCliente(productId)) return;
   const label = slot === REFERENCE_SLOTS[0] ? "Referência 1" : "Referência 2";
-  await prisma.productImage.upsert({
-    where: { productReviewId_slot: { productReviewId: productId, slot } },
-    create: { productReviewId: productId, slot, label, status: "queued", ...source, rejectionReason: null, error: null },
-    update: { status: "queued", ...source, publicUrl: null, approvedByEmail: null, approvedAt: null, rejectionReason: null, error: null }
+  await prisma.$transaction(async tx => {
+    const existing = await tx.productImage.findUnique({where:{productReviewId_slot:{productReviewId:productId,slot}}});
+    if (existing) await archiveImageRevision(tx, existing);
+    await tx.productImage.upsert({
+      where: { productReviewId_slot: { productReviewId: productId, slot } },
+      create: { productReviewId: productId, slot, label, status: "queued", ...source, rejectionReason: null, error: null },
+      update: { status: "queued", ...source, publicUrl: null, correctionHistory: null, generationId: null, approvedByEmail: null, approvedAt: null, rejectionReason: null, error: null }
+    });
   });
 }
 
