@@ -1,3 +1,4 @@
+import { createOfficialBlingMcp } from "./bling-mcp/client";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { Server } from "@modelcontextprotocol/sdk/server/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
@@ -15,12 +16,14 @@ export async function createAssistantMcp(
   context: AssistantContext,
   comparisonResult?: ComparisonReader,
 ) {
+  // Discovery errors must not prevent local catalog and comparison evidence.
+  const official = await createOfficialBlingMcp(context).catch(() => null);
   const server = new Server(
     { name: "automatruth-project-reader", version: "1.0.0" },
     { capabilities: { tools: {} } },
   );
   server.setRequestHandler(ListToolsRequestSchema, async () => ({
-    tools: READ_TOOL_DEFINITIONS.map((tool) => ({
+    tools: [...READ_TOOL_DEFINITIONS.map((tool) => ({
       ...tool,
       inputSchema: tool.inputSchema as { type: "object" },
       annotations: {
@@ -28,7 +31,7 @@ export async function createAssistantMcp(
         destructiveHint: false,
         openWorldHint: false,
       },
-    })),
+    })), ...(official?.tools ?? [])],
   }));
   server.setRequestHandler(CallToolRequestSchema, async (request, extra) => {
     try {
@@ -36,10 +39,12 @@ export async function createAssistantMcp(
       if (current.context.userId !== context.userId)
         throw new Error("Sessão alterada.");
       const name = request.params.name;
-      if (!READ_TOOL_DEFINITIONS.some((tool) => tool.name === name))
+      if (!READ_TOOL_DEFINITIONS.some((tool) => tool.name === name) && !official?.tools.some(tool=>tool.name===name))
         throw new Error("Ferramenta não permitida.");
       let result: unknown;
-      if (name === "get_comparison_result" && comparisonResult) {
+      if (name.startsWith("bling_") && official) {
+        result = await official.call(name, request.params.arguments ?? {}, {signal: extra.signal});
+      } else if (name === "get_comparison_result" && comparisonResult) {
         const args = request.params.arguments;
         if (
           !args ||
@@ -100,7 +105,7 @@ export async function createAssistantMcp(
   return {
     client,
     close: async () => {
-      await Promise.allSettled([client.close(), server.close()]);
+      await Promise.allSettled([client.close(), server.close(), official?.close()]);
     },
   };
 }

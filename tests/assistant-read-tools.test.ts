@@ -1,3 +1,5 @@
+const officialState = vi.hoisted(()=>({connected:false,needsReconnect:false,connectedAt:null}));
+vi.mock("@/lib/assistant/bling-mcp/auth", () => ({getOfficialBlingStatus:async()=>officialState}));
 import { beforeEach, describe, expect, it, vi } from "vitest";
 const mocks = vi.hoisted(() => ({
   session: vi.fn(),
@@ -496,4 +498,23 @@ it("uses current official Bling identifier filters and includes all statuses", a
     "codigos[]": "001A",
     "gtins[]": "0789123",
   });
+});
+
+
+it("nunca consulta a conta REST quando o MCP oficial está conectado ou exige reconexão", async () => {
+  for (const connected of [true, false]) {
+    officialState.connected = connected;
+    officialState.needsReconnect = !connected;
+    try {
+      for (const [name,args] of [
+        ["count_products",{source:"bling"}],
+        ["search_products",{source:"bling",sku:"TEST"}],
+        ["get_product",{source:"bling",id:"123"}],
+      ] as const) {
+        const result = await executeReadTool({projectId:"p",userId:"u"},name,args) as {complete:boolean};
+        expect(result.complete).toBe(false);
+      }
+      expect(mocks.bling).not.toHaveBeenCalled();
+    } finally { officialState.connected=false; officialState.needsReconnect=false; }
+  }
 });

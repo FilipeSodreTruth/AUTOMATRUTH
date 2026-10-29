@@ -1,3 +1,4 @@
+vi.mock("@/lib/assistant/bling-mcp/client", () => ({createOfficialBlingMcp:vi.fn(async()=>null)}));
 import { beforeEach, expect, it, vi } from "vitest";
 
 const execute = vi.hoisted(() => vi.fn());

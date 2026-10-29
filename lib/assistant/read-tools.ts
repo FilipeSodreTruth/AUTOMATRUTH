@@ -1,3 +1,4 @@
+import { getOfficialBlingStatus } from "./bling-mcp/auth";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { blingFetch } from "@/lib/bling-client";
@@ -130,6 +131,9 @@ export async function lookupProducts(
 ): Promise<ProductLookup> {
   const args = lookupSchema.parse(input);
   const checkedAt = new Date().toISOString();
+  if (args.source === "bling" && await hasOfficialConnection(context)) {
+    return {products:[],complete:false,checkedAt,error:"A conta MCP oficial está conectada. O contrato de busca para conferência ainda não foi verificado; use as consultas oficiais do chat ou refine a consulta. A conta REST não foi consultada."};
+  }
   try {
     options.signal?.throwIfAborted();
     if (args.source === "local") {
@@ -312,6 +316,7 @@ export async function executeReadTool(
           checkedAt: new Date().toISOString(),
         };
       }
+      if (await hasOfficialConnection(context)) return {source:"bling_official",total:null,complete:false,checkedAt:new Date().toISOString(),error:"O MCP oficial não disponibilizou um contrato de paginação verificado para esta contagem. Refine a consulta; resultados de listagem não comprovam totais."};
       return countCatalogWithContext(context, input, options);
     }
     case "search_products": {
@@ -356,7 +361,8 @@ export async function executeReadTool(
       const tokenValid = Boolean(
         app?.expiresAt && app.expiresAt.getTime() - Date.now() > 120000,
       );
-      const connected = authorized && (tokenValid || canRenew);
+      const official = await getOfficialBlingStatus(context);
+      const connected = official.connected || (authorized && (tokenValid || canRenew));
       return {
         projectId: context.projectId,
         name: project?.name ?? null,
@@ -369,9 +375,12 @@ export async function executeReadTool(
             "Produtos do projeto no AutomaTruth; não é a contagem da conta Bling.",
         },
         bling: {
-          accountName: app?.accountName ?? null,
+          accountName: official.connected ? null : app?.accountName ?? null,
+          officialConnected: official.connected,
+          needsReconnect: official.needsReconnect,
+          source: official.connected ? "bling_official" : "bling_rest",
           connected,
-          note: connected
+          note: official.needsReconnect ? "A conexão MCP oficial precisa ser renovada." : official.connected ? "Conta MCP oficial conectada para consultas." : connected
             ? app?.accountName
               ? "Conta conectada para consultas."
               : "Conta conectada para consultas. O nome da empresa não foi disponibilizado; isso não impede consultar seus produtos."
@@ -387,6 +396,7 @@ export async function executeReadTool(
       const input = parsed as { id: string; source: "local" | "bling" };
       const checkedAt = new Date().toISOString();
       if (input.source === "bling") {
+        if (await hasOfficialConnection(context)) return {source:"bling_official",product:null,complete:false,checkedAt,error:"Use a ferramenta oficial bling_getProduct com o contrato fornecido pelo MCP para consultar este produto."};
         if (!/^\d{1,30}$/.test(input.id))
           throw new Error("Identificador inválido.");
         try {
@@ -526,4 +536,9 @@ function safeDiagnostic(error: string | null, response: string | null): string {
       .replace(/\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b/gi, "[email omitido]")
       .slice(0, 2000) || "Falha registrada sem diagnóstico seguro."
   );
+}
+
+async function hasOfficialConnection(context: AssistantContext) {
+ const status=await getOfficialBlingStatus(context);
+ return status.connected || status.needsReconnect;
 }

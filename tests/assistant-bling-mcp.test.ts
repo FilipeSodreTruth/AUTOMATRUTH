@@ -1,0 +1,15 @@
+import { describe, expect, it, vi } from 'vitest';
+vi.mock('@/lib/assistant/bling-mcp/auth', () => ({getOfficialBlingAccess: vi.fn()}));
+import { filterOfficialTools, sanitizeOfficialResult } from '@/lib/assistant/bling-mcp/policy';
+describe('official MCP read boundary', () => {
+ it('permits only explicitly recognized operations, never annotations or generic execution', () => {
+  const tools = ['listProducts','getProduct','listSalesOrders','deleteProduct','httpGet','executeSql','unknownRead'].map(name=>({name,inputSchema:{type:'object' as const},annotations:{readOnlyHint:true}}));
+  expect(filterOfficialTools(tools).map(t=>t.name)).toEqual(['bling_listProducts','bling_getProduct','bling_listSalesOrders']);
+ });
+ it('bounds context, strips secrets and resources without fetching URIs', () => {
+  const result = sanitizeOfficialResult({content:[{type:'resource_link',uri:'https://evil.test'}, {type:'text',text:'Bearer topsecret '+ 'x'.repeat(30000)}]},'topsecret');
+  expect(JSON.stringify(result)).not.toContain('topsecret');
+  expect(JSON.stringify(result).length).toBeLessThan(25000);
+  expect(result.incomplete).toBe(true);
+ });
+});
