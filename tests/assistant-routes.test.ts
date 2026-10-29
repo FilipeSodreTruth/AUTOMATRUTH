@@ -28,3 +28,23 @@ describe('assistant route isolation and safe failures',()=>{
   expect(response.status).toBe(500);expect(await response.text()).not.toMatch(/password|DATABASE_URL|secret/);
  });
 });
+
+describe('streaming body budgets',()=>{
+ it('rejects oversized JSON without a content-length before running the agent',async()=>{
+  const body=new ReadableStream({start(controller){controller.enqueue(new Uint8Array(1000001));controller.close();}});
+  const request=new Request('http://localhost/api/assistant/conversations/c/messages?projectId=p',{method:'POST',body,duplex:'half'} as RequestInit);
+  const response=await messagePOST(request,{params:Promise.resolve({id:'c'})});expect(response.status).toBe(413);expect(store.sendMessage).not.toHaveBeenCalled();
+ });
+ it('cancels chunked uploads before multipart parsing once the budget is reached',async()=>{
+  const {readLimitedBody}=await import('@/lib/assistant/http');const cancel=vi.fn();
+  const body=new ReadableStream({pull(controller){controller.enqueue(new Uint8Array(10));},cancel});
+  const request=new Request('http://localhost/api/assistant/spreadsheet',{method:'POST',body,duplex:'half'} as RequestInit);
+  await expect(readLimitedBody(request,15)).rejects.toMatchObject({status:413});expect(cancel).toHaveBeenCalledOnce();
+ });
+});
+
+it('rejects oversized multipart streams before spreadsheet parsing',async()=>{
+ const {POST:spreadsheetPOST}=await import('@/app/api/assistant/spreadsheet/route');
+ const body=new ReadableStream({start(controller){controller.enqueue(new Uint8Array(5300001));controller.close();}});
+ const response=await spreadsheetPOST(new Request('http://localhost/api/assistant/spreadsheet?projectId=p',{method:'POST',body,duplex:'half',headers:{'content-type':'multipart/form-data; boundary=test'}} as RequestInit));expect(response.status).toBe(413);
+});
