@@ -25,18 +25,21 @@ export default async function AssistantPage() {
   const connection = await getBlingConnectionStatus(project.id);
   return (
     <AppShell role={user.role}>
-      <h1 className="mb-2 font-serif text-3xl" style={{ color: "var(--ink)" }}>
-        Assistente do projeto
-      </h1>
-      <p className="mb-6 text-sm" style={{ color: "var(--muted)" }}>
-        Consultas e conferências para a equipe.
-      </p>
       <ProjectAssistant
         key={project.id}
         projectId={project.id}
         projectName={project.name}
         accountName={connection.accountName}
         connected={connection.connected}
+        modelName={
+          (
+            process.env.ASSISTANT_AI_MODEL ||
+            process.env.AI_MODEL ||
+            ""
+          ).includes("deepseek-v4.1-flash")
+            ? "DeepSeek V4.1 Flash"
+            : "IA do projeto"
+        }
       />
     </AppShell>
   );

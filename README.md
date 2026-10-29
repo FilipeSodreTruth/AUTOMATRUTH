@@ -36,7 +36,9 @@ pelo assistente.
 
 ### Conferência de planilhas
 
-Crie uma conversa, envie CSV ou XLSX, selecione a aba e mapeie SKU ou GTIN.
+Escreva a primeira pergunta diretamente no chat; a conversa é criada no envio.
+Para conferir arquivos, use o clipe do campo de mensagem ou o atalho de planilhas.
+Envie CSV ou XLSX, selecione a aba e mapeie SKU ou GTIN no painel lateral.
 Depois de criar a conferência, clique em **Retomar conferência** para processar os
 lotes. **Pausar** interrompe os próximos lotes; fechar a página permite retomar
 pelo histórico. O lote já iniciado pode concluir e salvar seu progresso. Ao

@@ -46,6 +46,11 @@ it("carrega histórico no projeto explícito e escapa respostas", async () => {
     );
   });
   expect(provider.mock.calls[0][0]).toContain("projectId=p");
+  await act(async () => {
+    container
+      .querySelector<HTMLButtonElement>('button[aria-label="Abrir histórico"]')
+      ?.click();
+  });
   const button = Array.from(container.querySelectorAll("button")).find((b) =>
     b.textContent?.includes("Consulta"),
   );
@@ -53,5 +58,101 @@ it("carrega histórico no projeto explícito e escapa respostas", async () => {
   expect(container.textContent).toContain('<script>alert("x")</script>');
   expect(container.querySelector("script")).toBeNull();
   expect(container.textContent).toContain("Conta");
+  await act(async () => root.unmount());
+});
+
+it("permite escrever a primeira pergunta sem criar conversa antes", async () => {
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async () => new Response(JSON.stringify({ conversations: [] }))),
+  );
+  const container = document.createElement("div"),
+    root = createRoot(container);
+  await act(async () =>
+    root.render(
+      React.createElement(ProjectAssistant, {
+        projectId: "p",
+        projectName: "Mega10",
+        accountName: null,
+        connected: true,
+      }),
+    ),
+  );
+  expect(
+    container.querySelector(
+      'textarea[aria-label="Pergunta sobre este projeto"]',
+    ),
+  ).not.toBeNull();
+  expect(container.textContent).toContain("O que vamos conferir?");
+  await act(async () => root.unmount());
+});
+
+it("cria a conversa no primeiro envio e mostra a pergunta enquanto aguarda", async () => {
+  let finish: (response: Response) => void = () => {};
+  const provider = vi.fn(async (url: string, init?: RequestInit) => {
+    if (url.includes("/messages"))
+      return new Promise<Response>((resolve) => {
+        finish = resolve;
+      });
+    if (init?.method === "POST")
+      return new Response(
+        JSON.stringify({ conversation: { id: "new", title: "Nova conversa" } }),
+      );
+    if (url.includes("/conversations/new?"))
+      return new Response(
+        JSON.stringify({
+          conversation: { id: "new", title: "Confira se o SKU" },
+          messages: [
+            { id: "u", role: "user", content: "Confira se o SKU" },
+            { id: "a", role: "assistant", content: "Informe o código." },
+          ],
+          comparisons: [],
+        }),
+      );
+    return new Response(JSON.stringify({ conversations: [] }));
+  });
+  vi.stubGlobal("fetch", provider);
+  const container = document.createElement("div"),
+    root = createRoot(container);
+  await act(async () =>
+    root.render(
+      React.createElement(ProjectAssistant, {
+        projectId: "p",
+        projectName: "Projeto",
+        accountName: null,
+        connected: true,
+      }),
+    ),
+  );
+  await act(async () =>
+    Array.from(container.querySelectorAll("button"))
+      .find((b) => b.textContent?.includes("Encontrar um produto"))
+      ?.click(),
+  );
+  await act(async () =>
+    container
+      .querySelector("form")
+      ?.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true })),
+  );
+  expect(container.querySelector("article")?.textContent).toBe(
+    "Confira se o SKU",
+  );
+  expect(container.textContent).toContain("Conferindo suas informações");
+  expect(
+    provider.mock.calls.filter(([, init]) => init?.method === "POST"),
+  ).toHaveLength(2);
+  const payload = JSON.parse(
+    String(
+      provider.mock.calls.find(([url]) => url.includes("/messages"))?.[1]?.body,
+    ),
+  );
+  expect(payload.content).toBe("Confira se o SKU");
+  expect(payload.requestId).toBeTruthy();
+  await act(async () =>
+    finish(new Response(JSON.stringify({ message: { id: "a" } }))),
+  );
+  expect(container.querySelectorAll("article")).toHaveLength(2);
+  expect(container.textContent).toContain("Informe o código.");
+  expect(container.textContent).not.toContain("Conferindo suas informações");
   await act(async () => root.unmount());
 });

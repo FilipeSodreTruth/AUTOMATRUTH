@@ -1,0 +1,196 @@
+"use client";
+import React, { useState } from "react";
+import Markdown from "react-markdown";
+import remarkGfm from "remark-gfm";
+import {
+  Check,
+  ChevronDown,
+  Clock3,
+  Copy,
+  Database,
+  ExternalLink,
+  Package,
+  SearchCheck,
+  Sparkles,
+} from "lucide-react";
+import type { Evidence, Message } from "./useProjectAssistant";
+import styles from "./assistant.module.css";
+export function AssistantMessageContent({ content }: { content: string }) {
+  return (
+    <div className={styles.markdown}>
+      <Markdown
+        remarkPlugins={[remarkGfm]}
+        components={{
+          table: ({ children }) => (
+            <div className={styles.markdownTable}>
+              <table>{children}</table>
+            </div>
+          ),
+          img: ({ alt }) => (
+            <span className={styles.muted}>{alt || "Imagem"}</span>
+          ),
+          a: ({ href, children }) =>
+            href && /^(https?:\/\/|\/[^/])/.test(href) ? (
+              <a
+                href={href}
+                target={href.startsWith("http") ? "_blank" : undefined}
+                rel="noopener noreferrer"
+              >
+                {children}
+              </a>
+            ) : (
+              <span>{children}</span>
+            ),
+        }}
+      >
+        {content}
+      </Markdown>
+    </div>
+  );
+}
+function Source({ item }: { item: Evidence }) {
+  const result =
+    item.result && typeof item.result === "object"
+      ? (item.result as Record<string, any>)
+      : {};
+  const products = Array.isArray(result.products)
+    ? result.products
+    : result.product
+      ? [result.product]
+      : [];
+  const remote = products.some((p: any) => p.source === "bling");
+  const label =
+    item.tool === "get_product_errors"
+      ? "Registros do produto"
+      : item.tool === "project_summary"
+        ? "Dados do projeto"
+        : item.tool === "get_comparison_result"
+          ? "Conferência da planilha"
+          : remote
+            ? "Bling"
+            : "Catálogo do projeto";
+  const time =
+    typeof result.checkedAt === "string" ? new Date(result.checkedAt) : null;
+  return (
+    <details className={styles.source}>
+      <summary>
+        {remote ? <Database size={13} /> : <SearchCheck size={13} />}
+        <span>{label}</span>
+        {products.length > 0 && (
+          <span className={styles.sourceCount}>{products.length}</span>
+        )}
+        <ChevronDown size={12} />
+      </summary>
+      <div className={styles.sourceContent}>
+        {time && !Number.isNaN(time.getTime()) && (
+          <p className={styles.sourceTime}>
+            <Clock3 size={12} />
+            {time.toLocaleString("pt-BR")}
+          </p>
+        )}
+        {result.error && (
+          <p className={styles.sourceWarning}>{String(result.error)}</p>
+        )}
+        {(result.complete === false || result.incomplete === true) && (
+          <p className={styles.sourceWarning}>
+            Consulta parcial. Não confirma ausência de produtos.
+          </p>
+        )}
+        {item.tool === "project_summary" && (
+          <p>
+            <strong>{String(result.name || "Projeto")}</strong>
+            {typeof result.productCount === "number" &&
+              ` · ${result.productCount} produtos no catálogo local`}
+          </p>
+        )}
+        {products.map((product: any, index: number) => (
+          <div className={styles.sourceProduct} key={index}>
+            <Package size={16} />
+            <div>
+              <strong>{String(product.name || "Produto")}</strong>
+              <p>
+                SKU {String(product.sku || "não informado")}
+                {product.gtin ? ` · GTIN ${product.gtin}` : ""}
+              </p>
+              {typeof product.url === "string" &&
+                /^\/products\/[a-zA-Z0-9_-]+$/.test(product.url) && (
+                  <a href={product.url}>
+                    Ver produto <ExternalLink size={11} />
+                  </a>
+                )}
+            </div>
+          </div>
+        ))}
+        {Array.isArray(result.errors) &&
+          result.errors.map((error: any, index: number) => (
+            <p className={styles.sourceDiagnostic} key={index}>
+              {String(error.message || "Erro registrado")}
+            </p>
+          ))}
+        {!products.length &&
+          item.tool === "search_products" &&
+          result.complete === true && (
+            <p>Nenhum produto encontrado nesta consulta.</p>
+          )}
+        {item.tool === "get_product_errors" &&
+          Array.isArray(result.errors) &&
+          !result.errors.length && (
+            <p>Nenhum erro registrado nesta consulta.</p>
+          )}
+        {item.tool === "get_comparison_result" &&
+          typeof result.processed === "number" && (
+            <p>
+              {result.processed} de {result.total} linhas verificadas. Abra o
+              painel de planilhas para ver o relatório.
+            </p>
+          )}
+      </div>
+    </details>
+  );
+}
+export function ChatMessage({ message }: { message: Message }) {
+  const [copied, setCopied] = useState(false);
+  if (message.role === "user")
+    return (
+      <article className={styles.userMessage}>
+        <span className={styles.srOnly}>Você</span>
+        <p>{message.content}</p>
+      </article>
+    );
+  async function copy() {
+    try {
+      await navigator.clipboard.writeText(message.content);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 1800);
+    } catch {
+      setCopied(false);
+    }
+  }
+  return (
+    <article className={styles.assistantMessage}>
+      <div className={styles.messageAvatar}>
+        <Sparkles size={15} />
+      </div>
+      <div className={styles.messageBody}>
+        <AssistantMessageContent content={message.content} />
+        {Array.isArray(message.evidence) && message.evidence.length > 0 && (
+          <div className={styles.sources}>
+            {message.evidence.map((item, index) => (
+              <Source key={index} item={item} />
+            ))}
+          </div>
+        )}
+        <button
+          type="button"
+          className={styles.copyButton}
+          aria-label={copied ? "Resposta copiada" : "Copiar resposta"}
+          title="Copiar resposta"
+          onClick={copy}
+        >
+          {copied ? <Check size={14} /> : <Copy size={14} />}
+          <span>{copied ? "Copiado" : "Copiar"}</span>
+        </button>
+      </div>
+    </article>
+  );
+}
