@@ -158,6 +158,7 @@ model Project {
   pricingRuns   PricingRun[]
   importBatches ImportBatch[]
   exportRecords ExportRecord[]
+  blingMcpConnection ProjectBlingMcpConnection?
   blingApp      ProjectBlingApp?
   olistApp      ProjectOlistApp?
   marketplaceConfigs       ProjectMarketplaceConfig[]
@@ -1364,4 +1365,15 @@ model AssistantLease {
  project Project @relation(fields:[projectId],references:[id],onDelete:Cascade)
  user User @relation(fields:[userId],references:[id],onDelete:Cascade)
  @@unique([projectId,userId,kind])
+}
+
+model ProjectBlingMcpConnection {
+ projectId String @id
+ credentials String
+ revision Int @default(0)
+ lockToken String?
+ lockExpiresAt DateTime?
+ createdAt DateTime @default(now())
+ updatedAt DateTime @updatedAt
+ project Project @relation(fields:[projectId],references:[id],onDelete:Cascade)
 }
