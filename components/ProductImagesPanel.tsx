@@ -2,6 +2,8 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import JSZip from "jszip";
+import { ImageCorrectionForm, type ImageCorrectionOptions } from "@/components/ImageCorrectionForm";
+import { ImageVersionHistory } from "@/components/ImageVersionHistory";
 import { Check, CheckCheck, Download, ImageIcon, ImageUp, Loader2, Plus, RefreshCw, Trash2, X } from "lucide-react";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { Chip, Panel } from "@/components/hud";
@@ -142,11 +144,8 @@ export function ProductImagesPanel({
   const [pedindoIdeias, setPedindoIdeias] = useState(false);
   const [aceitandoIdeia, setAceitandoIdeia] = useState<number | null>(null);
 
-  // Referência rejeitada mantém os controles de cancelamento/troca, mas esconde
-  // a foto recusada enquanto aguarda o robô. Os quatro slots seguem como antes.
-  const visible = images
-    .filter((image) => image.status !== "rejected" || REFERENCE_SLOTS.some(s => s.key === image.slot))
-    .map(image => image.status === "rejected" ? { ...image, publicUrl: null } : image);
+  // Durante a correção, mantém a última foto visível para comparar e recuperar.
+  const visible = images;
   const bySlot = new Map(visible.map((image) => [image.slot, image]));
   // Os quatro slots universais continuam sendo gerados como antes; qualquer foto
   // aprovada, inclusive referencias IA e uploads extra, completa a meta do projeto.
@@ -161,7 +160,7 @@ export function ProductImagesPanel({
   const necessarias = Math.max(1, requiredPhotoCount - (requiredPhotoCount === 4 ? descartadas : 0));
   const approved = Math.min(approvedRaw, necessarias);
   // "Todas" de verdade: nao so o que esta visivel (aprovada/pendente/descartada) -
-  // inclui ate a rejeitada, pra "baixar todas" nunca deixar foto de fora so por
+  // inclui até a rejeitada, para "baixar todas" nunca deixar foto de fora só por
   // causa do status. As extras (slot extra-*) ja vem aqui, sem filtro a mais.
   const downloadable = images.filter((image) => image.publicUrl);
   // Referências rejeitadas também estão pendentes de regeração pelo robô.
@@ -171,11 +170,11 @@ export function ProductImagesPanel({
       (image.status === "queued" || image.status === "generating" || image.status === "rejected")
   );
   // Completo = 4 imagens da IA prontas E nenhum slot de referencia em geracao -> para de atualizar sozinho.
-  const complete = generated >= 4 && aiVisible.every((image) => image.status !== "generating") && !refGenerating;
+  const complete = generated >= 4 && aiVisible.every((image) => ["approved", "pending_review", "discarded"].includes(image.status)) && !refGenerating;
   // Slots com imagem pronta (tem foto) mas ainda nao aprovada - alvo do botao "Aprovar todas".
   const approvableSlots = SLOTS.filter((s) => {
     const image = bySlot.get(s.key);
-    return Boolean(image?.publicUrl) && image?.status !== "approved" && image?.status !== "discarded";
+    return Boolean(image?.publicUrl) && image?.status === "pending_review";
   });
 
   // Tabela de medidas (conjunto roupa, slot "tabela-medidas" - fora de SLOTS/ALL_SLOTS
@@ -209,23 +208,19 @@ export function ProductImagesPanel({
     return () => clearInterval(id);
   }, [complete, refresh]);
 
-  async function setStatus(slot: string, status: "approved" | "rejected" | "discarded" | "cancelled", reasonText = "") {
+  async function setStatus(slot: string, status: "approved" | "rejected" | "discarded" | "cancelled", reasonText = "", options?: ImageCorrectionOptions) {
     setBusySlot(slot);
     setMessage(null);
-    setRejectingSlot(null);
-    setReason("");
-    // Rejeitada some na hora (otimista); o robo refaz na proxima rodada.
-    if (status === "rejected") {
-      setImages((prev) => prev.map((image) => (image.slot === slot ? { ...image, status: "rejected" } : image)));
-    }
     try {
       const response = await fetch(`/api/products/${productId}/images`, {
         method: "PATCH",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ slot, status, reason: reasonText })
+        body: JSON.stringify({ slot, status, reason: reasonText, ...options })
       });
       const data = await response.json().catch(() => ({}));
       if (!response.ok || !data.ok) throw new Error(data.error || "Falha ao atualizar a imagem.");
+      setRejectingSlot(null);
+      setReason("");
       await refresh();
       if (status === "cancelled") setMessage({ type: "success", text: "Geração cancelada. Troque a referência ou escolha outra sugestão abaixo. O resultado anterior será ignorado." });
     } catch (error) {
@@ -669,7 +664,7 @@ export function ProductImagesPanel({
                     <Button
                       variant="primary"
                       className="h-8 flex-1 px-2 text-xs"
-                      disabled={busy || bulkApproving || image.status === "approved"}
+                      disabled={busy || bulkApproving || (image.status === "approved" || image.status === "generating" || image.status === "rejected")}
                       onClick={() => setStatus(slotDef.key, "approved")}
                     >
                       {busy ? <Loader2 size={14} className="animate-spin" /> : <Check size={14} />}
@@ -678,7 +673,7 @@ export function ProductImagesPanel({
                     <Button
                       variant="secondary"
                       className="h-8 px-2 text-xs"
-                      disabled={busy || bulkApproving || image.status === "rejected"}
+                      disabled={busy || bulkApproving || image.status === "generating"}
                       onClick={() => {
                         setRejectingSlot(rejectingSlot === slotDef.key ? null : slotDef.key);
                         setReason("");
@@ -694,7 +689,7 @@ export function ProductImagesPanel({
                     <Button
                       variant="secondary"
                       className="h-8 px-2 text-xs"
-                      disabled={busy || bulkApproving || image.status === "discarded"}
+                      disabled={busy || bulkApproving || (image.status === "discarded" || image.status === "generating")}
                       onClick={() => setStatus(slotDef.key, "discarded")}
                       title="Descartar - não usar esta foto no anúncio e não gerar outra"
                     >
@@ -703,12 +698,14 @@ export function ProductImagesPanel({
                   </div>
 
                   {/* Campo de motivo (mini-prompt de correcao) ao rejeitar. */}
+                  <ImageVersionHistory productId={productId} slot={slotDef.key} currentUrl={image.publicUrl} generating={image.status === "generating"} onRestored={refresh} />
                   {rejectingSlot === slotDef.key && (
-                    <RejectReasonBox
+                    <ImageCorrectionForm
                       reason={reason}
                       onReason={setReason}
                       busy={busy}
-                      onConfirm={() => setStatus(slotDef.key, "rejected", reason)}
+                      onConfirm={(options) => setStatus(slotDef.key, "rejected", reason, options)}
+                      references={images.filter(i => i.slot !== slotDef.key && i.publicUrl && ["approved", "pending_review"].includes(i.status))}
                       onCancel={() => { setRejectingSlot(null); setReason(""); }}
                     />
                   )}
@@ -877,19 +874,21 @@ export function ProductImagesPanel({
                   {image?.publicUrl ? (
                     <>
                     <div className="flex gap-1.5">
-                      <Button variant="primary" className="h-8 flex-1 px-2 text-xs" disabled={busySlot === slotDef.key || bulkApproving || image.status === "approved"} onClick={() => setStatus(slotDef.key, "approved")}>
+                      <Button variant="primary" className="h-8 flex-1 px-2 text-xs" disabled={busySlot === slotDef.key || bulkApproving || (image.status === "approved" || image.status === "generating" || image.status === "rejected")} onClick={() => setStatus(slotDef.key, "approved")}>
                         <Check size={14} /> Aprovar
                       </Button>
-                      <Button variant="secondary" className="h-8 px-2 text-xs" disabled={busySlot === slotDef.key || bulkApproving || image.status === "rejected"} onClick={() => { setRejectingSlot(rejectingSlot === slotDef.key ? null : slotDef.key); setReason(""); }} title="Rejeitar - escreva o que corrigir e o robo refaz">
+                      <Button variant="secondary" className="h-8 px-2 text-xs" disabled={busySlot === slotDef.key || bulkApproving || image.status === "generating"} onClick={() => { setRejectingSlot(rejectingSlot === slotDef.key ? null : slotDef.key); setReason(""); }} title="Rejeitar - escreva o que corrigir e o robo refaz">
                         <X size={14} />
                       </Button>
                       </div>
-                      {rejectingSlot === slotDef.key && (
-                        <RejectReasonBox
+                      <ImageVersionHistory productId={productId} slot={slotDef.key} currentUrl={image.publicUrl} generating={image.status === "generating"} onRestored={refresh} />
+                  {rejectingSlot === slotDef.key && (
+                        <ImageCorrectionForm
                           reason={reason}
                           onReason={setReason}
                           busy={busySlot === slotDef.key}
-                          onConfirm={() => setStatus(slotDef.key, "rejected", reason)}
+                          onConfirm={(options) => setStatus(slotDef.key, "rejected", reason, options)}
+                      references={images.filter(i => i.slot !== slotDef.key && i.publicUrl && ["approved", "pending_review"].includes(i.status))}
                           onCancel={() => { setRejectingSlot(null); setReason(""); }}
                         />
                       )}
@@ -954,19 +953,21 @@ export function ProductImagesPanel({
                   {image?.publicUrl && (
                     <>
                       <div className="flex gap-1.5">
-                        <Button variant="primary" className="h-8 flex-1 px-2 text-xs" disabled={busySlot === slotDef.key || bulkApproving || image.status === "approved"} onClick={() => setStatus(slotDef.key, "approved")}>
+                        <Button variant="primary" className="h-8 flex-1 px-2 text-xs" disabled={busySlot === slotDef.key || bulkApproving || (image.status === "approved" || image.status === "generating" || image.status === "rejected")} onClick={() => setStatus(slotDef.key, "approved")}>
                           <Check size={14} /> Aprovar
                         </Button>
-                        <Button variant="secondary" className="h-8 px-2 text-xs" disabled={busySlot === slotDef.key || bulkApproving || image.status === "rejected"} onClick={() => { setRejectingSlot(rejectingSlot === slotDef.key ? null : slotDef.key); setReason(""); }} title="Rejeitar - escreva o que corrigir e o robo refaz">
+                        <Button variant="secondary" className="h-8 px-2 text-xs" disabled={busySlot === slotDef.key || bulkApproving || image.status === "generating"} onClick={() => { setRejectingSlot(rejectingSlot === slotDef.key ? null : slotDef.key); setReason(""); }} title="Rejeitar - escreva o que corrigir e o robo refaz">
                           <X size={14} />
                         </Button>
                       </div>
-                      {rejectingSlot === slotDef.key && (
-                        <RejectReasonBox
+                      <ImageVersionHistory productId={productId} slot={slotDef.key} currentUrl={image.publicUrl} generating={image.status === "generating"} onRestored={refresh} />
+                  {rejectingSlot === slotDef.key && (
+                        <ImageCorrectionForm
                           reason={reason}
                           onReason={setReason}
                           busy={busySlot === slotDef.key}
-                          onConfirm={() => setStatus(slotDef.key, "rejected", reason)}
+                          onConfirm={(options) => setStatus(slotDef.key, "rejected", reason, options)}
+                      references={images.filter(i => i.slot !== slotDef.key && i.publicUrl && ["approved", "pending_review"].includes(i.status))}
                           onCancel={() => { setRejectingSlot(null); setReason(""); }}
                         />
                       )}
@@ -1116,10 +1117,11 @@ export function ProductImagesPanel({
                     </Button>
                   </div>
                   {rejectingSlot === "tabela-medidas" && (
-                    <RejectReasonBox
+                    <ImageCorrectionForm
                       reason={reason}
                       onReason={setReason}
                       busy={busySlot === "tabela-medidas"}
+                      imageEditing={false}
                       onConfirm={() => setStatus("tabela-medidas", "rejected", reason)}
                       onCancel={() => { setRejectingSlot(null); setReason(""); }}
                     />
@@ -1150,48 +1152,5 @@ export function ProductImagesPanel({
         onCancel={() => setRemovingSlot(null)}
       />
     </Panel>
-  );
-}
-
-// Mini-prompt de correcao ao rejeitar um slot. Compartilhado pelas 4 imagens e
-// pelas extras por referencia (5/6): o texto vira ProductImage.rejectionReason,
-// que o robo/worker le como instrucao na hora de refazer aquele slot.
-function RejectReasonBox({
-  reason, onReason, busy, onConfirm, onCancel
-}: {
-  reason: string;
-  onReason: (value: string) => void;
-  busy: boolean;
-  onConfirm: () => void;
-  onCancel: () => void;
-}) {
-  return (
-    <div
-      className="mt-1 space-y-1.5 rounded-card border p-2"
-      style={{ borderColor: "color-mix(in srgb, var(--danger) 35%, transparent)", background: "color-mix(in srgb, var(--danger) 8%, transparent)" }}
-    >
-      <textarea
-        value={reason}
-        onChange={(event) => onReason(event.target.value)}
-        rows={3}
-        autoFocus
-        placeholder="Peça outra cena, ângulo ou composição. Ex.: mostrar o produto em uma bancada de oficina. Vazio = o robô cria uma versão diferente."
-        className="w-full resize-y rounded-control border p-2 text-xs leading-5 outline-none"
-        style={{ borderColor: "var(--line)", background: "var(--panel)", color: "var(--ink)" }}
-      />
-      <div className="flex items-center gap-2">
-        <Button variant="secondary" className="h-7 flex-1 px-2 text-xs" disabled={busy} onClick={onConfirm}>
-          <X size={13} /> Recusar e gerar outra
-        </Button>
-        <button
-          type="button"
-          onClick={onCancel}
-          className="text-xs font-medium hover:opacity-80"
-          style={{ color: "var(--muted)" }}
-        >
-          Cancelar
-        </button>
-      </div>
-    </div>
   );
 }

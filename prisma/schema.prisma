@@ -466,6 +466,9 @@ model ProductImage {
   // Motivo escrito pelo revisor ao REJEITAR (vira mini-prompt de correcao na
   // proxima geracao desse slot). Limpo quando o robo sobe a versao corrigida.
   rejectionReason String?
+  correctionHistory String? // JSON dos pedidos cumulativos, incluindo escopo e referência escolhida
+  generationId String? // reivindicação atual: entregas antigas não podem sobrescrever correções
+  revisions ProductImageRevision[]
   // Aviso de UMA checagem automatica de fidelidade (so no slot 4-ambientada, feita
   // por IA de visao comparando com a foto de referencia usada) - NAO bloqueia nada,
   // so aparece como alerta pro revisor decidir. Null = sem checagem ou sem problema
@@ -483,6 +486,23 @@ model ProductImage {
   // (aconteceu em 2026-09-09, pego a mao antes de aplicar).
   @@index([status, approvedAt])
   @@index([productReviewId])
+}
+
+// Versões imutáveis da imagem e do contexto usado para produzi-la.
+model ProductImageRevision {
+  id String @id @default(cuid())
+  productImageId String
+  publicUrl String
+  storagePath String?
+  refImageUrl String?
+  promptUsed String?
+  referenceUrls String?
+  correctionHistory String?
+  createdAt DateTime @default(now())
+  productImage ProductImage @relation(fields: [productImageId], references: [id], onDelete: Cascade)
+
+  @@unique([productImageId, publicUrl])
+  @@index([productImageId, createdAt])
 }
 
 // Snapshot mais recente dos limites de taxa da assinatura Codex (janela de 5h e

@@ -3,7 +3,7 @@ import { NextRequest } from "next/server";
 const mock = vi.hoisted(() => ({
   product: vi.fn(), project: vi.fn(), find: vi.fn(), update: vi.fn(), updateMany: vi.fn(), removeMany: vi.fn(), upsert: vi.fn(), upload: vi.fn(), removeFile: vi.fn(), normalize: vi.fn(), session: vi.fn(), access: vi.fn(), token: vi.fn(), gate: vi.fn()
 }));
-vi.mock("@/lib/prisma", () => ({ prisma: { productReview: { findUnique: mock.product, updateMany: vi.fn() }, project: { findUnique: mock.project }, productImage: { findUnique: mock.find, update: mock.update, updateMany: mock.updateMany, deleteMany: mock.removeMany, upsert: mock.upsert } } }));
+vi.mock("@/lib/prisma", () => { const p:any = { productReview: { findUnique: mock.product, updateMany: vi.fn() }, project: { findUnique: mock.project }, productImage: { findUnique: mock.find, update: mock.update, updateMany: mock.updateMany, deleteMany: mock.removeMany, upsert: mock.upsert }, productImageRevision:{upsert:vi.fn(async()=>({}))} };p.$transaction=async(fn:any)=>fn(p);return{prisma:p};});
 vi.mock("@/lib/session", () => ({ getSessionUser: mock.session }));
 vi.mock("@/lib/project-context", () => ({ ensureProjectAccess: mock.access }));
 vi.mock("@/lib/client-gate", () => ({ gateProjectMutation: mock.gate }));
@@ -17,13 +17,13 @@ import { POST as claim } from "@/app/api/images/claim/route";
 import { POST as upload } from "@/app/api/images/upload/route";
 import { imageGenerationToken } from "@/lib/image-generation-token";
 const slot = "5-referencia-1", params = { params: Promise.resolve({ id: "p1" }) };
-let image: { id: string; status: string; updatedAt: Date; storagePath: string | null; ideaBrief: string | null };
+let image: { id: string; status: string; updatedAt: Date; storagePath: string | null; ideaBrief: string | null; generationId:string|null;publicUrl:string|null };
 const request = (path: string, body: unknown) => new NextRequest(`http://localhost/api/${path}?token=t`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
-const sendClaim = (body: Record<string, unknown> = {}) => claim(request("images/claim", { productId: "p1", slot, claimTokenVersion: 1, ...body }));
-const sendUpload = (body: Record<string, unknown> = {}) => upload(request("images/upload", { productId: "p1", slot, claimToken: imageGenerationToken(image), imageBase64: "YQ==", ...body }));
+const sendClaim = (body: Record<string, unknown> = {}) => claim(request("images/claim", { productId: "p1", slot, claimTokenVersion: 1, imageEditVersion: 2, generationId: image.generationId, ...body }));
+const sendUpload = (body: Record<string, unknown> = {}) => upload(request("images/upload", { productId: "p1", slot, claimToken: imageGenerationToken(image), generationId:image.generationId, imageBase64: "YQ==", ...body }));
 beforeEach(() => {
   vi.resetAllMocks();
-  image = { id: "img", status: "generating", updatedAt: new Date(), storagePath: "old.jpg", ideaBrief: null };
+  image = { id: "img", status: "generating", updatedAt: new Date(), storagePath: "old.jpg", ideaBrief: null, generationId:"generate:current",publicUrl:"https://cdn/old.jpg" };
   mock.product.mockResolvedValue({ id: "p1", projectId: "project", project: { erp: "bling" } });
   mock.project.mockResolvedValue({ id: "project", ownerId: "u" });
   mock.session.mockResolvedValue({ id: "u", email: "u@example.com" }); mock.access.mockResolvedValue(true);
@@ -53,7 +53,7 @@ it("não reivindica novamente uma geração cancelada", async () => {
 it("fornece uma versão exclusiva ao reivindicar a referência e disputa por compare-and-set", async () => {
   image.status = "queued";
   const result = await (await sendClaim()).json(); expect(result.claimed).toBe(true); expect(result.claimToken).toContain("img:");
-  expect(mock.updateMany).toHaveBeenCalledWith({ where: { id: image.id, status: "queued", updatedAt: image.updatedAt }, data: { status: "generating", updatedAt: expect.any(Date) } });
+  expect(mock.updateMany).toHaveBeenCalledWith({ where: { id: image.id, status: "queued", updatedAt: image.updatedAt, generationId:image.generationId }, data: { status: "generating", updatedAt: expect.any(Date),generationId:expect.any(String) } });
   mock.updateMany.mockResolvedValueOnce({ count: 0 }); expect(await (await sendClaim()).json()).toMatchObject({ claimed: false });
 });
 it("consulta cancelamento sem modificar a fila e não libera a geração seguinte", async () => {
@@ -61,7 +61,8 @@ it("consulta cancelamento sem modificar a fila e não libera a geração seguint
   expect(await (await sendClaim({ check: true, claimToken: token })).json()).toMatchObject({ active: true });
   image.status = "cancelled"; expect(await (await sendClaim({ check: true, claimToken: token })).json()).toMatchObject({ active: false });
   image.status = "generating"; image.updatedAt = new Date(image.updatedAt.getTime() + 1);
-  expect(await (await sendClaim({ release: true, claimToken: token })).json()).toMatchObject({ released: false }); expect(mock.removeMany).not.toHaveBeenCalled();
+  image.generationId="generate:new";
+  expect(await (await sendClaim({ release: true, claimToken: token, generationId:"generate:old" })).json()).toMatchObject({ released: false }); expect(mock.removeMany).not.toHaveBeenCalled();
 });
 it("falha de geração devolve ideia aceita à fila em vez de perdê-la", async () => {
   image.ideaBrief = '{"texto":"Outra cena"}';
@@ -81,8 +82,8 @@ it("não recria uma referência que foi removida nem aceita versão anterior", a
 it("entrega só a versão reivindicada e usa arquivo exclusivo para evitar sobrescrever outra foto", async () => {
   expect((await sendUpload()).status).toBe(200);
   expect(mock.upload).toHaveBeenCalledWith(expect.stringMatching(/^project\/p1\/5-referencia-1-.+\.jpg$/), expect.any(Uint8Array), "image/jpeg");
-  expect(mock.updateMany).toHaveBeenCalledWith({ where: { id: image.id, status: "generating", updatedAt: image.updatedAt }, data: expect.objectContaining({ status: "pending_review", publicUrl: "https://cdn/new.jpg" }) });
-  expect(mock.removeFile).toHaveBeenCalledWith("old.jpg"); expect(mock.upsert).not.toHaveBeenCalled();
+  expect(mock.updateMany).toHaveBeenCalledWith({ where: { id: image.id, status: "generating", generationId:image.generationId }, data: expect.objectContaining({ status: "pending_review", publicUrl: "https://cdn/new.jpg" }) });
+  expect(mock.removeFile).not.toHaveBeenCalledWith("old.jpg"); expect(mock.upsert).not.toHaveBeenCalled();
 });
 it("cancelar durante o upload não sobrescreve o slot e limpa apenas o arquivo desta tentativa", async () => {
   mock.updateMany.mockResolvedValue({ count: 0 });

@@ -1,6 +1,8 @@
+import { ROLE_DEFAULTS } from "@/lib/image-roles";
+
 export type OpenAiImageUsage = { total: number | null; input: number | null; output: number | null };
 // referenceUrl = a foto que REALMENTE foi baixada (pode nao ser a primeira da lista).
-export type OpenAiImageResult = { pngBytes: Uint8Array; usage: OpenAiImageUsage; referenceUrl: string };
+export type OpenAiImageResult = { pngBytes: Uint8Array; usage: OpenAiImageUsage; referenceUrl: string; referenceUrls: string[] };
 
 const BROWSER_HEADERS: Record<string, string> = {
   "user-agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36",
@@ -60,7 +62,8 @@ async function fetchFirstReference(urls: string[], doFetch: typeof fetch): Promi
   );
 }
 
-// Gera UMA imagem com a Images API. Envia SO 1 referencia (controle de custo).
+// Primeira geração usa uma referência, com alternativas para download.
+// Edições enviam a base e todas as referências obrigatórias, na ordem do prompt.
 export async function generateOpenAiImage(opts: {
   apiKey: string;
   baseUrl?: string;
@@ -72,19 +75,25 @@ export async function generateOpenAiImage(opts: {
   moderation?: "low" | "auto";
   // Uma URL ou a lista em ordem de preferencia: usa a primeira que baixar.
   referenceUrl: string | string[];
+  // Edição: entradas obrigatórias, na ordem base / referência escolhida / produto.
+  editReferenceUrls?: string[];
   fetchImpl?: typeof fetch;
 }): Promise<OpenAiImageResult> {
   const doFetch = opts.fetchImpl || fetch;
   const baseUrl = (opts.baseUrl || "https://api.openai.com/v1").replace(/\/+$/, "");
-  const model = opts.model || "gpt-image-1-mini";
+  const model = opts.model || ROLE_DEFAULTS.text.model;
   const quality = opts.quality || "medium";
   const size = opts.size || "1024x1024";
   const moderation = opts.moderation || "low";
 
-  const ref = await fetchFirstReference(
-    Array.isArray(opts.referenceUrl) ? opts.referenceUrl : [opts.referenceUrl],
-    doFetch
-  );
+  const refs = opts.editReferenceUrls?.length
+    ? await Promise.all(opts.editReferenceUrls.map(async url => {
+        try { return { ...await fetchReference(url, doFetch), url }; }
+        catch (error) { throw new ReferenceDownloadError(`Referência obrigatória da edição indisponível: ${error instanceof Error ? error.message : String(error)}`, [url]); }
+      }))
+    : [await fetchFirstReference(Array.isArray(opts.referenceUrl) ? opts.referenceUrl : [opts.referenceUrl], doFetch)];
+  const originalUrls = Array.isArray(opts.referenceUrl) ? opts.referenceUrl : [opts.referenceUrl];
+  const ref = refs.find(r => originalUrls.includes(r.url)) || refs[0];
 
   // NOTA: gpt-image-1 e variantes (gpt-image-1-mini, gpt-image-1.5, chatgpt-image-latest)
   // SEMPRE retornam data[].b64_json e NAO aceitam o parametro `response_format`.
@@ -107,7 +116,7 @@ export async function generateOpenAiImage(opts: {
   // intima como conteudo sexual. Fonte: developers.openai.com/api/reference
   // /resources/images/methods/edit (consultado 2026-07-21).
   if (/^(gpt-image|chatgpt-image)/i.test(model)) form.append("moderation", moderation);
-  form.append("image", ref.blob, ref.name); // EXATAMENTE 1 (normalizada quando possivel)
+  for (const input of refs) form.append(opts.editReferenceUrls?.length ? "image[]" : "image", input.blob, input.name);
 
   const res = await doFetch(`${baseUrl}/images/edits`, {
     method: "POST",
@@ -130,6 +139,7 @@ export async function generateOpenAiImage(opts: {
   return {
     pngBytes,
     referenceUrl: ref.url,
+    referenceUrls: refs.map(r => r.url),
     usage: {
       total: Number.isFinite(u.total_tokens) ? u.total_tokens : null,
       input: Number.isFinite(u.input_tokens) ? u.input_tokens : null,

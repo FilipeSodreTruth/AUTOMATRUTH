@@ -11,6 +11,11 @@ describe("/api/images/robot-scripts", () => {
     const zip = await JSZip.loadAsync(await (await GET()).arrayBuffer());
     const nomes = Object.keys(zip.files).filter((n) => !zip.files[n].dir);
     expect(nomes).toContain("automatruth/scripts/codex-image-robot.mjs");
+    // Toda dependência ESM local do robô precisa estar no pacote instalado.
+    for (const name of nomes.filter(n => n.endsWith('.mjs'))) {
+      const source = await zip.file(name)!.async('string');
+      for (const match of source.matchAll(/from\s+["']\.\/([^"']+\.mjs)["']/g)) expect(nomes).toContain(`automatruth/scripts/${match[1]}`);
+    }
     expect(nomes).toContain("automatruth/scripts/robo-fotos-launcher.command");
     for (const nome of nomes) expect(nome.split("/").slice(0, 2)).toEqual(["automatruth", "scripts"]);
   });

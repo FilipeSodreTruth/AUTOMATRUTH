@@ -41,8 +41,8 @@ export const IMAGE_ROLES: Record<string, ImageRole> = {
 };
 
 export const ROLE_DEFAULTS: Record<ImageRole, { model: string; quality: string }> = {
-  photographic: { model: "gpt-image-2", quality: "medium" },
-  text: { model: "gpt-image-1.5", quality: "medium" },
+  photographic: { model: "gpt-image-2.5-sunburst", quality: "medium" },
+  text: { model: "gpt-image-2.5-sunburst", quality: "medium" },
 };
 
 export const PHOTOGRAPHIC_SLOTS = ALL_SLOTS.filter((s) => IMAGE_ROLES[s] === "photographic");

@@ -28,7 +28,7 @@ export function pendingWorkerSlots(
   const blocked = new Set(
     images
       .filter((i) => {
-        if (i.status === "rejected") return false;
+        if (i.status === "rejected" || i.status === "queued") return false;
         if (i.status === "generating") return now - i.updatedAt.getTime() < staleMs;
         return true;
       })

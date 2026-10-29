@@ -47,7 +47,7 @@ describe("generateOpenAiImage", () => {
     });
     const editsCall = fetchImpl.mock.calls.find((c) => String(c[0]).includes("/images/edits"));
     const form = (editsCall![1] as RequestInit).body as FormData;
-    expect(form.get("model")).toBe("gpt-image-1-mini");
+    expect(form.get("model")).toBe("gpt-image-2.5-sunburst");
     expect(form.get("quality")).toBe("medium");
     expect(form.get("size")).toBe("1024x1024");
   });
@@ -174,5 +174,27 @@ describe("normalizacao da referencia (fotos de celular)", () => {
     const form = (editsCall![1] as RequestInit).body as FormData;
     const file = form.get("image") as File;
     expect(await file.arrayBuffer()).toEqual(new Uint8Array([1, 2, 3]).buffer);
+  });
+});
+
+describe('referências de edição', () => {
+  it('envia base, outra imagem escolhida e produto como entradas distintas na ordem declarada', async () => {
+    const fetchImpl = makeFetch();
+    const result = await generateOpenAiImage({ apiKey: 'sk', prompt: 'Ajustar costas', referenceUrl: 'https://x/produto.jpg',
+      editReferenceUrls: ['https://x/base.png', 'https://x/avaliacoes.png', 'https://x/produto.jpg'], fetchImpl: fetchImpl as typeof fetch });
+    const form = fetchImpl.mock.calls.find(c => String(c[0]).includes('/images/edits'))![1]!.body as FormData;
+    expect(form.getAll('image[]')).toHaveLength(3);
+    expect(result.referenceUrls).toEqual(['https://x/base.png', 'https://x/avaliacoes.png', 'https://x/produto.jpg']);
+    expect(result.referenceUrl).toBe('https://x/produto.jpg');
+  });
+  it('falha no download da base não vira geração com outra foto e não cobra chamada', async () => {
+    const fetchImpl = vi.fn(async (url: string) => {
+      if (url.includes('base')) return new Response(null, { status: 404 });
+      if (url.includes('/images/edits')) throw new Error('Chamada paga indevida');
+      return new Response(new Uint8Array([1,2,3]));
+    });
+    await expect(generateOpenAiImage({ apiKey: 'sk', prompt: 'p', referenceUrl: 'https://x/produto.jpg',
+      editReferenceUrls: ['https://x/base.png', 'https://x/produto.jpg'], fetchImpl: fetchImpl as typeof fetch })).rejects.toBeInstanceOf(ReferenceDownloadError);
+    expect(fetchImpl.mock.calls.some(c => c[0].includes('/images/edits'))).toBe(false);
   });
 });
