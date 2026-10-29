@@ -47,6 +47,11 @@ it("mostra a contagem como fonte Bling sem confundir com o projeto local", async
                 complete: true,
                 scope: "Todos os cadastros, incluindo variações.",
                 checkedAt: "2026-10-29T18:00:00Z",
+                statusBreakdown: {
+                  current: { total: 71, complete: true },
+                  excluded: { total: null, complete: false },
+                  all: { total: 80, complete: true },
+                },
               },
             },
           ],
@@ -56,5 +61,7 @@ it("mostra a contagem como fonte Bling sem confundir com o projeto local", async
   );
   expect(container.querySelector("summary")?.textContent).toContain("Bling");
   expect(container.querySelector("details")?.textContent).toContain("1.275");
+  expect(container.querySelector("details")?.textContent).toContain("Últimos incluídos: 71");
+  expect(container.querySelector("details")?.textContent).toContain("Excluídos: não verificado");
   await act(async () => root.unmount());
 });

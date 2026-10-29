@@ -26,10 +26,20 @@ confundir uma lista parcial ou o catálogo local do projeto com o total da conta
 A contagem permite separar ativos, inativos, excluídos, produtos simples, pais e
 variações. O padrão replica a tela Produtos do Bling: situação **Últimos incluídos**
 e tipo **Produtos**, contando simples e pais sem as variações individuais.
-Excluídos e variações individuais só são incluídos quando solicitados. As páginas de limite são
-reconferidas; falhas, inconsistências ou prazo excedido não viram estimativas.
+O total principal segue a intenção da pergunta. A ferramenta também consulta os
+recortes Últimos incluídos, Excluídos e Todos os estados, mantendo o mesmo tipo,
+para o agente explicar diferenças sem misturar produtos e variações. Cada recorte
+preserva seu horário e completude; falha complementar não vira zero nem invalida
+um total principal já verificado. A diferença só pode ser atribuída aos excluídos
+quando as contagens medidas fecham entre si. As páginas de limite são reconferidas;
+falhas, inconsistências ou prazo excedido não viram estimativas.
 O total reflete o catálogo observado durante as consultas, sem garantia de um
 snapshot transacional se outra operação alterar a conta simultaneamente.
+
+Testes normais não chamam o provedor. A avaliação opcional em
+`tests/assistant-reasoning.live.test.ts` usa `ASSISTANT_LIVE_EVAL=1` e `AI_API_KEY`
+para testar o modelo real com catálogo controlado, MCP e ferramentas reais. Ela
+consome créditos do provedor e não comprova o estado atual de uma conta Bling.
 
 ### Preparação do ambiente
 

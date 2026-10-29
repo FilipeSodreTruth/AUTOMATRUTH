@@ -120,6 +120,28 @@ function Source({ item }: { item: Evidence }) {
               .
             </p>
             {typeof result.scope === "string" && <p>{result.scope}</p>}
+            {result.statusBreakdown && typeof result.statusBreakdown === "object" && (
+              <div aria-label="Contagens por situação, mantendo o mesmo tipo">
+                {([
+                  ["current", "Últimos incluídos"],
+                  ["excluded", "Excluídos"],
+                  ["all", "Incluindo excluídos"],
+                ] as const).map(([key, label]) => {
+                  const count = result.statusBreakdown[key];
+                  return (
+                    <p key={key}>
+                      {label}: {count?.complete === true && typeof count.total === "number"
+                        ? count.total.toLocaleString("pt-BR") : "não verificado"}
+                    </p>
+                  );
+                })}
+                {result.reconciliation?.consistent === false && (
+                  <p className={styles.sourceWarning}>
+                    Os recortes não fecham entre si. A causa da diferença não foi confirmada.
+                  </p>
+                )}
+              </div>
+            )}
           </>
         )}
         {products.map((product: any, index: number) => (

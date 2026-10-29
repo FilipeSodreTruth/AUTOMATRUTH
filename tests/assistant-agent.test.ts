@@ -89,6 +89,21 @@ it("limita solicitações repetidas do modelo a oito ferramentas", async () => {
   expect(result.evidence).toHaveLength(8);
   expect(result.content).toMatch(/limite|parcial/i);
 });
+it("executa consultas dentro do orçamento e permite síntese quando o modelo pede um lote maior", async () => {
+  execute.mockResolvedValue({ name: "Projeto P", checkedAt: "2026-10-29" });
+  const provider = vi.fn()
+    .mockResolvedValueOnce(answer({ role: "assistant", tool_calls: Array.from({ length: 10 }, (_, i) => ({
+      id: `t${i}`, type: "function", function: { name: "project_summary", arguments: "{}" },
+    })) }))
+    .mockResolvedValueOnce(answer({ role: "assistant", content: "Conferi o Projeto P. Duas consultas adicionais não foram executadas." }));
+  vi.stubGlobal("fetch", provider);
+  const result = await runAssistantTurn({ userId: "u", projectId: "p" }, [{ role: "user", content: "Investigue as diferenças." }]);
+  expect(result.evidence).toHaveLength(8);
+  expect(result.content).toContain("Conferi o Projeto P");
+  const synthesisRequest = JSON.parse(provider.mock.calls[1][1].body);
+  expect(synthesisRequest.tool_choice).toBe("none");
+  expect(synthesisRequest.messages.filter((m: any) => m.role === "tool")).toHaveLength(10);
+});
 
 it("não disponibiliza ferramentas de escrita sugeridas pelo modelo", async () => {
   vi.stubGlobal(

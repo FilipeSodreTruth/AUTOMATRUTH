@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { blingFetch } from "@/lib/bling-client";
-import { countBlingProducts } from "./catalog-count";
+import { countCatalogWithContext } from "./catalog-context";
 import type { AssistantContext } from "./access";
 export type { AssistantContext } from "./access";
 export type AssistantProduct = {
@@ -53,7 +53,7 @@ const toolDescriptions: Record<keyof typeof schemas, string> = {
   project_summary:
     "Resumo do projeto selecionado, quantidade de produtos LOCAIS e conexão com o Bling. A quantidade local não é o total do catálogo da conta Bling. Nome da empresa ausente não impede consultas.",
   count_products:
-    "Conta produtos e retorna somente o total. PADRÃO para source=bling: status=current (Últimos incluídos), kind=products (Tipo: Produtos, simples e pais SEM variações individuais), igual à tela Produtos do Bling. Use este padrão para 'quantos produtos temos?' e 'sem variações'. NÃO use status=all como sinônimo de 'todos os produtos': all INCLUI EXCLUÍDOS, apenas se o usuário pedir explicitamente. kind=all inclui tipos e variações; variations conta só filhas; parents conta só pais; simple só simples. status=active/inactive/excluded filtra explicitamente. source=local conta registros do projeto, sem os filtros do Bling. Nunca some listas nem simples/pais com filtros diferentes para inferir total.",
+    "Conta produtos no escopo escolhido e também retorna contexto por situação (current=Últimos incluídos, excluded=excluídos, all=todos os estados INCLUINDO excluídos), mantendo o mesmo tipo. Use esses recortes medidos para explicar divergências; não confunda um total amplo com a listagem atual. Sem intenção específica, padrão Bling: current/products, igual à tela Produtos; os excluídos continuam disponíveis no contexto. Escolha status conforme a pergunta; active/inactive são filtros próprios, diferentes de current. kind=products conta simples e pais sem filhas; all inclui todos os tipos e variações; variations só filhas; parents só pais; simple só simples. Sem variações individuais não significa somente produtos simples: inclui pais. source=local conta registros do projeto, sem filtros do Bling. Não deduza totais de buscas, não some escopos diferentes e não trate recorte incompleto como zero.",
   search_products:
     "Busca produtos por SKU exato, GTIN ou nome no projeto local ou na conta Bling. Use para encontrar itens e conferir campos, NÃO para totais: use count_products. Uma lista incompleta não prova ausência nem representa a quantidade total do catálogo.",
   get_product:
@@ -312,28 +312,7 @@ export async function executeReadTool(
           checkedAt: new Date().toISOString(),
         };
       }
-      const criteria = {
-        current: 1,
-        all: 5,
-        active: 2,
-        inactive: 3,
-        excluded: 4,
-      } as const;
-      const kinds = {
-        products: "P",
-        all: "T",
-        simple: "PS",
-        parents: "C",
-        variations: "V",
-      } as const;
-      return countBlingProducts(
-        context,
-        {
-          criterion: criteria[input.status ?? "current"],
-          type: kinds[input.kind ?? "products"],
-        },
-        options,
-      );
+      return countCatalogWithContext(context, input, options);
     }
     case "search_products": {
       const result = await lookupProducts(

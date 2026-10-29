@@ -239,6 +239,80 @@ it("usa os filtros da tela Produtos do Bling por padrão em vez de incluir exclu
     vi.useRealTimers();
   }
 });
+it.each([
+  { current: 44, excluded: 6, all: 50 },
+  { current: 71, excluded: 9, all: 80 },
+])("contextualiza o total amplo com contagens verificadas por situação: %j", async (totals) => {
+  vi.useFakeTimers();
+  try {
+    mocks.bling.mockImplementation(async (_path, options) => {
+      const { pagina, criterio, tipo } = options.query;
+      expect(tipo).toBe("C");
+      const total = criterio === 1 ? totals.current : criterio === 4 ? totals.excluded : totals.all;
+      return { ok: true, body: { data: Array.from(
+        { length: Math.max(0, Math.min(100, total - (pagina - 1) * 100)) },
+        (_, i) => ({ id: (pagina - 1) * 100 + i + 1 }),
+      ) } };
+    });
+    const pending = executeReadTool(context, "count_products", {
+      source: "bling", status: "all", kind: "parents",
+    });
+    await vi.runAllTimersAsync();
+    expect(await pending).toMatchObject({
+      total: totals.all, complete: true,
+      filters: { status: "all", kind: "parents" },
+      statusBreakdown: {
+        current: { total: totals.current, complete: true },
+        excluded: { total: totals.excluded, complete: true },
+        all: { total: totals.all, complete: true },
+      },
+      reconciliation: { consistent: true, difference: totals.excluded },
+    });
+  } finally { vi.useRealTimers(); }
+});
+it.each(["failed", "inconsistent"])("não atribui uma divergência aos excluídos com contexto %s", async (scenario) => {
+  vi.useFakeTimers();
+  try {
+    mocks.bling.mockImplementation(async (_path, options) => {
+      const { pagina, criterio } = options.query;
+      if (scenario === "failed" && criterio === 4) return { ok: false, body: {} };
+      const total = criterio === 1 ? 71 : criterio === 4 ? 8 : 80;
+      return { ok: true, body: { data: Array.from(
+        { length: pagina === 1 ? total : 0 }, (_, i) => ({ id: i + 1 }),
+      ) } };
+    });
+    const pending = executeReadTool(context, "count_products", { source: "bling", status: "all" });
+    await vi.runAllTimersAsync();
+    const result: any = await pending;
+    expect(result).toMatchObject({ total: 80, complete: true });
+    if (scenario === "failed") {
+      expect(result.statusBreakdown.excluded).toMatchObject({ total: null, complete: false });
+      expect(result.reconciliation).toBeNull();
+    } else {
+      expect(result.reconciliation).toMatchObject({ consistent: false, difference: 9 });
+    }
+  } finally { vi.useRealTimers(); }
+});
+it("interrompe contexto complementar depois de falha na contagem principal", async () => {
+  mocks.bling.mockResolvedValue({ ok: false, body: {} });
+  const result: any = await executeReadTool(context, "count_products", { source: "bling" });
+  expect(result).toMatchObject({ total: null, complete: false, reconciliation: null });
+  expect(result.statusBreakdown.excluded).toMatchObject({ total: null, complete: false });
+  expect(mocks.bling).toHaveBeenCalledTimes(1);
+});
+it("cancela a contagem sem iniciar recortes complementares", async () => {
+  vi.useFakeTimers();
+  try {
+    const controller = new AbortController();
+    mocks.bling.mockImplementation(() => new Promise(() => {}));
+    const pending = executeReadTool(context, "count_products", { source: "bling" }, { signal: controller.signal });
+    const rejection = expect(pending).rejects.toThrow();
+    controller.abort();
+    await vi.runAllTimersAsync();
+    await rejection;
+    expect(mocks.bling.mock.calls.length).toBeLessThanOrEqual(1);
+  } finally { vi.useRealTimers(); }
+});
 it("enriches list results missing GTIN via bounded GET detail reads", async () => {
   mocks.bling
     .mockResolvedValueOnce({
