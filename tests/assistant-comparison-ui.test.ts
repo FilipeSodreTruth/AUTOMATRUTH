@@ -128,3 +128,15 @@ describe("comparison pause lifecycle", () => {
     vi.unstubAllGlobals();
   });
 });
+
+it('consumes a composer attachment exactly once across rerenders',async()=>{
+ const file=new File(['sku\n001'],'produtos.csv',{type:'text/csv'}),consumed=vi.fn();
+ const fetchMock=vi.fn(async()=>new Response(JSON.stringify({sheets:[{name:'CSV',headers:['sku'],rows:[['001']],rowNumbers:[2]}]})));vi.stubGlobal('fetch',fetchMock);
+ const container=document.createElement('div'),root=createRoot(container);
+ const props={projectId:'p',conversationId:'c',comparisons:[],initialFile:file,onFileConsumed:consumed};
+ await act(async()=>root.render(React.createElement(React.StrictMode,null,React.createElement(ComparisonPanel,props))));
+ expect(fetchMock).toHaveBeenCalledTimes(1);expect(consumed).toHaveBeenCalledTimes(1);
+ await act(async()=>root.render(React.createElement(React.StrictMode,null,React.createElement(ComparisonPanel,{...props}))));
+ expect(fetchMock).toHaveBeenCalledTimes(1);expect(container.textContent).toContain('produtos.csv');
+ await act(async()=>root.unmount());vi.unstubAllGlobals();
+});

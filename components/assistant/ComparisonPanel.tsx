@@ -9,6 +9,8 @@ import type {
   ComparisonResult,
 } from "@/lib/assistant/comparison";
 import { assistantApi, assistantUrl } from "./client";
+import {FileSpreadsheet,Upload,ArrowRight,Play,Pause,Download,Trash2,CheckCircle2,AlertCircle,ChevronDown,ShieldCheck,Loader2} from "lucide-react";
+import styles from "./comparison.module.css";
 export type AssistantComparisonView = {
   id: string;
   state: string;
@@ -20,11 +22,13 @@ type Props = {
   projectId: string;
   conversationId: string;
   comparisons: AssistantComparisonView[];
+  initialFile?: File|null;
+  onFileConsumed?:()=>void;
 };
 export function ComparisonPanel({
   projectId,
   conversationId,
-  comparisons,
+  comparisons,initialFile,onFileConsumed,
 }: Props) {
   const [runs, setRuns] = useState(comparisons),
     [selected, setSelected] = useState(comparisons[0]?.id ?? ""),
@@ -37,6 +41,8 @@ export function ComparisonPanel({
     }>({}),
     [busy, setBusy] = useState(false),
     [error, setError] = useState("");
+  const fileInput=useRef<HTMLInputElement>(null),consumedFiles=useRef(new WeakSet<File>());
+  const [fileName,setFileName]=useState(""),[dragging,setDragging]=useState(false);
   const operation = useRef<{
       controller: AbortController;
       generation: number;
@@ -66,6 +72,7 @@ export function ComparisonPanel({
       ...old.filter((run) => !comparisons.some((value) => value.id === run.id)),
     ]);
   }, [comparisons]);
+  useEffect(()=>{let cancelled=false;if(initialFile&&!busy&&!consumedFiles.current.has(initialFile)){queueMicrotask(()=>{if(cancelled||operation.current)return;consumedFiles.current.add(initialFile);void upload(initialFile);onFileConsumed?.();});}return()=>{cancelled=true;};},[initialFile,busy,projectId,conversationId]);
   const active = runs.find((run) => run.id === selected),
     sheet = preview?.sheets[sheetIndex];
   function begin() {
@@ -114,6 +121,7 @@ export function ComparisonPanel({
         { method: "POST", body, signal: op.controller.signal },
       );
       if (current(op)) {
+        setFileName(file.name);
         setPreview(value);
         setSheetIndex(0);
         setMapping({});
@@ -198,222 +206,36 @@ export function ComparisonPanel({
       }),
       {},
     ) ?? {};
-  return (
-    <section
-      className="space-y-4 rounded-xl border border-[var(--border)] bg-[var(--surface)] p-4"
-      aria-label="Conferência de planilha"
-    >
-      <div>
-        <h2 className="font-semibold">Conferir planilha no Bling</h2>
-        <p className="text-sm text-[var(--text-muted)]">
-          CSV ou XLSX, até 5 MB e 2.000 linhas. A conferência apenas consulta a
-          conta Bling conectada.
-        </p>
-      </div>
-      <label className="block text-sm">
-        Enviar planilha{" "}
-        <input
-          aria-label="Enviar planilha"
-          type="file"
-          accept=".csv,.xlsx"
-          disabled={busy}
-          onChange={(event) => {
-            const file = event.target.files?.[0];
-            if (file) void upload(file);
-            event.target.value = "";
-          }}
-        />
-      </label>
-      {error && (
-        <p role="alert" className="text-red-500">
-          {error}
-        </p>
-      )}
-      {sheet && (
-        <div className="space-y-3">
-          <label>
-            Aba{" "}
-            <select
-              aria-label="Aba"
-              value={sheetIndex}
-              disabled={busy}
-              onChange={(event) => {
-                setSheetIndex(Number(event.target.value));
-                setMapping({});
-              }}
-            >
-              {preview?.sheets.map((value, index) => (
-                <option key={index} value={index}>
-                  {value.name}
-                </option>
-              ))}
-            </select>
-          </label>
-          <div className="flex flex-wrap gap-3">
-            {(["sku", "gtin", "name"] as const).map((key) => (
-              <label key={key}>
-                {key === "name" ? "Nome" : key.toUpperCase()}{" "}
-                <select
-                  aria-label={`Coluna ${key}`}
-                  disabled={busy}
-                  value={mapping[key] ?? ""}
-                  onChange={(event) =>
-                    setMapping((old) => ({
-                      ...old,
-                      [key]:
-                        event.target.value === ""
-                          ? undefined
-                          : Number(event.target.value),
-                    }))
-                  }
-                >
-                  <option value="">Não mapear</option>
-                  {sheet.headers.map((header, index) => (
-                    <option key={index} value={index}>
-                      {header || `Coluna ${index + 1}`}
-                    </option>
-                  ))}
-                </select>
-              </label>
-            ))}
-          </div>
-          <p className="text-sm">
-            {sheet.rows.length} linhas. Mapeie pelo menos SKU ou GTIN;
-            identificadores numéricos do XLSX exigem revisão como texto.
-          </p>
-          <div className="overflow-auto">
-            <table>
-              <thead>
-                <tr>
-                  {sheet.headers.map((header, i) => (
-                    <th key={i}>{header}</th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody>
-                {sheet.rows.slice(0, 5).map((row, i) => (
-                  <tr key={i}>
-                    {row.map((cell, j) => (
-                      <td className="px-2" key={j}>
-                        {cell}
-                      </td>
-                    ))}
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-          <button
-            disabled={
-              busy || (mapping.sku === undefined && mapping.gtin === undefined)
-            }
-            onClick={() => void create()}
-          >
-            Criar conferência
-          </button>
-        </div>
-      )}
-      {runs.length > 0 && (
-        <label className="block">
-          Histórico de conferências{" "}
-          <select
-            aria-label="Conferência"
-            value={selected}
-            onChange={(event) => {
-              stop();
-              setSelected(event.target.value);
-              setError("");
-            }}
-          >
-            <option value="">Selecione</option>
-            {runs.map((run) => (
-              <option key={run.id} value={run.id}>
-                {run.createdAt} — {run.results.length}/{run.inputs.length}
-              </option>
-            ))}
-          </select>
-        </label>
-      )}
-      {active && (
-        <div className="space-y-3">
-          <p>
-            {active.results.length} de {active.inputs.length} linhas
-            verificadas.{" "}
-            {active.state === "complete"
-              ? "Concluída."
-              : "Pendente; pode retomar depois."}
-          </p>
-          <p className="text-sm">
-            {Object.entries(totals)
-              .map(([status, count]) => `${status}: ${count}`)
-              .join(" · ")}
-          </p>
-          <div className="flex gap-4">
-            {active.state === "pending" && !busy && (
-              <button onClick={() => void resume()}>Retomar conferência</button>
-            )}
-            {busy && <button onClick={stop}>Pausar</button>}
-            <button disabled={busy} onClick={() => void cancel()}>
-              Cancelar conferência
-            </button>
-            <a
-              href={assistantUrl(
-                projectId,
-                `/comparisons/${encodeURIComponent(active.id)}/export`,
-              )}
-            >
-              Baixar CSV
-            </a>
-          </div>
-          <div className="max-h-96 overflow-auto">
-            <table className="w-full text-left text-sm">
-              <thead>
-                <tr>
-                  {[
-                    "Linha",
-                    "SKU",
-                    "GTIN",
-                    "Nome",
-                    "Situação",
-                    "Duplicado",
-                    "Produtos",
-                    "Motivo",
-                    "Consulta",
-                  ].map((label) => (
-                    <th key={label} className="p-2">
-                      {label}
-                    </th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody>
-                {active.results.map((row, index) => (
-                  <tr key={index}>
-                    <td>{row.row}</td>
-                    <td>{row.sku}</td>
-                    <td>{row.gtin}</td>
-                    <td>{row.name}</td>
-                    <td>{row.status}</td>
-                    <td>{row.duplicate ? "Sim" : "Não"}</td>
-                    <td>
-                      {row.matches
-                        .map(
-                          (product) =>
-                            `${product.sku ?? product.id} (${product.source})`,
-                        )
-                        .join(", ")}
-                    </td>
-                    <td>{row.reason}</td>
-                    <td>{row.checkedAt}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </div>
-      )}
-    </section>
-  );
+  const labels:Record<string,string>={encontrado:'Encontrado',ausente:'Ausente',ambiguo:'Ambíguo',conflito:'Conflito',identificador_invalido:'Revisar código',nao_verificado:'Não verificado'};
+  const date=(value:string)=>{const parsed=new Date(value);return Number.isNaN(parsed.getTime())?'Conferência salva':parsed.toLocaleDateString('pt-BR',{day:'2-digit',month:'short',hour:'2-digit',minute:'2-digit'});};
+  const percent=active?.inputs.length?Math.round(active.results.length/active.inputs.length*100):0;
+  return <section className={styles.panel} aria-label="Conferência de planilha">
+    <div className={styles.intro}><span className={styles.eyebrow}>CONFERÊNCIA DE CATÁLOGO</span><h2>Da planilha ao resultado.</h2><p>Descubra quais produtos já estão na sua conta Bling, sem alterar o catálogo.</p></div>
+    <input ref={fileInput} className={styles.hidden} aria-label="Enviar planilha" type="file" accept=".csv,.xlsx" disabled={busy} onChange={event=>{const file=event.target.files?.[0];if(file)void upload(file);event.target.value='';}}/>
+    <button className={`${styles.dropzone} ${dragging?styles.dragging:''}`} disabled={busy} onClick={()=>fileInput.current?.click()} onDragOver={event=>{event.preventDefault();setDragging(true);}} onDragLeave={()=>setDragging(false)} onDrop={event=>{event.preventDefault();setDragging(false);const file=event.dataTransfer.files[0];if(file&&!busy)void upload(file);}}>
+      <span className={styles.uploadIcon}>{busy&&!active?<Loader2 size={24} className={styles.spin}/>:<Upload size={23}/>}</span><strong>{busy&&!active?'Preparando sua planilha…':'Solte sua planilha aqui'}</strong><span>ou clique para escolher um arquivo</span><small>CSV ou XLSX · até 5 MB · 2.000 linhas</small>
+    </button>
+    {error&&<div role="alert" className={styles.error}><AlertCircle size={16}/><span>{error}</span></div>}
+    {sheet&&<div className={styles.mappingCard}>
+      <div className={styles.fileCard}><span className={styles.fileIcon}><FileSpreadsheet size={22}/></span><div><strong>{fileName||'Planilha anexada'}</strong><span>{sheet.rows.length.toLocaleString('pt-BR')} linhas · {sheet.headers.length} colunas</span></div><CheckCircle2 size={17} className={styles.green}/></div>
+      <div className={styles.stepTitle}><span>01</span><div><h3>Identifique as colunas</h3><p>Selecione SKU ou GTIN para uma comparação exata.</p></div></div>
+      {(preview?.sheets.length??0)>1&&<label className={styles.field}>Aba da planilha<div className={styles.selectWrap}><select aria-label="Aba" disabled={busy} value={sheetIndex} onChange={event=>{setSheetIndex(Number(event.target.value));setMapping({});}}>{preview?.sheets.map((value,index)=><option key={index} value={index}>{value.name}</option>)}</select><ChevronDown size={14}/></div></label>}
+      <div className={styles.mappingGrid}>{(['sku','gtin','name'] as const).map(key=><label key={key} className={styles.field}>{key==='name'?'Nome':key.toUpperCase()}<div className={styles.selectWrap}><select aria-label={`Coluna ${key}`} disabled={busy} value={mapping[key]??''} onChange={event=>setMapping(old=>({...old,[key]:event.target.value===''?undefined:Number(event.target.value)}))}><option value="">Selecionar</option>{sheet.headers.map((header,index)=><option key={index} value={index}>{header||`Coluna ${index+1}`}</option>)}</select><ChevronDown size={14}/></div></label>)}</div>
+      <p className={styles.hint}>Preserve os zeros à esquerda. Códigos numéricos do XLSX precisam estar em formato de texto.</p>
+      <div className={styles.sampleHeader}><span>PRÉVIA DO ARQUIVO</span><span>Primeiras 5 linhas</span></div>
+      <div className={styles.tableScroll}><table className={styles.sample}><thead><tr>{sheet.headers.map((header,index)=><th key={index}>{header}</th>)}</tr></thead><tbody>{sheet.rows.slice(0,5).map((row,index)=><tr key={index}>{row.map((cell,column)=><td key={column}>{cell||'—'}</td>)}</tr>)}</tbody></table></div>
+      <button className={styles.primary} disabled={busy||(mapping.sku===undefined&&mapping.gtin===undefined)} onClick={()=>void create()}>{busy?<Loader2 size={16} className={styles.spin}/>:<ArrowRight size={16}/>}Criar conferência</button>
+    </div>}
+    {runs.length>0&&<div className={styles.history}><label className={styles.field}>Conferências anteriores<div className={styles.selectWrap}><select aria-label="Conferência" value={selected} onChange={event=>{stop();setSelected(event.target.value);setError('');}}><option value="">Selecionar conferência</option>{runs.map((run,index)=><option key={run.id} value={run.id}>{date(run.createdAt)} · {run.results.length}/{run.inputs.length} linhas</option>)}</select><ChevronDown size={14}/></div></label></div>}
+    {active&&<div className={styles.results}>
+      <div className={styles.resultHeading}><div><span className={styles.eyebrow}>RESULTADO DA CONFERÊNCIA</span><h3>{active.state==='complete'?'Tudo conferido.':busy?'Conferindo produtos…':'Continue de onde parou.'}</h3></div>{active.state==='complete'&&<CheckCircle2 size={24} className={styles.green}/>}</div>
+      <div className={styles.progressMeta}><span>{active.results.length} de {active.inputs.length} linhas verificadas</span><strong>{percent}%</strong></div><div className={styles.progress}><span style={{width:`${percent}%`}}/></div>
+      <div className={styles.counts}><div><span className={styles.countGreen}>{totals.encontrado??0}</span><small>Encontrados</small></div><div><span>{totals.ausente??0}</span><small>Ausentes</small></div><div><span className={styles.countAmber}>{active.results.length-(totals.encontrado??0)-(totals.ausente??0)}</span><small>Para revisar</small></div></div>
+      <div className={styles.actions}>{active.state==='pending'&&!busy&&<button className={styles.primary} onClick={()=>void resume()}><Play size={15}/>Retomar conferência</button>}{busy&&<button className={styles.secondary} onClick={stop}><Pause size={15}/>Pausar</button>}<a className={active.state==='complete'?styles.primary:styles.secondary} href={assistantUrl(projectId,`/comparisons/${encodeURIComponent(active.id)}/export`)}><Download size={15}/>Baixar CSV</a><button className={styles.iconButton} disabled={busy} onClick={()=>void cancel()} aria-label="Cancelar conferência" title="Cancelar conferência"><Trash2 size={16}/></button></div>
+      {active.results.length>0&&<div className={styles.tableScroll}><table className={styles.resultTable}><thead><tr><th>Linha</th><th>Produto / código</th><th>Situação</th><th>Detalhes</th></tr></thead><tbody>{active.results.map((row,index)=><tr key={index}><td className={styles.rowNumber}>{row.row}</td><td><strong>{row.name||row.sku||row.gtin||'Sem identificador'}</strong><span className={styles.code}>{row.sku||row.gtin||'—'}</span>{row.duplicate&&<small className={styles.duplicate}>Duplicado</small>}</td><td><span className={`${styles.badge} ${styles[row.status]||''}`}>{labels[row.status]??'Em análise'}</span></td><td className={styles.details}><span>{row.reason}</span>{row.matches.length>0&&<span>{row.matches.map(product=>product.sku??product.gtin??'Correspondência no Bling').join(', ')}</span>}<small>{date(row.checkedAt)}</small></td></tr>)}</tbody></table></div>}
+      {active.state==='pending'&&!busy&&<p className={styles.hint}>Você pode fechar este painel. O progresso fica salvo para retomar depois.</p>}
+    </div>}
+    <div className={styles.safety}><ShieldCheck size={15}/><span>Somente consulta. Seus produtos permanecem como estão.</span></div>
+  </section>;
 }
-
 export default ComparisonPanel;
