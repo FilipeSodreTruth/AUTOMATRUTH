@@ -10,6 +10,7 @@ vi.mock("@/lib/assistant/access", () => ({
 vi.mock("@/lib/prisma", () => ({ prisma: {
   project: { findFirst: async () => ({ id: "eval", name: "Projeto de avaliação", description: null }) },
   projectBlingApp: { findUnique: async () => ({ accessToken: "fixture", refreshToken: "fixture-unused", expiresAt: new Date(Date.now() + 3600000), accountName: null }) },
+  projectBlingMcpConnection: { findUnique: async () => null },
   productReview: { count: async () => 999 },
 } }));
 vi.mock("@/lib/bling-client", () => ({
