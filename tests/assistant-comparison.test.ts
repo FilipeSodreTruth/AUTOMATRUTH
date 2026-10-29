@@ -1,0 +1,12 @@
+import {describe,it,expect} from 'vitest';
+import {compareRow,comparisonCsv} from '../lib/assistant/comparison';
+const p=(id:string,sku:string,gtin:string|null=null)=>({id,source:'bling' as const,sku,gtin,name:'Produto'});
+const lookup=(products:any[],complete=true)=>async()=>({products,complete,checkedAt:'2026-10-29T00:00:00Z'});
+const row={row:2,sku:'001a',gtin:'',name:'Produto'};
+describe('comparison',()=>{
+ it('preserves zeros and case-sensitive SKU',async()=>{expect((await compareRow(row,lookup([p('1','001A')]))).status).toBe('ausente'); expect((await compareRow(row,lookup([p('1','001a')]))).status).toBe('encontrado');});
+ it('finds alternate GTIN when SKU misses',async()=>{expect((await compareRow({...row,gtin:'7891234567895'},async q=>({products:q.gtin?[p('1','other','7891234567895')]:[],complete:true,checkedAt:'now'}))).status).toBe('encontrado');});
+ it('detects conflict and ambiguity',async()=>{expect((await compareRow({...row,gtin:'7891234567895'},lookup([p('1','001a'),p('2','other','7891234567895')]))).status).toBe('conflito');expect((await compareRow(row,lookup([p('1','001a'),p('2','001a')]))).status).toBe('ambiguo');});
+ it('never declares absence after failures or incomplete reads',async()=>{expect((await compareRow(row,lookup([],false))).status).toBe('nao_verificado');expect((await compareRow(row,async()=>{throw Error('offline')})).status).toBe('nao_verificado');});
+ it('rejects invalid identifiers and neutralizes CSV formulas',async()=>{const result=await compareRow({...row,sku:'=CMD()'},lookup([]));expect(result.status).toBe('identificador_invalido');expect(comparisonCsv([result])).toContain("'=CMD()");});
+});
