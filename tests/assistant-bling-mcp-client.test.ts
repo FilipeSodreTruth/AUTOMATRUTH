@@ -16,3 +16,8 @@ describe('official MCP session',()=>{
  it('cancels before executing requests',async()=>{const session=await createOfficialBlingMcp(context);const controller=new AbortController();controller.abort();await expect(session!.call('bling_listProducts',{}, {signal:controller.signal})).rejects.toThrow();expect(mocks.call).not.toHaveBeenCalled();});
  it('bounds repeated discovery cursors',async()=>{mocks.list.mockResolvedValue({tools:[],nextCursor:'loop'});await expect(createOfficialBlingMcp(context)).rejects.toThrow('Não foi possível');expect(mocks.list).toHaveBeenCalledTimes(2);});
 });
+it('redacts credentials from raw adapter JSON without truncating large fields',async()=>{
+ mocks.call.mockResolvedValue({content:[{type:'text',text:JSON.stringify({data:{id:7,nome:'secret',descricao:'x'.repeat(20000)}})}]});
+ const session=await createOfficialBlingMcp(context);const result=await session!.callRaw('bling_listProducts',{});
+ expect(JSON.stringify(result)).not.toContain('secret');expect(JSON.stringify(result).length).toBeGreaterThan(20000);
+});

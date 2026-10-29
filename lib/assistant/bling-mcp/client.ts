@@ -4,7 +4,7 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 import { requireAssistantAccess, type AssistantContext } from '../access';
 import { getOfficialBlingAccess } from './auth';
-import { filterOfficialTools, sanitizeOfficialResult } from './policy';
+import { filterOfficialTools, sanitizeOfficialResult, sanitizeOfficialRaw } from './policy';
 export const OFFICIAL_BLING_ENDPOINT = 'https://mcp.bling.com.br/mcp';
 export async function createOfficialBlingMcp(context: AssistantContext, options:{signal?:AbortSignal}={}) {
  const signal = options.signal ? AbortSignal.any([options.signal,AbortSignal.timeout(15000)]) : AbortSignal.timeout(15000);
@@ -20,7 +20,8 @@ export async function createOfficialBlingMcp(context: AssistantContext, options:
   let cursor:string|undefined;const seen=new Set<string>();const discovered=[];
   for(let page=0;page<5;page++){
    const result=await client.listTools(cursor?{cursor}:{},{signal,timeout:10000});
-   discovered.push(...result.tools.slice(0,100));
+   if(result.tools.length>100)throw new Error("budget");
+   discovered.push(...result.tools);
    if(discovered.length>100)throw new Error('budget');
    cursor=result.nextCursor;
    if(!cursor)break;
@@ -30,17 +31,21 @@ export async function createOfficialBlingMcp(context: AssistantContext, options:
   const tools=filterOfficialTools(discovered,token);
   for(const tool of tools)schemas.set(tool.name.slice(6),tool.inputSchema);
   if(new Set(tools.map(tool=>tool.name)).size!==tools.length)throw new Error('duplicate');
-  return {tools,call:async(name:string,args:Record<string,unknown>,callOptions:{signal?:AbortSignal}={})=>{
+  const callRaw = async(name:string,args:Record<string,unknown>,callOptions:{signal?:AbortSignal}={})=>{
    await verifyContext(context);
    const callSignal=callOptions.signal?AbortSignal.any([callOptions.signal,AbortSignal.timeout(15000)]):AbortSignal.timeout(15000);
    callSignal.throwIfAborted();
    const currentToken=await getOfficialBlingAccess(context,{signal:callSignal});
    if(currentToken!==token)throw new Error('Conexão oficial alterada; repita a consulta.');
    if(!tools.some(tool=>tool.name===name)||!validateReadArguments(schemas.get(name.slice(6))!,args)||JSON.stringify(args).length>12000)throw new Error('Ferramenta oficial não permitida.');
-   try {const result=await client.callTool({name:name.slice(6),arguments:args},undefined,{signal:callSignal,timeout:15000});
-    if(result.isError)return {error:'Consulta no MCP oficial indisponível.',complete:false};
-    return sanitizeOfficialResult(result,token);
-   }catch {return {error:'Consulta no MCP oficial indisponível. Refine a consulta ou reconecte a conta.',complete:false};}
+   try {
+    const result=await client.callTool({name:name.slice(6),arguments:args},undefined,{signal:callSignal,timeout:15000});
+    if(result.isError)throw new Error('upstream');
+    return sanitizeOfficialRaw(result,token);
+   }catch {throw new Error('Consulta no MCP oficial indisponível. Refine a consulta ou reconecte a conta.');}
+  };
+  return {tools,callRaw,call:async(name:string,args:Record<string,unknown>,callOptions:{signal?:AbortSignal}={})=>{
+   return sanitizeOfficialResult(await callRaw(name,args,callOptions),token);
   },close:()=>client.close()};
  }catch {await client.close().catch(()=>{});throw new Error('Não foi possível consultar o MCP oficial do Bling. Reconecte a conta ou tente novamente.');}
 }

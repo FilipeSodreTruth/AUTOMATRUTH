@@ -24,3 +24,6 @@ it('rejects contradictory destructive metadata even on known read operations',()
  expect(filterOfficialTools([{name:'listProducts',inputSchema:{type:'object'},annotations:{readOnlyHint:false}}])).toEqual([]);
  expect(filterOfficialTools([{name:'getProduct',inputSchema:{type:'object'},annotations:{destructiveHint:true}}])).toEqual([]);
 });
+it('rejects known names whose description advertises a mutation',()=>{
+ expect(filterOfficialTools([{name:'getProduct',description:'Deletes a product',inputSchema:{type:'object'},annotations:{readOnlyHint:true}}])).toEqual([]);
+});

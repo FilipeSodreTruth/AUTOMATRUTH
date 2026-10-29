@@ -4,6 +4,7 @@ type CountArgs = {
   criterion?: 1 | 2 | 3 | 4 | 5;
   type?: "T" | "P" | "S" | "E" | "PS" | "C" | "V";
 };
+export type CountOptions = {signal?:AbortSignal;readPage?:(page:number,criterion:number,type:string)=>Promise<unknown[]>};
 export type BlingCatalogCount = {
   source: "bling";
   total: number | null;
@@ -35,7 +36,7 @@ const TYPES = {
 export async function countBlingProducts(
   context: { projectId: string; userId: string },
   args: CountArgs = {},
-  options: { signal?: AbortSignal } = {},
+  options: CountOptions = {},
 ): Promise<BlingCatalogCount> {
   const criterion = args.criterion ?? 1,
     type = args.type ?? "P";
@@ -61,7 +62,7 @@ export async function countBlingProducts(
     check();
     lastCall = Date.now();
     pagesChecked++;
-    const response = await boundedRequest(
+    const response = options.readPage ? {ok:true,body:{data:await boundedRequest(()=>options.readPage!(page,criterion,type),Math.min(10000,deadline-Date.now()),options.signal)}} : await boundedRequest(
       () =>
         blingFetch<{ data?: unknown }>(
           "/produtos",

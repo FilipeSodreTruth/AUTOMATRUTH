@@ -1,3 +1,5 @@
+import { createOfficialBlingMcp } from "./bling-mcp/client";
+import { createOfficialProductReader, lookupOfficialProducts, projectOfficialProduct } from "./bling-mcp/products";
 import { getOfficialBlingStatus } from "./bling-mcp/auth";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
@@ -16,6 +18,7 @@ export type AssistantProduct = {
   fields?: Record<string, unknown>;
 };
 export type ProductLookup = {
+  connection?: "bling_official";
   products: AssistantProduct[];
   complete: boolean;
   checkedAt: string;
@@ -132,7 +135,14 @@ export async function lookupProducts(
   const args = lookupSchema.parse(input);
   const checkedAt = new Date().toISOString();
   if (args.source === "bling" && await hasOfficialConnection(context)) {
-    return {products:[],complete:false,checkedAt,error:"A conta MCP oficial está conectada. O contrato de busca para conferência ainda não foi verificado; use as consultas oficiais do chat ou refine a consulta. A conta REST não foi consultada."};
+    let session:Awaited<ReturnType<typeof createOfficialBlingMcp>>=null;
+    try {
+      session=await createOfficialBlingMcp(context,options);
+      const reader=session&&createOfficialProductReader(session,options);
+      if(!reader)throw new Error('unsupported');
+      return await lookupOfficialProducts(reader,args,options);
+    }catch{return {products:[],complete:false,checkedAt,connection:"bling_official",error:"A consulta MCP oficial está indisponível ou seu contrato é incompatível. A conta REST não foi consultada."};}
+    finally{await session?.close().catch(()=>{});}
   }
   try {
     options.signal?.throwIfAborted();
@@ -316,7 +326,16 @@ export async function executeReadTool(
           checkedAt: new Date().toISOString(),
         };
       }
-      if (await hasOfficialConnection(context)) return {source:"bling_official",total:null,complete:false,checkedAt:new Date().toISOString(),error:"O MCP oficial não disponibilizou um contrato de paginação verificado para esta contagem. Refine a consulta; resultados de listagem não comprovam totais."};
+      if (await hasOfficialConnection(context)) {
+        let session:Awaited<ReturnType<typeof createOfficialBlingMcp>>=null;
+        try{
+          session=await createOfficialBlingMcp(context,options);
+          const reader=session&&createOfficialProductReader(session,options);
+          if(!reader)throw new Error('unsupported');
+          return {...await countCatalogWithContext(context,input,{...options,readPage:(page,criterion,type)=>reader.page(page,criterion,type)}),connection:"bling_official"};
+        }catch{return {source:"bling_official",total:null,complete:false,checkedAt:new Date().toISOString(),error:"Não foi possível verificar a contagem na conta MCP oficial; contrato incompatível ou consulta indisponível."};}
+        finally{await session?.close().catch(()=>{});}
+      }
       return countCatalogWithContext(context, input, options);
     }
     case "search_products": {
@@ -396,7 +415,16 @@ export async function executeReadTool(
       const input = parsed as { id: string; source: "local" | "bling" };
       const checkedAt = new Date().toISOString();
       if (input.source === "bling") {
-        if (await hasOfficialConnection(context)) return {source:"bling_official",product:null,complete:false,checkedAt,error:"Use a ferramenta oficial bling_getProduct com o contrato fornecido pelo MCP para consultar este produto."};
+        if (await hasOfficialConnection(context)) {
+          let session:Awaited<ReturnType<typeof createOfficialBlingMcp>>=null;
+          try{
+            session=await createOfficialBlingMcp(context,options);
+            const reader=session&&createOfficialProductReader(session,options);
+            if(!reader)throw new Error('unsupported');
+            return {product:projectOfficialProduct(await reader.detail(input.id)),complete:true,checkedAt,connection:"bling_official"};
+          }catch{return {product:null,complete:false,checkedAt,connection:"bling_official",error:"Não foi possível verificar o produto na conta MCP oficial."};}
+          finally{await session?.close().catch(()=>{});}
+        }
         if (!/^\d{1,30}$/.test(input.id))
           throw new Error("Identificador inválido.");
         try {

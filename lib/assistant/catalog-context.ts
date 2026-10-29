@@ -1,4 +1,4 @@
-import { countBlingProducts, type BlingCatalogCount } from "./catalog-count";
+import { countBlingProducts, type CountOptions, type BlingCatalogCount } from "./catalog-count";
 import type { AssistantContext } from "./access";
 
 export type CatalogStatus = "current" | "all" | "active" | "inactive" | "excluded";
@@ -10,7 +10,7 @@ const kinds = { products: "P", all: "T", simple: "PS", parents: "C", variations:
 export async function countCatalogWithContext(
   context: AssistantContext,
   input: { status?: CatalogStatus; kind?: CatalogKind },
-  options: { signal?: AbortSignal } = {},
+  options: CountOptions = {},
 ) {
   const status = input.status ?? "current", kind = input.kind ?? "products";
   // Shared budget: supplementary counts must leave time for the model's answer.
@@ -21,7 +21,7 @@ export async function countCatalogWithContext(
   const counts = new Map<CatalogStatus, BlingCatalogCount>();
   const primary = await countBlingProducts(context, {
     criterion: criteria[status], type: kinds[kind],
-  }, { signal });
+  }, { ...options, signal });
   counts.set(status, primary);
   if (primary.complete) {
     for (const next of ["current", "excluded", "all"] as const) {
@@ -32,7 +32,7 @@ export async function countCatalogWithContext(
       if (signal.aborted) break;
       const count = await countBlingProducts(context, {
         criterion: criteria[next], type: kinds[kind],
-      }, { signal });
+      }, { ...options, signal });
       counts.set(next, count);
       if (!count.complete) break;
     }

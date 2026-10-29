@@ -3,7 +3,6 @@ import { assertReadOnlyRequest, type ReadSchema } from './firewall';
 export function createBoundedMcpFetch(fetcher:typeof fetch = fetch, options:{maxBytes?:number;timeoutMs?:number;schemas?:Map<string,ReadSchema>}={}) : typeof fetch {
  const maxBytes=options.maxBytes??512000, timeoutMs=options.timeoutMs??15000;
  return async(input,init)=>{
-  await assertReadOnlyRequest(input,init,options.schemas??new Map());
   const abort=new AbortController();
   const upstream=init?.signal ?? (input instanceof Request ? input.signal : undefined);
   let reader:ReadableStreamDefaultReader<Uint8Array>|undefined;
@@ -15,6 +14,8 @@ export function createBoundedMcpFetch(fetcher:typeof fetch = fetch, options:{max
   upstream?.addEventListener('abort',cancel,{once:true});
   if(upstream?.aborted)cancel();
   try {
+   await assertReadOnlyRequest(input,init,options.schemas??new Map(),abort.signal);
+   if(abort.signal.aborted)throw new Error("cancelled");
    const response=await fetcher(input,{...init,signal:abort.signal,redirect:'error'});
    if(finished){await response.body?.cancel();throw new Error('cancelled');}
    const length=response.headers.get('content-length');

@@ -17,3 +17,7 @@ it('terminates stalled streams after deadline',async()=>{
  const response=await createBoundedMcpFetch(fetcher as typeof fetch,{timeoutMs:15})('https://mcp.bling.com.br/mcp');
  await expect(response.text()).rejects.toThrow();expect(cancel).toHaveBeenCalled();
 });
+it('bounds cancellation of a stalled Request RPC stream before network',async()=>{
+ const fetcher=vi.fn();const request=new Request('https://mcp.bling.com.br/mcp',{method:'POST',body:new ReadableStream(),duplex:'half'} as RequestInit);
+ await expect(createBoundedMcpFetch(fetcher,{timeoutMs:15})(request)).rejects.toThrow();expect(fetcher).not.toHaveBeenCalled();
+});

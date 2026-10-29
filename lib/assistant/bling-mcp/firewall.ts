@@ -23,7 +23,7 @@ export function validateReadArguments(schema:ReadSchema,value:unknown,depth=0):b
  }
 }
 function safePattern(pattern:unknown,value:string){if(typeof pattern!=='string'||pattern.length>200)return false;try{return new RegExp(pattern).test(value);}catch{return false;}}
-export async function assertReadOnlyRequest(input:RequestInfo|URL,init:RequestInit|undefined,schemas:Map<string,ReadSchema>){
+export async function assertReadOnlyRequest(input:RequestInfo|URL,init:RequestInit|undefined,schemas:Map<string,ReadSchema>,signal?:AbortSignal){
  const url=input instanceof Request?input.url:String(input);
  if(url!==OFFICIAL_ENDPOINT)throw new Error('Destino MCP não permitido.');
  const method=(init?.method??(input instanceof Request?input.method:'GET')).toUpperCase();
@@ -36,15 +36,17 @@ export async function assertReadOnlyRequest(input:RequestInfo|URL,init:RequestIn
  if(body===undefined&&input instanceof Request){
   const length=input.headers.get('content-length');if(length&&Number(length)>16000)throw new Error('Limite MCP.');
   const reader=input.clone().body?.getReader();if(!reader)throw new Error('RPC MCP inválido.');
+  const onAbort=()=>{void reader.cancel().catch(()=>{});};
+  signal?.addEventListener('abort',onAbort,{once:true});if(signal?.aborted)onAbort();
   const chunks:Uint8Array[]=[];let size=0;
-  try{for(;;){const part=await reader.read();if(part.done)break;size+=part.value.byteLength;if(size>16000)throw new Error('Limite MCP.');chunks.push(part.value);}}finally{void reader.cancel().catch(()=>{});}
+  try{for(;;){const part=await reader.read();if(part.done)break;size+=part.value.byteLength;if(size>16000)throw new Error('Limite MCP.');chunks.push(part.value);}}finally{signal?.removeEventListener('abort',onAbort);void reader.cancel().catch(()=>{});}
   const bytes=new Uint8Array(size);let offset=0;for(const chunk of chunks){bytes.set(chunk,offset);offset+=chunk.byteLength;}body=new TextDecoder().decode(bytes);
  }
  if(typeof body!=='string'||new TextEncoder().encode(body).byteLength>16000)throw new Error('RPC MCP inválido.');
  const rpc=JSON.parse(body);
  if(!rpc||typeof rpc!=='object'||Array.isArray(rpc)||rpc.jsonrpc!=='2.0'||Object.keys(rpc).some(k=>!['jsonrpc','id','method','params'].includes(k)))throw new Error('RPC MCP inválido.');
  if(['initialize','ping','notifications/initialized','notifications/cancelled','tools/list'].includes(rpc.method))return;
- if(rpc.method!=='tools/call'||!rpc.params||Object.keys(rpc.params).some(k=>!['name','arguments','_meta'].includes(k)))throw new Error('RPC MCP não permitido.');
+ if(rpc.method!=='tools/call'||!rpc.params||Object.keys(rpc.params).some(k=>!['name','arguments'].includes(k)))throw new Error('RPC MCP não permitido.');
  const name=rpc.params.name,schema=schemas.get(name);
  if(!READ_OPERATIONS.has(name)||!schema||!validateReadArguments(schema,rpc.params.arguments??{}))throw new Error('Consulta MCP não permitida.');
 }

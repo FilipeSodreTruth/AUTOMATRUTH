@@ -232,3 +232,13 @@ it("removes abort listeners and timers after successful reads", async () => {
   expect(remove.mock.calls.length).toBe(add.mock.calls.length);
   expect(vi.getTimerCount()).toBe(0);
 });
+it.each([0,37,100,207])('counts verified official reader pages without REST: %i',async(total)=>{
+ const readPage=vi.fn(async(page:number)=>Array.from({length:Math.max(0,Math.min(100,total-(page-1)*100))},(_,i)=>({id:(page-1)*100+i+1})));
+ const result=await count({criterion:5,type:'T'},{readPage});expect(result).toMatchObject({total,complete:true});expect(fetch).not.toHaveBeenCalled();expect(readPage).toHaveBeenCalledWith(1,5,'T');
+});
+it('rejects official pagination overlap and excessive rows without claiming a count',async()=>{
+ for(const length of [100,101]){
+  const readPage=vi.fn(async()=>Array.from({length},(_,i)=>({id:i+1})));
+  const result=await count(undefined,{readPage});expect(result.total).toBeNull();expect(result.complete).toBe(false);expect(fetch).not.toHaveBeenCalled();
+ }
+});
