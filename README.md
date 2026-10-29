@@ -11,6 +11,63 @@ Aplicacao interna em Next.js para revisar produtos vindos do n8n antes de usar d
 - SQLite local por padrao, migravel para PostgreSQL trocando `DATABASE_URL` e o provider no schema Prisma
 - API routes para webhooks do n8n
 
+## Assistente interno do projeto
+
+A página `/assistente` permite à equipe consultar produtos locais e da conta Bling
+conectada, investigar erros registrados e conferir planilhas CSV/XLSX. É exclusiva
+para `admin` e `operador` com acesso ao projeto ativo; conversas e relatórios são
+privados do autor. As ferramentas MCP funcionam em memória no servidor e expõem
+apenas leituras. Nenhum produto é cadastrado, corrigido, excluído ou sincronizado
+pelo assistente.
+
+### Preparação do ambiente
+
+- Aplicar a migração `20261029120000_project_assistant` pelo procedimento de
+  deploy do ambiente e gerar o cliente Prisma. A implementação não aplica a
+  migração automaticamente nem altera o banco de produção durante testes.
+- Configurar `AI_API_KEY`, `AI_BASE_URL` e `AI_MODEL`, como na geração de texto.
+  `ASSISTANT_AI_MODEL` substitui o modelo apenas no assistente. O modelo precisa
+  suportar chamadas de ferramentas no formato Chat Completions; respostas sem
+  consulta de fontes são apresentadas como não verificadas.
+- A conexão OAuth do Bling existente no projeto é reutilizada. Sem ela, as
+  consultas locais continuam disponíveis. Projetos Olist não estão incluídos.
+
+### Conferência de planilhas
+
+Crie uma conversa, envie CSV ou XLSX, selecione a aba e mapeie SKU ou GTIN.
+Depois de criar a conferência, clique em **Retomar conferência** para processar os
+lotes. **Pausar** interrompe os próximos lotes; fechar a página permite retomar
+pelo histórico. O lote já iniciado pode concluir e salvar seu progresso. Ao
+retomar após interrupção, o servidor usa os checkpoints persistidos.
+
+Limites por arquivo: 5 MB, 2.000 linhas de dados, 100 colunas e 50.000 células
+preenchidas; expansão XLSX limitada a 20 MB. Fórmulas, macros e vínculos são
+recusados. Identificadores numéricos do XLSX exigem conversão prévia para texto
+preservando os zeros. O arquivo original é descartado após a leitura.
+
+O relatório diferencia encontrados, ausentes, ambíguos, conflitantes, inválidos e
+não verificados. Falha ou consulta incompleta nunca confirma ausência. SKU é
+comparado exatamente, preservando caixa e zeros; nomes não confirmam identidade.
+O CSV registra a linha original e o horário da consulta. Resultados não
+verificados devem ser conferidos novamente em uma nova operação após resolver
+a conexão; a retomada processa apenas as linhas ainda pendentes.
+
+As consultas usam limites de páginas e detalhes para evitar varreduras
+ilimitadas. Uma conta Bling pode conter produtos de outros projetos da mesma
+empresa; encontrar um produto na conta não comprova sua origem no projeto.
+
+### Validação antes do piloto
+
+Rodar `npx vitest run tests/assistant-*.test.ts` e `npm run build` no ambiente de
+desenvolvimento. Depois da migração no ambiente escolhido, validar manualmente
+com dois projetos, dois operadores e uma conta Bling autorizada: isolamento de
+conversas/relatórios, consulta por SKU, erro registrado, planilha com faltantes,
+falha de conexão e pausa/retomada. Confirmar que o catálogo não foi alterado.
+Os testes automatizados usam mocks de banco e Bling; o piloto real é separado.
+
+Escopo e plano: [design](docs/superpowers/specs/2026-10-29-assistente-projeto-consulta-design.md)
+e [implementação](docs/superpowers/plans/2026-10-29-assistente-projeto-consulta.md).
+
 ## Instalar
 
 ```bash

@@ -1,7 +1,7 @@
 # Assistente de consulta do projeto — escopo e design
 
 Data: 2026-10-29
-Status: proposta estruturada para revisão antes da implementação.
+Status: aprovado pelo usuário em 2026-10-29; implementação na branch indicada.
 Branch: `feat/assistente-projeto-consulta`.
 Base: `3758184`, sem incorporar alterações não commitadas do checkout principal.
 
