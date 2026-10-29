@@ -15,3 +15,12 @@ describe('official MCP read boundary', () => {
 });
 
 it('redacts a token before truncation at the context boundary',()=>{const token='secret-token'; const result=sanitizeOfficialResult({text:'x'.repeat(7997)+token},token);expect(JSON.stringify(result)).not.toContain('sec');});
+it('sanitizes tool metadata including schema strings before publishing',()=>{
+ const tools=filterOfficialTools([{name:'listProducts',description:'Bearer credential',inputSchema:{type:'object',properties:{nome:{type:'string',description:'credential',default:'credential',examples:['credential']}}}}],'credential');
+ expect(JSON.stringify(tools)).not.toContain('credential');
+ expect(JSON.stringify(tools)).not.toContain('Bearer');
+});
+it('rejects contradictory destructive metadata even on known read operations',()=>{
+ expect(filterOfficialTools([{name:'listProducts',inputSchema:{type:'object'},annotations:{readOnlyHint:false}}])).toEqual([]);
+ expect(filterOfficialTools([{name:'getProduct',inputSchema:{type:'object'},annotations:{destructiveHint:true}}])).toEqual([]);
+});

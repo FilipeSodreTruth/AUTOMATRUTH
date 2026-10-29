@@ -1,3 +1,5 @@
+import { validateReadArguments, type ReadSchema } from './firewall';
+import { createBoundedMcpFetch } from './bounded-fetch';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 import { requireAssistantAccess, type AssistantContext } from '../access';
@@ -11,7 +13,8 @@ export async function createOfficialBlingMcp(context: AssistantContext, options:
  if(!token)return null;
  const client=new Client({name:'automatruth-read-only',version:'1.0.0'});
  // No authProvider: never follow a server challenge into a wider read/write grant.
- const transport=new StreamableHTTPClientTransport(new URL(OFFICIAL_BLING_ENDPOINT),{requestInit:{headers:{Authorization:`Bearer ${token}`}}});
+ const schemas=new Map<string,ReadSchema>();
+ const transport=new StreamableHTTPClientTransport(new URL(OFFICIAL_BLING_ENDPOINT),{fetch:createBoundedMcpFetch(fetch,{schemas}),reconnectionOptions:{maxRetries:0,initialReconnectionDelay:1000,maxReconnectionDelay:1000,reconnectionDelayGrowFactor:1},requestInit:{headers:{Authorization:`Bearer ${token}`}}});
  try {
   await client.connect(transport,{signal,timeout:15000});
   let cursor:string|undefined;const seen=new Set<string>();const discovered=[];
@@ -24,7 +27,8 @@ export async function createOfficialBlingMcp(context: AssistantContext, options:
    if(seen.has(cursor)||page===4)throw new Error('pagination');
    seen.add(cursor);
   }
-  const tools=filterOfficialTools(discovered);
+  const tools=filterOfficialTools(discovered,token);
+  for(const tool of tools)schemas.set(tool.name.slice(6),tool.inputSchema);
   if(new Set(tools.map(tool=>tool.name)).size!==tools.length)throw new Error('duplicate');
   return {tools,call:async(name:string,args:Record<string,unknown>,callOptions:{signal?:AbortSignal}={})=>{
    await verifyContext(context);
@@ -32,7 +36,7 @@ export async function createOfficialBlingMcp(context: AssistantContext, options:
    callSignal.throwIfAborted();
    const currentToken=await getOfficialBlingAccess(context,{signal:callSignal});
    if(currentToken!==token)throw new Error('Conexão oficial alterada; repita a consulta.');
-   if(!tools.some(tool=>tool.name===name)||JSON.stringify(args).length>12000)throw new Error('Ferramenta oficial não permitida.');
+   if(!tools.some(tool=>tool.name===name)||!validateReadArguments(schemas.get(name.slice(6))!,args)||JSON.stringify(args).length>12000)throw new Error('Ferramenta oficial não permitida.');
    try {const result=await client.callTool({name:name.slice(6),arguments:args},undefined,{signal:callSignal,timeout:15000});
     if(result.isError)return {error:'Consulta no MCP oficial indisponível.',complete:false};
     return sanitizeOfficialResult(result,token);
