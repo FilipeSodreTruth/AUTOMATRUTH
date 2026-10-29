@@ -22,13 +22,13 @@ export async function lookupProducts(context:AssistantContext,input:z.input<type
   }
   const products:AssistantProduct[]=[];const seen=new Set<string>();let detailReads=0;let detailsComplete=true;
   for(let page=1;page<=5;page++){
-   const res=await blingFetch<{data?:unknown}>('/produtos',{method:'GET',query:{pagina:page,limite:100,...(args.sku?{codigo:args.sku}:{}),...(args.gtin?{gtin:args.gtin}:{}),...(args.name?{nome:args.name}:{})}},context.projectId);
+   const res=await blingFetch<{data?:unknown}>('/produtos',{method:'GET',timeoutMs:3000,retry:false,query:{pagina:page,limite:100,...(args.sku?{codigo:args.sku}:{}),...(args.gtin?{gtin:args.gtin}:{}),...(args.name?{nome:args.name}:{})}},context.projectId);
    if(!res.ok || !Array.isArray(res.body?.data))return {products,complete:false,checkedAt,error:'Consulta ao Bling indisponível.'};
    for(const raw of res.body.data){if(!raw || typeof raw!=='object')continue;let product=blingProduct(raw);
     if(args.gtin && product.gtin===null){
      if(detailReads>=20 || !/^\d{1,30}$/.test(product.id)){detailsComplete=false;continue;}
      detailReads++;
-     const detail=await blingFetch<{data?:any}>(`/produtos/${product.id}`,{method:'GET'},context.projectId);
+     const detail=await blingFetch<{data?:any}>(`/produtos/${product.id}`,{method:'GET',timeoutMs:3000,retry:false},context.projectId);
      if(!detail.ok || !detail.body?.data){detailsComplete=false;continue;}
      product=blingProduct(detail.body.data);
      if(product.gtin===null){detailsComplete=false;continue;}
@@ -57,7 +57,7 @@ export async function executeReadTool(context:AssistantContext,name:string,args:
   const input=parsed as {id:string;source:'local'|'bling'};const checkedAt=new Date().toISOString();
   if(input.source==='bling'){
    if(!/^\d{1,30}$/.test(input.id))throw new Error('Identificador inválido.');
-   try {const res=await blingFetch<{data?:any}>(`/produtos/${input.id}`,{method:'GET'},context.projectId);if(!res.ok||!res.body?.data)return {product:null,complete:false,checkedAt,error:'Consulta ao Bling indisponível.'};return {product:blingProduct(res.body.data),complete:true,checkedAt};}catch{return {product:null,complete:false,checkedAt,error:'Consulta ao Bling indisponível.'};}
+   try {const res=await blingFetch<{data?:any}>(`/produtos/${input.id}`,{method:'GET',timeoutMs:3000,retry:false},context.projectId);if(!res.ok||!res.body?.data)return {product:null,complete:false,checkedAt,error:'Consulta ao Bling indisponível.'};return {product:blingProduct(res.body.data),complete:true,checkedAt};}catch{return {product:null,complete:false,checkedAt,error:'Consulta ao Bling indisponível.'};}
   }
   const product=await prisma.productReview.findFirst({where:{id:input.id,projectId:context.projectId},select});return {product:product?localProduct(product):null,complete:true,checkedAt};
  }
