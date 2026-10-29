@@ -26,7 +26,7 @@ export async function countBlingProducts(
     if(pagesChecked>=MAX_PROBES)throw new Error('budget');
     if(lastCall!==undefined){const delay=400-(Date.now()-lastCall);if(delay>0)await new Promise(resolve=>setTimeout(resolve,delay));}
     check();lastCall=Date.now();pagesChecked++;
-    const response=await blingFetch<{data?:unknown}>('/produtos',{method:'GET',retry:false,timeoutMs:Math.max(1,Math.min(3000,deadline-Date.now())),query:{pagina:page,limite:100,criterio:criterion,tipo:type}},context.projectId);
+    const response=await boundedRequest(() => blingFetch<{data?:unknown}>('/produtos',{method:'GET',retry:false,timeoutMs:Math.max(1,Math.min(3000,deadline-Date.now())),query:{pagina:page,limite:100,criterio:criterion,tipo:type}},context.projectId),Math.min(10000,deadline-Date.now()),options.signal);
     check();
     if(!response.ok || !Array.isArray(response.body?.data) || response.body.data.length>100)throw new Error('response');
     const ids=response.body.data.map((item:unknown)=>{
@@ -69,4 +69,23 @@ export async function countBlingProducts(
     check();
     return {...base,total:(lastPage-1)*100+lastSize,complete:true,pagesChecked};
   }catch{return {...base,total:null,complete:false,pagesChecked,error:'Não foi possível confirmar a contagem completa do catálogo Bling.'};}
+}
+
+// The shared client may wait for OAuth renewal before its resource timeout starts.
+// Bound the caller independently even if that lower-layer promise never settles.
+async function boundedRequest<T>(request:()=>Promise<T>, timeoutMs:number, signal?:AbortSignal):Promise<T> {
+ let timer:ReturnType<typeof setTimeout>|undefined;
+ let onAbort:(()=>void)|undefined;
+ try {
+  return await new Promise<T>((resolve,reject)=>{
+   onAbort=()=>reject(new Error('cancelled'));
+   timer=setTimeout(()=>reject(new Error('timeout')),Math.max(1,timeoutMs));
+   signal?.addEventListener('abort',onAbort,{once:true});
+   if(signal?.aborted){onAbort();return;}
+   Promise.resolve().then(request).then(resolve,reject);
+  });
+ }finally{
+  if(timer!==undefined)clearTimeout(timer);
+  if(onAbort)signal?.removeEventListener('abort',onAbort);
+ }
 }
