@@ -14,3 +14,7 @@ RED: four new regressions failed for short-page limit truncation, singleton part
 ## Local catalog coverage
 
 RED: local schema metadata omitted ncm/productType/categoryId. GREEN: added the three existing safe scalar fields to explicit Prisma selection, projection, and capability metadata; 19 source tests plus 7 readonly-tools tests pass, and TypeScript passes. ProductReview contains no scalar dimensions or weights, so none were invented or extracted from raw/enriched JSON fields.
+
+## Identity loss and retained data bounds
+
+RED: disconnected/missing identity returned permission error, and local/remote oversized strings remained unbounded. GREEN: disconnected/unconfigured status or missing token now raises ACCOUNT_CHANGED (scope denial remains PERMISSION_DENIED), allowing workspace invalidation. All retained scalar strings cap at 4,000 characters and projected row bytes cap at 8 MiB per dataset. Clipped fields/dropped rows warn and force complete:false. Source suite 23 tests plus 7 readonly-tools tests pass; TypeScript passes. Byte accounting bounds retained row payload (array delimiters add negligible overhead).
