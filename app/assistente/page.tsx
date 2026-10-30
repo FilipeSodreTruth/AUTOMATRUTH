@@ -1,5 +1,6 @@
 import { redirect } from "next/navigation";
-import { AppShell } from "@/components/AppShell";
+import Link from "next/link";
+import { AppShell, NavReopenButton } from "@/components/AppShell";
 import { ProjectAssistant } from "@/components/assistant/ProjectAssistant";
 import { getCurrentProject } from "@/lib/project-context";
 import { getSessionUser } from "@/lib/session";
@@ -13,7 +14,22 @@ export default async function AssistantPage() {
   if (!user) redirect("/login");
   if (user.role !== "admin" && user.role !== "operador") redirect("/projects");
   const project = await getCurrentProject(user);
-  if (!project) redirect("/projects");
+  if (!project) return (
+    <AppShell role={user.role}>
+      <div className="mx-auto max-w-xl py-12">
+        <div className="mb-4 flex items-center gap-3">
+          <NavReopenButton />
+          <h1 className="text-xl font-medium">Assistente do projeto</h1>
+        </div>
+        <p className="mb-6 text-sm leading-relaxed" style={{ color: "var(--muted)" }}>
+          Abra um projeto para usar o assistente. Na tela de Projetos, clique em Abrir no projeto desejado e depois volte ao assistente pelo menu.
+        </p>
+        <Link href="/projects" className="focus-ring inline-flex rounded-full border px-5 py-2.5 text-sm" style={{ borderColor: "var(--line)", color: "var(--accent)" }}>
+          Escolher projeto
+        </Link>
+      </div>
+    </AppShell>
+  );
   if (project.erp !== "bling")
     return (
       <AppShell role={user.role}>
