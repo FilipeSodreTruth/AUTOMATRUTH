@@ -72,7 +72,7 @@ export function transformRows(input: Row[], operations: Operation[], resolve: (i
                 const v = r[op.field], x = op.rightField ? r[op.rightField] : op.value;
                 switch (op.operator) {
                     case 'exists': return own(r, op.field) === x;
-                    case 'isNull': return (own(r, op.field) && v === null) === x;
+                    case 'isNull': return own(r, op.field) && (v === null) === x;
                     case 'eq': return own(r, op.field) && v === x;
                     case 'ne': return own(r, op.field) && v !== x;
                     case 'in': return Array.isArray(x) && x.includes(v as never);
