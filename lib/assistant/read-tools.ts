@@ -23,6 +23,7 @@ export type AssistantProduct = {
   fields?: Record<string, unknown>;
 };
 export type ProductLookup = {
+  scope?: string;
   connection?: "bling_official" | "bling_readonly";
   products: AssistantProduct[];
   complete: boolean;

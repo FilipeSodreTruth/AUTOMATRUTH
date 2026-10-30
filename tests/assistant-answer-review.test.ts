@@ -33,3 +33,25 @@ it('validates review references against the immutable packet rather than diagnos
   return JSON.stringify({status:'corrected',content:'Unsupported correction',issues:[{evidenceIndex:1,description:'Not in the review packet'}]});
  }});expect(r.status).toBe('unavailable');expect(r.content).not.toContain('Unsupported correction');
 });
+it('preserves a full 44-row evidence page when it fits the review budget instead of silently limiting it to 30',async()=>{
+ const rows=Array.from({length:44},(_,i)=>({number:String(i+15).padStart(6,'0'),status:6}));
+ const proof=[{tool:'workspace_inspect',durationMs:1,result:{verified:true,complete:true,rowCount:44,returned:44,hasMore:false,sample:rows}}];
+ const r=await reviewAssistantAnswer({question:'Liste os números das notas',draft:'Há 44 notas, de 000015 a 000058.',evidence:proof,request:async messages=>{
+  const packet=JSON.parse(messages[1].content);expect(packet.evidence[0].result.sample).toHaveLength(44);expect(packet.evidence[0].result.sample.at(-1).number).toBe('000058');
+  return JSON.stringify({status:'supported',issues:[]});
+ }});expect(r.status).toBe('supported');
+});
+it('renders a read-only limitation from trusted policy without publishing model prose as business data',async()=>{
+ const r=await reviewAssistantAnswer({question:'Altere o preço.',draft:'Não posso alterar preços.',evidence:[],allowFactual:false,request:async messages=>{
+  const packet=JSON.parse(messages[1].content);expect(packet.applicationPolicy).toMatchObject({readOnly:true,changesAreManual:true});
+  return JSON.stringify({status:'capability_only',reason:'read_only'});
+ }});expect(r.status).toBe('capability_only');expect(r.content).toMatch(/nenhuma alteração/i);expect(r.content).toMatch(/somente consultas/i);
+});
+it('never publishes a factual draft without record evidence even when the reviewer says supported',async()=>{
+ const r=await reviewAssistantAnswer({question:'Quantos produtos?',draft:'Há 999 produtos.',evidence:[],allowFactual:false,request:async()=>JSON.stringify({status:'supported',issues:[]})});
+ expect(r.status).toBe('inconclusive');expect(r.content).not.toContain('999');
+});
+it('an unavailable-resource explanation cannot assert that the account has no such records',async()=>{
+ const r=await reviewAssistantAnswer({question:'Liste um cadastro não disponível.',draft:'A ferramenta não está disponível.',evidence:[],allowFactual:false,request:async()=>JSON.stringify({status:'capability_only',reason:'resource_unavailable'})});
+ expect(r.content).toMatch(/não significa.*não exist/i);expect(r.content).not.toContain('0 registros');
+});

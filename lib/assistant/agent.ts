@@ -159,13 +159,6 @@ export async function runAssistantTurn(
           throw new Error(
             "O modelo não retornou uma resposta. Verifique o suporte a ferramentas.",
           );
-        if (!evidence.length)
-          return {
-            content:
-              "O modelo respondeu sem consultar as fontes; não foi possível verificar os dados. Informe o SKU ou GTIN para uma consulta, ou use a conferência de planilhas abaixo. Se isso persistir, verifique se o modelo configurado suporta ferramentas.",
-            evidence,
-            usage,
-          };
         const hasVerifiedSource = evidence.some(
           (item) =>
             item.result &&
@@ -177,17 +170,10 @@ export async function runAssistantTurn(
                (!("complete" in item.result) || item.result.complete !== false) &&
                (!("incomplete" in item.result) || item.result.incomplete !== true))),
         );
-        if (!hasVerifiedSource)
-          return {
-            content:
-              "Não foi possível verificar os dados: as consultas falharam ou ficaram incompletas. Consulte as evidências parciais abaixo e tente novamente. Não é possível confirmar presença ou ausência de produtos com esse resultado.",
-            evidence,
-            usage,
-          };
         const reviewStarted=Date.now();
         const review=await reviewAssistantAnswer({
           question:history.filter(m=>m.role === "user").at(-1)?.content || "",
-          draft:redact(message.content.slice(0,12000)), evidence,
+          draft:redact(message.content.slice(0,12000)), evidence, allowFactual:hasVerifiedSource,
           request:async reviewMessages=>{
             for(let attempt=0;attempt<2;attempt++){
               if(rounds >= MAX_ROUNDS)throw new AnswerReviewError("REVIEW_BUDGET_EXHAUSTED");
@@ -213,6 +199,12 @@ export async function runAssistantTurn(
           },
         });
         evidence.push({tool:"assistant_review",result:{verified:false,status:review.status,...(review.reason?{code:review.reason}:{}),...(review.issues?{issues:review.issues}:{})},durationMs:Date.now()-reviewStarted});
+        if(!hasVerifiedSource && review.status!=="capability_only")return {
+          content:evidence.some(e=>e.tool!=="assistant_review")
+            ? "Não foi possível verificar os dados: as consultas falharam ou ficaram incompletas. Consulte as evidências parciais abaixo e tente novamente. Não é possível confirmar presença ou ausência de produtos com esse resultado."
+            : "O modelo respondeu sem consultar as fontes; não foi possível verificar os dados. Informe o SKU ou GTIN para uma consulta, ou use a conferência de planilhas abaixo. Se isso persistir, verifique se o modelo configurado suporta ferramentas.",
+          evidence,usage,
+        };
         return {content:redact(review.content),evidence,usage};
       }
       if (synthesis)

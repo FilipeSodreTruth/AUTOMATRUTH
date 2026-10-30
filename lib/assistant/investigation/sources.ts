@@ -1,3 +1,4 @@
+import {BLING_PRODUCT_CRITERIA,BLING_PRODUCT_TYPES} from "../bling-readonly/product-scope";
 import {createHash} from 'node:crypto';
 import {setTimeout as delay} from 'node:timers/promises';
 import {z} from 'zod';
@@ -49,10 +50,21 @@ export async function collectRecords(context:AssistantContext,raw:CollectInput,o
   bytes+=size;result.rows.push(row);
  }
  if(input.source==='local'){if(input.resource!=='products'||mode!=='list'||input.ids||Object.keys(input.filters??{}).length)fail('INVALID_ARGUMENT','Produtos locais aceitam somente listagem sem filtros; filtre no workspace.');const rows=await bounded(prisma.productReview.findMany({where:{projectId:context.projectId},select:localSelect,orderBy:{id:'asc'},take:limit+1}),signal);result.complete=rows.length<=limit;for(const row of rows.slice(0,limit)){storeRow(project(row as unknown as Record<string,unknown>,fields,true));if(bytesFull)break;}result.complete=result.complete&&!projectionPartial;if(!result.complete)result.warnings.push('Limite de linhas atingido.');return result;}
- const definition=definitions(input.resource).find(d=>mode==='details'?d.detail:!d.detail);if(!definition)fail('INVALID_ARGUMENT','Recurso/modalidade indisponível; consulte describe.');const filterParse=definition.schema.safeParse(mode==='details'?{id:input.ids?.[0]}:input.filters??{});if(!filterParse.success||mode==='details'&&Object.keys(input.filters??{}).length||mode==='list'&&input.ids||Object.keys(input.filters??{}).some(k=>['pagina','limite','id'].includes(k)))fail('INVALID_ARGUMENT','Use somente filtros descritos; páginas são coletadas automaticamente.');
+ const resourceDefinitions=definitions(input.resource);
+ const definition=resourceDefinitions.find(d=>mode==='details'?d.detail:!d.detail);
+ if(!definition){
+  const list=resourceDefinitions.find(d=>!d.detail);
+  if(mode==='details'&&list){
+   const contract=z.toJSONSchema(list.schema) as any;
+   const filters=Object.entries(contract.properties??{}).filter(([name])=>!['pagina','limite','id'].includes(name)).map(([name,value]:[string,any])=>`${name} (${value.type}${contract.required?.includes(name)?', obrigatório':''})`).join(', ');
+   fail('INVALID_ARGUMENT',`Este recurso não aceita detalhes individuais. Use workspace_load com source=bling e resource=${input.resource}; filtros aceitos: ${filters||'nenhum'}. Se o filtro pede um array de IDs, obtenha os IDs da tabela existente com workspace_inspect (limit até 100) e informe o array no filtro. Não substitua por outro recurso que omita o campo necessário.`);
+  }
+  fail('INVALID_ARGUMENT','Recurso/modalidade indisponível; consulte describe.');
+ }const filterParse=definition.schema.safeParse(mode==='details'?{id:input.ids?.[0]}:input.filters??{});if(!filterParse.success||mode==='details'&&Object.keys(input.filters??{}).length||mode==='list'&&input.ids||Object.keys(input.filters??{}).some(k=>['pagina','limite','id'].includes(k)))fail('INVALID_ARGUMENT','Use somente filtros descritos; páginas são coletadas automaticamente.');
  if(input.resource==='products'&&mode==='list'){
   result.sources[0].filters={criterio:1,tipo:'T',...input.filters};
-  result.scope+=`; filtros efetivos: criterio=${result.sources[0].filters.criterio}, tipo=${result.sources[0].filters.tipo}`;
+  const effective=result.sources[0].filters;
+  result.scope+=`; recorte: ${BLING_PRODUCT_CRITERIA[effective.criterio as keyof typeof BLING_PRODUCT_CRITERIA]}; ${BLING_PRODUCT_TYPES[effective.tipo as keyof typeof BLING_PRODUCT_TYPES]}; filtros efetivos: criterio=${effective.criterio}, tipo=${effective.tipo}`;
  }
  const status=await bounded(getReadonlyBlingStatus(context),signal);if(status.configured===false||!status.connected)fail('ACCOUNT_CHANGED','A conexão está indisponível; descarte os dados remotos e conecte novamente.');if(!status.grantedScopes.includes(definition.scope))fail('PERMISSION_DENIED','Conecte a fonte e conceda o escopo de consulta.');const token=await identity(context,signal);if(!token)fail('ACCOUNT_CHANGED','A conexão está indisponível; descarte os dados remotos e conecte novamente.');result.binding=createHash('sha256').update(context.projectId+'\0'+token).digest('hex');let lastCall=0;
  async function read(path:string,query:Record<string,unknown>){for(let attempt=0;;attempt++){if(lastCall)await delay(Math.max(0,400-(Date.now()-lastCall)),undefined,{signal});lastCall=Date.now();try{return await bounded(readBlingJson(context,path,query,{signal,pinnedToken:token!}),signal);}catch(error){signal.throwIfAborted();const status=(error as {status?:number})?.status;if(status===401)fail('ACCOUNT_CHANGED','A conexão perdeu autorização; descarte os dados remotos e conecte novamente.');if(status===403){

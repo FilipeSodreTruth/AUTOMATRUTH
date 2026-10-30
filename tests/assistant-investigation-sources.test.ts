@@ -42,3 +42,19 @@ it('distinguishes forbidden resources from account changes using pinned identity
  await expect(collectRecords(context,{source:'bling',resource:'products'})).rejects.toMatchObject({code:'ACCOUNT_CHANGED'});
  expect(mocks.read).toHaveBeenCalledTimes(1);
 });
+it.each([
+ [2,'P','ativos','produtos simples e produtos pais, sem variações individuais'],
+ [3,'V','inativos','variações'],
+ [4,'PS','excluídos','produtos simples'],
+ [1,'T','últimos incluídos','todos os tipos, incluindo variações'],
+])('retains the human meaning of effective filters independently of selected columns (%s/%s)',async(criterio,tipo,statusLabel,typeLabel)=>{
+ mocks.read.mockResolvedValue({data:[{id:1,codigo:'001',nome:'Produto',preco:200,situacao:criterio===3?'I':criterio===4?'E':'A'}]});
+ const d=await collectRecords(context,{source:'bling',resource:'products',filters:{criterio,tipo},fields:['id','sku','price']});
+ expect(d.rows).toEqual([{id:'1',sku:'001',price:200}]);
+ expect(d.scope).toContain(`recorte: ${statusLabel}; ${typeLabel}`);
+ expect(d.sources[0].filters).toEqual({criterio,tipo});
+});
+it('gives a usable list contract when enrichment requests details from a list-only source',async()=>{
+ await expect(collectRecords(context,{source:'bling',resource:'stock_balances',mode:'details',ids:['101']})).rejects.toMatchObject({code:'INVALID_ARGUMENT',hint:expect.stringMatching(/workspace_load.*idsProdutos/)});
+ expect(mocks.read).not.toHaveBeenCalled();
+});

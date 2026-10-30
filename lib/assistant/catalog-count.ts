@@ -1,3 +1,4 @@
+import {BLING_PRODUCT_CRITERIA as CRITERIA,BLING_PRODUCT_TYPES as TYPES} from "./bling-readonly/product-scope";
 import { blingFetch } from "@/lib/bling-client";
 
 export type CountArgs = {
@@ -15,22 +16,6 @@ export type BlingCatalogCount = {
   error?: string;
 };
 const MAX_PROBES = 30;
-const CRITERIA = {
-  1: "últimos incluídos",
-  2: "ativos",
-  3: "inativos",
-  4: "excluídos",
-  5: "todos os estados",
-};
-const TYPES = {
-  T: "todos os tipos, incluindo variações",
-  P: "produtos simples e produtos pais, sem variações individuais",
-  S: "serviços",
-  E: "composições",
-  PS: "produtos simples",
-  C: "produtos com variações (cadastros pais)",
-  V: "variações",
-};
 
 /** Count by finding the final nonempty page; no product payload leaves this module. */
 export async function countBlingProducts(

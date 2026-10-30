@@ -114,3 +114,11 @@ it('retries a truncated review with a bounded larger budget and never publishes 
  const r=await runAssistantTurn({projectId:'p',userId:'u'},[{role:'user',content:'Consulte o preço'}]);
  expect(r.content).toBe('O SKU 001 tem preço zero.');expect(reviewCalls).toBe(2);expect(budgets[1]).toBeGreaterThan(budgets[0]);expect(JSON.stringify(r)).not.toContain('TRUNCATED_REVIEW');
 });
+it('can explain a read-only restriction without reading product records and without weakening the factual guard',async()=>{
+ vi.stubGlobal('fetch',vi.fn(async(_url,init)=>{
+  const b=JSON.parse(init.body);
+  return answer({content:b.response_format?JSON.stringify({status:'capability_only',reason:'read_only'}):'Não posso alterar produtos.'});
+ }));
+ const r=await runAssistantTurn({projectId:'p',userId:'u'},[{role:'user',content:'Altere um produto.'}]);
+ expect(r.content).toMatch(/nenhuma alteração/i);expect(r.evidence.some(e=>e.tool==='assistant_review'&&(e.result as any).status==='capability_only')).toBe(true);
+});

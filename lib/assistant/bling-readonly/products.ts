@@ -11,6 +11,6 @@ export function createReadonlyProductReader(session:NonNullable<Awaited<ReturnTy
 }
 export async function lookupReadonlyProducts(context:AssistantContext,args:{sku?:string;gtin?:string;name?:string},options:ReadonlyOptions={}){
  let session:Awaited<ReturnType<typeof createReadonlyBlingTools>>=null;const checkedAt=new Date().toISOString();
- try{session=await createReadonlyBlingTools(context,options);if(!session)throw new Error('Conexão indisponível.');const result=await lookupOfficialProducts(createReadonlyProductReader(session,options),args,options);return {...result,connection:'bling_readonly' as const,...(result.error?{error:'Não foi possível concluir a consulta no aplicativo próprio. Não é possível confirmar ausência.'}:{})};}
+ try{session=await createReadonlyBlingTools(context,options);if(!session)throw new Error('Conexão indisponível.');const result=await lookupOfficialProducts(createReadonlyProductReader(session,options),args,options);return {...result,scope:'Busca nos produtos de todos os estados, incluindo excluídos; todos os tipos, incluindo variações. Correspondência exata para SKU.',connection:'bling_readonly' as const,...(result.error?{error:'Não foi possível concluir a consulta no aplicativo próprio. Não é possível confirmar ausência.'}:{})};}
  catch{return {products:[],complete:false,checkedAt,connection:'bling_readonly' as const,error:'A consulta do aplicativo próprio está indisponível. Nenhuma outra conta foi consultada.'};}finally{await session?.close();}
 }

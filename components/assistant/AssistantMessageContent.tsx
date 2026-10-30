@@ -111,7 +111,7 @@ function Source({ item }: { item: Evidence }) {
         {discovery && <p>Descoberta de fontes e campos disponíveis; não verifica registros.</p>}
         {item.tool === "assistant_review" && (
           <>
-            <p>{result.status === "corrected" ? "A resposta foi ajustada após confronto com os dados consultados." : result.status === "supported" ? "A redação passou por uma checagem adicional contra as evidências. Essa revisão não garante ausência de erros." : result.status === "inconclusive" ? "A revisão encontrou lacunas que impedem sustentar a conclusão completa." : "A revisão final não pôde ser concluída."}</p>
+            <p>{result.status === "capability_only" ? "Explicação baseada nos limites e recursos deste assistente; não verifica registros da conta." : result.status === "corrected" ? "A resposta foi ajustada após confronto com os dados consultados." : result.status === "supported" ? "A redação passou por uma checagem adicional contra as evidências. Essa revisão não garante ausência de erros." : result.status === "inconclusive" ? "A revisão encontrou lacunas que impedem sustentar a conclusão completa." : "A revisão final não pôde ser concluída."}</p>
             {Array.isArray(result.issues) && result.issues.slice(0,8).map((issue:any,index:number)=><p key={index}>{String(issue.description || "Inconsistência nas evidências.")}</p>)}
           </>
         )}

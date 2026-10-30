@@ -8,7 +8,7 @@ export async function readBlingJson(context:AssistantContext,path:string,query:R
  const signal=AbortSignal.any([...(options.signal?[options.signal]:[]),AbortSignal.timeout(15000)]);signal.throwIfAborted();
  const token=options.pinnedToken??await getReadonlyBlingAccess(context,{signal});signal.throwIfAborted();if(!token)throw new Error('Conexão indisponível.');
  const url=new URL(`https://api.bling.com.br/Api/v3${path}`);
- for(const [key,value] of Object.entries(query))if(value!==undefined){for(const item of Array.isArray(value)?value:[value])url.searchParams.append(key,String(item));}
+ for(const [key,value] of Object.entries(query))if(value!==undefined){const encodedKey=Array.isArray(value)&&['codigos','gtins','idsProdutos'].includes(key)?`${key}[]`:key;for(const item of Array.isArray(value)?value:[value])url.searchParams.append(encodedKey,String(item));}
  const response=await (options.fetcher??fetch)(url,{method:'GET',headers:{Authorization:`Bearer ${token}`,Accept:'application/json'},redirect:'error',signal});
  const max=options.maxBytes??512000;const length=response.headers.get('content-length');
  if(!response.ok){const retry=response.headers.get('retry-after');await response.body?.cancel();throw new ReadonlyHttpError(response.status,retry&&/^\d+$/.test(retry)?Math.min(Number(retry)*1000,5000):0);}
