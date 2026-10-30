@@ -41,8 +41,9 @@ it("desconecta somente o assistente e confirma a mudança", async () => {
   vi.stubGlobal("fetch", fetcher);
   const c = await render({ ...empty, connected: true, needsReconnect: false, connectedAt: "2026-10-29" });
   expect(c.textContent).toContain("Bling conectado ao assistente");
-  expect(c.querySelector("button")?.textContent).toContain("Desconectar Bling do assistente");
-  await act(async () => c.querySelector<HTMLButtonElement>("button")!.click());
+  const disconnect=Array.from(c.querySelectorAll('button')).find(button=>button.textContent==='Desconectar Bling do assistente')!;
+  expect(disconnect).toBeDefined();
+  await act(async () => disconnect.click());
   expect(fetcher).toHaveBeenCalledWith("/api/assistant/bling-readonly?projectId=p%20%26%201", { method: "DELETE" });
   expect(c.textContent).toContain("Bling desconectado do assistente");
   expect(c.querySelector("button")?.textContent).toContain("Conectar Bling ao assistente");
@@ -50,7 +51,7 @@ it("desconecta somente o assistente e confirma a mudança", async () => {
 it("mantém conexão quando desconectar falha sem expor erro bruto", async () => {
   vi.stubGlobal("fetch", vi.fn(async () => new Response("secret provider error", { status: 500 })));
   const c = await render({ ...empty, connected: true });
-  await act(async () => c.querySelector<HTMLButtonElement>("button")!.click());
+  await act(async () => Array.from(c.querySelectorAll('button')).find(button=>button.textContent==='Desconectar Bling do assistente')!.click());
   expect(c.textContent).toContain("Bling conectado ao assistente");
   expect(c.textContent).toContain("Não foi possível desconectar");
   expect(c.textContent).not.toContain("secret");
@@ -215,4 +216,59 @@ it.each([
   expect(c.textContent).not.toContain('sensitive-server-detail');
   expect(c.textContent).not.toContain('do-not-show');
   expect(secret.value).toBe('');
+});
+
+it('permite abrir e cancelar edição sem desconectar o app atual', async () => {
+  const fetcher=vi.fn();vi.stubGlobal('fetch',fetcher);
+  const c=await render({...empty,connected:true,grantedScopes:['98309']});
+  const edit=Array.from(c.querySelectorAll('button')).find(b=>b.textContent?.includes('Editar aplicativo'))!;
+  expect(edit).toBeDefined();
+  await act(async()=>edit.click());
+  expect(c.querySelector('input[name="clientSecret"]')).not.toBeNull();
+  const cancel=Array.from(c.querySelectorAll('button')).find(b=>b.textContent==='Cancelar')!;
+  await act(async()=>cancel.click());
+  expect(c.querySelector('form')).toBeNull();
+  expect(c.textContent).toContain('Bling conectado ao assistente');
+  expect(fetcher).not.toHaveBeenCalled();
+});
+it('salva substituição explicitamente, limpa autorização e mantém callback oficial',async()=>{
+  const fetcher=vi.fn(async()=>new Response('{}'));vi.stubGlobal('fetch',fetcher);
+  const c=await render({...empty,connected:true,grantedScopes:['98309'],redirectUri:'http://localhost:3000/api/assistant/bling-readonly/callback'});
+  const edit=Array.from(c.querySelectorAll('button')).find(b=>b.textContent?.includes('Editar aplicativo'))!;
+  expect(edit).toBeDefined();await act(async()=>edit.click());
+  c.querySelector<HTMLInputElement>('[name="clientId"]')!.value=' new-id ';
+  c.querySelector<HTMLInputElement>('[name="clientSecret"]')!.value=' new-secret ';
+  await act(async()=>c.querySelector('form')!.dispatchEvent(new Event('submit',{bubbles:true,cancelable:true})));
+  expect(fetcher).toHaveBeenCalledWith('/api/assistant/bling-readonly?projectId=p%20%26%201',expect.objectContaining({method:'PUT',body:JSON.stringify({clientId:'new-id',clientSecret:'new-secret'})}));
+  expect(c.querySelector('input[type="password"]')).toBeNull();
+  expect(c.textContent).not.toContain('Bling conectado ao assistente');
+  expect(Array.from(c.querySelectorAll('button')).some(b=>b.textContent?.includes('Conectar Bling ao assistente'))).toBe(true);
+});
+it('falha na edição mantém a conexão anterior e apaga só o segredo digitado',async()=>{
+  vi.stubGlobal('fetch',vi.fn(async()=>new Response('{}',{status:500})));
+  const c=await render({...empty,connected:true,grantedScopes:['98309']});
+  const edit=Array.from(c.querySelectorAll('button')).find(b=>b.textContent?.includes('Editar aplicativo'))!;
+  expect(edit).toBeDefined();await act(async()=>edit.click());
+  c.querySelector<HTMLInputElement>('[name="clientId"]')!.value='replacement';
+  c.querySelector<HTMLInputElement>('[name="clientSecret"]')!.value='secret';
+  await act(async()=>c.querySelector('form')!.dispatchEvent(new Event('submit',{bubbles:true,cancelable:true})));
+  expect(c.textContent).toContain('Bling conectado ao assistente');
+  expect(c.querySelector<HTMLInputElement>('[name="clientSecret"]')!.value).toBe('');
+});
+it('reatualiza permissões do mesmo app iniciando OAuth sem apagar a conexão',async()=>{
+  const fetcher=vi.fn(async()=>Response.json({authorizationUrl:'https://www.bling.com.br/Api/v3/oauth/authorize?state=safe'}));vi.stubGlobal('fetch',fetcher);
+  vi.spyOn(window.location,'assign').mockImplementation(()=>{});
+  const c=await render({...empty,connected:true,grantedScopes:['98309']});
+  const reconnect=Array.from(c.querySelectorAll('button')).find(b=>b.textContent?.includes('Atualizar permissões'))!;
+  expect(reconnect).toBeDefined();await act(async()=>reconnect.click());
+  expect(fetcher).toHaveBeenCalledWith('/api/assistant/bling-readonly/start?projectId=p%20%26%201',{method:'POST'});
+});
+it('guia usa callback do servidor e oferece domínio oficial ao abrir pelo alias',async()=>{
+  const c=await render({...empty,configured:false,redirectUri:'https://automatruth.truthcommerce.com.br/api/assistant/bling-readonly/callback'});
+  const canonical=c.querySelector<HTMLAnchorElement>('a[href="https://automatruth.truthcommerce.com.br/assistente"]');
+  expect(canonical).not.toBeNull();
+  expect(c.querySelector<HTMLButtonElement>('button[type="submit"]')!.disabled).toBe(true);
+  const trigger=Array.from(c.querySelectorAll('button')).find(b=>b.textContent?.includes('Como criar o aplicativo'))!;
+  await act(async()=>trigger.click());
+  expect(document.querySelector<HTMLInputElement>('dialog [aria-label="URL de retorno do assistente"]')!.value).toBe('https://automatruth.truthcommerce.com.br/api/assistant/bling-readonly/callback');
 });

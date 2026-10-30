@@ -6,15 +6,15 @@ import { BookOpen, Copy, X } from "lucide-react";
 import { READONLY_BLING_SCOPES } from "@/lib/assistant/bling-readonly/scopes";
 import styles from "./official-bling-connection.module.css";
 
-export function BlingSetupGuide() {
+export function BlingSetupGuide({ redirectUri }: { redirectUri?: string }) {
   const [open, setOpen] = useState(false);
   const dialogRef = useRef<HTMLDialogElement>(null);
   const headingId = useId();
   const [callback, setCallback] = useState("");
   const [copyNotice, setCopyNotice] = useState("");
   useEffect(() => {
-    setCallback(`${window.location.origin}/api/assistant/bling-readonly/callback`);
-  }, []);
+    setCallback(redirectUri || `${window.location.origin}/api/assistant/bling-readonly/callback`);
+  }, [redirectUri]);
   useEffect(() => {
     if (!open) return;
     const dialog = dialogRef.current!;
@@ -73,10 +73,10 @@ export function BlingSetupGuide() {
             {copyNotice && <p role="status">{copyNotice}</p>}
           </li>
           <li>
-            <strong>Adicione apenas os escopos de consulta.</strong>
+            <strong>Escolha as áreas de consulta disponíveis para esta conta.</strong>
             <p>Na lista de escopos, pesquise os nomes abaixo. Confira a descrição de cada permissão: ela deve permitir somente visualizar/consultar. Os códigos ajudam a identificar a opção correta.</p>
             <ul className={styles.scopeList}>{Object.entries(READONLY_BLING_SCOPES).map(([id, name]) => <li key={id}><span>{name}</span> <code>{id}</code></li>)}</ul>
-            <p>Selecione as áreas que a equipe precisa consultar. Uma área não autorizada ficará indisponível para o assistente.</p>
+            <p>Não é obrigatório adicionar todas as permissões. Se o plano ou o usuário não permitir uma área, deixe-a desmarcada e autorize as demais. O assistente consulta apenas as áreas concedidas; uma área não autorizada fica indisponível.</p>
             <p className={styles.permissionWarning}><strong>Não marque:</strong> inclusão, edição, exclusão, gerenciamento, baixa de contas, inserção ou ajuste de estoque. Não selecione todas as permissões de um módulo. Se uma opção combinar consulta e alteração, deixe-a desmarcada.</p>
             <p>O assistente recusa autorizações com escopos fora desta lista. O cadastro de depósitos não está disponível nesta conexão; consultar saldos por depósito não significa acesso ao cadastro dos depósitos.</p>
           </li>
@@ -86,7 +86,7 @@ export function BlingSetupGuide() {
             <p>O Client Secret deve ser informado somente no formulário, nunca no chat. A conexão é compartilhada com os operadores deste projeto; cada projeto precisa autorizar sua conta.</p>
           </li>
         </ol>
-        <p>Se alterar os escopos no Bling, será necessário autorizar novamente. Mantenha o aplicativo de cadastro separado para não interromper os envios de produtos.</p>
+        <p>Para mudar os acessos, edite os escopos do aplicativo no Bling e depois clique em <strong>Atualizar permissões</strong> nesta conexão. Não precisa recriar o aplicativo. Para usar outro Client ID/Secret, clique em <strong>Editar aplicativo</strong>. Mantenha o aplicativo de cadastro separado.</p>
       </div>
         <footer className={styles.guideFooter}><span>Somente consulta · conexão separada do cadastro</span><button type="button" onClick={() => setOpen(false)}>Entendi, voltar à conexão</button></footer>
         </div>
