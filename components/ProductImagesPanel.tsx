@@ -11,6 +11,7 @@ import { Button, Input } from "@/components/ui";
 import type { Tone } from "@/lib/hud";
 import { CATEGORY_REFERENCE_PHOTOS_ENABLED } from "@/lib/feature-flags";
 import { imageThumb } from "@/lib/image-thumb";
+import { uploadImageFiles } from "@/lib/image-upload-client";
 import { countsAsRequiredPhoto } from "@/lib/image-roles";
 
 // Nome de pasta/arquivo seguro a partir do nome do produto da planilha.
@@ -307,12 +308,7 @@ export function ProductImagesPanel({
     setUploading(true);
     setMessage(null);
     try {
-      const form = new FormData();
-      [...files].forEach((file) => form.append("files", file));
-      const response = await fetch(`/api/products/${productId}/extra-images`, { method: "POST", body: form });
-      const data = await response.json().catch(() => ({}));
-      if (!response.ok || !data.ok) throw new Error(data.error || "Falha ao enviar a foto.");
-      await refresh();
+      await uploadImageFiles(`/api/products/${productId}/extra-images`, [...files], async () => { await refresh(); });
       setMessage({ type: "success", text: "Foto(s) adicionada(s)." });
     } catch (error) {
       setMessage({ type: "error", text: error instanceof Error ? error.message : "Falha ao enviar a foto." });

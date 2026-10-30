@@ -45,6 +45,22 @@ beforeEach(() => {
 });
 
 describe("POST /api/products/[id]/ai-reference-images", () => {
+  it('recebe multipart de 11 MiB sem truncar a imagem', async () => {
+    const form = new FormData();
+    form.append('files', new File([new Uint8Array(11 * 1024 * 1024)], 'foto.jpg', { type: 'image/jpeg' }));
+    const res = await POST(new Request('http://localhost/api', { method: 'POST', body: form }), params);
+    expect(res.status).toBe(200);
+    expect(vi.mocked(normalizeForUpload).mock.calls[0][0].byteLength).toBe(11 * 1024 * 1024);
+    expect(productUpdate).toHaveBeenCalledWith(expect.objectContaining({ data: expect.objectContaining({ aiReferenceSource: 'own' }) }));
+  });
+  it('recusa foto acima de 20 MiB com 413 sem hospedar ou alterar referências', async () => {
+    const form = new FormData();
+    form.append('files', new File([new Uint8Array(21 * 1024 * 1024)], 'foto.jpg', { type: 'image/jpeg' }));
+    const res = await POST(new Request('http://localhost/api', { method: 'POST', body: form }), params);
+    expect(res.status).toBe(413);
+    expect(uploadImage).not.toHaveBeenCalled();
+    expect(productUpdate).not.toHaveBeenCalled();
+  });
   it("link que nao baixa: responde 400 sem alterar as referencias", async () => {
     vi.mocked(fetchImageBytes).mockResolvedValue(null);
     const res = await POST(jsonRequest("https://www.mercadolivre.com.br/item/up/MLBU1"), params);

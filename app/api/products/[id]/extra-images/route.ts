@@ -1,3 +1,4 @@
+import { ImageUploadError, readImageUpload } from "@/lib/image-upload-server";
 import { NextResponse } from "next/server";
 import { ensureProjectAccess } from "@/lib/project-context";
 import { prisma } from "@/lib/prisma";
@@ -56,9 +57,7 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
     const contentType = request.headers.get("content-type") || "";
 
     if (contentType.includes("multipart/form-data")) {
-      const form = await request.formData();
-      const files = [...form.getAll("files"), form.get("file")].filter((f): f is File => f instanceof File);
-      if (!files.length) return NextResponse.json({ ok: false, error: "Envie pelo menos uma imagem." }, { status: 400 });
+      const files = await readImageUpload(request);
       for (const file of files) {
         const raw = new Uint8Array(await file.arrayBuffer());
         // Toda foto extra entra em quadro branco 1200x1200 PNG - mesma dimensao das
@@ -101,6 +100,7 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
     await maybeConsumeCredit(id, access.user?.email ?? null);
     return NextResponse.json({ ok: true, created });
   } catch (error) {
+    if (error instanceof ImageUploadError) return NextResponse.json({ ok: false, error: error.message }, { status: error.status });
     const msg = error instanceof Error ? error.message : "";
     // "Failed to parse body as FormData" = envio chegou truncado (conexao caiu
     // ou arquivo muito grande p/ o proxy). Mensagem em ingles crua confundia.

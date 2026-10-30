@@ -43,3 +43,20 @@ it("remove sem abrir o visualizador e mantém links de download", async () => {
   await click(container.querySelector("button")!); expect(remove).toHaveBeenCalledOnce(); expect(dialog()).toBeNull();
   await click(container.querySelector("a")!); expect(dialog()).toBeNull();
 });
+
+it('envia referências separadas e conserva a primeira foto quando a segunda falha', async () => {
+  const requests: string[][] = [];
+  vi.stubGlobal('fetch', async (_url: string, init: RequestInit) => {
+    requests.push(((init.body as FormData).getAll('files') as File[]).map(file => file.name));
+    return requests.length === 1
+      ? new Response(JSON.stringify({ ok: true, images: [urls[0]] }))
+      : new Response(JSON.stringify({ ok: false, error: 'Interrompido' }), { status: 400 });
+  });
+  await render(createElement(OwnImagesPanel, { productId: 'p', endpoint: 'ai-reference-images', initial: [], embedded: true }));
+  const input = container.querySelector<HTMLInputElement>('input[type="file"]')!;
+  Object.defineProperty(input, 'files', { value: [new File(['a'], 'a.jpg', { type: 'image/jpeg' }), new File(['b'], 'b.jpg', { type: 'image/jpeg' })] });
+  await act(async () => input.dispatchEvent(new Event('change', { bubbles: true })));
+  expect(requests).toEqual([['a.jpg'], ['b.jpg']]);
+  expect(container.querySelector('[data-lightbox-src]')?.getAttribute('data-lightbox-src')).toBe(urls[0]);
+  expect(container.textContent).toMatch(/b.jpg.*1.*enviada/);
+});

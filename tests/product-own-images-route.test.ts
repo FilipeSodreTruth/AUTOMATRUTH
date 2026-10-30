@@ -105,6 +105,14 @@ describe("POST /api/products/[id]/own-images", () => {
 });
 
 describe("POST /api/products/[id]/extra-images", () => {
+  it.each([['próprias', ownImagesPOST], ['extras', extraImagesPOST]])('upload de fotos %s excessivo não hospeda, escreve ou debita', async (_name, post) => {
+    const request = new Request('http://localhost/api', { method: 'POST', headers: { 'content-type': 'multipart/form-data; boundary=x', 'content-length': String(25 * 1024 * 1024) }, body: 'x' });
+    const res = await post(request, params);
+    expect(res.status).toBe(413);
+    expect(productUpdate).not.toHaveBeenCalled();
+    expect(imageCreate).not.toHaveBeenCalled();
+    expect(maybeConsumeCredit).not.toHaveBeenCalled();
+  });
   it("conta cliente fora de ativa: devolve o 403 do gate sem criar imagem nem debitar", async () => {
     vi.mocked(gateProjectMutation).mockResolvedValue(
       NextResponse.json({ ok: false, error: "Plano encerrado." }, { status: 403 })
