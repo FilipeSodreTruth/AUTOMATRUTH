@@ -1,4 +1,13 @@
 import { z } from 'zod';
+export type AggregateCoverage = {
+    aggregate: string;
+    field: string;
+    group: Record<string, unknown>;
+    rows: number;
+    observed: number;
+    missing: number;
+    nullCount: number;
+};
 export type Row = Record<string, unknown>;
 export const MAX_ROWS = 20000;
 export const fieldSchema = z.string().min(1).max(120).regex(/^[a-zA-Z_][a-zA-Z0-9_]*$/).refine(s => !['__proto__', 'prototype', 'constructor'].includes(s), 'Unsafe field');
@@ -29,7 +38,7 @@ function bounded(rows: Row[]) {
 export function transformRows(input: Row[], operations: Operation[], resolve: (id: string) => {
     rows: Row[];
     complete: boolean;
-}): Row[] {
+}, report?: (coverage: AggregateCoverage) => void): Row[] {
     let rows = input.map(r => ({ ...r }));
     for (const op of operations) {
         const requireField = (field: string) => {
@@ -91,12 +100,16 @@ export function transformRows(input: Row[], operations: Operation[], resolve: (i
                         value = op.fn === 'trim' ? v.trim() : op.fn === 'lower' ? v.toLowerCase() : v.toUpperCase();
                     }
                     else if (['year', 'month', 'day'].includes(op.fn)) {
-                        if (typeof v !== 'string' || !/^\d{4}-\d{2}-\d{2}(T.*)?$/.test(v))
-                            throw new Error('Date requires ISO string.');
+                        if (typeof v !== 'string' || !/^\d{4}-\d{2}-\d{2}(?:T\d{2}:\d{2}:\d{2}(?:\.\d{1,3})?(?:Z|[+-]\d{2}:\d{2}))?$/.test(v))
+                            throw new Error('Date requires valid ISO date or timestamp with explicit timezone.');
+                        const literal = v.slice(0, 10), calendar = new Date(literal + 'T00:00:00Z');
+                        if (!Number.isFinite(calendar.getTime()) || calendar.toISOString().slice(0, 10) !== literal)
+                            throw new Error('Invalid calendar date.');
                         const d = new Date(v);
                         if (!Number.isFinite(d.getTime()))
-                            throw new Error('Invalid date');
-                        value = op.fn === 'year' ? d.getUTCFullYear() : op.fn === 'month' ? d.getUTCMonth() + 1 : d.getUTCDate();
+                            throw new Error('Invalid date.');
+                        const parts = v.length === 10 ? { year: Number(v.slice(0, 4)), month: Number(v.slice(5, 7)), day: Number(v.slice(8, 10)) } : Object.fromEntries(new Intl.DateTimeFormat('en-US', { timeZone: 'America/Sao_Paulo', year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(d).map(p => [p.type, Number(p.value)]));
+                        value = parts[op.fn];
                     }
                     else {
                         if (op.valueField && !own(r, op.valueField))
@@ -157,6 +170,8 @@ export function transformRows(input: Row[], operations: Operation[], resolve: (i
                 }
                 else if (matches.length) {
                     for (const r of matches) {
+                        if (Object.keys(r).some(f => own(l, (op.prefix || 'right_') + f)))
+                            throw new Error('Join prefix collides with an existing field; choose a different prefix.');
                         out.push({ ...l, ...Object.fromEntries(Object.entries(r).map(([f, v]) => [(op.prefix || 'right_') + f, v])) });
                         bounded(out);
                     }
@@ -188,6 +203,7 @@ export function transformRows(input: Row[], operations: Operation[], resolve: (i
                     }
                     if (!a.field)
                         throw new Error('Aggregate requires field.');
+                    report?.({ aggregate: a.as, field: a.field, group: Object.fromEntries(op.by.filter(f => items[0] && own(items[0], f)).map(f => [f, items[0][f]])), rows: items.length, observed: items.filter(r => own(r, a.field!) && r[a.field!] !== null).length, missing: items.filter(r => !own(r, a.field!)).length, nullCount: items.filter(r => own(r, a.field!) && r[a.field!] === null).length });
                     const values = items.filter(r => own(r, a.field!) && r[a.field!] !== null).map(r => r[a.field!]);
                     if (a.fn === 'countDistinct') {
                         out[a.as] = new Set(values.map(v => JSON.stringify([typeof v, v]))).size;
@@ -195,6 +211,8 @@ export function transformRows(input: Row[], operations: Operation[], resolve: (i
                     }
                     const numbers = values.map(numeric).sort((a, b) => a - b);
                     out[a.as] = !numbers.length ? (a.fn === 'sum' ? 0 : null) : a.fn === 'sum' ? numbers.reduce((a, b) => a + b, 0) : a.fn === 'avg' ? numbers.reduce((a, b) => a + b, 0) / numbers.length : a.fn === 'min' ? numbers[0] : a.fn === 'max' ? numbers[numbers.length - 1] : (numbers[Math.floor((numbers.length - 1) / 2)] + numbers[Math.floor(numbers.length / 2)]) / 2;
+                    if (out[a.as] !== null)
+                        numeric(out[a.as]);
                 }
                 return out;
             });

@@ -2,9 +2,10 @@ import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import type { AssistantContext } from '../access';
 import { collectRecords, describeSources, type DatasetData } from './sources';
-import { fieldSchema, MAX_ROWS, operationsSchema, transformRows, type Row, type Operation } from './engine';
+import { fieldSchema, MAX_ROWS, operationsSchema, transformRows, type Row, type Operation, type AggregateCoverage } from './engine';
 type WorkspaceDataset = DatasetData & {
     restrictions?: Operation[];
+    aggregateCoverage?: AggregateCoverage[];
 };
 const id = z.string().min(1).max(100);
 const loadSchema = z.object({ source: z.enum(['local', 'bling']), resource: z.string().min(1).max(100), filters: z.record(z.string(), z.unknown()).optional(), fields: z.array(fieldSchema).max(100).optional(), mode: z.enum(['list', 'details']).optional(), ids: z.array(z.string()).max(100).optional(), limit: z.number().int().min(1).max(5000).optional(), idsFrom: z.object({ datasetId: id, field: fieldSchema }).strict().optional() }).strict();
@@ -61,7 +62,7 @@ export function createInvestigationWorkspace(context: AssistantContext, options:
                 columnMap.set(name, c);
             }
         const columns = [...columnMap].slice(0, 100).map(([name, c]) => ({ name, types: [...c.types], missingCount: d.rows.length - c.present, nullCount: c.nullCount }));
-        const result = { verified: true, datasetId, rowCount: d.rows.length, complete: d.complete, scope: d.scope, restrictions: d.restrictions || [], sources: d.sources, warnings: [...d.warnings], columns, sample: [] as Row[], offset, returned: 0, sampleTruncated: false };
+        const result = { verified: true, datasetId, rowCount: d.rows.length, complete: d.complete, scope: d.scope, restrictions: d.restrictions || [], aggregateCoverage: (d.aggregateCoverage || []).slice(0, 50), aggregateCoverageSummary: { entries: (d.aggregateCoverage || []).length, observed: (d.aggregateCoverage || []).reduce((n, c) => n + c.observed, 0), missing: (d.aggregateCoverage || []).reduce((n, c) => n + c.missing, 0), nullCount: (d.aggregateCoverage || []).reduce((n, c) => n + c.nullCount, 0) }, aggregateCoverageTruncated: (d.aggregateCoverage || []).length > 50, sources: d.sources, warnings: [...d.warnings], columns, sample: [] as Row[], offset, returned: 0, sampleTruncated: false };
         for (const r of d.rows.slice(offset, offset + limit)) {
             const sample = Object.fromEntries(Object.entries(r).filter(([k]) => fieldSchema.safeParse(k).success && (!fields || fields.includes(k))));
             result.sample.push(sample);
@@ -78,7 +79,9 @@ export function createInvestigationWorkspace(context: AssistantContext, options:
         if (JSON.stringify(result).length > 16000) {
             result.sources = [];
             result.restrictions = [];
-            result.warnings = ['Metadata exceeded output limit; narrow collection filters.'];
+            result.aggregateCoverage = [];
+            result.aggregateCoverageTruncated = true;
+            result.warnings = ['Metadata exceeded output limit; narrow collection filters. Aggregate coverage summary counts remain available; totals describe observed non-null values.'];
             result.scope = d.scope.slice(0, 1000);
         }
         return result;
@@ -130,10 +133,11 @@ export function createInvestigationWorkspace(context: AssistantContext, options:
                     const parsed = transformSchema.parse(args);
                     const base = get(parsed.datasetId);
                     const referenced: WorkspaceDataset[] = [];
-                    const rows = transformRows(base.rows, parsed.operations, datasetId => { const d = get(datasetId); referenced.push(d); return d; });
+                    const coverage: AggregateCoverage[] = [];
+                    const rows = transformRows(base.rows, parsed.operations, datasetId => { const d = get(datasetId); referenced.push(d); return d; }, c => coverage.push(c));
                     const all = [base, ...referenced];
                     const restrictions = [...all.flatMap(d => d.restrictions || []), ...parsed.operations];
-                    const combined: WorkspaceDataset = { rows, restrictions, complete: all.every(d => d.complete), scope: [...new Set(all.map(d => d.scope))].join(' + ') + '; derived operations: ' + JSON.stringify(parsed.operations), sources: all.flatMap(d => d.sources).filter((s, i, a) => a.findIndex(v => JSON.stringify(v) === JSON.stringify(s)) === i), warnings: [...new Set([...all.flatMap(d => d.warnings), 'Derived result only describes the explicit source scopes and operations; scoped anti joins do not prove global absence.'])], binding };
+                    const combined: WorkspaceDataset = { rows, restrictions, aggregateCoverage: [...all.flatMap(d => d.aggregateCoverage || []), ...coverage], complete: all.every(d => d.complete), scope: [...new Set(all.map(d => d.scope))].join(' + ') + '; derived operations: ' + JSON.stringify(parsed.operations), sources: all.flatMap(d => d.sources).filter((s, i, a) => a.findIndex(v => JSON.stringify(v) === JSON.stringify(s)) === i), warnings: [...new Set([...all.flatMap(d => d.warnings), ...(coverage.some(c => c.missing || c.nullCount) ? ['Aggregates describe observed non-null values only; inspect aggregateCoverage for missing and null counts.'] : []), 'Derived result only describes the explicit source scopes and operations; scoped anti joins do not prove global absence.'])], binding };
                     return metadata(store(combined));
                 }
                 const parsed = inspectSchema.parse(args);
