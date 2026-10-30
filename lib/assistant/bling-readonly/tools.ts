@@ -35,6 +35,7 @@ export async function createReadonlyBlingTools(context:AssistantContext,options:
    if(!Array.isArray(body.data))throw new Error('Página inválida.');
    return {...body,data:body.data.slice(0,Number(args.limite??100)),pagination:{page:args.pagina??1,limit:args.limite??100,hasMore:null,total:null,verified:false},complete:false,warning:'O Bling pode ignorar a paginação de categorias financeiras. Exibimos somente o limite solicitado; este recorte não confirma total, ausência ou fim da lista.'};
   }
+  if(name==='bling_read_list_products'&&(body.error||body.errors||body.success===false||body.complete===false||body.incomplete===true||body.partial===true||(Array.isArray(body.data)&&body.data.length<Number(args.limite??100)&&(body.pagination?.hasMore===true||body.meta?.hasMore===true))))throw new Error('Página de produtos incompleta.');
   if(!definition.detail&&!definition.singleton){if(!Array.isArray(body.data)||body.data.length>Number(args.limite??100))throw new Error('Página inválida.');return {...body,pagination:{page:args.pagina??1,limit:args.limite??100,hasMore:body.data.length===Number(args.limite??100),total:null},complete:false,scope:'Uma página; use contagem para total.'};}return body;
  }
  return {tools:allowed.map(d=>({name:d.name,description:d.description,inputSchema:z.toJSONSchema(d.schema) as {type:'object'},annotations:{readOnlyHint:true,destructiveHint:false,openWorldHint:false}})),callRaw,call:callRaw,close:async()=>{closed=true;controller.abort();}};

@@ -10,7 +10,19 @@ export async function compareProjectCatalog(context:AssistantContext,options:{si
  const checkedAt=new Date().toISOString();
  const summary:Record<Group,number>={present:0,excludedOnly:0,missing:0,ambiguous:0,unverified:0};
  const groups:Record<Group,Entry[]>={present:[],excludedOnly:[],missing:[],ambiguous:[],unverified:[]};
- const signal=AbortSignal.any([AbortSignal.timeout(40000),...(options.signal?[options.signal]:[])]);
+ const deadline=new AbortController();
+ const deadlineTimer=setTimeout(()=>deadline.abort(),40000);
+ const signal=AbortSignal.any([deadline.signal,...(options.signal?[options.signal]:[])]);
+ // Race reads that cannot themselves be cancelled (notably Prisma) against the total deadline.
+ function bounded<T>(read:()=>PromiseLike<T>):Promise<T>{
+  signal.throwIfAborted();
+  return new Promise<T>((resolve,reject)=>{
+   const abort=()=>{cleanup();reject(new Error('Consulta interrompida.'));};
+   const cleanup=()=>signal.removeEventListener('abort',abort);
+   signal.addEventListener('abort',abort,{once:true});
+   Promise.resolve().then(()=>{signal.throwIfAborted();return read();}).then(value=>{cleanup();if(signal.aborted)reject(new Error('Consulta interrompida.'));else resolve(value);},error=>{cleanup();reject(error);});
+  });
+ }
  let localReadComplete=false,verificationComplete=false;
  let localTotal=0,uniqueSkus=0,localLimitExceeded=false,invalidLocalRecords=0,duplicateLocalRecords=0,excludedRecordsWithPresent=0;
  let session:Awaited<ReturnType<typeof createReadonlyBlingTools>>=null;
@@ -19,7 +31,7 @@ export async function compareProjectCatalog(context:AssistantContext,options:{si
  let connectionChanged=false;
  try{
   signal.throwIfAborted();
-  const rows=await prisma.productReview.findMany({where:{projectId:context.projectId},select:{id:true,sku:true,originalName:true},orderBy:{id:'asc'},take:2001});
+  const rows=await bounded(()=>prisma.productReview.findMany({where:{projectId:context.projectId},select:{id:true,sku:true,originalName:true},orderBy:{id:'asc'},take:2001}));
   signal.throwIfAborted();localReadComplete=true;localTotal=rows.length;localLimitExceeded=rows.length>2000;
   for(const row of rows.slice(0,2000)){
    const sku=typeof row.sku==='string'?row.sku.trim():'';
@@ -28,11 +40,11 @@ export async function compareProjectCatalog(context:AssistantContext,options:{si
   }
   uniqueSkus=records.size;
   if(localLimitExceeded)throw new Error('Limite local excedido.');
-  const status=await getReadonlyBlingStatus(context);
+  const status=await bounded(()=>getReadonlyBlingStatus(context));
   if(!status.configured||!status.connected||!status.grantedScopes.includes('98309'))throw new Error('Conexão indisponível.');
-  const initialToken=await getReadonlyBlingAccess(context,{signal});if(!initialToken)throw new Error('Conexão indisponível.');
-  async function stable(){signal.throwIfAborted();try{const status=await getReadonlyBlingStatus(context);if(!status.configured||!status.connected)throw new Error('Conexão mudou.');const token=await getReadonlyBlingAccess(context,{signal});if(token!==initialToken)throw new Error('Conexão mudou.');}catch(error){connectionChanged=true;throw error;}}
-  session=await createReadonlyBlingTools(context,{signal});if(!session)throw new Error('Conexão indisponível.');
+  const initialToken=await bounded(()=>getReadonlyBlingAccess(context,{signal}));if(!initialToken)throw new Error('Conexão indisponível.');
+  async function stable(){signal.throwIfAborted();try{const status=await bounded(()=>getReadonlyBlingStatus(context));if(!status.configured||!status.connected)throw new Error('Conexão mudou.');const token=await bounded(()=>getReadonlyBlingAccess(context,{signal}));if(token!==initialToken)throw new Error('Conexão mudou.');}catch(error){connectionChanged=true;throw error;}}
+  session=await bounded(async()=>{const created=await createReadonlyBlingTools(context,{signal});if(signal.aborted){void created?.close();signal.throwIfAborted();}return created;});if(!session)throw new Error('Conexão indisponível.');
   const skus=[...records.keys()];let requests=0,lastStart:number|null=null;
   const globalIds=new Set<string>();
   for(let start=0;start<skus.length;start+=100){
@@ -40,11 +52,11 @@ export async function compareProjectCatalog(context:AssistantContext,options:{si
    try{
     for(let page=1;!complete;page++){
      if(requests>=50)throw new Error('Limite de consultas.');
-     if(lastStart!==null){const wait=Math.max(0,400-(Date.now()-lastStart));if(wait)await new Promise<void>((resolve,reject)=>{const done=()=>{signal.removeEventListener('abort',abort);resolve();};const timer=setTimeout(done,wait);const abort=()=>{clearTimeout(timer);reject(new Error('Cancelado.'));};signal.addEventListener('abort',abort,{once:true});if(signal.aborted)abort();});}
+     if(lastStart!==null){const wait=Math.max(0,400-(Date.now()-lastStart));if(wait)await new Promise<void>((resolve,reject)=>{const done=()=>{signal.removeEventListener('abort',abort);resolve();};const timer=setTimeout(done,wait);const abort=()=>{clearTimeout(timer);signal.removeEventListener('abort',abort);reject(new Error('Cancelado.'));};signal.addEventListener('abort',abort,{once:true});if(signal.aborted)abort();});}
      await stable();lastStart=Date.now();requests++;
-     const response=await session.callRaw('bling_read_list_products',{codigos:batch,tipo:'T',criterio:5,pagina:page,limite:100},{signal});
+     const response=await bounded(()=>session!.callRaw('bling_read_list_products',{codigos:batch,tipo:'T',criterio:5,pagina:page,limite:100},{signal}));
      await stable();
-     if(!Array.isArray(response.data)||response.data.length>100)throw new Error('Página inválida.');
+     if(response.error||response.errors||response.success===false||response.incomplete===true||response.partial===true||!Array.isArray(response.data)||response.data.length>100||(response.data.length<100&&(response.pagination?.hasMore===true||response.meta?.hasMore===true)))throw new Error('Página inválida.');
      for(const row of response.data){
       if(!row||typeof row!=='object'||Array.isArray(row)||!((typeof row.id==='string'&&/^[1-9]\d{0,29}$/.test(row.id))||(typeof row.id==='number'&&Number.isSafeInteger(row.id)&&row.id>0))||typeof row.codigo!=='string'||!wanted.has(row.codigo.trim())||!['A','I','E'].includes(row.situacao))throw new Error('Linha inválida ou filtro ignorado.');
       const id=String(row.id);if(globalIds.has(id))throw new Error('Identificador repetido.');globalIds.add(id);
@@ -58,7 +70,7 @@ export async function compareProjectCatalog(context:AssistantContext,options:{si
   }
   await stable();verificationComplete=true;
  }catch{/* Unfinished evidence remains unverified; never infer absence from errors. */}
- finally{await Promise.resolve(session?.close()).catch(()=>{});}
+ finally{clearTimeout(deadlineTimer);void Promise.resolve(session?.close()).catch(()=>{});}
  if(connectionChanged){results.clear();excludedRecordsWithPresent=0;}
  for(const [sku,entry] of records)add(results.get(sku)??'unverified',entry);
  // Preserve exact counts while keeping evidence below the agent's 24k tool-result limit.
