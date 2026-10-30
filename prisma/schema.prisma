@@ -9,6 +9,10 @@ datasource db {
 }
 
 model User {
+  assistantConversations AssistantConversation[]
+  assistantMessages AssistantMessage[]
+  assistantComparisons AssistantComparison[]
+  assistantLeases AssistantLease[]
   id            String        @id @default(cuid())
   email         String        @unique
   name          String?
@@ -119,6 +123,12 @@ model DeletedProductLog {
 }
 
 model Project {
+  assistantConversations AssistantConversation[]
+  assistantMessages AssistantMessage[]
+  assistantComparisons AssistantComparison[]
+  assistantLeases AssistantLease[]
+  blingMcpConnection ProjectBlingMcpConnection?
+  blingReadonlyConnection ProjectBlingReadonlyConnection?
   id            String        @id @default(cuid())
   name          String
   description   String?
@@ -1329,4 +1339,153 @@ model CategoryPackageDimension {
   source       String   @default("ia")
   createdAt    DateTime @default(now())
   updatedAt    DateTime @updatedAt
+}
+
+
+model AssistantConversation {
+ id String @id @default(cuid())
+ projectId String
+ userId String
+ title String @default("Nova conversa")
+ createdAt DateTime @default(now())
+ updatedAt DateTime @updatedAt
+ project Project @relation(fields:[projectId], references:[id], onDelete:Cascade)
+ user User @relation(fields:[userId], references:[id], onDelete:Cascade)
+ messages AssistantMessage[]
+ comparisons AssistantComparison[]
+ @@index([projectId,userId,updatedAt])
+}
+
+model AssistantMessage {
+ id String @id @default(cuid())
+ conversationId String
+ projectId String
+ userId String
+ requestId String
+ role String
+ content String
+ evidence Json @default("[]")
+ usage Json @default("{}")
+ createdAt DateTime @default(now())
+ conversation AssistantConversation @relation(fields:[conversationId],references:[id],onDelete:Cascade)
+ project Project @relation(fields:[projectId],references:[id],onDelete:Cascade)
+ user User @relation(fields:[userId],references:[id],onDelete:Cascade)
+ @@unique([conversationId,requestId,role])
+ @@index([projectId,userId])
+}
+
+model AssistantComparison {
+ id String @id @default(cuid())
+ conversationId String
+ projectId String
+ userId String
+ requestId String
+ state String @default("pending")
+ inputs Json
+ results Json @default("[]")
+ cache Json @default("{}")
+ createdAt DateTime @default(now())
+ updatedAt DateTime @updatedAt
+ conversation AssistantConversation @relation(fields:[conversationId],references:[id],onDelete:Cascade)
+ project Project @relation(fields:[projectId],references:[id],onDelete:Cascade)
+ user User @relation(fields:[userId],references:[id],onDelete:Cascade)
+ @@unique([projectId,userId,requestId])
+ @@index([projectId,userId,state])
+}
+
+model AssistantLease {
+ id String @id
+ projectId String
+ userId String
+ kind String
+ token String
+ expiresAt DateTime
+ project Project @relation(fields:[projectId],references:[id],onDelete:Cascade)
+ user User @relation(fields:[userId],references:[id],onDelete:Cascade)
+ @@unique([projectId,userId,kind])
+}
+
+model ProjectBlingMcpConnection {
+ projectId String @id
+ credentials String
+ revision Int @default(0)
+ lockToken String?
+ lockExpiresAt DateTime?
+ createdAt DateTime @default(now())
+ updatedAt DateTime @updatedAt
+ project Project @relation(fields:[projectId],references:[id],onDelete:Cascade)
+}
+
+model ProjectBlingReadonlyConnection {
+ projectId String @id
+ credentials String
+ revision Int @default(0)
+ lockToken String?
+ lockExpiresAt DateTime?
+ createdAt DateTime @default(now())
+ updatedAt DateTime @updatedAt
+ project Project @relation(fields:[projectId],references:[id],onDelete:Cascade)
+}
+
+model AssistantBudgetPolicy {
+ id String @id
+ dailyMessagesPerUser Int @default(100)
+ dailyProjectUsd Decimal @default(5) @db.Decimal(18,9)
+ maxTurnUsd Decimal @default(0.25) @db.Decimal(18,9)
+ minIntervalSeconds Int @default(5)
+ maxConcurrentTurns Int @default(3)
+ paused Boolean @default(false)
+ updatedAt DateTime @updatedAt
+}
+
+model AssistantTurnLog {
+ id String @id @default(cuid())
+ projectId String
+ projectName String
+ userId String
+ userName String?
+ userEmail String
+ conversationId String
+ requestId String
+ model String
+ day String
+ state String @default("running")
+ failureCode String?
+ startedAt DateTime @default(now())
+ finishedAt DateTime?
+ durationMs Int?
+ calls AssistantModelCall[]
+ @@index([userId,day])
+ @@index([projectId,startedAt])
+ @@index([conversationId,requestId])
+}
+
+model AssistantModelCall {
+ id String @id @default(cuid())
+ turnId String
+ projectId String
+ userId String
+ day String
+ stage String
+ requestedModel String
+ returnedModel String?
+ generationId String?
+ provider String?
+ state String @default("reserved")
+ reservedUsd Decimal @db.Decimal(18,9)
+ costUsd Decimal? @db.Decimal(18,9)
+ heldUsd Decimal @db.Decimal(18,9)
+ promptTokens Int?
+ completionTokens Int?
+ reasoningTokens Int?
+ cachedTokens Int?
+ httpStatus Int?
+ failureCode String?
+ startedAt DateTime @default(now())
+ finishedAt DateTime?
+ durationMs Int?
+ turn AssistantTurnLog @relation(fields:[turnId],references:[id],onDelete:Restrict)
+ @@index([projectId,day])
+ @@index([turnId])
+ @@index([startedAt])
 }

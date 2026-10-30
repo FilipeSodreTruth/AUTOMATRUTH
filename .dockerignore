@@ -13,3 +13,7 @@ prisma/dev.db-journal
 tsconfig.tsbuildinfo
 .claude
 .DS_Store
+
+.robot-token
+comparacao-codex
+rollback-*.json

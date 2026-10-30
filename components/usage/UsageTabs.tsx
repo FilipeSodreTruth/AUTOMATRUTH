@@ -1,9 +1,10 @@
 import Link from "next/link";
 
-export type UsageTab = "custo" | "clientes" | "layout";
+export type UsageTab = "custo" | "clientes" | "layout" | "assistentes";
 
 const TABS: Array<{ tab: UsageTab; label: string }> = [
   { tab: "custo", label: "Custo de IA" },
+  { tab: "assistentes", label: "Assistentes" },
   { tab: "clientes", label: "Clientes" },
   // Layout Nuvemshop e um agente SEPARADO (repo robo-de-fotos-truthcommerce),
   // que so compartilha com a gente a assinatura do Codex. Aba propria porque
@@ -17,7 +18,7 @@ const TABS: Array<{ tab: UsageTab; label: string }> = [
 // padrao de aba de PricingMarketplaceTabs (query param na propria rota).
 export function UsageTabs({ active }: { active: UsageTab }) {
   return (
-    <nav aria-label="Secao de uso e gasto" className="mb-6 flex gap-2 border-b" style={{ borderColor: "var(--line)" }}>
+    <nav aria-label="Secao de uso e gasto" className="mb-6 flex flex-wrap gap-2 border-b" style={{ borderColor: "var(--line)" }}>
       {TABS.map((t) => {
         const isActive = t.tab === active;
         return (
