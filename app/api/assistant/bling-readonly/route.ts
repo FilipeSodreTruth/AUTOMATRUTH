@@ -1,9 +1,9 @@
-import { assistantRoute, AssistantHttpError, readLimitedBody } from '@/lib/assistant/http';
+import { assistantRoute, assistantPublicOrigin, AssistantHttpError, readLimitedBody } from '@/lib/assistant/http';
 import { configureReadonlyBling, disconnectReadonlyBling, getReadonlyBlingStatus, startReadonlyBlingConnection } from '@/lib/assistant/bling-readonly/auth';
 export const runtime = 'nodejs';
 const headers = { 'cache-control': 'no-store' };
 export const GET = (request: Request) => assistantRoute(request, false, async (context) => Response.json(await getReadonlyBlingStatus(context), { headers }));
-export const POST = (request: Request) => assistantRoute(request, true, async (context) => Response.json(await startReadonlyBlingConnection(context, new URL(request.url).origin), { headers }));
+export const POST = (request: Request) => assistantRoute(request, true, async (context) => Response.json(await startReadonlyBlingConnection(context, assistantPublicOrigin(request)), { headers }));
 export const PUT = (request: Request) => assistantRoute(request, true, async (context) => {
     let body: unknown;
     try {

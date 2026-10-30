@@ -198,3 +198,21 @@ it('abre o guia em modal fora do popover e fecha sem alterar a conexão', async 
   expect(document.body.style.overflow).not.toBe('hidden');
   expect(fetcher).not.toHaveBeenCalled();
 });
+
+it.each([
+  [401, {error:'Sessão necessária.'}, 'Sua sessão expirou'],
+  [403, {error:'Origem não permitida.'}, 'endereço do site'],
+  [403, {error:'Projeto ativo indisponível.'}, 'projeto ativo mudou'],
+  [500, {error:'sensitive-server-detail'}, 'servidor não conseguiu salvar'],
+])('explica a falha %s sem culpar credenciais nem revelar resposta bruta', async (status, body, expected) => {
+  vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify(body), {status})));
+  const c = await render({...empty, configured:false});
+  c.querySelector<HTMLInputElement>('[name="clientId"]')!.value = 'id';
+  const secret = c.querySelector<HTMLInputElement>('[name="clientSecret"]')!;
+  secret.value = 'do-not-show';
+  await act(async () => c.querySelector('form')!.dispatchEvent(new Event('submit', {bubbles:true, cancelable:true})));
+  expect(c.querySelector('[role="alert"]')?.textContent).toContain(expected);
+  expect(c.textContent).not.toContain('sensitive-server-detail');
+  expect(c.textContent).not.toContain('do-not-show');
+  expect(secret.value).toBe('');
+});

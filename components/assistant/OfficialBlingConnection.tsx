@@ -73,12 +73,29 @@ export function OfficialBlingConnection({ projectId, initialStatus, compact = fa
         method: "PUT", headers: { "content-type": "application/json" },
         body: JSON.stringify({ clientId: fields.get("clientId"), clientSecret: fields.get("clientSecret") }),
       });
-      if (!response.ok) throw new Error();
+      if (!response.ok) {
+        const detail = await response.json().catch(() => ({}));
+        const text = response.status === 401
+          ? "Sua sessão expirou. Entre novamente e abra o projeto."
+          : detail.code === "ASSISTANT_ORIGIN_DENIED" || detail.error === "Origem não permitida."
+          ? "O servidor não reconheceu o endereço do site. Atualize a página; se persistir, avise o administrador."
+          : detail.error === "Projeto ativo indisponível."
+          ? "O projeto ativo mudou. Abra este projeto novamente antes de configurar a conexão."
+          : response.status === 403
+          ? "Você não tem acesso para configurar a conexão neste projeto."
+          : response.status === 400
+          ? "Confira se o Client ID e o Client Secret foram preenchidos por completo."
+          : response.status === 503
+          ? "A conexão do assistente está indisponível no servidor. Avise o administrador."
+          : "O servidor não conseguiu salvar o aplicativo. Tente novamente; se persistir, avise o administrador.";
+        setNotice({ text, error: true });
+        return;
+      }
       form.reset();
       setStatus({ configured: true, connected: false, needsReconnect: false, connectedAt: null, grantedScopes: [] });
       setNotice({ text: "Aplicativo configurado. Confira o consentimento no Bling antes de autorizar.", error: false });
     } catch {
-      setNotice({ text: "Não foi possível configurar o aplicativo. Confira as credenciais e tente novamente.", error: true });
+      setNotice({ text: "Não foi possível acessar o servidor. Verifique sua conexão e tente novamente.", error: true });
     } finally {
       // Never retain the secret after a submission, including failed requests.
       const secret = form.elements.namedItem("clientSecret") as HTMLInputElement | null;
