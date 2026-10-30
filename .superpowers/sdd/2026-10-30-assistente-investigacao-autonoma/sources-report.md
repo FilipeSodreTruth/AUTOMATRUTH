@@ -10,3 +10,7 @@ Limits: unsupported response structures fail safely; canonical projections inten
 ## Review corrections
 
 RED: four new regressions failed for short-page limit truncation, singleton partial/error flags, detail partial/error flags, and empty company data. GREEN: all 18 source tests and 7 existing readonly-tools tests pass. `npx tsc --noEmit --pretty false` passes. Common response-envelope validation now applies to every mode, upstream partial signals prevent completion, and requested-limit truncation is checked before short-page completion. Empty company projections cannot become verified records. No extra network or business mutation used.
+
+## Local catalog coverage
+
+RED: local schema metadata omitted ncm/productType/categoryId. GREEN: added the three existing safe scalar fields to explicit Prisma selection, projection, and capability metadata; 19 source tests plus 7 readonly-tools tests pass, and TypeScript passes. ProductReview contains no scalar dimensions or weights, so none were invented or extracted from raw/enriched JSON fields.
