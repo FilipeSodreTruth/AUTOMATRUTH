@@ -46,6 +46,8 @@ export async function createAssistantMcp(
         throw new Error("Ferramenta não permitida.");
       let result: unknown;
       if (name.startsWith("bling_") && official) {
+        const currentConnection=await getReadonlyBlingStatus(context);
+        if(currentConnection.configured!==ownStatus.configured)throw new Error("A conexão mudou; inicie uma nova sessão de consulta.");
         result = await official.call(name, request.params.arguments ?? {}, {signal: extra.signal});
       } else if (name === "get_comparison_result" && comparisonResult) {
         const args = request.params.arguments;
