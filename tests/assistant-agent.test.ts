@@ -200,3 +200,4 @@ it("não publica certeza inventada depois de todas as consultas falharem", async
   expect(result.content).not.toContain("existe no Bling");
   expect(result.content).toMatch(/não foi possível verificar/i);
 });
+it('descreve a conta própria e impede fallback silencioso no prompt enviado',async()=>{const fetcher=vi.fn().mockResolvedValue(new Response(JSON.stringify({choices:[{message:{content:'Consulta.'}}]})));vi.stubGlobal('fetch',fetcher);await runAssistantTurn({projectId:'p',userId:'u'},[{role:'user',content:'Consultar Bling'}]);const body=JSON.parse(String(fetcher.mock.calls[0][1].body));const system=body.messages.find((message:any)=>message.role==='system').content;expect(system).toContain('bling_read_*');expect(system).toContain('aplicativo próprio');expect(system).toContain('escopos');expect(system).toContain('sem fallback');expect(system).not.toContain('As ferramentas bling_* consultam a conta MCP oficial conectada');});
