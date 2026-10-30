@@ -4,6 +4,7 @@ import type { AssistantContext } from "./access";
 export type AssistantEvidence = {
   tool: string;
   result: unknown;
+  arguments?: unknown;
   durationMs: number;
 };
 type HistoryMessage = { role: "user" | "assistant"; content: string };
@@ -13,6 +14,9 @@ const TOTAL_MS = 150000;
 const SYNTHESIS_MS = 15000;
 const SYSTEM = `Você é o assistente interno de consulta do projeto AutomaTruth. Responda em português, de forma objetiva.
 Investigue autonomamente: planeje quais dados respondem à pergunta, descubra fontes e campos com workspace_describe, carregue recortes com workspace_load, combine e analise com workspace_transform e confira os resultados com workspace_inspect. Essas operações declarativas permitem filtros, cruzamentos, agrupamentos, estatísticas e ordenação sem código executável. Escolha operações pelos contratos descobertos, sem inventar campos. Use idsFrom para enriquecer registros em lote. Não peça planilhas quando as fontes disponíveis permitem a análise.
+Preserve exatamente o significado dos filtros solicitados. Zero é um valor preenchido; maior que zero não equivale a não nulo. Campos ausentes, nulos, vazios e valores zero são estados distintos. Se um operador falhar, corrija a sintaxe conforme o contrato sem trocar o critério; se o critério exato não for possível, declare essa limitação. Não descreva um subconjunto filtrado como se fosse a população original.
+Priorize cruzamentos e cálculos nas operações do servidor: joins, derive, group e sort/limit produzem evidência verificável para diferenças, totais e estatísticas solicitados. Não substitua uma análise disponível por contas manuais sobre amostras no contexto.
+Diferencie seleção deliberada (como Top N ou filtro explícito) de falha ou interrupção de coleta: um Top N pode responder integralmente ao recorte solicitado quando a fonte de origem tem cobertura adequada. Explique o recorte e sua origem; nenhuma seleção parcial comprova ausência global ou total da população.
 Depois de cada resultado, confira cobertura, escopo, completude e se falta detalhe para concluir. Erros code/hint orientam corrigir argumentos ou escolher outra consulta; não repita chamadas idênticas sem progresso. Descoberta de capacidades não comprova fatos. verified:true com complete:false comprova somente os registros observados, nunca ausência ou totais globais. Limites exigem síntese das evidências já obtidas e indicação precisa das lacunas.
 Comece pela resposta direta. Perguntas simples devem receber respostas curtas (duas a quatro frases), com nome e SKU quando relevantes. Use Markdown para listas e tabelas apenas quando facilitarem a conferência.
 Escreva para a equipe que trabalha com o catálogo: não exiba nomes de ferramentas, parâmetros, JSON, projectId, IDs internos locais, configured, complete ou estados técnicos sem traduzir seu significado. A interface já apresenta as fontes; mencione a origem e o horário de forma natural, em português. Não repita avisos de somente leitura ou hipóteses genéricas a cada resposta; apresente limitações somente quando afetarem a conclusão solicitada.
@@ -192,6 +196,7 @@ export async function runAssistantTurn(
         attempts++;
         const started = Date.now();
         let result: unknown;
+        let argumentTrace: unknown;
         const name = call.function?.name;
         try {
           if (
@@ -200,6 +205,7 @@ export async function runAssistantTurn(
           )
             throw new Error("Ferramenta não permitida.");
           const args = JSON.parse(call.function.arguments || "{}");
+          argumentTrace = safeArgumentTrace(args, redact);
           const fingerprint = JSON.stringify([name, canonical(args)]);
           if (seen.has(fingerprint)) { cycles++; throw new Error("REPEATED_QUERY"); }
           seen.add(fingerprint);
@@ -227,6 +233,7 @@ export async function runAssistantTurn(
         evidence.push({
           tool: typeof name === "string" ? name.slice(0, 100) : "desconhecida",
           result,
+          ...(argumentTrace === undefined ? {} : {arguments: argumentTrace}),
           durationMs: Date.now() - started,
         });
         messages.push({
@@ -299,4 +306,35 @@ function contextSummary(value: unknown): unknown {
     const summary = {contextCompacted:true,verified:record.verified,complete:record.complete,incomplete:record.incomplete,datasetId:record.datasetId,scope:shrink(record.scope,1,count),rowCount:record.rowCount,sources:shrink(record.sources,2,count),result:shrink(value,3,count),hint:"Amostra resumida para orçamento de contexto; use workspace_inspect para detalhes necessários. Não infira ausência."};
     if (JSON.stringify(summary).length <= 1400 || count === 1) return summary;
   }
+}
+
+// Trace only calls to published read tools. Never persist credential values or raw
+// argument strings; retain valid, small JSON even for rejected model arguments.
+function safeArgumentTrace(args: unknown, redact: (text:string)=>string): unknown {
+  const credential = /token|secret|password|passwd|authorization|credential|cookie|apikey/i;
+  for (const width of [20,10,5,2,1]) {
+    let truncated=false;
+    function visit(value:unknown,depth:number): unknown {
+      if (typeof value === "string") {
+        const safe=redact(value);
+        if(safe.length>256){truncated=true;return safe.slice(0,256)+"…";}
+        return safe;
+      }
+      if(!value || typeof value !== "object")return value;
+      if(depth===0){truncated=true;return "[estrutura limitada]";}
+      if(Array.isArray(value)){
+        if(value.length>width)truncated=true;
+        return value.slice(0,width).map(item=>visit(item,depth-1));
+      }
+      const entries=Object.entries(value);
+      if(entries.length>width)truncated=true;
+      return Object.fromEntries(entries.slice(0,width).map(([key,item])=>[
+        redact(key).slice(0,100), credential.test(key.replace(/[^a-z0-9]/gi,"")) ? "[segredo omitido]" : visit(item,depth-1),
+      ]));
+    }
+    const safe=visit(args,6);
+    const trace=truncated ? {truncated:true, ...(safe && typeof safe === "object" && !Array.isArray(safe) ? safe : {preview:safe})} : safe;
+    if(JSON.stringify(trace).length<=4000)return trace;
+  }
+  return {truncated:true,hint:"Argumentos excederam o limite de auditoria."};
 }
