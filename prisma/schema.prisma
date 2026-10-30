@@ -159,6 +159,7 @@ model Project {
   importBatches ImportBatch[]
   exportRecords ExportRecord[]
   blingMcpConnection ProjectBlingMcpConnection?
+  blingReadonlyConnection ProjectBlingReadonlyConnection?
   blingApp      ProjectBlingApp?
   olistApp      ProjectOlistApp?
   marketplaceConfigs       ProjectMarketplaceConfig[]
@@ -1368,6 +1369,17 @@ model AssistantLease {
 }
 
 model ProjectBlingMcpConnection {
+ projectId String @id
+ credentials String
+ revision Int @default(0)
+ lockToken String?
+ lockExpiresAt DateTime?
+ createdAt DateTime @default(now())
+ updatedAt DateTime @updatedAt
+ project Project @relation(fields:[projectId],references:[id],onDelete:Cascade)
+}
+
+model ProjectBlingReadonlyConnection {
  projectId String @id
  credentials String
  revision Int @default(0)
