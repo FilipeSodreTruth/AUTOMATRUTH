@@ -201,3 +201,15 @@ it("não publica certeza inventada depois de todas as consultas falharem", async
   expect(result.content).toMatch(/não foi possível verificar/i);
 });
 it('descreve a conta própria e impede fallback silencioso no prompt enviado',async()=>{const fetcher=vi.fn().mockResolvedValue(new Response(JSON.stringify({choices:[{message:{content:'Consulta.'}}]})));vi.stubGlobal('fetch',fetcher);await runAssistantTurn({projectId:'p',userId:'u'},[{role:'user',content:'Consultar Bling'}]);const body=JSON.parse(String(fetcher.mock.calls[0][1].body));const system=body.messages.find((message:any)=>message.role==='system').content;expect(system).toContain('bling_read_*');expect(system).toContain('aplicativo próprio');expect(system).toContain('escopos');expect(system).toContain('sem fallback');expect(system).not.toContain('As ferramentas bling_* consultam a conta MCP oficial conectada');});
+
+it('sends domain guidance separating remote excluded history from local counts and manual review',async()=>{
+  const provider=vi.fn().mockResolvedValue(answer({role:'assistant',content:'Resposta'}));
+  vi.stubGlobal('fetch',provider);
+  await runAssistantTurn({userId:'u',projectId:'p'},[{role:'user',content:'Quais produtos locais faltam no Bling?'}]);
+  const request=JSON.parse(provider.mock.calls[0][1].body);
+  const system=request.messages.find((message:any)=>message.role==='system').content;
+  expect(system).toContain('historicalExcludedRemoteRecords conta registros remotos excluídos');
+  expect(system).toContain('não conta registros locais nem SKUs distintos');
+  expect(system).toContain('Não recomende conferência manual nem decidir se devem continuar ativos por esse histórico');
+  expect(system).toContain('se todos estão presentes, responda diretamente que nenhum falta');
+});

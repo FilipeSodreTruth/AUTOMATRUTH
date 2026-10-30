@@ -24,7 +24,7 @@ export async function compareProjectCatalog(context:AssistantContext,options:{si
   });
  }
  let localReadComplete=false,verificationComplete=false;
- let localTotal=0,uniqueSkus=0,localLimitExceeded=false,invalidLocalRecords=0,duplicateLocalRecords=0,excludedRecordsWithPresent=0;
+ let localTotal=0,uniqueSkus=0,localLimitExceeded=false,invalidLocalRecords=0,duplicateLocalRecords=0,historicalExcludedRemoteRecords=0;
  let session:Awaited<ReturnType<typeof createReadonlyBlingTools>>=null;
  const records=new Map<string,Entry>();const results=new Map<string,Group>();
  const add=(group:Group,entry:Entry)=>{summary[group]++;if(group!=='present'&&groups[group].length<50)groups[group].push(entry);};
@@ -65,18 +65,18 @@ export async function compareProjectCatalog(context:AssistantContext,options:{si
      complete=response.data.length<100;
     }
     // No classification, including presence, is committed until this entire batch completes.
-    for(const sku of batch){const count=matches.get(sku);const group:Group=!count?'missing':count.current>1?'ambiguous':count.current===1?'present':'excludedOnly';results.set(sku,group);if(group==='present')excludedRecordsWithPresent+=count?.excluded??0;}
+    for(const sku of batch){const count=matches.get(sku);const group:Group=!count?'missing':count.current>1?'ambiguous':count.current===1?'present':'excludedOnly';results.set(sku,group);if(group==='present')historicalExcludedRemoteRecords+=count?.excluded??0;}
    }catch{if(connectionChanged)throw new Error('Conexão mudou.');if(signal.aborted)break;}
   }
   await stable();verificationComplete=true;
  }catch{/* Unfinished evidence remains unverified; never infer absence from errors. */}
  finally{clearTimeout(deadlineTimer);void Promise.resolve(session?.close()).catch(()=>{});}
- if(connectionChanged){results.clear();excludedRecordsWithPresent=0;}
+ if(connectionChanged){results.clear();historicalExcludedRemoteRecords=0;}
  for(const [sku,entry] of records)add(results.get(sku)??'unverified',entry);
  // Preserve exact counts while keeping evidence below the agent's 24k tool-result limit.
  const exceptionGroups=['missing','excludedOnly','ambiguous','unverified'] as const;
  while(JSON.stringify(exceptionGroups.map(group=>groups[group])).length>18000){
   const largest=exceptionGroups.reduce((a,b)=>groups[a].length>=groups[b].length?a:b);groups[largest].pop();
  }
- return {source:'bling' as const,connection:'bling_readonly' as const,checkedAt,complete:verificationComplete&&!localLimitExceeded&&summary.unverified===0,scope:'SKUs do catálogo local deste projeto versus Bling; todos os tipos e situações A/I/E.',localReadComplete,localTotal,localTotalExact:localReadComplete&&!localLimitExceeded,uniqueSkus,localLimitExceeded,invalidLocalRecords,duplicateLocalRecords,excludedRecordsWithPresent,summary,missing:groups.missing,excludedOnly:groups.excludedOnly,ambiguous:groups.ambiguous,unverified:groups.unverified,listsTruncated:Object.fromEntries((['missing','excludedOnly','ambiguous','unverified'] as const).map(group=>[group,summary[group]>groups[group].length])),method:'SKU textual exato após trim; zeros e caixa preservados. Lotes filtrados até 100, paginação completa, até 2000 locais/50 requisições/40s. Um cadastro A/I é presente mesmo com históricos E; múltiplos A/I são ambíguos. Contagens de grupos por SKU distinto; inválidos por registro. Leitura não atômica.'};
+ return {source:'bling' as const,connection:'bling_readonly' as const,checkedAt,complete:verificationComplete&&!localLimitExceeded&&summary.unverified===0,scope:'SKUs do catálogo local deste projeto versus Bling; todos os tipos e situações A/I/E.',localReadComplete,localTotal,localTotalExact:localReadComplete&&!localLimitExceeded,uniqueSkus,localLimitExceeded,invalidLocalRecords,duplicateLocalRecords,historicalExcludedRemoteRecords,historicalExcludedInterpretation:'Quantidade de registros REMOTOS em situação E que coexistem com um único cadastro atual A/I do mesmo SKU. Não é quantidade de produtos locais, não indica ausência nem exclusão do cadastro atual; esses históricos não exigem conferência manual.',summary,missing:groups.missing,excludedOnly:groups.excludedOnly,ambiguous:groups.ambiguous,unverified:groups.unverified,listsTruncated:Object.fromEntries((['missing','excludedOnly','ambiguous','unverified'] as const).map(group=>[group,summary[group]>groups[group].length])),method:'SKU textual exato após trim; zeros e caixa preservados. Lotes filtrados até 100, paginação completa, até 2000 locais/50 requisições/40s. Um cadastro A/I é presente mesmo com históricos E; múltiplos A/I são ambíguos. Contagens de grupos por SKU distinto; inválidos por registro. Leitura não atômica.'};
 }
