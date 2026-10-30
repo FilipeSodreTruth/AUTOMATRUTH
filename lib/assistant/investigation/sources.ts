@@ -35,7 +35,7 @@ export async function describeSources(context:AssistantContext,options:{signal?:
   const filters={...schema,properties:Object.fromEntries(Object.entries(schema.properties??{}).filter(([k])=>!['pagina','limite'].includes(k)))};
   resources.push({source:'bling',resource,modes:detail?['list','details']:['list'],fields:{list:listFields,...(detail?{details:detailFields}:{})},filters,...(resource==='products'?{filterDefaults:{criterio:1,tipo:'T'}}:{}),paginationVerifiable:d.name!=='bling_read_list_financial_categories'&&!!d.schema.shape.limite});
  }
- for(const d of readonlyBlingRegistry.filter(d=>d.detail&&status.grantedScopes.includes(d.scope)&&!readonlyBlingRegistry.some(x=>!x.detail&&x.path===d.path))){resources.push({source:'bling',resource:d.name.replace(/^bling_read_(?:get_)?/,''),modes:['details'],fields:{details:detailFields},filters:{type:'object',additionalProperties:false}});}
+ for(const d of readonlyBlingRegistry.filter(d=>d.detail&&status.grantedScopes.includes(d.scope)&&!readonlyBlingRegistry.some(x=>!x.detail&&x.path===d.path))){resources.push({source:'bling',resource:d.name.replace(/^bling_read_(?:get_)?/,''),modes:['details'],cardinality:d.cardinality??'one',idsMeaning:d.idsMeaning??'IDs dos registros retornados.',fields:{details:detailFields},filters:{type:'object',additionalProperties:false}});}
  return {verified:false,capabilities:true,resources,limits:{rows:5000,pages:50,details:100,milliseconds:60000}};
 }
 export async function collectRecords(context:AssistantContext,raw:CollectInput,options:{signal?:AbortSignal}={}):Promise<DatasetData>{
@@ -69,8 +69,16 @@ export async function collectRecords(context:AssistantContext,raw:CollectInput,o
    for(const id of input.ids!){
     const body=await read(`${definition.path}/${id}`,{});
     partial=validateBody(body)||partial;
-    if(String(body.data?.id)!==id)fail('INVALID_RESPONSE','Detalhe não corresponde ao ID solicitado.');
-    append(body.data);if(bytesFull)break;
+    if(definition.cardinality==='children'){
+     if(!Array.isArray(body.data))fail('INVALID_RESPONSE','Resposta de registros filhos inválida.');
+     if(body.data.length>limit-result.rows.length){partial=true;result.warnings.push('Limite de linhas atingido.');}
+     for(const child of body.data){if(result.rows.length>=limit||bytesFull)break;append(child);}
+    }else{
+     if(String(body.data?.id)!==id)fail('INVALID_RESPONSE','Detalhe não corresponde ao ID solicitado.');
+     if(result.rows.length>=limit){partial=true;result.warnings.push('Limite de linhas atingido.');break;}
+     append(body.data);
+    }
+    if(bytesFull||partial&&result.rows.length>=limit)break;
    }
    result.complete=!partial;
   }else if(definition.singleton){

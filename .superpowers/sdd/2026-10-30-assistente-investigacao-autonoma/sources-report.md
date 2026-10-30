@@ -26,3 +26,7 @@ RED: HTTP 401/403 returned SOURCE_UNAVAILABLE and throwing identity getters expo
 ## Filter semantics and effective scope
 
 RED: product filter descriptions/default metadata were absent. GREEN: official cached /produtos descriptions now explain criterion 1 Últimos incluídos, 2 Ativos, 3 Inativos, 4 Excluídos, 5 Todos and each T/P/S/E/PS/C/V type. Discovery exposes known defaults criterio=1/tipo=T. Collection sends and records those effective defaults, preserving explicit overrides; scope includes known effective default states and requested row limit. No defaults inferred for other resources. Source suite 26 tests plus 7 readonly-tools tests and TypeScript pass.
+
+## Detail cardinality
+
+RED: variations discovery omitted parent-ID meaning and child cardinality; detail collection assumed returned ID matched parent. GREEN: registry now declares children cardinality and parent-ID semantics for product variations. Collector validates/project child arrays, preserves ordinary detail ID matching and all partial/byte/duplicate/account protections, and applies requested row limit to detail rows. Source suite 27 tests plus 7 readonly-tools tests and TypeScript pass. No real API calls.
