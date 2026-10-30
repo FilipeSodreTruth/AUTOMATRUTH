@@ -1,3 +1,4 @@
+vi.mock('@/lib/assistant/bling-readonly/auth',()=>({getReadonlyBlingStatus:async()=>({configured:false,connected:false,needsReconnect:false,grantedScopes:[]})}));
 import {beforeEach,it,expect,vi} from 'vitest';
 const state=vi.hoisted(()=>({call:vi.fn(),close:vi.fn(),bling:vi.fn(),session:vi.fn()}));
 vi.mock('@/lib/prisma',()=>({prisma:{}}));

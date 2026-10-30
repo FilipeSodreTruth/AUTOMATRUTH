@@ -1,3 +1,4 @@
+vi.mock('@/lib/assistant/bling-readonly/auth',()=>({getReadonlyBlingStatus:async()=>({configured:false,connected:false,needsReconnect:false,grantedScopes:[]})}));
 const officialState = vi.hoisted(()=>({connected:false,needsReconnect:false,connectedAt:null}));
 vi.mock("@/lib/assistant/bling-mcp/auth", () => ({getOfficialBlingStatus:async()=>officialState}));
 import { beforeEach, describe, expect, it, vi } from "vitest";

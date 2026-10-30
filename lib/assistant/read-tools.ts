@@ -1,3 +1,6 @@
+import {getReadonlyBlingStatus} from "./bling-readonly/auth";
+import {createReadonlyBlingTools} from "./bling-readonly/tools";
+import {createReadonlyProductReader,lookupReadonlyProducts,projectReadonlyProduct} from "./bling-readonly/products";
 import { countOfficialProducts } from "./bling-mcp/count";
 import { createOfficialBlingMcp } from "./bling-mcp/client";
 import { createOfficialProductReader, lookupOfficialProducts, projectOfficialProduct } from "./bling-mcp/products";
@@ -19,7 +22,7 @@ export type AssistantProduct = {
   fields?: Record<string, unknown>;
 };
 export type ProductLookup = {
-  connection?: "bling_official";
+  connection?: "bling_official" | "bling_readonly";
   products: AssistantProduct[];
   complete: boolean;
   checkedAt: string;
@@ -135,6 +138,7 @@ export async function lookupProducts(
 ): Promise<ProductLookup> {
   const args = lookupSchema.parse(input);
   const checkedAt = new Date().toISOString();
+  if(args.source === "bling" && (await getReadonlyBlingStatus(context)).configured) return lookupReadonlyProducts(context,args,options);
   if (args.source === "bling" && await hasOfficialConnection(context)) {
     let session:Awaited<ReturnType<typeof createOfficialBlingMcp>>=null;
     try {
@@ -327,6 +331,12 @@ export async function executeReadTool(
           checkedAt: new Date().toISOString(),
         };
       }
+      if((await getReadonlyBlingStatus(context)).configured){
+        const session=await createReadonlyBlingTools(context,options);
+        try{if(!session)throw new Error('Conexão indisponível.');const reader=createReadonlyProductReader(session,options);return {...await countCatalogWithContext(context,input,{...options,readPage:(page,criterion,type)=>reader.page(page,criterion,type)}),connection:'bling_readonly'};}
+        catch{return {source:'bling',connection:'bling_readonly',total:null,complete:false,checkedAt:new Date().toISOString(),error:'Não foi possível verificar a contagem no aplicativo próprio.'};}
+        finally{await session?.close();}
+      }
       if (await hasOfficialConnection(context)) {
         let session:Awaited<ReturnType<typeof createOfficialBlingMcp>>=null;
         try{
@@ -381,6 +391,8 @@ export async function executeReadTool(
       const tokenValid = Boolean(
         app?.expiresAt && app.expiresAt.getTime() - Date.now() > 120000,
       );
+      const readonly=await getReadonlyBlingStatus(context);
+      if(readonly.configured)return {projectId:context.projectId,name:project?.name??null,description:project?.description??null,productCount,localCatalog:{source:'local',total:productCount,scope:'Produtos locais do projeto; não é a contagem Bling.'},bling:{accountName:null,source:'bling_readonly',connected:readonly.connected,needsReconnect:readonly.needsReconnect,note:readonly.connected?'Aplicativo próprio conectado para consultas.':'Aplicativo próprio configurado; conexão de consulta indisponível.'},checkedAt:new Date().toISOString()};
       const official = await getOfficialBlingStatus(context);
       const connected = official.connected || (authorized && (tokenValid || canRenew));
       return {
@@ -416,6 +428,12 @@ export async function executeReadTool(
       const input = parsed as { id: string; source: "local" | "bling" };
       const checkedAt = new Date().toISOString();
       if (input.source === "bling") {
+        if((await getReadonlyBlingStatus(context)).configured){
+          let session:Awaited<ReturnType<typeof createReadonlyBlingTools>>=null;
+          try{session=await createReadonlyBlingTools(context,options);if(!session)throw new Error('Conexão indisponível.');const reader=createReadonlyProductReader(session,options);return {product:projectReadonlyProduct(await reader.detail(input.id)),complete:true,checkedAt,connection:'bling_readonly'};}
+          catch{return {product:null,complete:false,checkedAt,connection:'bling_readonly',error:'Produto indisponível no aplicativo próprio.'};}
+          finally{await session?.close();}
+        }
         if (await hasOfficialConnection(context)) {
           let session:Awaited<ReturnType<typeof createOfficialBlingMcp>>=null;
           try{

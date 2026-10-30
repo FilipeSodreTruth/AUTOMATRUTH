@@ -1,3 +1,5 @@
+import {getReadonlyBlingStatus} from "./bling-readonly/auth";
+import {createReadonlyBlingTools} from "./bling-readonly/tools";
 import { createOfficialBlingMcp } from "./bling-mcp/client";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { Server } from "@modelcontextprotocol/sdk/server/index.js";
@@ -17,7 +19,8 @@ export async function createAssistantMcp(
   comparisonResult?: ComparisonReader,
 ) {
   // Discovery errors must not prevent local catalog and comparison evidence.
-  const official = await createOfficialBlingMcp(context).catch(() => null);
+  const ownStatus=await getReadonlyBlingStatus(context);
+  const official = ownStatus.configured ? await createReadonlyBlingTools(context).catch(()=>null) : await createOfficialBlingMcp(context).catch(() => null);
   const server = new Server(
     { name: "automatruth-project-reader", version: "1.0.0" },
     { capabilities: { tools: {} } },
