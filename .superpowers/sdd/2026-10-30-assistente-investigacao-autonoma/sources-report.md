@@ -6,3 +6,7 @@ RED: source module missing caused initial collection failure. Invoice filter tes
 GREEN: sources 14 tests pass; existing readonly-tools 7 pass. TypeScript sources clean; concurrent agent test edits may have outstanding errors (reported to parent).
 
 Limits: unsupported response structures fail safely; canonical projections intentionally omit absent properties. Financial categories and cash pagination remain explicitly unverifiable. Token binding is deliberately conservative across refreshes. Collection phase 55s plus at most 5s final account validation.
+
+## Review corrections
+
+RED: four new regressions failed for short-page limit truncation, singleton partial/error flags, detail partial/error flags, and empty company data. GREEN: all 18 source tests and 7 existing readonly-tools tests pass. `npx tsc --noEmit --pretty false` passes. Common response-envelope validation now applies to every mode, upstream partial signals prevent completion, and requested-limit truncation is checked before short-page completion. Empty company projections cannot become verified records. No extra network or business mutation used.

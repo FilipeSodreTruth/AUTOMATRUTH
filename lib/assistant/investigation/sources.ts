@@ -41,7 +41,51 @@ export async function collectRecords(context:AssistantContext,raw:CollectInput,o
  const definition=definitions(input.resource).find(d=>mode==='details'?d.detail:!d.detail);if(!definition)fail('INVALID_ARGUMENT','Recurso/modalidade indisponível; consulte describe.');const filterParse=definition.schema.safeParse(mode==='details'?{id:input.ids?.[0]}:input.filters??{});if(!filterParse.success||mode==='details'&&Object.keys(input.filters??{}).length||mode==='list'&&input.ids||Object.keys(input.filters??{}).some(k=>['pagina','limite','id'].includes(k)))fail('INVALID_ARGUMENT','Use somente filtros descritos; páginas são coletadas automaticamente.');
  const status=await bounded(getReadonlyBlingStatus(context),signal);if(!status.connected||!status.grantedScopes.includes(definition.scope))fail('PERMISSION_DENIED','Conecte a fonte e conceda o escopo de consulta.');const token=await bounded(getReadonlyBlingAccess(context,{signal}),signal);if(!token)fail('PERMISSION_DENIED','Conexão indisponível.');result.binding=createHash('sha256').update(context.projectId+'\0'+token).digest('hex');let lastCall=0;
  async function read(path:string,query:Record<string,unknown>){for(let attempt=0;;attempt++){if(lastCall)await delay(Math.max(0,400-(Date.now()-lastCall)),undefined,{signal});lastCall=Date.now();try{return await bounded(readBlingJson(context,path,query,{signal,pinnedToken:token!}),signal);}catch(error){signal.throwIfAborted();const status=(error as {status?:number})?.status;if(attempt>=2||!(status===429||status!==undefined&&status>=500||error instanceof TypeError))throw new CollectionError('SOURCE_UNAVAILABLE','Consulta falhou; tente novamente ou refine a carga.');const retry=(error as {retryAfterMs?:number}).retryAfterMs??400;await delay(Math.min(5000,Math.max(400,retry)),undefined,{signal});}}}
- const seen=new Set<string>();function append(data:unknown){if(!data||typeof data!=='object'||Array.isArray(data))fail('INVALID_RESPONSE','Resposta inválida.');if(input.resource==='stock_balances'){const stock=data as Record<string,any>;data={...stock,id:stock.produto?.id};}const id=(data as Record<string,unknown>).id;if(input.resource==='company'&&id===undefined){result.rows.push(project(data as Record<string,unknown>,fields));return;}if(!((typeof id==='number'&&Number.isSafeInteger(id)&&id>0)||typeof id==='string'&&(/^[1-9]\d{0,29}$/.test(id)||input.resource==='company'&&/^[a-zA-Z0-9]{1,64}$/.test(id))))fail('INVALID_RESPONSE','ID da resposta inválido.');if(seen.has(String(id)))fail('REPEATED_PAGE','A fonte repetiu IDs; refine os filtros.');seen.add(String(id));result.rows.push(project(data as Record<string,unknown>,fields));}
- try{if(mode==='details'){for(const id of input.ids!){const body=await read(`${definition.path}/${id}`,{});if(String(body.data?.id)!==id)fail('INVALID_RESPONSE','Detalhe não corresponde ao ID solicitado.');append(body.data);}result.complete=true;}else if(definition.singleton){const body=await read(definition.path,filterParse.data!);if(Array.isArray(body.data))body.data.slice(0,limit).forEach(append);else append(body.data);result.complete=!Array.isArray(body.data)||body.data.length<=limit;}else{for(let page=1;page<=50;page++){const query:Record<string,unknown>={...filterParse.data!,pagina:page};if(definition.schema.shape.limite)query.limite=100;if(definition.name==='bling_read_list_incoming_invoices')query.tipo='0';for(const key of ['codigos','gtins','idsProdutos'])if(query[key]!==undefined){query[`${key}[]`]=query[key];delete query[key];}const body=await read(definition.path,query);if(!Array.isArray(body.data)||body.data.length>100||body.error||body.errors||body.success===false)fail('INVALID_RESPONSE','Página inválida.');const partial=body.complete===false||body.incomplete===true||body.partial===true||body.has_more===true||body.meta?.has_more===true||!!body.nextCursor||!!body.meta?.nextCursor;for(const row of body.data){if(result.rows.length>=limit)break;append(row);}if(partial){result.warnings.push('Fonte indicou resposta parcial.');break;}if(definition.name==='bling_read_list_financial_categories'||!definition.schema.shape.limite){result.warnings.push('Paginação desta fonte não é verificável.');break;}if(body.data.length<100&&body.pagination?.hasMore!==true&&body.meta?.hasMore!==true){result.complete=true;break;}if(result.rows.length>=limit){result.warnings.push('Limite de linhas atingido.');break;}}} }catch(error){if(signal.aborted&&result.rows.length){result.warnings.push('Prazo encerrado; dados parciais.');}else throw error;}
+ const seen=new Set<string>();function append(data:unknown){if(!data||typeof data!=='object'||Array.isArray(data))fail('INVALID_RESPONSE','Resposta inválida.');if(input.resource==='stock_balances'){const stock=data as Record<string,any>;data={...stock,id:stock.produto?.id};}const id=(data as Record<string,unknown>).id;if(input.resource==='company'&&id===undefined){const row=project(data as Record<string,unknown>,fields);if(!Object.keys(row).length)fail('INVALID_RESPONSE','Resposta sem campos reconhecidos.');result.rows.push(row);return;}if(!((typeof id==='number'&&Number.isSafeInteger(id)&&id>0)||typeof id==='string'&&(/^[1-9]\d{0,29}$/.test(id)||input.resource==='company'&&/^[a-zA-Z0-9]{1,64}$/.test(id))))fail('INVALID_RESPONSE','ID da resposta inválido.');if(seen.has(String(id)))fail('REPEATED_PAGE','A fonte repetiu IDs; refine os filtros.');seen.add(String(id));result.rows.push(project(data as Record<string,unknown>,fields));}
+ function validateBody(body:any){
+  if(!body||typeof body!=='object'||Array.isArray(body)||!Object.hasOwn(body,'data')||body.error||body.errors||body.success===false)fail('INVALID_RESPONSE','Resposta inválida.');
+  const partial=body.complete===false||body.incomplete===true||body.partial===true||body.has_more===true||body.meta?.has_more===true||!!body.nextCursor||!!body.meta?.nextCursor||((mode==='details'||definition.singleton===true)&&(body.pagination?.hasMore===true||body.meta?.hasMore===true));
+  if(partial&&!result.warnings.includes('Fonte indicou resposta parcial.'))result.warnings.push('Fonte indicou resposta parcial.');
+  return partial;
+ }
+ try{
+  if(mode==='details'){
+   let partial=false;
+   for(const id of input.ids!){
+    const body=await read(`${definition.path}/${id}`,{});
+    partial=validateBody(body)||partial;
+    if(String(body.data?.id)!==id)fail('INVALID_RESPONSE','Detalhe não corresponde ao ID solicitado.');
+    append(body.data);
+   }
+   result.complete=!partial;
+  }else if(definition.singleton){
+   const body=await read(definition.path,filterParse.data!);
+   const partial=validateBody(body);
+   if(Array.isArray(body.data))body.data.slice(0,limit).forEach(append);else append(body.data);
+   const truncated=Array.isArray(body.data)&&body.data.length>limit;
+   if(truncated)result.warnings.push('Limite de linhas atingido.');
+   result.complete=!partial&&!truncated;
+  }else{
+   for(let page=1;page<=50;page++){
+    const query:Record<string,unknown>={...filterParse.data!,pagina:page};
+    if(definition.schema.shape.limite)query.limite=100;
+    if(definition.name==='bling_read_list_incoming_invoices')query.tipo='0';
+    for(const key of ['codigos','gtins','idsProdutos'])if(query[key]!==undefined){query[`${key}[]`]=query[key];delete query[key];}
+    const body=await read(definition.path,query);
+    const partial=validateBody(body);
+    if(!Array.isArray(body.data)||body.data.length>100)fail('INVALID_RESPONSE','Página inválida.');
+    const truncated=body.data.length>limit-result.rows.length;
+    for(const row of body.data){if(result.rows.length>=limit)break;append(row);}
+    if(truncated){result.warnings.push('Limite de linhas atingido.');break;}
+    if(partial)break;
+    if(definition.name==='bling_read_list_financial_categories'||!definition.schema.shape.limite){result.warnings.push('Paginação desta fonte não é verificável.');break;}
+    if(body.data.length<100&&body.pagination?.hasMore!==true&&body.meta?.hasMore!==true){result.complete=true;break;}
+    if(result.rows.length>=limit){result.warnings.push('Limite de linhas atingido.');break;}
+   }
+  }
+ }catch(error){
+  if(signal.aborted&&result.rows.length){result.warnings.push('Prazo encerrado; dados parciais.');}else throw error;
+ }
+
  const after=await bounded(getReadonlyBlingAccess(context,{signal:options.signal}),AbortSignal.any([AbortSignal.timeout(5000),...(options.signal?[options.signal]:[])]));if(after!==token)fail('ACCOUNT_CHANGED','A conexão mudou; descarte os dados remotos e carregue novamente.');if(!result.complete&&!result.warnings.length)result.warnings.push('Limite de páginas atingido.');return result;
 }
