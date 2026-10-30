@@ -309,3 +309,13 @@ it('requires actual loaded dataset handles before enrichment and changed argumen
  expect(system).toContain('mude os argumentos inválidos');
  expect(system).not.toContain('Use idsFrom');
 });
+it('preserves identifier semantics and avoids redundant counts when analysis already loads the complete scope',async()=>{
+ const provider=vi.fn().mockResolvedValue(answer({content:'Consulta'}));vi.stubGlobal('fetch',provider);
+ await runAssistantTurn({userId:'u',projectId:'p'},[{role:'user',content:'Investigue'}]);
+ const system=JSON.parse(provider.mock.calls[0][1].body).messages[0].content;
+ expect(system).toContain('Preserve maiúsculas/minúsculas e zeros à esquerda');
+ expect(system).toContain('lower/upper somente quando o usuário pedir explicitamente');
+ expect(system).toContain('trim somente quando essa normalização estiver declarada');
+ expect(system).toContain('conte a partir dos mesmos datasets completos');
+ expect(system).toContain('count_products é uma otimização para contagens isoladas');
+});
