@@ -22,3 +22,7 @@ RED: disconnected/missing identity returned permission error, and local/remote o
 ## Authentication failure invalidation
 
 RED: HTTP 401/403 returned SOURCE_UNAVAILABLE and throwing identity getters exposed a raw reconnect error. GREEN: authentication HTTP failures now immediately raise safe ACCOUNT_CHANGED without retries; both initial/final access getter failures are safely reclassified ACCOUNT_CHANGED while active aborts retain their abort reason. Source suite 25 tests plus 7 readonly-tools tests pass; TypeScript passes. No real calls.
+
+## Filter semantics and effective scope
+
+RED: product filter descriptions/default metadata were absent. GREEN: official cached /produtos descriptions now explain criterion 1 Últimos incluídos, 2 Ativos, 3 Inativos, 4 Excluídos, 5 Todos and each T/P/S/E/PS/C/V type. Discovery exposes known defaults criterio=1/tipo=T. Collection sends and records those effective defaults, preserving explicit overrides; scope includes known effective default states and requested row limit. No defaults inferred for other resources. Source suite 26 tests plus 7 readonly-tools tests and TypeScript pass.

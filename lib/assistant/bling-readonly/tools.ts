@@ -5,7 +5,7 @@ import type {AssistantContext} from '../access';
 const id=z.string().regex(/^[1-9]\d{0,29}$/);const text=z.string().trim().min(1).max(200);const date=z.iso.date();
 const pagination={pagina:z.number().int().min(1).max(1000000).optional(),limite:z.number().int().min(1).max(100).optional()};
 const range={dataInicial:date.optional(),dataFinal:date.optional()};
-const product=z.object({...pagination,criterio:z.number().int().min(1).max(5).optional(),tipo:z.enum(['T','P','S','E','PS','C','V']).optional(),nome:text.optional(),codigos:z.array(text).min(1).max(100).optional(),gtins:z.array(z.string().regex(/^\d{1,14}$/)).min(1).max(100).optional()}).strict();
+const product=z.object({...pagination,criterio:z.number().int().min(1).max(5).optional().describe('Critério de listagem: 1 Últimos incluídos (padrão); 2 Ativos; 3 Inativos; 4 Excluídos; 5 Todos.'),tipo:z.enum(['T','P','S','E','PS','C','V']).optional().describe('Tipo: T Todos (padrão); P Produtos; S Serviços; E Composições; PS Produtos simples; C Com variações; V Variações.'),nome:text.optional(),codigos:z.array(text).min(1).max(100).optional(),gtins:z.array(z.string().regex(/^\d{1,14}$/)).min(1).max(100).optional()}).strict();
 type Definition={name:string;scope:string;path:string;schema:z.ZodObject<any>;detail?:boolean;singleton?:boolean;description:string};
 export const readonlyBlingRegistry:Definition[]=[];
 const registry=readonlyBlingRegistry;
