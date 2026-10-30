@@ -4,6 +4,8 @@ import { Link2, Loader2, ShieldCheck } from "lucide-react";
 import styles from "./official-bling-connection.module.css";
 
 export type OfficialBlingStatus = {
+  configured: boolean;
+  grantedScopes: string[];
   connected: boolean;
   needsReconnect: boolean;
   connectedAt: string | null;
@@ -13,7 +15,7 @@ export function OfficialBlingConnection({ projectId, initialStatus }: {
   initialStatus: OfficialBlingStatus;
 }) {
   const [status, setStatus] = useState(initialStatus);
-  const [pendingAction, setPendingAction] = useState<"connect" | "disconnect" | null>(null);
+  const [pendingAction, setPendingAction] = useState<"connect" | "disconnect" | "configure" | null>(null);
   const pending = pendingAction !== null;
   const [notice, setNotice] = useState<{ text: string; error: boolean } | null>(null);
   const inFlight = useRef(false);
@@ -21,27 +23,54 @@ export function OfficialBlingConnection({ projectId, initialStatus }: {
 
   useEffect(() => {
     const url = new URL(window.location.href);
-    const result = url.searchParams.get("blingMcp");
+    const result = url.searchParams.get("blingReadonly");
     if (!result) return;
     setNotice(result === "connected" && initialStatus.connected && !initialStatus.needsReconnect
       ? { text: "Bling conectado ao assistente.", error: false }
       : { text: "Não foi possível concluir a conexão com o Bling. Tente novamente.", error: true });
-    url.searchParams.delete("blingMcp");
+    url.searchParams.delete("blingReadonly");
     window.history.replaceState(window.history.state, "", `${url.pathname}${url.search}${url.hash}`);
   }, [initialStatus.connected, initialStatus.needsReconnect]);
 
+  async function configure(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (inFlight.current) return;
+    const form = event.currentTarget;
+    const fields = new FormData(form);
+    inFlight.current = true;
+    setPendingAction("configure");
+    setNotice(null);
+    try {
+      const response = await fetch(`/api/assistant/bling-readonly?projectId=${encodeURIComponent(projectId)}`, {
+        method: "PUT", headers: { "content-type": "application/json" },
+        body: JSON.stringify({ clientId: fields.get("clientId"), clientSecret: fields.get("clientSecret") }),
+      });
+      if (!response.ok) throw new Error();
+      form.reset();
+      setStatus({ configured: true, connected: false, needsReconnect: false, connectedAt: null, grantedScopes: [] });
+      setNotice({ text: "Aplicativo configurado. Confira o consentimento no Bling antes de autorizar.", error: false });
+    } catch {
+      setNotice({ text: "Não foi possível configurar o aplicativo. Confira as credenciais e tente novamente.", error: true });
+    } finally {
+      // Never retain the secret after a submission, including failed requests.
+      const secret = form.elements.namedItem("clientSecret") as HTMLInputElement | null;
+      if (secret) secret.value = "";
+      inFlight.current = false;
+      setPendingAction(null);
+    }
+  }
   async function connect() {
     if (inFlight.current) return;
     inFlight.current = true;
     setPendingAction("connect");
     setNotice(null);
     try {
-      const response = await fetch(`/api/assistant/bling-mcp/start?projectId=${encodeURIComponent(projectId)}`, { method: "POST" });
+      const response = await fetch(`/api/assistant/bling-readonly/start?projectId=${encodeURIComponent(projectId)}`, { method: "POST" });
       if (!response.ok) throw new Error();
       const data = await response.json();
       if (typeof data.authorizationUrl !== "string") throw new Error();
       const target = new URL(data.authorizationUrl);
-      if (target.origin !== "https://mcp.bling.com.br" || target.username || target.password) throw new Error();
+      if (target.origin !== "https://www.bling.com.br" || target.pathname !== "/Api/v3/oauth/authorize" || target.username || target.password) throw new Error();
       window.location.assign(target.href);
       // Keep the action disabled while the browser leaves for authorization.
     } catch {
@@ -56,9 +85,9 @@ export function OfficialBlingConnection({ projectId, initialStatus }: {
     setPendingAction("disconnect");
     setNotice(null);
     try {
-      const response = await fetch(`/api/assistant/bling-mcp?projectId=${encodeURIComponent(projectId)}`, { method: "DELETE" });
+      const response = await fetch(`/api/assistant/bling-readonly?projectId=${encodeURIComponent(projectId)}`, { method: "DELETE" });
       if (!response.ok) throw new Error();
-      setStatus({ connected: false, needsReconnect: false, connectedAt: null });
+      setStatus({ ...status, connected: false, needsReconnect: false, connectedAt: null, grantedScopes: [] });
       setNotice({ text: "Bling desconectado do assistente.", error: false });
     } catch {
       setNotice({ text: "Não foi possível desconectar o Bling do assistente. Tente novamente.", error: true });
@@ -74,12 +103,12 @@ export function OfficialBlingConnection({ projectId, initialStatus }: {
           <ShieldCheck size={15} aria-hidden="true" />
           <div>
             <p className={styles.title}>{usable ? "Bling conectado ao assistente" : status.needsReconnect ? "A conexão do assistente precisa ser renovada" : "Consulte o Bling pelo assistente"}</p>
-            <p className={styles.description}>Conexão oficial · O assistente só executa consultas</p>
+            <p className={styles.description}>Aplicativo próprio · O assistente só executa consultas</p>
             {!usable && <p className={styles.description}>Confira as permissões exibidas pelo Bling antes de autorizar.</p>}
           </div>
         </div>
         <div className={styles.actions}>
-          {!usable && <button type="button" disabled={pending} onClick={() => void connect()}>
+          {status.configured && !usable && <button type="button" disabled={pending} onClick={() => void connect()}>
             {pendingAction === "connect" ? <Loader2 size={13} className={styles.spin} aria-hidden="true" /> : <Link2 size={13} aria-hidden="true" />}
             {pendingAction === "connect" ? "Abrindo Bling…" : status.needsReconnect ? "Reconectar Bling ao assistente" : "Conectar Bling ao assistente"}
           </button>}
@@ -88,6 +117,13 @@ export function OfficialBlingConnection({ projectId, initialStatus }: {
           </button>}
         </div>
       </div>
+      {usable && status.grantedScopes.length > 0 && <p className={styles.description}>Leitura verificada · Escopos concedidos: {status.grantedScopes.join(", ")}</p>}
+      {!status.configured && <form className={styles.configuration} onSubmit={event => void configure(event)}>
+        <p className={styles.description}>Configure um aplicativo próprio do Bling com os escopos de consulta deste projeto.</p>
+        <label>Client ID<input name="clientId" required autoComplete="off" disabled={pending} /></label>
+        <label>Client secret<input name="clientSecret" type="password" required autoComplete="new-password" disabled={pending} /></label>
+        <button type="submit" disabled={pending}>{pendingAction === "configure" ? "Salvando…" : "Salvar aplicativo de consulta"}</button>
+      </form>}
       {notice && <p className={`${styles.notice} ${notice.error ? styles.error : ""}`} role={notice.error ? "alert" : "status"}>{notice.text}</p>}
     </section>
   );

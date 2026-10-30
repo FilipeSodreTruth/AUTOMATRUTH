@@ -5,7 +5,7 @@ import { afterEach, expect, it, vi } from "vitest";
 import { OfficialBlingConnection, type OfficialBlingStatus } from "@/components/assistant/OfficialBlingConnection";
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 let root: Root;
-const empty: OfficialBlingStatus = { connected: false, needsReconnect: false, connectedAt: null };
+const empty: OfficialBlingStatus = { configured: true, grantedScopes: [], connected: false, needsReconnect: false, connectedAt: null };
 afterEach(async () => { if (root) await act(async () => root.unmount()); vi.restoreAllMocks(); vi.unstubAllGlobals(); window.history.replaceState(null, "", "/assistente"); });
 async function render(status = empty) {
   const container = document.createElement("div");
@@ -20,11 +20,11 @@ it("inicia autorização do projeto explícito e mantém ação pendente até re
   const assign = vi.spyOn(window.location, "assign").mockImplementation(() => {});
   const c = await render();
   await act(async () => c.querySelector<HTMLButtonElement>("button")!.click());
-  expect(fetcher).toHaveBeenCalledWith("/api/assistant/bling-mcp/start?projectId=p%20%26%201", { method: "POST" });
+  expect(fetcher).toHaveBeenCalledWith("/api/assistant/bling-readonly/start?projectId=p%20%26%201", { method: "POST" });
   expect(c.querySelector("button")!.disabled).toBe(true);
   expect(c.textContent).toContain("Abrindo Bling");
-  await act(async () => finish(new Response(JSON.stringify({ authorizationUrl: "https://mcp.bling.com.br/authorize?state=safe" }))));
-  expect(assign).toHaveBeenCalledWith("https://mcp.bling.com.br/authorize?state=safe");
+  await act(async () => finish(new Response(JSON.stringify({ authorizationUrl: "https://www.bling.com.br/Api/v3/oauth/authorize?state=safe" }))));
+  expect(assign).toHaveBeenCalledWith("https://www.bling.com.br/Api/v3/oauth/authorize?state=safe");
 });
 it("recusa redirecionamento de outra origem e não mostra detalhes do servidor", async () => {
   vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ authorizationUrl: "https://evil.example/?token=secret" }))));
@@ -39,11 +39,11 @@ it("recusa redirecionamento de outra origem e não mostra detalhes do servidor",
 it("desconecta somente o assistente e confirma a mudança", async () => {
   const fetcher = vi.fn(async () => new Response(JSON.stringify({ connected: false, needsReconnect: false, connectedAt: null })));
   vi.stubGlobal("fetch", fetcher);
-  const c = await render({ connected: true, needsReconnect: false, connectedAt: "2026-10-29" });
+  const c = await render({ ...empty, connected: true, needsReconnect: false, connectedAt: "2026-10-29" });
   expect(c.textContent).toContain("Bling conectado ao assistente");
   expect(c.querySelector("button")?.textContent).toContain("Desconectar Bling do assistente");
   await act(async () => c.querySelector<HTMLButtonElement>("button")!.click());
-  expect(fetcher).toHaveBeenCalledWith("/api/assistant/bling-mcp?projectId=p%20%26%201", { method: "DELETE" });
+  expect(fetcher).toHaveBeenCalledWith("/api/assistant/bling-readonly?projectId=p%20%26%201", { method: "DELETE" });
   expect(c.textContent).toContain("Bling desconectado do assistente");
   expect(c.querySelector("button")?.textContent).toContain("Conectar Bling ao assistente");
 });
@@ -56,14 +56,14 @@ it("mantém conexão quando desconectar falha sem expor erro bruto", async () =>
   expect(c.textContent).not.toContain("secret");
 });
 it("exibe reconexão e consome aviso de retorno uma única vez sem refletir parâmetros", async () => {
-  window.history.replaceState(null, "", "/assistente?blingMcp=error&projectId=p");
+  window.history.replaceState(null, "", "/assistente?blingReadonly=error&projectId=p");
   const c = await render({ ...empty, needsReconnect: true });
   expect(c.textContent).toContain("Reconectar Bling ao assistente");
   expect(c.querySelector('[role="alert"]')?.textContent).toContain("Não foi possível concluir");
   expect(window.location.search).toBe("?projectId=p");
 });
 it("confirma retorno autorizado sem mostrar URL ou tokens", async () => {
-  window.history.replaceState(null, "", "/assistente?blingMcp=connected");
+  window.history.replaceState(null, "", "/assistente?blingReadonly=connected");
   const c = await render({ ...empty, connected: true });
   expect(c.querySelector('[role="status"]')?.textContent).toContain("Bling conectado ao assistente");
   expect(window.location.search).toBe("");
@@ -84,4 +84,44 @@ it("descreve a restrição do assistente sem prometer permissões limitadas na a
   expect(c.textContent).toContain("O assistente só executa consultas");
   expect(c.textContent).toContain("Confira as permissões exibidas pelo Bling antes de autorizar");
   expect(c.textContent).not.toContain("Conexão oficial · Somente consulta");
+});
+
+it("solicita credenciais independentes sem permitir consentimento antes de configurar", async () => {
+ const c = await render({ ...empty, configured: false });
+ expect(c.querySelector('input[name="clientId"]')).not.toBeNull();
+ expect(c.querySelector('input[name="clientSecret"]')?.getAttribute('type')).toBe('password');
+ expect(c.textContent).not.toContain('Conectar Bling ao assistente');
+});
+it("recusa o host antigo e caminhos de autorização diferentes", async () => {
+ const assign = vi.spyOn(window.location, "assign").mockImplementation(() => {});
+ for (const authorizationUrl of ['https://mcp.bling.com.br/authorize','https://www.bling.com.br/evil']) {
+ vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({authorizationUrl}))));
+ const c = await render();
+ await act(async () => c.querySelector<HTMLButtonElement>('button')!.click());
+ expect(assign).not.toHaveBeenCalled();
+ await act(async () => root.unmount());
+ }
+});
+it("exibe somente os escopos concedidos verificados", async () => {
+ const c = await render({ ...empty, connected: true, grantedScopes: ['98309'] });
+ expect(c.textContent).toContain('98309');
+ expect(c.textContent).toContain('Leitura verificada');
+});
+it("salva credenciais no projeto independente e apaga segredo depois de falha e sucesso", async () => {
+ const fetcher = vi.fn().mockResolvedValueOnce(new Response('secret error', {status: 500})).mockResolvedValueOnce(new Response('{}'));
+ vi.stubGlobal('fetch', fetcher);
+ const c = await render({ ...empty, configured: false });
+ const form = c.querySelector('form')!;
+ const clientId = c.querySelector<HTMLInputElement>('[name="clientId"]')!;
+ const secret = c.querySelector<HTMLInputElement>('[name="clientSecret"]')!;
+ clientId.value = 'independent-app'; secret.value = 'never-render-this';
+ await act(async () => form.dispatchEvent(new Event('submit', {bubbles: true, cancelable: true})));
+ expect(fetcher).toHaveBeenCalledWith('/api/assistant/bling-readonly?projectId=p%20%26%201', {method:'PUT', headers:{'content-type':'application/json'}, body:JSON.stringify({clientId:'independent-app',clientSecret:'never-render-this'})});
+ expect(secret.value).toBe('');
+ expect(c.textContent).not.toContain('never-render-this');
+ expect(c.querySelector('[role="alert"]')).not.toBeNull();
+ secret.value = 'replacement';
+ await act(async () => form.dispatchEvent(new Event('submit', {bubbles: true, cancelable: true})));
+ expect(c.querySelector('input[type="password"]')).toBeNull();
+ expect(c.textContent).toContain('Conectar Bling ao assistente');
 });

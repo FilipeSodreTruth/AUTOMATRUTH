@@ -35,7 +35,7 @@ export function ProjectAssistant({
   accountName,
   connected,
   modelName = "DeepSeek V4.1 Flash",
-  officialBlingStatus = { connected: false, needsReconnect: false, connectedAt: null },
+  officialBlingStatus = { configured: false, grantedScopes: [], connected: false, needsReconnect: false, connectedAt: null },
 }: Props) {
   const chat = useProjectAssistant(projectId);
   const [historyOpen, setHistoryOpen] = useState(false),

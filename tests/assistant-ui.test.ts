@@ -131,7 +131,7 @@ it("cria a conversa no primeiro envio e mostra a pergunta enquanto aguarda", asy
   );
   await act(async () =>
     container
-      .querySelector("form")
+      .querySelector("textarea")?.closest("form")
       ?.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true })),
   );
   expect(container.querySelector("article")?.textContent).toBe(
@@ -157,14 +157,14 @@ it("cria a conversa no primeiro envio e mostra a pergunta enquanto aguarda", asy
   await act(async () => root.unmount());
 });
 
-it("mostra conexão oficial separada da conexão Bling do projeto", async () => {
+it("mostra aplicativo próprio separado da conexão Bling do projeto", async () => {
   vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ conversations: [] }))));
   const container = document.createElement("div"), root = createRoot(container);
   await act(async () => root.render(React.createElement(ProjectAssistant, {
     projectId: "p", projectName: "Projeto", accountName: "Conta REST", connected: true,
   })));
   expect(container.textContent).toContain("Bling do projeto conectado");
-  expect(container.textContent).toContain("Conectar Bling ao assistente");
+  expect(container.textContent).toContain("Salvar aplicativo de consulta");
   expect(container.textContent).not.toContain("Bling conectado ao assistente");
   await act(async () => root.unmount());
 });
