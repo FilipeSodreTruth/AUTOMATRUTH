@@ -11,6 +11,7 @@ export type OfficialBlingStatus = {
   connected: boolean;
   needsReconnect: boolean;
   connectedAt: string | null;
+  redirectUri?: string;
 };
 export function OfficialBlingConnection({ projectId, initialStatus, compact = false }: {
   projectId: string;
@@ -18,6 +19,11 @@ export function OfficialBlingConnection({ projectId, initialStatus, compact = fa
   compact?: boolean;
 }) {
   const [status, setStatus] = useState(initialStatus);
+  const [editing, setEditing] = useState(false);
+  const [officialUrl, setOfficialUrl] = useState<string | null>(null);
+  const configurationForm = useRef<HTMLFormElement>(null);
+  const editButton = useRef<HTMLButtonElement>(null);
+  const wrongDomain = officialUrl !== null;
   const [pendingAction, setPendingAction] = useState<"connect" | "disconnect" | "configure" | null>(null);
   const pending = pendingAction !== null;
   const [notice, setNotice] = useState<{ text: string; error: boolean } | null>(null);
@@ -25,6 +31,14 @@ export function OfficialBlingConnection({ projectId, initialStatus, compact = fa
   const disclosure = useRef<HTMLDetailsElement>(null);
   const usable = status.connected && !status.needsReconnect;
   const grantedAccess = [...new Set(status.grantedScopes)].flatMap(id => READONLY_BLING_SCOPES[id] ? [READONLY_BLING_SCOPES[id]] : []);
+
+  useEffect(() => {
+    try {
+      const url = status.redirectUri ? new URL(status.redirectUri) : null;
+      setOfficialUrl(url && ['https:', 'http:'].includes(url.protocol) && url.origin !== window.location.origin ? `${url.origin}/assistente` : null);
+    } catch { setOfficialUrl(null); }
+  }, [status.redirectUri]);
+  useEffect(() => { if (editing) configurationForm.current?.querySelector('input')?.focus(); }, [editing]);
 
   useEffect(() => {
     if (!compact) return;
@@ -62,7 +76,7 @@ export function OfficialBlingConnection({ projectId, initialStatus, compact = fa
 
   async function configure(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (inFlight.current) return;
+    if (inFlight.current || wrongDomain) return;
     const form = event.currentTarget;
     const fields = new FormData(form);
     inFlight.current = true;
@@ -71,7 +85,7 @@ export function OfficialBlingConnection({ projectId, initialStatus, compact = fa
     try {
       const response = await fetch(`/api/assistant/bling-readonly?projectId=${encodeURIComponent(projectId)}`, {
         method: "PUT", headers: { "content-type": "application/json" },
-        body: JSON.stringify({ clientId: fields.get("clientId"), clientSecret: fields.get("clientSecret") }),
+        body: JSON.stringify({ clientId: String(fields.get("clientId") || '').trim(), clientSecret: String(fields.get("clientSecret") || '').trim() }),
       });
       if (!response.ok) {
         const detail = await response.json().catch(() => ({}));
@@ -92,7 +106,8 @@ export function OfficialBlingConnection({ projectId, initialStatus, compact = fa
         return;
       }
       form.reset();
-      setStatus({ configured: true, connected: false, needsReconnect: false, connectedAt: null, grantedScopes: [] });
+      setStatus({ ...status, configured: true, connected: false, needsReconnect: false, connectedAt: null, grantedScopes: [] });
+      setEditing(false);
       setNotice({ text: "Aplicativo configurado. Confira o consentimento no Bling antes de autorizar.", error: false });
     } catch {
       setNotice({ text: "Não foi possível acessar o servidor. Verifique sua conexão e tente novamente.", error: true });
@@ -105,7 +120,7 @@ export function OfficialBlingConnection({ projectId, initialStatus, compact = fa
     }
   }
   async function connect() {
-    if (inFlight.current) return;
+    if (inFlight.current || wrongDomain) return;
     inFlight.current = true;
     setPendingAction("connect");
     setNotice(null);
@@ -125,7 +140,7 @@ export function OfficialBlingConnection({ projectId, initialStatus, compact = fa
     }
   }
   async function disconnect() {
-    if (inFlight.current) return;
+    if (inFlight.current || wrongDomain) return;
     inFlight.current = true;
     setPendingAction("disconnect");
     setNotice(null);
@@ -153,11 +168,13 @@ export function OfficialBlingConnection({ projectId, initialStatus, compact = fa
           </div>
         </div>
         <div className={styles.actions}>
-          {status.configured && !usable && <button type="button" disabled={pending} onClick={() => void connect()}>
+          {status.configured && !usable && <button type="button" disabled={pending || editing || wrongDomain} onClick={() => void connect()}>
             {pendingAction === "connect" ? <Loader2 size={13} className={styles.spin} aria-hidden="true" /> : <Link2 size={13} aria-hidden="true" />}
             {pendingAction === "connect" ? "Abrindo Bling…" : status.needsReconnect ? "Reconectar Bling ao assistente" : "Conectar Bling ao assistente"}
           </button>}
-          {(status.connected || status.needsReconnect) && <button type="button" className={styles.disconnect} disabled={pending} onClick={() => void disconnect()}>
+          {usable && <button type="button" disabled={pending || editing || wrongDomain} onClick={() => void connect()}>{pendingAction === 'connect' ? 'Abrindo Bling…' : 'Atualizar permissões'}</button>}
+          {status.configured && <button ref={editButton} type="button" disabled={pending || editing || wrongDomain} onClick={() => { setNotice(null); setEditing(true); }}>Editar aplicativo</button>}
+          {(status.connected || status.needsReconnect) && <button type="button" className={styles.disconnect} disabled={pending || editing || wrongDomain} onClick={() => void disconnect()}>
             {pendingAction === "disconnect" ? "Desconectando…" : "Desconectar Bling do assistente"}
           </button>}
         </div>
@@ -169,12 +186,14 @@ export function OfficialBlingConnection({ projectId, initialStatus, compact = fa
           <ul>{grantedAccess.map(name => <li key={name}>{name}</li>)}</ul>
         </details>
       </div>}
-      <BlingSetupGuide />
-      {!status.configured && <form className={styles.configuration} onSubmit={event => void configure(event)}>
-        <p className={styles.description}>Configure um aplicativo próprio do Bling com os escopos de consulta deste projeto.</p>
+      {officialUrl && <p className={styles.domainNotice}>Use o domínio oficial para configurar ou autorizar esta conexão. <a href={officialUrl}>Abrir assistente no domínio oficial</a></p>}
+      <BlingSetupGuide redirectUri={status.redirectUri} />
+      {(!status.configured || editing) && <form ref={configurationForm} className={styles.configuration} onSubmit={event => void configure(event)}>
+        <p className={styles.description}>{status.configured ? 'Salvar substitui o aplicativo desta conexão. Será necessário autorizar novamente no Bling. Até salvar, a conexão atual continua disponível.' : 'Configure um aplicativo próprio do Bling apenas com as áreas de consulta disponíveis para sua conta.'}</p>
         <label>Client ID<input name="clientId" required autoComplete="off" disabled={pending} /></label>
         <label>Client secret<input name="clientSecret" type="password" required autoComplete="new-password" disabled={pending} /></label>
-        <button type="submit" disabled={pending}>{pendingAction === "configure" ? "Salvando…" : "Salvar aplicativo de consulta"}</button>
+        <button type="submit" disabled={pending || wrongDomain}>{pendingAction === "configure" ? "Salvando…" : status.configured ? "Salvar alterações" : "Salvar aplicativo de consulta"}</button>
+        {editing && <button type="button" disabled={pending} onClick={() => { setEditing(false); setNotice(null); editButton.current?.focus(); }}>Cancelar</button>}
       </form>}
       {notice && <p className={`${styles.notice} ${notice.error ? styles.error : ""}`} role={notice.error ? "alert" : "status"}>{notice.text}</p>}
     </section>

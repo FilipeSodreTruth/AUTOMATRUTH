@@ -18,6 +18,21 @@ beforeEach(async () => { memory.rows.clear(); process.env.AUTH_SECRET = 'test-se
 async function input() { const { authorizationUrl } = await start(context, origin); return { state: new URL(authorizationUrl).searchParams.get('state')!, code: 'code', origin }; }
 test('safe independent configuration and fixed callback', async () => { const { authorizationUrl } = await start(context, origin); const u = new URL(authorizationUrl); expect(u.origin).toBe('https://www.bling.com.br'); expect(u.searchParams.get('redirect_uri')).toBe(origin + '/api/assistant/bling-readonly/callback'); expect(u.searchParams.get('state')).toMatch(/^p1\./); expect(await status(context)).toEqual({ configured: true, connected: false, needsReconnect: false, connectedAt: null, grantedScopes: [] }); expect(memory.rows.get('p1').credentials).not.toContain('private-secret'); });
 test('valid grant is accepted, Basic authentication used, callback cannot replay', async () => { const i = await input(); await finish(context, i); expect(await access(context)).toBe('access'); expect((await status(context)).grantedScopes).toEqual(['98309']); await expect(finish(context, i)).rejects.toThrow(); });
+test('nova autorização aceita menos áreas e substitui o conjunto anterior',async()=>{
+    vi.stubGlobal('fetch',async()=>Response.json({access_token:'first',refresh_token:'refresh',expires_in:3600,token_type:'Bearer',scope:'98309 98310 107041'}));
+    await finish(context,await input());
+    expect((await status(context)).grantedScopes).toContain('107041');
+    vi.stubGlobal('fetch',async()=>Response.json({access_token:'reduced',refresh_token:'refresh2',expires_in:3600,token_type:'Bearer',scope:'98309 98310'}));
+    await finish(context,await input());
+    expect((await status(context)).grantedScopes).toEqual(['98309','98310']);
+    expect(await access(context)).toBe('reduced');
+});
+test('status informa callback canônico sem expor credenciais',async()=>{
+    process.env.APP_BASE_URL='https://automatruth.truthcommerce.com.br';
+    const result=await status(context);
+    expect(result.redirectUri).toBe('https://automatruth.truthcommerce.com.br/api/assistant/bling-readonly/callback');
+    expect(JSON.stringify(result)).not.toContain('private-secret');
+});
 test.each([undefined, '318257556', '98309 318257556'])('rejects missing or unsafe grant %s', async (scope) => { const i = await input(); vi.stubGlobal('fetch', async () => Response.json({ access_token: 'bad', expires_in: 3600, token_type: 'Bearer', scope })); await expect(finish(context, i)).rejects.toThrow(); expect(await access(context)).toBe(null); await expect(finish(context, i)).rejects.toThrow(); });
 test('state rejects wrong user and project before network', async () => { const i = await input(); await expect(finish({ ...context, userId: 'wrong' }, i)).rejects.toThrow(); await expect(finish({ ...context, projectId: 'wrong' }, i)).rejects.toThrow(); expect(requests).toHaveLength(0); await finish(context, i); });
 test('disconnect fences pending refresh', async () => { const i = await input(); await finish(context, i); const now = Date.now(); const spy = vi.spyOn(Date, 'now').mockReturnValue(now + 3600001); let release: any; vi.stubGlobal('fetch', () => new Promise(r => release = r)); const pending = access(context); while (!release)

@@ -10,11 +10,11 @@ export class AssistantHttpError extends Error {
 }
 
 /** Public origin is server configuration, never a client-supplied proxy header. */
-export function assistantPublicOrigin(request: Request): string {
+export function assistantPublicOrigin(request?: Request): string {
   const configured = process.env.APP_BASE_URL;
   try {
     if (!configured && process.env.NODE_ENV === 'production') throw Error();
-    const url = new URL(configured || request.url);
+    const url = new URL(configured || request?.url || '');
     const local = ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname);
     if (url.username || url.password || (url.protocol !== 'https:' && !(local && url.protocol === 'http:'))) throw Error();
     return url.origin;

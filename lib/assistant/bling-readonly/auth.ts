@@ -4,6 +4,7 @@ import { readOAuthJson } from '../bling-mcp/oauth-response';
 import { prisma } from '@/lib/prisma';
 import type { AssistantContext } from '../access';
 import { validateReadonlyScopes } from './scopes';
+import { assistantPublicOrigin } from '../http';
 
 const issuer = 'https://www.bling.com.br/Api/v3/oauth';
 type Pending = {
@@ -165,7 +166,10 @@ export async function disconnectReadonlyBling(c: AssistantContext): Promise<void
 export async function getReadonlyBlingStatus(c: AssistantContext) {
     const row = await table().findUnique({ where: { projectId: c.projectId } });
     const v = row ? decrypt(c.projectId, row.credentials) : {};
-    return { configured: !!v.clientId && !!v.clientSecret, connected: !!v.accessToken, needsReconnect: !!v.needsReconnect || (!!v.accessToken && (v.expiresAt ?? 0) <= Date.now() && !v.refreshToken), connectedAt: v.connectedAt ?? null, grantedScopes: v.grantedScopes ?? [] };
+    let redirectUri: string | undefined;
+    try { redirectUri = `${assistantPublicOrigin()}/api/assistant/bling-readonly/callback`; }
+    catch { /* Mutations report invalid public configuration; do not break the page. */ }
+    return { configured: !!v.clientId && !!v.clientSecret, connected: !!v.accessToken, needsReconnect: !!v.needsReconnect || (!!v.accessToken && (v.expiresAt ?? 0) <= Date.now() && !v.refreshToken), connectedAt: v.connectedAt ?? null, grantedScopes: v.grantedScopes ?? [], ...(redirectUri ? { redirectUri } : {}) };
 }
 export async function getReadonlyBlingAccess(c: AssistantContext, options?: {
     signal?: AbortSignal;
