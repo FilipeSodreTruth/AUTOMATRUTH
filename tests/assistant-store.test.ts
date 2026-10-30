@@ -308,3 +308,12 @@ describe("conversation titles", () => {
     expect(db.assistantConversation.updateMany).not.toHaveBeenCalled();
   });
 });
+
+it("keeps chat fenced for 180 seconds while comparison retains 70 seconds",async()=>{
+ db.assistantLease.updateMany.mockResolvedValue({count:1});
+ const now=Date.now();
+ await withLease(context,"chat",async()=>{});
+ expect(db.assistantLease.updateMany.mock.calls[0][0].data.expiresAt.getTime()-now).toBeGreaterThanOrEqual(180000);
+ await withLease(context,"comparison",async()=>{});
+ expect(db.assistantLease.updateMany.mock.calls[1][0].data.expiresAt.getTime()-Date.now()).toBeLessThanOrEqual(70000);
+});

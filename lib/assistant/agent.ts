@@ -7,8 +7,13 @@ export type AssistantEvidence = {
   durationMs: number;
 };
 type HistoryMessage = { role: "user" | "assistant"; content: string };
-const MAX_TOOLS = 8;
+const MAX_TOOLS = 40;
+const MAX_ROUNDS = 20;
+const TOTAL_MS = 150000;
+const SYNTHESIS_MS = 15000;
 const SYSTEM = `Você é o assistente interno de consulta do projeto AutomaTruth. Responda em português, de forma objetiva.
+Investigue autonomamente: planeje quais dados respondem à pergunta, descubra fontes e campos com workspace_describe, carregue recortes com workspace_load, combine e analise com workspace_transform e confira os resultados com workspace_inspect. Essas operações declarativas permitem filtros, cruzamentos, agrupamentos, estatísticas e ordenação sem código executável. Escolha operações pelos contratos descobertos, sem inventar campos. Use idsFrom para enriquecer registros em lote. Não peça planilhas quando as fontes disponíveis permitem a análise.
+Depois de cada resultado, confira cobertura, escopo, completude e se falta detalhe para concluir. Erros code/hint orientam corrigir argumentos ou escolher outra consulta; não repita chamadas idênticas sem progresso. Descoberta de capacidades não comprova fatos. verified:true com complete:false comprova somente os registros observados, nunca ausência ou totais globais. Limites exigem síntese das evidências já obtidas e indicação precisa das lacunas.
 Comece pela resposta direta. Perguntas simples devem receber respostas curtas (duas a quatro frases), com nome e SKU quando relevantes. Use Markdown para listas e tabelas apenas quando facilitarem a conferência.
 Escreva para a equipe que trabalha com o catálogo: não exiba nomes de ferramentas, parâmetros, JSON, projectId, IDs internos locais, configured, complete ou estados técnicos sem traduzir seu significado. A interface já apresenta as fontes; mencione a origem e o horário de forma natural, em português. Não repita avisos de somente leitura ou hipóteses genéricas a cada resposta; apresente limitações somente quando afetarem a conclusão solicitada.
 Só pode ler informações usando as ferramentas disponíveis. Cadastros, correções, exclusões, sincronizações e mudanças de preço/estoque são sempre manuais nas telas existentes.
@@ -38,8 +43,15 @@ export async function runAssistantTurn(
     process.env.ASSISTANT_AI_MODEL ||
     process.env.AI_MODEL ||
     "google/gemini-3-flash-preview";
-  const signal = AbortSignal.timeout(60000);
-  const mcp = await createAssistantMcp(context, options.comparisonResult);
+  const startedAt = Date.now();
+  const signal = AbortSignal.timeout(TOTAL_MS);
+  const explorationSignal = AbortSignal.timeout(TOTAL_MS - SYNTHESIS_MS);
+  let mcp: Awaited<ReturnType<typeof createAssistantMcp>> | undefined;
+  let rounds = 0;
+  let attempts = 0;
+  let cycles = 0;
+  const seen = new Set<string>();
+  const exhausted = (includeRounds = true) => attempts >= MAX_TOOLS || (includeRounds && rounds >= MAX_ROUNDS - 1) || explorationSignal.aborted || Date.now() - startedAt >= TOTAL_MS - SYNTHESIS_MS || cycles >= 3;
   const evidence: AssistantEvidence[] = [];
   const usage: Record<string, number> = {};
   const messages: Record<string, unknown>[] = [
@@ -60,6 +72,7 @@ export async function runAssistantTurn(
         "[autorização omitida]",
       );
   try {
+    mcp = await createAssistantMcp(context, options.comparisonResult, {signal: explorationSignal});
     const { tools } = await mcp.client.listTools({}, { signal });
     const definitions = tools.map((tool) => ({
       type: "function",
@@ -70,10 +83,14 @@ export async function runAssistantTurn(
       },
     }));
     for (;;) {
+      const synthesis = exhausted();
       signal.throwIfAborted();
-      const response = await fetch(`${endpoint}/chat/completions`, {
+      rounds++;
+      let response: Response;
+      try {
+      response = await fetch(`${endpoint}/chat/completions`, {
         method: "POST",
-        signal,
+        signal: synthesis ? signal : explorationSignal,
         headers: {
           "content-type": "application/json",
           authorization: `Bearer ${key}`,
@@ -82,11 +99,15 @@ export async function runAssistantTurn(
           model,
           messages,
           tools: definitions,
-          ...(evidence.length >= MAX_TOOLS ? { tool_choice: "none" } : {}),
+          ...(synthesis ? { tool_choice: "none" } : {}),
           temperature: 0.1,
           max_tokens: 1600,
         }),
       });
+      } catch (error) {
+        if (!synthesis && explorationSignal.aborted && !signal.aborted) continue;
+        throw error;
+      }
       if (!response.ok)
         throw new Error(
           `Provedor de IA indisponível (HTTP ${response.status}).`,
@@ -95,6 +116,7 @@ export async function runAssistantTurn(
       try {
         payload = await response.json();
       } catch {
+        if (!synthesis && explorationSignal.aborted && !signal.aborted) continue;
         throw new Error("Resposta inválida do provedor de IA.");
       }
       for (const field of [
@@ -125,9 +147,12 @@ export async function runAssistantTurn(
           (item) =>
             item.result &&
             typeof item.result === "object" &&
+            item.tool !== "workspace_describe" &&
             !("error" in item.result) &&
-            (!("complete" in item.result) || item.result.complete !== false) &&
-            (!("incomplete" in item.result) || item.result.incomplete !== true),
+            (("verified" in item.result && item.result.verified === true) ||
+              (!("verified" in item.result) && !("capabilities" in item.result) &&
+               (!("complete" in item.result) || item.result.complete !== false) &&
+               (!("incomplete" in item.result) || item.result.incomplete !== true))),
         );
         if (!hasVerifiedSource)
           return {
@@ -142,7 +167,7 @@ export async function runAssistantTurn(
           usage,
         };
       }
-      if (evidence.length >= MAX_TOOLS)
+      if (synthesis)
         return {
           content:
             "Limite de consultas atingido. Resultado parcial disponível nas evidências; refine a pergunta para continuar.",
@@ -156,7 +181,7 @@ export async function runAssistantTurn(
       });
       for (const call of calls) {
         signal.throwIfAborted();
-        if (evidence.length >= MAX_TOOLS) {
+        if (exhausted(false)) {
           messages.push({
             role: "tool",
             tool_call_id: String(call.id).slice(0, 200),
@@ -164,6 +189,7 @@ export async function runAssistantTurn(
           });
           continue;
         }
+        attempts++;
         const started = Date.now();
         let result: unknown;
         const name = call.function?.name;
@@ -174,10 +200,13 @@ export async function runAssistantTurn(
           )
             throw new Error("Ferramenta não permitida.");
           const args = JSON.parse(call.function.arguments || "{}");
+          const fingerprint = JSON.stringify([name, canonical(args)]);
+          if (seen.has(fingerprint)) { cycles++; throw new Error("REPEATED_QUERY"); }
+          seen.add(fingerprint);
           const response = await mcp.client.callTool(
             { name, arguments: args },
             undefined,
-            { signal, timeout: Math.max(1, 60000 - (Date.now() - started)) },
+            { signal: explorationSignal, timeout: Math.max(1, TOTAL_MS - SYNTHESIS_MS - (Date.now() - startedAt)) },
           );
           const blocks = Array.isArray(response.content)
             ? response.content
@@ -187,10 +216,12 @@ export async function runAssistantTurn(
             .map((block: any) => block.text)
             .join("\n");
           result = JSON.parse(redact(text));
-        } catch {
+        } catch (error) {
+          const repeated = error instanceof Error && error.message === "REPEATED_QUERY";
           result = {
-            error:
-              "Consulta indisponível ou ferramenta não permitida. Não é possível confirmar ausência.",
+            error: repeated ? "Consulta idêntica já executada." : "Consulta indisponível ou argumentos não permitidos.",
+            code: repeated ? "REPEATED_QUERY" : explorationSignal.aborted ? "INVESTIGATION_DEADLINE" : "TOOL_CALL_FAILED",
+            hint: repeated ? "Use o resultado anterior, altere filtros/operação ou conclua com as lacunas; repetir não acrescenta evidência." : "Confira o contrato e os campos disponíveis; corrija os argumentos ou tente outro recorte permitido. Falha não comprova ausência.",
           };
         }
         evidence.push({
@@ -204,19 +235,68 @@ export async function runAssistantTurn(
           content: JSON.stringify(result),
         });
       }
-      if (evidence.length >= MAX_TOOLS)
+      // Preserve valid tool-call/result pairs while shrinking old payloads, never raw JSON previews.
+      if (JSON.stringify(messages).length > 85000) {
+        const toolMessages = messages.filter(message => message.role === "tool");
+        const keep = toolMessages.length <= 20 ? 2 : 0;
+        for (const message of toolMessages.slice(0, toolMessages.length - keep)) {
+          if (typeof message.content === "string" && message.content.length > 1400) {
+            try { message.content = JSON.stringify(contextSummary(JSON.parse(message.content))); }
+            catch { message.content = JSON.stringify({contextCompacted:true,hint:"Consulte novamente o dataset para os detalhes necessários."}); }
+          }
+        }
+        if (JSON.stringify(messages).length > 85000) {
+          // Drop old conversation prose first; current question and all current evidence remain.
+          const latestUser = [...messages].reverse().find(message=>message.role === "user");
+          const firstCall = messages.findIndex(message=>message.role === "assistant" && message.tool_calls);
+          if (firstCall > 1) messages.splice(1, firstCall - 1, ...(latestUser ? [latestUser] : []));
+        }
+      }
+      if (exhausted())
         messages.push({ role: "system", content: "O orçamento de consultas desta resposta foi atingido. Produza agora a resposta usando somente os resultados verificados. Não solicite mais ferramentas. Indique se alguma parte da pergunta não pôde ser confirmada." });
     }
   } catch (error) {
-    if (signal.aborted)
+    if (signal.aborted || explorationSignal.aborted)
       return {
         content:
           "Tempo limite de consulta atingido. As evidências concluídas estão disponíveis; refine a pergunta para continuar.",
         evidence,
         usage,
       };
+    if (evidence.length) return {
+      content: "Não foi possível concluir a resposta. As evidências parciais concluídas estão disponíveis abaixo; as partes não verificadas permanecem inconclusivas.",
+      evidence, usage,
+    };
     throw error;
   } finally {
-    await mcp.close();
+    if (mcp) {
+      const closing = mcp.close();
+      await new Promise<void>(resolve=>{
+        const done=()=>{signal.removeEventListener("abort",done);resolve();};
+        if(signal.aborted)done();else signal.addEventListener("abort",done,{once:true});
+        closing.then(done,done);
+      });
+    }
+  }
+}
+
+function canonical(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(canonical);
+  if (value && typeof value === "object") return Object.fromEntries(Object.entries(value).sort(([a],[b])=>a.localeCompare(b)).map(([key,item])=>[key,canonical(item)]));
+  return value;
+}
+
+function contextSummary(value: unknown): unknown {
+  const record = value && typeof value === "object" ? value as Record<string,unknown> : {};
+  function shrink(item: unknown, depth: number, count: number): unknown {
+    if (typeof item === "string") return item.length > 180 ? item.slice(0,180) + "…" : item;
+    if (!item || typeof item !== "object") return item;
+    if (depth <= 0) return "[detalhes disponíveis no dataset]";
+    if (Array.isArray(item)) return item.slice(0,count).map(child=>shrink(child,depth-1,count));
+    return Object.fromEntries(Object.entries(item).slice(0,count).map(([key,child])=>[key,shrink(child,depth-1,count)]));
+  }
+  for (const count of [6,3,1]) {
+    const summary = {contextCompacted:true,verified:record.verified,complete:record.complete,incomplete:record.incomplete,datasetId:record.datasetId,scope:shrink(record.scope,1,count),rowCount:record.rowCount,sources:shrink(record.sources,2,count),result:shrink(value,3,count),hint:"Amostra resumida para orçamento de contexto; use workspace_inspect para detalhes necessários. Não infira ausência."};
+    if (JSON.stringify(summary).length <= 1400 || count === 1) return summary;
   }
 }

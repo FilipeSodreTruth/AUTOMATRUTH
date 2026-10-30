@@ -2,6 +2,7 @@ vi.mock('@/lib/assistant/bling-readonly/auth',()=>({getReadonlyBlingStatus:async
 vi.mock("@/lib/assistant/bling-mcp/client", () => ({createOfficialBlingMcp:vi.fn(async()=>null)}));
 import { beforeEach, expect, it, vi } from "vitest";
 
+vi.mock("@/lib/assistant/investigation/workspace", () => ({WorkspaceError: class extends Error {}, createInvestigationWorkspace: () => ({tools: [],call: vi.fn(),close: vi.fn()})}));
 const execute = vi.hoisted(() => vi.fn());
 vi.mock("@/lib/assistant/read-tools", () => ({
   READ_TOOL_DEFINITIONS: [
@@ -68,7 +69,7 @@ it("consulta ferramentas pelo MCP e mantém evidências fora do texto inventado"
   expect(result.usage.prompt_tokens).toBe(20);
 });
 
-it("limita solicitações repetidas do modelo a oito ferramentas", async () => {
+it("interrompe ciclos idênticos sem repetir a consulta", async () => {
   execute.mockResolvedValue({ ok: true });
   vi.stubGlobal(
     "fetch",
@@ -88,23 +89,23 @@ it("limita solicitações repetidas do modelo a oito ferramentas", async () => {
   const result = await runAssistantTurn({ userId: "u", projectId: "p" }, [
     { role: "user", content: "consulte" },
   ]);
-  expect(result.evidence).toHaveLength(8);
+  expect(execute).toHaveBeenCalledTimes(1);
   expect(result.content).toMatch(/limite|parcial/i);
 });
 it("executa consultas dentro do orçamento e permite síntese quando o modelo pede um lote maior", async () => {
   execute.mockResolvedValue({ name: "Projeto P", checkedAt: "2026-10-29" });
   const provider = vi.fn()
-    .mockResolvedValueOnce(answer({ role: "assistant", tool_calls: Array.from({ length: 10 }, (_, i) => ({
-      id: `t${i}`, type: "function", function: { name: "project_summary", arguments: "{}" },
+    .mockResolvedValueOnce(answer({ role: "assistant", tool_calls: Array.from({ length: 42 }, (_, i) => ({
+      id: `t${i}`, type: "function", function: { name: "project_summary", arguments: JSON.stringify({ index: i }) },
     })) }))
     .mockResolvedValueOnce(answer({ role: "assistant", content: "Conferi o Projeto P. Duas consultas adicionais não foram executadas." }));
   vi.stubGlobal("fetch", provider);
   const result = await runAssistantTurn({ userId: "u", projectId: "p" }, [{ role: "user", content: "Investigue as diferenças." }]);
-  expect(result.evidence).toHaveLength(8);
+  expect(result.evidence).toHaveLength(40);
   expect(result.content).toContain("Conferi o Projeto P");
   const synthesisRequest = JSON.parse(provider.mock.calls[1][1].body);
   expect(synthesisRequest.tool_choice).toBe("none");
-  expect(synthesisRequest.messages.filter((m: any) => m.role === "tool")).toHaveLength(10);
+  expect(synthesisRequest.messages.filter((m: any) => m.role === "tool")).toHaveLength(42);
 });
 
 it("não disponibiliza ferramentas de escrita sugeridas pelo modelo", async () => {
@@ -212,4 +213,67 @@ it('sends domain guidance separating remote excluded history from local counts a
   expect(system).toContain('não conta registros locais nem SKUs distintos');
   expect(system).toContain('Não recomende conferência manual nem decidir se devem continuar ativos por esse histórico');
   expect(system).toContain('se todos estão presentes, responda diretamente que nenhum falta');
+});
+
+it("preserva fatos parciais verificados e distingue descoberta de evidência", async () => {
+ execute.mockResolvedValue({verified:true,complete:false,rows:[{sku:"001"}]});
+ vi.stubGlobal("fetch",vi.fn().mockResolvedValueOnce(answer({tool_calls:[{id:"a",function:{name:"project_summary",arguments:"{}"}}]})).mockResolvedValueOnce(answer({content:"Encontrei 001 na parcela consultada."})));
+ const result=await runAssistantTurn({userId:"u",projectId:"p"},[{role:"user",content:"Investigue"}]);
+ expect(result.content).toContain("parcela consultada");
+});
+
+it('reserves synthesis after investigation time is exhausted without losing verified evidence',async()=>{
+ const realNow=Date.now();let elapsed=0;
+ const clock=vi.spyOn(Date,'now').mockImplementation(()=>realNow+elapsed);
+ execute.mockImplementation(async()=>{elapsed=136000;return {verified:true,complete:false,rows:[{sku:'kept'}]}});
+ const provider=vi.fn().mockResolvedValueOnce(answer({tool_calls:[{id:'a',function:{name:'project_summary',arguments:'{}'}}]})).mockResolvedValueOnce(answer({content:'kept consta da amostra verificada.'}));
+ vi.stubGlobal('fetch',provider);
+ try {
+ const result=await runAssistantTurn({userId:'u',projectId:'p'},[{role:'user',content:'Analise'}]);
+ expect(JSON.parse(provider.mock.calls[1][1].body).tool_choice).toBe('none');
+ expect(result.content).toContain('kept');expect(result.evidence).toHaveLength(1);
+ } finally {clock.mockRestore()}
+});
+
+it('caps unfamiliar changing investigations at twenty total model requests including final synthesis',async()=>{
+ execute.mockImplementation(async(_context,_name,args)=>({verified:true,value:args.index}));
+ let round=0;
+ const provider=vi.fn(async(_url:unknown,_init:any)=>{round++;return answer({tool_calls:[{id:String(round),function:{name:'project_summary',arguments:JSON.stringify({index:round})}}]})});
+ vi.stubGlobal('fetch',provider);
+ const result=await runAssistantTurn({userId:'u',projectId:'p'},[{role:'user',content:'Investigue métricas diferentes'}]);
+ expect(execute).toHaveBeenCalledTimes(19);
+ expect(provider).toHaveBeenCalledTimes(20);
+ expect(JSON.parse(provider.mock.calls[19][1].body).tool_choice).toBe('none');
+ expect(result.content).toMatch(/parcial/i);
+});
+
+it('keeps model context bounded across many large tool results',async()=>{
+ execute.mockResolvedValue({verified:true,complete:true,source:'fixture',description:'x'.repeat(22500)});
+ let count=0;const sizes:number[]=[];
+ const provider=vi.fn(async(_url,init)=>{sizes.push(String(init.body).length);count++;return count<=12?answer({tool_calls:[{id:String(count),function:{name:'project_summary',arguments:JSON.stringify({index:count})}}]}):answer({content:'Resumo das fontes consultadas.'})});
+ vi.stubGlobal('fetch',provider);
+ await runAssistantTurn({userId:'u',projectId:'p'},[{role:'user',content:'Investigue sem despejar dados'}]);
+ expect(Math.max(...sizes)).toBeLessThan(100000);
+});
+
+it('uses the final fifteen seconds for synthesis when exploration aborts while reading model output',async()=>{
+ const total=new AbortController(),exploration=new AbortController();
+ const original=AbortSignal.timeout.bind(AbortSignal);
+ const timeout=vi.spyOn(AbortSignal,'timeout').mockImplementation(ms=>ms===150000?total.signal:ms===135000?exploration.signal:original(ms));
+ execute.mockResolvedValue({verified:true,complete:false,sku:'retained'});
+ const provider=vi.fn().mockResolvedValueOnce(answer({tool_calls:[{id:'1',function:{name:'project_summary',arguments:'{}'}}]})).mockResolvedValueOnce({ok:true,json:async()=>{exploration.abort();throw new Error('aborted body')}}).mockResolvedValueOnce(answer({content:'retained verificado na parcela consultada.'}));
+ vi.stubGlobal('fetch',provider);
+ try {
+ const result=await runAssistantTurn({userId:'u',projectId:'p'},[{role:'user',content:'Investigue'}]);
+ expect(result.content).toContain('retained');
+ expect(provider.mock.calls[2][1].signal).toBe(total.signal);
+ expect(JSON.parse(provider.mock.calls[2][1].body).tool_choice).toBe('none');
+ }finally{timeout.mockRestore()}
+});
+
+it('retains completed evidence if the final provider request fails',async()=>{
+ execute.mockResolvedValue({verified:true,sku:'retained'});
+ vi.stubGlobal('fetch',vi.fn().mockResolvedValueOnce(answer({tool_calls:[{id:'1',function:{name:'project_summary',arguments:'{}'}}]})).mockResolvedValueOnce(new Response('private',{status:503})));
+ const result=await runAssistantTurn({userId:'u',projectId:'p'},[{role:'user',content:'Investigue'}]);
+ expect(result.evidence).toMatchObject([{result:{sku:'retained'}}]);expect(result.content).toMatch(/parcia|evidências/i);expect(result.content).not.toContain('private');
 });

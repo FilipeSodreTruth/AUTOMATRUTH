@@ -59,7 +59,7 @@ export async function withLease<T>(
 ): Promise<T> {
   const id = JSON.stringify([context.projectId, context.userId, kind]),
     token = randomUUID(),
-    expiresAt = new Date(Date.now() + 70000);
+    expiresAt = new Date(Date.now() + (kind === "chat" ? 180000 : 70000));
   const changed = await prisma.assistantLease.updateMany({
     where: { id, expiresAt: { lte: new Date() } },
     data: { token, expiresAt },
