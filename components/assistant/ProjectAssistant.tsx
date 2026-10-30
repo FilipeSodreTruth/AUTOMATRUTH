@@ -11,12 +11,12 @@ import {
   Paperclip,
   Plus,
   Search,
-  ShieldCheck,
   Sparkles,
   Trash2,
   X,
 } from "lucide-react";
 import { OfficialBlingConnection, type OfficialBlingStatus } from "./OfficialBlingConnection";
+import { NavReopenButton } from "@/components/AppShell";
 import { ComparisonPanel } from "./ComparisonPanel";
 import { ChatMessage } from "./AssistantMessageContent";
 import { useProjectAssistant } from "./useProjectAssistant";
@@ -34,7 +34,7 @@ export function ProjectAssistant({
   projectName,
   accountName,
   connected,
-  modelName = "DeepSeek V4.1 Flash",
+  modelName = "IA do projeto",
   officialBlingStatus = { configured: false, grantedScopes: [], connected: false, needsReconnect: false, connectedAt: null },
 }: Props) {
   const chat = useProjectAssistant(projectId);
@@ -45,20 +45,20 @@ export function ProjectAssistant({
   const editor = useRef<HTMLTextAreaElement>(null),
     fileInput = useRef<HTMLInputElement>(null),
     bottom = useRef<HTMLDivElement>(null);
-  const hasMessages = chat.messages.length > 0 || !!chat.pending;
+  const hasMessages = chat.messages.length > 0 || !!chat.pending || !!chat.failed;
   useEffect(() => {
     bottom.current?.scrollIntoView?.({ behavior: "smooth", block: "end" });
-  }, [chat.messages.length, chat.pending]);
+  }, [chat.messages.length, chat.pending, chat.failed]);
   useEffect(() => {
     if (editor.current) {
       editor.current.style.height = "auto";
       editor.current.style.height =
-        Math.min(180, Math.max(52, editor.current.scrollHeight)) + "px";
+        Math.min(160, Math.max(28, editor.current.scrollHeight)) + "px";
     }
   }, [chat.draft]);
   useEffect(() => {
     function dismiss(event: KeyboardEvent) {
-      if (event.key === "Escape") {
+      if (event.key === "Escape" && (historyOpen || attachmentsOpen)) {
         setHistoryOpen(false);
         setAttachmentsOpen(false);
         editor.current?.focus();
@@ -66,7 +66,7 @@ export function ProjectAssistant({
     }
     window.addEventListener("keydown", dismiss);
     return () => window.removeEventListener("keydown", dismiss);
-  }, []);
+  }, [historyOpen, attachmentsOpen]);
   function newChat() {
     chat.startNew();
     setHistoryOpen(false);
@@ -103,32 +103,7 @@ export function ProjectAssistant({
     <div className={styles.workspace}>
       <header className={styles.header}>
         <div className={styles.headerIdentity}>
-          <div className={styles.headerMark}>
-            <Sparkles size={17} />
-          </div>
-          <div>
-            <h1>Assistente</h1>
-            <div className={styles.projectContext}>
-              <span>{projectName}</span>
-              <span
-                className={
-                  connected ? styles.connectedDot : styles.disconnectedDot
-                }
-              />
-              <span title={accountName || undefined}>
-                {connected ? "Bling do projeto conectado" : "Catálogo local"}
-              </span>
-              {accountName && (
-                <span className={styles.srOnly}>{accountName}</span>
-              )}
-            </div>
-          </div>
-        </div>
-        <div className={styles.headerActions}>
-          <span className={styles.readOnly}>
-            <ShieldCheck size={12} />
-            Alterações bloqueadas neste assistente
-          </span>
+          <NavReopenButton className={styles.navReopen} />
           <button
             type="button"
             className={styles.iconButton}
@@ -137,9 +112,19 @@ export function ProjectAssistant({
             aria-expanded={historyOpen}
             onClick={() => setHistoryOpen(!historyOpen)}
             disabled={chat.busy}
-          >
-            <History size={18} />
-          </button>
+          ><History size={18} /></button>
+          <div>
+            <h1>Assistente</h1>
+            <div className={styles.projectContext}>
+              <span>{projectName}</span>
+              {accountName && (
+                <span className={styles.srOnly}>{accountName}</span>
+              )}
+            </div>
+          </div>
+        </div>
+        <div className={styles.headerActions}>
+          <OfficialBlingConnection key={projectId} projectId={projectId} initialStatus={officialBlingStatus} compact />
           <button
             type="button"
             className={styles.newButton}
@@ -147,12 +132,11 @@ export function ProjectAssistant({
             onClick={newChat}
             disabled={chat.busy || attaching}
           >
-            <Plus size={17} />
+            <Plus size={18} />
             <span>Nova conversa</span>
           </button>
         </div>
       </header>
-      <OfficialBlingConnection key={projectId} projectId={projectId} initialStatus={officialBlingStatus} />
       <div className={styles.body}>
         {historyOpen && (
           <>
@@ -220,15 +204,10 @@ export function ProjectAssistant({
           <div className={styles.scrollArea}>
             {!hasMessages && !chat.loading && (
               <div className={styles.welcome}>
-                <div className={styles.heroMark}>
-                  <Sparkles size={29} strokeWidth={1.3} />
-                </div>
-                <p className={styles.eyebrow}>SEU CATÁLOGO, EM BOAS MÃOS</p>
+                <p className={styles.eyebrow}>{projectName}</p>
                 <h2>O que vamos conferir?</h2>
                 <p className={styles.welcomeDescription}>
-                  Produtos, planilhas ou aquele erro que não faz sentido.
-                  <br />
-                  Vamos olhar juntos os dados da <strong>{projectName}</strong>.
+                  Pergunte sobre produtos, vendas ou envie uma planilha.
                 </p>
               </div>
             )}
@@ -243,6 +222,14 @@ export function ProjectAssistant({
                 {chat.messages.map((message) => (
                   <ChatMessage key={message.id} message={message} />
                 ))}
+                {chat.failed && (
+                  <div className={styles.failedMessage}>
+                    <article className={styles.userMessage}><p>{chat.failed}</p></article>
+                    <button type="button" onClick={() => void chat.retrySend()} disabled={chat.busy}>
+                      <AlertCircle size={13} aria-hidden="true" /> Resposta não concluída · Tentar novamente
+                    </button>
+                  </div>
+                )}
                 {chat.pending && (
                   <>
                     <article className={styles.userMessage}>
@@ -296,11 +283,11 @@ export function ProjectAssistant({
                 ref={editor}
                 id="assistant-question"
                 aria-label="Pergunta sobre este projeto"
-                placeholder="Pergunte sobre seus produtos ou anexe uma planilha…"
-                rows={2}
+                placeholder={chat.busy ? "Você pode preparar a próxima pergunta…" : "Pergunte sobre o projeto…"}
+                rows={1}
                 maxLength={4000}
                 value={chat.draft}
-                disabled={chat.busy || chat.loading || attaching}
+                disabled={chat.loading || attaching}
                 onChange={(event) => chat.setDraft(event.target.value)}
                 onKeyDown={(event) => {
                   if (
@@ -325,9 +312,7 @@ export function ProjectAssistant({
                   >
                     <Paperclip size={18} />
                   </button>
-                  <span className={styles.toolDivider} />
                   <span className={styles.model}>
-                    <Sparkles size={12} />
                     {modelName}
                   </span>
                 </div>
@@ -341,7 +326,7 @@ export function ProjectAssistant({
                   }
                 >
                   {chat.busy ? (
-                    <Loader2 size={19} className={styles.spin} />
+                    <Loader2 size={18} className={styles.spin} />
                   ) : (
                     <ArrowUp size={20} />
                   )}
@@ -372,15 +357,12 @@ export function ProjectAssistant({
               </div>
             )}
             <div className={styles.composerFooter}>
-              <span>
-                <ShieldCheck size={11} />
-                Seus produtos não são alterados pelo assistente.
-              </span>
+              <span className={styles.keyboardHint}>Enter para enviar <span aria-hidden="true">·</span> Shift + Enter para nova linha</span>
               {hasMessages && (
                 <button
                   className={styles.sheetShortcut}
                   onClick={() => void openSheets()}
-                  disabled={attaching}
+                  disabled={attaching || chat.busy}
                 >
                   <FileSpreadsheet size={12} />
                   Planilhas

@@ -41,7 +41,9 @@ export default async function AssistantPage() {
             process.env.ASSISTANT_AI_MODEL ||
             process.env.AI_MODEL ||
             ""
-          ).includes("deepseek-v4.1-flash")
+          ).includes("gpt-6-luna")
+            ? "GPT-6 Luna"
+            : (process.env.ASSISTANT_AI_MODEL || process.env.AI_MODEL || "").includes("deepseek-v4.1-flash")
             ? "DeepSeek V4.1 Flash"
             : "IA do projeto"
         }

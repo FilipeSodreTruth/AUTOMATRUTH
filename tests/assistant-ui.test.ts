@@ -4,7 +4,7 @@ import { createRoot } from "react-dom/client";
 import { afterEach, expect, it, vi } from "vitest";
 import { ProjectAssistant } from "@/components/assistant/ProjectAssistant";
 
-Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
+Object.assign(globalThis, { React, IS_REACT_ACT_ENVIRONMENT: true });
 afterEach(() => vi.unstubAllGlobals());
 it("carrega histórico no projeto explícito e escapa respostas", async () => {
   const provider = vi.fn(
@@ -138,6 +138,8 @@ it("cria a conversa no primeiro envio e mostra a pergunta enquanto aguarda", asy
     "Confira se o SKU",
   );
   expect(container.textContent).toContain("Conferindo suas informações");
+  expect(container.querySelector("textarea")?.value).toBe("");
+  expect(container.querySelector("textarea")?.disabled).toBe(false);
   expect(
     provider.mock.calls.filter(([, init]) => init?.method === "POST"),
   ).toHaveLength(2);
@@ -163,19 +165,20 @@ it("mostra aplicativo próprio separado da conexão Bling do projeto", async () 
   await act(async () => root.render(React.createElement(ProjectAssistant, {
     projectId: "p", projectName: "Projeto", accountName: "Conta REST", connected: true,
   })));
-  expect(container.textContent).toContain("Bling do projeto conectado");
+  expect(container.querySelector('summary[aria-label^="Conexão Bling do assistente"]')?.textContent).toContain("Conectar Bling");
   expect(container.textContent).toContain("Salvar aplicativo de consulta");
   expect(container.textContent).not.toContain("Bling conectado ao assistente");
   await act(async () => root.unmount());
 });
 
-it("apresenta bloqueio de alterações como comportamento do assistente", async () => {
+it("mantém o limite de consulta nas configurações sem repetir uma faixa no cabeçalho", async () => {
   vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ conversations: [] }))));
   const container = document.createElement("div"), root = createRoot(container);
   await act(async () => root.render(React.createElement(ProjectAssistant, {
     projectId: "p", projectName: "Projeto", accountName: null, connected: false,
   })));
-  expect(container.textContent).toContain("Alterações bloqueadas neste assistente");
+  expect(container.querySelector('details > div section')?.textContent).toContain("O assistente só executa consultas");
+  expect(container.querySelector('details')?.open).toBe(false);
   expect(container.textContent).not.toContain("Somente consulta");
   await act(async () => root.unmount());
 });

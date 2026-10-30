@@ -59,7 +59,7 @@ it("mostra a contagem como fonte Bling sem confundir com o projeto local", async
       }),
     ),
   );
-  expect(container.querySelector("summary")?.textContent).toContain("Bling");
+  expect(container.querySelector("details details summary")?.textContent).toContain("Bling");
   expect(container.querySelector("details")?.textContent).toContain("1.275");
   expect(container.querySelector("details")?.textContent).toContain("Últimos incluídos: 71");
   expect(container.querySelector("details")?.textContent).toContain("Excluídos: não verificado");
@@ -76,11 +76,11 @@ it.each([
     id: "official", role: "assistant", content: "Resultado da consulta.",
     evidence: [{ tool, durationMs: 20, result }],
   } })));
-  expect(container.querySelector("summary")?.textContent).toContain("Bling oficial");
+  expect(container.querySelector("details details summary")?.textContent).toContain("Bling oficial");
   expect(container.querySelector("details")?.textContent).not.toContain("catálogo local");
   expect(container.querySelector("details")?.textContent).not.toContain("Catálogo do projeto");
   if ("total" in result) {
-    expect(container.querySelector("summary")?.textContent).toContain("42");
+    expect(container.querySelector("details details summary")?.textContent).toContain("42");
     expect(container.querySelector("details")?.textContent).toContain("no catálogo da conta Bling");
   } else {
     expect(container.querySelector("details")?.textContent).toContain(result.error);
@@ -98,7 +98,7 @@ it.each([
     id: "readonly", role: "assistant", content: "Consulta concluída.",
     evidence: [{ tool, durationMs: 10, result }],
   } })));
-  const summary = container.querySelector("summary")!;
+  const summary = container.querySelector("details details summary")!;
   expect(summary.textContent).toContain("Bling");
   expect(summary.textContent).not.toContain("Catálogo do projeto");
   expect(summary.querySelector('.lucide-database')).not.toBeNull();
@@ -114,21 +114,21 @@ it.each([
 ])('labels declarative analysis using actual source provenance',async(sources,label)=>{
  const container=document.createElement('div'),root=createRoot(container);
  await act(async()=>root.render(React.createElement(ChatMessage,{message:{id:'workspace',role:'assistant',content:'Análise concluída.',evidence:[{tool:'workspace_transform',durationMs:10,result:{verified:true,complete:true,sources,rowCount:3}}]}})));
- expect(container.querySelector('summary')?.textContent).toBe(label);
+ expect(container.querySelector('details details summary')?.textContent).toBe(label);
  await act(async()=>root.unmount());
 });
 it('labels discovery as capability metadata instead of a verified local catalog source',async()=>{
  const container=document.createElement('div'),root=createRoot(container);
  await act(async()=>root.render(React.createElement(ChatMessage,{message:{id:'describe',role:'assistant',content:'Descoberta.',evidence:[{tool:'workspace_describe',durationMs:10,result:{verified:false,capabilities:{resources:['products']}}}]}})));
- expect(container.querySelector('summary')?.textContent).toBe('Fontes disponíveis');
+ expect(container.querySelector('details details summary')?.textContent).toBe('Fontes disponíveis');
  expect(container.querySelector('details')?.textContent).toContain('não verifica registros');
- expect(container.querySelector('summary')?.textContent).not.toContain('Catálogo do projeto');
+ expect(container.querySelector('details details summary')?.textContent).not.toContain('Catálogo do projeto');
  await act(async()=>root.unmount());
 });
 it('shows answer review as an additional check and exposes a corrected contradiction without claiming guaranteed accuracy',async()=>{
  const container=document.createElement('div'),root=createRoot(container);
  await act(async()=>root.render(React.createElement(ChatMessage,{message:{id:'review',role:'assistant',content:'Seis preços preenchidos.',evidence:[{tool:'assistant_review',durationMs:10,result:{verified:false,status:'corrected',issues:[{evidenceIndex:0,description:'O total de registros foi confundido com preços preenchidos.'}]}}]}})));
- expect(container.querySelector('summary')?.textContent).toBe('Revisão da resposta');
+ expect(container.querySelector('details details summary')?.textContent).toBe('Revisão da resposta');
  expect(container.textContent).toContain('ajustada');expect(container.textContent).toContain('confundido');expect(container.textContent).not.toContain('Catálogo do projeto');
  await act(async()=>root.unmount());
 });
@@ -141,6 +141,16 @@ it('shows source coverage and the displayed sample separately, with filled count
 it('shows model failure diagnostics under their own label instead of presenting them as catalog evidence',async()=>{
  const container=document.createElement('div'),root=createRoot(container);
  await act(async()=>root.render(React.createElement(ChatMessage,{message:{id:'diagnostic',role:'assistant',content:'Resultado parcial.',evidence:[{tool:'assistant_diagnostic',durationMs:0,result:{verified:false,code:'MODEL_MALFORMED_FUNCTION_CALL'}}]}})));
- expect(container.querySelector('summary')?.textContent).toBe('Execução do assistente');expect(container.textContent).toMatch(/modelo.*chamada/i);expect(container.textContent).not.toContain('Catálogo do projeto');
+ expect(container.querySelector('details details summary')?.textContent).toBe('Execução do assistente');expect(container.textContent).toMatch(/modelo.*chamada/i);expect(container.textContent).not.toContain('Catálogo do projeto');
+ await act(async()=>root.unmount());
+});
+
+it("keeps all evidence behind one collapsed details control", async () => {
+ const container=document.createElement('div'),root=createRoot(container);
+ await act(async()=>root.render(React.createElement(ChatMessage,{message:{id:'quiet',role:'assistant',content:'50 vendas.',evidence:[{tool:'workspace_describe',durationMs:1,result:{verified:false}},{tool:'project_summary',durationMs:1,result:{name:'Mega10'}},{tool:'assistant_review',durationMs:1,result:{status:'supported'}}]}})));
+ const disclosure=container.querySelector<HTMLDetailsElement>('details[aria-label="Detalhes da resposta"]')!;
+ expect(disclosure).not.toBeNull();expect(disclosure.open).toBe(false);
+ expect(disclosure.querySelectorAll('details')).toHaveLength(3);
+ expect(container.querySelector('button[aria-label="Copiar resposta"]')).not.toBeNull();
  await act(async()=>root.unmount());
 });

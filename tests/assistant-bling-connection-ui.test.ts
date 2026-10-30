@@ -129,3 +129,20 @@ it("salva credenciais no projeto independente e apaga segredo depois de falha e 
  expect(c.querySelector('input[type="password"]')).toBeNull();
  expect(c.textContent).toContain('Conectar Bling ao assistente');
 });
+
+it("mantém conexão compacta recolhida e permite fechar pelo Escape sem desconectar", async () => {
+  const fetcher = vi.fn(); vi.stubGlobal('fetch', fetcher);
+  const c = document.createElement('div'); document.body.append(c); root = createRoot(c);
+  await act(async () => root.render(React.createElement(OfficialBlingConnection, {
+    projectId:'p', initialStatus:{...empty, connected:true, grantedScopes:['98309']}, compact:true,
+  })));
+  const details = c.querySelector('details')!;
+  expect(details.open).toBe(false);
+  expect(details.querySelector('summary')?.textContent).toContain('Bling conectado');
+  details.open = true;
+  await act(async () => document.dispatchEvent(new KeyboardEvent('keydown', {key:'Escape', bubbles:true})));
+  expect(details.open).toBe(false);
+  expect(document.activeElement).toBe(details.querySelector('summary'));
+  expect(fetcher).not.toHaveBeenCalled();
+  c.remove();
+});

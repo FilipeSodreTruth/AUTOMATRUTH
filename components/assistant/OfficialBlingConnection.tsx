@@ -1,6 +1,6 @@
 "use client";
 import React, { useEffect, useRef, useState } from "react";
-import { Link2, Loader2, ShieldCheck } from "lucide-react";
+import { ChevronDown, Link2, Loader2, ShieldCheck } from "lucide-react";
 import { READONLY_BLING_SCOPES } from "@/lib/assistant/bling-readonly/scopes";
 import styles from "./official-bling-connection.module.css";
 
@@ -11,17 +11,41 @@ export type OfficialBlingStatus = {
   needsReconnect: boolean;
   connectedAt: string | null;
 };
-export function OfficialBlingConnection({ projectId, initialStatus }: {
+export function OfficialBlingConnection({ projectId, initialStatus, compact = false }: {
   projectId: string;
   initialStatus: OfficialBlingStatus;
+  compact?: boolean;
 }) {
   const [status, setStatus] = useState(initialStatus);
   const [pendingAction, setPendingAction] = useState<"connect" | "disconnect" | "configure" | null>(null);
   const pending = pendingAction !== null;
   const [notice, setNotice] = useState<{ text: string; error: boolean } | null>(null);
   const inFlight = useRef(false);
+  const disclosure = useRef<HTMLDetailsElement>(null);
   const usable = status.connected && !status.needsReconnect;
   const grantedAccess = [...new Set(status.grantedScopes)].flatMap(id => READONLY_BLING_SCOPES[id] ? [READONLY_BLING_SCOPES[id]] : []);
+
+  useEffect(() => {
+    if (!compact) return;
+    function dismiss(event: PointerEvent | KeyboardEvent) {
+      const panel = disclosure.current;
+      if (!panel?.open) return;
+      if (event instanceof KeyboardEvent) {
+        if (event.key !== "Escape") return;
+        panel.open = false;
+        panel.querySelector("summary")?.focus();
+      } else if (event.target instanceof Node && !panel.contains(event.target)) panel.open = false;
+    }
+    document.addEventListener("pointerdown", dismiss);
+    document.addEventListener("keydown", dismiss);
+    return () => {
+      document.removeEventListener("pointerdown", dismiss);
+      document.removeEventListener("keydown", dismiss);
+    };
+  }, [compact]);
+  useEffect(() => {
+    if (notice && disclosure.current) disclosure.current.open = true;
+  }, [notice]);
 
   useEffect(() => {
     const url = new URL(window.location.href);
@@ -98,7 +122,7 @@ export function OfficialBlingConnection({ projectId, initialStatus }: {
       setPendingAction(null);
     }
   }
-  return (
+  const panel = (
     <section className={styles.connection} aria-label="Conexão Bling do assistente" aria-busy={pending}>
       <div className={styles.row}>
         <div className={styles.identity}>
@@ -134,5 +158,16 @@ export function OfficialBlingConnection({ projectId, initialStatus }: {
       </form>}
       {notice && <p className={`${styles.notice} ${notice.error ? styles.error : ""}`} role={notice.error ? "alert" : "status"}>{notice.text}</p>}
     </section>
+  );
+  if (!compact) return panel;
+  return (
+    <details ref={disclosure} className={styles.compact}>
+      <summary aria-label={`Conexão Bling do assistente: ${usable ? "conectado" : status.needsReconnect ? "precisa reconectar" : "desconectado"}`} title="Conexão e permissões do assistente">
+        <span className={usable ? styles.connectedDot : styles.disconnectedDot} aria-hidden="true" />
+        <span>{usable ? "Bling conectado" : status.needsReconnect ? "Reconectar Bling" : "Conectar Bling"}</span>
+        <ChevronDown size={13} aria-hidden="true" />
+      </summary>
+      <div className={styles.popover}>{panel}</div>
+    </details>
   );
 }

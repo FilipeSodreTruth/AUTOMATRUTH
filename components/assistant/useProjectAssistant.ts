@@ -19,6 +19,7 @@ export function useProjectAssistant(projectId: string) {
     [error, setError] = useState(""),
     [busy, setBusy] = useState(false),
     [loading, setLoading] = useState(true),
+    [failed, setFailed] = useState<string | null>(null),
     [pending, setPending] = useState<string | null>(null);
   const version = useRef(0),
     inFlight = useRef(false),
@@ -56,6 +57,7 @@ export function useProjectAssistant(projectId: string) {
     setMessages([]);
     setComparisons([]);
     setPending(null);
+    setFailed(null);
     setDraft("");
     retry.current = null;
     setError("");
@@ -90,6 +92,7 @@ export function useProjectAssistant(projectId: string) {
     setMessages([]);
     setComparisons([]);
     setPending(null);
+    setFailed(null);
     setDraft("");
     setError("");
     setLoading(false);
@@ -136,6 +139,7 @@ export function useProjectAssistant(projectId: string) {
       setMessages([]);
       setComparisons([]);
       setDraft("");
+      setFailed(null);
       retry.current = null;
       setConversations((current) => current.filter((c) => c.id !== id));
     } catch (err) {
@@ -147,12 +151,13 @@ export function useProjectAssistant(projectId: string) {
       setBusy(false);
     }
   }
-  async function send() {
-    const content = draft.trim();
+  async function sendContent(content: string, retrying = false) {
     if (!content || inFlight.current || loading) return;
     inFlight.current = true;
     setBusy(true);
     setPending(content);
+    setFailed(null);
+    if (!retrying || draft.trim() === content) setDraft("");
     setError("");
     const epoch = version.current;
     controller.current = new AbortController();
@@ -180,7 +185,6 @@ export function useProjectAssistant(projectId: string) {
       if (epoch === version.current) {
         setMessages(data.messages);
         setComparisons(data.comparisons);
-        setDraft("");
         retry.current = null;
         setConversations((current) =>
           current.map((c) =>
@@ -199,12 +203,15 @@ export function useProjectAssistant(projectId: string) {
         );
       }
     } catch (err) {
-      if (epoch === version.current)
+      if (epoch === version.current) {
+        setFailed(content);
+        setDraft((current) => current || content);
         setError(
           err instanceof Error
             ? err.message
             : "Não foi possível concluir. Tente novamente.",
         );
+      }
     } finally {
       inFlight.current = false;
       if (epoch === version.current) {
@@ -225,10 +232,12 @@ export function useProjectAssistant(projectId: string) {
     busy,
     loading,
     pending,
+    failed,
     load,
     startNew,
     ensureConversation,
     remove,
-    send,
+    send: () => sendContent(draft.trim()),
+    retrySend: () => failed ? sendContent(failed, true) : Promise.resolve(),
   };
 }

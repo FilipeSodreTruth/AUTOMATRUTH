@@ -11,7 +11,6 @@ import {
   ExternalLink,
   Package,
   SearchCheck,
-  Sparkles,
 } from "lucide-react";
 import type { Evidence, Message } from "./useProjectAssistant";
 import styles from "./assistant.module.css";
@@ -244,18 +243,9 @@ export function ChatMessage({ message }: { message: Message }) {
   }
   return (
     <article className={styles.assistantMessage}>
-      <div className={styles.messageAvatar}>
-        <Sparkles size={15} />
-      </div>
       <div className={styles.messageBody}>
         <AssistantMessageContent content={message.content} />
-        {Array.isArray(message.evidence) && message.evidence.length > 0 && (
-          <div className={styles.sources}>
-            {message.evidence.map((item, index) => (
-              <Source key={index} item={item} />
-            ))}
-          </div>
-        )}
+        <div className={styles.messageActions}>
         <button
           type="button"
           className={styles.copyButton}
@@ -264,8 +254,17 @@ export function ChatMessage({ message }: { message: Message }) {
           onClick={copy}
         >
           {copied ? <Check size={14} /> : <Copy size={14} />}
-          <span>{copied ? "Copiado" : "Copiar"}</span>
+          <span className={copied ? undefined : styles.srOnly}>{copied ? "Copiado" : "Copiar"}</span>
         </button>
+        {Array.isArray(message.evidence) && message.evidence.length > 0 && (
+          <details className={styles.answerDetails} aria-label="Detalhes da resposta">
+            <summary>Detalhes <ChevronDown size={12} aria-hidden="true" /></summary>
+            <div className={styles.sources}>
+              {message.evidence.map((item, index) => <Source key={index} item={item} />)}
+            </div>
+          </details>
+        )}
+        </div>
       </div>
     </article>
   );

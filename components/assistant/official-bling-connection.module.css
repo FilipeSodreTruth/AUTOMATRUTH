@@ -43,3 +43,43 @@
 .access summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; border-radius: 3px; }
 .access ul { display: flex; flex-wrap: wrap; gap: 4px 18px; padding-left: 16px; margin: 7px 0 0; }
 .access li { padding-right: 4px; }
+
+.compact { position: relative; font-size: 12px; }
+.compact > summary {
+  display: flex; align-items: center; gap: 7px; min-height: 40px;
+  padding: 8px 10px; border-radius: 9px; list-style: none;
+  color: var(--muted); cursor: pointer;
+}
+.compact > summary::-webkit-details-marker { display: none; }
+.compact > summary:hover, .compact[open] > summary { background: var(--panel-inset); color: var(--ink); }
+.compact > summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.compact[open] > summary > svg { transform: rotate(180deg); }
+.connectedDot, .disconnectedDot { width: 6px; height: 6px; flex-shrink: 0; border-radius: 50%; background: var(--accent); }
+.disconnectedDot { background: var(--muted); }
+.popover {
+  position: absolute; top: calc(100% + 8px); right: 0;
+  width: min(380px, calc(100vw - 40px)); max-height: min(580px, calc(100dvh - 170px));
+  overflow: auto; z-index: 45; border: 1px solid var(--line-neutral);
+  border-radius: 14px; background: var(--panel); box-shadow: var(--shadow-lift);
+}
+.popover .connection { padding: 20px; border: 0; background: transparent; }
+.popover .row { flex-direction: column; align-items: stretch; gap: 18px; }
+.popover .identity { align-items: flex-start; }
+.popover .identity > svg { margin-top: 3px; }
+.popover .title { font-size: 14px; }
+.popover .description { font-size: 12px; line-height: 1.65; }
+.popover .actions { justify-content: flex-start; }
+.popover .actions button { min-height: 40px; font-size: 12px; }
+.popover .access { margin-top: 16px; border-top: 1px solid var(--line); padding-top: 12px; }
+.popover .access details { font-size: 12px; }
+.popover .access summary { padding: 5px 0; }
+.popover .access ul { display: block; }
+.popover .access li { padding: 3px 0; }
+.popover .configuration { flex-direction: column; align-items: stretch; }
+.popover .configuration label { flex: none; font-size: 12px; }
+.popover .notice { font-size: 12px; }
+@media (max-width: 600px) {
+  .compact > summary { font-size: 11px; padding: 8px 7px; gap: 5px; }
+  .popover { position: fixed; top: 124px; right: 22px; width: calc(100vw - 44px); }
+}
+@media (pointer: coarse) { .compact > summary, .popover button { min-height: 44px; } }
