@@ -22,10 +22,10 @@ Files: `lib/assistant/bling-readonly/auth.ts`, `scopes.ts`, `app/api/assistant/b
 
 Interfaces: `getReadonlyBlingStatus(context)` retorna configured/connected/needsReconnect/connectedAt/grantedScopes; `configureReadonlyBling(context,{clientId,clientSecret})`; `startReadonlyBlingConnection(context,origin)`; `finishReadonlyBlingConnection(context,{state,code,origin})`; `disconnectReadonlyBling(context)`; `getReadonlyBlingAccess(context,{signal?})` retorna token ou null. Status não expõe segredo. `READONLY_BLING_SCOPES` mapeia IDs/nome; `validateReadonlyScopes` rejeita ausente/fora da lista.
 
-- [ ] Escrever testes que falhem para concessão com scope 98309 válida, scope ausente ou 318257556 inválida, callback reutilizado, projeto/iniciador divergente, refresh e disconnect concorrentes.
-- [ ] Executar os testes e registrar falha antes de implementar.
-- [ ] Implementar módulo e rotas preservando limites/lease/CAS da conexão anterior, callback fixo sem projectId na URL registrada (state associa projeto; query opcional se necessário). GET status seguro; PUT configuração; POST start; DELETE disconnect. Callback recupera projeto do state por identificador público sem expor credenciais, e verifica sessão/projeto ativo.
-- [ ] Testar e gerar Prisma; não migrar produção; commitar apenas arquivos da tarefa.
+- [x] Escrever testes que falhem para concessão com scope 98309 válida, scope ausente ou 318257556 inválida, callback reutilizado, projeto/iniciador divergente, refresh e disconnect concorrentes.
+- [x] Executar os testes e registrar falha antes de implementar.
+- [x] Implementar módulo e rotas preservando limites/lease/CAS da conexão anterior, callback fixo sem projectId na URL registrada (state associa projeto; query opcional se necessário). GET status seguro; PUT configuração; POST start; DELETE disconnect. Callback recupera projeto do state por identificador público sem expor credenciais, e verifica sessão/projeto ativo.
+- [x] Testar e gerar Prisma; não migrar produção; commitar apenas arquivos da tarefa.
 
 ### Task 2: Ferramentas e adaptação do assistente
 
@@ -33,16 +33,16 @@ Files: `lib/assistant/bling-readonly/client.ts`, `tools.ts`, `lib/assistant/{mcp
 
 Consumes: interfaces de auth da Task 1. Produces: `createReadonlyBlingTools(context,options?)` sessão `{tools,call,callRaw,close}` com nomes `bling_read_*`; leitor de produtos reutilizável para `countBlingProducts`/busca/conferência. Consulta `read` exclusivamente GET fixed origin api.bling.com.br/Api/v3.
 
-- [ ] Consultar contrato oficial das rotas e parâmetros; testes falham para GET permitido, método/rota/ID/query desconhecido bloqueados antes de rede, falha sem fallback, sanitização e limites.
-- [ ] Implementar ferramentas com argumentos explícitos, tipos/enum/intervalos; paginação e dados parciais claros, sem alegar total pelo tamanho de página. Filtrar por escopo concedido.
-- [ ] Integrar na enumeração MCP interna; nova configuração tem precedência e falhas impedem fallback para contas antigas. Projetos locais e erros permanecem disponíveis.
-- [ ] Rodar testes relevantes/TypeScript e commitar arquivos próprios.
+- [x] Consultar contrato oficial das rotas e parâmetros; testes falham para GET permitido, método/rota/ID/query desconhecido bloqueados antes de rede, falha sem fallback, sanitização e limites.
+- [x] Implementar ferramentas com argumentos explícitos, tipos/enum/intervalos; paginação e dados parciais claros, sem alegar total pelo tamanho de página. Filtrar por escopo concedido.
+- [x] Integrar na enumeração MCP interna; nova configuração tem precedência e falhas impedem fallback para contas antigas. Projetos locais e erros permanecem disponíveis.
+- [x] Rodar testes relevantes/TypeScript e commitar arquivos próprios.
 
 ### Task 3: Interface, bloqueio do fluxo antigo e aceite
 
 Files: `components/assistant/OfficialBlingConnection.tsx`, `app/assistente/page.tsx`, endpoints antigos de start/callback; testes UI/rotas; README/env example.
 
-- [ ] Testes falham para link de autorização antigo, estado sem configuração, configuração independente e consentimento de nova origem.
-- [ ] Usar novos endpoints e status; formulário de clientId/clientSecret apenas se não configurado; nunca repopular segredo. Exibir aplicativo próprio e leitura verificada. Bloquear POST/start/callback do MCP oficial (410), manter desconexão local.
-- [ ] Registrar credenciais locais do aplicativo criado sem imprimir segredos; aplicar migration só no banco local. Conferir consentimento antes de autorizar e testar consultas reais de produto, contagem e planilha.
-- [ ] Executar `npx vitest run tests/assistant`, `npx tsc --noEmit`, `git diff --check`; revisão independente, corrigir achados. Documentar áreas excluídas por escopo misto e estado real da autorização.
+- [x] Testes falham para link de autorização antigo, estado sem configuração, configuração independente e consentimento de nova origem.
+- [x] Usar novos endpoints e status; formulário de clientId/clientSecret apenas se não configurado; nunca repopular segredo. Exibir aplicativo próprio e leitura verificada. Bloquear POST/start/callback do MCP oficial (410), manter desconexão local.
+- [x] Registrar credenciais locais do aplicativo criado sem imprimir segredos; aplicar migration só no banco local. Conferir consentimento antes de autorizar e testar consultas reais de produto, contagem e planilha.
+- [x] Executar `npx vitest run tests/assistant`, `npx tsc --noEmit`, `git diff --check`; revisão independente, corrigir achados. Documentar áreas excluídas por escopo misto e estado real da autorização.
