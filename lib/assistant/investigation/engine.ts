@@ -16,18 +16,26 @@ export const operationsSchema = z.array(z.discriminatedUnion('op', [
 export type Operation = z.infer<typeof operationsSchema>[number];
 const own = (r: Row, k: string) => Object.prototype.hasOwnProperty.call(r, k);
 function key(v: unknown): string | undefined { return v === null || v === undefined || !['string', 'number', 'boolean'].includes(typeof v) ? undefined : JSON.stringify([typeof v, v]); }
-function numeric(v: unknown): number { if (typeof v !== 'number' || !Number.isFinite(v))
-    throw new Error('Expected finite numeric values; no automatic coercion.'); return v; }
-function bounded(rows: Row[]) { if (rows.length > MAX_ROWS)
-    throw new Error('Row limit exceeded; narrow filters or aggregate first.'); return rows; }
+function numeric(v: unknown): number {
+    if (typeof v !== 'number' || !Number.isFinite(v))
+        throw new Error('Expected finite numeric values; no automatic coercion.');
+    return v;
+}
+function bounded(rows: Row[]) {
+    if (rows.length > MAX_ROWS)
+        throw new Error('Row limit exceeded; narrow filters or aggregate first.');
+    return rows;
+}
 export function transformRows(input: Row[], operations: Operation[], resolve: (id: string) => {
     rows: Row[];
     complete: boolean;
 }): Row[] {
     let rows = input.map(r => ({ ...r }));
     for (const op of operations) {
-        const requireField = (field: string) => { if (rows.length && !rows.some(r => own(r, field)))
-            throw new Error('Unknown field; inspect dataset columns before transforming.'); };
+        const requireField = (field: string) => {
+            if (rows.length && !rows.some(r => own(r, field)))
+                throw new Error('Unknown field; inspect dataset columns before transforming.');
+        };
         if (op.op === 'filter' && !['exists', 'isNull'].includes(op.operator))
             requireField(op.field);
         if (op.op === 'derive') {
@@ -43,67 +51,82 @@ export function transformRows(input: Row[], operations: Operation[], resolve: (i
             op.by.forEach(s => requireField(s.field));
         if (op.op === 'group') {
             op.by.forEach(requireField);
-            op.aggregates.forEach(a => { if (a.field)
-                requireField(a.field); });
+            op.aggregates.forEach(a => {
+                if (a.field)
+                    requireField(a.field);
+            });
         }
         if (op.op === 'filter')
-            rows = rows.filter(r => { if (op.rightField && !own(r, op.rightField))
-                throw new Error('Unknown comparison field; inspect dataset columns.'); const v = r[op.field], x = op.rightField ? r[op.rightField] : op.value; switch (op.operator) {
-                case 'exists': return own(r, op.field) === x;
-                case 'isNull': return (own(r, op.field) && v === null) === x;
-                case 'eq': return own(r, op.field) && v === x;
-                case 'ne': return own(r, op.field) && v !== x;
-                case 'in': return Array.isArray(x) && x.includes(v as never);
-                case 'contains': return typeof v === 'string' && typeof x === 'string' && v.includes(x);
-                default:
-                    if (v === null || v === undefined)
-                        return false;
-                    if (typeof v !== typeof x || !['number', 'string'].includes(typeof v))
-                        throw new Error('Comparison requires matching scalar types.');
-                    return op.operator === 'gt' ? v! > x! : op.operator === 'gte' ? v! >= x! : op.operator === 'lt' ? v! < x! : v! <= x!;
-            } });
+            rows = rows.filter(r => {
+                if (op.rightField && !own(r, op.rightField))
+                    throw new Error('Unknown comparison field; inspect dataset columns.');
+                const v = r[op.field], x = op.rightField ? r[op.rightField] : op.value;
+                switch (op.operator) {
+                    case 'exists': return own(r, op.field) === x;
+                    case 'isNull': return (own(r, op.field) && v === null) === x;
+                    case 'eq': return own(r, op.field) && v === x;
+                    case 'ne': return own(r, op.field) && v !== x;
+                    case 'in': return Array.isArray(x) && x.includes(v as never);
+                    case 'contains': return typeof v === 'string' && typeof x === 'string' && v.includes(x);
+                    default:
+                        if (v === null || v === undefined)
+                            return false;
+                        if (typeof v !== typeof x || !['number', 'string'].includes(typeof v))
+                            throw new Error('Comparison requires matching scalar types.');
+                        return op.operator === 'gt' ? v! > x! : op.operator === 'gte' ? v! >= x! : op.operator === 'lt' ? v! < x! : v! <= x!;
+                }
+            });
         else if (op.op === 'select')
             rows = rows.map(r => Object.fromEntries(op.fields.filter(f => own(r, f)).map(f => [f, r[f]])));
         else if (op.op === 'derive')
-            rows = rows.map(r => { if (!own(r, op.field))
-                return { ...r }; const v = r[op.field]; let value: unknown = null; if (v !== null) {
-                if (['trim', 'lower', 'upper'].includes(op.fn)) {
-                    if (typeof v !== 'string')
-                        throw new Error('Normalization requires strings.');
-                    value = op.fn === 'trim' ? v.trim() : op.fn === 'lower' ? v.toLowerCase() : v.toUpperCase();
+            rows = rows.map(r => {
+                if (!own(r, op.field))
+                    return { ...r };
+                const v = r[op.field];
+                let value: unknown = null;
+                if (v !== null) {
+                    if (['trim', 'lower', 'upper'].includes(op.fn)) {
+                        if (typeof v !== 'string')
+                            throw new Error('Normalization requires strings.');
+                        value = op.fn === 'trim' ? v.trim() : op.fn === 'lower' ? v.toLowerCase() : v.toUpperCase();
+                    }
+                    else if (['year', 'month', 'day'].includes(op.fn)) {
+                        if (typeof v !== 'string' || !/^\d{4}-\d{2}-\d{2}(T.*)?$/.test(v))
+                            throw new Error('Date requires ISO string.');
+                        const d = new Date(v);
+                        if (!Number.isFinite(d.getTime()))
+                            throw new Error('Invalid date');
+                        value = op.fn === 'year' ? d.getUTCFullYear() : op.fn === 'month' ? d.getUTCMonth() + 1 : d.getUTCDate();
+                    }
+                    else {
+                        if (op.valueField && !own(r, op.valueField))
+                            throw new Error('Unknown arithmetic field; inspect dataset columns.');
+                        const a = numeric(v), b = numeric(op.valueField ? r[op.valueField] : op.value);
+                        value = op.fn === 'add' ? a + b : op.fn === 'subtract' ? a - b : op.fn === 'multiply' ? a * b : a / b;
+                        numeric(value);
+                    }
                 }
-                else if (['year', 'month', 'day'].includes(op.fn)) {
-                    if (typeof v !== 'string' || !/^\d{4}-\d{2}-\d{2}(T.*)?$/.test(v))
-                        throw new Error('Date requires ISO string.');
-                    const d = new Date(v);
-                    if (!Number.isFinite(d.getTime()))
-                        throw new Error('Invalid date');
-                    value = op.fn === 'year' ? d.getUTCFullYear() : op.fn === 'month' ? d.getUTCMonth() + 1 : d.getUTCDate();
-                }
-                else {
-                    if (op.valueField && !own(r, op.valueField))
-                        throw new Error('Unknown arithmetic field; inspect dataset columns.');
-                    const a = numeric(v), b = numeric(op.valueField ? r[op.valueField] : op.value);
-                    value = op.fn === 'add' ? a + b : op.fn === 'subtract' ? a - b : op.fn === 'multiply' ? a * b : a / b;
-                    numeric(value);
-                }
-            } return { ...r, [op.as]: value }; });
+                return { ...r, [op.as]: value };
+            });
         else if (op.op === 'limit')
             rows = rows.slice(0, op.count);
         else if (op.op === 'sort')
-            rows = [...rows].sort((a, b) => { for (const s of op.by) {
-                const x = a[s.field], y = b[s.field];
-                if (x === y)
-                    continue;
-                if (x == null)
-                    return 1;
-                if (y == null)
-                    return -1;
-                if (typeof x !== typeof y || !['number', 'string', 'boolean'].includes(typeof x))
-                    throw new Error('Sort requires homogeneous scalar fields.');
-                const c = x! < y! ? -1 : 1;
-                return s.direction === 'asc' ? c : -c;
-            } return 0; });
+            rows = [...rows].sort((a, b) => {
+                for (const s of op.by) {
+                    const x = a[s.field], y = b[s.field];
+                    if (x === y)
+                        continue;
+                    if (x == null)
+                        return 1;
+                    if (y == null)
+                        return -1;
+                    if (typeof x !== typeof y || !['number', 'string', 'boolean'].includes(typeof x))
+                        throw new Error('Sort requires homogeneous scalar fields.');
+                    const c = x! < y! ? -1 : 1;
+                    return s.direction === 'asc' ? c : -c;
+                }
+                return 0;
+            });
         else if (op.op === 'union')
             rows = bounded([...rows, ...resolve(op.datasetId).rows.map(r => ({ ...r }))]);
         else if (op.op === 'join') {
@@ -113,6 +136,8 @@ export function transformRows(input: Row[], operations: Operation[], resolve: (i
                 throw new Error('Unknown right join field; inspect dataset columns.');
             if (op.kind === 'anti' && !right.complete)
                 throw new Error('Anti join requires complete right dataset within its stated scope.');
+            if (op.kind === 'anti' && right.rows.some(r => key(r[op.right]) === undefined))
+                throw new Error('Anti join requires usable non-null right keys for every reference row; unknown keys cannot prove absence.');
             const index = new Map<string, Row[]>();
             for (const r of right.rows) {
                 const k = key(r[op.right]);
@@ -151,23 +176,28 @@ export function transformRows(input: Row[], operations: Operation[], resolve: (i
                 bucket.push(r);
                 groups.set(k, bucket);
             }
-            rows = [...groups.values()].map(items => { const out: Row = {}; for (const f of op.by)
-                if (items[0] && own(items[0], f))
-                    out[f] = items[0][f]; for (const a of op.aggregates) {
-                if (a.fn === 'count') {
-                    out[a.as] = items.length;
-                    continue;
+            rows = [...groups.values()].map(items => {
+                const out: Row = {};
+                for (const f of op.by)
+                    if (items[0] && own(items[0], f))
+                        out[f] = items[0][f];
+                for (const a of op.aggregates) {
+                    if (a.fn === 'count') {
+                        out[a.as] = items.length;
+                        continue;
+                    }
+                    if (!a.field)
+                        throw new Error('Aggregate requires field.');
+                    const values = items.filter(r => own(r, a.field!) && r[a.field!] !== null).map(r => r[a.field!]);
+                    if (a.fn === 'countDistinct') {
+                        out[a.as] = new Set(values.map(v => JSON.stringify([typeof v, v]))).size;
+                        continue;
+                    }
+                    const numbers = values.map(numeric).sort((a, b) => a - b);
+                    out[a.as] = !numbers.length ? (a.fn === 'sum' ? 0 : null) : a.fn === 'sum' ? numbers.reduce((a, b) => a + b, 0) : a.fn === 'avg' ? numbers.reduce((a, b) => a + b, 0) / numbers.length : a.fn === 'min' ? numbers[0] : a.fn === 'max' ? numbers[numbers.length - 1] : (numbers[Math.floor((numbers.length - 1) / 2)] + numbers[Math.floor(numbers.length / 2)]) / 2;
                 }
-                if (!a.field)
-                    throw new Error('Aggregate requires field.');
-                const values = items.filter(r => own(r, a.field!) && r[a.field!] !== null).map(r => r[a.field!]);
-                if (a.fn === 'countDistinct') {
-                    out[a.as] = new Set(values.map(v => JSON.stringify([typeof v, v]))).size;
-                    continue;
-                }
-                const numbers = values.map(numeric).sort((a, b) => a - b);
-                out[a.as] = !numbers.length ? (a.fn === 'sum' ? 0 : null) : a.fn === 'sum' ? numbers.reduce((a, b) => a + b, 0) : a.fn === 'avg' ? numbers.reduce((a, b) => a + b, 0) / numbers.length : a.fn === 'min' ? numbers[0] : a.fn === 'max' ? numbers[numbers.length - 1] : (numbers[Math.floor((numbers.length - 1) / 2)] + numbers[Math.floor(numbers.length / 2)]) / 2;
-            } return out; });
+                return out;
+            });
         }
         bounded(rows);
     }

@@ -2,7 +2,10 @@ import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import type { AssistantContext } from '../access';
 import { collectRecords, describeSources, type DatasetData } from './sources';
-import { fieldSchema, MAX_ROWS, operationsSchema, transformRows, type Row } from './engine';
+import { fieldSchema, MAX_ROWS, operationsSchema, transformRows, type Row, type Operation } from './engine';
+type WorkspaceDataset = DatasetData & {
+    restrictions?: Operation[];
+};
 const id = z.string().min(1).max(100);
 const loadSchema = z.object({ source: z.enum(['local', 'bling']), resource: z.string().min(1).max(100), filters: z.record(z.string(), z.unknown()).optional(), fields: z.array(fieldSchema).max(100).optional(), mode: z.enum(['list', 'details']).optional(), ids: z.array(z.string()).max(100).optional(), limit: z.number().int().min(1).max(5000).optional(), idsFrom: z.object({ datasetId: id, field: fieldSchema }).strict().optional() }).strict();
 const transformSchema = z.object({ datasetId: id, operations: operationsSchema }).strict();
@@ -15,16 +18,30 @@ const descriptions = { workspace_describe: 'Discover readable resources, filters
 export function createInvestigationWorkspace(context: AssistantContext, options: {
     signal?: AbortSignal;
 } = {}) {
-    const datasets = new Map<string, DatasetData>();
+    const datasets = new Map<string, WorkspaceDataset>();
     let closed = false;
     let binding: string | undefined;
     let connectionInvalid = false;
-    function active(signal?: AbortSignal) { if (closed)
-        throw new Error('Workspace closed.'); options.signal?.throwIfAborted(); signal?.throwIfAborted(); }
-    function get(datasetId: string) { const d = datasets.get(datasetId); if (!d)
-        throw new Error('Unknown dataset ID in this workspace; load records again.'); return d; }
-    function store(d: DatasetData) { const count = [...datasets.values()].reduce((a, x) => a + x.rows.length, 0); if (count + d.rows.length > MAX_ROWS)
-        throw new Error('Workspace memory limit exceeded (20000 rows). Narrow collection filters.'); const datasetId = randomUUID(); datasets.set(datasetId, d); return datasetId; }
+    function active(signal?: AbortSignal) {
+        if (closed)
+            throw new Error('Workspace closed.');
+        options.signal?.throwIfAborted();
+        signal?.throwIfAborted();
+    }
+    function get(datasetId: string) {
+        const d = datasets.get(datasetId);
+        if (!d)
+            throw new Error('Unknown dataset ID in this workspace; load records again.');
+        return d;
+    }
+    function store(d: WorkspaceDataset) {
+        const count = [...datasets.values()].reduce((a, x) => a + x.rows.length, 0);
+        if (count + d.rows.length > MAX_ROWS)
+            throw new Error('Workspace memory limit exceeded (20000 rows). Narrow collection filters.');
+        const datasetId = randomUUID();
+        datasets.set(datasetId, d);
+        return datasetId;
+    }
     function metadata(datasetId: string, offset = 0, limit = 5, fields?: string[]) {
         const d = get(datasetId);
         const columnMap = new Map<string, {
@@ -44,7 +61,7 @@ export function createInvestigationWorkspace(context: AssistantContext, options:
                 columnMap.set(name, c);
             }
         const columns = [...columnMap].slice(0, 100).map(([name, c]) => ({ name, types: [...c.types], missingCount: d.rows.length - c.present, nullCount: c.nullCount }));
-        const result = { verified: true, datasetId, rowCount: d.rows.length, complete: d.complete, scope: d.scope, sources: d.sources, warnings: [...d.warnings], columns, sample: [] as Row[], offset, returned: 0, sampleTruncated: false };
+        const result = { verified: true, datasetId, rowCount: d.rows.length, complete: d.complete, scope: d.scope, restrictions: d.restrictions || [], sources: d.sources, warnings: [...d.warnings], columns, sample: [] as Row[], offset, returned: 0, sampleTruncated: false };
         for (const r of d.rows.slice(offset, offset + limit)) {
             const sample = Object.fromEntries(Object.entries(r).filter(([k]) => fieldSchema.safeParse(k).success && (!fields || fields.includes(k))));
             result.sample.push(sample);
@@ -60,6 +77,7 @@ export function createInvestigationWorkspace(context: AssistantContext, options:
             result.columns.pop();
         if (JSON.stringify(result).length > 16000) {
             result.sources = [];
+            result.restrictions = [];
             result.warnings = ['Metadata exceeded output limit; narrow collection filters.'];
             result.scope = d.scope.slice(0, 1000);
         }
@@ -111,16 +129,22 @@ export function createInvestigationWorkspace(context: AssistantContext, options:
                 if (name === 'workspace_transform') {
                     const parsed = transformSchema.parse(args);
                     const base = get(parsed.datasetId);
-                    const referenced: DatasetData[] = [];
+                    const referenced: WorkspaceDataset[] = [];
                     const rows = transformRows(base.rows, parsed.operations, datasetId => { const d = get(datasetId); referenced.push(d); return d; });
                     const all = [base, ...referenced];
-                    const combined: DatasetData = { rows, complete: all.every(d => d.complete), scope: [...new Set(all.map(d => d.scope))].join(' + '), sources: all.flatMap(d => d.sources).filter((s, i, a) => a.findIndex(v => JSON.stringify(v) === JSON.stringify(s)) === i), warnings: [...new Set(all.flatMap(d => d.warnings))], binding };
+                    const restrictions = [...all.flatMap(d => d.restrictions || []), ...parsed.operations];
+                    const combined: WorkspaceDataset = { rows, restrictions, complete: all.every(d => d.complete), scope: [...new Set(all.map(d => d.scope))].join(' + ') + '; derived operations: ' + JSON.stringify(parsed.operations), sources: all.flatMap(d => d.sources).filter((s, i, a) => a.findIndex(v => JSON.stringify(v) === JSON.stringify(s)) === i), warnings: [...new Set([...all.flatMap(d => d.warnings), 'Derived result only describes the explicit source scopes and operations; scoped anti joins do not prove global absence.'])], binding };
                     return metadata(store(combined));
                 }
                 const parsed = inspectSchema.parse(args);
                 return metadata(parsed.datasetId, parsed.offset, parsed.limit, parsed.fields);
             }
             catch (error) {
+                if (error && typeof error === 'object' && 'code' in error && error.code === 'ACCOUNT_CHANGED') {
+                    datasets.clear();
+                    binding = undefined;
+                    connectionInvalid = true;
+                }
                 if (error instanceof z.ZodError)
                     throw new WorkspaceError('INVALID_ARGUMENT', 'Invalid workspace arguments.', 'Use the published strict tool schema; inspect columns and choose supported operations.');
                 if (error instanceof Error && ('code' in error || error.name === 'AbortError' || error.name === 'TimeoutError'))

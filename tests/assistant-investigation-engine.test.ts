@@ -34,3 +34,4 @@ it('compares and derives across joined fields without model arithmetic', () => {
     expect(operationsSchema.safeParse([{ op: 'filter', field: 'a', operator: 'eq', value: 1, rightField: 'b' }]).success).toBe(false);
     expect(() => transformRows([{ a: 4 }], ops, () => { throw Error(); })).toThrow('field');
 });
+it('rejects anti-join absence when right key coverage is unknown', () => { expect(() => transformRows([{ id: 1 }], operationsSchema.parse([{ op: 'join', datasetId: 'r', kind: 'anti', left: 'id', right: 'id' }]), () => ({ rows: [{ id: null }, {}], complete: true }))).toThrow(); });
