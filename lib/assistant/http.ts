@@ -8,6 +8,28 @@ export class AssistantHttpError extends Error {
     super(message);
   }
 }
+
+/** Public origin is server configuration, never a client-supplied proxy header. */
+export function assistantPublicOrigin(request: Request): string {
+  const configured = process.env.APP_BASE_URL;
+  try {
+    if (!configured && process.env.NODE_ENV === 'production') throw Error();
+    const url = new URL(configured || request.url);
+    const local = ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname);
+    if (url.username || url.password || (url.protocol !== 'https:' && !(local && url.protocol === 'http:'))) throw Error();
+    return url.origin;
+  } catch {
+    throw new AssistantHttpError(503, 'Endereço público do assistente não configurado. Avise o administrador.', 'ASSISTANT_ORIGIN_CONFIGURATION');
+  }
+}
+
+export function assertAssistantOrigin(request: Request, requireHeader = false) {
+  const expected = assistantPublicOrigin(request);
+  const origin = request.headers.get('origin');
+  if ((requireHeader && !origin) || (origin && origin !== expected) || request.headers.get('sec-fetch-site') === 'cross-site') {
+    throw new AssistantHttpError(403, 'Origem não permitida.', 'ASSISTANT_ORIGIN_DENIED');
+  }
+}
 export async function assistantRoute(
   request: Request,
   mutation: boolean,
@@ -17,13 +39,7 @@ export async function assistantRoute(
     const url = new URL(request.url),
       projectId = url.searchParams.get("projectId");
     if (!projectId) throw new AssistantHttpError(400, "Projeto obrigatório.");
-    if (
-      mutation &&
-      ((request.headers.get("origin") &&
-        request.headers.get("origin") !== url.origin) ||
-        request.headers.get("sec-fetch-site") === "cross-site")
-    )
-      throw new AssistantHttpError(403, "Origem não permitida.");
+    if (mutation) assertAssistantOrigin(request);
     const { context } = await requireAssistantAccess(projectId);
     return await action(context);
   } catch (error) {
