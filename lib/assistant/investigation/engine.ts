@@ -1,4 +1,7 @@
 import { z } from 'zod';
+export class EngineConstraintError extends Error {
+    constructor(message: string) { super(message); this.name = 'EngineConstraintError'; }
+}
 export type AggregateCoverage = {
     aggregate: string;
     field: string;
@@ -27,12 +30,12 @@ const own = (r: Row, k: string) => Object.prototype.hasOwnProperty.call(r, k);
 function key(v: unknown): string | undefined { return v === null || v === undefined || !['string', 'number', 'boolean'].includes(typeof v) ? undefined : JSON.stringify([typeof v, v]); }
 function numeric(v: unknown): number {
     if (typeof v !== 'number' || !Number.isFinite(v))
-        throw new Error('Expected finite numeric values; no automatic coercion.');
+        throw new EngineConstraintError('Expected finite numeric values; no automatic coercion.');
     return v;
 }
 function bounded(rows: Row[]) {
     if (rows.length > MAX_ROWS)
-        throw new Error('Row limit exceeded; narrow filters or aggregate first.');
+        throw new EngineConstraintError('Row limit exceeded; narrow filters or aggregate first.');
     return rows;
 }
 export function transformRows(input: Row[], operations: Operation[], resolve: (id: string) => {
@@ -43,7 +46,7 @@ export function transformRows(input: Row[], operations: Operation[], resolve: (i
     for (const op of operations) {
         const requireField = (field: string) => {
             if (rows.length && !rows.some(r => own(r, field)))
-                throw new Error('Unknown field; inspect dataset columns before transforming.');
+                throw new EngineConstraintError('Unknown field; inspect dataset columns before transforming.');
         };
         if (op.op === 'filter' && !['exists', 'isNull'].includes(op.operator))
             requireField(op.field);
@@ -68,7 +71,7 @@ export function transformRows(input: Row[], operations: Operation[], resolve: (i
         if (op.op === 'filter')
             rows = rows.filter(r => {
                 if (op.rightField && !own(r, op.rightField))
-                    throw new Error('Unknown comparison field; inspect dataset columns.');
+                    throw new EngineConstraintError('Unknown comparison field; inspect dataset columns.');
                 const v = r[op.field], x = op.rightField ? r[op.rightField] : op.value;
                 switch (op.operator) {
                     case 'exists': return own(r, op.field) === x;
@@ -81,7 +84,7 @@ export function transformRows(input: Row[], operations: Operation[], resolve: (i
                         if (v === null || v === undefined)
                             return false;
                         if (typeof v !== typeof x || !['number', 'string'].includes(typeof v))
-                            throw new Error('Comparison requires matching scalar types.');
+                            throw new EngineConstraintError('Comparison requires matching scalar types.');
                         return op.operator === 'gt' ? v! > x! : op.operator === 'gte' ? v! >= x! : op.operator === 'lt' ? v! < x! : v! <= x!;
                 }
             });
@@ -96,24 +99,24 @@ export function transformRows(input: Row[], operations: Operation[], resolve: (i
                 if (v !== null) {
                     if (['trim', 'lower', 'upper'].includes(op.fn)) {
                         if (typeof v !== 'string')
-                            throw new Error('Normalization requires strings.');
+                            throw new EngineConstraintError('Normalization requires strings.');
                         value = op.fn === 'trim' ? v.trim() : op.fn === 'lower' ? v.toLowerCase() : v.toUpperCase();
                     }
                     else if (['year', 'month', 'day'].includes(op.fn)) {
                         if (typeof v !== 'string' || !/^\d{4}-\d{2}-\d{2}(?:T\d{2}:\d{2}:\d{2}(?:\.\d{1,3})?(?:Z|[+-]\d{2}:\d{2}))?$/.test(v))
-                            throw new Error('Date requires valid ISO date or timestamp with explicit timezone.');
+                            throw new EngineConstraintError('Date requires valid ISO date or timestamp with explicit timezone.');
                         const literal = v.slice(0, 10), calendar = new Date(literal + 'T00:00:00Z');
                         if (!Number.isFinite(calendar.getTime()) || calendar.toISOString().slice(0, 10) !== literal)
-                            throw new Error('Invalid calendar date.');
+                            throw new EngineConstraintError('Invalid calendar date.');
                         const d = new Date(v);
                         if (!Number.isFinite(d.getTime()))
-                            throw new Error('Invalid date.');
+                            throw new EngineConstraintError('Invalid date.');
                         const parts = v.length === 10 ? { year: Number(v.slice(0, 4)), month: Number(v.slice(5, 7)), day: Number(v.slice(8, 10)) } : Object.fromEntries(new Intl.DateTimeFormat('en-US', { timeZone: 'America/Sao_Paulo', year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(d).map(p => [p.type, Number(p.value)]));
                         value = parts[op.fn];
                     }
                     else {
                         if (op.valueField && !own(r, op.valueField))
-                            throw new Error('Unknown arithmetic field; inspect dataset columns.');
+                            throw new EngineConstraintError('Unknown arithmetic field; inspect dataset columns.');
                         const a = numeric(v), b = numeric(op.valueField ? r[op.valueField] : op.value);
                         value = op.fn === 'add' ? a + b : op.fn === 'subtract' ? a - b : op.fn === 'multiply' ? a * b : a / b;
                         numeric(value);
@@ -134,7 +137,7 @@ export function transformRows(input: Row[], operations: Operation[], resolve: (i
                     if (y == null)
                         return -1;
                     if (typeof x !== typeof y || !['number', 'string', 'boolean'].includes(typeof x))
-                        throw new Error('Sort requires homogeneous scalar fields.');
+                        throw new EngineConstraintError('Sort requires homogeneous scalar fields.');
                     const c = x! < y! ? -1 : 1;
                     return s.direction === 'asc' ? c : -c;
                 }
@@ -146,11 +149,11 @@ export function transformRows(input: Row[], operations: Operation[], resolve: (i
             const right = resolve(op.datasetId);
             requireField(op.left);
             if (right.rows.length && !right.rows.some(r => own(r, op.right)))
-                throw new Error('Unknown right join field; inspect dataset columns.');
+                throw new EngineConstraintError('Unknown right join field; inspect dataset columns.');
             if (op.kind === 'anti' && !right.complete)
-                throw new Error('Anti join requires complete right dataset within its stated scope.');
+                throw new EngineConstraintError('Anti join requires complete right dataset within its stated scope.');
             if (op.kind === 'anti' && right.rows.some(r => key(r[op.right]) === undefined))
-                throw new Error('Anti join requires usable non-null right keys for every reference row; unknown keys cannot prove absence.');
+                throw new EngineConstraintError('Anti join requires usable non-null right keys for every reference row; unknown keys cannot prove absence.');
             const index = new Map<string, Row[]>();
             for (const r of right.rows) {
                 const k = key(r[op.right]);
@@ -171,7 +174,7 @@ export function transformRows(input: Row[], operations: Operation[], resolve: (i
                 else if (matches.length) {
                     for (const r of matches) {
                         if (Object.keys(r).some(f => own(l, (op.prefix || 'right_') + f)))
-                            throw new Error('Join prefix collides with an existing field; choose a different prefix.');
+                            throw new EngineConstraintError('Join prefix collides with an existing field; choose a different prefix.');
                         out.push({ ...l, ...Object.fromEntries(Object.entries(r).map(([f, v]) => [(op.prefix || 'right_') + f, v])) });
                         bounded(out);
                     }
@@ -202,7 +205,7 @@ export function transformRows(input: Row[], operations: Operation[], resolve: (i
                         continue;
                     }
                     if (!a.field)
-                        throw new Error('Aggregate requires field.');
+                        throw new EngineConstraintError('Aggregate requires field.');
                     report?.({ aggregate: a.as, field: a.field, group: Object.fromEntries(op.by.filter(f => items[0] && own(items[0], f)).map(f => [f, items[0][f]])), rows: items.length, observed: items.filter(r => own(r, a.field!) && r[a.field!] !== null).length, missing: items.filter(r => !own(r, a.field!)).length, nullCount: items.filter(r => own(r, a.field!) && r[a.field!] === null).length });
                     const values = items.filter(r => own(r, a.field!) && r[a.field!] !== null).map(r => r[a.field!]);
                     if (a.fn === 'countDistinct') {

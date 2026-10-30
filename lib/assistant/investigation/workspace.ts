@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import type { AssistantContext } from '../access';
 import { collectRecords, describeSources, type DatasetData } from './sources';
-import { fieldSchema, MAX_ROWS, operationsSchema, transformRows, type Row, type Operation, type AggregateCoverage } from './engine';
+import { EngineConstraintError, fieldSchema, MAX_ROWS, operationsSchema, transformRows, type Row, type Operation, type AggregateCoverage } from './engine';
 type WorkspaceDataset = DatasetData & {
     restrictions?: Operation[];
     aggregateCoverage?: AggregateCoverage[];
@@ -25,34 +25,39 @@ export function createInvestigationWorkspace(context: AssistantContext, options:
     let binding: string | undefined;
     let connectionInvalid = false;
     let storedBytes = 0;
-    function compact<T>(items: T[]): T[] { const seen = new Set<string>(); const result: T[] = []; for (const item of items) {
-        const key = JSON.stringify(item);
-        if (!seen.has(key)) {
-            seen.add(key);
-            result.push(item);
-            if (result.length === 100)
-                break;
+    function compact<T>(items: T[]): T[] {
+        const seen = new Set<string>();
+        const result: T[] = [];
+        for (const item of items) {
+            const key = JSON.stringify(item);
+            if (!seen.has(key)) {
+                seen.add(key);
+                result.push(item);
+                if (result.length === 100)
+                    break;
+            }
         }
-    } return result; }
+        return result;
+    }
     function active(signal?: AbortSignal) {
         if (closed)
-            throw new Error('Workspace closed.');
+            throw new WorkspaceError('WORKSPACE_CONSTRAINT', 'Workspace closed.', 'Workspace closed.');
         options.signal?.throwIfAborted();
         signal?.throwIfAborted();
     }
     function get(datasetId: string) {
         const d = datasets.get(datasetId);
         if (!d)
-            throw new Error('Unknown dataset ID in this workspace; load records again.');
+            throw new WorkspaceError('WORKSPACE_CONSTRAINT', 'Unknown dataset ID in this workspace; load records again.', 'Unknown dataset ID in this workspace; load records again.');
         return d;
     }
     function store(d: WorkspaceDataset) {
         const count = [...datasets.values()].reduce((a, x) => a + x.rows.length, 0);
         if (count + d.rows.length > MAX_ROWS)
-            throw new Error('Workspace memory limit exceeded (20000 rows). Narrow collection filters.');
+            throw new WorkspaceError('WORKSPACE_CONSTRAINT', 'Workspace memory limit exceeded (20000 rows). Narrow collection filters.', 'Workspace memory limit exceeded (20000 rows). Narrow collection filters.');
         const bytes = JSON.stringify(d).length * 2;
         if (storedBytes + bytes > 20 * 1024 * 1024)
-            throw new Error('Workspace byte limit exceeded (20 MB); narrow fields or filters.');
+            throw new WorkspaceError('WORKSPACE_CONSTRAINT', 'Workspace byte limit exceeded (20 MB); narrow fields or filters.', 'Workspace byte limit exceeded (20 MB); narrow fields or filters.');
         storedBytes += bytes;
         const datasetId = randomUUID();
         datasets.set(datasetId, d);
@@ -77,10 +82,25 @@ export function createInvestigationWorkspace(context: AssistantContext, options:
                 columnMap.set(name, c);
             }
         const columns = [...columnMap].slice(0, 100).map(([name, c]) => ({ name, types: [...c.types], missingCount: d.rows.length - c.present, nullCount: c.nullCount }));
-        const result = { verified: true, datasetId, rowCount: d.rows.length, complete: d.complete, scope: d.scope, lineageTruncated: d.lineageTruncated || false, restrictions: d.restrictions || [], aggregateCoverage: (d.aggregateCoverage || []).slice(0, 50), aggregateCoverageSummary: { coversAllGroups: !d.lineageTruncated, retainedEntries: (d.aggregateCoverage || []).length, observed: (d.aggregateCoverage || []).reduce((n, c) => n + c.observed, 0), missing: (d.aggregateCoverage || []).reduce((n, c) => n + c.missing, 0), nullCount: (d.aggregateCoverage || []).reduce((n, c) => n + c.nullCount, 0) }, aggregateCoverageTruncated: (d.aggregateCoverage || []).length > 50, sources: d.sources, warnings: [...d.warnings], columns, sample: [] as Row[], offset, returned: 0, sampleTruncated: false };
+        const result = { verified: true, datasetId, rowCount: d.rows.length, complete: d.complete, scope: d.scope, lineageTruncated: d.lineageTruncated || false, restrictions: d.restrictions || [], aggregateCoverage: (d.aggregateCoverage || []).slice(0, 50), aggregateCoverageSummary: { coversAllGroups: !d.lineageTruncated, retainedEntries: (d.aggregateCoverage || []).length, observed: (d.aggregateCoverage || []).reduce((n, c) => n + c.observed, 0), missing: (d.aggregateCoverage || []).reduce((n, c) => n + c.missing, 0), nullCount: (d.aggregateCoverage || []).reduce((n, c) => n + c.nullCount, 0) }, aggregateCoverageTruncated: (d.aggregateCoverage || []).length > 50, sources: d.sources, warnings: [...d.warnings], columns, sample: [] as Row[], offset, returned: 0, sampleTruncated: false, sampleValueTruncated: false };
         for (const r of d.rows.slice(offset, offset + limit)) {
             const sample = Object.fromEntries(Object.entries(r).filter(([k]) => fieldSchema.safeParse(k).success && (!fields || fields.includes(k))));
-            result.sample.push(sample);
+            const display = (value: unknown, depth = 0): unknown => { if (typeof value === 'string' && value.length > 200) {
+                result.sampleValueTruncated = true;
+                return value.slice(0, 200);
+            } if (depth >= 3 && value !== null && typeof value === 'object') {
+                result.sampleValueTruncated = true;
+                return '[Nested value omitted from sample]';
+            } if (Array.isArray(value)) {
+                if (value.length > 10)
+                    result.sampleValueTruncated = true;
+                return value.slice(0, 10).map(v => display(v, depth + 1));
+            } if (value !== null && typeof value === 'object') {
+                if (Object.keys(value).length > 20)
+                    result.sampleValueTruncated = true;
+                return Object.fromEntries(Object.entries(value).slice(0, 20).map(([k, v]) => [k, display(v, depth + 1)]));
+            } return value; };
+            result.sample.push(display(sample) as Row);
             if (JSON.stringify(result).length > 15000) {
                 result.sample.pop();
                 result.sampleTruncated = true;
@@ -108,7 +128,7 @@ export function createInvestigationWorkspace(context: AssistantContext, options:
             try {
                 active(callOptions.signal);
                 if (!Object.prototype.hasOwnProperty.call(schemas, name))
-                    throw new Error('Unknown workspace tool.');
+                    throw new WorkspaceError('WORKSPACE_CONSTRAINT', 'Unknown workspace tool.', 'Unknown workspace tool.');
                 const signal = options.signal && callOptions.signal ? AbortSignal.any([options.signal, callOptions.signal]) : options.signal || callOptions.signal;
                 if (name === 'workspace_describe') {
                     schemas.workspace_describe.parse(args);
@@ -116,20 +136,20 @@ export function createInvestigationWorkspace(context: AssistantContext, options:
                 }
                 if (name === 'workspace_load') {
                     if (connectionInvalid)
-                        throw new Error('Connection changed; start a new investigation.');
+                        throw new WorkspaceError('WORKSPACE_CONSTRAINT', 'Connection changed; start a new investigation.', 'Connection changed; start a new investigation.');
                     const parsed = loadSchema.parse(args);
                     const { idsFrom, ...input } = parsed;
                     if (idsFrom) {
                         if (input.ids)
-                            throw new Error('Use ids or idsFrom, not both.');
+                            throw new WorkspaceError('WORKSPACE_CONSTRAINT', 'Use ids or idsFrom, not both.', 'Use ids or idsFrom, not both.');
                         const values = get(idsFrom.datasetId).rows.map(r => r[idsFrom.field]).filter(v => v !== null && v !== undefined);
                         if (values.some(v => !['string', 'number'].includes(typeof v)))
-                            throw new Error('IDs must be strings or numbers.');
+                            throw new WorkspaceError('WORKSPACE_CONSTRAINT', 'IDs must be strings or numbers.', 'IDs must be strings or numbers.');
                         input.ids = [...new Set(values.map(String))];
                         if (input.ids.length > 100)
-                            throw new Error('Details limited to 100 IDs.');
+                            throw new WorkspaceError('WORKSPACE_CONSTRAINT', 'Details limited to 100 IDs.', 'Details limited to 100 IDs.');
                         if (!input.ids.length)
-                            throw new Error('idsFrom contains no IDs.');
+                            throw new WorkspaceError('WORKSPACE_CONSTRAINT', 'idsFrom contains no IDs.', 'idsFrom contains no IDs.');
                     }
                     const d = await collectRecords(context, input, { signal });
                     active(signal);
@@ -138,7 +158,7 @@ export function createInvestigationWorkspace(context: AssistantContext, options:
                             datasets.clear();
                             storedBytes = 0;
                             connectionInvalid = true;
-                            throw new Error('Connection changed; datasets invalidated. Start new investigation.');
+                            throw new WorkspaceError('WORKSPACE_CONSTRAINT', 'Connection changed; datasets invalidated. Start new investigation.', 'Connection changed; datasets invalidated. Start new investigation.');
                         }
                         binding = d.binding;
                     }
@@ -152,10 +172,13 @@ export function createInvestigationWorkspace(context: AssistantContext, options:
                     const coverage: AggregateCoverage[] = [];
                     let coverageTruncated = false;
                     let coverageHasUnknown = false;
-                    const rows = transformRows(base.rows, parsed.operations, datasetId => { const d = get(datasetId); referenced.push(d); return d; }, c => { coverageHasUnknown ||= Boolean(c.missing || c.nullCount); if (coverage.length < 100)
-                        coverage.push(c);
-                    else
-                        coverageTruncated = true; });
+                    const rows = transformRows(base.rows, parsed.operations, datasetId => { const d = get(datasetId); referenced.push(d); return d; }, c => {
+                        coverageHasUnknown ||= Boolean(c.missing || c.nullCount);
+                        if (coverage.length < 100)
+                            coverage.push(c);
+                        else
+                            coverageTruncated = true;
+                    });
                     const all = [base, ...referenced];
                     const ancestorOps = [...all.flatMap(d => d.restrictions || []), ...parsed.operations];
                     const restrictions = compact(ancestorOps);
@@ -179,11 +202,15 @@ export function createInvestigationWorkspace(context: AssistantContext, options:
                     binding = undefined;
                     connectionInvalid = true;
                 }
-                if (error instanceof z.ZodError)
-                    throw new WorkspaceError('INVALID_ARGUMENT', 'Invalid workspace arguments.', 'Use the published strict tool schema; inspect columns and choose supported operations.');
+                if (error instanceof z.ZodError) {
+                    const issues = error.issues.slice(0, 6).map(issue => { const path = issue.path.map(p => String(p).replace(/[^a-zA-Z0-9_]/g, '').slice(0, 80)).join('.'); const detail = issue.code === 'invalid_value' ? ' allowed=' + JSON.stringify(issue.values) : issue.code === 'invalid_type' ? ' expected=' + issue.expected : issue.code === 'custom' ? ' ' + issue.message : issue.code; return path + ': ' + detail; }).join('; ');
+                    throw new WorkspaceError('INVALID_ARGUMENT', 'Invalid workspace arguments.', issues.slice(0, 2000) + '; correct these schema fields without changing the intended analysis.');
+                }
+                if (error instanceof EngineConstraintError)
+                    throw new WorkspaceError('WORKSPACE_CONSTRAINT', error.message, error.message);
                 if (error instanceof Error && ('code' in error || error.name === 'AbortError' || error.name === 'TimeoutError'))
                     throw error;
-                throw new WorkspaceError('WORKSPACE_CONSTRAINT', error instanceof Error ? error.message : 'Workspace operation failed.', 'Inspect the dataset columns and completeness; narrow filters, correct field types or reload records in a new investigation.');
+                throw new WorkspaceError('WORKSPACE_CONSTRAINT', 'Workspace operation failed.', 'Inspect the dataset columns and completeness; narrow filters, correct field types or reload records in a new investigation.');
             }
         }, close() { datasets.clear(); storedBytes = 0; binding = undefined; closed = true; } };
 }
