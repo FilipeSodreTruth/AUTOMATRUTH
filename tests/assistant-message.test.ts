@@ -105,3 +105,23 @@ it.each([
   expect(summary.textContent).not.toContain("Bling oficial");
   await act(async () => root.unmount());
 });
+
+it.each([
+ [[{source:'bling',resource:'sales_orders'}],'Bling'],
+ [[{source:'local',resource:'products'}],'Catálogo do projeto'],
+ [[{source:'local',resource:'products'},{source:'bling',resource:'products'}],'Catálogo do projeto e Bling'],
+ [[], 'Análise de dados'],
+])('labels declarative analysis using actual source provenance',async(sources,label)=>{
+ const container=document.createElement('div'),root=createRoot(container);
+ await act(async()=>root.render(React.createElement(ChatMessage,{message:{id:'workspace',role:'assistant',content:'Análise concluída.',evidence:[{tool:'workspace_transform',durationMs:10,result:{verified:true,complete:true,sources,rowCount:3}}]}})));
+ expect(container.querySelector('summary')?.textContent).toBe(label);
+ await act(async()=>root.unmount());
+});
+it('labels discovery as capability metadata instead of a verified local catalog source',async()=>{
+ const container=document.createElement('div'),root=createRoot(container);
+ await act(async()=>root.render(React.createElement(ChatMessage,{message:{id:'describe',role:'assistant',content:'Descoberta.',evidence:[{tool:'workspace_describe',durationMs:10,result:{verified:false,capabilities:{resources:['products']}}}]}})));
+ expect(container.querySelector('summary')?.textContent).toBe('Fontes disponíveis');
+ expect(container.querySelector('details')?.textContent).toContain('não verifica registros');
+ expect(container.querySelector('summary')?.textContent).not.toContain('Catálogo do projeto');
+ await act(async()=>root.unmount());
+});

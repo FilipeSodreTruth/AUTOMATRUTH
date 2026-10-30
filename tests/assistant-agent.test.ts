@@ -299,3 +299,13 @@ it('instructs exact filter semantics, server computation and deliberate selectio
  expect(system).toContain('cruzamentos e cálculos nas operações do servidor');
  expect(system).toContain('seleção deliberada');
 });
+it('requires actual loaded dataset handles before enrichment and changed arguments after errors',async()=>{
+ const provider=vi.fn().mockResolvedValue(answer({content:'Consulta'}));vi.stubGlobal('fetch',provider);
+ await runAssistantTurn({userId:'u',projectId:'p'},[{role:'user',content:'Investigue'}]);
+ const system=JSON.parse(provider.mock.calls[0][1].body).messages[0].content;
+ expect(system).toContain('workspace_enrich');
+ expect(system).toContain('Nunca invente datasetId');
+ expect(system).toContain('workspace_load carrega primeiro uma tabela');
+ expect(system).toContain('mude os argumentos inválidos');
+ expect(system).not.toContain('Use idsFrom');
+});

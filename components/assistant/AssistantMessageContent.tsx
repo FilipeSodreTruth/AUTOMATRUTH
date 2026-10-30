@@ -58,16 +58,28 @@ function Source({ item }: { item: Evidence }) {
     : result.product
       ? [result.product]
       : [];
+  const workspace = item.tool.startsWith("workspace_");
+  const discovery = item.tool === "workspace_describe";
+  const provenance = Array.isArray(result.sources)
+    ? result.sources.filter((source: unknown) => source && typeof source === "object")
+    : [];
+  const workspaceLocal = provenance.some((source: any) => source.source === "local");
+  const workspaceRemote = provenance.some((source: any) => source.source === "bling" || source.source === "bling_official");
+  const workspaceLabel = discovery ? "Fontes disponíveis" : workspace
+    ? workspaceLocal && workspaceRemote ? "Catálogo do projeto e Bling"
+      : workspaceRemote ? "Bling" : workspaceLocal ? "Catálogo do projeto" : "Análise de dados"
+    : null;
   const official =
     result.source === "bling_official" ||
     result.connection === "bling_official";
   const remote =
+    workspaceRemote ||
     official ||
     item.tool.startsWith("bling_read_") ||
     result.connection === "bling_readonly" ||
     result.source === "bling" ||
     products.some((p: any) => p.source === "bling");
-  const label = official
+  const label = workspaceLabel ?? (official
     ? "Bling oficial"
     : item.tool === "get_product_errors"
       ? "Registros do produto"
@@ -77,7 +89,7 @@ function Source({ item }: { item: Evidence }) {
           ? "Conferência da planilha"
           : remote
             ? "Bling"
-            : "Catálogo do projeto";
+            : "Catálogo do projeto");
   const time =
     typeof result.checkedAt === "string" ? new Date(result.checkedAt) : null;
   return (
@@ -96,6 +108,7 @@ function Source({ item }: { item: Evidence }) {
         <ChevronDown size={12} />
       </summary>
       <div className={styles.sourceContent}>
+        {discovery && <p>Descoberta de fontes e campos disponíveis; não verifica registros.</p>}
         {time && !Number.isNaN(time.getTime()) && (
           <p className={styles.sourceTime}>
             <Clock3 size={12} />

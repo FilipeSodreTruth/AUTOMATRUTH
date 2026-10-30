@@ -55,3 +55,33 @@ it('discovery alone cannot substantiate product claims',async()=>{
  const result=await runAssistantTurn({userId:'u',projectId:'p'},[{role:'user',content:'Quantos produtos?'}]);
  expect(result.content).not.toContain('99');expect(result.content).toMatch(/não foi possível verificar/i);
 });
+it('recovers by loading a real table with minimal arguments before enriching its returned IDs',async()=>{
+ s.collect.mockImplementation(async(_context,input)=>({rows:input.mode==='details'?[{id:'49',total:200}]:[{id:'49',date:'2026-10-30'}],complete:true,scope:'sales_orders',sources:[{source:'bling',resource:'sales_orders',checkedAt:'2026-10-30T00:00:00Z',filters:{}}],warnings:[]}));
+ let step=0,datasetId:string|undefined,enrichedId:string|undefined;
+ const provider=vi.fn(async(_url,init)=>{
+  const body=JSON.parse(init.body),last=body.messages.at(-1);
+  if(last.role==='tool'){
+   const result=JSON.parse(last.content);
+   if(step===2)datasetId=result.datasetId;
+   if(step===3)enrichedId=result.datasetId;
+  }
+  const steps:[string,unknown][]=[
+   ['workspace_load',{source:'bling',resource:'sales_orders',mode:'list',idsFrom:{datasetId:'x',field:'id'}}],
+   ['workspace_load',{source:'bling',resource:'sales_orders'}],
+   ['workspace_enrich',{datasetId,idField:'id',resource:'sales_orders',fields:['id','total']}],
+   ['workspace_inspect',{datasetId:enrichedId}],
+  ];
+  if(step>=steps.length)return answer({content:'O pedido consultado tem total 200.'});
+  const [name,args]=steps[step++];return answer({tool_calls:[{id:String(step),function:{name,arguments:JSON.stringify(args)}}]});
+ });
+ vi.stubGlobal('fetch',provider);
+ const result=await runAssistantTurn({userId:'u',projectId:'p'},[{role:'user',content:'Confira valores dos pedidos do recorte'}]);
+ expect(result.evidence[0].result).toMatchObject({code:expect.any(String),hint:expect.any(String)});
+ expect(result.evidence[1].arguments).toEqual({source:'bling',resource:'sales_orders'});
+ expect(result.evidence[2].arguments).toMatchObject({datasetId,idField:'id',resource:'sales_orders',fields:['id','total']});
+ expect(datasetId).toBeTruthy();expect(datasetId).not.toBe('x');
+ expect(s.collect).toHaveBeenCalledTimes(2);
+ expect(s.collect.mock.calls[1][1]).toMatchObject({source:'bling',resource:'sales_orders',mode:'details',ids:['49']});
+ expect(result.evidence[3].result).toMatchObject({verified:true,sample:[{id:'49',total:200}]});
+ expect(result.content).toContain('total 200');
+});
