@@ -125,3 +125,22 @@ it('labels discovery as capability metadata instead of a verified local catalog 
  expect(container.querySelector('summary')?.textContent).not.toContain('Catálogo do projeto');
  await act(async()=>root.unmount());
 });
+it('shows answer review as an additional check and exposes a corrected contradiction without claiming guaranteed accuracy',async()=>{
+ const container=document.createElement('div'),root=createRoot(container);
+ await act(async()=>root.render(React.createElement(ChatMessage,{message:{id:'review',role:'assistant',content:'Seis preços preenchidos.',evidence:[{tool:'assistant_review',durationMs:10,result:{verified:false,status:'corrected',issues:[{evidenceIndex:0,description:'O total de registros foi confundido com preços preenchidos.'}]}}]}})));
+ expect(container.querySelector('summary')?.textContent).toBe('Revisão da resposta');
+ expect(container.textContent).toContain('ajustada');expect(container.textContent).toContain('confundido');expect(container.textContent).not.toContain('Catálogo do projeto');
+ await act(async()=>root.unmount());
+});
+it('shows source coverage and the displayed sample separately, with filled counts including zero',async()=>{
+ const container=document.createElement('div'),root=createRoot(container);
+ await act(async()=>root.render(React.createElement(ChatMessage,{message:{id:'coverage',role:'assistant',content:'Dados.',evidence:[{tool:'workspace_load',durationMs:10,result:{verified:true,complete:true,rowCount:45,returned:5,hasMore:true,columns:[{name:'price',nonNullCount:6,nullCount:39,missingCount:0,zeroCount:1}]}}]}})));
+ expect(container.textContent).toContain('45 registros');expect(container.textContent).toContain('5 exibidos');expect(container.textContent).toContain('6 valores não nulos');expect(container.textContent).toContain('1 com valor zero');
+ await act(async()=>root.unmount());
+});
+it('shows model failure diagnostics under their own label instead of presenting them as catalog evidence',async()=>{
+ const container=document.createElement('div'),root=createRoot(container);
+ await act(async()=>root.render(React.createElement(ChatMessage,{message:{id:'diagnostic',role:'assistant',content:'Resultado parcial.',evidence:[{tool:'assistant_diagnostic',durationMs:0,result:{verified:false,code:'MODEL_MALFORMED_FUNCTION_CALL'}}]}})));
+ expect(container.querySelector('summary')?.textContent).toBe('Execução do assistente');expect(container.textContent).toMatch(/modelo.*chamada/i);expect(container.textContent).not.toContain('Catálogo do projeto');
+ await act(async()=>root.unmount());
+});

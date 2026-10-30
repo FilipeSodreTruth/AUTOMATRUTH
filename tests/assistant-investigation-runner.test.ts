@@ -40,9 +40,9 @@ it('investigates an unfamiliar median-by-product workflow with discovery, recove
   if(step>=steps.length)return answer({content:'Alpha apresenta mediana de 20 no recorte de pedidos consultado.'});
   const [name,args]=steps[step++];return answer({tool_calls:[{id:String(step),function:{name,arguments:JSON.stringify(args)}}]});
  });
- vi.stubGlobal('fetch',provider);
+ stubProvider(provider);
  const result=await runAssistantTurn({userId:'u',projectId:'p'},[{role:'user',content:'Quais itens locais têm mediana de valor em pedidos acima de cinco?'}]);
- expect(result.evidence).toHaveLength(11);
+ expect(result.evidence.filter(e=>e.tool!=="assistant_review")).toHaveLength(11);
  expect(recovery).toMatchObject({code:expect.any(String),hint:expect.any(String)});
  expect(JSON.stringify(recovery)).not.toContain('SELECT secret');
  expect(finalSample).toEqual([{sku:'A',name:'Alpha',orders_sku:'A',orders_median:20}]);
@@ -51,7 +51,7 @@ it('investigates an unfamiliar median-by-product workflow with discovery, recove
 });
 it('discovery alone cannot substantiate product claims',async()=>{
  const provider=vi.fn().mockResolvedValueOnce(answer({tool_calls:[{id:'d',function:{name:'workspace_describe',arguments:'{}'}}]})).mockResolvedValueOnce(answer({content:'Existem 99 produtos.'}));
- vi.stubGlobal('fetch',provider);
+ stubProvider(provider);
  const result=await runAssistantTurn({userId:'u',projectId:'p'},[{role:'user',content:'Quantos produtos?'}]);
  expect(result.content).not.toContain('99');expect(result.content).toMatch(/não foi possível verificar/i);
 });
@@ -74,7 +74,7 @@ it('recovers by loading a real table with minimal arguments before enriching its
   if(step>=steps.length)return answer({content:'O pedido consultado tem total 200.'});
   const [name,args]=steps[step++];return answer({tool_calls:[{id:String(step),function:{name,arguments:JSON.stringify(args)}}]});
  });
- vi.stubGlobal('fetch',provider);
+ stubProvider(provider);
  const result=await runAssistantTurn({userId:'u',projectId:'p'},[{role:'user',content:'Confira valores dos pedidos do recorte'}]);
  expect(result.evidence[0].result).toMatchObject({code:expect.any(String),hint:expect.any(String)});
  expect(result.evidence[1].arguments).toEqual({source:'bling',resource:'sales_orders'});
@@ -84,4 +84,33 @@ it('recovers by loading a real table with minimal arguments before enriching its
  expect(s.collect.mock.calls[1][1]).toMatchObject({source:'bling',resource:'sales_orders',mode:'details',ids:['49']});
  expect(result.evidence[3].result).toMatchObject({verified:true,sample:[{id:'49',total:200}]});
  expect(result.content).toContain('total 200');
+});
+
+function stubProvider(provider:any){
+ vi.stubGlobal('fetch',async(url:any,init:any)=>{
+  if(JSON.parse(init.body).response_format)return new Response(JSON.stringify({choices:[{message:{content:JSON.stringify({status:'supported',issues:[]})}}]}));
+  return provider(url,init);
+ });
+}
+it('reviews final prose against source coverage and publishes a supported correction with an audit record',async()=>{
+ s.collect.mockResolvedValue({rows:[{sku:'001',price:0},{sku:'002',price:10},{sku:'003',price:null}],complete:true,scope:'local products',sources:[{source:'local',resource:'products',checkedAt:'2026-10-30T00:00:00Z',filters:{}}],warnings:[]});
+ const provider=vi.fn(async(_url,init)=>{const body=JSON.parse(init.body);
+  if(body.response_format){const packet=JSON.parse(body.messages[1].content);expect(packet.evidence[0].result.columns.find((c:any)=>c.name==='price')).toMatchObject({nonNullCount:2,nullCount:1,zeroCount:1});return answer({content:JSON.stringify({status:'corrected',content:'Dos três registros, dois têm preço preenchido, incluindo zero.',issues:[{evidenceIndex:0,description:'Confundiu registros com preços preenchidos.'}]})});}
+  if(body.messages.at(-1).role==='tool')return answer({content:'Os três registros têm preço preenchido.'});
+  return answer({tool_calls:[{id:'load',function:{name:'workspace_load',arguments:JSON.stringify({source:'local',resource:'products'})}}]});
+ });vi.stubGlobal('fetch',provider);
+ const result=await runAssistantTurn({projectId:'p',userId:'u'},[{role:'user',content:'Quantos preços estão preenchidos?'}]);
+ expect(result.content).toContain('dois');expect(result.content).not.toContain('três registros têm');
+ expect(result.evidence).toEqual(expect.arrayContaining([expect.objectContaining({tool:'assistant_review',result:expect.objectContaining({verified:false,status:'corrected'})})]));
+});
+it('retries a truncated review with a bounded larger budget and never publishes its incomplete output',async()=>{
+ s.collect.mockResolvedValue({rows:[{sku:'001',price:0}],complete:true,scope:'local products',sources:[{source:'local',resource:'products',checkedAt:'now',filters:{}}],warnings:[]});
+ let reviewCalls=0;const budgets:number[]=[];
+ vi.stubGlobal('fetch',vi.fn(async(_url,init)=>{
+  const body=JSON.parse(init.body);
+  if(body.response_format){budgets.push(body.max_tokens);if(++reviewCalls===1)return new Response(JSON.stringify({choices:[{finish_reason:'length',message:{content:'TRUNCATED_REVIEW'}}]}));return answer({content:JSON.stringify({status:'supported',issues:[]})});}
+  return body.messages.at(-1).role==='tool'?answer({content:'O SKU 001 tem preço zero.'}):answer({tool_calls:[{id:'load',function:{name:'workspace_load',arguments:JSON.stringify({source:'local',resource:'products'})}}]});
+ }));
+ const r=await runAssistantTurn({projectId:'p',userId:'u'},[{role:'user',content:'Consulte o preço'}]);
+ expect(r.content).toBe('O SKU 001 tem preço zero.');expect(reviewCalls).toBe(2);expect(budgets[1]).toBeGreaterThan(budgets[0]);expect(JSON.stringify(r)).not.toContain('TRUNCATED_REVIEW');
 });

@@ -17,7 +17,7 @@ const schemas = { workspace_describe: z.object({}).strict(), workspace_load: loa
 export class WorkspaceError extends Error {
     constructor(readonly code: string, message: string, readonly hint: string) { super(message); this.name = 'WorkspaceError'; }
 }
-const descriptions = { workspace_describe: 'Discover readable resources, filters and explicit list/detail fields. Capability metadata only.', workspace_load: 'Inicia uma nova tabela listando registros da fonte e recurso. Não precisa de dataset anterior. Informe apenas source, resource e filtros/campos/limite opcionais.', workspace_enrich: 'Carrega detalhes Bling dos IDs de uma tabela já existente. Exige datasetId real desta sessão e idField presente. Até 100 IDs; retorna nova tabela de detalhes para cruzar por join.', workspace_transform: 'Apply strict declarative operations, producing new immutable dataset. Numeric aggregation never coerces strings. Anti join requires complete right dataset and excludes unknown keys.', workspace_inspect: 'Inspect field types and bounded sample/page with real completeness and scope. Missing fields are distinct from null.' };
+const descriptions = { workspace_describe: 'Discover readable resources, filters and explicit list/detail fields. Capability metadata only.', workspace_load: 'Inicia uma nova tabela listando registros da fonte e recurso. Não precisa de dataset anterior. Informe apenas source, resource e filtros/campos/limite opcionais.', workspace_enrich: 'Carrega detalhes Bling dos IDs de uma tabela já existente. Exige datasetId real desta sessão e idField presente. Até 100 IDs; retorna nova tabela de detalhes para cruzar por join.', workspace_transform: 'Apply strict declarative operations, producing new immutable dataset. Numeric aggregation never coerces strings. Anti join requires complete right dataset and excludes unknown keys.', workspace_inspect: 'Inspect field types and a page of stored rows. Default limit is 5; follow nextPage when hasMore=true, or request limit up to 100. complete describes source coverage, not whether all stored rows are displayed. Missing fields are distinct from null.' };
 export function createInvestigationWorkspace(context: AssistantContext, options: {
     signal?: AbortSignal;
 } = {}) {
@@ -70,20 +70,24 @@ export function createInvestigationWorkspace(context: AssistantContext, options:
             types: Set<string>;
             present: number;
             nullCount: number;
+            zeroCount: number;
+            emptyStringCount: number;
         }>();
         for (const row of d.rows)
             for (const [name, value] of Object.entries(row)) {
                 if (!fieldSchema.safeParse(name).success)
                     continue;
-                const c = columnMap.get(name) || { types: new Set<string>(), present: 0, nullCount: 0 };
+                const c = columnMap.get(name) || { types: new Set<string>(), present: 0, nullCount: 0, zeroCount: 0, emptyStringCount: 0 };
                 c.present++;
+                if (value === 0) c.zeroCount++;
+                if (value === "") c.emptyStringCount++;
                 if (value === null)
                     c.nullCount++;
                 c.types.add(value === null ? 'null' : Array.isArray(value) ? 'array' : typeof value);
                 columnMap.set(name, c);
             }
-        const columns = [...columnMap].slice(0, 100).map(([name, c]) => ({ name, types: [...c.types], missingCount: d.rows.length - c.present, nullCount: c.nullCount }));
-        const result = { verified: true, datasetId, rowCount: d.rows.length, complete: d.complete, scope: d.scope, lineageTruncated: d.lineageTruncated || false, restrictions: d.restrictions || [], aggregateCoverage: (d.aggregateCoverage || []).slice(0, 50), aggregateCoverageSummary: { coversAllGroups: !d.lineageTruncated, retainedEntries: (d.aggregateCoverage || []).length, observed: (d.aggregateCoverage || []).reduce((n, c) => n + c.observed, 0), missing: (d.aggregateCoverage || []).reduce((n, c) => n + c.missing, 0), nullCount: (d.aggregateCoverage || []).reduce((n, c) => n + c.nullCount, 0) }, aggregateCoverageTruncated: (d.aggregateCoverage || []).length > 50, sources: d.sources, warnings: [...d.warnings], columns, sample: [] as Row[], offset, returned: 0, sampleTruncated: false, sampleValueTruncated: false };
+        const columns = [...columnMap].slice(0, 100).map(([name, c]) => ({ name, types: [...c.types], missingCount: d.rows.length - c.present, nullCount: c.nullCount, nonNullCount: c.present - c.nullCount, zeroCount: c.zeroCount, emptyStringCount: c.emptyStringCount }));
+        const result = { verified: true, datasetId, rowCount: d.rows.length, complete: d.complete, scope: d.scope, lineageTruncated: d.lineageTruncated || false, restrictions: d.restrictions || [], aggregateCoverage: (d.aggregateCoverage || []).slice(0, 50), aggregateCoverageSummary: { coversAllGroups: !d.lineageTruncated, retainedEntries: (d.aggregateCoverage || []).length, observed: (d.aggregateCoverage || []).reduce((n, c) => n + c.observed, 0), missing: (d.aggregateCoverage || []).reduce((n, c) => n + c.missing, 0), nullCount: (d.aggregateCoverage || []).reduce((n, c) => n + c.nullCount, 0) }, aggregateCoverageTruncated: (d.aggregateCoverage || []).length > 50, sources: d.sources, warnings: [...d.warnings], columns, sample: [] as Row[], offset, returned: 0, sampleTruncated: false, sampleValueTruncated: false, hasMore: false, nextOffset: null as number | null, nextPage: null as {datasetId:string;offset:number;limit:number;fields?:string[]} | null };
         for (const r of d.rows.slice(offset, offset + limit)) {
             const sample = Object.fromEntries(Object.entries(r).filter(([k]) => fieldSchema.safeParse(k).success && (!fields || fields.includes(k))));
             const display = (value: unknown, depth = 0): unknown => {
@@ -115,6 +119,13 @@ export function createInvestigationWorkspace(context: AssistantContext, options:
             }
         }
         result.returned = result.sample.length;
+        result.hasMore = offset + result.returned < d.rows.length;
+        result.sampleTruncated ||= result.hasMore;
+        if (result.hasMore && result.returned > 0) {
+            result.nextOffset = offset + result.returned;
+            result.nextPage = { datasetId, offset: result.nextOffset, limit: 100, ...(fields ? { fields } : {}) };
+        }
+        if (result.hasMore && result.returned === 0) result.warnings.push('No row fits this display; select fewer fields and use a positive limit before paginating.');
         // Metadata itself is bounded without cutting serialized JSON.
         while (JSON.stringify(result).length > 16000 && result.columns.length)
             result.columns.pop();
@@ -221,7 +232,7 @@ export function createInvestigationWorkspace(context: AssistantContext, options:
                     connectionInvalid = true;
                 }
                 if (error instanceof z.ZodError) {
-                    const issues = error.issues.slice(0, 6).map(issue => { const path = issue.path.map(p => String(p).replace(/[^a-zA-Z0-9_]/g, '').slice(0, 80)).join('.'); const detail = issue.code === 'invalid_value' ? ' allowed=' + JSON.stringify(issue.values) : issue.code === 'invalid_type' ? ' expected=' + issue.expected : issue.code === 'custom' ? ' ' + issue.message : issue.code; return path + ': ' + detail; }).join('; ');
+                    const issues = error.issues.slice(0, 6).map(issue => { const path = issue.path.map(p => String(p).replace(/[^a-zA-Z0-9_]/g, '').slice(0, 80)).join('.'); const detail = issue.code === 'invalid_union' && issue.path.at(-1) === 'op' ? ' allowed=' + JSON.stringify(['filter','select','derive','join','union','group','sort','limit']) : issue.code === 'invalid_value' ? ' allowed=' + JSON.stringify(issue.values) : issue.code === 'invalid_type' ? ' expected=' + issue.expected : issue.code === 'custom' ? ' ' + issue.message : issue.code; return path + ': ' + detail; }).join('; ');
                     throw new WorkspaceError('INVALID_ARGUMENT', 'Invalid workspace arguments.', issues.slice(0, 2000) + '; correct these schema fields without changing the intended analysis.');
                 }
                 if (error instanceof EngineConstraintError)

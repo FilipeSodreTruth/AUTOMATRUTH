@@ -1,3 +1,4 @@
+import {reviewAssistantAnswer,AnswerReviewError} from "./answer-review";
 import { createAssistantMcp, type ComparisonReader } from "./mcp";
 import type { AssistantContext } from "./access";
 
@@ -18,7 +19,7 @@ Preserve maiúsculas/minúsculas e zeros à esquerda em SKU, GTIN e IDs por padr
 Preserve exatamente o significado dos filtros solicitados. Zero é um valor preenchido; maior que zero não equivale a não nulo. Campos ausentes, nulos, vazios e valores zero são estados distintos. Se um operador falhar, corrija a sintaxe conforme o contrato sem trocar o critério; se o critério exato não for possível, declare essa limitação. Não descreva um subconjunto filtrado como se fosse a população original.
 Priorize cruzamentos e cálculos nas operações do servidor: joins, derive, group e sort/limit produzem evidência verificável para diferenças, totais e estatísticas solicitados. Não substitua uma análise disponível por contas manuais sobre amostras no contexto.
 Diferencie seleção deliberada (como Top N ou filtro explícito) de falha ou interrupção de coleta: um Top N pode responder integralmente ao recorte solicitado quando a fonte de origem tem cobertura adequada. Explique o recorte e sua origem; nenhuma seleção parcial comprova ausência global ou total da população.
-Depois de cada resultado, confira cobertura, escopo, completude e se falta detalhe para concluir. Erros code/hint orientam corrigir argumentos ou escolher outra consulta; não repita chamadas idênticas sem progresso. Ao recuperar de erro, mude os argumentos inválidos indicados pelo código/caminho/hint; confirme que a próxima chamada corrigiu a causa. Se um identificador não existe, carregue primeiro a tabela e use o identificador retornado. Descoberta de capacidades não comprova fatos. verified:true com complete:false comprova somente os registros observados, nunca ausência ou totais globais. Limites exigem síntese das evidências já obtidas e indicação precisa das lacunas.
+Depois de cada resultado, confira cobertura, escopo, completude e se falta detalhe para concluir. rowCount é o total de registros armazenados, não o total de valores preenchidos de uma coluna: confira nonNullCount, nullCount, missingCount, zeroCount e emptyStringCount. sample é apenas uma página. Se hasMore=true, há outras linhas armazenadas: use workspace_inspect com nextPage ou ajuste offset/limit; não atribua esse limite de exibição à API nem repita a mesma página. Antes de afirmar que listou todos os itens, leia as páginas necessárias. Erros code/hint orientam corrigir argumentos ou escolher outra consulta; não repita chamadas idênticas sem progresso. Ao recuperar de erro, mude os argumentos inválidos indicados pelo código/caminho/hint; confirme que a próxima chamada corrigiu a causa. Se um identificador não existe, carregue primeiro a tabela e use o identificador retornado. Descoberta de capacidades não comprova fatos. verified:true com complete:false comprova somente os registros observados, nunca ausência ou totais globais. Limites exigem síntese das evidências já obtidas e indicação precisa das lacunas.
 Comece pela resposta direta. Perguntas simples devem receber respostas curtas (duas a quatro frases), com nome e SKU quando relevantes. Use Markdown para listas e tabelas apenas quando facilitarem a conferência.
 Escreva para a equipe que trabalha com o catálogo: não exiba nomes de ferramentas, parâmetros, JSON, projectId, IDs internos locais, configured, complete ou estados técnicos sem traduzir seu significado. A interface já apresenta as fontes; mencione a origem e o horário de forma natural, em português. Não repita avisos de somente leitura ou hipóteses genéricas a cada resposta; apresente limitações somente quando afetarem a conclusão solicitada.
 Só pode ler informações usando as ferramentas disponíveis. Cadastros, correções, exclusões, sincronizações e mudanças de preço/estoque são sempre manuais nas telas existentes.
@@ -55,6 +56,8 @@ export async function runAssistantTurn(
   let rounds = 0;
   let attempts = 0;
   let cycles = 0;
+  let modelFailures = 0;
+  let outputTokens = 1600;
   const seen = new Set<string>();
   const exhausted = (includeRounds = true) => attempts >= MAX_TOOLS || (includeRounds && rounds >= MAX_ROUNDS - 1) || explorationSignal.aborted || Date.now() - startedAt >= TOTAL_MS - SYNTHESIS_MS || cycles >= 3;
   const evidence: AssistantEvidence[] = [];
@@ -106,35 +109,50 @@ export async function runAssistantTurn(
           tools: definitions,
           ...(synthesis ? { tool_choice: "none" } : {}),
           temperature: 0.1,
-          max_tokens: 1600,
+          max_tokens: outputTokens,
         }),
       });
       } catch (error) {
         if (!synthesis && explorationSignal.aborted && !signal.aborted) continue;
-        throw error;
+        if (signal.aborted) throw error;
+        throw new ModelResponseError("MODEL_NETWORK_ERROR", "Falha de comunicação com o provedor de IA.");
       }
       if (!response.ok)
-        throw new Error(
-          `Provedor de IA indisponível (HTTP ${response.status}).`,
-        );
+        throw new ModelResponseError("MODEL_HTTP_ERROR", `Provedor de IA indisponível (HTTP ${response.status}).`, response.status);
       let payload: any;
       try {
         payload = await response.json();
       } catch {
         if (!synthesis && explorationSignal.aborted && !signal.aborted) continue;
-        throw new Error("Resposta inválida do provedor de IA.");
+        throw new ModelResponseError("MODEL_INVALID_RESPONSE", "Resposta inválida do provedor de IA.");
       }
       for (const field of [
         "prompt_tokens",
         "completion_tokens",
         "total_tokens",
+        "cost",
       ]) {
         if (typeof payload.usage?.[field] === "number")
           usage[field] = (usage[field] || 0) + payload.usage[field];
       }
-      const message = payload.choices?.[0]?.message;
-      if (!message || typeof message !== "object")
-        throw new Error("Resposta inválida do provedor de IA.");
+      const choice = payload.choices?.[0];
+      const message = choice?.message;
+      const failureCode = choice?.native_finish_reason === "MALFORMED_FUNCTION_CALL" ? "MODEL_MALFORMED_FUNCTION_CALL"
+        : choice?.finish_reason === "length" || choice?.native_finish_reason === "MAX_TOKENS" ? "MODEL_OUTPUT_TRUNCATED"
+        : choice?.finish_reason === "error" || payload.error ? "MODEL_PROVIDER_ERROR"
+        : !message || typeof message !== "object" ? "MODEL_INVALID_RESPONSE"
+        : !message.content?.trim?.() && !(Array.isArray(message.tool_calls) && message.tool_calls.length) ? "MODEL_EMPTY_RESPONSE" : undefined;
+      if (failureCode) {
+        evidence.push({tool:"assistant_diagnostic",result:{verified:false,code:failureCode,stage:"generation",recoveryAttempt:modelFailures + 1},durationMs:0});
+        if (modelFailures++ < 2 && !synthesis && rounds < MAX_ROUNDS - 1) {
+          if (failureCode === "MODEL_OUTPUT_TRUNCATED") outputTokens = Math.min(6400, outputTokens * 2);
+          messages.push({role:"system",content:failureCode === "MODEL_OUTPUT_TRUNCATED"
+            ? "A saída anterior foi truncada pelo provedor e descartada. O limite de saída foi aumentado. Use os resultados existentes e responda de forma concisa, ou faça uma chamada válida."
+            : "O provedor recusou a saída anterior do modelo; ela foi descartada e nenhuma ferramenta dessa saída foi executada. Retome usando os datasets reais existentes. Use somente nomes de ferramentas e operações do contrato publicado; para agregações use op=group, com by e aggregates. Não repita consultas já concluídas."});
+          continue;
+        }
+        return {content:"O modelo não conseguiu produzir uma chamada ou resposta válida após as tentativas de recuperação. As consultas concluídas permanecem nas evidências; a resposta não foi concluída.",evidence,usage};
+      }
       const calls = message.tool_calls;
       if (!Array.isArray(calls) || calls.length === 0) {
         if (typeof message.content !== "string" || !message.content.trim())
@@ -166,11 +184,36 @@ export async function runAssistantTurn(
             evidence,
             usage,
           };
-        return {
-          content: redact(message.content.slice(0, 12000)),
-          evidence,
-          usage,
-        };
+        const reviewStarted=Date.now();
+        const review=await reviewAssistantAnswer({
+          question:history.filter(m=>m.role === "user").at(-1)?.content || "",
+          draft:redact(message.content.slice(0,12000)), evidence,
+          request:async reviewMessages=>{
+            for(let attempt=0;attempt<2;attempt++){
+              if(rounds >= MAX_ROUNDS)throw new AnswerReviewError("REVIEW_BUDGET_EXHAUSTED");
+              signal.throwIfAborted(); rounds++;
+              const response=await fetch(`${endpoint}/chat/completions`,{
+                method:"POST",signal,headers:{"content-type":"application/json",authorization:`Bearer ${key}`},
+                body:JSON.stringify({model,messages:reviewMessages,response_format:{type:"json_object"},reasoning:{effort:"low"},temperature:0,max_tokens:attempt===0?3200:6400}),
+              });
+              if(!response.ok)throw new AnswerReviewError("REVIEW_PROVIDER_ERROR");
+              const payload=await response.json();
+              for(const field of ["prompt_tokens","completion_tokens","total_tokens","cost"])
+                if(typeof payload.usage?.[field] === "number")usage[field]=(usage[field]||0)+payload.usage[field];
+              const choice=payload.choices?.[0];
+              if(choice?.finish_reason === "length" || choice?.native_finish_reason === "MAX_TOKENS"){
+                evidence.push({tool:"assistant_diagnostic",result:{verified:false,code:"MODEL_OUTPUT_TRUNCATED",stage:"review",recoveryAttempt:attempt+1},durationMs:0});
+                if(attempt===0)continue;
+                throw new AnswerReviewError("REVIEW_OUTPUT_TRUNCATED");
+              }
+              if(choice?.finish_reason === "error" || payload.error || typeof choice?.message?.content !== "string")throw new AnswerReviewError("REVIEW_INVALID_RESPONSE");
+              return redact(choice.message.content);
+            }
+            throw new AnswerReviewError("REVIEW_OUTPUT_TRUNCATED");
+          },
+        });
+        evidence.push({tool:"assistant_review",result:{verified:false,status:review.status,...(review.reason?{code:review.reason}:{}),...(review.issues?{issues:review.issues}:{})},durationMs:Date.now()-reviewStarted});
+        return {content:redact(review.content),evidence,usage};
       }
       if (synthesis)
         return {
@@ -183,6 +226,9 @@ export async function runAssistantTurn(
         role: "assistant",
         content: typeof message.content === "string" ? message.content : null,
         tool_calls: calls,
+        // Opaque continuation/signature blocks are part of the provider protocol.
+        // Keep them unchanged in this turn only; never expose them in evidence.
+        ...(Array.isArray(message.reasoning_details) ? {reasoning_details:message.reasoning_details} : {}),
       });
       for (const call of calls) {
         signal.throwIfAborted();
@@ -228,7 +274,7 @@ export async function runAssistantTurn(
           result = {
             error: repeated ? "Consulta idêntica já executada." : "Consulta indisponível ou argumentos não permitidos.",
             code: repeated ? "REPEATED_QUERY" : explorationSignal.aborted ? "INVESTIGATION_DEADLINE" : "TOOL_CALL_FAILED",
-            hint: repeated ? "Use o resultado anterior, altere filtros/operação ou conclua com as lacunas; repetir não acrescenta evidência." : "Confira o contrato e os campos disponíveis; corrija os argumentos ou tente outro recorte permitido. Falha não comprova ausência.",
+            hint: repeated ? repeatedQueryHint(name, argsForRecovery(argumentTrace), evidence) : "Confira o contrato e os campos disponíveis; corrija os argumentos ou tente outro recorte permitido. Falha não comprova ausência.",
           };
         }
         evidence.push({
@@ -271,6 +317,7 @@ export async function runAssistantTurn(
         evidence,
         usage,
       };
+    if (evidence.length && error instanceof ModelResponseError) evidence.push({tool:"assistant_diagnostic",result:{verified:false,code:error.code,...(error.httpStatus?{httpStatus:error.httpStatus}:{}),stage:"generation"},durationMs:0});
     if (evidence.length) return {
       content: "Não foi possível concluir a resposta. As evidências parciais concluídas estão disponíveis abaixo; as partes não verificadas permanecem inconclusivas.",
       evidence, usage,
@@ -338,4 +385,18 @@ function safeArgumentTrace(args: unknown, redact: (text:string)=>string): unknow
     if(JSON.stringify(trace).length<=4000)return trace;
   }
   return {truncated:true,hint:"Argumentos excederam o limite de auditoria."};
+}
+
+function argsForRecovery(value:unknown): Record<string,unknown> { return value && typeof value === "object" && !Array.isArray(value) ? value as Record<string,unknown> : {}; }
+function repeatedQueryHint(name:unknown,args:Record<string,unknown>,evidence:AssistantEvidence[]):string {
+  if(name === "workspace_inspect") {
+    const previous=[...evidence].reverse().find(e=>e.tool===name && (e.arguments as any)?.datasetId===args.datasetId && e.result && typeof e.result === "object" && "nextPage" in e.result);
+    const next=(previous?.result as any)?.nextPage;
+    if(next)return "Ainda há linhas armazenadas. Continue com workspace_inspect usando nextPage=" + JSON.stringify(next).slice(0,600) + ". A amostra anterior não é toda a tabela.";
+  }
+  return "Use o resultado anterior, altere filtros/operação ou conclua com as lacunas; repetir não acrescenta evidência.";
+}
+
+class ModelResponseError extends Error {
+ constructor(readonly code:"MODEL_HTTP_ERROR"|"MODEL_INVALID_RESPONSE"|"MODEL_NETWORK_ERROR",message:string,readonly httpStatus?:number){super(message);}
 }

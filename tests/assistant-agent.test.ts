@@ -58,12 +58,12 @@ it("consulta ferramentas pelo MCP e mantém evidências fora do texto inventado"
     .mockResolvedValueOnce(
       answer({ role: "assistant", content: "Projeto P, consultado agora." }),
     );
-  vi.stubGlobal("fetch", provider);
+  stubProvider( provider);
   const result = await runAssistantTurn({ userId: "u", projectId: "p" }, [
     { role: "user", content: "Qual é o projeto?" },
   ]);
   expect(result.content).toContain("Projeto P");
-  expect(result.evidence).toMatchObject([
+  expect(result.evidence.filter(e=>e.tool!=="assistant_review")).toMatchObject([
     { tool: "project_summary", result: { name: "Projeto P" } },
   ]);
   expect(result.usage.prompt_tokens).toBe(20);
@@ -99,9 +99,9 @@ it("executa consultas dentro do orçamento e permite síntese quando o modelo pe
       id: `t${i}`, type: "function", function: { name: "project_summary", arguments: JSON.stringify({ index: i }) },
     })) }))
     .mockResolvedValueOnce(answer({ role: "assistant", content: "Conferi o Projeto P. Duas consultas adicionais não foram executadas." }));
-  vi.stubGlobal("fetch", provider);
+  stubProvider( provider);
   const result = await runAssistantTurn({ userId: "u", projectId: "p" }, [{ role: "user", content: "Investigue as diferenças." }]);
-  expect(result.evidence).toHaveLength(40);
+  expect(result.evidence.filter(e=>e.tool!=="assistant_review")).toHaveLength(40);
   expect(result.content).toContain("Conferi o Projeto P");
   const synthesisRequest = JSON.parse(provider.mock.calls[1][1].body);
   expect(synthesisRequest.tool_choice).toBe("none");
@@ -201,11 +201,11 @@ it("não publica certeza inventada depois de todas as consultas falharem", async
   expect(result.content).not.toContain("existe no Bling");
   expect(result.content).toMatch(/não foi possível verificar/i);
 });
-it('descreve a conta própria e impede fallback silencioso no prompt enviado',async()=>{const fetcher=vi.fn().mockResolvedValue(new Response(JSON.stringify({choices:[{message:{content:'Consulta.'}}]})));vi.stubGlobal('fetch',fetcher);await runAssistantTurn({projectId:'p',userId:'u'},[{role:'user',content:'Consultar Bling'}]);const body=JSON.parse(String(fetcher.mock.calls[0][1].body));const system=body.messages.find((message:any)=>message.role==='system').content;expect(system).toContain('bling_read_*');expect(system).toContain('aplicativo próprio');expect(system).toContain('escopos');expect(system).toContain('sem fallback');expect(system).not.toContain('As ferramentas bling_* consultam a conta MCP oficial conectada');});
+it('descreve a conta própria e impede fallback silencioso no prompt enviado',async()=>{const fetcher=vi.fn().mockResolvedValue(new Response(JSON.stringify({choices:[{message:{content:'Consulta.'}}]})));stubProvider(fetcher);await runAssistantTurn({projectId:'p',userId:'u'},[{role:'user',content:'Consultar Bling'}]);const body=JSON.parse(String(fetcher.mock.calls[0][1].body));const system=body.messages.find((message:any)=>message.role==='system').content;expect(system).toContain('bling_read_*');expect(system).toContain('aplicativo próprio');expect(system).toContain('escopos');expect(system).toContain('sem fallback');expect(system).not.toContain('As ferramentas bling_* consultam a conta MCP oficial conectada');});
 
 it('sends domain guidance separating remote excluded history from local counts and manual review',async()=>{
   const provider=vi.fn().mockResolvedValue(answer({role:'assistant',content:'Resposta'}));
-  vi.stubGlobal('fetch',provider);
+  stubProvider(provider);
   await runAssistantTurn({userId:'u',projectId:'p'},[{role:'user',content:'Quais produtos locais faltam no Bling?'}]);
   const request=JSON.parse(provider.mock.calls[0][1].body);
   const system=request.messages.find((message:any)=>message.role==='system').content;
@@ -217,7 +217,7 @@ it('sends domain guidance separating remote excluded history from local counts a
 
 it("preserva fatos parciais verificados e distingue descoberta de evidência", async () => {
  execute.mockResolvedValue({verified:true,complete:false,rows:[{sku:"001"}]});
- vi.stubGlobal("fetch",vi.fn().mockResolvedValueOnce(answer({tool_calls:[{id:"a",function:{name:"project_summary",arguments:"{}"}}]})).mockResolvedValueOnce(answer({content:"Encontrei 001 na parcela consultada."})));
+ stubProvider(vi.fn().mockResolvedValueOnce(answer({tool_calls:[{id:"a",function:{name:"project_summary",arguments:"{}"}}]})).mockResolvedValueOnce(answer({content:"Encontrei 001 na parcela consultada."})));
  const result=await runAssistantTurn({userId:"u",projectId:"p"},[{role:"user",content:"Investigue"}]);
  expect(result.content).toContain("parcela consultada");
 });
@@ -227,11 +227,11 @@ it('reserves synthesis after investigation time is exhausted without losing veri
  const clock=vi.spyOn(Date,'now').mockImplementation(()=>realNow+elapsed);
  execute.mockImplementation(async()=>{elapsed=136000;return {verified:true,complete:false,rows:[{sku:'kept'}]}});
  const provider=vi.fn().mockResolvedValueOnce(answer({tool_calls:[{id:'a',function:{name:'project_summary',arguments:'{}'}}]})).mockResolvedValueOnce(answer({content:'kept consta da amostra verificada.'}));
- vi.stubGlobal('fetch',provider);
+ stubProvider(provider);
  try {
  const result=await runAssistantTurn({userId:'u',projectId:'p'},[{role:'user',content:'Analise'}]);
  expect(JSON.parse(provider.mock.calls[1][1].body).tool_choice).toBe('none');
- expect(result.content).toContain('kept');expect(result.evidence).toHaveLength(1);
+ expect(result.content).toContain('kept');expect(result.evidence.filter(e=>e.tool!=="assistant_review")).toHaveLength(1);
  } finally {clock.mockRestore()}
 });
 
@@ -239,7 +239,7 @@ it('caps unfamiliar changing investigations at twenty total model requests inclu
  execute.mockImplementation(async(_context,_name,args)=>({verified:true,value:args.index}));
  let round=0;
  const provider=vi.fn(async(_url:unknown,_init:any)=>{round++;return answer({tool_calls:[{id:String(round),function:{name:'project_summary',arguments:JSON.stringify({index:round})}}]})});
- vi.stubGlobal('fetch',provider);
+ stubProvider(provider);
  const result=await runAssistantTurn({userId:'u',projectId:'p'},[{role:'user',content:'Investigue métricas diferentes'}]);
  expect(execute).toHaveBeenCalledTimes(19);
  expect(provider).toHaveBeenCalledTimes(20);
@@ -251,7 +251,7 @@ it('keeps model context bounded across many large tool results',async()=>{
  execute.mockResolvedValue({verified:true,complete:true,source:'fixture',description:'x'.repeat(22500)});
  let count=0;const sizes:number[]=[];
  const provider=vi.fn(async(_url,init)=>{sizes.push(String(init.body).length);count++;return count<=12?answer({tool_calls:[{id:String(count),function:{name:'project_summary',arguments:JSON.stringify({index:count})}}]}):answer({content:'Resumo das fontes consultadas.'})});
- vi.stubGlobal('fetch',provider);
+ stubProvider(provider);
  await runAssistantTurn({userId:'u',projectId:'p'},[{role:'user',content:'Investigue sem despejar dados'}]);
  expect(Math.max(...sizes)).toBeLessThan(100000);
 });
@@ -262,7 +262,7 @@ it('uses the final fifteen seconds for synthesis when exploration aborts while r
  const timeout=vi.spyOn(AbortSignal,'timeout').mockImplementation(ms=>ms===150000?total.signal:ms===135000?exploration.signal:original(ms));
  execute.mockResolvedValue({verified:true,complete:false,sku:'retained'});
  const provider=vi.fn().mockResolvedValueOnce(answer({tool_calls:[{id:'1',function:{name:'project_summary',arguments:'{}'}}]})).mockResolvedValueOnce({ok:true,json:async()=>{exploration.abort();throw new Error('aborted body')}}).mockResolvedValueOnce(answer({content:'retained verificado na parcela consultada.'}));
- vi.stubGlobal('fetch',provider);
+ stubProvider(provider);
  try {
  const result=await runAssistantTurn({userId:'u',projectId:'p'},[{role:'user',content:'Investigue'}]);
  expect(result.content).toContain('retained');
@@ -273,16 +273,16 @@ it('uses the final fifteen seconds for synthesis when exploration aborts while r
 
 it('retains completed evidence if the final provider request fails',async()=>{
  execute.mockResolvedValue({verified:true,sku:'retained'});
- vi.stubGlobal('fetch',vi.fn().mockResolvedValueOnce(answer({tool_calls:[{id:'1',function:{name:'project_summary',arguments:'{}'}}]})).mockResolvedValueOnce(new Response('private',{status:503})));
+ stubProvider(vi.fn().mockResolvedValueOnce(answer({tool_calls:[{id:'1',function:{name:'project_summary',arguments:'{}'}}]})).mockResolvedValueOnce(new Response('private',{status:503})));
  const result=await runAssistantTurn({userId:'u',projectId:'p'},[{role:'user',content:'Investigue'}]);
- expect(result.evidence).toMatchObject([{result:{sku:'retained'}}]);expect(result.content).toMatch(/parcia|evidências/i);expect(result.content).not.toContain('private');
+ expect(result.evidence.filter(e=>e.tool!=="assistant_review"&&e.tool!=="assistant_diagnostic")).toMatchObject([{result:{sku:'retained'}}]);expect(result.content).toMatch(/parcia|evidências/i);expect(result.content).not.toContain('private');
 });
 
 it('records bounded arguments only for published read tools and redacts credentials recursively',async()=>{
  execute.mockResolvedValue({verified:true,name:'Projeto'});
  const args={filter:{sku:'001',api_key:'nested-private',clientSecret:'client-private',password:'pass-private',senha:'senha-private',access_key:'access-private',privateKey:'private-key-value',Authorization:'Bearer auth-private',note:'secret-test-provider-key Bearer note-private'},rows:Array.from({length:100},(_,i)=>({index:i,note:'x'.repeat(5000),refresh_token:'refresh-private'}))};
  const provider=vi.fn().mockResolvedValueOnce(answer({tool_calls:[{id:'1',function:{name:'project_summary',arguments:JSON.stringify(args)}},{id:'2',function:{name:'delete_product',arguments:JSON.stringify({secret:'unknown-private'})}}]})).mockResolvedValueOnce(answer({content:'Projeto verificado.'}));
- vi.stubGlobal('fetch',provider);
+ stubProvider(provider);
  const result=await runAssistantTurn({userId:'u',projectId:'p'},[{role:'user',content:'Investigue'}]);
  const trace=(result.evidence[0] as any).arguments;
  expect(trace.filter.sku).toBe('001');
@@ -291,7 +291,7 @@ it('records bounded arguments only for published read tools and redacts credenti
  expect((result.evidence[1] as any).arguments).toBeUndefined();
 });
 it('instructs exact filter semantics, server computation and deliberate selection scope',async()=>{
- const provider=vi.fn().mockResolvedValue(answer({content:'Consulta'}));vi.stubGlobal('fetch',provider);
+ const provider=vi.fn().mockResolvedValue(answer({content:'Consulta'}));stubProvider(provider);
  await runAssistantTurn({userId:'u',projectId:'p'},[{role:'user',content:'Compare os dados'}]);
  const system=JSON.parse(provider.mock.calls[0][1].body).messages[0].content;
  expect(system).toContain('Zero é um valor preenchido');
@@ -300,7 +300,7 @@ it('instructs exact filter semantics, server computation and deliberate selectio
  expect(system).toContain('seleção deliberada');
 });
 it('requires actual loaded dataset handles before enrichment and changed arguments after errors',async()=>{
- const provider=vi.fn().mockResolvedValue(answer({content:'Consulta'}));vi.stubGlobal('fetch',provider);
+ const provider=vi.fn().mockResolvedValue(answer({content:'Consulta'}));stubProvider(provider);
  await runAssistantTurn({userId:'u',projectId:'p'},[{role:'user',content:'Investigue'}]);
  const system=JSON.parse(provider.mock.calls[0][1].body).messages[0].content;
  expect(system).toContain('workspace_enrich');
@@ -310,7 +310,7 @@ it('requires actual loaded dataset handles before enrichment and changed argumen
  expect(system).not.toContain('Use idsFrom');
 });
 it('preserves identifier semantics and avoids redundant counts when analysis already loads the complete scope',async()=>{
- const provider=vi.fn().mockResolvedValue(answer({content:'Consulta'}));vi.stubGlobal('fetch',provider);
+ const provider=vi.fn().mockResolvedValue(answer({content:'Consulta'}));stubProvider(provider);
  await runAssistantTurn({userId:'u',projectId:'p'},[{role:'user',content:'Investigue'}]);
  const system=JSON.parse(provider.mock.calls[0][1].body).messages[0].content;
  expect(system).toContain('Preserve maiúsculas/minúsculas e zeros à esquerda');
@@ -318,4 +318,66 @@ it('preserves identifier semantics and avoids redundant counts when analysis alr
  expect(system).toContain('trim somente quando essa normalização estiver declarada');
  expect(system).toContain('conte a partir dos mesmos datasets completos');
  expect(system).toContain('count_products é uma otimização para contagens isoladas');
+});
+
+it('recovers a provider-native malformed function call without losing verified evidence or exposing provider text',async()=>{
+ execute.mockResolvedValue({verified:true,total:49});
+ const provider=vi.fn()
+ .mockResolvedValueOnce(answer({tool_calls:[{id:'a',function:{name:'project_summary',arguments:'{}'}}]}))
+ .mockResolvedValueOnce(new Response(JSON.stringify({choices:[{finish_reason:'error',native_finish_reason:'MALFORMED_FUNCTION_CALL',message:{content:null},error:{message:'secret-test-provider-key PRIVATE_PROVIDER'}}]})))
+ .mockResolvedValueOnce(answer({content:'Foram 49 pedidos.'}));
+ stubProvider(provider);
+ const result=await runAssistantTurn({userId:'u',projectId:'p'},[{role:'user',content:'Quantos pedidos?'}]);
+ expect(result.content).toContain('49');
+ expect(result.evidence).toEqual(expect.arrayContaining([expect.objectContaining({tool:'assistant_diagnostic',result:expect.objectContaining({code:'MODEL_MALFORMED_FUNCTION_CALL',verified:false})})]));
+ expect(JSON.stringify(result)).not.toContain('PRIVATE_PROVIDER');
+});
+it('never publishes a provider-truncated answer and retries with an increased output budget',async()=>{
+ execute.mockResolvedValue({verified:true,total:49});
+ const provider=vi.fn().mockResolvedValueOnce(answer({tool_calls:[{id:'a',function:{name:'project_summary',arguments:'{}'}}]}))
+ .mockResolvedValueOnce(new Response(JSON.stringify({choices:[{finish_reason:'length',message:{content:'TRUNCATED_UNSUPPORTED'}}]})))
+ .mockResolvedValueOnce(answer({content:'Foram 49 pedidos.'}));stubProvider(provider);
+ const result=await runAssistantTurn({userId:'u',projectId:'p'},[{role:'user',content:'Quantos pedidos?'}]);
+ expect(result.content).toContain('49');expect(JSON.stringify(result)).not.toContain('TRUNCATED_UNSUPPORTED');
+ expect(JSON.parse(provider.mock.calls[2][1].body).max_tokens).toBeGreaterThan(JSON.parse(provider.mock.calls[1][1].body).max_tokens);
+});
+it('reports a safe diagnostic when malformed model output persists and stops bounded recovery',async()=>{
+ execute.mockResolvedValue({verified:true,total:49});
+ const provider=vi.fn(async()=>new Response(JSON.stringify({choices:[{finish_reason:'error',native_finish_reason:'MALFORMED_FUNCTION_CALL',message:{content:null}}]})));
+ stubProvider(provider);const result=await runAssistantTurn({userId:'u',projectId:'p'},[{role:'user',content:'Quantos pedidos?'}]);
+ expect(result.content).toMatch(/modelo.*chamada|chamada.*modelo/i);
+ expect(result.evidence.filter(e=>e.tool==='assistant_diagnostic')).toHaveLength(3);
+ expect(provider).toHaveBeenCalledTimes(3);
+});
+
+function stubProvider(provider:any){
+ vi.stubGlobal('fetch',async(url:any,init:any)=>{
+  if(JSON.parse(init.body).response_format)return new Response(JSON.stringify({choices:[{message:{content:JSON.stringify({status:'supported',issues:[]})}}]}));
+  return provider(url,init);
+ });
+}
+it('retains a safe HTTP failure diagnostic alongside completed evidence',async()=>{
+ execute.mockResolvedValue({verified:true,total:49});
+ stubProvider(vi.fn().mockResolvedValueOnce(answer({tool_calls:[{id:'a',function:{name:'project_summary',arguments:'{}'}}]})).mockResolvedValueOnce(new Response('PRIVATE_PROVIDER',{status:503})));
+ const r=await runAssistantTurn({projectId:'p',userId:'u'},[{role:'user',content:'Consulte'}]);
+ expect(r.evidence).toEqual(expect.arrayContaining([expect.objectContaining({tool:'assistant_diagnostic',result:expect.objectContaining({verified:false,code:'MODEL_HTTP_ERROR',httpStatus:503})})]));expect(JSON.stringify(r)).not.toContain('PRIVATE_PROVIDER');
+});
+it('preserves opaque provider continuation metadata across tool steps without exposing it in stored evidence',async()=>{
+ execute.mockResolvedValue({verified:true,total:49});
+ const continuation=[{type:'reasoning.encrypted',data:'opaque-signature-private',format:'google-gemini-v1',index:0}];
+ let step=0;stubProvider(vi.fn(async(_url,init)=>{
+  const body=JSON.parse(init.body);
+  if(step++===0)return new Response(JSON.stringify({choices:[{finish_reason:'tool_calls',message:{content:null,reasoning_details:continuation,tool_calls:[{id:'a',function:{name:'project_summary',arguments:'{}'}}]}}]}));
+  const prior=body.messages.find((m:any)=>m.role==='assistant'&&m.tool_calls);
+  expect(prior.reasoning_details).toEqual(continuation);
+  return answer({content:'Foram 49 pedidos.'});
+ }));
+ const r=await runAssistantTurn({projectId:'p',userId:'u'},[{role:'user',content:'Quantos pedidos?'}]);
+ expect(r.content).toContain('49');expect(JSON.stringify(r)).not.toContain('opaque-signature-private');
+});
+it('classifies network rejections after successful reads without storing the raw transport error',async()=>{
+ execute.mockResolvedValue({verified:true,total:49});
+ stubProvider(vi.fn().mockResolvedValueOnce(answer({tool_calls:[{id:'a',function:{name:'project_summary',arguments:'{}'}}]})).mockRejectedValueOnce(Error('PRIVATE_TLS_DETAIL secret-test-provider-key')));
+ const r=await runAssistantTurn({projectId:'p',userId:'u'},[{role:'user',content:'Consulte'}]);
+ expect(r.evidence).toEqual(expect.arrayContaining([expect.objectContaining({tool:'assistant_diagnostic',result:expect.objectContaining({verified:false,code:'MODEL_NETWORK_ERROR'})})]));expect(JSON.stringify(r)).not.toContain('PRIVATE_TLS_DETAIL');
 });

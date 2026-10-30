@@ -79,7 +79,7 @@ function Source({ item }: { item: Evidence }) {
     result.connection === "bling_readonly" ||
     result.source === "bling" ||
     products.some((p: any) => p.source === "bling");
-  const label = workspaceLabel ?? (official
+  const label = item.tool === "assistant_review" ? "Revisão da resposta" : item.tool === "assistant_diagnostic" ? "Execução do assistente" : workspaceLabel ?? (official
     ? "Bling oficial"
     : item.tool === "get_product_errors"
       ? "Registros do produto"
@@ -109,6 +109,21 @@ function Source({ item }: { item: Evidence }) {
       </summary>
       <div className={styles.sourceContent}>
         {discovery && <p>Descoberta de fontes e campos disponíveis; não verifica registros.</p>}
+        {item.tool === "assistant_review" && (
+          <>
+            <p>{result.status === "corrected" ? "A resposta foi ajustada após confronto com os dados consultados." : result.status === "supported" ? "A redação passou por uma checagem adicional contra as evidências. Essa revisão não garante ausência de erros." : result.status === "inconclusive" ? "A revisão encontrou lacunas que impedem sustentar a conclusão completa." : "A revisão final não pôde ser concluída."}</p>
+            {Array.isArray(result.issues) && result.issues.slice(0,8).map((issue:any,index:number)=><p key={index}>{String(issue.description || "Inconsistência nas evidências.")}</p>)}
+          </>
+        )}
+        {item.tool === "assistant_diagnostic" && <p>{result.code === "MODEL_MALFORMED_FUNCTION_CALL" ? "O modelo produziu uma chamada de ferramenta inválida. A execução registrou a falha e limitou as tentativas de recuperação." : result.code === "MODEL_NETWORK_ERROR" ? "A comunicação com o provedor de IA falhou; as consultas concluídas foram preservadas." : result.code === "MODEL_OUTPUT_TRUNCATED" ? "A saída do modelo foi truncada pelo provedor e descartada." : "O provedor retornou uma saída inválida ou indisponível; os dados já consultados foram preservados."}</p>}
+        {workspace && !discovery && typeof result.rowCount === "number" && (
+          <>
+            <p>{result.rowCount.toLocaleString("pt-BR")} registros na tabela consultada; {typeof result.returned === "number" ? result.returned : 0} exibidos nesta amostra.{result.hasMore === true ? " Há outras linhas armazenadas além desta amostra." : ""}</p>
+            {Array.isArray(result.columns) && result.columns.slice(0,10).map((column:any,index:number)=>typeof column.nonNullCount === "number" && <p key={index}>
+              {column.name === "price" ? "Preço" : String(column.name)}: {column.nonNullCount} valores não nulos, {typeof column.nullCount === "number" ? column.nullCount : 0} nulos, {typeof column.missingCount === "number" ? column.missingCount : 0} ausentes{typeof column.zeroCount === "number" && column.zeroCount > 0 ? `; ${column.zeroCount} com valor zero` : ""}{typeof column.emptyStringCount === "number" && column.emptyStringCount > 0 ? `; ${column.emptyStringCount} textos vazios` : ""}.
+            </p>)}
+          </>
+        )}
         {time && !Number.isNaN(time.getTime()) && (
           <p className={styles.sourceTime}>
             <Clock3 size={12} />
