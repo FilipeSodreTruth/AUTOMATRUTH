@@ -311,7 +311,7 @@ function contextSummary(value: unknown): unknown {
 // Trace only calls to published read tools. Never persist credential values or raw
 // argument strings; retain valid, small JSON even for rejected model arguments.
 function safeArgumentTrace(args: unknown, redact: (text:string)=>string): unknown {
-  const credential = /token|secret|password|passwd|authorization|credential|cookie|apikey/i;
+  const credential = /token|secret|password|passwd|senha|authorization|credential|cookie|apikey|accesskey|privatekey/i;
   for (const width of [20,10,5,2,1]) {
     let truncated=false;
     function visit(value:unknown,depth:number): unknown {

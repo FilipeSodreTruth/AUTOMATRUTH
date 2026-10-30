@@ -280,14 +280,14 @@ it('retains completed evidence if the final provider request fails',async()=>{
 
 it('records bounded arguments only for published read tools and redacts credentials recursively',async()=>{
  execute.mockResolvedValue({verified:true,name:'Projeto'});
- const args={filter:{sku:'001',api_key:'nested-private',clientSecret:'client-private',password:'pass-private',Authorization:'Bearer auth-private',note:'secret-test-provider-key Bearer note-private'},rows:Array.from({length:100},(_,i)=>({index:i,note:'x'.repeat(5000),refresh_token:'refresh-private'}))};
+ const args={filter:{sku:'001',api_key:'nested-private',clientSecret:'client-private',password:'pass-private',senha:'senha-private',access_key:'access-private',privateKey:'private-key-value',Authorization:'Bearer auth-private',note:'secret-test-provider-key Bearer note-private'},rows:Array.from({length:100},(_,i)=>({index:i,note:'x'.repeat(5000),refresh_token:'refresh-private'}))};
  const provider=vi.fn().mockResolvedValueOnce(answer({tool_calls:[{id:'1',function:{name:'project_summary',arguments:JSON.stringify(args)}},{id:'2',function:{name:'delete_product',arguments:JSON.stringify({secret:'unknown-private'})}}]})).mockResolvedValueOnce(answer({content:'Projeto verificado.'}));
  vi.stubGlobal('fetch',provider);
  const result=await runAssistantTurn({userId:'u',projectId:'p'},[{role:'user',content:'Investigue'}]);
  const trace=(result.evidence[0] as any).arguments;
  expect(trace.filter.sku).toBe('001');
  expect(JSON.stringify(trace).length).toBeLessThanOrEqual(4000);
- for(const secret of ['nested-private','client-private','pass-private','auth-private','note-private','refresh-private','secret-test-provider-key'])expect(JSON.stringify(trace)).not.toContain(secret);
+ for(const secret of ['nested-private','client-private','pass-private','senha-private','access-private','private-key-value','auth-private','note-private','refresh-private','secret-test-provider-key'])expect(JSON.stringify(trace)).not.toContain(secret);
  expect((result.evidence[1] as any).arguments).toBeUndefined();
 });
 it('instructs exact filter semantics, server computation and deliberate selection scope',async()=>{
