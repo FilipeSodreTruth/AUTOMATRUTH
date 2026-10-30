@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Archive, ArchiveRestore, FolderOpen, FolderPlus, History, Plug, Share2, Trash2, Undo2, X } from "lucide-react";
 import { Chip, CountUp, Kicker, Panel } from "@/components/hud";
-import { Button, Input, Textarea } from "@/components/ui";
+import { Button, Input, Select, Textarea } from "@/components/ui";
 import { BlingProjectPanel } from "@/components/BlingProjectPanel";
 import { OlistProjectPanel } from "@/components/OlistProjectPanel";
 import { ShareProjectPanel } from "@/components/ShareProjectPanel";
@@ -13,7 +13,10 @@ import { ProjectPhotoExportButton } from "@/components/ProjectPhotoExportButton"
 import { canManageErpConnection } from "@/lib/erp-connection-access";
 import { imageSetLabel } from "@/lib/image-sets";
 
+import { filterProjects, getProjectPeople, type ProjectPerson } from "@/lib/project-filters";
+
 type ProjectCard = {
+  participants?: ProjectPerson[];
   id: string;
   erp: "bling" | "olist";
   name: string;
@@ -61,6 +64,15 @@ export function ProjectsBoard({
   const [activeErp, setActiveErp] = useState<"bling" | "olist">("bling");
   const [newErp, setNewErp] = useState<"bling" | "olist">("bling");
   const [newBaseOnly, setNewBaseOnly] = useState(false);
+
+  const [query, setQuery] = useState("");
+  const [personId, setPersonId] = useState("");
+  const people = getProjectPeople([...cards, ...trash]);
+  const visibleCards = filterProjects(cards, activeErp, query, personId);
+  const visibleTrash = filterProjects(trash, activeErp, query, personId);
+  const erpTotal = cards.filter(card => card.erp === activeErp).length;
+  const trashTotal = trash.filter(card => card.erp === activeErp).length;
+  const hasFilters = Boolean(query.trim() || personId);
 
   async function createProject() {
     setCreating(true);
@@ -236,8 +248,28 @@ export function ProjectsBoard({
         <Button variant={activeErp === "olist" ? "primary" : "ghost"} className="px-3" onClick={() => { setActiveErp("olist"); setNewErp("olist"); }}>Projetos Olist</Button>
       </div>
 
+      <Panel variant="flat" className="p-4">
+        <div className="grid items-end gap-3 sm:grid-cols-[1fr_1fr_auto]">
+          <div>
+            <label htmlFor="project-search" className="mb-1 block text-sm" style={{ color: "var(--ink)" }}>Buscar projetos</label>
+            <Input id="project-search" type="search" value={query} onChange={event => setQuery(event.target.value)} placeholder="Nome ou descrição do projeto" />
+          </div>
+          <div>
+            <label htmlFor="project-person" className="mb-1 block text-sm" style={{ color: "var(--ink)" }}>Pessoa</label>
+            <Select id="project-person" value={personId} onChange={event => setPersonId(event.target.value)}>
+              <option value="">Todas as pessoas</option>
+              {people.map(person => <option key={person.id} value={person.id}>{person.name ? `${person.name} (${person.email})` : person.email}</option>)}
+            </Select>
+          </div>
+          <Button variant="ghost" disabled={!hasFilters} onClick={() => { setQuery(""); setPersonId(""); }}>Limpar filtros</Button>
+        </div>
+        <p className="mt-3 text-sm" style={{ color: "var(--muted)" }} aria-live="polite" aria-atomic="true">
+          {visibleCards.length} de {erpTotal} projeto(s) · Lixeira: {visibleTrash.length} de {trashTotal}
+        </p>
+      </Panel>
+
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
-        {cards.filter((card) => card.erp === activeErp).map((card) => (
+        {visibleCards.map((card) => (
           <Panel
             key={card.id}
             variant="showcase"
@@ -339,13 +371,15 @@ export function ProjectsBoard({
             </div>
           </Panel>
         ))}
-        {cards.filter((card) => card.erp === activeErp).length === 0 && (
+        {visibleCards.length === 0 && (
           <Panel
             variant="flat"
             className="p-8 text-center text-sm sm:col-span-2 xl:col-span-3"
             style={{ color: "var(--muted)" }}
           >
-            Nenhum projeto {activeErp === "olist" ? "Olist" : "Bling"} ainda. Crie o primeiro acima.
+            {erpTotal > 0
+              ? "Nenhum projeto corresponde aos filtros selecionados."
+              : `Nenhum projeto ${activeErp === "olist" ? "Olist" : "Bling"} ainda. Crie o primeiro acima.`}
           </Panel>
         )}
       </div>
@@ -354,11 +388,16 @@ export function ProjectsBoard({
         <div className="mt-2">
           <div className="mb-3 flex items-center gap-2">
             <Trash2 size={16} style={{ color: "var(--muted)" }} />
-            <h2 className="text-base font-semibold" style={{ color: "var(--ink)" }}>Lixeira ({trash.length})</h2>
+            <h2 className="text-base font-semibold" style={{ color: "var(--ink)" }}>Lixeira ({visibleTrash.length} de {trashTotal})</h2>
             <span className="text-sm" style={{ color: "var(--muted)" }}>- restaure ou exclua definitivamente</span>
           </div>
           <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
-            {trash.map((card) => (
+            {visibleTrash.length === 0 && (
+              <p className="text-sm sm:col-span-2 xl:col-span-3" style={{ color: "var(--muted)" }}>
+                {trashTotal > 0 ? "Nenhum projeto na lixeira corresponde aos filtros selecionados." : "Nenhum projeto nesta lixeira para o ERP selecionado."}
+              </p>
+            )}
+            {visibleTrash.map((card) => (
               <Panel key={card.id} variant="flat" className="border-dashed p-5">
                 <h3 className="truncate text-base font-semibold" style={{ color: "var(--ink)" }}>{card.name}</h3>
                 {showOwner && (
