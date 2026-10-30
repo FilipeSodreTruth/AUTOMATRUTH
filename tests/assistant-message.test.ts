@@ -88,3 +88,20 @@ it.each([
   }
   await act(async () => root.unmount());
 });
+
+it.each([
+  ["bling_read_get_product", { data: { id: 259, codigo: "259", nome: "Produto consultado" } }],
+  ["count_products", { connection: "bling_readonly", total: 1, complete: true }],
+])("identifica a consulta própria %s como Bling mesmo sem source", async (tool, result) => {
+  const container = document.createElement("div"), root = createRoot(container);
+  await act(async () => root.render(React.createElement(ChatMessage, { message: {
+    id: "readonly", role: "assistant", content: "Consulta concluída.",
+    evidence: [{ tool, durationMs: 10, result }],
+  } })));
+  const summary = container.querySelector("summary")!;
+  expect(summary.textContent).toContain("Bling");
+  expect(summary.textContent).not.toContain("Catálogo do projeto");
+  expect(summary.querySelector('.lucide-database')).not.toBeNull();
+  expect(summary.textContent).not.toContain("Bling oficial");
+  await act(async () => root.unmount());
+});

@@ -63,6 +63,8 @@ function Source({ item }: { item: Evidence }) {
     result.connection === "bling_official";
   const remote =
     official ||
+    item.tool.startsWith("bling_read_") ||
+    result.connection === "bling_readonly" ||
     result.source === "bling" ||
     products.some((p: any) => p.source === "bling");
   const label = official
