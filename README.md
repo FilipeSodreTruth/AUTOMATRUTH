@@ -21,6 +21,22 @@ remotas usam aplicativo próprio da API do Bling, isolado por projeto.
 Nenhum produto é cadastrado, corrigido, excluído ou sincronizado
 pelo assistente.
 
+O agente pode investigar perguntas variadas com um espaço de análise por resposta:
+descobre fontes e campos, coleta páginas, filtra, cruza tabelas, agrupa, calcula
+estatísticas e inspeciona resultados. As mesmas operações atendem perguntas novas;
+não há roteamento por frases nem uma função por pergunta. Dados completos ficam
+temporariamente no servidor, e a IA recebe amostras e resultados compactos.
+Falhas trazem orientação segura para corrigir os argumentos; uma recusa de recurso
+pode levar a outra consulta de leitura permitida da mesma conta, sem ampliar escopos.
+
+O espaço é descartado ao terminar. Mantém horário, filtros, cobertura e avisos de
+dados parciais; uma referência incompleta não comprova ausência. Identificadores
+preservam zeros e caixa. Há limites de 150 segundos, 40 ferramentas e 20 requisições
+ao modelo por pergunta, com 15 segundos reservados para conclusão. Cargas têm limite
+de 5.000 linhas, 50 páginas e 60 segundos; memória de análise limitada a 20.000 linhas
+e 20 MiB. A API deve hospedar requisições de até 180 segundos. Não existe execução
+arbitrária de código/SQL nem ferramenta de escrita.
+
 Perguntas como “tem algum produto do AutomaTruth que não está no Bling?” executam
 comparação direta por SKU, sem exigir planilha. O servidor consulta os SKUs locais
 em lotes na conta conectada, incluindo variações e excluídos, e devolve presentes,
@@ -42,6 +58,11 @@ empresa conforme os escopos concedidos. Listagens são paginadas e não represen
 totais. NFC-e, depósitos, campos customizados, transições e integrações ficaram
 fora: os escopos observados misturam escrita ou não garantem consulta exclusiva.
 Não há paridade integral com todas as ferramentas do MCP oficial.
+
+Uma rota específica de variações retornou 403 com o acesso de consulta da Mega10.
+No teste real, o agente consultou a listagem de produtos permitida e filtrou pelo
+produto pai, preservando a mesma conta e permissões. Isso não concede acesso a
+recursos que exijam escrita: uma negativa permanece uma limitação daquela operação.
 
 Dados de negócio passam por GET em rotas e argumentos explícitos, com limites de
 tempo/tamanho e sem redirecionamentos. Não há ferramenta genérica de HTTP ou SQL.

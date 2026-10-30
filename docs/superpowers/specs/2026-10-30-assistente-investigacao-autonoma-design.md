@@ -6,7 +6,7 @@ O usuário autorizou evoluir o assistente para planejar, combinar consultas, pag
 
 Cada pergunta cria um espaço de análise em memória, privado do contexto autenticado e descartado ao terminar. A IA recebe descrições de fontes, campos e filtros disponíveis, identificadores opacos de tabelas e amostras pequenas. Os dados completos permanecem no servidor. Uma gramática declarativa permite operações reutilizáveis: projeção, filtro, normalização textual, junções, união, agrupamento, agregação, ordenação e limite. Não há JavaScript, eval, SQL, HTTP genérico, caminho arbitrário, arquivos ou alteração de projeto. Perguntas continuam sendo interpretadas pelo modelo, sem roteamento por palavras ou respostas pré-programadas.
 
-Ferramentas workspace: descrever fontes; carregar dados; transformar uma ou mais tabelas; inspecionar resultados. Carregamento pode obter listagens ou detalhes de IDs provenientes de uma tabela, evitando chamadas da IA por item. Fontes locais incluem produtos do projeto; fontes Bling cobrem as áreas de consulta já autorizadas, com projeção explícita de campos seguros e filtros conforme o contrato real. O agente descobre capacidades e corrige argumentos a partir de erros estruturados. A consulta determinística de catálogos continua como otimização, mas perguntas novas usam as mesmas operações gerais.
+Ferramentas workspace: descrever fontes; carregar listagens; enriquecer IDs de uma tabela existente com detalhes; transformar uma ou mais tabelas; inspecionar resultados. Carga inicial e enriquecimento têm contratos separados: a primeira não exige uma tabela prévia nem aceita identificadores de tabelas inventados. O enriquecimento resolve IDs no servidor, evitando chamadas da IA por item. Fontes locais incluem produtos do projeto; fontes Bling cobrem as áreas de consulta já autorizadas, com projeção explícita de campos seguros e filtros conforme o contrato real. O agente descobre capacidades e corrige argumentos a partir de erros estruturados. A consulta determinística de catálogos continua como otimização, mas perguntas novas usam as mesmas operações gerais.
 
 ## Dados e completude
 
@@ -16,12 +16,31 @@ Somente fontes/campos registrados são acessíveis. Valores ausentes não são i
 
 Agregações suportam count, countDistinct, sum, avg, min, max, median; campos numéricos precisam ser números finitos, sem coerção silenciosa de moeda/identificadores. Junções preservam tipos/zeros dos identificadores e recusam explosão acima do orçamento. IDs de tabelas só existem na sessão atual. Troca/desconexão da conta invalida o espaço remoto; nunca mistura conta antiga com nova nem faz fallback silencioso.
 
+Limites adicionais: textos retidos de até 4.000 caracteres, carga de até 8 MiB, workspace de até 20 MiB e linhagem deduplicada/limitada a 100 entradas. Cortes dos dados afetam completude e geram avisos; cortes da amostra de exibição são marcados separadamente e não alteram os dados guardados. Limite deliberado em uma transformação impede usar a tabela como referência completa para comprovar ausência. Agregações informam cobertura de valores ausentes/nulos; overflow é rejeitado. Datas com fuso usam calendário de Brasília; datas sem hora preservam o calendário informado.
+
 ## Orquestração
 
 O agente planeja passos curtos conforme a pergunta, escolhe ferramentas, observa resultados, corrige argumentos e verifica cobertura antes de responder. Orçamento por pergunta:150segundos totais, até40ferramentas, no máximo20rodadas do modelo, reserva15segundos para síntese. O limite é de segurança e não substitui paginação/análise no servidor. Chamadas idênticas repetidas sem progresso são interrompidas com indicação útil ao modelo; falhas transientes de leitura podem ser tentadas até duas vezes, respeitando prazo e Retry-After limitado. Erros de autenticação/permissão nunca levam a escopo maior ou outra conta.
 
 Alinhar lease do chat e maxDuration da rota ao orçamento, preservando o processamento separado de planilhas. Falhas de argumento geram detalhes seguros para autocorreção; erros externos não expõem corpos/segredos. Uma página verificada é evidência parcial válida, mas não prova total/ausência. Metadados de capacidades/planejamento não contam como fonte factual. Síntese apresenta limitações relevantes, sem pedir revisão manual quando a investigação disponível resolve a pergunta.
 
+HTTP 401 ou identidade perdida/alterada invalidam o espaço. HTTP 403, após confirmar conexão configurada/ativa e token exatamente igual ao fixado, significa recusa daquele recurso: não é repetido e não pede escopo maior. O agente pode escolher outra consulta de leitura disponível na mesma conta. Argumentos de ferramentas publicadas têm rastreio limitado e sanitizado; senhas, chaves e tokens são removidos, inclusive em argumentos rejeitados.
+
 ## Aceite
 
 Testar operações gerais com dados arbitrários, não nomes/SKUs do piloto: agrupar preços por situação, comparar campos local/Bling, junção de pedidos/contatos, agregação com filtro temporal, duplicados e anti-join; incluir perguntas novas no teste real sem criar handlers por pergunta. Cobrir paginação, retries429/5xx, correção de argumento, recuperação após falha, ciclos, orçamento, isolamento, cancelamento, dados maliciosos, parcialidade e limite de saída. Executar testes existentes/TypeScript, revisão independente e perguntas reais em Mega10 sem escrita. Não alegar autonomia irrestrita nem garantia de responder qualquer pergunta fora dos dados e permissões disponíveis.
+
+## Aceite local em 30/10/2026
+
+Perguntas reais distintas, comparadas com consultas de referência independentes:
+
+- Estatísticas de preços ativos: média, mediana e dois maiores preços, com filtro de preços positivos e sem filhas. Agregação e ordenação no servidor; resultado conferido.
+- Três maiores preços locais versus Bling: carregamento, filtro, ordenação, junção por SKU e subtração de colunas. O agente corrigiu um argumento inválido e preservou zero como preço preenchido; resultado conferido.
+- Pedidos de venda de um período: 49 registros, total e ticket médio apurados por agregação; resultado conferido. Sem função específica para resumo de pedidos.
+- Comparação inversa Bling → projeto: anti-join entre tabelas completas encontrou 26 SKUs, com correspondência textual exata; lista conferida contra referência independente.
+- Variações de um produto: rota específica negada com 403; o agente escolheu a listagem de produtos autorizada, filtrou pelo pai e retornou 12 variações com preços, sem mudança de permissão ou fallback codificado para essa pergunta.
+- Pergunta original sobre itens locais ausentes no Bling: preservada, 45 SKUs presentes e nenhum ausente.
+
+As primeiras avaliações mostraram falhas de ergonomia de ferramentas e de interpretação de zero/nulo. A correção foi geral: separar carga de enriquecimento, melhorar diagnóstico dos contratos e preservar predicados/identificadores; não foram criados handlers para as perguntas de teste. Avaliações finais de análise levaram aproximadamente 11–18 segundos; comparação otimizada original cerca de 3 segundos. Modelo/chave OpenRouter mantidos.
+
+Revisão independente sem achados críticos/importantes pendentes. Verificação final: `npx vitest run tests/assistant` passou 361 testes; 7 avaliações pagas opcionais ficaram desativadas. `npx tsc --noEmit --incremental false` e `git diff --check` passaram. Nenhuma migração, escrita de negócio, mudança de permissão, merge, push ou deploy. Branch `feat/assistente-projeto-consulta` e localhost:3002 preservados.
