@@ -30,3 +30,7 @@ RED: product filter descriptions/default metadata were absent. GREEN: official c
 ## Detail cardinality
 
 RED: variations discovery omitted parent-ID meaning and child cardinality; detail collection assumed returned ID matched parent. GREEN: registry now declares children cardinality and parent-ID semantics for product variations. Collector validates/project child arrays, preserves ordinary detail ID matching and all partial/byte/duplicate/account protections, and applies requested row limit to detail rows. Source suite 27 tests plus 7 readonly-tools tests and TypeScript pass. No real API calls.
+
+## Evidence-based HTTP 403 classification
+
+The parent controller's read-only probe observed successful product list/detail alongside a forbidden variations endpoint with the same valid account grants. Revised generic classification: 401 still invalidates; 403 does not retry and checks status plus exact pinned token under the remaining collection deadline. Configured/connected and unchanged token produces safe resource PERMISSION_DENIED, enabling another permitted read resource in the same account; identity mismatch/loss/check failure produces ACCOUNT_CHANGED. No endpoint fallback or scope broadening. Reviewer investigation_review independently agreed with this distinction and required bounded checks. RED: new same-identity 403 regression failed ACCOUNT_CHANGED. GREEN: 28 source +7 readonly-tools tests pass and TypeScript passes; changed-token 403 and 401 retain invalidation behavior.
