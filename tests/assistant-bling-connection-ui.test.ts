@@ -104,8 +104,12 @@ it("recusa o host antigo e caminhos de autorização diferentes", async () => {
 });
 it("exibe somente os escopos concedidos verificados", async () => {
  const c = await render({ ...empty, connected: true, grantedScopes: ['98309'] });
- expect(c.textContent).toContain('98309');
- expect(c.textContent).toContain('Leitura verificada');
+ expect(c.textContent).not.toContain('98309');
+ expect(c.textContent).toContain('Somente consulta · 1 permissão verificada');
+ expect(c.querySelector('details')?.hasAttribute('open')).toBe(false);
+ expect(c.querySelector('summary')?.textContent).toBe('Ver acessos');
+ expect(c.querySelector('details')?.textContent).toContain('Produtos');
+ expect(c.querySelector('details')?.textContent).not.toContain('Clientes e Fornecedores');
 });
 it("salva credenciais no projeto independente e apaga segredo depois de falha e sucesso", async () => {
  const fetcher = vi.fn().mockResolvedValueOnce(new Response('secret error', {status: 500})).mockResolvedValueOnce(new Response('{}'));

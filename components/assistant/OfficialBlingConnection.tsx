@@ -1,6 +1,7 @@
 "use client";
 import React, { useEffect, useRef, useState } from "react";
 import { Link2, Loader2, ShieldCheck } from "lucide-react";
+import { READONLY_BLING_SCOPES } from "@/lib/assistant/bling-readonly/scopes";
 import styles from "./official-bling-connection.module.css";
 
 export type OfficialBlingStatus = {
@@ -20,6 +21,7 @@ export function OfficialBlingConnection({ projectId, initialStatus }: {
   const [notice, setNotice] = useState<{ text: string; error: boolean } | null>(null);
   const inFlight = useRef(false);
   const usable = status.connected && !status.needsReconnect;
+  const grantedAccess = [...new Set(status.grantedScopes)].flatMap(id => READONLY_BLING_SCOPES[id] ? [READONLY_BLING_SCOPES[id]] : []);
 
   useEffect(() => {
     const url = new URL(window.location.href);
@@ -117,7 +119,13 @@ export function OfficialBlingConnection({ projectId, initialStatus }: {
           </button>}
         </div>
       </div>
-      {usable && status.grantedScopes.length > 0 && <p className={styles.description}>Leitura verificada · Escopos concedidos: {status.grantedScopes.join(", ")}</p>}
+      {usable && grantedAccess.length > 0 && <div className={styles.access}>
+        <p className={styles.description}>Somente consulta · {grantedAccess.length} {grantedAccess.length === 1 ? "permissão verificada" : "permissões verificadas"}</p>
+        <details>
+          <summary>Ver acessos</summary>
+          <ul>{grantedAccess.map(name => <li key={name}>{name}</li>)}</ul>
+        </details>
+      </div>}
       {!status.configured && <form className={styles.configuration} onSubmit={event => void configure(event)}>
         <p className={styles.description}>Configure um aplicativo próprio do Bling com os escopos de consulta deste projeto.</p>
         <label>Client ID<input name="clientId" required autoComplete="off" disabled={pending} /></label>
