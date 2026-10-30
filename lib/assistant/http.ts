@@ -3,6 +3,7 @@ export class AssistantHttpError extends Error {
   constructor(
     readonly status: number,
     message: string,
+    readonly code?: string,
   ) {
     super(message);
   }
@@ -34,6 +35,7 @@ export async function assistantRoute(
         : 500;
     return Response.json(
       {
+        ...(error instanceof AssistantHttpError && error.code ? {code:error.code} : {}),
         error:
           status < 500 && error instanceof Error
             ? error.message

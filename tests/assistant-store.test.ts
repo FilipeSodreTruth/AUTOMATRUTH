@@ -18,7 +18,9 @@ const db = vi.hoisted(() => ({
   $transaction: vi.fn(),
 }));
 vi.mock("@/lib/prisma", () => ({ prisma: db }));
-vi.mock("@/lib/assistant/agent", () => ({ runAssistantTurn: vi.fn() }));
+vi.mock("@/lib/assistant/agent", () => ({ runAssistantTurn: vi.fn(), resolveAssistantModel:()=>"openai/gpt-6-luna" }));
+const spending=vi.hoisted(()=>({begin:vi.fn(),request:vi.fn(),finish:vi.fn()}));
+vi.mock("@/lib/assistant/spend",()=>({assistantAccounting:{begin:spending.begin}}));
 vi.mock("@/lib/assistant/read-tools", () => ({ lookupProducts: vi.fn() }));
 vi.mock("@/lib/assistant/access", () => ({ requireAssistantAccess: vi.fn() }));
 import { requireAssistantAccess } from "@/lib/assistant/access";
@@ -36,6 +38,7 @@ import {
 const context = { projectId: "p", userId: "u" };
 beforeEach(() => {
   vi.resetAllMocks();
+  spending.begin.mockResolvedValue({request:spending.request,finish:spending.finish});
   vi.mocked(requireAssistantAccess).mockResolvedValue({ context } as any);
 });
 describe("assistant persistence isolation and concurrency", () => {
@@ -316,4 +319,16 @@ it("keeps chat fenced for 180 seconds while comparison retains 70 seconds",async
  expect(db.assistantLease.updateMany.mock.calls[0][0].data.expiresAt.getTime()-now).toBeGreaterThanOrEqual(180000);
  await withLease(context,"comparison",async()=>{});
  expect(db.assistantLease.updateMany.mock.calls[1][0].data.expiresAt.getTime()-Date.now()).toBeLessThanOrEqual(70000);
+});
+
+it('does not run the model or persist a new question after quota admission is denied',async()=>{
+ db.assistantConversation.findFirst.mockResolvedValue({id:'c'});db.assistantMessage.findMany.mockResolvedValue([]);(db.assistantComparison as any).findMany=vi.fn(async()=>[]);db.assistantLease.updateMany.mockResolvedValue({count:1});db.assistantMessage.findUnique.mockResolvedValue(null);
+ spending.begin.mockRejectedValue(Object.assign(new Error('quota'),{status:429}));
+ await expect(sendMessage(context,'c','pergunta','r')).rejects.toMatchObject({status:429});
+ expect(runAssistantTurn).not.toHaveBeenCalled();expect(db.assistantMessage.upsert).not.toHaveBeenCalled();
+});
+it('replays a stored answer without spending or consuming a new daily turn',async()=>{
+ db.assistantConversation.findFirst.mockResolvedValue({id:'c'});db.assistantMessage.findMany.mockResolvedValue([]);(db.assistantComparison as any).findMany=vi.fn(async()=>[]);db.assistantLease.updateMany.mockResolvedValue({count:1});
+ db.assistantMessage.findUnique.mockResolvedValueOnce({id:'saved',content:'resposta'}).mockResolvedValueOnce({content:'pergunta'});
+ const result=await sendMessage(context,'c','pergunta','r');expect(result.id).toBe('saved');expect(spending.begin).not.toHaveBeenCalled();expect(runAssistantTurn).not.toHaveBeenCalled();
 });

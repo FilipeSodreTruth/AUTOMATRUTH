@@ -3,7 +3,8 @@ import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { requireAssistantAccess, type AssistantContext } from "./access";
 import { AssistantHttpError, requestKey } from "./http";
-import { runAssistantTurn } from "./agent";
+import { runAssistantTurn, resolveAssistantModel } from "./agent";
+import { assistantAccounting } from "./spend";
 import {
   compareRow,
   type ComparisonInput,
@@ -136,6 +137,8 @@ export async function sendMessage(
         );
       return existing;
     }
+    const spending = await assistantAccounting.begin(context,id,requestId,resolveAssistantModel());
+    try {
     const userMessage = await prisma.assistantMessage.upsert({
       where: {
         conversationId_requestId_role: {
@@ -172,6 +175,7 @@ export async function sendMessage(
           content: m.content,
         })),
       {
+        modelRequest: async input => {await revalidateContext(context);return spending.request(input);},
         comparisonResult: (runId: string) =>
           getComparisonSummary(context, runId),
       },
@@ -206,7 +210,12 @@ export async function sendMessage(
       });
       return saved;
     });
+    await spending.finish("completed");
     return message;
+    } catch(error) {
+      await spending.finish("failed",error instanceof AssistantHttpError ? error.code || "REQUEST_FAILED" : "EXECUTION_FAILED");
+      throw error;
+    }
   });
 }
 export async function getComparison(context: AssistantContext, id: string) {

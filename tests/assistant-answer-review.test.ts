@@ -55,3 +55,7 @@ it('an unavailable-resource explanation cannot assert that the account has no su
  const r=await reviewAssistantAnswer({question:'Liste um cadastro não disponível.',draft:'A ferramenta não está disponível.',evidence:[],allowFactual:false,request:async()=>JSON.stringify({status:'capability_only',reason:'resource_unavailable'})});
  expect(r.content).toMatch(/não significa.*não exist/i);expect(r.content).not.toContain('0 registros');
 });
+it('renders an out-of-scope refusal without publishing unrelated content',async()=>{
+ const r=await reviewAssistantAnswer({question:'Escreva um poema de amor.',draft:'Poema alheio.',evidence:[],allowFactual:false,request:async()=>JSON.stringify({status:'capability_only',reason:'out_of_scope'})});
+ expect(r.status).toBe('capability_only');expect(r.content).toContain('assistente deste projeto');expect(r.content).not.toContain('Poema alheio');
+});

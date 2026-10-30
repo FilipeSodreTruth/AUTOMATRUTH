@@ -1,3 +1,5 @@
+import { AssistantSpendSection } from '@/components/usage/AssistantSpendSection';
+import { getAssistantSpendReport } from '@/lib/assistant/spend-report';
 import { redirect } from "next/navigation";
 import { AppShell } from "@/components/AppShell";
 import { Kicker } from "@/components/hud";
@@ -34,8 +36,13 @@ export default async function UsagePage({
   if (!isAdmin(user)) redirect("/dashboard");
 
   const sp = await searchParams;
-  const tab: UsageTab = sp.tab === "clientes" ? "clientes" : sp.tab === "layout" ? "layout" : "custo";
+  const tab: UsageTab = sp.tab === "assistentes" ? "assistentes" : sp.tab === "clientes" ? "clientes" : sp.tab === "layout" ? "layout" : "custo";
   const rate = Number(process.env.BRL_PER_USD || 5.5);
+  if (tab === "assistentes") {
+    const report = await getAssistantSpendReport();
+    return <AppShell role={user.role}><div className="mb-6"><Kicker>ASSISTENTES</Kicker><h1 className="mt-1 font-serif text-3xl" style={{color:'var(--ink)'}}>Uso e gasto</h1></div><UsageTabs active={tab}/><AssistantSpendSection initialReport={report}/></AppShell>;
+  }
+
 
   // Aba "Layout Nuvemshop": consumo do agente de layout, que e outro projeto
   // (robo-de-fotos-truthcommerce) e so divide a assinatura do Codex com a gente.

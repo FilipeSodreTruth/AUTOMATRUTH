@@ -1,0 +1,23 @@
+import { expect, it, vi } from 'vitest';
+const db=vi.hoisted(()=>({assistantModelCall:{aggregate:vi.fn(),groupBy:vi.fn(),findMany:vi.fn()},assistantTurnLog:{groupBy:vi.fn(),aggregate:vi.fn(),findMany:vi.fn()},assistantBudgetPolicy:{findMany:vi.fn()},project:{findMany:vi.fn()}}));
+vi.mock('@/lib/prisma',()=>({prisma:db}));
+import { getAssistantSpendReport } from '@/lib/assistant/spend-report';
+it('aggregates the full day independently of the recent sample and preserves snapshot names',async()=>{
+ db.assistantModelCall.aggregate.mockResolvedValue({_sum:{costUsd:'12.34',heldUsd:'0.5'},_count:201});
+ db.assistantModelCall.groupBy.mockImplementation(async({by}:any)=>[{[by[0]]:by[0]==='requestedModel'?'openai/gpt-6-luna':'deleted-id',_sum:{costUsd:'12.34',heldUsd:'0.5'},_count:201}]);
+ db.assistantModelCall.findMany.mockResolvedValue([]);
+ db.assistantTurnLog.findMany.mockResolvedValue([{id:'turn-only',projectId:'zero-project',projectName:'Sem chamada',userId:'zero-user',userName:'Sem custo',userEmail:'zero@example.test',model:'openai/gpt-6-luna',state:'failed',failureCode:'CONFIGURATION_ERROR',startedAt:new Date('2026-10-30T03:00:00Z'),finishedAt:null,durationMs:null}]);
+ db.assistantTurnLog.groupBy.mockImplementation(async({by}:any)=>by.includes('projectName')?[{projectId:'deleted-id',projectName:'Projeto excluído',userId:'deleted-id',userName:'Pessoa',userEmail:'p@example.test'},{projectId:'zero-project',projectName:'Sem chamada',userId:'zero-user',userName:'Sem custo',userEmail:'zero@example.test'}]:[{projectId:'deleted-id',userId:'deleted-id',_count:120},{projectId:'zero-project',userId:'zero-user',_count:1}]);
+ db.assistantTurnLog.aggregate.mockResolvedValue({_min:{startedAt:new Date('2026-10-30T03:00:00Z')}});
+ db.assistantBudgetPolicy.findMany.mockResolvedValue([]);db.project.findMany.mockResolvedValue([]);
+ const report=await getAssistantSpendReport('2026-10-30');
+ expect(report.total).toEqual({costUsd:12.34,heldUsd:0.5,calls:201,turns:121});
+ expect(report.projects.find(p=>p.id==='zero-project')).toMatchObject({costUsd:0,heldUsd:0,calls:0,turns:1,name:'Sem chamada'});
+ expect(report.users.find(p=>p.id==='zero-user')).toMatchObject({calls:0,turns:1});
+ expect(report.recentTurns[0]).toMatchObject({state:'failed',failureCode:'CONFIGURATION_ERROR',startedAt:'2026-10-30T03:00:00.000Z'});
+ expect(db.assistantTurnLog.groupBy.mock.calls[1][0].where).toEqual({OR:[{day:'2026-10-30'},{calls:{some:{day:'2026-10-30'}}}]});
+ expect(report.projects[0].name).toBe('Projeto excluído');expect(report.users[0].name).toBe('Pessoa');expect(report.calls).toEqual([]);
+ expect(db.assistantModelCall.aggregate).toHaveBeenCalledWith({where:{day:'2026-10-30'},_sum:{costUsd:true,heldUsd:true},_count:true});
+ expect(db.assistantModelCall.findMany.mock.calls[0][0].take).toBe(100);
+ const selected=JSON.stringify(db.assistantModelCall.findMany.mock.calls[0][0].select);expect(selected).not.toContain('messages');expect(selected).not.toContain('content');
+});

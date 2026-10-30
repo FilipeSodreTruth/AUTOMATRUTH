@@ -381,3 +381,11 @@ it('classifies network rejections after successful reads without storing the raw
  const r=await runAssistantTurn({projectId:'p',userId:'u'},[{role:'user',content:'Consulte'}]);
  expect(r.evidence).toEqual(expect.arrayContaining([expect.objectContaining({tool:'assistant_diagnostic',result:expect.objectContaining({verified:false,code:'MODEL_NETWORK_ERROR'})})]));expect(JSON.stringify(r)).not.toContain('PRIVATE_TLS_DETAIL');
 });
+
+it('routes both generation and review through the supplied accounting transport',async()=>{
+ execute.mockResolvedValue({name:'Projeto P'});const phases:string[]=[];let generated=0;
+ const request=vi.fn(async(input:any)=>{phases.push(input.stage);if(input.stage==='review')return answer({content:JSON.stringify({status:'supported',issues:[]})});return answer(generated++?{content:'Projeto P.'}:{tool_calls:[{id:'a',type:'function',function:{name:'project_summary',arguments:'{}'}}]});});
+ const fallback=vi.fn(()=>{throw Error('unaccounted provider request');});vi.stubGlobal('fetch',fallback);
+ const result=await runAssistantTurn({projectId:'p',userId:'u'},[{role:'user',content:'Qual o projeto?'}],{modelRequest:request});
+ expect(result.content).toBe('Projeto P.');expect(phases).toEqual(['generation','generation','review']);expect(fallback).not.toHaveBeenCalled();
+});

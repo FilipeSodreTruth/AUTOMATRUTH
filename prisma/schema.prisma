@@ -1389,3 +1389,65 @@ model ProjectBlingReadonlyConnection {
  updatedAt DateTime @updatedAt
  project Project @relation(fields:[projectId],references:[id],onDelete:Cascade)
 }
+
+// Accounting survives conversation/project deletion: snapshots, no business FKs.
+model AssistantBudgetPolicy {
+ id String @id
+ dailyMessagesPerUser Int @default(100)
+ dailyProjectUsd Decimal @default(5) @db.Decimal(18,9)
+ maxTurnUsd Decimal @default(0.25) @db.Decimal(18,9)
+ minIntervalSeconds Int @default(5)
+ maxConcurrentTurns Int @default(3)
+ paused Boolean @default(false)
+ updatedAt DateTime @updatedAt
+}
+model AssistantTurnLog {
+ id String @id @default(cuid())
+ projectId String
+ projectName String
+ userId String
+ userName String?
+ userEmail String
+ conversationId String
+ requestId String
+ model String
+ day String
+ state String @default("running")
+ failureCode String?
+ startedAt DateTime @default(now())
+ finishedAt DateTime?
+ durationMs Int?
+ calls AssistantModelCall[]
+ @@index([userId,day])
+ @@index([projectId,startedAt])
+ @@index([conversationId,requestId])
+}
+model AssistantModelCall {
+ id String @id @default(cuid())
+ turnId String
+ projectId String
+ userId String
+ day String
+ stage String
+ requestedModel String
+ returnedModel String?
+ generationId String?
+ provider String?
+ state String @default("reserved")
+ reservedUsd Decimal @db.Decimal(18,9)
+ costUsd Decimal? @db.Decimal(18,9)
+ heldUsd Decimal @db.Decimal(18,9)
+ promptTokens Int?
+ completionTokens Int?
+ reasoningTokens Int?
+ cachedTokens Int?
+ httpStatus Int?
+ failureCode String?
+ startedAt DateTime @default(now())
+ finishedAt DateTime?
+ durationMs Int?
+ turn AssistantTurnLog @relation(fields:[turnId],references:[id],onDelete:Restrict)
+ @@index([projectId,day])
+ @@index([turnId])
+ @@index([startedAt])
+}
