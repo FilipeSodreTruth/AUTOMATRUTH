@@ -1,16 +1,18 @@
 import {getReadonlyBlingAccess} from './auth';
 import type {AssistantContext} from '../access';
-export type ReadonlyOptions={signal?:AbortSignal;fetcher?:typeof fetch;maxBytes?:number};
+export class ReadonlyHttpError extends Error {constructor(readonly status:number,readonly retryAfterMs=0){super('Consulta indisponível.');}}
+export type ReadonlyOptions={signal?:AbortSignal;fetcher?:typeof fetch;maxBytes?:number;pinnedToken?:string};
 // The caller receives only a validated route assembled by the tool registry.
 export async function readBlingJson(context:AssistantContext,path:string,query:Record<string,unknown>,options:ReadonlyOptions={}){
  if(!/^(?:\/(?:produtos|produtos\/variacoes|estoques\/saldos|contatos|pedidos\/(?:vendas|compras)|propostas-comerciais|nfe|nfse|contas\/(?:pagar|receber)|categorias\/(?:produtos|receitas-despesas)|contas-contabeis|borderos|caixas)(?:\/[1-9]\d{0,29})?|\/empresas\/me\/dados-basicos)$/.test(path))throw new Error('Rota inválida.');
  const signal=AbortSignal.any([...(options.signal?[options.signal]:[]),AbortSignal.timeout(15000)]);signal.throwIfAborted();
- const token=await getReadonlyBlingAccess(context,{signal});signal.throwIfAborted();if(!token)throw new Error('Conexão indisponível.');
+ const token=options.pinnedToken??await getReadonlyBlingAccess(context,{signal});signal.throwIfAborted();if(!token)throw new Error('Conexão indisponível.');
  const url=new URL(`https://api.bling.com.br/Api/v3${path}`);
  for(const [key,value] of Object.entries(query))if(value!==undefined){for(const item of Array.isArray(value)?value:[value])url.searchParams.append(key,String(item));}
  const response=await (options.fetcher??fetch)(url,{method:'GET',headers:{Authorization:`Bearer ${token}`,Accept:'application/json'},redirect:'error',signal});
  const max=options.maxBytes??512000;const length=response.headers.get('content-length');
- if(!response.ok||response.redirected||(length!==null&&(!/^\d+$/.test(length)||Number(length)>max))){await response.body?.cancel();throw new Error('Consulta indisponível.');}
+ if(!response.ok){const retry=response.headers.get('retry-after');await response.body?.cancel();throw new ReadonlyHttpError(response.status,retry&&/^\d+$/.test(retry)?Math.min(Number(retry)*1000,5000):0);}
+ if(response.redirected||(length!==null&&(!/^\d+$/.test(length)||Number(length)>max))){await response.body?.cancel();throw new Error('Consulta indisponível.');}
  if(!response.body)throw new Error('Resposta inválida.');
  const reader=response.body.getReader();let size=0;const chunks:Uint8Array[]=[];
  const abort=()=>{void reader.cancel().catch(()=>{});};signal.addEventListener('abort',abort,{once:true});
