@@ -1,22 +1,21 @@
-import { AssistantSpendSection } from '@/components/usage/AssistantSpendSection';
-import { getAssistantSpendReport } from '@/lib/assistant/spend-report';
 import { redirect } from "next/navigation";
 import { AppShell } from "@/components/AppShell";
 import { Kicker } from "@/components/hud";
 import { prisma } from "@/lib/prisma";
+import { getAssistantSpendReport } from "@/lib/assistant/spend-report";
+import { AssistantSpendSection } from "@/components/usage/AssistantSpendSection";
 import { getSessionUser, isAdmin } from "@/lib/session";
 import { PaidImagesSection } from "@/components/usage/PaidImagesSection";
 import { ClientAccountsSection } from "@/components/usage/ClientAccountsSection";
 import { CodexUsageSection } from "@/components/usage/CodexUsageSection";
-import { ProjectSpendSection } from "@/components/usage/ProjectSpendSection";
+import { CodexImageWeeklySection } from "@/components/usage/CodexImageWeeklySection";
 import { UsageTabs, type UsageTab } from "@/components/usage/UsageTabs";
 import { LayoutSpendSection } from "@/components/usage/LayoutSpendSection";
 import { getAccountUsage } from "@/lib/client-account-db";
 import { buildClientReportRow, type ClientReportRow } from "@/lib/client-report";
 import type { PaidBucket, PaidGroupBy } from "@/lib/paid-image-report";
-import { buildCodexUsageRows, buildDailyVolume, buildProjectSpend, buildRobotQuotaSpend, ROBOT_SLOTS } from "@/lib/codex-usage-report";
+import { buildCodexUsageRows, buildDailyVolume, buildCodexWeeklyOperatorSpend } from "@/lib/codex-usage-report";
 import { buildLayoutResumo } from "@/lib/codex-layout-report";
-import { BRT_MS } from "@/lib/semana";
 
 export const dynamic = "force-dynamic";
 
@@ -40,7 +39,7 @@ export default async function UsagePage({
   const rate = Number(process.env.BRL_PER_USD || 5.5);
   if (tab === "assistentes") {
     const report = await getAssistantSpendReport();
-    return <AppShell role={user.role}><div className="mb-6"><Kicker>ASSISTENTES</Kicker><h1 className="mt-1 font-serif text-3xl" style={{color:'var(--ink)'}}>Uso e gasto</h1></div><UsageTabs active={tab}/><AssistantSpendSection initialReport={report}/></AppShell>;
+    return <AppShell role={user.role}><div className="mb-6"><Kicker>ASSISTENTES</Kicker><h1 className="mt-1 font-serif text-3xl" style={{color:"var(--ink)"}}>Uso e gasto</h1></div><UsageTabs active={tab}/><AssistantSpendSection initialReport={report}/></AppShell>;
   }
 
 
@@ -54,7 +53,7 @@ export default async function UsagePage({
       orderBy: { tokensTotal: "desc" },
       select: {
         maquina: true, usuario: true, conta: true, loja: true,
-        semanaInicio: true, semanaResetaEm: true, usadoPercent: true,
+        semanaInicio: true, semanaResetaEm: true, usadoPercent: true, janelaEstimada: true,
         tokensTotal: true, sessoes: true, turnos: true, inchadas: true, updatedAt: true,
       },
     });
@@ -121,7 +120,7 @@ export default async function UsagePage({
 
   const paidWhere = period ? { createdAt: { gte: new Date(Date.now() - period * 86400000) } } : {};
 
-  const [paidLogs, ultima, codexUsages, robotVolumeRows, robotQuotaEvents] = await Promise.all([
+  const [paidLogs, ultima, codexUsages, codexImageUsage] = await Promise.all([
     prisma.paidImageLog.findMany({
       where: paidWhere,
       select: {
@@ -138,45 +137,49 @@ export default async function UsagePage({
     }),
     prisma.codexUsage.findMany({
       orderBy: { primaryPercent: "desc" },
-      select: { id: true, planType: true, primaryPercent: true, primaryWindowMin: true, primaryResetsAt: true, updatedAt: true },
-    }),
-    // So os slots do robo LOCAL (Codex) tem tokensTotal preenchido - os cards 2/3
-    // vem do worker pago. 7 dias basta pra explicar uma % de janela SEMANAL, e da
-    // pra fatiar "hoje" dos mesmos registros pro gasto por dono/projeto abaixo -
-    // sem query extra.
-    prisma.productImage.findMany({
-      where: { slot: { in: ROBOT_SLOTS }, tokensTotal: { not: null }, updatedAt: { gte: new Date(Date.now() - 7 * 86400000) } },
       select: {
+        id: true,
+        planType: true,
+        primaryPercent: true,
+        primaryWindowMin: true,
+        primaryResetsAt: true,
+        secondaryPercent: true,
+        secondaryWindowMin: true,
+        secondaryResetsAt: true,
         updatedAt: true,
-        tokensTotal: true,
-        codexAccountEmail: true,
-        productReview: { select: { project: { select: { id: true, name: true, ownerId: true } } } },
       },
     }),
-    prisma.codexRobotUsageEvent.findMany({
-      where: { createdAt: { gte: new Date(Date.now() - 8 * 86400000) } },
-      orderBy: { createdAt: "asc" },
+    // Ledger append-only: uma entrada por foto, com operador do token assinado
+    // e snapshot semanal da conta observado naquela geração.
+    prisma.codexImageUsage.findMany({
+      where: { createdAt: { gte: new Date(Date.now() - 14 * 86400000) } },
       select: {
-        operatorId: true, operatorEmail: true, codexAccountEmail: true, tokensTotal: true,
-        secondaryPercent: true, secondaryDeltaPercent: true, secondaryResetsAt: true, createdAt: true,
+        operatorUserId: true,
+        generatedImage: true,
+        createdAt: true,
+        tokensTotal: true,
+        codexAccountEmail: true,
+        weeklyUsedPercent: true,
+        weeklyWindowMin: true,
+        weeklyResetsAt: true,
       },
     }),
   ]);
 
   const codexRows = buildCodexUsageRows(codexUsages);
-  const dailyVolume = buildDailyVolume(robotVolumeRows);
-  const robotQuotaSpend = buildRobotQuotaSpend(robotQuotaEvents);
-
-  // "Quem esta gastando" por dono do projeto, so HOJE (mesmo criterio de dia de
-  // buildDailyVolume: dia de calendario no fuso de Brasilia, nao UTC).
-  const hojeISO = new Date(Date.now() - BRT_MS).toISOString().slice(0, 10);
-  const robotRowsHoje = robotVolumeRows.filter((r) => new Date(r.updatedAt.getTime() - BRT_MS).toISOString().slice(0, 10) === hojeISO);
-  const ownerIds = [...new Set(robotRowsHoje.map((r) => r.productReview?.project?.ownerId).filter((id): id is string => Boolean(id)))];
-  const owners = ownerIds.length
-    ? await prisma.user.findMany({ where: { id: { in: ownerIds } }, select: { id: true, name: true, email: true } })
+  const desde7d = new Date(Date.now() - 7 * 86400000);
+  const robotRows7d = codexImageUsage.filter((r) => r.createdAt >= desde7d);
+  const dailyVolume = buildDailyVolume(robotRows7d.map((r) => ({
+    updatedAt: r.createdAt,
+    tokensTotal: r.tokensTotal,
+    generatedImage: r.generatedImage,
+  })));
+  const operatorIds = [...new Set(codexImageUsage.map((r) => r.operatorUserId).filter((id): id is string => Boolean(id)))];
+  const operators = operatorIds.length
+    ? await prisma.user.findMany({ where: { id: { in: operatorIds } }, select: { id: true, name: true, email: true } })
     : [];
-  const ownerMap = new Map(owners.map((o) => [o.id, { name: o.name, email: o.email }]));
-  const { porProjeto } = buildProjectSpend(robotRowsHoje, ownerMap);
+  const operatorMap = new Map(operators.map((o) => [o.id, { name: o.name, email: o.email }]));
+  const weeklySpend = buildCodexWeeklyOperatorSpend(codexImageUsage, operatorMap);
 
   return (
     <AppShell role={user.role}>
@@ -201,7 +204,7 @@ export default async function UsagePage({
 
       <CodexUsageSection rows={codexRows} dailyVolume={dailyVolume} />
 
-      <ProjectSpendSection porProjeto={porProjeto} quotaSpend={robotQuotaSpend} />
+      <CodexImageWeeklySection resumo={weeklySpend} />
     </AppShell>
   );
 }

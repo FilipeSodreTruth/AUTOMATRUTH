@@ -23,6 +23,23 @@ import { latestResultsForMarketplace } from "@/lib/pricing-sheet-results";
 import { getSessionUser } from "@/lib/session";
 
 describe("GET /api/projects/[id]/pricing-sheet", () => {
+  it("exporta o custo atual do cadastro mantendo o preco e o historico da rodada", async () => {
+    const saved = { id: "r1", productReviewId: "p1", sku: "SKU-1", productName: "Produto",
+      suggestedPrice: 100, createdAt: new Date(), cost: 10, marketplaceFeeAmount: 12,
+      fixedFeeAmount: 0, shippingCostAmount: 8, taxPercent: 7, extraFixedFee: 1,
+      desiredMarginPercent: null, scenarios: [], marketplacePriceApprovals: [],
+      productReview: { cost: 28.25 } };
+    pricingProductResultFindMany.mockImplementation(async query => {
+      if (query.select) return query.where.pricingRun.marketplace === "mercado_livre" ? [saved] : [];
+      return [saved];
+    });
+    const response = await GET(new Request("http://localhost"), { params: Promise.resolve({ id: "p1" }) });
+    const workbook = new ExcelJS.Workbook(); await workbook.xlsx.load(await response.arrayBuffer());
+    const sheet = workbook.getWorksheet("Mercado Livre")!;
+    expect(sheet.getCell("E4").value).toBe(28.25);
+    expect(saved.cost).toBe(10);
+  });
+
   beforeEach(() => {
     pricingProductResultFindMany.mockReset();
     vi.mocked(getSessionUser).mockResolvedValue({ id: "u1", role: "operador" } as never);
@@ -35,13 +52,13 @@ describe("GET /api/projects/[id]/pricing-sheet", () => {
     expect(Object.keys(pricingSheetRoute).sort()).toEqual(["GET", "dynamic"]);
   });
 
-  it("gera as tres abas aprovadas e 21 colunas no Mercado Livre", async () => {
+  it("gera as tres abas aprovadas + instrucoes e 21 colunas no Mercado Livre", async () => {
     const response = await GET(new Request("http://localhost"), { params: Promise.resolve({ id: "p1" }) });
     const workbook = new ExcelJS.Workbook();
     await workbook.xlsx.load(await response.arrayBuffer());
 
-    expect(workbook.worksheets.map((sheet) => sheet.name)).toEqual(["Mercado Livre", "Shopee", "TikTok Shop"]);
-    expect(workbook.getWorksheet("Mercado Livre")?.columnCount).toBe(35);
+    expect(workbook.worksheets.map((sheet) => sheet.name)).toEqual(["Mercado Livre", "Shopee", "TikTok Shop", "Como preencher"]);
+    expect(workbook.getWorksheet("Mercado Livre")?.columnCount).toBe(41);
   });
 
   it("pagina o historico leve antes de carregar os cenarios dos escolhidos", async () => {
@@ -80,14 +97,17 @@ describe("GET /api/projects/[id]/pricing-sheet", () => {
     pricingProductResultFindMany
       .mockResolvedValueOnce(failures)
       .mockResolvedValueOnce([success, neverSucceeded])
-      .mockResolvedValueOnce([success, neverSucceeded]);
+      .mockResolvedValueOnce([
+        { ...success, marketplacePriceApprovals: [] },
+        { ...neverSucceeded, marketplacePriceApprovals: [] }
+      ]);
 
     const results = await latestResultsForMarketplace("p1", "mercado_livre");
 
     expect(pricingProductResultFindMany.mock.calls[1][0]).toMatchObject({
       cursor: { id: "falha-499" }, skip: 1, take: 500
     });
-    expect(pricingProductResultFindMany.mock.calls[2][0]).toEqual({
+    expect(pricingProductResultFindMany.mock.calls[2][0]).toMatchObject({
       where: { id: { in: ["sucesso-antigo", "produto-2-falha"] } },
       include: { scenarios: true, pricingRun: { select: { sellerType: true } } }
     });

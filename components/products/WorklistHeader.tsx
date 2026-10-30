@@ -83,7 +83,7 @@ export function WorklistHeader({
             <Wand2 size={16} /> {loading ? "Gerando..." : `Gerar textos (${readyForAi})`}
           </Button>
         ) : (
-          <LinkButton href={stage.continueHref}>{stage.continueLabel}</LinkButton>
+          <LinkButton href={stage.continueHref} prefetch={false}>{stage.continueLabel}</LinkButton>
         )}
         <div className="relative">
           <button
@@ -102,6 +102,7 @@ export function WorklistHeader({
                 {photosToReview > 0 ? (
                   <Link
                     href="/products?img=review"
+                    prefetch={false}
                     onClick={() => setMenuOpen(false)}
                     className="flex items-center gap-2 rounded-card px-3 py-2 text-sm hover:bg-[color:var(--line)]"
                     style={{ color: "var(--ink)" }}
@@ -125,6 +126,7 @@ export function WorklistHeader({
                 {canEditSheet && (
                   <Link
                     href="/products?view=sheet"
+                    prefetch={false}
                     onClick={() => setMenuOpen(false)}
                     className="flex items-center gap-2 rounded-card px-3 py-2 text-sm hover:bg-[color:var(--line)]"
                     style={{ color: "var(--ink)" }}

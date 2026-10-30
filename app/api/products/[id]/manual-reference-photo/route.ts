@@ -31,8 +31,9 @@ async function ensureAccess(productId: string) {
 
 // Define UMA das 2 fotos de referencia de estilo do produto (slots 5/6) - por
 // UPLOAD de arquivo ou por LINK, as mesmas duas opcoes da foto de referencia padrao
-// (POST /api/products/[id]/reference-photo). So funciona com o produto no modo
-// "foto manual" (ver PATCH manual-reference-mode). Grava a URL em
+// (POST /api/products/[id]/reference-photo). Além do modo "foto manual", aceita
+// replaceReference para substituir somente este slot sem alterar a categoria
+// ou interromper o outro slot. Grava a URL em
 // manualReferencePhoto1Url/2Url e upserta o slot 5/6 correspondente (mesma
 // primitiva que o fluxo de categoria usa).
 //
@@ -47,9 +48,6 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
   const access = await ensureAccess(id);
   if (access.error) return access.error;
   const product = access.product!;
-  if (!product.manualReferenceMode) {
-    return NextResponse.json({ ok: false, error: "Produto nao esta no modo foto manual." }, { status: 400 });
-  }
   const gate = await gateProjectMutation(product.projectId);
   if (gate) return gate;
 
@@ -61,6 +59,9 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
   try {
     if (contentType.includes("multipart/form-data")) {
       const form = await request.formData();
+      if (!product.manualReferenceMode && form.get("replaceReference") !== "true") {
+        return NextResponse.json({ ok: false, error: "Produto nao esta no modo foto manual." }, { status: 400 });
+      }
       slot = Number(form.get("slot"));
       if (slot !== 1 && slot !== 2) return NextResponse.json({ ok: false, error: "Slot invalido (use 1 ou 2)." }, { status: 400 });
       const file = form.get("file");
@@ -72,6 +73,9 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
       photoUrl = up.publicUrl;
     } else {
       const body = await request.json().catch(() => ({}));
+      if (!product.manualReferenceMode && body?.replaceReference !== true) {
+        return NextResponse.json({ ok: false, error: "Produto nao esta no modo foto manual." }, { status: 400 });
+      }
       slot = Number(body?.slot);
       if (slot !== 1 && slot !== 2) return NextResponse.json({ ok: false, error: "Slot invalido (use 1 ou 2)." }, { status: 400 });
       // `url` e o campo novo; `sourceUrl` fica aceito porque era o nome antigo -

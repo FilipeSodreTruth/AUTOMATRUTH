@@ -96,6 +96,7 @@ function SidebarContent({ role }: { role?: string }) {
       <Link
         key={item.href}
         href={item.href}
+        prefetch={false}
         className="focus-ring flex items-center gap-3 rounded-full px-3 py-2.5 text-sm font-medium transition-colors ![--tw-ring-color:var(--sidebar-accent)] ![--tw-ring-offset-color:var(--sidebar-bg)]"
         style={active
           ? { background: "var(--sidebar-item-active)", color: "var(--sidebar-accent)" }
@@ -241,6 +242,7 @@ export function AppShell({ children, role }: { children: React.ReactNode; role?:
                 <Link
                   key={item.href}
                   href={item.href}
+                  prefetch={false}
                   className="focus-ring shrink-0 whitespace-nowrap rounded-full px-2.5 py-1.5 text-xs font-medium ![--tw-ring-color:var(--sidebar-accent)] ![--tw-ring-offset-color:var(--sidebar-bg)]"
                   style={active
                     ? { background: "var(--sidebar-item-active)", color: "var(--sidebar-accent)" }

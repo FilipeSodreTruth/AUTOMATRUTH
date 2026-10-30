@@ -340,6 +340,15 @@ describe("quoteMlPricingMatrix", () => {
 });
 
 describe("/api/pricing/results/[id]/category", () => {
+  it("usa e persiste o custo atual ao recalcular a categoria", async () => {
+    resultFindUnique.mockResolvedValue({ ...result, productReview: { ...result.productReview, cost: 28.25 } });
+    const response = await PUT(request("PUT", { categoryId: "MLB123" }), context);
+    expect(response.status).toBe(200);
+    for (const [input] of calculateMlPricingScenario.mock.calls) expect(input.cost).toBe(28.25);
+    expect(resultUpdateMany).toHaveBeenCalledWith(expect.objectContaining({ data: expect.objectContaining({ cost: 28.25 }) }));
+    expect((await response.json()).result.cost).toBe(28.25);
+  });
+
   it("retorna 401 sem autenticação", async () => {
     vi.mocked(getSessionUser).mockResolvedValue(null);
 

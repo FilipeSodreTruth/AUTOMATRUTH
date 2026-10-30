@@ -7,14 +7,23 @@ COPY scripts ./scripts
 RUN npm ci
 COPY . .
 ENV NEXT_TELEMETRY_DISABLED=1
-RUN npm run build
+# Gerar cliente e compilar não exige acesso ao banco de produção.
+RUN DATABASE_URL=postgresql://ci:ci@localhost:5432/ci DIRECT_URL=postgresql://ci:ci@localhost:5432/ci npm run build
 
 FROM node:20-bookworm-slim AS runner
 RUN apt-get update && apt-get install -y openssl && rm -rf /var/lib/apt/lists/*
 WORKDIR /app
 ENV NODE_ENV=production
 ENV NEXT_TELEMETRY_DISABLED=1
-COPY --from=builder /app ./
+ENV HOSTNAME=0.0.0.0
+ENV PORT=3000
+COPY --from=builder /app/.next/standalone ./
+COPY --from=builder /app/.next/static ./.next/static
+COPY --from=builder /app/public ./public
+# Leituras dinâmicas do app e pacotes ZIP dos operadores.
+COPY --from=builder /app/assets ./assets
+COPY --from=builder /app/scripts ./scripts
+COPY --from=builder /app/tools/ml-pricing-extension ./tools/ml-pricing-extension
 EXPOSE 3000
 # Permite que Docker/EasyPanel verifique o processo sem login e sem banco.
 #
@@ -34,4 +43,4 @@ HEALTHCHECK --interval=30s --timeout=30s --start-period=60s --retries=5 CMD node
 # do pooler não pode derrubar todas as réplicas mesmo quando o schema já está
 # atualizado. Execute `npx prisma migrate deploy` uma vez, como job controlado,
 # antes de implantar migrations futuras.
-CMD ["./node_modules/.bin/next", "start", "-p", "3000"]
+CMD ["node", "server.js"]

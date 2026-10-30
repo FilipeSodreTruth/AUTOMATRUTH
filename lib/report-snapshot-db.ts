@@ -34,7 +34,7 @@ async function montar(): Promise<Snapshot> {
         createdAt: true,
         updatedAt: true,
         ownImages: true,
-        project: { select: { name: true } },
+        project: { select: { name: true, requiredPhotoCount: true, baseOnly: true } },
         aiGenerations: {
           orderBy: { createdAt: "desc" },
           select: { id: true, status: true, approvedByEmail: true, approvedAt: true, createdAt: true, updatedAt: true }
@@ -110,6 +110,8 @@ async function montar(): Promise<Snapshot> {
       id: r.id,
       projectId: r.projectId,
       projectName: nome,
+      requiredPhotoCount: r.project?.requiredPhotoCount,
+      baseOnly: r.project?.baseOnly,
       createdAt: r.createdAt,
       updatedAt: r.updatedAt,
       ownImages: r.ownImages,
@@ -129,7 +131,7 @@ async function montar(): Promise<Snapshot> {
     // Foto APROVADA: a outra ponta. approvedAt so existe a partir da migration que
     // criou o campo; foto aprovada antes disso cai no updatedAt.
     for (const i of r.images) {
-      if (!ehFotoQueConta(i.slot, i.status)) continue;
+      if (!ehFotoQueConta(i.slot, i.status, r.project?.requiredPhotoCount ?? 4)) continue;
       const quando = i.approvedAt ?? i.updatedAt;
       fotos.push({ p: idx, t: quando.getTime() });
       conta(diaBrt(quando.getTime()), "fotosAprov");

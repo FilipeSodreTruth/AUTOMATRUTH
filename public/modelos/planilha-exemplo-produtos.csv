@@ -1,0 +1,8 @@
+﻿Tipo de Produto;Código SKU;SKU do pai;Nome do Produto;LinkAnuncio;Unidade;Preço;Custo;Estoque;NCM;Peso líquido (Kg);Peso bruto (Kg);GTIN/EAN (Código de Barras);Largura do Produto Embalado(cm);Altura do Produto Embalado(cm);Profundidade do produto Embalado(cm);Marca do produto;Principais informações do produto
+Produto Principal;12345;;Lençol de Cama 100% Algodão 150 Fios;;Unidade;119,90;49,90;;6302.10.00;1;1,5;;30;8;30;;"Lençol 100% algodão 150 fios com toque macio, elástico em toda a volta e acabamento resistente; compatível com colchões até 30 cm de altura; ideal para uso diário e fácil de lavar"
+Variação;12345AZUL;12345;Cor:Azul;;;;49,90;5;;;;7890502145971;;;;;
+Variação;1234CINZA;12345;Cor:Cinza;;;;49,90;5;;;;7890502152269;;;;;
+Produto Principal;6789;;Travesseiro Decorativo para Sala;;Unidade;89,90;35,00;;9404.90.00;0,5;1;;25;10;25;;Travesseiro decorativo 45x45 cm com enchimento macio e capa removível com zíper em tecido 100% poliéster fácil de limpar, ideal para sofás e poltronas
+Variação;6789Vermelho;6789;"Cor:Vermelho;Tamanho: P";;;;35,00;15;;;;;;;;;
+Variação;6789Amarelo;6789;"Cor:Amarelo;Tamanho: P";;;;35,00;15;;;;;;;;;
+Produto Simples;111213;;Tapete de sala 2x5 Metros;;Unidade;199,90;95,00;3;5705.00.00;18;20;;0,5;0,5;200;;Tapete macio com base antiderrapante e pelo baixo fácil de limpar indicado para áreas de alto tráfego e para complementar a decoração da sala

@@ -15,6 +15,7 @@
 import { writeFileSync, mkdirSync, readFileSync, existsSync } from "node:fs";
 import { dirname, resolve, extname } from "node:path";
 import { generateOpenAiImage } from "../lib/openai-image";
+import { modelForSlot } from "../lib/image-roles";
 import { estimateImageUsd, usdToBrl } from "../lib/image-cost";
 // @ts-expect-error — .mjs sem .d.mts pareada; resolvido em runtime pelo tsx
 import { buildPrompt, IMAGE_SET } from "./image-prompt.mjs";
@@ -39,8 +40,9 @@ async function main() {
   const desc = String(args.desc || "");
   const slot = String(args.slot || "2");
   const outPath = resolve(String(args.out || `./_validacao/card-${slot}.png`));
-  const model = String(args.model || process.env.OPENAI_IMAGE_MODEL_TEXT || "gpt-image-1.5");
-  const quality = String(args.quality || process.env.OPENAI_IMAGE_QUALITY_TEXT || "medium");
+  const defaults = modelForSlot(slot === "3" ? "3-avaliacoes" : "2-especificacoes");
+  const model = String(args.model || defaults.model);
+  const quality = String(args.quality || defaults.quality);
   const brlPerUsd = Number(args["brl-per-usd"] || process.env.BRL_PER_USD || 5.5);
 
   const key = process.env.OPENAI_BILLING_KEY || "";

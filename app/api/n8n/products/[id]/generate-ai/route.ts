@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { buildProductCopyPrompt, generateCopyWithAi, observeProductPhotos } from "@/lib/ai-copy";
+import { buildProductCopyPrompt, FINAL_MANUAL_DESCRIPTION_MARKER, generateCopyWithAi, isFinalManualDescription, instrucaoFixaTamanho, numerosSemFonte, observeProductPhotos } from "@/lib/ai-copy";
 import { resolveCopyPhotoUrls } from "@/lib/candidate-media";
 import { prisma } from "@/lib/prisma";
 import { findTitlePatternExamples } from "@/lib/title-pattern-reference";
@@ -7,11 +7,17 @@ import { findTitlePatternExamples } from "@/lib/title-pattern-reference";
 export async function POST(request: Request, context: { params: Promise<{ id: string }> }) {
   const { id } = await context.params;
   const payload = await request.json();
+  // Uma aba antiga ainda pode pedir prévia. Não transforme esse pedido em
+  // geração persistida sem que o operador atualize a página.
+  if (payload.previewOnly === true) {
+    return NextResponse.json({ ok: false, error: "A prévia local foi removida. Atualize a página para gerar o texto normalmente." }, { status: 410 });
+  }
   const product = await prisma.productReview.findUniqueOrThrow({
     where: { id },
     include: {
       decisions: { orderBy: { createdAt: "desc" }, take: 1 },
       candidates: true,
+      aiGenerations: { orderBy: { createdAt: "desc" }, take: 1 },
       webhookLogs: { where: { type: "curation_resolved" }, orderBy: { createdAt: "desc" }, take: 1 }
     }
   });
@@ -98,25 +104,33 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
       productReviewId: id,
       decisionId: payload.decisionId || product.decisions[0]?.id || null,
       operatorInstruction: payload.operatorInstruction || null,
-      promptUsed: prompt,
+      promptUsed: scope === "title" && isFinalManualDescription(product.aiGenerations[0]?.promptUsed)
+        ? FINAL_MANUAL_DESCRIPTION_MARKER + prompt
+        : prompt,
       status: "ai_pending"
     }
   });
   await prisma.productReview.update({ where: { id }, data: { status: "ai_pending" } });
 
   try {
-    const result = await generateCopyWithAi(prompt, fallbackPhotos);
+    // Operador que pediu tamanho explicito desliga a trava de titulo minimo.
+    const result = await generateCopyWithAi(prompt, fallbackPhotos, { minTitle: instrucaoFixaTamanho(payload.operatorInstruction) ? 0 : undefined });
     // So persiste o campo do escopo; o outro fica como estava no editor (preservado).
     const keptTitle = typeof payload.currentTitleSeo === "string" ? payload.currentTitleSeo : "";
     const keptDesc = typeof payload.currentDescriptionHtml === "string" ? payload.currentDescriptionHtml : "";
     const finalTitle = scope === "description" && keptTitle ? keptTitle : result.titleSeo;
     const finalDesc = scope === "title" && keptDesc ? keptDesc : result.descriptionHtml;
+    // Aviso sobre a descricao que FICA, nao a que o modelo gerou: no ajuste "so
+    // titulo" a descricao do editor e preservada.
+    const semFonte = numerosSemFonte(finalDesc, prompt);
+    const specWarning = semFonte.length ? `A descrição cita ${semFonte.join(", ")}, que não está nos dados do produto.` : null;
     const updated = await prisma.aiGeneration.update({
       where: { id: aiGeneration.id },
       data: {
         titleSeo: finalTitle,
         descriptionHtml: finalDesc,
         rawResponse: result.rawResponse,
+        specWarning,
         status: "ai_generated"
       }
     });
@@ -126,7 +140,8 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
       aiGenerationId: updated.id,
       status: "ai_generated",
       titleSeo: updated.titleSeo,
-      descriptionHtml: updated.descriptionHtml
+      descriptionHtml: updated.descriptionHtml,
+      specWarning: updated.specWarning
     });
   } catch (error) {
     await prisma.aiGeneration.update({

@@ -1,10 +1,22 @@
 import { candidatesFromPayload, productDataFromPayload } from "@/lib/ml-import";
 import { normalizeRelationType } from "@/lib/relation-type";
+import { SHEET_ID_COLUMN, SHEET_PARENT_SKU_COLUMN } from "@/lib/spreadsheet";
 
 type AnyRecord = Record<string, any>;
 
-export function normalizeSpreadsheetRow(row: AnyRecord, index = 0) {
-  const sku = stripHyphens(row.Codigo ?? row["Código SKU"] ?? row.SKU ?? "");
+function firstFilled(...values: unknown[]): string | null {
+  for (const value of values) {
+    const text = String(value ?? "").trim();
+    if (text) return text;
+  }
+  return null;
+}
+
+export type SpreadsheetNormalizationOptions = { preserveSkus?: boolean; decimalNumbers?: boolean };
+
+export function normalizeSpreadsheetRow(row: AnyRecord, index = 0, options: SpreadsheetNormalizationOptions = {}) {
+  const normalizeSku = options.preserveSkus ? (value: unknown) => String(value ?? "").trim() : stripHyphens;
+  const sku = normalizeSku(row.Codigo ?? row["Código SKU"] ?? row.SKU ?? "");
   const name = String(row.Nome ?? row["Nome do Produto"] ?? row.NomeOriginal ?? "").trim();
   const productLink = String(row.LinkAnuncio ?? row["Link do Anuncio"] ?? row.product_link ?? "").trim();
   const ids = extractMlIds(productLink);
@@ -13,14 +25,17 @@ export function normalizeSpreadsheetRow(row: AnyRecord, index = 0) {
   const fallbackRowId = `row_${lineNumber}_${sku || "semcodigo"}`;
 
   return {
-    RowId: row.RowId ?? row.row_id ?? fallbackRowId,
+    // Identidade vinda da planilha (coluna "ID" do CSV exportado): sem ela o
+    // rowId cai no fallback derivado de linha+SKU, e trocar o SKU pela planilha
+    // criava um produto NOVO em vez de atualizar o existente.
+    RowId: firstFilled(row.RowId, row.row_id, row.ID, row[SHEET_ID_COLUMN]) ?? fallbackRowId,
     LinhaPlanilha: row.LinhaPlanilha ?? lineNumber,
     Codigo: sku,
     Nome: name,
     NomeOriginal: row.NomeOriginal ?? name,
     TipoProduto: row.TipoProduto ?? row["Tipo de Produto"] ?? "",
     Unidade: row.Unidade ?? "Un",
-    Preço: formatPrice(row.Preço ?? row["Preço"] ?? row.price ?? ""),
+    Preço: formatPrice(row.Preço ?? row["Preço"] ?? row.price ?? "", options.decimalNumbers),
     Custo: String(row.Custo ?? row.custo ?? row["Custo (R$)"] ?? ""),
     Fornecedor: row.Fornecedor ?? "Não definido",
     Largura: row.Largura ?? row["Largura do Produto Embalado(cm)"] ?? "",
@@ -48,10 +63,10 @@ export function normalizeSpreadsheetRow(row: AnyRecord, index = 0) {
     Familia: row.Familia ?? row.Família ?? "",
     Uva: row.Uva ?? "",
     TipoEmbalagem: row.TipoEmbalagem ?? row.Embalagem ?? "",
-    CodigoPai: row.CodigoPai ?? "",
-    // ParentSku normalizado igual ao Codigo (sem hifen) para casar nas buscas
+    CodigoPai: row[SHEET_PARENT_SKU_COLUMN] ?? row.CodigoPai ?? row.ParentSku ?? row["Código Pai"] ?? "",
+    // ParentSku usa a mesma normalizacao do Codigo para casar nas buscas
     // de "variacoes deste pai" (ProductReview.parentSku == pai.sku).
-    ParentSku: stripHyphens(row.CodigoPai ?? row.ParentSku ?? ""),
+    ParentSku: normalizeSku(row[SHEET_PARENT_SKU_COLUMN] ?? row.CodigoPai ?? row.ParentSku ?? row["Código Pai"] ?? ""),
     RelationType: relationTypeFromRow(row),
     StatusRelacao: row.StatusRelacao ?? "",
     GrupoPai: row.GrupoPai ?? "",
@@ -63,8 +78,8 @@ export function normalizeSpreadsheetRow(row: AnyRecord, index = 0) {
   };
 }
 
-export function buildMlLookupRequest(row: AnyRecord) {
-  const normalized = normalizeSpreadsheetRow(row);
+export function buildMlLookupRequest(row: AnyRecord, options: SpreadsheetNormalizationOptions = {}) {
+  const normalized = normalizeSpreadsheetRow(row, 0, options);
   const route = defineMlRoute(normalized);
   // Catalogo (/p/MLB...) -> products/{id}. Produto universal (/up/MLBU...) -> NAO
   // e catalogo: o endpoint certo e user-products/{id} (products/{MLBU} dava 404).
@@ -115,8 +130,8 @@ export function buildMlLookupRequest(row: AnyRecord) {
   };
 }
 
-export function resolveMlLookupToImportPayload(input: AnyRecord, ml: AnyRecord) {
-  const normalized = normalizeSpreadsheetRow(input);
+export function resolveMlLookupToImportPayload(input: AnyRecord, ml: AnyRecord, options: SpreadsheetNormalizationOptions = {}) {
+  const normalized = normalizeSpreadsheetRow(input, 0, options);
   const isVariation = normalized.RelationType === "variation";
   const category = firstArrayItem(ml.categoryDiscovery?.body ?? ml.categoryDiscovery ?? ml.categoria_prevista);
   const productByLink = responseBody(ml.productByLink ?? ml.produto_do_link);
@@ -412,9 +427,10 @@ function formatWeight(value: unknown) {
   return String(value).replace(".", ",");
 }
 
-function formatPrice(value: unknown) {
+function formatPrice(value: unknown, decimalNumbers = false) {
   if (value === undefined || value === null || value === "") return "";
   const clean = String(value).replace(/R\$\s*/gi, "").trim();
+  if (decimalNumbers) return clean.includes(",") ? clean.replace(/\./g, "") : clean.replace(".", ",");
   if (clean.includes(",")) return clean.replace(/\./g, "").replace(",", ".");
   if (/^\d+\.\d{1,2}$/.test(clean)) return clean;
   return clean.replace(/\./g, "");

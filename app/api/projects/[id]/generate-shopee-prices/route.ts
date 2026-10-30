@@ -16,7 +16,7 @@ import {
   type ShopeeSellerType
 } from "@/lib/shopee-pricing";
 import { parseManualPrices, readProductReviewIds } from "@/lib/manual-pricing";
-import { readProductCost } from "@/lib/product-cost";
+import { MISSING_PRODUCT_COST_ERROR, readProductCost } from "@/lib/product-cost";
 
 type GenerateShopeeBody = {
   mode: "margin" | "manual";
@@ -313,7 +313,7 @@ export async function POST(
           productName: product.originalName,
           cost,
           currentPrice: product.price,
-          error: "Sem custo valido. Defina o custo no card do produto, na tela do produto ou no Bling.",
+          error: MISSING_PRODUCT_COST_ERROR,
           status: "error"
         }
       });

@@ -25,7 +25,18 @@ function srcOf(img: HTMLImageElement) {
   const anchor = img.closest("a");
   const href = anchor?.getAttribute("href") || "";
   if (href && IMAGE_HREF.test(href) && !anchor?.hasAttribute("download")) return anchor!.href;
-  return img.currentSrc || img.src;
+  let source = img.dataset.lightboxSrc || img.currentSrc || img.src;
+  // Miniaturas sem <a> (fotos arrastáveis) também precisam abrir o original.
+  // Repassar /_next/image ao imageThumb gera um proxy aninhado sem imagem.
+  for (let depth = 0; depth < 3; depth++) {
+    try {
+      const parsed = new URL(source, window.location.href);
+      const original = parsed.pathname === "/_next/image" ? parsed.searchParams.get("url") : null;
+      if (!original) break;
+      source = original;
+    } catch { break; }
+  }
+  return source;
 }
 
 export function ImageLightbox() {
@@ -60,6 +71,7 @@ export function ImageLightbox() {
       // Ctrl/Cmd/Shift-clique continua abrindo em nova aba, como o usuario espera.
       if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
       const target = event.target as HTMLElement | null;
+      if (target?.closest("input, textarea, select, button, label, [role='button'], [contenteditable]:not([contenteditable='false']), [data-lightbox-ignore]")) return;
       const anchor = target?.closest?.("a");
       if (anchor instanceof HTMLAnchorElement) {
         if (anchor.hasAttribute("download") || !IMAGE_HREF.test(anchor.getAttribute("href") || "")) return;
@@ -70,13 +82,13 @@ export function ImageLightbox() {
       }
       // Clique na propria foto tambem amplia - menos quando ela esta dentro de
       // algo clicavel (botao, label), onde a acao do controle e que vale.
-      if (target?.closest("button, label, [role='button']")) return;
-      if (target instanceof HTMLImageElement && target.currentSrc) {
+      if (target instanceof HTMLImageElement && srcOf(target)) {
         show(srcOf(target), target);
         return;
       }
       // Celula de galeria cuja foto nao recebe clique (wrapper arrastavel).
       const cell = target?.closest?.("[data-lightbox-group] > *");
+      if (!cell?.matches("[draggable='true'], [data-lightbox-trigger]")) return;
       const img = cell?.querySelector("img");
       if (img instanceof HTMLImageElement && srcOf(img)) show(srcOf(img), img);
     }

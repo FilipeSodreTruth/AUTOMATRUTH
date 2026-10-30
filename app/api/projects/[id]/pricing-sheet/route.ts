@@ -1,6 +1,6 @@
 import ExcelJS from "exceljs";
 import {
-  addPricingSheet, buildMlSheetRow, buildShopeeSheetRow, buildTikTokSheetRow, ML_HIDDEN_COLUMNS, SHOPEE_BANNER,
+  addGuideSheet, addPricingSheet, buildMlSheetRow, buildShopeeSheetRow, buildTikTokSheetRow, ML_HIDDEN_COLUMNS, SHOPEE_BANNER,
   SHOPEE_HIDDEN_COLUMNS, TIKTOK_HIDDEN_COLUMNS
 } from "@/lib/pricing-sheet";
 import { latestResultsForMarketplace } from "@/lib/pricing-sheet-results";
@@ -32,11 +32,12 @@ export async function GET(_request: Request, context: { params: Promise<{ id: st
 
   const workbook = new ExcelJS.Workbook();
   // O Excel recalcula tudo ao abrir: os valores gravados pelo JS sao so a primeira
-  // pintura, e a planilha e toda formula (preco seguindo a margem, parametros).
+  // pintura; o preco e manual e os resultados e sugestoes usam formulas.
   workbook.calcProperties.fullCalcOnLoad = true;
   addPricingSheet(workbook, "Mercado Livre", ml.map(buildMlSheetRow), undefined, ML_HIDDEN_COLUMNS);
   addPricingSheet(workbook, "Shopee", shopee.map(buildShopeeSheetRow), SHOPEE_BANNER, SHOPEE_HIDDEN_COLUMNS);
   addPricingSheet(workbook, "TikTok Shop", tiktok.map(buildTikTokSheetRow), undefined, TIKTOK_HIDDEN_COLUMNS);
+  addGuideSheet(workbook);
 
   const buffer = await workbook.xlsx.writeBuffer();
   const stamp = new Date().toISOString().slice(0, 10);

@@ -2,21 +2,18 @@
 // o preco que entrega a margem desejada cabe na faixa dos concorrentes mais
 // vendidos?
 //
-// Calculado na LEITURA, nao persistido: margem e imposto sao parametros da tela,
-// entao mexer neles nao invalida nada gravado. O custo dessa escolha e a latencia
-// (uma cotacao oficial por produto), amortizada pelo cache de 10 min do meliFetch.
+// O calculo completo cota os custos para os parametros da tela e grava o
+// resultado da rodada. A revisao de concorrentes reutiliza esses precos-alvo.
 
 import { NextRequest, NextResponse } from "next/server";
+import { randomUUID } from "node:crypto";
 import { getCurrentProject } from "@/lib/project-context";
 import { prisma } from "@/lib/prisma";
 import { getSessionUser, isCliente } from "@/lib/session";
 import { missingDimensionCategories } from "@/lib/opportunities/category-dimensions";
-import { contarLogistica, logisticaLabel } from "@/lib/opportunities/logistic-labels";
-import {
-  evaluateCompetitiveness,
-  type BlockedReason,
-  type CompetitivenessResult
-} from "@/lib/opportunities/competitiveness";
+import { paraTela, resumirProdutos } from "@/lib/opportunities/competitiveness-view";
+import { hasManualScanSelection } from "@/lib/opportunities/scan-selection";
+import { evaluateCompetitiveness } from "@/lib/opportunities/competitiveness";
 import type { UiSellerReputation } from "@/lib/ml-pricing-context";
 
 export const dynamic = "force-dynamic";
@@ -96,6 +93,8 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
     select: {
       id: true,
       name: true,
+      studyType: true,
+      updatedAt: true,
       items: {
         orderBy: [{ createdAt: "asc" }, { id: "asc" }],
         select: {
@@ -109,7 +108,7 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
             orderBy: [{ position: "asc" }, { capturedAt: "desc" }, { id: "asc" }],
             select: {
               id: true, title: true, price: true, permalink: true, position: true,
-              included: true, fullShipping: true, freeShipping: true, sponsored: true, sellerId: true, rawData: true
+              included: true, fullShipping: true, freeShipping: true, sponsored: true, sellerId: true, rawData: true, reviewedAt: true
             }
           }
         }
@@ -135,7 +134,6 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
         parametros: { desiredMarginPercent, taxPercent, extraFixedFee, sellerReputation }
       });
 
-      const avaliacoes: CompetitivenessResult[] = [];
       const semDimensao: Array<string | null> = [];
 
       try {
@@ -150,12 +148,12 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
             categoryId: item.categoryId,
             comparables: item.comparables,
             nomeDoProduto: item.inputName,
+            manualSelection: study.studyType === "market_scan" && hasManualScanSelection(item.comparables),
             desiredMarginPercent,
             taxPercent,
             extraFixedFee,
             sellerReputation
           });
-          avaliacoes.push(avaliacao);
           if (avaliacao.blockedBy === "dimensao_nao_cadastrada") semDimensao.push(item.categoryId);
           const produto = paraTela(item, avaliacao);
           linha({ tipo: "produto", produto });
@@ -163,7 +161,8 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
         });
 
         const fim = {
-          resumo: contarPorVeredito(avaliacoes),
+          revisao: randomUUID(),
+          resumo: resumirProdutos(produtos),
           // Categorias que travaram produtos por falta de cadastro de peso/dimensao -
           // a tela usa pra pedir o cadastro de uma vez em vez de produto a produto.
           categoriasSemDimensao: await missingDimensionCategories(semDimensao),
@@ -176,8 +175,8 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
         //
         // So a rodada COMPLETA e gravada: um erro no meio deixa o veredito
         // anterior de pe em vez de trocar por meia tabela.
-        await prisma.sourcingBatch.update({
-          where: { id: study.id },
+        const saved = await prisma.sourcingBatch.updateMany({
+          where: { id: study.id, updatedAt: study.updatedAt },
           data: {
             competitivenessJson: JSON.stringify({
               ...fim,
@@ -186,6 +185,7 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
             })
           }
         });
+        if (saved.count !== 1) throw new Error("A rodada mudou durante o calculo. Recarregue a pagina para usar a selecao mais recente.");
 
         linha({ tipo: "fim", ...fim });
       } catch (error) {
@@ -206,120 +206,6 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
       "x-accel-buffering": "no"
     }
   });
-}
-
-type ItemDoEstudo = {
-  id: string; inputName: string; sourceCode: string | null; cost: number | null;
-  categoryId: string | null; categoryStatus: string | null;
-};
-
-function paraTela(item: ItemDoEstudo, avaliacao: CompetitivenessResult) {
-  return {
-      id: item.id,
-      nome: item.inputName,
-      codigo: item.sourceCode,
-      custo: item.cost,
-      categoryId: item.categoryId,
-      categoryStatus: item.categoryStatus,
-      veredito: avaliacao.verdict?.tier ?? null,
-      bloqueio: avaliacao.blockedBy,
-      bloqueioDetalhe: avaliacao.detalheBloqueio ?? null,
-      // Os quatro cenarios vao inteiros pro cliente e pro JSON gravado: e deles
-      // que a planilha sai, sem cotacao nova.
-      cenarios: avaliacao.cenarios,
-      // Qual cenario alimentou precoAlvo/veredito - a tela avisa quando nao e o base.
-      cenarioUsado: avaliacao.cenarioUsado,
-      precoAlvo: avaliacao.verdict?.targetPrice ?? null,
-      // Faixa de mercado REAL, nao a do veredito: produto sem veredito (cotacao
-      // indisponivel) tem concorrente capturado do mesmo jeito, e saia com
-      // "Anuncios na faixa: 5" e minimo/mediana/maximo em branco.
-      mercado: avaliacao.market.summary
-        ? {
-            min: avaliacao.market.summary.min,
-            mediana: avaliacao.market.summary.median,
-            max: avaliacao.market.summary.max
-          }
-        : null,
-      faltaBaixar: avaliacao.verdict?.gapToMedian ?? null,
-      faltaBaixarPercent: avaliacao.verdict?.gapPercent ?? null,
-      motivos: avaliacao.verdict?.reasons ?? [],
-      // A dimensao ASSUMIDA vai pra tela: o Filipe aceitou o risco de a categoria
-      // vir errada, e a defesa combinada foi deixar isso visivel.
-      dimensaoAssumida: avaliacao.dimensionUsed,
-      anuncios: avaliacao.market.listings.map((l) => ({
-        id: l.id,
-        titulo: l.title,
-        preco: l.price,
-        permalink: l.permalink,
-        vendedor: l.sellerId,
-        full: l.fullShipping,
-        vendas: l.sold ? { piso: l.sold.floor, aproximado: l.sold.approximate } : null,
-        logistica: logisticaLabel(l.logisticType),
-        foto: l.imageUrl,
-        provavelPremium: l.provavelPremium,
-        naoComparavel: l.naoComparavel,
-        naFaixa: l.usedInBand
-      })),
-      semFaixaDeVendas: avaliacao.market.withoutSold,
-      patrocinadosIgnorados: avaliacao.market.sponsoredIgnored,
-      naoComparaveis: avaliacao.market.naoComparaveis,
-      rankingPor: avaliacao.market.ranking,
-      // Como o mercado se distribui em logistica - responde "meus concorrentes
-      // estao no Full?" sem abrir anuncio por anuncio.
-      logisticaDoMercado: contarLogistica(
-        avaliacao.market.listings.filter((l) => l.usedInBand).map((l) => l.logisticType)
-      ),
-      // Retrato do mercado, sobre os anuncios COMPARAVEIS. Nao inclui
-      // Classico/Premium: `listing_type_id` nao existe na pagina de busca (zero
-      // ocorrencias, verificado em 2026-08-21) - so na API, que nos da 403.
-      perfilDoMercado: perfilDoMercado(avaliacao.market.listings)
-  };
-}
-
-function perfilDoMercado(listings: CompetitivenessResult["market"]["listings"]) {
-  const comparaveis = listings.filter((l) => l.naoComparavel === null);
-  const total = comparaveis.length;
-  const conta = (fn: (l: (typeof comparaveis)[number]) => boolean) => comparaveis.filter(fn).length;
-  const vendas = comparaveis.map((l) => l.sold?.floor ?? 0);
-  const precos = comparaveis.map((l) => l.price).filter((p) => p > 0).sort((a, b) => a - b);
-  return {
-    total,
-    logistica: contarLogistica(comparaveis.map((l) => l.logisticType)),
-    freteGratis: conta((l) => l.freeShipping === true),
-    lojaOficial: conta((l) => l.officialStore === true),
-    internacional: conta((l) => l.international === true),
-    // ESTIMATIVA, nao o campo: o ML nao publica listing_type_id na busca. Premium
-    // e o tipo que paga parcelamento sem juros, entao o sinal correlaciona - mas
-    // escorrega em promocao do ML ou loja oficial com condicao especial.
-    provavelPremium: conta((l) => l.provavelPremium === true),
-    provavelClassico: conta((l) => l.provavelPremium !== true),
-    comVendaConhecida: conta((l) => l.sold !== null),
-    // Soma de PISOS de faixa ("+500" conta 500), entao e um minimo, nunca o total.
-    vendasSomadas: vendas.reduce((a, b) => a + b, 0),
-    menorPreco: precos[0] ?? null,
-    maiorPreco: precos[precos.length - 1] ?? null,
-    // Apelido do vendedor so vem em parte dos cards; contamos os distintos entre
-    // os que trouxeram, e a tela diz sobre quantos anuncios a conta e feita.
-    vendedores: new Set(comparaveis.map((l) => l.sellerId).filter(Boolean)).size,
-    comVendedorConhecido: conta((l) => Boolean(l.sellerId))
-  };
-}
-
-function contarPorVeredito(avaliacoes: readonly CompetitivenessResult[]) {
-  const contagem: Record<string, number> = {
-    muito_competitivo: 0, competitivo: 0, nao_competitivo: 0, sem_dados: 0, bloqueado: 0
-  };
-  const bloqueios: Record<string, number> = {};
-  for (const a of avaliacoes) {
-    if (a.blockedBy) {
-      contagem.bloqueado += 1;
-      bloqueios[a.blockedBy] = (bloqueios[a.blockedBy] ?? 0) + 1;
-      continue;
-    }
-    const tier = a.verdict?.tier ?? "sem_dados";
-    contagem[tier] = (contagem[tier] ?? 0) + 1;
-  }
-  return { contagem, bloqueios: bloqueios as Record<BlockedReason, number> };
 }
 
 // Pool simples: mantem no maximo `limite` promessas vivas, preservando a ordem

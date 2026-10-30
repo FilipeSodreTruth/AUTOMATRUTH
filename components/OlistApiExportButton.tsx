@@ -22,6 +22,7 @@ export function OlistApiExportButton() {
   const [stats, setStats] = useState({ created: 0, updated: 0, skipped: 0, failed: 0 });
   const [current, setCurrent] = useState("");
   const [errors, setErrors] = useState<string[]>([]);
+  const [warnings, setWarnings] = useState<string[]>([]);
   const [message, setMessage] = useState("");
   const stopRef = useRef(false);
 
@@ -56,9 +57,11 @@ export function OlistApiExportButton() {
     setRunning(true);
     setDone(0);
     setErrors([]);
+    setWarnings([]);
     setMessage("");
     const tally = { created: 0, updated: 0, skipped: 0, failed: 0 };
     const errs: string[] = [];
+    const warns: string[] = [];
 
     for (let i = 0; i < queue.length; i++) {
       if (stopRef.current) break;
@@ -75,6 +78,7 @@ export function OlistApiExportButton() {
           if (data.action === "created") tally.created++;
           else if (data.action === "updated") tally.updated++;
           else tally.skipped++;
+          if (data.warning) warns.push(`${product.name}: ${data.warning}`);
         } else {
           tally.failed++;
           errs.push(`${product.name}: ${data.error || `HTTP ${res.status}`}`);
@@ -86,6 +90,7 @@ export function OlistApiExportButton() {
       setDone(i + 1);
       setStats({ ...tally });
       setErrors([...errs]);
+      setWarnings([...warns]);
     }
 
     const total = tally.created + tally.updated;
@@ -138,6 +143,14 @@ export function OlistApiExportButton() {
       )}
       <p className="text-xs" style={{ color: "var(--muted)" }}>Cria/atualiza por SKU e anexa as imagens aprovadas. Mantem tambem o CSV.</p>
       {message && <p className="text-xs font-medium" style={{ color: "var(--ok)" }}>{message}</p>}
+      {warnings.length > 0 && (
+        <div role="alert" className="mt-1 w-full max-w-md text-xs" style={{ color: "var(--warn)" }}>
+          <p className="font-medium">{warnings.length} aviso(s) na exportação</p>
+          <ul className="mt-1 space-y-0.5 text-left">
+            {warnings.slice(0, 20).map((warning, i) => <li key={i}>{warning}</li>)}
+          </ul>
+        </div>
+      )}
       {errors.length > 0 && (
         <details className="mt-1 w-full max-w-md text-right">
           <summary className="cursor-pointer text-xs font-medium" style={{ color: "var(--danger)" }}>{errors.length} erro(s) — ver</summary>

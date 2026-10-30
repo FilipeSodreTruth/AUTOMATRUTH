@@ -58,9 +58,13 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
   const body = await request.json().catch(() => null);
   const itemId = texto(body?.itemId, 60);
   const sourceUrl = texto(body?.sourceUrl, 2_000);
+  const researchLeaseGeneration = body?.researchLeaseGeneration;
   const cardsEntrada: CardEntrada[] = Array.isArray(body?.cards) ? body.cards : [];
 
   if (!itemId) return jsonError("Informe itemId.", 400);
+  if (typeof researchLeaseGeneration !== "number" || !Number.isSafeInteger(researchLeaseGeneration) || researchLeaseGeneration < 1) {
+    return jsonError("Atualize o robo de varredura e rode o comando novamente para identificar a sessao de coleta.", 409);
+  }
   if (cardsEntrada.length > MAX_CARDS) return jsonError(`Maximo de ${MAX_CARDS} cards por captura.`, 413);
 
   const item = await prisma.sourcingItem.findFirst({
@@ -69,81 +73,100 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
   });
   if (!item) return jsonError("Produto nao encontrado nesta varredura.", 404);
 
-  // ZERO CARD E FALHA DE PARSER, NAO MERCADO VAZIO. Se o ML mudar o HTML, o
-  // scraper devolve lista vazia sem erro - e um produto sem concorrente pareceria
-  // "muito competitivo", o melhor negocio do mundo. Marcamos como retryable e
-  // recusamos: e o modo de falha mais perigoso desta feature inteira.
-  if (cardsEntrada.length === 0) {
-    await prisma.sourcingItem.update({
-      where: { id: item.id },
-      data: { researchStatus: "retryable", researchError: "captura sem nenhum card - possivel quebra do parser", researchLeaseStartedAt: null }
+  // O update condicional adquire a trava da linha e valida a geracao do
+  // claim. A transacao mantem a trava ate terminar cards e status, impedindo
+  // que uma captura antiga sobrescreva o item retomado por outra sessao.
+  const resultado = await prisma.$transaction(async (tx) => {
+    const sessao = await tx.sourcingItem.updateMany({
+      where: {
+        id: item.id,
+        batch: { id, projectId, studyType: SCAN_STUDY_TYPE },
+        researchStatus: "running",
+        researchLeaseGeneration
+      },
+      data: { researchLeaseStartedAt: new Date() }
     });
-    return jsonError("Nenhum card capturado. Isso e tratado como falha de leitura da pagina, nao como mercado vazio.", 422);
-  }
+    if (sessao.count === 0) return null;
 
-  const capturadoEm = new Date();
-  let gravados = 0;
-
-  for (const [indice, card] of cardsEntrada.entries()) {
-    const permalink = texto(card.permalink, 2_000);
-    const title = texto(card.title);
-    const price = typeof card.price === "number" && Number.isFinite(card.price) && card.price > 0 ? card.price : null;
-    if (!permalink || !title) continue;
-
-    const data = {
-      itemId: item.id,
-      mlItemId: texto(card.id, 40) || null,
-      permalink,
-      title,
-      price,
-      sellerId: texto(card.sellerId, 40) || null,
-      position: typeof card.position === "number" ? Math.trunc(card.position) : indice + 1,
-      sponsored: booleanoOuNulo(card.sponsored),
-      fullShipping: booleanoOuNulo(card.fullShipping),
-      freeShipping: booleanoOuNulo(card.freeShipping),
-      capturedAt: capturadoEm,
-      // rawText carrega o "+5mil vendidos"; parserVersion diz com que leitor veio,
-      // pra distinguir "mercado mudou" de "seletor mudou" numa divergencia futura.
-      // Sinais sem coluna propria no schema vao no rawData. Full/frete/patrocinado
-      // tem coluna; loja oficial, internacional e o texto de prazo nao - e criar
-      // migration pra tres booleanos de leitura nao se paga.
-      rawData: JSON.stringify({
-        rawText: texto(card.rawText, MAX_TEXTO),
-        // Vendas e logistica vem do payload de telemetria que o ML embute na
-        // propria pagina de busca (printed_result). E o mesmo dado que
-        // /sites/MLB/search devolveria - e que responde 403 pra esta aplicacao.
-        soldQuantity: typeof card.soldQuantity === "number" && card.soldQuantity >= 0
-          ? Math.trunc(card.soldQuantity) : null,
-        logisticType: texto(card.logisticType, 40) || null,
-        imageUrl: texto(card.imageUrl, 500) || null,
-        priceBase: typeof card.priceBase === "number" && card.priceBase > 0 ? card.priceBase : null,
-        source: texto(card.source, 20) || null,
-        bestSeller: card.bestSeller === true,
-        semJuros: card.semJuros === true,
-        officialStore: card.officialStore === true,
-        international: card.international === true,
-        shippingText: texto(card.shippingText, 120),
-        parserVersion: SCAN_PARSER_VERSION,
-        sourceUrl
-      })
-    };
-
-    await prisma.sourcingComparable.upsert({
-      where: { itemId_permalink: { itemId: item.id, permalink } },
-      create: data,
-      update: data
-    });
-    gravados += 1;
-  }
-
-  await prisma.sourcingItem.update({
-    where: { id: item.id },
-    data: {
-      researchStatus: gravados > 0 ? "done" : "retryable",
-      researchError: gravados > 0 ? null : "nenhum card com titulo e link validos",
-      researchLeaseStartedAt: null
+    // ZERO CARD E FALHA DE PARSER, NAO MERCADO VAZIO. Se o ML mudar o HTML, o
+    // scraper devolve lista vazia sem erro - e um produto sem concorrente pareceria
+    // "muito competitivo", o melhor negocio do mundo. Marcamos como retryable e
+    // recusamos: e o modo de falha mais perigoso desta feature inteira.
+    if (cardsEntrada.length === 0) {
+      await tx.sourcingItem.update({
+        where: { id: item.id },
+        data: { researchStatus: "retryable", researchError: "captura sem nenhum card - possivel quebra do parser", researchLeaseStartedAt: null }
+      });
+      return { vazia: true, gravados: 0 };
     }
-  });
 
-  return NextResponse.json({ ok: true, gravados, recebidos: cardsEntrada.length });
+    const capturadoEm = new Date();
+    let gravados = 0;
+
+    for (const [indice, card] of cardsEntrada.entries()) {
+      const permalink = texto(card.permalink, 2_000);
+      const title = texto(card.title);
+      const price = typeof card.price === "number" && Number.isFinite(card.price) && card.price > 0 ? card.price : null;
+      if (!permalink || !title) continue;
+
+      const data = {
+        itemId: item.id,
+        mlItemId: texto(card.id, 40) || null,
+        permalink,
+        title,
+        price,
+        sellerId: texto(card.sellerId, 40) || null,
+        position: typeof card.position === "number" ? Math.trunc(card.position) : indice + 1,
+        sponsored: booleanoOuNulo(card.sponsored),
+        fullShipping: booleanoOuNulo(card.fullShipping),
+        freeShipping: booleanoOuNulo(card.freeShipping),
+        capturedAt: capturadoEm,
+        // rawText carrega o "+5mil vendidos"; parserVersion diz com que leitor veio,
+        // pra distinguir "mercado mudou" de "seletor mudou" numa divergencia futura.
+        // Sinais sem coluna propria no schema vao no rawData. Full/frete/patrocinado
+        // tem coluna; loja oficial, internacional e o texto de prazo nao - e criar
+        // migration pra tres booleanos de leitura nao se paga.
+        rawData: JSON.stringify({
+          rawText: texto(card.rawText, MAX_TEXTO),
+          // Vendas e logistica vem do payload de telemetria que o ML embute na
+          // propria pagina de busca (printed_result). E o mesmo dado que
+          // /sites/MLB/search devolveria - e que responde 403 pra esta aplicacao.
+          soldQuantity: typeof card.soldQuantity === "number" && card.soldQuantity >= 0
+            ? Math.trunc(card.soldQuantity) : null,
+          logisticType: texto(card.logisticType, 40) || null,
+          imageUrl: texto(card.imageUrl, 500) || null,
+          priceBase: typeof card.priceBase === "number" && card.priceBase > 0 ? card.priceBase : null,
+          source: texto(card.source, 20) || null,
+          bestSeller: card.bestSeller === true,
+          semJuros: card.semJuros === true,
+          officialStore: card.officialStore === true,
+          international: card.international === true,
+          shippingText: texto(card.shippingText, 120),
+          parserVersion: SCAN_PARSER_VERSION,
+          sourceUrl
+        })
+      };
+
+      await tx.sourcingComparable.upsert({
+        where: { itemId_permalink: { itemId: item.id, permalink } },
+        create: data,
+        update: data
+      });
+      gravados += 1;
+    }
+
+    await tx.sourcingItem.update({
+      where: { id: item.id },
+      data: {
+        researchStatus: gravados > 0 ? "done" : "retryable",
+        researchError: gravados > 0 ? null : "nenhum card com titulo e link validos",
+        researchLeaseStartedAt: null
+      }
+    });
+
+    return { vazia: false, gravados };
+  }, { maxWait: 10_000, timeout: 60_000 });
+  if (!resultado) return jsonError("Esta sessao de coleta expirou ou o produto ja foi retomado. Nenhum resultado foi substituido.", 409);
+  if (resultado.vazia) return jsonError("Nenhum card capturado. Isso e tratado como falha de leitura da pagina, nao como mercado vazio.", 422);
+  return NextResponse.json({ ok: true, gravados: resultado.gravados, recebidos: cardsEntrada.length });
 }

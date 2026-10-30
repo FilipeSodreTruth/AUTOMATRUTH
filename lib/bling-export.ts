@@ -1,5 +1,10 @@
 import { AiGeneration, MercadoLivreCandidate, ProductImage, ProductReview, ReviewDecision } from "@prisma/client";
-import { normalizeDescriptionHtml } from "@/lib/ai-copy";
+import {
+  manualDescriptionSources,
+  descriptionHtmlForExport,
+  isFinalManualDescription,
+  variationPromptIncludesManualDescriptions
+} from "@/lib/ai-copy";
 import { approvedImageLinks } from "@/lib/bling-api-export";
 import { comAvisoIlustrativo } from "@/lib/erp-export-shared";
 import { fromJsonString } from "@/lib/json";
@@ -104,7 +109,7 @@ export function buildBlingCsv(products: ExportProduct[], tag?: string) {
       parentClone = Boolean(product.cloneParentData);
       parentShareDescription = Boolean(product.shareParentDescription);
       const parentAi = product.aiGenerations[0];
-      parentDescription = parentAi?.descriptionHtml ? normalizeDescriptionHtml(parentAi.descriptionHtml) : "";
+      parentDescription = parentAi?.descriptionHtml ? descriptionHtmlForExport(parentAi) : "";
     }
     return buildBlingRow(product, parentPrice, parentName, parentClone, tag, {
       description: parentDescription,
@@ -135,12 +140,22 @@ export function buildBlingRow(
   const title = needsReview ? `REVISAR - ${product.originalName || "Produto"}` : ai?.titleSeo || product.originalName;
   const REVIEW_TEXT = "REVISAR: produto enviado sem titulo e descricao definidos. Preencher antes de publicar.";
   const description = comAvisoIlustrativo(
-    ai?.descriptionHtml ? normalizeDescriptionHtml(ai.descriptionHtml) : needsReview ? REVIEW_TEXT : "",
+    ai?.descriptionHtml ? descriptionHtmlForExport(ai) : needsReview ? REVIEW_TEXT : "",
     product.plainPrintMode
   );
-  // Descricao efetiva da VARIACAO no export: clonando o pai -> vazio (o Bling herda);
-  // pai com "herdar descricao" ligado -> a descricao do pai; senao -> a propria.
-  const variationDescription = parentClone ? "" : parentInfo.share ? parentInfo.description : description;
+  // Descricao efetiva da VARIACAO no export: clonando o pai -> vazio (o Bling herda).
+  // Se houver texto manual proprio, usa a descricao gerada para a variacao (que
+  // combina esse texto com a fonte do pai); sem texto manual, segue o toggle do pai.
+  const childManualDescriptions = isVariation ? manualDescriptionSources(product) : [];
+  const childHasManualDescription = childManualDescriptions.length > 0 || isFinalManualDescription(ai?.promptUsed);
+  const childCopyHasManualContext = variationPromptIncludesManualDescriptions(ai?.promptUsed, parentName, childManualDescriptions);
+  const variationDescription = childHasManualDescription
+    ? childCopyHasManualContext ? description : ""
+    : parentClone
+      ? ""
+      : parentInfo.share
+        ? parentInfo.description
+        : description;
 
   const row: Record<string, string> = {
     ID: "",

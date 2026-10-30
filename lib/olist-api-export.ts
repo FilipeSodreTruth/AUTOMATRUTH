@@ -1,4 +1,4 @@
-import { normalizeDescriptionHtml } from "@/lib/ai-copy";
+import { descriptionHtmlForExport } from "@/lib/ai-copy";
 import { fromJsonString } from "@/lib/json";
 import {
   ExportProduct,
@@ -10,6 +10,9 @@ import {
 } from "@/lib/erp-export-shared";
 
 export type { ExportProduct };
+
+// Links enviados pelo endpoint de anexos, separados do contrato de produtos.
+export type OlistVariationImages = { sku: string; links: string[] };
 
 // Uma variacao no payload do Tiny v3. `grade` = pares chave/valor do atributo
 // (ex.: Cor:Preto). Sem `nome`: no Tiny o atributo da variacao mora na grade.
@@ -42,6 +45,8 @@ export interface OlistProductPayload {
   estoque?: { inicial?: number; controlar?: boolean; sobEncomenda?: boolean; minimo?: number; maximo?: number };
   // Marca e POR ID (nao string): o chamador resolve o id via API e injeta aqui.
   marca?: { id: number };
+  // No POST de tipo V, o pai declara as chaves usadas nas grades das variacoes.
+  grade?: string[];
   variacoes?: OlistVariationPayload[];
   [key: string]: unknown;
 }
@@ -98,7 +103,7 @@ function factsToOlist(product: ExportProduct, fallbackPrice: unknown, withDimens
 export function buildOlistProductPayload(
   parent: ExportProduct,
   variations: ExportProduct[] = []
-): { payload: OlistProductPayload; marcaNome: string | null } {
+): { payload: OlistProductPayload; marcaNome: string | null; variationImages: OlistVariationImages[] } {
   const sheet = fromJsonString<Record<string, any>>(parent.rawSpreadsheetData, {});
   const ai = parent.aiGenerations[0];
   // Produto "pulado" (sem titulo/descricao de IA) vai marcado p/ revisao: prefixo
@@ -108,7 +113,7 @@ export function buildOlistProductPayload(
   const title = (needsReview ? `REVISAR - ${baseTitle}` : baseTitle).slice(0, 120);
   const REVIEW_HTML = "<p>REVISAR: produto enviado sem titulo e descricao definidos. Preencher antes de publicar.</p>";
   const html = comAvisoIlustrativo(
-    ai?.descriptionHtml ? normalizeDescriptionHtml(ai.descriptionHtml) : needsReview ? REVIEW_HTML : "",
+    ai?.descriptionHtml ? descriptionHtmlForExport(ai) : needsReview ? REVIEW_HTML : "",
     parent.plainPrintMode
   );
   const marcaNome = String(firstFilled(parent.brand, sheet["Marca do produto"], sheet.Marca) ?? "").trim() || null;
@@ -149,7 +154,10 @@ export function buildOlistProductPayload(
       };
       return variacao;
     });
+    payload.grade = [...new Set(payload.variacoes.flatMap((child) => child.grade.map(({ chave }) => chave)))];
   }
 
-  return { payload, marcaNome };
+  // Manter também os SKUs sem fotos para detectar duplicidades no conjunto todo.
+  const variationImages = variations.map((child) => ({ sku: child.sku || "", links: resolveImageLinks(child) }));
+  return { payload, marcaNome, variationImages };
 }

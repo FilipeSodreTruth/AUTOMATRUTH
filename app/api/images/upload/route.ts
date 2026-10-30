@@ -1,9 +1,12 @@
+import { randomUUID } from "node:crypto";
+import { ImageRevisionError, saveGeneratedImage } from "@/lib/image-revisions";
 import { NextRequest, NextResponse } from "next/server";
 import { verifyToken } from "@/lib/auth-token";
 import { prisma } from "@/lib/prisma";
 import { ALL_SLOTS, REFERENCE_SLOTS } from "@/lib/image-roles";
 import { uploadImage, deleteImage } from "@/lib/supabase-storage";
 import { imageBudget, normalizeUploadedImage, imageFormatMeta } from "@/lib/image-budget";
+import { imageGenerationToken } from "@/lib/image-generation-token";
 import { checkImageFidelity } from "@/lib/image-fidelity-check";
 
 export const dynamic = "force-dynamic";
@@ -46,6 +49,16 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ ok: false, error: "Produto nao encontrado neste projeto." }, { status: 404 });
   }
 
+  const claimed = await prisma.productImage.findUnique({where:{productReviewId_slot:{productReviewId:productId,slot}}});
+  const generationId = typeof body.generationId === "string" ? body.generationId : null;
+  if (!claimed || claimed.status !== "generating" || (!generationId || claimed.generationId !== generationId)) {
+    return NextResponse.json({ok:false,cancelled:true,error:"Esta geração foi substituída ou o robô precisa ser atualizado."},{status:409});
+  }
+
+  if ((REFERENCE_SLOTS as readonly string[]).includes(slot) && body.claimToken !== imageGenerationToken(claimed)) {
+    return NextResponse.json({ok:false,cancelled:true,error:"A referência mudou ou o robô precisa ser atualizado."},{status:409});
+  }
+
   // base64 -> bytes (aceita data URL "data:image/png;base64,....").
   const base64 = imageBase64.includes(",") ? imageBase64.slice(imageBase64.indexOf(",") + 1) : imageBase64;
   const bytes = new Uint8Array(Buffer.from(base64, "base64"));
@@ -62,17 +75,13 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ ok: false, error: "Imagem invalida (nao foi possivel processar)." }, { status: 422 });
   }
   const { ext, contentType } = imageFormatMeta(enc.format);
-  const storagePath = `${payload.projectId}/${productId}/${slot}.${ext}`;
+  const storagePath = `${payload.projectId}/${productId}/${slot}-${randomUUID()}.${ext}`;
   let publicUrl: string;
   try {
     ({ publicUrl } = await uploadImage(storagePath, enc.bytes, contentType));
   } catch (error: any) {
     return NextResponse.json({ ok: false, error: error?.message || "Falha no upload." }, { status: 502 });
   }
-  // Se este slot antes foi salvo com a outra extensao, remove o arquivo orfao.
-  const otherExt = ext === "png" ? "jpg" : "png";
-  await deleteImage(`${payload.projectId}/${productId}/${slot}.${otherExt}`);
-
   // Email REAL da conta Codex/ChatGPT (robo lendo auth.json - readCodexAccountIdentity
   // em codex-image-lib.mjs). Gravado NA IMAGEM (nao so no snapshot CodexUsage abaixo)
   // pra responder "qual conta gerou isto" por projeto/pessoa sem cruzar horario com
@@ -99,11 +108,19 @@ export async function POST(request: NextRequest) {
     fidelityWarning: null
   };
 
-  const image = await prisma.productImage.upsert({
-    where: { productReviewId_slot: { productReviewId: productId, slot } },
-    create: { productReviewId: productId, slot, ...data },
-    update: data
-  });
+  let image;
+  try {
+    image = await saveGeneratedImage({productId, slot, generationId, data,
+      appliedCorrections: Array.isArray(body.appliedCorrections) ? body.appliedCorrections.filter((entry:any) => entry && typeof entry.text === "string") : undefined,
+      referenceUrls: Array.isArray(body.referenceUrls) ? body.referenceUrls.filter((u:unknown):u is string=>typeof u === "string").slice(0,16) : [data.refImageUrl].filter((u):u is string=>Boolean(u)),
+    });
+  } catch(error) {
+    if(error instanceof ImageRevisionError) {
+      await deleteImage(storagePath);
+      return NextResponse.json({ok:false,cancelled:true,error:error.message},{status:error.status});
+    }
+    throw error;
+  }
 
   // Checagem de fidelidade: so a 4-ambientada, so sinaliza (nunca bloqueia). Ver
   // lib/image-fidelity-check.ts - motivo de escopo em lib/image-art-direction.ts.
@@ -112,7 +129,7 @@ export async function POST(request: NextRequest) {
     const check = await checkImageFidelity({ referenceUrl: data.refImageUrl, generatedUrl: publicUrl });
     if (!check.ok && check.motivo) {
       fidelityWarning = check.motivo;
-      await prisma.productImage.update({ where: { id: image.id }, data: { fidelityWarning } });
+      await prisma.productImage.updateMany({ where: { id: image.id, publicUrl }, data: { fidelityWarning } });
     }
   }
 

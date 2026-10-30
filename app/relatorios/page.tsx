@@ -113,7 +113,7 @@ export default async function RelatoriosPage({
         <Kicker>RELATÓRIO</Kicker>
         <h1 className="mt-1 font-serif text-3xl" style={{ color: "var(--ink)" }}>Relatório de produtos</h1>
         <p className="mt-1 text-sm" style={{ color: "var(--muted)" }}>
-          Cadastro finalizado = texto aprovado + 4 fotos. Semanas de segunda a domingo, horário de Brasília.
+          Cadastro finalizado = texto aprovado + quantidade de fotos exigida pelo projeto (4 nos projetos existentes, 6 nos novos). Semanas de segunda a domingo, horário de Brasília.
         </p>
       </div>
 

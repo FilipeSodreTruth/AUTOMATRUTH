@@ -28,8 +28,15 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ ok: false, error: "Produto nao encontrado neste projeto." }, { status: 404 });
   }
 
-  // Limpa qualquer slot preso em "generating" deste produto (vale nos dois ramos).
-  await prisma.productImage.deleteMany({ where: { productReviewId: productId, status: "generating" } });
+  // Só a reivindicação que falhou pode voltar à fila; nunca apagar imagem/histórico.
+  const slot = typeof body.slot === "string" ? body.slot : "";
+  const generationId = typeof body.generationId === "string" ? body.generationId : "";
+  if (!slot || !generationId) return NextResponse.json({ok:false,error:"Atualize o robô para informar a geração que falhou."},{status:409});
+  const released = await prisma.productImage.updateMany({
+    where: { productReviewId: productId, slot, generationId, status: "generating" },
+    data: { status: generationId.startsWith("generate:") ? "queued" : "rejected", generationId: null },
+  });
+  if (!released.count) return NextResponse.json({ok:false,error:"Esta geração já foi substituída."},{status:409});
 
   // PRIMEIRA recusa consecutiva: re-tenta IGUAL. O filtro e probabilistico, e
   // degradar no primeiro "nao" condenava o produto por azar (caso real

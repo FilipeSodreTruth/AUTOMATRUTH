@@ -1,5 +1,6 @@
 import { prisma } from "@/lib/prisma";
 import { latestResultPerProduct } from "@/lib/pricing-sheet";
+import { withCurrentProductCost, withCurrentScenarioCost } from "@/lib/pricing-current-cost";
 
 const HISTORY_PAGE_SIZE = 500;
 
@@ -49,9 +50,37 @@ export async function latestResultsForMarketplace(
 
   const ids = [...selected.values()].map((result) => result.id);
   if (!ids.length) return [];
-  return latestResultPerProduct(await prisma.pricingProductResult.findMany({
+  const results = await prisma.pricingProductResult.findMany({
     where: { id: { in: ids } },
-    // sellerType da rodada: vendedor CPF com mais de 450 pedidos paga R$3 a mais na Shopee.
-    include: { scenarios: true, pricingRun: { select: { sellerType: true } } }
+    include: {
+      productReview: { select: { cost: true, rawSpreadsheetData: true } },
+      scenarios: true,
+      // sellerType da rodada: vendedor CPF com mais de 450 pedidos paga R$3 a mais na Shopee.
+      pricingRun: { select: { sellerType: true } },
+      marketplacePriceApprovals: {
+        where: { status: "approved" },
+        select: {
+          approvedPriceCents: true,
+          pricingListingScenario: { select: { listingTypeId: true, buyerShippingStatus: true } }
+        }
+      }
+    }
+  });
+  // O preco aprovado na tela (inclusive o editado a mao) e o que vale: sem isso a
+  // planilha mostrava o sugerido recalculado pela margem desejada.
+  return latestResultPerProduct(results.map(({ marketplacePriceApprovals, ...saved }) => {
+    const current = withCurrentProductCost(saved);
+    const result = { ...current, scenarios: (current.scenarios ?? []).map(scenario => withCurrentScenarioCost(scenario, current.cost)) };
+    const approval = marketplacePriceApprovals[0];
+    if (!approval) return result;
+    const scenario = approval.pricingListingScenario;
+    return {
+      ...result,
+      approvedPrice: approval.approvedPriceCents / 100,
+      ...(scenario ? {
+        listingTypeId: scenario.listingTypeId,
+        buyerFreeShipping: scenario.buyerShippingStatus === "free"
+      } : {})
+    };
   }));
 }

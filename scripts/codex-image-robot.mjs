@@ -31,10 +31,11 @@
 //                continua achando o slot pendente); rodar de novo so regenera o
 //                que ainda nao existe na pasta (checagem por arquivo, nao pelo app).
 
+import { buildImageEditContext, imageCorrectionText, buildImageGenerationContext } from "./image-edit-context.mjs";
 import { writeFileSync, readFileSync, mkdtempSync, mkdirSync, copyFileSync, existsSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { imageSetFor, buildPrompt, buildReferenceStylePrompt, isolateCodexHome, runCodexImage, readCodexAccountIdentity } from "./codex-image-lib.mjs";
+import { imageSetFor, buildPrompt, buildReferenceStylePrompt, buildIdeaPhotoPrompt, isolateCodexHome, runCodexImage, runCodexImageAsync, readCodexAccountIdentity } from "./codex-image-lib.mjs";
 
 function parseArgs(argv) {
   const out = {};
@@ -59,8 +60,6 @@ const interval = Math.max(5, Number(args.interval || 30));
 const dry = Boolean(args.dry);
 const roles = String(args.roles || ""); // ex.: "photographic" (recomendado para o robo local)
 const localDir = args["local-dir"] ? String(args["local-dir"]) : "";
-const REQUIRED_CODEX_EMAIL = "contas.truthcommerce@gmail.com";
-const REQUIRED_CODEX_MODEL = "gpt-6-luna";
 
 if (!baseUrl || !token) {
   console.error("ERRO: informe --base-url e --token (ou ROBOT_BASE_URL/ROBOT_TOKEN no ambiente).");
@@ -73,54 +72,6 @@ if (!baseUrl || !token) {
 // incidente 2026-08-31, 11 pares de produtos de clientes diferentes trocados.
 const codexHome = isolateCodexHome(token);
 console.log(`Pasta do Codex deste robo: ${codexHome}`);
-
-function assertRequiredCodexAccount() {
-  const email = readCodexAccountIdentity()?.email || "";
-  if (email !== REQUIRED_CODEX_EMAIL) {
-    throw new Error(
-      `Uso bloqueado: o Codex precisa estar logado em ${REQUIRED_CODEX_EMAIL}. Conta encontrada: ${email || "nenhuma"}. Faça login na conta correta e abra o robô novamente.`
-    );
-  }
-  return email;
-}
-
-function robotRequestHeaders(json = false) {
-  assertRequiredCodexAccount();
-  return {
-    ...(json ? { "Content-Type": "application/json" } : {}),
-    "X-AutomaTruth-Codex-Account": REQUIRED_CODEX_EMAIL,
-    "X-AutomaTruth-Codex-Model": REQUIRED_CODEX_MODEL,
-  };
-}
-
-async function reportUsage(productReviewId, slot, usage) {
-  if (!usage) return;
-  try {
-    const response = await fetch(`${baseUrl}/api/images/usage?${new URLSearchParams({ token })}`, {
-      method: "POST",
-      headers: robotRequestHeaders(true),
-      body: JSON.stringify({
-        productReviewId,
-        slot,
-        tokens: usage.tokens || null,
-        rateLimits: usage.rateLimits || null,
-        codexAccountEmail: REQUIRED_CODEX_EMAIL,
-      }),
-    });
-    if (!response.ok) console.error(`    ⚠ leitura de uso nao registrada (${response.status})`);
-  } catch (error) {
-    console.error(`    ⚠ falha ao enviar leitura de uso: ${error.message}`);
-  }
-}
-
-try {
-  assertRequiredCodexAccount();
-  console.log(`Conta Codex verificada: ${REQUIRED_CODEX_EMAIL}`);
-  console.log(`Modelo do Codex fixado: ${REQUIRED_CODEX_MODEL}`);
-} catch (error) {
-  console.error(`[ERRO] ${error.message}`);
-  process.exit(1);
-}
 
 if (localDir) {
   mkdirSync(localDir, { recursive: true });
@@ -146,13 +97,13 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const stamp = () => new Date().toLocaleTimeString();
 
 // Libera a reivindicacao de um slot (ex.: a geracao falhou), pra nao ficar travado
-// em "generating" no app. So apaga a linha se ainda estiver generating.
-async function releaseSlot(productId, slot) {
+// em "generating" no app. Preserva a foto e só libera a geração identificada.
+async function releaseSlot(productId, slot, generationId) {
   try {
     await fetch(`${baseUrl}/api/images/claim?${q}`, {
       method: "POST",
-      headers: robotRequestHeaders(true),
-      body: JSON.stringify({ productId, slot, release: true }),
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ productId, slot, release: true, generationId }),
     });
   } catch { /* ignora */ }
 }
@@ -179,6 +130,30 @@ async function downloadRef(url, dest) {
   }
 }
 
+// Consulta a versão do slot enquanto o Codex trabalha; cancelar ou substituir
+// a referência encerra o subprocesso sem mexer na geração nova.
+async function generateCancellableReference(productId, slot, claimToken, options) {
+  const controller = new AbortController();
+  let checking = false;
+  async function check() {
+    if (checking || controller.signal.aborted) return;
+    checking = true;
+    try {
+      const response = await fetch(`${baseUrl}/api/images/claim?${q}`, {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ productId, slot, claimToken, check: true }), signal: AbortSignal.timeout(5000),
+      });
+      const result = await response.json().catch(() => ({}));
+      if (response.ok && result.ok && result.active === false) controller.abort();
+    } catch { /* Uma falha transitória de rede não cancela o trabalho. */ }
+    finally { checking = false; }
+  }
+  await check();
+  const timer = setInterval(() => void check(), 2000);
+  try { return await runCodexImageAsync(options, { signal: controller.signal }); }
+  finally { clearInterval(timer); }
+}
+
 // Pede ao app a DIRECAO DE ARTE do produto (1 brief visual que as 4 imagens
 // compartilham). O app gera com IA e cacheia; aqui so consumimos. Falha -> null
 // (o robo gera no modo antigo, sem brief).
@@ -186,7 +161,7 @@ async function fetchArtDirection(productId) {
   try {
     const res = await fetch(`${baseUrl}/api/images/art-direction?${q}`, {
       method: "POST",
-      headers: robotRequestHeaders(true),
+      headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ productId }),
     });
     const json = await res.json().catch(() => ({}));
@@ -209,13 +184,15 @@ async function fetchStyleBrief(productId, slot) {
   try {
     const res = await fetch(`${baseUrl}/api/images/style-brief?${q}`, {
       method: "POST",
-      headers: robotRequestHeaders(true),
+      headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ productId, slot }),
     });
     const json = await res.json().catch(() => ({}));
     if (res.ok && json.ok && json.styleBrief) {
-      console.log(`    estilo da referencia ${json.cached ? "(cache)" : "(extraido)"}: ${String(json.styleBrief).slice(0, 90)}...`);
-      return json.styleBrief;
+      const tipo = json.tipo === "foto" ? "foto" : "arte";
+      const origem = tipo === "foto" ? "ideia aceita" : `estilo da referencia ${json.cached ? "(cache)" : "(extraido)"}`;
+      console.log(`    ${origem}: ${String(json.styleBrief).slice(0, 90)}...`);
+      return { styleBrief: json.styleBrief, tipo, fotoBaseUrl: json.fotoBaseUrl || null };
     }
     console.error(`    (sem brief de estilo: ${json.error || res.status})`);
   } catch (e) {
@@ -229,16 +206,41 @@ async function fetchStyleBrief(productId, slot) {
 // devolve retry=true (o produto volta no proximo poll, pra gerar a peca com a
 // area da estampa lisa); se ja estava sem estampa, pausa e mostra "use suas
 // proprias fotos". Devolve true quando vale tentar de novo.
-async function reportBlocked(productId, reason) {
+async function reportBlocked(productId, reason, slot, generationId) {
   try {
     const r = await fetch(`${baseUrl}/api/images/report-block?${q}`, {
       method: "POST",
-      headers: robotRequestHeaders(true),
-      body: JSON.stringify({ productId, reason }),
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ productId, reason, slot, generationId }),
     });
     const j = await r.json().catch(() => ({}));
     return Boolean(j?.retry);
   } catch { return false; }
+}
+
+// Registra a cota/tokens logo depois de cada execucao do Codex, sem depender do
+// upload: a imagem pode ser salva localmente ou a tentativa pode falhar.
+async function reportCodexUsage(productId, slot, gen) {
+  try {
+    const r = await fetch(`${baseUrl}/api/images/usage?${q}`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        productId,
+        slot,
+        generatedImage: Boolean(gen.ok),
+        tokens: gen.usage?.tokens || null,
+        rateLimits: gen.usage?.rateLimits || null,
+        codexAccountEmail: readCodexAccountIdentity()?.email || null,
+      }),
+    });
+    if (!r.ok) {
+      const j = await r.json().catch(() => ({}));
+      console.error(`    (nao foi possivel registrar o uso do Codex: ${j.error || r.status})`);
+    }
+  } catch (e) {
+    console.error(`    (nao foi possivel enviar o uso do Codex: ${e.message})`);
+  }
 }
 
 // Gera os slots faltantes de um produto e devolve cada um pro app.
@@ -288,14 +290,18 @@ async function processProduct(product, imageSet) {
   const wantedKeys = Array.isArray(product.slots) && product.slots.length ? product.slots : conjunto.map((i) => i.key);
 
   // Slots EXTRAS 5/6 ("imagem por referencia"): nao estao no conjunto, que e o
-  // catalogo FIXO dos 4 slots de todo produto. Cada um vem do app com a sua foto
-  // de estilo (product.styleReferences) e vira uma entrada propria aqui - a
-  // presenca de styleReferenceUrl e o que faz o loop trocar de prompt la embaixo.
+  // catalogo FIXO dos 4 slots de todo produto. Cada um vem do app ja resolvido -
+  // por FOTO de estilo (product.styleReferences) ou por IDEIA aceita pelo operador
+  // (product.ideaSlots, lib/foto-ideas.ts) - e vira uma entrada propria aqui.
+  // `usaBrief` e o que faz o loop pedir o texto ao /style-brief la embaixo; os dois
+  // casos passam por la, o que muda e o prompt que o texto vai alimentar.
   const styleRefs = product.styleReferences && typeof product.styleReferences === "object" ? product.styleReferences : {};
+  const ideaSlots = Array.isArray(product.ideaSlots) ? product.ideaSlots : [];
   const REF_LABELS = { "5-referencia-1": "Referência 1", "6-referencia-2": "Referência 2" };
   const catalogo = [
     ...conjunto,
-    ...Object.keys(styleRefs).map((key) => ({ key, label: REF_LABELS[key] || key, styleReferenceUrl: styleRefs[key] })),
+    ...Object.keys(styleRefs).map((key) => ({ key, label: REF_LABELS[key] || key, usaBrief: true })),
+    ...ideaSlots.map((key) => ({ key, label: REF_LABELS[key] || key, usaBrief: true })),
   ];
   let wanted = catalogo.filter((i) => wantedKeys.includes(i.key) && (failCounts.get(`${product.id}:${i.key}`) || 0) < MAX_SLOT_FAILS);
   if (localDir) {
@@ -332,14 +338,17 @@ async function processProduct(product, imageSet) {
   let ok = 0;
   let fail = 0;
   for (const img of wanted) {
+    let claimToken;
+    let claimJson;
     // Reivindica o slot: se outro robo ja pegou (ou ja foi gerado), pula.
     try {
       const claimRes = await fetch(`${baseUrl}/api/images/claim?${q}`, {
         method: "POST",
-        headers: robotRequestHeaders(true),
-        body: JSON.stringify({ productId: product.id, slot: img.key }),
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ productId: product.id, slot: img.key, imageEditVersion: 2, claimTokenVersion: 1 }),
       });
-      const claimJson = await claimRes.json().catch(() => ({}));
+      claimJson = await claimRes.json().catch(() => ({}));
+      claimToken = claimJson.claimToken;
       if (!claimJson.claimed) {
         console.log(`  - ${img.label} [${img.key}] pulado (${claimJson.reason || "indisponivel"})`);
         continue;
@@ -349,33 +358,75 @@ async function processProduct(product, imageSet) {
       continue;
     }
 
-    const correction = product.corrections?.[img.key] || "";
+    const correction = imageCorrectionText(claimJson.editImage || {});
     console.log(`  - ${img.label} [${img.key}] gerando...${correction ? ` (correcao: ${correction.slice(0, 60)})` : ""}`);
-    const refsDoSlot = await refsParaSlot(img.key);
+    const edit = buildImageEditContext({ image: claimJson.editImage || {}, referenceUrls: allUrls });
+    const generationContext = buildImageGenerationContext({ image: claimJson.editImage || {}, referenceUrls: allUrls });
+    const requiredReferences = edit?.referenceUrls || (generationContext?.referenceUrls.length ? generationContext.referenceUrls : null);
+    let refsDoSlot = requiredReferences ? await baixarLista(requiredReferences) : await refsParaSlot(img.key);
+    if (requiredReferences && refsDoSlot.urls.length !== requiredReferences.length) {
+      console.error("    ✗ Falha ao baixar uma referência obrigatória da edição; pedido preservado para nova tentativa.");
+      await releaseSlot(product.id, img.key, claimJson.generationId);
+      failCounts.set(`${product.id}:${img.key}`, (failCounts.get(`${product.id}:${img.key}`) || 0) + 1);
+      fail++;
+      continue;
+    }
 
     // Slot 5/6: o Codex recebe SO as fotos do produto. A composicao da referencia
     // chega como TEXTO (fetchStyleBrief) - a foto de estilo nunca e anexada, e e
     // isso que garante que a marca dela nao tem como ser copiada.
     let prompt;
-    if (img.styleReferenceUrl) {
-      const styleBrief = await fetchStyleBrief(product.id, img.key);
-      if (!styleBrief) {
-        console.error(`    ✗ ${img.label}: sem o estilo da referencia - pulando o slot.`);
-        await releaseSlot(product.id, img.key);
+    if (edit) {
+      prompt = edit.prompt;
+    } else if (img.usaBrief) {
+      const brief = await fetchStyleBrief(product.id, img.key);
+      if (!brief) {
+        console.error(`    ✗ ${img.label}: sem o brief do slot - pulando o slot.`);
+        await releaseSlot(product.id, img.key, claimJson.generationId);
         failCounts.set(`${product.id}:${img.key}`, (failCounts.get(`${product.id}:${img.key}`) || 0) + 1);
         fail++;
         continue;
       }
-      prompt = buildReferenceStylePrompt({ styleBrief, title: product.title, desc: product.desc, imageCount: refsDoSlot.paths.length, artDirection, correction });
+      // IDEIA ACEITA: a foto de referencia que sustenta a ideia vai PRIMEIRO pro
+      // gerador, e as demais atras (contexto do produto). Sem isso o slot 5/6 caia
+      // no refsPadrao - as primeiras fotos da lista - e o "macro no filete da foto 3"
+      // saia de um detalhe que o gerador nunca viu. Se a foto base nao baixar, o slot
+      // FALHA: gerar sem ela e exatamente o caso que inventa.
+      if (brief.fotoBaseUrl && !requiredReferences) {
+        const ordem = [brief.fotoBaseUrl, ...allUrls.filter((u) => u !== brief.fotoBaseUrl)].slice(0, codexRefLimit);
+        const comBase = await baixarLista(ordem);
+        if (comBase.urls[0] !== brief.fotoBaseUrl) {
+          console.error(`    ✗ ${img.label}: nao consegui baixar a foto de referencia da ideia - pulando o slot.`);
+          await releaseSlot(product.id, img.key, claimJson.generationId);
+          failCounts.set(`${product.id}:${img.key}`, (failCounts.get(`${product.id}:${img.key}`) || 0) + 1);
+          fail++;
+          continue;
+        }
+        refsDoSlot = comBase;
+      }
+      const comum = { title: product.title, desc: product.desc, imageCount: refsDoSlot.paths.length, artDirection, correction };
+      // "foto" = ideia aceita pelo operador (reenquadramento do produto real);
+      // "arte" = composicao vinda de uma foto de referencia. Objetivos opostos,
+      // prompts separados - ver scripts/image-prompt.mjs.
+      prompt = brief.tipo === "foto"
+        ? buildIdeaPhotoPrompt({ ideia: brief.styleBrief, fotoBaseNaPrimeira: Boolean(brief.fotoBaseUrl), ...comum })
+        : buildReferenceStylePrompt({ styleBrief: brief.styleBrief, ...comum });
     } else {
       prompt = buildPrompt(img, { title: product.title, desc: product.desc, imageCount: refsDoSlot.paths.length, artDirection, correction, imageSet, plainPrint: Boolean(product.plainPrint), sensitiveLevel: Number(product.sensitiveLevel) || 0 });
     }
+    if (!edit && generationContext) prompt = `${generationContext.prompt}\n\n${prompt}`;
     const genStart = Date.now();
-    const gen = runCodexImage({ images: refsDoSlot.paths, prompt });
+    const gen = img.usaBrief
+      ? await generateCancellableReference(product.id, img.key, claimToken, { images: refsDoSlot.paths, prompt })
+      : runCodexImage({ images: refsDoSlot.paths, prompt });
     const genSec = Math.round((Date.now() - genStart) / 1000);
-    await reportUsage(product.id, img.key, gen.usage);
+    await reportCodexUsage(product.id, img.key, gen);
+    if (gen.cancelled) {
+      console.log(`    - ${img.label}: geração cancelada ou referência substituída pelo operador.`);
+      continue;
+    }
     if (!gen.ok) {
-      await releaseSlot(product.id, img.key); // libera pra nao travar em "generating"
+      if (!gen.blocked) await releaseSlot(product.id, img.key, claimJson.generationId);
       fail++;
       // SESSAO DO CODEX REVOGADA/EXPIRADA: nao adianta tentar mais NADA (ficaria so
       // gastando e falhando). Para o robo na hora com instrucao clara de relogin.
@@ -390,7 +441,8 @@ async function processProduct(product, imageSet) {
       // INTEIRO na hora e avisa o app pra marcar "use suas proprias fotos".
       if (gen.blocked) {
         console.error(`    ⛔ ${img.label} bloqueado pela politica de conteudo da OpenAI (apos ${genSec}s).`);
-        const retry = await reportBlocked(product.id, gen.error);
+        const retry = await reportBlocked(product.id, gen.error, img.key, claimJson.generationId);
+        await releaseSlot(product.id, img.key, claimJson.generationId);
         if (retry) {
           // O app ligou o modo "sem estampa" (estampa de marca licenciada). NAO
           // marcar failCounts aqui: o produto precisa voltar no proximo poll pra
@@ -412,7 +464,7 @@ async function processProduct(product, imageSet) {
       mkdirSync(join(dest, ".."), { recursive: true });
       copyFileSync(gen.path, dest);
       console.log(`    ✔ salva localmente em ${genSec}s: ${dest}`);
-      await releaseSlot(product.id, img.key); // nao subiu - libera o "generating" no app
+      await releaseSlot(product.id, img.key, claimJson.generationId); // nao subiu - libera o "generating" no app
       ok++;
       continue;
     }
@@ -424,19 +476,23 @@ async function processProduct(product, imageSet) {
     try {
       const upRes = await fetch(`${baseUrl}/api/images/upload?${q}`, {
         method: "POST",
-        headers: robotRequestHeaders(true),
+        headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           productId: product.id,
           slot: img.key,
+          claimToken,
           label: img.label,
           // A foto que ESTE slot realmente usou, nao a capa: gravar sempre a foto 1
           // fazia a auditoria dizer "usei a capa" em slot que recebeu outra foto.
-          refImageUrl: refsDoSlot.urls[0] || product.refImageUrl,
+          refImageUrl: refsDoSlot.urls.find(url => allUrls.includes(url)) || product.refImageUrl,
+          referenceUrls: refsDoSlot.urls,
+          appliedCorrections: edit?.corrections || generationContext?.corrections,
+          generationId: claimJson.generationId,
           imageBase64,
-          promptUsed: prompt.slice(0, 2000),
+          promptUsed: prompt,
           tokens: gen.usage?.tokens || null,
           rateLimits: gen.usage?.rateLimits || null,
-          codexAccountEmail: REQUIRED_CODEX_EMAIL,
+          codexAccountEmail: readCodexAccountIdentity()?.email || null,
         }),
       });
       const upJson = await upRes.json().catch(() => ({}));
@@ -444,15 +500,17 @@ async function processProduct(product, imageSet) {
       if (upRes.ok && upJson.ok) {
         console.log(`    ✔ enviada em ${upSec}s: ${upJson.image?.publicUrl || "(ok)"}`);
         ok++;
+      } else if (upRes.status === 409 && upJson.cancelled) {
+        console.log(`    - geração cancelada ou substituída pelo operador: resultado ignorado.`);
       } else {
         console.error(`    ✗ upload falhou (${upRes.status}): ${upJson.error || "resposta invalida"}`);
         failCounts.set(`${product.id}:${img.key}`, (failCounts.get(`${product.id}:${img.key}`) || 0) + 1);
-        await releaseSlot(product.id, img.key);
+        await releaseSlot(product.id, img.key, claimJson.generationId);
         fail++;
       }
     } catch (e) {
       console.error(`    ✗ upload erro: ${e.message}`);
-      await releaseSlot(product.id, img.key);
+      await releaseSlot(product.id, img.key, claimJson.generationId);
       fail++;
     }
   }
@@ -461,19 +519,12 @@ async function processProduct(product, imageSet) {
 
 // Roda um ciclo: busca pendentes e processa. Devolve quantos havia.
 async function runCycle() {
-  assertRequiredCodexAccount();
   const rolesQ = roles ? `&roles=${encodeURIComponent(roles)}` : "";
-  const pendRes = await fetch(`${baseUrl}/api/images/pending?${q}${rolesQ}`, {
-    headers: robotRequestHeaders(),
-  });
+  const pendRes = await fetch(`${baseUrl}/api/images/pending?${q}${rolesQ}`);
   const pend = await pendRes.json().catch(() => ({}));
   if (!pendRes.ok || !pend.ok) {
     const msg = `ERRO ao buscar pendentes (${pendRes.status}): ${pend.error || "resposta invalida"}`;
     if (pendRes.status === 401) throw new Error(`${msg}\nToken invalido/expirado - gere outro em ${baseUrl}/api/images/robot-token`);
-    if (pendRes.status === 403 && /exige a conta Codex/i.test(String(pend.error || ""))) {
-      console.error(`${msg}\nAtualize ou baixe novamente o robô para aplicar a verificação de conta e modelo.`);
-      process.exit(1);
-    }
     throw new Error(msg);
   }
 

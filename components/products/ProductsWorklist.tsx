@@ -11,7 +11,8 @@ import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { BlingTagInput } from "@/components/BlingTagInput";
 import { BulkEnrichButton } from "@/components/BulkEnrichButton";
 import { RelookupButton } from "@/components/RelookupButton";
-import { TextEditModal } from "@/components/products/TextEditModal";
+import { TextEditModalLoader } from "@/components/products/TextEditModalLoader";
+import { ProductsViewSkeleton } from "@/components/products/ProductsViewSkeleton";
 import { useProductSelection } from "@/components/products/useProductSelection";
 import { useShiftClickRange } from "@/components/useShiftClickRange";
 import type { ErpSendChoice } from "@/components/products/useErpApiExport";
@@ -22,6 +23,7 @@ import { CATEGORY_REFERENCE_PHOTOS_ENABLED } from "@/lib/feature-flags";
 import type { QueueProduct } from "@/lib/product-queue";
 import { fromJsonString } from "@/lib/json";
 import { imageThumb } from "@/lib/image-thumb";
+import { ProductThumbnail } from "@/components/ProductThumbnail";
 import { saveFilteredQueue } from "@/lib/filtered-queue";
 import { ALL_SLOTS } from "@/lib/image-roles";
 import { scorePercent } from "@/components/Badges";
@@ -33,9 +35,9 @@ function relationBucket(relationType: string | null | undefined) {
   return relationType === "parent" || relationType === "variation" ? relationType : "simple";
 }
 
-function imageMatches(product: QueueProduct, filter: string) {
+function imageMatches(product: QueueProduct, filter: string, requiredPhotoCount: number) {
   if (filter === "all") return true;
-  const c = imageCategory(product);
+  const c = imageCategory({ ...product, requiredPhotoCount });
   if (filter === "gerada") return c === "review" || c === "approved" || c === "generating";
   if (filter === "review") return c === "review";
   if (filter === "approved") return c === "approved";
@@ -132,18 +134,7 @@ function sendDescription(s: SendDialogState, erp: string) {
   return linhas.join("\n\n");
 }
 
-export function ProductsWorklist({
-  products,
-  isAdmin,
-  isCliente,
-  initialFilter,
-  initialImgFilter,
-  initialCategoryFilter,
-  projectId,
-  blingTag,
-  projectErp,
-  categories
-}: {
+type ProductsWorklistProps = {
   products: QueueProduct[];
   isAdmin: boolean;
   isCliente: boolean;
@@ -151,10 +142,35 @@ export function ProductsWorklist({
   initialImgFilter: string;
   initialCategoryFilter: string;
   projectId: string;
+  requiredPhotoCount: number;
+  baseOnly: boolean;
   blingTag: string;
   projectErp: "bling" | "olist";
   categories: { id: string; name: string }[];
-}) {
+};
+
+// A fila completa vem no RSC. Evita gerar tambem o HTML de centenas de linhas
+// no servidor; o navegador monta a tabela apos hidratar o skeleton inicial.
+export function ProductsWorklist(props: ProductsWorklistProps) {
+  const [mounted, setMounted] = useState(false);
+  useEffect(() => setMounted(true), []);
+  return mounted ? <ProductsWorklistContent {...props} /> : <ProductsViewSkeleton view="list" />;
+}
+
+function ProductsWorklistContent({
+  products,
+  isAdmin,
+  isCliente,
+  initialFilter,
+  initialImgFilter,
+  initialCategoryFilter,
+  projectId,
+  requiredPhotoCount,
+  baseOnly,
+  blingTag,
+  projectErp,
+  categories
+}: ProductsWorklistProps) {
   // Categoria/fotos de referencia (slots 5/6) e coisa de usuario interno: o
   // cliente nao tem essa funcionalidade (decisao do dono, 2026-08-25).
   const mostraCategoria = !isCliente && CATEGORY_REFERENCE_PHOTOS_ENABLED;
@@ -238,13 +254,14 @@ export function ProductsWorklist({
   }
 
   // Produto com status efetivo (override do modal) para o statusHumano refletir mudancas.
-  function withEffectiveStatus(p: QueueProduct): QueueProduct {
+  function withEffectiveStatus(p: QueueProduct): QueueProduct & { requiredPhotoCount: number; baseOnly: boolean } {
     const override = statusOverrides[p.id];
     const exportedNow = bling.exportedNow.has(p.id);
     const olistExportedNow = olist.exportedNow.has(p.id);
-    if (!override && !exportedNow && !olistExportedNow) return p;
     return {
       ...p,
+      requiredPhotoCount,
+      baseOnly,
       status: override ?? p.status,
       blingExportedAt: exportedNow ? (p.blingExportedAt ?? new Date()) : p.blingExportedAt,
       olistExportedAt: olistExportedNow ? (p.olistExportedAt ?? new Date()) : p.olistExportedAt
@@ -255,7 +272,7 @@ export function ProductsWorklist({
     const filtered = products.filter((p) => {
       const eff = withEffectiveStatus(p);
       if (!matchesFilter(eff, filter)) return false;
-      if (imgFilter !== "all" && !imageMatches(p, imgFilter)) return false;
+      if (imgFilter !== "all" && !imageMatches(p, imgFilter, requiredPhotoCount)) return false;
       const bucket = relationBucket(p.relationType);
       // "grade" = pai + variacoes juntos, sem os simples.
       if (typeFilter === "grade" ? bucket === "simple" : typeFilter !== "all" && bucket !== typeFilter) return false;
@@ -554,8 +571,7 @@ export function ProductsWorklist({
               // assinado expirado, proxy aninhado). Cai no estado "sem foto" em
               // vez de renderizar <img> sem src.
               const frameThumb = imageThumb(framePhoto, 96);
-              const ai = product.aiGenerations?.[0];
-              const hasAi = Boolean(ai?.titleSeo || ai?.descriptionHtml);
+              const hasAi = product.hasAi;
               const showLowConfidence = product.confidenceLevel === "baixa" && s.group === "revisar";
 
               return (
@@ -575,17 +591,9 @@ export function ProductsWorklist({
                   </td>
                   <td className="px-4 py-3">
                     <div className="flex items-start gap-2.5">
-                      <Link href={`/products/${product.id}`} className="flex shrink-0 items-start gap-1.5" title="Ver fotos do produto">
+                      <Link href={`/products/${product.id}`} prefetch={false} className="flex shrink-0 items-start gap-1.5" title="Ver fotos do produto">
                         {frameThumb ? (
-                          // loading="lazy": a lista nao pagina, entao 300 produtos x 5
-                          // miniaturas = ate 1500 chamadas a /_next/image DE UMA VEZ no
-                          // load. Cada uma faz o servidor baixar o original (~1,5 MB) do
-                          // Supabase e redimensionar com sharp - CPU saturada, o fetch do
-                          // otimizador estoura o limite de 7s ("TimeoutError code: 23") e
-                          // ate o /api/health para de responder, o que reinicia o
-                          // container. Com lazy so o que esta na tela e pedido.
-                          // eslint-disable-next-line @next/next/no-img-element
-                          <img src={frameThumb} alt="" loading="lazy" decoding="async" title={aiPhoto ? "Foto de fundo branco gerada" : "Sua foto do produto"} className="h-11 w-11 shrink-0 rounded-control border object-cover" style={{ borderColor: "var(--line)" }} />
+                          <ProductThumbnail src={frameThumb} alt="" title={aiPhoto ? "Foto de fundo branco gerada" : "Sua foto do produto"} className="h-11 w-11 shrink-0 rounded-control border object-cover" style={{ borderColor: "var(--line)" }} />
                         ) : (
                           <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-control border border-dashed" style={{ borderColor: "var(--line)", color: "var(--muted)" }}>
                             <ImageOff size={15} />
@@ -597,8 +605,7 @@ export function ProductsWorklist({
                               const img = product.images.find((i) => i.slot === slot);
                               const tone = img ? SLOT_TONE_VAR[img.status] : undefined;
                               return img?.publicUrl ? (
-                                // eslint-disable-next-line @next/next/no-img-element
-                                <img key={slot} src={imageThumb(img.publicUrl, 48)} alt="" loading="lazy" decoding="async" className="h-5 w-5 rounded-sm border object-cover" style={{ borderColor: tone || "var(--line)" }} />
+                                <ProductThumbnail key={slot} src={imageThumb(img.publicUrl, 48)} alt="" className="h-5 w-5 rounded-sm border object-cover" style={{ borderColor: tone || "var(--line)" }} />
                               ) : (
                                 <div key={slot} className="h-5 w-5 rounded-sm border border-dashed" style={{ borderColor: tone || "var(--line)" }} />
                               );
@@ -607,7 +614,7 @@ export function ProductsWorklist({
                         )}
                       </Link>
                       <div className="min-w-0">
-                        <Link className="font-semibold hover:underline" style={{ color: "var(--ink)" }} href={`/products/${product.id}`}>
+                        <Link className="font-semibold hover:underline" style={{ color: "var(--ink)" }} href={`/products/${product.id}`} prefetch={false}>
                           {product.originalName}
                         </Link>
                         <p className="mt-1 text-xs" style={{ color: "var(--muted)" }}>SKU {product.sku ?? "-"}</p>
@@ -646,7 +653,7 @@ export function ProductsWorklist({
                               <button
                                 type="button"
                                 onClick={() => toggleShareDescription(product.id, !shareDesc)}
-                                title="Variações usam a descrição do pai no export Bling - assim só precisam gerar foto (não geram descrição propria)"
+                                title="Variações sem texto manual próprio usam a descrição do pai. Se houver descrição manual na variação, ela gera e exporta uma descrição combinada com a fonte do pai."
                                 className="inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-semibold"
                                 style={
                                   shareDesc
@@ -683,7 +690,7 @@ export function ProductsWorklist({
                           <Pencil size={13} /> Texto
                         </button>
                       )}
-                      <LinkButton href={`/products/${product.id}`}>{s.group === "revisar" ? "Revisar" : "Ver"}</LinkButton>
+                      <LinkButton href={`/products/${product.id}`} prefetch={false}>{s.group === "revisar" ? "Revisar" : "Ver"}</LinkButton>
                     </div>
                   </td>
                 </tr>
@@ -717,8 +724,10 @@ export function ProductsWorklist({
       </div>
 
       {modalProduct && (
-        <TextEditModal
-          product={modalProduct}
+        <TextEditModalLoader
+          key={modalProduct.id}
+          productId={modalProduct.id}
+          productName={modalProduct.originalName}
           onClose={() => setActiveModalId(null)}
           onStatusChange={(productId, status) => setStatusOverrides((prev) => ({ ...prev, [productId]: status }))}
         />
@@ -832,7 +841,7 @@ export function ProductsWorklist({
                 <option value="all">Todas</option>
                 <option value="gerada">Com IA gerada</option>
                 <option value="review">IA a revisar</option>
-                <option value="approved">IA aprovada (4/4)</option>
+                <option value="approved">Fotos aprovadas ({requiredPhotoCount}/{requiredPhotoCount})</option>
                 <option value="none">Sem imagem</option>
                 <option value="own">Minhas fotos</option>
               </Select>

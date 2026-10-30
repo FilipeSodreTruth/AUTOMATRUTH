@@ -98,3 +98,26 @@ function listarLinhas(linhas: LinhaRelacao[]) {
   const mostradas = numeros.slice(0, 10).join(", ");
   return numeros.length > 10 ? `${mostradas} e mais ${numeros.length - 10}` : mostradas;
 }
+
+// Variacao aponta pro pai por parentSku (string, sem FK) - trocar o SKU de um pai
+// orfanava todas as filhas em silencio (o export Bling/Olist, a precificacao e a
+// aprovacao buscam as variacoes por `parentSku == pai.sku`). Roda no MESMO
+// $transaction do update do SKU. Vale pelas duas portas de troca de SKU: a
+// planilha (sheet-sync) e a edicao celula-a-celula ([id]/sheet-data).
+// Nao viramos parentSku em FK: a string e lida em dezenas de consultas e a
+// cascata resolve o caso real (ver docs/superpowers/specs/
+// 2026-09-17-identidade-produto-planilha-design.md).
+export async function renomearParentSkuDasVariacoes(
+  database: { productReview: { updateMany: (args: any) => Promise<unknown> } },
+  projectId: string,
+  skuAntigo: string | null | undefined,
+  skuNovo: string | null | undefined
+) {
+  const antigo = String(skuAntigo ?? "").trim();
+  const novo = String(skuNovo ?? "").trim();
+  if (!antigo || !novo || antigo === novo) return;
+  await database.productReview.updateMany({
+    where: { projectId, parentSku: antigo },
+    data: { parentSku: novo }
+  });
+}

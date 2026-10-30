@@ -1,5 +1,7 @@
-import { describe, it, expect } from "vitest";
-import { slotRole, requestedSlots, modelForSlot, TEXT_SLOTS, PHOTOGRAPHIC_SLOTS } from "@/lib/image-roles";
+import { describe, it, expect, vi, afterEach } from "vitest";
+import { slotRole, requestedSlots, modelForSlot, ALL_SLOTS, REFERENCE_SLOTS, TEXT_SLOTS, PHOTOGRAPHIC_SLOTS } from "@/lib/image-roles";
+
+afterEach(() => vi.unstubAllEnvs());
 
 describe("image-roles", () => {
   it("mapeia cada slot ao papel certo", () => {
@@ -28,15 +30,18 @@ describe("image-roles", () => {
     expect(requestedSlots(null, "2-especificacoes,xxx")).toEqual(["2-especificacoes"]);
   });
 
-  it("modelForSlot: fotografico usa default gpt-image-2/medium; texto respeita env", () => {
-    delete process.env.OPENAI_IMAGE_MODEL_PHOTO;
-    delete process.env.OPENAI_IMAGE_QUALITY_PHOTO;
-    expect(modelForSlot("1-fundo-branco")).toEqual({ model: "gpt-image-2", quality: "medium" });
-    expect(modelForSlot("4-ambientada")).toEqual({ model: "gpt-image-2", quality: "medium" });
-    process.env.OPENAI_IMAGE_MODEL_TEXT = "modelo-x";
-    expect(modelForSlot("2-especificacoes").model).toBe("modelo-x");
-    delete process.env.OPENAI_IMAGE_MODEL_TEXT;
-    expect(modelForSlot("3-avaliacoes")).toEqual({ model: "gpt-image-1.5", quality: "medium" });
+  it("usa GPT Image 2.5 Sunburst em todos os slots quando não há configuração explícita", () => {
+    for (const key of ["OPENAI_IMAGE_MODEL_PHOTO", "OPENAI_IMAGE_QUALITY_PHOTO", "OPENAI_IMAGE_MODEL_TEXT", "OPENAI_IMAGE_QUALITY_TEXT"]) vi.stubEnv(key, "");
+    for (const slot of [...ALL_SLOTS, ...REFERENCE_SLOTS]) expect(modelForSlot(slot)).toEqual({model:"gpt-image-2.5-sunburst",quality:"medium"});
+  });
+
+  it("respeita configurações explícitas de modelo e qualidade por papel", () => {
+    vi.stubEnv("OPENAI_IMAGE_MODEL_TEXT", "modelo-texto");
+    vi.stubEnv("OPENAI_IMAGE_QUALITY_TEXT", "high");
+    vi.stubEnv("OPENAI_IMAGE_MODEL_PHOTO", "modelo-foto");
+    vi.stubEnv("OPENAI_IMAGE_QUALITY_PHOTO", "low");
+    expect(modelForSlot("2-especificacoes")).toEqual({model:"modelo-texto",quality:"high"});
+    expect(modelForSlot("4-ambientada")).toEqual({model:"modelo-foto",quality:"low"});
   });
 
   it("buildPrompt gera prompt nao-vazio para os 4 slots com target openai", async () => {

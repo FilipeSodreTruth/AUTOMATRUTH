@@ -25,7 +25,8 @@ const ACTION_LABELS: Record<string, { label: string; color: string }> = {
   "project.untrash": { label: "Restaurou da lixeira", color: "var(--ok)" },
   "project.reset": { label: "Resetou produtos", color: "var(--danger)" },
   "project.archive": { label: "Arquivou projeto", color: "var(--warn)" },
-  "project.restore": { label: "Desarquivou projeto", color: "var(--ok)" }
+  "project.restore": { label: "Desarquivou projeto", color: "var(--ok)" },
+  "project.photo-export-requirement": { label: "Alterou exigência de fotos", color: "var(--info)" }
 };
 
 function describeDetail(action: string, detail: string | null) {
@@ -33,6 +34,9 @@ function describeDetail(action: string, detail: string | null) {
   const parsed = fromJsonString<Record<string, unknown>>(detail, {});
   if ((action === "project.delete" || action === "project.reset") && typeof parsed.deletedProducts === "number") {
     return `${parsed.deletedProducts} produto(s) apagado(s)`;
+  }
+  if (action === "project.photo-export-requirement" && typeof parsed.requiresFullImageSetAfter === "boolean") {
+    return parsed.requiresFullImageSetAfter ? "Voltou a exigir fotos completas" : "Liberou exportação com fotos atuais";
   }
   return null;
 }
@@ -48,7 +52,7 @@ export function AuditLogPanel({ rows }: { rows: AuditRow[] }) {
         <h2 className="text-base font-semibold" style={{ color: "var(--ink)" }}>Trilha de auditoria</h2>
       </div>
       <p className="mb-4 text-sm" style={{ color: "var(--muted)" }}>
-        Quem excluiu, arquivou ou restaurou projetos. Use para rastrear projetos que sumiram.
+        Quem excluiu, arquivou, restaurou ou alterou a exigência de fotos dos projetos.
       </p>
       {rows.length === 0 ? (
         <p className="rounded-card px-3 py-6 text-center text-sm" style={{ background: "var(--bg)", color: "var(--muted)" }}>

@@ -33,7 +33,7 @@ export type Marca = { p: number; t: number };
 export type Snapshot = {
   projetos: SnapshotProjeto[];
   finalizados: Array<{ p: ChaveProjeto; nome: string; email: string; t: number }>;
-  fotos: Marca[]; // 1 por foto APROVADA (slot de referencia nao entra)
+  fotos: Marca[]; // 1 por foto aprovada que conta para a meta do projeto
   descricoes: Marca[]; // 1 por descricao GERADA pela IA (createdAt da geracao)
   atividade: Marca[]; // 1 por produto: quando mexeram nele pela ultima vez
   // As DUAS pontas do fluxo, por dia (fuso de Brasilia):
@@ -48,10 +48,9 @@ export const chaveDe = (projectId: string | null, projectName: string | null): C
   projectId ?? `name:${projectName || "(sem projeto)"}`;
 
 // Terceiro contador de foto aprovada do sistema (grafico diario e tally por
-// usuario do /relatorios). A tabela de medidas entra na mesma exclusao dos
-// slots de referencia: e arte extra, nao uma das 4 do produto.
-export const ehFotoQueConta = (slot: string, status: string) =>
-  status === "approved" && countsAsRequiredPhoto(slot);
+// usuario do /relatorios). A regra considera a meta do projeto e exclui tabela de medidas.
+export const ehFotoQueConta = (slot: string, status: string, requiredPhotoCount = 4) =>
+  status === "approved" && countsAsRequiredPhoto(slot, requiredPhotoCount);
 
 export function finalizadoParaSnapshot(f: FinalizedProduct) {
   return { p: chaveDe(f.projectId, f.projectName), nome: f.projectName, email: f.creditedEmail, t: f.finalizedAt.getTime() };

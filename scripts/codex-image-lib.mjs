@@ -1,11 +1,11 @@
 // Execucao no Codex (image_gen). Os PROMPTS moram em image-prompt.mjs (fonte unica,
 // usada tambem pelo worker de servidor). Re-exportados aqui para compatibilidade.
-import { spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, statSync, symlinkSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { homedir, tmpdir } from "node:os";
 import { delimiter, join, resolve } from "node:path";
-export { IMAGE_SET, imageSetFor, buildPrompt, buildReferenceStylePrompt, commonRules, FIDELITY, FORBIDDEN_COPY, BRAND_STYLE, CATEGORY_AMBIANCE } from "./image-prompt.mjs";
+export { IMAGE_SET, imageSetFor, buildPrompt, buildReferenceStylePrompt, buildIdeaPhotoPrompt, commonRules, FIDELITY, FORBIDDEN_COPY, BRAND_STYLE, CATEGORY_AMBIANCE } from "./image-prompt.mjs";
 
 // INCIDENTE 2026-08-31: o Codex salva todo PNG em ~/.codex/generated_images, um
 // diretorio GLOBAL da maquina, e runCodexImage pegava "o mais recente". Com mais
@@ -200,16 +200,21 @@ export function resolveCodexBin() {
 // disponivel via CODEX_REASONING=high pra quem notar erro de fidelidade (pino/
 // rosca invertidos, produto flutuando) e preferir gastar mais janela por qualidade.
 //
-// Modelo fixo: gpt-6-luna. O argumento -c prevalece sobre o config.toml local;
-// nao aceitamos CODEX_MODEL do ambiente para impedir que cada maquina escolha um
-// modelo diferente. A validacao da conta e feita pelo robo antes de acessar a fila.
-export function runCodexImage({
+// Modelo: FIXO em gpt-5.6-terra (CODEX_MODEL troca). Antes o robo herdava o `model`
+// do config.toml do PC (isolateCodexHome faz symlink dele) e, num PC sem essa
+// linha, o Codex 0.154 abre no gpt-6-astra. Em 2026-09-14 as contas suporte@ e
+// vitor@ gastaram ~0,6-0,9% da semana por foto, contra <=0,09% no Sol (mesmo CLI,
+// mesmo plano, mesmos ~50 mil tokens por foto) - suspeita forte do Astra nos PCs
+// dos operadores. Terra em vez de Sol pela cota, mas o modelo NAO so repassa: ele
+// reescreve o prompt (~19k -> ~3k chars) e descreve o produto olhando a referencia,
+// entao a fidelidade depende dele - Sol volta via CODEX_MODEL se a revisao reprovar.
+function prepareCodexImage({
   images,
   prompt,
   codexBin = resolveCodexBin(),
   codexExtra = [
     "--dangerously-bypass-approvals-and-sandbox",
-    "-c", 'model="gpt-6-luna"',
+    "-c", `model="${process.env.CODEX_MODEL || "gpt-5.6-terra"}"`,
     "-c", `model_reasoning_effort="${process.env.CODEX_REASONING || "medium"}"`,
     "-c", 'model_reasoning_summary="none"',
   ],
@@ -233,12 +238,58 @@ export function runCodexImage({
   // com personagem/marca licenciada - Harry Potter, Disney, etc. - sao bloqueados).
   // Ainda imprimimos o output, so que ao final (spawnSync ja bloqueia ate terminar).
   // stderr tambem em PIPE: o erro de SESSAO REVOGADA (token_revoked etc.) sai nele.
-  const res = spawnSync(codexBin, ["exec", ...codexExtra, "--image", ...absImages], {
-    input: prompt,
-    stdio: ["pipe", "pipe", "pipe"],
-    encoding: "utf8",
-    cwd: workDir,
+  return { codexBin, args: ["exec", ...codexExtra, "--image", ...absImages], workDir, prompt, startMs, antes };
+}
+
+export function runCodexImage(options) {
+  const job = prepareCodexImage(options);
+  const res = spawnSync(job.codexBin, job.args, {
+    input: job.prompt, stdio: ["pipe", "pipe", "pipe"], encoding: "utf8", cwd: job.workDir,
   });
+  return collectCodexImage(job, res);
+}
+
+// A versão assíncrona permite consultar o cancelamento enquanto o Codex gera.
+// Mata o grupo de processos, incluindo o binário nativo iniciado pelo launcher.
+export function runCodexProcess(command, args, { input = "", cwd, signal } = {}) {
+  if (signal?.aborted) return Promise.resolve({ cancelled: true });
+  return new Promise(resolveResult => {
+    let stdout = "", stderr = "", error, forceKill;
+    const child = spawn(command, args, { cwd, detached: process.platform !== "win32", stdio: ["pipe", "pipe", "pipe"] });
+    child.stdout.on("data", data => { stdout += data; });
+    child.stderr.on("data", data => { stderr += data; });
+    const stop = () => {
+      if (!child.pid) return;
+      if (process.platform === "win32") {
+        spawnSync("taskkill", ["/pid", String(child.pid), "/T", "/F"], { stdio: "ignore", windowsHide: true });
+      } else {
+        try { process.kill(-child.pid, "SIGTERM"); } catch { child.kill("SIGTERM"); }
+        forceKill = setTimeout(() => { try { process.kill(-child.pid, "SIGKILL"); } catch {} }, 1500);
+        forceKill.unref();
+      }
+    };
+    signal?.addEventListener("abort", stop, { once: true });
+    if (signal?.aborted) stop();
+    child.on("error", failure => { error = failure; });
+    child.stdin.on("error", () => {}); // EPIPE ao cancelar antes de terminar o prompt.
+    child.stdin.end(input);
+    child.on("close", status => {
+      clearTimeout(forceKill);
+      signal?.removeEventListener("abort", stop);
+      resolveResult({ stdout, stderr, error, status, cancelled: signal?.aborted ?? false });
+    });
+  });
+}
+
+export async function runCodexImageAsync(options, { signal } = {}) {
+  if (signal?.aborted) return { ok: false, cancelled: true, error: "Geração cancelada pelo operador." };
+  const job = prepareCodexImage(options);
+  const res = await runCodexProcess(job.codexBin, job.args, { input: job.prompt, cwd: job.workDir, signal });
+  if (res.cancelled) return { ok: false, cancelled: true, error: "Geração cancelada pelo operador.", usage: latestSessionUsage(job.startMs) };
+  return collectCodexImage(job, res);
+}
+
+function collectCodexImage({ codexBin, startMs, antes }, res) {
   if (res.stdout) process.stdout.write(res.stdout);
   if (res.stderr) process.stderr.write(res.stderr);
   if (res.error) {
@@ -249,11 +300,14 @@ export function runCodexImage({
     return { ok: false, error: res.error.message + hint, usage: latestSessionUsage(startMs) };
   }
 
+  // Mesmo quando o Codex nao entrega PNG, a sessao pode ter consumido cota.
+  // O robo registra essa execucao separadamente do upload da imagem.
   const usage = latestSessionUsage(startMs);
+
   const combined = String(res.stdout || "") + "\n" + String(res.stderr || "");
   // Sessao do Codex/ChatGPT revogada -> NAO adianta tentar de novo (precisa relogar).
   if (/token_revoked|refresh_token_invalidated|invalidated oauth token|refresh token was revoked|session has ended|log ?out and sign ?in again/i.test(combined)) {
-    return { ok: false, authError: true, error: "Sessao do Codex expirou/foi revogada - rode 'codex login' de novo no PC do robo.", usage };
+    return { ok: false, authError: true, error: "Sessao do Codex expirou/foi revogada - rode 'codex login' de novo no PC do robo." };
   }
 
   let found = [];

@@ -68,6 +68,22 @@ beforeEach(() => {
 });
 
 describe("POST /api/pricing/results/[id]/simulate", () => {
+  it("simula com o custo atual do cadastro em vez do custo da rodada", async () => {
+    pricingResultFindUnique.mockResolvedValue({ ...savedResult,
+      productReview: { ...savedResult.productReview, cost: 28.25 } });
+    const response = await POST(request(), { params: Promise.resolve({ id: "result1" }) });
+    expect(response.status).toBe(200);
+    expect(evaluateMlPriceScenarios).toHaveBeenCalledWith(expect.objectContaining({ cost: 28.25 }));
+  });
+
+  it("custo removido no cadastro nao ressuscita o custo da rodada", async () => {
+    pricingResultFindUnique.mockResolvedValue({ ...savedResult,
+      productReview: { ...savedResult.productReview, cost: null } });
+    evaluateMlPriceScenarios.mockResolvedValue([{ netProfit: 40, netMarginPercent: 50 }]);
+    const response = await POST(request(), { params: Promise.resolve({ id: "result1" }) });
+    expect((await response.json()).scenarios[0]).toMatchObject({ netProfit: null, netMarginPercent: null });
+  });
+
   it("simula preco de produto sem custo - cotacao sai, lucro e margem ficam nulos", async () => {
     pricingResultFindUnique.mockResolvedValue({ ...savedResult, cost: null });
     evaluateMlPriceScenarios.mockResolvedValue([

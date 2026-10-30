@@ -18,6 +18,7 @@ export async function GET() {
     where: { projectId: project.id },
     orderBy: { createdAt: "asc" },
     select: {
+      rowId: true, blingProductId: true, parentSku: true,
       sku: true, originalName: true, ncm: true, price: true, stock: true, cost: true, gtin: true,
       brand: true, relationType: true, productType: true, rawSpreadsheetData: true
     }

@@ -15,6 +15,7 @@ import { prisma } from "@/lib/prisma";
 import { getSessionUser, isCliente } from "@/lib/session";
 import { ensureDimensionForCategory } from "@/lib/opportunities/category-dimensions";
 import { marketBand } from "@/lib/opportunities/market-band";
+import { hasManualScanSelection } from "@/lib/opportunities/scan-selection";
 import { calculateMlPricingScenario } from "@/lib/ml-pricing-scenarios";
 import { SCAN_STUDY_TYPE } from "@/lib/opportunities/scan-constants";
 import type { UiSellerReputation } from "@/lib/ml-pricing-context";
@@ -60,7 +61,7 @@ export async function GET(request: NextRequest, context: { params: Promise<{ id:
       comparables: {
         select: {
           id: true, title: true, price: true, permalink: true, position: true,
-          included: true, fullShipping: true, freeShipping: true, sponsored: true, sellerId: true, rawData: true
+          included: true, fullShipping: true, freeShipping: true, sponsored: true, sellerId: true, rawData: true, reviewedAt: true
         }
       }
     }
@@ -71,7 +72,7 @@ export async function GET(request: NextRequest, context: { params: Promise<{ id:
   const dimensao = await ensureDimensionForCategory(item.categoryId);
   if (!dimensao) return jsonError("Categoria sem peso/dimensao - o frete nao pode ser cotado.", 422);
 
-  const mercado = marketBand(item.comparables, 10, item.inputName);
+  const mercado = marketBand(item.comparables, 10, item.inputName, hasManualScanSelection(item.comparables));
   const mediana = mercado.summary?.median ?? item.cost * 2;
 
   const cenarios = await Promise.all(CENARIOS.map(async (cenario) => {

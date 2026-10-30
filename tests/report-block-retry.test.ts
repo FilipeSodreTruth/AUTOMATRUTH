@@ -4,11 +4,11 @@ import { NextRequest } from "next/server";
 const { verifyToken } = vi.hoisted(() => ({ verifyToken: vi.fn() }));
 vi.mock("@/lib/auth-token", () => ({ verifyToken }));
 
-const { findUnique, update, deleteMany } = vi.hoisted(() => ({
-  findUnique: vi.fn(), update: vi.fn(), deleteMany: vi.fn(),
+const { findUnique, update, updateMany } = vi.hoisted(() => ({
+  findUnique: vi.fn(), update: vi.fn(), updateMany: vi.fn(),
 }));
 vi.mock("@/lib/prisma", () => ({
-  prisma: { productReview: { findUnique, update }, productImage: { deleteMany } },
+  prisma: { productReview: { findUnique, update }, productImage: { updateMany } },
 }));
 
 import { POST } from "@/app/api/images/report-block/route";
@@ -16,7 +16,7 @@ import { POST } from "@/app/api/images/report-block/route";
 const chamar = (reason: string) =>
   POST(new NextRequest("https://app.test/api/images/report-block?token=t", {
     method: "POST",
-    body: JSON.stringify({ productId: "p1", reason }),
+    body: JSON.stringify({ productId: "p1", reason, slot: "5-referencia-1", generationId: "g1" }),
   }));
 
 const LICENCIADO = "Recusado pela politica de conteudo da OpenAI (produto licenciado/marca registrada).";
@@ -27,9 +27,9 @@ const produto = (extra: Record<string, unknown> = {}) => ({
 });
 
 beforeEach(() => {
-  verifyToken.mockReset(); update.mockReset(); findUnique.mockReset(); deleteMany.mockReset();
+  verifyToken.mockReset(); update.mockReset(); findUnique.mockReset(); updateMany.mockReset();
   verifyToken.mockResolvedValue({ scope: "robot", projectId: "proj-1" });
-  deleteMany.mockResolvedValue({});
+  updateMany.mockResolvedValue({count:1});
   update.mockResolvedValue({});
 });
 
@@ -81,4 +81,10 @@ describe("segunda recusa seguida liga o contorno", () => {
       data: expect.objectContaining({ imageGenApproved: false }),
     }));
   });
+});
+
+it("recusa antiga não libera a geração de outro robô nem muda o produto",async()=>{
+ findUnique.mockResolvedValue(produto());updateMany.mockResolvedValue({count:0});
+ const response=await chamar(LICENCIADO);
+ expect(response.status).toBe(409);expect(update).not.toHaveBeenCalled();
 });

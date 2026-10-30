@@ -23,7 +23,6 @@ export type MarketScanView = {
   comConcorrentes: number;
 };
 
-const COMANDO_LOGIN = "npm run market-scan -- --login";
 const PASTA_DO_PROJETO = "Documents/API-MercadoLivre";
 
 // Bloco de um passo: numero, o que faz, o comando e o botao de copiar. O operador
@@ -109,7 +108,7 @@ export function MarketScanPanel({ scans, isAdmin }: { scans: MarketScanView[]; i
       // as duas coisas divergem (a variavel dizia 3001 com o servidor na 3000) e o
       // robô ficaria batendo na porta errada. Em producao sao o mesmo valor.
       const base = window.location.origin;
-      setComando(`npm run market-scan -- --base-url ${base} --token ${body.token} --batch ${scan.id}`);
+      setComando(`npm run market-scan -- --base-url ${base} --token ${body.token} --batch ${scan.id} --intervalo 20`);
     } catch (falha) {
       setErro(falha instanceof Error ? falha.message : "Falha ao gerar o token do robô.");
     }
@@ -157,36 +156,29 @@ export function MarketScanPanel({ scans, isAdmin }: { scans: MarketScanView[]; i
         <div className="mt-4 rounded-control border p-4" style={{ borderColor: "var(--ok)" }}>
           <p className="text-sm font-semibold" style={{ color: "var(--ink)" }}>Como rodar a coleta</p>
           <p className="mt-1 text-xs" style={{ color: "var(--muted)" }}>
-            Abra o terminal na pasta do projeto (<code>{PASTA_DO_PROJETO}</code>) e rode os comandos abaixo.
+            Abra o terminal na pasta do projeto (<code>{PASTA_DO_PROJETO}</code>) e rode o comando abaixo.
           </p>
 
           <Passo
             numero={1}
-            titulo="Só na primeira vez nesta máquina"
-            comando={COMANDO_LOGIN}
-            copiado={copiado}
-            aoCopiar={setCopiado}
-          >
-            Abre uma janela do Chrome. Entre na sua conta do Mercado Livre e feche a janela — a sessão fica salva.
-            Sem isso, o Mercado Livre pede login no meio da rodada e ela para.
-          </Passo>
-
-          <Passo
-            numero={2}
-            titulo="A cada rodada"
+            titulo="Entrar no Mercado Livre e iniciar a coleta"
             comando={comando}
             copiado={copiado}
             aoCopiar={setCopiado}
           >
-            O token já vai embutido neste comando — não precisa buscar em outro lugar. Ele expira; se der
+            O Chrome abre antes da primeira busca. Entre na conta, conclua as verificações e volte ao terminal
+            para pressionar Enter. Não feche a janela. O robô espera sua confirmação sem limite de tempo e
+            reutiliza a sessão nas próximas rodadas. O token já vai embutido no comando. Se der
             &quot;token inválido&quot;, volte aqui e clique em Gerar comando de novo.
           </Passo>
 
           <p className="mt-3 text-[11px]" style={{ color: "var(--muted)" }}>
-            O robô abre uma janela do Chrome — ela precisa ficar visível, é o que faz o Mercado Livre responder.
+            Mantenha a janela do Chrome aberta. O robô espera pelo menos 20 segundos entre buscas e faz uma
+            pausa de dois minutos a cada dez. Se o Mercado Livre pedir login ou verificação, a coleta aguarda
+            sua ação na mesma janela. Em bloqueio ou limite de consultas, a rodada é interrompida sem insistir.
             Cada linha no terminal é um produto: quantos anúncios, em quantos deles veio a quantidade vendida e
-            quantos faltam. Se aparecer RODADA INTERROMPIDA, o ML pediu login e a rodada parou; nada do que já foi
-            coletado se perde, basta rodar o mesmo comando de novo. Ao terminar, recarregue esta página: a coluna
+            quantos faltam. Se aparecer RODADA INTERROMPIDA, confira o aviso no terminal antes de retomar com o
+            mesmo comando. Os itens já coletados são mantidos. Ao terminar, recarregue esta página: a coluna
             Coletados sobe e o veredito aparece no painel de competitividade.
           </p>
         </div>
@@ -233,10 +225,9 @@ export function MarketScanPanel({ scans, isAdmin }: { scans: MarketScanView[]; i
             </tbody>
           </table>
           <p className="mt-3 text-xs" style={{ color: "var(--muted)" }}>
-            O robô abre a busca de cada produto num navegador de verdade — é o único caminho: requisição que não
-            parece navegação leva o Mercado Livre a pedir verificação de conta. Roda sem janela, em segundo plano,
-            e leva cerca de 7 minutos para 100 produtos. Se o Mercado Livre pedir login no meio, a rodada para
-            inteira em vez de queimar o restante, e o que faltou volta para a fila.
+            A coleta começa após você confirmar o login do Mercado Livre no terminal. O Chrome fica aberto,
+            com pausas entre buscas. Esse ritmo reduz o volume de consultas, mas o Mercado Livre ainda pode
+            solicitar verificações. Resolva-as no navegador; o robô não as responde automaticamente.
           </p>
         </div>
       ) : (

@@ -2,7 +2,8 @@
 // decide quais estao FINALIZADOS e agrega por projeto e por usuario.
 //
 // "Finalizado" (definicao do produto): tem descricao APROVADA (AiGeneration com
-// status ai_approved) E 4 fotos aprovadas — ou 4+ fotos proprias no modo
+// status ai_approved) E a quantidade de fotos exigida pelo projeto aprovadas —
+// ou a mesma quantidade de fotos proprias no modo
 // "ja tenho minhas fotos". Credito do produto = quem aprovou o texto
 // (AiGeneration.approvedByEmail); historico sem esse dado cai em "(sem dono)".
 //
@@ -19,6 +20,8 @@ export type ReportProduct = {
   id: string;
   projectId: string | null;
   projectName: string | null;
+  requiredPhotoCount?: number | null;
+  baseOnly?: boolean | null;
   ownerEmail?: string | null; // dono do PROJETO (diferente de quem executou)
   createdAt: Date;
   updatedAt: Date;
@@ -113,17 +116,16 @@ export function finalizeProduct(p: ReportProduct): FinalizedProduct | null {
   const approvedGen = p.aiGenerations.find((g) => g.status === "ai_approved" && g.hasContent);
   if (!approvedGen) return null;
 
-  // Conta os 4 principais e as fotos proprias extras ("extra-N") - so os slots
-  // EXTRAS (5/6 de referencia visual e a tabela de medidas do conjunto roupa)
-  // ficam de fora: sao opcionais e nunca substituem uma das 4.
-  const approvedImages = p.images.filter((i) => i.status === "approved" && countsAsRequiredPhoto(i.slot));
-  // Foto DESCARTADA pelo revisor nao vai pro anuncio e nao sera refeita - ela baixa o
-  // total exigido, senao um produto entregue com 3 fotos nunca aparece como finalizado
-  // (e o credito do cliente nunca era debitado, ja que passa por aqui).
-  const descartadas = p.images.filter((i) => i.status === "discarded" && countsAsRequiredPhoto(i.slot)).length;
-  const necessarios = Math.max(1, SLOTS_NECESSARIOS - descartadas);
-  const temFotos = approvedImages.length >= necessarios || ownImageCount(p.ownImages) >= SLOTS_NECESSARIOS;
-  if (!temFotos) return null;
+  const requiredPhotoCount = p.requiredPhotoCount ?? SLOTS_NECESSARIOS;
+  // Slots principais, referencias IA (5/6) e uploads extra contam. A tabela de
+  // medidas e excluida por countsAsRequiredPhoto.
+  const approvedImages = p.images.filter((i) => i.status === "approved" && countsAsRequiredPhoto(i.slot, requiredPhotoCount));
+  // Projetos antigos mantem a regra historica de reduzir a meta ao descartar.
+  // Projetos novos precisam mesmo chegar a 6, usando referencia ou upload extra.
+  const descartadas = p.images.filter((i) => i.status === "discarded" && countsAsRequiredPhoto(i.slot, requiredPhotoCount)).length;
+  const necessarios = Math.max(1, requiredPhotoCount - (requiredPhotoCount === SLOTS_NECESSARIOS ? descartadas : 0));
+  const temFotos = approvedImages.length >= necessarios || ownImageCount(p.ownImages) >= requiredPhotoCount;
+  if (!p.baseOnly && !temFotos) return null;
 
   // finalizadoEm = ultimo instante entre a aprovacao do texto e a foto aprovada
   // mais recente. Historico (sem approvedAt) cai no updatedAt da geracao.
@@ -171,13 +173,12 @@ export function deletedToFinalized(d: DeletedProduct): FinalizedProduct | null {
 }
 
 // Fotos APROVADAS de um produto cuja aprovacao caiu na janela [de, ate).
-// Mesma regra de finalizeProduct: slot extra (referencia 5/6, tabela de medidas)
-// nao conta - senao o ranking de fotos por usuario infla.
+// Referencias IA contam nas fotos aprovadas; a tabela de medidas permanece excluida.
 export function approvedPhotosInWindow(p: ReportProduct, de: number, ate: number): number {
   return p.images.filter(
     (i) =>
       i.status === "approved" &&
-      countsAsRequiredPhoto(i.slot) &&
+      countsAsRequiredPhoto(i.slot, p.requiredPhotoCount ?? SLOTS_NECESSARIOS) &&
       i.updatedAt.getTime() >= de &&
       i.updatedAt.getTime() < ate
   ).length;
@@ -365,4 +366,3 @@ export function buildProductReport(
     byProject
   };
 }
-

@@ -1,3 +1,4 @@
+import { modeloDaTarefa, orcamentoTokens, PARAMS_RACIOCINIO } from "@/lib/ai-model";
 export interface CatalogCandidate {
   id?: string;
   catalog_product_id?: string;
@@ -16,7 +17,7 @@ export async function validateCatalogCandidates(
   candidates: CatalogCandidate[]
 ): Promise<CatalogCandidate[]> {
   const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), 20_000);
+  const timeout = setTimeout(() => controller.abort(), 60_000); // era 20_000: GLM + variacao de provedor
   try {
     const withId = candidates.filter((c) => c.id || c.catalog_product_id);
     if (!withId.length) return [];
@@ -30,7 +31,7 @@ export async function validateCatalogCandidates(
     }
 
     const baseUrl = (process.env.AI_BASE_URL || "https://openrouter.ai/api/v1").replace(/\/$/, "");
-    const model = process.env.AI_MODEL || "google/gemini-3-flash-preview";
+    const model = modeloDaTarefa("AI_MODEL_CATALOGO");
 
     const prompt = [
       `Produto de referencia: "${referenceName}"${referenceBrand ? ` (marca: ${referenceBrand})` : ""}`,
@@ -56,7 +57,8 @@ export async function validateCatalogCandidates(
           { role: "user", content: prompt }
         ],
         temperature: 0,
-        max_tokens: 150
+        max_tokens: orcamentoTokens(150),
+        ...PARAMS_RACIOCINIO
       }),
       signal: controller.signal
     });

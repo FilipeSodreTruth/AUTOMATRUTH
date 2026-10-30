@@ -127,6 +127,8 @@ model Project {
   assistantMessages AssistantMessage[]
   assistantComparisons AssistantComparison[]
   assistantLeases AssistantLease[]
+  blingMcpConnection ProjectBlingMcpConnection?
+  blingReadonlyConnection ProjectBlingReadonlyConnection?
   id            String        @id @default(cuid())
   name          String
   description   String?
@@ -141,6 +143,8 @@ model Project {
   // lib/erp-export-shared.ts). Nasce true; a migration que adiciona esta coluna faz
   // UPDATE manual para false em todo projeto que ja existia - so projeto novo exige.
   requiresFullImageSet Boolean @default(true)
+  // Projetos novos exigem 6 fotos aprovadas; a migration preserva os projetos atuais em 4.
+  requiredPhotoCount    Int     @default(6)
   // Projeto so de cadastro (titulo + descricao) - pula a etapa de imagens inteira e
   // nunca exige foto na exportacao, mesmo sendo criado depois desta feature.
   baseOnly              Boolean @default(false)
@@ -158,8 +162,6 @@ model Project {
   pricingRuns   PricingRun[]
   importBatches ImportBatch[]
   exportRecords ExportRecord[]
-  blingMcpConnection ProjectBlingMcpConnection?
-  blingReadonlyConnection ProjectBlingReadonlyConnection?
   blingApp      ProjectBlingApp?
   olistApp      ProjectOlistApp?
   marketplaceConfigs       ProjectMarketplaceConfig[]
@@ -448,6 +450,12 @@ model ProductImage {
   publicUrl       String?
   refImageUrl     String?       // foto de referencia usada (foto principal do anuncio vinculado)
   styleReferenceUrl String?     // imagem de referencia de ESTILO (slots 5/6, "imagem por referencia") - so composicao/layout, nunca a marca da referencia
+  // IDEIA DE FOTO aceita pelo operador (slots 5/6): JSON em string, no mesmo
+  // padrao de ProductReview.imageArtDirection - { texto, tipo, fotoBase, fotoBaseUrl }. E a
+  // TERCEIRA fonte do slot, irma da categoria e da foto manual (ver
+  // lib/product-category-images.ts). Mutuamente exclusiva com styleReferenceUrl:
+  // quem grava uma SEMPRE zera a outra, senao a precedencia vira adivinhacao.
+  ideaBrief       String?
   promptUsed      String?
   tokensTotal     Int?          // tokens gastos no Codex para gerar esta imagem
   tokensInput     Int?
@@ -468,6 +476,9 @@ model ProductImage {
   // Motivo escrito pelo revisor ao REJEITAR (vira mini-prompt de correcao na
   // proxima geracao desse slot). Limpo quando o robo sobe a versao corrigida.
   rejectionReason String?
+  correctionHistory String? // JSON dos pedidos cumulativos, incluindo escopo e referência escolhida
+  generationId String? // reivindicação atual: entregas antigas não podem sobrescrever correções
+  revisions ProductImageRevision[]
   // Aviso de UMA checagem automatica de fidelidade (so no slot 4-ambientada, feita
   // por IA de visao comparando com a foto de referencia usada) - NAO bloqueia nada,
   // so aparece como alerta pro revisor decidir. Null = sem checagem ou sem problema
@@ -487,6 +498,23 @@ model ProductImage {
   @@index([productReviewId])
 }
 
+// Versões imutáveis da imagem e do contexto usado para produzi-la.
+model ProductImageRevision {
+  id String @id @default(cuid())
+  productImageId String
+  publicUrl String
+  storagePath String?
+  refImageUrl String?
+  promptUsed String?
+  referenceUrls String?
+  correctionHistory String?
+  createdAt DateTime @default(now())
+  productImage ProductImage @relation(fields: [productImageId], references: [id], onDelete: Cascade)
+
+  @@unique([productImageId, publicUrl])
+  @@index([productImageId, createdAt])
+}
+
 // Snapshot mais recente dos limites de taxa da assinatura Codex (janela de 5h e
 // semanal), empurrado pelo robo a cada geracao. Singleton.
 model CodexUsage {
@@ -501,29 +529,30 @@ model CodexUsage {
   updatedAt          DateTime  @updatedAt
 }
 
-// Leituras de cota enviadas pelo robo a cada imagem concluida. A diferenca
-// entre snapshots consecutivos da mesma conta/janela e atribuida ao operador
-// que concluiu a requisicao. Como a conta pode ser compartilhada fora do robo,
-// a diferenca e observada no intervalo, nao prova uso exclusivo do operador.
-model CodexRobotUsageEvent {
+// Ledger de uso do robo local: uma linha por foto gerada. O operador vem do
+// subject do token assinado do robo; a conta e compartilhada e o percentual e
+// um snapshot observado ao terminar a foto, nao uma atribuicao exclusiva dela.
+model CodexImageUsage {
   id                  String   @id @default(cuid())
-  operatorId          String?
-  operatorEmail       String?
-  codexAccountEmail   String?
+  operatorUserId      String?
   projectId           String?
+  projectName         String?
   productReviewId     String?
-  slot                String?
-  tokensTotal         Int      @default(0)
-  primaryPercent      Float?
-  primaryDeltaPercent Float?
-  primaryResetsAt     DateTime?
-  secondaryPercent      Float?
-  secondaryDeltaPercent Float?
-  secondaryResetsAt     DateTime?
+  productName         String?
+  slot                String
+  generatedImage      Boolean  @default(true)
+  codexAccountEmail   String?
+  tokensTotal         Int?
+  tokensInput         Int?
+  tokensOutput        Int?
+  weeklyUsedPercent   Float?
+  weeklyWindowMin     Int?
+  weeklyResetsAt      DateTime?
   createdAt           DateTime @default(now())
 
-  @@index([codexAccountEmail, secondaryResetsAt, createdAt])
-  @@index([operatorId, createdAt])
+  @@index([createdAt])
+  @@index([operatorUserId, createdAt])
+  @@index([codexAccountEmail, weeklyResetsAt])
 }
 
 // Consumo do agente de LAYOUT Nuvemshop (repo robo-de-fotos-truthcommerce), que
@@ -691,6 +720,10 @@ model AiGeneration {
   status               String          @default("ai_pending")
   operatorInstruction  String?
   rawResponse          String?
+  // Aviso da trava de numero inventado (numerosSemFonte, lib/ai-copy.ts): medida
+  // que a descricao cita e os dados do produto nao tem. So sinaliza, nunca bloqueia
+  // - mesmo papel do ProductImage.fidelityWarning. Null = nada suspeito.
+  specWarning          String?
   // Quem APROVOU o texto (status ai_approved) e quando. Usado no Relatorio de
   // produtos para creditar o produto finalizado a um usuario. So preenche a
   // partir do deploy desta feature — geracoes historicas ficam sem dono.
@@ -1308,6 +1341,7 @@ model CategoryPackageDimension {
   updatedAt    DateTime @updatedAt
 }
 
+
 model AssistantConversation {
  id String @id @default(cuid())
  projectId String
@@ -1321,6 +1355,7 @@ model AssistantConversation {
  comparisons AssistantComparison[]
  @@index([projectId,userId,updatedAt])
 }
+
 model AssistantMessage {
  id String @id @default(cuid())
  conversationId String
@@ -1338,6 +1373,7 @@ model AssistantMessage {
  @@unique([conversationId,requestId,role])
  @@index([projectId,userId])
 }
+
 model AssistantComparison {
  id String @id @default(cuid())
  conversationId String
@@ -1356,6 +1392,7 @@ model AssistantComparison {
  @@unique([projectId,userId,requestId])
  @@index([projectId,userId,state])
 }
+
 model AssistantLease {
  id String @id
  projectId String
@@ -1390,7 +1427,6 @@ model ProjectBlingReadonlyConnection {
  project Project @relation(fields:[projectId],references:[id],onDelete:Cascade)
 }
 
-// Accounting survives conversation/project deletion: snapshots, no business FKs.
 model AssistantBudgetPolicy {
  id String @id
  dailyMessagesPerUser Int @default(100)
@@ -1401,6 +1437,7 @@ model AssistantBudgetPolicy {
  paused Boolean @default(false)
  updatedAt DateTime @updatedAt
 }
+
 model AssistantTurnLog {
  id String @id @default(cuid())
  projectId String
@@ -1422,6 +1459,7 @@ model AssistantTurnLog {
  @@index([projectId,startedAt])
  @@index([conversationId,requestId])
 }
+
 model AssistantModelCall {
  id String @id @default(cuid())
  turnId String

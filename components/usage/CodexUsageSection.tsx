@@ -1,6 +1,7 @@
 import { Chip, Kicker, Panel, StatTile } from "@/components/hud";
 import type { Tone } from "@/lib/hud";
 import type { CodexDailyVolume, CodexUsageEstado, CodexUsageRow } from "@/lib/codex-usage-report";
+import { BRT_MS } from "@/lib/semana";
 
 const fmt = (n: number) => n.toLocaleString("pt-BR");
 const pct = (n: number | null) => (n === null ? "—" : `${n.toLocaleString("pt-BR", { maximumFractionDigits: 1 })}%`);
@@ -27,7 +28,8 @@ const ESTADO: Record<CodexUsageEstado, { tone: Tone; label: string }> = {
 // conta real sem ser). Robo que ainda nao manda identidade real fica de fora
 // ate ser reaberto.
 export function CodexUsageSection({ rows, dailyVolume }: { rows: CodexUsageRow[]; dailyVolume: CodexDailyVolume[] }) {
-  const hoje = dailyVolume.at(-1);
+  const hojeDia = new Date(Date.now() - BRT_MS).toISOString().slice(0, 10);
+  const hoje = dailyVolume.find((d) => d.day === hojeDia);
   const total7d = dailyVolume.reduce(
     (acc, d) => ({ imagens: acc.imagens + d.imagens, tokens: acc.tokens + d.tokens }),
     { imagens: 0, tokens: 0 }
@@ -39,7 +41,10 @@ export function CodexUsageSection({ rows, dailyVolume }: { rows: CodexUsageRow[]
       <h2 className="mt-1 text-xl font-bold" style={{ color: "var(--ink)" }}>Limite semanal por conta</h2>
       <p className="mt-1 text-sm" style={{ color: "var(--muted)" }}>
         Codex é assinatura (R$0 por imagem) — o que importa aqui é a JANELA de uso, não custo. Cada conta
-        real tem seu próprio teto semanal; estourar trava a geração até o próximo reset.
+        real tem seu próprio teto semanal; estourar trava a geração até o próximo reset. O percentual
+        inclui todos os usos da conta: robô de imagens, agente de layout, Codex interativo e outros
+        dispositivos conectados. Se o snapshot for de uma janela que já resetou, o percentual fica em branco
+        até chegar uma leitura nova — o valor antigo não representa a semana atual.
       </p>
 
       <div className="mt-4 grid gap-3 sm:grid-cols-3">
@@ -78,7 +83,12 @@ export function CodexUsageSection({ rows, dailyVolume }: { rows: CodexUsageRow[]
                       <td className="py-2 font-medium" style={{ color: "var(--ink)" }}>{r.email}</td>
                       <td className="py-2" style={{ color: "var(--muted)" }}>{r.planType || "—"}</td>
                       <td className="py-2 text-right" style={{ color: "var(--muted)" }}>{janela(r.primaryWindowMin)}</td>
-                      <td className="py-2 text-right tabular-nums font-semibold" style={{ color: "var(--ink)" }}>{pct(r.primaryPercent)}</td>
+                      <td className="py-2 text-right tabular-nums font-semibold" style={{ color: "var(--ink)" }}>
+                        {pct(r.primaryPercent)}
+                        {r.snapshotExpirado && (
+                          <span className="block text-xs font-normal" style={{ color: "var(--muted)" }}>aguardando leitura da semana nova</span>
+                        )}
+                      </td>
                       <td className="py-2 tabular-nums text-xs" style={{ color: "var(--muted)" }}>{quando(r.primaryResetsAt)}</td>
                       <td className="py-2 tabular-nums text-xs" style={{ color: "var(--muted)" }}>{quando(r.updatedAt)}</td>
                       <td className="py-2"><Chip tone={estado.tone}>{estado.label}</Chip></td>

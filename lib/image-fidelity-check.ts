@@ -1,3 +1,4 @@
+import { modeloDaTarefa, orcamentoTokens, PARAMS_RACIOCINIO } from "@/lib/ai-model";
 // ===========================================================================
 // CHECAGEM DE FIDELIDADE da imagem 4 (ambientada) gerada pelo robo local.
 //
@@ -40,10 +41,16 @@ export async function checkImageFidelity({
   const apiKey = process.env.AI_API_KEY;
   if (!apiKey || !referenceUrl || !generatedUrl) return { ok: true };
   const baseUrl = (process.env.AI_BASE_URL || "https://openrouter.ai/api/v1").replace(/\/$/, "");
-  const model = process.env.AI_MODEL || "google/gemini-3-flash-preview";
+  // Gemini 3.8 Flash, NAO o GLM: e a unica tarefa de comparacao visual FINA entre
+  // duas imagens. Comparativo 2026-09-23, 8 casos (4 com defeito real conferido a
+  // olho - garfo de 3 dentes virou 4, escala da seringa 1-3-2-4): Gemini 3.8 8/8;
+  // GLM 5/8 com raciocinio minimal, 6/8 medium, 5/8 high - ele deixa passar o
+  // defeito. Como esta checagem e fail-safe ("ok" quando nao ve nada), deixar
+  // passar e silencioso. Custo ~US$0,004 por foto ambientada.
+  const model = modeloDaTarefa("AI_MODEL_FIDELIDADE", "google/gemini-3.8-flash");
 
   const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), 30_000);
+  const timeout = setTimeout(() => controller.abort(), 60_000); // era 30_000: GLM + variacao de provedor
   try {
     const response = await fetch(`${baseUrl}/chat/completions`, {
       method: "POST",
@@ -68,7 +75,9 @@ export async function checkImageFidelity({
           },
         ],
         temperature: 0.1,
-        max_tokens: 300,
+        max_tokens: orcamentoTokens(300),
+        // Sem forcar esforco de raciocinio: foi a configuracao medida (8/8).
+        provider: PARAMS_RACIOCINIO.provider,
       }),
       signal: controller.signal,
     });

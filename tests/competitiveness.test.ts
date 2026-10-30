@@ -101,6 +101,34 @@ describe("evaluateCompetitiveness", () => {
     const r = await evaluateCompetitiveness({ ...BASE, cost: null });
     expect(r.market.listings).toHaveLength(MERCADO.length);
   });
+
+  it("o recálculo respeita o único concorrente confirmado pelo operador nos quatro cenários", async () => {
+    const r = await evaluateCompetitiveness({
+      ...BASE, manualSelection: true,
+      comparables: MERCADO.map(row => ({ ...row, included: row.id === "e" }))
+    });
+    expect(r.market.bandSize).toBe(1);
+    expect(r.market.summary?.median).toBe(90);
+    expect(r.verdict?.tier).toBe("muito_competitivo");
+    expect(r.verdict?.reasons).toContain("amostra:manual_pequena");
+    expect(Object.values(r.cenarios).every(c => c.veredito === "muito_competitivo")).toBe(true);
+  });
+
+  it("recalcular com seleção vazia cota os custos atuais sem emitir comparação e permite voltar a selecionar", async () => {
+    const { paraTela } = await import("@/lib/opportunities/competitiveness-view");
+    const { recalculateScanSelection } = await import("@/lib/opportunities/scan-selection");
+    const comparables = MERCADO.map(row => ({ ...row, included: false }));
+    const empty = await evaluateCompetitiveness({ ...BASE, comparables, manualSelection: true });
+    expect(empty.blockedBy).toBe("sem_concorrente");
+    expect(empty.verdict).toBeNull();
+    expect(empty.cenarios.classico_comprador.precoAlvo).toBe(40);
+    expect(empty.cenarios.classico_comprador.veredito).toBeNull();
+    const item = { id: "p1", inputName: "Produto", sourceCode: null, cost: 10, categoryId: CATEGORIA_CADASTRADA, categoryStatus: "suggested", comparables };
+    const restored = recalculateScanSelection(item, paraTela(item, empty), ["e"]);
+    expect(restored.veredito).toBe("muito_competitivo");
+    expect(restored.precoAlvo).toBe(40);
+    expect(restored.mercado?.mediana).toBe(90);
+  });
 });
 
 describe("dimensão por categoria", () => {

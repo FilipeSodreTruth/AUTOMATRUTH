@@ -1,5 +1,9 @@
 import { prisma } from "@/lib/prisma";
+import type { Prisma, ProductReview } from "@prisma/client";
+import { productWorklistQuery } from "@/lib/product-worklist-query";
 import type { StageCounts } from "@/lib/workflow-stage";
+import { countsAsRequiredPhoto, countsTowardsPhotoStatus } from "@/lib/image-roles";
+import { ownImageCount, SLOTS_NECESSARIOS } from "@/lib/product-report";
 
 export type ProhibitedRow = {
   id: string; originalName: string; sku: string | null;
@@ -8,22 +12,13 @@ export type ProhibitedRow = {
 
 const QUALIFY_DECISIONS = ["confirmed", "partial_reference", "visual_reference", "manual_source"];
 
-// Do candidato, a lista le so o tooltip de confianca (conflicts/warnings) e o
-// que o TextEditModal precisa (fotos + link do anuncio). Ficam de FORA rawData
-// (57,9% do payload) e attributes (28,5%), que nenhuma tela de lista abre.
-// Ver docs/superpowers/specs/2026-08-23-performance-navegacao-produtos-design.md.
+// A lista precisa somente dos alertas de confiança. Galeria e links são
+// consultados por produto quando o operador abre o editor de texto.
 const candidateSelect = {
   select: {
     id: true,
     conflicts: true,
-    warnings: true,
-    imageUrl: true,
-    pictures: true,
-    permalink: true,
-    mlItemId: true,
-    mlProductId: true,
-    title: true,
-    name: true
+    warnings: true
   }
 };
 
@@ -52,13 +47,15 @@ const productScalars = {
 
 const productInclude = {
   ...productScalars,
+  prohibitedMarketplaces: true,
+  prohibitedReason: true,
   decisions: {
     orderBy: { createdAt: "desc" as const },
     take: 1,
     select: { id: true, decision: true, candidateId: true, candidate: candidateSelect }
   },
   candidates: { orderBy: [{ score: "desc" as const }, { createdAt: "desc" as const }], take: 1, ...candidateSelect },
-  aiGenerations: { orderBy: { createdAt: "desc" as const }, take: 1, select: { id: true, titleSeo: true, descriptionHtml: true } },
+  aiGenerations: { orderBy: { createdAt: "desc" as const }, take: 1, select: { id: true, status: true, titleSeo: true, descriptionHtml: true } },
   // slot/publicUrl: pra mostrar a foto de fundo branco + mini preview das 4 na
   // lista de produtos (ProductsWorklist), sem bater no banco por produto.
   images: { select: { slot: true, status: true, publicUrl: true } },
@@ -108,17 +105,48 @@ export async function getQueueOrder(projectId: string): Promise<{ id: string; st
 
 export type QueueProduct = Awaited<ReturnType<typeof getProductQueue>>[number];
 
-export async function getProductQueue(projectId: string) {
+type QueueLoadObserver = (phase: string, elapsedMs: number) => void;
+type LoadedQueueProduct = Prisma.ProductReviewGetPayload<{ select: typeof productInclude }>;
+
+async function loadPackedWorklist(projectId: string, observe?: QueueLoadObserver): Promise<LoadedQueueProduct[]> {
+  const orderStart = observe ? performance.now() : 0;
+  // Mantem a selecao de candidatos feita pelo Prisma, inclusive em empates de
+  // score/data, e a mesma ordem/intercalacao usada na navegacao anterior/proximo.
+  const select = { id: true, sku: true, parentSku: true, relationType: true, cloneParentData: true, status: true,
+    candidates: productInclude.candidates };
+  const base = await prisma.productReview.findMany({ where: { projectId, relationType: { not: "variation" } },
+    orderBy: { createdAt: "asc" }, select });
+  const parentSkus = nonCloningParentSkus(base);
+  const variations = parentSkus.length ? await prisma.productReview.findMany({
+    where: { projectId, relationType: "variation", parentSku: { in: parentSkus } }, orderBy: { createdAt: "asc" }, select
+  }) : [];
+  const seeds = interleaveVariations(base, variations);
+  observe?.("fila_ordem", performance.now() - orderStart);
+  if (!seeds.length) return [];
+  const dataStart = observe ? performance.now() : 0;
+  const rows = await prisma.$queryRaw<Omit<LoadedQueueProduct, "candidates">[]>(productWorklistQuery(projectId, seeds.map(p => p.id)));
+  observe?.("fila_relacoes", performance.now() - dataStart);
+  const byId = new Map(rows.map(row => [row.id, row]));
+  return seeds.flatMap(seed => {
+    const row = byId.get(seed.id);
+    return row ? [{ ...row, candidates: seed.candidates }] : [];
+  });
+}
+
+async function loadQueueProducts(projectId: string, observe?: QueueLoadObserver) {
+  const baseStart = observe ? performance.now() : 0;
   // Pais + produtos simples (asc = mesma ordem da navegacao prev/next).
   const baseProducts = await prisma.productReview.findMany({
     where: { projectId, relationType: { not: "variation" } },
     orderBy: { createdAt: "asc" },
     select: productInclude
   });
+  observe?.("fila_base", performance.now() - baseStart);
 
   // Variacoes ENTRAM na fila quando o pai NAO clona ("Clonar dados do pai" = Nao):
   // cada variacao gera a propria descricao. Pai que clona (Sim) -> so o pai aparece.
   const parentSkus = nonCloningParentSkus(baseProducts);
+  const variationStart = observe ? performance.now() : 0;
   const shownVariations = parentSkus.length
     ? await prisma.productReview.findMany({
         where: { projectId, relationType: "variation", parentSku: { in: parentSkus } },
@@ -126,15 +154,57 @@ export async function getProductQueue(projectId: string) {
         select: productInclude
       })
     : [];
+  observe?.("variacoes", performance.now() - variationStart);
   return interleaveVariations(baseProducts, shownVariations);
 }
 
-export async function getQueueCounts(projectId: string): Promise<{
+function queueForBrowser(rows: Awaited<ReturnType<typeof loadQueueProducts>>) {
+  // Texto completo e metadados dos contadores ficam somente no servidor.
+  return rows.map(({ aiGenerations, prohibitedMarketplaces: _marketplaces, prohibitedReason: _reason, ...product }) => ({
+    ...product,
+    hasAi: Boolean(aiGenerations[0]?.titleSeo || aiGenerations[0]?.descriptionHtml)
+  }));
+}
+
+export async function getProductQueue(projectId: string) {
+  return queueForBrowser(await loadQueueProducts(projectId));
+}
+
+type CountProduct = Pick<ProductReview, "id" | "sku" | "parentSku" | "originalName" | "relationType" | "cloneParentData" |
+  "status" | "useOwnImages" | "ownImages" | "confidenceLevel" | "scoreChosen" | "prohibitedMarketplaces" | "prohibitedReason" |
+  "blingExportedAt" | "olistExportedAt">;
+type CountSnapshot = {
+  products: CountProduct[];
+  latestDecisionByProduct: Map<string, string>;
+  latestGenerationByProduct: Map<string, string>;
+  imagesByProduct: Map<string, Array<{ slot: string; status: string }>>;
+};
+type QueueSummary = {
   counts: StageCounts;
   firstPendingId: string | null;
   prohibited: ProhibitedRow[];
   lowConfidence: number;
-}> {
+};
+
+export async function getProductWorklistData(projectId: string, requiredPhotoCount = SLOTS_NECESSARIOS, baseOnly = false, observe?: QueueLoadObserver) {
+  const rows = await loadPackedWorklist(projectId, observe);
+  const countStart = observe ? performance.now() : 0;
+  const snapshot: CountSnapshot = {
+    products: rows,
+    latestDecisionByProduct: new Map(rows.flatMap(p => p.decisions[0] ? [[p.id, p.decisions[0].decision] as const] : [])),
+    latestGenerationByProduct: new Map(rows.flatMap(p => p.aiGenerations[0] ? [[p.id, p.aiGenerations[0].status] as const] : [])),
+    imagesByProduct: new Map(rows.map(p => [p.id, p.images]))
+  };
+  const result = { products: queueForBrowser(rows), ...countSnapshot(snapshot, requiredPhotoCount, baseOnly) };
+  observe?.("calculo_contadores", performance.now() - countStart);
+  return result;
+}
+
+export async function getQueueCounts(projectId: string, requiredPhotoCount = SLOTS_NECESSARIOS, baseOnly = false): Promise<QueueSummary> {
+  return countSnapshot(await loadCountSnapshot(projectId), requiredPhotoCount, baseOnly);
+}
+
+async function loadCountSnapshot(projectId: string): Promise<CountSnapshot> {
   // O dashboard so precisa de estados. Antes ele carregava a fila inteira com
   // candidatos, prompts e imagens completas, o que estourava o timeout do
   // Postgres em projetos maiores.
@@ -147,6 +217,7 @@ export async function getQueueCounts(projectId: string): Promise<{
     cloneParentData: true,
     status: true,
     useOwnImages: true,
+    ownImages: true,
     confidenceLevel: true,
     scoreChosen: true,
     prohibitedMarketplaces: true,
@@ -198,7 +269,7 @@ export async function getQueueCounts(projectId: string): Promise<{
   const images = productIds.length
     ? await prisma.productImage.findMany({
         where: { productReviewId: { in: productIds } },
-        select: { productReviewId: true, status: true }
+        select: { productReviewId: true, slot: true, status: true }
       })
     : [];
   const latestDecisionByProduct = new Map<string, string>();
@@ -209,33 +280,38 @@ export async function getQueueCounts(projectId: string): Promise<{
   for (const generation of generations) {
     if (!latestGenerationByProduct.has(generation.productReviewId)) latestGenerationByProduct.set(generation.productReviewId, generation.status);
   }
-  const imagesByProduct = new Map<string, string[]>();
+  const imagesByProduct = new Map<string, Array<{ slot: string; status: string }>>();
   for (const image of images) {
-    imagesByProduct.set(image.productReviewId, [...(imagesByProduct.get(image.productReviewId) ?? []), image.status]);
+    imagesByProduct.set(image.productReviewId, [...(imagesByProduct.get(image.productReviewId) ?? []), image]);
   }
 
+  return { products, latestDecisionByProduct, latestGenerationByProduct, imagesByProduct };
+}
+
+function countSnapshot(snapshot: CountSnapshot, requiredPhotoCount: number, baseOnly: boolean): QueueSummary {
+  const { products, latestDecisionByProduct, latestGenerationByProduct, imagesByProduct } = snapshot;
   const baseProducts = products.filter((p) => p.relationType !== "variation");
   const shownVariations = products.filter((p) => p.relationType === "variation");
 
   // Produtos com FOTO gerada aguardando revisao (mesma categoria "review" do filtro
   // de imagens do grid): tem imagem pending_review/aprovada parcial, e nao "minhas fotos".
   const photosToReview = products.filter((p) => {
-    if (p.useOwnImages) return false;
-    const relevantes = (imagesByProduct.get(p.id) ?? []).filter((status) => status !== "rejected");
-    const visible = relevantes.filter((status) => status !== "discarded");
-    const approved = visible.filter((status) => status === "approved").length;
-    const pending = visible.filter((status) => status === "pending_review").length;
-    // Foto descartada baixa o total exigido (mesma regra de product-status-humano):
-    // sem isto o produto ficava eternamente na conta de "fotos para revisar".
-    if (approved >= Math.max(1, 4 - (relevantes.length - visible.length))) return false;
+    if (baseOnly || p.useOwnImages) return false;
+    const relevantes = (imagesByProduct.get(p.id) ?? []).filter((image) => countsTowardsPhotoStatus(image.slot) && image.status !== "rejected");
+    const visible = relevantes.filter((image) => image.status !== "discarded");
+    const approved = visible.filter((image) => image.status === "approved").length;
+    const pending = visible.filter((image) => image.status === "pending_review").length;
+    const discarded = relevantes.filter((image) => image.status === "discarded").length;
+    const required = Math.max(1, requiredPhotoCount - (requiredPhotoCount === SLOTS_NECESSARIOS ? discarded : 0));
+    if (approved >= required) return false;
     return pending > 0 || approved > 0;
   }).length;
 
   // Produtos da fila (nao proibidos, nao "minhas fotos") com alguma imagem ainda sendo gerada.
   const photosGenerating = products.filter((p) => {
-    if (p.status === "prohibited") return false;
+    if (baseOnly || p.status === "prohibited") return false;
     if (p.useOwnImages) return false;
-    return (imagesByProduct.get(p.id) ?? []).some((status) => status === "generating");
+    return (imagesByProduct.get(p.id) ?? []).some((image) => image.status === "generating");
   }).length;
 
   const count = products.reduce<Record<string, number>>((total, product) => {
@@ -247,7 +323,17 @@ export async function getQueueCounts(projectId: string): Promise<{
     .filter((product) => product.status === "prohibited")
     .map((product) => ({ id: product.id, originalName: product.originalName, sku: product.sku, prohibitedMarketplaces: product.prohibitedMarketplaces, prohibitedReason: product.prohibitedReason }));
   const exported = products.filter((product) => product.status === "exported" || product.blingExportedAt || product.olistExportedAt).length;
-  const exportedReady = products.filter((product) => ["ai_approved", "ready_to_export"].includes(product.status) && (product.blingExportedAt || product.olistExportedAt)).length;
+  const readyPhotos = (product: (typeof products)[number]) => {
+    if (baseOnly) return true;
+    if (product.useOwnImages) return ownImageCount(product.ownImages) >= requiredPhotoCount;
+    const relevant = (imagesByProduct.get(product.id) ?? []).filter((image) => countsTowardsPhotoStatus(image.slot));
+    const approved = relevant.filter((image) => image.status === "approved").length;
+    const discarded = relevant.filter((image) => image.status === "discarded").length;
+    const threshold = Math.max(1, requiredPhotoCount - (requiredPhotoCount === SLOTS_NECESSARIOS ? discarded : 0));
+    return approved >= threshold;
+  };
+  const candidateReady = products.filter((product) => ["ai_approved", "ready_to_export"].includes(product.status) && readyPhotos(product));
+  const exportedReady = candidateReady.filter((product) => product.blingExportedAt || product.olistExportedAt).length;
   const lowConfidence = baseProducts.filter((product) => product.status !== "prohibited" && (product.confidenceLevel === "baixa" || (product.scoreChosen ?? Infinity) < 65)).length;
 
   // Variacoes prontas para gerar (pai confirmado, nao clona, variacao sem texto):
@@ -266,7 +352,7 @@ export async function getQueueCounts(projectId: string): Promise<{
   const totalReadyForAi = readyForAi + variationsReadyForAi;
 
   const total = products.filter((p) => p.status !== "prohibited").length;
-  const readyToExportRaw = (count.ai_approved ?? 0) + (count.ready_to_export ?? 0);
+  const readyToExportRaw = candidateReady.length;
 
   const stageCounts: StageCounts = {
     total,

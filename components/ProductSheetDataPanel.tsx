@@ -9,6 +9,7 @@ import { Button, Input, Textarea } from "@/components/ui";
 import { EnrichMissingPanel } from "@/components/EnrichMissingPanel";
 import { fromJsonString } from "@/lib/json";
 import { readProductCost } from "@/lib/product-cost";
+import { normalizeRelationType, relationTypeLabels } from "@/lib/relation-type";
 import { isShopeeUrl, money } from "@/lib/utils";
 
 export function ProductSheetDataPanel({ product, isCliente = false, barcodeFromPool = false }: { product: ProductReview; isCliente?: boolean; barcodeFromPool?: boolean }) {
@@ -41,8 +42,13 @@ export function ProductSheetDataPanel({ product, isCliente = false, barcodeFromP
   ).trim();
   const linkInfo = formatLinkInfo(linkParse);
   const isShopee = isShopeeUrl(informedLink);
+  const initialRelationType = normalizeRelationType(product.relationType)
+    ?? normalizeRelationType(raw["Tipo de Produto"])
+    ?? normalizeRelationType(product.productType)
+    ?? (product.parentSku ? "variation" : "simple");
 
   const [editing, setEditing] = useState(false);
+  const [relationFieldsChanged, setRelationFieldsChanged] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [assigningBarcode, setAssigningBarcode] = useState(false);
@@ -65,24 +71,38 @@ export function ProductSheetDataPanel({ product, isCliente = false, barcodeFromP
     altura,
     profundidade,
     grupo: String(raw.Grupo ?? ""),
-    descricaoCliente: String(raw.DescricaoCliente ?? "")
+    descricaoCliente: String(raw.DescricaoCliente ?? ""),
+    relationType: initialRelationType,
+    parentSku: product.parentSku ?? ""
   }));
 
   function set(field: keyof typeof form, value: string) {
     setForm((prev) => ({ ...prev, [field]: value }));
   }
 
+  function cancelEdit() {
+    setForm((prev) => ({ ...prev, relationType: initialRelationType, parentSku: product.parentSku ?? "" }));
+    setRelationFieldsChanged(false);
+    setEditing(false);
+  }
+
   async function save() {
     setSaving(true);
     setError(null);
     try {
+      const payload: Record<string, string> = { ...form };
+      if (!relationFieldsChanged) {
+        delete payload.relationType;
+        delete payload.parentSku;
+      }
       const response = await fetch(`/api/products/${product.id}/sheet-data`, {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify(form)
+        body: JSON.stringify(payload)
       });
       const data = await response.json().catch(() => ({}));
       if (!response.ok || !data.ok) throw new Error(data.error || "Falha ao salvar.");
+      setRelationFieldsChanged(false);
       setEditing(false);
       router.refresh();
     } catch (err) {
@@ -126,6 +146,7 @@ export function ProductSheetDataPanel({ product, isCliente = false, barcodeFromP
   }
 
   if (editing) {
+    const isVariation = form.relationType === "variation";
     return (
       <Panel variant="flat" className="p-5">
         <div className="mb-4 flex items-center gap-2">
@@ -133,7 +154,7 @@ export function ProductSheetDataPanel({ product, isCliente = false, barcodeFromP
           <button
             className="rounded-full p-1 hover:bg-[color:var(--line)]"
             style={{ color: "var(--muted)" }}
-            onClick={() => setEditing(false)}
+            onClick={cancelEdit}
             aria-label="Cancelar"
           >
             <X size={18} />
@@ -141,6 +162,35 @@ export function ProductSheetDataPanel({ product, isCliente = false, barcodeFromP
         </div>
         <div className="grid gap-3 text-sm">
           <Field label="Nome do produto"><Input value={form.originalName} onChange={(e) => set("originalName", e.target.value)} /></Field>
+          <div className="grid grid-cols-2 gap-3">
+            <Field label="Tipo de produto">
+              <select
+                className="h-10 w-full rounded-control border px-3 text-sm"
+                style={{ borderColor: "var(--line)", background: "var(--panel)", color: "var(--ink)" }}
+                value={form.relationType}
+                onChange={(event) => {
+                  set("relationType", normalizeRelationType(event.target.value) ?? "simple");
+                  setRelationFieldsChanged(true);
+                }}
+              >
+                <option value="simple">{relationTypeLabels()[0]}</option>
+                <option value="parent">{relationTypeLabels()[1]}</option>
+                <option value="variation">{relationTypeLabels()[2]}</option>
+              </select>
+            </Field>
+            {isVariation && (
+              <Field label="SKU do produto principal">
+                <Input
+                  value={form.parentSku}
+                  onChange={(e) => {
+                    set("parentSku", e.target.value);
+                    setRelationFieldsChanged(true);
+                  }}
+                  placeholder="SKU do pai"
+                />
+              </Field>
+            )}
+          </div>
           <div className="grid grid-cols-2 gap-3">
             <Field label="Código/SKU"><Input value={form.sku} onChange={(e) => set("sku", e.target.value)} /></Field>
             <Field label="GTIN/EAN"><Input className="tabular-nums" value={form.gtin} onChange={(e) => set("gtin", e.target.value)} /></Field>
@@ -163,9 +213,9 @@ export function ProductSheetDataPanel({ product, isCliente = false, barcodeFromP
         {error && <p className="mt-3 text-sm font-medium" style={{ color: "var(--danger)" }}>{error}</p>}
         <div className="mt-4 flex gap-2">
           <Button onClick={save} disabled={saving}>{saving ? <Loader2 size={16} className="animate-spin" /> : null}{saving ? "Salvando..." : "Salvar"}</Button>
-          <Button variant="secondary" onClick={() => setEditing(false)} disabled={saving}>Cancelar</Button>
+          <Button variant="secondary" onClick={cancelEdit} disabled={saving}>Cancelar</Button>
         </div>
-        <p className="mt-3 text-xs" style={{ color: "var(--muted)" }}>Tipo e SKU pai não são editáveis aqui (definem a estrutura de variações na importação).</p>
+        <p className="mt-3 text-xs" style={{ color: "var(--muted)" }}>Ao marcar como variação, informe o SKU de um produto principal existente neste projeto.</p>
       </Panel>
     );
   }

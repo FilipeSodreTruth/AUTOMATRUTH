@@ -106,7 +106,7 @@ export async function POST(request: Request) {
     : [];
 
   try {
-    const { payload, marcaNome } = buildOlistProductPayload(parent, variations);
+    const { payload, marcaNome, variationImages = [] } = buildOlistProductPayload(parent, variations);
     if (!payload.sku) {
       return NextResponse.json({ ok: false, productId, name: parent.originalName, error: "Produto sem SKU/codigo." });
     }
@@ -117,7 +117,8 @@ export async function POST(request: Request) {
       mode,
       project.id,
       Number.isFinite(persistedOlistId) && persistedOlistId > 0 ? persistedOlistId : undefined,
-      marcaNome ?? undefined
+      marcaNome ?? undefined,
+      variationImages
     );
     if (!result.ok) {
       let error = result.error || "Falha ao exportar.";

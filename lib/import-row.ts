@@ -5,6 +5,7 @@ import { toJsonString } from "@/lib/json";
 import { prisma } from "@/lib/prisma";
 import { checkProhibitedProduct, prohibitedMarketplacesOf } from "@/lib/prohibited-products";
 import { parseBrazilianNumber } from "@/lib/utils";
+import type { SpreadsheetNormalizationOptions } from "@/lib/curation-engine";
 
 // Roda o upsert dentro de uma transacao e invalida aprovacoes de preco aprovadas
 // quando o custo de um produto JA EXISTENTE mudou de verdade (mesmo padrao do
@@ -48,10 +49,10 @@ export type ImportRowResult =
 // Extraido VERBATIM da rota /api/curation/products/bulk para ser reaproveitado
 // tanto por ela quanto pela sincronizacao via planilha (sheet-sync).
 // lineNumber = numero da linha na planilha (1a linha de dados = 2).
-export async function importRow(projectId: string, row: Record<string, unknown>, lineNumber: number): Promise<ImportRowResult> {
+export async function importRow(projectId: string, row: Record<string, unknown>, lineNumber: number, options: SpreadsheetNormalizationOptions = {}): Promise<ImportRowResult> {
   try {
     const rowWithLine = { ...row, LinhaPlanilha: lineNumber };
-    const normalized = normalizeSpreadsheetRow(rowWithLine);
+    const normalized = normalizeSpreadsheetRow(rowWithLine, 0, options);
 
     // Custo: mesma regra do Finding 1 (sheet-sync/route.ts) - emptyCanonicalRow()
     // (lib/spreadsheet-grid.ts) sempre inicializa a coluna Custo com "", entao uma
@@ -78,7 +79,7 @@ export async function importRow(projectId: string, row: Record<string, unknown>,
         .map((match) => `${match.category}: "${match.term}"`)
         .filter((value, valueIndex, list) => list.indexOf(value) === valueIndex)
         .join("; ");
-      const resolvedPayload = resolveMlLookupToImportPayload(rowWithLine, {});
+      const resolvedPayload = resolveMlLookupToImportPayload(rowWithLine, {}, options);
       const { productData } = buildPersistenceFromResolvedPayload(resolvedPayload);
       const product = await upsertAndInvalidateCost({
         where: { projectId_rowId: { projectId, rowId: productData.rowId } },
@@ -92,7 +93,7 @@ export async function importRow(projectId: string, row: Record<string, unknown>,
     }
 
     if (normalized.RelationType === "variation") {
-      const resolvedPayload = resolveMlLookupToImportPayload(rowWithLine, {});
+      const resolvedPayload = resolveMlLookupToImportPayload(rowWithLine, {}, options);
       const { productData, candidates } = buildPersistenceFromResolvedPayload(resolvedPayload);
       const product = await upsertAndInvalidateCost({
         where: { projectId_rowId: { projectId, rowId: productData.rowId } },
@@ -106,9 +107,9 @@ export async function importRow(projectId: string, row: Record<string, unknown>,
       return { ok: true, skippedMlLookup: true, productReviewId: product.id, rowId: product.rowId, sku: product.sku, name: product.originalName, candidates: 0, score: null, confidence: product.confidenceLevel };
     }
 
-    const lookupRequest = buildMlLookupRequest(rowWithLine);
+    const lookupRequest = buildMlLookupRequest(rowWithLine, options);
     const mlPayload = await executeMlLookup(lookupRequest);
-    const resolvedPayload = resolveMlLookupToImportPayload(rowWithLine, mlPayload);
+    const resolvedPayload = resolveMlLookupToImportPayload(rowWithLine, mlPayload, options);
     const { productData, candidates } = buildPersistenceFromResolvedPayload(resolvedPayload);
     const product = await upsertAndInvalidateCost({
       where: { projectId_rowId: { projectId, rowId: productData.rowId } },

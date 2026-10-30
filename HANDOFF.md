@@ -1,5 +1,389 @@
 # Handoff - Central de Curadoria e Precificacao Mercado Livre (AutomaTruth)
 
+## Sessao 2026-10-26 (revogacao de quatro acessos)
+
+Operacao no banco autorizada pelo dono: quatro contas removidas, sete projetos
+transferidos para suporte@truthcommerce.com.br e 693 produtos preservados.
+Importacoes/exportacoes preservadas; backup privado e recibo em
+reports/access-removal-2026-10-26/ no checkout original, ignorados pelo Git.
+AuditLog registra user.access.remove. Nenhuma migration foi aplicada.
+
+Excluir User nao invalida tokens HMAC ja emitidos. lib/auth-token.ts passa a
+recusar os quatro IDs antigos em todos os escopos, inclusive middleware,
+robo e extensao. A revogacao dos tokens depende da publicacao deste commit.
+Contas recriadas recebem novos IDs. Os demais usuarios mantem seus tokens.
+
+Validacao na branch isolada sobre origin/main: 293 arquivos / 3047 testes
+passaram, incluindo 13 novos testes de revogacao. Typecheck completo bloqueado
+pelo Prisma Client compartilhado desatualizado em relacao ao schema de main
+(requiredPhotoCount, specWarning e codexImageUsage); nenhum erro em auth-token.
+
+## Sessao 2026-10-21 (PR: preparacao de planilhas com IA)
+
+Usuario autorizou PR reunindo atualizacao de SKUs/vinculos, modelo com custo
+e preparacao por IA, apos os testes locais. O checkout de trabalho continua
+separado da branch isolada `feat/planilha-skus-vinculos` (base `97cd377`).
+
+Importar > Organizar com IA recebe CSV/TXT ou texto colado. CSV/TSV e lido
+antes do GPT-6 Luna (OpenRouter), em lotes de 25, ate 200 registros/150 mil
+caracteres; texto livre limitado a 50 produtos. Usa AI_API_KEY/AI_BASE_URL
+e modelo dedicado AI_SPREADSHEET_MODEL, padrao openai/gpt-6-luna. Nao usa o
+prompt de anuncios e nao altera produtos: prepara a grade editavel, com
+avisos de dados ausentes/ambiguos. Importar continua uma acao separada.
+
+SKU, SKU do pai, GTIN e decimais canonicos sobrevivem ate a persistencia.
+SKU do pai aparece junto do SKU na grade de importacao e na tabela de
+Produtos; o editor de Produtos mantem a paginacao existente em main.
+Aspas literais de polegadas, descricoes multilinha, TABs finais e colunas
+sem titulo totalmente vazias sao aceitos; aspas quebradas e dados em
+colunas sem titulo sao recusados. Modo texto preserva aspas e vinculos.
+CSV manual antigo continua agrupando variacoes sob o principal anterior.
+
+Verificacao na branch do PR: 283 arquivos / 2965 testes, TypeScript e build
+passaram. Smoke real no localhost preparou os 7 produtos do modelo, texto
+com pai/variacao/simples e a tabela de construcao de 10 produtos. Custo
+ausente ficou vazio com aviso, preservando zeros, hifens, bitolas e EAN.
+Nenhum produto foi cadastrado no smoke. Revisao independente final aprovada
+apos corrigir uma regressao de vinculo manual com teste vermelho/verde.
+Logs em /tmp/automatruth-import-pr-{tests,types,build}.log.
+
+## Sessao 2026-10-21 (modelo de importacao com custo)
+
+Usuario esclareceu que cadastra produtos novos pelo arquivo de exemplo antigo,
+que nao tinha Custo, e pediu um botao para baixar o modelo. Incluido o link
+"Baixar planilha de exemplo" no topo de SpreadsheetImportForm, em /import,
+com download do CSV `public/modelos/planilha-exemplo-produtos.csv`.
+
+Modelo derivado do arquivo fornecido pelo usuario: 18 colunas, Custo com valores
+ficticios de exemplo, SKU do pai adjacente ao SKU, exemplos de principal,
+variacoes e simples. Sem IDs de registros existentes. UTF-8 com BOM, delimitador
+ponto-e-virgula e decimais brasileiros. Instrucao visivel pede substituir as
+linhas pelos produtos reais e explica que Custo e salvo na importacao.
+
+Testes verificam cabecalhos, parsing sem colunas perdidas, custo preenchido
+chegando ao ProductReview e vinculos dos exemplos. Regressoes executadas antes
+e depois da criacao do arquivo. Suite completa na branch: 279 arquivos / 2932
+testes passaram; TypeScript, build e diff passaram. Download HTTP local retornou
+200 text/csv, com Custo e SKU do pai presentes. Logs em
+`/tmp/automatruth-template-{tests,types,build}.log`. Aplicado ao checkout local.
+Sem consulta de catalogo externo, alteracao de produtos reais, PR ou deploy.
+
+## Sessao 2026-10-21 (SKUs e vinculos pela planilha)
+
+Desenho aprovado pelo usuario. Implementacao na branch isolada
+`feat/planilha-skus-vinculos`, baseada na main `97cd377`, aplicada tambem ao
+checkout local, preservando os outros trabalhos.
+
+Produtos > Exportar CSV agora leva ID imutavel e ID Bling no fim; SKU do pai
+fica ao lado de Codigo SKU, conforme ajuste solicitado durante o teste local.
+Atualizar pela planilha permite trocar SKU do principal/variacao e reassociar
+uma variacao a outro principal do projeto. Campo pai ausente/vazio/inalterado
+mantem o vinculo e acompanha renomeacao do principal; mudanca explicita de pai
+prevalece sobre cascata. Planejador resolve estado final por identidade antes
+de gravar, independente da ordem das linhas, incluindo filhas fora do arquivo
+e permutacoes dos codigos. IDs, fotos, textos e decisoes nao sao substituidos.
+
+Validacoes bloqueiam ID desconhecido, identidades repetidas/conflitantes,
+colisoes de SKU e pai inexistente/ambiguo/incompativel. Registros existentes
+sao atualizados juntos em transacao serializavel; conflito retorna 409. Custo
+em branco mantem o anterior. Linhas novas continuam no importador, com ID novo
+para nao colidir com o ID historico linha+SKU de um produto renomeado, e com
+normalizacao que preserva os codigos validados, inclusive hifens. Demais
+chamadores da importacao mantem a normalizacao padrao. SKU normalizado legado
+continua reconhecido quando nao ha ID. Novas variacoes exigem pai ja existente.
+A barra exibe as instrucoes e o motivo dos erros por linha.
+
+Verificacao: 278 arquivos / 2929 testes, TypeScript, build e diff passaram na
+branch; 7 arquivos / 82 testes passaram apos aplicar no checkout local. Revisao
+independente final sem achados materiais apos tres correcoes com regressoes.
+Logs: `/tmp/automatruth-skus-{tests,types,build,local-tests}.log`.
+Spec/plano: `docs/superpowers/{specs,plans}/2026-10-21-planilha-skus-vinculos*`.
+Sem migracao, escrita em dados reais, PR, merge ou deploy nesta alteracao.
+
+## Sessao 2026-10-21 (PR: selecao de anuncios e grade Olist)
+
+Reunidas a selecao manual de anuncios em Oportunidades e a correcao da
+exportacao de produtos com variacoes no Olist. Branch isolada
+`feat/oportunidades-selecao-olist-grade`, baseada na main `ee46bec`, preserva
+os demais trabalhos do checkout local.
+
+O operador marca/desmarca anuncios ou usa "Usar so este" no detalhe do produto;
+a escolha salva recalcula comparacao, quatro vereditos, resumo e CSV com os
+precos-alvo oficiais ja gravados. Selecao vazia remove a comparacao; amostra
+pequena manual recebe aviso. Transacao e revisao do snapshot impedem que uma
+aba ou recalculo sobrescreva uma escolha concorrente. Simulacao e recalculo
+completo respeitam a selecao salva. Falha de salvamento ou conflito mantem o
+CSV bloqueado ate confirmacao do resultado; tres regressoes executadas vermelhas
+e verdes. Revisao independente final sem achados materiais. Sem migracao nem
+consulta externa na revisao.
+Spec e plano: `docs/superpowers/{specs,plans}/2026-10-21-selecao-anuncios-oportunidades*`.
+
+No New Store Reestruturacao, consultas somente leitura identificaram 49
+tentativas com erro para 21 produtos: Olist recusava a criacao tipo V com
+"A grade e obrigatoria para produtos com variacoes". Faltava declarar as
+chaves da grade no pai, embora os filhos tivessem chave/valor. O builder agora
+deriva `grade: ["Modelo"]` (ou demais chaves) das variacoes; o PUT omite esse
+campo exclusivo da criacao, conforme o Swagger oficial. Regressao com os
+colchoes SKUs 62/63/64 e teste da omissao no PUT executados vermelhos e verdes.
+
+Verificacao na branch integrada: 276 arquivos / 2884 testes passaram,
+`npx tsc --noEmit`, `npm run build` e `git diff --check` passaram. Baseline
+main: 272 arquivos / 2845 testes e TypeScript passaram. Logs locais em
+`/tmp/automatruth-pr-oportunidades-{tests,types,build}.log`. Sem merge,
+deploy ou reexportacao ao ERP nesta preparacao.
+
+## Sessao 2026-10-20 (login inicial na varredura de oportunidades)
+
+O comando agora abre Chrome com perfil persistente, solicita login/verificacao
+no inicio e aguarda Enter do operador sem prazo antes de buscar o primeiro item.
+Sessao expirada pausa e retoma o mesmo item apos confirmacao. Ritmo minimo de
+20 segundos entre buscas e pausa de 2 minutos a cada 10 tentativas; HTTP 403/429
+interrompe a rodada, inclusive em paginas de verificacao. Sem contorno de CAPTCHA
+ou garantia de ausencia de verificacoes do Mercado Livre.
+
+Claims vencidos podem ser retomados. Captura exige a geracao do claim e valida
+sua posse em transacao antes de gravar cards e concluir o item, impedindo que
+um processo antigo sobrescreva trabalho recuperado. Sem migracao de banco.
+Painel atualizado com comando unico e instrucoes de login/pausas.
+
+Verificacao na branch isolada `feat/oportunidades-login-inicial`: 268 arquivos,
+2817 testes passaram; TypeScript e sintaxe sem erros. Revisao independente sem
+achados restantes. Fluxo exercitado no Chrome com paginas simuladas (login,
+403 e 429), sem coleta ou conta real. Aplicado ao checkout local preservando
+outros trabalhos; 6 arquivos focados, 32 testes passaram no checkout local.
+Logs: `/tmp/automatruth-oportunidades-login-{tests,types}.log`.
+Integracao apos PR #119: suite completa com 272 arquivos e 2845 testes
+passando; TypeScript, sintaxe e build de producao sem erros. Revisao final sem
+achados materiais.
+Logs: `/tmp/automatruth-oportunidades-pr-{tests,types,build}.log`.
+PR e merge solicitados pelo usuario, condicionados ao CI aprovado.
+
+## Sessao 2026-10-20 (descricao manual final e titulo por IA)
+
+O painel de descricao manual oferece duas acoes: salvar referencia e gerar
+titulo/descricao, ou usar o texto informado como descricao final e gerar apenas
+titulo. Nova rota `products/[id]/final-description` preserva palavras e quebras,
+escapa HTML e salva geracao/status em transacao apos sucesso da IA. Falhas nao
+alteram o texto anterior. Mantidos os modelos, tentativas, limite de titulo e
+avisos de especificacoes da main; nenhuma chamada ao Jev.
+
+O marcador em `promptUsed` preserva a descricao final nas exportacoes Bling
+CSV/API e Olist, nas variacoes e nos ajustes posteriores de somente titulo.
+Os editores compartilham conversao literal e acompanham texto salvo no outro
+painel, com protecao para rascunho aberto. Requisicoes de previa do antigo teste
+local retornam 410 sem gerar nem gravar. Adicionada novidade para o operador.
+
+PR preparado na worktree `.worktrees/descricao-final-manual`, branch
+`feat/descricao-final-manual`, a partir de main `27a057c`. Outros trabalhos do
+checkout original preservados. Verificacao: 28 testes focados e 2822 testes da
+suite completa (268 arquivos) passaram; TypeScript e build passaram. Revisao independente
+sem achados. Testes sem conexao real de banco, sem deploy ou mudanca de dados.
+
+## Sessao 2026-10-15 (custo atual do cadastro na precificacao)
+
+Produto com custo atualizado continuava mostrando o custo congelado na ultima
+rodada. Uma tentativa que falhou sem custo tambem virava card decidido, impedindo
+o produto de voltar a aguardar geracao com os dados corrigidos.
+
+`lib/pricing-current-cost.ts` compoe o custo cadastral atual sem alterar o historico.
+Coluna `ProductReview.cost` tem prioridade; dados legados com coluna nula continuam
+lendo o Custo do JSON. Cadastro sem custo em ambas as fontes nao recupera o custo
+da rodada antiga. Resultados avulsos mantem o custo proprio.
+
+Pagina ML/Shopee/TikTok, download XLSX, simulacao ML, confirmacao de categoria e
+aprovacao usam a mesma fonte. Lucro e margem dos cenarios acompanham o custo atual;
+o preco de venda permanece ate o operador gerar ou escolher outro. A pagina avisa
+quando o custo mudou. So o erro especifico de falta de custo volta a aguardando:
+falhas de cotacao manuais sem custo continuam visiveis. Ao confirmar categoria,
+a nova cotacao salva o custo efetivamente utilizado.
+
+Validacao: `npm test`, 264 arquivos e 2794 testes passando; `npx tsc --noEmit` e
+`git diff --check` limpos. Regressao reproduzida antes das correcoes. Revisao
+independente concluida sem achados pendentes. Branch isolada sobre `origin/main`;
+sem migracoes, reprecificacao de projetos ou alteracao de dados nesta etapa.
+
+## Sessao 2026-10-09 (produtos: relacoes da fila agrupadas)
+
+Diagnostico na producao, Comel (998), PR #115/BUILD_ID FOZeu_GI1jBKDH3XhxMU4:
+lista pronta 8,5s; dados concluidos no servidor 6,0s. Sessao 1,1s, projeto 0,8s,
+fila base 3,9s e calculo 0,2s. Uso/categorias/cota em paralelo nao explicam a maior
+espera. A fila usava consultas sucessivas do Prisma para cada relacao.
+
+`loadPackedWorklist` le as chaves da fila com o mesmo filtro e intercala pais e
+variacoes pelos helpers existentes. Mantem a escolha de candidatos pelo Prisma:
+o prototipo lateral escolheu IDs diferentes em empates de score/data, entao essa
+selecao nao foi migrada. Decisao/candidato vinculado, ultima geracao, imagens e
+categoria sao buscados juntos pela SQL fixa e parametrizada em
+`product-worklist-query.ts`, restrita ao projeto e IDs autorizados. Reconstroi
+a ordem das chaves, sem limite no total de produtos. GetProductQueue legado e
+dashboard continuam com o caminho anterior. Fotos sao ordenadas por slot unico;
+os consumidores da lista ja usam o slot para mostrar e contar cada imagem.
+
+QA read-only contra banco real em quatro projetos (100/335/998 e 30 com 5 var):
+IDs, campos, fotos comparadas por slot e todos os contadores iguais. Fila e
+contadores cairam de 9/13/10/19 SELECTs (antes da PR #114) para 3/4/3/5. Contra
+o helper #114, Comel passou de 6 para 3. Isso nao comprova latencia do site.
+
+Auditoria: nenhum empate de productReviewId/createdAt em ReviewDecision ou
+AiGeneration nos quatro projetos, em todo o historico. Mantido o criterio
+createdAt desc/take1 do legado; novos empates seguem uma ambiguidade herdada
+sem desempate declarado. A ordenacao canonica foi preservada inclusive quando
+a SQL retorna linhas fora de ordem. Parametros hostis nao entram no texto SQL.
+
+Verificacao: 261 arquivos / 2751 testes, TypeScript e build passaram. Revisao
+independente sem criticas/importantes comprovadas; ressalva de datas empatadas
+auditada antes de merge. Sem migration ou escrita no banco. Validar versao e
+tempos de servidor/lista pronta na producao depois de publicar.
+
+## Sessao 2026-10-09 (produtos: diagnostico opt-in de etapas no servidor)
+
+PR #114 publicada com BUILD_ID 9zX9oe4FFNMBbRquwzxHj. Na producao, Comel ainda
+levou 11,3/12,6s; Real Print 7,7s; Ferrari caiu 5,7 -> 2,5s. Consultas reduzidas e
+dados preservados nao demonstraram solucao consistente do incidente. Hipotese
+de volume de descricoes nao sustenta o caso Comel: 49 geracoes / 65KB no total,
+20 ultimas / 26KB; Ferrari tem 140KB e abriu mais rapido.
+
+`/products?profile=1` agora mede sessao, projeto, fila, uso, cota, categorias e
+time da cota. O loader de fila observa a leitura base, variacoes e calculo dos
+contadores. Somente duracoes numericas sao anexadas ao atributo
+`data-products-load-timing`, depois da validacao original de sessao e acesso.
+Sem flag, o atributo nao existe. Nada visivel, sem novas consultas, logs de SQL,
+conteudo de produtos, tokens, URLs de banco ou identificadores privados.
+
+As medidas de fila incluem a espera do Prisma/rede e materializacao das relacoes;
+nao sao tempo de execucao do SQL. `dados_concluidos` termina antes de renderizar e
+transmitir a resposta, permitindo comparar essa etapa com o tempo ate lista pronta
+no navegador. Planilha nao recebe o atributo; o diagnostico mira a lista.
+Etapas em paralelo se sobrepoem e suas duracoes nao devem ser somadas.
+
+Verificacao: 261 arquivos / 2749 testes, TypeScript e build passaram. Revisao
+independente sem criticas/importantes. Observador preservou dados, contadores e
+quantidade de SELECTs nos quatro projetos reais, com todas as duracoes finitas.
+Observacao
+de diagnostico; nenhuma nova alteracao funcional de desempenho presumida. Medir
+na producao depois de confirmar a versao publicada, localizar a fase lenta e so
+entao aplicar outra correcao.
+
+## Sessao 2026-10-09 (produtos: contadores pelo mesmo snapshot da lista)
+
+Usuario pediu continuar a investigacao. Com a PR #113 publicada, nova medicao
+em producao ainda levou 11,0s para a lista completa do Comel (998) ficar pronta.
+A pagina chamava `getProductQueue` e `getQueueCounts` em paralelo, repetindo
+leituras de produtos, decisoes, geracoes e imagens para calcular os contadores.
+
+`getProductWorklistData` compartilha os estados ja lidos para a fila com o mesmo
+algoritmo de contadores, extraido sem alterar seu corpo. O select acrescenta o
+status da ultima geracao e campos de proibicao somente para uso no servidor;
+`queueForBrowser` remove esses metadados e o texto completo. O dashboard mantem
+`getQueueCounts` com sua consulta enxuta, sem carregar candidatos ou descricoes.
+Nao ha cache persistente nem nova API; os dados sao atuais em cada abertura.
+
+Comparacao read-only contra o banco real, projetando dados completos e todos os
+contadores antes/depois: igualdade exata em Ferrari100, Real Print335, Comel (998)
+e um projeto de 30 linhas com 5 variacoes. SELECTs cairam de 9 para 5, 13 para 8,
+10 para 6 e 19 para 14, respectivamente. Nao e uma comparacao de desempenho do
+site: o ganho de latencia exige medicao apos publicar.
+
+Verificacao: 261 arquivos / 2749 testes, TypeScript e build passaram. Cinco testes
+novos cobrem fotos4/6, baseOnly, exportados, proibidos, pais/variacoes, estados
+recentes, caminho do dashboard e ausencia das consultas duplicadas. Revisao
+independente sem criticas/importantes; confirmou corpo do calculo identico.
+Sem migration ou escrita no banco durante os diagnosticos.
+
+## Sessao 2026-10-08 (produtos: tabela no navegador apos hidratacao)
+
+Investigacao adicional solicitada pelo usuario apos as PRs #111/#112. HTTP
+direto em producao, sem solicitar miniaturas, ainda demorou: Real Print (335),
+HTML 11,9/7,8/5,9s, 1,69MB; RSC 3,5/5,1/3,7s, 551KB. Comel (998): HTML 26,8s,
+3,74MB; RSC 3,3s, 651KB. Em uma requisicao de 10,8s, o delta global das consultas
+relevantes no Postgres somou menos de 100ms de execucao. Amostragem nao mede
+espera de conexao/rede nem todo o processamento Node; nao atribuir todo o atraso
+ao SQL ou a um unico fator. A diferenca HTML/RSC sustenta testar evitar o HTML
+da tabela completa no servidor.
+
+`ProductsWorklist` agora monta o skeleton existente no servidor e na primeira
+renderizacao do navegador. Um efeito monta `ProductsWorklistContent`, com os
+hooks e corpo originais. A fila completa continua no RSC; nenhuma nova consulta,
+API, paginacao ou limite de produtos. Props, filtros, selecao e editor permanecem
+no componente interno estavel durante refresh de props.
+
+Teste SSR com 1000 produtos falhou antes com 3.103.419 bytes; apos o ajuste o HTML
+fica abaixo de 20KB. Hidratacao real sem erro, 40 linhas completas na ordem, fila
+filtrada e selecao em massa verificadas. Suite: 260 arquivos / 2744 testes passou,
+TypeScript e build passaram; revisao independente sem criticas/importantes.
+O ganho em producao ainda precisa ser medido apos publicacao, incluindo lista
+pronta e fotos. Criar todas as linhas no navegador ainda custa CPU, especialmente
+em dispositivos lentos. Sem migration ou escrita em dados durante diagnosticos.
+
+## Sessao 2026-10-08 (produtos: evitar pre-carregamento concorrente do menu)
+
+PR #111 publicada e verificada no site de producao: rota do editor respondeu 200.
+Navegacao planilha -> lista, mesmo Chrome/viewport/projeto, antes/depois: Real
+Print (335), 13,5s -> 7,9s na primeira passagem e 2,4s na repeticao; Ferrari
+02/10 (100), 6,9s -> 4,4s; Comel (998), 5,9s -> 4,9s. Tempos variam com
+aquecimento e concorrencia; nao sao garantia de tempo para todos os usuarios.
+
+O navegador tambem requisitava automaticamente varias telas do menu e o produto
+do botao Continuar. Bloquear somente requests `next-router-prefetch` em producao
+levou a lista Real Print a 1,37s com imagens e 1,32s sem imagens. A repeticao
+normal de 2,4s indica que aquecimento tambem influencia a diferenca.
+
+Desativado `prefetch` nos links do menu desktop/mobile e do WorklistHeader. Os
+links continuam navegando pelo Next e exibindo feedback de carregamento; dados
+de outras telas agora sao solicitados ao clicar. Nao houve mudanca nos dados,
+filtros, permissoes ou exportacao. A melhoria desse segundo ajuste ainda exige
+medicao apos publicacao, sem interceptacao no navegador.
+
+Verificacao: 259 arquivos / 2742 testes passaram, TypeScript e build passaram;
+revisao independente sem problemas criticos/importantes (mais 6 testes de menu e
+feedback). Sem migration ou escrita no banco.
+
+## Sessao 2026-10-08 (lentidao da lista: editor de texto sob demanda)
+
+Incidente em varios projetos. Em producao, navegar da planilha para a lista de
+335 produtos levou 16,1s; bloquear todas as imagens ainda levou 13,5s. Isso
+mostra que os previews nao explicam toda a demora. A lista carregava galerias e
+links dos candidatos para todos os produtos e serializava as descricoes inteiras,
+embora esses dados sejam usados somente ao abrir o modal Texto.
+
+`getProductQueue` agora consulta apenas os alertas de confianca dos candidatos e
+envia `hasAi` em vez das geracoes completas. `TextEditModalLoader` busca o texto
+atual e a foto da decisao vinculada em `/api/products/[id]/text-editor`. A rota
+valida sessao/acesso e projetos ativos; o loader cancela ao fechar e permite
+tentar novamente em caso de falha. Ordem, filtros e selecao em massa continuam
+usando a fila completa.
+
+Medicoes read-only contra os mesmos produtos: payload de 100 produtos passou de
+430KB para 191KB; 335 produtos, de 1,60MB para 510KB (-68%); 998 produtos, de
+1,61MB para 613KB. Comparacao local da mesma revisao de main, apos aquecer o dev
+server: resposta HTML de 335 produtos caiu de 2,97MB para 1,76MB, e o tempo medio
+de 2,23s para 1,74s. O editor abriu com titulo/descricao salvos, fechou normalmente
+e nao registrou erros no navegador. O ganho em producao ainda requer verificacao
+apos implantacao; as descricoes ainda sao lidas no servidor para calcular `hasAi`.
+
+Verificacao: 259 arquivos, 2742 testes passaram; TypeScript sem erros. Revisao
+independente sem problemas criticos/importantes. Sem migration ou alteracao de
+dados dos produtos.
+
+## Sessao 2026-09-17 (planilha: aba "Como preencher")
+
+`addGuideSheet` em `lib/pricing-sheet.ts` (conteudo em `COMO_PREENCHER`, em ordem de
+preenchimento) chamada pela rota da planilha como 4a aba. Margem desejada por produto
+ja existia (linha 2 + valor digitado na linha), mas a celula do produto era `=$T$2` e o
+cliente abria a formula achando que nao dava pra mudar. Agora a celula do produto que
+segue a linha 2 sai VAZIA; digitar um valor vale so pra ela, apagar volta a seguir. As
+contas leem 6 auxiliares escondidas novas (AJ-AO, `efTaxRate`...`efAffiliateShare`,
+`IF(celula="",$X$2,celula)`), a planilha foi de 35 para 41 colunas. Margem da aba sem
+valor fica vazia (sem preco-alvo). Kosmetique (150 ML + 150 Shopee) recalculada no
+HyperFormula: 0 divergencias, 0 erros; linha 2 = 20% com um produto a 30% e depois
+apagando os 30% fechou nas margens certas.
+
+## Sessao 2026-09-17 (planilha: "Reserva p/ anuncios %" vira "Anuncio (% do preco)")
+
+"10% do que?" - o nome nao dizia a base. So texto em `lib/pricing-sheet.ts`: cabecalho
+da coluna N, avisos (com exemplo R$ 80 -> R$ 8 e leitura mensal = % do faturamento) e
+patch note de 2026-09-16. Conta inalterada.
+
 ## Sessao 2026-09-16 (exportacao: foto propria tapa slot da IA)
 
 Pedido: Vet Max Comprimido (Nova Nutre) nao exportava - "Faltam fotos aprovadas:
@@ -3998,3 +4382,18 @@ git pull
 node scripts/codex-image-robot.mjs --base-url https://automatruth-automatruth.wflubn.easypanel.host --token <TOKEN> --watch
 # Teste pontual sem gerar: troque --watch por --dry. Uma rodada so: --limit 1 (sem --watch).
 ```
+
+
+## 2026-10-09 — Fotografia administrativa de recursos para investigar Produtos
+
+- Adicionado `GET /api/admin/runtime-diagnostics`: sessao obrigatoria, somente admin, `Cache-Control: private, no-store`, `force-dynamic`, runtime Node.js. Recusas 401/403 acontecem antes da coleta; falhas retornam 500 generico sem expor excecao. Sem excecao publica no middleware.
+- `lib/runtime-diagnostics.ts` coleta CPU, memoria e atividade/ociosidade cumulativa do event loop do processo, alem de quatro arquivos fixos do cgroup v2 lidos em paralelo. Numeros de cgroup sao inteiros seguros nao negativos; arquivos ausentes, valores invalidos e limites `max` tornam-se `null`. Chaves desconhecidas nunca entram na resposta. `processStartedAtMs` fica estavel no modulo para rejeitar comparacoes entre processos diferentes.
+- Observacao somente: nao modifica Produtos nem configura recursos. Deltas incluem trabalho concorrente do processo/container, nao sao atribuicao exclusiva por requisicao. Ausencia de throttling nao descarta contencao do host; cgroup v1 ou caminhos diferentes nao sao cobertos. Nao foi acessada producao nem banco real nesta implementacao.
+- TDD: RED comprovado por ausencia dos dois modulos; GREEN 2 arquivos/20 testes. Validacao ampla unica: `npm test` 263 arquivos/2771 testes aprovados; `npx tsc --noEmit` aprovado depois de corrigir duas anotacoes de nulabilidade nos testes; `npm run build` aprovado, 38 paginas estaticas e rota administrativa dinamica. Build executado com URLs de banco substituidas por localhost:1 para impedir acesso a banco real.
+- Logs existentes da suite: aviso CJS do Vite, aviso PDF sobre build legacy, erros de fixture Bling lendo `ok`, HTTP 401 de approvals em testes UI e falhas simuladas ML/espelhamento/ECONNRESET/validacao IA/db down/P2028. Nenhum erro dos novos testes; build sem warnings/errors.
+- Auto-revisao: allowlist de leituras fixa, autenticacao antes da coleta, sem parametros controlados pela requisicao, sem PID/ambiente/credenciais/logs/dados de cliente, sem novos timers/dependencias e sem alteracoes de UI/schema/configuracao. Revisao externa, deploy e medicoes pareadas ficam com o controlador.
+
+### 2026-10-09 — Ajuste final de no-store na recusa do middleware
+
+- Revisao identificou que cookie ausente/invalido e recusado antes de executar a rota. O middleware agora aplica `Cache-Control: private, no-store` exclusivamente na resposta 401 do pathname exato `/api/admin/runtime-diagnostics`; status/corpo e recusas de outras APIs permanecem iguais.
+- TDD: dois testes RED comprovaram header ausente; GREEN cobre cookies ausente/invalido, API nao relacionada e subpath nao abrangido. Testes de cobertura 4 arquivos/38 testes; suite completa atualizada 263 arquivos/2775 testes aprovados, `npx tsc --noEmit` e build aprovados. Build unica desta onda, com banco localhost:1; sem acesso a banco real ou producao. Logs existentes da suite permanecem documentados acima, sem falha nos novos testes ou warnings/errors no build.

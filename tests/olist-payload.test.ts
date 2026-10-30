@@ -1,8 +1,4 @@
-import { describe, it, expect, vi } from "vitest";
-
-// buildOlistProductPayload importa normalizeDescriptionHtml de @/lib/ai-copy;
-// mockamos como identidade para nao arrastar dependencias pesadas de copy/IA.
-vi.mock("@/lib/ai-copy", () => ({ normalizeDescriptionHtml: (s: string) => s }));
+import { describe, it, expect } from "vitest";
 
 import { buildOlistProductPayload, gradeFromAttribute } from "@/lib/olist-api-export";
 import type { ExportProduct } from "@/lib/erp-export-shared";
@@ -62,6 +58,7 @@ describe("buildOlistProductPayload - produto simples", () => {
     const { payload, marcaNome } = buildOlistProductPayload(parent, []);
     expect(payload.descricao).toBe("Camiseta Basica Preta");
     expect(payload.tipo).toBe("S");
+    expect(payload.grade).toBeUndefined();
     expect(payload.anexos).toEqual([{ url: "https://img/cover.jpg", externo: false }]);
     expect(payload.estoque).toEqual({ inicial: 7 });
     // Marca nao entra no payload; volta como marcaNome para o chamador resolver o id.
@@ -77,6 +74,22 @@ describe("buildOlistProductPayload - produto simples", () => {
 });
 
 describe("buildOlistProductPayload - com variacoes", () => {
+  it("declara a chave Modelo uma unica vez no pai para as variacoes de colchao", () => {
+    const parent = makeProduct({ originalName: "Colchão Casal Herval Koln 138x188cm", sku: "62" });
+    const children = [
+      makeProduct({ originalName: "Colchão King Herval Koln 193x203cm", sku: "63" }),
+      makeProduct({ originalName: "Colchão Queen Herval Koln 158x198cm", sku: "64" }),
+    ];
+
+    const { payload } = buildOlistProductPayload(parent, children);
+
+    expect(payload.grade).toEqual(["Modelo"]);
+    expect(payload.variacoes?.map((v) => v.grade)).toEqual([
+      [{ chave: "Modelo", valor: "Colchão King Herval Koln 193x203cm" }],
+      [{ chave: "Modelo", valor: "Colchão Queen Herval Koln 158x198cm" }],
+    ]);
+  });
+
   it("tipo V, pai sem estoque, variacoes com grade/sku/estoque.inicial e preco herdado do pai", () => {
     const parent = makeProduct({
       originalName: "Camiseta",
@@ -95,6 +108,7 @@ describe("buildOlistProductPayload - com variacoes", () => {
     });
     const { payload } = buildOlistProductPayload(parent, [child]);
     expect(payload.tipo).toBe("V");
+    expect(payload.grade).toEqual(["Cor", "Tamanho"]);
     // Com variacoes o pai NAO leva estoque (saldo mora em cada variacao).
     expect(payload.estoque).toBeUndefined();
     expect(payload.variacoes).toHaveLength(1);

@@ -32,11 +32,12 @@ export function Button({
   );
 }
 
-export function LinkButton({ className, href, children }: { className?: string; href: string; children: React.ReactNode }) {
+export function LinkButton({ className, href, children, prefetch }: { className?: string; href: string; children: React.ReactNode; prefetch?: boolean }) {
   return (
     <Link
       className={cn("focus-ring inline-flex h-9 items-center justify-center rounded-full px-3 text-sm font-medium text-[color:var(--accent-ink)] transition hover:brightness-[1.05]", className)}
       href={href}
+      prefetch={prefetch}
       style={{ background: "var(--accent-grad)", boxShadow: "0 2px 8px rgb(var(--accent-rgb) / .25)" }}
     >
       {children}

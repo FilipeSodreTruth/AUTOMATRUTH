@@ -1,6 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import { verifyToken } from "@/lib/auth-token";
 import { prisma } from "@/lib/prisma";
+import { claimSlotDirect, releaseSlotDirect } from "@/lib/image-claim";
+import { imageGenerationToken } from "@/lib/image-generation-token";
 import { ALL_SLOTS, REFERENCE_SLOTS } from "@/lib/image-roles";
 
 export const dynamic = "force-dynamic";
@@ -40,45 +42,19 @@ export async function POST(request: NextRequest) {
     where: { productReviewId_slot: { productReviewId: productId, slot } }
   });
 
-  // Liberar a reivindicacao (ex.: a geracao falhou): apaga a linha SO se ainda
-  // estiver "generating" (nunca apaga uma imagem ja gerada).
+  if (body?.check) {
+    return NextResponse.json({ ok:true, active:Boolean(existing && existing.status === "generating" && body.claimToken === imageGenerationToken(existing)) });
+  }
   if (body?.release) {
-    if (existing && existing.status === "generating") {
-      await prisma.productImage.delete({ where: { id: existing.id } });
-      return NextResponse.json({ ok: true, released: true });
-    }
-    return NextResponse.json({ ok: true, released: false });
+    if (!existing || existing.status !== "generating" || !body.generationId || existing.generationId !== body.generationId) return NextResponse.json({ok:true,released:false});
+    const released = await releaseSlotDirect(productId, slot, body.generationId);
+    return NextResponse.json({ ok:true,released,queued:released && (body.generationId.startsWith("generate:") || !existing.publicUrl) });
   }
-
-  if (existing) {
-    const fresh = Date.now() - existing.updatedAt.getTime() < STALE_MS;
-    if (existing.status === "approved" || existing.status === "pending_review") {
-      return NextResponse.json({ ok: true, claimed: false, reason: "ja gerada" });
-    }
-    if (existing.status === "generating" && fresh) {
-      return NextResponse.json({ ok: true, claimed: false, reason: "em andamento por outro robo" });
-    }
-    // rejeitada OU generating abandonado -> re-reivindica
-    await prisma.productImage.update({ where: { id: existing.id }, data: { status: "generating" } });
-    return NextResponse.json({ ok: true, claimed: true });
-  }
-
-  // Slot 5/6 NUNCA nasce aqui: ele so existe quando a categoria (ou o modo
-  // manual) definiu uma referencia de estilo, e e essa definicao que cria a linha
-  // em "queued" com o styleReferenceUrl. Sem linha = nao ha o que gerar - criar
-  // uma aqui deixaria um slot em "generating" sem referencia, que nenhum robo
-  // conseguiria completar.
-  if (isReferenceSlot(slot)) {
-    return NextResponse.json({ ok: true, claimed: false, reason: "sem referencia de estilo definida" });
-  }
-
-  // Sem linha ainda: cria. Se outro robo criar ao mesmo tempo, a constraint
-  // unica dispara P2002 e este perde a corrida (claimed: false).
-  try {
-    await prisma.productImage.create({ data: { productReviewId: productId, slot, status: "generating" } });
-    return NextResponse.json({ ok: true, claimed: true });
-  } catch (error: any) {
-    if (error?.code === "P2002") return NextResponse.json({ ok: true, claimed: false, reason: "reivindicado por outro robo" });
-    throw error;
-  }
+  if (isReferenceSlot(slot) && !existing) return NextResponse.json({ok:true,claimed:false,reason:"sem referencia de estilo definida"});
+  if (isReferenceSlot(slot) && body.claimTokenVersion !== 1) return NextResponse.json({ok:true,claimed:false,reason:"Atualize o robô para gerar referências com cancelamento."});
+  if (body.imageEditVersion !== 2) return NextResponse.json({ok:true,claimed:false,reason:"Atualize o robô para editar imagens com histórico."});
+  const claim = await claimSlotDirect(productId, slot, STALE_MS, body.imageEditVersion === 2);
+  if (!claim.claimed) return NextResponse.json({ok:true,...claim});
+  const {image, ...result} = claim;
+  return NextResponse.json({ok:true,...result,claimToken:imageGenerationToken(image),editImage:{correctionRequested:image.correctionRequested,slot:image.slot,publicUrl:image.publicUrl,correctionHistory:image.correctionHistory,rejectionReason:image.rejectionReason,promptUsed:image.promptUsed}});
 }

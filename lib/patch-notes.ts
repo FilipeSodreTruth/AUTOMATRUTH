@@ -8,10 +8,87 @@ export type PatchNote = {
 // CLAUDE.md na raiz do repo pra convencao de quando adicionar uma entrada).
 export const PATCH_NOTES: PatchNote[] = [
   {
+    date: "2026-10-21",
+    title: "Fotos das variações na exportação Olist",
+    description:
+      "A exportação para o Olist agora envia as fotos próprias ou aprovadas de cada variação ao SKU correspondente. Para produtos já cadastrados, exporte novamente com a opção de atualizar. Falhas no envio das fotos aparecem como aviso."
+  },
+  {
+    date: "2026-10-21",
+    title: "Organize a planilha de produtos com IA",
+    description:
+      "Em Importar, use Organizar com IA para enviar um CSV ou colar textos de produtos. Confira e edite a prévia com SKU, SKU do pai e custo antes de importar. Dados ausentes ficam vazios com avisos para revisão."
+  },
+  {
+    date: "2026-10-21",
+    title: "Baixe a planilha de exemplo para cadastrar produtos",
+    description:
+      "A tela Importar agora tem o botão Baixar planilha de exemplo. O modelo inclui Custo e SKU do pai, com exemplos de produtos simples, principais e variações para substituir pelos seus dados."
+  },
+  {
+    date: "2026-10-21",
+    title: "Atualize SKUs e vínculos das variações pela planilha",
+    description:
+      "Exporte o CSV de Produtos e preserve a coluna ID. Agora você pode editar Código SKU e SKU do pai para renomear produtos e reassociar variações. Trocar o SKU do principal atualiza seus vínculos automaticamente, mantendo fotos e textos."
+  },
+  {
+    date: "2026-10-21",
+    title: "Escolha os anúncios usados na comparação",
+    description:
+      "Em Oportunidades, marque os anúncios equivalentes ou use “Usar só este”. A escolha é salva e atualiza a comparação, os vereditos e a planilha, mantendo os preços-alvo já calculados."
+  },
+  {
+    date: "2026-10-20",
+    title: "Varredura pede login antes de começar",
+    description:
+      "O comando de oportunidades abre a sessão salva do Mercado Livre e espera você confirmar o login no terminal antes da primeira busca. A coleta tem pausas entre produtos e aguarda sua ação quando o Mercado Livre solicita uma verificação."
+  },
+  {
+    date: "2026-10-20",
+    title: "Use sua descrição pronta e gere só o título",
+    description:
+      "No campo de descrição manual, escolha entre salvar o texto como referência e gerar o anúncio ou usar a descrição como está e gerar apenas o título. A descrição pronta mantém seu conteúdo e suas quebras de linha, inclusive na exportação."
+  },
+  {
+    date: "2026-10-15",
+    title: "Custo do cadastro atualizado na precificação",
+    description: "Alterou o custo de um produto? A precificação, as simulações e a planilha passam a usar o valor atual para calcular lucro e margem. Tentativas que falharam por falta de custo voltam a aguardar geração. O preço de venda só muda quando você gera ou escolhe outro preço."
+  },
+  {
+    date: "2026-09-24",
+    title: "Sugestões de fotos com mais variedade",
+    description:
+      "A IA agora busca combinar cenas ambientadas, especificações ou diferenciais do produto e outros enquadramentos, evitando sugerir vários closes parecidos. Detalhes visuais e informações precisam continuar sustentados pelas fotos e dados do produto."
+  },
+  {
+    date: "2026-09-23",
+    title: "Títulos mais completos, no padrão dos anúncios que mais aparecem no ML",
+    description:
+      "A IA segue agora a ordem dos anúncios do topo da busca: tipo do produto, pra que serve, a medida que o comprador filtra e a marca. Título com menos de 50 caracteres é refeito na hora. No ajuste, pedir \"poucos caracteres\" não encurta mais o título; pra mudar o tamanho, diga o número (\"até 45 caracteres\")."
+  },
+  {
+    date: "2026-09-23",
+    title: "Aviso quando a descrição cita uma medida que não está nos dados",
+    description:
+      "Se a IA escrever um número com unidade (ex.: 29mm, 500ml) que não aparece nos dados do produto, o painel de texto mostra \"⚠ Confira\" com a medida. Nada é bloqueado: é só pra você revisar antes de aprovar. O título e a descrição também passam a ser gerados por um modelo novo, mais barato e mais preciso."
+  },
+  {
+    date: "2026-09-22",
+    title: "Sugestão de fotos por nicho na aba Imagens",
+    description:
+      "Um botão novo em \"Imagens extras por referência\" pede à IA uma lista de fotos que o anúncio daquele nicho costuma ter — outro ângulo, zoom no material, o kit com as peças separadas. Ela lê as fotos reais do produto e só sugere o que dá pra mostrar sem inventar. Você escolhe até 2 e o robô gera nas Referências 1 e 2."
+  },
+  {
+    date: "2026-09-17",
+    title: "Planilha de precificação com aba \"Como preencher\"",
+    description:
+      "A planilha baixada ganhou uma quarta aba com o passo a passo: o que é cada cor, o que ajustar na linha de parâmetros, o que conferir e o que mudar produto a produto, e como ler margem e ROAS mínimo. E impostos, anúncio e margem desejada vêm vazios nos produtos: vazio segue a linha de parâmetros, e digitar um valor muda só aquele produto."
+  },
+  {
     date: "2026-09-16",
     title: "Planilha de precificação mais simples para anúncios",
     description:
-      "A coluna TACOS virou \"Reserva p/ anúncios %\": quanto do preço você separa para anúncio, sem precisar ter faturamento para calcular. As colunas \"% via anúncio\" e \"ROAS objetivo\" saíram de vista; a meta da campanha passa a ser o ROAS mínimo, que já vem pronto. O Desconto/cupom agora é preenchido produto a produto, sem valor único para a aba toda."
+      "A coluna TACOS virou \"Anúncio (% do preço)\": quanto do preço de venda você separa para anúncio, sem precisar ter faturamento para calcular. As colunas \"% via anúncio\" e \"ROAS objetivo\" saíram de vista; a meta da campanha passa a ser o ROAS mínimo, que já vem pronto. O Desconto/cupom agora é preenchido produto a produto, sem valor único para a aba toda."
   },
   {
     date: "2026-09-14",

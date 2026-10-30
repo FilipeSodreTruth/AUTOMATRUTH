@@ -6,12 +6,12 @@ import type {
 import type { PricingCompetitorSetData } from "@/components/PricingCompetitorSetPanel";
 import type { MlPricingCategoryStatus } from "@/lib/ml-pricing-category";
 import { isConfirmedMlPricingCategory } from "@/lib/ml-pricing-category";
-import { toPricingDecision } from "@/lib/pricing-decision-view";
 
 export type PricingWorkspaceFilter =
   | "all"
   | "pending"
   | "alerts"
+  | "ready"
   | "approved";
 
 export type PricingWorkspaceResult = PricingDecisionResult & {
@@ -66,36 +66,42 @@ export function sameApprovalCandidate(
 }
 
 export function hasWorkspaceAlert(result: PricingWorkspaceResult) {
-  const decision = toPricingDecision(result);
-  const buyerShippingStatus = result.buyerFreeShipping
-    ? "free"
-    : "paid_by_buyer";
-  const currentScenario = result.scenarios?.find((scenario) =>
-    scenario.listingTypeId === result.listingTypeId &&
-    scenario.buyerShippingStatus === buyerShippingStatus &&
-    scenario.suggestedPrice === result.suggestedPrice
-  );
-  return (
-    !isConfirmedMlPricingCategory(result.categoryStatus) ||
-    !currentScenario ||
-    currentScenario.quoteConfidence === "unavailable" ||
-    (decision.profit != null && decision.profit < 0) ||
-    decision.status === "Acima do mercado"
-  );
+  if (!isConfirmedMlPricingCategory(result.categoryStatus)) return false;
+  return result.status !== "ok" || result.suggestedPrice == null;
+}
+
+export function isWorkspacePending(result: PricingWorkspaceResult) {
+  return !isConfirmedMlPricingCategory(result.categoryStatus);
+}
+
+export function isWorkspaceReady(result: PricingWorkspaceResult) {
+  return isConfirmedMlPricingCategory(result.categoryStatus) &&
+    result.status === "ok" &&
+    result.suggestedPrice != null;
+}
+
+export function workspaceResultStatus(result: PricingWorkspaceResult) {
+  if (isWorkspacePending(result)) {
+    return { label: "Pendente · confirmar categoria", color: "var(--warn)" };
+  }
+  if (isWorkspaceReady(result)) {
+    return { label: "Pronto", color: "var(--ok)" };
+  }
+  return { label: "Alerta · erro na precificação", color: "var(--danger)" };
 }
 
 export function filterWorkspaceResults(
   results: PricingWorkspaceResult[],
   filter: PricingWorkspaceFilter,
   query: string,
-  approvals: Record<string, MarketplaceApproval>
+  approvals?: Record<string, MarketplaceApproval>
 ): PricingWorkspaceResult[] {
   const normalizedQuery = query.trim().toLocaleLowerCase();
   return results
     .filter((result) => {
-      const approved = approvals[result.id]?.status === "approved";
-      if (filter === "pending") return !approved;
-      if (filter === "approved") return approved;
+      if (filter === "pending") return isWorkspacePending(result);
+      if (filter === "ready") return isWorkspaceReady(result);
+      if (filter === "approved") return approvals?.[result.id]?.status === "approved";
       if (filter === "alerts") return hasWorkspaceAlert(result);
       return true;
     })

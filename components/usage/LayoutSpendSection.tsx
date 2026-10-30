@@ -29,8 +29,8 @@ export function LayoutSpendSection({ resumo }: { resumo: LayoutResumo }) {
         <h2 className="mt-1 text-xl font-bold" style={{ color: "var(--ink)" }}>Consumo da semana</h2>
         <Panel className="mt-4 p-6">
           <p className="text-sm" style={{ color: "var(--muted)" }}>
-            Nenhuma máquina enviou consumo ainda. Cada PC que faz layout manda o resumo uma vez por
-            dia, na abertura do atalho. Se nada aparece, confira se{" "}
+            Nenhuma máquina reportou consumo da janela atual ainda. Relatórios da semana encerrada
+            são ocultados após o reset; cada PC envia um resumo quando abre o atalho. Se nada aparece, confira se{" "}
             <code style={{ color: "var(--ink)" }}>~/.codex/gasto-webhook.txt</code> aponta para{" "}
             <code style={{ color: "var(--ink)" }}>/api/codex/layout-spend</code> e traz o segredo na
             segunda linha.
@@ -47,7 +47,8 @@ export function LayoutSpendSection({ resumo }: { resumo: LayoutResumo }) {
       <p className="mt-1 text-sm" style={{ color: "var(--muted)" }}>
         Semana da assinatura iniciada em {quando(resumo.semanaInicio)}. As contas do Codex são{" "}
         <strong>compartilhadas</strong> pelo time — a porcentagem é da conta inteira, não de uma
-        máquina. Por isso ela aparece uma vez por conta, e o consumo é quebrado por máquina.
+        máquina. Ela inclui todos os usos nessa conta; os tokens abaixo são apenas do agente de
+        layout, separados por máquina e loja.
       </p>
 
       <div className="mt-4 grid gap-3 sm:grid-cols-3">
@@ -67,7 +68,9 @@ export function LayoutSpendSection({ resumo }: { resumo: LayoutResumo }) {
                 </p>
               </div>
               <Chip tone={tomPercent(conta.usadoPercent)} title="Porcentagem da janela semanal já consumida NA CONTA inteira">
-                {conta.usadoPercent === null
+                {conta.janelaEstimada
+                  ? "janela estimada"
+                  : conta.usadoPercent === null
                   ? "janela desconhecida"
                   : `${conta.usadoPercent.toLocaleString("pt-BR", { maximumFractionDigits: 1 })}% da semana`}
               </Chip>

@@ -1,6 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
 import { SESSION_COOKIE, verifyToken } from "@/lib/auth-token";
-import { ROBOT_IMAGE_RUNTIME_PATHS, robotRuntimeEligibilityError } from "@/lib/robot-policy";
 
 // Rotas publicas (sem cookie de sessao):
 // - /login e /api/auth/login: fluxo de entrada;
@@ -26,7 +25,7 @@ const EXTENSION_PATHS = new Set([
   "/api/curation/browser-source"
 ]);
 // Rotas do robo de imagens (roda no PC do cliente): token proprio na query, scope "robot".
-const ROBOT_PATHS = new Set(["/api/images/pending", "/api/images/upload", "/api/images/claim", "/api/images/art-direction", "/api/images/style-brief", "/api/images/report-block", "/api/images/robot-scripts", "/api/images/robot-installer"]);
+const ROBOT_PATHS = new Set(["/api/images/pending", "/api/images/upload", "/api/images/usage", "/api/images/claim", "/api/images/art-direction", "/api/images/style-brief", "/api/images/report-block", "/api/images/robot-scripts", "/api/images/robot-installer"]);
 // Varredura de mercado: mesmo escopo "robot" e o MESMO token do robo de imagens.
 // Um token so pros dois robos - o operador ja gera esse em /api/images/robot-token.
 const ROBOT_PATH_PATTERNS = [/^\/api\/opportunities\/scan\/[^/]+\/(next|capture)$/];
@@ -60,13 +59,7 @@ export async function middleware(request: NextRequest) {
   if (ROBOT_PATHS.has(pathname) || ROBOT_PATH_PATTERNS.some((padrao) => padrao.test(pathname))) {
     const token = request.nextUrl.searchParams.get("token") || "";
     const payload = await verifyToken(token);
-    if (payload?.scope === "robot") {
-      if (ROBOT_IMAGE_RUNTIME_PATHS.has(pathname)) {
-        const error = robotRuntimeEligibilityError(request.headers);
-        if (error) return NextResponse.json({ ok: false, error }, { status: 403 });
-      }
-      return NextResponse.next();
-    }
+    if (payload?.scope === "robot") return NextResponse.next();
     return NextResponse.json(
       { ok: false, error: "Token do robo invalido ou expirado. Gere outro em /api/images/robot-token." },
       { status: 401 }
@@ -78,7 +71,11 @@ export async function middleware(request: NextRequest) {
   if (payload?.scope === "session") return NextResponse.next();
 
   if (pathname.startsWith("/api/")) {
-    return NextResponse.json({ ok: false, error: "Nao autenticado." }, { status: 401 });
+    const response = NextResponse.json({ ok: false, error: "Nao autenticado." }, { status: 401 });
+    if (pathname === "/api/admin/runtime-diagnostics") {
+      response.headers.set("Cache-Control", "private, no-store");
+    }
+    return response;
   }
 
   const loginUrl = new URL("/login", request.url);

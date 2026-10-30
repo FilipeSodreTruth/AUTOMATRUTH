@@ -6,6 +6,7 @@ import { prisma } from "@/lib/prisma";
 import { checkProhibitedProduct, prohibitedMarketplacesOf } from "@/lib/prohibited-products";
 import { getCurrentProject } from "@/lib/project-context";
 import { getSessionUser } from "@/lib/session";
+import { AI_SPREADSHEET_NUMERIC_COLUMNS } from "@/lib/ai-spreadsheet-contract";
 
 export async function POST(request: Request) {
   const user = await getSessionUser();
@@ -15,8 +16,19 @@ export async function POST(request: Request) {
   }
 
   const payload = await request.json();
-  const row = payload.row ?? payload.dados_planilha ?? payload;
-  const normalized = normalizeSpreadsheetRow(row);
+  if (payload.projectId !== undefined && payload.projectId !== project.id) {
+    return NextResponse.json({ ok: false, error: "O projeto selecionado mudou. Atualize a página antes de importar." }, { status: 409 });
+  }
+  const row = { ...(payload.row ?? payload.dados_planilha ?? payload) };
+  // A IA retorna decimais com ponto. O importador legado interpreta três
+  // casas com ponto como milhar; vírgula mantém a precisão sem ambiguidade.
+  if (payload.numericFormat === "decimal") {
+    for (const column of AI_SPREADSHEET_NUMERIC_COLUMNS) {
+      if (typeof row[column] === "string" && /^\d+\.\d+$/.test(row[column].trim())) row[column] = row[column].trim().replace(".", ",");
+    }
+  }
+  const options = { preserveSkus: payload.preserveSkus === true, decimalNumbers: payload.numericFormat === "decimal" };
+  const normalized = normalizeSpreadsheetRow(row, undefined, options);
 
   // Produto proibido em marketplace: importa para registro, mas com status
   // "prohibited" e sem lookup no ML - fica fora do fluxo de curadoria.
@@ -27,7 +39,7 @@ export async function POST(request: Request) {
       .map((match) => `${match.category}: "${match.term}"`)
       .filter((value, index, list) => list.indexOf(value) === index)
       .join("; ");
-    const resolvedPayload = resolveMlLookupToImportPayload(row, {});
+    const resolvedPayload = resolveMlLookupToImportPayload(row, {}, options);
     const { productData } = buildPersistenceFromResolvedPayload(resolvedPayload);
 
     const product = await prisma.productReview.upsert({
@@ -64,7 +76,7 @@ export async function POST(request: Request) {
   }
 
   if (normalized.RelationType === "variation") {
-    const resolvedPayload = resolveMlLookupToImportPayload(row, {});
+    const resolvedPayload = resolveMlLookupToImportPayload(row, {}, options);
     const { productData, candidates } = buildPersistenceFromResolvedPayload(resolvedPayload);
 
     const product = await prisma.productReview.upsert({
@@ -110,10 +122,10 @@ export async function POST(request: Request) {
 
   // Lookup direto na API do ML (via meliFetch: OAuth + retry + rate-limit),
   // sem depender do webhook do n8n.
-  const lookupRequest = buildMlLookupRequest(row);
+  const lookupRequest = buildMlLookupRequest(row, options);
   const mlPayload = await executeMlLookup(lookupRequest);
 
-  const resolvedPayload = resolveMlLookupToImportPayload(row, mlPayload);
+  const resolvedPayload = resolveMlLookupToImportPayload(row, mlPayload, options);
   const { productData, candidates } = buildPersistenceFromResolvedPayload(resolvedPayload);
 
   const product = await prisma.productReview.upsert({

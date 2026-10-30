@@ -152,3 +152,7 @@ describe("pendingReferenceSlots", () => {
     expect(pendingReferenceSlots(images, now)).toEqual([]);
   });
 });
+
+it('primeira geração que falhou e voltou para queued continua elegível no worker', () => {
+  expect(pendingWorkerSlots([{slot:'2-especificacoes',status:'queued',updatedAt:new Date(now)}],now)).toContain('2-especificacoes');
+});

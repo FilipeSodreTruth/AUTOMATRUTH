@@ -5,7 +5,13 @@
 // REQUIRED_SPREADSHEET_COLUMNS). Estas funcoes convertem texto colado/CSV para
 // linhas canonicas e de volta para TSV (usado no modo "ver como texto").
 
-import { REQUIRED_SPREADSHEET_COLUMNS, normalizeHeader } from "./spreadsheet";
+import {
+  REQUIRED_SPREADSHEET_COLUMNS,
+  SHEET_BLING_ID_COLUMN,
+  SHEET_ID_COLUMN,
+  SHEET_PARENT_SKU_COLUMN,
+  normalizeHeader
+} from "./spreadsheet";
 
 export type SheetRow = Record<string, string>;
 
@@ -21,6 +27,11 @@ export type ColumnMapping = (string | null)[];
 // (minuscula, sem acento). Sem isso, "Largura do produto" nao bateria com
 // "Largura do Produto Embalado(cm)" e a medida se perderia na importacao.
 const HEADER_ALIASES: Record<string, string> = {
+  "codigo pai": SHEET_PARENT_SKU_COLUMN,
+  "codigopai": SHEET_PARENT_SKU_COLUMN,
+  "parentsku": SHEET_PARENT_SKU_COLUMN,
+  "sku pai": SHEET_PARENT_SKU_COLUMN,
+  "sku do pai": SHEET_PARENT_SKU_COLUMN,
   "sku": "Código SKU",
   "codigo": "Código SKU",
   "cod": "Código SKU",
@@ -47,7 +58,14 @@ const HEADER_ALIASES: Record<string, string> = {
   "descricao": "Principais informações do produto",
   "descricao do produto": "Principais informações do produto",
   "descricao complementar": "Principais informações do produto",
-  "descricao complemnetar": "Principais informações do produto" // erro de digitacao comum nas planilhas
+  "descricao complemnetar": "Principais informações do produto", // erro de digitacao comum nas planilhas
+  // Colunas de identidade (CSV exportado por nos, ou planilha vinda do Bling).
+  "id": SHEET_ID_COLUMN,
+  "id automatruth": SHEET_ID_COLUMN,
+  "id interno": SHEET_ID_COLUMN,
+  "id bling": SHEET_BLING_ID_COLUMN,
+  "codigo bling": SHEET_BLING_ID_COLUMN,
+  "id do produto no bling": SHEET_BLING_ID_COLUMN
 };
 
 // Linha vazia com todas as colunas canonicas. Unidade ja vem como "UN" (codigo do
@@ -67,7 +85,8 @@ export function isRowEmpty(row: SheetRow): boolean {
 // ou apelido conhecido). Devolve o NOME da coluna canonica ou null.
 function matchHeaderCell(cell: string): string | null {
   const normalized = normalizeHeader(cell);
-  const exact = REQUIRED_SPREADSHEET_COLUMNS.find((column) => normalizeHeader(column) === normalized);
+  const exact = [...REQUIRED_SPREADSHEET_COLUMNS, SHEET_ID_COLUMN, SHEET_BLING_ID_COLUMN, SHEET_PARENT_SKU_COLUMN]
+    .find((column) => normalizeHeader(column) === normalized);
   if (exact) return exact;
   return HEADER_ALIASES[normalized] ?? null;
 }
@@ -196,9 +215,12 @@ export function parseTableToCanonical(text: string, savedMapping?: ColumnMapping
 }
 
 // Serializa as linhas canonicas em TSV com a linha de cabecalho padrao.
-export function rowsToTsv(rows: SheetRow[]): string {
-  const header = REQUIRED_SPREADSHEET_COLUMNS.join("\t");
-  const body = rows.map((row) => REQUIRED_SPREADSHEET_COLUMNS.map((column) => cleanCell(row[column] ?? "")).join("\t"));
+export function rowsToTsv(rows: SheetRow[], columns: string[] = REQUIRED_SPREADSHEET_COLUMNS): string {
+  const header = columns.join("\t");
+  const body = rows.map((row) => columns.map((column) => {
+    const value = String(row[column] ?? "");
+    return /[\t\r\n"]/.test(value) ? `"${value.replace(/"/g, '""')}"` : value;
+  }).join("\t"));
   return [header, ...body].join("\n");
 }
 
@@ -217,7 +239,7 @@ export function detectDelimiter(header: string): string {
 // (CSV padrao): delimitadores E quebras de linha dentro de aspas fazem parte da
 // celula (ex.: descricao multi-linha). "" e aspas escapada. Descarta linhas
 // totalmente vazias. Resolve o bug de descricoes com \n embaralharem as colunas.
-export function parseDelimited(text: string, delimiter: string): string[][] {
+export function parseDelimited(text: string, delimiter: string, preserveEmptyRows = false): string[][] {
   const rows: string[][] = [];
   let row: string[] = [];
   let cell = "";
@@ -234,7 +256,7 @@ export function parseDelimited(text: string, delimiter: string): string[][] {
       } else {
         cell += char;
       }
-    } else if (char === '"') {
+    } else if (char === '"' && cell.trim() === "") {
       quoted = true;
     } else if (char === delimiter) {
       row.push(cell);
@@ -251,6 +273,12 @@ export function parseDelimited(text: string, delimiter: string): string[][] {
   }
   row.push(cell);
   rows.push(row);
+  // No clipboard, linhas vazias fazem parte do retângulo. Uma quebra final é
+  // apenas o terminador da última linha (inclusive quando ela está vazia).
+  if (preserveEmptyRows) {
+    if (/[\r\n]$/.test(text) && rows.length > 1) rows.pop();
+    return rows;
+  }
   // Remove linhas totalmente vazias (ex.: quebra no fim do arquivo).
   return rows.filter((cells) => cells.some((value) => value.trim() !== ""));
 }
@@ -266,7 +294,7 @@ export function splitLine(line: string, delimiter: string): string[] {
     if (char === '"' && quoted && next === '"') {
       current += '"';
       index++;
-    } else if (char === '"') {
+    } else if (char === '"' && (quoted || current.trim() === "")) {
       quoted = !quoted;
     } else if (char === delimiter && !quoted) {
       cells.push(current);

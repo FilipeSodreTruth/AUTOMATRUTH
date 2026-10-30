@@ -593,7 +593,7 @@ export function buildPrompt(img, { title = "Produto", desc = "", imageCount = 1,
   const isTextCard = img.key === "2-especificacoes" || img.key === "3-avaliacoes";
   // "cena-só" (a IA gera so a cena, sem texto, e o compositor por codigo desenha
   // o texto). So vale quando o chamador PEDE (sceneOnly) — o padrao e a IA
-  // desenhar o card inteiro com texto (modelo forte gpt-image-1.5).
+  // desenhar o card inteiro com texto (modelo forte gpt-image-2.5-sunburst).
   const sceneOnlyMode = sceneOnly && isTextCard && target === "openai";
   // Composicao: o diretor de arte decide por produto (img2_specs.layout /
   // img3_avaliacoes.layout). So cai no defaultLayout fixo quando ele nao decidiu
@@ -836,5 +836,72 @@ export function buildReferenceStylePrompt({
     desc || "Nao informada",
     "",
     `Fotos de referencia do PRODUTO anexadas: ${imageCount}. TODAS as fotos anexadas sao do MESMO produto, o desta imagem - use-as como referencia visual ABSOLUTA (cor, formato, rotulo, logotipo, marca, embalagem, quantidade) e copie o logotipo/marca/embalagem fielmente, nunca invente. O estilo/composicao veio de OUTRO produto e chegou aqui so como texto - nao ha foto dele anexada.`,
+  ].join("\n");
+}
+
+// Prompt de uma IDEIA DE FOTO aceita pelo operador (slots 5/6, ver lib/foto-ideas.ts).
+// Irmao de buildReferenceStylePrompt: a diferenca e o OBJETIVO. Aquele monta um
+// infografico a partir da composicao de outro anuncio; este monta uma FOTO do
+// produto real - outro angulo, macro no material, kit separado - que e o que as
+// ideias sao na pratica. Mesmo bloco de fidelidade, mesmas regras comuns.
+export function buildIdeaPhotoPrompt({
+  ideia = "",
+  title = "Produto",
+  desc = "",
+  artDirection = null,
+  correction = "",
+  imageCount = 1,
+  target = "codex",
+  fotoBaseNaPrimeira = false,
+} = {}) {
+  const correctionBlock = String(correction || "").trim()
+    ? [
+        "CORRECAO PEDIDA PELO REVISOR (PRIORIDADE MAXIMA): a versao anterior desta imagem foi REJEITADA. Gere uma NOVA versao corrigindo exatamente o que o revisor apontou, mantendo a fidelidade ao produto:",
+        `"${String(correction).trim()}"`,
+        "",
+      ].join("\n")
+    : "";
+
+  // O robo poe a foto que SUSTENTA a ideia em primeiro lugar (fotoBaseUrl, ver
+  // codex-image-robot.mjs). Dizer isso ao gerador e o que amarra o pedido a UMA
+  // foto concreta - sem isso ele escolhe sozinho de onde tirar o detalhe.
+  const fotoBaseLinha = fotoBaseNaPrimeira
+    ? "- A PRIMEIRA foto anexada e a que sustenta este pedido: o detalhe ou angulo pedido APARECE NELA. Tire o enquadramento dela. As outras fotos servem so pra fidelidade do produto (cor, material, marca), nunca pra decidir o que aproximar."
+    : "";
+
+  const ambienteLinha = artDirection && typeof artDirection === "object" && artDirection.tema_mundo
+    ? `Se a foto pedir superficie/fundo alem do branco, mantenha coerencia com o mundo ja definido pro produto: ${artDirection.tema_mundo}.`
+    : "Fundo neutro e limpo (branco ou superficie discreta), sem cenario que dispute atencao com o produto.";
+
+  return [
+    ...(correctionBlock ? [correctionBlock] : []),
+    "Voce e um fotografo de produto para e-commerce. Gere UMA foto nova do PRODUTO das fotos de referencia anexadas, seguindo EXATAMENTE o pedido abaixo.",
+    "",
+    "PEDIDO DESTA FOTO:",
+    String(ideia || "").trim() || "Foto limpa do produto em fundo branco, angulo diferente das demais.",
+    "",
+    "COMO EXECUTAR:",
+    "- E uma FOTO, nao um infografico: PROIBIDO texto, headline, rotulo sobreposto, icone, seta, callout, moldura, selo ou qualquer grafismo. Se o pedido citar um texto, ignore o texto e fotografe so o produto.",
+    "- O pedido descreve ENQUADRAMENTO (distancia, angulo, recorte, quantas unidades aparecem), nunca uma mudanca no produto.",
+    ...(fotoBaseLinha ? [fotoBaseLinha] : []),
+    `- ${ambienteLinha}`,
+    "- Luz de estudio suave, foco nitido na parte que o pedido manda mostrar, sem sombra dura.",
+    "- O QUE O PEDIDO MANDA MOSTRAR JA APARECE numa das fotos anexadas - o pedido nasceu de la. Fotografe o que esta la, de mais perto ou de outro ponto de vista: e PROIBIDO completar, deduzir ou inventar textura, acabamento, peca, face, encaixe ou gravacao que voce nao consegue ver nas fotos anexadas. Se o pedido parecer exigir algo que nao aparece em nenhuma delas, fique no que aparece.",
+    "- MACRO/ZOOM: aproximar NAO autoriza desenhar detalhe novo. Amplie o que existe na foto, mantendo o mesmo material, a mesma cor, o mesmo brilho e as mesmas marcas/emendas - sem acrescentar textura, relevo, costura ou gravacao que nao esteja la.",
+    "- QUANTIDADE: se o pedido for o kit/jogo com as unidades separadas, use EXATAMENTE a quantidade que aparece nas fotos anexadas ou que a descricao declara. Nunca invente uma unidade a mais nem esconda uma a menos.",
+    "",
+    FIDELITY,
+    "",
+    POSE_APOIADA,
+    "",
+    commonRules(target, { sceneOnly: true }),
+    "",
+    FORBIDDEN_COPY,
+    "",
+    `Titulo do produto: ${title}`,
+    "Descricao / informacoes:",
+    desc || "Nao informada",
+    "",
+    `Fotos de referencia do PRODUTO anexadas: ${imageCount}. TODAS sao do MESMO produto, o desta foto - referencia visual ABSOLUTA de cor, formato, material, rotulo, logotipo, marca, embalagem e quantidade.`,
   ].join("\n");
 }

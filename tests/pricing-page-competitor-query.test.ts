@@ -37,6 +37,9 @@ vi.mock("@/lib/prisma", () => ({
 
 import PricingPage from "@/app/precificacao/page";
 import { MlPricingPanel } from "@/components/MlPricingPanel";
+import { ShopeePricingPanel } from "@/components/ShopeePricingPanel";
+import { TikTokPricingPanel } from "@/components/TikTokPricingPanel";
+import { buildPricingCardItems, resolveManualPricesPayload, type AguardandoCardProduct } from "@/lib/pricing-cards";
 import { PricingCompetitorSetQueue } from "@/components/PricingCompetitorSetQueue";
 import { PricingExtensionInstall } from "@/components/PricingExtensionInstall";
 import { PricingImportForm } from "@/components/PricingImportForm";
@@ -67,6 +70,75 @@ beforeEach(() => {
 });
 
 describe("fila de concorrentes da pagina de precificacao", () => {
+  it.each([
+    { marketplace: "mercado_livre", component: MlPricingPanel },
+    { marketplace: "shopee", component: ShopeePricingPanel },
+    { marketplace: "tiktok", component: TikTokPricingPanel }
+  ])("reflete custo alterado no cadastro em resultado ja precificado no $marketplace", async ({ marketplace, component }) => {
+    const saved = { ...manualModeResult(), productReviewId: "review-1",
+      productReview: { ...manualModeResult().productReview, cost: 28.25 } };
+    productReviewFindMany.mockResolvedValue([{ id: "review-1", sku: "SKU-1", originalName: "Produto",
+      price: 79.9, cost: 28.25, rawSpreadsheetData: '{"Custo":28.25}' }]);
+    pricingProductResultFindMany.mockResolvedValue([saved]);
+    const page = await PricingPage({ searchParams: Promise.resolve({ marketplace }) });
+    const panel = findElement(page, component) as React.ReactElement<{ decidedResults: { cost: number; costChanged: boolean; suggestedPrice: number }[] }>;
+    expect(panel.props.decidedResults[0]).toMatchObject({ cost: 28.25, costChanged: true, suggestedPrice: 120 });
+    expect(saved.cost).toBe(50);
+  });
+
+  it.each([
+    { marketplace: "mercado_livre", component: MlPricingPanel },
+    { marketplace: "shopee", component: ShopeePricingPanel },
+    { marketplace: "tiktok", component: TikTokPricingPanel }
+  ])("mostra o custo atualizado apos tentativa sem custo no $marketplace", async ({ marketplace, component }) => {
+    const failed = {
+      ...manualModeResult(), productReviewId: "review-1", cost: 0,
+      status: "error", suggestedPrice: null,
+      error: "Sem custo valido. Defina o custo no card do produto, na tela do produto ou no Bling.",
+      categoryStatus: "suggested"
+    };
+    pricingRunFindFirst.mockResolvedValue({ ...latestRun(), results: [failed] });
+    productReviewFindMany.mockResolvedValue([
+      { id: "review-1", sku: "SC0004", originalName: "Mochila", price: 79.9,
+        rawSpreadsheetData: JSON.stringify({ Custo: "28,25" }), ownImages: null }
+    ]);
+    pricingProductResultFindMany.mockResolvedValue([failed]);
+
+    const page = await PricingPage({ searchParams: Promise.resolve({ marketplace }) });
+    const panel = findElement(page, component) as React.ReactElement<{
+      manualPricingProducts: AguardandoCardProduct[];
+      decidedResults: typeof failed[];
+    }>;
+    const items = buildPricingCardItems(panel.props.manualPricingProducts, panel.props.decidedResults);
+    expect(items).toEqual([{
+      kind: "aguardando",
+      product: { id: "review-1", sku: "SC0004", name: "Mochila", cost: 28.25, defaultPrice: 79.9, thumbnail: null }
+    }]);
+    expect(resolveManualPricesPayload({
+      selectedIds: ["review-1"], products: panel.props.manualPricingProducts,
+      decidedResults: panel.props.decidedResults, manualPrices: { "review-1": "45" }
+    })).toEqual({ ok: true, payload: { "review-1": 45 } });
+    // O historico da tentativa original continua intacto.
+    expect(failed.cost).toBe(0);
+    expect(failed.status).toBe("error");
+  });
+
+  it("preserva cotacao manual sem custo e falha de cotacao com custo valido", async () => {
+    const manual = { ...manualModeResult(), productReviewId: "review-1", cost: null };
+    const failedQuote = { ...manualModeResult(), id: "failed-quote", productReviewId: "review-2",
+      status: "error", suggestedPrice: null, error: "Cotação ML incompleta." };
+    const failedManualQuote = { ...failedQuote, id: "failed-manual", productReviewId: "review-3", cost: null };
+    productReviewFindMany.mockResolvedValue([
+      { id: "review-1", originalName: "Manual", price: 79.9, rawSpreadsheetData: "{}" },
+      { id: "review-2", originalName: "Falhou", price: 79.9, rawSpreadsheetData: '{"Custo":50}' },
+      { id: "review-3", originalName: "Manual sem custo", price: 79.9, rawSpreadsheetData: '{}' }
+    ]);
+    pricingProductResultFindMany.mockResolvedValue([manual, failedQuote, failedManualQuote]);
+    const page = await PricingPage({ searchParams: Promise.resolve({}) });
+    const panel = findElement(page, MlPricingPanel) as React.ReactElement<{ decidedResults: { id: string }[] }>;
+    expect(panel.props.decidedResults.map(result => result.id)).toEqual([manual.id, failedQuote.id, failedManualQuote.id]);
+  });
+
   it("compoe as regras e a lista de cards num unico MlPricingPanel, com a ultima decisao por produto", async () => {
     // Antes da fusao (Tarefa 5), "regras" (MlPricingPanel) e "workspace"
     // (PricingWorkspace) eram dois componentes separados, e o teste checava

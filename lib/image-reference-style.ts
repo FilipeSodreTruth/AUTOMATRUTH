@@ -1,3 +1,4 @@
+import { modeloDaTarefa, orcamentoTokens, PARAMS_RACIOCINIO } from "@/lib/ai-model";
 // ===========================================================================
 // EXTRACAO DE ESTILO de uma imagem de referencia (concorrente/qualquer nicho).
 //
@@ -40,14 +41,14 @@ export async function extractReferenceStyle({
 }): Promise<{ styleBrief: string; raw: string }> {
   const apiKey = process.env.AI_API_KEY;
   const baseUrl = (process.env.AI_BASE_URL || "https://openrouter.ai/api/v1").replace(/\/$/, "");
-  const model = process.env.AI_MODEL || "google/gemini-3-flash-preview";
+  const model = modeloDaTarefa("AI_MODEL_ESTILO_REFERENCIA");
   if (!apiKey) throw new Error("AI_API_KEY nao configurado");
   if (!/^https?:\/\//i.test(imageUrl)) throw new Error("URL de imagem de referencia invalida");
 
   const prompt = buildReferenceStyleExtractionPrompt();
 
   const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), 45_000);
+  const timeout = setTimeout(() => controller.abort(), 60_000); // era 45_000: GLM + variacao de provedor
   let response: Response;
   try {
     response = await fetch(`${baseUrl}/chat/completions`, {
@@ -74,7 +75,8 @@ export async function extractReferenceStyle({
           },
         ],
         temperature: 0.4,
-        max_tokens: 400,
+        max_tokens: orcamentoTokens(400),
+        ...PARAMS_RACIOCINIO,
       }),
       signal: controller.signal,
     });

@@ -1,49 +1,87 @@
-import { NextRequest, NextResponse } from "next/server";
+import { NextResponse } from "next/server";
 import { verifyToken } from "@/lib/auth-token";
 import { prisma } from "@/lib/prisma";
-import { recordCodexRobotUsage } from "@/lib/codex-robot-usage";
 
 export const dynamic = "force-dynamic";
 
-// Recebe a leitura do Codex ao fim de cada tentativa, inclusive quando a
-// geracao consumiu cota mas nao produziu um arquivo para upload.
-export async function POST(request: NextRequest) {
-  const token = request.nextUrl.searchParams.get("token") || "";
-  const payload = await verifyToken(token);
+// Recebe o consumo da sessão imediatamente após cada `codex exec`, inclusive
+// quando a imagem falha ou fica salva apenas localmente.
+export async function POST(request: Request) {
+  const url = new URL(request.url);
+  const payload = await verifyToken(url.searchParams.get("token") || "");
   if (payload?.scope !== "robot" || !payload.projectId) {
     return NextResponse.json({ ok: false, error: "Token do robo invalido." }, { status: 401 });
   }
 
-  let body: any;
-  try {
-    body = await request.json();
-  } catch {
-    return NextResponse.json({ ok: false, error: "Corpo JSON invalido." }, { status: 400 });
-  }
-  const hasRateLimits = body?.rateLimits && typeof body.rateLimits === "object";
-  const hasTokens = body?.tokens && typeof body.tokens === "object";
-  if (!hasRateLimits && !hasTokens) {
-    return NextResponse.json({ ok: false, error: "Leitura de uso ausente." }, { status: 400 });
+  const body = await request.json().catch(() => null);
+  const productId = typeof body?.productId === "string" ? body.productId.trim() : "";
+  const slot = typeof body?.slot === "string" ? body.slot.trim() : "";
+  if (!productId || !slot) {
+    return NextResponse.json({ ok: false, error: "Informe productId e slot." }, { status: 400 });
   }
 
-  const productReviewId = String(body.productReviewId || "").trim() || null;
-  if (productReviewId) {
-    const product = await prisma.productReview.findUnique({ where: { id: productReviewId }, select: { projectId: true } });
-    if (product?.projectId !== payload.projectId) {
-      return NextResponse.json({ ok: false, error: "Produto nao encontrado neste projeto." }, { status: 404 });
-    }
-  }
-  const rawEmail = String(body.codexAccountEmail || "").trim().toLowerCase();
-  const codexAccountEmail = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(rawEmail) ? rawEmail : null;
-
-  await recordCodexRobotUsage({
-    operatorId: payload.sub || null,
-    projectId: payload.projectId,
-    productReviewId,
-    slot: String(body.slot || "").trim() || null,
-    codexAccountEmail,
-    tokens: body.tokens && typeof body.tokens === "object" ? body.tokens : null,
-    rateLimits: hasRateLimits ? body.rateLimits : null,
+  const product = await prisma.productReview.findUnique({
+    where: { id: productId },
+    select: { id: true, originalName: true, projectId: true, project: { select: { name: true } } },
   });
+  if (!product || product.projectId !== payload.projectId) {
+    return NextResponse.json({ ok: false, error: "Produto nao encontrado neste projeto." }, { status: 404 });
+  }
+
+  const account = typeof body?.codexAccountEmail === "string" && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(body.codexAccountEmail)
+    ? body.codexAccountEmail.trim().toLowerCase()
+    : null;
+  const rl = body?.rateLimits;
+  const windows = [rl?.primary, rl?.secondary].filter(
+    (window: any) => Number.isFinite(window?.window_minutes) && window.window_minutes >= 10080,
+  );
+  const weeklyLimit = windows.sort((a: any, b: any) => a.window_minutes - b.window_minutes)[0] || null;
+  const weeklyResetsAt = Number.isFinite(weeklyLimit?.resets_at)
+    ? new Date(Number(weeklyLimit.resets_at) * 1000)
+    : null;
+  const tokenValue = (v: unknown) => typeof v === "number" && Number.isFinite(v) && v >= 0
+    ? Math.min(Math.round(v), 10_000_000)
+    : null;
+  const tokens = body?.tokens || {};
+
+  if (rl?.primary || rl?.secondary) {
+    const toDate = (sec: unknown) => typeof sec === "number" && Number.isFinite(sec) ? new Date(sec * 1000) : null;
+    const snapshot = {
+      planType: rl.plan_type ? String(rl.plan_type) : null,
+      primaryPercent: Number.isFinite(rl.primary?.used_percent) ? rl.primary.used_percent : null,
+      primaryWindowMin: Number.isFinite(rl.primary?.window_minutes) ? Math.round(rl.primary.window_minutes) : null,
+      primaryResetsAt: toDate(rl.primary?.resets_at),
+      secondaryPercent: Number.isFinite(rl.secondary?.used_percent) ? rl.secondary.used_percent : null,
+      secondaryWindowMin: Number.isFinite(rl.secondary?.window_minutes) ? Math.round(rl.secondary.window_minutes) : null,
+      secondaryResetsAt: toDate(rl.secondary?.resets_at),
+    };
+    await prisma.codexUsage.upsert({
+      where: { id: account || payload.sub || "default" },
+      create: { id: account || payload.sub || "default", ...snapshot },
+      update: snapshot,
+    });
+  }
+
+  await prisma.codexImageUsage.create({
+    data: {
+      operatorUserId: payload.sub || null,
+      projectId: product.projectId,
+      projectName: product.project?.name || null,
+      productReviewId: product.id,
+      productName: product.originalName,
+      slot,
+      generatedImage: body?.generatedImage === true,
+      codexAccountEmail: account,
+      tokensTotal: tokenValue(tokens.total),
+      tokensInput: tokenValue(tokens.input),
+      tokensOutput: tokenValue(tokens.output),
+      weeklyUsedPercent: Number.isFinite(weeklyLimit?.used_percent)
+        ? Math.min(Math.max(Number(weeklyLimit.used_percent), 0), 100)
+        : null,
+      weeklyWindowMin: Number.isFinite(weeklyLimit?.window_minutes) ? Math.round(weeklyLimit.window_minutes) : null,
+      weeklyResetsAt,
+    },
+  });
+
   return NextResponse.json({ ok: true });
 }

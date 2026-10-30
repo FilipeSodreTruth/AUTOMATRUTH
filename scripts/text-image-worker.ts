@@ -8,8 +8,8 @@
 // cada slot com o seu modelo/qualidade (ver modelForSlot em lib/image-roles).
 //
 // Envs: OPENAI_BILLING_KEY (obrigatoria), OPENAI_BILLING_BASE_URL,
-//       OPENAI_IMAGE_MODEL_TEXT (gpt-image-1.5), OPENAI_IMAGE_QUALITY_TEXT (medium),
-//       OPENAI_IMAGE_MODEL_PHOTO (gpt-image-2), OPENAI_IMAGE_QUALITY_PHOTO (medium),
+//       OPENAI_IMAGE_MODEL_TEXT (gpt-image-2.5-sunburst), OPENAI_IMAGE_QUALITY_TEXT (medium),
+//       OPENAI_IMAGE_MODEL_PHOTO (gpt-image-2.5-sunburst), OPENAI_IMAGE_QUALITY_PHOTO (medium),
 //       OPENAI_IMAGE_MODERATION (low=padrao | auto=filtro cheio da OpenAI),
 //       TEXT_CARD_MODE (ai=IA desenha o card inteiro | composite=texto por codigo),
 //       WORKER_CONCURRENCY (5 = gerações em voo; 1 = serial),
@@ -18,6 +18,9 @@
 //       Chaves por TIME: uma env por time (nome em Team.keyEnvVar, ex.: TEAM_1_KEY).
 //       WORKER_CONCURRENCY e WORKER_IMAGES_PER_MIN valem POR LANE (por time).
 
+import { randomUUID } from "node:crypto";
+import { buildImageEditContext, imageCorrectionText, buildImageGenerationContext } from "./image-edit-context.mjs";
+import { ImageRevisionError, saveGeneratedImage } from "../lib/image-revisions";
 import { prisma } from "../lib/prisma";
 import { uploadImage } from "../lib/supabase-storage";
 import { resolveAiReferenceUrls, orderReferencesForSlot } from "../lib/candidate-media";
@@ -62,8 +65,7 @@ const brlPerUsd = Number(args["brl-per-usd"] || process.env.BRL_PER_USD || 5.5);
 const costCapBrl = Number(args["cost-cap-brl"] || process.env.IMAGE_COST_CAP_BRL || 0);
 
 const billingBaseUrl = process.env.OPENAI_BILLING_BASE_URL || "https://api.openai.com/v1";
-const model = process.env.OPENAI_IMAGE_MODEL_TEXT || "gpt-image-1.5";
-const quality = process.env.OPENAI_IMAGE_QUALITY_TEXT || "medium";
+const { model, quality } = modelForSlot("2-especificacoes");
 // Filtro de conteudo da OpenAI: "low" (padrao daqui) ou "auto" (default da API,
 // mais restritivo — barra moda intima como safety_violations=[sexual]). Env para
 // dar meia-volta sem redeploy de codigo, so reiniciando o worker.
@@ -72,7 +74,7 @@ const quality = process.env.OPENAI_IMAGE_QUALITY_TEXT || "medium";
 // e o worker segue com o filtro afrouxado, em silencio.
 const moderation = String(process.env.OPENAI_IMAGE_MODERATION || "").trim().toLowerCase() === "auto" ? "auto" : "low";
 // Modo dos cards 2/3 de texto:
-//  - "ai" (padrao): a IA (gpt-image-1.5) desenha o card INTEIRO com texto.
+//  - "ai" (padrao): a IA (gpt-image-2.5-sunburst) desenha o card INTEIRO com texto.
 //  - "composite": a IA gera so a cena; o compositor por codigo desenha o texto
 //    (acento 100% garantido) - reserva caso a IA erre acento.
 const textCardMode = (process.env.TEXT_CARD_MODE || "ai").toLowerCase();
@@ -143,7 +145,7 @@ async function runCycle(): Promise<number> {
           createdAt: true,
           decisions: { orderBy: { createdAt: "desc" as const }, take: 1, select: { candidateId: true } },
           aiGenerations: { orderBy: { createdAt: "desc" as const }, take: 1, select: { titleSeo: true, descriptionHtml: true } },
-          images: { select: { slot: true, status: true, updatedAt: true, rejectionReason: true } },
+          images: { select: { slot: true, status: true, updatedAt: true, rejectionReason: true, correctionHistory: true } },
           project: { select: { name: true, ownerId: true, erp: true, imageSet: true, owner: { select: { email: true, teamId: true, clientAccountId: true } } } },
         },
         orderBy: { createdAt: "asc" },
@@ -255,23 +257,18 @@ async function runCycle(): Promise<number> {
         continue;
       }
 
-      const correction =
-        product.images.find((i) => i.slot === slot && i.status === "rejected")?.rejectionReason || "";
-      const maxBytes = imageBudget(product.project?.erp);
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      const prompt: string = (buildPrompt as any)(img, {
-        title,
-        desc,
-        imageCount: 1,
-        artDirection: slotArtDirection,
-        correction,
-        target: "openai",
-        sceneOnly: slotSceneOnly,
-        imageSet: conjuntoDoProduto,
-        plainPrint: product.plainPrintMode,
-        sensitiveLevel: product.sensitiveSceneLevel,
-      });
       try {
+        const maxBytes = imageBudget(product.project?.erp);
+        // O contexto é lido DEPOIS do claim, evitando usar o pedido de um poll antigo.
+        const orderedReferences = orderReferencesForSlot(referenceUrls, artDirection, slot);
+        const edit = buildImageEditContext({ image: claim.image, referenceUrls: orderedReferences });
+        const generationContext = buildImageGenerationContext({ image: claim.image, referenceUrls: orderedReferences });
+        const correction = imageCorrectionText(claim.image);
+        const prompt: string = edit?.prompt || [generationContext?.prompt, (buildPrompt as any)(img, {
+          title, desc, imageCount: generationContext?.referenceUrls.length || 1, artDirection: slotArtDirection, correction,
+          target: "openai", sceneOnly: slotSceneOnly, imageSet: conjuntoDoProduto,
+          plainPrint: product.plainPrintMode, sensitiveLevel: product.sensitiveSceneLevel,
+        })].filter(Boolean).join("\n\n");
         const t0 = Date.now();
         // Ritmo: espera a vez p/ não estourar N imagens/min (evita burst -> 429).
         await lane.rateLimit();
@@ -284,7 +281,8 @@ async function runCycle(): Promise<number> {
           quality: slotQuality,
           prompt,
           moderation,
-          referenceUrl: orderReferencesForSlot(referenceUrls, artDirection, slot),
+          referenceUrl: orderedReferences,
+          editReferenceUrls: edit?.referenceUrls || (generationContext?.referenceUrls.length ? generationContext.referenceUrls : undefined),
         }));
         // Conta o custo IMEDIATAMENTE apos a chamada paga, antes de qualquer
         // null-guard, para nao perder a contabilidade se o card for pulado.
@@ -310,49 +308,24 @@ async function runCycle(): Promise<number> {
         // Modo "ai": a IA ja desenhou o card inteiro -> so normaliza p/ 1200².
         // Modo "composite": a IA gerou so a cena -> o codigo desenha o texto.
         // Slots fotograficos (1/4) nunca compoem texto: sempre finalizeAiCard.
-        const card = slotSceneOnly
+        const card = slotSceneOnly && !edit
           ? await renderInfoCard({ scene: result.pngBytes, artDirection: slotArtDirection as import("@/lib/image-art-direction").ArtDirection, slot: slot as "2-especificacoes" | "3-avaliacoes", maxBytes })
           : await finalizeAiCard(result.pngBytes, maxBytes);
         if (!card) {
           // Ex.: card 3 sem avaliacoes (so no modo composite) -> nao fabrica; libera e segue.
           console.log(`  - ${slot}: sem dados p/ o card (pulado)`);
-          await releaseSlotDirect(product.id, slot);
+          await releaseSlotDirect(product.id, slot, claim.generationId);
           continue;
         }
         const ext = card.format === "jpeg" ? "jpg" : "png";
         const contentType = card.format === "jpeg" ? "image/jpeg" : "image/png";
-        const storagePath = `${product.projectId}/${product.id}/${slot}.${ext}`;
+        const storagePath = `${product.projectId}/${product.id}/${slot}-${randomUUID()}.${ext}`;
         const { publicUrl } = await uploadImage(storagePath, card.bytes, contentType);
-        await prisma.productImage.upsert({
-          where: { productReviewId_slot: { productReviewId: product.id, slot } },
-          create: {
-            productReviewId: product.id,
-            slot,
-            label: img.label,
-            status: "pending_review",
-            storagePath,
-            publicUrl,
-            refImageUrl: result.referenceUrl,
-            promptUsed: prompt.slice(0, 2000),
-            tokensTotal: result.usage.total,
-            tokensInput: result.usage.input,
-            tokensOutput: result.usage.output,
-            rejectionReason: null,
-            error: null,
-          },
-          update: {
-            label: img.label,
-            status: "pending_review",
-            storagePath,
-            publicUrl,
-            refImageUrl: result.referenceUrl,
-            promptUsed: prompt.slice(0, 2000),
-            tokensTotal: result.usage.total,
-            tokensInput: result.usage.input,
-            tokensOutput: result.usage.output,
-            rejectionReason: null,
-            error: null,
-          },
+        await saveGeneratedImage({
+          productId: product.id, slot, generationId: claim.generationId,
+          referenceUrls: result.referenceUrls, appliedCorrections: edit?.corrections || generationContext?.corrections,
+          data: { label: img.label, storagePath, publicUrl, refImageUrl: result.referenceUrl, promptUsed: prompt,
+            tokensTotal: result.usage.total, tokensInput: result.usage.input, tokensOutput: result.usage.output },
         });
         // Sucesso zera a contagem de recusas: so interessa recusa CONSECUTIVA.
         if (product.blockRetryCount !== 0) {
@@ -363,7 +336,8 @@ async function runCycle(): Promise<number> {
           `    OK ${slot} em ${Math.round((Date.now() - t0) / 1000)}s (~$${imgUsd.toFixed(3)}): ${publicUrl}`
         );
       } catch (e: unknown) {
-        await releaseSlotDirect(product.id, slot);
+        await releaseSlotDirect(product.id, slot, claim.generationId);
+        if (e instanceof ImageRevisionError) { console.error(`    ${slot}: ${e.message}`); continue; }
         const err = e as { status?: number; message?: string; code?: string };
         const status = Number(err?.status) || 0;
         const message = String(err?.message || "");
