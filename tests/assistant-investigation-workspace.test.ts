@@ -1,0 +1,27 @@
+import { it, expect, vi, beforeEach } from 'vitest';
+vi.mock('../lib/assistant/investigation/sources', () => ({ describeSources: vi.fn(async () => ({ resources: [] })), collectRecords: vi.fn() }));
+import { collectRecords } from '../lib/assistant/investigation/sources';
+import { createInvestigationWorkspace } from '../lib/assistant/investigation/workspace';
+const ctx = { projectId: 'p', userId: 'u' };
+const data = (rows: Record<string, unknown>[], binding = 'private') => ({ rows, complete: false, scope: 'filtered products', sources: [{ source: 'bling', resource: 'products', checkedAt: 'now', filters: {} }], warnings: ['partial'], binding });
+beforeEach(() => vi.mocked(collectRecords).mockReset());
+it('isolates ids, immutable transforms, bounded evidence and private bindings', async () => {
+    vi.mocked(collectRecords).mockResolvedValue(data([{ id: 0, value: 1 }, { id: 2, value: 3 }]));
+    const w = createInvestigationWorkspace(ctx);
+    const d: any = await w.call('workspace_load', { source: 'bling', resource: 'products' });
+    expect(JSON.stringify(d)).not.toContain('private');
+    expect(d.verified).toBe(true);
+    expect(d.complete).toBe(false);
+    const t: any = await w.call('workspace_transform', { datasetId: d.datasetId, operations: [{ op: 'limit', count: 1 }] });
+    expect(t.rowCount).toBe(1);
+    expect((await w.call('workspace_inspect', { datasetId: d.datasetId }) as any).rowCount).toBe(2);
+    const other = createInvestigationWorkspace(ctx);
+    await expect(other.call('workspace_inspect', { datasetId: d.datasetId })).rejects.toThrow();
+    w.close();
+    await expect(w.call('workspace_inspect', { datasetId: t.datasetId })).rejects.toThrow();
+});
+it('pins connections and refuses mixed accounts', async () => { const w = createInvestigationWorkspace(ctx); vi.mocked(collectRecords).mockResolvedValueOnce(data([{ id: 1 }], 'a')).mockResolvedValueOnce(data([{ id: 2 }], 'b')); const d: any = await w.call('workspace_load', { source: 'bling', resource: 'products' }); await expect(w.call('workspace_load', { source: 'bling', resource: 'products' })).rejects.toThrow(); await expect(w.call('workspace_inspect', { datasetId: d.datasetId })).rejects.toThrow(); });
+it('resolves idsFrom on server preserving zero and bounds serialized sample', async () => { const w = createInvestigationWorkspace(ctx); vi.mocked(collectRecords).mockResolvedValueOnce(data([{ id: 0 }, { id: 2 }])).mockResolvedValueOnce(data([{ id: 0, text: 'a'.repeat(40000) }])); const d: any = await w.call('workspace_load', { source: 'bling', resource: 'products' }); const out = await w.call('workspace_load', { source: 'bling', resource: 'products', mode: 'details', idsFrom: { datasetId: d.datasetId, field: 'id' } }); expect(vi.mocked(collectRecords).mock.calls[1][1].ids).toEqual(['0', '2']); expect(JSON.stringify(out).length).toBeLessThanOrEqual(16000); });
+it('bounds memory across immutable tables and rejects unrecognized grammar', async () => { const w = createInvestigationWorkspace(ctx); vi.mocked(collectRecords).mockResolvedValue(data(Array.from({ length: 5000 }, (_, id) => ({ id })))); let d: any; for (let i = 0; i < 4; i++)
+    d = await w.call('workspace_load', { source: 'bling', resource: 'products' }); await expect(w.call('workspace_transform', { datasetId: d.datasetId, operations: [{ op: 'limit', count: 1 }] })).rejects.toThrow('memory'); await expect(w.call('workspace_load', { source: 'bling', resource: 'products', url: 'http://localhost' })).rejects.toThrow(); });
+it('reports missing fields and null independently while retaining exact restricted scopes', async () => { const w = createInvestigationWorkspace(ctx); vi.mocked(collectRecords).mockResolvedValue({ ...data([{ n: 0 }, { n: null }, {}]), complete: true }); const d: any = await w.call('workspace_load', { source: 'bling', resource: 'products' }); expect(d.scope).toBe('filtered products'); expect(d.columns[0]).toEqual({ name: 'n', types: ['number', 'null'], missingCount: 1, nullCount: 1 }); expect((await w.call('workspace_describe', {}) as any).verified).toBe(false); });
