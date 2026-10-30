@@ -6,8 +6,8 @@ O usuário pediu manter o EasyPanel existente, sem homologação separada. O pro
 
 ## Evidências desta rodada
 
-- **3.082 testes aprovados**, 7 testes pagos opcionais desativados; TypeScript, `git diff --check` e build otimizado de produção aprovados. Inclui testes de PostgreSQL real, além da suíte unitária completa do app.
-- Os dois testes antigos do robô de imagens ainda esperavam modelos antigos e substituição por `CODEX_MODEL`. Corrigidas somente as expectativas para a política que o código já aplica (`gpt-6-luna` fixo); nenhuma mudança no comportamento do robô.
+- **3.546 testes aprovados**, 11 testes opcionais não executados; TypeScript, `git diff --check` e build otimizado de produção aprovados. Inclui testes de PostgreSQL real, além da suíte unitária completa do app.
+- A branch estava defasada em relação à `main`. Integração concluída preservando autenticação, relatórios, código/testes e política de modelos do robô de imagens da versão atual. O assistente continua no Luna; o restante do app não teve sua escolha de modelo alterada por esta entrega.
 - **Cinco operadores com sessões HTTP reais na Mega10:** três consultas simultâneas aceitas, duas recusadas com 429 pelo limite e concluídas após nova tentativa. Todos receberam o SKU QBL correto, nome e R$ 30,99. Tempos das respostas concluídas: aproximadamente 6,7–9,5 segundos. Quinze chamadas de geração/revisão contabilizadas, custo total informado US$ 0,001932570, sem reserva pendente. É um ensaio específico, não uma estimativa universal de custo/latência.
 - Repetição idempotente devolveu a mesma resposta sem nova execução ou chamada ao modelo. Usuários/sessões de teste removidos; o ledger das consultas realmente pagas foi preservado.
 - **Renovação concorrente corrigida:** reproduzida falha do segundo leitor enquanto outro renovava OAuth. Agora cinco leitores compartilham uma troca, com espera limitada/cancelável. Desconexão, reconfiguração e substituição da conta invalidam a espera. A espera exige token efetivamente renovado; iniciar uma nova autorização não é confundido com refresh concluído. **25 testes de autenticação aprovados**, com 400/401/403, timeout e concorrência simulados sem afetar a conta real.
@@ -38,3 +38,7 @@ Qualquer operador autorizado no projeto pode conectar, substituir e desconectar 
 - Uso acompanhado por colaboradores reais continua distinto das sessões automatizadas deste ensaio. Não foram enviadas mensagens ou convites à equipe.
 
 Artefatos privados reproduzíveis ficam em `.superpowers/local-preview/`, ignorados pelo Git: resultados de cinco usuários, produção local, backup/restauração, custo, isolamento e logs de teste/build. Não publicar esses arquivos.
+
+## Compatibilidade com a versão atual
+
+A `main` foi incorporada à branch antes da entrega. Conflitos em schema, uso/gasto e arquivos compartilhados foram resolvidos mantendo as funcionalidades atuais e adicionando os modelos/rotas do assistente. Módulos e migration de uso do robô de imagens que pertenciam à base antiga da branch foram retirados desta entrega. Relatórios internos de agentes que haviam sido versionados por engano foram mantidos apenas nos arquivos locais ignorados. TypeScript, suíte completa integrada e build voltaram a passar; revisão independente não encontrou regressões de integração. O banco de QA recebeu somente as adições de schema necessárias à `main`, sem apagar tabelas ou dados existentes.
