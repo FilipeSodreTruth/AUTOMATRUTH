@@ -1,0 +1,8 @@
+# Task 1 — Sources
+
+Implemented sources.ts exact exported DatasetData / CollectInput contracts; explicit local project projection and safe canonical Bling projection; registry-derived strict filters and granted-scope capabilities; page/detail collection; bounded awaits and pinned access hash; response/ID validation and partial metadata; typed safe HTTP failures with bounded transient retries. Added official invoice emission date/status/type filters from cached OpenAPI. No business writes, primary.env access, migration, or real network calls.
+
+RED: source module missing caused initial collection failure. Invoice filter test failed INVALID_ARGUMENT before schema addition. Stock and company tests failed INVALID_RESPONSE before adapting official ID contracts.
+GREEN: sources 14 tests pass; existing readonly-tools 7 pass. TypeScript sources clean; concurrent agent test edits may have outstanding errors (reported to parent).
+
+Limits: unsupported response structures fail safely; canonical projections intentionally omit absent properties. Financial categories and cash pagination remain explicitly unverifiable. Token binding is deliberately conservative across refreshes. Collection phase 55s plus at most 5s final account validation.
