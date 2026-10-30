@@ -23,12 +23,18 @@ export default async function ProjectsPage() {
   const projects = await prisma.project.findMany({
     where: { ...scope, deletedAt: null },
     orderBy: [{ archivedAt: "asc" }, { updatedAt: "desc" }],
-    include: { owner: { select: { email: true, name: true } } }
+    include: {
+      owner: { select: { id: true, email: true, name: true } },
+      collaborators: { select: { user: { select: { id: true, email: true, name: true } } } }
+    }
   });
   const trashed = await prisma.project.findMany({
     where: { ...scope, deletedAt: { not: null } },
     orderBy: { deletedAt: "desc" },
-    include: { owner: { select: { email: true, name: true } } }
+    include: {
+      owner: { select: { id: true, email: true, name: true } },
+      collaborators: { select: { user: { select: { id: true, email: true, name: true } } } }
+    }
   });
 
   const allProjects = [...projects, ...trashed];
@@ -53,6 +59,7 @@ export default async function ProjectsPage() {
       name: project.name,
       description: project.description,
       ownerLabel: project.owner.name || project.owner.email,
+      participants: [project.owner, ...project.collaborators.map(({ user }) => user)],
       isOwner: project.ownerId === user.id,
       archived: Boolean(project.archivedAt),
       deleted: Boolean(project.deletedAt),
