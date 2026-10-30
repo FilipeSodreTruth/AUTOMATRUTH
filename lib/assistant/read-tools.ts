@@ -1,3 +1,4 @@
+import {compareProjectCatalog} from "./catalog-comparison";
 import {getReadonlyBlingStatus} from "./bling-readonly/auth";
 import {createReadonlyBlingTools} from "./bling-readonly/tools";
 import {createReadonlyProductReader,lookupReadonlyProducts,projectReadonlyProduct} from "./bling-readonly/products";
@@ -38,6 +39,7 @@ const lookupSchema = z
   })
   .strict();
 const schemas = {
+  compare_project_catalog: z.object({}).strict(),
   project_summary: z.object({}).strict(),
   count_products: z
     .object({
@@ -58,6 +60,7 @@ const schemas = {
   get_comparison_result: z.object({ runId: text }).strict(),
 };
 const toolDescriptions: Record<keyof typeof schemas, string> = {
+  compare_project_catalog: "Compara autonomamente todos os SKUs locais deste projeto com a conta Bling conectada. Retorna presentes, ausentes confirmados, somente excluídos, ambíguos e não verificados, sem planilha ou buscas individuais. Use para perguntar quais produtos locais faltam no Bling.",
   project_summary:
     "Resumo do projeto selecionado, quantidade de produtos LOCAIS e conexão com o Bling. A quantidade local não é o total do catálogo da conta Bling. Nome da empresa ausente não impede consultas.",
   count_products:
@@ -300,6 +303,7 @@ export async function executeReadTool(
     throw new Error("Ferramenta não permitida.");
   const parsed = schemas[name as keyof typeof schemas].parse(args);
   switch (name) {
+    case "compare_project_catalog": return compareProjectCatalog(context, options);
     case "count_products": {
       const input = parsed as {
         source: "local" | "bling";
