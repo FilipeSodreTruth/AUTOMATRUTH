@@ -9,14 +9,15 @@ type WorkspaceDataset = DatasetData & {
     lineageTruncated?: boolean;
 };
 const id = z.string().min(1).max(100);
-const loadSchema = z.object({ source: z.enum(['local', 'bling']), resource: z.string().min(1).max(100), filters: z.record(z.string(), z.unknown()).optional(), fields: z.array(fieldSchema).max(100).optional(), mode: z.enum(['list', 'details']).optional(), ids: z.array(z.string()).max(100).optional(), limit: z.number().int().min(1).max(5000).optional(), idsFrom: z.object({ datasetId: id, field: fieldSchema }).strict().optional() }).strict();
+const loadSchema = z.object({ source: z.enum(['local', 'bling']), resource: z.string().min(1).max(100), filters: z.record(z.string(), z.unknown()).optional(), fields: z.array(fieldSchema).max(100).optional(), limit: z.number().int().min(1).max(5000).optional() }).strict();
+const enrichSchema = z.object({ datasetId: id, idField: fieldSchema, resource: z.string().min(1).max(100), fields: z.array(fieldSchema).max(100).optional() }).strict();
 const transformSchema = z.object({ datasetId: id, operations: operationsSchema }).strict();
 const inspectSchema = z.object({ datasetId: id, offset: z.number().int().min(0).max(MAX_ROWS).optional(), limit: z.number().int().min(0).max(100).optional(), fields: z.array(fieldSchema).max(100).optional() }).strict();
-const schemas = { workspace_describe: z.object({}).strict(), workspace_load: loadSchema, workspace_transform: transformSchema, workspace_inspect: inspectSchema };
+const schemas = { workspace_describe: z.object({}).strict(), workspace_load: loadSchema, workspace_enrich: enrichSchema, workspace_transform: transformSchema, workspace_inspect: inspectSchema };
 export class WorkspaceError extends Error {
     constructor(readonly code: string, message: string, readonly hint: string) { super(message); this.name = 'WorkspaceError'; }
 }
-const descriptions = { workspace_describe: 'Discover readable resources, filters and explicit list/detail fields. Capability metadata only.', workspace_load: 'Collect project-scoped records into ephemeral dataset. idsFrom resolves dataset field IDs on server.', workspace_transform: 'Apply strict declarative operations, producing new immutable dataset. Numeric aggregation never coerces strings. Anti join requires complete right dataset and excludes unknown keys.', workspace_inspect: 'Inspect field types and bounded sample/page with real completeness and scope. Missing fields are distinct from null.' };
+const descriptions = { workspace_describe: 'Discover readable resources, filters and explicit list/detail fields. Capability metadata only.', workspace_load: 'Inicia uma nova tabela listando registros da fonte e recurso. Não precisa de dataset anterior. Informe apenas source, resource e filtros/campos/limite opcionais.', workspace_enrich: 'Carrega detalhes Bling dos IDs de uma tabela já existente. Exige datasetId real desta sessão e idField presente. Até 100 IDs; retorna nova tabela de detalhes para cruzar por join.', workspace_transform: 'Apply strict declarative operations, producing new immutable dataset. Numeric aggregation never coerces strings. Anti join requires complete right dataset and excludes unknown keys.', workspace_inspect: 'Inspect field types and bounded sample/page with real completeness and scope. Missing fields are distinct from null.' };
 export function createInvestigationWorkspace(context: AssistantContext, options: {
     signal?: AbortSignal;
 } = {}) {
@@ -48,7 +49,7 @@ export function createInvestigationWorkspace(context: AssistantContext, options:
     function get(datasetId: string) {
         const d = datasets.get(datasetId);
         if (!d)
-            throw new WorkspaceError('WORKSPACE_CONSTRAINT', 'Unknown dataset ID in this workspace; load records again.', 'Unknown dataset ID in this workspace; load records again.');
+            throw new WorkspaceError('WORKSPACE_CONSTRAINT', 'Dataset desconhecido nesta sessão.', 'Use workspace_load para iniciar uma tabela. IDs válidos desta sessão: ' + ([...datasets.keys()].slice(-20).join(', ') || 'nenhum') + '. Nunca invente datasetId.');
         return d;
     }
     function store(d: WorkspaceDataset) {
@@ -85,21 +86,27 @@ export function createInvestigationWorkspace(context: AssistantContext, options:
         const result = { verified: true, datasetId, rowCount: d.rows.length, complete: d.complete, scope: d.scope, lineageTruncated: d.lineageTruncated || false, restrictions: d.restrictions || [], aggregateCoverage: (d.aggregateCoverage || []).slice(0, 50), aggregateCoverageSummary: { coversAllGroups: !d.lineageTruncated, retainedEntries: (d.aggregateCoverage || []).length, observed: (d.aggregateCoverage || []).reduce((n, c) => n + c.observed, 0), missing: (d.aggregateCoverage || []).reduce((n, c) => n + c.missing, 0), nullCount: (d.aggregateCoverage || []).reduce((n, c) => n + c.nullCount, 0) }, aggregateCoverageTruncated: (d.aggregateCoverage || []).length > 50, sources: d.sources, warnings: [...d.warnings], columns, sample: [] as Row[], offset, returned: 0, sampleTruncated: false, sampleValueTruncated: false };
         for (const r of d.rows.slice(offset, offset + limit)) {
             const sample = Object.fromEntries(Object.entries(r).filter(([k]) => fieldSchema.safeParse(k).success && (!fields || fields.includes(k))));
-            const display = (value: unknown, depth = 0): unknown => { if (typeof value === 'string' && value.length > 200) {
-                result.sampleValueTruncated = true;
-                return value.slice(0, 200);
-            } if (depth >= 3 && value !== null && typeof value === 'object') {
-                result.sampleValueTruncated = true;
-                return '[Nested value omitted from sample]';
-            } if (Array.isArray(value)) {
-                if (value.length > 10)
+            const display = (value: unknown, depth = 0): unknown => {
+                if (typeof value === 'string' && value.length > 200) {
                     result.sampleValueTruncated = true;
-                return value.slice(0, 10).map(v => display(v, depth + 1));
-            } if (value !== null && typeof value === 'object') {
-                if (Object.keys(value).length > 20)
+                    return value.slice(0, 200);
+                }
+                if (depth >= 3 && value !== null && typeof value === 'object') {
                     result.sampleValueTruncated = true;
-                return Object.fromEntries(Object.entries(value).slice(0, 20).map(([k, v]) => [k, display(v, depth + 1)]));
-            } return value; };
+                    return '[Nested value omitted from sample]';
+                }
+                if (Array.isArray(value)) {
+                    if (value.length > 10)
+                        result.sampleValueTruncated = true;
+                    return value.slice(0, 10).map(v => display(v, depth + 1));
+                }
+                if (value !== null && typeof value === 'object') {
+                    if (Object.keys(value).length > 20)
+                        result.sampleValueTruncated = true;
+                    return Object.fromEntries(Object.entries(value).slice(0, 20).map(([k, v]) => [k, display(v, depth + 1)]));
+                }
+                return value;
+            };
             result.sample.push(display(sample) as Row);
             if (JSON.stringify(result).length > 15000) {
                 result.sample.pop();
@@ -134,23 +141,26 @@ export function createInvestigationWorkspace(context: AssistantContext, options:
                     schemas.workspace_describe.parse(args);
                     return { verified: false, capabilities: await describeSources(context, { signal }) };
                 }
-                if (name === 'workspace_load') {
+                if (name === 'workspace_load' || name === 'workspace_enrich') {
                     if (connectionInvalid)
                         throw new WorkspaceError('WORKSPACE_CONSTRAINT', 'Connection changed; start a new investigation.', 'Connection changed; start a new investigation.');
-                    const parsed = loadSchema.parse(args);
-                    const { idsFrom, ...input } = parsed;
-                    if (idsFrom) {
-                        if (input.ids)
-                            throw new WorkspaceError('WORKSPACE_CONSTRAINT', 'Use ids or idsFrom, not both.', 'Use ids or idsFrom, not both.');
-                        const values = get(idsFrom.datasetId).rows.map(r => r[idsFrom.field]).filter(v => v !== null && v !== undefined);
+                    let parent: WorkspaceDataset | undefined;
+                    let input: import('./sources').CollectInput;
+                    if (name === 'workspace_enrich') {
+                        const parsed = enrichSchema.parse(args);
+                        parent = get(parsed.datasetId);
+                        const values = parent.rows.map(r => Object.prototype.hasOwnProperty.call(r, parsed.idField) ? r[parsed.idField] : undefined).filter(v => v !== null && v !== undefined);
                         if (values.some(v => !['string', 'number'].includes(typeof v)))
-                            throw new WorkspaceError('WORKSPACE_CONSTRAINT', 'IDs must be strings or numbers.', 'IDs must be strings or numbers.');
-                        input.ids = [...new Set(values.map(String))];
-                        if (input.ids.length > 100)
-                            throw new WorkspaceError('WORKSPACE_CONSTRAINT', 'Details limited to 100 IDs.', 'Details limited to 100 IDs.');
-                        if (!input.ids.length)
-                            throw new WorkspaceError('WORKSPACE_CONSTRAINT', 'idsFrom contains no IDs.', 'idsFrom contains no IDs.');
+                            throw new WorkspaceError('WORKSPACE_CONSTRAINT', 'IDs devem ser strings ou números.', 'Escolha idField escalar nas colunas da tabela existente.');
+                        const ids = [...new Set(values.map(String))];
+                        if (ids.length > 100)
+                            throw new WorkspaceError('WORKSPACE_CONSTRAINT', 'Detalhes limitados a 100 IDs.', 'Filtre ou limite a tabela existente antes de workspace_enrich.');
+                        if (!ids.length)
+                            throw new WorkspaceError('WORKSPACE_CONSTRAINT', 'A tabela não contém IDs utilizáveis.', 'Inspecione idField ou carregue uma tabela com workspace_load.');
+                        input = { source: 'bling', resource: parsed.resource, mode: 'details', ids, fields: parsed.fields };
                     }
+                    else
+                        input = { ...loadSchema.parse(args), mode: 'list' };
                     const d = await collectRecords(context, input, { signal });
                     active(signal);
                     if (d.binding) {
@@ -162,7 +172,15 @@ export function createInvestigationWorkspace(context: AssistantContext, options:
                         }
                         binding = d.binding;
                     }
-                    const copy = { ...d, rows: structuredClone(d.rows) };
+                    const copy: WorkspaceDataset = { ...d, rows: structuredClone(d.rows) };
+                    if (parent) {
+                        copy.complete = d.complete && parent.complete;
+                        copy.scope = (d.scope + '; IDs da tabela no escopo: ' + parent.scope).slice(0, 4000);
+                        copy.sources = compact([...parent.sources, ...d.sources]);
+                        copy.warnings = compact([...parent.warnings, ...d.warnings]);
+                        copy.restrictions = parent.restrictions;
+                        copy.lineageTruncated = parent.lineageTruncated;
+                    }
                     return metadata(store(copy));
                 }
                 if (name === 'workspace_transform') {

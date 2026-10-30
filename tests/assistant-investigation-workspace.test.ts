@@ -21,7 +21,7 @@ it('isolates ids, immutable transforms, bounded evidence and private bindings', 
     await expect(w.call('workspace_inspect', { datasetId: t.datasetId })).rejects.toThrow();
 });
 it('pins connections and refuses mixed accounts', async () => { const w = createInvestigationWorkspace(ctx); vi.mocked(collectRecords).mockResolvedValueOnce(data([{ id: 1 }], 'a')).mockResolvedValueOnce(data([{ id: 2 }], 'b')); const d: any = await w.call('workspace_load', { source: 'bling', resource: 'products' }); await expect(w.call('workspace_load', { source: 'bling', resource: 'products' })).rejects.toThrow(); await expect(w.call('workspace_inspect', { datasetId: d.datasetId })).rejects.toThrow(); });
-it('resolves idsFrom on server preserving zero and bounds serialized sample', async () => { const w = createInvestigationWorkspace(ctx); vi.mocked(collectRecords).mockResolvedValueOnce(data([{ id: 0 }, { id: 2 }])).mockResolvedValueOnce(data([{ id: 0, text: 'a'.repeat(40000) }])); const d: any = await w.call('workspace_load', { source: 'bling', resource: 'products' }); const out = await w.call('workspace_load', { source: 'bling', resource: 'products', mode: 'details', idsFrom: { datasetId: d.datasetId, field: 'id' } }); expect(vi.mocked(collectRecords).mock.calls[1][1].ids).toEqual(['0', '2']); expect(JSON.stringify(out).length).toBeLessThanOrEqual(16000); });
+it('enriches server-resolved IDs preserving zero and bounds serialized sample', async () => { const w = createInvestigationWorkspace(ctx); vi.mocked(collectRecords).mockResolvedValueOnce(data([{ id: 0 }, { id: 2 }])).mockResolvedValueOnce(data([{ id: 0, text: 'a'.repeat(40000) }])); const d: any = await w.call('workspace_load', { source: 'bling', resource: 'products' }); const out = await w.call('workspace_enrich', { resource: 'products', datasetId: d.datasetId, idField: 'id' }); expect(vi.mocked(collectRecords).mock.calls[1][1].ids).toEqual(['0', '2']); expect(JSON.stringify(out).length).toBeLessThanOrEqual(16000); });
 it('bounds memory across immutable tables and rejects unrecognized grammar', async () => {
     const w = createInvestigationWorkspace(ctx);
     vi.mocked(collectRecords).mockResolvedValue(data(Array.from({ length: 5000 }, (_, id) => ({ id }))));
@@ -48,14 +48,23 @@ it('bounds lineage across repeated empty self unions', async () => {
     expect(d.lineageTruncated).toBe(true);
 });
 it('caps workspace bytes independently of row count', async () => { const w = createInvestigationWorkspace(ctx); vi.mocked(collectRecords).mockResolvedValue(data([{ text: 'x'.repeat(11 * 1024 * 1024) }])); await expect(w.call('workspace_load', { source: 'bling', resource: 'products' })).rejects.toThrow('byte'); });
-it('returns actionable safe enum issues and preserves non-null zero after correction', async () => { const w = createInvestigationWorkspace(ctx); vi.mocked(collectRecords).mockResolvedValue(data([{ n: 0 }, { n: null }, {}])); const d: any = await w.call('workspace_load', { source: 'bling', resource: 'products' }); try {
-    await w.call('workspace_transform', { datasetId: d.datasetId, operations: [{ op: 'filter', field: 'n', operator: 'SECRET_INVALID_VALUE', value: false }] });
-    throw Error('expected rejection');
-}
-catch (e: any) {
-    expect(e.hint).toContain('operations.0.operator');
-    expect(e.hint).toContain('isNull');
-    expect(e.hint).not.toContain('SECRET_INVALID_VALUE');
-} const t: any = await w.call('workspace_transform', { datasetId: d.datasetId, operations: [{ op: 'filter', field: 'n', operator: 'isNull', value: false }] }); expect(t.sample).toEqual([{ n: 0 }]); });
+it('returns actionable safe enum issues and preserves non-null zero after correction', async () => {
+    const w = createInvestigationWorkspace(ctx);
+    vi.mocked(collectRecords).mockResolvedValue(data([{ n: 0 }, { n: null }, {}]));
+    const d: any = await w.call('workspace_load', { source: 'bling', resource: 'products' });
+    try {
+        await w.call('workspace_transform', { datasetId: d.datasetId, operations: [{ op: 'filter', field: 'n', operator: 'SECRET_INVALID_VALUE', value: false }] });
+        throw Error('expected rejection');
+    }
+    catch (e: any) {
+        expect(e.hint).toContain('operations.0.operator');
+        expect(e.hint).toContain('isNull');
+        expect(e.hint).not.toContain('SECRET_INVALID_VALUE');
+    }
+    const t: any = await w.call('workspace_transform', { datasetId: d.datasetId, operations: [{ op: 'filter', field: 'n', operator: 'isNull', value: false }] });
+    expect(t.sample).toEqual([{ n: 0 }]);
+});
 it('provides trusted constraint reasons while hiding unexpected backend messages', async () => { const w = createInvestigationWorkspace(ctx); vi.mocked(collectRecords).mockResolvedValue(data([{ n: 'x' }])); const d: any = await w.call('workspace_load', { source: 'bling', resource: 'products' }); await expect(w.call('workspace_transform', { datasetId: d.datasetId, operations: [{ op: 'group', by: [], aggregates: [{ as: 'total', fn: 'sum', field: 'n' }] }] })).rejects.toMatchObject({ hint: expect.stringContaining('finite numeric') }); vi.mocked(collectRecords).mockRejectedValueOnce(Error('SECRET_BACKEND')); await expect(w.call('workspace_load', { source: 'bling', resource: 'products' })).rejects.toMatchObject({ message: 'Workspace operation failed.', hint: expect.not.stringContaining('SECRET_BACKEND') }); });
 it('clips displayed strings while analysis retains full values', async () => { const w = createInvestigationWorkspace(ctx); const text = 'x'.repeat(500); vi.mocked(collectRecords).mockResolvedValue(data([{ text }])); const d: any = await w.call('workspace_load', { source: 'bling', resource: 'products' }); expect(d.sample[0].text.length).toBe(200); expect(d.sampleValueTruncated).toBe(true); const t: any = await w.call('workspace_transform', { datasetId: d.datasetId, operations: [{ op: 'filter', field: 'text', operator: 'eq', value: text }] }); expect(t.rowCount).toBe(1); });
+it('load schema has no dataset prerequisites and rejects detail options', async () => { const w = createInvestigationWorkspace(ctx); const schema: any = w.tools.find(t => t.name === 'workspace_load')!.inputSchema; expect(Object.keys(schema.properties)).toEqual(['source', 'resource', 'filters', 'fields', 'limit']); await expect(w.call('workspace_load', { source: 'bling', resource: 'products', mode: 'list', idsFrom: { datasetId: 'x', field: 'id' } })).rejects.toThrow(); await expect(w.call('workspace_enrich', { datasetId: 'x', idField: 'id', resource: 'products' })).rejects.toMatchObject({ hint: expect.stringContaining('workspace_load') }); });
+it('unknown dataset hint lists only valid current-session IDs', async () => { const w = createInvestigationWorkspace(ctx); vi.mocked(collectRecords).mockResolvedValue(data([{ id: 1 }])); const d: any = await w.call('workspace_load', { source: 'bling', resource: 'products' }); await expect(w.call('workspace_enrich', { datasetId: 'invented', idField: 'id', resource: 'products' })).rejects.toMatchObject({ hint: expect.stringContaining(d.datasetId) }); });
