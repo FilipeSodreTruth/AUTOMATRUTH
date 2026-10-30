@@ -18,3 +18,7 @@ RED: local schema metadata omitted ncm/productType/categoryId. GREEN: added the 
 ## Identity loss and retained data bounds
 
 RED: disconnected/missing identity returned permission error, and local/remote oversized strings remained unbounded. GREEN: disconnected/unconfigured status or missing token now raises ACCOUNT_CHANGED (scope denial remains PERMISSION_DENIED), allowing workspace invalidation. All retained scalar strings cap at 4,000 characters and projected row bytes cap at 8 MiB per dataset. Clipped fields/dropped rows warn and force complete:false. Source suite 23 tests plus 7 readonly-tools tests pass; TypeScript passes. Byte accounting bounds retained row payload (array delimiters add negligible overhead).
+
+## Authentication failure invalidation
+
+RED: HTTP 401/403 returned SOURCE_UNAVAILABLE and throwing identity getters exposed a raw reconnect error. GREEN: authentication HTTP failures now immediately raise safe ACCOUNT_CHANGED without retries; both initial/final access getter failures are safely reclassified ACCOUNT_CHANGED while active aborts retain their abort reason. Source suite 25 tests plus 7 readonly-tools tests pass; TypeScript passes. No real calls.
