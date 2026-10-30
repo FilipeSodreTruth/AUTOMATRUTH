@@ -29,6 +29,7 @@ export function OfficialBlingConnection({ projectId, initialStatus, compact = fa
   useEffect(() => {
     if (!compact) return;
     function dismiss(event: PointerEvent | KeyboardEvent) {
+      if (document.querySelector('dialog[data-bling-setup-guide][open]')) return;
       const panel = disclosure.current;
       if (!panel?.open) return;
       if (event instanceof KeyboardEvent) {
@@ -151,7 +152,7 @@ export function OfficialBlingConnection({ projectId, initialStatus, compact = fa
           <ul>{grantedAccess.map(name => <li key={name}>{name}</li>)}</ul>
         </details>
       </div>}
-      <BlingSetupGuide configured={status.configured} />
+      <BlingSetupGuide />
       {!status.configured && <form className={styles.configuration} onSubmit={event => void configure(event)}>
         <p className={styles.description}>Configure um aplicativo próprio do Bling com os escopos de consulta deste projeto.</p>
         <label>Client ID<input name="clientId" required autoComplete="off" disabled={pending} /></label>

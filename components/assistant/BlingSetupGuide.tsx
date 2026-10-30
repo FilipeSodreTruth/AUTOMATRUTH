@@ -1,16 +1,33 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
-import { Copy } from "lucide-react";
+import React, { useEffect, useId, useRef, useState } from "react";
+import { createPortal } from "react-dom";
+import { BookOpen, Copy, X } from "lucide-react";
 import { READONLY_BLING_SCOPES } from "@/lib/assistant/bling-readonly/scopes";
 import styles from "./official-bling-connection.module.css";
 
-export function BlingSetupGuide({ configured }: { configured: boolean }) {
+export function BlingSetupGuide() {
+  const [open, setOpen] = useState(false);
+  const dialogRef = useRef<HTMLDialogElement>(null);
+  const headingId = useId();
   const [callback, setCallback] = useState("");
   const [copyNotice, setCopyNotice] = useState("");
   useEffect(() => {
     setCallback(`${window.location.origin}/api/assistant/bling-readonly/callback`);
   }, []);
+  useEffect(() => {
+    if (!open) return;
+    const dialog = dialogRef.current!;
+    const previousFocus = document.activeElement as HTMLElement | null;
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    dialog.showModal();
+    return () => {
+      dialog.close();
+      document.body.style.overflow = previousOverflow;
+      if (previousFocus?.isConnected) previousFocus.focus();
+    };
+  }, [open]);
 
   async function copyCallback() {
     try {
@@ -22,9 +39,19 @@ export function BlingSetupGuide({ configured }: { configured: boolean }) {
   }
 
   return (
-    <details className={styles.guide} open={!configured || undefined}>
-      <summary>Como criar o aplicativo do assistente</summary>
-      <div className={styles.guideContent}>
+    <div className={styles.guide}>
+      <button type="button" className={styles.guideTrigger} onClick={() => { setCopyNotice(""); setOpen(true); }} aria-haspopup="dialog"><BookOpen size={15} aria-hidden="true" /> Como criar o aplicativo do assistente</button>
+      {open && createPortal(
+        <dialog ref={dialogRef} data-bling-setup-guide aria-labelledby={headingId} className={styles.guideDialog}
+          onCancel={event => { event.preventDefault(); setOpen(false); }}
+          onClose={() => setOpen(false)}
+          onClick={event => { if (event.target === event.currentTarget) setOpen(false); }}>
+        <div className={styles.guideFrame}>
+          <header className={styles.guideHeader}>
+            <div><p>CONEXÃO BLING</p><h2 id={headingId}>Configure o aplicativo do assistente</h2></div>
+            <button type="button" aria-label="Fechar guia" onClick={() => setOpen(false)}><X size={20} aria-hidden="true" /></button>
+          </header>
+      <div className={`${styles.guideContent} ${styles.guideBody}`}>
         <p>Este projeto usa duas conexões independentes com a mesma conta Bling:</p>
         <dl className={styles.appComparison}>
           <div><dt>AutomaTruth — Cadastro</dt><dd>Usado nas telas de cadastro e envio de produtos. Tem as permissões de consulta e gravação necessárias a essas operações.</dd></div>
@@ -61,6 +88,9 @@ export function BlingSetupGuide({ configured }: { configured: boolean }) {
         </ol>
         <p>Se alterar os escopos no Bling, será necessário autorizar novamente. Mantenha o aplicativo de cadastro separado para não interromper os envios de produtos.</p>
       </div>
-    </details>
+        <footer className={styles.guideFooter}><span>Somente consulta · conexão separada do cadastro</span><button type="button" onClick={() => setOpen(false)}>Entendi, voltar à conexão</button></footer>
+        </div>
+        </dialog>, document.body)}
+    </div>
   );
 }

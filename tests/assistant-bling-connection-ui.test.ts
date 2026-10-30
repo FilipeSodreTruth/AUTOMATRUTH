@@ -154,13 +154,16 @@ it("copia o callback do domínio atual sem iniciar autorização nem enviar cred
   vi.spyOn(navigator.clipboard, 'writeText').mockImplementation(writeText);
   const fetcher = vi.fn(); vi.stubGlobal('fetch', fetcher);
   const c = await render({ ...empty, configured: false });
-  const callback = c.querySelector<HTMLInputElement>('[aria-label="URL de retorno do assistente"]');
+  const trigger = Array.from(c.querySelectorAll('button')).find(button => button.textContent?.includes('Como criar o aplicativo'))!;
+  await act(async () => trigger.click());
+  const dialog = document.querySelector('dialog')!;
+  const callback = dialog.querySelector<HTMLInputElement>('[aria-label="URL de retorno do assistente"]');
   expect(callback?.value).toBe('https://app.example/api/assistant/bling-readonly/callback');
-  const copy = c.querySelector<HTMLButtonElement>('[aria-label="Copiar URL de retorno"]');
+  const copy = dialog.querySelector<HTMLButtonElement>('[aria-label="Copiar URL de retorno"]');
   expect(copy).not.toBeNull();
   await act(async () => copy!.click());
   expect(writeText).toHaveBeenCalledWith('https://app.example/api/assistant/bling-readonly/callback');
-  expect(c.querySelector('[role="status"]')?.textContent).toContain('copiada');
+  expect(dialog.querySelector('[role="status"]')?.textContent).toContain('copiada');
   expect(fetcher).not.toHaveBeenCalled();
   expect(c.querySelector('input[name="clientSecret"]')).not.toBeNull();
 });
@@ -168,11 +171,30 @@ it("copia o callback do domínio atual sem iniciar autorização nem enviar cred
 it("mantém callback selecionável e formulário disponível se o navegador negar a cópia", async () => {
   vi.spyOn(navigator.clipboard, 'writeText').mockRejectedValue(new Error('denied'));
   const c = await render({ ...empty, configured: false });
-  const callback = c.querySelector<HTMLInputElement>('[aria-label="URL de retorno do assistente"]');
-  const copy = c.querySelector<HTMLButtonElement>('[aria-label="Copiar URL de retorno"]');
+  const trigger = Array.from(c.querySelectorAll('button')).find(button => button.textContent?.includes('Como criar o aplicativo'))!;
+  await act(async () => trigger.click());
+  const dialog = document.querySelector('dialog')!;
+  const callback = dialog.querySelector<HTMLInputElement>('[aria-label="URL de retorno do assistente"]');
+  const copy = dialog.querySelector<HTMLButtonElement>('[aria-label="Copiar URL de retorno"]');
   expect(copy).not.toBeNull();
   await act(async () => copy!.click());
   expect(callback?.readOnly).toBe(true);
-  expect(c.querySelector('[role="status"]')?.textContent).toContain('manualmente');
+  expect(dialog.querySelector('[role="status"]')?.textContent).toContain('manualmente');
   expect(c.querySelector('input[name="clientId"]')).not.toBeNull();
+});
+
+it('abre o guia em modal fora do popover e fecha sem alterar a conexão', async () => {
+  const fetcher = vi.fn(); vi.stubGlobal('fetch', fetcher);
+  const c = await render();
+  expect(document.querySelector('dialog')).toBeNull();
+  const trigger = Array.from(c.querySelectorAll('button')).find(button => button.textContent?.includes('Como criar o aplicativo'))!;
+  await act(async () => trigger.click());
+  const dialog = document.querySelector('dialog')!;
+  expect(dialog).not.toBeNull();
+  expect(c.contains(dialog)).toBe(false);
+  expect(document.body.style.overflow).toBe('hidden');
+  await act(async () => dialog.querySelector<HTMLButtonElement>('[aria-label="Fechar guia"]')!.click());
+  expect(document.querySelector('dialog')).toBeNull();
+  expect(document.body.style.overflow).not.toBe('hidden');
+  expect(fetcher).not.toHaveBeenCalled();
 });
