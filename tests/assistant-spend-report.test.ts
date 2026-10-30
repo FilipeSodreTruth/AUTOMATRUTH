@@ -3,14 +3,17 @@ const db=vi.hoisted(()=>({assistantModelCall:{aggregate:vi.fn(),groupBy:vi.fn(),
 vi.mock('@/lib/prisma',()=>({prisma:db}));
 import { getAssistantSpendReport } from '@/lib/assistant/spend-report';
 it('aggregates the full day independently of the recent sample and preserves snapshot names',async()=>{
+ vi.useFakeTimers();vi.setSystemTime(new Date('2026-10-30T15:00:00Z'));
  db.assistantModelCall.aggregate.mockResolvedValue({_sum:{costUsd:'12.34',heldUsd:'0.5'},_count:201});
- db.assistantModelCall.groupBy.mockImplementation(async({by}:any)=>[{[by[0]]:by[0]==='requestedModel'?'openai/gpt-6-luna':'deleted-id',_sum:{costUsd:'12.34',heldUsd:'0.5'},_count:201}]);
+ db.assistantModelCall.groupBy.mockImplementation(async({by,where}:any)=>where.OR||where.state?[]:[{[by[0]]:by[0]==='requestedModel'?'openai/gpt-6-luna':'deleted-id',_sum:{costUsd:'12.34',heldUsd:'0.5'},_count:201}]);
  db.assistantModelCall.findMany.mockResolvedValue([]);
  db.assistantTurnLog.findMany.mockResolvedValue([{id:'turn-only',projectId:'zero-project',projectName:'Sem chamada',userId:'zero-user',userName:'Sem custo',userEmail:'zero@example.test',model:'openai/gpt-6-luna',state:'failed',failureCode:'CONFIGURATION_ERROR',startedAt:new Date('2026-10-30T03:00:00Z'),finishedAt:null,durationMs:null}]);
- db.assistantTurnLog.groupBy.mockImplementation(async({by}:any)=>by.includes('projectName')?[{projectId:'deleted-id',projectName:'Projeto excluído',userId:'deleted-id',userName:'Pessoa',userEmail:'p@example.test'},{projectId:'zero-project',projectName:'Sem chamada',userId:'zero-user',userName:'Sem custo',userEmail:'zero@example.test'}]:[{projectId:'deleted-id',userId:'deleted-id',_count:120},{projectId:'zero-project',userId:'zero-user',_count:1}]);
+ db.assistantTurnLog.groupBy.mockImplementation(async({by,where}:any)=>where.state?[]:by.includes('projectName')?[{projectId:'deleted-id',projectName:'Projeto excluído',userId:'deleted-id',userName:'Pessoa',userEmail:'p@example.test'},{projectId:'zero-project',projectName:'Sem chamada',userId:'zero-user',userName:'Sem custo',userEmail:'zero@example.test'}]:[{projectId:'deleted-id',userId:'deleted-id',_count:120},{projectId:'zero-project',userId:'zero-user',_count:1}]);
  db.assistantTurnLog.aggregate.mockResolvedValue({_min:{startedAt:new Date('2026-10-30T03:00:00Z')}});
  db.assistantBudgetPolicy.findMany.mockResolvedValue([]);db.project.findMany.mockResolvedValue([]);
  const report=await getAssistantSpendReport('2026-10-30');
+ expect(report.alerts.find(a=>a.kind==='budget-limit')).toMatchObject({projectName:'Projeto excluído'});
+ expect(db.assistantModelCall.groupBy.mock.calls.some(([query])=>query.where.OR?.some((condition:any)=>condition.state==='reserved'&&condition.startedAt.lte instanceof Date))).toBe(true);
  expect(report.total).toEqual({costUsd:12.34,heldUsd:0.5,calls:201,turns:121});
  expect(report.projects.find(p=>p.id==='zero-project')).toMatchObject({costUsd:0,heldUsd:0,calls:0,turns:1,name:'Sem chamada'});
  expect(report.users.find(p=>p.id==='zero-user')).toMatchObject({calls:0,turns:1});
@@ -19,5 +22,12 @@ it('aggregates the full day independently of the recent sample and preserves sna
  expect(report.projects[0].name).toBe('Projeto excluído');expect(report.users[0].name).toBe('Pessoa');expect(report.calls).toEqual([]);
  expect(db.assistantModelCall.aggregate).toHaveBeenCalledWith({where:{day:'2026-10-30'},_sum:{costUsd:true,heldUsd:true},_count:true});
  expect(db.assistantModelCall.findMany.mock.calls[0][0].take).toBe(100);
+ expect(report.alertContext).toEqual({generatedAt:'2026-10-30T15:00:00.000Z',recentWindowMinutes:15,currentDay:true});
+ expect(db.assistantTurnLog.groupBy.mock.calls.find(([q])=>q.by.includes('state'))?.[0].where).toEqual({day:'2026-10-30',state:{in:['failed','limited']},finishedAt:{gte:new Date('2026-10-30T14:45:00Z')}});
+ const past=await getAssistantSpendReport('2026-10-29');
+ expect(past.alertContext.currentDay).toBe(false);
+ const pastIssues=db.assistantTurnLog.groupBy.mock.calls.filter(([q])=>q.by.includes('state')).at(-1)?.[0];
+ expect(pastIssues.where).toEqual({day:'2026-10-29',state:{in:['failed','limited']}});
+ vi.useRealTimers();
  const selected=JSON.stringify(db.assistantModelCall.findMany.mock.calls[0][0].select);expect(selected).not.toContain('messages');expect(selected).not.toContain('content');
 });

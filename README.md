@@ -29,6 +29,14 @@ temporariamente no servidor, e a IA recebe amostras e resultados compactos.
 Falhas trazem orientação segura para corrigir os argumentos; uma recusa de recurso
 pode levar a outra consulta de leitura permitida da mesma conta, sem ampliar escopos.
 
+O custo de cada execução e de sua revisão fica registrado por projeto, usuário e
+modelo, mesmo se a conversa for excluída. O painel administrativo
+`/usage?tab=assistentes` separa custo informado pelo provedor de reservas pendentes,
+mostra falhas e avisos de orçamento e permite ajustar limites. As cotas são
+aplicadas pelo servidor, inclusive entre conversas e usuários simultâneos;
+reservas com custo desconhecido não são liberadas como se fossem gratuitas.
+Os avisos são calculados ao abrir/atualizar esse painel, sem envio externo.
+
 O espaço é descartado ao terminar. Mantém horário, filtros, cobertura e avisos de
 dados parciais; uma referência incompleta não comprova ausência. Identificadores
 preservam zeros e caixa. Há limites de 150 segundos, 40 ferramentas e 20 requisições

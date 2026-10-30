@@ -31,3 +31,111 @@ test('expired state and untrusted origin cannot exchange', async () => { process
 test('ciphertext cannot move across projects', async () => { memory.rows.set('p2', { ...memory.rows.get('p1'), projectId: 'p2' }); await expect(status({ ...context, projectId: 'p2' })).rejects.toThrow(); });
 test('all seventeen scopes are allowed exclusively as explicit scope IDs', async () => { const { READONLY_BLING_SCOPES, validateReadonlyScopes } = await import('@/lib/assistant/bling-readonly/scopes'); const ids = Object.keys(READONLY_BLING_SCOPES); expect(ids).toHaveLength(17); expect(validateReadonlyScopes(ids.join(' '))).toEqual(ids); for (const value of [null, [], ['98309'], 98309, '', 'bling:read', '98309,98314', '__proto__'])
     expect(() => validateReadonlyScopes(value)).toThrow(); });
+
+test('five concurrent expiring-token readers share one refresh exchange', async () => {
+    vi.stubGlobal('fetch', async () => Response.json({ access_token: 'access', refresh_token: 'refresh', scope: '98309', expires_in: 1, token_type: 'Bearer' }));
+    await finish(context, await input());
+    let release!: (value: Response) => void;
+    const exchange = vi.fn(() => new Promise<Response>(resolve => { release = resolve; }));
+    vi.stubGlobal('fetch', exchange);
+    const first = access(context);
+    while (!release) await new Promise(resolve => setTimeout(resolve, 0));
+    const results = Promise.allSettled([first, ...Array.from({ length: 4 }, () => access(context))]);
+    await new Promise(resolve => setTimeout(resolve, 10));
+    release(Response.json({ access_token: 'renewed', refresh_token: 'rotated', scope: '98309', expires_in: 3600, token_type: 'Bearer' }));
+    expect(await results).toEqual(Array.from({ length: 5 }, () => ({ status: 'fulfilled', value: 'renewed' })));
+    expect(exchange).toHaveBeenCalledTimes(1);
+});
+
+async function holdRefresh() {
+    await finish(context, await input());
+    let release!: (value: Response) => void;
+    const exchange = vi.fn(() => new Promise<Response>(resolve => { release = resolve; }));
+    vi.stubGlobal('fetch', exchange);
+    const first = access(context, { forceRefresh: true });
+    const firstResult = Promise.allSettled([first]);
+    while (!release) await new Promise(resolve => setTimeout(resolve, 0));
+    return { release: (response: Response) => release(response), exchange, firstResult };
+}
+const renewed = () => Response.json({ access_token: 'renewed', refresh_token: 'rotated', scope: '98309', expires_in: 3600, token_type: 'Bearer' });
+
+test.each(['disconnect', 'reconfigure', 'replace-account'] as const)('waiting reader fails closed after %s', async (change) => {
+    const held = await holdRefresh();
+    const waiter = Promise.allSettled([access(context, { forceRefresh: true })]);
+    await new Promise(resolve => setTimeout(resolve, 10));
+    if (change === 'disconnect') await disconnect(context);
+    else await configure(context, { clientId: 'replacement', clientSecret: 'replacement-secret' });
+    if (change === 'replace-account') {
+        vi.stubGlobal('fetch', async () => Response.json({ access_token: 'replacement-account-token', refresh_token: 'new-refresh', scope: '98309', expires_in: 3600, token_type: 'Bearer' }));
+        await finish(context, await input());
+    }
+    held.release(renewed());
+    expect((await held.firstResult)[0].status).toBe('rejected');
+    expect((await waiter)[0].status).toBe('rejected');
+    expect(held.exchange).toHaveBeenCalledTimes(1);
+    expect(await access(context)).toBe(change === 'replace-account' ? 'replacement-account-token' : null);
+});
+
+test('waiting reader respects cancellation without invalidating owner refresh', async () => {
+    const held = await holdRefresh();
+    const controller = new AbortController();
+    const waiter = Promise.allSettled([access(context, { forceRefresh: true, signal: controller.signal })]);
+    await new Promise(resolve => setTimeout(resolve, 10));
+    controller.abort();
+    expect((await waiter)[0].status).toBe('rejected');
+    held.release(renewed());
+    expect(await held.firstResult).toEqual([{ status: 'fulfilled', value: 'renewed' }]);
+    expect(await access(context)).toBe('renewed');
+    expect(held.exchange).toHaveBeenCalledTimes(1);
+});
+
+test('waiting reader respects its deadline while refresh remains pending', async () => {
+    const held = await holdRefresh();
+    await expect(access(context, { forceRefresh: true, signal: AbortSignal.timeout(10) })).rejects.toThrow('Conexão de consulta');
+    held.release(renewed());
+    expect(await held.firstResult).toEqual([{ status: 'fulfilled', value: 'renewed' }]);
+    expect(held.exchange).toHaveBeenCalledTimes(1);
+});
+
+test.each([400, 401, 403])('revoked/unauthorized refresh %s fails both readers and latches reconnect', async (httpStatus) => {
+    const held = await holdRefresh();
+    const waiter = Promise.allSettled([access(context, { forceRefresh: true })]);
+    await new Promise(resolve => setTimeout(resolve, 10));
+    held.release(Response.json({ error: 'invalid_grant', error_description: 'sensitive-upstream-detail' }, { status: httpStatus }));
+    for (const result of [...await held.firstResult, ...await waiter]) {
+        expect(result.status).toBe('rejected');
+        if (result.status === 'rejected') expect(result.reason.message).toBe('Conexão de consulta do Bling indisponível. Conecte novamente.');
+    }
+    expect((await status(context)).needsReconnect).toBe(true);
+    await expect(access(context)).rejects.toThrow();
+    expect(held.exchange).toHaveBeenCalledTimes(1);
+});
+
+test('OAuth refresh deadline fails safely and requires reconnect', async () => {
+    await finish(context, await input());
+    const exchange = vi.fn((_url: any, init: any) => new Promise<Response>((_resolve, reject) => {
+        init.signal.addEventListener('abort', () => reject(init.signal.reason), { once: true });
+    }));
+    vi.stubGlobal('fetch', exchange);
+    await expect(access(context, { forceRefresh: true, signal: AbortSignal.timeout(10) })).rejects.toThrow('Conexão de consulta');
+    expect((await status(context)).needsReconnect).toBe(true);
+    await expect(access(context)).rejects.toThrow();
+    expect(exchange).toHaveBeenCalledTimes(1);
+});
+
+test('connection setup revision cannot satisfy a forced refresh with the rejected token', async () => {
+    await finish(context, await input());
+    const row = memory.rows.get(context.projectId);
+    row.lockToken = 'connection-setup-lease';
+    row.lockExpiresAt = new Date(Date.now() + 60000);
+    const waiter = Promise.allSettled([access(context, { forceRefresh: true })]);
+    await new Promise(resolve => setTimeout(resolve, 10));
+    // Release the setup lease and perform its real revision update before the waiter polls.
+    row.lockToken = null;
+    row.lockExpiresAt = null;
+    await start(context, origin);
+    const [result] = await waiter;
+    expect(result.status).toBe('rejected');
+    expect(requests).toHaveLength(1); // Only the initial authorization exchange.
+    expect(await access(context)).toBe('access');
+});

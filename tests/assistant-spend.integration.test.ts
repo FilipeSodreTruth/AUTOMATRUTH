@@ -84,4 +84,13 @@ describe.skipIf(!url)('assistant spend — real local PostgreSQL',()=>{
   const billing=createAssistantAccounting(db,{clock});const t=await billing.begin(context(),'c','r','openai/gpt-6-luna');await t.finish('completed');await expect(billing.begin(context(),'other','other','openai/gpt-6-luna')).rejects.toMatchObject({code:'ASSISTANT_RATE_LIMIT'});
  });
 
+ it.each([402,429])('retains safe accounting on provider HTTP %i without storing its private error',async(status)=>{
+  const billing=createAssistantAccounting(db,{clock,fetcher:async()=>Response.json({error:{message:'PRIVATE_PROVIDER_BILLING_DETAIL'}},{status})});const t=await billing.begin(context(),'c','r','openai/gpt-6-luna');await expect(t.request(request())).rejects.toMatchObject({code:'ASSISTANT_ACCOUNTING_UNCERTAIN'});await t.finish('failed');
+  const row=await db.assistantModelCall.findFirstOrThrow({where:{turnId:t.id}});expect(row.httpStatus).toBe(status);expect(row.costUsd).toBeNull();expect(Number(row.heldUsd)).toBeGreaterThan(0);expect(row.failureCode).toBe('PROVIDER_HTTP_ERROR');expect(JSON.stringify(row)).not.toContain('PRIVATE_PROVIDER_BILLING_DETAIL');
+ });
+ it('classifies an aborted provider request as timeout and keeps its reservation',async()=>{
+  const abort=new AbortController();const billing=createAssistantAccounting(db,{clock,fetcher:async()=>{abort.abort();throw new DOMException('PRIVATE_TIMEOUT','AbortError');}});const t=await billing.begin(context(),'c','r','openai/gpt-6-luna');await expect(t.request({...request(),signal:abort.signal})).rejects.toThrow();await t.finish('failed');
+  const row=await db.assistantModelCall.findFirstOrThrow({where:{turnId:t.id}});expect(row.failureCode).toBe('PROVIDER_TIMEOUT');expect(row.costUsd).toBeNull();expect(Number(row.heldUsd)).toBeGreaterThan(0);
+ });
+
 });

@@ -1,34 +1,40 @@
-# Prontidão para liberação do assistente — 30/10/2026
+# Validação essencial do assistente — 30/10/2026
 
-Estado: ainda não liberar amplamente aos colaboradores. Código em `feat/assistente-projeto-consulta`; sem deploy, migração de produção ou alteração comercial no Bling nesta auditoria.
+**Resultado:** validação local concluída, inclusive execução em modo de produção. Publicação no EasyPanel ainda não executada. Não foi criado ambiente/serviço externo nem alterado cadastro comercial no Bling.
 
-## Evidência obtida
+O usuário pediu manter o EasyPanel existente, sem homologação separada. O procedimento de publicação está em `docs/assistant-easypanel-release.md`.
 
-- 438 testes automatizados do assistente aprovados na revisão de custos (incluindo 12 testes de PostgreSQL real), 7 testes pagos opcionais não executados. Esses testes não equivalem a homologação do ambiente publicado.
-- Build otimizado de produção executado com Next.js 15.5.18 em cópia isolada dos arquivos rastreados, usando somente PostgreSQL local. Compilação, tipos e geração de páginas concluídos com exit 0. Avisos sobre `runtime` reexportado nos dois endpoints `/start`; o padrão Node.js foi usado. Não é um teste de container.
-- 17 checks HTTP reais com autenticação, autorização e PostgreSQL locais, sem mocks dessas camadas. Dois operadores, dois projetos e um usuário cliente temporários, removidos ao terminar. Validado: proprietário acessa sua conversa; outro operador do mesmo projeto não acessa histórico, relatório, exportação, exclusão ou envio; listagem não inclui conversa alheia; projeto solicitado diferente do ativo e cookie de projeto sem acesso recusados; sessão anônima/cliente recusada; origem externa recusada; remoção de colaborador, arquivamento e exclusão lógica revogam acesso na requisição seguinte.
-- Revisão independente não encontrou quebra confirmada do isolamento de histórico/projeto ou meio de executar escrita comercial no assistente. Transporte nativo só GET, rotas fixas, escopos verificados, credenciais criptografadas e estado OAuth vinculado ao usuário/projeto.
-- Risco de empacotamento identificado e corrigido: `.dockerignore` não excluía artefatos locais ignorados pelo Git. Adicionados `.superpowers`, `.worktrees`, variantes privadas de `.env`, sessão Playwright e arquivos locais de token/diagnóstico. Isso impede sua inclusão por `COPY . .` quando construído da máquina de desenvolvimento. O daemon Docker não está disponível nesta máquina: a imagem e o conteúdo efetivo do contexto ainda precisam ser verificados no ambiente de build.
+## Evidências desta rodada
 
-## Decisões de permissão confirmadas pelo usuário
+- **3.082 testes aprovados**, 7 testes pagos opcionais desativados; TypeScript, `git diff --check` e build otimizado de produção aprovados. Inclui testes de PostgreSQL real, além da suíte unitária completa do app.
+- Os dois testes antigos do robô de imagens ainda esperavam modelos antigos e substituição por `CODEX_MODEL`. Corrigidas somente as expectativas para a política que o código já aplica (`gpt-6-luna` fixo); nenhuma mudança no comportamento do robô.
+- **Cinco operadores com sessões HTTP reais na Mega10:** três consultas simultâneas aceitas, duas recusadas com 429 pelo limite e concluídas após nova tentativa. Todos receberam o SKU QBL correto, nome e R$ 30,99. Tempos das respostas concluídas: aproximadamente 6,7–9,5 segundos. Quinze chamadas de geração/revisão contabilizadas, custo total informado US$ 0,001932570, sem reserva pendente. É um ensaio específico, não uma estimativa universal de custo/latência.
+- Repetição idempotente devolveu a mesma resposta sem nova execução ou chamada ao modelo. Usuários/sessões de teste removidos; o ledger das consultas realmente pagas foi preservado.
+- **Renovação concorrente corrigida:** reproduzida falha do segundo leitor enquanto outro renovava OAuth. Agora cinco leitores compartilham uma troca, com espera limitada/cancelável. Desconexão, reconfiguração e substituição da conta invalidam a espera. A espera exige token efetivamente renovado; iniciar uma nova autorização não é confundido com refresh concluído. **25 testes de autenticação aprovados**, com 400/401/403, timeout e concorrência simulados sem afetar a conta real.
+- **Falhas controladas:** 429/5xx nas leituras; 402 (sem crédito), 429 e timeout no provedor; custo ausente, falha ao salvar cobrança e excesso acima da reserva. Custos indeterminados mantêm reservas; excessos pausam o projeto. Não foram provocadas revogações ou falhas reais na Mega10.
+- **Modo de produção local (`next start`):** healthcheck, sessão, assistente, consulta real Luna com 45 produtos locais, painel/cotas/alertas e cookies Secure/HttpOnly verificados. Desktop/celular sem erro JavaScript ou overflow horizontal da página. O PostgreSQL local sem TLS recebeu configuração de teste explícita; nenhuma regra TLS de produção foi afrouxada.
+- **Alertas no painel admin:** 80% do orçamento, teto comprometido, custo indeterminado, excesso, pausa e falhas/execuções sem término. Reservas não são apresentadas como faturamento. Contagens usam agregações completas, não a amostra de 100 chamadas. Um alerta de projeto pausado foi acionado pela política de um projeto temporário e conferido no navegador em modo de produção. Os avisos são calculados ao abrir/atualizar o painel; não há envio externo.
+- **Backup/restauração local:** dump privado restaurado em banco temporário separado; 45 produtos e tabelas de OAuth/ledger conferidos. Banco temporário removido, origem intacta. Isso não substitui o backup de produção.
+- Revisão independente corrigiu o caso de refresh forçado concorrendo com início de autorização; revisão seguinte sem achados pendentes.
 
-O usuário confirmou nesta auditoria que qualquer operador autorizado no projeto pode conectar, substituir e desconectar a conta Bling compartilhada. Manter a política atual no servidor.
+## Proteções já verificadas anteriormente
 
-O usuário também confirmou que os colaboradores podem consultar contas a pagar/receber e cadastros de clientes/fornecedores, além das demais áreas já concedidas. Não foi solicitado controle individual por área; manter o acesso apenas aos projetos autorizados e exclusivamente para leitura comercial. Essa decisão não permite consultar projetos alheios ou executar pagamentos/alterações.
+- 17 checks HTTP reais para isolamento de usuários/projetos, histórico/relatórios/CSV, sessão anônima/cliente, origem externa, remoção de colaborador e projetos arquivados/excluídos. Política de acesso permanece por projeto ativo; conversas são privadas por autor.
+- Transporte comercial exclusivo GET, rotas fixas, sem ferramentas genéricas de HTTP/SQL/código, escopos de visualização validados e credenciais criptografadas. MCP oficial de autorização ampla permanece desativado.
+- Ledger e bloqueios no servidor: inicialmente 100 execuções por pessoa/dia, US$ 5 por projeto/dia, US$ 0,25 por execução, 5 segundos entre envios e 3 simultâneas por projeto. Apenas administrador ajusta cotas. Nova conversa/exclusão não reinicia os contadores.
+- O Luna recusou assunto alheio ao projeto sem ferramentas de negócio. Não há alegação de que um prompt garante perfeição ou substitui as permissões aplicadas no servidor.
+- `.dockerignore` exclui artefatos locais com sessões, tokens, configurações, backups e worktrees. Não foi criada imagem Docker nesta máquina; o deploy continua usando a infraestrutura atual.
 
-## Portões antes da liberação ampla
+## Decisões confirmadas
 
-1. **Permissões:** políticas acima confirmadas e servidor mantido. Repetir testes de revogação durante uma investigação em andamento e troca de projeto durante a resposta; a rodada HTTP atual validou requisições posteriores, não uma chamada de IA longa em curso.
-2. **Homologação da publicação:** banco separado para homologação; migrations revisadas e backup restaurável; `ASSISTANT_AI_MODEL=openai/gpt-6-luna`, chave de IA do servidor, `APP_BASE_URL` HTTPS correto e chave de criptografia estável em segredo do ambiente. Validar callback, consentimento real exclusivamente de leitura, renovação, revogação e reinício do processo. Não copiar sessão/banco/tokens locais para produção nem criar cópias concorrentes do mesmo refresh token.
-3. **Infraestrutura:** executar build da imagem com contexto sanitizado, confirmar que os artefatos privados não estão na imagem, iniciar com `next start`, conferir tempo do proxy compatível com a rota de 180 segundos, memória e pool de conexões. Healthcheck atual verifica processo; não comprova acesso ao banco/Bling/modelo. Plano de rollback e restauração precisam de ensaio.
-4. **Carga e custo:** simular pelo menos cinco colaboradores simultâneos, repetição de envio e refresh concorrente; validar 429 do Bling/OpenRouter, 401/403, ausência de crédito e timeout. Ledger, reservas e limites agora são aplicados no servidor: 100 execuções por pessoa/dia, US$ 5 por projeto/dia, US$ 0,25 por execução, intervalo de 5 segundos e até 3 execuções simultâneas por projeto, configuráveis por admin. Concorrência de reservas e HTTP 429 foram verificados localmente; ainda falta carga conjunta com consultas reais do Bling e refresh concorrente.
-5. **Qualidade do Luna:** repetir perguntas críticas com referência independente e dados de mais de uma conta: recortes/status/variações, SKU local versus Bling, preços zero/nulos, estoque, pedidos versus notas e planilhas. Os testes de modelos anteriores demonstram melhora, não uma taxa definitiva de acerto. Incluir entrada adversarial em texto de produtos e arquivos; dados consultados não podem funcionar como instruções nem expandir a conta/projeto.
-6. **Operação:** o painel /usage?tab=assistentes agora consolida usuário/projeto, modelo pedido/retornado, execução, etapa, duração, motivo da falha, tokens, custo informado e reservas. O ledger sobrevive à exclusão de conversas e inclui falhas antes da resposta. Alertas automáticos, conciliação dos valores indeterminados com o provedor e o procedimento operacional ainda precisam de definição. Definir retenção de conversas/planilhas e tratamento dos dados enviados ao provedor. Não registrar segredos.
+Qualquer operador autorizado no projeto pode conectar, substituir e desconectar sua conta Bling compartilhada. Colaboradores podem consultar todas as áreas concedidas, incluindo financeiro e contatos. Isso não permite consultar projetos alheios, executar pagamentos ou alterar dados comerciais.
 
-## Liberação recomendada
+## O que depende do deploy atual
 
-Com as permissões confirmadas, homologar a publicação, concluir a carga e preparar os procedimentos operacionais antes de um piloto pequeno com dois colaboradores. Acompanhar consultas com resposta conhecida e falhas reais; liberar o restante depois dos critérios aprovados. Nenhuma checagem permite prometer que um modelo nunca produzirá uma resposta errada.
+- Migrações commitadas e variáveis no serviço atual, backup de produção e identificação da versão anterior para rollback.
+- Callback HTTPS e consentimento do aplicativo próprio no domínio publicado. Não copiar banco, cookies ou refresh tokens locais para outra instância independente.
+- Conferir tempo do proxy e uma consulta conhecida no domínio publicado. O teste local não comprova TLS/proxy/configuração do EasyPanel.
+- Somente Mega10 está conectada neste banco local; nenhuma outra conta real foi apresentada como testada. A validação entre usuários/projetos usou fixtures isoladas.
+- Uso acompanhado por colaboradores reais continua distinto das sessões automatizadas deste ensaio. Não foram enviadas mensagens ou convites à equipe.
 
-Scripts/resultados reproduzíveis locais: `.superpowers/local-preview/release-isolation.cjs`, `release-isolation-results.json`, `release-build.cjs`, `release-build-result.json`. Os arquivos de execução são ignorados e não devem ser publicados.
-
-Atualização: registro de custos e restrição de papel concluídos localmente. Pedidos fora de escopo foram recusados pelo Luna sem consultas de negócio; consulta legítima retornou 45 produtos locais. Custos de geração/revisão confirmados no ledger. Nenhuma migração ou publicação de produção realizada.
+Artefatos privados reproduzíveis ficam em `.superpowers/local-preview/`, ignorados pelo Git: resultados de cinco usuários, produção local, backup/restauração, custo, isolamento e logs de teste/build. Não publicar esses arquivos.

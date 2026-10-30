@@ -1,4 +1,5 @@
 import { createCipheriv, createDecipheriv, createHash, randomBytes, timingSafeEqual } from 'node:crypto';
+import { setTimeout as delay } from 'node:timers/promises';
 import { readOAuthJson } from '../bling-mcp/oauth-response';
 import { prisma } from '@/lib/prisma';
 import type { AssistantContext } from '../access';
@@ -52,15 +53,17 @@ function decrypt(projectId: string, value: string): Credentials {
 async function ensure(c: AssistantContext) {
     await table().upsert({ where: { projectId: c.projectId }, create: { projectId: c.projectId, credentials: encrypt(c.projectId, {}), revision: 0, lockToken: null, lockExpiresAt: null }, update: {} });
 }
-async function locked<T>(c: AssistantContext, action: (credentials: Credentials, save: (value: Credentials) => Promise<void>, consume: (value: Credentials) => Promise<void>) => Promise<T>): Promise<T> {
+async function locked<T>(c: AssistantContext, action: (credentials: Credentials, save: (value: Credentials) => Promise<void>, consume: (value: Credentials) => Promise<void>) => Promise<T>, contention?: { revision: number; wait: () => Promise<T> }): Promise<T> {
     await ensure(c);
     const row = await table().findUnique({ where: { projectId: c.projectId } });
     if (!row)
         return failure();
+    if (contention && row.revision !== contention.revision)
+        return contention.wait();
     const revision = row.revision, token = randomBytes(24).toString('base64url');
     const obtained = await table().updateMany({ where: { projectId: c.projectId, revision, OR: [{ lockToken: null }, { lockExpiresAt: { lt: new Date() } }] }, data: { lockToken: token, lockExpiresAt: new Date(Date.now() + 60000) } });
     if (obtained.count !== 1)
-        return failure();
+        return contention ? contention.wait() : failure();
     let saved = false;
     try {
         return await action(decrypt(c.projectId, row.credentials), async (value) => {
@@ -178,6 +181,7 @@ export async function getReadonlyBlingAccess(c: AssistantContext, options?: {
         return failure();
     if (!options?.forceRefresh && (v.expiresAt ?? 0) > Date.now() + 60000)
         return v.accessToken;
+    const revision = row.revision;
     return locked(c, async (current, save) => {
         if (!current.accessToken)
             return null;
@@ -194,5 +198,29 @@ export async function getReadonlyBlingAccess(c: AssistantContext, options?: {
             await save({ ...current, needsReconnect: true });
             return failure();
         }
-    });
+    }, { revision, wait: async () => {
+        const signal = options?.signal
+            ? AbortSignal.any([options.signal, AbortSignal.timeout(20000)])
+            : AbortSignal.timeout(20000);
+        try {
+            while (!signal.aborted) {
+                const latest = await table().findUnique({ where: { projectId: c.projectId } });
+                signal.throwIfAborted();
+                if (!latest) return failure();
+                const current = decrypt(c.projectId, latest.credentials);
+                // Only the single refresh of this connection may satisfy this reader.
+                // Disconnect/reconfiguration invalidates the snapshot and must never restart OAuth.
+                if (!current.accessToken || current.needsReconnect || current.clientId !== v.clientId || current.clientSecret !== v.clientSecret || current.connectedAt !== v.connectedAt)
+                    return failure();
+                if (latest.revision !== revision) {
+                    if (latest.revision !== revision + 1 || current.accessToken === v.accessToken || (current.expiresAt ?? 0) <= Date.now() + 60000)
+                        return failure();
+                    return current.accessToken;
+                }
+                if (!latest.lockToken) return failure();
+                await delay(50, undefined, { signal });
+            }
+        } catch { return failure(); }
+        return failure();
+    } });
 }
