@@ -19,3 +19,11 @@ Resposta estruturada compacta: origem/conta, horário, método, escopo, total lo
 ## Validação
 
 TDD com catálogos de mais de oito SKUs (inclui 45 e paginação acima de 100), zeros à esquerda, variações, excluídos, duplicados, vazios, respostas excessivas/filtragem ignorada, paginação repetida, erro de lote, timeout e troca de conta. Testar que a ferramenta fica disponível e prompt orienta seu uso para comparar projeto/Bling sem planilha. Repetir pergunta real no chat com modelo e Mega10, validar resultado contra ferramenta determinística. Não prometer resultado antes de medir. Suíte do assistente, TypeScript e revisão independente, servidor local e branch preservados.
+
+## Aceite em 30/10/2026
+
+Implementação857621a; revisão corrigida ema81e572 para interromper await de DB/auth/sessão no prazo total, inclusive cancelamento externo e limpeza de sessão criada tardiamente. Falhas da leitura local não podem retornar projeto vazio confirmado. Resposta incompleta do provedor é rejeitada antes de metadados sintéticos de paginação.
+
+O teste real na conversa original executou compare_project_catalog em uma única ferramenta. Os45SKUs locais estão presentes;0somenteexcluídos,0ausentes,0ambíguos,0nãoverificados. A leitura em lote retornou45cadastros atuais mais13registros remotos históricos excluídos. Históricos coexistentes não representam13produtos locais com problema. O ajuste fadd491 tornou essa semântica explícita no resultado e no prompt, com regressão de umSKUlocal e três históricos remotos. Não recomenda revisão manual para coexistência normal.
+
+Repetição final da pergunta original, com histórico da resposta anterior que havia falhado: ferramenta completa em728ms, resposta do modelo real em poucos segundos, sem exigir planilha nem revisão manual. Revisão independente aprovada;280testes do assistente passaram,7avaliações pagas opcionais desativadas;TypeScript e diffcheck sem erros. Limites permanecem2.000locais/100SKUs por lote/50requisições/40segundos, com resultados não verificados ao ultrapassar orçamento. Não houve alteração de dados de negócio ou permissões. Localhost3002 e branch preservados.

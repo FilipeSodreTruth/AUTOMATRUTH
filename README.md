@@ -21,6 +21,14 @@ remotas usam aplicativo próprio da API do Bling, isolado por projeto.
 Nenhum produto é cadastrado, corrigido, excluído ou sincronizado
 pelo assistente.
 
+Perguntas como “tem algum produto do AutomaTruth que não está no Bling?” executam
+comparação direta por SKU, sem exigir planilha. O servidor consulta os SKUs locais
+em lotes na conta conectada, incluindo variações e excluídos, e devolve presentes,
+somente excluídos, ausentes, ambíguos e não verificados. Cadastros atuais com
+históricos excluídos do mesmo SKU continuam presentes e não exigem conferência
+manual por esse motivo. Limites: 2.000 registros locais, lotes de 100 SKUs,
+50 requisições e 40 segundos; falhas e limites não viram ausências confirmadas.
+
 O aplicativo **Automatruth Assistente — Consulta** usa somente escopos de
 visualização escolhidos no cadastro do Bling. Configure seu Client ID e Client
 Secret na área de conexão do assistente e depois clique em **Conectar Bling ao
