@@ -3,6 +3,7 @@ import React, { useEffect, useRef, useState } from "react";
 import { ChevronDown, Link2, Loader2, ShieldCheck } from "lucide-react";
 import { READONLY_BLING_SCOPES } from "@/lib/assistant/bling-readonly/scopes";
 import styles from "./official-bling-connection.module.css";
+import { BlingSetupGuide } from "./BlingSetupGuide";
 
 export type OfficialBlingStatus = {
   configured: boolean;
@@ -150,6 +151,7 @@ export function OfficialBlingConnection({ projectId, initialStatus, compact = fa
           <ul>{grantedAccess.map(name => <li key={name}>{name}</li>)}</ul>
         </details>
       </div>}
+      <BlingSetupGuide configured={status.configured} />
       {!status.configured && <form className={styles.configuration} onSubmit={event => void configure(event)}>
         <p className={styles.description}>Configure um aplicativo próprio do Bling com os escopos de consulta deste projeto.</p>
         <label>Client ID<input name="clientId" required autoComplete="off" disabled={pending} /></label>

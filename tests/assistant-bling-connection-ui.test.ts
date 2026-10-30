@@ -76,7 +76,8 @@ it("identifica desconexão pendente mesmo quando a conexão precisa ser renovada
   await act(async () => disconnect.click());
   expect(c.textContent).toContain("Desconectando…");
   expect(c.textContent).not.toContain("Abrindo Bling");
-  expect(Array.from(c.querySelectorAll("button")).every(button => button.disabled)).toBe(true);
+  expect(disconnect.disabled).toBe(true);
+  expect(Array.from(c.querySelectorAll("button")).find(button => button.textContent?.includes("Reconectar"))?.disabled).toBe(true);
   await act(async () => finish(new Response(null, { status: 204 })));
 });
 it("descreve a restrição do assistente sem prometer permissões limitadas na autorização", async () => {
@@ -90,7 +91,7 @@ it("solicita credenciais independentes sem permitir consentimento antes de confi
  const c = await render({ ...empty, configured: false });
  expect(c.querySelector('input[name="clientId"]')).not.toBeNull();
  expect(c.querySelector('input[name="clientSecret"]')?.getAttribute('type')).toBe('password');
- expect(c.textContent).not.toContain('Conectar Bling ao assistente');
+ expect(Array.from(c.querySelectorAll('button')).some(button => button.textContent?.includes('Conectar Bling ao assistente'))).toBe(false);
 });
 it("recusa o host antigo e caminhos de autorização diferentes", async () => {
  const assign = vi.spyOn(window.location, "assign").mockImplementation(() => {});
@@ -104,7 +105,7 @@ it("recusa o host antigo e caminhos de autorização diferentes", async () => {
 });
 it("exibe somente os escopos concedidos verificados", async () => {
  const c = await render({ ...empty, connected: true, grantedScopes: ['98309'] });
- expect(c.textContent).not.toContain('98309');
+ expect(c.querySelector('details')?.textContent).not.toContain('98309');
  expect(c.textContent).toContain('Somente consulta · 1 permissão verificada');
  expect(c.querySelector('details')?.hasAttribute('open')).toBe(false);
  expect(c.querySelector('summary')?.textContent).toBe('Ver acessos');
@@ -145,4 +146,33 @@ it("mantém conexão compacta recolhida e permite fechar pelo Escape sem descone
   expect(document.activeElement).toBe(details.querySelector('summary'));
   expect(fetcher).not.toHaveBeenCalled();
   c.remove();
+});
+
+it("copia o callback do domínio atual sem iniciar autorização nem enviar credenciais", async () => {
+  vi.spyOn(window.location, 'origin', 'get').mockReturnValue('https://app.example');
+  const writeText = vi.fn(async () => {});
+  vi.spyOn(navigator.clipboard, 'writeText').mockImplementation(writeText);
+  const fetcher = vi.fn(); vi.stubGlobal('fetch', fetcher);
+  const c = await render({ ...empty, configured: false });
+  const callback = c.querySelector<HTMLInputElement>('[aria-label="URL de retorno do assistente"]');
+  expect(callback?.value).toBe('https://app.example/api/assistant/bling-readonly/callback');
+  const copy = c.querySelector<HTMLButtonElement>('[aria-label="Copiar URL de retorno"]');
+  expect(copy).not.toBeNull();
+  await act(async () => copy!.click());
+  expect(writeText).toHaveBeenCalledWith('https://app.example/api/assistant/bling-readonly/callback');
+  expect(c.querySelector('[role="status"]')?.textContent).toContain('copiada');
+  expect(fetcher).not.toHaveBeenCalled();
+  expect(c.querySelector('input[name="clientSecret"]')).not.toBeNull();
+});
+
+it("mantém callback selecionável e formulário disponível se o navegador negar a cópia", async () => {
+  vi.spyOn(navigator.clipboard, 'writeText').mockRejectedValue(new Error('denied'));
+  const c = await render({ ...empty, configured: false });
+  const callback = c.querySelector<HTMLInputElement>('[aria-label="URL de retorno do assistente"]');
+  const copy = c.querySelector<HTMLButtonElement>('[aria-label="Copiar URL de retorno"]');
+  expect(copy).not.toBeNull();
+  await act(async () => copy!.click());
+  expect(callback?.readOnly).toBe(true);
+  expect(c.querySelector('[role="status"]')?.textContent).toContain('manualmente');
+  expect(c.querySelector('input[name="clientId"]')).not.toBeNull();
 });
