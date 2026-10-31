@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { ChevronDown, ImageUp, Loader2, Trash2 } from "lucide-react";
 import { Panel } from "@/components/hud";
 import { Button } from "@/components/ui";
+import { uploadImageFiles } from "@/lib/image-upload-client";
 import { imageThumb } from "@/lib/image-thumb";
 
 // "Ja tenho minhas fotos": sobe as fotos proprias do produto. Quando ha fotos
@@ -50,13 +51,10 @@ export function OwnImagesPanel({
     setBusy(true);
     setError(null);
     try {
-      const form = new FormData();
-      list.forEach((f) => form.append("files", f));
-      const res = await fetch(`/api/products/${productId}/${endpoint}`, { method: "POST", body: form });
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok || !data.ok) throw new Error(data.error || "Falha no upload.");
-      setImages(data.images);
-      router.refresh();
+      await uploadImageFiles(`/api/products/${productId}/${endpoint}`, list, data => {
+        if (data.images) setImages(data.images);
+        router.refresh();
+      });
     } catch (e) {
       setError(e instanceof Error ? e.message : "Falha no upload.");
     } finally {
