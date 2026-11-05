@@ -70,6 +70,15 @@ beforeEach(() => {
 });
 
 describe("POST /api/products/sheet-sync - custo do produto existente", () => {
+  it("atualiza atributos do CSV sem descartar os outros campos", async () => {
+    productReviewFindMany.mockResolvedValue([
+      { id: "pai", sku: "PAI", relationType: "parent", cost: 30, rawSpreadsheetData: null },
+      { id: "review-1", sku: "100", parentSku: "PAI", relationType: "variation", cost: 30, rawSpreadsheetData: '{"Outro":"valor"}' }
+    ]);
+    const response = await POST(request([{ ...REQUIRED_ROW, "Atributos no Bling": " Cor: Branco ; Tamanho: 33 " }]));
+    expect(response.status).toBe(200);
+    expect(JSON.parse(productReviewUpdate.mock.calls[0][0].data.rawSpreadsheetData)).toMatchObject({ Outro: "valor", BlingVariationAttributes: "Cor:Branco;Tamanho:33" });
+  });
   it("custo mudou -> grava cost novo e invalida aprovacoes aprovadas", async () => {
     productReviewFindMany.mockResolvedValue([{ id: "review-1", sku: "100", cost: 20, rawSpreadsheetData: null }]);
 

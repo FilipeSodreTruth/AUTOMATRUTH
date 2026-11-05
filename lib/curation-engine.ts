@@ -1,6 +1,6 @@
 import { candidatesFromPayload, productDataFromPayload } from "@/lib/ml-import";
 import { normalizeRelationType } from "@/lib/relation-type";
-import { SHEET_ID_COLUMN, SHEET_PARENT_SKU_COLUMN } from "@/lib/spreadsheet";
+import { SHEET_ID_COLUMN, SHEET_PARENT_SKU_COLUMN, SHEET_BLING_ATTRIBUTES_COLUMN } from "@/lib/spreadsheet";
 
 type AnyRecord = Record<string, any>;
 
@@ -25,6 +25,8 @@ export function normalizeSpreadsheetRow(row: AnyRecord, index = 0, options: Spre
   const fallbackRowId = `row_${lineNumber}_${sku || "semcodigo"}`;
 
   return {
+    ...(Object.prototype.hasOwnProperty.call(row, SHEET_BLING_ATTRIBUTES_COLUMN) || Object.prototype.hasOwnProperty.call(row, "BlingVariationAttributes")
+      ? { BlingVariationAttributes: String(row.BlingVariationAttributes ?? row[SHEET_BLING_ATTRIBUTES_COLUMN] ?? "").trim() } : {}),
     // Identidade vinda da planilha (coluna "ID" do CSV exportado): sem ela o
     // rowId cai no fallback derivado de linha+SKU, e trocar o SKU pela planilha
     // criava um produto NOVO em vez de atualizar o existente.

@@ -8,6 +8,11 @@ export type PatchNote = {
 // CLAUDE.md na raiz do repo pra convencao de quando adicionar uma entrada).
 export const PATCH_NOTES: PatchNote[] = [
   {
+    date: "2026-11-05",
+    title: "Planilha com seleção de blocos e famílias agrupadas",
+    description: "A aba Planilha agora tem uma grade escura única com todas as colunas. Selecione blocos, linhas ou colunas, copie e cole do Excel/Sheets e use Salvar alterações para gravar as edições. Famílias permanecem agrupadas antes dos produtos simples."
+  },
+  {
     date: "2026-10-21",
     title: "Fotos das variações na exportação Olist",
     description:

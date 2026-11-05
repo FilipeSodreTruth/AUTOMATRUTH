@@ -17,6 +17,7 @@ export const REQUIRED_SPREADSHEET_COLUMNS = [
   "Principais informações do produto",
   "LinkAnuncio"
 ];
+export const SHEET_BLING_ATTRIBUTES_COLUMN = "Atributos no Bling";
 
 // Colunas de IDENTIDADE da planilha. Saem no CSV exportado (no FIM) e voltam
 // nele, mas NAO entram em REQUIRED_SPREADSHEET_COLUMNS: nao sao obrigatorias

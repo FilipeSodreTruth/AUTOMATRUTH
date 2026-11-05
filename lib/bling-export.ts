@@ -7,6 +7,7 @@ import {
 } from "@/lib/ai-copy";
 import { approvedImageLinks } from "@/lib/bling-api-export";
 import { comAvisoIlustrativo } from "@/lib/erp-export-shared";
+import { readBlingAttributes } from "@/lib/bling-variation-attributes";
 import { fromJsonString } from "@/lib/json";
 
 export const BLING_COLUMNS = [
@@ -167,9 +168,9 @@ export function buildBlingRow(
     // "...Mola - Branca" e variacao "...Mola - Vermelha" -> "Modelo:Vermelha"),
     // ou o nome inteiro quando nao ha prefixo comum util.
     "Descrição": isVariation
-      ? isAttributeFormat(product.originalName)
+      ? readBlingAttributes(product.rawSpreadsheetData) || (isAttributeFormat(product.originalName)
         ? product.originalName.trim()
-        : `Modelo:${variationAttributeValue(nameDiffFromParent(product.originalName, parentName))}`
+        : `Modelo:${variationAttributeValue(nameDiffFromParent(product.originalName, parentName))}`)
       : title,
     Unidade: "UN", // regra do cliente: sempre UN
     NCM: product.ncm || sheet.NCM || "",
