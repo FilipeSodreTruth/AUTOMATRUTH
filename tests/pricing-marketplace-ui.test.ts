@@ -3086,7 +3086,7 @@ describe("interface de precificacao por marketplace", () => {
     expect(container.textContent).toContain("Mouse sem fio");
 
     const selection = container.querySelector(
-      'input[aria-label="Selecionar Cabo USB para envio ao Bling"]'
+      'input[aria-label="Selecionar Cabo USB para gerar precificação ou envio ao Bling"]'
     ) as HTMLInputElement;
     await act(async () => selection.click());
     expect(selection.checked).toBe(true);
@@ -3096,7 +3096,7 @@ describe("interface de precificacao por marketplace", () => {
     )?.click());
     // Expandir outra linha nao mexe na selecao/aprovacao de Cabo USB.
     expect((container.querySelector(
-      'input[aria-label="Selecionar Cabo USB para envio ao Bling"]'
+      'input[aria-label="Selecionar Cabo USB para gerar precificação ou envio ao Bling"]'
     ) as HTMLInputElement).checked).toBe(true);
 
     await act(async () => {
@@ -3198,14 +3198,14 @@ describe("interface de precificacao por marketplace", () => {
     ).toBeTruthy();
 
     const selection = container.querySelector(
-      'input[aria-label="Selecionar Produto ML para envio ao Bling"]'
+      'input[aria-label="Selecionar Produto ML para gerar precificação ou envio ao Bling"]'
     ) as HTMLInputElement;
     await act(async () => selection.click());
     expect(selection.checked).toBe(true);
     // O preço do outro produto já foi gerado, então o card fica pronto e o
     // checkbox também representa seleção para envio ao Bling.
     const otherSelection = container.querySelector(
-      'input[aria-label="Selecionar Outro produto para envio ao Bling"]'
+      'input[aria-label="Selecionar Outro produto para gerar precificação ou envio ao Bling"]'
     ) as HTMLInputElement;
     expect(otherSelection).not.toBeNull();
     await act(async () => otherSelection.click());
@@ -3213,104 +3213,73 @@ describe("interface de precificacao por marketplace", () => {
     expect(selection.checked).toBe(true);
   });
 
-  it("nunca inclui produto ja aprovado no payload de geracao, mesmo selecionado (fix round 1, achado Critical)", async () => {
-    // approvals e indexado por PricingProductResult.id (result.id), mas
-    // selectedIds guarda ProductReview.id (productReviewId) - antes do fix,
-    // generationSelectedIds comparava os dois espacos de chave direto e
-    // NUNCA excluia nada, deixando um produto ja aprovado (selecionado pra
-    // envio ao Bling) entrar tambem no POST de geracao/regeracao de preco.
-    const approvedResult = workspaceResult({
-      id: "result-approved",
-      productReviewId: "review-approved",
-      productName: "Produto Aprovado",
-      sku: "SKU-APROVADO",
+  it.each([true, false])("reprecifica produto ML pronto selecionado, com aprovação=%s", async (approved) => {
+    const readyResult = workspaceResult({
+      id: "result-ready",
+      productReviewId: "review-ready",
+      productName: "Produto Pronto",
       productReview: {
         blingProductId: "bling-1",
-        marketplacePriceApprovals: [{
-          id: "approval-1",
-          status: "approved",
-          approvedPriceCents: 15000
-        }]
+        marketplacePriceApprovals: approved ? [{
+          id: "approval-1", status: "approved", approvedPriceCents: 15000
+        }] : []
       }
     });
-    const aguardandoProduct = {
-      id: "review-aguardando",
-      sku: "SKU-AGUARDANDO",
-      name: "Produto Aguardando",
-      cost: 50,
-      defaultPrice: 80,
-      thumbnail: null
-    };
-    // buildPricingCardItems (lib/pricing-cards.ts) so cria um card
-    // "decidido" pra um productReviewId que TAMBEM tem entrada em
-    // manualPricingProducts (o merge itera manualPricingProducts, nao
-    // decidedResults) - sem esse stub pro produto aprovado, o card dele
-    // nunca existe no DOM, o clique no checkbox e um no-op, e a asserção
-    // final passaria por acidente (selectedIds nunca conteria
-    // "review-approved" pra comecar, entao o filtro de generationSelectedIds
-    // nunca seria de fato exercitado). Ver "Fix round 2" no relatorio.
-    const approvedProductStub = {
-      id: "review-approved",
-      sku: "SKU-APROVADO",
-      name: "Produto Aprovado",
-      cost: null,
-      defaultPrice: null,
-      thumbnail: null
-    };
-    const fetchMock = vi.fn().mockResolvedValue(jsonResponse({
-      ok: true,
-      total: 1,
-      runId: "run-1"
-    }));
+    const unselected = workspaceResult({
+      id: "result-unselected", productReviewId: "review-unselected", productName: "Não selecionado"
+    });
+    const fetchMock = vi.fn().mockImplementation(async (url: string) => {
+      if (url === "/api/projects/project-1/generate-ml-prices") {
+        return jsonResponse({ ok: true, total: 2, runId: "run-1" });
+      }
+      return jsonResponse({ ok: true, approval: {
+        id: "approval-auto", status: "approved", approvedPriceCents: 15000
+      } });
+    });
     vi.stubGlobal("fetch", fetchMock);
-
     await act(async () => {
       root.render(createElement(MlPricingPanel, {
         projectId: "project-1",
-        manualPricingProducts: [aguardandoProduct, approvedProductStub],
-        decidedResults: [approvedResult],
+        defaults: { marginPercent: 27, taxPercent: 6 },
+        manualPricingProducts: [
+          ...manualStubFor([readyResult, unselected]),
+          { id: "review-pending", sku: null, name: "Produto Pendente", cost: 50, defaultPrice: 80, thumbnail: null }
+        ],
+        decidedResults: [readyResult, unselected],
         competitorProducts: []
       }));
     });
     await act(async () => {
       Array.from(container.querySelectorAll("button"))
-        .find((button) => button.textContent === "Todos")
-        ?.click();
+        .find((button) => button.textContent === "Todos")?.click();
     });
-
     const generateButton = () => Array.from(container.querySelectorAll("button"))
       .find((button) => button.textContent?.includes("Gerar precificação")) as HTMLButtonElement;
-
-    // So o produto ja aprovado selecionado - "Gerar precificacao" tem que
-    // ficar desabilitado (nao ha nada elegivel pra gerar).
-    await act(async () => {
-      container.querySelector<HTMLInputElement>(
-        '[aria-label="Selecionar Produto Aprovado para envio ao Bling"]'
-      )?.click();
-    });
     expect(generateButton().disabled).toBe(true);
-
-    // Seleciona tambem o produto aguardando - agora o botao habilita.
+    const selection = Array.from(container.querySelectorAll<HTMLInputElement>('input[type="checkbox"]'))
+      .find((input) => input.getAttribute("aria-label")?.startsWith("Selecionar Produto Pronto "))!;
+    expect(selection).toBeDefined();
+    await act(async () => selection.click());
+    expect(selection.checked).toBe(true);
+    expect(generateButton().disabled).toBe(false);
     await act(async () => {
       container.querySelector<HTMLInputElement>(
-        '[aria-label="Selecionar Produto Aguardando para gerar precificação"]'
-      )?.click();
+        '[aria-label="Selecionar Produto Pendente para gerar precificação"]'
+      )!.click();
     });
-    expect(generateButton().disabled).toBe(false);
-
     await act(async () => {
       generateButton().click();
       await flushPromises();
     });
-
-    expect(fetchMock).toHaveBeenCalledWith(
-      "/api/projects/project-1/generate-ml-prices",
-      expect.objectContaining({ method: "POST" })
-    );
-    const body = JSON.parse(fetchMock.mock.calls[0][1].body);
-    // O payload so pode conter o produto aguardando - "review-approved"
-    // (ja aprovado) nunca pode ir junto, mesmo com o checkbox marcado.
-    expect(body.productReviewIds).toEqual(["review-aguardando"]);
+    const generationCalls = fetchMock.mock.calls.filter(([url]) => url === "/api/projects/project-1/generate-ml-prices");
+    expect(generationCalls).toHaveLength(1);
+    expect(JSON.parse(generationCalls[0][1].body)).toMatchObject({
+      productReviewIds: ["review-ready", "review-pending"], marginPercent: 27, taxPercent: 6
+    });
+    const busyButton = Array.from(container.querySelectorAll("button"))
+      .find((button) => button.textContent?.includes("Gerando...")) as HTMLButtonElement;
+    expect(busyButton.disabled).toBe(true);
+    expect(fetchMock.mock.calls.some(([url]) => String(url).includes("/bling/"))).toBe(false);
   });
 
   it("repassa configuredStoreId pro BlingPricePublisher, sem exigir reselecao manual do canal (fix round 1, achado Important #2)", async () => {
@@ -3343,7 +3312,7 @@ describe("interface de precificacao por marketplace", () => {
     });
     await act(async () => {
       container.querySelector<HTMLInputElement>(
-        '[aria-label="Selecionar Produto ML para envio ao Bling"]'
+        '[aria-label="Selecionar Produto ML para gerar precificação ou envio ao Bling"]'
       )?.click();
     });
     await act(async () => {
@@ -3390,18 +3359,18 @@ describe("interface de precificacao por marketplace", () => {
     });
     await act(async () => {
       container.querySelector<HTMLInputElement>(
-        '[aria-label="Selecionar Produto ML para envio ao Bling"]'
+        '[aria-label="Selecionar Produto ML para gerar precificação ou envio ao Bling"]'
       )?.click();
     });
     expect((container.querySelector(
-      '[aria-label="Selecionar Produto ML para envio ao Bling"]'
+      '[aria-label="Selecionar Produto ML para gerar precificação ou envio ao Bling"]'
     ) as HTMLInputElement).checked).toBe(true);
 
     expect(Array.from(container.querySelectorAll("button"))
       .some((button) => /Aprovar preço|Retirar aprovação/.test(button.textContent || "")))
       .toBe(false);
     expect(container.querySelector(
-      '[aria-label="Selecionar Produto ML para envio ao Bling"]'
+      '[aria-label="Selecionar Produto ML para gerar precificação ou envio ao Bling"]'
     )).not.toBeNull();
   });
 

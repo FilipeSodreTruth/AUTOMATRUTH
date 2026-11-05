@@ -248,16 +248,10 @@ export function MlPricingPanel({
     }
   }
 
-  // Produtos prontos selecionados servem para envio ao Bling. Pendentes e
-  // alertas podem ser selecionados para uma nova tentativa de precificação.
+  // A seleção vale para a ação escolhida: gerar recalcula também os prontos;
+  // o envio ao Bling usa publisherSelections e exige aprovação separadamente.
   function generationSelectedIds(): string[] {
-    const readyProductReviewIds = new Set(
-      workspaceResults
-        .filter(isWorkspaceReady)
-        .map((result) => result.productReviewId)
-        .filter((id): id is string => Boolean(id))
-    );
-    return [...selectedIds].filter((id) => !readyProductReviewIds.has(id));
+    return [...selectedIds];
   }
 
   async function generate() {
@@ -738,7 +732,7 @@ function DecidedMlCard({
       checked={checked}
       onCheckboxClick={onCheckboxClick}
       onToggle={() => onToggle(!checked)}
-      checkboxLabel={isWorkspaceReady(result) ? `Selecionar ${result.productName} para envio ao Bling` : `Selecionar ${result.productName} para gerar precificação`}
+      checkboxLabel={isWorkspaceReady(result) ? `Selecionar ${result.productName} para gerar precificação ou envio ao Bling` : `Selecionar ${result.productName} para gerar precificação`}
       thumbnail={thumbnail}
       title={result.productName}
       subtitle={`${result.sku ? `SKU ${result.sku}` : "Sem SKU"}${result.variationCount > 0 ? ` · ${result.variationCount === 1 ? "1 variação" : `${result.variationCount} variações`}` : ""}`}
