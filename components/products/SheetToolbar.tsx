@@ -72,12 +72,15 @@ export function SheetToolbar() {
         className="hidden"
         onChange={(e) => { const f = e.target.files?.[0]; if (f) void onFile(f); }}
       />
-      <span className="text-xs" style={{ color: "var(--muted)" }}>
-        Exporte o CSV e preserve a coluna <strong>ID</strong>. Edite <strong>Código SKU</strong> para trocar o código
+      <details className="text-xs" style={{ color: "var(--muted)" }}>
+        <summary className="cursor-pointer underline underline-offset-2">Como atualizar pelo CSV</summary>
+        <p className="max-w-3xl py-2 leading-relaxed">Exporte o CSV e preserve a coluna <strong>ID</strong>. Edite <strong>Código SKU</strong> para trocar o código
         ou <strong>SKU do pai</strong> para mudar o vínculo de uma variação. Renomear o principal atualiza suas variações;
         SKU do pai em branco mantém o vínculo. Preencha <strong>Custo</strong> para atualizar o custo de cada produto em lote;
-        Custo em branco mantém o valor atual. Depois, envie em “Atualizar pela planilha”.
-      </span>
+        Custo em branco mantém o valor atual. A coluna <strong>Atributos no Bling</strong> aceita <strong>Cor:Branco;Tamanho:33</strong>;
+        em branco, volta ao automático. Depois, envie em “Atualizar pela planilha”.
+        </p>
+      </details>
       {msg && (
         <span role={msg.type === "err" ? "alert" : "status"} className="w-full text-sm font-medium" style={{ color: msg.type === "err" ? "var(--danger)" : msg.type === "ok" ? "var(--ok)" : "var(--muted)" }}>
           {msg.text}

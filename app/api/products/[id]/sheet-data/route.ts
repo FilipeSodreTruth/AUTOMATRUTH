@@ -5,6 +5,7 @@ import { prisma } from "@/lib/prisma";
 import { normalizeRelationType, renomearParentSkuDasVariacoes } from "@/lib/relation-type";
 import { getSessionUser } from "@/lib/session";
 import { normalizeName, parseBrazilianNumber, parseInteger } from "@/lib/utils";
+import { BLING_ATTRIBUTES_KEY, normalizeBlingAttributes } from "@/lib/bling-variation-attributes";
 
 class RelationUpdateError extends Error {}
 
@@ -34,6 +35,20 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
 
   const sheet = fromJsonString<Record<string, any>>(product.rawSpreadsheetData, {});
   const data: Record<string, unknown> = {};
+
+  if (has("blingAttributes")) {
+    try {
+      const attributes = normalizeBlingAttributes(str(body.blingAttributes));
+      const type = normalizeRelationType(body.relationType ?? product.relationType ?? product.productType);
+      if (attributes && type !== "variation") {
+        return NextResponse.json({ ok: false, error: "Atributos do Bling só se aplicam a variações." }, { status: 400 });
+      }
+      if (attributes) sheet[BLING_ATTRIBUTES_KEY] = attributes;
+      else delete sheet[BLING_ATTRIBUTES_KEY];
+    } catch (error) {
+      return NextResponse.json({ ok: false, error: error instanceof Error ? error.message : "Atributos inválidos." }, { status: 400 });
+    }
+  }
 
   if (has("originalName")) {
     const name = str(body.originalName) || product.originalName;

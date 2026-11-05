@@ -1,5 +1,16 @@
 # Handoff - Central de Curadoria e Precificacao Mercado Livre (AutomaTruth)
 
+## Sessão 2026-11-05 — planilha de produtos e atributos do Bling
+
+A aba Planilha usa uma grade escura única, com todas as colunas, seleção de blocos por arraste/Shift+setas, seleção por cabeçalhos, copiar/colar/recortar e desfazer/refazer. Famílias ficam agrupadas antes dos produtos simples, com recolhimento. As edições são rascunhos até Salvar alterações; erros mantêm os campos pendentes. Mudanças de tipo salvam filhos antes de converter o antigo principal. SKUs e vínculos são normalizados antes da validação; duplicações e trocas encadeadas que atingem códigos existentes são bloqueadas antes da primeira escrita (CSV transacional continua disponível).
+
+Atributos explícitos ficam em rawSpreadsheetData.BlingVariationAttributes, sem migration e sem alterar nome/SKU. API e CSV Bling priorizam o valor manual; CSV da Central permite editar a coluna opcional Atributos no Bling. Ausente preserva o valor, presente vazia volta ao fallback automático. A navegação Lista/Planilha usa botões na mesma guia, trava contra cliques repetidos e indicação de carregamento; rascunhos pedem confirmação antes de descartar. Consultas otimizadas, perfilamento e configuração de fotos atuais da main foram preservados.
+
+Validação: 3.577 testes aprovados em 344 arquivos, 26 testes em 3 arquivos ignorados pelas condições existentes; build de produção concluído. Regressão de SKUs com espaços falha sem a proteção e passa com ela. Revisão por agente sem bloqueadores após correção.
+
+Detalhes de uso: docs/planilha-produtos.md. Entrega em branch isolada de origin/main; nenhuma rotina de reparo de dados ou backup de clientes incluída.
+
+
 ## Sessão 2026-11-05 — reprecificação de produtos ML prontos
 
 Produtos prontos voltam a ser elegíveis no botão Gerar precificação: a rodada recebe todos os produtos marcados, inclusive aqueles com preço já gerado/aprovado. O envio ao Bling mantém a ação e a exigência de aprovação existentes. Rótulo acessível da seleção informa os dois usos. Sem alteração no motor de preço ou nas outras plataformas.

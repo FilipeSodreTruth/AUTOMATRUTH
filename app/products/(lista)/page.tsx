@@ -2,10 +2,11 @@ import { redirect } from "next/navigation";
 import { AppShell } from "@/components/AppShell";
 import { Kicker } from "@/components/hud";
 import { HelpLink } from "@/components/HelpLink";
-import { ProductSheetEditor } from "@/components/ProductSheetEditor";
+import { ProductCatalogSpreadsheet } from "@/components/ProductCatalogSpreadsheet";
 import { SheetToolbar } from "@/components/products/SheetToolbar";
 import { ProductsWorklist } from "@/components/products/ProductsWorklist";
-import { ProductsView } from "@/components/products/ProductsView";
+import { ProductsViewTabs } from "@/components/products/ProductsViewTabs";
+import { readBlingAttributes } from "@/lib/bling-variation-attributes";
 import { WorklistHeader } from "@/components/products/WorklistHeader";
 import { PlanBanner } from "@/components/clientes/PlanBanner";
 import { QuotaBlockedBanner } from "@/components/products/QuotaBlockedBanner";
@@ -54,21 +55,25 @@ export default async function ProductsPage({ searchParams }: { searchParams: Pro
     });
     return (
       <AppShell role={user.role}>
+        <div className="product-sheet-page">
         <div className="mb-6">
           <Kicker>PRODUTOS</Kicker>
-          <h1 className="mt-1 font-serif text-3xl" style={{ color: "var(--ink)" }}>Produtos</h1>
+          <h1 className="mt-1 text-2xl font-semibold" style={{ color: "var(--ink)" }}>Planilha de produtos</h1>
           <p className="mt-1 text-sm" style={{ color: "var(--muted)" }}>
-            Edição rápida em planilha (SKU, GTIN, marca, NCM, preço, estoque, custo, peso, medidas, tipo de produto e SKU pai). Salva ao sair da célula. Exporte o CSV, edite no Excel/Sheets e re-suba para atualizar em massa.
+            Selecione, copie e cole blocos de células. Famílias agrupadas e produtos simples em uma seção própria.
           </p>
         </div>
-        <ProductsView view="sheet">
+        <ProductsViewTabs view="sheet" />
           <SheetToolbar />
-          <ProductSheetEditor
+          <ProductCatalogSpreadsheet
+            key={project.id}
             products={products.map((p) => {
               const sheet = fromJsonString<Record<string, unknown>>(p.rawSpreadsheetData, {});
               return {
                 id: p.id,
                 title: p.aiGenerations?.[0]?.titleSeo || p.originalName,
+                originalName: p.originalName,
+                blingAttributes: readBlingAttributes(p.rawSpreadsheetData),
                 status: p.status,
                 sku: p.sku ?? "",
                 gtin: p.gtin ?? "",
@@ -87,7 +92,7 @@ export default async function ProductsPage({ searchParams }: { searchParams: Pro
               };
             })}
           />
-        </ProductsView>
+        </div>
       </AppShell>
     );
   }
@@ -141,7 +146,7 @@ export default async function ProductsPage({ searchParams }: { searchParams: Pro
         </div>
         <HelpLink section="revisar" />
       </div>
-      {canEditSheet ? <ProductsView view="list">{worklist}</ProductsView> : worklist}
+      {canEditSheet ? <><ProductsViewTabs view="list" />{worklist}</> : worklist}
     </AppShell>
   );
 }

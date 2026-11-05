@@ -139,3 +139,54 @@ html.nav-collapsed .app-sidebar { display: none; }
   html.nav-collapsed .nav-reopen { display: inline-flex; }
 }
 .nav-reopen { display: none; }
+
+/* Catálogo: grade única escura com seleção nativa de blocos. */
+:root {
+  --catalog-bg: #111316;
+  --catalog-panel: #181b20;
+  --catalog-grid: #30343b;
+  --catalog-text: #e4e7ec;
+  --catalog-muted: #9ca4b1;
+  --catalog-header: #20242b;
+  --catalog-selection: #223958;
+  --catalog-focus: #78a9f5;
+  --catalog-parent: #1d2825;
+}
+.product-sheet-page {
+  --bg: var(--catalog-bg); --panel: var(--catalog-panel); --ink: var(--catalog-text);
+  --muted: var(--catalog-muted); --line: var(--catalog-grid);
+  color-scheme: dark; color: var(--ink); background: var(--bg);
+  min-height: 100vh; margin: -16px; padding: 16px;
+}
+@media(min-width:1024px){ .product-sheet-page { margin: -8px -12px; padding: 12px; } }
+.product-sheet-page > .mb-6 { margin-bottom: 12px; }
+.catalog-sheet { color-scheme: dark; color: var(--catalog-text); background: var(--catalog-bg); border: 1px solid var(--catalog-grid); font: 13px Arial, sans-serif; }
+.catalog-sheet:fullscreen { padding: 12px; }
+.catalog-toolbar { display:flex; align-items:center; flex-wrap:wrap; gap:12px; padding:8px 10px; border-bottom:1px solid var(--catalog-grid); background:var(--catalog-panel); }
+.catalog-toolbar button { display:inline-flex; align-items:center; gap:6px; padding:6px 8px; border:1px solid var(--catalog-grid); border-radius:3px; }
+.catalog-toolbar button:disabled { opacity:.45; }
+.catalog-toolbar span { color:var(--catalog-muted); margin-right:auto; }
+.catalog-formula { display:flex; align-items:center; height:34px; border-bottom:1px solid var(--catalog-grid); }
+.catalog-formula output { width:100px; flex-shrink:0; text-align:center; border-right:1px solid var(--catalog-grid); }
+.catalog-formula > span { padding:0 14px; color:var(--catalog-muted); font-style:italic; }
+.catalog-formula input { width:100%; min-width:0; background:transparent; outline:none; padding:6px; }
+.catalog-scroll { max-height:calc(100vh - 310px); min-height:320px; overflow:auto; }
+.catalog-sheet:fullscreen .catalog-scroll { max-height:calc(100vh - 130px); }
+.catalog-sheet table { border-collapse:separate; border-spacing:0; table-layout:fixed; width:max-content; user-select:none; }
+.catalog-sheet td, .catalog-sheet th { border-right:1px solid var(--catalog-grid); border-bottom:1px solid var(--catalog-grid); padding:0; height:30px; }
+.catalog-sheet thead { position:sticky; top:0; z-index:30; background:var(--catalog-header); }
+.catalog-sheet thead th { padding:4px 8px 6px; text-align:left; font-weight:500; font-size:12px; cursor:cell; }
+.catalog-letter { display:block; text-align:center; color:var(--catalog-muted); font-size:11px; padding-bottom:4px; }
+.catalog-sheet .catalog-number { position:sticky; left:0; z-index:15; text-align:center; font-size:11px; font-weight:400; color:var(--catalog-muted); background:var(--catalog-header); width:48px; cursor:cell; }
+.catalog-sheet td { position:relative; outline:none; cursor:cell; color:var(--catalog-text); }
+.catalog-sheet td > span { display:block; padding:5px 8px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.catalog-sheet td input { position:absolute; inset:0; width:100%; height:100%; padding:4px 8px; background:var(--catalog-panel); color:var(--catalog-text); outline:none; user-select:text; z-index:5; }
+.catalog-sheet tr[data-kind="parent"] td { background:var(--catalog-parent); font-weight:600; }
+.catalog-sheet td.catalog-selected { background:var(--catalog-selection) !important; }
+.catalog-sheet td[data-active="true"] { box-shadow:inset 0 0 0 2px var(--catalog-focus); }
+.catalog-group-toggle { position:absolute; left:3px; top:7px; z-index:4; }
+.catalog-sheet td:has(.catalog-group-toggle) > span { padding-left:23px; }
+.catalog-sheet td > span.catalog-child { padding-left:24px; }
+.catalog-section th { text-align:left; padding:8px 12px; background:var(--catalog-panel); color:var(--catalog-muted); font-size:12px; font-weight:600; }
+.catalog-status { padding:8px 10px; color:var(--catalog-muted); border-top:1px solid var(--catalog-grid); font-size:11px; }
+.catalog-notice { padding:8px 12px; color:var(--catalog-text); background:var(--catalog-header); }
