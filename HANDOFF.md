@@ -1,5 +1,11 @@
 # Handoff - Central de Curadoria e Precificacao Mercado Livre (AutomaTruth)
 
+## Sessão 2026-11-05 — reprecificação de produtos ML prontos
+
+Produtos prontos voltam a ser elegíveis no botão Gerar precificação: a rodada recebe todos os produtos marcados, inclusive aqueles com preço já gerado/aprovado. O envio ao Bling mantém a ação e a exigência de aprovação existentes. Rótulo acessível da seleção informa os dois usos. Sem alteração no motor de preço ou nas outras plataformas.
+
+Teste anterior de exclusão de aprovados foi substituído por dois casos (pronto com/sem aprovação), verificando seleção, parâmetros, payload restrito aos marcados e bloqueio enquanto gera. Revisão independente sem achados. Validação na branch isolada: 340 arquivos / 3.560 testes aprovados, 3 arquivos / 26 testes ignorados; TypeScript e build passaram. A primeira execução com mais processos teve cinco timeouts em outros módulos; a suíte completa repetida com dois workers passou.
+
 ## Sessao 2026-10-26 (revogacao de quatro acessos)
 
 Operacao no banco autorizada pelo dono: quatro contas removidas, sete projetos
