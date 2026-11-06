@@ -1,5 +1,16 @@
 # Handoff - Central de Curadoria e Precificacao Mercado Livre (AutomaTruth)
 
+## Sessão 2026-11-06 — migração GPT Image 2.6
+
+Documentação oficial consultada confirmou gpt-image-2.6-sunburst e gpt-image-2.6-flare, complexity low/medium/high (default high), output US$30/M tokens. Defaults da API paga migrados de 2.5 para 2.6 Sunburst, mantendo medium/1024/PNG, referências e distribuição dos motores. Overrides de ambiente preservados. O worker e os harnesses aceitam complexity opcional por papel; o parâmetro não é enviado aos modelos legados. Codex local não foi alterado.
+
+Contabilidade da nova família: detalhes de input preservados na resposta e tarifas oficiais US$5 texto / US$8 imagem / US$30 output por milhão. Sem separação do input, aplica teto conservador de US$8/M. Estimativa fixa 1024 consultada no calculador oficial (inclusive o código público do componente): 823/1449/1756/3122/7024 tokens em low/medium/high/xhigh/max. Medium custa US$0,04347 de output, antes de input; não herda a estimativa do 2.5. Tabelas históricas preservadas.
+
+Acesso da chave global confirmado por GET /models/gpt-image-2.6-sunburst HTTP200. Não foram executadas gerações pagas ou alterações no ambiente de produção. Para ativar no worker, alinhar OPENAI_IMAGE_MODEL_TEXT/PHOTO e reiniciar, conforme docs/gpt-image-26.md.
+
+Verificação: 3.586 testes passaram em 344 arquivos, com 26 testes ignorados nas 3 suítes condicionais existentes; TypeScript sem erros. Testes de contrato cobrem multipart/complexity/PNG, modelos legados, referências múltiplas e custo por modalidade.
+
+
 ## Sessão 2026-11-05 — planilha de produtos e atributos do Bling
 
 A aba Planilha usa uma grade escura única, com todas as colunas, seleção de blocos por arraste/Shift+setas, seleção por cabeçalhos, copiar/colar/recortar e desfazer/refazer. Famílias ficam agrupadas antes dos produtos simples, com recolhimento. As edições são rascunhos até Salvar alterações; erros mantêm os campos pendentes. Mudanças de tipo salvam filhos antes de converter o antigo principal. SKUs e vínculos são normalizados antes da validação; duplicações e trocas encadeadas que atingem códigos existentes são bloqueadas antes da primeira escrita (CSV transacional continua disponível).

@@ -593,7 +593,7 @@ export function buildPrompt(img, { title = "Produto", desc = "", imageCount = 1,
   const isTextCard = img.key === "2-especificacoes" || img.key === "3-avaliacoes";
   // "cena-só" (a IA gera so a cena, sem texto, e o compositor por codigo desenha
   // o texto). So vale quando o chamador PEDE (sceneOnly) — o padrao e a IA
-  // desenhar o card inteiro com texto (modelo forte gpt-image-2.5-sunburst).
+  // desenhar o card inteiro com texto (modelo forte gpt-image-2.6-sunburst).
   const sceneOnlyMode = sceneOnly && isTextCard && target === "openai";
   // Composicao: o diretor de arte decide por produto (img2_specs.layout /
   // img3_avaliacoes.layout). So cai no defaultLayout fixo quando ele nao decidiu

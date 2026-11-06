@@ -8,8 +8,8 @@
 // cada slot com o seu modelo/qualidade (ver modelForSlot em lib/image-roles).
 //
 // Envs: OPENAI_BILLING_KEY (obrigatoria), OPENAI_BILLING_BASE_URL,
-//       OPENAI_IMAGE_MODEL_TEXT (gpt-image-2.5-sunburst), OPENAI_IMAGE_QUALITY_TEXT (medium),
-//       OPENAI_IMAGE_MODEL_PHOTO (gpt-image-2.5-sunburst), OPENAI_IMAGE_QUALITY_PHOTO (medium),
+//       OPENAI_IMAGE_MODEL_TEXT (gpt-image-2.6-sunburst), OPENAI_IMAGE_QUALITY_TEXT (medium),
+//       OPENAI_IMAGE_MODEL_PHOTO (gpt-image-2.6-sunburst), OPENAI_IMAGE_QUALITY_PHOTO (medium),
 //       OPENAI_IMAGE_MODERATION (low=padrao | auto=filtro cheio da OpenAI),
 //       TEXT_CARD_MODE (ai=IA desenha o card inteiro | composite=texto por codigo),
 //       WORKER_CONCURRENCY (5 = gerações em voo; 1 = serial),
@@ -27,7 +27,7 @@ import { resolveAiReferenceUrls, orderReferencesForSlot } from "../lib/candidate
 import { pendingWorkerSlots } from "../lib/text-image-eligibility";
 import { explicarImageGenError } from "../lib/image-error-humano";
 import { imageSetOf } from "../lib/image-sets";
-import { modelForSlot, slotRole } from "../lib/image-roles";
+import { modelForSlot, slotRole, complexityForSlot } from "../lib/image-roles";
 import { estimateImageUsd, imageUsdFromTokens, usdToBrl } from "../lib/image-cost";
 import { generateOpenAiImage, ReferenceDownloadError } from "../lib/openai-image";
 import { generateArtDirection } from "../lib/image-art-direction";
@@ -74,7 +74,7 @@ const { model, quality } = modelForSlot("2-especificacoes");
 // e o worker segue com o filtro afrouxado, em silencio.
 const moderation = String(process.env.OPENAI_IMAGE_MODERATION || "").trim().toLowerCase() === "auto" ? "auto" : "low";
 // Modo dos cards 2/3 de texto:
-//  - "ai" (padrao): a IA (gpt-image-2.5-sunburst) desenha o card INTEIRO com texto.
+//  - "ai" (padrao): a IA (gpt-image-2.6-sunburst) desenha o card INTEIRO com texto.
 //  - "composite": a IA gera so a cena; o compositor por codigo desenha o texto
 //    (acento 100% garantido) - reserva caso a IA erre acento.
 const textCardMode = (process.env.TEXT_CARD_MODE || "ai").toLowerCase();
@@ -279,6 +279,7 @@ async function runCycle(): Promise<number> {
           baseUrl: billingBaseUrl,
           model: slotModel,
           quality: slotQuality,
+          complexity: complexityForSlot(slot),
           prompt,
           moderation,
           referenceUrl: orderedReferences,

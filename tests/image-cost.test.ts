@@ -60,3 +60,17 @@ describe("image-cost", () => {
     expect(imageUsdFromTokens("gpt-image-2", null)).toBeNull();
   });
 });
+
+describe("custos oficiais GPT Image 2.6", () => {
+  it.each(["gpt-image-2.6-sunburst", "gpt-image-2.6-flare"])("estima output medium 1024 pelo calculador oficial para %s", model => {
+    expect(estimateImageUsd(model, "medium", false)).toBeCloseTo(0.04347, 8);
+    expect(estimateImageUsd(model, "medium", true)).toBeCloseTo(0.05547, 8);
+  });
+  it("calcula texto a US$5/M, imagem a US$8/M e output a US$30/M", () => {
+    expect(imageUsdFromTokens("gpt-image-2.6-sunburst", { input: 300, output: 1000, inputText: 100, inputImage: 200 })).toBeCloseTo(0.0321, 8);
+  });
+  it("sem detalhes, aplica teto conservador ao input, sem usar tarifa historica de outro modelo", () => {
+    expect(imageUsdFromTokens("gpt-image-2.6-flare", { input: 300, output: 1000 })).toBeCloseTo(0.0324, 8);
+    expect(imageUsdFromTokens("gpt-image-2.6-flare", { input: null, output: 1000 })).toBeNull();
+  });
+});

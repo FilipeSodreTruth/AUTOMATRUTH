@@ -47,7 +47,7 @@ describe("generateOpenAiImage", () => {
     });
     const editsCall = fetchImpl.mock.calls.find((c) => String(c[0]).includes("/images/edits"));
     const form = (editsCall![1] as RequestInit).body as FormData;
-    expect(form.get("model")).toBe("gpt-image-2.5-sunburst");
+    expect(form.get("model")).toBe("gpt-image-2.6-sunburst");
     expect(form.get("quality")).toBe("medium");
     expect(form.get("size")).toBe("1024x1024");
   });
@@ -197,4 +197,32 @@ describe('referências de edição', () => {
       editReferenceUrls: ['https://x/base.png', 'https://x/produto.jpg'], fetchImpl: fetchImpl as typeof fetch })).rejects.toBeInstanceOf(ReferenceDownloadError);
     expect(fetchImpl.mock.calls.some(c => c[0].includes('/images/edits'))).toBe(false);
   });
+});
+
+
+describe("GPT Image 2.6", () => {
+  it.each(["gpt-image-2.6-sunburst", "gpt-image-2.6-flare"])("envia complexity independente de quality e fixa PNG para %s", async model => {
+    const fetchImpl = makeFetch();
+    await generateOpenAiImage({ apiKey: "test", prompt: "foto", referenceUrl: "https://x/ref.jpg", model, quality: "medium", complexity: "high", fetchImpl: fetchImpl as unknown as typeof fetch });
+    const form = fetchImpl.mock.calls.find(c => String(c[0]).includes("/images/edits"))![1]!.body as FormData;
+    expect(form.get("complexity")).toBe("high");
+    expect(form.get("quality")).toBe("medium");
+    expect(form.get("output_format")).toBe("png");
+    expect(form.has("input_fidelity")).toBe(false);
+  });
+  it("nao envia complexity a modelo legado", async () => {
+    const fetchImpl = makeFetch();
+    await generateOpenAiImage({ apiKey: "test", prompt: "foto", referenceUrl: "https://x/ref.jpg", model: "gpt-image-1.5", complexity: "low", fetchImpl: fetchImpl as unknown as typeof fetch });
+    const form = fetchImpl.mock.calls.find(c => String(c[0]).includes("/images/edits"))![1]!.body as FormData;
+    expect(form.has("complexity")).toBe(false);
+  });
+});
+
+
+it("preserva detalhes de input para contabilizar o GPT Image 2.6", async () => {
+  const fetchImpl = vi.fn(async (url: string) => String(url).includes("/images/edits")
+    ? new Response(JSON.stringify({ data: [{ b64_json: PNG_B64 }], usage: { total_tokens: 1300, input_tokens: 300, output_tokens: 1000, input_tokens_details: { text_tokens: 100, image_tokens: 200 } } }))
+    : new Response(new Uint8Array([1, 2, 3])));
+  const result = await generateOpenAiImage({ apiKey: "test", prompt: "foto", referenceUrl: "https://x/ref.jpg", fetchImpl: fetchImpl as unknown as typeof fetch });
+  expect(result.usage).toEqual({ total: 1300, input: 300, output: 1000, inputText: 100, inputImage: 200 });
 });

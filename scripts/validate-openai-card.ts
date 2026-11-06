@@ -2,7 +2,7 @@
 // HARNESS DE VALIDACAO (Gate 2) — NAO faz parte da feature.
 // Gera UM card de texto (2 ou 3) pela OpenAI Images API PAGA, a partir de 1 URL de
 // referencia, e imprime os TOKENS reais + o custo estimado. NAO precisa do banco
-// nem do app — so da chave paga. Use pra confirmar a premissa de ~R$0,023/card.
+// nem do app — so da chave paga. Use para conferir fidelidade, tokens e custo do modelo configurado.
 //
 // Precisa: OPENAI_BILLING_KEY no ambiente. Uso (PowerShell):
 //   $env:OPENAI_BILLING_KEY="sk-..."; npx tsx scripts/validate-openai-card.ts `
@@ -15,7 +15,7 @@
 import { writeFileSync, mkdirSync, readFileSync, existsSync } from "node:fs";
 import { dirname, resolve, extname } from "node:path";
 import { generateOpenAiImage } from "../lib/openai-image";
-import { modelForSlot } from "../lib/image-roles";
+import { modelForSlot, complexityForSlot } from "../lib/image-roles";
 import { estimateImageUsd, usdToBrl } from "../lib/image-cost";
 // @ts-expect-error — .mjs sem .d.mts pareada; resolvido em runtime pelo tsx
 import { buildPrompt, IMAGE_SET } from "./image-prompt.mjs";
@@ -76,7 +76,7 @@ async function main() {
   console.log(`Slot: ${img.key} | modelo: ${model}/${quality} | 1 referencia`);
   console.log("Gerando pela OpenAI (pago)...");
   const t0 = Date.now();
-  const res = await generateOpenAiImage({ apiKey: key, model, quality, prompt, referenceUrl, fetchImpl });
+  const res = await generateOpenAiImage({ apiKey: key, model, quality, complexity: complexityForSlot(img.key), prompt, referenceUrl, fetchImpl });
   mkdirSync(dirname(outPath), { recursive: true });
   writeFileSync(outPath, res.pngBytes);
 

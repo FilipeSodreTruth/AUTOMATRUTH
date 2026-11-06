@@ -41,8 +41,8 @@ export const IMAGE_ROLES: Record<string, ImageRole> = {
 };
 
 export const ROLE_DEFAULTS: Record<ImageRole, { model: string; quality: string }> = {
-  photographic: { model: "gpt-image-2.5-sunburst", quality: "medium" },
-  text: { model: "gpt-image-2.5-sunburst", quality: "medium" },
+  photographic: { model: "gpt-image-2.6-sunburst", quality: "medium" },
+  text: { model: "gpt-image-2.6-sunburst", quality: "medium" },
 };
 
 export const PHOTOGRAPHIC_SLOTS = ALL_SLOTS.filter((s) => IMAGE_ROLES[s] === "photographic");
@@ -78,4 +78,16 @@ export function requestedSlots(rolesParam?: string | null, slotsParam?: string |
   const roles = String(rolesParam || "").split(",").map((s) => s.trim().toLowerCase()).filter(Boolean);
   if (!roles.length) return [...ALL_SLOTS];
   return ALL_SLOTS.filter((s) => roles.includes(IMAGE_ROLES[s]));
+}
+
+
+export type ImageComplexity = "low" | "medium" | "high";
+
+// Opcional: omitir preserva o default oficial high do GPT Image 2.6.
+export function complexityForSlot(slot: string): ImageComplexity | undefined {
+  const key = slotRole(slot) === "photographic" ? "OPENAI_IMAGE_COMPLEXITY_PHOTO" : "OPENAI_IMAGE_COMPLEXITY_TEXT";
+  const value = String(process.env[key] ?? "").trim().toLowerCase();
+  if (!value) return undefined;
+  if (value === "low" || value === "medium" || value === "high") return value;
+  throw new Error(`${key}: complexity deve ser low, medium ou high.`);
 }

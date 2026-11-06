@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, afterEach } from "vitest";
-import { slotRole, requestedSlots, modelForSlot, ALL_SLOTS, REFERENCE_SLOTS, TEXT_SLOTS, PHOTOGRAPHIC_SLOTS } from "@/lib/image-roles";
+import { slotRole, complexityForSlot, requestedSlots, modelForSlot, ALL_SLOTS, REFERENCE_SLOTS, TEXT_SLOTS, PHOTOGRAPHIC_SLOTS } from "@/lib/image-roles";
 
 afterEach(() => vi.unstubAllEnvs());
 
@@ -30,9 +30,9 @@ describe("image-roles", () => {
     expect(requestedSlots(null, "2-especificacoes,xxx")).toEqual(["2-especificacoes"]);
   });
 
-  it("usa GPT Image 2.5 Sunburst em todos os slots quando não há configuração explícita", () => {
+  it("usa GPT Image 2.6 Sunburst em todos os slots quando não há configuração explícita", () => {
     for (const key of ["OPENAI_IMAGE_MODEL_PHOTO", "OPENAI_IMAGE_QUALITY_PHOTO", "OPENAI_IMAGE_MODEL_TEXT", "OPENAI_IMAGE_QUALITY_TEXT"]) vi.stubEnv(key, "");
-    for (const slot of [...ALL_SLOTS, ...REFERENCE_SLOTS]) expect(modelForSlot(slot)).toEqual({model:"gpt-image-2.5-sunburst",quality:"medium"});
+    for (const slot of [...ALL_SLOTS, ...REFERENCE_SLOTS]) expect(modelForSlot(slot)).toEqual({model:"gpt-image-2.6-sunburst",quality:"medium"});
   });
 
   it("respeita configurações explícitas de modelo e qualidade por papel", () => {
@@ -64,4 +64,15 @@ describe("image-roles", () => {
       expect(String(prompt).length, `slot ${img.key}`).toBeGreaterThan(50);
     }
   });
+});
+
+
+it("complexity por papel e opcional, validada e independente da qualidade", () => {
+  vi.stubEnv("OPENAI_IMAGE_COMPLEXITY_TEXT", ""); vi.stubEnv("OPENAI_IMAGE_COMPLEXITY_PHOTO", "");
+  expect(complexityForSlot("1-fundo-branco")).toBeUndefined();
+  vi.stubEnv("OPENAI_IMAGE_COMPLEXITY_TEXT", " HIGH "); vi.stubEnv("OPENAI_IMAGE_COMPLEXITY_PHOTO", "low");
+  expect(complexityForSlot("2-especificacoes")).toBe("high");
+  expect(complexityForSlot("4-ambientada")).toBe("low");
+  vi.stubEnv("OPENAI_IMAGE_COMPLEXITY_TEXT", "ultra");
+  expect(() => complexityForSlot("2-especificacoes")).toThrow(/complexity/i);
 });

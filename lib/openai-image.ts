@@ -1,6 +1,6 @@
-import { ROLE_DEFAULTS } from "@/lib/image-roles";
+import { ROLE_DEFAULTS, type ImageComplexity } from "@/lib/image-roles";
 
-export type OpenAiImageUsage = { total: number | null; input: number | null; output: number | null };
+export type OpenAiImageUsage = { total: number | null; input: number | null; output: number | null; inputText?: number | null; inputImage?: number | null };
 // referenceUrl = a foto que REALMENTE foi baixada (pode nao ser a primeira da lista).
 export type OpenAiImageResult = { pngBytes: Uint8Array; usage: OpenAiImageUsage; referenceUrl: string; referenceUrls: string[] };
 
@@ -69,6 +69,7 @@ export async function generateOpenAiImage(opts: {
   baseUrl?: string;
   model?: string;
   quality?: string;
+  complexity?: ImageComplexity;
   size?: string;
   prompt: string;
   // Nivel do filtro de conteudo. Default "low" (ver NOTA abaixo).
@@ -106,6 +107,9 @@ export async function generateOpenAiImage(opts: {
   form.append("size", size);
   form.append("quality", quality);
   form.append("n", "1");
+  if (/^gpt-image-2\.6-(sunburst|flare)$/.test(model) && opts.complexity) form.append("complexity", opts.complexity);
+  // O armazenamento e os compositores recebem PNG; SVG/GIF sao fluxos distintos.
+  if (/^(gpt-image|chatgpt-image)/i.test(model)) form.append("output_format", "png");
   // NOTA: `moderation` SO existe nos modelos gpt-image (gpt-image-1, -mini, 1.5,
   // chatgpt-image-latest); em dall-e-* retorna 400 "Unknown parameter", igual ao
   // response_format acima. O default da OpenAI e "auto", que barra catalogo de
@@ -141,6 +145,8 @@ export async function generateOpenAiImage(opts: {
     referenceUrl: ref.url,
     referenceUrls: refs.map(r => r.url),
     usage: {
+      ...(Number.isFinite(u.input_tokens_details?.text_tokens) && Number.isFinite(u.input_tokens_details?.image_tokens)
+        ? { inputText: u.input_tokens_details.text_tokens, inputImage: u.input_tokens_details.image_tokens } : {}),
       total: Number.isFinite(u.total_tokens) ? u.total_tokens : null,
       input: Number.isFinite(u.input_tokens) ? u.input_tokens : null,
       output: Number.isFinite(u.output_tokens) ? u.output_tokens : null,

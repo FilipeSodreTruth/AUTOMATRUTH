@@ -8,6 +8,11 @@ export type PatchNote = {
 // CLAUDE.md na raiz do repo pra convencao de quando adicionar uma entrada).
 export const PATCH_NOTES: PatchNote[] = [
   {
+    date: "2026-11-06",
+    title: "Suporte ao GPT Image 2.6 nas imagens pagas",
+    description: "A geração paga recebeu o GPT Image 2.6 Sunburst como modelo padrão, controle de complexidade e contabilidade de custos da nova versão. As fotos existentes e a revisão humana continuam preservadas."
+  },
+  {
     date: "2026-11-05",
     title: "Planilha com seleção de blocos e famílias agrupadas",
     description: "A aba Planilha agora tem uma grade escura única com todas as colunas. Selecione blocos, linhas ou colunas, copie e cole do Excel/Sheets e use Salvar alterações para gravar as edições. Famílias permanecem agrupadas antes dos produtos simples."
