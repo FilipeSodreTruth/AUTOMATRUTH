@@ -1,6 +1,11 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
+  experimental: {
+    // Preserva uploads de fotos acima do limite padrao de 10 MB do middleware.
+    // Limite por requisicao, incluindo todos os arquivos do envio.
+    middlewareClientMaxBodySize: "50mb"
+  },
   output: "standalone",
   outputFileTracingRoot: process.cwd(),
   // satori/resvg/sharp tem binario NATIVO (.node). Antes so o worker de imagens

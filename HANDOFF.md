@@ -1,5 +1,11 @@
 # Handoff - Central de Curadoria e Precificacao Mercado Livre (AutomaTruth)
 
+## Sessão 2026-11-12 — upload de fotos acima de 10 MB
+
+O middleware do Next truncava uploads acima de 10 MB antes de as rotas de fotos próprias e referências da IA receberem o formulário. Configurado `experimental.middlewareClientMaxBodySize: "50mb"` no Next 15.5.18; o limite vale para a requisição inteira, somando todos os arquivos. A mudança permite mais memória de buffering por upload concorrente.
+
+Validação na versão de produção isolada: reprodução com o carregador de configuração e o middleware reais do Next confirmou corpo de 11 MiB truncado em 10 MiB antes da mudança e íntegro depois; typecheck passou; suíte completa com 344 arquivos e 3.577 testes aprovados (3 arquivos e 26 testes pulados). Revisão independente sem achados impeditivos. A falha de conexões do Supabase foi tratada operacionalmente com reinício do projeto; não houve alteração de schema ou dados de produtos.
+
 ## Sessão 2026-11-05 — planilha de produtos e atributos do Bling
 
 A aba Planilha usa uma grade escura única, com todas as colunas, seleção de blocos por arraste/Shift+setas, seleção por cabeçalhos, copiar/colar/recortar e desfazer/refazer. Famílias ficam agrupadas antes dos produtos simples, com recolhimento. As edições são rascunhos até Salvar alterações; erros mantêm os campos pendentes. Mudanças de tipo salvam filhos antes de converter o antigo principal. SKUs e vínculos são normalizados antes da validação; duplicações e trocas encadeadas que atingem códigos existentes são bloqueadas antes da primeira escrita (CSV transacional continua disponível).
