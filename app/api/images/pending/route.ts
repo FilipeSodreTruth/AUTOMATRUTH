@@ -3,9 +3,8 @@ import { verifyToken } from "@/lib/auth-token";
 import { resolveAiReferenceUrls } from "@/lib/candidate-media";
 import { fromJsonString } from "@/lib/json";
 import { prisma } from "@/lib/prisma";
-import { ALL_SLOTS } from "@/lib/image-roles";
 import { pendingReferenceSlots } from "@/lib/text-image-eligibility";
-import { enginesOf, imageSetOf, roboSlots } from "@/lib/image-sets";
+import { imageSetOf, pendingRoboSlots, readyFurnitureBase } from "@/lib/image-sets";
 
 export const dynamic = "force-dynamic";
 
@@ -46,14 +45,12 @@ export async function GET(request: NextRequest) {
   // Conjunto de imagens do projeto decide QUAIS slots o robo pega. Conta cliente
   // ja foi recusada acima; imageSetOf e a segunda camada da mesma regra.
   const conjunto = imageSetOf(project);
-  const slotsDoRobo = new Set(enginesOf(conjunto, "robo"));
 
   // Papel (roles) e motor (conjunto) sao eixos diferentes - ver roboSlots. Os dois
   // parametros sao lidos separados de proposito: `slots=` explicito manda em
   // qualquer conjunto; `roles=` so filtra no conjunto padrao.
   const rolesParam = request.nextUrl.searchParams.get("roles");
   const slotsParam = request.nextUrl.searchParams.get("slots");
-  const allowedSlots = new Set(roboSlots(conjunto, rolesParam, slotsParam));
 
   const products = await prisma.productReview.findMany({
     // Variacoes entram na fila igual aos pais: quem decide e o portao
@@ -73,6 +70,7 @@ export async function GET(request: NextRequest) {
       manualPhotoUrl: true,
       plainPrintMode: true,
       sensitiveSceneLevel: true,
+      ...(conjunto === "moveis" ? { rawSpreadsheetData: true } : {}),
       decisions: {
         orderBy: { createdAt: "desc" },
         take: 1,
@@ -81,7 +79,7 @@ export async function GET(request: NextRequest) {
       // So os 2 campos usados: sem select vinha a linha inteira, incluindo
       // rawResponse (JSON bruto da IA, dezenas de KB) - por produto, por poll.
       aiGenerations: { orderBy: { createdAt: "desc" }, take: 1, select: { titleSeo: true, descriptionHtml: true } },
-      images: { select: { slot: true, status: true, updatedAt: true, rejectionReason: true, correctionHistory: true, publicUrl: true, styleReferenceUrl: true, ideaBrief: true } }
+      images: { select: { slot: true, status: true, updatedAt: true, rejectionReason: true, correctionHistory: true, publicUrl: true, refImageUrl: true, styleReferenceUrl: true, ideaBrief: true } }
     },
     orderBy: { createdAt: "asc" }
   });
@@ -115,23 +113,14 @@ export async function GET(request: NextRequest) {
 
     // Um slot esta "ocupado" se: aprovado, aguardando revisao, ou generating recente
     // (reivindicado por um robo). Rejeitado ou generating abandonado voltam a faltar.
-    const blocked = new Set(
-      product.images
-        .filter((i) => {
-          if (i.status === "rejected" || i.status === "queued") return false;
-          if (i.status === "generating") return now - i.updatedAt.getTime() < STALE_MS;
-          return true;
-        })
-        .map((i) => i.slot)
-    );
-    const missingSlots = ALL_SLOTS.filter((s) => !blocked.has(s) && allowedSlots.has(s) && slotsDoRobo.has(s));
+    const missingSlots = pendingRoboSlots(conjunto, product.images, now, rolesParam, slotsParam, STALE_MS);
 
     // Slots EXTRAS 5/6 (fotos de referencia da categoria / manuais). Regra propria
     // (pendingReferenceSlots): nunca nascem do zero, so entram quando ja existe uma
     // linha com styleReferenceUrl. Ficam FORA do filtro `roles`/`slots`: "referencia"
     // nao e um papel (photographic/text) e o robo roda com --roles photographic - se
     // respeitassem o filtro, nunca chegariam nele.
-    const refSlots = pendingReferenceSlots(product.images, now);
+    const refSlots = conjunto === "moveis" ? [] : pendingReferenceSlots(product.images, now);
     const styleReferences: Record<string, string> = {};
     // Slots 5/6 cuja fonte e uma IDEIA DE FOTO aceita pelo operador (lib/foto-ideas.ts)
     // em vez de uma foto de referencia. Lista propria porque nao ha URL nenhuma -
@@ -170,7 +159,9 @@ export async function GET(request: NextRequest) {
     // o MODO DE USO - que e justamente o que a foto 4 (ambientada) precisa pra saber
     // como o produto e usado. Sem isso o modelo inventava o funcionamento (embalagem
     // aberta pelo lado errado, produto operado de um jeito que nao existe).
-    const desc = (stripHtml(ai?.descriptionHtml) || [product.brand, product.sku].filter(Boolean).join(" ")).slice(0, 4000);
+    const sheet = conjunto === "moveis" ? fromJsonString<Record<string, unknown>>(product.rawSpreadsheetData, {}) : {};
+    const furnitureSource = conjunto === "moveis" ? String(sheet.DescricaoCliente || sheet["Principais informações do produto"] || "") : "";
+    const desc = (stripHtml(furnitureSource || ai?.descriptionHtml) || [product.brand, product.sku].filter(Boolean).join(" ")).slice(0, 4000);
 
     const slots: string[] = [...missingSlots, ...refSlotsComEstilo];
 
@@ -185,7 +176,7 @@ export async function GET(request: NextRequest) {
     }
 
     // Modo "sem estampa" (produto de marca licenciada): o robo repassa pro prompt.
-    pending.push({ id: product.id, sku: product.sku, title, desc, refImageUrl, refImageUrls, slots, corrections, styleReferences, ideaSlots, plainPrint: product.plainPrintMode, sensitiveLevel: product.sensitiveSceneLevel });
+    pending.push({ id: product.id, sku: product.sku, title, desc, refImageUrl, refImageUrls, slots, corrections, styleReferences, ideaSlots, ...(conjunto === "moveis" ? { hoverBaseUrl: readyFurnitureBase(product.images)?.publicUrl ?? null } : {}), plainPrint: product.plainPrintMode, sensitiveLevel: product.sensitiveSceneLevel });
   }
 
   return NextResponse.json({ ok: true, imageEditVersion: 2, projectId: payload.projectId, imageSet: conjunto, count: pending.length, products: pending });

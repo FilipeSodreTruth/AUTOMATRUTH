@@ -1,13 +1,15 @@
-import { ALL_SLOTS, SIZE_CHART_SLOT, requestedSlots } from "@/lib/image-roles";
+import { ALL_SLOTS, REFERENCE_SLOTS, SIZE_CHART_SLOT, requestedSlots } from "@/lib/image-roles";
+import { FURNITURE_IMAGE_SET } from "../scripts/furniture-image-set.mjs";
 
 // Conjunto de imagens de um projeto. "padrao" e o de sempre (4 artes); "roupa" e
-// o conjunto de vestuario (ver docs/superpowers/specs/2026-08-28-conjunto-de-imagens-roupa-design.md).
+// o conjunto de vestuario; "moveis" tem seis slots próprios gerados pelo Codex.
 // Ponto UNICO de validacao: rota e UI perguntam aqui, ninguem compara string solta.
-export type ImageSetId = "padrao" | "roupa";
+export type ImageSetId = "padrao" | "roupa" | "moveis";
 
 export const IMAGE_SETS: Array<{ id: ImageSetId; label: string }> = [
   { id: "padrao", label: "Padrão" },
-  { id: "roupa", label: "Roupa" }
+  { id: "roupa", label: "Roupa" },
+  { id: "moveis", label: "Móveis" }
 ];
 
 export function parseImageSet(value: unknown): ImageSetId | null {
@@ -31,7 +33,7 @@ export function imageSetLabel(value: unknown): string {
 export type SlotEngine = "robo" | "pago" | "codigo";
 export type ImageSetSlot = { key: string; engine: SlotEngine };
 
-// Os dois conjuntos usam as MESMAS chaves de slot de proposito: assim claim,
+// Padrão e Roupa usam as MESMAS chaves de slot de proposito: assim claim,
 // contagem de export, lista de produtos e painel de imagens seguem funcionando
 // sem alteracao. O que muda e o motor (aqui) e o prompt (scripts/image-prompt.mjs).
 const SLOTS_POR_CONJUNTO: Record<ImageSetId, ImageSetSlot[]> = {
@@ -41,6 +43,7 @@ const SLOTS_POR_CONJUNTO: Record<ImageSetId, ImageSetSlot[]> = {
     { key: "3-avaliacoes", engine: "pago" },
     { key: "4-ambientada", engine: "robo" }
   ],
+  moveis: FURNITURE_IMAGE_SET.map(({ key }) => ({ key, engine: "robo" })),
   roupa: [
     { key: "1-fundo-branco", engine: "robo" },
     { key: "2-especificacoes", engine: "pago" },
@@ -55,6 +58,58 @@ const SLOTS_POR_CONJUNTO: Record<ImageSetId, ImageSetSlot[]> = {
 
 export function slotsOf(setId: ImageSetId): ImageSetSlot[] {
   return SLOTS_POR_CONJUNTO[setId];
+}
+
+export function requiredSlotsOf(setId: unknown = "padrao"): string[] {
+  return slotsOf(parseImageSet(setId) ?? "padrao").filter((slot) => slot.key !== SIZE_CHART_SLOT).map((slot) => slot.key);
+}
+
+export function imageSlotDefinitions(setId: unknown = "padrao"): Array<{ key: string; label: string }> {
+  if (setId === "moveis") return FURNITURE_IMAGE_SET.map(({ key, label }) => ({ key, label }));
+  return [
+    { key: "1-fundo-branco", label: "Fundo branco" },
+    { key: "2-especificacoes", label: "Especificações" },
+    { key: "3-avaliacoes", label: "Avaliações" },
+    { key: "4-ambientada", label: "Ambientada" },
+  ];
+}
+
+export const FURNITURE_BASE_SLOT = "1-moveis-fundo-branco";
+export const FURNITURE_AMBIENT_SLOT = "2-moveis-ambientada";
+
+type RobotImage = {
+  slot: string; status: string; updatedAt: Date;
+  publicUrl?: string | null; refImageUrl?: string | null;
+};
+
+export function readyFurnitureBase<T extends Pick<RobotImage, "slot" | "status" | "publicUrl">>(images: T[]): T | null {
+  return images.find((image) => image.slot === FURNITURE_BASE_SLOT
+    && (image.status === "approved" || image.status === "pending_review" || image.status === "discarded") && image.publicUrl?.trim()) ?? null;
+}
+
+export function validImageSlot(setId: ImageSetId, slot: string): boolean {
+  return requiredSlotsOf(setId).includes(slot)
+    || (setId !== "moveis" && (REFERENCE_SLOTS as readonly string[]).includes(slot));
+}
+
+export function pendingRoboSlots(
+  setId: ImageSetId, images: RobotImage[], now: number,
+  rolesParam?: string | null, slotsParam?: string | null, staleMs = 10 * 60 * 1000,
+): string[] {
+  const allowed = new Set(roboSlots(setId, rolesParam, slotsParam));
+  const base = setId === "moveis" ? readyFurnitureBase(images) : null;
+  return enginesOf(setId, "robo").filter((slot) => {
+    if (!allowed.has(slot)) return false;
+    const image = images.find((item) => item.slot === slot);
+    if (setId === "moveis" && slot === FURNITURE_AMBIENT_SLOT) {
+      if (!base) return false;
+      // Uma ambientada antiga não pode acompanhar uma nova capa. Descarte é
+      // decisão explícita do operador e permanece fora da fila.
+      if (image && image.status !== "discarded" && image.refImageUrl !== base.publicUrl) return true;
+    }
+    if (!image || image.status === "rejected" || image.status === "queued") return true;
+    return image.status === "generating" && now - image.updatedAt.getTime() >= staleMs;
+  });
 }
 
 export function enginesOf(setId: ImageSetId, engine: SlotEngine): string[] {
@@ -77,6 +132,11 @@ export function enginesOf(setId: ImageSetId, engine: SlotEngine): string[] {
 // qualquer conjunto.
 export function roboSlots(setId: ImageSetId, rolesParam?: string | null, slotsParam?: string | null): string[] {
   const explicito = String(slotsParam || "").trim().length > 0;
+  if (setId === "moveis") {
+    const keys = requiredSlotsOf(setId);
+    const explicit = String(slotsParam || "").split(",").map((s) => s.trim());
+    return explicito ? keys.filter((key) => explicit.includes(key)) : keys;
+  }
   if (explicito || setId === "padrao") return requestedSlots(rolesParam, slotsParam);
   return [...ALL_SLOTS];
 }

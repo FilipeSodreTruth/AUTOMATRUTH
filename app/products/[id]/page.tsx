@@ -25,7 +25,7 @@ import { StatusTimeline } from "@/components/StatusTimeline";
 import { SizeChartPanel } from "@/components/SizeChartPanel";
 import { candidateImageUrls } from "@/lib/candidate-media";
 import { fromJsonString } from "@/lib/json";
-import { imageSetOf } from "@/lib/image-sets";
+import { imageSetOf, requiredSlotsOf } from "@/lib/image-sets";
 import { resolveCandidateMainLink } from "@/lib/ml-links";
 import { parseSizeChart, sizeChartSkeleton } from "@/lib/size-chart";
 import { productStatusLabel } from "@/lib/utils";
@@ -96,6 +96,7 @@ export default async function ProductReviewPage({ params }: { params: Promise<{ 
   // mesmo se o banco tiver "roupa" gravado por engano). Esqueleto sai das mesmas
   // variacoes ja carregadas acima (so produto PAI tem; variacao vem sempre vazio).
   const imageSet = imageSetOf(product.project);
+  const requiredImageCount = imageSet === "moveis" ? requiredSlotsOf(imageSet).length : product.project?.requiredPhotoCount ?? 4;
   const sizeChart = parseSizeChart(product.sizeChart);
   const sizeChartSkel = sizeChartSkeleton(variations.map((v) => v.originalName));
 
@@ -401,7 +402,7 @@ export default async function ProductReviewPage({ params }: { params: Promise<{ 
           question={{
             anuncio: "Este é o anúncio certo do Mercado Livre?",
             descricao: "O texto está bom?",
-            imagens: `Aprove as ${product.project?.requiredPhotoCount ?? 4} fotos do produto.`
+            imagens: `Aprove as ${requiredImageCount} fotos do produto.`
           }}
           baseOnly={product.project?.baseOnly ?? false}
           anuncio={
@@ -457,8 +458,9 @@ export default async function ProductReviewPage({ params }: { params: Promise<{ 
                 <ProductImagesSection
                   productId={product.id}
                   productName={product.originalName}
-                  requiredPhotoCount={product.project?.requiredPhotoCount ?? 4}
-                  referenceSlotsEnabled={referenceSlotsEnabled}
+                  requiredPhotoCount={requiredImageCount}
+                  imageSet={imageSet}
+                  referenceSlotsEnabled={referenceSlotsEnabled && imageSet !== "moveis"}
                   showReference={false}
                   referenceInitialUrl={product.manualPhotoUrl}
                   referencePhotos={photoImageUrls}

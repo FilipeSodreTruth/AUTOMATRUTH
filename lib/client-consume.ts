@@ -4,6 +4,7 @@
 // CreditConsumption.productReviewId e @unique - reaprovar nao debita 2x.
 // Consumo e DEFINITIVO: desaprovar depois nao devolve credito (fecharia a
 // brecha aprova -> exporta -> desaprova).
+import { imageSetOf } from "@/lib/image-sets";
 import { prisma } from "@/lib/prisma";
 import { finalizeProduct, hasCopyContent, ReportProduct } from "@/lib/product-report";
 
@@ -20,7 +21,7 @@ export async function maybeConsumeCredit(
       createdAt: true,
       updatedAt: true,
       ownImages: true,
-      project: { select: { name: true, requiredPhotoCount: true, baseOnly: true, owner: { select: { clientAccountId: true } } } },
+      project: { select: { name: true, imageSet: true, requiredPhotoCount: true, baseOnly: true, owner: { select: { clientAccountId: true } } } },
       aiGenerations: {
         orderBy: { createdAt: "desc" },
         select: { status: true, titleSeo: true, descriptionHtml: true, approvedByEmail: true, approvedAt: true, createdAt: true, updatedAt: true },
@@ -35,6 +36,7 @@ export async function maybeConsumeCredit(
     id: product.id,
     projectId: product.projectId,
     projectName: product.project?.name ?? null,
+    imageSet: imageSetOf(product.project),
     requiredPhotoCount: product.project?.requiredPhotoCount,
     baseOnly: product.project?.baseOnly,
     createdAt: product.createdAt,

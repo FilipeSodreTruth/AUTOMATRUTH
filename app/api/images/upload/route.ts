@@ -3,7 +3,8 @@ import { ImageRevisionError, saveGeneratedImage } from "@/lib/image-revisions";
 import { NextRequest, NextResponse } from "next/server";
 import { verifyToken } from "@/lib/auth-token";
 import { prisma } from "@/lib/prisma";
-import { ALL_SLOTS, REFERENCE_SLOTS } from "@/lib/image-roles";
+import { GENERATED_SLOTS, REFERENCE_SLOTS } from "@/lib/image-roles";
+import { FURNITURE_AMBIENT_SLOT, FURNITURE_BASE_SLOT, imageSetOf, readyFurnitureBase, validImageSlot } from "@/lib/image-sets";
 import { uploadImage, deleteImage } from "@/lib/supabase-storage";
 import { imageBudget, normalizeUploadedImage, imageFormatMeta } from "@/lib/image-budget";
 import { imageGenerationToken } from "@/lib/image-generation-token";
@@ -11,7 +12,7 @@ import { checkImageFidelity } from "@/lib/image-fidelity-check";
 
 export const dynamic = "force-dynamic";
 
-const VALID_SLOTS = new Set<string>([...ALL_SLOTS, ...REFERENCE_SLOTS]);
+const VALID_SLOTS = new Set<string>([...GENERATED_SLOTS, ...REFERENCE_SLOTS]);
 
 // O robo devolve uma imagem gerada (PNG em base64). Sobe pro Supabase Storage e
 // registra/atualiza a ProductImage com status "pending_review" (revisao humana).
@@ -43,10 +44,23 @@ export async function POST(request: NextRequest) {
   // Garante que o produto existe e pertence ao projeto do token.
   const product = await prisma.productReview.findUnique({
     where: { id: productId },
-    select: { id: true, projectId: true, project: { select: { erp: true } } },
+    select: { id: true, projectId: true, imageGenApproved: true, project: { select: { erp: true, imageSet: true, owner: { select: { clientAccountId: true } } } } },
   });
   if (!product || product.projectId !== payload.projectId) {
     return NextResponse.json({ ok: false, error: "Produto nao encontrado neste projeto." }, { status: 404 });
+  }
+  const setId = imageSetOf(product.project);
+  if (!validImageSlot(setId, slot)) return NextResponse.json({ ok: false, error: "Slot inválido para o conjunto deste projeto." }, { status: 400 });
+  if (setId === "moveis" && !product.imageGenApproved) {
+    return NextResponse.json({ ok: false, error: "Geração de imagens não liberada." }, { status: 409 });
+  }
+  const suppliedBase = String(body?.refImageUrl || "");
+  const currentHoverBase = async () => {
+    const base = await prisma.productImage.findUnique({ where: { productReviewId_slot: { productReviewId: productId, slot: FURNITURE_BASE_SLOT } } });
+    return readyFurnitureBase(base ? [base] : [])?.publicUrl ?? null;
+  };
+  if (setId === "moveis" && slot === FURNITURE_AMBIENT_SLOT && (!suppliedBase || suppliedBase !== await currentHoverBase())) {
+    return NextResponse.json({ ok: false, error: "A capa mudou ou ainda não foi gerada. Refaça a ambientada usando a capa atual." }, { status: 409 });
   }
 
   const claimed = await prisma.productImage.findUnique({where:{productReviewId_slot:{productReviewId:productId,slot}}});
@@ -110,7 +124,7 @@ export async function POST(request: NextRequest) {
 
   let image;
   try {
-    image = await saveGeneratedImage({productId, slot, generationId, data,
+    image = await saveGeneratedImage({productId, slot, generationId, data, furniture: setId === "moveis",
       appliedCorrections: Array.isArray(body.appliedCorrections) ? body.appliedCorrections.filter((entry:any) => entry && typeof entry.text === "string") : undefined,
       referenceUrls: Array.isArray(body.referenceUrls) ? body.referenceUrls.filter((u:unknown):u is string=>typeof u === "string").slice(0,16) : [data.refImageUrl].filter((u):u is string=>Boolean(u)),
     });
@@ -136,22 +150,16 @@ export async function POST(request: NextRequest) {
   // Snapshot dos limites de taxa da assinatura (singleton), se o robo enviou.
   const rl = body?.rateLimits;
   if (rl?.primary || rl?.secondary) {
-    const toDate = (sec: unknown) => (Number.isFinite(sec) ? new Date(Number(sec) * 1000) : null);
+    const toDate = (sec: unknown) => (typeof sec === "number" && Number.isFinite(sec) ? new Date(sec * 1000) : null);
     const snapshot = {
       planType: rl.plan_type ? String(rl.plan_type) : null,
-      primaryPercent: Number.isFinite(rl.primary?.used_percent) ? rl.primary.used_percent : null,
-      primaryWindowMin: Number.isFinite(rl.primary?.window_minutes) ? Math.round(rl.primary.window_minutes) : null,
+      primaryPercent: typeof rl.primary?.used_percent === "number" && Number.isFinite(rl.primary.used_percent) ? rl.primary.used_percent : null,
+      primaryWindowMin: typeof rl.primary?.window_minutes === "number" && Number.isFinite(rl.primary.window_minutes) ? Math.round(rl.primary.window_minutes) : null,
       primaryResetsAt: toDate(rl.primary?.resets_at),
-      secondaryPercent: Number.isFinite(rl.secondary?.used_percent) ? rl.secondary.used_percent : null,
-      secondaryWindowMin: Number.isFinite(rl.secondary?.window_minutes) ? Math.round(rl.secondary.window_minutes) : null,
-      secondaryResetsAt: toDate(rl.secondary?.resets_at)
+      secondaryPercent: typeof rl.secondary?.used_percent === "number" && Number.isFinite(rl.secondary.used_percent) ? rl.secondary.used_percent : null,
+      secondaryWindowMin: typeof rl.secondary?.window_minutes === "number" && Number.isFinite(rl.secondary.window_minutes) ? Math.round(rl.secondary.window_minutes) : null,
+      secondaryResetsAt: toDate(rl.secondary?.resets_at),
     };
-    // Snapshot por conta Codex REAL, nao por login do app: uma pessoa que roda o
-    // robo com token de projetos diferentes (ou varias pessoas na MESMA conta
-    // Codex compartilhada) tem que cair na MESMA linha. So tentamos adivinhar
-    // isso por coincidencia de resetsAt antes e deu resultado ERRADO (confirmado
-    // pelo dono, 2026-09-03). Robo antigo (sem codexAccountEmail ainda) cai no
-    // login do app, como antes.
     const usageId = codexAccountEmail || payload.sub || "default";
     await prisma.codexUsage.upsert({ where: { id: usageId }, create: { id: usageId, ...snapshot }, update: snapshot });
   }

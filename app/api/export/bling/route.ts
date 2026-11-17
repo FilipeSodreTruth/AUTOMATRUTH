@@ -20,6 +20,7 @@ const EXPORTABLE_OR = [
 ];
 
 const INCLUDE = {
+  project: { select: { imageSet: true, owner: { select: { clientAccountId: true } } } },
   aiGenerations: { orderBy: { createdAt: "desc" as const }, take: 1 },
   decisions: { orderBy: { createdAt: "desc" as const }, take: 1 },
   candidates: true,

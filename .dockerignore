@@ -17,3 +17,4 @@ tsconfig.tsbuildinfo
 .robot-token
 comparacao-codex
 rollback-*.json
+.local-moveis/

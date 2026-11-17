@@ -20,6 +20,7 @@ export type ReportProduct = {
   id: string;
   projectId: string | null;
   projectName: string | null;
+  imageSet?: string;
   requiredPhotoCount?: number | null;
   baseOnly?: boolean | null;
   ownerEmail?: string | null; // dono do PROJETO (diferente de quem executou)
@@ -116,14 +117,14 @@ export function finalizeProduct(p: ReportProduct): FinalizedProduct | null {
   const approvedGen = p.aiGenerations.find((g) => g.status === "ai_approved" && g.hasContent);
   if (!approvedGen) return null;
 
-  const requiredPhotoCount = p.requiredPhotoCount ?? SLOTS_NECESSARIOS;
+  const requiredPhotoCount = p.imageSet === "moveis" ? 6 : p.requiredPhotoCount ?? SLOTS_NECESSARIOS;
   // Slots principais, referencias IA (5/6) e uploads extra contam. A tabela de
   // medidas e excluida por countsAsRequiredPhoto.
-  const approvedImages = p.images.filter((i) => i.status === "approved" && countsAsRequiredPhoto(i.slot, requiredPhotoCount));
-  // Projetos antigos mantem a regra historica de reduzir a meta ao descartar.
-  // Projetos novos precisam mesmo chegar a 6, usando referencia ou upload extra.
-  const descartadas = p.images.filter((i) => i.status === "discarded" && countsAsRequiredPhoto(i.slot, requiredPhotoCount)).length;
-  const necessarios = Math.max(1, requiredPhotoCount - (requiredPhotoCount === SLOTS_NECESSARIOS ? descartadas : 0));
+  const approvedImages = p.images.filter((i) => i.status === "approved" && countsAsRequiredPhoto(i.slot, requiredPhotoCount, p.imageSet));
+  // Móveis e projetos antigos reduzem a meta ao descartar. Metas maiores de
+  // Padrão/Roupa seguem exigindo referência ou upload extra.
+  const descartadas = p.images.filter((i) => i.status === "discarded" && countsAsRequiredPhoto(i.slot, requiredPhotoCount, p.imageSet)).length;
+  const necessarios = Math.max(1, requiredPhotoCount - (p.imageSet === "moveis" || requiredPhotoCount === SLOTS_NECESSARIOS ? descartadas : 0));
   const temFotos = approvedImages.length >= necessarios || ownImageCount(p.ownImages) >= requiredPhotoCount;
   if (!p.baseOnly && !temFotos) return null;
 
@@ -178,7 +179,7 @@ export function approvedPhotosInWindow(p: ReportProduct, de: number, ate: number
   return p.images.filter(
     (i) =>
       i.status === "approved" &&
-      countsAsRequiredPhoto(i.slot, p.requiredPhotoCount ?? SLOTS_NECESSARIOS) &&
+      countsAsRequiredPhoto(i.slot, p.requiredPhotoCount ?? SLOTS_NECESSARIOS, p.imageSet) &&
       i.updatedAt.getTime() >= de &&
       i.updatedAt.getTime() < ate
   ).length;

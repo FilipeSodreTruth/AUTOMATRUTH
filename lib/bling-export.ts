@@ -5,6 +5,7 @@ import {
   isFinalManualDescription,
   variationPromptIncludesManualDescriptions
 } from "@/lib/ai-copy";
+import { imageSetOf } from "@/lib/image-sets";
 import { approvedImageLinks } from "@/lib/bling-api-export";
 import { comAvisoIlustrativo } from "@/lib/erp-export-shared";
 import { readBlingAttributes } from "@/lib/bling-variation-attributes";
@@ -90,6 +91,7 @@ type ExportProduct = ProductReview & {
   decisions: ReviewDecision[];
   candidates: MercadoLivreCandidate[];
   images?: ProductImage[];
+  project?: { imageSet?: string | null; owner: { clientAccountId: string | null } } | null;
 };
 
 export function buildBlingCsv(products: ExportProduct[], tag?: string) {
@@ -225,7 +227,7 @@ export function buildBlingRow(
       ? ""
       : (fromJsonString<string[]>(product.ownImages, []).filter((u) => typeof u === "string" && u.trim()).length
           ? fromJsonString<string[]>(product.ownImages, []).filter((u) => typeof u === "string" && u.trim())
-          : approvedImageLinks(product.images ?? [])
+          : approvedImageLinks(product.images ?? [], imageSetOf(product.project))
         ).join("|"),
     "Link Externo": "",
     "Meses Garantia no Fornecedor": "",

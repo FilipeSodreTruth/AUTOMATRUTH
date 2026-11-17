@@ -8,11 +8,14 @@ export function productWorklistQuery(projectId: string, ids: string[]) {
       p."cloneParentData", p."shareParentDescription", p.status, p."useOwnImages",
       p."ownImages", p."manualPhotoUrl", p."confidenceLevel", p."scoreChosen",
       p."blingExportedAt", p."olistExportedAt", p."prohibitedMarketplaces", p."prohibitedReason",
+      CASE WHEN pr.id IS NULL THEN NULL ELSE jsonb_build_object('imageSet',pr."imageSet",'owner',jsonb_build_object('clientAccountId',owner."clientAccountId")) END AS project,
       COALESCE(d.data, '[]'::jsonb) AS decisions,
       COALESCE(a.data, '[]'::jsonb) AS "aiGenerations",
       COALESCE(i.data, '[]'::jsonb) AS images,
       CASE WHEN cat.id IS NULL THEN NULL ELSE jsonb_build_object('id',cat.id,'name',cat.name) END AS category
     FROM "ProductReview" p
+    LEFT JOIN "Project" pr ON pr.id=p."projectId"
+    LEFT JOIN "User" owner ON owner.id=pr."ownerId"
     LEFT JOIN LATERAL (
       SELECT jsonb_build_array(jsonb_build_object('id',r.id,'decision',r.decision,'candidateId',r."candidateId",
         'candidate',CASE WHEN c.id IS NULL THEN NULL ELSE jsonb_build_object('id',c.id,'conflicts',c.conflicts,'warnings',c.warnings) END)) AS data
