@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { pinCardAccent } from "@/lib/card-accent-fixo";
+import { pinCardAccent, pinProjectPhotoAccent } from "@/lib/card-accent-fixo";
 import type { ArtDirection } from "@/lib/image-art-direction";
 
 const SAO_MIGUEL = "cmt8zh3gu02k1i6r3582fqn1x";
@@ -24,5 +24,29 @@ describe("pinCardAccent", () => {
   it("nao mexe em projeto sem cor travada nem em brief ausente", () => {
     expect(pinCardAccent(brief, "outro-projeto")).toBe(brief);
     expect(pinCardAccent(null, SAO_MIGUEL)).toBeNull();
+  });
+});
+
+const SOS = "cmwko7s2m0p32hr8d313jmpnj";
+
+describe("identidade SOS", () => {
+  it("fixa amarelo em brief salvo e cards sem alterar o original", () => {
+    const pinned = pinProjectPhotoAccent(brief, SOS) as ArtDirection;
+    expect(pinned.cor_destaque?.hex).toBe("#FFF805");
+    expect(pinned.dna_visual).toContain("#FFF805 predominante");
+    expect(pinned.dna_visual).toContain("Preserve as cores reais do produto");
+    expect(pinned.dna_visual).toContain("fundo branco");
+    expect(pinned.tema_mundo).toBe("oficina");
+    expect((pinCardAccent(pinned, SOS) as ArtDirection).cor_destaque?.hex).toBe("#FFF805");
+    expect(brief.cor_destaque?.hex).toBe("#C21807");
+  });
+  it("mantem a regra mesmo sem brief e nao acumula instrucoes ao reutilizar cache", () => {
+    const first = pinProjectPhotoAccent(null, SOS) as ArtDirection;
+    expect(first.cor_destaque?.hex).toBe("#FFF805");
+    expect(pinProjectPhotoAccent(first, SOS)).toEqual(first);
+  });
+  it("preserva outros projetos", () => {
+    expect(pinProjectPhotoAccent(brief, SAO_MIGUEL)).toBe(brief);
+    expect(pinProjectPhotoAccent(null, SAO_MIGUEL)).toBeNull();
   });
 });
