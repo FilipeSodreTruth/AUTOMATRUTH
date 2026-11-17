@@ -4,6 +4,7 @@ import { resolveAiReferenceUrls, orderReferencesForSlot } from "@/lib/candidate-
 import { ArtDirection, generateArtDirection } from "@/lib/image-art-direction";
 import { fromJsonString } from "@/lib/json";
 import { prisma } from "@/lib/prisma";
+import { pinProjectPhotoAccent } from "@/lib/card-accent-fixo";
 
 export const dynamic = "force-dynamic";
 
@@ -78,7 +79,7 @@ export async function POST(request: NextRequest) {
 
   // Cache: ja temos a direcao de arte e nao foi pedido force -> devolve a salva.
   if (product.imageArtDirection && !force) {
-    const artDirection = fromJsonString<ArtDirection>(product.imageArtDirection, {});
+    const artDirection = pinProjectPhotoAccent(fromJsonString<ArtDirection>(product.imageArtDirection, {}), product.projectId) as ArtDirection;
     return NextResponse.json({
       ok: true,
       cached: true,
@@ -95,7 +96,8 @@ export async function POST(request: NextRequest) {
   const desc = (stripHtml(ai?.descriptionHtml) || [product.brand, product.sku].filter(Boolean).join(" ")).slice(0, 4000);
 
   try {
-    const { artDirection, raw } = await generateArtDirection({ title, desc, photoUrls });
+    const { artDirection: generated, raw } = await generateArtDirection({ title, desc, photoUrls });
+    const artDirection = pinProjectPhotoAccent(generated, product.projectId) as ArtDirection;
     await prisma.productReview.update({
       where: { id: productId },
       data: { imageArtDirection: JSON.stringify(artDirection), imageArtDirectionAt: new Date() },

@@ -1,3 +1,9 @@
+## Sessão 2026-11-17 — identidade amarela SOS Ponto Óleo e Filtro
+
+Projeto `cmwko7s2m0p32hr8d313jmpnj`: cor de destaque fixa `#FFF805` e instrução de predominância em fundos, cenário e grafismos; preserva a cor real do produto e fundo branco da capa. Aplica em briefs novos e em cache na API do robô e no worker, inclusive fallback sem brief. Outros projetos mantêm suas regras. Imagens existentes não são alteradas automaticamente.
+
+Validação: 355 arquivos de testes passaram (3 ignorados), 3.677 testes passaram (26 ignorados); `tsc --noEmit` sem erros. Cinco testes de identidade cobrem SOS, cache idempotente, fallback e isolamento. Modo padrão de cards é `ai`; o compositor opcional mantém sua limitação preexistente de contraste para cores claras. Sem migration ou escrita em dados de produtos.
+
 # Handoff - Central de Curadoria e Precificacao Mercado Livre (AutomaTruth)
 
 ## Sessão 2026-11-12 — upload de fotos acima de 10 MB
