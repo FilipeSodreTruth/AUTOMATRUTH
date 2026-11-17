@@ -7,6 +7,7 @@ export type StatusHumanoInput = {
   status: string;
   useOwnImages?: boolean | null;
   ownImages?: string | null; // JSON string de URLs (campo do Prisma)
+  imageSet?: string;
   requiredPhotoCount?: number | null;
   baseOnly?: boolean | null;
   images?: Array<{ status: string; slot?: string | null }> | null;
@@ -26,14 +27,15 @@ export type StatusHumanoResult = {
 //
 // A tabela de medidas nunca fecha a meta. Referencias 5/6 so contam nos projetos
 // novos de seis fotos; projetos existentes preservam o comportamento anterior.
-function imageCounts(images: StatusHumanoInput["images"], requiredPhotoCount = SLOTS_NECESSARIOS) {
-  const relevantes = (images ?? []).filter((i) => i.status !== "rejected" && countsTowardsPhotoStatus(i.slot));
-  // Projetos antigos mantem a regra de reduzir o alvo ao descartar; projetos
-  // novos ainda precisam completar 6 fotos por referencias ou uploads extras.
+function imageCounts(images: StatusHumanoInput["images"], requiredPhotoCount = SLOTS_NECESSARIOS, imageSet?: string) {
+  if (imageSet === "moveis") requiredPhotoCount = 6;
+  const relevantes = (images ?? []).filter((i) => i.status !== "rejected" && countsTowardsPhotoStatus(i.slot, imageSet));
+  // Móveis e projetos antigos reduzem o alvo ao descartar. As metas maiores
+  // de Padrão/Roupa preservam a exigência de outras fotos.
   const descartadas = relevantes.filter((i) => i.status === "discarded").length;
   const visible = relevantes.filter((i) => i.status !== "discarded");
   return {
-    necessarios: Math.max(1, requiredPhotoCount - (requiredPhotoCount === SLOTS_NECESSARIOS ? descartadas : 0)),
+    necessarios: Math.max(1, requiredPhotoCount - (imageSet === "moveis" || requiredPhotoCount === SLOTS_NECESSARIOS ? descartadas : 0)),
     generating: visible.filter((i) => i.status === "generating").length,
     pending: visible.filter((i) => i.status === "pending_review").length,
     approved: visible.filter((i) => i.status === "approved").length,
@@ -51,7 +53,7 @@ function hasOwnImages(p: StatusHumanoInput) {
 // Categoria de imagem (era imageCategory em DashboardProductGrid.tsx:25-35).
 export function imageCategory(p: Omit<StatusHumanoInput, "status"> & { status?: string }): "own" | "approved" | "review" | "generating" | "none" {
   if (hasOwnImages({ status: "", ...p })) return "own";
-  const c = imageCounts(p.images, p.requiredPhotoCount ?? SLOTS_NECESSARIOS);
+  const c = imageCounts(p.images, p.requiredPhotoCount ?? SLOTS_NECESSARIOS, p.imageSet);
   if (c.approved >= c.necessarios) return "approved";
   if (c.pending > 0 || c.approved > 0) return "review";
   if (c.generating > 0) return "generating";
@@ -81,8 +83,8 @@ export function statusHumano(p: StatusHumanoInput): StatusHumanoResult {
   if (p.status === "ai_generated") return { text: "Texto para aprovar", tone: "warn", group: "revisar" };
 
   const own = hasOwnImages(p);
-  const requiredPhotoCount = p.requiredPhotoCount ?? SLOTS_NECESSARIOS;
-  const img = imageCounts(p.images, requiredPhotoCount);
+  const requiredPhotoCount = p.imageSet === "moveis" ? 6 : p.requiredPhotoCount ?? SLOTS_NECESSARIOS;
+  const img = imageCounts(p.images, requiredPhotoCount, p.imageSet);
   if (!own && img.generating > 0) return { text: `Gerando fotos (${img.generated}/${img.necessarios})`, tone: "info", group: "andamento" };
 
   if (p.status === "ai_approved" || p.status === "ready_to_export") {
@@ -99,7 +101,7 @@ export function statusHumano(p: StatusHumanoInput): StatusHumanoResult {
       return { text: "Pronto para exportar", tone: "ok", group: "pronto" };
     }
     if (img.approved < img.necessarios) {
-      const text = requiredPhotoCount <= SLOTS_NECESSARIOS
+      const text = p.imageSet === "moveis" || requiredPhotoCount <= SLOTS_NECESSARIOS
         ? img.generated > 0 ? `Fotos para aprovar (${img.generated}/${img.necessarios})` : "Fotos ainda não geradas"
         : img.pending > 0
           ? `Fotos para aprovar (${img.generated}/${img.necessarios})`

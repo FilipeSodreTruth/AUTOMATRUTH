@@ -147,11 +147,30 @@ if [ -z "$LOGADO" ]; then
 fi
 echo "      OK — Codex logado"
 
+# Projetos Móveis informam a conta exigida; os conjuntos existentes mantêm
+# o login escolhido pelo operador.
+if [ -n "${AUTOMATRUTH_REQUIRED_CODEX_EMAIL:-}" ]; then
+  PASSO="verificar a conta autorizada do Codex"
+  CODEX_EMAIL="$(CODEX_AUTH_DIR="${CODEX_HOME:-$HOME/.codex}" node -e 'try { const fs=require("fs"); const auth=JSON.parse(fs.readFileSync(process.env.CODEX_AUTH_DIR+"/auth.json","utf8")); const token=auth?.tokens?.id_token; if (!token) process.exit(0); const claims=JSON.parse(Buffer.from(token.split(".")[1]||"","base64url").toString("utf8")); process.stdout.write(String(claims.email||"").trim().toLowerCase()); } catch {}')"
+  if [ "$CODEX_EMAIL" != "$AUTOMATRUTH_REQUIRED_CODEX_EMAIL" ]; then
+    echo "[ERRO] Este projeto requer a conta Codex $AUTOMATRUTH_REQUIRED_CODEX_EMAIL."
+    echo "      Conta encontrada: ${CODEX_EMAIL:-nenhuma}. Faça login na conta autorizada."
+    exit 1
+  fi
+fi
+
 # --- 5. Atalho na Mesa -----------------------------------------------------------------
 PASSO="criar o atalho na Mesa"
 echo "[5/5] Criando o atalho na Mesa..."
 mkdir -p "$DESKTOP_DIR"
-cp "$ROBO_DIR/scripts/robo-fotos-launcher.command" "$DESKTOP_DIR/$LAUNCHER_NOME"
+# O duplo-clique não herda o ambiente do instalador. Guarda a origem e a
+# pasta escolhidas para não voltar à produção depois de instalar pelo localhost.
+{
+  head -n 1 "$ROBO_DIR/scripts/robo-fotos-launcher.command"
+  printf 'export AUTOMATRUTH_BASE_URL=%q\n' "$BASEURL"
+  printf 'export AUTOMATRUTH_ROBO_DIR=%q\n' "$ROBO_DIR"
+  tail -n +2 "$ROBO_DIR/scripts/robo-fotos-launcher.command"
+} > "$DESKTOP_DIR/$LAUNCHER_NOME"
 chmod +x "$DESKTOP_DIR/$LAUNCHER_NOME"
 echo "      OK — \"$LAUNCHER_NOME\" criado na Mesa"
 

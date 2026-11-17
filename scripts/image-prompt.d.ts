@@ -12,8 +12,10 @@ export function buildPrompt(
     correction?: string;
     target?: "codex" | "openai";
     sceneOnly?: boolean;
-    // Ausente = "padrao" = comportamento historico.
+    // Ausente = "padrao" = comportamento historico; "moveis" usa seis prompts fixos.
     imageSet?: string;
+    plainPrint?: boolean;
+    sensitiveLevel?: number;
   }
 ): string;
 export function commonRules(

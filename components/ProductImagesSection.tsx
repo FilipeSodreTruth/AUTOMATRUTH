@@ -11,6 +11,7 @@ import { ReferencePhotoPicker } from "@/components/ReferencePhotoPicker";
 import { Button } from "@/components/ui";
 import { explicarImageGenError } from "@/lib/image-error-humano";
 import { imageThumb } from "@/lib/image-thumb";
+import { requiredSlotsOf, type ImageSetId } from "@/lib/image-sets";
 
 // Uma seção só para as imagens, com TOGGLE entre "Gerar com IA" e "Já tenho
 // minhas fotos" — em vez de empilhar os dois painéis. Mostra só o modo ativo.
@@ -20,6 +21,7 @@ export function ProductImagesSection({
   productId,
   productName,
   requiredPhotoCount = 4,
+  imageSet = "padrao",
   referenceSlotsEnabled = false,
   showReference,
   referenceInitialUrl,
@@ -45,6 +47,7 @@ export function ProductImagesSection({
   productId: string;
   productName: string;
   requiredPhotoCount?: number;
+  imageSet?: ImageSetId;
   referenceSlotsEnabled?: boolean;
   showReference: boolean;
   referenceInitialUrl: string | null;
@@ -67,6 +70,7 @@ export function ProductImagesSection({
   plainPrintMode: boolean;
   sensitiveSceneLevel: number;
 }) {
+  const requiredCount = requiredSlotsOf(imageSet).length;
   const router = useRouter();
   const [mode, setMode] = useState<"ia" | "own">(useOwnInitial || ownInitial.length > 0 ? "own" : "ia");
   const [approved, setApproved] = useState(imageGenApproved);
@@ -226,7 +230,7 @@ export function ProductImagesSection({
               embedded
               initial={aiReferenceInitial}
               title="Minhas fotos de referência"
-              description={<>Suba fotos do produto para a <strong>IA gerar a partir delas</strong> (em vez do anúncio). A IA cria as 4 imagens; revise antes de aprovar.</>}
+              description={<>Suba fotos do produto para a <strong>IA gerar a partir delas</strong> (em vez do anúncio). A IA cria as {requiredCount} imagens; revise antes de aprovar.</>}
             />
           ) : (
             <>
@@ -239,7 +243,7 @@ export function ProductImagesSection({
                   {/* eslint-disable-next-line @next/next/no-img-element */}
                   <img src={imageThumb(referenceInitialUrl, 128)} alt="referência" className="h-16 w-16 rounded-control border object-contain" style={{ borderColor: "var(--line)" }} />
                   <p className="text-xs" style={{ color: "var(--muted)" }}>
-                    Foto definida na aba <strong>Descrição</strong>. A IA vai gerar as 4 imagens a partir dela. Para trocar, volte na aba Descrição.
+                    Foto definida na aba <strong>Descrição</strong>. A IA vai gerar as {requiredCount} imagens a partir dela. Para trocar, volte na aba Descrição.
                   </p>
                 </div>
               ) : null}
@@ -276,7 +280,7 @@ export function ProductImagesSection({
               style={{ borderColor: "color-mix(in srgb, var(--ok) 35%, transparent)", background: "color-mix(in srgb, var(--ok) 10%, transparent)" }}
             >
               <p className="text-sm font-medium" style={{ color: "var(--ok)" }}>
-                Geração liberada — o robô gera as 4 imagens na próxima rodada.
+                Geração liberada — o robô gera as {requiredCount} imagens na próxima rodada.
               </p>
               <button
                 type="button"
@@ -297,6 +301,7 @@ export function ProductImagesSection({
               productId={productId}
               productName={productName}
               requiredPhotoCount={requiredPhotoCount}
+              imageSet={imageSet}
               images={galleryImages}
               categories={categories}
               currentCategoryId={currentCategoryId}

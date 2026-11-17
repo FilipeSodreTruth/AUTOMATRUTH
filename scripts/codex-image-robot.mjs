@@ -37,6 +37,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { imageSetFor, buildPrompt, buildReferenceStylePrompt, buildIdeaPhotoPrompt, isolateCodexHome, runCodexImage, runCodexImageAsync, readCodexAccountIdentity } from "./codex-image-lib.mjs";
 
+import { robotImageJobs, furnitureReferenceUrls } from "./furniture-image-runtime.mjs";
+
 function parseArgs(argv) {
   const out = {};
   for (let i = 0; i < argv.length; i++) {
@@ -303,7 +305,8 @@ async function processProduct(product, imageSet) {
     ...Object.keys(styleRefs).map((key) => ({ key, label: REF_LABELS[key] || key, usaBrief: true })),
     ...ideaSlots.map((key) => ({ key, label: REF_LABELS[key] || key, usaBrief: true })),
   ];
-  let wanted = catalogo.filter((i) => wantedKeys.includes(i.key) && (failCounts.get(`${product.id}:${i.key}`) || 0) < MAX_SLOT_FAILS);
+  let wanted = robotImageJobs(catalogo, wantedKeys, imageSet)
+    .filter((i) => (failCounts.get(`${product.id}:${i.key}`) || 0) < MAX_SLOT_FAILS);
   if (localDir) {
     // Ja existe na pasta local -> nao gera de novo (o app nao sabe que ja fizemos,
     // entao a checagem de "ja pronto" e por arquivo, nao pelo /pending).
@@ -319,7 +322,9 @@ async function processProduct(product, imageSet) {
 
   // Direcao de arte do conjunto (uma vez por produto; cacheada no app). So agora,
   // quando ja sabemos que ha slot a gerar.
-  const { artDirection, refsPorSlot } = await fetchArtDirection(product.id);
+  const { artDirection, refsPorSlot } = imageSet === "moveis"
+    ? { artDirection: null, refsPorSlot: {} }
+    : await fetchArtDirection(product.id);
 
   // Quantas fotos cada slot recebe. O 4-ambientada leva UMA so: a que o diretor
   // mapeou pro angulo dele. Mandar as 3 primeiras misturava angulos e nem sempre
@@ -328,7 +333,11 @@ async function processProduct(product, imageSet) {
   // 1-fundo-branco continua com ate CODEX_REFS: e a imagem que precisa ser mais
   // fiel em cor/textura, e ali ver o produto de varios lados ajuda.
   const REFS_POR_SLOT = { "4-ambientada": 1 };
-  async function refsParaSlot(slotKey) {
+  async function refsParaSlot(slotKey, hoverBaseUrl) {
+    if (imageSet === "moveis") {
+      const urls = furnitureReferenceUrls(slotKey, hoverBaseUrl);
+      if (urls !== null) return baixarLista(urls);
+    }
     const lista = refsPorSlot?.[slotKey];
     if (!Array.isArray(lista) || !lista.length) return refsPadrao; // sem brief: modo antigo
     const r = await baixarLista(lista.slice(0, REFS_POR_SLOT[slotKey] || codexRefLimit));
@@ -360,11 +369,15 @@ async function processProduct(product, imageSet) {
 
     const correction = imageCorrectionText(claimJson.editImage || {});
     console.log(`  - ${img.label} [${img.key}] gerando...${correction ? ` (correcao: ${correction.slice(0, 60)})` : ""}`);
-    const edit = buildImageEditContext({ image: claimJson.editImage || {}, referenceUrls: allUrls });
-    const generationContext = buildImageGenerationContext({ image: claimJson.editImage || {}, referenceUrls: allUrls });
+    const isFurnitureHover = imageSet === "moveis" && img.key === "2-moveis-ambientada";
+    // O hover sempre nasce da capa fixada no claim. Reusar uma ambientada
+    // rejeitada ou referências do fornecedor mudaria a câmera do par.
+    const hoverCorrections = isFurnitureHover ? buildImageGenerationContext({ image: claimJson.editImage || {} }) : null;
+    const edit = isFurnitureHover ? null : buildImageEditContext({ image: claimJson.editImage || {}, referenceUrls: allUrls });
+    const generationContext = isFurnitureHover ? null : buildImageGenerationContext({ image: claimJson.editImage || {}, referenceUrls: allUrls });
     const requiredReferences = edit?.referenceUrls || (generationContext?.referenceUrls.length ? generationContext.referenceUrls : null);
-    let refsDoSlot = requiredReferences ? await baixarLista(requiredReferences) : await refsParaSlot(img.key);
-    if (requiredReferences && refsDoSlot.urls.length !== requiredReferences.length) {
+    let refsDoSlot = requiredReferences ? await baixarLista(requiredReferences) : await refsParaSlot(img.key, claimJson.refImageUrl);
+    if (!refsDoSlot.paths.length || (requiredReferences && refsDoSlot.urls.length !== requiredReferences.length)) {
       console.error("    ✗ Falha ao baixar uma referência obrigatória da edição; pedido preservado para nova tentativa.");
       await releaseSlot(product.id, img.key, claimJson.generationId);
       failCounts.set(`${product.id}:${img.key}`, (failCounts.get(`${product.id}:${img.key}`) || 0) + 1);
@@ -484,9 +497,9 @@ async function processProduct(product, imageSet) {
           label: img.label,
           // A foto que ESTE slot realmente usou, nao a capa: gravar sempre a foto 1
           // fazia a auditoria dizer "usei a capa" em slot que recebeu outra foto.
-          refImageUrl: refsDoSlot.urls.find(url => allUrls.includes(url)) || product.refImageUrl,
+          refImageUrl: isFurnitureHover ? refsDoSlot.urls[0] : refsDoSlot.urls.find(url => allUrls.includes(url)) || product.refImageUrl,
           referenceUrls: refsDoSlot.urls,
-          appliedCorrections: edit?.corrections || generationContext?.corrections,
+          appliedCorrections: hoverCorrections?.corrections || edit?.corrections || generationContext?.corrections,
           generationId: claimJson.generationId,
           imageBase64,
           promptUsed: prompt,
@@ -538,6 +551,9 @@ async function runCycle() {
   }
 
   if (!products.length) return 0;
+  if (pend.imageSet === "moveis" && readCodexAccountIdentity()?.email !== "contas.truthcommerce@gmail.com") {
+    throw new Error("Móveis requer a conta Codex contas.truthcommerce@gmail.com. Faça login na conta autorizada e abra o robô novamente.");
+  }
   console.log(`[${stamp()}] ${pend.count} produto(s) pendente(s); processando ${products.length}.`);
   let okTotal = 0;
   let failTotal = 0;

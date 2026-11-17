@@ -70,6 +70,15 @@ describe("GET /api/images/robot-installer", () => {
     expect(corpo.split("\n")[0]).toMatch(/^#!/);
   });
 
+  it("exige a conta corporativa somente para Móveis de operadores", async () => {
+    projectFindUnique.mockResolvedValue({name:"Móveis",imageSet:"moveis",owner:{clientAccountId:null}});
+    expect(await (await pedir("tok")).text()).toContain("export AUTOMATRUTH_REQUIRED_CODEX_EMAIL='contas.truthcommerce@gmail.com'");
+    projectFindUnique.mockResolvedValue({name:"Roupa",imageSet:"roupa",owner:{clientAccountId:null}});
+    expect(await (await pedir("tok")).text()).not.toContain("export AUTOMATRUTH_REQUIRED_CODEX_EMAIL=");
+    projectFindUnique.mockResolvedValue({name:"Cliente",imageSet:"moveis",owner:{clientAccountId:"client"}});
+    expect(await (await pedir("tok")).text()).not.toContain("export AUTOMATRUTH_REQUIRED_CODEX_EMAIL=");
+  });
+
   it("token que explode na verificacao nao derruba a rota", async () => {
     verifyToken.mockRejectedValue(new Error("token podre"));
     const res = await pedir("tok");

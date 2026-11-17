@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { verifyToken } from "@/lib/auth-token";
+import { imageSetOf } from "@/lib/image-sets";
 import { prisma } from "@/lib/prisma";
 
 export const dynamic = "force-dynamic";
@@ -31,14 +32,16 @@ export async function GET(request: NextRequest) {
   const sh = await readFile(join(process.cwd(), "scripts", "instalar-robo-mac.sh"), "utf8");
 
   let perfil = "";
+  let furniture = false;
   try {
     const payload = await verifyToken(request.nextUrl.searchParams.get("token") || "");
     if (payload?.scope === "robot" && payload.projectId) {
       const project = await prisma.project.findUnique({
         where: { id: payload.projectId },
-        select: { name: true },
+        select: { name: true, imageSet: true, owner: { select: { clientAccountId: true } } },
       });
       perfil = nomeSeguro(project?.name || "");
+      furniture = Boolean(project?.owner && imageSetOf(project) === "moveis");
     }
   } catch {
     // Sem nome de projeto o instalador cai no atalho padrao - nunca falha por isto.
@@ -50,12 +53,16 @@ export async function GET(request: NextRequest) {
   // O `if` so define quando o chamador nao passou nada, entao quem exporta
   // AUTOMATRUTH_PERFIL na mao continua mandando. Entra ANTES do `set -euo
   // pipefail` do script.
-  const corpo = perfil
-    ? sh.replace(
-        /^(#!.*\n)/,
-        `$1if [ -z "\${AUTOMATRUTH_PERFIL:-}" ]; then AUTOMATRUTH_PERFIL=${shellSingleQuote(perfil)}; fi\n`
-      )
-    : sh;
+  const base = new URL(process.env.APP_BASE_URL || request.nextUrl.origin);
+  const local = ["localhost", "127.0.0.1", "[::1]"].includes(base.hostname);
+  if (local && perfil) perfil += " - TESTE LOCAL";
+  const defaults = [
+    ...(furniture ? ["export AUTOMATRUTH_REQUIRED_CODEX_EMAIL='contas.truthcommerce@gmail.com'"] : []),
+    ...(perfil ? [`if [ -z "\${AUTOMATRUTH_PERFIL:-}" ]; then AUTOMATRUTH_PERFIL=${shellSingleQuote(perfil)}; fi`] : []),
+    `if [ -z "\${AUTOMATRUTH_BASE_URL:-}" ]; then export AUTOMATRUTH_BASE_URL=${shellSingleQuote(base.origin)}; fi`,
+    ...(local ? ['if [ -z "${AUTOMATRUTH_ROBO_DIR:-}" ]; then export AUTOMATRUTH_ROBO_DIR="$HOME/.automatruth-robo-local"; fi'] : []),
+  ].join("\n");
+  const corpo = sh.replace(/^(#!.*\n)/, (shebang) => `${shebang}${defaults}\n`);
 
   return new NextResponse(corpo, {
     headers: { "content-type": "text/plain; charset=utf-8", "cache-control": "no-store" },

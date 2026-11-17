@@ -2,10 +2,12 @@ import { NextResponse } from "next/server";
 import { gateProjectMutation } from "@/lib/client-gate";
 import { ensureImageAccess } from "@/lib/image-access";
 import { prisma } from "@/lib/prisma";
-import { ImageRevisionError, requestImageCorrection } from "@/lib/image-revisions";
+import { ImageRevisionError, requestImageCorrection, lockFurnitureImages } from "@/lib/image-revisions";
 import { maybeConsumeCredit } from "@/lib/client-consume";
 import { REFERENCE_SLOTS } from "@/lib/image-roles";
 import { SIZE_CHART_SLOT } from "@/lib/image-roles";
+
+import { FURNITURE_AMBIENT_SLOT, FURNITURE_BASE_SLOT, imageSetOf, readyFurnitureBase, validImageSlot } from "@/lib/image-sets";
 
 export const dynamic = "force-dynamic";
 
@@ -44,6 +46,10 @@ export async function PATCH(request: Request, context: { params: Promise<{ id: s
   if (!slot || !VALID_STATUS.has(status)) {
     return NextResponse.json({ ok: false, error: "Informe slot e status (approved | rejected | pending_review | discarded | cancelled)." }, { status: 400 });
   }
+  const setId = imageSetOf(access.product?.project);
+  if (setId === "moveis" && !validImageSlot(setId, slot)) {
+    return NextResponse.json({ ok: false, error: "Slot inválido para Móveis." }, { status: 400 });
+  }
 
   const existing = await prisma.productImage.findUnique({
     where: { productReviewId_slot: { productReviewId: id, slot } }
@@ -63,7 +69,7 @@ export async function PATCH(request: Request, context: { params: Promise<{ id: s
   }
   if (status === "rejected" && slot !== "tabela-medidas") {
     try {
-      const image = await requestImageCorrection({ productId: id, slot, reason,
+      const image = await requestImageCorrection({ productId: id, slot, reason, furniture: setId === "moveis",
         referenceSlot: typeof body.referenceSlot === "string" ? body.referenceSlot : undefined });
       return NextResponse.json({ ok: true, image });
     } catch (error) {
@@ -86,11 +92,21 @@ export async function PATCH(request: Request, context: { params: Promise<{ id: s
     status === "approved"
       ? { approvedByEmail: access.user?.email ?? null, approvedAt: new Date() }
       : { approvedByEmail: null, approvedAt: null };
-  const updated = await prisma.productImage.updateMany({
+  const write = {
     where: { id: existing.id, status: existing.status, updatedAt: existing.updatedAt, generationId: existing.generationId },
     data: { status, rejectionReason, ...aprovacao }
-  });
-  if (!updated.count) return NextResponse.json({ok:false,error:"A imagem mudou. Atualize antes de continuar."},{status:409});
+  };
+  const updated = setId === "moveis"
+    ? await prisma.$transaction(async tx => {
+      await lockFurnitureImages(tx, id);
+      if (slot === FURNITURE_AMBIENT_SLOT && status === "approved") {
+        const base = await tx.productImage.findUnique({ where: { productReviewId_slot: { productReviewId: id, slot: FURNITURE_BASE_SLOT } } });
+        const baseUrl = readyFurnitureBase(base ? [base] : [])?.publicUrl;
+        if (!baseUrl || existing.refImageUrl !== baseUrl) return { count: 0 };
+      }
+      return tx.productImage.updateMany(write);
+    }) : await prisma.productImage.updateMany(write);
+  if (!updated.count) return NextResponse.json({ok:false,error:"A imagem ou a capa mudou. Atualize antes de continuar."},{status:409});
   // Conta cliente: se esta aprovacao FINALIZOU o produto, debita 1 cadastro (idempotente).
   if (status === "approved") await maybeConsumeCredit(id, access.user?.email ?? null);
   return NextResponse.json({ ok: true, image: { id: existing.id, slot, status } });

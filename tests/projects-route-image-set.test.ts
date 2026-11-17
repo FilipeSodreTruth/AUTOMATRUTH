@@ -27,14 +27,14 @@ beforeEach(() => {
 });
 
 describe("PATCH /api/projects/[id] - imageSet", () => {
-  it("grava o conjunto quando o valor e valido", async () => {
-    const res = await patch({ imageSet: "roupa" });
+  it.each(["padrao", "roupa", "moveis"])("grava o conjunto válido %s", async (imageSet) => {
+    const res = await patch({ imageSet });
     expect(res.status).toBe(200);
-    expect(projectUpdate).toHaveBeenCalledWith({ where: { id: "p1" }, data: { imageSet: "roupa" } });
+    expect(projectUpdate).toHaveBeenCalledWith({ where: { id: "p1" }, data: { imageSet } });
   });
 
   it("recusa valor invalido com 400 e nao grava nada", async () => {
-    const res = await patch({ imageSet: "moveis" });
+    const res = await patch({ imageSet: "conjunto-invalido" });
     const data = await res.json();
     expect(res.status).toBe(400);
     expect(data.ok).toBe(false);

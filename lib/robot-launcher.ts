@@ -1,6 +1,6 @@
 // Builders (puros, testaveis) do pacote "Robo de Fotos" que o app entrega pronto.
-// O robo gera no PC do operador as imagens fotograficas 1 (fundo branco) e 4
-// (ambientada) via Codex, SEM custo; os cards 2/3 saem no servidor (OpenAI). O zip
+// No Padrão, o robo gera as fotografias 1/4 via Codex e os cards 2/3 saem no
+// servidor. Em Móveis, os seis slots são Codex. A fila decide os slots. O zip
 // traz os scripts + um .cmd de DUPLO-CLIQUE (sem terminal, sem digitar, sem git).
 
 // Arquivos que o robo precisa em runtime (dentro da pasta scripts/ do repo).
@@ -11,6 +11,8 @@ export const ROBOT_RUNTIME_FILES = [
   "codex-image-lib.mjs",
   "image-prompt.mjs",
   "image-edit-context.mjs",
+  "furniture-image-set.mjs",
+  "furniture-image-runtime.mjs",
   "modelos-json.md",
   "base-conhecimento-resumo.md",
   "arquivo-6-copy-visual.md",
@@ -21,6 +23,34 @@ const lines = (xs: string[]) => xs.join(CRLF) + CRLF; // .cmd no Windows: CRLF
 
 const LF = "\n";
 const linesLf = (xs: string[]) => xs.join(LF) + LF; // guia do Mac: LF puro
+
+// O arquivo do Mac leva a configuração junto com os scripts baixados, assim
+// como iniciar.cmd. Não depende de instalação anterior nem do nome do atalho.
+export function buildLauncherMac(opts: { baseUrl: string; token: string }): string {
+  const quote = (value: string) => `'${value.replace(/'/g, `'\\''`)}'`;
+  return linesLf([
+    '#!/bin/bash',
+    'export PATH="$PATH:/usr/local/bin:/opt/homebrew/bin"',
+    'cd "$(dirname "$0")" || exit 1',
+    `export ROBOT_BASE_URL=${quote(opts.baseUrl)}`,
+    `export ROBOT_TOKEN=${quote(opts.token)}`,
+    'if ! command -v node >/dev/null 2>&1; then',
+    '  echo "Instale o Node.js em https://nodejs.org e abra este arquivo novamente."',
+    '  if [ -z "${AUTOMATRUTH_NO_PAUSE:-}" ]; then read -r -p "Tecle Enter para fechar... " _; fi',
+    '  exit 1',
+    'fi',
+    'echo "Robô de fotos — projeto e acesso já configurados."',
+    'echo "Deixe esta janela aberta enquanto as imagens são geradas."',
+    'if [ "${1:-}" = "--dry" ]; then',
+    '  node scripts/codex-image-robot.mjs --roles photographic "$@"',
+    'else',
+    '  node scripts/codex-image-robot.mjs --roles photographic --watch "$@"',
+    'fi',
+    'result=$?',
+    'if [ -z "${AUTOMATRUTH_NO_PAUSE:-}" ]; then read -r -p "Tecle Enter para fechar... " _; fi',
+    'exit "$result"',
+  ]);
+}
 
 // iniciar.cmd do ZIP: base-url + token JA embutidos. Roda so as fotograficas (1/4)
 // em modo vigia. O operador so da duplo-clique.
@@ -68,16 +98,22 @@ export function buildStartupCmd(): string {
 }
 
 // LEIA-ME.txt: instrucoes em PT, simples, para o operador leigo.
-export function buildReadme(opts: { projectName: string }): string {
+export function buildReadme(opts: { projectName: string; imageSet?: string }): string {
   return lines([
     "ROBO DE FOTOS - AUTOMATRUTH",
     `Projeto: ${opts.projectName}`,
     'USA MAC? Abra o arquivo "LEIA-ME-MAC.txt" deste mesmo zip.',
     "",
     "O QUE E:",
-    "Este robo gera no SEU PC as imagens 1 (fundo branco) e 4 (ambientada), SEM custo,",
-    "usando o Codex. Os cards 2 (especificacoes) e 3 (avaliacoes) sao gerados",
-    "automaticamente no servidor - voce nao precisa fazer nada pra eles.",
+    ...(opts.imageSet === "moveis" ? [
+      "Este robo gera as seis imagens de Móveis usando o Codex, sem geração paga no servidor.",
+      "A ambientada aguarda a capa e mantém a mesma câmera, tamanho e posição do móvel.",
+      "Use a conta Codex contas.truthcommerce@gmail.com. Aprove ou descarte as fotos no app.",
+    ] : [
+      "Este robo gera no SEU PC as imagens 1 (fundo branco) e 4 (ambientada), SEM custo,",
+      "usando o Codex. Os cards 2 (especificacoes) e 3 (avaliacoes) sao gerados",
+      "automaticamente no servidor - voce nao precisa fazer nada pra eles.",
+    ]),
     "",
     "PRIMEIRA VEZ (so uma vez, no seu PC):",
     "1) Instale o Node.js: https://nodejs.org (botao verde, versao LTS).",
@@ -99,7 +135,7 @@ export function buildReadme(opts: { projectName: string }): string {
 // LEIA-ME-MAC.txt do ZIP: guia leigo para macOS com o token JA embutido na linha
 // de instalacao (paridade com o iniciar.cmd do Windows). LF puro: a pessoa copia
 // a linha no TextEdit e cola no Terminal sem risco de \r ir junto.
-export function buildReadmeMac(opts: { projectName: string; token: string; baseUrl: string }): string {
+export function buildReadmeMac(opts: { projectName: string; token: string; baseUrl: string; imageSet?: string }): string {
   // Instalador servido pelo PROPRIO app: raw.githubusercontent da 404 em repo
   // privado (era o erro "curl: (56) ... 404" na instalacao do Mac).
   const linha = `AUTOMATRUTH_TOKEN="${opts.token}" /bin/bash -c "$(curl -fsSL "${opts.baseUrl}/api/images/robot-installer?token=${opts.token}")"`;
@@ -110,9 +146,21 @@ export function buildReadmeMac(opts: { projectName: string; token: string; baseU
     "Este guia e SO para quem usa Mac.",
     '(No Windows: use o "iniciar.cmd" deste mesmo zip.)',
     "",
+    "PARA USAR O PACOTE BAIXADO:",
+    'Extraia o ZIP e dê dois cliques em "iniciar.command".',
+    'Mantenha esse arquivo junto da pasta "scripts". O acesso JA VEM EMBUTIDO.',
+    'Se o Node.js e o Codex já estão instalados, o robô abre diretamente.',
+    'O instalador abaixo é opcional e cria um atalho na Mesa.',
+    "",
     "O QUE E:",
-    "O robo gera no SEU Mac as imagens 1 (fundo branco) e 4 (ambientada), sem",
-    "custo, usando o Codex. Os cards 2 e 3 saem sozinhos no servidor.",
+    ...(opts.imageSet === "moveis" ? [
+      "O robô gera as seis imagens de Móveis no Codex, sem geração paga no servidor.",
+      "A ambientada aguarda a capa e mantém a mesma câmera, tamanho e posição do móvel.",
+      "Entre no Codex com contas.truthcommerce@gmail.com. Aprove ou descarte as fotos no app.",
+    ] : [
+      "O robo gera no SEU Mac as imagens 1 (fundo branco) e 4 (ambientada), sem",
+      "custo, usando o Codex. Os cards 2 e 3 saem sozinhos no servidor.",
+    ]),
     "",
     "PARTE 1 - INSTALAR (so na primeira vez):",
     "1) Abra o Terminal: aperte Command (⌘) + Espaco, digite Terminal, Enter.",

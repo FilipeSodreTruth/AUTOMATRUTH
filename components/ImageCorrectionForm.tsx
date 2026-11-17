@@ -23,7 +23,7 @@ export function ImageCorrectionForm({
   const fieldStyle = { borderColor: 'var(--line)', background: 'var(--panel)', color: 'var(--ink)' };
 
   return (
-    <div className="mt-1 space-y-3 rounded-card border p-3 text-xs" style={fieldStyle}>
+    <div data-lightbox-ignore className="mt-1 space-y-3 rounded-card border p-3 text-xs" style={fieldStyle}>
       <label className="block space-y-2">
         <span className="font-medium">O que você quer mudar?</span>
         <textarea
