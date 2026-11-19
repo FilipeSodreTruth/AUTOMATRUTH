@@ -8,5 +8,5 @@ export type FurnitureImageSetItem = {
 export const FURNITURE_IMAGE_SET: FurnitureImageSetItem[];
 export function buildFurniturePrompt(
   img: { key: string },
-  opts?: { title?: string; desc?: string; correction?: string; imageCount?: number }
+  opts?: { title?: string; desc?: string; correction?: string; imageCount?: number; styleReferenceCount?: number }
 ): string;

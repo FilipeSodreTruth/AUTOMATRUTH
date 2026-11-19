@@ -5,6 +5,7 @@ import { fromJsonString } from "@/lib/json";
 import { prisma } from "@/lib/prisma";
 import { pendingReferenceSlots } from "@/lib/text-image-eligibility";
 import { imageSetOf, pendingRoboSlots, readyFurnitureBase } from "@/lib/image-sets";
+import { furnitureStyleReferences } from "@/lib/furniture-style-guides";
 
 export const dynamic = "force-dynamic";
 
@@ -176,7 +177,10 @@ export async function GET(request: NextRequest) {
     }
 
     // Modo "sem estampa" (produto de marca licenciada): o robo repassa pro prompt.
-    pending.push({ id: product.id, sku: product.sku, title, desc, refImageUrl, refImageUrls, slots, corrections, styleReferences, ideaSlots, ...(conjunto === "moveis" ? { hoverBaseUrl: readyFurnitureBase(product.images)?.publicUrl ?? null } : {}), plainPrint: product.plainPrintMode, sensitiveLevel: product.sensitiveSceneLevel });
+    pending.push({ id: product.id, sku: product.sku, title, desc, refImageUrl, refImageUrls, slots, corrections, styleReferences, ideaSlots, ...(conjunto === "moveis" ? {
+      hoverBaseUrl: readyFurnitureBase(product.images)?.publicUrl ?? null,
+      furnitureStyleReferences: furnitureStyleReferences(process.env.APP_BASE_URL || request.nextUrl.origin),
+    } : {}), plainPrint: product.plainPrintMode, sensitiveLevel: product.sensitiveSceneLevel });
   }
 
   return NextResponse.json({ ok: true, imageEditVersion: 2, projectId: payload.projectId, imageSet: conjunto, count: pending.length, products: pending });
