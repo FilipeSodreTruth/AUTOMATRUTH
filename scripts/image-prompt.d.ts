@@ -8,6 +8,8 @@ export function buildPrompt(
     title?: string;
     desc?: string;
     imageCount?: number;
+    // Móveis: últimas imagens anexadas são guias de estilo; não entram em imageCount.
+    styleReferenceCount?: number;
     artDirection?: unknown;
     correction?: string;
     target?: "codex" | "openai";

@@ -63,6 +63,17 @@ beforeEach(() => {
 });
 
 describe('API pública de imagens do conjunto Móveis', () => {
+  it('entrega seis fotos reais e guias comerciais separadas somente para as quatro artes', async () => {
+    const references = Array.from({ length: 6 }, (_, i) => `https://cdn/original-${i}.jpg`);
+    h.products.mockResolvedValue([{ ...product, aiReferenceImages: JSON.stringify(references) }]);
+    const res = await pending(new NextRequest('https://app.example.com/api/images/pending?token=x'));
+    const data = await res.json();
+    const item = data.products[0];
+    expect(item.refImageUrls).toEqual(references);
+    expect(Object.keys(item.furnitureStyleReferences)).toEqual(slots.slice(2));
+    for (const url of Object.values(item.furnitureStyleReferences)) expect(url).toMatch(/^https:\/\/app\.example\.com\/image-guides\/moveis\/comercial-v2\.png$/);
+    expect(Object.values(item.furnitureStyleReferences).some(url => item.refImageUrls.includes(url))).toBe(false);
+  });
   it('qualquer produto confirmado, incluindo M612, usa a fila normal sem lista privada', async () => {
     h.products.mockResolvedValue([{...product,id:'m612',sku:'M612'}, {...product,id:'another'}]);
     const data = await (await pending(new NextRequest('http://localhost/api/images/pending?token=x'))).json();

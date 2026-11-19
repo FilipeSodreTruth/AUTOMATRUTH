@@ -47,18 +47,18 @@ describe("prompts consumidos do conjunto fixo Móveis", () => {
     expect(cover).toMatch(/sem textos/i);
     const hover = prompt(keys[1], { imageCount: 5 });
     expect(hover).toMatch(/resultado.*1-moveis-fundo-branco/i);
-    expect(hover).toMatch(/única imagem.*alvo/i);
+    expect(hover).toMatch(/única referência geométrica.*(?:alvo|capa)/i);
     expect(hover).toMatch(/mesma câmera, escala e posição/i);
     expect(hover).toMatch(/não.*(?:recortar|reenquadrar)/i);
-    expect(hover).toMatch(/não adicionar.*(?:decoração|objetos)/i);
     expect(hover).toMatch(/sem textos/i);
     expect(hover).not.toMatch(/mais amplo|Gire a camera|top-down/);
   });
 
-  it("mantém editorial com as duas chamadas aprovadas e especificações com fatos do produto atual", () => {
+  it("cria editorial com chamada comercial e especificações com fatos do produto atual", () => {
     const editorial = prompt(keys[2]);
-    expect(editorial).toContain("Design que organiza.");
-    expect(editorial).toContain("Elegância que acolhe.");
+    expect(editorial).toMatch(/chamada.*(?:forte|impacto|destaque)/i);
+    expect(editorial).toMatch(/(?:nome|benefício|função).*(?:real|confirmad)/i);
+    expect(editorial).toMatch(/produto.*protagonista/i);
     const specs = prompt(keys[3]);
     expect(specs).toContain("ESPECIFICAÇÕES");
     expect(specs).toContain("Balcão Alfa");
@@ -74,7 +74,11 @@ describe("prompts consumidos do conjunto fixo Móveis", () => {
     expect(hover).toMatch(/loja.*recepção/i);
     expect(hover).toMatch(/profundidade.*(?:segundo plano|planos)/i);
     expect(hover).toMatch(/permitir.*(?:plantas|mobiliário).*fundo/i);
-    expect(hover).toMatch(/não adicionar.*objetos.*sobre.*móvel/i);
+    expect(hover).toMatch(/permitir.*objetos.*(?:sobre|dentro).*móvel/i);
+    expect(hover).toMatch(/arara.*(?:roupas|cabides).*boutique/i);
+    expect(hover).toMatch(/(?:balcão|mesa).*(?:computador|objetos de escritório)/i);
+    expect(hover).toMatch(/removíveis.*não.*inclusos/i);
+    expect(hover).toMatch(/não.*(?:alterar|mudar).*estrutura/i);
     expect(hover).toMatch(/não.*reduzir.*móvel.*(?:caber|mostrar).*ambiente/i);
     expect(hover).toMatch(/não.*apenas.*parede.*piso/i);
     expect(hover).not.toMatch(/não adicionar decoração, objetos, plantas, equipamentos, pessoas ou outros móveis/i);
@@ -115,29 +119,61 @@ describe("prompts consumidos do conjunto fixo Móveis", () => {
   it("não aceita uma chave de outro conjunto em Móveis nem um objetivo customizado", () => {
     expect(() => buildPrompt(imageSetFor("padrao")[0], { imageSet: "moveis" })).toThrow(/slot.*móveis/i);
     const output = buildPrompt({ key: keys[2], objective: "OBJETIVO_CUSTOMIZADO" }, { imageSet: "moveis" });
-    expect(output).toContain("Design que organiza.");
+    expect(output).toMatch(/chamada.*(?:forte|impacto|destaque)/i);
     expect(output).not.toContain("OBJETIVO_CUSTOMIZADO");
   });
 
-  it("padroniza a direção editorial do padrão 3 nas quatro artes com grafismo", () => {
+  it("adapta as quatro artes à forma do móvel com hierarquia forte e legível", () => {
     for (const key of keys.slice(2)) {
       const output = prompt(key);
-      expect(output).toContain('SISTEMA EDITORIAL ÚNICO DO PADRÃO 3');
-      expect(output).toMatch(/família única Mulish/i);
-      expect(output).toMatch(/margens.*6%/i);
-      expect(output).toMatch(/pesos 300.*400.*500/i);
-      expect(output).toMatch(/sem.*(?:bold|negrito).*pesado/i);
-      expect(output).toMatch(/não.*(?:pílulas|etiquetas).*caramelo/i);
-      expect(output).toMatch(/mesmo.*(?:alinhamento|estilo).*todos os produtos/i);
+      expect(output).toMatch(/família.*Mulish/i);
+      expect(output).toMatch(/títulos.*(?:fortes|forte|destaque)/i);
+      expect(output).toMatch(/(?:semibold|bold|negrito).*(?:legível|contraste|hierarquia)/i);
+      expect(output).toMatch(/composição.*(?:adapt|formato|proporç)/i);
+      expect(output).toMatch(/produto.*(?:dominante|protagonista)/i);
+      expect(output).not.toMatch(/pesos 300|40 px|traço leve|sem bold|sem negrito|54%.*38%|dois terços inferiores|título sempre no topo à esquerda/i);
     }
-    expect(prompt(keys[0])).not.toContain('SISTEMA EDITORIAL ÚNICO DO PADRÃO 3');
-    expect(prompt(keys[1])).not.toContain('SISTEMA EDITORIAL ÚNICO DO PADRÃO 3');
+    const specs = prompt(keys[3]);
+    expect(specs).toMatch(/(?:blocos|medidas).*(?:largos|legíveis|leitura)/i);
+    expect(specs).toMatch(/não.*(?:coluna estreita|minitabela)/i);
+  });
+
+  it("mantém a capa grande e limpa e separa demonstração de uso da estrutura", () => {
+    const cover = prompt(keys[0]);
+    expect(cover).toMatch(/produto.*(?:grande|dominante|protagonista)/i);
+    expect(cover).toMatch(/sem.*(?:objetos de uso|acessórios decorativos)/i);
+    const hover = prompt(keys[1]);
+    expect(hover).toMatch(/mesma câmera, escala e posição/i);
+    expect(hover).toMatch(/(?:poucos|quantidade moderada).*objetos/i);
+    expect(hover).toMatch(/(?:vãos|contorno|componentes).*(?:visíveis|reconhecíveis)/i);
+    expect(hover).not.toMatch(/manter seu tampo, nichos e prateleiras vazios|não adicionar decoração ou objetos sobre/i);
+  });
+
+  it("separa as seis referências reais da última guia visual no prompt do gerador", () => {
+    for (const key of keys.slice(2)) {
+      const output = prompt(key, { imageCount: 6, styleReferenceCount: 1 });
+      expect(output).toMatch(/referência do produto anexadas: 6/i);
+      expect(output).toMatch(/primeiras 6.*(?:produto|geometria)/i);
+      expect(output).toMatch(/(?:última 1|últimas 1).*guia.*(?:estilo|visual)/i);
+      expect(output).toMatch(/(?:guia|estilo).*(?:paleta|cores).*hierarquia.*composição/i);
+      expect(output).toMatch(/(?:não|nunca) copiar.*(?:produto|componentes).*medidas.*(?:marca|logotipo)/i);
+    }
+  });
+
+  it("funciona sem guia e mantém a capa como a única base geométrica do hover", () => {
+    const withoutGuide = prompt(keys[3], { imageCount: 6 });
+    expect(withoutGuide).toMatch(/referência do produto anexadas: 6/i);
+    expect(withoutGuide).toMatch(/nenhuma guia.*anexada/i);
+    const hover = prompt(keys[1], { imageCount: 6 });
+    expect(hover).toMatch(/referência.*1 imagem.*1-moveis-fundo-branco/i);
+    expect(hover).toMatch(/única referência geométrica/i);
+    expect(hover).not.toMatch(/primeiras 6|produto anexadas: 6/i);
   });
 
   it("o detalhe de organização é próximo e não repete a foto inteira do móvel", () => {
     const output = prompt(keys[4]);
     expect(output).toMatch(/recorte próximo/i);
     expect(output).toMatch(/não repetir.*móvel inteiro/i);
-    expect(output).toMatch(/70%.*área.*organização/i);
+    expect(output).toMatch(/área de organização.*dominar a composição/i);
   });
 });

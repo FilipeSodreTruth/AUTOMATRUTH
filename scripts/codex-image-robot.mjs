@@ -37,7 +37,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { imageSetFor, buildPrompt, buildReferenceStylePrompt, buildIdeaPhotoPrompt, isolateCodexHome, runCodexImage, runCodexImageAsync, readCodexAccountIdentity } from "./codex-image-lib.mjs";
 
-import { robotImageJobs, furnitureReferenceUrls } from "./furniture-image-runtime.mjs";
+import { robotImageJobs, furnitureReferenceUrls, productReferenceLimit, furnitureStyleReferenceUrl } from "./furniture-image-runtime.mjs";
 
 function parseArgs(argv) {
   const out = {};
@@ -252,11 +252,9 @@ async function processProduct(product, imageSet) {
   const conjunto = imageSetFor(imageSet);
   console.log(`\n[${stamp()}] Produto: ${product.title} (${product.id})`);
 
-  // Quem usa TODAS as fotos pra entender o produto e o DIRETOR DE ARTE (server-side,
-  // Gemini barato). Pro Codex mandamos so capa + ate 2 angulos: passar todas as
-  // fotos a CADA uma das 4 geracoes multiplicaria o token de entrada do Codex sem
-  // ganho de fidelidade (a capa ja e a referencia principal). Ajuste com CODEX_REFS.
-  const codexRefLimit = Math.max(1, Number(process.env.CODEX_REFS || 3));
+  // Móveis leva até seis fotos reais selecionadas; conjuntos antigos mantêm três.
+  // CODEX_REFS permite reduzir a seleção, sem cortar referências de uma correção.
+  const codexRefLimit = productReferenceLimit(imageSet, process.env.CODEX_REFS);
   const allUrls = Array.isArray(product.refImageUrls) && product.refImageUrls.length
     ? product.refImageUrls
     : [product.refImageUrl].filter(Boolean);
@@ -385,12 +383,29 @@ async function processProduct(product, imageSet) {
       continue;
     }
 
-    // Slot 5/6: o Codex recebe SO as fotos do produto. A composicao da referencia
-    // chega como TEXTO (fetchStyleBrief) - a foto de estilo nunca e anexada, e e
-    // isso que garante que a marca dela nao tem como ser copiada.
+    // A guia fica separada das referências do produto, inclusive na auditoria.
+    // Servidores antigos não enviam esse campo; uma guia anunciada que falhar
+    // no download preserva o pedido para nova tentativa, sem gerar às cegas.
+    const styleReferenceUrl = imageSet === "moveis"
+      ? furnitureStyleReferenceUrl(img.key, product.furnitureStyleReferences)
+      : null;
+    const styleReferences = styleReferenceUrl ? await baixarLista([styleReferenceUrl]) : { paths: [], urls: [] };
+    if (styleReferenceUrl && !styleReferences.paths.length) {
+      console.error("    ✗ Falha ao baixar a guia visual de estilo; pedido preservado para nova tentativa.");
+      await releaseSlot(product.id, img.key, claimJson.generationId);
+      failCounts.set(`${product.id}:${img.key}`, (failCounts.get(`${product.id}:${img.key}`) || 0) + 1);
+      fail++;
+      continue;
+    }
+
+    // Extras legados 5/6 recebem o estilo como TEXTO (fetchStyleBrief).
+    // Guias gráficas de Móveis seguem o contrato separado acima.
     let prompt;
     if (edit) {
       prompt = edit.prompt;
+      if (styleReferences.paths.length) {
+        prompt += `\n\nImagem ${refsDoSlot.paths.length + 1} (última imagem anexada): GUIA VISUAL DE ESTILO, exclusivamente para paleta, hierarquia e composição nos pontos que a correção autoriza mudar. Preserve as instruções de edição da primeira imagem. A guia não é referência de geometria nem fonte de fatos; não copiar seu produto, componentes, nomes, medidas, marcas, logotipos, textos, estrelas ou avaliações.`;
+      }
     } else if (img.usaBrief) {
       const brief = await fetchStyleBrief(product.id, img.key);
       if (!brief) {
@@ -425,13 +440,14 @@ async function processProduct(product, imageSet) {
         ? buildIdeaPhotoPrompt({ ideia: brief.styleBrief, fotoBaseNaPrimeira: Boolean(brief.fotoBaseUrl), ...comum })
         : buildReferenceStylePrompt({ styleBrief: brief.styleBrief, ...comum });
     } else {
-      prompt = buildPrompt(img, { title: product.title, desc: product.desc, imageCount: refsDoSlot.paths.length, artDirection, correction, imageSet, plainPrint: Boolean(product.plainPrint), sensitiveLevel: Number(product.sensitiveLevel) || 0 });
+      prompt = buildPrompt(img, { title: product.title, desc: product.desc, imageCount: refsDoSlot.paths.length, styleReferenceCount: styleReferences.paths.length, artDirection, correction, imageSet, plainPrint: Boolean(product.plainPrint), sensitiveLevel: Number(product.sensitiveLevel) || 0 });
     }
     if (!edit && generationContext) prompt = `${generationContext.prompt}\n\n${prompt}`;
+    const attachments = [...refsDoSlot.paths, ...styleReferences.paths];
     const genStart = Date.now();
     const gen = img.usaBrief
-      ? await generateCancellableReference(product.id, img.key, claimToken, { images: refsDoSlot.paths, prompt })
-      : runCodexImage({ images: refsDoSlot.paths, prompt });
+      ? await generateCancellableReference(product.id, img.key, claimToken, { images: attachments, prompt })
+      : runCodexImage({ images: attachments, prompt });
     const genSec = Math.round((Date.now() - genStart) / 1000);
     await reportCodexUsage(product.id, img.key, gen);
     if (gen.cancelled) {
