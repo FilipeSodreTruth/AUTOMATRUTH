@@ -37,7 +37,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { imageSetFor, buildPrompt, buildReferenceStylePrompt, buildIdeaPhotoPrompt, isolateCodexHome, runCodexImage, runCodexImageAsync, readCodexAccountIdentity } from "./codex-image-lib.mjs";
 
-import { robotImageJobs, furnitureReferenceUrls, productReferenceLimit, furnitureStyleReferenceUrl } from "./furniture-image-runtime.mjs";
+import { robotImageJobs, furnitureReferenceUrls, productReferenceLimit, furnitureStyleReferenceUrl, codexModelFor, furnitureToolReferenceInstructions } from "./furniture-image-runtime.mjs";
 
 function parseArgs(argv) {
   const out = {};
@@ -250,6 +250,8 @@ async function processProduct(product, imageSet) {
   // Conjunto do projeto: vem de /api/images/pending (Task 2). Desconhecido/ausente
   // cai no padrao dentro do proprio imageSetFor - sem buscar no banco aqui.
   const conjunto = imageSetFor(imageSet);
+  const codexModel = codexModelFor(imageSet, process.env.CODEX_MODEL);
+  console.log(`  Modelo Codex: ${codexModel}`);
   console.log(`\n[${stamp()}] Produto: ${product.title} (${product.id})`);
 
   // Móveis leva até seis fotos reais selecionadas; conjuntos antigos mantêm três.
@@ -443,11 +445,12 @@ async function processProduct(product, imageSet) {
       prompt = buildPrompt(img, { title: product.title, desc: product.desc, imageCount: refsDoSlot.paths.length, styleReferenceCount: styleReferences.paths.length, artDirection, correction, imageSet, plainPrint: Boolean(product.plainPrint), sensitiveLevel: Number(product.sensitiveLevel) || 0 });
     }
     if (!edit && generationContext) prompt = `${generationContext.prompt}\n\n${prompt}`;
+    if (imageSet === "moveis") prompt += "\n\n" + furnitureToolReferenceInstructions({ editing: Boolean(edit), styleReferenceCount: styleReferences.paths.length });
     const attachments = [...refsDoSlot.paths, ...styleReferences.paths];
     const genStart = Date.now();
     const gen = img.usaBrief
-      ? await generateCancellableReference(product.id, img.key, claimToken, { images: attachments, prompt })
-      : runCodexImage({ images: attachments, prompt });
+      ? await generateCancellableReference(product.id, img.key, claimToken, { images: attachments, prompt, model: codexModel })
+      : runCodexImage({ images: attachments, prompt, model: codexModel });
     const genSec = Math.round((Date.now() - genStart) / 1000);
     await reportCodexUsage(product.id, img.key, gen);
     if (gen.cancelled) {

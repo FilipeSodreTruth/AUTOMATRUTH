@@ -30,14 +30,14 @@ import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, rmSync, chmodSync 
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 
-async function exerciseRobot({imageSet='moveis',email='contas.truthcommerce@gmail.com',baseAvailable=true,slot,referenceCount=1,styleGuide=false,guideAvailable=true,editing=true,codexRefs,reviewerReference=false}={}) {
+async function exerciseRobot({imageSet='moveis',email='contas.truthcommerce@gmail.com',baseAvailable=true,slot,referenceCount=1,styleGuide=false,guideAvailable=true,editing=true,codexRefs,codexModel,reviewerReference=false}={}) {
   const slotKey=slot || (imageSet==='moveis'?'2-moveis-ambientada':'1-fundo-branco');
   const dir=mkdtempSync(join(tmpdir(),'furniture-runtime-'));
   const home=join(dir,'auth'); mkdirSync(home);
   const claims=Buffer.from(JSON.stringify({email})).toString('base64url');
   writeFileSync(join(home,'auth.json'),JSON.stringify({tokens:{id_token:`fake.${claims}.fake`}}));
   const fake=join(dir,'codex'); const capture=join(dir,'capture.json');
-  writeFileSync(fake,`#!${process.execPath}\nconst fs=require('node:fs');let prompt='';process.stdin.on('data',d=>prompt+=d);process.stdin.on('end',()=>{const args=process.argv.slice(2);const index=args.indexOf('--image');fs.writeFileSync(process.env.CAPTURE,JSON.stringify({prompt,images:args.slice(index+1).map(p=>fs.readFileSync(p,'utf8'))}));fs.writeFileSync(process.env.CODEX_HOME+'/generated_images/result.png','generated');});`);
+  writeFileSync(fake,`#!${process.execPath}\nconst fs=require('node:fs');let prompt='';process.stdin.on('data',d=>prompt+=d);process.stdin.on('end',()=>{const args=process.argv.slice(2);const index=args.indexOf('--image');fs.writeFileSync(process.env.CAPTURE,JSON.stringify({prompt,args,images:args.slice(index+1).map(p=>fs.readFileSync(p,'utf8'))}));fs.writeFileSync(process.env.CODEX_HOME+'/generated_images/result.png','generated');});`);
   chmodSync(fake,0o755);
   const uploads=[]; const pathNames=[]; const claimBodies=[]; const usage=[];
   const server=createServer(async(req,res)=>{
@@ -61,6 +61,7 @@ async function exerciseRobot({imageSet='moveis',email='contas.truthcommerce@gmai
   try {
     const result=await new Promise((resolveResult,reject)=>{
       const env={...process.env,CODEX_HOME:home,CODEX_BIN:fake,CAPTURE:capture};
+      if(codexModel===undefined)delete env.CODEX_MODEL;else env.CODEX_MODEL=codexModel;
       if(codexRefs===undefined)delete env.CODEX_REFS;else env.CODEX_REFS=String(codexRefs);
       const child=spawn(process.execPath,[resolve('scripts/codex-image-robot.mjs'),'--base-url',`http://127.0.0.1:${server.address().port}`,'--token',dir],{env,stdio:['ignore','pipe','pipe']});
       child.stdout.on('data',d=>output+=d);child.stderr.on('data',d=>output+=d);child.on('error',reject);child.on('close',code=>resolveResult(code));
@@ -146,5 +147,28 @@ describe('execução real do robô com gerador falso',()=>{
     const r=await exerciseRobot({imageSet:'padrao',email:'personal@example.com'});expect(r.result).toBe(0);
     expect(r.captured.images).toEqual(['/old-ambient','/supplier']);expect(r.captured.prompt).toContain('EDITE A PRIMEIRA IMAGEM ANEXADA');
     expect(r.uploads).toHaveLength(1);
+  },10000);
+});
+
+
+describe('modelo automático e limite da ferramenta de Móveis',()=>{
+  it.each(['1-moveis-fundo-branco','2-moveis-ambientada','3-moveis-editorial','4-moveis-especificacoes','5-moveis-detalhes','6-moveis-acabamento'])('usa GPT-6.2 Sol no slot %s',async(slot)=>{
+    const r=await exerciseRobot({slot,referenceCount:6,styleGuide:true,editing:false});
+    expect(r.captured.args).toContain('model="gpt-6.2-sol"');
+    expect(r.captured.prompt).toContain('no máximo 5 imagens');
+  },10000);
+  it.each(['padrao','roupa'])('preserva o modelo padrão anterior em %s',async(imageSet)=>{
+    const r=await exerciseRobot({imageSet,email:'personal@example.com',editing:false});
+    expect(r.captured.args).toContain('model="gpt-5.6-terra"');
+  },10000);
+  it('mantém override explícito sem mudar o padrão dos outros conjuntos',async()=>{
+    const r=await exerciseRobot({slot:'3-moveis-editorial',editing:false,codexModel:'gpt-6.1-terra'});
+    expect(r.captured.args).toContain('model="gpt-6.1-terra"');
+  },10000);
+  it('instrui a preservar a primeira imagem da edição e a última guia no limite de cinco',async()=>{
+    const r=await exerciseRobot({slot:'6-moveis-acabamento',referenceCount:6,styleGuide:true,editing:true});
+    expect(r.captured.prompt).toContain('no máximo 5 imagens');
+    expect(r.captured.prompt).toContain('PRIMEIRA imagem');
+    expect(r.captured.prompt).toContain('ÚLTIMA imagem');
   },10000);
 });
