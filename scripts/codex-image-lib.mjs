@@ -200,21 +200,16 @@ export function resolveCodexBin() {
 // disponivel via CODEX_REASONING=high pra quem notar erro de fidelidade (pino/
 // rosca invertidos, produto flutuando) e preferir gastar mais janela por qualidade.
 //
-// Modelo: FIXO em gpt-5.6-terra (CODEX_MODEL troca). Antes o robo herdava o `model`
-// do config.toml do PC (isolateCodexHome faz symlink dele) e, num PC sem essa
-// linha, o Codex 0.154 abre no gpt-6-astra. Em 2026-09-14 as contas suporte@ e
-// vitor@ gastaram ~0,6-0,9% da semana por foto, contra <=0,09% no Sol (mesmo CLI,
-// mesmo plano, mesmos ~50 mil tokens por foto) - suspeita forte do Astra nos PCs
-// dos operadores. Terra em vez de Sol pela cota, mas o modelo NAO so repassa: ele
-// reescreve o prompt (~19k -> ~3k chars) e descreve o produto olhando a referencia,
-// entao a fidelidade depende dele - Sol volta via CODEX_MODEL se a revisao reprovar.
+// Chamadores podem escolher o condutor por conjunto; o padrão geral legado
+// continua Terra. CODEX_MODEL mantém o override explícito do operador.
 function prepareCodexImage({
   images,
   prompt,
+  model = process.env.CODEX_MODEL || "gpt-5.6-terra",
   codexBin = resolveCodexBin(),
   codexExtra = [
     "--dangerously-bypass-approvals-and-sandbox",
-    "-c", `model="${process.env.CODEX_MODEL || "gpt-5.6-terra"}"`,
+    "-c", `model="${model}"`,
     "-c", `model_reasoning_effort="${process.env.CODEX_REASONING || "medium"}"`,
     "-c", 'model_reasoning_summary="none"',
   ],
