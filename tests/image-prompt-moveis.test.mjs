@@ -60,7 +60,7 @@ describe("prompts consumidos do conjunto fixo Móveis", () => {
     expect(editorial).toMatch(/(?:nome|benefício|função).*(?:real|confirmad)/i);
     expect(editorial).toMatch(/produto.*protagonista/i);
     const specs = prompt(keys[3]);
-    expect(specs).toContain("ESPECIFICAÇÕES");
+    expect(specs).toMatch(/título curto.*conforme o conteúdo/i);
     expect(specs).toContain("Balcão Alfa");
     expect(specs).toContain("Largura total 90 cm");
     expect(specs).toMatch(/omitir dados ausentes/i);
@@ -71,12 +71,12 @@ describe("prompts consumidos do conjunto fixo Móveis", () => {
 
   it("ambientada cria contexto de uso com profundidade e elementos de fundo sem alterar o produto do hover", () => {
     const hover = prompt(keys[1]);
-    expect(hover).toMatch(/loja.*recepção/i);
+    expect(hover).toMatch(/ambiente.*função.*fotos.*dados do produto atual/i);
     expect(hover).toMatch(/profundidade.*(?:segundo plano|planos)/i);
-    expect(hover).toMatch(/permitir.*(?:plantas|mobiliário).*fundo/i);
+    expect(hover).toMatch(/permitir.*mobiliário.*fundo/i);
     expect(hover).toMatch(/permitir.*objetos.*(?:sobre|dentro).*móvel/i);
-    expect(hover).toMatch(/arara.*(?:roupas|cabides).*boutique/i);
-    expect(hover).toMatch(/(?:balcão|mesa).*(?:computador|objetos de escritório)/i);
+    expect(hover).toMatch(/objetos removíveis.*função confirmada/i);
+    expect(hover).toMatch(/luz difusa lateral.*sombras de contato/i);
     expect(hover).toMatch(/removíveis.*não.*inclusos/i);
     expect(hover).toMatch(/não.*(?:alterar|mudar).*estrutura/i);
     expect(hover).toMatch(/não.*reduzir.*móvel.*(?:caber|mostrar).*ambiente/i);
@@ -95,6 +95,19 @@ describe("prompts consumidos do conjunto fixo Móveis", () => {
     expect(finish).toMatch(/passa-fio.*somente.*exist/i);
     expect(finish).toMatch(/não.*(?:veios|madeira com veios)/i);
     expect(finish).toMatch(/espessura.*resistência.*(?:não documentad|sem comprovação)/i);
+  });
+
+  it("usa a mesma direção de arte para móveis diferentes sem herdar textos ou cenários do piloto", () => {
+    const arara = { title: "Arara Alba", desc: "Expositor branco para loja de roupas, seis prateleiras." };
+    const bancada = { title: "Bancada Nativa", desc: "Bancada de madeira para oficina doméstica." };
+    for (const key of keys) {
+      const a = prompt(key, arara);
+      const b = prompt(key, bancada);
+      expect(a).toContain(arara.desc);
+      expect(b).toContain(bancada.desc);
+      expect(a.replace(arara.title, bancada.title).replace(arara.desc, bancada.desc)).toBe(b);
+      expect(b).not.toMatch(/boutique|computador|Organização com elegância|Design que organiza|Elegância que acolhe|Organização ao seu alcance|Detalhes que fazem diferença|M201|M196|149 cm|seis prateleiras/i);
+    }
   });
 
   it("recebe dados e correção sem incorporar medidas ou componentes do piloto", () => {
