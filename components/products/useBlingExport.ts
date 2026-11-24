@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useProductSheetDownload } from "@/components/products/useProductSheetDownload";
 import { useErpApiExport, type ErpExportProduct, type ErpSendBreakdown, type ErpSendChoice } from "@/components/products/useErpApiExport";
 
 // Exportacao pro Bling (planilha CSV + envio direto via API, 1 por vez, com log
@@ -29,38 +29,7 @@ export function useBlingExport(products: ErpExportProduct[]): {
   notify: (text: string, type?: "ok" | "err" | "info") => void;
 } {
   const erp = useErpApiExport(products, { endpoint: "/api/export/bling-api", erpName: "Bling" });
-  const [downloadingSheet, setDownloadingSheet] = useState(false);
-
-  // Baixa todos os selecionados para edição externa, com as fotos aprovadas
-  // disponíveis. Linhas sem fotos continuam na planilha com esse campo vazio.
-  async function downloadSheet(ids: string[]) {
-    if (!ids.length) return;
-    setDownloadingSheet(true);
-    erp.notify("", "info");
-    try {
-      const res = await fetch("/api/export/bling", {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ ids, allowIncompleteImages: true })
-      });
-      if (!res.ok) throw new Error((await res.text()) || "Falha ao gerar a planilha.");
-      const blob = await res.blob();
-      const dispo = res.headers.get("content-disposition") || "";
-      const fileName = dispo.match(/filename="?([^"]+)"?/)?.[1] || "bling.csv";
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement("a");
-      a.href = url;
-      a.download = fileName;
-      document.body.appendChild(a);
-      a.click();
-      a.remove();
-      URL.revokeObjectURL(url);
-    } catch (error) {
-      erp.notify(error instanceof Error ? error.message : "Falha ao baixar a planilha.", "err");
-    } finally {
-      setDownloadingSheet(false);
-    }
-  }
+  const { downloadSheet, downloadingSheet } = useProductSheetDownload("/api/export/bling", "bling.csv", erp.notify, true);
 
   return {
     downloadSheet,

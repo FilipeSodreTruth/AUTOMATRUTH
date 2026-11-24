@@ -166,7 +166,7 @@ export function productFacts(product: ExportProduct, fallbackPrice: unknown): Pr
 
 // Imagens a usar: fotos proprias ("Ja tenho minhas fotos") tem prioridade;
 // senao, as aprovadas da IA.
-export function resolveImageLinks(product: ExportProduct): string[] {
+export function resolveImageLinks(product: Pick<ExportProduct, "ownImages" | "images" | "project">): string[] {
   const own = fromJsonString<string[]>(product.ownImages, []).filter((u) => typeof u === "string" && u.trim());
   return own.length ? own : approvedImageLinks(product.images, imageSetOf(product.project));
 }
