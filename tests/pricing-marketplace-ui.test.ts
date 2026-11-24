@@ -2000,6 +2000,33 @@ describe("interface de precificacao por marketplace", () => {
     expect(container.textContent).toContain("Pronto para enviar");
   });
 
+  it("mostra a alíquota de imposto salva em cada card da Shopee", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(jsonResponse({ ok: true, configs: [] })));
+    const results = [
+      shopeeResult({ id: "tax-five", productReviewId: "product-five", taxPercent: 5 }),
+      shopeeResult({ id: "tax-zero", productReviewId: "product-zero", taxPercent: 0 }),
+      shopeeResult({ id: "tax-missing", productReviewId: "product-missing", taxPercent: null })
+    ];
+    await act(async () => {
+      root.render(createElement(ShopeePricingPanel, {
+        projectId: "project-1",
+        manualPricingProducts: manualStubFor(results),
+        decidedResults: results
+      }));
+      await flushPromises();
+    });
+    await act(async () => {
+      Array.from(container.querySelectorAll("button"))
+        .find((button) => button.textContent === "Todos")
+        ?.click();
+    });
+
+    const taxValues = Array.from(container.querySelectorAll("p"))
+      .filter((label) => label.textContent === "Imposto aplicado")
+      .map((label) => label.nextElementSibling?.textContent);
+    expect(taxValues).toEqual(["5,00%", "0,00%", "—"]);
+  });
+
   it("inclui frete persistido na simulacao antes de enviar o preco ao servidor", async () => {
     const fetchMock = vi.fn().mockResolvedValue(jsonResponse({
       ok: true,

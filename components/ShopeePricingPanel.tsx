@@ -632,6 +632,7 @@ function DecidedShopeeCard({
       </div>
       <div className="mt-3 grid grid-cols-2 gap-x-4 gap-y-2 text-sm sm:grid-cols-4">
         <Field label="Taxas">{presentation ? moneyFromCents(presentation.totalFeeCents) : "Preço inválido"}</Field>
+        <Field label="Imposto aplicado">{result.taxPercent == null ? "—" : percentFromBps(result.taxPercent * 100)}</Field>
         <Field label="Você recebe">{presentation ? moneyFromCents(presentation.netReceivableCents) : "—"}</Field>
         <Field label="Lucro">{presentation?.profitCents != null ? moneyFromCents(presentation.profitCents) : "—"}</Field>
         <Field label="Margem">{presentation?.marginBps != null ? percentFromBps(presentation.marginBps) : "—"}</Field>
