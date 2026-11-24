@@ -912,9 +912,14 @@ function ProductsWorklistContent({
           </>
         )}
         {projectErp === "olist" && (
-          <Button className="w-full" onClick={onSendOlist} disabled={!selectedIds.size || olist.exporting}>
-            {olist.exporting ? <Loader2 size={14} className="animate-spin" /> : <Send size={14} />} Enviar pro Olist
-          </Button>
+          <>
+            <Button className="w-full" variant="secondary" onClick={() => void olist.downloadSheet([...selectedIds])} disabled={!selectedIds.size || olist.downloadingSheet || olist.exporting}>
+              {olist.downloadingSheet ? <Loader2 size={14} className="animate-spin" /> : <Download size={14} />} Baixar planilha
+            </Button>
+            <Button className="w-full" onClick={onSendOlist} disabled={!selectedIds.size || olist.exporting || olist.downloadingSheet}>
+              {olist.exporting ? <Loader2 size={14} className="animate-spin" /> : <Send size={14} />} Enviar pro Olist
+            </Button>
+          </>
         )}
         {mostraCategoria && (
           <Button className="w-full" variant="secondary" onClick={() => setChangingCategory((v) => !v)} disabled={!selectedIds.size}>

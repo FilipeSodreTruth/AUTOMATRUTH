@@ -64,7 +64,7 @@ export default async function ProductsPage({ searchParams }: { searchParams: Pro
           </p>
         </div>
         <ProductsViewTabs view="sheet" />
-          <SheetToolbar />
+          <SheetToolbar isOlist={project.erp === "olist"} />
           <ProductCatalogSpreadsheet
             key={project.id}
             products={products.map((p) => {
