@@ -157,9 +157,9 @@ describe('modelo automático e limite da ferramenta de Móveis',()=>{
     expect(r.captured.args).toContain('model="gpt-6.2-sol"');
     expect(r.captured.prompt).toContain('no máximo 5 imagens');
   },10000);
-  it.each(['padrao','roupa'])('preserva o modelo padrão anterior em %s',async(imageSet)=>{
+  it.each(['padrao','roupa'])('usa GPT-6 Luna em %s',async(imageSet)=>{
     const r=await exerciseRobot({imageSet,email:'personal@example.com',editing:false});
-    expect(r.captured.args).toContain('model="gpt-5.6-terra"');
+    expect(r.captured.args).toContain('model="gpt-6-luna"');
   },10000);
   it('mantém override explícito sem mudar o padrão dos outros conjuntos',async()=>{
     const r=await exerciseRobot({slot:'3-moveis-editorial',editing:false,codexModel:'gpt-6.1-terra'});
