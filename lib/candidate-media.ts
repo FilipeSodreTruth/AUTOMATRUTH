@@ -74,7 +74,8 @@ export function selectReferenceUrls(allPhotos: string[], selectedJson?: string |
 
 // Resolve as fotos de referencia que a IA usa para gerar, na ordem de prioridade:
 // 1) fotos PROPRIAS do usuario (aiReferenceSource === "own"); 2) fotos do anuncio
-// vinculado (respeitando a selecao); 3) foto manual (produto sem anuncio).
+// vinculado (respeitando a selecao); 3) foto manual; 4) fotos proprias
+// cadastradas quando as fontes anteriores nao tem fotos.
 export function resolveAiReferenceUrls(opts: {
   aiReferenceSource?: string | null;
   aiReferenceImages?: string | null;
@@ -82,13 +83,15 @@ export function resolveAiReferenceUrls(opts: {
   manualPhotoUrl?: string | null;
   candidate?: Pick<MercadoLivreCandidate, "imageUrl" | "pictures"> | null;
 }): string[] {
-  if (opts.aiReferenceSource === "own") {
-    const own = fromJsonString<string[]>(opts.aiReferenceImages, []).filter((url) => typeof url === "string" && url.trim());
-    if (own.length) return own;
-  }
+  const stored = fromJsonString<unknown>(opts.aiReferenceImages, []);
+  const own = Array.isArray(stored)
+    ? stored.filter((url): url is string => typeof url === "string" && Boolean(url.trim()))
+    : [];
+  if (opts.aiReferenceSource === "own" && own.length) return own;
   const linkedPhotos = opts.candidate ? selectReferenceUrls(candidateImageUrls(opts.candidate), opts.referencePhotoUrls) : [];
   if (linkedPhotos.length) return linkedPhotos;
-  return [opts.manualPhotoUrl].filter((url): url is string => Boolean(url && url.trim()));
+  if (opts.manualPhotoUrl?.trim()) return [opts.manualPhotoUrl];
+  return own;
 }
 
 // A API de imagem recebe UMA foto so (lib/openai-image.ts: fetchFirstReference usa
