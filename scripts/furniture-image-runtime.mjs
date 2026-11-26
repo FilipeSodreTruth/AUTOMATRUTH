@@ -32,7 +32,7 @@ export function furnitureReferenceUrls(slot, hoverBaseUrl) {
 
 // Escolha por produto, sem alterar CODEX_MODEL global entre conjuntos.
 export function codexModelFor(imageSet, override) {
-  return override?.trim() || (imageSet === "moveis" ? "gpt-6.2-sol" : "gpt-5.6-terra");
+  return override?.trim() || (imageSet === "moveis" ? "gpt-6.2-sol" : "gpt-6-luna");
 }
 
 export function furnitureToolReferenceInstructions({ editing = false, styleReferenceCount = 0 } = {}) {
