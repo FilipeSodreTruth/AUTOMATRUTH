@@ -134,9 +134,9 @@ describe("modelo do Codex no robo", () => {
     return readFileSync(join(dir, "args.txt"), "utf8").split("\n");
   }
 
-  it("fixa gpt-5.6-terra por padrao", () => {
+  it("fixa gpt-6.1-terra por padrao", () => {
     delete process.env.CODEX_MODEL;
-    expect(argsDoCodex()).toContain('model="gpt-5.6-terra"');
+    expect(argsDoCodex()).toContain('model="gpt-6.1-terra"');
   });
 
   it("CODEX_MODEL troca o modelo", () => {
