@@ -152,18 +152,18 @@ describe('execução real do robô com gerador falso',()=>{
 
 
 describe('modelo automático e limite da ferramenta de Móveis',()=>{
-  it.each(['1-moveis-fundo-branco','2-moveis-ambientada','3-moveis-editorial','4-moveis-especificacoes','5-moveis-detalhes','6-moveis-acabamento'])('usa GPT-6.2 Sol no slot %s',async(slot)=>{
+  it.each(['1-moveis-fundo-branco','2-moveis-ambientada','3-moveis-editorial','4-moveis-especificacoes','5-moveis-detalhes','6-moveis-acabamento'])('usa GPT-6.1 Terra no slot %s',async(slot)=>{
     const r=await exerciseRobot({slot,referenceCount:6,styleGuide:true,editing:false});
-    expect(r.captured.args).toContain('model="gpt-6.2-sol"');
+    expect(r.captured.args).toContain('model="gpt-6.1-terra"');
     expect(r.captured.prompt).toContain('no máximo 5 imagens');
   },10000);
-  it.each(['padrao','roupa'])('usa GPT-6 Luna em %s',async(imageSet)=>{
+  it.each(['padrao','roupa'])('usa GPT-6.1 Terra em %s',async(imageSet)=>{
     const r=await exerciseRobot({imageSet,email:'personal@example.com',editing:false});
-    expect(r.captured.args).toContain('model="gpt-6-luna"');
+    expect(r.captured.args).toContain('model="gpt-6.1-terra"');
   },10000);
   it('mantém override explícito sem mudar o padrão dos outros conjuntos',async()=>{
-    const r=await exerciseRobot({slot:'3-moveis-editorial',editing:false,codexModel:'gpt-6.1-terra'});
-    expect(r.captured.args).toContain('model="gpt-6.1-terra"');
+    const r=await exerciseRobot({slot:'3-moveis-editorial',editing:false,codexModel:'override-test'});
+    expect(r.captured.args).toContain('model="override-test"');
   },10000);
   it('instrui a preservar a primeira imagem da edição e a última guia no limite de cinco',async()=>{
     const r=await exerciseRobot({slot:'6-moveis-acabamento',referenceCount:6,styleGuide:true,editing:true});

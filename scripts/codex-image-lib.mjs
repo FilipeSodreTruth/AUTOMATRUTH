@@ -205,7 +205,7 @@ export function resolveCodexBin() {
 function prepareCodexImage({
   images,
   prompt,
-  model = process.env.CODEX_MODEL || "gpt-5.6-terra",
+  model = process.env.CODEX_MODEL || "gpt-6.1-terra",
   codexBin = resolveCodexBin(),
   codexExtra = [
     "--dangerously-bypass-approvals-and-sandbox",

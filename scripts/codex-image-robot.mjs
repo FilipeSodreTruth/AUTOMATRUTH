@@ -250,7 +250,7 @@ async function processProduct(product, imageSet) {
   // Conjunto do projeto: vem de /api/images/pending (Task 2). Desconhecido/ausente
   // cai no padrao dentro do proprio imageSetFor - sem buscar no banco aqui.
   const conjunto = imageSetFor(imageSet);
-  const codexModel = codexModelFor(imageSet, process.env.CODEX_MODEL);
+  const codexModel = codexModelFor(process.env.CODEX_MODEL);
   console.log(`  Modelo Codex: ${codexModel}`);
   console.log(`\n[${stamp()}] Produto: ${product.title} (${product.id})`);
 
