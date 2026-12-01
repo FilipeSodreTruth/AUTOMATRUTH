@@ -26,7 +26,7 @@ function safeName(name: string) {
 // Entrega um .zip PRONTO com o robo de fotos (scripts + iniciar.cmd com a URL e o
 // token ja embutidos). O operador baixa, extrai e da duplo-clique - sem terminal,
 // sem git, sem copiar token. Gera so as fotograficas 1/4 (Codex, sem custo).
-export async function GET() {
+export async function GET(request?: Request) {
   const user = await getSessionUser();
   if (!user) return NextResponse.json({ ok: false, error: "Nao autenticado." }, { status: 401 });
   // Conta cliente: as 4 fotos saem do worker pago no servidor.
@@ -45,7 +45,7 @@ export async function GET() {
     projectId: project.id,
     exp: Math.floor(Date.now() / 1000) + ROBOT_TOKEN_MAX_AGE_SECONDS,
   });
-  const baseUrl = (process.env.APP_BASE_URL || "").replace(/\/+$/, "");
+  const baseUrl = (process.env.APP_BASE_URL || (request && new URL(request.url).origin) || "").replace(/\/+$/, "");
 
   const zip = new JSZip();
   // Os scripts vivem no repo, que e copiado inteiro pra imagem (Dockerfile COPY /app),

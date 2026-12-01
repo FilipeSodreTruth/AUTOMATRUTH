@@ -54,7 +54,7 @@ describe("buildReadmeMac", () => {
   const r = buildReadmeMac({ projectName: "Loja X", token: "abc.def", baseUrl: "https://app.exemplo" });
 
   it("embute o token na linha de instalacao de uma linha", () => {
-    expect(r).toContain('AUTOMATRUTH_TOKEN="abc.def" /bin/bash -c');
+    expect(r).toContain("AUTOMATRUTH_TOKEN='abc.def' /bin/bash");
     // Instalador vem do proprio app (repo privado -> raw.githubusercontent da 404).
     expect(r).toContain("https://app.exemplo/api/images/robot-installer?token=abc.def");
     expect(r).not.toContain("raw.githubusercontent.com");
