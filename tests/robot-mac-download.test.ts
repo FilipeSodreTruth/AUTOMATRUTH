@@ -36,6 +36,7 @@ describe('download do robô para Mac', () => {
     try {
       fs.mkdirSync(path.join(root, 'scripts'));
       fs.writeFileSync(path.join(root, 'scripts/codex-image-robot.mjs'), `console.log(JSON.stringify({base:process.env.ROBOT_BASE_URL,token:process.env.ROBOT_TOKEN,args:process.argv.slice(2),cwd:process.cwd()}));`);
+      fs.copyFileSync(path.resolve('scripts/abrir-robo.mjs'), path.join(root,'scripts/abrir-robo.mjs'));
       const launcher = path.join(root, 'iniciar.command');
       const token = "literal'$(echo errado).token";
       fs.writeFileSync(launcher, buildLauncherMac({ baseUrl: 'http://localhost:3001', token }));

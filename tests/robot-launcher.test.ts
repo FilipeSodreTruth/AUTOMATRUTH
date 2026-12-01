@@ -22,7 +22,7 @@ describe("buildLauncherCmd", () => {
     expect(cmd).toContain("--token abc.def");
     expect(cmd).toContain("--roles photographic");
     expect(cmd).toContain("--watch");
-    expect(cmd).toContain("node scripts\\codex-image-robot.mjs");
+    expect(cmd).toContain("node scripts\\abrir-robo.mjs");
   });
 
   it("checa Node antes de rodar e usa CRLF (Windows)", () => {
