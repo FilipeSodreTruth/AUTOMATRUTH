@@ -1,3 +1,7 @@
+## Sessão 2026-12-01 — linha do TXT do Mac quebrava no Terminal
+
+Colada no Terminal do Mac (zsh interativo), a linha do `LEIA-ME-MAC.txt` morria com `zsh: event not found: /bin/bash`: o `!` de `"#!/bin/bash"` entre aspas duplas é expansão de histórico. Os testes de #153/#154 usaram `zsh -c`, que não expande histórico. Agora o shebang vai entre aspas simples (`lib/robot-launcher.ts`). Teste novo cola a linha num `zsh -f -i` real com `curl` falso; falha com o código anterior e passa com o novo (pulado onde não há `/bin/zsh`). Quem já tem o TXT antigo precisa baixar o ZIP de novo para ter a linha nova.
+
 ## Sessão 2026-12-01 — robô no Windows preso na conta do primeiro uso
 
 Causa provável do HTTP 400 `model_not_in_accessible_catalog` só no robô do Windows: sem modo desenvolvedor o symlink do `auth.json` falha e `isolateCodexHome` copiava o arquivo uma vez, sem nunca ressincronizar. O robô seguia na conta/workspace do primeiro uso (o Codex renova o token dentro da cópia), enquanto o Codex interativo usava o login atual. No Mac o symlink sempre acompanhou o login. Código do Codex 0.172 (`codex-rs/login/src/auth/storage.rs`, `storage_file.rs`): grava `auth.json` por temporário + rename, resolve symlink e recusa hard link; cópia/hard link não têm conserto.
