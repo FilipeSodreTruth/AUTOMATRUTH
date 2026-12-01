@@ -1,3 +1,11 @@
+## Sessão 2026-12-01 — robô no Windows preso na conta do primeiro uso
+
+Causa provável do HTTP 400 `model_not_in_accessible_catalog` só no robô do Windows: sem modo desenvolvedor o symlink do `auth.json` falha e `isolateCodexHome` copiava o arquivo uma vez, sem nunca ressincronizar. O robô seguia na conta/workspace do primeiro uso (o Codex renova o token dentro da cópia), enquanto o Codex interativo usava o login atual. No Mac o symlink sempre acompanhou o login. Código do Codex 0.172 (`codex-rs/login/src/auth/storage.rs`, `storage_file.rs`): grava `auth.json` por temporário + rename, resolve symlink e recusa hard link; cópia/hard link não têm conserto.
+
+Correção: o robô só isola o `CODEX_HOME` quando o `auth.json` é symlink para o real. Sem isso (Windows comum, cópia antiga ou credencial no cofre do sistema), usa o perfil normal do operador e separa o PNG e o uso de tokens pelo `session id` do `codex exec` (`generated_images/<id>/`, `rollout-...-<id>.jsonl`). Sem `session id` no perfil compartilhado, recusa em vez de escolher um PNG. Cópias antigas não são apagadas. O terminal do robô mostra o modo do perfil e a conta usada.
+
+Validação: 359 arquivos e 3.744 testes aprovados (3 arquivos/26 testes ignorados); `tsc --noEmit` sem erros. Os testes novos falham com o código anterior. `scripts/diagnostico-perfil-windows.mjs` roda o Codex CLI real com chave falsa: reproduz a cópia congelada após novo `codex login`, confirma o perfil normal com symlink negado e o `session id` igual ao nome da sessão gravada; passou no Mac e roda no workflow `robo-perfil-windows.yml` (windows-latest). Não validado: geração real de foto por conta autenticada no Windows.
+
 ## Sessão 2026-11-17 — identidade amarela SOS Ponto Óleo e Filtro
 
 Projeto `cmwko7s2m0p32hr8d313jmpnj`: cor de destaque fixa `#FFF805` e instrução de predominância em fundos, cenário e grafismos; preserva a cor real do produto e fundo branco da capa. Aplica em briefs novos e em cache na API do robô e no worker, inclusive fallback sem brief. Outros projetos mantêm suas regras. Imagens existentes não são alteradas automaticamente.
