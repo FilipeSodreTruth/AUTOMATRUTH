@@ -300,6 +300,11 @@ function collectCodexImage({ codexBin, startMs, antes }, res) {
   const usage = latestSessionUsage(startMs);
 
   const combined = String(res.stdout || "") + "\n" + String(res.stderr || "");
+  if (/"subreason"\s*:\s*"model_not_in_accessible_catalog"/.test(combined)) {
+    const version = spawnSync(codexBin, ["--version"], { encoding: "utf8", timeout: 5000 });
+    console.error("Executável do robô:", codexBin, "Versão:", version.stdout?.trim() || "indisponível");
+    return { ok: false, modelUnavailable: true, usage, error: "A conta usada pelo robô não tem acesso ao modelo solicitado nesta execução." };
+  }
   // Sessao do Codex/ChatGPT revogada -> NAO adianta tentar de novo (precisa relogar).
   if (/token_revoked|refresh_token_invalidated|invalidated oauth token|refresh token was revoked|session has ended|log ?out and sign ?in again/i.test(combined)) {
     return { ok: false, authError: true, error: "Sessao do Codex expirou/foi revogada - rode 'codex login' de novo no PC do robo." };

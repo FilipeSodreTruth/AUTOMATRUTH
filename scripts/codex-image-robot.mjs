@@ -462,6 +462,10 @@ async function processProduct(product, imageSet) {
       fail++;
       // SESSAO DO CODEX REVOGADA/EXPIRADA: nao adianta tentar mais NADA (ficaria so
       // gastando e falhando). Para o robo na hora com instrucao clara de relogin.
+      if (gen.modelUnavailable) {
+        console.error(gen.error, "Modelo:", codexModel, "Conta:", readCodexAccountIdentity()?.email || "indisponível", "Perfil:", codexHome);
+        process.exit(3);
+      }
       if (gen.authError) {
         console.error(`\n🔑 ${gen.error}`);
         console.error(`   No PC do robo:  codex logout && codex login   (depois reabra o robo com o mesmo comando --watch).`);
