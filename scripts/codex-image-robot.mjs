@@ -35,7 +35,7 @@ import { buildImageEditContext, imageCorrectionText, buildImageGenerationContext
 import { writeFileSync, readFileSync, mkdtempSync, mkdirSync, copyFileSync, existsSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { imageSetFor, buildPrompt, buildReferenceStylePrompt, buildIdeaPhotoPrompt, isolateCodexHome, runCodexImage, runCodexImageAsync, readCodexAccountIdentity } from "./codex-image-lib.mjs";
+import { imageSetFor, buildPrompt, buildReferenceStylePrompt, buildIdeaPhotoPrompt, isolateCodexHome, codexHomeMode, runCodexImage, runCodexImageAsync, readCodexAccountIdentity } from "./codex-image-lib.mjs";
 
 import { robotImageJobs, furnitureReferenceUrls, productReferenceLimit, furnitureStyleReferenceUrl, codexModelFor, furnitureToolReferenceInstructions } from "./furniture-image-runtime.mjs";
 
@@ -72,8 +72,11 @@ if (!baseUrl || !token) {
 // CODEX_HOME so deste robo, derivado do token (que e por projeto): sem isso dois
 // robos no mesmo PC dividem ~/.codex/generated_images e um leva o PNG do outro -
 // incidente 2026-08-31, 11 pares de produtos de clientes diferentes trocados.
+// Sem symlink (Windows comum) o robo usa o perfil normal e separa o PNG pelo
+// session id - ver isolateCodexHome.
 const codexHome = isolateCodexHome(token);
-console.log(`Pasta do Codex deste robo: ${codexHome}`);
+console.log(`Pasta do Codex deste robo: ${codexHome} (${codexHomeMode() === "isolado" ? "isolada, login ligado ao do Codex" : "mesma do Codex interativo"})`);
+console.log(`Conta do Codex usada pelo robo: ${readCodexAccountIdentity()?.email || "indisponivel"}`);
 
 if (localDir) {
   mkdirSync(localDir, { recursive: true });
@@ -463,7 +466,7 @@ async function processProduct(product, imageSet) {
       // SESSAO DO CODEX REVOGADA/EXPIRADA: nao adianta tentar mais NADA (ficaria so
       // gastando e falhando). Para o robo na hora com instrucao clara de relogin.
       if (gen.modelUnavailable) {
-        console.error(gen.error, "Modelo:", codexModel, "Conta:", readCodexAccountIdentity()?.email || "indisponível", "Perfil:", codexHome);
+        console.error(gen.error, "Modelo:", codexModel, "Conta:", readCodexAccountIdentity()?.email || "indisponível", "Perfil:", codexHome, codexHomeMode());
         process.exit(3);
       }
       if (gen.authError) {

@@ -1,0 +1,25 @@
+name: Robô no Windows - perfil do Codex
+on:
+  push:
+    branches: [fix/robo-perfil-codex]
+  pull_request:
+    paths:
+      - scripts/codex-image-lib.mjs
+      - scripts/codex-image-robot.mjs
+      - scripts/diagnostico-perfil-windows.mjs
+      - .github/workflows/robo-perfil-windows.yml
+permissions:
+  contents: read
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      # CLI oficial, mesma versão vista no /status dos operadores. Credencial
+      # FALSA dentro do script; nenhum segredo do repositório é usado.
+      - run: npm install --global @openai/codex@0.172.0
+      - run: node scripts/diagnostico-perfil-windows.mjs

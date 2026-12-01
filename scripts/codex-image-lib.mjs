@@ -1,10 +1,10 @@
 // Execucao no Codex (image_gen). Os PROMPTS moram em image-prompt.mjs (fonte unica,
 // usada tambem pelo worker de servidor). Re-exportados aqui para compatibilidade.
 import { spawn, spawnSync } from "node:child_process";
-import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, statSync, symlinkSync } from "node:fs";
+import { existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, readlinkSync, statSync, symlinkSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { homedir, tmpdir } from "node:os";
-import { delimiter, join, resolve } from "node:path";
+import { basename, delimiter, dirname, join, resolve } from "node:path";
 export { IMAGE_SET, imageSetFor, buildPrompt, buildReferenceStylePrompt, buildIdeaPhotoPrompt, commonRules, FIDELITY, FORBIDDEN_COPY, BRAND_STYLE, CATEGORY_AMBIANCE } from "./image-prompt.mjs";
 
 // INCIDENTE 2026-08-31: o Codex salva todo PNG em ~/.codex/generated_images, um
@@ -18,22 +18,68 @@ export { IMAGE_SET, imageSetFor, buildPrompt, buildReferenceStylePrompt, buildId
 // diretorio compartilhado pra colidir. O auth.json vai por SYMLINK para o
 // arquivo real (nao copia): o Codex rotaciona o refresh token nele, e uma copia
 // por pasta faria um robo invalidar o login dos outros.
-export function isolateCodexHome(seed) {
+//
+// INCIDENTE 2026-11/12 (Windows, HTTP 400 model_not_in_accessible_catalog): no
+// Windows sem modo desenvolvedor o symlink falha e a versao antiga COPIAVA o
+// auth.json uma unica vez - e nunca mais sincronizava (existsSync(destino)). O
+// robo ficava preso na conta/workspace do primeiro uso (o proprio Codex renova o
+// token dentro da copia, entao o login "funciona", mas na conta antiga) enquanto
+// o Codex interativo usava o login atual. Copia nao tem conserto: o Codex 0.172
+// grava auth.json por arquivo temporario + rename (resolve symlink, mas recusa
+// hard link) e rotaciona o refresh token - duas copias se revogam ("refresh
+// token was revoked"). Por isso: so isola quando o auth.json e SYMLINK. Sem
+// symlink, o robo usa o perfil normal do operador (mesmo login do interativo)
+// e acha o PNG dele pelo "session id" da execucao (generated_images/<sessao>/).
+let modoPerfil = "isolado";
+export function codexHomeMode() { return modoPerfil; }
+
+function apontaPara(destino, origem) {
+  try { return lstatSync(destino).isSymbolicLink() && resolve(dirname(destino), readlinkSync(destino)) === resolve(origem); }
+  catch { return false; }
+}
+
+export function isolateCodexHome(seed, { criarSymlink = symlinkSync } = {}) {
   const real = process.env.CODEX_HOME || join(homedir(), ".codex");
   const marca = createHash("sha256").update(String(seed || "default")).digest("hex").slice(0, 10);
   const isolado = join(homedir(), `.codex-automatruth-${marca}`);
-  mkdirSync(join(isolado, "generated_images"), { recursive: true });
-  for (const nome of ["auth.json", "config.toml"]) {
-    const origem = join(real, nome);
-    const destino = join(isolado, nome);
-    if (!existsSync(origem) || existsSync(destino)) continue;
-    // Windows sem modo desenvolvedor nao cria symlink: cai pra copia. O login
-    // ainda funciona; so o refresh deixa de ser compartilhado (ver acima).
-    try { symlinkSync(origem, destino); }
-    catch { try { copyFileSync(origem, destino); } catch { /* segue sem */ } }
+  const authOrigem = join(real, "auth.json");
+  const authDestino = join(isolado, "auth.json");
+  // Sem auth.json no perfil normal (sem login, ou credencial no cofre do sistema,
+  // que e chaveado pelo caminho do CODEX_HOME) nao ha o que compartilhar.
+  let compartilhaLogin = false;
+  if (existsSync(authOrigem)) {
+    mkdirSync(join(isolado, "generated_images"), { recursive: true });
+    if (apontaPara(authDestino, authOrigem)) compartilhaLogin = true;
+    else if (!existsSync(authDestino) && !isSymlinkQuebrado(authDestino)) {
+      try { criarSymlink(authOrigem, authDestino); compartilhaLogin = true; } catch { /* Windows sem permissao */ }
+    }
+    // auth.json COPIA (versao antiga no Windows) fica onde esta, sem uso: nao
+    // apagamos nada do PC do operador.
   }
+  if (!compartilhaLogin) {
+    modoPerfil = "compartilhado";
+    process.env.CODEX_HOME = real;
+    return real;
+  }
+  const cfgOrigem = join(real, "config.toml");
+  const cfgDestino = join(isolado, "config.toml");
+  if (existsSync(cfgOrigem) && !existsSync(cfgDestino) && !isSymlinkQuebrado(cfgDestino)) {
+    try { criarSymlink(cfgOrigem, cfgDestino); } catch { /* segue com o padrao do Codex */ }
+  }
+  modoPerfil = "isolado";
   process.env.CODEX_HOME = isolado;
   return isolado;
+}
+
+function isSymlinkQuebrado(p) {
+  try { return lstatSync(p).isSymbolicLink() && !existsSync(p); } catch { return false; }
+}
+
+// O Codex imprime "session id: <uuid>" no cabecalho do `codex exec` e salva o PNG
+// em generated_images/<session id>/<call>.png e a sessao em rollout-...-<id>.jsonl.
+export function parseCodexSessionId(output) {
+  const m = /session id:\s*([0-9a-f][0-9a-f-]{7,})/i.exec(String(output || ""));
+  return m ? m[1].toLowerCase() : null;
 }
 
 // Identidade REAL da conta ChatGPT logada no Codex (nao o usuario do APP, que e
@@ -44,8 +90,8 @@ export function isolateCodexHome(seed) {
 // auth.json: tokens.id_token e um JWT OIDC com a claim "email" da conta.
 // So DECODIFICAMOS localmente (nao validamos assinatura - nao e checagem de
 // seguranca, e leitura de um arquivo que o proprio Codex escreveu na maquina).
-// isolateCodexHome ja fez CODEX_HOME apontar pro auth.json real via symlink,
-// entao isto funciona tanto isolado quanto nao.
+// isolateCodexHome so isola quando o auth.json e symlink pro real (senao usa o
+// perfil normal), entao isto le sempre o login atual do operador.
 export function readCodexAccountIdentity() {
   try {
     const home = process.env.CODEX_HOME || join(homedir(), ".codex");
@@ -97,7 +143,7 @@ const TOKENS_SANIDADE_MAX = 10_000_000;
 // janela de tempo teria mtime recente mas birthtime antigo, e não deve ser
 // confundida com a sessao desta imagem (bug real ja visto: token_count de uma
 // sessao interativa de dezenas/centenas de milhoes sendo creditado a 1 imagem).
-export function latestSessionUsage(sinceMs) {
+export function latestSessionUsage(sinceMs, sessionId = null) {
   const dir = join(process.env.CODEX_HOME || join(homedir(), ".codex"), "sessions");
   if (!existsSync(dir)) return null;
   let newest = null;
@@ -111,6 +157,9 @@ export function latestSessionUsage(sinceMs) {
         try {
           const st = statSync(p);
           const criada = st.birthtimeMs || st.mtimeMs;
+          // Com o id da sessao, so o arquivo dela - no perfil compartilhado o
+          // operador pode ter uma sessao interativa criada na mesma janela.
+          if (sessionId && !e.name.endsWith(`${sessionId}.jsonl`)) continue;
           if (criada >= sinceMs && (!newest || criada > newest.criada)) newest = { p, criada };
         } catch { /* ignora */ }
       }
@@ -280,29 +329,33 @@ export async function runCodexImageAsync(options, { signal } = {}) {
   if (signal?.aborted) return { ok: false, cancelled: true, error: "Geração cancelada pelo operador." };
   const job = prepareCodexImage(options);
   const res = await runCodexProcess(job.codexBin, job.args, { input: job.prompt, cwd: job.workDir, signal });
-  if (res.cancelled) return { ok: false, cancelled: true, error: "Geração cancelada pelo operador.", usage: latestSessionUsage(job.startMs) };
+  if (res.cancelled) {
+    const sessionId = parseCodexSessionId(String(res.stdout || "") + "\n" + String(res.stderr || ""));
+    return { ok: false, cancelled: true, error: "Geração cancelada pelo operador.", usage: latestSessionUsage(job.startMs, sessionId) };
+  }
   return collectCodexImage(job, res);
 }
 
 function collectCodexImage({ codexBin, startMs, antes }, res) {
   if (res.stdout) process.stdout.write(res.stdout);
   if (res.stderr) process.stderr.write(res.stderr);
+  const combined = String(res.stdout || "") + "\n" + String(res.stderr || "");
+  const sessionId = parseCodexSessionId(combined);
   if (res.error) {
     const isEnoent = res.error.code === "ENOENT";
     const hint = isEnoent && process.platform === "win32"
       ? ` (nao achei o executavel "${codexBin}" — no Windows aponte CODEX_BIN para o codex.exe nativo, ex.: set CODEX_BIN=C:\\Users\\voce\\.codex\\bin\\codex.exe)`
       : "";
-    return { ok: false, error: res.error.message + hint, usage: latestSessionUsage(startMs) };
+    return { ok: false, error: res.error.message + hint, usage: latestSessionUsage(startMs, sessionId) };
   }
 
   // Mesmo quando o Codex nao entrega PNG, a sessao pode ter consumido cota.
   // O robo registra essa execucao separadamente do upload da imagem.
-  const usage = latestSessionUsage(startMs);
+  const usage = latestSessionUsage(startMs, sessionId);
 
-  const combined = String(res.stdout || "") + "\n" + String(res.stderr || "");
   if (/"subreason"\s*:\s*"model_not_in_accessible_catalog"/.test(combined)) {
     const version = spawnSync(codexBin, ["--version"], { encoding: "utf8", timeout: 5000 });
-    console.error("Executável do robô:", codexBin, "Versão:", version.stdout?.trim() || "indisponível");
+    console.error("Executável do robô:", codexBin, "Versão:", version.stdout?.trim() || "indisponível", "Perfil do Codex:", codexHomeMode(), process.env.CODEX_HOME || "");
     return { ok: false, modelUnavailable: true, usage, error: "A conta usada pelo robô não tem acesso ao modelo solicitado nesta execução." };
   }
   // Sessao do Codex/ChatGPT revogada -> NAO adianta tentar de novo (precisa relogar).
@@ -323,6 +376,13 @@ function collectCodexImage({ codexBin, startMs, antes }, res) {
   found = [...porCaminho.values()];
   // So os PNGs que NASCERAM nesta geracao.
   found = found.filter((f) => !antes.has(f.path));
+  // Com o id da sessao, so vale o PNG da pasta DESTA execucao. No perfil
+  // compartilhado (Windows sem symlink) isso e obrigatorio: a pasta e a mesma
+  // do Codex interativo e de outros robos do PC.
+  if (sessionId) found = found.filter((f) => basename(dirname(f.path)).toLowerCase() === sessionId);
+  else if (codexHomeMode() === "compartilhado") {
+    return { ok: false, error: "Nao achei o 'session id' na saida do Codex - sem ele nao da pra saber qual PNG e desta geracao no perfil compartilhado. Atualize o Codex.", usage };
+  }
   found.sort((a, b) => b.mtimeMs - a.mtimeMs);
   // Mais de um PNG novo = nao da pra saber qual e o desta geracao. NUNCA chutar:
   // chutar e exatamente o que gravou foto de um cliente no produto de outro.
