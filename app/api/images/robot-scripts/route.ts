@@ -13,9 +13,9 @@ export const dynamic = "force-dynamic";
 // 404 desde que o repo virou privado - o launcher caia no fallback silencioso e
 // rodava prompt velho pra sempre. Auth: token scope "robot" (middleware).
 // Zip (nao tar.gz) porque JSZip ja e dependencia; o mac extrai com `unzip`.
-export async function GET(request?: Request) {
+export async function GET(request: Request) {
   const scriptsDir = join(process.cwd(), "scripts");
-  if (request && new URL(request.url).searchParams.get("formato") === "json") {
+  if (new URL(request.url).searchParams.get("formato") === "json") {
     const files = Object.fromEntries(await Promise.all(ROBOT_RUNTIME_FILES.map(async name => [name, await readFile(join(scriptsDir, name), "utf8")])));
     const version = createHash("sha256").update(JSON.stringify(files)).digest("hex");
     return NextResponse.json({ files, version }, { headers: { "cache-control": "no-store" } });

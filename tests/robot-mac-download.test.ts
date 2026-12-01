@@ -15,7 +15,7 @@ describe('download do robô para Mac', () => {
   it('o ZIP traz o iniciar.command executável com o token do projeto embutido', async () => {
     vi.stubEnv('APP_BASE_URL', 'http://localhost:3001');
     try {
-      const response = await GET();
+      const response = await GET(new Request("http://localhost/api/images/robot-launcher"));
       const zip = await JSZip.loadAsync(await response.arrayBuffer());
       const file = zip.file('iniciar.command');
       expect(file).not.toBeNull();
