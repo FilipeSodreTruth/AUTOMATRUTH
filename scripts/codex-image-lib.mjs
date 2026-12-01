@@ -163,6 +163,8 @@ export function resolveCodexBin() {
   for (const d of dirs) {
     const exe = join(d, "codex.exe");
     try { if (existsSync(exe)) return exe; } catch { /* ignora */ }
+    const npmEntry = join(d, "node_modules", "@openai", "codex", "bin", "codex.js");
+    if (existsSync(join(d, "codex.cmd")) && existsSync(npmEntry)) return npmEntry;
   }
   // Codex instalado via npm (so cria codex.cmd, sem codex.exe no PATH): o binario
   // NATIVO fica aninhado em
@@ -202,6 +204,12 @@ export function resolveCodexBin() {
 //
 // Chamadores podem escolher o condutor por conjunto; o padrão geral legado
 // continua Terra. CODEX_MODEL mantém o override explícito do operador.
+export function codexInvocation(bin, args) {
+  return process.platform === "win32" && /\.js$/i.test(bin)
+    ? { command: process.execPath, args: [bin, ...args] }
+    : { command: bin, args };
+}
+
 function prepareCodexImage({
   images,
   prompt,
@@ -233,7 +241,8 @@ function prepareCodexImage({
   // com personagem/marca licenciada - Harry Potter, Disney, etc. - sao bloqueados).
   // Ainda imprimimos o output, so que ao final (spawnSync ja bloqueia ate terminar).
   // stderr tambem em PIPE: o erro de SESSAO REVOGADA (token_revoked etc.) sai nele.
-  return { codexBin, args: ["exec", ...codexExtra, "--image", ...absImages], workDir, prompt, startMs, antes };
+  const invocation = codexInvocation(codexBin, ["exec", ...codexExtra, "--image", ...absImages]);
+  return { codexBin: invocation.command, args: invocation.args, entry: codexBin, workDir, prompt, startMs, antes };
 }
 
 export function runCodexImage(options) {
@@ -284,7 +293,7 @@ export async function runCodexImageAsync(options, { signal } = {}) {
   return collectCodexImage(job, res);
 }
 
-function collectCodexImage({ codexBin, startMs, antes }, res) {
+function collectCodexImage({ codexBin, entry, startMs, antes }, res) {
   if (res.stdout) process.stdout.write(res.stdout);
   if (res.stderr) process.stderr.write(res.stderr);
   if (res.error) {
@@ -301,8 +310,9 @@ function collectCodexImage({ codexBin, startMs, antes }, res) {
 
   const combined = String(res.stdout || "") + "\n" + String(res.stderr || "");
   if (/"subreason"\s*:\s*"model_not_in_accessible_catalog"/.test(combined)) {
-    const version = spawnSync(codexBin, ["--version"], { encoding: "utf8", timeout: 5000 });
-    console.error("Executável do robô:", codexBin, "Versão:", version.stdout?.trim() || "indisponível");
+    const invocation = codexInvocation(entry, ["--version"]);
+    const version = spawnSync(invocation.command, invocation.args, { encoding: "utf8", timeout: 5000 });
+    console.error("Executável do robô:", entry, "Versão:", version.stdout?.trim() || "indisponível");
     return { ok: false, modelUnavailable: true, usage, error: "A conta usada pelo robô não tem acesso ao modelo solicitado nesta execução." };
   }
   // Sessao do Codex/ChatGPT revogada -> NAO adianta tentar de novo (precisa relogar).
