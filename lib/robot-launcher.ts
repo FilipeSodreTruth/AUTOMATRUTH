@@ -145,8 +145,8 @@ export function buildReadmeMac(opts: { projectName: string; token: string; baseU
   const linha = [
     '(tmp=$(mktemp) || exit 1',
     "trap 'rm -f \"$tmp\"' EXIT",
-    `status=$(curl -sS --max-time 60 -o "$tmp" -w '%{http_code}' ${quote(url.href)}) || { echo "Falha de conexão. Confira a internet e tente novamente."; exit 1; }`,
-    'case "$status" in 401|403) echo "Acesso recusado. Baixe um ZIP novo no projeto e copie a linha do TXT novo."; exit 1;; 200) ;; *) echo "Falha ao baixar o instalador (HTTP $status)."; exit 1;; esac',
+    `http_code=$(curl -sS --max-time 60 -o "$tmp" -w '%{http_code}' ${quote(url.href)}) || { echo "Falha de conexão. Confira a internet e tente novamente."; exit 1; }`,
+    'case "$http_code" in 401|403) echo "Acesso recusado. Baixe um ZIP novo no projeto e copie a linha do TXT novo."; exit 1;; 200) ;; *) echo "Falha ao baixar o instalador (HTTP $http_code)."; exit 1;; esac',
     'head -n 1 "$tmp" | grep -qx "#!/bin/bash" || { echo "Resposta inválida do servidor. Instalação interrompida."; exit 1; }',
     `AUTOMATRUTH_TOKEN=${quote(opts.token)} /bin/bash "$tmp")`,
   ].join("; ");
