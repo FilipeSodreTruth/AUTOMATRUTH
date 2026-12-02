@@ -30,7 +30,7 @@ import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, rmSync, chmodSync 
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 
-async function exerciseRobot({imageSet='moveis',email='contas.truthcommerce@gmail.com',baseAvailable=true,slot,referenceCount=1,styleGuide=false,guideAvailable=true,editing=true,codexRefs,codexModel,reviewerReference=false}={}) {
+async function exerciseRobot({imageSet='moveis',email='contas.truthcommerce@gmail.com',baseAvailable=true,slot,referenceCount=1,styleGuide=false,guideAvailable=true,editing=true,codexRefs,codexModel,reviewerReference=false,failWith=null}={}) {
   const slotKey=slot || (imageSet==='moveis'?'2-moveis-ambientada':'1-fundo-branco');
   const dir=mkdtempSync(join(tmpdir(),'furniture-runtime-'));
   const home=join(dir,'auth'); mkdirSync(home);
@@ -38,8 +38,9 @@ async function exerciseRobot({imageSet='moveis',email='contas.truthcommerce@gmai
   writeFileSync(join(home,'auth.json'),JSON.stringify({tokens:{id_token:`fake.${claims}.fake`}}));
   const fake=join(dir,'codex'); const capture=join(dir,'capture.json');
   writeFileSync(fake,`#!${process.execPath}\nconst fs=require('node:fs');let prompt='';process.stdin.on('data',d=>prompt+=d);process.stdin.on('end',()=>{const args=process.argv.slice(2);const index=args.indexOf('--image');fs.writeFileSync(process.env.CAPTURE,JSON.stringify({prompt,args,images:args.slice(index+1).map(p=>fs.readFileSync(p,'utf8'))}));fs.writeFileSync(process.env.CODEX_HOME+'/generated_images/result.png','generated');});`);
+  if(failWith) writeFileSync(fake,`#!${process.execPath}\nprocess.stdin.resume();process.stdin.on('end',()=>{console.error(${JSON.stringify(failWith)});process.exit(1);});`);
   chmodSync(fake,0o755);
-  const uploads=[]; const pathNames=[]; const claimBodies=[]; const usage=[];
+  const uploads=[]; const pathNames=[]; const claimBodies=[]; const usage=[]; const robotErrors=[];
   const server=createServer(async(req,res)=>{
     const url=new URL(req.url,'http://localhost'); pathNames.push(url.pathname);
     let text='';for await(const part of req) text+=part;
@@ -52,6 +53,7 @@ async function exerciseRobot({imageSet='moveis',email='contas.truthcommerce@gmai
     }
     if(url.pathname==='/api/images/upload') uploads.push(body);
     if(url.pathname==='/api/images/usage') usage.push(body);
+    if(url.pathname==='/api/images/robot-error') robotErrors.push(body);
     if(url.pathname==='/style-guide'&&!guideAvailable){res.statusCode=503;res.end('guide unavailable');return;}
     if(/^\/(cover|supplier(?:-\d+)?|old-ambient|style-guide|reviewer-detail)$/.test(url.pathname)){res.end(url.pathname);return;}
     res.setHeader('content-type','application/json');res.end(JSON.stringify(response));
@@ -67,15 +69,30 @@ async function exerciseRobot({imageSet='moveis',email='contas.truthcommerce@gmai
       child.stdout.on('data',d=>output+=d);child.stderr.on('data',d=>output+=d);child.on('error',reject);child.on('close',code=>resolveResult(code));
     });
     let captured=null;try{captured=JSON.parse(readFileSync(capture,'utf8'));}catch{}
-    return {result,output,captured,uploads,pathNames,claimBodies,usage};
+    return {result,output,captured,uploads,pathNames,claimBodies,usage,robotErrors};
   } finally {
     server.closeAllConnections();await new Promise(r=>server.close(r));
-    const isolated=output.match(/Pasta do Codex deste robo: ([^\n]+)/)?.[1];
-    if(isolated)rmSync(isolated,{recursive:true,force:true}); rmSync(dir,{recursive:true,force:true});
+    // So apaga a pasta ISOLADA do robo (nunca um perfil compartilhado/real).
+    const isolated=output.match(/Pasta do Codex deste robo: (\S+)/)?.[1];
+    if(isolated&&isolated.includes('.codex-automatruth-'))rmSync(isolated,{recursive:true,force:true}); rmSync(dir,{recursive:true,force:true});
   }
 }
 
 describe('execução real do robô com gerador falso',()=>{
+  // 2026-12-02: a falha so aparecia no terminal do operador. Agora o robo envia
+  // o motivo ao app (/usage?tab=erros) antes de parar.
+  it('envia ao app o erro 400 do Codex antes de parar',async()=>{
+    const erro='ERROR: unexpected status 400 Bad Request: {"error":{"code":"model_not_found","subreason":"model_not_in_accessible_catalog"}}';
+    const r=await exerciseRobot({imageSet:'padrao',editing:false,failWith:erro});
+    expect(r.result).toBe(3);
+    expect(r.robotErrors).toHaveLength(1);
+    expect(r.robotErrors[0]).toMatchObject({fase:'geracao',productId:'p',slot:'1-fundo-branco',codexAccountEmail:'contas.truthcommerce@gmail.com'});
+    expect(r.robotErrors[0].error).toContain('model_not_in_accessible_catalog');
+    expect(r.robotErrors[0].model).toBeTruthy();
+    expect(r.robotErrors[0].platform).toContain(process.platform);
+    expect(['isolado','compartilhado']).toContain(r.robotErrors[0].profileMode);
+  },15000);
+
   it('anexa seis fotos reais e a guia por último sem contaminar contagem e auditoria',async()=>{
     const r=await exerciseRobot({slot:'3-moveis-editorial',referenceCount:8,styleGuide:true,editing:false});
     expect(r.result).toBe(0);

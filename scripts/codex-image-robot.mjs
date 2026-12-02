@@ -33,9 +33,11 @@
 
 import { buildImageEditContext, imageCorrectionText, buildImageGenerationContext } from "./image-edit-context.mjs";
 import { writeFileSync, readFileSync, mkdtempSync, mkdirSync, copyFileSync, existsSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
-import { imageSetFor, buildPrompt, buildReferenceStylePrompt, buildIdeaPhotoPrompt, isolateCodexHome, codexHomeMode, runCodexImage, runCodexImageAsync, readCodexAccountIdentity } from "./codex-image-lib.mjs";
+import { release, tmpdir } from "node:os";
+import { basename, dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { spawnSync } from "node:child_process";
+import { imageSetFor, buildPrompt, buildReferenceStylePrompt, buildIdeaPhotoPrompt, isolateCodexHome, codexHomeMode, runCodexImage, runCodexImageAsync, readCodexAccountIdentity, resolveCodexBin, codexInvocation } from "./codex-image-lib.mjs";
 
 import { robotImageJobs, furnitureReferenceUrls, productReferenceLimit, furnitureStyleReferenceUrl, codexModelFor, furnitureToolReferenceInstructions } from "./furniture-image-runtime.mjs";
 
@@ -223,6 +225,42 @@ async function reportBlocked(productId, reason, slot, generationId) {
   } catch { return false; }
 }
 
+// Manda ao app o MOTIVO de cada falha (antes so aparecia no terminal do
+// operador). Sem login, token ou prompt: o servidor ainda limpa o texto.
+// Aparece em /usage?tab=erros. Nunca derruba o robo se o envio falhar.
+let codexVersionCache;
+function codexVersion() {
+  if (codexVersionCache !== undefined) return codexVersionCache;
+  try {
+    const inv = codexInvocation(resolveCodexBin(), ["--version"]);
+    codexVersionCache = spawnSync(inv.command, inv.args, { encoding: "utf8", timeout: 5000 }).stdout?.trim() || null;
+  } catch { codexVersionCache = null; }
+  return codexVersionCache;
+}
+const robotVersion = (() => {
+  const pasta = basename(dirname(dirname(fileURLToPath(import.meta.url))));
+  return /^[a-f0-9]{64}$/.test(pasta) ? pasta.slice(0, 12) : "local";
+})();
+async function reportRobotError({ fase, productId = null, slot = null, error, detail = "", model = process.env.CODEX_MODEL || null }) {
+  try {
+    await fetch(`${baseUrl}/api/images/robot-error?${q}`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      signal: AbortSignal.timeout(10_000),
+      body: JSON.stringify({
+        fase, productId, slot,
+        error: [error, detail].filter(Boolean).join("\n"),
+        model,
+        codexVersion: codexVersion(),
+        platform: `${process.platform} ${release()} node ${process.versions.node}`,
+        profileMode: codexHomeMode(),
+        robotVersion,
+        codexAccountEmail: readCodexAccountIdentity()?.email || null,
+      }),
+    });
+  } catch { /* sem rede: o terminal ja mostrou o erro */ }
+}
+
 // Registra a cota/tokens logo depois de cada execucao do Codex, sem depender do
 // upload: a imagem pode ser salva localmente ou a tentativa pode falhar.
 async function reportCodexUsage(productId, slot, gen) {
@@ -367,6 +405,7 @@ async function processProduct(product, imageSet) {
       }
     } catch (e) {
       console.error(`  - ${img.label} [${img.key}] claim falhou: ${e.message} - pulando.`);
+      await reportRobotError({ fase: "claim", model: codexModel, productId: product.id, slot: img.key, error: `claim falhou: ${e.message}` });
       continue;
     }
 
@@ -382,6 +421,7 @@ async function processProduct(product, imageSet) {
     let refsDoSlot = requiredReferences ? await baixarLista(requiredReferences) : await refsParaSlot(img.key, claimJson.refImageUrl);
     if (!refsDoSlot.paths.length || (requiredReferences && refsDoSlot.urls.length !== requiredReferences.length)) {
       console.error("    ✗ Falha ao baixar uma referência obrigatória da edição; pedido preservado para nova tentativa.");
+      await reportRobotError({ fase: "geracao", model: codexModel, productId: product.id, slot: img.key, error: "    ✗ Falha ao baixar uma referência obrigatória da edição; pedido preservado para nova tentativa.".trim() });
       await releaseSlot(product.id, img.key, claimJson.generationId);
       failCounts.set(`${product.id}:${img.key}`, (failCounts.get(`${product.id}:${img.key}`) || 0) + 1);
       fail++;
@@ -397,6 +437,7 @@ async function processProduct(product, imageSet) {
     const styleReferences = styleReferenceUrl ? await baixarLista([styleReferenceUrl]) : { paths: [], urls: [] };
     if (styleReferenceUrl && !styleReferences.paths.length) {
       console.error("    ✗ Falha ao baixar a guia visual de estilo; pedido preservado para nova tentativa.");
+      await reportRobotError({ fase: "geracao", model: codexModel, productId: product.id, slot: img.key, error: "    ✗ Falha ao baixar a guia visual de estilo; pedido preservado para nova tentativa.".trim() });
       await releaseSlot(product.id, img.key, claimJson.generationId);
       failCounts.set(`${product.id}:${img.key}`, (failCounts.get(`${product.id}:${img.key}`) || 0) + 1);
       fail++;
@@ -461,6 +502,7 @@ async function processProduct(product, imageSet) {
       continue;
     }
     if (!gen.ok) {
+      await reportRobotError({ fase: "geracao", model: codexModel, productId: product.id, slot: img.key, error: gen.error, detail: gen.detail });
       if (!gen.blocked) await releaseSlot(product.id, img.key, claimJson.generationId);
       fail++;
       // SESSAO DO CODEX REVOGADA/EXPIRADA: nao adianta tentar mais NADA (ficaria so
@@ -543,12 +585,14 @@ async function processProduct(product, imageSet) {
         console.log(`    - geração cancelada ou substituída pelo operador: resultado ignorado.`);
       } else {
         console.error(`    ✗ upload falhou (${upRes.status}): ${upJson.error || "resposta invalida"}`);
+        await reportRobotError({ fase: "upload", model: codexModel, productId: product.id, slot: img.key, error: `upload falhou (HTTP ${upRes.status}): ${upJson.error || "resposta invalida"}` });
         failCounts.set(`${product.id}:${img.key}`, (failCounts.get(`${product.id}:${img.key}`) || 0) + 1);
         await releaseSlot(product.id, img.key, claimJson.generationId);
         fail++;
       }
     } catch (e) {
       console.error(`    ✗ upload erro: ${e.message}`);
+      await reportRobotError({ fase: "upload", model: codexModel, productId: product.id, slot: img.key, error: `upload erro: ${e.message}` });
       await releaseSlot(product.id, img.key, claimJson.generationId);
       fail++;
     }
