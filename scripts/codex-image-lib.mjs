@@ -345,7 +345,22 @@ export async function runCodexImageAsync(options, { signal } = {}) {
   return collectCodexImage(job, res);
 }
 
-function collectCodexImage({ codexBin, entry, startMs, antes }, res) {
+// Linhas de ERRO da saida do Codex (sem o prompt, que vem no meio da saida),
+// para o robo mandar ao app junto com a falha - o resumo em pt-BR perde o
+// status HTTP, code e subreason que diagnosticam o problema.
+export function codexErrorLines(output, max = 15) {
+  return String(output || "").split(/\r?\n/)
+    .filter((l) => /error|erro|status|http|fail|falh|denied|unauthori|forbidden|refused|exceeded|limit|warning|not found|subreason/i.test(l))
+    .slice(-max).map((l) => l.slice(0, 400)).join("\n");
+}
+
+function collectCodexImage(job, res) {
+  const out = collectCodexImageInner(job, res);
+  if (!out.ok) out.detail = codexErrorLines(String(res.stdout || "") + "\n" + String(res.stderr || "") + (res.error ? "\n" + res.error.message : ""));
+  return out;
+}
+
+function collectCodexImageInner({ codexBin, entry, startMs, antes }, res) {
   if (res.stdout) process.stdout.write(res.stdout);
   if (res.stderr) process.stderr.write(res.stderr);
   const combined = String(res.stdout || "") + "\n" + String(res.stderr || "");

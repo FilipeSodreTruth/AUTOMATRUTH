@@ -11,6 +11,8 @@ import { CodexUsageSection } from "@/components/usage/CodexUsageSection";
 import { CodexImageWeeklySection } from "@/components/usage/CodexImageWeeklySection";
 import { UsageTabs, type UsageTab } from "@/components/usage/UsageTabs";
 import { LayoutSpendSection } from "@/components/usage/LayoutSpendSection";
+import { RobotErrorsSection } from "@/components/usage/RobotErrorsSection";
+import { loadRobotErrorRows } from "@/lib/robot-error-rows";
 import { getAccountUsage } from "@/lib/client-account-db";
 import { buildClientReportRow, type ClientReportRow } from "@/lib/client-report";
 import type { PaidBucket, PaidGroupBy } from "@/lib/paid-image-report";
@@ -35,8 +37,13 @@ export default async function UsagePage({
   if (!isAdmin(user)) redirect("/dashboard");
 
   const sp = await searchParams;
-  const tab: UsageTab = sp.tab === "assistentes" ? "assistentes" : sp.tab === "clientes" ? "clientes" : sp.tab === "layout" ? "layout" : "custo";
+  const tab: UsageTab = sp.tab === "assistentes" ? "assistentes" : sp.tab === "clientes" ? "clientes" : sp.tab === "layout" ? "layout" : sp.tab === "erros" ? "erros" : "custo";
   const rate = Number(process.env.BRL_PER_USD || 5.5);
+  if (tab === "erros") {
+    const dias = 7;
+    const rows = await loadRobotErrorRows(dias);
+    return <AppShell role={user.role}><div className="mb-6"><Kicker>ROBÔ DE IMAGENS</Kicker><h1 className="mt-1 font-serif text-3xl" style={{color:"var(--ink)"}}>Uso e gasto</h1></div><UsageTabs active={tab}/><RobotErrorsSection rows={rows} dias={dias}/></AppShell>;
+  }
   if (tab === "assistentes") {
     const report = await getAssistantSpendReport();
     return <AppShell role={user.role}><div className="mb-6"><Kicker>ASSISTENTES</Kicker><h1 className="mt-1 font-serif text-3xl" style={{color:"var(--ink)"}}>Uso e gasto</h1></div><UsageTabs active={tab}/><AssistantSpendSection initialReport={report}/></AppShell>;
