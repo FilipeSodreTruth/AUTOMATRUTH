@@ -37,7 +37,7 @@ import { release, tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { spawnSync } from "node:child_process";
-import { imageSetFor, buildPrompt, buildReferenceStylePrompt, buildIdeaPhotoPrompt, isolateCodexHome, codexHomeMode, runCodexImage, runCodexImageAsync, readCodexAccountIdentity, resolveCodexBin, codexInvocation } from "./codex-image-lib.mjs";
+import { imageSetFor, buildPrompt, buildReferenceStylePrompt, buildIdeaPhotoPrompt, isolateCodexHome, codexHomeMode, runCodexImage, runCodexImageAsync, readCodexAccountIdentity, resolveCodexBin, codexInvocation, compareCodexVersions, CODEX_MIN_VERSION } from "./codex-image-lib.mjs";
 
 import { robotImageJobs, furnitureReferenceUrls, productReferenceLimit, furnitureStyleReferenceUrl, codexModelFor, furnitureToolReferenceInstructions } from "./furniture-image-runtime.mjs";
 
@@ -76,9 +76,23 @@ if (!baseUrl || !token) {
 // incidente 2026-08-31, 11 pares de produtos de clientes diferentes trocados.
 // Sem symlink (Windows comum) o robo usa o perfil normal e separa o PNG pelo
 // session id - ver isolateCodexHome.
+let codexVersionCache; // usado por codexVersion() (definida mais abaixo)
 const codexHome = isolateCodexHome(token);
 console.log(`Pasta do Codex deste robo: ${codexHome} (${codexHomeMode() === "isolado" ? "isolada, login ligado ao do Codex" : "mesma do Codex interativo"})`);
 console.log(`Conta do Codex usada pelo robo: ${readCodexAccountIdentity()?.email || "indisponivel"}`);
+// Versao do Codex que o robo vai usar (o mais novo instalado no PC). Antigo
+// demais nao conhece o modelo do robo e falha com HTTP 400 (2026-12-03).
+{
+  const v = codexVersion();
+  console.log(`Codex usado pelo robo: ${resolveCodexBin()} (${v || "versao desconhecida"})`);
+  if (v && compareCodexVersions(v, CODEX_MIN_VERSION) < 0) {
+    console.error("\n========================================================");
+    console.error(`ATENCAO: este Codex (${v}) e antigo. O robo precisa do ${CODEX_MIN_VERSION} ou mais novo.`);
+    console.error("Feche o robo, rode no Prompt de Comando:  npm install -g @openai/codex@latest");
+    console.error("e abra o robo de novo.");
+    console.error("========================================================\n");
+  }
+}
 
 if (localDir) {
   mkdirSync(localDir, { recursive: true });
@@ -228,7 +242,6 @@ async function reportBlocked(productId, reason, slot, generationId) {
 // Manda ao app o MOTIVO de cada falha (antes so aparecia no terminal do
 // operador). Sem login, token ou prompt: o servidor ainda limpa o texto.
 // Aparece em /usage?tab=erros. Nunca derruba o robo se o envio falhar.
-let codexVersionCache;
 function codexVersion() {
   if (codexVersionCache !== undefined) return codexVersionCache;
   try {
@@ -238,8 +251,10 @@ function codexVersion() {
   return codexVersionCache;
 }
 const robotVersion = (() => {
-  const pasta = basename(dirname(dirname(fileURLToPath(import.meta.url))));
-  return /^[a-f0-9]{64}$/.test(pasta) ? pasta.slice(0, 12) : "local";
+  // O abridor grava os arquivos direto em .atualizacoes/<hash>/.
+  const aqui = dirname(fileURLToPath(import.meta.url));
+  const pasta = [basename(aqui), basename(dirname(aqui))].find((n) => /^[a-f0-9]{64}$/.test(n));
+  return pasta ? pasta.slice(0, 12) : "local";
 })();
 async function reportRobotError({ fase, productId = null, slot = null, error, detail = "", model = process.env.CODEX_MODEL || null }) {
   try {

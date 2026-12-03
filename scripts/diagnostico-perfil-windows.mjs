@@ -11,7 +11,7 @@ import { spawnSync } from "node:child_process";
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { codexHomeMode, isolateCodexHome, parseCodexSessionId } from "./codex-image-lib.mjs";
+import { codexHomeMode, isolateCodexHome, parseCodexSessionId, resolveCodexBin, codexVersionOf, windowsCodexCandidates } from "./codex-image-lib.mjs";
 
 const falhas = [];
 const ok = (cond, msg) => { console.log(`${cond ? "OK  " : "FALHA"} ${msg}`); if (!cond) falhas.push(msg); };
@@ -84,6 +84,23 @@ const rollouts = [];
   for (const i of itens) i.isDirectory() ? walk(join(d, i.name)) : rollouts.push(i.name);
 })(join(home, "sessions"));
 ok(Boolean(sessionId) && rollouts.some((n) => n.endsWith(`${sessionId}.jsonl`)), "sessao gravada com o mesmo id (rollout-...-<id>.jsonl)");
+
+// 4. Dois Codex no PC (caso do operador em 2026-12-03): um ANTIGO na frente
+// do PATH. O robo tem que escolher o mais novo. O workflow instala o antigo
+// em CODEX_ANTIGO_DIR; fora do CI este passo e pulado.
+if (process.env.CODEX_ANTIGO_DIR) {
+  const antigoDir = process.env.CODEX_ANTIGO_DIR;
+  process.env.PATH = antigoDir + ";" + process.env.PATH;
+  delete process.env.CODEX_BIN;
+  const candidatos = windowsCodexCandidates();
+  console.log("Candidatos:", candidatos.join(" | "));
+  ok(candidatos.some((c) => c.toLowerCase().startsWith(antigoDir.toLowerCase())), "o Codex antigo e encontrado (teste e real)");
+  const escolhido = resolveCodexBin();
+  const versao = codexVersionOf(escolhido);
+  console.log("Codex escolhido com antigo na frente do PATH:", escolhido, versao);
+  ok(!escolhido.toLowerCase().startsWith(antigoDir.toLowerCase()), "robo nao usa o Codex antigo que vem primeiro no PATH");
+  ok(/0\.172\./.test(versao || ""), "robo usa o Codex 0.172");
+}
 
 rmSync(raiz, { recursive: true, force: true });
 if (falhas.length) { console.error(`${falhas.length} falha(s)`); process.exit(1); }

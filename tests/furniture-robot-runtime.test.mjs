@@ -30,7 +30,7 @@ import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, rmSync, chmodSync 
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 
-async function exerciseRobot({imageSet='moveis',email='contas.truthcommerce@gmail.com',baseAvailable=true,slot,referenceCount=1,styleGuide=false,guideAvailable=true,editing=true,codexRefs,codexModel,reviewerReference=false,failWith=null}={}) {
+async function exerciseRobot({imageSet='moveis',email='contas.truthcommerce@gmail.com',baseAvailable=true,slot,referenceCount=1,styleGuide=false,guideAvailable=true,editing=true,codexRefs,codexModel,reviewerReference=false,failWith=null,fakeVersion=null}={}) {
   const slotKey=slot || (imageSet==='moveis'?'2-moveis-ambientada':'1-fundo-branco');
   const dir=mkdtempSync(join(tmpdir(),'furniture-runtime-'));
   const home=join(dir,'auth'); mkdirSync(home);
@@ -38,7 +38,7 @@ async function exerciseRobot({imageSet='moveis',email='contas.truthcommerce@gmai
   writeFileSync(join(home,'auth.json'),JSON.stringify({tokens:{id_token:`fake.${claims}.fake`}}));
   const fake=join(dir,'codex'); const capture=join(dir,'capture.json');
   writeFileSync(fake,`#!${process.execPath}\nconst fs=require('node:fs');let prompt='';process.stdin.on('data',d=>prompt+=d);process.stdin.on('end',()=>{const args=process.argv.slice(2);const index=args.indexOf('--image');fs.writeFileSync(process.env.CAPTURE,JSON.stringify({prompt,args,images:args.slice(index+1).map(p=>fs.readFileSync(p,'utf8'))}));fs.writeFileSync(process.env.CODEX_HOME+'/generated_images/result.png','generated');});`);
-  if(failWith) writeFileSync(fake,`#!${process.execPath}\nprocess.stdin.resume();process.stdin.on('end',()=>{console.error(${JSON.stringify(failWith)});process.exit(1);});`);
+  if(failWith) writeFileSync(fake,`#!${process.execPath}\nif(process.argv.includes('--version')){console.log(${JSON.stringify(fakeVersion||'')});process.exit(0);}process.stdin.resume();process.stdin.on('end',()=>{console.error(${JSON.stringify(failWith)});process.exit(1);});`);
   chmodSync(fake,0o755);
   const uploads=[]; const pathNames=[]; const claimBodies=[]; const usage=[]; const robotErrors=[];
   const server=createServer(async(req,res)=>{
@@ -81,6 +81,15 @@ async function exerciseRobot({imageSet='moveis',email='contas.truthcommerce@gmai
 describe('execução real do robô com gerador falso',()=>{
   // 2026-12-02: a falha so aparecia no terminal do operador. Agora o robo envia
   // o motivo ao app (/usage?tab=erros) antes de parar.
+  // 2026-12-03: Windows do operador chamava um Codex antigo (0.154) -> 400.
+  it('Codex antigo: avisa na abertura e manda o erro como desatualizado',async()=>{
+    const erro='ERROR: unexpected status 400 Bad Request: {"error":{"code":"model_not_found","subreason":"model_not_in_accessible_catalog"}}';
+    const r=await exerciseRobot({imageSet:'padrao',editing:false,failWith:erro,fakeVersion:'codex-cli 0.154.0'});
+    expect(r.result).toBe(3);
+    expect(r.output).toContain('ATENCAO: este Codex (codex-cli 0.154.0) e antigo');
+    expect(r.robotErrors[0].codexVersion).toBe('codex-cli 0.154.0');
+    expect(r.robotErrors[0].error).toContain('npm install -g @openai/codex@latest');
+  },15000);
   it('envia ao app o erro 400 do Codex antes de parar',async()=>{
     const erro='ERROR: unexpected status 400 Bad Request: {"error":{"code":"model_not_found","subreason":"model_not_in_accessible_catalog"}}';
     const r=await exerciseRobot({imageSet:'padrao',editing:false,failWith:erro});
