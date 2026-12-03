@@ -7,6 +7,7 @@
 export const ROBOT_ERROR_LOG_TYPE = "robot_error";
 
 export type RobotErrorKind =
+  | "codex_desatualizado"
   | "modelo_indisponivel"
   | "login_codex"
   | "codex_nao_encontrado"
@@ -17,6 +18,7 @@ export type RobotErrorKind =
   | "outro";
 
 export const ROBOT_ERROR_KIND_LABEL: Record<RobotErrorKind, string> = {
+  codex_desatualizado: "Codex desatualizado no PC",
   modelo_indisponivel: "Conta sem acesso ao modelo",
   login_codex: "Login do Codex expirado/revogado",
   codex_nao_encontrado: "Codex não encontrado no PC",
@@ -47,6 +49,7 @@ export function sanitizeRobotErrorText(texto: unknown): string {
 
 export function classifyRobotError(texto: string, fase?: string): RobotErrorKind {
   const t = texto || "";
+  if (/Codex usado pelo rob[oô] est[aá] desatualizado/i.test(t)) return "codex_desatualizado";
   if (/model_not_in_accessible_catalog|model_not_found|n[aã]o tem acesso ao modelo/i.test(t)) return "modelo_indisponivel";
   if (/token_revoked|refresh[ _]token|revogad|expirou|401 Unauthorized|codex login|not logged in/i.test(t)) return "login_codex";
   if (/ENOENT|nao achei o executavel|n[aã]o encontrado.*codex/i.test(t)) return "codex_nao_encontrado";

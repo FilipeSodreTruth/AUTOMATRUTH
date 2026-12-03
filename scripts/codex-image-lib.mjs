@@ -200,45 +200,96 @@ export function latestSessionUsage(sinceMs, sessionId = null) {
 // sem shell. O instalador NATIVO cria um `codex.exe`, que o spawn roda direto. Por
 // isso procuramos o codex.exe no PATH (e nos locais comuns de instalacao). Defina
 // CODEX_BIN para apontar manualmente se preferir.
-export function resolveCodexBin() {
-  if (process.env.CODEX_BIN) return process.env.CODEX_BIN;
-  if (process.platform !== "win32") return "codex";
+// INCIDENTE 2026-12-03: no Windows do operador havia DOIS Codex instalados. O
+// robo pegava o primeiro achado (codex-cli 0.154 / 0.146) enquanto o terminal
+// usava o 0.172. O antigo nao conhece o gpt-6.1-terra e o servidor responde
+// HTTP 400 model_not_in_accessible_catalog - 409 tentativas, 0 fotos. Agora
+// juntamos TODOS os candidatos e usamos o de versao mais nova.
+export const CODEX_MIN_VERSION = "0.172.0";
+
+export function parseCodexVersion(text) {
+  const m = /(\d+)\.(\d+)\.(\d+)/.exec(String(text || ""));
+  return m ? [Number(m[1]), Number(m[2]), Number(m[3])] : null;
+}
+
+export function compareCodexVersions(a, b) {
+  const x = parseCodexVersion(a), y = parseCodexVersion(b);
+  if (!x && !y) return 0;
+  if (!x) return -1;
+  if (!y) return 1;
+  for (let i = 0; i < 3; i++) if (x[i] !== y[i]) return x[i] - y[i];
+  return 0;
+}
+
+export function windowsCodexCandidates(env = process.env, exists = existsSync, readdir = readdirSync) {
+  const achados = [];
+  const add = (p) => { if (p && !achados.includes(p)) achados.push(p); };
   const dirs = [
-    ...((process.env.PATH || "").split(delimiter).filter(Boolean)),
+    ...((env.PATH || "").split(delimiter).filter(Boolean)),
     join(homedir(), ".codex", "bin"),
-    process.env.LOCALAPPDATA ? join(process.env.LOCALAPPDATA, "Programs", "codex") : "",
-    process.env.APPDATA ? join(process.env.APPDATA, "npm") : "",
+    env.LOCALAPPDATA ? join(env.LOCALAPPDATA, "Programs", "codex") : "",
+    env.APPDATA ? join(env.APPDATA, "npm") : "",
   ].filter(Boolean);
   for (const d of dirs) {
     const exe = join(d, "codex.exe");
-    try { if (existsSync(exe)) return exe; } catch { /* ignora */ }
+    try { if (exists(exe)) add(exe); } catch { /* ignora */ }
     const npmEntry = join(d, "node_modules", "@openai", "codex", "bin", "codex.js");
-    if (existsSync(join(d, "codex.cmd")) && existsSync(npmEntry)) return npmEntry;
+    try { if (exists(join(d, "codex.cmd")) && exists(npmEntry)) add(npmEntry); } catch { /* ignora */ }
   }
-  // Codex instalado via npm (so cria codex.cmd, sem codex.exe no PATH): o binario
-  // NATIVO fica aninhado em
+  // Binario NATIVO aninhado do pacote npm:
   //   <npm-global>/node_modules/@openai/codex/node_modules/@openai/codex-win32-*/vendor/<arch>/bin/codex.exe
   const npmGlobals = [
-    process.env.APPDATA ? join(process.env.APPDATA, "npm") : "",
-    process.env.LOCALAPPDATA ? join(process.env.LOCALAPPDATA, "npm") : "",
+    env.APPDATA ? join(env.APPDATA, "npm") : "",
+    env.LOCALAPPDATA ? join(env.LOCALAPPDATA, "npm") : "",
     join(homedir(), "AppData", "Roaming", "npm"),
   ].filter(Boolean);
   for (const g of npmGlobals) {
     const platDir = join(g, "node_modules", "@openai", "codex", "node_modules", "@openai");
     let pkgs = [];
-    try { pkgs = readdirSync(platDir, { withFileTypes: true }); } catch { continue; }
+    try { pkgs = readdir(platDir, { withFileTypes: true }); } catch { continue; }
     for (const p of pkgs) {
       if (!p.isDirectory() || !p.name.startsWith("codex-win32-")) continue;
       const vendorDir = join(platDir, p.name, "vendor");
       let archs = [];
-      try { archs = readdirSync(vendorDir, { withFileTypes: true }); } catch { continue; }
+      try { archs = readdir(vendorDir, { withFileTypes: true }); } catch { continue; }
       for (const a of archs) {
         const exe = join(vendorDir, a.name, "bin", "codex.exe");
-        try { if (existsSync(exe)) return exe; } catch { /* ignora */ }
+        try { if (exists(exe)) add(exe); } catch { /* ignora */ }
       }
     }
   }
-  return "codex"; // fallback: pode dar ENOENT -> a mensagem orienta a setar CODEX_BIN
+  return achados;
+}
+
+export function codexVersionOf(bin) {
+  try {
+    const inv = codexInvocation(bin, ["--version"]);
+    const r = spawnSync(inv.command, inv.args, { encoding: "utf8", timeout: 8000, windowsHide: true });
+    return parseCodexVersion(r.stdout) ? r.stdout.trim() : null;
+  } catch { return null; }
+}
+
+// Escolhe o candidato de versao mais NOVA (empate: o primeiro, ordem do PATH).
+export function pickNewestCodex(candidatos, versionOf = codexVersionOf) {
+  let melhor = null;
+  const vistos = [];
+  for (const bin of candidatos) {
+    const versao = versionOf(bin);
+    vistos.push({ bin, versao });
+    if (versao && (!melhor || compareCodexVersions(versao, melhor.versao) > 0)) melhor = { bin, versao };
+  }
+  return { melhor, vistos };
+}
+
+let codexBinCache;
+export function resolveCodexBin() {
+  if (process.env.CODEX_BIN) return process.env.CODEX_BIN;
+  if (process.platform !== "win32") return "codex";
+  if (codexBinCache) return codexBinCache;
+  const candidatos = windowsCodexCandidates();
+  const { melhor } = pickNewestCodex(candidatos);
+  codexBinCache = melhor?.bin || candidatos[0] || "codex"; // "codex": pode dar ENOENT -> mensagem orienta CODEX_BIN
+  return codexBinCache;
 }
 
 // Roda o Codex para gerar UMA imagem e devolve o caminho do PNG mais novo + uso.
@@ -381,7 +432,13 @@ function collectCodexImageInner({ codexBin, entry, startMs, antes }, res) {
     const invocation = codexInvocation(entry, ["--version"]);
     const version = spawnSync(invocation.command, invocation.args, { encoding: "utf8", timeout: 5000 });
     console.error("Executável do robô:", entry, "Versão:", version.stdout?.trim() || "indisponível", "Perfil do Codex:", codexHomeMode(), process.env.CODEX_HOME || "");
-    return { ok: false, modelUnavailable: true, usage, error: "A conta usada pelo robô não tem acesso ao modelo solicitado nesta execução." };
+    const antigo = version.stdout && compareCodexVersions(version.stdout, CODEX_MIN_VERSION) < 0;
+    return {
+      ok: false, modelUnavailable: true, codexOutdated: Boolean(antigo), usage,
+      error: antigo
+        ? `O Codex usado pelo robô está desatualizado (${version.stdout.trim()}) e não conhece este modelo. Atualize com: npm install -g @openai/codex@latest`
+        : "A conta usada pelo robô não tem acesso ao modelo solicitado nesta execução.",
+    };
   }
   // Sessao do Codex/ChatGPT revogada -> NAO adianta tentar de novo (precisa relogar).
   if (/token_revoked|refresh_token_invalidated|invalidated oauth token|refresh token was revoked|session has ended|log ?out and sign ?in again/i.test(combined)) {

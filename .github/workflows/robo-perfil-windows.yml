@@ -22,4 +22,9 @@ jobs:
       # CLI oficial, mesma versão vista no /status dos operadores. Credencial
       # FALSA dentro do script; nenhum segredo do repositório é usado.
       - run: npm install --global @openai/codex@0.172.0
+      # Codex ANTIGO separado, que o teste poe na frente do PATH (caso real do
+      # operador: 0.154 instalado junto com o 0.172).
+      - run: npm install --global --prefix C:\codex-antigo @openai/codex@0.154.0
       - run: node scripts/diagnostico-perfil-windows.mjs
+        env:
+          CODEX_ANTIGO_DIR: C:\codex-antigo
