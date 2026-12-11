@@ -1,3 +1,7 @@
+## Sessão 2026-12-11 — "Gerar variações" perdia o cadastro ao clicar fora
+
+Em `/import`, o modal "Gerar variações" (`components/VariationBuilder.tsx`) fechava com qualquer clique no fundo escuro e era desmontado, apagando tudo o que tinha sido digitado. Agora o fundo não fecha mais (só o X), e o `SpreadsheetGrid` mantém o modal montado e só o esconde (`hidden`); por isso, fechar e reabrir mantém o rascunho. O formulário só é zerado (por `key`) depois de "Adicionar à grade". O rascunho não sobrevive a sair da página ou recarregar. Validação: `tsc --noEmit` sem erros nos dois arquivos. Os outros erros do worktree vêm de dependências novas da main ausentes no `node_modules` local. Não testado no navegador.
+
 ## Sessão 2026-12-03 — robô no Windows chamava um Codex antigo
 
 Primeiro erro recebido pelo envio automático (#159): Werby, PC do Eduardo, `win32`, perfil compartilhado (#157 ativo), conta `contas.truthcommerce@…` (a mesma do Mac que gera normalmente), **codex-cli 0.154.0**; outro PC Windows com **0.146.0**. 409 e 320 execuções sem nenhuma foto, enquanto o token do Mac gerou 57/57 no mesmo projeto. Conclusão: a conta não era a causa; o robô chamava um Codex antigo que não conhece o `gpt-6.1-terra` (aviso "Model metadata not found") e o servidor responde 400 `model_not_in_accessible_catalog`.
