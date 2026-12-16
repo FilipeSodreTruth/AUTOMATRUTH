@@ -1,3 +1,4 @@
+import { pricingFields } from "@/lib/portal-pricing";
 import { notFound, redirect } from "next/navigation";
 import Preview from "./Preview";
 import { prisma } from "@/lib/prisma";
@@ -14,5 +15,5 @@ export default async function Portal({ searchParams }: { searchParams: Promise<{
   if (!project) notFound();
   const user = await getSessionUser();
   if (!user || !(await ensureProjectAccess(user, project))) notFound();
-  return <Preview id={id} name={project.name} viewer={false} />;
+  return <Preview id={id} name={project.name} viewer={false} fields={pricingFields} />;
 }

@@ -12,11 +12,11 @@ export default async function Showcase({ params }: { params: Promise<{ key: stri
   const token = await verifyToken((await cookies()).get(PORTAL_COOKIE)?.value || "");
   const access = await prisma.projectPortal.findFirst({
     where: { key, project: activeProject },
-    select: { email: true, expiresAt: true, revision: true, projectId: true, project: { select: { name: true } } }
+    select: { pricingFields: true, email: true, expiresAt: true, revision: true, projectId: true, project: { select: { name: true } } }
   });
   if (!access || (access.expiresAt && +access.expiresAt <= Date.now())) {
     return <main className="mx-auto max-w-md py-20">Vitrine indisponível. Solicite um novo acesso à equipe.</main>;
   }
   if (!portalAllowed(access, token)) return <Login emailRequired={!!access.email}/>;
-  return <Preview id={access.projectId} name={access.project.name} viewer />;
+  return <Preview id={access.projectId} name={access.project.name} viewer fields={access.pricingFields} />;
 }

@@ -3,7 +3,10 @@
 import { useEffect, useRef, useState } from "react";
 import { ChevronLeft, ChevronRight, Search, X, ZoomIn } from "lucide-react";
 
-type Item = { sku: string | null; title: string; photos: string[]; description: string };
+import { markets, type Price } from "@/lib/portal-pricing";
+import { Summary, PriceTable, PriceDetails } from "./Prices";
+
+type Item = { prices: Price[]; sku: string | null; title: string; photos: string[]; description: string };
 
 function extractSpecs(text: string) {
   const match = /(?:^|\n)\s*Ficha T[eé]cnica\s*:?\s*\n/i.exec(text);
@@ -30,6 +33,10 @@ function Photo({ url, title, primary = false }: { url?: string; title: string; p
 }
 
 export default function Catalog({ name, viewer, items }: { name: string; viewer: boolean; items: Item[] }) {
+  const [market, setMarket] = useState("");
+  const [table, setTable] = useState(false);
+  const available = Object.keys(markets).filter(m => items.some(p => p.prices.some(row => row.market === m)));
+  const priced = available.length > 0;
   const [query, search] = useState("");
   const [index, select] = useState(0);
   const [photo, show] = useState(0);
@@ -91,7 +98,19 @@ export default function Catalog({ name, viewer, items }: { name: string; viewer:
           className="min-w-0 flex-1 bg-transparent outline-none" value={query} onChange={e => { select(0); show(0); search(e.target.value); }}/>
       </label>
     </section>
+    {priced && <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
+      <div className="flex rounded-full border border-[var(--line)] p-1">
+        {["Vitrine", "Precificação"].map((label,i) => <button key={label} aria-pressed={table === !!i}
+          onClick={() => setTable(!!i)} className="rounded-full px-5 py-2 text-sm aria-pressed:bg-[var(--accent)] aria-pressed:text-[var(--accent-ink)]">{label}</button>)}
+      </div>
+      <select aria-label="Plataforma" className="rounded-xl border border-[var(--line)] bg-[var(--panel)] px-4 py-2 text-sm"
+        value={market} onChange={e => setMarket(e.target.value)}>
+        <option value="">Todas as plataformas</option>
+        {available.map(m => <option key={m} value={m}>{markets[m]}</option>)}
+      </select>
+    </div>}
     <p className="mb-4 text-sm text-[var(--muted)]">{matches.length || "Nenhum"} {matches.length > 1 ? "produtos" : "produto"}</p>
+    {table && priced ? <PriceTable items={matches} market={market} go={go}/> :
     <div className="grid grid-cols-2 gap-4 md:grid-cols-3 lg:grid-cols-4">
       {matches.map((p,i) => <button key={i} onClick={() => go(i)}
         className="overflow-hidden rounded-2xl border border-[var(--line)] bg-[var(--panel)] p-2 text-left transition hover:border-[var(--accent)]">
@@ -99,9 +118,10 @@ export default function Catalog({ name, viewer, items }: { name: string; viewer:
         <div className="p-2 sm:p-4">
           <p className="truncate text-xs text-[var(--muted)]">{p.sku ? "SKU " + p.sku : "Sem SKU"}</p>
           <p className="mt-2 line-clamp-3 min-h-[4.5em] break-words text-sm sm:text-base">{p.title}</p>
+          {priced && <Summary row={p.prices.find(row => !market || row.market === market)}/>}
         </div>
       </button>)}
-    </div>
+    </div>}
     <dialog ref={dialog} onClose={() => setOpen(false)} aria-label="Prévia do anúncio" className="m-auto max-h-[92dvh] w-[96vw] max-w-6xl rounded-2xl bg-[var(--panel)] text-inherit backdrop:bg-black/75">
       <div className="sticky top-0 z-10 flex items-center gap-4 border-b border-[var(--line)] bg-[var(--panel)] p-4">
         <button aria-label="Produto anterior" disabled={!index} className="disabled:opacity-30" onClick={() => go(index-1)}><ChevronLeft/></button>
@@ -125,6 +145,7 @@ export default function Catalog({ name, viewer, items }: { name: string; viewer:
         <div className="min-w-0 break-words">
           {item.sku && <p className="text-sm text-[var(--accent)]">SKU {item.sku}</p>}
           <h2 className="mt-2 text-xl font-semibold leading-snug tracking-tight lg:text-2xl">{item.title}</h2>
+          {priced && <PriceDetails key={index} rows={item.prices.filter(row => !market || row.market === market)}/>}
           {specs.length > 0 && <>
             <h3 className="mb-3 mt-6 font-semibold">Ficha técnica</h3>
             <dl className="overflow-hidden rounded-xl border border-[var(--line)] text-sm">

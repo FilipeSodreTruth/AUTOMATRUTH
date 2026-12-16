@@ -1,0 +1,1 @@
+ALTER TABLE "ProjectPortal" ADD COLUMN "pricingFields" TEXT[] NOT NULL DEFAULT ARRAY[]::TEXT[];

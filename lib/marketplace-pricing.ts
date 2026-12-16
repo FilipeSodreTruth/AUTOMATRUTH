@@ -529,8 +529,10 @@ async function readCurrentPolicyVersion(
   );
 }
 
-async function buildShopeeCalculation(
-  result: ApprovalResult,
+export async function buildShopeeCalculation(
+  result: Pick<ApprovalResult, "desiredMarginPercent" | "taxPercent" | "extraPercent" | "extraFixedFee" | "shippingCostAmount"> & {
+    pricingRun: Pick<ApprovalResult["pricingRun"], "sellerType">
+  },
   approvedPriceCents: number,
   costCents: number
 ): Promise<Record<string, string | number | boolean | null>> {
@@ -591,8 +593,10 @@ async function buildShopeeCalculation(
   };
 }
 
-async function buildTikTokCalculation(
-  result: ApprovalResult,
+export async function buildTikTokCalculation(
+  result: Pick<ApprovalResult, "desiredMarginPercent" | "taxPercent" | "extraPercent" | "extraFixedFee" | "shippingCostAmount"> & {
+    pricingRun: Pick<ApprovalResult["pricingRun"], "sellerType">
+  },
   approvedPriceCents: number,
   costCents: number
 ): Promise<Record<string, string | number | boolean | null>> {

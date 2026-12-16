@@ -2,11 +2,14 @@
 import { useRef, useState } from "react";
 import { Button, Input, Select } from "@/components/ui";
 
-type Access = { key: string; email: string | null; expiresAt: string | null };
+import { labels, metrics } from "@/lib/portal-pricing";
+
+type Access = { pricingFields: string[]; key: string; email: string | null; expiresAt: string | null };
 
 export function PortalShare({ id, name }: { id: string; name: string }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const [access, setAccess] = useState<Access | null>();
+  const [fields, setFields] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
   const [message, notify] = useState("");
   const url = access ? location.origin + "/vitrine/" + access.key : "";
@@ -17,10 +20,14 @@ export function PortalShare({ id, name }: { id: string; name: string }) {
       const data = form && new FormData(form);
       const response = await fetch(`/api/projects/${id}/vitrine`, {
         method, cache: "no-store", headers: { "Content-Type": "application/json" },
-        body: data ? JSON.stringify({ ...Object.fromEntries(data), days: Number(data.get("days")) }) : undefined
+        body: data ? JSON.stringify({ ...Object.fromEntries(data), days: Number(data.get("days")), pricingFields: fields })
+          : method === "PATCH" ? JSON.stringify({ pricingFields: fields }) : undefined
       });
       if (!response.ok) throw new Error();
-      setAccess(await response.json());
+      const saved = await response.json();
+      setAccess(saved);
+      setFields(saved?.pricingFields ?? []);
+      if (method === "PATCH") notify("Visibilidade salva. O link e a senha continuam iguais.");
       form?.reset();
       if (method === "PUT") notify("Acesso salvo. Envie a senha separadamente.");
       if (method === "DELETE") notify("Acesso revogado. O link anterior foi desativado.");
@@ -35,7 +42,7 @@ export function PortalShare({ id, name }: { id: string; name: string }) {
       void request("GET");
     }}>Compartilhar vitrine</Button>
     <dialog ref={dialog} aria-label="Compartilhar vitrine" onClose={() => setAccess(undefined)}
-      className="m-auto w-[94vw] max-w-md rounded-2xl bg-[var(--panel)] p-6 text-[var(--ink)] backdrop:bg-black/70">
+      className="m-auto max-h-[90dvh] overflow-auto w-[94vw] max-w-md rounded-2xl bg-[var(--panel)] p-6 text-[var(--ink)] backdrop:bg-black/70">
       <header className="flex items-center justify-between gap-3">
         <h2 className="text-xl font-semibold">{name}</h2>
         <Button variant="ghost" onClick={() => dialog.current?.close()}>Fechar</Button>
@@ -55,6 +62,20 @@ export function PortalShare({ id, name }: { id: string; name: string }) {
           }}>Revogar acesso</Button>
         </div>
       </div>}
+      {access !== undefined && <fieldset disabled={busy} className="mb-4 grid gap-2 rounded-xl border border-[var(--line)] p-3 text-sm">
+        <legend>Precificação na vitrine</legend>
+        <label><input type="checkbox" checked={fields.includes("price")}
+          onChange={e => setFields(e.target.checked ? ["price"] : [])}/> Mostrar preço e plataforma</label>
+        {fields.includes("price") && <>
+          <p className="text-xs text-[var(--muted)]">Selecione os dados que o cliente poderá consultar. Lucro e valor a receber juntos permitem calcular o custo.</p>
+          {[...metrics, "simulations" as const].map(key => <label key={key}>
+            <input type="checkbox" checked={fields.includes(key)}
+              onChange={e => setFields(e.target.checked ? [...fields,key] : fields.filter(k => k !== key))}/>
+            {" "}{key === "simulations" ? "Incluir preços simulados" : labels[key]}
+          </label>)}
+        </>}
+        {access && <Button variant="secondary" onClick={() => void request("PATCH")}>Salvar visibilidade</Button>}
+      </fieldset>}
       {access !== undefined && <form key={JSON.stringify(access)} className="grid gap-4 text-sm" onSubmit={e => {
         e.preventDefault();
         void request("PUT", e.currentTarget);
