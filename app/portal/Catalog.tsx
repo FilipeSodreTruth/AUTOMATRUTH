@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { ChevronLeft, ChevronRight, Search, X, ZoomIn } from "lucide-react";
 
+import { Platform, TruthLogo } from "./Brand";
 import { markets, type Price } from "@/lib/portal-pricing";
 import { Summary, PriceTable, PriceDetails } from "./Prices";
 
@@ -84,7 +85,7 @@ export default function Catalog({ name, viewer, items }: { name: string; viewer:
   }
   return <main className="mx-auto max-w-7xl px-5 pb-16 text-[var(--ink)]">
     <header className="flex items-center justify-between border-b border-[var(--line)] py-5">
-      <strong className="text-xl tracking-tight">Automa<span className="text-[var(--accent)]">Truth</span></strong>
+      <TruthLogo/>
       {viewer ? <button onClick={async () => {
         await fetch(location.pathname + "/sessao", { method: "DELETE" });
         location.reload();
@@ -103,11 +104,13 @@ export default function Catalog({ name, viewer, items }: { name: string; viewer:
         {["Vitrine", "Precificação"].map((label,i) => <button key={label} aria-pressed={table === !!i}
           onClick={() => setTable(!!i)} className="rounded-full px-5 py-2 text-sm aria-pressed:bg-[var(--accent)] aria-pressed:text-[var(--accent-ink)]">{label}</button>)}
       </div>
-      <select aria-label="Plataforma" className="rounded-xl border border-[var(--line)] bg-[var(--panel)] px-4 py-2 text-sm"
-        value={market} onChange={e => setMarket(e.target.value)}>
-        <option value="">Todas as plataformas</option>
-        {available.map(m => <option key={m} value={m}>{markets[m]}</option>)}
-      </select>
+      <div role="group" aria-label="Plataforma" className="flex max-w-full flex-wrap items-center gap-2">
+        {["", ...available].map(m => <button key={m} type="button" aria-pressed={market === m}
+          onClick={() => setMarket(m)}
+          className="focus-ring inline-flex h-11 items-center rounded-full border border-[var(--line-neutral)] px-3 text-sm transition hover:border-[var(--accent)] aria-pressed:border-[var(--accent)] aria-pressed:bg-[rgb(var(--accent-rgb)/0.09)]">
+          {m ? <Platform market={m}/> : "Todas"}
+        </button>)}
+      </div>
     </div>}
     <p className="mb-4 text-sm text-[var(--muted)]">{matches.length || "Nenhum"} {matches.length > 1 ? "produtos" : "produto"}</p>
     {table && priced ? <PriceTable items={matches} market={market} go={go}/> :
