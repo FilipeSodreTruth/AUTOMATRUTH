@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { PortalShare } from "@/components/PortalShare";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Archive, ArchiveRestore, FolderOpen, FolderPlus, History, Plug, Share2, Trash2, Undo2, X } from "lucide-react";
@@ -321,6 +322,14 @@ export function ProjectsBoard({
                 <Button className="px-3" onClick={() => openProject(card.id)} disabled={busyId === card.id}>
                   <FolderOpen size={15} /> {busyId === card.id ? "Abrindo..." : "Abrir"}
                 </Button>
+              )}
+              {!card.archived && (
+                <Link className="focus-ring rounded-full px-3 py-2 text-sm hover:underline" href={`/portal?project=${card.id}`}>
+                  Ver vitrine
+                </Link>
+              )}
+              {!card.archived && (viewerIsAdmin || (card.isOwner && !viewerIsCliente)) && (
+                <PortalShare id={card.id} name={card.name} />
               )}
               <Link
                 href={`/projects/${card.id}/history`}

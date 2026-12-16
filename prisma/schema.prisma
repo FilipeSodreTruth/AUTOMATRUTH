@@ -122,7 +122,20 @@ model DeletedProductLog {
   @@index([deletedAt])
 }
 
+model ProjectPortal {
+  projectId String @id
+  project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  key String @unique @default(uuid())
+  revision String @default(uuid())
+  email String?
+  passwordHash String
+  expiresAt DateTime?
+  failedAttempts Int @default(0)
+  blockedUntil DateTime?
+}
+
 model Project {
+  portal ProjectPortal?
   assistantConversations AssistantConversation[]
   assistantMessages AssistantMessage[]
   assistantComparisons AssistantComparison[]
