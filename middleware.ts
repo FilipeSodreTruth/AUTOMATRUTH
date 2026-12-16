@@ -33,6 +33,8 @@ const ROBOT_PATH_PATTERNS = [/^\/api\/opportunities\/scan\/[^/]+\/(next|capture)
 export async function middleware(request: NextRequest) {
   const { pathname } = request.nextUrl;
 
+  // A vitrine valida sua própria sessão e a autorização no banco.
+  if (/^\/vitrine\/[a-f0-9-]{36}(?:\/sessao)?$/.test(pathname)) return NextResponse.next();
   if (PUBLIC_PATHS.has(pathname)) return NextResponse.next();
 
   const extensionRequirement = extensionRequirementForPath(pathname);
@@ -79,7 +81,8 @@ export async function middleware(request: NextRequest) {
   }
 
   const loginUrl = new URL("/login", request.url);
-  if (pathname !== "/") loginUrl.searchParams.set("next", pathname);
+  const project = pathname === "/portal" && request.nextUrl.searchParams.get("project");
+  if (pathname !== "/") loginUrl.searchParams.set("next", project ? `/portal?project=${encodeURIComponent(project)}` : pathname);
   return NextResponse.redirect(loginUrl);
 }
 

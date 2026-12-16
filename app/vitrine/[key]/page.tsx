@@ -1,0 +1,22 @@
+import { cookies } from "next/headers";
+import { prisma } from "@/lib/prisma";
+import { verifyToken } from "@/lib/auth-token";
+import { activeProject, portalAllowed, PORTAL_COOKIE } from "@/lib/portal-access";
+import Preview from "@/app/portal/Preview";
+import Login from "./Login";
+
+export const metadata = { robots: { index: false, follow: false }, referrer: "no-referrer" as const };
+
+export default async function Showcase({ params }: { params: Promise<{ key: string }> }) {
+  const { key } = await params;
+  const token = await verifyToken((await cookies()).get(PORTAL_COOKIE)?.value || "");
+  const access = await prisma.projectPortal.findFirst({
+    where: { key, project: activeProject },
+    select: { email: true, expiresAt: true, revision: true, projectId: true, project: { select: { name: true } } }
+  });
+  if (!access || (access.expiresAt && +access.expiresAt <= Date.now())) {
+    return <main className="mx-auto max-w-md py-20">Vitrine indisponível. Solicite um novo acesso à equipe.</main>;
+  }
+  if (!portalAllowed(access, token)) return <Login emailRequired={!!access.email}/>;
+  return <Preview id={access.projectId} name={access.project.name} viewer />;
+}
