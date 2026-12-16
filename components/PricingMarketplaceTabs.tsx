@@ -41,7 +41,7 @@ export function PricingMarketplaceTabs({
   );
 }
 
-function MarketplaceLogo({ marketplace }: { marketplace: PricingMarketplace }) {
+export function MarketplaceLogo({ marketplace }: { marketplace: PricingMarketplace }) {
   if (marketplace === "mercado_livre") {
     return (
       // eslint-disable-next-line @next/next/no-img-element

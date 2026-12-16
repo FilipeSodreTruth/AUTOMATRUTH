@@ -123,6 +123,7 @@ model DeletedProductLog {
 }
 
 model ProjectPortal {
+  pricingFields String[] @default([])
   projectId String @id
   project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
   key String @unique @default(uuid())

@@ -1,4 +1,5 @@
 "use client";
+import { TruthLogo } from "@/app/portal/Brand";
 import { useState } from "react";
 import { Button, Input } from "@/components/ui";
 
@@ -20,7 +21,7 @@ export default function Login({ emailRequired }: { emailRequired: boolean }) {
         } catch { setError("Falha de conexão. Tente novamente."); }
         finally { setBusy(false); }
       }}>
-      <strong>Automa<span className="text-[var(--accent)]">Truth</span></strong>
+      <TruthLogo/>
       <h1 className="text-2xl font-semibold">Acessar vitrine</h1>
       {emailRequired && <label>E-mail<Input name="email" type="email" autoComplete="username" required/></label>}
       <label>Senha<Input name="password" type="password" autoComplete="current-password" required/></label>
