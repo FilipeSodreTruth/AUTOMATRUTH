@@ -37,7 +37,7 @@ import { release, tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { spawnSync } from "node:child_process";
-import { imageSetFor, buildPrompt, buildReferenceStylePrompt, buildIdeaPhotoPrompt, isolateCodexHome, codexHomeMode, runCodexImage, runCodexImageAsync, readCodexAccountIdentity, resolveCodexBin, codexInvocation, compareCodexVersions, CODEX_MIN_VERSION } from "./codex-image-lib.mjs";
+import { uploadWithRetry, imageSetFor, buildPrompt, buildReferenceStylePrompt, buildIdeaPhotoPrompt, isolateCodexHome, codexHomeMode, runCodexImage, runCodexImageAsync, readCodexAccountIdentity, resolveCodexBin, codexInvocation, compareCodexVersions, CODEX_MIN_VERSION } from "./codex-image-lib.mjs";
 
 import { robotImageJobs, furnitureReferenceUrls, productReferenceLimit, furnitureStyleReferenceUrl, codexModelFor, furnitureToolReferenceInstructions } from "./furniture-image-runtime.mjs";
 
@@ -570,7 +570,8 @@ async function processProduct(product, imageSet) {
     console.log(`    gerou em ${genSec}s; enviando (${sizeKb}KB base64)...`);
     const upStart = Date.now();
     try {
-      const upRes = await fetch(`${baseUrl}/api/images/upload?${q}`, {
+      const upJson = await uploadWithRetry(signal => fetch(`${baseUrl}/api/images/upload?${q}`, {
+        signal,
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -590,23 +591,22 @@ async function processProduct(product, imageSet) {
           rateLimits: gen.usage?.rateLimits || null,
           codexAccountEmail: readCodexAccountIdentity()?.email || null,
         }),
-      });
-      const upJson = await upRes.json().catch(() => ({}));
+      }), sleep, Boolean(claimJson.generationId));
       const upSec = Math.round((Date.now() - upStart) / 1000);
-      if (upRes.ok && upJson.ok) {
+      if (upJson.ok) {
         console.log(`    ✔ enviada em ${upSec}s: ${upJson.image?.publicUrl || "(ok)"}`);
         ok++;
-      } else if (upRes.status === 409 && upJson.cancelled) {
+      } else if (upJson.status === 409 && upJson.cancelled) {
         console.log(`    - geração cancelada ou substituída pelo operador: resultado ignorado.`);
       } else {
-        console.error(`    ✗ upload falhou (${upRes.status}): ${upJson.error || "resposta invalida"}`);
-        await reportRobotError({ fase: "upload", model: codexModel, productId: product.id, slot: img.key, error: `upload falhou (HTTP ${upRes.status}): ${upJson.error || "resposta invalida"}` });
+        console.error(`    ✗ upload falhou (${upJson.status}); arquivo: ${gen.path} — ${upJson.error || "resposta invalida"}`);
+        await reportRobotError({ fase: "upload", model: codexModel, productId: product.id, slot: img.key, error: `upload falhou (HTTP ${upJson.status}): ${upJson.error || "resposta invalida"}` });
         failCounts.set(`${product.id}:${img.key}`, (failCounts.get(`${product.id}:${img.key}`) || 0) + 1);
         await releaseSlot(product.id, img.key, claimJson.generationId);
         fail++;
       }
     } catch (e) {
-      console.error(`    ✗ upload erro: ${e.message}`);
+      console.error(`    ✗ upload erro: ${e.message}; arquivo: ${gen.path}`);
       await reportRobotError({ fase: "upload", model: codexModel, productId: product.id, slot: img.key, error: `upload erro: ${e.message}` });
       await releaseSlot(product.id, img.key, claimJson.generationId);
       fail++;
