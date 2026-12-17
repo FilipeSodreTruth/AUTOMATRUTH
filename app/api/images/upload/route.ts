@@ -1,4 +1,4 @@
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { ImageRevisionError, saveGeneratedImage } from "@/lib/image-revisions";
 import { NextRequest, NextResponse } from "next/server";
 import { verifyToken } from "@/lib/auth-token";
@@ -65,6 +65,17 @@ export async function POST(request: NextRequest) {
 
   const claimed = await prisma.productImage.findUnique({where:{productReviewId_slot:{productReviewId:productId,slot}}});
   const generationId = typeof body.generationId === "string" ? body.generationId : null;
+  // A resposta pode se perder após o commit. Cada tentativa usa um objeto
+  // distinto para que a limpeza de uma corrida nunca apague a foto vencedora.
+  const delivery = createHash("sha256").update(generationId || "").digest("hex").slice(0, 32);
+  const prefix = `${payload.projectId}/${productId}/${slot}-${delivery}-`;
+  const receipt = (row: typeof claimed) => {
+    if (!generationId || !row?.storagePath?.startsWith(prefix) || !row.publicUrl ||
+        !["approved", "pending_review"].includes(row.status)) return null;
+    return NextResponse.json({ ok: true, image: { id: row.id, slot, publicUrl: row.publicUrl } });
+  };
+  const previous = receipt(claimed);
+  if (previous) return previous;
   if (!claimed || claimed.status !== "generating" || (!generationId || claimed.generationId !== generationId)) {
     return NextResponse.json({ok:false,cancelled:true,error:"Esta geração foi substituída ou o robô precisa ser atualizado."},{status:409});
   }
@@ -89,7 +100,7 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ ok: false, error: "Imagem invalida (nao foi possivel processar)." }, { status: 422 });
   }
   const { ext, contentType } = imageFormatMeta(enc.format);
-  const storagePath = `${payload.projectId}/${productId}/${slot}-${randomUUID()}.${ext}`;
+  const storagePath = `${prefix}${randomUUID()}.${ext}`;
   let publicUrl: string;
   try {
     ({ publicUrl } = await uploadImage(storagePath, enc.bytes, contentType));
@@ -131,6 +142,10 @@ export async function POST(request: NextRequest) {
   } catch(error) {
     if(error instanceof ImageRevisionError) {
       await deleteImage(storagePath);
+      const winner = receipt(await prisma.productImage.findUnique({
+        where: { productReviewId_slot: { productReviewId: productId, slot } }
+      }));
+      if (winner) return winner;
       return NextResponse.json({ok:false,cancelled:true,error:error.message},{status:error.status});
     }
     throw error;
