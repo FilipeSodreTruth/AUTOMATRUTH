@@ -18,7 +18,9 @@ const PUBLIC_PATHS = new Set([
   "/api/bling/oauth/callback",
   "/api/olist/oauth/callback",
   "/api/cron/olist-token-refresh",
-  "/api/codex/layout-spend"
+  "/api/codex/layout-spend",
+  // Servidor do CRM: a rota valida CRM_API_SECRET por conta propria.
+  "/api/crm"
 ]);
 const EXTENSION_PATHS = new Set([
   "/api/pricing/competitors/browser-search",
@@ -34,7 +36,9 @@ export async function middleware(request: NextRequest) {
   const { pathname } = request.nextUrl;
 
   // A vitrine valida sua própria sessão e a autorização no banco.
-  if (/^\/vitrine\/[a-f0-9-]{36}(?:\/sessao)?$/.test(pathname)) return NextResponse.next();
+  if (/^\/vitrine\/[a-f0-9-]{36}(?:\/(?:sessao|acoes))?$/.test(pathname)) return NextResponse.next();
+  // A revisão aceita sessão do app OU o acesso do gestor vindo do CRM; ela mesma decide.
+  if (/^\/revisao\/[a-z0-9]+(?:\/(?:entrar|acoes))?$/.test(pathname)) return NextResponse.next();
   if (PUBLIC_PATHS.has(pathname)) return NextResponse.next();
 
   const extensionRequirement = extensionRequirementForPath(pathname);

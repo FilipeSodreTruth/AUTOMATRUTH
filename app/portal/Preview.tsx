@@ -4,8 +4,9 @@ import { comAvisoIlustrativo } from "@/lib/erp-export-shared";
 import { descriptionHtmlForExport } from "@/lib/ai-copy";
 import { portalPrices } from "@/lib/portal-pricing-db";
 import Catalog from "./Catalog";
+import type { ReviewView } from "@/lib/review";
 
-export default async function Preview({ id, name, viewer, fields }: { id: string; name: string; viewer: boolean; fields: string[] }) {
+export default async function Preview({ id, name, viewer, fields, review }: { id: string; name: string; viewer: boolean; fields: string[]; review?: ReviewView }) {
   const products = await prisma.productReview.findMany({
     where: { projectId: id },
     orderBy: [{ originalName: "asc" }, { id: "asc" }],
@@ -28,12 +29,12 @@ export default async function Preview({ id, name, viewer, fields }: { id: string
     const own = fromJsonString<string[]>(p.ownImages, []);
     const photos = own.length ? own : p.images.map(image => image.publicUrl);
     return {
-      prices: prices.get(p.id) ?? [], sku: p.sku, title: copy?.titleSeo?.trim() || p.originalName,
+      id: p.id, prices: prices.get(p.id) ?? [], sku: p.sku, title: copy?.titleSeo?.trim() || p.originalName,
       photos: photos.filter((url): url is string => typeof url === "string" && /^https?:\/\//i.test(url)),
       description: html.replace(/<br\s*\/?>|<\/(p|div|li|h[1-6])>/gi, "\n").replace(/<li>/gi, "• ")
         .replace(/<[^>]+>/g, "").replace(/&nbsp;/g, " ").replace(/&quot;/g, '"')
         .replace(/&#39;/g, "'").replace(/&amp;/g, "&").trim()
     };
   });
-  return <Catalog name={name} viewer={viewer} items={items} />;
+  return <Catalog name={name} viewer={viewer} items={items} review={review} />;
 }
